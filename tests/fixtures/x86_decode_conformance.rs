@@ -81,6 +81,24 @@ pub fn check_hiew_system_boundaries() -> usize {
     cases + 1
 }
 
+pub fn check_hiew_group_nine_boundaries() -> usize {
+    let cases = check_hiew_boundaries(&[include_str!("x86-group-nine-hiew-8.63.tsv")]);
+    let portable_controls: &[(&[u8], &str)] = &[
+        (&[0xf3, 0x0f, 0xc7, 0xf8], "rdpid rax"),
+        (&[0x0f, 0xc7, 0x18], "xrstors [rax]"),
+        (&[0x0f, 0xc7, 0x20], "xsavec [rax]"),
+        (&[0x0f, 0xc7, 0x28], "xsaves [rax]"),
+    ];
+    for &(bytes, expected) in portable_controls {
+        let decoded = decode(bytes, DecodeMode::X86_64, 0);
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.bytes(), bytes);
+        assert_eq!(decoded.text, expected);
+        assert_eq!(decoded.direct_branch, None);
+    }
+    cases + portable_controls.len()
+}
+
 pub fn check_hiew_predicate_boundaries() -> usize {
     let count = check_hiew_boundaries(&[include_str!("x86-predicate-hiew-8.63.tsv")]);
     let bytes = [0xc5, 0xe8, 0xc2, 0xcb, 0xff];

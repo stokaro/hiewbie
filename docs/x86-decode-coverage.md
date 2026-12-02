@@ -42,7 +42,8 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
 | AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
-| FMA3 and RDRAND | All FMA3 mnemonics, register and memory forms, and `rdrand` | 16/32/64 | RDRAND decoded in all three modes. FMA3 decoded in 32/64 on valid inputs. In 16-bit mode the VEX start uses legacy decoding. |
+| FMA3 | All FMA3 mnemonics with register and memory forms | 16/32/64 | Valid forms decode in 32/64. In 16-bit mode the VEX start uses legacy decoding. |
+| Group 9 | `rdrand`, `rdseed`, `cmpxchg8b`, `cmpxchg16b`, and VMX pointer operations | 16/32/64 | The `0F C7` selector matrix records prefix precedence and opcode-only rejection boundaries. |
 | AVX2 | `vpxor ymm`, `vpaddd ymm`, `vpshufb ymm`, `vperm2i128`, `vpbroadcastd` | 32/64 | The first three forms show `#UD(vex.L)`, as do the sampled legal YMM packed shifts. The other forms show `#UD`. Each row stops at the opcode. |
 | BMI1 and BMI2 | `tzcnt`, `andn`, `bzhi`, `pext`, `pdep`, `bextr`, `blsi`, `blsmsk`, `blsr`, `rorx`, `mulx` | 16/32/64 | HIEW displays TZCNT as BSF. In 32/64 the tested VEX forms stop at the opcode with `#UD`. |
 | F16C and FMA4 | `vcvtph2ps`, `vcvtps2ph`, `vfmaddps` | 16/32/64 | In 32/64 the tested 128- and 256-bit forms stop at the opcode with `#UD`. Portable Decode accepts the full encodings. |
@@ -168,6 +169,37 @@ instruction cells and the shared corpus checks byte spans, diagnostics,
 and the absence of reference metadata on rejected rows. Paired x64 Windows
 console captures matched all 672 rows in opcode cells, instruction text, and
 nonblank cell styles.
+
+### Group 9 system and random-number selectors
+
+The [Group 9 corpus](../tests/fixtures/x86-group-nine-hiew-8.63.tsv)
+contains 259 synthetic inputs and 777 licensed HIEW 8.63 rows across the
+16-, 32-, and 64-bit Decode views. It exercises all eight `0F C7`
+selectors with register operands and all three memory ModR/M classes. It
+also covers operand-size, LOCK, repeat, and REX prefixes, their priority
+in selected combinations, and RIP-relative memory operands. Each input
+occupies one 24-byte slot padded with `90`.
+[Intel Group 9 selector table](https://cdrdv2-public.intel.com/929356/334569-093-sdm-vol-2d.pdf#page=176)
+
+The paired 100×120 Windows Server Core x64 console run matched all 777
+rows on displayed bytes, instruction text, and foreground and background
+colors of nonblank byte and instruction cells. The baseline differed on
+475 rows.
+
+In the observed HIEW profile, invalid selectors stop at the two opcode
+bytes, with LOCK reporting `#UD(lock)` where applicable. Register `/6`
+and `/7` use RDRAND and RDSEED. The memory forms include CMPXCHG8B,
+CMPXCHG16B, VMXON, VMCLEAR, VMPTRLD, and VMPTRST. The decoder uses only
+the effective prefixes for each form and preserves the original instruction
+span. Portable decoding keeps the architectural interpretation of RDPID,
+XRSTORS, XSAVEC, and XSAVES.
+
+Aligned F6 finds a branch starting at the first unconsumed byte after a
+rejected group entry. The shared core verifies the full RIP-relative span
+when ignored prefixes precede VMPTRST and declines a static reference when
+an FS base is required. Native and WASM replay check the recorded spans and
+portable controls. The native terminal snapshot checks the displayed bytes
+and instruction cells.
 
 ### Scalar immediate display
 

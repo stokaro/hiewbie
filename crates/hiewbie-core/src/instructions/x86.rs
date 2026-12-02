@@ -195,7 +195,7 @@ fn decoder_at<'a>(
     scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
 ) -> (Decoder<'a>, hiew::PrefixOverride) {
     let bytes = &bytes[..bytes.len().min(MAX_INSTRUCTION_BYTES)];
-    let (bytes, display_only_lock) = hiew::normalized_bytes(bytes, profile, scratch);
+    let (bytes, display_only_lock, removed) = hiew::normalized_bytes(bytes, profile, scratch);
     let mut prefix = hiew::prefix_override(bytes, profile);
     prefix.display_only_lock = display_only_lock;
     let options = if display_only_lock {
@@ -207,9 +207,10 @@ fn decoder_at<'a>(
     let decoder = Decoder::with_ip(
         profile.mode.bitness(),
         &bytes[prefix.ignored..],
-        address.wrapping_add(prefix.ignored as u64),
+        address.wrapping_add((prefix.ignored + removed) as u64),
         options,
     );
+    prefix.ignored += removed;
     (decoder, prefix)
 }
 

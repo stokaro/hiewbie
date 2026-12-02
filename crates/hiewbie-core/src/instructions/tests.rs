@@ -1650,6 +1650,69 @@ fn aligned_reference_scan_uses_the_group_rejection_boundary() {
 }
 
 #[test]
+fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
+    let address = VirtualAddress::new(0x1000);
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let branch = [0x0f, 0xc7, 0xeb, 0x02, 0x90, 0x90, 0xc3];
+    let target = VirtualAddress::new(0x1006);
+    let (next, found) = scan_references(
+        &branch,
+        branch.len(),
+        address,
+        profile,
+        target,
+        Mapped,
+        false,
+    );
+    assert_eq!(next, 4);
+    let hit = found.unwrap();
+    assert_eq!(
+        (hit.start, hit.len, hit.kind),
+        (2, 2, crate::ReferenceKind::Branch)
+    );
+
+    let memory = [0xf3, 0x66, 0x0f, 0xc7, 0x3d, 0x20, 0, 0, 0];
+    let target = VirtualAddress::new(0x1029);
+    let decoded = decode_in_profile(&memory, address, profile, Endian::Little).unwrap();
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), memory);
+    assert_eq!(
+        decoded.address_operand,
+        Some(AddressOperand::Memory(target))
+    );
+    let (next, found) = scan_references(
+        &memory,
+        memory.len(),
+        address,
+        profile,
+        target,
+        Mapped,
+        false,
+    );
+    assert_eq!(next, memory.len());
+    let hit = found.unwrap();
+    assert_eq!(
+        (hit.start, hit.len, hit.kind),
+        (0, memory.len(), crate::ReferenceKind::PcRelative)
+    );
+
+    let fs = [0xf3, 0x66, 0x64, 0x0f, 0xc7, 0x3d, 0x20, 0, 0, 0];
+    let target = VirtualAddress::new(0x102a);
+    let decoded = decode_in_profile(&fs, address, profile, Endian::Little).unwrap();
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), fs);
+    assert_eq!(decoded.address_operand, None);
+    assert_eq!(
+        scan_references(&fs, fs.len(), address, profile, target, Mapped, false),
+        (fs.len(), None)
+    );
+}
+
+#[test]
 fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,

@@ -170,19 +170,53 @@ pub(super) fn normalized_bytes<'a>(
     bytes: &'a [u8],
     profile: InstructionProfile,
     scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
-) -> (&'a [u8], bool) {
-    if !profile.hiew_x86 || !bytes.iter().any(|byte| matches!(byte, 0xc4 | 0xc5 | 0xf0)) {
-        return (bytes, false);
+) -> (&'a [u8], bool, usize) {
+    if !profile.hiew_x86
+        || !bytes
+            .iter()
+            .any(|byte| matches!(byte, 0xc4 | 0xc5 | 0xc7 | 0xf0))
+    {
+        return (bytes, false, 0);
     }
     let Some(start) = opcode_start(bytes, profile.mode) else {
-        return (bytes, false);
+        return (bytes, false, 0);
     };
     let (prefixes, opcode) = bytes.split_at(start);
+    if let [0x0f, 0xc7, modrm, ..] = opcode
+        && let Ok(rule) = group_nine_prefixes(prefixes, *modrm)
+    {
+        let keep = |index, byte| {
+            if profile.mode == DecodeMode::X86_64 && matches!(byte, 0x40..=0x4f) {
+                return index + 1 == start;
+            }
+            if byte == 0x66 || lock_or_rep(byte) {
+                return match rule {
+                    GroupNinePrefixes::OperandSize => byte == 0x66,
+                    GroupNinePrefixes::Selector(selector) => selector == Some(index),
+                };
+            }
+            true
+        };
+        if prefixes.iter().enumerate().all(|(i, &b)| keep(i, b)) {
+            return (bytes, false, 0);
+        }
+        // Compact the effective prefixes against the opcode. Decode at the
+        // shifted IP so the original length and RIP-relative target survive.
+        scratch[start..bytes.len()].copy_from_slice(opcode);
+        let mut ignored = start;
+        for (index, &byte) in prefixes.iter().enumerate().rev() {
+            if keep(index, byte) {
+                ignored -= 1;
+                scratch[ignored] = byte;
+            }
+        }
+        return (&scratch[ignored..bytes.len()], false, ignored);
+    }
     if let [0x0f, 0xc5, modrm @ 0..=0xbf, ..] = opcode {
         // The older PEXTRW opcode uses a register even for a memory ModR/M.
         scratch[..bytes.len()].copy_from_slice(bytes);
         scratch[start + 2] = modrm | 0xc0;
-        return (&scratch[..bytes.len()], false);
+        return (&scratch[..bytes.len()], false, 0);
     }
     if profile.mode != DecodeMode::X86_16
         && let Some((index, replacement)) =
@@ -192,13 +226,13 @@ pub(super) fn normalized_bytes<'a>(
         // addresses still come from the original encoding.
         scratch[..bytes.len()].copy_from_slice(bytes);
         scratch[start + index] = replacement;
-        return (&scratch[..bytes.len()], false);
+        return (&scratch[..bytes.len()], false, 0);
     }
     if !prefixes.contains(&0xf0) {
-        return (bytes, false);
+        return (bytes, false, 0);
     }
     let Some(&repeat @ (0xf2 | 0xf3)) = prefixes.iter().rfind(|&&byte| lock_or_rep(byte)) else {
-        return (bytes, legacy_locked_source(&bytes[start..]));
+        return (bytes, legacy_locked_source(opcode), 0);
     };
     // The later repeat prefix supersedes LOCK. Keep every prefix position
     // and the original next IP by repeating that prefix in the scratch copy.
@@ -208,7 +242,7 @@ pub(super) fn normalized_bytes<'a>(
             *byte = repeat;
         }
     }
-    (&scratch[..bytes.len()], false)
+    (&scratch[..bytes.len()], false, 0)
 }
 
 fn vex_decoder_override(opcode: &[u8], long: bool) -> Option<(usize, u8)> {
@@ -389,6 +423,9 @@ fn legacy_extension_rejection(
         {
             Some((2, "#UD"))
         }
+        [0x0f, 0xc7, modrm, ..] => group_nine_prefixes(prefixes, *modrm)
+            .err()
+            .map(|reason| (2, reason)),
         [0x0f, 0xb8, ..] if !matches!(group_one, Some(0xf0 | 0xf3)) => Some((2, "#UD")),
         [0x0f, 0xbd, ..] if group_one == Some(0xf2) => Some((2, "#UD")),
         [0x0f, 0x0f, ..] if active_lock(prefixes) => Some((2, "#UD(lock)")),
@@ -409,6 +446,37 @@ fn legacy_extension_rejection(
         }
         [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
+    }
+}
+
+enum GroupNinePrefixes {
+    OperandSize,
+    Selector(Option<usize>),
+}
+
+fn group_nine_prefixes(prefixes: &[u8], modrm: u8) -> Result<GroupNinePrefixes, &'static str> {
+    let operand_size = prefixes.iter().rposition(|&byte| byte == 0x66);
+    let group_one = prefixes.iter().rposition(|&byte| lock_or_rep(byte));
+    let selector = (modrm >> 3) & 7;
+    let register = modrm >= 0xc0;
+    let group_one_byte = group_one.map(|index| prefixes[index]);
+    if group_one_byte == Some(0xf0) {
+        return if !register && selector == 1 && operand_size.is_none() {
+            Ok(GroupNinePrefixes::Selector(group_one))
+        } else {
+            Err("#UD(lock)")
+        };
+    }
+    match (register, selector) {
+        (true, 6 | 7) => Ok(GroupNinePrefixes::OperandSize),
+        (false, 1) if group_one.is_none() && operand_size.is_none() => {
+            Ok(GroupNinePrefixes::Selector(None))
+        }
+        (false, 6) if group_one_byte != Some(0xf2) => {
+            Ok(GroupNinePrefixes::Selector(group_one.or(operand_size)))
+        }
+        (false, 7) => Ok(GroupNinePrefixes::Selector(None)),
+        _ => Err("#UD"),
     }
 }
 

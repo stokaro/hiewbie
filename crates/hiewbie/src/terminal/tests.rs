@@ -6061,6 +6061,13 @@ fn decode_bit_manipulation_rows_match_observed_instruction_cells() {
 }
 
 #[test]
+fn decode_group_nine_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-group-nine-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
 fn decode_packed_shift_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-packed-shifts-hiew-8.63.tsv"

@@ -1099,6 +1099,25 @@ try {
     assert.deepEqual(await readFile(laneOperandFixture), laneOperandBytes);
     console.log("PASS: Chromium decoded HIEW lane operand boundaries and followed aligned F6.");
 
+    const groupNineFixture = join(directory, "x86-group-nine.bin");
+    const groupNineBytes = Buffer.from("0FC7EB029090C3F3660FC7F8", "hex");
+    await writeFile(groupNineFixture, groupNineBytes);
+    await selectFile("#file", groupNineFixture);
+    await poll("the x86 Group 9 fixture", async () =>
+        (await text("#filename")) === "x86-group-nine.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW Group 9 boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["0FC7", "#UD", "F3660FC7F8", "rdseed ax"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":6}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000002");
+    assert.deepEqual(await readFile(groupNineFixture), groupNineBytes);
+    console.log("PASS: Chromium decoded HIEW Group 9 and found the following branch reference.");
+
     const packedShiftFixture = join(directory, "x86-packed-shifts.bin");
     const packedShiftBytes = Buffer.from("C5EDD1EB0490909090C3660F71D380", "hex");
     await writeFile(packedShiftFixture, packedShiftBytes);
