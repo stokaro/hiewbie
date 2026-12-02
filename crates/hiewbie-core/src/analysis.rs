@@ -116,7 +116,7 @@ pub(crate) enum LocationKind {
     DataOperand { top: FileOffset },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ArmMappingWindow {
     start: FileOffset,
     pub(crate) end: Option<FileOffset>,

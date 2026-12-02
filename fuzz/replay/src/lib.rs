@@ -23,6 +23,8 @@ mod arm_system_conformance;
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
 mod ne_fixture;
+#[path = "../../../tests/fixtures/reference_mapping_conformance.rs"]
+mod reference_mapping_conformance;
 #[path = "../../../tests/fixtures/thumb_integer_conformance.rs"]
 mod thumb_integer_conformance;
 #[path = "../../../tests/fixtures/x86_decode_conformance.rs"]
@@ -113,6 +115,7 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_mixed_and_permute()
             + arm_pc_write_conformance::check()
             + ne_far_slot_conformance::check()
+            + reference_mapping_conformance::check()
             + arm_literal_conformance::check()
             + arm_system_conformance::check()
             + thumb_integer_conformance::check()

@@ -1,0 +1,166 @@
+//! Generated ELF program tables exercise both directions of address mapping.
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
+    ViewMode, instructions::DecodeMode,
+};
+
+const FILE: usize = 0x100;
+const VA: u64 = 0x40_1000;
+
+/// Each region records its file offset, virtual address, file size, and memory size.
+fn image(machine: u16, regions: &[(u64, u64, u64, u64)]) -> Vec<u8> {
+    let mut bytes = vec![0x90; FILE + 0x20];
+    bytes[..FILE].fill(0);
+    bytes[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+    for (at, value) in [
+        (16, 2),
+        (18, machine),
+        (52, 64),
+        (54, 56),
+        (56, regions.len() as u16),
+    ] {
+        bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
+    }
+    bytes[20] = 1;
+    bytes[24..32].copy_from_slice(&VA.to_le_bytes());
+    bytes[32] = 64;
+    for (index, &(file, address, file_size, memory_size)) in regions.iter().enumerate() {
+        let start = 64 + index * 56;
+        bytes[start] = 1; // PT_LOAD
+        bytes[start + 4] = 5; // Read and execute.
+        for (index, value) in [file, address, address, file_size, memory_size, 1]
+            .into_iter()
+            .enumerate()
+        {
+            let at = start + 8 + 8 * index;
+            bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
+        }
+    }
+    bytes
+}
+
+pub fn check() -> usize {
+    let mut cases = 0;
+    for (name, regions, first) in [
+        (
+            "adjacent",
+            [(0x100, VA, 1, 1), (0x101, VA + 1, 15, 15)],
+            true,
+        ),
+        (
+            "discontinuous",
+            [(0x100, VA, 1, 1), (0x101, VA + 0x101, 15, 15)],
+            false,
+        ),
+        (
+            "aliased opcode",
+            [(0x100, VA, 16, 16), (0x110, VA, 4, 4)],
+            false,
+        ),
+        (
+            "aliased operand",
+            [(0x100, VA, 16, 16), (0x110, VA + 1, 1, 1)],
+            false,
+        ),
+        (
+            "zero-fill alias",
+            [(0x100, VA, 16, 16), (0x110, VA + 1, 0, 1)],
+            false,
+        ),
+        (
+            "physical alias",
+            [(0x100, VA, 16, 16), (0x101, VA + 0x101, 1, 1)],
+            false,
+        ),
+    ] {
+        let mut bytes = image(62, &regions);
+        bytes[FILE..FILE + 2].copy_from_slice(&[0xeb, 4]); // JMP to FILE+6.
+        bytes[FILE + 8..FILE + 10].copy_from_slice(&[0xeb, 0xfc]); // JMP back to FILE+6.
+        let mut expected = Vec::new();
+        if first {
+            expected.push((FILE, &[0xeb, 4][..]));
+        }
+        expected.push((FILE + 8, &[0xeb, 0xfc][..]));
+        cases += check_reference_list(&bytes, DecodeMode::X86_64, FILE + 6, &expected, name);
+    }
+
+    let mut a64 = image(183, &[(0x100, VA, 2, 2), (0x102, VA + 2, 14, 14)]);
+    // LLVM MC AArch64: 'b #8', 'nop', 'ret'.
+    a64[FILE..FILE + 12]
+        .copy_from_slice(&[2, 0, 0, 0x14, 0x1f, 0x20, 3, 0xd5, 0xc0, 3, 0x5f, 0xd6]);
+    cases += check_reference_list(
+        &a64,
+        DecodeMode::Aarch64,
+        FILE + 8,
+        &[(FILE, &[2, 0, 0, 0x14])],
+        "split A64 branch",
+    );
+
+    for (mask, expected) in [(0x08, &[(FILE + 2, &[1, 0xe0][..])][..]), (0x04, &[][..])] {
+        let mut thumb = image(62, &[(0x100, VA, 2, 2), (0x102, VA + 2, 14, 14)]);
+        // IT EQ or ITT EQ, B to FILE+8, then three NOPs.
+        thumb[FILE..FILE + 10].copy_from_slice(&[mask, 0xbf, 1, 0xe0, 0, 0xbf, 0, 0xbf, 0, 0xbf]);
+        // Bytewise scanning intentionally has no IT state. Test the aligned query only.
+        cases += check_reference_list(
+            &thumb,
+            DecodeMode::Thumb,
+            FILE + 8,
+            expected,
+            "split Thumb IT",
+        );
+    }
+    cases
+}
+
+fn check_reference_list(
+    bytes: &[u8],
+    mode: DecodeMode,
+    target: usize,
+    expected: &[(usize, &[u8])],
+    name: &str,
+) -> usize {
+    let offset = |offset: usize| FileOffset::new(offset as u64);
+    let mut cases = 0;
+    for (budget, bytewise) in [(1, false), (2, false), (128, false), (1, true)] {
+        if bytewise && mode == DecodeMode::Thumb {
+            continue;
+        }
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), true);
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(offset(target))).unwrap();
+        if bytewise {
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        }
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: None,
+            })
+            .unwrap();
+        for _ in 0..bytes.len() {
+            if editor.step_reference_list(budget).unwrap() != ReferenceListProgress::Scanning {
+                break;
+            }
+        }
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.progress(), ReferenceListProgress::Complete, "{name}");
+        let hits: Vec<_> = list
+            .hits()
+            .iter()
+            .map(|hit| {
+                assert_eq!(hit.kind, ReferenceKind::Branch, "{name}");
+                assert_eq!(hit.instruction_mode, Some(mode), "{name}");
+                (hit.source.offset.get() as usize, hit.bytes())
+            })
+            .collect();
+        assert_eq!(
+            hits, expected,
+            "{name}, budget {budget}, bytewise {bytewise}"
+        );
+        assert_eq!(editor.cursor(), offset(target), "{name}");
+        assert!(!editor.document().is_dirty(), "{name}");
+        cases += 1;
+    }
+    cases
+}

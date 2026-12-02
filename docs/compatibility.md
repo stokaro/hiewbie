@@ -236,6 +236,9 @@ table does not imply that a selected backend implements every extension.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
   Report candidate starts, decoder profile, and reference classes.
+  In mapped images, require each byte of a reference source to have a contiguous,
+  unambiguous file-to-virtual mapping in both directions. Allow continuation across
+  adjacent mappings that satisfy this condition within the scan's scope.
   Keep instruction and relocation hits with distinct source offsets even when
   their byte ranges overlap.
 - **ISA-014**: Re-decode edited spans and invalidate dependent branch/reference information.

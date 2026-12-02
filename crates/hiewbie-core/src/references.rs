@@ -1,8 +1,8 @@
-use crate::analysis::{Analysis, Interpretation};
+use crate::analysis::{Analysis, ArmMappingWindow, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
-    BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress, RelocatedValue,
-    VirtualAddress, u32_at, u64_at,
+    AddressError, BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress,
+    RelocatedValue, VirtualAddress, u32_at, u64_at,
 };
 use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
@@ -259,7 +259,7 @@ pub(crate) struct ReferenceScan {
     pub(crate) raw_pointers: bool,
     x86_operands: X86ReferenceOperands,
     dos_segment: Option<u16>,
-    thumb_span_end: Option<u64>,
+    thumb_context: Option<(ArmMappingWindow, VirtualAddress)>,
     thumb_it: Option<ThumbItState>,
     // A data hit can precede the next instruction start. Preserve that start
     // and its decoder state while the result is being inspected.
@@ -407,7 +407,7 @@ impl ReferenceScan {
             raw_pointers: false,
             x86_operands,
             dos_segment,
-            thumb_span_end: None,
+            thumb_context: None,
             thumb_it: None,
             next_code: next,
             hit: None,
@@ -518,14 +518,14 @@ impl ReferenceScan {
         if budget == 0 {
             return Ok(SearchProgress::Pending { next: self.next });
         }
-        let (address, mapped) = analysis.address_at(self.next)?;
-        let mut span_end = analysis.executable.as_ref().map_or(self.end, |image| {
-            mapping_run_end(image, self.next.get(), self.end)
-        });
         let mapping = analysis.arm_mapping_window(self.next);
-        if let Some(end) = mapping.end {
-            span_end = span_end.min(end.get());
-        }
+        let scope_end = mapping.end.map_or(self.end, |end| self.end.min(end.get()));
+        let start = self.next.get();
+        let image = analysis.executable.as_ref();
+        let (address, span_end) = match image {
+            Some(image) => mapping_run(image, start, scope_end),
+            None => (Some(analysis.address_at(self.next)?.0), scope_end),
+        };
         let profile = mapping
             .kind
             .and_then(ArmMappingKind::mode)
@@ -533,14 +533,20 @@ impl ReferenceScan {
         let thumb = profile.mode == DecodeMode::Thumb
             && profile.arm_revision != Some(ArmRevision::V6)
             && !self.bytewise;
-        if !mapped {
-            self.next = FileOffset::new(span_end);
-            self.thumb_span_end = None;
-        } else {
-            let start = self.next.get();
-            let available = span_end - start;
-            let limit = available.min(budget.min(MAX_STEP_BYTES) as u64) as usize;
-            let read_len = available.min((limit + LOOKAHEAD_BYTES) as u64) as usize;
+        if let Some(address) = address {
+            let limit = (span_end - start).min(budget.min(MAX_STEP_BYTES) as u64) as usize;
+            let requested_end = start
+                .saturating_add((limit + LOOKAHEAD_BYTES) as u64)
+                .min(scope_end);
+            let read_end = if let Some(image) = image
+                && requested_end > span_end
+                && image.ne.is_none()
+            {
+                adjacent_mapping_end(image, start, address, span_end, requested_end)
+            } else {
+                span_end.min(requested_end)
+            };
+            let read_len = (read_end - start) as usize;
             let mut buffer = [0; MAX_READ_BYTES];
             let count = document.read_at(self.next, &mut buffer[..read_len])?;
             let limit = limit.min(count);
@@ -654,23 +660,27 @@ impl ReferenceScan {
                     }),
                 )
             } else {
-                if thumb && self.thumb_span_end != Some(span_end) {
+                let address =
+                    code_address.ok_or(Error::Unavailable("reference address overflows"))?;
+                if thumb && self.thumb_context != Some((mapping, address)) {
                     self.thumb_it = analysis.thumb_it_at(
                         document,
                         FileOffset::new(start + code as u64),
-                        Executable::file_to_va,
+                        unique_reference_address,
                         self.endian,
                         mapping,
                     )?;
                 }
-                self.thumb_span_end = thumb.then_some(span_end);
-                let (advanced, hit) = self.scan_arm(
-                    &bytes[code..],
-                    stop - code,
-                    code_address.ok_or(Error::Unavailable("reference address overflows"))?,
-                    profile,
-                    thumb,
-                );
+                let (advanced, hit) =
+                    self.scan_arm(&bytes[code..], stop - code, address, profile, thumb);
+                self.thumb_context = if thumb {
+                    address
+                        .get()
+                        .checked_add(advanced as u64)
+                        .map(|next| (mapping, VirtualAddress::new(next)))
+                } else {
+                    None
+                };
                 (
                     code + advanced,
                     hit.map(|hit| InstructionReference {
@@ -730,6 +740,9 @@ impl ReferenceScan {
                 self.next = FileOffset::new(slot.source.offset.get() + 1);
                 return Ok(SearchProgress::Found(slot.source.offset));
             }
+        } else {
+            self.next = FileOffset::new(span_end);
+            self.thumb_context = None;
         }
         if self.next.get() >= self.end {
             finish(analysis)
@@ -901,9 +914,39 @@ fn relocation_match(
     None
 }
 
-// Mapping can change at any region boundary, including ambiguity in an overlap.
-// Cap a read before that point so an instruction never crosses unrelated spans.
-fn mapping_run_end(image: &Executable, offset: u64, mut end: u64) -> u64 {
+// Find the next boundary in either address space. A virtual overlap can
+// begin or end inside a physically contiguous file region.
+fn mapping_run(image: &Executable, offset: u64, end: u64) -> (Option<VirtualAddress>, u64) {
+    let mut end = physical_mapping_end(image, offset, end);
+    let start = FileOffset::new(offset);
+    let Ok(address) = image.file_to_va(start) else {
+        return (None, end);
+    };
+
+    let origin = address.get();
+    let remaining = (u64::MAX - origin).saturating_add(1);
+    end = end.min(offset.saturating_add(remaining));
+    for region in &image.regions {
+        if region.memory_size == 0 {
+            continue;
+        }
+        let base = region.address.get();
+        for boundary in [Some(base), base.checked_add(region.memory_size)]
+            .into_iter()
+            .flatten()
+        {
+            if boundary > origin {
+                end = end.min(offset.saturating_add(boundary - origin));
+            }
+        }
+    }
+    (
+        (image.va_to_file(address) == Ok(start)).then_some(address),
+        end,
+    )
+}
+
+fn physical_mapping_end(image: &Executable, offset: u64, mut end: u64) -> u64 {
     for region in &image.regions {
         let start = region.file.offset.get();
         let size = region.file.len.min(region.memory_size);
@@ -917,6 +960,40 @@ fn mapping_run_end(image: &Executable, offset: u64, mut end: u64) -> u64 {
         {
             end = end.min(region_end);
         }
+    }
+    end
+}
+
+fn unique_reference_address(
+    image: &Executable,
+    offset: FileOffset,
+) -> Result<VirtualAddress, AddressError> {
+    let address = image.file_to_va(offset)?;
+    if image.va_to_file(address)? != offset {
+        return Err(AddressError::Ambiguous);
+    }
+    Ok(address)
+}
+
+// Lookahead may finish an instruction across a program-header boundary.
+// Candidate starts still use the current span and its original work budget.
+fn adjacent_mapping_end(
+    image: &Executable,
+    start: u64,
+    address: VirtualAddress,
+    mut end: u64,
+    limit: u64,
+) -> u64 {
+    while end < limit {
+        let expected = address
+            .get()
+            .checked_add(end - start)
+            .map(VirtualAddress::new);
+        let (mapped, next) = mapping_run(image, end, limit);
+        if expected.is_none() || mapped != expected {
+            break;
+        }
+        end = next;
     }
     end
 }

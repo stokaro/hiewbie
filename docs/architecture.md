@@ -430,9 +430,13 @@ and leaves runtime destinations unresolved.
 [Arm interworking instructions](https://developer.arm.com/community/arm-community-blogs/b/architectures-and-processors-blog/posts/branch-and-call-sequences-explained)
 
 The instruction reference scan runs on demand against the same logical bytes, selected
-image, and decoder profile. It checks one contiguous address span per step and
-reads bounded chunks with up to 14 bytes of lookahead across a chunk boundary.
-The continuation stores separate positions for the next instruction and data
+image, and decoder profile. Each step considers starts within one checked mapping
+span and reads up to 14 additional bytes to complete a candidate. The lookahead
+may cross adjacent mappings when the file offsets and virtual addresses remain
+contiguous and unique. A virtual overlap, including a zero-fill alias, splits
+the scan even inside a single physical mapping. Lookahead stays within the
+query, NE segment, and ARM mapping-symbol boundaries. The continuation stores
+separate positions for the next instruction and data
 candidate, along with the document generation and reference context revision.
 Changing the interpretation invalidates active scans, results, and page
 checkpoints even when the previous settings are restored. A relocation or
@@ -443,8 +447,8 @@ and x86-64 queries with an explicit flat base reuse the Decode address checks
 for near indirect call and jump slots. The encoded operand identifies the slot
 and the scan keeps its source bytes and addressing kind. For ARM ELF, automatic
 interpretation also ends each read at a mapping-symbol boundary.
-The aligned Thumb continuation retains known IT state within its contiguous
-span. Terminal adapters use the same progress and cancellation path as byte
+The aligned Thumb continuation retains known IT state at the next contiguous
+instruction address in the same ARM mapping-symbol range. Terminal adapters use the same progress and cancellation path as byte
 searches. Reference queries reuse typed relocation extents from header
 inspection. The first active scan step prepares Mach-O dyld and ELF
 PT_DYNAMIC pointer sources within the loader metadata budgets. This work

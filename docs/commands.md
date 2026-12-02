@@ -1761,8 +1761,11 @@ ADRP, LDR, LDRSW, and PRFM literals.
 ADRP matches the page address it encodes. The instruction-aligned Thumb scan
 carries known IT state between chunks. Automatic ARM ELF interpretation uses
 the mapping symbols to select A32 and Thumb ranges and skip marked data.
-Unmapped and ambiguous bytes are skipped. Embedded data outside marked ranges
-can decode as instructions, especially in the byte-by-byte scan. The search
+Unmapped and ambiguous bytes are skipped. An instruction can span adjacent
+load mappings when every byte maps in both directions and the file and virtual
+addresses remain contiguous. Source bytes shared by multiple virtual mappings,
+including a zero-fill alias, cannot produce an instruction hit. Embedded data
+outside marked ranges can decode as instructions, especially in the byte-by-byte scan. The search
 uses the current decoder profile. A relocation hit opens the validated source
 bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
 fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
