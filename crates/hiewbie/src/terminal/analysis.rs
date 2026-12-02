@@ -422,11 +422,7 @@ fn linear_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] 
             ),
         Binding::new(9, "Export", Page(LinearExports))
             .documented("Inspect names and entry records"),
-        if linear_header::is_virtual_device(image) {
-            unavailable(10, "EntDDB", "The device descriptor entry is unavailable")
-        } else {
-            Binding::new(10, "EntDDB", AnalysisAction::NoOp)
-        },
+        Binding::new(10, "EntDDB", AnalysisAction::NoOp),
     ]
 }
 

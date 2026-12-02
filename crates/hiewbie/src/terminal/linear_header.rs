@@ -151,14 +151,6 @@ fn table_offset(image: &Executable, name: &str) -> String {
     format!("{relative:08X}/{absolute:08X}")
 }
 
-pub(super) fn is_virtual_device(image: &Executable) -> bool {
-    module_type(field(image, "Flags")) == 5
-}
-
-fn module_type(flags: u64) -> u64 {
-    (flags >> 15) & 7
-}
-
 pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
     let body = dialog_surface_with_dimmed_shadow(frame, area, 68, 18, "", PANEL);
     let cpu = field(image, "CPU");
@@ -219,7 +211,7 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
         3 => "Uses P.M. API",
         _ => "(0)",
     };
-    let module = module_type(flags);
+    let module = (flags >> 15) & 7;
     let module_label = format!("{:<21}({module})", "Module type");
     let module_name = match module {
         0 => "EXE".into(),
@@ -227,6 +219,7 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
         4 => "Phys.dev.driver".into(),
         5 => "Virt.dev.driver".into(),
         6 => "Pr.phys.dev.driver".into(),
+        7 => "Pr.virt.dev.driver".into(),
         _ => format!("({module})"),
     };
     // These display flags describe whether the fixups remain to be applied.

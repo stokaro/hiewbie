@@ -1401,6 +1401,27 @@ fn linear_flags_display_checked_numeric_fields_and_active_bits() {
 }
 
 #[test]
+fn linear_device_flags_do_not_imply_a_descriptor_jump() {
+    for (flags, kind) in [
+        (0x28000, "(5): Virt.dev.driver"),
+        (0x38000, "(7): Pr.virt.dev.driver"),
+    ] {
+        let mut original = linear::with_tables(false);
+        linear::dword(&mut original, linear::HEADER + 0x10, flags);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        let header = screen(&mut ui, 80, 25);
+        let status = ui.message.clone();
+        key(&mut ui, KeyCode::F(10));
+        assert_eq!(screen(&mut ui, 80, 25), header);
+        assert_eq!(ui.message, status);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        key(&mut ui, KeyCode::F(2));
+        assert!(screen(&mut ui, 80, 25).contains(kind));
+    }
+}
+
+#[test]
 fn linear_object_jump_retains_selection_when_target_is_unbacked_or_stale() {
     let original = linear::sample(true);
     let mut ui = ui(&original);
