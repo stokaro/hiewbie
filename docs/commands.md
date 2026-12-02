@@ -1422,10 +1422,14 @@ procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.1
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 
-In a NetWare header, F5 Entry and F6 Exit follow the file-backed procedures.
-Ctrl+F2 Custom, Ctrl+F9 Code and Ctrl+F10 Data follow the corresponding
-payloads. H opens numeric fields and T opens structure records. Dotted Goto
-uses a code-relative offset, and an ordinary Goto uses a file offset.
+In a NetWare header, F2 shows flags, F4 Unload, F5 Entry, and F6 Exit follow
+file-backed procedures, and F7 Librar browses the autoload library names.
+Esc or Enter returns from the library list without moving the editor.
+Ctrl+F2 Custom, Ctrl+F9 Code, and Ctrl+F10 Data follow the corresponding
+payloads. H opens numeric fields and T opens structure records, including
+imports and checked fixup sites. N opens symbols, including public and debug
+names and external records. Dotted Goto uses a code-relative offset, and an
+ordinary Goto uses a file offset.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter follows a checked slot. R follows the selected lookup or DLL descriptor.

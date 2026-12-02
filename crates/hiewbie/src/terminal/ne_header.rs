@@ -8,10 +8,9 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::escaped_text;
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
-    render_header_columns,
+    render_header_columns, render_legacy_name_list,
 };
 
 pub(super) fn current_segment(image: &Executable, cursor: FileOffset) -> Option<usize> {
@@ -299,36 +298,11 @@ pub(super) fn render_modules(
     image: &Executable,
     selected: usize,
 ) {
-    let outer = popup(area, 24, area.height.saturating_sub(4));
-    let body = nested_table_surface(
+    render_legacy_name_list(
         frame,
         area,
-        outer,
-        Line::from(" Module reference "),
-        Line::default(),
+        " Module reference ",
+        image.ne_modules(),
+        selected,
     );
-    let visible = usize::from(body.height);
-    let start = selected.saturating_sub(visible.saturating_sub(1));
-    for (row, name) in image
-        .ne_modules()
-        .iter()
-        .skip(start)
-        .take(visible)
-        .enumerate()
-    {
-        let style = if row + start == selected {
-            FOCUSED_ROW
-        } else {
-            HEADER.fg(Color::Blue)
-        };
-        frame.render_widget(
-            Paragraph::new(escaped_text(name)).style(style),
-            Rect::new(
-                body.x.saturating_add(1),
-                body.y + row as u16,
-                body.width.saturating_sub(2),
-                1,
-            ),
-        );
-    }
 }

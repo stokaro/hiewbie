@@ -1556,17 +1556,32 @@ pub(super) fn render_header_columns<const N: usize>(
     body: Rect,
     rows: [[(&str, String); 2]; N],
 ) {
-    if body.width >= 70 {
+    render_header_columns_with_widths(frame, body, rows, 32, 33);
+}
+
+pub(super) fn render_header_columns_with_widths<const N: usize>(
+    frame: &mut Frame<'_>,
+    body: Rect,
+    rows: [[(&str, String); 2]; N],
+    left_width: u16,
+    right_width: u16,
+) {
+    if body.width >= left_width + right_width + 5 {
         for (row, [(left, lhs), (right, rhs)]) in
             rows.into_iter().take(usize::from(body.height)).enumerate()
         {
             let y = body.y + row as u16;
-            render_header_column(frame, Rect::new(body.x + 1, y, 32, 1), left, &lhs);
+            render_header_column(frame, Rect::new(body.x + 1, y, left_width, 1), left, &lhs);
             frame.render_widget(
                 Paragraph::new("│").style(PANEL),
-                Rect::new(body.x + 34, y, 1, 1),
+                Rect::new(body.x + left_width + 2, y, 1, 1),
             );
-            render_header_column(frame, Rect::new(body.x + 36, y, 33, 1), right, &rhs);
+            render_header_column(
+                frame,
+                Rect::new(body.x + left_width + 4, y, right_width, 1),
+                right,
+                &rhs,
+            );
         }
     } else {
         for (row, (label, value)) in rows
@@ -1615,6 +1630,36 @@ pub(super) fn nested_table_surface<'a>(
         DialogFrame::TwoTitles(footer),
     )
     .content
+}
+
+pub(super) fn render_legacy_name_list(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &'static str,
+    names: &[String],
+    selected: usize,
+) {
+    let outer = popup(area, 24, area.height.saturating_sub(4));
+    let body = nested_table_surface(frame, area, outer, Line::from(title), Line::default());
+    let visible = usize::from(body.height);
+    let first = selected.saturating_sub(visible.saturating_sub(1));
+    for (row, name) in names.iter().skip(first).take(visible).enumerate() {
+        let focused = first + row == selected;
+        let style = if focused {
+            FOCUSED_ROW
+        } else {
+            HEADER.fg(Color::Blue)
+        };
+        frame.render_widget(
+            Paragraph::new(escaped_text(name)).style(style),
+            Rect::new(
+                body.x.saturating_add(1),
+                body.y + row as u16,
+                body.width.saturating_sub(1 + u16::from(focused)),
+                1,
+            ),
+        );
+    }
 }
 
 pub(super) fn byte_chart_surface<'a>(

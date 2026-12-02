@@ -50,3 +50,41 @@ pub fn netware(module_type: u32) -> Vec<u8> {
     bytes[CUSTOM..CUSTOM + 8].copy_from_slice(b"METADATA");
     bytes
 }
+
+/// Counted loader tables with independent section-relative targets and raw records.
+#[allow(dead_code)] // Some fixture consumers only inspect the fixed header.
+pub fn with_loader(module_type: u32) -> Vec<u8> {
+    let mut bytes = netware(module_type);
+    bytes.resize(0x210, 0);
+    for (field, start, count) in [
+        (70, 0x160, 2),
+        (78, 0x180, 2),
+        (86, 0x198, 1),
+        (94, 0x1c0, 2),
+        (102, 0x1e0, 2),
+    ] {
+        put32(&mut bytes, field, start);
+        put32(&mut bytes, field + 4, count);
+    }
+    let dependencies = b"\x07TESTLIB\x04DEMO";
+    bytes[0x160..0x160 + dependencies.len()].copy_from_slice(dependencies);
+    put32(&mut bytes, 0x180, 0x40000014); // Code word relative to data.
+    put32(&mut bytes, 0x184, 0x80000004); // Data word relative to code.
+    put32(&mut bytes, CODE + 0x14, 1);
+    put32(&mut bytes, DATA + 4, 4);
+    bytes[0x198..0x19f].copy_from_slice(b"\x06Import");
+    put32(&mut bytes, 0x19f, 2);
+    put32(&mut bytes, 0x1a3, 0x4000001c); // PC-relative code site.
+    put32(&mut bytes, 0x1a7, 0x8000000c); // Absolute data site.
+    bytes[0x1c0..0x1c6].copy_from_slice(b"\x05Start");
+    put32(&mut bytes, 0x1c6, 0x80000004);
+    bytes[0x1ca..0x1cf].copy_from_slice(b"\x04Data");
+    put32(&mut bytes, 0x1cf, 4);
+    bytes[0x1e0] = 0;
+    put32(&mut bytes, 0x1e1, 8);
+    bytes[0x1e5..0x1e9].copy_from_slice(b"\x03Var");
+    bytes[0x1e9] = 1;
+    put32(&mut bytes, 0x1ea, 0x10);
+    bytes[0x1ee..0x1f3].copy_from_slice(b"\x04Quit");
+    bytes
+}

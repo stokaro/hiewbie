@@ -1,7 +1,7 @@
 # Bounded executable structure records
 
 The portable format reader exposes navigable ELF sections and relocations, PE directories, DOS relocations, NE segments and loader records,
-NetWare code and data records, TE firmware records, and selected Mach-O load
+NetWare header and loader records, TE firmware records, and selected Mach-O load
 commands, sections, thread states, and relocations. The native terminal and
 `--structures` use the same result from the current logical document,
 including pending byte edits. This extends header and address inspection under
@@ -437,20 +437,32 @@ payloads fail parsing and leave raw bytes available.
 Entry, exit and check-unload offsets are relative to the start of the code
 payload. The decoder and dotted Goto use this code-relative address domain,
 shown as `CO` in the CLI. Near branches follow the relative operands stored
-in the file. Initialized data and custom data are navigable at their file
-offsets. Runtime addresses and fixup-dependent operands are outside this model.
+in the file. The native Hex view displays separate relative offsets for code
+and initialized data. Physical Goto remains available for both.
 
-F8 opens the header, F5 follows Entry and F6 follows Exit. Ctrl+F2, Ctrl+F9
-and Ctrl+F10 follow Custom, Code and Data respectively. H opens fields and T
-opens shared structure records. Enter follows a checked target and R follows
-its metadata bytes. `--headers`, `--structures` and `--disassemble --entry`
-use the same model. Coverage uses [generated fixtures](../tests/fixtures/netware_images.rs)
-and a [native terminal replay](evidence/native-netware.cast).
+The bounded autoload, public, debug, import, and local fixup tables use
+independent ranges. Symbols and imports keep their exact raw record spans.
+Backed code and data symbols have checked file targets. An external name
+has no local destination, even when its four-byte patch sites are backed.
+A local fixup has a separate row for its backed patch site and, when the
+stored value identifies an in-file byte, a row that follows that destination.
+An invalid optional table is reported while independent tables and raw bytes
+remain available. Inspection does not load modules, claim device privileges,
+resolve external addresses, or apply fixups.
 
-Packed modules, other header versions and module types, auxiliary headers,
-autoload, symbols, imports, and fixups remain open. The registered Windows
-reference establishes the summary geometry and five navigation targets for
-the generated fixtures. Candidate dialog parity remains open.
+F8 opens the header. F2 shows flags, F4 follows Unload, F5 follows Entry,
+F6 follows Exit, and F7 browses autoload libraries. Ctrl+F2, Ctrl+F9 and
+Ctrl+F10 follow Custom, Code, and Data respectively. H opens numeric fields
+and T opens shared structure records. Enter follows a checked target and
+R follows its source record. The symbol views and CLI `--symbols`,
+`--imports`, and `--exports` use the same validated names and targets.
+The [generated fixtures](../tests/fixtures/netware_images.rs) and
+[NetWare tests](../crates/hiewbie-core/src/formats/netware_tests.rs) cover
+these tables, mutations and navigation. The [native replay](evidence/native-netware.cast)
+covers the basic navigation and byte save.
+
+Packed modules, other fixed header versions and module types, and auxiliary
+headers are outside this baseline.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64

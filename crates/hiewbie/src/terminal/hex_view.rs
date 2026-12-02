@@ -221,10 +221,29 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    fn hex_presentation_address(&self, offset: FileOffset) -> (i128, bool) {
+        if self.editor.display_base().delta() == 0
+            && !self.editor.is_editing()
+            && !self.editor.shows_file_offsets()
+            && !self.editor.decode_context().raw
+            && let Some(module) = self
+                .editor
+                .executable()
+                .and_then(|image| image.netware.as_ref())
+            && let Some(range) = [module.code, module.data]
+                .into_iter()
+                .flatten()
+                .find(|range| range.contains(offset))
+        {
+            return (i128::from(offset.get() - range.offset.get()), true);
+        }
+        self.editor.presentation_address(offset)
+    }
+
     pub(super) fn hex_layout(&self, width: u16) -> HexLayout {
         let length = self.editor.document().len();
         let base = self.editor.display_base();
-        let cursor = self.editor.presentation_address(self.editor.cursor()).0;
+        let cursor = self.hex_presentation_address(self.editor.cursor()).0;
         let wide = self.hex_format() == Some(BinaryFormat::Pe64)
             || wide_display_address(cursor)
             || (base.delta() != 0
@@ -239,7 +258,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render_hex_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
         let format = self.hex_format();
         let cursor = FileOffset::new(scan.unwrap_or(self.editor.cursor().get()));
-        let (address, mapped) = self.editor.presentation_address(cursor);
+        let (address, mapped) = self.hex_presentation_address(cursor);
         let wide = format == Some(BinaryFormat::Pe64)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(address);
@@ -250,9 +269,7 @@ impl<S: ByteSource> Ui<S> {
             Some(BinaryFormat::Ne) => "NE",
             Some(BinaryFormat::Le) => "LE",
             Some(BinaryFormat::Lx) => "LX",
-            Some(BinaryFormat::Nlm) => "NLM",
-            Some(BinaryFormat::Lan) => "LAN",
-            Some(BinaryFormat::Dsk) => "DSK",
+            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk) => "NLM",
             Some(BinaryFormat::Pe32) => "PE",
             Some(BinaryFormat::Pe64) => "PE+",
             Some(BinaryFormat::Elf32 | BinaryFormat::Elf64) => "ELF",
@@ -262,10 +279,13 @@ impl<S: ByteSource> Ui<S> {
             Some(BinaryFormat::TeUnknown) => "TE?",
             None => "",
         };
-        let detail = if format == Some(BinaryFormat::Pe32) {
-            pe32_title_detail("", &address)
-        } else {
-            format!("     {mode:>3}{address:>18}")
+        let detail = match format {
+            Some(BinaryFormat::Pe32) => pe32_title_detail("", &address),
+            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk) => {
+                let position = format!("{mode}{address}");
+                format!("{position:>26}")
+            }
+            _ => format!("     {mode:>3}{address:>18}"),
         };
         self.render_byte_title(frame, area, &address, &detail, mode);
     }
@@ -338,9 +358,8 @@ impl<S: ByteSource> Ui<S> {
         let address_width = address.len().max(13);
         let context_width = 26 - address_width;
         let detail = match self.hex_format() {
-            Some(format @ (BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk)) => {
-                let format = format.to_string();
-                format!("{context:>4}{format:>4}{address:>18}")
+            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk) => {
+                format!("{context:>4}{:>4}{address:>18}", "NLM")
             }
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
             Some(BinaryFormat::Com) => format!("{context:>4}{:>4}{address:>18}", "COM"),
@@ -504,7 +523,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn hex_line(&self, offset: u64, bytes: &[u8], layout: &HexLayout) -> Line<'static> {
         let editing = self.editor.is_editing();
-        let (address, mapped) = self.editor.presentation_address(FileOffset::new(offset));
+        let (address, mapped) = self.hex_presentation_address(FileOffset::new(offset));
         let address = display_address(
             address,
             if mapped { '.' } else { ' ' },

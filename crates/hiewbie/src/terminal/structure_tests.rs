@@ -287,12 +287,14 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 100, 28);
     for expected in [
-        "NetWare module header",
-        "LAN  FIXTURE.LAN",
-        "Entry CO 4",
-        "Exit FO 110",
+        "FIXTURE.LAN",
+        "LAN driver",
+        "00000004(00000104)",
+        "00000010(00000110)",
+        "4Unload",
         "5Entry",
         "6Exit",
+        "7Librar",
     ] {
         assert!(output.contains(expected), "{expected}\n{output}");
     }
@@ -336,7 +338,7 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
             .contains("No file-backed NetWare initialized data")
     );
     key(&mut no_data, KeyCode::F(1));
-    for _ in 0..4 {
+    for _ in 0..8 {
         key(&mut no_data, KeyCode::Down);
     }
     key(&mut no_data, KeyCode::Char(' '));
@@ -353,6 +355,55 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
     );
     assert_eq!(no_data.editor.cursor().get(), 0);
     assert!(no_data.dialog.is_some());
+}
+
+#[test]
+fn netware_flags_libraries_and_unload_use_the_native_header_workflow() {
+    let original = netware::with_loader(0);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    for (width, height, left, top) in [(80, 25, 5, 6), (100, 35, 15, 11)] {
+        let rendered = screen(&mut ui, width, height);
+        let rows: Vec<_> = rendered.lines().collect();
+        assert_eq!(rows[top].chars().position(|ch| ch == '╔'), Some(left));
+        assert_eq!(rows[top].chars().position(|ch| ch == '╗'), Some(left + 69));
+        assert_eq!(rows[top + 12].chars().position(|ch| ch == '╚'), Some(left));
+        assert!(rows[top + 1].contains("Description: Generated example"));
+        assert!(rows[top + 9].contains("00000160[        2]"));
+        assert!(rows[top + 10].contains("000001E0[        2]"));
+        assert!(rows[top + 11].contains("000001C0[        2]"));
+    }
+    key(&mut ui, KeyCode::F(2));
+    let flags = screen(&mut ui, 100, 35);
+    assert!(flags.contains("Module flags: 00000000"));
+    assert!(flags.contains("2: Syncronize"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 100, 35).contains("4Unload"));
+    key(&mut ui, KeyCode::F(7));
+    let list = screen(&mut ui, 100, 35);
+    for expected in ["Autoload library", "TESTLIB", "DEMO"] {
+        assert!(list.contains(expected), "{expected}\n{list}");
+    }
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 100, 35).contains("7Librar"));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(ui.editor.cursor().get(), netware::CODE as u64 + 0x18);
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::F(8));
+    control(&mut ui, KeyCode::F(10));
+    assert_eq!(ui.editor.cursor().get(), netware::DATA as u64);
+    let data = screen(&mut ui, 100, 35);
+    assert!(data.lines().next().unwrap().contains("NLM"));
+    assert!(
+        data.lines()
+            .skip(1)
+            .any(|line| line.contains(".00000000:  42")),
+        "{data}"
+    );
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 use super::pe_checksum_fixture as pe_directories;

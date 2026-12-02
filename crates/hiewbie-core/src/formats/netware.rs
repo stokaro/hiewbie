@@ -6,6 +6,8 @@ use super::{
 };
 use crate::{ByteSource, FileOffset};
 
+mod tables;
+
 const SIGNATURE: [u8; 24] = *b"NetWare Loadable Module\x1a";
 const HEADER_SIZE: usize = 130;
 const NAME_OFFSET: usize = 28;
@@ -22,10 +24,15 @@ const MODULE_TYPE: usize = 122;
 pub struct NetWareHeader {
     pub module_name: String,
     pub description: String,
+    pub screen_name: String,
+    pub thread_name: String,
+    pub libraries: Vec<String>,
+    pub(crate) symbols: Vec<crate::symbols::Symbol>,
     pub code: Option<FileRange>,
     pub data: Option<FileRange>,
     pub custom: Option<FileRange>,
     pub exit: Option<FileOffset>,
+    pub unload: Option<FileOffset>,
     pub bss_size: u32,
 }
 
@@ -70,8 +77,8 @@ pub(super) fn parse<S: ByteSource>(
     let module_name =
         String::from_utf8_lossy(&bytes[name_start..name_start + name_len]).into_owned();
     let (stack, description) = read_text(reader, HEADER_SIZE as u64, 127)?;
-    let (thread, _) = read_text(reader, stack + 13, 71)?;
-    let (header_end, _) = read_text(reader, thread, 71)?;
+    let (thread, screen_name) = read_text(reader, stack + 13, 71)?;
+    let (header_end, thread_name) = read_text(reader, thread, 71)?;
     let code = payload_range(reader, header_end, CODE, word(CODE), word(CODE + 4))?;
     let data = payload_range(reader, header_end, DATA, word(DATA), word(DATA + 4))?;
     let custom = payload_range(reader, header_end, CUSTOM, word(CUSTOM), word(CUSTOM + 4))?;
@@ -98,10 +105,17 @@ pub(super) fn parse<S: ByteSource>(
     result.netware = Some(NetWareHeader {
         module_name,
         description,
+        screen_name,
+        thread_name,
+        libraries: Vec::new(),
+        symbols: Vec::new(),
         code,
         data,
         custom,
         exit,
+        unload: (word(CHECK_UNLOAD) != 0)
+            .then(|| code_target(word(CHECK_UNLOAD)))
+            .flatten(),
         bss_size,
     });
     result.entry = entry.map(|_| VirtualAddress::new(u64::from(start)));
@@ -235,9 +249,16 @@ pub(super) fn parse<S: ByteSource>(
         &mut result,
         "Code addresses are relative to the code payload. Data and custom bytes use file offsets.",
     )?;
+    tables::inspect(
+        reader,
+        &mut result,
+        header_end,
+        &ranges,
+        [70, 78, 86, 94, 102].map(|at| (word(at), word(at + 4))),
+    )?;
     reader.note(
         &mut result,
-        "Loader tables and compressed payloads are outside the current interpretation.",
+        "Packed NetWare payloads and auxiliary headers are outside the current interpretation.",
     )?;
     Ok(result)
 }

@@ -324,7 +324,7 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("not-a-netware-extension.bin");
     for (module_type, format) in [(0, "NLM"), (1, "LAN"), (2, "DSK")] {
-        fs::write(&path, netware::netware(module_type)).unwrap();
+        fs::write(&path, netware::with_loader(module_type)).unwrap();
         let headers = text(invoke(&path, &["--headers"]));
         assert!(headers.contains(&format!("Format: {format}")));
         assert!(headers.contains("Entry: CO 4"));
@@ -333,12 +333,19 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     assert!(records.contains("Initialized data"));
     assert!(records.contains("Target: FO 0000000000000130+10"));
     assert!(records.contains("Record: FO 000000000000003A+4"));
+    let imports = text(invoke(&path, &["--imports"]));
+    assert!(imports.contains("TESTLIB"));
+    assert!(imports.contains("Import"));
+    assert!(imports.contains("FO 0000000000000198"));
+    let exports = text(invoke(&path, &["--exports"]));
+    assert!(exports.contains("Start"));
+    assert!(exports.contains("FO 0000000000000104"));
     let code = text(invoke(&path, &["--disassemble", "--entry"]));
     assert_eq!(code, text(invoke(&path, &["--disassemble", "--offset=.4"])));
     assert!(code.contains("FO 0000000000000104 CO 0000000000000004"));
     assert!(code.contains("-> CO 000000000000000A"));
 
-    let mut original = netware::netware(2);
+    let mut original = netware::with_loader(2);
     let mut document = Document::new(FileSource::open(&path).unwrap());
     document
         .overwrite(FileOffset::new(netware::DATA as u64), &[0x7f])

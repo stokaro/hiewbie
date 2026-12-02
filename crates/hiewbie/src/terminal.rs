@@ -29,6 +29,7 @@ mod mode_view;
 mod mouse;
 mod ne_export;
 mod ne_header;
+mod netware_header;
 mod patches;
 mod pe_checksum;
 mod pe_header;

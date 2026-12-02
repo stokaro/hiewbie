@@ -212,9 +212,7 @@ pub fn inspect<S: ByteSource>(
         BinaryFormat::Le | BinaryFormat::Lx => Err(FormatError::Unsupported(
             "linear executable symbol/import/export tables",
         )),
-        BinaryFormat::Nlm | BinaryFormat::Dsk | BinaryFormat::Lan => Err(FormatError::Unsupported(
-            "NetWare public, import and debug symbols",
-        )),
+        BinaryFormat::Nlm | BinaryFormat::Dsk | BinaryFormat::Lan => netware_symbols(image),
         BinaryFormat::Pe32 | BinaryFormat::Pe64 => pe::parse(&mut reader, image),
         BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::parse(&mut reader, image),
         BinaryFormat::MachO32 | BinaryFormat::MachO64 => macho::parse(&mut reader, image),
@@ -222,6 +220,32 @@ pub fn inspect<S: ByteSource>(
             Err(FormatError::Unsupported("TE symbol/import/export tables"))
         }
     }
+}
+
+fn netware_symbols(image: &Executable) -> Result<SymbolTable, FormatError> {
+    let module = image
+        .netware
+        .as_ref()
+        .ok_or(FormatError::Unsupported("missing NetWare metadata"))?;
+    let mut table = SymbolTable::new(image);
+    table.entries.clone_from(&module.symbols);
+    table.dependencies = table
+        .entries
+        .iter()
+        .filter(|symbol| symbol.kind == SymbolKind::Dependency)
+        .map(|symbol| SymbolDependency {
+            name: symbol.name.clone(),
+            record: symbol.record,
+        })
+        .collect();
+    table.notes.extend(
+        image
+            .notes
+            .iter()
+            .filter(|note| note.starts_with("NetWare "))
+            .cloned(),
+    );
+    Ok(table)
 }
 
 /// Load candidate pointer slots from loader metadata on the reference worker.

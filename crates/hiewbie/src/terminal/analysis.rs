@@ -20,8 +20,8 @@ use super::{
     KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
 };
 use super::{
-    linear_header, ne_export, ne_header, pe_header,
-    render::{PANEL, dialog_surface},
+    linear_header, ne_export, ne_header, netware_header, pe_header,
+    render::{PANEL, dialog_surface, render_legacy_name_list},
 };
 
 const PROFILES: [Option<DecodeMode>; 7] = [
@@ -49,6 +49,8 @@ pub(super) enum AnalysisPage {
     NeModules,
     NeOldHeader,
     NeExports,
+    NetwareFlags,
+    NetwareLibraries,
     LinearObjects,
     LinearImports,
     LinearExports,
@@ -268,9 +270,20 @@ const NE_SEGMENT_BINDINGS: &[Binding<AnalysisAction>] = &[
     unavailable(3, "Edit", "Structured segment editing is unavailable"),
 ];
 
-fn netware_bindings(module: &NetWareHeader) -> [Binding<AnalysisAction>; 6] {
+fn netware_bindings(module: &NetWareHeader) -> [Binding<AnalysisAction>; 10] {
     [
         ANALYSIS_HELP,
+        Binding::new(2, "Flags", AnalysisAction::Page(AnalysisPage::NetwareFlags))
+            .documented("Show module flags"),
+        unavailable(3, "Edit", "Structured header editing is unavailable"),
+        header_jump(
+            4,
+            "Unload",
+            module.unload.map(Command::Goto),
+            "Go to the check-unload procedure",
+            "Moved to NetWare check-unload procedure",
+            "No file-backed NetWare check-unload procedure",
+        ),
         ENTRY,
         header_jump(
             6,
@@ -280,6 +293,12 @@ fn netware_bindings(module: &NetWareHeader) -> [Binding<AnalysisAction>; 6] {
             "Moved to NetWare exit procedure",
             "No file-backed NetWare exit procedure",
         ),
+        Binding::new(
+            7,
+            "Librar",
+            AnalysisAction::Page(AnalysisPage::NetwareLibraries),
+        )
+        .documented("Show autoload libraries"),
         header_jump(
             2,
             "Custom",
@@ -499,8 +518,13 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::Profiles
             | AnalysisPage::NeFlags
             | AnalysisPage::NeOldHeader
-            | AnalysisPage::NeExports => 0,
+            | AnalysisPage::NeExports
+            | AnalysisPage::NetwareFlags => 0,
             AnalysisPage::NeModules => executable.ne_modules().len(),
+            AnalysisPage::NetwareLibraries => executable
+                .netware
+                .as_ref()
+                .map_or(0, |module| module.libraries.len()),
             AnalysisPage::Regions => executable
                 .regions
                 .len()
@@ -651,24 +675,31 @@ impl<S: ByteSource> Ui<S> {
                 _ => None,
             };
         }
+        if let Some(module) = &image.netware {
+            return match page {
+                AnalysisPage::Overview => Some(use_bindings(
+                    &netware_bindings(module),
+                    Bar::TwelveSlots,
+                    HelpTopic::NetwareHeader,
+                )),
+                AnalysisPage::NetwareFlags | AnalysisPage::NetwareLibraries => Some(use_bindings(
+                    &[],
+                    Bar::TwelveSlots,
+                    HelpTopic::NetwareHeader,
+                )),
+                _ => None,
+            };
+        }
         if page != AnalysisPage::Overview {
             return None;
         }
-        if let Some(module) = &image.netware {
-            Some(use_bindings(
-                &netware_bindings(module),
-                Bar::Compact,
-                HelpTopic::NetwareHeader,
-            ))
-        } else {
-            image.dos.map(|dos| {
-                use_bindings(
-                    &dos_bindings(dos, image.slice.offset, false),
-                    Bar::TwelveSlots,
-                    HelpTopic::DosHeader,
-                )
-            })
-        }
+        image.dos.map(|dos| {
+            use_bindings(
+                &dos_bindings(dos, image.slice.offset, false),
+                Bar::TwelveSlots,
+                HelpTopic::DosHeader,
+            )
+        })
     }
 
     pub(super) fn render_analysis_functions(
@@ -734,12 +765,15 @@ impl<S: ByteSource> Ui<S> {
                     };
                     dialog.ne_exports = Some(Box::new(list));
                 }
-                if page == AnalysisPage::NeModules
-                    && self
-                        .editor
-                        .executable()
-                        .is_none_or(|image| image.ne_modules().is_empty())
-                {
+                let empty_name_list = self.editor.executable().is_none_or(|image| match page {
+                    AnalysisPage::NeModules => image.ne_modules().is_empty(),
+                    AnalysisPage::NetwareLibraries => image
+                        .netware
+                        .as_ref()
+                        .is_none_or(|module| module.libraries.is_empty()),
+                    _ => false,
+                });
+                if empty_name_list {
                     return false;
                 }
                 if page == AnalysisPage::NeOldHeader
@@ -842,7 +876,11 @@ impl<S: ByteSource> Ui<S> {
             if (is_pe && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
                 || matches!(
                     dialog.page,
-                    AnalysisPage::NeSegments | AnalysisPage::NeFlags | AnalysisPage::NeModules
+                    AnalysisPage::NeSegments
+                        | AnalysisPage::NeFlags
+                        | AnalysisPage::NeModules
+                        | AnalysisPage::NetwareFlags
+                        | AnalysisPage::NetwareLibraries
                 )
                 || (is_linear
                     && matches!(
@@ -902,7 +940,10 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::Overview | AnalysisPage::NeOldHeader
             ) && self.editor.mode() == ViewMode::Hex
                 && self.editor.executable().is_some_and(|image| {
-                    image.dos.is_some() || image.ne.is_some() || linear_header::is_linear(image)
+                    image.dos.is_some()
+                        || image.ne.is_some()
+                        || image.netware.is_some()
+                        || linear_header::is_linear(image)
                 })
             {
                 // For legacy header jumps, anchor Hex at the target row.
@@ -913,8 +954,10 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let page = dialog.page;
-        let browse_modules = page == AnalysisPage::NeModules
-            && key.modifiers.is_empty()
+        let browse_modules = matches!(
+            page,
+            AnalysisPage::NeModules | AnalysisPage::NetwareLibraries
+        ) && key.modifiers.is_empty()
             && matches!(
                 key.code,
                 KeyCode::Up
@@ -926,7 +969,11 @@ impl<S: ByteSource> Ui<S> {
             );
         if matches!(
             page,
-            AnalysisPage::NeFlags | AnalysisPage::NeModules | AnalysisPage::NeOldHeader
+            AnalysisPage::NeFlags
+                | AnalysisPage::NeModules
+                | AnalysisPage::NeOldHeader
+                | AnalysisPage::NetwareFlags
+                | AnalysisPage::NetwareLibraries
         ) && !browse_modules
         {
             if page != AnalysisPage::NeOldHeader
@@ -1369,12 +1416,33 @@ impl<S: ByteSource> Ui<S> {
                 return;
             }
         }
-        let netware = self
-            .editor
-            .executable()
-            .and_then(|image| image.netware.as_ref().map(|netware| (image, netware)));
+        if matches!(
+            dialog.page,
+            AnalysisPage::Overview | AnalysisPage::NetwareFlags | AnalysisPage::NetwareLibraries
+        ) && let Some(image) = self.editor.executable()
+            && let Some(module) = &image.netware
+        {
+            netware_header::render(frame, area, image, module, self.editor.cursor());
+            match dialog.page {
+                AnalysisPage::NetwareFlags => netware_header::render_flags(frame, area, image),
+                AnalysisPage::NetwareLibraries => render_legacy_name_list(
+                    frame,
+                    area,
+                    " Autoload library ",
+                    &module.libraries,
+                    dialog.selected,
+                ),
+                _ => {}
+            }
+            return;
+        }
+        if matches!(
+            dialog.page,
+            AnalysisPage::NetwareFlags | AnalysisPage::NetwareLibraries
+        ) {
+            return;
+        }
         let title = match dialog.page {
-            AnalysisPage::Overview if netware.is_some() => " NetWare module header ",
             AnalysisPage::Overview => " Executable headers ",
             AnalysisPage::Regions => " Sections / load regions ",
             AnalysisPage::Fields => " Header fields and backing bytes ",
@@ -1390,6 +1458,8 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeModules
             | AnalysisPage::NeOldHeader
             | AnalysisPage::NeExports
+            | AnalysisPage::NetwareFlags
+            | AnalysisPage::NetwareLibraries
             | AnalysisPage::LinearObjects
             | AnalysisPage::LinearImports
             | AnalysisPage::LinearExports
@@ -1448,43 +1518,6 @@ impl<S: ByteSource> Ui<S> {
             lines.push(Line::raw(format!(
                 "V raw virtual base / A ARM revision: {revision}"
             )));
-        } else if let Some((image, netware)) =
-            netware.filter(|_| dialog.page == AnalysisPage::Overview)
-        {
-            lines.push(Line::raw(format!(
-                "{}  {}",
-                image.format,
-                escaped_text(&netware.module_name)
-            )));
-            if !netware.description.is_empty() {
-                lines.push(Line::raw(escaped_text(&netware.description)));
-            }
-            for (label, range) in [
-                ("Code", netware.code),
-                ("Data", netware.data),
-                ("Custom", netware.custom),
-            ] {
-                lines.push(Line::raw(range.map_or_else(
-                    || format!("{label:<7} empty"),
-                    |range| format!("{label:<7} FO {:X}+{:X}", range.offset.get(), range.len),
-                )));
-            }
-            let entry = image.entry.map_or_else(
-                || "unavailable".to_owned(),
-                |entry| format!("CO {:X}", entry.get()),
-            );
-            let exit = netware.exit.map_or_else(
-                || "unavailable".to_owned(),
-                |exit| format!("FO {:X}", exit.get()),
-            );
-            lines.extend([
-                Line::raw(format!(
-                    "Entry {entry}    Exit {exit}    Uninitialized {:X}",
-                    netware.bss_size
-                )),
-                Line::raw("Ctrl-F2 Custom / Ctrl-F9 Code / Ctrl-F10 Data"),
-                Line::raw("H fields / T structures / Esc closes"),
-            ]);
         } else {
             lines.push(Line::raw(
                 "F5 entry / F6 regions / F4 fields / S slices / G file ranges / F8 overview",
