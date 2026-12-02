@@ -84,6 +84,31 @@ pub fn with_iterated_fixups() -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Not every NE scenario needs a private loader.
+pub fn with_self_loader() -> Vec<u8> {
+    let mut bytes = with_loader();
+    put16(&mut bytes, HEADER + 0x0c, 0x0800);
+    put16(&mut bytes, HEADER + 0x14, 0x30);
+    put16(&mut bytes, 0x103, 0x30);
+    put16(&mut bytes, SEGMENTS + 2, 0x40);
+    put16(&mut bytes, SEGMENTS + 4, 0x0100);
+    put16(&mut bytes, SEGMENTS + 6, 0x40);
+    bytes[CODE..CODE + 0x40].fill(0);
+    put16(&mut bytes, CODE, 0xa0);
+    put16(&mut bytes, CODE + 4, 0xffff); // Single relocation-chain site.
+    for callback in [0x30, 0x34, 0x38] {
+        bytes[CODE + callback] = 0xcb; // Synthetic procedure with a far return.
+    }
+    let fixups = [
+        3, 0, // Records directly after the first stored segment.
+        3, 0, 4, 0, 1, 0, 0x30, 0, // BootApp via a relocation chain.
+        3, 4, 8, 0, 1, 0, 0x34, 0, // LoadAppSeg, zero addend.
+        3, 4, 0x18, 0, 1, 0, 0x38, 0, // ExitProc, zero addend.
+    ];
+    bytes[CODE + 0x40..][..fixups.len()].copy_from_slice(&fixups);
+    bytes
+}
+
 pub fn with_loader() -> Vec<u8> {
     let mut bytes = ne();
     for (field, value) in [

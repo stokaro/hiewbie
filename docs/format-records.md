@@ -313,6 +313,8 @@ F5 accepts a packed dotted address such as `.10004` or a pair such as
 An unresolved or unbacked address leaves the cursor in place. The x86-16
 decoder follows near branches within that segment, including IP wraparound.
 Neither this address nor a segment's permissions predict a runtime selector.
+Hex titles and rows show checked packed addresses for mapped bytes.
+Unmapped bytes and the explicit physical-offset view use file offsets.
 
 F8 shows the two-column header. F4 GoHdr and Ctrl+F2 follow the exact header
 and segment table bytes. F5 Entry follows the initial CS:IP. F6 SegTbl opens
@@ -370,11 +372,21 @@ no runtime target. A named import has its own exact counted-string record.
 A malformed chain or unavailable destination preserves the raw record. Edits
 invalidate selections and never apply relocations.
 
+For Win16 modules flagged as self-loading, the reader recognizes the
+version A0 loader table in the first stored code segment. Its six far
+pointer slots have exact numeric fields and structure records. BootApp,
+LoadAppSeg, and ExitProc have a navigable target when one checked 16:16
+internal fixup identifies code beyond the table in the same segment.
+Additive records qualify with a zero stored addend. Ambiguous fixups and
+kernel-supplied slots expose their stored words and raw spans. Unknown
+versions and truncated tables retain their bounded record. Inspection
+leaves private loader code and data untouched.
+
 Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
-byte-identical. OS-specific fixups, self-loading, and short early NE headers
-remain open. The paired
+byte-identical. OS-specific fixups, short early NE headers, and private loader
+algorithms remain open. The paired
 Windows runs matched 48,312 glyph and color cells in the header and nested
 segment table, including selected rows, reopening, and Escape. A follow-up
 matched 11,164 cells across the Flags, ModRef, and OldHdr inner frames.

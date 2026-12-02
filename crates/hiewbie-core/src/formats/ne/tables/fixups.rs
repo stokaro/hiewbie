@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{Entries, Table, imported_name, segment_entry, word};
+use super::{Entries, Table, imported_name, segment_entry, self_loading::SelfLoader, word};
 use crate::ByteSource;
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::{
@@ -21,6 +21,7 @@ pub(super) fn inspect(
     modules: &[String],
     import_names: Option<Table>,
     nonresident_names: Option<Table>,
+    self_loader: Option<&mut SelfLoader>,
 ) -> Result<(), FormatError> {
     if image
         .ne_segments()
@@ -55,6 +56,7 @@ pub(super) fn inspect(
         import_names,
         name_records: BTreeSet::new(),
         steps: 0,
+        self_loader,
     };
     let mut invalid = None;
     for index in 0..image.ne_segments().len() {
@@ -219,6 +221,7 @@ struct Fixups<'a> {
     import_names: Option<Table>,
     name_records: BTreeSet<u64>,
     steps: usize,
+    self_loader: Option<&'a mut SelfLoader>,
 }
 
 struct Target {
@@ -371,6 +374,15 @@ impl Fixups<'_> {
             image.logical_targets.insert(record_index, logical);
         }
         for (index, site) in sites.into_iter().enumerate() {
+            if let Some(loader) = &mut self.self_loader {
+                loader.observe_fixup(
+                    site.storage,
+                    (bytes[0] == 3 && flags & 3 == 0)
+                        .then_some(target.range)
+                        .flatten(),
+                    additive,
+                );
+            }
             let record_index = image.records.len();
             reader.record(
                 image,

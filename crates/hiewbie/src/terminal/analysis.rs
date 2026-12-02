@@ -230,7 +230,8 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
         .documented("Inspect the original DOS header and its load ranges"),
         Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::NeExports))
             .documented("Browse named NE exports"),
-        unavailable(10, "SelfLd", "NE self-loader interpretation is unavailable"),
+        Binding::new(10, "SelfLd", AnalysisAction::NoOp)
+            .documented("Keep the NE summary open. Use T for self-loader records"),
         header_jump(
             2,
             "SegRaw",

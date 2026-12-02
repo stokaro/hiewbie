@@ -647,6 +647,37 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
 }
 
 #[test]
+fn ne_self_loader_slot_preserves_the_summary_and_raw_slots_remain_navigable() {
+    let original = ne::with_self_loader();
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = ui(&original);
+        ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        key(&mut ui, KeyCode::F(8));
+        let summary = screen(&mut ui, width, height);
+        assert!(summary.contains("10SelfLd"));
+        key(&mut ui, KeyCode::F(10));
+        assert_eq!(screen(&mut ui, width, height), summary);
+        key(&mut ui, KeyCode::Char('t'));
+        key(&mut ui, KeyCode::End);
+        assert!(screen(&mut ui, width, height).contains("NE.SelfLoader.SetOwner"));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), (ne::CODE + 0x24) as u64);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), (ne::CODE + 0x30) as u64);
+        let mapped = screen(&mut ui, width, height);
+        assert!(mapped.lines().next().unwrap().contains("NE.00010030│"));
+        assert!(mapped.lines().nth(1).unwrap().contains(".00010030:"));
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        let physical = screen(&mut ui, width, height);
+        assert!(physical.lines().next().unwrap().contains("NE 00000230│"));
+        assert!(physical.lines().nth(1).unwrap().contains(" 00000230:"));
+        assert_eq!(ui.editor.cursor().get(), (ne::CODE + 0x30) as u64);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
 fn ne_iterated_segment_keeps_hiew_hex_jumps_separate_from_logical_navigation() {
     for (width, height) in [(80, 25), (100, 35)] {
         for os2 in [false, true] {

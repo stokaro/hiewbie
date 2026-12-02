@@ -843,6 +843,36 @@ fn ne_cli_retains_fixup_provenance_after_an_exact_chain_byte_edit() {
 }
 
 #[test]
+fn ne_self_loader_cli_recovers_raw_bytes_after_a_version_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("self-loader.exe");
+    let mut original = ne::with_self_loader();
+    fs::write(&path, &original).unwrap();
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "NE.SelfLoader.BootApp",
+        "Record: FO 0000000000000204+4",
+        "Target: FO 0000000000000230+1",
+        "NE.SelfLoader.SetOwner",
+        "supplied by the Windows kernel at runtime",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(ne::CODE as u64), &[0xa1])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[ne::CODE] = 0xa1;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("Unsupported Win16 self-loader version 00A1"));
+    assert!(structures.contains("Record: FO 0000000000000200+28"));
+    assert!(!structures.contains("NE.SelfLoader.BootApp"));
+    assert!(structures.contains("NE.Fixup[1:1]"));
+}
+
+#[test]
 fn ne_iterated_cli_labels_stored_and_logical_coordinates() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ne-iterated.exe");

@@ -284,11 +284,7 @@ impl<S: ByteSource> Ui<S> {
         };
         let detail = match format {
             Some(BinaryFormat::Pe32) => pe32_title_detail("", &address),
-            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk) => {
-                let position = format!("{mode}{address}");
-                format!("{position:>26}")
-            }
-            Some(BinaryFormat::Ne) if mapped => {
+            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk | BinaryFormat::Ne) => {
                 let position = format!("{mode}{address}");
                 format!("{position:>26}")
             }

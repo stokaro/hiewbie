@@ -10,6 +10,7 @@ use crate::formats::{
 
 mod fixups;
 mod resources;
+mod self_loading;
 
 fn word(bytes: &[u8], at: usize) -> u16 {
     u16_at(bytes, at, Endian::Little)
@@ -195,6 +196,17 @@ pub(super) fn inspect(
         Ok(())
     };
     report_table(reader, image, "resources", resources)?;
+    let mut self_loader = if target_os == 2 && word(header, 0x0c) & 0x0800 != 0 {
+        match self_loading::read(reader, image, base + 0x0c) {
+            Ok(loader) => loader,
+            Err(error) => {
+                report_table(reader, image, "self-loader", Err(error))?;
+                None
+            }
+        }
+    } else {
+        None
+    };
     let result = fixups::inspect(
         reader,
         image,
@@ -202,9 +214,15 @@ pub(super) fn inspect(
         &modules,
         layout.table(reader, IMPORT).ok(),
         nonresident_names,
+        self_loader.as_mut(),
     );
     image.ne_modules = modules;
-    report_table(reader, image, "fixups", result)
+    report_table(reader, image, "fixups", result)?;
+    if let Some(loader) = self_loader {
+        let result = loader.record_pointers(reader, image);
+        report_table(reader, image, "self-loader slots", result)?;
+    }
+    Ok(())
 }
 
 fn report_table(

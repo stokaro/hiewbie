@@ -27,6 +27,135 @@ fn inspect_bytes(bytes: Vec<u8>) -> Executable {
 }
 
 #[test]
+fn win16_self_loader_pointers_use_checked_local_fixups_and_raw_sources() {
+    let bytes = fixtures::with_self_loader();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    for (name, source, target) in [
+        ("BootApp", 4, Some(0x30)),
+        ("LoadAppSeg", 8, Some(0x34)),
+        ("MyAlloc", 0x10, None),
+        ("EntryAddrProc", 0x14, None),
+        ("ExitProc", 0x18, Some(0x38)),
+        ("SetOwner", 0x24, None),
+    ] {
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let name = format!("NE.SelfLoader.{name}");
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == name)
+            .unwrap();
+        let row = &image.records[index];
+        assert_eq!(row.record, range(CODE + source, 4));
+        assert_eq!(row.target, target.map(|at| range(CODE + at, 1)));
+        assert_eq!(row.status, StructureStatus::Interpreted);
+        assert_eq!(
+            row.kind,
+            if target.is_some() {
+                StructureKind::EntryPoint
+            } else {
+                StructureKind::Import
+            }
+        );
+        let field = image
+            .fields
+            .iter()
+            .find(|field| field.name == name)
+            .unwrap();
+        assert_eq!(field.range, row.record);
+        let selection = image.structure_ref(index).unwrap();
+        editor
+            .dispatch(Command::GotoStructureRecord(selection))
+            .unwrap();
+        assert_eq!(editor.cursor(), offset(CODE + source));
+        let jump = editor.dispatch(Command::GotoStructure(selection));
+        if let Some(target) = target {
+            jump.unwrap();
+            assert_eq!(editor.cursor(), offset(CODE + target));
+        } else {
+            assert!(jump.is_err());
+            assert_eq!(editor.cursor(), offset(CODE + source));
+        }
+    }
+    assert!(!editor.document().is_dirty());
+    let mut actual = vec![0; bytes.len()];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut actual)
+        .unwrap();
+    assert_eq!(actual, bytes);
+}
+
+#[test]
+fn win16_self_loader_recognizes_exact_version_and_never_uses_unchecked_pointers() {
+    let original = fixtures::with_self_loader();
+    let table = |image: &Executable| {
+        image
+            .records
+            .iter()
+            .position(|row| row.name == "NE.SelfLoader")
+            .unwrap()
+    };
+    let target = |image: &Executable, name: &str| {
+        image
+            .records
+            .iter()
+            .find(|row| row.name.strip_prefix("NE.SelfLoader.") == Some(name))
+            .and_then(|row| row.target)
+    };
+    let mut unknown = original.clone();
+    put16(&mut unknown, CODE, 0xa1);
+    let image = inspect_bytes(unknown);
+    assert_eq!(image.records[table(&image)].record, range(CODE, 0x28));
+    assert_eq!(
+        image.records[table(&image)].status,
+        StructureStatus::Unsupported
+    );
+    assert_eq!(target(&image, "BootApp"), None);
+
+    let mut truncated = original.clone();
+    put16(&mut truncated, SEGMENTS + 2, 0x26);
+    let image = inspect_bytes(truncated);
+    let row = &image.records[table(&image)];
+    assert_eq!(row.record, range(CODE, 0x26));
+    assert_eq!(row.status, StructureStatus::Unsupported);
+    assert!(row.detail.contains("Truncated"));
+
+    let mut stored_selector = original.clone();
+    put16(&mut stored_selector, CODE + 8, 0x34);
+    put16(&mut stored_selector, CODE + 10, 1);
+    let image = inspect_bytes(stored_selector);
+    assert_eq!(target(&image, "LoadAppSeg"), None);
+    assert_eq!(target(&image, "BootApp"), Some(range(CODE + 0x30, 1)));
+
+    let mut out_of_segment = original.clone();
+    put16(&mut out_of_segment, CODE + 0x40 + 2 + 4, 2);
+    put16(&mut out_of_segment, CODE + 0x40 + 2 + 6, 0);
+    let image = inspect_bytes(out_of_segment);
+    assert_eq!(target(&image, "BootApp"), None);
+    assert_eq!(target(&image, "ExitProc"), Some(range(CODE + 0x38, 1)));
+
+    let mut duplicate = original.clone();
+    put16(&mut duplicate, CODE + 0x40, 4);
+    duplicate.copy_within(CODE + 0x42..CODE + 0x4a, CODE + 0x5a);
+    let image = inspect_bytes(duplicate);
+    assert_eq!(target(&image, "BootApp"), None);
+    assert_eq!(target(&image, "LoadAppSeg"), Some(range(CODE + 0x34, 1)));
+
+    let mut os2 = original;
+    os2[HEADER + 0x36] = 1;
+    let image = inspect_bytes(os2);
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.starts_with("NE.SelfLoader"))
+    );
+    assert!(image.records.iter().any(|row| row.name == "NE.Fixup[1:1]"));
+}
+
+#[test]
 fn iterated_segments_keep_real_packed_bounds_and_read_only_logical_bytes() {
     for os2 in [false, true] {
         let packed = fixtures::ITERATED;

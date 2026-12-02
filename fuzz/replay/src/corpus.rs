@@ -231,6 +231,7 @@ pub fn seeds() -> Vec<Seed> {
         ("ne-relocations", ne_fixture::with_fixups()),
         ("ne-iterated", ne_fixture::with_iterated(true)),
         ("ne-iterated-fixups", ne_fixture::with_iterated_fixups()),
+        ("ne-self-loader", ne_fixture::with_self_loader()),
         ("netware-nlm", netware_fixture::netware(0)),
         ("netware-lan", netware_fixture::netware(1)),
         ("netware-dsk", netware_fixture::netware(2)),
