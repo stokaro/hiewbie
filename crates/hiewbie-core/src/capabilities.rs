@@ -250,6 +250,26 @@ const ARM: Backend<'static> = Backend {
     version: "0.5.0",
 };
 
+const fn netware_v4(id: &'static str, modes: &'static [&'static str]) -> Capability<'static> {
+    Capability {
+        id,
+        category: Category::Format,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes,
+        byte_orders: &["little"],
+        limitations: &[
+            "NetWare/x86 fixed header, code-relative procedures, checked payloads, autoload, public and debug names, external imports and local fixup sites.",
+            "Packed modules and auxiliary headers are outside the current reader. External destinations remain unresolved. No loader or device operations.",
+        ],
+        evidence: &[
+            "tests/fixtures/netware_images.rs",
+            "crates/hiewbie-core/src/formats/netware_tests.rs",
+            "docs/evidence/hiew-8.63-windows-netware-headers.json",
+        ],
+    }
+}
+
 const BUILT_INS: &[Capability<'static>] = &[
     Capability {
         id: "assemble.aarch64",
@@ -801,22 +821,10 @@ const BUILT_INS: &[Capability<'static>] = &[
             "docs/compatibility-status.md",
         ],
     },
-    Capability {
-        id: "format.netware",
-        category: Category::Format,
-        status: Status::Limited,
-        backend: Some(CORE),
-        modes: &["nlm-v4", "lan-v4", "dsk-v4"],
-        byte_orders: &["little"],
-        limitations: &[
-            "NetWare/x86 headers, file-backed code, data and custom payloads, allocation-only data, code-relative entry and exit.",
-            "Packed modules, auxiliary headers, autoload, symbols, imports and fixups remain open. No loader or device operations.",
-        ],
-        evidence: &[
-            "crates/hiewbie-core/src/formats/netware_tests.rs",
-            "docs/compatibility-status.md",
-        ],
-    },
+    netware_v4("format.netware", &["nlm-v4", "lan-v4", "dsk-v4"]),
+    netware_v4("format.netware.dsk", &["dsk-v4"]),
+    netware_v4("format.netware.lan", &["lan-v4"]),
+    netware_v4("format.netware.nlm", &["nlm-v4"]),
     Capability {
         id: "format.pe",
         category: Category::Format,

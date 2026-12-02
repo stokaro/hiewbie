@@ -532,7 +532,8 @@ exported target and the control procedure's separate fixup.
 
 The version 4 reader uses the complete NetWare/x86 signature and the
 on-disk module type. Type 0 identifies a generic NLM, 1 identifies LAN and 2
-identifies DSK. Files can have any filename. The fixed header and required
+identifies DSK. `--capabilities` lists each type under `format.netware`.
+Files can have any filename. The fixed header and required
 description, stack size and name fields are bounded before following code,
 initialized data or custom bytes. Empty payloads and uninitialized data have
 metadata records with no file destination. Overlapping and out-of-file
