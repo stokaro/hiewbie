@@ -566,9 +566,20 @@ The [generated fixtures](../tests/fixtures/netware_images.rs) and
 these tables, mutations and navigation. The [native replay](evidence/native-netware.cast)
 covers the basic navigation and byte save.
 
-Packed modules and other fixed header versions and module types remain
-outside the current reader. The optional Version row observed in HIEW is
-an open compatibility gap, along with other auxiliary headers.
+After the variable header, the reader checks up to 32 adjacent version,
+copyright, extended, and vendor records. The first declared payload or
+counted loader table bounds the header area. An unknown marker stops
+inspection. A malformed record retains the checked marker span and a
+diagnostic while other tables remain available. Offset and count words
+in the extended and vendor records are visible as metadata. Their
+referenced loader data stays raw.
+
+F8 shows the optional Version row directly below Thread name. The row
+uses the observed revision character and displayed day zero. H and
+`--headers` retain the actual numeric revision and date. T and
+`--structures` show the auxiliary records with checked source spans.
+Packed modules, shared loader data, and other fixed header versions and
+module types remain outside the current reader.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64

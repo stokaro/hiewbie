@@ -436,6 +436,55 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
 }
 
 #[test]
+fn netware_product_version_matches_measured_rows_and_keeps_header_jumps() {
+    for (fields, caption, notice) in [
+        (
+            [3, 5, 0, 2025, 7, 14],
+            "Version:     3.05.0 ( 0/07/2025)",
+            false,
+        ),
+        (
+            [3, 5, 1, 2025, 5, 23],
+            "Version:     3.05.c ( 0/05/2025)",
+            false,
+        ),
+        (
+            [3, 5, 2, 2025, 1, 31],
+            "Version:     3.05.d ( 0/01/2025)",
+            false,
+        ),
+        (
+            [12, 34, 56, 2026, 12, 2],
+            "Version:    12.34.Ü ( 0/12/2026)",
+            true,
+        ),
+    ] {
+        let bytes = netware::with_product_version(0, fields, notice);
+        let mut ui = ui(&bytes);
+        let generation = ui.editor.document().generation();
+        key(&mut ui, KeyCode::F(8));
+        for (width, height, left, top) in [(80, 25, 5, 6), (100, 35, 15, 11)] {
+            let frame = screen(&mut ui, width, height);
+            let rows: Vec<_> = frame.lines().collect();
+            assert!(rows[top + 4].contains(caption), "{frame}");
+            assert!(rows[top + 5].contains("Module version          00000004"));
+            assert_eq!(rows[top + 13].chars().position(|ch| ch == '╚'), Some(left));
+            assert!(!frame.contains("generated notice"));
+        }
+        let summary = screen(&mut ui, 100, 35);
+        key(&mut ui, KeyCode::F(2));
+        assert!(screen(&mut ui, 100, 35).contains("Module flags: 00000000"));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 35), summary);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), netware::ENTRY as u64);
+        assert_eq!(ui.editor.document().generation(), generation);
+        assert_eq!(super::bytes(&mut ui), bytes);
+    }
+}
+
+#[test]
 fn netware_flags_libraries_and_unload_use_the_native_header_workflow() {
     let original = netware::with_loader(0);
     let mut ui = ui(&original);

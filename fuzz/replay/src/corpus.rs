@@ -235,6 +235,7 @@ pub fn seeds() -> Vec<Seed> {
         ("netware-lan", netware_fixture::netware(1)),
         ("netware-dsk", netware_fixture::netware(2)),
         ("netware-loader", netware_fixture::with_loader(0)),
+        ("netware-auxiliary", netware_fixture::with_auxiliary(0)),
         ("elf64-symbols", elf()),
         ("macho64-symbols", macho()),
         ("fat-macho", fat_macho()),

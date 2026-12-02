@@ -388,6 +388,38 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     assert!(text(invoke(&path, &["--dump"])).contains("4E 65 74 57"));
 }
 
+#[test]
+fn netware_auxiliary_cli_and_save_keep_the_actual_day_and_raw_offsets() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auxiliary.nlm");
+    let mut expected = netware::with_auxiliary(0);
+    fs::write(&path, &expected).unwrap();
+    let headers = text(invoke(&path, &["--headers"]));
+    assert!(headers.contains("NetWare.ProductVersion.Day"));
+    assert!(headers.contains("FO 00000000000000C2+4"));
+    let records = text(invoke(&path, &["--structures"]));
+    for name in [
+        "NetWare.ProductVersion",
+        "NetWare.Copyright",
+        "NetWare.Extended",
+        "NetWare.CustomHeader",
+    ] {
+        assert!(records.contains(&format!("header | interpreted | {name}")));
+    }
+    assert!(records.contains("12.34.56 2026-12-02"));
+    assert!(records.contains("generated notice"));
+
+    let day = netware::AUXILIARY_START + 28;
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(day as u64), &[3])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    expected[day] = 3;
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    assert!(text(invoke(&path, &["--structures"])).contains("12.34.56 2026-12-03"));
+}
+
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_directories;
 

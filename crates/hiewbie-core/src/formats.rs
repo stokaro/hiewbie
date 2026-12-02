@@ -11,7 +11,7 @@ use crate::{ByteSource, Document, Error, FileOffset};
 pub(crate) use dos::com_image;
 pub use dos::{DosAddress, DosHeader, DosOverlay};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment};
-pub use netware::NetWareHeader;
+pub use netware::{NetWareHeader, NetWareVersion};
 pub(crate) use pe::Directory as PeDirectory;
 
 mod base_relocation;

@@ -260,7 +260,7 @@ const fn netware_v4(id: &'static str, modes: &'static [&'static str]) -> Capabil
         byte_orders: &["little"],
         limitations: &[
             "NetWare/x86 fixed header, code-relative procedures, checked payloads, autoload, public and debug names, external imports and local fixup sites.",
-            "Packed modules and auxiliary headers are outside the current reader. External destinations remain unresolved. No loader or device operations.",
+            "Optional version, copyright, extended and vendor records retain their file spans. Packed modules and shared loader data remain outside the current reader. No loader or device operations.",
         ],
         evidence: &[
             "tests/fixtures/netware_images.rs",

@@ -1,6 +1,7 @@
 //! Native NetWare summary and flags panels.
 
 use hiewbie_core::FileOffset;
+use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::formats::{BinaryFormat, Executable, FileRange, NetWareHeader};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -25,7 +26,9 @@ pub(super) fn render(
     module: &NetWareHeader,
     cursor: FileOffset,
 ) {
-    let body = dialog_surface_with_dimmed_shadow(frame, area, 74, 15, "", PANEL);
+    let version = module.product_version;
+    let height = 15 + u16::from(version.is_some());
+    let body = dialog_surface_with_dimmed_shadow(frame, area, 74, height, "", PANEL);
     let texts = [
         ("Description", &module.description),
         ("Screen name", &module.screen_name),
@@ -35,6 +38,25 @@ pub(super) fn render(
         frame.render_widget(
             Paragraph::new(format!(" {label}: {}", escaped_text(text))).style(PANEL),
             Rect::new(body.x, body.y + row as u16, body.width, 1),
+        );
+    }
+    if let Some(version) = version
+        && body.height > 3
+    {
+        let revision = if version.revision == 0 {
+            '0'
+        } else {
+            pc_glyph((version.revision as u8).wrapping_add(b'b'))
+        };
+        // HIEW 8.63 renders zero in the day position. The field browser
+        // retains the actual stored day.
+        let line = format!(
+            " Version:    {:>2}.{:02}.{revision} ( 0/{:02}/{:04})",
+            version.major, version.minor, version.month, version.year
+        );
+        frame.render_widget(
+            Paragraph::new(line).style(PANEL),
+            Rect::new(body.x, body.y + 3, body.width, 1),
         );
     }
     let value = |name| field(image, name);
@@ -106,7 +128,7 @@ pub(super) fn render(
             ("Export", size("PublicOffset", "PublicCount")),
         ],
     ];
-    let header = 3.min(body.height);
+    let header = (3 + u16::from(version.is_some())).min(body.height);
     render_header_columns_with_widths(
         frame,
         Rect::new(body.x, body.y + header, body.width, body.height - header),
