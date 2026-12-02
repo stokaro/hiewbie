@@ -540,6 +540,30 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
 }
 
 #[test]
+fn le_iterated_page_cli_uses_the_checked_map_and_keeps_lx_selection_separate() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("le-iterated.exe");
+    let original = linear::le_iterated(false);
+    fs::write(&path, &original).unwrap();
+    let dump = text(invoke(&path, &["--le-page", "1"]));
+    assert!(dump.contains("LE page [1], read-only logical bytes (LE iteration records)"));
+    assert!(dump.contains("page map record FO 0000000000000234+4"));
+    assert!(dump.contains("payload FO 000000000000146C+A"));
+    assert!(dump.contains("L +00000010  C3 90 90 90"));
+    let records = text(invoke(&path, &["--structures"]));
+    assert!(records.contains("Logical target: --le-page 1 L+10+1"));
+    assert!(!invoke(&path, &["--lx-page", "1"]).status.success());
+    assert!(!invoke(&path, &["--le-page", "0"]).status.success());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let inline = linear::le_iterated_slot(false);
+    fs::write(&path, &inline).unwrap();
+    let last = text(invoke(&path, &["--le-page", "1", "--section-page", "15"]));
+    assert!(last.contains("payload FO 0000000000001400+8"));
+    assert!(last.contains("L +00000FF0  CC 90 90 C3"));
+    assert_eq!(fs::read(path).unwrap(), inline);
+}
+
+#[test]
 fn lx_packed_page_output_marks_page_relative_targets_and_stored_provenance() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("lx-packed.exe");

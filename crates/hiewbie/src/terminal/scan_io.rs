@@ -306,6 +306,12 @@ impl Scan {
                 },
                 false,
             ) => (" ELF logical section ", "Decoding section"),
+            (Self::LogicalSection { kind: Kind::LePage }, true) => {
+                (" LE logical page ", "Canceling page decode")
+            }
+            (Self::LogicalSection { kind: Kind::LePage }, false) => {
+                (" LE logical page ", "Decoding page")
+            }
             (Self::LogicalSection { kind: Kind::LxPage }, true) => {
                 (" LX logical page ", "Canceling page decode")
             }

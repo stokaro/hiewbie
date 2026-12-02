@@ -43,6 +43,7 @@ Options:
       --header-page N Select a zero-based page of 64 fields, regions and slices
       --range-page N  Select a zero-based page of 64 image ranges
       --elf-section N Inspect the read-only decoded ELF section (decimal index)
+      --le-page N     Inspect a read-only decoded LE page (one-based decimal)
       --lx-page N     Inspect a read-only decoded LX page (one-based decimal)
       --linear-range N Inspect a read-only LE/LX range from structure record N (zero-based)
       --linear-source-range N Prefer the logical source range of structure record N
@@ -414,6 +415,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--header-page"
                         | "--range-page"
                         | "--elf-section"
+                        | "--le-page"
                         | "--lx-page"
                         | "--linear-range"
                         | "--linear-source-range"
@@ -489,6 +491,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--range-page"
                         | "--section-page"
                         | "--elf-section"
+                        | "--le-page"
                         | "--lx-page"
                         | "--ne-segment"
                         | "--linear-range"
@@ -510,10 +513,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 _ => {
                                     use logical_output::Kind;
                                     let kind = match flag {
-                                        "--lx-page" if index == 0 => {
-                                            return Err(
-                                                "--lx-page uses one-based page numbers".into()
-                                            );
+                                        "--le-page" | "--lx-page" if index == 0 => {
+                                            return Err(format!(
+                                                "{flag} uses one-based page numbers"
+                                            ));
                                         }
                                         "--ne-segment" if index == 0 => {
                                             return Err(
@@ -521,6 +524,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                                     .into(),
                                             );
                                         }
+                                        "--le-page" => Kind::LePage,
                                         "--lx-page" => Kind::LxPage,
                                         "--linear-range" | "--linear-source-range" => {
                                             Kind::LinearRange {
@@ -646,7 +650,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     };
     if section_page.is_some() && logical_output.is_none() {
         return Err(
-            "--section-page requires --elf-section, --lx-page, --ne-segment, --linear-range, or --linear-source-range"
+            "--section-page requires --elf-section, --le-page, --lx-page, --ne-segment, --linear-range, or --linear-source-range"
                 .into(),
         );
     }

@@ -627,6 +627,139 @@ fn fixup_records_obey_the_shared_budget_without_discarding_the_image() {
 }
 
 #[test]
+fn le_iterated_map_keeps_packed_provenance_and_logical_navigation_separate() {
+    use compressed::{Compression, LogicalOffset};
+
+    let original = fixture::le_iterated(false);
+    let at = original.len() - 14;
+    let mut editor = Editor::new(Document::new(MemorySource::new(original)), false);
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    assert_eq!(image.format, BinaryFormat::Le);
+    assert_eq!(image.va_to_file(va(0x10010)), Err(AddressError::Unmapped));
+    assert_eq!(image.file_to_va(offset(at)), Err(AddressError::Unmapped));
+    assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+    assert_eq!(
+        image.compressed_sections()[0].encoding,
+        Compression::LeIterated(4096)
+    );
+    let entry = image
+        .records
+        .iter()
+        .position(|row| row.name == "LE.Start")
+        .unwrap();
+    assert_eq!(image.records[entry].target, None);
+    assert_eq!(
+        image.logical_target(entry).unwrap().offset,
+        LogicalOffset::new(0x10)
+    );
+    let (page, _) = image.compressed_at_record(entry, false).unwrap();
+    let mut job = editor.start_compressed_section(page).unwrap();
+    assert!(editor.step_compressed_section(&mut job).unwrap().is_none());
+    let view = editor.step_compressed_section(&mut job).unwrap().unwrap();
+    assert_eq!(
+        view.source().payload,
+        FileRange {
+            offset: offset(at),
+            len: 10
+        }
+    );
+    assert_eq!(
+        view.source().compression_header.offset,
+        offset(fixture::PAGES)
+    );
+    assert_eq!(
+        view.read(LogicalOffset::new(0x20), 8),
+        Some(&[0xc3, 0x90, 0x90, 0x90, 0, 0, 0, 0][..])
+    );
+    assert_eq!(view.read(LogicalOffset::new(4095), 1), Some(&[0][..]));
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn le_iterated_physical_slot_expands_a_full_page_from_its_short_stored_span() {
+    use compressed::LogicalOffset;
+
+    let mut editor = Editor::new(
+        Document::new(MemorySource::new(fixture::le_iterated_slot(false))),
+        false,
+    );
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    assert_eq!(image.entry, None);
+    assert_eq!(
+        image.file_to_va(offset(fixture::SECOND_PAGE)),
+        Err(AddressError::Unmapped)
+    );
+    let page = image.compressed_section_ref(1).unwrap();
+    let mut job = editor.start_compressed_section(page).unwrap();
+    assert!(editor.step_compressed_section(&mut job).unwrap().is_none());
+    let view = editor.step_compressed_section(&mut job).unwrap().unwrap();
+    assert_eq!(
+        view.source().payload,
+        FileRange {
+            offset: offset(fixture::SECOND_PAGE),
+            len: 8
+        }
+    );
+    assert_eq!(
+        view.read(LogicalOffset::new(0), 4),
+        Some(&[0xcc, 0x90, 0x90, 0xc3][..])
+    );
+    assert_eq!(
+        view.read(LogicalOffset::new(4092), 4),
+        Some(&[0xcc, 0x90, 0x90, 0xc3][..])
+    );
+    assert_eq!(editor.cursor(), offset(0));
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn bad_le_iteration_never_borrows_a_neighboring_stream_or_hides_stored_pages() {
+    let original = fixture::le_iterated(false);
+    let start = original.len() - 14;
+    for (field, bytes) in [
+        (start, &[0xff, 0xff][..]), // expanded size exceeds the page
+        (start + 2, &[0xff, 0xff]), // pattern exceeds the input
+        (
+            fixture::HEADER + 0x4c,
+            &(fixture::DATA as u32).to_le_bytes(),
+        ), // overlaps stored pages
+        (fixture::PAGES, &[0xff, 0xff, 0xff]), // outside the file
+    ] {
+        let mut malformed = original.clone();
+        malformed[field..field + bytes.len()].copy_from_slice(bytes);
+        let image = inspect_fixture(malformed);
+        assert!(image.compressed_sections().is_empty());
+        assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+        let record = image
+            .records
+            .iter()
+            .find(|row| row.name == "LE.Page[1]")
+            .unwrap();
+        assert_eq!(record.target, None);
+        assert_eq!(record.status, StructureStatus::Unsupported);
+    }
+
+    let mut adjacent = original;
+    adjacent.truncate(start + 5);
+    adjacent[fixture::PAGES + 12..fixture::PAGES + 16].copy_from_slice(&[0, 0, 8, 1]);
+    adjacent.extend_from_slice(b"\x00\x10\x01\x00\x42");
+    let image = inspect_fixture(adjacent);
+    assert_eq!(image.compressed_sections().len(), 1);
+    let page = image.compressed_sections()[0];
+    assert_eq!(page.index, 4);
+    assert_eq!(
+        page.payload,
+        FileRange {
+            offset: offset(start + 5),
+            len: 5
+        }
+    );
+    assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+}
+
+#[test]
 fn lx_expands_packed_pages_without_giving_logical_targets_file_offsets() {
     for exepack2 in [false, true] {
         let original = fixture::lx_packed(exepack2);
@@ -872,7 +1005,7 @@ fn lx_page_decoder_checks_all_token_shapes_and_resource_limits() {
         assert!(exepack2(stream, 4096).is_err());
     }
     let stream = [3, 0, 2, 0, 7, 9, 0, 0];
-    assert_eq!(iterated(&stream, 8).unwrap(), [7, 9, 7, 9, 7, 9, 0, 0]);
+    assert_eq!(iterated(&stream, 8, 4).unwrap(), [7, 9, 7, 9, 7, 9, 0, 0]);
     for stream in [
         &[0xff, 0xff, 1, 0, 1][..],
         &[1, 0, 0, 0],
@@ -880,6 +1013,6 @@ fn lx_page_decoder_checks_all_token_shapes_and_resource_limits() {
         &[0, 0, 1],
         &[1],
     ] {
-        assert!(iterated(stream, 4096).is_err());
+        assert!(iterated(stream, 4096, 2048).is_err());
     }
 }

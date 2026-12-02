@@ -196,6 +196,34 @@ fn fixups(mut bytes: Vec<u8>, backed_page: usize) -> Vec<u8> {
 }
 
 #[allow(dead_code)]
+pub fn le_iterated(compact: bool) -> Vec<u8> {
+    let mut bytes = if compact {
+        compact_with_fixups(false)
+    } else {
+        with_fixups(false)
+    };
+    let map = bytes.len() as u32;
+    dword(&mut bytes, HEADER + 0x4c, map);
+    bytes[PAGES..PAGES + 4].copy_from_slice(&[0, 0, 3, 1]);
+    // The map displacement is in bytes. Use a nonzero, unaligned displacement
+    // and trailing data that is outside the two-byte stream terminator.
+    bytes.extend_from_slice(b"map\x09\x00\x04\x00\xc3\x90\x90\x90\x00\x00tail");
+    bytes
+}
+
+#[allow(dead_code)]
+pub fn le_iterated_slot(compact: bool) -> Vec<u8> {
+    let (mut bytes, start) = if compact {
+        (compact_with_fixups(false), DATA)
+    } else {
+        (with_fixups(false), SECOND_PAGE)
+    };
+    bytes[PAGES + 3] = 1;
+    bytes[start..start + 8].copy_from_slice(b"\x00\x04\x04\x00\xcc\x90\x90\xc3");
+    bytes
+}
+
+#[allow(dead_code)]
 pub fn lx_packed(exepack2: bool) -> Vec<u8> {
     packed_page(with_fixups(true), SECOND_PAGE, exepack2)
 }

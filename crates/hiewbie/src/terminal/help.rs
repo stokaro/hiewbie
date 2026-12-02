@@ -77,6 +77,7 @@ pub(super) enum HelpTopic {
     PeResourceFilter,
     PeChecksum,
     LogicalSection,
+    LeLogicalPage,
     LogicalPage,
     LogicalSegment,
     LogicalRange,
@@ -140,6 +141,7 @@ impl HelpTopic {
             Self::PeResourceFilter => "[Resource filter]",
             Self::PeChecksum => "[PE checksum review]",
             Self::LogicalSection => "[ELF logical section]",
+            Self::LeLogicalPage => "[LE logical page]",
             Self::LogicalPage => "[LX logical page]",
             Self::LogicalSegment => "[NE logical segment]",
             Self::LogicalRange => "[LE/LX logical range]",
@@ -206,6 +208,7 @@ impl HelpTopic {
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
             Self::LogicalSection
+            | Self::LeLogicalPage
             | Self::LogicalPage
             | Self::LogicalSegment
             | Self::LogicalRange => [LOGICAL_SECTION, &[], &[]],

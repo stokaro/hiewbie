@@ -587,7 +587,7 @@ impl Executable {
         let record = self.records.get(index)?.record;
         let section = self.compressed_sections.iter().find(|section| {
             record == section.compression_header
-                || (!section.encoding.is_lx_page() && record == section.section_header)
+                || (!section.encoding.is_linear_page() && record == section.section_header)
         })?;
         Some((
             self.compressed_section_ref(section.index)?,

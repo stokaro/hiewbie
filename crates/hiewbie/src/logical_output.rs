@@ -11,6 +11,7 @@ const PAGE_BYTES: usize = 16 * ROW_BYTES;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Kind {
     ElfSection,
+    LePage,
     LxPage,
     NeSegment,
     LinearRange { source: bool },
@@ -20,6 +21,7 @@ impl Kind {
     pub(crate) fn for_format(format: BinaryFormat) -> Option<Self> {
         match format {
             BinaryFormat::Elf32 | BinaryFormat::Elf64 => Some(Self::ElfSection),
+            BinaryFormat::Le => Some(Self::LePage),
             BinaryFormat::Lx => Some(Self::LxPage),
             BinaryFormat::Ne => Some(Self::NeSegment),
             _ => None,
@@ -29,6 +31,7 @@ impl Kind {
     pub(crate) const fn flag(self) -> &'static str {
         match self {
             Self::ElfSection => "--elf-section",
+            Self::LePage => "--le-page",
             Self::LxPage => "--lx-page",
             Self::NeSegment => "--ne-segment",
             Self::LinearRange { source: false } => "--linear-range",
@@ -39,6 +42,7 @@ impl Kind {
     fn label(self) -> &'static str {
         match self {
             Self::ElfSection => "ELF section",
+            Self::LePage => "LE page",
             Self::LxPage => "LX page",
             Self::NeSegment => "NE segment",
             Self::LinearRange { .. } => "LE/LX logical range",
@@ -96,7 +100,7 @@ pub(crate) fn write<S: ByteSource>(
             source.payload.len,
         )?;
     } else {
-        let (container, header) = if kind == Kind::LxPage {
+        let (container, header) = if matches!(kind, Kind::LePage | Kind::LxPage) {
             ("object record", "page map record")
         } else {
             ("section header", "compression header")

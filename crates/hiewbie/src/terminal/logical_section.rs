@@ -183,6 +183,7 @@ impl<S: ByteSource> Ui<S> {
         {
             section.help = Some(Help::new(match section.kind {
                 Kind::ElfSection => HelpTopic::LogicalSection,
+                Kind::LePage => HelpTopic::LeLogicalPage,
                 Kind::LxPage => HelpTopic::LogicalPage,
                 Kind::NeSegment => HelpTopic::LogicalSegment,
                 Kind::LinearRange { .. } => HelpTopic::LogicalRange,
@@ -221,6 +222,7 @@ impl<S: ByteSource> Ui<S> {
     ) {
         let (title, label) = match section.kind {
             Kind::ElfSection => (" ELF logical section (read-only) ", "Section"),
+            Kind::LePage => (" LE logical page (read-only) ", "Page"),
             Kind::LxPage => (" LX logical page (read-only) ", "Page"),
             Kind::NeSegment => (" NE logical segment (read-only) ", "Segment"),
             Kind::LinearRange { .. } => (" LE/LX logical range (read-only) ", "Range"),
@@ -269,11 +271,12 @@ impl<S: ByteSource> Ui<S> {
                             source.section_header.len
                         )
                     } else {
-                        let (container, header) = if section.kind == Kind::LxPage {
-                            ("Object record", "page map record")
-                        } else {
-                            ("Section header", "compression header")
-                        };
+                        let (container, header) =
+                            if matches!(section.kind, Kind::LePage | Kind::LxPage) {
+                                ("Object record", "page map record")
+                            } else {
+                                ("Section header", "compression header")
+                            };
                         format!(
                             "{container} FO {:X}+{:X} / {header} FO {:X}+{:X}",
                             source.section_header.offset.get(),

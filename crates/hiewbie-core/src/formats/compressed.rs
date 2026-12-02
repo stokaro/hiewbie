@@ -43,6 +43,7 @@ pub enum Compression {
     Zstd,
     GnuZlib,
     NeIterated,
+    LeIterated(u32),
     LxIterated(u32),
     LxExepack2(u32),
     Unknown(u32),
@@ -51,6 +52,10 @@ pub enum Compression {
 impl Compression {
     pub const fn is_lx_page(self) -> bool {
         matches!(self, Self::LxIterated(_) | Self::LxExepack2(_))
+    }
+
+    pub(crate) const fn is_linear_page(self) -> bool {
+        matches!(self, Self::LeIterated(_)) || self.is_lx_page()
     }
 }
 
@@ -61,6 +66,7 @@ impl fmt::Display for Compression {
             Self::Zstd => f.write_str("ZSTD"),
             Self::GnuZlib => f.write_str("GNU .zdebug ZLIB"),
             Self::NeIterated => f.write_str("NE iteration records"),
+            Self::LeIterated(_) => f.write_str("LE iteration records"),
             Self::LxIterated(_) => f.write_str("EXEPACK:1"),
             Self::LxExepack2(_) => f.write_str("EXEPACK:2"),
             Self::Unknown(code) => write!(f, "unknown ({code})"),
@@ -221,8 +227,9 @@ impl DecodeSection {
         {
             return Err(invalid(source, "invalid NE iteration extent"));
         }
-        if let Compression::LxIterated(page_len) | Compression::LxExepack2(page_len) =
-            source.encoding
+        if let Compression::LeIterated(page_len)
+        | Compression::LxIterated(page_len)
+        | Compression::LxExepack2(page_len) = source.encoding
         {
             let page_len = u64::from(page_len);
             if page_len == 0
@@ -230,7 +237,10 @@ impl DecodeSection {
                 || source.payload.len > page_len
                 || source.decoded_len > page_len
             {
-                return Err(invalid(source, "invalid LX packed page extent"));
+                return Err(invalid(
+                    source,
+                    "invalid linear executable packed page extent",
+                ));
             }
         }
         if source.payload.len > MAX_COMPRESSED_SECTION_INPUT as u64 {
@@ -328,7 +338,8 @@ impl DecodeSection {
             }
             return Ok(None);
         }
-        if self.source.encoding == Compression::NeIterated || self.source.encoding.is_lx_page() {
+        if self.source.encoding == Compression::NeIterated || self.source.encoding.is_linear_page()
+        {
             let bytes = if self.source.encoding == Compression::NeIterated {
                 super::ne::iterated::expand(&self.input, self.source.decoded_len as usize)
             } else {
@@ -384,6 +395,7 @@ impl DecodeSection {
                     Codec::Zstd(decoder)
                 }
                 Compression::NeIterated
+                | Compression::LeIterated(_)
                 | Compression::LxIterated(_)
                 | Compression::LxExepack2(_)
                 | Compression::Unknown(_) => unreachable!("validated ELF compression type"),

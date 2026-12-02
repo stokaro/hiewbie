@@ -1,4 +1,4 @@
-//! Bounded OS/2 LX page expansion. File and virtual mappings remain separate.
+//! Bounded LE and LX page expansion. File and virtual mappings remain separate.
 
 use crate::formats::compressed::{CompressedSection, Compression};
 
@@ -7,9 +7,10 @@ pub(in crate::formats) fn expand(
     input: &[u8],
 ) -> Result<Vec<u8>, &'static str> {
     let mut bytes = match source.encoding {
-        Compression::LxIterated(size) => iterated(input, size as usize),
+        Compression::LeIterated(size) => iterated(input, size as usize, size as usize),
+        Compression::LxIterated(size) => iterated(input, size as usize, size as usize / 2),
         Compression::LxExepack2(size) => exepack2(input, size as usize),
-        _ => return Err("unsupported LX packed page encoding"),
+        _ => return Err("unsupported linear executable packed page encoding"),
     }?;
     bytes.truncate(source.decoded_len as usize);
     Ok(bytes)
@@ -18,6 +19,7 @@ pub(in crate::formats) fn expand(
 pub(in crate::formats) fn iterated(
     mut input: &[u8],
     page_len: usize,
+    pattern_limit: usize,
 ) -> Result<Vec<u8>, &'static str> {
     let mut output = Vec::with_capacity(page_len);
     while !input.is_empty() {
@@ -27,13 +29,11 @@ pub(in crate::formats) fn iterated(
             break;
         }
         let len = read_word(&mut input)?;
-        if len == 0 || len > page_len / 2 {
-            return Err("invalid LX iteration pattern size");
+        if len == 0 || len > pattern_limit {
+            return Err("invalid iteration pattern size");
         }
         let pattern = take(&mut input, len)?;
-        let written = count
-            .checked_mul(len)
-            .ok_or("LX iteration size overflows")?;
+        let written = count.checked_mul(len).ok_or("iteration size overflows")?;
         check_output(&output, written, page_len)?;
         for _ in 0..count {
             output.extend_from_slice(pattern);

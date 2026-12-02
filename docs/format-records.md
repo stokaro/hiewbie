@@ -452,11 +452,12 @@ file bytes without replacing the active LE/LX mapping. The
 records the header panels at 80×25 and 100×35. Use F8 then T or
 `--structures` for all records. The preferred linear
 addresses work with dotted Goto. `--headers` shows the exact header fields
-and `--disassemble --entry` follows a checked file-backed entry. For an LX
-page, **D** opens read-only EXEPACK:1 or EXEPACK:2 output. The view separates
-object and page-map records, stored bytes, and decoded page-relative offsets.
-`--lx-page N --section-page P` exposes the same view using a one-based LX
-page number and zero-based output page index. For a resource or fixup source
+and `--disassemble --entry` follows a checked file-backed entry. On an
+iterated LE page or an EXEPACK:1 or EXEPACK:2 LX page, **D** opens a
+read-only logical view. The view separates object and page-map records,
+stored bytes, and decoded page-relative offsets. Use `--le-page N` or
+`--lx-page N` with a one-based image page number and optionally
+`--section-page P` with a zero-based output page index. For a resource or fixup source
 spanning pages, D opens the selected logical range as consecutive bytes.
 The view shows page-map records beside the corresponding stored spans,
 packed payloads, and zero-filled fragments. An implicit zero-filled object
@@ -488,13 +489,26 @@ time and restored the terminal. The native CLI regression edits one byte
 in the packed stream, saves, and confirms that reopening changes the
 decoded target from `14h` to `15h` while preserving all other file bytes.
 
-LE packed variants retain their page-table records. EntDDB leaves the
-summary visible in the measured ordinary, synthetic, and Open
-Watcom-linked VxD cases. On the linked VxD fixture, the original's Export
-list exposes the actual device descriptor as ordinal 1. Hiewbie's
-structure records also verify the exported target and the control
-procedure's separate fixup. LE packed variants remain open under
+For iterated LE pages, a nonzero iterated-data map uses the file-relative
+base and the unscaled 24-bit displacement from the page row. With no
+map, the page number identifies the physical slot. The loader, declared
+fixup extent, neighboring map entries, stored-page bounds, and trailing
+metadata limit the checked input. The read-only view exposes the packed
+record span and expands at most one declared page. Malformed iteration
+records retain their page-table row, and packed bytes never supply a
+linear address mapping for the expanded page. LE range and other
+compressed encodings remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
+
+The [registered Windows replay](evidence/hiew-8.63-windows-le-iterated.json)
+records the physical bytes HIEW displayed at the entry and first object in
+two modified Open Watcom-linked LE fixtures. The logical view in hiewbie
+is an additional inspection action. EntDDB leaves the summary visible in
+the measured ordinary, synthetic, and Open Watcom-linked VxD cases. On the
+linked VxD fixture, the original's Export list exposes the device
+descriptor as ordinal 1. Hiewbie's structure records also verify the
+exported target and the control procedure's separate fixup.
+
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
 [Open Watcom LE page mapping](https://github.com/open-watcom/open-watcom-v2/blob/master/bld/exedump/c/os2exe.c).

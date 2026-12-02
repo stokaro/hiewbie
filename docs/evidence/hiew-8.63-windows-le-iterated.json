@@ -1,0 +1,42 @@
+{
+  "scenario": "H21, LE Entry and first-object navigation on iterated page candidates",
+  "fixture": {
+    "baseline": "The Open Watcom-linked LE fixture in hiew-8.63-windows-linear-headers.json",
+    "mutations": [
+      {
+        "name": "Explicit map",
+        "change": "Set the iterated-map field to the appended area at file offset 11ACh, set the first page row to 00 00 03 01, and append a three-byte prefix and an iteration record repeating CC 90 90 C3 to fill a 4096-byte page."
+      },
+      {
+        "name": "Physical slot",
+        "change": "Keep the iterated-map field zero and set the first page kind to 1. Replace the first eight bytes at file offset 1A8h with the same iteration record."
+      }
+    ]
+  },
+  "environment": {
+    "reference": "Registered HIEW 8.63, Windows console",
+    "host": "Windows Server Core 2022 x64 console in a Hyper-V container",
+    "columns": 80,
+    "rows": 25,
+    "input": "Windows console key records"
+  },
+  "sequences": [
+    ["Enter", "F8", "F5"],
+    ["Enter", "F8", "F6", "Enter"]
+  ],
+  "observations": [
+    {
+      "fixture": "Unmodified linker output",
+      "result": "Both routes displayed the LE entry address 00010000h and physical bytes B8 00 00 00 00 C3 at file offset 1A8h."
+    },
+    {
+      "fixture": "Explicit map",
+      "result": "Both routes displayed the same LE address and physical bytes as the unmodified linker output. The summary showed the nonzero iterated-map field."
+    },
+    {
+      "fixture": "Physical slot",
+      "result": "Both routes displayed the LE entry address and the stored bytes 00 04 04 00 CC 90 90 C3 at file offset 1A8h."
+    }
+  ],
+  "scope": "These captures establish the displayed bytes and navigation in the six reference sessions. They do not establish original LE loader behavior or visual parity for the additional hiewbie logical page view."
+}

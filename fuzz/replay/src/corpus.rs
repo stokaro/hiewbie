@@ -211,6 +211,8 @@ pub fn seeds() -> Vec<Seed> {
             "lx-pages-and-fixups",
             linear_fixture::compact_with_fixups(true),
         ),
+        ("le-iterated-page", linear_fixture::le_iterated(true)),
+        ("le-iterated-slot", linear_fixture::le_iterated_slot(true)),
         ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),
         ("lx-exepack2-page", linear_fixture::compact_lx_packed(true)),
         (

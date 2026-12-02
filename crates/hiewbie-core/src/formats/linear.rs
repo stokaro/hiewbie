@@ -1,8 +1,12 @@
 //! Bounded page mappings for the LE and LX executable families.
 
+use std::collections::BTreeSet;
+use std::ops::Bound::{Excluded, Unbounded};
+
 use super::{
-    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, Machine, Reader,
-    Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, u16_at, u32_at,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES,
+    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, StructureKind, StructureRecord,
+    StructureStatus, VirtualAddress, image, u16_at, u32_at,
 };
 use crate::ByteSource;
 use crate::formats::compressed::{CompressedSection, Compression, LogicalLocation, LogicalOffset};
@@ -165,7 +169,7 @@ pub(super) fn parse<S: ByteSource>(
                 reader.record(
                     &mut result,
                     StructureRecord {
-                        name: "LX.Start".into(),
+                        name: format!("{}.Start", layout.format()),
                         kind: StructureKind::EntryPoint,
                         record: reader.range(header.base + 0x18, 8)?,
                         target: None,
@@ -190,7 +194,7 @@ pub(super) fn parse<S: ByteSource>(
     }
     reader.note(
         &mut result,
-        "Direct page mappings use preferred linear addresses. Fixup records are read-only metadata. Packed LX pages use a separate logical byte view.",
+        "Direct page mappings use preferred linear addresses. Fixup records are read-only metadata. Packed LE and LX pages use a separate logical byte view.",
     )?;
     result.linear_objects = objects;
     Ok(result)
@@ -376,33 +380,218 @@ enum PageBacking {
     Packed(CompressedSection),
 }
 
+// Use the explicit LE iterated-data map when its packed bytes have separate
+// provenance. Do not infer this layout from an ordinal or from stored pages.
+struct LeIterationMap {
+    base: u64,
+    end: u64,
+    starts: BTreeSet<u64>,
+}
+
+impl LeIterationMap {
+    fn read<S: ByteSource>(
+        reader: &mut Reader<'_, S>,
+        header: &Header,
+        page_map: u64,
+        objects: &[Object],
+        loader_end: u64,
+    ) -> Result<Option<Self>, FormatError> {
+        let base = header.get(0x4c);
+        if !matches!(header.layout, Layout::Le)
+            || base == 0
+            || base < le_data_floor(header, loader_end)
+            || base >= reader.slice.len
+        {
+            return Ok(None);
+        }
+        let mut end = reader.slice.len;
+        let stored = header.get(0x80);
+        let count = header.get(0x14);
+        if count != 0 && stored != 0 {
+            let size = header.get(0x28);
+            let last_size = header.get(0x2c);
+            let stored_end =
+                stored + (count - 1) * size + if last_size == 0 { size } else { last_size };
+            if (stored..stored_end).contains(&base) {
+                return Ok(None);
+            }
+            if stored > base {
+                end = end.min(stored);
+            }
+        }
+        let Some(end) = le_payload_limit(header, base, end) else {
+            return Ok(None);
+        };
+
+        let mut starts = BTreeSet::new();
+        for object in objects {
+            for number in object.first_page..object.first_page + object.pages {
+                let row = reader.read::<4>(page_map + number * 4)?;
+                if row[3] == 1 {
+                    let start = base + le_page_value(row);
+                    if start < end {
+                        starts.insert(start);
+                    }
+                }
+            }
+        }
+        Ok(Some(Self { base, end, starts }))
+    }
+
+    fn payload<S: ByteSource>(
+        &self,
+        reader: &mut Reader<'_, S>,
+        displacement: u64,
+        page_size: u64,
+    ) -> Result<Option<FileRange>, FormatError> {
+        let start = self.base + displacement;
+        if !self.starts.contains(&start) {
+            return Ok(None);
+        }
+        let end = self
+            .starts
+            .range((Excluded(start), Unbounded))
+            .next()
+            .copied()
+            .unwrap_or(self.end)
+            .min(start + page_size);
+        le_iteration_payload(reader, start, end, page_size)
+    }
+}
+
+fn le_data_floor(header: &Header, loader_end: u64) -> u64 {
+    if header.get(0x68) != 0 {
+        loader_end.max(header.relative(0x68) + header.get(0x30))
+    } else {
+        loader_end
+    }
+}
+
+fn le_payload_limit(header: &Header, base: u64, mut end: u64) -> Option<u64> {
+    for (offset, size) in [(0x88, 0x8c), (0x98, 0x9c)] {
+        let start = header.get(offset);
+        let size = header.get(size);
+        if start == 0 || size == 0 {
+            continue;
+        }
+        if (start..start + size).contains(&base) {
+            return None;
+        }
+        if start > base {
+            end = end.min(start);
+        }
+    }
+    Some(end)
+}
+
+fn le_iteration_payload<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    start: u64,
+    end: u64,
+    page_size: u64,
+) -> Result<Option<FileRange>, FormatError> {
+    let mut at = start;
+    let mut produced = 0;
+    // Reserve room for ordinary pages and metadata when iteration records
+    // alone would exhaust the general format-read budget.
+    const READ_LIMIT: usize = MAX_FORMAT_READ_BYTES / 4;
+    let mut fields = [0; 4];
+    while at < end && produced < page_size {
+        let header_len = (end - at).min(4) as usize;
+        if header_len < 2 {
+            return Ok(None);
+        }
+        match reader.read_into_with_limit(at, &mut fields[..header_len], READ_LIMIT) {
+            Ok(()) => {}
+            Err(FormatError::Limit { .. }) => return Ok(None),
+            Err(error) => return Err(error),
+        }
+        let count = u64::from(word(&fields, 0));
+        if count == 0 {
+            at += 2;
+            break;
+        }
+        if header_len < 4 {
+            return Ok(None);
+        }
+        let size = u64::from(word(&fields, 2));
+        at += 4;
+        if size == 0 || size > end - at || count * size > page_size - produced {
+            return Ok(None);
+        }
+        at += size;
+        produced += count * size;
+    }
+    reader.range(start, at - start).map(Some)
+}
+
+fn le_slot(header: &Header, index: u64) -> Option<(u64, u64)> {
+    let count = header.get(0x14);
+    if !(1..=count).contains(&index) {
+        return None;
+    }
+    let size = header.get(0x28);
+    let last = header.get(0x2c);
+    let len = if index == count && last != 0 {
+        last
+    } else {
+        size
+    };
+    Some((header.get(0x80) + (index - 1) * size, len))
+}
+
+fn le_slot_iteration<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    header: &Header,
+    index: u64,
+    loader_end: u64,
+) -> Result<Option<FileRange>, FormatError> {
+    let Some((start, len)) = le_slot(header, index) else {
+        return Ok(None);
+    };
+    if header.get(0x80) == 0
+        || start < le_data_floor(header, loader_end)
+        || start + len > reader.slice.len
+    {
+        return Ok(None);
+    }
+    let Some(end) = le_payload_limit(header, start, start + len) else {
+        return Ok(None);
+    };
+    le_iteration_payload(reader, start, end, header.get(0x28))
+}
+
+fn le_page_value(row: [u8; 4]) -> u64 {
+    u64::from(u32::from_be_bytes([0, row[0], row[1], row[2]]))
+}
+
 fn read_page<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     header: &Header,
     at: u64,
     loader_end: u64,
+    le_iterations: Option<&LeIterationMap>,
 ) -> Result<Page, FormatError> {
     let page_size = header.get(0x28);
     let data = header.get(0x80);
     let (kind, raw_at, size) = match header.layout {
         Layout::Le => {
             let row = reader.read::<4>(at)?;
-            let index = u64::from(u32::from_be_bytes([0, row[0], row[1], row[2]]));
+            let index = le_page_value(row);
             let kind = u16::from(row[3]);
             if kind != 0 {
-                return Ok(Page { kind, raw: None });
+                let raw = match (kind, le_iterations) {
+                    (1, Some(iterations)) => iterations.payload(reader, index, page_size)?,
+                    (1, None) if header.get(0x4c) == 0 => {
+                        le_slot_iteration(reader, header, index, loader_end)?
+                    }
+                    _ => None,
+                };
+                return Ok(Page { kind, raw });
             }
-            let physical = header.get(0x14);
-            if !(1..=physical).contains(&index) {
-                return Err(reader.invalid("invalid LE physical page number", at));
-            }
-            let last_size = header.get(0x2c);
-            let size = if index == physical && last_size != 0 {
-                last_size
-            } else {
-                page_size
-            };
-            (kind, data + (index - 1) * page_size, size)
+            let (start, size) = le_slot(header, index)
+                .ok_or_else(|| reader.invalid("invalid LE physical page number", at))?;
+            (kind, start, size)
         }
         Layout::Lx => {
             let row = reader.read::<8>(at)?;
@@ -460,6 +649,7 @@ fn populate_pages<S: ByteSource>(
             map,
         ));
     }
+    let le_iterations = LeIterationMap::read(reader, header, map, objects, loader_end)?;
     image.linear_pages.size = header.get(0x28);
     image.linear_pages.pages.resize(count as usize, None);
     for (index, object) in objects.iter_mut().enumerate() {
@@ -472,7 +662,8 @@ fn populate_pages<S: ByteSource>(
             let page_number = object.first_page + i;
             let at = map + page_number * stride;
             let record = reader.range(at, stride)?;
-            let Page { kind, raw } = read_page(reader, header, at, loader_end)?;
+            let Page { kind, raw } =
+                read_page(reader, header, at, loader_end, le_iterations.as_ref())?;
             last_kind = kind;
             let memory = (object.size - i * size).min(size);
             let address = object.address + i * size;
@@ -500,6 +691,7 @@ fn populate_pages<S: ByteSource>(
                 )?;
             }
             let encoding = match (header.layout, kind) {
+                (Layout::Le, 1) => Some(Compression::LeIterated(size as u32)),
                 (Layout::Lx, 1) => Some(Compression::LxIterated(size as u32)),
                 (Layout::Lx, 5) => Some(Compression::LxExepack2(size as u32)),
                 _ => None,
