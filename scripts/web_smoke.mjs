@@ -1247,6 +1247,24 @@ try {
     assert.deepEqual(await readFile(groupNineFixture), groupNineBytes);
     console.log("PASS: Chromium decoded HIEW Group 9 and found the following branch reference.");
 
+    const shaFixture = join(directory, "x86-sha.bin");
+    const shaBytes = Buffer.from("0F38C9EB029090C3F00F3ACCC102", "hex");
+    await writeFile(shaFixture, shaBytes);
+    await selectFile("#file", shaFixture);
+    await poll("the x86 SHA fixture", async () => (await text("#filename")) === "x86-sha.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-16"}');
+    await mode("Decode");
+    await poll("HIEW SHA boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["0F38C9", "#UD", "F00F3ACC", "#UD(lock)"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":7}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000003");
+    assert.deepEqual(await readFile(shaFixture), shaBytes);
+    console.log("PASS: Chromium decoded HIEW SHA boundaries and found the following branch reference.");
+
     const packedShiftFixture = join(directory, "x86-packed-shifts.bin");
     const packedShiftBytes = Buffer.from("C5EDD1EB0490909090C3660F71D380", "hex");
     await writeFile(packedShiftFixture, packedShiftBytes);

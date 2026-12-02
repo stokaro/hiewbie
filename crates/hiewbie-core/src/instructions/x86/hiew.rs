@@ -444,6 +444,16 @@ fn legacy_extension_rejection(
         {
             Some((3, "#UD"))
         }
+        // HIEW 8.63 stops before ModR/M for SHA and these measured neighbors
+        // in both legacy modes and long mode. Portable Decode keeps the ISA.
+        [0x0f, 0x38, 0xc8..=0xcf, ..] | [0x0f, 0x3a, 0xcb..=0xcd, ..] => Some((
+            3,
+            if active_lock(prefixes) {
+                "#UD(lock)"
+            } else {
+                "#UD"
+            },
+        )),
         [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
     }
@@ -497,7 +507,6 @@ fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, 
         [0xc4, map, flags, ..] if long || map & 0xc0 == 0xc0 => {
             vex_rejection(opcode, prefixes, map & 0x1f, *flags, 3, long)
         }
-        [0x0f, 0x38, 0xc8 | 0xcb | 0xcd, ..] => Some((3, "#UD")),
         _ => None,
     }
 }

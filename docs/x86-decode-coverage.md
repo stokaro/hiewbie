@@ -47,7 +47,8 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | AVX2 | `vpxor ymm`, `vpaddd ymm`, `vpshufb ymm`, `vperm2i128`, `vpbroadcastd` | 32/64 | The first three forms show `#UD(vex.L)`, as do the sampled legal YMM packed shifts. The other forms show `#UD`. Each row stops at the opcode. |
 | BMI1 and BMI2 | `tzcnt`, `andn`, `bzhi`, `pext`, `pdep`, `bextr`, `blsi`, `blsmsk`, `blsr`, `rorx`, `mulx` | 16/32/64 | HIEW displays TZCNT as BSF. In 32/64 the tested VEX forms stop at the opcode with `#UD`. |
 | F16C and FMA4 | `vcvtph2ps`, `vcvtps2ph`, `vfmaddps` | 16/32/64 | In 32/64 the tested 128- and 256-bit forms stop at the opcode with `#UD`. Portable Decode accepts the full encodings. |
-| XOP, SHA, ADX, FSGSBASE, RTM, PKU | `vpcmov`, `sha256rnds2`, `adcx`, `rdfsbase`, `xend`, `rdpkru` | Applicable 32/64 cases | The tested forms stop at different boundaries. See the 32/64-bit Windows evidence for exact byte spans. |
+| Intel SHA extensions | All four SHA-1 and three SHA-256 mnemonics, with register and memory forms | 16/32/64 | HIEW stops before ModR/M. Plain forms show `#UD` and the LOCK forms show `#UD(lock)`. Portable Decode accepts the full architectural encodings. |
+| XOP, ADX, FSGSBASE, RTM, PKU | `vpcmov`, `adcx`, `rdfsbase`, `xend`, `rdpkru` | Applicable 32/64 cases | The tested forms stop at different boundaries. See the 32/64-bit Windows evidence for exact byte spans. |
 | AVX-512F | masked and zeroing `vaddps` | 32/64 | HIEW displays `62 #UD(mod)` in 32-bit mode and `62 #UD(64)` in 64-bit mode. The portable adapter decodes the full EVEX instruction. |
 | Scalar extensions | `lzcnt`, `rdseed`, `movbe`, `clflushopt` | 32/64 | LZCNT, RDSEED, and MOVBE decoded. CLFLUSHOPT displays as CLFLUSH. |
 
@@ -200,6 +201,24 @@ when ignored prefixes precede VMPTRST and declines a static reference when
 an FS base is required. Native and WASM replay check the recorded spans and
 portable controls. The native terminal snapshot checks the displayed bytes
 and instruction cells.
+
+### SHA opcode boundaries
+
+The [SHA corpus](../tests/fixtures/x86-sha-hiew-8.63.tsv) contains 132
+synthetic encodings and 396 observed rows in the 16-, 32-, and 64-bit
+Decode views of licensed HIEW 8.63 on a 100×120 Windows x64 console.
+It covers all seven Intel SHA instructions, four adjacent selectors,
+register and displacement memory forms, and single `66`, `67`, `F2`,
+`F3`, and `F0` prefixes. Each sequence uses a 24-byte NOP-padded slot.
+[The Intel SHA encoding table](https://www.intel.com/content/dam/develop/external/us/en/documents/intel-sha-extensions-white-paper-402097.pdf#page=6)
+identifies the seven architectural forms.
+
+HIEW retains the prefixes and stops after the three opcode bytes. The
+following ModR/M, displacement, and SHA1RNDS4 immediate remain available
+for resynchronization. An active LOCK shows `#UD(lock)`. The unprefixed
+SHA forms have separate portable tests for full instruction length,
+mnemonic, and truncation. Aligned F6 uses the compatibility boundary and
+can find a branch starting at the first unconsumed byte.
 
 ### Scalar immediate display
 

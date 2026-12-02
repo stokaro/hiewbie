@@ -204,6 +204,12 @@ pub fn check_hiew_lane_operand_boundaries() -> usize {
     count + 3
 }
 
+pub fn check_hiew_sha_boundaries() -> usize {
+    check_hiew_and_portable(include_str!("x86-sha-hiew-8.63.tsv"), |_, family| {
+        !matches!(family, "neighbor" | "prefixed")
+    })
+}
+
 pub fn check_hiew_packed_shift_boundaries() -> usize {
     check_hiew_and_portable(
         include_str!("x86-packed-shifts-hiew-8.63.tsv"),

@@ -1713,6 +1713,49 @@ fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
 }
 
 #[test]
+fn aligned_reference_scan_uses_the_sha_rejection_boundary_in_each_x86_mode() {
+    let address = VirtualAddress::new(0);
+    let target = VirtualAddress::new(7);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            arm_revision: None,
+        };
+        for opcode in [[0x0f, 0x38, 0xc9], [0x0f, 0x3a, 0xcc]] {
+            let bytes = [opcode[0], opcode[1], opcode[2], 0xeb, 2, 0x90, 0x90, 0xc3];
+            let (next, found) = scan_references(
+                &bytes,
+                bytes.len(),
+                address,
+                profile,
+                target,
+                Branches,
+                false,
+            );
+            let hit = found.unwrap();
+            assert_eq!(next, 5);
+            assert_eq!((hit.start, hit.len), (3, 2));
+
+            let portable = InstructionProfile {
+                hiew_x86: false,
+                ..profile
+            };
+            let (_, found) = scan_references(
+                &bytes,
+                bytes.len(),
+                address,
+                portable,
+                target,
+                Branches,
+                false,
+            );
+            assert!(found.is_none());
+        }
+    }
+}
+
+#[test]
 fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,

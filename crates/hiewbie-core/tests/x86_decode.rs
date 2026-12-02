@@ -67,6 +67,11 @@ fn hiew_group_nine_boundaries_are_preserved() {
 }
 
 #[test]
+fn hiew_sha_rows_preserve_observed_boundaries_and_portable_shapes() {
+    assert_eq!(conformance::check_hiew_sha_boundaries(), 480);
+}
+
+#[test]
 fn hiew_packed_shift_boundaries_are_preserved() {
     assert!(conformance::check_hiew_packed_shift_boundaries() > 0);
 }
