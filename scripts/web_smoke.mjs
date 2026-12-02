@@ -714,6 +714,27 @@ try {
     assert.deepEqual(await readFile(scalarFpFixture), scalarFpBytes);
     console.log("PASS: Chromium decoded AArch64 floating-point comparisons and conversions with reserved-field diagnostics.");
 
+    const lsuiFixture = join(directory, "aarch64-lsui-pairs.bin");
+    const lsuiBytes = Buffer.from("E07FA0E9A0FFDFECE07F20ECA07F40E8E30F40E9", "hex");
+    await writeFile(lsuiFixture, lsuiBytes);
+    await selectFile("#file", lsuiFixture);
+    await poll("the AArch64 LSUI pair fixture", async () =>
+        (await text("#filename")) === "aarch64-lsui-pairs.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 unprivileged pair operands in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "sttp x0, xzr, [sp, #-0x200]!",
+            "ldtp q0, q31, [x29], #0x3f0",
+            "sttnp q0, q31, [sp, #-0x400]",
+            "ldtnp x0, xzr, [x29]",
+            "ldtp x3, x3, [sp] ; constrained-unpredictable register overlap",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(lsuiFixture), lsuiBytes);
+    console.log("PASS: Chromium decoded LSUI pairs and exposed a constrained register overlap.");
+
     const mteFixture = join(directory, "aarch64-mte.bin");
     const mteBytes = Buffer.from("FF3FBF91F42382D1FF7FA069BEFE9F68FEF36FD9", "hex");
     await writeFile(mteFixture, mteBytes);

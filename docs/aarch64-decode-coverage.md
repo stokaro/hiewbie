@@ -57,7 +57,7 @@ and architecture-revision filtering remain separate work.
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | FEAT_CSSC | Scalar CTZ, CNT, ABS, and signed and unsigned minimum and maximum with register or immediate operands | Requires CSSC on the executing processor |
 | FEAT_CPA | ADDPT and SUBPT with the full shift field and SP operands, plus MADDPT and MSUBPT | Inspection provides the register operands. The result depends on runtime state |
-| FEAT_LSUI | Optional | LSUI pair transfers still need decoder coverage |
+| FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, including non-temporal transfers, scaled offsets, pre-index and post-index writeback, and constrained register overlaps | Unprivileged atomic forms still need decoder coverage |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
@@ -78,8 +78,7 @@ each have bounded output.
 ## Baseline operand fields
 
 The [operand-field fixture](../tests/fixtures/aarch64-baseline-fields.tsv)
-contains 126 recognized encodings, 39 reserved neighbors, and one optional
-tagged pair transfer that retains its raw bytes. Assemble the positive rows
+contains 126 recognized encodings and 39 reserved neighbors. Assemble the positive rows
 with LLVM MC 23.1.6 using `-triple=aarch64-unknown-linux-gnu -mattr=+v8a,+fullfp16`
 and `-show-encoding`. The shared native and WASM fixture checks full instructions
 and each one- to three-byte truncation.
@@ -100,8 +99,8 @@ load/store pairs and immediate offsets, extended arithmetic, and scalar
 floating-point conversions. With `+v9.7a,+fullfp16,+mte` enabled, the previous
 adapter accepted 20,380 words that LLVM left undecoded. The updated adapter
 accepted zero of those words and matched all sampled extended-arithmetic
-operand forms. Optional LSUI and FPRCVT coverage and other formatting differences
-remain separate from that result.
+operand forms. The separate LSUI and FPRCVT sweeps below qualify their own
+encoding groups.
 
 ## Scalar register operations, CSSC, and CPA
 
@@ -149,6 +148,28 @@ the unscaled conversion group. The previous decoder accepted 1,033 reserved
 words and missed five BFCVT words and 288 mixed-width conversion words in
 those sweeps. The 288 words include different register combinations for the
 same instruction forms.
+
+## Unprivileged pair transfers
+
+The [LSUI pair corpus](../tests/fixtures/aarch64-lsui-pairs.tsv) checks
+`LDTP`, `STTP`, `LDTNP`, and `STTNP` with X and Q registers, including
+non-temporal modes and both writeback forms. Its 108 words cover signed
+displacement limits, register 31, overlapping operands, neighboring
+baseline and MTE forms, and unrecognized words. Each row also checks
+one- to three-byte truncations and the absence of static navigation targets.
+The decoder identifies constrained-unpredictable pairs for duplicated
+load destinations and GPR writeback overlaps. SP and XZR are distinct.
+The Q data registers are independent of the GPR address base.
+[Arm Load Pair architectural constraints](https://support.arm.com/documentation/ddi0487/maa/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-2-Loads-and-stores/-C3-2-3-Load-store-pair)
+[Arm Load Non-temporal Pair architectural constraints](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-2-Loads-and-stores/-C3-2-5-Load-store-non-temporal-pair)
+[LLVM AArch64 LSUI definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
+
+LLVM MC and objdump 23.1.6 used the AArch64 Linux target with
+`+v9.7a,+lsui,+mte`. A separate 40,960-word comparison varied every immediate
+and addressing mode for selected register combinations, including neighboring
+pair encodings. The prior decoder missed 10,240 LSUI words. The new decoder
+agrees on recognition and operands for the sweep, with the overlap diagnostic
+checked separately by the corpus.
 
 ## System registers and scalar range prefetch
 

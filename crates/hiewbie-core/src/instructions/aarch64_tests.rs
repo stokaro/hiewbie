@@ -41,7 +41,6 @@ fn aarch64_reserved_baseline_fields_cannot_produce_reference_hits() {
         (0x0b35_17a3, DecodeStatus::InvalidEncoding),     // ADD extension shift 5.
         (0x3c20_0ba3, DecodeStatus::InvalidEncoding),     // SIMD STR with option 0.
         (0x1e43_7fa3, DecodeStatus::InvalidEncoding),     // UCVTF W width with scale 31.
-        (0xe880_03a3, DecodeStatus::Unknown),             // Optional STTP absent in backend.
         (0xeb35_53ff, DecodeStatus::Decoded),             // CMP with W-register UXTW.
     ] {
         let bytes = word.to_le_bytes();
@@ -55,7 +54,7 @@ fn aarch64_reserved_baseline_fields_cannot_produce_reference_hits() {
 }
 
 #[test]
-fn aarch64_ordered_memory_has_the_same_status_during_reference_scans() {
+fn aarch64_memory_has_the_same_status_during_reference_scans() {
     let profile = InstructionProfile {
         mode: DecodeMode::Aarch64,
         hiew_x86: false,
@@ -66,6 +65,8 @@ fn aarch64_ordered_memory_has_the_same_status_during_reference_scans() {
         (0xd95f_0bfe_u32, DecodeStatus::Decoded), // LDIAPP with SP writeback
         (0x4d41_87ff, DecodeStatus::Decoded),     // LDAP1 to vector lane 1
         (0x19f3_33fe, DecodeStatus::Decoded),     // LDSETPAL with SP base
+        (0xe880_03a3, DecodeStatus::Decoded),     // STTP with post-index writeback
+        (0xec40_7fff, DecodeStatus::Decoded),     // LDTNP Q with constrained overlap
         (0x1921_105f, DecodeStatus::InvalidEncoding), // unallocated LSE128 XZR
         (0x5dc0_0800, DecodeStatus::InvalidEncoding), // reserved SIMD size
     ] {

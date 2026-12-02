@@ -14,6 +14,7 @@ mod a64_encoding;
 mod a64_extensions;
 mod a64_mte;
 mod a64_ordered_memory;
+mod a64_pair;
 mod a64_scalar;
 mod a64_sme;
 mod a64_sve2_integer;
@@ -618,6 +619,7 @@ fn decode_aarch64_inner(
     }
     if let Some(text) = a64_system::decode(word, render_text)
         .or_else(|| a64_scalar::decode(word, render_text))
+        .or_else(|| a64_pair::decode_unprivileged(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
     {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);

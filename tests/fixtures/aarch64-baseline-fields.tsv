@@ -166,4 +166,3 @@ a64-baseline-fixed	A37F581E	FCVTZS W width with scale 31	invalid
 a64-baseline-fixed	A37FD91E	FCVTZU W width with scale 31	invalid
 a64-baseline-fixed	A3830A1E	unallocated fixed-point rounding mode for SCVTF	invalid
 a64-baseline-fixed	A383101E	unallocated fixed-point rounding mode for FCVTZS	invalid
-a64-baseline-memory	A30380E8	sttp x3, x0, [x29], #0 (optional FEAT_LSUI)	-
