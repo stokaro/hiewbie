@@ -1418,10 +1418,20 @@ remains open for the directory inventory. The registered Alt+F6 list on the
 generated PE string-table fixture uses a cyan panel with decimal ID and
 hexadecimal Lang columns at 80×25 and 100×35. Up and Down move the selected
 row. Enter leaves the selection and panel in place. Esc returns to the PE
-header. F9 opens a nested filter field. Empty slots are hidden, and the
-Western Windows preview substitutes question marks for fixture characters
-outside its repertoire. Hiewbie adds J and R for checked value and source
-navigation. [Paired Windows list evidence](../evidence/hiew-8.63-windows-pe-resource-strings.json).
+header. F9 opens a nested filter without changing the selected row. The
+first list frame has a blank F9 slot, and the Filter label appears after the
+first list action. Enter applies a case-insensitive, full-value UTF-16 mask
+and displays it in the bottom border. Esc leaves the previous mask in place.
+Registered HIEW matched `b*` to Beta and required two question marks for the
+fixture's supplementary character. The paired comparison covers the list
+and filter panes, including caret positions, at both sizes. All 45 paired
+frames matched. At 80 columns, independent Shift press and release records
+also confirmed the filter's Help label behavior.
+
+Empty slots are hidden, and the Western Windows preview substitutes question
+marks for fixture characters outside its repertoire. Hiewbie adds J and R
+for checked value and source navigation.
+[Paired Windows list and filter evidence](../evidence/hiew-8.63-windows-pe-resource-strings.json).
 [#164](https://github.com/stokaro/hiewbie/issues/164).
 
 The registered HIEW 8.63 run opened a generated MZ in Hex and displayed
