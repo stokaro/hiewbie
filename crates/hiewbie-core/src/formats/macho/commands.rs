@@ -14,6 +14,7 @@ pub(super) struct Section {
     pub size: u64,
     pub file: Option<FileRange>,
     pub header: FileRange,
+    pub record_index: usize,
     pub relocations: u64,
     pub relocation_count: usize,
     zero_fill: bool,
@@ -31,6 +32,7 @@ pub(super) struct DynamicRelocations {
     pub name: &'static str,
     pub offset: u64,
     pub count: usize,
+    pub record_index: usize,
 }
 
 struct Segment {
@@ -288,11 +290,11 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 for (label, relative) in [("External", 64), ("Local", 72)] {
                     let offset = u64::from(u32_at(&bytes, relative, endian));
                     let count = u32_at(&bytes, relative + 4, endian) as usize;
-                    reader.table(offset, count, 8)?;
                     dynamic.push(DynamicRelocations {
                         name: label,
                         offset,
                         count,
+                        record_index: result.records.len(),
                     });
                 }
                 record.name = format!("Command[{index}] LC_DYSYMTAB");
@@ -655,7 +657,6 @@ fn section<S: ByteSource>(
             at + 32,
         ));
     }
-    reader.table(relocations, relocation_count, 8)?;
     let zero_fill = matches!(section_type, 1 | 0xc | 0x12);
     let type_name = section_type_name(section_type);
     let mut mapping_disagreement = false;
@@ -696,6 +697,7 @@ fn section<S: ByteSource>(
         size,
         file,
         header: reader.range(at, width)?,
+        record_index: image.records.len(),
         relocations,
         relocation_count,
         zero_fill,

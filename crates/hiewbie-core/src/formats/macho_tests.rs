@@ -385,6 +385,93 @@ fn dynamic_relocation_records_keep_loader_dependent_destinations_explicit() {
 }
 
 #[test]
+fn bad_macho_relocation_tables_keep_section_bytes_and_the_valid_sibling_table() {
+    for (cpu, big, word) in [
+        (7, false, 0x0c00_0001),
+        (7, true, 0x0000_0150),
+        (0x0100_0007, false, 0x0c00_0001),
+        (0x0100_0007, true, 0x0000_0150),
+    ] {
+        let mut bytes = object(cpu, big, &[[4, word]]);
+        let command = header_size(cpu) + segment_size(cpu) + 2 * fixtures::section_size(cpu) + 24;
+        let tail = if cpu & 0x0100_0000 != 0 { 48 } else { 40 };
+        put32(&mut bytes, 16, 3, big);
+        put32(
+            &mut bytes,
+            20,
+            (command + 80 - header_size(cpu)) as u32,
+            big,
+        );
+        put32(&mut bytes, section_at(cpu, 0) + tail + 8, u32::MAX, big);
+        for (relative, value) in [
+            (0, 0xb),
+            (4, 80),
+            (64, 0x900),
+            (68, 1),
+            (72, RELOCATIONS as u32),
+            (76, 1),
+        ] {
+            put32(&mut bytes, command + relative, value, big);
+        }
+        let image = analyze(bytes).unwrap();
+        let section = record(&image, "Section[1] __TEXT,__text");
+        assert_eq!(section.target.unwrap().offset.get(), CONTENT as u64);
+        assert_eq!(section.status, StructureStatus::Unsupported);
+        assert!(
+            section
+                .detail
+                .contains("Section[1] relocation table unavailable")
+        );
+        let dynamic = record(&image, "Command[2] LC_DYSYMTAB");
+        assert!(
+            dynamic
+                .detail
+                .contains("Dysymtab.External relocation table unavailable")
+        );
+        assert_eq!(
+            record(&image, "Dysymtab.Local.Relocation[0]")
+                .record
+                .offset
+                .get(),
+            RELOCATIONS as u64
+        );
+        assert!(
+            !image
+                .records
+                .iter()
+                .any(|row| row.name.starts_with("Dysymtab.External.Relocation["))
+        );
+        assert_eq!(
+            image.va_to_file(VirtualAddress::new(0x1004)),
+            Ok(FileOffset::new(CONTENT as u64 + 4))
+        );
+    }
+}
+
+#[test]
+fn an_invalid_macho_relocation_value_keeps_the_raw_row_and_the_next_value() {
+    let image = analyze(object(
+        7,
+        false,
+        &[[0x7fff_ffff, 0x0c00_0001], [4, 0x0c00_0001]],
+    ))
+    .unwrap();
+    let rejected = record(&image, "Section[1].Relocation[0]");
+    assert_eq!(rejected.status, StructureStatus::Unsupported);
+    assert_eq!(rejected.target, None);
+    assert!(rejected.detail.contains("exceeds its owning section"));
+    assert_eq!(rejected.record.offset.get(), RELOCATIONS as u64);
+    assert_eq!(
+        record(&image, "Section[1].Relocation[1]")
+            .target
+            .unwrap()
+            .offset
+            .get(),
+        CONTENT as u64 + 4
+    );
+}
+
+#[test]
 fn plain_relocations_decode_both_bitfield_orders_and_nlist_references() {
     // These are literal on-disk encodings: big-endian symbolnum is the upper
     // 24 bits, little-endian symbolnum the lower 24 bits.
@@ -610,20 +697,109 @@ fn bad_reference_metadata_is_local_and_does_not_hide_image_mappings() {
 
 #[test]
 fn relocation_value_width_and_table_extents_are_bounded() {
-    assert!(matches!(
-        analyze(object(7, false, &[[0x7f, 0x0400_0002]])),
-        Err(FormatError::Invalid { .. })
-    ));
-    assert!(matches!(
-        analyze(object(0x0100_0007, false, &[[u32::MAX, 0x0600_0002]])),
-        Err(FormatError::Invalid { .. })
-    ));
+    for (cpu, offset, word, diagnostic) in [
+        (7, 0x7f, 0x0400_0002, "exceeds its owning section"),
+        (0x0100_0007, u32::MAX, 0x0600_0002, "has a negative offset"),
+    ] {
+        let image = analyze(object(cpu, false, &[[offset, word]])).unwrap();
+        let row = record(&image, "Section[1].Relocation[0]");
+        assert_eq!(row.status, StructureStatus::Unsupported);
+        assert_eq!(row.target, None);
+        assert!(row.detail.contains(diagnostic), "{}", row.detail);
+    }
     let mut bytes = object(7, false, &[[4, 0x0400_0002]]);
     put32(&mut bytes, section_at(7, 0) + 48, 0x7fc, false);
-    assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    let image = analyze(bytes).unwrap();
+    assert!(
+        record(&image, "Section[1] __TEXT,__text")
+            .detail
+            .contains("truncated or out-of-range structure")
+    );
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.starts_with("Section[1].Relocation["))
+    );
     let mut bytes = object(7, false, &[]);
     put32(&mut bytes, section_at(7, 0) + 52, u32::MAX, false);
-    assert!(matches!(analyze(bytes), Err(FormatError::Limit { .. })));
+    let image = analyze(bytes).unwrap();
+    assert!(
+        record(&image, "Section[1] __TEXT,__text")
+            .detail
+            .contains("table entries exceeds limit")
+    );
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.starts_with("Section[1].Relocation["))
+    );
+}
+
+#[test]
+fn macho_relocation_record_limit_reports_omission_and_retains_independent_records() {
+    let cpu = 7;
+    let mut bytes = object(cpu, false, &[[4, 0x0400_0000]]);
+    let command = header_size(cpu) + segment_size(cpu) + 2 * fixtures::section_size(cpu) + 24;
+    let start = 0x1000;
+    let count = 3000;
+    let local = start + 8 * count;
+    bytes.resize(local + 8, 0);
+    put32(&mut bytes, 16, 3, false);
+    put32(
+        &mut bytes,
+        20,
+        (command + 80 - header_size(cpu)) as u32,
+        false,
+    );
+    for (relative, value) in [
+        (0, 0xb),
+        (4, 80),
+        (64, start as u32),
+        (68, count as u32),
+        (72, local as u32),
+        (76, 1),
+    ] {
+        put32(&mut bytes, command + relative, value, false);
+    }
+    for at in (start..=local).step_by(8) {
+        put32(&mut bytes, at, 4, false);
+        put32(&mut bytes, at + 4, 0x0400_0000, false);
+    }
+    let image = analyze(bytes).unwrap();
+    assert!(
+        record(&image, "Command[2] LC_DYSYMTAB")
+            .detail
+            .contains("structure records exceeds limit")
+    );
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.starts_with("Dysymtab.External.Relocation["))
+    );
+    assert!(
+        !image
+            .fields
+            .iter()
+            .any(|field| field.name.starts_with("Dysymtab.External.Relocation["))
+    );
+    assert_eq!(
+        record(&image, "Dysymtab.Local.Relocation[0]")
+            .record
+            .offset
+            .get(),
+        local as u64
+    );
+    assert_eq!(
+        record(&image, "Section[1].Relocation[0]")
+            .target
+            .unwrap()
+            .offset
+            .get(),
+        CONTENT as u64 + 4
+    );
 }
 
 #[test]

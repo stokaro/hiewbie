@@ -615,6 +615,7 @@ the host CPU does not choose a different member or thread-state layout.
 | `LC_SYMTAB` | Descriptor and checked table ranges, referenced nlist metadata | Optional malformed/unavailable symbol backing can leave image mappings available with an unsupported record |
 | `LC_DYSYMTAB` | Descriptor fields and external/local relocation words. Symbols exposes indirect indices and checked slot/stub targets | Loader-dependent dynamic patch bases and module/TOC tables remain raw |
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
+| `LC_CODE_SIGNATURE` | Checked signature blob and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
 
 Supported thread states use fixed counts of 32-bit words, including for 64-bit
 machines: x86 state32 flavor 1/count 16, x86 state64 flavor 4/count 42, ARM
@@ -643,6 +644,12 @@ while preserving the useful record and mappings. Referenced names are read in a
 bounded prefix and may be explicitly abbreviated. Dyld export tries, bindings,
 rebases, chained fixups, indirect/stub resolution, relocation application, and
 runtime symbol resolution remain separate work.
+
+Malformed section and `LC_DYSYMTAB` relocation tables leave the checked
+descriptors, section data, and other tables available. The details report
+which table failed. An invalid patch location keeps its raw relocation words
+and leaves neighboring relocations available. A table omitted because of a
+read, field, or record limit is reported on its descriptor.
 
 ## Bounds, failures, and verification
 

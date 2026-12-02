@@ -136,6 +136,7 @@ struct Table<'a> {
     offset: u64,
     count: usize,
     section: Option<&'a Section>,
+    record_index: usize,
 }
 
 pub(super) fn parse<S: ByteSource>(
@@ -145,48 +146,50 @@ pub(super) fn parse<S: ByteSource>(
     symbols: Option<&Symtab>,
     dynamic: &[DynamicRelocations],
 ) -> Result<(), FormatError> {
+    let section_tables = sections.iter().enumerate().map(|(index, section)| Table {
+        label: format!("Section[{}]", index + 1),
+        offset: section.relocations,
+        count: section.relocation_count,
+        section: Some(section),
+        record_index: section.record_index,
+    });
+    let dynamic_tables = dynamic.iter().map(|dynamic| Table {
+        label: format!("Dysymtab.{}", dynamic.name),
+        offset: dynamic.offset,
+        count: dynamic.count,
+        section: None,
+        record_index: dynamic.record_index,
+    });
     let mut count = 0_usize;
-    for (index, section) in sections.iter().enumerate() {
-        count = count
-            .checked_add(section.relocation_count)
-            .filter(|count| *count <= MAX_FORMAT_ENTRIES)
-            .ok_or(FormatError::Limit {
-                resource: "Mach-O relocations",
-                limit: MAX_FORMAT_ENTRIES,
-            })?;
-        table(
-            reader,
-            image,
-            sections,
-            symbols,
-            Table {
-                label: format!("Section[{}]", index + 1),
-                offset: section.relocations,
-                count: section.relocation_count,
-                section: Some(section),
-            },
-        )?;
-    }
-    for dynamic in dynamic {
-        count = count
-            .checked_add(dynamic.count)
-            .filter(|count| *count <= MAX_FORMAT_ENTRIES)
-            .ok_or(FormatError::Limit {
-                resource: "Mach-O relocations",
-                limit: MAX_FORMAT_ENTRIES,
-            })?;
-        table(
-            reader,
-            image,
-            sections,
-            symbols,
-            Table {
-                label: format!("Dysymtab.{}", dynamic.name),
-                offset: dynamic.offset,
-                count: dynamic.count,
-                section: None,
-            },
-        )?;
+    for candidate in section_tables.chain(dynamic_tables) {
+        let fields = image.fields.len();
+        let records = image.records.len();
+        let result = reader
+            .table(candidate.offset, candidate.count, 8)
+            .and_then(|()| {
+                count = count
+                    .checked_add(candidate.count)
+                    .filter(|count| *count <= MAX_FORMAT_ENTRIES)
+                    .ok_or(FormatError::Limit {
+                        resource: "Mach-O relocations",
+                        limit: MAX_FORMAT_ENTRIES,
+                    })?;
+                table(reader, image, sections, symbols, &candidate)
+            });
+        match result {
+            Ok(()) => {}
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(error) => {
+                image.fields.truncate(fields);
+                image.records.truncate(records);
+                let descriptor = &mut image.records[candidate.record_index];
+                descriptor.status = StructureStatus::Unsupported;
+                descriptor.detail.push_str(&format!(
+                    "; {} relocation table unavailable: {error}",
+                    candidate.label
+                ));
+            }
+        }
     }
     if count != 0 {
         reader.note(image, "Mach-O relocation values and references are inspected without applying relocations or resolving runtime addresses.")?;
@@ -199,9 +202,8 @@ fn table<S: ByteSource>(
     image: &mut Executable,
     sections: &[Section],
     symbols: Option<&Symtab>,
-    table: Table<'_>,
+    table: &Table<'_>,
 ) -> Result<(), FormatError> {
-    reader.table(table.offset, table.count, 8)?;
     let mut entries = Vec::with_capacity(table.count);
     for index in 0..table.count {
         let at = table.offset + index as u64 * 8;
@@ -306,14 +308,24 @@ fn table<S: ByteSource>(
         let target = if type_name.is_some() && !metadata_only && problems[index].is_none() {
             match table.section {
                 Some(section) => {
-                    let target = value_target(reader, section, relocation, image.machine, at)?;
-                    if let Some(target) = target {
-                        let stored = stored_value(reader, image.endian, target)?;
-                        detail.push_str(&format!("; stored=0x{stored:X} ({} bytes)", target.len));
-                    } else {
-                        detail.push_str("; value has no interpreted file backing (zero-fill or unsupported section type)");
+                    match value_target(reader, section, relocation, image.machine, at) {
+                        Ok(Some(target)) => {
+                            let stored = stored_value(reader, image.endian, target)?;
+                            detail
+                                .push_str(&format!("; stored=0x{stored:X} ({} bytes)", target.len));
+                            Some(target)
+                        }
+                        Ok(None) => {
+                            detail.push_str("; value has no interpreted file backing (zero-fill or unsupported section type)");
+                            None
+                        }
+                        Err(error @ FormatError::Invalid { .. }) => {
+                            status = StructureStatus::Unsupported;
+                            detail.push_str(&format!("; relocation value unavailable: {error}"));
+                            None
+                        }
+                        Err(error) => return Err(error),
                     }
-                    target
                 }
                 None => {
                     status = StructureStatus::Unsupported;
