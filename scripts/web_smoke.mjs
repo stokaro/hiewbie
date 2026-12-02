@@ -1095,6 +1095,70 @@ try {
     assert.deepEqual(await readFile(bitManipulationFixture), bitManipulationBytes);
     console.log("PASS: Chromium decoded BMI rejection and scalar count instructions and followed aligned F6.");
 
+    const authRebaseFixture = join(directory, "arm64e-auth-rebase.macho");
+    const authRebaseBytes = Buffer.alloc(0x500);
+    for (const [at, value] of [
+        [0, 0xfeedfacf], [4, 0x0100000c], [8, 2], [12, 2], [16, 2], [20, 88],
+        [0x20, 0x19], [0x24, 72], [0x58, 7], [0x5c, 5],
+        [0x68, 0x80000034], [0x6c, 16], [0x70, 0x300], [0x74, 64],
+        [0x100, 0xd65f03c0], [0x304, 32], [0x320, 1], [0x324, 8], [0x328, 24],
+    ]) {
+        authRebaseBytes.writeUInt32LE(value, at);
+    }
+    authRebaseBytes.write("__TEXT", 0x28);
+    authRebaseBytes.writeBigUInt64LE(0x100000000n, 0x38);
+    authRebaseBytes.writeBigUInt64LE(0x500n, 0x40);
+    authRebaseBytes.writeBigUInt64LE(0x500n, 0x50);
+    authRebaseBytes.writeBigUInt64LE(0x8001123400000100n, 0x200);
+    authRebaseBytes.writeUInt16LE(0x1000, 0x32c);
+    authRebaseBytes.writeUInt16LE(12, 0x32e);
+    authRebaseBytes.writeUInt16LE(1, 0x33c);
+    authRebaseBytes.writeUInt16LE(0x200, 0x33e);
+    await writeFile(authRebaseFixture, authRebaseBytes);
+    await selectFile("#file", authRebaseFixture);
+    await poll("the arm64e rebase fixture", async () =>
+        (await text("#filename")) === "arm64e-auth-rebase.macho");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":256}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000200");
+    await poll("authenticated rebase slot opens in Hex", async () =>
+        (await text("#viewport")).includes("00 01 00 00"));
+    await runNamed("navigate.return");
+    await waitPosition("0000000000000100");
+    assert.deepEqual(await readFile(authRebaseFixture), authRebaseBytes);
+    console.log("PASS: Chromium followed an arm64e authenticated rebase reference to its Hex slot.");
+
+    const neFarFixture = join(directory, "ne-far-fixup.exe");
+    const neFarBytes = Buffer.alloc(0x400);
+    neFarBytes.write("MZ", 0);
+    neFarBytes.write("NE", 0x80);
+    neFarBytes[0x82] = 5;
+    neFarBytes[0xb6] = 2;
+    for (const [at, value] of [
+        [2, 0x80], [4, 1], [8, 4], [0x3c, 0x80],
+        [0x94, 4], [0x96, 1], [0x9c, 2], [0xa2, 0x40], [0xb2, 4],
+        [0xc0, 0x20], [0xc2, 0x20], [0xc4, 0x100], [0xc6, 0x20],
+        [0xc8, 0x30], [0xca, 0x10], [0xce, 0x10],
+    ]) {
+        neFarBytes.writeUInt16LE(value, at);
+    }
+    Buffer.from("9AFFFF0000", "hex").copy(neFarBytes, 0x204);
+    Buffer.from("01000300050002000400", "hex").copy(neFarBytes, 0x220);
+    neFarBytes[0x304] = 0xcb;
+    await writeFile(neFarFixture, neFarBytes);
+    await selectFile("#file", neFarFixture);
+    await poll("the NE far fixup fixture", async () =>
+        (await text("#filename")) === "ne-far-fixup.exe");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":516}');
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitPosition("0000000000000304");
+    await runNamed("navigate.return");
+    await waitPosition("0000000000000204");
+    assert.deepEqual(await readFile(neFarFixture), neFarBytes);
+    console.log("PASS: Chromium followed an NE internal far relocation and restored its Decode origin.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);

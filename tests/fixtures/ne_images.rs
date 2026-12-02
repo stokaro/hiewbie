@@ -271,6 +271,24 @@ pub fn with_resources(os2: bool) -> Vec<u8> {
     bytes
 }
 
+/// Two loader-fixed far instructions into a second file-backed code segment.
+#[allow(dead_code)] // Only consumers that test far navigation need this fixture.
+pub fn with_internal_far_fixups() -> Vec<u8> {
+    let mut bytes = with_loader();
+    put16(&mut bytes, SEGMENTS + 4, 0x0100);
+    put16(&mut bytes, SEGMENTS + 8 + 4, 0);
+    bytes[DATA + 2..DATA + 5].copy_from_slice(&[0x90, 0x90, 0xcb]);
+    bytes[ENTRY..ENTRY + 5].copy_from_slice(&[0x9a, 0xff, 0xff, 0, 0]);
+    bytes[CODE + 0x10..CODE + 0x18].copy_from_slice(&[0x66, 0xea, 0xff, 0xff, 0, 0, 0, 0]);
+    let fixups = [
+        2, 0, // Records follow the first segment's stored bytes.
+        3, 0, 5, 0, 2, 0, 4, 0, // Far CALL to fixed segment 2, offset 4.
+        11, 0, 0x12, 0, 0xff, 0, 4, 0, // Far JMP via entry #4 (0002:0002).
+    ];
+    bytes[CODE + 0x20..][..fixups.len()].copy_from_slice(&fixups);
+    bytes
+}
+
 pub fn with_fixups() -> Vec<u8> {
     let mut bytes = with_loader();
     bytes.copy_within(0x100..0x120, 0x120);

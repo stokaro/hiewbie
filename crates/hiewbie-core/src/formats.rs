@@ -149,6 +149,8 @@ pub(crate) enum RelocatedValue {
     /// The logical source bytes encode a preferred address in the data order.
     Stored,
     Preferred(VirtualAddress),
+    /// A local Mach-O fixup encodes the preferred target before pointer signing.
+    AuthenticatedPreferred(VirtualAddress),
     /// A binding or resolver can rewrite the slot with a runtime-only address.
     RuntimeDependent,
 }
@@ -391,6 +393,7 @@ pub struct Executable {
     dos_overlays: Vec<DosOverlay>,
     pub ne: Option<NeHeader>,
     ne_segments: Vec<NeSegment>,
+    ne_fixup_sites: std::collections::BTreeMap<u16, Vec<ne::NeFixupSite>>,
     ne_modules: Vec<String>,
     ne_exports: Vec<NeExport>,
     pub netware: Option<NetWareHeader>,
@@ -481,6 +484,7 @@ impl Executable {
             dos_overlays: Vec::new(),
             ne: None,
             ne_segments: Vec::new(),
+            ne_fixup_sites: std::collections::BTreeMap::new(),
             ne_modules: Vec::new(),
             ne_exports: Vec::new(),
             netware: None,

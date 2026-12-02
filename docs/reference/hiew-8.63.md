@@ -1012,6 +1012,13 @@ boundary.
 The unmodified main baseline matched 0 of 23, 6 of 33, and 6 of 48 Decode
 rows on the same fixture at 80x25, 100x35, and 160x50, respectively.
 
+A registered HIEW 8.63 run on Windows used a generated NE file with a single
+internal 16:16 far CALL fixup. At 100x25, both editors displayed the stored
+bytes `9AFFFF0000` at `.00010004`. Pressing `1` opened `.00020004`, and
+Backspace restored `.00010004` to the first row. HIEW printed `callf` with
+operand `002:00004` and `retf` with a separator at the destination. Hiewbie
+printed `call` with operand `.00020004` and `retn far` at the destination.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address

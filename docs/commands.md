@@ -1444,6 +1444,15 @@ procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.1
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 
+In NE Decode, a far CALL or JMP gets a destination label when one checked
+internal non-additive fixup replaces the entire immediate far pointer.
+Fixed segment entries and movable entry ordinals can target backed 16-bit
+code in another segment. Backspace restores the original Decode viewport.
+Imported procedures, additive or overlapping writes, and incomplete fixup
+tables leave the branch unresolved. Inspect the physical fixup record and
+source bytes through T.
+[Microsoft New Executable format](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
+
 For an iterated NE segment, Enter in SegTbl opens the packed bytes in Hex.
 F5 Entry from that header can open the corresponding stored position.
 Use D on the segment or a record with a logical target to inspect the
@@ -1764,10 +1773,14 @@ PT_DYNAMIC, including sectionless files. A write that intersects any byte of an 
 suppresses the conflicting result. Unaffected slots retain their exact bytes
 and record offsets. Unknown write extents limit the usable range, and unreadable
 loader tables can leave the entire ELF relocation inventory unavailable.
-Mach-O covers classic pointer rebases and supported untagged,
-unauthenticated chained rebases. The record offset is the emitting opcode for
-classic rebases and the encoded word for chained rebases. Unresolved binds,
-runtime resolvers, and general pointer tables are outside the search's scope.
+Mach-O covers classic pointer rebases and supported untagged chained
+rebases. An arm64e authenticated local rebase can match a preferred destination
+with an unambiguous file mapping. Its relocation hit opens the encoded eight-byte
+slot in Hex. The encoded slot supplies no signed runtime branch value.
+The record offset is the emitting opcode for classic rebases and the encoded
+word for chained rebases. Unresolved binds, runtime resolvers, and general
+pointer tables are outside the search's scope.
+[Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search
 exhausts its scope.

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use super::{Entries, Table, imported_name, segment_entry, self_loading::SelfLoader, word};
 use crate::ByteSource;
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
+use crate::formats::ne::NeFixupSite;
 use crate::formats::{
     Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Reader,
     StructureKind, StructureRecord, StructureStatus,
@@ -56,6 +57,8 @@ pub(super) fn inspect(
         import_names,
         name_records: BTreeSet::new(),
         steps: 0,
+        sites: Vec::new(),
+        sites_complete: true,
         self_loader,
     };
     let mut invalid = None;
@@ -121,7 +124,17 @@ pub(super) fn inspect(
                 end: table.start,
             })
         };
+        context.sites.clear();
+        context.sites_complete = true;
         match context.segment(reader, image, segment, table, source) {
+            Ok(()) if context.sites_complete && !context.sites.is_empty() => {
+                context
+                    .sites
+                    .sort_unstable_by_key(|site| site.source.offset);
+                image
+                    .ne_fixup_sites
+                    .insert(segment as u16, std::mem::take(&mut context.sites));
+            }
             Ok(()) => {}
             Err(error @ (FormatError::Document(_) | FormatError::Limit { .. })) => {
                 return Err(error);
@@ -221,6 +234,8 @@ struct Fixups<'a> {
     import_names: Option<Table>,
     name_records: BTreeSet<u64>,
     steps: usize,
+    sites: Vec<NeFixupSite>,
+    sites_complete: bool,
     self_loader: Option<&'a mut SelfLoader>,
 }
 
@@ -307,12 +322,14 @@ impl Fixups<'_> {
             11 => (6, "far pointer 16:32"),
             13 => (4, "offset32"),
             other => {
+                self.sites_complete = false;
                 row.detail = format!("unsupported source type {other:02X}");
                 return reader.record(image, row);
             }
         };
         let flags = bytes[1];
         if flags & !0x07 != 0 {
+            self.sites_complete = false;
             row.detail = format!("unsupported relocation flags {flags:02X}");
             return reader.record(image, row);
         }
@@ -325,6 +342,7 @@ impl Fixups<'_> {
                 return Err(error);
             }
             Err(error) => {
+                self.sites_complete = false;
                 row.detail = format!("{fields}, {error}");
                 return reader.record(image, row);
             }
@@ -333,6 +351,7 @@ impl Fixups<'_> {
             Ok(sites) => sites,
             Err(error @ FormatError::Document(_)) => return Err(error),
             Err(error) => {
+                self.sites_complete = false;
                 row.detail = format!("{fields}, {error}");
                 reader.record(image, row)?;
                 return if matches!(error, FormatError::Limit { .. }) {
@@ -370,6 +389,15 @@ impl Fixups<'_> {
             image.logical_targets.insert(record_index, logical);
         }
         for (index, site) in sites.into_iter().enumerate() {
+            if site.logical.is_none() {
+                let internal_far_target = (flags == 0 && matches!(bytes[0], 3 | 11))
+                    .then(|| target.range.map(|range| range.offset))
+                    .flatten();
+                self.sites.push(NeFixupSite {
+                    source: site.storage,
+                    internal_far_target,
+                });
+            }
             if let Some(loader) = &mut self.self_loader {
                 loader.observe_fixup(
                     site.storage,

@@ -1019,6 +1019,66 @@ fn ne_resource_errors_keep_raw_records_and_other_directories() {
 }
 
 #[test]
+fn ne_decode_follows_internal_far_fixups_and_revalidates_edited_records() {
+    let bytes = fixtures::with_internal_far_fixups();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    for (start, target, ip, length) in [(ENTRY, DATA + 4, 4, 5), (CODE + 0x10, DATA + 2, 2, 8)] {
+        editor.dispatch(Command::Goto(offset(start))).unwrap();
+        let viewport = crate::BookmarkViewport {
+            top: offset(CODE),
+            column: 0,
+        };
+        editor.set_navigation_viewport(viewport);
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.instruction.bytes(), &bytes[start..start + length]);
+        let branch = row.branch_target().expect("checked NE far fixup");
+        assert_eq!(branch.address, address(2, ip));
+        assert_eq!(branch.mode, DecodeMode::X86_16);
+        let follow = editor
+            .dispatch(Command::FollowBranch(row.branch_number.unwrap()))
+            .unwrap();
+        assert!(matches!(follow, crate::Effect::PositionViewport(at) if at == offset(target)));
+        assert_eq!(editor.cursor(), offset(target));
+        let restore = editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert!(matches!(restore, crate::Effect::RestoreNavigation(saved) if saved == viewport));
+        assert_eq!(editor.cursor(), offset(start));
+    }
+
+    editor.dispatch(Command::Goto(offset(ENTRY))).unwrap();
+    let fixup = CODE + 0x22;
+    for (at, replacement) in [
+        (fixup + 1, vec![4]),                   // Additive far pointer.
+        (fixup + 1, vec![1, 5, 0, 1, 0, 4, 0]), // External procedure by ordinal.
+        (fixup + 4, vec![3]),                   // Allocation-only target.
+        (fixup + 8 + 2, vec![5, 0]),            // A second fixup overlaps this operand.
+        (fixup + 8, vec![0x7f]),                // An unreadable source extent in the same segment.
+        (SEGMENTS + 8 + 4, vec![1, 0]),         // Destination is a data segment.
+        (SEGMENTS + 8 + 4, vec![0, 0x20]),      // Destination needs 32-bit segment mode.
+        (SEGMENTS + 4, vec![0, 0]),             // No fixup stream for this segment.
+    ] {
+        editor
+            .document_mut()
+            .overwrite(offset(at), &replacement)
+            .unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert!(row.branch_target().is_none(), "edited file offset {at:X}");
+        let navigation = editor.navigation_order();
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor(), offset(ENTRY));
+        assert_eq!(editor.navigation_order(), navigation);
+        assert!(editor.document_mut().undo().unwrap());
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), offset(DATA + 4));
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+    }
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn ne_fixups_expose_raw_records_separate_sites_and_checked_targets() {
     let bytes = fixtures::with_fixups();
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);

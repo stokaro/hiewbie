@@ -2416,8 +2416,10 @@ impl<S: ByteSource> Editor<S> {
             .mode
             .zip(target_mode)
             .is_some_and(|(source, target)| source != target);
+        let ne_far = row.instruction.x86_far_branch.is_some()
+            && self.executable().is_some_and(|image| image.ne.is_some());
         let changes_context =
-            row.dos_far_target.is_some() || exchanged_mode.is_some() || interworking;
+            row.dos_far_target.is_some() || ne_far || exchanged_mode.is_some() || interworking;
         let indirect = matches!(row.operand, Some(AddressOperand::Indirect { .. }));
         let arm_literal =
             indirect && matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb));

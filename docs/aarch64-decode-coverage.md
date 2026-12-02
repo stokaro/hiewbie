@@ -157,6 +157,16 @@ The portable corpus runs in native and Node WASM tests, and Chromium
 exercises the Decode viewport. Recognition does not imply execution
 support or that the selected CPU enables the extension.
 
+For Mach-O reference search, authenticated arm64e chained local rebases
+use the preferred target offset after verifying the file mapping. The hit
+keeps the original eight-byte slot and its physical chained record.
+Apple Clang 21.0.0 emitted a userland24 Mach-O with a local authenticated
+rebase and a separate authenticated external bind. The native reference
+replay found the local slot reported by Apple's `dyld_info`. The external
+bind retained its own slot without a resolved target. Synthetic fixtures
+also cover the other supported arm64e pointer layouts and edit/undo.
+[Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
+
 ## SVE contiguous scalar-address memory
 
 `LD1` and `ST1` support a scalar base or SP, a signed vector-length

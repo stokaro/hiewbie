@@ -1012,6 +1012,98 @@ fn macho_relocation_references_distinguish_slots_records_and_encoded_targets() {
 }
 
 #[test]
+fn arm64e_reference_scan_uses_the_preferred_target_and_keeps_encoded_slot_bytes() {
+    use dyld_fixture as f;
+
+    let destination = FileOffset::new(f::CODE as u64);
+    let slot = FileOffset::new((f::SLOT + 8) as u64);
+    for format in [1, 9, 12] {
+        let mut bytes = f::modern(format);
+        f::put32(&mut bytes, 8, 2); // CPU_SUBTYPE_ARM64E
+        // NOP; RET, both checked independently in the AArch64 corpus.
+        f::put32(&mut bytes, f::CODE, 0xd503_201f);
+        f::put32(&mut bytes, f::CODE + 4, 0xd65f_03c0);
+        let source = bytes[(f::SLOT + 8)..(f::SLOT + 16)].to_vec();
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Code))
+            .unwrap();
+        editor.dispatch(Command::Goto(destination)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            relocation_search(&mut editor).unwrap(),
+            crate::SearchProgress::Found(slot),
+            "chained pointer format {format}"
+        );
+        assert_eq!(editor.mode(), crate::ViewMode::Hex);
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, slot);
+        assert_eq!(hit.record, hit.source);
+        assert_eq!(
+            hit.destination,
+            VirtualAddress::new(f::BASE + f::CODE as u64)
+        );
+        assert_eq!(hit.bytes(), source);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), destination);
+        assert_eq!(editor.mode(), crate::ViewMode::Code);
+
+        // A displacement outside the mapped image is a local fixup without a
+        // usable navigation target. The adjacent authenticated bind is external.
+        let outside = (1_u64 << 63) | 0x1000;
+        editor
+            .document_mut()
+            .overwrite(slot, &outside.to_le_bytes())
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            relocation_search(&mut editor).unwrap(),
+            crate::SearchProgress::NotFound
+        );
+        assert!(editor.reference_relocation().is_none());
+        assert_eq!(editor.cursor(), destination);
+
+        assert!(editor.document_mut().undo().unwrap());
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            relocation_search(&mut editor).unwrap(),
+            crate::SearchProgress::Found(slot)
+        );
+        assert!(!editor.document().is_dirty());
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+    }
+}
+
+#[test]
+fn arm64e_rebase_does_not_supply_an_unsigned_indirect_branch_value() {
+    use dyld_fixture as f;
+
+    let mut bytes = f::modern(12);
+    let slot = f::SLOT + 8;
+    let origin = branch_to_macho_slot(&mut bytes, slot, true);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor.dispatch(Command::Goto(origin)).unwrap();
+    let history = editor.navigation_order();
+    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("only has a preferred file target")
+    );
+    assert_eq!(editor.cursor(), origin);
+    assert_eq!(editor.navigation_order(), history);
+    editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(slot as u64));
+    assert_eq!(editor.mode(), crate::ViewMode::Hex);
+}
+
+#[test]
 fn fat_reference_scan_reloads_dyld_metadata_after_switching_slices() {
     use dyld_fixture as f;
 
@@ -1109,7 +1201,10 @@ fn ambiguous_and_incomplete_macho_relocations_do_not_publish_a_guessed_target() 
         assert!(editor.reference_relocation().is_none());
         assert_eq!(editor.cursor(), target);
     }
-    let mut editor = Editor::new(Document::new(MemorySource::new(f::modern(9))), false);
+    let mut zero_fill = f::modern(9);
+    f::put64(&mut zero_fill, 32 + 32, 0x2000); // Segment memory size, beyond its 0x1000 file span.
+    f::put64(&mut zero_fill, f::SLOT + 8, (1 << 63) | 0x1200);
+    let mut editor = Editor::new(Document::new(MemorySource::new(zero_fill)), false);
     editor
         .dispatch(Command::SetMode(crate::ViewMode::Hex))
         .unwrap();

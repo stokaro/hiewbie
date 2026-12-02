@@ -749,7 +749,8 @@ fn relocation_match(
             continue;
         };
         let value = match entry.value {
-            RelocatedValue::Preferred(address) => address,
+            RelocatedValue::Preferred(address)
+            | RelocatedValue::AuthenticatedPreferred(address) => address,
             RelocatedValue::Stored => VirtualAddress::new(match length {
                 4 => u64::from(u32_at(source, 0, image.endian)),
                 _ => u64_at(source, 0, image.endian),

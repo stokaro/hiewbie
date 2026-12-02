@@ -20,6 +20,49 @@ const MAX_SECTOR_SHIFT: u16 = (u64::BITS - u16::BITS) as u16;
 const SEGMENT_DATA: u16 = 0x0001;
 const SEGMENT_ITERATED: u16 = 0x0008;
 const SEGMENT_READ_ONLY: u16 = 0x0080;
+const SEGMENT_32_BIT: u16 = 0x2000;
+
+// The widest NE relocation source is a 16:32 far pointer.
+const MAX_FIXUP_BYTES: u64 = 6;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct NeFixupSite {
+    source: FileRange,
+    internal_far_target: Option<crate::FileOffset>,
+}
+
+impl Executable {
+    pub(crate) fn ne_internal_far_target(
+        &self,
+        segment: u16,
+        instruction: FileRange,
+        operand: FileRange,
+    ) -> Option<VirtualAddress> {
+        let source = self.ne_segments.get(usize::from(segment.checked_sub(1)?))?;
+        if source.flags & (SEGMENT_DATA | SEGMENT_32_BIT) != 0 {
+            return None;
+        }
+        let sites = self.ne_fixup_sites.get(&segment)?;
+        let end = instruction.end().ok()?;
+        let earliest = instruction.offset.get().saturating_sub(MAX_FIXUP_BYTES - 1);
+        let start = sites.partition_point(|site| site.source.offset.get() < earliest);
+        let mut writes = sites[start..]
+            .iter()
+            .take_while(|site| site.source.offset < end)
+            .filter(|site| site.source.end().is_ok_and(|end| end > instruction.offset));
+        let write = writes.next()?;
+        if write.source != operand || writes.next().is_some() {
+            return None;
+        }
+        let target = write.internal_far_target?;
+        let address = self.file_to_va(target).ok()?;
+        let to = NeAddress::from_packed(address)?;
+        let destination = self.ne_segments.get(usize::from(to.segment) - 1)?;
+        (destination.flags & (SEGMENT_DATA | SEGMENT_32_BIT) == 0
+            && self.va_to_file(address) == Ok(target))
+        .then_some(address)
+    }
+}
 
 /// An NE segment-table ordinal and a byte offset within the segment.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

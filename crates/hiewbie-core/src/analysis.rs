@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::formats::{
-    self, BinaryFormat, DosAddress, Endian, EntryMode, Executable, Machine, NeAddress,
+    self, BinaryFormat, DosAddress, Endian, EntryMode, Executable, FileRange, Machine, NeAddress,
     RelocatedValue, VirtualAddress,
 };
 use crate::instructions::{
@@ -715,6 +715,11 @@ impl Analysis {
                 VirtualAddress::new(u64::from_le_bytes(bytes))
             }
             RelocatedValue::Preferred(address) => address,
+            RelocatedValue::AuthenticatedPreferred(_) => {
+                return Err(analysis_error(
+                    "Mach-O authenticated pointer only has a preferred file target",
+                ));
+            }
             RelocatedValue::RuntimeDependent => {
                 return Err(analysis_error(
                     "ELF pointer destination requires runtime loader state",
@@ -771,7 +776,7 @@ impl Analysis {
             }
             RelocatedValue::Preferred(address) => u32::try_from(address.get())
                 .map_err(|_| analysis_error("ARM literal pointer exceeds 32 bits"))?,
-            RelocatedValue::RuntimeDependent => {
+            RelocatedValue::AuthenticatedPreferred(_) | RelocatedValue::RuntimeDependent => {
                 return Err(analysis_error(
                     "ARM literal pointer destination requires runtime loader state",
                 ));
@@ -1158,14 +1163,28 @@ impl Analysis {
             });
             let (dos_far_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch
             {
-                let result = if mapped && mode == DecodeMode::X86_16 {
-                    self.dos_far_destination(offset, instruction.length, branch, document.len())
+                if mapped
+                    && mode == DecodeMode::X86_16
+                    && let Some(image) = self.executable.as_ref().filter(|image| image.ne.is_some())
+                    && let Some(source) = NeAddress::from_packed(address)
+                {
+                    instruction.direct_branch =
+                        ne_far_destination(image, source, offset, &instruction);
+                    let problem = instruction
+                        .direct_branch
+                        .is_none()
+                        .then_some("NE far branch has no unique file-backed internal fixup");
+                    (None, problem)
                 } else {
-                    Err("far branch requires a known segment mapping")
-                };
-                match result {
-                    Ok(target) => (Some(target), None),
-                    Err(problem) => (None, Some(problem)),
+                    let result = if mapped && mode == DecodeMode::X86_16 {
+                        self.dos_far_destination(offset, instruction.length, branch, document.len())
+                    } else {
+                        Err("far branch requires a known segment mapping")
+                    };
+                    match result {
+                        Ok(target) => (Some(target), None),
+                        Err(problem) => (None, Some(problem)),
+                    }
                 }
             } else if let (Some(slot), Some((base, _))) = (instruction.x86_cs_far_slot, segment_ip)
                 && self
@@ -1324,6 +1343,35 @@ fn verify_dos_far_relocations(
         return Err("DOS far branch segment has no load relocation");
     }
     Ok(())
+}
+
+fn ne_far_destination(
+    image: &Executable,
+    source: NeAddress,
+    start: FileOffset,
+    decoded: &DecodedInstruction,
+) -> Option<BranchTarget> {
+    let far = decoded.x86_far_branch?;
+    let width = decoded.x86_immediate_bytes;
+    if !matches!(width, 2 | 4) || far.segment_byte.checked_add(2)? != decoded.length {
+        return None;
+    }
+    let pointer = far.segment_byte.checked_sub(width)?;
+    let address = image.ne_internal_far_target(
+        source.segment,
+        FileRange {
+            offset: start,
+            len: decoded.length as u64,
+        },
+        FileRange {
+            offset: FileOffset::new(start.get().checked_add(pointer as u64)?),
+            len: (width + 2) as u64,
+        },
+    )?;
+    Some(BranchTarget {
+        address,
+        mode: DecodeMode::X86_16,
+    })
 }
 
 fn dos_branch_target(address: DosAddress) -> BranchTarget {
