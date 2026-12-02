@@ -1,0 +1,472 @@
+# LLVM MC and objdump 23.1.6 using AArch64 +v9.7a,+pauth,+pauth-lr,+crc,+mte,+cssc,+cpa,+flagm.
+# Columns are family, exact little-endian bytes, source, and expected decode text or status.
+a64-register-logical	A303150A	and w3, w29, w21, lsl #0	and w3, w29, w21
+a64-register-logical	A37F150A	and w3, w29, w21, lsl #31	and w3, w29, w21, lsl #31
+a64-register-logical	A303550A	and w3, w29, w21, lsr #0	and w3, w29, w21, lsr #0
+a64-register-logical	A37F550A	and w3, w29, w21, lsr #31	and w3, w29, w21, lsr #31
+a64-register-logical	A303950A	and w3, w29, w21, asr #0	and w3, w29, w21, asr #0
+a64-register-logical	A37F950A	and w3, w29, w21, asr #31	and w3, w29, w21, asr #31
+a64-register-logical	A303D50A	and w3, w29, w21, ror #0	and w3, w29, w21, ror #0
+a64-register-logical	A37FD50A	and w3, w29, w21, ror #31	and w3, w29, w21, ror #31
+a64-register-logical	A303350A	bic w3, w29, w21, lsl #0	bic w3, w29, w21
+a64-register-logical	A37F350A	bic w3, w29, w21, lsl #31	bic w3, w29, w21, lsl #31
+a64-register-logical	A303750A	bic w3, w29, w21, lsr #0	bic w3, w29, w21, lsr #0
+a64-register-logical	A37F750A	bic w3, w29, w21, lsr #31	bic w3, w29, w21, lsr #31
+a64-register-logical	A303B50A	bic w3, w29, w21, asr #0	bic w3, w29, w21, asr #0
+a64-register-logical	A37FB50A	bic w3, w29, w21, asr #31	bic w3, w29, w21, asr #31
+a64-register-logical	A303F50A	bic w3, w29, w21, ror #0	bic w3, w29, w21, ror #0
+a64-register-logical	A37FF50A	bic w3, w29, w21, ror #31	bic w3, w29, w21, ror #31
+a64-register-logical	A303152A	orr w3, w29, w21, lsl #0	orr w3, w29, w21
+a64-register-logical	A37F152A	orr w3, w29, w21, lsl #31	orr w3, w29, w21, lsl #31
+a64-register-logical	A303552A	orr w3, w29, w21, lsr #0	orr w3, w29, w21, lsr #0
+a64-register-logical	A37F552A	orr w3, w29, w21, lsr #31	orr w3, w29, w21, lsr #31
+a64-register-logical	A303952A	orr w3, w29, w21, asr #0	orr w3, w29, w21, asr #0
+a64-register-logical	A37F952A	orr w3, w29, w21, asr #31	orr w3, w29, w21, asr #31
+a64-register-logical	A303D52A	orr w3, w29, w21, ror #0	orr w3, w29, w21, ror #0
+a64-register-logical	A37FD52A	orr w3, w29, w21, ror #31	orr w3, w29, w21, ror #31
+a64-register-logical	A303352A	orn w3, w29, w21, lsl #0	orn w3, w29, w21
+a64-register-logical	A37F352A	orn w3, w29, w21, lsl #31	orn w3, w29, w21, lsl #31
+a64-register-logical	A303752A	orn w3, w29, w21, lsr #0	orn w3, w29, w21, lsr #0
+a64-register-logical	A37F752A	orn w3, w29, w21, lsr #31	orn w3, w29, w21, lsr #31
+a64-register-logical	A303B52A	orn w3, w29, w21, asr #0	orn w3, w29, w21, asr #0
+a64-register-logical	A37FB52A	orn w3, w29, w21, asr #31	orn w3, w29, w21, asr #31
+a64-register-logical	A303F52A	orn w3, w29, w21, ror #0	orn w3, w29, w21, ror #0
+a64-register-logical	A37FF52A	orn w3, w29, w21, ror #31	orn w3, w29, w21, ror #31
+a64-register-logical	A303154A	eor w3, w29, w21, lsl #0	eor w3, w29, w21
+a64-register-logical	A37F154A	eor w3, w29, w21, lsl #31	eor w3, w29, w21, lsl #31
+a64-register-logical	A303554A	eor w3, w29, w21, lsr #0	eor w3, w29, w21, lsr #0
+a64-register-logical	A37F554A	eor w3, w29, w21, lsr #31	eor w3, w29, w21, lsr #31
+a64-register-logical	A303954A	eor w3, w29, w21, asr #0	eor w3, w29, w21, asr #0
+a64-register-logical	A37F954A	eor w3, w29, w21, asr #31	eor w3, w29, w21, asr #31
+a64-register-logical	A303D54A	eor w3, w29, w21, ror #0	eor w3, w29, w21, ror #0
+a64-register-logical	A37FD54A	eor w3, w29, w21, ror #31	eor w3, w29, w21, ror #31
+a64-register-logical	A303354A	eon w3, w29, w21, lsl #0	eon w3, w29, w21
+a64-register-logical	A37F354A	eon w3, w29, w21, lsl #31	eon w3, w29, w21, lsl #31
+a64-register-logical	A303754A	eon w3, w29, w21, lsr #0	eon w3, w29, w21, lsr #0
+a64-register-logical	A37F754A	eon w3, w29, w21, lsr #31	eon w3, w29, w21, lsr #31
+a64-register-logical	A303B54A	eon w3, w29, w21, asr #0	eon w3, w29, w21, asr #0
+a64-register-logical	A37FB54A	eon w3, w29, w21, asr #31	eon w3, w29, w21, asr #31
+a64-register-logical	A303F54A	eon w3, w29, w21, ror #0	eon w3, w29, w21, ror #0
+a64-register-logical	A37FF54A	eon w3, w29, w21, ror #31	eon w3, w29, w21, ror #31
+a64-register-logical	A303156A	ands w3, w29, w21, lsl #0	ands w3, w29, w21
+a64-register-logical	A37F156A	ands w3, w29, w21, lsl #31	ands w3, w29, w21, lsl #31
+a64-register-logical	A303556A	ands w3, w29, w21, lsr #0	ands w3, w29, w21, lsr #0
+a64-register-logical	A37F556A	ands w3, w29, w21, lsr #31	ands w3, w29, w21, lsr #31
+a64-register-logical	A303956A	ands w3, w29, w21, asr #0	ands w3, w29, w21, asr #0
+a64-register-logical	A37F956A	ands w3, w29, w21, asr #31	ands w3, w29, w21, asr #31
+a64-register-logical	A303D56A	ands w3, w29, w21, ror #0	ands w3, w29, w21, ror #0
+a64-register-logical	A37FD56A	ands w3, w29, w21, ror #31	ands w3, w29, w21, ror #31
+a64-register-logical	A303356A	bics w3, w29, w21, lsl #0	bics w3, w29, w21
+a64-register-logical	A37F356A	bics w3, w29, w21, lsl #31	bics w3, w29, w21, lsl #31
+a64-register-logical	A303756A	bics w3, w29, w21, lsr #0	bics w3, w29, w21, lsr #0
+a64-register-logical	A37F756A	bics w3, w29, w21, lsr #31	bics w3, w29, w21, lsr #31
+a64-register-logical	A303B56A	bics w3, w29, w21, asr #0	bics w3, w29, w21, asr #0
+a64-register-logical	A37FB56A	bics w3, w29, w21, asr #31	bics w3, w29, w21, asr #31
+a64-register-logical	A303F56A	bics w3, w29, w21, ror #0	bics w3, w29, w21, ror #0
+a64-register-logical	A37FF56A	bics w3, w29, w21, ror #31	bics w3, w29, w21, ror #31
+a64-register-addsub	A303150B	add w3, w29, w21, lsl #0	add w3, w29, w21
+a64-register-addsub	A37F150B	add w3, w29, w21, lsl #31	add w3, w29, w21, lsl #31
+a64-register-addsub	A303550B	add w3, w29, w21, lsr #0	add w3, w29, w21, lsr #0
+a64-register-addsub	A37F550B	add w3, w29, w21, lsr #31	add w3, w29, w21, lsr #31
+a64-register-addsub	A303950B	add w3, w29, w21, asr #0	add w3, w29, w21, asr #0
+a64-register-addsub	A37F950B	add w3, w29, w21, asr #31	add w3, w29, w21, asr #31
+a64-register-addsub	A303152B	adds w3, w29, w21, lsl #0	adds w3, w29, w21
+a64-register-addsub	A37F152B	adds w3, w29, w21, lsl #31	adds w3, w29, w21, lsl #31
+a64-register-addsub	A303552B	adds w3, w29, w21, lsr #0	adds w3, w29, w21, lsr #0
+a64-register-addsub	A37F552B	adds w3, w29, w21, lsr #31	adds w3, w29, w21, lsr #31
+a64-register-addsub	A303952B	adds w3, w29, w21, asr #0	adds w3, w29, w21, asr #0
+a64-register-addsub	A37F952B	adds w3, w29, w21, asr #31	adds w3, w29, w21, asr #31
+a64-register-addsub	A303154B	sub w3, w29, w21, lsl #0	sub w3, w29, w21
+a64-register-addsub	A37F154B	sub w3, w29, w21, lsl #31	sub w3, w29, w21, lsl #31
+a64-register-addsub	A303554B	sub w3, w29, w21, lsr #0	sub w3, w29, w21, lsr #0
+a64-register-addsub	A37F554B	sub w3, w29, w21, lsr #31	sub w3, w29, w21, lsr #31
+a64-register-addsub	A303954B	sub w3, w29, w21, asr #0	sub w3, w29, w21, asr #0
+a64-register-addsub	A37F954B	sub w3, w29, w21, asr #31	sub w3, w29, w21, asr #31
+a64-register-addsub	A303156B	subs w3, w29, w21, lsl #0	subs w3, w29, w21
+a64-register-addsub	A37F156B	subs w3, w29, w21, lsl #31	subs w3, w29, w21, lsl #31
+a64-register-addsub	A303556B	subs w3, w29, w21, lsr #0	subs w3, w29, w21, lsr #0
+a64-register-addsub	A37F556B	subs w3, w29, w21, lsr #31	subs w3, w29, w21, lsr #31
+a64-register-addsub	A303956B	subs w3, w29, w21, asr #0	subs w3, w29, w21, asr #0
+a64-register-addsub	A37F956B	subs w3, w29, w21, asr #31	subs w3, w29, w21, asr #31
+a64-register-carry	E0031E1A	adc w0, wzr, w30	adc w0, wzr, w30
+a64-register-carry	E0031E3A	adcs w0, wzr, w30	adcs w0, wzr, w30
+a64-register-carry	E0031E5A	sbc w0, wzr, w30	ngc w0, w30
+a64-register-carry	E0031E7A	sbcs w0, wzr, w30	ngcs w0, w30
+a64-register-bit-ops	BE03C05A	rbit w30, w29	rbit w30, w29
+a64-register-bit-ops	FF03C05A	rbit wzr, wzr	rbit wzr, wzr
+a64-register-bit-ops	BE07C05A	rev16 w30, w29	rev16 w30, w29
+a64-register-bit-ops	FF07C05A	rev16 wzr, wzr	rev16 wzr, wzr
+a64-register-bit-ops	BE0BC05A	rev w30, w29	rev w30, w29
+a64-register-bit-ops	FF0BC05A	rev wzr, wzr	rev wzr, wzr
+a64-register-bit-ops	BE13C05A	clz w30, w29	clz w30, w29
+a64-register-bit-ops	FF13C05A	clz wzr, wzr	clz wzr, wzr
+a64-register-bit-ops	BE17C05A	cls w30, w29	cls w30, w29
+a64-register-bit-ops	FF17C05A	cls wzr, wzr	cls wzr, wzr
+a64-register-cssc	BE1BC05A	ctz w30, w29	ctz w30, w29
+a64-register-cssc	FF1BC05A	ctz wzr, wzr	ctz wzr, wzr
+a64-register-cssc	BE1FC05A	cnt w30, w29	cnt w30, w29
+a64-register-cssc	FF1FC05A	cnt wzr, wzr	cnt wzr, wzr
+a64-register-cssc	BE23C05A	abs w30, w29	abs w30, w29
+a64-register-cssc	FF23C05A	abs wzr, wzr	abs wzr, wzr
+a64-register-cssc	BE63DF1A	smax w30, w29, wzr	smax w30, w29, wzr
+a64-register-cssc	FF63DE1A	smax wzr, wzr, w30	smax wzr, wzr, w30
+a64-register-cssc	DF03C211	smax wzr, w30, #-128	smax wzr, w30, #-128
+a64-register-cssc	DFFFC311	smax wzr, w30, #-1	smax wzr, w30, #-1
+a64-register-cssc	DF03C011	smax wzr, w30, #0	smax wzr, w30, #0
+a64-register-cssc	DF07C011	smax wzr, w30, #1	smax wzr, w30, #1
+a64-register-cssc	DFFFC111	smax wzr, w30, #127	smax wzr, w30, #127
+a64-register-cssc	BE67DF1A	umax w30, w29, wzr	umax w30, w29, wzr
+a64-register-cssc	FF67DE1A	umax wzr, wzr, w30	umax wzr, wzr, w30
+a64-register-cssc	DF03C411	umax wzr, w30, #0	umax wzr, w30, #0
+a64-register-cssc	DF07C411	umax wzr, w30, #1	umax wzr, w30, #1
+a64-register-cssc	DFFFC511	umax wzr, w30, #127	umax wzr, w30, #127
+a64-register-cssc	DF03C611	umax wzr, w30, #128	umax wzr, w30, #128
+a64-register-cssc	DFFFC711	umax wzr, w30, #255	umax wzr, w30, #255
+a64-register-cssc	BE6BDF1A	smin w30, w29, wzr	smin w30, w29, wzr
+a64-register-cssc	FF6BDE1A	smin wzr, wzr, w30	smin wzr, wzr, w30
+a64-register-cssc	DF03CA11	smin wzr, w30, #-128	smin wzr, w30, #-128
+a64-register-cssc	DFFFCB11	smin wzr, w30, #-1	smin wzr, w30, #-1
+a64-register-cssc	DF03C811	smin wzr, w30, #0	smin wzr, w30, #0
+a64-register-cssc	DF07C811	smin wzr, w30, #1	smin wzr, w30, #1
+a64-register-cssc	DFFFC911	smin wzr, w30, #127	smin wzr, w30, #127
+a64-register-cssc	BE6FDF1A	umin w30, w29, wzr	umin w30, w29, wzr
+a64-register-cssc	FF6FDE1A	umin wzr, wzr, w30	umin wzr, wzr, w30
+a64-register-cssc	DF03CC11	umin wzr, w30, #0	umin wzr, w30, #0
+a64-register-cssc	DF07CC11	umin wzr, w30, #1	umin wzr, w30, #1
+a64-register-cssc	DFFFCD11	umin wzr, w30, #127	umin wzr, w30, #127
+a64-register-cssc	DF03CE11	umin wzr, w30, #128	umin wzr, w30, #128
+a64-register-cssc	DFFFCF11	umin wzr, w30, #255	umin wzr, w30, #255
+a64-register-logical	A303158A	and x3, x29, x21, lsl #0	and x3, x29, x21
+a64-register-logical	A3FF158A	and x3, x29, x21, lsl #63	and x3, x29, x21, lsl #63
+a64-register-logical	A303558A	and x3, x29, x21, lsr #0	and x3, x29, x21, lsr #0
+a64-register-logical	A3FF558A	and x3, x29, x21, lsr #63	and x3, x29, x21, lsr #63
+a64-register-logical	A303958A	and x3, x29, x21, asr #0	and x3, x29, x21, asr #0
+a64-register-logical	A3FF958A	and x3, x29, x21, asr #63	and x3, x29, x21, asr #63
+a64-register-logical	A303D58A	and x3, x29, x21, ror #0	and x3, x29, x21, ror #0
+a64-register-logical	A3FFD58A	and x3, x29, x21, ror #63	and x3, x29, x21, ror #63
+a64-register-logical	A303358A	bic x3, x29, x21, lsl #0	bic x3, x29, x21
+a64-register-logical	A3FF358A	bic x3, x29, x21, lsl #63	bic x3, x29, x21, lsl #63
+a64-register-logical	A303758A	bic x3, x29, x21, lsr #0	bic x3, x29, x21, lsr #0
+a64-register-logical	A3FF758A	bic x3, x29, x21, lsr #63	bic x3, x29, x21, lsr #63
+a64-register-logical	A303B58A	bic x3, x29, x21, asr #0	bic x3, x29, x21, asr #0
+a64-register-logical	A3FFB58A	bic x3, x29, x21, asr #63	bic x3, x29, x21, asr #63
+a64-register-logical	A303F58A	bic x3, x29, x21, ror #0	bic x3, x29, x21, ror #0
+a64-register-logical	A3FFF58A	bic x3, x29, x21, ror #63	bic x3, x29, x21, ror #63
+a64-register-logical	A30315AA	orr x3, x29, x21, lsl #0	orr x3, x29, x21
+a64-register-logical	A3FF15AA	orr x3, x29, x21, lsl #63	orr x3, x29, x21, lsl #63
+a64-register-logical	A30355AA	orr x3, x29, x21, lsr #0	orr x3, x29, x21, lsr #0
+a64-register-logical	A3FF55AA	orr x3, x29, x21, lsr #63	orr x3, x29, x21, lsr #63
+a64-register-logical	A30395AA	orr x3, x29, x21, asr #0	orr x3, x29, x21, asr #0
+a64-register-logical	A3FF95AA	orr x3, x29, x21, asr #63	orr x3, x29, x21, asr #63
+a64-register-logical	A303D5AA	orr x3, x29, x21, ror #0	orr x3, x29, x21, ror #0
+a64-register-logical	A3FFD5AA	orr x3, x29, x21, ror #63	orr x3, x29, x21, ror #63
+a64-register-logical	A30335AA	orn x3, x29, x21, lsl #0	orn x3, x29, x21
+a64-register-logical	A3FF35AA	orn x3, x29, x21, lsl #63	orn x3, x29, x21, lsl #63
+a64-register-logical	A30375AA	orn x3, x29, x21, lsr #0	orn x3, x29, x21, lsr #0
+a64-register-logical	A3FF75AA	orn x3, x29, x21, lsr #63	orn x3, x29, x21, lsr #63
+a64-register-logical	A303B5AA	orn x3, x29, x21, asr #0	orn x3, x29, x21, asr #0
+a64-register-logical	A3FFB5AA	orn x3, x29, x21, asr #63	orn x3, x29, x21, asr #63
+a64-register-logical	A303F5AA	orn x3, x29, x21, ror #0	orn x3, x29, x21, ror #0
+a64-register-logical	A3FFF5AA	orn x3, x29, x21, ror #63	orn x3, x29, x21, ror #63
+a64-register-logical	A30315CA	eor x3, x29, x21, lsl #0	eor x3, x29, x21
+a64-register-logical	A3FF15CA	eor x3, x29, x21, lsl #63	eor x3, x29, x21, lsl #63
+a64-register-logical	A30355CA	eor x3, x29, x21, lsr #0	eor x3, x29, x21, lsr #0
+a64-register-logical	A3FF55CA	eor x3, x29, x21, lsr #63	eor x3, x29, x21, lsr #63
+a64-register-logical	A30395CA	eor x3, x29, x21, asr #0	eor x3, x29, x21, asr #0
+a64-register-logical	A3FF95CA	eor x3, x29, x21, asr #63	eor x3, x29, x21, asr #63
+a64-register-logical	A303D5CA	eor x3, x29, x21, ror #0	eor x3, x29, x21, ror #0
+a64-register-logical	A3FFD5CA	eor x3, x29, x21, ror #63	eor x3, x29, x21, ror #63
+a64-register-logical	A30335CA	eon x3, x29, x21, lsl #0	eon x3, x29, x21
+a64-register-logical	A3FF35CA	eon x3, x29, x21, lsl #63	eon x3, x29, x21, lsl #63
+a64-register-logical	A30375CA	eon x3, x29, x21, lsr #0	eon x3, x29, x21, lsr #0
+a64-register-logical	A3FF75CA	eon x3, x29, x21, lsr #63	eon x3, x29, x21, lsr #63
+a64-register-logical	A303B5CA	eon x3, x29, x21, asr #0	eon x3, x29, x21, asr #0
+a64-register-logical	A3FFB5CA	eon x3, x29, x21, asr #63	eon x3, x29, x21, asr #63
+a64-register-logical	A303F5CA	eon x3, x29, x21, ror #0	eon x3, x29, x21, ror #0
+a64-register-logical	A3FFF5CA	eon x3, x29, x21, ror #63	eon x3, x29, x21, ror #63
+a64-register-logical	A30315EA	ands x3, x29, x21, lsl #0	ands x3, x29, x21
+a64-register-logical	A3FF15EA	ands x3, x29, x21, lsl #63	ands x3, x29, x21, lsl #63
+a64-register-logical	A30355EA	ands x3, x29, x21, lsr #0	ands x3, x29, x21, lsr #0
+a64-register-logical	A3FF55EA	ands x3, x29, x21, lsr #63	ands x3, x29, x21, lsr #63
+a64-register-logical	A30395EA	ands x3, x29, x21, asr #0	ands x3, x29, x21, asr #0
+a64-register-logical	A3FF95EA	ands x3, x29, x21, asr #63	ands x3, x29, x21, asr #63
+a64-register-logical	A303D5EA	ands x3, x29, x21, ror #0	ands x3, x29, x21, ror #0
+a64-register-logical	A3FFD5EA	ands x3, x29, x21, ror #63	ands x3, x29, x21, ror #63
+a64-register-logical	A30335EA	bics x3, x29, x21, lsl #0	bics x3, x29, x21
+a64-register-logical	A3FF35EA	bics x3, x29, x21, lsl #63	bics x3, x29, x21, lsl #63
+a64-register-logical	A30375EA	bics x3, x29, x21, lsr #0	bics x3, x29, x21, lsr #0
+a64-register-logical	A3FF75EA	bics x3, x29, x21, lsr #63	bics x3, x29, x21, lsr #63
+a64-register-logical	A303B5EA	bics x3, x29, x21, asr #0	bics x3, x29, x21, asr #0
+a64-register-logical	A3FFB5EA	bics x3, x29, x21, asr #63	bics x3, x29, x21, asr #63
+a64-register-logical	A303F5EA	bics x3, x29, x21, ror #0	bics x3, x29, x21, ror #0
+a64-register-logical	A3FFF5EA	bics x3, x29, x21, ror #63	bics x3, x29, x21, ror #63
+a64-register-addsub	A303158B	add x3, x29, x21, lsl #0	add x3, x29, x21
+a64-register-addsub	A3FF158B	add x3, x29, x21, lsl #63	add x3, x29, x21, lsl #63
+a64-register-addsub	A303558B	add x3, x29, x21, lsr #0	add x3, x29, x21, lsr #0
+a64-register-addsub	A3FF558B	add x3, x29, x21, lsr #63	add x3, x29, x21, lsr #63
+a64-register-addsub	A303958B	add x3, x29, x21, asr #0	add x3, x29, x21, asr #0
+a64-register-addsub	A3FF958B	add x3, x29, x21, asr #63	add x3, x29, x21, asr #63
+a64-register-addsub	A30315AB	adds x3, x29, x21, lsl #0	adds x3, x29, x21
+a64-register-addsub	A3FF15AB	adds x3, x29, x21, lsl #63	adds x3, x29, x21, lsl #63
+a64-register-addsub	A30355AB	adds x3, x29, x21, lsr #0	adds x3, x29, x21, lsr #0
+a64-register-addsub	A3FF55AB	adds x3, x29, x21, lsr #63	adds x3, x29, x21, lsr #63
+a64-register-addsub	A30395AB	adds x3, x29, x21, asr #0	adds x3, x29, x21, asr #0
+a64-register-addsub	A3FF95AB	adds x3, x29, x21, asr #63	adds x3, x29, x21, asr #63
+a64-register-addsub	A30315CB	sub x3, x29, x21, lsl #0	sub x3, x29, x21
+a64-register-addsub	A3FF15CB	sub x3, x29, x21, lsl #63	sub x3, x29, x21, lsl #63
+a64-register-addsub	A30355CB	sub x3, x29, x21, lsr #0	sub x3, x29, x21, lsr #0
+a64-register-addsub	A3FF55CB	sub x3, x29, x21, lsr #63	sub x3, x29, x21, lsr #63
+a64-register-addsub	A30395CB	sub x3, x29, x21, asr #0	sub x3, x29, x21, asr #0
+a64-register-addsub	A3FF95CB	sub x3, x29, x21, asr #63	sub x3, x29, x21, asr #63
+a64-register-addsub	A30315EB	subs x3, x29, x21, lsl #0	subs x3, x29, x21
+a64-register-addsub	A3FF15EB	subs x3, x29, x21, lsl #63	subs x3, x29, x21, lsl #63
+a64-register-addsub	A30355EB	subs x3, x29, x21, lsr #0	subs x3, x29, x21, lsr #0
+a64-register-addsub	A3FF55EB	subs x3, x29, x21, lsr #63	subs x3, x29, x21, lsr #63
+a64-register-addsub	A30395EB	subs x3, x29, x21, asr #0	subs x3, x29, x21, asr #0
+a64-register-addsub	A3FF95EB	subs x3, x29, x21, asr #63	subs x3, x29, x21, asr #63
+a64-register-carry	E0031E9A	adc x0, xzr, x30	adc x0, xzr, x30
+a64-register-carry	E0031EBA	adcs x0, xzr, x30	adcs x0, xzr, x30
+a64-register-carry	E0031EDA	sbc x0, xzr, x30	ngc x0, x30
+a64-register-carry	E0031EFA	sbcs x0, xzr, x30	ngcs x0, x30
+a64-register-bit-ops	BE03C0DA	rbit x30, x29	rbit x30, x29
+a64-register-bit-ops	FF03C0DA	rbit xzr, xzr	rbit xzr, xzr
+a64-register-bit-ops	BE07C0DA	rev16 x30, x29	rev16 x30, x29
+a64-register-bit-ops	FF07C0DA	rev16 xzr, xzr	rev16 xzr, xzr
+a64-register-bit-ops	BE0FC0DA	rev x30, x29	rev x30, x29
+a64-register-bit-ops	FF0FC0DA	rev xzr, xzr	rev xzr, xzr
+a64-register-bit-ops	BE13C0DA	clz x30, x29	clz x30, x29
+a64-register-bit-ops	FF13C0DA	clz xzr, xzr	clz xzr, xzr
+a64-register-bit-ops	BE17C0DA	cls x30, x29	cls x30, x29
+a64-register-bit-ops	FF17C0DA	cls xzr, xzr	cls xzr, xzr
+a64-register-cssc	BE1BC0DA	ctz x30, x29	ctz x30, x29
+a64-register-cssc	FF1BC0DA	ctz xzr, xzr	ctz xzr, xzr
+a64-register-cssc	BE1FC0DA	cnt x30, x29	cnt x30, x29
+a64-register-cssc	FF1FC0DA	cnt xzr, xzr	cnt xzr, xzr
+a64-register-cssc	BE23C0DA	abs x30, x29	abs x30, x29
+a64-register-cssc	FF23C0DA	abs xzr, xzr	abs xzr, xzr
+a64-register-cssc	BE63DF9A	smax x30, x29, xzr	smax x30, x29, xzr
+a64-register-cssc	FF63DE9A	smax xzr, xzr, x30	smax xzr, xzr, x30
+a64-register-cssc	DF03C291	smax xzr, x30, #-128	smax xzr, x30, #-128
+a64-register-cssc	DFFFC391	smax xzr, x30, #-1	smax xzr, x30, #-1
+a64-register-cssc	DF03C091	smax xzr, x30, #0	smax xzr, x30, #0
+a64-register-cssc	DF07C091	smax xzr, x30, #1	smax xzr, x30, #1
+a64-register-cssc	DFFFC191	smax xzr, x30, #127	smax xzr, x30, #127
+a64-register-cssc	BE67DF9A	umax x30, x29, xzr	umax x30, x29, xzr
+a64-register-cssc	FF67DE9A	umax xzr, xzr, x30	umax xzr, xzr, x30
+a64-register-cssc	DF03C491	umax xzr, x30, #0	umax xzr, x30, #0
+a64-register-cssc	DF07C491	umax xzr, x30, #1	umax xzr, x30, #1
+a64-register-cssc	DFFFC591	umax xzr, x30, #127	umax xzr, x30, #127
+a64-register-cssc	DF03C691	umax xzr, x30, #128	umax xzr, x30, #128
+a64-register-cssc	DFFFC791	umax xzr, x30, #255	umax xzr, x30, #255
+a64-register-cssc	BE6BDF9A	smin x30, x29, xzr	smin x30, x29, xzr
+a64-register-cssc	FF6BDE9A	smin xzr, xzr, x30	smin xzr, xzr, x30
+a64-register-cssc	DF03CA91	smin xzr, x30, #-128	smin xzr, x30, #-128
+a64-register-cssc	DFFFCB91	smin xzr, x30, #-1	smin xzr, x30, #-1
+a64-register-cssc	DF03C891	smin xzr, x30, #0	smin xzr, x30, #0
+a64-register-cssc	DF07C891	smin xzr, x30, #1	smin xzr, x30, #1
+a64-register-cssc	DFFFC991	smin xzr, x30, #127	smin xzr, x30, #127
+a64-register-cssc	BE6FDF9A	umin x30, x29, xzr	umin x30, x29, xzr
+a64-register-cssc	FF6FDE9A	umin xzr, xzr, x30	umin xzr, xzr, x30
+a64-register-cssc	DF03CC91	umin xzr, x30, #0	umin xzr, x30, #0
+a64-register-cssc	DF07CC91	umin xzr, x30, #1	umin xzr, x30, #1
+a64-register-cssc	DFFFCD91	umin xzr, x30, #127	umin xzr, x30, #127
+a64-register-cssc	DF03CE91	umin xzr, x30, #128	umin xzr, x30, #128
+a64-register-cssc	DFFFCF91	umin xzr, x30, #255	umin xzr, x30, #255
+a64-register-conditions	C7035F7A	ccmp w30, wzr, #7, eq	ccmp w30, wzr, #0x7, eq
+a64-register-conditions	CF0B5FBA	ccmn x30, #31, #15, eq	ccmn x30, #0x1f, #0xf, eq
+a64-register-conditions	BF029D9A	csel xzr, x21, x29, eq	csel xzr, x21, x29, eq
+a64-register-conditions	2004825A	csneg w0, w1, w2, eq	csneg w0, w1, w2, eq
+a64-register-conditions	C7135F7A	ccmp w30, wzr, #7, ne	ccmp w30, wzr, #0x7, ne
+a64-register-conditions	CF1B5FBA	ccmn x30, #31, #15, ne	ccmn x30, #0x1f, #0xf, ne
+a64-register-conditions	BF129D9A	csel xzr, x21, x29, ne	csel xzr, x21, x29, ne
+a64-register-conditions	2014825A	csneg w0, w1, w2, ne	csneg w0, w1, w2, ne
+a64-register-conditions	C7235F7A	ccmp w30, wzr, #7, hs	ccmp w30, wzr, #0x7, hs
+a64-register-conditions	CF2B5FBA	ccmn x30, #31, #15, hs	ccmn x30, #0x1f, #0xf, hs
+a64-register-conditions	BF229D9A	csel xzr, x21, x29, hs	csel xzr, x21, x29, hs
+a64-register-conditions	2024825A	csneg w0, w1, w2, hs	csneg w0, w1, w2, hs
+a64-register-conditions	C7335F7A	ccmp w30, wzr, #7, lo	ccmp w30, wzr, #0x7, lo
+a64-register-conditions	CF3B5FBA	ccmn x30, #31, #15, lo	ccmn x30, #0x1f, #0xf, lo
+a64-register-conditions	BF329D9A	csel xzr, x21, x29, lo	csel xzr, x21, x29, lo
+a64-register-conditions	2034825A	csneg w0, w1, w2, lo	csneg w0, w1, w2, lo
+a64-register-conditions	C7435F7A	ccmp w30, wzr, #7, mi	ccmp w30, wzr, #0x7, mi
+a64-register-conditions	CF4B5FBA	ccmn x30, #31, #15, mi	ccmn x30, #0x1f, #0xf, mi
+a64-register-conditions	BF429D9A	csel xzr, x21, x29, mi	csel xzr, x21, x29, mi
+a64-register-conditions	2044825A	csneg w0, w1, w2, mi	csneg w0, w1, w2, mi
+a64-register-conditions	C7535F7A	ccmp w30, wzr, #7, pl	ccmp w30, wzr, #0x7, pl
+a64-register-conditions	CF5B5FBA	ccmn x30, #31, #15, pl	ccmn x30, #0x1f, #0xf, pl
+a64-register-conditions	BF529D9A	csel xzr, x21, x29, pl	csel xzr, x21, x29, pl
+a64-register-conditions	2054825A	csneg w0, w1, w2, pl	csneg w0, w1, w2, pl
+a64-register-conditions	C7635F7A	ccmp w30, wzr, #7, vs	ccmp w30, wzr, #0x7, vs
+a64-register-conditions	CF6B5FBA	ccmn x30, #31, #15, vs	ccmn x30, #0x1f, #0xf, vs
+a64-register-conditions	BF629D9A	csel xzr, x21, x29, vs	csel xzr, x21, x29, vs
+a64-register-conditions	2064825A	csneg w0, w1, w2, vs	csneg w0, w1, w2, vs
+a64-register-conditions	C7735F7A	ccmp w30, wzr, #7, vc	ccmp w30, wzr, #0x7, vc
+a64-register-conditions	CF7B5FBA	ccmn x30, #31, #15, vc	ccmn x30, #0x1f, #0xf, vc
+a64-register-conditions	BF729D9A	csel xzr, x21, x29, vc	csel xzr, x21, x29, vc
+a64-register-conditions	2074825A	csneg w0, w1, w2, vc	csneg w0, w1, w2, vc
+a64-register-conditions	C7835F7A	ccmp w30, wzr, #7, hi	ccmp w30, wzr, #0x7, hi
+a64-register-conditions	CF8B5FBA	ccmn x30, #31, #15, hi	ccmn x30, #0x1f, #0xf, hi
+a64-register-conditions	BF829D9A	csel xzr, x21, x29, hi	csel xzr, x21, x29, hi
+a64-register-conditions	2084825A	csneg w0, w1, w2, hi	csneg w0, w1, w2, hi
+a64-register-conditions	C7935F7A	ccmp w30, wzr, #7, ls	ccmp w30, wzr, #0x7, ls
+a64-register-conditions	CF9B5FBA	ccmn x30, #31, #15, ls	ccmn x30, #0x1f, #0xf, ls
+a64-register-conditions	BF929D9A	csel xzr, x21, x29, ls	csel xzr, x21, x29, ls
+a64-register-conditions	2094825A	csneg w0, w1, w2, ls	csneg w0, w1, w2, ls
+a64-register-conditions	C7A35F7A	ccmp w30, wzr, #7, ge	ccmp w30, wzr, #0x7, ge
+a64-register-conditions	CFAB5FBA	ccmn x30, #31, #15, ge	ccmn x30, #0x1f, #0xf, ge
+a64-register-conditions	BFA29D9A	csel xzr, x21, x29, ge	csel xzr, x21, x29, ge
+a64-register-conditions	20A4825A	csneg w0, w1, w2, ge	csneg w0, w1, w2, ge
+a64-register-conditions	C7B35F7A	ccmp w30, wzr, #7, lt	ccmp w30, wzr, #0x7, lt
+a64-register-conditions	CFBB5FBA	ccmn x30, #31, #15, lt	ccmn x30, #0x1f, #0xf, lt
+a64-register-conditions	BFB29D9A	csel xzr, x21, x29, lt	csel xzr, x21, x29, lt
+a64-register-conditions	20B4825A	csneg w0, w1, w2, lt	csneg w0, w1, w2, lt
+a64-register-conditions	C7C35F7A	ccmp w30, wzr, #7, gt	ccmp w30, wzr, #0x7, gt
+a64-register-conditions	CFCB5FBA	ccmn x30, #31, #15, gt	ccmn x30, #0x1f, #0xf, gt
+a64-register-conditions	BFC29D9A	csel xzr, x21, x29, gt	csel xzr, x21, x29, gt
+a64-register-conditions	20C4825A	csneg w0, w1, w2, gt	csneg w0, w1, w2, gt
+a64-register-conditions	C7D35F7A	ccmp w30, wzr, #7, le	ccmp w30, wzr, #0x7, le
+a64-register-conditions	CFDB5FBA	ccmn x30, #31, #15, le	ccmn x30, #0x1f, #0xf, le
+a64-register-conditions	BFD29D9A	csel xzr, x21, x29, le	csel xzr, x21, x29, le
+a64-register-conditions	20D4825A	csneg w0, w1, w2, le	csneg w0, w1, w2, le
+a64-register-conditions	C7E35F7A	ccmp w30, wzr, #7, al	ccmp w30, wzr, #0x7, al
+a64-register-conditions	CFEB5FBA	ccmn x30, #31, #15, al	ccmn x30, #0x1f, #0xf, al
+a64-register-conditions	BFE29D9A	csel xzr, x21, x29, al	csel xzr, x21, x29, al
+a64-register-conditions	20E4825A	csneg w0, w1, w2, al	csneg w0, w1, w2, al
+a64-register-conditions	C7F35F7A	ccmp w30, wzr, #7, nv	ccmp w30, wzr, #0x7, nv
+a64-register-conditions	CFFB5FBA	ccmn x30, #31, #15, nv	ccmn x30, #0x1f, #0xf, nv
+a64-register-conditions	BFF29D9A	csel xzr, x21, x29, nv	csel xzr, x21, x29, nv
+a64-register-conditions	20F4825A	csneg w0, w1, w2, nv	csneg w0, w1, w2, nv
+a64-register-aliases	FF03D56A	tst wzr, w21, ror #0	tst wzr, w21, ror #0
+a64-register-aliases	FE03BFAA	mvn x30, xzr, asr #0	mvn x30, xzr, asr #0
+a64-register-aliases	FF0355EB	cmp xzr, x21, lsr #0	cmp xzr, x21, lsr #0
+a64-register-aliases	BF03952B	cmn w29, w21, asr #0	cmn w29, w21, asr #0
+a64-register-aliases	FE039FCB	neg x30, xzr, asr #0	neg x30, xzr, asr #0
+a64-register-aliases	FE035F6B	negs w30, wzr, lsr #0	negs w30, wzr, lsr #0
+a64-register-divide-multiply	E20BDE1A	udiv w2, wzr, w30	udiv w2, wzr, w30
+a64-register-divide-multiply	DF0FDD9A	sdiv xzr, x30, x29	sdiv xzr, x30, x29
+a64-register-divide-multiply	DF23DD1A	lsl wzr, w30, w29	lsl wzr, w30, w29
+a64-register-divide-multiply	BE2FDF9A	ror x30, x29, xzr	ror x30, x29, xzr
+a64-register-divide-multiply	BE6F1C1B	madd w30, w29, w28, w27	madd w30, w29, w28, w27
+a64-register-divide-multiply	BEEF1C9B	msub x30, x29, x28, x27	msub x30, x29, x28, x27
+a64-register-divide-multiply	BE6F3C9B	smaddl x30, w29, w28, x27	smaddl x30, w29, w28, x27
+a64-register-divide-multiply	FF833E9B	smsubl xzr, wzr, w30, x0	smsubl xzr, wzr, w30, x0
+a64-register-divide-multiply	BE6FBC9B	umaddl x30, w29, w28, x27	umaddl x30, w29, w28, x27
+a64-register-divide-multiply	FF83BE9B	umsubl xzr, wzr, w30, x0	umsubl xzr, wzr, w30, x0
+a64-register-divide-multiply	BE7F5F9B	smulh x30, x29, xzr	smulh x30, x29, xzr
+a64-register-divide-multiply	BF7FDE9B	umulh xzr, x29, x30	umulh xzr, x29, x30
+a64-register-cpa	FF231F9A	addpt sp, sp, xzr, lsl #0	addpt sp, sp, xzr
+a64-register-cpa	BE231C9A	addpt x30, x29, x28, lsl #0	addpt x30, x29, x28
+a64-register-cpa	FF271F9A	addpt sp, sp, xzr, lsl #1	addpt sp, sp, xzr, lsl #1
+a64-register-cpa	BE271C9A	addpt x30, x29, x28, lsl #1	addpt x30, x29, x28, lsl #1
+a64-register-cpa	FF2B1F9A	addpt sp, sp, xzr, lsl #2	addpt sp, sp, xzr, lsl #2
+a64-register-cpa	BE2B1C9A	addpt x30, x29, x28, lsl #2	addpt x30, x29, x28, lsl #2
+a64-register-cpa	FF2F1F9A	addpt sp, sp, xzr, lsl #3	addpt sp, sp, xzr, lsl #3
+a64-register-cpa	BE2F1C9A	addpt x30, x29, x28, lsl #3	addpt x30, x29, x28, lsl #3
+a64-register-cpa	FF331F9A	addpt sp, sp, xzr, lsl #4	addpt sp, sp, xzr, lsl #4
+a64-register-cpa	BE331C9A	addpt x30, x29, x28, lsl #4	addpt x30, x29, x28, lsl #4
+a64-register-cpa	FF371F9A	addpt sp, sp, xzr, lsl #5	addpt sp, sp, xzr, lsl #5
+a64-register-cpa	BE371C9A	addpt x30, x29, x28, lsl #5	addpt x30, x29, x28, lsl #5
+a64-register-cpa	FF3B1F9A	addpt sp, sp, xzr, lsl #6	addpt sp, sp, xzr, lsl #6
+a64-register-cpa	BE3B1C9A	addpt x30, x29, x28, lsl #6	addpt x30, x29, x28, lsl #6
+a64-register-cpa	FF3F1F9A	addpt sp, sp, xzr, lsl #7	addpt sp, sp, xzr, lsl #7
+a64-register-cpa	BE3F1C9A	addpt x30, x29, x28, lsl #7	addpt x30, x29, x28, lsl #7
+a64-register-cpa	FF231FDA	subpt sp, sp, xzr, lsl #0	subpt sp, sp, xzr
+a64-register-cpa	BE231CDA	subpt x30, x29, x28, lsl #0	subpt x30, x29, x28
+a64-register-cpa	FF271FDA	subpt sp, sp, xzr, lsl #1	subpt sp, sp, xzr, lsl #1
+a64-register-cpa	BE271CDA	subpt x30, x29, x28, lsl #1	subpt x30, x29, x28, lsl #1
+a64-register-cpa	FF2B1FDA	subpt sp, sp, xzr, lsl #2	subpt sp, sp, xzr, lsl #2
+a64-register-cpa	BE2B1CDA	subpt x30, x29, x28, lsl #2	subpt x30, x29, x28, lsl #2
+a64-register-cpa	FF2F1FDA	subpt sp, sp, xzr, lsl #3	subpt sp, sp, xzr, lsl #3
+a64-register-cpa	BE2F1CDA	subpt x30, x29, x28, lsl #3	subpt x30, x29, x28, lsl #3
+a64-register-cpa	FF331FDA	subpt sp, sp, xzr, lsl #4	subpt sp, sp, xzr, lsl #4
+a64-register-cpa	BE331CDA	subpt x30, x29, x28, lsl #4	subpt x30, x29, x28, lsl #4
+a64-register-cpa	FF371FDA	subpt sp, sp, xzr, lsl #5	subpt sp, sp, xzr, lsl #5
+a64-register-cpa	BE371CDA	subpt x30, x29, x28, lsl #5	subpt x30, x29, x28, lsl #5
+a64-register-cpa	FF3B1FDA	subpt sp, sp, xzr, lsl #6	subpt sp, sp, xzr, lsl #6
+a64-register-cpa	BE3B1CDA	subpt x30, x29, x28, lsl #6	subpt x30, x29, x28, lsl #6
+a64-register-cpa	FF3F1FDA	subpt sp, sp, xzr, lsl #7	subpt sp, sp, xzr, lsl #7
+a64-register-cpa	BE3F1CDA	subpt x30, x29, x28, lsl #7	subpt x30, x29, x28, lsl #7
+a64-register-cpa	BE6F7C9B	maddpt x30, x29, x28, x27	maddpt x30, x29, x28, x27
+a64-register-cpa	BF6F7C9B	maddpt xzr, x29, x28, x27	maddpt xzr, x29, x28, x27
+a64-register-cpa	FE6F7C9B	maddpt x30, xzr, x28, x27	maddpt x30, xzr, x28, x27
+a64-register-cpa	BE6F7F9B	maddpt x30, x29, xzr, x27	maddpt x30, x29, xzr, x27
+a64-register-cpa	BE7F7C9B	maddpt x30, x29, x28, xzr	maddpt x30, x29, x28, xzr
+a64-register-cpa	BEEF7C9B	msubpt x30, x29, x28, x27	msubpt x30, x29, x28, x27
+a64-register-cpa	BFEF7C9B	msubpt xzr, x29, x28, x27	msubpt xzr, x29, x28, x27
+a64-register-cpa	FEEF7C9B	msubpt x30, xzr, x28, x27	msubpt x30, xzr, x28, x27
+a64-register-cpa	BEEF7F9B	msubpt x30, x29, xzr, x27	msubpt x30, x29, xzr, x27
+a64-register-cpa	BEFF7C9B	msubpt x30, x29, x28, xzr	msubpt x30, x29, x28, xzr
+a64-register-reserved	A383150A	reserved W logical shift 0a1583a3	invalid
+a64-register-reserved	A3FF150A	reserved W logical shift 0a15ffa3	invalid
+a64-register-reserved	A383350A	reserved W logical shift 0a3583a3	invalid
+a64-register-reserved	A3FF350A	reserved W logical shift 0a35ffa3	invalid
+a64-register-reserved	A383550A	reserved W logical shift 0a5583a3	invalid
+a64-register-reserved	A3FF550A	reserved W logical shift 0a55ffa3	invalid
+a64-register-reserved	A383750A	reserved W logical shift 0a7583a3	invalid
+a64-register-reserved	A3FF750A	reserved W logical shift 0a75ffa3	invalid
+a64-register-reserved	A383950A	reserved W logical shift 0a9583a3	invalid
+a64-register-reserved	A3FF950A	reserved W logical shift 0a95ffa3	invalid
+a64-register-reserved	A383B50A	reserved W logical shift 0ab583a3	invalid
+a64-register-reserved	A3FFB50A	reserved W logical shift 0ab5ffa3	invalid
+a64-register-reserved	A383D50A	reserved W logical shift 0ad583a3	invalid
+a64-register-reserved	A3FFD50A	reserved W logical shift 0ad5ffa3	invalid
+a64-register-reserved	A383F50A	reserved W logical shift 0af583a3	invalid
+a64-register-reserved	A3FFF50A	reserved W logical shift 0af5ffa3	invalid
+a64-register-reserved	A383152A	reserved W logical shift 2a1583a3	invalid
+a64-register-reserved	A3FF152A	reserved W logical shift 2a15ffa3	invalid
+a64-register-reserved	A383352A	reserved W logical shift 2a3583a3	invalid
+a64-register-reserved	A3FF352A	reserved W logical shift 2a35ffa3	invalid
+a64-register-reserved	A383552A	reserved W logical shift 2a5583a3	invalid
+a64-register-reserved	A3FF552A	reserved W logical shift 2a55ffa3	invalid
+a64-register-reserved	A383752A	reserved W logical shift 2a7583a3	invalid
+a64-register-reserved	A3FF752A	reserved W logical shift 2a75ffa3	invalid
+a64-register-reserved	A383952A	reserved W logical shift 2a9583a3	invalid
+a64-register-reserved	A3FF952A	reserved W logical shift 2a95ffa3	invalid
+a64-register-reserved	A383B52A	reserved W logical shift 2ab583a3	invalid
+a64-register-reserved	A3FFB52A	reserved W logical shift 2ab5ffa3	invalid
+a64-register-reserved	A383D52A	reserved W logical shift 2ad583a3	invalid
+a64-register-reserved	A3FFD52A	reserved W logical shift 2ad5ffa3	invalid
+a64-register-reserved	A383F52A	reserved W logical shift 2af583a3	invalid
+a64-register-reserved	A3FFF52A	reserved W logical shift 2af5ffa3	invalid
+a64-register-reserved	A383154A	reserved W logical shift 4a1583a3	invalid
+a64-register-reserved	A3FF154A	reserved W logical shift 4a15ffa3	invalid
+a64-register-reserved	A383354A	reserved W logical shift 4a3583a3	invalid
+a64-register-reserved	A3FF354A	reserved W logical shift 4a35ffa3	invalid
+a64-register-reserved	A383554A	reserved W logical shift 4a5583a3	invalid
+a64-register-reserved	A3FF554A	reserved W logical shift 4a55ffa3	invalid
+a64-register-reserved	A383754A	reserved W logical shift 4a7583a3	invalid
+a64-register-reserved	A3FF754A	reserved W logical shift 4a75ffa3	invalid
+a64-register-reserved	A383954A	reserved W logical shift 4a9583a3	invalid
+a64-register-reserved	A3FF954A	reserved W logical shift 4a95ffa3	invalid
+a64-register-reserved	A383B54A	reserved W logical shift 4ab583a3	invalid
+a64-register-reserved	A3FFB54A	reserved W logical shift 4ab5ffa3	invalid
+a64-register-reserved	A383D54A	reserved W logical shift 4ad583a3	invalid
+a64-register-reserved	A3FFD54A	reserved W logical shift 4ad5ffa3	invalid
+a64-register-reserved	A383F54A	reserved W logical shift 4af583a3	invalid
+a64-register-reserved	A3FFF54A	reserved W logical shift 4af5ffa3	invalid
+a64-register-reserved	A383156A	reserved W logical shift 6a1583a3	invalid
+a64-register-reserved	A3FF156A	reserved W logical shift 6a15ffa3	invalid
+a64-register-reserved	A383356A	reserved W logical shift 6a3583a3	invalid
+a64-register-reserved	A3FF356A	reserved W logical shift 6a35ffa3	invalid
+a64-register-reserved	A383556A	reserved W logical shift 6a5583a3	invalid
+a64-register-reserved	A3FF556A	reserved W logical shift 6a55ffa3	invalid
+a64-register-reserved	A383756A	reserved W logical shift 6a7583a3	invalid
+a64-register-reserved	A3FF756A	reserved W logical shift 6a75ffa3	invalid
+a64-register-reserved	A383956A	reserved W logical shift 6a9583a3	invalid
+a64-register-reserved	A3FF956A	reserved W logical shift 6a95ffa3	invalid
+a64-register-reserved	A383B56A	reserved W logical shift 6ab583a3	invalid
+a64-register-reserved	A3FFB56A	reserved W logical shift 6ab5ffa3	invalid
+a64-register-reserved	A383D56A	reserved W logical shift 6ad583a3	invalid
+a64-register-reserved	A3FFD56A	reserved W logical shift 6ad5ffa3	invalid
+a64-register-reserved	A383F56A	reserved W logical shift 6af583a3	invalid
+a64-register-reserved	A3FFF56A	reserved W logical shift 6af5ffa3	invalid
+a64-register-reserved	A303C00B	unallocated neighbor 0bc003a3	-
+a64-register-reserved	A383000B	unallocated neighbor 0b0083a3	-
+a64-register-reserved	A37BC01A	unallocated neighbor 1ac07ba3	-
+a64-register-reserved	A327C05A	unallocated neighbor 5ac027a3	-
+a64-register-reserved	A31BE05A	unallocated neighbor 5ae01ba3	-
+a64-register-reserved	0020001A	unallocated neighbor 1a002000	-
+a64-register-reserved	002000BA	unallocated neighbor ba002000	-
+a64-register-reserved	0000601B	unallocated neighbor 1b600000	-
+a64-register-reserved	000C801A	unallocated neighbor 1a800c00	-
+a64-register-reserved	0004403A	unallocated neighbor 3a400400	-

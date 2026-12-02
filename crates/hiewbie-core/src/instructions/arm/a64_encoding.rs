@@ -26,6 +26,8 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
         if operation == 1 || (!wide && halfword >= 2) {
             return Some("reserved AArch64 move-wide operation or shift");
         }
+    } else if word & 0x1f00_0000 == 0x0a00_0000 && !wide && word & 0x0000_8000 != 0 {
+        return Some("reserved shift in AArch64 32-bit logical register operation");
     } else if is_addsub_extended(word) && (word >> 10) & 7 > 4 {
         return Some("reserved shift in AArch64 extended-register arithmetic");
     } else if word & 0x3f20_0c00 == 0x3c20_0800 && word & (1 << 14) == 0 {
@@ -41,7 +43,14 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
     None
 }
 
-pub(super) fn restore_addsub_extension(word: u32, decoded: &mut Instruction) -> &'static str {
+pub(super) fn format_operand_suffix(word: u32, decoded: &mut Instruction) -> &'static str {
+    if matches!(word & 0x1f20_0000, 0x0a00_0000 | 0x0a20_0000 | 0x0b00_0000)
+        && word & 0x00c0_0000 != 0
+        && word & 0x0000_fc00 == 0
+    {
+        // Unlike LSL #0, an explicitly encoded LSR, ASR, or ROR needs its amount.
+        return " #0";
+    }
     if !is_addsub_extended(word) {
         return "";
     }

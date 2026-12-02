@@ -14,6 +14,7 @@ mod a64_encoding;
 mod a64_extensions;
 mod a64_mte;
 mod a64_ordered_memory;
+mod a64_scalar;
 mod a64_sme;
 mod a64_sve2_integer;
 mod a64_sve_indexed;
@@ -616,6 +617,7 @@ fn decode_aarch64_inner(
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     if let Some(text) = a64_system::decode(word, render_text)
+        .or_else(|| a64_scalar::decode(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
     {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
@@ -706,7 +708,7 @@ fn decode_aarch64_inner(
     };
     let text = if render_text {
         let mut text = TextBuffer::new();
-        let suffix = a64_encoding::restore_addsub_extension(word, &mut decoded);
+        let suffix = a64_encoding::format_operand_suffix(word, &mut decoded);
         let _ = write!(text, "{decoded}{suffix}");
         pc_relative_text(text.finish(), target)
     } else {

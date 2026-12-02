@@ -43,7 +43,7 @@ and architecture-revision filtering remain separate work.
 
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
-| Armv8-A scalar baseline | Logical immediates, move-wide instructions, bitfield and extract operations, extended-register arithmetic, stack pairs and immediate-offset memory operations, system register transfers with full X register fields, baseline PSTATE writes, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
+| Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, four DSB nXS domains, and selected PSTATE and flag controls | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
 | Floating point and Advanced SIMD | Representative scalar and vector arithmetic, scalar fixed-point conversions, and SIMD register-offset loads and stores. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
@@ -53,7 +53,9 @@ and architecture-revision filtering remain separate work.
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
-| FEAT_CPA and FEAT_FPRCVT | Optional | Tagged pair transfers and floating-point register-only integer conversions still need decoder coverage |
+| FEAT_CSSC | Scalar CTZ, CNT, ABS, and signed and unsigned minimum and maximum with register or immediate operands | Requires CSSC on the executing processor |
+| FEAT_CPA | ADDPT and SUBPT with the full shift field and SP operands, plus MADDPT and MSUBPT | Inspection provides the register operands. The result depends on runtime state |
+| FEAT_LSUI and FEAT_FPRCVT | Optional | LSUI pair transfers and floating-point register-only integer conversions still need decoder coverage |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
@@ -96,8 +98,33 @@ load/store pairs and immediate offsets, extended arithmetic, and scalar
 floating-point conversions. With `+v9.7a,+fullfp16,+mte` enabled, the previous
 adapter accepted 20,380 words that LLVM left undecoded. The updated adapter
 accepted zero of those words and matched all sampled extended-arithmetic
-operand forms. Optional CPA and FPRCVT coverage and other formatting differences
+operand forms. Optional LSUI and FPRCVT coverage and other formatting differences
 remain separate from that result.
+
+## Scalar register operations, CSSC, and CPA
+
+The [scalar register corpus](../tests/fixtures/aarch64-register-fields.tsv)
+contains 396 LLVM-assembled instructions and 74 negative controls. It
+covers W and X register widths, zero-register operands, all conditional
+compare and select conditions, carry, multiply and divide, and shifted
+register arithmetic. The fixture checks the complete text, four original
+bytes, absent navigation targets, and all one- to three-byte truncations.
+
+The decoder rejects 32-bit logical shifts with amounts from 32 to 63.
+It renders explicit `#0` for LSR, ASR, and ROR when the shift kind is
+encoded. CSSC minimum and maximum immediates use the signed or unsigned
+eight-bit interpretation of their mnemonic. CPA add and subtract allow
+SP in the destination and first source. The shifted source and all
+multiply-accumulate operands use the zero register when encoded as 31.
+[Arm A64 scalar operations](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=20)
+[LLVM AArch64 instruction definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
+
+A separate comparison against LLVM objdump 23.1.6 varied 105,600 words
+across these register groups and every CSSC immediate. The prior decoder
+accepted 5,120 reserved words and missed 10,420 valid words. The updated
+decoder agreed with LLVM on which words decode and on instruction text
+after normalizing immediate radix, with two `IRG` rows displaying the
+optional `xzr` operand explicitly.
 
 ## System registers and scalar range prefetch
 

@@ -668,6 +668,28 @@ try {
     assert.deepEqual(await readFile(baselineFieldsFixture), baselineFieldsBytes);
     console.log("PASS: Chromium showed AArch64 operand extensions and diagnosed reserved baseline fields.");
 
+    const scalarRegisterFixture = join(directory, "aarch64-register-fields.bin");
+    const scalarRegisterBytes = Buffer.from("A383150AA303550A2000C211BE1BC0DAFF3F1F9ABEEF7C9B", "hex");
+    await writeFile(scalarRegisterFixture, scalarRegisterBytes);
+    await selectFile("#file", scalarRegisterFixture);
+    await poll("the AArch64 scalar register fixture", async () =>
+        (await text("#filename")) === "aarch64-register-fields.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 scalar register fields in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "reserved shift in AArch64 32-bit logical register operation",
+            "and w3, w29, w21, lsr #0",
+            "smax w0, w1, #-128",
+            "ctz x30, x29",
+            "addpt sp, sp, xzr, lsl #7",
+            "msubpt x30, x29, x28, x27",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(scalarRegisterFixture), scalarRegisterBytes);
+    console.log("PASS: Chromium decoded CSSC and CPA scalar operands and rejected a reserved W shift.");
+
     const mteFixture = join(directory, "aarch64-mte.bin");
     const mteBytes = Buffer.from("FF3FBF91F42382D1FF7FA069BEFE9F68FEF36FD9", "hex");
     await writeFile(mteFixture, mteBytes);
