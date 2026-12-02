@@ -10,7 +10,7 @@ use ratatui::widgets::Paragraph;
 
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
-    render_header_columns,
+    render_header_columns, render_legacy_name_list,
 };
 
 pub(super) fn current_segment(image: &Executable, cursor: FileOffset) -> Option<usize> {
@@ -27,13 +27,7 @@ pub(super) fn render(
     cursor: FileOffset,
 ) {
     let body = dialog_surface_with_dimmed_shadow(frame, area, 76, 17, "", PANEL);
-    let fields = |name| {
-        image
-            .fields
-            .iter()
-            .find(|field| field.name.strip_prefix("NE.") == Some(name))
-            .map_or(0, |field| field.value)
-    };
+    let fields = |name| field(image, name);
     let decimal = |name| fields(name).to_string();
     let word = |name| format!("{:04X}", fields(name));
     let dword = |name| format!("{:08X}", fields(name));
@@ -210,4 +204,105 @@ fn render_segments(
             );
         }
     }
+}
+
+fn field(image: &Executable, name: &str) -> u64 {
+    image
+        .fields
+        .iter()
+        .find(|field| field.name.strip_prefix("NE.") == Some(name))
+        .map_or(0, |field| field.value)
+}
+
+pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
+    let body = dialog_surface_with_dimmed_shadow(frame, area, 61, 21, "", PANEL);
+    let flags = field(image, "Flags");
+    let program = flags & 0xff;
+    let application = flags >> 8;
+    let other = field(image, "AdditionalFlags");
+    let dgroup = program & 3;
+    let isa = (program >> 4) & 7;
+    let app_type = application & 7;
+    let option = |value, description: Option<&str>| {
+        description.map_or_else(|| format!("({value})"), str::to_owned)
+    };
+    let yes_no = |byte: u64, bit: u8| if byte & (1 << bit) != 0 { "Yes" } else { "No" };
+    let lines = [
+        format!(" 000C:         Program flags: {program:02X}"),
+        format!(
+            " 0-1: DGROUP             ({dgroup}): {}",
+            option(
+                dgroup,
+                match dgroup {
+                    0 => Some("None"),
+                    1 => Some("Single shared"),
+                    2 => Some("Multiple (unshared)"),
+                    _ => None,
+                }
+            )
+        ),
+        format!("   2: Global initialization : {}", yes_no(program, 2)),
+        format!("   3: Protected mode only   : {}", yes_no(program, 3)),
+        format!(
+            " 4-6: Instructions       ({isa}): {}",
+            option(
+                isa,
+                match isa {
+                    1 => Some("8086"),
+                    2 => Some("80286"),
+                    4 => Some("80386"),
+                    _ => None,
+                }
+            )
+        ),
+        format!("   7: 80x87 instructions    : {}", yes_no(program, 7)),
+        format!(" 000D:    Applications flags: {application:02X}"),
+        format!(
+            " 0-2: Application type   ({app_type}): {}",
+            option(
+                app_type,
+                match app_type {
+                    1 => Some("Full screen"),
+                    2 => Some("Compatible with P.M. API"),
+                    3 => Some("Uses P.M. API"),
+                    _ => None,
+                }
+            )
+        ),
+        format!("   3: Family application    : {}", yes_no(application, 3)),
+        format!("   5: Errors in image       : {}", yes_no(application, 5)),
+        format!("   6: Non-conforming program: {}", yes_no(application, 6)),
+        format!(
+            "   7: Module type           : {}",
+            if application & 0x80 == 0 {
+                "Application"
+            } else {
+                "DLL or driver"
+            }
+        ),
+        format!(" 0037:           Other flags: {other:02X}"),
+        format!("   0: Support long filenames: {}", yes_no(other, 0)),
+        format!("   1: 2.X protected mode    : {}", yes_no(other, 1)),
+        format!("   2: 2.X proportional font : {}", yes_no(other, 2)),
+        format!("   3: Gangload area         : {}", yes_no(other, 3)),
+    ];
+    frame.render_widget(
+        Paragraph::new(lines.into_iter().map(Line::raw).collect::<Vec<_>>()).style(PANEL),
+        body,
+    );
+}
+
+pub(super) fn render_modules(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+) {
+    render_legacy_name_list(
+        frame,
+        area,
+        " Module reference ",
+        image.ne_modules(),
+        selected,
+    );
 }

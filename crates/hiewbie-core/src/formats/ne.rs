@@ -56,6 +56,15 @@ pub struct NeHeader {
     pub stack: Option<NeAddress>,
 }
 
+/// A named entry with the selected image's checked structure record.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NeExport {
+    pub name: String,
+    pub ordinal: u16,
+    pub resident: bool,
+    pub record_index: usize,
+}
+
 /// Encoded words in a segment descriptor. The corresponding region describes
 /// the validated physical backing and virtual allocation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

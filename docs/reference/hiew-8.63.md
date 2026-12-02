@@ -1466,18 +1466,36 @@ controls in hiewbie. The registered Windows comparison measured the original
 NE summary and segment table on linked Win16 and OS/2 images at 80×25 and
 100×35. The original uses a 72×15 summary frame and a 68×13 cyan segment
 frame. Enter from the segment table closes both dialogs and follows the
-selected segment. Escape returns to the summary. F7 and F9 open the module
-reference and export lists. Hiewbie renders the measured F8 and F6 frames
-and follows checked targets. Its F6 area column shows declared placement,
-including allocation-only and iterated rows. An unbacked row keeps the
-cursor in place on Enter and retains the exact raw record on R. The F2,
-F7, and F9 panels remain open for implementation.
+selected segment. Escape returns to the summary. Hiewbie renders the
+measured F8 and F6 frames and follows checked targets. Its F6 area column
+shows declared placement, including allocation-only and iterated rows. An
+unbacked row keeps the cursor in place on Enter and retains the exact raw
+record on R. F2 Flags opens a read-only explanation of the three flag bytes.
+F7 ModRef opens the cyan module list when references exist. Enter and Escape
+return to the header. F8 OldHdr replaces the NE summary with the DOS stub,
+and Escape returns to the document. F9 Export opens a cyan list of names
+with ordinal, file-offset, and name sorts. Sorting preserves the selected
+export. Its nested filter treats `Z*` and `z*` equivalently and Escape
+keeps the active mask. Enter follows the selected export and switches to
+Decode. Reopening from Decode shows packed NE addresses. Hiewbie uses the
+loader records and checks target availability and document generation before
+changing the cursor and view.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
 Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.
-Generated NLM, LAN and DSK fixtures exercise these operations in hiewbie.
-The original NetWare header geometry remains unobserved.
+Registered HIEW also shows module flags with F2, follows the unload procedure
+with F4, and opens the autoload library list with F7. In that list, Enter
+returns to the summary without changing the file position. F4, F5, F6, and
+Ctrl+F9 enter code-relative Hex addresses. Ctrl+F10 enters initialized data at
+data-relative zero. Ctrl+F2 enters custom data at its physical file offset.
+The current payload is marked with `*` when the summary is reopened.
+
+The [paired Windows NetWare measurements](../evidence/hiew-8.63-windows-netware-headers.json)
+compare the summary, flags and autoload frames at 80×25 and 100×35 using generated
+NLM, LAN and DSK fixtures. All 10,558 measured glyph and color cells and all 17
+checked title and first-row address pairs matched. The evidence records the
+candidate revision and the comparison scope.
 
 The Windows H21 observation and supplied PE32+ header screenshot show an inset
 double frame, gray fill, black shadow, and two columns separated by a single

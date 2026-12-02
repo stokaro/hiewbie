@@ -137,3 +137,180 @@ fn malformed_headers_fail_locally_and_unbacked_procedures_remain_visible() {
     assert!(image.records[4].detail.contains("outside backed code"));
     assert!(image.records[5].target.is_none());
 }
+
+#[test]
+fn loader_records_keep_names_sites_and_destinations_distinct() {
+    for module_type in 0..=2 {
+        let bytes = fixture::with_loader(module_type);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let module = image.netware.as_ref().unwrap();
+        assert_eq!(module.libraries, ["TESTLIB", "DEMO"]);
+        assert_eq!(module.unload, Some(offset(CODE + 0x18)));
+        let loader_records = &image.records[7..];
+        let expected = [
+            ("Autoload TESTLIB", range(0x160, 8), None),
+            ("Autoload DEMO", range(0x168, 5), None),
+            ("Local fixup", range(0x180, 4), Some(range(CODE + 0x14, 4))),
+            (
+                "Local fixup destination",
+                range(CODE + 0x14, 4),
+                Some(range(DATA + 1, 1)),
+            ),
+            ("Local fixup", range(0x184, 4), Some(range(DATA + 4, 4))),
+            (
+                "Local fixup destination",
+                range(DATA + 4, 4),
+                Some(range(ENTRY, 1)),
+            ),
+            ("Import Import", range(0x198, 19), None),
+            (
+                "Import site Import",
+                range(0x1a3, 4),
+                Some(range(CODE + 0x1c, 4)),
+            ),
+            (
+                "Import site Import",
+                range(0x1a7, 4),
+                Some(range(DATA + 0x0c, 4)),
+            ),
+            ("Public Start", range(0x1c0, 10), Some(range(ENTRY, 1))),
+            ("Public Data", range(0x1ca, 9), Some(range(DATA + 4, 1))),
+            ("Debug Var", range(0x1e0, 9), Some(range(DATA + 8, 1))),
+            ("Debug Quit", range(0x1e9, 10), Some(range(EXIT, 1))),
+        ];
+        assert_eq!(loader_records.len(), expected.len());
+        let refs = expected.map(|(name, raw, target)| {
+            let (index, record) = image
+                .records
+                .iter()
+                .enumerate()
+                .find(|(_, record)| record.record == raw && record.name == name)
+                .unwrap();
+            assert_eq!(record.target, target, "{name}");
+            assert_eq!(record.status, StructureStatus::Interpreted, "{name}");
+            (image.structure_ref(index).unwrap(), raw, target)
+        });
+        assert!(loader_records[7].detail.contains("PC-relative external"));
+        assert!(loader_records[8].detail.contains("absolute external"));
+        for (reference, raw, target) in refs {
+            editor
+                .dispatch(Command::GotoStructureRecord(reference))
+                .unwrap();
+            assert_eq!(editor.cursor(), raw.offset);
+            let jump = editor.dispatch(Command::GotoStructure(reference));
+            if let Some(target) = target {
+                jump.unwrap();
+                assert_eq!(editor.cursor(), target.offset);
+            } else {
+                assert!(jump.is_err());
+                assert_eq!(editor.cursor(), raw.offset);
+            }
+        }
+        let mut current = vec![0; bytes.len()];
+        assert_eq!(
+            editor
+                .document_mut()
+                .read_at(offset(0), &mut current)
+                .unwrap(),
+            bytes.len()
+        );
+        assert_eq!(current, bytes);
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn invalid_netware_directories_leave_other_tables_and_raw_bytes_available() {
+    for (field, value, note, surviving_name) in [
+        (70, CODE as u32, "NetWare autoload", "Public Start"),
+        (78, 0x160, "NetWare fixups", "Debug Quit"),
+        (0x19f, u32::MAX, "NetWare imports", "Public Start"),
+        (98, 24, "NetWare public symbols", "Debug Quit"),
+        (102, 0x20f, "NetWare debug symbols", "Public Start"),
+    ] {
+        let mut bytes = fixture::with_loader(0);
+        put32(&mut bytes, field, value);
+        let image = inspect_bytes(bytes).unwrap().unwrap();
+        assert!(
+            image.notes.iter().any(|message| message.starts_with(note)),
+            "{note}"
+        );
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|record| record.name == surviving_name)
+        );
+        assert_eq!(image.entry, Some(VirtualAddress::new(4)));
+    }
+    let mut bytes = fixture::with_loader(0);
+    put32(&mut bytes, 0x180, 0x4000001f);
+    put32(&mut bytes, 0x1c6, 0x80000020);
+    bytes[0x1e0] = 2;
+    let image = inspect_bytes(bytes).unwrap().unwrap();
+    let record_at = |at| {
+        image
+            .records
+            .iter()
+            .find(|record| record.record.offset == offset(at))
+            .unwrap()
+    };
+    assert_eq!(record_at(0x180).status, StructureStatus::Unsupported);
+    assert_eq!(record_at(0x180).record, range(0x180, 4));
+    assert_eq!(record_at(0x180).target, None);
+    assert_eq!(record_at(0x1c0).target, None);
+    assert_eq!(record_at(0x1e0).target, None);
+    assert!(record_at(0x1e0).detail.starts_with("absolute"));
+}
+
+#[test]
+fn shared_netware_symbols_keep_unresolved_imports_and_dependencies_navigable_as_records() {
+    use crate::symbols::{SymbolKind, SymbolTarget};
+
+    let mut editor = Editor::new(
+        Document::new(MemorySource::new(fixture::with_loader(0))),
+        false,
+    );
+    editor.refresh_symbols();
+    let symbols = editor.symbols().unwrap();
+    assert_eq!(symbols.entries.len(), 7);
+    assert_eq!(symbols.dependencies.len(), 2);
+    assert_eq!(symbols.dependencies[0].name, "TESTLIB");
+    assert_eq!(symbols.dependencies[0].record, range(0x160, 8));
+    let cases = [
+        ("DEMO", SymbolKind::Dependency, 0x168, None),
+        ("Import", SymbolKind::Import, 0x198, None),
+        ("Start", SymbolKind::Export, 0x1c0, Some(ENTRY)),
+        ("Var", SymbolKind::Defined, 0x1e0, Some(DATA + 8)),
+    ];
+    let selections = cases.map(|(name, kind, raw, target)| {
+        let (index, symbol) = symbols
+            .entries
+            .iter()
+            .enumerate()
+            .find(|(_, symbol)| symbol.name == name)
+            .unwrap();
+        assert_eq!(symbol.kind, kind);
+        assert_eq!(
+            symbol.target,
+            target.map_or(SymbolTarget::Unavailable, |at| SymbolTarget::File(offset(
+                at
+            )))
+        );
+        (index, raw, target)
+    });
+    for (index, raw, target) in selections {
+        editor.dispatch(Command::GotoSymbolRecord(index)).unwrap();
+        assert_eq!(editor.cursor(), offset(raw));
+        let result = editor.dispatch(Command::GotoSymbol(index));
+        if let Some(target) = target {
+            result.unwrap();
+            assert_eq!(editor.cursor(), offset(target));
+        } else {
+            assert!(result.is_err());
+            assert_eq!(editor.cursor(), offset(raw));
+        }
+    }
+}

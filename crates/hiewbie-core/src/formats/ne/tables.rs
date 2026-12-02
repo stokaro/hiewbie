@@ -1,6 +1,6 @@
 //! Bounded inspection of optional NE loader tables.
 
-use super::{MAX_SECTOR_SHIFT, NeAddress, Reader};
+use super::{MAX_SECTOR_SHIFT, NeAddress, NeExport, Reader};
 use crate::ByteSource;
 use crate::formats::{
     AddressError, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, StructureKind,
@@ -145,7 +145,7 @@ pub(super) fn inspect(
     if word(header, 0x26) != 0 {
         let result = layout
             .table(reader, RESIDENT)
-            .and_then(|table| export_names(reader, image, table, &entries, "ResidentName"));
+            .and_then(|table| export_names(reader, image, table, &entries, true));
         report_table(reader, image, "resident names", result)?;
     }
     let mut nonresident_names = None;
@@ -153,7 +153,7 @@ pub(super) fn inspect(
         let result =
             nonresident_table(reader, image, &layout, nonresident_size).and_then(|table| {
                 nonresident_names = Some(table);
-                export_names(reader, image, table, &entries, "NonresidentName")
+                export_names(reader, image, table, &entries, false)
             });
         report_table(reader, image, "nonresident names", result)?;
     }
@@ -202,6 +202,7 @@ pub(super) fn inspect(
         layout.table(reader, IMPORT).ok(),
         nonresident_names,
     );
+    image.ne_modules = modules;
     report_table(reader, image, "fixups", result)
 }
 
@@ -369,8 +370,13 @@ fn export_names(
     image: &mut Executable,
     table: Table,
     entries: &[Option<usize>],
-    prefix: &str,
+    resident: bool,
 ) -> Result<(), FormatError> {
+    let prefix = if resident {
+        "ResidentName"
+    } else {
+        "NonresidentName"
+    };
     let mut at = table.start;
     loop {
         let [len] = table.read::<1>(reader, at)?;
@@ -401,6 +407,8 @@ fn export_names(
                 format!("unresolved entry #{ordinal}"),
             ),
         };
+        let has_entry = entry.is_some();
+        let record_index = image.records.len();
         reader.record(
             image,
             StructureRecord {
@@ -412,6 +420,14 @@ fn export_names(
                 detail,
             },
         )?;
+        if has_entry {
+            image.ne_exports.push(NeExport {
+                name,
+                ordinal,
+                resident,
+                record_index,
+            });
+        }
         at += record.len;
     }
 }

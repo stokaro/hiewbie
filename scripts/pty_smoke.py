@@ -4879,7 +4879,7 @@ def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[l
         session.send(BACKSPACE, "Return to the NetWare entry")
         session.send(F4 + F2, "Select Hex")
         session.send(F8 + F1, "Open NetWare header Help", expect_output=b"[NetWare header]")
-        session.send(DOWN * 4 + b" ", "Follow initialized data without using Ctrl+F10")
+        session.send(DOWN * 8 + b" ", "Follow initialized data without using Ctrl+F10")
         session.send(F3 + b"7F" + F9, "Save one initialized data byte", commit_path=path)
         expected[0x130] = 0x7f
         session.expect_file(bytes(expected))

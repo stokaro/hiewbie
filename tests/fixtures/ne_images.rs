@@ -84,6 +84,24 @@ pub fn with_loader() -> Vec<u8> {
     bytes
 }
 
+/// Three named exports with distinct ordinal, file-offset, and name orders.
+#[allow(dead_code)] // Some fixture consumers only exercise header and fixup records.
+pub fn with_named_exports() -> Vec<u8> {
+    let mut bytes = with_loader();
+    bytes[0xe8..0xed].copy_from_slice(b"Zebra");
+    bytes[0x358..0x35f].copy_from_slice(b"Aardvrk");
+    let entries = [
+        1, 2, 1, 2, 0, // Fixed #1 at 0002:0002.
+        1, 1, 1, 4, 0, // Fixed #2 at 0001:0004.
+        1, 0, // Unused #3.
+        1, 0xff, 1, 0xcd, 0x3f, 1, 0x10, 0, // Movable #4 at 0001:0010.
+        0,
+    ];
+    bytes[0x100..0x120].fill(0);
+    bytes[0x100..0x100 + entries.len()].copy_from_slice(&entries);
+    bytes
+}
+
 pub fn with_resources(os2: bool) -> Vec<u8> {
     let mut bytes = with_loader();
     bytes.copy_within(0xe0..0x120, 0x120);

@@ -287,12 +287,14 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 100, 28);
     for expected in [
-        "NetWare module header",
-        "LAN  FIXTURE.LAN",
-        "Entry CO 4",
-        "Exit FO 110",
+        "FIXTURE.LAN",
+        "LAN driver",
+        "00000004(00000104)",
+        "00000010(00000110)",
+        "4Unload",
         "5Entry",
         "6Exit",
+        "7Librar",
     ] {
         assert!(output.contains(expected), "{expected}\n{output}");
     }
@@ -336,7 +338,7 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
             .contains("No file-backed NetWare initialized data")
     );
     key(&mut no_data, KeyCode::F(1));
-    for _ in 0..4 {
+    for _ in 0..8 {
         key(&mut no_data, KeyCode::Down);
     }
     key(&mut no_data, KeyCode::Char(' '));
@@ -353,6 +355,55 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
     );
     assert_eq!(no_data.editor.cursor().get(), 0);
     assert!(no_data.dialog.is_some());
+}
+
+#[test]
+fn netware_flags_libraries_and_unload_use_the_native_header_workflow() {
+    let original = netware::with_loader(0);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    for (width, height, left, top) in [(80, 25, 5, 6), (100, 35, 15, 11)] {
+        let rendered = screen(&mut ui, width, height);
+        let rows: Vec<_> = rendered.lines().collect();
+        assert_eq!(rows[top].chars().position(|ch| ch == '╔'), Some(left));
+        assert_eq!(rows[top].chars().position(|ch| ch == '╗'), Some(left + 69));
+        assert_eq!(rows[top + 12].chars().position(|ch| ch == '╚'), Some(left));
+        assert!(rows[top + 1].contains("Description: Generated example"));
+        assert!(rows[top + 9].contains("00000160[        2]"));
+        assert!(rows[top + 10].contains("000001E0[        2]"));
+        assert!(rows[top + 11].contains("000001C0[        2]"));
+    }
+    key(&mut ui, KeyCode::F(2));
+    let flags = screen(&mut ui, 100, 35);
+    assert!(flags.contains("Module flags: 00000000"));
+    assert!(flags.contains("2: Syncronize"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 100, 35).contains("4Unload"));
+    key(&mut ui, KeyCode::F(7));
+    let list = screen(&mut ui, 100, 35);
+    for expected in ["Autoload library", "TESTLIB", "DEMO"] {
+        assert!(list.contains(expected), "{expected}\n{list}");
+    }
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 100, 35).contains("7Librar"));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(ui.editor.cursor().get(), netware::CODE as u64 + 0x18);
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::F(8));
+    control(&mut ui, KeyCode::F(10));
+    assert_eq!(ui.editor.cursor().get(), netware::DATA as u64);
+    let data = screen(&mut ui, 100, 35);
+    assert!(data.lines().next().unwrap().contains("NLM"));
+    assert!(
+        data.lines()
+            .skip(1)
+            .any(|line| line.contains(".00000000:  42")),
+        "{data}"
+    );
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 use super::pe_checksum_fixture as pe_directories;
@@ -466,6 +517,221 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     assert_eq!(ui.editor.cursor().get(), ne::ENTRY as u64);
     assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn ne_flags_and_module_panels_return_to_the_summary() {
+    let mut original = ne::with_loader();
+    ne::put16(&mut original, ne::HEADER + 0x0c, 0xeb9d);
+    original[ne::HEADER + 0x37] = 0x0f;
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(2));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let x = width / 2 - 29;
+        let y = (height - 21) / 2 + 1;
+        assert_eq!(cells[(x, y)].symbol(), "╔");
+        assert_eq!(cells[(x, y)].bg, Color::Gray);
+        assert_eq!(cells[(x + 56, y + 18)].symbol(), "╝");
+    }
+    let flags = screen(&mut ui, 80, 25);
+    for text in [
+        "Program flags: 9D",
+        "Applications flags: EB",
+        "Uses P.M. API",
+        "DLL or driver",
+        "Gangload area         : Yes",
+    ] {
+        assert!(flags.contains(text), "{text}\n{flags}");
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Count of file segments"));
+    key(&mut ui, KeyCode::F(7));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let x = width / 2 - 10;
+        assert_eq!(cells[(x, 3)].symbol(), "╔");
+        assert_eq!(cells[(x, 3)].bg, Color::Cyan);
+        assert_eq!(cells[(x + 19, height - 4)].symbol(), "╝");
+        assert_eq!(cells[(x + 2, 4)].symbol(), "G");
+        assert_eq!(cells[(x + 2, 4)].bg, Color::Black);
+        assert_eq!(cells[(x + 2, 5)].symbol(), "I");
+    }
+    key(&mut ui, KeyCode::Down);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.backend().buffer()[(32, 5)].bg, Color::Black);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(screen(&mut ui, 80, 25).contains("Count of file segments"));
+    key(&mut ui, KeyCode::Char('t'));
+    assert!(screen(&mut ui, 80, 25).contains("Format structure records"));
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn ne_old_header_has_its_own_checked_dos_entry_and_return_keys() {
+    let original = ne::ne();
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(7));
+    assert!(!screen(&mut app, 80, 25).contains("╔ Module reference"));
+    key(&mut app, KeyCode::F(8));
+    let output = screen(&mut app, 80, 25);
+    for text in [
+        "at 00000000",
+        "NewExe offset                   00000080",
+        "Entry point                     00000040",
+        "8NewHdr",
+    ] {
+        assert!(output.contains(text), "{text}\n{output}");
+    }
+    key(&mut app, KeyCode::F(8));
+    assert!(screen(&mut app, 80, 25).contains("Count of file segments"));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    for (slot, expected) in [(2, 0x80), (4, 0x40), (5, 0x40), (6, 0x80), (10, 0)] {
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(slot));
+        assert_eq!(app.editor.cursor().get(), expected);
+        assert!(app.dialog.is_none());
+    }
+    assert_eq!(
+        app.editor.executable().unwrap().format,
+        hiewbie_core::formats::BinaryFormat::Ne
+    );
+    assert_eq!(bytes(&mut app), original);
+
+    let mut bad = original;
+    ne::put16(&mut bad, 20, 0x100); // DOS IP beyond the DOS load module.
+    let mut app = ui(&bad);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(5));
+    assert!(app.dialog.is_some());
+    assert_eq!(app.editor.cursor().get(), 0);
+}
+
+#[test]
+fn ne_exports_sort_filter_and_follow_the_same_checked_record() {
+    let original = ne::with_named_exports();
+    let mut app = ui(&original);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        assert_eq!(cells[(6, 3)].symbol(), "╔");
+        assert_eq!(cells[(width - 7, height - 4)].symbol(), "╝");
+        assert_eq!(cells[(8, 4)].bg, Color::Black);
+        assert_eq!(cells[(12, 4)].symbol(), "1");
+        assert_eq!(cells[(12, 5)].fg, Color::Blue);
+        assert_eq!(cells[(width - 8, 4)].fg, Color::Black);
+        assert_eq!(cells[(width - 8, 5)].fg, Color::Blue);
+    }
+    key(&mut app, KeyCode::Down);
+    for (slot, expected, selected_row) in [
+        (
+            3,
+            [
+                "2r .00000204 G",
+                "4n .00000210 Aardvrk",
+                "1r .00000302 Zebra",
+            ],
+            4,
+        ),
+        (
+            4,
+            [
+                "4n .00000210 Aardvrk",
+                "2r .00000204 G",
+                "1r .00000302 Zebra",
+            ],
+            5,
+        ),
+        (
+            2,
+            [
+                "1r .00000302 Zebra",
+                "2r .00000204 G",
+                "4n .00000210 Aardvrk",
+            ],
+            5,
+        ),
+    ] {
+        key(&mut app, KeyCode::F(slot));
+        let output = screen(&mut app, 80, 25);
+        for (row, value) in expected.into_iter().enumerate() {
+            assert!(
+                output.lines().nth(row + 4).unwrap().contains(value),
+                "{output}"
+            );
+        }
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        assert_eq!(
+            terminal.backend().buffer()[(8, selected_row)].bg,
+            Color::Black
+        );
+    }
+    key(&mut app, KeyCode::F(9));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((21, 12));
+    type_text(&mut app, "z*");
+    key(&mut app, KeyCode::Enter);
+    let output = screen(&mut app, 80, 25);
+    assert!(output.contains("1r .00000302 Zebra"));
+    assert!(!output.contains("Aardvrk"));
+    key(&mut app, KeyCode::F(9));
+    app.paste("G");
+    key(&mut app, KeyCode::Esc);
+    assert!(screen(&mut app, 80, 25).contains("1r .00000302 Zebra"));
+    key(&mut app, KeyCode::F(9));
+    type_text(&mut app, "*");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), ne::ENTRY as u64);
+    assert_eq!(app.editor.mode(), ViewMode::Code);
+    assert!(app.dialog.is_none());
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
+    assert!(screen(&mut app, 80, 25).contains("2r .00010004 G"));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), ne::ENTRY as u64);
+    assert_eq!(bytes(&mut app), original);
+}
+
+#[test]
+fn ne_export_targets_reject_stale_and_unbacked_records_before_switching_mode() {
+    let mut original = ne::with_named_exports();
+    original[0x101] = 3; // Ordinal 1 points to the allocation-only segment.
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
+    key(&mut app, KeyCode::Enter);
+    assert!(app.message.contains("no file-backed target"));
+    assert_eq!(app.editor.cursor().get(), 0);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    key(&mut app, KeyCode::Down);
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x204), &[0xc3])
+        .unwrap();
+    key(&mut app, KeyCode::Enter);
+    assert!(app.message.contains("stale"));
+    assert_eq!(app.editor.cursor().get(), 0);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
 }
 
 #[test]

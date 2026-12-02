@@ -53,6 +53,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.symbol` | Global zero-based parsed entry index | Follow a definition's backed byte or a PE import pointer slot; reject unresolved targets |
 | `navigate.symbol-record` | Global zero-based parsed entry index | Follow the exact interpreted source record, including unresolved entries |
 | `navigate.structure-target` | `StructureRef` with generation, slice and record index | Follow a complete checked target span; reject missing/empty targets and stale selections before movement |
+| `navigate.structure-decode` | `StructureRef` with generation, slice and record index | Follow a checked structure target and switch to Decode as one navigation step |
 | `navigate.structure-record` | `StructureRef` with generation, slice and record index | Follow the exact metadata record bytes independently of interpretation status |
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
@@ -1400,22 +1401,35 @@ This command catalog entry is a hiewbie addition.
 [Intel JMP](https://intel.github.io/SDM/instruction/JMP.html)
 [Intel CALL](https://intel.github.io/SDM/instruction/CALL.html)
 
-F8 opens the two-column NE header. F4 GoHdr follows the header bytes and
-F5 Entry follows the initial CS:IP. F6 SegTbl opens the nested segment
+F8 opens the two-column NE header. F2 Flags explains the three flag bytes.
+F4 GoHdr follows the header bytes and F5 Entry follows the initial CS:IP.
+F6 SegTbl opens the nested segment
 list and selects the segment containing the cursor when one is mapped.
 Enter follows that segment's stored bytes and closes both windows. Escape
 from the table returns to the summary. Ctrl+F2 follows the on-disk segment
-table directly. H opens exact header fields. T opens all loader
+table directly. F7 ModRef lists imported modules in reference-table order.
+Enter or Escape returns to the NE header. F8 OldHdr opens the checked DOS
+stub header. F8 NewHdr returns to NE, while Escape closes the header view.
+F2 GoOvr, F4 Image, F5 Entry, F6 NewExe, and F10 GoHdr jump to checked file
+positions from the DOS view. F9 Export lists named entries. F2 sorts by
+ordinal, F3 by file offset, and F4 by name. Sorting preserves the selected
+record. F9 in the list edits the case-insensitive `*` and `?` mask. Escape
+cancels the filter or returns from the list to the NE header. Enter follows
+the checked entry and opens Decode. H opens exact header fields. T opens all loader
 records, including fixup records and their separate source sites. Enter
 follows a checked local target. R follows a fixup, source site, or imported
 procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 
-In a NetWare header, F5 Entry and F6 Exit follow the file-backed procedures.
-Ctrl+F2 Custom, Ctrl+F9 Code and Ctrl+F10 Data follow the corresponding
-payloads. H opens numeric fields and T opens structure records. Dotted Goto
-uses a code-relative offset, and an ordinary Goto uses a file offset.
+In a NetWare header, F2 shows flags, F4 Unload, F5 Entry, and F6 Exit follow
+file-backed procedures, and F7 Librar browses the autoload library names.
+Esc or Enter returns from the library list without moving the editor.
+Ctrl+F2 Custom, Ctrl+F9 Code, and Ctrl+F10 Data follow the corresponding
+payloads. H opens numeric fields and T opens structure records, including
+imports and checked fixup sites. N opens symbols, including public and debug
+names and external records. Dotted Goto uses a code-relative offset, and an
+ordinary Goto uses a file offset.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter follows a checked slot. R follows the selected lookup or DLL descriptor.

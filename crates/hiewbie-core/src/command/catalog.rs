@@ -614,6 +614,8 @@ command_catalog! {
         [] => Command::GotoLastSearchHit;
     Command::GotoStructure(reference) => "navigate.structure-target", "Follow a checked metadata target in the current image generation", Editor,
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructure(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
+    Command::GotoStructureInCode(reference) => "navigate.structure-decode", "Follow a checked metadata target and open Decode", Editor,
+        [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureInCode(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::GotoStructureRecord(reference) => "navigate.structure-record", "Go to the exact backing bytes of a metadata record", Editor,
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureRecord(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::SelectSlice(index) => "analysis.select-slice", "Select a universal Mach-O image independently of host CPU", Editor,

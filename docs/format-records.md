@@ -1,7 +1,7 @@
 # Bounded executable structure records
 
 The portable format reader exposes navigable ELF sections and relocations, PE directories, DOS relocations, NE segments and loader records,
-NetWare code and data records, TE firmware records, and selected Mach-O load
+NetWare header and loader records, TE firmware records, and selected Mach-O load
 commands, sections, thread states, and relocations. The native terminal and
 `--structures` use the same result from the current logical document,
 including pending byte edits. This extends header and address inspection under
@@ -98,8 +98,9 @@ symbol's eventual runtime address.
 document generation, selected image range, selected fat-member index, and record
 index. `GotoStructure` (`navigate.structure-target`) and `GotoStructureRecord`
 (`navigate.structure-record`) refresh analysis and validate all those identifiers
-before using the selection. A byte edit or slice change therefore invalidates an
-old selection, even when the same array index exists in the new result. The
+before using the selection. `GotoStructureInCode` (`navigate.structure-decode`)
+uses the same validation before moving the cursor and switching to Decode. A byte
+edit or slice change therefore invalidates an old selection, even when the same array index exists in the new result. The
 exhausted generation value is also rejected. Empty, missing, stale, overflowing,
 or out-of-document destinations fail before cursor and decoder-context changes.
 
@@ -293,7 +294,15 @@ the cyan segment list over the summary. It selects the segment containing
 the cursor when a mapped byte exists and shows `Offset out` otherwise.
 The area column shows declared segment placement. Enter follows checked
 stored bytes and closes both panels. R follows the exact record. Escape
-returns to the summary. T shows the complete record list. `--headers`,
+returns to the summary. F2 expands the program, application, and additional
+flags. F7 lists checked imported module names and returns to the header on
+Enter or Escape. F8 OldHdr opens a checked DOS stub when present. Its load,
+overlay, entry, and new-header jumps use the DOS stub's file ranges while
+Hex and Decode retain the NE interpretation. F9 lists named entries with
+resident or nonresident origin. Hex shows file offsets and Decode shows
+packed NE addresses. Sorts and case-insensitive masks keep the selected
+record when it remains visible. Enter follows a checked file-backed entry in
+Decode. T shows the complete record list. `--headers`,
 `--structures`, and `--disassemble --entry` share the same metadata.
 
 | On-disk variant | Loader record coverage |
@@ -327,11 +336,12 @@ invalidate selections and never apply relocations.
 Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
-byte-identical. OS-specific fixups, iterated segments, self-loading, short
-early NE headers, and the auxiliary NE dialogs remain open. The paired
+byte-identical. OS-specific fixups, iterated segments, self-loading, and short
+early NE headers remain open. The paired
 Windows runs matched 48,312 glyph and color cells in the header and nested
-segment table, including selected rows, reopening, and Escape. The original
-module-reference and export panels have separate workflows.
+segment table, including selected rows, reopening, and Escape. A follow-up
+matched 11,164 cells across the Flags, ModRef, and OldHdr inner frames.
+The paired export replay matched 99,944 cells and 26 filter caret positions.
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·
@@ -427,19 +437,33 @@ payloads fail parsing and leave raw bytes available.
 Entry, exit and check-unload offsets are relative to the start of the code
 payload. The decoder and dotted Goto use this code-relative address domain,
 shown as `CO` in the CLI. Near branches follow the relative operands stored
-in the file. Initialized data and custom data are navigable at their file
-offsets. Runtime addresses and fixup-dependent operands are outside this model.
+in the file. The native Hex view displays separate relative offsets for code
+and initialized data. Physical Goto remains available for both.
 
-F8 opens the header, F5 follows Entry and F6 follows Exit. Ctrl+F2, Ctrl+F9
-and Ctrl+F10 follow Custom, Code and Data respectively. H opens fields and T
-opens shared structure records. Enter follows a checked target and R follows
-its metadata bytes. `--headers`, `--structures` and `--disassemble --entry`
-use the same model. Coverage uses [generated fixtures](../tests/fixtures/netware_images.rs)
-and a [native terminal replay](evidence/native-netware.cast).
+The bounded autoload, public, debug, import, and local fixup tables use
+independent ranges. Symbols and imports keep their exact raw record spans.
+Backed code and data symbols have checked file targets. An external name
+has no local destination, even when its four-byte patch sites are backed.
+A local fixup has a separate row for its backed patch site and, when the
+stored value identifies an in-file byte, a row that follows that destination.
+An invalid optional table is reported while independent tables and raw bytes
+remain available. Inspection does not load modules, claim device privileges,
+resolve external addresses, or apply fixups.
 
-Packed modules, other header versions and module types, auxiliary headers,
-autoload, symbols, imports, fixups and original HIEW dialog appearance remain
-open. This reader performs ordinary file inspection.
+F8 opens the header. F2 shows flags, F4 follows Unload, F5 follows Entry,
+F6 follows Exit, and F7 browses autoload libraries. Ctrl+F2, Ctrl+F9 and
+Ctrl+F10 follow Custom, Code, and Data respectively. H opens numeric fields
+and T opens shared structure records. Enter follows a checked target and
+R follows its source record. The symbol views and CLI `--symbols`,
+`--imports`, and `--exports` use the same validated names and targets.
+The [generated fixtures](../tests/fixtures/netware_images.rs) and
+[NetWare tests](../crates/hiewbie-core/src/formats/netware_tests.rs) cover
+these tables, mutations and navigation. The [native replay](evidence/native-netware.cast)
+covers the basic navigation and byte save.
+
+Packed modules, other fixed header versions and module types, and auxiliary
+headers are outside this baseline.
+[Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64
 

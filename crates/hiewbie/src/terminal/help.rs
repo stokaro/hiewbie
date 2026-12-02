@@ -82,6 +82,7 @@ pub(super) enum HelpTopic {
     LinearObjects,
     NeHeader,
     NeSegments,
+    NeExports,
     NetwareHeader,
     Decoder,
     OffsetTable,
@@ -140,6 +141,7 @@ impl HelpTopic {
             Self::LinearObjects => "[Linear objects]",
             Self::NeHeader => "[NE header]",
             Self::NeSegments => "[NE segments]",
+            Self::NeExports => "[NE exports]",
             Self::NetwareHeader => "[NetWare header]",
             Self::Decoder => "[Decoder]",
             Self::OffsetTable => "[Offset table]",
@@ -199,6 +201,7 @@ impl HelpTopic {
             Self::LinearObjects => [LINEAR_OBJECTS, &[], &[]],
             Self::NeHeader => [NE_HEADER, &[], &[]],
             Self::NeSegments => [NE_SEGMENTS, &[], &[]],
+            Self::NeExports => [NE_EXPORTS, &[], &[]],
             Self::Decoder => [DECODER, &[], &[]],
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
@@ -604,6 +607,12 @@ const NE_SEGMENTS: &[Entry] = &[
     key("Up / Down", "Select a segment"),
     key("Enter", "Follow the selected segment's stored file bytes"),
     key("R", "Go to the exact segment-table record"),
+    key("Esc", "Return to the NE header"),
+];
+
+const NE_EXPORTS: &[Entry] = &[
+    key("Up / Down", "Select a named export"),
+    key("Enter", "Follow the checked export in Decode"),
     key("Esc", "Return to the NE header"),
 ];
 

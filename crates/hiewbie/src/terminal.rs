@@ -27,7 +27,9 @@ mod logical_section;
 mod macros;
 mod mode_view;
 mod mouse;
+mod ne_export;
 mod ne_header;
+mod netware_header;
 mod patches;
 mod pe_checksum;
 mod pe_header;
@@ -45,6 +47,7 @@ mod symbols;
 mod tests;
 mod text_encoding;
 mod text_view;
+mod wildcard_filter;
 #[cfg(windows)]
 mod windows_cursor;
 #[cfg(all(test, windows))]
@@ -1389,16 +1392,17 @@ impl<S: ByteSource> Ui<S> {
             || matches!(command, Command::SelectSlice(_))
         {
             self.mode_viewports = mode_view::ModeViewports::default();
-        } else if previous_mode == ViewMode::Text
-            && self.editor.mode() == ViewMode::Text
-            && (self.editor.cursor() != previous_cursor
-                || matches!(
-                    command,
-                    Command::Goto(_)
-                        | Command::GotoTextEof
-                        | Command::GotoFileTarget(_)
-                        | Command::Move(_)
-                ))
+        } else if matches!(command, Command::GotoStructureInCode(_))
+            || (previous_mode == ViewMode::Text
+                && self.editor.mode() == ViewMode::Text
+                && (self.editor.cursor() != previous_cursor
+                    || matches!(
+                        command,
+                        Command::Goto(_)
+                            | Command::GotoTextEof
+                            | Command::GotoFileTarget(_)
+                            | Command::Move(_)
+                    )))
         {
             self.mode_viewports.forget_text_entry();
         }
@@ -1433,7 +1437,10 @@ impl<S: ByteSource> Ui<S> {
                 if self.editor.mode() == ViewMode::Code {
                     let cursor = self.editor.cursor().get();
                     if (changed_mode && self.editor.is_editing())
-                        || matches!(command, Command::ResyncCode)
+                        || matches!(
+                            command,
+                            Command::ResyncCode | Command::GotoStructureInCode(_)
+                        )
                     {
                         self.top = cursor;
                     } else if matches!(command, Command::MoveCode(1))
@@ -1784,6 +1791,11 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data),
+            Some(Dialog::Analysis(dialog)) if dialog.ne_exports.is_some() => {
+                if let Some(list) = &mut dialog.ne_exports {
+                    list.paste(data);
+                }
+            }
             Some(Dialog::Strings(browser)) => browser.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
