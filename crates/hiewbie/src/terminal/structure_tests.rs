@@ -1025,7 +1025,8 @@ fn linear_structure_browser_follows_separate_map_and_page_bytes() {
         key(&mut ui, KeyCode::F(8));
         key(&mut ui, KeyCode::F(7));
         let imports = screen(&mut ui, 100, 28);
-        assert!(imports.contains(&format!("{format}.ImportModule[1] DOS1")));
+        assert!(imports.contains("Import module"));
+        assert!(imports.contains("DOS1"));
         assert!(!imports.contains(&format!("{format}.Entry[1]")));
         key(&mut ui, KeyCode::Esc);
         key(&mut ui, KeyCode::F(9));
@@ -1418,6 +1419,68 @@ fn linear_device_flags_do_not_imply_a_descriptor_jump() {
         assert_eq!(ui.editor.cursor(), FileOffset::new(0));
         key(&mut ui, KeyCode::F(2));
         assert!(screen(&mut ui, 80, 25).contains(kind));
+    }
+}
+
+#[test]
+fn linear_imports_use_the_module_overlay_and_keep_exact_record_navigation() {
+    for lx in [false, true] {
+        let mut original = linear::with_tables(lx);
+        let second = linear::MODULES + 5;
+        original[second..second + 9].copy_from_slice(b"\x03KBD\x00\x03Fun");
+        linear::dword(&mut original, linear::HEADER + 0x74, 2);
+        linear::dword(
+            &mut original,
+            linear::HEADER + 0x78,
+            (second + 4 - linear::HEADER) as u32,
+        );
+        let fixup = u32::from_le_bytes(
+            original[linear::HEADER + 0x68..linear::HEADER + 0x6c]
+                .try_into()
+                .unwrap(),
+        );
+        linear::dword(
+            &mut original,
+            linear::HEADER + 0x30,
+            (second + 9 - linear::HEADER) as u32 - fixup,
+        );
+
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = ui(&original);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            key(&mut ui, KeyCode::F(8));
+            let summary = screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::F(7));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let x = (width - 24) / 2 + 2;
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(x, 3)].symbol(), "╔");
+            assert_eq!(cells[(x, height - 4)].symbol(), "╚");
+            assert_eq!(cells[(x + 2, 4)].bg, Color::Black);
+            assert_eq!(cells[(x + 2, 5)].fg, Color::Blue);
+            let imports = screen(&mut ui, width, height);
+            assert!(imports.contains("╔═ Import module ══╗"));
+            assert!(imports.contains("║ DOS1             ║"));
+            assert!(imports.contains("║ KBD              ║"));
+            assert!(!imports.contains("Fun"));
+            assert!(!imports.lines().last().unwrap().contains("Import"));
+            key(&mut ui, KeyCode::Down);
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert_eq!(terminal.backend().buffer()[(x + 2, 5)].bg, Color::Black);
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(screen(&mut ui, width, height), summary);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+            key(&mut ui, KeyCode::F(7));
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, width, height), summary);
+            key(&mut ui, KeyCode::F(7));
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Char('r'));
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(second as u64));
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+        }
     }
 }
 

@@ -333,7 +333,7 @@ pub(super) fn render_modules(
         frame,
         area,
         " Module reference ",
-        image.ne_modules(),
+        image.ne_modules().iter().map(String::as_str),
         selected,
     );
 }

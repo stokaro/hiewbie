@@ -1360,8 +1360,12 @@ table above it. Up and Down select an object. **Enter** follows its first
 checked stored page, **R** follows the exact object-table record, and **Esc**
 returns to the summary. Opening the table from a mapped byte selects its
 object. **F4 GoHdr** jumps to the linear header and **F5 Entry** follows a
-checked stored entry. **F7 Import** and **F9 Export** open the matching record
-lists. **H** shows numeric header fields and **T** shows all structure records.
+checked stored entry. **F7 Import** shows the imported module names above
+the summary. Up and Down select a module. Enter or Esc returns to the
+summary, and **R** follows the exact name record in the file. F7 leaves
+the summary unchanged when there are no modules. **F9 Export** opens the
+matching entry and name records. **H** shows numeric header fields and
+**T** shows all structure records, including imported procedures and fixups.
 
 For LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
 target. The read-only view opens the row containing the selected decoded

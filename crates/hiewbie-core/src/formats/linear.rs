@@ -76,6 +76,13 @@ pub struct LinearObject {
     regions: std::ops::Range<usize>,
 }
 
+/// A referenced module name and its exact import-table record.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LinearImportModule {
+    pub name: String,
+    pub record_index: usize,
+}
+
 use LinearObject as Object;
 
 pub(super) fn parse<S: ByteSource>(

@@ -187,6 +187,14 @@ fn optional_tables_retain_exact_records_and_only_checked_local_targets() {
             row("ImportModule[1] DOS1").record.offset,
             offset(fixture::MODULES)
         );
+        let [module] = image.linear_import_modules() else {
+            panic!("expected one checked import module");
+        };
+        assert_eq!(module.name, "DOS1");
+        assert_eq!(
+            &image.records[module.record_index],
+            row("ImportModule[1] DOS1")
+        );
         assert_eq!(
             row("ImportProcedure[1] Fun").record.offset,
             offset(fixture::MODULES + 6)

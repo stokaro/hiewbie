@@ -77,7 +77,6 @@ impl AnalysisPage {
                 | Self::PeResourceStrings
                 | Self::NeSegments
                 | Self::LinearObjects
-                | Self::LinearImports
                 | Self::LinearExports
         )
     }
@@ -98,7 +97,6 @@ impl AnalysisPage {
                         && !row.detail.is_empty()
                 }
                 Self::NeSegments | Self::LinearObjects => row.kind == StructureKind::Segment,
-                Self::LinearImports => row.kind == StructureKind::Import,
                 Self::LinearExports => {
                     matches!(row.kind, StructureKind::Name | StructureKind::EntryPoint)
                 }
@@ -413,7 +411,7 @@ fn linear_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] 
         ),
         ENTRY,
         Binding::new(6, "ObjTbl", Page(LinearObjects)).documented("Inspect checked objects"),
-        Binding::new(7, "Import", Page(LinearImports)).documented("Inspect import records"),
+        Binding::new(7, "Import", Page(LinearImports)).documented("List imported modules"),
         Binding::new(8, "OldHdr", Page(DosStubHeader))
             .documented("Inspect the checked DOS stub header")
             .disabled_if(
@@ -534,6 +532,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeExports
             | AnalysisPage::NetwareFlags => 0,
             AnalysisPage::NeModules => executable.ne_modules().len(),
+            AnalysisPage::LinearImports => executable.linear_import_modules().len(),
             AnalysisPage::NetwareLibraries => executable
                 .netware
                 .as_ref()
@@ -553,7 +552,6 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeResourceStrings
             | AnalysisPage::NeSegments
             | AnalysisPage::LinearObjects
-            | AnalysisPage::LinearImports
             | AnalysisPage::LinearExports => dialog.structure_rows(executable).count(),
             AnalysisPage::Slices => executable.slices.len(),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
@@ -659,7 +657,7 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::LinearHeader,
                 )),
-                AnalysisPage::LinearFlags => {
+                AnalysisPage::LinearFlags | AnalysisPage::LinearImports => {
                     Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::LinearHeader))
                 }
                 AnalysisPage::LinearObjects => Some(use_bindings(
@@ -802,6 +800,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 let empty_name_list = self.editor.executable().is_none_or(|image| match page {
                     AnalysisPage::NeModules => image.ne_modules().is_empty(),
+                    AnalysisPage::LinearImports => image.linear_import_modules().is_empty(),
                     AnalysisPage::NetwareLibraries => image
                         .netware
                         .as_ref()
@@ -821,11 +820,12 @@ impl<S: ByteSource> Ui<S> {
                     return false;
                 }
                 dialog.page = page;
-                dialog.structure_origin = if page.is_structures() {
-                    self.structure_origin()
-                } else {
-                    None
-                };
+                dialog.structure_origin =
+                    if page.is_structures() || page == AnalysisPage::LinearImports {
+                        self.structure_origin()
+                    } else {
+                        None
+                    };
                 let cursor = self.editor.cursor();
                 dialog.selected = self
                     .editor
@@ -1002,7 +1002,7 @@ impl<S: ByteSource> Ui<S> {
         let page = dialog.page;
         let browse_modules = matches!(
             page,
-            AnalysisPage::NeModules | AnalysisPage::NetwareLibraries
+            AnalysisPage::NeModules | AnalysisPage::LinearImports | AnalysisPage::NetwareLibraries
         ) && key.modifiers.is_empty()
             && matches!(
                 key.code,
@@ -1013,10 +1013,29 @@ impl<S: ByteSource> Ui<S> {
                     | KeyCode::Home
                     | KeyCode::End
             );
+        if page == AnalysisPage::LinearImports
+            && matches!(key.code, KeyCode::Char('r' | 'R'))
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+        {
+            if dialog.structure_origin != self.structure_origin() {
+                self.notice("Structure selection is stale. Reopen the current image's records.");
+            } else if let Some(record) = self.editor.executable().and_then(|image| {
+                let module = image.linear_import_modules().get(dialog.selected)?;
+                image.structure_ref(module.record_index)
+            }) && self.analysis_dispatch(
+                Command::GotoStructureRecord(record),
+                "Moved to the imported module record",
+            ) {
+                return;
+            }
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
         if matches!(
             page,
             AnalysisPage::NeFlags
                 | AnalysisPage::LinearFlags
+                | AnalysisPage::LinearImports
                 | AnalysisPage::NeModules
                 | AnalysisPage::DosStubHeader
                 | AnalysisPage::NetwareFlags
@@ -1403,7 +1422,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(
             dialog.page,
-            AnalysisPage::Overview | AnalysisPage::LinearFlags | AnalysisPage::LinearObjects
+            AnalysisPage::Overview
+                | AnalysisPage::LinearFlags
+                | AnalysisPage::LinearObjects
+                | AnalysisPage::LinearImports
         ) && let Some(image) = self
             .editor
             .executable()
@@ -1411,8 +1433,19 @@ impl<S: ByteSource> Ui<S> {
         {
             let selected = (dialog.page == AnalysisPage::LinearObjects).then_some(dialog.selected);
             linear_header::render(frame, area, image, selected, self.editor.cursor());
-            if dialog.page == AnalysisPage::LinearFlags {
-                linear_header::render_flags(frame, area, image);
+            match dialog.page {
+                AnalysisPage::LinearFlags => linear_header::render_flags(frame, area, image),
+                AnalysisPage::LinearImports => render_legacy_name_list(
+                    frame,
+                    area,
+                    "═ Import module ",
+                    image
+                        .linear_import_modules()
+                        .iter()
+                        .map(|module| module.name.as_str()),
+                    dialog.selected,
+                ),
+                _ => {}
             }
             return;
         }
@@ -1479,7 +1512,7 @@ impl<S: ByteSource> Ui<S> {
                     frame,
                     area,
                     " Autoload library ",
-                    &module.libraries,
+                    module.libraries.iter().map(String::as_str),
                     dialog.selected,
                 ),
                 _ => {}

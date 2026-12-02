@@ -367,11 +367,12 @@ fn imports(
         if len == 0 {
             return Err(reader.invalid("empty linear executable module import", at));
         }
-        let text = table.text(reader, at + 1, usize::from(len))?;
+        let name = table.text(reader, at + 1, usize::from(len))?;
+        let record_index = image.records.len();
         reader.record(
             image,
             StructureRecord {
-                name: format!("{format}.ImportModule[{index}] {text}"),
+                name: format!("{format}.ImportModule[{index}] {name}"),
                 kind: StructureKind::Import,
                 record: reader.range(at, 1 + u64::from(len))?,
                 target: None,
@@ -379,6 +380,9 @@ fn imports(
                 detail: "external module".into(),
             },
         )?;
+        image
+            .linear_import_modules
+            .push(super::LinearImportModule { name, record_index });
         at += 1 + u64::from(len);
     }
     let end = if header.get(0x7c) == 0 {

@@ -435,8 +435,10 @@ F8 opens the two-column summary. F2 Flags reads the CPU and target OS,
 byte and word order, format level, version, checksums, and module flags.
 Enter or Esc returns to the summary. F6 opens the object table with page
 indices, sizes, bases, and flags. Enter follows the selected object's
-checked stored page. Esc returns to the summary. F8 OldHdr opens the
-validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
+checked stored page. Esc returns to the summary. F7 Import lists the
+referenced module names in import-table order. Enter or Esc closes the
+list, and R follows a module's original counted name. T still exposes the
+procedure names and relocation records. F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
 to the document. Image, Entry, and NewExe in the DOS panel follow checked
 file bytes without replacing the active LE/LX mapping. The
 [paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
@@ -480,8 +482,12 @@ in the packed stream, saves, and confirms that reopening changes the
 decoded target from `14h` to `15h` while preserving all other file bytes.
 
 LE packed variants retain their page-table records. EntDDB leaves the
-summary visible in the measured ordinary and synthetic driver cases.
-Successful device-descriptor navigation and LE packed variants remain open under
+summary visible in the measured ordinary, synthetic, and Open
+Watcom-linked VxD cases. On the linked VxD fixture, the original's Export
+list exposes the actual device descriptor as ordinal 1. Hiewbie's
+structure records also verify the exported target and the control
+procedure's separate fixup. The original Export panel presentation and
+LE packed variants remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
