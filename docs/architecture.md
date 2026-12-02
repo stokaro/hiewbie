@@ -400,6 +400,9 @@ before recording return history.
 An AArch64 branch checks four-byte alignment and a complete, contiguous,
 unambiguous virtual-to-file destination before moving the cursor. Manual
 resynchronization can still inspect an unaligned file position.
+ARM and Thumb literal byte, halfword, signed, and dual-register loads emit
+PC-relative data addresses for the reference scan. The decoder uses the aligned
+architectural PC and the encoded displacement, including T32 LDRD's word scale.
 For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
 slot as an indirect operand. Analysis checks the whole word and reads stored
 values in image data order or the raw profile's byte order. It resolves the

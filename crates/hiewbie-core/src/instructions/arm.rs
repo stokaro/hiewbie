@@ -28,6 +28,7 @@ mod a64_sve_permute;
 mod a64_sve_predicate;
 mod a64_system;
 mod arm_crc;
+mod arm_literal;
 mod arm_neon;
 mod armv6_media;
 mod armv6_system;
@@ -292,11 +293,29 @@ fn decode_arm_inner(
     let decoder = armv7::InstDecoder::default()
         .with_thumb_mode(thumb)
         .allow_nonconforming(false);
-    let supplement = if thumb {
-        armv6_system::thumb_cp15(input).or_else(|| thumb_integer::decode(input))
-    } else {
-        None
+    let literal = match arm_literal::decode(input, thumb) {
+        Some(Ok(literal)) => Some(literal),
+        Some(Err(reason)) => {
+            return instruction(
+                bytes,
+                address,
+                reason.into(),
+                DecodeStatus::InvalidEncoding,
+                None,
+            );
+        }
+        None => None,
     };
+    let supplement = literal
+        .as_ref()
+        .map(|literal| Ok(literal.instruction))
+        .or_else(|| {
+            if thumb {
+                armv6_system::thumb_cp15(input).or_else(|| thumb_integer::decode(input))
+            } else {
+                None
+            }
+        });
     let mut decoded = match supplement {
         Some(Ok(value)) => value,
         Some(Err(reason)) => {
@@ -329,7 +348,11 @@ fn decode_arm_inner(
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
     }
     if let Some(revision) = revision {
-        if !revision::qualifies(revision, &decoded, &input[..length]) {
+        if literal
+            .as_ref()
+            .is_some_and(|literal| literal.uses_armv8_sp)
+            || !revision::qualifies(revision, &decoded, &input[..length])
+        {
             return revision_rejected(&bytes[..length], address, revision);
         }
         revision::normalize_thumb_hint(revision, &mut decoded);
@@ -362,7 +385,10 @@ fn decode_arm_inner(
     } else {
         thumb_branch(&decoded, input, address)
     };
-    let operand = arm32_address_operand(&input[..length], address, mode);
+    let operand = match &literal {
+        Some(literal) => literal.address_operand(address),
+        None => arm32_address_operand(&input[..length], address, mode),
+    };
     let indirect = branch.is_none() && arm32_writes_pc(&decoded);
     if let Some(state) = thumb_it
         && let Err(reason) = apply_thumb_it(
