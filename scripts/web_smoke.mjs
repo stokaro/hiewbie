@@ -533,6 +533,28 @@ try {
     assert.deepEqual(await readFile(sveCompareFixture), sveCompareBytes);
     console.log("PASS: Chromium decoded SVE comparisons and reductions, including reserved size diagnostics.");
 
+    const sveFloatFixture = join(directory, "sve-float.bin");
+    const sveFloatBytes = Buffer.from("DF91026520945A65DFF15F6420825765DF314E6540941865", "hex");
+    await writeFile(sveFloatFixture, sveFloatBytes);
+    await selectFile("#file", sveFloatFixture);
+    await poll("the SVE floating-point fixture", async () =>
+        (await text("#filename")) === "sve-float.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE floating-point arithmetic and conversions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "bfmul z31.h, p4/m, z31.h, z14.h",
+            "fmul z0.h, p5/m, z0.h, #2.0",
+            "fcvtzu z31.d, p4/z, z14.h",
+            "ftmad z0.h, z0.h, z17.h, #0x7",
+            "frecpe z31.h, z14.h",
+            "reserved AArch64 SVE floating-point encoding",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveFloatFixture), sveFloatBytes);
+    console.log("PASS: Chromium decoded SVE floating-point arithmetic and conversions.");
+
     const sveBitwiseFixture = join(directory, "sve2-bitwise.bin");
     const sveBitwiseBytes = Buffer.from("E7396204E735FF0447B40F4547680F4547482845", "hex");
     await writeFile(sveBitwiseFixture, sveBitwiseBytes);

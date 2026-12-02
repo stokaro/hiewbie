@@ -132,9 +132,7 @@ fn sve2_bitwise(
 
 fn predicated_binary(word: u32, destination: u32, source: u32, element: char) -> Option<String> {
     let opcode = word & 0xff3f_e000;
-    if (matches!(opcode, 0x0414_0000..=0x0417_0000) && matches!(element, 'b' | 'h'))
-        || (opcode >> 24 == 0x65 && element == 'b')
-    {
+    if matches!(opcode, 0x0414_0000..=0x0417_0000) && matches!(element, 'b' | 'h') {
         return None;
     }
     let mnemonic = match opcode {
@@ -158,19 +156,6 @@ fn predicated_binary(word: u32, destination: u32, source: u32, element: char) ->
         0x0419_0000 => "eor",
         0x041a_0000 => "and",
         0x041b_0000 => "bic",
-        0x6500_8000 => "fadd",
-        0x6501_8000 => "fsub",
-        0x6502_8000 => "fmul",
-        0x6503_8000 => "fsubr",
-        0x6504_8000 => "fmaxnm",
-        0x6505_8000 => "fminnm",
-        0x6506_8000 => "fmax",
-        0x6507_8000 => "fmin",
-        0x6508_8000 => "fabd",
-        0x6509_8000 => "fscale",
-        0x650a_8000 => "fmulx",
-        0x650c_8000 => "fdivr",
-        0x650d_8000 => "fdiv",
         _ => return None,
     };
     let predicate = (word >> 10) & 7;

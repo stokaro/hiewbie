@@ -34,6 +34,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-indexed.tsv").lines())
         .chain(include_str!("aarch64-sve-predicate.tsv").lines())
         .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
+        .chain(include_str!("aarch64-sve-float.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
@@ -97,7 +98,8 @@ pub fn check_versioned_corpus() -> usize {
                 | "rcpc3"
                 | "ordered-neighbor"
                 | "advsimd-boundaries"
-        ) || family.starts_with("a64-crypto-")
+        ) || family.starts_with("sve-fp-")
+            || family.starts_with("a64-crypto-")
             || family.starts_with("a64-baseline-")
             || family.starts_with("a64-register-")
             || family.starts_with("a64-fp-")

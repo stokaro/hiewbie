@@ -49,7 +49,7 @@ and architecture-revision filtering remain separate work.
 | Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. The three-same, three-different, two-register miscellaneous, indexed-element, modified-immediate, and immediate-shift groups have arrangement and operand checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
 | FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT, vector BFCVTN and BFCVTN2, and scalar and vector FRINT32Z/X and FRINT64Z/X in S and D precision | The instruction text does not imply the execution feature is available |
 | Advanced SIMD indexed multiply and dot products | FMLAL/FMLSL and their second-half forms, I8MM SUDOT and USDOT, FP16/FP8 FDOT, BFDOT and BFMLALB/T, and FP8 FMLALB/T and FMLALL half selectors | Processor feature and floating-point mode state remain separate |
-| Advanced SIMD FEAT_FAMINMAX | FAMAX and FAMIN in each FP16, FP32, and FP64 vector arrangement | SVE and SME forms need qualification |
+| Advanced SIMD FEAT_FAMINMAX | FAMAX and FAMIN in each FP16, FP32, and FP64 vector arrangement | Merging SVE forms use the separate floating-point operand corpus. SME forms need qualification |
 | FEAT_FPRCVT | Twelve mixed-width scalar integer and floating-point conversion mnemonics that use SIMD&FP registers for both operands | Other forms of the extension remain unqualified |
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
 | FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
@@ -62,6 +62,7 @@ and architecture-revision filtering remain separate work.
 | FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, compare-and-swap, swap, atomic add/clear/set and store aliases, and exclusive register loads and stores | Addresses, memory effects and exclusive-monitor results depend on runtime state |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
+| SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and the SVE2.2 zeroing forms of predicated rounding and conversion | Other floating-point groups, including FP8 conversion and standalone sign operations, remain separate |
 | SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
@@ -526,6 +527,30 @@ The first 12,416-word comparison found 11,976 missing decoded rows. A
 and scalar operands, selectors, element sizes, and immediate fields. The
 revised decoder matched LLVM objdump 23.1.6 on recognition and operands
 throughout the sweep.
+
+## SVE vector floating-point arithmetic and conversions
+
+The [floating-point vector corpus](../tests/fixtures/aarch64-sve-float.tsv)
+checks 900 allocated encodings and 312 unallocated controls. LLVM MC 23.1.6
+reassembled each allocated row to the same word with
+`-triple=aarch64-unknown-linux-gnu` and
+`-mattr=+v9.7a,+sve2p2,+sme2p2,+fullfp16,+sve-b16b16,+faminmax,+sve-bfscale`.
+The shared tests check file-order bytes, exact operands and status, every
+truncated tail, and the absence of static navigation metadata.
+
+Three-register arithmetic has separate FP16, FP32, FP64, and allocated BF16
+forms. Merging arithmetic with an immediate selects the constant from the
+opcode and selector bit. FTMAD repeats its destination as the first source
+and accepts all eight coefficient indices. Conversion output distinguishes
+source precision from destination precision, and the governing predicate
+carries the encoded merging or zeroing suffix. Reserved sizes and fixed-bit
+fields preserve raw bytes and consume a single A64 word.
+[Arm SVE instruction encodings](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+
+A 19,328-word sweep varied vector registers, governing predicates, element
+sizes, operation selectors, and fixed-bit fields. The baseline lacked 8,352
+allocated decodings. The revised decoder agreed with LLVM objdump 23.1.6 on
+recognition and operands for all swept words.
 
 ## SVE vector and predicate permutations
 

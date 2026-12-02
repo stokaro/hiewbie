@@ -85,6 +85,9 @@ fn aarch64_memory_has_the_same_status_during_reference_scans() {
         (0x1935_27a3, DecodeStatus::InvalidEncoding), // unallocated LSUI atomic operation
         (0x1921_105f, DecodeStatus::InvalidEncoding), // unallocated LSE128 XZR
         (0x5dc0_0800, DecodeStatus::InvalidEncoding), // reserved SIMD size
+        (0x6500_8000, DecodeStatus::Decoded),     // BF16 merging arithmetic
+        (0x645f_f1df, DecodeStatus::Decoded),     // zeroing FP16 to unsigned 64-bit
+        (0x6518_9440, DecodeStatus::InvalidEncoding), // malformed FP immediate
     ] {
         let bytes = word.to_le_bytes();
         let row = decode_reference_candidate(&bytes, address, profile, Endian::Little, None);
@@ -100,7 +103,7 @@ fn aarch64_memory_has_the_same_status_during_reference_scans() {
 }
 
 #[test]
-fn aarch64_unknown_unsupported_and_truncated_encodings_preserve_raw_bytes() {
+fn aarch64_undecoded_encodings_preserve_raw_bytes() {
     for (bytes, status, reason) in [
         (
             &[0x20, 0x00, 0x22, 0x65][..],
@@ -108,10 +111,10 @@ fn aarch64_unknown_unsupported_and_truncated_encodings_preserve_raw_bytes() {
             "encoding class",
         ), // reserved byte-width predicated FMLA
         (
-            &[0x00, 0x80, 0x00, 0x65],
-            DecodeStatus::Unsupported,
-            "encoding class",
-        ), // reserved byte-width predicated FADD
+            &[0x00, 0x80, 0x03, 0x65],
+            DecodeStatus::InvalidEncoding,
+            "reserved AArch64 SVE floating-point encoding",
+        ), // no BF16 form of FSUBR
         (
             &[0x00, 0x00, 0x54, 0x04],
             DecodeStatus::Unsupported,
