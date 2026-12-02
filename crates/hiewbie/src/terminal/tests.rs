@@ -1841,6 +1841,12 @@ fn hex_search_groups_bytes_and_skips_separator_cells() {
     check(&mut ui, "41 42 43 ", 30);
     key(&mut ui, KeyCode::Left);
     check(&mut ui, "41 42 43 ", 29);
+    key(&mut ui, KeyCode::Delete);
+    check(&mut ui, "41 42 30 ", 29);
+    key(&mut ui, KeyCode::Backspace);
+    check(&mut ui, "41 43 ", 27);
+    key(&mut ui, KeyCode::Right);
+    check(&mut ui, "41 43 ", 29);
     control(&mut ui, KeyCode::Char('u'));
     ui.paste(" 41  4?   43 ");
     check(&mut ui, "41 4? 43 ", 32);
