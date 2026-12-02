@@ -146,6 +146,80 @@ fn damaged_linked_section_is_excluded_from_patch_and_scattered_targets() {
 }
 
 #[test]
+fn malformed_linked_section_table_preserves_segments_and_only_checked_ordinals() {
+    for cpu in [7, 0x0100_0007] {
+        for big in [false, true] {
+            let bytes = fixtures::linked_section_table_mismatch(cpu, big);
+            let image = analyze(bytes.clone()).unwrap();
+            let raw = record(&image, "Command[2].Sections");
+            let section_size = fixtures::section_size(cpu);
+            let expected_offset = section_at(cpu, 2) + 24 + segment_size(cpu);
+            assert_eq!(raw.status, StructureStatus::Unsupported);
+            assert_eq!(raw.target, None);
+            assert_eq!(raw.record.offset.get(), expected_offset as u64);
+            assert_eq!(raw.record.len, section_size as u64);
+            assert_eq!(
+                bytes[expected_offset..expected_offset + section_size],
+                vec![0xa5; section_size]
+            );
+            assert!(
+                raw.detail
+                    .contains("section count does not match command size")
+            );
+            assert!(image.file_layout().unwrap().inventory_incomplete());
+            assert!(image.pointer_relocations_incomplete);
+
+            assert_eq!(image.entry, Some(VirtualAddress::new(0x1500)));
+            for (address, offset) in [(0x1500, 0x500), (0x3000, 0x680), (0x4000, 0x6c0)] {
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(address)),
+                    Ok(FileOffset::new(offset))
+                );
+            }
+            assert_eq!(
+                record(&image, "Section[2] __TEXT,__peer")
+                    .target
+                    .unwrap()
+                    .offset
+                    .get(),
+                0x508
+            );
+            let later = record(&image, "Command[3].Section[1] __MORE,__late");
+            assert_eq!(later.target.unwrap().offset.get(), 0x6c0);
+            let prefix = "Command[3].Section[1].Relocation";
+            let known = record(&image, &format!("{prefix}[0].Reference"));
+            assert_eq!(
+                known.target.unwrap().offset.get(),
+                section_at(cpu, 1) as u64
+            );
+            let unknown = record(&image, &format!("{prefix}[1].Reference"));
+            assert_eq!(unknown.target, None);
+            assert!(unknown.detail.contains("section ordinal is unavailable"));
+            let external = record(&image, &format!("{prefix}[2].Reference"));
+            assert_eq!(external.target.unwrap().offset.get(), 0x740);
+            assert_eq!(external.status, StructureStatus::Unsupported);
+            assert!(external.detail.contains("n_sect=3 (ordinal unavailable"));
+            assert_eq!(
+                record(&image, &format!("{prefix}[1]"))
+                    .target
+                    .unwrap()
+                    .offset
+                    .get(),
+                0x6c4
+            );
+            if cpu == 7 {
+                let unchecked = record(&image, &format!("{prefix}[3].Reference"));
+                assert_eq!(unchecked.target, None);
+                assert!(unchecked.detail.contains("unavailable section table"));
+                let backed = record(&image, &format!("{prefix}[4].Reference"));
+                assert_eq!(backed.target, Some(later.record));
+                assert!(backed.detail.contains("Command[3].Section[1]"));
+            }
+        }
+    }
+}
+
+#[test]
 fn old_thread_entries_use_declared_cpu_word_order_and_exact_layout() {
     for (cpu, expected_machine, pc_offset) in [
         (7, Machine::X86, 40),

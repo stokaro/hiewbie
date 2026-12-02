@@ -368,6 +368,11 @@ pub fn seeds() -> Vec<Seed> {
                 &format!("macho-damaged-section-{cpu:x}-big-{big}"),
                 damaged,
             );
+            add(
+                Target::FormatsSymbols,
+                &format!("macho-section-table-mismatch-{cpu:x}-big-{big}"),
+                macho_fixture::linked_section_table_mismatch(cpu, big),
+            );
         }
     }
     let mut high_vm = macho();

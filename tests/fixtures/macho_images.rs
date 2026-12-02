@@ -224,6 +224,75 @@ pub fn linked_sections(cpu: u32, big: bool) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn linked_section_table_mismatch(cpu: u32, big: bool) -> Vec<u8> {
+    let mut bytes = linked_sections(cpu, big);
+    let wide = cpu & 0x0100_0000 != 0;
+    let segment = segment_size(cpu);
+    let section = section_size(cpu);
+    let data = section_at(cpu, 2) + 24;
+    let count_field = if wide { 64 } else { 48 };
+    // Extend __DATA by one record-width of raw bytes but claim two sections.
+    put32(&mut bytes, 20, (segment * 2 + section * 3 + 24) as u32, big);
+    put32(&mut bytes, data + 4, (segment + section) as u32, big);
+    put32(&mut bytes, data + count_field, 2, big);
+    bytes[data + segment..data + segment + section].fill(0xa5);
+
+    let mut following = vec![0; segment + section];
+    put32(&mut following, 0, if wide { 0x19 } else { 1 }, big);
+    put32(&mut following, 4, (segment + section) as u32, big);
+    following[8..14].copy_from_slice(b"__MORE");
+    put32(&mut following, count_field, 1, big);
+    following[segment..segment + 6].copy_from_slice(b"__late");
+    following[segment + 16..segment + 22].copy_from_slice(b"__MORE");
+    if wide {
+        for (at, value) in [(24, 0x4000), (32, 0x40), (40, 0x6c0), (48, 0x40)] {
+            put64(&mut following, at, value, big);
+        }
+        put64(&mut following, segment + 32, 0x4000, big);
+        put64(&mut following, segment + 40, 0x20, big);
+    } else {
+        for (at, value) in [(24, 0x4000), (28, 0x40), (32, 0x6c0), (36, 0x40)] {
+            put32(&mut following, at, value, big);
+        }
+        put32(&mut following, segment + 32, 0x4000, big);
+        put32(&mut following, segment + 36, 0x20, big);
+    }
+    let tail = segment + if wide { 48 } else { 40 };
+    for (delta, value) in [(0, 0x6c0), (8, 0x710), (12, if wide { 3 } else { 5 })] {
+        put32(&mut following, tail + delta, value, big);
+    }
+    append_command(&mut bytes, cpu, big, &following);
+    bytes[0x6c0..0x6c4].copy_from_slice(b"late");
+
+    let mut symtab = [0; 24];
+    for (at, value) in [(0, 2), (4, 24), (8, 0x740), (12, 1), (16, 0x760), (20, 6)] {
+        put32(&mut symtab, at, value, big);
+    }
+    append_command(&mut bytes, cpu, big, &symtab);
+    put32(&mut bytes, 0x740, 1, big);
+    bytes[0x744..0x746].copy_from_slice(&[0x0f, 3]);
+    bytes[0x760..0x766].copy_from_slice(b"\0_sym\0");
+    for (index, ordinal) in [(0, 2), (1, 3), (2, 0)] {
+        let at = 0x710 + index * 8;
+        let external = index == 2;
+        let word = if big {
+            (ordinal << 8) | if external { 0x50 } else { 0x40 }
+        } else {
+            ordinal | if external { 0x0c00_0000 } else { 0x0400_0000 }
+        };
+        put32(&mut bytes, at, (index * 4) as u32, big);
+        put32(&mut bytes, at + 4, word, big);
+    }
+    if !wide {
+        for (at, address) in [(0x728, 0x3000), (0x730, 0x4000)] {
+            put32(&mut bytes, at, 0xa000_0000, big);
+            put32(&mut bytes, at + 4, address, big);
+        }
+    }
+    bytes
+}
+
 pub fn append_command(bytes: &mut [u8], cpu: u32, big: bool, command: &[u8]) -> usize {
     let read = |at| {
         let word = bytes[at..at + 4].try_into().unwrap();

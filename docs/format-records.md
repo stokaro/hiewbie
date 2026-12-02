@@ -844,8 +844,15 @@ numeric fields. Use **R** to open the descriptor bytes. It supplies neither
 a section target nor a patch destination for relocations in that section.
 A scattered relocation cannot use its invalid extent to choose a reference
 target. The file inventory reports that classification is incomplete.
-An invalid command boundary or an inconsistent section table size still
-rejects interpretation because following records cannot be validated.
+When a linked segment's section count disagrees with its bounded command
+size, the section payload stays raw. A command without section payload
+exposes the raw count field instead. The segment map and independently
+bounded commands remain available. Sections before the damaged table keep
+their image-wide ordinals. Later sections are labeled by command and row.
+References that require an unavailable ordinal keep their raw metadata,
+and scattered references within an uninspected segment have no inferred
+target. Relocatable objects still require a consistent section table.
+An invalid command boundary still rejects interpretation.
 [Apple Mach-O segment and section layouts](https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/EXTERNAL_HEADERS/mach-o/loader.h)
 
 Supported thread states use fixed counts of 32-bit words, including for 64-bit
@@ -926,8 +933,9 @@ Regression sources are:
   coverage. They verify that malformed thread states preserve sibling commands
   and that ambiguous or out-of-range entry declarations leave the entry
   unavailable while preserving the mappings. Linked section recovery is
-  checked in both widths and byte orders, with exact raw fields and independent
-  entry, segment, section, and relocation targets. Fixtures are constructed in
+  checked in both widths and byte orders. A mismatched section count tests
+  exact raw payload ranges, earlier and later mappings, and relocation
+  references with available and unavailable section ordinals. Fixtures are constructed in
   [macho_images.rs](../tests/fixtures/macho_images.rs)
   and [macho_records.rs](../tests/fixtures/macho_records.rs).
 - [Sparse universal tests](../crates/hiewbie-core/src/formats/tests.rs) use a

@@ -499,6 +499,26 @@ fn malformed_macho_section_preserves_exact_raw_descriptor_and_checked_mappings()
 }
 
 #[test]
+fn malformed_macho_section_table_preserves_later_segment_in_the_cli() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("mismatch.macho");
+    let bytes = macho_images::linked_section_table_mismatch(0x0100_0007, false);
+    fs::write(&path, &bytes).unwrap();
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains(
+        "section | unsupported | Command[2].Sections\n    Record: FO 0000000000000168+50\n    Target: unavailable"
+    ), "{structures}");
+    assert!(structures.contains("Command[3].Section[1] __MORE,__late"));
+    assert!(structures.contains("section ordinal is unavailable"));
+    assert!(structures.contains("n_sect=3 (ordinal unavailable"));
+    let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+    assert!(entry.contains("FO 0000000000000500"), "{entry}");
+    let later = text(invoke(&path, &["--dump", "--offset=.4000"]));
+    assert!(later.contains("00000000000006C0  6C 61 74 65"), "{later}");
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn macho_thread_entry_and_object_relocation_records_are_host_independent() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("program.macho");

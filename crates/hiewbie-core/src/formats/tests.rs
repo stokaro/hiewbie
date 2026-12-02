@@ -559,6 +559,7 @@ fn macho_command_bounds_counts_and_segment_ranges_are_checked() {
     put32(&mut bytes, 20, 88, Endian::Little);
     mutations.push(bytes);
     let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
+    put32(&mut bytes, 12, 1, Endian::Little); // MH_OBJECT needs complete section geometry.
     put32(&mut bytes, 32 + 64, 1, Endian::Little);
     mutations.push(bytes);
     let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
@@ -570,6 +571,27 @@ fn macho_command_bounds_counts_and_segment_ranges_are_checked() {
     for bytes in mutations {
         assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
     }
+}
+
+#[test]
+fn linked_segment_with_no_section_payload_keeps_the_raw_count_field() {
+    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
+    put32(&mut bytes, 32 + 64, u32::MAX, Endian::Little);
+    let image = analyze(bytes).unwrap().unwrap();
+    let raw = image
+        .records
+        .iter()
+        .find(|row| row.name == "Command[0].Sections")
+        .unwrap();
+    assert_eq!(raw.status, StructureStatus::Unsupported);
+    assert_eq!(raw.target, None);
+    assert_eq!(raw.record.offset, FileOffset::new(96));
+    assert_eq!(raw.record.len, 4);
+    assert_eq!(
+        image.va_to_file(image.entry.unwrap()),
+        Ok(FileOffset::new(0x100))
+    );
+    assert!(image.file_layout().unwrap().inventory_incomplete());
 }
 
 #[test]

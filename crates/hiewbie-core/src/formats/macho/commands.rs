@@ -1,5 +1,7 @@
 //! Bounded load commands and section metadata from Apple's published layouts.
 
+use std::ops::Range;
+
 use super::super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, Machine, Reader,
     Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u32_at,
@@ -9,6 +11,7 @@ use super::{machine, relocations, threads};
 use crate::ByteSource;
 
 pub(super) struct Section {
+    pub label: String,
     pub name: String,
     pub address: u64,
     pub size: u64,
@@ -19,6 +22,20 @@ pub(super) struct Section {
     pub relocation_count: usize,
     pub geometry_verified: bool,
     zero_fill: bool,
+}
+
+#[derive(Default)]
+pub(super) struct SectionInventory {
+    pub entries: Vec<Section>,
+    first_unknown_ordinal: Option<usize>,
+    pub uninspected_virtual_ranges: Vec<Range<u64>>,
+}
+
+impl SectionInventory {
+    pub fn ordinal_available(&self, ordinal: usize) -> bool {
+        self.first_unknown_ordinal
+            .is_none_or(|first_unknown| ordinal < first_unknown)
+    }
 }
 
 pub(super) struct Symtab {
@@ -116,7 +133,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             4,
         )?;
     }
-    let mut sections = Vec::new();
+    let mut sections = SectionInventory::default();
     let mut segments = Vec::new();
     let mut symbols = None;
     let mut symtab_record: Option<usize> = None;
@@ -408,7 +425,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         ));
     }
     if file_type == 1 {
-        for section in &sections {
+        for section in &sections.entries {
             if section.file.is_some_and(|file| {
                 file.len != 0 && file.offset.get() - reader.slice.offset.get() < commands_end
             }) {
@@ -508,7 +525,7 @@ fn segment<S: ByteSource>(
     index: usize,
     kind: u32,
     file_type: u32,
-    sections: &mut Vec<Section>,
+    sections: &mut SectionInventory,
 ) -> Result<Segment, FormatError> {
     let wide = image.bitness == 64;
     if (kind == 0x19) != wide {
@@ -547,18 +564,21 @@ fn segment<S: ByteSource>(
             u32_at(&bytes, 52, e),
         )
     };
-    if sections
-        .len()
-        .checked_add(count as usize)
-        .is_none_or(|count| count > MAX_FORMAT_ENTRIES)
+    let section_table_matches = size == segment_size + u64::from(count) * section_size;
+    if !section_table_matches && file_type == 1 {
+        return Err(reader.invalid("Mach-O section count does not match command size", at));
+    }
+    if section_table_matches
+        && sections
+            .entries
+            .len()
+            .checked_add(count as usize)
+            .is_none_or(|count| count > MAX_FORMAT_ENTRIES)
     {
         return Err(FormatError::Limit {
             resource: "Mach-O sections",
             limit: MAX_FORMAT_ENTRIES,
         });
-    }
-    if size != segment_size + u64::from(count) * section_size {
-        return Err(reader.invalid("Mach-O section count does not match command size", at));
     }
     if file_size > memory_size {
         return Err(reader.invalid("Mach-O segment has more file bytes than memory", at));
@@ -642,16 +662,41 @@ fn segment<S: ByteSource>(
             },
         )?;
     }
+    if !section_table_matches {
+        sections
+            .first_unknown_ordinal
+            .get_or_insert(sections.entries.len() + 1);
+        sections.uninspected_virtual_ranges.push(address..end);
+        image.file_inventory.incomplete = true;
+        image.pointer_relocations_incomplete = true;
+        let payload = if size == segment_size {
+            reader.range(at + if wide { 64 } else { 48 }, 4)?
+        } else {
+            reader.range(at + segment_size, size - segment_size)?
+        };
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("Command[{index}].Sections"),
+                kind: StructureKind::Section,
+                record: payload,
+                target: None,
+                status: StructureStatus::Unsupported,
+                detail: format!(
+                    "Mach-O section count does not match command size (count={count}, size=0x{size:X}); section table remains raw; verified segment mapping retained"
+                ),
+            },
+        )?;
+        return Ok(segment);
+    }
     for section_index in 0..count {
         let cursor = at + segment_size + u64::from(section_index) * section_size;
-        let section = section(
-            reader,
-            image,
-            &segment,
-            cursor,
-            file_type,
-            sections.len() + 1,
-        )?;
+        let label = if sections.first_unknown_ordinal.is_some() {
+            format!("Command[{index}].Section[{}]", section_index + 1)
+        } else {
+            format!("Section[{}]", sections.entries.len() + 1)
+        };
+        let section = section(reader, image, &segment, cursor, file_type, label)?;
         // Relocatable objects retain section identity. Their compact on-disk
         // layout need not share the segment's file-to-VM displacement.
         if file_type == 1 && (section.file.is_some() || section.zero_fill) {
@@ -669,7 +714,7 @@ fn segment<S: ByteSource>(
                 },
             )?;
         }
-        sections.push(section);
+        sections.entries.push(section);
     }
     Ok(segment)
 }
@@ -680,7 +725,7 @@ fn section<S: ByteSource>(
     segment: &Segment,
     at: u64,
     file_type: u32,
-    ordinal: usize,
+    label: String,
 ) -> Result<Section, FormatError> {
     let wide = image.bitness == 64;
     let width = if wide { 80 } else { 68 };
@@ -764,6 +809,7 @@ fn section<S: ByteSource>(
     image.file_inventory.incomplete |= type_name.is_none() || problem.is_some();
     image.pointer_relocations_incomplete |= problem.is_some();
     let section = Section {
+        label,
         name: format!("{},{}", name(&bytes[16..32]), name(&bytes[..16])),
         address,
         size,
@@ -777,14 +823,14 @@ fn section<S: ByteSource>(
     };
     reader.field(
         image,
-        format!("Section[{ordinal}].Address"),
+        format!("{}.Address", section.label),
         address,
         at + 32,
         if wide { 8 } else { 4 },
     )?;
     reader.field(
         image,
-        format!("Section[{ordinal}].Size"),
+        format!("{}.Size", section.label),
         size,
         at + if wide { 40 } else { 36 },
         if wide { 8 } else { 4 },
@@ -806,7 +852,7 @@ fn section<S: ByteSource>(
         let relative = tail + word * 4;
         reader.field(
             image,
-            format!("Section[{ordinal}].{label}"),
+            format!("{}.{label}", section.label),
             u64::from(u32_at(&bytes, relative, e)),
             at + relative as u64,
             4,
@@ -830,7 +876,7 @@ fn section<S: ByteSource>(
     reader.record(
         image,
         StructureRecord {
-            name: format!("Section[{ordinal}] {}", section.name),
+            name: format!("{} {}", section.label, section.name),
             kind: StructureKind::Section,
             record: section.header,
             target: file,
