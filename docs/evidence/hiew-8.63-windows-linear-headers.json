@@ -653,6 +653,23 @@
         29
       ]
     ],
-    "scope": "Reference-only observation. The candidate must preserve unresolved forwards and exact source records."
+    "scope": "Reference-only observation. The candidate must preserve unresolved forwards and exact source records.",
+    "controls_at_80x25": {
+      "keys": [
+        "Enter",
+        "F8",
+        "F9",
+        "F3",
+        "F4",
+        "F2",
+        "F9",
+        "Esc",
+        "Home",
+        "Enter"
+      ],
+      "sort": "Default and F2 sort by ordinal. F3 keeps the local entry first on these fixtures. F4 sorts the unnamed forwarder before Run and keeps the selected Run row highlighted.",
+      "filter": "F9 opens a 44×3 Enter filter frame at column 18, row 11, prefilled with *. Esc restores the list and selection.",
+      "local_entry": "Enter on the local synthetic export showed a fixup preparation alert, both from Hex and when the header was opened from Decode. The linked VxD export reaches Decode directly."
+    }
   }
 }
