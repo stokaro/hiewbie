@@ -1600,6 +1600,15 @@ The candidate replay uses the same five generated fixtures in Windows at
 and visible color matched. On blank cells to the right of the Flags close
 indicator, only the foreground attribute differed. The Enter-to-Hex and
 F8 → F2 → Escape → F5 workflow also passed on the native Apple Silicon PTY.
+
+With longer variable header fields, the last byte used for the summary's
+version row is at `C1h`. The row is absent when the marker extends beyond
+that byte. When the marker fits, numeric bytes past `C1h` appear as zero.
+For example, the stored year 2025 displays as 233 when only its low byte
+fits. The linked Open Watcom NLM, LAN, and DSK have their marker at `C1h`,
+so all three summaries omit the row. The paired replay matches the six
+boundary summaries and all 12 entry and exit jumps. Only blank foreground
+attributes differ in the measured linked Flags panels.
 [NetWare optional version replay](../evidence/hiew-8.63-windows-netware-headers.json)
 
 The Windows H21 observation and supplied PE32+ header screenshot show an inset

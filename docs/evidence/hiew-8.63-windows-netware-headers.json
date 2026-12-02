@@ -544,5 +544,180 @@
       "macos_checks": ["Header geometry and Version row", "Flags and exact restored summary cells", "Entry title and first Hex row", "Fixture bytes and modification time", "Terminal restoration"]
     },
     "scope": "Measured generated fixtures and panel cells. The 180 differences are foreground attributes on blank cells with matching backgrounds in Flags. The comparison does not cover the full function bar, terminal font rendering, or packed NetWare layouts."
+  },
+  "watcom_linked_modules": {
+    "reference": "Registered HIEW 8.63 in Windows Server Core 2022 x64 console",
+    "candidate": "x86_64-pc-windows-msvc in the same console transport",
+    "candidate_source": "c7beff74e4915595fa26357098f7b204c5528363",
+    "toolchain": "Open Watcom 2.0 beta Linux x86-64 build dated 2026-11-27, with WDump as an independent header and fixup reader",
+    "source": [
+      ".386",
+      ".model flat",
+      ".data",
+      "public probe_value",
+      "probe_value dd 12345678h",
+      ".code",
+      "public probe_start, probe_exit, probe_check",
+      "probe_start:",
+      "mov eax, probe_value",
+      "ret",
+      "probe_exit:",
+      "ret",
+      "probe_check:",
+      "xor eax, eax",
+      "ret",
+      "end probe_start"
+    ],
+    "assemble": "wasm -zq -fo=probe.obj probe.asm",
+    "linker_directives": [
+      "format novell KIND 'hiewbie generated inspection sample'",
+      "option nodefaultlibs,version=1.2.3,start=probe_start,exit=probe_exit,check=probe_check",
+      "file probe.obj",
+      "name probe.EXT"
+    ],
+    "types": [
+      [
+        "NLM",
+        0
+      ],
+      [
+        "LAN",
+        1
+      ],
+      [
+        "DSK",
+        2
+      ]
+    ],
+    "expected_spans": {
+      "code": [
+        "015F",
+        10
+      ],
+      "initialized_data": [
+        "0169",
+        4
+      ],
+      "entry": [
+        "00000000",
+        "015F"
+      ],
+      "exit": [
+        "00000006",
+        "0165"
+      ],
+      "check_unload": [
+        "00000007",
+        "0166"
+      ],
+      "local_relocation_record": [
+        "016D",
+        4
+      ],
+      "local_relocation_slot": [
+        "0160",
+        4
+      ],
+      "local_relocation_target": [
+        "0169",
+        1
+      ],
+      "product_version_record": [
+        "00C1",
+        32
+      ],
+      "extended_record": [
+        "00E1",
+        124
+      ]
+    },
+    "windows": {
+      "sizes": [
+        [
+          80,
+          25
+        ],
+        [
+          100,
+          35
+        ]
+      ],
+      "keys": [
+        "Enter",
+        "F8",
+        "F2",
+        "Escape",
+        "F5",
+        "F8",
+        "F6"
+      ],
+      "paired_replays": 6,
+      "matching_entry_and_exit_jumps": 12,
+      "matching_escape_returns": 6,
+      "panel_frames": 18,
+      "compared_cells_in_fixed_70_by_14_rectangles": 17640,
+      "different_cells": 6602,
+      "difference": "HIEW omits the product Version row. Hiewbie displays it and places the following rows one cell lower. The fixed comparison rectangles also include cells outside the original shorter panel."
+    },
+    "native_macos": {
+      "terminal": "Apple Silicon PTY",
+      "sessions": 3,
+      "result": "Selected each linked module, visited Entry and Exit, followed initialized data from Help, and saved 7Fh at file offset 169h. All other bytes were identical and the terminal was restored."
+    },
+    "malformed_linker_variant": "A separate link with an exported short symbol produced a length byte of FFh followed by the name, an interior NUL and non-name bytes. The bounded reader reported the invalid name at the public table and retained other records. Only the independent builds without that malformed record were used for the paired comparison."
+  },
+  "version_layout_reference": {
+    "reference": "Registered HIEW 8.63 in Windows Server Core 2022 x64 console",
+    "size": [
+      100,
+      35
+    ],
+    "fixture": "With the standard version-4 fixture, vary the length-prefixed description, screen name, or thread name to move the eight-byte VeRsIoN# marker. Keep the module loader tables and payloads at their original offsets.",
+    "stored_values": [
+      3,
+      5,
+      0,
+      2025,
+      7,
+      23
+    ],
+    "observations": [
+      {
+        "marker": "00A9",
+        "result": "3.05.0 ( 0/07/2025)"
+      },
+      {
+        "marker": "00AA",
+        "result": "3.05.0 ( 0/00/2025)"
+      },
+      {
+        "marker": "00AD",
+        "result": "3.05.0 ( 0/00/ 233)"
+      },
+      {
+        "marker": "00BA",
+        "result": "0.00.0 ( 0/00/   0)"
+      },
+      {
+        "marker": "00BB",
+        "result": "Version row absent"
+      },
+      {
+        "marker": "00C1",
+        "result": "Version row absent"
+      }
+    ],
+    "summary_rule": "The last visible byte is file offset C1h. A complete marker is required. Numeric bytes beyond that prefix read as zero in the summary, including the high byte of the year when the word starts at C1h. The displayed day is zero.",
+    "candidate_source": "c377d712550bfa9e8807c5395d2e0efbf21ef3da",
+    "paired_confirmation": {
+      "boundary_fixture_summary_frames": 6,
+      "boundary_fixture_matching_cells": 5740,
+      "linked_module_panel_frames": 18,
+      "linked_module_compared_cells": 16380,
+      "linked_module_matching_cells": 16272,
+      "linked_module_blank_foreground_differences": 108,
+      "linked_module_matching_entry_and_exit_jumps": 12,
+      "linked_module_matching_escape_returns": 6
+    }
   }
 }
