@@ -568,5 +568,108 @@
       "matching_filter_caret_positions": 26
     },
     "navigation": "The exported entry at file offset 0x204 reached Decode at packed NE address 00010004 and showed bytes EB04 in both programs. Reopening kept ordinal 2 selected at both sizes."
+  },
+  "iterated_segment_replay": {
+    "candidate_commit": "8bdeed2143dcdc70fd40e6bef65a7f1727ca4bf5",
+    "candidate_target": "x86_64-pc-windows-msvc, Rust 1.90.0, static MSVC runtime",
+    "terminal": "Windows Server Core 2022 x64 console with native Windows key records",
+    "fixtures": "Generated with_iterated(false) and with_iterated(true) in tests/fixtures/ne_images.rs.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F6",
+      "Home",
+      "Down",
+      "Down",
+      "Down",
+      "Enter",
+      "F8",
+      "F5",
+      "F8",
+      "Esc"
+    ],
+    "scope": "Cells inside the five segment-table states from opening through selection of segment 4. After the two jumps, compare the Hex title coordinate and first row address and byte columns. Excludes product name, physical fonts, command bar, and the hiewbie logical view.",
+    "navigation": "Enter and F5 close the dialogs at stored file offsets 320h and 326h. The title coordinates are NE.00040000 and NE.00040006. The first Hex row shows the stored iteration records at .00040000 in both editors.",
+    "samples": [
+      {
+        "fixture": "Win16",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "segment_frame": [
+          6,
+          8,
+          68,
+          13
+        ],
+        "frames": 5,
+        "cells": 4420,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "matching_hex_jumps": 2
+      },
+      {
+        "fixture": "Win16",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "segment_frame": [
+          16,
+          13,
+          68,
+          13
+        ],
+        "frames": 5,
+        "cells": 4420,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "matching_hex_jumps": 2
+      },
+      {
+        "fixture": "OS/2",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "segment_frame": [
+          6,
+          8,
+          68,
+          13
+        ],
+        "frames": 5,
+        "cells": 4420,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "matching_hex_jumps": 2
+      },
+      {
+        "fixture": "OS/2",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "segment_frame": [
+          16,
+          13,
+          68,
+          13
+        ],
+        "frames": 5,
+        "cells": 4420,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "matching_hex_jumps": 2
+      }
+    ],
+    "totals": {
+      "frames": 20,
+      "cells": 17680,
+      "glyph_differences": 0,
+      "style_differences": 0,
+      "matching_hex_jumps": 8
+    }
   }
 }

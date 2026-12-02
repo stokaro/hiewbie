@@ -1490,6 +1490,11 @@ keeps the active mask. Enter follows the selected export and switches to
 Decode. Reopening from Decode shows packed NE addresses. Hiewbie uses the
 loader records and checks target availability and document generation before
 changing the cursor and view.
+On the generated iterated-segment fixtures, Enter in SegTbl opened the
+packed stream at `NE.00040000`. F5 Entry from Hex selected the stored byte
+at `NE.00040006` while keeping the aligned row at `.00040000`. A separate
+paired Windows replay matched the five measured segment-table states and
+those two Hex jumps for both Win16 and OS/2 at 80×25 and 100×35.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and

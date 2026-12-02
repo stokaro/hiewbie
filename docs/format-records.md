@@ -359,6 +359,9 @@ Windows runs matched 48,312 glyph and color cells in the header and nested
 segment table, including selected rows, reopening, and Escape. A follow-up
 matched 11,164 cells across the Flags, ModRef, and OldHdr inner frames.
 The paired export replay matched 99,944 cells and 26 filter caret positions.
+The paired iterated-segment replay matched 17,680 segment-table cells and all
+eight measured raw Hex jumps at 80×25 and 100×35 on generated Win16 and OS/2
+fixtures. The read-only expanded view has separate hiewbie regression coverage.
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·
