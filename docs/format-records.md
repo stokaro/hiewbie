@@ -438,7 +438,14 @@ indices, sizes, bases, and flags. Enter follows the selected object's
 checked stored page. Esc returns to the summary. F7 Import lists the
 referenced module names in import-table order. Enter or Esc closes the
 list, and R follows a module's original counted name. T still exposes the
-procedure names and relocation records. F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
+procedure names and relocation records. F9 Export lists one row per
+displayed ordinal and prefers the first resident name when aliases exist.
+It sorts and filters the list while retaining the selected record. Enter
+follows the checked entry or opens a packed page read-only. R follows the
+original entry-table row. An unresolved forwarder shows the observed
+encoded value in the address column. Its module and procedure remain
+external metadata. T includes by-name forwarders and all name records.
+F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
 to the document. Image, Entry, and NewExe in the DOS panel follow checked
 file bytes without replacing the active LE/LX mapping. The
 [paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
@@ -486,8 +493,7 @@ summary visible in the measured ordinary, synthetic, and Open
 Watcom-linked VxD cases. On the linked VxD fixture, the original's Export
 list exposes the actual device descriptor as ordinal 1. Hiewbie's
 structure records also verify the exported target and the control
-procedure's separate fixup. The original Export panel presentation and
-LE packed variants remain open under
+procedure's separate fixup. LE packed variants remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).

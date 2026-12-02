@@ -21,6 +21,7 @@ mod input;
 mod integer_edit;
 mod key_hints;
 mod key_report;
+mod legacy_exports;
 mod lifecycle;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/linear_images.rs"]
@@ -30,7 +31,6 @@ mod logical_section;
 mod macros;
 mod mode_view;
 mod mouse;
-mod ne_export;
 mod ne_header;
 mod netware_header;
 mod patches;
@@ -1799,8 +1799,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data),
-            Some(Dialog::Analysis(dialog)) if dialog.ne_exports.is_some() => {
-                if let Some(list) = &mut dialog.ne_exports {
+            Some(Dialog::Analysis(dialog)) if dialog.legacy_exports.is_some() => {
+                if let Some(list) = &mut dialog.legacy_exports {
                     list.paste(data);
                 }
             }

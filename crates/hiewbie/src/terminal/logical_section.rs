@@ -72,7 +72,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn open_logical_section(&mut self, origin: AnalysisDialog, source: bool) {
         if !origin.page.is_symbols()
             && let Some(reference) = self.editor.executable().and_then(|image| {
-                let (index, _) = origin.page.structure_rows(image).nth(origin.selected)?;
+                let index = self.structure_selection(&origin)?.index;
                 image.linear_range_at_record(index, source)
             })
         {
@@ -109,7 +109,7 @@ impl<S: ByteSource> Ui<S> {
                     kind,
                 ))
             } else {
-                let (index, _) = origin.page.structure_rows(image).nth(origin.selected)?;
+                let index = self.structure_selection(&origin)?.index;
                 let (reference, offset) = image.compressed_at_record(index, source)?;
                 Some((reference, offset, kind))
             }

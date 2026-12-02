@@ -168,6 +168,25 @@ fn optional_tables_retain_exact_records_and_only_checked_local_targets() {
         let external = row("Entry[3]");
         assert_eq!(external.record.offset, offset(fixture::ENTRY_TABLE + 15));
         assert!(external.target.is_none() && external.detail.contains("module 1"));
+        let [named, forward] = image.linear_exports() else {
+            panic!("expected the local export and forwarder");
+        };
+        assert_eq!(
+            (named.ordinal, named.name.as_str(), named.resident),
+            (1, "Run", true)
+        );
+        assert_eq!(&image.records[named.record_index], entry);
+        assert!(named.forwarder.is_none());
+        assert_eq!(forward.ordinal, 3);
+        assert!(forward.name.is_empty());
+        assert_eq!(&image.records[forward.record_index], external);
+        assert_eq!(
+            forward.forwarder,
+            Some(LinearForwarder {
+                module: 1,
+                procedure: 0x22
+            })
+        );
         assert_eq!(
             row("ResidentName Mod").record.offset,
             offset(fixture::RESIDENT)
@@ -199,6 +218,25 @@ fn optional_tables_retain_exact_records_and_only_checked_local_targets() {
             row("ImportProcedure[1] Fun").record.offset,
             offset(fixture::MODULES + 6)
         );
+    }
+}
+
+#[test]
+fn linear_export_list_flags_do_not_remove_metadata_or_name_aliases() {
+    for lx in [false, true] {
+        let mut bytes = fixture::with_tables(lx);
+        bytes[fixture::ENTRY_TABLE + 4] = 0;
+        bytes[fixture::ENTRY_TABLE + 15] = 0;
+        let image = inspect_fixture(bytes);
+        assert!(image.linear_exports().is_empty());
+        assert_eq!(
+            linear_row(&image, "Entry[1]").target.unwrap().offset,
+            offset(fixture::ENTRY)
+        );
+        let forward = linear_row(&image, "Entry[3]");
+        assert!(forward.target.is_none());
+        assert!(forward.detail.contains("name offset 22"));
+        assert!(linear_row(&image, "NonresidentName Extra").target.is_some());
     }
 }
 

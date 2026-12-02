@@ -83,6 +83,7 @@ pub(super) enum HelpTopic {
     DosHeader,
     LinearHeader,
     LinearObjects,
+    LinearExports,
     NeHeader,
     NeSegments,
     NeExports,
@@ -145,6 +146,7 @@ impl HelpTopic {
             Self::DosHeader => "[DOS header]",
             Self::LinearHeader => "[HeaderLX]",
             Self::LinearObjects => "[Linear objects]",
+            Self::LinearExports => "[Linear exports]",
             Self::NeHeader => "[NE header]",
             Self::NeSegments => "[NE segments]",
             Self::NeExports => "[NE exports]",
@@ -209,6 +211,7 @@ impl HelpTopic {
             | Self::LogicalRange => [LOGICAL_SECTION, &[], &[]],
             Self::DosHeader | Self::LinearHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
             Self::LinearObjects => [LINEAR_OBJECTS, &[], &[]],
+            Self::LinearExports => [LINEAR_EXPORTS, &[], &[]],
             Self::NeHeader => [NE_HEADER, &[], &[]],
             Self::NeSegments => [NE_SEGMENTS, &[], &[]],
             Self::NeExports => [NE_EXPORTS, &[], &[]],
@@ -618,6 +621,14 @@ const NE_SEGMENTS: &[Entry] = &[
     key("Enter", "Follow the selected segment's stored file bytes"),
     key("R", "Go to the exact segment-table record"),
     key("Esc", "Return to the NE header"),
+];
+
+const LINEAR_EXPORTS: &[Entry] = &[
+    key("Up / Down", "Select an export"),
+    key("Enter", "Follow a checked local entry"),
+    key("D", "Open a packed target read-only"),
+    key("R", "Go to the exact entry-table record"),
+    key("Esc", "Return to the linear header"),
 ];
 
 const NE_EXPORTS: &[Entry] = &[

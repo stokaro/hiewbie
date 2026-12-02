@@ -83,6 +83,24 @@ pub struct LinearImportModule {
     pub record_index: usize,
 }
 
+/// One LE or LX export and the source of its display name.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LinearExport {
+    pub ordinal: u16,
+    pub name: String,
+    pub resident: bool,
+    pub record_index: usize,
+    /// External module and procedure reference. It is never a file target.
+    pub forwarder: Option<LinearForwarder>,
+}
+
+/// The original module ordinal and procedure value in a forwarder record.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LinearForwarder {
+    pub module: u16,
+    pub procedure: u32,
+}
+
 use LinearObject as Object;
 
 pub(super) fn parse<S: ByteSource>(

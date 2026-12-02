@@ -21,7 +21,7 @@ use super::{
     KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
 };
 use super::{
-    linear_header, ne_export, ne_header, netware_header, pe_header,
+    legacy_exports, linear_header, ne_header, netware_header, pe_header,
     render::{PANEL, dialog_surface, render_legacy_name_list},
 };
 
@@ -77,7 +77,6 @@ impl AnalysisPage {
                 | Self::PeResourceStrings
                 | Self::NeSegments
                 | Self::LinearObjects
-                | Self::LinearExports
         )
     }
 
@@ -97,9 +96,6 @@ impl AnalysisPage {
                         && !row.detail.is_empty()
                 }
                 Self::NeSegments | Self::LinearObjects => row.kind == StructureKind::Segment,
-                Self::LinearExports => {
-                    matches!(row.kind, StructureKind::Name | StructureKind::EntryPoint)
-                }
                 _ => true,
             })
     }
@@ -122,8 +118,8 @@ enum AnalysisAction {
     Tls,
     Timestamp,
     ResourceFilter,
-    SortNeExports(ne_export::Sort),
-    FilterNeExports,
+    SortLegacyExports(legacy_exports::Sort),
+    FilterLegacyExports,
     Follow(Command, &'static str),
     NoOp,
     Unavailable,
@@ -246,27 +242,27 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
     ]
 }
 
-const NE_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
+const LEGACY_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
     ANALYSIS_HELP,
     Binding::new(
         2,
         "byOrd",
-        AnalysisAction::SortNeExports(ne_export::Sort::Ordinal),
+        AnalysisAction::SortLegacyExports(legacy_exports::Sort::Ordinal),
     )
     .documented("Sort exports by ordinal"),
     Binding::new(
         3,
         "byOffs",
-        AnalysisAction::SortNeExports(ne_export::Sort::Offset),
+        AnalysisAction::SortLegacyExports(legacy_exports::Sort::Offset),
     )
     .documented("Sort exports by file offset"),
     Binding::new(
         4,
         "byName",
-        AnalysisAction::SortNeExports(ne_export::Sort::Name),
+        AnalysisAction::SortLegacyExports(legacy_exports::Sort::Name),
     )
     .documented("Sort exports by name"),
-    Binding::new(9, "Filter", AnalysisAction::FilterNeExports)
+    Binding::new(9, "Filter", AnalysisAction::FilterLegacyExports)
         .documented("Filter export names with an ASCII wildcard"),
 ];
 
@@ -449,7 +445,7 @@ pub(super) struct AnalysisDialog {
     pub(super) resource_filter_history: History<String>,
     pub(super) resource_filter: ResourceMask,
     resource_filter_hint: bool,
-    pub(super) ne_exports: Option<Box<ne_export::ExportList>>,
+    pub(super) legacy_exports: Option<Box<legacy_exports::ExportList>>,
 }
 
 impl AnalysisDialog {
@@ -486,7 +482,7 @@ impl<S: ByteSource> Ui<S> {
             resource_filter_history: History::default(),
             resource_filter: ResourceMask::default(),
             resource_filter_hint: false,
-            ne_exports: None,
+            legacy_exports: None,
         }));
     }
 
@@ -530,6 +526,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::LinearFlags
             | AnalysisPage::DosStubHeader
             | AnalysisPage::NeExports
+            | AnalysisPage::LinearExports
             | AnalysisPage::NetwareFlags => 0,
             AnalysisPage::NeModules => executable.ne_modules().len(),
             AnalysisPage::LinearImports => executable.linear_import_modules().len(),
@@ -551,8 +548,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeResources
             | AnalysisPage::PeResourceStrings
             | AnalysisPage::NeSegments
-            | AnalysisPage::LinearObjects
-            | AnalysisPage::LinearExports => dialog.structure_rows(executable).count(),
+            | AnalysisPage::LinearObjects => dialog.structure_rows(executable).count(),
             AnalysisPage::Slices => executable.slices.len(),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
         })
@@ -563,8 +559,11 @@ impl<S: ByteSource> Ui<S> {
         Some((image.format, image.structure_ref(0)?))
     }
 
-    fn structure_selection(&self, dialog: &AnalysisDialog) -> Option<StructureRef> {
+    pub(super) fn structure_selection(&self, dialog: &AnalysisDialog) -> Option<StructureRef> {
         let image = self.editor.executable()?;
+        if dialog.page == AnalysisPage::LinearExports {
+            return dialog.legacy_exports.as_ref()?.selection(image);
+        }
         let (index, _) = dialog.structure_rows(image).nth(dialog.selected)?;
         image.structure_ref(index)
     }
@@ -665,6 +664,11 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::LinearObjects,
                 )),
+                AnalysisPage::LinearExports => Some(use_bindings(
+                    LEGACY_EXPORT_BINDINGS,
+                    Bar::TwelveSlots,
+                    HelpTopic::LinearExports,
+                )),
                 _ => None,
             };
         }
@@ -681,7 +685,7 @@ impl<S: ByteSource> Ui<S> {
                     HelpTopic::NeSegments,
                 )),
                 AnalysisPage::NeExports => Some(use_bindings(
-                    NE_EXPORT_BINDINGS,
+                    LEGACY_EXPORT_BINDINGS,
                     Bar::TwelveSlots,
                     HelpTopic::NeExports,
                 )),
@@ -725,7 +729,7 @@ impl<S: ByteSource> Ui<S> {
         dialog: &AnalysisDialog,
     ) -> bool {
         if dialog
-            .ne_exports
+            .legacy_exports
             .as_ref()
             .is_some_and(|list| list.filter_open())
         {
@@ -788,15 +792,13 @@ impl<S: ByteSource> Ui<S> {
                     .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
             }
             AnalysisAction::Page(page) => {
-                if page == AnalysisPage::NeExports {
-                    let Some(list) = self
-                        .editor
-                        .executable()
-                        .and_then(|image| ne_export::ExportList::new(image, self.editor.cursor()))
-                    else {
+                if matches!(page, AnalysisPage::NeExports | AnalysisPage::LinearExports) {
+                    let Some(list) = self.editor.executable().and_then(|image| {
+                        legacy_exports::ExportList::new(image, self.editor.cursor())
+                    }) else {
                         return false;
                     };
-                    dialog.ne_exports = Some(Box::new(list));
+                    dialog.legacy_exports = Some(Box::new(list));
                 }
                 let empty_name_list = self.editor.executable().is_none_or(|image| match page {
                     AnalysisPage::NeModules => image.ne_modules().is_empty(),
@@ -853,15 +855,15 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
-            AnalysisAction::SortNeExports(sort) => {
+            AnalysisAction::SortLegacyExports(sort) => {
                 if let (Some(list), Some(image)) =
-                    (&mut dialog.ne_exports, self.editor.executable())
+                    (&mut dialog.legacy_exports, self.editor.executable())
                 {
                     list.sort(image, sort);
                 }
             }
-            AnalysisAction::FilterNeExports => {
-                if let Some(list) = &mut dialog.ne_exports {
+            AnalysisAction::FilterLegacyExports => {
+                if let Some(list) = &mut dialog.legacy_exports {
                     list.open_filter();
                 }
             }
@@ -908,8 +910,11 @@ impl<S: ByteSource> Ui<S> {
         if dialog.page == AnalysisPage::PeResourceStrings {
             dialog.resource_filter_hint = true;
         }
-        if dialog.page == AnalysisPage::NeExports {
-            self.ne_export_key(dialog, key);
+        if matches!(
+            dialog.page,
+            AnalysisPage::NeExports | AnalysisPage::LinearExports
+        ) {
+            self.legacy_export_key(dialog, key);
             return;
         }
         let is_pe = self.editor.executable().is_some_and(pe_header::is_pe);
@@ -933,7 +938,6 @@ impl<S: ByteSource> Ui<S> {
                         AnalysisPage::LinearFlags
                             | AnalysisPage::LinearObjects
                             | AnalysisPage::LinearImports
-                            | AnalysisPage::LinearExports
                     ))
             {
                 dialog.page = AnalysisPage::Overview;
@@ -1351,8 +1355,8 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn ne_export_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
-        let Some(list) = &mut dialog.ne_exports else {
+    fn legacy_export_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
+        let Some(list) = &mut dialog.legacy_exports else {
             return;
         };
         let image = self.editor.executable();
@@ -1365,16 +1369,41 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.page = AnalysisPage::Overview;
-            dialog.ne_exports = None;
+            dialog.legacy_exports = None;
         } else if let Some(image) = current {
-            if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+            let linear = dialog.page == AnalysisPage::LinearExports;
+            let enter = key.code == KeyCode::Enter && key.modifiers.is_empty();
+            let raw = linear
+                && matches!(key.code, KeyCode::Char('r' | 'R'))
+                && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
+            let logical = linear
+                && matches!(key.code, KeyCode::Char('d' | 'D'))
+                && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
+            if enter || raw || logical {
                 if let Some(selection) = list.selection(image) {
-                    match self.dispatch_checked(Command::GotoStructureInCode(selection)) {
+                    if logical
+                        || (linear
+                            && enter
+                            && image.logical_target(selection.index).is_some()
+                            && image.records[selection.index].target.is_none())
+                    {
+                        let source = logical
+                            && (key.code == KeyCode::Char('D')
+                                || key.modifiers.contains(KeyModifiers::SHIFT));
+                        self.open_logical_section(dialog, source);
+                        return;
+                    }
+                    let action = if raw {
+                        Command::GotoStructureRecord(selection)
+                    } else {
+                        Command::GotoStructureInCode(selection)
+                    };
+                    match self.dispatch_checked(action) {
                         Ok(_) => return,
                         Err(error) => self.notice(error.to_string()),
                     }
                 }
-            } else if let Some(action) = modal_keys::action(NE_EXPORT_BINDINGS, key) {
+            } else if let Some(action) = modal_keys::action(LEGACY_EXPORT_BINDINGS, key) {
                 if let Ok(action) = action {
                     self.run_analysis_binding(&mut dialog, action);
                 }
@@ -1426,6 +1455,7 @@ impl<S: ByteSource> Ui<S> {
                 | AnalysisPage::LinearFlags
                 | AnalysisPage::LinearObjects
                 | AnalysisPage::LinearImports
+                | AnalysisPage::LinearExports
         ) && let Some(image) = self
             .editor
             .executable()
@@ -1435,6 +1465,13 @@ impl<S: ByteSource> Ui<S> {
             linear_header::render(frame, area, image, selected, self.editor.cursor());
             match dialog.page {
                 AnalysisPage::LinearFlags => linear_header::render_flags(frame, area, image),
+                AnalysisPage::LinearExports => {
+                    if let Some(list) = &dialog.legacy_exports
+                        && list.is_current(image)
+                    {
+                        list.render(frame, area, image, false);
+                    }
+                }
                 AnalysisPage::LinearImports => render_legacy_name_list(
                     frame,
                     area,
@@ -1452,7 +1489,7 @@ impl<S: ByteSource> Ui<S> {
         if dialog.page == AnalysisPage::NeExports {
             if let Some(image) = self.editor.executable()
                 && let Some(ne) = image.ne
-                && let Some(list) = &dialog.ne_exports
+                && let Some(list) = &dialog.legacy_exports
                 && list.is_current(image)
             {
                 ne_header::render(frame, area, image, ne, None, self.editor.cursor());

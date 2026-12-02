@@ -371,7 +371,7 @@ pub enum ImageSignature {
     },
 }
 
-pub use linear::{LinearImportModule, LinearObject};
+pub use linear::{LinearExport, LinearForwarder, LinearImportModule, LinearObject};
 
 /// Owned metadata for one document generation and one selected image.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -392,6 +392,7 @@ pub struct Executable {
     ne_exports: Vec<NeExport>,
     pub netware: Option<NetWareHeader>,
     linear_objects: Vec<LinearObject>,
+    linear_exports: Vec<LinearExport>,
     linear_import_modules: Vec<LinearImportModule>,
     linear_pages: linear::PageMap,
     pub slice: FileRange,
@@ -469,6 +470,7 @@ impl Executable {
             ne_exports: Vec::new(),
             netware: None,
             linear_objects: Vec::new(),
+            linear_exports: Vec::new(),
             linear_import_modules: Vec::new(),
             linear_pages: linear::PageMap::default(),
             slice,
@@ -510,6 +512,11 @@ impl Executable {
     /// Object-table order in a checked LE or LX image.
     pub fn linear_objects(&self) -> &[LinearObject] {
         &self.linear_objects
+    }
+
+    /// Legacy LE/LX export-list rows in ordinal order.
+    pub fn linear_exports(&self) -> &[LinearExport] {
+        &self.linear_exports
     }
 
     /// Referenced LE/LX module names in import-table order.

@@ -1364,8 +1364,13 @@ checked stored entry. **F7 Import** shows the imported module names above
 the summary. Up and Down select a module. Enter or Esc returns to the
 summary, and **R** follows the exact name record in the file. F7 leaves
 the summary unchanged when there are no modules. **F9 Export** opens the
-matching entry and name records. **H** shows numeric header fields and
-**T** shows all structure records, including imported procedures and fixups.
+export list. **F2 byOrd**, **F3 byOffs**, and **F4 byName** reorder the rows
+without changing the selected entry. **F9 Filter** accepts an ASCII
+wildcard mask. Enter opens a checked local target in Decode or opens
+packed bytes read-only. **R** follows the exact entry-table record. An
+unresolved forwarder preserves the cursor and the selected row. **H**
+shows numeric fields and **T** shows all structure records, including
+name aliases, imported procedures, and fixups.
 
 For LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
 target. The read-only view opens the row containing the selected decoded

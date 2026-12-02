@@ -1031,9 +1031,110 @@ fn linear_structure_browser_follows_separate_map_and_page_bytes() {
         key(&mut ui, KeyCode::Esc);
         key(&mut ui, KeyCode::F(9));
         let exports = screen(&mut ui, 100, 28);
-        assert!(exports.contains(&format!("{format}.Entry[1]")));
+        assert!(exports.contains("1r .00001410 Run"));
+        assert!(exports.contains("3  .00220001"));
         assert!(!exports.contains(&format!("{format}.ImportModule[1]")));
     }
+}
+
+#[test]
+fn linear_exports_sort_filter_and_follow_only_checked_entries() {
+    for lx in [false, true] {
+        let original = linear::with_tables(lx);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        let summary = screen(&mut ui, 80, 25);
+        key(&mut ui, KeyCode::F(9));
+        let first = screen(&mut ui, 80, 25);
+        assert!(first.lines().nth(4).unwrap().contains("1r .00001410 Run"));
+        assert!(first.lines().nth(5).unwrap().contains("3  .00220001"));
+        assert!(first.contains("9Filter"));
+        assert!(!first.contains("Extra"));
+
+        key(&mut ui, KeyCode::F(4));
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(6, 3)].symbol(), "╔");
+            assert_eq!(cells[(width - 7, height - 4)].symbol(), "╝");
+            assert_eq!(cells[(8, 5)].bg, Color::Black);
+            assert_eq!(cells[(12, 4)].symbol(), "3");
+        }
+        key(&mut ui, KeyCode::F(3));
+        assert!(
+            screen(&mut ui, 80, 25)
+                .lines()
+                .nth(4)
+                .unwrap()
+                .contains("Run")
+        );
+
+        key(&mut ui, KeyCode::F(9));
+        assert!(screen(&mut ui, 80, 25).contains("Enter filter"));
+        type_text(&mut ui, "r*");
+        key(&mut ui, KeyCode::Enter);
+        let filtered = screen(&mut ui, 80, 25);
+        assert!(filtered.contains("Run"));
+        assert!(!filtered.contains(".00220001"));
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("other");
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 80, 25), filtered);
+
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 80, 25), summary);
+        key(&mut ui, KeyCode::F(9));
+        key(&mut ui, KeyCode::Down);
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.message.contains("no file-backed target"));
+        assert!(ui.dialog.is_some());
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        key(&mut ui, KeyCode::Char('r'));
+        assert!(ui.dialog.is_none());
+        assert_eq!(
+            ui.editor.cursor(),
+            FileOffset::new((linear::ENTRY_TABLE + 15) as u64)
+        );
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(9));
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(linear::ENTRY as u64));
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(9));
+        assert!(screen(&mut ui, 80, 25).contains("1r .00001410 Run"));
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn linear_exports_open_packed_entries_read_only_and_restore_selection() {
+    let original = linear::lx_packed(true);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+    let exports = screen(&mut ui, 80, 25);
+    for enter_or_decode in [KeyCode::Enter, KeyCode::Char('d')] {
+        key(&mut ui, enter_or_decode);
+        for _ in 0..4 {
+            if ui.logical_section_decoding().is_none() {
+                break;
+            }
+            ui.advance_logical_section();
+        }
+        let view = screen(&mut ui, 80, 25);
+        assert!(view.contains("LX logical page (read-only)"));
+        assert!(view.contains("L +00000010  C3 90 90 90"));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 80, 25), exports);
+    }
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), original);
 }
 
 #[test]
