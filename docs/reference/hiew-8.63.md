@@ -1468,11 +1468,26 @@ summary and object-table panel states. Escape restores the summary. Enter
 follows the selected object. Reopening from a mapped byte selects its object.
 The title address domain and wide function-key bar still differ.
 Further Windows observations at both sizes show F2 Flags opening a gray
-64×16 panel with a blank command bar. Escape restores the linear summary.
-F8 OldHdr replaces the summary with the 44×16 DOS panel, whose footer
-offers F8 NewHdr. Escape returns to Hex. F10 EntDDB leaves the screen
-unchanged on the tested LE and LX fixtures, which contain no device
-descriptor block.
+64×16 panel with empty function labels. Enter or Escape restores the linear
+summary. F8 OldHdr replaces the summary with the 44×16 DOS panel. F8 NewHdr
+restores the newer header, and Escape from OldHdr returns to Hex. The DOS
+panel shows the entry offset and offers NewExe as a separate jump.
+F10 EntDDB leaves the screen unchanged on the tested ordinary LE and LX
+fixtures.
+
+A Windows x64 ConPTY comparison against hiewbie `b3c5431` matched all
+29,152 panel glyph and color cells in 26 states. This includes four
+nonzero flag variants, the DOS stub, and returns to the summary. Padding
+and shadows matched in the eight baseline Flags and OldHdr frames.
+The compact footer glyphs matched in those panels. Slot-number colors
+and the inactive Edit styling differ, and the wide footer distributes its
+slots differently. Two native macOS ARM64 PTY cases verified the panel
+transitions, NewExe's checked jump, original bytes and modification time,
+and terminal cleanup. A second Windows x64 comparison against `2f2d8b0`
+matched 13,920 panel cells in 12 states on synthetic LE and LX files with
+device flags and optional exports. F10 left the entire screen unchanged in
+both programs for all six inputs. These fixtures leave successful descriptor
+navigation unverified.
 [Windows LE/LX observations](../evidence/hiew-8.63-windows-linear-headers.json).
 
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2

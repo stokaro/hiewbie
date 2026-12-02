@@ -479,9 +479,9 @@ time and restored the terminal. The native CLI regression edits one byte
 in the packed stream, saves, and confirms that reopening changes the
 decoded target from `14h` to `15h` while preserving all other file bytes.
 
-LE packed variants retain their page-table records. EntDDB leaves ordinary
-modules in the summary. Device-descriptor navigation and LE packed variants
-remain open under
+LE packed variants retain their page-table records. EntDDB leaves the
+summary visible in the measured ordinary and synthetic driver cases.
+Successful device-descriptor navigation and LE packed variants remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).

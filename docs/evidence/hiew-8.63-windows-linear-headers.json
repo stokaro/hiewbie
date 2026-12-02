@@ -347,5 +347,183 @@
         "entddb_changed_cells": 0
       }
     ]
+  },
+  "auxiliary_comparison": {
+    "commit": "b3c54318fcfcfc0bf79246804fa184ad84b680fa",
+    "candidate": "x86_64-pc-windows-msvc in the same Windows x64 ConPTY harness",
+    "fixtures": {
+      "base": "tests/fixtures/linear_images.rs, with_tables(false) and with_tables(true)",
+      "changes_relative_to_linear_header": {
+        "all_nonzero": "Version at 0x0C = 0x17000329, fixup checksum at 0x34 = 0x1234, loader checksum at 0x3C = 0x4321, per-page checksum offset at 0x7C = 0xC0, nonresident name checksum at 0x90 = 0x2639",
+        "variants": [
+          {
+            "format": "LE",
+            "cpu": 3,
+            "target_os": 2,
+            "module_flags": "4000A33C"
+          },
+          {
+            "format": "LX",
+            "cpu": 1,
+            "target_os": 3,
+            "module_flags": "00028200"
+          },
+          {
+            "format": "LE",
+            "cpu": 2,
+            "target_os": 4,
+            "module_flags": "00020100"
+          },
+          {
+            "format": "LX",
+            "cpu": 2,
+            "target_os": 5,
+            "module_flags": "00030000"
+          }
+        ]
+      }
+    },
+    "comparison": [
+      {
+        "panel": "flags",
+        "frames": 4,
+        "cells": 4096
+      },
+      {
+        "panel": "escape_to_summary",
+        "frames": 4,
+        "cells": 5184
+      },
+      {
+        "panel": "old_dos",
+        "frames": 4,
+        "cells": 2816
+      },
+      {
+        "panel": "entddb_noop",
+        "frames": 4,
+        "cells": 5184
+      },
+      {
+        "panel": "set_flags",
+        "frames": 4,
+        "cells": 4096
+      },
+      {
+        "panel": "enter_to_summary",
+        "frames": 4,
+        "cells": 5184
+      },
+      {
+        "panel": "new_header",
+        "frames": 2,
+        "cells": 2592
+      }
+    ],
+    "compared_frames": 26,
+    "panel_cells": 29152,
+    "panel_glyph_differences": 0,
+    "panel_color_differences": 0,
+    "baseline_outer_padding_and_shadow_cells": 2208,
+    "baseline_outer_padding_and_shadow_differences": 0,
+    "entddb_whole_screen_changed_cells": [
+      {
+        "fixture": "le-entddb-80x25",
+        "reference": 0,
+        "candidate": 0
+      },
+      {
+        "fixture": "le-entddb-100x35",
+        "reference": 0,
+        "candidate": 0
+      },
+      {
+        "fixture": "lx-entddb-80x25",
+        "reference": 0,
+        "candidate": 0
+      },
+      {
+        "fixture": "lx-entddb-100x35",
+        "reference": 0,
+        "candidate": 0
+      }
+    ],
+    "scope": "Both terminal sizes use the baseline fixtures. Nonzero flags use 80 by 25, and NewHdr uses 100 by 35. The panel total includes the double borders. Surrounding padding and shadow cells are counted separately for the eight baseline Flags and OldHdr frames. The document title, native caret shape, and hardware font are outside the comparison. At 80 columns, Flags and OldHdr footer glyphs match, and slot-number colors and the unavailable Edit styling differ. At 100 columns the candidate distributes slots across the width. EntDDB comparisons cover ordinary modules only."
+  },
+  "device_flag_comparison": {
+    "commit": "2f2d8b02deb4a4f4e5f6a690f1c6a6a2ab715bde",
+    "candidate": "x86_64-pc-windows-msvc in the same Windows x64 ConPTY harness",
+    "size": [
+      80,
+      25
+    ],
+    "keys": [
+      "Enter",
+      "F8",
+      "F2",
+      "Esc",
+      "F10"
+    ],
+    "fixture": "Use with_tables(false) for LE and with_tables(true) for LX. Set the module flags, device ID 0x1234, and DDK version 0x030A. Move export ordinal 1 to object-relative offset 0x20, and place a synthetic 64-byte descriptor at file offset 0x1420 with DDK version 0x030A, device ID 0x1234, major version 1, and name TESTDRV. The missing-export fixture has an empty entry table.",
+    "cases": [
+      {
+        "case": "static",
+        "format": "LE",
+        "module_flags": "00028000",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "dynamic",
+        "format": "LE",
+        "module_flags": "00038000",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "legacy",
+        "format": "LE",
+        "module_flags": "00008020",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "plain",
+        "format": "LE",
+        "module_flags": "00000000",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "missing",
+        "format": "LE",
+        "module_flags": "00028000",
+        "has_first_export": false,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "lx-vdd",
+        "format": "LX",
+        "module_flags": "00028000",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      }
+    ],
+    "compared_frames": 12,
+    "panel_cells": 13920,
+    "panel_differences": 0,
+    "scope": "The synthetic fixtures establish the Flags labels and the absence of an EntDDB effect for these inputs. Successful descriptor navigation on a linker-produced driver remains unverified."
   }
 }
