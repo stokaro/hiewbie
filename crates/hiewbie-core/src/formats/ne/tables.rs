@@ -100,7 +100,7 @@ pub(super) fn inspect(
     metadata_end: u64,
 ) -> Result<(), FormatError> {
     let target_os = header.get(0x36).copied().unwrap_or(0);
-    let early = header[2] == 4 && target_os == 0;
+    let early = (1..=4).contains(&header[2]) && target_os == 0;
     if !early && !matches!(target_os, 1 | 2) {
         return reader.note(
             image,

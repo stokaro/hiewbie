@@ -844,8 +844,14 @@ fn ne_flags_and_module_panels_return_to_the_summary() {
 #[test]
 fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
     for (width, height) in [(80, 25), (100, 35)] {
-        for table in [0x34, 0x36, 0x40] {
-            let original = ne::with_link4(table, false);
+        for (table, original) in [
+            (0x30, ne::with_link3(0x30)),
+            (0x32, ne::with_link3(0x32)),
+            (0x34, ne::with_link3(0x34)),
+            (0x34, ne::with_link4(0x34, false)),
+            (0x36, ne::with_link4(0x36, false)),
+            (0x40, ne::with_link4(0x40, false)),
+        ] {
             let mut ui = ui(&original);
             ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
             key(&mut ui, KeyCode::F(8));
@@ -857,6 +863,8 @@ fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
                 "(0000)        (0)"
             };
             assert!(summary.contains(target_os), "{summary}");
+            assert_eq!(summary.contains("9 def."), table < 0x34);
+            assert!(summary.contains("Segment alignment shift"), "{summary}");
             assert!(summary.contains(&format!("{table:04X}/{:08X}", ne::HEADER + table)));
             key(&mut ui, KeyCode::F(2));
             let flags = screen(&mut ui, width, height);

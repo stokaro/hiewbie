@@ -880,6 +880,33 @@ fn compact_ne_cli_preserves_segment_descriptors_on_save() {
 }
 
 #[test]
+fn short_ne_cli_preserves_padding_and_segment_descriptors_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("link3.exe");
+    let mut original = ne::with_link3(0x32);
+    original[ne::HEADER + 0x30..ne::HEADER + 0x32].copy_from_slice(&[0x5a, 0xa5]);
+    fs::write(&path, &original).unwrap();
+    let headers = text(invoke(&path, &["--headers"]));
+    for absent in ["SectorShift", "MovableEntryCount", "TargetOS"] {
+        assert!(!headers.contains(absent), "{headers}");
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "ModuleRef #1 KERNEL",
+        "Record: FO 00000000000000B2+8",
+        "Target: FO 0000000000000402+1",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0x400), &[0x7f]).unwrap();
+    save_document(&mut document).unwrap();
+    original[0x400] = 0x7f;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(text(invoke(&path, &["--structures"])), structures);
+}
+
+#[test]
 fn ne_cli_retains_fixup_provenance_after_an_exact_chain_byte_edit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ne-fixups.exe");

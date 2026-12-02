@@ -172,6 +172,25 @@ pub fn with_link4(segment_offset: usize, resources: bool) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Some fixture consumers only inspect later NE headers.
+pub fn with_link3(segment_offset: usize) -> Vec<u8> {
+    let mut bytes = with_link4(segment_offset, false);
+    bytes[HEADER + 2] = 3;
+    if segment_offset < 0x34 {
+        let segments = HEADER + segment_offset;
+        bytes[HEADER + 0x30..segments].fill(0);
+        bytes.resize(0x610, 0);
+        bytes.copy_within(DATA..DATA + 0x10, 0x400);
+        bytes[0x600] = 0x58;
+        bytes[DATA..ITERATED + 0x10].fill(0);
+        for (ordinal, sector) in [(0, 1), (1, 2), (3, 3)] {
+            put16(&mut bytes, segments + ordinal * 8, sector);
+        }
+        put16(&mut bytes, segments + 3 * 8 + 4, 1);
+    }
+    bytes
+}
+
 #[allow(dead_code)] // Some fixture consumers only inspect loader and resource tables.
 pub fn with_os_fixups() -> Vec<u8> {
     let mut bytes = ne();

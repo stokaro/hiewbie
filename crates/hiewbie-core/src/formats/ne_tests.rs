@@ -74,6 +74,61 @@ fn linker4_ne_bounds_the_fixed_header_and_keeps_loader_tables() {
 }
 
 #[test]
+fn linker3_ne_uses_only_recorded_header_fields_to_map_segments() {
+    for (table, header_len) in [(0x30, 0x30), (0x32, 0x30), (0x34, 0x34), (0x40, 0x40)] {
+        let image = inspect_bytes(fixtures::with_link3(table));
+        let header = image.ne.unwrap();
+        assert_eq!(header.header, range(HEADER, header_len));
+        assert_eq!(header.segment_table, Some(range(HEADER + table, 32)));
+        assert_eq!(image.entry, Some(address(1, 4)));
+        assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+        assert_eq!(image.ne_modules(), ["KERNEL"]);
+        assert!(
+            image
+                .ne_exports()
+                .iter()
+                .any(|export| export.name == "Movable")
+        );
+        for name in ["NE.MovableEntryCount", "NE.SectorShift"] {
+            assert_eq!(
+                image.fields.iter().any(|field| field.name == name),
+                header_len >= 0x34
+            );
+        }
+        let (data, fourth) = if header_len == 0x30 {
+            (0x400, 0x600)
+        } else {
+            (DATA, fixtures::ITERATED)
+        };
+        assert_eq!(image.va_to_file(address(2, 2)), Ok(offset(data + 2)));
+        assert_eq!(image.ne_segments[2].stored(), None);
+        assert_eq!(image.ne_segments[3].stored(), Some(range(fourth, 0x10)));
+        assert!(image.records.iter().any(|record| {
+            record.name == "Entry #4" && record.target == Some(range(data + 2, 1))
+        }));
+    }
+}
+
+#[test]
+fn short_ne_header_keeps_dos_fallback_when_segment_storage_is_invalid() {
+    let mut bytes = fixtures::with_link3(0x30);
+    put16(&mut bytes, HEADER + 0x30 + 8, 1);
+    let image = inspect_bytes(bytes);
+    assert_eq!(image.format, BinaryFormat::Mz);
+    assert!(image.ne.is_none());
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("segments overlap"))
+    );
+
+    let mut bytes = fixtures::with_link3(0x32);
+    bytes.truncate(HEADER + 0x32 + 31);
+    assert_eq!(inspect_bytes(bytes).format, BinaryFormat::Mz);
+}
+
+#[test]
 fn malformed_or_unidentified_linker4_ne_keeps_raw_data_and_checked_mappings() {
     for (major, table) in [(4, 0x32), (5, 0x34)] {
         let mut bytes = fixtures::with_link4(0x34, false);

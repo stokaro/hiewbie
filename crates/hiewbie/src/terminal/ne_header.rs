@@ -92,13 +92,17 @@ pub(super) fn render(
         .map_or_else(|| "--".into(), |value| format!("{value:02X}"));
     let resources = optional_field(image, "ResourceCount")
         .map_or_else(|| "--".into(), |value| value.to_string());
+    let alignment = optional_field(image, "SectorShift")
+        .map_or_else(|| "9 def.".into(), |shift| shift.to_string());
+    let movable = optional_field(image, "MovableEntryCount")
+        .map_or_else(|| "--".into(), |count| count.to_string());
     let rows = [
         [
             ("Count of file segments", decimal("SegmentCount")),
             ("OS type", os),
         ],
         [
-            ("Segment alignment shift", decimal("SectorShift")),
+            ("Segment alignment shift", alignment),
             (
                 "Linker version",
                 format!("{}.{:02}", fields("LinkerMajor"), fields("LinkerMinor")),
@@ -127,7 +131,7 @@ pub(super) fn render(
         ],
         [
             ("Stack allocation", word("InitialStackSize")),
-            ("Count of moveable entries", decimal("MovableEntryCount")),
+            ("Count of moveable entries", movable),
         ],
         [
             ("Segment table", table("SegmentTableOffset")),

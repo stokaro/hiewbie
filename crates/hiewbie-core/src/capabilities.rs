@@ -815,7 +815,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "NE header fields, segment navigation, and x86-16 near branches. Win16 and OS/2 expose entry bundles, export names, module references, resource ranges, and checked stored-segment fixups.",
             "Checked iterated segments have a read-only expanded view. Win16 version A0 self-loader records expose raw slots and relocation-backed local procedure targets.",
-            "Compact LINK 4 headers retain the checked common tables. Six Win16 OS fixup subtypes expose their source sites. External and kernel-supplied destinations remain unresolved. Earlier headers, other OS fixups, and private loader algorithms remain open.",
+            "Compact early NE headers retain the checked common tables and use the conventional 512-byte alignment when the field is absent. Six Win16 OS fixup subtypes expose their source sites. External and kernel-supplied destinations remain unresolved. Other header and OS fixup variants and private loader algorithms remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/ne_tests.rs",

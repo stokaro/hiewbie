@@ -13,7 +13,8 @@ pub(super) mod iterated;
 mod tables;
 
 const HEADER_SIZE: usize = 64;
-const LINK4_HEADER_SIZE: usize = 0x34;
+const EARLY_HEADER_SIZE: usize = 0x30;
+const ALIGNED_HEADER_SIZE: usize = 0x34;
 const SEGMENT_SIZE: usize = 8;
 const MAX_SECTOR_SHIFT: u16 = (u64::BITS - u16::BITS) as u16;
 const SEGMENT_DATA: u16 = 0x0001;
@@ -114,27 +115,31 @@ pub(super) fn parse<S: ByteSource>(
     offset: u64,
 ) -> Result<Executable, FormatError> {
     let mut bytes = [0; HEADER_SIZE];
-    reader.read_into(offset, &mut bytes[..LINK4_HEADER_SIZE])?;
+    reader.read_into(offset, &mut bytes[..EARLY_HEADER_SIZE])?;
     let count = usize::from(u16_at(&bytes, 0x1c, Endian::Little));
     let table_offset = usize::from(u16_at(&bytes, 0x22, Endian::Little));
-    // Linker 4 images can place the segment descriptors immediately after
-    // the alignment word, with optional padding before the table.
-    let header_size = if bytes[2] == 4
-        && count != 0
-        && (LINK4_HEADER_SIZE..HEADER_SIZE).contains(&table_offset)
-    {
-        LINK4_HEADER_SIZE
-    } else {
-        reader.read_into(
-            offset + LINK4_HEADER_SIZE as u64,
-            &mut bytes[LINK4_HEADER_SIZE..],
-        )?;
-        HEADER_SIZE
+    // Early linkers can put the segment table directly after the short
+    // header. Padding must not become an optional header field.
+    let header_size = match (bytes[2], table_offset) {
+        (1..=3, EARLY_HEADER_SIZE..ALIGNED_HEADER_SIZE) if count != 0 => EARLY_HEADER_SIZE,
+        (1..=4, ALIGNED_HEADER_SIZE..HEADER_SIZE) if count != 0 => ALIGNED_HEADER_SIZE,
+        _ => HEADER_SIZE,
     };
+    if header_size > EARLY_HEADER_SIZE {
+        reader.read_into(
+            offset + EARLY_HEADER_SIZE as u64,
+            &mut bytes[EARLY_HEADER_SIZE..header_size],
+        )?;
+    }
     let bytes = &bytes[..header_size];
     let word = |at| u16_at(bytes, at, Endian::Little);
     let table = offset + table_offset as u64;
-    let shift = match word(0x32) {
+    let recorded_shift = if header_size >= ALIGNED_HEADER_SIZE {
+        word(0x32)
+    } else {
+        0
+    };
+    let shift = match recorded_shift {
         0 => 9,
         shift @ 1..=MAX_SECTOR_SHIFT => shift,
         _ => {
@@ -196,6 +201,9 @@ pub(super) fn parse<S: ByteSource>(
         (0x30, "MovableEntryCount"),
         (0x32, "SectorShift"),
     ] {
+        if at >= header_size {
+            continue;
+        }
         reader.field(
             &mut result,
             format!("NE.{name}"),
