@@ -49,7 +49,9 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | F16C and FMA4 | `vcvtph2ps`, `vcvtps2ph`, `vfmaddps` | 16/32/64 | In 32/64 the tested 128- and 256-bit forms stop at the opcode with `#UD`. Portable Decode accepts the full encodings. |
 | Intel SHA extensions | All four SHA-1 and three SHA-256 mnemonics, with register and memory forms | 16/32/64 | HIEW stops before ModR/M. Plain forms show `#UD` and the LOCK forms show `#UD(lock)`. Portable Decode accepts the full architectural encodings. |
 | Transactional instructions | XABORT, XBEGIN, XEND, XTEST and neighboring immediate MOV selectors | 16/32/64 | HIEW rejects the transactional encodings. Portable Decode consumes the whole instruction and reports the XBEGIN abort target. |
-| XOP, ADX, FSGSBASE, PKU | `vpcmov`, `adcx`, `rdfsbase`, `rdpkru` | Applicable 32/64 cases | The tested forms stop at different boundaries. See the 32/64-bit Windows evidence for exact byte spans. |
+| XOP | Vector selection, comparison, rotation, shift and multiply, plus immediate BEXTR | 16/32/64 boundary probes and 32/64 portable cases | HIEW interprets the sampled bytes through the legacy POP selector. Reserved selectors stop at the selector byte. |
+| ADX and neighboring `0F 38 F6` encodings | ADCX, ADOX, WRSSD and prefix variants | 16/32/64 boundary probes and 32/64 portable cases | HIEW stops before ModR/M and reports active LOCK on the opcode row. |
+| FSGSBASE and PKU | All four base-register forms, RDPKRU and WRPKRU, plus adjacent selectors | 16/32/64 boundary probes and applicable portable cases | HIEW rejects the sampled register forms after ModR/M. Legacy `0F AE` memory forms retain their own operand boundaries. |
 | AVX-512F | masked and zeroing `vaddps` | 32/64 | HIEW displays `62 #UD(mod)` in 32-bit mode and `62 #UD(64)` in 64-bit mode. The portable adapter decodes the full EVEX instruction. |
 | Scalar extensions | `lzcnt`, `rdseed`, `movbe`, `clflushopt` | 32/64 | LZCNT, RDSEED, and MOVBE decoded. CLFLUSHOPT displays as CLFLUSH. |
 
@@ -155,6 +157,26 @@ HIEW rejects XABORT and XBEGIN through the C6 and C7 groups, and rejects
 XEND and XTEST through the 0F 01 group. Portable tests exercise all four
 instructions and check the architectural XBEGIN relative abort target.
 [Intel instruction reference](https://cdrdv2-public.intel.com/929356/334569-093-sdm-vol-2d.pdf#page=37)
+
+### XOP, ADX, FSGSBASE, and PKU boundaries
+
+The [extension corpus](../tests/fixtures/x86-extension-boundaries-hiew-8.63.tsv)
+records 519 rows across 16-, 32-, and 64-bit Decode on the licensed Windows
+x64 console. It separates XOP maps 8, 9, and A from the adjacent POP encodings
+and checks register, memory, and reserved selector forms. Independently
+assembled operands use LLVM MC 23.1.6. The portable tests check legal examples,
+the exact encoded spans, and truncated tails.
+
+The HIEW profile stops at `0F 38 F6` before decoding the operand. The
+prefixed `0F AE` memory cases retain segment and address-size prefixes and
+any final REX. The sampled prefixed XSAVE and XRSTOR forms consume the
+complete memory operand and report `#UD()`. Code and aligned F6 share
+these boundaries. The bytewise scan can report a branch beginning inside
+an operand, as shown by a displacement that contains short-branch bytes.
+In 64-bit Decode, a REX followed by another prefix terminates the sampled
+row at that second prefix. Portable Decode keeps the architecture's decoding.
+[AMD64 instruction encoding](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24594.pdf#page=73) ·
+[Intel instruction reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)
 
 ### System instruction selectors
 

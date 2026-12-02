@@ -5,25 +5,44 @@ use iced_x86::{
     Mnemonic, OpKind, Register,
 };
 
-use super::{DecodeMode, InstructionProfile, MAX_INSTRUCTION_BYTES, opcode_start};
+use super::{DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, opcode_start};
 
-pub(super) fn rejected_row(
+pub(super) fn fixed_row(
     bytes: &[u8],
     profile: InstructionProfile,
-) -> Option<(usize, &'static str)> {
+) -> Option<(usize, &'static str, DecodeStatus)> {
     if !profile.hiew_x86 {
         return None;
     }
     let bytes = &bytes[..bytes.len().min(MAX_INSTRUCTION_BYTES)];
     let long = profile.mode == DecodeMode::X86_64;
-    let start = opcode_start(bytes, profile.mode)?;
+    let start = opcode_start(bytes, profile.mode).unwrap_or(bytes.len());
     let (prefixes, opcode) = bytes.split_at(start);
+    if long
+        && let Some(rex) = prefixes.iter().position(|byte| matches!(byte, 0x40..=0x4f))
+        && let Some(&next) = prefixes.get(rex + 1)
+    {
+        // A REX byte followed by another prefix terminates the observed row.
+        // The second prefix itself is the displayed opcode.
+        let (text, status) = match next {
+            0x26 | 0x2e | 0x36 | 0x3e | 0x40..=0x4f | 0x64 | 0x65 => {
+                ("#UD(64)", DecodeStatus::InvalidEncoding)
+            }
+            _ if active_lock(&prefixes[..rex]) => ("#UD(lock)", DecodeStatus::InvalidEncoding),
+            0xf0 => ("lock", DecodeStatus::Decoded),
+            0xf2 => ("repne", DecodeStatus::Decoded),
+            0xf3 => ("repe", DecodeStatus::Decoded),
+            _ => ("#UD", DecodeStatus::InvalidEncoding),
+        };
+        return Some((rex + 2, text, status));
+    }
+    let &first = opcode.first()?;
     let legacy_mod_error = matches!(opcode, [0x62, 0xc0..=0xff, ..])
         || (profile.mode == DecodeMode::X86_16 && matches!(opcode, [0xc4 | 0xc5, 0xc0..=0xff, ..]));
 
     let (length, reason) = if long
         && matches!(
-            opcode[0],
+            first,
             0x06 | 0x07 | 0x0e | 0x16 | 0x17 | 0x1e | 0x1f | 0x60 | 0x61 | 0x62 | 0xce | 0xd4
         ) {
         // The observed legacy rows keep prefixes and stop at the opcode,
@@ -52,7 +71,7 @@ pub(super) fn rejected_row(
             })
             .or_else(|| lock_rejection(opcode, prefixes, profile.mode))?
     };
-    Some((start + length, reason))
+    Some((start + length, reason, DecodeStatus::InvalidEncoding))
 }
 
 pub(super) fn reserved_3dnow(
@@ -166,22 +185,72 @@ fn active_lock(prefixes: &[u8]) -> bool {
     prefixes.iter().rfind(|&&byte| lock_or_rep(byte)) == Some(&0xf0)
 }
 
-pub(super) fn normalized_bytes<'a>(
+pub(super) fn decoder_bytes<'a>(
     bytes: &'a [u8],
     profile: InstructionProfile,
     scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
-) -> (&'a [u8], bool, usize) {
-    if !profile.hiew_x86
-        || !bytes
-            .iter()
-            .any(|byte| matches!(byte, 0xc4 | 0xc5 | 0xc7 | 0xf0))
+) -> (&'a [u8], PrefixOverride) {
+    if !profile.hiew_x86 {
+        return (bytes, PrefixOverride::default());
+    }
+    if let Some(waiting_code) = waiting_code(bytes, profile.mode) {
+        return (
+            &bytes[1..],
+            PrefixOverride {
+                ignored: 1,
+                waiting_code: Some(waiting_code),
+                ..PrefixOverride::default()
+            },
+        );
+    }
+    if !bytes
+        .iter()
+        .any(|byte| matches!(byte, 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0))
     {
-        return (bytes, false, 0);
+        return (bytes, PrefixOverride::default());
     }
     let Some(start) = opcode_start(bytes, profile.mode) else {
-        return (bytes, false, 0);
+        return (bytes, PrefixOverride::default());
     };
     let (prefixes, opcode) = bytes.split_at(start);
+    if let [0x0f, 0xae, modrm, ..] = opcode {
+        if *modrm >= 0xe8
+            && prefixes
+                .iter()
+                .all(|prefix| matches!(prefix, 0x66 | 0xf2 | 0xf3))
+        {
+            // The original bytes retain their prefixes and display the legacy fence.
+            return (
+                opcode,
+                PrefixOverride {
+                    ignored: start,
+                    ..PrefixOverride::default()
+                },
+            );
+        }
+        if *modrm < 0xc0 {
+            let selector = (modrm >> 3) & 7;
+            if selector != 6
+                && prefixes
+                    .iter()
+                    .any(|byte| matches!(byte, 0x66 | 0xf2 | 0xf3))
+            {
+                // Keep the legacy address layout. XSAVE and XRSTOR consume
+                // the complete operand before reporting the prefix error.
+                let (bytes, ignored) = compact_prefixes(bytes, start, scratch, |_, byte| {
+                    byte != 0x66 && !lock_or_rep(byte)
+                });
+                return (
+                    bytes,
+                    PrefixOverride {
+                        ignored,
+                        rejection: matches!(selector, 4 | 5).then_some("#UD()"),
+                        ..PrefixOverride::default()
+                    },
+                );
+            }
+        }
+    }
     if let [0x0f, 0xc7, modrm, ..] = opcode
         && let Ok(rule) = group_nine_prefixes(prefixes, *modrm)
     {
@@ -198,25 +267,22 @@ pub(super) fn normalized_bytes<'a>(
             true
         };
         if prefixes.iter().enumerate().all(|(i, &b)| keep(i, b)) {
-            return (bytes, false, 0);
+            return (bytes, PrefixOverride::default());
         }
-        // Compact the effective prefixes against the opcode. Decode at the
-        // shifted IP so the original length and RIP-relative target survive.
-        scratch[start..bytes.len()].copy_from_slice(opcode);
-        let mut ignored = start;
-        for (index, &byte) in prefixes.iter().enumerate().rev() {
-            if keep(index, byte) {
-                ignored -= 1;
-                scratch[ignored] = byte;
-            }
-        }
-        return (&scratch[ignored..bytes.len()], false, ignored);
+        let (bytes, ignored) = compact_prefixes(bytes, start, scratch, keep);
+        return (
+            bytes,
+            PrefixOverride {
+                ignored,
+                ..PrefixOverride::default()
+            },
+        );
     }
     if let [0x0f, 0xc5, modrm @ 0..=0xbf, ..] = opcode {
         // The older PEXTRW opcode uses a register even for a memory ModR/M.
         scratch[..bytes.len()].copy_from_slice(bytes);
         scratch[start + 2] = modrm | 0xc0;
-        return (&scratch[..bytes.len()], false, 0);
+        return (&scratch[..bytes.len()], PrefixOverride::default());
     }
     if profile.mode != DecodeMode::X86_16
         && let Some((index, replacement)) =
@@ -226,13 +292,19 @@ pub(super) fn normalized_bytes<'a>(
         // addresses still come from the original encoding.
         scratch[..bytes.len()].copy_from_slice(bytes);
         scratch[start + index] = replacement;
-        return (&scratch[..bytes.len()], false, 0);
+        return (&scratch[..bytes.len()], PrefixOverride::default());
     }
     if !prefixes.contains(&0xf0) {
-        return (bytes, false, 0);
+        return (bytes, PrefixOverride::default());
     }
     let Some(&repeat @ (0xf2 | 0xf3)) = prefixes.iter().rfind(|&&byte| lock_or_rep(byte)) else {
-        return (bytes, legacy_locked_source(opcode), 0);
+        return (
+            bytes,
+            PrefixOverride {
+                display_only_lock: legacy_locked_source(opcode),
+                ..PrefixOverride::default()
+            },
+        );
     };
     // The later repeat prefix supersedes LOCK. Keep every prefix position
     // and the original next IP by repeating that prefix in the scratch copy.
@@ -242,7 +314,26 @@ pub(super) fn normalized_bytes<'a>(
             *byte = repeat;
         }
     }
-    (&scratch[..bytes.len()], false, 0)
+    (&scratch[..bytes.len()], PrefixOverride::default())
+}
+
+fn compact_prefixes<'a>(
+    bytes: &[u8],
+    opcode_start: usize,
+    scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
+    keep: impl Fn(usize, u8) -> bool,
+) -> (&'a [u8], usize) {
+    // Keep the opcode and operand positions so the decoder's shifted IP
+    // still yields the original instruction end and RIP-relative target.
+    scratch[opcode_start..bytes.len()].copy_from_slice(&bytes[opcode_start..]);
+    let mut start = opcode_start;
+    for (index, &byte) in bytes[..opcode_start].iter().enumerate().rev() {
+        if keep(index, byte) {
+            start -= 1;
+            scratch[start] = byte;
+        }
+    }
+    (&scratch[start..bytes.len()], start)
 }
 
 fn vex_decoder_override(opcode: &[u8], long: bool) -> Option<(usize, u8)> {
@@ -444,9 +535,9 @@ fn legacy_extension_rejection(
         {
             Some((3, "#UD"))
         }
-        // HIEW 8.63 stops before ModR/M for SHA and these measured neighbors
-        // in both legacy modes and long mode. Portable Decode keeps the ISA.
-        [0x0f, 0x38, 0xc8..=0xcf, ..] | [0x0f, 0x3a, 0xcb..=0xcd, ..] => Some((
+        // HIEW 8.63 stops before ModR/M for these SHA and ADX opcode groups,
+        // including their measured prefix and selector variants.
+        [0x0f, 0x38, 0xc8..=0xcf | 0xf6, ..] | [0x0f, 0x3a, 0xcb..=0xcd, ..] => Some((
             3,
             if active_lock(prefixes) {
                 "#UD(lock)"
@@ -454,7 +545,6 @@ fn legacy_extension_rejection(
                 "#UD"
             },
         )),
-        [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
     }
 }
@@ -509,14 +599,6 @@ fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, 
         }
         _ => None,
     }
-}
-
-fn has_rep(prefixes: &[u8]) -> bool {
-    prefixes
-        .iter()
-        .rev()
-        .find(|&&byte| matches!(byte, 0xf2 | 0xf3))
-        == Some(&0xf3)
 }
 
 fn vex_rejection(
@@ -796,51 +878,6 @@ pub(super) struct PrefixOverride {
     pub rejection: Option<&'static str>,
     pub display_only_lock: bool,
     pub waiting_code: Option<Code>,
-}
-
-pub(super) fn prefix_override(bytes: &[u8], profile: InstructionProfile) -> PrefixOverride {
-    if !profile.hiew_x86 {
-        return PrefixOverride::default();
-    }
-    if let Some(waiting_code) = waiting_code(bytes, profile.mode) {
-        return PrefixOverride {
-            ignored: 1,
-            waiting_code: Some(waiting_code),
-            ..PrefixOverride::default()
-        };
-    }
-    if let Some(start) = opcode_start(bytes, profile.mode)
-        && start > 0
-        && matches!(&bytes[start..], [0x0f, 0xae, 0xe8..=0xff, ..])
-        && bytes[..start]
-            .iter()
-            .all(|prefix| matches!(prefix, 0x66 | 0xf2 | 0xf3))
-    {
-        // HIEW retains the prefix bytes in the row and uses the legacy fence.
-        return PrefixOverride {
-            ignored: start,
-            ..PrefixOverride::default()
-        };
-    }
-    let [0xf3, 0x0f, 0xae, modrm, ..] = bytes else {
-        return PrefixOverride::default();
-    };
-    if profile.mode == DecodeMode::X86_16 || *modrm >= 0xc0 {
-        return PrefixOverride::default();
-    }
-    let rejection = match modrm & 0x38 {
-        // FXSAVE, FXRSTOR, LDMXCSR, and STMXCSR retain their legacy meanings.
-        0x00..=0x18 => None,
-        // For XSAVE and XRSTOR, HIEW consumes the complete memory operand
-        // before reporting the prefix error.
-        0x20 | 0x28 => Some("#UD()"),
-        _ => return PrefixOverride::default(),
-    };
-    PrefixOverride {
-        ignored: 1,
-        rejection,
-        ..PrefixOverride::default()
-    }
 }
 
 fn waiting_code(bytes: &[u8], mode: DecodeMode) -> Option<Code> {

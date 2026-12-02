@@ -72,6 +72,11 @@ fn hiew_rtm_rows_preserve_observed_boundaries_and_portable_abort_targets() {
 }
 
 #[test]
+fn hiew_extension_rows_preserve_observed_boundaries_and_aligned_references() {
+    assert_eq!(conformance::check_hiew_extension_boundaries(), 561);
+}
+
+#[test]
 fn hiew_sha_rows_preserve_observed_boundaries_and_portable_shapes() {
     assert_eq!(conformance::check_hiew_sha_boundaries(), 480);
 }

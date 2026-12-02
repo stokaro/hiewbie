@@ -24,14 +24,8 @@ pub(super) fn decode(
     address: VirtualAddress,
     profile: InstructionProfile,
 ) -> DecodedInstruction {
-    if let Some((length, message)) = hiew::rejected_row(bytes, profile) {
-        return instruction(
-            &bytes[..length],
-            address,
-            message.to_owned(),
-            DecodeStatus::InvalidEncoding,
-            None,
-        );
+    if let Some((length, text, status)) = hiew::fixed_row(bytes, profile) {
+        return instruction(&bytes[..length], address, text.to_owned(), status, None);
     }
     let mode = profile.mode;
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
@@ -190,10 +184,8 @@ fn decoder_at<'a>(
     scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
 ) -> (Decoder<'a>, hiew::PrefixOverride) {
     let bytes = &bytes[..bytes.len().min(MAX_INSTRUCTION_BYTES)];
-    let (bytes, display_only_lock, removed) = hiew::normalized_bytes(bytes, profile, scratch);
-    let mut prefix = hiew::prefix_override(bytes, profile);
-    prefix.display_only_lock = display_only_lock;
-    let options = if display_only_lock {
+    let (bytes, prefix) = hiew::decoder_bytes(bytes, profile, scratch);
+    let options = if prefix.display_only_lock {
         DecoderOptions::NO_INVALID_CHECK
     } else {
         DecoderOptions::NONE
@@ -201,11 +193,10 @@ fn decoder_at<'a>(
     // Keep the decoded next IP at the end of the full input encoding.
     let decoder = Decoder::with_ip(
         profile.mode.bitness(),
-        &bytes[prefix.ignored..],
-        address.wrapping_add((prefix.ignored + removed) as u64),
+        bytes,
+        address.wrapping_add(prefix.ignored as u64),
         options,
     );
-    prefix.ignored += removed;
     (decoder, prefix)
 }
 
@@ -510,7 +501,7 @@ fn scan_reference_candidates(
         let Some(ip) = address.get().checked_add(start as u64) else {
             break;
         };
-        if let Some((length, _)) = hiew::rejected_row(&bytes[start..], profile) {
+        if let Some((length, _, _)) = hiew::fixed_row(&bytes[start..], profile) {
             start += if bytewise { 1 } else { length };
             continue;
         }

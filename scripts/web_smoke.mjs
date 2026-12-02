@@ -1265,6 +1265,28 @@ try {
     assert.deepEqual(await readFile(shaFixture), shaBytes);
     console.log("PASS: Chromium decoded HIEW SHA boundaries and found the following branch reference.");
 
+    const x86ExtensionFixture = join(directory, "x86-extension-boundaries.bin");
+    const x86ExtensionBytes = Buffer.from("F30FAE25EB040000EB0090" + "0F38F6EB02909090" + "48F390", "hex");
+    await writeFile(x86ExtensionFixture, x86ExtensionBytes);
+    await selectFile("#file", x86ExtensionFixture);
+    await poll("the x86 extension fixture", async () =>
+        (await text("#filename")) === "x86-extension-boundaries.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW extension boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["F30FAE25EB040000", "#UD()", "0F38F6", "48F3", "repe"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":10}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000008");
+    await runNamed("navigate.goto", '{"offset":18}');
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000000E");
+    assert.deepEqual(await readFile(x86ExtensionFixture), x86ExtensionBytes);
+    console.log("PASS: Chromium preserved both x86 extension boundaries for aligned branch references.");
+
     const packedShiftFixture = join(directory, "x86-packed-shifts.bin");
     const packedShiftBytes = Buffer.from("C5EDD1EB0490909090C3660F71D380", "hex");
     await writeFile(packedShiftFixture, packedShiftBytes);

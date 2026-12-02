@@ -1,7 +1,7 @@
 //! Run shared-core decoder checks in native Cargo tests and WASM replay.
 
 use hiewbie_core::{
-    Command, Document, Editor, MemorySource,
+    Command, Document, Editor, FileOffset, MemorySource, SearchProgress, ViewMode,
     formats::{Endian, VirtualAddress},
     instructions::{BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, decode_one},
 };
@@ -231,6 +231,107 @@ pub fn check_hiew_rtm_boundaries() -> usize {
                     .map(|branch| (branch.address.get(), branch.mode)),
                 (mnemonic == "xbegin").then_some((address + bytes.len() as u64 + 0x20, bits)),
             );
+            cases += 1;
+        }
+    }
+    cases
+}
+
+pub fn check_hiew_extension_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-extension-boundaries-hiew-8.63.tsv")]);
+    let mut cases = rows;
+    for (modes, bytes, mnemonic) in [
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64][..],
+            &[0x8f, 0xe8, 0x6c, 0xa2, 0xcb, 0x40][..],
+            "vpcmov",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x8f, 0xe9, 0x60, 0x92, 0xca],
+            "vprotd",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x8f, 0xea, 0x78, 0x10, 0xc8, 0x10, 5, 0, 0],
+            "bextr",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x66, 0x0f, 0x38, 0xf6, 0xc8],
+            "adcx",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0xf3, 0x0f, 0x38, 0xf6, 0xc8],
+            "adox",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x0f, 0x38, 0xf6, 0x08],
+            "wrssd",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x0f, 0x01, 0xee],
+            "rdpkru",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x0f, 0x01, 0xef],
+            "wrpkru",
+        ),
+        (&[DecodeMode::X86_64], &[0xf3, 0x0f, 0xae, 0xc0], "rdfsbase"),
+        (
+            &[DecodeMode::X86_64],
+            &[0xf3, 0x49, 0x0f, 0xae, 0xd8],
+            "wrgsbase",
+        ),
+        (
+            &[DecodeMode::X86_64],
+            &[0xf3, 0x0f, 0xae, 0x60, 0x40],
+            "ptwrite",
+        ),
+    ] {
+        for &mode in modes {
+            let decoded = decode(bytes, mode, 0);
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{mode:?} {mnemonic}");
+            assert_eq!(decoded.bytes(), bytes, "{mnemonic}");
+            assert_eq!(decoded.text.split_whitespace().next(), Some(mnemonic));
+            assert_eq!(decoded.direct_branch, None, "{mnemonic}");
+            let truncated = decode(&bytes[..bytes.len() - 1], mode, 0);
+            assert_eq!(truncated.status, DecodeStatus::Truncated, "{mnemonic}");
+            assert_eq!(truncated.bytes(), &bytes[..1], "{mnemonic}");
+            cases += 2;
+        }
+    }
+
+    for (bytes, target, aligned, bytewise) in [
+        (&[0x0f, 0x38, 0xf6, 0xeb, 2, 0x90, 0x90, 0x90][..], 7, 3, 3),
+        (
+            &[0xf3, 0x0f, 0xae, 0x25, 0xeb, 4, 0, 0, 0xeb, 0, 0x90][..],
+            10,
+            8,
+            4,
+        ),
+    ] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
+            .with_hiew_x86_decode();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+            .unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        for expected in [aligned, bytewise] {
+            editor
+                .dispatch(Command::Goto(FileOffset::new(target)))
+                .unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(expected))),
+                "{bytes:02x?}"
+            );
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
             cases += 1;
         }
     }
