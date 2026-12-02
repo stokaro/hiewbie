@@ -127,5 +127,72 @@
   "regressions": [
     "A rejected PE chain cannot consume the bytes reserved for the two DOS relocation records.",
     "The native save and reopen test overwrites one stored relocation word byte and verifies every other byte, including the header and overlay."
-  ]
+  ],
+  "nested_overlay_reference": {
+    "fixture": {
+      "construction": "Concatenate three zero-initialized MZ images of sizes 140h, 90h, and 80h, then append the ASCII bytes trailing bytes. Each declares one 512-byte page with its actual byte count, a 40h-byte header, one relocation at table offset 1Ch targeting segment 0 offset 2, SP 1234h, and overlay numbers 0, 1, and 2. At image offset 40h write 90 C3, the overlay number byte, and 90.",
+      "contiguous_offsets": [
+        "0h",
+        "140h",
+        "1D0h"
+      ],
+      "padded_variant": "Insert the 16 ASCII bytes padding-16-bytes between the root and second image."
+    },
+    "reference": "Registered HIEW 8.63, Windows Server Core 2022 x64 console in a Hyper-V container",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "controls": [
+      {
+        "key": "F8",
+        "number": 0,
+        "prev_enabled": false,
+        "next_enabled": true
+      },
+      {
+        "key": "F12",
+        "number": 1,
+        "prev_enabled": true,
+        "next_enabled": true
+      },
+      {
+        "key": "F12",
+        "number": 2,
+        "prev_enabled": true,
+        "next_enabled": false
+      },
+      {
+        "key": "F12",
+        "number": 2,
+        "prev_enabled": true,
+        "next_enabled": false
+      },
+      {
+        "key": "F11",
+        "number": 1,
+        "prev_enabled": true,
+        "next_enabled": true
+      },
+      {
+        "key": "F11",
+        "number": 0,
+        "prev_enabled": false,
+        "next_enabled": true
+      }
+    ],
+    "observations": [
+      "F11 and F12 change the header panel while preserving the Hex cursor. Repeated commands at either end preserve the current panel.",
+      "At 100 columns the bar labels are 11Prev and 12Next. Unavailable labels use the console default foreground over cyan instead of black.",
+      "F2 from the root selects file offset 140h. On the contiguous image, F8 then opens header 1 and F10 returns to Hex at 140h.",
+      "On the padded image Prev and Next remain unavailable at header 0. F2 still selects the first overlay byte at 140h. F8 opens the root header and F10 returns to Hex at 0h."
+    ],
+    "scope": "Original runtime observation for these two generated fixtures. Candidate overlay-header navigation remains open."
+  }
 }
