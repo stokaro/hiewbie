@@ -102,7 +102,9 @@ impl ReferenceQuery {
             (true, ReferenceDomain::Preferred, _) => {
                 "Branch, PC-relative, absolute, literal candidate, relocation"
             }
-            (_, ReferenceDomain::Dos, _) => "Near branch, relocated far immediate branch",
+            (_, ReferenceDomain::Dos, _) => {
+                "Near branch, relocated far branch, CS-relative far slot"
+            }
             (_, ReferenceDomain::Ne, _) => {
                 "Same-segment branch, internal far branch, CS-relative far slot, internal far pointer"
             }
@@ -586,10 +588,19 @@ impl ReferenceScan {
                         DosAddress { segment, offset },
                     ),
                     profile,
-                    self.target,
-                    image,
+                    (self.target, image),
                     self.bytewise,
-                );
+                    |source, length, slot| {
+                        analysis.dos_far_reference(
+                            document,
+                            source,
+                            length,
+                            segment,
+                            slot,
+                            self.target,
+                        )
+                    },
+                )?;
                 (
                     code + advanced,
                     hit.map(|hit| InstructionReference {

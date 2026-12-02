@@ -11,6 +11,7 @@ use crate::instructions::{
     InstructionProfile, ThumbItState, X86CsFarSlot, X86FarBranch, decode_in_profile,
     decode_thumb_with_it, mapped_arm_data, thumb_encoded_width, x86_flat_span_fits,
 };
+use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
 
@@ -80,7 +81,7 @@ impl CodeRow {
 
 struct DosFarSlot {
     operand: AddressOperand,
-    target: Result<DosAddress, &'static str>,
+    target: Result<DosAddress, Error>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -585,20 +586,22 @@ impl Analysis {
             .map_err(|_| "DOS far pointer is not fully backed by the load module")?;
         let target = image
             .verify_dos_relocation_span(location, width, Some(slot.offset_width))
+            .map_err(Error::Unavailable)
             .and_then(|()| {
                 let mut bytes = [0; 6];
-                if document
-                    .read_at(location, &mut bytes[..width])
-                    .map_err(|_| "could not read the DOS far pointer")?
-                    != width
-                {
-                    return Err("DOS far pointer is truncated");
+                if document.read_at(location, &mut bytes[..width])? != width {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "DOS far pointer is truncated",
+                    )
+                    .into());
                 }
                 let segment =
                     u16::from_le_bytes([bytes[slot.offset_width], bytes[slot.offset_width + 1]]);
                 bytes[slot.offset_width..].fill(0);
                 let offset = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
                 self.checked_dos_far_target(segment, offset, document.len())
+                    .map_err(Error::Unavailable)
             });
         Ok(DosFarSlot {
             operand: AddressOperand::Indirect {
@@ -607,6 +610,30 @@ impl Analysis {
             },
             target,
         })
+    }
+
+    pub(crate) fn dos_far_reference<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        instruction_offset: FileOffset,
+        instruction_length: usize,
+        segment: u16,
+        slot: X86CsFarSlot,
+        target: VirtualAddress,
+    ) -> Result<Option<ReferenceKind>, Error> {
+        let base = DosAddress { segment, offset: 0 }.linear().get();
+        let Ok(slot) =
+            self.dos_far_slot(document, instruction_offset, instruction_length, base, slot)
+        else {
+            return Ok(None);
+        };
+        match slot.target {
+            Ok(destination) if destination.linear() == target => Ok(Some(ReferenceKind::Branch)),
+            Ok(_) | Err(Error::Unavailable(_)) => {
+                Ok((slot.operand.address() == target).then_some(ReferenceKind::AbsoluteMemory))
+            }
+            Err(error) => Err(error),
+        }
     }
 
     fn checked_dos_far_target(
@@ -1232,7 +1259,8 @@ impl Analysis {
                         operand = Some(slot.operand);
                         match slot.target {
                             Ok(target) => (Some(target), None),
-                            Err(problem) => (None, Some(problem)),
+                            Err(Error::Unavailable(problem)) => (None, Some(problem)),
+                            Err(_) => (None, Some("could not read the DOS far pointer")),
                         }
                     }
                     Err(problem) => (None, Some(problem)),

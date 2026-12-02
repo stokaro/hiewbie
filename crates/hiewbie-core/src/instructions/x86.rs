@@ -1,3 +1,5 @@
+use std::convert::Infallible;
+
 use crate::references::{InstructionReference, ReferenceKind};
 use iced_x86::{
     Decoder, DecoderError, DecoderOptions, Formatter, FormatterOutput, FormatterTextKind,
@@ -8,8 +10,8 @@ use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
     MAX_INSTRUCTION_BYTES, TextBuffer, X86CsFarSlot, X86FarBranch, fallback, instruction,
 };
-use crate::FileOffset;
 use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
+use crate::{Error, FileOffset};
 
 mod hiew;
 
@@ -368,7 +370,7 @@ pub(crate) fn scan_references(
     operands: X86ReferenceOperands,
     bytewise: bool,
 ) -> (usize, Option<InstructionReference>) {
-    scan_reference_candidates(
+    scan_reference_candidates::<Infallible>(
         bytes,
         limit,
         address,
@@ -376,7 +378,7 @@ pub(crate) fn scan_references(
         bytewise,
         |start, inst, _, ignored| {
             if near_branch(inst) == Some(target) {
-                return Some(ReferenceKind::Branch);
+                return Some(Ok(ReferenceKind::Branch));
             }
             match operands {
                 X86ReferenceOperands::Branches => None,
@@ -395,8 +397,10 @@ pub(crate) fn scan_references(
                         .and_then(|_| data_reference(inst, target))
                 }
             }
+            .map(Ok)
         },
     )
+    .unwrap_or_else(|never| match never {})
 }
 
 pub(crate) fn scan_dos_references(
@@ -404,11 +408,16 @@ pub(crate) fn scan_dos_references(
     limit: usize,
     source: (FileOffset, DosAddress),
     profile: InstructionProfile,
-    target: VirtualAddress,
-    image: &Executable,
+    target: (VirtualAddress, &Executable),
     bytewise: bool,
-) -> (usize, Option<InstructionReference>) {
+    mut classify_far_slot: impl FnMut(
+        FileOffset,
+        usize,
+        X86CsFarSlot,
+    ) -> Result<Option<ReferenceKind>, Error>,
+) -> Result<(usize, Option<InstructionReference>), Error> {
     let (file, address) = source;
+    let (target, image) = target;
     scan_reference_candidates(
         bytes,
         limit,
@@ -416,6 +425,11 @@ pub(crate) fn scan_dos_references(
         profile,
         bytewise,
         |start, inst, decoder, ignored| {
+            let source = FileOffset::new(file.get().checked_add(start as u64)?);
+            let length = inst.len() + ignored;
+            if let Some(slot) = cs_far_slot(inst) {
+                return classify_far_slot(source, length, slot).transpose();
+            }
             let (destination, selector_byte) = if let Some(ip) = far_branch_offset(inst) {
                 let constants = decoder.get_constant_offsets(inst);
                 (
@@ -437,11 +451,10 @@ pub(crate) fn scan_dos_references(
             if destination.linear() != target {
                 return None;
             }
-            let source = FileOffset::new(file.get().checked_add(start as u64)?);
             image
-                .verify_dos_relocation_span(source, inst.len() + ignored, selector_byte)
+                .verify_dos_relocation_span(source, length, selector_byte)
                 .ok()?;
-            Some(ReferenceKind::Branch)
+            Some(Ok(ReferenceKind::Branch))
         },
     )
 }
@@ -456,7 +469,7 @@ pub(crate) fn scan_ne_references(
     bytewise: bool,
 ) -> (usize, Option<InstructionReference>) {
     let (file, address) = source;
-    scan_reference_candidates(
+    scan_reference_candidates::<Infallible>(
         bytes,
         limit,
         VirtualAddress::new(u64::from(address.offset)),
@@ -481,9 +494,9 @@ pub(crate) fn scan_ne_references(
                     )
                     .ok()?;
                 return if destination == Some(target.packed()) {
-                    Some(ReferenceKind::Branch)
+                    Some(Ok(ReferenceKind::Branch))
                 } else {
-                    (slot == target.packed()).then_some(ReferenceKind::AbsoluteMemory)
+                    (slot == target.packed()).then_some(Ok(ReferenceKind::AbsoluteMemory))
                 };
             }
             let destination =
@@ -503,19 +516,25 @@ pub(crate) fn scan_ne_references(
                 } else {
                     None
                 };
-            (destination == Some(target.packed())).then_some(ReferenceKind::Branch)
+            (destination == Some(target.packed())).then_some(Ok(ReferenceKind::Branch))
         },
     )
+    .unwrap_or_else(|never| match never {})
 }
 
-fn scan_reference_candidates(
+fn scan_reference_candidates<E>(
     bytes: &[u8],
     limit: usize,
     address: VirtualAddress,
     profile: InstructionProfile,
     bytewise: bool,
-    mut classify: impl FnMut(usize, &Instruction, &Decoder<'_>, usize) -> Option<ReferenceKind>,
-) -> (usize, Option<InstructionReference>) {
+    mut classify: impl FnMut(
+        usize,
+        &Instruction,
+        &Decoder<'_>,
+        usize,
+    ) -> Option<Result<ReferenceKind, E>>,
+) -> Result<(usize, Option<InstructionReference>), E> {
     let mut start = 0;
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
     while start < limit {
@@ -551,16 +570,16 @@ fn scan_reference_candidates(
             && !prefix.display_only_lock
             && let Some(kind) = classify(start, &instruction, &decoder, prefix.ignored)
         {
-            return (
+            return Ok((
                 next,
                 Some(InstructionReference {
                     start,
                     len: length,
-                    kind,
+                    kind: kind?,
                 }),
-            );
+            ));
         }
         start = next;
     }
-    (start, None)
+    Ok((start, None))
 }

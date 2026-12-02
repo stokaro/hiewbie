@@ -366,8 +366,12 @@ entire pointer within the current segment, and its selector must have exactly
 one relocation. The fully backed slot can be opened in Hex independently
 of its resolved code target. Return restores the origin's segment and viewport.
 F6 uses that same active CS and scans at most 64 KiB of its stored bytes. It
-matches near branches by segment-relative IP and far immediates by the
-relocated selector and offset. A sorted list of validated selector writes
+matches near branches by segment-relative IP. Far immediate and absolute
+CS-relative indirect branches use their checked relocated selector and offset.
+A query for the slot address identifies the instruction that reads it even
+when the destination cannot be resolved statically. Each indirect candidate
+requires at most one four- or six-byte pointer read through the shared Decode
+resolver. A failed read propagates to the scan. A sorted list of validated selector writes
 supports bounded overlap checks while the structural records retain table
 order. Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
 and applying relocations to the document are outside the mapping. A recognized

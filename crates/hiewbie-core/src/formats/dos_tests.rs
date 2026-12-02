@@ -523,6 +523,121 @@ fn dos_f6_tracks_the_active_code_segment_and_checked_far_selector() {
 }
 
 #[test]
+fn dos_f6_finds_checked_cs_far_slots_and_destinations() {
+    for wide in [false, true] {
+        for call in [false, true] {
+            let bytes = far_slot_mz(wide, call);
+            let length = if wide { 6 } else { 5 };
+            for (relative, kind) in [
+                (0x14, ReferenceKind::Branch),
+                (0x50, ReferenceKind::AbsoluteMemory),
+            ] {
+                let target = offset(LOAD + relative);
+                for (budget, bytewise) in [(1, false), (7, false), (128, true)] {
+                    let mut editor =
+                        Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+                    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+                    editor.dispatch(Command::Goto(target)).unwrap();
+                    if bytewise {
+                        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                    }
+                    editor.dispatch(Command::FindReferences).unwrap();
+                    let progress =
+                        (0..bytes.len()).find_map(|_| match editor.step_search(budget).unwrap() {
+                            Some(SearchProgress::Pending { .. }) => None,
+                            progress => progress,
+                        });
+                    assert_eq!(progress, Some(SearchProgress::Found(offset(ENTRY))));
+                    let hit = editor.reference_hit().unwrap();
+                    assert_eq!(hit.kind, kind);
+                    assert_eq!(hit.destination.get(), relative as u64);
+                    assert_eq!(hit.bytes(), &bytes[ENTRY..ENTRY + length]);
+                    assert_eq!(editor.cursor(), offset(ENTRY));
+                    editor.dispatch(Command::ReturnBranch).unwrap();
+                    assert_eq!(editor.cursor(), offset(ENTRY));
+                    assert!(!editor.document().is_dirty());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn dos_far_reference_list_keeps_slots_with_unverified_destinations() {
+    for selector in [0x22, 0x23, 7] {
+        let mut bytes = far_slot_mz(false, true);
+        let count = u16::from(selector != 0x22);
+        put16(&mut bytes, 6, count);
+        put16(&mut bytes, 0x1c, selector);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        for (relative, expected) in [(0x14, 0), (0x50, usize::from(selector != 7))] {
+            editor
+                .dispatch(Command::Goto(offset(LOAD + relative)))
+                .unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: None,
+                })
+                .unwrap();
+            for _ in 0..bytes.len() {
+                if editor.step_reference_list(3).unwrap() != ReferenceListProgress::Scanning {
+                    break;
+                }
+            }
+            let list = editor.reference_list().unwrap();
+            assert_eq!(list.progress(), ReferenceListProgress::Complete);
+            assert_eq!(list.hits().len(), expected, "selector at {selector:X}");
+            if let Some(hit) = list.hits().first() {
+                assert_eq!(hit.kind, ReferenceKind::AbsoluteMemory);
+                assert_eq!(hit.source.offset, offset(ENTRY));
+                assert_eq!(hit.bytes(), &bytes[ENTRY..ENTRY + 5]);
+            }
+        }
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn dos_far_reference_propagates_a_pointer_read_error_without_publishing_a_hit() {
+    struct FaultAtPointer(MemorySource);
+
+    impl ByteSource for FaultAtPointer {
+        fn len(&self) -> u64 {
+            self.0.len()
+        }
+
+        fn read_at(&mut self, at: FileOffset, bytes: &mut [u8]) -> std::io::Result<usize> {
+            if at == offset(LOAD + 0x50) && bytes.len() == 4 {
+                return Err(std::io::Error::other("DOS slot read failed"));
+            }
+            self.0.read_at(at, bytes)
+        }
+    }
+
+    let bytes = far_slot_mz(false, true);
+    let mut editor = Editor::new(
+        Document::new(FaultAtPointer(MemorySource::new(bytes.clone()))),
+        false,
+    );
+    let target = offset(LOAD + 0x14);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    let result = (0..bytes.len()).find_map(|_| match editor.step_search(1) {
+        Ok(Some(SearchProgress::Pending { .. })) => None,
+        result => Some(result),
+    });
+    let error = result.unwrap().unwrap_err();
+    assert!(matches!(error, Error::Io(ref io) if io.to_string() == "DOS slot read failed"));
+    assert_eq!(editor.cursor(), target);
+    assert!(editor.reference_hit().is_none());
+    assert!(!editor.is_searching_references());
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn dos_reference_lists_scope_and_classify_unverified_selectors() {
     let target = offset(LOAD + 0x14);
     for (count, extra, state, hits) in [

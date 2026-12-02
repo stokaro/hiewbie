@@ -1792,8 +1792,11 @@ For DOS MZ in x86-16, F6 scans the stored bytes of the active code segment.
 The segment starts at the initial CS and changes when following a checked
 far branch. Near targets use a 16-bit IP within that CS. Far immediate
 targets require a single relocation on the segment word and stable bytes
-throughout the rest of the instruction. Results show the exact source
-bytes and a target relative to the load module. An image or region query
+throughout the rest of the instruction. An absolute CS-relative far call or
+jump can also match its resolved destination when its complete pointer has
+a checked selector relocation. Query the pointer's own address to find the
+instruction that reads the slot, even if its final destination is unavailable.
+Results show the exact instruction bytes and a target relative to the load module. An image or region query
 ends at the segment or stored load-module boundary, whichever comes first.
 A selected block must be within those bounds. A missing or capped part of
 the relocation table produces an incomplete result.
