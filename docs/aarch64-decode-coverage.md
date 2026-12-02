@@ -62,6 +62,7 @@ and architecture-revision filtering remain separate work.
 | FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, compare-and-swap, swap, atomic add/clear/set and store aliases, and exclusive register loads and stores | Addresses, memory effects and exclusive-monitor results depend on runtime state |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
+| SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
@@ -501,6 +502,30 @@ or rejected input. The fixtures vary element size, predicate registers,
 governors, alias conditions, pattern values, and W/X sources. Native and
 WASM replay also check every truncated tail in this corpus.
 [Arm predicate operations](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-9-Data-processing---SVE/-C3-9-6-Predicate-operations?lang=en)
+
+## SVE comparisons and reductions
+
+The [comparison and reduction corpus](../tests/fixtures/aarch64-sve-compare-reduce.tsv)
+checks 836 allocated words and 142 unallocated controls. LLVM MC 23.1.6
+reassembled every allocated input to its original word. The shared tests
+check decoded text, exact bytes, all one- to three-byte truncations, and
+the absence of navigation targets.
+
+Integer comparisons distinguish same-width operands from a wide second
+operand, and sign-extend the five-bit immediate independently of the
+seven-bit unsigned immediate. Floating-point comparisons cover unordered
+and absolute comparisons, FP16/FP32/FP64 elements, and literal zero. Scalar
+widening sums use D registers. SVE2.1/SME2.1 quadword reductions use fixed
+128-bit vector arrangements, and FADDA carries the same scalar register
+as both its first operand and the initial accumulator.
+[Arm SVE instruction encodings](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+[Arm SVE reduction examples](https://documentation-service.arm.com/static/6659c722876c8d213b7870d3#page=35)
+
+The first 12,416-word comparison found 11,976 missing decoded rows. A
+100,352-word sweep varied the governing and destination predicates, vector
+and scalar operands, selectors, element sizes, and immediate fields. The
+revised decoder matched LLVM objdump 23.1.6 on recognition and operands
+throughout the sweep.
 
 ## SVE vector and predicate permutations
 

@@ -512,6 +512,27 @@ try {
     assert.deepEqual(await readFile(svePermuteFixture), svePermuteBytes);
     console.log("PASS: Chromium decoded SVE vector and predicate permutations.");
 
+    const sveCompareFixture = join(directory, "sve-compare-reduce.bin");
+    const sveCompareBytes = Buffer.from("1F3CD0250FDC9F651F3CC5041F3C98651F3CC004", "hex");
+    await writeFile(sveCompareFixture, sveCompareBytes);
+    await selectFile("#file", sveCompareFixture);
+    await poll("the SVE compare and reduction fixture", async () =>
+        (await text("#filename")) === "sve-compare-reduce.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE comparisons and reductions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "cmple p15.d, p7/z, z0.d, #-0x10",
+            "fcmuo p15.s, p7/z, z0.s, z31.s",
+            "addqv v31.2d, p7, z0.d",
+            "fadda s31, p7, s31, z0.s",
+            "reserved AArch64 SVE reduction encoding",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveCompareFixture), sveCompareBytes);
+    console.log("PASS: Chromium decoded SVE comparisons and reductions, including reserved size diagnostics.");
+
     const sveBitwiseFixture = join(directory, "sve2-bitwise.bin");
     const sveBitwiseBytes = Buffer.from("E7396204E735FF0447B40F4547680F4547482845", "hex");
     await writeFile(sveBitwiseFixture, sveBitwiseBytes);

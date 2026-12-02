@@ -1,0 +1,981 @@
+# AArch64 SVE predicated compare and horizontal reduction encodings.
+# LLVM MC and objdump 23.1.6 supplied the independently reassembled legal words.
+# family	little-endian bytes	assembly or selector fields	expected text
+a64-sve-compare-reduce-integer-vector-compare	e0030024	cmphs p0.b, p0/z, z31.b, z0.b	cmphs p0.b, p0/z, z31.b, z0.b
+a64-sve-compare-reduce-integer-vector-compare	0f1c1f24	cmphs p15.b, p7/z, z0.b, z31.b	cmphs p15.b, p7/z, z0.b, z31.b
+a64-sve-compare-reduce-integer-vector-compare	f0030024	cmphi p0.b, p0/z, z31.b, z0.b	cmphi p0.b, p0/z, z31.b, z0.b
+a64-sve-compare-reduce-integer-vector-compare	1f1c1f24	cmphi p15.b, p7/z, z0.b, z31.b	cmphi p15.b, p7/z, z0.b, z31.b
+a64-sve-compare-reduce-integer-vector-compare	e0230024	cmpeq p0.b, p0/z, z31.b, z0.d	cmpeq p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f3c1f24	cmpeq p15.b, p7/z, z0.b, z31.d	cmpeq p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0230024	cmpne p0.b, p0/z, z31.b, z0.d	cmpne p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f3c1f24	cmpne p15.b, p7/z, z0.b, z31.d	cmpne p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0430024	cmpge p0.b, p0/z, z31.b, z0.d	cmpge p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f5c1f24	cmpge p15.b, p7/z, z0.b, z31.d	cmpge p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0430024	cmpgt p0.b, p0/z, z31.b, z0.d	cmpgt p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f5c1f24	cmpgt p15.b, p7/z, z0.b, z31.d	cmpgt p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0630024	cmplt p0.b, p0/z, z31.b, z0.d	cmplt p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f7c1f24	cmplt p15.b, p7/z, z0.b, z31.d	cmplt p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0630024	cmple p0.b, p0/z, z31.b, z0.d	cmple p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f7c1f24	cmple p15.b, p7/z, z0.b, z31.d	cmple p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0830024	cmpge p0.b, p0/z, z31.b, z0.b	cmpge p0.b, p0/z, z31.b, z0.b
+a64-sve-compare-reduce-integer-vector-compare	0f9c1f24	cmpge p15.b, p7/z, z0.b, z31.b	cmpge p15.b, p7/z, z0.b, z31.b
+a64-sve-compare-reduce-integer-vector-compare	f0830024	cmpgt p0.b, p0/z, z31.b, z0.b	cmpgt p0.b, p0/z, z31.b, z0.b
+a64-sve-compare-reduce-integer-vector-compare	1f9c1f24	cmpgt p15.b, p7/z, z0.b, z31.b	cmpgt p15.b, p7/z, z0.b, z31.b
+a64-sve-compare-reduce-integer-vector-compare	e0a30024	cmpeq p0.b, p0/z, z31.b, z0.b	cmpeq p0.b, p0/z, z31.b, z0.b
+a64-sve-compare-reduce-integer-vector-compare	0fbc1f24	cmpeq p15.b, p7/z, z0.b, z31.b	cmpeq p15.b, p7/z, z0.b, z31.b
+a64-sve-compare-reduce-integer-vector-compare	f0a30024	cmpne p0.b, p0/z, z31.b, z0.b	cmpne p0.b, p0/z, z31.b, z0.b
+a64-sve-compare-reduce-integer-vector-compare	1fbc1f24	cmpne p15.b, p7/z, z0.b, z31.b	cmpne p15.b, p7/z, z0.b, z31.b
+a64-sve-compare-reduce-integer-vector-compare	e0c30024	cmphs p0.b, p0/z, z31.b, z0.d	cmphs p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0fdc1f24	cmphs p15.b, p7/z, z0.b, z31.d	cmphs p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0c30024	cmphi p0.b, p0/z, z31.b, z0.d	cmphi p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1fdc1f24	cmphi p15.b, p7/z, z0.b, z31.d	cmphi p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0e30024	cmplo p0.b, p0/z, z31.b, z0.d	cmplo p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0ffc1f24	cmplo p15.b, p7/z, z0.b, z31.d	cmplo p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0e30024	cmpls p0.b, p0/z, z31.b, z0.d	cmpls p0.b, p0/z, z31.b, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1ffc1f24	cmpls p15.b, p7/z, z0.b, z31.d	cmpls p15.b, p7/z, z0.b, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0034024	cmphs p0.h, p0/z, z31.h, z0.h	cmphs p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-integer-vector-compare	0f1c5f24	cmphs p15.h, p7/z, z0.h, z31.h	cmphs p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-integer-vector-compare	f0034024	cmphi p0.h, p0/z, z31.h, z0.h	cmphi p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-integer-vector-compare	1f1c5f24	cmphi p15.h, p7/z, z0.h, z31.h	cmphi p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-integer-vector-compare	e0234024	cmpeq p0.h, p0/z, z31.h, z0.d	cmpeq p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f3c5f24	cmpeq p15.h, p7/z, z0.h, z31.d	cmpeq p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0234024	cmpne p0.h, p0/z, z31.h, z0.d	cmpne p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f3c5f24	cmpne p15.h, p7/z, z0.h, z31.d	cmpne p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0434024	cmpge p0.h, p0/z, z31.h, z0.d	cmpge p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f5c5f24	cmpge p15.h, p7/z, z0.h, z31.d	cmpge p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0434024	cmpgt p0.h, p0/z, z31.h, z0.d	cmpgt p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f5c5f24	cmpgt p15.h, p7/z, z0.h, z31.d	cmpgt p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0634024	cmplt p0.h, p0/z, z31.h, z0.d	cmplt p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f7c5f24	cmplt p15.h, p7/z, z0.h, z31.d	cmplt p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0634024	cmple p0.h, p0/z, z31.h, z0.d	cmple p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f7c5f24	cmple p15.h, p7/z, z0.h, z31.d	cmple p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0834024	cmpge p0.h, p0/z, z31.h, z0.h	cmpge p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-integer-vector-compare	0f9c5f24	cmpge p15.h, p7/z, z0.h, z31.h	cmpge p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-integer-vector-compare	f0834024	cmpgt p0.h, p0/z, z31.h, z0.h	cmpgt p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-integer-vector-compare	1f9c5f24	cmpgt p15.h, p7/z, z0.h, z31.h	cmpgt p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-integer-vector-compare	e0a34024	cmpeq p0.h, p0/z, z31.h, z0.h	cmpeq p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-integer-vector-compare	0fbc5f24	cmpeq p15.h, p7/z, z0.h, z31.h	cmpeq p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-integer-vector-compare	f0a34024	cmpne p0.h, p0/z, z31.h, z0.h	cmpne p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-integer-vector-compare	1fbc5f24	cmpne p15.h, p7/z, z0.h, z31.h	cmpne p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-integer-vector-compare	e0c34024	cmphs p0.h, p0/z, z31.h, z0.d	cmphs p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0fdc5f24	cmphs p15.h, p7/z, z0.h, z31.d	cmphs p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0c34024	cmphi p0.h, p0/z, z31.h, z0.d	cmphi p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1fdc5f24	cmphi p15.h, p7/z, z0.h, z31.d	cmphi p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0e34024	cmplo p0.h, p0/z, z31.h, z0.d	cmplo p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0ffc5f24	cmplo p15.h, p7/z, z0.h, z31.d	cmplo p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0e34024	cmpls p0.h, p0/z, z31.h, z0.d	cmpls p0.h, p0/z, z31.h, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1ffc5f24	cmpls p15.h, p7/z, z0.h, z31.d	cmpls p15.h, p7/z, z0.h, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0038024	cmphs p0.s, p0/z, z31.s, z0.s	cmphs p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-integer-vector-compare	0f1c9f24	cmphs p15.s, p7/z, z0.s, z31.s	cmphs p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-integer-vector-compare	f0038024	cmphi p0.s, p0/z, z31.s, z0.s	cmphi p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-integer-vector-compare	1f1c9f24	cmphi p15.s, p7/z, z0.s, z31.s	cmphi p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-integer-vector-compare	e0238024	cmpeq p0.s, p0/z, z31.s, z0.d	cmpeq p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f3c9f24	cmpeq p15.s, p7/z, z0.s, z31.d	cmpeq p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0238024	cmpne p0.s, p0/z, z31.s, z0.d	cmpne p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f3c9f24	cmpne p15.s, p7/z, z0.s, z31.d	cmpne p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0438024	cmpge p0.s, p0/z, z31.s, z0.d	cmpge p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f5c9f24	cmpge p15.s, p7/z, z0.s, z31.d	cmpge p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0438024	cmpgt p0.s, p0/z, z31.s, z0.d	cmpgt p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f5c9f24	cmpgt p15.s, p7/z, z0.s, z31.d	cmpgt p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0638024	cmplt p0.s, p0/z, z31.s, z0.d	cmplt p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f7c9f24	cmplt p15.s, p7/z, z0.s, z31.d	cmplt p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0638024	cmple p0.s, p0/z, z31.s, z0.d	cmple p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f7c9f24	cmple p15.s, p7/z, z0.s, z31.d	cmple p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0838024	cmpge p0.s, p0/z, z31.s, z0.s	cmpge p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-integer-vector-compare	0f9c9f24	cmpge p15.s, p7/z, z0.s, z31.s	cmpge p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-integer-vector-compare	f0838024	cmpgt p0.s, p0/z, z31.s, z0.s	cmpgt p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-integer-vector-compare	1f9c9f24	cmpgt p15.s, p7/z, z0.s, z31.s	cmpgt p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-integer-vector-compare	e0a38024	cmpeq p0.s, p0/z, z31.s, z0.s	cmpeq p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-integer-vector-compare	0fbc9f24	cmpeq p15.s, p7/z, z0.s, z31.s	cmpeq p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-integer-vector-compare	f0a38024	cmpne p0.s, p0/z, z31.s, z0.s	cmpne p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-integer-vector-compare	1fbc9f24	cmpne p15.s, p7/z, z0.s, z31.s	cmpne p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-integer-vector-compare	e0c38024	cmphs p0.s, p0/z, z31.s, z0.d	cmphs p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0fdc9f24	cmphs p15.s, p7/z, z0.s, z31.d	cmphs p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0c38024	cmphi p0.s, p0/z, z31.s, z0.d	cmphi p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1fdc9f24	cmphi p15.s, p7/z, z0.s, z31.d	cmphi p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0e38024	cmplo p0.s, p0/z, z31.s, z0.d	cmplo p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0ffc9f24	cmplo p15.s, p7/z, z0.s, z31.d	cmplo p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0e38024	cmpls p0.s, p0/z, z31.s, z0.d	cmpls p0.s, p0/z, z31.s, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1ffc9f24	cmpls p15.s, p7/z, z0.s, z31.d	cmpls p15.s, p7/z, z0.s, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e003c024	cmphs p0.d, p0/z, z31.d, z0.d	cmphs p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f1cdf24	cmphs p15.d, p7/z, z0.d, z31.d	cmphs p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f003c024	cmphi p0.d, p0/z, z31.d, z0.d	cmphi p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f1cdf24	cmphi p15.d, p7/z, z0.d, z31.d	cmphi p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-integer-vector-compare	0f3cdf24	.inst 0x24df3c0f: size=3 op=31 selector=1 flag=0	invalid
+a64-sve-compare-reduce-integer-vector-compare	1f3cdf24	.inst 0x24df3c1f: size=3 op=31 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-vector-compare	0f5cdf24	.inst 0x24df5c0f: size=3 op=31 selector=2 flag=0	invalid
+a64-sve-compare-reduce-integer-vector-compare	1f5cdf24	.inst 0x24df5c1f: size=3 op=31 selector=2 flag=1	invalid
+a64-sve-compare-reduce-integer-vector-compare	0f7cdf24	.inst 0x24df7c0f: size=3 op=31 selector=3 flag=0	invalid
+a64-sve-compare-reduce-integer-vector-compare	1f7cdf24	.inst 0x24df7c1f: size=3 op=31 selector=3 flag=1	invalid
+a64-sve-compare-reduce-integer-vector-compare	e083c024	cmpge p0.d, p0/z, z31.d, z0.d	cmpge p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0f9cdf24	cmpge p15.d, p7/z, z0.d, z31.d	cmpge p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f083c024	cmpgt p0.d, p0/z, z31.d, z0.d	cmpgt p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1f9cdf24	cmpgt p15.d, p7/z, z0.d, z31.d	cmpgt p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-integer-vector-compare	e0a3c024	cmpeq p0.d, p0/z, z31.d, z0.d	cmpeq p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-integer-vector-compare	0fbcdf24	cmpeq p15.d, p7/z, z0.d, z31.d	cmpeq p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-integer-vector-compare	f0a3c024	cmpne p0.d, p0/z, z31.d, z0.d	cmpne p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-integer-vector-compare	1fbcdf24	cmpne p15.d, p7/z, z0.d, z31.d	cmpne p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-integer-vector-compare	0fdcdf24	.inst 0x24dfdc0f: size=3 op=31 selector=6 flag=0	invalid
+a64-sve-compare-reduce-integer-vector-compare	1fdcdf24	.inst 0x24dfdc1f: size=3 op=31 selector=6 flag=1	invalid
+a64-sve-compare-reduce-integer-vector-compare	0ffcdf24	.inst 0x24dffc0f: size=3 op=31 selector=7 flag=0	invalid
+a64-sve-compare-reduce-integer-vector-compare	1ffcdf24	.inst 0x24dffc1f: size=3 op=31 selector=7 flag=1	invalid
+a64-sve-compare-reduce-integer-signed-compare	e0030025	cmpge p0.b, p0/z, z31.b, #0x0	cmpge p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f1c0025	cmpge p15.b, p7/z, z0.b, #0x0	cmpge p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0030025	cmpgt p0.b, p0/z, z31.b, #0x0	cmpgt p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f1c0025	cmpgt p15.b, p7/z, z0.b, #0x0	cmpgt p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0230025	cmplt p0.b, p0/z, z31.b, #0x0	cmplt p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f3c0025	cmplt p15.b, p7/z, z0.b, #0x0	cmplt p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0230025	cmple p0.b, p0/z, z31.b, #0x0	cmple p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f3c0025	cmple p15.b, p7/z, z0.b, #0x0	cmple p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0830025	cmpeq p0.b, p0/z, z31.b, #0x0	cmpeq p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f9c0025	cmpeq p15.b, p7/z, z0.b, #0x0	cmpeq p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0830025	cmpne p0.b, p0/z, z31.b, #0x0	cmpne p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f9c0025	cmpne p15.b, p7/z, z0.b, #0x0	cmpne p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0030125	cmpge p0.b, p0/z, z31.b, #0x1	cmpge p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f1c0125	cmpge p15.b, p7/z, z0.b, #0x1	cmpge p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0030125	cmpgt p0.b, p0/z, z31.b, #0x1	cmpgt p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f1c0125	cmpgt p15.b, p7/z, z0.b, #0x1	cmpgt p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0230125	cmplt p0.b, p0/z, z31.b, #0x1	cmplt p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f3c0125	cmplt p15.b, p7/z, z0.b, #0x1	cmplt p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0230125	cmple p0.b, p0/z, z31.b, #0x1	cmple p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f3c0125	cmple p15.b, p7/z, z0.b, #0x1	cmple p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0830125	cmpeq p0.b, p0/z, z31.b, #0x1	cmpeq p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f9c0125	cmpeq p15.b, p7/z, z0.b, #0x1	cmpeq p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0830125	cmpne p0.b, p0/z, z31.b, #0x1	cmpne p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f9c0125	cmpne p15.b, p7/z, z0.b, #0x1	cmpne p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0030f25	cmpge p0.b, p0/z, z31.b, #0xf	cmpge p0.b, p0/z, z31.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f1c0f25	cmpge p15.b, p7/z, z0.b, #0xf	cmpge p15.b, p7/z, z0.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0030f25	cmpgt p0.b, p0/z, z31.b, #0xf	cmpgt p0.b, p0/z, z31.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f1c0f25	cmpgt p15.b, p7/z, z0.b, #0xf	cmpgt p15.b, p7/z, z0.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0230f25	cmplt p0.b, p0/z, z31.b, #0xf	cmplt p0.b, p0/z, z31.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f3c0f25	cmplt p15.b, p7/z, z0.b, #0xf	cmplt p15.b, p7/z, z0.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0230f25	cmple p0.b, p0/z, z31.b, #0xf	cmple p0.b, p0/z, z31.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f3c0f25	cmple p15.b, p7/z, z0.b, #0xf	cmple p15.b, p7/z, z0.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0830f25	cmpeq p0.b, p0/z, z31.b, #0xf	cmpeq p0.b, p0/z, z31.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f9c0f25	cmpeq p15.b, p7/z, z0.b, #0xf	cmpeq p15.b, p7/z, z0.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0830f25	cmpne p0.b, p0/z, z31.b, #0xf	cmpne p0.b, p0/z, z31.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f9c0f25	cmpne p15.b, p7/z, z0.b, #0xf	cmpne p15.b, p7/z, z0.b, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0031025	cmpge p0.b, p0/z, z31.b, #-0x10	cmpge p0.b, p0/z, z31.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f1c1025	cmpge p15.b, p7/z, z0.b, #-0x10	cmpge p15.b, p7/z, z0.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0031025	cmpgt p0.b, p0/z, z31.b, #-0x10	cmpgt p0.b, p0/z, z31.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f1c1025	cmpgt p15.b, p7/z, z0.b, #-0x10	cmpgt p15.b, p7/z, z0.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0231025	cmplt p0.b, p0/z, z31.b, #-0x10	cmplt p0.b, p0/z, z31.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f3c1025	cmplt p15.b, p7/z, z0.b, #-0x10	cmplt p15.b, p7/z, z0.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0231025	cmple p0.b, p0/z, z31.b, #-0x10	cmple p0.b, p0/z, z31.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f3c1025	cmple p15.b, p7/z, z0.b, #-0x10	cmple p15.b, p7/z, z0.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0831025	cmpeq p0.b, p0/z, z31.b, #-0x10	cmpeq p0.b, p0/z, z31.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f9c1025	cmpeq p15.b, p7/z, z0.b, #-0x10	cmpeq p15.b, p7/z, z0.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0831025	cmpne p0.b, p0/z, z31.b, #-0x10	cmpne p0.b, p0/z, z31.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f9c1025	cmpne p15.b, p7/z, z0.b, #-0x10	cmpne p15.b, p7/z, z0.b, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0031e25	cmpge p0.b, p0/z, z31.b, #-0x2	cmpge p0.b, p0/z, z31.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f1c1e25	cmpge p15.b, p7/z, z0.b, #-0x2	cmpge p15.b, p7/z, z0.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0031e25	cmpgt p0.b, p0/z, z31.b, #-0x2	cmpgt p0.b, p0/z, z31.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f1c1e25	cmpgt p15.b, p7/z, z0.b, #-0x2	cmpgt p15.b, p7/z, z0.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0231e25	cmplt p0.b, p0/z, z31.b, #-0x2	cmplt p0.b, p0/z, z31.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f3c1e25	cmplt p15.b, p7/z, z0.b, #-0x2	cmplt p15.b, p7/z, z0.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0231e25	cmple p0.b, p0/z, z31.b, #-0x2	cmple p0.b, p0/z, z31.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f3c1e25	cmple p15.b, p7/z, z0.b, #-0x2	cmple p15.b, p7/z, z0.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0831e25	cmpeq p0.b, p0/z, z31.b, #-0x2	cmpeq p0.b, p0/z, z31.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f9c1e25	cmpeq p15.b, p7/z, z0.b, #-0x2	cmpeq p15.b, p7/z, z0.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0831e25	cmpne p0.b, p0/z, z31.b, #-0x2	cmpne p0.b, p0/z, z31.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f9c1e25	cmpne p15.b, p7/z, z0.b, #-0x2	cmpne p15.b, p7/z, z0.b, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0031f25	cmpge p0.b, p0/z, z31.b, #-0x1	cmpge p0.b, p0/z, z31.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f1c1f25	cmpge p15.b, p7/z, z0.b, #-0x1	cmpge p15.b, p7/z, z0.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0031f25	cmpgt p0.b, p0/z, z31.b, #-0x1	cmpgt p0.b, p0/z, z31.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f1c1f25	cmpgt p15.b, p7/z, z0.b, #-0x1	cmpgt p15.b, p7/z, z0.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e0231f25	cmplt p0.b, p0/z, z31.b, #-0x1	cmplt p0.b, p0/z, z31.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f3c1f25	cmplt p15.b, p7/z, z0.b, #-0x1	cmplt p15.b, p7/z, z0.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0231f25	cmple p0.b, p0/z, z31.b, #-0x1	cmple p0.b, p0/z, z31.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f3c1f25	cmple p15.b, p7/z, z0.b, #-0x1	cmple p15.b, p7/z, z0.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e0831f25	cmpeq p0.b, p0/z, z31.b, #-0x1	cmpeq p0.b, p0/z, z31.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f9c1f25	cmpeq p15.b, p7/z, z0.b, #-0x1	cmpeq p15.b, p7/z, z0.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0831f25	cmpne p0.b, p0/z, z31.b, #-0x1	cmpne p0.b, p0/z, z31.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f9c1f25	cmpne p15.b, p7/z, z0.b, #-0x1	cmpne p15.b, p7/z, z0.b, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e0034025	cmpge p0.h, p0/z, z31.h, #0x0	cmpge p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f1c4025	cmpge p15.h, p7/z, z0.h, #0x0	cmpge p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0034025	cmpgt p0.h, p0/z, z31.h, #0x0	cmpgt p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f1c4025	cmpgt p15.h, p7/z, z0.h, #0x0	cmpgt p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0234025	cmplt p0.h, p0/z, z31.h, #0x0	cmplt p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f3c4025	cmplt p15.h, p7/z, z0.h, #0x0	cmplt p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0234025	cmple p0.h, p0/z, z31.h, #0x0	cmple p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f3c4025	cmple p15.h, p7/z, z0.h, #0x0	cmple p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0834025	cmpeq p0.h, p0/z, z31.h, #0x0	cmpeq p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f9c4025	cmpeq p15.h, p7/z, z0.h, #0x0	cmpeq p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0834025	cmpne p0.h, p0/z, z31.h, #0x0	cmpne p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f9c4025	cmpne p15.h, p7/z, z0.h, #0x0	cmpne p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0034125	cmpge p0.h, p0/z, z31.h, #0x1	cmpge p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f1c4125	cmpge p15.h, p7/z, z0.h, #0x1	cmpge p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0034125	cmpgt p0.h, p0/z, z31.h, #0x1	cmpgt p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f1c4125	cmpgt p15.h, p7/z, z0.h, #0x1	cmpgt p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0234125	cmplt p0.h, p0/z, z31.h, #0x1	cmplt p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f3c4125	cmplt p15.h, p7/z, z0.h, #0x1	cmplt p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0234125	cmple p0.h, p0/z, z31.h, #0x1	cmple p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f3c4125	cmple p15.h, p7/z, z0.h, #0x1	cmple p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0834125	cmpeq p0.h, p0/z, z31.h, #0x1	cmpeq p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f9c4125	cmpeq p15.h, p7/z, z0.h, #0x1	cmpeq p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0834125	cmpne p0.h, p0/z, z31.h, #0x1	cmpne p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f9c4125	cmpne p15.h, p7/z, z0.h, #0x1	cmpne p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0034f25	cmpge p0.h, p0/z, z31.h, #0xf	cmpge p0.h, p0/z, z31.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f1c4f25	cmpge p15.h, p7/z, z0.h, #0xf	cmpge p15.h, p7/z, z0.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0034f25	cmpgt p0.h, p0/z, z31.h, #0xf	cmpgt p0.h, p0/z, z31.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f1c4f25	cmpgt p15.h, p7/z, z0.h, #0xf	cmpgt p15.h, p7/z, z0.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0234f25	cmplt p0.h, p0/z, z31.h, #0xf	cmplt p0.h, p0/z, z31.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f3c4f25	cmplt p15.h, p7/z, z0.h, #0xf	cmplt p15.h, p7/z, z0.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0234f25	cmple p0.h, p0/z, z31.h, #0xf	cmple p0.h, p0/z, z31.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f3c4f25	cmple p15.h, p7/z, z0.h, #0xf	cmple p15.h, p7/z, z0.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0834f25	cmpeq p0.h, p0/z, z31.h, #0xf	cmpeq p0.h, p0/z, z31.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f9c4f25	cmpeq p15.h, p7/z, z0.h, #0xf	cmpeq p15.h, p7/z, z0.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0834f25	cmpne p0.h, p0/z, z31.h, #0xf	cmpne p0.h, p0/z, z31.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f9c4f25	cmpne p15.h, p7/z, z0.h, #0xf	cmpne p15.h, p7/z, z0.h, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0035025	cmpge p0.h, p0/z, z31.h, #-0x10	cmpge p0.h, p0/z, z31.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f1c5025	cmpge p15.h, p7/z, z0.h, #-0x10	cmpge p15.h, p7/z, z0.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0035025	cmpgt p0.h, p0/z, z31.h, #-0x10	cmpgt p0.h, p0/z, z31.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f1c5025	cmpgt p15.h, p7/z, z0.h, #-0x10	cmpgt p15.h, p7/z, z0.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0235025	cmplt p0.h, p0/z, z31.h, #-0x10	cmplt p0.h, p0/z, z31.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f3c5025	cmplt p15.h, p7/z, z0.h, #-0x10	cmplt p15.h, p7/z, z0.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0235025	cmple p0.h, p0/z, z31.h, #-0x10	cmple p0.h, p0/z, z31.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f3c5025	cmple p15.h, p7/z, z0.h, #-0x10	cmple p15.h, p7/z, z0.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0835025	cmpeq p0.h, p0/z, z31.h, #-0x10	cmpeq p0.h, p0/z, z31.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f9c5025	cmpeq p15.h, p7/z, z0.h, #-0x10	cmpeq p15.h, p7/z, z0.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0835025	cmpne p0.h, p0/z, z31.h, #-0x10	cmpne p0.h, p0/z, z31.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f9c5025	cmpne p15.h, p7/z, z0.h, #-0x10	cmpne p15.h, p7/z, z0.h, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0035e25	cmpge p0.h, p0/z, z31.h, #-0x2	cmpge p0.h, p0/z, z31.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f1c5e25	cmpge p15.h, p7/z, z0.h, #-0x2	cmpge p15.h, p7/z, z0.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0035e25	cmpgt p0.h, p0/z, z31.h, #-0x2	cmpgt p0.h, p0/z, z31.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f1c5e25	cmpgt p15.h, p7/z, z0.h, #-0x2	cmpgt p15.h, p7/z, z0.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0235e25	cmplt p0.h, p0/z, z31.h, #-0x2	cmplt p0.h, p0/z, z31.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f3c5e25	cmplt p15.h, p7/z, z0.h, #-0x2	cmplt p15.h, p7/z, z0.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0235e25	cmple p0.h, p0/z, z31.h, #-0x2	cmple p0.h, p0/z, z31.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f3c5e25	cmple p15.h, p7/z, z0.h, #-0x2	cmple p15.h, p7/z, z0.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0835e25	cmpeq p0.h, p0/z, z31.h, #-0x2	cmpeq p0.h, p0/z, z31.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f9c5e25	cmpeq p15.h, p7/z, z0.h, #-0x2	cmpeq p15.h, p7/z, z0.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0835e25	cmpne p0.h, p0/z, z31.h, #-0x2	cmpne p0.h, p0/z, z31.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f9c5e25	cmpne p15.h, p7/z, z0.h, #-0x2	cmpne p15.h, p7/z, z0.h, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0035f25	cmpge p0.h, p0/z, z31.h, #-0x1	cmpge p0.h, p0/z, z31.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f1c5f25	cmpge p15.h, p7/z, z0.h, #-0x1	cmpge p15.h, p7/z, z0.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0035f25	cmpgt p0.h, p0/z, z31.h, #-0x1	cmpgt p0.h, p0/z, z31.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f1c5f25	cmpgt p15.h, p7/z, z0.h, #-0x1	cmpgt p15.h, p7/z, z0.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e0235f25	cmplt p0.h, p0/z, z31.h, #-0x1	cmplt p0.h, p0/z, z31.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f3c5f25	cmplt p15.h, p7/z, z0.h, #-0x1	cmplt p15.h, p7/z, z0.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0235f25	cmple p0.h, p0/z, z31.h, #-0x1	cmple p0.h, p0/z, z31.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f3c5f25	cmple p15.h, p7/z, z0.h, #-0x1	cmple p15.h, p7/z, z0.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e0835f25	cmpeq p0.h, p0/z, z31.h, #-0x1	cmpeq p0.h, p0/z, z31.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f9c5f25	cmpeq p15.h, p7/z, z0.h, #-0x1	cmpeq p15.h, p7/z, z0.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0835f25	cmpne p0.h, p0/z, z31.h, #-0x1	cmpne p0.h, p0/z, z31.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f9c5f25	cmpne p15.h, p7/z, z0.h, #-0x1	cmpne p15.h, p7/z, z0.h, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e0038025	cmpge p0.s, p0/z, z31.s, #0x0	cmpge p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f1c8025	cmpge p15.s, p7/z, z0.s, #0x0	cmpge p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0038025	cmpgt p0.s, p0/z, z31.s, #0x0	cmpgt p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f1c8025	cmpgt p15.s, p7/z, z0.s, #0x0	cmpgt p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0238025	cmplt p0.s, p0/z, z31.s, #0x0	cmplt p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f3c8025	cmplt p15.s, p7/z, z0.s, #0x0	cmplt p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0238025	cmple p0.s, p0/z, z31.s, #0x0	cmple p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f3c8025	cmple p15.s, p7/z, z0.s, #0x0	cmple p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0838025	cmpeq p0.s, p0/z, z31.s, #0x0	cmpeq p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f9c8025	cmpeq p15.s, p7/z, z0.s, #0x0	cmpeq p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f0838025	cmpne p0.s, p0/z, z31.s, #0x0	cmpne p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f9c8025	cmpne p15.s, p7/z, z0.s, #0x0	cmpne p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e0038125	cmpge p0.s, p0/z, z31.s, #0x1	cmpge p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f1c8125	cmpge p15.s, p7/z, z0.s, #0x1	cmpge p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0038125	cmpgt p0.s, p0/z, z31.s, #0x1	cmpgt p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f1c8125	cmpgt p15.s, p7/z, z0.s, #0x1	cmpgt p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0238125	cmplt p0.s, p0/z, z31.s, #0x1	cmplt p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f3c8125	cmplt p15.s, p7/z, z0.s, #0x1	cmplt p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0238125	cmple p0.s, p0/z, z31.s, #0x1	cmple p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f3c8125	cmple p15.s, p7/z, z0.s, #0x1	cmple p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0838125	cmpeq p0.s, p0/z, z31.s, #0x1	cmpeq p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f9c8125	cmpeq p15.s, p7/z, z0.s, #0x1	cmpeq p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f0838125	cmpne p0.s, p0/z, z31.s, #0x1	cmpne p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f9c8125	cmpne p15.s, p7/z, z0.s, #0x1	cmpne p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e0038f25	cmpge p0.s, p0/z, z31.s, #0xf	cmpge p0.s, p0/z, z31.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f1c8f25	cmpge p15.s, p7/z, z0.s, #0xf	cmpge p15.s, p7/z, z0.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0038f25	cmpgt p0.s, p0/z, z31.s, #0xf	cmpgt p0.s, p0/z, z31.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f1c8f25	cmpgt p15.s, p7/z, z0.s, #0xf	cmpgt p15.s, p7/z, z0.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0238f25	cmplt p0.s, p0/z, z31.s, #0xf	cmplt p0.s, p0/z, z31.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f3c8f25	cmplt p15.s, p7/z, z0.s, #0xf	cmplt p15.s, p7/z, z0.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0238f25	cmple p0.s, p0/z, z31.s, #0xf	cmple p0.s, p0/z, z31.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f3c8f25	cmple p15.s, p7/z, z0.s, #0xf	cmple p15.s, p7/z, z0.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0838f25	cmpeq p0.s, p0/z, z31.s, #0xf	cmpeq p0.s, p0/z, z31.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f9c8f25	cmpeq p15.s, p7/z, z0.s, #0xf	cmpeq p15.s, p7/z, z0.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f0838f25	cmpne p0.s, p0/z, z31.s, #0xf	cmpne p0.s, p0/z, z31.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f9c8f25	cmpne p15.s, p7/z, z0.s, #0xf	cmpne p15.s, p7/z, z0.s, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e0039025	cmpge p0.s, p0/z, z31.s, #-0x10	cmpge p0.s, p0/z, z31.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f1c9025	cmpge p15.s, p7/z, z0.s, #-0x10	cmpge p15.s, p7/z, z0.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0039025	cmpgt p0.s, p0/z, z31.s, #-0x10	cmpgt p0.s, p0/z, z31.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f1c9025	cmpgt p15.s, p7/z, z0.s, #-0x10	cmpgt p15.s, p7/z, z0.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0239025	cmplt p0.s, p0/z, z31.s, #-0x10	cmplt p0.s, p0/z, z31.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f3c9025	cmplt p15.s, p7/z, z0.s, #-0x10	cmplt p15.s, p7/z, z0.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0239025	cmple p0.s, p0/z, z31.s, #-0x10	cmple p0.s, p0/z, z31.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f3c9025	cmple p15.s, p7/z, z0.s, #-0x10	cmple p15.s, p7/z, z0.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0839025	cmpeq p0.s, p0/z, z31.s, #-0x10	cmpeq p0.s, p0/z, z31.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f9c9025	cmpeq p15.s, p7/z, z0.s, #-0x10	cmpeq p15.s, p7/z, z0.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f0839025	cmpne p0.s, p0/z, z31.s, #-0x10	cmpne p0.s, p0/z, z31.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f9c9025	cmpne p15.s, p7/z, z0.s, #-0x10	cmpne p15.s, p7/z, z0.s, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e0039e25	cmpge p0.s, p0/z, z31.s, #-0x2	cmpge p0.s, p0/z, z31.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f1c9e25	cmpge p15.s, p7/z, z0.s, #-0x2	cmpge p15.s, p7/z, z0.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0039e25	cmpgt p0.s, p0/z, z31.s, #-0x2	cmpgt p0.s, p0/z, z31.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f1c9e25	cmpgt p15.s, p7/z, z0.s, #-0x2	cmpgt p15.s, p7/z, z0.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0239e25	cmplt p0.s, p0/z, z31.s, #-0x2	cmplt p0.s, p0/z, z31.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f3c9e25	cmplt p15.s, p7/z, z0.s, #-0x2	cmplt p15.s, p7/z, z0.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0239e25	cmple p0.s, p0/z, z31.s, #-0x2	cmple p0.s, p0/z, z31.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f3c9e25	cmple p15.s, p7/z, z0.s, #-0x2	cmple p15.s, p7/z, z0.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0839e25	cmpeq p0.s, p0/z, z31.s, #-0x2	cmpeq p0.s, p0/z, z31.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f9c9e25	cmpeq p15.s, p7/z, z0.s, #-0x2	cmpeq p15.s, p7/z, z0.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f0839e25	cmpne p0.s, p0/z, z31.s, #-0x2	cmpne p0.s, p0/z, z31.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f9c9e25	cmpne p15.s, p7/z, z0.s, #-0x2	cmpne p15.s, p7/z, z0.s, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e0039f25	cmpge p0.s, p0/z, z31.s, #-0x1	cmpge p0.s, p0/z, z31.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f1c9f25	cmpge p15.s, p7/z, z0.s, #-0x1	cmpge p15.s, p7/z, z0.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0039f25	cmpgt p0.s, p0/z, z31.s, #-0x1	cmpgt p0.s, p0/z, z31.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f1c9f25	cmpgt p15.s, p7/z, z0.s, #-0x1	cmpgt p15.s, p7/z, z0.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e0239f25	cmplt p0.s, p0/z, z31.s, #-0x1	cmplt p0.s, p0/z, z31.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f3c9f25	cmplt p15.s, p7/z, z0.s, #-0x1	cmplt p15.s, p7/z, z0.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0239f25	cmple p0.s, p0/z, z31.s, #-0x1	cmple p0.s, p0/z, z31.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f3c9f25	cmple p15.s, p7/z, z0.s, #-0x1	cmple p15.s, p7/z, z0.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e0839f25	cmpeq p0.s, p0/z, z31.s, #-0x1	cmpeq p0.s, p0/z, z31.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f9c9f25	cmpeq p15.s, p7/z, z0.s, #-0x1	cmpeq p15.s, p7/z, z0.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f0839f25	cmpne p0.s, p0/z, z31.s, #-0x1	cmpne p0.s, p0/z, z31.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f9c9f25	cmpne p15.s, p7/z, z0.s, #-0x1	cmpne p15.s, p7/z, z0.s, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e003c025	cmpge p0.d, p0/z, z31.d, #0x0	cmpge p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f1cc025	cmpge p15.d, p7/z, z0.d, #0x0	cmpge p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f003c025	cmpgt p0.d, p0/z, z31.d, #0x0	cmpgt p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f1cc025	cmpgt p15.d, p7/z, z0.d, #0x0	cmpgt p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e023c025	cmplt p0.d, p0/z, z31.d, #0x0	cmplt p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f3cc025	cmplt p15.d, p7/z, z0.d, #0x0	cmplt p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f023c025	cmple p0.d, p0/z, z31.d, #0x0	cmple p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f3cc025	cmple p15.d, p7/z, z0.d, #0x0	cmple p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e083c025	cmpeq p0.d, p0/z, z31.d, #0x0	cmpeq p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	0f9cc025	cmpeq p15.d, p7/z, z0.d, #0x0	cmpeq p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	f083c025	cmpne p0.d, p0/z, z31.d, #0x0	cmpne p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	1f9cc025	cmpne p15.d, p7/z, z0.d, #0x0	cmpne p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-signed-compare	e003c125	cmpge p0.d, p0/z, z31.d, #0x1	cmpge p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f1cc125	cmpge p15.d, p7/z, z0.d, #0x1	cmpge p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f003c125	cmpgt p0.d, p0/z, z31.d, #0x1	cmpgt p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f1cc125	cmpgt p15.d, p7/z, z0.d, #0x1	cmpgt p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e023c125	cmplt p0.d, p0/z, z31.d, #0x1	cmplt p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f3cc125	cmplt p15.d, p7/z, z0.d, #0x1	cmplt p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f023c125	cmple p0.d, p0/z, z31.d, #0x1	cmple p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f3cc125	cmple p15.d, p7/z, z0.d, #0x1	cmple p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e083c125	cmpeq p0.d, p0/z, z31.d, #0x1	cmpeq p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	0f9cc125	cmpeq p15.d, p7/z, z0.d, #0x1	cmpeq p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	f083c125	cmpne p0.d, p0/z, z31.d, #0x1	cmpne p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	1f9cc125	cmpne p15.d, p7/z, z0.d, #0x1	cmpne p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-signed-compare	e003cf25	cmpge p0.d, p0/z, z31.d, #0xf	cmpge p0.d, p0/z, z31.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f1ccf25	cmpge p15.d, p7/z, z0.d, #0xf	cmpge p15.d, p7/z, z0.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f003cf25	cmpgt p0.d, p0/z, z31.d, #0xf	cmpgt p0.d, p0/z, z31.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f1ccf25	cmpgt p15.d, p7/z, z0.d, #0xf	cmpgt p15.d, p7/z, z0.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e023cf25	cmplt p0.d, p0/z, z31.d, #0xf	cmplt p0.d, p0/z, z31.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f3ccf25	cmplt p15.d, p7/z, z0.d, #0xf	cmplt p15.d, p7/z, z0.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f023cf25	cmple p0.d, p0/z, z31.d, #0xf	cmple p0.d, p0/z, z31.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f3ccf25	cmple p15.d, p7/z, z0.d, #0xf	cmple p15.d, p7/z, z0.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e083cf25	cmpeq p0.d, p0/z, z31.d, #0xf	cmpeq p0.d, p0/z, z31.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	0f9ccf25	cmpeq p15.d, p7/z, z0.d, #0xf	cmpeq p15.d, p7/z, z0.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	f083cf25	cmpne p0.d, p0/z, z31.d, #0xf	cmpne p0.d, p0/z, z31.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	1f9ccf25	cmpne p15.d, p7/z, z0.d, #0xf	cmpne p15.d, p7/z, z0.d, #0xf
+a64-sve-compare-reduce-integer-signed-compare	e003d025	cmpge p0.d, p0/z, z31.d, #-0x10	cmpge p0.d, p0/z, z31.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f1cd025	cmpge p15.d, p7/z, z0.d, #-0x10	cmpge p15.d, p7/z, z0.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f003d025	cmpgt p0.d, p0/z, z31.d, #-0x10	cmpgt p0.d, p0/z, z31.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f1cd025	cmpgt p15.d, p7/z, z0.d, #-0x10	cmpgt p15.d, p7/z, z0.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e023d025	cmplt p0.d, p0/z, z31.d, #-0x10	cmplt p0.d, p0/z, z31.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f3cd025	cmplt p15.d, p7/z, z0.d, #-0x10	cmplt p15.d, p7/z, z0.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f023d025	cmple p0.d, p0/z, z31.d, #-0x10	cmple p0.d, p0/z, z31.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f3cd025	cmple p15.d, p7/z, z0.d, #-0x10	cmple p15.d, p7/z, z0.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e083d025	cmpeq p0.d, p0/z, z31.d, #-0x10	cmpeq p0.d, p0/z, z31.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	0f9cd025	cmpeq p15.d, p7/z, z0.d, #-0x10	cmpeq p15.d, p7/z, z0.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	f083d025	cmpne p0.d, p0/z, z31.d, #-0x10	cmpne p0.d, p0/z, z31.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	1f9cd025	cmpne p15.d, p7/z, z0.d, #-0x10	cmpne p15.d, p7/z, z0.d, #-0x10
+a64-sve-compare-reduce-integer-signed-compare	e003de25	cmpge p0.d, p0/z, z31.d, #-0x2	cmpge p0.d, p0/z, z31.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f1cde25	cmpge p15.d, p7/z, z0.d, #-0x2	cmpge p15.d, p7/z, z0.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f003de25	cmpgt p0.d, p0/z, z31.d, #-0x2	cmpgt p0.d, p0/z, z31.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f1cde25	cmpgt p15.d, p7/z, z0.d, #-0x2	cmpgt p15.d, p7/z, z0.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e023de25	cmplt p0.d, p0/z, z31.d, #-0x2	cmplt p0.d, p0/z, z31.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f3cde25	cmplt p15.d, p7/z, z0.d, #-0x2	cmplt p15.d, p7/z, z0.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f023de25	cmple p0.d, p0/z, z31.d, #-0x2	cmple p0.d, p0/z, z31.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f3cde25	cmple p15.d, p7/z, z0.d, #-0x2	cmple p15.d, p7/z, z0.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e083de25	cmpeq p0.d, p0/z, z31.d, #-0x2	cmpeq p0.d, p0/z, z31.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	0f9cde25	cmpeq p15.d, p7/z, z0.d, #-0x2	cmpeq p15.d, p7/z, z0.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	f083de25	cmpne p0.d, p0/z, z31.d, #-0x2	cmpne p0.d, p0/z, z31.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	1f9cde25	cmpne p15.d, p7/z, z0.d, #-0x2	cmpne p15.d, p7/z, z0.d, #-0x2
+a64-sve-compare-reduce-integer-signed-compare	e003df25	cmpge p0.d, p0/z, z31.d, #-0x1	cmpge p0.d, p0/z, z31.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f1cdf25	cmpge p15.d, p7/z, z0.d, #-0x1	cmpge p15.d, p7/z, z0.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f003df25	cmpgt p0.d, p0/z, z31.d, #-0x1	cmpgt p0.d, p0/z, z31.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f1cdf25	cmpgt p15.d, p7/z, z0.d, #-0x1	cmpgt p15.d, p7/z, z0.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e023df25	cmplt p0.d, p0/z, z31.d, #-0x1	cmplt p0.d, p0/z, z31.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f3cdf25	cmplt p15.d, p7/z, z0.d, #-0x1	cmplt p15.d, p7/z, z0.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f023df25	cmple p0.d, p0/z, z31.d, #-0x1	cmple p0.d, p0/z, z31.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f3cdf25	cmple p15.d, p7/z, z0.d, #-0x1	cmple p15.d, p7/z, z0.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	e083df25	cmpeq p0.d, p0/z, z31.d, #-0x1	cmpeq p0.d, p0/z, z31.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	0f9cdf25	cmpeq p15.d, p7/z, z0.d, #-0x1	cmpeq p15.d, p7/z, z0.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	f083df25	cmpne p0.d, p0/z, z31.d, #-0x1	cmpne p0.d, p0/z, z31.d, #-0x1
+a64-sve-compare-reduce-integer-signed-compare	1f9cdf25	cmpne p15.d, p7/z, z0.d, #-0x1	cmpne p15.d, p7/z, z0.d, #-0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e0032024	cmphs p0.b, p0/z, z31.b, #0x0	cmphs p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	0f1c2024	cmphs p15.b, p7/z, z0.b, #0x0	cmphs p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	f0032024	cmphi p0.b, p0/z, z31.b, #0x0	cmphi p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	1f1c2024	cmphi p15.b, p7/z, z0.b, #0x0	cmphi p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	e0232024	cmplo p0.b, p0/z, z31.b, #0x0	cmplo p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	0f3c2024	cmplo p15.b, p7/z, z0.b, #0x0	cmplo p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	f0232024	cmpls p0.b, p0/z, z31.b, #0x0	cmpls p0.b, p0/z, z31.b, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	1f3c2024	cmpls p15.b, p7/z, z0.b, #0x0	cmpls p15.b, p7/z, z0.b, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	e0432024	cmphs p0.b, p0/z, z31.b, #0x1	cmphs p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	0f5c2024	cmphs p15.b, p7/z, z0.b, #0x1	cmphs p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	f0432024	cmphi p0.b, p0/z, z31.b, #0x1	cmphi p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	1f5c2024	cmphi p15.b, p7/z, z0.b, #0x1	cmphi p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e0632024	cmplo p0.b, p0/z, z31.b, #0x1	cmplo p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	0f7c2024	cmplo p15.b, p7/z, z0.b, #0x1	cmplo p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	f0632024	cmpls p0.b, p0/z, z31.b, #0x1	cmpls p0.b, p0/z, z31.b, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	1f7c2024	cmpls p15.b, p7/z, z0.b, #0x1	cmpls p15.b, p7/z, z0.b, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e0c32f24	cmphs p0.b, p0/z, z31.b, #0x3f	cmphs p0.b, p0/z, z31.b, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	0fdc2f24	cmphs p15.b, p7/z, z0.b, #0x3f	cmphs p15.b, p7/z, z0.b, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	f0c32f24	cmphi p0.b, p0/z, z31.b, #0x3f	cmphi p0.b, p0/z, z31.b, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	1fdc2f24	cmphi p15.b, p7/z, z0.b, #0x3f	cmphi p15.b, p7/z, z0.b, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	e0e32f24	cmplo p0.b, p0/z, z31.b, #0x3f	cmplo p0.b, p0/z, z31.b, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	0ffc2f24	cmplo p15.b, p7/z, z0.b, #0x3f	cmplo p15.b, p7/z, z0.b, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	f0e32f24	cmpls p0.b, p0/z, z31.b, #0x3f	cmpls p0.b, p0/z, z31.b, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	1ffc2f24	cmpls p15.b, p7/z, z0.b, #0x3f	cmpls p15.b, p7/z, z0.b, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	e0033024	cmphs p0.b, p0/z, z31.b, #0x40	cmphs p0.b, p0/z, z31.b, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	0f1c3024	cmphs p15.b, p7/z, z0.b, #0x40	cmphs p15.b, p7/z, z0.b, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	f0033024	cmphi p0.b, p0/z, z31.b, #0x40	cmphi p0.b, p0/z, z31.b, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	1f1c3024	cmphi p15.b, p7/z, z0.b, #0x40	cmphi p15.b, p7/z, z0.b, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	e0233024	cmplo p0.b, p0/z, z31.b, #0x40	cmplo p0.b, p0/z, z31.b, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	0f3c3024	cmplo p15.b, p7/z, z0.b, #0x40	cmplo p15.b, p7/z, z0.b, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	f0233024	cmpls p0.b, p0/z, z31.b, #0x40	cmpls p0.b, p0/z, z31.b, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	1f3c3024	cmpls p15.b, p7/z, z0.b, #0x40	cmpls p15.b, p7/z, z0.b, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	e0833f24	cmphs p0.b, p0/z, z31.b, #0x7e	cmphs p0.b, p0/z, z31.b, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	0f9c3f24	cmphs p15.b, p7/z, z0.b, #0x7e	cmphs p15.b, p7/z, z0.b, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	f0833f24	cmphi p0.b, p0/z, z31.b, #0x7e	cmphi p0.b, p0/z, z31.b, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	1f9c3f24	cmphi p15.b, p7/z, z0.b, #0x7e	cmphi p15.b, p7/z, z0.b, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	e0a33f24	cmplo p0.b, p0/z, z31.b, #0x7e	cmplo p0.b, p0/z, z31.b, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	0fbc3f24	cmplo p15.b, p7/z, z0.b, #0x7e	cmplo p15.b, p7/z, z0.b, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	f0a33f24	cmpls p0.b, p0/z, z31.b, #0x7e	cmpls p0.b, p0/z, z31.b, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	1fbc3f24	cmpls p15.b, p7/z, z0.b, #0x7e	cmpls p15.b, p7/z, z0.b, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	e0c33f24	cmphs p0.b, p0/z, z31.b, #0x7f	cmphs p0.b, p0/z, z31.b, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	0fdc3f24	cmphs p15.b, p7/z, z0.b, #0x7f	cmphs p15.b, p7/z, z0.b, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	f0c33f24	cmphi p0.b, p0/z, z31.b, #0x7f	cmphi p0.b, p0/z, z31.b, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	1fdc3f24	cmphi p15.b, p7/z, z0.b, #0x7f	cmphi p15.b, p7/z, z0.b, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	e0e33f24	cmplo p0.b, p0/z, z31.b, #0x7f	cmplo p0.b, p0/z, z31.b, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	0ffc3f24	cmplo p15.b, p7/z, z0.b, #0x7f	cmplo p15.b, p7/z, z0.b, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	f0e33f24	cmpls p0.b, p0/z, z31.b, #0x7f	cmpls p0.b, p0/z, z31.b, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	1ffc3f24	cmpls p15.b, p7/z, z0.b, #0x7f	cmpls p15.b, p7/z, z0.b, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	e0036024	cmphs p0.h, p0/z, z31.h, #0x0	cmphs p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	0f1c6024	cmphs p15.h, p7/z, z0.h, #0x0	cmphs p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	f0036024	cmphi p0.h, p0/z, z31.h, #0x0	cmphi p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	1f1c6024	cmphi p15.h, p7/z, z0.h, #0x0	cmphi p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	e0236024	cmplo p0.h, p0/z, z31.h, #0x0	cmplo p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	0f3c6024	cmplo p15.h, p7/z, z0.h, #0x0	cmplo p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	f0236024	cmpls p0.h, p0/z, z31.h, #0x0	cmpls p0.h, p0/z, z31.h, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	1f3c6024	cmpls p15.h, p7/z, z0.h, #0x0	cmpls p15.h, p7/z, z0.h, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	e0436024	cmphs p0.h, p0/z, z31.h, #0x1	cmphs p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	0f5c6024	cmphs p15.h, p7/z, z0.h, #0x1	cmphs p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	f0436024	cmphi p0.h, p0/z, z31.h, #0x1	cmphi p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	1f5c6024	cmphi p15.h, p7/z, z0.h, #0x1	cmphi p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e0636024	cmplo p0.h, p0/z, z31.h, #0x1	cmplo p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	0f7c6024	cmplo p15.h, p7/z, z0.h, #0x1	cmplo p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	f0636024	cmpls p0.h, p0/z, z31.h, #0x1	cmpls p0.h, p0/z, z31.h, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	1f7c6024	cmpls p15.h, p7/z, z0.h, #0x1	cmpls p15.h, p7/z, z0.h, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e0c36f24	cmphs p0.h, p0/z, z31.h, #0x3f	cmphs p0.h, p0/z, z31.h, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	0fdc6f24	cmphs p15.h, p7/z, z0.h, #0x3f	cmphs p15.h, p7/z, z0.h, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	f0c36f24	cmphi p0.h, p0/z, z31.h, #0x3f	cmphi p0.h, p0/z, z31.h, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	1fdc6f24	cmphi p15.h, p7/z, z0.h, #0x3f	cmphi p15.h, p7/z, z0.h, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	e0e36f24	cmplo p0.h, p0/z, z31.h, #0x3f	cmplo p0.h, p0/z, z31.h, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	0ffc6f24	cmplo p15.h, p7/z, z0.h, #0x3f	cmplo p15.h, p7/z, z0.h, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	f0e36f24	cmpls p0.h, p0/z, z31.h, #0x3f	cmpls p0.h, p0/z, z31.h, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	1ffc6f24	cmpls p15.h, p7/z, z0.h, #0x3f	cmpls p15.h, p7/z, z0.h, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	e0037024	cmphs p0.h, p0/z, z31.h, #0x40	cmphs p0.h, p0/z, z31.h, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	0f1c7024	cmphs p15.h, p7/z, z0.h, #0x40	cmphs p15.h, p7/z, z0.h, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	f0037024	cmphi p0.h, p0/z, z31.h, #0x40	cmphi p0.h, p0/z, z31.h, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	1f1c7024	cmphi p15.h, p7/z, z0.h, #0x40	cmphi p15.h, p7/z, z0.h, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	e0237024	cmplo p0.h, p0/z, z31.h, #0x40	cmplo p0.h, p0/z, z31.h, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	0f3c7024	cmplo p15.h, p7/z, z0.h, #0x40	cmplo p15.h, p7/z, z0.h, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	f0237024	cmpls p0.h, p0/z, z31.h, #0x40	cmpls p0.h, p0/z, z31.h, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	1f3c7024	cmpls p15.h, p7/z, z0.h, #0x40	cmpls p15.h, p7/z, z0.h, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	e0837f24	cmphs p0.h, p0/z, z31.h, #0x7e	cmphs p0.h, p0/z, z31.h, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	0f9c7f24	cmphs p15.h, p7/z, z0.h, #0x7e	cmphs p15.h, p7/z, z0.h, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	f0837f24	cmphi p0.h, p0/z, z31.h, #0x7e	cmphi p0.h, p0/z, z31.h, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	1f9c7f24	cmphi p15.h, p7/z, z0.h, #0x7e	cmphi p15.h, p7/z, z0.h, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	e0a37f24	cmplo p0.h, p0/z, z31.h, #0x7e	cmplo p0.h, p0/z, z31.h, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	0fbc7f24	cmplo p15.h, p7/z, z0.h, #0x7e	cmplo p15.h, p7/z, z0.h, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	f0a37f24	cmpls p0.h, p0/z, z31.h, #0x7e	cmpls p0.h, p0/z, z31.h, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	1fbc7f24	cmpls p15.h, p7/z, z0.h, #0x7e	cmpls p15.h, p7/z, z0.h, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	e0c37f24	cmphs p0.h, p0/z, z31.h, #0x7f	cmphs p0.h, p0/z, z31.h, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	0fdc7f24	cmphs p15.h, p7/z, z0.h, #0x7f	cmphs p15.h, p7/z, z0.h, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	f0c37f24	cmphi p0.h, p0/z, z31.h, #0x7f	cmphi p0.h, p0/z, z31.h, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	1fdc7f24	cmphi p15.h, p7/z, z0.h, #0x7f	cmphi p15.h, p7/z, z0.h, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	e0e37f24	cmplo p0.h, p0/z, z31.h, #0x7f	cmplo p0.h, p0/z, z31.h, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	0ffc7f24	cmplo p15.h, p7/z, z0.h, #0x7f	cmplo p15.h, p7/z, z0.h, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	f0e37f24	cmpls p0.h, p0/z, z31.h, #0x7f	cmpls p0.h, p0/z, z31.h, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	1ffc7f24	cmpls p15.h, p7/z, z0.h, #0x7f	cmpls p15.h, p7/z, z0.h, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	e003a024	cmphs p0.s, p0/z, z31.s, #0x0	cmphs p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	0f1ca024	cmphs p15.s, p7/z, z0.s, #0x0	cmphs p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	f003a024	cmphi p0.s, p0/z, z31.s, #0x0	cmphi p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	1f1ca024	cmphi p15.s, p7/z, z0.s, #0x0	cmphi p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	e023a024	cmplo p0.s, p0/z, z31.s, #0x0	cmplo p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	0f3ca024	cmplo p15.s, p7/z, z0.s, #0x0	cmplo p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	f023a024	cmpls p0.s, p0/z, z31.s, #0x0	cmpls p0.s, p0/z, z31.s, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	1f3ca024	cmpls p15.s, p7/z, z0.s, #0x0	cmpls p15.s, p7/z, z0.s, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	e043a024	cmphs p0.s, p0/z, z31.s, #0x1	cmphs p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	0f5ca024	cmphs p15.s, p7/z, z0.s, #0x1	cmphs p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	f043a024	cmphi p0.s, p0/z, z31.s, #0x1	cmphi p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	1f5ca024	cmphi p15.s, p7/z, z0.s, #0x1	cmphi p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e063a024	cmplo p0.s, p0/z, z31.s, #0x1	cmplo p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	0f7ca024	cmplo p15.s, p7/z, z0.s, #0x1	cmplo p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	f063a024	cmpls p0.s, p0/z, z31.s, #0x1	cmpls p0.s, p0/z, z31.s, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	1f7ca024	cmpls p15.s, p7/z, z0.s, #0x1	cmpls p15.s, p7/z, z0.s, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e0c3af24	cmphs p0.s, p0/z, z31.s, #0x3f	cmphs p0.s, p0/z, z31.s, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	0fdcaf24	cmphs p15.s, p7/z, z0.s, #0x3f	cmphs p15.s, p7/z, z0.s, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	f0c3af24	cmphi p0.s, p0/z, z31.s, #0x3f	cmphi p0.s, p0/z, z31.s, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	1fdcaf24	cmphi p15.s, p7/z, z0.s, #0x3f	cmphi p15.s, p7/z, z0.s, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	e0e3af24	cmplo p0.s, p0/z, z31.s, #0x3f	cmplo p0.s, p0/z, z31.s, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	0ffcaf24	cmplo p15.s, p7/z, z0.s, #0x3f	cmplo p15.s, p7/z, z0.s, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	f0e3af24	cmpls p0.s, p0/z, z31.s, #0x3f	cmpls p0.s, p0/z, z31.s, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	1ffcaf24	cmpls p15.s, p7/z, z0.s, #0x3f	cmpls p15.s, p7/z, z0.s, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	e003b024	cmphs p0.s, p0/z, z31.s, #0x40	cmphs p0.s, p0/z, z31.s, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	0f1cb024	cmphs p15.s, p7/z, z0.s, #0x40	cmphs p15.s, p7/z, z0.s, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	f003b024	cmphi p0.s, p0/z, z31.s, #0x40	cmphi p0.s, p0/z, z31.s, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	1f1cb024	cmphi p15.s, p7/z, z0.s, #0x40	cmphi p15.s, p7/z, z0.s, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	e023b024	cmplo p0.s, p0/z, z31.s, #0x40	cmplo p0.s, p0/z, z31.s, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	0f3cb024	cmplo p15.s, p7/z, z0.s, #0x40	cmplo p15.s, p7/z, z0.s, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	f023b024	cmpls p0.s, p0/z, z31.s, #0x40	cmpls p0.s, p0/z, z31.s, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	1f3cb024	cmpls p15.s, p7/z, z0.s, #0x40	cmpls p15.s, p7/z, z0.s, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	e083bf24	cmphs p0.s, p0/z, z31.s, #0x7e	cmphs p0.s, p0/z, z31.s, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	0f9cbf24	cmphs p15.s, p7/z, z0.s, #0x7e	cmphs p15.s, p7/z, z0.s, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	f083bf24	cmphi p0.s, p0/z, z31.s, #0x7e	cmphi p0.s, p0/z, z31.s, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	1f9cbf24	cmphi p15.s, p7/z, z0.s, #0x7e	cmphi p15.s, p7/z, z0.s, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	e0a3bf24	cmplo p0.s, p0/z, z31.s, #0x7e	cmplo p0.s, p0/z, z31.s, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	0fbcbf24	cmplo p15.s, p7/z, z0.s, #0x7e	cmplo p15.s, p7/z, z0.s, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	f0a3bf24	cmpls p0.s, p0/z, z31.s, #0x7e	cmpls p0.s, p0/z, z31.s, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	1fbcbf24	cmpls p15.s, p7/z, z0.s, #0x7e	cmpls p15.s, p7/z, z0.s, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	e0c3bf24	cmphs p0.s, p0/z, z31.s, #0x7f	cmphs p0.s, p0/z, z31.s, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	0fdcbf24	cmphs p15.s, p7/z, z0.s, #0x7f	cmphs p15.s, p7/z, z0.s, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	f0c3bf24	cmphi p0.s, p0/z, z31.s, #0x7f	cmphi p0.s, p0/z, z31.s, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	1fdcbf24	cmphi p15.s, p7/z, z0.s, #0x7f	cmphi p15.s, p7/z, z0.s, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	e0e3bf24	cmplo p0.s, p0/z, z31.s, #0x7f	cmplo p0.s, p0/z, z31.s, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	0ffcbf24	cmplo p15.s, p7/z, z0.s, #0x7f	cmplo p15.s, p7/z, z0.s, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	f0e3bf24	cmpls p0.s, p0/z, z31.s, #0x7f	cmpls p0.s, p0/z, z31.s, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	1ffcbf24	cmpls p15.s, p7/z, z0.s, #0x7f	cmpls p15.s, p7/z, z0.s, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	e003e024	cmphs p0.d, p0/z, z31.d, #0x0	cmphs p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	0f1ce024	cmphs p15.d, p7/z, z0.d, #0x0	cmphs p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	f003e024	cmphi p0.d, p0/z, z31.d, #0x0	cmphi p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	1f1ce024	cmphi p15.d, p7/z, z0.d, #0x0	cmphi p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	e023e024	cmplo p0.d, p0/z, z31.d, #0x0	cmplo p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	0f3ce024	cmplo p15.d, p7/z, z0.d, #0x0	cmplo p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	f023e024	cmpls p0.d, p0/z, z31.d, #0x0	cmpls p0.d, p0/z, z31.d, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	1f3ce024	cmpls p15.d, p7/z, z0.d, #0x0	cmpls p15.d, p7/z, z0.d, #0x0
+a64-sve-compare-reduce-integer-unsigned-compare	e043e024	cmphs p0.d, p0/z, z31.d, #0x1	cmphs p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	0f5ce024	cmphs p15.d, p7/z, z0.d, #0x1	cmphs p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	f043e024	cmphi p0.d, p0/z, z31.d, #0x1	cmphi p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	1f5ce024	cmphi p15.d, p7/z, z0.d, #0x1	cmphi p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e063e024	cmplo p0.d, p0/z, z31.d, #0x1	cmplo p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	0f7ce024	cmplo p15.d, p7/z, z0.d, #0x1	cmplo p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	f063e024	cmpls p0.d, p0/z, z31.d, #0x1	cmpls p0.d, p0/z, z31.d, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	1f7ce024	cmpls p15.d, p7/z, z0.d, #0x1	cmpls p15.d, p7/z, z0.d, #0x1
+a64-sve-compare-reduce-integer-unsigned-compare	e0c3ef24	cmphs p0.d, p0/z, z31.d, #0x3f	cmphs p0.d, p0/z, z31.d, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	0fdcef24	cmphs p15.d, p7/z, z0.d, #0x3f	cmphs p15.d, p7/z, z0.d, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	f0c3ef24	cmphi p0.d, p0/z, z31.d, #0x3f	cmphi p0.d, p0/z, z31.d, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	1fdcef24	cmphi p15.d, p7/z, z0.d, #0x3f	cmphi p15.d, p7/z, z0.d, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	e0e3ef24	cmplo p0.d, p0/z, z31.d, #0x3f	cmplo p0.d, p0/z, z31.d, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	0ffcef24	cmplo p15.d, p7/z, z0.d, #0x3f	cmplo p15.d, p7/z, z0.d, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	f0e3ef24	cmpls p0.d, p0/z, z31.d, #0x3f	cmpls p0.d, p0/z, z31.d, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	1ffcef24	cmpls p15.d, p7/z, z0.d, #0x3f	cmpls p15.d, p7/z, z0.d, #0x3f
+a64-sve-compare-reduce-integer-unsigned-compare	e003f024	cmphs p0.d, p0/z, z31.d, #0x40	cmphs p0.d, p0/z, z31.d, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	0f1cf024	cmphs p15.d, p7/z, z0.d, #0x40	cmphs p15.d, p7/z, z0.d, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	f003f024	cmphi p0.d, p0/z, z31.d, #0x40	cmphi p0.d, p0/z, z31.d, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	1f1cf024	cmphi p15.d, p7/z, z0.d, #0x40	cmphi p15.d, p7/z, z0.d, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	e023f024	cmplo p0.d, p0/z, z31.d, #0x40	cmplo p0.d, p0/z, z31.d, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	0f3cf024	cmplo p15.d, p7/z, z0.d, #0x40	cmplo p15.d, p7/z, z0.d, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	f023f024	cmpls p0.d, p0/z, z31.d, #0x40	cmpls p0.d, p0/z, z31.d, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	1f3cf024	cmpls p15.d, p7/z, z0.d, #0x40	cmpls p15.d, p7/z, z0.d, #0x40
+a64-sve-compare-reduce-integer-unsigned-compare	e083ff24	cmphs p0.d, p0/z, z31.d, #0x7e	cmphs p0.d, p0/z, z31.d, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	0f9cff24	cmphs p15.d, p7/z, z0.d, #0x7e	cmphs p15.d, p7/z, z0.d, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	f083ff24	cmphi p0.d, p0/z, z31.d, #0x7e	cmphi p0.d, p0/z, z31.d, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	1f9cff24	cmphi p15.d, p7/z, z0.d, #0x7e	cmphi p15.d, p7/z, z0.d, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	e0a3ff24	cmplo p0.d, p0/z, z31.d, #0x7e	cmplo p0.d, p0/z, z31.d, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	0fbcff24	cmplo p15.d, p7/z, z0.d, #0x7e	cmplo p15.d, p7/z, z0.d, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	f0a3ff24	cmpls p0.d, p0/z, z31.d, #0x7e	cmpls p0.d, p0/z, z31.d, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	1fbcff24	cmpls p15.d, p7/z, z0.d, #0x7e	cmpls p15.d, p7/z, z0.d, #0x7e
+a64-sve-compare-reduce-integer-unsigned-compare	e0c3ff24	cmphs p0.d, p0/z, z31.d, #0x7f	cmphs p0.d, p0/z, z31.d, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	0fdcff24	cmphs p15.d, p7/z, z0.d, #0x7f	cmphs p15.d, p7/z, z0.d, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	f0c3ff24	cmphi p0.d, p0/z, z31.d, #0x7f	cmphi p0.d, p0/z, z31.d, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	1fdcff24	cmphi p15.d, p7/z, z0.d, #0x7f	cmphi p15.d, p7/z, z0.d, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	e0e3ff24	cmplo p0.d, p0/z, z31.d, #0x7f	cmplo p0.d, p0/z, z31.d, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	0ffcff24	cmplo p15.d, p7/z, z0.d, #0x7f	cmplo p15.d, p7/z, z0.d, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	f0e3ff24	cmpls p0.d, p0/z, z31.d, #0x7f	cmpls p0.d, p0/z, z31.d, #0x7f
+a64-sve-compare-reduce-integer-unsigned-compare	1ffcff24	cmpls p15.d, p7/z, z0.d, #0x7f	cmpls p15.d, p7/z, z0.d, #0x7f
+a64-sve-compare-reduce-fp-vector-compare	0f5c1f65	.inst 0x651f5c0f: size=0 op=31 selector=2 flag=0	invalid
+a64-sve-compare-reduce-fp-vector-compare	1f5c1f65	.inst 0x651f5c1f: size=0 op=31 selector=2 flag=1	invalid
+a64-sve-compare-reduce-fp-vector-compare	0f7c1f65	.inst 0x651f7c0f: size=0 op=31 selector=3 flag=0	invalid
+a64-sve-compare-reduce-fp-vector-compare	1f7c1f65	.inst 0x651f7c1f: size=0 op=31 selector=3 flag=1	invalid
+a64-sve-compare-reduce-fp-vector-compare	0fdc1f65	.inst 0x651fdc0f: size=0 op=31 selector=6 flag=0	invalid
+a64-sve-compare-reduce-fp-vector-compare	1fdc1f65	.inst 0x651fdc1f: size=0 op=31 selector=6 flag=1	invalid
+a64-sve-compare-reduce-fp-vector-compare	0ffc1f65	.inst 0x651ffc0f: size=0 op=31 selector=7 flag=0	invalid
+a64-sve-compare-reduce-fp-vector-compare	1ffc1f65	.inst 0x651ffc1f: size=0 op=31 selector=7 flag=1	invalid
+a64-sve-compare-reduce-fp-vector-compare	e0434065	fcmge p0.h, p0/z, z31.h, z0.h	fcmge p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-fp-vector-compare	0f5c5f65	fcmge p15.h, p7/z, z0.h, z31.h	fcmge p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-fp-vector-compare	f0434065	fcmgt p0.h, p0/z, z31.h, z0.h	fcmgt p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-fp-vector-compare	1f5c5f65	fcmgt p15.h, p7/z, z0.h, z31.h	fcmgt p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-fp-vector-compare	e0634065	fcmeq p0.h, p0/z, z31.h, z0.h	fcmeq p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-fp-vector-compare	0f7c5f65	fcmeq p15.h, p7/z, z0.h, z31.h	fcmeq p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-fp-vector-compare	f0634065	fcmne p0.h, p0/z, z31.h, z0.h	fcmne p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-fp-vector-compare	1f7c5f65	fcmne p15.h, p7/z, z0.h, z31.h	fcmne p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-fp-vector-compare	e0c34065	fcmuo p0.h, p0/z, z31.h, z0.h	fcmuo p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-fp-vector-compare	0fdc5f65	fcmuo p15.h, p7/z, z0.h, z31.h	fcmuo p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-fp-vector-compare	f0c34065	facge p0.h, p0/z, z31.h, z0.h	facge p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-fp-vector-compare	1fdc5f65	facge p15.h, p7/z, z0.h, z31.h	facge p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-fp-vector-compare	0ffc5f65	.inst 0x655ffc0f: size=1 op=31 selector=7 flag=0	invalid
+a64-sve-compare-reduce-fp-vector-compare	f0e34065	facgt p0.h, p0/z, z31.h, z0.h	facgt p0.h, p0/z, z31.h, z0.h
+a64-sve-compare-reduce-fp-vector-compare	1ffc5f65	facgt p15.h, p7/z, z0.h, z31.h	facgt p15.h, p7/z, z0.h, z31.h
+a64-sve-compare-reduce-fp-vector-compare	e0438065	fcmge p0.s, p0/z, z31.s, z0.s	fcmge p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-fp-vector-compare	0f5c9f65	fcmge p15.s, p7/z, z0.s, z31.s	fcmge p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-fp-vector-compare	f0438065	fcmgt p0.s, p0/z, z31.s, z0.s	fcmgt p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-fp-vector-compare	1f5c9f65	fcmgt p15.s, p7/z, z0.s, z31.s	fcmgt p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-fp-vector-compare	e0638065	fcmeq p0.s, p0/z, z31.s, z0.s	fcmeq p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-fp-vector-compare	0f7c9f65	fcmeq p15.s, p7/z, z0.s, z31.s	fcmeq p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-fp-vector-compare	f0638065	fcmne p0.s, p0/z, z31.s, z0.s	fcmne p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-fp-vector-compare	1f7c9f65	fcmne p15.s, p7/z, z0.s, z31.s	fcmne p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-fp-vector-compare	e0c38065	fcmuo p0.s, p0/z, z31.s, z0.s	fcmuo p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-fp-vector-compare	0fdc9f65	fcmuo p15.s, p7/z, z0.s, z31.s	fcmuo p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-fp-vector-compare	f0c38065	facge p0.s, p0/z, z31.s, z0.s	facge p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-fp-vector-compare	1fdc9f65	facge p15.s, p7/z, z0.s, z31.s	facge p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-fp-vector-compare	0ffc9f65	.inst 0x659ffc0f: size=2 op=31 selector=7 flag=0	invalid
+a64-sve-compare-reduce-fp-vector-compare	f0e38065	facgt p0.s, p0/z, z31.s, z0.s	facgt p0.s, p0/z, z31.s, z0.s
+a64-sve-compare-reduce-fp-vector-compare	1ffc9f65	facgt p15.s, p7/z, z0.s, z31.s	facgt p15.s, p7/z, z0.s, z31.s
+a64-sve-compare-reduce-fp-vector-compare	e043c065	fcmge p0.d, p0/z, z31.d, z0.d	fcmge p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-fp-vector-compare	0f5cdf65	fcmge p15.d, p7/z, z0.d, z31.d	fcmge p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-fp-vector-compare	f043c065	fcmgt p0.d, p0/z, z31.d, z0.d	fcmgt p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-fp-vector-compare	1f5cdf65	fcmgt p15.d, p7/z, z0.d, z31.d	fcmgt p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-fp-vector-compare	e063c065	fcmeq p0.d, p0/z, z31.d, z0.d	fcmeq p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-fp-vector-compare	0f7cdf65	fcmeq p15.d, p7/z, z0.d, z31.d	fcmeq p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-fp-vector-compare	f063c065	fcmne p0.d, p0/z, z31.d, z0.d	fcmne p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-fp-vector-compare	1f7cdf65	fcmne p15.d, p7/z, z0.d, z31.d	fcmne p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-fp-vector-compare	e0c3c065	fcmuo p0.d, p0/z, z31.d, z0.d	fcmuo p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-fp-vector-compare	0fdcdf65	fcmuo p15.d, p7/z, z0.d, z31.d	fcmuo p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-fp-vector-compare	f0c3c065	facge p0.d, p0/z, z31.d, z0.d	facge p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-fp-vector-compare	1fdcdf65	facge p15.d, p7/z, z0.d, z31.d	facge p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-fp-vector-compare	0ffcdf65	.inst 0x65dffc0f: size=3 op=31 selector=7 flag=0	invalid
+a64-sve-compare-reduce-fp-vector-compare	f0e3c065	facgt p0.d, p0/z, z31.d, z0.d	facgt p0.d, p0/z, z31.d, z0.d
+a64-sve-compare-reduce-fp-vector-compare	1ffcdf65	facgt p15.d, p7/z, z0.d, z31.d	facgt p15.d, p7/z, z0.d, z31.d
+a64-sve-compare-reduce-fp-zero-compare	0f3c1065	.inst 0x65103c0f: size=0 op=16 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c1065	.inst 0x65103c1f: size=0 op=16 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c1165	.inst 0x65113c0f: size=0 op=17 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c1165	.inst 0x65113c1f: size=0 op=17 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c1265	.inst 0x65123c0f: size=0 op=18 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c1265	.inst 0x65123c1f: size=0 op=18 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c1365	.inst 0x65133c0f: size=0 op=19 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c1365	.inst 0x65133c1f: size=0 op=19 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c1465	.inst 0x65143c0f: size=0 op=20 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c1465	.inst 0x65143c1f: size=0 op=20 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c1565	.inst 0x65153c0f: size=0 op=21 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c1565	.inst 0x65153c1f: size=0 op=21 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c1665	.inst 0x65163c0f: size=0 op=22 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c1665	.inst 0x65163c1f: size=0 op=22 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c1765	.inst 0x65173c0f: size=0 op=23 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c1765	.inst 0x65173c1f: size=0 op=23 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	e0235065	fcmge p0.h, p0/z, z31.h, #0.0	fcmge p0.h, p0/z, z31.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3c5065	fcmge p15.h, p7/z, z0.h, #0.0	fcmge p15.h, p7/z, z0.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	f0235065	fcmgt p0.h, p0/z, z31.h, #0.0	fcmgt p0.h, p0/z, z31.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3c5065	fcmgt p15.h, p7/z, z0.h, #0.0	fcmgt p15.h, p7/z, z0.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	e0235165	fcmlt p0.h, p0/z, z31.h, #0.0	fcmlt p0.h, p0/z, z31.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3c5165	fcmlt p15.h, p7/z, z0.h, #0.0	fcmlt p15.h, p7/z, z0.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	f0235165	fcmle p0.h, p0/z, z31.h, #0.0	fcmle p0.h, p0/z, z31.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3c5165	fcmle p15.h, p7/z, z0.h, #0.0	fcmle p15.h, p7/z, z0.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	e0235265	fcmeq p0.h, p0/z, z31.h, #0.0	fcmeq p0.h, p0/z, z31.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3c5265	fcmeq p15.h, p7/z, z0.h, #0.0	fcmeq p15.h, p7/z, z0.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3c5265	.inst 0x65523c1f: size=1 op=18 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	e0235365	fcmne p0.h, p0/z, z31.h, #0.0	fcmne p0.h, p0/z, z31.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3c5365	fcmne p15.h, p7/z, z0.h, #0.0	fcmne p15.h, p7/z, z0.h, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3c5365	.inst 0x65533c1f: size=1 op=19 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c5465	.inst 0x65543c0f: size=1 op=20 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c5465	.inst 0x65543c1f: size=1 op=20 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c5565	.inst 0x65553c0f: size=1 op=21 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c5565	.inst 0x65553c1f: size=1 op=21 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c5665	.inst 0x65563c0f: size=1 op=22 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c5665	.inst 0x65563c1f: size=1 op=22 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c5765	.inst 0x65573c0f: size=1 op=23 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c5765	.inst 0x65573c1f: size=1 op=23 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	e0239065	fcmge p0.s, p0/z, z31.s, #0.0	fcmge p0.s, p0/z, z31.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3c9065	fcmge p15.s, p7/z, z0.s, #0.0	fcmge p15.s, p7/z, z0.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	f0239065	fcmgt p0.s, p0/z, z31.s, #0.0	fcmgt p0.s, p0/z, z31.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3c9065	fcmgt p15.s, p7/z, z0.s, #0.0	fcmgt p15.s, p7/z, z0.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	e0239165	fcmlt p0.s, p0/z, z31.s, #0.0	fcmlt p0.s, p0/z, z31.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3c9165	fcmlt p15.s, p7/z, z0.s, #0.0	fcmlt p15.s, p7/z, z0.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	f0239165	fcmle p0.s, p0/z, z31.s, #0.0	fcmle p0.s, p0/z, z31.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3c9165	fcmle p15.s, p7/z, z0.s, #0.0	fcmle p15.s, p7/z, z0.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	e0239265	fcmeq p0.s, p0/z, z31.s, #0.0	fcmeq p0.s, p0/z, z31.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3c9265	fcmeq p15.s, p7/z, z0.s, #0.0	fcmeq p15.s, p7/z, z0.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3c9265	.inst 0x65923c1f: size=2 op=18 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	e0239365	fcmne p0.s, p0/z, z31.s, #0.0	fcmne p0.s, p0/z, z31.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3c9365	fcmne p15.s, p7/z, z0.s, #0.0	fcmne p15.s, p7/z, z0.s, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3c9365	.inst 0x65933c1f: size=2 op=19 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c9465	.inst 0x65943c0f: size=2 op=20 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c9465	.inst 0x65943c1f: size=2 op=20 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c9565	.inst 0x65953c0f: size=2 op=21 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c9565	.inst 0x65953c1f: size=2 op=21 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c9665	.inst 0x65963c0f: size=2 op=22 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c9665	.inst 0x65963c1f: size=2 op=22 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3c9765	.inst 0x65973c0f: size=2 op=23 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3c9765	.inst 0x65973c1f: size=2 op=23 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	e023d065	fcmge p0.d, p0/z, z31.d, #0.0	fcmge p0.d, p0/z, z31.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3cd065	fcmge p15.d, p7/z, z0.d, #0.0	fcmge p15.d, p7/z, z0.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	f023d065	fcmgt p0.d, p0/z, z31.d, #0.0	fcmgt p0.d, p0/z, z31.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3cd065	fcmgt p15.d, p7/z, z0.d, #0.0	fcmgt p15.d, p7/z, z0.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	e023d165	fcmlt p0.d, p0/z, z31.d, #0.0	fcmlt p0.d, p0/z, z31.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3cd165	fcmlt p15.d, p7/z, z0.d, #0.0	fcmlt p15.d, p7/z, z0.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	f023d165	fcmle p0.d, p0/z, z31.d, #0.0	fcmle p0.d, p0/z, z31.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3cd165	fcmle p15.d, p7/z, z0.d, #0.0	fcmle p15.d, p7/z, z0.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	e023d265	fcmeq p0.d, p0/z, z31.d, #0.0	fcmeq p0.d, p0/z, z31.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3cd265	fcmeq p15.d, p7/z, z0.d, #0.0	fcmeq p15.d, p7/z, z0.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3cd265	.inst 0x65d23c1f: size=3 op=18 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	e023d365	fcmne p0.d, p0/z, z31.d, #0.0	fcmne p0.d, p0/z, z31.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	0f3cd365	fcmne p15.d, p7/z, z0.d, #0.0	fcmne p15.d, p7/z, z0.d, #0.0
+a64-sve-compare-reduce-fp-zero-compare	1f3cd365	.inst 0x65d33c1f: size=3 op=19 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3cd465	.inst 0x65d43c0f: size=3 op=20 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3cd465	.inst 0x65d43c1f: size=3 op=20 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3cd565	.inst 0x65d53c0f: size=3 op=21 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3cd565	.inst 0x65d53c1f: size=3 op=21 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3cd665	.inst 0x65d63c0f: size=3 op=22 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3cd665	.inst 0x65d63c1f: size=3 op=22 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-zero-compare	0f3cd765	.inst 0x65d73c0f: size=3 op=23 selector=1 flag=0	invalid
+a64-sve-compare-reduce-fp-zero-compare	1f3cd765	.inst 0x65d73c1f: size=3 op=23 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0230004	saddv d0, p0, z31.b	saddv d0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0004	saddv d31, p7, z0.b	saddv d31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0230104	uaddv d0, p0, z31.b	uaddv d0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0104	uaddv d31, p7, z0.b	uaddv d31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	1f3c0204	.inst 0x04023c1f: size=0 op=2 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c0304	.inst 0x04033c1f: size=0 op=3 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c0404	.inst 0x04043c1f: size=0 op=4 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0230504	addqv v0.16b, p0, z31.b	addqv v0.16b, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0504	addqv v31.16b, p7, z0.b	addqv v31.16b, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	1f3c0604	.inst 0x04063c1f: size=0 op=6 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c0704	.inst 0x04073c1f: size=0 op=7 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0230804	smaxv b0, p0, z31.b	smaxv b0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0804	smaxv b31, p7, z0.b	smaxv b31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0230904	umaxv b0, p0, z31.b	umaxv b0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0904	umaxv b31, p7, z0.b	umaxv b31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0230a04	sminv b0, p0, z31.b	sminv b0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0a04	sminv b31, p7, z0.b	sminv b31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0230b04	uminv b0, p0, z31.b	uminv b0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0b04	uminv b31, p7, z0.b	uminv b31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0230c04	smaxqv v0.16b, p0, z31.b	smaxqv v0.16b, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0c04	smaxqv v31.16b, p7, z0.b	smaxqv v31.16b, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0230d04	umaxqv v0.16b, p0, z31.b	umaxqv v0.16b, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0d04	umaxqv v31.16b, p7, z0.b	umaxqv v31.16b, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0230e04	sminqv v0.16b, p0, z31.b	sminqv v0.16b, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0e04	sminqv v31.16b, p7, z0.b	sminqv v31.16b, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0230f04	uminqv v0.16b, p0, z31.b	uminqv v0.16b, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c0f04	uminqv v31.16b, p7, z0.b	uminqv v31.16b, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0231804	orv b0, p0, z31.b	orv b0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c1804	orv b31, p7, z0.b	orv b31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0231904	eorv b0, p0, z31.b	eorv b0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c1904	eorv b31, p7, z0.b	eorv b31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0231a04	andv b0, p0, z31.b	andv b0, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c1a04	andv b31, p7, z0.b	andv b31, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	1f3c1b04	.inst 0x041b3c1f: size=0 op=27 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0231c04	orqv v0.16b, p0, z31.b	orqv v0.16b, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c1c04	orqv v31.16b, p7, z0.b	orqv v31.16b, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0231d04	eorqv v0.16b, p0, z31.b	eorqv v0.16b, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c1d04	eorqv v31.16b, p7, z0.b	eorqv v31.16b, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	e0231e04	andqv v0.16b, p0, z31.b	andqv v0.16b, p0, z31.b
+a64-sve-compare-reduce-integer-reduction	1f3c1e04	andqv v31.16b, p7, z0.b	andqv v31.16b, p7, z0.b
+a64-sve-compare-reduce-integer-reduction	1f3c1f04	.inst 0x041f3c1f: size=0 op=31 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0234004	saddv d0, p0, z31.h	saddv d0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4004	saddv d31, p7, z0.h	saddv d31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0234104	uaddv d0, p0, z31.h	uaddv d0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4104	uaddv d31, p7, z0.h	uaddv d31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	1f3c4204	.inst 0x04423c1f: size=1 op=2 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c4304	.inst 0x04433c1f: size=1 op=3 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c4404	.inst 0x04443c1f: size=1 op=4 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0234504	addqv v0.8h, p0, z31.h	addqv v0.8h, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4504	addqv v31.8h, p7, z0.h	addqv v31.8h, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	1f3c4604	.inst 0x04463c1f: size=1 op=6 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c4704	.inst 0x04473c1f: size=1 op=7 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0234804	smaxv h0, p0, z31.h	smaxv h0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4804	smaxv h31, p7, z0.h	smaxv h31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0234904	umaxv h0, p0, z31.h	umaxv h0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4904	umaxv h31, p7, z0.h	umaxv h31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0234a04	sminv h0, p0, z31.h	sminv h0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4a04	sminv h31, p7, z0.h	sminv h31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0234b04	uminv h0, p0, z31.h	uminv h0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4b04	uminv h31, p7, z0.h	uminv h31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0234c04	smaxqv v0.8h, p0, z31.h	smaxqv v0.8h, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4c04	smaxqv v31.8h, p7, z0.h	smaxqv v31.8h, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0234d04	umaxqv v0.8h, p0, z31.h	umaxqv v0.8h, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4d04	umaxqv v31.8h, p7, z0.h	umaxqv v31.8h, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0234e04	sminqv v0.8h, p0, z31.h	sminqv v0.8h, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4e04	sminqv v31.8h, p7, z0.h	sminqv v31.8h, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0234f04	uminqv v0.8h, p0, z31.h	uminqv v0.8h, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c4f04	uminqv v31.8h, p7, z0.h	uminqv v31.8h, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0235804	orv h0, p0, z31.h	orv h0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c5804	orv h31, p7, z0.h	orv h31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0235904	eorv h0, p0, z31.h	eorv h0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c5904	eorv h31, p7, z0.h	eorv h31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0235a04	andv h0, p0, z31.h	andv h0, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c5a04	andv h31, p7, z0.h	andv h31, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	1f3c5b04	.inst 0x045b3c1f: size=1 op=27 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0235c04	orqv v0.8h, p0, z31.h	orqv v0.8h, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c5c04	orqv v31.8h, p7, z0.h	orqv v31.8h, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0235d04	eorqv v0.8h, p0, z31.h	eorqv v0.8h, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c5d04	eorqv v31.8h, p7, z0.h	eorqv v31.8h, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	e0235e04	andqv v0.8h, p0, z31.h	andqv v0.8h, p0, z31.h
+a64-sve-compare-reduce-integer-reduction	1f3c5e04	andqv v31.8h, p7, z0.h	andqv v31.8h, p7, z0.h
+a64-sve-compare-reduce-integer-reduction	1f3c5f04	.inst 0x045f3c1f: size=1 op=31 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0238004	saddv d0, p0, z31.s	saddv d0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8004	saddv d31, p7, z0.s	saddv d31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0238104	uaddv d0, p0, z31.s	uaddv d0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8104	uaddv d31, p7, z0.s	uaddv d31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	1f3c8204	.inst 0x04823c1f: size=2 op=2 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c8304	.inst 0x04833c1f: size=2 op=3 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c8404	.inst 0x04843c1f: size=2 op=4 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0238504	addqv v0.4s, p0, z31.s	addqv v0.4s, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8504	addqv v31.4s, p7, z0.s	addqv v31.4s, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	1f3c8604	.inst 0x04863c1f: size=2 op=6 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3c8704	.inst 0x04873c1f: size=2 op=7 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0238804	smaxv s0, p0, z31.s	smaxv s0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8804	smaxv s31, p7, z0.s	smaxv s31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0238904	umaxv s0, p0, z31.s	umaxv s0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8904	umaxv s31, p7, z0.s	umaxv s31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0238a04	sminv s0, p0, z31.s	sminv s0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8a04	sminv s31, p7, z0.s	sminv s31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0238b04	uminv s0, p0, z31.s	uminv s0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8b04	uminv s31, p7, z0.s	uminv s31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0238c04	smaxqv v0.4s, p0, z31.s	smaxqv v0.4s, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8c04	smaxqv v31.4s, p7, z0.s	smaxqv v31.4s, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0238d04	umaxqv v0.4s, p0, z31.s	umaxqv v0.4s, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8d04	umaxqv v31.4s, p7, z0.s	umaxqv v31.4s, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0238e04	sminqv v0.4s, p0, z31.s	sminqv v0.4s, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8e04	sminqv v31.4s, p7, z0.s	sminqv v31.4s, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0238f04	uminqv v0.4s, p0, z31.s	uminqv v0.4s, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c8f04	uminqv v31.4s, p7, z0.s	uminqv v31.4s, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0239804	orv s0, p0, z31.s	orv s0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c9804	orv s31, p7, z0.s	orv s31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0239904	eorv s0, p0, z31.s	eorv s0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c9904	eorv s31, p7, z0.s	eorv s31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0239a04	andv s0, p0, z31.s	andv s0, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c9a04	andv s31, p7, z0.s	andv s31, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	1f3c9b04	.inst 0x049b3c1f: size=2 op=27 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e0239c04	orqv v0.4s, p0, z31.s	orqv v0.4s, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c9c04	orqv v31.4s, p7, z0.s	orqv v31.4s, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0239d04	eorqv v0.4s, p0, z31.s	eorqv v0.4s, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c9d04	eorqv v31.4s, p7, z0.s	eorqv v31.4s, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	e0239e04	andqv v0.4s, p0, z31.s	andqv v0.4s, p0, z31.s
+a64-sve-compare-reduce-integer-reduction	1f3c9e04	andqv v31.4s, p7, z0.s	andqv v31.4s, p7, z0.s
+a64-sve-compare-reduce-integer-reduction	1f3c9f04	.inst 0x049f3c1f: size=2 op=31 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3cc004	.inst 0x04c03c1f: size=3 op=0 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e023c104	uaddv d0, p0, z31.d	uaddv d0, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cc104	uaddv d31, p7, z0.d	uaddv d31, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	1f3cc204	.inst 0x04c23c1f: size=3 op=2 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3cc304	.inst 0x04c33c1f: size=3 op=3 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3cc404	.inst 0x04c43c1f: size=3 op=4 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e023c504	addqv v0.2d, p0, z31.d	addqv v0.2d, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cc504	addqv v31.2d, p7, z0.d	addqv v31.2d, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	1f3cc604	.inst 0x04c63c1f: size=3 op=6 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	1f3cc704	.inst 0x04c73c1f: size=3 op=7 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e023c804	smaxv d0, p0, z31.d	smaxv d0, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cc804	smaxv d31, p7, z0.d	smaxv d31, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023c904	umaxv d0, p0, z31.d	umaxv d0, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cc904	umaxv d31, p7, z0.d	umaxv d31, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023ca04	sminv d0, p0, z31.d	sminv d0, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cca04	sminv d31, p7, z0.d	sminv d31, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023cb04	uminv d0, p0, z31.d	uminv d0, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3ccb04	uminv d31, p7, z0.d	uminv d31, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023cc04	smaxqv v0.2d, p0, z31.d	smaxqv v0.2d, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3ccc04	smaxqv v31.2d, p7, z0.d	smaxqv v31.2d, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023cd04	umaxqv v0.2d, p0, z31.d	umaxqv v0.2d, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3ccd04	umaxqv v31.2d, p7, z0.d	umaxqv v31.2d, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023ce04	sminqv v0.2d, p0, z31.d	sminqv v0.2d, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cce04	sminqv v31.2d, p7, z0.d	sminqv v31.2d, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023cf04	uminqv v0.2d, p0, z31.d	uminqv v0.2d, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3ccf04	uminqv v31.2d, p7, z0.d	uminqv v31.2d, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023d804	orv d0, p0, z31.d	orv d0, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cd804	orv d31, p7, z0.d	orv d31, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023d904	eorv d0, p0, z31.d	eorv d0, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cd904	eorv d31, p7, z0.d	eorv d31, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023da04	andv d0, p0, z31.d	andv d0, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cda04	andv d31, p7, z0.d	andv d31, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	1f3cdb04	.inst 0x04db3c1f: size=3 op=27 selector=1 flag=1	invalid
+a64-sve-compare-reduce-integer-reduction	e023dc04	orqv v0.2d, p0, z31.d	orqv v0.2d, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cdc04	orqv v31.2d, p7, z0.d	orqv v31.2d, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023dd04	eorqv v0.2d, p0, z31.d	eorqv v0.2d, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cdd04	eorqv v31.2d, p7, z0.d	eorqv v31.2d, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	e023de04	andqv v0.2d, p0, z31.d	andqv v0.2d, p0, z31.d
+a64-sve-compare-reduce-integer-reduction	1f3cde04	andqv v31.2d, p7, z0.d	andqv v31.2d, p7, z0.d
+a64-sve-compare-reduce-integer-reduction	1f3cdf04	.inst 0x04df3c1f: size=3 op=31 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c0065	.inst 0x65003c1f: size=0 op=0 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c0165	.inst 0x65013c1f: size=0 op=1 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c0265	.inst 0x65023c1f: size=0 op=2 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c0365	.inst 0x65033c1f: size=0 op=3 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c0465	.inst 0x65043c1f: size=0 op=4 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c0565	.inst 0x65053c1f: size=0 op=5 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c0665	.inst 0x65063c1f: size=0 op=6 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c0765	.inst 0x65073c1f: size=0 op=7 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	e0234065	faddv h0, p0, z31.h	faddv h0, p0, z31.h
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c4065	faddv h31, p7, z0.h	faddv h31, p7, z0.h
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c4165	.inst 0x65413c1f: size=1 op=1 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c4265	.inst 0x65423c1f: size=1 op=2 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c4365	.inst 0x65433c1f: size=1 op=3 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	e0234465	fmaxnmv h0, p0, z31.h	fmaxnmv h0, p0, z31.h
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c4465	fmaxnmv h31, p7, z0.h	fmaxnmv h31, p7, z0.h
+a64-sve-compare-reduce-fp-recursive-reduction	e0234565	fminnmv h0, p0, z31.h	fminnmv h0, p0, z31.h
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c4565	fminnmv h31, p7, z0.h	fminnmv h31, p7, z0.h
+a64-sve-compare-reduce-fp-recursive-reduction	e0234665	fmaxv h0, p0, z31.h	fmaxv h0, p0, z31.h
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c4665	fmaxv h31, p7, z0.h	fmaxv h31, p7, z0.h
+a64-sve-compare-reduce-fp-recursive-reduction	e0234765	fminv h0, p0, z31.h	fminv h0, p0, z31.h
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c4765	fminv h31, p7, z0.h	fminv h31, p7, z0.h
+a64-sve-compare-reduce-fp-recursive-reduction	e0238065	faddv s0, p0, z31.s	faddv s0, p0, z31.s
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c8065	faddv s31, p7, z0.s	faddv s31, p7, z0.s
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c8165	.inst 0x65813c1f: size=2 op=1 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c8265	.inst 0x65823c1f: size=2 op=2 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c8365	.inst 0x65833c1f: size=2 op=3 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	e0238465	fmaxnmv s0, p0, z31.s	fmaxnmv s0, p0, z31.s
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c8465	fmaxnmv s31, p7, z0.s	fmaxnmv s31, p7, z0.s
+a64-sve-compare-reduce-fp-recursive-reduction	e0238565	fminnmv s0, p0, z31.s	fminnmv s0, p0, z31.s
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c8565	fminnmv s31, p7, z0.s	fminnmv s31, p7, z0.s
+a64-sve-compare-reduce-fp-recursive-reduction	e0238665	fmaxv s0, p0, z31.s	fmaxv s0, p0, z31.s
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c8665	fmaxv s31, p7, z0.s	fmaxv s31, p7, z0.s
+a64-sve-compare-reduce-fp-recursive-reduction	e0238765	fminv s0, p0, z31.s	fminv s0, p0, z31.s
+a64-sve-compare-reduce-fp-recursive-reduction	1f3c8765	fminv s31, p7, z0.s	fminv s31, p7, z0.s
+a64-sve-compare-reduce-fp-recursive-reduction	e023c065	faddv d0, p0, z31.d	faddv d0, p0, z31.d
+a64-sve-compare-reduce-fp-recursive-reduction	1f3cc065	faddv d31, p7, z0.d	faddv d31, p7, z0.d
+a64-sve-compare-reduce-fp-recursive-reduction	1f3cc165	.inst 0x65c13c1f: size=3 op=1 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3cc265	.inst 0x65c23c1f: size=3 op=2 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	1f3cc365	.inst 0x65c33c1f: size=3 op=3 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-recursive-reduction	e023c465	fmaxnmv d0, p0, z31.d	fmaxnmv d0, p0, z31.d
+a64-sve-compare-reduce-fp-recursive-reduction	1f3cc465	fmaxnmv d31, p7, z0.d	fmaxnmv d31, p7, z0.d
+a64-sve-compare-reduce-fp-recursive-reduction	e023c565	fminnmv d0, p0, z31.d	fminnmv d0, p0, z31.d
+a64-sve-compare-reduce-fp-recursive-reduction	1f3cc565	fminnmv d31, p7, z0.d	fminnmv d31, p7, z0.d
+a64-sve-compare-reduce-fp-recursive-reduction	e023c665	fmaxv d0, p0, z31.d	fmaxv d0, p0, z31.d
+a64-sve-compare-reduce-fp-recursive-reduction	1f3cc665	fmaxv d31, p7, z0.d	fmaxv d31, p7, z0.d
+a64-sve-compare-reduce-fp-recursive-reduction	e023c765	fminv d0, p0, z31.d	fminv d0, p0, z31.d
+a64-sve-compare-reduce-fp-recursive-reduction	1f3cc765	fminv d31, p7, z0.d	fminv d31, p7, z0.d
+a64-sve-compare-reduce-fp-serial-reduction	1f3c1865	.inst 0x65183c1f: size=0 op=24 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c1965	.inst 0x65193c1f: size=0 op=25 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c1a65	.inst 0x651a3c1f: size=0 op=26 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c1b65	.inst 0x651b3c1f: size=0 op=27 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c1c65	.inst 0x651c3c1f: size=0 op=28 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c1d65	.inst 0x651d3c1f: size=0 op=29 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c1e65	.inst 0x651e3c1f: size=0 op=30 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c1f65	.inst 0x651f3c1f: size=0 op=31 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	e0235865	fadda h0, p0, h0, z31.h	fadda h0, p0, h0, z31.h
+a64-sve-compare-reduce-fp-serial-reduction	1f3c5865	fadda h31, p7, h31, z0.h	fadda h31, p7, h31, z0.h
+a64-sve-compare-reduce-fp-serial-reduction	1f3c5965	.inst 0x65593c1f: size=1 op=25 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c5a65	.inst 0x655a3c1f: size=1 op=26 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c5b65	.inst 0x655b3c1f: size=1 op=27 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c5c65	.inst 0x655c3c1f: size=1 op=28 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c5d65	.inst 0x655d3c1f: size=1 op=29 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c5e65	.inst 0x655e3c1f: size=1 op=30 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c5f65	.inst 0x655f3c1f: size=1 op=31 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	e0239865	fadda s0, p0, s0, z31.s	fadda s0, p0, s0, z31.s
+a64-sve-compare-reduce-fp-serial-reduction	1f3c9865	fadda s31, p7, s31, z0.s	fadda s31, p7, s31, z0.s
+a64-sve-compare-reduce-fp-serial-reduction	1f3c9965	.inst 0x65993c1f: size=2 op=25 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c9a65	.inst 0x659a3c1f: size=2 op=26 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c9b65	.inst 0x659b3c1f: size=2 op=27 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c9c65	.inst 0x659c3c1f: size=2 op=28 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c9d65	.inst 0x659d3c1f: size=2 op=29 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c9e65	.inst 0x659e3c1f: size=2 op=30 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3c9f65	.inst 0x659f3c1f: size=2 op=31 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	e023d865	fadda d0, p0, d0, z31.d	fadda d0, p0, d0, z31.d
+a64-sve-compare-reduce-fp-serial-reduction	1f3cd865	fadda d31, p7, d31, z0.d	fadda d31, p7, d31, z0.d
+a64-sve-compare-reduce-fp-serial-reduction	1f3cd965	.inst 0x65d93c1f: size=3 op=25 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3cda65	.inst 0x65da3c1f: size=3 op=26 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3cdb65	.inst 0x65db3c1f: size=3 op=27 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3cdc65	.inst 0x65dc3c1f: size=3 op=28 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3cdd65	.inst 0x65dd3c1f: size=3 op=29 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3cde65	.inst 0x65de3c1f: size=3 op=30 selector=1 flag=1	invalid
+a64-sve-compare-reduce-fp-serial-reduction	1f3cdf65	.inst 0x65df3c1f: size=3 op=31 selector=1 flag=1	invalid

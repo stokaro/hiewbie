@@ -33,6 +33,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-prefetch-non-temporal.tsv").lines())
         .chain(include_str!("aarch64-sve-indexed.tsv").lines())
         .chain(include_str!("aarch64-sve-predicate.tsv").lines())
+        .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
@@ -103,6 +104,7 @@ pub fn check_versioned_corpus() -> usize {
             || family.starts_with("a64-advsimd-arrangement-")
             || family.starts_with("a64-advsimd-immediate-")
             || family.starts_with("a64-advsimd-multiply-")
+            || family.starts_with("a64-sve-compare-reduce-")
             || family.starts_with("a64-lsui-")
             || family.starts_with("a64-control-")
         {

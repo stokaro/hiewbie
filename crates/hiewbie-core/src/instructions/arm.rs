@@ -20,6 +20,7 @@ mod a64_pair;
 mod a64_scalar;
 mod a64_sme;
 mod a64_sve2_integer;
+mod a64_sve_compare;
 mod a64_sve_indexed;
 mod a64_sve_memory;
 mod a64_sve_permute;
@@ -612,6 +613,7 @@ fn decode_aarch64_inner(
     }
     if let Some(supplement) = a64_ordered_memory::decode(word, render_text)
         .or_else(|| a64_lsui_atomic::decode(word, render_text))
+        .or_else(|| a64_sve_compare::decode(word, render_text))
     {
         let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),
