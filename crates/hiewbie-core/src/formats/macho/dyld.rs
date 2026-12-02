@@ -81,6 +81,7 @@ pub(super) fn describe<S: ByteSource>(
     };
     record.name.push_str(&format!(" {name}"));
     if size != expected {
+        image.file_inventory.incomplete = true;
         let may_describe_rebases = command != LC_DYLD_EXPORTS_TRIE;
         image.mach_o_dyld.pointer_fixups |= may_describe_rebases;
         image.mach_o_dyld.rebase_descriptors_incomplete |= may_describe_rebases;
@@ -108,7 +109,10 @@ pub(super) fn describe<S: ByteSource>(
         };
         let label = payload.name();
         let descriptor = at + field as u64;
-        let target = reader.range(offset, u64::from(length)).ok();
+        let target = reader.range(offset, u64::from(length));
+        let file_span = target.as_ref().ok().copied();
+        image.file_inventory.claim(target);
+        let target = file_span;
         reader.record(image, StructureRecord {
             name: label,
             kind: StructureKind::DataDirectory,

@@ -111,6 +111,36 @@ fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
 }
 
 #[test]
+fn linked_elf_range_browser_marks_the_raw_tail_and_reports_incomplete_metadata() {
+    let data = elf::file_tail_sample(64, false);
+    let mut viewer = ui(&data);
+    key(&mut viewer, KeyCode::F(8));
+    key(&mut viewer, KeyCode::Char('g'));
+    key(&mut viewer, KeyCode::End);
+    key(&mut viewer, KeyCode::Up);
+    assert!(screen(&mut viewer, 80, 25).contains("FO 0000000000000780+C0  Unclaimed image tail"));
+    key(&mut viewer, KeyCode::Char('b'));
+    let span = hiewbie_core::formats::FileRange {
+        offset: FileOffset::new(0x780),
+        len: 0xc0,
+    };
+    assert_eq!(
+        viewer.editor.dispatch(Command::ExportBlock).unwrap(),
+        Effect::ExportBlock(span)
+    );
+    assert_eq!(bytes(&mut viewer), data);
+
+    let mut damaged = data;
+    elf::put16(&mut damaged, 60, 100, false);
+    let mut viewer = ui(&damaged);
+    key(&mut viewer, KeyCode::F(8));
+    key(&mut viewer, KeyCode::Char('g'));
+    let output = screen(&mut viewer, 80, 25);
+    assert!(output.contains("File range inventory incomplete. Unclassified bytes stay raw."));
+    assert!(!output.contains("Unclaimed image tail"));
+}
+
+#[test]
 fn elf_unavailable_section_table_retains_header_navigation_and_raw_descriptor() {
     let mut original = elf::elf(64, true, 2);
     elf::put16(&mut original, 60, 100, true);

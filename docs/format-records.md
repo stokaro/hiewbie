@@ -70,6 +70,20 @@ include payloads whose format or ownership is unknown. A signature inside an
 overlay leaves the bytes in the original PE's file address domain.
 [Microsoft PE/COFF file layout](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-data).
 
+ELF counts checked header tables, file-backed sections, and non-load program
+payloads as declared file data. Stored compressed bytes retain their physical
+span, and `SHT_NOBITS` contributes no file claim. Mach-O counts checked headers,
+load commands, stored segments, symbol and string tables, relocation arrays,
+and the supported file payload descriptors listed below. Existing load-backed
+rows take precedence over declarations inside the same stored span. Unclaimed
+bytes after the last stored span appear as **Unclaimed image tail**. Earlier
+gaps remain outside the load map. A malformed span, unrecognized load command,
+unsupported nested Mach-O fileset, or exhausted inventory budget leaves
+unclassified bytes raw and displays an incomplete-inventory notice. Each
+parser retains up to 16,384 claims. Thin Mach-O file offsets remain inside the
+selected universal member. [ELF file layout](https://gabi.xinuos.com/v42/elf/03-sheader.html)
+and [Apple Mach-O load commands](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h).
+
 Select a physical row and press **Enter** to move to its first byte, or **B**
 to mark the entire range for the existing block export command. Zero-fill has
 no file destination. An edit or change of image interpretation invalidates
@@ -616,6 +630,7 @@ the host CPU does not choose a different member or thread-state layout.
 | `LC_DYSYMTAB` | Descriptor fields and external/local relocation words. Symbols exposes indirect indices and checked slot/stub targets | Loader-dependent dynamic patch bases and module/TOC tables remain raw |
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
 | `LC_CODE_SIGNATURE` | Checked signature blob and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
+| `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DATA_IN_CODE`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
 
 Supported thread states use fixed counts of 32-bit words, including for 64-bit
 machines: x86 state32 flavor 1/count 16, x86 state64 flavor 4/count 42, ARM

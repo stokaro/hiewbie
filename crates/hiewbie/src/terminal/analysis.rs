@@ -1666,10 +1666,15 @@ impl<S: ByteSource> Ui<S> {
         });
         if let Some(layout) = current {
             let rows = layout.ranges();
+            if layout.inventory_incomplete() {
+                lines.push(Line::raw(
+                    "File range inventory incomplete. Unclassified bytes stay raw.",
+                ));
+            }
             if rows.is_empty() {
                 lines.push(Line::raw("<no file or zero-fill ranges>"));
             } else {
-                let available = usize::from(content.height).saturating_sub(1);
+                let available = usize::from(content.height).saturating_sub(lines.len());
                 let first = dialog.selected.saturating_sub(available.saturating_sub(1));
                 lines.extend(
                     rows.iter()

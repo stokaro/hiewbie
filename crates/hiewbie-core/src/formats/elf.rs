@@ -37,6 +37,13 @@ pub(super) fn parse<S: ByteSource>(
         layout.endian,
         layout.bitness,
     );
+    result
+        .file_inventory
+        .claim(reader.range(0, layout.header_size));
+    result.file_inventory.claim(reader.range(
+        layout.programs.offset,
+        layout.programs.count() as u64 * layout.programs.stride as u64,
+    ));
     result.entry = (layout.entry != 0).then_some(VirtualAddress::new(layout.entry));
     let is_64 = layout.bitness == 64;
     let word_width = u64::from(layout.bitness / 8);
@@ -160,6 +167,7 @@ pub(super) fn parse<S: ByteSource>(
         )?);
     }
     if let Some(error) = &layout.section_problem {
+        result.file_inventory.incomplete = true;
         report_section_problem(
             reader,
             &mut result,

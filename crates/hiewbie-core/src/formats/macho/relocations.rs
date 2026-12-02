@@ -162,6 +162,13 @@ pub(super) fn parse<S: ByteSource>(
     });
     let mut count = 0_usize;
     for candidate in section_tables.chain(dynamic_tables) {
+        if candidate.count != 0 {
+            // Physical ownership can be established even when row decoding
+            // is stopped by an entry or read budget.
+            image
+                .file_inventory
+                .claim(reader.range(candidate.offset, candidate.count as u64 * 8));
+        }
         let fields = image.fields.len();
         let records = image.records.len();
         let result = reader

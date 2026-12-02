@@ -97,6 +97,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         BinaryFormat::MachO32
     };
     let mut result = image(reader, generation, format, machine(cpu), endian, bitness);
+    result.file_inventory.claim(reader.range(0, commands_end));
     let file_type = u32_at(&header, 12, endian);
     for (label, value, offset) in [
         ("CpuType", cpu, 4),
@@ -169,6 +170,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                     file_type,
                     &mut sections,
                 )?;
+                result.file_inventory.claim(Ok(segment.file));
                 record.name = format!(
                     "Command[{index}] {}",
                     if bitness == 64 {
@@ -210,6 +212,16 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                     unavailable: None,
                 };
                 let width = if bitness == 64 { 16 } else { 12 };
+                if table.count != 0 {
+                    result
+                        .file_inventory
+                        .claim(reader.range(table.offset, table.count as u64 * width));
+                }
+                if table.strings_size != 0 {
+                    result
+                        .file_inventory
+                        .claim(reader.range(table.strings, table.strings_size));
+                }
                 let mut table = table;
                 if let Err(error) = reader
                     .table(table.offset, table.count, width)
@@ -297,6 +309,20 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                         record_index: result.records.len(),
                     });
                 }
+                for (relative, width) in [
+                    (32, 8),
+                    (40, if bitness == 64 { 56 } else { 52 }),
+                    (48, 4),
+                    (56, 4),
+                ] {
+                    let offset = u64::from(u32_at(&bytes, relative, endian));
+                    let count = u64::from(u32_at(&bytes, relative + 4, endian));
+                    if count != 0 {
+                        result
+                            .file_inventory
+                            .claim(reader.range(offset, count * width));
+                    }
+                }
                 record.name = format!("Command[{index}] LC_DYSYMTAB");
                 record.status = StructureStatus::Unsupported;
                 record.detail = "Descriptor fields and relocation records are decoded; loader-specific dynamic relocation bases and module/TOC tables remain raw; open Symbols for indirect bindings".into();
@@ -331,6 +357,11 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             0x1d => {
                 record.name = format!("Command[{index}] LC_CODE_SIGNATURE");
                 super::signature::inspect(reader, &mut result, at, commands_end, &mut record)?;
+                if let Some(target) = record.target {
+                    result.file_inventory.claim(Ok(target));
+                } else {
+                    result.file_inventory.incomplete = true;
+                }
             }
             0x8000_0028 => {
                 if size != 24 || main.is_some() {
@@ -360,6 +391,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 } else {
                     "Required-by-dyld command is not interpreted; raw inspection does not establish loadability".into()
                 };
+                super::file_payload::describe(reader, &mut result, &mut record, at, kind)?;
             }
         }
         reader.record(&mut result, record)?;
@@ -659,6 +691,9 @@ fn section<S: ByteSource>(
     }
     let zero_fill = matches!(section_type, 1 | 0xc | 0x12);
     let type_name = section_type_name(section_type);
+    if type_name.is_none() {
+        image.file_inventory.incomplete = true;
+    }
     let mut mapping_disagreement = false;
     let file = if zero_fill || type_name.is_none() {
         None

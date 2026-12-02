@@ -96,6 +96,55 @@ fn section_and_program_records_retain_names_flags_links_and_exact_fields() {
 }
 
 #[test]
+fn linked_elf_file_inventory_preserves_nonload_sections_and_the_raw_tail() {
+    for (bits, big) in [(32, false), (32, true), (64, false), (64, true)] {
+        let mut bytes = fixtures::file_tail_sample(bits, big);
+        let image = analyze(bytes.clone());
+        let layout = image.file_layout().unwrap();
+        let section_end = section_header(bits, 10) as u64;
+        assert!(!layout.inventory_incomplete());
+        assert!(layout.ranges().contains(&ImageRange::File {
+            range: range(0x500, section_end - 0x500),
+            kind: FileRangeKind::DeclaredFileData,
+        }));
+        assert!(layout.ranges().contains(&ImageRange::File {
+            range: range(section_end, 0x840 - section_end),
+            kind: FileRangeKind::UnclaimedTail,
+        }));
+        assert_eq!(
+            image.file_to_va(FileOffset::new(0x520)),
+            Err(AddressError::Unmapped)
+        );
+        assert_eq!(
+            image.file_to_va(FileOffset::new(0x820)),
+            Err(AddressError::Unmapped)
+        );
+        assert!(
+            layout
+                .ranges()
+                .iter()
+                .any(|row| matches!(row, ImageRange::ZeroFill { .. }))
+        );
+
+        put16(&mut bytes, if bits == 64 { 60 } else { 48 }, 100, big);
+        let image = analyze(bytes);
+        let layout = image.file_layout().unwrap();
+        assert!(layout.inventory_incomplete());
+        assert!(!layout.ranges().iter().any(|row| matches!(
+            row,
+            ImageRange::File {
+                kind: FileRangeKind::UnclaimedTail,
+                ..
+            }
+        )));
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(0x200))
+        );
+    }
+}
+
+#[test]
 fn malformed_optional_section_geometry_preserves_linked_elf_programs_and_header_fields() {
     for (bits, big) in [(32, false), (32, true), (64, false), (64, true)] {
         let is_64 = bits == 64;

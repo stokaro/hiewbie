@@ -127,6 +127,10 @@ pub(super) fn inspect<S: ByteSource>(
     if layout.sections.count() == 0 {
         return Ok(());
     }
+    image.file_inventory.claim(reader.range(
+        layout.sections.offset,
+        layout.sections.count() as u64 * layout.sections.stride as u64,
+    ));
     let limit = if layout.sections.count() > MAX_FORMAT_ENTRIES
         || layout.programs.count() > MAX_FORMAT_ENTRIES
     {
@@ -138,6 +142,7 @@ pub(super) fn inspect<S: ByteSource>(
         Ok(sections) => sections,
         Err(error @ FormatError::Document(_)) => return Err(error),
         Err(error) => {
+            image.file_inventory.incomplete = true;
             return note(
                 reader,
                 image,
@@ -145,6 +150,13 @@ pub(super) fn inspect<S: ByteSource>(
             );
         }
     };
+    for section in &sections {
+        if !matches!(section.kind, 0 | SHT_NOBITS) && section.size != 0 {
+            image
+                .file_inventory
+                .claim(reader.range(section.offset, section.size));
+        }
+    }
     let names = layout
         .section_name_index()
         .and_then(|index| sections.get(index));
@@ -720,9 +732,6 @@ pub(super) fn program<S: ByteSource>(
     kind: u32,
     at: u64,
 ) -> Result<(), FormatError> {
-    if !room(reader, image, 1)? {
-        return Ok(());
-    }
     let bits = image.bitness;
     let endian = image.endian;
     let (offset, address, physical, file_size, memory_size, flags, alignment) = if bits == 64 {
@@ -746,6 +755,12 @@ pub(super) fn program<S: ByteSource>(
             word(bytes, 28, bits, endian),
         )
     };
+    if kind != 0 && kind != 1 && file_size != 0 {
+        image.file_inventory.claim(reader.range(offset, file_size));
+    }
+    if !room(reader, image, 1)? {
+        return Ok(());
+    }
     let name = match kind {
         0 => "NULL",
         1 => "LOAD",

@@ -385,6 +385,64 @@ fn dynamic_relocation_records_keep_loader_dependent_destinations_explicit() {
 }
 
 #[test]
+fn macho_file_inventory_tracks_commands_payloads_and_raw_tail() {
+    for (cpu, big) in [
+        (7, false),
+        (7, true),
+        (0x0100_0007, false),
+        (0x0100_0007, true),
+    ] {
+        let mut bytes = fixtures::file_tail_sample(cpu, big);
+        let image = analyze(bytes.clone()).unwrap();
+        let layout = image.file_layout().unwrap();
+        assert!(!layout.inventory_incomplete());
+        for (offset, len, kind) in [
+            (0x740, 0x20, FileRangeKind::DeclaredFileData),
+            (0x780, 0x20, FileRangeKind::DeclaredFileData),
+            (0x7b0, 0x10, FileRangeKind::DeclaredFileData),
+            (0x7c0, 0x40, FileRangeKind::UnclaimedTail),
+        ] {
+            let range = FileRange {
+                offset: FileOffset::new(offset),
+                len,
+            };
+            assert!(layout.ranges().contains(&ImageRange::File { range, kind }));
+            assert_eq!(image.file_to_va(range.offset), Err(AddressError::Unmapped));
+        }
+        assert_eq!(
+            record(&image, "Command[2] 0x31 LC_NOTE")
+                .target
+                .unwrap()
+                .offset
+                .get(),
+            0x780
+        );
+        assert_eq!(
+            record(&image, "Command[3] 0x26 LC_FUNCTION_STARTS")
+                .target
+                .unwrap()
+                .offset
+                .get(),
+            0x7b0
+        );
+
+        let note = header_size(cpu) + segment_size(cpu) + 2 * fixtures::section_size(cpu) + 24;
+        put64(&mut bytes, note + 24, u64::MAX, big);
+        let image = analyze(bytes).unwrap();
+        let layout = image.file_layout().unwrap();
+        assert!(layout.inventory_incomplete());
+        assert_eq!(record(&image, "Command[2] 0x31 LC_NOTE").target, None);
+        assert!(!layout.ranges().iter().any(|row| matches!(
+            row,
+            ImageRange::File {
+                kind: FileRangeKind::UnclaimedTail,
+                ..
+            }
+        )));
+    }
+}
+
+#[test]
 fn bad_macho_relocation_tables_keep_section_bytes_and_the_valid_sibling_table() {
     for (cpu, big, word) in [
         (7, false, 0x0c00_0001),

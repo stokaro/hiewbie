@@ -121,6 +121,32 @@ fn unknown_macho_commands_are_complete_across_pages_and_fat_offsets_are_global()
 }
 
 #[test]
+fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tail.macho");
+    let mut data = macho_images::file_tail_sample(0x0100_0007, true);
+    fs::write(&path, &data).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    for row in [
+        "FO 0000000000000740+20  Declared file data outside load map",
+        "FO 0000000000000780+20  Declared file data outside load map",
+        "FO 00000000000007C0+40  Unclaimed image tail",
+    ] {
+        assert!(ranges.contains(row), "{ranges}");
+    }
+    let raw = text(invoke(&path, &["--dump", "--offset=0x7f0"]));
+    assert!(raw.contains("00000000000007F0  4D 5A 78 78"), "{raw}");
+    assert_eq!(fs::read(&path).unwrap(), data);
+
+    let note = 32 + 72 + 2 * 80 + 24;
+    macho_images::put64(&mut data, note + 24, u64::MAX, true);
+    fs::write(&path, &data).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    assert!(ranges.contains("File range inventory incomplete. Unclassified bytes stay raw."));
+    assert!(!ranges.contains("Unclaimed image tail"));
+}
+
+#[test]
 fn next_page_commands_keep_the_selected_macho_member() {
     let segments = 70_usize;
     let mut thin = macho::unknown_commands(0);

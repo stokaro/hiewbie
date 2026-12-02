@@ -8,6 +8,29 @@ pub const SYMBOLS: usize = 0x700;
 pub const STRINGS: usize = 0x740;
 pub const ENTRY: usize = 0x500;
 
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn file_tail_sample(cpu: u32, big: bool) -> Vec<u8> {
+    let mut bytes = object(cpu, big, &[[4, 0]]);
+    let note = header_size(cpu) + segment_size(cpu) + 2 * section_size(cpu) + 24;
+    let functions = note + 40;
+    put32(&mut bytes, 16, 4, big);
+    put32(
+        &mut bytes,
+        20,
+        (functions + 16 - header_size(cpu)) as u32,
+        big,
+    );
+    put32(&mut bytes, note, 0x31, big);
+    put32(&mut bytes, note + 4, 40, big);
+    put64(&mut bytes, note + 24, 0x780, big);
+    put64(&mut bytes, note + 32, 0x20, big);
+    for (offset, value) in [(0, 0x26), (4, 16), (8, 0x7b0), (12, 0x10)] {
+        put32(&mut bytes, functions + offset, value, big);
+    }
+    bytes[0x7f0..0x7f4].copy_from_slice(b"MZxx");
+    bytes
+}
+
 pub fn put32(bytes: &mut [u8], at: usize, value: u32, big: bool) {
     bytes[at..at + 4].copy_from_slice(&if big {
         value.to_be_bytes()

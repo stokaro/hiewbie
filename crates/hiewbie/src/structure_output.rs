@@ -158,6 +158,12 @@ pub(crate) fn write_ranges<S: ByteSource>(
         "Image ranges ({}); page {page} of {pages} (zero-based, {PAGE_SIZE} per page):",
         rows.len()
     )?;
+    if layout.inventory_incomplete() {
+        writeln!(
+            output,
+            "File range inventory incomplete. Unclassified bytes stay raw."
+        )?;
+    }
     for (index, row) in rows.iter().enumerate().skip(start).take(PAGE_SIZE) {
         writeln!(output, "  [{index}] {row}")?;
     }
