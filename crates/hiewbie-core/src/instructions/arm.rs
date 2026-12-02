@@ -313,7 +313,7 @@ fn decode_arm_inner(
             if thumb {
                 armv6_system::thumb_cp15(input).or_else(|| thumb_integer::decode(input))
             } else {
-                None
+                armv6_system::a32_bxj(input)
             }
         });
     let mut decoded = match supplement {
@@ -356,6 +356,10 @@ fn decode_arm_inner(
             return revision_rejected(&bytes[..length], address, revision);
         }
         revision::normalize_thumb_hint(revision, &mut decoded);
+    }
+    if !thumb && matches!(decoded.opcode, armv7::Opcode::SRS(..)) {
+        // yaxpeax 0.5.0 drops bit 4 of the A32 mode field.
+        decoded.operands[1] = armv7::Operand::Imm32(u32::from(input[0] & 0x1f));
     }
     if thumb
         && length == 4

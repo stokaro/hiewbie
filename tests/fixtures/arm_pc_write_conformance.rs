@@ -35,7 +35,7 @@ pub fn check() -> usize {
             let mut editor = code_editor(bytes.clone(), mode, endian);
             let row = &editor.code_rows(1).unwrap()[0];
             assert_eq!(row.instruction.bytes(), bytes, "{source} at {endian:?}");
-            let status = if class == "invalid-table" {
+            let status = if class.starts_with("invalid-") {
                 DecodeStatus::InvalidEncoding
             } else {
                 DecodeStatus::Decoded

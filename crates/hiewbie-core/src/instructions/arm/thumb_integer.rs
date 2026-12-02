@@ -229,6 +229,9 @@ pub(super) fn normalize(decoded: &mut Instruction, bytes: &[u8]) -> Result<(), &
         {
             decoded.operands[2] = Operand::Imm12(32);
         }
+        Opcode::BXJ if first & 0xfff0 != 0xf3c0 || second != 0x8f00 || !ordinary(first & 15) => {
+            return Err("invalid Thumb BXJ encoding or register");
+        }
         Opcode::SRS(..) => {
             if !matches!(first & !0x20, 0xe80d | 0xe98d) || second & 0xffe0 != 0xc000 {
                 return Err("invalid Thumb SRS encoding");

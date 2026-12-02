@@ -30,7 +30,7 @@ checks run independently of the backend's version constructors.
 The A32 supplement covers halfword and high-word multiply, saturation, packing
 and selection, signed and unsigned parallel arithmetic, `SETEND`, `CPS`,
 and `PLD` with immediate, literal and shifted-register addresses.
-The [77 assembled A32 examples](../tests/fixtures/armv6-a32.tsv) check exact
+The [83 assembled A32 examples](../tests/fixtures/armv6-a32.tsv) check exact
 text and opcode spans in both byte orders and both revision profiles.
 Monitor and Hyp mode encodings are outside the qualified profiles.
 
@@ -350,6 +350,20 @@ original bytes, conditions, and memory addresses in both storage orders,
 including truncated rows, wrapped 32-bit addresses, and a Thumb IT block.
 Aligned F6 finds the literal load's original source bytes as a PC-relative
 reference. [Arm literal load encodings](https://documentation-service.arm.com/static/61c04ba12183326f217711e0#page=187).
+
+## Return-state stores and Jazelle branch exchange
+
+A32 SRS displays the full processor-mode operand in all four addressing
+forms. The A32 fixture checks writeback and exact mode numbers using
+ARMv6 encodings. T32 SRS retains the two Thumb-2 forms and may carry an
+IT condition.
+
+A32 and T32 BXJ display the source register while leaving the destination
+unset. Following the branch reports that runtime register state is required.
+The shared branch tests check both storage orders, reserved operands, and
+the last-slot restriction in Thumb IT.
+[Arm SRS reference](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=342) ·
+[Arm BXJ reference](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=352).
 
 ## Profile and navigation verification
 

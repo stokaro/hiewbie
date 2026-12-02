@@ -17,6 +17,29 @@ pub(super) fn cp15_sync_write(word: u32) -> bool {
     )
 }
 
+pub(super) fn a32_bxj(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?);
+    let condition = (word >> 28) as u8;
+    if condition == 15 || word & 0x0fff_fff0 != 0x012f_ff20 {
+        return None;
+    }
+    let register = (word & 15) as u8;
+    if register == 15 {
+        return Some(Err("invalid ARM BXJ register"));
+    }
+    Some(Ok(Instruction {
+        condition: super::condition_from_bits(condition),
+        opcode: Opcode::BXJ,
+        operands: [
+            Operand::Reg(Reg::from_u8(register)),
+            Operand::Nothing,
+            Operand::Nothing,
+            Operand::Nothing,
+        ],
+        ..Instruction::default()
+    }))
+}
+
 pub(super) fn thumb_cp15(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
     let word = u32::from_le_bytes(bytes.try_into().ok()?).rotate_left(16);
     if word >> 16 != 0xee07 || !cp15_sync_write(word) {

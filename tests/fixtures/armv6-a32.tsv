@@ -77,3 +77,9 @@ f20f61e6	uqsub8 r0, r1, r2	uqsub8 r0, r1, r2
 720f71e6	uhsub16 r0, r1, r2	uhsub16 r0, r1, r2
 920f71e6	uhadd8 r0, r1, r2	uhadd8 r0, r1, r2
 f20f71e6	uhsub8 r0, r1, r2	uhsub8 r0, r1, r2
+1305edf8	srsia sp!, #0x13	srsia sp!, 0x13
+12054df8	srsda sp, #0x12	srsda sp, 0x12
+17056df9	srsdb sp!, #0x17	srsdb sp!, 0x17
+1b05cdf9	srsib sp, #0x1b	srsib sp, 0x1b
+25ff2f11	bxjne r5	bxjne r5
+2dff2fe1	bxj sp	bxj sp
