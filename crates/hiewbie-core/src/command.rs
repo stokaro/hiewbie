@@ -1207,6 +1207,7 @@ impl<S: ByteSource> Editor<S> {
         self.check_reference_view(false, None)?;
         self.analysis.refresh_code(&mut self.document);
         let mut scan = self.prepare_reference_scan(false, None)?;
+        scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         match scope {
             ReferenceScope::Image => {}
             ReferenceScope::Selection => {
@@ -1215,7 +1216,7 @@ impl<S: ByteSource> Editor<S> {
                     .filter(|block| !block.is_marking)
                     .map(|block| block.range)
                     .ok_or(Error::Block("Complete the marked block first"))?;
-                scan.restrict(range)?;
+                scan.restrict(range, scope)?;
             }
             ReferenceScope::Region => {
                 let range = self
@@ -1232,13 +1233,14 @@ impl<S: ByteSource> Editor<S> {
                     .ok_or(Error::Unavailable(
                         "The current location has no file-backed region",
                     ))?;
-                scan.restrict(range)?;
+                scan.restrict(range, scope)?;
             }
         }
-        let domain = if self.executable().is_some() {
-            ReferenceDomain::Preferred
-        } else {
-            ReferenceDomain::Raw
+        let domain = match self.executable() {
+            Some(image) if image.ne.is_some() => ReferenceDomain::Ne,
+            Some(image) if image.dos.is_some() => ReferenceDomain::Dos,
+            Some(_) => ReferenceDomain::Preferred,
+            None => ReferenceDomain::Raw,
         };
         if raw_pointers && domain != ReferenceDomain::Raw {
             return Err(Error::Unavailable(
@@ -2389,7 +2391,7 @@ impl<S: ByteSource> Editor<S> {
     fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
         let (row, top) = self.numbered_branch_row(number)?;
         let (offset, target_mode) = if let Some(branch) = row.branch_target() {
-            let offset = self.analysis.branch_offset(branch, self.document.len())?;
+            let offset = self.analysis.branch_offset(&mut self.document, branch)?;
             (offset, Some(branch.mode))
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
             && let Some(mode) = row.mode
@@ -2415,8 +2417,10 @@ impl<S: ByteSource> Editor<S> {
             .mode
             .zip(target_mode)
             .is_some_and(|(source, target)| source != target);
+        let ne_far = row.instruction.x86_far_branch.is_some()
+            && self.executable().is_some_and(|image| image.ne.is_some());
         let changes_context =
-            row.dos_far_target.is_some() || exchanged_mode.is_some() || interworking;
+            row.dos_far_target.is_some() || ne_far || exchanged_mode.is_some() || interworking;
         let indirect = matches!(row.operand, Some(AddressOperand::Indirect { .. }));
         let arm_literal =
             indirect && matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
@@ -2505,7 +2509,10 @@ impl<S: ByteSource> Editor<S> {
     fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
         self.check_reference_view(resume, target)?;
         self.analysis.refresh_code(&mut self.document);
-        let scan = self.prepare_reference_scan(resume, target)?;
+        let mut scan = self.prepare_reference_scan(resume, target)?;
+        if !resume {
+            scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
+        }
         self.cancel_search();
         // In Decode, Backspace and the JumpTable key both cycle through hits.
         // Save the Hex view separately so it can be recovered from Hex.

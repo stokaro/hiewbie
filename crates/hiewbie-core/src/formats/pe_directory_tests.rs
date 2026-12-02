@@ -25,6 +25,170 @@ fn range(offset: u64, len: u64) -> FileRange {
 }
 
 #[test]
+fn pe_common_header_fields_keep_stored_values_and_exact_widths() {
+    for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
+        let mut bytes = fixture::file_tail_sample(machine);
+        let section = 0x98 + minimum + 17 * 8;
+        let expected = [
+            ("PE.Signature", 0x80, 4, 0x4550),
+            ("COFF.Characteristics", 0x96, 2, 0x2022),
+            ("Optional.Win32VersionValue", 0x98 + 52, 4, 0x1234),
+            ("Optional.DllCharacteristics", 0x98 + 70, 2, 0x8160),
+            ("Optional.LoaderFlags", 0x98 + minimum - 8, 4, 0x5678),
+            (
+                "Section[0].PointerToRelocations",
+                section + 24,
+                4,
+                0xdead_beef,
+            ),
+            (
+                "Section[0].PointerToLinenumbers",
+                section + 28,
+                4,
+                0xabad_cafe,
+            ),
+            ("Section[0].NumberOfRelocations", section + 32, 2, 3),
+            ("Section[0].NumberOfLinenumbers", section + 34, 2, 4),
+        ];
+        for (_, at, len, value) in expected {
+            if len == 4 {
+                fixture::dword(&mut bytes, at, value);
+            } else {
+                fixture::word(&mut bytes, at, value as u16);
+            }
+        }
+        let image = parse(bytes);
+        for (name, at, len, value) in expected {
+            let field = image
+                .fields
+                .iter()
+                .find(|field| field.name == name)
+                .unwrap();
+            assert_eq!(field.value, u64::from(value));
+            assert_eq!(field.range, range(at as u64, len));
+        }
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(0x200))
+        );
+    }
+}
+
+#[test]
+fn pe_file_tail_separates_overlay_padding_and_checked_metadata() {
+    for machine in [0x14c, 0x8664] {
+        let image = parse(fixture::file_tail_sample(machine));
+        let layout = image.file_layout().unwrap();
+        assert!(!layout.inventory_incomplete());
+        let rows: Vec<_> = layout.ranges().iter().map(ToString::to_string).collect();
+        assert_eq!(
+            rows,
+            [
+                "FO 0000000000000000+200  Load-backed bytes",
+                "FO 0000000000000200+480  Load-backed bytes",
+                "FO 0000000000000680+80  Stored padding",
+                "FO 0000000000000700+60  PE overlay (unclaimed)",
+                "FO 0000000000000760+4  PE file metadata",
+                "FO 0000000000000764+1C  PE overlay (unclaimed)",
+                "FO 0000000000000780+20  PE file metadata",
+                "FO 00000000000007A0+10  PE overlay (unclaimed)",
+                "FO 00000000000007B0+12  PE file metadata",
+                "FO 00000000000007C2+C  PE file metadata",
+                "FO 00000000000007CE+32  PE overlay (unclaimed)",
+            ]
+        );
+        for offset in [0x680, 0x700, 0x760, 0x770, 0x780, 0x7b0, 0x7c2, 0x7f0] {
+            assert_eq!(
+                image.file_to_va(FileOffset::new(offset)),
+                Err(AddressError::Unmapped)
+            );
+        }
+        let strings = record(&image, "PE.COFF.StringTable");
+        assert_eq!(strings.record, range(0x7c2, 4));
+        assert_eq!(strings.target, Some(range(0x7c2, 12)));
+    }
+}
+
+#[test]
+fn malformed_pe_file_metadata_keeps_other_claims_and_checks_overlap() {
+    let mut bytes = fixture::file_tail_sample(0x14c);
+    fixture::dword(&mut bytes, 0x98 + 96 + 32, 0x690);
+    fixture::dword(&mut bytes, 0x468, 0x900);
+    fixture::dword(&mut bytes, 0x7c2, u32::MAX);
+    let image = parse(bytes);
+    let layout = image.file_layout().unwrap();
+    assert!(layout.inventory_incomplete());
+    for (offset, length, kind) in [
+        (0x680, 0x10, FileRangeKind::Padding),
+        (0x690, 0x20, FileRangeKind::Overlap),
+        (0x6b0, 0x50, FileRangeKind::Padding),
+        (0x700, 0xb0, FileRangeKind::OutsideLoadMap),
+        (0x7b0, 18, FileRangeKind::PeMetadata),
+        (0x7c2, 4, FileRangeKind::PeMetadata),
+        (0x7c6, 0x3a, FileRangeKind::OutsideLoadMap),
+    ] {
+        assert!(layout.ranges().contains(&ImageRange::File {
+            range: range(offset, length),
+            kind
+        }));
+    }
+    let strings = record(&image, "PE.COFF.StringTable");
+    assert_eq!(strings.record, range(0x7c2, 4));
+    assert_eq!(strings.target, None);
+    assert_eq!(strings.status, StructureStatus::Unsupported);
+    assert_eq!(
+        record(&image, "PE.COFF.SymbolTable").target,
+        Some(range(0x7b0, 18))
+    );
+    assert_eq!(record(&image, "PE.Debug[0]").target, None);
+    assert_eq!(record(&image, "PE.Debug[1]").target, Some(range(0x500, 4)));
+    assert_eq!(
+        image.va_to_file(image.entry.unwrap()),
+        Ok(FileOffset::new(0x200))
+    );
+}
+
+#[test]
+fn each_bad_pe_file_metadata_extent_leaves_unclassified_bytes_raw() {
+    for machine in [0x14c, 0x8664] {
+        let directory = 0x98 + if machine == 0x14c { 96 } else { 112 };
+        for (at, value, descriptor) in [
+            (directory + 32, 0x7f0, "PE.Directory[4] Security"),
+            (directory + 48, 0x6000, "PE.Directory[6] Debug"),
+            (directory + 52, 55, "PE.Directory[6] Debug"),
+            (0x468, 0x800, "PE.Debug[0]"),
+            (0x8c, 0x7ff, "PE.COFF.SymbolTable"),
+            (0x8c, 0x7ed, "PE.COFF.StringTable"),
+            (0x7c2, u32::MAX, "PE.COFF.StringTable"),
+        ] {
+            let mut bytes = fixture::file_tail_sample(machine);
+            fixture::dword(&mut bytes, at, value);
+            let image = parse(bytes);
+            let layout = image.file_layout().unwrap();
+            assert!(
+                layout.inventory_incomplete(),
+                "{machine:X}: {descriptor} at {at:X}"
+            );
+            assert!(!layout.ranges().iter().any(|row| matches!(
+                row,
+                ImageRange::File {
+                    kind: FileRangeKind::PeOverlay,
+                    ..
+                }
+            )));
+            assert!(layout.ranges().contains(&ImageRange::File {
+                range: range(0x680, 0x80),
+                kind: FileRangeKind::Padding,
+            }));
+            assert_eq!(
+                image.va_to_file(image.entry.unwrap()),
+                Ok(FileOffset::new(0x200))
+            );
+        }
+    }
+}
+
+#[test]
 fn pe_directories_preserve_named_ordinal_duplicate_and_language_paths() {
     let image = parse(fixture::sample(0x14c));
     assert_eq!(image.format, BinaryFormat::Pe32);

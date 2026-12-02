@@ -1,0 +1,1559 @@
+# AArch64 Advanced SIMD three-different and indexed element encodings.
+# LLVM MC and objdump 23.1.6 supplied the independently reassembled legal words.
+# family	little-endian bytes	assembly or selector fields	expected text
+a64-advsimd-multiply-vector-three-different	a303290e	saddl v3.8h, v29.8b, v9.8b	saddl v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a313290e	saddw v3.8h, v29.8h, v9.8b	saddw v3.8h, v29.8h, v9.8b
+a64-advsimd-multiply-vector-three-different	a323290e	ssubl v3.8h, v29.8b, v9.8b	ssubl v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a333290e	ssubw v3.8h, v29.8h, v9.8b	ssubw v3.8h, v29.8h, v9.8b
+a64-advsimd-multiply-vector-three-different	a343290e	addhn v3.8b, v29.8h, v9.8h	addhn v3.8b, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a353290e	sabal v3.8h, v29.8b, v9.8b	sabal v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a363290e	subhn v3.8b, v29.8h, v9.8h	subhn v3.8b, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a373290e	sabdl v3.8h, v29.8b, v9.8b	sabdl v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a383290e	smlal v3.8h, v29.8b, v9.8b	smlal v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a393290e	.inst 0x0e2993a3: Q=0 U=0 size=0 op=9 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-three-different	a3a3290e	smlsl v3.8h, v29.8b, v9.8b	smlsl v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a3b3290e	.inst 0x0e29b3a3: Q=0 U=0 size=0 op=11 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-three-different	a3c3290e	smull v3.8h, v29.8b, v9.8b	smull v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a3d3290e	.inst 0x0e29d3a3: Q=0 U=0 size=0 op=13 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-three-different	a3e3290e	pmull v3.8h, v29.8b, v9.8b	pmull v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a303690e	saddl v3.4s, v29.4h, v9.4h	saddl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a313690e	saddw v3.4s, v29.4s, v9.4h	saddw v3.4s, v29.4s, v9.4h
+a64-advsimd-multiply-vector-three-different	a323690e	ssubl v3.4s, v29.4h, v9.4h	ssubl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a333690e	ssubw v3.4s, v29.4s, v9.4h	ssubw v3.4s, v29.4s, v9.4h
+a64-advsimd-multiply-vector-three-different	a343690e	addhn v3.4h, v29.4s, v9.4s	addhn v3.4h, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a353690e	sabal v3.4s, v29.4h, v9.4h	sabal v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a363690e	subhn v3.4h, v29.4s, v9.4s	subhn v3.4h, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a373690e	sabdl v3.4s, v29.4h, v9.4h	sabdl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a383690e	smlal v3.4s, v29.4h, v9.4h	smlal v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a393690e	sqdmlal v3.4s, v29.4h, v9.4h	sqdmlal v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a3a3690e	smlsl v3.4s, v29.4h, v9.4h	smlsl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a3b3690e	sqdmlsl v3.4s, v29.4h, v9.4h	sqdmlsl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a3c3690e	smull v3.4s, v29.4h, v9.4h	smull v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a3d3690e	sqdmull v3.4s, v29.4h, v9.4h	sqdmull v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a303a90e	saddl v3.2d, v29.2s, v9.2s	saddl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a313a90e	saddw v3.2d, v29.2d, v9.2s	saddw v3.2d, v29.2d, v9.2s
+a64-advsimd-multiply-vector-three-different	a323a90e	ssubl v3.2d, v29.2s, v9.2s	ssubl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a333a90e	ssubw v3.2d, v29.2d, v9.2s	ssubw v3.2d, v29.2d, v9.2s
+a64-advsimd-multiply-vector-three-different	a343a90e	addhn v3.2s, v29.2d, v9.2d	addhn v3.2s, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a353a90e	sabal v3.2d, v29.2s, v9.2s	sabal v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a363a90e	subhn v3.2s, v29.2d, v9.2d	subhn v3.2s, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a373a90e	sabdl v3.2d, v29.2s, v9.2s	sabdl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a383a90e	smlal v3.2d, v29.2s, v9.2s	smlal v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a393a90e	sqdmlal v3.2d, v29.2s, v9.2s	sqdmlal v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a3a3a90e	smlsl v3.2d, v29.2s, v9.2s	smlsl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a3b3a90e	sqdmlsl v3.2d, v29.2s, v9.2s	sqdmlsl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a3c3a90e	smull v3.2d, v29.2s, v9.2s	smull v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a3d3a90e	sqdmull v3.2d, v29.2s, v9.2s	sqdmull v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a3e3e90e	pmull v3.1q, v29.1d, v9.1d	pmull v3.1q, v29.1d, v9.1d
+a64-advsimd-multiply-vector-three-different	a303292e	uaddl v3.8h, v29.8b, v9.8b	uaddl v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a313292e	uaddw v3.8h, v29.8h, v9.8b	uaddw v3.8h, v29.8h, v9.8b
+a64-advsimd-multiply-vector-three-different	a323292e	usubl v3.8h, v29.8b, v9.8b	usubl v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a333292e	usubw v3.8h, v29.8h, v9.8b	usubw v3.8h, v29.8h, v9.8b
+a64-advsimd-multiply-vector-three-different	a343292e	raddhn v3.8b, v29.8h, v9.8h	raddhn v3.8b, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a353292e	uabal v3.8h, v29.8b, v9.8b	uabal v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a363292e	rsubhn v3.8b, v29.8h, v9.8h	rsubhn v3.8b, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a373292e	uabdl v3.8h, v29.8b, v9.8b	uabdl v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a383292e	umlal v3.8h, v29.8b, v9.8b	umlal v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a3a3292e	umlsl v3.8h, v29.8b, v9.8b	umlsl v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a3c3292e	umull v3.8h, v29.8b, v9.8b	umull v3.8h, v29.8b, v9.8b
+a64-advsimd-multiply-vector-three-different	a303692e	uaddl v3.4s, v29.4h, v9.4h	uaddl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a313692e	uaddw v3.4s, v29.4s, v9.4h	uaddw v3.4s, v29.4s, v9.4h
+a64-advsimd-multiply-vector-three-different	a323692e	usubl v3.4s, v29.4h, v9.4h	usubl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a333692e	usubw v3.4s, v29.4s, v9.4h	usubw v3.4s, v29.4s, v9.4h
+a64-advsimd-multiply-vector-three-different	a343692e	raddhn v3.4h, v29.4s, v9.4s	raddhn v3.4h, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a353692e	uabal v3.4s, v29.4h, v9.4h	uabal v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a363692e	rsubhn v3.4h, v29.4s, v9.4s	rsubhn v3.4h, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a373692e	uabdl v3.4s, v29.4h, v9.4h	uabdl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a383692e	umlal v3.4s, v29.4h, v9.4h	umlal v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a3a3692e	umlsl v3.4s, v29.4h, v9.4h	umlsl v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a3c3692e	umull v3.4s, v29.4h, v9.4h	umull v3.4s, v29.4h, v9.4h
+a64-advsimd-multiply-vector-three-different	a303a92e	uaddl v3.2d, v29.2s, v9.2s	uaddl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a313a92e	uaddw v3.2d, v29.2d, v9.2s	uaddw v3.2d, v29.2d, v9.2s
+a64-advsimd-multiply-vector-three-different	a323a92e	usubl v3.2d, v29.2s, v9.2s	usubl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a333a92e	usubw v3.2d, v29.2d, v9.2s	usubw v3.2d, v29.2d, v9.2s
+a64-advsimd-multiply-vector-three-different	a343a92e	raddhn v3.2s, v29.2d, v9.2d	raddhn v3.2s, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a353a92e	uabal v3.2d, v29.2s, v9.2s	uabal v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a363a92e	rsubhn v3.2s, v29.2d, v9.2d	rsubhn v3.2s, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a373a92e	uabdl v3.2d, v29.2s, v9.2s	uabdl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a383a92e	umlal v3.2d, v29.2s, v9.2s	umlal v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a3a3a92e	umlsl v3.2d, v29.2s, v9.2s	umlsl v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a3c3a92e	umull v3.2d, v29.2s, v9.2s	umull v3.2d, v29.2s, v9.2s
+a64-advsimd-multiply-vector-three-different	a303294e	saddl2 v3.8h, v29.16b, v9.16b	saddl2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a313294e	saddw2 v3.8h, v29.8h, v9.16b	saddw2 v3.8h, v29.8h, v9.16b
+a64-advsimd-multiply-vector-three-different	a323294e	ssubl2 v3.8h, v29.16b, v9.16b	ssubl2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a333294e	ssubw2 v3.8h, v29.8h, v9.16b	ssubw2 v3.8h, v29.8h, v9.16b
+a64-advsimd-multiply-vector-three-different	a343294e	addhn2 v3.16b, v29.8h, v9.8h	addhn2 v3.16b, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a353294e	sabal2 v3.8h, v29.16b, v9.16b	sabal2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a363294e	subhn2 v3.16b, v29.8h, v9.8h	subhn2 v3.16b, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a373294e	sabdl2 v3.8h, v29.16b, v9.16b	sabdl2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a383294e	smlal2 v3.8h, v29.16b, v9.16b	smlal2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a393294e	.inst 0x4e2993a3: Q=1 U=0 size=0 op=9 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-three-different	a3a3294e	smlsl2 v3.8h, v29.16b, v9.16b	smlsl2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a3b3294e	.inst 0x4e29b3a3: Q=1 U=0 size=0 op=11 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-three-different	a3c3294e	smull2 v3.8h, v29.16b, v9.16b	smull2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a3d3294e	.inst 0x4e29d3a3: Q=1 U=0 size=0 op=13 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-three-different	a3e3294e	pmull2 v3.8h, v29.16b, v9.16b	pmull2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a303694e	saddl2 v3.4s, v29.8h, v9.8h	saddl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a313694e	saddw2 v3.4s, v29.4s, v9.8h	saddw2 v3.4s, v29.4s, v9.8h
+a64-advsimd-multiply-vector-three-different	a323694e	ssubl2 v3.4s, v29.8h, v9.8h	ssubl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a333694e	ssubw2 v3.4s, v29.4s, v9.8h	ssubw2 v3.4s, v29.4s, v9.8h
+a64-advsimd-multiply-vector-three-different	a343694e	addhn2 v3.8h, v29.4s, v9.4s	addhn2 v3.8h, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a353694e	sabal2 v3.4s, v29.8h, v9.8h	sabal2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a363694e	subhn2 v3.8h, v29.4s, v9.4s	subhn2 v3.8h, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a373694e	sabdl2 v3.4s, v29.8h, v9.8h	sabdl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a383694e	smlal2 v3.4s, v29.8h, v9.8h	smlal2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a393694e	sqdmlal2 v3.4s, v29.8h, v9.8h	sqdmlal2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a3a3694e	smlsl2 v3.4s, v29.8h, v9.8h	smlsl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a3b3694e	sqdmlsl2 v3.4s, v29.8h, v9.8h	sqdmlsl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a3c3694e	smull2 v3.4s, v29.8h, v9.8h	smull2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a3d3694e	sqdmull2 v3.4s, v29.8h, v9.8h	sqdmull2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a303a94e	saddl2 v3.2d, v29.4s, v9.4s	saddl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a313a94e	saddw2 v3.2d, v29.2d, v9.4s	saddw2 v3.2d, v29.2d, v9.4s
+a64-advsimd-multiply-vector-three-different	a323a94e	ssubl2 v3.2d, v29.4s, v9.4s	ssubl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a333a94e	ssubw2 v3.2d, v29.2d, v9.4s	ssubw2 v3.2d, v29.2d, v9.4s
+a64-advsimd-multiply-vector-three-different	a343a94e	addhn2 v3.4s, v29.2d, v9.2d	addhn2 v3.4s, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a353a94e	sabal2 v3.2d, v29.4s, v9.4s	sabal2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a363a94e	subhn2 v3.4s, v29.2d, v9.2d	subhn2 v3.4s, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a373a94e	sabdl2 v3.2d, v29.4s, v9.4s	sabdl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a383a94e	smlal2 v3.2d, v29.4s, v9.4s	smlal2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a393a94e	sqdmlal2 v3.2d, v29.4s, v9.4s	sqdmlal2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a3a3a94e	smlsl2 v3.2d, v29.4s, v9.4s	smlsl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a3b3a94e	sqdmlsl2 v3.2d, v29.4s, v9.4s	sqdmlsl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a3c3a94e	smull2 v3.2d, v29.4s, v9.4s	smull2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a3d3a94e	sqdmull2 v3.2d, v29.4s, v9.4s	sqdmull2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a3e3e94e	pmull2 v3.1q, v29.2d, v9.2d	pmull2 v3.1q, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a303296e	uaddl2 v3.8h, v29.16b, v9.16b	uaddl2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a313296e	uaddw2 v3.8h, v29.8h, v9.16b	uaddw2 v3.8h, v29.8h, v9.16b
+a64-advsimd-multiply-vector-three-different	a323296e	usubl2 v3.8h, v29.16b, v9.16b	usubl2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a333296e	usubw2 v3.8h, v29.8h, v9.16b	usubw2 v3.8h, v29.8h, v9.16b
+a64-advsimd-multiply-vector-three-different	a343296e	raddhn2 v3.16b, v29.8h, v9.8h	raddhn2 v3.16b, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a353296e	uabal2 v3.8h, v29.16b, v9.16b	uabal2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a363296e	rsubhn2 v3.16b, v29.8h, v9.8h	rsubhn2 v3.16b, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a373296e	uabdl2 v3.8h, v29.16b, v9.16b	uabdl2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a383296e	umlal2 v3.8h, v29.16b, v9.16b	umlal2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a3a3296e	umlsl2 v3.8h, v29.16b, v9.16b	umlsl2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a3c3296e	umull2 v3.8h, v29.16b, v9.16b	umull2 v3.8h, v29.16b, v9.16b
+a64-advsimd-multiply-vector-three-different	a303696e	uaddl2 v3.4s, v29.8h, v9.8h	uaddl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a313696e	uaddw2 v3.4s, v29.4s, v9.8h	uaddw2 v3.4s, v29.4s, v9.8h
+a64-advsimd-multiply-vector-three-different	a323696e	usubl2 v3.4s, v29.8h, v9.8h	usubl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a333696e	usubw2 v3.4s, v29.4s, v9.8h	usubw2 v3.4s, v29.4s, v9.8h
+a64-advsimd-multiply-vector-three-different	a343696e	raddhn2 v3.8h, v29.4s, v9.4s	raddhn2 v3.8h, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a353696e	uabal2 v3.4s, v29.8h, v9.8h	uabal2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a363696e	rsubhn2 v3.8h, v29.4s, v9.4s	rsubhn2 v3.8h, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a373696e	uabdl2 v3.4s, v29.8h, v9.8h	uabdl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a383696e	umlal2 v3.4s, v29.8h, v9.8h	umlal2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a3a3696e	umlsl2 v3.4s, v29.8h, v9.8h	umlsl2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a3c3696e	umull2 v3.4s, v29.8h, v9.8h	umull2 v3.4s, v29.8h, v9.8h
+a64-advsimd-multiply-vector-three-different	a303a96e	uaddl2 v3.2d, v29.4s, v9.4s	uaddl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a313a96e	uaddw2 v3.2d, v29.2d, v9.4s	uaddw2 v3.2d, v29.2d, v9.4s
+a64-advsimd-multiply-vector-three-different	a323a96e	usubl2 v3.2d, v29.4s, v9.4s	usubl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a333a96e	usubw2 v3.2d, v29.2d, v9.4s	usubw2 v3.2d, v29.2d, v9.4s
+a64-advsimd-multiply-vector-three-different	a343a96e	raddhn2 v3.4s, v29.2d, v9.2d	raddhn2 v3.4s, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a353a96e	uabal2 v3.2d, v29.4s, v9.4s	uabal2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a363a96e	rsubhn2 v3.4s, v29.2d, v9.2d	rsubhn2 v3.4s, v29.2d, v9.2d
+a64-advsimd-multiply-vector-three-different	a373a96e	uabdl2 v3.2d, v29.4s, v9.4s	uabdl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a383a96e	umlal2 v3.2d, v29.4s, v9.4s	umlal2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a3a3a96e	umlsl2 v3.2d, v29.4s, v9.4s	umlsl2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-three-different	a3c3a96e	umull2 v3.2d, v29.4s, v9.4s	umull2 v3.2d, v29.4s, v9.4s
+a64-advsimd-multiply-vector-indexed	a303090f	fdot v3.2s, v29.8b, v9.4b[0]	fdot v3.2s, v29.8b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	ff030f0f	fdot v31.2s, v31.8b, v15.4b[0]	fdot v31.2s, v31.8b, v15.4b[0]
+a64-advsimd-multiply-vector-indexed	0000000f	fdot v0.2s, v0.8b, v0.4b[0]	fdot v0.2s, v0.8b, v0.4b[0]
+a64-advsimd-multiply-vector-indexed	a303190f	fdot v3.2s, v29.8b, v25.4b[0]	fdot v3.2s, v29.8b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a303290f	fdot v3.2s, v29.8b, v9.4b[1]	fdot v3.2s, v29.8b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a303390f	fdot v3.2s, v29.8b, v25.4b[1]	fdot v3.2s, v29.8b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a30b090f	fdot v3.2s, v29.8b, v9.4b[2]	fdot v3.2s, v29.8b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a30b190f	fdot v3.2s, v29.8b, v25.4b[2]	fdot v3.2s, v29.8b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a30b290f	fdot v3.2s, v29.8b, v9.4b[3]	fdot v3.2s, v29.8b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a30b390f	fdot v3.2s, v29.8b, v25.4b[3]	fdot v3.2s, v29.8b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	ff0b3f0f	fdot v31.2s, v31.8b, v31.4b[3]	fdot v31.2s, v31.8b, v31.4b[3]
+a64-advsimd-multiply-vector-indexed	0008300f	fdot v0.2s, v0.8b, v16.4b[3]	fdot v0.2s, v0.8b, v16.4b[3]
+a64-advsimd-multiply-vector-indexed	a313090f	fmla v3.4h, v29.4h, v9.h[0]	fmla v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a313190f	fmla v3.4h, v29.4h, v9.h[1]	fmla v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a313290f	fmla v3.4h, v29.4h, v9.h[2]	fmla v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a313390f	fmla v3.4h, v29.4h, v9.h[3]	fmla v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a31b090f	fmla v3.4h, v29.4h, v9.h[4]	fmla v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a31b190f	fmla v3.4h, v29.4h, v9.h[5]	fmla v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a31b290f	fmla v3.4h, v29.4h, v9.h[6]	fmla v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a31b390f	fmla v3.4h, v29.4h, v9.h[7]	fmla v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a353090f	fmls v3.4h, v29.4h, v9.h[0]	fmls v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a353190f	fmls v3.4h, v29.4h, v9.h[1]	fmls v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a353290f	fmls v3.4h, v29.4h, v9.h[2]	fmls v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a353390f	fmls v3.4h, v29.4h, v9.h[3]	fmls v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a35b090f	fmls v3.4h, v29.4h, v9.h[4]	fmls v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a35b190f	fmls v3.4h, v29.4h, v9.h[5]	fmls v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a35b290f	fmls v3.4h, v29.4h, v9.h[6]	fmls v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a35b390f	fmls v3.4h, v29.4h, v9.h[7]	fmls v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a393090f	fmul v3.4h, v29.4h, v9.h[0]	fmul v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a393190f	fmul v3.4h, v29.4h, v9.h[1]	fmul v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a393290f	fmul v3.4h, v29.4h, v9.h[2]	fmul v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a393390f	fmul v3.4h, v29.4h, v9.h[3]	fmul v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a39b090f	fmul v3.4h, v29.4h, v9.h[4]	fmul v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a39b190f	fmul v3.4h, v29.4h, v9.h[5]	fmul v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a39b290f	fmul v3.4h, v29.4h, v9.h[6]	fmul v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a39b390f	fmul v3.4h, v29.4h, v9.h[7]	fmul v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3f3090f	sudot v3.2s, v29.8b, v9.4b[0]	sudot v3.2s, v29.8b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	fff30f0f	sudot v31.2s, v31.8b, v15.4b[0]	sudot v31.2s, v31.8b, v15.4b[0]
+a64-advsimd-multiply-vector-indexed	00f0000f	sudot v0.2s, v0.8b, v0.4b[0]	sudot v0.2s, v0.8b, v0.4b[0]
+a64-advsimd-multiply-vector-indexed	a3f3190f	sudot v3.2s, v29.8b, v25.4b[0]	sudot v3.2s, v29.8b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a3f3290f	sudot v3.2s, v29.8b, v9.4b[1]	sudot v3.2s, v29.8b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a3f3390f	sudot v3.2s, v29.8b, v25.4b[1]	sudot v3.2s, v29.8b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a3fb090f	sudot v3.2s, v29.8b, v9.4b[2]	sudot v3.2s, v29.8b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a3fb190f	sudot v3.2s, v29.8b, v25.4b[2]	sudot v3.2s, v29.8b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a3fb290f	sudot v3.2s, v29.8b, v9.4b[3]	sudot v3.2s, v29.8b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a3fb390f	sudot v3.2s, v29.8b, v25.4b[3]	sudot v3.2s, v29.8b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	fffb3f0f	sudot v31.2s, v31.8b, v31.4b[3]	sudot v31.2s, v31.8b, v31.4b[3]
+a64-advsimd-multiply-vector-indexed	00f8300f	sudot v0.2s, v0.8b, v16.4b[3]	sudot v0.2s, v0.8b, v16.4b[3]
+a64-advsimd-multiply-vector-indexed	a303490f	fdot v3.4h, v29.8b, v9.2b[0]	fdot v3.4h, v29.8b, v9.2b[0]
+a64-advsimd-multiply-vector-indexed	ff034f0f	fdot v31.4h, v31.8b, v15.2b[0]	fdot v31.4h, v31.8b, v15.2b[0]
+a64-advsimd-multiply-vector-indexed	0000400f	fdot v0.4h, v0.8b, v0.2b[0]	fdot v0.4h, v0.8b, v0.2b[0]
+a64-advsimd-multiply-vector-indexed	a303590f	fdot v3.4h, v29.8b, v9.2b[1]	fdot v3.4h, v29.8b, v9.2b[1]
+a64-advsimd-multiply-vector-indexed	a303690f	fdot v3.4h, v29.8b, v9.2b[2]	fdot v3.4h, v29.8b, v9.2b[2]
+a64-advsimd-multiply-vector-indexed	a303790f	fdot v3.4h, v29.8b, v9.2b[3]	fdot v3.4h, v29.8b, v9.2b[3]
+a64-advsimd-multiply-vector-indexed	a30b490f	fdot v3.4h, v29.8b, v9.2b[4]	fdot v3.4h, v29.8b, v9.2b[4]
+a64-advsimd-multiply-vector-indexed	a30b590f	fdot v3.4h, v29.8b, v9.2b[5]	fdot v3.4h, v29.8b, v9.2b[5]
+a64-advsimd-multiply-vector-indexed	a30b690f	fdot v3.4h, v29.8b, v9.2b[6]	fdot v3.4h, v29.8b, v9.2b[6]
+a64-advsimd-multiply-vector-indexed	a30b790f	fdot v3.4h, v29.8b, v9.2b[7]	fdot v3.4h, v29.8b, v9.2b[7]
+a64-advsimd-multiply-vector-indexed	ff0b7f0f	fdot v31.4h, v31.8b, v15.2b[7]	fdot v31.4h, v31.8b, v15.2b[7]
+a64-advsimd-multiply-vector-indexed	0008700f	fdot v0.4h, v0.8b, v0.2b[7]	fdot v0.4h, v0.8b, v0.2b[7]
+a64-advsimd-multiply-vector-indexed	a323490f	smlal v3.4s, v29.4h, v9.h[0]	smlal v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a323590f	smlal v3.4s, v29.4h, v9.h[1]	smlal v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a323690f	smlal v3.4s, v29.4h, v9.h[2]	smlal v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a323790f	smlal v3.4s, v29.4h, v9.h[3]	smlal v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a32b490f	smlal v3.4s, v29.4h, v9.h[4]	smlal v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a32b590f	smlal v3.4s, v29.4h, v9.h[5]	smlal v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a32b690f	smlal v3.4s, v29.4h, v9.h[6]	smlal v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a32b790f	smlal v3.4s, v29.4h, v9.h[7]	smlal v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a333490f	sqdmlal v3.4s, v29.4h, v9.h[0]	sqdmlal v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a333590f	sqdmlal v3.4s, v29.4h, v9.h[1]	sqdmlal v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a333690f	sqdmlal v3.4s, v29.4h, v9.h[2]	sqdmlal v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a333790f	sqdmlal v3.4s, v29.4h, v9.h[3]	sqdmlal v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a33b490f	sqdmlal v3.4s, v29.4h, v9.h[4]	sqdmlal v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a33b590f	sqdmlal v3.4s, v29.4h, v9.h[5]	sqdmlal v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a33b690f	sqdmlal v3.4s, v29.4h, v9.h[6]	sqdmlal v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a33b790f	sqdmlal v3.4s, v29.4h, v9.h[7]	sqdmlal v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a363490f	smlsl v3.4s, v29.4h, v9.h[0]	smlsl v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a363590f	smlsl v3.4s, v29.4h, v9.h[1]	smlsl v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a363690f	smlsl v3.4s, v29.4h, v9.h[2]	smlsl v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a363790f	smlsl v3.4s, v29.4h, v9.h[3]	smlsl v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a36b490f	smlsl v3.4s, v29.4h, v9.h[4]	smlsl v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a36b590f	smlsl v3.4s, v29.4h, v9.h[5]	smlsl v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a36b690f	smlsl v3.4s, v29.4h, v9.h[6]	smlsl v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a36b790f	smlsl v3.4s, v29.4h, v9.h[7]	smlsl v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a373490f	sqdmlsl v3.4s, v29.4h, v9.h[0]	sqdmlsl v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a373590f	sqdmlsl v3.4s, v29.4h, v9.h[1]	sqdmlsl v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a373690f	sqdmlsl v3.4s, v29.4h, v9.h[2]	sqdmlsl v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a373790f	sqdmlsl v3.4s, v29.4h, v9.h[3]	sqdmlsl v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a37b490f	sqdmlsl v3.4s, v29.4h, v9.h[4]	sqdmlsl v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a37b590f	sqdmlsl v3.4s, v29.4h, v9.h[5]	sqdmlsl v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a37b690f	sqdmlsl v3.4s, v29.4h, v9.h[6]	sqdmlsl v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a37b790f	sqdmlsl v3.4s, v29.4h, v9.h[7]	sqdmlsl v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a383490f	mul v3.4h, v29.4h, v9.h[0]	mul v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a383590f	mul v3.4h, v29.4h, v9.h[1]	mul v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a383690f	mul v3.4h, v29.4h, v9.h[2]	mul v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a383790f	mul v3.4h, v29.4h, v9.h[3]	mul v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a38b490f	mul v3.4h, v29.4h, v9.h[4]	mul v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a38b590f	mul v3.4h, v29.4h, v9.h[5]	mul v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a38b690f	mul v3.4h, v29.4h, v9.h[6]	mul v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a38b790f	mul v3.4h, v29.4h, v9.h[7]	mul v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a393490f	fdot v3.2s, v29.4h, v9.2h[0]	fdot v3.2s, v29.4h, v9.2h[0]
+a64-advsimd-multiply-vector-indexed	ff934f0f	fdot v31.2s, v31.4h, v15.2h[0]	fdot v31.2s, v31.4h, v15.2h[0]
+a64-advsimd-multiply-vector-indexed	0090400f	fdot v0.2s, v0.4h, v0.2h[0]	fdot v0.2s, v0.4h, v0.2h[0]
+a64-advsimd-multiply-vector-indexed	a393590f	fdot v3.2s, v29.4h, v25.2h[0]	fdot v3.2s, v29.4h, v25.2h[0]
+a64-advsimd-multiply-vector-indexed	a393690f	fdot v3.2s, v29.4h, v9.2h[1]	fdot v3.2s, v29.4h, v9.2h[1]
+a64-advsimd-multiply-vector-indexed	a393790f	fdot v3.2s, v29.4h, v25.2h[1]	fdot v3.2s, v29.4h, v25.2h[1]
+a64-advsimd-multiply-vector-indexed	a39b490f	fdot v3.2s, v29.4h, v9.2h[2]	fdot v3.2s, v29.4h, v9.2h[2]
+a64-advsimd-multiply-vector-indexed	a39b590f	fdot v3.2s, v29.4h, v25.2h[2]	fdot v3.2s, v29.4h, v25.2h[2]
+a64-advsimd-multiply-vector-indexed	a39b690f	fdot v3.2s, v29.4h, v9.2h[3]	fdot v3.2s, v29.4h, v9.2h[3]
+a64-advsimd-multiply-vector-indexed	a39b790f	fdot v3.2s, v29.4h, v25.2h[3]	fdot v3.2s, v29.4h, v25.2h[3]
+a64-advsimd-multiply-vector-indexed	ff9b7f0f	fdot v31.2s, v31.4h, v31.2h[3]	fdot v31.2s, v31.4h, v31.2h[3]
+a64-advsimd-multiply-vector-indexed	0098700f	fdot v0.2s, v0.4h, v16.2h[3]	fdot v0.2s, v0.4h, v16.2h[3]
+a64-advsimd-multiply-vector-indexed	a3a3490f	smull v3.4s, v29.4h, v9.h[0]	smull v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3a3590f	smull v3.4s, v29.4h, v9.h[1]	smull v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3a3690f	smull v3.4s, v29.4h, v9.h[2]	smull v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3a3790f	smull v3.4s, v29.4h, v9.h[3]	smull v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3ab490f	smull v3.4s, v29.4h, v9.h[4]	smull v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3ab590f	smull v3.4s, v29.4h, v9.h[5]	smull v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3ab690f	smull v3.4s, v29.4h, v9.h[6]	smull v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3ab790f	smull v3.4s, v29.4h, v9.h[7]	smull v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3b3490f	sqdmull v3.4s, v29.4h, v9.h[0]	sqdmull v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3b3590f	sqdmull v3.4s, v29.4h, v9.h[1]	sqdmull v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3b3690f	sqdmull v3.4s, v29.4h, v9.h[2]	sqdmull v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3b3790f	sqdmull v3.4s, v29.4h, v9.h[3]	sqdmull v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3bb490f	sqdmull v3.4s, v29.4h, v9.h[4]	sqdmull v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3bb590f	sqdmull v3.4s, v29.4h, v9.h[5]	sqdmull v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3bb690f	sqdmull v3.4s, v29.4h, v9.h[6]	sqdmull v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3bb790f	sqdmull v3.4s, v29.4h, v9.h[7]	sqdmull v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3c3490f	sqdmulh v3.4h, v29.4h, v9.h[0]	sqdmulh v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3c3590f	sqdmulh v3.4h, v29.4h, v9.h[1]	sqdmulh v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3c3690f	sqdmulh v3.4h, v29.4h, v9.h[2]	sqdmulh v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3c3790f	sqdmulh v3.4h, v29.4h, v9.h[3]	sqdmulh v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3cb490f	sqdmulh v3.4h, v29.4h, v9.h[4]	sqdmulh v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3cb590f	sqdmulh v3.4h, v29.4h, v9.h[5]	sqdmulh v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3cb690f	sqdmulh v3.4h, v29.4h, v9.h[6]	sqdmulh v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3cb790f	sqdmulh v3.4h, v29.4h, v9.h[7]	sqdmulh v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3d3490f	sqrdmulh v3.4h, v29.4h, v9.h[0]	sqrdmulh v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3d3590f	sqrdmulh v3.4h, v29.4h, v9.h[1]	sqrdmulh v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3d3690f	sqrdmulh v3.4h, v29.4h, v9.h[2]	sqrdmulh v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3d3790f	sqrdmulh v3.4h, v29.4h, v9.h[3]	sqrdmulh v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3db490f	sqrdmulh v3.4h, v29.4h, v9.h[4]	sqrdmulh v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3db590f	sqrdmulh v3.4h, v29.4h, v9.h[5]	sqrdmulh v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3db690f	sqrdmulh v3.4h, v29.4h, v9.h[6]	sqrdmulh v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3db790f	sqrdmulh v3.4h, v29.4h, v9.h[7]	sqrdmulh v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3f3490f	bfdot v3.2s, v29.4h, v9.2h[0]	bfdot v3.2s, v29.4h, v9.2h[0]
+a64-advsimd-multiply-vector-indexed	fff34f0f	bfdot v31.2s, v31.4h, v15.2h[0]	bfdot v31.2s, v31.4h, v15.2h[0]
+a64-advsimd-multiply-vector-indexed	00f0400f	bfdot v0.2s, v0.4h, v0.2h[0]	bfdot v0.2s, v0.4h, v0.2h[0]
+a64-advsimd-multiply-vector-indexed	a3f3590f	bfdot v3.2s, v29.4h, v25.2h[0]	bfdot v3.2s, v29.4h, v25.2h[0]
+a64-advsimd-multiply-vector-indexed	a3f3690f	bfdot v3.2s, v29.4h, v9.2h[1]	bfdot v3.2s, v29.4h, v9.2h[1]
+a64-advsimd-multiply-vector-indexed	a3f3790f	bfdot v3.2s, v29.4h, v25.2h[1]	bfdot v3.2s, v29.4h, v25.2h[1]
+a64-advsimd-multiply-vector-indexed	a3fb490f	bfdot v3.2s, v29.4h, v9.2h[2]	bfdot v3.2s, v29.4h, v9.2h[2]
+a64-advsimd-multiply-vector-indexed	a3fb590f	bfdot v3.2s, v29.4h, v25.2h[2]	bfdot v3.2s, v29.4h, v25.2h[2]
+a64-advsimd-multiply-vector-indexed	a3fb690f	bfdot v3.2s, v29.4h, v9.2h[3]	bfdot v3.2s, v29.4h, v9.2h[3]
+a64-advsimd-multiply-vector-indexed	a3fb790f	bfdot v3.2s, v29.4h, v25.2h[3]	bfdot v3.2s, v29.4h, v25.2h[3]
+a64-advsimd-multiply-vector-indexed	fffb7f0f	bfdot v31.2s, v31.4h, v31.2h[3]	bfdot v31.2s, v31.4h, v31.2h[3]
+a64-advsimd-multiply-vector-indexed	00f8700f	bfdot v0.2s, v0.4h, v16.2h[3]	bfdot v0.2s, v0.4h, v16.2h[3]
+a64-advsimd-multiply-vector-indexed	a303890f	fmlal v3.2s, v29.2h, v9.h[0]	fmlal v3.2s, v29.2h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	ff038f0f	fmlal v31.2s, v31.2h, v15.h[0]	fmlal v31.2s, v31.2h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	0000800f	fmlal v0.2s, v0.2h, v0.h[0]	fmlal v0.2s, v0.2h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a303990f	fmlal v3.2s, v29.2h, v9.h[1]	fmlal v3.2s, v29.2h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a303a90f	fmlal v3.2s, v29.2h, v9.h[2]	fmlal v3.2s, v29.2h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a303b90f	fmlal v3.2s, v29.2h, v9.h[3]	fmlal v3.2s, v29.2h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a30b890f	fmlal v3.2s, v29.2h, v9.h[4]	fmlal v3.2s, v29.2h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a30b990f	fmlal v3.2s, v29.2h, v9.h[5]	fmlal v3.2s, v29.2h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a30ba90f	fmlal v3.2s, v29.2h, v9.h[6]	fmlal v3.2s, v29.2h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a30bb90f	fmlal v3.2s, v29.2h, v9.h[7]	fmlal v3.2s, v29.2h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	ff0bbf0f	fmlal v31.2s, v31.2h, v15.h[7]	fmlal v31.2s, v31.2h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	0008b00f	fmlal v0.2s, v0.2h, v0.h[7]	fmlal v0.2s, v0.2h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a313890f	fmla v3.2s, v29.2s, v9.s[0]	fmla v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a313990f	fmla v3.2s, v29.2s, v25.s[0]	fmla v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a313a90f	fmla v3.2s, v29.2s, v9.s[1]	fmla v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a313b90f	fmla v3.2s, v29.2s, v25.s[1]	fmla v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a31b890f	fmla v3.2s, v29.2s, v9.s[2]	fmla v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a31b990f	fmla v3.2s, v29.2s, v25.s[2]	fmla v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a31ba90f	fmla v3.2s, v29.2s, v9.s[3]	fmla v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a31bb90f	fmla v3.2s, v29.2s, v25.s[3]	fmla v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a323890f	smlal v3.2d, v29.2s, v9.s[0]	smlal v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a323990f	smlal v3.2d, v29.2s, v25.s[0]	smlal v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a323a90f	smlal v3.2d, v29.2s, v9.s[1]	smlal v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a323b90f	smlal v3.2d, v29.2s, v25.s[1]	smlal v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a32b890f	smlal v3.2d, v29.2s, v9.s[2]	smlal v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a32b990f	smlal v3.2d, v29.2s, v25.s[2]	smlal v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a32ba90f	smlal v3.2d, v29.2s, v9.s[3]	smlal v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a32bb90f	smlal v3.2d, v29.2s, v25.s[3]	smlal v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a333890f	sqdmlal v3.2d, v29.2s, v9.s[0]	sqdmlal v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a333990f	sqdmlal v3.2d, v29.2s, v25.s[0]	sqdmlal v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a333a90f	sqdmlal v3.2d, v29.2s, v9.s[1]	sqdmlal v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a333b90f	sqdmlal v3.2d, v29.2s, v25.s[1]	sqdmlal v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a33b890f	sqdmlal v3.2d, v29.2s, v9.s[2]	sqdmlal v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a33b990f	sqdmlal v3.2d, v29.2s, v25.s[2]	sqdmlal v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a33ba90f	sqdmlal v3.2d, v29.2s, v9.s[3]	sqdmlal v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a33bb90f	sqdmlal v3.2d, v29.2s, v25.s[3]	sqdmlal v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a343890f	fmlsl v3.2s, v29.2h, v9.h[0]	fmlsl v3.2s, v29.2h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	ff438f0f	fmlsl v31.2s, v31.2h, v15.h[0]	fmlsl v31.2s, v31.2h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	0040800f	fmlsl v0.2s, v0.2h, v0.h[0]	fmlsl v0.2s, v0.2h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a343990f	fmlsl v3.2s, v29.2h, v9.h[1]	fmlsl v3.2s, v29.2h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a343a90f	fmlsl v3.2s, v29.2h, v9.h[2]	fmlsl v3.2s, v29.2h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a343b90f	fmlsl v3.2s, v29.2h, v9.h[3]	fmlsl v3.2s, v29.2h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a34b890f	fmlsl v3.2s, v29.2h, v9.h[4]	fmlsl v3.2s, v29.2h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a34b990f	fmlsl v3.2s, v29.2h, v9.h[5]	fmlsl v3.2s, v29.2h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a34ba90f	fmlsl v3.2s, v29.2h, v9.h[6]	fmlsl v3.2s, v29.2h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a34bb90f	fmlsl v3.2s, v29.2h, v9.h[7]	fmlsl v3.2s, v29.2h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	ff4bbf0f	fmlsl v31.2s, v31.2h, v15.h[7]	fmlsl v31.2s, v31.2h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	0048b00f	fmlsl v0.2s, v0.2h, v0.h[7]	fmlsl v0.2s, v0.2h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a353890f	fmls v3.2s, v29.2s, v9.s[0]	fmls v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a353990f	fmls v3.2s, v29.2s, v25.s[0]	fmls v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a353a90f	fmls v3.2s, v29.2s, v9.s[1]	fmls v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a353b90f	fmls v3.2s, v29.2s, v25.s[1]	fmls v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a35b890f	fmls v3.2s, v29.2s, v9.s[2]	fmls v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a35b990f	fmls v3.2s, v29.2s, v25.s[2]	fmls v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a35ba90f	fmls v3.2s, v29.2s, v9.s[3]	fmls v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a35bb90f	fmls v3.2s, v29.2s, v25.s[3]	fmls v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a363890f	smlsl v3.2d, v29.2s, v9.s[0]	smlsl v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a363990f	smlsl v3.2d, v29.2s, v25.s[0]	smlsl v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a363a90f	smlsl v3.2d, v29.2s, v9.s[1]	smlsl v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a363b90f	smlsl v3.2d, v29.2s, v25.s[1]	smlsl v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a36b890f	smlsl v3.2d, v29.2s, v9.s[2]	smlsl v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a36b990f	smlsl v3.2d, v29.2s, v25.s[2]	smlsl v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a36ba90f	smlsl v3.2d, v29.2s, v9.s[3]	smlsl v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a36bb90f	smlsl v3.2d, v29.2s, v25.s[3]	smlsl v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a373890f	sqdmlsl v3.2d, v29.2s, v9.s[0]	sqdmlsl v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a373990f	sqdmlsl v3.2d, v29.2s, v25.s[0]	sqdmlsl v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a373a90f	sqdmlsl v3.2d, v29.2s, v9.s[1]	sqdmlsl v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a373b90f	sqdmlsl v3.2d, v29.2s, v25.s[1]	sqdmlsl v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a37b890f	sqdmlsl v3.2d, v29.2s, v9.s[2]	sqdmlsl v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a37b990f	sqdmlsl v3.2d, v29.2s, v25.s[2]	sqdmlsl v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a37ba90f	sqdmlsl v3.2d, v29.2s, v9.s[3]	sqdmlsl v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a37bb90f	sqdmlsl v3.2d, v29.2s, v25.s[3]	sqdmlsl v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a383890f	mul v3.2s, v29.2s, v9.s[0]	mul v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a383990f	mul v3.2s, v29.2s, v25.s[0]	mul v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a383a90f	mul v3.2s, v29.2s, v9.s[1]	mul v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a383b90f	mul v3.2s, v29.2s, v25.s[1]	mul v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a38b890f	mul v3.2s, v29.2s, v9.s[2]	mul v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a38b990f	mul v3.2s, v29.2s, v25.s[2]	mul v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a38ba90f	mul v3.2s, v29.2s, v9.s[3]	mul v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a38bb90f	mul v3.2s, v29.2s, v25.s[3]	mul v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a393890f	fmul v3.2s, v29.2s, v9.s[0]	fmul v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a393990f	fmul v3.2s, v29.2s, v25.s[0]	fmul v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a393a90f	fmul v3.2s, v29.2s, v9.s[1]	fmul v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a393b90f	fmul v3.2s, v29.2s, v25.s[1]	fmul v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a39b890f	fmul v3.2s, v29.2s, v9.s[2]	fmul v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a39b990f	fmul v3.2s, v29.2s, v25.s[2]	fmul v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a39ba90f	fmul v3.2s, v29.2s, v9.s[3]	fmul v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a39bb90f	fmul v3.2s, v29.2s, v25.s[3]	fmul v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3a3890f	smull v3.2d, v29.2s, v9.s[0]	smull v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3a3990f	smull v3.2d, v29.2s, v25.s[0]	smull v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3a3a90f	smull v3.2d, v29.2s, v9.s[1]	smull v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3a3b90f	smull v3.2d, v29.2s, v25.s[1]	smull v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3ab890f	smull v3.2d, v29.2s, v9.s[2]	smull v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3ab990f	smull v3.2d, v29.2s, v25.s[2]	smull v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3aba90f	smull v3.2d, v29.2s, v9.s[3]	smull v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3abb90f	smull v3.2d, v29.2s, v25.s[3]	smull v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3b3890f	sqdmull v3.2d, v29.2s, v9.s[0]	sqdmull v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3b3990f	sqdmull v3.2d, v29.2s, v25.s[0]	sqdmull v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3b3a90f	sqdmull v3.2d, v29.2s, v9.s[1]	sqdmull v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3b3b90f	sqdmull v3.2d, v29.2s, v25.s[1]	sqdmull v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3bb890f	sqdmull v3.2d, v29.2s, v9.s[2]	sqdmull v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3bb990f	sqdmull v3.2d, v29.2s, v25.s[2]	sqdmull v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3bba90f	sqdmull v3.2d, v29.2s, v9.s[3]	sqdmull v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3bbb90f	sqdmull v3.2d, v29.2s, v25.s[3]	sqdmull v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3c3890f	sqdmulh v3.2s, v29.2s, v9.s[0]	sqdmulh v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3c3990f	sqdmulh v3.2s, v29.2s, v25.s[0]	sqdmulh v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3c3a90f	sqdmulh v3.2s, v29.2s, v9.s[1]	sqdmulh v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3c3b90f	sqdmulh v3.2s, v29.2s, v25.s[1]	sqdmulh v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3cb890f	sqdmulh v3.2s, v29.2s, v9.s[2]	sqdmulh v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3cb990f	sqdmulh v3.2s, v29.2s, v25.s[2]	sqdmulh v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3cba90f	sqdmulh v3.2s, v29.2s, v9.s[3]	sqdmulh v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3cbb90f	sqdmulh v3.2s, v29.2s, v25.s[3]	sqdmulh v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3d3890f	sqrdmulh v3.2s, v29.2s, v9.s[0]	sqrdmulh v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3d3990f	sqrdmulh v3.2s, v29.2s, v25.s[0]	sqrdmulh v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3d3a90f	sqrdmulh v3.2s, v29.2s, v9.s[1]	sqrdmulh v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3d3b90f	sqrdmulh v3.2s, v29.2s, v25.s[1]	sqrdmulh v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3db890f	sqrdmulh v3.2s, v29.2s, v9.s[2]	sqrdmulh v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3db990f	sqrdmulh v3.2s, v29.2s, v25.s[2]	sqrdmulh v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3dba90f	sqrdmulh v3.2s, v29.2s, v9.s[3]	sqrdmulh v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3dbb90f	sqrdmulh v3.2s, v29.2s, v25.s[3]	sqrdmulh v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3e3890f	sdot v3.2s, v29.8b, v9.4b[0]	sdot v3.2s, v29.8b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	a3e3990f	sdot v3.2s, v29.8b, v25.4b[0]	sdot v3.2s, v29.8b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a3e3a90f	sdot v3.2s, v29.8b, v9.4b[1]	sdot v3.2s, v29.8b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a3e3b90f	sdot v3.2s, v29.8b, v25.4b[1]	sdot v3.2s, v29.8b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a3eb890f	sdot v3.2s, v29.8b, v9.4b[2]	sdot v3.2s, v29.8b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a3eb990f	sdot v3.2s, v29.8b, v25.4b[2]	sdot v3.2s, v29.8b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a3eba90f	sdot v3.2s, v29.8b, v9.4b[3]	sdot v3.2s, v29.8b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a3ebb90f	sdot v3.2s, v29.8b, v25.4b[3]	sdot v3.2s, v29.8b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	a3f3890f	usdot v3.2s, v29.8b, v9.4b[0]	usdot v3.2s, v29.8b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	fff38f0f	usdot v31.2s, v31.8b, v15.4b[0]	usdot v31.2s, v31.8b, v15.4b[0]
+a64-advsimd-multiply-vector-indexed	00f0800f	usdot v0.2s, v0.8b, v0.4b[0]	usdot v0.2s, v0.8b, v0.4b[0]
+a64-advsimd-multiply-vector-indexed	a3f3990f	usdot v3.2s, v29.8b, v25.4b[0]	usdot v3.2s, v29.8b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a3f3a90f	usdot v3.2s, v29.8b, v9.4b[1]	usdot v3.2s, v29.8b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a3f3b90f	usdot v3.2s, v29.8b, v25.4b[1]	usdot v3.2s, v29.8b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a3fb890f	usdot v3.2s, v29.8b, v9.4b[2]	usdot v3.2s, v29.8b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a3fb990f	usdot v3.2s, v29.8b, v25.4b[2]	usdot v3.2s, v29.8b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a3fba90f	usdot v3.2s, v29.8b, v9.4b[3]	usdot v3.2s, v29.8b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a3fbb90f	usdot v3.2s, v29.8b, v25.4b[3]	usdot v3.2s, v29.8b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	fffbbf0f	usdot v31.2s, v31.8b, v31.4b[3]	usdot v31.2s, v31.8b, v31.4b[3]
+a64-advsimd-multiply-vector-indexed	00f8b00f	usdot v0.2s, v0.8b, v16.4b[3]	usdot v0.2s, v0.8b, v16.4b[3]
+a64-advsimd-multiply-vector-indexed	a303c90f	fmlalb v3.8h, v29.16b, v1.b[1]	fmlalb v3.8h, v29.16b, v1.b[1]
+a64-advsimd-multiply-vector-indexed	ff03cf0f	fmlalb v31.8h, v31.16b, v7.b[1]	fmlalb v31.8h, v31.16b, v7.b[1]
+a64-advsimd-multiply-vector-indexed	0000c00f	fmlalb v0.8h, v0.16b, v0.b[0]	fmlalb v0.8h, v0.16b, v0.b[0]
+a64-advsimd-multiply-vector-indexed	a303d90f	fmlalb v3.8h, v29.16b, v1.b[3]	fmlalb v3.8h, v29.16b, v1.b[3]
+a64-advsimd-multiply-vector-indexed	a303e90f	fmlalb v3.8h, v29.16b, v1.b[5]	fmlalb v3.8h, v29.16b, v1.b[5]
+a64-advsimd-multiply-vector-indexed	a303f90f	fmlalb v3.8h, v29.16b, v1.b[7]	fmlalb v3.8h, v29.16b, v1.b[7]
+a64-advsimd-multiply-vector-indexed	a30bc90f	fmlalb v3.8h, v29.16b, v1.b[9]	fmlalb v3.8h, v29.16b, v1.b[9]
+a64-advsimd-multiply-vector-indexed	a30bd90f	fmlalb v3.8h, v29.16b, v1.b[11]	fmlalb v3.8h, v29.16b, v1.b[11]
+a64-advsimd-multiply-vector-indexed	a30be90f	fmlalb v3.8h, v29.16b, v1.b[13]	fmlalb v3.8h, v29.16b, v1.b[13]
+a64-advsimd-multiply-vector-indexed	a30bf90f	fmlalb v3.8h, v29.16b, v1.b[15]	fmlalb v3.8h, v29.16b, v1.b[15]
+a64-advsimd-multiply-vector-indexed	ff0bff0f	fmlalb v31.8h, v31.16b, v7.b[15]	fmlalb v31.8h, v31.16b, v7.b[15]
+a64-advsimd-multiply-vector-indexed	0008f00f	fmlalb v0.8h, v0.16b, v0.b[14]	fmlalb v0.8h, v0.16b, v0.b[14]
+a64-advsimd-multiply-vector-indexed	a3f3c90f	bfmlalb v3.4s, v29.8h, v9.h[0]	bfmlalb v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	fff3cf0f	bfmlalb v31.4s, v31.8h, v15.h[0]	bfmlalb v31.4s, v31.8h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	00f0c00f	bfmlalb v0.4s, v0.8h, v0.h[0]	bfmlalb v0.4s, v0.8h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a3f3d90f	bfmlalb v3.4s, v29.8h, v9.h[1]	bfmlalb v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3f3e90f	bfmlalb v3.4s, v29.8h, v9.h[2]	bfmlalb v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3f3f90f	bfmlalb v3.4s, v29.8h, v9.h[3]	bfmlalb v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3fbc90f	bfmlalb v3.4s, v29.8h, v9.h[4]	bfmlalb v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3fbd90f	bfmlalb v3.4s, v29.8h, v9.h[5]	bfmlalb v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3fbe90f	bfmlalb v3.4s, v29.8h, v9.h[6]	bfmlalb v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3fbf90f	bfmlalb v3.4s, v29.8h, v9.h[7]	bfmlalb v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	fffbff0f	bfmlalb v31.4s, v31.8h, v15.h[7]	bfmlalb v31.4s, v31.8h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	00f8f00f	bfmlalb v0.4s, v0.8h, v0.h[7]	bfmlalb v0.4s, v0.8h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a383092f	fmlallbb v3.4s, v29.16b, v1.b[1]	fmlallbb v3.4s, v29.16b, v1.b[1]
+a64-advsimd-multiply-vector-indexed	ff830f2f	fmlallbb v31.4s, v31.16b, v7.b[1]	fmlallbb v31.4s, v31.16b, v7.b[1]
+a64-advsimd-multiply-vector-indexed	0080002f	fmlallbb v0.4s, v0.16b, v0.b[0]	fmlallbb v0.4s, v0.16b, v0.b[0]
+a64-advsimd-multiply-vector-indexed	a383192f	fmlallbb v3.4s, v29.16b, v1.b[3]	fmlallbb v3.4s, v29.16b, v1.b[3]
+a64-advsimd-multiply-vector-indexed	a383292f	fmlallbb v3.4s, v29.16b, v1.b[5]	fmlallbb v3.4s, v29.16b, v1.b[5]
+a64-advsimd-multiply-vector-indexed	a383392f	fmlallbb v3.4s, v29.16b, v1.b[7]	fmlallbb v3.4s, v29.16b, v1.b[7]
+a64-advsimd-multiply-vector-indexed	a38b092f	fmlallbb v3.4s, v29.16b, v1.b[9]	fmlallbb v3.4s, v29.16b, v1.b[9]
+a64-advsimd-multiply-vector-indexed	a38b192f	fmlallbb v3.4s, v29.16b, v1.b[11]	fmlallbb v3.4s, v29.16b, v1.b[11]
+a64-advsimd-multiply-vector-indexed	a38b292f	fmlallbb v3.4s, v29.16b, v1.b[13]	fmlallbb v3.4s, v29.16b, v1.b[13]
+a64-advsimd-multiply-vector-indexed	a38b392f	fmlallbb v3.4s, v29.16b, v1.b[15]	fmlallbb v3.4s, v29.16b, v1.b[15]
+a64-advsimd-multiply-vector-indexed	ff8b3f2f	fmlallbb v31.4s, v31.16b, v7.b[15]	fmlallbb v31.4s, v31.16b, v7.b[15]
+a64-advsimd-multiply-vector-indexed	0088302f	fmlallbb v0.4s, v0.16b, v0.b[14]	fmlallbb v0.4s, v0.16b, v0.b[14]
+a64-advsimd-multiply-vector-indexed	a393092f	fmulx v3.4h, v29.4h, v9.h[0]	fmulx v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a393192f	fmulx v3.4h, v29.4h, v9.h[1]	fmulx v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a393292f	fmulx v3.4h, v29.4h, v9.h[2]	fmulx v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a393392f	fmulx v3.4h, v29.4h, v9.h[3]	fmulx v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a39b092f	fmulx v3.4h, v29.4h, v9.h[4]	fmulx v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a39b192f	fmulx v3.4h, v29.4h, v9.h[5]	fmulx v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a39b292f	fmulx v3.4h, v29.4h, v9.h[6]	fmulx v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a39b392f	fmulx v3.4h, v29.4h, v9.h[7]	fmulx v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a303492f	mla v3.4h, v29.4h, v9.h[0]	mla v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a303592f	mla v3.4h, v29.4h, v9.h[1]	mla v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a303692f	mla v3.4h, v29.4h, v9.h[2]	mla v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a303792f	mla v3.4h, v29.4h, v9.h[3]	mla v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a30b492f	mla v3.4h, v29.4h, v9.h[4]	mla v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a30b592f	mla v3.4h, v29.4h, v9.h[5]	mla v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a30b692f	mla v3.4h, v29.4h, v9.h[6]	mla v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a30b792f	mla v3.4h, v29.4h, v9.h[7]	mla v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a313492f	fcmla v3.4h, v29.4h, v9.h[0], #0	fcmla v3.4h, v29.4h, v9.h[0], #0x0
+a64-advsimd-multiply-vector-indexed	a313592f	fcmla v3.4h, v29.4h, v25.h[0], #0	fcmla v3.4h, v29.4h, v25.h[0], #0x0
+a64-advsimd-multiply-vector-indexed	a313692f	fcmla v3.4h, v29.4h, v9.h[1], #0	fcmla v3.4h, v29.4h, v9.h[1], #0x0
+a64-advsimd-multiply-vector-indexed	a313792f	fcmla v3.4h, v29.4h, v25.h[1], #0	fcmla v3.4h, v29.4h, v25.h[1], #0x0
+a64-advsimd-multiply-vector-indexed	a31b492f	.inst 0x2f491ba3: Q=0 U=1 size=1 op=1 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a31b592f	.inst 0x2f591ba3: Q=0 U=1 size=1 op=1 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a31b692f	.inst 0x2f691ba3: Q=0 U=1 size=1 op=1 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a31b792f	.inst 0x2f791ba3: Q=0 U=1 size=1 op=1 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a323492f	umlal v3.4s, v29.4h, v9.h[0]	umlal v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a323592f	umlal v3.4s, v29.4h, v9.h[1]	umlal v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a323692f	umlal v3.4s, v29.4h, v9.h[2]	umlal v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a323792f	umlal v3.4s, v29.4h, v9.h[3]	umlal v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a32b492f	umlal v3.4s, v29.4h, v9.h[4]	umlal v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a32b592f	umlal v3.4s, v29.4h, v9.h[5]	umlal v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a32b692f	umlal v3.4s, v29.4h, v9.h[6]	umlal v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a32b792f	umlal v3.4s, v29.4h, v9.h[7]	umlal v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a333492f	fcmla v3.4h, v29.4h, v9.h[0], #90	fcmla v3.4h, v29.4h, v9.h[0], #0x5a
+a64-advsimd-multiply-vector-indexed	a333592f	fcmla v3.4h, v29.4h, v25.h[0], #90	fcmla v3.4h, v29.4h, v25.h[0], #0x5a
+a64-advsimd-multiply-vector-indexed	a333692f	fcmla v3.4h, v29.4h, v9.h[1], #90	fcmla v3.4h, v29.4h, v9.h[1], #0x5a
+a64-advsimd-multiply-vector-indexed	a333792f	fcmla v3.4h, v29.4h, v25.h[1], #90	fcmla v3.4h, v29.4h, v25.h[1], #0x5a
+a64-advsimd-multiply-vector-indexed	a33b492f	.inst 0x2f493ba3: Q=0 U=1 size=1 op=3 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a33b592f	.inst 0x2f593ba3: Q=0 U=1 size=1 op=3 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a33b692f	.inst 0x2f693ba3: Q=0 U=1 size=1 op=3 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a33b792f	.inst 0x2f793ba3: Q=0 U=1 size=1 op=3 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a343492f	mls v3.4h, v29.4h, v9.h[0]	mls v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a343592f	mls v3.4h, v29.4h, v9.h[1]	mls v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a343692f	mls v3.4h, v29.4h, v9.h[2]	mls v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a343792f	mls v3.4h, v29.4h, v9.h[3]	mls v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a34b492f	mls v3.4h, v29.4h, v9.h[4]	mls v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a34b592f	mls v3.4h, v29.4h, v9.h[5]	mls v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a34b692f	mls v3.4h, v29.4h, v9.h[6]	mls v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a34b792f	mls v3.4h, v29.4h, v9.h[7]	mls v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a353492f	fcmla v3.4h, v29.4h, v9.h[0], #180	fcmla v3.4h, v29.4h, v9.h[0], #0xb4
+a64-advsimd-multiply-vector-indexed	a353592f	fcmla v3.4h, v29.4h, v25.h[0], #180	fcmla v3.4h, v29.4h, v25.h[0], #0xb4
+a64-advsimd-multiply-vector-indexed	a353692f	fcmla v3.4h, v29.4h, v9.h[1], #180	fcmla v3.4h, v29.4h, v9.h[1], #0xb4
+a64-advsimd-multiply-vector-indexed	a353792f	fcmla v3.4h, v29.4h, v25.h[1], #180	fcmla v3.4h, v29.4h, v25.h[1], #0xb4
+a64-advsimd-multiply-vector-indexed	a35b492f	.inst 0x2f495ba3: Q=0 U=1 size=1 op=5 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a35b592f	.inst 0x2f595ba3: Q=0 U=1 size=1 op=5 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a35b692f	.inst 0x2f695ba3: Q=0 U=1 size=1 op=5 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a35b792f	.inst 0x2f795ba3: Q=0 U=1 size=1 op=5 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a363492f	umlsl v3.4s, v29.4h, v9.h[0]	umlsl v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a363592f	umlsl v3.4s, v29.4h, v9.h[1]	umlsl v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a363692f	umlsl v3.4s, v29.4h, v9.h[2]	umlsl v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a363792f	umlsl v3.4s, v29.4h, v9.h[3]	umlsl v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a36b492f	umlsl v3.4s, v29.4h, v9.h[4]	umlsl v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a36b592f	umlsl v3.4s, v29.4h, v9.h[5]	umlsl v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a36b692f	umlsl v3.4s, v29.4h, v9.h[6]	umlsl v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a36b792f	umlsl v3.4s, v29.4h, v9.h[7]	umlsl v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a373492f	fcmla v3.4h, v29.4h, v9.h[0], #270	fcmla v3.4h, v29.4h, v9.h[0], #0x10e
+a64-advsimd-multiply-vector-indexed	a373592f	fcmla v3.4h, v29.4h, v25.h[0], #270	fcmla v3.4h, v29.4h, v25.h[0], #0x10e
+a64-advsimd-multiply-vector-indexed	a373692f	fcmla v3.4h, v29.4h, v9.h[1], #270	fcmla v3.4h, v29.4h, v9.h[1], #0x10e
+a64-advsimd-multiply-vector-indexed	a373792f	fcmla v3.4h, v29.4h, v25.h[1], #270	fcmla v3.4h, v29.4h, v25.h[1], #0x10e
+a64-advsimd-multiply-vector-indexed	a37b492f	.inst 0x2f497ba3: Q=0 U=1 size=1 op=7 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a37b592f	.inst 0x2f597ba3: Q=0 U=1 size=1 op=7 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a37b692f	.inst 0x2f697ba3: Q=0 U=1 size=1 op=7 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a37b792f	.inst 0x2f797ba3: Q=0 U=1 size=1 op=7 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a383492f	fmlallbt v3.4s, v29.16b, v1.b[1]	fmlallbt v3.4s, v29.16b, v1.b[1]
+a64-advsimd-multiply-vector-indexed	ff834f2f	fmlallbt v31.4s, v31.16b, v7.b[1]	fmlallbt v31.4s, v31.16b, v7.b[1]
+a64-advsimd-multiply-vector-indexed	0080402f	fmlallbt v0.4s, v0.16b, v0.b[0]	fmlallbt v0.4s, v0.16b, v0.b[0]
+a64-advsimd-multiply-vector-indexed	a383592f	fmlallbt v3.4s, v29.16b, v1.b[3]	fmlallbt v3.4s, v29.16b, v1.b[3]
+a64-advsimd-multiply-vector-indexed	a383692f	fmlallbt v3.4s, v29.16b, v1.b[5]	fmlallbt v3.4s, v29.16b, v1.b[5]
+a64-advsimd-multiply-vector-indexed	a383792f	fmlallbt v3.4s, v29.16b, v1.b[7]	fmlallbt v3.4s, v29.16b, v1.b[7]
+a64-advsimd-multiply-vector-indexed	a38b492f	fmlallbt v3.4s, v29.16b, v1.b[9]	fmlallbt v3.4s, v29.16b, v1.b[9]
+a64-advsimd-multiply-vector-indexed	a38b592f	fmlallbt v3.4s, v29.16b, v1.b[11]	fmlallbt v3.4s, v29.16b, v1.b[11]
+a64-advsimd-multiply-vector-indexed	a38b692f	fmlallbt v3.4s, v29.16b, v1.b[13]	fmlallbt v3.4s, v29.16b, v1.b[13]
+a64-advsimd-multiply-vector-indexed	a38b792f	fmlallbt v3.4s, v29.16b, v1.b[15]	fmlallbt v3.4s, v29.16b, v1.b[15]
+a64-advsimd-multiply-vector-indexed	ff8b7f2f	fmlallbt v31.4s, v31.16b, v7.b[15]	fmlallbt v31.4s, v31.16b, v7.b[15]
+a64-advsimd-multiply-vector-indexed	0088702f	fmlallbt v0.4s, v0.16b, v0.b[14]	fmlallbt v0.4s, v0.16b, v0.b[14]
+a64-advsimd-multiply-vector-indexed	a3a3492f	umull v3.4s, v29.4h, v9.h[0]	umull v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3a3592f	umull v3.4s, v29.4h, v9.h[1]	umull v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3a3692f	umull v3.4s, v29.4h, v9.h[2]	umull v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3a3792f	umull v3.4s, v29.4h, v9.h[3]	umull v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3ab492f	umull v3.4s, v29.4h, v9.h[4]	umull v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3ab592f	umull v3.4s, v29.4h, v9.h[5]	umull v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3ab692f	umull v3.4s, v29.4h, v9.h[6]	umull v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3ab792f	umull v3.4s, v29.4h, v9.h[7]	umull v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3d3492f	sqrdmlah v3.4h, v29.4h, v9.h[0]	sqrdmlah v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3d3592f	sqrdmlah v3.4h, v29.4h, v9.h[1]	sqrdmlah v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3d3692f	sqrdmlah v3.4h, v29.4h, v9.h[2]	sqrdmlah v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3d3792f	sqrdmlah v3.4h, v29.4h, v9.h[3]	sqrdmlah v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3db492f	sqrdmlah v3.4h, v29.4h, v9.h[4]	sqrdmlah v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3db592f	sqrdmlah v3.4h, v29.4h, v9.h[5]	sqrdmlah v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3db692f	sqrdmlah v3.4h, v29.4h, v9.h[6]	sqrdmlah v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3db792f	sqrdmlah v3.4h, v29.4h, v9.h[7]	sqrdmlah v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3f3492f	sqrdmlsh v3.4h, v29.4h, v9.h[0]	sqrdmlsh v3.4h, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3f3592f	sqrdmlsh v3.4h, v29.4h, v9.h[1]	sqrdmlsh v3.4h, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3f3692f	sqrdmlsh v3.4h, v29.4h, v9.h[2]	sqrdmlsh v3.4h, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3f3792f	sqrdmlsh v3.4h, v29.4h, v9.h[3]	sqrdmlsh v3.4h, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3fb492f	sqrdmlsh v3.4h, v29.4h, v9.h[4]	sqrdmlsh v3.4h, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3fb592f	sqrdmlsh v3.4h, v29.4h, v9.h[5]	sqrdmlsh v3.4h, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3fb692f	sqrdmlsh v3.4h, v29.4h, v9.h[6]	sqrdmlsh v3.4h, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3fb792f	sqrdmlsh v3.4h, v29.4h, v9.h[7]	sqrdmlsh v3.4h, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a303892f	mla v3.2s, v29.2s, v9.s[0]	mla v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a303992f	mla v3.2s, v29.2s, v25.s[0]	mla v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a303a92f	mla v3.2s, v29.2s, v9.s[1]	mla v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a303b92f	mla v3.2s, v29.2s, v25.s[1]	mla v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a30b892f	mla v3.2s, v29.2s, v9.s[2]	mla v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a30b992f	mla v3.2s, v29.2s, v25.s[2]	mla v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a30ba92f	mla v3.2s, v29.2s, v9.s[3]	mla v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a30bb92f	mla v3.2s, v29.2s, v25.s[3]	mla v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a323892f	umlal v3.2d, v29.2s, v9.s[0]	umlal v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a323992f	umlal v3.2d, v29.2s, v25.s[0]	umlal v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a323a92f	umlal v3.2d, v29.2s, v9.s[1]	umlal v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a323b92f	umlal v3.2d, v29.2s, v25.s[1]	umlal v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a32b892f	umlal v3.2d, v29.2s, v9.s[2]	umlal v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a32b992f	umlal v3.2d, v29.2s, v25.s[2]	umlal v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a32ba92f	umlal v3.2d, v29.2s, v9.s[3]	umlal v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a32bb92f	umlal v3.2d, v29.2s, v25.s[3]	umlal v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a343892f	mls v3.2s, v29.2s, v9.s[0]	mls v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a343992f	mls v3.2s, v29.2s, v25.s[0]	mls v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a343a92f	mls v3.2s, v29.2s, v9.s[1]	mls v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a343b92f	mls v3.2s, v29.2s, v25.s[1]	mls v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a34b892f	mls v3.2s, v29.2s, v9.s[2]	mls v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a34b992f	mls v3.2s, v29.2s, v25.s[2]	mls v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a34ba92f	mls v3.2s, v29.2s, v9.s[3]	mls v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a34bb92f	mls v3.2s, v29.2s, v25.s[3]	mls v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a363892f	umlsl v3.2d, v29.2s, v9.s[0]	umlsl v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a363992f	umlsl v3.2d, v29.2s, v25.s[0]	umlsl v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a363a92f	umlsl v3.2d, v29.2s, v9.s[1]	umlsl v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a363b92f	umlsl v3.2d, v29.2s, v25.s[1]	umlsl v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a36b892f	umlsl v3.2d, v29.2s, v9.s[2]	umlsl v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a36b992f	umlsl v3.2d, v29.2s, v25.s[2]	umlsl v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a36ba92f	umlsl v3.2d, v29.2s, v9.s[3]	umlsl v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a36bb92f	umlsl v3.2d, v29.2s, v25.s[3]	umlsl v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a383892f	fmlal2 v3.2s, v29.2h, v9.h[0]	fmlal2 v3.2s, v29.2h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	ff838f2f	fmlal2 v31.2s, v31.2h, v15.h[0]	fmlal2 v31.2s, v31.2h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	0080802f	fmlal2 v0.2s, v0.2h, v0.h[0]	fmlal2 v0.2s, v0.2h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a383992f	fmlal2 v3.2s, v29.2h, v9.h[1]	fmlal2 v3.2s, v29.2h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a383a92f	fmlal2 v3.2s, v29.2h, v9.h[2]	fmlal2 v3.2s, v29.2h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a383b92f	fmlal2 v3.2s, v29.2h, v9.h[3]	fmlal2 v3.2s, v29.2h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a38b892f	fmlal2 v3.2s, v29.2h, v9.h[4]	fmlal2 v3.2s, v29.2h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a38b992f	fmlal2 v3.2s, v29.2h, v9.h[5]	fmlal2 v3.2s, v29.2h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a38ba92f	fmlal2 v3.2s, v29.2h, v9.h[6]	fmlal2 v3.2s, v29.2h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a38bb92f	fmlal2 v3.2s, v29.2h, v9.h[7]	fmlal2 v3.2s, v29.2h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	ff8bbf2f	fmlal2 v31.2s, v31.2h, v15.h[7]	fmlal2 v31.2s, v31.2h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	0088b02f	fmlal2 v0.2s, v0.2h, v0.h[7]	fmlal2 v0.2s, v0.2h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a393892f	fmulx v3.2s, v29.2s, v9.s[0]	fmulx v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a393992f	fmulx v3.2s, v29.2s, v25.s[0]	fmulx v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a393a92f	fmulx v3.2s, v29.2s, v9.s[1]	fmulx v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a393b92f	fmulx v3.2s, v29.2s, v25.s[1]	fmulx v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a39b892f	fmulx v3.2s, v29.2s, v9.s[2]	fmulx v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a39b992f	fmulx v3.2s, v29.2s, v25.s[2]	fmulx v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a39ba92f	fmulx v3.2s, v29.2s, v9.s[3]	fmulx v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a39bb92f	fmulx v3.2s, v29.2s, v25.s[3]	fmulx v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3a3892f	umull v3.2d, v29.2s, v9.s[0]	umull v3.2d, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3a3992f	umull v3.2d, v29.2s, v25.s[0]	umull v3.2d, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3a3a92f	umull v3.2d, v29.2s, v9.s[1]	umull v3.2d, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3a3b92f	umull v3.2d, v29.2s, v25.s[1]	umull v3.2d, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3ab892f	umull v3.2d, v29.2s, v9.s[2]	umull v3.2d, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3ab992f	umull v3.2d, v29.2s, v25.s[2]	umull v3.2d, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3aba92f	umull v3.2d, v29.2s, v9.s[3]	umull v3.2d, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3abb92f	umull v3.2d, v29.2s, v25.s[3]	umull v3.2d, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3c3892f	fmlsl2 v3.2s, v29.2h, v9.h[0]	fmlsl2 v3.2s, v29.2h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	ffc38f2f	fmlsl2 v31.2s, v31.2h, v15.h[0]	fmlsl2 v31.2s, v31.2h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	00c0802f	fmlsl2 v0.2s, v0.2h, v0.h[0]	fmlsl2 v0.2s, v0.2h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a3c3992f	fmlsl2 v3.2s, v29.2h, v9.h[1]	fmlsl2 v3.2s, v29.2h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3c3a92f	fmlsl2 v3.2s, v29.2h, v9.h[2]	fmlsl2 v3.2s, v29.2h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3c3b92f	fmlsl2 v3.2s, v29.2h, v9.h[3]	fmlsl2 v3.2s, v29.2h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3cb892f	fmlsl2 v3.2s, v29.2h, v9.h[4]	fmlsl2 v3.2s, v29.2h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3cb992f	fmlsl2 v3.2s, v29.2h, v9.h[5]	fmlsl2 v3.2s, v29.2h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3cba92f	fmlsl2 v3.2s, v29.2h, v9.h[6]	fmlsl2 v3.2s, v29.2h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3cbb92f	fmlsl2 v3.2s, v29.2h, v9.h[7]	fmlsl2 v3.2s, v29.2h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	ffcbbf2f	fmlsl2 v31.2s, v31.2h, v15.h[7]	fmlsl2 v31.2s, v31.2h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	00c8b02f	fmlsl2 v0.2s, v0.2h, v0.h[7]	fmlsl2 v0.2s, v0.2h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a3d3892f	sqrdmlah v3.2s, v29.2s, v9.s[0]	sqrdmlah v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3d3992f	sqrdmlah v3.2s, v29.2s, v25.s[0]	sqrdmlah v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3d3a92f	sqrdmlah v3.2s, v29.2s, v9.s[1]	sqrdmlah v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3d3b92f	sqrdmlah v3.2s, v29.2s, v25.s[1]	sqrdmlah v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3db892f	sqrdmlah v3.2s, v29.2s, v9.s[2]	sqrdmlah v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3db992f	sqrdmlah v3.2s, v29.2s, v25.s[2]	sqrdmlah v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3dba92f	sqrdmlah v3.2s, v29.2s, v9.s[3]	sqrdmlah v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3dbb92f	sqrdmlah v3.2s, v29.2s, v25.s[3]	sqrdmlah v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3e3892f	udot v3.2s, v29.8b, v9.4b[0]	udot v3.2s, v29.8b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	a3e3992f	udot v3.2s, v29.8b, v25.4b[0]	udot v3.2s, v29.8b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a3e3a92f	udot v3.2s, v29.8b, v9.4b[1]	udot v3.2s, v29.8b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a3e3b92f	udot v3.2s, v29.8b, v25.4b[1]	udot v3.2s, v29.8b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a3eb892f	udot v3.2s, v29.8b, v9.4b[2]	udot v3.2s, v29.8b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a3eb992f	udot v3.2s, v29.8b, v25.4b[2]	udot v3.2s, v29.8b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a3eba92f	udot v3.2s, v29.8b, v9.4b[3]	udot v3.2s, v29.8b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a3ebb92f	udot v3.2s, v29.8b, v25.4b[3]	udot v3.2s, v29.8b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	a3f3892f	sqrdmlsh v3.2s, v29.2s, v9.s[0]	sqrdmlsh v3.2s, v29.2s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3f3992f	sqrdmlsh v3.2s, v29.2s, v25.s[0]	sqrdmlsh v3.2s, v29.2s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3f3a92f	sqrdmlsh v3.2s, v29.2s, v9.s[1]	sqrdmlsh v3.2s, v29.2s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3f3b92f	sqrdmlsh v3.2s, v29.2s, v25.s[1]	sqrdmlsh v3.2s, v29.2s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3fb892f	sqrdmlsh v3.2s, v29.2s, v9.s[2]	sqrdmlsh v3.2s, v29.2s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3fb992f	sqrdmlsh v3.2s, v29.2s, v25.s[2]	sqrdmlsh v3.2s, v29.2s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3fba92f	sqrdmlsh v3.2s, v29.2s, v9.s[3]	sqrdmlsh v3.2s, v29.2s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3fbb92f	sqrdmlsh v3.2s, v29.2s, v25.s[3]	sqrdmlsh v3.2s, v29.2s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a383c92f	.inst 0x2fc983a3: Q=0 U=1 size=3 op=8 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a383d92f	.inst 0x2fd983a3: Q=0 U=1 size=3 op=8 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a383e92f	.inst 0x2fe983a3: Q=0 U=1 size=3 op=8 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a383f92f	.inst 0x2ff983a3: Q=0 U=1 size=3 op=8 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a38bc92f	.inst 0x2fc98ba3: Q=0 U=1 size=3 op=8 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a38bd92f	.inst 0x2fd98ba3: Q=0 U=1 size=3 op=8 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a38be92f	.inst 0x2fe98ba3: Q=0 U=1 size=3 op=8 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a38bf92f	.inst 0x2ff98ba3: Q=0 U=1 size=3 op=8 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a393c92f	.inst 0x2fc993a3: Q=0 U=1 size=3 op=9 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a393d92f	.inst 0x2fd993a3: Q=0 U=1 size=3 op=9 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a39bc92f	.inst 0x2fc99ba3: Q=0 U=1 size=3 op=9 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a39bd92f	.inst 0x2fd99ba3: Q=0 U=1 size=3 op=9 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a3c3c92f	.inst 0x2fc9c3a3: Q=0 U=1 size=3 op=12 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a3c3d92f	.inst 0x2fd9c3a3: Q=0 U=1 size=3 op=12 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a3c3e92f	.inst 0x2fe9c3a3: Q=0 U=1 size=3 op=12 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a3c3f92f	.inst 0x2ff9c3a3: Q=0 U=1 size=3 op=12 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a3cbc92f	.inst 0x2fc9cba3: Q=0 U=1 size=3 op=12 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a3cbd92f	.inst 0x2fd9cba3: Q=0 U=1 size=3 op=12 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a3cbe92f	.inst 0x2fe9cba3: Q=0 U=1 size=3 op=12 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a3cbf92f	.inst 0x2ff9cba3: Q=0 U=1 size=3 op=12 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a303094f	fdot v3.4s, v29.16b, v9.4b[0]	fdot v3.4s, v29.16b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	ff030f4f	fdot v31.4s, v31.16b, v15.4b[0]	fdot v31.4s, v31.16b, v15.4b[0]
+a64-advsimd-multiply-vector-indexed	0000004f	fdot v0.4s, v0.16b, v0.4b[0]	fdot v0.4s, v0.16b, v0.4b[0]
+a64-advsimd-multiply-vector-indexed	a303194f	fdot v3.4s, v29.16b, v25.4b[0]	fdot v3.4s, v29.16b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a303294f	fdot v3.4s, v29.16b, v9.4b[1]	fdot v3.4s, v29.16b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a303394f	fdot v3.4s, v29.16b, v25.4b[1]	fdot v3.4s, v29.16b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a30b094f	fdot v3.4s, v29.16b, v9.4b[2]	fdot v3.4s, v29.16b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a30b194f	fdot v3.4s, v29.16b, v25.4b[2]	fdot v3.4s, v29.16b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a30b294f	fdot v3.4s, v29.16b, v9.4b[3]	fdot v3.4s, v29.16b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a30b394f	fdot v3.4s, v29.16b, v25.4b[3]	fdot v3.4s, v29.16b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	ff0b3f4f	fdot v31.4s, v31.16b, v31.4b[3]	fdot v31.4s, v31.16b, v31.4b[3]
+a64-advsimd-multiply-vector-indexed	0008304f	fdot v0.4s, v0.16b, v16.4b[3]	fdot v0.4s, v0.16b, v16.4b[3]
+a64-advsimd-multiply-vector-indexed	a313094f	fmla v3.8h, v29.8h, v9.h[0]	fmla v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a313194f	fmla v3.8h, v29.8h, v9.h[1]	fmla v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a313294f	fmla v3.8h, v29.8h, v9.h[2]	fmla v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a313394f	fmla v3.8h, v29.8h, v9.h[3]	fmla v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a31b094f	fmla v3.8h, v29.8h, v9.h[4]	fmla v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a31b194f	fmla v3.8h, v29.8h, v9.h[5]	fmla v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a31b294f	fmla v3.8h, v29.8h, v9.h[6]	fmla v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a31b394f	fmla v3.8h, v29.8h, v9.h[7]	fmla v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a353094f	fmls v3.8h, v29.8h, v9.h[0]	fmls v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a353194f	fmls v3.8h, v29.8h, v9.h[1]	fmls v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a353294f	fmls v3.8h, v29.8h, v9.h[2]	fmls v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a353394f	fmls v3.8h, v29.8h, v9.h[3]	fmls v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a35b094f	fmls v3.8h, v29.8h, v9.h[4]	fmls v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a35b194f	fmls v3.8h, v29.8h, v9.h[5]	fmls v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a35b294f	fmls v3.8h, v29.8h, v9.h[6]	fmls v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a35b394f	fmls v3.8h, v29.8h, v9.h[7]	fmls v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a393094f	fmul v3.8h, v29.8h, v9.h[0]	fmul v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a393194f	fmul v3.8h, v29.8h, v9.h[1]	fmul v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a393294f	fmul v3.8h, v29.8h, v9.h[2]	fmul v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a393394f	fmul v3.8h, v29.8h, v9.h[3]	fmul v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a39b094f	fmul v3.8h, v29.8h, v9.h[4]	fmul v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a39b194f	fmul v3.8h, v29.8h, v9.h[5]	fmul v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a39b294f	fmul v3.8h, v29.8h, v9.h[6]	fmul v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a39b394f	fmul v3.8h, v29.8h, v9.h[7]	fmul v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3f3094f	sudot v3.4s, v29.16b, v9.4b[0]	sudot v3.4s, v29.16b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	fff30f4f	sudot v31.4s, v31.16b, v15.4b[0]	sudot v31.4s, v31.16b, v15.4b[0]
+a64-advsimd-multiply-vector-indexed	00f0004f	sudot v0.4s, v0.16b, v0.4b[0]	sudot v0.4s, v0.16b, v0.4b[0]
+a64-advsimd-multiply-vector-indexed	a3f3194f	sudot v3.4s, v29.16b, v25.4b[0]	sudot v3.4s, v29.16b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a3f3294f	sudot v3.4s, v29.16b, v9.4b[1]	sudot v3.4s, v29.16b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a3f3394f	sudot v3.4s, v29.16b, v25.4b[1]	sudot v3.4s, v29.16b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a3fb094f	sudot v3.4s, v29.16b, v9.4b[2]	sudot v3.4s, v29.16b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a3fb194f	sudot v3.4s, v29.16b, v25.4b[2]	sudot v3.4s, v29.16b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a3fb294f	sudot v3.4s, v29.16b, v9.4b[3]	sudot v3.4s, v29.16b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a3fb394f	sudot v3.4s, v29.16b, v25.4b[3]	sudot v3.4s, v29.16b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	fffb3f4f	sudot v31.4s, v31.16b, v31.4b[3]	sudot v31.4s, v31.16b, v31.4b[3]
+a64-advsimd-multiply-vector-indexed	00f8304f	sudot v0.4s, v0.16b, v16.4b[3]	sudot v0.4s, v0.16b, v16.4b[3]
+a64-advsimd-multiply-vector-indexed	a303494f	fdot v3.8h, v29.16b, v9.2b[0]	fdot v3.8h, v29.16b, v9.2b[0]
+a64-advsimd-multiply-vector-indexed	ff034f4f	fdot v31.8h, v31.16b, v15.2b[0]	fdot v31.8h, v31.16b, v15.2b[0]
+a64-advsimd-multiply-vector-indexed	0000404f	fdot v0.8h, v0.16b, v0.2b[0]	fdot v0.8h, v0.16b, v0.2b[0]
+a64-advsimd-multiply-vector-indexed	a303594f	fdot v3.8h, v29.16b, v9.2b[1]	fdot v3.8h, v29.16b, v9.2b[1]
+a64-advsimd-multiply-vector-indexed	a303694f	fdot v3.8h, v29.16b, v9.2b[2]	fdot v3.8h, v29.16b, v9.2b[2]
+a64-advsimd-multiply-vector-indexed	a303794f	fdot v3.8h, v29.16b, v9.2b[3]	fdot v3.8h, v29.16b, v9.2b[3]
+a64-advsimd-multiply-vector-indexed	a30b494f	fdot v3.8h, v29.16b, v9.2b[4]	fdot v3.8h, v29.16b, v9.2b[4]
+a64-advsimd-multiply-vector-indexed	a30b594f	fdot v3.8h, v29.16b, v9.2b[5]	fdot v3.8h, v29.16b, v9.2b[5]
+a64-advsimd-multiply-vector-indexed	a30b694f	fdot v3.8h, v29.16b, v9.2b[6]	fdot v3.8h, v29.16b, v9.2b[6]
+a64-advsimd-multiply-vector-indexed	a30b794f	fdot v3.8h, v29.16b, v9.2b[7]	fdot v3.8h, v29.16b, v9.2b[7]
+a64-advsimd-multiply-vector-indexed	ff0b7f4f	fdot v31.8h, v31.16b, v15.2b[7]	fdot v31.8h, v31.16b, v15.2b[7]
+a64-advsimd-multiply-vector-indexed	0008704f	fdot v0.8h, v0.16b, v0.2b[7]	fdot v0.8h, v0.16b, v0.2b[7]
+a64-advsimd-multiply-vector-indexed	a323494f	smlal2 v3.4s, v29.8h, v9.h[0]	smlal2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a323594f	smlal2 v3.4s, v29.8h, v9.h[1]	smlal2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a323694f	smlal2 v3.4s, v29.8h, v9.h[2]	smlal2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a323794f	smlal2 v3.4s, v29.8h, v9.h[3]	smlal2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a32b494f	smlal2 v3.4s, v29.8h, v9.h[4]	smlal2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a32b594f	smlal2 v3.4s, v29.8h, v9.h[5]	smlal2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a32b694f	smlal2 v3.4s, v29.8h, v9.h[6]	smlal2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a32b794f	smlal2 v3.4s, v29.8h, v9.h[7]	smlal2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a333494f	sqdmlal2 v3.4s, v29.8h, v9.h[0]	sqdmlal2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a333594f	sqdmlal2 v3.4s, v29.8h, v9.h[1]	sqdmlal2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a333694f	sqdmlal2 v3.4s, v29.8h, v9.h[2]	sqdmlal2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a333794f	sqdmlal2 v3.4s, v29.8h, v9.h[3]	sqdmlal2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a33b494f	sqdmlal2 v3.4s, v29.8h, v9.h[4]	sqdmlal2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a33b594f	sqdmlal2 v3.4s, v29.8h, v9.h[5]	sqdmlal2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a33b694f	sqdmlal2 v3.4s, v29.8h, v9.h[6]	sqdmlal2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a33b794f	sqdmlal2 v3.4s, v29.8h, v9.h[7]	sqdmlal2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a363494f	smlsl2 v3.4s, v29.8h, v9.h[0]	smlsl2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a363594f	smlsl2 v3.4s, v29.8h, v9.h[1]	smlsl2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a363694f	smlsl2 v3.4s, v29.8h, v9.h[2]	smlsl2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a363794f	smlsl2 v3.4s, v29.8h, v9.h[3]	smlsl2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a36b494f	smlsl2 v3.4s, v29.8h, v9.h[4]	smlsl2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a36b594f	smlsl2 v3.4s, v29.8h, v9.h[5]	smlsl2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a36b694f	smlsl2 v3.4s, v29.8h, v9.h[6]	smlsl2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a36b794f	smlsl2 v3.4s, v29.8h, v9.h[7]	smlsl2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a373494f	sqdmlsl2 v3.4s, v29.8h, v9.h[0]	sqdmlsl2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a373594f	sqdmlsl2 v3.4s, v29.8h, v9.h[1]	sqdmlsl2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a373694f	sqdmlsl2 v3.4s, v29.8h, v9.h[2]	sqdmlsl2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a373794f	sqdmlsl2 v3.4s, v29.8h, v9.h[3]	sqdmlsl2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a37b494f	sqdmlsl2 v3.4s, v29.8h, v9.h[4]	sqdmlsl2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a37b594f	sqdmlsl2 v3.4s, v29.8h, v9.h[5]	sqdmlsl2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a37b694f	sqdmlsl2 v3.4s, v29.8h, v9.h[6]	sqdmlsl2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a37b794f	sqdmlsl2 v3.4s, v29.8h, v9.h[7]	sqdmlsl2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a383494f	mul v3.8h, v29.8h, v9.h[0]	mul v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a383594f	mul v3.8h, v29.8h, v9.h[1]	mul v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a383694f	mul v3.8h, v29.8h, v9.h[2]	mul v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a383794f	mul v3.8h, v29.8h, v9.h[3]	mul v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a38b494f	mul v3.8h, v29.8h, v9.h[4]	mul v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a38b594f	mul v3.8h, v29.8h, v9.h[5]	mul v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a38b694f	mul v3.8h, v29.8h, v9.h[6]	mul v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a38b794f	mul v3.8h, v29.8h, v9.h[7]	mul v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a393494f	fdot v3.4s, v29.8h, v9.2h[0]	fdot v3.4s, v29.8h, v9.2h[0]
+a64-advsimd-multiply-vector-indexed	ff934f4f	fdot v31.4s, v31.8h, v15.2h[0]	fdot v31.4s, v31.8h, v15.2h[0]
+a64-advsimd-multiply-vector-indexed	0090404f	fdot v0.4s, v0.8h, v0.2h[0]	fdot v0.4s, v0.8h, v0.2h[0]
+a64-advsimd-multiply-vector-indexed	a393594f	fdot v3.4s, v29.8h, v25.2h[0]	fdot v3.4s, v29.8h, v25.2h[0]
+a64-advsimd-multiply-vector-indexed	a393694f	fdot v3.4s, v29.8h, v9.2h[1]	fdot v3.4s, v29.8h, v9.2h[1]
+a64-advsimd-multiply-vector-indexed	a393794f	fdot v3.4s, v29.8h, v25.2h[1]	fdot v3.4s, v29.8h, v25.2h[1]
+a64-advsimd-multiply-vector-indexed	a39b494f	fdot v3.4s, v29.8h, v9.2h[2]	fdot v3.4s, v29.8h, v9.2h[2]
+a64-advsimd-multiply-vector-indexed	a39b594f	fdot v3.4s, v29.8h, v25.2h[2]	fdot v3.4s, v29.8h, v25.2h[2]
+a64-advsimd-multiply-vector-indexed	a39b694f	fdot v3.4s, v29.8h, v9.2h[3]	fdot v3.4s, v29.8h, v9.2h[3]
+a64-advsimd-multiply-vector-indexed	a39b794f	fdot v3.4s, v29.8h, v25.2h[3]	fdot v3.4s, v29.8h, v25.2h[3]
+a64-advsimd-multiply-vector-indexed	ff9b7f4f	fdot v31.4s, v31.8h, v31.2h[3]	fdot v31.4s, v31.8h, v31.2h[3]
+a64-advsimd-multiply-vector-indexed	0098704f	fdot v0.4s, v0.8h, v16.2h[3]	fdot v0.4s, v0.8h, v16.2h[3]
+a64-advsimd-multiply-vector-indexed	a3a3494f	smull2 v3.4s, v29.8h, v9.h[0]	smull2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3a3594f	smull2 v3.4s, v29.8h, v9.h[1]	smull2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3a3694f	smull2 v3.4s, v29.8h, v9.h[2]	smull2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3a3794f	smull2 v3.4s, v29.8h, v9.h[3]	smull2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3ab494f	smull2 v3.4s, v29.8h, v9.h[4]	smull2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3ab594f	smull2 v3.4s, v29.8h, v9.h[5]	smull2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3ab694f	smull2 v3.4s, v29.8h, v9.h[6]	smull2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3ab794f	smull2 v3.4s, v29.8h, v9.h[7]	smull2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3b3494f	sqdmull2 v3.4s, v29.8h, v9.h[0]	sqdmull2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3b3594f	sqdmull2 v3.4s, v29.8h, v9.h[1]	sqdmull2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3b3694f	sqdmull2 v3.4s, v29.8h, v9.h[2]	sqdmull2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3b3794f	sqdmull2 v3.4s, v29.8h, v9.h[3]	sqdmull2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3bb494f	sqdmull2 v3.4s, v29.8h, v9.h[4]	sqdmull2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3bb594f	sqdmull2 v3.4s, v29.8h, v9.h[5]	sqdmull2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3bb694f	sqdmull2 v3.4s, v29.8h, v9.h[6]	sqdmull2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3bb794f	sqdmull2 v3.4s, v29.8h, v9.h[7]	sqdmull2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3c3494f	sqdmulh v3.8h, v29.8h, v9.h[0]	sqdmulh v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3c3594f	sqdmulh v3.8h, v29.8h, v9.h[1]	sqdmulh v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3c3694f	sqdmulh v3.8h, v29.8h, v9.h[2]	sqdmulh v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3c3794f	sqdmulh v3.8h, v29.8h, v9.h[3]	sqdmulh v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3cb494f	sqdmulh v3.8h, v29.8h, v9.h[4]	sqdmulh v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3cb594f	sqdmulh v3.8h, v29.8h, v9.h[5]	sqdmulh v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3cb694f	sqdmulh v3.8h, v29.8h, v9.h[6]	sqdmulh v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3cb794f	sqdmulh v3.8h, v29.8h, v9.h[7]	sqdmulh v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3d3494f	sqrdmulh v3.8h, v29.8h, v9.h[0]	sqrdmulh v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3d3594f	sqrdmulh v3.8h, v29.8h, v9.h[1]	sqrdmulh v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3d3694f	sqrdmulh v3.8h, v29.8h, v9.h[2]	sqrdmulh v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3d3794f	sqrdmulh v3.8h, v29.8h, v9.h[3]	sqrdmulh v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3db494f	sqrdmulh v3.8h, v29.8h, v9.h[4]	sqrdmulh v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3db594f	sqrdmulh v3.8h, v29.8h, v9.h[5]	sqrdmulh v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3db694f	sqrdmulh v3.8h, v29.8h, v9.h[6]	sqrdmulh v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3db794f	sqrdmulh v3.8h, v29.8h, v9.h[7]	sqrdmulh v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3f3494f	bfdot v3.4s, v29.8h, v9.2h[0]	bfdot v3.4s, v29.8h, v9.2h[0]
+a64-advsimd-multiply-vector-indexed	fff34f4f	bfdot v31.4s, v31.8h, v15.2h[0]	bfdot v31.4s, v31.8h, v15.2h[0]
+a64-advsimd-multiply-vector-indexed	00f0404f	bfdot v0.4s, v0.8h, v0.2h[0]	bfdot v0.4s, v0.8h, v0.2h[0]
+a64-advsimd-multiply-vector-indexed	a3f3594f	bfdot v3.4s, v29.8h, v25.2h[0]	bfdot v3.4s, v29.8h, v25.2h[0]
+a64-advsimd-multiply-vector-indexed	a3f3694f	bfdot v3.4s, v29.8h, v9.2h[1]	bfdot v3.4s, v29.8h, v9.2h[1]
+a64-advsimd-multiply-vector-indexed	a3f3794f	bfdot v3.4s, v29.8h, v25.2h[1]	bfdot v3.4s, v29.8h, v25.2h[1]
+a64-advsimd-multiply-vector-indexed	a3fb494f	bfdot v3.4s, v29.8h, v9.2h[2]	bfdot v3.4s, v29.8h, v9.2h[2]
+a64-advsimd-multiply-vector-indexed	a3fb594f	bfdot v3.4s, v29.8h, v25.2h[2]	bfdot v3.4s, v29.8h, v25.2h[2]
+a64-advsimd-multiply-vector-indexed	a3fb694f	bfdot v3.4s, v29.8h, v9.2h[3]	bfdot v3.4s, v29.8h, v9.2h[3]
+a64-advsimd-multiply-vector-indexed	a3fb794f	bfdot v3.4s, v29.8h, v25.2h[3]	bfdot v3.4s, v29.8h, v25.2h[3]
+a64-advsimd-multiply-vector-indexed	fffb7f4f	bfdot v31.4s, v31.8h, v31.2h[3]	bfdot v31.4s, v31.8h, v31.2h[3]
+a64-advsimd-multiply-vector-indexed	00f8704f	bfdot v0.4s, v0.8h, v16.2h[3]	bfdot v0.4s, v0.8h, v16.2h[3]
+a64-advsimd-multiply-vector-indexed	a303894f	fmlal v3.4s, v29.4h, v9.h[0]	fmlal v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	ff038f4f	fmlal v31.4s, v31.4h, v15.h[0]	fmlal v31.4s, v31.4h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	0000804f	fmlal v0.4s, v0.4h, v0.h[0]	fmlal v0.4s, v0.4h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a303994f	fmlal v3.4s, v29.4h, v9.h[1]	fmlal v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a303a94f	fmlal v3.4s, v29.4h, v9.h[2]	fmlal v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a303b94f	fmlal v3.4s, v29.4h, v9.h[3]	fmlal v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a30b894f	fmlal v3.4s, v29.4h, v9.h[4]	fmlal v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a30b994f	fmlal v3.4s, v29.4h, v9.h[5]	fmlal v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a30ba94f	fmlal v3.4s, v29.4h, v9.h[6]	fmlal v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a30bb94f	fmlal v3.4s, v29.4h, v9.h[7]	fmlal v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	ff0bbf4f	fmlal v31.4s, v31.4h, v15.h[7]	fmlal v31.4s, v31.4h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	0008b04f	fmlal v0.4s, v0.4h, v0.h[7]	fmlal v0.4s, v0.4h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a313894f	fmla v3.4s, v29.4s, v9.s[0]	fmla v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a313994f	fmla v3.4s, v29.4s, v25.s[0]	fmla v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a313a94f	fmla v3.4s, v29.4s, v9.s[1]	fmla v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a313b94f	fmla v3.4s, v29.4s, v25.s[1]	fmla v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a31b894f	fmla v3.4s, v29.4s, v9.s[2]	fmla v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a31b994f	fmla v3.4s, v29.4s, v25.s[2]	fmla v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a31ba94f	fmla v3.4s, v29.4s, v9.s[3]	fmla v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a31bb94f	fmla v3.4s, v29.4s, v25.s[3]	fmla v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a323894f	smlal2 v3.2d, v29.4s, v9.s[0]	smlal2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a323994f	smlal2 v3.2d, v29.4s, v25.s[0]	smlal2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a323a94f	smlal2 v3.2d, v29.4s, v9.s[1]	smlal2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a323b94f	smlal2 v3.2d, v29.4s, v25.s[1]	smlal2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a32b894f	smlal2 v3.2d, v29.4s, v9.s[2]	smlal2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a32b994f	smlal2 v3.2d, v29.4s, v25.s[2]	smlal2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a32ba94f	smlal2 v3.2d, v29.4s, v9.s[3]	smlal2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a32bb94f	smlal2 v3.2d, v29.4s, v25.s[3]	smlal2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a333894f	sqdmlal2 v3.2d, v29.4s, v9.s[0]	sqdmlal2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a333994f	sqdmlal2 v3.2d, v29.4s, v25.s[0]	sqdmlal2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a333a94f	sqdmlal2 v3.2d, v29.4s, v9.s[1]	sqdmlal2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a333b94f	sqdmlal2 v3.2d, v29.4s, v25.s[1]	sqdmlal2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a33b894f	sqdmlal2 v3.2d, v29.4s, v9.s[2]	sqdmlal2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a33b994f	sqdmlal2 v3.2d, v29.4s, v25.s[2]	sqdmlal2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a33ba94f	sqdmlal2 v3.2d, v29.4s, v9.s[3]	sqdmlal2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a33bb94f	sqdmlal2 v3.2d, v29.4s, v25.s[3]	sqdmlal2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a343894f	fmlsl v3.4s, v29.4h, v9.h[0]	fmlsl v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	ff438f4f	fmlsl v31.4s, v31.4h, v15.h[0]	fmlsl v31.4s, v31.4h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	0040804f	fmlsl v0.4s, v0.4h, v0.h[0]	fmlsl v0.4s, v0.4h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a343994f	fmlsl v3.4s, v29.4h, v9.h[1]	fmlsl v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a343a94f	fmlsl v3.4s, v29.4h, v9.h[2]	fmlsl v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a343b94f	fmlsl v3.4s, v29.4h, v9.h[3]	fmlsl v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a34b894f	fmlsl v3.4s, v29.4h, v9.h[4]	fmlsl v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a34b994f	fmlsl v3.4s, v29.4h, v9.h[5]	fmlsl v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a34ba94f	fmlsl v3.4s, v29.4h, v9.h[6]	fmlsl v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a34bb94f	fmlsl v3.4s, v29.4h, v9.h[7]	fmlsl v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	ff4bbf4f	fmlsl v31.4s, v31.4h, v15.h[7]	fmlsl v31.4s, v31.4h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	0048b04f	fmlsl v0.4s, v0.4h, v0.h[7]	fmlsl v0.4s, v0.4h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a353894f	fmls v3.4s, v29.4s, v9.s[0]	fmls v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a353994f	fmls v3.4s, v29.4s, v25.s[0]	fmls v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a353a94f	fmls v3.4s, v29.4s, v9.s[1]	fmls v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a353b94f	fmls v3.4s, v29.4s, v25.s[1]	fmls v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a35b894f	fmls v3.4s, v29.4s, v9.s[2]	fmls v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a35b994f	fmls v3.4s, v29.4s, v25.s[2]	fmls v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a35ba94f	fmls v3.4s, v29.4s, v9.s[3]	fmls v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a35bb94f	fmls v3.4s, v29.4s, v25.s[3]	fmls v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a363894f	smlsl2 v3.2d, v29.4s, v9.s[0]	smlsl2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a363994f	smlsl2 v3.2d, v29.4s, v25.s[0]	smlsl2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a363a94f	smlsl2 v3.2d, v29.4s, v9.s[1]	smlsl2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a363b94f	smlsl2 v3.2d, v29.4s, v25.s[1]	smlsl2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a36b894f	smlsl2 v3.2d, v29.4s, v9.s[2]	smlsl2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a36b994f	smlsl2 v3.2d, v29.4s, v25.s[2]	smlsl2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a36ba94f	smlsl2 v3.2d, v29.4s, v9.s[3]	smlsl2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a36bb94f	smlsl2 v3.2d, v29.4s, v25.s[3]	smlsl2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a373894f	sqdmlsl2 v3.2d, v29.4s, v9.s[0]	sqdmlsl2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a373994f	sqdmlsl2 v3.2d, v29.4s, v25.s[0]	sqdmlsl2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a373a94f	sqdmlsl2 v3.2d, v29.4s, v9.s[1]	sqdmlsl2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a373b94f	sqdmlsl2 v3.2d, v29.4s, v25.s[1]	sqdmlsl2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a37b894f	sqdmlsl2 v3.2d, v29.4s, v9.s[2]	sqdmlsl2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a37b994f	sqdmlsl2 v3.2d, v29.4s, v25.s[2]	sqdmlsl2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a37ba94f	sqdmlsl2 v3.2d, v29.4s, v9.s[3]	sqdmlsl2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a37bb94f	sqdmlsl2 v3.2d, v29.4s, v25.s[3]	sqdmlsl2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a383894f	mul v3.4s, v29.4s, v9.s[0]	mul v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a383994f	mul v3.4s, v29.4s, v25.s[0]	mul v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a383a94f	mul v3.4s, v29.4s, v9.s[1]	mul v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a383b94f	mul v3.4s, v29.4s, v25.s[1]	mul v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a38b894f	mul v3.4s, v29.4s, v9.s[2]	mul v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a38b994f	mul v3.4s, v29.4s, v25.s[2]	mul v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a38ba94f	mul v3.4s, v29.4s, v9.s[3]	mul v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a38bb94f	mul v3.4s, v29.4s, v25.s[3]	mul v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a393894f	fmul v3.4s, v29.4s, v9.s[0]	fmul v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a393994f	fmul v3.4s, v29.4s, v25.s[0]	fmul v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a393a94f	fmul v3.4s, v29.4s, v9.s[1]	fmul v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a393b94f	fmul v3.4s, v29.4s, v25.s[1]	fmul v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a39b894f	fmul v3.4s, v29.4s, v9.s[2]	fmul v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a39b994f	fmul v3.4s, v29.4s, v25.s[2]	fmul v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a39ba94f	fmul v3.4s, v29.4s, v9.s[3]	fmul v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a39bb94f	fmul v3.4s, v29.4s, v25.s[3]	fmul v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3a3894f	smull2 v3.2d, v29.4s, v9.s[0]	smull2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3a3994f	smull2 v3.2d, v29.4s, v25.s[0]	smull2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3a3a94f	smull2 v3.2d, v29.4s, v9.s[1]	smull2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3a3b94f	smull2 v3.2d, v29.4s, v25.s[1]	smull2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3ab894f	smull2 v3.2d, v29.4s, v9.s[2]	smull2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3ab994f	smull2 v3.2d, v29.4s, v25.s[2]	smull2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3aba94f	smull2 v3.2d, v29.4s, v9.s[3]	smull2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3abb94f	smull2 v3.2d, v29.4s, v25.s[3]	smull2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3b3894f	sqdmull2 v3.2d, v29.4s, v9.s[0]	sqdmull2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3b3994f	sqdmull2 v3.2d, v29.4s, v25.s[0]	sqdmull2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3b3a94f	sqdmull2 v3.2d, v29.4s, v9.s[1]	sqdmull2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3b3b94f	sqdmull2 v3.2d, v29.4s, v25.s[1]	sqdmull2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3bb894f	sqdmull2 v3.2d, v29.4s, v9.s[2]	sqdmull2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3bb994f	sqdmull2 v3.2d, v29.4s, v25.s[2]	sqdmull2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3bba94f	sqdmull2 v3.2d, v29.4s, v9.s[3]	sqdmull2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3bbb94f	sqdmull2 v3.2d, v29.4s, v25.s[3]	sqdmull2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3c3894f	sqdmulh v3.4s, v29.4s, v9.s[0]	sqdmulh v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3c3994f	sqdmulh v3.4s, v29.4s, v25.s[0]	sqdmulh v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3c3a94f	sqdmulh v3.4s, v29.4s, v9.s[1]	sqdmulh v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3c3b94f	sqdmulh v3.4s, v29.4s, v25.s[1]	sqdmulh v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3cb894f	sqdmulh v3.4s, v29.4s, v9.s[2]	sqdmulh v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3cb994f	sqdmulh v3.4s, v29.4s, v25.s[2]	sqdmulh v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3cba94f	sqdmulh v3.4s, v29.4s, v9.s[3]	sqdmulh v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3cbb94f	sqdmulh v3.4s, v29.4s, v25.s[3]	sqdmulh v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3d3894f	sqrdmulh v3.4s, v29.4s, v9.s[0]	sqrdmulh v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3d3994f	sqrdmulh v3.4s, v29.4s, v25.s[0]	sqrdmulh v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3d3a94f	sqrdmulh v3.4s, v29.4s, v9.s[1]	sqrdmulh v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3d3b94f	sqrdmulh v3.4s, v29.4s, v25.s[1]	sqrdmulh v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3db894f	sqrdmulh v3.4s, v29.4s, v9.s[2]	sqrdmulh v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3db994f	sqrdmulh v3.4s, v29.4s, v25.s[2]	sqrdmulh v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3dba94f	sqrdmulh v3.4s, v29.4s, v9.s[3]	sqrdmulh v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3dbb94f	sqrdmulh v3.4s, v29.4s, v25.s[3]	sqrdmulh v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3e3894f	sdot v3.4s, v29.16b, v9.4b[0]	sdot v3.4s, v29.16b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	a3e3994f	sdot v3.4s, v29.16b, v25.4b[0]	sdot v3.4s, v29.16b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a3e3a94f	sdot v3.4s, v29.16b, v9.4b[1]	sdot v3.4s, v29.16b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a3e3b94f	sdot v3.4s, v29.16b, v25.4b[1]	sdot v3.4s, v29.16b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a3eb894f	sdot v3.4s, v29.16b, v9.4b[2]	sdot v3.4s, v29.16b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a3eb994f	sdot v3.4s, v29.16b, v25.4b[2]	sdot v3.4s, v29.16b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a3eba94f	sdot v3.4s, v29.16b, v9.4b[3]	sdot v3.4s, v29.16b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a3ebb94f	sdot v3.4s, v29.16b, v25.4b[3]	sdot v3.4s, v29.16b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	a3f3894f	usdot v3.4s, v29.16b, v9.4b[0]	usdot v3.4s, v29.16b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	fff38f4f	usdot v31.4s, v31.16b, v15.4b[0]	usdot v31.4s, v31.16b, v15.4b[0]
+a64-advsimd-multiply-vector-indexed	00f0804f	usdot v0.4s, v0.16b, v0.4b[0]	usdot v0.4s, v0.16b, v0.4b[0]
+a64-advsimd-multiply-vector-indexed	a3f3994f	usdot v3.4s, v29.16b, v25.4b[0]	usdot v3.4s, v29.16b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a3f3a94f	usdot v3.4s, v29.16b, v9.4b[1]	usdot v3.4s, v29.16b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a3f3b94f	usdot v3.4s, v29.16b, v25.4b[1]	usdot v3.4s, v29.16b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a3fb894f	usdot v3.4s, v29.16b, v9.4b[2]	usdot v3.4s, v29.16b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a3fb994f	usdot v3.4s, v29.16b, v25.4b[2]	usdot v3.4s, v29.16b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a3fba94f	usdot v3.4s, v29.16b, v9.4b[3]	usdot v3.4s, v29.16b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a3fbb94f	usdot v3.4s, v29.16b, v25.4b[3]	usdot v3.4s, v29.16b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	fffbbf4f	usdot v31.4s, v31.16b, v31.4b[3]	usdot v31.4s, v31.16b, v31.4b[3]
+a64-advsimd-multiply-vector-indexed	00f8b04f	usdot v0.4s, v0.16b, v16.4b[3]	usdot v0.4s, v0.16b, v16.4b[3]
+a64-advsimd-multiply-vector-indexed	a303c94f	fmlalt v3.8h, v29.16b, v1.b[1]	fmlalt v3.8h, v29.16b, v1.b[1]
+a64-advsimd-multiply-vector-indexed	ff03cf4f	fmlalt v31.8h, v31.16b, v7.b[1]	fmlalt v31.8h, v31.16b, v7.b[1]
+a64-advsimd-multiply-vector-indexed	0000c04f	fmlalt v0.8h, v0.16b, v0.b[0]	fmlalt v0.8h, v0.16b, v0.b[0]
+a64-advsimd-multiply-vector-indexed	a303d94f	fmlalt v3.8h, v29.16b, v1.b[3]	fmlalt v3.8h, v29.16b, v1.b[3]
+a64-advsimd-multiply-vector-indexed	a303e94f	fmlalt v3.8h, v29.16b, v1.b[5]	fmlalt v3.8h, v29.16b, v1.b[5]
+a64-advsimd-multiply-vector-indexed	a303f94f	fmlalt v3.8h, v29.16b, v1.b[7]	fmlalt v3.8h, v29.16b, v1.b[7]
+a64-advsimd-multiply-vector-indexed	a30bc94f	fmlalt v3.8h, v29.16b, v1.b[9]	fmlalt v3.8h, v29.16b, v1.b[9]
+a64-advsimd-multiply-vector-indexed	a30bd94f	fmlalt v3.8h, v29.16b, v1.b[11]	fmlalt v3.8h, v29.16b, v1.b[11]
+a64-advsimd-multiply-vector-indexed	a30be94f	fmlalt v3.8h, v29.16b, v1.b[13]	fmlalt v3.8h, v29.16b, v1.b[13]
+a64-advsimd-multiply-vector-indexed	a30bf94f	fmlalt v3.8h, v29.16b, v1.b[15]	fmlalt v3.8h, v29.16b, v1.b[15]
+a64-advsimd-multiply-vector-indexed	ff0bff4f	fmlalt v31.8h, v31.16b, v7.b[15]	fmlalt v31.8h, v31.16b, v7.b[15]
+a64-advsimd-multiply-vector-indexed	0008f04f	fmlalt v0.8h, v0.16b, v0.b[14]	fmlalt v0.8h, v0.16b, v0.b[14]
+a64-advsimd-multiply-vector-indexed	a313c94f	fmla v3.2d, v29.2d, v9.d[0]	fmla v3.2d, v29.2d, v9.d[0]
+a64-advsimd-multiply-vector-indexed	a313d94f	fmla v3.2d, v29.2d, v25.d[0]	fmla v3.2d, v29.2d, v25.d[0]
+a64-advsimd-multiply-vector-indexed	a31bc94f	fmla v3.2d, v29.2d, v9.d[1]	fmla v3.2d, v29.2d, v9.d[1]
+a64-advsimd-multiply-vector-indexed	a31bd94f	fmla v3.2d, v29.2d, v25.d[1]	fmla v3.2d, v29.2d, v25.d[1]
+a64-advsimd-multiply-vector-indexed	a353c94f	fmls v3.2d, v29.2d, v9.d[0]	fmls v3.2d, v29.2d, v9.d[0]
+a64-advsimd-multiply-vector-indexed	a353d94f	fmls v3.2d, v29.2d, v25.d[0]	fmls v3.2d, v29.2d, v25.d[0]
+a64-advsimd-multiply-vector-indexed	a35bc94f	fmls v3.2d, v29.2d, v9.d[1]	fmls v3.2d, v29.2d, v9.d[1]
+a64-advsimd-multiply-vector-indexed	a35bd94f	fmls v3.2d, v29.2d, v25.d[1]	fmls v3.2d, v29.2d, v25.d[1]
+a64-advsimd-multiply-vector-indexed	a393c94f	fmul v3.2d, v29.2d, v9.d[0]	fmul v3.2d, v29.2d, v9.d[0]
+a64-advsimd-multiply-vector-indexed	a393d94f	fmul v3.2d, v29.2d, v25.d[0]	fmul v3.2d, v29.2d, v25.d[0]
+a64-advsimd-multiply-vector-indexed	a39bc94f	fmul v3.2d, v29.2d, v9.d[1]	fmul v3.2d, v29.2d, v9.d[1]
+a64-advsimd-multiply-vector-indexed	a39bd94f	fmul v3.2d, v29.2d, v25.d[1]	fmul v3.2d, v29.2d, v25.d[1]
+a64-advsimd-multiply-vector-indexed	a3f3c94f	bfmlalt v3.4s, v29.8h, v9.h[0]	bfmlalt v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	fff3cf4f	bfmlalt v31.4s, v31.8h, v15.h[0]	bfmlalt v31.4s, v31.8h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	00f0c04f	bfmlalt v0.4s, v0.8h, v0.h[0]	bfmlalt v0.4s, v0.8h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a3f3d94f	bfmlalt v3.4s, v29.8h, v9.h[1]	bfmlalt v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3f3e94f	bfmlalt v3.4s, v29.8h, v9.h[2]	bfmlalt v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3f3f94f	bfmlalt v3.4s, v29.8h, v9.h[3]	bfmlalt v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3fbc94f	bfmlalt v3.4s, v29.8h, v9.h[4]	bfmlalt v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3fbd94f	bfmlalt v3.4s, v29.8h, v9.h[5]	bfmlalt v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3fbe94f	bfmlalt v3.4s, v29.8h, v9.h[6]	bfmlalt v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3fbf94f	bfmlalt v3.4s, v29.8h, v9.h[7]	bfmlalt v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	fffbff4f	bfmlalt v31.4s, v31.8h, v15.h[7]	bfmlalt v31.4s, v31.8h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	00f8f04f	bfmlalt v0.4s, v0.8h, v0.h[7]	bfmlalt v0.4s, v0.8h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a383096f	fmlalltb v3.4s, v29.16b, v1.b[1]	fmlalltb v3.4s, v29.16b, v1.b[1]
+a64-advsimd-multiply-vector-indexed	ff830f6f	fmlalltb v31.4s, v31.16b, v7.b[1]	fmlalltb v31.4s, v31.16b, v7.b[1]
+a64-advsimd-multiply-vector-indexed	0080006f	fmlalltb v0.4s, v0.16b, v0.b[0]	fmlalltb v0.4s, v0.16b, v0.b[0]
+a64-advsimd-multiply-vector-indexed	a383196f	fmlalltb v3.4s, v29.16b, v1.b[3]	fmlalltb v3.4s, v29.16b, v1.b[3]
+a64-advsimd-multiply-vector-indexed	a383296f	fmlalltb v3.4s, v29.16b, v1.b[5]	fmlalltb v3.4s, v29.16b, v1.b[5]
+a64-advsimd-multiply-vector-indexed	a383396f	fmlalltb v3.4s, v29.16b, v1.b[7]	fmlalltb v3.4s, v29.16b, v1.b[7]
+a64-advsimd-multiply-vector-indexed	a38b096f	fmlalltb v3.4s, v29.16b, v1.b[9]	fmlalltb v3.4s, v29.16b, v1.b[9]
+a64-advsimd-multiply-vector-indexed	a38b196f	fmlalltb v3.4s, v29.16b, v1.b[11]	fmlalltb v3.4s, v29.16b, v1.b[11]
+a64-advsimd-multiply-vector-indexed	a38b296f	fmlalltb v3.4s, v29.16b, v1.b[13]	fmlalltb v3.4s, v29.16b, v1.b[13]
+a64-advsimd-multiply-vector-indexed	a38b396f	fmlalltb v3.4s, v29.16b, v1.b[15]	fmlalltb v3.4s, v29.16b, v1.b[15]
+a64-advsimd-multiply-vector-indexed	ff8b3f6f	fmlalltb v31.4s, v31.16b, v7.b[15]	fmlalltb v31.4s, v31.16b, v7.b[15]
+a64-advsimd-multiply-vector-indexed	0088306f	fmlalltb v0.4s, v0.16b, v0.b[14]	fmlalltb v0.4s, v0.16b, v0.b[14]
+a64-advsimd-multiply-vector-indexed	a393096f	fmulx v3.8h, v29.8h, v9.h[0]	fmulx v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a393196f	fmulx v3.8h, v29.8h, v9.h[1]	fmulx v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a393296f	fmulx v3.8h, v29.8h, v9.h[2]	fmulx v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a393396f	fmulx v3.8h, v29.8h, v9.h[3]	fmulx v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a39b096f	fmulx v3.8h, v29.8h, v9.h[4]	fmulx v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a39b196f	fmulx v3.8h, v29.8h, v9.h[5]	fmulx v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a39b296f	fmulx v3.8h, v29.8h, v9.h[6]	fmulx v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a39b396f	fmulx v3.8h, v29.8h, v9.h[7]	fmulx v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a303496f	mla v3.8h, v29.8h, v9.h[0]	mla v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a303596f	mla v3.8h, v29.8h, v9.h[1]	mla v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a303696f	mla v3.8h, v29.8h, v9.h[2]	mla v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a303796f	mla v3.8h, v29.8h, v9.h[3]	mla v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a30b496f	mla v3.8h, v29.8h, v9.h[4]	mla v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a30b596f	mla v3.8h, v29.8h, v9.h[5]	mla v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a30b696f	mla v3.8h, v29.8h, v9.h[6]	mla v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a30b796f	mla v3.8h, v29.8h, v9.h[7]	mla v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a313496f	fcmla v3.8h, v29.8h, v9.h[0], #0	fcmla v3.8h, v29.8h, v9.h[0], #0x0
+a64-advsimd-multiply-vector-indexed	a313596f	fcmla v3.8h, v29.8h, v25.h[0], #0	fcmla v3.8h, v29.8h, v25.h[0], #0x0
+a64-advsimd-multiply-vector-indexed	a313696f	fcmla v3.8h, v29.8h, v9.h[1], #0	fcmla v3.8h, v29.8h, v9.h[1], #0x0
+a64-advsimd-multiply-vector-indexed	a313796f	fcmla v3.8h, v29.8h, v25.h[1], #0	fcmla v3.8h, v29.8h, v25.h[1], #0x0
+a64-advsimd-multiply-vector-indexed	a31b496f	fcmla v3.8h, v29.8h, v9.h[2], #0	fcmla v3.8h, v29.8h, v9.h[2], #0x0
+a64-advsimd-multiply-vector-indexed	a31b596f	fcmla v3.8h, v29.8h, v25.h[2], #0	fcmla v3.8h, v29.8h, v25.h[2], #0x0
+a64-advsimd-multiply-vector-indexed	a31b696f	fcmla v3.8h, v29.8h, v9.h[3], #0	fcmla v3.8h, v29.8h, v9.h[3], #0x0
+a64-advsimd-multiply-vector-indexed	a31b796f	fcmla v3.8h, v29.8h, v25.h[3], #0	fcmla v3.8h, v29.8h, v25.h[3], #0x0
+a64-advsimd-multiply-vector-indexed	a323496f	umlal2 v3.4s, v29.8h, v9.h[0]	umlal2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a323596f	umlal2 v3.4s, v29.8h, v9.h[1]	umlal2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a323696f	umlal2 v3.4s, v29.8h, v9.h[2]	umlal2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a323796f	umlal2 v3.4s, v29.8h, v9.h[3]	umlal2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a32b496f	umlal2 v3.4s, v29.8h, v9.h[4]	umlal2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a32b596f	umlal2 v3.4s, v29.8h, v9.h[5]	umlal2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a32b696f	umlal2 v3.4s, v29.8h, v9.h[6]	umlal2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a32b796f	umlal2 v3.4s, v29.8h, v9.h[7]	umlal2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a333496f	fcmla v3.8h, v29.8h, v9.h[0], #90	fcmla v3.8h, v29.8h, v9.h[0], #0x5a
+a64-advsimd-multiply-vector-indexed	a333596f	fcmla v3.8h, v29.8h, v25.h[0], #90	fcmla v3.8h, v29.8h, v25.h[0], #0x5a
+a64-advsimd-multiply-vector-indexed	a333696f	fcmla v3.8h, v29.8h, v9.h[1], #90	fcmla v3.8h, v29.8h, v9.h[1], #0x5a
+a64-advsimd-multiply-vector-indexed	a333796f	fcmla v3.8h, v29.8h, v25.h[1], #90	fcmla v3.8h, v29.8h, v25.h[1], #0x5a
+a64-advsimd-multiply-vector-indexed	a33b496f	fcmla v3.8h, v29.8h, v9.h[2], #90	fcmla v3.8h, v29.8h, v9.h[2], #0x5a
+a64-advsimd-multiply-vector-indexed	a33b596f	fcmla v3.8h, v29.8h, v25.h[2], #90	fcmla v3.8h, v29.8h, v25.h[2], #0x5a
+a64-advsimd-multiply-vector-indexed	a33b696f	fcmla v3.8h, v29.8h, v9.h[3], #90	fcmla v3.8h, v29.8h, v9.h[3], #0x5a
+a64-advsimd-multiply-vector-indexed	a33b796f	fcmla v3.8h, v29.8h, v25.h[3], #90	fcmla v3.8h, v29.8h, v25.h[3], #0x5a
+a64-advsimd-multiply-vector-indexed	a343496f	mls v3.8h, v29.8h, v9.h[0]	mls v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a343596f	mls v3.8h, v29.8h, v9.h[1]	mls v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a343696f	mls v3.8h, v29.8h, v9.h[2]	mls v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a343796f	mls v3.8h, v29.8h, v9.h[3]	mls v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a34b496f	mls v3.8h, v29.8h, v9.h[4]	mls v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a34b596f	mls v3.8h, v29.8h, v9.h[5]	mls v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a34b696f	mls v3.8h, v29.8h, v9.h[6]	mls v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a34b796f	mls v3.8h, v29.8h, v9.h[7]	mls v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a353496f	fcmla v3.8h, v29.8h, v9.h[0], #180	fcmla v3.8h, v29.8h, v9.h[0], #0xb4
+a64-advsimd-multiply-vector-indexed	a353596f	fcmla v3.8h, v29.8h, v25.h[0], #180	fcmla v3.8h, v29.8h, v25.h[0], #0xb4
+a64-advsimd-multiply-vector-indexed	a353696f	fcmla v3.8h, v29.8h, v9.h[1], #180	fcmla v3.8h, v29.8h, v9.h[1], #0xb4
+a64-advsimd-multiply-vector-indexed	a353796f	fcmla v3.8h, v29.8h, v25.h[1], #180	fcmla v3.8h, v29.8h, v25.h[1], #0xb4
+a64-advsimd-multiply-vector-indexed	a35b496f	fcmla v3.8h, v29.8h, v9.h[2], #180	fcmla v3.8h, v29.8h, v9.h[2], #0xb4
+a64-advsimd-multiply-vector-indexed	a35b596f	fcmla v3.8h, v29.8h, v25.h[2], #180	fcmla v3.8h, v29.8h, v25.h[2], #0xb4
+a64-advsimd-multiply-vector-indexed	a35b696f	fcmla v3.8h, v29.8h, v9.h[3], #180	fcmla v3.8h, v29.8h, v9.h[3], #0xb4
+a64-advsimd-multiply-vector-indexed	a35b796f	fcmla v3.8h, v29.8h, v25.h[3], #180	fcmla v3.8h, v29.8h, v25.h[3], #0xb4
+a64-advsimd-multiply-vector-indexed	a363496f	umlsl2 v3.4s, v29.8h, v9.h[0]	umlsl2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a363596f	umlsl2 v3.4s, v29.8h, v9.h[1]	umlsl2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a363696f	umlsl2 v3.4s, v29.8h, v9.h[2]	umlsl2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a363796f	umlsl2 v3.4s, v29.8h, v9.h[3]	umlsl2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a36b496f	umlsl2 v3.4s, v29.8h, v9.h[4]	umlsl2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a36b596f	umlsl2 v3.4s, v29.8h, v9.h[5]	umlsl2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a36b696f	umlsl2 v3.4s, v29.8h, v9.h[6]	umlsl2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a36b796f	umlsl2 v3.4s, v29.8h, v9.h[7]	umlsl2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a373496f	fcmla v3.8h, v29.8h, v9.h[0], #270	fcmla v3.8h, v29.8h, v9.h[0], #0x10e
+a64-advsimd-multiply-vector-indexed	a373596f	fcmla v3.8h, v29.8h, v25.h[0], #270	fcmla v3.8h, v29.8h, v25.h[0], #0x10e
+a64-advsimd-multiply-vector-indexed	a373696f	fcmla v3.8h, v29.8h, v9.h[1], #270	fcmla v3.8h, v29.8h, v9.h[1], #0x10e
+a64-advsimd-multiply-vector-indexed	a373796f	fcmla v3.8h, v29.8h, v25.h[1], #270	fcmla v3.8h, v29.8h, v25.h[1], #0x10e
+a64-advsimd-multiply-vector-indexed	a37b496f	fcmla v3.8h, v29.8h, v9.h[2], #270	fcmla v3.8h, v29.8h, v9.h[2], #0x10e
+a64-advsimd-multiply-vector-indexed	a37b596f	fcmla v3.8h, v29.8h, v25.h[2], #270	fcmla v3.8h, v29.8h, v25.h[2], #0x10e
+a64-advsimd-multiply-vector-indexed	a37b696f	fcmla v3.8h, v29.8h, v9.h[3], #270	fcmla v3.8h, v29.8h, v9.h[3], #0x10e
+a64-advsimd-multiply-vector-indexed	a37b796f	fcmla v3.8h, v29.8h, v25.h[3], #270	fcmla v3.8h, v29.8h, v25.h[3], #0x10e
+a64-advsimd-multiply-vector-indexed	a383496f	fmlalltt v3.4s, v29.16b, v1.b[1]	fmlalltt v3.4s, v29.16b, v1.b[1]
+a64-advsimd-multiply-vector-indexed	ff834f6f	fmlalltt v31.4s, v31.16b, v7.b[1]	fmlalltt v31.4s, v31.16b, v7.b[1]
+a64-advsimd-multiply-vector-indexed	0080406f	fmlalltt v0.4s, v0.16b, v0.b[0]	fmlalltt v0.4s, v0.16b, v0.b[0]
+a64-advsimd-multiply-vector-indexed	a383596f	fmlalltt v3.4s, v29.16b, v1.b[3]	fmlalltt v3.4s, v29.16b, v1.b[3]
+a64-advsimd-multiply-vector-indexed	a383696f	fmlalltt v3.4s, v29.16b, v1.b[5]	fmlalltt v3.4s, v29.16b, v1.b[5]
+a64-advsimd-multiply-vector-indexed	a383796f	fmlalltt v3.4s, v29.16b, v1.b[7]	fmlalltt v3.4s, v29.16b, v1.b[7]
+a64-advsimd-multiply-vector-indexed	a38b496f	fmlalltt v3.4s, v29.16b, v1.b[9]	fmlalltt v3.4s, v29.16b, v1.b[9]
+a64-advsimd-multiply-vector-indexed	a38b596f	fmlalltt v3.4s, v29.16b, v1.b[11]	fmlalltt v3.4s, v29.16b, v1.b[11]
+a64-advsimd-multiply-vector-indexed	a38b696f	fmlalltt v3.4s, v29.16b, v1.b[13]	fmlalltt v3.4s, v29.16b, v1.b[13]
+a64-advsimd-multiply-vector-indexed	a38b796f	fmlalltt v3.4s, v29.16b, v1.b[15]	fmlalltt v3.4s, v29.16b, v1.b[15]
+a64-advsimd-multiply-vector-indexed	ff8b7f6f	fmlalltt v31.4s, v31.16b, v7.b[15]	fmlalltt v31.4s, v31.16b, v7.b[15]
+a64-advsimd-multiply-vector-indexed	0088706f	fmlalltt v0.4s, v0.16b, v0.b[14]	fmlalltt v0.4s, v0.16b, v0.b[14]
+a64-advsimd-multiply-vector-indexed	a3a3496f	umull2 v3.4s, v29.8h, v9.h[0]	umull2 v3.4s, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3a3596f	umull2 v3.4s, v29.8h, v9.h[1]	umull2 v3.4s, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3a3696f	umull2 v3.4s, v29.8h, v9.h[2]	umull2 v3.4s, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3a3796f	umull2 v3.4s, v29.8h, v9.h[3]	umull2 v3.4s, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3ab496f	umull2 v3.4s, v29.8h, v9.h[4]	umull2 v3.4s, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3ab596f	umull2 v3.4s, v29.8h, v9.h[5]	umull2 v3.4s, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3ab696f	umull2 v3.4s, v29.8h, v9.h[6]	umull2 v3.4s, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3ab796f	umull2 v3.4s, v29.8h, v9.h[7]	umull2 v3.4s, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3d3496f	sqrdmlah v3.8h, v29.8h, v9.h[0]	sqrdmlah v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3d3596f	sqrdmlah v3.8h, v29.8h, v9.h[1]	sqrdmlah v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3d3696f	sqrdmlah v3.8h, v29.8h, v9.h[2]	sqrdmlah v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3d3796f	sqrdmlah v3.8h, v29.8h, v9.h[3]	sqrdmlah v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3db496f	sqrdmlah v3.8h, v29.8h, v9.h[4]	sqrdmlah v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3db596f	sqrdmlah v3.8h, v29.8h, v9.h[5]	sqrdmlah v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3db696f	sqrdmlah v3.8h, v29.8h, v9.h[6]	sqrdmlah v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3db796f	sqrdmlah v3.8h, v29.8h, v9.h[7]	sqrdmlah v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a3f3496f	sqrdmlsh v3.8h, v29.8h, v9.h[0]	sqrdmlsh v3.8h, v29.8h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	a3f3596f	sqrdmlsh v3.8h, v29.8h, v9.h[1]	sqrdmlsh v3.8h, v29.8h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3f3696f	sqrdmlsh v3.8h, v29.8h, v9.h[2]	sqrdmlsh v3.8h, v29.8h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3f3796f	sqrdmlsh v3.8h, v29.8h, v9.h[3]	sqrdmlsh v3.8h, v29.8h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3fb496f	sqrdmlsh v3.8h, v29.8h, v9.h[4]	sqrdmlsh v3.8h, v29.8h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3fb596f	sqrdmlsh v3.8h, v29.8h, v9.h[5]	sqrdmlsh v3.8h, v29.8h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3fb696f	sqrdmlsh v3.8h, v29.8h, v9.h[6]	sqrdmlsh v3.8h, v29.8h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3fb796f	sqrdmlsh v3.8h, v29.8h, v9.h[7]	sqrdmlsh v3.8h, v29.8h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	a303896f	mla v3.4s, v29.4s, v9.s[0]	mla v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a303996f	mla v3.4s, v29.4s, v25.s[0]	mla v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a303a96f	mla v3.4s, v29.4s, v9.s[1]	mla v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a303b96f	mla v3.4s, v29.4s, v25.s[1]	mla v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a30b896f	mla v3.4s, v29.4s, v9.s[2]	mla v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a30b996f	mla v3.4s, v29.4s, v25.s[2]	mla v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a30ba96f	mla v3.4s, v29.4s, v9.s[3]	mla v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a30bb96f	mla v3.4s, v29.4s, v25.s[3]	mla v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a313896f	fcmla v3.4s, v29.4s, v9.s[0], #0	fcmla v3.4s, v29.4s, v9.s[0], #0x0
+a64-advsimd-multiply-vector-indexed	a313996f	fcmla v3.4s, v29.4s, v25.s[0], #0	fcmla v3.4s, v29.4s, v25.s[0], #0x0
+a64-advsimd-multiply-vector-indexed	a313a96f	.inst 0x6fa913a3: Q=1 U=1 size=2 op=1 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a313b96f	.inst 0x6fb913a3: Q=1 U=1 size=2 op=1 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a31b896f	fcmla v3.4s, v29.4s, v9.s[1], #0	fcmla v3.4s, v29.4s, v9.s[1], #0x0
+a64-advsimd-multiply-vector-indexed	a31b996f	fcmla v3.4s, v29.4s, v25.s[1], #0	fcmla v3.4s, v29.4s, v25.s[1], #0x0
+a64-advsimd-multiply-vector-indexed	a31ba96f	.inst 0x6fa91ba3: Q=1 U=1 size=2 op=1 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a31bb96f	.inst 0x6fb91ba3: Q=1 U=1 size=2 op=1 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a323896f	umlal2 v3.2d, v29.4s, v9.s[0]	umlal2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a323996f	umlal2 v3.2d, v29.4s, v25.s[0]	umlal2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a323a96f	umlal2 v3.2d, v29.4s, v9.s[1]	umlal2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a323b96f	umlal2 v3.2d, v29.4s, v25.s[1]	umlal2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a32b896f	umlal2 v3.2d, v29.4s, v9.s[2]	umlal2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a32b996f	umlal2 v3.2d, v29.4s, v25.s[2]	umlal2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a32ba96f	umlal2 v3.2d, v29.4s, v9.s[3]	umlal2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a32bb96f	umlal2 v3.2d, v29.4s, v25.s[3]	umlal2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a333896f	fcmla v3.4s, v29.4s, v9.s[0], #90	fcmla v3.4s, v29.4s, v9.s[0], #0x5a
+a64-advsimd-multiply-vector-indexed	a333996f	fcmla v3.4s, v29.4s, v25.s[0], #90	fcmla v3.4s, v29.4s, v25.s[0], #0x5a
+a64-advsimd-multiply-vector-indexed	a333a96f	.inst 0x6fa933a3: Q=1 U=1 size=2 op=3 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a333b96f	.inst 0x6fb933a3: Q=1 U=1 size=2 op=3 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a33b896f	fcmla v3.4s, v29.4s, v9.s[1], #90	fcmla v3.4s, v29.4s, v9.s[1], #0x5a
+a64-advsimd-multiply-vector-indexed	a33b996f	fcmla v3.4s, v29.4s, v25.s[1], #90	fcmla v3.4s, v29.4s, v25.s[1], #0x5a
+a64-advsimd-multiply-vector-indexed	a33ba96f	.inst 0x6fa93ba3: Q=1 U=1 size=2 op=3 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a33bb96f	.inst 0x6fb93ba3: Q=1 U=1 size=2 op=3 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a343896f	mls v3.4s, v29.4s, v9.s[0]	mls v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a343996f	mls v3.4s, v29.4s, v25.s[0]	mls v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a343a96f	mls v3.4s, v29.4s, v9.s[1]	mls v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a343b96f	mls v3.4s, v29.4s, v25.s[1]	mls v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a34b896f	mls v3.4s, v29.4s, v9.s[2]	mls v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a34b996f	mls v3.4s, v29.4s, v25.s[2]	mls v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a34ba96f	mls v3.4s, v29.4s, v9.s[3]	mls v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a34bb96f	mls v3.4s, v29.4s, v25.s[3]	mls v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a353896f	fcmla v3.4s, v29.4s, v9.s[0], #180	fcmla v3.4s, v29.4s, v9.s[0], #0xb4
+a64-advsimd-multiply-vector-indexed	a353996f	fcmla v3.4s, v29.4s, v25.s[0], #180	fcmla v3.4s, v29.4s, v25.s[0], #0xb4
+a64-advsimd-multiply-vector-indexed	a353a96f	.inst 0x6fa953a3: Q=1 U=1 size=2 op=5 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a353b96f	.inst 0x6fb953a3: Q=1 U=1 size=2 op=5 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a35b896f	fcmla v3.4s, v29.4s, v9.s[1], #180	fcmla v3.4s, v29.4s, v9.s[1], #0xb4
+a64-advsimd-multiply-vector-indexed	a35b996f	fcmla v3.4s, v29.4s, v25.s[1], #180	fcmla v3.4s, v29.4s, v25.s[1], #0xb4
+a64-advsimd-multiply-vector-indexed	a35ba96f	.inst 0x6fa95ba3: Q=1 U=1 size=2 op=5 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a35bb96f	.inst 0x6fb95ba3: Q=1 U=1 size=2 op=5 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a363896f	umlsl2 v3.2d, v29.4s, v9.s[0]	umlsl2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a363996f	umlsl2 v3.2d, v29.4s, v25.s[0]	umlsl2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a363a96f	umlsl2 v3.2d, v29.4s, v9.s[1]	umlsl2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a363b96f	umlsl2 v3.2d, v29.4s, v25.s[1]	umlsl2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a36b896f	umlsl2 v3.2d, v29.4s, v9.s[2]	umlsl2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a36b996f	umlsl2 v3.2d, v29.4s, v25.s[2]	umlsl2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a36ba96f	umlsl2 v3.2d, v29.4s, v9.s[3]	umlsl2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a36bb96f	umlsl2 v3.2d, v29.4s, v25.s[3]	umlsl2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a373896f	fcmla v3.4s, v29.4s, v9.s[0], #270	fcmla v3.4s, v29.4s, v9.s[0], #0x10e
+a64-advsimd-multiply-vector-indexed	a373996f	fcmla v3.4s, v29.4s, v25.s[0], #270	fcmla v3.4s, v29.4s, v25.s[0], #0x10e
+a64-advsimd-multiply-vector-indexed	a373a96f	.inst 0x6fa973a3: Q=1 U=1 size=2 op=7 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a373b96f	.inst 0x6fb973a3: Q=1 U=1 size=2 op=7 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a37b896f	fcmla v3.4s, v29.4s, v9.s[1], #270	fcmla v3.4s, v29.4s, v9.s[1], #0x10e
+a64-advsimd-multiply-vector-indexed	a37b996f	fcmla v3.4s, v29.4s, v25.s[1], #270	fcmla v3.4s, v29.4s, v25.s[1], #0x10e
+a64-advsimd-multiply-vector-indexed	a37ba96f	.inst 0x6fa97ba3: Q=1 U=1 size=2 op=7 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a37bb96f	.inst 0x6fb97ba3: Q=1 U=1 size=2 op=7 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a383896f	fmlal2 v3.4s, v29.4h, v9.h[0]	fmlal2 v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	ff838f6f	fmlal2 v31.4s, v31.4h, v15.h[0]	fmlal2 v31.4s, v31.4h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	0080806f	fmlal2 v0.4s, v0.4h, v0.h[0]	fmlal2 v0.4s, v0.4h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a383996f	fmlal2 v3.4s, v29.4h, v9.h[1]	fmlal2 v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a383a96f	fmlal2 v3.4s, v29.4h, v9.h[2]	fmlal2 v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a383b96f	fmlal2 v3.4s, v29.4h, v9.h[3]	fmlal2 v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a38b896f	fmlal2 v3.4s, v29.4h, v9.h[4]	fmlal2 v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a38b996f	fmlal2 v3.4s, v29.4h, v9.h[5]	fmlal2 v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a38ba96f	fmlal2 v3.4s, v29.4h, v9.h[6]	fmlal2 v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a38bb96f	fmlal2 v3.4s, v29.4h, v9.h[7]	fmlal2 v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	ff8bbf6f	fmlal2 v31.4s, v31.4h, v15.h[7]	fmlal2 v31.4s, v31.4h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	0088b06f	fmlal2 v0.4s, v0.4h, v0.h[7]	fmlal2 v0.4s, v0.4h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a393896f	fmulx v3.4s, v29.4s, v9.s[0]	fmulx v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a393996f	fmulx v3.4s, v29.4s, v25.s[0]	fmulx v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a393a96f	fmulx v3.4s, v29.4s, v9.s[1]	fmulx v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a393b96f	fmulx v3.4s, v29.4s, v25.s[1]	fmulx v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a39b896f	fmulx v3.4s, v29.4s, v9.s[2]	fmulx v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a39b996f	fmulx v3.4s, v29.4s, v25.s[2]	fmulx v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a39ba96f	fmulx v3.4s, v29.4s, v9.s[3]	fmulx v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a39bb96f	fmulx v3.4s, v29.4s, v25.s[3]	fmulx v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3a3896f	umull2 v3.2d, v29.4s, v9.s[0]	umull2 v3.2d, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3a3996f	umull2 v3.2d, v29.4s, v25.s[0]	umull2 v3.2d, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3a3a96f	umull2 v3.2d, v29.4s, v9.s[1]	umull2 v3.2d, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3a3b96f	umull2 v3.2d, v29.4s, v25.s[1]	umull2 v3.2d, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3ab896f	umull2 v3.2d, v29.4s, v9.s[2]	umull2 v3.2d, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3ab996f	umull2 v3.2d, v29.4s, v25.s[2]	umull2 v3.2d, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3aba96f	umull2 v3.2d, v29.4s, v9.s[3]	umull2 v3.2d, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3abb96f	umull2 v3.2d, v29.4s, v25.s[3]	umull2 v3.2d, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3c3896f	fmlsl2 v3.4s, v29.4h, v9.h[0]	fmlsl2 v3.4s, v29.4h, v9.h[0]
+a64-advsimd-multiply-vector-indexed	ffc38f6f	fmlsl2 v31.4s, v31.4h, v15.h[0]	fmlsl2 v31.4s, v31.4h, v15.h[0]
+a64-advsimd-multiply-vector-indexed	00c0806f	fmlsl2 v0.4s, v0.4h, v0.h[0]	fmlsl2 v0.4s, v0.4h, v0.h[0]
+a64-advsimd-multiply-vector-indexed	a3c3996f	fmlsl2 v3.4s, v29.4h, v9.h[1]	fmlsl2 v3.4s, v29.4h, v9.h[1]
+a64-advsimd-multiply-vector-indexed	a3c3a96f	fmlsl2 v3.4s, v29.4h, v9.h[2]	fmlsl2 v3.4s, v29.4h, v9.h[2]
+a64-advsimd-multiply-vector-indexed	a3c3b96f	fmlsl2 v3.4s, v29.4h, v9.h[3]	fmlsl2 v3.4s, v29.4h, v9.h[3]
+a64-advsimd-multiply-vector-indexed	a3cb896f	fmlsl2 v3.4s, v29.4h, v9.h[4]	fmlsl2 v3.4s, v29.4h, v9.h[4]
+a64-advsimd-multiply-vector-indexed	a3cb996f	fmlsl2 v3.4s, v29.4h, v9.h[5]	fmlsl2 v3.4s, v29.4h, v9.h[5]
+a64-advsimd-multiply-vector-indexed	a3cba96f	fmlsl2 v3.4s, v29.4h, v9.h[6]	fmlsl2 v3.4s, v29.4h, v9.h[6]
+a64-advsimd-multiply-vector-indexed	a3cbb96f	fmlsl2 v3.4s, v29.4h, v9.h[7]	fmlsl2 v3.4s, v29.4h, v9.h[7]
+a64-advsimd-multiply-vector-indexed	ffcbbf6f	fmlsl2 v31.4s, v31.4h, v15.h[7]	fmlsl2 v31.4s, v31.4h, v15.h[7]
+a64-advsimd-multiply-vector-indexed	00c8b06f	fmlsl2 v0.4s, v0.4h, v0.h[7]	fmlsl2 v0.4s, v0.4h, v0.h[7]
+a64-advsimd-multiply-vector-indexed	a3d3896f	sqrdmlah v3.4s, v29.4s, v9.s[0]	sqrdmlah v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3d3996f	sqrdmlah v3.4s, v29.4s, v25.s[0]	sqrdmlah v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3d3a96f	sqrdmlah v3.4s, v29.4s, v9.s[1]	sqrdmlah v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3d3b96f	sqrdmlah v3.4s, v29.4s, v25.s[1]	sqrdmlah v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3db896f	sqrdmlah v3.4s, v29.4s, v9.s[2]	sqrdmlah v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3db996f	sqrdmlah v3.4s, v29.4s, v25.s[2]	sqrdmlah v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3dba96f	sqrdmlah v3.4s, v29.4s, v9.s[3]	sqrdmlah v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3dbb96f	sqrdmlah v3.4s, v29.4s, v25.s[3]	sqrdmlah v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a3e3896f	udot v3.4s, v29.16b, v9.4b[0]	udot v3.4s, v29.16b, v9.4b[0]
+a64-advsimd-multiply-vector-indexed	a3e3996f	udot v3.4s, v29.16b, v25.4b[0]	udot v3.4s, v29.16b, v25.4b[0]
+a64-advsimd-multiply-vector-indexed	a3e3a96f	udot v3.4s, v29.16b, v9.4b[1]	udot v3.4s, v29.16b, v9.4b[1]
+a64-advsimd-multiply-vector-indexed	a3e3b96f	udot v3.4s, v29.16b, v25.4b[1]	udot v3.4s, v29.16b, v25.4b[1]
+a64-advsimd-multiply-vector-indexed	a3eb896f	udot v3.4s, v29.16b, v9.4b[2]	udot v3.4s, v29.16b, v9.4b[2]
+a64-advsimd-multiply-vector-indexed	a3eb996f	udot v3.4s, v29.16b, v25.4b[2]	udot v3.4s, v29.16b, v25.4b[2]
+a64-advsimd-multiply-vector-indexed	a3eba96f	udot v3.4s, v29.16b, v9.4b[3]	udot v3.4s, v29.16b, v9.4b[3]
+a64-advsimd-multiply-vector-indexed	a3ebb96f	udot v3.4s, v29.16b, v25.4b[3]	udot v3.4s, v29.16b, v25.4b[3]
+a64-advsimd-multiply-vector-indexed	a3f3896f	sqrdmlsh v3.4s, v29.4s, v9.s[0]	sqrdmlsh v3.4s, v29.4s, v9.s[0]
+a64-advsimd-multiply-vector-indexed	a3f3996f	sqrdmlsh v3.4s, v29.4s, v25.s[0]	sqrdmlsh v3.4s, v29.4s, v25.s[0]
+a64-advsimd-multiply-vector-indexed	a3f3a96f	sqrdmlsh v3.4s, v29.4s, v9.s[1]	sqrdmlsh v3.4s, v29.4s, v9.s[1]
+a64-advsimd-multiply-vector-indexed	a3f3b96f	sqrdmlsh v3.4s, v29.4s, v25.s[1]	sqrdmlsh v3.4s, v29.4s, v25.s[1]
+a64-advsimd-multiply-vector-indexed	a3fb896f	sqrdmlsh v3.4s, v29.4s, v9.s[2]	sqrdmlsh v3.4s, v29.4s, v9.s[2]
+a64-advsimd-multiply-vector-indexed	a3fb996f	sqrdmlsh v3.4s, v29.4s, v25.s[2]	sqrdmlsh v3.4s, v29.4s, v25.s[2]
+a64-advsimd-multiply-vector-indexed	a3fba96f	sqrdmlsh v3.4s, v29.4s, v9.s[3]	sqrdmlsh v3.4s, v29.4s, v9.s[3]
+a64-advsimd-multiply-vector-indexed	a3fbb96f	sqrdmlsh v3.4s, v29.4s, v25.s[3]	sqrdmlsh v3.4s, v29.4s, v25.s[3]
+a64-advsimd-multiply-vector-indexed	a383c96f	.inst 0x6fc983a3: Q=1 U=1 size=3 op=8 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a383d96f	.inst 0x6fd983a3: Q=1 U=1 size=3 op=8 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a383e96f	.inst 0x6fe983a3: Q=1 U=1 size=3 op=8 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a383f96f	.inst 0x6ff983a3: Q=1 U=1 size=3 op=8 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a38bc96f	.inst 0x6fc98ba3: Q=1 U=1 size=3 op=8 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a38bd96f	.inst 0x6fd98ba3: Q=1 U=1 size=3 op=8 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a38be96f	.inst 0x6fe98ba3: Q=1 U=1 size=3 op=8 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a38bf96f	.inst 0x6ff98ba3: Q=1 U=1 size=3 op=8 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a393c96f	fmulx v3.2d, v29.2d, v9.d[0]	fmulx v3.2d, v29.2d, v9.d[0]
+a64-advsimd-multiply-vector-indexed	a393d96f	fmulx v3.2d, v29.2d, v25.d[0]	fmulx v3.2d, v29.2d, v25.d[0]
+a64-advsimd-multiply-vector-indexed	a39bc96f	fmulx v3.2d, v29.2d, v9.d[1]	fmulx v3.2d, v29.2d, v9.d[1]
+a64-advsimd-multiply-vector-indexed	a39bd96f	fmulx v3.2d, v29.2d, v25.d[1]	fmulx v3.2d, v29.2d, v25.d[1]
+a64-advsimd-multiply-vector-indexed	a3c3c96f	.inst 0x6fc9c3a3: Q=1 U=1 size=3 op=12 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a3c3d96f	.inst 0x6fd9c3a3: Q=1 U=1 size=3 op=12 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a3c3e96f	.inst 0x6fe9c3a3: Q=1 U=1 size=3 op=12 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a3c3f96f	.inst 0x6ff9c3a3: Q=1 U=1 size=3 op=12 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a3cbc96f	.inst 0x6fc9cba3: Q=1 U=1 size=3 op=12 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a3cbd96f	.inst 0x6fd9cba3: Q=1 U=1 size=3 op=12 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-vector-indexed	a3cbe96f	.inst 0x6fe9cba3: Q=1 U=1 size=3 op=12 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-vector-indexed	a3cbf96f	.inst 0x6ff9cba3: Q=1 U=1 size=3 op=12 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-scalar-three-different	a393695e	sqdmlal s3, h29, h9	sqdmlal s3, h29, h9
+a64-advsimd-multiply-scalar-three-different	a3b3695e	sqdmlsl s3, h29, h9	sqdmlsl s3, h29, h9
+a64-advsimd-multiply-scalar-three-different	a3d3695e	sqdmull s3, h29, h9	sqdmull s3, h29, h9
+a64-advsimd-multiply-scalar-three-different	a393a95e	sqdmlal d3, s29, s9	sqdmlal d3, s29, s9
+a64-advsimd-multiply-scalar-three-different	a3b3a95e	sqdmlsl d3, s29, s9	sqdmlsl d3, s29, s9
+a64-advsimd-multiply-scalar-three-different	a3d3a95e	sqdmull d3, s29, s9	sqdmull d3, s29, s9
+a64-advsimd-multiply-scalar-indexed	a313095f	fmla h3, h29, v9.h[0]	fmla h3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a313195f	fmla h3, h29, v9.h[1]	fmla h3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a313295f	fmla h3, h29, v9.h[2]	fmla h3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a313395f	fmla h3, h29, v9.h[3]	fmla h3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a31b095f	fmla h3, h29, v9.h[4]	fmla h3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a31b195f	fmla h3, h29, v9.h[5]	fmla h3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a31b295f	fmla h3, h29, v9.h[6]	fmla h3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a31b395f	fmla h3, h29, v9.h[7]	fmla h3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a353095f	fmls h3, h29, v9.h[0]	fmls h3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a353195f	fmls h3, h29, v9.h[1]	fmls h3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a353295f	fmls h3, h29, v9.h[2]	fmls h3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a353395f	fmls h3, h29, v9.h[3]	fmls h3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a35b095f	fmls h3, h29, v9.h[4]	fmls h3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a35b195f	fmls h3, h29, v9.h[5]	fmls h3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a35b295f	fmls h3, h29, v9.h[6]	fmls h3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a35b395f	fmls h3, h29, v9.h[7]	fmls h3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a393095f	fmul h3, h29, v9.h[0]	fmul h3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a393195f	fmul h3, h29, v9.h[1]	fmul h3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a393295f	fmul h3, h29, v9.h[2]	fmul h3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a393395f	fmul h3, h29, v9.h[3]	fmul h3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a39b095f	fmul h3, h29, v9.h[4]	fmul h3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a39b195f	fmul h3, h29, v9.h[5]	fmul h3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a39b295f	fmul h3, h29, v9.h[6]	fmul h3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a39b395f	fmul h3, h29, v9.h[7]	fmul h3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a3c3095f	.inst 0x5f09c3a3: Q=1 U=0 size=0 op=12 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3c3195f	.inst 0x5f19c3a3: Q=1 U=0 size=0 op=12 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3cb095f	.inst 0x5f09cba3: Q=1 U=0 size=0 op=12 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3cb195f	.inst 0x5f19cba3: Q=1 U=0 size=0 op=12 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3d3095f	.inst 0x5f09d3a3: Q=1 U=0 size=0 op=13 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3d3195f	.inst 0x5f19d3a3: Q=1 U=0 size=0 op=13 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3db095f	.inst 0x5f09dba3: Q=1 U=0 size=0 op=13 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3db195f	.inst 0x5f19dba3: Q=1 U=0 size=0 op=13 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a333495f	sqdmlal s3, h29, v9.h[0]	sqdmlal s3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a333595f	sqdmlal s3, h29, v9.h[1]	sqdmlal s3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a333695f	sqdmlal s3, h29, v9.h[2]	sqdmlal s3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a333795f	sqdmlal s3, h29, v9.h[3]	sqdmlal s3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a33b495f	sqdmlal s3, h29, v9.h[4]	sqdmlal s3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a33b595f	sqdmlal s3, h29, v9.h[5]	sqdmlal s3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a33b695f	sqdmlal s3, h29, v9.h[6]	sqdmlal s3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a33b795f	sqdmlal s3, h29, v9.h[7]	sqdmlal s3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a373495f	sqdmlsl s3, h29, v9.h[0]	sqdmlsl s3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a373595f	sqdmlsl s3, h29, v9.h[1]	sqdmlsl s3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a373695f	sqdmlsl s3, h29, v9.h[2]	sqdmlsl s3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a373795f	sqdmlsl s3, h29, v9.h[3]	sqdmlsl s3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a37b495f	sqdmlsl s3, h29, v9.h[4]	sqdmlsl s3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a37b595f	sqdmlsl s3, h29, v9.h[5]	sqdmlsl s3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a37b695f	sqdmlsl s3, h29, v9.h[6]	sqdmlsl s3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a37b795f	sqdmlsl s3, h29, v9.h[7]	sqdmlsl s3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a3b3495f	sqdmull s3, h29, v9.h[0]	sqdmull s3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a3b3595f	sqdmull s3, h29, v9.h[1]	sqdmull s3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a3b3695f	sqdmull s3, h29, v9.h[2]	sqdmull s3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a3b3795f	sqdmull s3, h29, v9.h[3]	sqdmull s3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a3bb495f	sqdmull s3, h29, v9.h[4]	sqdmull s3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a3bb595f	sqdmull s3, h29, v9.h[5]	sqdmull s3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a3bb695f	sqdmull s3, h29, v9.h[6]	sqdmull s3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a3bb795f	sqdmull s3, h29, v9.h[7]	sqdmull s3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a3c3495f	sqdmulh h3, h29, v9.h[0]	sqdmulh h3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a3c3595f	sqdmulh h3, h29, v9.h[1]	sqdmulh h3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a3c3695f	sqdmulh h3, h29, v9.h[2]	sqdmulh h3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a3c3795f	sqdmulh h3, h29, v9.h[3]	sqdmulh h3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a3cb495f	sqdmulh h3, h29, v9.h[4]	sqdmulh h3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a3cb595f	sqdmulh h3, h29, v9.h[5]	sqdmulh h3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a3cb695f	sqdmulh h3, h29, v9.h[6]	sqdmulh h3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a3cb795f	sqdmulh h3, h29, v9.h[7]	sqdmulh h3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a3d3495f	sqrdmulh h3, h29, v9.h[0]	sqrdmulh h3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a3d3595f	sqrdmulh h3, h29, v9.h[1]	sqrdmulh h3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a3d3695f	sqrdmulh h3, h29, v9.h[2]	sqrdmulh h3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a3d3795f	sqrdmulh h3, h29, v9.h[3]	sqrdmulh h3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a3db495f	sqrdmulh h3, h29, v9.h[4]	sqrdmulh h3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a3db595f	sqrdmulh h3, h29, v9.h[5]	sqrdmulh h3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a3db695f	sqrdmulh h3, h29, v9.h[6]	sqrdmulh h3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a3db795f	sqrdmulh h3, h29, v9.h[7]	sqrdmulh h3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a3f3495f	.inst 0x5f49f3a3: Q=1 U=0 size=1 op=15 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3595f	.inst 0x5f59f3a3: Q=1 U=0 size=1 op=15 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3695f	.inst 0x5f69f3a3: Q=1 U=0 size=1 op=15 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3795f	.inst 0x5f79f3a3: Q=1 U=0 size=1 op=15 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3fb495f	.inst 0x5f49fba3: Q=1 U=0 size=1 op=15 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3fb595f	.inst 0x5f59fba3: Q=1 U=0 size=1 op=15 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3fb695f	.inst 0x5f69fba3: Q=1 U=0 size=1 op=15 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3fb795f	.inst 0x5f79fba3: Q=1 U=0 size=1 op=15 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a313895f	fmla s3, s29, v9.s[0]	fmla s3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a313995f	fmla s3, s29, v25.s[0]	fmla s3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a313a95f	fmla s3, s29, v9.s[1]	fmla s3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a313b95f	fmla s3, s29, v25.s[1]	fmla s3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a31b895f	fmla s3, s29, v9.s[2]	fmla s3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a31b995f	fmla s3, s29, v25.s[2]	fmla s3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a31ba95f	fmla s3, s29, v9.s[3]	fmla s3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a31bb95f	fmla s3, s29, v25.s[3]	fmla s3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a333895f	sqdmlal d3, s29, v9.s[0]	sqdmlal d3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a333995f	sqdmlal d3, s29, v25.s[0]	sqdmlal d3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a333a95f	sqdmlal d3, s29, v9.s[1]	sqdmlal d3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a333b95f	sqdmlal d3, s29, v25.s[1]	sqdmlal d3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a33b895f	sqdmlal d3, s29, v9.s[2]	sqdmlal d3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a33b995f	sqdmlal d3, s29, v25.s[2]	sqdmlal d3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a33ba95f	sqdmlal d3, s29, v9.s[3]	sqdmlal d3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a33bb95f	sqdmlal d3, s29, v25.s[3]	sqdmlal d3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a353895f	fmls s3, s29, v9.s[0]	fmls s3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a353995f	fmls s3, s29, v25.s[0]	fmls s3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a353a95f	fmls s3, s29, v9.s[1]	fmls s3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a353b95f	fmls s3, s29, v25.s[1]	fmls s3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a35b895f	fmls s3, s29, v9.s[2]	fmls s3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a35b995f	fmls s3, s29, v25.s[2]	fmls s3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a35ba95f	fmls s3, s29, v9.s[3]	fmls s3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a35bb95f	fmls s3, s29, v25.s[3]	fmls s3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a373895f	sqdmlsl d3, s29, v9.s[0]	sqdmlsl d3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a373995f	sqdmlsl d3, s29, v25.s[0]	sqdmlsl d3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a373a95f	sqdmlsl d3, s29, v9.s[1]	sqdmlsl d3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a373b95f	sqdmlsl d3, s29, v25.s[1]	sqdmlsl d3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a37b895f	sqdmlsl d3, s29, v9.s[2]	sqdmlsl d3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a37b995f	sqdmlsl d3, s29, v25.s[2]	sqdmlsl d3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a37ba95f	sqdmlsl d3, s29, v9.s[3]	sqdmlsl d3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a37bb95f	sqdmlsl d3, s29, v25.s[3]	sqdmlsl d3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a393895f	fmul s3, s29, v9.s[0]	fmul s3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a393995f	fmul s3, s29, v25.s[0]	fmul s3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a393a95f	fmul s3, s29, v9.s[1]	fmul s3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a393b95f	fmul s3, s29, v25.s[1]	fmul s3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a39b895f	fmul s3, s29, v9.s[2]	fmul s3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a39b995f	fmul s3, s29, v25.s[2]	fmul s3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a39ba95f	fmul s3, s29, v9.s[3]	fmul s3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a39bb95f	fmul s3, s29, v25.s[3]	fmul s3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a3b3895f	sqdmull d3, s29, v9.s[0]	sqdmull d3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a3b3995f	sqdmull d3, s29, v25.s[0]	sqdmull d3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a3b3a95f	sqdmull d3, s29, v9.s[1]	sqdmull d3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a3b3b95f	sqdmull d3, s29, v25.s[1]	sqdmull d3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a3bb895f	sqdmull d3, s29, v9.s[2]	sqdmull d3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a3bb995f	sqdmull d3, s29, v25.s[2]	sqdmull d3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a3bba95f	sqdmull d3, s29, v9.s[3]	sqdmull d3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a3bbb95f	sqdmull d3, s29, v25.s[3]	sqdmull d3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a3c3895f	sqdmulh s3, s29, v9.s[0]	sqdmulh s3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a3c3995f	sqdmulh s3, s29, v25.s[0]	sqdmulh s3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a3c3a95f	sqdmulh s3, s29, v9.s[1]	sqdmulh s3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a3c3b95f	sqdmulh s3, s29, v25.s[1]	sqdmulh s3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a3cb895f	sqdmulh s3, s29, v9.s[2]	sqdmulh s3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a3cb995f	sqdmulh s3, s29, v25.s[2]	sqdmulh s3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a3cba95f	sqdmulh s3, s29, v9.s[3]	sqdmulh s3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a3cbb95f	sqdmulh s3, s29, v25.s[3]	sqdmulh s3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a3d3895f	sqrdmulh s3, s29, v9.s[0]	sqrdmulh s3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a3d3995f	sqrdmulh s3, s29, v25.s[0]	sqrdmulh s3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a3d3a95f	sqrdmulh s3, s29, v9.s[1]	sqrdmulh s3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a3d3b95f	sqrdmulh s3, s29, v25.s[1]	sqrdmulh s3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a3db895f	sqrdmulh s3, s29, v9.s[2]	sqrdmulh s3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a3db995f	sqrdmulh s3, s29, v25.s[2]	sqrdmulh s3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a3dba95f	sqrdmulh s3, s29, v9.s[3]	sqrdmulh s3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a3dbb95f	sqrdmulh s3, s29, v25.s[3]	sqrdmulh s3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a3f3895f	.inst 0x5f89f3a3: Q=1 U=0 size=2 op=15 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3995f	.inst 0x5f99f3a3: Q=1 U=0 size=2 op=15 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3a95f	.inst 0x5fa9f3a3: Q=1 U=0 size=2 op=15 H=0 L=1 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3b95f	.inst 0x5fb9f3a3: Q=1 U=0 size=2 op=15 H=0 L=1 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3fb895f	.inst 0x5f89fba3: Q=1 U=0 size=2 op=15 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3fb995f	.inst 0x5f99fba3: Q=1 U=0 size=2 op=15 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3fba95f	.inst 0x5fa9fba3: Q=1 U=0 size=2 op=15 H=1 L=1 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3fbb95f	.inst 0x5fb9fba3: Q=1 U=0 size=2 op=15 H=1 L=1 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a313c95f	fmla d3, d29, v9.d[0]	fmla d3, d29, v9.d[0]
+a64-advsimd-multiply-scalar-indexed	a313d95f	fmla d3, d29, v25.d[0]	fmla d3, d29, v25.d[0]
+a64-advsimd-multiply-scalar-indexed	a31bc95f	fmla d3, d29, v9.d[1]	fmla d3, d29, v9.d[1]
+a64-advsimd-multiply-scalar-indexed	a31bd95f	fmla d3, d29, v25.d[1]	fmla d3, d29, v25.d[1]
+a64-advsimd-multiply-scalar-indexed	a353c95f	fmls d3, d29, v9.d[0]	fmls d3, d29, v9.d[0]
+a64-advsimd-multiply-scalar-indexed	a353d95f	fmls d3, d29, v25.d[0]	fmls d3, d29, v25.d[0]
+a64-advsimd-multiply-scalar-indexed	a35bc95f	fmls d3, d29, v9.d[1]	fmls d3, d29, v9.d[1]
+a64-advsimd-multiply-scalar-indexed	a35bd95f	fmls d3, d29, v25.d[1]	fmls d3, d29, v25.d[1]
+a64-advsimd-multiply-scalar-indexed	a393c95f	fmul d3, d29, v9.d[0]	fmul d3, d29, v9.d[0]
+a64-advsimd-multiply-scalar-indexed	a393d95f	fmul d3, d29, v25.d[0]	fmul d3, d29, v25.d[0]
+a64-advsimd-multiply-scalar-indexed	a39bc95f	fmul d3, d29, v9.d[1]	fmul d3, d29, v9.d[1]
+a64-advsimd-multiply-scalar-indexed	a39bd95f	fmul d3, d29, v25.d[1]	fmul d3, d29, v25.d[1]
+a64-advsimd-multiply-scalar-indexed	a3c3c95f	.inst 0x5fc9c3a3: Q=1 U=0 size=3 op=12 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3c3d95f	.inst 0x5fd9c3a3: Q=1 U=0 size=3 op=12 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3cbc95f	.inst 0x5fc9cba3: Q=1 U=0 size=3 op=12 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3cbd95f	.inst 0x5fd9cba3: Q=1 U=0 size=3 op=12 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3d3c95f	.inst 0x5fc9d3a3: Q=1 U=0 size=3 op=13 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3d3d95f	.inst 0x5fd9d3a3: Q=1 U=0 size=3 op=13 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3dbc95f	.inst 0x5fc9dba3: Q=1 U=0 size=3 op=13 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3dbd95f	.inst 0x5fd9dba3: Q=1 U=0 size=3 op=13 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a393097f	fmulx h3, h29, v9.h[0]	fmulx h3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a393197f	fmulx h3, h29, v9.h[1]	fmulx h3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a393297f	fmulx h3, h29, v9.h[2]	fmulx h3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a393397f	fmulx h3, h29, v9.h[3]	fmulx h3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a39b097f	fmulx h3, h29, v9.h[4]	fmulx h3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a39b197f	fmulx h3, h29, v9.h[5]	fmulx h3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a39b297f	fmulx h3, h29, v9.h[6]	fmulx h3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a39b397f	fmulx h3, h29, v9.h[7]	fmulx h3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a3d3097f	.inst 0x7f09d3a3: Q=1 U=1 size=0 op=13 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3d3197f	.inst 0x7f19d3a3: Q=1 U=1 size=0 op=13 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3db097f	.inst 0x7f09dba3: Q=1 U=1 size=0 op=13 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3db197f	.inst 0x7f19dba3: Q=1 U=1 size=0 op=13 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3097f	.inst 0x7f09f3a3: Q=1 U=1 size=0 op=15 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3197f	.inst 0x7f19f3a3: Q=1 U=1 size=0 op=15 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3fb097f	.inst 0x7f09fba3: Q=1 U=1 size=0 op=15 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3fb197f	.inst 0x7f19fba3: Q=1 U=1 size=0 op=15 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3d3497f	sqrdmlah h3, h29, v9.h[0]	sqrdmlah h3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a3d3597f	sqrdmlah h3, h29, v9.h[1]	sqrdmlah h3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a3d3697f	sqrdmlah h3, h29, v9.h[2]	sqrdmlah h3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a3d3797f	sqrdmlah h3, h29, v9.h[3]	sqrdmlah h3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a3db497f	sqrdmlah h3, h29, v9.h[4]	sqrdmlah h3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a3db597f	sqrdmlah h3, h29, v9.h[5]	sqrdmlah h3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a3db697f	sqrdmlah h3, h29, v9.h[6]	sqrdmlah h3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a3db797f	sqrdmlah h3, h29, v9.h[7]	sqrdmlah h3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a3f3497f	sqrdmlsh h3, h29, v9.h[0]	sqrdmlsh h3, h29, v9.h[0]
+a64-advsimd-multiply-scalar-indexed	a3f3597f	sqrdmlsh h3, h29, v9.h[1]	sqrdmlsh h3, h29, v9.h[1]
+a64-advsimd-multiply-scalar-indexed	a3f3697f	sqrdmlsh h3, h29, v9.h[2]	sqrdmlsh h3, h29, v9.h[2]
+a64-advsimd-multiply-scalar-indexed	a3f3797f	sqrdmlsh h3, h29, v9.h[3]	sqrdmlsh h3, h29, v9.h[3]
+a64-advsimd-multiply-scalar-indexed	a3fb497f	sqrdmlsh h3, h29, v9.h[4]	sqrdmlsh h3, h29, v9.h[4]
+a64-advsimd-multiply-scalar-indexed	a3fb597f	sqrdmlsh h3, h29, v9.h[5]	sqrdmlsh h3, h29, v9.h[5]
+a64-advsimd-multiply-scalar-indexed	a3fb697f	sqrdmlsh h3, h29, v9.h[6]	sqrdmlsh h3, h29, v9.h[6]
+a64-advsimd-multiply-scalar-indexed	a3fb797f	sqrdmlsh h3, h29, v9.h[7]	sqrdmlsh h3, h29, v9.h[7]
+a64-advsimd-multiply-scalar-indexed	a393897f	fmulx s3, s29, v9.s[0]	fmulx s3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a393997f	fmulx s3, s29, v25.s[0]	fmulx s3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a393a97f	fmulx s3, s29, v9.s[1]	fmulx s3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a393b97f	fmulx s3, s29, v25.s[1]	fmulx s3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a39b897f	fmulx s3, s29, v9.s[2]	fmulx s3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a39b997f	fmulx s3, s29, v25.s[2]	fmulx s3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a39ba97f	fmulx s3, s29, v9.s[3]	fmulx s3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a39bb97f	fmulx s3, s29, v25.s[3]	fmulx s3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a3d3897f	sqrdmlah s3, s29, v9.s[0]	sqrdmlah s3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a3d3997f	sqrdmlah s3, s29, v25.s[0]	sqrdmlah s3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a3d3a97f	sqrdmlah s3, s29, v9.s[1]	sqrdmlah s3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a3d3b97f	sqrdmlah s3, s29, v25.s[1]	sqrdmlah s3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a3db897f	sqrdmlah s3, s29, v9.s[2]	sqrdmlah s3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a3db997f	sqrdmlah s3, s29, v25.s[2]	sqrdmlah s3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a3dba97f	sqrdmlah s3, s29, v9.s[3]	sqrdmlah s3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a3dbb97f	sqrdmlah s3, s29, v25.s[3]	sqrdmlah s3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a3f3897f	sqrdmlsh s3, s29, v9.s[0]	sqrdmlsh s3, s29, v9.s[0]
+a64-advsimd-multiply-scalar-indexed	a3f3997f	sqrdmlsh s3, s29, v25.s[0]	sqrdmlsh s3, s29, v25.s[0]
+a64-advsimd-multiply-scalar-indexed	a3f3a97f	sqrdmlsh s3, s29, v9.s[1]	sqrdmlsh s3, s29, v9.s[1]
+a64-advsimd-multiply-scalar-indexed	a3f3b97f	sqrdmlsh s3, s29, v25.s[1]	sqrdmlsh s3, s29, v25.s[1]
+a64-advsimd-multiply-scalar-indexed	a3fb897f	sqrdmlsh s3, s29, v9.s[2]	sqrdmlsh s3, s29, v9.s[2]
+a64-advsimd-multiply-scalar-indexed	a3fb997f	sqrdmlsh s3, s29, v25.s[2]	sqrdmlsh s3, s29, v25.s[2]
+a64-advsimd-multiply-scalar-indexed	a3fba97f	sqrdmlsh s3, s29, v9.s[3]	sqrdmlsh s3, s29, v9.s[3]
+a64-advsimd-multiply-scalar-indexed	a3fbb97f	sqrdmlsh s3, s29, v25.s[3]	sqrdmlsh s3, s29, v25.s[3]
+a64-advsimd-multiply-scalar-indexed	a393c97f	fmulx d3, d29, v9.d[0]	fmulx d3, d29, v9.d[0]
+a64-advsimd-multiply-scalar-indexed	a393d97f	fmulx d3, d29, v25.d[0]	fmulx d3, d29, v25.d[0]
+a64-advsimd-multiply-scalar-indexed	a39bc97f	fmulx d3, d29, v9.d[1]	fmulx d3, d29, v9.d[1]
+a64-advsimd-multiply-scalar-indexed	a39bd97f	fmulx d3, d29, v25.d[1]	fmulx d3, d29, v25.d[1]
+a64-advsimd-multiply-scalar-indexed	a3d3c97f	.inst 0x7fc9d3a3: Q=1 U=1 size=3 op=13 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3d3d97f	.inst 0x7fd9d3a3: Q=1 U=1 size=3 op=13 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3dbc97f	.inst 0x7fc9dba3: Q=1 U=1 size=3 op=13 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3dbd97f	.inst 0x7fd9dba3: Q=1 U=1 size=3 op=13 H=1 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3c97f	.inst 0x7fc9f3a3: Q=1 U=1 size=3 op=15 H=0 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3f3d97f	.inst 0x7fd9f3a3: Q=1 U=1 size=3 op=15 H=0 L=0 M=1	invalid
+a64-advsimd-multiply-scalar-indexed	a3fbc97f	.inst 0x7fc9fba3: Q=1 U=1 size=3 op=15 H=1 L=0 M=0	invalid
+a64-advsimd-multiply-scalar-indexed	a3fbd97f	.inst 0x7fd9fba3: Q=1 U=1 size=3 op=15 H=1 L=0 M=1	invalid

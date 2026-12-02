@@ -9,11 +9,24 @@ use super::{
 };
 use crate::formats::{Endian, VirtualAddress};
 
+mod a64_advsimd;
+mod a64_crypto;
+mod a64_encoding;
 mod a64_extensions;
+mod a64_lsui_atomic;
+mod a64_mte;
 mod a64_ordered_memory;
+mod a64_pair;
+mod a64_scalar;
 mod a64_sme;
+mod a64_sve2_integer;
+mod a64_sve_compare;
+mod a64_sve_float;
 mod a64_sve_indexed;
 mod a64_sve_memory;
+mod a64_sve_permute;
+mod a64_sve_predicate;
+mod a64_system;
 mod arm_crc;
 mod arm_neon;
 mod armv6_media;
@@ -108,6 +121,15 @@ pub(crate) fn decode_reference_candidate(
     )
 }
 
+pub(crate) fn thumb_encoded_width(first: u16, revision: Option<ArmRevision>) -> usize {
+    let prefix = first >> 11;
+    let wide = match revision {
+        Some(ArmRevision::V6) => prefix == 0b11110, // First halfword of classic BL or BLX.
+        _ => prefix >= 0b11101,
+    };
+    if wide { 4 } else { 2 }
+}
+
 fn decode_arm_inner(
     bytes: &[u8],
     address: VirtualAddress,
@@ -153,13 +175,29 @@ fn decode_arm_inner(
         return instruction(bytes, address, text, status, None);
     }
     let thumb = mode == DecodeMode::Thumb;
+    // The IT condition and mask are checked even at a detached byte offset.
+    if thumb
+        && let [it, 0xbf, ..] = input
+        && it & 0x0f != 0
+    {
+        let condition = it >> 4;
+        if condition == 15 || (condition == 14 && (it & 0x0f).count_ones() != 1) {
+            return instruction(
+                &bytes[..2],
+                address,
+                "invalid Thumb IT condition or mask".to_owned(),
+                DecodeStatus::InvalidEncoding,
+                None,
+            );
+        }
+    }
     // Thumb-2 reserves whole 32-bit slots even when the backend cannot decode
     // them. Thumb-1 has different rules for these first halfwords.
     let thumb2_prefix = thumb
         && revision != Some(ArmRevision::V6)
-        && input
-            .get(1)
-            .is_some_and(|byte| matches!(byte >> 3, 0x1d..=0x1f));
+        && input.first_chunk().is_some_and(|&halfword| {
+            thumb_encoded_width(u16::from_le_bytes(halfword), revision) == 4
+        });
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
@@ -520,13 +558,8 @@ fn apply_thumb_it(
 
     let active = state.filter(|state| state.active());
     if decoded.opcode == Opcode::IT {
-        let first = first_byte >> 4;
-        let mask = first_byte & 0x0f;
         if active.is_some() {
             return Err("nested Thumb IT instruction");
-        }
-        if mask == 0 || first == 0x0f || (first == 0x0e && mask.count_ones() != 1) {
-            return Err("invalid Thumb IT condition or mask");
         }
         *state = Some(ThumbItState(first_byte));
         return Ok(());
@@ -573,17 +606,32 @@ fn decode_aarch64_inner(
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
     let word = u32::from_le_bytes(encoding);
-    if let Some(reason) = a64_simd_structure_encoding_problem(word) {
+    if let Some(reason) = a64_encoding::problem(word)
+        .or_else(|| a64_advsimd::problem(word))
+        .or_else(|| a64_simd_structure_encoding_problem(word))
+    {
         return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
-    if let Some(supplement) = a64_ordered_memory::decode(word, render_text) {
+    if let Some(supplement) = a64_ordered_memory::decode(word, render_text)
+        .or_else(|| a64_lsui_atomic::decode(word, render_text))
+        .or_else(|| a64_sve_compare::decode(word, render_text))
+        .or_else(|| a64_sve_float::decode(word, render_text))
+    {
         let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),
             Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
         };
         return instruction(bytes, address, text, status, None);
     }
-    if render_text && let Some(text) = a64_extensions::decode(word) {
+    if let Some(text) = a64_mte::decode(word, render_text) {
+        return instruction(bytes, address, text, DecodeStatus::Decoded, None);
+    }
+    if let Some(text) = a64_system::decode(word, render_text)
+        .or_else(|| a64_scalar::decode(word, render_text))
+        .or_else(|| a64_pair::decode_unprivileged(word, render_text))
+        .or_else(|| a64_advsimd::decode(word, render_text))
+        .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
+    {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     let mut reader = U8Reader::new(bytes);
@@ -602,6 +650,12 @@ fn decode_aarch64_inner(
         }
         Err(_) => return fallback(bytes, address, mode, DecodeStatus::Unknown),
     };
+
+    if decoded.opcode == a64::Opcode::Invalid
+        || !a64_crypto::valid_advsimd_encoding(word, decoded.opcode)
+    {
+        return fallback(bytes, address, mode, DecodeStatus::Unknown);
+    }
 
     let signing_address = match decoded.opcode {
         a64::Opcode::AUTIASPPC
@@ -666,7 +720,8 @@ fn decode_aarch64_inner(
     };
     let text = if render_text {
         let mut text = TextBuffer::new();
-        let _ = write!(text, "{decoded}");
+        let suffix = a64_encoding::format_operand_suffix(word, &mut decoded);
+        let _ = write!(text, "{decoded}{suffix}");
         pc_relative_text(text.finish(), target)
     } else {
         String::new()
@@ -703,6 +758,7 @@ fn decode_aarch64_inner(
             | a64::Opcode::ERET
             | a64::Opcode::ERETAA
             | a64::Opcode::ERETAB
+            | a64::Opcode::DRPS
     );
     row
 }

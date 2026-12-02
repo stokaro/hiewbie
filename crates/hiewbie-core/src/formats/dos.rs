@@ -515,6 +515,9 @@ fn read_relocations<S: ByteSource>(
         let target = (linear + 2 <= load_len)
             .then(|| reader.range(load_offset + linear, 2))
             .transpose()?;
+        if let Some(target) = target {
+            result.dos_relocation_targets.push(target.offset);
+        }
         let (status, detail) = if target.is_some() {
             (
                 StructureStatus::Interpreted,
@@ -541,6 +544,7 @@ fn read_relocations<S: ByteSource>(
             },
         )?;
     }
+    result.dos_relocation_targets.sort_unstable();
     if retained < count {
         reader.note(
             result,
@@ -548,4 +552,51 @@ fn read_relocations<S: ByteSource>(
         )?;
     }
     Ok(())
+}
+
+impl Executable {
+    pub(crate) fn dos_relocations_complete(&self) -> bool {
+        self.dos.is_some_and(|dos| {
+            self.dos_relocation_targets.len() == usize::from(dos.relocation_count)
+        })
+    }
+
+    pub(crate) fn verify_dos_relocation_span(
+        &self,
+        start: FileOffset,
+        length: usize,
+        segment_byte: Option<usize>,
+    ) -> Result<(), &'static str> {
+        let dos = self
+            .dos
+            .ok_or("far branch requires a known segment mapping")?;
+        if self.records.len() != usize::from(dos.relocation_count) {
+            return Err("DOS far branch requires a complete relocation table");
+        }
+        if !self.dos_relocations_complete() {
+            return Err("DOS relocation has no complete target word");
+        }
+
+        let start = start.get();
+        let overflow = "DOS far reference exceeds the file offset range";
+        let selector = segment_byte
+            .map(|byte| start.checked_add(byte as u64).ok_or(overflow))
+            .transpose()?;
+        let end = start.checked_add(length as u64).ok_or(overflow)?;
+        // Every indexed target is a checked two-byte write. Preserve duplicates
+        // because relocating the same selector twice does not establish a target.
+        let first = self
+            .dos_relocation_targets
+            .partition_point(|offset| offset.get() + 2 <= start);
+        let mut writes = self.dos_relocation_targets[first..]
+            .iter()
+            .map(|offset| offset.get())
+            .take_while(|&offset| offset < end);
+        match (writes.next(), selector) {
+            (None, None) => Ok(()),
+            (None, Some(_)) => Err("DOS far branch segment has no load relocation"),
+            (Some(write), Some(selector)) if write == selector && writes.next().is_none() => Ok(()),
+            _ => Err("DOS far reference has overlapping relocations"),
+        }
+    }
 }

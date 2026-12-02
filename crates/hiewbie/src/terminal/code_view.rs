@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
 use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
@@ -342,6 +344,13 @@ fn instruction_spans(
         })
         .unwrap_or(mnemonic);
     let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
+    let name = match name {
+        "pcmpestrm64" => "pcmpestrm",
+        "pcmpestri64" => "pcmpestri",
+        "vpcmpestrm64" => "vpcmpestrm",
+        "vpcmpestri64" => "vpcmpestri",
+        _ => name,
+    };
     let long_mode = mode == Some(DecodeMode::X86_64);
     if matches!(name, "rep" | "repe" | "repne")
         && let Some((operation, _)) = operands.split_once(' ')
@@ -368,7 +377,7 @@ fn instruction_spans(
     let bytes = instruction.bytes();
     let width = instruction.x86_immediate_bytes;
     // The observed scalar and vector forms display the encoded immediate width.
-    let immediate = if matches!(
+    let exact_immediate = matches!(
         name,
         "add"
             | "or"
@@ -382,19 +391,46 @@ fn instruction_spans(
             | "imul"
             | "mov"
             | "test"
-            | "vpslld"
-            | "vpsrlw"
             | "vpshufd"
             | "pclmulqdq"
             | "vpclmulqdq"
-    ) && matches!(width, 1 | 2 | 4 | 8)
-    {
+            | "pcmpestrm"
+            | "pcmpestri"
+            | "pcmpistrm"
+            | "pcmpistri"
+            | "vpcmpestrm"
+            | "vpcmpestri"
+            | "vpcmpistrm"
+            | "vpcmpistri"
+            | "pinsrb"
+            | "pinsrw"
+            | "pinsrd"
+            | "pinsrq"
+            | "insertps"
+            | "pextrb"
+            | "pextrw"
+            | "pextrd"
+            | "pextrq"
+            | "extractps"
+            | "vpinsrb"
+            | "vpinsrw"
+            | "vpinsrd"
+            | "vpinsrq"
+            | "vinsertps"
+            | "vpextrb"
+            | "vpextrw"
+            | "vpextrd"
+            | "vpextrq"
+            | "vextractps"
+    ) || is_packed_shift(name);
+    let immediate = if exact_immediate && matches!(width, 1 | 2 | 4 | 8) {
         bytes.len().checked_sub(width).map(|start| &bytes[start..])
     } else {
         None
     };
     let qualify_memory = x87_memory_size(name, &mut operands).unwrap_or_else(|| {
         long_mode
+            || name == "pop"
             || immediate.is_some()
             || !lock.is_empty()
             || (matches!(name, "jmp" | "call")
@@ -430,8 +466,10 @@ fn instruction_spans(
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),
         "jmp" if instruction.bytes().first() == Some(&0xEB) => ("jmps", operands),
-        _ => (name, operands),
+        _ => (vex_mnemonic(name, bytes), operands),
     });
+    let lane_operands = lane_operands(name, operands, mode, bytes);
+    let operands = lane_operands.as_ref();
     let mnemonic_style = if name == "retn" {
         BYTE_BODY.fg(Color::Cyan)
     } else {
@@ -470,7 +508,7 @@ fn instruction_spans(
         if let Some(AddressOperand::Literal(address)) = row.operand
             && let Some((register, _)) = operands.split_once(',')
         {
-            spans.extend(operand_spans(register, mode, 0, None, colors));
+            spans.extend(operand_spans(register, name, mode, 0, None, colors));
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 absolute_operand(address.get(), mode == Some(DecodeMode::X86_16)),
@@ -479,6 +517,7 @@ fn instruction_spans(
         } else {
             spans.extend(operand_spans(
                 operands,
+                name,
                 mode,
                 instruction.x86_displacement_bytes,
                 immediate,
@@ -621,8 +660,52 @@ fn memory_operand(source: &str, mode: Option<DecodeMode>, displacement_bytes: us
     result
 }
 
+fn is_packed_shift(mnemonic: &str) -> bool {
+    matches!(
+        mnemonic.strip_prefix('v').unwrap_or(mnemonic),
+        "psllw"
+            | "pslld"
+            | "psllq"
+            | "pslldq"
+            | "psraw"
+            | "psrad"
+            | "psrlw"
+            | "psrld"
+            | "psrlq"
+            | "psrldq"
+    )
+}
+
+fn signed_memory_address(
+    operand: &str,
+    mnemonic: &str,
+    mode: Option<DecodeMode>,
+    displacement_bytes: usize,
+) -> Option<String> {
+    let signed_address = matches!(
+        mnemonic,
+        "pcmpestrm"
+            | "pcmpestri"
+            | "pcmpistrm"
+            | "pcmpistri"
+            | "vpcmpestrm"
+            | "vpcmpestri"
+            | "vpcmpistrm"
+            | "vpcmpistri"
+            | "crc32"
+    ) || is_packed_shift(mnemonic);
+    if mode != Some(DecodeMode::X86_64) || displacement_bytes != 4 || !signed_address {
+        return None;
+    }
+    let value = u64::from_str_radix(operand.strip_prefix("0x")?, 16).ok()? as i64;
+    let value = i32::try_from(value).ok()?;
+    // The reference displays the negative address in signed form for these operands.
+    (value < 0).then(|| format!("[-{:09X}]", value.unsigned_abs()))
+}
+
 fn operand_spans(
     operands: &str,
+    mnemonic: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
     immediate: Option<&[u8]>,
@@ -631,6 +714,12 @@ fn operand_spans(
     let mut spans = Vec::new();
     let mut source = operands;
     while !source.is_empty() {
+        if let Some((memory, size)) = sized_memory_operand(source, mnemonic) {
+            if !size.is_empty() {
+                spans.push(Span::styled(size, dos_style(colors.memory)));
+            }
+            source = memory;
+        }
         let segment = ["cs:", "ds:", "es:", "fs:", "gs:", "ss:"]
             .into_iter()
             .find(|segment| source.starts_with(segment))
@@ -638,7 +727,9 @@ fn operand_spans(
         if let Some(memory) = source[segment.len()..].strip_prefix('[')
             && let Some(end) = memory.find(']')
         {
-            let address = memory_operand(&memory[..end], mode, displacement_bytes);
+            let operand = &memory[..end];
+            let address = signed_memory_address(operand, mnemonic, mode, displacement_bytes)
+                .unwrap_or_else(|| memory_operand(operand, mode, displacement_bytes));
             spans.push(Span::styled(
                 format!("{segment}{address}"),
                 dos_style(colors.memory),
@@ -689,6 +780,121 @@ fn operand_spans(
         }
     }
     spans
+}
+
+// Match the observed instruction column while keeping the architectural
+// mnemonic available to the assembly editor and headless callers.
+fn vex_mnemonic<'a>(name: &'a str, bytes: &[u8]) -> &'a str {
+    let alternate = match name {
+        "vpaddb" => "vpsubq",
+        "vpsubb" => "vpaddb",
+        "vpsubw" => "vpsubb",
+        "vpsubd" => "vpsubw",
+        "vpsubq" => "vpsubd",
+        _ => return name,
+    };
+    let lead = bytes
+        .iter()
+        .copied()
+        .find(|byte| !matches!(byte, 0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x67));
+    if matches!(lead, Some(0xc4 | 0xc5)) {
+        alternate
+    } else {
+        name
+    }
+}
+
+// These spellings are confined to the native Code view. Assembly and
+// headless callers keep the architectural register names.
+fn lane_operands<'a>(
+    mnemonic: &str,
+    operands: &'a str,
+    mode: Option<DecodeMode>,
+    bytes: &[u8],
+) -> Cow<'a, str> {
+    if mode == Some(DecodeMode::X86_32)
+        && matches!(mnemonic, "vblendvps" | "vblendvpd" | "vpblendvb")
+        && let Some(&immediate) = bytes.last()
+        && immediate >= 0x80
+        && let Some((sources, register)) = operands.rsplit_once(',')
+        && let Some(vector) = register.get(..3)
+    {
+        return Cow::Owned(format!("{sources},{vector}{}", immediate >> 4));
+    }
+    if mode != Some(DecodeMode::X86_64) {
+        return Cow::Borrowed(operands);
+    }
+    let position = match mnemonic {
+        "pextrb" | "pextrw" | "extractps" | "vpextrb" | "vpextrw" | "vextractps" => 0,
+        "vpinsrb" => 2,
+        _ => return Cow::Borrowed(operands),
+    };
+    let mut prefix = bytes
+        .iter()
+        .copied()
+        .skip_while(|byte| matches!(byte, 0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x66 | 0x67));
+    let wide = match prefix.next() {
+        Some(0xc4) => prefix.nth(1).is_some_and(|flags| flags & 0x80 != 0),
+        Some(0x48..=0x4f) => true,
+        _ => false,
+    };
+    if !wide {
+        return Cow::Borrowed(operands);
+    }
+
+    let start = if position == 0 {
+        0
+    } else {
+        let Some((end, _)) = operands.match_indices(',').nth(position - 1) else {
+            return Cow::Borrowed(operands);
+        };
+        end + 1
+    };
+    let Some((register, remainder)) = operands[start..].split_once(',') else {
+        return Cow::Borrowed(operands);
+    };
+    let Some(register) = wide_lane_register(register) else {
+        return Cow::Borrowed(operands);
+    };
+    Cow::Owned(format!("{}{register},{remainder}", &operands[..start]))
+}
+
+fn wide_lane_register(register: &str) -> Option<&str> {
+    match register {
+        "eax" => Some("rax"),
+        "ecx" => Some("rcx"),
+        "edx" => Some("rdx"),
+        "ebx" => Some("rbx"),
+        "esp" => Some("rsp"),
+        "ebp" => Some("rbp"),
+        "esi" => Some("rsi"),
+        "edi" => Some("rdi"),
+        "r8d" | "r9d" | "r10d" | "r11d" | "r12d" | "r13d" | "r14d" | "r15d" => {
+            register.strip_suffix('d')
+        }
+        _ => None,
+    }
+}
+
+fn sized_memory_operand<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'static str)> {
+    match mnemonic {
+        "vcvtpd2ps" | "vcvtpd2dq" | "vcvttpd2dq" => source
+            .strip_prefix("xmmword ptr ")
+            .or_else(|| source.strip_prefix("ymmword ptr "))
+            .map(|memory| (memory, "")),
+        "vcvtsi2ss" | "vcvtsi2sd" => [("dword ptr ", "d,"), ("qword ptr ", "q,")]
+            .into_iter()
+            .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
+        "crc32" => [
+            ("byte ptr ", "b,"),
+            ("word ptr ", "w,"),
+            ("dword ptr ", "d,"),
+            ("qword ptr ", "q,"),
+        ]
+        .into_iter()
+        .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
+        _ => None,
+    }
 }
 
 fn append_encoded_immediate(spans: &mut Vec<Span<'static>>, bytes: &[u8], colors: CodeColors) {

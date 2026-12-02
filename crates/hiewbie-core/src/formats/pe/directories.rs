@@ -106,6 +106,9 @@ pub(super) fn inspect<S: ByteSource>(
                 if index == 5 {
                     image.pointer_relocations_incomplete = true;
                 }
+                if index == 6 {
+                    image.file_inventory.incomplete = true;
+                }
                 detail.push_str("; ");
                 detail.push_str(reason);
                 (StructureStatus::Unsupported, None)
@@ -150,6 +153,9 @@ pub(super) fn inspect<S: ByteSource>(
                 if index == 5 {
                     image.pointer_relocations.clear();
                     image.pointer_relocations_incomplete = true;
+                }
+                if index == 6 {
+                    image.file_inventory.incomplete = true;
                 }
                 image.records[row].detail.push_str(&format!("; {error}"));
             }
@@ -389,7 +395,13 @@ fn debug_entries<S: ByteSource>(
                     }
                 }),
         };
+        image.file_inventory.incomplete |= mapped.is_err();
         let (_, target) = describe_target(&mut detail, mapped);
+        if rva == 0
+            && let Some(payload) = target
+        {
+            image.pe_file_metadata.push(payload);
+        }
         let status = if let Some(payload) = target
             && kind == 2
         {

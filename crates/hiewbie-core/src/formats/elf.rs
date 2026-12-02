@@ -1,6 +1,7 @@
 use super::{
-    Endian, Executable, FormatError, MAX_ELF_PROGRAM_READ_BYTES, MAX_FORMAT_ENTRIES,
-    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, VirtualAddress, image, u32_at, u64_at,
+    Endian, Executable, FileRange, FormatError, MAX_ELF_PROGRAM_READ_BYTES, MAX_FORMAT_ENTRIES,
+    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, StructureKind, StructureRecord,
+    StructureStatus, VirtualAddress, image, u32_at, u64_at,
 };
 use crate::{ByteSource, MAX_READ_BYTES};
 
@@ -36,6 +37,13 @@ pub(super) fn parse<S: ByteSource>(
         layout.endian,
         layout.bitness,
     );
+    result
+        .file_inventory
+        .claim(reader.range(0, layout.header_size));
+    result.file_inventory.claim(reader.range(
+        layout.programs.offset,
+        layout.programs.count() as u64 * layout.programs.stride as u64,
+    ));
     result.entry = (layout.entry != 0).then_some(VirtualAddress::new(layout.entry));
     let is_64 = layout.bitness == 64;
     let word_width = u64::from(layout.bitness / 8);
@@ -158,8 +166,51 @@ pub(super) fn parse<S: ByteSource>(
             multiple_dynamic_segments,
         )?);
     }
-    sections::inspect(reader, &mut result, &layout)?;
+    if let Some(error) = &layout.section_problem {
+        result.file_inventory.incomplete = true;
+        report_section_problem(
+            reader,
+            &mut result,
+            "ELF.SectionTable",
+            reader.range(if is_64 { 40 } else { 32 }, word_width)?,
+            format!("ELF section inventory unavailable: {error}"),
+        )?;
+    } else {
+        if let Some(error) = &layout.section_name_problem {
+            report_section_problem(
+                reader,
+                &mut result,
+                "ELF.SectionNameTable",
+                reader.range(layout.section_names.offset, layout.section_names.width)?,
+                format!("ELF section names unavailable: {error}"),
+            )?;
+        }
+        sections::inspect(reader, &mut result, &layout)?;
+    }
     Ok(result)
+}
+
+fn report_section_problem<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    name: &str,
+    record: FileRange,
+    detail: String,
+) -> Result<(), FormatError> {
+    sections::note(reader, image, detail.clone())?;
+    sections::push(
+        reader,
+        image,
+        StructureRecord {
+            name: name.into(),
+            kind: StructureKind::DataDirectory,
+            record,
+            target: None,
+            status: StructureStatus::Unsupported,
+            detail,
+        },
+    )?;
+    Ok(())
 }
 
 fn parse_program<S: ByteSource>(

@@ -1,0 +1,266 @@
+# LLVM MC 23.1.6, aarch64-unknown-linux-gnu, -mattr=+sve2,+sve2-bitperm,+sve2-aes
+# Family, stored bytes, assembly or reserved-field explanation, expected Decode text.
+sve2-bitwise	00382004	eor3 z0.d, z0.d, z0.d, z0.d	eor3 z0.d, z0.d, z0.d, z0.d
+sve2-bitwise	E7392204	eor3 z7.d, z7.d, z2.d, z15.d	eor3 z7.d, z7.d, z2.d, z15.d
+sve2-bitwise	BF3B3E04	eor3 z31.d, z31.d, z30.d, z29.d	eor3 z31.d, z31.d, z30.d, z29.d
+sve2-bitwise	00386004	bcax z0.d, z0.d, z0.d, z0.d	bcax z0.d, z0.d, z0.d, z0.d
+sve2-bitwise	E7396204	bcax z7.d, z7.d, z2.d, z15.d	bcax z7.d, z7.d, z2.d, z15.d
+sve2-bitwise	BF3B7E04	bcax z31.d, z31.d, z30.d, z29.d	bcax z31.d, z31.d, z30.d, z29.d
+sve2-bitwise	003C2004	bsl z0.d, z0.d, z0.d, z0.d	bsl z0.d, z0.d, z0.d, z0.d
+sve2-bitwise	E73D2204	bsl z7.d, z7.d, z2.d, z15.d	bsl z7.d, z7.d, z2.d, z15.d
+sve2-bitwise	BF3F3E04	bsl z31.d, z31.d, z30.d, z29.d	bsl z31.d, z31.d, z30.d, z29.d
+sve2-bitwise	003C6004	bsl1n z0.d, z0.d, z0.d, z0.d	bsl1n z0.d, z0.d, z0.d, z0.d
+sve2-bitwise	E73D6204	bsl1n z7.d, z7.d, z2.d, z15.d	bsl1n z7.d, z7.d, z2.d, z15.d
+sve2-bitwise	BF3F7E04	bsl1n z31.d, z31.d, z30.d, z29.d	bsl1n z31.d, z31.d, z30.d, z29.d
+sve2-bitwise	003CA004	bsl2n z0.d, z0.d, z0.d, z0.d	bsl2n z0.d, z0.d, z0.d, z0.d
+sve2-bitwise	E73DA204	bsl2n z7.d, z7.d, z2.d, z15.d	bsl2n z7.d, z7.d, z2.d, z15.d
+sve2-bitwise	BF3FBE04	bsl2n z31.d, z31.d, z30.d, z29.d	bsl2n z31.d, z31.d, z30.d, z29.d
+sve2-bitwise	003CE004	nbsl z0.d, z0.d, z0.d, z0.d	nbsl z0.d, z0.d, z0.d, z0.d
+sve2-bitwise	E73DE204	nbsl z7.d, z7.d, z2.d, z15.d	nbsl z7.d, z7.d, z2.d, z15.d
+sve2-bitwise	BF3FFE04	nbsl z31.d, z31.d, z30.d, z29.d	nbsl z31.d, z31.d, z30.d, z29.d
+sve2-bitwise	1F342F04	xar z31.b, z31.b, z0.b, #1	xar z31.b, z31.b, z0.b, #1
+sve2-bitwise	E7362E04	xar z7.b, z7.b, z23.b, #2	xar z7.b, z7.b, z23.b, #2
+sve2-bitwise	E7362D04	xar z7.b, z7.b, z23.b, #3	xar z7.b, z7.b, z23.b, #3
+sve2-bitwise	E7362C04	xar z7.b, z7.b, z23.b, #4	xar z7.b, z7.b, z23.b, #4
+sve2-bitwise	E7362B04	xar z7.b, z7.b, z23.b, #5	xar z7.b, z7.b, z23.b, #5
+sve2-bitwise	E7362A04	xar z7.b, z7.b, z23.b, #6	xar z7.b, z7.b, z23.b, #6
+sve2-bitwise	E7362904	xar z7.b, z7.b, z23.b, #7	xar z7.b, z7.b, z23.b, #7
+sve2-bitwise	E0372804	xar z0.b, z0.b, z31.b, #8	xar z0.b, z0.b, z31.b, #8
+sve2-bitwise	1F343F04	xar z31.h, z31.h, z0.h, #1	xar z31.h, z31.h, z0.h, #1
+sve2-bitwise	E7363E04	xar z7.h, z7.h, z23.h, #2	xar z7.h, z7.h, z23.h, #2
+sve2-bitwise	E7363D04	xar z7.h, z7.h, z23.h, #3	xar z7.h, z7.h, z23.h, #3
+sve2-bitwise	E7363C04	xar z7.h, z7.h, z23.h, #4	xar z7.h, z7.h, z23.h, #4
+sve2-bitwise	E7363B04	xar z7.h, z7.h, z23.h, #5	xar z7.h, z7.h, z23.h, #5
+sve2-bitwise	E7363A04	xar z7.h, z7.h, z23.h, #6	xar z7.h, z7.h, z23.h, #6
+sve2-bitwise	E7363904	xar z7.h, z7.h, z23.h, #7	xar z7.h, z7.h, z23.h, #7
+sve2-bitwise	E7363804	xar z7.h, z7.h, z23.h, #8	xar z7.h, z7.h, z23.h, #8
+sve2-bitwise	E7363704	xar z7.h, z7.h, z23.h, #9	xar z7.h, z7.h, z23.h, #9
+sve2-bitwise	E7363604	xar z7.h, z7.h, z23.h, #10	xar z7.h, z7.h, z23.h, #10
+sve2-bitwise	E7363504	xar z7.h, z7.h, z23.h, #11	xar z7.h, z7.h, z23.h, #11
+sve2-bitwise	E7363404	xar z7.h, z7.h, z23.h, #12	xar z7.h, z7.h, z23.h, #12
+sve2-bitwise	E7363304	xar z7.h, z7.h, z23.h, #13	xar z7.h, z7.h, z23.h, #13
+sve2-bitwise	E7363204	xar z7.h, z7.h, z23.h, #14	xar z7.h, z7.h, z23.h, #14
+sve2-bitwise	E7363104	xar z7.h, z7.h, z23.h, #15	xar z7.h, z7.h, z23.h, #15
+sve2-bitwise	E0373004	xar z0.h, z0.h, z31.h, #16	xar z0.h, z0.h, z31.h, #16
+sve2-bitwise	1F347F04	xar z31.s, z31.s, z0.s, #1	xar z31.s, z31.s, z0.s, #1
+sve2-bitwise	E7367E04	xar z7.s, z7.s, z23.s, #2	xar z7.s, z7.s, z23.s, #2
+sve2-bitwise	E7367D04	xar z7.s, z7.s, z23.s, #3	xar z7.s, z7.s, z23.s, #3
+sve2-bitwise	E7367C04	xar z7.s, z7.s, z23.s, #4	xar z7.s, z7.s, z23.s, #4
+sve2-bitwise	E7367B04	xar z7.s, z7.s, z23.s, #5	xar z7.s, z7.s, z23.s, #5
+sve2-bitwise	E7367A04	xar z7.s, z7.s, z23.s, #6	xar z7.s, z7.s, z23.s, #6
+sve2-bitwise	E7367904	xar z7.s, z7.s, z23.s, #7	xar z7.s, z7.s, z23.s, #7
+sve2-bitwise	E7367804	xar z7.s, z7.s, z23.s, #8	xar z7.s, z7.s, z23.s, #8
+sve2-bitwise	E7367704	xar z7.s, z7.s, z23.s, #9	xar z7.s, z7.s, z23.s, #9
+sve2-bitwise	E7367604	xar z7.s, z7.s, z23.s, #10	xar z7.s, z7.s, z23.s, #10
+sve2-bitwise	E7367504	xar z7.s, z7.s, z23.s, #11	xar z7.s, z7.s, z23.s, #11
+sve2-bitwise	E7367404	xar z7.s, z7.s, z23.s, #12	xar z7.s, z7.s, z23.s, #12
+sve2-bitwise	E7367304	xar z7.s, z7.s, z23.s, #13	xar z7.s, z7.s, z23.s, #13
+sve2-bitwise	E7367204	xar z7.s, z7.s, z23.s, #14	xar z7.s, z7.s, z23.s, #14
+sve2-bitwise	E7367104	xar z7.s, z7.s, z23.s, #15	xar z7.s, z7.s, z23.s, #15
+sve2-bitwise	E7367004	xar z7.s, z7.s, z23.s, #16	xar z7.s, z7.s, z23.s, #16
+sve2-bitwise	E7366F04	xar z7.s, z7.s, z23.s, #17	xar z7.s, z7.s, z23.s, #17
+sve2-bitwise	E7366E04	xar z7.s, z7.s, z23.s, #18	xar z7.s, z7.s, z23.s, #18
+sve2-bitwise	E7366D04	xar z7.s, z7.s, z23.s, #19	xar z7.s, z7.s, z23.s, #19
+sve2-bitwise	E7366C04	xar z7.s, z7.s, z23.s, #20	xar z7.s, z7.s, z23.s, #20
+sve2-bitwise	E7366B04	xar z7.s, z7.s, z23.s, #21	xar z7.s, z7.s, z23.s, #21
+sve2-bitwise	E7366A04	xar z7.s, z7.s, z23.s, #22	xar z7.s, z7.s, z23.s, #22
+sve2-bitwise	E7366904	xar z7.s, z7.s, z23.s, #23	xar z7.s, z7.s, z23.s, #23
+sve2-bitwise	E7366804	xar z7.s, z7.s, z23.s, #24	xar z7.s, z7.s, z23.s, #24
+sve2-bitwise	E7366704	xar z7.s, z7.s, z23.s, #25	xar z7.s, z7.s, z23.s, #25
+sve2-bitwise	E7366604	xar z7.s, z7.s, z23.s, #26	xar z7.s, z7.s, z23.s, #26
+sve2-bitwise	E7366504	xar z7.s, z7.s, z23.s, #27	xar z7.s, z7.s, z23.s, #27
+sve2-bitwise	E7366404	xar z7.s, z7.s, z23.s, #28	xar z7.s, z7.s, z23.s, #28
+sve2-bitwise	E7366304	xar z7.s, z7.s, z23.s, #29	xar z7.s, z7.s, z23.s, #29
+sve2-bitwise	E7366204	xar z7.s, z7.s, z23.s, #30	xar z7.s, z7.s, z23.s, #30
+sve2-bitwise	E7366104	xar z7.s, z7.s, z23.s, #31	xar z7.s, z7.s, z23.s, #31
+sve2-bitwise	E0376004	xar z0.s, z0.s, z31.s, #32	xar z0.s, z0.s, z31.s, #32
+sve2-bitwise	1F34FF04	xar z31.d, z31.d, z0.d, #1	xar z31.d, z31.d, z0.d, #1
+sve2-bitwise	E736FE04	xar z7.d, z7.d, z23.d, #2	xar z7.d, z7.d, z23.d, #2
+sve2-bitwise	E736FD04	xar z7.d, z7.d, z23.d, #3	xar z7.d, z7.d, z23.d, #3
+sve2-bitwise	E736FC04	xar z7.d, z7.d, z23.d, #4	xar z7.d, z7.d, z23.d, #4
+sve2-bitwise	E736FB04	xar z7.d, z7.d, z23.d, #5	xar z7.d, z7.d, z23.d, #5
+sve2-bitwise	E736FA04	xar z7.d, z7.d, z23.d, #6	xar z7.d, z7.d, z23.d, #6
+sve2-bitwise	E736F904	xar z7.d, z7.d, z23.d, #7	xar z7.d, z7.d, z23.d, #7
+sve2-bitwise	E736F804	xar z7.d, z7.d, z23.d, #8	xar z7.d, z7.d, z23.d, #8
+sve2-bitwise	E736F704	xar z7.d, z7.d, z23.d, #9	xar z7.d, z7.d, z23.d, #9
+sve2-bitwise	E736F604	xar z7.d, z7.d, z23.d, #10	xar z7.d, z7.d, z23.d, #10
+sve2-bitwise	E736F504	xar z7.d, z7.d, z23.d, #11	xar z7.d, z7.d, z23.d, #11
+sve2-bitwise	E736F404	xar z7.d, z7.d, z23.d, #12	xar z7.d, z7.d, z23.d, #12
+sve2-bitwise	E736F304	xar z7.d, z7.d, z23.d, #13	xar z7.d, z7.d, z23.d, #13
+sve2-bitwise	E736F204	xar z7.d, z7.d, z23.d, #14	xar z7.d, z7.d, z23.d, #14
+sve2-bitwise	E736F104	xar z7.d, z7.d, z23.d, #15	xar z7.d, z7.d, z23.d, #15
+sve2-bitwise	E736F004	xar z7.d, z7.d, z23.d, #16	xar z7.d, z7.d, z23.d, #16
+sve2-bitwise	E736EF04	xar z7.d, z7.d, z23.d, #17	xar z7.d, z7.d, z23.d, #17
+sve2-bitwise	E736EE04	xar z7.d, z7.d, z23.d, #18	xar z7.d, z7.d, z23.d, #18
+sve2-bitwise	E736ED04	xar z7.d, z7.d, z23.d, #19	xar z7.d, z7.d, z23.d, #19
+sve2-bitwise	E736EC04	xar z7.d, z7.d, z23.d, #20	xar z7.d, z7.d, z23.d, #20
+sve2-bitwise	E736EB04	xar z7.d, z7.d, z23.d, #21	xar z7.d, z7.d, z23.d, #21
+sve2-bitwise	E736EA04	xar z7.d, z7.d, z23.d, #22	xar z7.d, z7.d, z23.d, #22
+sve2-bitwise	E736E904	xar z7.d, z7.d, z23.d, #23	xar z7.d, z7.d, z23.d, #23
+sve2-bitwise	E736E804	xar z7.d, z7.d, z23.d, #24	xar z7.d, z7.d, z23.d, #24
+sve2-bitwise	E736E704	xar z7.d, z7.d, z23.d, #25	xar z7.d, z7.d, z23.d, #25
+sve2-bitwise	E736E604	xar z7.d, z7.d, z23.d, #26	xar z7.d, z7.d, z23.d, #26
+sve2-bitwise	E736E504	xar z7.d, z7.d, z23.d, #27	xar z7.d, z7.d, z23.d, #27
+sve2-bitwise	E736E404	xar z7.d, z7.d, z23.d, #28	xar z7.d, z7.d, z23.d, #28
+sve2-bitwise	E736E304	xar z7.d, z7.d, z23.d, #29	xar z7.d, z7.d, z23.d, #29
+sve2-bitwise	E736E204	xar z7.d, z7.d, z23.d, #30	xar z7.d, z7.d, z23.d, #30
+sve2-bitwise	E736E104	xar z7.d, z7.d, z23.d, #31	xar z7.d, z7.d, z23.d, #31
+sve2-bitwise	E736E004	xar z7.d, z7.d, z23.d, #32	xar z7.d, z7.d, z23.d, #32
+sve2-bitwise	E736BF04	xar z7.d, z7.d, z23.d, #33	xar z7.d, z7.d, z23.d, #33
+sve2-bitwise	E736BE04	xar z7.d, z7.d, z23.d, #34	xar z7.d, z7.d, z23.d, #34
+sve2-bitwise	E736BD04	xar z7.d, z7.d, z23.d, #35	xar z7.d, z7.d, z23.d, #35
+sve2-bitwise	E736BC04	xar z7.d, z7.d, z23.d, #36	xar z7.d, z7.d, z23.d, #36
+sve2-bitwise	E736BB04	xar z7.d, z7.d, z23.d, #37	xar z7.d, z7.d, z23.d, #37
+sve2-bitwise	E736BA04	xar z7.d, z7.d, z23.d, #38	xar z7.d, z7.d, z23.d, #38
+sve2-bitwise	E736B904	xar z7.d, z7.d, z23.d, #39	xar z7.d, z7.d, z23.d, #39
+sve2-bitwise	E736B804	xar z7.d, z7.d, z23.d, #40	xar z7.d, z7.d, z23.d, #40
+sve2-bitwise	E736B704	xar z7.d, z7.d, z23.d, #41	xar z7.d, z7.d, z23.d, #41
+sve2-bitwise	E736B604	xar z7.d, z7.d, z23.d, #42	xar z7.d, z7.d, z23.d, #42
+sve2-bitwise	E736B504	xar z7.d, z7.d, z23.d, #43	xar z7.d, z7.d, z23.d, #43
+sve2-bitwise	E736B404	xar z7.d, z7.d, z23.d, #44	xar z7.d, z7.d, z23.d, #44
+sve2-bitwise	E736B304	xar z7.d, z7.d, z23.d, #45	xar z7.d, z7.d, z23.d, #45
+sve2-bitwise	E736B204	xar z7.d, z7.d, z23.d, #46	xar z7.d, z7.d, z23.d, #46
+sve2-bitwise	E736B104	xar z7.d, z7.d, z23.d, #47	xar z7.d, z7.d, z23.d, #47
+sve2-bitwise	E736B004	xar z7.d, z7.d, z23.d, #48	xar z7.d, z7.d, z23.d, #48
+sve2-bitwise	E736AF04	xar z7.d, z7.d, z23.d, #49	xar z7.d, z7.d, z23.d, #49
+sve2-bitwise	E736AE04	xar z7.d, z7.d, z23.d, #50	xar z7.d, z7.d, z23.d, #50
+sve2-bitwise	E736AD04	xar z7.d, z7.d, z23.d, #51	xar z7.d, z7.d, z23.d, #51
+sve2-bitwise	E736AC04	xar z7.d, z7.d, z23.d, #52	xar z7.d, z7.d, z23.d, #52
+sve2-bitwise	E736AB04	xar z7.d, z7.d, z23.d, #53	xar z7.d, z7.d, z23.d, #53
+sve2-bitwise	E736AA04	xar z7.d, z7.d, z23.d, #54	xar z7.d, z7.d, z23.d, #54
+sve2-bitwise	E736A904	xar z7.d, z7.d, z23.d, #55	xar z7.d, z7.d, z23.d, #55
+sve2-bitwise	E736A804	xar z7.d, z7.d, z23.d, #56	xar z7.d, z7.d, z23.d, #56
+sve2-bitwise	E736A704	xar z7.d, z7.d, z23.d, #57	xar z7.d, z7.d, z23.d, #57
+sve2-bitwise	E736A604	xar z7.d, z7.d, z23.d, #58	xar z7.d, z7.d, z23.d, #58
+sve2-bitwise	E736A504	xar z7.d, z7.d, z23.d, #59	xar z7.d, z7.d, z23.d, #59
+sve2-bitwise	E736A404	xar z7.d, z7.d, z23.d, #60	xar z7.d, z7.d, z23.d, #60
+sve2-bitwise	E736A304	xar z7.d, z7.d, z23.d, #61	xar z7.d, z7.d, z23.d, #61
+sve2-bitwise	E736A204	xar z7.d, z7.d, z23.d, #62	xar z7.d, z7.d, z23.d, #62
+sve2-bitwise	E736A104	xar z7.d, z7.d, z23.d, #63	xar z7.d, z7.d, z23.d, #63
+sve2-bitwise	E037A004	xar z0.d, z0.d, z31.d, #64	xar z0.d, z0.d, z31.d, #64
+sve2-bitwise	00900045	eorbt z0.b, z0.b, z0.b	eorbt z0.b, z0.b, z0.b
+sve2-bitwise	47900F45	eorbt z7.b, z2.b, z15.b	eorbt z7.b, z2.b, z15.b
+sve2-bitwise	DF931D45	eorbt z31.b, z30.b, z29.b	eorbt z31.b, z30.b, z29.b
+sve2-bitwise	00904045	eorbt z0.h, z0.h, z0.h	eorbt z0.h, z0.h, z0.h
+sve2-bitwise	47904F45	eorbt z7.h, z2.h, z15.h	eorbt z7.h, z2.h, z15.h
+sve2-bitwise	DF935D45	eorbt z31.h, z30.h, z29.h	eorbt z31.h, z30.h, z29.h
+sve2-bitwise	00908045	eorbt z0.s, z0.s, z0.s	eorbt z0.s, z0.s, z0.s
+sve2-bitwise	47908F45	eorbt z7.s, z2.s, z15.s	eorbt z7.s, z2.s, z15.s
+sve2-bitwise	DF939D45	eorbt z31.s, z30.s, z29.s	eorbt z31.s, z30.s, z29.s
+sve2-bitwise	0090C045	eorbt z0.d, z0.d, z0.d	eorbt z0.d, z0.d, z0.d
+sve2-bitwise	4790CF45	eorbt z7.d, z2.d, z15.d	eorbt z7.d, z2.d, z15.d
+sve2-bitwise	DF93DD45	eorbt z31.d, z30.d, z29.d	eorbt z31.d, z30.d, z29.d
+sve2-bitwise	00940045	eortb z0.b, z0.b, z0.b	eortb z0.b, z0.b, z0.b
+sve2-bitwise	47940F45	eortb z7.b, z2.b, z15.b	eortb z7.b, z2.b, z15.b
+sve2-bitwise	DF971D45	eortb z31.b, z30.b, z29.b	eortb z31.b, z30.b, z29.b
+sve2-bitwise	00944045	eortb z0.h, z0.h, z0.h	eortb z0.h, z0.h, z0.h
+sve2-bitwise	47944F45	eortb z7.h, z2.h, z15.h	eortb z7.h, z2.h, z15.h
+sve2-bitwise	DF975D45	eortb z31.h, z30.h, z29.h	eortb z31.h, z30.h, z29.h
+sve2-bitwise	00948045	eortb z0.s, z0.s, z0.s	eortb z0.s, z0.s, z0.s
+sve2-bitwise	47948F45	eortb z7.s, z2.s, z15.s	eortb z7.s, z2.s, z15.s
+sve2-bitwise	DF979D45	eortb z31.s, z30.s, z29.s	eortb z31.s, z30.s, z29.s
+sve2-bitwise	0094C045	eortb z0.d, z0.d, z0.d	eortb z0.d, z0.d, z0.d
+sve2-bitwise	4794CF45	eortb z7.d, z2.d, z15.d	eortb z7.d, z2.d, z15.d
+sve2-bitwise	DF97DD45	eortb z31.d, z30.d, z29.d	eortb z31.d, z30.d, z29.d
+sve2-bitwise	00B00045	bext z0.b, z0.b, z0.b	bext z0.b, z0.b, z0.b
+sve2-bitwise	47B00F45	bext z7.b, z2.b, z15.b	bext z7.b, z2.b, z15.b
+sve2-bitwise	DFB31D45	bext z31.b, z30.b, z29.b	bext z31.b, z30.b, z29.b
+sve2-bitwise	00B04045	bext z0.h, z0.h, z0.h	bext z0.h, z0.h, z0.h
+sve2-bitwise	47B04F45	bext z7.h, z2.h, z15.h	bext z7.h, z2.h, z15.h
+sve2-bitwise	DFB35D45	bext z31.h, z30.h, z29.h	bext z31.h, z30.h, z29.h
+sve2-bitwise	00B08045	bext z0.s, z0.s, z0.s	bext z0.s, z0.s, z0.s
+sve2-bitwise	47B08F45	bext z7.s, z2.s, z15.s	bext z7.s, z2.s, z15.s
+sve2-bitwise	DFB39D45	bext z31.s, z30.s, z29.s	bext z31.s, z30.s, z29.s
+sve2-bitwise	00B0C045	bext z0.d, z0.d, z0.d	bext z0.d, z0.d, z0.d
+sve2-bitwise	47B0CF45	bext z7.d, z2.d, z15.d	bext z7.d, z2.d, z15.d
+sve2-bitwise	DFB3DD45	bext z31.d, z30.d, z29.d	bext z31.d, z30.d, z29.d
+sve2-bitwise	00B40045	bdep z0.b, z0.b, z0.b	bdep z0.b, z0.b, z0.b
+sve2-bitwise	47B40F45	bdep z7.b, z2.b, z15.b	bdep z7.b, z2.b, z15.b
+sve2-bitwise	DFB71D45	bdep z31.b, z30.b, z29.b	bdep z31.b, z30.b, z29.b
+sve2-bitwise	00B44045	bdep z0.h, z0.h, z0.h	bdep z0.h, z0.h, z0.h
+sve2-bitwise	47B44F45	bdep z7.h, z2.h, z15.h	bdep z7.h, z2.h, z15.h
+sve2-bitwise	DFB75D45	bdep z31.h, z30.h, z29.h	bdep z31.h, z30.h, z29.h
+sve2-bitwise	00B48045	bdep z0.s, z0.s, z0.s	bdep z0.s, z0.s, z0.s
+sve2-bitwise	47B48F45	bdep z7.s, z2.s, z15.s	bdep z7.s, z2.s, z15.s
+sve2-bitwise	DFB79D45	bdep z31.s, z30.s, z29.s	bdep z31.s, z30.s, z29.s
+sve2-bitwise	00B4C045	bdep z0.d, z0.d, z0.d	bdep z0.d, z0.d, z0.d
+sve2-bitwise	47B4CF45	bdep z7.d, z2.d, z15.d	bdep z7.d, z2.d, z15.d
+sve2-bitwise	DFB7DD45	bdep z31.d, z30.d, z29.d	bdep z31.d, z30.d, z29.d
+sve2-bitwise	00B80045	bgrp z0.b, z0.b, z0.b	bgrp z0.b, z0.b, z0.b
+sve2-bitwise	47B80F45	bgrp z7.b, z2.b, z15.b	bgrp z7.b, z2.b, z15.b
+sve2-bitwise	DFBB1D45	bgrp z31.b, z30.b, z29.b	bgrp z31.b, z30.b, z29.b
+sve2-bitwise	00B84045	bgrp z0.h, z0.h, z0.h	bgrp z0.h, z0.h, z0.h
+sve2-bitwise	47B84F45	bgrp z7.h, z2.h, z15.h	bgrp z7.h, z2.h, z15.h
+sve2-bitwise	DFBB5D45	bgrp z31.h, z30.h, z29.h	bgrp z31.h, z30.h, z29.h
+sve2-bitwise	00B88045	bgrp z0.s, z0.s, z0.s	bgrp z0.s, z0.s, z0.s
+sve2-bitwise	47B88F45	bgrp z7.s, z2.s, z15.s	bgrp z7.s, z2.s, z15.s
+sve2-bitwise	DFBB9D45	bgrp z31.s, z30.s, z29.s	bgrp z31.s, z30.s, z29.s
+sve2-bitwise	00B8C045	bgrp z0.d, z0.d, z0.d	bgrp z0.d, z0.d, z0.d
+sve2-bitwise	47B8CF45	bgrp z7.d, z2.d, z15.d	bgrp z7.d, z2.d, z15.d
+sve2-bitwise	DFBBDD45	bgrp z31.d, z30.d, z29.d	bgrp z31.d, z30.d, z29.d
+sve2-bitwise	00684045	pmullb z0.h, z0.b, z0.b	pmullb z0.h, z0.b, z0.b
+sve2-bitwise	47684F45	pmullb z7.h, z2.b, z15.b	pmullb z7.h, z2.b, z15.b
+sve2-bitwise	DF6B5D45	pmullb z31.h, z30.b, z29.b	pmullb z31.h, z30.b, z29.b
+sve2-bitwise	0068C045	pmullb z0.d, z0.s, z0.s	pmullb z0.d, z0.s, z0.s
+sve2-bitwise	4768CF45	pmullb z7.d, z2.s, z15.s	pmullb z7.d, z2.s, z15.s
+sve2-bitwise	DF6BDD45	pmullb z31.d, z30.s, z29.s	pmullb z31.d, z30.s, z29.s
+sve2-bitwise	00680045	pmullb z0.q, z0.d, z0.d	pmullb z0.q, z0.d, z0.d
+sve2-bitwise	47680F45	pmullb z7.q, z2.d, z15.d	pmullb z7.q, z2.d, z15.d
+sve2-bitwise	DF6B1D45	pmullb z31.q, z30.d, z29.d	pmullb z31.q, z30.d, z29.d
+sve2-bitwise	006C4045	pmullt z0.h, z0.b, z0.b	pmullt z0.h, z0.b, z0.b
+sve2-bitwise	476C4F45	pmullt z7.h, z2.b, z15.b	pmullt z7.h, z2.b, z15.b
+sve2-bitwise	DF6F5D45	pmullt z31.h, z30.b, z29.b	pmullt z31.h, z30.b, z29.b
+sve2-bitwise	006CC045	pmullt z0.d, z0.s, z0.s	pmullt z0.d, z0.s, z0.s
+sve2-bitwise	476CCF45	pmullt z7.d, z2.s, z15.s	pmullt z7.d, z2.s, z15.s
+sve2-bitwise	DF6FDD45	pmullt z31.d, z30.s, z29.s	pmullt z31.d, z30.s, z29.s
+sve2-bitwise	006C0045	pmullt z0.q, z0.d, z0.d	pmullt z0.q, z0.d, z0.d
+sve2-bitwise	476C0F45	pmullt z7.q, z2.d, z15.d	pmullt z7.q, z2.d, z15.d
+sve2-bitwise	DF6F1D45	pmullt z31.q, z30.d, z29.d	pmullt z31.q, z30.d, z29.d
+sve2-bitwise	E0432845	sqxtnb z0.b, z31.h	sqxtnb z0.b, z31.h
+sve2-bitwise	1F402845	sqxtnb z31.b, z0.h	sqxtnb z31.b, z0.h
+sve2-bitwise	E0433045	sqxtnb z0.h, z31.s	sqxtnb z0.h, z31.s
+sve2-bitwise	1F403045	sqxtnb z31.h, z0.s	sqxtnb z31.h, z0.s
+sve2-bitwise	E0436045	sqxtnb z0.s, z31.d	sqxtnb z0.s, z31.d
+sve2-bitwise	1F406045	sqxtnb z31.s, z0.d	sqxtnb z31.s, z0.d
+sve2-bitwise	E0472845	sqxtnt z0.b, z31.h	sqxtnt z0.b, z31.h
+sve2-bitwise	1F442845	sqxtnt z31.b, z0.h	sqxtnt z31.b, z0.h
+sve2-bitwise	E0473045	sqxtnt z0.h, z31.s	sqxtnt z0.h, z31.s
+sve2-bitwise	1F443045	sqxtnt z31.h, z0.s	sqxtnt z31.h, z0.s
+sve2-bitwise	E0476045	sqxtnt z0.s, z31.d	sqxtnt z0.s, z31.d
+sve2-bitwise	1F446045	sqxtnt z31.s, z0.d	sqxtnt z31.s, z0.d
+sve2-bitwise	E04B2845	uqxtnb z0.b, z31.h	uqxtnb z0.b, z31.h
+sve2-bitwise	1F482845	uqxtnb z31.b, z0.h	uqxtnb z31.b, z0.h
+sve2-bitwise	E04B3045	uqxtnb z0.h, z31.s	uqxtnb z0.h, z31.s
+sve2-bitwise	1F483045	uqxtnb z31.h, z0.s	uqxtnb z31.h, z0.s
+sve2-bitwise	E04B6045	uqxtnb z0.s, z31.d	uqxtnb z0.s, z31.d
+sve2-bitwise	1F486045	uqxtnb z31.s, z0.d	uqxtnb z31.s, z0.d
+sve2-bitwise	E04F2845	uqxtnt z0.b, z31.h	uqxtnt z0.b, z31.h
+sve2-bitwise	1F4C2845	uqxtnt z31.b, z0.h	uqxtnt z31.b, z0.h
+sve2-bitwise	E04F3045	uqxtnt z0.h, z31.s	uqxtnt z0.h, z31.s
+sve2-bitwise	1F4C3045	uqxtnt z31.h, z0.s	uqxtnt z31.h, z0.s
+sve2-bitwise	E04F6045	uqxtnt z0.s, z31.d	uqxtnt z0.s, z31.d
+sve2-bitwise	1F4C6045	uqxtnt z31.s, z0.d	uqxtnt z31.s, z0.d
+sve2-bitwise	E0532845	sqxtunb z0.b, z31.h	sqxtunb z0.b, z31.h
+sve2-bitwise	1F502845	sqxtunb z31.b, z0.h	sqxtunb z31.b, z0.h
+sve2-bitwise	E0533045	sqxtunb z0.h, z31.s	sqxtunb z0.h, z31.s
+sve2-bitwise	1F503045	sqxtunb z31.h, z0.s	sqxtunb z31.h, z0.s
+sve2-bitwise	E0536045	sqxtunb z0.s, z31.d	sqxtunb z0.s, z31.d
+sve2-bitwise	1F506045	sqxtunb z31.s, z0.d	sqxtunb z31.s, z0.d
+sve2-bitwise	E0572845	sqxtunt z0.b, z31.h	sqxtunt z0.b, z31.h
+sve2-bitwise	1F542845	sqxtunt z31.b, z0.h	sqxtunt z31.b, z0.h
+sve2-bitwise	E0573045	sqxtunt z0.h, z31.s	sqxtunt z0.h, z31.s
+sve2-bitwise	1F543045	sqxtunt z31.h, z0.s	sqxtunt z31.h, z0.s
+sve2-bitwise	E0576045	sqxtunt z0.s, z31.d	sqxtunt z0.s, z31.d
+sve2-bitwise	1F546045	sqxtunt z31.s, z0.d	sqxtunt z31.s, z0.d
+sve2-bitwise	E7352004	unallocated XAR immediate	-
+sve2-bitwise	E7352104	unallocated XAR immediate	-
+sve2-bitwise	E7352204	unallocated XAR immediate	-
+sve2-bitwise	E7352304	unallocated XAR immediate	-
+sve2-bitwise	E7352404	unallocated XAR immediate	-
+sve2-bitwise	E7352504	unallocated XAR immediate	-
+sve2-bitwise	E7352604	unallocated XAR immediate	-
+sve2-bitwise	E7352704	unallocated XAR immediate	-
+sve2-bitwise	47688F45	unallocated PMULLB size	-
+sve2-bitwise	476C8F45	unallocated PMULLT size	-
+sve2-bitwise	47482045	unallocated UQXTNB size	-
+sve2-bitwise	47542045	unallocated SQXTUNT size	-

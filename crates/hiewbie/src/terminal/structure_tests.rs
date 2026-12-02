@@ -5,6 +5,9 @@ use hiewbie_core::formats::{StructureKind, StructureStatus};
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
+#[path = "../../../../tests/fixtures/elf_structures.rs"]
+#[allow(dead_code)]
+mod elf;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
@@ -45,6 +48,106 @@ fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
 }
 
 #[test]
+fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
+    let original = pe::file_tail_sample(0x8664);
+    for (down, label, offset, len) in [
+        (2, "FO 0000000000000680+80  Stored padding", 0x680, 0x80),
+        (
+            5,
+            "FO 0000000000000764+1C  PE overlay (unclaimed)",
+            0x764,
+            0x1c,
+        ),
+        (6, "FO 0000000000000780+20  PE file metadata", 0x780, 0x20),
+    ] {
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('g'));
+        for _ in 0..down {
+            key(&mut ui, KeyCode::Down);
+        }
+        let output = screen(&mut ui, 80, 25);
+        assert!(output.contains(label), "{output}");
+        key(&mut ui, KeyCode::Char('b'));
+        let range = hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(offset),
+            len,
+        };
+        assert_eq!(ui.editor.cursor(), range.offset);
+        assert_eq!(ui.editor.block_selection().unwrap().range, range);
+        assert_eq!(
+            ui.editor.dispatch(Command::ExportBlock).unwrap(),
+            Effect::ExportBlock(range)
+        );
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn universal_range_browser_marks_container_bytes_from_a_selected_member() {
+    let original = macho::fat_container_ranges_sample();
+    for (up, label, offset, len) in [
+        (0, "Unclaimed universal Mach-O tail", 0x400, 11),
+        (1, "Universal Mach-O member gap", 0x200, 0x100),
+        (3, "Universal Mach-O directory", 0, 0x30),
+    ] {
+        let mut ui = ui(&original);
+        ui.editor.dispatch(Command::SelectSlice(1)).unwrap();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('g'));
+        key(&mut ui, KeyCode::End);
+        for _ in 0..up {
+            key(&mut ui, KeyCode::Up);
+        }
+        assert!(screen(&mut ui, 100, 25).contains(label));
+        let layout = ui.editor.executable().unwrap().file_layout().unwrap();
+        let selection = layout.ranges().len() - 1 - up;
+        let range = hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(offset),
+            len,
+        };
+        assert_eq!(layout.file_range(selection), Ok(range));
+        key(&mut ui, KeyCode::Char('b'));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor(), range.offset);
+        assert_eq!(ui.editor.block_selection().unwrap().range, range);
+        assert_eq!(
+            ui.editor.dispatch(Command::ExportBlock).unwrap(),
+            Effect::ExportBlock(range)
+        );
+        assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn pe_incomplete_range_browser_still_marks_the_unclassified_tail_for_export() {
+    let mut original = pe::file_tail_sample(0x8664);
+    pe::dword(&mut original, 0x7c2, u32::MAX);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('g'));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 100, 25);
+    assert!(output.contains("File range inventory incomplete. Unclassified bytes stay raw."));
+    assert!(output.contains("FO 00000000000007C6+3A  Outside load map"));
+    assert!(!output.contains("PE overlay (unclaimed)"));
+    key(&mut ui, KeyCode::Char('b'));
+    let range = hiewbie_core::formats::FileRange {
+        offset: FileOffset::new(0x7c6),
+        len: 0x3a,
+    };
+    assert_eq!(ui.editor.cursor(), range.offset);
+    assert_eq!(
+        ui.editor.dispatch(Command::ExportBlock).unwrap(),
+        Effect::ExportBlock(range)
+    );
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
     let mut ui = ui(&te::te64());
     let origin = FileOffset::new(te::ENTRY as u64);
@@ -68,6 +171,125 @@ fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0);
     assert!(ui.dialog.is_none());
+}
+
+#[test]
+fn elf_metadata_lists_reject_old_rows_after_save_and_follow_the_reopened_image() {
+    let original = elf::file_tail_sample(64, false);
+    let mut saved = original.clone();
+    elf::put64(&mut saved, 0x48, 0x20, false);
+    elf::put64(&mut saved, 0x50, elf::BASE + 0x20, false);
+    elf::put64(&mut saved, 0x58, elf::BASE + 0x20, false);
+    let origin = FileOffset::new(0x7d0);
+    for (open, follow, target) in [
+        (KeyCode::F(6), KeyCode::Enter, 0x20),
+        (KeyCode::F(4), KeyCode::Enter, 4),
+        (KeyCode::Char('t'), KeyCode::Char('r'), 0x40),
+        (KeyCode::Char('n'), KeyCode::Char('r'), 0x398),
+    ] {
+        let mut ui = ui(&original);
+        ui.editor.dispatch(Command::Goto(origin)).unwrap();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, open);
+        ui.editor.complete_save(MemorySource::new(saved.clone()));
+        key(&mut ui, follow);
+        assert_eq!(ui.editor.cursor(), origin, "{open:?}");
+        assert!(ui.message.contains("stale"), "{open:?}: {}", ui.message);
+        assert!(ui.dialog.is_some());
+        assert!(screen(&mut ui, 80, 25).contains("Metadata selection is stale."));
+        assert_eq!(
+            ui.editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::None
+        );
+        assert_eq!(ui.editor.cursor(), origin);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, open);
+        key(&mut ui, follow);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(target), "{open:?}");
+        assert!(ui.dialog.is_none());
+        ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(ui.editor.cursor(), origin);
+        assert_eq!(bytes(&mut ui), saved);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn linked_elf_range_browser_marks_the_raw_tail_and_reports_incomplete_metadata() {
+    let data = elf::file_tail_sample(64, false);
+    let mut viewer = ui(&data);
+    key(&mut viewer, KeyCode::F(8));
+    key(&mut viewer, KeyCode::Char('g'));
+    key(&mut viewer, KeyCode::End);
+    key(&mut viewer, KeyCode::Up);
+    assert!(screen(&mut viewer, 80, 25).contains("FO 0000000000000780+C0  Unclaimed image tail"));
+    key(&mut viewer, KeyCode::Char('b'));
+    let span = hiewbie_core::formats::FileRange {
+        offset: FileOffset::new(0x780),
+        len: 0xc0,
+    };
+    assert_eq!(
+        viewer.editor.dispatch(Command::ExportBlock).unwrap(),
+        Effect::ExportBlock(span)
+    );
+    assert_eq!(bytes(&mut viewer), data);
+
+    let mut damaged = data;
+    elf::put16(&mut damaged, 60, 100, false);
+    let mut viewer = ui(&damaged);
+    key(&mut viewer, KeyCode::F(8));
+    key(&mut viewer, KeyCode::Char('g'));
+    let output = screen(&mut viewer, 80, 25);
+    assert!(output.contains("File range inventory incomplete. Unclassified bytes stay raw."));
+    assert!(!output.contains("Unclaimed image tail"));
+}
+
+#[test]
+fn elf_unavailable_section_table_retains_header_navigation_and_raw_descriptor() {
+    let mut original = elf::elf(64, true, 2);
+    elf::put16(&mut original, 60, 100, true);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x210);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 110, 30);
+    assert!(output.contains("ELF.SectionTable"), "{output}");
+    assert!(
+        output.contains("ELF section inventory unavailable"),
+        "{output}"
+    );
+    assert!(output.contains("Record FO 28+8"), "{output}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert!(ui.dialog.is_some());
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x28));
+    assert!(ui.dialog.is_none());
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor(), origin);
+    ui.editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn structure_cli_hint_survives_switching_universal_macho_members() {
+    let mut ui = ui(&macho::fat_records());
+    for (index, record) in [(0, "Record FO 11C+8"), (1, "Record FO 21C+8")] {
+        ui.editor.dispatch(Command::SelectSlice(index)).unwrap();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let output = screen(&mut ui, 100, 25);
+        assert!(output.contains(record), "{output}");
+        assert!(
+            output.contains(&format!("--structures --structure-page 0 --slice {index}")),
+            "{output}"
+        );
+        key(&mut ui, KeyCode::Esc);
+    }
 }
 
 #[test]
@@ -1877,6 +2099,15 @@ fn linear_imports_use_the_module_overlay_and_keep_exact_record_navigation() {
             key(&mut ui, KeyCode::F(7));
             key(&mut ui, KeyCode::Esc);
             assert_eq!(screen(&mut ui, width, height), summary);
+            key(&mut ui, KeyCode::F(7));
+            key(&mut ui, KeyCode::Down);
+            ui.editor.complete_save(MemorySource::new(original.clone()));
+            key(&mut ui, KeyCode::Char('r'));
+            assert!(ui.dialog.is_some());
+            assert!(ui.message.contains("stale"));
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+            key(&mut ui, KeyCode::Esc);
             key(&mut ui, KeyCode::F(7));
             key(&mut ui, KeyCode::Down);
             key(&mut ui, KeyCode::Char('r'));

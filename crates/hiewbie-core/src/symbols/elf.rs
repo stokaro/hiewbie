@@ -138,17 +138,21 @@ pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
 ) -> Result<SymbolTable, FormatError> {
-    let layout = Layout::read(reader.slice, |at, bytes| reader.read_into(at, bytes))?;
+    let mut layout = Layout::read(reader.slice, |at, bytes| reader.read_into(at, bytes))?;
     if layout.format != image.format || layout.endian != image.endian {
         return Err(reader.invalid("ELF header disagrees with executable metadata", 0));
     }
     let file_type = layout.file_type;
     let mut result = SymbolTable::new(image);
-    if !matches!(file_type, 1..=3) && layout.sections.count() != 0 {
-        return Err(FormatError::Unsupported("symbols for this ELF file type"));
-    }
     let has_loader = matches!(file_type, 2 | 3) && image.elf_dynamic.is_some();
-    let sections = match read_sections(reader, &layout) {
+    let sections = if let Some(error) = layout.section_problem.take() {
+        Err(error)
+    } else if !matches!(file_type, 1..=3) && layout.sections.count() != 0 {
+        return Err(FormatError::Unsupported("symbols for this ELF file type"));
+    } else {
+        read_sections(reader, &layout)
+    };
+    let sections = match sections {
         Ok(sections) => sections,
         Err(error @ FormatError::Document(_)) => return Err(error),
         Err(error) if has_loader => {
@@ -160,6 +164,12 @@ pub(super) fn parse<S: ByteSource>(
         }
         Err(error) => return Err(error),
     };
+    if let Some(error) = &layout.section_name_problem {
+        reader.note(
+            &mut result,
+            &format!("ELF section names unavailable: {error}"),
+        )?;
+    }
     let mut targets = TargetSections {
         sections: &sections,
         names: layout

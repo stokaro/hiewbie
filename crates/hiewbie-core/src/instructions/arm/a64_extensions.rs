@@ -23,37 +23,6 @@ pub(super) fn decode(word: u32) -> Option<String> {
     let first = (word >> 5) & 31;
     let second = (word >> 16) & 31;
     let element = ELEMENTS[((word >> 22) & 3) as usize];
-    if word & 0xff3f_fc10 == 0x2518_e000 {
-        let pattern = (word >> 5) & 31;
-        let predicate = destination & 15;
-        return Some(match pattern {
-            31 => format!("ptrue p{predicate}.{element}"),
-            29 => format!("ptrue p{predicate}.{element}, mul4"),
-            30 => format!("ptrue p{predicate}.{element}, mul3"),
-            0 => format!("ptrue p{predicate}.{element}, pow2"),
-            1..=13 => {
-                const LANES: [u16; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 64, 128, 256];
-                format!(
-                    "ptrue p{predicate}.{element}, vl{}",
-                    LANES[pattern as usize - 1]
-                )
-            }
-            _ => format!("ptrue p{predicate}.{element}, #{pattern}"),
-        });
-    }
-    if let Some(mnemonic) = match word & 0xff20_ec10 {
-        0x2520_0400 => Some("whilelt"),
-        0x2520_0c00 => Some("whilelo"),
-        _ => None,
-    } {
-        let width = if word & (1 << 12) == 0 { 'w' } else { 'x' };
-        let predicate = destination & 15;
-        return Some(format!(
-            "{mnemonic} p{predicate}.{element}, {}, {}",
-            scalar(width, first),
-            scalar(width, second)
-        ));
-    }
     if let Some(mnemonic) = match word & 0xff20_fc00 {
         0x0420_0000 => Some("add"),
         0x0420_0400 => Some("sub"),
@@ -63,14 +32,13 @@ pub(super) fn decode(word: u32) -> Option<String> {
             "{mnemonic} z{destination}.{element}, z{first}.{element}, z{second}.{element}"
         ));
     }
-    if word & 0xffe0_fc00 == 0x0420_3800 {
-        return Some(format!(
-            "eor3 z{destination}.d, z{destination}.d, z{second}.d, z{first}.d"
-        ));
-    }
     if let Some(mnemonic) = match word & 0xffa7_fc00 {
         0x4520_4000 => Some("sqxtnb"),
         0x4520_4400 => Some("sqxtnt"),
+        0x4520_4800 => Some("uqxtnb"),
+        0x4520_4c00 => Some("uqxtnt"),
+        0x4520_5000 => Some("sqxtunb"),
+        0x4520_5400 => Some("sqxtunt"),
         _ => None,
     } {
         let size = match word & 0x0058_0000 {
@@ -85,20 +53,86 @@ pub(super) fn decode(word: u32) -> Option<String> {
             ELEMENTS[size + 1]
         ));
     }
-    predicated_binary(word, destination, first, element)
+    sve2_bitwise(word, destination, first, second, element)
+        .or_else(|| predicated_binary(word, destination, first, element))
         .or_else(|| predicated_multiply_add(word, destination, first, second, element))
+        .or_else(|| super::a64_crypto::decode_sve(word))
+        .or_else(|| super::a64_sve2_integer::decode(word))
         .or_else(|| super::a64_sve_indexed::decode(word))
         .or_else(|| super::a64_sve_memory::decode(word))
+        .or_else(|| super::a64_sve_permute::decode(word))
+        .or_else(|| super::a64_sve_predicate::decode(word))
         .or_else(|| super::a64_sme::decode(word))
 }
 
 const ELEMENTS: [char; 4] = ['b', 'h', 's', 'd'];
 
+fn sve2_bitwise(
+    word: u32,
+    destination: u32,
+    first: u32,
+    second: u32,
+    element: char,
+) -> Option<String> {
+    if let Some(mnemonic) = match word & 0xffe0_fc00 {
+        0x0420_3800 => Some("eor3"),
+        0x0460_3800 => Some("bcax"),
+        0x0420_3c00 => Some("bsl"),
+        0x0460_3c00 => Some("bsl1n"),
+        0x04a0_3c00 => Some("bsl2n"),
+        0x04e0_3c00 => Some("nbsl"),
+        _ => None,
+    } {
+        return Some(format!(
+            "{mnemonic} z{destination}.d, z{destination}.d, z{second}.d, z{first}.d"
+        ));
+    }
+
+    let opcode = word & 0xff20_fc00;
+    if opcode == 0x0420_3400 {
+        // The high set bit of tszh:tszl:imm3 selects the element width.
+        let encoded = ((word >> 17) & 0x60) | second;
+        if encoded < 8 {
+            return None;
+        }
+        let size = encoded.ilog2();
+        let element = ELEMENTS[(size - 3) as usize];
+        let rotation = (2 << size) - encoded;
+        return Some(format!(
+            "xar z{destination}.{element}, z{destination}.{element}, z{first}.{element}, #{rotation}"
+        ));
+    }
+
+    let (mnemonic, destination_element, source_element) = match opcode {
+        0x4500_9000 => ("eorbt", element, element),
+        0x4500_9400 => ("eortb", element, element),
+        0x4500_b000 => ("bext", element, element),
+        0x4500_b400 => ("bdep", element, element),
+        0x4500_b800 => ("bgrp", element, element),
+        0x4500_6800 | 0x4500_6c00 => {
+            let mnemonic = if opcode == 0x4500_6800 {
+                "pmullb"
+            } else {
+                "pmullt"
+            };
+            let (wide, narrow) = match element {
+                'b' => ('q', 'd'),
+                'h' => ('h', 'b'),
+                'd' => ('d', 's'),
+                _ => return None,
+            };
+            (mnemonic, wide, narrow)
+        }
+        _ => return None,
+    };
+    Some(format!(
+        "{mnemonic} z{destination}.{destination_element}, z{first}.{source_element}, z{second}.{source_element}"
+    ))
+}
+
 fn predicated_binary(word: u32, destination: u32, source: u32, element: char) -> Option<String> {
     let opcode = word & 0xff3f_e000;
-    if (matches!(opcode, 0x0414_0000..=0x0417_0000) && matches!(element, 'b' | 'h'))
-        || (opcode >> 24 == 0x65 && element == 'b')
-    {
+    if matches!(opcode, 0x0414_0000..=0x0417_0000) && matches!(element, 'b' | 'h') {
         return None;
     }
     let mnemonic = match opcode {
@@ -122,19 +156,6 @@ fn predicated_binary(word: u32, destination: u32, source: u32, element: char) ->
         0x0419_0000 => "eor",
         0x041a_0000 => "and",
         0x041b_0000 => "bic",
-        0x6500_8000 => "fadd",
-        0x6501_8000 => "fsub",
-        0x6502_8000 => "fmul",
-        0x6503_8000 => "fsubr",
-        0x6504_8000 => "fmaxnm",
-        0x6505_8000 => "fminnm",
-        0x6506_8000 => "fmax",
-        0x6507_8000 => "fmin",
-        0x6508_8000 => "fabd",
-        0x6509_8000 => "fscale",
-        0x650a_8000 => "fmulx",
-        0x650c_8000 => "fdivr",
-        0x650d_8000 => "fdiv",
         _ => return None,
     };
     let predicate = (word >> 10) & 7;

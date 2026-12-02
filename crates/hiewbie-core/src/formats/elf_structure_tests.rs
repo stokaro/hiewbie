@@ -96,6 +96,133 @@ fn section_and_program_records_retain_names_flags_links_and_exact_fields() {
 }
 
 #[test]
+fn linked_elf_file_inventory_preserves_nonload_sections_and_the_raw_tail() {
+    for (bits, big) in [(32, false), (32, true), (64, false), (64, true)] {
+        let mut bytes = fixtures::file_tail_sample(bits, big);
+        let image = analyze(bytes.clone());
+        let layout = image.file_layout().unwrap();
+        let section_end = section_header(bits, 10) as u64;
+        assert!(!layout.inventory_incomplete());
+        assert!(layout.ranges().contains(&ImageRange::File {
+            range: range(0x500, section_end - 0x500),
+            kind: FileRangeKind::DeclaredFileData,
+        }));
+        assert!(layout.ranges().contains(&ImageRange::File {
+            range: range(section_end, 0x840 - section_end),
+            kind: FileRangeKind::UnclaimedTail,
+        }));
+        assert_eq!(
+            image.file_to_va(FileOffset::new(0x520)),
+            Err(AddressError::Unmapped)
+        );
+        assert_eq!(
+            image.file_to_va(FileOffset::new(0x820)),
+            Err(AddressError::Unmapped)
+        );
+        assert!(
+            layout
+                .ranges()
+                .iter()
+                .any(|row| matches!(row, ImageRange::ZeroFill { .. }))
+        );
+
+        put16(&mut bytes, if bits == 64 { 60 } else { 48 }, 100, big);
+        let image = analyze(bytes);
+        let layout = image.file_layout().unwrap();
+        assert!(layout.inventory_incomplete());
+        assert!(!layout.ranges().iter().any(|row| matches!(
+            row,
+            ImageRange::File {
+                kind: FileRangeKind::UnclaimedTail,
+                ..
+            }
+        )));
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(0x200))
+        );
+    }
+}
+
+#[test]
+fn malformed_optional_section_geometry_preserves_linked_elf_programs_and_header_fields() {
+    for (bits, big) in [(32, false), (32, true), (64, false), (64, true)] {
+        let is_64 = bits == 64;
+        let original = elf(bits, big, 2);
+        let size_fields = if is_64 { 52 } else { 40 };
+        let mut bad_stride = original.clone();
+        put16(&mut bad_stride, size_fields + 6, 8, big);
+        let mut bad_extent = original.clone();
+        put16(&mut bad_extent, size_fields + 8, 100, big);
+        let mut bad_zero = original.clone();
+        section_u32(&mut bad_zero, bits, big, 0, 4, 4, 1);
+        let mut required_zero = bad_zero.clone();
+        put16(&mut required_zero, size_fields + 4, 0xffff, big);
+        assert!(matches!(
+            inspect(&mut Document::new(MemorySource::new(required_zero)), None),
+            Err(FormatError::Invalid {
+                message: "ELF section zero is not SHT_NULL",
+                ..
+            })
+        ));
+        let mut unreadable_zero = original.clone();
+        if is_64 {
+            let end = unreadable_zero.len() as u64;
+            put64(&mut unreadable_zero, 40, end, big);
+        } else {
+            let end = unreadable_zero.len() as u32;
+            put32(&mut unreadable_zero, 32, end, big);
+        }
+        for (bytes, count, reason) in [
+            (bad_stride, 10, "section header entry is too small"),
+            (bad_extent, 100, "header table extent or stride"),
+            (bad_zero, 10, "section zero is not SHT_NULL"),
+            (unreadable_zero, 10, "truncated or out-of-range structure"),
+        ] {
+            let image = analyze(bytes);
+            assert_eq!(image.entry, Some(VirtualAddress::new(BASE + 0x200)));
+            assert_eq!(
+                image.va_to_file(image.entry.unwrap()),
+                Ok(FileOffset::new(0x200))
+            );
+            assert_eq!(record(&image, "Program[0]").target, Some(range(0, 0x800)));
+            assert!(
+                !image
+                    .records
+                    .iter()
+                    .any(|row| row.name.starts_with("Section["))
+            );
+            assert!(image.notes.iter().any(|note| {
+                note.starts_with("ELF section inventory unavailable:") && note.contains(reason)
+            }));
+            let field = image
+                .fields
+                .iter()
+                .find(|field| field.name == "ELF.SectionHeaderCount")
+                .unwrap();
+            assert_eq!(field.value, count);
+            assert_eq!(field.range, range((size_fields + 8) as u64, 2));
+        }
+
+        let mut bad_names = original;
+        put16(&mut bad_names, size_fields + 10, 10, big);
+        let image = analyze(bad_names);
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(0x200))
+        );
+        assert_eq!(
+            record(&image, "Section[1]").target,
+            Some(range(0x200, 0x40))
+        );
+        assert!(image.notes.iter().any(|note| {
+            note.starts_with("ELF section names unavailable:")
+                && note.contains("outside the section table")
+        }));
+    }
+}
+
+#[test]
 fn scalar_type_matrix_has_independent_patch_widths_in_both_orders_and_table_kinds() {
     let cases: &[(u16, u8, u32, u64)] = &[
         (3, 32, 1, 4),

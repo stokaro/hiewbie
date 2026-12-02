@@ -1,0 +1,1057 @@
+# AArch64 Advanced SIMD three-same and two-register miscellaneous arrangements.
+# LLVM MC and objdump 23.1.6 targeting aarch64-unknown-linux-gnu with +v9.7a,+fullfp16,+fptoint,+fprcvt,+rdm,+dotprod,+bf16,+i8mm,+faminmax.
+# Expected output uses hexadecimal integer immediates. Reserved arrangements follow the Arm tables.
+# family	little-endian bytes	assembly or selector fields	expected text
+a64-advsimd-arrangement-vector-three-same	a307350e	shadd v3.8b, v29.8b, v21.8b	shadd v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a30f350e	sqadd v3.8b, v29.8b, v21.8b	sqadd v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a317350e	srhadd v3.8b, v29.8b, v21.8b	srhadd v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a31f350e	and v3.8b, v29.8b, v21.8b	and v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a327350e	shsub v3.8b, v29.8b, v21.8b	shsub v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a32f350e	sqsub v3.8b, v29.8b, v21.8b	sqsub v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a337350e	cmgt v3.8b, v29.8b, v21.8b	cmgt v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a33f350e	cmge v3.8b, v29.8b, v21.8b	cmge v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a347350e	sshl v3.8b, v29.8b, v21.8b	sshl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a34f350e	sqshl v3.8b, v29.8b, v21.8b	sqshl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a357350e	srshl v3.8b, v29.8b, v21.8b	srshl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a35f350e	sqrshl v3.8b, v29.8b, v21.8b	sqrshl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a367350e	smax v3.8b, v29.8b, v21.8b	smax v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a36f350e	smin v3.8b, v29.8b, v21.8b	smin v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a377350e	sabd v3.8b, v29.8b, v21.8b	sabd v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a37f350e	saba v3.8b, v29.8b, v21.8b	saba v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a387350e	add v3.8b, v29.8b, v21.8b	add v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a38f350e	cmtst v3.8b, v29.8b, v21.8b	cmtst v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a397350e	mla v3.8b, v29.8b, v21.8b	mla v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a39f350e	mul v3.8b, v29.8b, v21.8b	mul v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a3a7350e	smaxp v3.8b, v29.8b, v21.8b	smaxp v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a3af350e	sminp v3.8b, v29.8b, v21.8b	sminp v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a3b7350e	.inst 0x0e35b7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3bf350e	addp v3.8b, v29.8b, v21.8b	addp v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a3c7350e	fmaxnm v3.2s, v29.2s, v21.2s	fmaxnm v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3cf350e	fmla v3.2s, v29.2s, v21.2s	fmla v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3d7350e	fadd v3.2s, v29.2s, v21.2s	fadd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3df350e	fmulx v3.2s, v29.2s, v21.2s	fmulx v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3e7350e	fcmeq v3.2s, v29.2s, v21.2s	fcmeq v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3f7350e	fmax v3.2s, v29.2s, v21.2s	fmax v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3ff350e	frecps v3.2s, v29.2s, v21.2s	frecps v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a307750e	shadd v3.4h, v29.4h, v21.4h	shadd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a30f750e	sqadd v3.4h, v29.4h, v21.4h	sqadd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a317750e	srhadd v3.4h, v29.4h, v21.4h	srhadd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a31f750e	bic v3.8b, v29.8b, v21.8b	bic v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a327750e	shsub v3.4h, v29.4h, v21.4h	shsub v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a32f750e	sqsub v3.4h, v29.4h, v21.4h	sqsub v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a337750e	cmgt v3.4h, v29.4h, v21.4h	cmgt v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a33f750e	cmge v3.4h, v29.4h, v21.4h	cmge v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a347750e	sshl v3.4h, v29.4h, v21.4h	sshl v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a34f750e	sqshl v3.4h, v29.4h, v21.4h	sqshl v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a357750e	srshl v3.4h, v29.4h, v21.4h	srshl v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a35f750e	sqrshl v3.4h, v29.4h, v21.4h	sqrshl v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a367750e	smax v3.4h, v29.4h, v21.4h	smax v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a36f750e	smin v3.4h, v29.4h, v21.4h	smin v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a377750e	sabd v3.4h, v29.4h, v21.4h	sabd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a37f750e	saba v3.4h, v29.4h, v21.4h	saba v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a387750e	add v3.4h, v29.4h, v21.4h	add v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a38f750e	cmtst v3.4h, v29.4h, v21.4h	cmtst v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a397750e	mla v3.4h, v29.4h, v21.4h	mla v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a39f750e	mul v3.4h, v29.4h, v21.4h	mul v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a3a7750e	smaxp v3.4h, v29.4h, v21.4h	smaxp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a3af750e	sminp v3.4h, v29.4h, v21.4h	sminp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a3b7750e	sqdmulh v3.4h, v29.4h, v21.4h	sqdmulh v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a3bf750e	addp v3.4h, v29.4h, v21.4h	addp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a3c7750e	.inst 0x0e75c7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3cf750e	.inst 0x0e75cfa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3d7750e	.inst 0x0e75d7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3df750e	.inst 0x0e75dfa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3e7750e	.inst 0x0e75e7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3f7750e	.inst 0x0e75f7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3ff750e	.inst 0x0e75ffa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a307b50e	shadd v3.2s, v29.2s, v21.2s	shadd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a30fb50e	sqadd v3.2s, v29.2s, v21.2s	sqadd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a317b50e	srhadd v3.2s, v29.2s, v21.2s	srhadd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a31fb50e	orr v3.8b, v29.8b, v21.8b	orr v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a327b50e	shsub v3.2s, v29.2s, v21.2s	shsub v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a32fb50e	sqsub v3.2s, v29.2s, v21.2s	sqsub v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a337b50e	cmgt v3.2s, v29.2s, v21.2s	cmgt v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a33fb50e	cmge v3.2s, v29.2s, v21.2s	cmge v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a347b50e	sshl v3.2s, v29.2s, v21.2s	sshl v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a34fb50e	sqshl v3.2s, v29.2s, v21.2s	sqshl v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a357b50e	srshl v3.2s, v29.2s, v21.2s	srshl v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a35fb50e	sqrshl v3.2s, v29.2s, v21.2s	sqrshl v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a367b50e	smax v3.2s, v29.2s, v21.2s	smax v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a36fb50e	smin v3.2s, v29.2s, v21.2s	smin v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a377b50e	sabd v3.2s, v29.2s, v21.2s	sabd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a37fb50e	saba v3.2s, v29.2s, v21.2s	saba v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a387b50e	add v3.2s, v29.2s, v21.2s	add v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a38fb50e	cmtst v3.2s, v29.2s, v21.2s	cmtst v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a397b50e	mla v3.2s, v29.2s, v21.2s	mla v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a39fb50e	mul v3.2s, v29.2s, v21.2s	mul v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3a7b50e	smaxp v3.2s, v29.2s, v21.2s	smaxp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3afb50e	sminp v3.2s, v29.2s, v21.2s	sminp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3b7b50e	sqdmulh v3.2s, v29.2s, v21.2s	sqdmulh v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3bfb50e	addp v3.2s, v29.2s, v21.2s	addp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3c7b50e	fminnm v3.2s, v29.2s, v21.2s	fminnm v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3cfb50e	fmls v3.2s, v29.2s, v21.2s	fmls v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3d7b50e	fsub v3.2s, v29.2s, v21.2s	fsub v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3dfb50e	famax v3.2s, v29.2s, v21.2s	famax v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	ffdfbf0e	famax v31.2s, v31.2s, v31.2s	famax v31.2s, v31.2s, v31.2s
+a64-advsimd-arrangement-vector-three-same	a3f7b50e	fmin v3.2s, v29.2s, v21.2s	fmin v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3ffb50e	frsqrts v3.2s, v29.2s, v21.2s	frsqrts v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a307f50e	.inst 0x0ef507a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a30ff50e	.inst 0x0ef50fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a317f50e	.inst 0x0ef517a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a31ff50e	orn v3.8b, v29.8b, v21.8b	orn v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a327f50e	.inst 0x0ef527a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a32ff50e	.inst 0x0ef52fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a337f50e	.inst 0x0ef537a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a33ff50e	.inst 0x0ef53fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a347f50e	.inst 0x0ef547a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a34ff50e	.inst 0x0ef54fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a357f50e	.inst 0x0ef557a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a35ff50e	.inst 0x0ef55fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a367f50e	.inst 0x0ef567a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a36ff50e	.inst 0x0ef56fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a377f50e	.inst 0x0ef577a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a37ff50e	.inst 0x0ef57fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a387f50e	.inst 0x0ef587a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a38ff50e	.inst 0x0ef58fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a397f50e	.inst 0x0ef597a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a39ff50e	.inst 0x0ef59fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3a7f50e	.inst 0x0ef5a7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3aff50e	.inst 0x0ef5afa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3b7f50e	.inst 0x0ef5b7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3bff50e	.inst 0x0ef5bfa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3c7f50e	.inst 0x0ef5c7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3cff50e	.inst 0x0ef5cfa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3d7f50e	.inst 0x0ef5d7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3dff50e	.inst 0x0ef5dfa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3f7f50e	.inst 0x0ef5f7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3fff50e	.inst 0x0ef5ffa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a307352e	uhadd v3.8b, v29.8b, v21.8b	uhadd v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a30f352e	uqadd v3.8b, v29.8b, v21.8b	uqadd v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a317352e	urhadd v3.8b, v29.8b, v21.8b	urhadd v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a31f352e	eor v3.8b, v29.8b, v21.8b	eor v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a327352e	uhsub v3.8b, v29.8b, v21.8b	uhsub v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a32f352e	uqsub v3.8b, v29.8b, v21.8b	uqsub v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a337352e	cmhi v3.8b, v29.8b, v21.8b	cmhi v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a33f352e	cmhs v3.8b, v29.8b, v21.8b	cmhs v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a347352e	ushl v3.8b, v29.8b, v21.8b	ushl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a34f352e	uqshl v3.8b, v29.8b, v21.8b	uqshl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a357352e	urshl v3.8b, v29.8b, v21.8b	urshl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a35f352e	uqrshl v3.8b, v29.8b, v21.8b	uqrshl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a367352e	umax v3.8b, v29.8b, v21.8b	umax v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a36f352e	umin v3.8b, v29.8b, v21.8b	umin v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a377352e	uabd v3.8b, v29.8b, v21.8b	uabd v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a37f352e	uaba v3.8b, v29.8b, v21.8b	uaba v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a387352e	sub v3.8b, v29.8b, v21.8b	sub v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a38f352e	cmeq v3.8b, v29.8b, v21.8b	cmeq v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a397352e	mls v3.8b, v29.8b, v21.8b	mls v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a39f352e	pmul v3.8b, v29.8b, v21.8b	pmul v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a3a7352e	umaxp v3.8b, v29.8b, v21.8b	umaxp v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a3af352e	uminp v3.8b, v29.8b, v21.8b	uminp v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a3b7352e	.inst 0x2e35b7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3c7352e	fmaxnmp v3.2s, v29.2s, v21.2s	fmaxnmp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3d7352e	faddp v3.2s, v29.2s, v21.2s	faddp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3df352e	fmul v3.2s, v29.2s, v21.2s	fmul v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3e7352e	fcmge v3.2s, v29.2s, v21.2s	fcmge v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3ef352e	facge v3.2s, v29.2s, v21.2s	facge v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3f7352e	fmaxp v3.2s, v29.2s, v21.2s	fmaxp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3ff352e	fdiv v3.2s, v29.2s, v21.2s	fdiv v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a307752e	uhadd v3.4h, v29.4h, v21.4h	uhadd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a30f752e	uqadd v3.4h, v29.4h, v21.4h	uqadd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a317752e	urhadd v3.4h, v29.4h, v21.4h	urhadd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a31f752e	bsl v3.8b, v29.8b, v21.8b	bsl v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a327752e	uhsub v3.4h, v29.4h, v21.4h	uhsub v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a32f752e	uqsub v3.4h, v29.4h, v21.4h	uqsub v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a337752e	cmhi v3.4h, v29.4h, v21.4h	cmhi v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a33f752e	cmhs v3.4h, v29.4h, v21.4h	cmhs v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a347752e	ushl v3.4h, v29.4h, v21.4h	ushl v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a34f752e	uqshl v3.4h, v29.4h, v21.4h	uqshl v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a357752e	urshl v3.4h, v29.4h, v21.4h	urshl v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a35f752e	uqrshl v3.4h, v29.4h, v21.4h	uqrshl v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a367752e	umax v3.4h, v29.4h, v21.4h	umax v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a36f752e	umin v3.4h, v29.4h, v21.4h	umin v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a377752e	uabd v3.4h, v29.4h, v21.4h	uabd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a37f752e	uaba v3.4h, v29.4h, v21.4h	uaba v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a387752e	sub v3.4h, v29.4h, v21.4h	sub v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a38f752e	cmeq v3.4h, v29.4h, v21.4h	cmeq v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a397752e	mls v3.4h, v29.4h, v21.4h	mls v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a39f752e	.inst 0x2e759fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3a7752e	umaxp v3.4h, v29.4h, v21.4h	umaxp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a3af752e	uminp v3.4h, v29.4h, v21.4h	uminp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a3b7752e	sqrdmulh v3.4h, v29.4h, v21.4h	sqrdmulh v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-three-same	a3c7752e	.inst 0x2e75c7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3d7752e	.inst 0x2e75d7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3df752e	.inst 0x2e75dfa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3e7752e	.inst 0x2e75e7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3ef752e	.inst 0x2e75efa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3f7752e	.inst 0x2e75f7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3ff752e	.inst 0x2e75ffa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a307b52e	uhadd v3.2s, v29.2s, v21.2s	uhadd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a30fb52e	uqadd v3.2s, v29.2s, v21.2s	uqadd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a317b52e	urhadd v3.2s, v29.2s, v21.2s	urhadd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a31fb52e	bit v3.8b, v29.8b, v21.8b	bit v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a327b52e	uhsub v3.2s, v29.2s, v21.2s	uhsub v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a32fb52e	uqsub v3.2s, v29.2s, v21.2s	uqsub v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a337b52e	cmhi v3.2s, v29.2s, v21.2s	cmhi v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a33fb52e	cmhs v3.2s, v29.2s, v21.2s	cmhs v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a347b52e	ushl v3.2s, v29.2s, v21.2s	ushl v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a34fb52e	uqshl v3.2s, v29.2s, v21.2s	uqshl v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a357b52e	urshl v3.2s, v29.2s, v21.2s	urshl v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a35fb52e	uqrshl v3.2s, v29.2s, v21.2s	uqrshl v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a367b52e	umax v3.2s, v29.2s, v21.2s	umax v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a36fb52e	umin v3.2s, v29.2s, v21.2s	umin v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a377b52e	uabd v3.2s, v29.2s, v21.2s	uabd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a37fb52e	uaba v3.2s, v29.2s, v21.2s	uaba v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a387b52e	sub v3.2s, v29.2s, v21.2s	sub v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a38fb52e	cmeq v3.2s, v29.2s, v21.2s	cmeq v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a397b52e	mls v3.2s, v29.2s, v21.2s	mls v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a39fb52e	.inst 0x2eb59fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3a7b52e	umaxp v3.2s, v29.2s, v21.2s	umaxp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3afb52e	uminp v3.2s, v29.2s, v21.2s	uminp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3b7b52e	sqrdmulh v3.2s, v29.2s, v21.2s	sqrdmulh v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3c7b52e	fminnmp v3.2s, v29.2s, v21.2s	fminnmp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3d7b52e	fabd v3.2s, v29.2s, v21.2s	fabd v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3dfb52e	famin v3.2s, v29.2s, v21.2s	famin v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	ffdfbf2e	famin v31.2s, v31.2s, v31.2s	famin v31.2s, v31.2s, v31.2s
+a64-advsimd-arrangement-vector-three-same	a3e7b52e	fcmgt v3.2s, v29.2s, v21.2s	fcmgt v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3efb52e	facgt v3.2s, v29.2s, v21.2s	facgt v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a3f7b52e	fminp v3.2s, v29.2s, v21.2s	fminp v3.2s, v29.2s, v21.2s
+a64-advsimd-arrangement-vector-three-same	a307f52e	.inst 0x2ef507a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a30ff52e	.inst 0x2ef50fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a317f52e	.inst 0x2ef517a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a31ff52e	bif v3.8b, v29.8b, v21.8b	bif v3.8b, v29.8b, v21.8b
+a64-advsimd-arrangement-vector-three-same	a327f52e	.inst 0x2ef527a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a32ff52e	.inst 0x2ef52fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a337f52e	.inst 0x2ef537a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a33ff52e	.inst 0x2ef53fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a347f52e	.inst 0x2ef547a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a34ff52e	.inst 0x2ef54fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a357f52e	.inst 0x2ef557a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a35ff52e	.inst 0x2ef55fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a367f52e	.inst 0x2ef567a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a36ff52e	.inst 0x2ef56fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a377f52e	.inst 0x2ef577a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a37ff52e	.inst 0x2ef57fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a387f52e	.inst 0x2ef587a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a38ff52e	.inst 0x2ef58fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a397f52e	.inst 0x2ef597a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a39ff52e	.inst 0x2ef59fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3a7f52e	.inst 0x2ef5a7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3aff52e	.inst 0x2ef5afa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3b7f52e	.inst 0x2ef5b7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3c7f52e	.inst 0x2ef5c7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3d7f52e	.inst 0x2ef5d7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3dff52e	.inst 0x2ef5dfa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3e7f52e	.inst 0x2ef5e7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3eff52e	.inst 0x2ef5efa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3f7f52e	.inst 0x2ef5f7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a307354e	shadd v3.16b, v29.16b, v21.16b	shadd v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a30f354e	sqadd v3.16b, v29.16b, v21.16b	sqadd v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a317354e	srhadd v3.16b, v29.16b, v21.16b	srhadd v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a31f354e	and v3.16b, v29.16b, v21.16b	and v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a327354e	shsub v3.16b, v29.16b, v21.16b	shsub v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a32f354e	sqsub v3.16b, v29.16b, v21.16b	sqsub v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a337354e	cmgt v3.16b, v29.16b, v21.16b	cmgt v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a33f354e	cmge v3.16b, v29.16b, v21.16b	cmge v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a347354e	sshl v3.16b, v29.16b, v21.16b	sshl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a34f354e	sqshl v3.16b, v29.16b, v21.16b	sqshl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a357354e	srshl v3.16b, v29.16b, v21.16b	srshl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a35f354e	sqrshl v3.16b, v29.16b, v21.16b	sqrshl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a367354e	smax v3.16b, v29.16b, v21.16b	smax v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a36f354e	smin v3.16b, v29.16b, v21.16b	smin v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a377354e	sabd v3.16b, v29.16b, v21.16b	sabd v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a37f354e	saba v3.16b, v29.16b, v21.16b	saba v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a387354e	add v3.16b, v29.16b, v21.16b	add v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a38f354e	cmtst v3.16b, v29.16b, v21.16b	cmtst v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a397354e	mla v3.16b, v29.16b, v21.16b	mla v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a39f354e	mul v3.16b, v29.16b, v21.16b	mul v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a3a7354e	smaxp v3.16b, v29.16b, v21.16b	smaxp v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a3af354e	sminp v3.16b, v29.16b, v21.16b	sminp v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a3b7354e	.inst 0x4e35b7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3bf354e	addp v3.16b, v29.16b, v21.16b	addp v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a3c7354e	fmaxnm v3.4s, v29.4s, v21.4s	fmaxnm v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3cf354e	fmla v3.4s, v29.4s, v21.4s	fmla v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3d7354e	fadd v3.4s, v29.4s, v21.4s	fadd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3df354e	fmulx v3.4s, v29.4s, v21.4s	fmulx v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3e7354e	fcmeq v3.4s, v29.4s, v21.4s	fcmeq v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3f7354e	fmax v3.4s, v29.4s, v21.4s	fmax v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3ff354e	frecps v3.4s, v29.4s, v21.4s	frecps v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a307754e	shadd v3.8h, v29.8h, v21.8h	shadd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a30f754e	sqadd v3.8h, v29.8h, v21.8h	sqadd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a317754e	srhadd v3.8h, v29.8h, v21.8h	srhadd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a31f754e	bic v3.16b, v29.16b, v21.16b	bic v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a327754e	shsub v3.8h, v29.8h, v21.8h	shsub v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a32f754e	sqsub v3.8h, v29.8h, v21.8h	sqsub v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a337754e	cmgt v3.8h, v29.8h, v21.8h	cmgt v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a33f754e	cmge v3.8h, v29.8h, v21.8h	cmge v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a347754e	sshl v3.8h, v29.8h, v21.8h	sshl v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a34f754e	sqshl v3.8h, v29.8h, v21.8h	sqshl v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a357754e	srshl v3.8h, v29.8h, v21.8h	srshl v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a35f754e	sqrshl v3.8h, v29.8h, v21.8h	sqrshl v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a367754e	smax v3.8h, v29.8h, v21.8h	smax v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a36f754e	smin v3.8h, v29.8h, v21.8h	smin v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a377754e	sabd v3.8h, v29.8h, v21.8h	sabd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a37f754e	saba v3.8h, v29.8h, v21.8h	saba v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a387754e	add v3.8h, v29.8h, v21.8h	add v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a38f754e	cmtst v3.8h, v29.8h, v21.8h	cmtst v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a397754e	mla v3.8h, v29.8h, v21.8h	mla v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a39f754e	mul v3.8h, v29.8h, v21.8h	mul v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a3a7754e	smaxp v3.8h, v29.8h, v21.8h	smaxp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a3af754e	sminp v3.8h, v29.8h, v21.8h	sminp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a3b7754e	sqdmulh v3.8h, v29.8h, v21.8h	sqdmulh v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a3bf754e	addp v3.8h, v29.8h, v21.8h	addp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a3c7754e	fmaxnm v3.2d, v29.2d, v21.2d	fmaxnm v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3cf754e	fmla v3.2d, v29.2d, v21.2d	fmla v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3d7754e	fadd v3.2d, v29.2d, v21.2d	fadd v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3df754e	fmulx v3.2d, v29.2d, v21.2d	fmulx v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3e7754e	fcmeq v3.2d, v29.2d, v21.2d	fcmeq v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3f7754e	fmax v3.2d, v29.2d, v21.2d	fmax v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3ff754e	frecps v3.2d, v29.2d, v21.2d	frecps v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a307b54e	shadd v3.4s, v29.4s, v21.4s	shadd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a30fb54e	sqadd v3.4s, v29.4s, v21.4s	sqadd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a317b54e	srhadd v3.4s, v29.4s, v21.4s	srhadd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a31fb54e	orr v3.16b, v29.16b, v21.16b	orr v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a327b54e	shsub v3.4s, v29.4s, v21.4s	shsub v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a32fb54e	sqsub v3.4s, v29.4s, v21.4s	sqsub v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a337b54e	cmgt v3.4s, v29.4s, v21.4s	cmgt v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a33fb54e	cmge v3.4s, v29.4s, v21.4s	cmge v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a347b54e	sshl v3.4s, v29.4s, v21.4s	sshl v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a34fb54e	sqshl v3.4s, v29.4s, v21.4s	sqshl v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a357b54e	srshl v3.4s, v29.4s, v21.4s	srshl v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a35fb54e	sqrshl v3.4s, v29.4s, v21.4s	sqrshl v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a367b54e	smax v3.4s, v29.4s, v21.4s	smax v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a36fb54e	smin v3.4s, v29.4s, v21.4s	smin v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a377b54e	sabd v3.4s, v29.4s, v21.4s	sabd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a37fb54e	saba v3.4s, v29.4s, v21.4s	saba v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a387b54e	add v3.4s, v29.4s, v21.4s	add v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a38fb54e	cmtst v3.4s, v29.4s, v21.4s	cmtst v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a397b54e	mla v3.4s, v29.4s, v21.4s	mla v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a39fb54e	mul v3.4s, v29.4s, v21.4s	mul v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3a7b54e	smaxp v3.4s, v29.4s, v21.4s	smaxp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3afb54e	sminp v3.4s, v29.4s, v21.4s	sminp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3b7b54e	sqdmulh v3.4s, v29.4s, v21.4s	sqdmulh v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3bfb54e	addp v3.4s, v29.4s, v21.4s	addp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3c7b54e	fminnm v3.4s, v29.4s, v21.4s	fminnm v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3cfb54e	fmls v3.4s, v29.4s, v21.4s	fmls v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3d7b54e	fsub v3.4s, v29.4s, v21.4s	fsub v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3dfb54e	famax v3.4s, v29.4s, v21.4s	famax v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	ffdfbf4e	famax v31.4s, v31.4s, v31.4s	famax v31.4s, v31.4s, v31.4s
+a64-advsimd-arrangement-vector-three-same	a3f7b54e	fmin v3.4s, v29.4s, v21.4s	fmin v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3ffb54e	frsqrts v3.4s, v29.4s, v21.4s	frsqrts v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a307f54e	.inst 0x4ef507a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a30ff54e	sqadd v3.2d, v29.2d, v21.2d	sqadd v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a317f54e	.inst 0x4ef517a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a31ff54e	orn v3.16b, v29.16b, v21.16b	orn v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a327f54e	.inst 0x4ef527a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a32ff54e	sqsub v3.2d, v29.2d, v21.2d	sqsub v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a337f54e	cmgt v3.2d, v29.2d, v21.2d	cmgt v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a33ff54e	cmge v3.2d, v29.2d, v21.2d	cmge v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a347f54e	sshl v3.2d, v29.2d, v21.2d	sshl v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a34ff54e	sqshl v3.2d, v29.2d, v21.2d	sqshl v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a357f54e	srshl v3.2d, v29.2d, v21.2d	srshl v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a35ff54e	sqrshl v3.2d, v29.2d, v21.2d	sqrshl v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a367f54e	.inst 0x4ef567a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a36ff54e	.inst 0x4ef56fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a377f54e	.inst 0x4ef577a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a37ff54e	.inst 0x4ef57fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a387f54e	add v3.2d, v29.2d, v21.2d	add v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a38ff54e	cmtst v3.2d, v29.2d, v21.2d	cmtst v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a397f54e	.inst 0x4ef597a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a39ff54e	.inst 0x4ef59fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3a7f54e	.inst 0x4ef5a7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3aff54e	.inst 0x4ef5afa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3b7f54e	.inst 0x4ef5b7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3bff54e	addp v3.2d, v29.2d, v21.2d	addp v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3c7f54e	fminnm v3.2d, v29.2d, v21.2d	fminnm v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3cff54e	fmls v3.2d, v29.2d, v21.2d	fmls v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3d7f54e	fsub v3.2d, v29.2d, v21.2d	fsub v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3dff54e	famax v3.2d, v29.2d, v21.2d	famax v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	ffdfff4e	famax v31.2d, v31.2d, v31.2d	famax v31.2d, v31.2d, v31.2d
+a64-advsimd-arrangement-vector-three-same	a3f7f54e	fmin v3.2d, v29.2d, v21.2d	fmin v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3fff54e	frsqrts v3.2d, v29.2d, v21.2d	frsqrts v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a307356e	uhadd v3.16b, v29.16b, v21.16b	uhadd v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a30f356e	uqadd v3.16b, v29.16b, v21.16b	uqadd v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a317356e	urhadd v3.16b, v29.16b, v21.16b	urhadd v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a31f356e	eor v3.16b, v29.16b, v21.16b	eor v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a327356e	uhsub v3.16b, v29.16b, v21.16b	uhsub v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a32f356e	uqsub v3.16b, v29.16b, v21.16b	uqsub v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a337356e	cmhi v3.16b, v29.16b, v21.16b	cmhi v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a33f356e	cmhs v3.16b, v29.16b, v21.16b	cmhs v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a347356e	ushl v3.16b, v29.16b, v21.16b	ushl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a34f356e	uqshl v3.16b, v29.16b, v21.16b	uqshl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a357356e	urshl v3.16b, v29.16b, v21.16b	urshl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a35f356e	uqrshl v3.16b, v29.16b, v21.16b	uqrshl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a367356e	umax v3.16b, v29.16b, v21.16b	umax v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a36f356e	umin v3.16b, v29.16b, v21.16b	umin v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a377356e	uabd v3.16b, v29.16b, v21.16b	uabd v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a37f356e	uaba v3.16b, v29.16b, v21.16b	uaba v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a387356e	sub v3.16b, v29.16b, v21.16b	sub v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a38f356e	cmeq v3.16b, v29.16b, v21.16b	cmeq v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a397356e	mls v3.16b, v29.16b, v21.16b	mls v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a39f356e	pmul v3.16b, v29.16b, v21.16b	pmul v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a3a7356e	umaxp v3.16b, v29.16b, v21.16b	umaxp v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a3af356e	uminp v3.16b, v29.16b, v21.16b	uminp v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a3b7356e	.inst 0x6e35b7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3c7356e	fmaxnmp v3.4s, v29.4s, v21.4s	fmaxnmp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3d7356e	faddp v3.4s, v29.4s, v21.4s	faddp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3df356e	fmul v3.4s, v29.4s, v21.4s	fmul v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3e7356e	fcmge v3.4s, v29.4s, v21.4s	fcmge v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3ef356e	facge v3.4s, v29.4s, v21.4s	facge v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3f7356e	fmaxp v3.4s, v29.4s, v21.4s	fmaxp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3ff356e	fdiv v3.4s, v29.4s, v21.4s	fdiv v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a307756e	uhadd v3.8h, v29.8h, v21.8h	uhadd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a30f756e	uqadd v3.8h, v29.8h, v21.8h	uqadd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a317756e	urhadd v3.8h, v29.8h, v21.8h	urhadd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a31f756e	bsl v3.16b, v29.16b, v21.16b	bsl v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a327756e	uhsub v3.8h, v29.8h, v21.8h	uhsub v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a32f756e	uqsub v3.8h, v29.8h, v21.8h	uqsub v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a337756e	cmhi v3.8h, v29.8h, v21.8h	cmhi v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a33f756e	cmhs v3.8h, v29.8h, v21.8h	cmhs v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a347756e	ushl v3.8h, v29.8h, v21.8h	ushl v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a34f756e	uqshl v3.8h, v29.8h, v21.8h	uqshl v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a357756e	urshl v3.8h, v29.8h, v21.8h	urshl v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a35f756e	uqrshl v3.8h, v29.8h, v21.8h	uqrshl v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a367756e	umax v3.8h, v29.8h, v21.8h	umax v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a36f756e	umin v3.8h, v29.8h, v21.8h	umin v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a377756e	uabd v3.8h, v29.8h, v21.8h	uabd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a37f756e	uaba v3.8h, v29.8h, v21.8h	uaba v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a387756e	sub v3.8h, v29.8h, v21.8h	sub v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a38f756e	cmeq v3.8h, v29.8h, v21.8h	cmeq v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a397756e	mls v3.8h, v29.8h, v21.8h	mls v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a39f756e	.inst 0x6e759fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3a7756e	umaxp v3.8h, v29.8h, v21.8h	umaxp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a3af756e	uminp v3.8h, v29.8h, v21.8h	uminp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a3b7756e	sqrdmulh v3.8h, v29.8h, v21.8h	sqrdmulh v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-three-same	a3c7756e	fmaxnmp v3.2d, v29.2d, v21.2d	fmaxnmp v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3d7756e	faddp v3.2d, v29.2d, v21.2d	faddp v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3df756e	fmul v3.2d, v29.2d, v21.2d	fmul v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3e7756e	fcmge v3.2d, v29.2d, v21.2d	fcmge v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3ef756e	facge v3.2d, v29.2d, v21.2d	facge v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3f7756e	fmaxp v3.2d, v29.2d, v21.2d	fmaxp v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3ff756e	fdiv v3.2d, v29.2d, v21.2d	fdiv v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a307b56e	uhadd v3.4s, v29.4s, v21.4s	uhadd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a30fb56e	uqadd v3.4s, v29.4s, v21.4s	uqadd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a317b56e	urhadd v3.4s, v29.4s, v21.4s	urhadd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a31fb56e	bit v3.16b, v29.16b, v21.16b	bit v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a327b56e	uhsub v3.4s, v29.4s, v21.4s	uhsub v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a32fb56e	uqsub v3.4s, v29.4s, v21.4s	uqsub v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a337b56e	cmhi v3.4s, v29.4s, v21.4s	cmhi v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a33fb56e	cmhs v3.4s, v29.4s, v21.4s	cmhs v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a347b56e	ushl v3.4s, v29.4s, v21.4s	ushl v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a34fb56e	uqshl v3.4s, v29.4s, v21.4s	uqshl v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a357b56e	urshl v3.4s, v29.4s, v21.4s	urshl v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a35fb56e	uqrshl v3.4s, v29.4s, v21.4s	uqrshl v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a367b56e	umax v3.4s, v29.4s, v21.4s	umax v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a36fb56e	umin v3.4s, v29.4s, v21.4s	umin v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a377b56e	uabd v3.4s, v29.4s, v21.4s	uabd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a37fb56e	uaba v3.4s, v29.4s, v21.4s	uaba v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a387b56e	sub v3.4s, v29.4s, v21.4s	sub v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a38fb56e	cmeq v3.4s, v29.4s, v21.4s	cmeq v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a397b56e	mls v3.4s, v29.4s, v21.4s	mls v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a39fb56e	.inst 0x6eb59fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3a7b56e	umaxp v3.4s, v29.4s, v21.4s	umaxp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3afb56e	uminp v3.4s, v29.4s, v21.4s	uminp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3b7b56e	sqrdmulh v3.4s, v29.4s, v21.4s	sqrdmulh v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3c7b56e	fminnmp v3.4s, v29.4s, v21.4s	fminnmp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3d7b56e	fabd v3.4s, v29.4s, v21.4s	fabd v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3dfb56e	famin v3.4s, v29.4s, v21.4s	famin v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	ffdfbf6e	famin v31.4s, v31.4s, v31.4s	famin v31.4s, v31.4s, v31.4s
+a64-advsimd-arrangement-vector-three-same	a3e7b56e	fcmgt v3.4s, v29.4s, v21.4s	fcmgt v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3efb56e	facgt v3.4s, v29.4s, v21.4s	facgt v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a3f7b56e	fminp v3.4s, v29.4s, v21.4s	fminp v3.4s, v29.4s, v21.4s
+a64-advsimd-arrangement-vector-three-same	a307f56e	.inst 0x6ef507a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a30ff56e	uqadd v3.2d, v29.2d, v21.2d	uqadd v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a317f56e	.inst 0x6ef517a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a31ff56e	bif v3.16b, v29.16b, v21.16b	bif v3.16b, v29.16b, v21.16b
+a64-advsimd-arrangement-vector-three-same	a327f56e	.inst 0x6ef527a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a32ff56e	uqsub v3.2d, v29.2d, v21.2d	uqsub v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a337f56e	cmhi v3.2d, v29.2d, v21.2d	cmhi v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a33ff56e	cmhs v3.2d, v29.2d, v21.2d	cmhs v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a347f56e	ushl v3.2d, v29.2d, v21.2d	ushl v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a34ff56e	uqshl v3.2d, v29.2d, v21.2d	uqshl v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a357f56e	urshl v3.2d, v29.2d, v21.2d	urshl v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a35ff56e	uqrshl v3.2d, v29.2d, v21.2d	uqrshl v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a367f56e	.inst 0x6ef567a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a36ff56e	.inst 0x6ef56fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a377f56e	.inst 0x6ef577a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a37ff56e	.inst 0x6ef57fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a387f56e	sub v3.2d, v29.2d, v21.2d	sub v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a38ff56e	cmeq v3.2d, v29.2d, v21.2d	cmeq v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a397f56e	.inst 0x6ef597a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a39ff56e	.inst 0x6ef59fa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3a7f56e	.inst 0x6ef5a7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3aff56e	.inst 0x6ef5afa3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3b7f56e	.inst 0x6ef5b7a3: reserved vector-three-same arrangement	invalid
+a64-advsimd-arrangement-vector-three-same	a3c7f56e	fminnmp v3.2d, v29.2d, v21.2d	fminnmp v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3d7f56e	fabd v3.2d, v29.2d, v21.2d	fabd v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3dff56e	famin v3.2d, v29.2d, v21.2d	famin v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	ffdfff6e	famin v31.2d, v31.2d, v31.2d	famin v31.2d, v31.2d, v31.2d
+a64-advsimd-arrangement-vector-three-same	a3e7f56e	fcmgt v3.2d, v29.2d, v21.2d	fcmgt v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3eff56e	facgt v3.2d, v29.2d, v21.2d	facgt v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-three-same	a3f7f56e	fminp v3.2d, v29.2d, v21.2d	fminp v3.2d, v29.2d, v21.2d
+a64-advsimd-arrangement-vector-two-misc	a30b200e	rev64 v3.8b, v29.8b	rev64 v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a31b200e	rev16 v3.8b, v29.8b	rev16 v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a32b200e	saddlp v3.4h, v29.8b	saddlp v3.4h, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a33b200e	suqadd v3.8b, v29.8b	suqadd v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a34b200e	cls v3.8b, v29.8b	cls v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a35b200e	cnt v3.8b, v29.8b	cnt v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a36b200e	sadalp v3.4h, v29.8b	sadalp v3.4h, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a37b200e	sqabs v3.8b, v29.8b	sqabs v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a38b200e	cmgt v3.8b, v29.8b, #0	cmgt v3.8b, v29.8b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39b200e	cmeq v3.8b, v29.8b, #0	cmeq v3.8b, v29.8b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3ab200e	cmlt v3.8b, v29.8b, #0	cmlt v3.8b, v29.8b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bb200e	abs v3.8b, v29.8b	abs v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a3cb200e	.inst 0x0e20cba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3db200e	.inst 0x0e20dba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3eb200e	.inst 0x0e20eba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3fb200e	.inst 0x0e20fba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a32b210e	xtn v3.8b, v29.8h	xtn v3.8b, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a34b210e	sqxtn v3.8b, v29.8h	sqxtn v3.8b, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a36b210e	fcvtn v3.4h, v29.4s	fcvtn v3.4h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a37b210e	fcvtl v3.4s, v29.4h	fcvtl v3.4s, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a38b210e	frintn v3.2s, v29.2s	frintn v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a39b210e	frintm v3.2s, v29.2s	frintm v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3ab210e	fcvtns v3.2s, v29.2s	fcvtns v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3bb210e	fcvtms v3.2s, v29.2s	fcvtms v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3cb210e	fcvtas v3.2s, v29.2s	fcvtas v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3db210e	scvtf v3.2s, v29.2s	scvtf v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3eb210e	frint32z v3.2s, v29.2s	frint32z v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3fb210e	frint64z v3.2s, v29.2s	frint64z v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a30b600e	rev64 v3.4h, v29.4h	rev64 v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a32b600e	saddlp v3.2s, v29.4h	saddlp v3.2s, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a33b600e	suqadd v3.4h, v29.4h	suqadd v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a34b600e	cls v3.4h, v29.4h	cls v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a36b600e	sadalp v3.2s, v29.4h	sadalp v3.2s, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a37b600e	sqabs v3.4h, v29.4h	sqabs v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a38b600e	cmgt v3.4h, v29.4h, #0	cmgt v3.4h, v29.4h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39b600e	cmeq v3.4h, v29.4h, #0	cmeq v3.4h, v29.4h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3ab600e	cmlt v3.4h, v29.4h, #0	cmlt v3.4h, v29.4h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bb600e	abs v3.4h, v29.4h	abs v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a32b610e	xtn v3.4h, v29.4s	xtn v3.4h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a34b610e	sqxtn v3.4h, v29.4s	sqxtn v3.4h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a36b610e	fcvtn v3.2s, v29.2d	fcvtn v3.2s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a37b610e	fcvtl v3.2d, v29.2s	fcvtl v3.2d, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a30ba00e	rev64 v3.2s, v29.2s	rev64 v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a32ba00e	saddlp v3.1d, v29.2s	saddlp v3.1d, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a33ba00e	suqadd v3.2s, v29.2s	suqadd v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a34ba00e	cls v3.2s, v29.2s	cls v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a36ba00e	sadalp v3.1d, v29.2s	sadalp v3.1d, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a37ba00e	sqabs v3.2s, v29.2s	sqabs v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a38ba00e	cmgt v3.2s, v29.2s, #0	cmgt v3.2s, v29.2s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39ba00e	cmeq v3.2s, v29.2s, #0	cmeq v3.2s, v29.2s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3aba00e	cmlt v3.2s, v29.2s, #0	cmlt v3.2s, v29.2s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bba00e	abs v3.2s, v29.2s	abs v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3cba00e	fcmgt v3.2s, v29.2s, #0.0	fcmgt v3.2s, v29.2s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3dba00e	fcmeq v3.2s, v29.2s, #0.0	fcmeq v3.2s, v29.2s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3eba00e	fcmlt v3.2s, v29.2s, #0.0	fcmlt v3.2s, v29.2s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3fba00e	fabs v3.2s, v29.2s	fabs v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a32ba10e	xtn v3.2s, v29.2d	xtn v3.2s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a34ba10e	sqxtn v3.2s, v29.2d	sqxtn v3.2s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a36ba10e	bfcvtn v3.4h, v29.4s	bfcvtn v3.4h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	ff6ba10e	bfcvtn v31.4h, v31.4s	bfcvtn v31.4h, v31.4s
+a64-advsimd-arrangement-vector-two-misc	a38ba10e	frintp v3.2s, v29.2s	frintp v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a39ba10e	frintz v3.2s, v29.2s	frintz v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3aba10e	fcvtps v3.2s, v29.2s	fcvtps v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3bba10e	fcvtzs v3.2s, v29.2s	fcvtzs v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3cba10e	urecpe v3.2s, v29.2s	urecpe v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3dba10e	frecpe v3.2s, v29.2s	frecpe v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a30b202e	rev32 v3.8b, v29.8b	rev32 v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a32b202e	uaddlp v3.4h, v29.8b	uaddlp v3.4h, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a33b202e	usqadd v3.8b, v29.8b	usqadd v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a34b202e	clz v3.8b, v29.8b	clz v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a35b202e	mvn v3.8b, v29.8b	mvn v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a36b202e	uadalp v3.4h, v29.8b	uadalp v3.4h, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a37b202e	sqneg v3.8b, v29.8b	sqneg v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a38b202e	cmge v3.8b, v29.8b, #0	cmge v3.8b, v29.8b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39b202e	cmle v3.8b, v29.8b, #0	cmle v3.8b, v29.8b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bb202e	neg v3.8b, v29.8b	neg v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a3cb202e	.inst 0x2e20cba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3db202e	.inst 0x2e20dba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3fb202e	.inst 0x2e20fba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a32b212e	sqxtun v3.8b, v29.8h	sqxtun v3.8b, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a33b212e	shll v3.8h, v29.8b, #8	shll v3.8h, v29.8b, #0x8
+a64-advsimd-arrangement-vector-two-misc	a34b212e	uqxtn v3.8b, v29.8h	uqxtn v3.8b, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a36b212e	.inst 0x2e216ba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a38b212e	frinta v3.2s, v29.2s	frinta v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a39b212e	frintx v3.2s, v29.2s	frintx v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3ab212e	fcvtnu v3.2s, v29.2s	fcvtnu v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3bb212e	fcvtmu v3.2s, v29.2s	fcvtmu v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3cb212e	fcvtau v3.2s, v29.2s	fcvtau v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3db212e	ucvtf v3.2s, v29.2s	ucvtf v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3eb212e	frint32x v3.2s, v29.2s	frint32x v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	ffeb212e	frint32x v31.2s, v31.2s	frint32x v31.2s, v31.2s
+a64-advsimd-arrangement-vector-two-misc	a3fb212e	frint64x v3.2s, v29.2s	frint64x v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	fffb212e	frint64x v31.2s, v31.2s	frint64x v31.2s, v31.2s
+a64-advsimd-arrangement-vector-two-misc	a30b602e	rev32 v3.4h, v29.4h	rev32 v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a32b602e	uaddlp v3.2s, v29.4h	uaddlp v3.2s, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a33b602e	usqadd v3.4h, v29.4h	usqadd v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a34b602e	clz v3.4h, v29.4h	clz v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a35b602e	rbit v3.8b, v29.8b	rbit v3.8b, v29.8b
+a64-advsimd-arrangement-vector-two-misc	a36b602e	uadalp v3.2s, v29.4h	uadalp v3.2s, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a37b602e	sqneg v3.4h, v29.4h	sqneg v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a38b602e	cmge v3.4h, v29.4h, #0	cmge v3.4h, v29.4h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39b602e	cmle v3.4h, v29.4h, #0	cmle v3.4h, v29.4h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bb602e	neg v3.4h, v29.4h	neg v3.4h, v29.4h
+a64-advsimd-arrangement-vector-two-misc	a32b612e	sqxtun v3.4h, v29.4s	sqxtun v3.4h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a33b612e	shll v3.4s, v29.4h, #16	shll v3.4s, v29.4h, #0x10
+a64-advsimd-arrangement-vector-two-misc	a34b612e	uqxtn v3.4h, v29.4s	uqxtn v3.4h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a36b612e	fcvtxn v3.2s, v29.2d	fcvtxn v3.2s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a30ba02e	.inst 0x2ea00ba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a32ba02e	uaddlp v3.1d, v29.2s	uaddlp v3.1d, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a33ba02e	usqadd v3.2s, v29.2s	usqadd v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a34ba02e	clz v3.2s, v29.2s	clz v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a36ba02e	uadalp v3.1d, v29.2s	uadalp v3.1d, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a37ba02e	sqneg v3.2s, v29.2s	sqneg v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a38ba02e	cmge v3.2s, v29.2s, #0	cmge v3.2s, v29.2s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39ba02e	cmle v3.2s, v29.2s, #0	cmle v3.2s, v29.2s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bba02e	neg v3.2s, v29.2s	neg v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3cba02e	fcmge v3.2s, v29.2s, #0.0	fcmge v3.2s, v29.2s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3dba02e	fcmle v3.2s, v29.2s, #0.0	fcmle v3.2s, v29.2s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3fba02e	fneg v3.2s, v29.2s	fneg v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a32ba12e	sqxtun v3.2s, v29.2d	sqxtun v3.2s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a33ba12e	shll v3.2d, v29.2s, #32	shll v3.2d, v29.2s, #0x20
+a64-advsimd-arrangement-vector-two-misc	a34ba12e	uqxtn v3.2s, v29.2d	uqxtn v3.2s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a39ba12e	frinti v3.2s, v29.2s	frinti v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3aba12e	fcvtpu v3.2s, v29.2s	fcvtpu v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3bba12e	fcvtzu v3.2s, v29.2s	fcvtzu v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3cba12e	ursqrte v3.2s, v29.2s	ursqrte v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3dba12e	frsqrte v3.2s, v29.2s	frsqrte v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a3fba12e	fsqrt v3.2s, v29.2s	fsqrt v3.2s, v29.2s
+a64-advsimd-arrangement-vector-two-misc	a30b204e	rev64 v3.16b, v29.16b	rev64 v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a31b204e	rev16 v3.16b, v29.16b	rev16 v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a32b204e	saddlp v3.8h, v29.16b	saddlp v3.8h, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a33b204e	suqadd v3.16b, v29.16b	suqadd v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a34b204e	cls v3.16b, v29.16b	cls v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a35b204e	cnt v3.16b, v29.16b	cnt v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a36b204e	sadalp v3.8h, v29.16b	sadalp v3.8h, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a37b204e	sqabs v3.16b, v29.16b	sqabs v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a38b204e	cmgt v3.16b, v29.16b, #0	cmgt v3.16b, v29.16b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39b204e	cmeq v3.16b, v29.16b, #0	cmeq v3.16b, v29.16b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3ab204e	cmlt v3.16b, v29.16b, #0	cmlt v3.16b, v29.16b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bb204e	abs v3.16b, v29.16b	abs v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a3cb204e	.inst 0x4e20cba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3db204e	.inst 0x4e20dba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3eb204e	.inst 0x4e20eba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3fb204e	.inst 0x4e20fba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a32b214e	xtn2 v3.16b, v29.8h	xtn2 v3.16b, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a34b214e	sqxtn2 v3.16b, v29.8h	sqxtn2 v3.16b, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a36b214e	fcvtn2 v3.8h, v29.4s	fcvtn2 v3.8h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a37b214e	fcvtl2 v3.4s, v29.8h	fcvtl2 v3.4s, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a38b214e	frintn v3.4s, v29.4s	frintn v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a39b214e	frintm v3.4s, v29.4s	frintm v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3ab214e	fcvtns v3.4s, v29.4s	fcvtns v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3bb214e	fcvtms v3.4s, v29.4s	fcvtms v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3cb214e	fcvtas v3.4s, v29.4s	fcvtas v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3db214e	scvtf v3.4s, v29.4s	scvtf v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3eb214e	frint32z v3.4s, v29.4s	frint32z v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3fb214e	frint64z v3.4s, v29.4s	frint64z v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a30b604e	rev64 v3.8h, v29.8h	rev64 v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a32b604e	saddlp v3.4s, v29.8h	saddlp v3.4s, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a33b604e	suqadd v3.8h, v29.8h	suqadd v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a34b604e	cls v3.8h, v29.8h	cls v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a36b604e	sadalp v3.4s, v29.8h	sadalp v3.4s, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a37b604e	sqabs v3.8h, v29.8h	sqabs v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a38b604e	cmgt v3.8h, v29.8h, #0	cmgt v3.8h, v29.8h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39b604e	cmeq v3.8h, v29.8h, #0	cmeq v3.8h, v29.8h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3ab604e	cmlt v3.8h, v29.8h, #0	cmlt v3.8h, v29.8h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bb604e	abs v3.8h, v29.8h	abs v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a3cb604e	.inst 0x4e60cba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3db604e	.inst 0x4e60dba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3eb604e	.inst 0x4e60eba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3fb604e	.inst 0x4e60fba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a32b614e	xtn2 v3.8h, v29.4s	xtn2 v3.8h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a34b614e	sqxtn2 v3.8h, v29.4s	sqxtn2 v3.8h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a36b614e	fcvtn2 v3.4s, v29.2d	fcvtn2 v3.4s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a37b614e	fcvtl2 v3.2d, v29.4s	fcvtl2 v3.2d, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a38b614e	frintn v3.2d, v29.2d	frintn v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a39b614e	frintm v3.2d, v29.2d	frintm v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3ab614e	fcvtns v3.2d, v29.2d	fcvtns v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3bb614e	fcvtms v3.2d, v29.2d	fcvtms v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3cb614e	fcvtas v3.2d, v29.2d	fcvtas v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3db614e	scvtf v3.2d, v29.2d	scvtf v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3eb614e	frint32z v3.2d, v29.2d	frint32z v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3fb614e	frint64z v3.2d, v29.2d	frint64z v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a30ba04e	rev64 v3.4s, v29.4s	rev64 v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a32ba04e	saddlp v3.2d, v29.4s	saddlp v3.2d, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a33ba04e	suqadd v3.4s, v29.4s	suqadd v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a34ba04e	cls v3.4s, v29.4s	cls v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a36ba04e	sadalp v3.2d, v29.4s	sadalp v3.2d, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a37ba04e	sqabs v3.4s, v29.4s	sqabs v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a38ba04e	cmgt v3.4s, v29.4s, #0	cmgt v3.4s, v29.4s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39ba04e	cmeq v3.4s, v29.4s, #0	cmeq v3.4s, v29.4s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3aba04e	cmlt v3.4s, v29.4s, #0	cmlt v3.4s, v29.4s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bba04e	abs v3.4s, v29.4s	abs v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3cba04e	fcmgt v3.4s, v29.4s, #0.0	fcmgt v3.4s, v29.4s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3dba04e	fcmeq v3.4s, v29.4s, #0.0	fcmeq v3.4s, v29.4s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3eba04e	fcmlt v3.4s, v29.4s, #0.0	fcmlt v3.4s, v29.4s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3fba04e	fabs v3.4s, v29.4s	fabs v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a32ba14e	xtn2 v3.4s, v29.2d	xtn2 v3.4s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a34ba14e	sqxtn2 v3.4s, v29.2d	sqxtn2 v3.4s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a36ba14e	bfcvtn2 v3.8h, v29.4s	bfcvtn2 v3.8h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	ff6ba14e	bfcvtn2 v31.8h, v31.4s	bfcvtn2 v31.8h, v31.4s
+a64-advsimd-arrangement-vector-two-misc	a38ba14e	frintp v3.4s, v29.4s	frintp v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a39ba14e	frintz v3.4s, v29.4s	frintz v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3aba14e	fcvtps v3.4s, v29.4s	fcvtps v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3bba14e	fcvtzs v3.4s, v29.4s	fcvtzs v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3cba14e	urecpe v3.4s, v29.4s	urecpe v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3dba14e	frecpe v3.4s, v29.4s	frecpe v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a33be04e	suqadd v3.2d, v29.2d	suqadd v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a37be04e	sqabs v3.2d, v29.2d	sqabs v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a38be04e	cmgt v3.2d, v29.2d, #0	cmgt v3.2d, v29.2d, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39be04e	cmeq v3.2d, v29.2d, #0	cmeq v3.2d, v29.2d, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3abe04e	cmlt v3.2d, v29.2d, #0	cmlt v3.2d, v29.2d, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bbe04e	abs v3.2d, v29.2d	abs v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3cbe04e	fcmgt v3.2d, v29.2d, #0.0	fcmgt v3.2d, v29.2d, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3dbe04e	fcmeq v3.2d, v29.2d, #0.0	fcmeq v3.2d, v29.2d, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3ebe04e	fcmlt v3.2d, v29.2d, #0.0	fcmlt v3.2d, v29.2d, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3fbe04e	fabs v3.2d, v29.2d	fabs v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a38be14e	frintp v3.2d, v29.2d	frintp v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a39be14e	frintz v3.2d, v29.2d	frintz v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3abe14e	fcvtps v3.2d, v29.2d	fcvtps v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3bbe14e	fcvtzs v3.2d, v29.2d	fcvtzs v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3cbe14e	.inst 0x4ee1cba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3dbe14e	frecpe v3.2d, v29.2d	frecpe v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a30b206e	rev32 v3.16b, v29.16b	rev32 v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a32b206e	uaddlp v3.8h, v29.16b	uaddlp v3.8h, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a33b206e	usqadd v3.16b, v29.16b	usqadd v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a34b206e	clz v3.16b, v29.16b	clz v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a35b206e	mvn v3.16b, v29.16b	mvn v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a36b206e	uadalp v3.8h, v29.16b	uadalp v3.8h, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a37b206e	sqneg v3.16b, v29.16b	sqneg v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a38b206e	cmge v3.16b, v29.16b, #0	cmge v3.16b, v29.16b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39b206e	cmle v3.16b, v29.16b, #0	cmle v3.16b, v29.16b, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bb206e	neg v3.16b, v29.16b	neg v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a3cb206e	.inst 0x6e20cba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3db206e	.inst 0x6e20dba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3fb206e	.inst 0x6e20fba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a32b216e	sqxtun2 v3.16b, v29.8h	sqxtun2 v3.16b, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a33b216e	shll2 v3.8h, v29.16b, #8	shll2 v3.8h, v29.16b, #0x8
+a64-advsimd-arrangement-vector-two-misc	a34b216e	uqxtn2 v3.16b, v29.8h	uqxtn2 v3.16b, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a36b216e	.inst 0x6e216ba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a38b216e	frinta v3.4s, v29.4s	frinta v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a39b216e	frintx v3.4s, v29.4s	frintx v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3ab216e	fcvtnu v3.4s, v29.4s	fcvtnu v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3bb216e	fcvtmu v3.4s, v29.4s	fcvtmu v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3cb216e	fcvtau v3.4s, v29.4s	fcvtau v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3db216e	ucvtf v3.4s, v29.4s	ucvtf v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3eb216e	frint32x v3.4s, v29.4s	frint32x v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	ffeb216e	frint32x v31.4s, v31.4s	frint32x v31.4s, v31.4s
+a64-advsimd-arrangement-vector-two-misc	a3fb216e	frint64x v3.4s, v29.4s	frint64x v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	fffb216e	frint64x v31.4s, v31.4s	frint64x v31.4s, v31.4s
+a64-advsimd-arrangement-vector-two-misc	a30b606e	rev32 v3.8h, v29.8h	rev32 v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a32b606e	uaddlp v3.4s, v29.8h	uaddlp v3.4s, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a33b606e	usqadd v3.8h, v29.8h	usqadd v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a34b606e	clz v3.8h, v29.8h	clz v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a35b606e	rbit v3.16b, v29.16b	rbit v3.16b, v29.16b
+a64-advsimd-arrangement-vector-two-misc	a36b606e	uadalp v3.4s, v29.8h	uadalp v3.4s, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a37b606e	sqneg v3.8h, v29.8h	sqneg v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a38b606e	cmge v3.8h, v29.8h, #0	cmge v3.8h, v29.8h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39b606e	cmle v3.8h, v29.8h, #0	cmle v3.8h, v29.8h, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bb606e	neg v3.8h, v29.8h	neg v3.8h, v29.8h
+a64-advsimd-arrangement-vector-two-misc	a3cb606e	.inst 0x6e60cba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3db606e	.inst 0x6e60dba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3fb606e	.inst 0x6e60fba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a32b616e	sqxtun2 v3.8h, v29.4s	sqxtun2 v3.8h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a33b616e	shll2 v3.4s, v29.8h, #16	shll2 v3.4s, v29.8h, #0x10
+a64-advsimd-arrangement-vector-two-misc	a34b616e	uqxtn2 v3.8h, v29.4s	uqxtn2 v3.8h, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a36b616e	fcvtxn2 v3.4s, v29.2d	fcvtxn2 v3.4s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a38b616e	frinta v3.2d, v29.2d	frinta v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a39b616e	frintx v3.2d, v29.2d	frintx v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3ab616e	fcvtnu v3.2d, v29.2d	fcvtnu v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3bb616e	fcvtmu v3.2d, v29.2d	fcvtmu v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3cb616e	fcvtau v3.2d, v29.2d	fcvtau v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3db616e	ucvtf v3.2d, v29.2d	ucvtf v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3eb616e	frint32x v3.2d, v29.2d	frint32x v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	ffeb616e	frint32x v31.2d, v31.2d	frint32x v31.2d, v31.2d
+a64-advsimd-arrangement-vector-two-misc	a3fb616e	frint64x v3.2d, v29.2d	frint64x v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	fffb616e	frint64x v31.2d, v31.2d	frint64x v31.2d, v31.2d
+a64-advsimd-arrangement-vector-two-misc	a30ba06e	.inst 0x6ea00ba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a32ba06e	uaddlp v3.2d, v29.4s	uaddlp v3.2d, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a33ba06e	usqadd v3.4s, v29.4s	usqadd v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a34ba06e	clz v3.4s, v29.4s	clz v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a36ba06e	uadalp v3.2d, v29.4s	uadalp v3.2d, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a37ba06e	sqneg v3.4s, v29.4s	sqneg v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a38ba06e	cmge v3.4s, v29.4s, #0	cmge v3.4s, v29.4s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39ba06e	cmle v3.4s, v29.4s, #0	cmle v3.4s, v29.4s, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bba06e	neg v3.4s, v29.4s	neg v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3cba06e	fcmge v3.4s, v29.4s, #0.0	fcmge v3.4s, v29.4s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3dba06e	fcmle v3.4s, v29.4s, #0.0	fcmle v3.4s, v29.4s, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3fba06e	fneg v3.4s, v29.4s	fneg v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a32ba16e	sqxtun2 v3.4s, v29.2d	sqxtun2 v3.4s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a33ba16e	shll2 v3.2d, v29.4s, #32	shll2 v3.2d, v29.4s, #0x20
+a64-advsimd-arrangement-vector-two-misc	a34ba16e	uqxtn2 v3.4s, v29.2d	uqxtn2 v3.4s, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a39ba16e	frinti v3.4s, v29.4s	frinti v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3aba16e	fcvtpu v3.4s, v29.4s	fcvtpu v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3bba16e	fcvtzu v3.4s, v29.4s	fcvtzu v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3cba16e	ursqrte v3.4s, v29.4s	ursqrte v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3dba16e	frsqrte v3.4s, v29.4s	frsqrte v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a3fba16e	fsqrt v3.4s, v29.4s	fsqrt v3.4s, v29.4s
+a64-advsimd-arrangement-vector-two-misc	a33be06e	usqadd v3.2d, v29.2d	usqadd v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a37be06e	sqneg v3.2d, v29.2d	sqneg v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a38be06e	cmge v3.2d, v29.2d, #0	cmge v3.2d, v29.2d, #0x0
+a64-advsimd-arrangement-vector-two-misc	a39be06e	cmle v3.2d, v29.2d, #0	cmle v3.2d, v29.2d, #0x0
+a64-advsimd-arrangement-vector-two-misc	a3bbe06e	neg v3.2d, v29.2d	neg v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3cbe06e	fcmge v3.2d, v29.2d, #0.0	fcmge v3.2d, v29.2d, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3dbe06e	fcmle v3.2d, v29.2d, #0.0	fcmle v3.2d, v29.2d, #0.0
+a64-advsimd-arrangement-vector-two-misc	a3fbe06e	fneg v3.2d, v29.2d	fneg v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a39be16e	frinti v3.2d, v29.2d	frinti v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3abe16e	fcvtpu v3.2d, v29.2d	fcvtpu v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3bbe16e	fcvtzu v3.2d, v29.2d	fcvtzu v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3cbe16e	.inst 0x6ee1cba3: reserved vector-two-misc arrangement	invalid
+a64-advsimd-arrangement-vector-two-misc	a3dbe16e	frsqrte v3.2d, v29.2d	frsqrte v3.2d, v29.2d
+a64-advsimd-arrangement-vector-two-misc	a3fbe16e	fsqrt v3.2d, v29.2d	fsqrt v3.2d, v29.2d
+a64-advsimd-arrangement-scalar-three-same	a30f355e	sqadd b3, b29, b21	sqadd b3, b29, b21
+a64-advsimd-arrangement-scalar-three-same	a32f355e	sqsub b3, b29, b21	sqsub b3, b29, b21
+a64-advsimd-arrangement-scalar-three-same	a337355e	.inst 0x5e3537a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a33f355e	.inst 0x5e353fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a347355e	.inst 0x5e3547a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a34f355e	sqshl b3, b29, b21	sqshl b3, b29, b21
+a64-advsimd-arrangement-scalar-three-same	a357355e	.inst 0x5e3557a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a35f355e	sqrshl b3, b29, b21	sqrshl b3, b29, b21
+a64-advsimd-arrangement-scalar-three-same	a387355e	.inst 0x5e3587a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a38f355e	.inst 0x5e358fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3b7355e	.inst 0x5e35b7a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3df355e	fmulx s3, s29, s21	fmulx s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a3e7355e	fcmeq s3, s29, s21	fcmeq s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a3ff355e	frecps s3, s29, s21	frecps s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a30f755e	sqadd h3, h29, h21	sqadd h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a32f755e	sqsub h3, h29, h21	sqsub h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a337755e	.inst 0x5e7537a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a33f755e	.inst 0x5e753fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a347755e	.inst 0x5e7547a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a34f755e	sqshl h3, h29, h21	sqshl h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a357755e	.inst 0x5e7557a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a35f755e	sqrshl h3, h29, h21	sqrshl h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a387755e	.inst 0x5e7587a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a38f755e	.inst 0x5e758fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3b7755e	sqdmulh h3, h29, h21	sqdmulh h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a3df755e	fmulx d3, d29, d21	fmulx d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a3e7755e	fcmeq d3, d29, d21	fcmeq d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a3ff755e	frecps d3, d29, d21	frecps d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a30fb55e	sqadd s3, s29, s21	sqadd s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a32fb55e	sqsub s3, s29, s21	sqsub s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a337b55e	.inst 0x5eb537a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a33fb55e	.inst 0x5eb53fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a347b55e	.inst 0x5eb547a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a34fb55e	sqshl s3, s29, s21	sqshl s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a357b55e	.inst 0x5eb557a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a35fb55e	sqrshl s3, s29, s21	sqrshl s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a387b55e	.inst 0x5eb587a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a38fb55e	.inst 0x5eb58fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3b7b55e	sqdmulh s3, s29, s21	sqdmulh s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a3ffb55e	frsqrts s3, s29, s21	frsqrts s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a30ff55e	sqadd d3, d29, d21	sqadd d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a32ff55e	sqsub d3, d29, d21	sqsub d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a337f55e	cmgt d3, d29, d21	cmgt d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a33ff55e	cmge d3, d29, d21	cmge d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a347f55e	sshl d3, d29, d21	sshl d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a34ff55e	sqshl d3, d29, d21	sqshl d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a357f55e	srshl d3, d29, d21	srshl d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a35ff55e	sqrshl d3, d29, d21	sqrshl d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a387f55e	add d3, d29, d21	add d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a38ff55e	cmtst d3, d29, d21	cmtst d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a3b7f55e	.inst 0x5ef5b7a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3fff55e	frsqrts d3, d29, d21	frsqrts d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a30f357e	uqadd b3, b29, b21	uqadd b3, b29, b21
+a64-advsimd-arrangement-scalar-three-same	a32f357e	uqsub b3, b29, b21	uqsub b3, b29, b21
+a64-advsimd-arrangement-scalar-three-same	a337357e	.inst 0x7e3537a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a33f357e	.inst 0x7e353fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a347357e	.inst 0x7e3547a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a34f357e	uqshl b3, b29, b21	uqshl b3, b29, b21
+a64-advsimd-arrangement-scalar-three-same	a357357e	.inst 0x7e3557a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a35f357e	uqrshl b3, b29, b21	uqrshl b3, b29, b21
+a64-advsimd-arrangement-scalar-three-same	a387357e	.inst 0x7e3587a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a38f357e	.inst 0x7e358fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3b7357e	.inst 0x7e35b7a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3e7357e	fcmge s3, s29, s21	fcmge s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a3ef357e	facge s3, s29, s21	facge s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a30f757e	uqadd h3, h29, h21	uqadd h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a32f757e	uqsub h3, h29, h21	uqsub h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a337757e	.inst 0x7e7537a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a33f757e	.inst 0x7e753fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a347757e	.inst 0x7e7547a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a34f757e	uqshl h3, h29, h21	uqshl h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a357757e	.inst 0x7e7557a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a35f757e	uqrshl h3, h29, h21	uqrshl h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a387757e	.inst 0x7e7587a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a38f757e	.inst 0x7e758fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3b7757e	sqrdmulh h3, h29, h21	sqrdmulh h3, h29, h21
+a64-advsimd-arrangement-scalar-three-same	a3e7757e	fcmge d3, d29, d21	fcmge d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a3ef757e	facge d3, d29, d21	facge d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a30fb57e	uqadd s3, s29, s21	uqadd s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a32fb57e	uqsub s3, s29, s21	uqsub s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a337b57e	.inst 0x7eb537a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a33fb57e	.inst 0x7eb53fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a347b57e	.inst 0x7eb547a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a34fb57e	uqshl s3, s29, s21	uqshl s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a357b57e	.inst 0x7eb557a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a35fb57e	uqrshl s3, s29, s21	uqrshl s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a387b57e	.inst 0x7eb587a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a38fb57e	.inst 0x7eb58fa3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3b7b57e	sqrdmulh s3, s29, s21	sqrdmulh s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a3d7b57e	fabd s3, s29, s21	fabd s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a3e7b57e	fcmgt s3, s29, s21	fcmgt s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a3efb57e	facgt s3, s29, s21	facgt s3, s29, s21
+a64-advsimd-arrangement-scalar-three-same	a30ff57e	uqadd d3, d29, d21	uqadd d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a32ff57e	uqsub d3, d29, d21	uqsub d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a337f57e	cmhi d3, d29, d21	cmhi d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a33ff57e	cmhs d3, d29, d21	cmhs d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a347f57e	ushl d3, d29, d21	ushl d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a34ff57e	uqshl d3, d29, d21	uqshl d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a357f57e	urshl d3, d29, d21	urshl d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a35ff57e	uqrshl d3, d29, d21	uqrshl d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a387f57e	sub d3, d29, d21	sub d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a38ff57e	cmeq d3, d29, d21	cmeq d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a3b7f57e	.inst 0x7ef5b7a3: reserved scalar-three-same arrangement	invalid
+a64-advsimd-arrangement-scalar-three-same	a3d7f57e	fabd d3, d29, d21	fabd d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a3e7f57e	fcmgt d3, d29, d21	fcmgt d3, d29, d21
+a64-advsimd-arrangement-scalar-three-same	a3eff57e	facgt d3, d29, d21	facgt d3, d29, d21
+a64-advsimd-arrangement-scalar-two-misc	a33b205e	suqadd b3, b29	suqadd b3, b29
+a64-advsimd-arrangement-scalar-two-misc	a37b205e	sqabs b3, b29	sqabs b3, b29
+a64-advsimd-arrangement-scalar-two-misc	a38b205e	.inst 0x5e208ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a39b205e	.inst 0x5e209ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3ab205e	.inst 0x5e20aba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3bb205e	.inst 0x5e20bba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a34b215e	sqxtn b3, h29	sqxtn b3, h29
+a64-advsimd-arrangement-scalar-two-misc	a3ab215e	fcvtns s3, s29	fcvtns s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3bb215e	fcvtms s3, s29	fcvtms s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3cb215e	fcvtas s3, s29	fcvtas s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3db215e	scvtf s3, s29	scvtf s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a33b605e	suqadd h3, h29	suqadd h3, h29
+a64-advsimd-arrangement-scalar-two-misc	a37b605e	sqabs h3, h29	sqabs h3, h29
+a64-advsimd-arrangement-scalar-two-misc	a38b605e	.inst 0x5e608ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a39b605e	.inst 0x5e609ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3ab605e	.inst 0x5e60aba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3bb605e	.inst 0x5e60bba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a34b615e	sqxtn h3, s29	sqxtn h3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3ab615e	fcvtns d3, d29	fcvtns d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3bb615e	fcvtms d3, d29	fcvtms d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3cb615e	fcvtas d3, d29	fcvtas d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3db615e	scvtf d3, d29	scvtf d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a33ba05e	suqadd s3, s29	suqadd s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a37ba05e	sqabs s3, s29	sqabs s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a38ba05e	.inst 0x5ea08ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a39ba05e	.inst 0x5ea09ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3aba05e	.inst 0x5ea0aba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3bba05e	.inst 0x5ea0bba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3cba05e	fcmgt s3, s29, #0.0	fcmgt s3, s29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a3dba05e	fcmeq s3, s29, #0.0	fcmeq s3, s29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a3eba05e	fcmlt s3, s29, #0.0	fcmlt s3, s29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a34ba15e	sqxtn s3, d29	sqxtn s3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3aba15e	fcvtps s3, s29	fcvtps s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3bba15e	fcvtzs s3, s29	fcvtzs s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3dba15e	frecpe s3, s29	frecpe s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3fba15e	frecpx s3, s29	frecpx s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a33be05e	suqadd d3, d29	suqadd d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a37be05e	sqabs d3, d29	sqabs d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a38be05e	cmgt d3, d29, #0	cmgt d3, d29, #0x0
+a64-advsimd-arrangement-scalar-two-misc	a39be05e	cmeq d3, d29, #0	cmeq d3, d29, #0x0
+a64-advsimd-arrangement-scalar-two-misc	a3abe05e	cmlt d3, d29, #0	cmlt d3, d29, #0x0
+a64-advsimd-arrangement-scalar-two-misc	a3bbe05e	abs d3, d29	abs d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3cbe05e	fcmgt d3, d29, #0.0	fcmgt d3, d29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a3dbe05e	fcmeq d3, d29, #0.0	fcmeq d3, d29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a3ebe05e	fcmlt d3, d29, #0.0	fcmlt d3, d29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a3abe15e	fcvtps d3, d29	fcvtps d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3bbe15e	fcvtzs d3, d29	fcvtzs d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3dbe15e	frecpe d3, d29	frecpe d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3fbe15e	frecpx d3, d29	frecpx d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a33b207e	usqadd b3, b29	usqadd b3, b29
+a64-advsimd-arrangement-scalar-two-misc	a37b207e	sqneg b3, b29	sqneg b3, b29
+a64-advsimd-arrangement-scalar-two-misc	a38b207e	.inst 0x7e208ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a39b207e	.inst 0x7e209ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3bb207e	.inst 0x7e20bba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a32b217e	sqxtun b3, h29	sqxtun b3, h29
+a64-advsimd-arrangement-scalar-two-misc	a34b217e	uqxtn b3, h29	uqxtn b3, h29
+a64-advsimd-arrangement-scalar-two-misc	a3ab217e	fcvtnu s3, s29	fcvtnu s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3bb217e	fcvtmu s3, s29	fcvtmu s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3cb217e	fcvtau s3, s29	fcvtau s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3db217e	ucvtf s3, s29	ucvtf s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a33b607e	usqadd h3, h29	usqadd h3, h29
+a64-advsimd-arrangement-scalar-two-misc	a37b607e	sqneg h3, h29	sqneg h3, h29
+a64-advsimd-arrangement-scalar-two-misc	a38b607e	.inst 0x7e608ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a39b607e	.inst 0x7e609ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3bb607e	.inst 0x7e60bba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a32b617e	sqxtun h3, s29	sqxtun h3, s29
+a64-advsimd-arrangement-scalar-two-misc	a34b617e	uqxtn h3, s29	uqxtn h3, s29
+a64-advsimd-arrangement-scalar-two-misc	a36b617e	fcvtxn s3, d29	fcvtxn s3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3ab617e	fcvtnu d3, d29	fcvtnu d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3bb617e	fcvtmu d3, d29	fcvtmu d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3cb617e	fcvtau d3, d29	fcvtau d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3db617e	ucvtf d3, d29	ucvtf d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a33ba07e	usqadd s3, s29	usqadd s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a37ba07e	sqneg s3, s29	sqneg s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a38ba07e	.inst 0x7ea08ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a39ba07e	.inst 0x7ea09ba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3bba07e	.inst 0x7ea0bba3: reserved scalar-two-misc arrangement	invalid
+a64-advsimd-arrangement-scalar-two-misc	a3cba07e	fcmge s3, s29, #0.0	fcmge s3, s29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a3dba07e	fcmle s3, s29, #0.0	fcmle s3, s29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a32ba17e	sqxtun s3, d29	sqxtun s3, d29
+a64-advsimd-arrangement-scalar-two-misc	a34ba17e	uqxtn s3, d29	uqxtn s3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3aba17e	fcvtpu s3, s29	fcvtpu s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3bba17e	fcvtzu s3, s29	fcvtzu s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a3dba17e	frsqrte s3, s29	frsqrte s3, s29
+a64-advsimd-arrangement-scalar-two-misc	a33be07e	usqadd d3, d29	usqadd d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a37be07e	sqneg d3, d29	sqneg d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a38be07e	cmge d3, d29, #0	cmge d3, d29, #0x0
+a64-advsimd-arrangement-scalar-two-misc	a39be07e	cmle d3, d29, #0	cmle d3, d29, #0x0
+a64-advsimd-arrangement-scalar-two-misc	a3bbe07e	neg d3, d29	neg d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3cbe07e	fcmge d3, d29, #0.0	fcmge d3, d29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a3dbe07e	fcmle d3, d29, #0.0	fcmle d3, d29, #0.0
+a64-advsimd-arrangement-scalar-two-misc	a3abe17e	fcvtpu d3, d29	fcvtpu d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3bbe17e	fcvtzu d3, d29	fcvtzu d3, d29
+a64-advsimd-arrangement-scalar-two-misc	a3dbe17e	frsqrte d3, d29	frsqrte d3, d29
+a64-advsimd-arrangement-vector-half-three-same	a307550e	fmaxnm v3.4h, v29.4h, v21.4h	fmaxnm v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a30f550e	fmla v3.4h, v29.4h, v21.4h	fmla v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a317550e	fadd v3.4h, v29.4h, v21.4h	fadd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a31f550e	fmulx v3.4h, v29.4h, v21.4h	fmulx v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a327550e	fcmeq v3.4h, v29.4h, v21.4h	fcmeq v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a337550e	fmax v3.4h, v29.4h, v21.4h	fmax v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a33f550e	frecps v3.4h, v29.4h, v21.4h	frecps v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a307d50e	fminnm v3.4h, v29.4h, v21.4h	fminnm v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a30fd50e	fmls v3.4h, v29.4h, v21.4h	fmls v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a317d50e	fsub v3.4h, v29.4h, v21.4h	fsub v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a31fd50e	famax v3.4h, v29.4h, v21.4h	famax v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	ff1fdf0e	famax v31.4h, v31.4h, v31.4h	famax v31.4h, v31.4h, v31.4h
+a64-advsimd-arrangement-vector-half-three-same	a337d50e	fmin v3.4h, v29.4h, v21.4h	fmin v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a33fd50e	frsqrts v3.4h, v29.4h, v21.4h	frsqrts v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a307552e	fmaxnmp v3.4h, v29.4h, v21.4h	fmaxnmp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a317552e	faddp v3.4h, v29.4h, v21.4h	faddp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a31f552e	fmul v3.4h, v29.4h, v21.4h	fmul v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a327552e	fcmge v3.4h, v29.4h, v21.4h	fcmge v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a32f552e	facge v3.4h, v29.4h, v21.4h	facge v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a337552e	fmaxp v3.4h, v29.4h, v21.4h	fmaxp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a33f552e	fdiv v3.4h, v29.4h, v21.4h	fdiv v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a307d52e	fminnmp v3.4h, v29.4h, v21.4h	fminnmp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a317d52e	fabd v3.4h, v29.4h, v21.4h	fabd v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a31fd52e	famin v3.4h, v29.4h, v21.4h	famin v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	ff1fdf2e	famin v31.4h, v31.4h, v31.4h	famin v31.4h, v31.4h, v31.4h
+a64-advsimd-arrangement-vector-half-three-same	a327d52e	fcmgt v3.4h, v29.4h, v21.4h	fcmgt v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a32fd52e	facgt v3.4h, v29.4h, v21.4h	facgt v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a337d52e	fminp v3.4h, v29.4h, v21.4h	fminp v3.4h, v29.4h, v21.4h
+a64-advsimd-arrangement-vector-half-three-same	a307554e	fmaxnm v3.8h, v29.8h, v21.8h	fmaxnm v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a30f554e	fmla v3.8h, v29.8h, v21.8h	fmla v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a317554e	fadd v3.8h, v29.8h, v21.8h	fadd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a31f554e	fmulx v3.8h, v29.8h, v21.8h	fmulx v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a327554e	fcmeq v3.8h, v29.8h, v21.8h	fcmeq v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a337554e	fmax v3.8h, v29.8h, v21.8h	fmax v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a33f554e	frecps v3.8h, v29.8h, v21.8h	frecps v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a307d54e	fminnm v3.8h, v29.8h, v21.8h	fminnm v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a30fd54e	fmls v3.8h, v29.8h, v21.8h	fmls v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a317d54e	fsub v3.8h, v29.8h, v21.8h	fsub v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a31fd54e	famax v3.8h, v29.8h, v21.8h	famax v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	ff1fdf4e	famax v31.8h, v31.8h, v31.8h	famax v31.8h, v31.8h, v31.8h
+a64-advsimd-arrangement-vector-half-three-same	a337d54e	fmin v3.8h, v29.8h, v21.8h	fmin v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a33fd54e	frsqrts v3.8h, v29.8h, v21.8h	frsqrts v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a307556e	fmaxnmp v3.8h, v29.8h, v21.8h	fmaxnmp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a317556e	faddp v3.8h, v29.8h, v21.8h	faddp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a31f556e	fmul v3.8h, v29.8h, v21.8h	fmul v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a327556e	fcmge v3.8h, v29.8h, v21.8h	fcmge v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a32f556e	facge v3.8h, v29.8h, v21.8h	facge v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a337556e	fmaxp v3.8h, v29.8h, v21.8h	fmaxp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a33f556e	fdiv v3.8h, v29.8h, v21.8h	fdiv v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a307d56e	fminnmp v3.8h, v29.8h, v21.8h	fminnmp v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a317d56e	fabd v3.8h, v29.8h, v21.8h	fabd v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a31fd56e	famin v3.8h, v29.8h, v21.8h	famin v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	ff1fdf6e	famin v31.8h, v31.8h, v31.8h	famin v31.8h, v31.8h, v31.8h
+a64-advsimd-arrangement-vector-half-three-same	a327d56e	fcmgt v3.8h, v29.8h, v21.8h	fcmgt v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a32fd56e	facgt v3.8h, v29.8h, v21.8h	facgt v3.8h, v29.8h, v21.8h
+a64-advsimd-arrangement-vector-half-three-same	a337d56e	fminp v3.8h, v29.8h, v21.8h	fminp v3.8h, v29.8h, v21.8h

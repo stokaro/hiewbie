@@ -222,6 +222,7 @@ pub(super) fn inspect(
         nonresident_names,
         self_loader.as_mut(),
     );
+    image.pointer_relocations_incomplete |= result.is_err();
     image.ne_modules = modules;
     report_table(reader, image, "fixups", result)?;
     if let Some(loader) = self_loader {

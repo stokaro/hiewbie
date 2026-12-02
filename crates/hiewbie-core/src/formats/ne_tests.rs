@@ -1019,6 +1019,156 @@ fn ne_resource_errors_keep_raw_records_and_other_directories() {
 }
 
 #[test]
+fn ne_decode_follows_internal_far_fixups_and_revalidates_edited_records() {
+    let bytes = fixtures::with_internal_far_fixups();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    for (start, target, ip, length) in [(ENTRY, DATA + 4, 4, 5), (CODE + 0x10, DATA + 2, 2, 8)] {
+        editor.dispatch(Command::Goto(offset(start))).unwrap();
+        let viewport = crate::BookmarkViewport {
+            top: offset(CODE),
+            column: 0,
+        };
+        editor.set_navigation_viewport(viewport);
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.instruction.bytes(), &bytes[start..start + length]);
+        let branch = row.branch_target().expect("checked NE far fixup");
+        assert_eq!(branch.address, address(2, ip));
+        assert_eq!(branch.mode, DecodeMode::X86_16);
+        let follow = editor
+            .dispatch(Command::FollowBranch(row.branch_number.unwrap()))
+            .unwrap();
+        assert!(matches!(follow, crate::Effect::PositionViewport(at) if at == offset(target)));
+        assert_eq!(editor.cursor(), offset(target));
+        let restore = editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert!(matches!(restore, crate::Effect::RestoreNavigation(saved) if saved == viewport));
+        assert_eq!(editor.cursor(), offset(start));
+    }
+
+    editor.dispatch(Command::Goto(offset(ENTRY))).unwrap();
+    let fixup = CODE + 0x22;
+    for (at, replacement) in [
+        (fixup + 1, vec![4]),                   // Additive far pointer.
+        (fixup + 1, vec![1, 5, 0, 1, 0, 4, 0]), // External procedure by ordinal.
+        (fixup + 4, vec![3]),                   // Allocation-only target.
+        (fixup + 8 + 2, vec![5, 0]),            // A second fixup overlaps this operand.
+        (fixup + 8, vec![0x7f]),                // An unreadable source extent in the same segment.
+        (SEGMENTS + 8 + 4, vec![1, 0]),         // Destination is a data segment.
+        (SEGMENTS + 8 + 4, vec![0, 0x20]),      // Destination needs 32-bit segment mode.
+        (SEGMENTS + 4, vec![0, 0]),             // No fixup stream for this segment.
+    ] {
+        editor
+            .document_mut()
+            .overwrite(offset(at), &replacement)
+            .unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert!(row.branch_target().is_none(), "edited file offset {at:X}");
+        let navigation = editor.navigation_order();
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor(), offset(ENTRY));
+        assert_eq!(editor.navigation_order(), navigation);
+        assert!(editor.document_mut().undo().unwrap());
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), offset(DATA + 4));
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+    }
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn ne_references_distinguish_segment_ordinals_and_relocation_sources() {
+    use crate::{ReferenceDomain, ReferenceKind, ReferenceListProgress, SearchProgress, ViewMode};
+
+    let mut bytes = fixtures::with_internal_far_fixups();
+    // Both near jumps land at IP 0004, but only the second is in segment 2.
+    bytes[CODE + 9..CODE + 11].copy_from_slice(&[0xeb, 0xf9]);
+    bytes[DATA + 5..DATA + 10].copy_from_slice(&[0x90, 0x90, 0x90, 0xeb, 0xfa]);
+    let target = offset(DATA + 4);
+    let record = range(CODE + 0x22, 8);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    for (index, (start, width, kind, mode)) in [
+        (ENTRY, 5, ReferenceKind::Branch, ViewMode::Code),
+        (
+            ENTRY + 1,
+            4,
+            ReferenceKind::Relocation { record },
+            ViewMode::Hex,
+        ),
+        (DATA + 8, 2, ReferenceKind::Branch, ViewMode::Code),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if index != 0 {
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+        for _ in 0..bytes.len() {
+            match editor.step_search(1).unwrap() {
+                Some(SearchProgress::Pending { .. }) => continue,
+                progress => assert_eq!(progress, Some(SearchProgress::Found(offset(start)))),
+            }
+            break;
+        }
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.source, range(start, width));
+        assert_eq!(hit.kind, kind);
+        assert_eq!(hit.destination, address(2, 4));
+        assert_eq!(hit.bytes(), &bytes[start..start + width as usize]);
+        assert_eq!(editor.mode(), mode);
+    }
+
+    let open = Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    };
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(open).unwrap();
+    let query = editor.reference_list().unwrap().query();
+    assert_eq!(query.domain, ReferenceDomain::Ne);
+    assert_eq!(query.destination_label(), "NE 0002:0004");
+    for _ in 0..bytes.len() {
+        if editor.step_reference_list(3).unwrap() != ReferenceListProgress::Scanning {
+            break;
+        }
+    }
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.progress(), ReferenceListProgress::Complete);
+    assert_eq!(list.hits().len(), 3);
+    editor.dispatch(Command::FollowReferenceHit(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(ENTRY + 1));
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(editor.mode(), ViewMode::Code);
+
+    // One invalid source descriptor suppresses the unverified fixup stream.
+    editor.dispatch(open).unwrap();
+    editor
+        .document_mut()
+        .overwrite(offset(CODE + 0x2a), &[0x7f])
+        .unwrap();
+    assert!(editor.reference_list().is_none());
+    editor.dispatch(open).unwrap();
+    for _ in 0..bytes.len() {
+        if editor.step_reference_list(3).unwrap() != ReferenceListProgress::Scanning {
+            break;
+        }
+    }
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.progress(), ReferenceListProgress::Incomplete);
+    assert_eq!(list.hits().len(), 1);
+    assert_eq!(list.hits()[0].source.offset, offset(DATA + 8));
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+}
+
+#[test]
 fn ne_fixups_expose_raw_records_separate_sites_and_checked_targets() {
     let bytes = fixtures::with_fixups();
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);

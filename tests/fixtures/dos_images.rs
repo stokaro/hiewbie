@@ -41,6 +41,16 @@ pub fn mz() -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)]
+pub fn far_jump_mz() -> Vec<u8> {
+    let mut bytes = mz();
+    put16(&mut bytes, 6, 1);
+    put16(&mut bytes, 0x1c, 7); // Relocate the selector of the jump at 0003:0004.
+    bytes[ENTRY..ENTRY + 5].copy_from_slice(&[0xea, 4, 0, 1, 0]);
+    bytes[LOAD + 0x14..LOAD + 0x16].copy_from_slice(&[0xeb, 2]);
+    bytes
+}
+
 /// The generated contiguous and padded chains exercised in HIEW 8.63.
 #[allow(dead_code)]
 pub fn nested_overlays(padded: bool) -> Vec<u8> {

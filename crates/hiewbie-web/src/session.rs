@@ -120,11 +120,6 @@ struct ReferencePage {
 impl ReferencePage {
     fn new(list: &ReferenceList, selected: usize) -> Self {
         let query = list.query();
-        let domain = if query.domain == ReferenceDomain::Raw {
-            "raw VA"
-        } else {
-            "preferred VA"
-        };
         let scope = match query.scope {
             ReferenceScope::Image if query.domain == ReferenceDomain::Raw => "File",
             ReferenceScope::Image => "Image",
@@ -148,7 +143,7 @@ impl ReferencePage {
             ""
         };
         Self {
-            title: format!("References to {domain} {:X}", query.destination.get()),
+            title: format!("References to {}", query.destination_label()),
             scope: format!(
                 "{scope} {:X}..{end:X} · {}{revision}{policy} {endian} · {stride} · {starts}",
                 query.range.offset.get(),

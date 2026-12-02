@@ -96,7 +96,7 @@ pub(super) fn decode(word: u32, render: bool) -> Option<Result<String, &'static 
     None
 }
 
-fn overlap_note(overlap: bool) -> &'static str {
+pub(super) fn overlap_note(overlap: bool) -> &'static str {
     if overlap {
         " ; constrained-unpredictable register overlap"
     } else {

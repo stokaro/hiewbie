@@ -1,7 +1,7 @@
 //! Run shared-core decoder checks in native Cargo tests and WASM replay.
 
 use hiewbie_core::{
-    Command, Document, Editor, MemorySource,
+    Command, Document, Editor, FileOffset, MemorySource, SearchProgress, ViewMode,
     formats::{Endian, VirtualAddress},
     instructions::{BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, decode_one},
 };
@@ -81,6 +81,24 @@ pub fn check_hiew_system_boundaries() -> usize {
     cases + 1
 }
 
+pub fn check_hiew_group_nine_boundaries() -> usize {
+    let cases = check_hiew_boundaries(&[include_str!("x86-group-nine-hiew-8.63.tsv")]);
+    let portable_controls: &[(&[u8], &str)] = &[
+        (&[0xf3, 0x0f, 0xc7, 0xf8], "rdpid rax"),
+        (&[0x0f, 0xc7, 0x18], "xrstors [rax]"),
+        (&[0x0f, 0xc7, 0x20], "xsavec [rax]"),
+        (&[0x0f, 0xc7, 0x28], "xsaves [rax]"),
+    ];
+    for &(bytes, expected) in portable_controls {
+        let decoded = decode(bytes, DecodeMode::X86_64, 0);
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.bytes(), bytes);
+        assert_eq!(decoded.text, expected);
+        assert_eq!(decoded.direct_branch, None);
+    }
+    cases + portable_controls.len()
+}
+
 pub fn check_hiew_predicate_boundaries() -> usize {
     let count = check_hiew_boundaries(&[include_str!("x86-predicate-hiew-8.63.tsv")]);
     let bytes = [0xc5, 0xe8, 0xc2, 0xcb, 0xff];
@@ -93,6 +111,387 @@ pub fn check_hiew_predicate_boundaries() -> usize {
     assert_eq!(cutoff.status, DecodeStatus::Truncated);
     assert_eq!(cutoff.bytes(), &bytes[..1]);
     count + 2
+}
+
+pub fn check_hiew_fma3_boundaries() -> usize {
+    check_hiew_and_portable(include_str!("x86-fma3-hiew-8.63.tsv"), |bits, family| {
+        matches!(
+            (bits, family),
+            ("32" | "64", "register" | "memory" | "scalar-lig") | ("64", "x64")
+        )
+    })
+}
+
+pub fn check_hiew_avx_lane_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-avx-lanes-hiew-8.63.tsv"),
+        |bits, family| matches!(bits, "32" | "64") && family == "legal",
+    );
+
+    // The W=1 store keeps its full encoded width and its RIP-relative memory operand.
+    let bytes = [0xc4, 0xe3, 0xfd, 0x19, 0x15, 8, 0, 0, 0, 1];
+    let mut editor =
+        Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false).with_hiew_x86_decode();
+    let mode = DecodeMode::X86_64;
+    editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+    let decoded = &editor.code_rows(1).unwrap()[0].instruction;
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), bytes);
+    assert_eq!(
+        decoded.address_operand,
+        Some(hiewbie_core::instructions::AddressOperand::Memory(
+            VirtualAddress::new(0x12)
+        ))
+    );
+    assert_eq!(decoded.x86_displacement_bytes, 4);
+    assert_eq!(decoded.x86_immediate_bytes, 1);
+
+    let portable = decode(&bytes, mode, 0);
+    assert_eq!(portable.status, DecodeStatus::Unknown);
+    assert_eq!(portable.bytes(), &bytes[..1]);
+    assert_eq!(portable.address_operand, None);
+    count + 2
+}
+
+pub fn check_hiew_avx_move_and_conversion_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-avx-moves-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    );
+    let invalid_mod = [0xc5, 0xf9, 0x50, 0x8d, 0x11, 0x22, 0x33, 0x44];
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let portable = decode(&invalid_mod, mode, 0);
+        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.bytes(), &invalid_mod[..1]);
+        assert_eq!(portable.address_operand, None);
+    }
+    count + 2
+}
+
+pub fn check_hiew_avx_arithmetic_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-avx-arithmetic-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    );
+    let reserved_vvvv = [0xc4, 0xe3, 0x71, 0xdf, 0xca, 0x1b];
+    let modern_vaes = [0xc4, 0xe2, 0x6d, 0xdc, 0xcb];
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let invalid = decode(&reserved_vvvv, mode, 0);
+        assert_eq!(invalid.status, DecodeStatus::Unknown);
+        assert_eq!(invalid.bytes(), &reserved_vvvv[..1]);
+
+        let valid = decode(&modern_vaes, mode, 0);
+        assert_eq!(valid.status, DecodeStatus::Decoded);
+        assert_eq!(valid.bytes(), modern_vaes);
+        assert_eq!(valid.text, "vaesenc ymm1,ymm2,ymm3");
+        assert_eq!(valid.address_operand, None);
+    }
+    count + 4
+}
+
+pub fn check_hiew_lane_operand_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-lane-operands-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    );
+    let invalid_mod = [0x66, 0x0f, 0xc5, 0x4c, 0xb3, 0xe0, 0xff];
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let portable = decode(&invalid_mod, mode, 0);
+        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.bytes(), &invalid_mod[..1]);
+        assert_eq!(portable.address_operand, None);
+    }
+    count + 3
+}
+
+pub fn check_hiew_rtm_boundaries() -> usize {
+    let mut cases = check_hiew_boundaries(&[include_str!("x86-rtm-hiew-8.63.tsv")]);
+    let address = 0x1000;
+    for bits in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let short_begin = [0xc7, 0xf8, 0x20, 0];
+        let wide_begin = [0xc7, 0xf8, 0x20, 0, 0, 0];
+        let begin: &[u8] = if bits == DecodeMode::X86_16 {
+            &short_begin
+        } else {
+            &wide_begin
+        };
+        for (mnemonic, bytes) in [
+            ("xabort", &[0xc6, 0xf8, 0x42][..]),
+            ("xbegin", begin),
+            ("xend", &[0x0f, 0x01, 0xd5][..]),
+            ("xtest", &[0x0f, 0x01, 0xd6][..]),
+        ] {
+            let decoded = decode(bytes, bits, address);
+            assert_eq!(decoded.status, DecodeStatus::Decoded);
+            assert_eq!(decoded.bytes(), bytes);
+            assert_eq!(decoded.text.split_whitespace().next(), Some(mnemonic));
+            assert_eq!(
+                decoded
+                    .direct_branch
+                    .map(|branch| (branch.address.get(), branch.mode)),
+                (mnemonic == "xbegin").then_some((address + bytes.len() as u64 + 0x20, bits)),
+            );
+            cases += 1;
+        }
+    }
+    cases
+}
+
+pub fn check_hiew_crc_movbe_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-crc-movbe-hiew-8.63.tsv")]);
+    let mode = DecodeMode::X86_64;
+    let address = 0x1000;
+    let rip_crc = [0xf2, 0x0f, 0x38, 0xf1, 0x0d, 4, 0, 0, 0];
+    let wide_movbe = [0x66, 0x48, 0x0f, 0x38, 0xf0, 0x08];
+    for (bytes, operands, target) in [
+        (&rip_crc[..], "ecx", Some(0x100d)),
+        (&wide_movbe[..], "rcx", None),
+    ] {
+        let decoded = decode(bytes, mode, address);
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.bytes(), bytes);
+        assert_eq!(
+            decoded
+                .text
+                .split_whitespace()
+                .nth(1)
+                .unwrap()
+                .split(',')
+                .next(),
+            Some(operands)
+        );
+        assert_eq!(
+            decoded.address_operand,
+            target.map(|value| hiewbie_core::instructions::AddressOperand::Memory(
+                VirtualAddress::new(value)
+            ))
+        );
+        let truncated = decode(&bytes[..bytes.len() - 1], mode, address);
+        assert_eq!(truncated.status, DecodeStatus::Truncated);
+        assert_eq!(truncated.bytes(), &bytes[..1]);
+    }
+
+    // The rejected MOVBE leaves EB available as the aligned short JMP.
+    let bytes = vec![0x0f, 0x38, 0xf0, 0xeb, 3, 0x90, 0x90, 0x90, 0x90];
+    let mut editor =
+        Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+    editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(3)))
+    );
+    rows + 5
+}
+
+pub fn check_hiew_extension_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-extension-boundaries-hiew-8.63.tsv")]);
+    let mut cases = rows;
+    for (modes, bytes, mnemonic) in [
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64][..],
+            &[0x8f, 0xe8, 0x6c, 0xa2, 0xcb, 0x40][..],
+            "vpcmov",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x8f, 0xe9, 0x60, 0x92, 0xca],
+            "vprotd",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x8f, 0xea, 0x78, 0x10, 0xc8, 0x10, 5, 0, 0],
+            "bextr",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x66, 0x0f, 0x38, 0xf6, 0xc8],
+            "adcx",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0xf3, 0x0f, 0x38, 0xf6, 0xc8],
+            "adox",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x0f, 0x38, 0xf6, 0x08],
+            "wrssd",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x0f, 0x01, 0xee],
+            "rdpkru",
+        ),
+        (
+            &[DecodeMode::X86_32, DecodeMode::X86_64],
+            &[0x0f, 0x01, 0xef],
+            "wrpkru",
+        ),
+        (&[DecodeMode::X86_64], &[0xf3, 0x0f, 0xae, 0xc0], "rdfsbase"),
+        (
+            &[DecodeMode::X86_64],
+            &[0xf3, 0x49, 0x0f, 0xae, 0xd8],
+            "wrgsbase",
+        ),
+        (
+            &[DecodeMode::X86_64],
+            &[0xf3, 0x0f, 0xae, 0x60, 0x40],
+            "ptwrite",
+        ),
+    ] {
+        for &mode in modes {
+            let decoded = decode(bytes, mode, 0);
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{mode:?} {mnemonic}");
+            assert_eq!(decoded.bytes(), bytes, "{mnemonic}");
+            assert_eq!(decoded.text.split_whitespace().next(), Some(mnemonic));
+            assert_eq!(decoded.direct_branch, None, "{mnemonic}");
+            let truncated = decode(&bytes[..bytes.len() - 1], mode, 0);
+            assert_eq!(truncated.status, DecodeStatus::Truncated, "{mnemonic}");
+            assert_eq!(truncated.bytes(), &bytes[..1], "{mnemonic}");
+            cases += 2;
+        }
+    }
+
+    for (bytes, target, aligned, bytewise) in [
+        (&[0x0f, 0x38, 0xf6, 0xeb, 2, 0x90, 0x90, 0x90][..], 7, 3, 3),
+        (
+            &[0xf3, 0x0f, 0xae, 0x25, 0xeb, 4, 0, 0, 0xeb, 0, 0x90][..],
+            10,
+            8,
+            4,
+        ),
+    ] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
+            .with_hiew_x86_decode();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+            .unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        for expected in [aligned, bytewise] {
+            editor
+                .dispatch(Command::Goto(FileOffset::new(target)))
+                .unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(expected))),
+                "{bytes:02x?}"
+            );
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            cases += 1;
+        }
+    }
+    cases
+}
+
+pub fn check_hiew_sha_boundaries() -> usize {
+    check_hiew_and_portable(include_str!("x86-sha-hiew-8.63.tsv"), |_, family| {
+        !matches!(family, "neighbor" | "prefixed")
+    })
+}
+
+pub fn check_hiew_packed_shift_boundaries() -> usize {
+    check_hiew_and_portable(
+        include_str!("x86-packed-shifts-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    )
+}
+
+pub fn check_hiew_sse42_string_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-sse42-strings-hiew-8.63.tsv"),
+        |bits, family| {
+            matches!(
+                (bits, family),
+                ("32" | "64", "legacy" | "legal") | ("64", "long")
+            )
+        },
+    );
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        for flags in [0x71, 0x75, 0x7d] {
+            let bytes = [0xc4, 0xe3, flags, 0x60, 0xd3, 0];
+            let decoded = decode(&bytes, mode, 0);
+            assert_eq!(decoded.status, DecodeStatus::Unknown);
+            assert_eq!(decoded.bytes(), &bytes[..1]);
+            assert_eq!(decoded.address_operand, None);
+        }
+    }
+    for (opcode, mnemonic) in [
+        (0x60, "pcmpestrm"),
+        (0x61, "pcmpestri"),
+        (0x62, "pcmpistrm"),
+        (0x63, "pcmpistri"),
+    ] {
+        // In 16-bit addressing this ModR/M uses SI and consumes no SIB byte.
+        let bytes = [0x66, 0x0f, 0x3a, opcode, 0x54, 0xb3, 0xe0];
+        let decoded = decode(&bytes, DecodeMode::X86_16, 0);
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.bytes(), bytes);
+        assert!(decoded.text.starts_with(mnemonic), "{}", decoded.text);
+        assert_eq!(decoded.address_operand, None);
+        let short = decode(&bytes[..6], DecodeMode::X86_16, 0);
+        assert_eq!(short.status, DecodeStatus::Truncated);
+    }
+    count + 14
+}
+
+pub fn check_hiew_bit_manipulation_boundaries() -> usize {
+    check_hiew_and_portable(
+        include_str!("x86-bit-manipulation-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    )
+}
+
+fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) -> usize {
+    let mut cases = check_hiew_boundaries(&[corpus]);
+    for record in corpus.lines().filter(|row| !row.starts_with('#')) {
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, family, _, source, input, ..] = fields.as_slice() else {
+            panic!("malformed x86 fixture row: {record}");
+        };
+        if !portable(bits, family) {
+            continue;
+        }
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let bytes: Vec<_> = (0..input.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&input[index..index + 2], 16).unwrap())
+            .collect();
+        let address = 0x1000;
+        let decoded = decode(&bytes, mode, address);
+        assert_eq!(decoded.status, DecodeStatus::Decoded, "{record}");
+        assert_eq!(decoded.bytes(), bytes, "{record}");
+        assert_eq!(
+            decoded.text.split_whitespace().next(),
+            source.split_whitespace().next(),
+            "{record}"
+        );
+        assert_eq!(decoded.direct_branch, None, "{record}");
+        if let Some((_, address_source)) = source.split_once("[rip") {
+            let (displacement, _) = address_source.split_once(']').unwrap();
+            let displacement = displacement.replace(' ', "").parse::<i64>().unwrap();
+            let target = (address + bytes.len() as u64)
+                .checked_add_signed(displacement)
+                .unwrap();
+            assert_eq!(decoded.x86_displacement_bytes, 4, "{record}");
+            assert_eq!(
+                decoded.address_operand,
+                Some(hiewbie_core::instructions::AddressOperand::Memory(
+                    VirtualAddress::new(target)
+                )),
+                "{record}"
+            );
+        }
+        let truncated = decode(&bytes[..bytes.len() - 1], mode, address);
+        assert_eq!(truncated.status, DecodeStatus::Truncated, "{record}");
+        assert_eq!(truncated.bytes(), &bytes[..1], "{record}");
+        assert_eq!(truncated.address_operand, None, "{record}");
+        cases += 2;
+    }
+    cases
 }
 
 fn check_hiew_boundaries(corpora: &[&str]) -> usize {

@@ -1,0 +1,111 @@
+# Armv9.6-A LSUI unprivileged pairs and neighboring baseline and MTE forms.
+# LLVM MC and objdump 23.1.6 targeting aarch64-unknown-linux-gnu with +v9.7a,+lsui,+mte.
+# family	little-endian bytes	assembly	expected text
+a64-lsui-pair	e07f20e9	sttp x0, xzr, [sp, #-512]	sttp x0, xzr, [sp, #-0x200]
+a64-lsui-pair	e07fa0e9	sttp x0, xzr, [sp, #-512]!	sttp x0, xzr, [sp, #-0x200]!
+a64-lsui-pair	e07fa0e8	sttp x0, xzr, [sp], #-512	sttp x0, xzr, [sp], #-0x200
+a64-lsui-pair	e0ff3fe9	sttp x0, xzr, [sp, #-8]	sttp x0, xzr, [sp, #-0x8]
+a64-lsui-pair	e0ffbfe9	sttp x0, xzr, [sp, #-8]!	sttp x0, xzr, [sp, #-0x8]!
+a64-lsui-pair	e0ffbfe8	sttp x0, xzr, [sp], #-8	sttp x0, xzr, [sp], #-0x8
+a64-lsui-pair	a07f00e9	sttp x0, xzr, [x29, #0]	sttp x0, xzr, [x29]
+a64-lsui-pair	e07f80e9	sttp x0, xzr, [sp, #0]!	sttp x0, xzr, [sp, #0x0]!
+a64-lsui-pair	a07f80e8	sttp x0, xzr, [x29], #0	sttp x0, xzr, [x29], #0x0
+a64-lsui-pair	a0ff00e9	sttp x0, xzr, [x29, #8]	sttp x0, xzr, [x29, #0x8]
+a64-lsui-pair	e0ff80e9	sttp x0, xzr, [sp, #8]!	sttp x0, xzr, [sp, #0x8]!
+a64-lsui-pair	a0ff80e8	sttp x0, xzr, [x29], #8	sttp x0, xzr, [x29], #0x8
+a64-lsui-pair	a0ff1fe9	sttp x0, xzr, [x29, #504]	sttp x0, xzr, [x29, #0x1f8]
+a64-lsui-pair	e0ff9fe9	sttp x0, xzr, [sp, #504]!	sttp x0, xzr, [sp, #0x1f8]!
+a64-lsui-pair	a0ff9fe8	sttp x0, xzr, [x29], #504	sttp x0, xzr, [x29], #0x1f8
+a64-lsui-pair	ff7b00e9	sttp xzr, x30, [sp]	sttp xzr, x30, [sp]
+a64-lsui-pair	e07f60e9	ldtp x0, xzr, [sp, #-512]	ldtp x0, xzr, [sp, #-0x200]
+a64-lsui-pair	e07fe0e9	ldtp x0, xzr, [sp, #-512]!	ldtp x0, xzr, [sp, #-0x200]!
+a64-lsui-pair	e07fe0e8	ldtp x0, xzr, [sp], #-512	ldtp x0, xzr, [sp], #-0x200
+a64-lsui-pair	e0ff7fe9	ldtp x0, xzr, [sp, #-8]	ldtp x0, xzr, [sp, #-0x8]
+a64-lsui-pair	e0ffffe9	ldtp x0, xzr, [sp, #-8]!	ldtp x0, xzr, [sp, #-0x8]!
+a64-lsui-pair	e0ffffe8	ldtp x0, xzr, [sp], #-8	ldtp x0, xzr, [sp], #-0x8
+a64-lsui-pair	a07f40e9	ldtp x0, xzr, [x29, #0]	ldtp x0, xzr, [x29]
+a64-lsui-pair	e07fc0e9	ldtp x0, xzr, [sp, #0]!	ldtp x0, xzr, [sp, #0x0]!
+a64-lsui-pair	a07fc0e8	ldtp x0, xzr, [x29], #0	ldtp x0, xzr, [x29], #0x0
+a64-lsui-pair	a0ff40e9	ldtp x0, xzr, [x29, #8]	ldtp x0, xzr, [x29, #0x8]
+a64-lsui-pair	e0ffc0e9	ldtp x0, xzr, [sp, #8]!	ldtp x0, xzr, [sp, #0x8]!
+a64-lsui-pair	a0ffc0e8	ldtp x0, xzr, [x29], #8	ldtp x0, xzr, [x29], #0x8
+a64-lsui-pair	a0ff5fe9	ldtp x0, xzr, [x29, #504]	ldtp x0, xzr, [x29, #0x1f8]
+a64-lsui-pair	e0ffdfe9	ldtp x0, xzr, [sp, #504]!	ldtp x0, xzr, [sp, #0x1f8]!
+a64-lsui-pair	a0ffdfe8	ldtp x0, xzr, [x29], #504	ldtp x0, xzr, [x29], #0x1f8
+a64-lsui-pair	ff7b40e9	ldtp xzr, x30, [sp]	ldtp xzr, x30, [sp]
+a64-lsui-pair	e07f20e8	sttnp x0, xzr, [sp, #-512]	sttnp x0, xzr, [sp, #-0x200]
+a64-lsui-pair	e0ff3fe8	sttnp x0, xzr, [sp, #-8]	sttnp x0, xzr, [sp, #-0x8]
+a64-lsui-pair	a07f00e8	sttnp x0, xzr, [x29, #0]	sttnp x0, xzr, [x29]
+a64-lsui-pair	a0ff00e8	sttnp x0, xzr, [x29, #8]	sttnp x0, xzr, [x29, #0x8]
+a64-lsui-pair	a0ff1fe8	sttnp x0, xzr, [x29, #504]	sttnp x0, xzr, [x29, #0x1f8]
+a64-lsui-pair	ff7b00e8	sttnp xzr, x30, [sp]	sttnp xzr, x30, [sp]
+a64-lsui-pair	e07f60e8	ldtnp x0, xzr, [sp, #-512]	ldtnp x0, xzr, [sp, #-0x200]
+a64-lsui-pair	e0ff7fe8	ldtnp x0, xzr, [sp, #-8]	ldtnp x0, xzr, [sp, #-0x8]
+a64-lsui-pair	a07f40e8	ldtnp x0, xzr, [x29, #0]	ldtnp x0, xzr, [x29]
+a64-lsui-pair	a0ff40e8	ldtnp x0, xzr, [x29, #8]	ldtnp x0, xzr, [x29, #0x8]
+a64-lsui-pair	a0ff5fe8	ldtnp x0, xzr, [x29, #504]	ldtnp x0, xzr, [x29, #0x1f8]
+a64-lsui-pair	ff7b40e8	ldtnp xzr, x30, [sp]	ldtnp xzr, x30, [sp]
+a64-lsui-pair	e07f20ed	sttp q0, q31, [sp, #-1024]	sttp q0, q31, [sp, #-0x400]
+a64-lsui-pair	e07fa0ed	sttp q0, q31, [sp, #-1024]!	sttp q0, q31, [sp, #-0x400]!
+a64-lsui-pair	e07fa0ec	sttp q0, q31, [sp], #-1024	sttp q0, q31, [sp], #-0x400
+a64-lsui-pair	e0ff3fed	sttp q0, q31, [sp, #-16]	sttp q0, q31, [sp, #-0x10]
+a64-lsui-pair	e0ffbfed	sttp q0, q31, [sp, #-16]!	sttp q0, q31, [sp, #-0x10]!
+a64-lsui-pair	e0ffbfec	sttp q0, q31, [sp], #-16	sttp q0, q31, [sp], #-0x10
+a64-lsui-pair	a07f00ed	sttp q0, q31, [x29, #0]	sttp q0, q31, [x29]
+a64-lsui-pair	e07f80ed	sttp q0, q31, [sp, #0]!	sttp q0, q31, [sp, #0x0]!
+a64-lsui-pair	a07f80ec	sttp q0, q31, [x29], #0	sttp q0, q31, [x29], #0x0
+a64-lsui-pair	a0ff00ed	sttp q0, q31, [x29, #16]	sttp q0, q31, [x29, #0x10]
+a64-lsui-pair	e0ff80ed	sttp q0, q31, [sp, #16]!	sttp q0, q31, [sp, #0x10]!
+a64-lsui-pair	a0ff80ec	sttp q0, q31, [x29], #16	sttp q0, q31, [x29], #0x10
+a64-lsui-pair	a0ff1fed	sttp q0, q31, [x29, #1008]	sttp q0, q31, [x29, #0x3f0]
+a64-lsui-pair	e0ff9fed	sttp q0, q31, [sp, #1008]!	sttp q0, q31, [sp, #0x3f0]!
+a64-lsui-pair	a0ff9fec	sttp q0, q31, [x29], #1008	sttp q0, q31, [x29], #0x3f0
+a64-lsui-pair	ff7b00ed	sttp q31, q30, [sp]	sttp q31, q30, [sp]
+a64-lsui-pair	e07f60ed	ldtp q0, q31, [sp, #-1024]	ldtp q0, q31, [sp, #-0x400]
+a64-lsui-pair	e07fe0ed	ldtp q0, q31, [sp, #-1024]!	ldtp q0, q31, [sp, #-0x400]!
+a64-lsui-pair	e07fe0ec	ldtp q0, q31, [sp], #-1024	ldtp q0, q31, [sp], #-0x400
+a64-lsui-pair	e0ff7fed	ldtp q0, q31, [sp, #-16]	ldtp q0, q31, [sp, #-0x10]
+a64-lsui-pair	e0ffffed	ldtp q0, q31, [sp, #-16]!	ldtp q0, q31, [sp, #-0x10]!
+a64-lsui-pair	e0ffffec	ldtp q0, q31, [sp], #-16	ldtp q0, q31, [sp], #-0x10
+a64-lsui-pair	a07f40ed	ldtp q0, q31, [x29, #0]	ldtp q0, q31, [x29]
+a64-lsui-pair	e07fc0ed	ldtp q0, q31, [sp, #0]!	ldtp q0, q31, [sp, #0x0]!
+a64-lsui-pair	a07fc0ec	ldtp q0, q31, [x29], #0	ldtp q0, q31, [x29], #0x0
+a64-lsui-pair	a0ff40ed	ldtp q0, q31, [x29, #16]	ldtp q0, q31, [x29, #0x10]
+a64-lsui-pair	e0ffc0ed	ldtp q0, q31, [sp, #16]!	ldtp q0, q31, [sp, #0x10]!
+a64-lsui-pair	a0ffc0ec	ldtp q0, q31, [x29], #16	ldtp q0, q31, [x29], #0x10
+a64-lsui-pair	a0ff5fed	ldtp q0, q31, [x29, #1008]	ldtp q0, q31, [x29, #0x3f0]
+a64-lsui-pair	e0ffdfed	ldtp q0, q31, [sp, #1008]!	ldtp q0, q31, [sp, #0x3f0]!
+a64-lsui-pair	a0ffdfec	ldtp q0, q31, [x29], #1008	ldtp q0, q31, [x29], #0x3f0
+a64-lsui-pair	ff7b40ed	ldtp q31, q30, [sp]	ldtp q31, q30, [sp]
+a64-lsui-pair	e07f20ec	sttnp q0, q31, [sp, #-1024]	sttnp q0, q31, [sp, #-0x400]
+a64-lsui-pair	e0ff3fec	sttnp q0, q31, [sp, #-16]	sttnp q0, q31, [sp, #-0x10]
+a64-lsui-pair	a07f00ec	sttnp q0, q31, [x29, #0]	sttnp q0, q31, [x29]
+a64-lsui-pair	a0ff00ec	sttnp q0, q31, [x29, #16]	sttnp q0, q31, [x29, #0x10]
+a64-lsui-pair	a0ff1fec	sttnp q0, q31, [x29, #1008]	sttnp q0, q31, [x29, #0x3f0]
+a64-lsui-pair	ff7b00ec	sttnp q31, q30, [sp]	sttnp q31, q30, [sp]
+a64-lsui-pair	e07f60ec	ldtnp q0, q31, [sp, #-1024]	ldtnp q0, q31, [sp, #-0x400]
+a64-lsui-pair	e0ff7fec	ldtnp q0, q31, [sp, #-16]	ldtnp q0, q31, [sp, #-0x10]
+a64-lsui-pair	a07f40ec	ldtnp q0, q31, [x29, #0]	ldtnp q0, q31, [x29]
+a64-lsui-pair	a0ff40ec	ldtnp q0, q31, [x29, #16]	ldtnp q0, q31, [x29, #0x10]
+a64-lsui-pair	a0ff5fec	ldtnp q0, q31, [x29, #1008]	ldtnp q0, q31, [x29, #0x3f0]
+a64-lsui-pair	ff7b40ec	ldtnp q31, q30, [sp]	ldtnp q31, q30, [sp]
+a64-lsui-pair	a30380e8	sttp x3, x0, [x29], #0	sttp x3, x0, [x29], #0x0
+a64-lsui-neighbor	feff5fa9	ldp x30, xzr, [sp, #504]	ldp x30, xzr, [sp, #0x1f8]
+a64-lsui-neighbor	fe7fa0a9	stp x30, xzr, [sp, #-512]!	stp x30, xzr, [sp, #-0x200]!
+a64-lsui-neighbor	fffb5fac	ldnp q31, q30, [sp, #1008]	ldnp q31, q30, [sp, #0x3f0]
+a64-lsui-neighbor	ff7b20ac	stnp q31, q30, [sp, #-1024]	stnp q31, q30, [sp, #-0x400]
+a64-lsui-neighbor	e07fe028	ldp w0, wzr, [sp], #-256	ldp w0, wzr, [sp], #-0x100
+a64-lsui-neighbor	e0ff1f6d	stp d0, d31, [sp, #504]	stp d0, d31, [sp, #0x1f8]
+a64-lsui-neighbor	feffdf68	ldpsw x30, xzr, [sp], #252	ldpsw x30, xzr, [sp], #0xfc
+a64-lsui-neighbor	e3d73f69	stgp x3, x21, [sp, #-16]	stgp x3, x21, [sp, #-0x10]
+a64-lsui-control	635480e8	.inst 0xe8805463: STTP post-index base equals first X register	sttp x3, x21, [x3], #0x0 ; constrained-unpredictable register overlap
+a64-lsui-control	a356c0e9	.inst 0xe9c056a3: LDTP pre-index base equals second X register	ldtp x3, x21, [x21, #0x0]! ; constrained-unpredictable register overlap
+a64-lsui-control	e30f40e9	.inst 0xe9400fe3: LDTP repeats its X register	ldtp x3, x3, [sp] ; constrained-unpredictable register overlap
+a64-lsui-control	ff7f40ec	.inst 0xec407fff: LDTNP repeats its Q register	ldtnp q31, q31, [sp] ; constrained-unpredictable register overlap
+a64-lsui-control	635440e9	.inst 0xe9405463: LDTP without writeback may use the first X register as base	ldtp x3, x21, [x3]
+a64-lsui-control	6354c0ec	.inst 0xecc05463: LDTP Q register numbers do not overlap the X base	ldtp q3, q21, [x3], #0x0
+a64-lsui-control	ff5780e8	.inst 0xe88057ff: SP and XZR are distinct in STTP writeback	sttp xzr, x21, [sp], #0x0
+a64-lsui-control	ff7f00ec	.inst 0xec007fff: STTNP may store one Q register twice	sttnp q31, q31, [sp]
+a64-lsui-control	a3570068	.inst 0x680057a3: unallocated non-temporal GPR pair store size	-
+a64-lsui-control	a3574068	.inst 0x684057a3: unallocated non-temporal GPR pair load size	-
+a64-lsui-control	a35700ee	.inst 0xee0057a3: unrecognized instruction with LSUI Q pair bit 25 set	-

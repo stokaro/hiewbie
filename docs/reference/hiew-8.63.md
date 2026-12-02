@@ -1012,6 +1012,13 @@ boundary.
 The unmodified main baseline matched 0 of 23, 6 of 33, and 6 of 48 Decode
 rows on the same fixture at 80x25, 100x35, and 160x50, respectively.
 
+A registered HIEW 8.63 run on Windows used a generated NE file with a single
+internal 16:16 far CALL fixup. At 100x25, both editors displayed the stored
+bytes `9AFFFF0000` at `.00010004`. Pressing `1` opened `.00020004`, and
+Backspace restored `.00010004` to the first row. HIEW printed `callf` with
+operand `002:00004` and `retf` with a separator at the destination. Hiewbie
+printed `call` with operand `.00020004` and `retn far` at the destination.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address
@@ -1025,6 +1032,12 @@ showed `Target not found`. Dismissing it restored the preceding address.
 After three raw hits, repeated Backspace and 0 started with the current hit and
 cycled backwards through the two earlier hits. The cycle returned to the
 latest hit without stopping at the original target.
+
+On the generated NE far CALL fixture, registered HIEW 8.63 at 100x25 found
+`.00010004` with F6 from `.00020004`. Ctrl+F6 showed `Target not found`.
+Hiewbie also finds `.00010004` with F6 and offers the stored 16:16 operand
+as a separate Hex result on continuation. The two results have distinct
+source offsets and the same NE destination.
 
 [Windows reference observations](../evidence/hiew-8.63-windows-references.json)
 
@@ -1367,8 +1380,11 @@ returned to the same Goto text and caret. A second run showed that typing
 `9` immediately after reopening with `8` replaced it. Typing `B` in the
 middle of a fresh `1234` draft without toggling Insert produced `12B4`.
 
-Hex Search initially focused the hex field. Tab moved to ASCII. Typing
-`ABCDEF` populated both representations. Moving two cells left, pressing
+Hex Search initially focused the hex field. In the 100×25 licensed Windows
+console, typing `414243` displayed `41 42 43` with one space after each byte.
+The caret moved to the first cell of the next byte after the second digit.
+Left and Right skipped the separator. An unset low digit appeared as `0`.
+Tab moved to ASCII. Typing `ABCDEF` populated both representations. Moving two cells left, pressing
 Insert, and typing `Z` produced `ABCDZEF` with matching hex bytes.
 Alt+X truncated the suffix at the caret in both representations. These
 captures establish the selected insertion and trim actions. Clipboard

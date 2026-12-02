@@ -3,6 +3,9 @@ use std::process::{Command, Output};
 
 use serde_json::{Value, json};
 
+#[path = "../../../tests/fixtures/dos_images.rs"]
+mod dos_images;
+
 fn hiewbie() -> Command {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
 }
@@ -32,6 +35,52 @@ fn command_catalog_exposes_arguments_and_frontend_effects() {
             .status
             .success()
     );
+}
+
+#[test]
+fn replay_reports_checked_dos_references_in_the_load_relative_domain() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("references.exe");
+    let script = directory.path().join("references.json");
+    let image = dos_images::far_jump_mz();
+    fs::write(&source, &image).unwrap();
+    fs::write(
+        &script,
+        json!({
+            "schema_version": 1,
+            "read_only": true,
+            "commands": [
+                {"id":"view.set-mode","arguments":{"mode":"code"}},
+                {"id":"navigate.goto","arguments":{"offset":dos_images::LOAD + 0x14}},
+                {"id":"analysis.reference-list","arguments":{"scope":"region"}}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let output = hiewbie()
+        .arg("--replay-commands")
+        .arg(&script)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let references = &report["references"];
+    assert_eq!(references["state"], "complete");
+    assert_eq!(references["domain"], "dos");
+    assert_eq!(references["scope"], "region");
+    assert_eq!(references["start"], (dos_images::LOAD + 0x30).to_string());
+    assert_eq!(references["target"], "20");
+    assert_eq!(references["profile"], "x86-16");
+    assert_eq!(references["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(references["rows"][0]["kind"], "Branch");
+    assert_eq!(references["rows"][0]["bytes"], json!([234, 4, 0, 1, 0]));
+    assert_eq!(fs::read(&source).unwrap(), image);
 }
 
 #[test]

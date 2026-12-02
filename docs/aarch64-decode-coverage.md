@@ -43,18 +43,33 @@ and architecture-revision filtering remain separate work.
 
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
-| Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register access, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
-| Floating point and Advanced SIMD | Representative scalar and vector arithmetic. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
-| AES, SHA2 and CRC32 | Representative crypto and checksum encodings | Other encodings require separate qualification |
+| Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
+| System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, four DSB nXS domains, and selected PSTATE and flag controls | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
+| FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
+| Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. The three-same, three-different, two-register miscellaneous, indexed-element, modified-immediate, and immediate-shift groups have arrangement and operand checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
+| FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT, vector BFCVTN and BFCVTN2, and scalar and vector FRINT32Z/X and FRINT64Z/X in S and D precision | The instruction text does not imply the execution feature is available |
+| Advanced SIMD indexed multiply and dot products | FMLAL/FMLSL and their second-half forms, I8MM SUDOT and USDOT, FP16/FP8 FDOT, BFDOT and BFMLALB/T, and FP8 FMLALB/T and FMLALL half selectors | Processor feature and floating-point mode state remain separate |
+| Advanced SIMD FEAT_FAMINMAX | FAMAX and FAMIN in each FP16, FP32, and FP64 vector arrangement | Merging SVE forms use the separate floating-point operand corpus. SME forms need qualification |
+| FEAT_FPRCVT | Twelve mixed-width scalar integer and floating-point conversion mnemonics that use SIMD&FP registers for both operands | Other forms of the extension remain unqualified |
+| Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
+| FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
 | LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
-| MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, and indexed floating-point multiply and accumulate | Other arithmetic and predicate forms remain open |
-| F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
-| SVE2 | EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, vector-base non-temporal gather and scatter, and indexed integer, complex, and widening multiply and accumulate | Other SVE2 families remain open |
+| FEAT_CSSC | Scalar CTZ, CNT, ABS, and signed and unsigned minimum and maximum with register or immediate operands | Requires CSSC on the executing processor |
+| FEAT_CPA | ADDPT and SUBPT with the full shift field and SP operands, plus MADDPT and MSUBPT | Inspection provides the register operands. The result depends on runtime state |
+| FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, compare-and-swap, swap, atomic add/clear/set and store aliases, and exclusive register loads and stores | Addresses, memory effects and exclusive-monitor results depend on runtime state |
+| MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
+| SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
+| SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and the SVE2.2 zeroing forms of predicated rounding and conversion | Other floating-point groups, including FP8 conversion and standalone sign operations, remain separate |
+| SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
+| F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
+| SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
+| SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
+| SVE BitPerm and PMULL128 | BDEP, BEXT, and BGRP across all element widths, plus PMULLB and PMULLT with quadword destinations | These forms have separate hardware feature requirements |
 | SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
+| SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms remain open |
 | SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
 | SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, lookup tables, quarter-tile products, and sparse forms remain open |
 
@@ -63,6 +78,242 @@ reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## Baseline operand fields
+
+The [operand-field fixture](../tests/fixtures/aarch64-baseline-fields.tsv)
+contains 126 recognized encodings and 39 reserved neighbors. Assemble the positive rows
+with LLVM MC 23.1.6 using `-triple=aarch64-unknown-linux-gnu -mattr=+v8a,+fullfp16`
+and `-show-encoding`. The shared native and WASM fixture checks full instructions
+and each one- to three-byte truncation.
+
+The adapter checks logical-immediate element sizes and all-ones elements,
+move-wide operation and halfword selectors, extended arithmetic shifts,
+SIMD register-offset extensions, and scalar fixed-point rounding and scale
+fields. The same checks run before decoding reference candidates.
+For `ADD`, `ADDS`, `SUB`, `SUBS`, and their aliases, the operand text keeps
+`uxtw` or `uxtx` when `lsl` would select a different form or register width.
+[Arm extended-register arithmetic](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=672) ·
+[Arm move-wide fields](https://support.arm.com/documentation/ddi0602/2023-06/Base-Instructions/MOVZ--Move-wide-with-zero-) ·
+[Arm fixed-point conversion](https://support.arm.com/documentation/ddi0602/2025-03/SIMD-FP-Instructions/UCVTF--scalar--fixed-point---Unsigned-fixed-point-convert-to-floating-point--scalar--?lang=en)
+
+An 83,904-word LLVM objdump comparison varied operands across logical
+immediates, bitfields, extract, move-wide, load/store register offsets,
+load/store pairs and immediate offsets, extended arithmetic, and scalar
+floating-point conversions. With `+v9.7a,+fullfp16,+mte` enabled, the previous
+adapter accepted 20,380 words that LLVM left undecoded. The updated adapter
+accepted zero of those words and matched all sampled extended-arithmetic
+operand forms. The separate LSUI and FPRCVT sweeps below qualify their own
+encoding groups.
+
+## Scalar register operations, CSSC, and CPA
+
+The [scalar register corpus](../tests/fixtures/aarch64-register-fields.tsv)
+contains 396 LLVM-assembled instructions and 74 negative controls. It
+covers W and X register widths, zero-register operands, all conditional
+compare and select conditions, carry, multiply and divide, and shifted
+register arithmetic. The fixture checks the complete text, four original
+bytes, absent navigation targets, and all one- to three-byte truncations.
+
+The decoder rejects 32-bit logical shifts with amounts from 32 to 63.
+It renders explicit `#0` for LSR, ASR, and ROR when the shift kind is
+encoded. CSSC minimum and maximum immediates use the signed or unsigned
+eight-bit interpretation of their mnemonic. CPA add and subtract allow
+SP in the destination and first source. The shifted source and all
+multiply-accumulate operands use the zero register when encoded as 31.
+[Arm A64 scalar operations](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=20)
+[LLVM AArch64 instruction definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
+
+A separate comparison against LLVM objdump 23.1.6 varied 105,600 words
+across these register groups and every CSSC immediate. The prior decoder
+accepted 5,120 reserved words and missed 10,420 valid words. The updated
+decoder agreed with LLVM on which words decode and on instruction text
+after normalizing immediate radix, with two `IRG` rows displaying the
+optional `xzr` operand explicitly.
+
+## Scalar floating-point fields
+
+The [scalar floating-point corpus](../tests/fixtures/aarch64-fp-fields.tsv)
+checks 391 recognized words, 89 reserved control words, and every one- to
+three-byte truncation. It includes all condition selectors and NZCV literals,
+scalar FP16, FP32, and FP64 operations, the scalar BFCVT encoding, FRINT32/64
+in both supported precisions, and the 48 mixed-width scalar FPRCVT forms.
+The adapter checks the three fixed low bits in FCMP and FCMPE. The forms
+that compare against zero ignore the encoded Rm field. The suite also checks
+that these rows expose neither a direct branch nor a data target.
+[LLVM comparison and conversion field definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrFormats.td)
+[LLVM scalar floating-point instruction definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
+
+LLVM MC and objdump 23.1.6 used the AArch64 Linux target and
+`+v9.7a,+fullfp16,+fptoint,+fprcvt`. The updated decoder matched LLVM on
+recognition and normalized instruction text across 83,904 words in the
+arithmetic, compare, conditional, and immediate groups and 3,072 words in
+the unscaled conversion group. The previous decoder accepted 1,033 reserved
+words and missed five BFCVT words and 288 mixed-width conversion words in
+those sweeps. The 288 words include different register combinations for the
+same instruction forms.
+
+## Advanced SIMD data processing arrangements
+
+The [arrangement corpus](../tests/fixtures/aarch64-advsimd-arrangements.tsv)
+checks 862 allocated words and 191 unallocated controls in the scalar and
+vector three-same and two-register miscellaneous groups. It includes the
+neighboring FP16 vector three-same group. LLVM MC 23.1.6 reassembled every
+positive row to the same word. Native and WASM replay check exact text,
+retained bytes, absence of static navigation targets, and all one- to
+three-byte truncations.
+
+The checks distinguish byte-only PMUL, H or S saturating doubling multiply
+high, D-only scalar comparisons and shifts, and floating-point arrangements
+that require two D lanes. The adapter supplies the BF16 narrow conversions and
+the vector FRINT32X and FRINT64X variants. FAMAX and FAMIN select the FP16,
+FP32, or FP64 arrangement encoded by the instruction.
+[Arm Advanced SIMD encoding tables](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+[Arm FAMAX arrangements](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/famax_advsimd.html)
+
+The comparison against LLVM objdump 23.1.6 used 8,000 words and varied
+each selector for sampled register combinations. The prior decoder
+accepted 945 reserved words and missed 90 allocated words. The revised
+decoder agrees on recognition and operands for the sweep after integer
+immediate spelling is normalized.
+
+## Advanced SIMD modified immediates and widening shifts
+
+The [immediate corpus](../tests/fixtures/aarch64-advsimd-immediates.tsv)
+checks 251 recognized encodings and 253 unallocated controls. LLVM MC 23.1.6
+reassembled every recognized row to the same word. Native and WASM replay
+check exact text, retained bytes, and all one- to three-byte truncations.
+
+The modified-immediate group allocates `o2=1` to FP16 FMOV with
+`op=0, cmode=1111`. The FP64 form requires two lanes. SSHLL and USHLL
+widen B, H, or S elements in either half of the source vector. The
+corresponding 64-bit input element field is unallocated.
+[Arm Advanced SIMD encoding tables](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+[Arm SSHLL and SSHLL2 constraints](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/sshll_advsimd.html)
+
+The comparison against LLVM objdump 23.1.6 varied 281,600 words, including
+all 256 modified immediates, all immediate shift fields, and five sampled
+register combinations. The updated decoder rejects the 78,720 words
+incorrectly accepted by the prior decoder and agrees with LLVM on
+recognition and normalized operands throughout the sweep.
+
+## Advanced SIMD widening and indexed operands
+
+The [multiply corpus](../tests/fixtures/aarch64-advsimd-multiply.tsv)
+checks 1,434 allocated words and 122 unallocated controls in the scalar and
+vector three-different and indexed-element groups. LLVM MC 23.1.6
+reassembled every allocated input to its original word. The shared tests
+check operands, the four input bytes, and all one- to three-byte truncations.
+
+The lane form determines whether the M bit and Rm bit 3 extend the lane
+or the register. The FP16 FMLAL/FMLSL variants use equal lane counts for
+destination and first source, with distinct lower and upper mnemonics.
+The guards reject unsupported size combinations for saturating doubling
+multiplies, reserved complex-pair indices, and single-lane FP64 FMULX.
+[Arm FMLAL2 operands](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=1163)
+[Arm complex multiply encoding](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/fcmla_advsimd_elt.html)
+[Arm FP8 FMLALL index fields](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1419)
+
+The comparison against LLVM objdump 23.1.6 found 1,730 disagreements in an
+initial 17,280-word sample. The revised decoder agrees on recognition and
+normalized operands for those inputs and a 61,440-word sweep varying all
+encoded Rm, H, L, and M values in the indexed group and each Rm value in the
+three-different group.
+
+## Unprivileged pair transfers
+
+The [LSUI pair corpus](../tests/fixtures/aarch64-lsui-pairs.tsv) checks
+`LDTP`, `STTP`, `LDTNP`, and `STTNP` with X and Q registers, including
+non-temporal modes and both writeback forms. Its 108 words cover signed
+displacement limits, register 31, overlapping operands, neighboring
+baseline and MTE forms, and unrecognized words. Each row also checks
+one- to three-byte truncations and the absence of static navigation targets.
+The decoder identifies constrained-unpredictable pairs for duplicated
+load destinations and GPR writeback overlaps. SP and XZR are distinct.
+The Q data registers are independent of the GPR address base.
+[Arm Load Pair architectural constraints](https://support.arm.com/documentation/ddi0487/maa/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-2-Loads-and-stores/-C3-2-3-Load-store-pair)
+[Arm Load Non-temporal Pair architectural constraints](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-2-Loads-and-stores/-C3-2-5-Load-store-non-temporal-pair)
+[LLVM AArch64 LSUI definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
+
+LLVM MC and objdump 23.1.6 used the AArch64 Linux target with
+`+v9.7a,+lsui,+mte`. A separate 40,960-word comparison varied every immediate
+and addressing mode for selected register combinations, including neighboring
+pair encodings. The prior decoder missed 10,240 LSUI words. The new decoder
+agrees on recognition and operands for the sweep, with the overlap diagnostic
+checked separately by the corpus.
+
+## Unprivileged atomics and exclusive transfers
+
+The [LSUI atomic corpus](../tests/fixtures/aarch64-lsui-atomics.tsv) checks
+124 LSUI words, 32 unallocated controls, and 11 neighboring instructions.
+It covers `CAST` and `CASPT`, their acquire and release forms, and the 32-
+and 64-bit `SWPT`, `LDTADD`, `LDTCLR`, and `LDTSET` families. The release
+and unordered add, clear, and set forms use their store aliases when the
+result register is WZR or XZR. `CASPT` keeps both registers of each consecutive
+pair and rejects an odd first register.
+
+`STTXR` and `STLTXR` keep the W status register and diagnose
+constrained-unpredictable overlaps with the data register or a GPR base.
+`LDTXR` and `LDATXR` keep the data width and omit ignored register fields.
+All rows retain the original bytes and report no static navigation target.
+The native and WASM replay check every one- to three-byte truncation.
+[Arm load/store allocation tables](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+[Arm store-exclusive constraints](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/sttxr.html)
+
+The comparison against LLVM objdump 23.1.6 varied 43,520 words across
+the atomic, exclusive and neighboring groups. Hiewbie agreed on recognition
+and operands for 39,248 words and followed the Arm allocation tables for
+4,216 unallocated words. The latter include 1,240 compare-and-swap words
+that LLVM displayed despite their fixed `Rt2` field. The sweep also kept
+56 separately identified FEAT_THE encodings outside LSUI handling.
+
+## System registers and scalar range prefetch
+
+The [system-control fixture](../tests/fixtures/aarch64-control-fields.tsv)
+checks 210 complete encodings and every one- to three-byte truncation.
+LLVM MC and objdump 23.1.6 used `+v9.7a,+pauth-lr,+gcs,+spe,+trbe,+ssbs,+mte`.
+HINT uses the entire seven-bit selector. For example, `HINT #0x40` keeps
+its immediate instead of being mistaken for `NOP`, which uses selector zero.
+WFET and WFIT preserve all five timeout-register bits. The four DSB nXS
+forms retain their shareability domains. These instructions produce no
+static branch or data targets. DRPS restores the PC from debug state and is
+classified as an indirect return.
+[Arm HINT](https://support.arm.com/documentation/111108/2026-09/Base-Instructions/HINT--Hint-instruction-?lang=en) ·
+[Arm DSB](https://support.arm.com/documentation/ddi0602/2022-06/Base-Instructions/DSB--Data-Synchronization-Barrier-) ·
+[Arm debug state](https://support.arm.com/documentation/102196/0100/Debug-state)
+
+The [PC-relative fixture](../tests/fixtures/aarch64-pc-relative.tsv) includes
+32 additional branch cases for BC.cond, BL, CBZ/CBNZ, and TBZ/TBNZ. It exercises
+all BC.cond condition selectors, both displacement limits, and checked
+addition at zero and the highest aligned 64-bit address. Packaged Chromium
+follows `BC.NE` to its target and finds the source again with F6.
+An independent 263,118-word sweep covered branch, exception, and system
+encoding fields. The 2,190 direct branch probes matched independently computed
+targets, and the 128,000 register branch probes matched LLVM's classification
+and operand text after normalizing immediate radix.
+[Arm branch encoding index](https://support.arm.com/documentation/ddi0602/2023-12/Index-by-Encoding)
+
+System-register transfers preserve all five bits of the general-purpose register
+field in both directions. Register 31 renders as `xzr`. The decoder names
+selected common system registers and uses the architectural
+`s<op0>_<op1>_c<CRn>_c<CRm>_<op2>` form for unnamed encodings and raw writes
+to read-only named registers. It also names the baseline immediate PSTATE
+selectors `SPSel`, `DAIFSet`, and `DAIFClr`.
+
+Optional `RPRFM` occupies a neighboring scalar `PRFM` register encoding space.
+The decoder distinguishes the two and reconstructs the six-bit operation from
+its split fields. Range prefetch uses an X register for the range and allows
+SP as the base. These register operands provide no static file references.
+[Arm system register transfers](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Armv8-A%20Instruction%20Set%20Architecture.pdf#page=12) ·
+[Arm FEAT_RPRFM](https://documentation-service.arm.com/static/668bf39069e89f01e39c46dd#page=104)
+
+The [system and prefetch corpus](../tests/fixtures/aarch64-system.tsv)
+checks 238 system encodings, 128 range-prefetch encodings and six neighbors.
+It covers all 32 general-purpose registers for reads and writes, all six-bit
+range-prefetch operations, adjacent ordinary prefetch and system instructions,
+and every truncated tail. The fixture records assembly inputs and expected
+spellings checked with LLVM MC 23.1.6.
+[LLVM instruction definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
 
 ## Advanced SIMD structure transfers
 
@@ -128,6 +379,16 @@ operation and register selectors, reserved low bits, and offsets.
 The portable corpus runs in native and Node WASM tests, and Chromium
 exercises the Decode viewport. Recognition does not imply execution
 support or that the selected CPU enables the extension.
+
+For Mach-O reference search, authenticated arm64e chained local rebases
+use the preferred target offset after verifying the file mapping. The hit
+keeps the original eight-byte slot and its physical chained record.
+Apple Clang 21.0.0 emitted a userland24 Mach-O with a local authenticated
+rebase and a separate authenticated external bind. The native reference
+replay found the local slot reported by Apple's `dyld_info`. The external
+bind retained its own slot without a resolved target. Synthetic fixtures
+also cover the other supported arm64e pointer layouts and edit/undo.
+[Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
 
 ## SVE contiguous scalar-address memory
 
@@ -218,6 +479,137 @@ a sweep of 16,032 distinct words spanning these opcode spaces, including
 the whole-register displacement range and all scalar-immediate prefetch
 displacements.
 
+## SVE and SVE2 predicates
+
+The SVE supplement decodes PTRUE and PTRUES patterns, PFALSE, PFIRST,
+PNEXT, PTEST, and CNTP. Predicate AND, BIC, EOR, NAND, NOR, ORN, and ORR
+preserve the governing predicate and the flag-setting variants. The
+decoder displays the preferred MOV, MOVS, NOT, and NOTS aliases when the
+encoded register fields agree. SEL retains its separate merge operand or
+uses MOV with a merging governor when the destination equals that operand.
+
+Scalar WHILELT, WHILELE, WHILELO, and WHILELS accept either W or X sources.
+SVE2 adds scalar WHILEGT, WHILEGE, WHILEHI, WHILEHS, WHILEWR, and WHILERW.
+The pointer-overlap forms take X sources. Register 31 in these scalar
+operands displays the zero register. These are predicate values, so the
+decoder emits no branch or address reference for them.
+
+The [predicate corpus](../tests/fixtures/aarch64-sve-predicate.tsv) contains
+391 distinct encodings and seven fixed-bit rejection cases. Assemble the
+source column with LLVM MC 23.1.6 using
+`-triple=aarch64 -mattr=+sve2p1 -show-encoding`. Pass the little-endian bytes
+to the same tool with `-disassemble` to reproduce its preferred spellings
+or rejected input. The fixtures vary element size, predicate registers,
+governors, alias conditions, pattern values, and W/X sources. Native and
+WASM replay also check every truncated tail in this corpus.
+[Arm predicate operations](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-9-Data-processing---SVE/-C3-9-6-Predicate-operations?lang=en)
+
+## SVE comparisons and reductions
+
+The [comparison and reduction corpus](../tests/fixtures/aarch64-sve-compare-reduce.tsv)
+checks 836 allocated words and 142 unallocated controls. LLVM MC 23.1.6
+reassembled every allocated input to its original word. The shared tests
+check decoded text, exact bytes, all one- to three-byte truncations, and
+the absence of navigation targets.
+
+Integer comparisons distinguish same-width operands from a wide second
+operand, and sign-extend the five-bit immediate independently of the
+seven-bit unsigned immediate. Floating-point comparisons cover unordered
+and absolute comparisons, FP16/FP32/FP64 elements, and literal zero. Scalar
+widening sums use D registers. SVE2.1/SME2.1 quadword reductions use fixed
+128-bit vector arrangements, and FADDA carries the same scalar register
+as both its first operand and the initial accumulator.
+[Arm SVE instruction encodings](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+[Arm SVE reduction examples](https://documentation-service.arm.com/static/6659c722876c8d213b7870d3#page=35)
+
+The first 12,416-word comparison found 11,976 missing decoded rows. A
+100,352-word sweep varied the governing and destination predicates, vector
+and scalar operands, selectors, element sizes, and immediate fields. The
+revised decoder matched LLVM objdump 23.1.6 on recognition and operands
+throughout the sweep.
+
+## SVE vector floating-point arithmetic and conversions
+
+The [floating-point vector corpus](../tests/fixtures/aarch64-sve-float.tsv)
+checks 900 allocated encodings and 312 unallocated controls. LLVM MC 23.1.6
+reassembled each allocated row to the same word with
+`-triple=aarch64-unknown-linux-gnu` and
+`-mattr=+v9.7a,+sve2p2,+sme2p2,+fullfp16,+sve-b16b16,+faminmax,+sve-bfscale`.
+The shared tests check file-order bytes, exact operands and status, every
+truncated tail, and the absence of static navigation metadata.
+
+Three-register arithmetic has separate FP16, FP32, FP64, and allocated BF16
+forms. Merging arithmetic with an immediate selects the constant from the
+opcode and selector bit. FTMAD repeats its destination as the first source
+and accepts all eight coefficient indices. Conversion output distinguishes
+source precision from destination precision, and the governing predicate
+carries the encoded merging or zeroing suffix. Reserved sizes and fixed-bit
+fields preserve raw bytes and consume a single A64 word.
+[Arm SVE instruction encodings](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+
+A 19,328-word sweep varied vector registers, governing predicates, element
+sizes, operation selectors, and fixed-bit fields. The baseline lacked 8,352
+allocated decodings. The revised decoder agreed with LLVM objdump 23.1.6 on
+recognition and operands for all swept words.
+
+## SVE vector and predicate permutations
+
+The SVE supplement decodes `ZIP1/2`, `UZP1/2`, `TRN1/2`, and `REV`
+for both Z and P registers. It also covers signed and unsigned vector
+unpacking, predicate unpacking, single-register `TBL`, destructive `EXT`
+and `SPLICE`, merging bit and element reversal, and `COMPACT` for word
+and doubleword elements. `SEL` uses the merging `MOV` alias when its
+second source equals the destination. F64MM adds quadword `ZIP1/2`,
+`UZP1/2`, and `TRN1/2`.
+
+SVE2 adds constructive `EXT` and `SPLICE`, two-register `TBL`, and
+`TBX`. An adjacent Z register list can wrap from `z31` to `z0`.
+Both forms of `EXT` reconstruct the unsigned eight-bit offset from two
+fields. SVE2.2 adds byte and halfword `COMPACT` and the zeroing
+`RBIT`, `REVB`, `REVH`, `REVW`, and `REVD` forms. Displaying an
+instruction does not establish that the inspected processor implements
+the extension.
+
+The [permutation fixture](../tests/fixtures/aarch64-sve-permute.tsv) has
+268 assembled examples and 14 fixed-bit and width boundary cases. Its
+group headers record the feature flags for LLVM MC 23.1.6. Use
+`-triple=aarch64-none-elf -mattr=FLAGS -show-encoding` for the source
+column and `-disassemble` with the same target and feature flags for the
+stored bytes. Native and WASM replay check exact text, byte preservation,
+reference absence, and every truncated tail. An independent sweep varied bits
+23 through 10 over four low-register patterns. LLVM MC matched all 17,516
+outputs from this supplement among the 65,536 sampled words.
+[LLVM encoding definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/SVEInstrFormats.td)
+
+## SVE2 bitwise and saturating narrow operations
+
+The [bitwise and narrow corpus](../tests/fixtures/aarch64-sve2-bitwise.tsv)
+records 252 LLVM MC 23.1.6 encodings and 12 unallocated fields. It covers the
+six ternary bitwise operations, every XAR rotation for byte, halfword, word,
+and doubleword elements, and both interleaved XOR forms. BDEP, BEXT, and BGRP
+use the separate BitPerm feature. PMULLB and PMULLT cover byte and word inputs
+in SVE2 and doubleword inputs with a quadword destination in PMULL128.
+SQXTNB/T, UQXTNB/T, and SQXTUNB/T preserve the two operand widths. The shared
+native and WASM fixture checks exact text and bytes, absent branch and reference
+metadata, and truncation at each short length.
+[Arm SVE2 overview](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/102340_0001_02_en_introduction-to-sve2.pdf)
+[Arm XAR](https://developer.arm.com/documentation/ddi0602/2022-12/SVE-Instructions/XAR--Bitwise-exclusive-OR-and-rotate-right-by-immediate-?lang=en)
+[Arm BEXT](https://developer.arm.com/documentation/ddi0602/2025-12/SVE-Instructions/BEXT--Gather-lower-bits-from-positions-selected-by-bitmask-?lang=en)
+
+## SVE2 integer widening, narrowing, and shifts
+
+The [integer corpus](../tests/fixtures/aarch64-sve2-widening.tsv) covers
+87 mnemonics. Its 2,383 LLVM MC 23.1.6 encodings include vector add,
+subtract, absolute difference, multiply and accumulate with widened
+results, high-half narrowing arithmetic, and add/subtract with carry.
+It checks all immediate values for widening left shifts, plain and
+saturating narrowing right shifts, and equal-width shift-and-insert
+and shift-and-accumulate operations. LLVM MC separately rejects all
+283 reserved controls in this corpus. They retain their raw four-byte
+rows. The shared native and WASM fixture also checks the one-, two-,
+and three-byte tails and the absence of branch and reference metadata.
+[Arm SVE2 widening and narrowing overview](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/102340_0001_01_en_introduction-to-sve2.pdf#page=18)
+
 ## SVE indexed arithmetic
 
 Indexed floating-point, integer, and complex multiply and accumulate forms
@@ -269,6 +661,41 @@ decoded operands, and truncation at each short length. A sweep of 107,456
 words through the native CLI matched 21,938 in-scope instructions against
 LLVM objdump with the same flags. It covers all ZERO masks and varies
 tile numbers, reserved selectors, predicates, sizes, and register indices.
+
+## Memory tagging
+
+The [memory-tagging corpus](../tests/fixtures/aarch64-mte.tsv) covers 70
+LLVM MC encodings for MTE and MTE2. It checks ADDG, SUBG, IRG, GMI, SUBP,
+SUBPS and its CMPP spelling, LDG, STG, ST2G, STZG, STZ2G, STGP, LDGM,
+STGM, and STZGM. It distinguishes SP from XZR in their separate operand
+roles and checks the scaled displacements and writeback modes at both
+ends of their ranges. Code mode preserves four-byte alignment and
+carries no static address or branch target for these forms. Every row
+also checks the original bytes and each truncated instruction length.
+[Arm Memory Tagging Extension whitepaper](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Arm_Memory_Tagging_Extension_Whitepaper.pdf?la=en&revision=ef3521b9-322c-4536-a800-5ee35a0e7665)
+
+## Advanced SIMD and SVE cryptographic instructions
+
+The [cryptographic corpus](../tests/fixtures/aarch64-crypto.tsv) checks
+285 positive encodings and 36 neighboring negative controls. Advanced
+SIMD SHA3 includes all 64 XAR rotation immediates, and SM3 exercises all
+four vector-lane indices. CRC32 and CRC32C check byte, halfword, word, and
+doubleword input, with W-register accumulator and destination throughout.
+[Arm A64 instruction set overview](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=44)
+
+The SVE fixture checks the destructive registers on AESE, AESD, AESMC,
+AESIMC, and SM4E, the three registers on SM4EKEY and RAX1, and the separate
+SVE_AES2 variants. The latter cover two- and four-register AES groups and
+every indexed key lane, plus two-register wide polynomial multiply and
+multiply-accumulate results. Register-group alignment and fixed encoding
+bits prevent neighboring words from appearing as valid operations.
+A native CLI sweep compared 18,432 words from the Advanced SIMD crypto
+and SVE crypto encoding spaces with LLVM objdump 23.1.6. All 6,088 rows
+recognized as a covered mnemonic by either decoder matched after
+normalizing immediate radix. The shared fixtures check bytes, operands,
+and truncation at each short length. These instructions create no static
+branch or memory references.
+[Arm SVE2 introduction](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/102340_0001_02_en_introduction-to-sve2.pdf?revision=b208e56b-6569-4ae2-b6f3-cd7d5d1ecac3#page=17)
 
 ## Reproduce the corpus
 

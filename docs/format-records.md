@@ -4,9 +4,10 @@ The portable format reader exposes navigable ELF sections and relocations, PE di
 NetWare header and loader records, TE firmware records, and selected Mach-O load
 commands, sections, thread states, and relocations. The native terminal and
 `--structures` use the same result from the current logical document,
-including pending byte edits. This extends header and address inspection under
-FMT-003/004/005/006/007/008/009/011/013/014/015 and ADDR-001/004. It does not complete the broader
-format-inspector issue #59 or establish full HIEW format parity.
+including pending byte edits. The common PE, ELF, and Mach-O browsing scope in
+[#59](https://github.com/stokaro/hiewbie/issues/59) covers physical ranges,
+decoded fields, raw records, and checked navigation. Format-specific loader
+semantics and HIEW visual parity have their own acceptance criteria.
 
 The implementation is independent MIT-licensed Rust and adds no parser dependency.
 Primary specifications, inspected source revisions, and fixture provenance are
@@ -50,6 +51,12 @@ structure records has an empty page 0. A failed format interpretation explains
 the error and leaves `--dump` available for raw bytes. Displayed metadata is
 escaped in both terminal and headless output.
 
+The terminal binds field, region, structure, symbol, and slice rows to the
+document generation and selected image used to display the list. When an edit,
+undo, discard, save, or slice change invalidates that image, reopen the list
+before following a row. A rejected selection preserves the cursor and adds no
+return point.
+
 ## Inspecting file and virtual ranges
 
 From the native executable header overview, press **G** to open the image
@@ -59,14 +66,53 @@ padding, a declared DOS overlay, and bytes outside the load map. The outside
 category can include headers, metadata, or unclaimed data. Declared zero-fill
 rows follow the physical rows and report a virtual address and region index.
 
+For PE32 and PE32+, the stored image extent reaches the end of the last
+file-backed header or section, including section padding. The map shows
+checked file-only certificate and debug spans, COFF symbols, and the COFF
+string table as **PE file metadata**. A malformed COFF string length leaves
+the available size field inspectable. Intersections between file-only metadata
+and stored sections show as overlapping file ranges. When those file claims
+are complete, unclaimed intervals after the stored image extent show as
+**PE overlay (unclaimed)**. An invalid certificate span, debug directory or
+payload location, or COFF table extent makes the inventory incomplete.
+Verified ranges remain visible and unclassified bytes appear as
+**Outside load map**. A signature inside an overlay leaves the bytes in the
+original PE's file address domain.
+[Microsoft PE/COFF file layout](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-data).
+
+ELF counts checked header tables, file-backed sections, and non-load program
+payloads as declared file data. Stored compressed bytes retain their physical
+span, and `SHT_NOBITS` contributes no file claim. Mach-O counts checked headers,
+load commands, stored segments, symbol and string tables, relocation arrays,
+and the supported file payload descriptors listed below. Existing load-backed
+rows take precedence over declarations inside the same stored span. Unclaimed
+bytes after the last stored span appear as **Unclaimed image tail**. Earlier
+gaps remain outside the load map. A malformed span, unrecognized load command,
+unsupported nested Mach-O fileset, or exhausted inventory budget leaves
+unclassified bytes raw and displays an incomplete-inventory notice. Each
+parser retains up to 16,384 claims. Thin Mach-O file offsets remain inside the
+selected universal member. [ELF file layout](https://gabi.xinuos.com/v42/elf/03-sheader.html)
+and [Apple Mach-O load commands](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h).
+
+For universal Mach-O, the selected image rows are followed by physical rows
+for the container directory, gaps before and between members, and any
+unclaimed tail after the last member. The member descriptors are considered
+in file order to find the gaps. The architecture picker keeps the original
+directory order. These container rows do not belong to a member and supply
+no member-relative or virtual address. They can be followed or marked for
+raw export even when the surrounding bytes are nonzero or sparse.
+[Apple universal file layout](https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/EXTERNAL_HEADERS/mach-o/fat.h)
+
 Select a physical row and press **Enter** to move to its first byte, or **B**
 to mark the entire range for the existing block export command. Zero-fill has
 no file destination. An edit or change of image interpretation invalidates
 the open map. Reopen it from the header overview to refresh the ranges.
 
-Both headless views use zero-based pages of 64 items. Headers page fields,
-regions, and member lists independently at the same page index. Range pages
-follow the terminal row order. For example:
+Headless headers, structures, and ranges use zero-based pages of 64 items.
+Headers page fields, regions, and member lists independently at the same page
+index. Range pages follow the terminal row order. The next-page arguments
+retain the selected Mach-O member. The structure dialog's command hint uses
+the same member and record page.
 
 ```sh
 hiewbie --headers --header-page 1 image.bin
@@ -116,11 +162,33 @@ without acquiring a file destination.
 records, extended numbering, REL/RELA scalar relocation coverage, section-backed
 RELR, and the distinction between a relocation's source bytes, affected bytes
 and raw symbol record. Both byte orders use the shared structure dialog and
-paged headless output. Compressed sections retain their exact stored range;
-decoded content and navigation require the bounded logical-view work in
-[#148](https://github.com/stokaro/hiewbie/issues/148).
+paged headless output. Compressed sections retain their exact stored range.
+The [bounded, read-only logical view](elf-structures.md#compressed-sections)
+opens checked decoded destinations with **D** and logical sources with
+**Shift+D**. **R** follows the physical provenance.
+Invalid optional section geometry and section-name indices retain a diagnostic
+record linked to the exact header field. Independent program mappings stay
+available when the program count can be validated.
 
 ## PE32 and PE32+
+
+The common field view exposes the PE signature and `DOS.e_lfanew`, plus the
+stored fields below. The section list shows the decoded eight-byte section
+name and its source header. The DOS stub remains available as raw bytes.
+
+| Group | Stored fields |
+| --- | --- |
+| COFF header | `Machine`, `NumberOfSections`, `TimeDateStamp`, `PointerToSymbolTable`, `NumberOfSymbols`, `SizeOfOptionalHeader`, `Characteristics` |
+| Optional header | `Magic`, `MajorLinkerVersion`, `MinorLinkerVersion`, `SizeOfCode`, `SizeOfInitializedData`, `SizeOfUninitializedData`, `AddressOfEntryPoint`, `BaseOfCode`, PE32-only `BaseOfData`, `ImageBase`, `SectionAlignment`, `FileAlignment`, `MajorOperatingSystemVersion`, `MinorOperatingSystemVersion`, `MajorImageVersion`, `MinorImageVersion`, `MajorSubsystemVersion`, `MinorSubsystemVersion`, `Win32VersionValue`, `SizeOfImage`, `SizeOfHeaders`, `CheckSum`, `Subsystem`, `DllCharacteristics`, `SizeOfStackReserve`, `SizeOfStackCommit`, `SizeOfHeapReserve`, `SizeOfHeapCommit`, `LoaderFlags`, `NumberOfRvaAndSizes` |
+| Section header | `Name`, `VirtualSize`, `VirtualAddress`, `SizeOfRawData`, `PointerToRawData`, `PointerToRelocations`, `PointerToLinenumbers`, `NumberOfRelocations`, `NumberOfLinenumbers`, `Characteristics` |
+
+The reserved `Win32VersionValue` and `LoaderFlags` and the four section
+relocation and line-number fields retain their stored values. COFF object
+relocation and line-number payloads stay raw in PE images. At the header-field
+limit, mapping fields are retained for every
+section and the view reports the omitted optional fields. PE base relocations
+use their distinct data directory. Extra optional-header bytes outside the
+declared directory list remain available as raw header bytes.
 
 In the PE header overview, F10 opens the directory inventory, F11 goes to the
 first stored TLS callback when it has checked file backing, and F12 lists
@@ -144,7 +212,7 @@ RVA without a span.
 | Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
 | Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
 | Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal entries, file slots, and bound DLL dependencies. Symbols includes the delay and bound descriptors and forwarder records |
-| COFF Symbol Table | Exact pointer/count descriptor and bounded table range. Symbols shows short/long names and checked section-relative definitions |
+| COFF Symbol Table | Exact pointer/count descriptor, bounded symbol range, and separate size-prefixed string table record. Symbols shows short/long names and checked section-relative definitions |
 | TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
 | Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler/chained references. AArch64 packed entries, v0 xdata extents, checked handler RVAs, and direct pdata parent links. Other machine layouts, unwind operations, and language-specific data retain raw inspection |
 | Load Configuration | Size-versioned PE32 and PE32+ fields through GuardLongJumpTargetCount. Checked cookie and CFG pointer storage. Bounded x86 SafeSEH, Guard CF function, and address-taken IAT records |
@@ -748,25 +816,53 @@ container data order, independently of the format records.
 Fat32/fat64 descriptors retain explicit member selection and global file ranges;
 the host CPU does not choose a different member or thread-state layout.
 
+| Group | Common fields and raw limits |
+| --- | --- |
+| Thin header | `CpuType`, `CpuSubtype`, `FileType`, `CommandCount`, `CommandBytes`, `Flags`. Magic chooses width and byte order. The Mach-O64 reserved word stays raw. |
+| Universal header and member descriptors | `SliceCount`, `CpuType`, `CpuSubtype`, `Offset`, `Size`, and the validated `Alignment` exponent. Fat64's `Reserved` word is displayed as a raw numeric field. Nested fat members are unsupported. |
+| Load commands | `Type` and `Size` for every bounded command. Command-specific interpretation is listed below. |
+| Segments | Name, `VirtualAddress`, `MemorySize`, `FileOffset`, `FileSize`, `MaxProtection`, `InitialProtection`, `SectionCount`, `Flags`. |
+| Sections | Section and segment names, `Address`, `Size`, `FileOffset`, `Alignment`, `RelocationOffset`, `RelocationCount`, `Flags`, `Reserved1`, `Reserved2`, and Mach-O64's `Reserved3`. Reserved values retain their stored bytes when section-specific interpretation is unavailable. |
+
 | Structure | Implemented inspection | Explicit limits |
 | --- | --- | --- |
 | Every load command | Original type, size, and complete bounded raw command range | Unknown commands remain unsupported, including commands marked required by dyld; inspection does not establish loadability |
-| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Unknown section backing or unavailable section mappings retain a raw record without invented target bytes |
+| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Complete linked section descriptors with invalid file or virtual extents remain raw. Their checked segment mappings, sibling sections, and independent entry remain available. Relocatable objects require valid section geometry for their section-based maps |
 | `SG_HIGHVM` | Zero-fill prefix and file-backed suffix | The prefix has no file target |
 | `MH_OBJECT` sections | Section-specific file/VA mappings and relocation value locations | Compact object sections need not share the aggregate segment displacement |
-| `LC_MAIN` | Checked entry through the selected `__TEXT` mapping | Nonzero `__TEXT` file offset remains explicitly unsupported; ambiguous/unbacked entry is rejected |
-| `LC_UNIXTHREAD` | Supported PC state selects the entry when `LC_MAIN` is absent | Unknown flavors remain raw; no state is decoded using a host structure layout |
-| `LC_THREAD` | Supported PC/state fields and checked PC target | The context does not select the process entry |
-| `LC_SYMTAB` | Descriptor and checked table ranges, referenced nlist metadata | Optional malformed/unavailable symbol backing can leave image mappings available with an unsupported record |
-| `LC_DYSYMTAB` | Descriptor fields and external/local relocation words. Symbols exposes indirect indices and checked slot/stub targets | Loader-dependent dynamic patch bases and module/TOC tables remain raw |
+| `LC_MAIN` | `EntryOffset` and `StackSize` fields and a checked entry within the stored `__TEXT` bytes | Nonzero `__TEXT` file offsets, ambiguous mappings, and unavailable entries retain raw command bytes and an explanation. |
+| `LC_UNIXTHREAD` | Supported PC state selects the entry when `LC_MAIN` is absent | Unknown flavors and malformed state tables retain raw command bytes. Duplicate declarations leave the process entry unavailable. |
+| `LC_THREAD` | Supported PC/state fields and checked PC target for thread context | A malformed state table retains the raw command and preserves independent records and mappings. |
+| `LC_SYMTAB` | Descriptor and checked table ranges, referenced nlist metadata | Wrong-size and duplicate descriptors retain raw command bytes. Malformed table ranges remain a local diagnostic. Other image mappings remain available. |
+| `LC_DYSYMTAB` | Descriptor fields and external/local relocation words. Symbols exposes indirect indices and checked slot/stub targets | Wrong-size and duplicate descriptors retain raw command bytes. Loader-dependent dynamic patch bases and module/TOC tables remain raw. |
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
+| `LC_CODE_SIGNATURE` | Checked signature blob and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
+| `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DATA_IN_CODE`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+
+A linked section with invalid geometry keeps its original ordinal and
+numeric fields. Use **R** to open the descriptor bytes. It supplies neither
+a section target nor a patch destination for relocations in that section.
+A scattered relocation cannot use its invalid extent to choose a reference
+target. The file inventory reports that classification is incomplete.
+When a linked segment's section count disagrees with its bounded command
+size, the section payload stays raw. A command without section payload
+exposes the raw count field instead. The segment map and independently
+bounded commands remain available. Sections before the damaged table keep
+their image-wide ordinals. Later sections are labeled by command and row.
+References that require an unavailable ordinal keep their raw metadata,
+and scattered references within an uninspected segment have no inferred
+target. Relocatable objects still require a consistent section table.
+An invalid command boundary still rejects interpretation.
+[Apple Mach-O segment and section layouts](https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/EXTERNAL_HEADERS/mach-o/loader.h)
 
 Supported thread states use fixed counts of 32-bit words, including for 64-bit
 machines: x86 state32 flavor 1/count 16, x86 state64 flavor 4/count 42, ARM
 state32 flavor 1 or 9/count 17, and ARM64 state64 flavor 6/count 68. ARM CPSR's
 state bit supplies the entry ARM/Thumb hint. Duplicate supported PC states and
-malformed flavor/count spans fail. `LC_MAIN` takes entry precedence when both
-entry mechanisms are present; the thread-state record remains inspectable.
+malformed flavor/count spans leave the command's raw bytes and its diagnostic.
+A declared `LC_MAIN` takes precedence even when its entry is unavailable.
+A valid thread-state record remains independently navigable. A truncated
+load-command envelope still prevents locating later commands.
 The raw thread PC is a register value, separate from CPSR state. Misaligned
 ARM/Thumb thread PCs retain their raw metadata but cannot be followed; they are
 not silently normalized like the tagged ELF/PE/TE entry pointers.
@@ -788,6 +884,12 @@ while preserving the useful record and mappings. Referenced names are read in a
 bounded prefix and may be explicitly abbreviated. Dyld export tries, bindings,
 rebases, chained fixups, indirect/stub resolution, relocation application, and
 runtime symbol resolution remain separate work.
+
+Malformed section and `LC_DYSYMTAB` relocation tables leave the checked
+descriptors, section data, and other tables available. The details report
+which table failed. An invalid patch location keeps its raw relocation words
+and leaves neighboring relocations available. A table omitted because of a
+read, field, or record limit is reported on its descriptor.
 
 ## Bounds, failures, and verification
 
@@ -828,8 +930,21 @@ Regression sources are:
   patch/reopen bytes.
 - [Mach-O parser tests](../crates/hiewbie-core/src/formats/macho_tests.rs):
   generated command, section, thread, relocation, endianness, and fat-member
-  coverage. Fixtures are constructed in [macho_images.rs](../tests/fixtures/macho_images.rs)
+  coverage. They verify that malformed thread states preserve sibling commands
+  and that ambiguous or out-of-range entry declarations leave the entry
+  unavailable while preserving the mappings. Linked section recovery is
+  checked in both widths and byte orders. A mismatched section count tests
+  exact raw payload ranges, earlier and later mappings, and relocation
+  references with available and unavailable section ordinals. Fixtures are constructed in
+  [macho_images.rs](../tests/fixtures/macho_images.rs)
   and [macho_records.rs](../tests/fixtures/macho_records.rs).
+- [Sparse universal tests](../crates/hiewbie-core/src/formats/tests.rs) use a
+  synthetic byte source to place both fat64 members beyond 4 GiB. They check
+  default selection, global offsets, slice switching, and stale records after
+  inserting or deleting bytes before the selected member and updating its
+  descriptor. Undo restores the original mapping without reusing old records.
+  Container gaps move with the descriptors and remain outside the selected
+  member's address domains.
 - [Shared command tests](../crates/hiewbie-core/src/structure_navigation_tests.rs):
   source/target separation, rejected target preservation, stale generation and
   slice selection, unbacked entries, and mixed ARM/Thumb entry behavior.
@@ -837,11 +952,16 @@ Regression sources are:
   object-file cursor and symbol addresses must round-trip to their unique file
   offsets before encoding; automatic and explicit raw address modes remain usable.
 - [Terminal tests](../crates/hiewbie/src/terminal/structure_tests.rs): keys,
-  long-list/detail navigation, tiny screens, raw fallback, and refreshed fields.
+  long-list/detail navigation, tiny screens, raw fallback, and rejection of
+  stale field, region, structure, and symbol rows after save.
 - [Native CLI tests](../crates/hiewbie/tests/structures_cli.rs): all output pages,
   selected-member global offsets, seven TE machine/entry cases, exact native
   save/reopen bytes, all baseline Mach-O thread modes in both byte orders,
-  relocation-record save/reopen, malformed fallback, and unknown-machine overrides.
+  relocation-record save/reopen, malformed thread records alongside a checked
+  entry, malformed fallback, and unknown-machine overrides.
+  ELF32 and ELF64 tests in both byte orders insert and delete before the symbol
+  table, verify section and referenced symbol offsets after undo and discard,
+  and reopen the saved file to verify the exact bytes and tail range.
 - [PTY scenarios](../scripts/pty_smoke.py) and
   [terminal recording](evidence/format-structures.cast): TE entry/target/record
   navigation, unsupported relocation refusal, and fat-member record navigation,

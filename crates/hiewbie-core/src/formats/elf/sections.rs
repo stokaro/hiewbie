@@ -127,6 +127,10 @@ pub(super) fn inspect<S: ByteSource>(
     if layout.sections.count() == 0 {
         return Ok(());
     }
+    image.file_inventory.claim(reader.range(
+        layout.sections.offset,
+        layout.sections.count() as u64 * layout.sections.stride as u64,
+    ));
     let limit = if layout.sections.count() > MAX_FORMAT_ENTRIES
         || layout.programs.count() > MAX_FORMAT_ENTRIES
     {
@@ -138,6 +142,7 @@ pub(super) fn inspect<S: ByteSource>(
         Ok(sections) => sections,
         Err(error @ FormatError::Document(_)) => return Err(error),
         Err(error) => {
+            image.file_inventory.incomplete = true;
             return note(
                 reader,
                 image,
@@ -145,6 +150,13 @@ pub(super) fn inspect<S: ByteSource>(
             );
         }
     };
+    for section in &sections {
+        if !matches!(section.kind, 0 | SHT_NOBITS) && section.size != 0 {
+            image
+                .file_inventory
+                .claim(reader.range(section.offset, section.size));
+        }
+    }
     let names = layout
         .section_name_index()
         .and_then(|index| sections.get(index));
@@ -320,9 +332,9 @@ pub(super) fn is_legacy_compressed<S: ByteSource>(
     if section.name == 0 {
         return Ok(false);
     }
-    let names = sections
-        .get(layout.section_names.value as usize)
-        .filter(|_| layout.section_names.value != 0)
+    let names = layout
+        .section_name_index()
+        .and_then(|index| sections.get(index))
         .ok_or_else(|| {
             reader.invalid(
                 "target section name table is unavailable; compression cannot be determined",
@@ -345,9 +357,9 @@ fn describe_section<S: ByteSource>(
     let mut errors = Vec::new();
     let name = if section.name == 0 {
         String::new()
-    } else if let Some(names) = sections
-        .get(layout.section_names.value as usize)
-        .filter(|_| layout.section_names.value != 0)
+    } else if let Some(names) = layout
+        .section_name_index()
+        .and_then(|index| sections.get(index))
     {
         let name = if let Some(decoded) = decoded_names {
             decoded
@@ -366,7 +378,7 @@ fn describe_section<S: ByteSource>(
             }
         }
     } else {
-        errors.push("section name has no section-name string table".into());
+        errors.push("section has no usable section-name string table".into());
         String::new()
     };
     let kind = section_name(section.kind);
@@ -720,9 +732,6 @@ pub(super) fn program<S: ByteSource>(
     kind: u32,
     at: u64,
 ) -> Result<(), FormatError> {
-    if !room(reader, image, 1)? {
-        return Ok(());
-    }
     let bits = image.bitness;
     let endian = image.endian;
     let (offset, address, physical, file_size, memory_size, flags, alignment) = if bits == 64 {
@@ -746,6 +755,12 @@ pub(super) fn program<S: ByteSource>(
             word(bytes, 28, bits, endian),
         )
     };
+    if kind != 0 && kind != 1 && file_size != 0 {
+        image.file_inventory.claim(reader.range(offset, file_size));
+    }
+    if !room(reader, image, 1)? {
+        return Ok(());
+    }
     let name = match kind {
         0 => "NULL",
         1 => "LOAD",

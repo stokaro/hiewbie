@@ -289,6 +289,41 @@ fn cli_reports_the_active_arm_revision_and_preserves_rejected_opcode_bytes() {
 }
 
 #[test]
+fn cli_thumb_resynchronization_validates_it_even_with_unknown_context() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("thumb-it.bin");
+    for (order, opcodes, invalid) in [
+        ("little", [0xe3, 0xbf, 0x40, 0x1c], "E3BF"),
+        ("big", [0xbf, 0xe3, 0x1c, 0x40], "BFE3"),
+    ] {
+        for offset in 0..=1 {
+            let mut original = vec![0; offset];
+            original.extend_from_slice(&opcodes);
+            fs::write(&path, &original).unwrap();
+            let report = text(&invoke(
+                &path,
+                &[
+                    "--disassemble",
+                    "--arch=thumb",
+                    "--arm-revision=armv6t2",
+                    "--endian",
+                    order,
+                    "--offset",
+                    &offset.to_string(),
+                ],
+            ));
+            assert!(
+                report.contains(&format!("{invalid}  invalid Thumb IT condition or mask")),
+                "{report}"
+            );
+            assert!(report.contains("adds r0, r0, 0x1"), "{report}");
+            assert!(report.contains("Thumb IT context unknown"), "{report}");
+            assert_eq!(fs::read(&path).unwrap(), original);
+        }
+    }
+}
+
+#[test]
 fn malformed_metadata_fails_clearly_while_raw_dump_and_manual_decode_remain_available() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("malformed.exe");
@@ -425,6 +460,10 @@ fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
         0xc460_4009,
         0xe59f_3fff,
         0x85a0_03ef,
+        0x2503_4022,
+        0x250e_7baf,
+        0x25ff_17df,
+        0x25fd_339d,
     ]
     .into_iter()
     .flat_map(u32::to_le_bytes)
@@ -465,6 +504,10 @@ fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
             "094060C4  prfw pstl1strm, p0, [x0, z0.d, sxtw #2]",
             "FF3F9FE5  stnt1d { z31.d }, p7, [z31.d]",
             "EF03A085  ldr p15, [sp, #-256, mul vl]",
+            "22400325  and p2.b, p0/z, p1.b, p3.b",
+            "AF7B0E25  not p15.b, p14/z, p13.b",
+            "DF17FF25  whilele p15.d, x30, xzr",
+            "9D33FD25  whilerw p13.d, x28, x29",
         ] {
             assert!(report.contains(expected), "{expected}: {report}");
         }

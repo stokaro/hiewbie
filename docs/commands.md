@@ -1140,8 +1140,9 @@ decode profile has an assembler. F2 OpSize cycles x86 instruction size and F4 Se
 encoding chooser. Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
 Escape returns to Search and keeps any bytes already appended.
-Hex compares raw bytes. A lone final hex digit supplies the high digit of a
-byte whose low digit is zero. For example, `4` previews and searches for `40`.
+Hex compares raw bytes. The field displays one space after each byte and
+Left and Right skip these spaces. A lone final hex digit supplies the high digit
+of a byte whose low digit is zero. For example, `4` previews and searches for `40`.
 `?` matches any value in one nibble. For example, `A? ?? ?F` matches three bytes. Alt+? inserts a whole-byte wildcard. ASCII shows it as `?` and Hex
 shows it as `??`. A plain `?` typed in ASCII represents the literal character.
 Tab preserves the wildcard and exact bytes when the character encoding can
@@ -1444,6 +1445,15 @@ procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.1
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 
+In NE Decode, a far CALL or JMP gets a destination label when one checked
+internal non-additive fixup replaces the entire immediate far pointer.
+Fixed segment entries and movable entry ordinals can target backed 16-bit
+code in another segment. Backspace restores the original Decode viewport.
+Imported procedures, additive or overlapping writes, and incomplete fixup
+tables leave the branch unresolved. Inspect the physical fixup record and
+source bytes through T.
+[Microsoft New Executable format](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
+
 For an iterated NE segment, Enter in SegTbl opens the packed bytes in Hex.
 F5 Entry from that header can open the corresponding stored position.
 Use D on the segment or a record with a logical target to inspect the
@@ -1492,7 +1502,9 @@ headless equivalent in zero-based pages of 64 records, including all notes.
 G opens [image ranges](format-records.md#inspecting-file-and-virtual-ranges).
 Enter follows the first byte of a physical range and B marks the entire range
 for block export. The map shows declared zero-fill in the virtual address
-domain. Headless `--ranges --range-page N` pages the same rows.
+domain. In a universal Mach-O file, the directory, member gaps, and unclaimed
+container tail can be followed or marked in the file address domain.
+Headless `--ranges --range-page N` pages the same rows.
 `--headers --header-page N` pages the field, region, and member lists.
 
 The record selection includes logical generation and complete selected-member
@@ -1561,8 +1573,13 @@ This keeps mixed ARM/Thumb navigation separate from persistent user overrides.
 A32 and Thumb-2 `LDR PC` literal rows support both
 `navigate.open-branch-slot` to inspect the word in Hex and
 `navigate.follow-branch` to follow its checked ARM or Thumb destination.
-Decode labels use the latter action. A resolved branch restores its source
-viewport and interpretation on return. `--disassemble` displays the pointer
+Decode labels use the latter action. Direct and literal branches into Thumb
+both require a complete instruction. Decode reads the first halfword in the
+active instruction byte order and checks both halves of a wide instruction,
+including classic ARMv6 Thumb `BL` and `BLX` pairs. Both halves must belong to
+one contiguous, unambiguous file span within the Thumb code range and the
+32-bit address space. Goto can still inspect an incomplete instruction.
+A resolved branch restores its source viewport and interpretation on return. `--disassemble` displays the pointer
 slot and any destination available to the viewport without a loader scan.
 For linked ARM ELF32 with PT_DYNAMIC, follow checks the relocation table on
 demand. A unique symbol-zero R_ARM_RELATIVE or RELR entry that covers the
@@ -1668,6 +1685,8 @@ including mixed 16- and 32-bit instructions. After a jump, it can recover the
 context from a known instruction start up to 18 contiguous bytes earlier. If
 the context cannot be recovered, the first decoded row is marked `IT?`.
 The headless report spells out `Thumb IT context unknown`.
+Invalid IT conditions and masks are reported with both stored bytes, including
+after a manual resynchronization without known block context.
 A PC-writing instruction in a nonfinal slot is rejected. `CPS` and `SETEND`
 are rejected in any slot. A stack, register, or indexed table branch without a
 proven destination reports that runtime state is required.
@@ -1746,8 +1765,8 @@ bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
 fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
 addend, while REL and RELR read the affected bytes in the file's data order.
 The destination is a unique file-backed preferred address. A Decode query
-on a checked ARM ELF32 Thumb location also matches relocation-backed
-words with the Thumb state bit set. The query keeps the aligned code
+on a complete, file-backed ARM ELF32 Thumb instruction also matches
+relocation-backed words with the Thumb state bit set. The query keeps the aligned code
 address, and the result preserves the original pointer bytes and record.
 Hex queries use the exact numeric address.
 [Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)
@@ -1757,10 +1776,35 @@ PT_DYNAMIC, including sectionless files. A write that intersects any byte of an 
 suppresses the conflicting result. Unaffected slots retain their exact bytes
 and record offsets. Unknown write extents limit the usable range, and unreadable
 loader tables can leave the entire ELF relocation inventory unavailable.
-Mach-O covers classic pointer rebases and supported untagged,
-unauthenticated chained rebases. The record offset is the emitting opcode for
-classic rebases and the encoded word for chained rebases. Unresolved binds,
-runtime resolvers, and general pointer tables are outside the search's scope.
+Mach-O covers classic pointer rebases and supported untagged chained
+rebases. An arm64e authenticated local rebase can match a preferred destination
+with an unambiguous file mapping. Its relocation hit opens the encoded eight-byte
+slot in Hex. The encoded slot supplies no signed runtime branch value.
+The record offset is the emitting opcode for classic rebases and the encoded
+word for chained rebases. Unresolved binds, runtime resolvers, and general
+pointer tables are outside the search's scope.
+[Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
+
+For DOS MZ in x86-16, F6 scans the stored bytes of the active code segment.
+The segment starts at the initial CS and changes when following a checked
+far branch. Near targets use a 16-bit IP within that CS. Far immediate
+targets require a single relocation on the segment word and stable bytes
+throughout the rest of the instruction. Results show the exact source
+bytes and a target relative to the load module. An image or region query
+ends at the segment or stored load-module boundary, whichever comes first.
+A selected block must be within those bounds. A missing or capped part of
+the relocation table produces an incomplete result.
+
+For NE, the target address names a segment-table ordinal and an offset. In
+x86-16, F6 finds near branches within the same backed code segment and far
+immediates backed by checked internal fixups. A complete internal far pointer
+can also be selected as a separate Hex hit, with its stored bytes and fixup
+record. The search skips iterated code, imported targets, additive writes,
+and operands whose addresses require runtime segment registers. A malformed
+fixup stream leaves its segment's instruction candidates unverified and is
+reported as incomplete when the scan ends.
+[Microsoft New Executable format](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
+
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search
 exhausts its scope.
@@ -1780,6 +1824,8 @@ pointer candidates. A decoded instruction takes priority over a raw pointer
 candidate at the same offset. A distinct pointer starting inside that
 instruction remains available. When an instruction and a relocation match
 at different offsets, both keep their own source bytes and navigation target.
+After a relocation hit, an instruction-aligned search resumes from the next
+established instruction boundary, which can fall inside the relocated bytes.
 
 Page Down and Page Up move through the results. Enter opens the selected
 source in Decode for instructions or Hex for data. Backspace restores the

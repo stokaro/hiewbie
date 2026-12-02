@@ -17,3 +17,4 @@ serde_json.workspace = true
 
 [lints.rust]
 unsafe_code = "deny"
+warnings = "deny"

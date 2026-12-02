@@ -22,12 +22,20 @@ impl ImportBudget {
             limit: MAX_IMPORT_BYTES,
         };
         let bytes = usize::try_from(len).map_err(|_| limit_error())?;
-        self.0
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
-                used.checked_add(bytes)
-                    .filter(|&next| next <= MAX_IMPORT_BYTES)
-            })
-            .map_err(|_| limit_error())?;
+        let mut used = self.0.load(Ordering::Relaxed);
+        loop {
+            let next = used
+                .checked_add(bytes)
+                .filter(|&next| next <= MAX_IMPORT_BYTES)
+                .ok_or_else(limit_error)?;
+            match self
+                .0
+                .compare_exchange_weak(used, next, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => break,
+                Err(current) => used = current,
+            }
+        }
         Ok(Reservation {
             used: Arc::clone(&self.0),
             bytes,
@@ -327,6 +335,25 @@ impl PreparedBlockImport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_imports_cannot_overcommit_the_disk_budget() {
+        let budget = ImportBudget::default();
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let reserve = || {
+                start.wait();
+                budget.reserve(MAX_IMPORT_BYTES as u64)
+            };
+            let first = scope.spawn(reserve);
+            let second = scope.spawn(reserve);
+            let first = first.join().unwrap();
+            let second = second.join().unwrap();
+            assert_ne!(first.is_ok(), second.is_ok());
+            assert!(budget.reserve(1).is_err());
+        });
+        assert!(budget.reserve(MAX_IMPORT_BYTES as u64).is_ok());
+    }
 
     #[test]
     fn import_disk_budget_releases_reservations_when_dropped() {

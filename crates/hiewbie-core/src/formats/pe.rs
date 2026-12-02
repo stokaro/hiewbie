@@ -1,7 +1,7 @@
 use super::{
-    AddressError, BinaryFormat, Endian, Executable, FormatError, ImageSignature, Machine, Reader,
-    Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u16_at,
-    u32_at, u64_at,
+    AddressError, BinaryFormat, Endian, Executable, FormatError, ImageSignature, MAX_FORMAT_FIELDS,
+    MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus,
+    VirtualAddress, image, name, u16_at, u32_at, u64_at,
 };
 use crate::{ByteSource, FileOffset};
 
@@ -119,6 +119,13 @@ pub(super) fn parse<S: ByteSource>(
     reader.field(&mut result, "DOS.e_lfanew", pe, 60, 4)?;
     reader.field(
         &mut result,
+        "PE.Signature",
+        u64::from(u32_at(&header, 0, Endian::Little)),
+        pe,
+        4,
+    )?;
+    reader.field(
+        &mut result,
         "COFF.Machine",
         u64::from(raw_machine),
         pe + 4,
@@ -182,6 +189,13 @@ pub(super) fn parse<S: ByteSource>(
         4,
     )?;
     add_summary_fields(reader, &mut result, pe, &header, optional, &bytes)?;
+    // Reserve room for every section's mapping fields before recording the
+    // object-only relocation and line-number descriptors.
+    let extra_sections =
+        (MAX_FORMAT_FIELDS.saturating_sub(result.fields.len() + count * 5) / 4).min(count);
+    if extra_sections < count {
+        reader.note(&mut result, format!("PE header field limit: COFF relocation and line-number fields are omitted for sections {extra_sections} through {}.", count - 1))?;
+    }
     reader.region(
         &mut result,
         Region {
@@ -234,6 +248,27 @@ pub(super) fn parse<S: ByteSource>(
                 4,
             )?;
         }
+        if index < extra_sections {
+            for (label, offset, width) in [
+                ("PointerToRelocations", 24, 4),
+                ("PointerToLinenumbers", 28, 4),
+                ("NumberOfRelocations", 32, 2),
+                ("NumberOfLinenumbers", 34, 2),
+            ] {
+                let value = if width == 4 {
+                    u64::from(u32_at(&section, offset, Endian::Little))
+                } else {
+                    u64::from(u16_at(&section, offset, Endian::Little))
+                };
+                reader.field(
+                    &mut result,
+                    format!("Section[{index}].{label}"),
+                    value,
+                    at + offset as u64,
+                    width,
+                )?;
+            }
+        }
     }
     if directories > 4 {
         let at = optional + minimum as u64 + 4 * 8;
@@ -241,20 +276,20 @@ pub(super) fn parse<S: ByteSource>(
         let offset = u64::from(u32_at(&entry, 0, Endian::Little));
         let len = u64::from(u32_at(&entry, 4, Endian::Little));
         if offset != 0 || len != 0 {
+            let certificates = (offset != 0 && len != 0)
+                .then(|| reader.range(offset, len).ok())
+                .flatten();
+            result.file_inventory.incomplete |= certificates.is_none();
             result.signature = Some(ImageSignature::Pe {
                 checksum: reader.range(optional + 64, 4)?,
                 directory: reader.range(at, 8)?,
-                certificates: if offset != 0 && len != 0 {
-                    reader.range(offset, len).ok()
-                } else {
-                    None
-                },
+                certificates,
             });
         }
     }
     let symbol_offset = u64::from(u32_at(&header, 12, Endian::Little));
     let symbol_count = u64::from(u32_at(&header, 16, Endian::Little));
-    if symbol_offset != 0 || symbol_count != 0 {
+    let symbols = if symbol_offset != 0 || symbol_count != 0 {
         let target = (symbol_offset >= table + count as u64 * 40
             && symbol_count <= crate::symbols::MAX_SYMBOLS as u64
             && symbol_count != 0)
@@ -282,7 +317,15 @@ pub(super) fn parse<S: ByteSource>(
                 ),
             },
         )?;
-    }
+        if let Some(target) = target {
+            result.pe_file_metadata.push(target);
+        } else {
+            result.file_inventory.incomplete = true;
+        }
+        target
+    } else {
+        None
+    };
     directories::inspect(
         reader,
         &mut result,
@@ -290,7 +333,62 @@ pub(super) fn parse<S: ByteSource>(
         directories,
         raw_machine,
     )?;
+    if let Some(symbols) = symbols {
+        coff_strings(reader, &mut result, symbol_offset + symbols.len)?;
+    }
     Ok(result)
+}
+
+fn coff_strings<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    at: u64,
+) -> Result<(), FormatError> {
+    let field = match reader.range(at, 4) {
+        Ok(field) => field,
+        Err(error) => {
+            image.file_inventory.incomplete = true;
+            return reader.note(image, format!("PE COFF string table: {error}"));
+        }
+    };
+    let span = reader.read::<4>(at).and_then(|bytes| {
+        let length = u64::from(u32_at(&bytes, 0, Endian::Little));
+        if length < 4 {
+            return Err(reader.invalid("PE COFF string table is shorter than its size word", at));
+        }
+        reader.range(at, length)
+    });
+    let (target, status, detail) = match span {
+        Ok(range) => (
+            Some(range),
+            StructureStatus::Interpreted,
+            format!(
+                "stored size 0x{:X} including the four-byte size field",
+                range.len
+            ),
+        ),
+        Err(error @ FormatError::Document(_)) => return Err(error),
+        Err(error) => (None, StructureStatus::Unsupported, error.to_string()),
+    };
+    image.file_inventory.incomplete |= target.is_none();
+    image.pe_file_metadata.push(target.unwrap_or(field));
+    if image.records.len() >= MAX_FORMAT_RECORDS {
+        return reader.note(
+            image,
+            "PE structure record limit reached; COFF string-table details were omitted.",
+        );
+    }
+    reader.record(
+        image,
+        StructureRecord {
+            name: "PE.COFF.StringTable".into(),
+            kind: StructureKind::DataDirectory,
+            record: field,
+            target,
+            status,
+            detail,
+        },
+    )
 }
 
 fn add_summary_fields<S: ByteSource>(
@@ -301,6 +399,13 @@ fn add_summary_fields<S: ByteSource>(
     optional: u64,
     bytes: &[u8; 112],
 ) -> Result<(), FormatError> {
+    reader.field(
+        result,
+        "COFF.Characteristics",
+        u64::from(u16_at(coff, 22, Endian::Little)),
+        pe + 22,
+        2,
+    )?;
     for (offset, name) in [
         (8, "COFF.TimeDateStamp"),
         (12, "COFF.PointerToSymbolTable"),
@@ -327,6 +432,7 @@ fn add_summary_fields<S: ByteSource>(
         (12, "Optional.SizeOfUninitializedData"),
         (20, "Optional.BaseOfCode"),
         (36, "Optional.FileAlignment"),
+        (52, "Optional.Win32VersionValue"),
         (64, "Optional.CheckSum"),
     ] {
         let value = u64::from(u32_at(bytes, offset, Endian::Little));
@@ -344,11 +450,20 @@ fn add_summary_fields<S: ByteSource>(
         (48, "Optional.MajorSubsystemVersion"),
         (50, "Optional.MinorSubsystemVersion"),
         (68, "Optional.Subsystem"),
+        (70, "Optional.DllCharacteristics"),
     ] {
         let value = u64::from(u16_at(bytes, offset, Endian::Little));
         reader.field(result, name, value, optional + offset as u64, 2)?;
     }
     let width = if result.bitness == 64 { 8 } else { 4 };
+    let loader_flags = 72 + 4 * width;
+    reader.field(
+        result,
+        "Optional.LoaderFlags",
+        u64::from(u32_at(bytes, loader_flags, Endian::Little)),
+        optional + loader_flags as u64,
+        4,
+    )?;
     for (index, name) in [
         "Optional.SizeOfStackReserve",
         "Optional.SizeOfStackCommit",

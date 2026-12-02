@@ -1,0 +1,324 @@
+# LLVM MC 23.1.6 -triple=aarch64-unknown-linux-gnu -mattr=+aes,+sha2,+sha3,+sm4,+crc,+sve2-aes,+sve2-sha3,+sve2-sm4,+sve-aes2 -show-encoding and --disassemble
+# Family, bytes in file order, source assembly, canonical decoded text.
+a64-crypto-aes	2048284E	aese v0.16b, v1.16b	aese v0.16b, v1.16b
+a64-crypto-aes	DF4B284E	aese v31.16b, v30.16b	aese v31.16b, v30.16b
+a64-crypto-aes	0F4A284E	aese v15.16b, v16.16b	aese v15.16b, v16.16b
+a64-crypto-aes	2058284E	aesd v0.16b, v1.16b	aesd v0.16b, v1.16b
+a64-crypto-aes	DF5B284E	aesd v31.16b, v30.16b	aesd v31.16b, v30.16b
+a64-crypto-aes	0F5A284E	aesd v15.16b, v16.16b	aesd v15.16b, v16.16b
+a64-crypto-aes	2068284E	aesmc v0.16b, v1.16b	aesmc v0.16b, v1.16b
+a64-crypto-aes	DF6B284E	aesmc v31.16b, v30.16b	aesmc v31.16b, v30.16b
+a64-crypto-aes	0F6A284E	aesmc v15.16b, v16.16b	aesmc v15.16b, v16.16b
+a64-crypto-aes	2078284E	aesimc v0.16b, v1.16b	aesimc v0.16b, v1.16b
+a64-crypto-aes	DF7B284E	aesimc v31.16b, v30.16b	aesimc v31.16b, v30.16b
+a64-crypto-aes	0F7A284E	aesimc v15.16b, v16.16b	aesimc v15.16b, v16.16b
+a64-crypto-aes	20E0E20E	pmull v0.1q, v1.1d, v2.1d	pmull v0.1q, v1.1d, v2.1d
+a64-crypto-aes	DFE3FD0E	pmull v31.1q, v30.1d, v29.1d	pmull v31.1q, v30.1d, v29.1d
+a64-crypto-aes	0FE2EF0E	pmull v15.1q, v16.1d, v15.1d	pmull v15.1q, v16.1d, v15.1d
+a64-crypto-aes	20E0E24E	pmull2 v0.1q, v1.2d, v2.2d	pmull2 v0.1q, v1.2d, v2.2d
+a64-crypto-aes	DFE3FD4E	pmull2 v31.1q, v30.2d, v29.2d	pmull2 v31.1q, v30.2d, v29.2d
+a64-crypto-aes	0FE2EF4E	pmull2 v15.1q, v16.2d, v15.2d	pmull2 v15.1q, v16.2d, v15.2d
+a64-crypto-asimd-polynomial	20E0220E	pmull v0.8h, v1.8b, v2.8b	pmull v0.8h, v1.8b, v2.8b
+a64-crypto-asimd-polynomial	DFE33D0E	pmull v31.8h, v30.8b, v29.8b	pmull v31.8h, v30.8b, v29.8b
+a64-crypto-asimd-polynomial	0FE22F0E	pmull v15.8h, v16.8b, v15.8b	pmull v15.8h, v16.8b, v15.8b
+a64-crypto-asimd-polynomial	20E0224E	pmull2 v0.8h, v1.16b, v2.16b	pmull2 v0.8h, v1.16b, v2.16b
+a64-crypto-asimd-polynomial	DFE33D4E	pmull2 v31.8h, v30.16b, v29.16b	pmull2 v31.8h, v30.16b, v29.16b
+a64-crypto-asimd-polynomial	0FE22F4E	pmull2 v15.8h, v16.16b, v15.16b	pmull2 v15.8h, v16.16b, v15.16b
+a64-crypto-sha1	2000025E	sha1c q0, s1, v2.4s	sha1c q0, s1, v2.4s
+a64-crypto-sha1	DF031D5E	sha1c q31, s30, v29.4s	sha1c q31, s30, v29.4s
+a64-crypto-sha1	0F020F5E	sha1c q15, s16, v15.4s	sha1c q15, s16, v15.4s
+a64-crypto-sha1	2010025E	sha1p q0, s1, v2.4s	sha1p q0, s1, v2.4s
+a64-crypto-sha1	DF131D5E	sha1p q31, s30, v29.4s	sha1p q31, s30, v29.4s
+a64-crypto-sha1	0F120F5E	sha1p q15, s16, v15.4s	sha1p q15, s16, v15.4s
+a64-crypto-sha1	2020025E	sha1m q0, s1, v2.4s	sha1m q0, s1, v2.4s
+a64-crypto-sha1	DF231D5E	sha1m q31, s30, v29.4s	sha1m q31, s30, v29.4s
+a64-crypto-sha1	0F220F5E	sha1m q15, s16, v15.4s	sha1m q15, s16, v15.4s
+a64-crypto-sha1	2008285E	sha1h s0, s1	sha1h s0, s1
+a64-crypto-sha1	DF0B285E	sha1h s31, s30	sha1h s31, s30
+a64-crypto-sha1	0F0A285E	sha1h s15, s16	sha1h s15, s16
+a64-crypto-sha1	2030025E	sha1su0 v0.4s, v1.4s, v2.4s	sha1su0 v0.4s, v1.4s, v2.4s
+a64-crypto-sha1	DF331D5E	sha1su0 v31.4s, v30.4s, v29.4s	sha1su0 v31.4s, v30.4s, v29.4s
+a64-crypto-sha1	0F320F5E	sha1su0 v15.4s, v16.4s, v15.4s	sha1su0 v15.4s, v16.4s, v15.4s
+a64-crypto-sha1	2018285E	sha1su1 v0.4s, v1.4s	sha1su1 v0.4s, v1.4s
+a64-crypto-sha1	DF1B285E	sha1su1 v31.4s, v30.4s	sha1su1 v31.4s, v30.4s
+a64-crypto-sha1	0F1A285E	sha1su1 v15.4s, v16.4s	sha1su1 v15.4s, v16.4s
+a64-crypto-sha256	2040025E	sha256h q0, q1, v2.4s	sha256h q0, q1, v2.4s
+a64-crypto-sha256	DF431D5E	sha256h q31, q30, v29.4s	sha256h q31, q30, v29.4s
+a64-crypto-sha256	0F420F5E	sha256h q15, q16, v15.4s	sha256h q15, q16, v15.4s
+a64-crypto-sha256	2050025E	sha256h2 q0, q1, v2.4s	sha256h2 q0, q1, v2.4s
+a64-crypto-sha256	DF531D5E	sha256h2 q31, q30, v29.4s	sha256h2 q31, q30, v29.4s
+a64-crypto-sha256	0F520F5E	sha256h2 q15, q16, v15.4s	sha256h2 q15, q16, v15.4s
+a64-crypto-sha256	2028285E	sha256su0 v0.4s, v1.4s	sha256su0 v0.4s, v1.4s
+a64-crypto-sha256	DF2B285E	sha256su0 v31.4s, v30.4s	sha256su0 v31.4s, v30.4s
+a64-crypto-sha256	0F2A285E	sha256su0 v15.4s, v16.4s	sha256su0 v15.4s, v16.4s
+a64-crypto-sha256	2060025E	sha256su1 v0.4s, v1.4s, v2.4s	sha256su1 v0.4s, v1.4s, v2.4s
+a64-crypto-sha256	DF631D5E	sha256su1 v31.4s, v30.4s, v29.4s	sha256su1 v31.4s, v30.4s, v29.4s
+a64-crypto-sha256	0F620F5E	sha256su1 v15.4s, v16.4s, v15.4s	sha256su1 v15.4s, v16.4s, v15.4s
+a64-crypto-sha512	208062CE	sha512h q0, q1, v2.2d	sha512h q0, q1, v2.2d
+a64-crypto-sha512	DF837DCE	sha512h q31, q30, v29.2d	sha512h q31, q30, v29.2d
+a64-crypto-sha512	0F826FCE	sha512h q15, q16, v15.2d	sha512h q15, q16, v15.2d
+a64-crypto-sha512	208462CE	sha512h2 q0, q1, v2.2d	sha512h2 q0, q1, v2.2d
+a64-crypto-sha512	DF877DCE	sha512h2 q31, q30, v29.2d	sha512h2 q31, q30, v29.2d
+a64-crypto-sha512	0F866FCE	sha512h2 q15, q16, v15.2d	sha512h2 q15, q16, v15.2d
+a64-crypto-sha512	2080C0CE	sha512su0 v0.2d, v1.2d	sha512su0 v0.2d, v1.2d
+a64-crypto-sha512	DF83C0CE	sha512su0 v31.2d, v30.2d	sha512su0 v31.2d, v30.2d
+a64-crypto-sha512	0F82C0CE	sha512su0 v15.2d, v16.2d	sha512su0 v15.2d, v16.2d
+a64-crypto-sha512	208862CE	sha512su1 v0.2d, v1.2d, v2.2d	sha512su1 v0.2d, v1.2d, v2.2d
+a64-crypto-sha512	DF8B7DCE	sha512su1 v31.2d, v30.2d, v29.2d	sha512su1 v31.2d, v30.2d, v29.2d
+a64-crypto-sha512	0F8A6FCE	sha512su1 v15.2d, v16.2d, v15.2d	sha512su1 v15.2d, v16.2d, v15.2d
+a64-crypto-sha3	200C02CE	eor3 v0.16b, v1.16b, v2.16b, v3.16b	eor3 v0.16b, v1.16b, v2.16b, v3.16b
+a64-crypto-sha3	DF731DCE	eor3 v31.16b, v30.16b, v29.16b, v28.16b	eor3 v31.16b, v30.16b, v29.16b, v28.16b
+a64-crypto-sha3	0F420FCE	eor3 v15.16b, v16.16b, v15.16b, v16.16b	eor3 v15.16b, v16.16b, v15.16b, v16.16b
+a64-crypto-sha3	200C22CE	bcax v0.16b, v1.16b, v2.16b, v3.16b	bcax v0.16b, v1.16b, v2.16b, v3.16b
+a64-crypto-sha3	DF733DCE	bcax v31.16b, v30.16b, v29.16b, v28.16b	bcax v31.16b, v30.16b, v29.16b, v28.16b
+a64-crypto-sha3	0F422FCE	bcax v15.16b, v16.16b, v15.16b, v16.16b	bcax v15.16b, v16.16b, v15.16b, v16.16b
+a64-crypto-sha3	208C62CE	rax1 v0.2d, v1.2d, v2.2d	rax1 v0.2d, v1.2d, v2.2d
+a64-crypto-sha3	DF8F7DCE	rax1 v31.2d, v30.2d, v29.2d	rax1 v31.2d, v30.2d, v29.2d
+a64-crypto-sha3	0F8E6FCE	rax1 v15.2d, v16.2d, v15.2d	rax1 v15.2d, v16.2d, v15.2d
+a64-crypto-sm3	200C42CE	sm3ss1 v0.4s, v1.4s, v2.4s, v3.4s	sm3ss1 v0.4s, v1.4s, v2.4s, v3.4s
+a64-crypto-sm3	DF735DCE	sm3ss1 v31.4s, v30.4s, v29.4s, v28.4s	sm3ss1 v31.4s, v30.4s, v29.4s, v28.4s
+a64-crypto-sm3	0F424FCE	sm3ss1 v15.4s, v16.4s, v15.4s, v16.4s	sm3ss1 v15.4s, v16.4s, v15.4s, v16.4s
+a64-crypto-sm3	20C062CE	sm3partw1 v0.4s, v1.4s, v2.4s	sm3partw1 v0.4s, v1.4s, v2.4s
+a64-crypto-sm3	DFC37DCE	sm3partw1 v31.4s, v30.4s, v29.4s	sm3partw1 v31.4s, v30.4s, v29.4s
+a64-crypto-sm3	0FC26FCE	sm3partw1 v15.4s, v16.4s, v15.4s	sm3partw1 v15.4s, v16.4s, v15.4s
+a64-crypto-sm3	20C462CE	sm3partw2 v0.4s, v1.4s, v2.4s	sm3partw2 v0.4s, v1.4s, v2.4s
+a64-crypto-sm3	DFC77DCE	sm3partw2 v31.4s, v30.4s, v29.4s	sm3partw2 v31.4s, v30.4s, v29.4s
+a64-crypto-sm3	0FC66FCE	sm3partw2 v15.4s, v16.4s, v15.4s	sm3partw2 v15.4s, v16.4s, v15.4s
+a64-crypto-sm4	2084C0CE	sm4e v0.4s, v1.4s	sm4e v0.4s, v1.4s
+a64-crypto-sm4	DF87C0CE	sm4e v31.4s, v30.4s	sm4e v31.4s, v30.4s
+a64-crypto-sm4	0F86C0CE	sm4e v15.4s, v16.4s	sm4e v15.4s, v16.4s
+a64-crypto-sm4	20C862CE	sm4ekey v0.4s, v1.4s, v2.4s	sm4ekey v0.4s, v1.4s, v2.4s
+a64-crypto-sm4	DFCB7DCE	sm4ekey v31.4s, v30.4s, v29.4s	sm4ekey v31.4s, v30.4s, v29.4s
+a64-crypto-sm4	0FCA6FCE	sm4ekey v15.4s, v16.4s, v15.4s	sm4ekey v15.4s, v16.4s, v15.4s
+a64-crypto-sm3	1F8050CE	sm3tt1a v31.4s, v0.4s, v16.s[0]	sm3tt1a v31.4s, v0.4s, v16.s[0]
+a64-crypto-sm3	3E9051CE	sm3tt1a v30.4s, v1.4s, v17.s[1]	sm3tt1a v30.4s, v1.4s, v17.s[1]
+a64-crypto-sm3	5DA052CE	sm3tt1a v29.4s, v2.4s, v18.s[2]	sm3tt1a v29.4s, v2.4s, v18.s[2]
+a64-crypto-sm3	7CB053CE	sm3tt1a v28.4s, v3.4s, v19.s[3]	sm3tt1a v28.4s, v3.4s, v19.s[3]
+a64-crypto-sm3	1F8450CE	sm3tt1b v31.4s, v0.4s, v16.s[0]	sm3tt1b v31.4s, v0.4s, v16.s[0]
+a64-crypto-sm3	3E9451CE	sm3tt1b v30.4s, v1.4s, v17.s[1]	sm3tt1b v30.4s, v1.4s, v17.s[1]
+a64-crypto-sm3	5DA452CE	sm3tt1b v29.4s, v2.4s, v18.s[2]	sm3tt1b v29.4s, v2.4s, v18.s[2]
+a64-crypto-sm3	7CB453CE	sm3tt1b v28.4s, v3.4s, v19.s[3]	sm3tt1b v28.4s, v3.4s, v19.s[3]
+a64-crypto-sm3	1F8850CE	sm3tt2a v31.4s, v0.4s, v16.s[0]	sm3tt2a v31.4s, v0.4s, v16.s[0]
+a64-crypto-sm3	3E9851CE	sm3tt2a v30.4s, v1.4s, v17.s[1]	sm3tt2a v30.4s, v1.4s, v17.s[1]
+a64-crypto-sm3	5DA852CE	sm3tt2a v29.4s, v2.4s, v18.s[2]	sm3tt2a v29.4s, v2.4s, v18.s[2]
+a64-crypto-sm3	7CB853CE	sm3tt2a v28.4s, v3.4s, v19.s[3]	sm3tt2a v28.4s, v3.4s, v19.s[3]
+a64-crypto-sm3	1F8C50CE	sm3tt2b v31.4s, v0.4s, v16.s[0]	sm3tt2b v31.4s, v0.4s, v16.s[0]
+a64-crypto-sm3	3E9C51CE	sm3tt2b v30.4s, v1.4s, v17.s[1]	sm3tt2b v30.4s, v1.4s, v17.s[1]
+a64-crypto-sm3	5DAC52CE	sm3tt2b v29.4s, v2.4s, v18.s[2]	sm3tt2b v29.4s, v2.4s, v18.s[2]
+a64-crypto-sm3	7CBC53CE	sm3tt2b v28.4s, v3.4s, v19.s[3]	sm3tt2b v28.4s, v3.4s, v19.s[3]
+a64-crypto-sha3	20019FCE	xar v0.2d, v9.2d, v31.2d, #0	xar v0.2d, v9.2d, v31.2d, #0x0
+a64-crypto-sha3	41059ECE	xar v1.2d, v10.2d, v30.2d, #1	xar v1.2d, v10.2d, v30.2d, #0x1
+a64-crypto-sha3	62099DCE	xar v2.2d, v11.2d, v29.2d, #2	xar v2.2d, v11.2d, v29.2d, #0x2
+a64-crypto-sha3	830D9CCE	xar v3.2d, v12.2d, v28.2d, #3	xar v3.2d, v12.2d, v28.2d, #0x3
+a64-crypto-sha3	A4119BCE	xar v4.2d, v13.2d, v27.2d, #4	xar v4.2d, v13.2d, v27.2d, #0x4
+a64-crypto-sha3	C5159ACE	xar v5.2d, v14.2d, v26.2d, #5	xar v5.2d, v14.2d, v26.2d, #0x5
+a64-crypto-sha3	E61999CE	xar v6.2d, v15.2d, v25.2d, #6	xar v6.2d, v15.2d, v25.2d, #0x6
+a64-crypto-sha3	071E98CE	xar v7.2d, v16.2d, v24.2d, #7	xar v7.2d, v16.2d, v24.2d, #0x7
+a64-crypto-sha3	282297CE	xar v8.2d, v17.2d, v23.2d, #8	xar v8.2d, v17.2d, v23.2d, #0x8
+a64-crypto-sha3	492696CE	xar v9.2d, v18.2d, v22.2d, #9	xar v9.2d, v18.2d, v22.2d, #0x9
+a64-crypto-sha3	6A2A95CE	xar v10.2d, v19.2d, v21.2d, #10	xar v10.2d, v19.2d, v21.2d, #0xa
+a64-crypto-sha3	8B2E94CE	xar v11.2d, v20.2d, v20.2d, #11	xar v11.2d, v20.2d, v20.2d, #0xb
+a64-crypto-sha3	AC3293CE	xar v12.2d, v21.2d, v19.2d, #12	xar v12.2d, v21.2d, v19.2d, #0xc
+a64-crypto-sha3	CD3692CE	xar v13.2d, v22.2d, v18.2d, #13	xar v13.2d, v22.2d, v18.2d, #0xd
+a64-crypto-sha3	EE3A91CE	xar v14.2d, v23.2d, v17.2d, #14	xar v14.2d, v23.2d, v17.2d, #0xe
+a64-crypto-sha3	0F3F90CE	xar v15.2d, v24.2d, v16.2d, #15	xar v15.2d, v24.2d, v16.2d, #0xf
+a64-crypto-sha3	30438FCE	xar v16.2d, v25.2d, v15.2d, #16	xar v16.2d, v25.2d, v15.2d, #0x10
+a64-crypto-sha3	51478ECE	xar v17.2d, v26.2d, v14.2d, #17	xar v17.2d, v26.2d, v14.2d, #0x11
+a64-crypto-sha3	724B8DCE	xar v18.2d, v27.2d, v13.2d, #18	xar v18.2d, v27.2d, v13.2d, #0x12
+a64-crypto-sha3	934F8CCE	xar v19.2d, v28.2d, v12.2d, #19	xar v19.2d, v28.2d, v12.2d, #0x13
+a64-crypto-sha3	B4538BCE	xar v20.2d, v29.2d, v11.2d, #20	xar v20.2d, v29.2d, v11.2d, #0x14
+a64-crypto-sha3	D5578ACE	xar v21.2d, v30.2d, v10.2d, #21	xar v21.2d, v30.2d, v10.2d, #0x15
+a64-crypto-sha3	F65B89CE	xar v22.2d, v31.2d, v9.2d, #22	xar v22.2d, v31.2d, v9.2d, #0x16
+a64-crypto-sha3	175C88CE	xar v23.2d, v0.2d, v8.2d, #23	xar v23.2d, v0.2d, v8.2d, #0x17
+a64-crypto-sha3	386087CE	xar v24.2d, v1.2d, v7.2d, #24	xar v24.2d, v1.2d, v7.2d, #0x18
+a64-crypto-sha3	596486CE	xar v25.2d, v2.2d, v6.2d, #25	xar v25.2d, v2.2d, v6.2d, #0x19
+a64-crypto-sha3	7A6885CE	xar v26.2d, v3.2d, v5.2d, #26	xar v26.2d, v3.2d, v5.2d, #0x1a
+a64-crypto-sha3	9B6C84CE	xar v27.2d, v4.2d, v4.2d, #27	xar v27.2d, v4.2d, v4.2d, #0x1b
+a64-crypto-sha3	BC7083CE	xar v28.2d, v5.2d, v3.2d, #28	xar v28.2d, v5.2d, v3.2d, #0x1c
+a64-crypto-sha3	DD7482CE	xar v29.2d, v6.2d, v2.2d, #29	xar v29.2d, v6.2d, v2.2d, #0x1d
+a64-crypto-sha3	FE7881CE	xar v30.2d, v7.2d, v1.2d, #30	xar v30.2d, v7.2d, v1.2d, #0x1e
+a64-crypto-sha3	1F7D80CE	xar v31.2d, v8.2d, v0.2d, #31	xar v31.2d, v8.2d, v0.2d, #0x1f
+a64-crypto-sha3	20819FCE	xar v0.2d, v9.2d, v31.2d, #32	xar v0.2d, v9.2d, v31.2d, #0x20
+a64-crypto-sha3	41859ECE	xar v1.2d, v10.2d, v30.2d, #33	xar v1.2d, v10.2d, v30.2d, #0x21
+a64-crypto-sha3	62899DCE	xar v2.2d, v11.2d, v29.2d, #34	xar v2.2d, v11.2d, v29.2d, #0x22
+a64-crypto-sha3	838D9CCE	xar v3.2d, v12.2d, v28.2d, #35	xar v3.2d, v12.2d, v28.2d, #0x23
+a64-crypto-sha3	A4919BCE	xar v4.2d, v13.2d, v27.2d, #36	xar v4.2d, v13.2d, v27.2d, #0x24
+a64-crypto-sha3	C5959ACE	xar v5.2d, v14.2d, v26.2d, #37	xar v5.2d, v14.2d, v26.2d, #0x25
+a64-crypto-sha3	E69999CE	xar v6.2d, v15.2d, v25.2d, #38	xar v6.2d, v15.2d, v25.2d, #0x26
+a64-crypto-sha3	079E98CE	xar v7.2d, v16.2d, v24.2d, #39	xar v7.2d, v16.2d, v24.2d, #0x27
+a64-crypto-sha3	28A297CE	xar v8.2d, v17.2d, v23.2d, #40	xar v8.2d, v17.2d, v23.2d, #0x28
+a64-crypto-sha3	49A696CE	xar v9.2d, v18.2d, v22.2d, #41	xar v9.2d, v18.2d, v22.2d, #0x29
+a64-crypto-sha3	6AAA95CE	xar v10.2d, v19.2d, v21.2d, #42	xar v10.2d, v19.2d, v21.2d, #0x2a
+a64-crypto-sha3	8BAE94CE	xar v11.2d, v20.2d, v20.2d, #43	xar v11.2d, v20.2d, v20.2d, #0x2b
+a64-crypto-sha3	ACB293CE	xar v12.2d, v21.2d, v19.2d, #44	xar v12.2d, v21.2d, v19.2d, #0x2c
+a64-crypto-sha3	CDB692CE	xar v13.2d, v22.2d, v18.2d, #45	xar v13.2d, v22.2d, v18.2d, #0x2d
+a64-crypto-sha3	EEBA91CE	xar v14.2d, v23.2d, v17.2d, #46	xar v14.2d, v23.2d, v17.2d, #0x2e
+a64-crypto-sha3	0FBF90CE	xar v15.2d, v24.2d, v16.2d, #47	xar v15.2d, v24.2d, v16.2d, #0x2f
+a64-crypto-sha3	30C38FCE	xar v16.2d, v25.2d, v15.2d, #48	xar v16.2d, v25.2d, v15.2d, #0x30
+a64-crypto-sha3	51C78ECE	xar v17.2d, v26.2d, v14.2d, #49	xar v17.2d, v26.2d, v14.2d, #0x31
+a64-crypto-sha3	72CB8DCE	xar v18.2d, v27.2d, v13.2d, #50	xar v18.2d, v27.2d, v13.2d, #0x32
+a64-crypto-sha3	93CF8CCE	xar v19.2d, v28.2d, v12.2d, #51	xar v19.2d, v28.2d, v12.2d, #0x33
+a64-crypto-sha3	B4D38BCE	xar v20.2d, v29.2d, v11.2d, #52	xar v20.2d, v29.2d, v11.2d, #0x34
+a64-crypto-sha3	D5D78ACE	xar v21.2d, v30.2d, v10.2d, #53	xar v21.2d, v30.2d, v10.2d, #0x35
+a64-crypto-sha3	F6DB89CE	xar v22.2d, v31.2d, v9.2d, #54	xar v22.2d, v31.2d, v9.2d, #0x36
+a64-crypto-sha3	17DC88CE	xar v23.2d, v0.2d, v8.2d, #55	xar v23.2d, v0.2d, v8.2d, #0x37
+a64-crypto-sha3	38E087CE	xar v24.2d, v1.2d, v7.2d, #56	xar v24.2d, v1.2d, v7.2d, #0x38
+a64-crypto-sha3	59E486CE	xar v25.2d, v2.2d, v6.2d, #57	xar v25.2d, v2.2d, v6.2d, #0x39
+a64-crypto-sha3	7AE885CE	xar v26.2d, v3.2d, v5.2d, #58	xar v26.2d, v3.2d, v5.2d, #0x3a
+a64-crypto-sha3	9BEC84CE	xar v27.2d, v4.2d, v4.2d, #59	xar v27.2d, v4.2d, v4.2d, #0x3b
+a64-crypto-sha3	BCF083CE	xar v28.2d, v5.2d, v3.2d, #60	xar v28.2d, v5.2d, v3.2d, #0x3c
+a64-crypto-sha3	DDF482CE	xar v29.2d, v6.2d, v2.2d, #61	xar v29.2d, v6.2d, v2.2d, #0x3d
+a64-crypto-sha3	FEF881CE	xar v30.2d, v7.2d, v1.2d, #62	xar v30.2d, v7.2d, v1.2d, #0x3e
+a64-crypto-sha3	1FFD80CE	xar v31.2d, v8.2d, v0.2d, #63	xar v31.2d, v8.2d, v0.2d, #0x3f
+a64-crypto-crc32	2040C21A	crc32b w0, w1, w2	crc32b w0, w1, w2
+a64-crypto-crc32	DF43DD1A	crc32b wzr, w30, w29	crc32b wzr, w30, w29
+a64-crypto-crc32	FD43DF1A	crc32b w29, wzr, wzr	crc32b w29, wzr, wzr
+a64-crypto-crc32	2044C21A	crc32h w0, w1, w2	crc32h w0, w1, w2
+a64-crypto-crc32	DF47DD1A	crc32h wzr, w30, w29	crc32h wzr, w30, w29
+a64-crypto-crc32	FD47DF1A	crc32h w29, wzr, wzr	crc32h w29, wzr, wzr
+a64-crypto-crc32	2048C21A	crc32w w0, w1, w2	crc32w w0, w1, w2
+a64-crypto-crc32	DF4BDD1A	crc32w wzr, w30, w29	crc32w wzr, w30, w29
+a64-crypto-crc32	FD4BDF1A	crc32w w29, wzr, wzr	crc32w w29, wzr, wzr
+a64-crypto-crc32	204CC29A	crc32x w0, w1, x2	crc32x w0, w1, x2
+a64-crypto-crc32	DF4FDD9A	crc32x wzr, w30, x29	crc32x wzr, w30, x29
+a64-crypto-crc32	FD4FDF9A	crc32x w29, wzr, xzr	crc32x w29, wzr, xzr
+a64-crypto-crc32	2050C21A	crc32cb w0, w1, w2	crc32cb w0, w1, w2
+a64-crypto-crc32	DF53DD1A	crc32cb wzr, w30, w29	crc32cb wzr, w30, w29
+a64-crypto-crc32	FD53DF1A	crc32cb w29, wzr, wzr	crc32cb w29, wzr, wzr
+a64-crypto-crc32	2054C21A	crc32ch w0, w1, w2	crc32ch w0, w1, w2
+a64-crypto-crc32	DF57DD1A	crc32ch wzr, w30, w29	crc32ch wzr, w30, w29
+a64-crypto-crc32	FD57DF1A	crc32ch w29, wzr, wzr	crc32ch w29, wzr, wzr
+a64-crypto-crc32	2058C21A	crc32cw w0, w1, w2	crc32cw w0, w1, w2
+a64-crypto-crc32	DF5BDD1A	crc32cw wzr, w30, w29	crc32cw wzr, w30, w29
+a64-crypto-crc32	FD5BDF1A	crc32cw w29, wzr, wzr	crc32cw w29, wzr, wzr
+a64-crypto-crc32	205CC29A	crc32cx w0, w1, x2	crc32cx w0, w1, x2
+a64-crypto-crc32	DF5FDD9A	crc32cx wzr, w30, x29	crc32cx wzr, w30, x29
+a64-crypto-crc32	FD5FDF9A	crc32cx w29, wzr, xzr	crc32cx w29, wzr, xzr
+a64-crypto-sve-crypto	20E02245	aese z0.b, z0.b, z1.b	aese z0.b, z0.b, z1.b
+a64-crypto-sve-crypto	DFE32245	aese z31.b, z31.b, z30.b	aese z31.b, z31.b, z30.b
+a64-crypto-sve-crypto	0FE22245	aese z15.b, z15.b, z16.b	aese z15.b, z15.b, z16.b
+a64-crypto-sve-crypto	FFE32245	aese z31.b, z31.b, z31.b	aese z31.b, z31.b, z31.b
+a64-crypto-sve-crypto	00E02245	aese z0.b, z0.b, z0.b	aese z0.b, z0.b, z0.b
+a64-crypto-sve-crypto	20E42245	aesd z0.b, z0.b, z1.b	aesd z0.b, z0.b, z1.b
+a64-crypto-sve-crypto	DFE72245	aesd z31.b, z31.b, z30.b	aesd z31.b, z31.b, z30.b
+a64-crypto-sve-crypto	0FE62245	aesd z15.b, z15.b, z16.b	aesd z15.b, z15.b, z16.b
+a64-crypto-sve-crypto	FFE72245	aesd z31.b, z31.b, z31.b	aesd z31.b, z31.b, z31.b
+a64-crypto-sve-crypto	00E42245	aesd z0.b, z0.b, z0.b	aesd z0.b, z0.b, z0.b
+a64-crypto-sve-crypto	00E02045	aesmc z0.b, z0.b	aesmc z0.b, z0.b
+a64-crypto-sve-crypto	1FE02045	aesmc z31.b, z31.b	aesmc z31.b, z31.b
+a64-crypto-sve-crypto	0FE02045	aesmc z15.b, z15.b	aesmc z15.b, z15.b
+a64-crypto-sve-crypto	1FE02045	aesmc z31.b, z31.b	aesmc z31.b, z31.b
+a64-crypto-sve-crypto	00E02045	aesmc z0.b, z0.b	aesmc z0.b, z0.b
+a64-crypto-sve-crypto	00E42045	aesimc z0.b, z0.b	aesimc z0.b, z0.b
+a64-crypto-sve-crypto	1FE42045	aesimc z31.b, z31.b	aesimc z31.b, z31.b
+a64-crypto-sve-crypto	0FE42045	aesimc z15.b, z15.b	aesimc z15.b, z15.b
+a64-crypto-sve-crypto	1FE42045	aesimc z31.b, z31.b	aesimc z31.b, z31.b
+a64-crypto-sve-crypto	00E42045	aesimc z0.b, z0.b	aesimc z0.b, z0.b
+a64-crypto-sve-crypto	20E02345	sm4e z0.s, z0.s, z1.s	sm4e z0.s, z0.s, z1.s
+a64-crypto-sve-crypto	DFE32345	sm4e z31.s, z31.s, z30.s	sm4e z31.s, z31.s, z30.s
+a64-crypto-sve-crypto	0FE22345	sm4e z15.s, z15.s, z16.s	sm4e z15.s, z15.s, z16.s
+a64-crypto-sve-crypto	FFE32345	sm4e z31.s, z31.s, z31.s	sm4e z31.s, z31.s, z31.s
+a64-crypto-sve-crypto	00E02345	sm4e z0.s, z0.s, z0.s	sm4e z0.s, z0.s, z0.s
+a64-crypto-sve-crypto	20F02245	sm4ekey z0.s, z1.s, z2.s	sm4ekey z0.s, z1.s, z2.s
+a64-crypto-sve-crypto	DFF33D45	sm4ekey z31.s, z30.s, z29.s	sm4ekey z31.s, z30.s, z29.s
+a64-crypto-sve-crypto	0FF22F45	sm4ekey z15.s, z16.s, z15.s	sm4ekey z15.s, z16.s, z15.s
+a64-crypto-sve-crypto	FFF33F45	sm4ekey z31.s, z31.s, z31.s	sm4ekey z31.s, z31.s, z31.s
+a64-crypto-sve-crypto	00F02045	sm4ekey z0.s, z0.s, z0.s	sm4ekey z0.s, z0.s, z0.s
+a64-crypto-sve-crypto	20F42245	rax1 z0.d, z1.d, z2.d	rax1 z0.d, z1.d, z2.d
+a64-crypto-sve-crypto	DFF73D45	rax1 z31.d, z30.d, z29.d	rax1 z31.d, z30.d, z29.d
+a64-crypto-sve-crypto	0FF62F45	rax1 z15.d, z16.d, z15.d	rax1 z15.d, z16.d, z15.d
+a64-crypto-sve-crypto	FFF73F45	rax1 z31.d, z31.d, z31.d	rax1 z31.d, z31.d, z31.d
+a64-crypto-sve-crypto	00F42045	rax1 z0.d, z0.d, z0.d	rax1 z0.d, z0.d, z0.d
+a64-crypto-sve-crypto	20680245	pmullb z0.q, z1.d, z2.d	pmullb z0.q, z1.d, z2.d
+a64-crypto-sve-crypto	DF6B1D45	pmullb z31.q, z30.d, z29.d	pmullb z31.q, z30.d, z29.d
+a64-crypto-sve-crypto	0F6A0F45	pmullb z15.q, z16.d, z15.d	pmullb z15.q, z16.d, z15.d
+a64-crypto-sve-crypto	FF6B1F45	pmullb z31.q, z31.d, z31.d	pmullb z31.q, z31.d, z31.d
+a64-crypto-sve-crypto	00680045	pmullb z0.q, z0.d, z0.d	pmullb z0.q, z0.d, z0.d
+a64-crypto-sve-crypto	206C0245	pmullt z0.q, z1.d, z2.d	pmullt z0.q, z1.d, z2.d
+a64-crypto-sve-crypto	DF6F1D45	pmullt z31.q, z30.d, z29.d	pmullt z31.q, z30.d, z29.d
+a64-crypto-sve-crypto	0F6E0F45	pmullt z15.q, z16.d, z15.d	pmullt z15.q, z16.d, z15.d
+a64-crypto-sve-crypto	FF6F1F45	pmullt z31.q, z31.d, z31.d	pmullt z31.q, z31.d, z31.d
+a64-crypto-sve-crypto	006C0045	pmullt z0.q, z0.d, z0.d	pmullt z0.q, z0.d, z0.d
+a64-crypto-sve-crypto	40382104	eor3 z0.d, z0.d, z1.d, z2.d	eor3 z0.d, z0.d, z1.d, z2.d
+a64-crypto-sve-crypto	BF3B3E04	eor3 z31.d, z31.d, z30.d, z29.d	eor3 z31.d, z31.d, z30.d, z29.d
+a64-crypto-sve-crypto	EF393004	eor3 z15.d, z15.d, z16.d, z15.d	eor3 z15.d, z15.d, z16.d, z15.d
+a64-crypto-sve-crypto	40386104	bcax z0.d, z0.d, z1.d, z2.d	bcax z0.d, z0.d, z1.d, z2.d
+a64-crypto-sve-crypto	BF3B7E04	bcax z31.d, z31.d, z30.d, z29.d	bcax z31.d, z31.d, z30.d, z29.d
+a64-crypto-sve-crypto	EF397004	bcax z15.d, z15.d, z16.d, z15.d	bcax z15.d, z15.d, z16.d, z15.d
+a64-crypto-sve-aes2	00E82245	aese { z0.b, z1.b }, { z0.b, z1.b }, z0.q[0]	aese { z0.b, z1.b }, { z0.b, z1.b }, z0.q[0]
+a64-crypto-sve-aes2	EEE92A45	aese { z14.b, z15.b }, { z14.b, z15.b }, z15.q[1]	aese { z14.b, z15.b }, { z14.b, z15.b }, z15.q[1]
+a64-crypto-sve-aes2	1EEA3245	aese { z30.b, z31.b }, { z30.b, z31.b }, z16.q[2]	aese { z30.b, z31.b }, { z30.b, z31.b }, z16.q[2]
+a64-crypto-sve-aes2	E2EB3A45	aese { z2.b, z3.b }, { z2.b, z3.b }, z31.q[3]	aese { z2.b, z3.b }, { z2.b, z3.b }, z31.q[3]
+a64-crypto-sve-aes2	00E82645	aese { z0.b - z3.b }, { z0.b - z3.b }, z0.q[0]	aese { z0.b - z3.b }, { z0.b - z3.b }, z0.q[0]
+a64-crypto-sve-aes2	ECE92E45	aese { z12.b - z15.b }, { z12.b - z15.b }, z15.q[1]	aese { z12.b - z15.b }, { z12.b - z15.b }, z15.q[1]
+a64-crypto-sve-aes2	1CEA3645	aese { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]	aese { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]
+a64-crypto-sve-aes2	E4EB3E45	aese { z4.b - z7.b }, { z4.b - z7.b }, z31.q[3]	aese { z4.b - z7.b }, { z4.b - z7.b }, z31.q[3]
+a64-crypto-sve-aes2	00EC2245	aesd { z0.b, z1.b }, { z0.b, z1.b }, z0.q[0]	aesd { z0.b, z1.b }, { z0.b, z1.b }, z0.q[0]
+a64-crypto-sve-aes2	EEED2A45	aesd { z14.b, z15.b }, { z14.b, z15.b }, z15.q[1]	aesd { z14.b, z15.b }, { z14.b, z15.b }, z15.q[1]
+a64-crypto-sve-aes2	1EEE3245	aesd { z30.b, z31.b }, { z30.b, z31.b }, z16.q[2]	aesd { z30.b, z31.b }, { z30.b, z31.b }, z16.q[2]
+a64-crypto-sve-aes2	E2EF3A45	aesd { z2.b, z3.b }, { z2.b, z3.b }, z31.q[3]	aesd { z2.b, z3.b }, { z2.b, z3.b }, z31.q[3]
+a64-crypto-sve-aes2	00EC2645	aesd { z0.b - z3.b }, { z0.b - z3.b }, z0.q[0]	aesd { z0.b - z3.b }, { z0.b - z3.b }, z0.q[0]
+a64-crypto-sve-aes2	ECED2E45	aesd { z12.b - z15.b }, { z12.b - z15.b }, z15.q[1]	aesd { z12.b - z15.b }, { z12.b - z15.b }, z15.q[1]
+a64-crypto-sve-aes2	1CEE3645	aesd { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]	aesd { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]
+a64-crypto-sve-aes2	E4EF3E45	aesd { z4.b - z7.b }, { z4.b - z7.b }, z31.q[3]	aesd { z4.b - z7.b }, { z4.b - z7.b }, z31.q[3]
+a64-crypto-sve-aes2	00E82345	aesemc { z0.b, z1.b }, { z0.b, z1.b }, z0.q[0]	aesemc { z0.b, z1.b }, { z0.b, z1.b }, z0.q[0]
+a64-crypto-sve-aes2	EEE92B45	aesemc { z14.b, z15.b }, { z14.b, z15.b }, z15.q[1]	aesemc { z14.b, z15.b }, { z14.b, z15.b }, z15.q[1]
+a64-crypto-sve-aes2	1EEA3345	aesemc { z30.b, z31.b }, { z30.b, z31.b }, z16.q[2]	aesemc { z30.b, z31.b }, { z30.b, z31.b }, z16.q[2]
+a64-crypto-sve-aes2	E2EB3B45	aesemc { z2.b, z3.b }, { z2.b, z3.b }, z31.q[3]	aesemc { z2.b, z3.b }, { z2.b, z3.b }, z31.q[3]
+a64-crypto-sve-aes2	00E82745	aesemc { z0.b - z3.b }, { z0.b - z3.b }, z0.q[0]	aesemc { z0.b - z3.b }, { z0.b - z3.b }, z0.q[0]
+a64-crypto-sve-aes2	ECE92F45	aesemc { z12.b - z15.b }, { z12.b - z15.b }, z15.q[1]	aesemc { z12.b - z15.b }, { z12.b - z15.b }, z15.q[1]
+a64-crypto-sve-aes2	1CEA3745	aesemc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]	aesemc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]
+a64-crypto-sve-aes2	E4EB3F45	aesemc { z4.b - z7.b }, { z4.b - z7.b }, z31.q[3]	aesemc { z4.b - z7.b }, { z4.b - z7.b }, z31.q[3]
+a64-crypto-sve-aes2	00EC2345	aesdimc { z0.b, z1.b }, { z0.b, z1.b }, z0.q[0]	aesdimc { z0.b, z1.b }, { z0.b, z1.b }, z0.q[0]
+a64-crypto-sve-aes2	EEED2B45	aesdimc { z14.b, z15.b }, { z14.b, z15.b }, z15.q[1]	aesdimc { z14.b, z15.b }, { z14.b, z15.b }, z15.q[1]
+a64-crypto-sve-aes2	1EEE3345	aesdimc { z30.b, z31.b }, { z30.b, z31.b }, z16.q[2]	aesdimc { z30.b, z31.b }, { z30.b, z31.b }, z16.q[2]
+a64-crypto-sve-aes2	E2EF3B45	aesdimc { z2.b, z3.b }, { z2.b, z3.b }, z31.q[3]	aesdimc { z2.b, z3.b }, { z2.b, z3.b }, z31.q[3]
+a64-crypto-sve-aes2	00EC2745	aesdimc { z0.b - z3.b }, { z0.b - z3.b }, z0.q[0]	aesdimc { z0.b - z3.b }, { z0.b - z3.b }, z0.q[0]
+a64-crypto-sve-aes2	ECED2F45	aesdimc { z12.b - z15.b }, { z12.b - z15.b }, z15.q[1]	aesdimc { z12.b - z15.b }, { z12.b - z15.b }, z15.q[1]
+a64-crypto-sve-aes2	1CEE3745	aesdimc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]	aesdimc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]
+a64-crypto-sve-aes2	E4EF3F45	aesdimc { z4.b - z7.b }, { z4.b - z7.b }, z31.q[3]	aesdimc { z4.b - z7.b }, { z4.b - z7.b }, z31.q[3]
+a64-crypto-sve-aes2	20F82245	pmull { z0.q, z1.q }, z1.d, z2.d	pmull { z0.q, z1.q }, z1.d, z2.d
+a64-crypto-sve-aes2	EEF93045	pmull { z14.q, z15.q }, z15.d, z16.d	pmull { z14.q, z15.q }, z15.d, z16.d
+a64-crypto-sve-aes2	FEFB3F45	pmull { z30.q, z31.q }, z31.d, z31.d	pmull { z30.q, z31.q }, z31.d, z31.d
+a64-crypto-sve-aes2	00F82045	pmull { z0.q, z1.q }, z0.d, z0.d	pmull { z0.q, z1.q }, z0.d, z0.d
+a64-crypto-sve-aes2	20FC2245	pmlal { z0.q, z1.q }, z1.d, z2.d	pmlal { z0.q, z1.q }, z1.d, z2.d
+a64-crypto-sve-aes2	EEFD3045	pmlal { z14.q, z15.q }, z15.d, z16.d	pmlal { z14.q, z15.q }, z15.d, z16.d
+a64-crypto-sve-aes2	FEFF3F45	pmlal { z30.q, z31.q }, z31.d, z31.d	pmlal { z30.q, z31.q }, z31.d, z31.d
+a64-crypto-sve-aes2	00FC2045	pmlal { z0.q, z1.q }, z0.d, z0.d	pmlal { z0.q, z1.q }, z0.d, z0.d
+# Adjacent negative controls verified with the same flags plus +v9.7a.
+a64-crypto-boundary	2040C29A	CRC32B with sf set	-
+a64-crypto-boundary	204CC21A	CRC32X with sf clear	-
+a64-crypto-boundary	2050C29A	CRC32CB with sf set	-
+a64-crypto-boundary	205CC21A	CRC32CX with sf clear	-
+a64-crypto-boundary	2048684E	AESE with reserved size=1	-
+a64-crypto-boundary	2048A84E	AESE with reserved size=2	-
+a64-crypto-boundary	2048E84E	AESE with reserved size=3	-
+a64-crypto-boundary	2038284E	AES reserved selector below AESE	-
+a64-crypto-boundary	2088284E	AES reserved selector above AESIMC	-
+a64-crypto-boundary	2000425E	SHA1C with reserved size	-
+a64-crypto-boundary	2028A25E	SHA256SU0 with reserved size	-
+a64-crypto-boundary	2048285E	SHA two-register reserved selector	-
+a64-crypto-boundary	2070025E	SHA three-register reserved selector	-
+a64-crypto-boundary	208000CE	EOR3 with fixed bit 15 changed	-
+a64-crypto-boundary	208020CE	BCAX with fixed bit 15 changed	-
+a64-crypto-boundary	20C040CE	SM3SS1 with fixed bit 14 and bit 15 changed	-
+a64-crypto-boundary	20C042CE	SM3TT1A with fixed bit 14 changed	-
+a64-crypto-boundary	2000A0CE	XAR with fixed bit 21 changed	-
+a64-crypto-boundary	209C62CE	RAX1 with fixed bit 12 changed	-
+a64-crypto-boundary	20A062CE	SHA512H with fixed bit 13 changed	-
+a64-crypto-boundary	2084C1CE	SM4E with fixed bit 16 changed	-
+a64-crypto-boundary	2080D0CE	SHA512SU0 with fixed bit 20 changed	-
+a64-crypto-boundary	2088C0CE	SHA512SU0 with reserved selector	-
+a64-crypto-boundary	2040C0CE	SHA512SU0 with fixed bit 15 changed	-
+a64-crypto-boundary	2080C1CE	SHA512SU0 with fixed bit 16 changed	-
+a64-crypto-boundary	20C0C0CE	SHA512SU0 with fixed bit 14 changed	-
+a64-crypto-boundary	20A0C0CE	SHA512SU0 with fixed bit 13 changed	-
+a64-crypto-boundary	200C60CE	RAX1 with fixed bit 15 changed	-
+a64-crypto-boundary	41FCA3CE	XAR adjacent unallocated word	-
+a64-crypto-boundary	20E02045	SVE AESMC with reserved operand bits	-
+a64-crypto-boundary	20E42045	SVE AESIMC with reserved operand bits	-
+a64-crypto-boundary	20E06245	SVE AESE with reserved size	-
+a64-crypto-boundary	41E82245	SVE2 pair AESE with unaligned register group	-
+a64-crypto-boundary	42E82645	SVE2 four-way AESE with unaligned register group	-
+a64-crypto-boundary	21F82245	SVE2 multi-vector PMULL with unaligned pair	-
+a64-crypto-boundary	21FC2245	SVE2 multi-vector PMLAL with unaligned pair	-

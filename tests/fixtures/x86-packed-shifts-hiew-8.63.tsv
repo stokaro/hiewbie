@@ -1,0 +1,621 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# LLVM MC 23.1.6 .code32/.code64. Each file has at most eight sequences in 24-byte NOP-padded slots.
+16	legal	0000	psrlw xmm3, 128	660F71D380	660F71D380	psrlw        xmm3,080 ;'Ç'
+32	legal	0000	psrlw xmm3, 128	660F71D380	660F71D380	psrlw        xmm3,080 ;'Ç'
+64	legal	0000	psrlw xmm3, 128	660F71D380	660F71D380	psrlw        xmm3,080 ;'Ç'
+16	legal	0018	psrlw xmm3, 1	660F71D301	660F71D301	psrlw        xmm3,1
+32	legal	0018	psrlw xmm3, 1	660F71D301	660F71D301	psrlw        xmm3,1
+64	legal	0018	psrlw xmm3, 1	660F71D301	660F71D301	psrlw        xmm3,1
+16	legal	0030	vpsrlw xmm2, xmm3, 255	C5E971D3FF	C5	#UD(mod)
+32	legal	0030	vpsrlw xmm2, xmm3, 255	C5E971D3FF	C5E971D3FF	vpsrlw       xmm2,xmm3,-1 ;' '
+64	legal	0030	vpsrlw xmm2, xmm3, 255	C5E971D3FF	C5E971D3FF	vpsrlw       xmm2,xmm3,-1 ;' '
+16	legal	0048	vpsrlw ymm2, ymm3, 255	C5ED71D3FF	C5	#UD(mod)
+32	legal	0048	vpsrlw ymm2, ymm3, 255	C5ED71D3FF	C5ED71	#UD(vex.L)
+64	legal	0048	vpsrlw ymm2, ymm3, 255	C5ED71D3FF	C5ED71	#UD(vex.L)
+16	legal	0060	psrlw mm3, 255	0F71D3FF	0F71D3FF	psrlw        mm3,-1 ;' '
+32	legal	0060	psrlw mm3, 255	0F71D3FF	0F71D3FF	psrlw        mm3,-1 ;' '
+64	legal	0060	psrlw mm3, 255	0F71D3FF	0F71D3FF	psrlw        mm3,-1 ;' '
+16	legal	0078	psrlw mm3, qword ptr [ebx + esi*4 - 32]	0FD15CB3E0	0FD15CB3	psrlw        mm3,[si][-04D]
+32	legal	0078	psrlw mm3, qword ptr [ebx + esi*4 - 32]	0FD15CB3E0	0FD15CB3E0	psrlw        mm3,[ebx][esi]*4[-020]
+64	legal	0078	psrlw mm3, qword ptr [ebx + esi*4 - 32]	0FD15CB3E0	0FD15CB3E0	psrlw        mm3,[rbx][rsi]*4[-020]
+16	legal	0090	psrlw xmm3, xmm2	660FD1DA	660FD1DA	psrlw        xmm3,xmm2
+32	legal	0090	psrlw xmm3, xmm2	660FD1DA	660FD1DA	psrlw        xmm3,xmm2
+64	legal	0090	psrlw xmm3, xmm2	660FD1DA	660FD1DA	psrlw        xmm3,xmm2
+16	legal	00A8	vpsrlw xmm2, xmm3, xmm1	C5E1D1D1	C5	#UD(mod)
+32	legal	00A8	vpsrlw xmm2, xmm3, xmm1	C5E1D1D1	C5E1D1D1	vpsrlw       xmm2,xmm3,xmm1
+64	legal	00A8	vpsrlw xmm2, xmm3, xmm1	C5E1D1D1	C5E1D1D1	vpsrlw       xmm2,xmm3,xmm1
+16	legal	0000	vpsrlw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D154B3E0	C5	#UD(mod)
+32	legal	0000	vpsrlw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D154B3E0	C5E1D154B3E0	vpsrlw       xmm2,xmm3,[ebx][esi]*4[-020]
+64	legal	0000	vpsrlw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D154B3E0	C5E1D154B3E0	vpsrlw       xmm2,xmm3,[rbx][rsi]*4[-020]
+16	legal	0018	vpsrlw ymm2, ymm3, xmm1	C5E5D1D1	C5	#UD(mod)
+32	legal	0018	vpsrlw ymm2, ymm3, xmm1	C5E5D1D1	C5E5D1	#UD(vex.L)
+64	legal	0018	vpsrlw ymm2, ymm3, xmm1	C5E5D1D1	C5E5D1	#UD(vex.L)
+16	long	0030	vpsrlw xmm15, xmm8, 0	C4C10171D000	C4	#UD(mod)
+32	long	0030	vpsrlw xmm15, xmm8, 0	C4C10171D000	C4C10171D000	vpsrlw       xmm15,xmm8,0
+64	long	0030	vpsrlw xmm15, xmm8, 0	C4C10171D000	C4C10171D000	vpsrlw       xmm15,xmm8,0
+16	long	0048	vpsrlw ymm15, ymm8, 127	C4C10571D07F	C4	#UD(mod)
+32	long	0048	vpsrlw ymm15, ymm8, 127	C4C10571D07F	C4C10571	#UD(vex.L)
+64	long	0048	vpsrlw ymm15, ymm8, 127	C4C10571D07F	C4C10571	#UD(vex.L)
+16	long	0060	vpsrlw xmm15, xmm8, xmmword ptr [rip + 8]	C539D13D08000000	C539	lds          di,[bx][di]
+32	long	0060	vpsrlw xmm15, xmm8, xmmword ptr [rip + 8]	C539D13D08000000	C539	lds          edi,[ecx]
+64	long	0060	vpsrlw xmm15, xmm8, xmmword ptr [rip + 8]	C539D13D08000000	C539D13D08000000	vpsrlw       xmm15,xmm8,[000000070]
+16	long	0078	psrlw xmm15, xmmword ptr [rip - 128]	66440FD13D80FFFFFF	6644	inc          esp
+32	long	0078	psrlw xmm15, xmmword ptr [rip - 128]	66440FD13D80FFFFFF	6644	inc          sp
+64	long	0078	psrlw xmm15, xmmword ptr [rip - 128]	66440FD13D80FFFFFF	66440FD13D80FFFFFF	psrlw        xmm15,[1]
+16	legal	0090	psraw xmm3, 128	660F71E380	660F71E380	psraw        xmm3,080 ;'Ç'
+32	legal	0090	psraw xmm3, 128	660F71E380	660F71E380	psraw        xmm3,080 ;'Ç'
+64	legal	0090	psraw xmm3, 128	660F71E380	660F71E380	psraw        xmm3,080 ;'Ç'
+16	legal	00A8	psraw xmm3, 1	660F71E301	660F71E301	psraw        xmm3,1
+32	legal	00A8	psraw xmm3, 1	660F71E301	660F71E301	psraw        xmm3,1
+64	legal	00A8	psraw xmm3, 1	660F71E301	660F71E301	psraw        xmm3,1
+16	legal	0000	vpsraw xmm2, xmm3, 255	C5E971E3FF	C5	#UD(mod)
+32	legal	0000	vpsraw xmm2, xmm3, 255	C5E971E3FF	C5E971E3FF	vpsraw       xmm2,xmm3,-1 ;' '
+64	legal	0000	vpsraw xmm2, xmm3, 255	C5E971E3FF	C5E971E3FF	vpsraw       xmm2,xmm3,-1 ;' '
+16	legal	0018	vpsraw ymm2, ymm3, 255	C5ED71E3FF	C5	#UD(mod)
+32	legal	0018	vpsraw ymm2, ymm3, 255	C5ED71E3FF	C5ED71	#UD(vex.L)
+64	legal	0018	vpsraw ymm2, ymm3, 255	C5ED71E3FF	C5ED71	#UD(vex.L)
+16	legal	0030	psraw mm3, 255	0F71E3FF	0F71E3FF	psraw        mm3,-1 ;' '
+32	legal	0030	psraw mm3, 255	0F71E3FF	0F71E3FF	psraw        mm3,-1 ;' '
+64	legal	0030	psraw mm3, 255	0F71E3FF	0F71E3FF	psraw        mm3,-1 ;' '
+16	legal	0048	psraw mm3, qword ptr [ebx + esi*4 - 32]	0FE15CB3E0	0FE15CB3	psraw        mm3,[si][-04D]
+32	legal	0048	psraw mm3, qword ptr [ebx + esi*4 - 32]	0FE15CB3E0	0FE15CB3E0	psraw        mm3,[ebx][esi]*4[-020]
+64	legal	0048	psraw mm3, qword ptr [ebx + esi*4 - 32]	0FE15CB3E0	0FE15CB3E0	psraw        mm3,[rbx][rsi]*4[-020]
+16	legal	0060	psraw xmm3, xmm2	660FE1DA	660FE1DA	psraw        xmm3,xmm2
+32	legal	0060	psraw xmm3, xmm2	660FE1DA	660FE1DA	psraw        xmm3,xmm2
+64	legal	0060	psraw xmm3, xmm2	660FE1DA	660FE1DA	psraw        xmm3,xmm2
+16	legal	0078	vpsraw xmm2, xmm3, xmm1	C5E1E1D1	C5	#UD(mod)
+32	legal	0078	vpsraw xmm2, xmm3, xmm1	C5E1E1D1	C5E1E1D1	vpsraw       xmm2,xmm3,xmm1
+64	legal	0078	vpsraw xmm2, xmm3, xmm1	C5E1E1D1	C5E1E1D1	vpsraw       xmm2,xmm3,xmm1
+16	legal	0090	vpsraw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1E154B3E0	C5	#UD(mod)
+32	legal	0090	vpsraw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1E154B3E0	C5E1E154B3E0	vpsraw       xmm2,xmm3,[ebx][esi]*4[-020]
+64	legal	0090	vpsraw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1E154B3E0	C5E1E154B3E0	vpsraw       xmm2,xmm3,[rbx][rsi]*4[-020]
+16	legal	00A8	vpsraw ymm2, ymm3, xmm1	C5E5E1D1	C5	#UD(mod)
+32	legal	00A8	vpsraw ymm2, ymm3, xmm1	C5E5E1D1	C5E5E1	#UD(vex.L)
+64	legal	00A8	vpsraw ymm2, ymm3, xmm1	C5E5E1D1	C5E5E1	#UD(vex.L)
+16	long	0000	vpsraw xmm15, xmm8, 0	C4C10171E000	C4	#UD(mod)
+32	long	0000	vpsraw xmm15, xmm8, 0	C4C10171E000	C4C10171E000	vpsraw       xmm15,xmm8,0
+64	long	0000	vpsraw xmm15, xmm8, 0	C4C10171E000	C4C10171E000	vpsraw       xmm15,xmm8,0
+16	long	0018	vpsraw ymm15, ymm8, 127	C4C10571E07F	C4	#UD(mod)
+32	long	0018	vpsraw ymm15, ymm8, 127	C4C10571E07F	C4C10571	#UD(vex.L)
+64	long	0018	vpsraw ymm15, ymm8, 127	C4C10571E07F	C4C10571	#UD(vex.L)
+16	long	0030	vpsraw xmm15, xmm8, xmmword ptr [rip + 8]	C539E13D08000000	C539	lds          di,[bx][di]
+32	long	0030	vpsraw xmm15, xmm8, xmmword ptr [rip + 8]	C539E13D08000000	C539	lds          edi,[ecx]
+64	long	0030	vpsraw xmm15, xmm8, xmmword ptr [rip + 8]	C539E13D08000000	C539E13D08000000	vpsraw       xmm15,xmm8,[000000040]
+16	long	0048	psraw xmm15, xmmword ptr [rip - 128]	66440FE13D80FFFFFF	6644	inc          esp
+32	long	0048	psraw xmm15, xmmword ptr [rip - 128]	66440FE13D80FFFFFF	6644	inc          sp
+64	long	0048	psraw xmm15, xmmword ptr [rip - 128]	66440FE13D80FFFFFF	66440FE13D80FFFFFF	psraw        xmm15,[-00000002F]
+16	legal	0060	psllw xmm3, 128	660F71F380	660F71F380	psllw        xmm3,080 ;'Ç'
+32	legal	0060	psllw xmm3, 128	660F71F380	660F71F380	psllw        xmm3,080 ;'Ç'
+64	legal	0060	psllw xmm3, 128	660F71F380	660F71F380	psllw        xmm3,080 ;'Ç'
+16	legal	0078	psllw xmm3, 1	660F71F301	660F71F301	psllw        xmm3,1
+32	legal	0078	psllw xmm3, 1	660F71F301	660F71F301	psllw        xmm3,1
+64	legal	0078	psllw xmm3, 1	660F71F301	660F71F301	psllw        xmm3,1
+16	legal	0090	vpsllw xmm2, xmm3, 255	C5E971F3FF	C5	#UD(mod)
+32	legal	0090	vpsllw xmm2, xmm3, 255	C5E971F3FF	C5E971F3FF	vpsllw       xmm2,xmm3,-1 ;' '
+64	legal	0090	vpsllw xmm2, xmm3, 255	C5E971F3FF	C5E971F3FF	vpsllw       xmm2,xmm3,-1 ;' '
+16	legal	00A8	vpsllw ymm2, ymm3, 255	C5ED71F3FF	C5	#UD(mod)
+32	legal	00A8	vpsllw ymm2, ymm3, 255	C5ED71F3FF	C5ED71	#UD(vex.L)
+64	legal	00A8	vpsllw ymm2, ymm3, 255	C5ED71F3FF	C5ED71	#UD(vex.L)
+16	legal	0000	psllw mm3, 255	0F71F3FF	0F71F3FF	psllw        mm3,-1 ;' '
+32	legal	0000	psllw mm3, 255	0F71F3FF	0F71F3FF	psllw        mm3,-1 ;' '
+64	legal	0000	psllw mm3, 255	0F71F3FF	0F71F3FF	psllw        mm3,-1 ;' '
+16	legal	0018	psllw mm3, qword ptr [ebx + esi*4 - 32]	0FF15CB3E0	0FF15CB3	psllw        mm3,[si][-04D]
+32	legal	0018	psllw mm3, qword ptr [ebx + esi*4 - 32]	0FF15CB3E0	0FF15CB3E0	psllw        mm3,[ebx][esi]*4[-020]
+64	legal	0018	psllw mm3, qword ptr [ebx + esi*4 - 32]	0FF15CB3E0	0FF15CB3E0	psllw        mm3,[rbx][rsi]*4[-020]
+16	legal	0030	psllw xmm3, xmm2	660FF1DA	660FF1DA	psllw        xmm3,xmm2
+32	legal	0030	psllw xmm3, xmm2	660FF1DA	660FF1DA	psllw        xmm3,xmm2
+64	legal	0030	psllw xmm3, xmm2	660FF1DA	660FF1DA	psllw        xmm3,xmm2
+16	legal	0048	vpsllw xmm2, xmm3, xmm1	C5E1F1D1	C5	#UD(mod)
+32	legal	0048	vpsllw xmm2, xmm3, xmm1	C5E1F1D1	C5E1F1D1	vpsllw       xmm2,xmm3,xmm1
+64	legal	0048	vpsllw xmm2, xmm3, xmm1	C5E1F1D1	C5E1F1D1	vpsllw       xmm2,xmm3,xmm1
+16	legal	0060	vpsllw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F154B3E0	C5	#UD(mod)
+32	legal	0060	vpsllw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F154B3E0	C5E1F154B3E0	vpsllw       xmm2,xmm3,[ebx][esi]*4[-020]
+64	legal	0060	vpsllw xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F154B3E0	C5E1F154B3E0	vpsllw       xmm2,xmm3,[rbx][rsi]*4[-020]
+16	legal	0078	vpsllw ymm2, ymm3, xmm1	C5E5F1D1	C5	#UD(mod)
+32	legal	0078	vpsllw ymm2, ymm3, xmm1	C5E5F1D1	C5E5F1	#UD(vex.L)
+64	legal	0078	vpsllw ymm2, ymm3, xmm1	C5E5F1D1	C5E5F1	#UD(vex.L)
+16	long	0090	vpsllw xmm15, xmm8, 0	C4C10171F000	C4	#UD(mod)
+32	long	0090	vpsllw xmm15, xmm8, 0	C4C10171F000	C4C10171F000	vpsllw       xmm15,xmm8,0
+64	long	0090	vpsllw xmm15, xmm8, 0	C4C10171F000	C4C10171F000	vpsllw       xmm15,xmm8,0
+16	long	00A8	vpsllw ymm15, ymm8, 127	C4C10571F07F	C4	#UD(mod)
+32	long	00A8	vpsllw ymm15, ymm8, 127	C4C10571F07F	C4C10571	#UD(vex.L)
+64	long	00A8	vpsllw ymm15, ymm8, 127	C4C10571F07F	C4C10571	#UD(vex.L)
+16	long	0000	vpsllw xmm15, xmm8, xmmword ptr [rip + 8]	C539F13D08000000	C539	lds          di,[bx][di]
+32	long	0000	vpsllw xmm15, xmm8, xmmword ptr [rip + 8]	C539F13D08000000	C539	lds          edi,[ecx]
+64	long	0000	vpsllw xmm15, xmm8, xmmword ptr [rip + 8]	C539F13D08000000	C539F13D08000000	vpsllw       xmm15,xmm8,[000000010]
+16	long	0018	psllw xmm15, xmmword ptr [rip - 128]	66440FF13D80FFFFFF	6644	inc          esp
+32	long	0018	psllw xmm15, xmmword ptr [rip - 128]	66440FF13D80FFFFFF	6644	inc          sp
+64	long	0018	psllw xmm15, xmmword ptr [rip - 128]	66440FF13D80FFFFFF	66440FF13D80FFFFFF	psllw        xmm15,[-00000005F]
+16	legal	0030	psrld xmm3, 128	660F72D380	660F72D380	psrld        xmm3,080 ;'Ç'
+32	legal	0030	psrld xmm3, 128	660F72D380	660F72D380	psrld        xmm3,080 ;'Ç'
+64	legal	0030	psrld xmm3, 128	660F72D380	660F72D380	psrld        xmm3,080 ;'Ç'
+16	legal	0048	psrld xmm3, 1	660F72D301	660F72D301	psrld        xmm3,1
+32	legal	0048	psrld xmm3, 1	660F72D301	660F72D301	psrld        xmm3,1
+64	legal	0048	psrld xmm3, 1	660F72D301	660F72D301	psrld        xmm3,1
+16	legal	0060	vpsrld xmm2, xmm3, 255	C5E972D3FF	C5	#UD(mod)
+32	legal	0060	vpsrld xmm2, xmm3, 255	C5E972D3FF	C5E972D3FF	vpsrld       xmm2,xmm3,-1 ;' '
+64	legal	0060	vpsrld xmm2, xmm3, 255	C5E972D3FF	C5E972D3FF	vpsrld       xmm2,xmm3,-1 ;' '
+16	legal	0078	vpsrld ymm2, ymm3, 255	C5ED72D3FF	C5	#UD(mod)
+32	legal	0078	vpsrld ymm2, ymm3, 255	C5ED72D3FF	C5ED72	#UD(vex.L)
+64	legal	0078	vpsrld ymm2, ymm3, 255	C5ED72D3FF	C5ED72	#UD(vex.L)
+16	legal	0090	psrld mm3, 255	0F72D3FF	0F72D3FF	psrld        mm3,-1 ;' '
+32	legal	0090	psrld mm3, 255	0F72D3FF	0F72D3FF	psrld        mm3,-1 ;' '
+64	legal	0090	psrld mm3, 255	0F72D3FF	0F72D3FF	psrld        mm3,-1 ;' '
+16	legal	00A8	psrld mm3, qword ptr [ebx + esi*4 - 32]	0FD25CB3E0	0FD25CB3	psrld        mm3,[si][-04D]
+32	legal	00A8	psrld mm3, qword ptr [ebx + esi*4 - 32]	0FD25CB3E0	0FD25CB3E0	psrld        mm3,[ebx][esi]*4[-020]
+64	legal	00A8	psrld mm3, qword ptr [ebx + esi*4 - 32]	0FD25CB3E0	0FD25CB3E0	psrld        mm3,[rbx][rsi]*4[-020]
+16	legal	0000	psrld xmm3, xmm2	660FD2DA	660FD2DA	psrld        xmm3,xmm2
+32	legal	0000	psrld xmm3, xmm2	660FD2DA	660FD2DA	psrld        xmm3,xmm2
+64	legal	0000	psrld xmm3, xmm2	660FD2DA	660FD2DA	psrld        xmm3,xmm2
+16	legal	0018	vpsrld xmm2, xmm3, xmm1	C5E1D2D1	C5	#UD(mod)
+32	legal	0018	vpsrld xmm2, xmm3, xmm1	C5E1D2D1	C5E1D2D1	vpsrld       xmm2,xmm3,xmm1
+64	legal	0018	vpsrld xmm2, xmm3, xmm1	C5E1D2D1	C5E1D2D1	vpsrld       xmm2,xmm3,xmm1
+16	legal	0030	vpsrld xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D254B3E0	C5	#UD(mod)
+32	legal	0030	vpsrld xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D254B3E0	C5E1D254B3E0	vpsrld       xmm2,xmm3,[ebx][esi]*4[-020]
+64	legal	0030	vpsrld xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D254B3E0	C5E1D254B3E0	vpsrld       xmm2,xmm3,[rbx][rsi]*4[-020]
+16	legal	0048	vpsrld ymm2, ymm3, xmm1	C5E5D2D1	C5	#UD(mod)
+32	legal	0048	vpsrld ymm2, ymm3, xmm1	C5E5D2D1	C5E5D2	#UD(vex.L)
+64	legal	0048	vpsrld ymm2, ymm3, xmm1	C5E5D2D1	C5E5D2	#UD(vex.L)
+16	long	0060	vpsrld xmm15, xmm8, 0	C4C10172D000	C4	#UD(mod)
+32	long	0060	vpsrld xmm15, xmm8, 0	C4C10172D000	C4C10172D000	vpsrld       xmm15,xmm8,0
+64	long	0060	vpsrld xmm15, xmm8, 0	C4C10172D000	C4C10172D000	vpsrld       xmm15,xmm8,0
+16	long	0078	vpsrld ymm15, ymm8, 127	C4C10572D07F	C4	#UD(mod)
+32	long	0078	vpsrld ymm15, ymm8, 127	C4C10572D07F	C4C10572	#UD(vex.L)
+64	long	0078	vpsrld ymm15, ymm8, 127	C4C10572D07F	C4C10572	#UD(vex.L)
+16	long	0090	vpsrld xmm15, xmm8, xmmword ptr [rip + 8]	C539D23D08000000	C539	lds          di,[bx][di]
+32	long	0090	vpsrld xmm15, xmm8, xmmword ptr [rip + 8]	C539D23D08000000	C539	lds          edi,[ecx]
+64	long	0090	vpsrld xmm15, xmm8, xmmword ptr [rip + 8]	C539D23D08000000	C539D23D08000000	vpsrld       xmm15,xmm8,[0000000A0]
+16	long	00A8	psrld xmm15, xmmword ptr [rip - 128]	66440FD23D80FFFFFF	6644	inc          esp
+32	long	00A8	psrld xmm15, xmmword ptr [rip - 128]	66440FD23D80FFFFFF	6644	inc          sp
+64	long	00A8	psrld xmm15, xmmword ptr [rip - 128]	66440FD23D80FFFFFF	66440FD23D80FFFFFF	psrld        xmm15,[000000031]
+16	legal	0000	psrad xmm3, 128	660F72E380	660F72E380	psrad        xmm3,080 ;'Ç'
+32	legal	0000	psrad xmm3, 128	660F72E380	660F72E380	psrad        xmm3,080 ;'Ç'
+64	legal	0000	psrad xmm3, 128	660F72E380	660F72E380	psrad        xmm3,080 ;'Ç'
+16	legal	0018	psrad xmm3, 1	660F72E301	660F72E301	psrad        xmm3,1
+32	legal	0018	psrad xmm3, 1	660F72E301	660F72E301	psrad        xmm3,1
+64	legal	0018	psrad xmm3, 1	660F72E301	660F72E301	psrad        xmm3,1
+16	legal	0030	vpsrad xmm2, xmm3, 255	C5E972E3FF	C5	#UD(mod)
+32	legal	0030	vpsrad xmm2, xmm3, 255	C5E972E3FF	C5E972E3FF	vpsrad       xmm2,xmm3,-1 ;' '
+64	legal	0030	vpsrad xmm2, xmm3, 255	C5E972E3FF	C5E972E3FF	vpsrad       xmm2,xmm3,-1 ;' '
+16	legal	0048	vpsrad ymm2, ymm3, 255	C5ED72E3FF	C5	#UD(mod)
+32	legal	0048	vpsrad ymm2, ymm3, 255	C5ED72E3FF	C5ED72	#UD(vex.L)
+64	legal	0048	vpsrad ymm2, ymm3, 255	C5ED72E3FF	C5ED72	#UD(vex.L)
+16	legal	0060	psrad mm3, 255	0F72E3FF	0F72E3FF	psrad        mm3,-1 ;' '
+32	legal	0060	psrad mm3, 255	0F72E3FF	0F72E3FF	psrad        mm3,-1 ;' '
+64	legal	0060	psrad mm3, 255	0F72E3FF	0F72E3FF	psrad        mm3,-1 ;' '
+16	legal	0078	psrad mm3, qword ptr [ebx + esi*4 - 32]	0FE25CB3E0	0FE25CB3	psrad        mm3,[si][-04D]
+32	legal	0078	psrad mm3, qword ptr [ebx + esi*4 - 32]	0FE25CB3E0	0FE25CB3E0	psrad        mm3,[ebx][esi]*4[-020]
+64	legal	0078	psrad mm3, qword ptr [ebx + esi*4 - 32]	0FE25CB3E0	0FE25CB3E0	psrad        mm3,[rbx][rsi]*4[-020]
+16	legal	0090	psrad xmm3, xmm2	660FE2DA	660FE2DA	psrad        xmm3,xmm2
+32	legal	0090	psrad xmm3, xmm2	660FE2DA	660FE2DA	psrad        xmm3,xmm2
+64	legal	0090	psrad xmm3, xmm2	660FE2DA	660FE2DA	psrad        xmm3,xmm2
+16	legal	00A8	vpsrad xmm2, xmm3, xmm1	C5E1E2D1	C5	#UD(mod)
+32	legal	00A8	vpsrad xmm2, xmm3, xmm1	C5E1E2D1	C5E1E2D1	vpsrad       xmm2,xmm3,xmm1
+64	legal	00A8	vpsrad xmm2, xmm3, xmm1	C5E1E2D1	C5E1E2D1	vpsrad       xmm2,xmm3,xmm1
+16	legal	0000	vpsrad xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1E254B3E0	C5	#UD(mod)
+32	legal	0000	vpsrad xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1E254B3E0	C5E1E254B3E0	vpsrad       xmm2,xmm3,[ebx][esi]*4[-020]
+64	legal	0000	vpsrad xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1E254B3E0	C5E1E254B3E0	vpsrad       xmm2,xmm3,[rbx][rsi]*4[-020]
+16	legal	0018	vpsrad ymm2, ymm3, xmm1	C5E5E2D1	C5	#UD(mod)
+32	legal	0018	vpsrad ymm2, ymm3, xmm1	C5E5E2D1	C5E5E2	#UD(vex.L)
+64	legal	0018	vpsrad ymm2, ymm3, xmm1	C5E5E2D1	C5E5E2	#UD(vex.L)
+16	long	0030	vpsrad xmm15, xmm8, 0	C4C10172E000	C4	#UD(mod)
+32	long	0030	vpsrad xmm15, xmm8, 0	C4C10172E000	C4C10172E000	vpsrad       xmm15,xmm8,0
+64	long	0030	vpsrad xmm15, xmm8, 0	C4C10172E000	C4C10172E000	vpsrad       xmm15,xmm8,0
+16	long	0048	vpsrad ymm15, ymm8, 127	C4C10572E07F	C4	#UD(mod)
+32	long	0048	vpsrad ymm15, ymm8, 127	C4C10572E07F	C4C10572	#UD(vex.L)
+64	long	0048	vpsrad ymm15, ymm8, 127	C4C10572E07F	C4C10572	#UD(vex.L)
+16	long	0060	vpsrad xmm15, xmm8, xmmword ptr [rip + 8]	C539E23D08000000	C539	lds          di,[bx][di]
+32	long	0060	vpsrad xmm15, xmm8, xmmword ptr [rip + 8]	C539E23D08000000	C539	lds          edi,[ecx]
+64	long	0060	vpsrad xmm15, xmm8, xmmword ptr [rip + 8]	C539E23D08000000	C539E23D08000000	vpsrad       xmm15,xmm8,[000000070]
+16	long	0078	psrad xmm15, xmmword ptr [rip - 128]	66440FE23D80FFFFFF	6644	inc          esp
+32	long	0078	psrad xmm15, xmmword ptr [rip - 128]	66440FE23D80FFFFFF	6644	inc          sp
+64	long	0078	psrad xmm15, xmmword ptr [rip - 128]	66440FE23D80FFFFFF	66440FE23D80FFFFFF	psrad        xmm15,[1]
+16	legal	0090	pslld xmm3, 128	660F72F380	660F72F380	pslld        xmm3,080 ;'Ç'
+32	legal	0090	pslld xmm3, 128	660F72F380	660F72F380	pslld        xmm3,080 ;'Ç'
+64	legal	0090	pslld xmm3, 128	660F72F380	660F72F380	pslld        xmm3,080 ;'Ç'
+16	legal	00A8	pslld xmm3, 1	660F72F301	660F72F301	pslld        xmm3,1
+32	legal	00A8	pslld xmm3, 1	660F72F301	660F72F301	pslld        xmm3,1
+64	legal	00A8	pslld xmm3, 1	660F72F301	660F72F301	pslld        xmm3,1
+16	legal	0000	vpslld xmm2, xmm3, 255	C5E972F3FF	C5	#UD(mod)
+32	legal	0000	vpslld xmm2, xmm3, 255	C5E972F3FF	C5E972F3FF	vpslld       xmm2,xmm3,-1 ;' '
+64	legal	0000	vpslld xmm2, xmm3, 255	C5E972F3FF	C5E972F3FF	vpslld       xmm2,xmm3,-1 ;' '
+16	legal	0018	vpslld ymm2, ymm3, 255	C5ED72F3FF	C5	#UD(mod)
+32	legal	0018	vpslld ymm2, ymm3, 255	C5ED72F3FF	C5ED72	#UD(vex.L)
+64	legal	0018	vpslld ymm2, ymm3, 255	C5ED72F3FF	C5ED72	#UD(vex.L)
+16	legal	0030	pslld mm3, 255	0F72F3FF	0F72F3FF	pslld        mm3,-1 ;' '
+32	legal	0030	pslld mm3, 255	0F72F3FF	0F72F3FF	pslld        mm3,-1 ;' '
+64	legal	0030	pslld mm3, 255	0F72F3FF	0F72F3FF	pslld        mm3,-1 ;' '
+16	legal	0048	pslld mm3, qword ptr [ebx + esi*4 - 32]	0FF25CB3E0	0FF25CB3	pslld        mm3,[si][-04D]
+32	legal	0048	pslld mm3, qword ptr [ebx + esi*4 - 32]	0FF25CB3E0	0FF25CB3E0	pslld        mm3,[ebx][esi]*4[-020]
+64	legal	0048	pslld mm3, qword ptr [ebx + esi*4 - 32]	0FF25CB3E0	0FF25CB3E0	pslld        mm3,[rbx][rsi]*4[-020]
+16	legal	0060	pslld xmm3, xmm2	660FF2DA	660FF2DA	pslld        xmm3,xmm2
+32	legal	0060	pslld xmm3, xmm2	660FF2DA	660FF2DA	pslld        xmm3,xmm2
+64	legal	0060	pslld xmm3, xmm2	660FF2DA	660FF2DA	pslld        xmm3,xmm2
+16	legal	0078	vpslld xmm2, xmm3, xmm1	C5E1F2D1	C5	#UD(mod)
+32	legal	0078	vpslld xmm2, xmm3, xmm1	C5E1F2D1	C5E1F2D1	vpslld       xmm2,xmm3,xmm1
+64	legal	0078	vpslld xmm2, xmm3, xmm1	C5E1F2D1	C5E1F2D1	vpslld       xmm2,xmm3,xmm1
+16	legal	0090	vpslld xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F254B3E0	C5	#UD(mod)
+32	legal	0090	vpslld xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F254B3E0	C5E1F254B3E0	vpslld       xmm2,xmm3,[ebx][esi]*4[-020]
+64	legal	0090	vpslld xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F254B3E0	C5E1F254B3E0	vpslld       xmm2,xmm3,[rbx][rsi]*4[-020]
+16	legal	00A8	vpslld ymm2, ymm3, xmm1	C5E5F2D1	C5	#UD(mod)
+32	legal	00A8	vpslld ymm2, ymm3, xmm1	C5E5F2D1	C5E5F2	#UD(vex.L)
+64	legal	00A8	vpslld ymm2, ymm3, xmm1	C5E5F2D1	C5E5F2	#UD(vex.L)
+16	long	0000	vpslld xmm15, xmm8, 0	C4C10172F000	C4	#UD(mod)
+32	long	0000	vpslld xmm15, xmm8, 0	C4C10172F000	C4C10172F000	vpslld       xmm15,xmm8,0
+64	long	0000	vpslld xmm15, xmm8, 0	C4C10172F000	C4C10172F000	vpslld       xmm15,xmm8,0
+16	long	0018	vpslld ymm15, ymm8, 127	C4C10572F07F	C4	#UD(mod)
+32	long	0018	vpslld ymm15, ymm8, 127	C4C10572F07F	C4C10572	#UD(vex.L)
+64	long	0018	vpslld ymm15, ymm8, 127	C4C10572F07F	C4C10572	#UD(vex.L)
+16	long	0030	vpslld xmm15, xmm8, xmmword ptr [rip + 8]	C539F23D08000000	C539	lds          di,[bx][di]
+32	long	0030	vpslld xmm15, xmm8, xmmword ptr [rip + 8]	C539F23D08000000	C539	lds          edi,[ecx]
+64	long	0030	vpslld xmm15, xmm8, xmmword ptr [rip + 8]	C539F23D08000000	C539F23D08000000	vpslld       xmm15,xmm8,[000000040]
+16	long	0048	pslld xmm15, xmmword ptr [rip - 128]	66440FF23D80FFFFFF	6644	inc          esp
+32	long	0048	pslld xmm15, xmmword ptr [rip - 128]	66440FF23D80FFFFFF	6644	inc          sp
+64	long	0048	pslld xmm15, xmmword ptr [rip - 128]	66440FF23D80FFFFFF	66440FF23D80FFFFFF	pslld        xmm15,[-00000002F]
+16	legal	0060	psrlq xmm3, 128	660F73D380	660F73D380	psrlq        xmm3,080 ;'Ç'
+32	legal	0060	psrlq xmm3, 128	660F73D380	660F73D380	psrlq        xmm3,080 ;'Ç'
+64	legal	0060	psrlq xmm3, 128	660F73D380	660F73D380	psrlq        xmm3,080 ;'Ç'
+16	legal	0078	psrlq xmm3, 1	660F73D301	660F73D301	psrlq        xmm3,1
+32	legal	0078	psrlq xmm3, 1	660F73D301	660F73D301	psrlq        xmm3,1
+64	legal	0078	psrlq xmm3, 1	660F73D301	660F73D301	psrlq        xmm3,1
+16	legal	0090	vpsrlq xmm2, xmm3, 255	C5E973D3FF	C5	#UD(mod)
+32	legal	0090	vpsrlq xmm2, xmm3, 255	C5E973D3FF	C5E973D3FF	vpsrlq       xmm2,xmm3,-1 ;' '
+64	legal	0090	vpsrlq xmm2, xmm3, 255	C5E973D3FF	C5E973D3FF	vpsrlq       xmm2,xmm3,-1 ;' '
+16	legal	00A8	vpsrlq ymm2, ymm3, 255	C5ED73D3FF	C5	#UD(mod)
+32	legal	00A8	vpsrlq ymm2, ymm3, 255	C5ED73D3FF	C5ED73	#UD(vex.L)
+64	legal	00A8	vpsrlq ymm2, ymm3, 255	C5ED73D3FF	C5ED73	#UD(vex.L)
+16	legal	0000	psrlq mm3, 255	0F73D3FF	0F73D3FF	psrlq        mm3,-1 ;' '
+32	legal	0000	psrlq mm3, 255	0F73D3FF	0F73D3FF	psrlq        mm3,-1 ;' '
+64	legal	0000	psrlq mm3, 255	0F73D3FF	0F73D3FF	psrlq        mm3,-1 ;' '
+16	legal	0018	psrlq mm3, qword ptr [ebx + esi*4 - 32]	0FD35CB3E0	0FD35CB3	psrlq        mm3,[si][-04D]
+32	legal	0018	psrlq mm3, qword ptr [ebx + esi*4 - 32]	0FD35CB3E0	0FD35CB3E0	psrlq        mm3,[ebx][esi]*4[-020]
+64	legal	0018	psrlq mm3, qword ptr [ebx + esi*4 - 32]	0FD35CB3E0	0FD35CB3E0	psrlq        mm3,[rbx][rsi]*4[-020]
+16	legal	0030	psrlq xmm3, xmm2	660FD3DA	660FD3DA	psrlq        xmm3,xmm2
+32	legal	0030	psrlq xmm3, xmm2	660FD3DA	660FD3DA	psrlq        xmm3,xmm2
+64	legal	0030	psrlq xmm3, xmm2	660FD3DA	660FD3DA	psrlq        xmm3,xmm2
+16	legal	0048	vpsrlq xmm2, xmm3, xmm1	C5E1D3D1	C5	#UD(mod)
+32	legal	0048	vpsrlq xmm2, xmm3, xmm1	C5E1D3D1	C5E1D3D1	vpsrlq       xmm2,xmm3,xmm1
+64	legal	0048	vpsrlq xmm2, xmm3, xmm1	C5E1D3D1	C5E1D3D1	vpsrlq       xmm2,xmm3,xmm1
+16	legal	0060	vpsrlq xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D354B3E0	C5	#UD(mod)
+32	legal	0060	vpsrlq xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D354B3E0	C5E1D354B3E0	vpsrlq       xmm2,xmm3,[ebx][esi]*4[-020]
+64	legal	0060	vpsrlq xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1D354B3E0	C5E1D354B3E0	vpsrlq       xmm2,xmm3,[rbx][rsi]*4[-020]
+16	legal	0078	vpsrlq ymm2, ymm3, xmm1	C5E5D3D1	C5	#UD(mod)
+32	legal	0078	vpsrlq ymm2, ymm3, xmm1	C5E5D3D1	C5E5D3	#UD(vex.L)
+64	legal	0078	vpsrlq ymm2, ymm3, xmm1	C5E5D3D1	C5E5D3	#UD(vex.L)
+16	long	0090	vpsrlq xmm15, xmm8, 0	C4C10173D000	C4	#UD(mod)
+32	long	0090	vpsrlq xmm15, xmm8, 0	C4C10173D000	C4C10173D000	vpsrlq       xmm15,xmm8,0
+64	long	0090	vpsrlq xmm15, xmm8, 0	C4C10173D000	C4C10173D000	vpsrlq       xmm15,xmm8,0
+16	long	00A8	vpsrlq ymm15, ymm8, 127	C4C10573D07F	C4	#UD(mod)
+32	long	00A8	vpsrlq ymm15, ymm8, 127	C4C10573D07F	C4C10573	#UD(vex.L)
+64	long	00A8	vpsrlq ymm15, ymm8, 127	C4C10573D07F	C4C10573	#UD(vex.L)
+16	long	0000	vpsrlq xmm15, xmm8, xmmword ptr [rip + 8]	C539D33D08000000	C539	lds          di,[bx][di]
+32	long	0000	vpsrlq xmm15, xmm8, xmmword ptr [rip + 8]	C539D33D08000000	C539	lds          edi,[ecx]
+64	long	0000	vpsrlq xmm15, xmm8, xmmword ptr [rip + 8]	C539D33D08000000	C539D33D08000000	vpsrlq       xmm15,xmm8,[000000010]
+16	long	0018	psrlq xmm15, xmmword ptr [rip - 128]	66440FD33D80FFFFFF	6644	inc          esp
+32	long	0018	psrlq xmm15, xmmword ptr [rip - 128]	66440FD33D80FFFFFF	6644	inc          sp
+64	long	0018	psrlq xmm15, xmmword ptr [rip - 128]	66440FD33D80FFFFFF	66440FD33D80FFFFFF	psrlq        xmm15,[-00000005F]
+16	legal	0030	psllq xmm3, 128	660F73F380	660F73F380	psllq        xmm3,080 ;'Ç'
+32	legal	0030	psllq xmm3, 128	660F73F380	660F73F380	psllq        xmm3,080 ;'Ç'
+64	legal	0030	psllq xmm3, 128	660F73F380	660F73F380	psllq        xmm3,080 ;'Ç'
+16	legal	0048	psllq xmm3, 1	660F73F301	660F73F301	psllq        xmm3,1
+32	legal	0048	psllq xmm3, 1	660F73F301	660F73F301	psllq        xmm3,1
+64	legal	0048	psllq xmm3, 1	660F73F301	660F73F301	psllq        xmm3,1
+16	legal	0060	vpsllq xmm2, xmm3, 255	C5E973F3FF	C5	#UD(mod)
+32	legal	0060	vpsllq xmm2, xmm3, 255	C5E973F3FF	C5E973F3FF	vpsllq       xmm2,xmm3,-1 ;' '
+64	legal	0060	vpsllq xmm2, xmm3, 255	C5E973F3FF	C5E973F3FF	vpsllq       xmm2,xmm3,-1 ;' '
+16	legal	0078	vpsllq ymm2, ymm3, 255	C5ED73F3FF	C5	#UD(mod)
+32	legal	0078	vpsllq ymm2, ymm3, 255	C5ED73F3FF	C5ED73	#UD(vex.L)
+64	legal	0078	vpsllq ymm2, ymm3, 255	C5ED73F3FF	C5ED73	#UD(vex.L)
+16	legal	0090	psllq mm3, 255	0F73F3FF	0F73F3FF	psllq        mm3,-1 ;' '
+32	legal	0090	psllq mm3, 255	0F73F3FF	0F73F3FF	psllq        mm3,-1 ;' '
+64	legal	0090	psllq mm3, 255	0F73F3FF	0F73F3FF	psllq        mm3,-1 ;' '
+16	legal	00A8	psllq mm3, qword ptr [ebx + esi*4 - 32]	0FF35CB3E0	0FF35CB3	psllq        mm3,[si][-04D]
+32	legal	00A8	psllq mm3, qword ptr [ebx + esi*4 - 32]	0FF35CB3E0	0FF35CB3E0	psllq        mm3,[ebx][esi]*4[-020]
+64	legal	00A8	psllq mm3, qword ptr [ebx + esi*4 - 32]	0FF35CB3E0	0FF35CB3E0	psllq        mm3,[rbx][rsi]*4[-020]
+16	legal	0000	psllq xmm3, xmm2	660FF3DA	660FF3DA	psllq        xmm3,xmm2
+32	legal	0000	psllq xmm3, xmm2	660FF3DA	660FF3DA	psllq        xmm3,xmm2
+64	legal	0000	psllq xmm3, xmm2	660FF3DA	660FF3DA	psllq        xmm3,xmm2
+16	legal	0018	vpsllq xmm2, xmm3, xmm1	C5E1F3D1	C5	#UD(mod)
+32	legal	0018	vpsllq xmm2, xmm3, xmm1	C5E1F3D1	C5E1F3D1	vpsllq       xmm2,xmm3,xmm1
+64	legal	0018	vpsllq xmm2, xmm3, xmm1	C5E1F3D1	C5E1F3D1	vpsllq       xmm2,xmm3,xmm1
+16	legal	0030	vpsllq xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F354B3E0	C5	#UD(mod)
+32	legal	0030	vpsllq xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F354B3E0	C5E1F354B3E0	vpsllq       xmm2,xmm3,[ebx][esi]*4[-020]
+64	legal	0030	vpsllq xmm2, xmm3, xmmword ptr [ebx + esi*4 - 32]	C5E1F354B3E0	C5E1F354B3E0	vpsllq       xmm2,xmm3,[rbx][rsi]*4[-020]
+16	legal	0048	vpsllq ymm2, ymm3, xmm1	C5E5F3D1	C5	#UD(mod)
+32	legal	0048	vpsllq ymm2, ymm3, xmm1	C5E5F3D1	C5E5F3	#UD(vex.L)
+64	legal	0048	vpsllq ymm2, ymm3, xmm1	C5E5F3D1	C5E5F3	#UD(vex.L)
+16	long	0060	vpsllq xmm15, xmm8, 0	C4C10173F000	C4	#UD(mod)
+32	long	0060	vpsllq xmm15, xmm8, 0	C4C10173F000	C4C10173F000	vpsllq       xmm15,xmm8,0
+64	long	0060	vpsllq xmm15, xmm8, 0	C4C10173F000	C4C10173F000	vpsllq       xmm15,xmm8,0
+16	long	0078	vpsllq ymm15, ymm8, 127	C4C10573F07F	C4	#UD(mod)
+32	long	0078	vpsllq ymm15, ymm8, 127	C4C10573F07F	C4C10573	#UD(vex.L)
+64	long	0078	vpsllq ymm15, ymm8, 127	C4C10573F07F	C4C10573	#UD(vex.L)
+16	long	0090	vpsllq xmm15, xmm8, xmmword ptr [rip + 8]	C539F33D08000000	C539	lds          di,[bx][di]
+32	long	0090	vpsllq xmm15, xmm8, xmmword ptr [rip + 8]	C539F33D08000000	C539	lds          edi,[ecx]
+64	long	0090	vpsllq xmm15, xmm8, xmmword ptr [rip + 8]	C539F33D08000000	C539F33D08000000	vpsllq       xmm15,xmm8,[0000000A0]
+16	long	00A8	psllq xmm15, xmmword ptr [rip - 128]	66440FF33D80FFFFFF	6644	inc          esp
+32	long	00A8	psllq xmm15, xmmword ptr [rip - 128]	66440FF33D80FFFFFF	6644	inc          sp
+64	long	00A8	psllq xmm15, xmmword ptr [rip - 128]	66440FF33D80FFFFFF	66440FF33D80FFFFFF	psllq        xmm15,[000000031]
+16	legal	0000	psrldq xmm3, 128	660F73DB80	660F73DB80	psrldq       xmm3,080 ;'Ç'
+32	legal	0000	psrldq xmm3, 128	660F73DB80	660F73DB80	psrldq       xmm3,080 ;'Ç'
+64	legal	0000	psrldq xmm3, 128	660F73DB80	660F73DB80	psrldq       xmm3,080 ;'Ç'
+16	legal	0018	psrldq xmm3, 1	660F73DB01	660F73DB01	psrldq       xmm3,1
+32	legal	0018	psrldq xmm3, 1	660F73DB01	660F73DB01	psrldq       xmm3,1
+64	legal	0018	psrldq xmm3, 1	660F73DB01	660F73DB01	psrldq       xmm3,1
+16	legal	0030	vpsrldq xmm2, xmm3, 255	C5E973DBFF	C5	#UD(mod)
+32	legal	0030	vpsrldq xmm2, xmm3, 255	C5E973DBFF	C5E973DBFF	vpsrldq      xmm2,xmm3,-1 ;' '
+64	legal	0030	vpsrldq xmm2, xmm3, 255	C5E973DBFF	C5E973DBFF	vpsrldq      xmm2,xmm3,-1 ;' '
+16	legal	0048	vpsrldq ymm2, ymm3, 255	C5ED73DBFF	C5	#UD(mod)
+32	legal	0048	vpsrldq ymm2, ymm3, 255	C5ED73DBFF	C5ED73	#UD(vex.L)
+64	legal	0048	vpsrldq ymm2, ymm3, 255	C5ED73DBFF	C5ED73	#UD(vex.L)
+16	long	0060	vpsrldq xmm15, xmm8, 0	C4C10173D800	C4	#UD(mod)
+32	long	0060	vpsrldq xmm15, xmm8, 0	C4C10173D800	C4C10173D800	vpsrldq      xmm15,xmm8,0
+64	long	0060	vpsrldq xmm15, xmm8, 0	C4C10173D800	C4C10173D800	vpsrldq      xmm15,xmm8,0
+16	long	0078	vpsrldq ymm15, ymm8, 127	C4C10573D87F	C4	#UD(mod)
+32	long	0078	vpsrldq ymm15, ymm8, 127	C4C10573D87F	C4C10573	#UD(vex.L)
+64	long	0078	vpsrldq ymm15, ymm8, 127	C4C10573D87F	C4C10573	#UD(vex.L)
+16	legal	0090	pslldq xmm3, 128	660F73FB80	660F73FB80	pslldq       xmm3,080 ;'Ç'
+32	legal	0090	pslldq xmm3, 128	660F73FB80	660F73FB80	pslldq       xmm3,080 ;'Ç'
+64	legal	0090	pslldq xmm3, 128	660F73FB80	660F73FB80	pslldq       xmm3,080 ;'Ç'
+16	legal	00A8	pslldq xmm3, 1	660F73FB01	660F73FB01	pslldq       xmm3,1
+32	legal	00A8	pslldq xmm3, 1	660F73FB01	660F73FB01	pslldq       xmm3,1
+64	legal	00A8	pslldq xmm3, 1	660F73FB01	660F73FB01	pslldq       xmm3,1
+16	legal	0000	vpslldq xmm2, xmm3, 255	C5E973FBFF	C5	#UD(mod)
+32	legal	0000	vpslldq xmm2, xmm3, 255	C5E973FBFF	C5E973FBFF	vpslldq      xmm2,xmm3,-1 ;' '
+64	legal	0000	vpslldq xmm2, xmm3, 255	C5E973FBFF	C5E973FBFF	vpslldq      xmm2,xmm3,-1 ;' '
+16	legal	0018	vpslldq ymm2, ymm3, 255	C5ED73FBFF	C5	#UD(mod)
+32	legal	0018	vpslldq ymm2, ymm3, 255	C5ED73FBFF	C5ED73	#UD(vex.L)
+64	legal	0018	vpslldq ymm2, ymm3, 255	C5ED73FBFF	C5ED73	#UD(vex.L)
+16	long	0030	vpslldq xmm15, xmm8, 0	C4C10173F800	C4	#UD(mod)
+32	long	0030	vpslldq xmm15, xmm8, 0	C4C10173F800	C4C10173F800	vpslldq      xmm15,xmm8,0
+64	long	0030	vpslldq xmm15, xmm8, 0	C4C10173F800	C4C10173F800	vpslldq      xmm15,xmm8,0
+16	long	0048	vpslldq ymm15, ymm8, 127	C4C10573F87F	C4	#UD(mod)
+32	long	0048	vpslldq ymm15, ymm8, 127	C4C10573F87F	C4C10573	#UD(vex.L)
+64	long	0048	vpslldq ymm15, ymm8, 127	C4C10573F87F	C4C10573	#UD(vex.L)
+16	control	0060	wrong pp in C5E871D380	C5E871D380	C5	#UD(mod)
+32	control	0060	wrong pp in C5E871D380	C5E871D380	C5E871	#UD
+64	control	0060	wrong pp in C5E871D380	C5E871D380	C5E871	#UD
+16	control	0078	wrong pp in C5EA71D380	C5EA71D380	C5	#UD(mod)
+32	control	0078	wrong pp in C5EA71D380	C5EA71D380	C5EA71	#UD
+64	control	0078	wrong pp in C5EA71D380	C5EA71D380	C5EA71	#UD
+16	control	0090	wrong pp in C5EB71D380	C5EB71D380	C5	#UD(mod)
+32	control	0090	wrong pp in C5EB71D380	C5EB71D380	C5EB71	#UD
+64	control	0090	wrong pp in C5EB71D380	C5EB71D380	C5EB71	#UD
+16	control	00A8	memory MOD in C5E97154B3E0FF	C5E97154B3E0FF	C5	#UD(mod)
+32	control	00A8	memory MOD in C5E97154B3E0FF	C5E97154B3E0FF	C5E97154	#UD
+64	control	00A8	memory MOD in C5E97154B3E0FF	C5E97154B3E0FF	C5E97154	#UD
+16	control	0000	memory MOD in 660F7154B3E0FF	660F7154B3E0FF	660F71	#UD
+32	control	0000	memory MOD in 660F7154B3E0FF	660F7154B3E0FF	660F71	#UD
+64	control	0000	memory MOD in 660F7154B3E0FF	660F7154B3E0FF	660F71	#UD
+16	control	0018	memory MOD in 0F7154B3E0FF	0F7154B3E0FF	0F71	#UD
+32	control	0018	memory MOD in 0F7154B3E0FF	0F7154B3E0FF	0F71	#UD
+64	control	0018	memory MOD in 0F7154B3E0FF	0F7154B3E0FF	0F71	#UD
+16	control	0030	memory MOD in C4E1E97154B3E0FF	C4E1E97154B3E0FF	C4	#UD(mod)
+32	control	0030	memory MOD in C4E1E97154B3E0FF	C4E1E97154B3E0FF	C4E1E97154	#UD
+64	control	0030	memory MOD in C4E1E97154B3E0FF	C4E1E97154B3E0FF	C4E1E97154	#UD
+16	control	0048	wrong pp in C5E871E380	C5E871E380	C5	#UD(mod)
+32	control	0048	wrong pp in C5E871E380	C5E871E380	C5E871	#UD
+64	control	0048	wrong pp in C5E871E380	C5E871E380	C5E871	#UD
+16	control	0060	wrong pp in C5EA71E380	C5EA71E380	C5	#UD(mod)
+32	control	0060	wrong pp in C5EA71E380	C5EA71E380	C5EA71	#UD
+64	control	0060	wrong pp in C5EA71E380	C5EA71E380	C5EA71	#UD
+16	control	0078	wrong pp in C5EB71E380	C5EB71E380	C5	#UD(mod)
+32	control	0078	wrong pp in C5EB71E380	C5EB71E380	C5EB71	#UD
+64	control	0078	wrong pp in C5EB71E380	C5EB71E380	C5EB71	#UD
+16	control	0090	memory MOD in C5E97164B3E0FF	C5E97164B3E0FF	C5	#UD(mod)
+32	control	0090	memory MOD in C5E97164B3E0FF	C5E97164B3E0FF	C5E97164	#UD
+64	control	0090	memory MOD in C5E97164B3E0FF	C5E97164B3E0FF	C5E97164	#UD
+16	control	00A8	memory MOD in 660F7164B3E0FF	660F7164B3E0FF	660F71	#UD
+32	control	00A8	memory MOD in 660F7164B3E0FF	660F7164B3E0FF	660F71	#UD
+64	control	00A8	memory MOD in 660F7164B3E0FF	660F7164B3E0FF	660F71	#UD
+16	control	0000	memory MOD in 0F7164B3E0FF	0F7164B3E0FF	0F71	#UD
+32	control	0000	memory MOD in 0F7164B3E0FF	0F7164B3E0FF	0F71	#UD
+64	control	0000	memory MOD in 0F7164B3E0FF	0F7164B3E0FF	0F71	#UD
+16	control	0018	memory MOD in C4E1E97164B3E0FF	C4E1E97164B3E0FF	C4	#UD(mod)
+32	control	0018	memory MOD in C4E1E97164B3E0FF	C4E1E97164B3E0FF	C4E1E97164	#UD
+64	control	0018	memory MOD in C4E1E97164B3E0FF	C4E1E97164B3E0FF	C4E1E97164	#UD
+16	control	0030	wrong pp in C5E871F380	C5E871F380	C5	#UD(mod)
+32	control	0030	wrong pp in C5E871F380	C5E871F380	C5E871	#UD
+64	control	0030	wrong pp in C5E871F380	C5E871F380	C5E871	#UD
+16	control	0048	wrong pp in C5EA71F380	C5EA71F380	C5	#UD(mod)
+32	control	0048	wrong pp in C5EA71F380	C5EA71F380	C5EA71	#UD
+64	control	0048	wrong pp in C5EA71F380	C5EA71F380	C5EA71	#UD
+16	control	0060	wrong pp in C5EB71F380	C5EB71F380	C5	#UD(mod)
+32	control	0060	wrong pp in C5EB71F380	C5EB71F380	C5EB71	#UD
+64	control	0060	wrong pp in C5EB71F380	C5EB71F380	C5EB71	#UD
+16	control	0078	memory MOD in C5E97174B3E0FF	C5E97174B3E0FF	C5	#UD(mod)
+32	control	0078	memory MOD in C5E97174B3E0FF	C5E97174B3E0FF	C5E97174	#UD
+64	control	0078	memory MOD in C5E97174B3E0FF	C5E97174B3E0FF	C5E97174	#UD
+16	control	0090	memory MOD in 660F7174B3E0FF	660F7174B3E0FF	660F71	#UD
+32	control	0090	memory MOD in 660F7174B3E0FF	660F7174B3E0FF	660F71	#UD
+64	control	0090	memory MOD in 660F7174B3E0FF	660F7174B3E0FF	660F71	#UD
+16	control	00A8	memory MOD in 0F7174B3E0FF	0F7174B3E0FF	0F71	#UD
+32	control	00A8	memory MOD in 0F7174B3E0FF	0F7174B3E0FF	0F71	#UD
+64	control	00A8	memory MOD in 0F7174B3E0FF	0F7174B3E0FF	0F71	#UD
+16	control	0000	memory MOD in C4E1E97174B3E0FF	C4E1E97174B3E0FF	C4	#UD(mod)
+32	control	0000	memory MOD in C4E1E97174B3E0FF	C4E1E97174B3E0FF	C4E1E97174	#UD
+64	control	0000	memory MOD in C4E1E97174B3E0FF	C4E1E97174B3E0FF	C4E1E97174	#UD
+16	control	0018	wrong pp in C5E872D380	C5E872D380	C5	#UD(mod)
+32	control	0018	wrong pp in C5E872D380	C5E872D380	C5E872	#UD
+64	control	0018	wrong pp in C5E872D380	C5E872D380	C5E872	#UD
+16	control	0030	wrong pp in C5EA72D380	C5EA72D380	C5	#UD(mod)
+32	control	0030	wrong pp in C5EA72D380	C5EA72D380	C5EA72	#UD
+64	control	0030	wrong pp in C5EA72D380	C5EA72D380	C5EA72	#UD
+16	control	0048	wrong pp in C5EB72D380	C5EB72D380	C5	#UD(mod)
+32	control	0048	wrong pp in C5EB72D380	C5EB72D380	C5EB72	#UD
+64	control	0048	wrong pp in C5EB72D380	C5EB72D380	C5EB72	#UD
+16	control	0060	memory MOD in C5E97254B3E0FF	C5E97254B3E0FF	C5	#UD(mod)
+32	control	0060	memory MOD in C5E97254B3E0FF	C5E97254B3E0FF	C5E97254	#UD
+64	control	0060	memory MOD in C5E97254B3E0FF	C5E97254B3E0FF	C5E97254	#UD
+16	control	0078	memory MOD in 660F7254B3E0FF	660F7254B3E0FF	660F72	#UD
+32	control	0078	memory MOD in 660F7254B3E0FF	660F7254B3E0FF	660F72	#UD
+64	control	0078	memory MOD in 660F7254B3E0FF	660F7254B3E0FF	660F72	#UD
+16	control	0090	memory MOD in 0F7254B3E0FF	0F7254B3E0FF	0F72	#UD
+32	control	0090	memory MOD in 0F7254B3E0FF	0F7254B3E0FF	0F72	#UD
+64	control	0090	memory MOD in 0F7254B3E0FF	0F7254B3E0FF	0F72	#UD
+16	control	00A8	memory MOD in C4E1E97254B3E0FF	C4E1E97254B3E0FF	C4	#UD(mod)
+32	control	00A8	memory MOD in C4E1E97254B3E0FF	C4E1E97254B3E0FF	C4E1E97254	#UD
+64	control	00A8	memory MOD in C4E1E97254B3E0FF	C4E1E97254B3E0FF	C4E1E97254	#UD
+16	control	0000	wrong pp in C5E872E380	C5E872E380	C5	#UD(mod)
+32	control	0000	wrong pp in C5E872E380	C5E872E380	C5E872	#UD
+64	control	0000	wrong pp in C5E872E380	C5E872E380	C5E872	#UD
+16	control	0018	wrong pp in C5EA72E380	C5EA72E380	C5	#UD(mod)
+32	control	0018	wrong pp in C5EA72E380	C5EA72E380	C5EA72	#UD
+64	control	0018	wrong pp in C5EA72E380	C5EA72E380	C5EA72	#UD
+16	control	0030	wrong pp in C5EB72E380	C5EB72E380	C5	#UD(mod)
+32	control	0030	wrong pp in C5EB72E380	C5EB72E380	C5EB72	#UD
+64	control	0030	wrong pp in C5EB72E380	C5EB72E380	C5EB72	#UD
+16	control	0048	memory MOD in C5E97264B3E0FF	C5E97264B3E0FF	C5	#UD(mod)
+32	control	0048	memory MOD in C5E97264B3E0FF	C5E97264B3E0FF	C5E97264	#UD
+64	control	0048	memory MOD in C5E97264B3E0FF	C5E97264B3E0FF	C5E97264	#UD
+16	control	0060	memory MOD in 660F7264B3E0FF	660F7264B3E0FF	660F72	#UD
+32	control	0060	memory MOD in 660F7264B3E0FF	660F7264B3E0FF	660F72	#UD
+64	control	0060	memory MOD in 660F7264B3E0FF	660F7264B3E0FF	660F72	#UD
+16	control	0078	memory MOD in 0F7264B3E0FF	0F7264B3E0FF	0F72	#UD
+32	control	0078	memory MOD in 0F7264B3E0FF	0F7264B3E0FF	0F72	#UD
+64	control	0078	memory MOD in 0F7264B3E0FF	0F7264B3E0FF	0F72	#UD
+16	control	0090	memory MOD in C4E1E97264B3E0FF	C4E1E97264B3E0FF	C4	#UD(mod)
+32	control	0090	memory MOD in C4E1E97264B3E0FF	C4E1E97264B3E0FF	C4E1E97264	#UD
+64	control	0090	memory MOD in C4E1E97264B3E0FF	C4E1E97264B3E0FF	C4E1E97264	#UD
+16	control	00A8	wrong pp in C5E872F380	C5E872F380	C5	#UD(mod)
+32	control	00A8	wrong pp in C5E872F380	C5E872F380	C5E872	#UD
+64	control	00A8	wrong pp in C5E872F380	C5E872F380	C5E872	#UD
+16	control	0000	wrong pp in C5EA72F380	C5EA72F380	C5	#UD(mod)
+32	control	0000	wrong pp in C5EA72F380	C5EA72F380	C5EA72	#UD
+64	control	0000	wrong pp in C5EA72F380	C5EA72F380	C5EA72	#UD
+16	control	0018	wrong pp in C5EB72F380	C5EB72F380	C5	#UD(mod)
+32	control	0018	wrong pp in C5EB72F380	C5EB72F380	C5EB72	#UD
+64	control	0018	wrong pp in C5EB72F380	C5EB72F380	C5EB72	#UD
+16	control	0030	memory MOD in C5E97274B3E0FF	C5E97274B3E0FF	C5	#UD(mod)
+32	control	0030	memory MOD in C5E97274B3E0FF	C5E97274B3E0FF	C5E97274	#UD
+64	control	0030	memory MOD in C5E97274B3E0FF	C5E97274B3E0FF	C5E97274	#UD
+16	control	0048	memory MOD in 660F7274B3E0FF	660F7274B3E0FF	660F72	#UD
+32	control	0048	memory MOD in 660F7274B3E0FF	660F7274B3E0FF	660F72	#UD
+64	control	0048	memory MOD in 660F7274B3E0FF	660F7274B3E0FF	660F72	#UD
+16	control	0060	memory MOD in 0F7274B3E0FF	0F7274B3E0FF	0F72	#UD
+32	control	0060	memory MOD in 0F7274B3E0FF	0F7274B3E0FF	0F72	#UD
+64	control	0060	memory MOD in 0F7274B3E0FF	0F7274B3E0FF	0F72	#UD
+16	control	0078	memory MOD in C4E1E97274B3E0FF	C4E1E97274B3E0FF	C4	#UD(mod)
+32	control	0078	memory MOD in C4E1E97274B3E0FF	C4E1E97274B3E0FF	C4E1E97274	#UD
+64	control	0078	memory MOD in C4E1E97274B3E0FF	C4E1E97274B3E0FF	C4E1E97274	#UD
+16	control	0090	wrong pp in C5E873D380	C5E873D380	C5	#UD(mod)
+32	control	0090	wrong pp in C5E873D380	C5E873D380	C5E873	#UD
+64	control	0090	wrong pp in C5E873D380	C5E873D380	C5E873	#UD
+16	control	00A8	wrong pp in C5EA73D380	C5EA73D380	C5	#UD(mod)
+32	control	00A8	wrong pp in C5EA73D380	C5EA73D380	C5EA73	#UD
+64	control	00A8	wrong pp in C5EA73D380	C5EA73D380	C5EA73	#UD
+16	control	0000	wrong pp in C5EB73D380	C5EB73D380	C5	#UD(mod)
+32	control	0000	wrong pp in C5EB73D380	C5EB73D380	C5EB73	#UD
+64	control	0000	wrong pp in C5EB73D380	C5EB73D380	C5EB73	#UD
+16	control	0018	memory MOD in C5E97354B3E0FF	C5E97354B3E0FF	C5	#UD(mod)
+32	control	0018	memory MOD in C5E97354B3E0FF	C5E97354B3E0FF	C5E97354	#UD
+64	control	0018	memory MOD in C5E97354B3E0FF	C5E97354B3E0FF	C5E97354	#UD
+16	control	0030	memory MOD in 660F7354B3E0FF	660F7354B3E0FF	660F73	#UD
+32	control	0030	memory MOD in 660F7354B3E0FF	660F7354B3E0FF	660F73	#UD
+64	control	0030	memory MOD in 660F7354B3E0FF	660F7354B3E0FF	660F73	#UD
+16	control	0048	memory MOD in 0F7354B3E0FF	0F7354B3E0FF	0F73	#UD
+32	control	0048	memory MOD in 0F7354B3E0FF	0F7354B3E0FF	0F73	#UD
+64	control	0048	memory MOD in 0F7354B3E0FF	0F7354B3E0FF	0F73	#UD
+16	control	0060	memory MOD in C4E1E97354B3E0FF	C4E1E97354B3E0FF	C4	#UD(mod)
+32	control	0060	memory MOD in C4E1E97354B3E0FF	C4E1E97354B3E0FF	C4E1E97354	#UD
+64	control	0060	memory MOD in C4E1E97354B3E0FF	C4E1E97354B3E0FF	C4E1E97354	#UD
+16	control	0078	wrong pp in C5E873DB80	C5E873DB80	C5	#UD(mod)
+32	control	0078	wrong pp in C5E873DB80	C5E873DB80	C5E873	#UD
+64	control	0078	wrong pp in C5E873DB80	C5E873DB80	C5E873	#UD
+16	control	0090	wrong pp in C5EA73DB80	C5EA73DB80	C5	#UD(mod)
+32	control	0090	wrong pp in C5EA73DB80	C5EA73DB80	C5EA73	#UD
+64	control	0090	wrong pp in C5EA73DB80	C5EA73DB80	C5EA73	#UD
+16	control	00A8	wrong pp in C5EB73DB80	C5EB73DB80	C5	#UD(mod)
+32	control	00A8	wrong pp in C5EB73DB80	C5EB73DB80	C5EB73	#UD
+64	control	00A8	wrong pp in C5EB73DB80	C5EB73DB80	C5EB73	#UD
+16	control	0000	memory MOD in C5E9735CB3E0FF	C5E9735CB3E0FF	C5	#UD(mod)
+32	control	0000	memory MOD in C5E9735CB3E0FF	C5E9735CB3E0FF	C5E9735C	#UD
+64	control	0000	memory MOD in C5E9735CB3E0FF	C5E9735CB3E0FF	C5E9735C	#UD
+16	control	0018	memory MOD in 660F735CB3E0FF	660F735CB3E0FF	660F73	#UD
+32	control	0018	memory MOD in 660F735CB3E0FF	660F735CB3E0FF	660F73	#UD
+64	control	0018	memory MOD in 660F735CB3E0FF	660F735CB3E0FF	660F73	#UD
+16	control	0030	memory MOD in 0F735CB3E0FF	0F735CB3E0FF	0F73	#UD
+32	control	0030	memory MOD in 0F735CB3E0FF	0F735CB3E0FF	0F73	#UD
+64	control	0030	memory MOD in 0F735CB3E0FF	0F735CB3E0FF	0F73	#UD
+16	control	0048	memory MOD in C4E1E9735CB3E0FF	C4E1E9735CB3E0FF	C4	#UD(mod)
+32	control	0048	memory MOD in C4E1E9735CB3E0FF	C4E1E9735CB3E0FF	C4E1E9735C	#UD
+64	control	0048	memory MOD in C4E1E9735CB3E0FF	C4E1E9735CB3E0FF	C4E1E9735C	#UD
+16	control	0060	wrong pp in C5E873F380	C5E873F380	C5	#UD(mod)
+32	control	0060	wrong pp in C5E873F380	C5E873F380	C5E873	#UD
+64	control	0060	wrong pp in C5E873F380	C5E873F380	C5E873	#UD
+16	control	0078	wrong pp in C5EA73F380	C5EA73F380	C5	#UD(mod)
+32	control	0078	wrong pp in C5EA73F380	C5EA73F380	C5EA73	#UD
+64	control	0078	wrong pp in C5EA73F380	C5EA73F380	C5EA73	#UD
+16	control	0090	wrong pp in C5EB73F380	C5EB73F380	C5	#UD(mod)
+32	control	0090	wrong pp in C5EB73F380	C5EB73F380	C5EB73	#UD
+64	control	0090	wrong pp in C5EB73F380	C5EB73F380	C5EB73	#UD
+16	control	00A8	memory MOD in C5E97374B3E0FF	C5E97374B3E0FF	C5	#UD(mod)
+32	control	00A8	memory MOD in C5E97374B3E0FF	C5E97374B3E0FF	C5E97374	#UD
+64	control	00A8	memory MOD in C5E97374B3E0FF	C5E97374B3E0FF	C5E97374	#UD
+16	control	0000	memory MOD in 660F7374B3E0FF	660F7374B3E0FF	660F73	#UD
+32	control	0000	memory MOD in 660F7374B3E0FF	660F7374B3E0FF	660F73	#UD
+64	control	0000	memory MOD in 660F7374B3E0FF	660F7374B3E0FF	660F73	#UD
+16	control	0018	memory MOD in 0F7374B3E0FF	0F7374B3E0FF	0F73	#UD
+32	control	0018	memory MOD in 0F7374B3E0FF	0F7374B3E0FF	0F73	#UD
+64	control	0018	memory MOD in 0F7374B3E0FF	0F7374B3E0FF	0F73	#UD
+16	control	0030	memory MOD in C4E1E97374B3E0FF	C4E1E97374B3E0FF	C4	#UD(mod)
+32	control	0030	memory MOD in C4E1E97374B3E0FF	C4E1E97374B3E0FF	C4E1E97374	#UD
+64	control	0030	memory MOD in C4E1E97374B3E0FF	C4E1E97374B3E0FF	C4E1E97374	#UD
+16	control	0048	wrong pp in C5E873FB80	C5E873FB80	C5	#UD(mod)
+32	control	0048	wrong pp in C5E873FB80	C5E873FB80	C5E873	#UD
+64	control	0048	wrong pp in C5E873FB80	C5E873FB80	C5E873	#UD
+16	control	0060	wrong pp in C5EA73FB80	C5EA73FB80	C5	#UD(mod)
+32	control	0060	wrong pp in C5EA73FB80	C5EA73FB80	C5EA73	#UD
+64	control	0060	wrong pp in C5EA73FB80	C5EA73FB80	C5EA73	#UD
+16	control	0078	wrong pp in C5EB73FB80	C5EB73FB80	C5	#UD(mod)
+32	control	0078	wrong pp in C5EB73FB80	C5EB73FB80	C5EB73	#UD
+64	control	0078	wrong pp in C5EB73FB80	C5EB73FB80	C5EB73	#UD
+16	control	0090	memory MOD in C5E9737CB3E0FF	C5E9737CB3E0FF	C5	#UD(mod)
+32	control	0090	memory MOD in C5E9737CB3E0FF	C5E9737CB3E0FF	C5E9737C	#UD
+64	control	0090	memory MOD in C5E9737CB3E0FF	C5E9737CB3E0FF	C5E9737C	#UD
+16	control	00A8	memory MOD in 660F737CB3E0FF	660F737CB3E0FF	660F73	#UD
+32	control	00A8	memory MOD in 660F737CB3E0FF	660F737CB3E0FF	660F73	#UD
+64	control	00A8	memory MOD in 660F737CB3E0FF	660F737CB3E0FF	660F73	#UD
+16	control	0000	memory MOD in 0F737CB3E0FF	0F737CB3E0FF	0F73	#UD
+32	control	0000	memory MOD in 0F737CB3E0FF	0F737CB3E0FF	0F73	#UD
+64	control	0000	memory MOD in 0F737CB3E0FF	0F737CB3E0FF	0F73	#UD
+16	control	0018	memory MOD in C4E1E9737CB3E0FF	C4E1E9737CB3E0FF	C4	#UD(mod)
+32	control	0018	memory MOD in C4E1E9737CB3E0FF	C4E1E9737CB3E0FF	C4E1E9737C	#UD
+64	control	0018	memory MOD in C4E1E9737CB3E0FF	C4E1E9737CB3E0FF	C4E1E9737C	#UD
+16	control	0030	unallocated selector in C5E971FBFF	C5E971FBFF	C5	#UD(mod)
+32	control	0030	unallocated selector in C5E971FBFF	C5E971FBFF	C5E971FB	#UD
+64	control	0030	unallocated selector in C5E971FBFF	C5E971FBFF	C5E971FB	#UD
+16	control	0048	unallocated selector in C5ED71FBFF	C5ED71FBFF	C5	#UD(mod)
+32	control	0048	unallocated selector in C5ED71FBFF	C5ED71FBFF	C5ED71FB	#UD
+64	control	0048	unallocated selector in C5ED71FBFF	C5ED71FBFF	C5ED71FB	#UD
+16	control	0060	unallocated selector in 660F71FBFF	660F71FBFF	660F71	#UD
+32	control	0060	unallocated selector in 660F71FBFF	660F71FBFF	660F71	#UD
+64	control	0060	unallocated selector in 660F71FBFF	660F71FBFF	660F71	#UD
+16	control	0078	unallocated selector in 0F71FBFF	0F71FBFF	0F71	#UD
+32	control	0078	unallocated selector in 0F71FBFF	0F71FBFF	0F71	#UD
+64	control	0078	unallocated selector in 0F71FBFF	0F71FBFF	0F71	#UD
+16	control	0090	unallocated selector in C5E972DBFF	C5E972DBFF	C5	#UD(mod)
+32	control	0090	unallocated selector in C5E972DBFF	C5E972DBFF	C5E972DB	#UD
+64	control	0090	unallocated selector in C5E972DBFF	C5E972DBFF	C5E972DB	#UD
+16	control	00A8	unallocated selector in C5ED72DBFF	C5ED72DBFF	C5	#UD(mod)
+32	control	00A8	unallocated selector in C5ED72DBFF	C5ED72DBFF	C5ED72DB	#UD
+64	control	00A8	unallocated selector in C5ED72DBFF	C5ED72DBFF	C5ED72DB	#UD
+16	control	0000	unallocated selector in 660F72DBFF	660F72DBFF	660F72	#UD
+32	control	0000	unallocated selector in 660F72DBFF	660F72DBFF	660F72	#UD
+64	control	0000	unallocated selector in 660F72DBFF	660F72DBFF	660F72	#UD
+16	control	0018	unallocated selector in 0F72DBFF	0F72DBFF	0F72	#UD
+32	control	0018	unallocated selector in 0F72DBFF	0F72DBFF	0F72	#UD
+64	control	0018	unallocated selector in 0F72DBFF	0F72DBFF	0F72	#UD
+16	control	0030	unallocated selector in C5E973E3FF	C5E973E3FF	C5	#UD(mod)
+32	control	0030	unallocated selector in C5E973E3FF	C5E973E3FF	C5E973E3	#UD
+64	control	0030	unallocated selector in C5E973E3FF	C5E973E3FF	C5E973E3	#UD
+16	control	0048	unallocated selector in C5ED73E3FF	C5ED73E3FF	C5	#UD(mod)
+32	control	0048	unallocated selector in C5ED73E3FF	C5ED73E3FF	C5ED73E3	#UD
+64	control	0048	unallocated selector in C5ED73E3FF	C5ED73E3FF	C5ED73E3	#UD
+16	control	0060	unallocated selector in 660F73E3FF	660F73E3FF	660F73	#UD
+32	control	0060	unallocated selector in 660F73E3FF	660F73E3FF	660F73	#UD
+64	control	0060	unallocated selector in 660F73E3FF	660F73E3FF	660F73	#UD
+16	control	0078	unallocated selector in 0F73E3FF	0F73E3FF	0F73	#UD
+32	control	0078	unallocated selector in 0F73E3FF	0F73E3FF	0F73	#UD
+64	control	0078	unallocated selector in 0F73E3FF	0F73E3FF	0F73	#UD

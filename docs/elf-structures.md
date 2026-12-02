@@ -30,6 +30,21 @@ an ordinary index even when its numeric value overlaps the 16-bit reserved
 range. Invalid strides, arithmetic overflow and table extents cannot create
 out-of-file reads.
 
+| Group | Common fields and raw limits |
+| --- | --- |
+| ELF file header | `Class`, `Data`, `Type`, `Machine`, `Entry`, `ProgramHeaderOffset`, `SectionHeaderOffset`, `ProgramHeaderCount`, `SectionHeaderCount`, `SectionNameIndex`. `Flags` is exposed for ARM, including BE8. Magic and both version fields are validated. OS ABI, ABI version, identification padding, header size, table strides, and non-ARM processor flags have raw header backing. Sizes and strides are checked for traversal. |
+| Program header | `Type`, `Flags`, `Offset`, `VirtualAddress`, `PhysicalAddress`, `FileSize`, `MemorySize`, `Alignment`. `PT_LOAD` supplies mappings. Other program types retain checked payload ranges where available. |
+| Section header | `Name` index, `Type`, `Flags`, `Address`, `Offset`, `Size`, `Link`, `Info`, `Alignment`, `EntrySize`. Vendor-specific flag bits and unknown section types retain their stored values. |
+
+A malformed section-table stride, extent, or zero entry leaves program records,
+checked load mappings and the entry point available. `ELF.SectionTable` shows
+the reason and links to the stored `e_shoff` field without offering a table
+target. A malformed section-name index leaves the section payloads available
+and exposes the index bytes as `ELF.SectionNameTable`. Loader-backed symbols
+can still come from a valid PT_DYNAMIC table. If the ELF header uses extended
+program numbering, section zero must be readable and valid because it supplies
+the program count.
+
 Program records retain their type, flags, addresses, sizes and exact header
 range. PT_LOAD remains the authority for linked virtual-address translation;
 other program-header payloads are raw stored ranges, not extra load mappings.

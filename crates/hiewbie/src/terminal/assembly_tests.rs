@@ -56,6 +56,25 @@ fn decode_tab_edits_the_selected_instruction_and_escape_leaves_raw_entry_active(
 }
 
 #[test]
+fn avx_packed_spelling_does_not_change_assembly_input() {
+    let original = [0xc5, 0xe9, 0xfc, 0xcb, 0x90];
+    let mut ui = code_editor(&original, DecodeMode::X86_32);
+    assert!(
+        screen(&mut ui, 100, 30)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("vpsubq")
+    );
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Tab);
+    let frame = screen(&mut ui, 100, 30);
+    assert_eq!(segment(&frame, 15, 18, 6), "vpaddb");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn assembler_matches_observed_prompt_geometry_caret_and_candidate_rows() {
     use ratatui::backend::Backend;
     use ratatui::layout::Position;

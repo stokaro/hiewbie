@@ -1,8 +1,8 @@
 //! Fixed on-disk thread-state layouts, independent of the inspecting host.
 
 use super::super::{
-    EntryMode, Executable, FormatError, MAX_FORMAT_ENTRIES, Machine, Reader, StructureStatus,
-    u32_at, u64_at,
+    EntryMode, Executable, FormatError, MAX_FORMAT_ENTRIES, Machine, Reader, StructureRecord,
+    StructureStatus, u32_at, u64_at,
 };
 use crate::ByteSource;
 
@@ -21,15 +21,43 @@ pub(super) fn aligned(address: u64, mode: Option<EntryMode>) -> bool {
     address & mask == 0
 }
 
-pub(super) struct Command {
-    pub entry: Option<Entry>,
-    pub status: StructureStatus,
-    pub detail: String,
+struct Command {
+    entry: Option<Entry>,
+    status: StructureStatus,
+    detail: String,
+}
+
+pub(super) fn describe<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    at: u64,
+    index: usize,
+    record: &mut StructureRecord,
+) -> Result<Option<Entry>, FormatError> {
+    let fields = image.fields.len();
+    let notes = image.notes.len();
+    match parse(reader, image, at, record.record.len, index) {
+        Ok(thread) => {
+            record.status = thread.status;
+            record.detail = thread.detail;
+            Ok(thread.entry)
+        }
+        Err(error @ FormatError::Document(_)) => Err(error),
+        Err(error) => {
+            // Partially decoded states cannot establish a unique PC. Keep the
+            // bounded command and its envelope fields, with the read work charged.
+            image.fields.truncate(fields);
+            image.notes.truncate(notes);
+            record.status = StructureStatus::Unsupported;
+            record.detail = format!("Thread state unavailable: {error}. Command bytes remain raw.");
+            Ok(None)
+        }
+    }
 }
 
 // Apple's thread_status.h counts 32-bit words, including in 64-bit states.
 // PC offsets come from the matching _structs.h, never Rust/C host layouts.
-pub(super) fn parse<S: ByteSource>(
+fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &mut Executable,
     at: u64,

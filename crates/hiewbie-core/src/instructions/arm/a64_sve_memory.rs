@@ -193,7 +193,7 @@ fn immediate_address(base: &str, displacement: i32, unit: &str) -> String {
     }
 }
 
-fn vector_list(first: u32, count: usize, lane: char) -> String {
+pub(super) fn vector_list(first: u32, count: usize, lane: char) -> String {
     let last = first + count as u32 - 1;
     if count > 2 && last < 32 {
         return format!("z{first}.{lane} - z{last}.{lane}");

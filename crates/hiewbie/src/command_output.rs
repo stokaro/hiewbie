@@ -100,10 +100,11 @@ impl<'a> ReferenceReport<'a> {
             start: query.range.offset.get().to_string(),
             length: query.range.len.to_string(),
             target: query.destination.get().to_string(),
-            domain: if query.domain == ReferenceDomain::Raw {
-                "raw"
-            } else {
-                "preferred"
+            domain: match query.domain {
+                ReferenceDomain::Raw => "raw",
+                ReferenceDomain::Preferred => "preferred",
+                ReferenceDomain::Dos => "dos",
+                ReferenceDomain::Ne => "ne",
             },
             profile: query.mode.to_string(),
             decoder_backend: query.mode.backend(),

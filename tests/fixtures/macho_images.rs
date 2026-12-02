@@ -8,6 +8,29 @@ pub const SYMBOLS: usize = 0x700;
 pub const STRINGS: usize = 0x740;
 pub const ENTRY: usize = 0x500;
 
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn file_tail_sample(cpu: u32, big: bool) -> Vec<u8> {
+    let mut bytes = object(cpu, big, &[[4, 0]]);
+    let note = header_size(cpu) + segment_size(cpu) + 2 * section_size(cpu) + 24;
+    let functions = note + 40;
+    put32(&mut bytes, 16, 4, big);
+    put32(
+        &mut bytes,
+        20,
+        (functions + 16 - header_size(cpu)) as u32,
+        big,
+    );
+    put32(&mut bytes, note, 0x31, big);
+    put32(&mut bytes, note + 4, 40, big);
+    put64(&mut bytes, note + 24, 0x780, big);
+    put64(&mut bytes, note + 32, 0x20, big);
+    for (offset, value) in [(0, 0x26), (4, 16), (8, 0x7b0), (12, 0x10)] {
+        put32(&mut bytes, functions + offset, value, big);
+    }
+    bytes[0x7f0..0x7f4].copy_from_slice(b"MZxx");
+    bytes
+}
+
 pub fn put32(bytes: &mut [u8], at: usize, value: u32, big: bool) {
     bytes[at..at + 4].copy_from_slice(&if big {
         value.to_be_bytes()
@@ -144,6 +167,161 @@ pub fn main_entry(cpu: u32, big: bool) -> Vec<u8> {
     put32(&mut bytes, at + 4, 24, big);
     put64(&mut bytes, at + 8, ENTRY as u64, big);
     bytes
+}
+
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn linked_sections(cpu: u32, big: bool) -> Vec<u8> {
+    let mut bytes = main_entry(cpu, big);
+    let wide = cpu & 0x0100_0000 != 0;
+    let segment_size = segment_size(cpu);
+    let section_size = section_size(cpu);
+    let first_section = section_at(cpu, 0);
+    bytes.copy_within(
+        first_section..first_section + 24,
+        first_section + section_size * 2,
+    );
+    bytes[first_section..first_section + section_size * 2].fill(0);
+    let commands = segment_size + section_size * 2 + 24;
+    put32(&mut bytes, 20, commands as u32, big);
+    segment(&mut bytes, cpu, big, 2);
+    segment_mapping(&mut bytes, cpu, big, 0x1000, 0x680, 0, 0x600, 0);
+    for (index, label, address, offset) in
+        [(0, b"__text", 0x1500, 0x500), (1, b"__peer", 0x1508, 0x508)]
+    {
+        let at = section_at(cpu, index);
+        bytes[at..at + 6].copy_from_slice(label);
+        bytes[at + 16..at + 22].copy_from_slice(b"__TEXT");
+        let tail = if wide {
+            put64(&mut bytes, at + 32, address, big);
+            put64(&mut bytes, at + 40, 4, big);
+            48
+        } else {
+            put32(&mut bytes, at + 32, address as u32, big);
+            put32(&mut bytes, at + 36, 4, big);
+            40
+        };
+        put32(&mut bytes, at + tail, offset, big);
+    }
+    bytes[0x508..0x50c].copy_from_slice(b"peer");
+
+    let mut data = vec![0; segment_size];
+    put32(&mut data, 0, if wide { 0x19 } else { 1 }, big);
+    put32(&mut data, 4, segment_size as u32, big);
+    data[8..14].copy_from_slice(b"__DATA");
+    if wide {
+        for (at, value) in [(24, 0x3000), (32, 0x40), (40, 0x680), (48, 0x40)] {
+            put64(&mut data, at, value, big);
+        }
+        put32(&mut data, 60, 3, big);
+    } else {
+        for (at, value) in [(24, 0x3000), (28, 0x40), (32, 0x680), (36, 0x40)] {
+            put32(&mut data, at, value, big);
+        }
+        put32(&mut data, 44, 3, big);
+    }
+    append_command(&mut bytes, cpu, big, &data);
+    bytes[0x680..0x684].copy_from_slice(b"data");
+    bytes
+}
+
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn linked_section_table_mismatch(cpu: u32, big: bool) -> Vec<u8> {
+    let mut bytes = linked_sections(cpu, big);
+    let wide = cpu & 0x0100_0000 != 0;
+    let segment = segment_size(cpu);
+    let section = section_size(cpu);
+    let data = section_at(cpu, 2) + 24;
+    let count_field = if wide { 64 } else { 48 };
+    // Extend __DATA by one record-width of raw bytes but claim two sections.
+    put32(&mut bytes, 20, (segment * 2 + section * 3 + 24) as u32, big);
+    put32(&mut bytes, data + 4, (segment + section) as u32, big);
+    put32(&mut bytes, data + count_field, 2, big);
+    bytes[data + segment..data + segment + section].fill(0xa5);
+
+    let mut following = vec![0; segment + section];
+    put32(&mut following, 0, if wide { 0x19 } else { 1 }, big);
+    put32(&mut following, 4, (segment + section) as u32, big);
+    following[8..14].copy_from_slice(b"__MORE");
+    put32(&mut following, count_field, 1, big);
+    following[segment..segment + 6].copy_from_slice(b"__late");
+    following[segment + 16..segment + 22].copy_from_slice(b"__MORE");
+    if wide {
+        for (at, value) in [(24, 0x4000), (32, 0x40), (40, 0x6c0), (48, 0x40)] {
+            put64(&mut following, at, value, big);
+        }
+        put64(&mut following, segment + 32, 0x4000, big);
+        put64(&mut following, segment + 40, 0x20, big);
+    } else {
+        for (at, value) in [(24, 0x4000), (28, 0x40), (32, 0x6c0), (36, 0x40)] {
+            put32(&mut following, at, value, big);
+        }
+        put32(&mut following, segment + 32, 0x4000, big);
+        put32(&mut following, segment + 36, 0x20, big);
+    }
+    let tail = segment + if wide { 48 } else { 40 };
+    for (delta, value) in [(0, 0x6c0), (8, 0x710), (12, if wide { 3 } else { 5 })] {
+        put32(&mut following, tail + delta, value, big);
+    }
+    append_command(&mut bytes, cpu, big, &following);
+    bytes[0x6c0..0x6c4].copy_from_slice(b"late");
+
+    let mut symtab = [0; 24];
+    for (at, value) in [(0, 2), (4, 24), (8, 0x740), (12, 1), (16, 0x760), (20, 6)] {
+        put32(&mut symtab, at, value, big);
+    }
+    append_command(&mut bytes, cpu, big, &symtab);
+    put32(&mut bytes, 0x740, 1, big);
+    bytes[0x744..0x746].copy_from_slice(&[0x0f, 3]);
+    bytes[0x760..0x766].copy_from_slice(b"\0_sym\0");
+    for (index, ordinal) in [(0, 2), (1, 3), (2, 0)] {
+        let at = 0x710 + index * 8;
+        let external = index == 2;
+        let word = if big {
+            (ordinal << 8) | if external { 0x50 } else { 0x40 }
+        } else {
+            ordinal | if external { 0x0c00_0000 } else { 0x0400_0000 }
+        };
+        put32(&mut bytes, at, (index * 4) as u32, big);
+        put32(&mut bytes, at + 4, word, big);
+    }
+    if !wide {
+        for (at, address) in [(0x728, 0x3000), (0x730, 0x4000)] {
+            put32(&mut bytes, at, 0xa000_0000, big);
+            put32(&mut bytes, at + 4, address, big);
+        }
+    }
+    bytes
+}
+
+pub fn append_command(bytes: &mut [u8], cpu: u32, big: bool, command: &[u8]) -> usize {
+    let read = |at| {
+        let word = bytes[at..at + 4].try_into().unwrap();
+        if big {
+            u32::from_be_bytes(word)
+        } else {
+            u32::from_le_bytes(word)
+        }
+    };
+    let count = read(16);
+    let size = read(20);
+    let at = header_size(cpu) + size as usize;
+    bytes[at..at + command.len()].copy_from_slice(command);
+    put32(bytes, 16, count + 1, big);
+    put32(bytes, 20, size + command.len() as u32, big);
+    at
+}
+
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn malformed_thread_with_main(cpu: u32, big: bool) -> (Vec<u8>, usize) {
+    let mut bytes = main_entry(cpu, big);
+    let mut bad = [0; 24];
+    put32(&mut bad, 0, 4, big); // LC_THREAD
+    put32(&mut bad, 4, 24, big);
+    put32(&mut bad, 8, 0x7fff, big); // Complete unknown flavor, no state words.
+    put32(&mut bad, 16, 1, big);
+    put32(&mut bad, 20, u32::MAX, big);
+    let at = append_command(&mut bytes, cpu, big, &bad);
+    (bytes, at)
 }
 
 pub fn object(cpu: u32, big: bool, relocations: &[[u32; 2]]) -> Vec<u8> {

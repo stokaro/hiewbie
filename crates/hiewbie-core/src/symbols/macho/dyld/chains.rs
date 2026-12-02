@@ -1,7 +1,7 @@
 use super::{Data, Segment, library, preferred_base, row, signed_bits};
 use crate::ByteSource;
 use crate::formats::{
-    Endian, Executable, FormatError, PointerRelocation, RelocatedValue, VirtualAddress,
+    Endian, Executable, FormatError, Machine, PointerRelocation, RelocatedValue, VirtualAddress,
 };
 use crate::symbols::macho::Metadata;
 use crate::symbols::{
@@ -503,6 +503,7 @@ impl Pages<'_> {
                     && self.max_valid_pointer != 0
                     && target > self.max_valid_pointer;
                 let mut target_to_follow = SymbolTarget::Unavailable;
+                let mut reference = None;
                 let name = if nonpointer {
                     let bias = ((1 << 26) + self.max_valid_pointer) / 2;
                     let value = (target as u32).wrapping_sub(bias as u32);
@@ -517,11 +518,21 @@ impl Pages<'_> {
                     .ok_or_else(|| reader.invalid("Mach-O chained rebase target overflows", at))?;
                     let address = VirtualAddress::new(address);
                     detail.push_str(&format!("; preferred rebase target 0x{:X}; high byte 0x{top:02X}; runtime value unavailable", address.get()));
-                    if pointer.auth.is_none()
-                        && top == 0
-                        && reader.va(self.layout.image, address, 1).is_ok()
+                    let image = self.layout.image;
+                    if top == 0
+                        && let Ok(file) = reader.va(image, address, 1)
                     {
-                        target_to_follow = SymbolTarget::Virtual(address);
+                        if pointer.auth.is_none() {
+                            target_to_follow = SymbolTarget::Virtual(address);
+                            reference = Some(RelocatedValue::Preferred(address));
+                        } else if output.dyld_reference_sources.is_some()
+                            && image.machine == Machine::Aarch64
+                            && image.file_to_va(reader.range(file, 1)?.offset) == Ok(address)
+                        {
+                            // Authentication changes the runtime pointer. The
+                            // local target offset still names preferred file bytes.
+                            reference = Some(RelocatedValue::AuthenticatedPreferred(address));
+                        }
                     }
                     "Rebase"
                 };
@@ -534,13 +545,13 @@ impl Pages<'_> {
                     detail,
                 )?;
                 entry.target = target_to_follow;
-                if let SymbolTarget::Virtual(address) = target_to_follow
+                if let Some(value) = reference
                     && let Some(sources) = &mut output.dyld_reference_sources
                 {
                     sources.pointers.push(PointerRelocation {
                         source: entry.record,
                         record: entry.record,
-                        value: RelocatedValue::Preferred(address),
+                        value,
                     });
                 }
                 entry

@@ -365,7 +365,11 @@ instruction bytes must be free of relocations. The load module must back the
 entire pointer within the current segment, and its selector must have exactly
 one relocation. The fully backed slot can be opened in Hex independently
 of its resolved code target. Return restores the origin's segment and viewport.
-Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
+F6 uses that same active CS and scans at most 64 KiB of its stored bytes. It
+matches near branches by segment-relative IP and far immediates by the
+relocated selector and offset. A sorted list of validated selector writes
+supports bounded overlap checks while the structural records retain table
+order. Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
 and applying relocations to the document are outside the mapping. A recognized
 PE remains the primary internal format for PE files.
 
@@ -375,6 +379,14 @@ The 16-bit address limit bounds the region. Near code addresses and branch
 scans use that region, and bytes beyond it remain in the physical-file
 domain. A COM override participates in the interpretation state and
 invalidates earlier branch and reference results.
+
+NE direct branch analysis and reference scans keep the file offset and NE
+segment-table ordinal distinct. A near branch retains the ordinal and wraps
+within the 16-bit IP domain. The full instruction must be unaffected by
+loader writes. A far immediate can use one validated internal fixup for the
+whole pointer. The reference worker derives the Hex slot candidates from
+validated fixup metadata when the first scan step runs. It retains the exact
+write span and the physical record for each candidate.
 
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.

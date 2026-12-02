@@ -1,0 +1,171 @@
+# Armv9.6-A LSUI unprivileged atomics and exclusive transfers with neighboring controls.
+# LLVM MC and objdump 23.1.6 targeting aarch64-unknown-linux-gnu with +v9.7a,+lsui,+mte,+lse128,+rcpc3,+lsfe,+the.
+# Reserved-field and register-overlap expectations follow the Arm encoding and operand constraints.
+# family	little-endian bytes	assembly	expected text
+a64-lsui-cas	fe7f80c9	cast x0, x30, [sp]	cast x0, x30, [sp]
+a64-lsui-cas	a37f9fc9	cast xzr, x3, [x29]	cast xzr, x3, [x29]
+a64-lsui-cas	fe7f9c49	caspt x28, x29, x30, xzr, [sp]	caspt x28, x29, x30, xzr, [sp]
+a64-lsui-cas	a27f8049	caspt x0, x1, x2, x3, [x29]	caspt x0, x1, x2, x3, [x29]
+a64-lsui-rmw	bf872319	swpt w3, wzr, [x29]	swpt w3, wzr, [x29]
+a64-lsui-rmw	fe873f19	swpt wzr, w30, [sp]	swpt wzr, w30, [sp]
+a64-lsui-rmw	bf872359	swpt x3, xzr, [x29]	swpt x3, xzr, [x29]
+a64-lsui-rmw	fe873f59	swpt xzr, x30, [sp]	swpt xzr, x30, [sp]
+a64-lsui-rmw	bf072319	ldtadd w3, wzr, [x29]	sttadd w3, [x29]
+a64-lsui-rmw	fe073f19	ldtadd wzr, w30, [sp]	ldtadd wzr, w30, [sp]
+a64-lsui-rmw	bf072359	ldtadd x3, xzr, [x29]	sttadd x3, [x29]
+a64-lsui-rmw	fe073f59	ldtadd xzr, x30, [sp]	ldtadd xzr, x30, [sp]
+a64-lsui-rmw	bf172319	ldtclr w3, wzr, [x29]	sttclr w3, [x29]
+a64-lsui-rmw	fe173f19	ldtclr wzr, w30, [sp]	ldtclr wzr, w30, [sp]
+a64-lsui-rmw	bf172359	ldtclr x3, xzr, [x29]	sttclr x3, [x29]
+a64-lsui-rmw	fe173f59	ldtclr xzr, x30, [sp]	ldtclr xzr, x30, [sp]
+a64-lsui-rmw	bf372319	ldtset w3, wzr, [x29]	sttset w3, [x29]
+a64-lsui-rmw	fe373f19	ldtset wzr, w30, [sp]	ldtset wzr, w30, [sp]
+a64-lsui-rmw	bf372359	ldtset x3, xzr, [x29]	sttset x3, [x29]
+a64-lsui-rmw	fe373f59	ldtset xzr, x30, [sp]	ldtset xzr, x30, [sp]
+a64-lsui-cas	feff80c9	caslt x0, x30, [sp]	caslt x0, x30, [sp]
+a64-lsui-cas	a3ff9fc9	caslt xzr, x3, [x29]	caslt xzr, x3, [x29]
+a64-lsui-cas	feff9c49	casplt x28, x29, x30, xzr, [sp]	casplt x28, x29, x30, xzr, [sp]
+a64-lsui-cas	a2ff8049	casplt x0, x1, x2, x3, [x29]	casplt x0, x1, x2, x3, [x29]
+a64-lsui-rmw	bf876319	swptl w3, wzr, [x29]	swptl w3, wzr, [x29]
+a64-lsui-rmw	fe877f19	swptl wzr, w30, [sp]	swptl wzr, w30, [sp]
+a64-lsui-rmw	bf876359	swptl x3, xzr, [x29]	swptl x3, xzr, [x29]
+a64-lsui-rmw	fe877f59	swptl xzr, x30, [sp]	swptl xzr, x30, [sp]
+a64-lsui-rmw	bf076319	ldtaddl w3, wzr, [x29]	sttaddl w3, [x29]
+a64-lsui-rmw	fe077f19	ldtaddl wzr, w30, [sp]	ldtaddl wzr, w30, [sp]
+a64-lsui-rmw	bf076359	ldtaddl x3, xzr, [x29]	sttaddl x3, [x29]
+a64-lsui-rmw	fe077f59	ldtaddl xzr, x30, [sp]	ldtaddl xzr, x30, [sp]
+a64-lsui-rmw	bf176319	ldtclrl w3, wzr, [x29]	sttclrl w3, [x29]
+a64-lsui-rmw	fe177f19	ldtclrl wzr, w30, [sp]	ldtclrl wzr, w30, [sp]
+a64-lsui-rmw	bf176359	ldtclrl x3, xzr, [x29]	sttclrl x3, [x29]
+a64-lsui-rmw	fe177f59	ldtclrl xzr, x30, [sp]	ldtclrl xzr, x30, [sp]
+a64-lsui-rmw	bf376319	ldtsetl w3, wzr, [x29]	sttsetl w3, [x29]
+a64-lsui-rmw	fe377f19	ldtsetl wzr, w30, [sp]	ldtsetl wzr, w30, [sp]
+a64-lsui-rmw	bf376359	ldtsetl x3, xzr, [x29]	sttsetl x3, [x29]
+a64-lsui-rmw	fe377f59	ldtsetl xzr, x30, [sp]	ldtsetl xzr, x30, [sp]
+a64-lsui-cas	fe7fc0c9	casat x0, x30, [sp]	casat x0, x30, [sp]
+a64-lsui-cas	a37fdfc9	casat xzr, x3, [x29]	casat xzr, x3, [x29]
+a64-lsui-cas	fe7fdc49	caspat x28, x29, x30, xzr, [sp]	caspat x28, x29, x30, xzr, [sp]
+a64-lsui-cas	a27fc049	caspat x0, x1, x2, x3, [x29]	caspat x0, x1, x2, x3, [x29]
+a64-lsui-rmw	bf87a319	swpta w3, wzr, [x29]	swpta w3, wzr, [x29]
+a64-lsui-rmw	fe87bf19	swpta wzr, w30, [sp]	swpta wzr, w30, [sp]
+a64-lsui-rmw	bf87a359	swpta x3, xzr, [x29]	swpta x3, xzr, [x29]
+a64-lsui-rmw	fe87bf59	swpta xzr, x30, [sp]	swpta xzr, x30, [sp]
+a64-lsui-rmw	bf07a319	ldtadda w3, wzr, [x29]	ldtadda w3, wzr, [x29]
+a64-lsui-rmw	fe07bf19	ldtadda wzr, w30, [sp]	ldtadda wzr, w30, [sp]
+a64-lsui-rmw	bf07a359	ldtadda x3, xzr, [x29]	ldtadda x3, xzr, [x29]
+a64-lsui-rmw	fe07bf59	ldtadda xzr, x30, [sp]	ldtadda xzr, x30, [sp]
+a64-lsui-rmw	bf17a319	ldtclra w3, wzr, [x29]	ldtclra w3, wzr, [x29]
+a64-lsui-rmw	fe17bf19	ldtclra wzr, w30, [sp]	ldtclra wzr, w30, [sp]
+a64-lsui-rmw	bf17a359	ldtclra x3, xzr, [x29]	ldtclra x3, xzr, [x29]
+a64-lsui-rmw	fe17bf59	ldtclra xzr, x30, [sp]	ldtclra xzr, x30, [sp]
+a64-lsui-rmw	bf37a319	ldtseta w3, wzr, [x29]	ldtseta w3, wzr, [x29]
+a64-lsui-rmw	fe37bf19	ldtseta wzr, w30, [sp]	ldtseta wzr, w30, [sp]
+a64-lsui-rmw	bf37a359	ldtseta x3, xzr, [x29]	ldtseta x3, xzr, [x29]
+a64-lsui-rmw	fe37bf59	ldtseta xzr, x30, [sp]	ldtseta xzr, x30, [sp]
+a64-lsui-cas	feffc0c9	casalt x0, x30, [sp]	casalt x0, x30, [sp]
+a64-lsui-cas	a3ffdfc9	casalt xzr, x3, [x29]	casalt xzr, x3, [x29]
+a64-lsui-cas	feffdc49	caspalt x28, x29, x30, xzr, [sp]	caspalt x28, x29, x30, xzr, [sp]
+a64-lsui-cas	a2ffc049	caspalt x0, x1, x2, x3, [x29]	caspalt x0, x1, x2, x3, [x29]
+a64-lsui-rmw	bf87e319	swptal w3, wzr, [x29]	swptal w3, wzr, [x29]
+a64-lsui-rmw	fe87ff19	swptal wzr, w30, [sp]	swptal wzr, w30, [sp]
+a64-lsui-rmw	bf87e359	swptal x3, xzr, [x29]	swptal x3, xzr, [x29]
+a64-lsui-rmw	fe87ff59	swptal xzr, x30, [sp]	swptal xzr, x30, [sp]
+a64-lsui-rmw	bf07e319	ldtaddal w3, wzr, [x29]	ldtaddal w3, wzr, [x29]
+a64-lsui-rmw	fe07ff19	ldtaddal wzr, w30, [sp]	ldtaddal wzr, w30, [sp]
+a64-lsui-rmw	bf07e359	ldtaddal x3, xzr, [x29]	ldtaddal x3, xzr, [x29]
+a64-lsui-rmw	fe07ff59	ldtaddal xzr, x30, [sp]	ldtaddal xzr, x30, [sp]
+a64-lsui-rmw	bf17e319	ldtclral w3, wzr, [x29]	ldtclral w3, wzr, [x29]
+a64-lsui-rmw	fe17ff19	ldtclral wzr, w30, [sp]	ldtclral wzr, w30, [sp]
+a64-lsui-rmw	bf17e359	ldtclral x3, xzr, [x29]	ldtclral x3, xzr, [x29]
+a64-lsui-rmw	fe17ff59	ldtclral xzr, x30, [sp]	ldtclral xzr, x30, [sp]
+a64-lsui-rmw	bf37e319	ldtsetal w3, wzr, [x29]	ldtsetal w3, wzr, [x29]
+a64-lsui-rmw	fe37ff19	ldtsetal wzr, w30, [sp]	ldtsetal wzr, w30, [sp]
+a64-lsui-rmw	bf37e359	ldtsetal x3, xzr, [x29]	ldtsetal x3, xzr, [x29]
+a64-lsui-rmw	fe37ff59	ldtsetal xzr, x30, [sp]	ldtsetal xzr, x30, [sp]
+a64-lsui-rmw	ff073e19	sttadd w30, [sp]	sttadd w30, [sp]
+a64-lsui-rmw	ff073e59	sttadd x30, [sp]	sttadd x30, [sp]
+a64-lsui-rmw	ff173e19	sttclr w30, [sp]	sttclr w30, [sp]
+a64-lsui-rmw	ff173e59	sttclr x30, [sp]	sttclr x30, [sp]
+a64-lsui-rmw	ff373e19	sttset w30, [sp]	sttset w30, [sp]
+a64-lsui-rmw	ff373e59	sttset x30, [sp]	sttset x30, [sp]
+a64-lsui-rmw	ff077e19	sttaddl w30, [sp]	sttaddl w30, [sp]
+a64-lsui-rmw	ff077e59	sttaddl x30, [sp]	sttaddl x30, [sp]
+a64-lsui-rmw	ff177e19	sttclrl w30, [sp]	sttclrl w30, [sp]
+a64-lsui-rmw	ff177e59	sttclrl x30, [sp]	sttclrl x30, [sp]
+a64-lsui-rmw	ff377e19	sttsetl w30, [sp]	sttsetl w30, [sp]
+a64-lsui-rmw	ff377e59	sttsetl x30, [sp]	sttsetl x30, [sp]
+a64-lsui-neighbor	feffe0c8	casal x0, x30, [sp]	casal x0, x30, [sp]
+a64-lsui-neighbor	feff7c48	caspal x28, x29, x30, xzr, [sp]	caspal x28, x29, x30, xzr, [sp]
+a64-lsui-neighbor	be83e3b8	swpal w3, w30, [x29]	swpal w3, w30, [x29]
+a64-lsui-neighbor	a333f519	ldsetpal x3, x21, [x29]	ldsetpal x3, x21, [x29]
+a64-lsui-neighbor	fc133e19	ldclrp x28, x30, [sp]	ldclrp x28, x30, [sp]
+a64-lsui-neighbor	fc837e19	swppl x28, x30, [sp]	swppl x28, x30, [sp]
+a64-lsui-exclusive	a07f0389	sttxr w3, w0, [x29]	sttxr w3, w0, [x29]
+a64-lsui-exclusive	fe7f1f89	sttxr wzr, w30, [sp]	sttxr wzr, w30, [sp]
+a64-lsui-exclusive	ff7f1e89	sttxr w30, wzr, [sp]	sttxr w30, wzr, [sp]
+a64-lsui-exclusive	a0ff0389	stltxr w3, w0, [x29]	stltxr w3, w0, [x29]
+a64-lsui-exclusive	feff1f89	stltxr wzr, w30, [sp]	stltxr wzr, w30, [sp]
+a64-lsui-exclusive	ffff1e89	stltxr w30, wzr, [sp]	stltxr w30, wzr, [sp]
+a64-lsui-exclusive	a37f5f89	ldtxr w3, [x29]	ldtxr w3, [x29]
+a64-lsui-exclusive	fe7f5f89	ldtxr w30, [sp]	ldtxr w30, [sp]
+a64-lsui-exclusive	1f7c5f89	ldtxr wzr, [x0]	ldtxr wzr, [x0]
+a64-lsui-exclusive	a3ff5f89	ldatxr w3, [x29]	ldatxr w3, [x29]
+a64-lsui-exclusive	feff5f89	ldatxr w30, [sp]	ldatxr w30, [sp]
+a64-lsui-exclusive	1ffc5f89	ldatxr wzr, [x0]	ldatxr wzr, [x0]
+a64-lsui-exclusive	a07f03c9	sttxr w3, x0, [x29]	sttxr w3, x0, [x29]
+a64-lsui-exclusive	fe7f1fc9	sttxr wzr, x30, [sp]	sttxr wzr, x30, [sp]
+a64-lsui-exclusive	ff7f1ec9	sttxr w30, xzr, [sp]	sttxr w30, xzr, [sp]
+a64-lsui-exclusive	a0ff03c9	stltxr w3, x0, [x29]	stltxr w3, x0, [x29]
+a64-lsui-exclusive	feff1fc9	stltxr wzr, x30, [sp]	stltxr wzr, x30, [sp]
+a64-lsui-exclusive	ffff1ec9	stltxr w30, xzr, [sp]	stltxr w30, xzr, [sp]
+a64-lsui-exclusive	a37f5fc9	ldtxr x3, [x29]	ldtxr x3, [x29]
+a64-lsui-exclusive	fe7f5fc9	ldtxr x30, [sp]	ldtxr x30, [sp]
+a64-lsui-exclusive	1f7c5fc9	ldtxr xzr, [x0]	ldtxr xzr, [x0]
+a64-lsui-exclusive	a3ff5fc9	ldatxr x3, [x29]	ldatxr x3, [x29]
+a64-lsui-exclusive	feff5fc9	ldatxr x30, [sp]	ldatxr x30, [sp]
+a64-lsui-exclusive	1ffc5fc9	ldatxr xzr, [x0]	ldatxr xzr, [x0]
+a64-lsui-exclusive	a3030089	.inst 0x890003a3: STTXR with ignored Rt2=0	sttxr w0, w3, [x29]
+a64-lsui-exclusive	e08303c9	.inst 0xc90383e0: STLTXR with ignored Rt2=0	stltxr w3, x0, [sp]
+a64-lsui-exclusive	00004089	.inst 0x89400000: LDTXR with ignored Rs=0 and Rt2=0	ldtxr w0, [x0]
+a64-lsui-exclusive	ff875ec9	.inst 0xc95e87ff: LDATXR with ignored Rs=30 and Rt2=1	ldatxr xzr, [sp]
+a64-lsui-exclusive	00000089	.inst 0x89000000: STTXR status overlaps data and base	sttxr w0, w0, [x0] ; constrained-unpredictable register overlap
+a64-lsui-exclusive	a3831dc9	.inst 0xc91d83a3: STLTXR status overlaps base	stltxr w29, x3, [x29] ; constrained-unpredictable register overlap
+a64-lsui-exclusive	a38303c9	.inst 0xc90383a3: STLTXR status overlaps data	stltxr w3, x3, [x29] ; constrained-unpredictable register overlap
+a64-lsui-exclusive	ff831fc9	.inst 0xc91f83ff: STLTXR status overlaps data even for register 31	stltxr wzr, xzr, [sp] ; constrained-unpredictable register overlap
+a64-lsui-control	fe0380c9	.inst 0xc98003fe: CAST with Rt2=0	invalid
+a64-lsui-control	03f8dfc9	.inst 0xc9dff803: CASALT with Rt2=30	invalid
+a64-lsui-control	fe039c49	.inst 0x499c03fe: CASPT with Rt2=0	invalid
+a64-lsui-control	fefbdc49	.inst 0x49dcfbfe: CASPALT with Rt2=30	invalid
+a64-lsui-control	fe7f9c09	.inst 0x099c7ffe: CASPT with an unallocated size	invalid
+a64-lsui-control	fe7f9c89	.inst 0x899c7ffe: CAST with an unallocated size	invalid
+a64-lsui-control	fe7f9d49	.inst 0x499d7ffe: CASPT with an odd compare register	invalid
+a64-lsui-control	ff7f9c49	.inst 0x499c7fff: CASPT with an odd replacement register	invalid
+a64-lsui-control	a3273519	.inst 0x193527a3: unallocated LSUI atomic selector 0x2	invalid
+a64-lsui-control	a3473519	.inst 0x193547a3: unallocated LSUI atomic selector 0x4	invalid
+a64-lsui-control	a3573519	.inst 0x193557a3: unallocated LSUI atomic selector 0x5	invalid
+a64-lsui-control	a3673519	.inst 0x193567a3: unallocated LSUI atomic selector 0x6	invalid
+a64-lsui-control	a3773519	.inst 0x193577a3: unallocated LSUI atomic selector 0x7	invalid
+a64-lsui-control	a3973519	.inst 0x193597a3: unallocated LSUI atomic selector 0x9	invalid
+a64-lsui-control	a3a73519	.inst 0x1935a7a3: unallocated LSUI atomic selector 0xa	invalid
+a64-lsui-control	a3b73519	.inst 0x1935b7a3: unallocated LSUI atomic selector 0xb	invalid
+a64-lsui-control	a3c73519	.inst 0x1935c7a3: unallocated LSUI atomic selector 0xc	invalid
+a64-lsui-control	a3d73519	.inst 0x1935d7a3: unallocated LSUI atomic selector 0xd	invalid
+a64-lsui-control	a3e73519	.inst 0x1935e7a3: unallocated LSUI atomic selector 0xe	invalid
+a64-lsui-control	a3f73519	.inst 0x1935f7a3: unallocated LSUI atomic selector 0xf	invalid
+a64-lsui-control	a3273559	.inst 0x593527a3: unallocated LSUI atomic selector 0x2	invalid
+a64-lsui-control	a3473559	.inst 0x593547a3: unallocated LSUI atomic selector 0x4	invalid
+a64-lsui-control	a3573559	.inst 0x593557a3: unallocated LSUI atomic selector 0x5	invalid
+a64-lsui-control	a3673559	.inst 0x593567a3: unallocated LSUI atomic selector 0x6	invalid
+a64-lsui-control	a3773559	.inst 0x593577a3: unallocated LSUI atomic selector 0x7	invalid
+a64-lsui-control	a3973559	.inst 0x593597a3: unallocated LSUI atomic selector 0x9	invalid
+a64-lsui-control	a3a73559	.inst 0x5935a7a3: unallocated LSUI atomic selector 0xa	invalid
+a64-lsui-control	a3b73559	.inst 0x5935b7a3: unallocated LSUI atomic selector 0xb	invalid
+a64-lsui-control	a3c73559	.inst 0x5935c7a3: unallocated LSUI atomic selector 0xc	invalid
+a64-lsui-control	a3d73559	.inst 0x5935d7a3: unallocated LSUI atomic selector 0xd	invalid
+a64-lsui-control	a3e73559	.inst 0x5935e7a3: unallocated LSUI atomic selector 0xe	invalid
+a64-lsui-control	a3f73559	.inst 0x5935f7a3: unallocated LSUI atomic selector 0xf	invalid
+a64-lsui-neighbor	a30b3519	rcwcas x21, x3, [x29]	-
+a64-lsui-neighbor	e37f00c8	stxr w0, x3, [sp]	stxr w0, x3, [sp]
+a64-lsui-neighbor	83fc0288	stlxr w2, w3, [x4]	stlxr w2, w3, [x4]
+a64-lsui-neighbor	fe7f5fc8	ldxr x30, [sp]	ldxr x30, [sp]
+a64-lsui-neighbor	41fc5f88	ldaxr w1, [x2]	ldaxr w1, [x2]

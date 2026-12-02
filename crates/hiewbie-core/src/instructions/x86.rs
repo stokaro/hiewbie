@@ -8,7 +8,8 @@ use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
     MAX_INSTRUCTION_BYTES, TextBuffer, X86CsFarSlot, X86FarBranch, fallback, instruction,
 };
-use crate::formats::VirtualAddress;
+use crate::FileOffset;
+use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
 
 mod hiew;
 
@@ -23,14 +24,8 @@ pub(super) fn decode(
     address: VirtualAddress,
     profile: InstructionProfile,
 ) -> DecodedInstruction {
-    if let Some((length, message)) = hiew::rejected_row(bytes, profile) {
-        return instruction(
-            &bytes[..length],
-            address,
-            message.to_owned(),
-            DecodeStatus::InvalidEncoding,
-            None,
-        );
+    if let Some((length, text, status)) = hiew::fixed_row(bytes, profile) {
+        return instruction(&bytes[..length], address, text.to_owned(), status, None);
     }
     let mode = profile.mode;
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
@@ -96,7 +91,7 @@ pub(super) fn decode(
         // HIEW shows the immediate or stack operands even for pseudo-op encodings.
         formatter.options_mut().set_use_pseudo_ops(false);
     }
-    let mut displayed = hiew::display_instruction(decoded, profile);
+    let mut displayed = hiew::display_instruction(decoded, profile, bytes);
     if let Some(waiting_code) = prefix.waiting_code {
         displayed.set_code(waiting_code);
         formatter
@@ -125,6 +120,14 @@ pub(super) fn decode(
         } else {
             formatter.format_all_operands(&displayed, &mut text);
         }
+    } else if let Some(destination) =
+        hiew::wide_mask_destination(&bytes[..length], &decoded, profile)
+    {
+        formatter.format_mnemonic(&displayed, &mut text);
+        text.append(" ");
+        text.append(formatter.format_register(destination));
+        text.append(",");
+        let _ = formatter.format_operand(&displayed, &mut text, 1);
     } else {
         formatter.format(&displayed, &mut text);
     }
@@ -163,12 +166,7 @@ pub(super) fn decode(
                 offset_width: decoded.memory_size().size() - 2,
             });
         }
-        result.x86_far_branch = match decoded.op0_kind() {
-            OpKind::FarBranch16 => Some(u32::from(decoded.far_branch16())),
-            OpKind::FarBranch32 => Some(decoded.far_branch32()),
-            _ => None,
-        }
-        .map(|offset| X86FarBranch {
+        result.x86_far_branch = far_branch_offset(&decoded).map(|offset| X86FarBranch {
             segment: decoded.far_branch_selector(),
             offset,
             segment_byte: prefix.ignored + constants.immediate_offset2(),
@@ -186,10 +184,8 @@ fn decoder_at<'a>(
     scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
 ) -> (Decoder<'a>, hiew::PrefixOverride) {
     let bytes = &bytes[..bytes.len().min(MAX_INSTRUCTION_BYTES)];
-    let (bytes, display_only_lock) = hiew::normalized_bytes(bytes, profile, scratch);
-    let mut prefix = hiew::prefix_override(bytes, profile);
-    prefix.display_only_lock = display_only_lock;
-    let options = if display_only_lock {
+    let (bytes, prefix) = hiew::decoder_bytes(bytes, profile, scratch);
+    let options = if prefix.display_only_lock {
         DecoderOptions::NO_INVALID_CHECK
     } else {
         DecoderOptions::NONE
@@ -197,7 +193,7 @@ fn decoder_at<'a>(
     // Keep the decoded next IP at the end of the full input encoding.
     let decoder = Decoder::with_ip(
         profile.mode.bitness(),
-        &bytes[prefix.ignored..],
+        bytes,
         address.wrapping_add(prefix.ignored as u64),
         options,
     );
@@ -304,6 +300,14 @@ fn recognized_legacy_only(bytes: &[u8], address: VirtualAddress) -> bool {
     })
 }
 
+fn far_branch_offset(instruction: &Instruction) -> Option<u32> {
+    match instruction.op0_kind() {
+        OpKind::FarBranch16 => Some(u32::from(instruction.far_branch16())),
+        OpKind::FarBranch32 => Some(instruction.far_branch32()),
+        _ => None,
+    }
+}
+
 fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {
     instruction
         .op_kinds()
@@ -358,13 +362,146 @@ pub(crate) fn scan_references(
     operands: X86ReferenceOperands,
     bytewise: bool,
 ) -> (usize, Option<InstructionReference>) {
+    scan_reference_candidates(
+        bytes,
+        limit,
+        address,
+        profile,
+        bytewise,
+        |start, inst, _, ignored| {
+            if near_branch(inst) == Some(target) {
+                return Some(ReferenceKind::Branch);
+            }
+            match operands {
+                X86ReferenceOperands::Branches => None,
+                X86ReferenceOperands::Mapped => data_reference(inst, target),
+                X86ReferenceOperands::IndirectSlots { bytes_available } => {
+                    indirect_memory_width(inst)
+                        .filter(|&width| {
+                            width as u64 <= bytes_available
+                                && x86_flat_span_fits(profile.mode, target, width)
+                                && x86_flat_span_fits(
+                                    profile.mode,
+                                    VirtualAddress::new(address.get() + start as u64),
+                                    inst.len() + ignored,
+                                )
+                        })
+                        .and_then(|_| data_reference(inst, target))
+                }
+            }
+        },
+    )
+}
+
+pub(crate) fn scan_dos_references(
+    bytes: &[u8],
+    limit: usize,
+    source: (FileOffset, DosAddress),
+    profile: InstructionProfile,
+    target: VirtualAddress,
+    image: &Executable,
+    bytewise: bool,
+) -> (usize, Option<InstructionReference>) {
+    let (file, address) = source;
+    scan_reference_candidates(
+        bytes,
+        limit,
+        VirtualAddress::new(u64::from(address.offset)),
+        profile,
+        bytewise,
+        |start, inst, decoder, ignored| {
+            let (destination, selector_byte) = if let Some(ip) = far_branch_offset(inst) {
+                let constants = decoder.get_constant_offsets(inst);
+                (
+                    DosAddress {
+                        segment: inst.far_branch_selector(),
+                        offset: ip.try_into().ok()?,
+                    },
+                    Some(ignored + constants.immediate_offset2()),
+                )
+            } else {
+                (
+                    DosAddress {
+                        segment: address.segment,
+                        offset: near_branch(inst)?.get().try_into().ok()?,
+                    },
+                    None,
+                )
+            };
+            if destination.linear() != target {
+                return None;
+            }
+            let source = FileOffset::new(file.get().checked_add(start as u64)?);
+            image
+                .verify_dos_relocation_span(source, inst.len() + ignored, selector_byte)
+                .ok()?;
+            Some(ReferenceKind::Branch)
+        },
+    )
+}
+
+pub(crate) fn scan_ne_references(
+    bytes: &[u8],
+    limit: usize,
+    source: (FileOffset, NeAddress),
+    profile: InstructionProfile,
+    target: NeAddress,
+    image: &Executable,
+    bytewise: bool,
+) -> (usize, Option<InstructionReference>) {
+    let (file, address) = source;
+    scan_reference_candidates(
+        bytes,
+        limit,
+        VirtualAddress::new(u64::from(address.offset)),
+        profile,
+        bytewise,
+        |start, inst, decoder, ignored| {
+            let length = inst.len() + ignored;
+            let offset = FileOffset::new(file.get().checked_add(start as u64)?);
+            let destination =
+                if matches!(inst.op0_kind(), OpKind::FarBranch16 | OpKind::FarBranch32) {
+                    let constants = decoder.get_constant_offsets(inst);
+                    image.ne_immediate_far_target(
+                        address.segment,
+                        offset,
+                        length,
+                        ignored + constants.immediate_offset2(),
+                        constants.immediate_size(),
+                    )
+                } else if address.segment == target.segment
+                    && near_branch(inst).is_some_and(|ip| ip.get() == u64::from(target.offset))
+                {
+                    image.ne_near_target(
+                        target,
+                        FileRange {
+                            offset,
+                            len: length as u64,
+                        },
+                    )
+                } else {
+                    None
+                };
+            (destination == Some(target.packed())).then_some(ReferenceKind::Branch)
+        },
+    )
+}
+
+fn scan_reference_candidates(
+    bytes: &[u8],
+    limit: usize,
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    bytewise: bool,
+    mut classify: impl FnMut(usize, &Instruction, &Decoder<'_>, usize) -> Option<ReferenceKind>,
+) -> (usize, Option<InstructionReference>) {
     let mut start = 0;
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
     while start < limit {
         let Some(ip) = address.get().checked_add(start as u64) else {
             break;
         };
-        if let Some((length, _)) = hiew::rejected_row(&bytes[start..], profile) {
+        if let Some((length, _, _)) = hiew::fixed_row(&bytes[start..], profile) {
             start += if bytewise { 1 } else { length };
             continue;
         }
@@ -388,38 +525,19 @@ pub(crate) fn scan_references(
             } else {
                 1
             };
-        if valid && prefix.rejection.is_none() && !prefix.display_only_lock {
-            let kind = if near_branch(&instruction) == Some(target) {
-                Some(ReferenceKind::Branch)
-            } else {
-                match operands {
-                    X86ReferenceOperands::Branches => None,
-                    X86ReferenceOperands::Mapped => data_reference(&instruction, target),
-                    X86ReferenceOperands::IndirectSlots { bytes_available } => {
-                        indirect_memory_width(&instruction)
-                            .filter(|&width| {
-                                width as u64 <= bytes_available
-                                    && x86_flat_span_fits(profile.mode, target, width)
-                                    && x86_flat_span_fits(
-                                        profile.mode,
-                                        VirtualAddress::new(ip),
-                                        length,
-                                    )
-                            })
-                            .and_then(|_| data_reference(&instruction, target))
-                    }
-                }
-            };
-            if let Some(kind) = kind {
-                return (
-                    next,
-                    Some(InstructionReference {
-                        start,
-                        len: length,
-                        kind,
-                    }),
-                );
-            }
+        if valid
+            && prefix.rejection.is_none()
+            && !prefix.display_only_lock
+            && let Some(kind) = classify(start, &instruction, &decoder, prefix.ignored)
+        {
+            return (
+                next,
+                Some(InstructionReference {
+                    start,
+                    len: length,
+                    kind,
+                }),
+            );
         }
         start = next;
     }

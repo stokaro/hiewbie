@@ -5,7 +5,7 @@ use super::super::{
     Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, Machine, Reader, StructureKind,
     StructureRecord, StructureStatus, u16_at, u32_at, u64_at,
 };
-use super::commands::{DynamicRelocations, Section, Symtab};
+use super::commands::{DynamicRelocations, Section, SectionInventory, Symtab};
 use crate::{ByteSource, FileOffset};
 
 #[derive(Clone, Copy)]
@@ -136,57 +136,67 @@ struct Table<'a> {
     offset: u64,
     count: usize,
     section: Option<&'a Section>,
+    record_index: usize,
 }
 
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &mut Executable,
-    sections: &[Section],
+    sections: &SectionInventory,
     symbols: Option<&Symtab>,
     dynamic: &[DynamicRelocations],
 ) -> Result<(), FormatError> {
+    let section_tables = sections.entries.iter().map(|section| Table {
+        label: section.label.clone(),
+        offset: section.relocations,
+        count: section.relocation_count,
+        section: Some(section),
+        record_index: section.record_index,
+    });
+    let dynamic_tables = dynamic.iter().map(|dynamic| Table {
+        label: format!("Dysymtab.{}", dynamic.name),
+        offset: dynamic.offset,
+        count: dynamic.count,
+        section: None,
+        record_index: dynamic.record_index,
+    });
     let mut count = 0_usize;
-    for (index, section) in sections.iter().enumerate() {
-        count = count
-            .checked_add(section.relocation_count)
-            .filter(|count| *count <= MAX_FORMAT_ENTRIES)
-            .ok_or(FormatError::Limit {
-                resource: "Mach-O relocations",
-                limit: MAX_FORMAT_ENTRIES,
-            })?;
-        table(
-            reader,
-            image,
-            sections,
-            symbols,
-            Table {
-                label: format!("Section[{}]", index + 1),
-                offset: section.relocations,
-                count: section.relocation_count,
-                section: Some(section),
-            },
-        )?;
-    }
-    for dynamic in dynamic {
-        count = count
-            .checked_add(dynamic.count)
-            .filter(|count| *count <= MAX_FORMAT_ENTRIES)
-            .ok_or(FormatError::Limit {
-                resource: "Mach-O relocations",
-                limit: MAX_FORMAT_ENTRIES,
-            })?;
-        table(
-            reader,
-            image,
-            sections,
-            symbols,
-            Table {
-                label: format!("Dysymtab.{}", dynamic.name),
-                offset: dynamic.offset,
-                count: dynamic.count,
-                section: None,
-            },
-        )?;
+    for candidate in section_tables.chain(dynamic_tables) {
+        if candidate.count != 0 {
+            // Physical ownership can be established even when row decoding
+            // is stopped by an entry or read budget.
+            image
+                .file_inventory
+                .claim(reader.range(candidate.offset, candidate.count as u64 * 8));
+        }
+        let fields = image.fields.len();
+        let records = image.records.len();
+        let result = reader
+            .table(candidate.offset, candidate.count, 8)
+            .and_then(|()| {
+                count = count
+                    .checked_add(candidate.count)
+                    .filter(|count| *count <= MAX_FORMAT_ENTRIES)
+                    .ok_or(FormatError::Limit {
+                        resource: "Mach-O relocations",
+                        limit: MAX_FORMAT_ENTRIES,
+                    })?;
+                table(reader, image, sections, symbols, &candidate)
+            });
+        match result {
+            Ok(()) => {}
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(error) => {
+                image.fields.truncate(fields);
+                image.records.truncate(records);
+                let descriptor = &mut image.records[candidate.record_index];
+                descriptor.status = StructureStatus::Unsupported;
+                descriptor.detail.push_str(&format!(
+                    "; {} relocation table unavailable: {error}",
+                    candidate.label
+                ));
+            }
+        }
     }
     if count != 0 {
         reader.note(image, "Mach-O relocation values and references are inspected without applying relocations or resolving runtime addresses.")?;
@@ -197,11 +207,10 @@ pub(super) fn parse<S: ByteSource>(
 fn table<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &mut Executable,
-    sections: &[Section],
+    sections: &SectionInventory,
     symbols: Option<&Symtab>,
-    table: Table<'_>,
+    table: &Table<'_>,
 ) -> Result<(), FormatError> {
-    reader.table(table.offset, table.count, 8)?;
     let mut entries = Vec::with_capacity(table.count);
     for index in 0..table.count {
         let at = table.offset + index as u64 * 8;
@@ -305,15 +314,31 @@ fn table<S: ByteSource>(
         }
         let target = if type_name.is_some() && !metadata_only && problems[index].is_none() {
             match table.section {
+                Some(section) if !section.geometry_verified => {
+                    status = StructureStatus::Unsupported;
+                    detail
+                        .push_str("; owning section geometry is invalid; patch target unavailable");
+                    None
+                }
                 Some(section) => {
-                    let target = value_target(reader, section, relocation, image.machine, at)?;
-                    if let Some(target) = target {
-                        let stored = stored_value(reader, image.endian, target)?;
-                        detail.push_str(&format!("; stored=0x{stored:X} ({} bytes)", target.len));
-                    } else {
-                        detail.push_str("; value has no interpreted file backing (zero-fill or unsupported section type)");
+                    match value_target(reader, section, relocation, image.machine, at) {
+                        Ok(Some(target)) => {
+                            let stored = stored_value(reader, image.endian, target)?;
+                            detail
+                                .push_str(&format!("; stored=0x{stored:X} ({} bytes)", target.len));
+                            Some(target)
+                        }
+                        Ok(None) => {
+                            detail.push_str("; value has no interpreted file backing (zero-fill or unsupported section type)");
+                            None
+                        }
+                        Err(error @ FormatError::Invalid { .. }) => {
+                            status = StructureStatus::Unsupported;
+                            detail.push_str(&format!("; relocation value unavailable: {error}"));
+                            None
+                        }
+                        Err(error) => return Err(error),
                     }
-                    target
                 }
                 None => {
                     status = StructureStatus::Unsupported;
@@ -456,7 +481,7 @@ fn stored_value<S: ByteSource>(
 fn reference<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &mut Executable,
-    sections: &[Section],
+    sections: &SectionInventory,
     symbols: Option<&Symtab>,
     relocation: Relocation,
     raw: FileRange,
@@ -503,8 +528,12 @@ fn reference<S: ByteSource>(
             let section_index = bytes[5];
             let section_name = if section_index == 0 {
                 "none"
+            } else if !sections.ordinal_available(usize::from(section_index)) {
+                status = StructureStatus::Unsupported;
+                "ordinal unavailable after an incomplete section table"
             } else {
                 sections
+                    .entries
                     .get(usize::from(section_index - 1))
                     .ok_or_else(|| {
                         reader.invalid(
@@ -538,8 +567,18 @@ fn reference<S: ByteSource>(
             None,
             "R_ABS: absolute reference, no section or file target".into(),
         )
+    } else if !sections.ordinal_available(relocation.reference as usize) {
+        status = StructureStatus::Unsupported;
+        (
+            None,
+            format!(
+                "section ordinal is unavailable after an incomplete section table (ordinal {})",
+                relocation.reference
+            ),
+        )
     } else {
         let section = sections
+            .entries
             .get(relocation.reference as usize - 1)
             .ok_or_else(|| {
                 reader.invalid(
@@ -571,31 +610,45 @@ fn reference<S: ByteSource>(
 fn scattered_reference<S: ByteSource>(
     reader: &Reader<'_, S>,
     image: &mut Executable,
-    sections: &[Section],
+    sections: &SectionInventory,
     value: u32,
     raw: FileRange,
     label: &str,
 ) -> Result<(), FormatError> {
     let value = u64::from(value);
-    let mut matches = sections.iter().enumerate().filter(|(_, section)| {
-        value
-            .checked_sub(section.address)
-            .is_some_and(|delta| delta < section.size)
+    let mut matches = sections.entries.iter().filter(|section| {
+        section.geometry_verified
+            && value
+                .checked_sub(section.address)
+                .is_some_and(|delta| delta < section.size)
     });
+    let mut status = StructureStatus::Interpreted;
     let first = matches.next();
-    let (target, detail) = if matches.next().is_some() {
+    let (target, detail) = if sections
+        .uninspected_virtual_ranges
+        .iter()
+        .any(|range| range.contains(&value))
+    {
+        status = StructureStatus::Unsupported;
+        (
+            None,
+            format!(
+                "scattered r_value=0x{value:X} lies in a segment with an unavailable section table; no inferred file target"
+            ),
+        )
+    } else if matches.next().is_some() {
         (
             None,
             format!(
                 "scattered r_value=0x{value:X} matches multiple section ranges; reference target is ambiguous"
             ),
         )
-    } else if let Some((index, section)) = first {
+    } else if let Some(section) = first {
         (
             Some(section.header),
             format!(
-                "scattered r_value=0x{value:X} refers to section[{}] {}+0x{:X}; target is its section header",
-                index + 1,
+                "scattered r_value=0x{value:X} refers to {} {}+0x{:X}; target is its section header",
+                section.label,
                 section.name,
                 value - section.address
             ),
@@ -613,7 +666,7 @@ fn scattered_reference<S: ByteSource>(
             kind: StructureKind::Relocation,
             record: raw,
             target,
-            status: StructureStatus::Interpreted,
+            status,
             detail,
         },
     )

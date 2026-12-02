@@ -1,0 +1,213 @@
+# LLVM MC and objdump 23.1.6, aarch64-unknown-linux-gnu
+# -mattr=+v9.7a,+pauth-lr,+gcs,+spe,+trbe,+ssbs,+mte
+# family<TAB>little-endian bytes<TAB>assembly<TAB>expected
+a64-control-hint	1F2003D5	hint #0	nop
+a64-control-hint	3F2003D5	hint #1	yield
+a64-control-hint	5F2003D5	hint #2	wfe
+a64-control-hint	7F2003D5	hint #3	wfi
+a64-control-hint	9F2003D5	hint #4	sev
+a64-control-hint	BF2003D5	hint #5	sevl
+a64-control-hint	DF2003D5	hint #6	dgh
+a64-control-hint	FF2003D5	hint #7	xpaclri
+a64-control-hint	1F2103D5	hint #8	pacia1716
+a64-control-hint	3F2103D5	hint #9	hint #0x9
+a64-control-hint	5F2103D5	hint #10	pacib1716
+a64-control-hint	7F2103D5	hint #11	hint #0xb
+a64-control-hint	9F2103D5	hint #12	autia1716
+a64-control-hint	BF2103D5	hint #13	hint #0xd
+a64-control-hint	DF2103D5	hint #14	autib1716
+a64-control-hint	FF2103D5	hint #15	hint #0xf
+a64-control-hint	1F2203D5	hint #16	esb
+a64-control-hint	3F2203D5	hint #17	psb csync
+a64-control-hint	5F2203D5	hint #18	tsb csync
+a64-control-hint	7F2203D5	hint #19	gcsb dsync
+a64-control-hint	9F2203D5	hint #20	csdb
+a64-control-hint	BF2203D5	hint #21	hint #0x15
+a64-control-hint	DF2203D5	hint #22	clrbhb
+a64-control-hint	FF2203D5	hint #23	hint #0x17
+a64-control-hint	1F2303D5	hint #24	paciaz
+a64-control-hint	3F2303D5	hint #25	paciasp
+a64-control-hint	5F2303D5	hint #26	pacibz
+a64-control-hint	7F2303D5	hint #27	pacibsp
+a64-control-hint	9F2303D5	hint #28	autiaz
+a64-control-hint	BF2303D5	hint #29	autiasp
+a64-control-hint	DF2303D5	hint #30	autibz
+a64-control-hint	FF2303D5	hint #31	autibsp
+a64-control-hint	1F2403D5	hint #32	bti
+a64-control-hint	3F2403D5	hint #33	hint #0x21
+a64-control-hint	5F2403D5	hint #34	bti c
+a64-control-hint	7F2403D5	hint #35	hint #0x23
+a64-control-hint	9F2403D5	hint #36	bti j
+a64-control-hint	BF2403D5	hint #37	hint #0x25
+a64-control-hint	DF2403D5	hint #38	bti jc
+a64-control-hint	FF2403D5	hint #39	pacm
+a64-control-hint	1F2503D5	hint #40	chkfeat x16
+a64-control-hint	3F2503D5	hint #41	hint #0x29
+a64-control-hint	5F2503D5	hint #42	hint #0x2a
+a64-control-hint	7F2503D5	hint #43	hint #0x2b
+a64-control-hint	9F2503D5	hint #44	hint #0x2c
+a64-control-hint	BF2503D5	hint #45	hint #0x2d
+a64-control-hint	DF2503D5	hint #46	hint #0x2e
+a64-control-hint	FF2503D5	hint #47	hint #0x2f
+a64-control-hint	1F2603D5	hint #48	stshh keep
+a64-control-hint	3F2603D5	hint #49	stshh strm
+a64-control-hint	5F2603D5	hint #50	shuh
+a64-control-hint	7F2603D5	hint #51	shuh ph
+a64-control-hint	9F2603D5	hint #52	stcph
+a64-control-hint	BF2603D5	hint #53	hint #0x35
+a64-control-hint	DF2603D5	hint #54	hint #0x36
+a64-control-hint	FF2603D5	hint #55	hint #0x37
+a64-control-hint	1F2703D5	hint #56	hint #0x38
+a64-control-hint	3F2703D5	hint #57	hint #0x39
+a64-control-hint	5F2703D5	hint #58	hint #0x3a
+a64-control-hint	7F2703D5	hint #59	hint #0x3b
+a64-control-hint	9F2703D5	hint #60	hint #0x3c
+a64-control-hint	BF2703D5	hint #61	hint #0x3d
+a64-control-hint	DF2703D5	hint #62	hint #0x3e
+a64-control-hint	FF2703D5	hint #63	hint #0x3f
+a64-control-hint	1F2803D5	hint #64	hint #0x40
+a64-control-hint	3F2803D5	hint #65	hint #0x41
+a64-control-hint	5F2803D5	hint #66	hint #0x42
+a64-control-hint	7F2803D5	hint #67	hint #0x43
+a64-control-hint	9F2803D5	hint #68	hint #0x44
+a64-control-hint	BF2803D5	hint #69	hint #0x45
+a64-control-hint	DF2803D5	hint #70	hint #0x46
+a64-control-hint	FF2803D5	hint #71	hint #0x47
+a64-control-hint	1F2903D5	hint #72	hint #0x48
+a64-control-hint	3F2903D5	hint #73	hint #0x49
+a64-control-hint	5F2903D5	hint #74	hint #0x4a
+a64-control-hint	7F2903D5	hint #75	hint #0x4b
+a64-control-hint	9F2903D5	hint #76	hint #0x4c
+a64-control-hint	BF2903D5	hint #77	hint #0x4d
+a64-control-hint	DF2903D5	hint #78	hint #0x4e
+a64-control-hint	FF2903D5	hint #79	hint #0x4f
+a64-control-hint	1F2A03D5	hint #80	hint #0x50
+a64-control-hint	3F2A03D5	hint #81	hint #0x51
+a64-control-hint	5F2A03D5	hint #82	hint #0x52
+a64-control-hint	7F2A03D5	hint #83	hint #0x53
+a64-control-hint	9F2A03D5	hint #84	hint #0x54
+a64-control-hint	BF2A03D5	hint #85	hint #0x55
+a64-control-hint	DF2A03D5	hint #86	hint #0x56
+a64-control-hint	FF2A03D5	hint #87	hint #0x57
+a64-control-hint	1F2B03D5	hint #88	hint #0x58
+a64-control-hint	3F2B03D5	hint #89	hint #0x59
+a64-control-hint	5F2B03D5	hint #90	hint #0x5a
+a64-control-hint	7F2B03D5	hint #91	hint #0x5b
+a64-control-hint	9F2B03D5	hint #92	hint #0x5c
+a64-control-hint	BF2B03D5	hint #93	hint #0x5d
+a64-control-hint	DF2B03D5	hint #94	hint #0x5e
+a64-control-hint	FF2B03D5	hint #95	hint #0x5f
+a64-control-hint	1F2C03D5	hint #96	hint #0x60
+a64-control-hint	3F2C03D5	hint #97	hint #0x61
+a64-control-hint	5F2C03D5	hint #98	hint #0x62
+a64-control-hint	7F2C03D5	hint #99	hint #0x63
+a64-control-hint	9F2C03D5	hint #100	hint #0x64
+a64-control-hint	BF2C03D5	hint #101	hint #0x65
+a64-control-hint	DF2C03D5	hint #102	hint #0x66
+a64-control-hint	FF2C03D5	hint #103	hint #0x67
+a64-control-hint	1F2D03D5	hint #104	hint #0x68
+a64-control-hint	3F2D03D5	hint #105	hint #0x69
+a64-control-hint	5F2D03D5	hint #106	hint #0x6a
+a64-control-hint	7F2D03D5	hint #107	hint #0x6b
+a64-control-hint	9F2D03D5	hint #108	hint #0x6c
+a64-control-hint	BF2D03D5	hint #109	hint #0x6d
+a64-control-hint	DF2D03D5	hint #110	hint #0x6e
+a64-control-hint	FF2D03D5	hint #111	hint #0x6f
+a64-control-hint	1F2E03D5	hint #112	hint #0x70
+a64-control-hint	3F2E03D5	hint #113	hint #0x71
+a64-control-hint	5F2E03D5	hint #114	hint #0x72
+a64-control-hint	7F2E03D5	hint #115	hint #0x73
+a64-control-hint	9F2E03D5	hint #116	hint #0x74
+a64-control-hint	BF2E03D5	hint #117	hint #0x75
+a64-control-hint	DF2E03D5	hint #118	hint #0x76
+a64-control-hint	FF2E03D5	hint #119	hint #0x77
+a64-control-hint	1F2F03D5	hint #120	hint #0x78
+a64-control-hint	3F2F03D5	hint #121	hint #0x79
+a64-control-hint	5F2F03D5	hint #122	hint #0x7a
+a64-control-hint	7F2F03D5	hint #123	hint #0x7b
+a64-control-hint	9F2F03D5	hint #124	hint #0x7c
+a64-control-hint	BF2F03D5	hint #125	hint #0x7d
+a64-control-hint	DF2F03D5	hint #126	hint #0x7e
+a64-control-hint	FF2F03D5	hint #127	hint #0x7f
+a64-control-system	001003D5	wfet x0	wfet x0
+a64-control-system	011003D5	wfet x1	wfet x1
+a64-control-system	021003D5	wfet x2	wfet x2
+a64-control-system	031003D5	wfet x3	wfet x3
+a64-control-system	041003D5	wfet x4	wfet x4
+a64-control-system	051003D5	wfet x5	wfet x5
+a64-control-system	061003D5	wfet x6	wfet x6
+a64-control-system	071003D5	wfet x7	wfet x7
+a64-control-system	081003D5	wfet x8	wfet x8
+a64-control-system	091003D5	wfet x9	wfet x9
+a64-control-system	0A1003D5	wfet x10	wfet x10
+a64-control-system	0B1003D5	wfet x11	wfet x11
+a64-control-system	0C1003D5	wfet x12	wfet x12
+a64-control-system	0D1003D5	wfet x13	wfet x13
+a64-control-system	0E1003D5	wfet x14	wfet x14
+a64-control-system	0F1003D5	wfet x15	wfet x15
+a64-control-system	101003D5	wfet x16	wfet x16
+a64-control-system	111003D5	wfet x17	wfet x17
+a64-control-system	121003D5	wfet x18	wfet x18
+a64-control-system	131003D5	wfet x19	wfet x19
+a64-control-system	141003D5	wfet x20	wfet x20
+a64-control-system	151003D5	wfet x21	wfet x21
+a64-control-system	161003D5	wfet x22	wfet x22
+a64-control-system	171003D5	wfet x23	wfet x23
+a64-control-system	181003D5	wfet x24	wfet x24
+a64-control-system	191003D5	wfet x25	wfet x25
+a64-control-system	1A1003D5	wfet x26	wfet x26
+a64-control-system	1B1003D5	wfet x27	wfet x27
+a64-control-system	1C1003D5	wfet x28	wfet x28
+a64-control-system	1D1003D5	wfet x29	wfet x29
+a64-control-system	1E1003D5	wfet x30	wfet x30
+a64-control-system	1F1003D5	wfet xzr	wfet xzr
+a64-control-system	201003D5	wfit x0	wfit x0
+a64-control-system	211003D5	wfit x1	wfit x1
+a64-control-system	221003D5	wfit x2	wfit x2
+a64-control-system	231003D5	wfit x3	wfit x3
+a64-control-system	241003D5	wfit x4	wfit x4
+a64-control-system	251003D5	wfit x5	wfit x5
+a64-control-system	261003D5	wfit x6	wfit x6
+a64-control-system	271003D5	wfit x7	wfit x7
+a64-control-system	281003D5	wfit x8	wfit x8
+a64-control-system	291003D5	wfit x9	wfit x9
+a64-control-system	2A1003D5	wfit x10	wfit x10
+a64-control-system	2B1003D5	wfit x11	wfit x11
+a64-control-system	2C1003D5	wfit x12	wfit x12
+a64-control-system	2D1003D5	wfit x13	wfit x13
+a64-control-system	2E1003D5	wfit x14	wfit x14
+a64-control-system	2F1003D5	wfit x15	wfit x15
+a64-control-system	301003D5	wfit x16	wfit x16
+a64-control-system	311003D5	wfit x17	wfit x17
+a64-control-system	321003D5	wfit x18	wfit x18
+a64-control-system	331003D5	wfit x19	wfit x19
+a64-control-system	341003D5	wfit x20	wfit x20
+a64-control-system	351003D5	wfit x21	wfit x21
+a64-control-system	361003D5	wfit x22	wfit x22
+a64-control-system	371003D5	wfit x23	wfit x23
+a64-control-system	381003D5	wfit x24	wfit x24
+a64-control-system	391003D5	wfit x25	wfit x25
+a64-control-system	3A1003D5	wfit x26	wfit x26
+a64-control-system	3B1003D5	wfit x27	wfit x27
+a64-control-system	3C1003D5	wfit x28	wfit x28
+a64-control-system	3D1003D5	wfit x29	wfit x29
+a64-control-system	3E1003D5	wfit x30	wfit x30
+a64-control-system	3F1003D5	wfit xzr	wfit xzr
+a64-control-system	3F3203D5	dsb oshnxs	dsb oshnxs
+a64-control-system	3F3603D5	dsb nshnxs	dsb nshnxs
+a64-control-system	3F3A03D5	dsb ishnxs	dsb ishnxs
+a64-control-system	3F3E03D5	dsb synxs	dsb synxs
+a64-control-system	1F4000D5	cfinv	cfinv
+a64-control-system	3F4000D5	xaflag	xaflag
+a64-control-system	5F4000D5	axflag	axflag
+a64-control-system	E003BFD6	drps	drps
+a64-control-system	7F4000D5	msr uao, #0	msr uao, #0
+a64-control-system	7F4100D5	msr uao, #1	msr uao, #1
+a64-control-system	9F4000D5	msr pan, #0	msr pan, #0
+a64-control-system	9F4100D5	msr pan, #1	msr pan, #1
+a64-control-system	3F4003D5	msr ssbs, #0	msr ssbs, #0
+a64-control-system	3F4103D5	msr ssbs, #1	msr ssbs, #1
+a64-control-system	5F4003D5	msr dit, #0	msr dit, #0
+a64-control-system	5F4103D5	msr dit, #1	msr dit, #1
+a64-control-system	9F4003D5	msr tco, #0	msr tco, #0
+a64-control-system	9F4103D5	msr tco, #1	msr tco, #1

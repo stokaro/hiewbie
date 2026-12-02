@@ -55,6 +55,13 @@ LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and
 Selecting `.thumb` lets the same tool verify the Thumb-2 `it ne` and `movw`
 forms. The tests check both storage orders and the consumed opcode spans.
 
+Thumb IT validates the condition and mask when decoding a single instruction
+or resynchronizing at a byte offset. Invalid encodings retain their original
+two bytes and leave the following IT context unknown. The tests cover all
+nonzero masks with every initial condition in both storage orders. For valid
+Thumb-2 blocks they also check the condition at each slot and the end of the
+block. [Arm IT encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=391).
+
 ## Advanced SIMD with three registers of the same length
 
 Unrestricted ARM and Thumb Decode recognize integer, polynomial, and
@@ -327,3 +334,16 @@ and ordinary Goto and byte search retain their history. The reference-list
 query position remains available under the new interpretation.
 The [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs)
 checks both return keys before and after an instruction byte-order change.
+
+## Profile and navigation verification
+
+The [ARM/Thumb profile story](https://github.com/stokaro/hiewbie/issues/72)
+has the following coverage within the qualified instruction families.
+
+| Behavior | Verification |
+| --- | --- |
+| ARMv6 baseline and mode exchange | [Instruction tests](../crates/hiewbie-core/src/instructions/tests.rs) check independently assembled ARM and Thumb code, the original opcode span, PC bias, alignment, and address wrapping. |
+| IT state and manual resynchronization | The instruction tests cover every condition and nonzero mask in both storage orders. [Analysis tests](../crates/hiewbie-core/src/analysis_tests.rs) cover mixed-width rows, retained boundaries, bounded recovery, malformed blocks, and unknown state. The [CLI tests](../crates/hiewbie/tests/analysis_cli.rs) exercise invalid encodings at aligned and odd offsets. The [browser smoke test](../scripts/web_smoke.mjs) repeats the odd-offset case with both byte orders. |
+| Entry hints, overrides, and storage order | The [mixed ELF source](../tests/fixtures/arm-mapping.s), analysis tests, and CLI tests verify BE32, linked BE8, entry and mapping-symbol modes, explicit overrides, and retained raw bytes. |
+| Checked destinations and context changes | The analysis tests and [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs) check complete mapped destinations, source-mode restoration, and stale results after byte, mode, revision, or storage-order changes. |
+| Malformed input | The instruction tests retain the upstream strict-mode panic regression. The [portable corpus](fuzzing.md) verifies bounded progress for native and WASM decoding. |

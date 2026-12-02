@@ -1,0 +1,400 @@
+# LLVM MC 23.1.6, aarch64, +sve2p1. Canonical alias spellings from LLVM disassembly.
+# Family, stored little-endian bytes, source or encoding description, expected text or status.
+sve-predicate	22400325	and p2.b, p0/z, p1.b, p3.b	and p2.b, p0/z, p1.b, p3.b
+sve-predicate	22404325	ands p2.b, p0/z, p1.b, p3.b	ands p2.b, p0/z, p1.b, p3.b
+sve-predicate	32400325	bic p2.b, p0/z, p1.b, p3.b	bic p2.b, p0/z, p1.b, p3.b
+sve-predicate	32404325	bics p2.b, p0/z, p1.b, p3.b	bics p2.b, p0/z, p1.b, p3.b
+sve-predicate	22420325	eor p2.b, p0/z, p1.b, p3.b	eor p2.b, p0/z, p1.b, p3.b
+sve-predicate	22424325	eors p2.b, p0/z, p1.b, p3.b	eors p2.b, p0/z, p1.b, p3.b
+sve-predicate	32428325	nand p2.b, p0/z, p1.b, p3.b	nand p2.b, p0/z, p1.b, p3.b
+sve-predicate	3242C325	nands p2.b, p0/z, p1.b, p3.b	nands p2.b, p0/z, p1.b, p3.b
+sve-predicate	22428325	nor p2.b, p0/z, p1.b, p3.b	nor p2.b, p0/z, p1.b, p3.b
+sve-predicate	2242C325	nors p2.b, p0/z, p1.b, p3.b	nors p2.b, p0/z, p1.b, p3.b
+sve-predicate	32408325	orn p2.b, p0/z, p1.b, p3.b	orn p2.b, p0/z, p1.b, p3.b
+sve-predicate	3240C325	orns p2.b, p0/z, p1.b, p3.b	orns p2.b, p0/z, p1.b, p3.b
+sve-predicate	22408325	orr p2.b, p0/z, p1.b, p3.b	orr p2.b, p0/z, p1.b, p3.b
+sve-predicate	2240C325	orrs p2.b, p0/z, p1.b, p3.b	orrs p2.b, p0/z, p1.b, p3.b
+sve-predicate	32420325	sel p2.b, p0, p1.b, p3.b	sel p2.b, p0, p1.b, p3.b
+sve-predicate	CD7D0C25	and p13.b, p15/z, p14.b, p12.b	and p13.b, p15/z, p14.b, p12.b
+sve-predicate	CD7D4C25	ands p13.b, p15/z, p14.b, p12.b	ands p13.b, p15/z, p14.b, p12.b
+sve-predicate	DD7D0C25	bic p13.b, p15/z, p14.b, p12.b	bic p13.b, p15/z, p14.b, p12.b
+sve-predicate	DD7D4C25	bics p13.b, p15/z, p14.b, p12.b	bics p13.b, p15/z, p14.b, p12.b
+sve-predicate	CD7F0C25	eor p13.b, p15/z, p14.b, p12.b	eor p13.b, p15/z, p14.b, p12.b
+sve-predicate	CD7F4C25	eors p13.b, p15/z, p14.b, p12.b	eors p13.b, p15/z, p14.b, p12.b
+sve-predicate	DD7F8C25	nand p13.b, p15/z, p14.b, p12.b	nand p13.b, p15/z, p14.b, p12.b
+sve-predicate	DD7FCC25	nands p13.b, p15/z, p14.b, p12.b	nands p13.b, p15/z, p14.b, p12.b
+sve-predicate	CD7F8C25	nor p13.b, p15/z, p14.b, p12.b	nor p13.b, p15/z, p14.b, p12.b
+sve-predicate	CD7FCC25	nors p13.b, p15/z, p14.b, p12.b	nors p13.b, p15/z, p14.b, p12.b
+sve-predicate	DD7D8C25	orn p13.b, p15/z, p14.b, p12.b	orn p13.b, p15/z, p14.b, p12.b
+sve-predicate	DD7DCC25	orns p13.b, p15/z, p14.b, p12.b	orns p13.b, p15/z, p14.b, p12.b
+sve-predicate	CD7D8C25	orr p13.b, p15/z, p14.b, p12.b	orr p13.b, p15/z, p14.b, p12.b
+sve-predicate	CD7DCC25	orrs p13.b, p15/z, p14.b, p12.b	orrs p13.b, p15/z, p14.b, p12.b
+sve-predicate	DD7F0C25	sel p13.b, p15, p14.b, p12.b	sel p13.b, p15, p14.b, p12.b
+sve-predicate	8F450C25	and p15.b, p1/z, p12.b, p12.b	mov p15.b, p1/z, p12.b
+sve-predicate	8F454C25	ands p15.b, p1/z, p12.b, p12.b	movs p15.b, p1/z, p12.b
+sve-predicate	9F450C25	bic p15.b, p1/z, p12.b, p12.b	bic p15.b, p1/z, p12.b, p12.b
+sve-predicate	9F454C25	bics p15.b, p1/z, p12.b, p12.b	bics p15.b, p1/z, p12.b, p12.b
+sve-predicate	8F470C25	eor p15.b, p1/z, p12.b, p12.b	eor p15.b, p1/z, p12.b, p12.b
+sve-predicate	8F474C25	eors p15.b, p1/z, p12.b, p12.b	eors p15.b, p1/z, p12.b, p12.b
+sve-predicate	9F478C25	nand p15.b, p1/z, p12.b, p12.b	nand p15.b, p1/z, p12.b, p12.b
+sve-predicate	9F47CC25	nands p15.b, p1/z, p12.b, p12.b	nands p15.b, p1/z, p12.b, p12.b
+sve-predicate	8F478C25	nor p15.b, p1/z, p12.b, p12.b	nor p15.b, p1/z, p12.b, p12.b
+sve-predicate	8F47CC25	nors p15.b, p1/z, p12.b, p12.b	nors p15.b, p1/z, p12.b, p12.b
+sve-predicate	9F458C25	orn p15.b, p1/z, p12.b, p12.b	orn p15.b, p1/z, p12.b, p12.b
+sve-predicate	9F45CC25	orns p15.b, p1/z, p12.b, p12.b	orns p15.b, p1/z, p12.b, p12.b
+sve-predicate	8F458C25	orr p15.b, p1/z, p12.b, p12.b	orr p15.b, p1/z, p12.b, p12.b
+sve-predicate	8F45CC25	orrs p15.b, p1/z, p12.b, p12.b	orrs p15.b, p1/z, p12.b, p12.b
+sve-predicate	9F470C25	sel p15.b, p1, p12.b, p12.b	sel p15.b, p1, p12.b, p12.b
+sve-predicate	AF710C25	and p15.b, p12/z, p13.b, p12.b	and p15.b, p12/z, p13.b, p12.b
+sve-predicate	AF714C25	ands p15.b, p12/z, p13.b, p12.b	ands p15.b, p12/z, p13.b, p12.b
+sve-predicate	BF710C25	bic p15.b, p12/z, p13.b, p12.b	bic p15.b, p12/z, p13.b, p12.b
+sve-predicate	BF714C25	bics p15.b, p12/z, p13.b, p12.b	bics p15.b, p12/z, p13.b, p12.b
+sve-predicate	AF730C25	eor p15.b, p12/z, p13.b, p12.b	not p15.b, p12/z, p13.b
+sve-predicate	AF734C25	eors p15.b, p12/z, p13.b, p12.b	nots p15.b, p12/z, p13.b
+sve-predicate	BF738C25	nand p15.b, p12/z, p13.b, p12.b	nand p15.b, p12/z, p13.b, p12.b
+sve-predicate	BF73CC25	nands p15.b, p12/z, p13.b, p12.b	nands p15.b, p12/z, p13.b, p12.b
+sve-predicate	AF738C25	nor p15.b, p12/z, p13.b, p12.b	nor p15.b, p12/z, p13.b, p12.b
+sve-predicate	AF73CC25	nors p15.b, p12/z, p13.b, p12.b	nors p15.b, p12/z, p13.b, p12.b
+sve-predicate	BF718C25	orn p15.b, p12/z, p13.b, p12.b	orn p15.b, p12/z, p13.b, p12.b
+sve-predicate	BF71CC25	orns p15.b, p12/z, p13.b, p12.b	orns p15.b, p12/z, p13.b, p12.b
+sve-predicate	AF718C25	orr p15.b, p12/z, p13.b, p12.b	orr p15.b, p12/z, p13.b, p12.b
+sve-predicate	AF71CC25	orrs p15.b, p12/z, p13.b, p12.b	orrs p15.b, p12/z, p13.b, p12.b
+sve-predicate	BF730C25	sel p15.b, p12, p13.b, p12.b	sel p15.b, p12, p13.b, p12.b
+sve-predicate	8F710C25	and p15.b, p12/z, p12.b, p12.b	mov p15.b, p12/z, p12.b
+sve-predicate	8F714C25	ands p15.b, p12/z, p12.b, p12.b	movs p15.b, p12/z, p12.b
+sve-predicate	9F710C25	bic p15.b, p12/z, p12.b, p12.b	bic p15.b, p12/z, p12.b, p12.b
+sve-predicate	9F714C25	bics p15.b, p12/z, p12.b, p12.b	bics p15.b, p12/z, p12.b, p12.b
+sve-predicate	8F730C25	eor p15.b, p12/z, p12.b, p12.b	not p15.b, p12/z, p12.b
+sve-predicate	8F734C25	eors p15.b, p12/z, p12.b, p12.b	nots p15.b, p12/z, p12.b
+sve-predicate	9F738C25	nand p15.b, p12/z, p12.b, p12.b	nand p15.b, p12/z, p12.b, p12.b
+sve-predicate	9F73CC25	nands p15.b, p12/z, p12.b, p12.b	nands p15.b, p12/z, p12.b, p12.b
+sve-predicate	8F738C25	nor p15.b, p12/z, p12.b, p12.b	nor p15.b, p12/z, p12.b, p12.b
+sve-predicate	8F73CC25	nors p15.b, p12/z, p12.b, p12.b	nors p15.b, p12/z, p12.b, p12.b
+sve-predicate	9F718C25	orn p15.b, p12/z, p12.b, p12.b	orn p15.b, p12/z, p12.b, p12.b
+sve-predicate	9F71CC25	orns p15.b, p12/z, p12.b, p12.b	orns p15.b, p12/z, p12.b, p12.b
+sve-predicate	8F718C25	orr p15.b, p12/z, p12.b, p12.b	mov p15.b, p12.b
+sve-predicate	8F71CC25	orrs p15.b, p12/z, p12.b, p12.b	movs p15.b, p12.b
+sve-predicate	9F730C25	sel p15.b, p12, p12.b, p12.b	sel p15.b, p12, p12.b, p12.b
+sve-predicate	AC790C25	and p12.b, p14/z, p13.b, p12.b	and p12.b, p14/z, p13.b, p12.b
+sve-predicate	AC794C25	ands p12.b, p14/z, p13.b, p12.b	ands p12.b, p14/z, p13.b, p12.b
+sve-predicate	BC790C25	bic p12.b, p14/z, p13.b, p12.b	bic p12.b, p14/z, p13.b, p12.b
+sve-predicate	BC794C25	bics p12.b, p14/z, p13.b, p12.b	bics p12.b, p14/z, p13.b, p12.b
+sve-predicate	AC7B0C25	eor p12.b, p14/z, p13.b, p12.b	eor p12.b, p14/z, p13.b, p12.b
+sve-predicate	AC7B4C25	eors p12.b, p14/z, p13.b, p12.b	eors p12.b, p14/z, p13.b, p12.b
+sve-predicate	BC7B8C25	nand p12.b, p14/z, p13.b, p12.b	nand p12.b, p14/z, p13.b, p12.b
+sve-predicate	BC7BCC25	nands p12.b, p14/z, p13.b, p12.b	nands p12.b, p14/z, p13.b, p12.b
+sve-predicate	AC7B8C25	nor p12.b, p14/z, p13.b, p12.b	nor p12.b, p14/z, p13.b, p12.b
+sve-predicate	AC7BCC25	nors p12.b, p14/z, p13.b, p12.b	nors p12.b, p14/z, p13.b, p12.b
+sve-predicate	BC798C25	orn p12.b, p14/z, p13.b, p12.b	orn p12.b, p14/z, p13.b, p12.b
+sve-predicate	BC79CC25	orns p12.b, p14/z, p13.b, p12.b	orns p12.b, p14/z, p13.b, p12.b
+sve-predicate	AC798C25	orr p12.b, p14/z, p13.b, p12.b	orr p12.b, p14/z, p13.b, p12.b
+sve-predicate	AC79CC25	orrs p12.b, p14/z, p13.b, p12.b	orrs p12.b, p14/z, p13.b, p12.b
+sve-predicate	BC7B0C25	sel p12.b, p14, p13.b, p12.b	mov p12.b, p14/m, p13.b
+sve-predicate	E0E31825	ptrue p0.b	ptrue p0.b
+sve-predicate	00E01825	ptrue p0.b, pow2	ptrue p0.b, pow2
+sve-predicate	E0E01825	ptrue p0.b, vl7	ptrue p0.b, vl7
+sve-predicate	A0E11825	ptrue p0.b, vl256	ptrue p0.b, vl256
+sve-predicate	A0E31825	ptrue p0.b, mul4	ptrue p0.b, mul4
+sve-predicate	C0E31825	ptrue p0.b, mul3	ptrue p0.b, mul3
+sve-predicate	C0E11825	ptrue p0.b, #14	ptrue p0.b, #14
+sve-predicate	80E31825	ptrue p0.b, #28	ptrue p0.b, #28
+sve-predicate	E0E31925	ptrues p0.b	ptrues p0.b
+sve-predicate	00E01925	ptrues p0.b, pow2	ptrues p0.b, pow2
+sve-predicate	E0E01925	ptrues p0.b, vl7	ptrues p0.b, vl7
+sve-predicate	A0E11925	ptrues p0.b, vl256	ptrues p0.b, vl256
+sve-predicate	A0E31925	ptrues p0.b, mul4	ptrues p0.b, mul4
+sve-predicate	C0E31925	ptrues p0.b, mul3	ptrues p0.b, mul3
+sve-predicate	C0E11925	ptrues p0.b, #14	ptrues p0.b, #14
+sve-predicate	80E31925	ptrues p0.b, #28	ptrues p0.b, #28
+sve-predicate	A0C51925	pnext p0.b, p13, p0.b	pnext p0.b, p13, p0.b
+sve-predicate	1EBC2025	cntp x30, p15, p0.b	cntp x30, p15, p0.b
+sve-predicate	C0073F25	whilelt p0.b, w30, wzr	whilelt p0.b, w30, wzr
+sve-predicate	E0172025	whilelt p0.b, xzr, x0	whilelt p0.b, xzr, x0
+sve-predicate	D0073F25	whilele p0.b, w30, wzr	whilele p0.b, w30, wzr
+sve-predicate	F0172025	whilele p0.b, xzr, x0	whilele p0.b, xzr, x0
+sve-predicate	C00F3F25	whilelo p0.b, w30, wzr	whilelo p0.b, w30, wzr
+sve-predicate	E01F2025	whilelo p0.b, xzr, x0	whilelo p0.b, xzr, x0
+sve-predicate	D00F3F25	whilels p0.b, w30, wzr	whilels p0.b, w30, wzr
+sve-predicate	F01F2025	whilels p0.b, xzr, x0	whilels p0.b, xzr, x0
+sve-predicate	D0033F25	whilegt p0.b, w30, wzr	whilegt p0.b, w30, wzr
+sve-predicate	F0132025	whilegt p0.b, xzr, x0	whilegt p0.b, xzr, x0
+sve-predicate	C0033F25	whilege p0.b, w30, wzr	whilege p0.b, w30, wzr
+sve-predicate	E0132025	whilege p0.b, xzr, x0	whilege p0.b, xzr, x0
+sve-predicate	D00B3F25	whilehi p0.b, w30, wzr	whilehi p0.b, w30, wzr
+sve-predicate	F01B2025	whilehi p0.b, xzr, x0	whilehi p0.b, xzr, x0
+sve-predicate	C00B3F25	whilehs p0.b, w30, wzr	whilehs p0.b, w30, wzr
+sve-predicate	E01B2025	whilehs p0.b, xzr, x0	whilehs p0.b, xzr, x0
+sve-predicate	80333D25	whilewr p0.b, x28, x29	whilewr p0.b, x28, x29
+sve-predicate	90333D25	whilerw p0.b, x28, x29	whilerw p0.b, x28, x29
+sve-predicate	EFE31825	ptrue p15.b	ptrue p15.b
+sve-predicate	0FE01825	ptrue p15.b, pow2	ptrue p15.b, pow2
+sve-predicate	EFE01825	ptrue p15.b, vl7	ptrue p15.b, vl7
+sve-predicate	AFE11825	ptrue p15.b, vl256	ptrue p15.b, vl256
+sve-predicate	AFE31825	ptrue p15.b, mul4	ptrue p15.b, mul4
+sve-predicate	CFE31825	ptrue p15.b, mul3	ptrue p15.b, mul3
+sve-predicate	CFE11825	ptrue p15.b, #14	ptrue p15.b, #14
+sve-predicate	8FE31825	ptrue p15.b, #28	ptrue p15.b, #28
+sve-predicate	EFE31925	ptrues p15.b	ptrues p15.b
+sve-predicate	0FE01925	ptrues p15.b, pow2	ptrues p15.b, pow2
+sve-predicate	EFE01925	ptrues p15.b, vl7	ptrues p15.b, vl7
+sve-predicate	AFE11925	ptrues p15.b, vl256	ptrues p15.b, vl256
+sve-predicate	AFE31925	ptrues p15.b, mul4	ptrues p15.b, mul4
+sve-predicate	CFE31925	ptrues p15.b, mul3	ptrues p15.b, mul3
+sve-predicate	CFE11925	ptrues p15.b, #14	ptrues p15.b, #14
+sve-predicate	8FE31925	ptrues p15.b, #28	ptrues p15.b, #28
+sve-predicate	AFC51925	pnext p15.b, p13, p15.b	pnext p15.b, p13, p15.b
+sve-predicate	FEBD2025	cntp x30, p15, p15.b	cntp x30, p15, p15.b
+sve-predicate	CF073F25	whilelt p15.b, w30, wzr	whilelt p15.b, w30, wzr
+sve-predicate	EF172025	whilelt p15.b, xzr, x0	whilelt p15.b, xzr, x0
+sve-predicate	DF073F25	whilele p15.b, w30, wzr	whilele p15.b, w30, wzr
+sve-predicate	FF172025	whilele p15.b, xzr, x0	whilele p15.b, xzr, x0
+sve-predicate	CF0F3F25	whilelo p15.b, w30, wzr	whilelo p15.b, w30, wzr
+sve-predicate	EF1F2025	whilelo p15.b, xzr, x0	whilelo p15.b, xzr, x0
+sve-predicate	DF0F3F25	whilels p15.b, w30, wzr	whilels p15.b, w30, wzr
+sve-predicate	FF1F2025	whilels p15.b, xzr, x0	whilels p15.b, xzr, x0
+sve-predicate	DF033F25	whilegt p15.b, w30, wzr	whilegt p15.b, w30, wzr
+sve-predicate	FF132025	whilegt p15.b, xzr, x0	whilegt p15.b, xzr, x0
+sve-predicate	CF033F25	whilege p15.b, w30, wzr	whilege p15.b, w30, wzr
+sve-predicate	EF132025	whilege p15.b, xzr, x0	whilege p15.b, xzr, x0
+sve-predicate	DF0B3F25	whilehi p15.b, w30, wzr	whilehi p15.b, w30, wzr
+sve-predicate	FF1B2025	whilehi p15.b, xzr, x0	whilehi p15.b, xzr, x0
+sve-predicate	CF0B3F25	whilehs p15.b, w30, wzr	whilehs p15.b, w30, wzr
+sve-predicate	EF1B2025	whilehs p15.b, xzr, x0	whilehs p15.b, xzr, x0
+sve-predicate	8F333D25	whilewr p15.b, x28, x29	whilewr p15.b, x28, x29
+sve-predicate	9F333D25	whilerw p15.b, x28, x29	whilerw p15.b, x28, x29
+sve-predicate	E0E35825	ptrue p0.h	ptrue p0.h
+sve-predicate	00E05825	ptrue p0.h, pow2	ptrue p0.h, pow2
+sve-predicate	E0E05825	ptrue p0.h, vl7	ptrue p0.h, vl7
+sve-predicate	A0E15825	ptrue p0.h, vl256	ptrue p0.h, vl256
+sve-predicate	A0E35825	ptrue p0.h, mul4	ptrue p0.h, mul4
+sve-predicate	C0E35825	ptrue p0.h, mul3	ptrue p0.h, mul3
+sve-predicate	C0E15825	ptrue p0.h, #14	ptrue p0.h, #14
+sve-predicate	80E35825	ptrue p0.h, #28	ptrue p0.h, #28
+sve-predicate	E0E35925	ptrues p0.h	ptrues p0.h
+sve-predicate	00E05925	ptrues p0.h, pow2	ptrues p0.h, pow2
+sve-predicate	E0E05925	ptrues p0.h, vl7	ptrues p0.h, vl7
+sve-predicate	A0E15925	ptrues p0.h, vl256	ptrues p0.h, vl256
+sve-predicate	A0E35925	ptrues p0.h, mul4	ptrues p0.h, mul4
+sve-predicate	C0E35925	ptrues p0.h, mul3	ptrues p0.h, mul3
+sve-predicate	C0E15925	ptrues p0.h, #14	ptrues p0.h, #14
+sve-predicate	80E35925	ptrues p0.h, #28	ptrues p0.h, #28
+sve-predicate	A0C55925	pnext p0.h, p13, p0.h	pnext p0.h, p13, p0.h
+sve-predicate	1EBC6025	cntp x30, p15, p0.h	cntp x30, p15, p0.h
+sve-predicate	C0077F25	whilelt p0.h, w30, wzr	whilelt p0.h, w30, wzr
+sve-predicate	E0176025	whilelt p0.h, xzr, x0	whilelt p0.h, xzr, x0
+sve-predicate	D0077F25	whilele p0.h, w30, wzr	whilele p0.h, w30, wzr
+sve-predicate	F0176025	whilele p0.h, xzr, x0	whilele p0.h, xzr, x0
+sve-predicate	C00F7F25	whilelo p0.h, w30, wzr	whilelo p0.h, w30, wzr
+sve-predicate	E01F6025	whilelo p0.h, xzr, x0	whilelo p0.h, xzr, x0
+sve-predicate	D00F7F25	whilels p0.h, w30, wzr	whilels p0.h, w30, wzr
+sve-predicate	F01F6025	whilels p0.h, xzr, x0	whilels p0.h, xzr, x0
+sve-predicate	D0037F25	whilegt p0.h, w30, wzr	whilegt p0.h, w30, wzr
+sve-predicate	F0136025	whilegt p0.h, xzr, x0	whilegt p0.h, xzr, x0
+sve-predicate	C0037F25	whilege p0.h, w30, wzr	whilege p0.h, w30, wzr
+sve-predicate	E0136025	whilege p0.h, xzr, x0	whilege p0.h, xzr, x0
+sve-predicate	D00B7F25	whilehi p0.h, w30, wzr	whilehi p0.h, w30, wzr
+sve-predicate	F01B6025	whilehi p0.h, xzr, x0	whilehi p0.h, xzr, x0
+sve-predicate	C00B7F25	whilehs p0.h, w30, wzr	whilehs p0.h, w30, wzr
+sve-predicate	E01B6025	whilehs p0.h, xzr, x0	whilehs p0.h, xzr, x0
+sve-predicate	80337D25	whilewr p0.h, x28, x29	whilewr p0.h, x28, x29
+sve-predicate	90337D25	whilerw p0.h, x28, x29	whilerw p0.h, x28, x29
+sve-predicate	EFE35825	ptrue p15.h	ptrue p15.h
+sve-predicate	0FE05825	ptrue p15.h, pow2	ptrue p15.h, pow2
+sve-predicate	EFE05825	ptrue p15.h, vl7	ptrue p15.h, vl7
+sve-predicate	AFE15825	ptrue p15.h, vl256	ptrue p15.h, vl256
+sve-predicate	AFE35825	ptrue p15.h, mul4	ptrue p15.h, mul4
+sve-predicate	CFE35825	ptrue p15.h, mul3	ptrue p15.h, mul3
+sve-predicate	CFE15825	ptrue p15.h, #14	ptrue p15.h, #14
+sve-predicate	8FE35825	ptrue p15.h, #28	ptrue p15.h, #28
+sve-predicate	EFE35925	ptrues p15.h	ptrues p15.h
+sve-predicate	0FE05925	ptrues p15.h, pow2	ptrues p15.h, pow2
+sve-predicate	EFE05925	ptrues p15.h, vl7	ptrues p15.h, vl7
+sve-predicate	AFE15925	ptrues p15.h, vl256	ptrues p15.h, vl256
+sve-predicate	AFE35925	ptrues p15.h, mul4	ptrues p15.h, mul4
+sve-predicate	CFE35925	ptrues p15.h, mul3	ptrues p15.h, mul3
+sve-predicate	CFE15925	ptrues p15.h, #14	ptrues p15.h, #14
+sve-predicate	8FE35925	ptrues p15.h, #28	ptrues p15.h, #28
+sve-predicate	AFC55925	pnext p15.h, p13, p15.h	pnext p15.h, p13, p15.h
+sve-predicate	FEBD6025	cntp x30, p15, p15.h	cntp x30, p15, p15.h
+sve-predicate	CF077F25	whilelt p15.h, w30, wzr	whilelt p15.h, w30, wzr
+sve-predicate	EF176025	whilelt p15.h, xzr, x0	whilelt p15.h, xzr, x0
+sve-predicate	DF077F25	whilele p15.h, w30, wzr	whilele p15.h, w30, wzr
+sve-predicate	FF176025	whilele p15.h, xzr, x0	whilele p15.h, xzr, x0
+sve-predicate	CF0F7F25	whilelo p15.h, w30, wzr	whilelo p15.h, w30, wzr
+sve-predicate	EF1F6025	whilelo p15.h, xzr, x0	whilelo p15.h, xzr, x0
+sve-predicate	DF0F7F25	whilels p15.h, w30, wzr	whilels p15.h, w30, wzr
+sve-predicate	FF1F6025	whilels p15.h, xzr, x0	whilels p15.h, xzr, x0
+sve-predicate	DF037F25	whilegt p15.h, w30, wzr	whilegt p15.h, w30, wzr
+sve-predicate	FF136025	whilegt p15.h, xzr, x0	whilegt p15.h, xzr, x0
+sve-predicate	CF037F25	whilege p15.h, w30, wzr	whilege p15.h, w30, wzr
+sve-predicate	EF136025	whilege p15.h, xzr, x0	whilege p15.h, xzr, x0
+sve-predicate	DF0B7F25	whilehi p15.h, w30, wzr	whilehi p15.h, w30, wzr
+sve-predicate	FF1B6025	whilehi p15.h, xzr, x0	whilehi p15.h, xzr, x0
+sve-predicate	CF0B7F25	whilehs p15.h, w30, wzr	whilehs p15.h, w30, wzr
+sve-predicate	EF1B6025	whilehs p15.h, xzr, x0	whilehs p15.h, xzr, x0
+sve-predicate	8F337D25	whilewr p15.h, x28, x29	whilewr p15.h, x28, x29
+sve-predicate	9F337D25	whilerw p15.h, x28, x29	whilerw p15.h, x28, x29
+sve-predicate	E0E39825	ptrue p0.s	ptrue p0.s
+sve-predicate	00E09825	ptrue p0.s, pow2	ptrue p0.s, pow2
+sve-predicate	E0E09825	ptrue p0.s, vl7	ptrue p0.s, vl7
+sve-predicate	A0E19825	ptrue p0.s, vl256	ptrue p0.s, vl256
+sve-predicate	A0E39825	ptrue p0.s, mul4	ptrue p0.s, mul4
+sve-predicate	C0E39825	ptrue p0.s, mul3	ptrue p0.s, mul3
+sve-predicate	C0E19825	ptrue p0.s, #14	ptrue p0.s, #14
+sve-predicate	80E39825	ptrue p0.s, #28	ptrue p0.s, #28
+sve-predicate	E0E39925	ptrues p0.s	ptrues p0.s
+sve-predicate	00E09925	ptrues p0.s, pow2	ptrues p0.s, pow2
+sve-predicate	E0E09925	ptrues p0.s, vl7	ptrues p0.s, vl7
+sve-predicate	A0E19925	ptrues p0.s, vl256	ptrues p0.s, vl256
+sve-predicate	A0E39925	ptrues p0.s, mul4	ptrues p0.s, mul4
+sve-predicate	C0E39925	ptrues p0.s, mul3	ptrues p0.s, mul3
+sve-predicate	C0E19925	ptrues p0.s, #14	ptrues p0.s, #14
+sve-predicate	80E39925	ptrues p0.s, #28	ptrues p0.s, #28
+sve-predicate	A0C59925	pnext p0.s, p13, p0.s	pnext p0.s, p13, p0.s
+sve-predicate	1EBCA025	cntp x30, p15, p0.s	cntp x30, p15, p0.s
+sve-predicate	C007BF25	whilelt p0.s, w30, wzr	whilelt p0.s, w30, wzr
+sve-predicate	E017A025	whilelt p0.s, xzr, x0	whilelt p0.s, xzr, x0
+sve-predicate	D007BF25	whilele p0.s, w30, wzr	whilele p0.s, w30, wzr
+sve-predicate	F017A025	whilele p0.s, xzr, x0	whilele p0.s, xzr, x0
+sve-predicate	C00FBF25	whilelo p0.s, w30, wzr	whilelo p0.s, w30, wzr
+sve-predicate	E01FA025	whilelo p0.s, xzr, x0	whilelo p0.s, xzr, x0
+sve-predicate	D00FBF25	whilels p0.s, w30, wzr	whilels p0.s, w30, wzr
+sve-predicate	F01FA025	whilels p0.s, xzr, x0	whilels p0.s, xzr, x0
+sve-predicate	D003BF25	whilegt p0.s, w30, wzr	whilegt p0.s, w30, wzr
+sve-predicate	F013A025	whilegt p0.s, xzr, x0	whilegt p0.s, xzr, x0
+sve-predicate	C003BF25	whilege p0.s, w30, wzr	whilege p0.s, w30, wzr
+sve-predicate	E013A025	whilege p0.s, xzr, x0	whilege p0.s, xzr, x0
+sve-predicate	D00BBF25	whilehi p0.s, w30, wzr	whilehi p0.s, w30, wzr
+sve-predicate	F01BA025	whilehi p0.s, xzr, x0	whilehi p0.s, xzr, x0
+sve-predicate	C00BBF25	whilehs p0.s, w30, wzr	whilehs p0.s, w30, wzr
+sve-predicate	E01BA025	whilehs p0.s, xzr, x0	whilehs p0.s, xzr, x0
+sve-predicate	8033BD25	whilewr p0.s, x28, x29	whilewr p0.s, x28, x29
+sve-predicate	9033BD25	whilerw p0.s, x28, x29	whilerw p0.s, x28, x29
+sve-predicate	EFE39825	ptrue p15.s	ptrue p15.s
+sve-predicate	0FE09825	ptrue p15.s, pow2	ptrue p15.s, pow2
+sve-predicate	EFE09825	ptrue p15.s, vl7	ptrue p15.s, vl7
+sve-predicate	AFE19825	ptrue p15.s, vl256	ptrue p15.s, vl256
+sve-predicate	AFE39825	ptrue p15.s, mul4	ptrue p15.s, mul4
+sve-predicate	CFE39825	ptrue p15.s, mul3	ptrue p15.s, mul3
+sve-predicate	CFE19825	ptrue p15.s, #14	ptrue p15.s, #14
+sve-predicate	8FE39825	ptrue p15.s, #28	ptrue p15.s, #28
+sve-predicate	EFE39925	ptrues p15.s	ptrues p15.s
+sve-predicate	0FE09925	ptrues p15.s, pow2	ptrues p15.s, pow2
+sve-predicate	EFE09925	ptrues p15.s, vl7	ptrues p15.s, vl7
+sve-predicate	AFE19925	ptrues p15.s, vl256	ptrues p15.s, vl256
+sve-predicate	AFE39925	ptrues p15.s, mul4	ptrues p15.s, mul4
+sve-predicate	CFE39925	ptrues p15.s, mul3	ptrues p15.s, mul3
+sve-predicate	CFE19925	ptrues p15.s, #14	ptrues p15.s, #14
+sve-predicate	8FE39925	ptrues p15.s, #28	ptrues p15.s, #28
+sve-predicate	AFC59925	pnext p15.s, p13, p15.s	pnext p15.s, p13, p15.s
+sve-predicate	FEBDA025	cntp x30, p15, p15.s	cntp x30, p15, p15.s
+sve-predicate	CF07BF25	whilelt p15.s, w30, wzr	whilelt p15.s, w30, wzr
+sve-predicate	EF17A025	whilelt p15.s, xzr, x0	whilelt p15.s, xzr, x0
+sve-predicate	DF07BF25	whilele p15.s, w30, wzr	whilele p15.s, w30, wzr
+sve-predicate	FF17A025	whilele p15.s, xzr, x0	whilele p15.s, xzr, x0
+sve-predicate	CF0FBF25	whilelo p15.s, w30, wzr	whilelo p15.s, w30, wzr
+sve-predicate	EF1FA025	whilelo p15.s, xzr, x0	whilelo p15.s, xzr, x0
+sve-predicate	DF0FBF25	whilels p15.s, w30, wzr	whilels p15.s, w30, wzr
+sve-predicate	FF1FA025	whilels p15.s, xzr, x0	whilels p15.s, xzr, x0
+sve-predicate	DF03BF25	whilegt p15.s, w30, wzr	whilegt p15.s, w30, wzr
+sve-predicate	FF13A025	whilegt p15.s, xzr, x0	whilegt p15.s, xzr, x0
+sve-predicate	CF03BF25	whilege p15.s, w30, wzr	whilege p15.s, w30, wzr
+sve-predicate	EF13A025	whilege p15.s, xzr, x0	whilege p15.s, xzr, x0
+sve-predicate	DF0BBF25	whilehi p15.s, w30, wzr	whilehi p15.s, w30, wzr
+sve-predicate	FF1BA025	whilehi p15.s, xzr, x0	whilehi p15.s, xzr, x0
+sve-predicate	CF0BBF25	whilehs p15.s, w30, wzr	whilehs p15.s, w30, wzr
+sve-predicate	EF1BA025	whilehs p15.s, xzr, x0	whilehs p15.s, xzr, x0
+sve-predicate	8F33BD25	whilewr p15.s, x28, x29	whilewr p15.s, x28, x29
+sve-predicate	9F33BD25	whilerw p15.s, x28, x29	whilerw p15.s, x28, x29
+sve-predicate	E0E3D825	ptrue p0.d	ptrue p0.d
+sve-predicate	00E0D825	ptrue p0.d, pow2	ptrue p0.d, pow2
+sve-predicate	E0E0D825	ptrue p0.d, vl7	ptrue p0.d, vl7
+sve-predicate	A0E1D825	ptrue p0.d, vl256	ptrue p0.d, vl256
+sve-predicate	A0E3D825	ptrue p0.d, mul4	ptrue p0.d, mul4
+sve-predicate	C0E3D825	ptrue p0.d, mul3	ptrue p0.d, mul3
+sve-predicate	C0E1D825	ptrue p0.d, #14	ptrue p0.d, #14
+sve-predicate	80E3D825	ptrue p0.d, #28	ptrue p0.d, #28
+sve-predicate	E0E3D925	ptrues p0.d	ptrues p0.d
+sve-predicate	00E0D925	ptrues p0.d, pow2	ptrues p0.d, pow2
+sve-predicate	E0E0D925	ptrues p0.d, vl7	ptrues p0.d, vl7
+sve-predicate	A0E1D925	ptrues p0.d, vl256	ptrues p0.d, vl256
+sve-predicate	A0E3D925	ptrues p0.d, mul4	ptrues p0.d, mul4
+sve-predicate	C0E3D925	ptrues p0.d, mul3	ptrues p0.d, mul3
+sve-predicate	C0E1D925	ptrues p0.d, #14	ptrues p0.d, #14
+sve-predicate	80E3D925	ptrues p0.d, #28	ptrues p0.d, #28
+sve-predicate	A0C5D925	pnext p0.d, p13, p0.d	pnext p0.d, p13, p0.d
+sve-predicate	1EBCE025	cntp x30, p15, p0.d	cntp x30, p15, p0.d
+sve-predicate	C007FF25	whilelt p0.d, w30, wzr	whilelt p0.d, w30, wzr
+sve-predicate	E017E025	whilelt p0.d, xzr, x0	whilelt p0.d, xzr, x0
+sve-predicate	D007FF25	whilele p0.d, w30, wzr	whilele p0.d, w30, wzr
+sve-predicate	F017E025	whilele p0.d, xzr, x0	whilele p0.d, xzr, x0
+sve-predicate	C00FFF25	whilelo p0.d, w30, wzr	whilelo p0.d, w30, wzr
+sve-predicate	E01FE025	whilelo p0.d, xzr, x0	whilelo p0.d, xzr, x0
+sve-predicate	D00FFF25	whilels p0.d, w30, wzr	whilels p0.d, w30, wzr
+sve-predicate	F01FE025	whilels p0.d, xzr, x0	whilels p0.d, xzr, x0
+sve-predicate	D003FF25	whilegt p0.d, w30, wzr	whilegt p0.d, w30, wzr
+sve-predicate	F013E025	whilegt p0.d, xzr, x0	whilegt p0.d, xzr, x0
+sve-predicate	C003FF25	whilege p0.d, w30, wzr	whilege p0.d, w30, wzr
+sve-predicate	E013E025	whilege p0.d, xzr, x0	whilege p0.d, xzr, x0
+sve-predicate	D00BFF25	whilehi p0.d, w30, wzr	whilehi p0.d, w30, wzr
+sve-predicate	F01BE025	whilehi p0.d, xzr, x0	whilehi p0.d, xzr, x0
+sve-predicate	C00BFF25	whilehs p0.d, w30, wzr	whilehs p0.d, w30, wzr
+sve-predicate	E01BE025	whilehs p0.d, xzr, x0	whilehs p0.d, xzr, x0
+sve-predicate	8033FD25	whilewr p0.d, x28, x29	whilewr p0.d, x28, x29
+sve-predicate	9033FD25	whilerw p0.d, x28, x29	whilerw p0.d, x28, x29
+sve-predicate	EFE3D825	ptrue p15.d	ptrue p15.d
+sve-predicate	0FE0D825	ptrue p15.d, pow2	ptrue p15.d, pow2
+sve-predicate	EFE0D825	ptrue p15.d, vl7	ptrue p15.d, vl7
+sve-predicate	AFE1D825	ptrue p15.d, vl256	ptrue p15.d, vl256
+sve-predicate	AFE3D825	ptrue p15.d, mul4	ptrue p15.d, mul4
+sve-predicate	CFE3D825	ptrue p15.d, mul3	ptrue p15.d, mul3
+sve-predicate	CFE1D825	ptrue p15.d, #14	ptrue p15.d, #14
+sve-predicate	8FE3D825	ptrue p15.d, #28	ptrue p15.d, #28
+sve-predicate	EFE3D925	ptrues p15.d	ptrues p15.d
+sve-predicate	0FE0D925	ptrues p15.d, pow2	ptrues p15.d, pow2
+sve-predicate	EFE0D925	ptrues p15.d, vl7	ptrues p15.d, vl7
+sve-predicate	AFE1D925	ptrues p15.d, vl256	ptrues p15.d, vl256
+sve-predicate	AFE3D925	ptrues p15.d, mul4	ptrues p15.d, mul4
+sve-predicate	CFE3D925	ptrues p15.d, mul3	ptrues p15.d, mul3
+sve-predicate	CFE1D925	ptrues p15.d, #14	ptrues p15.d, #14
+sve-predicate	8FE3D925	ptrues p15.d, #28	ptrues p15.d, #28
+sve-predicate	AFC5D925	pnext p15.d, p13, p15.d	pnext p15.d, p13, p15.d
+sve-predicate	FEBDE025	cntp x30, p15, p15.d	cntp x30, p15, p15.d
+sve-predicate	CF07FF25	whilelt p15.d, w30, wzr	whilelt p15.d, w30, wzr
+sve-predicate	EF17E025	whilelt p15.d, xzr, x0	whilelt p15.d, xzr, x0
+sve-predicate	DF07FF25	whilele p15.d, w30, wzr	whilele p15.d, w30, wzr
+sve-predicate	FF17E025	whilele p15.d, xzr, x0	whilele p15.d, xzr, x0
+sve-predicate	CF0FFF25	whilelo p15.d, w30, wzr	whilelo p15.d, w30, wzr
+sve-predicate	EF1FE025	whilelo p15.d, xzr, x0	whilelo p15.d, xzr, x0
+sve-predicate	DF0FFF25	whilels p15.d, w30, wzr	whilels p15.d, w30, wzr
+sve-predicate	FF1FE025	whilels p15.d, xzr, x0	whilels p15.d, xzr, x0
+sve-predicate	DF03FF25	whilegt p15.d, w30, wzr	whilegt p15.d, w30, wzr
+sve-predicate	FF13E025	whilegt p15.d, xzr, x0	whilegt p15.d, xzr, x0
+sve-predicate	CF03FF25	whilege p15.d, w30, wzr	whilege p15.d, w30, wzr
+sve-predicate	EF13E025	whilege p15.d, xzr, x0	whilege p15.d, xzr, x0
+sve-predicate	DF0BFF25	whilehi p15.d, w30, wzr	whilehi p15.d, w30, wzr
+sve-predicate	FF1BE025	whilehi p15.d, xzr, x0	whilehi p15.d, xzr, x0
+sve-predicate	CF0BFF25	whilehs p15.d, w30, wzr	whilehs p15.d, w30, wzr
+sve-predicate	EF1BE025	whilehs p15.d, xzr, x0	whilehs p15.d, xzr, x0
+sve-predicate	8F33FD25	whilewr p15.d, x28, x29	whilewr p15.d, x28, x29
+sve-predicate	9F33FD25	whilerw p15.d, x28, x29	whilerw p15.d, x28, x29
+sve-predicate	00E41825	pfalse p0.b	pfalse p0.b
+sve-predicate	A0C15825	pfirst p0.b, p13, p0.b	pfirst p0.b, p13, p0.b
+sve-predicate	00F85025	ptest p14, p0.b	ptest p14, p0.b
+sve-predicate	0FE41825	pfalse p15.b	pfalse p15.b
+sve-predicate	AFC15825	pfirst p15.b, p13, p15.b	pfirst p15.b, p13, p15.b
+sve-predicate	E0F95025	ptest p14, p15.b	ptest p14, p15.b
+sve-predicate	C5588625	mov p5.b, p6.b	mov p5.b, p6.b
+sve-predicate	0F40C025	movs p15.b, p0.b	movs p15.b, p0.b
+sve-predicate	8F790C25	mov p15.b, p14/z, p12.b	mov p15.b, p14/z, p12.b
+sve-predicate	9F7B0F25	mov p15.b, p14/m, p12.b	mov p15.b, p14/m, p12.b
+sve-predicate	E5730C25	not p5.b, p12/z, p15.b	not p5.b, p12/z, p15.b
+sve-predicate	E5734C25	nots p5.b, p12/z, p15.b	nots p5.b, p12/z, p15.b
+sve-predicate	FF812025	cntp xzr, p0, p15.b	cntp xzr, p0, p15.b
+sve-predicate	1DE41825	PFALSE with reserved destination bit	-
+sve-predicate	BFC15825	PFIRST with reserved destination bit	-
+sve-predicate	BFC5D925	PNEXT with reserved destination bit	-
+sve-predicate	A1F95025	PTEST with a nonzero fixed low bit	-
+sve-predicate	DEBFE025	CNTP with a nonzero fixed bit 9	-
+sve-predicate	DF97FF25	WHILELE with a nonzero fixed bit 15	-
+sve-predicate	8DB3FD25	WHILEWR with a nonzero fixed bit 15	-

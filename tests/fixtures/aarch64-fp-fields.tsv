@@ -1,0 +1,484 @@
+# Scalar AArch64 floating-point fields. Positive assembly and .inst controls checked with
+# LLVM MC and objdump 23.1.6 targeting aarch64-unknown-linux-gnu with +v9.7a,+fullfp16,+fptoint,+fprcvt.
+# FP immediates use the shortest equivalent decimal spelling with a fractional part.
+# family	little-endian bytes	source or encoding constraint	expected text
+a64-fp-compare	a0233f1e	fcmp s29, s31	fcmp s29, s31
+a64-fp-compare	0820201e	fcmp s0, #0.0	fcmp s0, #0.0
+a64-fp-compare	a823211e	.inst 0x1e2123a8: fcmp zero ignores Rm=1	fcmp s29, #0.0
+a64-fp-compare	a8233f1e	.inst 0x1e3f23a8: fcmp zero ignores Rm=31	fcmp s29, #0.0
+a64-fp-compare	b0233f1e	fcmpe s29, s31	fcmpe s29, s31
+a64-fp-compare	1820201e	fcmpe s0, #0.0	fcmpe s0, #0.0
+a64-fp-compare	b823211e	.inst 0x1e2123b8: fcmpe zero ignores Rm=1	fcmpe s29, #0.0
+a64-fp-compare	b8233f1e	.inst 0x1e3f23b8: fcmpe zero ignores Rm=31	fcmpe s29, #0.0
+a64-fp-compare	e123211e	.inst 0x1e2123e1: S compare opcode 0x01 has nonzero low three bits	invalid
+a64-fp-compare	e223221e	.inst 0x1e2223e2: S compare opcode 0x02 has nonzero low three bits	invalid
+a64-fp-compare	e323231e	.inst 0x1e2323e3: S compare opcode 0x03 has nonzero low three bits	invalid
+a64-fp-compare	e423201e	.inst 0x1e2023e4: S compare opcode 0x04 has nonzero low three bits	invalid
+a64-fp-compare	e523211e	.inst 0x1e2123e5: S compare opcode 0x05 has nonzero low three bits	invalid
+a64-fp-compare	e623221e	.inst 0x1e2223e6: S compare opcode 0x06 has nonzero low three bits	invalid
+a64-fp-compare	e723231e	.inst 0x1e2323e7: S compare opcode 0x07 has nonzero low three bits	invalid
+a64-fp-compare	e923211e	.inst 0x1e2123e9: S compare opcode 0x09 has nonzero low three bits	invalid
+a64-fp-compare	ea23221e	.inst 0x1e2223ea: S compare opcode 0x0a has nonzero low three bits	invalid
+a64-fp-compare	eb23231e	.inst 0x1e2323eb: S compare opcode 0x0b has nonzero low three bits	invalid
+a64-fp-compare	ec23201e	.inst 0x1e2023ec: S compare opcode 0x0c has nonzero low three bits	invalid
+a64-fp-compare	ed23211e	.inst 0x1e2123ed: S compare opcode 0x0d has nonzero low three bits	invalid
+a64-fp-compare	ee23221e	.inst 0x1e2223ee: S compare opcode 0x0e has nonzero low three bits	invalid
+a64-fp-compare	ef23231e	.inst 0x1e2323ef: S compare opcode 0x0f has nonzero low three bits	invalid
+a64-fp-compare	f123211e	.inst 0x1e2123f1: S compare opcode 0x11 has nonzero low three bits	invalid
+a64-fp-compare	f223221e	.inst 0x1e2223f2: S compare opcode 0x12 has nonzero low three bits	invalid
+a64-fp-compare	f323231e	.inst 0x1e2323f3: S compare opcode 0x13 has nonzero low three bits	invalid
+a64-fp-compare	f423201e	.inst 0x1e2023f4: S compare opcode 0x14 has nonzero low three bits	invalid
+a64-fp-compare	f523211e	.inst 0x1e2123f5: S compare opcode 0x15 has nonzero low three bits	invalid
+a64-fp-compare	f623221e	.inst 0x1e2223f6: S compare opcode 0x16 has nonzero low three bits	invalid
+a64-fp-compare	f723231e	.inst 0x1e2323f7: S compare opcode 0x17 has nonzero low three bits	invalid
+a64-fp-compare	f923211e	.inst 0x1e2123f9: S compare opcode 0x19 has nonzero low three bits	invalid
+a64-fp-compare	fa23221e	.inst 0x1e2223fa: S compare opcode 0x1a has nonzero low three bits	invalid
+a64-fp-compare	fb23231e	.inst 0x1e2323fb: S compare opcode 0x1b has nonzero low three bits	invalid
+a64-fp-compare	fc23201e	.inst 0x1e2023fc: S compare opcode 0x1c has nonzero low three bits	invalid
+a64-fp-compare	fd23211e	.inst 0x1e2123fd: S compare opcode 0x1d has nonzero low three bits	invalid
+a64-fp-compare	fe23221e	.inst 0x1e2223fe: S compare opcode 0x1e has nonzero low three bits	invalid
+a64-fp-compare	ff23231e	.inst 0x1e2323ff: S compare opcode 0x1f has nonzero low three bits	invalid
+a64-fp-conditional	00043f1e	fccmp s0, s31, #0, eq	fccmp s0, s31, #0x0, eq
+a64-fp-conditional	10043f1e	fccmpe s0, s31, #0, eq	fccmpe s0, s31, #0x0, eq
+a64-fp-conditional	1f0c3d1e	fcsel s31, s0, s29, eq	fcsel s31, s0, s29, eq
+a64-fp-conditional	01143f1e	fccmp s0, s31, #1, ne	fccmp s0, s31, #0x1, ne
+a64-fp-conditional	11143f1e	fccmpe s0, s31, #1, ne	fccmpe s0, s31, #0x1, ne
+a64-fp-conditional	1f1c3d1e	fcsel s31, s0, s29, ne	fcsel s31, s0, s29, ne
+a64-fp-conditional	02243f1e	fccmp s0, s31, #2, hs	fccmp s0, s31, #0x2, hs
+a64-fp-conditional	12243f1e	fccmpe s0, s31, #2, hs	fccmpe s0, s31, #0x2, hs
+a64-fp-conditional	1f2c3d1e	fcsel s31, s0, s29, hs	fcsel s31, s0, s29, hs
+a64-fp-conditional	03343f1e	fccmp s0, s31, #3, lo	fccmp s0, s31, #0x3, lo
+a64-fp-conditional	13343f1e	fccmpe s0, s31, #3, lo	fccmpe s0, s31, #0x3, lo
+a64-fp-conditional	1f3c3d1e	fcsel s31, s0, s29, lo	fcsel s31, s0, s29, lo
+a64-fp-conditional	04443f1e	fccmp s0, s31, #4, mi	fccmp s0, s31, #0x4, mi
+a64-fp-conditional	14443f1e	fccmpe s0, s31, #4, mi	fccmpe s0, s31, #0x4, mi
+a64-fp-conditional	1f4c3d1e	fcsel s31, s0, s29, mi	fcsel s31, s0, s29, mi
+a64-fp-conditional	05543f1e	fccmp s0, s31, #5, pl	fccmp s0, s31, #0x5, pl
+a64-fp-conditional	15543f1e	fccmpe s0, s31, #5, pl	fccmpe s0, s31, #0x5, pl
+a64-fp-conditional	1f5c3d1e	fcsel s31, s0, s29, pl	fcsel s31, s0, s29, pl
+a64-fp-conditional	06643f1e	fccmp s0, s31, #6, vs	fccmp s0, s31, #0x6, vs
+a64-fp-conditional	16643f1e	fccmpe s0, s31, #6, vs	fccmpe s0, s31, #0x6, vs
+a64-fp-conditional	1f6c3d1e	fcsel s31, s0, s29, vs	fcsel s31, s0, s29, vs
+a64-fp-conditional	07743f1e	fccmp s0, s31, #7, vc	fccmp s0, s31, #0x7, vc
+a64-fp-conditional	17743f1e	fccmpe s0, s31, #7, vc	fccmpe s0, s31, #0x7, vc
+a64-fp-conditional	1f7c3d1e	fcsel s31, s0, s29, vc	fcsel s31, s0, s29, vc
+a64-fp-conditional	08843f1e	fccmp s0, s31, #8, hi	fccmp s0, s31, #0x8, hi
+a64-fp-conditional	18843f1e	fccmpe s0, s31, #8, hi	fccmpe s0, s31, #0x8, hi
+a64-fp-conditional	1f8c3d1e	fcsel s31, s0, s29, hi	fcsel s31, s0, s29, hi
+a64-fp-conditional	09943f1e	fccmp s0, s31, #9, ls	fccmp s0, s31, #0x9, ls
+a64-fp-conditional	19943f1e	fccmpe s0, s31, #9, ls	fccmpe s0, s31, #0x9, ls
+a64-fp-conditional	1f9c3d1e	fcsel s31, s0, s29, ls	fcsel s31, s0, s29, ls
+a64-fp-conditional	0aa43f1e	fccmp s0, s31, #10, ge	fccmp s0, s31, #0xa, ge
+a64-fp-conditional	1aa43f1e	fccmpe s0, s31, #10, ge	fccmpe s0, s31, #0xa, ge
+a64-fp-conditional	1fac3d1e	fcsel s31, s0, s29, ge	fcsel s31, s0, s29, ge
+a64-fp-conditional	0bb43f1e	fccmp s0, s31, #11, lt	fccmp s0, s31, #0xb, lt
+a64-fp-conditional	1bb43f1e	fccmpe s0, s31, #11, lt	fccmpe s0, s31, #0xb, lt
+a64-fp-conditional	1fbc3d1e	fcsel s31, s0, s29, lt	fcsel s31, s0, s29, lt
+a64-fp-conditional	0cc43f1e	fccmp s0, s31, #12, gt	fccmp s0, s31, #0xc, gt
+a64-fp-conditional	1cc43f1e	fccmpe s0, s31, #12, gt	fccmpe s0, s31, #0xc, gt
+a64-fp-conditional	1fcc3d1e	fcsel s31, s0, s29, gt	fcsel s31, s0, s29, gt
+a64-fp-conditional	0dd43f1e	fccmp s0, s31, #13, le	fccmp s0, s31, #0xd, le
+a64-fp-conditional	1dd43f1e	fccmpe s0, s31, #13, le	fccmpe s0, s31, #0xd, le
+a64-fp-conditional	1fdc3d1e	fcsel s31, s0, s29, le	fcsel s31, s0, s29, le
+a64-fp-conditional	0ee43f1e	fccmp s0, s31, #14, al	fccmp s0, s31, #0xe, al
+a64-fp-conditional	1ee43f1e	fccmpe s0, s31, #14, al	fccmpe s0, s31, #0xe, al
+a64-fp-conditional	1fec3d1e	fcsel s31, s0, s29, al	fcsel s31, s0, s29, al
+a64-fp-conditional	0ff43f1e	fccmp s0, s31, #15, nv	fccmp s0, s31, #0xf, nv
+a64-fp-conditional	1ff43f1e	fccmpe s0, s31, #15, nv	fccmpe s0, s31, #0xf, nv
+a64-fp-conditional	1ffc3d1e	fcsel s31, s0, s29, nv	fcsel s31, s0, s29, nv
+a64-fp-unary	1fc0201e	fabs s31, s0	fabs s31, s0
+a64-fp-unary	1f40211e	fneg s31, s0	fneg s31, s0
+a64-fp-unary	1fc0211e	fsqrt s31, s0	fsqrt s31, s0
+a64-fp-unary	1f40261e	frinta s31, s0	frinta s31, s0
+a64-fp-unary	1fc0271e	frinti s31, s0	frinti s31, s0
+a64-fp-unary	1f40251e	frintm s31, s0	frintm s31, s0
+a64-fp-unary	1f40241e	frintn s31, s0	frintn s31, s0
+a64-fp-unary	1fc0241e	frintp s31, s0	frintp s31, s0
+a64-fp-unary	1f40271e	frintx s31, s0	frintx s31, s0
+a64-fp-unary	1fc0251e	frintz s31, s0	frintz s31, s0
+a64-fp-arithmetic	a02b3f1e	fadd s0, s29, s31	fadd s0, s29, s31
+a64-fp-arithmetic	a03b3f1e	fsub s0, s29, s31	fsub s0, s29, s31
+a64-fp-arithmetic	a00b3f1e	fmul s0, s29, s31	fmul s0, s29, s31
+a64-fp-arithmetic	a01b3f1e	fdiv s0, s29, s31	fdiv s0, s29, s31
+a64-fp-arithmetic	a04b3f1e	fmax s0, s29, s31	fmax s0, s29, s31
+a64-fp-arithmetic	a05b3f1e	fmin s0, s29, s31	fmin s0, s29, s31
+a64-fp-arithmetic	a06b3f1e	fmaxnm s0, s29, s31	fmaxnm s0, s29, s31
+a64-fp-arithmetic	a07b3f1e	fminnm s0, s29, s31	fminnm s0, s29, s31
+a64-fp-arithmetic	a08b3f1e	fnmul s0, s29, s31	fnmul s0, s29, s31
+a64-fp-arithmetic	a07b1f1f	fmadd s0, s29, s31, s30	fmadd s0, s29, s31, s30
+a64-fp-arithmetic	a0fb1f1f	fmsub s0, s29, s31, s30	fmsub s0, s29, s31, s30
+a64-fp-arithmetic	a07b3f1f	fnmadd s0, s29, s31, s30	fnmadd s0, s29, s31, s30
+a64-fp-arithmetic	a0fb3f1f	fnmsub s0, s29, s31, s30	fnmsub s0, s29, s31, s30
+a64-fp-immediate	1f10281e	fmov s31, #0.125	fmov s31, #0.125
+a64-fp-immediate	1ff0391e	fmov s31, #-0.2421875	fmov s31, #-0.2421875
+a64-fp-immediate	1f10201e	fmov s31, #2.0	fmov s31, #2.0
+a64-fp-immediate	1ff0271e	fmov s31, #31.0	fmov s31, #31.0
+a64-fp-compare	a0237f1e	fcmp d29, d31	fcmp d29, d31
+a64-fp-compare	0820601e	fcmp d0, #0.0	fcmp d0, #0.0
+a64-fp-compare	a823611e	.inst 0x1e6123a8: fcmp zero ignores Rm=1	fcmp d29, #0.0
+a64-fp-compare	a8237f1e	.inst 0x1e7f23a8: fcmp zero ignores Rm=31	fcmp d29, #0.0
+a64-fp-compare	b0237f1e	fcmpe d29, d31	fcmpe d29, d31
+a64-fp-compare	1820601e	fcmpe d0, #0.0	fcmpe d0, #0.0
+a64-fp-compare	b823611e	.inst 0x1e6123b8: fcmpe zero ignores Rm=1	fcmpe d29, #0.0
+a64-fp-compare	b8237f1e	.inst 0x1e7f23b8: fcmpe zero ignores Rm=31	fcmpe d29, #0.0
+a64-fp-compare	e123611e	.inst 0x1e6123e1: D compare opcode 0x01 has nonzero low three bits	invalid
+a64-fp-compare	e223621e	.inst 0x1e6223e2: D compare opcode 0x02 has nonzero low three bits	invalid
+a64-fp-compare	e323631e	.inst 0x1e6323e3: D compare opcode 0x03 has nonzero low three bits	invalid
+a64-fp-compare	e423601e	.inst 0x1e6023e4: D compare opcode 0x04 has nonzero low three bits	invalid
+a64-fp-compare	e523611e	.inst 0x1e6123e5: D compare opcode 0x05 has nonzero low three bits	invalid
+a64-fp-compare	e623621e	.inst 0x1e6223e6: D compare opcode 0x06 has nonzero low three bits	invalid
+a64-fp-compare	e723631e	.inst 0x1e6323e7: D compare opcode 0x07 has nonzero low three bits	invalid
+a64-fp-compare	e923611e	.inst 0x1e6123e9: D compare opcode 0x09 has nonzero low three bits	invalid
+a64-fp-compare	ea23621e	.inst 0x1e6223ea: D compare opcode 0x0a has nonzero low three bits	invalid
+a64-fp-compare	eb23631e	.inst 0x1e6323eb: D compare opcode 0x0b has nonzero low three bits	invalid
+a64-fp-compare	ec23601e	.inst 0x1e6023ec: D compare opcode 0x0c has nonzero low three bits	invalid
+a64-fp-compare	ed23611e	.inst 0x1e6123ed: D compare opcode 0x0d has nonzero low three bits	invalid
+a64-fp-compare	ee23621e	.inst 0x1e6223ee: D compare opcode 0x0e has nonzero low three bits	invalid
+a64-fp-compare	ef23631e	.inst 0x1e6323ef: D compare opcode 0x0f has nonzero low three bits	invalid
+a64-fp-compare	f123611e	.inst 0x1e6123f1: D compare opcode 0x11 has nonzero low three bits	invalid
+a64-fp-compare	f223621e	.inst 0x1e6223f2: D compare opcode 0x12 has nonzero low three bits	invalid
+a64-fp-compare	f323631e	.inst 0x1e6323f3: D compare opcode 0x13 has nonzero low three bits	invalid
+a64-fp-compare	f423601e	.inst 0x1e6023f4: D compare opcode 0x14 has nonzero low three bits	invalid
+a64-fp-compare	f523611e	.inst 0x1e6123f5: D compare opcode 0x15 has nonzero low three bits	invalid
+a64-fp-compare	f623621e	.inst 0x1e6223f6: D compare opcode 0x16 has nonzero low three bits	invalid
+a64-fp-compare	f723631e	.inst 0x1e6323f7: D compare opcode 0x17 has nonzero low three bits	invalid
+a64-fp-compare	f923611e	.inst 0x1e6123f9: D compare opcode 0x19 has nonzero low three bits	invalid
+a64-fp-compare	fa23621e	.inst 0x1e6223fa: D compare opcode 0x1a has nonzero low three bits	invalid
+a64-fp-compare	fb23631e	.inst 0x1e6323fb: D compare opcode 0x1b has nonzero low three bits	invalid
+a64-fp-compare	fc23601e	.inst 0x1e6023fc: D compare opcode 0x1c has nonzero low three bits	invalid
+a64-fp-compare	fd23611e	.inst 0x1e6123fd: D compare opcode 0x1d has nonzero low three bits	invalid
+a64-fp-compare	fe23621e	.inst 0x1e6223fe: D compare opcode 0x1e has nonzero low three bits	invalid
+a64-fp-compare	ff23631e	.inst 0x1e6323ff: D compare opcode 0x1f has nonzero low three bits	invalid
+a64-fp-conditional	00047f1e	fccmp d0, d31, #0, eq	fccmp d0, d31, #0x0, eq
+a64-fp-conditional	10047f1e	fccmpe d0, d31, #0, eq	fccmpe d0, d31, #0x0, eq
+a64-fp-conditional	1f0c7d1e	fcsel d31, d0, d29, eq	fcsel d31, d0, d29, eq
+a64-fp-conditional	01147f1e	fccmp d0, d31, #1, ne	fccmp d0, d31, #0x1, ne
+a64-fp-conditional	11147f1e	fccmpe d0, d31, #1, ne	fccmpe d0, d31, #0x1, ne
+a64-fp-conditional	1f1c7d1e	fcsel d31, d0, d29, ne	fcsel d31, d0, d29, ne
+a64-fp-conditional	02247f1e	fccmp d0, d31, #2, hs	fccmp d0, d31, #0x2, hs
+a64-fp-conditional	12247f1e	fccmpe d0, d31, #2, hs	fccmpe d0, d31, #0x2, hs
+a64-fp-conditional	1f2c7d1e	fcsel d31, d0, d29, hs	fcsel d31, d0, d29, hs
+a64-fp-conditional	03347f1e	fccmp d0, d31, #3, lo	fccmp d0, d31, #0x3, lo
+a64-fp-conditional	13347f1e	fccmpe d0, d31, #3, lo	fccmpe d0, d31, #0x3, lo
+a64-fp-conditional	1f3c7d1e	fcsel d31, d0, d29, lo	fcsel d31, d0, d29, lo
+a64-fp-conditional	04447f1e	fccmp d0, d31, #4, mi	fccmp d0, d31, #0x4, mi
+a64-fp-conditional	14447f1e	fccmpe d0, d31, #4, mi	fccmpe d0, d31, #0x4, mi
+a64-fp-conditional	1f4c7d1e	fcsel d31, d0, d29, mi	fcsel d31, d0, d29, mi
+a64-fp-conditional	05547f1e	fccmp d0, d31, #5, pl	fccmp d0, d31, #0x5, pl
+a64-fp-conditional	15547f1e	fccmpe d0, d31, #5, pl	fccmpe d0, d31, #0x5, pl
+a64-fp-conditional	1f5c7d1e	fcsel d31, d0, d29, pl	fcsel d31, d0, d29, pl
+a64-fp-conditional	06647f1e	fccmp d0, d31, #6, vs	fccmp d0, d31, #0x6, vs
+a64-fp-conditional	16647f1e	fccmpe d0, d31, #6, vs	fccmpe d0, d31, #0x6, vs
+a64-fp-conditional	1f6c7d1e	fcsel d31, d0, d29, vs	fcsel d31, d0, d29, vs
+a64-fp-conditional	07747f1e	fccmp d0, d31, #7, vc	fccmp d0, d31, #0x7, vc
+a64-fp-conditional	17747f1e	fccmpe d0, d31, #7, vc	fccmpe d0, d31, #0x7, vc
+a64-fp-conditional	1f7c7d1e	fcsel d31, d0, d29, vc	fcsel d31, d0, d29, vc
+a64-fp-conditional	08847f1e	fccmp d0, d31, #8, hi	fccmp d0, d31, #0x8, hi
+a64-fp-conditional	18847f1e	fccmpe d0, d31, #8, hi	fccmpe d0, d31, #0x8, hi
+a64-fp-conditional	1f8c7d1e	fcsel d31, d0, d29, hi	fcsel d31, d0, d29, hi
+a64-fp-conditional	09947f1e	fccmp d0, d31, #9, ls	fccmp d0, d31, #0x9, ls
+a64-fp-conditional	19947f1e	fccmpe d0, d31, #9, ls	fccmpe d0, d31, #0x9, ls
+a64-fp-conditional	1f9c7d1e	fcsel d31, d0, d29, ls	fcsel d31, d0, d29, ls
+a64-fp-conditional	0aa47f1e	fccmp d0, d31, #10, ge	fccmp d0, d31, #0xa, ge
+a64-fp-conditional	1aa47f1e	fccmpe d0, d31, #10, ge	fccmpe d0, d31, #0xa, ge
+a64-fp-conditional	1fac7d1e	fcsel d31, d0, d29, ge	fcsel d31, d0, d29, ge
+a64-fp-conditional	0bb47f1e	fccmp d0, d31, #11, lt	fccmp d0, d31, #0xb, lt
+a64-fp-conditional	1bb47f1e	fccmpe d0, d31, #11, lt	fccmpe d0, d31, #0xb, lt
+a64-fp-conditional	1fbc7d1e	fcsel d31, d0, d29, lt	fcsel d31, d0, d29, lt
+a64-fp-conditional	0cc47f1e	fccmp d0, d31, #12, gt	fccmp d0, d31, #0xc, gt
+a64-fp-conditional	1cc47f1e	fccmpe d0, d31, #12, gt	fccmpe d0, d31, #0xc, gt
+a64-fp-conditional	1fcc7d1e	fcsel d31, d0, d29, gt	fcsel d31, d0, d29, gt
+a64-fp-conditional	0dd47f1e	fccmp d0, d31, #13, le	fccmp d0, d31, #0xd, le
+a64-fp-conditional	1dd47f1e	fccmpe d0, d31, #13, le	fccmpe d0, d31, #0xd, le
+a64-fp-conditional	1fdc7d1e	fcsel d31, d0, d29, le	fcsel d31, d0, d29, le
+a64-fp-conditional	0ee47f1e	fccmp d0, d31, #14, al	fccmp d0, d31, #0xe, al
+a64-fp-conditional	1ee47f1e	fccmpe d0, d31, #14, al	fccmpe d0, d31, #0xe, al
+a64-fp-conditional	1fec7d1e	fcsel d31, d0, d29, al	fcsel d31, d0, d29, al
+a64-fp-conditional	0ff47f1e	fccmp d0, d31, #15, nv	fccmp d0, d31, #0xf, nv
+a64-fp-conditional	1ff47f1e	fccmpe d0, d31, #15, nv	fccmpe d0, d31, #0xf, nv
+a64-fp-conditional	1ffc7d1e	fcsel d31, d0, d29, nv	fcsel d31, d0, d29, nv
+a64-fp-unary	1fc0601e	fabs d31, d0	fabs d31, d0
+a64-fp-unary	1f40611e	fneg d31, d0	fneg d31, d0
+a64-fp-unary	1fc0611e	fsqrt d31, d0	fsqrt d31, d0
+a64-fp-unary	1f40661e	frinta d31, d0	frinta d31, d0
+a64-fp-unary	1fc0671e	frinti d31, d0	frinti d31, d0
+a64-fp-unary	1f40651e	frintm d31, d0	frintm d31, d0
+a64-fp-unary	1f40641e	frintn d31, d0	frintn d31, d0
+a64-fp-unary	1fc0641e	frintp d31, d0	frintp d31, d0
+a64-fp-unary	1f40671e	frintx d31, d0	frintx d31, d0
+a64-fp-unary	1fc0651e	frintz d31, d0	frintz d31, d0
+a64-fp-arithmetic	a02b7f1e	fadd d0, d29, d31	fadd d0, d29, d31
+a64-fp-arithmetic	a03b7f1e	fsub d0, d29, d31	fsub d0, d29, d31
+a64-fp-arithmetic	a00b7f1e	fmul d0, d29, d31	fmul d0, d29, d31
+a64-fp-arithmetic	a01b7f1e	fdiv d0, d29, d31	fdiv d0, d29, d31
+a64-fp-arithmetic	a04b7f1e	fmax d0, d29, d31	fmax d0, d29, d31
+a64-fp-arithmetic	a05b7f1e	fmin d0, d29, d31	fmin d0, d29, d31
+a64-fp-arithmetic	a06b7f1e	fmaxnm d0, d29, d31	fmaxnm d0, d29, d31
+a64-fp-arithmetic	a07b7f1e	fminnm d0, d29, d31	fminnm d0, d29, d31
+a64-fp-arithmetic	a08b7f1e	fnmul d0, d29, d31	fnmul d0, d29, d31
+a64-fp-arithmetic	a07b5f1f	fmadd d0, d29, d31, d30	fmadd d0, d29, d31, d30
+a64-fp-arithmetic	a0fb5f1f	fmsub d0, d29, d31, d30	fmsub d0, d29, d31, d30
+a64-fp-arithmetic	a07b7f1f	fnmadd d0, d29, d31, d30	fnmadd d0, d29, d31, d30
+a64-fp-arithmetic	a0fb7f1f	fnmsub d0, d29, d31, d30	fnmsub d0, d29, d31, d30
+a64-fp-immediate	1f10681e	fmov d31, #0.125	fmov d31, #0.125
+a64-fp-immediate	1ff0791e	fmov d31, #-0.2421875	fmov d31, #-0.2421875
+a64-fp-immediate	1f10601e	fmov d31, #2.0	fmov d31, #2.0
+a64-fp-immediate	1ff0671e	fmov d31, #31.0	fmov d31, #31.0
+a64-fp-compare	a023ff1e	fcmp h29, h31	fcmp h29, h31
+a64-fp-compare	0820e01e	fcmp h0, #0.0	fcmp h0, #0.0
+a64-fp-compare	a823e11e	.inst 0x1ee123a8: fcmp zero ignores Rm=1	fcmp h29, #0.0
+a64-fp-compare	a823ff1e	.inst 0x1eff23a8: fcmp zero ignores Rm=31	fcmp h29, #0.0
+a64-fp-compare	b023ff1e	fcmpe h29, h31	fcmpe h29, h31
+a64-fp-compare	1820e01e	fcmpe h0, #0.0	fcmpe h0, #0.0
+a64-fp-compare	b823e11e	.inst 0x1ee123b8: fcmpe zero ignores Rm=1	fcmpe h29, #0.0
+a64-fp-compare	b823ff1e	.inst 0x1eff23b8: fcmpe zero ignores Rm=31	fcmpe h29, #0.0
+a64-fp-compare	e123e11e	.inst 0x1ee123e1: H compare opcode 0x01 has nonzero low three bits	invalid
+a64-fp-compare	e223e21e	.inst 0x1ee223e2: H compare opcode 0x02 has nonzero low three bits	invalid
+a64-fp-compare	e323e31e	.inst 0x1ee323e3: H compare opcode 0x03 has nonzero low three bits	invalid
+a64-fp-compare	e423e01e	.inst 0x1ee023e4: H compare opcode 0x04 has nonzero low three bits	invalid
+a64-fp-compare	e523e11e	.inst 0x1ee123e5: H compare opcode 0x05 has nonzero low three bits	invalid
+a64-fp-compare	e623e21e	.inst 0x1ee223e6: H compare opcode 0x06 has nonzero low three bits	invalid
+a64-fp-compare	e723e31e	.inst 0x1ee323e7: H compare opcode 0x07 has nonzero low three bits	invalid
+a64-fp-compare	e923e11e	.inst 0x1ee123e9: H compare opcode 0x09 has nonzero low three bits	invalid
+a64-fp-compare	ea23e21e	.inst 0x1ee223ea: H compare opcode 0x0a has nonzero low three bits	invalid
+a64-fp-compare	eb23e31e	.inst 0x1ee323eb: H compare opcode 0x0b has nonzero low three bits	invalid
+a64-fp-compare	ec23e01e	.inst 0x1ee023ec: H compare opcode 0x0c has nonzero low three bits	invalid
+a64-fp-compare	ed23e11e	.inst 0x1ee123ed: H compare opcode 0x0d has nonzero low three bits	invalid
+a64-fp-compare	ee23e21e	.inst 0x1ee223ee: H compare opcode 0x0e has nonzero low three bits	invalid
+a64-fp-compare	ef23e31e	.inst 0x1ee323ef: H compare opcode 0x0f has nonzero low three bits	invalid
+a64-fp-compare	f123e11e	.inst 0x1ee123f1: H compare opcode 0x11 has nonzero low three bits	invalid
+a64-fp-compare	f223e21e	.inst 0x1ee223f2: H compare opcode 0x12 has nonzero low three bits	invalid
+a64-fp-compare	f323e31e	.inst 0x1ee323f3: H compare opcode 0x13 has nonzero low three bits	invalid
+a64-fp-compare	f423e01e	.inst 0x1ee023f4: H compare opcode 0x14 has nonzero low three bits	invalid
+a64-fp-compare	f523e11e	.inst 0x1ee123f5: H compare opcode 0x15 has nonzero low three bits	invalid
+a64-fp-compare	f623e21e	.inst 0x1ee223f6: H compare opcode 0x16 has nonzero low three bits	invalid
+a64-fp-compare	f723e31e	.inst 0x1ee323f7: H compare opcode 0x17 has nonzero low three bits	invalid
+a64-fp-compare	f923e11e	.inst 0x1ee123f9: H compare opcode 0x19 has nonzero low three bits	invalid
+a64-fp-compare	fa23e21e	.inst 0x1ee223fa: H compare opcode 0x1a has nonzero low three bits	invalid
+a64-fp-compare	fb23e31e	.inst 0x1ee323fb: H compare opcode 0x1b has nonzero low three bits	invalid
+a64-fp-compare	fc23e01e	.inst 0x1ee023fc: H compare opcode 0x1c has nonzero low three bits	invalid
+a64-fp-compare	fd23e11e	.inst 0x1ee123fd: H compare opcode 0x1d has nonzero low three bits	invalid
+a64-fp-compare	fe23e21e	.inst 0x1ee223fe: H compare opcode 0x1e has nonzero low three bits	invalid
+a64-fp-compare	ff23e31e	.inst 0x1ee323ff: H compare opcode 0x1f has nonzero low three bits	invalid
+a64-fp-conditional	0004ff1e	fccmp h0, h31, #0, eq	fccmp h0, h31, #0x0, eq
+a64-fp-conditional	1004ff1e	fccmpe h0, h31, #0, eq	fccmpe h0, h31, #0x0, eq
+a64-fp-conditional	1f0cfd1e	fcsel h31, h0, h29, eq	fcsel h31, h0, h29, eq
+a64-fp-conditional	0114ff1e	fccmp h0, h31, #1, ne	fccmp h0, h31, #0x1, ne
+a64-fp-conditional	1114ff1e	fccmpe h0, h31, #1, ne	fccmpe h0, h31, #0x1, ne
+a64-fp-conditional	1f1cfd1e	fcsel h31, h0, h29, ne	fcsel h31, h0, h29, ne
+a64-fp-conditional	0224ff1e	fccmp h0, h31, #2, hs	fccmp h0, h31, #0x2, hs
+a64-fp-conditional	1224ff1e	fccmpe h0, h31, #2, hs	fccmpe h0, h31, #0x2, hs
+a64-fp-conditional	1f2cfd1e	fcsel h31, h0, h29, hs	fcsel h31, h0, h29, hs
+a64-fp-conditional	0334ff1e	fccmp h0, h31, #3, lo	fccmp h0, h31, #0x3, lo
+a64-fp-conditional	1334ff1e	fccmpe h0, h31, #3, lo	fccmpe h0, h31, #0x3, lo
+a64-fp-conditional	1f3cfd1e	fcsel h31, h0, h29, lo	fcsel h31, h0, h29, lo
+a64-fp-conditional	0444ff1e	fccmp h0, h31, #4, mi	fccmp h0, h31, #0x4, mi
+a64-fp-conditional	1444ff1e	fccmpe h0, h31, #4, mi	fccmpe h0, h31, #0x4, mi
+a64-fp-conditional	1f4cfd1e	fcsel h31, h0, h29, mi	fcsel h31, h0, h29, mi
+a64-fp-conditional	0554ff1e	fccmp h0, h31, #5, pl	fccmp h0, h31, #0x5, pl
+a64-fp-conditional	1554ff1e	fccmpe h0, h31, #5, pl	fccmpe h0, h31, #0x5, pl
+a64-fp-conditional	1f5cfd1e	fcsel h31, h0, h29, pl	fcsel h31, h0, h29, pl
+a64-fp-conditional	0664ff1e	fccmp h0, h31, #6, vs	fccmp h0, h31, #0x6, vs
+a64-fp-conditional	1664ff1e	fccmpe h0, h31, #6, vs	fccmpe h0, h31, #0x6, vs
+a64-fp-conditional	1f6cfd1e	fcsel h31, h0, h29, vs	fcsel h31, h0, h29, vs
+a64-fp-conditional	0774ff1e	fccmp h0, h31, #7, vc	fccmp h0, h31, #0x7, vc
+a64-fp-conditional	1774ff1e	fccmpe h0, h31, #7, vc	fccmpe h0, h31, #0x7, vc
+a64-fp-conditional	1f7cfd1e	fcsel h31, h0, h29, vc	fcsel h31, h0, h29, vc
+a64-fp-conditional	0884ff1e	fccmp h0, h31, #8, hi	fccmp h0, h31, #0x8, hi
+a64-fp-conditional	1884ff1e	fccmpe h0, h31, #8, hi	fccmpe h0, h31, #0x8, hi
+a64-fp-conditional	1f8cfd1e	fcsel h31, h0, h29, hi	fcsel h31, h0, h29, hi
+a64-fp-conditional	0994ff1e	fccmp h0, h31, #9, ls	fccmp h0, h31, #0x9, ls
+a64-fp-conditional	1994ff1e	fccmpe h0, h31, #9, ls	fccmpe h0, h31, #0x9, ls
+a64-fp-conditional	1f9cfd1e	fcsel h31, h0, h29, ls	fcsel h31, h0, h29, ls
+a64-fp-conditional	0aa4ff1e	fccmp h0, h31, #10, ge	fccmp h0, h31, #0xa, ge
+a64-fp-conditional	1aa4ff1e	fccmpe h0, h31, #10, ge	fccmpe h0, h31, #0xa, ge
+a64-fp-conditional	1facfd1e	fcsel h31, h0, h29, ge	fcsel h31, h0, h29, ge
+a64-fp-conditional	0bb4ff1e	fccmp h0, h31, #11, lt	fccmp h0, h31, #0xb, lt
+a64-fp-conditional	1bb4ff1e	fccmpe h0, h31, #11, lt	fccmpe h0, h31, #0xb, lt
+a64-fp-conditional	1fbcfd1e	fcsel h31, h0, h29, lt	fcsel h31, h0, h29, lt
+a64-fp-conditional	0cc4ff1e	fccmp h0, h31, #12, gt	fccmp h0, h31, #0xc, gt
+a64-fp-conditional	1cc4ff1e	fccmpe h0, h31, #12, gt	fccmpe h0, h31, #0xc, gt
+a64-fp-conditional	1fccfd1e	fcsel h31, h0, h29, gt	fcsel h31, h0, h29, gt
+a64-fp-conditional	0dd4ff1e	fccmp h0, h31, #13, le	fccmp h0, h31, #0xd, le
+a64-fp-conditional	1dd4ff1e	fccmpe h0, h31, #13, le	fccmpe h0, h31, #0xd, le
+a64-fp-conditional	1fdcfd1e	fcsel h31, h0, h29, le	fcsel h31, h0, h29, le
+a64-fp-conditional	0ee4ff1e	fccmp h0, h31, #14, al	fccmp h0, h31, #0xe, al
+a64-fp-conditional	1ee4ff1e	fccmpe h0, h31, #14, al	fccmpe h0, h31, #0xe, al
+a64-fp-conditional	1fecfd1e	fcsel h31, h0, h29, al	fcsel h31, h0, h29, al
+a64-fp-conditional	0ff4ff1e	fccmp h0, h31, #15, nv	fccmp h0, h31, #0xf, nv
+a64-fp-conditional	1ff4ff1e	fccmpe h0, h31, #15, nv	fccmpe h0, h31, #0xf, nv
+a64-fp-conditional	1ffcfd1e	fcsel h31, h0, h29, nv	fcsel h31, h0, h29, nv
+a64-fp-unary	1fc0e01e	fabs h31, h0	fabs h31, h0
+a64-fp-unary	1f40e11e	fneg h31, h0	fneg h31, h0
+a64-fp-unary	1fc0e11e	fsqrt h31, h0	fsqrt h31, h0
+a64-fp-unary	1f40e61e	frinta h31, h0	frinta h31, h0
+a64-fp-unary	1fc0e71e	frinti h31, h0	frinti h31, h0
+a64-fp-unary	1f40e51e	frintm h31, h0	frintm h31, h0
+a64-fp-unary	1f40e41e	frintn h31, h0	frintn h31, h0
+a64-fp-unary	1fc0e41e	frintp h31, h0	frintp h31, h0
+a64-fp-unary	1f40e71e	frintx h31, h0	frintx h31, h0
+a64-fp-unary	1fc0e51e	frintz h31, h0	frintz h31, h0
+a64-fp-arithmetic	a02bff1e	fadd h0, h29, h31	fadd h0, h29, h31
+a64-fp-arithmetic	a03bff1e	fsub h0, h29, h31	fsub h0, h29, h31
+a64-fp-arithmetic	a00bff1e	fmul h0, h29, h31	fmul h0, h29, h31
+a64-fp-arithmetic	a01bff1e	fdiv h0, h29, h31	fdiv h0, h29, h31
+a64-fp-arithmetic	a04bff1e	fmax h0, h29, h31	fmax h0, h29, h31
+a64-fp-arithmetic	a05bff1e	fmin h0, h29, h31	fmin h0, h29, h31
+a64-fp-arithmetic	a06bff1e	fmaxnm h0, h29, h31	fmaxnm h0, h29, h31
+a64-fp-arithmetic	a07bff1e	fminnm h0, h29, h31	fminnm h0, h29, h31
+a64-fp-arithmetic	a08bff1e	fnmul h0, h29, h31	fnmul h0, h29, h31
+a64-fp-arithmetic	a07bdf1f	fmadd h0, h29, h31, h30	fmadd h0, h29, h31, h30
+a64-fp-arithmetic	a0fbdf1f	fmsub h0, h29, h31, h30	fmsub h0, h29, h31, h30
+a64-fp-arithmetic	a07bff1f	fnmadd h0, h29, h31, h30	fnmadd h0, h29, h31, h30
+a64-fp-arithmetic	a0fbff1f	fnmsub h0, h29, h31, h30	fnmsub h0, h29, h31, h30
+a64-fp-immediate	1f10e81e	fmov h31, #0.125	fmov h31, #0.125
+a64-fp-immediate	1ff0f91e	fmov h31, #-0.2421875	fmov h31, #-0.2421875
+a64-fp-immediate	1f10e01e	fmov h31, #2.0	fmov h31, #2.0
+a64-fp-immediate	1ff0e71e	fmov h31, #31.0	fmov h31, #31.0
+a64-fp-bfloat	e043631e	bfcvt h0, s31	bfcvt h0, s31
+a64-fp-bfloat	c143631e	bfcvt h1, s30	bfcvt h1, s30
+a64-fp-bfloat	a243631e	bfcvt h2, s29	bfcvt h2, s29
+a64-fp-bfloat	8343631e	bfcvt h3, s28	bfcvt h3, s28
+a64-fp-bfloat	6443631e	bfcvt h4, s27	bfcvt h4, s27
+a64-fp-bfloat	4543631e	bfcvt h5, s26	bfcvt h5, s26
+a64-fp-bfloat	2643631e	bfcvt h6, s25	bfcvt h6, s25
+a64-fp-bfloat	0743631e	bfcvt h7, s24	bfcvt h7, s24
+a64-fp-bfloat	e842631e	bfcvt h8, s23	bfcvt h8, s23
+a64-fp-bfloat	c942631e	bfcvt h9, s22	bfcvt h9, s22
+a64-fp-bfloat	aa42631e	bfcvt h10, s21	bfcvt h10, s21
+a64-fp-bfloat	8b42631e	bfcvt h11, s20	bfcvt h11, s20
+a64-fp-bfloat	6c42631e	bfcvt h12, s19	bfcvt h12, s19
+a64-fp-bfloat	4d42631e	bfcvt h13, s18	bfcvt h13, s18
+a64-fp-bfloat	2e42631e	bfcvt h14, s17	bfcvt h14, s17
+a64-fp-bfloat	0f42631e	bfcvt h15, s16	bfcvt h15, s16
+a64-fp-bfloat	f041631e	bfcvt h16, s15	bfcvt h16, s15
+a64-fp-bfloat	d141631e	bfcvt h17, s14	bfcvt h17, s14
+a64-fp-bfloat	b241631e	bfcvt h18, s13	bfcvt h18, s13
+a64-fp-bfloat	9341631e	bfcvt h19, s12	bfcvt h19, s12
+a64-fp-bfloat	7441631e	bfcvt h20, s11	bfcvt h20, s11
+a64-fp-bfloat	5541631e	bfcvt h21, s10	bfcvt h21, s10
+a64-fp-bfloat	3641631e	bfcvt h22, s9	bfcvt h22, s9
+a64-fp-bfloat	1741631e	bfcvt h23, s8	bfcvt h23, s8
+a64-fp-bfloat	f840631e	bfcvt h24, s7	bfcvt h24, s7
+a64-fp-bfloat	d940631e	bfcvt h25, s6	bfcvt h25, s6
+a64-fp-bfloat	ba40631e	bfcvt h26, s5	bfcvt h26, s5
+a64-fp-bfloat	9b40631e	bfcvt h27, s4	bfcvt h27, s4
+a64-fp-bfloat	7c40631e	bfcvt h28, s3	bfcvt h28, s3
+a64-fp-bfloat	5d40631e	bfcvt h29, s2	bfcvt h29, s2
+a64-fp-bfloat	3e40631e	bfcvt h30, s1	bfcvt h30, s1
+a64-fp-bfloat	1f40631e	bfcvt h31, s0	bfcvt h31, s0
+a64-fp-bfloat	ff43e31e	.inst 0x1ee343ff: BFCVT with the reserved H precision selector	invalid
+a64-fp-round	bf43281e	frint32z s31, s29	frint32z s31, s29
+a64-fp-round	bf43681e	frint32z d31, d29	frint32z d31, d29
+a64-fp-round	ff43e81e	.inst 0x1ee843ff: frint32z with the reserved H precision selector	invalid
+a64-fp-round	bfc3281e	frint32x s31, s29	frint32x s31, s29
+a64-fp-round	bfc3681e	frint32x d31, d29	frint32x d31, d29
+a64-fp-round	ffc3e81e	.inst 0x1ee8c3ff: frint32x with the reserved H precision selector	invalid
+a64-fp-round	bf43291e	frint64z s31, s29	frint64z s31, s29
+a64-fp-round	bf43691e	frint64z d31, d29	frint64z d31, d29
+a64-fp-round	ff43e91e	.inst 0x1ee943ff: frint64z with the reserved H precision selector	invalid
+a64-fp-round	bfc3291e	frint64x s31, s29	frint64x s31, s29
+a64-fp-round	bfc3691e	frint64x d31, d29	frint64x d31, d29
+a64-fp-round	ffc3e91e	.inst 0x1ee9c3ff: frint64x with the reserved H precision selector	invalid
+a64-fp-fprcvt	1f006a1e	fcvtns s31, d0	fcvtns s31, d0
+a64-fp-fprcvt	e3036a1e	fcvtns s3, d31	fcvtns s3, d31
+a64-fp-fprcvt	1f00ea1e	fcvtns s31, h0	fcvtns s31, h0
+a64-fp-fprcvt	e303ea1e	fcvtns s3, h31	fcvtns s3, h31
+a64-fp-fprcvt	1f002a9e	fcvtns d31, s0	fcvtns d31, s0
+a64-fp-fprcvt	e3032a9e	fcvtns d3, s31	fcvtns d3, s31
+a64-fp-fprcvt	1f00ea9e	fcvtns d31, h0	fcvtns d31, h0
+a64-fp-fprcvt	e303ea9e	fcvtns d3, h31	fcvtns d3, h31
+a64-fp-fprcvt	1f006b1e	fcvtnu s31, d0	fcvtnu s31, d0
+a64-fp-fprcvt	e3036b1e	fcvtnu s3, d31	fcvtnu s3, d31
+a64-fp-fprcvt	1f00eb1e	fcvtnu s31, h0	fcvtnu s31, h0
+a64-fp-fprcvt	e303eb1e	fcvtnu s3, h31	fcvtnu s3, h31
+a64-fp-fprcvt	1f002b9e	fcvtnu d31, s0	fcvtnu d31, s0
+a64-fp-fprcvt	e3032b9e	fcvtnu d3, s31	fcvtnu d3, s31
+a64-fp-fprcvt	1f00eb9e	fcvtnu d31, h0	fcvtnu d31, h0
+a64-fp-fprcvt	e303eb9e	fcvtnu d3, h31	fcvtnu d3, h31
+a64-fp-fprcvt	1f00721e	fcvtps s31, d0	fcvtps s31, d0
+a64-fp-fprcvt	e303721e	fcvtps s3, d31	fcvtps s3, d31
+a64-fp-fprcvt	1f00f21e	fcvtps s31, h0	fcvtps s31, h0
+a64-fp-fprcvt	e303f21e	fcvtps s3, h31	fcvtps s3, h31
+a64-fp-fprcvt	1f00329e	fcvtps d31, s0	fcvtps d31, s0
+a64-fp-fprcvt	e303329e	fcvtps d3, s31	fcvtps d3, s31
+a64-fp-fprcvt	1f00f29e	fcvtps d31, h0	fcvtps d31, h0
+a64-fp-fprcvt	e303f29e	fcvtps d3, h31	fcvtps d3, h31
+a64-fp-fprcvt	1f00731e	fcvtpu s31, d0	fcvtpu s31, d0
+a64-fp-fprcvt	e303731e	fcvtpu s3, d31	fcvtpu s3, d31
+a64-fp-fprcvt	1f00f31e	fcvtpu s31, h0	fcvtpu s31, h0
+a64-fp-fprcvt	e303f31e	fcvtpu s3, h31	fcvtpu s3, h31
+a64-fp-fprcvt	1f00339e	fcvtpu d31, s0	fcvtpu d31, s0
+a64-fp-fprcvt	e303339e	fcvtpu d3, s31	fcvtpu d3, s31
+a64-fp-fprcvt	1f00f39e	fcvtpu d31, h0	fcvtpu d31, h0
+a64-fp-fprcvt	e303f39e	fcvtpu d3, h31	fcvtpu d3, h31
+a64-fp-fprcvt	1f00741e	fcvtms s31, d0	fcvtms s31, d0
+a64-fp-fprcvt	e303741e	fcvtms s3, d31	fcvtms s3, d31
+a64-fp-fprcvt	1f00f41e	fcvtms s31, h0	fcvtms s31, h0
+a64-fp-fprcvt	e303f41e	fcvtms s3, h31	fcvtms s3, h31
+a64-fp-fprcvt	1f00349e	fcvtms d31, s0	fcvtms d31, s0
+a64-fp-fprcvt	e303349e	fcvtms d3, s31	fcvtms d3, s31
+a64-fp-fprcvt	1f00f49e	fcvtms d31, h0	fcvtms d31, h0
+a64-fp-fprcvt	e303f49e	fcvtms d3, h31	fcvtms d3, h31
+a64-fp-fprcvt	1f00751e	fcvtmu s31, d0	fcvtmu s31, d0
+a64-fp-fprcvt	e303751e	fcvtmu s3, d31	fcvtmu s3, d31
+a64-fp-fprcvt	1f00f51e	fcvtmu s31, h0	fcvtmu s31, h0
+a64-fp-fprcvt	e303f51e	fcvtmu s3, h31	fcvtmu s3, h31
+a64-fp-fprcvt	1f00359e	fcvtmu d31, s0	fcvtmu d31, s0
+a64-fp-fprcvt	e303359e	fcvtmu d3, s31	fcvtmu d3, s31
+a64-fp-fprcvt	1f00f59e	fcvtmu d31, h0	fcvtmu d31, h0
+a64-fp-fprcvt	e303f59e	fcvtmu d3, h31	fcvtmu d3, h31
+a64-fp-fprcvt	1f00761e	fcvtzs s31, d0	fcvtzs s31, d0
+a64-fp-fprcvt	e303761e	fcvtzs s3, d31	fcvtzs s3, d31
+a64-fp-fprcvt	1f00f61e	fcvtzs s31, h0	fcvtzs s31, h0
+a64-fp-fprcvt	e303f61e	fcvtzs s3, h31	fcvtzs s3, h31
+a64-fp-fprcvt	1f00369e	fcvtzs d31, s0	fcvtzs d31, s0
+a64-fp-fprcvt	e303369e	fcvtzs d3, s31	fcvtzs d3, s31
+a64-fp-fprcvt	1f00f69e	fcvtzs d31, h0	fcvtzs d31, h0
+a64-fp-fprcvt	e303f69e	fcvtzs d3, h31	fcvtzs d3, h31
+a64-fp-fprcvt	1f00771e	fcvtzu s31, d0	fcvtzu s31, d0
+a64-fp-fprcvt	e303771e	fcvtzu s3, d31	fcvtzu s3, d31
+a64-fp-fprcvt	1f00f71e	fcvtzu s31, h0	fcvtzu s31, h0
+a64-fp-fprcvt	e303f71e	fcvtzu s3, h31	fcvtzu s3, h31
+a64-fp-fprcvt	1f00379e	fcvtzu d31, s0	fcvtzu d31, s0
+a64-fp-fprcvt	e303379e	fcvtzu d3, s31	fcvtzu d3, s31
+a64-fp-fprcvt	1f00f79e	fcvtzu d31, h0	fcvtzu d31, h0
+a64-fp-fprcvt	e303f79e	fcvtzu d3, h31	fcvtzu d3, h31
+a64-fp-fprcvt	1f007a1e	fcvtas s31, d0	fcvtas s31, d0
+a64-fp-fprcvt	e3037a1e	fcvtas s3, d31	fcvtas s3, d31
+a64-fp-fprcvt	1f00fa1e	fcvtas s31, h0	fcvtas s31, h0
+a64-fp-fprcvt	e303fa1e	fcvtas s3, h31	fcvtas s3, h31
+a64-fp-fprcvt	1f003a9e	fcvtas d31, s0	fcvtas d31, s0
+a64-fp-fprcvt	e3033a9e	fcvtas d3, s31	fcvtas d3, s31
+a64-fp-fprcvt	1f00fa9e	fcvtas d31, h0	fcvtas d31, h0
+a64-fp-fprcvt	e303fa9e	fcvtas d3, h31	fcvtas d3, h31
+a64-fp-fprcvt	1f007b1e	fcvtau s31, d0	fcvtau s31, d0
+a64-fp-fprcvt	e3037b1e	fcvtau s3, d31	fcvtau s3, d31
+a64-fp-fprcvt	1f00fb1e	fcvtau s31, h0	fcvtau s31, h0
+a64-fp-fprcvt	e303fb1e	fcvtau s3, h31	fcvtau s3, h31
+a64-fp-fprcvt	1f003b9e	fcvtau d31, s0	fcvtau d31, s0
+a64-fp-fprcvt	e3033b9e	fcvtau d3, s31	fcvtau d3, s31
+a64-fp-fprcvt	1f00fb9e	fcvtau d31, h0	fcvtau d31, h0
+a64-fp-fprcvt	e303fb9e	fcvtau d3, h31	fcvtau d3, h31
+a64-fp-fprcvt	1f007c1e	scvtf d31, s0	scvtf d31, s0
+a64-fp-fprcvt	e3037c1e	scvtf d3, s31	scvtf d3, s31
+a64-fp-fprcvt	1f00fc1e	scvtf h31, s0	scvtf h31, s0
+a64-fp-fprcvt	e303fc1e	scvtf h3, s31	scvtf h3, s31
+a64-fp-fprcvt	1f003c9e	scvtf s31, d0	scvtf s31, d0
+a64-fp-fprcvt	e3033c9e	scvtf s3, d31	scvtf s3, d31
+a64-fp-fprcvt	1f00fc9e	scvtf h31, d0	scvtf h31, d0
+a64-fp-fprcvt	e303fc9e	scvtf h3, d31	scvtf h3, d31
+a64-fp-fprcvt	1f007d1e	ucvtf d31, s0	ucvtf d31, s0
+a64-fp-fprcvt	e3037d1e	ucvtf d3, s31	ucvtf d3, s31
+a64-fp-fprcvt	1f00fd1e	ucvtf h31, s0	ucvtf h31, s0
+a64-fp-fprcvt	e303fd1e	ucvtf h3, s31	ucvtf h3, s31
+a64-fp-fprcvt	1f003d9e	ucvtf s31, d0	ucvtf s31, d0
+a64-fp-fprcvt	e3033d9e	ucvtf s3, d31	ucvtf s3, d31
+a64-fp-fprcvt	1f00fd9e	ucvtf h31, d0	ucvtf h31, d0
+a64-fp-fprcvt	e303fd9e	ucvtf h3, d31	ucvtf h3, d31
+a64-fp-convert-control	ff03781e	fcvtzs wzr, d31	fcvtzs wzr, d31
+a64-fp-convert-control	1f00799e	fcvtzu xzr, d0	fcvtzu xzr, d0
+a64-fp-convert-control	ff03621e	scvtf d31, wzr	scvtf d31, wzr
+a64-fp-convert-control	e303e39e	ucvtf h3, xzr	ucvtf h3, xzr
+a64-fp-convert-control	1fb8a15e	fcvtzs s31, s0	fcvtzs s31, s0
+a64-fp-convert-control	e3db615e	scvtf d3, d31	scvtf d3, d31

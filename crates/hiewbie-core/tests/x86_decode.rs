@@ -12,6 +12,21 @@ fn hiew_fp_comparisons_and_clmul_preserve_predicate_bytes() {
 }
 
 #[test]
+fn hiew_fma3_rows_preserve_observed_boundaries_and_portable_shapes() {
+    assert_eq!(conformance::check_hiew_fma3_boundaries(), 1974);
+}
+
+#[test]
+fn hiew_avx_lane_rows_preserve_observed_boundaries_and_portable_shapes() {
+    assert!(conformance::check_hiew_avx_lane_boundaries() > 0);
+}
+
+#[test]
+fn hiew_avx_move_and_conversion_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_avx_move_and_conversion_boundaries() > 0);
+}
+
+#[test]
 fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
     assert_eq!(conformance::check_hiew_system_boundaries(), 673);
 }
@@ -34,4 +49,54 @@ fn complete_legacy_only_opcodes_are_distinct_from_unknown_in_long_mode() {
 #[test]
 fn x86_near_branches_retain_architectural_address_width() {
     assert!(conformance::check_branch_widths() > 0);
+}
+
+#[test]
+fn hiew_avx_arithmetic_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_avx_arithmetic_boundaries() > 0);
+}
+
+#[test]
+fn hiew_bit_manipulation_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_bit_manipulation_boundaries() > 0);
+}
+
+#[test]
+fn hiew_group_nine_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_group_nine_boundaries() > 0);
+}
+
+#[test]
+fn hiew_rtm_rows_preserve_observed_boundaries_and_portable_abort_targets() {
+    assert_eq!(conformance::check_hiew_rtm_boundaries(), 132);
+}
+
+#[test]
+fn hiew_crc_movbe_rows_preserve_boundaries_and_portable_widths() {
+    assert_eq!(conformance::check_hiew_crc_movbe_boundaries(), 235);
+}
+
+#[test]
+fn hiew_extension_rows_preserve_observed_boundaries_and_aligned_references() {
+    assert_eq!(conformance::check_hiew_extension_boundaries(), 561);
+}
+
+#[test]
+fn hiew_sha_rows_preserve_observed_boundaries_and_portable_shapes() {
+    assert_eq!(conformance::check_hiew_sha_boundaries(), 480);
+}
+
+#[test]
+fn hiew_packed_shift_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_packed_shift_boundaries() > 0);
+}
+
+#[test]
+fn hiew_sse42_string_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_sse42_string_boundaries() > 0);
+}
+
+#[test]
+fn hiew_lane_operand_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_lane_operand_boundaries() > 0);
 }

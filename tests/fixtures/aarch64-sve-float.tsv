@@ -1,0 +1,1215 @@
+# AArch64 vector floating-point operands checked with LLVM MC and objdump 23.1.6.
+# LLVM features: +v9.7a,+sve2p2,+sme2p2,+fullfp16,+sve-b16b16,+faminmax,+sve-bfscale
+# Each row contains family, file-order bytes, source or reserved word, and expected text or status.
+sve-fp-binary	20020D65	bfadd z0.h, z17.h, z13.h	bfadd z0.h, z17.h, z13.h
+sve-fp-binary	4B021865	bfadd z11.h, z18.h, z24.h	bfadd z11.h, z18.h, z24.h
+sve-fp-binary	DF010C65	bfadd z31.h, z14.h, z12.h	bfadd z31.h, z14.h, z12.h
+sve-fp-binary	20060D65	bfsub z0.h, z17.h, z13.h	bfsub z0.h, z17.h, z13.h
+sve-fp-binary	4B061865	bfsub z11.h, z18.h, z24.h	bfsub z11.h, z18.h, z24.h
+sve-fp-binary	DF050C65	bfsub z31.h, z14.h, z12.h	bfsub z31.h, z14.h, z12.h
+sve-fp-binary	200A0D65	bfmul z0.h, z17.h, z13.h	bfmul z0.h, z17.h, z13.h
+sve-fp-binary	4B0A1865	bfmul z11.h, z18.h, z24.h	bfmul z11.h, z18.h, z24.h
+sve-fp-binary	DF090C65	bfmul z31.h, z14.h, z12.h	bfmul z31.h, z14.h, z12.h
+sve-fp-binary	200E0D65	.inst 0x650d0e20	invalid
+sve-fp-binary	20120D65	.inst 0x650d1220	invalid
+sve-fp-binary	20160D65	.inst 0x650d1620	invalid
+sve-fp-binary	201A0D65	.inst 0x650d1a20	invalid
+sve-fp-binary	201E0D65	.inst 0x650d1e20	invalid
+sve-fp-binary	20024D65	fadd z0.h, z17.h, z13.h	fadd z0.h, z17.h, z13.h
+sve-fp-binary	4B025865	fadd z11.h, z18.h, z24.h	fadd z11.h, z18.h, z24.h
+sve-fp-binary	DF014C65	fadd z31.h, z14.h, z12.h	fadd z31.h, z14.h, z12.h
+sve-fp-binary	20064D65	fsub z0.h, z17.h, z13.h	fsub z0.h, z17.h, z13.h
+sve-fp-binary	4B065865	fsub z11.h, z18.h, z24.h	fsub z11.h, z18.h, z24.h
+sve-fp-binary	DF054C65	fsub z31.h, z14.h, z12.h	fsub z31.h, z14.h, z12.h
+sve-fp-binary	200A4D65	fmul z0.h, z17.h, z13.h	fmul z0.h, z17.h, z13.h
+sve-fp-binary	4B0A5865	fmul z11.h, z18.h, z24.h	fmul z11.h, z18.h, z24.h
+sve-fp-binary	DF094C65	fmul z31.h, z14.h, z12.h	fmul z31.h, z14.h, z12.h
+sve-fp-binary	200E4D65	ftsmul z0.h, z17.h, z13.h	ftsmul z0.h, z17.h, z13.h
+sve-fp-binary	4B0E5865	ftsmul z11.h, z18.h, z24.h	ftsmul z11.h, z18.h, z24.h
+sve-fp-binary	DF0D4C65	ftsmul z31.h, z14.h, z12.h	ftsmul z31.h, z14.h, z12.h
+sve-fp-binary	20124D65	.inst 0x654d1220	invalid
+sve-fp-binary	20164D65	.inst 0x654d1620	invalid
+sve-fp-binary	201A4D65	frecps z0.h, z17.h, z13.h	frecps z0.h, z17.h, z13.h
+sve-fp-binary	4B1A5865	frecps z11.h, z18.h, z24.h	frecps z11.h, z18.h, z24.h
+sve-fp-binary	DF194C65	frecps z31.h, z14.h, z12.h	frecps z31.h, z14.h, z12.h
+sve-fp-binary	201E4D65	frsqrts z0.h, z17.h, z13.h	frsqrts z0.h, z17.h, z13.h
+sve-fp-binary	4B1E5865	frsqrts z11.h, z18.h, z24.h	frsqrts z11.h, z18.h, z24.h
+sve-fp-binary	DF1D4C65	frsqrts z31.h, z14.h, z12.h	frsqrts z31.h, z14.h, z12.h
+sve-fp-binary	20028D65	fadd z0.s, z17.s, z13.s	fadd z0.s, z17.s, z13.s
+sve-fp-binary	4B029865	fadd z11.s, z18.s, z24.s	fadd z11.s, z18.s, z24.s
+sve-fp-binary	DF018C65	fadd z31.s, z14.s, z12.s	fadd z31.s, z14.s, z12.s
+sve-fp-binary	20068D65	fsub z0.s, z17.s, z13.s	fsub z0.s, z17.s, z13.s
+sve-fp-binary	4B069865	fsub z11.s, z18.s, z24.s	fsub z11.s, z18.s, z24.s
+sve-fp-binary	DF058C65	fsub z31.s, z14.s, z12.s	fsub z31.s, z14.s, z12.s
+sve-fp-binary	200A8D65	fmul z0.s, z17.s, z13.s	fmul z0.s, z17.s, z13.s
+sve-fp-binary	4B0A9865	fmul z11.s, z18.s, z24.s	fmul z11.s, z18.s, z24.s
+sve-fp-binary	DF098C65	fmul z31.s, z14.s, z12.s	fmul z31.s, z14.s, z12.s
+sve-fp-binary	200E8D65	ftsmul z0.s, z17.s, z13.s	ftsmul z0.s, z17.s, z13.s
+sve-fp-binary	4B0E9865	ftsmul z11.s, z18.s, z24.s	ftsmul z11.s, z18.s, z24.s
+sve-fp-binary	DF0D8C65	ftsmul z31.s, z14.s, z12.s	ftsmul z31.s, z14.s, z12.s
+sve-fp-binary	20128D65	.inst 0x658d1220	invalid
+sve-fp-binary	20168D65	.inst 0x658d1620	invalid
+sve-fp-binary	201A8D65	frecps z0.s, z17.s, z13.s	frecps z0.s, z17.s, z13.s
+sve-fp-binary	4B1A9865	frecps z11.s, z18.s, z24.s	frecps z11.s, z18.s, z24.s
+sve-fp-binary	DF198C65	frecps z31.s, z14.s, z12.s	frecps z31.s, z14.s, z12.s
+sve-fp-binary	201E8D65	frsqrts z0.s, z17.s, z13.s	frsqrts z0.s, z17.s, z13.s
+sve-fp-binary	4B1E9865	frsqrts z11.s, z18.s, z24.s	frsqrts z11.s, z18.s, z24.s
+sve-fp-binary	DF1D8C65	frsqrts z31.s, z14.s, z12.s	frsqrts z31.s, z14.s, z12.s
+sve-fp-binary	2002CD65	fadd z0.d, z17.d, z13.d	fadd z0.d, z17.d, z13.d
+sve-fp-binary	4B02D865	fadd z11.d, z18.d, z24.d	fadd z11.d, z18.d, z24.d
+sve-fp-binary	DF01CC65	fadd z31.d, z14.d, z12.d	fadd z31.d, z14.d, z12.d
+sve-fp-binary	2006CD65	fsub z0.d, z17.d, z13.d	fsub z0.d, z17.d, z13.d
+sve-fp-binary	4B06D865	fsub z11.d, z18.d, z24.d	fsub z11.d, z18.d, z24.d
+sve-fp-binary	DF05CC65	fsub z31.d, z14.d, z12.d	fsub z31.d, z14.d, z12.d
+sve-fp-binary	200ACD65	fmul z0.d, z17.d, z13.d	fmul z0.d, z17.d, z13.d
+sve-fp-binary	4B0AD865	fmul z11.d, z18.d, z24.d	fmul z11.d, z18.d, z24.d
+sve-fp-binary	DF09CC65	fmul z31.d, z14.d, z12.d	fmul z31.d, z14.d, z12.d
+sve-fp-binary	200ECD65	ftsmul z0.d, z17.d, z13.d	ftsmul z0.d, z17.d, z13.d
+sve-fp-binary	4B0ED865	ftsmul z11.d, z18.d, z24.d	ftsmul z11.d, z18.d, z24.d
+sve-fp-binary	DF0DCC65	ftsmul z31.d, z14.d, z12.d	ftsmul z31.d, z14.d, z12.d
+sve-fp-binary	2012CD65	.inst 0x65cd1220	invalid
+sve-fp-binary	2016CD65	.inst 0x65cd1620	invalid
+sve-fp-binary	201ACD65	frecps z0.d, z17.d, z13.d	frecps z0.d, z17.d, z13.d
+sve-fp-binary	4B1AD865	frecps z11.d, z18.d, z24.d	frecps z11.d, z18.d, z24.d
+sve-fp-binary	DF19CC65	frecps z31.d, z14.d, z12.d	frecps z31.d, z14.d, z12.d
+sve-fp-binary	201ECD65	frsqrts z0.d, z17.d, z13.d	frsqrts z0.d, z17.d, z13.d
+sve-fp-binary	4B1ED865	frsqrts z11.d, z18.d, z24.d	frsqrts z11.d, z18.d, z24.d
+sve-fp-binary	DF1DCC65	frsqrts z31.d, z14.d, z12.d	frsqrts z31.d, z14.d, z12.d
+sve-fp-estimate	20320E65	.inst 0x650e3220	invalid
+sve-fp-estimate	20320F65	.inst 0x650f3220	invalid
+sve-fp-estimate	20324E65	frecpe z0.h, z17.h	frecpe z0.h, z17.h
+sve-fp-estimate	4B324E65	frecpe z11.h, z18.h	frecpe z11.h, z18.h
+sve-fp-estimate	DF314E65	frecpe z31.h, z14.h	frecpe z31.h, z14.h
+sve-fp-estimate	20324F65	frsqrte z0.h, z17.h	frsqrte z0.h, z17.h
+sve-fp-estimate	4B324F65	frsqrte z11.h, z18.h	frsqrte z11.h, z18.h
+sve-fp-estimate	DF314F65	frsqrte z31.h, z14.h	frsqrte z31.h, z14.h
+sve-fp-estimate	20328E65	frecpe z0.s, z17.s	frecpe z0.s, z17.s
+sve-fp-estimate	4B328E65	frecpe z11.s, z18.s	frecpe z11.s, z18.s
+sve-fp-estimate	DF318E65	frecpe z31.s, z14.s	frecpe z31.s, z14.s
+sve-fp-estimate	20328F65	frsqrte z0.s, z17.s	frsqrte z0.s, z17.s
+sve-fp-estimate	4B328F65	frsqrte z11.s, z18.s	frsqrte z11.s, z18.s
+sve-fp-estimate	DF318F65	frsqrte z31.s, z14.s	frsqrte z31.s, z14.s
+sve-fp-estimate	2032CE65	frecpe z0.d, z17.d	frecpe z0.d, z17.d
+sve-fp-estimate	4B32CE65	frecpe z11.d, z18.d	frecpe z11.d, z18.d
+sve-fp-estimate	DF31CE65	frecpe z31.d, z14.d	frecpe z31.d, z14.d
+sve-fp-estimate	2032CF65	frsqrte z0.d, z17.d	frsqrte z0.d, z17.d
+sve-fp-estimate	4B32CF65	frsqrte z11.d, z18.d	frsqrte z11.d, z18.d
+sve-fp-estimate	DF31CF65	frsqrte z31.d, z14.d	frsqrte z31.d, z14.d
+sve-fp-binary-merge	20960065	bfadd z0.h, p5/m, z0.h, z17.h	bfadd z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B820065	bfadd z11.h, p0/m, z11.h, z18.h	bfadd z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF910065	bfadd z31.h, p4/m, z31.h, z14.h	bfadd z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20960165	bfsub z0.h, p5/m, z0.h, z17.h	bfsub z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B820165	bfsub z11.h, p0/m, z11.h, z18.h	bfsub z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF910165	bfsub z31.h, p4/m, z31.h, z14.h	bfsub z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20960265	bfmul z0.h, p5/m, z0.h, z17.h	bfmul z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B820265	bfmul z11.h, p0/m, z11.h, z18.h	bfmul z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF910265	bfmul z31.h, p4/m, z31.h, z14.h	bfmul z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20960365	.inst 0x65039620	invalid
+sve-fp-binary-merge	20960465	bfmaxnm z0.h, p5/m, z0.h, z17.h	bfmaxnm z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B820465	bfmaxnm z11.h, p0/m, z11.h, z18.h	bfmaxnm z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF910465	bfmaxnm z31.h, p4/m, z31.h, z14.h	bfmaxnm z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20960565	bfminnm z0.h, p5/m, z0.h, z17.h	bfminnm z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B820565	bfminnm z11.h, p0/m, z11.h, z18.h	bfminnm z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF910565	bfminnm z31.h, p4/m, z31.h, z14.h	bfminnm z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20960665	bfmax z0.h, p5/m, z0.h, z17.h	bfmax z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B820665	bfmax z11.h, p0/m, z11.h, z18.h	bfmax z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF910665	bfmax z31.h, p4/m, z31.h, z14.h	bfmax z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20960765	bfmin z0.h, p5/m, z0.h, z17.h	bfmin z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B820765	bfmin z11.h, p0/m, z11.h, z18.h	bfmin z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF910765	bfmin z31.h, p4/m, z31.h, z14.h	bfmin z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20960865	.inst 0x65089620	invalid
+sve-fp-binary-merge	20960965	bfscale z0.h, p5/m, z0.h, z17.h	bfscale z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B820965	bfscale z11.h, p0/m, z11.h, z18.h	bfscale z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF910965	bfscale z31.h, p4/m, z31.h, z14.h	bfscale z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20960A65	.inst 0x650a9620	invalid
+sve-fp-binary-merge	20960B65	.inst 0x650b9620	invalid
+sve-fp-binary-merge	20960C65	.inst 0x650c9620	invalid
+sve-fp-binary-merge	20960D65	.inst 0x650d9620	invalid
+sve-fp-binary-merge	20960E65	.inst 0x650e9620	invalid
+sve-fp-binary-merge	20960F65	.inst 0x650f9620	invalid
+sve-fp-binary-merge	20964065	fadd z0.h, p5/m, z0.h, z17.h	fadd z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824065	fadd z11.h, p0/m, z11.h, z18.h	fadd z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914065	fadd z31.h, p4/m, z31.h, z14.h	fadd z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964165	fsub z0.h, p5/m, z0.h, z17.h	fsub z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824165	fsub z11.h, p0/m, z11.h, z18.h	fsub z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914165	fsub z31.h, p4/m, z31.h, z14.h	fsub z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964265	fmul z0.h, p5/m, z0.h, z17.h	fmul z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824265	fmul z11.h, p0/m, z11.h, z18.h	fmul z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914265	fmul z31.h, p4/m, z31.h, z14.h	fmul z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964365	fsubr z0.h, p5/m, z0.h, z17.h	fsubr z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824365	fsubr z11.h, p0/m, z11.h, z18.h	fsubr z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914365	fsubr z31.h, p4/m, z31.h, z14.h	fsubr z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964465	fmaxnm z0.h, p5/m, z0.h, z17.h	fmaxnm z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824465	fmaxnm z11.h, p0/m, z11.h, z18.h	fmaxnm z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914465	fmaxnm z31.h, p4/m, z31.h, z14.h	fmaxnm z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964565	fminnm z0.h, p5/m, z0.h, z17.h	fminnm z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824565	fminnm z11.h, p0/m, z11.h, z18.h	fminnm z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914565	fminnm z31.h, p4/m, z31.h, z14.h	fminnm z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964665	fmax z0.h, p5/m, z0.h, z17.h	fmax z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824665	fmax z11.h, p0/m, z11.h, z18.h	fmax z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914665	fmax z31.h, p4/m, z31.h, z14.h	fmax z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964765	fmin z0.h, p5/m, z0.h, z17.h	fmin z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824765	fmin z11.h, p0/m, z11.h, z18.h	fmin z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914765	fmin z31.h, p4/m, z31.h, z14.h	fmin z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964865	fabd z0.h, p5/m, z0.h, z17.h	fabd z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824865	fabd z11.h, p0/m, z11.h, z18.h	fabd z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914865	fabd z31.h, p4/m, z31.h, z14.h	fabd z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964965	fscale z0.h, p5/m, z0.h, z17.h	fscale z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824965	fscale z11.h, p0/m, z11.h, z18.h	fscale z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914965	fscale z31.h, p4/m, z31.h, z14.h	fscale z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964A65	fmulx z0.h, p5/m, z0.h, z17.h	fmulx z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824A65	fmulx z11.h, p0/m, z11.h, z18.h	fmulx z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914A65	fmulx z31.h, p4/m, z31.h, z14.h	fmulx z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964B65	.inst 0x654b9620	invalid
+sve-fp-binary-merge	20964C65	fdivr z0.h, p5/m, z0.h, z17.h	fdivr z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824C65	fdivr z11.h, p0/m, z11.h, z18.h	fdivr z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914C65	fdivr z31.h, p4/m, z31.h, z14.h	fdivr z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964D65	fdiv z0.h, p5/m, z0.h, z17.h	fdiv z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824D65	fdiv z11.h, p0/m, z11.h, z18.h	fdiv z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914D65	fdiv z31.h, p4/m, z31.h, z14.h	fdiv z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964E65	famax z0.h, p5/m, z0.h, z17.h	famax z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824E65	famax z11.h, p0/m, z11.h, z18.h	famax z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914E65	famax z31.h, p4/m, z31.h, z14.h	famax z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20964F65	famin z0.h, p5/m, z0.h, z17.h	famin z0.h, p5/m, z0.h, z17.h
+sve-fp-binary-merge	4B824F65	famin z11.h, p0/m, z11.h, z18.h	famin z11.h, p0/m, z11.h, z18.h
+sve-fp-binary-merge	DF914F65	famin z31.h, p4/m, z31.h, z14.h	famin z31.h, p4/m, z31.h, z14.h
+sve-fp-binary-merge	20968065	fadd z0.s, p5/m, z0.s, z17.s	fadd z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828065	fadd z11.s, p0/m, z11.s, z18.s	fadd z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918065	fadd z31.s, p4/m, z31.s, z14.s	fadd z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968165	fsub z0.s, p5/m, z0.s, z17.s	fsub z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828165	fsub z11.s, p0/m, z11.s, z18.s	fsub z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918165	fsub z31.s, p4/m, z31.s, z14.s	fsub z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968265	fmul z0.s, p5/m, z0.s, z17.s	fmul z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828265	fmul z11.s, p0/m, z11.s, z18.s	fmul z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918265	fmul z31.s, p4/m, z31.s, z14.s	fmul z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968365	fsubr z0.s, p5/m, z0.s, z17.s	fsubr z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828365	fsubr z11.s, p0/m, z11.s, z18.s	fsubr z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918365	fsubr z31.s, p4/m, z31.s, z14.s	fsubr z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968465	fmaxnm z0.s, p5/m, z0.s, z17.s	fmaxnm z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828465	fmaxnm z11.s, p0/m, z11.s, z18.s	fmaxnm z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918465	fmaxnm z31.s, p4/m, z31.s, z14.s	fmaxnm z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968565	fminnm z0.s, p5/m, z0.s, z17.s	fminnm z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828565	fminnm z11.s, p0/m, z11.s, z18.s	fminnm z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918565	fminnm z31.s, p4/m, z31.s, z14.s	fminnm z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968665	fmax z0.s, p5/m, z0.s, z17.s	fmax z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828665	fmax z11.s, p0/m, z11.s, z18.s	fmax z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918665	fmax z31.s, p4/m, z31.s, z14.s	fmax z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968765	fmin z0.s, p5/m, z0.s, z17.s	fmin z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828765	fmin z11.s, p0/m, z11.s, z18.s	fmin z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918765	fmin z31.s, p4/m, z31.s, z14.s	fmin z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968865	fabd z0.s, p5/m, z0.s, z17.s	fabd z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828865	fabd z11.s, p0/m, z11.s, z18.s	fabd z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918865	fabd z31.s, p4/m, z31.s, z14.s	fabd z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968965	fscale z0.s, p5/m, z0.s, z17.s	fscale z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828965	fscale z11.s, p0/m, z11.s, z18.s	fscale z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918965	fscale z31.s, p4/m, z31.s, z14.s	fscale z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968A65	fmulx z0.s, p5/m, z0.s, z17.s	fmulx z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828A65	fmulx z11.s, p0/m, z11.s, z18.s	fmulx z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918A65	fmulx z31.s, p4/m, z31.s, z14.s	fmulx z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968B65	.inst 0x658b9620	invalid
+sve-fp-binary-merge	20968C65	fdivr z0.s, p5/m, z0.s, z17.s	fdivr z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828C65	fdivr z11.s, p0/m, z11.s, z18.s	fdivr z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918C65	fdivr z31.s, p4/m, z31.s, z14.s	fdivr z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968D65	fdiv z0.s, p5/m, z0.s, z17.s	fdiv z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828D65	fdiv z11.s, p0/m, z11.s, z18.s	fdiv z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918D65	fdiv z31.s, p4/m, z31.s, z14.s	fdiv z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968E65	famax z0.s, p5/m, z0.s, z17.s	famax z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828E65	famax z11.s, p0/m, z11.s, z18.s	famax z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918E65	famax z31.s, p4/m, z31.s, z14.s	famax z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	20968F65	famin z0.s, p5/m, z0.s, z17.s	famin z0.s, p5/m, z0.s, z17.s
+sve-fp-binary-merge	4B828F65	famin z11.s, p0/m, z11.s, z18.s	famin z11.s, p0/m, z11.s, z18.s
+sve-fp-binary-merge	DF918F65	famin z31.s, p4/m, z31.s, z14.s	famin z31.s, p4/m, z31.s, z14.s
+sve-fp-binary-merge	2096C065	fadd z0.d, p5/m, z0.d, z17.d	fadd z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C065	fadd z11.d, p0/m, z11.d, z18.d	fadd z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C065	fadd z31.d, p4/m, z31.d, z14.d	fadd z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C165	fsub z0.d, p5/m, z0.d, z17.d	fsub z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C165	fsub z11.d, p0/m, z11.d, z18.d	fsub z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C165	fsub z31.d, p4/m, z31.d, z14.d	fsub z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C265	fmul z0.d, p5/m, z0.d, z17.d	fmul z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C265	fmul z11.d, p0/m, z11.d, z18.d	fmul z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C265	fmul z31.d, p4/m, z31.d, z14.d	fmul z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C365	fsubr z0.d, p5/m, z0.d, z17.d	fsubr z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C365	fsubr z11.d, p0/m, z11.d, z18.d	fsubr z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C365	fsubr z31.d, p4/m, z31.d, z14.d	fsubr z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C465	fmaxnm z0.d, p5/m, z0.d, z17.d	fmaxnm z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C465	fmaxnm z11.d, p0/m, z11.d, z18.d	fmaxnm z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C465	fmaxnm z31.d, p4/m, z31.d, z14.d	fmaxnm z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C565	fminnm z0.d, p5/m, z0.d, z17.d	fminnm z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C565	fminnm z11.d, p0/m, z11.d, z18.d	fminnm z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C565	fminnm z31.d, p4/m, z31.d, z14.d	fminnm z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C665	fmax z0.d, p5/m, z0.d, z17.d	fmax z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C665	fmax z11.d, p0/m, z11.d, z18.d	fmax z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C665	fmax z31.d, p4/m, z31.d, z14.d	fmax z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C765	fmin z0.d, p5/m, z0.d, z17.d	fmin z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C765	fmin z11.d, p0/m, z11.d, z18.d	fmin z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C765	fmin z31.d, p4/m, z31.d, z14.d	fmin z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C865	fabd z0.d, p5/m, z0.d, z17.d	fabd z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C865	fabd z11.d, p0/m, z11.d, z18.d	fabd z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C865	fabd z31.d, p4/m, z31.d, z14.d	fabd z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096C965	fscale z0.d, p5/m, z0.d, z17.d	fscale z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82C965	fscale z11.d, p0/m, z11.d, z18.d	fscale z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91C965	fscale z31.d, p4/m, z31.d, z14.d	fscale z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096CA65	fmulx z0.d, p5/m, z0.d, z17.d	fmulx z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82CA65	fmulx z11.d, p0/m, z11.d, z18.d	fmulx z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91CA65	fmulx z31.d, p4/m, z31.d, z14.d	fmulx z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096CB65	.inst 0x65cb9620	invalid
+sve-fp-binary-merge	2096CC65	fdivr z0.d, p5/m, z0.d, z17.d	fdivr z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82CC65	fdivr z11.d, p0/m, z11.d, z18.d	fdivr z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91CC65	fdivr z31.d, p4/m, z31.d, z14.d	fdivr z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096CD65	fdiv z0.d, p5/m, z0.d, z17.d	fdiv z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82CD65	fdiv z11.d, p0/m, z11.d, z18.d	fdiv z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91CD65	fdiv z31.d, p4/m, z31.d, z14.d	fdiv z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096CE65	famax z0.d, p5/m, z0.d, z17.d	famax z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82CE65	famax z11.d, p0/m, z11.d, z18.d	famax z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91CE65	famax z31.d, p4/m, z31.d, z14.d	famax z31.d, p4/m, z31.d, z14.d
+sve-fp-binary-merge	2096CF65	famin z0.d, p5/m, z0.d, z17.d	famin z0.d, p5/m, z0.d, z17.d
+sve-fp-binary-merge	4B82CF65	famin z11.d, p0/m, z11.d, z18.d	famin z11.d, p0/m, z11.d, z18.d
+sve-fp-binary-merge	DF91CF65	famin z31.d, p4/m, z31.d, z14.d	famin z31.d, p4/m, z31.d, z14.d
+sve-fp-immediate	00941865	.inst 0x65189400	invalid
+sve-fp-immediate	20941865	.inst 0x65189420	invalid
+sve-fp-immediate	00941965	.inst 0x65199400	invalid
+sve-fp-immediate	20941965	.inst 0x65199420	invalid
+sve-fp-immediate	00941A65	.inst 0x651a9400	invalid
+sve-fp-immediate	20941A65	.inst 0x651a9420	invalid
+sve-fp-immediate	00941B65	.inst 0x651b9400	invalid
+sve-fp-immediate	20941B65	.inst 0x651b9420	invalid
+sve-fp-immediate	00941C65	.inst 0x651c9400	invalid
+sve-fp-immediate	20941C65	.inst 0x651c9420	invalid
+sve-fp-immediate	00941D65	.inst 0x651d9400	invalid
+sve-fp-immediate	20941D65	.inst 0x651d9420	invalid
+sve-fp-immediate	00941E65	.inst 0x651e9400	invalid
+sve-fp-immediate	20941E65	.inst 0x651e9420	invalid
+sve-fp-immediate	00941F65	.inst 0x651f9400	invalid
+sve-fp-immediate	20941F65	.inst 0x651f9420	invalid
+sve-fp-immediate	00945865	fadd z0.h, p5/m, z0.h, #0.5	fadd z0.h, p5/m, z0.h, #0.5
+sve-fp-immediate	0B805865	fadd z11.h, p0/m, z11.h, #0.5	fadd z11.h, p0/m, z11.h, #0.5
+sve-fp-immediate	1F905865	fadd z31.h, p4/m, z31.h, #0.5	fadd z31.h, p4/m, z31.h, #0.5
+sve-fp-immediate	20945865	fadd z0.h, p5/m, z0.h, #1.0	fadd z0.h, p5/m, z0.h, #1.0
+sve-fp-immediate	2B805865	fadd z11.h, p0/m, z11.h, #1.0	fadd z11.h, p0/m, z11.h, #1.0
+sve-fp-immediate	3F905865	fadd z31.h, p4/m, z31.h, #1.0	fadd z31.h, p4/m, z31.h, #1.0
+sve-fp-immediate	00945965	fsub z0.h, p5/m, z0.h, #0.5	fsub z0.h, p5/m, z0.h, #0.5
+sve-fp-immediate	0B805965	fsub z11.h, p0/m, z11.h, #0.5	fsub z11.h, p0/m, z11.h, #0.5
+sve-fp-immediate	1F905965	fsub z31.h, p4/m, z31.h, #0.5	fsub z31.h, p4/m, z31.h, #0.5
+sve-fp-immediate	20945965	fsub z0.h, p5/m, z0.h, #1.0	fsub z0.h, p5/m, z0.h, #1.0
+sve-fp-immediate	2B805965	fsub z11.h, p0/m, z11.h, #1.0	fsub z11.h, p0/m, z11.h, #1.0
+sve-fp-immediate	3F905965	fsub z31.h, p4/m, z31.h, #1.0	fsub z31.h, p4/m, z31.h, #1.0
+sve-fp-immediate	00945A65	fmul z0.h, p5/m, z0.h, #0.5	fmul z0.h, p5/m, z0.h, #0.5
+sve-fp-immediate	0B805A65	fmul z11.h, p0/m, z11.h, #0.5	fmul z11.h, p0/m, z11.h, #0.5
+sve-fp-immediate	1F905A65	fmul z31.h, p4/m, z31.h, #0.5	fmul z31.h, p4/m, z31.h, #0.5
+sve-fp-immediate	20945A65	fmul z0.h, p5/m, z0.h, #2.0	fmul z0.h, p5/m, z0.h, #2.0
+sve-fp-immediate	2B805A65	fmul z11.h, p0/m, z11.h, #2.0	fmul z11.h, p0/m, z11.h, #2.0
+sve-fp-immediate	3F905A65	fmul z31.h, p4/m, z31.h, #2.0	fmul z31.h, p4/m, z31.h, #2.0
+sve-fp-immediate	00945B65	fsubr z0.h, p5/m, z0.h, #0.5	fsubr z0.h, p5/m, z0.h, #0.5
+sve-fp-immediate	0B805B65	fsubr z11.h, p0/m, z11.h, #0.5	fsubr z11.h, p0/m, z11.h, #0.5
+sve-fp-immediate	1F905B65	fsubr z31.h, p4/m, z31.h, #0.5	fsubr z31.h, p4/m, z31.h, #0.5
+sve-fp-immediate	20945B65	fsubr z0.h, p5/m, z0.h, #1.0	fsubr z0.h, p5/m, z0.h, #1.0
+sve-fp-immediate	2B805B65	fsubr z11.h, p0/m, z11.h, #1.0	fsubr z11.h, p0/m, z11.h, #1.0
+sve-fp-immediate	3F905B65	fsubr z31.h, p4/m, z31.h, #1.0	fsubr z31.h, p4/m, z31.h, #1.0
+sve-fp-immediate	00945C65	fmaxnm z0.h, p5/m, z0.h, #0.0	fmaxnm z0.h, p5/m, z0.h, #0.0
+sve-fp-immediate	0B805C65	fmaxnm z11.h, p0/m, z11.h, #0.0	fmaxnm z11.h, p0/m, z11.h, #0.0
+sve-fp-immediate	1F905C65	fmaxnm z31.h, p4/m, z31.h, #0.0	fmaxnm z31.h, p4/m, z31.h, #0.0
+sve-fp-immediate	20945C65	fmaxnm z0.h, p5/m, z0.h, #1.0	fmaxnm z0.h, p5/m, z0.h, #1.0
+sve-fp-immediate	2B805C65	fmaxnm z11.h, p0/m, z11.h, #1.0	fmaxnm z11.h, p0/m, z11.h, #1.0
+sve-fp-immediate	3F905C65	fmaxnm z31.h, p4/m, z31.h, #1.0	fmaxnm z31.h, p4/m, z31.h, #1.0
+sve-fp-immediate	00945D65	fminnm z0.h, p5/m, z0.h, #0.0	fminnm z0.h, p5/m, z0.h, #0.0
+sve-fp-immediate	0B805D65	fminnm z11.h, p0/m, z11.h, #0.0	fminnm z11.h, p0/m, z11.h, #0.0
+sve-fp-immediate	1F905D65	fminnm z31.h, p4/m, z31.h, #0.0	fminnm z31.h, p4/m, z31.h, #0.0
+sve-fp-immediate	20945D65	fminnm z0.h, p5/m, z0.h, #1.0	fminnm z0.h, p5/m, z0.h, #1.0
+sve-fp-immediate	2B805D65	fminnm z11.h, p0/m, z11.h, #1.0	fminnm z11.h, p0/m, z11.h, #1.0
+sve-fp-immediate	3F905D65	fminnm z31.h, p4/m, z31.h, #1.0	fminnm z31.h, p4/m, z31.h, #1.0
+sve-fp-immediate	00945E65	fmax z0.h, p5/m, z0.h, #0.0	fmax z0.h, p5/m, z0.h, #0.0
+sve-fp-immediate	0B805E65	fmax z11.h, p0/m, z11.h, #0.0	fmax z11.h, p0/m, z11.h, #0.0
+sve-fp-immediate	1F905E65	fmax z31.h, p4/m, z31.h, #0.0	fmax z31.h, p4/m, z31.h, #0.0
+sve-fp-immediate	20945E65	fmax z0.h, p5/m, z0.h, #1.0	fmax z0.h, p5/m, z0.h, #1.0
+sve-fp-immediate	2B805E65	fmax z11.h, p0/m, z11.h, #1.0	fmax z11.h, p0/m, z11.h, #1.0
+sve-fp-immediate	3F905E65	fmax z31.h, p4/m, z31.h, #1.0	fmax z31.h, p4/m, z31.h, #1.0
+sve-fp-immediate	00945F65	fmin z0.h, p5/m, z0.h, #0.0	fmin z0.h, p5/m, z0.h, #0.0
+sve-fp-immediate	0B805F65	fmin z11.h, p0/m, z11.h, #0.0	fmin z11.h, p0/m, z11.h, #0.0
+sve-fp-immediate	1F905F65	fmin z31.h, p4/m, z31.h, #0.0	fmin z31.h, p4/m, z31.h, #0.0
+sve-fp-immediate	20945F65	fmin z0.h, p5/m, z0.h, #1.0	fmin z0.h, p5/m, z0.h, #1.0
+sve-fp-immediate	2B805F65	fmin z11.h, p0/m, z11.h, #1.0	fmin z11.h, p0/m, z11.h, #1.0
+sve-fp-immediate	3F905F65	fmin z31.h, p4/m, z31.h, #1.0	fmin z31.h, p4/m, z31.h, #1.0
+sve-fp-immediate	00949865	fadd z0.s, p5/m, z0.s, #0.5	fadd z0.s, p5/m, z0.s, #0.5
+sve-fp-immediate	0B809865	fadd z11.s, p0/m, z11.s, #0.5	fadd z11.s, p0/m, z11.s, #0.5
+sve-fp-immediate	1F909865	fadd z31.s, p4/m, z31.s, #0.5	fadd z31.s, p4/m, z31.s, #0.5
+sve-fp-immediate	20949865	fadd z0.s, p5/m, z0.s, #1.0	fadd z0.s, p5/m, z0.s, #1.0
+sve-fp-immediate	2B809865	fadd z11.s, p0/m, z11.s, #1.0	fadd z11.s, p0/m, z11.s, #1.0
+sve-fp-immediate	3F909865	fadd z31.s, p4/m, z31.s, #1.0	fadd z31.s, p4/m, z31.s, #1.0
+sve-fp-immediate	00949965	fsub z0.s, p5/m, z0.s, #0.5	fsub z0.s, p5/m, z0.s, #0.5
+sve-fp-immediate	0B809965	fsub z11.s, p0/m, z11.s, #0.5	fsub z11.s, p0/m, z11.s, #0.5
+sve-fp-immediate	1F909965	fsub z31.s, p4/m, z31.s, #0.5	fsub z31.s, p4/m, z31.s, #0.5
+sve-fp-immediate	20949965	fsub z0.s, p5/m, z0.s, #1.0	fsub z0.s, p5/m, z0.s, #1.0
+sve-fp-immediate	2B809965	fsub z11.s, p0/m, z11.s, #1.0	fsub z11.s, p0/m, z11.s, #1.0
+sve-fp-immediate	3F909965	fsub z31.s, p4/m, z31.s, #1.0	fsub z31.s, p4/m, z31.s, #1.0
+sve-fp-immediate	00949A65	fmul z0.s, p5/m, z0.s, #0.5	fmul z0.s, p5/m, z0.s, #0.5
+sve-fp-immediate	0B809A65	fmul z11.s, p0/m, z11.s, #0.5	fmul z11.s, p0/m, z11.s, #0.5
+sve-fp-immediate	1F909A65	fmul z31.s, p4/m, z31.s, #0.5	fmul z31.s, p4/m, z31.s, #0.5
+sve-fp-immediate	20949A65	fmul z0.s, p5/m, z0.s, #2.0	fmul z0.s, p5/m, z0.s, #2.0
+sve-fp-immediate	2B809A65	fmul z11.s, p0/m, z11.s, #2.0	fmul z11.s, p0/m, z11.s, #2.0
+sve-fp-immediate	3F909A65	fmul z31.s, p4/m, z31.s, #2.0	fmul z31.s, p4/m, z31.s, #2.0
+sve-fp-immediate	00949B65	fsubr z0.s, p5/m, z0.s, #0.5	fsubr z0.s, p5/m, z0.s, #0.5
+sve-fp-immediate	0B809B65	fsubr z11.s, p0/m, z11.s, #0.5	fsubr z11.s, p0/m, z11.s, #0.5
+sve-fp-immediate	1F909B65	fsubr z31.s, p4/m, z31.s, #0.5	fsubr z31.s, p4/m, z31.s, #0.5
+sve-fp-immediate	20949B65	fsubr z0.s, p5/m, z0.s, #1.0	fsubr z0.s, p5/m, z0.s, #1.0
+sve-fp-immediate	2B809B65	fsubr z11.s, p0/m, z11.s, #1.0	fsubr z11.s, p0/m, z11.s, #1.0
+sve-fp-immediate	3F909B65	fsubr z31.s, p4/m, z31.s, #1.0	fsubr z31.s, p4/m, z31.s, #1.0
+sve-fp-immediate	00949C65	fmaxnm z0.s, p5/m, z0.s, #0.0	fmaxnm z0.s, p5/m, z0.s, #0.0
+sve-fp-immediate	0B809C65	fmaxnm z11.s, p0/m, z11.s, #0.0	fmaxnm z11.s, p0/m, z11.s, #0.0
+sve-fp-immediate	1F909C65	fmaxnm z31.s, p4/m, z31.s, #0.0	fmaxnm z31.s, p4/m, z31.s, #0.0
+sve-fp-immediate	20949C65	fmaxnm z0.s, p5/m, z0.s, #1.0	fmaxnm z0.s, p5/m, z0.s, #1.0
+sve-fp-immediate	2B809C65	fmaxnm z11.s, p0/m, z11.s, #1.0	fmaxnm z11.s, p0/m, z11.s, #1.0
+sve-fp-immediate	3F909C65	fmaxnm z31.s, p4/m, z31.s, #1.0	fmaxnm z31.s, p4/m, z31.s, #1.0
+sve-fp-immediate	00949D65	fminnm z0.s, p5/m, z0.s, #0.0	fminnm z0.s, p5/m, z0.s, #0.0
+sve-fp-immediate	0B809D65	fminnm z11.s, p0/m, z11.s, #0.0	fminnm z11.s, p0/m, z11.s, #0.0
+sve-fp-immediate	1F909D65	fminnm z31.s, p4/m, z31.s, #0.0	fminnm z31.s, p4/m, z31.s, #0.0
+sve-fp-immediate	20949D65	fminnm z0.s, p5/m, z0.s, #1.0	fminnm z0.s, p5/m, z0.s, #1.0
+sve-fp-immediate	2B809D65	fminnm z11.s, p0/m, z11.s, #1.0	fminnm z11.s, p0/m, z11.s, #1.0
+sve-fp-immediate	3F909D65	fminnm z31.s, p4/m, z31.s, #1.0	fminnm z31.s, p4/m, z31.s, #1.0
+sve-fp-immediate	00949E65	fmax z0.s, p5/m, z0.s, #0.0	fmax z0.s, p5/m, z0.s, #0.0
+sve-fp-immediate	0B809E65	fmax z11.s, p0/m, z11.s, #0.0	fmax z11.s, p0/m, z11.s, #0.0
+sve-fp-immediate	1F909E65	fmax z31.s, p4/m, z31.s, #0.0	fmax z31.s, p4/m, z31.s, #0.0
+sve-fp-immediate	20949E65	fmax z0.s, p5/m, z0.s, #1.0	fmax z0.s, p5/m, z0.s, #1.0
+sve-fp-immediate	2B809E65	fmax z11.s, p0/m, z11.s, #1.0	fmax z11.s, p0/m, z11.s, #1.0
+sve-fp-immediate	3F909E65	fmax z31.s, p4/m, z31.s, #1.0	fmax z31.s, p4/m, z31.s, #1.0
+sve-fp-immediate	00949F65	fmin z0.s, p5/m, z0.s, #0.0	fmin z0.s, p5/m, z0.s, #0.0
+sve-fp-immediate	0B809F65	fmin z11.s, p0/m, z11.s, #0.0	fmin z11.s, p0/m, z11.s, #0.0
+sve-fp-immediate	1F909F65	fmin z31.s, p4/m, z31.s, #0.0	fmin z31.s, p4/m, z31.s, #0.0
+sve-fp-immediate	20949F65	fmin z0.s, p5/m, z0.s, #1.0	fmin z0.s, p5/m, z0.s, #1.0
+sve-fp-immediate	2B809F65	fmin z11.s, p0/m, z11.s, #1.0	fmin z11.s, p0/m, z11.s, #1.0
+sve-fp-immediate	3F909F65	fmin z31.s, p4/m, z31.s, #1.0	fmin z31.s, p4/m, z31.s, #1.0
+sve-fp-immediate	0094D865	fadd z0.d, p5/m, z0.d, #0.5	fadd z0.d, p5/m, z0.d, #0.5
+sve-fp-immediate	0B80D865	fadd z11.d, p0/m, z11.d, #0.5	fadd z11.d, p0/m, z11.d, #0.5
+sve-fp-immediate	1F90D865	fadd z31.d, p4/m, z31.d, #0.5	fadd z31.d, p4/m, z31.d, #0.5
+sve-fp-immediate	2094D865	fadd z0.d, p5/m, z0.d, #1.0	fadd z0.d, p5/m, z0.d, #1.0
+sve-fp-immediate	2B80D865	fadd z11.d, p0/m, z11.d, #1.0	fadd z11.d, p0/m, z11.d, #1.0
+sve-fp-immediate	3F90D865	fadd z31.d, p4/m, z31.d, #1.0	fadd z31.d, p4/m, z31.d, #1.0
+sve-fp-immediate	0094D965	fsub z0.d, p5/m, z0.d, #0.5	fsub z0.d, p5/m, z0.d, #0.5
+sve-fp-immediate	0B80D965	fsub z11.d, p0/m, z11.d, #0.5	fsub z11.d, p0/m, z11.d, #0.5
+sve-fp-immediate	1F90D965	fsub z31.d, p4/m, z31.d, #0.5	fsub z31.d, p4/m, z31.d, #0.5
+sve-fp-immediate	2094D965	fsub z0.d, p5/m, z0.d, #1.0	fsub z0.d, p5/m, z0.d, #1.0
+sve-fp-immediate	2B80D965	fsub z11.d, p0/m, z11.d, #1.0	fsub z11.d, p0/m, z11.d, #1.0
+sve-fp-immediate	3F90D965	fsub z31.d, p4/m, z31.d, #1.0	fsub z31.d, p4/m, z31.d, #1.0
+sve-fp-immediate	0094DA65	fmul z0.d, p5/m, z0.d, #0.5	fmul z0.d, p5/m, z0.d, #0.5
+sve-fp-immediate	0B80DA65	fmul z11.d, p0/m, z11.d, #0.5	fmul z11.d, p0/m, z11.d, #0.5
+sve-fp-immediate	1F90DA65	fmul z31.d, p4/m, z31.d, #0.5	fmul z31.d, p4/m, z31.d, #0.5
+sve-fp-immediate	2094DA65	fmul z0.d, p5/m, z0.d, #2.0	fmul z0.d, p5/m, z0.d, #2.0
+sve-fp-immediate	2B80DA65	fmul z11.d, p0/m, z11.d, #2.0	fmul z11.d, p0/m, z11.d, #2.0
+sve-fp-immediate	3F90DA65	fmul z31.d, p4/m, z31.d, #2.0	fmul z31.d, p4/m, z31.d, #2.0
+sve-fp-immediate	0094DB65	fsubr z0.d, p5/m, z0.d, #0.5	fsubr z0.d, p5/m, z0.d, #0.5
+sve-fp-immediate	0B80DB65	fsubr z11.d, p0/m, z11.d, #0.5	fsubr z11.d, p0/m, z11.d, #0.5
+sve-fp-immediate	1F90DB65	fsubr z31.d, p4/m, z31.d, #0.5	fsubr z31.d, p4/m, z31.d, #0.5
+sve-fp-immediate	2094DB65	fsubr z0.d, p5/m, z0.d, #1.0	fsubr z0.d, p5/m, z0.d, #1.0
+sve-fp-immediate	2B80DB65	fsubr z11.d, p0/m, z11.d, #1.0	fsubr z11.d, p0/m, z11.d, #1.0
+sve-fp-immediate	3F90DB65	fsubr z31.d, p4/m, z31.d, #1.0	fsubr z31.d, p4/m, z31.d, #1.0
+sve-fp-immediate	0094DC65	fmaxnm z0.d, p5/m, z0.d, #0.0	fmaxnm z0.d, p5/m, z0.d, #0.0
+sve-fp-immediate	0B80DC65	fmaxnm z11.d, p0/m, z11.d, #0.0	fmaxnm z11.d, p0/m, z11.d, #0.0
+sve-fp-immediate	1F90DC65	fmaxnm z31.d, p4/m, z31.d, #0.0	fmaxnm z31.d, p4/m, z31.d, #0.0
+sve-fp-immediate	2094DC65	fmaxnm z0.d, p5/m, z0.d, #1.0	fmaxnm z0.d, p5/m, z0.d, #1.0
+sve-fp-immediate	2B80DC65	fmaxnm z11.d, p0/m, z11.d, #1.0	fmaxnm z11.d, p0/m, z11.d, #1.0
+sve-fp-immediate	3F90DC65	fmaxnm z31.d, p4/m, z31.d, #1.0	fmaxnm z31.d, p4/m, z31.d, #1.0
+sve-fp-immediate	0094DD65	fminnm z0.d, p5/m, z0.d, #0.0	fminnm z0.d, p5/m, z0.d, #0.0
+sve-fp-immediate	0B80DD65	fminnm z11.d, p0/m, z11.d, #0.0	fminnm z11.d, p0/m, z11.d, #0.0
+sve-fp-immediate	1F90DD65	fminnm z31.d, p4/m, z31.d, #0.0	fminnm z31.d, p4/m, z31.d, #0.0
+sve-fp-immediate	2094DD65	fminnm z0.d, p5/m, z0.d, #1.0	fminnm z0.d, p5/m, z0.d, #1.0
+sve-fp-immediate	2B80DD65	fminnm z11.d, p0/m, z11.d, #1.0	fminnm z11.d, p0/m, z11.d, #1.0
+sve-fp-immediate	3F90DD65	fminnm z31.d, p4/m, z31.d, #1.0	fminnm z31.d, p4/m, z31.d, #1.0
+sve-fp-immediate	0094DE65	fmax z0.d, p5/m, z0.d, #0.0	fmax z0.d, p5/m, z0.d, #0.0
+sve-fp-immediate	0B80DE65	fmax z11.d, p0/m, z11.d, #0.0	fmax z11.d, p0/m, z11.d, #0.0
+sve-fp-immediate	1F90DE65	fmax z31.d, p4/m, z31.d, #0.0	fmax z31.d, p4/m, z31.d, #0.0
+sve-fp-immediate	2094DE65	fmax z0.d, p5/m, z0.d, #1.0	fmax z0.d, p5/m, z0.d, #1.0
+sve-fp-immediate	2B80DE65	fmax z11.d, p0/m, z11.d, #1.0	fmax z11.d, p0/m, z11.d, #1.0
+sve-fp-immediate	3F90DE65	fmax z31.d, p4/m, z31.d, #1.0	fmax z31.d, p4/m, z31.d, #1.0
+sve-fp-immediate	0094DF65	fmin z0.d, p5/m, z0.d, #0.0	fmin z0.d, p5/m, z0.d, #0.0
+sve-fp-immediate	0B80DF65	fmin z11.d, p0/m, z11.d, #0.0	fmin z11.d, p0/m, z11.d, #0.0
+sve-fp-immediate	1F90DF65	fmin z31.d, p4/m, z31.d, #0.0	fmin z31.d, p4/m, z31.d, #0.0
+sve-fp-immediate	2094DF65	fmin z0.d, p5/m, z0.d, #1.0	fmin z0.d, p5/m, z0.d, #1.0
+sve-fp-immediate	2B80DF65	fmin z11.d, p0/m, z11.d, #1.0	fmin z11.d, p0/m, z11.d, #1.0
+sve-fp-immediate	3F90DF65	fmin z31.d, p4/m, z31.d, #1.0	fmin z31.d, p4/m, z31.d, #1.0
+sve-fp-immediate-reserved	40941865	.inst 0x65189440	invalid
+sve-fp-immediate-reserved	80941865	.inst 0x65189480	invalid
+sve-fp-immediate-reserved	00951865	.inst 0x65189500	invalid
+sve-fp-immediate-reserved	00961865	.inst 0x65189600	invalid
+sve-fp-immediate-reserved	40941965	.inst 0x65199440	invalid
+sve-fp-immediate-reserved	80941965	.inst 0x65199480	invalid
+sve-fp-immediate-reserved	00951965	.inst 0x65199500	invalid
+sve-fp-immediate-reserved	00961965	.inst 0x65199600	invalid
+sve-fp-immediate-reserved	40941A65	.inst 0x651a9440	invalid
+sve-fp-immediate-reserved	80941A65	.inst 0x651a9480	invalid
+sve-fp-immediate-reserved	00951A65	.inst 0x651a9500	invalid
+sve-fp-immediate-reserved	00961A65	.inst 0x651a9600	invalid
+sve-fp-immediate-reserved	40941B65	.inst 0x651b9440	invalid
+sve-fp-immediate-reserved	80941B65	.inst 0x651b9480	invalid
+sve-fp-immediate-reserved	00951B65	.inst 0x651b9500	invalid
+sve-fp-immediate-reserved	00961B65	.inst 0x651b9600	invalid
+sve-fp-immediate-reserved	40941C65	.inst 0x651c9440	invalid
+sve-fp-immediate-reserved	80941C65	.inst 0x651c9480	invalid
+sve-fp-immediate-reserved	00951C65	.inst 0x651c9500	invalid
+sve-fp-immediate-reserved	00961C65	.inst 0x651c9600	invalid
+sve-fp-immediate-reserved	40941D65	.inst 0x651d9440	invalid
+sve-fp-immediate-reserved	80941D65	.inst 0x651d9480	invalid
+sve-fp-immediate-reserved	00951D65	.inst 0x651d9500	invalid
+sve-fp-immediate-reserved	00961D65	.inst 0x651d9600	invalid
+sve-fp-immediate-reserved	40941E65	.inst 0x651e9440	invalid
+sve-fp-immediate-reserved	80941E65	.inst 0x651e9480	invalid
+sve-fp-immediate-reserved	00951E65	.inst 0x651e9500	invalid
+sve-fp-immediate-reserved	00961E65	.inst 0x651e9600	invalid
+sve-fp-immediate-reserved	40941F65	.inst 0x651f9440	invalid
+sve-fp-immediate-reserved	80941F65	.inst 0x651f9480	invalid
+sve-fp-immediate-reserved	00951F65	.inst 0x651f9500	invalid
+sve-fp-immediate-reserved	00961F65	.inst 0x651f9600	invalid
+sve-fp-immediate-reserved	40945865	.inst 0x65589440	invalid
+sve-fp-immediate-reserved	80945865	.inst 0x65589480	invalid
+sve-fp-immediate-reserved	00955865	.inst 0x65589500	invalid
+sve-fp-immediate-reserved	00965865	.inst 0x65589600	invalid
+sve-fp-immediate-reserved	40945965	.inst 0x65599440	invalid
+sve-fp-immediate-reserved	80945965	.inst 0x65599480	invalid
+sve-fp-immediate-reserved	00955965	.inst 0x65599500	invalid
+sve-fp-immediate-reserved	00965965	.inst 0x65599600	invalid
+sve-fp-immediate-reserved	40945A65	.inst 0x655a9440	invalid
+sve-fp-immediate-reserved	80945A65	.inst 0x655a9480	invalid
+sve-fp-immediate-reserved	00955A65	.inst 0x655a9500	invalid
+sve-fp-immediate-reserved	00965A65	.inst 0x655a9600	invalid
+sve-fp-immediate-reserved	40945B65	.inst 0x655b9440	invalid
+sve-fp-immediate-reserved	80945B65	.inst 0x655b9480	invalid
+sve-fp-immediate-reserved	00955B65	.inst 0x655b9500	invalid
+sve-fp-immediate-reserved	00965B65	.inst 0x655b9600	invalid
+sve-fp-immediate-reserved	40945C65	.inst 0x655c9440	invalid
+sve-fp-immediate-reserved	80945C65	.inst 0x655c9480	invalid
+sve-fp-immediate-reserved	00955C65	.inst 0x655c9500	invalid
+sve-fp-immediate-reserved	00965C65	.inst 0x655c9600	invalid
+sve-fp-immediate-reserved	40945D65	.inst 0x655d9440	invalid
+sve-fp-immediate-reserved	80945D65	.inst 0x655d9480	invalid
+sve-fp-immediate-reserved	00955D65	.inst 0x655d9500	invalid
+sve-fp-immediate-reserved	00965D65	.inst 0x655d9600	invalid
+sve-fp-immediate-reserved	40945E65	.inst 0x655e9440	invalid
+sve-fp-immediate-reserved	80945E65	.inst 0x655e9480	invalid
+sve-fp-immediate-reserved	00955E65	.inst 0x655e9500	invalid
+sve-fp-immediate-reserved	00965E65	.inst 0x655e9600	invalid
+sve-fp-immediate-reserved	40945F65	.inst 0x655f9440	invalid
+sve-fp-immediate-reserved	80945F65	.inst 0x655f9480	invalid
+sve-fp-immediate-reserved	00955F65	.inst 0x655f9500	invalid
+sve-fp-immediate-reserved	00965F65	.inst 0x655f9600	invalid
+sve-fp-immediate-reserved	40949865	.inst 0x65989440	invalid
+sve-fp-immediate-reserved	80949865	.inst 0x65989480	invalid
+sve-fp-immediate-reserved	00959865	.inst 0x65989500	invalid
+sve-fp-immediate-reserved	00969865	.inst 0x65989600	invalid
+sve-fp-immediate-reserved	40949965	.inst 0x65999440	invalid
+sve-fp-immediate-reserved	80949965	.inst 0x65999480	invalid
+sve-fp-immediate-reserved	00959965	.inst 0x65999500	invalid
+sve-fp-immediate-reserved	00969965	.inst 0x65999600	invalid
+sve-fp-immediate-reserved	40949A65	.inst 0x659a9440	invalid
+sve-fp-immediate-reserved	80949A65	.inst 0x659a9480	invalid
+sve-fp-immediate-reserved	00959A65	.inst 0x659a9500	invalid
+sve-fp-immediate-reserved	00969A65	.inst 0x659a9600	invalid
+sve-fp-immediate-reserved	40949B65	.inst 0x659b9440	invalid
+sve-fp-immediate-reserved	80949B65	.inst 0x659b9480	invalid
+sve-fp-immediate-reserved	00959B65	.inst 0x659b9500	invalid
+sve-fp-immediate-reserved	00969B65	.inst 0x659b9600	invalid
+sve-fp-immediate-reserved	40949C65	.inst 0x659c9440	invalid
+sve-fp-immediate-reserved	80949C65	.inst 0x659c9480	invalid
+sve-fp-immediate-reserved	00959C65	.inst 0x659c9500	invalid
+sve-fp-immediate-reserved	00969C65	.inst 0x659c9600	invalid
+sve-fp-immediate-reserved	40949D65	.inst 0x659d9440	invalid
+sve-fp-immediate-reserved	80949D65	.inst 0x659d9480	invalid
+sve-fp-immediate-reserved	00959D65	.inst 0x659d9500	invalid
+sve-fp-immediate-reserved	00969D65	.inst 0x659d9600	invalid
+sve-fp-immediate-reserved	40949E65	.inst 0x659e9440	invalid
+sve-fp-immediate-reserved	80949E65	.inst 0x659e9480	invalid
+sve-fp-immediate-reserved	00959E65	.inst 0x659e9500	invalid
+sve-fp-immediate-reserved	00969E65	.inst 0x659e9600	invalid
+sve-fp-immediate-reserved	40949F65	.inst 0x659f9440	invalid
+sve-fp-immediate-reserved	80949F65	.inst 0x659f9480	invalid
+sve-fp-immediate-reserved	00959F65	.inst 0x659f9500	invalid
+sve-fp-immediate-reserved	00969F65	.inst 0x659f9600	invalid
+sve-fp-immediate-reserved	4094D865	.inst 0x65d89440	invalid
+sve-fp-immediate-reserved	8094D865	.inst 0x65d89480	invalid
+sve-fp-immediate-reserved	0095D865	.inst 0x65d89500	invalid
+sve-fp-immediate-reserved	0096D865	.inst 0x65d89600	invalid
+sve-fp-immediate-reserved	4094D965	.inst 0x65d99440	invalid
+sve-fp-immediate-reserved	8094D965	.inst 0x65d99480	invalid
+sve-fp-immediate-reserved	0095D965	.inst 0x65d99500	invalid
+sve-fp-immediate-reserved	0096D965	.inst 0x65d99600	invalid
+sve-fp-immediate-reserved	4094DA65	.inst 0x65da9440	invalid
+sve-fp-immediate-reserved	8094DA65	.inst 0x65da9480	invalid
+sve-fp-immediate-reserved	0095DA65	.inst 0x65da9500	invalid
+sve-fp-immediate-reserved	0096DA65	.inst 0x65da9600	invalid
+sve-fp-immediate-reserved	4094DB65	.inst 0x65db9440	invalid
+sve-fp-immediate-reserved	8094DB65	.inst 0x65db9480	invalid
+sve-fp-immediate-reserved	0095DB65	.inst 0x65db9500	invalid
+sve-fp-immediate-reserved	0096DB65	.inst 0x65db9600	invalid
+sve-fp-immediate-reserved	4094DC65	.inst 0x65dc9440	invalid
+sve-fp-immediate-reserved	8094DC65	.inst 0x65dc9480	invalid
+sve-fp-immediate-reserved	0095DC65	.inst 0x65dc9500	invalid
+sve-fp-immediate-reserved	0096DC65	.inst 0x65dc9600	invalid
+sve-fp-immediate-reserved	4094DD65	.inst 0x65dd9440	invalid
+sve-fp-immediate-reserved	8094DD65	.inst 0x65dd9480	invalid
+sve-fp-immediate-reserved	0095DD65	.inst 0x65dd9500	invalid
+sve-fp-immediate-reserved	0096DD65	.inst 0x65dd9600	invalid
+sve-fp-immediate-reserved	4094DE65	.inst 0x65de9440	invalid
+sve-fp-immediate-reserved	8094DE65	.inst 0x65de9480	invalid
+sve-fp-immediate-reserved	0095DE65	.inst 0x65de9500	invalid
+sve-fp-immediate-reserved	0096DE65	.inst 0x65de9600	invalid
+sve-fp-immediate-reserved	4094DF65	.inst 0x65df9440	invalid
+sve-fp-immediate-reserved	8094DF65	.inst 0x65df9480	invalid
+sve-fp-immediate-reserved	0095DF65	.inst 0x65df9500	invalid
+sve-fp-immediate-reserved	0096DF65	.inst 0x65df9600	invalid
+sve-fp-trig	20821065	.inst 0x65108220	invalid
+sve-fp-trig	20821165	.inst 0x65118220	invalid
+sve-fp-trig	20821265	.inst 0x65128220	invalid
+sve-fp-trig	20821365	.inst 0x65138220	invalid
+sve-fp-trig	20821465	.inst 0x65148220	invalid
+sve-fp-trig	20821565	.inst 0x65158220	invalid
+sve-fp-trig	20821665	.inst 0x65168220	invalid
+sve-fp-trig	20821765	.inst 0x65178220	invalid
+sve-fp-trig	20825065	ftmad z0.h, z0.h, z17.h, #0x0	ftmad z0.h, z0.h, z17.h, #0x0
+sve-fp-trig	4B825065	ftmad z11.h, z11.h, z18.h, #0x0	ftmad z11.h, z11.h, z18.h, #0x0
+sve-fp-trig	DF815065	ftmad z31.h, z31.h, z14.h, #0x0	ftmad z31.h, z31.h, z14.h, #0x0
+sve-fp-trig	20825165	ftmad z0.h, z0.h, z17.h, #0x1	ftmad z0.h, z0.h, z17.h, #0x1
+sve-fp-trig	4B825165	ftmad z11.h, z11.h, z18.h, #0x1	ftmad z11.h, z11.h, z18.h, #0x1
+sve-fp-trig	DF815165	ftmad z31.h, z31.h, z14.h, #0x1	ftmad z31.h, z31.h, z14.h, #0x1
+sve-fp-trig	20825265	ftmad z0.h, z0.h, z17.h, #0x2	ftmad z0.h, z0.h, z17.h, #0x2
+sve-fp-trig	4B825265	ftmad z11.h, z11.h, z18.h, #0x2	ftmad z11.h, z11.h, z18.h, #0x2
+sve-fp-trig	DF815265	ftmad z31.h, z31.h, z14.h, #0x2	ftmad z31.h, z31.h, z14.h, #0x2
+sve-fp-trig	20825365	ftmad z0.h, z0.h, z17.h, #0x3	ftmad z0.h, z0.h, z17.h, #0x3
+sve-fp-trig	4B825365	ftmad z11.h, z11.h, z18.h, #0x3	ftmad z11.h, z11.h, z18.h, #0x3
+sve-fp-trig	DF815365	ftmad z31.h, z31.h, z14.h, #0x3	ftmad z31.h, z31.h, z14.h, #0x3
+sve-fp-trig	20825465	ftmad z0.h, z0.h, z17.h, #0x4	ftmad z0.h, z0.h, z17.h, #0x4
+sve-fp-trig	4B825465	ftmad z11.h, z11.h, z18.h, #0x4	ftmad z11.h, z11.h, z18.h, #0x4
+sve-fp-trig	DF815465	ftmad z31.h, z31.h, z14.h, #0x4	ftmad z31.h, z31.h, z14.h, #0x4
+sve-fp-trig	20825565	ftmad z0.h, z0.h, z17.h, #0x5	ftmad z0.h, z0.h, z17.h, #0x5
+sve-fp-trig	4B825565	ftmad z11.h, z11.h, z18.h, #0x5	ftmad z11.h, z11.h, z18.h, #0x5
+sve-fp-trig	DF815565	ftmad z31.h, z31.h, z14.h, #0x5	ftmad z31.h, z31.h, z14.h, #0x5
+sve-fp-trig	20825665	ftmad z0.h, z0.h, z17.h, #0x6	ftmad z0.h, z0.h, z17.h, #0x6
+sve-fp-trig	4B825665	ftmad z11.h, z11.h, z18.h, #0x6	ftmad z11.h, z11.h, z18.h, #0x6
+sve-fp-trig	DF815665	ftmad z31.h, z31.h, z14.h, #0x6	ftmad z31.h, z31.h, z14.h, #0x6
+sve-fp-trig	20825765	ftmad z0.h, z0.h, z17.h, #0x7	ftmad z0.h, z0.h, z17.h, #0x7
+sve-fp-trig	4B825765	ftmad z11.h, z11.h, z18.h, #0x7	ftmad z11.h, z11.h, z18.h, #0x7
+sve-fp-trig	DF815765	ftmad z31.h, z31.h, z14.h, #0x7	ftmad z31.h, z31.h, z14.h, #0x7
+sve-fp-trig	20829065	ftmad z0.s, z0.s, z17.s, #0x0	ftmad z0.s, z0.s, z17.s, #0x0
+sve-fp-trig	4B829065	ftmad z11.s, z11.s, z18.s, #0x0	ftmad z11.s, z11.s, z18.s, #0x0
+sve-fp-trig	DF819065	ftmad z31.s, z31.s, z14.s, #0x0	ftmad z31.s, z31.s, z14.s, #0x0
+sve-fp-trig	20829165	ftmad z0.s, z0.s, z17.s, #0x1	ftmad z0.s, z0.s, z17.s, #0x1
+sve-fp-trig	4B829165	ftmad z11.s, z11.s, z18.s, #0x1	ftmad z11.s, z11.s, z18.s, #0x1
+sve-fp-trig	DF819165	ftmad z31.s, z31.s, z14.s, #0x1	ftmad z31.s, z31.s, z14.s, #0x1
+sve-fp-trig	20829265	ftmad z0.s, z0.s, z17.s, #0x2	ftmad z0.s, z0.s, z17.s, #0x2
+sve-fp-trig	4B829265	ftmad z11.s, z11.s, z18.s, #0x2	ftmad z11.s, z11.s, z18.s, #0x2
+sve-fp-trig	DF819265	ftmad z31.s, z31.s, z14.s, #0x2	ftmad z31.s, z31.s, z14.s, #0x2
+sve-fp-trig	20829365	ftmad z0.s, z0.s, z17.s, #0x3	ftmad z0.s, z0.s, z17.s, #0x3
+sve-fp-trig	4B829365	ftmad z11.s, z11.s, z18.s, #0x3	ftmad z11.s, z11.s, z18.s, #0x3
+sve-fp-trig	DF819365	ftmad z31.s, z31.s, z14.s, #0x3	ftmad z31.s, z31.s, z14.s, #0x3
+sve-fp-trig	20829465	ftmad z0.s, z0.s, z17.s, #0x4	ftmad z0.s, z0.s, z17.s, #0x4
+sve-fp-trig	4B829465	ftmad z11.s, z11.s, z18.s, #0x4	ftmad z11.s, z11.s, z18.s, #0x4
+sve-fp-trig	DF819465	ftmad z31.s, z31.s, z14.s, #0x4	ftmad z31.s, z31.s, z14.s, #0x4
+sve-fp-trig	20829565	ftmad z0.s, z0.s, z17.s, #0x5	ftmad z0.s, z0.s, z17.s, #0x5
+sve-fp-trig	4B829565	ftmad z11.s, z11.s, z18.s, #0x5	ftmad z11.s, z11.s, z18.s, #0x5
+sve-fp-trig	DF819565	ftmad z31.s, z31.s, z14.s, #0x5	ftmad z31.s, z31.s, z14.s, #0x5
+sve-fp-trig	20829665	ftmad z0.s, z0.s, z17.s, #0x6	ftmad z0.s, z0.s, z17.s, #0x6
+sve-fp-trig	4B829665	ftmad z11.s, z11.s, z18.s, #0x6	ftmad z11.s, z11.s, z18.s, #0x6
+sve-fp-trig	DF819665	ftmad z31.s, z31.s, z14.s, #0x6	ftmad z31.s, z31.s, z14.s, #0x6
+sve-fp-trig	20829765	ftmad z0.s, z0.s, z17.s, #0x7	ftmad z0.s, z0.s, z17.s, #0x7
+sve-fp-trig	4B829765	ftmad z11.s, z11.s, z18.s, #0x7	ftmad z11.s, z11.s, z18.s, #0x7
+sve-fp-trig	DF819765	ftmad z31.s, z31.s, z14.s, #0x7	ftmad z31.s, z31.s, z14.s, #0x7
+sve-fp-trig	2082D065	ftmad z0.d, z0.d, z17.d, #0x0	ftmad z0.d, z0.d, z17.d, #0x0
+sve-fp-trig	4B82D065	ftmad z11.d, z11.d, z18.d, #0x0	ftmad z11.d, z11.d, z18.d, #0x0
+sve-fp-trig	DF81D065	ftmad z31.d, z31.d, z14.d, #0x0	ftmad z31.d, z31.d, z14.d, #0x0
+sve-fp-trig	2082D165	ftmad z0.d, z0.d, z17.d, #0x1	ftmad z0.d, z0.d, z17.d, #0x1
+sve-fp-trig	4B82D165	ftmad z11.d, z11.d, z18.d, #0x1	ftmad z11.d, z11.d, z18.d, #0x1
+sve-fp-trig	DF81D165	ftmad z31.d, z31.d, z14.d, #0x1	ftmad z31.d, z31.d, z14.d, #0x1
+sve-fp-trig	2082D265	ftmad z0.d, z0.d, z17.d, #0x2	ftmad z0.d, z0.d, z17.d, #0x2
+sve-fp-trig	4B82D265	ftmad z11.d, z11.d, z18.d, #0x2	ftmad z11.d, z11.d, z18.d, #0x2
+sve-fp-trig	DF81D265	ftmad z31.d, z31.d, z14.d, #0x2	ftmad z31.d, z31.d, z14.d, #0x2
+sve-fp-trig	2082D365	ftmad z0.d, z0.d, z17.d, #0x3	ftmad z0.d, z0.d, z17.d, #0x3
+sve-fp-trig	4B82D365	ftmad z11.d, z11.d, z18.d, #0x3	ftmad z11.d, z11.d, z18.d, #0x3
+sve-fp-trig	DF81D365	ftmad z31.d, z31.d, z14.d, #0x3	ftmad z31.d, z31.d, z14.d, #0x3
+sve-fp-trig	2082D465	ftmad z0.d, z0.d, z17.d, #0x4	ftmad z0.d, z0.d, z17.d, #0x4
+sve-fp-trig	4B82D465	ftmad z11.d, z11.d, z18.d, #0x4	ftmad z11.d, z11.d, z18.d, #0x4
+sve-fp-trig	DF81D465	ftmad z31.d, z31.d, z14.d, #0x4	ftmad z31.d, z31.d, z14.d, #0x4
+sve-fp-trig	2082D565	ftmad z0.d, z0.d, z17.d, #0x5	ftmad z0.d, z0.d, z17.d, #0x5
+sve-fp-trig	4B82D565	ftmad z11.d, z11.d, z18.d, #0x5	ftmad z11.d, z11.d, z18.d, #0x5
+sve-fp-trig	DF81D565	ftmad z31.d, z31.d, z14.d, #0x5	ftmad z31.d, z31.d, z14.d, #0x5
+sve-fp-trig	2082D665	ftmad z0.d, z0.d, z17.d, #0x6	ftmad z0.d, z0.d, z17.d, #0x6
+sve-fp-trig	4B82D665	ftmad z11.d, z11.d, z18.d, #0x6	ftmad z11.d, z11.d, z18.d, #0x6
+sve-fp-trig	DF81D665	ftmad z31.d, z31.d, z14.d, #0x6	ftmad z31.d, z31.d, z14.d, #0x6
+sve-fp-trig	2082D765	ftmad z0.d, z0.d, z17.d, #0x7	ftmad z0.d, z0.d, z17.d, #0x7
+sve-fp-trig	4B82D765	ftmad z11.d, z11.d, z18.d, #0x7	ftmad z11.d, z11.d, z18.d, #0x7
+sve-fp-trig	DF81D765	ftmad z31.d, z31.d, z14.d, #0x7	ftmad z31.d, z31.d, z14.d, #0x7
+sve-fp-merge-unary	20B60065	.inst 0x6500b620	invalid
+sve-fp-merge-unary	20B60165	.inst 0x6501b620	invalid
+sve-fp-merge-unary	20B60265	.inst 0x6502b620	invalid
+sve-fp-merge-unary	20B60365	.inst 0x6503b620	invalid
+sve-fp-merge-unary	20B60465	.inst 0x6504b620	invalid
+sve-fp-merge-unary	20B60565	.inst 0x6505b620	invalid
+sve-fp-merge-unary	20B60665	.inst 0x6506b620	invalid
+sve-fp-merge-unary	20B60765	.inst 0x6507b620	invalid
+sve-fp-merge-unary	20B60865	.inst 0x6508b620	invalid
+sve-fp-merge-unary	20B60965	.inst 0x6509b620	invalid
+sve-fp-merge-unary	20B60A65	fcvtx z0.s, p5/m, z17.d	fcvtx z0.s, p5/m, z17.d
+sve-fp-merge-unary	4BA20A65	fcvtx z11.s, p0/m, z18.d	fcvtx z11.s, p0/m, z18.d
+sve-fp-merge-unary	DFB10A65	fcvtx z31.s, p4/m, z14.d	fcvtx z31.s, p4/m, z14.d
+sve-fp-merge-unary	20B60B65	.inst 0x650bb620	invalid
+sve-fp-merge-unary	20B60C65	.inst 0x650cb620	invalid
+sve-fp-merge-unary	20B60D65	.inst 0x650db620	invalid
+sve-fp-merge-unary	20B60E65	.inst 0x650eb620	invalid
+sve-fp-merge-unary	20B60F65	.inst 0x650fb620	invalid
+sve-fp-merge-unary	20B61065	frint32z z0.s, p5/m, z17.s	frint32z z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA21065	frint32z z11.s, p0/m, z18.s	frint32z z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB11065	frint32z z31.s, p4/m, z14.s	frint32z z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B61165	frint32x z0.s, p5/m, z17.s	frint32x z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA21165	frint32x z11.s, p0/m, z18.s	frint32x z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB11165	frint32x z31.s, p4/m, z14.s	frint32x z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B61265	frint32z z0.d, p5/m, z17.d	frint32z z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA21265	frint32z z11.d, p0/m, z18.d	frint32z z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB11265	frint32z z31.d, p4/m, z14.d	frint32z z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B61365	frint32x z0.d, p5/m, z17.d	frint32x z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA21365	frint32x z11.d, p0/m, z18.d	frint32x z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB11365	frint32x z31.d, p4/m, z14.d	frint32x z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B61465	frint64z z0.s, p5/m, z17.s	frint64z z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA21465	frint64z z11.s, p0/m, z18.s	frint64z z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB11465	frint64z z31.s, p4/m, z14.s	frint64z z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B61565	frint64x z0.s, p5/m, z17.s	frint64x z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA21565	frint64x z11.s, p0/m, z18.s	frint64x z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB11565	frint64x z31.s, p4/m, z14.s	frint64x z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B61665	frint64z z0.d, p5/m, z17.d	frint64z z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA21665	frint64z z11.d, p0/m, z18.d	frint64z z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB11665	frint64z z31.d, p4/m, z14.d	frint64z z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B61765	frint64x z0.d, p5/m, z17.d	frint64x z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA21765	frint64x z11.d, p0/m, z18.d	frint64x z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB11765	frint64x z31.d, p4/m, z14.d	frint64x z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B61865	.inst 0x6518b620	invalid
+sve-fp-merge-unary	20B61965	.inst 0x6519b620	invalid
+sve-fp-merge-unary	20B61A65	flogb z0.h, p5/m, z17.h	flogb z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA21A65	flogb z11.h, p0/m, z18.h	flogb z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB11A65	flogb z31.h, p4/m, z14.h	flogb z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B61B65	.inst 0x651bb620	invalid
+sve-fp-merge-unary	20B61C65	flogb z0.s, p5/m, z17.s	flogb z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA21C65	flogb z11.s, p0/m, z18.s	flogb z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB11C65	flogb z31.s, p4/m, z14.s	flogb z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B61D65	.inst 0x651db620	invalid
+sve-fp-merge-unary	20B61E65	flogb z0.d, p5/m, z17.d	flogb z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA21E65	flogb z11.d, p0/m, z18.d	flogb z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB11E65	flogb z31.d, p4/m, z14.d	flogb z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B61F65	.inst 0x651fb620	invalid
+sve-fp-merge-unary	20B64065	frintn z0.h, p5/m, z17.h	frintn z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24065	frintn z11.h, p0/m, z18.h	frintn z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14065	frintn z31.h, p4/m, z14.h	frintn z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64165	frintp z0.h, p5/m, z17.h	frintp z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24165	frintp z11.h, p0/m, z18.h	frintp z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14165	frintp z31.h, p4/m, z14.h	frintp z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64265	frintm z0.h, p5/m, z17.h	frintm z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24265	frintm z11.h, p0/m, z18.h	frintm z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14265	frintm z31.h, p4/m, z14.h	frintm z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64365	frintz z0.h, p5/m, z17.h	frintz z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24365	frintz z11.h, p0/m, z18.h	frintz z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14365	frintz z31.h, p4/m, z14.h	frintz z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64465	frinta z0.h, p5/m, z17.h	frinta z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24465	frinta z11.h, p0/m, z18.h	frinta z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14465	frinta z31.h, p4/m, z14.h	frinta z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64565	.inst 0x6545b620	invalid
+sve-fp-merge-unary	20B64665	frintx z0.h, p5/m, z17.h	frintx z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24665	frintx z11.h, p0/m, z18.h	frintx z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14665	frintx z31.h, p4/m, z14.h	frintx z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64765	frinti z0.h, p5/m, z17.h	frinti z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24765	frinti z11.h, p0/m, z18.h	frinti z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14765	frinti z31.h, p4/m, z14.h	frinti z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64865	.inst 0x6548b620	invalid
+sve-fp-merge-unary	20B64965	.inst 0x6549b620	invalid
+sve-fp-merge-unary	20B64A65	.inst 0x654ab620	invalid
+sve-fp-merge-unary	20B64B65	.inst 0x654bb620	invalid
+sve-fp-merge-unary	20B64C65	frecpx z0.h, p5/m, z17.h	frecpx z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24C65	frecpx z11.h, p0/m, z18.h	frecpx z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14C65	frecpx z31.h, p4/m, z14.h	frecpx z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64D65	fsqrt z0.h, p5/m, z17.h	fsqrt z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA24D65	fsqrt z11.h, p0/m, z18.h	fsqrt z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB14D65	fsqrt z31.h, p4/m, z14.h	fsqrt z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B64E65	.inst 0x654eb620	invalid
+sve-fp-merge-unary	20B64F65	.inst 0x654fb620	invalid
+sve-fp-merge-unary	20B65065	.inst 0x6550b620	invalid
+sve-fp-merge-unary	20B65165	.inst 0x6551b620	invalid
+sve-fp-merge-unary	20B65265	scvtf z0.h, p5/m, z17.h	scvtf z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA25265	scvtf z11.h, p0/m, z18.h	scvtf z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB15265	scvtf z31.h, p4/m, z14.h	scvtf z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B65365	ucvtf z0.h, p5/m, z17.h	ucvtf z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA25365	ucvtf z11.h, p0/m, z18.h	ucvtf z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB15365	ucvtf z31.h, p4/m, z14.h	ucvtf z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B65465	scvtf z0.h, p5/m, z17.s	scvtf z0.h, p5/m, z17.s
+sve-fp-merge-unary	4BA25465	scvtf z11.h, p0/m, z18.s	scvtf z11.h, p0/m, z18.s
+sve-fp-merge-unary	DFB15465	scvtf z31.h, p4/m, z14.s	scvtf z31.h, p4/m, z14.s
+sve-fp-merge-unary	20B65565	ucvtf z0.h, p5/m, z17.s	ucvtf z0.h, p5/m, z17.s
+sve-fp-merge-unary	4BA25565	ucvtf z11.h, p0/m, z18.s	ucvtf z11.h, p0/m, z18.s
+sve-fp-merge-unary	DFB15565	ucvtf z31.h, p4/m, z14.s	ucvtf z31.h, p4/m, z14.s
+sve-fp-merge-unary	20B65665	scvtf z0.h, p5/m, z17.d	scvtf z0.h, p5/m, z17.d
+sve-fp-merge-unary	4BA25665	scvtf z11.h, p0/m, z18.d	scvtf z11.h, p0/m, z18.d
+sve-fp-merge-unary	DFB15665	scvtf z31.h, p4/m, z14.d	scvtf z31.h, p4/m, z14.d
+sve-fp-merge-unary	20B65765	ucvtf z0.h, p5/m, z17.d	ucvtf z0.h, p5/m, z17.d
+sve-fp-merge-unary	4BA25765	ucvtf z11.h, p0/m, z18.d	ucvtf z11.h, p0/m, z18.d
+sve-fp-merge-unary	DFB15765	ucvtf z31.h, p4/m, z14.d	ucvtf z31.h, p4/m, z14.d
+sve-fp-merge-unary	20B65865	.inst 0x6558b620	invalid
+sve-fp-merge-unary	20B65965	.inst 0x6559b620	invalid
+sve-fp-merge-unary	20B65A65	fcvtzs z0.h, p5/m, z17.h	fcvtzs z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA25A65	fcvtzs z11.h, p0/m, z18.h	fcvtzs z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB15A65	fcvtzs z31.h, p4/m, z14.h	fcvtzs z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B65B65	fcvtzu z0.h, p5/m, z17.h	fcvtzu z0.h, p5/m, z17.h
+sve-fp-merge-unary	4BA25B65	fcvtzu z11.h, p0/m, z18.h	fcvtzu z11.h, p0/m, z18.h
+sve-fp-merge-unary	DFB15B65	fcvtzu z31.h, p4/m, z14.h	fcvtzu z31.h, p4/m, z14.h
+sve-fp-merge-unary	20B65C65	fcvtzs z0.s, p5/m, z17.h	fcvtzs z0.s, p5/m, z17.h
+sve-fp-merge-unary	4BA25C65	fcvtzs z11.s, p0/m, z18.h	fcvtzs z11.s, p0/m, z18.h
+sve-fp-merge-unary	DFB15C65	fcvtzs z31.s, p4/m, z14.h	fcvtzs z31.s, p4/m, z14.h
+sve-fp-merge-unary	20B65D65	fcvtzu z0.s, p5/m, z17.h	fcvtzu z0.s, p5/m, z17.h
+sve-fp-merge-unary	4BA25D65	fcvtzu z11.s, p0/m, z18.h	fcvtzu z11.s, p0/m, z18.h
+sve-fp-merge-unary	DFB15D65	fcvtzu z31.s, p4/m, z14.h	fcvtzu z31.s, p4/m, z14.h
+sve-fp-merge-unary	20B65E65	fcvtzs z0.d, p5/m, z17.h	fcvtzs z0.d, p5/m, z17.h
+sve-fp-merge-unary	4BA25E65	fcvtzs z11.d, p0/m, z18.h	fcvtzs z11.d, p0/m, z18.h
+sve-fp-merge-unary	DFB15E65	fcvtzs z31.d, p4/m, z14.h	fcvtzs z31.d, p4/m, z14.h
+sve-fp-merge-unary	20B65F65	fcvtzu z0.d, p5/m, z17.h	fcvtzu z0.d, p5/m, z17.h
+sve-fp-merge-unary	4BA25F65	fcvtzu z11.d, p0/m, z18.h	fcvtzu z11.d, p0/m, z18.h
+sve-fp-merge-unary	DFB15F65	fcvtzu z31.d, p4/m, z14.h	fcvtzu z31.d, p4/m, z14.h
+sve-fp-merge-unary	20B68065	frintn z0.s, p5/m, z17.s	frintn z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28065	frintn z11.s, p0/m, z18.s	frintn z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18065	frintn z31.s, p4/m, z14.s	frintn z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68165	frintp z0.s, p5/m, z17.s	frintp z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28165	frintp z11.s, p0/m, z18.s	frintp z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18165	frintp z31.s, p4/m, z14.s	frintp z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68265	frintm z0.s, p5/m, z17.s	frintm z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28265	frintm z11.s, p0/m, z18.s	frintm z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18265	frintm z31.s, p4/m, z14.s	frintm z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68365	frintz z0.s, p5/m, z17.s	frintz z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28365	frintz z11.s, p0/m, z18.s	frintz z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18365	frintz z31.s, p4/m, z14.s	frintz z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68465	frinta z0.s, p5/m, z17.s	frinta z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28465	frinta z11.s, p0/m, z18.s	frinta z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18465	frinta z31.s, p4/m, z14.s	frinta z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68565	.inst 0x6585b620	invalid
+sve-fp-merge-unary	20B68665	frintx z0.s, p5/m, z17.s	frintx z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28665	frintx z11.s, p0/m, z18.s	frintx z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18665	frintx z31.s, p4/m, z14.s	frintx z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68765	frinti z0.s, p5/m, z17.s	frinti z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28765	frinti z11.s, p0/m, z18.s	frinti z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18765	frinti z31.s, p4/m, z14.s	frinti z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68865	fcvt z0.h, p5/m, z17.s	fcvt z0.h, p5/m, z17.s
+sve-fp-merge-unary	4BA28865	fcvt z11.h, p0/m, z18.s	fcvt z11.h, p0/m, z18.s
+sve-fp-merge-unary	DFB18865	fcvt z31.h, p4/m, z14.s	fcvt z31.h, p4/m, z14.s
+sve-fp-merge-unary	20B68965	fcvt z0.s, p5/m, z17.h	fcvt z0.s, p5/m, z17.h
+sve-fp-merge-unary	4BA28965	fcvt z11.s, p0/m, z18.h	fcvt z11.s, p0/m, z18.h
+sve-fp-merge-unary	DFB18965	fcvt z31.s, p4/m, z14.h	fcvt z31.s, p4/m, z14.h
+sve-fp-merge-unary	20B68A65	bfcvt z0.h, p5/m, z17.s	bfcvt z0.h, p5/m, z17.s
+sve-fp-merge-unary	4BA28A65	bfcvt z11.h, p0/m, z18.s	bfcvt z11.h, p0/m, z18.s
+sve-fp-merge-unary	DFB18A65	bfcvt z31.h, p4/m, z14.s	bfcvt z31.h, p4/m, z14.s
+sve-fp-merge-unary	20B68B65	.inst 0x658bb620	invalid
+sve-fp-merge-unary	20B68C65	frecpx z0.s, p5/m, z17.s	frecpx z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28C65	frecpx z11.s, p0/m, z18.s	frecpx z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18C65	frecpx z31.s, p4/m, z14.s	frecpx z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68D65	fsqrt z0.s, p5/m, z17.s	fsqrt z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA28D65	fsqrt z11.s, p0/m, z18.s	fsqrt z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB18D65	fsqrt z31.s, p4/m, z14.s	fsqrt z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B68E65	.inst 0x658eb620	invalid
+sve-fp-merge-unary	20B68F65	.inst 0x658fb620	invalid
+sve-fp-merge-unary	20B69065	.inst 0x6590b620	invalid
+sve-fp-merge-unary	20B69165	.inst 0x6591b620	invalid
+sve-fp-merge-unary	20B69265	.inst 0x6592b620	invalid
+sve-fp-merge-unary	20B69365	.inst 0x6593b620	invalid
+sve-fp-merge-unary	20B69465	scvtf z0.s, p5/m, z17.s	scvtf z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA29465	scvtf z11.s, p0/m, z18.s	scvtf z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB19465	scvtf z31.s, p4/m, z14.s	scvtf z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B69565	ucvtf z0.s, p5/m, z17.s	ucvtf z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA29565	ucvtf z11.s, p0/m, z18.s	ucvtf z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB19565	ucvtf z31.s, p4/m, z14.s	ucvtf z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B69665	.inst 0x6596b620	invalid
+sve-fp-merge-unary	20B69765	.inst 0x6597b620	invalid
+sve-fp-merge-unary	20B69865	.inst 0x6598b620	invalid
+sve-fp-merge-unary	20B69965	.inst 0x6599b620	invalid
+sve-fp-merge-unary	20B69A65	.inst 0x659ab620	invalid
+sve-fp-merge-unary	20B69B65	.inst 0x659bb620	invalid
+sve-fp-merge-unary	20B69C65	fcvtzs z0.s, p5/m, z17.s	fcvtzs z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA29C65	fcvtzs z11.s, p0/m, z18.s	fcvtzs z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB19C65	fcvtzs z31.s, p4/m, z14.s	fcvtzs z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B69D65	fcvtzu z0.s, p5/m, z17.s	fcvtzu z0.s, p5/m, z17.s
+sve-fp-merge-unary	4BA29D65	fcvtzu z11.s, p0/m, z18.s	fcvtzu z11.s, p0/m, z18.s
+sve-fp-merge-unary	DFB19D65	fcvtzu z31.s, p4/m, z14.s	fcvtzu z31.s, p4/m, z14.s
+sve-fp-merge-unary	20B69E65	.inst 0x659eb620	invalid
+sve-fp-merge-unary	20B69F65	.inst 0x659fb620	invalid
+sve-fp-merge-unary	20B6C065	frintn z0.d, p5/m, z17.d	frintn z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2C065	frintn z11.d, p0/m, z18.d	frintn z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1C065	frintn z31.d, p4/m, z14.d	frintn z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6C165	frintp z0.d, p5/m, z17.d	frintp z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2C165	frintp z11.d, p0/m, z18.d	frintp z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1C165	frintp z31.d, p4/m, z14.d	frintp z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6C265	frintm z0.d, p5/m, z17.d	frintm z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2C265	frintm z11.d, p0/m, z18.d	frintm z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1C265	frintm z31.d, p4/m, z14.d	frintm z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6C365	frintz z0.d, p5/m, z17.d	frintz z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2C365	frintz z11.d, p0/m, z18.d	frintz z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1C365	frintz z31.d, p4/m, z14.d	frintz z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6C465	frinta z0.d, p5/m, z17.d	frinta z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2C465	frinta z11.d, p0/m, z18.d	frinta z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1C465	frinta z31.d, p4/m, z14.d	frinta z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6C565	.inst 0x65c5b620	invalid
+sve-fp-merge-unary	20B6C665	frintx z0.d, p5/m, z17.d	frintx z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2C665	frintx z11.d, p0/m, z18.d	frintx z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1C665	frintx z31.d, p4/m, z14.d	frintx z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6C765	frinti z0.d, p5/m, z17.d	frinti z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2C765	frinti z11.d, p0/m, z18.d	frinti z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1C765	frinti z31.d, p4/m, z14.d	frinti z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6C865	fcvt z0.h, p5/m, z17.d	fcvt z0.h, p5/m, z17.d
+sve-fp-merge-unary	4BA2C865	fcvt z11.h, p0/m, z18.d	fcvt z11.h, p0/m, z18.d
+sve-fp-merge-unary	DFB1C865	fcvt z31.h, p4/m, z14.d	fcvt z31.h, p4/m, z14.d
+sve-fp-merge-unary	20B6C965	fcvt z0.d, p5/m, z17.h	fcvt z0.d, p5/m, z17.h
+sve-fp-merge-unary	4BA2C965	fcvt z11.d, p0/m, z18.h	fcvt z11.d, p0/m, z18.h
+sve-fp-merge-unary	DFB1C965	fcvt z31.d, p4/m, z14.h	fcvt z31.d, p4/m, z14.h
+sve-fp-merge-unary	20B6CA65	fcvt z0.s, p5/m, z17.d	fcvt z0.s, p5/m, z17.d
+sve-fp-merge-unary	4BA2CA65	fcvt z11.s, p0/m, z18.d	fcvt z11.s, p0/m, z18.d
+sve-fp-merge-unary	DFB1CA65	fcvt z31.s, p4/m, z14.d	fcvt z31.s, p4/m, z14.d
+sve-fp-merge-unary	20B6CB65	fcvt z0.d, p5/m, z17.s	fcvt z0.d, p5/m, z17.s
+sve-fp-merge-unary	4BA2CB65	fcvt z11.d, p0/m, z18.s	fcvt z11.d, p0/m, z18.s
+sve-fp-merge-unary	DFB1CB65	fcvt z31.d, p4/m, z14.s	fcvt z31.d, p4/m, z14.s
+sve-fp-merge-unary	20B6CC65	frecpx z0.d, p5/m, z17.d	frecpx z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2CC65	frecpx z11.d, p0/m, z18.d	frecpx z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1CC65	frecpx z31.d, p4/m, z14.d	frecpx z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6CD65	fsqrt z0.d, p5/m, z17.d	fsqrt z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2CD65	fsqrt z11.d, p0/m, z18.d	fsqrt z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1CD65	fsqrt z31.d, p4/m, z14.d	fsqrt z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6CE65	.inst 0x65ceb620	invalid
+sve-fp-merge-unary	20B6CF65	.inst 0x65cfb620	invalid
+sve-fp-merge-unary	20B6D065	scvtf z0.d, p5/m, z17.s	scvtf z0.d, p5/m, z17.s
+sve-fp-merge-unary	4BA2D065	scvtf z11.d, p0/m, z18.s	scvtf z11.d, p0/m, z18.s
+sve-fp-merge-unary	DFB1D065	scvtf z31.d, p4/m, z14.s	scvtf z31.d, p4/m, z14.s
+sve-fp-merge-unary	20B6D165	ucvtf z0.d, p5/m, z17.s	ucvtf z0.d, p5/m, z17.s
+sve-fp-merge-unary	4BA2D165	ucvtf z11.d, p0/m, z18.s	ucvtf z11.d, p0/m, z18.s
+sve-fp-merge-unary	DFB1D165	ucvtf z31.d, p4/m, z14.s	ucvtf z31.d, p4/m, z14.s
+sve-fp-merge-unary	20B6D265	.inst 0x65d2b620	invalid
+sve-fp-merge-unary	20B6D365	.inst 0x65d3b620	invalid
+sve-fp-merge-unary	20B6D465	scvtf z0.s, p5/m, z17.d	scvtf z0.s, p5/m, z17.d
+sve-fp-merge-unary	4BA2D465	scvtf z11.s, p0/m, z18.d	scvtf z11.s, p0/m, z18.d
+sve-fp-merge-unary	DFB1D465	scvtf z31.s, p4/m, z14.d	scvtf z31.s, p4/m, z14.d
+sve-fp-merge-unary	20B6D565	ucvtf z0.s, p5/m, z17.d	ucvtf z0.s, p5/m, z17.d
+sve-fp-merge-unary	4BA2D565	ucvtf z11.s, p0/m, z18.d	ucvtf z11.s, p0/m, z18.d
+sve-fp-merge-unary	DFB1D565	ucvtf z31.s, p4/m, z14.d	ucvtf z31.s, p4/m, z14.d
+sve-fp-merge-unary	20B6D665	scvtf z0.d, p5/m, z17.d	scvtf z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2D665	scvtf z11.d, p0/m, z18.d	scvtf z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1D665	scvtf z31.d, p4/m, z14.d	scvtf z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6D765	ucvtf z0.d, p5/m, z17.d	ucvtf z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2D765	ucvtf z11.d, p0/m, z18.d	ucvtf z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1D765	ucvtf z31.d, p4/m, z14.d	ucvtf z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6D865	fcvtzs z0.s, p5/m, z17.d	fcvtzs z0.s, p5/m, z17.d
+sve-fp-merge-unary	4BA2D865	fcvtzs z11.s, p0/m, z18.d	fcvtzs z11.s, p0/m, z18.d
+sve-fp-merge-unary	DFB1D865	fcvtzs z31.s, p4/m, z14.d	fcvtzs z31.s, p4/m, z14.d
+sve-fp-merge-unary	20B6D965	fcvtzu z0.s, p5/m, z17.d	fcvtzu z0.s, p5/m, z17.d
+sve-fp-merge-unary	4BA2D965	fcvtzu z11.s, p0/m, z18.d	fcvtzu z11.s, p0/m, z18.d
+sve-fp-merge-unary	DFB1D965	fcvtzu z31.s, p4/m, z14.d	fcvtzu z31.s, p4/m, z14.d
+sve-fp-merge-unary	20B6DA65	.inst 0x65dab620	invalid
+sve-fp-merge-unary	20B6DB65	.inst 0x65dbb620	invalid
+sve-fp-merge-unary	20B6DC65	fcvtzs z0.d, p5/m, z17.s	fcvtzs z0.d, p5/m, z17.s
+sve-fp-merge-unary	4BA2DC65	fcvtzs z11.d, p0/m, z18.s	fcvtzs z11.d, p0/m, z18.s
+sve-fp-merge-unary	DFB1DC65	fcvtzs z31.d, p4/m, z14.s	fcvtzs z31.d, p4/m, z14.s
+sve-fp-merge-unary	20B6DD65	fcvtzu z0.d, p5/m, z17.s	fcvtzu z0.d, p5/m, z17.s
+sve-fp-merge-unary	4BA2DD65	fcvtzu z11.d, p0/m, z18.s	fcvtzu z11.d, p0/m, z18.s
+sve-fp-merge-unary	DFB1DD65	fcvtzu z31.d, p4/m, z14.s	fcvtzu z31.d, p4/m, z14.s
+sve-fp-merge-unary	20B6DE65	fcvtzs z0.d, p5/m, z17.d	fcvtzs z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2DE65	fcvtzs z11.d, p0/m, z18.d	fcvtzs z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1DE65	fcvtzs z31.d, p4/m, z14.d	fcvtzs z31.d, p4/m, z14.d
+sve-fp-merge-unary	20B6DF65	fcvtzu z0.d, p5/m, z17.d	fcvtzu z0.d, p5/m, z17.d
+sve-fp-merge-unary	4BA2DF65	fcvtzu z11.d, p0/m, z18.d	fcvtzu z11.d, p0/m, z18.d
+sve-fp-merge-unary	DFB1DF65	fcvtzu z31.d, p4/m, z14.d	fcvtzu z31.d, p4/m, z14.d
+sve-fp-trig-reserved	20861065	.inst 0x65108620	invalid
+sve-fp-trig-reserved	208A1065	.inst 0x65108a20	invalid
+sve-fp-trig-reserved	208E1065	.inst 0x65108e20	invalid
+sve-fp-trig-reserved	20921065	.inst 0x65109220	invalid
+sve-fp-trig-reserved	20961065	.inst 0x65109620	invalid
+sve-fp-trig-reserved	209A1065	.inst 0x65109a20	invalid
+sve-fp-trig-reserved	209E1065	.inst 0x65109e20	invalid
+sve-fp-trig-reserved	20865065	.inst 0x65508620	invalid
+sve-fp-trig-reserved	208A5065	.inst 0x65508a20	invalid
+sve-fp-trig-reserved	208E5065	.inst 0x65508e20	invalid
+sve-fp-trig-reserved	20925065	.inst 0x65509220	invalid
+sve-fp-trig-reserved	20965065	.inst 0x65509620	invalid
+sve-fp-trig-reserved	209A5065	.inst 0x65509a20	invalid
+sve-fp-trig-reserved	209E5065	.inst 0x65509e20	invalid
+sve-fp-trig-reserved	20869065	.inst 0x65908620	invalid
+sve-fp-trig-reserved	208A9065	.inst 0x65908a20	invalid
+sve-fp-trig-reserved	208E9065	.inst 0x65908e20	invalid
+sve-fp-trig-reserved	20929065	.inst 0x65909220	invalid
+sve-fp-trig-reserved	20969065	.inst 0x65909620	invalid
+sve-fp-trig-reserved	209A9065	.inst 0x65909a20	invalid
+sve-fp-trig-reserved	209E9065	.inst 0x65909e20	invalid
+sve-fp-trig-reserved	2086D065	.inst 0x65d08620	invalid
+sve-fp-trig-reserved	208AD065	.inst 0x65d08a20	invalid
+sve-fp-trig-reserved	208ED065	.inst 0x65d08e20	invalid
+sve-fp-trig-reserved	2092D065	.inst 0x65d09220	invalid
+sve-fp-trig-reserved	2096D065	.inst 0x65d09620	invalid
+sve-fp-trig-reserved	209AD065	.inst 0x65d09a20	invalid
+sve-fp-trig-reserved	209ED065	.inst 0x65d09e20	invalid
+sve-fp-zero-round	20961864	.inst 0x64189620	invalid
+sve-fp-zero-round	20B61864	.inst 0x6418b620	invalid
+sve-fp-zero-round	20D61864	.inst 0x6418d620	invalid
+sve-fp-zero-round	20F61864	.inst 0x6418f620	invalid
+sve-fp-zero-round	20961964	.inst 0x64199620	invalid
+sve-fp-zero-round	20B61964	.inst 0x6419b620	invalid
+sve-fp-zero-round	20D61964	.inst 0x6419d620	invalid
+sve-fp-zero-round	20F61964	.inst 0x6419f620	invalid
+sve-fp-zero-round	20965864	frintn z0.h, p5/z, z17.h	frintn z0.h, p5/z, z17.h
+sve-fp-zero-round	4B825864	frintn z11.h, p0/z, z18.h	frintn z11.h, p0/z, z18.h
+sve-fp-zero-round	DF915864	frintn z31.h, p4/z, z14.h	frintn z31.h, p4/z, z14.h
+sve-fp-zero-round	20B65864	frintp z0.h, p5/z, z17.h	frintp z0.h, p5/z, z17.h
+sve-fp-zero-round	4BA25864	frintp z11.h, p0/z, z18.h	frintp z11.h, p0/z, z18.h
+sve-fp-zero-round	DFB15864	frintp z31.h, p4/z, z14.h	frintp z31.h, p4/z, z14.h
+sve-fp-zero-round	20D65864	frintm z0.h, p5/z, z17.h	frintm z0.h, p5/z, z17.h
+sve-fp-zero-round	4BC25864	frintm z11.h, p0/z, z18.h	frintm z11.h, p0/z, z18.h
+sve-fp-zero-round	DFD15864	frintm z31.h, p4/z, z14.h	frintm z31.h, p4/z, z14.h
+sve-fp-zero-round	20F65864	frintz z0.h, p5/z, z17.h	frintz z0.h, p5/z, z17.h
+sve-fp-zero-round	4BE25864	frintz z11.h, p0/z, z18.h	frintz z11.h, p0/z, z18.h
+sve-fp-zero-round	DFF15864	frintz z31.h, p4/z, z14.h	frintz z31.h, p4/z, z14.h
+sve-fp-zero-round	20965964	frinta z0.h, p5/z, z17.h	frinta z0.h, p5/z, z17.h
+sve-fp-zero-round	4B825964	frinta z11.h, p0/z, z18.h	frinta z11.h, p0/z, z18.h
+sve-fp-zero-round	DF915964	frinta z31.h, p4/z, z14.h	frinta z31.h, p4/z, z14.h
+sve-fp-zero-round	20B65964	.inst 0x6459b620	invalid
+sve-fp-zero-round	20D65964	frintx z0.h, p5/z, z17.h	frintx z0.h, p5/z, z17.h
+sve-fp-zero-round	4BC25964	frintx z11.h, p0/z, z18.h	frintx z11.h, p0/z, z18.h
+sve-fp-zero-round	DFD15964	frintx z31.h, p4/z, z14.h	frintx z31.h, p4/z, z14.h
+sve-fp-zero-round	20F65964	frinti z0.h, p5/z, z17.h	frinti z0.h, p5/z, z17.h
+sve-fp-zero-round	4BE25964	frinti z11.h, p0/z, z18.h	frinti z11.h, p0/z, z18.h
+sve-fp-zero-round	DFF15964	frinti z31.h, p4/z, z14.h	frinti z31.h, p4/z, z14.h
+sve-fp-zero-round	20969864	frintn z0.s, p5/z, z17.s	frintn z0.s, p5/z, z17.s
+sve-fp-zero-round	4B829864	frintn z11.s, p0/z, z18.s	frintn z11.s, p0/z, z18.s
+sve-fp-zero-round	DF919864	frintn z31.s, p4/z, z14.s	frintn z31.s, p4/z, z14.s
+sve-fp-zero-round	20B69864	frintp z0.s, p5/z, z17.s	frintp z0.s, p5/z, z17.s
+sve-fp-zero-round	4BA29864	frintp z11.s, p0/z, z18.s	frintp z11.s, p0/z, z18.s
+sve-fp-zero-round	DFB19864	frintp z31.s, p4/z, z14.s	frintp z31.s, p4/z, z14.s
+sve-fp-zero-round	20D69864	frintm z0.s, p5/z, z17.s	frintm z0.s, p5/z, z17.s
+sve-fp-zero-round	4BC29864	frintm z11.s, p0/z, z18.s	frintm z11.s, p0/z, z18.s
+sve-fp-zero-round	DFD19864	frintm z31.s, p4/z, z14.s	frintm z31.s, p4/z, z14.s
+sve-fp-zero-round	20F69864	frintz z0.s, p5/z, z17.s	frintz z0.s, p5/z, z17.s
+sve-fp-zero-round	4BE29864	frintz z11.s, p0/z, z18.s	frintz z11.s, p0/z, z18.s
+sve-fp-zero-round	DFF19864	frintz z31.s, p4/z, z14.s	frintz z31.s, p4/z, z14.s
+sve-fp-zero-round	20969964	frinta z0.s, p5/z, z17.s	frinta z0.s, p5/z, z17.s
+sve-fp-zero-round	4B829964	frinta z11.s, p0/z, z18.s	frinta z11.s, p0/z, z18.s
+sve-fp-zero-round	DF919964	frinta z31.s, p4/z, z14.s	frinta z31.s, p4/z, z14.s
+sve-fp-zero-round	20B69964	.inst 0x6499b620	invalid
+sve-fp-zero-round	20D69964	frintx z0.s, p5/z, z17.s	frintx z0.s, p5/z, z17.s
+sve-fp-zero-round	4BC29964	frintx z11.s, p0/z, z18.s	frintx z11.s, p0/z, z18.s
+sve-fp-zero-round	DFD19964	frintx z31.s, p4/z, z14.s	frintx z31.s, p4/z, z14.s
+sve-fp-zero-round	20F69964	frinti z0.s, p5/z, z17.s	frinti z0.s, p5/z, z17.s
+sve-fp-zero-round	4BE29964	frinti z11.s, p0/z, z18.s	frinti z11.s, p0/z, z18.s
+sve-fp-zero-round	DFF19964	frinti z31.s, p4/z, z14.s	frinti z31.s, p4/z, z14.s
+sve-fp-zero-round	2096D864	frintn z0.d, p5/z, z17.d	frintn z0.d, p5/z, z17.d
+sve-fp-zero-round	4B82D864	frintn z11.d, p0/z, z18.d	frintn z11.d, p0/z, z18.d
+sve-fp-zero-round	DF91D864	frintn z31.d, p4/z, z14.d	frintn z31.d, p4/z, z14.d
+sve-fp-zero-round	20B6D864	frintp z0.d, p5/z, z17.d	frintp z0.d, p5/z, z17.d
+sve-fp-zero-round	4BA2D864	frintp z11.d, p0/z, z18.d	frintp z11.d, p0/z, z18.d
+sve-fp-zero-round	DFB1D864	frintp z31.d, p4/z, z14.d	frintp z31.d, p4/z, z14.d
+sve-fp-zero-round	20D6D864	frintm z0.d, p5/z, z17.d	frintm z0.d, p5/z, z17.d
+sve-fp-zero-round	4BC2D864	frintm z11.d, p0/z, z18.d	frintm z11.d, p0/z, z18.d
+sve-fp-zero-round	DFD1D864	frintm z31.d, p4/z, z14.d	frintm z31.d, p4/z, z14.d
+sve-fp-zero-round	20F6D864	frintz z0.d, p5/z, z17.d	frintz z0.d, p5/z, z17.d
+sve-fp-zero-round	4BE2D864	frintz z11.d, p0/z, z18.d	frintz z11.d, p0/z, z18.d
+sve-fp-zero-round	DFF1D864	frintz z31.d, p4/z, z14.d	frintz z31.d, p4/z, z14.d
+sve-fp-zero-round	2096D964	frinta z0.d, p5/z, z17.d	frinta z0.d, p5/z, z17.d
+sve-fp-zero-round	4B82D964	frinta z11.d, p0/z, z18.d	frinta z11.d, p0/z, z18.d
+sve-fp-zero-round	DF91D964	frinta z31.d, p4/z, z14.d	frinta z31.d, p4/z, z14.d
+sve-fp-zero-round	20B6D964	.inst 0x64d9b620	invalid
+sve-fp-zero-round	20D6D964	frintx z0.d, p5/z, z17.d	frintx z0.d, p5/z, z17.d
+sve-fp-zero-round	4BC2D964	frintx z11.d, p0/z, z18.d	frintx z11.d, p0/z, z18.d
+sve-fp-zero-round	DFD1D964	frintx z31.d, p4/z, z14.d	frintx z31.d, p4/z, z14.d
+sve-fp-zero-round	20F6D964	frinti z0.d, p5/z, z17.d	frinti z0.d, p5/z, z17.d
+sve-fp-zero-round	4BE2D964	frinti z11.d, p0/z, z18.d	frinti z11.d, p0/z, z18.d
+sve-fp-zero-round	DFF1D964	frinti z31.d, p4/z, z14.d	frinti z31.d, p4/z, z14.d
+sve-fp-zero-precision	20961A64	.inst 0x641a9620	invalid
+sve-fp-zero-precision	20B61A64	.inst 0x641ab620	invalid
+sve-fp-zero-precision	20D61A64	fcvtx z0.s, p5/z, z17.d	fcvtx z0.s, p5/z, z17.d
+sve-fp-zero-precision	4BC21A64	fcvtx z11.s, p0/z, z18.d	fcvtx z11.s, p0/z, z18.d
+sve-fp-zero-precision	DFD11A64	fcvtx z31.s, p4/z, z14.d	fcvtx z31.s, p4/z, z14.d
+sve-fp-zero-precision	20F61A64	.inst 0x641af620	invalid
+sve-fp-zero-precision	20965A64	.inst 0x645a9620	invalid
+sve-fp-zero-precision	20B65A64	.inst 0x645ab620	invalid
+sve-fp-zero-precision	20D65A64	.inst 0x645ad620	invalid
+sve-fp-zero-precision	20F65A64	.inst 0x645af620	invalid
+sve-fp-zero-precision	20969A64	fcvt z0.h, p5/z, z17.s	fcvt z0.h, p5/z, z17.s
+sve-fp-zero-precision	4B829A64	fcvt z11.h, p0/z, z18.s	fcvt z11.h, p0/z, z18.s
+sve-fp-zero-precision	DF919A64	fcvt z31.h, p4/z, z14.s	fcvt z31.h, p4/z, z14.s
+sve-fp-zero-precision	20B69A64	fcvt z0.s, p5/z, z17.h	fcvt z0.s, p5/z, z17.h
+sve-fp-zero-precision	4BA29A64	fcvt z11.s, p0/z, z18.h	fcvt z11.s, p0/z, z18.h
+sve-fp-zero-precision	DFB19A64	fcvt z31.s, p4/z, z14.h	fcvt z31.s, p4/z, z14.h
+sve-fp-zero-precision	20D69A64	bfcvt z0.h, p5/z, z17.s	bfcvt z0.h, p5/z, z17.s
+sve-fp-zero-precision	4BC29A64	bfcvt z11.h, p0/z, z18.s	bfcvt z11.h, p0/z, z18.s
+sve-fp-zero-precision	DFD19A64	bfcvt z31.h, p4/z, z14.s	bfcvt z31.h, p4/z, z14.s
+sve-fp-zero-precision	20F69A64	.inst 0x649af620	invalid
+sve-fp-zero-precision	2096DA64	fcvt z0.h, p5/z, z17.d	fcvt z0.h, p5/z, z17.d
+sve-fp-zero-precision	4B82DA64	fcvt z11.h, p0/z, z18.d	fcvt z11.h, p0/z, z18.d
+sve-fp-zero-precision	DF91DA64	fcvt z31.h, p4/z, z14.d	fcvt z31.h, p4/z, z14.d
+sve-fp-zero-precision	20B6DA64	fcvt z0.d, p5/z, z17.h	fcvt z0.d, p5/z, z17.h
+sve-fp-zero-precision	4BA2DA64	fcvt z11.d, p0/z, z18.h	fcvt z11.d, p0/z, z18.h
+sve-fp-zero-precision	DFB1DA64	fcvt z31.d, p4/z, z14.h	fcvt z31.d, p4/z, z14.h
+sve-fp-zero-precision	20D6DA64	fcvt z0.s, p5/z, z17.d	fcvt z0.s, p5/z, z17.d
+sve-fp-zero-precision	4BC2DA64	fcvt z11.s, p0/z, z18.d	fcvt z11.s, p0/z, z18.d
+sve-fp-zero-precision	DFD1DA64	fcvt z31.s, p4/z, z14.d	fcvt z31.s, p4/z, z14.d
+sve-fp-zero-precision	20F6DA64	fcvt z0.d, p5/z, z17.s	fcvt z0.d, p5/z, z17.s
+sve-fp-zero-precision	4BE2DA64	fcvt z11.d, p0/z, z18.s	fcvt z11.d, p0/z, z18.s
+sve-fp-zero-precision	DFF1DA64	fcvt z31.d, p4/z, z14.s	fcvt z31.d, p4/z, z14.s
+sve-fp-zero-unary	20961B64	.inst 0x641b9620	invalid
+sve-fp-zero-unary	20B61B64	.inst 0x641bb620	invalid
+sve-fp-zero-unary	20D61B64	.inst 0x641bd620	invalid
+sve-fp-zero-unary	20F61B64	.inst 0x641bf620	invalid
+sve-fp-zero-unary	20965B64	frecpx z0.h, p5/z, z17.h	frecpx z0.h, p5/z, z17.h
+sve-fp-zero-unary	4B825B64	frecpx z11.h, p0/z, z18.h	frecpx z11.h, p0/z, z18.h
+sve-fp-zero-unary	DF915B64	frecpx z31.h, p4/z, z14.h	frecpx z31.h, p4/z, z14.h
+sve-fp-zero-unary	20B65B64	fsqrt z0.h, p5/z, z17.h	fsqrt z0.h, p5/z, z17.h
+sve-fp-zero-unary	4BA25B64	fsqrt z11.h, p0/z, z18.h	fsqrt z11.h, p0/z, z18.h
+sve-fp-zero-unary	DFB15B64	fsqrt z31.h, p4/z, z14.h	fsqrt z31.h, p4/z, z14.h
+sve-fp-zero-unary	20D65B64	.inst 0x645bd620	invalid
+sve-fp-zero-unary	20F65B64	.inst 0x645bf620	invalid
+sve-fp-zero-unary	20969B64	frecpx z0.s, p5/z, z17.s	frecpx z0.s, p5/z, z17.s
+sve-fp-zero-unary	4B829B64	frecpx z11.s, p0/z, z18.s	frecpx z11.s, p0/z, z18.s
+sve-fp-zero-unary	DF919B64	frecpx z31.s, p4/z, z14.s	frecpx z31.s, p4/z, z14.s
+sve-fp-zero-unary	20B69B64	fsqrt z0.s, p5/z, z17.s	fsqrt z0.s, p5/z, z17.s
+sve-fp-zero-unary	4BA29B64	fsqrt z11.s, p0/z, z18.s	fsqrt z11.s, p0/z, z18.s
+sve-fp-zero-unary	DFB19B64	fsqrt z31.s, p4/z, z14.s	fsqrt z31.s, p4/z, z14.s
+sve-fp-zero-unary	20D69B64	.inst 0x649bd620	invalid
+sve-fp-zero-unary	20F69B64	.inst 0x649bf620	invalid
+sve-fp-zero-unary	2096DB64	frecpx z0.d, p5/z, z17.d	frecpx z0.d, p5/z, z17.d
+sve-fp-zero-unary	4B82DB64	frecpx z11.d, p0/z, z18.d	frecpx z11.d, p0/z, z18.d
+sve-fp-zero-unary	DF91DB64	frecpx z31.d, p4/z, z14.d	frecpx z31.d, p4/z, z14.d
+sve-fp-zero-unary	20B6DB64	fsqrt z0.d, p5/z, z17.d	fsqrt z0.d, p5/z, z17.d
+sve-fp-zero-unary	4BA2DB64	fsqrt z11.d, p0/z, z18.d	fsqrt z11.d, p0/z, z18.d
+sve-fp-zero-unary	DFB1DB64	fsqrt z31.d, p4/z, z14.d	fsqrt z31.d, p4/z, z14.d
+sve-fp-zero-unary	20D6DB64	.inst 0x64dbd620	invalid
+sve-fp-zero-unary	20F6DB64	.inst 0x64dbf620	invalid
+sve-fp-zero-from-int	20961C64	frint32z z0.s, p5/z, z17.s	frint32z z0.s, p5/z, z17.s
+sve-fp-zero-from-int	4B821C64	frint32z z11.s, p0/z, z18.s	frint32z z11.s, p0/z, z18.s
+sve-fp-zero-from-int	DF911C64	frint32z z31.s, p4/z, z14.s	frint32z z31.s, p4/z, z14.s
+sve-fp-zero-from-int	20B61C64	frint32x z0.s, p5/z, z17.s	frint32x z0.s, p5/z, z17.s
+sve-fp-zero-from-int	4BA21C64	frint32x z11.s, p0/z, z18.s	frint32x z11.s, p0/z, z18.s
+sve-fp-zero-from-int	DFB11C64	frint32x z31.s, p4/z, z14.s	frint32x z31.s, p4/z, z14.s
+sve-fp-zero-from-int	20D61C64	frint32z z0.d, p5/z, z17.d	frint32z z0.d, p5/z, z17.d
+sve-fp-zero-from-int	4BC21C64	frint32z z11.d, p0/z, z18.d	frint32z z11.d, p0/z, z18.d
+sve-fp-zero-from-int	DFD11C64	frint32z z31.d, p4/z, z14.d	frint32z z31.d, p4/z, z14.d
+sve-fp-zero-from-int	20F61C64	frint32x z0.d, p5/z, z17.d	frint32x z0.d, p5/z, z17.d
+sve-fp-zero-from-int	4BE21C64	frint32x z11.d, p0/z, z18.d	frint32x z11.d, p0/z, z18.d
+sve-fp-zero-from-int	DFF11C64	frint32x z31.d, p4/z, z14.d	frint32x z31.d, p4/z, z14.d
+sve-fp-zero-from-int	20961D64	frint64z z0.s, p5/z, z17.s	frint64z z0.s, p5/z, z17.s
+sve-fp-zero-from-int	4B821D64	frint64z z11.s, p0/z, z18.s	frint64z z11.s, p0/z, z18.s
+sve-fp-zero-from-int	DF911D64	frint64z z31.s, p4/z, z14.s	frint64z z31.s, p4/z, z14.s
+sve-fp-zero-from-int	20B61D64	frint64x z0.s, p5/z, z17.s	frint64x z0.s, p5/z, z17.s
+sve-fp-zero-from-int	4BA21D64	frint64x z11.s, p0/z, z18.s	frint64x z11.s, p0/z, z18.s
+sve-fp-zero-from-int	DFB11D64	frint64x z31.s, p4/z, z14.s	frint64x z31.s, p4/z, z14.s
+sve-fp-zero-from-int	20D61D64	frint64z z0.d, p5/z, z17.d	frint64z z0.d, p5/z, z17.d
+sve-fp-zero-from-int	4BC21D64	frint64z z11.d, p0/z, z18.d	frint64z z11.d, p0/z, z18.d
+sve-fp-zero-from-int	DFD11D64	frint64z z31.d, p4/z, z14.d	frint64z z31.d, p4/z, z14.d
+sve-fp-zero-from-int	20F61D64	frint64x z0.d, p5/z, z17.d	frint64x z0.d, p5/z, z17.d
+sve-fp-zero-from-int	4BE21D64	frint64x z11.d, p0/z, z18.d	frint64x z11.d, p0/z, z18.d
+sve-fp-zero-from-int	DFF11D64	frint64x z31.d, p4/z, z14.d	frint64x z31.d, p4/z, z14.d
+sve-fp-zero-from-int	20965C64	.inst 0x645c9620	invalid
+sve-fp-zero-from-int	20B65C64	.inst 0x645cb620	invalid
+sve-fp-zero-from-int	20D65C64	scvtf z0.h, p5/z, z17.h	scvtf z0.h, p5/z, z17.h
+sve-fp-zero-from-int	4BC25C64	scvtf z11.h, p0/z, z18.h	scvtf z11.h, p0/z, z18.h
+sve-fp-zero-from-int	DFD15C64	scvtf z31.h, p4/z, z14.h	scvtf z31.h, p4/z, z14.h
+sve-fp-zero-from-int	20F65C64	ucvtf z0.h, p5/z, z17.h	ucvtf z0.h, p5/z, z17.h
+sve-fp-zero-from-int	4BE25C64	ucvtf z11.h, p0/z, z18.h	ucvtf z11.h, p0/z, z18.h
+sve-fp-zero-from-int	DFF15C64	ucvtf z31.h, p4/z, z14.h	ucvtf z31.h, p4/z, z14.h
+sve-fp-zero-from-int	20965D64	scvtf z0.h, p5/z, z17.s	scvtf z0.h, p5/z, z17.s
+sve-fp-zero-from-int	4B825D64	scvtf z11.h, p0/z, z18.s	scvtf z11.h, p0/z, z18.s
+sve-fp-zero-from-int	DF915D64	scvtf z31.h, p4/z, z14.s	scvtf z31.h, p4/z, z14.s
+sve-fp-zero-from-int	20B65D64	ucvtf z0.h, p5/z, z17.s	ucvtf z0.h, p5/z, z17.s
+sve-fp-zero-from-int	4BA25D64	ucvtf z11.h, p0/z, z18.s	ucvtf z11.h, p0/z, z18.s
+sve-fp-zero-from-int	DFB15D64	ucvtf z31.h, p4/z, z14.s	ucvtf z31.h, p4/z, z14.s
+sve-fp-zero-from-int	20D65D64	scvtf z0.h, p5/z, z17.d	scvtf z0.h, p5/z, z17.d
+sve-fp-zero-from-int	4BC25D64	scvtf z11.h, p0/z, z18.d	scvtf z11.h, p0/z, z18.d
+sve-fp-zero-from-int	DFD15D64	scvtf z31.h, p4/z, z14.d	scvtf z31.h, p4/z, z14.d
+sve-fp-zero-from-int	20F65D64	ucvtf z0.h, p5/z, z17.d	ucvtf z0.h, p5/z, z17.d
+sve-fp-zero-from-int	4BE25D64	ucvtf z11.h, p0/z, z18.d	ucvtf z11.h, p0/z, z18.d
+sve-fp-zero-from-int	DFF15D64	ucvtf z31.h, p4/z, z14.d	ucvtf z31.h, p4/z, z14.d
+sve-fp-zero-from-int	20969C64	.inst 0x649c9620	invalid
+sve-fp-zero-from-int	20B69C64	.inst 0x649cb620	invalid
+sve-fp-zero-from-int	20D69C64	.inst 0x649cd620	invalid
+sve-fp-zero-from-int	20F69C64	.inst 0x649cf620	invalid
+sve-fp-zero-from-int	20969D64	scvtf z0.s, p5/z, z17.s	scvtf z0.s, p5/z, z17.s
+sve-fp-zero-from-int	4B829D64	scvtf z11.s, p0/z, z18.s	scvtf z11.s, p0/z, z18.s
+sve-fp-zero-from-int	DF919D64	scvtf z31.s, p4/z, z14.s	scvtf z31.s, p4/z, z14.s
+sve-fp-zero-from-int	20B69D64	ucvtf z0.s, p5/z, z17.s	ucvtf z0.s, p5/z, z17.s
+sve-fp-zero-from-int	4BA29D64	ucvtf z11.s, p0/z, z18.s	ucvtf z11.s, p0/z, z18.s
+sve-fp-zero-from-int	DFB19D64	ucvtf z31.s, p4/z, z14.s	ucvtf z31.s, p4/z, z14.s
+sve-fp-zero-from-int	20D69D64	.inst 0x649dd620	invalid
+sve-fp-zero-from-int	20F69D64	.inst 0x649df620	invalid
+sve-fp-zero-from-int	2096DC64	scvtf z0.d, p5/z, z17.s	scvtf z0.d, p5/z, z17.s
+sve-fp-zero-from-int	4B82DC64	scvtf z11.d, p0/z, z18.s	scvtf z11.d, p0/z, z18.s
+sve-fp-zero-from-int	DF91DC64	scvtf z31.d, p4/z, z14.s	scvtf z31.d, p4/z, z14.s
+sve-fp-zero-from-int	20B6DC64	ucvtf z0.d, p5/z, z17.s	ucvtf z0.d, p5/z, z17.s
+sve-fp-zero-from-int	4BA2DC64	ucvtf z11.d, p0/z, z18.s	ucvtf z11.d, p0/z, z18.s
+sve-fp-zero-from-int	DFB1DC64	ucvtf z31.d, p4/z, z14.s	ucvtf z31.d, p4/z, z14.s
+sve-fp-zero-from-int	20D6DC64	.inst 0x64dcd620	invalid
+sve-fp-zero-from-int	20F6DC64	.inst 0x64dcf620	invalid
+sve-fp-zero-from-int	2096DD64	scvtf z0.s, p5/z, z17.d	scvtf z0.s, p5/z, z17.d
+sve-fp-zero-from-int	4B82DD64	scvtf z11.s, p0/z, z18.d	scvtf z11.s, p0/z, z18.d
+sve-fp-zero-from-int	DF91DD64	scvtf z31.s, p4/z, z14.d	scvtf z31.s, p4/z, z14.d
+sve-fp-zero-from-int	20B6DD64	ucvtf z0.s, p5/z, z17.d	ucvtf z0.s, p5/z, z17.d
+sve-fp-zero-from-int	4BA2DD64	ucvtf z11.s, p0/z, z18.d	ucvtf z11.s, p0/z, z18.d
+sve-fp-zero-from-int	DFB1DD64	ucvtf z31.s, p4/z, z14.d	ucvtf z31.s, p4/z, z14.d
+sve-fp-zero-from-int	20D6DD64	scvtf z0.d, p5/z, z17.d	scvtf z0.d, p5/z, z17.d
+sve-fp-zero-from-int	4BC2DD64	scvtf z11.d, p0/z, z18.d	scvtf z11.d, p0/z, z18.d
+sve-fp-zero-from-int	DFD1DD64	scvtf z31.d, p4/z, z14.d	scvtf z31.d, p4/z, z14.d
+sve-fp-zero-from-int	20F6DD64	ucvtf z0.d, p5/z, z17.d	ucvtf z0.d, p5/z, z17.d
+sve-fp-zero-from-int	4BE2DD64	ucvtf z11.d, p0/z, z18.d	ucvtf z11.d, p0/z, z18.d
+sve-fp-zero-from-int	DFF1DD64	ucvtf z31.d, p4/z, z14.d	ucvtf z31.d, p4/z, z14.d
+sve-fp-zero-to-int	20961E64	.inst 0x641e9620	invalid
+sve-fp-zero-to-int	20B61E64	flogb z0.h, p5/z, z17.h	flogb z0.h, p5/z, z17.h
+sve-fp-zero-to-int	4BA21E64	flogb z11.h, p0/z, z18.h	flogb z11.h, p0/z, z18.h
+sve-fp-zero-to-int	DFB11E64	flogb z31.h, p4/z, z14.h	flogb z31.h, p4/z, z14.h
+sve-fp-zero-to-int	20D61E64	flogb z0.s, p5/z, z17.s	flogb z0.s, p5/z, z17.s
+sve-fp-zero-to-int	4BC21E64	flogb z11.s, p0/z, z18.s	flogb z11.s, p0/z, z18.s
+sve-fp-zero-to-int	DFD11E64	flogb z31.s, p4/z, z14.s	flogb z31.s, p4/z, z14.s
+sve-fp-zero-to-int	20F61E64	flogb z0.d, p5/z, z17.d	flogb z0.d, p5/z, z17.d
+sve-fp-zero-to-int	4BE21E64	flogb z11.d, p0/z, z18.d	flogb z11.d, p0/z, z18.d
+sve-fp-zero-to-int	DFF11E64	flogb z31.d, p4/z, z14.d	flogb z31.d, p4/z, z14.d
+sve-fp-zero-to-int	20961F64	.inst 0x641f9620	invalid
+sve-fp-zero-to-int	20B61F64	.inst 0x641fb620	invalid
+sve-fp-zero-to-int	20D61F64	.inst 0x641fd620	invalid
+sve-fp-zero-to-int	20F61F64	.inst 0x641ff620	invalid
+sve-fp-zero-to-int	20965E64	.inst 0x645e9620	invalid
+sve-fp-zero-to-int	20B65E64	.inst 0x645eb620	invalid
+sve-fp-zero-to-int	20D65E64	fcvtzs z0.h, p5/z, z17.h	fcvtzs z0.h, p5/z, z17.h
+sve-fp-zero-to-int	4BC25E64	fcvtzs z11.h, p0/z, z18.h	fcvtzs z11.h, p0/z, z18.h
+sve-fp-zero-to-int	DFD15E64	fcvtzs z31.h, p4/z, z14.h	fcvtzs z31.h, p4/z, z14.h
+sve-fp-zero-to-int	20F65E64	fcvtzu z0.h, p5/z, z17.h	fcvtzu z0.h, p5/z, z17.h
+sve-fp-zero-to-int	4BE25E64	fcvtzu z11.h, p0/z, z18.h	fcvtzu z11.h, p0/z, z18.h
+sve-fp-zero-to-int	DFF15E64	fcvtzu z31.h, p4/z, z14.h	fcvtzu z31.h, p4/z, z14.h
+sve-fp-zero-to-int	20965F64	fcvtzs z0.s, p5/z, z17.h	fcvtzs z0.s, p5/z, z17.h
+sve-fp-zero-to-int	4B825F64	fcvtzs z11.s, p0/z, z18.h	fcvtzs z11.s, p0/z, z18.h
+sve-fp-zero-to-int	DF915F64	fcvtzs z31.s, p4/z, z14.h	fcvtzs z31.s, p4/z, z14.h
+sve-fp-zero-to-int	20B65F64	fcvtzu z0.s, p5/z, z17.h	fcvtzu z0.s, p5/z, z17.h
+sve-fp-zero-to-int	4BA25F64	fcvtzu z11.s, p0/z, z18.h	fcvtzu z11.s, p0/z, z18.h
+sve-fp-zero-to-int	DFB15F64	fcvtzu z31.s, p4/z, z14.h	fcvtzu z31.s, p4/z, z14.h
+sve-fp-zero-to-int	20D65F64	fcvtzs z0.d, p5/z, z17.h	fcvtzs z0.d, p5/z, z17.h
+sve-fp-zero-to-int	4BC25F64	fcvtzs z11.d, p0/z, z18.h	fcvtzs z11.d, p0/z, z18.h
+sve-fp-zero-to-int	DFD15F64	fcvtzs z31.d, p4/z, z14.h	fcvtzs z31.d, p4/z, z14.h
+sve-fp-zero-to-int	20F65F64	fcvtzu z0.d, p5/z, z17.h	fcvtzu z0.d, p5/z, z17.h
+sve-fp-zero-to-int	4BE25F64	fcvtzu z11.d, p0/z, z18.h	fcvtzu z11.d, p0/z, z18.h
+sve-fp-zero-to-int	DFF15F64	fcvtzu z31.d, p4/z, z14.h	fcvtzu z31.d, p4/z, z14.h
+sve-fp-zero-to-int	20969E64	.inst 0x649e9620	invalid
+sve-fp-zero-to-int	20B69E64	.inst 0x649eb620	invalid
+sve-fp-zero-to-int	20D69E64	.inst 0x649ed620	invalid
+sve-fp-zero-to-int	20F69E64	.inst 0x649ef620	invalid
+sve-fp-zero-to-int	20969F64	fcvtzs z0.s, p5/z, z17.s	fcvtzs z0.s, p5/z, z17.s
+sve-fp-zero-to-int	4B829F64	fcvtzs z11.s, p0/z, z18.s	fcvtzs z11.s, p0/z, z18.s
+sve-fp-zero-to-int	DF919F64	fcvtzs z31.s, p4/z, z14.s	fcvtzs z31.s, p4/z, z14.s
+sve-fp-zero-to-int	20B69F64	fcvtzu z0.s, p5/z, z17.s	fcvtzu z0.s, p5/z, z17.s
+sve-fp-zero-to-int	4BA29F64	fcvtzu z11.s, p0/z, z18.s	fcvtzu z11.s, p0/z, z18.s
+sve-fp-zero-to-int	DFB19F64	fcvtzu z31.s, p4/z, z14.s	fcvtzu z31.s, p4/z, z14.s
+sve-fp-zero-to-int	20D69F64	.inst 0x649fd620	invalid
+sve-fp-zero-to-int	20F69F64	.inst 0x649ff620	invalid
+sve-fp-zero-to-int	2096DE64	fcvtzs z0.s, p5/z, z17.d	fcvtzs z0.s, p5/z, z17.d
+sve-fp-zero-to-int	4B82DE64	fcvtzs z11.s, p0/z, z18.d	fcvtzs z11.s, p0/z, z18.d
+sve-fp-zero-to-int	DF91DE64	fcvtzs z31.s, p4/z, z14.d	fcvtzs z31.s, p4/z, z14.d
+sve-fp-zero-to-int	20B6DE64	fcvtzu z0.s, p5/z, z17.d	fcvtzu z0.s, p5/z, z17.d
+sve-fp-zero-to-int	4BA2DE64	fcvtzu z11.s, p0/z, z18.d	fcvtzu z11.s, p0/z, z18.d
+sve-fp-zero-to-int	DFB1DE64	fcvtzu z31.s, p4/z, z14.d	fcvtzu z31.s, p4/z, z14.d
+sve-fp-zero-to-int	20D6DE64	.inst 0x64ded620	invalid
+sve-fp-zero-to-int	20F6DE64	.inst 0x64def620	invalid
+sve-fp-zero-to-int	2096DF64	fcvtzs z0.d, p5/z, z17.s	fcvtzs z0.d, p5/z, z17.s
+sve-fp-zero-to-int	4B82DF64	fcvtzs z11.d, p0/z, z18.s	fcvtzs z11.d, p0/z, z18.s
+sve-fp-zero-to-int	DF91DF64	fcvtzs z31.d, p4/z, z14.s	fcvtzs z31.d, p4/z, z14.s
+sve-fp-zero-to-int	20B6DF64	fcvtzu z0.d, p5/z, z17.s	fcvtzu z0.d, p5/z, z17.s
+sve-fp-zero-to-int	4BA2DF64	fcvtzu z11.d, p0/z, z18.s	fcvtzu z11.d, p0/z, z18.s
+sve-fp-zero-to-int	DFB1DF64	fcvtzu z31.d, p4/z, z14.s	fcvtzu z31.d, p4/z, z14.s
+sve-fp-zero-to-int	20D6DF64	fcvtzs z0.d, p5/z, z17.d	fcvtzs z0.d, p5/z, z17.d
+sve-fp-zero-to-int	4BC2DF64	fcvtzs z11.d, p0/z, z18.d	fcvtzs z11.d, p0/z, z18.d
+sve-fp-zero-to-int	DFD1DF64	fcvtzs z31.d, p4/z, z14.d	fcvtzs z31.d, p4/z, z14.d
+sve-fp-zero-to-int	20F6DF64	fcvtzu z0.d, p5/z, z17.d	fcvtzu z0.d, p5/z, z17.d
+sve-fp-zero-to-int	4BE2DF64	fcvtzu z11.d, p0/z, z18.d	fcvtzu z11.d, p0/z, z18.d
+sve-fp-zero-to-int	DFF1DF64	fcvtzu z31.d, p4/z, z14.d	fcvtzu z31.d, p4/z, z14.d

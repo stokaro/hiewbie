@@ -1817,6 +1817,46 @@ fn goto_field_preserves_accepted_history_and_nested_caret() {
 }
 
 #[test]
+fn hex_search_groups_bytes_and_skips_separator_cells() {
+    let source = b"--ABC--AXC";
+    let mut ui = ui(source);
+    let mut terminal = Terminal::new(TestBackend::new(100, 25)).unwrap();
+    let mut check = |ui: &mut Ui<MemorySource>, hex: &str, column| {
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let row: String = (23..23 + hex.len() as u16)
+            .map(|column| buffer[(column, 13)].symbol())
+            .collect();
+        assert_eq!(row, hex);
+        assert_eq!(terminal.get_cursor_position().unwrap(), (column, 13).into());
+    };
+
+    key(&mut ui, KeyCode::F(7));
+    check(&mut ui, "", 23);
+    type_text(&mut ui, "4");
+    check(&mut ui, "40 ", 24);
+    type_text(&mut ui, "14243");
+    check(&mut ui, "41 42 43 ", 32);
+    key(&mut ui, KeyCode::Left);
+    check(&mut ui, "41 42 43 ", 30);
+    key(&mut ui, KeyCode::Left);
+    check(&mut ui, "41 42 43 ", 29);
+    key(&mut ui, KeyCode::Delete);
+    check(&mut ui, "41 42 30 ", 29);
+    key(&mut ui, KeyCode::Backspace);
+    check(&mut ui, "41 43 ", 27);
+    key(&mut ui, KeyCode::Right);
+    check(&mut ui, "41 43 ", 29);
+    control(&mut ui, KeyCode::Char('u'));
+    ui.paste(" 41  4?   43 ");
+    check(&mut ui, "41 4? 43 ", 32);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(2)));
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn search_field_edits_one_query_and_paste_never_submits_it() {
     let original = *b"--ABCDZ--";
     let mut ui = ui(&original);
@@ -1840,7 +1880,7 @@ fn search_field_edits_one_query_and_paste_never_submits_it() {
     assert!(!ui.editor.is_searching());
     key(&mut ui, KeyCode::Tab);
     assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
-        if search.input() == "41 42 43 44 5A" && search.caret() == 14));
+        if search.input() == "41 42 43 44 5A " && search.caret() == 15));
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(2));
@@ -1849,7 +1889,7 @@ fn search_field_edits_one_query_and_paste_never_submits_it() {
     assert!(screen(&mut ui, 80, 25).contains("History"));
     key(&mut ui, KeyCode::Enter);
     assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
-        if search.input() == "41 42 43 44 5A"));
+        if search.input() == "41 42 43 44 5A "));
     assert!(!ui.editor.is_searching());
     assert_eq!(bytes(&mut ui), original);
 }
@@ -2709,7 +2749,7 @@ fn command_arrows_share_document_navigation_and_preserve_modal_input() {
         key(&mut shortcut, KeyCode::Left);
         shortcut.key(KeyEvent::new(KeyCode::Down, KeyModifiers::SUPER));
         assert!(
-            matches!(&shortcut.dialog, Some(Dialog::Search(search)) if search.input() == "1234")
+            matches!(&shortcut.dialog, Some(Dialog::Search(search)) if search.input().split_whitespace().collect::<String>() == "1234")
         );
         assert_eq!(bytes(&mut shortcut), fixture);
         assert!(!shortcut.editor.document().is_dirty());
@@ -2852,7 +2892,7 @@ fn search_bar_labels_alignment_and_assembly_and_searches_assembled_bytes() {
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Esc);
     assert!(
-        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "CC" && search.assembly.is_none())
+        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "CC " && search.assembly.is_none())
     );
     key(&mut ui, KeyCode::F(7));
     let frame = screen(&mut ui, 80, 25);
@@ -5985,9 +6025,100 @@ fn decode_vector_predicates_match_observed_instruction_cells() {
 }
 
 #[test]
+fn decode_fma3_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-fma3-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_avx_lane_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-avx-lanes-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_avx_move_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-avx-moves-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_avx_arithmetic_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-avx-arithmetic-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_lane_operand_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-lane-operands-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_bit_manipulation_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-bit-manipulation-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_group_nine_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-group-nine-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_rtm_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-rtm-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_crc_movbe_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-crc-movbe-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_sha_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-sha-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_packed_shift_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-packed-shifts-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_sse42_string_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-sse42-strings-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
 fn decode_system_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-system-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_extended_prefix_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-extension-boundaries-hiew-8.63.tsv"
     ));
 }
 
@@ -6037,11 +6168,12 @@ fn assert_observed_instruction_cells(corpus: &str) {
             continue;
         }
         let fields: Vec<_> = record.split('\t').collect();
-        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+        let [bits, _, offset, _, input, shown, expected] = fields.as_slice() else {
             panic!("malformed fixture row: {record}");
         };
-        let mut bytes = [0x90; 16];
-        for (index, value) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+        let offset = usize::from_str_radix(offset, 16).unwrap();
+        let mut bytes = vec![0x90; offset + 16];
+        for (index, value) in bytes[offset..].iter_mut().take(input.len() / 2).enumerate() {
             *value = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
         }
         let mut ui = ui(&bytes);
@@ -6052,6 +6184,10 @@ fn assert_observed_instruction_cells(corpus: &str) {
         ui.editor
             .dispatch(Command::SetMode(ViewMode::Code))
             .unwrap();
+        ui.editor
+            .dispatch(Command::Goto(FileOffset::new(offset as u64)))
+            .unwrap();
+        ui.top = offset as u64;
         let output = screen(&mut ui, 100, 25);
         let row: Vec<_> = output.lines().nth(1).unwrap().chars().collect();
         let opcodes = row[12..42].iter().collect::<String>();
@@ -6912,7 +7048,7 @@ fn modal_function_bar_agrees_with_search_capabilities_and_nested_history() {
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::Esc);
     assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
-        if search.input() == "42" && search.caret() == 2));
+        if search.input() == "42 " && search.caret() == 3));
     let restored = screen(&mut ui, 80, 25);
     assert!(restored.contains("[Forward"));
     assert!(restored.lines().last().unwrap().contains("2Direct"));
@@ -7062,7 +7198,7 @@ fn search_prefills_the_last_completed_pattern_without_changing_repeat() {
     ui.paste("invalid hex");
     assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "41 "));
     type_text(&mut ui, "42");
-    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "42"));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "42 "));
     key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();

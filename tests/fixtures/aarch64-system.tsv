@@ -1,0 +1,376 @@
+# LLVM MC 23.1.6, aarch64-none-elf, +v8a. System register names use lowercase.
+# Family, stored little-endian bytes, source or encoding description, expected text or status.
+# Baseline system registers and PSTATE
+a64-system	40D01BD5	msr tpidr_el0, x0	msr tpidr_el0, x0
+a64-system	40D03BD5	mrs x0, tpidr_el0	mrs x0, tpidr_el0
+a64-system	41D01BD5	msr tpidr_el0, x1	msr tpidr_el0, x1
+a64-system	41D03BD5	mrs x1, tpidr_el0	mrs x1, tpidr_el0
+a64-system	42D01BD5	msr tpidr_el0, x2	msr tpidr_el0, x2
+a64-system	42D03BD5	mrs x2, tpidr_el0	mrs x2, tpidr_el0
+a64-system	43D01BD5	msr tpidr_el0, x3	msr tpidr_el0, x3
+a64-system	43D03BD5	mrs x3, tpidr_el0	mrs x3, tpidr_el0
+a64-system	44D01BD5	msr tpidr_el0, x4	msr tpidr_el0, x4
+a64-system	44D03BD5	mrs x4, tpidr_el0	mrs x4, tpidr_el0
+a64-system	45D01BD5	msr tpidr_el0, x5	msr tpidr_el0, x5
+a64-system	45D03BD5	mrs x5, tpidr_el0	mrs x5, tpidr_el0
+a64-system	46D01BD5	msr tpidr_el0, x6	msr tpidr_el0, x6
+a64-system	46D03BD5	mrs x6, tpidr_el0	mrs x6, tpidr_el0
+a64-system	47D01BD5	msr tpidr_el0, x7	msr tpidr_el0, x7
+a64-system	47D03BD5	mrs x7, tpidr_el0	mrs x7, tpidr_el0
+a64-system	48D01BD5	msr tpidr_el0, x8	msr tpidr_el0, x8
+a64-system	48D03BD5	mrs x8, tpidr_el0	mrs x8, tpidr_el0
+a64-system	49D01BD5	msr tpidr_el0, x9	msr tpidr_el0, x9
+a64-system	49D03BD5	mrs x9, tpidr_el0	mrs x9, tpidr_el0
+a64-system	4AD01BD5	msr tpidr_el0, x10	msr tpidr_el0, x10
+a64-system	4AD03BD5	mrs x10, tpidr_el0	mrs x10, tpidr_el0
+a64-system	4BD01BD5	msr tpidr_el0, x11	msr tpidr_el0, x11
+a64-system	4BD03BD5	mrs x11, tpidr_el0	mrs x11, tpidr_el0
+a64-system	4CD01BD5	msr tpidr_el0, x12	msr tpidr_el0, x12
+a64-system	4CD03BD5	mrs x12, tpidr_el0	mrs x12, tpidr_el0
+a64-system	4DD01BD5	msr tpidr_el0, x13	msr tpidr_el0, x13
+a64-system	4DD03BD5	mrs x13, tpidr_el0	mrs x13, tpidr_el0
+a64-system	4ED01BD5	msr tpidr_el0, x14	msr tpidr_el0, x14
+a64-system	4ED03BD5	mrs x14, tpidr_el0	mrs x14, tpidr_el0
+a64-system	4FD01BD5	msr tpidr_el0, x15	msr tpidr_el0, x15
+a64-system	4FD03BD5	mrs x15, tpidr_el0	mrs x15, tpidr_el0
+a64-system	50D01BD5	msr tpidr_el0, x16	msr tpidr_el0, x16
+a64-system	50D03BD5	mrs x16, tpidr_el0	mrs x16, tpidr_el0
+a64-system	51D01BD5	msr tpidr_el0, x17	msr tpidr_el0, x17
+a64-system	51D03BD5	mrs x17, tpidr_el0	mrs x17, tpidr_el0
+a64-system	52D01BD5	msr tpidr_el0, x18	msr tpidr_el0, x18
+a64-system	52D03BD5	mrs x18, tpidr_el0	mrs x18, tpidr_el0
+a64-system	53D01BD5	msr tpidr_el0, x19	msr tpidr_el0, x19
+a64-system	53D03BD5	mrs x19, tpidr_el0	mrs x19, tpidr_el0
+a64-system	54D01BD5	msr tpidr_el0, x20	msr tpidr_el0, x20
+a64-system	54D03BD5	mrs x20, tpidr_el0	mrs x20, tpidr_el0
+a64-system	55D01BD5	msr tpidr_el0, x21	msr tpidr_el0, x21
+a64-system	55D03BD5	mrs x21, tpidr_el0	mrs x21, tpidr_el0
+a64-system	56D01BD5	msr tpidr_el0, x22	msr tpidr_el0, x22
+a64-system	56D03BD5	mrs x22, tpidr_el0	mrs x22, tpidr_el0
+a64-system	57D01BD5	msr tpidr_el0, x23	msr tpidr_el0, x23
+a64-system	57D03BD5	mrs x23, tpidr_el0	mrs x23, tpidr_el0
+a64-system	58D01BD5	msr tpidr_el0, x24	msr tpidr_el0, x24
+a64-system	58D03BD5	mrs x24, tpidr_el0	mrs x24, tpidr_el0
+a64-system	59D01BD5	msr tpidr_el0, x25	msr tpidr_el0, x25
+a64-system	59D03BD5	mrs x25, tpidr_el0	mrs x25, tpidr_el0
+a64-system	5AD01BD5	msr tpidr_el0, x26	msr tpidr_el0, x26
+a64-system	5AD03BD5	mrs x26, tpidr_el0	mrs x26, tpidr_el0
+a64-system	5BD01BD5	msr tpidr_el0, x27	msr tpidr_el0, x27
+a64-system	5BD03BD5	mrs x27, tpidr_el0	mrs x27, tpidr_el0
+a64-system	5CD01BD5	msr tpidr_el0, x28	msr tpidr_el0, x28
+a64-system	5CD03BD5	mrs x28, tpidr_el0	mrs x28, tpidr_el0
+a64-system	5DD01BD5	msr tpidr_el0, x29	msr tpidr_el0, x29
+a64-system	5DD03BD5	mrs x29, tpidr_el0	mrs x29, tpidr_el0
+a64-system	5ED01BD5	msr tpidr_el0, x30	msr tpidr_el0, x30
+a64-system	5ED03BD5	mrs x30, tpidr_el0	mrs x30, tpidr_el0
+a64-system	5FD01BD5	msr tpidr_el0, xzr	msr tpidr_el0, xzr
+a64-system	5FD03BD5	mrs xzr, tpidr_el0	mrs xzr, tpidr_el0
+a64-system	00423BD5	mrs x0, nzcv	mrs x0, nzcv
+a64-system	00421BD5	msr nzcv, x0	msr nzcv, x0
+a64-system	1E423BD5	mrs x30, nzcv	mrs x30, nzcv
+a64-system	1E421BD5	msr nzcv, x30	msr nzcv, x30
+a64-system	1F423BD5	mrs xzr, nzcv	mrs xzr, nzcv
+a64-system	1F421BD5	msr nzcv, xzr	msr nzcv, xzr
+a64-system	01443BD5	mrs x1, fpcr	mrs x1, fpcr
+a64-system	01441BD5	msr fpcr, x1	msr fpcr, x1
+a64-system	1E443BD5	mrs x30, fpcr	mrs x30, fpcr
+a64-system	1E441BD5	msr fpcr, x30	msr fpcr, x30
+a64-system	1F443BD5	mrs xzr, fpcr	mrs xzr, fpcr
+a64-system	1F441BD5	msr fpcr, xzr	msr fpcr, xzr
+a64-system	22443BD5	mrs x2, fpsr	mrs x2, fpsr
+a64-system	22441BD5	msr fpsr, x2	msr fpsr, x2
+a64-system	3E443BD5	mrs x30, fpsr	mrs x30, fpsr
+a64-system	3E441BD5	msr fpsr, x30	msr fpsr, x30
+a64-system	3F443BD5	mrs xzr, fpsr	mrs xzr, fpsr
+a64-system	3F441BD5	msr fpsr, xzr	msr fpsr, xzr
+a64-system	23423BD5	mrs x3, daif	mrs x3, daif
+a64-system	23421BD5	msr daif, x3	msr daif, x3
+a64-system	3E423BD5	mrs x30, daif	mrs x30, daif
+a64-system	3E421BD5	msr daif, x30	msr daif, x30
+a64-system	3F423BD5	mrs xzr, daif	mrs xzr, daif
+a64-system	3F421BD5	msr daif, xzr	msr daif, xzr
+a64-system	044238D5	mrs x4, spsel	mrs x4, spsel
+a64-system	044218D5	msr spsel, x4	msr spsel, x4
+a64-system	1E4238D5	mrs x30, spsel	mrs x30, spsel
+a64-system	1E4218D5	msr spsel, x30	msr spsel, x30
+a64-system	1F4238D5	mrs xzr, spsel	mrs xzr, spsel
+a64-system	1F4218D5	msr spsel, xzr	msr spsel, xzr
+a64-system	65D03BD5	mrs x5, tpidrro_el0	mrs x5, tpidrro_el0
+a64-system	65D01BD5	msr tpidrro_el0, x5	msr tpidrro_el0, x5
+a64-system	7ED03BD5	mrs x30, tpidrro_el0	mrs x30, tpidrro_el0
+a64-system	7ED01BD5	msr tpidrro_el0, x30	msr tpidrro_el0, x30
+a64-system	7FD03BD5	mrs xzr, tpidrro_el0	mrs xzr, tpidrro_el0
+a64-system	7FD01BD5	msr tpidrro_el0, xzr	msr tpidrro_el0, xzr
+a64-system	06E03BD5	mrs x6, cntfrq_el0	mrs x6, cntfrq_el0
+a64-system	06E01BD5	msr cntfrq_el0, x6	msr cntfrq_el0, x6
+a64-system	1EE03BD5	mrs x30, cntfrq_el0	mrs x30, cntfrq_el0
+a64-system	1EE01BD5	msr cntfrq_el0, x30	msr cntfrq_el0, x30
+a64-system	1FE03BD5	mrs xzr, cntfrq_el0	mrs xzr, cntfrq_el0
+a64-system	1FE01BD5	msr cntfrq_el0, xzr	msr cntfrq_el0, xzr
+a64-system	074138D5	mrs x7, sp_el0	mrs x7, sp_el0
+a64-system	074118D5	msr sp_el0, x7	msr sp_el0, x7
+a64-system	1E4138D5	mrs x30, sp_el0	mrs x30, sp_el0
+a64-system	1E4118D5	msr sp_el0, x30	msr sp_el0, x30
+a64-system	1F4138D5	mrs xzr, sp_el0	mrs xzr, sp_el0
+a64-system	1F4118D5	msr sp_el0, xzr	msr sp_el0, xzr
+a64-system	081038D5	mrs x8, sctlr_el1	mrs x8, sctlr_el1
+a64-system	081018D5	msr sctlr_el1, x8	msr sctlr_el1, x8
+a64-system	1E1038D5	mrs x30, sctlr_el1	mrs x30, sctlr_el1
+a64-system	1E1018D5	msr sctlr_el1, x30	msr sctlr_el1, x30
+a64-system	1F1038D5	mrs xzr, sctlr_el1	mrs xzr, sctlr_el1
+a64-system	1F1018D5	msr sctlr_el1, xzr	msr sctlr_el1, xzr
+a64-system	092038D5	mrs x9, ttbr0_el1	mrs x9, ttbr0_el1
+a64-system	092018D5	msr ttbr0_el1, x9	msr ttbr0_el1, x9
+a64-system	1E2038D5	mrs x30, ttbr0_el1	mrs x30, ttbr0_el1
+a64-system	1E2018D5	msr ttbr0_el1, x30	msr ttbr0_el1, x30
+a64-system	1F2038D5	mrs xzr, ttbr0_el1	mrs xzr, ttbr0_el1
+a64-system	1F2018D5	msr ttbr0_el1, xzr	msr ttbr0_el1, xzr
+a64-system	2A2038D5	mrs x10, ttbr1_el1	mrs x10, ttbr1_el1
+a64-system	2A2018D5	msr ttbr1_el1, x10	msr ttbr1_el1, x10
+a64-system	3E2038D5	mrs x30, ttbr1_el1	mrs x30, ttbr1_el1
+a64-system	3E2018D5	msr ttbr1_el1, x30	msr ttbr1_el1, x30
+a64-system	3F2038D5	mrs xzr, ttbr1_el1	mrs xzr, ttbr1_el1
+a64-system	3F2018D5	msr ttbr1_el1, xzr	msr ttbr1_el1, xzr
+a64-system	4B2038D5	mrs x11, tcr_el1	mrs x11, tcr_el1
+a64-system	4B2018D5	msr tcr_el1, x11	msr tcr_el1, x11
+a64-system	5E2038D5	mrs x30, tcr_el1	mrs x30, tcr_el1
+a64-system	5E2018D5	msr tcr_el1, x30	msr tcr_el1, x30
+a64-system	5F2038D5	mrs xzr, tcr_el1	mrs xzr, tcr_el1
+a64-system	5F2018D5	msr tcr_el1, xzr	msr tcr_el1, xzr
+a64-system	0CC038D5	mrs x12, vbar_el1	mrs x12, vbar_el1
+a64-system	0CC018D5	msr vbar_el1, x12	msr vbar_el1, x12
+a64-system	1EC038D5	mrs x30, vbar_el1	mrs x30, vbar_el1
+a64-system	1EC018D5	msr vbar_el1, x30	msr vbar_el1, x30
+a64-system	1FC038D5	mrs xzr, vbar_el1	mrs xzr, vbar_el1
+a64-system	1FC018D5	msr vbar_el1, xzr	msr vbar_el1, xzr
+a64-system	0D5238D5	mrs x13, esr_el1	mrs x13, esr_el1
+a64-system	0D5218D5	msr esr_el1, x13	msr esr_el1, x13
+a64-system	1E5238D5	mrs x30, esr_el1	mrs x30, esr_el1
+a64-system	1E5218D5	msr esr_el1, x30	msr esr_el1, x30
+a64-system	1F5238D5	mrs xzr, esr_el1	mrs xzr, esr_el1
+a64-system	1F5218D5	msr esr_el1, xzr	msr esr_el1, xzr
+a64-system	0E6038D5	mrs x14, far_el1	mrs x14, far_el1
+a64-system	0E6018D5	msr far_el1, x14	msr far_el1, x14
+a64-system	1E6038D5	mrs x30, far_el1	mrs x30, far_el1
+a64-system	1E6018D5	msr far_el1, x30	msr far_el1, x30
+a64-system	1F6038D5	mrs xzr, far_el1	mrs xzr, far_el1
+a64-system	1F6018D5	msr far_el1, xzr	msr far_el1, xzr
+a64-system	2F4038D5	mrs x15, elr_el1	mrs x15, elr_el1
+a64-system	2F4018D5	msr elr_el1, x15	msr elr_el1, x15
+a64-system	3E4038D5	mrs x30, elr_el1	mrs x30, elr_el1
+a64-system	3E4018D5	msr elr_el1, x30	msr elr_el1, x30
+a64-system	3F4038D5	mrs xzr, elr_el1	mrs xzr, elr_el1
+a64-system	3F4018D5	msr elr_el1, xzr	msr elr_el1, xzr
+a64-system	104038D5	mrs x16, spsr_el1	mrs x16, spsr_el1
+a64-system	104018D5	msr spsr_el1, x16	msr spsr_el1, x16
+a64-system	1E4038D5	mrs x30, spsr_el1	mrs x30, spsr_el1
+a64-system	1E4018D5	msr spsr_el1, x30	msr spsr_el1, x30
+a64-system	1F4038D5	mrs xzr, spsr_el1	mrs xzr, spsr_el1
+a64-system	1F4018D5	msr spsr_el1, xzr	msr spsr_el1, xzr
+a64-system	5F4238D5	mrs xzr, currentel	mrs xzr, currentel
+a64-system	5E4238D5	mrs x30, currentel	mrs x30, currentel
+a64-system	3FE03BD5	mrs xzr, cntpct_el0	mrs xzr, cntpct_el0
+a64-system	3EE03BD5	mrs x30, cntpct_el0	mrs x30, cntpct_el0
+a64-system	5FE03BD5	mrs xzr, cntvct_el0	mrs xzr, cntvct_el0
+a64-system	5EE03BD5	mrs x30, cntvct_el0	mrs x30, cntvct_el0
+a64-system	3F003BD5	mrs xzr, ctr_el0	mrs xzr, ctr_el0
+a64-system	3E003BD5	mrs x30, ctr_el0	mrs x30, ctr_el0
+a64-system	FF003BD5	mrs xzr, dczid_el0	mrs xzr, dczid_el0
+a64-system	FE003BD5	mrs x30, dczid_el0	mrs x30, dczid_el0
+a64-system	1F0038D5	mrs xzr, midr_el1	mrs xzr, midr_el1
+a64-system	1E0038D5	mrs x30, midr_el1	mrs x30, midr_el1
+a64-system	FFFF17D5	msr s2_7_c15_c15_7, xzr	msr s2_7_c15_c15_7, xzr
+a64-system	FEFF17D5	msr s2_7_c15_c15_7, x30	msr s2_7_c15_c15_7, x30
+a64-system	FFFF1ED5	msr s3_6_c15_c15_7, xzr	msr s3_6_c15_c15_7, xzr
+a64-system	FEFF1ED5	msr s3_6_c15_c15_7, x30	msr s3_6_c15_c15_7, x30
+a64-system	1F0018D5	msr s3_0_c0_c0_0, xzr	msr s3_0_c0_c0_0, xzr
+a64-system	1E0018D5	msr s3_0_c0_c0_0, x30	msr s3_0_c0_c0_0, x30
+a64-system	3F001BD5	msr s3_3_c0_c0_1, xzr	msr s3_3_c0_c0_1, xzr
+a64-system	3E001BD5	msr s3_3_c0_c0_1, x30	msr s3_3_c0_c0_1, x30
+a64-system	5FE01BD5	msr s3_3_c14_c0_2, xzr	msr s3_3_c14_c0_2, xzr
+a64-system	5EE01BD5	msr s3_3_c14_c0_2, x30	msr s3_3_c14_c0_2, x30
+a64-system	5F4218D5	msr s3_0_c4_c2_2, xzr	msr s3_0_c4_c2_2, xzr
+a64-system	5E4218D5	msr s3_0_c4_c2_2, x30	msr s3_0_c4_c2_2, x30
+a64-system	DF4003D5	msr daifset, #0	msr daifset, #0
+a64-system	DF4103D5	msr daifset, #1	msr daifset, #1
+a64-system	DF4203D5	msr daifset, #2	msr daifset, #2
+a64-system	DF4303D5	msr daifset, #3	msr daifset, #3
+a64-system	DF4403D5	msr daifset, #4	msr daifset, #4
+a64-system	DF4503D5	msr daifset, #5	msr daifset, #5
+a64-system	DF4603D5	msr daifset, #6	msr daifset, #6
+a64-system	DF4703D5	msr daifset, #7	msr daifset, #7
+a64-system	DF4803D5	msr daifset, #8	msr daifset, #8
+a64-system	DF4903D5	msr daifset, #9	msr daifset, #9
+a64-system	DF4A03D5	msr daifset, #10	msr daifset, #10
+a64-system	DF4B03D5	msr daifset, #11	msr daifset, #11
+a64-system	DF4C03D5	msr daifset, #12	msr daifset, #12
+a64-system	DF4D03D5	msr daifset, #13	msr daifset, #13
+a64-system	DF4E03D5	msr daifset, #14	msr daifset, #14
+a64-system	DF4F03D5	msr daifset, #15	msr daifset, #15
+a64-system	FF4003D5	msr daifclr, #0	msr daifclr, #0
+a64-system	FF4103D5	msr daifclr, #1	msr daifclr, #1
+a64-system	FF4203D5	msr daifclr, #2	msr daifclr, #2
+a64-system	FF4303D5	msr daifclr, #3	msr daifclr, #3
+a64-system	FF4403D5	msr daifclr, #4	msr daifclr, #4
+a64-system	FF4503D5	msr daifclr, #5	msr daifclr, #5
+a64-system	FF4603D5	msr daifclr, #6	msr daifclr, #6
+a64-system	FF4703D5	msr daifclr, #7	msr daifclr, #7
+a64-system	FF4803D5	msr daifclr, #8	msr daifclr, #8
+a64-system	FF4903D5	msr daifclr, #9	msr daifclr, #9
+a64-system	FF4A03D5	msr daifclr, #10	msr daifclr, #10
+a64-system	FF4B03D5	msr daifclr, #11	msr daifclr, #11
+a64-system	FF4C03D5	msr daifclr, #12	msr daifclr, #12
+a64-system	FF4D03D5	msr daifclr, #13	msr daifclr, #13
+a64-system	FF4E03D5	msr daifclr, #14	msr daifclr, #14
+a64-system	FF4F03D5	msr daifclr, #15	msr daifclr, #15
+a64-system	BF4000D5	msr spsel, #0	msr spsel, #0
+a64-system	BF4100D5	msr spsel, #1	msr spsel, #1
+a64-system	BF4200D5	msr spsel, #2	msr spsel, #2
+a64-system	BF4300D5	msr spsel, #3	msr spsel, #3
+a64-system	BF4400D5	msr spsel, #4	msr spsel, #4
+a64-system	BF4500D5	msr spsel, #5	msr spsel, #5
+a64-system	BF4600D5	msr spsel, #6	msr spsel, #6
+a64-system	BF4700D5	msr spsel, #7	msr spsel, #7
+a64-system	BF4800D5	msr spsel, #8	msr spsel, #8
+a64-system	BF4900D5	msr spsel, #9	msr spsel, #9
+a64-system	BF4A00D5	msr spsel, #10	msr spsel, #10
+a64-system	BF4B00D5	msr spsel, #11	msr spsel, #11
+a64-system	BF4C00D5	msr spsel, #12	msr spsel, #12
+a64-system	BF4D00D5	msr spsel, #13	msr spsel, #13
+a64-system	BF4E00D5	msr spsel, #14	msr spsel, #14
+a64-system	BF4F00D5	msr spsel, #15	msr spsel, #15
+# Optional FEAT_RPRFM and neighboring PRFM and system encodings
+a64-system	D84BA0F8	rprfm pldkeep, x0, [x30]	rprfm pldkeep, x0, [x30]
+a64-system	F84BBFF8	rprfm pldkeep, xzr, [sp]	rprfm pldkeep, xzr, [sp]
+a64-system	D94BA0F8	rprfm pstkeep, x0, [x30]	rprfm pstkeep, x0, [x30]
+a64-system	F94BBFF8	rprfm pstkeep, xzr, [sp]	rprfm pstkeep, xzr, [sp]
+a64-system	DA4BA0F8	rprfm #2, x0, [x30]	rprfm #2, x0, [x30]
+a64-system	FA4BBFF8	rprfm #2, xzr, [sp]	rprfm #2, xzr, [sp]
+a64-system	DB4BA0F8	rprfm #3, x0, [x30]	rprfm #3, x0, [x30]
+a64-system	FB4BBFF8	rprfm #3, xzr, [sp]	rprfm #3, xzr, [sp]
+a64-system	DC4BA0F8	rprfm pldstrm, x0, [x30]	rprfm pldstrm, x0, [x30]
+a64-system	FC4BBFF8	rprfm pldstrm, xzr, [sp]	rprfm pldstrm, xzr, [sp]
+a64-system	DD4BA0F8	rprfm pststrm, x0, [x30]	rprfm pststrm, x0, [x30]
+a64-system	FD4BBFF8	rprfm pststrm, xzr, [sp]	rprfm pststrm, xzr, [sp]
+a64-system	DE4BA0F8	rprfm #6, x0, [x30]	rprfm #6, x0, [x30]
+a64-system	FE4BBFF8	rprfm #6, xzr, [sp]	rprfm #6, xzr, [sp]
+a64-system	DF4BA0F8	rprfm #7, x0, [x30]	rprfm #7, x0, [x30]
+a64-system	FF4BBFF8	rprfm #7, xzr, [sp]	rprfm #7, xzr, [sp]
+a64-system	D85BA0F8	rprfm #8, x0, [x30]	rprfm #8, x0, [x30]
+a64-system	F85BBFF8	rprfm #8, xzr, [sp]	rprfm #8, xzr, [sp]
+a64-system	D95BA0F8	rprfm #9, x0, [x30]	rprfm #9, x0, [x30]
+a64-system	F95BBFF8	rprfm #9, xzr, [sp]	rprfm #9, xzr, [sp]
+a64-system	DA5BA0F8	rprfm #10, x0, [x30]	rprfm #10, x0, [x30]
+a64-system	FA5BBFF8	rprfm #10, xzr, [sp]	rprfm #10, xzr, [sp]
+a64-system	DB5BA0F8	rprfm #11, x0, [x30]	rprfm #11, x0, [x30]
+a64-system	FB5BBFF8	rprfm #11, xzr, [sp]	rprfm #11, xzr, [sp]
+a64-system	DC5BA0F8	rprfm #12, x0, [x30]	rprfm #12, x0, [x30]
+a64-system	FC5BBFF8	rprfm #12, xzr, [sp]	rprfm #12, xzr, [sp]
+a64-system	DD5BA0F8	rprfm #13, x0, [x30]	rprfm #13, x0, [x30]
+a64-system	FD5BBFF8	rprfm #13, xzr, [sp]	rprfm #13, xzr, [sp]
+a64-system	DE5BA0F8	rprfm #14, x0, [x30]	rprfm #14, x0, [x30]
+a64-system	FE5BBFF8	rprfm #14, xzr, [sp]	rprfm #14, xzr, [sp]
+a64-system	DF5BA0F8	rprfm #15, x0, [x30]	rprfm #15, x0, [x30]
+a64-system	FF5BBFF8	rprfm #15, xzr, [sp]	rprfm #15, xzr, [sp]
+a64-system	D86BA0F8	rprfm #16, x0, [x30]	rprfm #16, x0, [x30]
+a64-system	F86BBFF8	rprfm #16, xzr, [sp]	rprfm #16, xzr, [sp]
+a64-system	D96BA0F8	rprfm #17, x0, [x30]	rprfm #17, x0, [x30]
+a64-system	F96BBFF8	rprfm #17, xzr, [sp]	rprfm #17, xzr, [sp]
+a64-system	DA6BA0F8	rprfm #18, x0, [x30]	rprfm #18, x0, [x30]
+a64-system	FA6BBFF8	rprfm #18, xzr, [sp]	rprfm #18, xzr, [sp]
+a64-system	DB6BA0F8	rprfm #19, x0, [x30]	rprfm #19, x0, [x30]
+a64-system	FB6BBFF8	rprfm #19, xzr, [sp]	rprfm #19, xzr, [sp]
+a64-system	DC6BA0F8	rprfm #20, x0, [x30]	rprfm #20, x0, [x30]
+a64-system	FC6BBFF8	rprfm #20, xzr, [sp]	rprfm #20, xzr, [sp]
+a64-system	DD6BA0F8	rprfm #21, x0, [x30]	rprfm #21, x0, [x30]
+a64-system	FD6BBFF8	rprfm #21, xzr, [sp]	rprfm #21, xzr, [sp]
+a64-system	DE6BA0F8	rprfm #22, x0, [x30]	rprfm #22, x0, [x30]
+a64-system	FE6BBFF8	rprfm #22, xzr, [sp]	rprfm #22, xzr, [sp]
+a64-system	DF6BA0F8	rprfm #23, x0, [x30]	rprfm #23, x0, [x30]
+a64-system	FF6BBFF8	rprfm #23, xzr, [sp]	rprfm #23, xzr, [sp]
+a64-system	D87BA0F8	rprfm #24, x0, [x30]	rprfm #24, x0, [x30]
+a64-system	F87BBFF8	rprfm #24, xzr, [sp]	rprfm #24, xzr, [sp]
+a64-system	D97BA0F8	rprfm #25, x0, [x30]	rprfm #25, x0, [x30]
+a64-system	F97BBFF8	rprfm #25, xzr, [sp]	rprfm #25, xzr, [sp]
+a64-system	DA7BA0F8	rprfm #26, x0, [x30]	rprfm #26, x0, [x30]
+a64-system	FA7BBFF8	rprfm #26, xzr, [sp]	rprfm #26, xzr, [sp]
+a64-system	DB7BA0F8	rprfm #27, x0, [x30]	rprfm #27, x0, [x30]
+a64-system	FB7BBFF8	rprfm #27, xzr, [sp]	rprfm #27, xzr, [sp]
+a64-system	DC7BA0F8	rprfm #28, x0, [x30]	rprfm #28, x0, [x30]
+a64-system	FC7BBFF8	rprfm #28, xzr, [sp]	rprfm #28, xzr, [sp]
+a64-system	DD7BA0F8	rprfm #29, x0, [x30]	rprfm #29, x0, [x30]
+a64-system	FD7BBFF8	rprfm #29, xzr, [sp]	rprfm #29, xzr, [sp]
+a64-system	DE7BA0F8	rprfm #30, x0, [x30]	rprfm #30, x0, [x30]
+a64-system	FE7BBFF8	rprfm #30, xzr, [sp]	rprfm #30, xzr, [sp]
+a64-system	DF7BA0F8	rprfm #31, x0, [x30]	rprfm #31, x0, [x30]
+a64-system	FF7BBFF8	rprfm #31, xzr, [sp]	rprfm #31, xzr, [sp]
+a64-system	D8CBA0F8	rprfm #32, x0, [x30]	rprfm #32, x0, [x30]
+a64-system	F8CBBFF8	rprfm #32, xzr, [sp]	rprfm #32, xzr, [sp]
+a64-system	D9CBA0F8	rprfm #33, x0, [x30]	rprfm #33, x0, [x30]
+a64-system	F9CBBFF8	rprfm #33, xzr, [sp]	rprfm #33, xzr, [sp]
+a64-system	DACBA0F8	rprfm #34, x0, [x30]	rprfm #34, x0, [x30]
+a64-system	FACBBFF8	rprfm #34, xzr, [sp]	rprfm #34, xzr, [sp]
+a64-system	DBCBA0F8	rprfm #35, x0, [x30]	rprfm #35, x0, [x30]
+a64-system	FBCBBFF8	rprfm #35, xzr, [sp]	rprfm #35, xzr, [sp]
+a64-system	DCCBA0F8	rprfm #36, x0, [x30]	rprfm #36, x0, [x30]
+a64-system	FCCBBFF8	rprfm #36, xzr, [sp]	rprfm #36, xzr, [sp]
+a64-system	DDCBA0F8	rprfm #37, x0, [x30]	rprfm #37, x0, [x30]
+a64-system	FDCBBFF8	rprfm #37, xzr, [sp]	rprfm #37, xzr, [sp]
+a64-system	DECBA0F8	rprfm #38, x0, [x30]	rprfm #38, x0, [x30]
+a64-system	FECBBFF8	rprfm #38, xzr, [sp]	rprfm #38, xzr, [sp]
+a64-system	DFCBA0F8	rprfm #39, x0, [x30]	rprfm #39, x0, [x30]
+a64-system	FFCBBFF8	rprfm #39, xzr, [sp]	rprfm #39, xzr, [sp]
+a64-system	D8DBA0F8	rprfm #40, x0, [x30]	rprfm #40, x0, [x30]
+a64-system	F8DBBFF8	rprfm #40, xzr, [sp]	rprfm #40, xzr, [sp]
+a64-system	D9DBA0F8	rprfm #41, x0, [x30]	rprfm #41, x0, [x30]
+a64-system	F9DBBFF8	rprfm #41, xzr, [sp]	rprfm #41, xzr, [sp]
+a64-system	DADBA0F8	rprfm #42, x0, [x30]	rprfm #42, x0, [x30]
+a64-system	FADBBFF8	rprfm #42, xzr, [sp]	rprfm #42, xzr, [sp]
+a64-system	DBDBA0F8	rprfm #43, x0, [x30]	rprfm #43, x0, [x30]
+a64-system	FBDBBFF8	rprfm #43, xzr, [sp]	rprfm #43, xzr, [sp]
+a64-system	DCDBA0F8	rprfm #44, x0, [x30]	rprfm #44, x0, [x30]
+a64-system	FCDBBFF8	rprfm #44, xzr, [sp]	rprfm #44, xzr, [sp]
+a64-system	DDDBA0F8	rprfm #45, x0, [x30]	rprfm #45, x0, [x30]
+a64-system	FDDBBFF8	rprfm #45, xzr, [sp]	rprfm #45, xzr, [sp]
+a64-system	DEDBA0F8	rprfm #46, x0, [x30]	rprfm #46, x0, [x30]
+a64-system	FEDBBFF8	rprfm #46, xzr, [sp]	rprfm #46, xzr, [sp]
+a64-system	DFDBA0F8	rprfm #47, x0, [x30]	rprfm #47, x0, [x30]
+a64-system	FFDBBFF8	rprfm #47, xzr, [sp]	rprfm #47, xzr, [sp]
+a64-system	D8EBA0F8	rprfm #48, x0, [x30]	rprfm #48, x0, [x30]
+a64-system	F8EBBFF8	rprfm #48, xzr, [sp]	rprfm #48, xzr, [sp]
+a64-system	D9EBA0F8	rprfm #49, x0, [x30]	rprfm #49, x0, [x30]
+a64-system	F9EBBFF8	rprfm #49, xzr, [sp]	rprfm #49, xzr, [sp]
+a64-system	DAEBA0F8	rprfm #50, x0, [x30]	rprfm #50, x0, [x30]
+a64-system	FAEBBFF8	rprfm #50, xzr, [sp]	rprfm #50, xzr, [sp]
+a64-system	DBEBA0F8	rprfm #51, x0, [x30]	rprfm #51, x0, [x30]
+a64-system	FBEBBFF8	rprfm #51, xzr, [sp]	rprfm #51, xzr, [sp]
+a64-system	DCEBA0F8	rprfm #52, x0, [x30]	rprfm #52, x0, [x30]
+a64-system	FCEBBFF8	rprfm #52, xzr, [sp]	rprfm #52, xzr, [sp]
+a64-system	DDEBA0F8	rprfm #53, x0, [x30]	rprfm #53, x0, [x30]
+a64-system	FDEBBFF8	rprfm #53, xzr, [sp]	rprfm #53, xzr, [sp]
+a64-system	DEEBA0F8	rprfm #54, x0, [x30]	rprfm #54, x0, [x30]
+a64-system	FEEBBFF8	rprfm #54, xzr, [sp]	rprfm #54, xzr, [sp]
+a64-system	DFEBA0F8	rprfm #55, x0, [x30]	rprfm #55, x0, [x30]
+a64-system	FFEBBFF8	rprfm #55, xzr, [sp]	rprfm #55, xzr, [sp]
+a64-system	D8FBA0F8	rprfm #56, x0, [x30]	rprfm #56, x0, [x30]
+a64-system	F8FBBFF8	rprfm #56, xzr, [sp]	rprfm #56, xzr, [sp]
+a64-system	D9FBA0F8	rprfm #57, x0, [x30]	rprfm #57, x0, [x30]
+a64-system	F9FBBFF8	rprfm #57, xzr, [sp]	rprfm #57, xzr, [sp]
+a64-system	DAFBA0F8	rprfm #58, x0, [x30]	rprfm #58, x0, [x30]
+a64-system	FAFBBFF8	rprfm #58, xzr, [sp]	rprfm #58, xzr, [sp]
+a64-system	DBFBA0F8	rprfm #59, x0, [x30]	rprfm #59, x0, [x30]
+a64-system	FBFBBFF8	rprfm #59, xzr, [sp]	rprfm #59, xzr, [sp]
+a64-system	DCFBA0F8	rprfm #60, x0, [x30]	rprfm #60, x0, [x30]
+a64-system	FCFBBFF8	rprfm #60, xzr, [sp]	rprfm #60, xzr, [sp]
+a64-system	DDFBA0F8	rprfm #61, x0, [x30]	rprfm #61, x0, [x30]
+a64-system	FDFBBFF8	rprfm #61, xzr, [sp]	rprfm #61, xzr, [sp]
+a64-system	DEFBA0F8	rprfm #62, x0, [x30]	rprfm #62, x0, [x30]
+a64-system	FEFBBFF8	rprfm #62, xzr, [sp]	rprfm #62, xzr, [sp]
+a64-system	DFFBA0F8	rprfm #63, x0, [x30]	rprfm #63, x0, [x30]
+a64-system	FFFBBFF8	rprfm #63, xzr, [sp]	rprfm #63, xzr, [sp]
+a64-system	E07BBEF8	prfm pldl1keep, [sp, x30, lsl #3]	prfm pldl1keep, [sp, x30, lsl #3]
+a64-system	E0DBBEF8	prfm pldl1keep, [sp, w30, sxtw #3]	prfm pldl1keep, [sp, w30, sxtw #3]
+a64-system	F57BBFF8	prfm pstl3strm, [sp, xzr, lsl #3]	prfm pstl3strm, [sp, xzr, lsl #3]
+a64-system	FEFF0FD5	sys #7, c15, c15, #7, x30	sys #0x7, c15, c15, #0x7, x30
+a64-system	FFFF2FD5	sysl xzr, #7, c15, c15, #7	sysl xzr, #0x7, c15, c15, #0x7
+a64-system	FF2F03D5	hint #127	hint #0x7f

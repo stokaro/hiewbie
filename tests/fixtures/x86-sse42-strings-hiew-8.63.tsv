@@ -1,0 +1,339 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# LLVM MC 23.1.6 .code32/.code64 with +avx,+sse4.2. Each file has at most eight sequences in 24-byte NOP-padded slots.
+16	legacy	0000	pcmpestrm xmm2,xmm3,0	660F3A60D300	660F3A60D300	pcmpestrm    xmm2,xmm3,0
+32	legacy	0000	pcmpestrm xmm2,xmm3,0	660F3A60D300	660F3A60D300	pcmpestrm    xmm2,xmm3,0
+64	legacy	0000	pcmpestrm xmm2,xmm3,0	660F3A60D300	660F3A60D300	pcmpestrm    xmm2,xmm3,0
+16	legacy	0018	pcmpestrm xmm2,xmm6,255	660F3A60D6FF	660F3A60D6FF	pcmpestrm    xmm2,xmm6,-1 ;' '
+32	legacy	0018	pcmpestrm xmm2,xmm6,255	660F3A60D6FF	660F3A60D6FF	pcmpestrm    xmm2,xmm6,-1 ;' '
+64	legacy	0018	pcmpestrm xmm2,xmm6,255	660F3A60D6FF	660F3A60D6FF	pcmpestrm    xmm2,xmm6,-1 ;' '
+16	legacy	0030	pcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6054B3E009	660F3A6054B3E0	pcmpestrm    xmm2,[si][-04D],0E0 ;'α'
+32	legacy	0030	pcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6054B3E009	660F3A6054B3E009	pcmpestrm    xmm2,[ebx][esi]*4[-020],9
+64	legacy	0030	pcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6054B3E009	660F3A6054B3E009	pcmpestrm    xmm2,[rbx][rsi]*4[-020],9
+16	legacy	0048	pcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6054B3E080	660F3A6054B3E0	pcmpestrm    xmm2,[si][-04D],0E0 ;'α'
+32	legacy	0048	pcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6054B3E080	660F3A6054B3E080	pcmpestrm    xmm2,[ebx][esi]*4[-020],080 ;'Ç'
+64	legacy	0048	pcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6054B3E080	660F3A6054B3E080	pcmpestrm    xmm2,[rbx][rsi]*4[-020],080 ;'Ç'
+16	legacy	0060	pcmpestri xmm2,xmm3,0	660F3A61D300	660F3A61D300	pcmpestri    xmm2,xmm3,0
+32	legacy	0060	pcmpestri xmm2,xmm3,0	660F3A61D300	660F3A61D300	pcmpestri    xmm2,xmm3,0
+64	legacy	0060	pcmpestri xmm2,xmm3,0	660F3A61D300	660F3A61D300	pcmpestri    xmm2,xmm3,0
+16	legacy	0078	pcmpestri xmm2,xmm6,255	660F3A61D6FF	660F3A61D6FF	pcmpestri    xmm2,xmm6,-1 ;' '
+32	legacy	0078	pcmpestri xmm2,xmm6,255	660F3A61D6FF	660F3A61D6FF	pcmpestri    xmm2,xmm6,-1 ;' '
+64	legacy	0078	pcmpestri xmm2,xmm6,255	660F3A61D6FF	660F3A61D6FF	pcmpestri    xmm2,xmm6,-1 ;' '
+16	legacy	0090	pcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6154B3E009	660F3A6154B3E0	pcmpestri    xmm2,[si][-04D],0E0 ;'α'
+32	legacy	0090	pcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6154B3E009	660F3A6154B3E009	pcmpestri    xmm2,[ebx][esi]*4[-020],9
+64	legacy	0090	pcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6154B3E009	660F3A6154B3E009	pcmpestri    xmm2,[rbx][rsi]*4[-020],9
+16	legacy	00A8	pcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6154B3E080	660F3A6154B3E0	pcmpestri    xmm2,[si][-04D],0E0 ;'α'
+32	legacy	00A8	pcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6154B3E080	660F3A6154B3E080	pcmpestri    xmm2,[ebx][esi]*4[-020],080 ;'Ç'
+64	legacy	00A8	pcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6154B3E080	660F3A6154B3E080	pcmpestri    xmm2,[rbx][rsi]*4[-020],080 ;'Ç'
+16	legacy	0000	pcmpistrm xmm2,xmm3,0	660F3A62D300	660F3A62D300	pcmpistrm    xmm2,xmm3,0
+32	legacy	0000	pcmpistrm xmm2,xmm3,0	660F3A62D300	660F3A62D300	pcmpistrm    xmm2,xmm3,0
+64	legacy	0000	pcmpistrm xmm2,xmm3,0	660F3A62D300	660F3A62D300	pcmpistrm    xmm2,xmm3,0
+16	legacy	0018	pcmpistrm xmm2,xmm6,255	660F3A62D6FF	660F3A62D6FF	pcmpistrm    xmm2,xmm6,-1 ;' '
+32	legacy	0018	pcmpistrm xmm2,xmm6,255	660F3A62D6FF	660F3A62D6FF	pcmpistrm    xmm2,xmm6,-1 ;' '
+64	legacy	0018	pcmpistrm xmm2,xmm6,255	660F3A62D6FF	660F3A62D6FF	pcmpistrm    xmm2,xmm6,-1 ;' '
+16	legacy	0030	pcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6254B3E009	660F3A6254B3E0	pcmpistrm    xmm2,[si][-04D],0E0 ;'α'
+32	legacy	0030	pcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6254B3E009	660F3A6254B3E009	pcmpistrm    xmm2,[ebx][esi]*4[-020],9
+64	legacy	0030	pcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6254B3E009	660F3A6254B3E009	pcmpistrm    xmm2,[rbx][rsi]*4[-020],9
+16	legacy	0048	pcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6254B3E080	660F3A6254B3E0	pcmpistrm    xmm2,[si][-04D],0E0 ;'α'
+32	legacy	0048	pcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6254B3E080	660F3A6254B3E080	pcmpistrm    xmm2,[ebx][esi]*4[-020],080 ;'Ç'
+64	legacy	0048	pcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6254B3E080	660F3A6254B3E080	pcmpistrm    xmm2,[rbx][rsi]*4[-020],080 ;'Ç'
+16	legacy	0060	pcmpistri xmm2,xmm3,0	660F3A63D300	660F3A63D300	pcmpistri    xmm2,xmm3,0
+32	legacy	0060	pcmpistri xmm2,xmm3,0	660F3A63D300	660F3A63D300	pcmpistri    xmm2,xmm3,0
+64	legacy	0060	pcmpistri xmm2,xmm3,0	660F3A63D300	660F3A63D300	pcmpistri    xmm2,xmm3,0
+16	legacy	0078	pcmpistri xmm2,xmm6,255	660F3A63D6FF	660F3A63D6FF	pcmpistri    xmm2,xmm6,-1 ;' '
+32	legacy	0078	pcmpistri xmm2,xmm6,255	660F3A63D6FF	660F3A63D6FF	pcmpistri    xmm2,xmm6,-1 ;' '
+64	legacy	0078	pcmpistri xmm2,xmm6,255	660F3A63D6FF	660F3A63D6FF	pcmpistri    xmm2,xmm6,-1 ;' '
+16	legacy	0090	pcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6354B3E009	660F3A6354B3E0	pcmpistri    xmm2,[si][-04D],0E0 ;'α'
+32	legacy	0090	pcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6354B3E009	660F3A6354B3E009	pcmpistri    xmm2,[ebx][esi]*4[-020],9
+64	legacy	0090	pcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],9	660F3A6354B3E009	660F3A6354B3E009	pcmpistri    xmm2,[rbx][rsi]*4[-020],9
+16	legacy	00A8	pcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6354B3E080	660F3A6354B3E0	pcmpistri    xmm2,[si][-04D],0E0 ;'α'
+32	legacy	00A8	pcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6354B3E080	660F3A6354B3E080	pcmpistri    xmm2,[ebx][esi]*4[-020],080 ;'Ç'
+64	legacy	00A8	pcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],128	660F3A6354B3E080	660F3A6354B3E080	pcmpistri    xmm2,[rbx][rsi]*4[-020],080 ;'Ç'
+16	legal	0000	vpcmpestrm xmm2,xmm3,0	C4E37960D300	C4	#UD(mod)
+32	legal	0000	vpcmpestrm xmm2,xmm3,0	C4E37960D300	C4E37960D300	vpcmpestrm   xmm2,xmm3,0
+64	legal	0000	vpcmpestrm xmm2,xmm3,0	C4E37960D300	C4E37960D300	vpcmpestrm   xmm2,xmm3,0
+16	legal	0018	vpcmpestrm xmm2,xmm6,255	C4E37960D6FF	C4	#UD(mod)
+32	legal	0018	vpcmpestrm xmm2,xmm6,255	C4E37960D6FF	C4E37960D6FF	vpcmpestrm   xmm2,xmm6,-1 ;' '
+64	legal	0018	vpcmpestrm xmm2,xmm6,255	C4E37960D6FF	C4E37960D6FF	vpcmpestrm   xmm2,xmm6,-1 ;' '
+16	legal	0030	vpcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796054B3E009	C4	#UD(mod)
+32	legal	0030	vpcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796054B3E009	C4E3796054B3E009	vpcmpestrm   xmm2,[ebx][esi]*4[-020],9
+64	legal	0030	vpcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796054B3E009	C4E3796054B3E009	vpcmpestrm   xmm2,[rbx][rsi]*4[-020],9
+16	legal	0048	vpcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796054B3E080	C4	#UD(mod)
+32	legal	0048	vpcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796054B3E080	C4E3796054B3E080	vpcmpestrm   xmm2,[ebx][esi]*4[-020],080 ;'Ç'
+64	legal	0048	vpcmpestrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796054B3E080	C4E3796054B3E080	vpcmpestrm   xmm2,[rbx][rsi]*4[-020],080 ;'Ç'
+16	legal	0060	vpcmpestri xmm2,xmm3,0	C4E37961D300	C4	#UD(mod)
+32	legal	0060	vpcmpestri xmm2,xmm3,0	C4E37961D300	C4E37961D300	vpcmpestri   xmm2,xmm3,0
+64	legal	0060	vpcmpestri xmm2,xmm3,0	C4E37961D300	C4E37961D300	vpcmpestri   xmm2,xmm3,0
+16	legal	0078	vpcmpestri xmm2,xmm6,255	C4E37961D6FF	C4	#UD(mod)
+32	legal	0078	vpcmpestri xmm2,xmm6,255	C4E37961D6FF	C4E37961D6FF	vpcmpestri   xmm2,xmm6,-1 ;' '
+64	legal	0078	vpcmpestri xmm2,xmm6,255	C4E37961D6FF	C4E37961D6FF	vpcmpestri   xmm2,xmm6,-1 ;' '
+16	legal	0090	vpcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796154B3E009	C4	#UD(mod)
+32	legal	0090	vpcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796154B3E009	C4E3796154B3E009	vpcmpestri   xmm2,[ebx][esi]*4[-020],9
+64	legal	0090	vpcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796154B3E009	C4E3796154B3E009	vpcmpestri   xmm2,[rbx][rsi]*4[-020],9
+16	legal	00A8	vpcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796154B3E080	C4	#UD(mod)
+32	legal	00A8	vpcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796154B3E080	C4E3796154B3E080	vpcmpestri   xmm2,[ebx][esi]*4[-020],080 ;'Ç'
+64	legal	00A8	vpcmpestri xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796154B3E080	C4E3796154B3E080	vpcmpestri   xmm2,[rbx][rsi]*4[-020],080 ;'Ç'
+16	legal	0000	vpcmpistrm xmm2,xmm3,0	C4E37962D300	C4	#UD(mod)
+32	legal	0000	vpcmpistrm xmm2,xmm3,0	C4E37962D300	C4E37962D300	vpcmpistrm   xmm2,xmm3,0
+64	legal	0000	vpcmpistrm xmm2,xmm3,0	C4E37962D300	C4E37962D300	vpcmpistrm   xmm2,xmm3,0
+16	legal	0018	vpcmpistrm xmm2,xmm6,255	C4E37962D6FF	C4	#UD(mod)
+32	legal	0018	vpcmpistrm xmm2,xmm6,255	C4E37962D6FF	C4E37962D6FF	vpcmpistrm   xmm2,xmm6,-1 ;' '
+64	legal	0018	vpcmpistrm xmm2,xmm6,255	C4E37962D6FF	C4E37962D6FF	vpcmpistrm   xmm2,xmm6,-1 ;' '
+16	legal	0030	vpcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796254B3E009	C4	#UD(mod)
+32	legal	0030	vpcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796254B3E009	C4E3796254B3E009	vpcmpistrm   xmm2,[ebx][esi]*4[-020],9
+64	legal	0030	vpcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796254B3E009	C4E3796254B3E009	vpcmpistrm   xmm2,[rbx][rsi]*4[-020],9
+16	legal	0048	vpcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796254B3E080	C4	#UD(mod)
+32	legal	0048	vpcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796254B3E080	C4E3796254B3E080	vpcmpistrm   xmm2,[ebx][esi]*4[-020],080 ;'Ç'
+64	legal	0048	vpcmpistrm xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796254B3E080	C4E3796254B3E080	vpcmpistrm   xmm2,[rbx][rsi]*4[-020],080 ;'Ç'
+16	legal	0060	vpcmpistri xmm2,xmm3,0	C4E37963D300	C4	#UD(mod)
+32	legal	0060	vpcmpistri xmm2,xmm3,0	C4E37963D300	C4E37963D300	vpcmpistri   xmm2,xmm3,0
+64	legal	0060	vpcmpistri xmm2,xmm3,0	C4E37963D300	C4E37963D300	vpcmpistri   xmm2,xmm3,0
+16	legal	0078	vpcmpistri xmm2,xmm6,255	C4E37963D6FF	C4	#UD(mod)
+32	legal	0078	vpcmpistri xmm2,xmm6,255	C4E37963D6FF	C4E37963D6FF	vpcmpistri   xmm2,xmm6,-1 ;' '
+64	legal	0078	vpcmpistri xmm2,xmm6,255	C4E37963D6FF	C4E37963D6FF	vpcmpistri   xmm2,xmm6,-1 ;' '
+16	legal	0090	vpcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796354B3E009	C4	#UD(mod)
+32	legal	0090	vpcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796354B3E009	C4E3796354B3E009	vpcmpistri   xmm2,[ebx][esi]*4[-020],9
+64	legal	0090	vpcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],9	C4E3796354B3E009	C4E3796354B3E009	vpcmpistri   xmm2,[rbx][rsi]*4[-020],9
+16	legal	00A8	vpcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796354B3E080	C4	#UD(mod)
+32	legal	00A8	vpcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796354B3E080	C4E3796354B3E080	vpcmpistri   xmm2,[ebx][esi]*4[-020],080 ;'Ç'
+64	legal	00A8	vpcmpistri xmm2,xmmword ptr [ebx + esi*4 - 32],128	C4E3796354B3E080	C4E3796354B3E080	vpcmpistri   xmm2,[rbx][rsi]*4[-020],080 ;'Ç'
+16	long	0000	pcmpestrm xmm9,xmmword ptr [rip - 32],246	66440F3A600DE0FFFFFFF6	6644	inc          esp
+32	long	0000	pcmpestrm xmm9,xmmword ptr [rip - 32],246	66440F3A600DE0FFFFFFF6	6644	inc          sp
+64	long	0000	pcmpestrm xmm9,xmmword ptr [rip - 32],246	66440F3A600DE0FFFFFFF6	66440F3A600DE0FFFFFFF6	pcmpestrm    xmm9,[-000000015],0F6 ;'÷'
+16	long	0018	pcmpestri xmm9,xmmword ptr [rip + 32],246	66440F3A610D20000000F6	6644	inc          esp
+32	long	0018	pcmpestri xmm9,xmmword ptr [rip + 32],246	66440F3A610D20000000F6	6644	inc          sp
+64	long	0018	pcmpestri xmm9,xmmword ptr [rip + 32],246	66440F3A610D20000000F6	66440F3A610D20000000F6	pcmpestri    xmm9,[000000043],0F6 ;'÷'
+16	long	0030	pcmpistrm xmm9,xmmword ptr [rip - 32],246	66440F3A620DE0FFFFFFF6	6644	inc          esp
+32	long	0030	pcmpistrm xmm9,xmmword ptr [rip - 32],246	66440F3A620DE0FFFFFFF6	6644	inc          sp
+64	long	0030	pcmpistrm xmm9,xmmword ptr [rip - 32],246	66440F3A620DE0FFFFFFF6	66440F3A620DE0FFFFFFF6	pcmpistrm    xmm9,[00000001B],0F6 ;'÷'
+16	long	0048	pcmpistri xmm9,xmmword ptr [rip + 32],246	66440F3A630D20000000F6	6644	inc          esp
+32	long	0048	pcmpistri xmm9,xmmword ptr [rip + 32],246	66440F3A630D20000000F6	6644	inc          sp
+64	long	0048	pcmpistri xmm9,xmmword ptr [rip + 32],246	66440F3A630D20000000F6	66440F3A630D20000000F6	pcmpistri    xmm9,[000000073],0F6 ;'÷'
+16	long	0060	vpcmpestrm xmm9,xmmword ptr [rip - 32],246	C46379600DE0FFFFFFF6	C46379	les          sp,[bp][di][079]
+32	long	0060	vpcmpestrm xmm9,xmmword ptr [rip - 32],246	C46379600DE0FFFFFFF6	C46379	les          esp,[ebx][079]
+64	long	0060	vpcmpestrm xmm9,xmmword ptr [rip - 32],246	C46379600DE0FFFFFFF6	C46379600DE0FFFFFFF6	vpcmpestrm   xmm9,[00000004A],0F6 ;'÷'
+16	long	0078	vpcmpestri xmm9,xmmword ptr [rip + 32],246	C46379610D20000000F6	C46379	les          sp,[bp][di][079]
+32	long	0078	vpcmpestri xmm9,xmmword ptr [rip + 32],246	C46379610D20000000F6	C46379	les          esp,[ebx][079]
+64	long	0078	vpcmpestri xmm9,xmmword ptr [rip + 32],246	C46379610D20000000F6	C46379610D20000000F6	vpcmpestri   xmm9,[0000000A2],0F6 ;'÷'
+16	long	0090	vpcmpistrm xmm9,xmmword ptr [rip - 32],246	C46379620DE0FFFFFFF6	C46379	les          sp,[bp][di][079]
+32	long	0090	vpcmpistrm xmm9,xmmword ptr [rip - 32],246	C46379620DE0FFFFFFF6	C46379	les          esp,[ebx][079]
+64	long	0090	vpcmpistrm xmm9,xmmword ptr [rip - 32],246	C46379620DE0FFFFFFF6	C46379620DE0FFFFFFF6	vpcmpistrm   xmm9,[00000007A],0F6 ;'÷'
+16	long	00A8	vpcmpistri xmm9,xmmword ptr [rip + 32],246	C46379630D20000000F6	C46379	les          sp,[bp][di][079]
+32	long	00A8	vpcmpistri xmm9,xmmword ptr [rip + 32],246	C46379630D20000000F6	C46379	les          esp,[ebx][079]
+64	long	00A8	vpcmpistri xmm9,xmmword ptr [rip + 32],246	C46379630D20000000F6	C46379630D20000000F6	vpcmpistri   xmm9,[0000000D2],0F6 ;'÷'
+16	control	0000	pcmpestrm xmm2,xmm3,0 with immediate = 0A	660F3A60D30A	660F3A60D30A	pcmpestrm    xmm2,xmm3,00A
+32	control	0000	pcmpestrm xmm2,xmm3,0 with immediate = 0A	660F3A60D30A	660F3A60D30A	pcmpestrm    xmm2,xmm3,00A
+64	control	0000	pcmpestrm xmm2,xmm3,0 with immediate = 0A	660F3A60D30A	660F3A60D30A	pcmpestrm    xmm2,xmm3,00A
+16	control	0018	pcmpestrm xmm2,xmm3,0 with immediate = F7	660F3A60D3F7	660F3A60D3F7	pcmpestrm    xmm2,xmm3,-9 ;'≈'
+32	control	0018	pcmpestrm xmm2,xmm3,0 with immediate = F7	660F3A60D3F7	660F3A60D3F7	pcmpestrm    xmm2,xmm3,-9 ;'≈'
+64	control	0018	pcmpestrm xmm2,xmm3,0 with immediate = F7	660F3A60D3F7	660F3A60D3F7	pcmpestrm    xmm2,xmm3,-9 ;'≈'
+16	control	0030	pcmpestrm xmm2,xmm3,0 with immediate = FE	660F3A60D3FE	660F3A60D3FE	pcmpestrm    xmm2,xmm3,-2 ;'■'
+32	control	0030	pcmpestrm xmm2,xmm3,0 with immediate = FE	660F3A60D3FE	660F3A60D3FE	pcmpestrm    xmm2,xmm3,-2 ;'■'
+64	control	0030	pcmpestrm xmm2,xmm3,0 with immediate = FE	660F3A60D3FE	660F3A60D3FE	pcmpestrm    xmm2,xmm3,-2 ;'■'
+16	control	0048	pcmpestrm xmm2,xmm3,0 with prefix absent	0F3A60D300	0F3A60	#UD
+32	control	0048	pcmpestrm xmm2,xmm3,0 with prefix absent	0F3A60D300	0F3A60	#UD
+64	control	0048	pcmpestrm xmm2,xmm3,0 with prefix absent	0F3A60D300	0F3A60	#UD
+16	control	0060	pcmpestrm xmm2,xmm3,0 with prefix F2	F20F3A60D300	F20F3A60	#UD
+32	control	0060	pcmpestrm xmm2,xmm3,0 with prefix F2	F20F3A60D300	F20F3A60	#UD
+64	control	0060	pcmpestrm xmm2,xmm3,0 with prefix F2	F20F3A60D300	F20F3A60	#UD
+16	control	0078	pcmpestrm xmm2,xmm3,0 with prefix F3	F30F3A60D300	F30F3A60	#UD
+32	control	0078	pcmpestrm xmm2,xmm3,0 with prefix F3	F30F3A60D300	F30F3A60	#UD
+64	control	0078	pcmpestrm xmm2,xmm3,0 with prefix F3	F30F3A60D300	F30F3A60	#UD
+16	control	0090	pcmpestrm xmm2,xmm3,0 with prefix F066	F0660F3A60D300	F0660F3A60	#UD(lock)
+32	control	0090	pcmpestrm xmm2,xmm3,0 with prefix F066	F0660F3A60D300	F0660F3A60	#UD(lock)
+64	control	0090	pcmpestrm xmm2,xmm3,0 with prefix F066	F0660F3A60D300	F0660F3A60	#UD(lock)
+16	control	00A8	pcmpestrm xmm2,xmm3,0 with prefix 6648	66480F3A60D300	6648	dec          eax
+32	control	00A8	pcmpestrm xmm2,xmm3,0 with prefix 6648	66480F3A60D300	6648	dec          ax
+64	control	00A8	pcmpestrm xmm2,xmm3,0 with prefix 6648	66480F3A60D300	66480F3A60D300	pcmpestrm    xmm2,xmm3,0
+16	control	0000	pcmpestri xmm2,xmm3,0 with immediate = 0A	660F3A61D30A	660F3A61D30A	pcmpestri    xmm2,xmm3,00A
+32	control	0000	pcmpestri xmm2,xmm3,0 with immediate = 0A	660F3A61D30A	660F3A61D30A	pcmpestri    xmm2,xmm3,00A
+64	control	0000	pcmpestri xmm2,xmm3,0 with immediate = 0A	660F3A61D30A	660F3A61D30A	pcmpestri    xmm2,xmm3,00A
+16	control	0018	pcmpestri xmm2,xmm3,0 with immediate = F7	660F3A61D3F7	660F3A61D3F7	pcmpestri    xmm2,xmm3,-9 ;'≈'
+32	control	0018	pcmpestri xmm2,xmm3,0 with immediate = F7	660F3A61D3F7	660F3A61D3F7	pcmpestri    xmm2,xmm3,-9 ;'≈'
+64	control	0018	pcmpestri xmm2,xmm3,0 with immediate = F7	660F3A61D3F7	660F3A61D3F7	pcmpestri    xmm2,xmm3,-9 ;'≈'
+16	control	0030	pcmpestri xmm2,xmm3,0 with immediate = FE	660F3A61D3FE	660F3A61D3FE	pcmpestri    xmm2,xmm3,-2 ;'■'
+32	control	0030	pcmpestri xmm2,xmm3,0 with immediate = FE	660F3A61D3FE	660F3A61D3FE	pcmpestri    xmm2,xmm3,-2 ;'■'
+64	control	0030	pcmpestri xmm2,xmm3,0 with immediate = FE	660F3A61D3FE	660F3A61D3FE	pcmpestri    xmm2,xmm3,-2 ;'■'
+16	control	0048	pcmpestri xmm2,xmm3,0 with prefix absent	0F3A61D300	0F3A61	#UD
+32	control	0048	pcmpestri xmm2,xmm3,0 with prefix absent	0F3A61D300	0F3A61	#UD
+64	control	0048	pcmpestri xmm2,xmm3,0 with prefix absent	0F3A61D300	0F3A61	#UD
+16	control	0060	pcmpestri xmm2,xmm3,0 with prefix F2	F20F3A61D300	F20F3A61	#UD
+32	control	0060	pcmpestri xmm2,xmm3,0 with prefix F2	F20F3A61D300	F20F3A61	#UD
+64	control	0060	pcmpestri xmm2,xmm3,0 with prefix F2	F20F3A61D300	F20F3A61	#UD
+16	control	0078	pcmpestri xmm2,xmm3,0 with prefix F3	F30F3A61D300	F30F3A61	#UD
+32	control	0078	pcmpestri xmm2,xmm3,0 with prefix F3	F30F3A61D300	F30F3A61	#UD
+64	control	0078	pcmpestri xmm2,xmm3,0 with prefix F3	F30F3A61D300	F30F3A61	#UD
+16	control	0090	pcmpestri xmm2,xmm3,0 with prefix F066	F0660F3A61D300	F0660F3A61	#UD(lock)
+32	control	0090	pcmpestri xmm2,xmm3,0 with prefix F066	F0660F3A61D300	F0660F3A61	#UD(lock)
+64	control	0090	pcmpestri xmm2,xmm3,0 with prefix F066	F0660F3A61D300	F0660F3A61	#UD(lock)
+16	control	00A8	pcmpestri xmm2,xmm3,0 with prefix 6648	66480F3A61D300	6648	dec          eax
+32	control	00A8	pcmpestri xmm2,xmm3,0 with prefix 6648	66480F3A61D300	6648	dec          ax
+64	control	00A8	pcmpestri xmm2,xmm3,0 with prefix 6648	66480F3A61D300	66480F3A61D300	pcmpestri    xmm2,xmm3,0
+16	control	0000	pcmpistrm xmm2,xmm3,0 with immediate = 0A	660F3A62D30A	660F3A62D30A	pcmpistrm    xmm2,xmm3,00A
+32	control	0000	pcmpistrm xmm2,xmm3,0 with immediate = 0A	660F3A62D30A	660F3A62D30A	pcmpistrm    xmm2,xmm3,00A
+64	control	0000	pcmpistrm xmm2,xmm3,0 with immediate = 0A	660F3A62D30A	660F3A62D30A	pcmpistrm    xmm2,xmm3,00A
+16	control	0018	pcmpistrm xmm2,xmm3,0 with immediate = F7	660F3A62D3F7	660F3A62D3F7	pcmpistrm    xmm2,xmm3,-9 ;'≈'
+32	control	0018	pcmpistrm xmm2,xmm3,0 with immediate = F7	660F3A62D3F7	660F3A62D3F7	pcmpistrm    xmm2,xmm3,-9 ;'≈'
+64	control	0018	pcmpistrm xmm2,xmm3,0 with immediate = F7	660F3A62D3F7	660F3A62D3F7	pcmpistrm    xmm2,xmm3,-9 ;'≈'
+16	control	0030	pcmpistrm xmm2,xmm3,0 with immediate = FE	660F3A62D3FE	660F3A62D3FE	pcmpistrm    xmm2,xmm3,-2 ;'■'
+32	control	0030	pcmpistrm xmm2,xmm3,0 with immediate = FE	660F3A62D3FE	660F3A62D3FE	pcmpistrm    xmm2,xmm3,-2 ;'■'
+64	control	0030	pcmpistrm xmm2,xmm3,0 with immediate = FE	660F3A62D3FE	660F3A62D3FE	pcmpistrm    xmm2,xmm3,-2 ;'■'
+16	control	0048	pcmpistrm xmm2,xmm3,0 with prefix absent	0F3A62D300	0F3A62	#UD
+32	control	0048	pcmpistrm xmm2,xmm3,0 with prefix absent	0F3A62D300	0F3A62	#UD
+64	control	0048	pcmpistrm xmm2,xmm3,0 with prefix absent	0F3A62D300	0F3A62	#UD
+16	control	0060	pcmpistrm xmm2,xmm3,0 with prefix F2	F20F3A62D300	F20F3A62	#UD
+32	control	0060	pcmpistrm xmm2,xmm3,0 with prefix F2	F20F3A62D300	F20F3A62	#UD
+64	control	0060	pcmpistrm xmm2,xmm3,0 with prefix F2	F20F3A62D300	F20F3A62	#UD
+16	control	0078	pcmpistrm xmm2,xmm3,0 with prefix F3	F30F3A62D300	F30F3A62	#UD
+32	control	0078	pcmpistrm xmm2,xmm3,0 with prefix F3	F30F3A62D300	F30F3A62	#UD
+64	control	0078	pcmpistrm xmm2,xmm3,0 with prefix F3	F30F3A62D300	F30F3A62	#UD
+16	control	0090	pcmpistrm xmm2,xmm3,0 with prefix F066	F0660F3A62D300	F0660F3A62	#UD(lock)
+32	control	0090	pcmpistrm xmm2,xmm3,0 with prefix F066	F0660F3A62D300	F0660F3A62	#UD(lock)
+64	control	0090	pcmpistrm xmm2,xmm3,0 with prefix F066	F0660F3A62D300	F0660F3A62	#UD(lock)
+16	control	00A8	pcmpistrm xmm2,xmm3,0 with prefix 6648	66480F3A62D300	6648	dec          eax
+32	control	00A8	pcmpistrm xmm2,xmm3,0 with prefix 6648	66480F3A62D300	6648	dec          ax
+64	control	00A8	pcmpistrm xmm2,xmm3,0 with prefix 6648	66480F3A62D300	66480F3A62D300	pcmpistrm    xmm2,xmm3,0
+16	control	0000	pcmpistri xmm2,xmm3,0 with immediate = 0A	660F3A63D30A	660F3A63D30A	pcmpistri    xmm2,xmm3,00A
+32	control	0000	pcmpistri xmm2,xmm3,0 with immediate = 0A	660F3A63D30A	660F3A63D30A	pcmpistri    xmm2,xmm3,00A
+64	control	0000	pcmpistri xmm2,xmm3,0 with immediate = 0A	660F3A63D30A	660F3A63D30A	pcmpistri    xmm2,xmm3,00A
+16	control	0018	pcmpistri xmm2,xmm3,0 with immediate = F7	660F3A63D3F7	660F3A63D3F7	pcmpistri    xmm2,xmm3,-9 ;'≈'
+32	control	0018	pcmpistri xmm2,xmm3,0 with immediate = F7	660F3A63D3F7	660F3A63D3F7	pcmpistri    xmm2,xmm3,-9 ;'≈'
+64	control	0018	pcmpistri xmm2,xmm3,0 with immediate = F7	660F3A63D3F7	660F3A63D3F7	pcmpistri    xmm2,xmm3,-9 ;'≈'
+16	control	0030	pcmpistri xmm2,xmm3,0 with immediate = FE	660F3A63D3FE	660F3A63D3FE	pcmpistri    xmm2,xmm3,-2 ;'■'
+32	control	0030	pcmpistri xmm2,xmm3,0 with immediate = FE	660F3A63D3FE	660F3A63D3FE	pcmpistri    xmm2,xmm3,-2 ;'■'
+64	control	0030	pcmpistri xmm2,xmm3,0 with immediate = FE	660F3A63D3FE	660F3A63D3FE	pcmpistri    xmm2,xmm3,-2 ;'■'
+16	control	0048	pcmpistri xmm2,xmm3,0 with prefix absent	0F3A63D300	0F3A63	#UD
+32	control	0048	pcmpistri xmm2,xmm3,0 with prefix absent	0F3A63D300	0F3A63	#UD
+64	control	0048	pcmpistri xmm2,xmm3,0 with prefix absent	0F3A63D300	0F3A63	#UD
+16	control	0060	pcmpistri xmm2,xmm3,0 with prefix F2	F20F3A63D300	F20F3A63	#UD
+32	control	0060	pcmpistri xmm2,xmm3,0 with prefix F2	F20F3A63D300	F20F3A63	#UD
+64	control	0060	pcmpistri xmm2,xmm3,0 with prefix F2	F20F3A63D300	F20F3A63	#UD
+16	control	0078	pcmpistri xmm2,xmm3,0 with prefix F3	F30F3A63D300	F30F3A63	#UD
+32	control	0078	pcmpistri xmm2,xmm3,0 with prefix F3	F30F3A63D300	F30F3A63	#UD
+64	control	0078	pcmpistri xmm2,xmm3,0 with prefix F3	F30F3A63D300	F30F3A63	#UD
+16	control	0090	pcmpistri xmm2,xmm3,0 with prefix F066	F0660F3A63D300	F0660F3A63	#UD(lock)
+32	control	0090	pcmpistri xmm2,xmm3,0 with prefix F066	F0660F3A63D300	F0660F3A63	#UD(lock)
+64	control	0090	pcmpistri xmm2,xmm3,0 with prefix F066	F0660F3A63D300	F0660F3A63	#UD(lock)
+16	control	00A8	pcmpistri xmm2,xmm3,0 with prefix 6648	66480F3A63D300	6648	dec          eax
+32	control	00A8	pcmpistri xmm2,xmm3,0 with prefix 6648	66480F3A63D300	6648	dec          ax
+64	control	00A8	pcmpistri xmm2,xmm3,0 with prefix 6648	66480F3A63D300	66480F3A63D300	pcmpistri    xmm2,xmm3,0
+16	control	0000	vpcmpestrm xmm2,xmm3,0 with immediate = 0A	C4E37960D30A	C4	#UD(mod)
+32	control	0000	vpcmpestrm xmm2,xmm3,0 with immediate = 0A	C4E37960D30A	C4E37960D30A	vpcmpestrm   xmm2,xmm3,00A
+64	control	0000	vpcmpestrm xmm2,xmm3,0 with immediate = 0A	C4E37960D30A	C4E37960D30A	vpcmpestrm   xmm2,xmm3,00A
+16	control	0018	vpcmpestrm xmm2,xmm3,0 with immediate = F7	C4E37960D3F7	C4	#UD(mod)
+32	control	0018	vpcmpestrm xmm2,xmm3,0 with immediate = F7	C4E37960D3F7	C4E37960D3F7	vpcmpestrm   xmm2,xmm3,-9 ;'≈'
+64	control	0018	vpcmpestrm xmm2,xmm3,0 with immediate = F7	C4E37960D3F7	C4E37960D3F7	vpcmpestrm   xmm2,xmm3,-9 ;'≈'
+16	control	0030	vpcmpestrm xmm2,xmm3,0 with immediate = FE	C4E37960D3FE	C4	#UD(mod)
+32	control	0030	vpcmpestrm xmm2,xmm3,0 with immediate = FE	C4E37960D3FE	C4E37960D3FE	vpcmpestrm   xmm2,xmm3,-2 ;'■'
+64	control	0030	vpcmpestrm xmm2,xmm3,0 with immediate = FE	C4E37960D3FE	C4E37960D3FE	vpcmpestrm   xmm2,xmm3,-2 ;'■'
+16	control	0048	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D60D300	C4	#UD(mod)
+32	control	0048	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D60D300	C4E37D60	#UD(vex.L)
+64	control	0048	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D60D300	C4E37D60	#UD(vex.L)
+16	control	0060	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F960D300	C4	#UD(mod)
+32	control	0060	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F960D300	C4E3F960D300	vpcmpestrm   xmm2,xmm3,0
+64	control	0060	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F960D300	C4E3F960D300	vpcmpestrm   xmm2,xmm3,0
+16	control	0078	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 71	C4E37160D300	C4	#UD(mod)
+32	control	0078	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 71	C4E37160D300	C4E37160	#UD(vex.vvvv)
+64	control	0078	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 71	C4E37160D300	C4E37160	#UD(vex.vvvv)
+16	control	0090	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 75	C4E37560D300	C4	#UD(mod)
+32	control	0090	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 75	C4E37560D300	C4E37560	#UD(vex.vvvv)
+64	control	0090	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 75	C4E37560D300	C4E37560	#UD(vex.vvvv)
+16	control	00A8	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 78	C4E37860D300	C4	#UD(mod)
+32	control	00A8	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 78	C4E37860D300	C4E37860	#UD
+64	control	00A8	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 78	C4E37860D300	C4E37860	#UD
+16	control	0000	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A60D300	C4	#UD(mod)
+32	control	0000	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A60D300	C4E37A60	#UD
+64	control	0000	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A60D300	C4E37A60	#UD
+16	control	0018	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B60D300	C4	#UD(mod)
+32	control	0018	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B60D300	C4E37B60	#UD
+64	control	0018	vpcmpestrm xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B60D300	C4E37B60	#UD
+16	control	0030	vpcmpestri xmm2,xmm3,0 with immediate = 0A	C4E37961D30A	C4	#UD(mod)
+32	control	0030	vpcmpestri xmm2,xmm3,0 with immediate = 0A	C4E37961D30A	C4E37961D30A	vpcmpestri   xmm2,xmm3,00A
+64	control	0030	vpcmpestri xmm2,xmm3,0 with immediate = 0A	C4E37961D30A	C4E37961D30A	vpcmpestri   xmm2,xmm3,00A
+16	control	0048	vpcmpestri xmm2,xmm3,0 with immediate = F7	C4E37961D3F7	C4	#UD(mod)
+32	control	0048	vpcmpestri xmm2,xmm3,0 with immediate = F7	C4E37961D3F7	C4E37961D3F7	vpcmpestri   xmm2,xmm3,-9 ;'≈'
+64	control	0048	vpcmpestri xmm2,xmm3,0 with immediate = F7	C4E37961D3F7	C4E37961D3F7	vpcmpestri   xmm2,xmm3,-9 ;'≈'
+16	control	0060	vpcmpestri xmm2,xmm3,0 with immediate = FE	C4E37961D3FE	C4	#UD(mod)
+32	control	0060	vpcmpestri xmm2,xmm3,0 with immediate = FE	C4E37961D3FE	C4E37961D3FE	vpcmpestri   xmm2,xmm3,-2 ;'■'
+64	control	0060	vpcmpestri xmm2,xmm3,0 with immediate = FE	C4E37961D3FE	C4E37961D3FE	vpcmpestri   xmm2,xmm3,-2 ;'■'
+16	control	0078	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D61D300	C4	#UD(mod)
+32	control	0078	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D61D300	C4E37D61	#UD(vex.L)
+64	control	0078	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D61D300	C4E37D61	#UD(vex.L)
+16	control	0090	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F961D300	C4	#UD(mod)
+32	control	0090	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F961D300	C4E3F961D300	vpcmpestri   xmm2,xmm3,0
+64	control	0090	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F961D300	C4E3F961D300	vpcmpestri   xmm2,xmm3,0
+16	control	00A8	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 71	C4E37161D300	C4	#UD(mod)
+32	control	00A8	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 71	C4E37161D300	C4E37161	#UD(vex.vvvv)
+64	control	00A8	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 71	C4E37161D300	C4E37161	#UD(vex.vvvv)
+16	control	0000	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 75	C4E37561D300	C4	#UD(mod)
+32	control	0000	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 75	C4E37561D300	C4E37561	#UD(vex.vvvv)
+64	control	0000	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 75	C4E37561D300	C4E37561	#UD(vex.vvvv)
+16	control	0018	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 78	C4E37861D300	C4	#UD(mod)
+32	control	0018	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 78	C4E37861D300	C4E37861	#UD
+64	control	0018	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 78	C4E37861D300	C4E37861	#UD
+16	control	0030	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A61D300	C4	#UD(mod)
+32	control	0030	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A61D300	C4E37A61	#UD
+64	control	0030	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A61D300	C4E37A61	#UD
+16	control	0048	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B61D300	C4	#UD(mod)
+32	control	0048	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B61D300	C4E37B61	#UD
+64	control	0048	vpcmpestri xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B61D300	C4E37B61	#UD
+16	control	0060	vpcmpistrm xmm2,xmm3,0 with immediate = 0A	C4E37962D30A	C4	#UD(mod)
+32	control	0060	vpcmpistrm xmm2,xmm3,0 with immediate = 0A	C4E37962D30A	C4E37962D30A	vpcmpistrm   xmm2,xmm3,00A
+64	control	0060	vpcmpistrm xmm2,xmm3,0 with immediate = 0A	C4E37962D30A	C4E37962D30A	vpcmpistrm   xmm2,xmm3,00A
+16	control	0078	vpcmpistrm xmm2,xmm3,0 with immediate = F7	C4E37962D3F7	C4	#UD(mod)
+32	control	0078	vpcmpistrm xmm2,xmm3,0 with immediate = F7	C4E37962D3F7	C4E37962D3F7	vpcmpistrm   xmm2,xmm3,-9 ;'≈'
+64	control	0078	vpcmpistrm xmm2,xmm3,0 with immediate = F7	C4E37962D3F7	C4E37962D3F7	vpcmpistrm   xmm2,xmm3,-9 ;'≈'
+16	control	0090	vpcmpistrm xmm2,xmm3,0 with immediate = FE	C4E37962D3FE	C4	#UD(mod)
+32	control	0090	vpcmpistrm xmm2,xmm3,0 with immediate = FE	C4E37962D3FE	C4E37962D3FE	vpcmpistrm   xmm2,xmm3,-2 ;'■'
+64	control	0090	vpcmpistrm xmm2,xmm3,0 with immediate = FE	C4E37962D3FE	C4E37962D3FE	vpcmpistrm   xmm2,xmm3,-2 ;'■'
+16	control	00A8	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D62D300	C4	#UD(mod)
+32	control	00A8	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D62D300	C4E37D62	#UD(vex.L)
+64	control	00A8	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D62D300	C4E37D62	#UD(vex.L)
+16	control	0000	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F962D300	C4	#UD(mod)
+32	control	0000	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F962D300	C4E3F962D300	vpcmpistrm   xmm2,xmm3,0
+64	control	0000	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F962D300	C4E3F962D300	vpcmpistrm   xmm2,xmm3,0
+16	control	0018	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 71	C4E37162D300	C4	#UD(mod)
+32	control	0018	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 71	C4E37162D300	C4E37162	#UD(vex.vvvv)
+64	control	0018	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 71	C4E37162D300	C4E37162	#UD(vex.vvvv)
+16	control	0030	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 75	C4E37562D300	C4	#UD(mod)
+32	control	0030	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 75	C4E37562D300	C4E37562	#UD(vex.vvvv)
+64	control	0030	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 75	C4E37562D300	C4E37562	#UD(vex.vvvv)
+16	control	0048	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 78	C4E37862D300	C4	#UD(mod)
+32	control	0048	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 78	C4E37862D300	C4E37862	#UD
+64	control	0048	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 78	C4E37862D300	C4E37862	#UD
+16	control	0060	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A62D300	C4	#UD(mod)
+32	control	0060	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A62D300	C4E37A62	#UD
+64	control	0060	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A62D300	C4E37A62	#UD
+16	control	0078	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B62D300	C4	#UD(mod)
+32	control	0078	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B62D300	C4E37B62	#UD
+64	control	0078	vpcmpistrm xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B62D300	C4E37B62	#UD
+16	control	0090	vpcmpistri xmm2,xmm3,0 with immediate = 0A	C4E37963D30A	C4	#UD(mod)
+32	control	0090	vpcmpistri xmm2,xmm3,0 with immediate = 0A	C4E37963D30A	C4E37963D30A	vpcmpistri   xmm2,xmm3,00A
+64	control	0090	vpcmpistri xmm2,xmm3,0 with immediate = 0A	C4E37963D30A	C4E37963D30A	vpcmpistri   xmm2,xmm3,00A
+16	control	00A8	vpcmpistri xmm2,xmm3,0 with immediate = F7	C4E37963D3F7	C4	#UD(mod)
+32	control	00A8	vpcmpistri xmm2,xmm3,0 with immediate = F7	C4E37963D3F7	C4E37963D3F7	vpcmpistri   xmm2,xmm3,-9 ;'≈'
+64	control	00A8	vpcmpistri xmm2,xmm3,0 with immediate = F7	C4E37963D3F7	C4E37963D3F7	vpcmpistri   xmm2,xmm3,-9 ;'≈'
+16	control	0000	vpcmpistri xmm2,xmm3,0 with immediate = FE	C4E37963D3FE	C4	#UD(mod)
+32	control	0000	vpcmpistri xmm2,xmm3,0 with immediate = FE	C4E37963D3FE	C4E37963D3FE	vpcmpistri   xmm2,xmm3,-2 ;'■'
+64	control	0000	vpcmpistri xmm2,xmm3,0 with immediate = FE	C4E37963D3FE	C4E37963D3FE	vpcmpistri   xmm2,xmm3,-2 ;'■'
+16	control	0018	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D63D300	C4	#UD(mod)
+32	control	0018	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D63D300	C4E37D63	#UD(vex.L)
+64	control	0018	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7D	C4E37D63D300	C4E37D63	#UD(vex.L)
+16	control	0030	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F963D300	C4	#UD(mod)
+32	control	0030	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F963D300	C4E3F963D300	vpcmpistri   xmm2,xmm3,0
+64	control	0030	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = F9	C4E3F963D300	C4E3F963D300	vpcmpistri   xmm2,xmm3,0
+16	control	0048	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 71	C4E37163D300	C4	#UD(mod)
+32	control	0048	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 71	C4E37163D300	C4E37163	#UD(vex.vvvv)
+64	control	0048	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 71	C4E37163D300	C4E37163	#UD(vex.vvvv)
+16	control	0060	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 75	C4E37563D300	C4	#UD(mod)
+32	control	0060	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 75	C4E37563D300	C4E37563	#UD(vex.vvvv)
+64	control	0060	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 75	C4E37563D300	C4E37563	#UD(vex.vvvv)
+16	control	0078	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 78	C4E37863D300	C4	#UD(mod)
+32	control	0078	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 78	C4E37863D300	C4E37863	#UD
+64	control	0078	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 78	C4E37863D300	C4E37863	#UD
+16	control	0090	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A63D300	C4	#UD(mod)
+32	control	0090	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A63D300	C4E37A63	#UD
+64	control	0090	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7A	C4E37A63D300	C4E37A63	#UD
+16	control	00A8	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B63D300	C4	#UD(mod)
+32	control	00A8	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B63D300	C4E37B63	#UD
+64	control	00A8	vpcmpistri xmm2,xmm3,0 with VEX byte 3 = 7B	C4E37B63D300	C4E37B63	#UD

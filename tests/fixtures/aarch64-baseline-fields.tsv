@@ -1,0 +1,168 @@
+# LLVM MC 23.1.6, aarch64-unknown-linux-gnu, -mattr=+v8a,+fullfp16
+# Operand spellings retain the decoder's hexadecimal immediates and equivalent aliases.
+# family<TAB>little-endian bytes<TAB>assembly or malformed field<TAB>expected
+a64-baseline-bitmask	A3F30012	and w3, w29, #0x55555555	and w3, w29, #0x55555555
+a64-baseline-bitmask	A3F30192	and x3, x29, #0xaaaaaaaaaaaaaaaa	and x3, x29, #0xaaaaaaaaaaaaaaaa
+a64-baseline-bitmask	1FC00192	and sp, x0, #0x8080808080808080	and sp, x0, #0x8080808080808080
+a64-baseline-bitmask	A3030132	orr w3, w29, #0x80000000	orr w3, w29, #0x80000000
+a64-baseline-bitmask	A30341B2	orr x3, x29, #0x8000000000000000	orr x3, x29, #0x8000000000000000
+a64-baseline-bitmask	A37B0052	eor w3, w29, #0x7fffffff	eor w3, w29, #0x7fffffff
+a64-baseline-bitmask	A37F60D2	eor x3, x29, #0xffffffff00000000	eor x3, x29, #0xffffffff00000000
+a64-baseline-bitmask	A3BB0072	ands w3, w29, #0x7fff7fff	ands w3, w29, #0x7fff7fff
+a64-baseline-bitmask	A3F301F2	ands x3, x29, #0xaaaaaaaaaaaaaaaa	ands x3, x29, #0xaaaaaaaaaaaaaaaa
+a64-baseline-bitmask	BF030172	tst w29, #0x80000000	tst w29, #0x80000000
+a64-baseline-bitmask	BFF301F2	tst x29, #0xaaaaaaaaaaaaaaaa	tst x29, #0xaaaaaaaaaaaaaaaa
+a64-baseline-wide	83468212	movn w3, #0x1234, lsl #0	mov w3, #0xffffedcb
+a64-baseline-wide	8346A212	movn w3, #0x1234, lsl #16	mov w3, #0xedcbffff
+a64-baseline-wide	83468252	movz w3, #0x1234, lsl #0	mov w3, #0x1234
+a64-baseline-wide	8346A252	movz w3, #0x1234, lsl #16	mov w3, #0x12340000
+a64-baseline-wide	83468272	movk w3, #0x1234, lsl #0	movk w3, #0x1234
+a64-baseline-wide	8346A272	movk w3, #0x1234, lsl #16	movk w3, #0x1234, lsl #16
+a64-baseline-wide	83468292	movn x3, #0x1234, lsl #0	mov x3, #0xffffffffffffedcb
+a64-baseline-wide	8346A292	movn x3, #0x1234, lsl #16	mov x3, #0xffffffffedcbffff
+a64-baseline-wide	8346C292	movn x3, #0x1234, lsl #32	mov x3, #0xffffedcbffffffff
+a64-baseline-wide	8346E292	movn x3, #0x1234, lsl #48	mov x3, #0xedcbffffffffffff
+a64-baseline-wide	834682D2	movz x3, #0x1234, lsl #0	mov x3, #0x1234
+a64-baseline-wide	8346A2D2	movz x3, #0x1234, lsl #16	mov x3, #0x12340000
+a64-baseline-wide	8346C2D2	movz x3, #0x1234, lsl #32	mov x3, #0x123400000000
+a64-baseline-wide	8346E2D2	movz x3, #0x1234, lsl #48	mov x3, #0x1234000000000000
+a64-baseline-wide	834682F2	movk x3, #0x1234, lsl #0	movk x3, #0x1234
+a64-baseline-wide	8346A2F2	movk x3, #0x1234, lsl #16	movk x3, #0x1234, lsl #16
+a64-baseline-wide	8346C2F2	movk x3, #0x1234, lsl #32	movk x3, #0x1234, lsl #32
+a64-baseline-wide	8346E2F2	movk x3, #0x1234, lsl #48	movk x3, #0x1234, lsl #48
+a64-baseline-bitfield	C0FFDF93	extr x0, x30, xzr, #63	extr x0, x30, xzr, #0x3f
+a64-baseline-bitfield	C07F9F13	extr w0, w30, wzr, #31	extr w0, w30, wzr, #0x1f
+a64-baseline-bitfield	E0FF7FB3	bfm x0, xzr, #63, #63	bfxil x0, xzr, #0x3f, #0x1
+a64-baseline-bitfield	E07F1F53	ubfm w0, wzr, #31, #31	lsr w0, wzr, #0x1f
+a64-baseline-bitfield	E0FF7F93	sbfm x0, xzr, #63, #63	asr x0, xzr, #0x3f
+a64-baseline-bitfield	E07F1F13	sbfm w0, wzr, #31, #31	asr w0, wzr, #0x1f
+a64-baseline-bitfield	E00FC0DA	rev x0, xzr	rev x0, xzr
+a64-baseline-bitfield	E007C05A	rev16 w0, wzr	rev16 w0, wzr
+a64-baseline-addsub	A313350B	add w3, w29, w21, uxtb #4	add w3, w29, w21, uxtb #4
+a64-baseline-addsub	A333352B	adds w3, w29, w21, uxth #4	adds w3, w29, w21, uxth #4
+a64-baseline-addsub	A353354B	sub w3, w29, w21, uxtw #4	sub w3, w29, w21, uxtw #4
+a64-baseline-addsub	A343350B	add w3, w29, w21, uxtw	add w3, w29, w21, uxtw
+a64-baseline-addsub	A363358B	add x3, x29, x21, uxtx	add x3, x29, x21, uxtx
+a64-baseline-addsub	A37335CB	sub x3, x29, x21, uxtx #4	sub x3, x29, x21, uxtx #4
+a64-baseline-addsub	A35335AB	adds x3, x29, w21, uxtw #4	adds x3, x29, w21, uxtw #4
+a64-baseline-addsub	A393356B	subs w3, w29, w21, sxtb #4	subs w3, w29, w21, sxtb #4
+a64-baseline-addsub	E373358B	add x3, sp, x21, lsl #4	add x3, sp, x21, lsl #4
+a64-baseline-addsub	E3B335AB	adds x3, sp, w21, sxth #4	adds x3, sp, w21, sxth #4
+a64-baseline-addsub	E3D335CB	sub x3, sp, w21, sxtw #4	sub x3, sp, w21, sxtw #4
+a64-baseline-addsub	E3F335EB	subs x3, sp, x21, sxtx #4	subs x3, sp, x21, sxtx #4
+a64-baseline-addsub	FF5335EB	cmp sp, w21, uxtw #4	cmp sp, w21, uxtw #4
+a64-baseline-addsub	FFD3352B	cmn wsp, w21, sxtw #4	cmn wsp, w21, sxtw #4
+a64-baseline-simd-offset	FF5B7E3C	ldr b31, [sp, w30, uxtw #0]	ldr b31, [sp, w30, uxtw]
+a64-baseline-simd-offset	FF7B7E3C	ldr b31, [sp, x30, lsl #0]	ldr b31, [sp, x30]
+a64-baseline-simd-offset	FFDB7E3C	ldr b31, [sp, w30, sxtw #0]	ldr b31, [sp, w30, sxtw #0]
+a64-baseline-simd-offset	FFFB7E3C	ldr b31, [sp, x30, sxtx #0]	ldr b31, [sp, x30, sxtx #0]
+a64-baseline-simd-offset	FF5B3E3C	str b31, [sp, w30, uxtw #0]	str b31, [sp, w30, uxtw]
+a64-baseline-simd-offset	FF7B3E3C	str b31, [sp, x30, lsl #0]	str b31, [sp, x30]
+a64-baseline-simd-offset	FFDB3E3C	str b31, [sp, w30, sxtw #0]	str b31, [sp, w30, sxtw #0]
+a64-baseline-simd-offset	FFFB3E3C	str b31, [sp, x30, sxtx #0]	str b31, [sp, x30, sxtx #0]
+a64-baseline-simd-offset	FF5B7E7C	ldr h31, [sp, w30, uxtw #1]	ldr h31, [sp, w30, uxtw #1]
+a64-baseline-simd-offset	FF7B7E7C	ldr h31, [sp, x30, lsl #1]	ldr h31, [sp, x30, lsl #1]
+a64-baseline-simd-offset	FFDB7E7C	ldr h31, [sp, w30, sxtw #1]	ldr h31, [sp, w30, sxtw #1]
+a64-baseline-simd-offset	FFFB7E7C	ldr h31, [sp, x30, sxtx #1]	ldr h31, [sp, x30, sxtx #1]
+a64-baseline-simd-offset	FF5B3E7C	str h31, [sp, w30, uxtw #1]	str h31, [sp, w30, uxtw #1]
+a64-baseline-simd-offset	FF7B3E7C	str h31, [sp, x30, lsl #1]	str h31, [sp, x30, lsl #1]
+a64-baseline-simd-offset	FFDB3E7C	str h31, [sp, w30, sxtw #1]	str h31, [sp, w30, sxtw #1]
+a64-baseline-simd-offset	FFFB3E7C	str h31, [sp, x30, sxtx #1]	str h31, [sp, x30, sxtx #1]
+a64-baseline-simd-offset	FF5B7EBC	ldr s31, [sp, w30, uxtw #2]	ldr s31, [sp, w30, uxtw #2]
+a64-baseline-simd-offset	FF7B7EBC	ldr s31, [sp, x30, lsl #2]	ldr s31, [sp, x30, lsl #2]
+a64-baseline-simd-offset	FFDB7EBC	ldr s31, [sp, w30, sxtw #2]	ldr s31, [sp, w30, sxtw #2]
+a64-baseline-simd-offset	FFFB7EBC	ldr s31, [sp, x30, sxtx #2]	ldr s31, [sp, x30, sxtx #2]
+a64-baseline-simd-offset	FF5B3EBC	str s31, [sp, w30, uxtw #2]	str s31, [sp, w30, uxtw #2]
+a64-baseline-simd-offset	FF7B3EBC	str s31, [sp, x30, lsl #2]	str s31, [sp, x30, lsl #2]
+a64-baseline-simd-offset	FFDB3EBC	str s31, [sp, w30, sxtw #2]	str s31, [sp, w30, sxtw #2]
+a64-baseline-simd-offset	FFFB3EBC	str s31, [sp, x30, sxtx #2]	str s31, [sp, x30, sxtx #2]
+a64-baseline-simd-offset	FF5B7EFC	ldr d31, [sp, w30, uxtw #3]	ldr d31, [sp, w30, uxtw #3]
+a64-baseline-simd-offset	FF7B7EFC	ldr d31, [sp, x30, lsl #3]	ldr d31, [sp, x30, lsl #3]
+a64-baseline-simd-offset	FFDB7EFC	ldr d31, [sp, w30, sxtw #3]	ldr d31, [sp, w30, sxtw #3]
+a64-baseline-simd-offset	FFFB7EFC	ldr d31, [sp, x30, sxtx #3]	ldr d31, [sp, x30, sxtx #3]
+a64-baseline-simd-offset	FF5B3EFC	str d31, [sp, w30, uxtw #3]	str d31, [sp, w30, uxtw #3]
+a64-baseline-simd-offset	FF7B3EFC	str d31, [sp, x30, lsl #3]	str d31, [sp, x30, lsl #3]
+a64-baseline-simd-offset	FFDB3EFC	str d31, [sp, w30, sxtw #3]	str d31, [sp, w30, sxtw #3]
+a64-baseline-simd-offset	FFFB3EFC	str d31, [sp, x30, sxtx #3]	str d31, [sp, x30, sxtx #3]
+a64-baseline-simd-offset	FF5BFE3C	ldr q31, [sp, w30, uxtw #4]	ldr q31, [sp, w30, uxtw #4]
+a64-baseline-simd-offset	FF7BFE3C	ldr q31, [sp, x30, lsl #4]	ldr q31, [sp, x30, lsl #4]
+a64-baseline-simd-offset	FFDBFE3C	ldr q31, [sp, w30, sxtw #4]	ldr q31, [sp, w30, sxtw #4]
+a64-baseline-simd-offset	FFFBFE3C	ldr q31, [sp, x30, sxtx #4]	ldr q31, [sp, x30, sxtx #4]
+a64-baseline-simd-offset	FF5BBE3C	str q31, [sp, w30, uxtw #4]	str q31, [sp, w30, uxtw #4]
+a64-baseline-simd-offset	FF7BBE3C	str q31, [sp, x30, lsl #4]	str q31, [sp, x30, lsl #4]
+a64-baseline-simd-offset	FFDBBE3C	str q31, [sp, w30, sxtw #4]	str q31, [sp, w30, sxtw #4]
+a64-baseline-simd-offset	FFFBBE3C	str q31, [sp, x30, sxtx #4]	str q31, [sp, x30, sxtx #4]
+a64-baseline-memory	E00760A8	ldnp x0, x1, [sp, #-512]	ldnp x0, x1, [sp, #-0x200]
+a64-baseline-memory	E0871FAC	stnp q0, q1, [sp, #1008]	stnp q0, q1, [sp, #0x3f0]
+a64-baseline-memory	4004E068	ldpsw x0, x1, [x2], #-256	ldpsw x0, x1, [x2], #-0x100
+a64-baseline-memory	FF03D03C	ldur q31, [sp, #-256]	ldur q31, [sp, #-0x100]
+a64-baseline-memory	FFF38F3C	stur q31, [sp, #255]	stur q31, [sp, #0xff]
+a64-baseline-memory	FF0B9038	ldtrsb xzr, [sp, #-256]	ldtrsb xzr, [sp, #-0x100]
+a64-baseline-memory	FFFB0F78	sttrh wzr, [sp, #255]	sttrh wzr, [sp, #0xff]
+a64-baseline-memory	E00390F8	prfum pldl1keep, [sp, #-256]	prfum pldl1keep, [sp, #-0x100]
+a64-baseline-memory	FF7BBEB8	ldrsw xzr, [sp, x30, lsl #2]	ldrsw xzr, [sp, x30, lsl #2]
+a64-baseline-memory	FF7BA0AD	stp q31, q30, [sp, #-1024]!	stp q31, q30, [sp, #-0x400]!
+a64-baseline-memory	20C87E38	ldrb w0, [x1, w30, sxtw]	ldrb w0, [x1, w30, sxtw #0]
+a64-baseline-fixed	1FFC021E	scvtf s31, w0, #1	scvtf s31, w0, #0x1
+a64-baseline-fixed	E083031E	ucvtf s0, wzr, #32	ucvtf s0, wzr, #0x20
+a64-baseline-fixed	E083181E	fcvtzs w0, s31, #32	fcvtzs w0, s31, #0x20
+a64-baseline-fixed	1FFC191E	fcvtzu wzr, s0, #1	fcvtzu wzr, s0, #0x1
+a64-baseline-fixed	1FFC421E	scvtf d31, w0, #1	scvtf d31, w0, #0x1
+a64-baseline-fixed	E083431E	ucvtf d0, wzr, #32	ucvtf d0, wzr, #0x20
+a64-baseline-fixed	E083581E	fcvtzs w0, d31, #32	fcvtzs w0, d31, #0x20
+a64-baseline-fixed	1FFC591E	fcvtzu wzr, d0, #1	fcvtzu wzr, d0, #0x1
+a64-baseline-fixed	1FFCC21E	scvtf h31, w0, #1	scvtf h31, w0, #0x1
+a64-baseline-fixed	E083C31E	ucvtf h0, wzr, #32	ucvtf h0, wzr, #0x20
+a64-baseline-fixed	E083D81E	fcvtzs w0, h31, #32	fcvtzs w0, h31, #0x20
+a64-baseline-fixed	1FFCD91E	fcvtzu wzr, h0, #1	fcvtzu wzr, h0, #0x1
+a64-baseline-fixed	1FFC029E	scvtf s31, x0, #1	scvtf s31, x0, #0x1
+a64-baseline-fixed	E003039E	ucvtf s0, xzr, #64	ucvtf s0, xzr, #0x40
+a64-baseline-fixed	E003189E	fcvtzs x0, s31, #64	fcvtzs x0, s31, #0x40
+a64-baseline-fixed	1FFC199E	fcvtzu xzr, s0, #1	fcvtzu xzr, s0, #0x1
+a64-baseline-fixed	1FFC429E	scvtf d31, x0, #1	scvtf d31, x0, #0x1
+a64-baseline-fixed	E003439E	ucvtf d0, xzr, #64	ucvtf d0, xzr, #0x40
+a64-baseline-fixed	E003589E	fcvtzs x0, d31, #64	fcvtzs x0, d31, #0x40
+a64-baseline-fixed	1FFC599E	fcvtzu xzr, d0, #1	fcvtzu xzr, d0, #0x1
+a64-baseline-fixed	1FFCC29E	scvtf h31, x0, #1	scvtf h31, x0, #0x1
+a64-baseline-fixed	E003C39E	ucvtf h0, xzr, #64	ucvtf h0, xzr, #0x40
+a64-baseline-fixed	E003D89E	fcvtzs x0, h31, #64	fcvtzs x0, h31, #0x40
+a64-baseline-fixed	1FFCD99E	fcvtzu xzr, h0, #1	fcvtzu xzr, h0, #0x1
+a64-baseline-bitmask	A3074012	and N=1 with W registers	invalid
+a64-baseline-bitmask	A37F0012	and all ones in a 32-bit element	invalid
+a64-baseline-bitmask	A3DF0012	and all ones in an 8-bit element	invalid
+a64-baseline-bitmask	A3FB0092	and element narrower than two bits	invalid
+a64-baseline-bitmask	A3FF4092	and all ones in a 64-bit element	invalid
+a64-baseline-bitmask	A3074032	orr N=1 with W registers	invalid
+a64-baseline-bitmask	A37F0032	orr all ones in a 32-bit element	invalid
+a64-baseline-bitmask	A3DF0032	orr all ones in an 8-bit element	invalid
+a64-baseline-bitmask	A3FB00B2	orr element narrower than two bits	invalid
+a64-baseline-bitmask	A3FF40B2	orr all ones in a 64-bit element	invalid
+a64-baseline-bitmask	A3074052	eor N=1 with W registers	invalid
+a64-baseline-bitmask	A37F0052	eor all ones in a 32-bit element	invalid
+a64-baseline-bitmask	A3DF0052	eor all ones in an 8-bit element	invalid
+a64-baseline-bitmask	A3FB00D2	eor element narrower than two bits	invalid
+a64-baseline-bitmask	A3FF40D2	eor all ones in a 64-bit element	invalid
+a64-baseline-bitmask	A3074072	ands N=1 with W registers	invalid
+a64-baseline-bitmask	A37F0072	ands all ones in a 32-bit element	invalid
+a64-baseline-bitmask	A3DF0072	ands all ones in an 8-bit element	invalid
+a64-baseline-bitmask	A3FB00F2	ands element narrower than two bits	invalid
+a64-baseline-bitmask	A3FF40F2	ands all ones in a 64-bit element	invalid
+a64-baseline-wide	43058032	reserved move-wide opcode	invalid
+a64-baseline-wide	4305C012	32-bit MOVN with shift 32	invalid
+a64-baseline-wide	4305E052	32-bit MOVZ with shift 48	invalid
+a64-baseline-wide	4305C072	32-bit MOVK with shift 32	invalid
+a64-baseline-addsub	A317350B	ADD extension shift 5	invalid
+a64-baseline-addsub	A33B35AB	ADDS extension shift 6	invalid
+a64-baseline-addsub	A35F354B	SUB extension shift 7	invalid
+a64-baseline-addsub	A39735EB	SUBS extension shift 5	invalid
+a64-baseline-simd-offset	A30B203C	STR B with extension option 0	invalid
+a64-baseline-simd-offset	A31B607C	LDR H with extension option 0	invalid
+a64-baseline-simd-offset	A38B20BC	STR S with extension option 4	invalid
+a64-baseline-simd-offset	A3BB60FC	LDR D with extension option 5	invalid
+a64-baseline-simd-offset	A3ABA03C	STR Q with extension option 5	invalid
+a64-baseline-fixed	A37F021E	SCVTF W width with scale 31	invalid
+a64-baseline-fixed	A37F431E	UCVTF W width with scale 31	invalid
+a64-baseline-fixed	A37F581E	FCVTZS W width with scale 31	invalid
+a64-baseline-fixed	A37FD91E	FCVTZU W width with scale 31	invalid
+a64-baseline-fixed	A3830A1E	unallocated fixed-point rounding mode for SCVTF	invalid
+a64-baseline-fixed	A383101E	unallocated fixed-point rounding mode for FCVTZS	invalid

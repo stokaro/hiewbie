@@ -1,0 +1,480 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# LLVM MC 23.1.6 .code32 with +avx. Each file has at most eight sequences in 16-byte NOP-padded slots.
+16	legal	0000	vpermilps xmm1, xmm2, 0x81	C4E37904CA81	C4	#UD(mod)
+32	legal	0000	vpermilps xmm1, xmm2, 0x81	C4E37904CA81	C4E37904CA81	vpermilps    xmm1,xmm2,081 ;'ü'
+64	legal	0000	vpermilps xmm1, xmm2, 0x81	C4E37904CA81	C4E37904CA81	vpermilps    xmm1,xmm2,081 ;'ü'
+16	legal	0010	vpermilps ymm1, ymm2, 0x81	C4E37D04CA81	C4	#UD(mod)
+32	legal	0010	vpermilps ymm1, ymm2, 0x81	C4E37D04CA81	C4E37D04CA81	vpermilps    ymm1,ymm2,081 ;'ü'
+64	legal	0010	vpermilps ymm1, ymm2, 0x81	C4E37D04CA81	C4E37D04CA81	vpermilps    ymm1,ymm2,081 ;'ü'
+16	legal	0020	vpermilps xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379044CB3E081	C4	#UD(mod)
+32	legal	0020	vpermilps xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379044CB3E081	C4E379044CB3E081	vpermilps    xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0020	vpermilps xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379044CB3E081	C4E379044CB3E081	vpermilps    xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0030	vpermilps ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D044CB3E081	C4	#UD(mod)
+32	legal	0030	vpermilps ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D044CB3E081	C4E37D044CB3E081	vpermilps    ymm1,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0030	vpermilps ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D044CB3E081	C4E37D044CB3E081	vpermilps    ymm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0040	vpermilps xmm1, xmm2, xmm3	C4E2690CCB	C4	#UD(mod)
+32	legal	0040	vpermilps xmm1, xmm2, xmm3	C4E2690CCB	C4E2690CCB	vpermilps    xmm1,xmm2,xmm3
+64	legal	0040	vpermilps xmm1, xmm2, xmm3	C4E2690CCB	C4E2690CCB	vpermilps    xmm1,xmm2,xmm3
+16	legal	0050	vpermilps ymm1, ymm2, ymm3	C4E26D0CCB	C4	#UD(mod)
+32	legal	0050	vpermilps ymm1, ymm2, ymm3	C4E26D0CCB	C4E26D0CCB	vpermilps    ymm1,ymm2,ymm3
+64	legal	0050	vpermilps ymm1, ymm2, ymm3	C4E26D0CCB	C4E26D0CCB	vpermilps    ymm1,ymm2,ymm3
+16	legal	0060	vpermilpd xmm1, xmm2, 0x81	C4E37905CA81	C4	#UD(mod)
+32	legal	0060	vpermilpd xmm1, xmm2, 0x81	C4E37905CA81	C4E37905CA81	vpermilpd    xmm1,xmm2,081 ;'ü'
+64	legal	0060	vpermilpd xmm1, xmm2, 0x81	C4E37905CA81	C4E37905CA81	vpermilpd    xmm1,xmm2,081 ;'ü'
+16	legal	0070	vpermilpd ymm1, ymm2, 0x81	C4E37D05CA81	C4	#UD(mod)
+32	legal	0070	vpermilpd ymm1, ymm2, 0x81	C4E37D05CA81	C4E37D05CA81	vpermilpd    ymm1,ymm2,081 ;'ü'
+64	legal	0070	vpermilpd ymm1, ymm2, 0x81	C4E37D05CA81	C4E37D05CA81	vpermilpd    ymm1,ymm2,081 ;'ü'
+16	legal	0000	vpermilpd xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379054CB3E081	C4	#UD(mod)
+32	legal	0000	vpermilpd xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379054CB3E081	C4E379054CB3E081	vpermilpd    xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0000	vpermilpd xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379054CB3E081	C4E379054CB3E081	vpermilpd    xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0010	vpermilpd ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D054CB3E081	C4	#UD(mod)
+32	legal	0010	vpermilpd ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D054CB3E081	C4E37D054CB3E081	vpermilpd    ymm1,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0010	vpermilpd ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D054CB3E081	C4E37D054CB3E081	vpermilpd    ymm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0020	vpermilpd xmm1, xmm2, xmm3	C4E2690DCB	C4	#UD(mod)
+32	legal	0020	vpermilpd xmm1, xmm2, xmm3	C4E2690DCB	C4E2690DCB	vpermilpd    xmm1,xmm2,xmm3
+64	legal	0020	vpermilpd xmm1, xmm2, xmm3	C4E2690DCB	C4E2690DCB	vpermilpd    xmm1,xmm2,xmm3
+16	legal	0030	vpermilpd ymm1, ymm2, ymm3	C4E26D0DCB	C4	#UD(mod)
+32	legal	0030	vpermilpd ymm1, ymm2, ymm3	C4E26D0DCB	C4E26D0DCB	vpermilpd    ymm1,ymm2,ymm3
+64	legal	0030	vpermilpd ymm1, ymm2, ymm3	C4E26D0DCB	C4E26D0DCB	vpermilpd    ymm1,ymm2,ymm3
+16	legal	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83	C4E36D06CB83	C4	#UD(mod)
+32	legal	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83	C4E36D06CB83	C4E36D06CB83	vperm2f128   ymm1,ymm2,ymm3,083 ;'â'
+64	legal	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83	C4E36D06CB83	C4E36D06CB83	vperm2f128   ymm1,ymm2,ymm3,083 ;'â'
+16	legal	0050	vperm2f128 ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D064CB3E081	C4	#UD(mod)
+32	legal	0050	vperm2f128 ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D064CB3E081	C4E36D064CB3E081	vperm2f128   ymm1,ymm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0050	vperm2f128 ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D064CB3E081	C4E36D064CB3E081	vperm2f128   ymm1,ymm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81	C4E36D18CB81	C4	#UD(mod)
+32	legal	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81	C4E36D18CB81	C4E36D18CB81	vinsertf128  ymm1,ymm2,xmm3,081 ;'ü'
+64	legal	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81	C4E36D18CB81	C4E36D18CB81	vinsertf128  ymm1,ymm2,xmm3,081 ;'ü'
+16	legal	0070	vinsertf128 ymm1, ymm2, xmmword ptr [ebx + esi*4 - 32], 1	C4E36D184CB3E001	C4	#UD(mod)
+32	legal	0070	vinsertf128 ymm1, ymm2, xmmword ptr [ebx + esi*4 - 32], 1	C4E36D184CB3E001	C4E36D184CB3E001	vinsertf128  ymm1,ymm2,[ebx][esi]*4[-020],1
+64	legal	0070	vinsertf128 ymm1, ymm2, xmmword ptr [ebx + esi*4 - 32], 1	C4E36D184CB3E001	C4E36D184CB3E001	vinsertf128  ymm1,ymm2,[rbx][rsi]*4[-020],1
+16	legal	0000	vextractf128 xmm1, ymm2, 0x81	C4E37D19D181	C4	#UD(mod)
+32	legal	0000	vextractf128 xmm1, ymm2, 0x81	C4E37D19D181	C4E37D19D181	vextractf128 xmm1,ymm2,081 ;'ü'
+64	legal	0000	vextractf128 xmm1, ymm2, 0x81	C4E37D19D181	C4E37D19D181	vextractf128 xmm1,ymm2,081 ;'ü'
+16	legal	0010	vextractf128 xmmword ptr [ebx + esi*4 - 32], ymm2, 1	C4E37D1954B3E001	C4	#UD(mod)
+32	legal	0010	vextractf128 xmmword ptr [ebx + esi*4 - 32], ymm2, 1	C4E37D1954B3E001	C4E37D1954B3E001	vextractf128 [ebx][esi]*4[-020],ymm2,1
+64	legal	0010	vextractf128 xmmword ptr [ebx + esi*4 - 32], ymm2, 1	C4E37D1954B3E001	C4E37D1954B3E001	vextractf128 [rbx][rsi]*4[-020],ymm2,1
+16	legal	0020	vshufps xmm1, xmm2, xmm3, 0x81	C5E8C6CB81	C5	#UD(mod)
+32	legal	0020	vshufps xmm1, xmm2, xmm3, 0x81	C5E8C6CB81	C5E8C6CB81	vshufps      xmm1,xmm2,xmm3,081 ;'ü'
+64	legal	0020	vshufps xmm1, xmm2, xmm3, 0x81	C5E8C6CB81	C5E8C6CB81	vshufps      xmm1,xmm2,xmm3,081 ;'ü'
+16	legal	0030	vshufps ymm1, ymm2, ymm3, 0x81	C5ECC6CB81	C5	#UD(mod)
+32	legal	0030	vshufps ymm1, ymm2, ymm3, 0x81	C5ECC6CB81	C5ECC6CB81	vshufps      ymm1,ymm2,ymm3,081 ;'ü'
+64	legal	0030	vshufps ymm1, ymm2, ymm3, 0x81	C5ECC6CB81	C5ECC6CB81	vshufps      ymm1,ymm2,ymm3,081 ;'ü'
+16	legal	0040	vshufps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C5E8C64CB3E081	C5	#UD(mod)
+32	legal	0040	vshufps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C5E8C64CB3E081	C5E8C64CB3E081	vshufps      xmm1,xmm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0040	vshufps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C5E8C64CB3E081	C5E8C64CB3E081	vshufps      xmm1,xmm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0050	vshufps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C5ECC64CB3E081	C5	#UD(mod)
+32	legal	0050	vshufps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C5ECC64CB3E081	C5ECC64CB3E081	vshufps      ymm1,ymm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0050	vshufps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C5ECC64CB3E081	C5ECC64CB3E081	vshufps      ymm1,ymm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0060	vshufpd xmm1, xmm2, xmm3, 0x81	C5E9C6CB81	C5	#UD(mod)
+32	legal	0060	vshufpd xmm1, xmm2, xmm3, 0x81	C5E9C6CB81	C5E9C6CB81	vshufpd      xmm1,xmm2,xmm3,081 ;'ü'
+64	legal	0060	vshufpd xmm1, xmm2, xmm3, 0x81	C5E9C6CB81	C5E9C6CB81	vshufpd      xmm1,xmm2,xmm3,081 ;'ü'
+16	legal	0070	vshufpd ymm1, ymm2, ymm3, 0x81	C5EDC6CB81	C5	#UD(mod)
+32	legal	0070	vshufpd ymm1, ymm2, ymm3, 0x81	C5EDC6CB81	C5EDC6CB81	vshufpd      ymm1,ymm2,ymm3,081 ;'ü'
+64	legal	0070	vshufpd ymm1, ymm2, ymm3, 0x81	C5EDC6CB81	C5EDC6CB81	vshufpd      ymm1,ymm2,ymm3,081 ;'ü'
+16	legal	0000	vshufpd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C5E9C64CB3E081	C5	#UD(mod)
+32	legal	0000	vshufpd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C5E9C64CB3E081	C5E9C64CB3E081	vshufpd      xmm1,xmm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0000	vshufpd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C5E9C64CB3E081	C5E9C64CB3E081	vshufpd      xmm1,xmm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0010	vshufpd ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C5EDC64CB3E081	C5	#UD(mod)
+32	legal	0010	vshufpd ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C5EDC64CB3E081	C5EDC64CB3E081	vshufpd      ymm1,ymm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0010	vshufpd ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C5EDC64CB3E081	C5EDC64CB3E081	vshufpd      ymm1,ymm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0020	vblendps xmm1, xmm2, xmm3, 0x81	C4E3690CCB81	C4	#UD(mod)
+32	legal	0020	vblendps xmm1, xmm2, xmm3, 0x81	C4E3690CCB81	C4E3690CCB81	vblendps     xmm1,xmm2,xmm3,081 ;'ü'
+64	legal	0020	vblendps xmm1, xmm2, xmm3, 0x81	C4E3690CCB81	C4E3690CCB81	vblendps     xmm1,xmm2,xmm3,081 ;'ü'
+16	legal	0030	vblendps ymm1, ymm2, ymm3, 0x81	C4E36D0CCB81	C4	#UD(mod)
+32	legal	0030	vblendps ymm1, ymm2, ymm3, 0x81	C4E36D0CCB81	C4E36D0CCB81	vblendps     ymm1,ymm2,ymm3,081 ;'ü'
+64	legal	0030	vblendps ymm1, ymm2, ymm3, 0x81	C4E36D0CCB81	C4E36D0CCB81	vblendps     ymm1,ymm2,ymm3,081 ;'ü'
+16	legal	0040	vblendps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690C4CB3E081	C4	#UD(mod)
+32	legal	0040	vblendps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690C4CB3E081	C4E3690C4CB3E081	vblendps     xmm1,xmm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0040	vblendps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690C4CB3E081	C4E3690C4CB3E081	vblendps     xmm1,xmm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0050	vblendps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D0C4CB3E081	C4	#UD(mod)
+32	legal	0050	vblendps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D0C4CB3E081	C4E36D0C4CB3E081	vblendps     ymm1,ymm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0050	vblendps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D0C4CB3E081	C4E36D0C4CB3E081	vblendps     ymm1,ymm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0060	vblendpd xmm1, xmm2, xmm3, 0x81	C4E3690DCB81	C4	#UD(mod)
+32	legal	0060	vblendpd xmm1, xmm2, xmm3, 0x81	C4E3690DCB81	C4E3690DCB81	vblendpd     xmm1,xmm2,xmm3,081 ;'ü'
+64	legal	0060	vblendpd xmm1, xmm2, xmm3, 0x81	C4E3690DCB81	C4E3690DCB81	vblendpd     xmm1,xmm2,xmm3,081 ;'ü'
+16	legal	0070	vblendpd ymm1, ymm2, ymm3, 0x81	C4E36D0DCB81	C4	#UD(mod)
+32	legal	0070	vblendpd ymm1, ymm2, ymm3, 0x81	C4E36D0DCB81	C4E36D0DCB81	vblendpd     ymm1,ymm2,ymm3,081 ;'ü'
+64	legal	0070	vblendpd ymm1, ymm2, ymm3, 0x81	C4E36D0DCB81	C4E36D0DCB81	vblendpd     ymm1,ymm2,ymm3,081 ;'ü'
+16	legal	0000	vblendpd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690D4CB3E081	C4	#UD(mod)
+32	legal	0000	vblendpd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690D4CB3E081	C4E3690D4CB3E081	vblendpd     xmm1,xmm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0000	vblendpd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690D4CB3E081	C4E3690D4CB3E081	vblendpd     xmm1,xmm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0010	vblendpd ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D0D4CB3E081	C4	#UD(mod)
+32	legal	0010	vblendpd ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D0D4CB3E081	C4E36D0D4CB3E081	vblendpd     ymm1,ymm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0010	vblendpd ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D0D4CB3E081	C4E36D0D4CB3E081	vblendpd     ymm1,ymm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0020	vroundps xmm1, xmm2, 0x81	C4E37908CA81	C4	#UD(mod)
+32	legal	0020	vroundps xmm1, xmm2, 0x81	C4E37908CA81	C4E37908CA81	vroundps     xmm1,xmm2,081 ;'ü'
+64	legal	0020	vroundps xmm1, xmm2, 0x81	C4E37908CA81	C4E37908CA81	vroundps     xmm1,xmm2,081 ;'ü'
+16	legal	0030	vroundps ymm1, ymm2, 0x81	C4E37D08CA81	C4	#UD(mod)
+32	legal	0030	vroundps ymm1, ymm2, 0x81	C4E37D08CA81	C4E37D08CA81	vroundps     ymm1,ymm2,081 ;'ü'
+64	legal	0030	vroundps ymm1, ymm2, 0x81	C4E37D08CA81	C4E37D08CA81	vroundps     ymm1,ymm2,081 ;'ü'
+16	legal	0040	vroundps xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379084CB3E081	C4	#UD(mod)
+32	legal	0040	vroundps xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379084CB3E081	C4E379084CB3E081	vroundps     xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0040	vroundps xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379084CB3E081	C4E379084CB3E081	vroundps     xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0050	vroundps ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D084CB3E081	C4	#UD(mod)
+32	legal	0050	vroundps ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D084CB3E081	C4E37D084CB3E081	vroundps     ymm1,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0050	vroundps ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D084CB3E081	C4E37D084CB3E081	vroundps     ymm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0060	vroundpd xmm1, xmm2, 0x81	C4E37909CA81	C4	#UD(mod)
+32	legal	0060	vroundpd xmm1, xmm2, 0x81	C4E37909CA81	C4E37909CA81	vroundpd     xmm1,xmm2,081 ;'ü'
+64	legal	0060	vroundpd xmm1, xmm2, 0x81	C4E37909CA81	C4E37909CA81	vroundpd     xmm1,xmm2,081 ;'ü'
+16	legal	0070	vroundpd ymm1, ymm2, 0x81	C4E37D09CA81	C4	#UD(mod)
+32	legal	0070	vroundpd ymm1, ymm2, 0x81	C4E37D09CA81	C4E37D09CA81	vroundpd     ymm1,ymm2,081 ;'ü'
+64	legal	0070	vroundpd ymm1, ymm2, 0x81	C4E37D09CA81	C4E37D09CA81	vroundpd     ymm1,ymm2,081 ;'ü'
+16	legal	0000	vroundpd xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379094CB3E081	C4	#UD(mod)
+32	legal	0000	vroundpd xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379094CB3E081	C4E379094CB3E081	vroundpd     xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0000	vroundpd xmm1, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E379094CB3E081	C4E379094CB3E081	vroundpd     xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0010	vroundpd ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D094CB3E081	C4	#UD(mod)
+32	legal	0010	vroundpd ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D094CB3E081	C4E37D094CB3E081	vroundpd     ymm1,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0010	vroundpd ymm1, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E37D094CB3E081	C4E37D094CB3E081	vroundpd     ymm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0020	vdpps xmm1, xmm2, xmm3, 0x81	C4E36940CB81	C4	#UD(mod)
+32	legal	0020	vdpps xmm1, xmm2, xmm3, 0x81	C4E36940CB81	C4E36940CB81	vdpps        xmm1,xmm2,xmm3,081 ;'ü'
+64	legal	0020	vdpps xmm1, xmm2, xmm3, 0x81	C4E36940CB81	C4E36940CB81	vdpps        xmm1,xmm2,xmm3,081 ;'ü'
+16	legal	0030	vdpps ymm1, ymm2, ymm3, 0x81	C4E36D40CB81	C4	#UD(mod)
+32	legal	0030	vdpps ymm1, ymm2, ymm3, 0x81	C4E36D40CB81	C4E36D40CB81	vdpps        ymm1,ymm2,ymm3,081 ;'ü'
+64	legal	0030	vdpps ymm1, ymm2, ymm3, 0x81	C4E36D40CB81	C4E36D40CB81	vdpps        ymm1,ymm2,ymm3,081 ;'ü'
+16	legal	0040	vdpps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E369404CB3E081	C4	#UD(mod)
+32	legal	0040	vdpps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E369404CB3E081	C4E369404CB3E081	vdpps        xmm1,xmm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0040	vdpps xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E369404CB3E081	C4E369404CB3E081	vdpps        xmm1,xmm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0050	vdpps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D404CB3E081	C4	#UD(mod)
+32	legal	0050	vdpps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D404CB3E081	C4E36D404CB3E081	vdpps        ymm1,ymm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0050	vdpps ymm1, ymm2, ymmword ptr [ebx + esi*4 - 32], 0x81	C4E36D404CB3E081	C4E36D404CB3E081	vdpps        ymm1,ymm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0060	vdppd xmm1, xmm2, xmm3, 0x81	C4E36941CB81	C4	#UD(mod)
+32	legal	0060	vdppd xmm1, xmm2, xmm3, 0x81	C4E36941CB81	C4E36941CB81	vdppd        xmm1,xmm2,xmm3,081 ;'ü'
+64	legal	0060	vdppd xmm1, xmm2, xmm3, 0x81	C4E36941CB81	C4E36941CB81	vdppd        xmm1,xmm2,xmm3,081 ;'ü'
+16	legal	0070	vdppd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E369414CB3E081	C4	#UD(mod)
+32	legal	0070	vdppd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E369414CB3E081	C4E369414CB3E081	vdppd        xmm1,xmm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0070	vdppd xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E369414CB3E081	C4E369414CB3E081	vdppd        xmm1,xmm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0000	vpalignr xmm1, xmm2, xmm3, 0x81	C4E3690FCB81	C4	#UD(mod)
+32	legal	0000	vpalignr xmm1, xmm2, xmm3, 0x81	C4E3690FCB81	C4E3690FCB81	vpalignr     xmm1,xmm2,xmm3,081 ;'ü'
+64	legal	0000	vpalignr xmm1, xmm2, xmm3, 0x81	C4E3690FCB81	C4E3690FCB81	vpalignr     xmm1,xmm2,xmm3,081 ;'ü'
+16	legal	0010	vpalignr xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690F4CB3E081	C4	#UD(mod)
+32	legal	0010	vpalignr xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690F4CB3E081	C4E3690F4CB3E081	vpalignr     xmm1,xmm2,[ebx][esi]*4[-020],081 ;'ü'
+64	legal	0010	vpalignr xmm1, xmm2, xmmword ptr [ebx + esi*4 - 32], 0x81	C4E3690F4CB3E081	C4E3690F4CB3E081	vpalignr     xmm1,xmm2,[rbx][rsi]*4[-020],081 ;'ü'
+16	legal	0020	vptest xmm1, xmm2	C4E27917CA	C4	#UD(mod)
+32	legal	0020	vptest xmm1, xmm2	C4E27917CA	C4E27917CA	vptest       xmm1,xmm2
+64	legal	0020	vptest xmm1, xmm2	C4E27917CA	C4E27917CA	vptest       xmm1,xmm2
+16	legal	0030	vptest ymm1, ymm2	C4E27D17CA	C4	#UD(mod)
+32	legal	0030	vptest ymm1, ymm2	C4E27D17CA	C4E27D17CA	vptest       ymm1,ymm2
+64	legal	0030	vptest ymm1, ymm2	C4E27D17CA	C4E27D17CA	vptest       ymm1,ymm2
+16	legal	0040	vptest xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E279174CB3E0	C4	#UD(mod)
+32	legal	0040	vptest xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E279174CB3E0	C4E279174CB3E0	vptest       xmm1,[ebx][esi]*4[-020]
+64	legal	0040	vptest xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E279174CB3E0	C4E279174CB3E0	vptest       xmm1,[rbx][rsi]*4[-020]
+16	legal	0050	vptest ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D174CB3E0	C4	#UD(mod)
+32	legal	0050	vptest ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D174CB3E0	C4E27D174CB3E0	vptest       ymm1,[ebx][esi]*4[-020]
+64	legal	0050	vptest ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D174CB3E0	C4E27D174CB3E0	vptest       ymm1,[rbx][rsi]*4[-020]
+16	legal	0060	vtestps xmm1, xmm2	C4E2790ECA	C4	#UD(mod)
+32	legal	0060	vtestps xmm1, xmm2	C4E2790ECA	C4E2790ECA	vtestps      xmm1,xmm2
+64	legal	0060	vtestps xmm1, xmm2	C4E2790ECA	C4E2790ECA	vtestps      xmm1,xmm2
+16	legal	0070	vtestps ymm1, ymm2	C4E27D0ECA	C4	#UD(mod)
+32	legal	0070	vtestps ymm1, ymm2	C4E27D0ECA	C4E27D0ECA	vtestps      ymm1,ymm2
+64	legal	0070	vtestps ymm1, ymm2	C4E27D0ECA	C4E27D0ECA	vtestps      ymm1,ymm2
+16	legal	0000	vtestps xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E2790E4CB3E0	C4	#UD(mod)
+32	legal	0000	vtestps xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E2790E4CB3E0	C4E2790E4CB3E0	vtestps      xmm1,[ebx][esi]*4[-020]
+64	legal	0000	vtestps xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E2790E4CB3E0	C4E2790E4CB3E0	vtestps      xmm1,[rbx][rsi]*4[-020]
+16	legal	0010	vtestps ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D0E4CB3E0	C4	#UD(mod)
+32	legal	0010	vtestps ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D0E4CB3E0	C4E27D0E4CB3E0	vtestps      ymm1,[ebx][esi]*4[-020]
+64	legal	0010	vtestps ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D0E4CB3E0	C4E27D0E4CB3E0	vtestps      ymm1,[rbx][rsi]*4[-020]
+16	legal	0020	vtestpd xmm1, xmm2	C4E2790FCA	C4	#UD(mod)
+32	legal	0020	vtestpd xmm1, xmm2	C4E2790FCA	C4E2790FCA	vtestpd      xmm1,xmm2
+64	legal	0020	vtestpd xmm1, xmm2	C4E2790FCA	C4E2790FCA	vtestpd      xmm1,xmm2
+16	legal	0030	vtestpd ymm1, ymm2	C4E27D0FCA	C4	#UD(mod)
+32	legal	0030	vtestpd ymm1, ymm2	C4E27D0FCA	C4E27D0FCA	vtestpd      ymm1,ymm2
+64	legal	0030	vtestpd ymm1, ymm2	C4E27D0FCA	C4E27D0FCA	vtestpd      ymm1,ymm2
+16	legal	0040	vtestpd xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E2790F4CB3E0	C4	#UD(mod)
+32	legal	0040	vtestpd xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E2790F4CB3E0	C4E2790F4CB3E0	vtestpd      xmm1,[ebx][esi]*4[-020]
+64	legal	0040	vtestpd xmm1, xmmword ptr [ebx + esi*4 - 32]	C4E2790F4CB3E0	C4E2790F4CB3E0	vtestpd      xmm1,[rbx][rsi]*4[-020]
+16	legal	0050	vtestpd ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D0F4CB3E0	C4	#UD(mod)
+32	legal	0050	vtestpd ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D0F4CB3E0	C4E27D0F4CB3E0	vtestpd      ymm1,[ebx][esi]*4[-020]
+64	legal	0050	vtestpd ymm1, ymmword ptr [ebx + esi*4 - 32]	C4E27D0F4CB3E0	C4E27D0F4CB3E0	vtestpd      ymm1,[rbx][rsi]*4[-020]
+16	legal	0060	vmovddup xmm1, xmm2	C5FB12CA	C5	#UD(mod)
+32	legal	0060	vmovddup xmm1, xmm2	C5FB12CA	C5FB12CA	vmovddup     xmm1,xmm2
+64	legal	0060	vmovddup xmm1, xmm2	C5FB12CA	C5FB12CA	vmovddup     xmm1,xmm2
+16	legal	0070	vmovddup ymm1, ymm2	C5FF12CA	C5	#UD(mod)
+32	legal	0070	vmovddup ymm1, ymm2	C5FF12CA	C5FF12CA	vmovddup     ymm1,ymm2
+64	legal	0070	vmovddup ymm1, ymm2	C5FF12CA	C5FF12CA	vmovddup     ymm1,ymm2
+16	legal	0000	vmovddup xmm1, qword ptr [ebx + esi*4 - 32]	C5FB124CB3E0	C5	#UD(mod)
+32	legal	0000	vmovddup xmm1, qword ptr [ebx + esi*4 - 32]	C5FB124CB3E0	C5FB124CB3E0	vmovddup     xmm1,[ebx][esi]*4[-020]
+64	legal	0000	vmovddup xmm1, qword ptr [ebx + esi*4 - 32]	C5FB124CB3E0	C5FB124CB3E0	vmovddup     xmm1,[rbx][rsi]*4[-020]
+16	legal	0010	vmovddup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FF124CB3E0	C5	#UD(mod)
+32	legal	0010	vmovddup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FF124CB3E0	C5FF124CB3E0	vmovddup     ymm1,[ebx][esi]*4[-020]
+64	legal	0010	vmovddup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FF124CB3E0	C5FF124CB3E0	vmovddup     ymm1,[rbx][rsi]*4[-020]
+16	legal	0020	vmovsldup xmm1, xmm2	C5FA12CA	C5	#UD(mod)
+32	legal	0020	vmovsldup xmm1, xmm2	C5FA12CA	C5FA12CA	vmovsldup    xmm1,xmm2
+64	legal	0020	vmovsldup xmm1, xmm2	C5FA12CA	C5FA12CA	vmovsldup    xmm1,xmm2
+16	legal	0030	vmovsldup ymm1, ymm2	C5FE12CA	C5	#UD(mod)
+32	legal	0030	vmovsldup ymm1, ymm2	C5FE12CA	C5FE12CA	vmovsldup    ymm1,ymm2
+64	legal	0030	vmovsldup ymm1, ymm2	C5FE12CA	C5FE12CA	vmovsldup    ymm1,ymm2
+16	legal	0040	vmovsldup xmm1, xmmword ptr [ebx + esi*4 - 32]	C5FA124CB3E0	C5	#UD(mod)
+32	legal	0040	vmovsldup xmm1, xmmword ptr [ebx + esi*4 - 32]	C5FA124CB3E0	C5FA124CB3E0	vmovsldup    xmm1,[ebx][esi]*4[-020]
+64	legal	0040	vmovsldup xmm1, xmmword ptr [ebx + esi*4 - 32]	C5FA124CB3E0	C5FA124CB3E0	vmovsldup    xmm1,[rbx][rsi]*4[-020]
+16	legal	0050	vmovsldup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FE124CB3E0	C5	#UD(mod)
+32	legal	0050	vmovsldup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FE124CB3E0	C5FE124CB3E0	vmovsldup    ymm1,[ebx][esi]*4[-020]
+64	legal	0050	vmovsldup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FE124CB3E0	C5FE124CB3E0	vmovsldup    ymm1,[rbx][rsi]*4[-020]
+16	legal	0060	vmovshdup xmm1, xmm2	C5FA16CA	C5	#UD(mod)
+32	legal	0060	vmovshdup xmm1, xmm2	C5FA16CA	C5FA16CA	vmovshdup    xmm1,xmm2
+64	legal	0060	vmovshdup xmm1, xmm2	C5FA16CA	C5FA16CA	vmovshdup    xmm1,xmm2
+16	legal	0070	vmovshdup ymm1, ymm2	C5FE16CA	C5	#UD(mod)
+32	legal	0070	vmovshdup ymm1, ymm2	C5FE16CA	C5FE16CA	vmovshdup    ymm1,ymm2
+64	legal	0070	vmovshdup ymm1, ymm2	C5FE16CA	C5FE16CA	vmovshdup    ymm1,ymm2
+16	legal	0000	vmovshdup xmm1, xmmword ptr [ebx + esi*4 - 32]	C5FA164CB3E0	C5	#UD(mod)
+32	legal	0000	vmovshdup xmm1, xmmword ptr [ebx + esi*4 - 32]	C5FA164CB3E0	C5FA164CB3E0	vmovshdup    xmm1,[ebx][esi]*4[-020]
+64	legal	0000	vmovshdup xmm1, xmmword ptr [ebx + esi*4 - 32]	C5FA164CB3E0	C5FA164CB3E0	vmovshdup    xmm1,[rbx][rsi]*4[-020]
+16	legal	0010	vmovshdup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FE164CB3E0	C5	#UD(mod)
+32	legal	0010	vmovshdup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FE164CB3E0	C5FE164CB3E0	vmovshdup    ymm1,[ebx][esi]*4[-020]
+64	legal	0010	vmovshdup ymm1, ymmword ptr [ebx + esi*4 - 32]	C5FE164CB3E0	C5FE164CB3E0	vmovshdup    ymm1,[rbx][rsi]*4[-020]
+16	legal	0020	vzeroupper	C5F877	C5	#UD(mod)
+32	legal	0020	vzeroupper	C5F877	C5F877	vzeroupper
+64	legal	0020	vzeroupper	C5F877	C5F877	vzeroupper
+16	legal	0030	vzeroall	C5FC77	C5	#UD(mod)
+32	legal	0030	vzeroall	C5FC77	C5FC77	vzeroall
+64	legal	0030	vzeroall	C5FC77	C5FC77	vzeroall
+16	length	0040	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7D	C4E37D04CA81	C4	#UD(mod)
+32	length	0040	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7D	C4E37D04CA81	C4E37D04CA81	vpermilps    ymm1,ymm2,081 ;'ü'
+64	length	0040	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7D	C4E37D04CA81	C4E37D04CA81	vpermilps    ymm1,ymm2,081 ;'ü'
+16	width	0050	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = F9	C4E3F904CA81	C4	#UD(mod)
+32	width	0050	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = F9	C4E3F904CA81	C4E3F904	#UD(vex.W)
+64	width	0050	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = F9	C4E3F904CA81	C4E3F904	#UD(vex.W)
+16	prefix	0060	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 78	C4E37804CA81	C4	#UD(mod)
+32	prefix	0060	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 78	C4E37804CA81	C4E37804	#UD
+64	prefix	0060	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 78	C4E37804CA81	C4E37804	#UD
+16	prefix	0070	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7A	C4E37A04CA81	C4	#UD(mod)
+32	prefix	0070	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7A	C4E37A04CA81	C4E37A04	#UD
+64	prefix	0070	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7A	C4E37A04CA81	C4E37A04	#UD
+16	prefix	0000	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7B	C4E37B04CA81	C4	#UD(mod)
+32	prefix	0000	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7B	C4E37B04CA81	C4E37B04	#UD
+64	prefix	0000	vpermilps xmm1, xmm2, 0x81 with VEX byte 3 = 7B	C4E37B04CA81	C4E37B04	#UD
+16	length	0010	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 69	C4E36906CB83	C4	#UD(mod)
+32	length	0010	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 69	C4E36906CB83	C4E36906	#UD(vex.L)
+64	length	0010	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 69	C4E36906CB83	C4E36906	#UD(vex.L)
+16	width	0020	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = ED	C4E3ED06CB83	C4	#UD(mod)
+32	width	0020	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = ED	C4E3ED06CB83	C4E3ED06	#UD(vex.W)
+64	width	0020	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = ED	C4E3ED06CB83	C4E3ED06	#UD(vex.W)
+16	prefix	0030	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6C	C4E36C06CB83	C4	#UD(mod)
+32	prefix	0030	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6C	C4E36C06CB83	C4E36C06	#UD
+64	prefix	0030	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6C	C4E36C06CB83	C4E36C06	#UD
+16	prefix	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6E	C4E36E06CB83	C4	#UD(mod)
+32	prefix	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6E	C4E36E06CB83	C4E36E06	#UD
+64	prefix	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6E	C4E36E06CB83	C4E36E06	#UD
+16	prefix	0050	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6F	C4E36F06CB83	C4	#UD(mod)
+32	prefix	0050	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6F	C4E36F06CB83	C4E36F06	#UD
+64	prefix	0050	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6F	C4E36F06CB83	C4E36F06	#UD
+16	length	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 69	C4E36918CB81	C4	#UD(mod)
+32	length	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 69	C4E36918CB81	C4E36918	#UD(vex.L)
+64	length	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 69	C4E36918CB81	C4E36918	#UD(vex.L)
+16	width	0070	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = ED	C4E3ED18CB81	C4	#UD(mod)
+32	width	0070	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = ED	C4E3ED18CB81	C4E3ED18	#UD(vex.W)
+64	width	0070	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = ED	C4E3ED18CB81	C4E3ED18	#UD(vex.W)
+16	prefix	0000	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6C	C4E36C18CB81	C4	#UD(mod)
+32	prefix	0000	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6C	C4E36C18CB81	C4E36C18	#UD
+64	prefix	0000	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6C	C4E36C18CB81	C4E36C18	#UD
+16	prefix	0010	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6E	C4E36E18CB81	C4	#UD(mod)
+32	prefix	0010	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6E	C4E36E18CB81	C4E36E18	#UD
+64	prefix	0010	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6E	C4E36E18CB81	C4E36E18	#UD
+16	prefix	0020	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6F	C4E36F18CB81	C4	#UD(mod)
+32	prefix	0020	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6F	C4E36F18CB81	C4E36F18	#UD
+64	prefix	0020	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6F	C4E36F18CB81	C4E36F18	#UD
+16	length	0030	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 79	C4E37919D181	C4	#UD(mod)
+32	length	0030	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 79	C4E37919D181	C4E37919	#UD(vex.L)
+64	length	0030	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 79	C4E37919D181	C4E37919	#UD(vex.L)
+16	width	0040	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = FD	C4E3FD19D181	C4	#UD(mod)
+32	width	0040	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = FD	C4E3FD19D181	C4E3FD19D181	vextractf128 xmm1,ymm2,081 ;'ü'
+64	width	0040	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = FD	C4E3FD19D181	C4E3FD19D181	vextractf128 xmm1,ymm2,081 ;'ü'
+16	prefix	0050	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7C	C4E37C19D181	C4	#UD(mod)
+32	prefix	0050	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7C	C4E37C19D181	C4E37C19	#UD
+64	prefix	0050	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7C	C4E37C19D181	C4E37C19	#UD
+16	prefix	0060	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7E	C4E37E19D181	C4	#UD(mod)
+32	prefix	0060	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7E	C4E37E19D181	C4E37E19	#UD
+64	prefix	0060	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7E	C4E37E19D181	C4E37E19	#UD
+16	prefix	0070	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7F	C4E37F19D181	C4	#UD(mod)
+32	prefix	0070	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7F	C4E37F19D181	C4E37F19	#UD
+64	prefix	0070	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7F	C4E37F19D181	C4E37F19	#UD
+16	length	0000	vptest xmm1, xmm2 with VEX byte 3 = 7D	C4E27D17CA	C4	#UD(mod)
+32	length	0000	vptest xmm1, xmm2 with VEX byte 3 = 7D	C4E27D17CA	C4E27D17CA	vptest       ymm1,ymm2
+64	length	0000	vptest xmm1, xmm2 with VEX byte 3 = 7D	C4E27D17CA	C4E27D17CA	vptest       ymm1,ymm2
+16	width	0010	vptest xmm1, xmm2 with VEX byte 3 = F9	C4E2F917CA	C4	#UD(mod)
+32	width	0010	vptest xmm1, xmm2 with VEX byte 3 = F9	C4E2F917CA	C4E2F917CA	vptest       xmm1,xmm2
+64	width	0010	vptest xmm1, xmm2 with VEX byte 3 = F9	C4E2F917CA	C4E2F917CA	vptest       xmm1,xmm2
+16	prefix	0020	vptest xmm1, xmm2 with VEX byte 3 = 78	C4E27817CA	C4	#UD(mod)
+32	prefix	0020	vptest xmm1, xmm2 with VEX byte 3 = 78	C4E27817CA	C4E27817	#UD
+64	prefix	0020	vptest xmm1, xmm2 with VEX byte 3 = 78	C4E27817CA	C4E27817	#UD
+16	prefix	0030	vptest xmm1, xmm2 with VEX byte 3 = 7A	C4E27A17CA	C4	#UD(mod)
+32	prefix	0030	vptest xmm1, xmm2 with VEX byte 3 = 7A	C4E27A17CA	C4E27A17	#UD
+64	prefix	0030	vptest xmm1, xmm2 with VEX byte 3 = 7A	C4E27A17CA	C4E27A17	#UD
+16	prefix	0040	vptest xmm1, xmm2 with VEX byte 3 = 7B	C4E27B17CA	C4	#UD(mod)
+32	prefix	0040	vptest xmm1, xmm2 with VEX byte 3 = 7B	C4E27B17CA	C4E27B17	#UD
+64	prefix	0040	vptest xmm1, xmm2 with VEX byte 3 = 7B	C4E27B17CA	C4E27B17	#UD
+16	length	0050	vtestps xmm1, xmm2 with VEX byte 3 = 7D	C4E27D0ECA	C4	#UD(mod)
+32	length	0050	vtestps xmm1, xmm2 with VEX byte 3 = 7D	C4E27D0ECA	C4E27D0ECA	vtestps      ymm1,ymm2
+64	length	0050	vtestps xmm1, xmm2 with VEX byte 3 = 7D	C4E27D0ECA	C4E27D0ECA	vtestps      ymm1,ymm2
+16	width	0060	vtestps xmm1, xmm2 with VEX byte 3 = F9	C4E2F90ECA	C4	#UD(mod)
+32	width	0060	vtestps xmm1, xmm2 with VEX byte 3 = F9	C4E2F90ECA	C4E2F90E	#UD(vex.W)
+64	width	0060	vtestps xmm1, xmm2 with VEX byte 3 = F9	C4E2F90ECA	C4E2F90E	#UD(vex.W)
+16	prefix	0070	vtestps xmm1, xmm2 with VEX byte 3 = 78	C4E2780ECA	C4	#UD(mod)
+32	prefix	0070	vtestps xmm1, xmm2 with VEX byte 3 = 78	C4E2780ECA	C4E2780E	#UD
+64	prefix	0070	vtestps xmm1, xmm2 with VEX byte 3 = 78	C4E2780ECA	C4E2780E	#UD
+16	prefix	0000	vtestps xmm1, xmm2 with VEX byte 3 = 7A	C4E27A0ECA	C4	#UD(mod)
+32	prefix	0000	vtestps xmm1, xmm2 with VEX byte 3 = 7A	C4E27A0ECA	C4E27A0E	#UD
+64	prefix	0000	vtestps xmm1, xmm2 with VEX byte 3 = 7A	C4E27A0ECA	C4E27A0E	#UD
+16	prefix	0010	vtestps xmm1, xmm2 with VEX byte 3 = 7B	C4E27B0ECA	C4	#UD(mod)
+32	prefix	0010	vtestps xmm1, xmm2 with VEX byte 3 = 7B	C4E27B0ECA	C4E27B0E	#UD
+64	prefix	0010	vtestps xmm1, xmm2 with VEX byte 3 = 7B	C4E27B0ECA	C4E27B0E	#UD
+16	controls	0000	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7D	C4E37D05CA81	C4	#UD(mod)
+32	controls	0000	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7D	C4E37D05CA81	C4E37D05CA81	vpermilpd    ymm1,ymm2,081 ;'ü'
+64	controls	0000	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7D	C4E37D05CA81	C4E37D05CA81	vpermilpd    ymm1,ymm2,081 ;'ü'
+16	controls	0010	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = F9	C4E3F905CA81	C4	#UD(mod)
+32	controls	0010	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = F9	C4E3F905CA81	C4E3F905	#UD(vex.W)
+64	controls	0010	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = F9	C4E3F905CA81	C4E3F905	#UD(vex.W)
+16	controls	0020	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = FD	C4E3FD05CA81	C4	#UD(mod)
+32	controls	0020	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = FD	C4E3FD05CA81	C4E3FD05	#UD(vex.W)
+64	controls	0020	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = FD	C4E3FD05CA81	C4E3FD05	#UD(vex.W)
+16	controls	0030	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 78	C4E37805CA81	C4	#UD(mod)
+32	controls	0030	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 78	C4E37805CA81	C4E37805	#UD
+64	controls	0030	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 78	C4E37805CA81	C4E37805	#UD
+16	controls	0040	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7A	C4E37A05CA81	C4	#UD(mod)
+32	controls	0040	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7A	C4E37A05CA81	C4E37A05	#UD
+64	controls	0040	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7A	C4E37A05CA81	C4E37A05	#UD
+16	controls	0050	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7B	C4E37B05CA81	C4	#UD(mod)
+32	controls	0050	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7B	C4E37B05CA81	C4E37B05	#UD
+64	controls	0050	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = 7B	C4E37B05CA81	C4E37B05	#UD
+16	controls	0060	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = F8	C4E3F805CA81	C4	#UD(mod)
+32	controls	0060	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = F8	C4E3F805CA81	C4E3F805	#UD
+64	controls	0060	vpermilpd xmm1, xmm2, 0x81 with VEX byte 3 = F8	C4E3F805CA81	C4E3F805	#UD
+16	controls	0070	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6D	C4E26D0CCB	C4	#UD(mod)
+32	controls	0070	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6D	C4E26D0CCB	C4E26D0CCB	vpermilps    ymm1,ymm2,ymm3
+64	controls	0070	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6D	C4E26D0CCB	C4E26D0CCB	vpermilps    ymm1,ymm2,ymm3
+16	controls	0000	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = E9	C4E2E90CCB	C4	#UD(mod)
+32	controls	0000	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = E9	C4E2E90CCB	C4E2E90C	#UD(vex.W)
+64	controls	0000	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = E9	C4E2E90CCB	C4E2E90C	#UD(vex.W)
+16	controls	0010	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = ED	C4E2ED0CCB	C4	#UD(mod)
+32	controls	0010	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = ED	C4E2ED0CCB	C4E2ED0C	#UD(vex.W)
+64	controls	0010	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = ED	C4E2ED0CCB	C4E2ED0C	#UD(vex.W)
+16	controls	0020	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 68	C4E2680CCB	C4	#UD(mod)
+32	controls	0020	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 68	C4E2680CCB	C4E2680C	#UD
+64	controls	0020	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 68	C4E2680CCB	C4E2680C	#UD
+16	controls	0030	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6A	C4E26A0CCB	C4	#UD(mod)
+32	controls	0030	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6A	C4E26A0CCB	C4E26A0C	#UD
+64	controls	0030	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6A	C4E26A0CCB	C4E26A0C	#UD
+16	controls	0040	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6B	C4E26B0CCB	C4	#UD(mod)
+32	controls	0040	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6B	C4E26B0CCB	C4E26B0C	#UD
+64	controls	0040	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = 6B	C4E26B0CCB	C4E26B0C	#UD
+16	controls	0050	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = E8	C4E2E80CCB	C4	#UD(mod)
+32	controls	0050	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = E8	C4E2E80CCB	C4E2E80C	#UD
+64	controls	0050	vpermilps xmm1, xmm2, xmm3 with VEX byte 3 = E8	C4E2E80CCB	C4E2E80C	#UD
+16	controls	0060	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6D	C4E26D0DCB	C4	#UD(mod)
+32	controls	0060	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6D	C4E26D0DCB	C4E26D0DCB	vpermilpd    ymm1,ymm2,ymm3
+64	controls	0060	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6D	C4E26D0DCB	C4E26D0DCB	vpermilpd    ymm1,ymm2,ymm3
+16	controls	0070	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = E9	C4E2E90DCB	C4	#UD(mod)
+32	controls	0070	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = E9	C4E2E90DCB	C4E2E90D	#UD(vex.W)
+64	controls	0070	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = E9	C4E2E90DCB	C4E2E90D	#UD(vex.W)
+16	controls	0000	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = ED	C4E2ED0DCB	C4	#UD(mod)
+32	controls	0000	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = ED	C4E2ED0DCB	C4E2ED0D	#UD(vex.W)
+64	controls	0000	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = ED	C4E2ED0DCB	C4E2ED0D	#UD(vex.W)
+16	controls	0010	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 68	C4E2680DCB	C4	#UD(mod)
+32	controls	0010	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 68	C4E2680DCB	C4E2680D	#UD
+64	controls	0010	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 68	C4E2680DCB	C4E2680D	#UD
+16	controls	0020	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6A	C4E26A0DCB	C4	#UD(mod)
+32	controls	0020	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6A	C4E26A0DCB	C4E26A0D	#UD
+64	controls	0020	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6A	C4E26A0DCB	C4E26A0D	#UD
+16	controls	0030	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6B	C4E26B0DCB	C4	#UD(mod)
+32	controls	0030	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6B	C4E26B0DCB	C4E26B0D	#UD
+64	controls	0030	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = 6B	C4E26B0DCB	C4E26B0D	#UD
+16	controls	0040	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = E8	C4E2E80DCB	C4	#UD(mod)
+32	controls	0040	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = E8	C4E2E80DCB	C4E2E80D	#UD
+64	controls	0040	vpermilpd xmm1, xmm2, xmm3 with VEX byte 3 = E8	C4E2E80DCB	C4E2E80D	#UD
+16	controls	0050	vtestpd xmm1, xmm2 with VEX byte 3 = 7D	C4E27D0FCA	C4	#UD(mod)
+32	controls	0050	vtestpd xmm1, xmm2 with VEX byte 3 = 7D	C4E27D0FCA	C4E27D0FCA	vtestpd      ymm1,ymm2
+64	controls	0050	vtestpd xmm1, xmm2 with VEX byte 3 = 7D	C4E27D0FCA	C4E27D0FCA	vtestpd      ymm1,ymm2
+16	controls	0060	vtestpd xmm1, xmm2 with VEX byte 3 = F9	C4E2F90FCA	C4	#UD(mod)
+32	controls	0060	vtestpd xmm1, xmm2 with VEX byte 3 = F9	C4E2F90FCA	C4E2F90F	#UD(vex.W)
+64	controls	0060	vtestpd xmm1, xmm2 with VEX byte 3 = F9	C4E2F90FCA	C4E2F90F	#UD(vex.W)
+16	controls	0070	vtestpd xmm1, xmm2 with VEX byte 3 = FD	C4E2FD0FCA	C4	#UD(mod)
+32	controls	0070	vtestpd xmm1, xmm2 with VEX byte 3 = FD	C4E2FD0FCA	C4E2FD0F	#UD(vex.W)
+64	controls	0070	vtestpd xmm1, xmm2 with VEX byte 3 = FD	C4E2FD0FCA	C4E2FD0F	#UD(vex.W)
+16	controls	0000	vtestpd xmm1, xmm2 with VEX byte 3 = 78	C4E2780FCA	C4	#UD(mod)
+32	controls	0000	vtestpd xmm1, xmm2 with VEX byte 3 = 78	C4E2780FCA	C4E2780F	#UD
+64	controls	0000	vtestpd xmm1, xmm2 with VEX byte 3 = 78	C4E2780FCA	C4E2780F	#UD
+16	controls	0010	vtestpd xmm1, xmm2 with VEX byte 3 = 7A	C4E27A0FCA	C4	#UD(mod)
+32	controls	0010	vtestpd xmm1, xmm2 with VEX byte 3 = 7A	C4E27A0FCA	C4E27A0F	#UD
+64	controls	0010	vtestpd xmm1, xmm2 with VEX byte 3 = 7A	C4E27A0FCA	C4E27A0F	#UD
+16	controls	0020	vtestpd xmm1, xmm2 with VEX byte 3 = 7B	C4E27B0FCA	C4	#UD(mod)
+32	controls	0020	vtestpd xmm1, xmm2 with VEX byte 3 = 7B	C4E27B0FCA	C4E27B0F	#UD
+64	controls	0020	vtestpd xmm1, xmm2 with VEX byte 3 = 7B	C4E27B0FCA	C4E27B0F	#UD
+16	controls	0030	vtestpd xmm1, xmm2 with VEX byte 3 = F8	C4E2F80FCA	C4	#UD(mod)
+32	controls	0030	vtestpd xmm1, xmm2 with VEX byte 3 = F8	C4E2F80FCA	C4E2F80F	#UD
+64	controls	0030	vtestpd xmm1, xmm2 with VEX byte 3 = F8	C4E2F80FCA	C4E2F80F	#UD
+16	controls	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 69	C4E36906CB83	C4	#UD(mod)
+32	controls	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 69	C4E36906CB83	C4E36906	#UD(vex.L)
+64	controls	0040	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 69	C4E36906CB83	C4E36906	#UD(vex.L)
+16	controls	0050	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = ED	C4E3ED06CB83	C4	#UD(mod)
+32	controls	0050	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = ED	C4E3ED06CB83	C4E3ED06	#UD(vex.W)
+64	controls	0050	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = ED	C4E3ED06CB83	C4E3ED06	#UD(vex.W)
+16	controls	0060	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = E9	C4E3E906CB83	C4	#UD(mod)
+32	controls	0060	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = E9	C4E3E906CB83	C4E3E906	#UD(vex.W)
+64	controls	0060	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = E9	C4E3E906CB83	C4E3E906	#UD(vex.W)
+16	controls	0070	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6C	C4E36C06CB83	C4	#UD(mod)
+32	controls	0070	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6C	C4E36C06CB83	C4E36C06	#UD
+64	controls	0070	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6C	C4E36C06CB83	C4E36C06	#UD
+16	controls	0000	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6E	C4E36E06CB83	C4	#UD(mod)
+32	controls	0000	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6E	C4E36E06CB83	C4E36E06	#UD
+64	controls	0000	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6E	C4E36E06CB83	C4E36E06	#UD
+16	controls	0010	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6F	C4E36F06CB83	C4	#UD(mod)
+32	controls	0010	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6F	C4E36F06CB83	C4E36F06	#UD
+64	controls	0010	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = 6F	C4E36F06CB83	C4E36F06	#UD
+16	controls	0020	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = E8	C4E3E806CB83	C4	#UD(mod)
+32	controls	0020	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = E8	C4E3E806CB83	C4E3E806	#UD
+64	controls	0020	vperm2f128 ymm1, ymm2, ymm3, 0x83 with VEX byte 3 = E8	C4E3E806CB83	C4E3E806	#UD
+16	controls	0030	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 69	C4E36918CB81	C4	#UD(mod)
+32	controls	0030	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 69	C4E36918CB81	C4E36918	#UD(vex.L)
+64	controls	0030	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 69	C4E36918CB81	C4E36918	#UD(vex.L)
+16	controls	0040	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = ED	C4E3ED18CB81	C4	#UD(mod)
+32	controls	0040	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = ED	C4E3ED18CB81	C4E3ED18	#UD(vex.W)
+64	controls	0040	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = ED	C4E3ED18CB81	C4E3ED18	#UD(vex.W)
+16	controls	0050	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = E9	C4E3E918CB81	C4	#UD(mod)
+32	controls	0050	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = E9	C4E3E918CB81	C4E3E918	#UD(vex.W)
+64	controls	0050	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = E9	C4E3E918CB81	C4E3E918	#UD(vex.W)
+16	controls	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6C	C4E36C18CB81	C4	#UD(mod)
+32	controls	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6C	C4E36C18CB81	C4E36C18	#UD
+64	controls	0060	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6C	C4E36C18CB81	C4E36C18	#UD
+16	controls	0070	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6E	C4E36E18CB81	C4	#UD(mod)
+32	controls	0070	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6E	C4E36E18CB81	C4E36E18	#UD
+64	controls	0070	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6E	C4E36E18CB81	C4E36E18	#UD
+16	controls	0000	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6F	C4E36F18CB81	C4	#UD(mod)
+32	controls	0000	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6F	C4E36F18CB81	C4E36F18	#UD
+64	controls	0000	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = 6F	C4E36F18CB81	C4E36F18	#UD
+16	controls	0010	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = E8	C4E3E818CB81	C4	#UD(mod)
+32	controls	0010	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = E8	C4E3E818CB81	C4E3E818	#UD
+64	controls	0010	vinsertf128 ymm1, ymm2, xmm3, 0x81 with VEX byte 3 = E8	C4E3E818CB81	C4E3E818	#UD
+16	controls	0020	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 79	C4E37919D181	C4	#UD(mod)
+32	controls	0020	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 79	C4E37919D181	C4E37919	#UD(vex.L)
+64	controls	0020	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 79	C4E37919D181	C4E37919	#UD(vex.L)
+16	controls	0030	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = FD	C4E3FD19D181	C4	#UD(mod)
+32	controls	0030	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = FD	C4E3FD19D181	C4E3FD19D181	vextractf128 xmm1,ymm2,081 ;'ü'
+64	controls	0030	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = FD	C4E3FD19D181	C4E3FD19D181	vextractf128 xmm1,ymm2,081 ;'ü'
+16	controls	0040	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = F9	C4E3F919D181	C4	#UD(mod)
+32	controls	0040	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = F9	C4E3F919D181	C4E3F919	#UD(vex.L)
+64	controls	0040	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = F9	C4E3F919D181	C4E3F919	#UD(vex.L)
+16	controls	0050	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7C	C4E37C19D181	C4	#UD(mod)
+32	controls	0050	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7C	C4E37C19D181	C4E37C19	#UD
+64	controls	0050	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7C	C4E37C19D181	C4E37C19	#UD
+16	controls	0060	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7E	C4E37E19D181	C4	#UD(mod)
+32	controls	0060	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7E	C4E37E19D181	C4E37E19	#UD
+64	controls	0060	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7E	C4E37E19D181	C4E37E19	#UD
+16	controls	0070	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7F	C4E37F19D181	C4	#UD(mod)
+32	controls	0070	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7F	C4E37F19D181	C4E37F19	#UD
+64	controls	0070	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = 7F	C4E37F19D181	C4E37F19	#UD
+16	controls	0000	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = F8	C4E3F819D181	C4	#UD(mod)
+32	controls	0000	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = F8	C4E3F819D181	C4E3F819	#UD
+64	controls	0000	vextractf128 xmm1, ymm2, 0x81 with VEX byte 3 = F8	C4E3F819D181	C4E3F819	#UD
+16	rip	0010	VEXTRACTF128 RIP-relative store with W=1	C4E3FD19150800000001	C4	#UD(mod)
+32	rip	0010	VEXTRACTF128 RIP-relative store with W=1	C4E3FD19150800000001	C4E3FD19150800000001	vextractf128 [8],ymm2,1
+64	rip	0010	VEXTRACTF128 RIP-relative store with W=1	C4E3FD19150800000001	C4E3FD19150800000001	vextractf128 [000000022],ymm2,1
+16	rip	0020	VEXTRACTF128 RIP-relative store with W=0	C4E37D19150800000001	C4	#UD(mod)
+32	rip	0020	VEXTRACTF128 RIP-relative store with W=0	C4E37D19150800000001	C4E37D19150800000001	vextractf128 [8],ymm2,1
+64	rip	0020	VEXTRACTF128 RIP-relative store with W=0	C4E37D19150800000001	C4E37D19150800000001	vextractf128 [000000032],ymm2,1
+16	memory	0030	VEXTRACTF128 SIB store with W=1	C4E3FD1954B3E001	C4	#UD(mod)
+32	memory	0030	VEXTRACTF128 SIB store with W=1	C4E3FD1954B3E001	C4E3FD1954B3E001	vextractf128 [ebx][esi]*4[-020],ymm2,1
+64	memory	0030	VEXTRACTF128 SIB store with W=1	C4E3FD1954B3E001	C4E3FD1954B3E001	vextractf128 [rbx][rsi]*4[-020],ymm2,1
+16	near	0040	rejected lane selector followed by a short JMP	C4E36906EB029090C3	C4	#UD(mod)
+32	near	0040	rejected lane selector followed by a short JMP	C4E36906EB029090C3	C4E36906	#UD(vex.L)
+64	near	0040	rejected lane selector followed by a short JMP	C4E36906EB029090C3	C4E36906	#UD(vex.L)

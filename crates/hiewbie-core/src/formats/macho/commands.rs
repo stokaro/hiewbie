@@ -1,5 +1,7 @@
 //! Bounded load commands and section metadata from Apple's published layouts.
 
+use std::ops::Range;
+
 use super::super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, Machine, Reader,
     Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u32_at,
@@ -9,14 +11,31 @@ use super::{machine, relocations, threads};
 use crate::ByteSource;
 
 pub(super) struct Section {
+    pub label: String,
     pub name: String,
     pub address: u64,
     pub size: u64,
     pub file: Option<FileRange>,
     pub header: FileRange,
+    pub record_index: usize,
     pub relocations: u64,
     pub relocation_count: usize,
+    pub geometry_verified: bool,
     zero_fill: bool,
+}
+
+#[derive(Default)]
+pub(super) struct SectionInventory {
+    pub entries: Vec<Section>,
+    first_unknown_ordinal: Option<usize>,
+    pub uninspected_virtual_ranges: Vec<Range<u64>>,
+}
+
+impl SectionInventory {
+    pub fn ordinal_available(&self, ordinal: usize) -> bool {
+        self.first_unknown_ordinal
+            .is_none_or(|first_unknown| ordinal < first_unknown)
+    }
 }
 
 pub(super) struct Symtab {
@@ -31,6 +50,7 @@ pub(super) struct DynamicRelocations {
     pub name: &'static str,
     pub offset: u64,
     pub count: usize,
+    pub record_index: usize,
 }
 
 struct Segment {
@@ -95,6 +115,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         BinaryFormat::MachO32
     };
     let mut result = image(reader, generation, format, machine(cpu), endian, bitness);
+    result.file_inventory.claim(reader.range(0, commands_end));
     let file_type = u32_at(&header, 12, endian);
     for (label, value, offset) in [
         ("CpuType", cpu, 4),
@@ -112,14 +133,16 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             4,
         )?;
     }
-    let mut sections = Vec::new();
+    let mut sections = SectionInventory::default();
     let mut segments = Vec::new();
     let mut symbols = None;
+    let mut symtab_record: Option<usize> = None;
     let mut dynamic = Vec::new();
-    let mut has_dysymtab = false;
+    let mut dysymtab_record: Option<usize> = None;
     let mut main = None;
+    let mut main_record: Option<usize> = None;
     let mut unix_entry = None;
-    let mut has_unixthread = false;
+    let mut unixthread_record: Option<usize> = None;
     let mut thread_targets = Vec::new();
     let mut at = header_size;
     for index in 0..count {
@@ -155,6 +178,34 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             status: StructureStatus::Interpreted,
             detail: String::new(),
         };
+        let unique_command = match kind {
+            2 => Some(("LC_SYMTAB", Some(24), &mut symtab_record)),
+            5 => Some(("LC_UNIXTHREAD", None, &mut unixthread_record)),
+            0xb => Some(("LC_DYSYMTAB", Some(80), &mut dysymtab_record)),
+            0x8000_0028 => Some(("LC_MAIN", Some(24), &mut main_record)),
+            _ => None,
+        };
+        if let Some((name, expected_size, seen)) = unique_command {
+            record.name = format!("Command[{index}] {name}");
+            let problem = if let Some(previous) = seen.replace(result.records.len()) {
+                let previous = &mut result.records[previous];
+                previous.target = None;
+                previous.status = StructureStatus::Unsupported;
+                previous.detail = format!("Mach-O {name} is duplicated. Command bytes remain raw.");
+                Some("is duplicated")
+            } else if expected_size.is_some_and(|expected| size != expected) {
+                Some("has the wrong size")
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                record.status = StructureStatus::Unsupported;
+                record.detail = format!("Mach-O {name} {problem}. Command bytes remain raw.");
+                if matches!(kind, 2 | 0xb) {
+                    result.file_inventory.incomplete = true;
+                }
+            }
+        }
         match kind {
             1 | 0x19 => {
                 let segment = segment(
@@ -167,6 +218,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                     file_type,
                     &mut sections,
                 )?;
+                result.file_inventory.claim(Ok(segment.file));
                 record.name = format!(
                     "Command[{index}] {}",
                     if bitness == 64 {
@@ -193,12 +245,8 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 );
                 segments.push(segment);
             }
+            2 if record.status == StructureStatus::Unsupported => symbols = None,
             2 => {
-                if size != 24 || symbols.is_some() {
-                    return Err(
-                        reader.invalid("Mach-O LC_SYMTAB is duplicated or has the wrong size", at)
-                    );
-                }
                 let bytes = reader.read::<24>(at)?;
                 let table = Symtab {
                     offset: u64::from(u32_at(&bytes, 8, endian)),
@@ -208,6 +256,16 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                     unavailable: None,
                 };
                 let width = if bitness == 64 { 16 } else { 12 };
+                if table.count != 0 {
+                    result
+                        .file_inventory
+                        .claim(reader.range(table.offset, table.count as u64 * width));
+                }
+                if table.strings_size != 0 {
+                    result
+                        .file_inventory
+                        .claim(reader.range(table.strings, table.strings_size));
+                }
                 let mut table = table;
                 if let Err(error) = reader
                     .table(table.offset, table.count, width)
@@ -229,7 +287,6 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                         4,
                     )?;
                 }
-                record.name = format!("Command[{index}] LC_SYMTAB");
                 if let Some(error) = &table.unavailable {
                     record.status = StructureStatus::Unsupported;
                     record.detail = format!(
@@ -246,12 +303,8 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 }
                 symbols = Some(table);
             }
+            0xb if record.status == StructureStatus::Unsupported => dynamic.clear(),
             0xb => {
-                if size != 80 || has_dysymtab {
-                    return Err(reader
-                        .invalid("Mach-O LC_DYSYMTAB is duplicated or has the wrong size", at));
-                }
-                has_dysymtab = true;
                 let bytes = reader.read::<80>(at)?;
                 for (word, label) in [
                     "LocalSymbolIndex",
@@ -288,62 +341,63 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 for (label, relative) in [("External", 64), ("Local", 72)] {
                     let offset = u64::from(u32_at(&bytes, relative, endian));
                     let count = u32_at(&bytes, relative + 4, endian) as usize;
-                    reader.table(offset, count, 8)?;
                     dynamic.push(DynamicRelocations {
                         name: label,
                         offset,
                         count,
+                        record_index: result.records.len(),
                     });
                 }
-                record.name = format!("Command[{index}] LC_DYSYMTAB");
+                for (relative, width) in [
+                    (32, 8),
+                    (40, if bitness == 64 { 56 } else { 52 }),
+                    (48, 4),
+                    (56, 4),
+                ] {
+                    let offset = u64::from(u32_at(&bytes, relative, endian));
+                    let count = u64::from(u32_at(&bytes, relative + 4, endian));
+                    if count != 0 {
+                        result
+                            .file_inventory
+                            .claim(reader.range(offset, count * width));
+                    }
+                }
                 record.status = StructureStatus::Unsupported;
                 record.detail = "Descriptor fields and relocation records are decoded; loader-specific dynamic relocation bases and module/TOC tables remain raw; open Symbols for indirect bindings".into();
             }
-            4 | 5 => {
-                if kind == 5 && has_unixthread {
-                    return Err(reader.invalid("Mach-O LC_UNIXTHREAD is duplicated", at));
-                }
-                let thread = threads::parse(reader, &mut result, at, size, index)?;
-                record.name = format!(
-                    "Command[{index}] {}",
-                    if kind == 5 {
-                        "LC_UNIXTHREAD"
-                    } else {
-                        "LC_THREAD"
-                    }
-                );
-                record.status = thread.status;
-                record.detail = thread.detail;
-                if let Some(entry) = &thread.entry {
+            4 => {
+                record.name = format!("Command[{index}] LC_THREAD");
+                if let Some(entry) = threads::describe(reader, &mut result, at, index, &mut record)?
+                {
                     thread_targets.push((result.records.len(), entry.address, entry.mode));
-                }
-                if kind == 5 {
-                    has_unixthread = true;
-                    unix_entry = thread.entry;
-                } else {
                     record
                         .detail
-                        .push_str("; thread context does not select the process entry point");
+                        .push_str(". Thread context does not select the process entry point.");
                 }
+            }
+            5 if record.status == StructureStatus::Unsupported => unix_entry = None,
+            5 => {
+                unix_entry = threads::describe(reader, &mut result, at, index, &mut record)?
+                    .map(|entry| (result.records.len(), entry));
             }
             0x1d => {
                 record.name = format!("Command[{index}] LC_CODE_SIGNATURE");
                 super::signature::inspect(reader, &mut result, at, commands_end, &mut record)?;
-            }
-            0x8000_0028 => {
-                if size != 24 || main.is_some() {
-                    return Err(
-                        reader.invalid("Mach-O LC_MAIN is duplicated or has the wrong size", at)
-                    );
+                if let Some(target) = record.target {
+                    result.file_inventory.claim(Ok(target));
+                } else {
+                    result.file_inventory.incomplete = true;
                 }
+            }
+            0x8000_0028 if record.status == StructureStatus::Unsupported => main = None,
+            0x8000_0028 => {
                 let bytes = reader.read::<24>(at)?;
                 let offset = u64_at(&bytes, 8, endian);
                 let stack = u64_at(&bytes, 16, endian);
                 reader.field(&mut result, "Main.EntryOffset", offset, at + 8, 8)?;
                 reader.field(&mut result, "Main.StackSize", stack, at + 16, 8)?;
-                record.name = format!("Command[{index}] LC_MAIN");
                 record.detail = format!("entry file offset=0x{offset:X}; stack size=0x{stack:X}");
-                main = Some((offset, at + 8, result.records.len()));
+                main = Some((offset, result.records.len()));
             }
             super::dyld::LC_DYLD_INFO
             | super::dyld::LC_DYLD_INFO_ONLY
@@ -358,6 +412,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 } else {
                     "Required-by-dyld command is not interpreted; raw inspection does not establish loadability".into()
                 };
+                super::file_payload::describe(reader, &mut result, &mut record, at, kind)?;
             }
         }
         reader.record(&mut result, record)?;
@@ -370,7 +425,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         ));
     }
     if file_type == 1 {
-        for section in &sections {
+        for section in &sections.entries {
             if section.file.is_some_and(|file| {
                 file.len != 0 && file.offset.get() - reader.slice.offset.get() < commands_end
             }) {
@@ -381,48 +436,38 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             }
         }
     }
-    if let Some((offset, field, record_index)) = main {
-        let mut text = segments.iter().filter(|segment| segment.name == "__TEXT");
-        let segment = text
-            .next()
-            .ok_or_else(|| reader.invalid("Mach-O LC_MAIN has no __TEXT mapping", field))?;
-        if text.next().is_some() {
-            return Err(reader.invalid("Mach-O LC_MAIN has ambiguous __TEXT mappings", field));
+    if let Some((offset, index)) = main {
+        match main_target(&result, &segments, offset) {
+            Ok((address, file)) => {
+                result.entry = Some(address);
+                result.records[index].target = Some(file);
+            }
+            Err(reason) => {
+                let record = &mut result.records[index];
+                record.status = StructureStatus::Unsupported;
+                record
+                    .detail
+                    .push_str(&format!(". Entry unavailable: {reason}."));
+            }
         }
-        if segment.file.offset != reader.slice.offset {
-            return Err(FormatError::Unsupported(
-                "Mach-O LC_MAIN with nonzero __TEXT file offset",
+    }
+    if let Some((index, entry)) = unix_entry {
+        let address = VirtualAddress::new(entry.address);
+        if main_record.is_none() {
+            result.entry = Some(address);
+            result.entry_mode = entry.mode;
+        } else {
+            result.records[index]
+                .detail
+                .push_str(". LC_MAIN takes precedence for the process entry");
+        }
+        if let Err(error) = result.va_to_file(address) {
+            result.records[index].detail.push_str(&format!(
+                ". PC at file 0x{:X} cannot be followed: {error}.",
+                reader.range(entry.field, 0)?.offset.get()
             ));
         }
-        let address = segment
-            .backed_address()
-            .checked_add(offset)
-            .ok_or_else(|| reader.invalid("Mach-O entry address overflow", field))?;
-        let file = result
-            .va_to_file(VirtualAddress::new(address))
-            .map_err(|_| {
-                reader.invalid("Mach-O LC_MAIN is unmapped, zero-fill, or ambiguous", field)
-            })?;
-        result.entry = Some(VirtualAddress::new(address));
-        result.records[record_index].target = Some(FileRange {
-            offset: file,
-            len: 1,
-        });
-        if unix_entry.is_some() {
-            reader.note(&mut result, "LC_MAIN selects the process entry; LC_UNIXTHREAD remains available as thread-state metadata.")?;
-        }
-    } else if let Some(entry) = unix_entry {
-        result.entry = Some(VirtualAddress::new(entry.address));
-        result.entry_mode = entry.mode;
-        if let Err(error) = result.va_to_file(VirtualAddress::new(entry.address)) {
-            reader.note(
-                &mut result,
-                format!(
-                    "LC_UNIXTHREAD PC at file 0x{:X} cannot be followed: {error}.",
-                    reader.range(entry.field, 0)?.offset.get()
-                ),
-            )?;
-        }
+        thread_targets.push((index, entry.address, entry.mode));
     }
     for (index, address, mode) in thread_targets {
         if threads::aligned(address, mode)
@@ -435,6 +480,42 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     Ok(result)
 }
 
+fn main_target(
+    image: &Executable,
+    segments: &[Segment],
+    offset: u64,
+) -> Result<(VirtualAddress, FileRange), &'static str> {
+    let mut text = segments.iter().filter(|segment| segment.name == "__TEXT");
+    let segment = text.next().ok_or("no __TEXT mapping")?;
+    if text.next().is_some() {
+        return Err("ambiguous __TEXT mappings");
+    }
+    if segment.file.offset != image.slice.offset {
+        return Err("nonzero __TEXT file offset is unsupported");
+    }
+    if offset >= segment.file.len {
+        return Err("offset is outside stored __TEXT bytes");
+    }
+    let address = segment
+        .backed_address()
+        .checked_add(offset)
+        .map(VirtualAddress::new)
+        .ok_or("entry address overflow")?;
+    let file = image
+        .va_to_file(address)
+        .map_err(|_| "entry address is unmapped, zero-fill, or ambiguous")?;
+    if file.get().checked_sub(segment.file.offset.get()) != Some(offset) {
+        return Err("entry address does not map to the declared __TEXT offset");
+    }
+    Ok((
+        address,
+        FileRange {
+            offset: file,
+            len: 1,
+        },
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn segment<S: ByteSource>(
     reader: &mut Reader<'_, S>,
@@ -444,7 +525,7 @@ fn segment<S: ByteSource>(
     index: usize,
     kind: u32,
     file_type: u32,
-    sections: &mut Vec<Section>,
+    sections: &mut SectionInventory,
 ) -> Result<Segment, FormatError> {
     let wide = image.bitness == 64;
     if (kind == 0x19) != wide {
@@ -483,18 +564,21 @@ fn segment<S: ByteSource>(
             u32_at(&bytes, 52, e),
         )
     };
-    if sections
-        .len()
-        .checked_add(count as usize)
-        .is_none_or(|count| count > MAX_FORMAT_ENTRIES)
+    let section_table_matches = size == segment_size + u64::from(count) * section_size;
+    if !section_table_matches && file_type == 1 {
+        return Err(reader.invalid("Mach-O section count does not match command size", at));
+    }
+    if section_table_matches
+        && sections
+            .entries
+            .len()
+            .checked_add(count as usize)
+            .is_none_or(|count| count > MAX_FORMAT_ENTRIES)
     {
         return Err(FormatError::Limit {
             resource: "Mach-O sections",
             limit: MAX_FORMAT_ENTRIES,
         });
-    }
-    if size != segment_size + u64::from(count) * section_size {
-        return Err(reader.invalid("Mach-O section count does not match command size", at));
     }
     if file_size > memory_size {
         return Err(reader.invalid("Mach-O segment has more file bytes than memory", at));
@@ -578,16 +662,41 @@ fn segment<S: ByteSource>(
             },
         )?;
     }
+    if !section_table_matches {
+        sections
+            .first_unknown_ordinal
+            .get_or_insert(sections.entries.len() + 1);
+        sections.uninspected_virtual_ranges.push(address..end);
+        image.file_inventory.incomplete = true;
+        image.pointer_relocations_incomplete = true;
+        let payload = if size == segment_size {
+            reader.range(at + if wide { 64 } else { 48 }, 4)?
+        } else {
+            reader.range(at + segment_size, size - segment_size)?
+        };
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("Command[{index}].Sections"),
+                kind: StructureKind::Section,
+                record: payload,
+                target: None,
+                status: StructureStatus::Unsupported,
+                detail: format!(
+                    "Mach-O section count does not match command size (count={count}, size=0x{size:X}); section table remains raw; verified segment mapping retained"
+                ),
+            },
+        )?;
+        return Ok(segment);
+    }
     for section_index in 0..count {
         let cursor = at + segment_size + u64::from(section_index) * section_size;
-        let section = section(
-            reader,
-            image,
-            &segment,
-            cursor,
-            file_type,
-            sections.len() + 1,
-        )?;
+        let label = if sections.first_unknown_ordinal.is_some() {
+            format!("Command[{index}].Section[{}]", section_index + 1)
+        } else {
+            format!("Section[{}]", sections.entries.len() + 1)
+        };
+        let section = section(reader, image, &segment, cursor, file_type, label)?;
         // Relocatable objects retain section identity. Their compact on-disk
         // layout need not share the segment's file-to-VM displacement.
         if file_type == 1 && (section.file.is_some() || section.zero_fill) {
@@ -605,7 +714,7 @@ fn segment<S: ByteSource>(
                 },
             )?;
         }
-        sections.push(section);
+        sections.entries.push(section);
     }
     Ok(segment)
 }
@@ -616,7 +725,7 @@ fn section<S: ByteSource>(
     segment: &Segment,
     at: u64,
     file_type: u32,
-    ordinal: usize,
+    label: String,
 ) -> Result<Section, FormatError> {
     let wide = image.bitness == 64;
     let width = if wide { 80 } else { 68 };
@@ -643,73 +752,85 @@ fn section<S: ByteSource>(
     let flags = u32_at(&bytes, tail + 16, e);
     let section_type = flags & 0xff;
     image.mach_o_dyld.pointer_fixups |= matches!(section_type, 6 | 7 | 0x10 | 0x14);
-    let end = address
-        .checked_add(size)
-        .ok_or_else(|| reader.invalid("Mach-O section virtual range overflow", at + 32))?;
-    if !wide && end > 1_u64 << 32 {
-        return Err(reader.invalid("Mach-O32 section virtual range exceeds 32 bits", at + 32));
-    }
-    if size != 0 && (address < segment.address || end > segment.address + segment.memory_size) {
-        return Err(reader.invalid(
-            "Mach-O section is outside its segment's virtual range",
-            at + 32,
-        ));
-    }
-    reader.table(relocations, relocation_count, 8)?;
     let zero_fill = matches!(section_type, 1 | 0xc | 0x12);
     let type_name = section_type_name(section_type);
-    let mut mapping_disagreement = false;
-    let file = if zero_fill || type_name.is_none() {
-        None
-    } else {
+    let geometry = (|| {
+        let end = address
+            .checked_add(size)
+            .ok_or_else(|| reader.invalid("Mach-O section virtual range overflow", at + 32))?;
+        if !wide && end > 1_u64 << 32 {
+            return Err(reader.invalid("Mach-O32 section virtual range exceeds 32 bits", at + 32));
+        }
+        if size != 0 && (address < segment.address || end > segment.address + segment.memory_size) {
+            return Err(reader.invalid(
+                "Mach-O section is outside its segment's virtual range",
+                at + 32,
+            ));
+        }
+        if zero_fill || type_name.is_none() {
+            return Ok(None);
+        }
         let range = reader.range(offset, size)?;
-        if size != 0 {
-            let delta = range
-                .offset
-                .get()
-                .checked_sub(segment.file.offset.get())
-                .ok_or_else(|| {
-                    reader.invalid(
-                        "Mach-O section precedes its segment's file bytes",
-                        at + tail as u64,
-                    )
-                })?;
-            if delta > segment.file.len || size > segment.file.len - delta {
-                return Err(reader.invalid(
-                    "Mach-O section exceeds its segment's file bytes",
-                    at + tail as u64,
-                ));
-            }
-            if file_type != 1 && segment.backed_address().checked_add(delta) != Some(address) {
-                mapping_disagreement = true;
-            }
+        if size == 0 {
+            return Ok(Some(range));
         }
-        if mapping_disagreement {
-            None
-        } else {
-            Some(range)
+        let offset_field = at + tail as u64;
+        let delta = range
+            .offset
+            .get()
+            .checked_sub(segment.file.offset.get())
+            .ok_or_else(|| {
+                reader.invalid(
+                    "Mach-O section precedes its segment's file bytes",
+                    offset_field,
+                )
+            })?;
+        if delta > segment.file.len || size > segment.file.len - delta {
+            return Err(reader.invalid(
+                "Mach-O section exceeds its segment's file bytes",
+                offset_field,
+            ));
         }
+        if file_type != 1 && segment.backed_address().checked_add(delta) != Some(address) {
+            return Err(reader.invalid(
+                "Mach-O section file and virtual mappings disagree",
+                offset_field,
+            ));
+        }
+        Ok(Some(range))
+    })();
+    let (file, problem) = match geometry {
+        Ok(file) => (file, None),
+        // A linked segment maps its own bytes. Keep the section's ordinal and
+        // raw descriptor without publishing its invalid virtual or file extent.
+        Err(error) if file_type != 1 => (None, Some(error)),
+        Err(error) => return Err(error),
     };
+    image.file_inventory.incomplete |= type_name.is_none() || problem.is_some();
+    image.pointer_relocations_incomplete |= problem.is_some();
     let section = Section {
+        label,
         name: format!("{},{}", name(&bytes[16..32]), name(&bytes[..16])),
         address,
         size,
         file,
         header: reader.range(at, width)?,
+        record_index: image.records.len(),
         relocations,
         relocation_count,
+        geometry_verified: problem.is_none(),
         zero_fill,
     };
     reader.field(
         image,
-        format!("Section[{ordinal}].Address"),
+        format!("{}.Address", section.label),
         address,
         at + 32,
         if wide { 8 } else { 4 },
     )?;
     reader.field(
         image,
-        format!("Section[{ordinal}].Size"),
+        format!("{}.Size", section.label),
         size,
         at + if wide { 40 } else { 36 },
         if wide { 8 } else { 4 },
@@ -731,22 +852,42 @@ fn section<S: ByteSource>(
         let relative = tail + word * 4;
         reader.field(
             image,
-            format!("Section[{ordinal}].{label}"),
+            format!("{}.{label}", section.label),
             u64::from(u32_at(&bytes, relative, e)),
             at + relative as u64,
             4,
         )?;
     }
-    reader.record(image, StructureRecord {
-        name: format!("Section[{ordinal}] {}", section.name), kind: StructureKind::Section,
-        record: section.header, target: file,
-        status: if type_name.is_some() && !mapping_disagreement { StructureStatus::Interpreted } else { StructureStatus::Unsupported },
-        detail: format!("{}; flags=0x{flags:08X}; VA=0x{address:X}; size=0x{size:X}; alignment=2^{alignment}; relocations={relocation_count}{}{}{}",
-            type_name.unwrap_or("unknown section type; backing semantics unsupported"),
-            if zero_fill { "; zero-fill: no file bytes" } else { "" },
-            if flags & 0x8000_0400 != 0 { "; instructions" } else { "" },
-            if mapping_disagreement { "; section file and virtual mappings disagree; no section target" } else { "" }),
-    })?;
+    let kind = type_name.unwrap_or("unknown section type; backing semantics unsupported");
+    let mut detail = format!(
+        "{kind}; flags=0x{flags:08X}; VA=0x{address:X}; size=0x{size:X}; alignment=2^{alignment}; relocations={relocation_count}"
+    );
+    if zero_fill {
+        detail.push_str("; zero-fill: no file bytes");
+    }
+    if flags & 0x8000_0400 != 0 {
+        detail.push_str("; instructions");
+    }
+    if let Some(error) = problem {
+        detail.push_str(&format!(
+            "; section target unavailable: {error}; descriptor remains raw"
+        ));
+    }
+    reader.record(
+        image,
+        StructureRecord {
+            name: format!("{} {}", section.label, section.name),
+            kind: StructureKind::Section,
+            record: section.header,
+            target: file,
+            status: if type_name.is_some() && section.geometry_verified {
+                StructureStatus::Interpreted
+            } else {
+                StructureStatus::Unsupported
+            },
+            detail,
+        },
+    )?;
     Ok(section)
 }
 

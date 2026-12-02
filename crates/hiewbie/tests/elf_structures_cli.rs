@@ -110,6 +110,29 @@ fn elf_headers_and_records_in_all_profiles_separate_metadata_from_affected_bytes
 }
 
 #[test]
+fn linked_elf_reports_a_bad_section_table_while_retaining_program_and_raw_access() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("malformed-sections.elf");
+    let mut original = fixtures::elf(64, true, 2);
+    fixtures::put16(&mut original, 60, 100, true);
+    fs::write(&path, &original).unwrap();
+
+    let headers = text(invoke(&path, &["--headers"]));
+    assert!(headers.contains("Format: ELF64"));
+    assert!(headers.contains("ELF.SectionHeaderCount = 0x64"));
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("ELF section inventory unavailable:"));
+    assert!(structures.contains("invalid ELF header table extent or stride"));
+    assert!(row(&structures, "Program[0]").contains("Target: FO 0000000000000000+800"));
+    assert!(row(&structures, "ELF.SectionTable").contains("Record: FO 0000000000000028+8"));
+    assert!(row(&structures, "ELF.SectionTable").contains("Target: unavailable"));
+    assert!(!structures.contains(" | Section["));
+    let dump = text(invoke(&path, &["--dump", "--offset=0x200"]));
+    assert!(dump.contains("0000000000000200"));
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
+#[test]
 fn elf_mapped_relocations_and_packed_relr_keep_virtual_and_file_offsets_distinct() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("mapped.elf");

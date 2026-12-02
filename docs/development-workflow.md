@@ -20,6 +20,11 @@ inspection with unsupported metadata is not successful ABI verification.
 The separate `agent-tooling.yml` workflow runs the CI helper's offline
 regressions when that helper or its workflow changes.
 
+Ordinary workspace builds treat Rust compiler warnings as errors in project
+crates. The Apple Silicon native CI job also runs `cargo +stable check
+--workspace --all-targets --locked` to catch diagnostics introduced after the
+pinned release. Use the same command locally when upgrading Rust.
+
 Run the full PE checksum scan on a Unix filesystem with sparse-file support:
 
 ```sh

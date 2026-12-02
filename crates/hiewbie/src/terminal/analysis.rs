@@ -81,6 +81,15 @@ impl AnalysisPage {
         )
     }
 
+    fn has_image_rows(self) -> bool {
+        self.is_structures()
+            || self.is_symbols()
+            || matches!(
+                self,
+                Self::Fields | Self::Regions | Self::Slices | Self::LinearImports
+            )
+    }
+
     pub(super) fn structure_rows(
         self,
         image: &Executable,
@@ -487,6 +496,27 @@ fn pe_tls_callback(image: &Executable) -> Option<StructureRef> {
     image.structure_ref(index)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ImageRowsOrigin {
+    format: BinaryFormat,
+    generation: u64,
+    slice: FileRange,
+    selected_slice: Option<usize>,
+}
+
+impl From<&Executable> for ImageRowsOrigin {
+    fn from(image: &Executable) -> Self {
+        Self {
+            format: image.format,
+            generation: image.generation,
+            slice: image.slice,
+            selected_slice: image.selected_slice,
+        }
+    }
+}
+
+const STALE_IMAGE_ROWS: &str = "Metadata selection is stale. Reopen the current image's list.";
+
 pub(super) struct AnalysisDialog {
     pub page: AnalysisPage,
     pub selected: usize,
@@ -494,7 +524,7 @@ pub(super) struct AnalysisDialog {
     pub help: Option<Help>,
     timestamp_utc: bool,
     layout: Option<FileLayout>,
-    structure_origin: Option<(BinaryFormat, StructureRef)>,
+    rows_origin: Option<ImageRowsOrigin>,
     pub(super) resource_filter_input: Option<Box<TextField>>,
     pub(super) resource_filter_history: History<String>,
     pub(super) resource_filter: ResourceMask,
@@ -503,6 +533,21 @@ pub(super) struct AnalysisDialog {
 }
 
 impl AnalysisDialog {
+    fn show_page(&mut self, page: AnalysisPage, image: Option<&Executable>) {
+        self.page = page;
+        self.selected = 0;
+        self.detail_scroll = 0;
+        self.rows_origin = image.filter(|_| page.has_image_rows()).map(Into::into);
+    }
+
+    fn rows_stale(&self, image: Option<&Executable>) -> bool {
+        self.page.has_image_rows()
+            && (self.rows_origin != image.map(Into::into)
+                || self
+                    .rows_origin
+                    .is_some_and(|origin| origin.generation == u64::MAX))
+    }
+
     pub(super) fn structure_rows<'a>(
         &'a self,
         image: &'a Executable,
@@ -538,10 +583,11 @@ impl<S: ByteSource> Ui<S> {
             help: None,
             timestamp_utc: false,
             layout: None,
-            structure_origin: page
-                .is_structures()
-                .then(|| self.structure_origin())
-                .flatten(),
+            rows_origin: self
+                .editor
+                .executable()
+                .filter(|_| page.has_image_rows())
+                .map(Into::into),
             resource_filter_input: None,
             resource_filter_history: History::default(),
             resource_filter: ResourceMask::default(),
@@ -619,15 +665,14 @@ impl<S: ByteSource> Ui<S> {
         })
     }
 
-    fn structure_origin(&self) -> Option<(BinaryFormat, StructureRef)> {
-        let image = self.editor.executable()?;
-        Some((image.format, image.structure_ref(0)?))
-    }
-
     pub(super) fn structure_selection(&self, dialog: &AnalysisDialog) -> Option<StructureRef> {
         let image = self.editor.executable()?;
         if dialog.page == AnalysisPage::LinearExports {
-            return dialog.legacy_exports.as_ref()?.selection(image);
+            let list = dialog.legacy_exports.as_ref()?;
+            return list
+                .is_current(image)
+                .then(|| list.selection(image))
+                .flatten();
         }
         let (index, _) = dialog.structure_rows(image).nth(dialog.selected)?;
         image.structure_ref(index)
@@ -911,13 +956,7 @@ impl<S: ByteSource> Ui<S> {
                     self.notice("No valid DOS stub header is available");
                     return false;
                 }
-                dialog.page = page;
-                dialog.structure_origin =
-                    if page.is_structures() || page == AnalysisPage::LinearImports {
-                        self.structure_origin()
-                    } else {
-                        None
-                    };
+                dialog.show_page(page, self.editor.executable());
                 let cursor = self.editor.cursor();
                 dialog.selected = self
                     .editor
@@ -928,7 +967,6 @@ impl<S: ByteSource> Ui<S> {
                         _ => None,
                     })
                     .unwrap_or(0);
-                dialog.detail_scroll = 0;
                 if page == AnalysisPage::PeResourceStrings {
                     dialog.resource_filter = ResourceMask::default();
                     dialog.resource_filter_hint = false;
@@ -1126,7 +1164,7 @@ impl<S: ByteSource> Ui<S> {
             && matches!(key.code, KeyCode::Char('r' | 'R'))
             && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
         {
-            if dialog.structure_origin != self.structure_origin() {
+            if dialog.rows_stale(self.editor.executable()) {
                 self.notice("Structure selection is stale. Reopen the current image's records.");
             } else if let Some(record) = self.editor.executable().and_then(|image| {
                 let module = image.linear_import_modules().get(dialog.selected)?;
@@ -1168,14 +1206,12 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
-        if dialog.page.is_structures()
-            && matches!(
-                key.code,
-                KeyCode::Enter | KeyCode::Char('d' | 'D' | 'j' | 'J' | 'r' | 'R')
-            )
-            && dialog.structure_origin != self.structure_origin()
+        if matches!(
+            key.code,
+            KeyCode::Enter | KeyCode::Char('d' | 'D' | 'j' | 'J' | 'r' | 'R')
+        ) && dialog.rows_stale(self.editor.executable())
         {
-            self.notice("Structure selection is stale. Reopen the current image's records.");
+            self.notice(STALE_IMAGE_ROWS);
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
@@ -1290,8 +1326,7 @@ impl<S: ByteSource> Ui<S> {
                         .is_some_and(|image| image.netware.is_some()))
                     && dialog.page != AnalysisPage::Profiles =>
             {
-                dialog.page = AnalysisPage::Fields;
-                dialog.selected = 0;
+                dialog.show_page(AnalysisPage::Fields, self.editor.executable());
             }
             KeyCode::F(8) if dialog.page != AnalysisPage::Profiles => {
                 dialog.page = AnalysisPage::Overview;
@@ -1302,36 +1337,30 @@ impl<S: ByteSource> Ui<S> {
                     .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
             }
             KeyCode::F(6) if dialog.page != AnalysisPage::Profiles => {
-                dialog.page = if ne.is_some() {
+                let page = if ne.is_some() {
                     AnalysisPage::Structures
                 } else {
                     AnalysisPage::Regions
                 };
-                dialog.selected = 0;
+                dialog.show_page(page, self.editor.executable());
             }
             KeyCode::F(4) if dialog.page != AnalysisPage::Profiles => {
-                dialog.page = AnalysisPage::Fields;
-                dialog.selected = 0;
+                dialog.show_page(AnalysisPage::Fields, self.editor.executable());
             }
             KeyCode::Char('s' | 'S') if dialog.page != AnalysisPage::Profiles => {
-                dialog.page = AnalysisPage::Slices;
-                dialog.selected = 0;
+                dialog.show_page(AnalysisPage::Slices, self.editor.executable());
             }
             KeyCode::F(7) if dialog.page != AnalysisPage::Profiles => {
-                dialog.page = AnalysisPage::Imports;
-                dialog.selected = 0;
+                dialog.show_page(AnalysisPage::Imports, self.editor.executable());
             }
             KeyCode::F(9) if dialog.page != AnalysisPage::Profiles => {
-                dialog.page = AnalysisPage::Exports;
-                dialog.selected = 0;
+                dialog.show_page(AnalysisPage::Exports, self.editor.executable());
             }
             KeyCode::Char('n' | 'N') if dialog.page != AnalysisPage::Profiles => {
-                dialog.page = AnalysisPage::Symbols;
-                dialog.selected = 0;
+                dialog.show_page(AnalysisPage::Symbols, self.editor.executable());
             }
             KeyCode::Char('t' | 'T') if dialog.page != AnalysisPage::Profiles => {
-                dialog.page = AnalysisPage::Structures;
-                dialog.selected = 0;
+                dialog.show_page(AnalysisPage::Structures, self.editor.executable());
             }
             KeyCode::Char('g' | 'G') if dialog.page != AnalysisPage::Profiles => {
                 if let Some(image) = self.editor.executable() {
@@ -1451,9 +1480,6 @@ impl<S: ByteSource> Ui<S> {
             if previous != (dialog.page, dialog.selected) {
                 dialog.detail_scroll = 0;
             }
-            if previous.0 != dialog.page && dialog.page.is_structures() {
-                dialog.structure_origin = self.structure_origin();
-            }
             if dialog.page.is_symbols() {
                 self.editor.refresh_symbols();
             }
@@ -1533,6 +1559,11 @@ impl<S: ByteSource> Ui<S> {
     ) {
         if dialog.page == AnalysisPage::FileLayout {
             self.render_file_layout(frame, area, dialog);
+            return;
+        }
+        if dialog.rows_stale(self.editor.executable()) {
+            let content = dialog_surface(frame, area, 72, 7, " Executable metadata ", PANEL);
+            frame.render_widget(Paragraph::new(STALE_IMAGE_ROWS).style(PANEL), content);
             return;
         }
         if dialog.page != AnalysisPage::Profiles
@@ -1903,10 +1934,15 @@ impl<S: ByteSource> Ui<S> {
         });
         if let Some(layout) = current {
             let rows = layout.ranges();
+            if layout.inventory_incomplete() {
+                lines.push(Line::raw(
+                    "File range inventory incomplete. Unclassified bytes stay raw.",
+                ));
+            }
             if rows.is_empty() {
                 lines.push(Line::raw("<no file or zero-fill ranges>"));
             } else {
-                let available = usize::from(content.height).saturating_sub(1);
+                let available = usize::from(content.height).saturating_sub(lines.len());
                 let first = dialog.selected.saturating_sub(available.saturating_sub(1));
                 lines.extend(
                     rows.iter()

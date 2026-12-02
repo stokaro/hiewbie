@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use super::{AddressError, BinaryFormat, Executable, FileRange, VirtualAddress};
+use super::{
+    AddressError, BinaryFormat, Executable, FileRange, FormatError, ImageSignature, VirtualAddress,
+};
 use crate::FileOffset;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,6 +13,13 @@ pub enum FileRangeKind {
     Overlap,
     Padding,
     Overlay,
+    PeMetadata,
+    PeOverlay,
+    DeclaredFileData,
+    UnclaimedTail,
+    UniversalDirectory,
+    UniversalGap,
+    UniversalTail,
     OutsideLoadMap,
 }
 
@@ -21,6 +30,13 @@ impl fmt::Display for FileRangeKind {
             Self::Overlap => "Overlapping file ranges",
             Self::Padding => "Stored padding",
             Self::Overlay => "DOS overlay",
+            Self::PeMetadata => "PE file metadata",
+            Self::PeOverlay => "PE overlay (unclaimed)",
+            Self::DeclaredFileData => "Declared file data outside load map",
+            Self::UnclaimedTail => "Unclaimed image tail",
+            Self::UniversalDirectory => "Universal Mach-O directory",
+            Self::UniversalGap => "Universal Mach-O member gap",
+            Self::UniversalTail => "Unclaimed universal Mach-O tail",
             Self::OutsideLoadMap => "Outside load map",
         })
     }
@@ -69,12 +85,17 @@ pub struct FileLayout {
     slice: FileRange,
     selected_slice: Option<usize>,
     format: BinaryFormat,
+    inventory_incomplete: bool,
     ranges: Vec<ImageRange>,
 }
 
 impl FileLayout {
     pub fn ranges(&self) -> &[ImageRange] {
         &self.ranges
+    }
+
+    pub fn inventory_incomplete(&self) -> bool {
+        self.inventory_incomplete
     }
 
     pub fn is_current(&self, image: &Executable) -> bool {
@@ -94,33 +115,70 @@ impl FileLayout {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SpanClass {
+    Backed,
+    Padding,
+    DosOverlay,
+    PeMetadata,
+    DeclaredFileData,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct FileInventory {
+    ranges: Vec<FileRange>,
+    pub(super) incomplete: bool,
+}
+
+impl FileInventory {
+    pub(super) fn claim(&mut self, range: Result<FileRange, FormatError>) {
+        const MAX_CLAIMS: usize = super::MAX_FORMAT_ENTRIES * 4;
+        match range {
+            Ok(range) if range.len == 0 => {}
+            Ok(range) if self.ranges.len() < MAX_CLAIMS => self.ranges.push(range),
+            _ => self.incomplete = true,
+        }
+    }
+}
+
 impl Executable {
     /// Partition the selected slice by storage coverage. Virtual-only
     /// declarations follow the physical rows in their original region order.
-    /// Work and storage scale with parsed regions, regardless of file size.
+    /// Universal container rows follow the selected image rows and describe
+    /// only storage outside declared members.
+    /// Work and storage scale with parsed regions and file-only metadata,
+    /// regardless of file size.
     pub fn file_layout(&self) -> Result<FileLayout, AddressError> {
         let start = self.slice.offset.get();
         let end = self.slice.end()?.get();
+        let is_pe = matches!(self.format, BinaryFormat::Pe32 | BinaryFormat::Pe64);
+        let inventory = &self.file_inventory;
+        let has_inventory = !inventory.ranges.is_empty();
+        let has_unclaimed_tail = (is_pe || has_inventory) && !inventory.incomplete;
+        let mut stored_end = start;
         let mut events = Vec::new();
         let mut zero_fill = Vec::new();
-        let mut add_span = |offset: u64, len: u64, class: usize| {
+        let mut add_span = |offset: u64, len: u64, class: SpanClass| {
             if len != 0 {
                 let stop = offset.checked_add(len).ok_or(AddressError::Overflow)?;
                 if offset < start || stop > end {
                     return Err(AddressError::OutsideSection);
                 }
-                events.push((offset, class, 1));
-                events.push((stop, class, -1));
+                events.push((offset, class as usize, 1));
+                events.push((stop, class as usize, -1));
             }
             Ok(())
         };
         for (region_index, region) in self.regions.iter().enumerate() {
             let offset = region.file.offset.get();
             let stored = region.file.len.min(region.memory_size);
-            add_span(offset, stored, 0)?;
+            if (is_pe || has_inventory) && region.file.len != 0 {
+                stored_end = stored_end.max(region.file.end()?.get());
+            }
+            add_span(offset, stored, SpanClass::Backed)?;
             if stored < region.file.len {
                 let padding = offset.checked_add(stored).ok_or(AddressError::Overflow)?;
-                add_span(padding, region.file.len - stored, 1)?;
+                add_span(padding, region.file.len - stored, SpanClass::Padding)?;
             }
             if stored < region.memory_size {
                 region
@@ -136,43 +194,126 @@ impl Executable {
             }
         }
         if let Some(overlay) = self.dos.and_then(|dos| dos.overlay) {
-            add_span(overlay.offset.get(), overlay.len, 2)?;
+            add_span(overlay.offset.get(), overlay.len, SpanClass::DosOverlay)?;
+        }
+        if is_pe {
+            let certificates = match self.signature {
+                Some(ImageSignature::Pe { certificates, .. }) => certificates,
+                _ => None,
+            };
+            for range in self.pe_file_metadata.iter().copied().chain(certificates) {
+                add_span(range.offset.get(), range.len, SpanClass::PeMetadata)?;
+            }
+        }
+        for range in &inventory.ranges {
+            stored_end = stored_end.max(range.end()?.get());
+            add_span(range.offset.get(), range.len, SpanClass::DeclaredFileData)?;
         }
         events.sort_unstable_by_key(|event| event.0);
-        let mut ranges = Vec::new();
-        let mut active = [0i64; 3];
+        let mut ranges: Vec<ImageRange> = Vec::new();
+        let mut active = [0i64; 5];
         let mut position = start;
+        let mut merge_previous = false;
         // The zero-delta sentinel flushes any raw bytes after the last region.
         for (at, class, delta) in events.into_iter().chain([(end, 0, 0)]) {
             if at > position {
                 let kind = match active {
-                    [backed, padding, overlay] if backed + padding + overlay > 1 => {
+                    [backed, padding, overlay, metadata, _]
+                        if backed + padding + overlay > 1
+                            || metadata > 0 && backed + padding + overlay != 0 =>
+                    {
                         FileRangeKind::Overlap
                     }
-                    [1, _, _] => FileRangeKind::Backed,
-                    [_, 1, _] => FileRangeKind::Padding,
-                    [_, _, 1] => FileRangeKind::Overlay,
+                    [1, _, _, _, _] => FileRangeKind::Backed,
+                    [_, 1, _, _, _] => FileRangeKind::Padding,
+                    [_, _, 1, _, _] => FileRangeKind::Overlay,
+                    [_, _, _, metadata, _] if metadata > 0 => FileRangeKind::PeMetadata,
+                    [_, _, _, _, declared] if declared > 0 => FileRangeKind::DeclaredFileData,
+                    _ if has_unclaimed_tail && is_pe && position >= stored_end => {
+                        FileRangeKind::PeOverlay
+                    }
+                    _ if has_unclaimed_tail && position >= stored_end => {
+                        FileRangeKind::UnclaimedTail
+                    }
                     _ => FileRangeKind::OutsideLoadMap,
                 };
-                ranges.push(ImageRange::File {
-                    range: FileRange {
-                        offset: FileOffset::new(position),
-                        len: at - position,
-                    },
-                    kind,
-                });
+                if merge_previous
+                    && let Some(ImageRange::File {
+                        range,
+                        kind: previous,
+                    }) = ranges.last_mut()
+                    && *previous == kind
+                {
+                    range.len = at - range.offset.get();
+                } else {
+                    ranges.push(ImageRange::File {
+                        range: FileRange {
+                            offset: FileOffset::new(position),
+                            len: at - position,
+                        },
+                        kind,
+                    });
+                }
                 position = at;
+                merge_previous = true;
             }
+            // Metadata can lie inside storage already described by a region.
+            // Only keep the extra boundary if it changes the visible kind.
+            merge_previous &= class == SpanClass::DeclaredFileData as usize;
             active[class] += delta;
         }
         ranges.extend(zero_fill);
+        self.append_universal_ranges(&mut ranges)?;
         Ok(FileLayout {
             generation: self.generation,
             slice: self.slice,
             selected_slice: self.selected_slice,
             format: self.format,
+            inventory_incomplete: inventory.incomplete,
             ranges,
         })
+    }
+
+    fn append_universal_ranges(&self, ranges: &mut Vec<ImageRange>) -> Result<(), AddressError> {
+        let Some(container) = self.fat_container else {
+            return Ok(());
+        };
+        let end = container.file.end()?;
+        let mut position = container.directory.end()?;
+        ranges.push(ImageRange::File {
+            range: container.directory,
+            kind: FileRangeKind::UniversalDirectory,
+        });
+        // Directory order determines member selection. Physical order
+        // determines which bytes belong to the gaps.
+        let mut members: Vec<_> = self.slices.iter().map(|member| member.file).collect();
+        members.sort_unstable_by_key(|member| member.offset);
+        for member in members {
+            let member_end = member.end()?;
+            if member.offset < position || member_end > end {
+                return Err(AddressError::Unmapped);
+            }
+            if member.offset > position {
+                ranges.push(ImageRange::File {
+                    range: FileRange {
+                        offset: position,
+                        len: member.offset.get() - position.get(),
+                    },
+                    kind: FileRangeKind::UniversalGap,
+                });
+            }
+            position = member_end;
+        }
+        if position < end {
+            ranges.push(ImageRange::File {
+                range: FileRange {
+                    offset: position,
+                    len: end.get() - position.get(),
+                },
+                kind: FileRangeKind::UniversalTail,
+            });
+        }
+        Ok(())
     }
 }
 

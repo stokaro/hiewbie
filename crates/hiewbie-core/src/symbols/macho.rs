@@ -145,7 +145,10 @@ pub(super) fn relocation_references<S: ByteSource>(
         sources.incomplete |= overlaps_bind;
         !overlaps_bind
             && (!sources.classic_bindings_incomplete
-                || matches!(entry.value, RelocatedValue::Preferred(_)))
+                || matches!(
+                    entry.value,
+                    RelocatedValue::Preferred(_) | RelocatedValue::AuthenticatedPreferred(_)
+                ))
     });
     Ok((sources.pointers, sources.incomplete))
 }

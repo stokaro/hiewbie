@@ -1,9 +1,14 @@
 use super::*;
-use crate::{Command, Editor, MemorySource, ViewMode, instructions::DecodeMode, parse_dos_address};
+use crate::{
+    Command, Editor, Error, MemorySource, ReferenceDomain, ReferenceKind, ReferenceListProgress,
+    ReferenceScope, SearchProgress, ViewMode, instructions::DecodeMode, parse_dos_address,
+};
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod fixtures;
-use fixtures::{BRANCH, COM_SAMPLE, ENTRY, LOAD, OVERLAY, WORD, far_slot_mz, mz, put16, put32};
+use fixtures::{
+    BRANCH, COM_SAMPLE, ENTRY, LOAD, OVERLAY, WORD, far_jump_mz, far_slot_mz, mz, put16, put32,
+};
 
 fn offset(n: usize) -> FileOffset {
     FileOffset::new(n as u64)
@@ -417,7 +422,11 @@ fn edit_and_navigation_preserve_header_overlay_and_load_address_domains() {
         parse_dos_address("FFFF:FFFF").unwrap().linear().get(),
         0x10ffef
     );
-    assert!(editor.dispatch(Command::FindReferences).is_err());
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert!(matches!(
+        editor.step_search(1024),
+        Err(Error::ReferenceScanIncomplete)
+    ));
     assert!(editor.assemble_at_cursor("nop").is_err());
     let record = editor.executable().unwrap().structure_ref(0).unwrap();
     editor.dispatch(Command::GotoStructure(record)).unwrap();
@@ -453,6 +462,7 @@ fn near_branch_wraps_within_initial_cs_and_unbacked_entry_does_not_move() {
     let len = bytes.len();
     put16(&mut bytes, 2, (len % 512) as u16);
     put16(&mut bytes, 4, len.div_ceil(512) as u16);
+    put16(&mut bytes, 6, 0);
     put16(&mut bytes, 20, 0xfffe);
     put16(&mut bytes, 22, cs);
     bytes[start..start + 2].copy_from_slice(&[0xeb, 4]);
@@ -467,6 +477,13 @@ fn near_branch_wraps_within_initial_cs_and_unbacked_entry_does_not_move() {
     );
     editor.dispatch(Command::FollowBranch(1)).unwrap();
     assert_eq!(editor.cursor(), offset(LOAD + base + 4));
+    editor.dispatch(Command::FindReferences).unwrap();
+    let progress = (0..32).find_map(|_| match editor.step_search(4096).unwrap() {
+        Some(SearchProgress::Pending { .. }) => None,
+        progress => progress,
+    });
+    assert_eq!(progress, Some(SearchProgress::Found(offset(start))));
+    assert_eq!(editor.reference_hit().unwrap().bytes(), &[0xeb, 4]);
 
     let mut bytes = mz();
     put16(&mut bytes, 22, u16::MAX);
@@ -479,13 +496,92 @@ fn near_branch_wraps_within_initial_cs_and_unbacked_entry_does_not_move() {
     );
 }
 
-fn far_jump_mz() -> Vec<u8> {
-    let mut bytes = mz();
-    put16(&mut bytes, 6, 1);
-    put16(&mut bytes, 0x1c, 7); // Relocate the selector of the jump at 0003:0004.
-    bytes[ENTRY..ENTRY + 5].copy_from_slice(&[0xea, 4, 0, 1, 0]);
-    bytes[LOAD + 0x14..LOAD + 0x16].copy_from_slice(&[0xeb, 2]);
-    bytes
+#[test]
+fn dos_f6_tracks_the_active_code_segment_and_checked_far_selector() {
+    let bytes = far_jump_mz();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let check = |editor: &mut Editor<MemorySource>, target, source, width| {
+        editor.dispatch(Command::Goto(offset(target))).unwrap();
+        assert_eq!(editor.cursor(), offset(target));
+        editor.dispatch(Command::FindReferences).unwrap();
+        let progress = (0..bytes.len()).find_map(|_| match editor.step_search(1).unwrap() {
+            Some(SearchProgress::Pending { .. }) => None,
+            progress => progress,
+        });
+        assert_eq!(progress, Some(SearchProgress::Found(offset(source))));
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.kind, ReferenceKind::Branch);
+        assert_eq!(hit.source.offset, offset(source));
+        assert_eq!(hit.destination.get(), (target - LOAD) as u64);
+        assert_eq!(hit.bytes(), &bytes[source..source + width]);
+    };
+    check(&mut editor, LOAD + 0x14, ENTRY, 5);
+    editor.code_viewport(offset(ENTRY), 1).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    check(&mut editor, LOAD + 0x18, LOAD + 0x14, 2);
+}
+
+#[test]
+fn dos_reference_lists_scope_and_classify_unverified_selectors() {
+    let target = offset(LOAD + 0x14);
+    for (count, extra, state, hits) in [
+        (1, 0, ReferenceListProgress::Complete, 1),
+        (0, 0, ReferenceListProgress::Complete, 0),
+        (2, 6, ReferenceListProgress::Complete, 0),
+        (2, 7, ReferenceListProgress::Complete, 0),
+        (2, 8, ReferenceListProgress::Complete, 0),
+        (2, 0xcf, ReferenceListProgress::Incomplete, 0),
+    ] {
+        let mut bytes = far_jump_mz();
+        put16(&mut bytes, 6, count);
+        put16(&mut bytes, 0x20, extra);
+        put16(&mut bytes, 0x22, 3);
+        // A bytewise lookalike outside the active CS must never become a hit.
+        bytes[LOAD..LOAD + 5].copy_from_slice(&[0xea, 4, 0, 1, 0]);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        let open = Command::OpenReferenceList {
+            scope: Some(ReferenceScope::Region),
+            raw_pointers: None,
+        };
+        editor.dispatch(open).unwrap();
+        let query = editor.reference_list().unwrap().query();
+        assert_eq!(query.domain, ReferenceDomain::Dos);
+        assert_eq!(query.destination_label(), "DOS load+14");
+        assert_eq!(
+            query.range,
+            FileRange {
+                offset: offset(LOAD + 0x30),
+                len: (OVERLAY - LOAD - 0x30) as u64,
+            }
+        );
+        assert!(query.bytewise);
+        for _ in 0..bytes.len() {
+            if editor.step_reference_list(3).unwrap() != ReferenceListProgress::Scanning {
+                break;
+            }
+        }
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.progress(), state, "relocations {count}, {extra:X}");
+        assert_eq!(list.hits().len(), hits);
+        if hits != 0 {
+            assert_eq!(list.hits()[0].source.offset, offset(ENTRY));
+            assert_eq!(list.hits()[0].bytes(), &bytes[ENTRY..ENTRY + 5]);
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+            assert_eq!(editor.cursor(), offset(ENTRY));
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), target);
+
+            editor.document_mut().overwrite(offset(0x1c), &[8]).unwrap();
+            assert!(editor.reference_list().is_none());
+            assert!(editor.dispatch(Command::FollowReferenceHit(0)).is_err());
+        }
+        assert_eq!(editor.cursor(), target);
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+    }
 }
 
 #[test]

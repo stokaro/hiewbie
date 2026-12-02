@@ -132,6 +132,32 @@ pub fn runtime_sample(machine: u16) -> Vec<u8> {
     bytes
 }
 
+/// A mapped section with stored padding followed by raw metadata and overlay bytes.
+#[allow(
+    dead_code,
+    reason = "The fixture is shared by independent test binaries"
+)]
+pub fn file_tail_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = sample(machine);
+    let table = 0x98 + if machine == 0x14c { 96 } else { 112 };
+    let section = table + 17 * 8;
+    dword(&mut bytes, section + 8, 0x480);
+    // The second debug payload is mapped. The first is a file-only claim.
+    dword(&mut bytes, 0x484, 0x500);
+    // One long COFF symbol name and the size-prefixed string table after it.
+    dword(&mut bytes, 0x8c, 0x7b0);
+    dword(&mut bytes, 0x90, 1);
+    dword(&mut bytes, 0x7b4, 4);
+    dword(&mut bytes, 0x7b8, 0x20);
+    word(&mut bytes, 0x7bc, 1);
+    bytes[0x7c0] = 2;
+    dword(&mut bytes, 0x7c2, 12);
+    bytes[0x7c6..0x7ce].copy_from_slice(b"coffsym\0");
+    // A recognizable signature within the overlay remains raw.
+    bytes[0x7f0..0x7f4].copy_from_slice(b"MZxx");
+    bytes
+}
+
 /// 64 MOV references. The last immediate also has a file-backed HIGHLOW record.
 #[allow(
     dead_code,
@@ -146,6 +172,22 @@ pub fn overlapping_reference_sample() -> Vec<u8> {
     }
     image[0x408..0x418].fill(0);
     word(&mut image, 0x408, 0x313c); // HIGHLOW at RVA 113ch, file offset 33ch
+    image
+}
+
+/// A HIGHLOW field whose stored bytes also decode as ADD AL followed by JMP.
+#[allow(
+    dead_code,
+    reason = "The fixture is shared by independent test binaries"
+)]
+pub fn code_inside_relocation_sample() -> Vec<u8> {
+    let mut image = sample(0x14c);
+    dword(&mut image, 0x98 + 28, 0x00eb_0000);
+    image[0x200..0x310].fill(0x90);
+    // The branch at file offset 302h lands at 304h (preferred VA EB1104h).
+    dword(&mut image, 0x300, 0x00eb_1104);
+    image[0x408..0x418].fill(0);
+    word(&mut image, 0x408, 0x3100);
     image
 }
 

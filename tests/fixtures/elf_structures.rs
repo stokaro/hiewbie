@@ -15,6 +15,20 @@ pub const BASE: u64 = 0x40_0000;
 pub const EXTENDED_DATA_SECTION: usize = 0xff00;
 pub const EXTENDED_NAME_SECTION: usize = 0xff01;
 
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn file_tail_sample(bits: u8, big: bool) -> Vec<u8> {
+    let mut bytes = elf(bits, big, 2);
+    if bits == 64 {
+        put64(&mut bytes, 0x40 + 32, 0x300, big);
+    } else {
+        put32(&mut bytes, 0x40 + 16, 0x300, big);
+    }
+    bytes.resize(0x840, 0);
+    section_word(&mut bytes, bits, big, 8, 16, 24, 0x900);
+    bytes[0x820..0x824].copy_from_slice(b"MZxx");
+    bytes
+}
+
 pub fn put16(bytes: &mut [u8], at: usize, value: u16, big: bool) {
     let value = if big {
         value.to_be_bytes()

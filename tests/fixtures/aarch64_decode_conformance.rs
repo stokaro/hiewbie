@@ -17,13 +17,31 @@ pub fn check_versioned_corpus() -> usize {
     let mut cases = 0;
     for row in include_str!("aarch64-decode.tsv")
         .lines()
+        .chain(include_str!("aarch64-baseline-fields.tsv").lines())
+        .chain(include_str!("aarch64-register-fields.tsv").lines())
+        .chain(include_str!("aarch64-fp-fields.tsv").lines())
+        .chain(include_str!("aarch64-advsimd-arrangements.tsv").lines())
+        .chain(include_str!("aarch64-advsimd-immediates.tsv").lines())
+        .chain(include_str!("aarch64-advsimd-multiply.tsv").lines())
+        .chain(include_str!("aarch64-lsui-pairs.tsv").lines())
+        .chain(include_str!("aarch64-lsui-atomics.tsv").lines())
+        .chain(include_str!("aarch64-system.tsv").lines())
+        .chain(include_str!("aarch64-control-fields.tsv").lines())
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
         .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
         .chain(include_str!("aarch64-sve-gather-scatter.tsv").lines())
         .chain(include_str!("aarch64-sve-prefetch-non-temporal.tsv").lines())
         .chain(include_str!("aarch64-sve-indexed.tsv").lines())
+        .chain(include_str!("aarch64-sve-predicate.tsv").lines())
+        .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
+        .chain(include_str!("aarch64-sve-float.tsv").lines())
+        .chain(include_str!("aarch64-sve-permute.tsv").lines())
+        .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
+        .chain(include_str!("aarch64-sve2-widening.tsv").lines())
         .chain(include_str!("aarch64-sme.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
+        .chain(include_str!("aarch64-mte.tsv").lines())
+        .chain(include_str!("aarch64-crypto.tsv").lines())
         .chain(include_str!("aarch64-ordered-memory.tsv").lines())
         .chain(include_str!("aarch64-advsimd-structures.tsv").lines())
     {
@@ -61,20 +79,37 @@ pub fn check_versioned_corpus() -> usize {
         assert_eq!(decoded.address_operand, None);
         if matches!(
             family,
-            "sve-predicated"
+            "a64-system"
+                | "sve-predicated"
                 | "sve-contiguous"
                 | "sve-structure-replicate"
                 | "sve-gather-scatter"
                 | "sve-prefetch-non-temporal"
                 | "sve-indexed"
+                | "sve-predicate"
+                | "sve-permute"
+                | "sve2-bitwise"
+                | "sve2-widening"
                 | "sme-matrix"
                 | "pauth-boundaries"
+                | "a64-mte"
                 | "lse"
                 | "lse128"
                 | "rcpc3"
                 | "ordered-neighbor"
                 | "advsimd-boundaries"
-        ) {
+        ) || family.starts_with("sve-fp-")
+            || family.starts_with("a64-crypto-")
+            || family.starts_with("a64-baseline-")
+            || family.starts_with("a64-register-")
+            || family.starts_with("a64-fp-")
+            || family.starts_with("a64-advsimd-arrangement-")
+            || family.starts_with("a64-advsimd-immediate-")
+            || family.starts_with("a64-advsimd-multiply-")
+            || family.starts_with("a64-sve-compare-reduce-")
+            || family.starts_with("a64-lsui-")
+            || family.starts_with("a64-control-")
+        {
             for length in 1..4 {
                 let tail = decode_one(
                     &bytes[..length],

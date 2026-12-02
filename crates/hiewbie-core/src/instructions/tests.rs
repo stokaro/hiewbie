@@ -750,6 +750,90 @@ fn thumb_branches_apply_pc_bias_to_signed_and_unsigned_offsets() {
 }
 
 #[test]
+fn thumb_it_condition_and_mask_are_validated_with_or_without_context() {
+    // Arm DDI 0406C.d, IT T1 and ITSTATE. Check both byte orders and both
+    // entry points. The slot conditions below come from the original mask.
+    let conditions = [
+        "eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "",
+    ];
+    let address = VirtualAddress::new(0x1000);
+    for (endian, add) in [(Endian::Little, [0x40, 0x1c]), (Endian::Big, [0x1c, 0x40])] {
+        for condition in 0_u8..=15 {
+            for mask in 1_u8..=15 {
+                let word = 0xbf00 | u16::from(condition << 4 | mask);
+                let bytes = match endian {
+                    Endian::Little => word.to_le_bytes(),
+                    Endian::Big => word.to_be_bytes(),
+                };
+                let expected_status =
+                    if condition == 15 || (condition == 14 && mask.count_ones() != 1) {
+                        DecodeStatus::InvalidEncoding
+                    } else {
+                        DecodeStatus::Decoded
+                    };
+                for revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+                    let expected_status = if expected_status == DecodeStatus::Decoded
+                        && revision == Some(ArmRevision::V6)
+                    {
+                        DecodeStatus::Unsupported
+                    } else {
+                        expected_status
+                    };
+                    let profile = InstructionProfile {
+                        mode: DecodeMode::Thumb,
+                        arm_revision: revision,
+                        hiew_x86: false,
+                    };
+                    let mut state = Some(ThumbItState::default());
+                    let stateful =
+                        decode_thumb_with_it(&bytes, address, endian, revision, &mut state);
+                    let standalone = decode_in_profile(&bytes, address, profile, endian).unwrap();
+                    for row in [standalone, stateful] {
+                        assert_eq!(
+                            row.status, expected_status,
+                            "{word:04X} {endian:?} {revision:?}"
+                        );
+                        assert_eq!(row.bytes(), bytes, "{word:04X}");
+                        assert_eq!(row.direct_branch, None);
+                        assert_eq!(row.address_operand, None);
+                        if expected_status == DecodeStatus::InvalidEncoding {
+                            assert_eq!(row.text, "invalid Thumb IT condition or mask");
+                        }
+                    }
+                    if expected_status != DecodeStatus::Decoded {
+                        assert_eq!(state, None);
+                        continue;
+                    }
+                    let count = 4 - mask.trailing_zeros();
+                    for slot in 0..count {
+                        let index = if slot == 0 {
+                            condition
+                        } else {
+                            (condition & !1) | ((mask >> (4 - slot)) & 1)
+                        };
+                        let row = decode_thumb_with_it(
+                            &add,
+                            VirtualAddress::new(address.get() + 2 + 2 * u64::from(slot)),
+                            endian,
+                            revision,
+                            &mut state,
+                        );
+                        let mnemonic = row.text.split_whitespace().next().unwrap();
+                        assert_eq!(
+                            mnemonic,
+                            format!("add{}", conditions[usize::from(index)]),
+                            "{word:04X} slot {slot}"
+                        );
+                        assert_eq!(row.bytes(), add);
+                    }
+                    assert_eq!(state, Some(ThumbItState::default()), "{word:04X}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn thumb_blx_aligns_pc_before_exchanging_mode() {
     branch(
         &[0, 0xf0, 0, 0xe8],
@@ -1563,6 +1647,112 @@ fn aligned_reference_scan_uses_the_group_rejection_boundary() {
     assert_eq!(next, 4);
     let hit = found.unwrap();
     assert_eq!((hit.start, hit.len), (2, 2));
+}
+
+#[test]
+fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
+    let address = VirtualAddress::new(0x1000);
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let branch = [0x0f, 0xc7, 0xeb, 0x02, 0x90, 0x90, 0xc3];
+    let target = VirtualAddress::new(0x1006);
+    let (next, found) = scan_references(
+        &branch,
+        branch.len(),
+        address,
+        profile,
+        target,
+        Mapped,
+        false,
+    );
+    assert_eq!(next, 4);
+    let hit = found.unwrap();
+    assert_eq!(
+        (hit.start, hit.len, hit.kind),
+        (2, 2, crate::ReferenceKind::Branch)
+    );
+
+    let memory = [0xf3, 0x66, 0x0f, 0xc7, 0x3d, 0x20, 0, 0, 0];
+    let target = VirtualAddress::new(0x1029);
+    let decoded = decode_in_profile(&memory, address, profile, Endian::Little).unwrap();
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), memory);
+    assert_eq!(
+        decoded.address_operand,
+        Some(AddressOperand::Memory(target))
+    );
+    let (next, found) = scan_references(
+        &memory,
+        memory.len(),
+        address,
+        profile,
+        target,
+        Mapped,
+        false,
+    );
+    assert_eq!(next, memory.len());
+    let hit = found.unwrap();
+    assert_eq!(
+        (hit.start, hit.len, hit.kind),
+        (0, memory.len(), crate::ReferenceKind::PcRelative)
+    );
+
+    let fs = [0xf3, 0x66, 0x64, 0x0f, 0xc7, 0x3d, 0x20, 0, 0, 0];
+    let target = VirtualAddress::new(0x102a);
+    let decoded = decode_in_profile(&fs, address, profile, Endian::Little).unwrap();
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), fs);
+    assert_eq!(decoded.address_operand, None);
+    assert_eq!(
+        scan_references(&fs, fs.len(), address, profile, target, Mapped, false),
+        (fs.len(), None)
+    );
+}
+
+#[test]
+fn aligned_reference_scan_uses_the_sha_rejection_boundary_in_each_x86_mode() {
+    let address = VirtualAddress::new(0);
+    let target = VirtualAddress::new(7);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            arm_revision: None,
+        };
+        for opcode in [[0x0f, 0x38, 0xc9], [0x0f, 0x3a, 0xcc]] {
+            let bytes = [opcode[0], opcode[1], opcode[2], 0xeb, 2, 0x90, 0x90, 0xc3];
+            let (next, found) = scan_references(
+                &bytes,
+                bytes.len(),
+                address,
+                profile,
+                target,
+                Branches,
+                false,
+            );
+            let hit = found.unwrap();
+            assert_eq!(next, 5);
+            assert_eq!((hit.start, hit.len), (3, 2));
+
+            let portable = InstructionProfile {
+                hiew_x86: false,
+                ..profile
+            };
+            let (_, found) = scan_references(
+                &bytes,
+                bytes.len(),
+                address,
+                portable,
+                target,
+                Branches,
+                false,
+            );
+            assert!(found.is_none());
+        }
+    }
 }
 
 #[test]

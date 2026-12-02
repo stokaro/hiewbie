@@ -12,3 +12,4 @@ windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+warnings = "deny"
