@@ -26,6 +26,12 @@ corpora, assemble each source line independently and pad it to 16 bytes with
 `-` in the portable-text column. Test each group and mode as a separate raw
 file at the offsets in its rows.
 
+The HIEW author's release VIII overview advertises x86-64 disassembly and
+AVX. The table records the observed 8.63 profile separately from portable
+decoder capabilities. Code and data references and textual assembly have
+their own capability entries in the [compatibility ledger](compatibility-status.md).
+[HIEW author's overview](https://www.hiew.ru/)
+
 | Family | Representative fixture | Adapter modes exercised | HIEW 8.63 observations |
 | --- | --- | --- | --- |
 | Integer and addressing | `mov`, segment overrides, scaled index, RIP/EIP-relative memory | 16/32/64 | Decoded in all three modes on the applicable samples. |
@@ -326,6 +332,42 @@ The native instruction column omits packed memory size qualifiers in
 `VCVTPD2PS`, `VCVTPD2DQ`, and `VCVTTPD2DQ`. It uses `d,` or `q,` in
 the memory color for `VCVTSI2SS` and `VCVTSI2SD`. Address and displacement
 metadata are preserved.
+
+### AVX arithmetic, packed integer operations, and AES
+
+The [arithmetic and AES corpus](../tests/fixtures/x86-avx-arithmetic-hiew-8.63.tsv)
+records 392 generated inputs and 1,176 licensed HIEW 8.63 console rows in
+the 16-, 32-, and 64-bit views. It covers floating-point arithmetic, logic,
+square root, reciprocal, comparisons, 128-bit packed integer operations,
+AES instructions, and controls for VEX prefix fields. The 187 positive
+encodings were assembled by LLVM MC 23.1.6 with `+avx,+aes`. Controls use
+explicit stored bytes and 16-byte NOP-padded slots. The paired run in a
+100×120 Windows Server Core 2022 x64 console matched all 1,176 rows on
+displayed bytes, instruction text, and foreground and background colors on
+nonblank cells. The baseline differed on 274 rows.
+[Intel AVX arithmetic families](https://cdrdv2-public.intel.com/819711/253665-sdm-vol-1.pdf#page=140)
+
+The compatibility decoder stops at the opcode for the sampled invalid
+mandatory-prefix and reserved vvvv cases. The sampled 256-bit packed
+integer and AES extensions also stop there with `#UD(vex.L)`. Aligned F6
+continues at the byte after that opcode. The 128-bit VAESKEYGENASSIST
+display accepts the sampled non-reserved vvvv value and retains the
+original raw encoding. Portable Decode keeps the architectural constraints
+and decodes the newer architecturally valid 256-bit AES form.
+
+For the sampled 128-bit VEX packed add and subtract encodings, the native
+instruction column follows these HIEW spellings.
+
+| Opcode after VEX | Architectural mnemonic | HIEW 8.63 cells |
+| --- | --- | --- |
+| `F8` | `vpsubb` | `vpaddb` |
+| `F9` | `vpsubw` | `vpsubb` |
+| `FA` | `vpsubd` | `vpsubw` |
+| `FB` | `vpsubq` | `vpsubd` |
+| `FC` | `vpaddb` | `vpsubq` |
+
+The assembly editor seeds the architectural mnemonic. Submitting the
+untouched `vpaddb` register form preserves its original bytes.
 
 ### FMA3 encodings
 

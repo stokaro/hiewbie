@@ -213,6 +213,15 @@ fn vex_decoder_override(opcode: &[u8], long: bool) -> Option<(usize, u8)> {
         {
             Some((2, flags & 0x7f))
         }
+        // The reference ignores VEX.vvvv on the 128-bit VAESKEYGENASSIST.
+        [0xc4, map, flags, 0xdf, ..]
+            if (long || map & 0xc0 == 0xc0)
+                && map & 0x1f == 3
+                && flags & 7 == 1
+                && flags & 0x78 != 0x78 =>
+        {
+            Some((2, flags | 0x78))
+        }
         // VMOVMSKPS/PD use the r/m field as a register in the reference,
         // even when mod would ordinarily introduce address bytes.
         [0xc5, flags, 0x50, modrm @ 0..=0xbf, ..]
@@ -413,7 +422,6 @@ fn vex_rejection(
     // Preserve the validated 128-bit forms and opcode neighbors. The
     // unavailable forms below stop at the opcode, before the ModR/M byte.
     let reason = match (map, operation, mandatory) {
-        (1, 0xd4 | 0xef | 0xfe, 1) | (2, 0x00 | 0x40, 1) if wide_vector => Some("#UD(vex.L)"),
         (2, 0x18 | 0x19, 1) if matches!(opcode.get(header + 1), Some(0xc0..=0xff)) => {
             Some("#UD(mod)")
         }
@@ -431,12 +439,54 @@ fn vex_rejection(
         | (2, 0xf5, 0 | 2 | 3)
         | (2, 0xf6, 3)
         | (3, 0xf0, 3) => Some("#UD"),
-        _ if map == 1 => {
-            vex_move_conversion_rejection(operation, flags, vex_w && !long, opcode.get(header + 1))
-        }
-        _ => None,
+        _ => vex_arithmetic_rejection(map, operation, flags).or_else(|| {
+            (map == 1)
+                .then(|| {
+                    vex_move_conversion_rejection(
+                        operation,
+                        flags,
+                        vex_w && !long,
+                        opcode.get(header + 1),
+                    )
+                })
+                .flatten()
+        }),
     }?;
     Some((header + 1, reason))
+}
+
+fn vex_arithmetic_rejection(map: u8, operation: u8, flags: u8) -> Option<&'static str> {
+    let mandatory = flags & 3;
+    let wide_vector = flags & 4 != 0;
+    let has_vvvv_operand = flags & 0x78 != 0x78;
+    match (map, operation, mandatory) {
+        (1, 0x2e | 0x2f | 0x54..=0x57, 2 | 3)
+        | (1, 0x52 | 0x53, 1 | 3)
+        | (1, 0x7c | 0x7d | 0xd0, 0 | 2)
+        | (2, 0xdb..=0xdf, 0 | 2 | 3)
+        | (3, 0xdf, 0 | 2 | 3) => Some("#UD"),
+        (1, 0x2e | 0x2f | 0x51, 0 | 1) | (1, 0x52 | 0x53, 0) | (2, 0xdb, 1) if has_vvvv_operand => {
+            Some("#UD(vex.vvvv)")
+        }
+        (2, 0xdb..=0xdf, 1) | (3, 0xdf, 1) if wide_vector => Some("#UD(vex.L)"),
+        (_, _, 1) if wide_vector && vex_packed_integer(map, operation) => Some("#UD(vex.L)"),
+        _ => None,
+    }
+}
+
+fn vex_packed_integer(map: u8, operation: u8) -> bool {
+    matches!(
+        (map, operation),
+        (
+            1,
+            0x63 | 0x6d | 0xd3..=0xd5 | 0xd8 | 0xdc | 0xe0 | 0xe2 | 0xe4 | 0xe5
+                | 0xe8 | 0xec | 0xef | 0xf1 | 0xf4..=0xf6 | 0xf8..=0xfe
+        ) | (
+            2,
+            0x00 | 0x03 | 0x04 | 0x07 | 0x08 | 0x1c..=0x1e | 0x21 | 0x28 | 0x29
+                | 0x2b | 0x32 | 0x37 | 0x38 | 0x3f..=0x41
+        )
+    )
 }
 
 fn vex_move_conversion_rejection(

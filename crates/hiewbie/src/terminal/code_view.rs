@@ -430,7 +430,7 @@ fn instruction_spans(
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),
         "jmp" if instruction.bytes().first() == Some(&0xEB) => ("jmps", operands),
-        _ => (name, operands),
+        _ => (vex_mnemonic(name, bytes), operands),
     });
     let mnemonic_style = if name == "retn" {
         BYTE_BODY.fg(Color::Cyan)
@@ -697,6 +697,28 @@ fn operand_spans(
         }
     }
     spans
+}
+
+// Match the observed instruction column while keeping the architectural
+// mnemonic available to the assembly editor and headless callers.
+fn vex_mnemonic<'a>(name: &'a str, bytes: &[u8]) -> &'a str {
+    let alternate = match name {
+        "vpaddb" => "vpsubq",
+        "vpsubb" => "vpaddb",
+        "vpsubw" => "vpsubb",
+        "vpsubd" => "vpsubw",
+        "vpsubq" => "vpsubd",
+        _ => return name,
+    };
+    let lead = bytes
+        .iter()
+        .copied()
+        .find(|byte| !matches!(byte, 0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x67));
+    if matches!(lead, Some(0xc4 | 0xc5)) {
+        alternate
+    } else {
+        name
+    }
 }
 
 fn conversion_memory<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'static str)> {

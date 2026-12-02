@@ -150,6 +150,27 @@ pub fn check_hiew_avx_move_and_conversion_boundaries() -> usize {
     count + 2
 }
 
+pub fn check_hiew_avx_arithmetic_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-avx-arithmetic-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    );
+    let reserved_vvvv = [0xc4, 0xe3, 0x71, 0xdf, 0xca, 0x1b];
+    let modern_vaes = [0xc4, 0xe2, 0x6d, 0xdc, 0xcb];
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let invalid = decode(&reserved_vvvv, mode, 0);
+        assert_eq!(invalid.status, DecodeStatus::Unknown);
+        assert_eq!(invalid.bytes(), &reserved_vvvv[..1]);
+
+        let valid = decode(&modern_vaes, mode, 0);
+        assert_eq!(valid.status, DecodeStatus::Decoded);
+        assert_eq!(valid.bytes(), modern_vaes);
+        assert_eq!(valid.text, "vaesenc ymm1,ymm2,ymm3");
+        assert_eq!(valid.address_operand, None);
+    }
+    count + 4
+}
+
 fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) -> usize {
     let mut cases = check_hiew_boundaries(&[corpus]);
     for record in corpus.lines().filter(|row| !row.starts_with('#')) {

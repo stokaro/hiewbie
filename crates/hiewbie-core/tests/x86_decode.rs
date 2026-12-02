@@ -50,3 +50,8 @@ fn complete_legacy_only_opcodes_are_distinct_from_unknown_in_long_mode() {
 fn x86_near_branches_retain_architectural_address_width() {
     assert!(conformance::check_branch_widths() > 0);
 }
+
+#[test]
+fn hiew_avx_arithmetic_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_avx_arithmetic_boundaries() > 0);
+}

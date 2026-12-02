@@ -949,6 +949,25 @@ try {
     assert.deepEqual(await readFile(avxMoveFixture), avxMoveBytes);
     console.log("PASS: Chromium matched HIEW AVX move boundaries and aligned references.");
 
+    const avxArithmeticFixture = join(directory, "x86-avx-arithmetic.bin");
+    const avxArithmeticBytes = Buffer.from("C4E26DDCEB029090C3C4E371DFCA1BC5E9FCCB", "hex");
+    await writeFile(avxArithmeticFixture, avxArithmeticBytes);
+    await selectFile("#file", avxArithmeticFixture);
+    await poll("the AVX arithmetic fixture", async () =>
+        (await text("#filename")) === "x86-avx-arithmetic.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW AVX arithmetic boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["C4E26DDC", "#UD(vex.L)", "C4E371DFCA1B", "vaeskeygenassist", "vpaddb"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":8}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000004");
+    assert.deepEqual(await readFile(avxArithmeticFixture), avxArithmeticBytes);
+    console.log("PASS: Chromium decoded HIEW AVX arithmetic boundaries and found the following reference.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);
