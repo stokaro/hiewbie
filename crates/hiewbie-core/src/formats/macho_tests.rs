@@ -754,6 +754,88 @@ fn bad_reference_metadata_is_local_and_does_not_hide_image_mappings() {
 }
 
 #[test]
+fn malformed_macho_symbol_commands_keep_independent_records() {
+    for (cpu, big) in [(7, false), (0x0100_0007, true)] {
+        let symtab = header_size(cpu) + segment_size(cpu) + 2 * fixtures::section_size(cpu);
+        for (kind, name, size) in [(2, "LC_SYMTAB", 24), (0xb, "LC_DYSYMTAB", 80)] {
+            for duplicate in [false, true] {
+                let mut bytes = object(cpu, big, &[]);
+                let mut count = 2;
+                let mut at = symtab + 24;
+                if kind == 2 && !duplicate {
+                    put32(&mut bytes, symtab, 0x1b, big); // LC_UUID
+                }
+                if kind == 0xb && duplicate {
+                    put32(&mut bytes, at, kind, big);
+                    put32(&mut bytes, at + 4, size, big);
+                    put32(&mut bytes, at + 72, RELOCATIONS as u32, big);
+                    put32(&mut bytes, at + 76, 1, big);
+                    count += 1;
+                    at += size as usize;
+                }
+                let bad_at = at;
+                let bad_index = count;
+                let bad_size = if duplicate { size } else { 16 };
+                put32(&mut bytes, at, kind, big);
+                put32(&mut bytes, at + 4, bad_size, big);
+                at += bad_size as usize;
+
+                // A later LC_NOTE with a valid raw payload must stay navigable.
+                put32(&mut bytes, at, 0x31, big);
+                put32(&mut bytes, at + 4, 40, big);
+                put64(&mut bytes, at + 24, 0x700, big);
+                put64(&mut bytes, at + 32, 4, big);
+                put32(&mut bytes, 16, count + 2, big);
+                put32(&mut bytes, 20, (at + 40 - header_size(cpu)) as u32, big);
+
+                let image = analyze(bytes).unwrap();
+                let raw = record(&image, &format!("Command[{bad_index}] {name}"));
+                assert_eq!(
+                    raw.record,
+                    FileRange {
+                        offset: FileOffset::new(bad_at as u64),
+                        len: u64::from(bad_size),
+                    }
+                );
+                assert_eq!(raw.status, StructureStatus::Unsupported);
+                assert_eq!(raw.target, None);
+                let problem = if duplicate {
+                    "duplicated"
+                } else {
+                    "wrong size"
+                };
+                assert!(raw.detail.contains(problem), "{}", raw.detail);
+                if duplicate {
+                    let initial_index = if kind == 2 { 1 } else { 2 };
+                    let first = record(&image, &format!("Command[{initial_index}] {name}"));
+                    assert_eq!(first.status, StructureStatus::Unsupported);
+                    assert_eq!(first.target, None);
+                    assert!(first.detail.contains("duplicated"));
+                }
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1004)),
+                    Ok(FileOffset::new(CONTENT as u64 + 4))
+                );
+                assert_eq!(
+                    record(&image, &format!("Command[{}] 0x31 LC_NOTE", count + 1)).target,
+                    Some(FileRange {
+                        offset: FileOffset::new(0x700),
+                        len: 4,
+                    })
+                );
+                assert!(
+                    !image
+                        .records
+                        .iter()
+                        .any(|row| row.name.starts_with("Dysymtab.Local.Relocation["))
+                );
+                assert!(image.file_layout().unwrap().inventory_incomplete());
+            }
+        }
+    }
+}
+
+#[test]
 fn relocation_value_width_and_table_extents_are_bounded() {
     for (cpu, offset, word, diagnostic) in [
         (7, 0x7f, 0x0400_0002, "exceeds its owning section"),

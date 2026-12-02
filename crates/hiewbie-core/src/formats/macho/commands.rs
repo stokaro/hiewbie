@@ -118,8 +118,9 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut sections = Vec::new();
     let mut segments = Vec::new();
     let mut symbols = None;
+    let mut symtab_record: Option<usize> = None;
     let mut dynamic = Vec::new();
-    let mut has_dysymtab = false;
+    let mut dysymtab_record: Option<usize> = None;
     let mut main = None;
     let mut unix_entry = None;
     let mut has_unixthread = false;
@@ -158,6 +159,30 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             status: StructureStatus::Interpreted,
             detail: String::new(),
         };
+        let symbol_command = match kind {
+            2 => Some(("LC_SYMTAB", 24, &mut symtab_record)),
+            0xb => Some(("LC_DYSYMTAB", 80, &mut dysymtab_record)),
+            _ => None,
+        };
+        if let Some((name, expected_size, seen)) = symbol_command {
+            record.name = format!("Command[{index}] {name}");
+            let problem = if let Some(previous) = seen.replace(result.records.len()) {
+                let previous = &mut result.records[previous];
+                previous.target = None;
+                previous.status = StructureStatus::Unsupported;
+                previous.detail = format!("Mach-O {name} is duplicated. Command bytes remain raw.");
+                Some("is duplicated")
+            } else if size != expected_size {
+                Some("has the wrong size")
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                record.status = StructureStatus::Unsupported;
+                record.detail = format!("Mach-O {name} {problem}. Command bytes remain raw.");
+                result.file_inventory.incomplete = true;
+            }
+        }
         match kind {
             1 | 0x19 => {
                 let segment = segment(
@@ -197,12 +222,8 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 );
                 segments.push(segment);
             }
+            2 if record.status == StructureStatus::Unsupported => symbols = None,
             2 => {
-                if size != 24 || symbols.is_some() {
-                    return Err(
-                        reader.invalid("Mach-O LC_SYMTAB is duplicated or has the wrong size", at)
-                    );
-                }
                 let bytes = reader.read::<24>(at)?;
                 let table = Symtab {
                     offset: u64::from(u32_at(&bytes, 8, endian)),
@@ -243,7 +264,6 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                         4,
                     )?;
                 }
-                record.name = format!("Command[{index}] LC_SYMTAB");
                 if let Some(error) = &table.unavailable {
                     record.status = StructureStatus::Unsupported;
                     record.detail = format!(
@@ -260,12 +280,8 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 }
                 symbols = Some(table);
             }
+            0xb if record.status == StructureStatus::Unsupported => dynamic.clear(),
             0xb => {
-                if size != 80 || has_dysymtab {
-                    return Err(reader
-                        .invalid("Mach-O LC_DYSYMTAB is duplicated or has the wrong size", at));
-                }
-                has_dysymtab = true;
                 let bytes = reader.read::<80>(at)?;
                 for (word, label) in [
                     "LocalSymbolIndex",
@@ -323,7 +339,6 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                             .claim(reader.range(offset, count * width));
                     }
                 }
-                record.name = format!("Command[{index}] LC_DYSYMTAB");
                 record.status = StructureStatus::Unsupported;
                 record.detail = "Descriptor fields and relocation records are decoded; loader-specific dynamic relocation bases and module/TOC tables remain raw; open Symbols for indirect bindings".into();
             }
