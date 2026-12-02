@@ -276,14 +276,14 @@ pub(super) fn parse<S: ByteSource>(
         let offset = u64::from(u32_at(&entry, 0, Endian::Little));
         let len = u64::from(u32_at(&entry, 4, Endian::Little));
         if offset != 0 || len != 0 {
+            let certificates = (offset != 0 && len != 0)
+                .then(|| reader.range(offset, len).ok())
+                .flatten();
+            result.file_inventory.incomplete |= certificates.is_none();
             result.signature = Some(ImageSignature::Pe {
                 checksum: reader.range(optional + 64, 4)?,
                 directory: reader.range(at, 8)?,
-                certificates: if offset != 0 && len != 0 {
-                    reader.range(offset, len).ok()
-                } else {
-                    None
-                },
+                certificates,
             });
         }
     }
@@ -319,6 +319,8 @@ pub(super) fn parse<S: ByteSource>(
         )?;
         if let Some(target) = target {
             result.pe_file_metadata.push(target);
+        } else {
+            result.file_inventory.incomplete = true;
         }
         target
     } else {
@@ -344,7 +346,10 @@ fn coff_strings<S: ByteSource>(
 ) -> Result<(), FormatError> {
     let field = match reader.range(at, 4) {
         Ok(field) => field,
-        Err(error) => return reader.note(image, format!("PE COFF string table: {error}")),
+        Err(error) => {
+            image.file_inventory.incomplete = true;
+            return reader.note(image, format!("PE COFF string table: {error}"));
+        }
     };
     let span = reader.read::<4>(at).and_then(|bytes| {
         let length = u64::from(u32_at(&bytes, 0, Endian::Little));
@@ -365,6 +370,7 @@ fn coff_strings<S: ByteSource>(
         Err(error @ FormatError::Document(_)) => return Err(error),
         Err(error) => (None, StructureStatus::Unsupported, error.to_string()),
     };
+    image.file_inventory.incomplete |= target.is_none();
     image.pe_file_metadata.push(target.unwrap_or(field));
     if image.records.len() >= MAX_FORMAT_RECORDS {
         return reader.note(

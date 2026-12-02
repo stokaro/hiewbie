@@ -727,7 +727,18 @@ fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     assert!(structures.contains("Target: FO 00000000000007C2+C"));
     let raw = text(invoke(&path, &["--dump", "--offset=0x7f0"]));
     assert!(raw.contains("00000000000007F0  4D 5A 78 78"), "{raw}");
-    assert_eq!(fs::read(path).unwrap(), original);
+    assert_eq!(fs::read(&path).unwrap(), original);
+
+    let mut damaged = original;
+    pe_directories::dword(&mut damaged, 0x7c2, u32::MAX);
+    fs::write(&path, &damaged).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    assert!(ranges.contains("File range inventory incomplete. Unclassified bytes stay raw."));
+    assert!(ranges.contains("FO 0000000000000780+20  PE file metadata"));
+    assert!(ranges.contains("FO 00000000000007C6+3A  Outside load map"));
+    assert!(!ranges.contains("PE overlay (unclaimed)"));
+    assert_eq!(raw, text(invoke(&path, &["--dump", "--offset=0x7f0"])));
+    assert_eq!(fs::read(path).unwrap(), damaged);
 }
 
 #[test]

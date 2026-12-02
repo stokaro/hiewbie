@@ -79,6 +79,7 @@ fn pe_file_tail_separates_overlay_padding_and_checked_metadata() {
     for machine in [0x14c, 0x8664] {
         let image = parse(fixture::file_tail_sample(machine));
         let layout = image.file_layout().unwrap();
+        assert!(!layout.inventory_incomplete());
         let rows: Vec<_> = layout.ranges().iter().map(ToString::to_string).collect();
         assert_eq!(
             rows,
@@ -116,14 +117,15 @@ fn malformed_pe_file_metadata_keeps_other_claims_and_checks_overlap() {
     fixture::dword(&mut bytes, 0x7c2, u32::MAX);
     let image = parse(bytes);
     let layout = image.file_layout().unwrap();
+    assert!(layout.inventory_incomplete());
     for (offset, length, kind) in [
         (0x680, 0x10, FileRangeKind::Padding),
         (0x690, 0x20, FileRangeKind::Overlap),
         (0x6b0, 0x50, FileRangeKind::Padding),
-        (0x700, 0xb0, FileRangeKind::PeOverlay),
+        (0x700, 0xb0, FileRangeKind::OutsideLoadMap),
         (0x7b0, 18, FileRangeKind::PeMetadata),
         (0x7c2, 4, FileRangeKind::PeMetadata),
-        (0x7c6, 0x3a, FileRangeKind::PeOverlay),
+        (0x7c6, 0x3a, FileRangeKind::OutsideLoadMap),
     ] {
         assert!(layout.ranges().contains(&ImageRange::File {
             range: range(offset, length),
@@ -144,6 +146,46 @@ fn malformed_pe_file_metadata_keeps_other_claims_and_checks_overlap() {
         image.va_to_file(image.entry.unwrap()),
         Ok(FileOffset::new(0x200))
     );
+}
+
+#[test]
+fn each_bad_pe_file_metadata_extent_leaves_unclassified_bytes_raw() {
+    for machine in [0x14c, 0x8664] {
+        let directory = 0x98 + if machine == 0x14c { 96 } else { 112 };
+        for (at, value, descriptor) in [
+            (directory + 32, 0x7f0, "PE.Directory[4] Security"),
+            (directory + 48, 0x6000, "PE.Directory[6] Debug"),
+            (directory + 52, 55, "PE.Directory[6] Debug"),
+            (0x468, 0x800, "PE.Debug[0]"),
+            (0x8c, 0x7ff, "PE.COFF.SymbolTable"),
+            (0x8c, 0x7ed, "PE.COFF.StringTable"),
+            (0x7c2, u32::MAX, "PE.COFF.StringTable"),
+        ] {
+            let mut bytes = fixture::file_tail_sample(machine);
+            fixture::dword(&mut bytes, at, value);
+            let image = parse(bytes);
+            let layout = image.file_layout().unwrap();
+            assert!(
+                layout.inventory_incomplete(),
+                "{machine:X}: {descriptor} at {at:X}"
+            );
+            assert!(!layout.ranges().iter().any(|row| matches!(
+                row,
+                ImageRange::File {
+                    kind: FileRangeKind::PeOverlay,
+                    ..
+                }
+            )));
+            assert!(layout.ranges().contains(&ImageRange::File {
+                range: range(0x680, 0x80),
+                kind: FileRangeKind::Padding,
+            }));
+            assert_eq!(
+                image.va_to_file(image.entry.unwrap()),
+                Ok(FileOffset::new(0x200))
+            );
+        }
+    }
 }
 
 #[test]

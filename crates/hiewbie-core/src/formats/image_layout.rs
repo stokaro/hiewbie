@@ -146,7 +146,7 @@ impl Executable {
         let is_pe = matches!(self.format, BinaryFormat::Pe32 | BinaryFormat::Pe64);
         let inventory = &self.file_inventory;
         let has_inventory = !inventory.ranges.is_empty();
-        let has_unclaimed_tail = has_inventory && !inventory.incomplete;
+        let has_unclaimed_tail = (is_pe || has_inventory) && !inventory.incomplete;
         let mut stored_end = start;
         let mut events = Vec::new();
         let mut zero_fill = Vec::new();
@@ -221,7 +221,9 @@ impl Executable {
                     [_, _, 1, _, _] => FileRangeKind::Overlay,
                     [_, _, _, metadata, _] if metadata > 0 => FileRangeKind::PeMetadata,
                     [_, _, _, _, declared] if declared > 0 => FileRangeKind::DeclaredFileData,
-                    _ if is_pe && position >= stored_end => FileRangeKind::PeOverlay,
+                    _ if has_unclaimed_tail && is_pe && position >= stored_end => {
+                        FileRangeKind::PeOverlay
+                    }
                     _ if has_unclaimed_tail && position >= stored_end => {
                         FileRangeKind::UnclaimedTail
                     }

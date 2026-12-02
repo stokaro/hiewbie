@@ -71,10 +71,13 @@ file-backed header or section, including section padding. The map shows
 checked file-only certificate and debug spans, COFF symbols, and the COFF
 string table as **PE file metadata**. A malformed COFF string length leaves
 the available size field inspectable. Intersections between file-only metadata
-and stored sections show as overlapping file ranges. Unclaimed intervals
-after the stored image extent show as **PE overlay (unclaimed)**. They can
-include payloads whose format or ownership is unknown. A signature inside an
-overlay leaves the bytes in the original PE's file address domain.
+and stored sections show as overlapping file ranges. When those file claims
+are complete, unclaimed intervals after the stored image extent show as
+**PE overlay (unclaimed)**. An invalid certificate span, debug directory or
+payload location, or COFF table extent makes the inventory incomplete.
+Verified ranges remain visible and unclassified bytes appear as
+**Outside load map**. A signature inside an overlay leaves the bytes in the
+original PE's file address domain.
 [Microsoft PE/COFF file layout](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-data).
 
 ELF counts checked header tables, file-backed sections, and non-load program
@@ -150,9 +153,10 @@ without acquiring a file destination.
 records, extended numbering, REL/RELA scalar relocation coverage, section-backed
 RELR, and the distinction between a relocation's source bytes, affected bytes
 and raw symbol record. Both byte orders use the shared structure dialog and
-paged headless output. Compressed sections retain their exact stored range;
-decoded content and navigation require the bounded logical-view work in
-[#148](https://github.com/stokaro/hiewbie/issues/148).
+paged headless output. Compressed sections retain their exact stored range.
+The [bounded, read-only logical view](elf-structures.md#compressed-sections)
+opens checked decoded destinations with **D** and logical sources with
+**Shift+D**. **R** follows the physical provenance.
 Invalid optional section geometry and section-name indices retain a diagnostic
 record linked to the exact header field. Independent program mappings stay
 available when the program count can be validated.

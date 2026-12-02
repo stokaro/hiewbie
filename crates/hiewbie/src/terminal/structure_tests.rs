@@ -84,6 +84,32 @@ fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
 }
 
 #[test]
+fn pe_incomplete_range_browser_still_marks_the_unclassified_tail_for_export() {
+    let mut original = pe::file_tail_sample(0x8664);
+    pe::dword(&mut original, 0x7c2, u32::MAX);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('g'));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 100, 25);
+    assert!(output.contains("File range inventory incomplete. Unclassified bytes stay raw."));
+    assert!(output.contains("FO 00000000000007C6+3A  Outside load map"));
+    assert!(!output.contains("PE overlay (unclaimed)"));
+    key(&mut ui, KeyCode::Char('b'));
+    let range = hiewbie_core::formats::FileRange {
+        offset: FileOffset::new(0x7c6),
+        len: 0x3a,
+    };
+    assert_eq!(ui.editor.cursor(), range.offset);
+    assert_eq!(
+        ui.editor.dispatch(Command::ExportBlock).unwrap(),
+        Effect::ExportBlock(range)
+    );
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
     let mut ui = ui(&te::te64());
     let origin = FileOffset::new(te::ENTRY as u64);
