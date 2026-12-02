@@ -15,8 +15,6 @@ mod linear_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
-#[path = "../../../tests/fixtures/ne_images.rs"]
-mod ne_fixture;
 #[path = "../../../tests/fixtures/netware_images.rs"]
 mod netware_fixture;
 #[path = "../../../tests/fixtures/pe_directories.rs"]
@@ -28,7 +26,7 @@ mod symbol_fixture;
 #[path = "../../../tests/fixtures/te_images.rs"]
 mod te_fixture;
 
-use crate::Target;
+use crate::{Target, ne_fixture};
 
 pub struct Seed {
     pub target: Target,

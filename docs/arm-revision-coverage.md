@@ -335,6 +335,22 @@ query position remains available under the new interpretation.
 The [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs)
 checks both return keys before and after an instruction byte-order change.
 
+## Literal-pool loads and references
+
+ARMv6 Decode recognizes A32 `LDRB`, `LDRH`, `LDRSB`, `LDRSH`, and `LDRD`
+literal loads. Their wide Thumb counterparts require Thumb-2. The A32 dual load
+deduces the second register from the encoded even register. T32 defines each
+register independently and scales the displacement by four. Rejected register
+pairs retain their full four-byte spans. The ARMv6T2 profile also rejects the
+later T32 forms using SP as a destination.
+
+The [shared tests](../tests/fixtures/arm_literal_conformance.rs) use LLVM MC
+23.1.6 `armv6-none-eabi` and `thumbv6t2-none-eabi` encodings. They verify the
+original bytes, conditions, and memory addresses in both storage orders,
+including truncated rows, wrapped 32-bit addresses, and a Thumb IT block.
+Aligned F6 finds the literal load's original source bytes as a PC-relative
+reference. [Arm literal load encodings](https://documentation-service.arm.com/static/61c04ba12183326f217711e0#page=187).
+
 ## Profile and navigation verification
 
 The [ARM/Thumb profile story](https://github.com/stokaro/hiewbie/issues/72)

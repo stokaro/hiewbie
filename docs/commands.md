@@ -1447,11 +1447,14 @@ offsets remain available.
 
 In NE Decode, a far CALL or JMP gets a destination label when one checked
 internal non-additive fixup replaces the entire immediate far pointer.
-Fixed segment entries and movable entry ordinals can target backed 16-bit
-code in another segment. Backspace restores the original Decode viewport.
-Imported procedures, additive or overlapping writes, and incomplete fixup
-tables leave the branch unresolved. Inspect the physical fixup record and
-source bytes through T.
+An absolute CS-relative memory operand can also name a checked four- or
+six-byte far pointer in the same segment. Use **Open branch slot** to inspect
+the pointer in Hex. Following the branch requires one complete non-additive
+internal fixup on the slot. Fixed segment entries and movable entry ordinals
+can target backed 16-bit code in another segment. Backspace restores the
+original Decode viewport. Imported procedures, additive or overlapping
+writes, and incomplete fixup tables leave the destination unresolved.
+Inspect the physical fixup record and source bytes through T.
 [Microsoft New Executable format](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
 
 For an iterated NE segment, Enter in SegTbl opens the packed bytes in Hex.
@@ -1797,9 +1800,10 @@ the relocation table produces an incomplete result.
 
 For NE, the target address names a segment-table ordinal and an offset. In
 x86-16, F6 finds near branches within the same backed code segment and far
-immediates backed by checked internal fixups. A complete internal far pointer
-can also be selected as a separate Hex hit, with its stored bytes and fixup
-record. The search skips iterated code, imported targets, additive writes,
+immediates or CS-relative far pointer operands backed by checked internal
+fixups. A query for the slot itself can find the referring instruction as an
+absolute memory reference. A complete internal far pointer has a separate Hex
+hit with its stored bytes and fixup record. The search skips iterated code, imported targets, additive writes,
 and operands whose addresses require runtime segment registers. A malformed
 fixup stream leaves its segment's instruction candidates unverified and is
 reported as incomplete when the scan ends.

@@ -11,12 +11,18 @@ mod source;
 
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod aarch64_decode_conformance;
+#[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
+mod arm_literal_conformance;
 #[path = "../../../tests/fixtures/arm_neon_conformance.rs"]
 mod arm_neon_conformance;
 #[path = "../../../tests/fixtures/arm_pc_write_conformance.rs"]
 mod arm_pc_write_conformance;
 #[path = "../../../tests/fixtures/arm_system_conformance.rs"]
 mod arm_system_conformance;
+#[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
+mod ne_far_slot_conformance;
+#[path = "../../../tests/fixtures/ne_images.rs"]
+mod ne_fixture;
 #[path = "../../../tests/fixtures/thumb_integer_conformance.rs"]
 mod thumb_integer_conformance;
 #[path = "../../../tests/fixtures/x86_decode_conformance.rs"]
@@ -105,6 +111,8 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_immediates()
             + arm_neon_conformance::check_mixed_and_permute()
             + arm_pc_write_conformance::check()
+            + ne_far_slot_conformance::check()
+            + arm_literal_conformance::check()
             + arm_system_conformance::check()
             + thumb_integer_conformance::check()
     } else {

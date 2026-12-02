@@ -384,9 +384,13 @@ NE direct branch analysis and reference scans keep the file offset and NE
 segment-table ordinal distinct. A near branch retains the ordinal and wraps
 within the 16-bit IP domain. The full instruction must be unaffected by
 loader writes. A far immediate can use one validated internal fixup for the
-whole pointer. The reference worker derives the Hex slot candidates from
-validated fixup metadata when the first scan step runs. It retains the exact
-write span and the physical record for each candidate.
+whole pointer. An absolute CS-relative far CALL or JMP checks the instruction
+for loader writes and validates all four or six bytes of its pointer slot in
+the current segment. A unique non-additive internal fixup on that slot can
+supply a backed 16-bit code destination. A checked slot remains separately
+inspectable when the loader must resolve its contents. Decode and F6 use the
+same mapping and fixup checks. The reference worker retains the instruction,
+slot bytes, and physical relocation record at their independent offsets.
 
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
@@ -400,6 +404,9 @@ before recording return history.
 An AArch64 branch checks four-byte alignment and a complete, contiguous,
 unambiguous virtual-to-file destination before moving the cursor. Manual
 resynchronization can still inspect an unaligned file position.
+ARM and Thumb literal byte, halfword, signed, and dual-register loads emit
+PC-relative data addresses for the reference scan. The decoder uses the aligned
+architectural PC and the encoded displacement, including T32 LDRD's word scale.
 For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
 slot as an indirect operand. Analysis checks the whole word and reads stored
 values in image data order or the raw profile's byte order. It resolves the

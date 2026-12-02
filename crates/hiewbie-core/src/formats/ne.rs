@@ -107,6 +107,59 @@ impl Executable {
         )
     }
 
+    pub(crate) fn ne_cs_far_slot(
+        &self,
+        segment: u16,
+        instruction: FileRange,
+        offset: u64,
+        offset_width: usize,
+    ) -> Result<(VirtualAddress, Option<VirtualAddress>), &'static str> {
+        if !self.ne_code_segment(segment) {
+            return Err("NE far pointer requires a backed 16-bit code segment");
+        }
+        let mut writes = self
+            .ne_fixup_writes(segment, instruction)
+            .ok_or("NE far pointer instruction has incomplete fixup metadata")?;
+        if writes.next().is_some() {
+            return Err("NE far pointer instruction is changed by a loader fixup");
+        }
+        if !matches!(offset_width, 2 | 4) {
+            return Err("NE far pointer has an unsupported width");
+        }
+        let width = offset_width + 2;
+        if offset
+            .checked_add(width as u64)
+            .is_none_or(|end| end > 0x10000)
+        {
+            return Err("NE far pointer exceeds the code segment");
+        }
+        let address = NeAddress {
+            segment,
+            offset: offset as u16,
+        };
+        let slot = address.packed();
+        let backing_problem = "NE far pointer has no complete unambiguous file backing";
+        let start = self.va_to_file(slot).map_err(|_| backing_problem)?;
+        for index in 0..width {
+            let byte = start
+                .get()
+                .checked_add(index as u64)
+                .ok_or(backing_problem)?;
+            let expected = NeAddress {
+                offset: address.offset + index as u16,
+                ..address
+            };
+            if self.ne_backed_address(FileOffset::new(byte)) != Some(expected) {
+                return Err(backing_problem);
+            }
+        }
+        let range = FileRange {
+            offset: start,
+            len: width as u64,
+        };
+        Ok((slot, self.ne_internal_far_target(segment, range, range)))
+    }
+
     fn ne_internal_far_target(
         &self,
         segment: u16,
