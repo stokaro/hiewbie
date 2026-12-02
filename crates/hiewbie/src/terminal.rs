@@ -1901,7 +1901,14 @@ impl<S: ByteSource> Ui<S> {
         }
         #[cfg(windows)]
         {
-            self.held_modifiers &= key.modifiers;
+            // Shift can be consumed when a console record is converted to a
+            // character such as '*'. Its standalone transitions track release.
+            let reported = if matches!(key.code, KeyCode::Char(_)) {
+                key.modifiers | KeyModifiers::SHIFT
+            } else {
+                key.modifiers
+            };
+            self.held_modifiers &= reported;
         }
         if key.kind == KeyEventKind::Release {
             return UiAction::Continue;

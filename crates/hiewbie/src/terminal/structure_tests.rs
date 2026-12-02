@@ -876,6 +876,27 @@ fn pe_resource_filter_keeps_selection_colors_and_restores_input_after_help() {
             (x + 2, y + 1).into()
         );
     }
+    #[cfg(windows)]
+    {
+        ui.update_held_modifiers(KeyModifiers::SHIFT, true);
+        key(&mut ui, KeyCode::Char('*'));
+        assert!(
+            !screen(&mut ui, 80, 25)
+                .lines()
+                .last()
+                .unwrap()
+                .contains("1Help")
+        );
+        ui.update_held_modifiers(KeyModifiers::empty(), false);
+        assert!(
+            screen(&mut ui, 80, 25)
+                .lines()
+                .last()
+                .unwrap()
+                .contains("1Help")
+        );
+        key(&mut ui, KeyCode::PageUp);
+    }
     ui.paste("b*");
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("[Resource filter]"));
