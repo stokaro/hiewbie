@@ -46,8 +46,9 @@ and architecture-revision filtering remain separate work.
 | Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, four DSB nXS domains, and selected PSTATE and flag controls | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
-| Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. The three-same, two-register miscellaneous, modified-immediate, and immediate-shift groups have arrangement and operand checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
+| Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. The three-same, three-different, two-register miscellaneous, indexed-element, modified-immediate, and immediate-shift groups have arrangement and operand checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
 | FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT, vector BFCVTN and BFCVTN2, and scalar and vector FRINT32Z/X and FRINT64Z/X in S and D precision | The instruction text does not imply the execution feature is available |
+| Advanced SIMD indexed multiply and dot products | FMLAL/FMLSL and their second-half forms, I8MM SUDOT and USDOT, FP16/FP8 FDOT, BFDOT and BFMLALB/T, and FP8 FMLALB/T and FMLALL half selectors | Processor feature and floating-point mode state remain separate |
 | Advanced SIMD FEAT_FAMINMAX | FAMAX and FAMIN in each FP16, FP32, and FP64 vector arrangement | SVE and SME forms need qualification |
 | FEAT_FPRCVT | Twelve mixed-width scalar integer and floating-point conversion mnemonics that use SIMD&FP registers for both operands | Other forms of the extension remain unqualified |
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
@@ -193,6 +194,29 @@ all 256 modified immediates, all immediate shift fields, and five sampled
 register combinations. The updated decoder rejects the 78,720 words
 incorrectly accepted by the prior decoder and agrees with LLVM on
 recognition and normalized operands throughout the sweep.
+
+## Advanced SIMD widening and indexed operands
+
+The [multiply corpus](../tests/fixtures/aarch64-advsimd-multiply.tsv)
+checks 1,434 allocated words and 122 unallocated controls in the scalar and
+vector three-different and indexed-element groups. LLVM MC 23.1.6
+reassembled every allocated input to its original word. The shared tests
+check operands, the four input bytes, and all one- to three-byte truncations.
+
+The lane form determines whether the M bit and Rm bit 3 extend the lane
+or the register. The FP16 FMLAL/FMLSL variants use equal lane counts for
+destination and first source, with distinct lower and upper mnemonics.
+The guards reject unsupported size combinations for saturating doubling
+multiplies, reserved complex-pair indices, and single-lane FP64 FMULX.
+[Arm FMLAL2 operands](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=1163)
+[Arm complex multiply encoding](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/fcmla_advsimd_elt.html)
+[Arm FP8 FMLALL index fields](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1419)
+
+The comparison against LLVM objdump 23.1.6 found 1,730 disagreements in an
+initial 17,280-word sample. The revised decoder agrees on recognition and
+normalized operands for those inputs and a 61,440-word sweep varying all
+encoded Rm, H, L, and M values in the indexed group and each Rm value in the
+three-different group.
 
 ## Unprivileged pair transfers
 

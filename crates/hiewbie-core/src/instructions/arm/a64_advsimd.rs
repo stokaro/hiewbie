@@ -7,7 +7,14 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
     if word & 0x9f80_0400 == 0x0f00_0400 {
         return vector_immediate_problem(word, q, unsigned);
     }
-    let invalid = if word & 0x9f20_0400 == 0x0e20_0400 {
+    let invalid = if word & 0x9f00_0400 == 0x0f00_0000 {
+        vector_indexed_problem(word, size, q, unsigned)
+    } else if word & 0xdf00_0400 == 0x5f00_0000 {
+        scalar_indexed_problem(word, size, unsigned)
+    } else if word & 0x9f20_0c00 == 0x0e20_0000 {
+        // SQDMLAL, SQDMLSL, and SQDMULL widen H or S elements.
+        !unsigned && matches!((word >> 12) & 15, 9 | 11 | 13) && !matches!(size, 1 | 2)
+    } else if word & 0x9f20_0400 == 0x0e20_0400 {
         vector_three_same_problem((word >> 11) & 31, size, q, unsigned)
     } else if word & 0xdf20_0400 == 0x5e20_0400 {
         match (word >> 11) & 31 {
@@ -33,6 +40,30 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
         false
     };
     invalid.then_some("reserved AArch64 Advanced SIMD arrangement")
+}
+
+fn vector_indexed_problem(word: u32, size: u32, q: bool, unsigned: bool) -> bool {
+    match (unsigned, (word >> 12) & 15, size) {
+        // FCMLA selects a complex pair. L is fixed for FP32, and the
+        // 64-bit FP16 form has space for only the two lower pairs.
+        (true, 1 | 3 | 5 | 7, 0 | 3) => true,
+        (true, 1 | 3 | 5 | 7, 1) => !q && word & (1 << 11) != 0,
+        (true, 1 | 3 | 5 | 7, 2) => !q || word & (1 << 21) != 0,
+        // FMLAL2/FMLSL2 require size=10. Some of the other size selectors
+        // in this space belong to FP8 FMLALL, with unrelated operand fields.
+        (true, 8 | 12, 3) => true,
+        // Indexed FP64 FMULX requires two D elements.
+        (true, 9, 3) => !q || word & (1 << 21) != 0,
+        _ => false,
+    }
+}
+
+fn scalar_indexed_problem(word: u32, size: u32, unsigned: bool) -> bool {
+    match (unsigned, (word >> 12) & 15) {
+        (false, 3 | 7 | 11..=13) | (true, 13 | 15) => !matches!(size, 1 | 2),
+        (false, 15) => true,
+        _ => false,
+    }
 }
 
 fn vector_immediate_problem(word: u32, q: bool, op: bool) -> Option<&'static str> {
@@ -73,6 +104,9 @@ fn vector_three_same_problem(operation: u32, size: u32, q: bool, unsigned: bool)
 }
 
 pub(super) fn decode(word: u32, render: bool) -> Option<String> {
+    if word & 0x9f00_0400 == 0x0f00_0000 {
+        return decode_indexed(word, render);
+    }
     let q = word & (1 << 30) != 0;
     let rd = word & 31;
     let rn = (word >> 5) & 31;
@@ -121,6 +155,71 @@ pub(super) fn decode(word: u32, render: bool) -> Option<String> {
     } else {
         String::new()
     })
+}
+
+enum IndexedElement {
+    Byte,
+    Halfword,
+    BytePair,
+    HalfwordPair,
+    ByteQuad,
+}
+
+fn decode_indexed(word: u32, render: bool) -> Option<String> {
+    use IndexedElement::{Byte, BytePair, ByteQuad, Halfword, HalfwordPair};
+
+    let q = word & (1 << 30) != 0;
+    let unsigned = word & (1 << 29) != 0;
+    let size = (word >> 22) & 3;
+    let operation = (word >> 12) & 15;
+    let (singles, halves, same_lanes_halves, bytes) = if q {
+        ("4s", "8h", "4h", "16b")
+    } else {
+        ("2s", "4h", "2h", "8b")
+    };
+    let (mnemonic, destination, input, element) = match (unsigned, size, operation) {
+        (false, 0, 0) => ("fdot", singles, bytes, ByteQuad),
+        (false, 1, 0) => ("fdot", halves, bytes, BytePair),
+        (false, 1, 9) => ("fdot", singles, halves, HalfwordPair),
+        (false, 0, 15) => ("sudot", singles, bytes, ByteQuad),
+        (false, 1, 15) => ("bfdot", singles, halves, HalfwordPair),
+        (false, 2, 15) => ("usdot", singles, bytes, ByteQuad),
+        (false, 3, 15) => (if q { "bfmlalt" } else { "bfmlalb" }, "4s", "8h", Halfword),
+        (false, 2, 0) => ("fmlal", singles, same_lanes_halves, Halfword),
+        (false, 2, 4) => ("fmlsl", singles, same_lanes_halves, Halfword),
+        (true, 2, 8) => ("fmlal2", singles, same_lanes_halves, Halfword),
+        (true, 2, 12) => ("fmlsl2", singles, same_lanes_halves, Halfword),
+        (false, 3, 0) => (if q { "fmlalt" } else { "fmlalb" }, "8h", "16b", Byte),
+        (true, 0 | 1, 8) => {
+            let mnemonic = match (q, size) {
+                (false, 0) => "fmlallbb",
+                (false, _) => "fmlallbt",
+                (true, 0) => "fmlalltb",
+                (true, _) => "fmlalltt",
+            };
+            (mnemonic, "4s", "16b", Byte)
+        }
+        _ => return None,
+    };
+    if !render {
+        return Some(String::new());
+    }
+    let rd = word & 31;
+    let rn = (word >> 5) & 31;
+    let rm = (word >> 16) & 15;
+    let m = (word >> 20) & 1;
+    let lane = ((word >> 11) & 1) << 2 | ((word >> 20) & 3);
+    // Bits M and Rm[3] can extend the lane instead of the register number.
+    let (rm, lane, suffix) = match element {
+        Byte => (rm & 7, (lane << 1) | (rm >> 3), "b"),
+        Halfword => (rm, lane, "h"),
+        BytePair => (rm, lane, "2b"),
+        HalfwordPair => (m << 4 | rm, lane >> 1, "2h"),
+        ByteQuad => (m << 4 | rm, lane >> 1, "4b"),
+    };
+    Some(format!(
+        "{mnemonic} v{rd}.{destination}, v{rn}.{input}, v{rm}.{suffix}[{lane}]"
+    ))
 }
 
 fn fp_arrangement(q: bool, double: bool) -> Option<&'static str> {

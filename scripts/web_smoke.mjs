@@ -755,6 +755,26 @@ try {
     assert.deepEqual(await readFile(advsimdImmediateFixture), advsimdImmediateBytes);
     console.log("PASS: Chromium decoded legal Advanced SIMD immediates and diagnosed reserved selector and size fields.");
 
+    const advsimdMultiplyFixture = join(directory, "aarch64-advsimd-multiply.bin");
+    const advsimdMultiplyBytes = Buffer.from("A3F3090FA383892FFF834F2FA383C92FA393290E", "hex");
+    await writeFile(advsimdMultiplyFixture, advsimdMultiplyBytes);
+    await selectFile("#file", advsimdMultiplyFixture);
+    await poll("the AArch64 Advanced SIMD multiply fixture", async () =>
+        (await text("#filename")) === "aarch64-advsimd-multiply.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 Advanced SIMD indexed operands in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "sudot v3.2s, v29.8b, v9.4b[0]",
+            "fmlal2 v3.2s, v29.2h, v9.h[0]",
+            "fmlallbt v31.4s, v31.16b, v7.b[1]",
+            "reserved AArch64 Advanced SIMD arrangement",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(advsimdMultiplyFixture), advsimdMultiplyBytes);
+    console.log("PASS: Chromium decoded AArch64 indexed dot and multiply forms and rejected reserved arrangements.");
+
     const lsuiFixture = join(directory, "aarch64-lsui-pairs.bin");
     const lsuiBytes = Buffer.from("E07FA0E9A0FFDFECE07F20ECA07F40E8E30F40E9", "hex");
     await writeFile(lsuiFixture, lsuiBytes);
