@@ -384,9 +384,13 @@ NE direct branch analysis and reference scans keep the file offset and NE
 segment-table ordinal distinct. A near branch retains the ordinal and wraps
 within the 16-bit IP domain. The full instruction must be unaffected by
 loader writes. A far immediate can use one validated internal fixup for the
-whole pointer. The reference worker derives the Hex slot candidates from
-validated fixup metadata when the first scan step runs. It retains the exact
-write span and the physical record for each candidate.
+whole pointer. An absolute CS-relative far CALL or JMP checks the instruction
+for loader writes and validates all four or six bytes of its pointer slot in
+the current segment. A unique non-additive internal fixup on that slot can
+supply a backed 16-bit code destination. A checked slot remains separately
+inspectable when the loader must resolve its contents. Decode and F6 use the
+same mapping and fixup checks. The reference worker retains the instruction,
+slot bytes, and physical relocation record at their independent offsets.
 
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.

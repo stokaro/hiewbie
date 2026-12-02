@@ -155,16 +155,8 @@ pub(super) fn decode(
         let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
         let near_indirect = decoded.is_call_near_indirect() || decoded.is_jmp_near_indirect();
         result.indirect_branch = far_indirect || near_indirect;
-        if far_indirect
-            && mode == DecodeMode::X86_16
-            && decoded.segment_prefix() == Register::CS
-            && let Some(address) = static_memory_address(&decoded)
-            && matches!(decoded.memory_size().size(), 4 | 6)
-        {
-            result.x86_cs_far_slot = Some(X86CsFarSlot {
-                offset: address.get(),
-                offset_width: decoded.memory_size().size() - 2,
-            });
+        if mode == DecodeMode::X86_16 {
+            result.x86_cs_far_slot = cs_far_slot(&decoded);
         }
         result.x86_far_branch = far_branch_offset(&decoded).map(|offset| X86FarBranch {
             segment: decoded.far_branch_selector(),
@@ -214,6 +206,20 @@ fn static_memory_address(instruction: &Instruction) -> Option<VirtualAddress> {
 fn indirect_memory_width(instruction: &Instruction) -> Option<usize> {
     (instruction.is_jmp_near_indirect() || instruction.is_call_near_indirect())
         .then(|| instruction.memory_size().size())
+}
+
+fn cs_far_slot(instruction: &Instruction) -> Option<X86CsFarSlot> {
+    let width = instruction.memory_size().size();
+    if !(instruction.is_call_far_indirect() || instruction.is_jmp_far_indirect())
+        || instruction.segment_prefix() != Register::CS
+        || !matches!(width, 4 | 6)
+    {
+        return None;
+    }
+    Some(X86CsFarSlot {
+        offset: static_memory_address(instruction)?.get(),
+        offset_width: width - 2,
+    })
 }
 
 pub(crate) fn x86_flat_span_fits(mode: DecodeMode, start: VirtualAddress, width: usize) -> bool {
@@ -459,6 +465,27 @@ pub(crate) fn scan_ne_references(
         |start, inst, decoder, ignored| {
             let length = inst.len() + ignored;
             let offset = FileOffset::new(file.get().checked_add(start as u64)?);
+            let instruction = FileRange {
+                offset,
+                len: length as u64,
+            };
+            if profile.mode == DecodeMode::X86_16
+                && let Some(operand) = cs_far_slot(inst)
+            {
+                let (slot, destination) = image
+                    .ne_cs_far_slot(
+                        address.segment,
+                        instruction,
+                        operand.offset,
+                        operand.offset_width,
+                    )
+                    .ok()?;
+                return if destination == Some(target.packed()) {
+                    Some(ReferenceKind::Branch)
+                } else {
+                    (slot == target.packed()).then_some(ReferenceKind::AbsoluteMemory)
+                };
+            }
             let destination =
                 if matches!(inst.op0_kind(), OpKind::FarBranch16 | OpKind::FarBranch32) {
                     let constants = decoder.get_constant_offsets(inst);
@@ -472,13 +499,7 @@ pub(crate) fn scan_ne_references(
                 } else if address.segment == target.segment
                     && near_branch(inst).is_some_and(|ip| ip.get() == u64::from(target.offset))
                 {
-                    image.ne_near_target(
-                        target,
-                        FileRange {
-                            offset,
-                            len: length as u64,
-                        },
-                    )
+                    image.ne_near_target(target, instruction)
                 } else {
                     None
                 };

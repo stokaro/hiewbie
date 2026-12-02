@@ -289,6 +289,20 @@ pub fn with_internal_far_fixups() -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Only consumers that test indirect far navigation need this fixture.
+pub fn with_indirect_far_fixups() -> Vec<u8> {
+    let mut bytes = with_internal_far_fixups();
+    bytes[CODE..CODE + 0x20].fill(0x90);
+    // LLVM MC .code16: lcallw *%cs:0x16 and ljmpl *%cs:0x1a.
+    bytes[ENTRY..ENTRY + 5].copy_from_slice(&[0x2e, 0xff, 0x1e, 0x16, 0]);
+    bytes[CODE + 0x10..CODE + 0x16].copy_from_slice(&[0x2e, 0x66, 0xff, 0x2e, 0x1a, 0]);
+    // Both non-additive pointer chains stop after this one source site.
+    bytes[CODE + 0x16..CODE + 0x20].copy_from_slice(&[0xff, 0xff, 0, 0, 0xff, 0xff, 0, 0, 0, 0]);
+    put16(&mut bytes, CODE + 0x24, 0x16);
+    put16(&mut bytes, CODE + 0x2c, 0x1a);
+    bytes
+}
+
 pub fn with_fixups() -> Vec<u8> {
     let mut bytes = with_loader();
     bytes.copy_within(0x100..0x120, 0x120);

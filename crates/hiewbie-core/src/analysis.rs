@@ -63,7 +63,7 @@ pub struct CodeRow {
     /// Marks the first valid row in a span whose Thumb IT context is unknown.
     pub thumb_it_unknown: bool,
     pub(crate) dos_far_target: Option<DosAddress>,
-    arm_literal_target: Option<BranchTarget>,
+    indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
 }
 
@@ -74,7 +74,7 @@ impl CodeRow {
         self.dos_far_target
             .map(dos_branch_target)
             .or(self.instruction.direct_branch)
-            .or(self.arm_literal_target)
+            .or(self.indirect_branch_target)
     }
 }
 
@@ -1172,6 +1172,7 @@ impl Analysis {
                         .operand_offset(operand.address(), document.len())
                         .is_ok()
             });
+            let mut ne_indirect = None;
             let (dos_far_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch
             {
                 if mapped
@@ -1196,6 +1197,29 @@ impl Analysis {
                         Ok(target) => (Some(target), None),
                         Err(problem) => (None, Some(problem)),
                     }
+                }
+            } else if mapped
+                && let Some(slot) = instruction.x86_cs_far_slot
+                && let Some(image) = self.executable.as_ref().filter(|image| image.ne.is_some())
+                && let Some(source) = NeAddress::from_packed(address)
+            {
+                let range = FileRange {
+                    offset,
+                    len: instruction.length as u64,
+                };
+                match image.ne_cs_far_slot(source.segment, range, slot.offset, slot.offset_width) {
+                    Ok((address, target)) => {
+                        operand = Some(AddressOperand::Indirect {
+                            slot: address,
+                            width: slot.offset_width + 2,
+                        });
+                        ne_indirect = target.map(|address| BranchTarget { address, mode });
+                        let problem = target
+                            .is_none()
+                            .then_some("NE far pointer has no unique file-backed internal fixup");
+                        (None, problem)
+                    }
+                    Err(problem) => (None, Some(problem)),
                 }
             } else if let (Some(slot), Some((base, _))) = (instruction.x86_cs_far_slot, segment_ip)
                 && self
@@ -1255,15 +1279,20 @@ impl Analysis {
                         None
                     }
                 });
-            let resolved_indirect = match (numbered, operand, dos_far_target, branch_problem) {
-                (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
-                    .indirect_destination(document, slot, width, mode, false)
-                    .ok()
-                    .map(|(target, _)| target),
-                _ => None,
-            };
-            let arm_literal_target =
-                resolved_indirect.filter(|_| matches!(mode, DecodeMode::Arm | DecodeMode::Thumb));
+            let resolved_indirect =
+                ne_indirect.or_else(
+                    || match (numbered, operand, dos_far_target, branch_problem) {
+                        (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => {
+                            self.indirect_destination(document, slot, width, mode, false)
+                                .ok()
+                                .map(|(target, _)| target)
+                        }
+                        _ => None,
+                    },
+                );
+            let indirect_branch_target = ne_indirect.or_else(|| {
+                resolved_indirect.filter(|_| matches!(mode, DecodeMode::Arm | DecodeMode::Thumb))
+            });
             let next = offset
                 .get()
                 .checked_add(instruction.length as u64)
@@ -1295,7 +1324,7 @@ impl Analysis {
                 indirect_target: resolved_indirect.map(|target| target.address),
                 thumb_it_unknown,
                 dos_far_target,
-                arm_literal_target,
+                indirect_branch_target,
                 branch_problem,
             });
             if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {

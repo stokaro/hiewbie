@@ -456,6 +456,15 @@ runtime supplies the destination. Unknown subtypes and nonzero reserved
 words retain the raw record. A malformed chain or unavailable destination preserves the raw record. Edits
 invalidate selections and never apply relocations.
 
+A checked 16:16 or 16:32 internal fixup also supplies a code destination
+for an absolute CS-relative far CALL or JMP. The instruction must be free
+of loader writes and the entire pointer must be backed within its source
+segment. The [NE far slot tests](../tests/fixtures/ne_far_slot_conformance.rs)
+verify that Decode can open the slot and the target independently. The same
+fixture checks F6 hits for the instruction, pointer operand, and relocation
+source. [Intel far CALL encodings](https://cdrdv2-public.intel.com/868140/253666-089-sdm-vol-2a.pdf#page=240) ·
+[Microsoft NE relocation records](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/).
+
 For Win16 modules flagged as self-loading, the reader recognizes the
 ASCII `A0` marker (`3041h` as a little-endian word) at the start of the first
 stored code segment. Its six far

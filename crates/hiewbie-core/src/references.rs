@@ -104,7 +104,7 @@ impl ReferenceQuery {
             }
             (_, ReferenceDomain::Dos, _) => "Near branch, relocated far immediate branch",
             (_, ReferenceDomain::Ne, _) => {
-                "Same-segment branch, internal far branch, internal far pointer"
+                "Same-segment branch, internal far branch, CS-relative far slot, internal far pointer"
             }
             (false, ReferenceDomain::Preferred, _) if self.thumb_state_relocations => {
                 "Branch, PC-relative, relocation (including Thumb state)"
