@@ -121,15 +121,7 @@ impl ReferenceBrowser {
             area.height.saturating_sub(4),
             Line::from(list.map_or_else(
                 || " References ".to_owned(),
-                |list| {
-                    let query = list.query();
-                    let domain = if query.domain == ReferenceDomain::Raw {
-                        "raw VA"
-                    } else {
-                        "preferred VA"
-                    };
-                    format!(" References to {domain} {:X} ", query.destination.get())
-                },
+                |list| format!(" References to {} ", list.query().destination_label()),
             ))
             .centered(),
             HEADER,

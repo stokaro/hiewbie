@@ -1079,6 +1079,96 @@ fn ne_decode_follows_internal_far_fixups_and_revalidates_edited_records() {
 }
 
 #[test]
+fn ne_references_distinguish_segment_ordinals_and_relocation_sources() {
+    use crate::{ReferenceDomain, ReferenceKind, ReferenceListProgress, SearchProgress, ViewMode};
+
+    let mut bytes = fixtures::with_internal_far_fixups();
+    // Both near jumps land at IP 0004, but only the second is in segment 2.
+    bytes[CODE + 9..CODE + 11].copy_from_slice(&[0xeb, 0xf9]);
+    bytes[DATA + 5..DATA + 10].copy_from_slice(&[0x90, 0x90, 0x90, 0xeb, 0xfa]);
+    let target = offset(DATA + 4);
+    let record = range(CODE + 0x22, 8);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    for (index, (start, width, kind, mode)) in [
+        (ENTRY, 5, ReferenceKind::Branch, ViewMode::Code),
+        (
+            ENTRY + 1,
+            4,
+            ReferenceKind::Relocation { record },
+            ViewMode::Hex,
+        ),
+        (DATA + 8, 2, ReferenceKind::Branch, ViewMode::Code),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if index != 0 {
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+        for _ in 0..bytes.len() {
+            match editor.step_search(1).unwrap() {
+                Some(SearchProgress::Pending { .. }) => continue,
+                progress => assert_eq!(progress, Some(SearchProgress::Found(offset(start)))),
+            }
+            break;
+        }
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.source, range(start, width));
+        assert_eq!(hit.kind, kind);
+        assert_eq!(hit.destination, address(2, 4));
+        assert_eq!(hit.bytes(), &bytes[start..start + width as usize]);
+        assert_eq!(editor.mode(), mode);
+    }
+
+    let open = Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    };
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(open).unwrap();
+    let query = editor.reference_list().unwrap().query();
+    assert_eq!(query.domain, ReferenceDomain::Ne);
+    assert_eq!(query.destination_label(), "NE 0002:0004");
+    for _ in 0..bytes.len() {
+        if editor.step_reference_list(3).unwrap() != ReferenceListProgress::Scanning {
+            break;
+        }
+    }
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.progress(), ReferenceListProgress::Complete);
+    assert_eq!(list.hits().len(), 3);
+    editor.dispatch(Command::FollowReferenceHit(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(ENTRY + 1));
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(editor.mode(), ViewMode::Code);
+
+    // One invalid source descriptor suppresses the unverified fixup stream.
+    editor.dispatch(open).unwrap();
+    editor
+        .document_mut()
+        .overwrite(offset(CODE + 0x2a), &[0x7f])
+        .unwrap();
+    assert!(editor.reference_list().is_none());
+    editor.dispatch(open).unwrap();
+    for _ in 0..bytes.len() {
+        if editor.step_reference_list(3).unwrap() != ReferenceListProgress::Scanning {
+            break;
+        }
+    }
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.progress(), ReferenceListProgress::Incomplete);
+    assert_eq!(list.hits().len(), 1);
+    assert_eq!(list.hits()[0].source.offset, offset(DATA + 8));
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+}
+
+#[test]
 fn ne_fixups_expose_raw_records_separate_sites_and_checked_targets() {
     let bytes = fixtures::with_fixups();
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);

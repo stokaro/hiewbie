@@ -1,12 +1,12 @@
 use crate::analysis::{Analysis, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
-    BinaryFormat, Endian, Executable, FileRange, Machine, RelocatedValue, VirtualAddress, u32_at,
-    u64_at,
+    BinaryFormat, Endian, Executable, FileRange, Machine, NeAddress, RelocatedValue,
+    VirtualAddress, u32_at, u64_at,
 };
 use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
-    X86ReferenceOperands, decode_reference_candidate, scan_references,
+    X86ReferenceOperands, decode_reference_candidate, scan_ne_references, scan_references,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::ArmMappingKind;
@@ -29,6 +29,8 @@ pub enum ReferenceScope {
 pub enum ReferenceDomain {
     Raw,
     Preferred,
+    /// The destination is an NE segment-table ordinal and offset.
+    Ne,
 }
 
 /// All addresses are derived from the query's interpretation at invocation.
@@ -50,6 +52,17 @@ pub struct ReferenceQuery {
 }
 
 impl ReferenceQuery {
+    pub fn destination_label(self) -> String {
+        match self.domain {
+            ReferenceDomain::Raw => format!("raw VA {:X}", self.destination.get()),
+            ReferenceDomain::Preferred => format!("preferred VA {:X}", self.destination.get()),
+            ReferenceDomain::Ne => NeAddress::from_packed(self.destination).map_or_else(
+                || "invalid NE address".to_owned(),
+                |address| format!("NE {address}"),
+            ),
+        }
+    }
+
     /// Assumptions used to choose candidate instruction starts.
     pub const fn instruction_starts(self) -> &'static str {
         if self.bytewise {
@@ -60,6 +73,7 @@ impl ReferenceQuery {
             (ReferenceDomain::Raw, false) => "ISA-aligned starts from scope start",
             (ReferenceDomain::Preferred, true) => "Decode from scope and file-backed bounds",
             (ReferenceDomain::Preferred, false) => "ISA alignment at scope and mapped bounds",
+            (ReferenceDomain::Ne, _) => "Decode from scope and backed 16-bit code segment bounds",
         }
     }
 
@@ -79,6 +93,9 @@ impl ReferenceQuery {
             (false, ReferenceDomain::Raw, true) => "Branch, PC-relative, raw pointer candidate",
             (true, ReferenceDomain::Preferred, _) => {
                 "Branch, PC-relative, absolute, literal candidate, relocation"
+            }
+            (_, ReferenceDomain::Ne, _) => {
+                "Same-segment branch, internal far branch, internal far pointer"
             }
             (false, ReferenceDomain::Preferred, _) if self.thumb_state_relocations => {
                 "Branch, PC-relative, relocation (including Thumb state)"
@@ -253,15 +270,6 @@ impl ReferenceScan {
         if analysis
             .executable
             .as_ref()
-            .is_some_and(|image| image.ne.is_some())
-        {
-            return Err(Error::Unavailable(
-                "reference scans do not yet model NE segment registers",
-            ));
-        }
-        if analysis
-            .executable
-            .as_ref()
             .is_some_and(|image| image.netware.is_some())
         {
             return Err(Error::Unavailable(
@@ -281,6 +289,15 @@ impl ReferenceScan {
         let mode = context.mode.ok_or(Error::Unavailable(
             "select an instruction profile to find references",
         ))?;
+        let ne = analysis
+            .executable
+            .as_ref()
+            .is_some_and(|image| image.ne.is_some());
+        if ne && mode != DecodeMode::X86_16 {
+            return Err(Error::Unavailable(
+                "NE reference search requires x86-16 Decode",
+            ));
+        }
         if context.endian == Endian::Big {
             match mode {
                 DecodeMode::Arm | DecodeMode::Thumb => {}
@@ -322,7 +339,7 @@ impl ReferenceScan {
             ),
             None => (FileOffset::new(0), len),
         };
-        let x86_operands = if analysis.interpretation.dos_com {
+        let x86_operands = if analysis.interpretation.dos_com || ne {
             X86ReferenceOperands::Branches
         } else if analysis.executable.is_some() {
             X86ReferenceOperands::Mapped
@@ -510,6 +527,34 @@ impl ReferenceScan {
                 .map(VirtualAddress::new);
             let (advanced, hit) = if mapping.kind == Some(ArmMappingKind::Data) || code >= stop {
                 (code.max(stop), None)
+            } else if let Some(image) = analysis
+                .executable
+                .as_ref()
+                .filter(|image| image.ne.is_some())
+            {
+                if let Some(source) = code_address.and_then(NeAddress::from_packed)
+                    && image.ne_code_segment(source.segment)
+                    && let Some(target) = NeAddress::from_packed(self.target)
+                {
+                    let (advanced, hit) = scan_ne_references(
+                        &bytes[code..],
+                        stop - code,
+                        (FileOffset::new(start + code as u64), source),
+                        profile,
+                        target,
+                        image,
+                        self.bytewise,
+                    );
+                    (
+                        code + advanced,
+                        hit.map(|hit| InstructionReference {
+                            start: code + hit.start,
+                            ..hit
+                        }),
+                    )
+                } else {
+                    (stop, None)
+                }
             } else if profile.mode.is_x86() {
                 let (advanced, hit) = scan_references(
                     &bytes[code..],

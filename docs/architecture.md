@@ -376,6 +376,14 @@ scans use that region, and bytes beyond it remain in the physical-file
 domain. A COM override participates in the interpretation state and
 invalidates earlier branch and reference results.
 
+NE direct branch analysis and reference scans keep the file offset and NE
+segment-table ordinal distinct. A near branch retains the ordinal and wraps
+within the 16-bit IP domain. The full instruction must be unaffected by
+loader writes. A far immediate can use one validated internal fixup for the
+whole pointer. The reference worker derives the Hex slot candidates from
+validated fixup metadata when the first scan step runs. It retains the exact
+write span and the physical record for each candidate.
+
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that

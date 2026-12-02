@@ -1156,8 +1156,17 @@ try {
     await waitPosition("0000000000000304");
     await runNamed("navigate.return");
     await waitPosition("0000000000000204");
+    await runNamed("navigate.goto", '{"offset":772}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000204");
+    await key("F6", true);
+    await waitPosition("0000000000000205");
+    await poll("NE relocation opens the encoded operand in Hex", async () =>
+        (await text("#position")).includes(" Hex "));
+    await key("Backspace");
+    await waitPosition("0000000000000204");
     assert.deepEqual(await readFile(neFarFixture), neFarBytes);
-    console.log("PASS: Chromium followed an NE internal far relocation and restored its Decode origin.");
+    console.log("PASS: Chromium followed an NE far branch and found its instruction and relocation separately.");
 
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;

@@ -1236,10 +1236,10 @@ impl<S: ByteSource> Editor<S> {
                 scan.restrict(range)?;
             }
         }
-        let domain = if self.executable().is_some() {
-            ReferenceDomain::Preferred
-        } else {
-            ReferenceDomain::Raw
+        let domain = match self.executable() {
+            Some(image) if image.ne.is_some() => ReferenceDomain::Ne,
+            Some(_) => ReferenceDomain::Preferred,
+            None => ReferenceDomain::Raw,
         };
         if raw_pointers && domain != ReferenceDomain::Raw {
             return Err(Error::Unavailable(

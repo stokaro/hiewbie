@@ -4,10 +4,11 @@ use std::fmt;
 
 use super::compressed::{CompressedSection, Compression, LogicalLocation, LogicalOffset};
 use super::{
-    BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, Reader, Region,
-    StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, u16_at, u32_at,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, PointerRelocation, Reader,
+    Region, RelocatedValue, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image,
+    u16_at, u32_at,
 };
-use crate::ByteSource;
+use crate::{ByteSource, FileOffset};
 
 pub(super) mod iterated;
 mod tables;
@@ -20,6 +21,7 @@ const MAX_SECTOR_SHIFT: u16 = (u64::BITS - u16::BITS) as u16;
 const SEGMENT_DATA: u16 = 0x0001;
 const SEGMENT_ITERATED: u16 = 0x0008;
 const SEGMENT_READ_ONLY: u16 = 0x0080;
+const SEGMENT_RELOCATIONS: u16 = 0x0100;
 const SEGMENT_32_BIT: u16 = 0x2000;
 
 // The widest NE relocation source is a 16:32 far pointer.
@@ -28,39 +30,151 @@ const MAX_FIXUP_BYTES: u64 = 6;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct NeFixupSite {
     source: FileRange,
-    internal_far_target: Option<crate::FileOffset>,
+    record: FileRange,
+    internal_far_target: Option<FileOffset>,
 }
 
 impl Executable {
-    pub(crate) fn ne_internal_far_target(
+    pub(crate) fn ne_code_segment(&self, segment: u16) -> bool {
+        self.ne_segment(segment).is_some_and(|descriptor| {
+            descriptor.flags & (SEGMENT_DATA | SEGMENT_32_BIT | SEGMENT_ITERATED) == 0
+        })
+    }
+
+    fn ne_segment(&self, segment: u16) -> Option<&NeSegment> {
+        self.ne_segments.get(usize::from(segment.checked_sub(1)?))
+    }
+
+    fn ne_fixup_writes(
+        &self,
+        segment: u16,
+        range: FileRange,
+    ) -> Option<impl Iterator<Item = &NeFixupSite>> {
+        let sites: &[NeFixupSite] = if self.ne_segment(segment)?.flags & SEGMENT_RELOCATIONS == 0 {
+            &[]
+        } else {
+            self.ne_fixup_sites.get(&segment)?
+        };
+        let end = range.end().ok()?;
+        let earliest = range.offset.get().saturating_sub(MAX_FIXUP_BYTES - 1);
+        let start = sites.partition_point(|site| site.source.offset.get() < earliest);
+        Some(
+            sites[start..]
+                .iter()
+                .take_while(move |site| site.source.offset < end)
+                .filter(move |site| site.source.end().is_ok_and(|end| end > range.offset)),
+        )
+    }
+
+    pub(crate) fn ne_near_target(
+        &self,
+        target: NeAddress,
+        instruction: FileRange,
+    ) -> Option<VirtualAddress> {
+        let address = target.packed();
+        let backing = self.va_to_file(address).ok()?;
+        (self.ne_code_segment(target.segment)
+            && self.file_to_va(backing) == Ok(address)
+            && self
+                .ne_fixup_writes(target.segment, instruction)?
+                .next()
+                .is_none())
+        .then_some(address)
+    }
+
+    pub(crate) fn ne_immediate_far_target(
+        &self,
+        segment: u16,
+        start: FileOffset,
+        length: usize,
+        segment_byte: usize,
+        width: usize,
+    ) -> Option<VirtualAddress> {
+        if !matches!(width, 2 | 4) || segment_byte.checked_add(2)? != length {
+            return None;
+        }
+        let pointer = segment_byte.checked_sub(width)?;
+        self.ne_internal_far_target(
+            segment,
+            FileRange {
+                offset: start,
+                len: length as u64,
+            },
+            FileRange {
+                offset: FileOffset::new(start.get().checked_add(pointer as u64)?),
+                len: (width + 2) as u64,
+            },
+        )
+    }
+
+    fn ne_internal_far_target(
         &self,
         segment: u16,
         instruction: FileRange,
         operand: FileRange,
     ) -> Option<VirtualAddress> {
-        let source = self.ne_segments.get(usize::from(segment.checked_sub(1)?))?;
-        if source.flags & (SEGMENT_DATA | SEGMENT_32_BIT) != 0 {
+        if !self.ne_code_segment(segment) {
             return None;
         }
-        let sites = self.ne_fixup_sites.get(&segment)?;
-        let end = instruction.end().ok()?;
-        let earliest = instruction.offset.get().saturating_sub(MAX_FIXUP_BYTES - 1);
-        let start = sites.partition_point(|site| site.source.offset.get() < earliest);
-        let mut writes = sites[start..]
-            .iter()
-            .take_while(|site| site.source.offset < end)
-            .filter(|site| site.source.end().is_ok_and(|end| end > instruction.offset));
+        let mut writes = self.ne_fixup_writes(segment, instruction)?;
         let write = writes.next()?;
         if write.source != operand || writes.next().is_some() {
             return None;
         }
         let target = write.internal_far_target?;
-        let address = self.file_to_va(target).ok()?;
-        let to = NeAddress::from_packed(address)?;
-        let destination = self.ne_segments.get(usize::from(to.segment) - 1)?;
-        (destination.flags & (SEGMENT_DATA | SEGMENT_32_BIT) == 0
-            && self.va_to_file(address) == Ok(target))
-        .then_some(address)
+        let address = self.ne_backed_address(target)?;
+        self.ne_code_segment(address.segment)
+            .then_some(address.packed())
+    }
+
+    fn ne_backed_address(&self, offset: FileOffset) -> Option<NeAddress> {
+        let address = self.file_to_va(offset).ok()?;
+        (self.va_to_file(address) == Ok(offset))
+            .then(|| NeAddress::from_packed(address))
+            .flatten()
+    }
+
+    pub(crate) fn ne_reference_relocations(&self) -> (Vec<PointerRelocation>, bool) {
+        let mut relocations = Vec::new();
+        let mut incomplete = false;
+        for (&segment, sites) in &self.ne_fixup_sites {
+            let mut previous_end = FileOffset::new(0);
+            for (index, site) in sites.iter().enumerate() {
+                let Ok(end) = site.source.end() else {
+                    incomplete = true;
+                    continue;
+                };
+                let overlaps = site.source.offset < previous_end
+                    || sites
+                        .get(index + 1)
+                        .is_some_and(|next| next.source.offset < end);
+                previous_end = previous_end.max(end);
+                if overlaps {
+                    incomplete = true;
+                    continue;
+                }
+                let Some(target) = site.internal_far_target else {
+                    continue;
+                };
+                if (site.source.offset.get()..end.get()).any(|byte| {
+                    self.ne_backed_address(FileOffset::new(byte))
+                        .is_none_or(|address| address.segment != segment)
+                }) {
+                    incomplete = true;
+                    continue;
+                }
+                if let Some(address) = self.ne_backed_address(target) {
+                    relocations.push(PointerRelocation {
+                        source: site.source,
+                        record: site.record,
+                        value: RelocatedValue::Preferred(address.packed()),
+                    });
+                } else {
+                    incomplete = true;
+                }
+            }
+        }
+        (relocations, incomplete)
     }
 }
 

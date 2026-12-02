@@ -5,13 +5,12 @@ use std::collections::BTreeSet;
 use super::{Entries, Table, imported_name, segment_entry, self_loading::SelfLoader, word};
 use crate::ByteSource;
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
-use crate::formats::ne::NeFixupSite;
+use crate::formats::ne::{NeFixupSite, SEGMENT_RELOCATIONS};
 use crate::formats::{
     Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Reader,
     StructureKind, StructureRecord, StructureStatus,
 };
 
-const SEGMENT_RELOCATIONS: u16 = 0x0100;
 const ADDITIVE: u8 = 0x04;
 const END_OF_CHAIN: u16 = 0xffff;
 
@@ -84,6 +83,7 @@ pub(super) fn inspect(
             .stored()
             .filter(|_| !descriptor.is_iterated() || decoded.is_some());
         let Some(file) = file else {
+            image.pointer_relocations_incomplete = true;
             let description = if descriptor.is_iterated() {
                 "fixup stream without validated NE iteration data"
             } else {
@@ -127,7 +127,7 @@ pub(super) fn inspect(
         context.sites.clear();
         context.sites_complete = true;
         match context.segment(reader, image, segment, table, source) {
-            Ok(()) if context.sites_complete && !context.sites.is_empty() => {
+            Ok(()) if context.sites_complete => {
                 context
                     .sites
                     .sort_unstable_by_key(|site| site.source.offset);
@@ -135,7 +135,7 @@ pub(super) fn inspect(
                     .ne_fixup_sites
                     .insert(segment as u16, std::mem::take(&mut context.sites));
             }
-            Ok(()) => {}
+            Ok(()) => image.pointer_relocations_incomplete = true,
             Err(error @ (FormatError::Document(_) | FormatError::Limit { .. })) => {
                 return Err(error);
             }
@@ -394,7 +394,11 @@ impl Fixups<'_> {
                     .then(|| target.range.map(|range| range.offset))
                     .flatten();
                 self.sites.push(NeFixupSite {
-                    source: site.storage,
+                    source: FileRange {
+                        len: width,
+                        ..site.storage
+                    },
+                    record,
                     internal_far_target,
                 });
             }

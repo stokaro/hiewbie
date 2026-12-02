@@ -1116,7 +1116,17 @@ impl Analysis {
                     let (base, _) = segment_ip?;
                     let ip = u16::try_from(target.address.get()).ok()?;
                     target.address = VirtualAddress::new(base + u64::from(ip));
-                    self.operand_offset(target.address, document.len()).ok()?;
+                    if let Some(image) = segmented.filter(|image| image.ne.is_some()) {
+                        image.ne_near_target(
+                            NeAddress::from_packed(target.address)?,
+                            FileRange {
+                                offset,
+                                len: instruction.length as u64,
+                            },
+                        )?;
+                    } else {
+                        self.operand_offset(target.address, document.len()).ok()?;
+                    }
                     Some(target)
                 });
             } else if !mapped {
@@ -1352,21 +1362,12 @@ fn ne_far_destination(
     decoded: &DecodedInstruction,
 ) -> Option<BranchTarget> {
     let far = decoded.x86_far_branch?;
-    let width = decoded.x86_immediate_bytes;
-    if !matches!(width, 2 | 4) || far.segment_byte.checked_add(2)? != decoded.length {
-        return None;
-    }
-    let pointer = far.segment_byte.checked_sub(width)?;
-    let address = image.ne_internal_far_target(
+    let address = image.ne_immediate_far_target(
         source.segment,
-        FileRange {
-            offset: start,
-            len: decoded.length as u64,
-        },
-        FileRange {
-            offset: FileOffset::new(start.get().checked_add(pointer as u64)?),
-            len: (width + 2) as u64,
-        },
+        start,
+        decoded.length,
+        far.segment_byte,
+        decoded.x86_immediate_bytes,
     )?;
     Some(BranchTarget {
         address,

@@ -254,6 +254,9 @@ pub(crate) fn inspect_loader_relocations<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,
 ) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    if image.ne.is_some() {
+        return Ok(image.ne_reference_relocations());
+    }
     let mut reader = relocation_reader(document, image)?;
     match image.format {
         BinaryFormat::MachO32 | BinaryFormat::MachO64 => {

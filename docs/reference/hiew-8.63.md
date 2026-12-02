@@ -1033,6 +1033,12 @@ After three raw hits, repeated Backspace and 0 started with the current hit and
 cycled backwards through the two earlier hits. The cycle returned to the
 latest hit without stopping at the original target.
 
+On the generated NE far CALL fixture, registered HIEW 8.63 at 100x25 found
+`.00010004` with F6 from `.00020004`. Ctrl+F6 showed `Target not found`.
+Hiewbie also finds `.00010004` with F6 and offers the stored 16:16 operand
+as a separate Hex result on continuation. The two results have distinct
+source offsets and the same NE destination.
+
 [Windows reference observations](../evidence/hiew-8.63-windows-references.json)
 
 ### Display base

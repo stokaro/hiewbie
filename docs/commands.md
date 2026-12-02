@@ -1781,6 +1781,17 @@ The record offset is the emitting opcode for classic rebases and the encoded
 word for chained rebases. Unresolved binds, runtime resolvers, and general
 pointer tables are outside the search's scope.
 [Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
+
+For NE, the target address names a segment-table ordinal and an offset. In
+x86-16, F6 finds near branches within the same backed code segment and far
+immediates backed by checked internal fixups. A complete internal far pointer
+can also be selected as a separate Hex hit, with its stored bytes and fixup
+record. The search skips iterated code, imported targets, additive writes,
+and operands whose addresses require runtime segment registers. A malformed
+fixup stream leaves its segment's instruction candidates unverified and is
+reported as incomplete when the scan ends.
+[Microsoft New Executable format](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
+
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search
 exhausts its scope.
