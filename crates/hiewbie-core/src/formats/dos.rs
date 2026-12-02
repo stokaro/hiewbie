@@ -14,6 +14,7 @@ const EXTENDED_HEADER_SIZE: u64 = 64;
 const NEW_POINTER: u64 = 0x3c;
 const RELOCATION_SIZE: usize = 4;
 const COM_ORIGIN: u64 = 0x100;
+const MAX_OVERLAYS: usize = 64;
 
 /// Interpret headerless bytes at the conventional offset within one DOS segment.
 /// The prefix and any stack are runtime memory. They have no file backing.
@@ -110,6 +111,15 @@ impl DosHeader {
     }
 }
 
+/// A contiguous, separately validated DOS header in the root image's overlay.
+/// Its load range supports file navigation without changing the root mapping.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DosOverlay {
+    pub range: FileRange,
+    pub header: DosHeader,
+    pub(super) fields: std::ops::Range<usize>,
+}
+
 enum NewHeader {
     None,
     Invalid(u64),
@@ -130,7 +140,7 @@ pub(super) fn parse<S: ByteSource>(
     let table = u64::from(word(24));
     let header_bytes = paragraphs * 16;
     let new_header = find_new_header(reader, header_bytes, table, relocations)?;
-    let layout = dos_file_ranges(reader, &bytes, header_bytes, table, relocations);
+    let layout = dos_file_ranges(reader, 0, &bytes);
     // Keep room for the checked DOS relocation table if the newer parser
     // consumes the remaining read budget and then rejects the chain.
     let reserve = if matches!(
@@ -266,36 +276,44 @@ struct DosFileRanges {
 
 fn dos_file_ranges<S: ByteSource>(
     reader: &Reader<'_, S>,
+    start: u64,
     bytes: &[u8; 28],
-    header_bytes: u64,
-    table: u64,
-    relocations: usize,
 ) -> Result<DosFileRanges, FormatError> {
     let word = |at| u16_at(bytes, at, Endian::Little);
     let tail = u64::from(word(2));
     let pages = u64::from(word(4));
+    let header_bytes = u64::from(word(8)) * 16;
     if tail >= 512 {
-        return Err(reader.invalid("DOS last-page byte count must be below 512", 2));
+        return Err(reader.invalid("DOS last-page byte count must be below 512", start + 2));
     }
     if pages == 0 {
-        return Err(reader.invalid("DOS page count must be nonzero", 4));
+        return Err(reader.invalid("DOS page count must be nonzero", start + 4));
     }
     let declared = (pages - 1) * 512 + if tail == 0 { 512 } else { tail };
     if !(HEADER_SIZE..=declared).contains(&header_bytes) {
-        return Err(reader.invalid("DOS paragraph header is outside the declared image", 8));
+        return Err(reader.invalid(
+            "DOS paragraph header is outside the declared image",
+            start + 8,
+        ));
     }
-    let load = reader.range(header_bytes, declared - header_bytes)?;
-    let overlay = (declared < reader.slice.len)
-        .then(|| reader.range(declared, reader.slice.len - declared))
+    reader.range(start, declared)?;
+    let end = start + declared;
+    let load = reader.range(start + header_bytes, declared - header_bytes)?;
+    let overlay = (end < reader.slice.len)
+        .then(|| reader.range(end, reader.slice.len - end))
         .transpose()?;
+    let relocations = u64::from(word(6));
+    let table = u64::from(word(24));
     if relocations != 0
-        && (table < HEADER_SIZE
-            || table + relocations as u64 * RELOCATION_SIZE as u64 > header_bytes)
+        && (table < HEADER_SIZE || table + relocations * RELOCATION_SIZE as u64 > header_bytes)
     {
-        return Err(reader.invalid("DOS relocation table extends outside the header", 24));
+        return Err(reader.invalid(
+            "DOS relocation table extends outside the header",
+            start + 24,
+        ));
     }
     Ok(DosFileRanges {
-        header: reader.range(0, header_bytes)?,
+        header: reader.range(start, header_bytes)?,
         load,
         overlay,
     })
@@ -374,13 +392,77 @@ fn parse_dos<S: ByteSource>(
             load.len,
         )?;
     }
+    read_overlays(reader, &mut result, ranges.overlay)?;
     Ok(result)
+}
+
+fn read_overlays<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    result: &mut Executable,
+    mut next: Option<FileRange>,
+) -> Result<(), FormatError> {
+    for number in 1..=MAX_OVERLAYS {
+        let Some(remaining) = next.filter(|range| range.len >= HEADER_SIZE) else {
+            break;
+        };
+        let start = remaining.offset.get() - reader.slice.offset.get();
+        let bytes = match reader.read::<28>(start) {
+            Ok(bytes) => bytes,
+            Err(FormatError::Limit { .. }) => break,
+            Err(error) => return Err(error),
+        };
+        if !matches!(&bytes[..2], b"MZ" | b"ZM") {
+            break;
+        }
+        let Ok(ranges) = dos_file_ranges(reader, start, &bytes) else {
+            break;
+        };
+        let header = header(&bytes, &ranges);
+        let prefix = format!("DOS.Overlay[{number}]");
+        let fields = result.fields.len();
+        read_header_fields(reader, result, &bytes, start, &prefix)?;
+        result.dos_overlays.push(DosOverlay {
+            range: ranges.header,
+            header,
+            fields: fields..result.fields.len(),
+        });
+        if result.records.len() < MAX_FORMAT_RECORDS {
+            reader.record(
+                result,
+                StructureRecord {
+                    name: prefix,
+                    kind: StructureKind::Header,
+                    record: ranges.header,
+                    target: Some(ranges.header),
+                    status: StructureStatus::Interpreted,
+                    detail: format!(
+                        "DOS overlay {}; load FO {:X}+{:X}",
+                        u16_at(&bytes, 26, Endian::Little),
+                        header.load.offset.get(),
+                        header.load.len,
+                    ),
+                },
+            )?;
+        }
+        next = ranges.overlay;
+    }
+    Ok(())
 }
 
 fn read_fields(
     reader: &Reader<'_, impl ByteSource>,
     result: &mut Executable,
     bytes: &[u8; 28],
+) -> Result<(), FormatError> {
+    read_header_fields(reader, result, bytes, 0, "DOS")
+}
+
+fn read_header_fields(
+    reader: &Reader<'_, impl ByteSource>,
+    result: &mut Executable,
+    bytes: &[u8; 28],
+    start: u64,
+    prefix: &str,
 ) -> Result<(), FormatError> {
     for (index, field) in [
         "e_magic",
@@ -404,9 +486,9 @@ fn read_fields(
         let at = index * 2;
         reader.field(
             result,
-            format!("DOS.{field}"),
+            format!("{prefix}.{field}"),
             u64::from(u16_at(bytes, at, Endian::Little)),
-            at as u64,
+            start + at as u64,
             2,
         )?;
     }

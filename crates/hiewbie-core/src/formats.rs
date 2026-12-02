@@ -9,7 +9,7 @@ use std::{error, fmt};
 use crate::{ByteSource, Document, Error, FileOffset};
 
 pub(crate) use dos::com_image;
-pub use dos::{DosAddress, DosHeader};
+pub use dos::{DosAddress, DosHeader, DosOverlay};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment};
 pub use netware::NetWareHeader;
 pub(crate) use pe::Directory as PeDirectory;
@@ -263,6 +263,7 @@ pub enum EntryMode {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StructureKind {
+    Header,
     LoadCommand,
     Page,
     Name,
@@ -287,6 +288,7 @@ pub enum StructureKind {
 impl fmt::Display for StructureKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Header => "header",
             Self::LoadCommand => "load command",
             Self::Page => "page",
             Self::Name => "name",
@@ -386,6 +388,7 @@ pub struct Executable {
     pub entry_mode: Option<EntryMode>,
     pub dos: Option<DosHeader>,
     pub dos_stub: Option<DosHeader>,
+    dos_overlays: Vec<DosOverlay>,
     pub ne: Option<NeHeader>,
     ne_segments: Vec<NeSegment>,
     ne_modules: Vec<String>,
@@ -444,6 +447,15 @@ impl fmt::Display for AddressError {
 impl error::Error for AddressError {}
 
 impl Executable {
+    pub fn dos_overlays(&self) -> &[DosOverlay] {
+        &self.dos_overlays
+    }
+
+    pub fn dos_overlay_fields(&self, index: usize) -> Option<&[HeaderField]> {
+        let overlay = self.dos_overlays.get(index)?;
+        self.fields.get(overlay.fields.clone())
+    }
+
     /// Start an image without inferred mappings, records, or loader metadata.
     pub fn new(
         generation: u64,
@@ -464,6 +476,7 @@ impl Executable {
             entry_mode: None,
             dos: None,
             dos_stub: None,
+            dos_overlays: Vec::new(),
             ne: None,
             ne_segments: Vec::new(),
             ne_modules: Vec::new(),

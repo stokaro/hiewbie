@@ -1389,16 +1389,19 @@ provenance for stored, packed, and zero-filled portions. The record number
 N comes from `--structures`; the output page P starts at zero.
 `--linear-source-range N` prefers the logical source, as Shift+D does.
 
-For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
-F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
-F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature
-when the DOS view is active. In Hex, a successful header jump puts the
-destination's aligned row at the top. H opens exact header fields, and T
-opens relocation records. Enter follows a complete two-byte relocation target.
-R follows the four-byte metadata record. These actions leave stored values
-unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
-`0003:0004`. The segment is relative to the DOS load module. Unbacked
-addresses leave the cursor in place.
+For DOS MZ, F8 opens the DOS header covering the current file position.
+F11 Prev and F12 Next browse contiguous overlay headers without moving the
+cursor. On macOS, Ctrl+N also runs Prev in this panel, and the wide function
+bar displays C-n Prev. F2 GoOvr follows the first byte after the selected
+image. F4 Image, F5 Entry, and F10 GoHdr follow that image's load module,
+initial CS:IP, and header. F6 NewExe follows a recognized newer signature
+from the root DOS header. In Hex, a successful jump puts the destination's
+aligned row at the top. H lists exact header fields, and T lists overlay
+headers and the root relocation records. Enter follows a checked header or
+a complete two-byte relocation target. R follows the selected metadata
+record. In the document view, F5 accepts a hexadecimal segment:offset such
+as `0003:0004`, relative to the root DOS load module. An unbacked address
+leaves the cursor in place.
 
 In Decode, a DOS far jump or call gets a JumpTable label when exactly one
 relocation identifies its immediate segment word, the rest of the instruction

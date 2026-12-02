@@ -223,6 +223,85 @@ fn dos_mz_summary_matches_the_observed_window_and_checked_fields() {
 }
 
 #[test]
+fn dos_overlay_keys_select_headers_without_moving_hex_and_rebase_each_jump() {
+    let image = dos::nested_overlays(false);
+    let mut ui = ui(&image);
+    let generation = ui.editor.document().generation();
+    key(&mut ui, KeyCode::F(8));
+    let mut terminal = Terminal::new(TestBackend::new(100, 35)).unwrap();
+    for (function, address, number, prev, next) in [
+        (11, 0, 0, false, true),
+        (12, 0x140, 1, true, true),
+        (12, 0x1d0, 2, true, false),
+        (12, 0x1d0, 2, true, false),
+        (11, 0x140, 1, true, true),
+        (11, 0, 0, false, true),
+    ] {
+        key(&mut ui, KeyCode::F(function));
+        let frame = screen(&mut ui, 100, 35);
+        assert!(frame.contains(&format!(" at {address:08X} ")), "{frame}");
+        assert!(frame.contains(&format!("Overlay number                      {number:04X}")));
+        assert!(frame.contains("Entry point                     00000040"));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert_eq!(ui.top, 0);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let bar = frame.lines().last().unwrap();
+        for (caption, enabled) in [("Prev", prev), ("Next", next)] {
+            let column = bar.find(caption).unwrap() as u16;
+            assert_eq!(
+                cells[(column, 34)].fg,
+                if enabled {
+                    Color::Black
+                } else {
+                    Color::DarkGray
+                }
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        key(&mut ui, KeyCode::F(12));
+        assert!(screen(&mut ui, 100, 35).contains("C-n Prev"));
+        let _ = ui.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        assert!(screen(&mut ui, 100, 35).contains(" at 00000000 "));
+    }
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x140));
+    for (function, offset) in [(4, 0x180), (5, 0x180), (10, 0x140), (2, 0x1d0)] {
+        key(&mut ui, KeyCode::F(8));
+        assert!(screen(&mut ui, 80, 25).contains(" at 00000140 "));
+        key(&mut ui, KeyCode::F(function));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+    }
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x250));
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains(" at 000001D0 "));
+    assert_eq!(bytes(&mut ui), image);
+    assert_eq!(ui.editor.document().generation(), generation);
+}
+
+#[test]
+fn dos_padded_overlay_still_exposes_raw_bytes_and_keeps_the_root_header() {
+    let image = dos::nested_overlays(true);
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::F(8));
+    let root = screen(&mut ui, 100, 35);
+    key(&mut ui, KeyCode::F(12));
+    assert_eq!(screen(&mut ui, 100, 35), root);
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 100, 35).contains("padding-16-bytes"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x140));
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 100, 35).contains(" at 00000000 "));
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
 fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
     let mut original = dos::mz();
     dos::put32(&mut original, 0x3c, dos::OVERLAY as u32);

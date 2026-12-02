@@ -255,7 +255,16 @@ flow. F8 opens the DOS summary from the document. F2 follows the stored overlay,
 F4 follows the load module, F5 follows a backed entry, and F10 returns to the
 DOS header bytes. The [paired Windows observation](evidence/hiew-8.63-windows-dos-mz.json)
 covers the plain-MZ summary and Hex jump positions.
-Structured header editing and nested overlay-header navigation remain open.
+F11 and F12 browse up to 64 contiguous MZ or ZM overlay headers. Each
+next header must start at the preceding image's declared end. Padding or
+a malformed or truncated header ends the chain. F2 still follows the
+first raw byte beyond the selected image. F8 chooses the last checked
+image at or before the cursor, including when the cursor is in an
+unparsed tail. The panel shows the entry relative to that header. File
+jumps use the checked absolute offset. Overlay fields and structure
+records expose exact source spans. The root image retains the segmented
+address and relocation mapping.
+Structured header editing remains open.
 
 ### Headerless DOS COM
 

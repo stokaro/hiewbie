@@ -203,6 +203,7 @@ pub fn seeds() -> Vec<Seed> {
             pe_fixture::runtime_sample(0x8664),
         ),
         ("dos-mz-relocations", dos_fixture::mz()),
+        ("dos-overlay-chain", dos_fixture::nested_overlays(false)),
         (
             "le-pages-and-fixups",
             linear_fixture::compact_with_fixups(false),

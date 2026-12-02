@@ -777,7 +777,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["mz", "zm", "x86-16"],
         byte_orders: &["little"],
         limitations: &[
-            "DOS load ranges, entry and stack registers, overlay bytes and bounded relocation records. Segment queries are load-relative; no DOS execution, loader relocation or runtime segment recovery.",
+            "DOS load ranges, entry and stack registers, contiguous overlay headers and bounded relocation records. Segment queries are load-relative; no DOS execution, loader relocation or runtime segment recovery.",
             "Near targets are navigable within the initial code segment. COM, NE, LE and LX have separate capability entries. Segment-dependent reference scans and assembly remain unavailable for MZ.",
         ],
         evidence: &[

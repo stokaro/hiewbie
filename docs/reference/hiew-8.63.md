@@ -1441,10 +1441,13 @@ bytes respectively. F6 NewExe left the summary in place on the fixture with
 no newer header. Hiewbie uses checked file ranges for these jumps and
 preserves diagnostics for rejected chains. On the generated contiguous
 overlay chain, F12 Next and F11 Prev move between DOS headers while preserving
-the Hex cursor. The commands stop at the chain ends. F8 at the first
-overlay's exact start selects its header. Padding at the root overlay
-boundary disables Next, while GoOvr still selects the first padding byte.
-Candidate overlay-header navigation and structured DOS header editing remain
+the Hex cursor. The commands stop at the chain ends. F8 selects the last
+checked header at or before the cursor, including inside the first overlay
+and in the tail after the third image. The entry field is header-relative.
+F5 and F4 both follow absolute file offset 180h on the first overlay of
+this fixture. Padding at the root overlay boundary disables Next, while
+GoOvr still selects the first padding byte. Hiewbie uses checked boundaries
+for the same overlay navigation. Structured DOS header editing remains
 open.
 [Paired Windows MZ evidence](../evidence/hiew-8.63-windows-dos-mz.json).
 

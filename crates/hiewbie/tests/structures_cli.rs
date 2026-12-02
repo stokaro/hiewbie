@@ -320,6 +320,31 @@ fn dos_com_requires_an_override_and_keeps_backing_offsets_on_save() {
 }
 
 #[test]
+fn dos_overlay_cli_keeps_checked_header_offsets_and_exact_save_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("nested.exe");
+    let mut expected = dos::nested_overlays(false);
+    fs::write(&path, &expected).unwrap();
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("header | interpreted | DOS.Overlay[1]"));
+    assert!(structures.contains("Record: FO 0000000000000140+40"));
+    assert!(structures.contains("header | interpreted | DOS.Overlay[2]"));
+    assert!(structures.contains("Record: FO 00000000000001D0+40"));
+
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0x15a), &[7]).unwrap();
+    save_document(&mut document).unwrap();
+    expected[0x15a] = 7;
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("DOS overlay 7; load FO 180+50"));
+    assert!(structures.contains("DOS overlay 2; load FO 210+40"));
+    let headers = text(invoke(&path, &["--headers"]));
+    assert!(headers.contains("DOS.Overlay[1].e_ovno"));
+    assert!(headers.contains("FO 000000000000015A+2"));
+}
+
+#[test]
 fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("not-a-netware-extension.bin");

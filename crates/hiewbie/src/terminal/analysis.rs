@@ -114,6 +114,7 @@ enum AnalysisAction {
     Help,
     Header,
     Entry,
+    DosOverlay(usize),
     Page(AnalysisPage),
     Tls,
     Timestamp,
@@ -330,7 +331,13 @@ fn netware_bindings(module: &NetWareHeader) -> [Binding<AnalysisAction>; 10] {
     ]
 }
 
-fn dos_bindings(dos: DosHeader, image: FileOffset, stub: bool) -> [Binding<AnalysisAction>; 10] {
+fn dos_bindings(
+    dos: DosHeader,
+    image: FileOffset,
+    stub: bool,
+    selected: usize,
+    overlay_count: usize,
+) -> [Binding<AnalysisAction>; 10] {
     [
         ANALYSIS_HELP,
         header_jump(
@@ -351,14 +358,14 @@ fn dos_bindings(dos: DosHeader, image: FileOffset, stub: bool) -> [Binding<Analy
             "Moved to DOS load module bytes",
             "No file-backed DOS load module",
         ),
-        if stub {
+        if stub || selected != 0 {
             header_jump(
                 5,
                 "Entry",
                 dos.entry_file_offset().map(Command::GotoFileTarget),
                 "Follow the DOS entry point",
-                "Moved to the file-backed DOS stub entry",
-                "No file-backed DOS stub entry",
+                "Moved to the file-backed DOS entry",
+                "No file-backed DOS entry",
             )
         } else {
             ENTRY
@@ -385,8 +392,19 @@ fn dos_bindings(dos: DosHeader, image: FileOffset, stub: bool) -> [Binding<Analy
             "Moved to DOS header bytes",
             "No file-backed DOS header",
         ),
-        unavailable(11, "Prev", "Previous overlay header is unavailable"),
-        unavailable(12, "Next", "Next overlay header is unavailable"),
+        Binding::new(
+            11,
+            "Prev",
+            AnalysisAction::DosOverlay(selected.saturating_sub(1)),
+        )
+        .documented("Show the previous DOS header")
+        .disabled_if(selected == 0, "Previous overlay header is unavailable"),
+        Binding::new(12, "Next", AnalysisAction::DosOverlay(selected + 1))
+            .documented("Show the next DOS header")
+            .disabled_if(
+                selected >= overlay_count,
+                "Next overlay header is unavailable",
+            ),
     ]
 }
 
@@ -467,9 +485,19 @@ impl<S: ByteSource> Ui<S> {
         if page.is_symbols() {
             self.editor.refresh_symbols();
         }
+        let selected = if page == AnalysisPage::Overview {
+            self.editor.executable().map_or(0, |image| {
+                let cursor = self.editor.cursor();
+                image
+                    .dos_overlays()
+                    .partition_point(|overlay| overlay.range.offset <= cursor)
+            })
+        } else {
+            0
+        };
         self.dialog = Some(Dialog::Analysis(AnalysisDialog {
             page,
-            selected: 0,
+            selected,
             detail_scroll: 0,
             help: None,
             timestamp_utc: false,
@@ -621,10 +649,11 @@ impl<S: ByteSource> Ui<S> {
 
     fn with_analysis_bindings<T>(
         &self,
-        page: AnalysisPage,
+        dialog: &AnalysisDialog,
         use_bindings: impl FnOnce(&[Binding<AnalysisAction>], Bar, HelpTopic) -> T,
     ) -> Option<T> {
         let image = self.editor.executable()?;
+        let page = dialog.page;
         if pe_header::is_pe(image) {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
@@ -643,7 +672,7 @@ impl<S: ByteSource> Ui<S> {
         if page == AnalysisPage::DosStubHeader {
             return image.dos_stub.map(|dos| {
                 use_bindings(
-                    &dos_bindings(dos, image.slice.offset, true),
+                    &dos_bindings(dos, image.slice.offset, true, 0, 0),
                     Bar::TwelveSlots,
                     HelpTopic::DosHeader,
                 )
@@ -714,9 +743,23 @@ impl<S: ByteSource> Ui<S> {
             return None;
         }
         image.dos.map(|dos| {
+            let overlays = image.dos_overlays();
+            let selected = dialog.selected.min(overlays.len());
+            let (dos, offset) = if selected == 0 {
+                (dos, image.slice.offset)
+            } else {
+                (
+                    overlays[selected - 1].header,
+                    overlays[selected - 1].range.offset,
+                )
+            };
             use_bindings(
-                &dos_bindings(dos, image.slice.offset, false),
-                Bar::TwelveSlots,
+                &dos_bindings(dos, offset, false, selected, overlays.len()),
+                if cfg!(target_os = "macos") {
+                    Bar::TwelveSlotsWithKey(11, "C-n")
+                } else {
+                    Bar::TwelveSlots
+                },
                 HelpTopic::DosHeader,
             )
         })
@@ -751,7 +794,7 @@ impl<S: ByteSource> Ui<S> {
             }
             return true;
         }
-        self.with_analysis_bindings(dialog.page, |bindings, bar, _| {
+        self.with_analysis_bindings(dialog, |bindings, bar, _| {
             modal_keys::render(frame, area, bindings, bar)
         })
         .is_some()
@@ -764,7 +807,7 @@ impl<S: ByteSource> Ui<S> {
     ) -> bool {
         match command {
             AnalysisAction::Help => {
-                dialog.help = self.with_analysis_bindings(dialog.page, |bindings, _, topic| {
+                dialog.help = self.with_analysis_bindings(dialog, |bindings, _, topic| {
                     Help::new(topic).with_bindings(bindings)
                 });
             }
@@ -790,6 +833,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 return self
                     .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+            }
+            AnalysisAction::DosOverlay(index) => {
+                dialog.selected = index;
             }
             AnalysisAction::Page(page) => {
                 if matches!(page, AnalysisPage::NeExports | AnalysisPage::LinearExports) {
@@ -917,6 +963,20 @@ impl<S: ByteSource> Ui<S> {
             self.legacy_export_key(dialog, key);
             return;
         }
+        let dos_overview = dialog.page == AnalysisPage::Overview
+            && self
+                .editor
+                .executable()
+                .is_some_and(|image| image.dos.is_some());
+        let key = if cfg!(target_os = "macos")
+            && dos_overview
+            && key.modifiers == KeyModifiers::CONTROL
+            && is_control_char(key, 'n')
+        {
+            KeyEvent::new(KeyCode::F(11), KeyModifiers::NONE)
+        } else {
+            key
+        };
         let is_pe = self.editor.executable().is_some_and(pe_header::is_pe);
         let is_linear = self
             .editor
@@ -971,15 +1031,15 @@ impl<S: ByteSource> Ui<S> {
             .then(|| modal_keys::action(PE_RESOURCE_STRING_BINDINGS, key))
             .flatten();
         if let Some(command) = resource_binding.or_else(|| {
-            self.with_analysis_bindings(dialog.page, |bindings, _, _| {
-                modal_keys::action(bindings, key)
-            })
-            .flatten()
+            self.with_analysis_bindings(&dialog, |bindings, _, _| modal_keys::action(bindings, key))
+                .flatten()
         }) {
             let close = match command {
                 Ok(command) => self.run_analysis_binding(&mut dialog, command),
                 Err(reason) => {
-                    self.notice(reason);
+                    if !(dos_overview && matches!(key.code, KeyCode::F(11 | 12))) {
+                        self.notice(reason);
+                    }
                     false
                 }
             };
@@ -1532,7 +1592,10 @@ impl<S: ByteSource> Ui<S> {
                 _ => None,
             };
             if let Some(dos) = dos {
-                super::dos_header::render_summary(frame, area, image, dos);
+                let overlay = (dialog.page == AnalysisPage::Overview)
+                    .then(|| dialog.selected.checked_sub(1))
+                    .flatten();
+                super::dos_header::render_summary(frame, area, image, dos, overlay);
                 return;
             }
         }

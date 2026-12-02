@@ -2,7 +2,10 @@ use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
-use super::render::{render_full_function_bar, render_function_slots, render_wide_function_bar};
+use super::render::{
+    render_full_function_bar, render_function_slots, render_function_slots_with_key,
+    render_wide_function_bar,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct Binding<Action> {
@@ -77,6 +80,7 @@ pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ())];
 pub(super) enum Bar {
     Compact,
     TwelveSlots,
+    TwelveSlotsWithKey(usize, &'static str),
     Wide,
     WideWithGrayInactive,
 }
@@ -105,6 +109,9 @@ pub(super) fn render<Action>(
     match style {
         Bar::Compact => render_function_slots(frame, area, &labels[..10], disabled),
         Bar::TwelveSlots => render_function_slots(frame, area, &labels, disabled),
+        Bar::TwelveSlotsWithKey(slot, label) => {
+            render_function_slots_with_key(frame, area, &labels, disabled, Some((slot, label)));
+        }
         Bar::Wide => render_full_function_bar(frame, area, &labels, disabled),
         Bar::WideWithGrayInactive => render_wide_function_bar(frame, area, &labels, disabled, true),
     }

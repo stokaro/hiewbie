@@ -17,31 +17,48 @@ pub(super) fn render_summary(
     area: Rect,
     image: &Executable,
     dos: DosHeader,
+    overlay: Option<usize>,
 ) {
+    let overlay = overlay.and_then(|index| {
+        Some((
+            image.dos_overlays().get(index)?,
+            image.dos_overlay_fields(index)?,
+        ))
+    });
+    let (dos, start, fields) = overlay.map_or(
+        (dos, image.slice.offset, image.fields.as_slice()),
+        |(overlay, fields)| (overlay.header, overlay.range.offset, fields),
+    );
     let field = |name| {
-        image
-            .fields
+        fields
             .iter()
-            .find(|field| field.name == name)
+            .find(|field| {
+                let key = if overlay.is_some() {
+                    field.name.rsplit('.').next()
+                } else {
+                    field.name.strip_prefix("DOS.")
+                };
+                key == Some(name)
+            })
             .map_or_else(|| "-".into(), |field| format!("{:04X}", field.value))
     };
     let entry = dos.entry_file_offset().map_or_else(
         || "unavailable".into(),
-        |offset| format!("{:08X}", offset.get()),
+        |offset| format!("{:08X}", offset.get() - start.get()),
     );
     let fields = [
-        ("Signature", field("DOS.e_magic")),
-        ("Bytes on last page", field("DOS.e_cblp")),
-        ("Pages in file", field("DOS.e_cp")),
-        ("Relocations count", field("DOS.e_crlc")),
-        ("Paragraphs in header", field("DOS.e_cparhdr")),
-        ("Minimum memory", field("DOS.e_minalloc")),
-        ("Maximum memory", field("DOS.e_maxalloc")),
+        ("Signature", field("e_magic")),
+        ("Bytes on last page", field("e_cblp")),
+        ("Pages in file", field("e_cp")),
+        ("Relocations count", field("e_crlc")),
+        ("Paragraphs in header", field("e_cparhdr")),
+        ("Minimum memory", field("e_minalloc")),
+        ("Maximum memory", field("e_maxalloc")),
         ("SS:SP setting", dos.stack.to_string()),
-        ("Checksum", field("DOS.e_csum")),
+        ("Checksum", field("e_csum")),
         ("CS:IP setting", dos.entry.to_string()),
-        ("Relocations table address", field("DOS.e_lfarlc")),
-        ("Overlay number", field("DOS.e_ovno")),
+        ("Relocations table address", field("e_lfarlc")),
+        ("Overlay number", field("e_ovno")),
         (
             "Overlay length",
             format!("{:08X}", dos.overlay.map_or(0, |range| range.len)),
@@ -49,8 +66,12 @@ pub(super) fn render_summary(
     ];
     let stub = image.dos_stub.is_some();
     let show_new_exe_offset = stub && image.ne.is_some();
-    let diagnostics = if stub || image.notes.is_empty() { 0 } else { 4 };
-    let title = Line::from(format!(" at {:08X} ", image.slice.offset.get())).centered();
+    let diagnostics = if stub || overlay.is_some() || image.notes.is_empty() {
+        0
+    } else {
+        4
+    };
+    let title = Line::from(format!(" at {:08X} ", start.get())).centered();
     let content = dialog_surface_with_dimmed_shadow(
         frame,
         area,

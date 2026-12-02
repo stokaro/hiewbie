@@ -14,6 +14,75 @@ fn inspect_bytes(bytes: Vec<u8>) -> Result<Executable, FormatError> {
 }
 
 #[test]
+fn dos_overlay_headers_keep_rebased_file_positions_and_root_addresses_separate() {
+    let image = inspect_bytes(fixtures::nested_overlays(false)).unwrap();
+    let overlays = image.dos_overlays();
+    assert_eq!(overlays.len(), 2);
+    assert_eq!(image.entry, Some(VirtualAddress::new(0)));
+    assert_eq!(image.regions.len(), 1);
+    assert_eq!(image.file_to_va(offset(0x180)), Err(AddressError::Unmapped));
+    for (index, start, end, size) in [(0, 0x140, 0x1d0, 0x90), (1, 0x1d0, 0x250, 0x80)] {
+        let overlay = &overlays[index];
+        assert_eq!(
+            overlay.range,
+            FileRange {
+                offset: offset(start),
+                len: 0x40
+            }
+        );
+        assert_eq!(
+            overlay.header.entry_file_offset(),
+            Some(offset(start + 0x40))
+        );
+        assert_eq!(overlay.header.overlay.unwrap().offset, offset(end));
+        let fields = image.dos_overlay_fields(index).unwrap();
+        assert_eq!(fields[1].value, size);
+        assert_eq!(fields[1].range.offset, offset(start + 2));
+        assert_eq!(
+            fields[13].name,
+            format!("DOS.Overlay[{}].e_ovno", index + 1)
+        );
+        assert_eq!(fields[13].value, index as u64 + 1);
+        let record = image
+            .records
+            .iter()
+            .find(|row| row.record == overlay.range)
+            .unwrap();
+        assert_eq!(record.kind, StructureKind::Header);
+        assert_eq!(record.target, Some(overlay.range));
+    }
+}
+
+#[test]
+fn dos_overlay_chain_stops_at_padding_malformed_headers_and_the_count_limit() {
+    let padded = inspect_bytes(fixtures::nested_overlays(true)).unwrap();
+    assert!(padded.dos_overlays().is_empty());
+    assert_eq!(padded.dos.unwrap().overlay.unwrap().offset, offset(OVERLAY));
+    for (field, invalid_value) in [(2, 512), (4, 0), (0x18, 0x3f), (8, 0x100)] {
+        let mut malformed = fixtures::nested_overlays(false);
+        put16(&mut malformed, 0x1d0 + field, invalid_value);
+        let image = inspect_bytes(malformed).unwrap();
+        assert_eq!(image.dos_overlays().len(), 1);
+        assert_eq!(
+            image.dos_overlays()[0].header.overlay.unwrap().offset,
+            offset(0x1d0)
+        );
+    }
+    let mut truncated = fixtures::nested_overlays(false);
+    truncated.truncate(0x250 - 1);
+    assert_eq!(inspect_bytes(truncated).unwrap().dos_overlays().len(), 1);
+
+    let example = fixtures::nested_overlays(false);
+    let mut repeated = example[..OVERLAY].to_vec();
+    for _ in 0..100 {
+        repeated.extend_from_slice(&example[OVERLAY..0x1d0]);
+    }
+    let image = inspect_bytes(repeated).unwrap();
+    assert_eq!(image.dos_overlays().len(), 64);
+    assert_eq!(image.dos.unwrap().overlay.unwrap().offset, offset(OVERLAY));
+}
+
+#[test]
 fn explicit_com_maps_entry_segment_branches_and_reference_sources() {
     let mut editor = Editor::new(Document::new(MemorySource::new(COM_SAMPLE.to_vec())), false);
     editor.refresh_analysis();
