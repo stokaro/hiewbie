@@ -171,7 +171,7 @@ pub(super) fn normalized_bytes<'a>(
     profile: InstructionProfile,
     scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
 ) -> (&'a [u8], bool) {
-    if !profile.hiew_x86 || !bytes.iter().any(|byte| matches!(byte, 0xc4 | 0xf0)) {
+    if !profile.hiew_x86 || !bytes.iter().any(|byte| matches!(byte, 0xc4 | 0xc5 | 0xf0)) {
         return (bytes, false);
     }
     let Some(start) = opcode_start(bytes, profile.mode) else {
@@ -179,15 +179,13 @@ pub(super) fn normalized_bytes<'a>(
     };
     let (prefixes, opcode) = bytes.split_at(start);
     if profile.mode != DecodeMode::X86_16
-        && let [0xc4, map, flags, 0x19, ..] = opcode
-        && (profile.mode == DecodeMode::X86_64 || map & 0xc0 == 0xc0)
-        && map & 0x1f == 3
-        && flags & 0x87 == 0x85
+        && let Some((index, replacement)) =
+            vex_decoder_override(opcode, profile.mode == DecodeMode::X86_64)
     {
-        // HIEW ignores VEX.W for this VEXTRACTF128 form. Clear it only
-        // in the decoder input and keep the original bytes and positions.
+        // Change only the decoder input. The inspected bytes and their
+        // addresses still come from the original encoding.
         scratch[..bytes.len()].copy_from_slice(bytes);
-        scratch[start + 2] &= 0x7f;
+        scratch[start + index] = replacement;
         return (&scratch[..bytes.len()], false);
     }
     if !prefixes.contains(&0xf0) {
@@ -205,6 +203,32 @@ pub(super) fn normalized_bytes<'a>(
         }
     }
     (&scratch[..bytes.len()], false)
+}
+
+fn vex_decoder_override(opcode: &[u8], long: bool) -> Option<(usize, u8)> {
+    match opcode {
+        // HIEW ignores VEX.W on this VEXTRACTF128 form.
+        [0xc4, map, flags, 0x19, ..]
+            if (long || map & 0xc0 == 0xc0) && map & 0x1f == 3 && flags & 0x87 == 0x85 =>
+        {
+            Some((2, flags & 0x7f))
+        }
+        // VMOVMSKPS/PD use the r/m field as a register in the reference,
+        // even when mod would ordinarily introduce address bytes.
+        [0xc5, flags, 0x50, modrm @ 0..=0xbf, ..]
+            if (long || flags & 0xc0 == 0xc0) && matches!(flags & 0x7b, 0x78 | 0x79) =>
+        {
+            Some((3, modrm | 0xc0))
+        }
+        [0xc4, map, flags, 0x50, modrm @ 0..=0xbf, ..]
+            if (long || map & 0xc0 == 0xc0)
+                && map & 0x1f == 1
+                && matches!(flags & 0x7b, 0x78 | 0x79) =>
+        {
+            Some((4, modrm | 0xc0))
+        }
+        _ => None,
+    }
 }
 
 // HIEW formats the seven legacy arithmetic families with a memory source.
@@ -350,10 +374,10 @@ fn legacy_extension_rejection(
 fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, &'static str)> {
     match opcode {
         [0xc5, flags, ..] if long || flags & 0xc0 == 0xc0 => {
-            vex_rejection(opcode, prefixes, 1, *flags, 2)
+            vex_rejection(opcode, prefixes, 1, *flags, 2, long)
         }
         [0xc4, map, flags, ..] if long || map & 0xc0 == 0xc0 => {
-            vex_rejection(opcode, prefixes, map & 0x1f, *flags, 3)
+            vex_rejection(opcode, prefixes, map & 0x1f, *flags, 3, long)
         }
         [0x0f, 0x38, 0xc8 | 0xcb | 0xcd, ..] => Some((3, "#UD")),
         _ => None,
@@ -374,6 +398,7 @@ fn vex_rejection(
     map: u8,
     flags: u8,
     header: usize,
+    long: bool,
 ) -> Option<(usize, &'static str)> {
     if prefixes
         .iter()
@@ -384,7 +409,7 @@ fn vex_rejection(
     let operation = *opcode.get(header)?;
     let mandatory = flags & 3;
     let wide_vector = flags & 4 != 0;
-    let vex_w = flags & 0x80 != 0;
+    let vex_w = header == 3 && flags & 0x80 != 0;
     // Preserve the validated 128-bit forms and opcode neighbors. The
     // unavailable forms below stop at the opcode, before the ModR/M byte.
     let reason = match (map, operation, mandatory) {
@@ -406,9 +431,45 @@ fn vex_rejection(
         | (2, 0xf5, 0 | 2 | 3)
         | (2, 0xf6, 3)
         | (3, 0xf0, 3) => Some("#UD"),
+        _ if map == 1 => {
+            vex_move_conversion_rejection(operation, flags, vex_w && !long, opcode.get(header + 1))
+        }
         _ => None,
     }?;
     Some((header + 1, reason))
+}
+
+fn vex_move_conversion_rejection(
+    operation: u8,
+    flags: u8,
+    wide_gpr_in_32_bit_mode: bool,
+    modrm: Option<&u8>,
+) -> Option<&'static str> {
+    let mandatory = flags & 3;
+    let wide_vector = flags & 4 != 0;
+    let has_vvvv_operand = flags & 0x78 != 0x78;
+    match (operation, mandatory) {
+        (0x13 | 0x16 | 0x17, 3)
+        | (0x13 | 0x17 | 0x2b | 0x50, 2)
+        | (0x2b | 0x50 | 0x5b, 3)
+        | (0x2a | 0x2c | 0x2d, 0 | 1)
+        | (0x6e | 0x7e | 0xe6, 0)
+        | (0x6e, 2 | 3)
+        | (0x7e, 3) => Some("#UD"),
+        (0x2a | 0x2c | 0x2d, 2 | 3) | (0x50, 0 | 1) | (0x6e | 0x7e, 1)
+            if wide_gpr_in_32_bit_mode =>
+        {
+            Some("#UD(32)")
+        }
+        (0x12 | 0x13 | 0x16 | 0x17, 0 | 1) | (0x6e | 0x7e, 1) if wide_vector => Some("#UD(vex.L)"),
+        (0x12, 2 | 3) | (0x16, 2) | (0x13 | 0x17 | 0x2b | 0x50, 0 | 1) if has_vvvv_operand => {
+            Some("#UD(vex.vvvv)")
+        }
+        (0x12 | 0x16, 1) | (0x13 | 0x17 | 0x2b, 0 | 1) if matches!(modrm, Some(0xc0..=0xff)) => {
+            Some("#UD(mod)")
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn display_instruction(
@@ -451,6 +512,24 @@ pub(super) fn display_instruction(
         _ => {}
     }
     displayed
+}
+
+pub(super) fn wide_mask_destination(
+    bytes: &[u8],
+    decoded: &Instruction,
+    profile: InstructionProfile,
+) -> Option<Register> {
+    // HIEW displays the wide destination when VEX.W is set. The Intel
+    // formatter uses the architectural 32-bit spelling for the whole family.
+    (profile.hiew_x86
+        && profile.mode == DecodeMode::X86_64
+        && matches!(
+            decoded.mnemonic(),
+            Mnemonic::Vmovmskps | Mnemonic::Vmovmskpd
+        )
+        && opcode_start(bytes, profile.mode)
+            .is_some_and(|start| matches!(&bytes[start..], [0xc4, _, 0x80..=0xff, ..])))
+    .then(|| decoded.op0_register().full_register())
 }
 
 fn display_movbe_16(displayed: &mut Instruction) {

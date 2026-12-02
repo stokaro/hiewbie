@@ -125,6 +125,14 @@ pub(super) fn decode(
         } else {
             formatter.format_all_operands(&displayed, &mut text);
         }
+    } else if let Some(destination) =
+        hiew::wide_mask_destination(&bytes[..length], &decoded, profile)
+    {
+        formatter.format_mnemonic(&displayed, &mut text);
+        text.append(" ");
+        text.append(formatter.format_register(destination));
+        text.append(",");
+        let _ = formatter.format_operand(&displayed, &mut text, 1);
     } else {
         formatter.format(&displayed, &mut text);
     }

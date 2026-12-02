@@ -5999,6 +5999,13 @@ fn decode_avx_lane_rows_match_observed_instruction_cells() {
 }
 
 #[test]
+fn decode_avx_move_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-avx-moves-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
 fn decode_system_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-system-hiew-8.63.tsv"

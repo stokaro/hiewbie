@@ -22,6 +22,11 @@ fn hiew_avx_lane_rows_preserve_observed_boundaries_and_portable_shapes() {
 }
 
 #[test]
+fn hiew_avx_move_and_conversion_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_avx_move_and_conversion_boundaries() > 0);
+}
+
+#[test]
 fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
     assert_eq!(conformance::check_hiew_system_boundaries(), 673);
 }

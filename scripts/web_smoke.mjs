@@ -910,6 +910,25 @@ try {
     assert.deepEqual(await readFile(avxLaneFixture), avxLaneBytes);
     console.log("PASS: Chromium matched HIEW AVX lane-control boundaries and aligned references.");
 
+    const avxMoveFixture = join(directory, "x86-avx-move-boundary.bin");
+    const avxMoveBytes = Buffer.from("C5F9508DEB029090C3C4E17D6E9090", "hex");
+    await writeFile(avxMoveFixture, avxMoveBytes);
+    await selectFile("#file", avxMoveFixture);
+    await poll("the AVX move fixture", async () =>
+        (await text("#filename")) === "x86-avx-move-boundary.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW AVX move boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["C5F9508D", "vmovmskpd", "C4E17D6E", "#UD(vex.L)"].every((part) =>
+            viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":8}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000004");
+    assert.deepEqual(await readFile(avxMoveFixture), avxMoveBytes);
+    console.log("PASS: Chromium matched HIEW AVX move boundaries and aligned references.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);

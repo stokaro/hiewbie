@@ -135,6 +135,21 @@ pub fn check_hiew_avx_lane_boundaries() -> usize {
     count + 2
 }
 
+pub fn check_hiew_avx_move_and_conversion_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-avx-moves-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    );
+    let invalid_mod = [0xc5, 0xf9, 0x50, 0x8d, 0x11, 0x22, 0x33, 0x44];
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let portable = decode(&invalid_mod, mode, 0);
+        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.bytes(), &invalid_mod[..1]);
+        assert_eq!(portable.address_operand, None);
+    }
+    count + 2
+}
+
 fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) -> usize {
     let mut cases = check_hiew_boundaries(&[corpus]);
     for record in corpus.lines().filter(|row| !row.starts_with('#')) {

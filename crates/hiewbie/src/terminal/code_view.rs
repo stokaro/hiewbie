@@ -470,7 +470,7 @@ fn instruction_spans(
         if let Some(AddressOperand::Literal(address)) = row.operand
             && let Some((register, _)) = operands.split_once(',')
         {
-            spans.extend(operand_spans(register, mode, 0, None, colors));
+            spans.extend(operand_spans(register, name, mode, 0, None, colors));
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 absolute_operand(address.get(), mode == Some(DecodeMode::X86_16)),
@@ -479,6 +479,7 @@ fn instruction_spans(
         } else {
             spans.extend(operand_spans(
                 operands,
+                name,
                 mode,
                 instruction.x86_displacement_bytes,
                 immediate,
@@ -623,6 +624,7 @@ fn memory_operand(source: &str, mode: Option<DecodeMode>, displacement_bytes: us
 
 fn operand_spans(
     operands: &str,
+    mnemonic: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
     immediate: Option<&[u8]>,
@@ -631,6 +633,12 @@ fn operand_spans(
     let mut spans = Vec::new();
     let mut source = operands;
     while !source.is_empty() {
+        if let Some((memory, size)) = conversion_memory(source, mnemonic) {
+            if !size.is_empty() {
+                spans.push(Span::styled(size, dos_style(colors.memory)));
+            }
+            source = memory;
+        }
         let segment = ["cs:", "ds:", "es:", "fs:", "gs:", "ss:"]
             .into_iter()
             .find(|segment| source.starts_with(segment))
@@ -689,6 +697,19 @@ fn operand_spans(
         }
     }
     spans
+}
+
+fn conversion_memory<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'static str)> {
+    match mnemonic {
+        "vcvtpd2ps" | "vcvtpd2dq" | "vcvttpd2dq" => source
+            .strip_prefix("xmmword ptr ")
+            .or_else(|| source.strip_prefix("ymmword ptr "))
+            .map(|memory| (memory, "")),
+        "vcvtsi2ss" | "vcvtsi2sd" => [("dword ptr ", "d,"), ("qword ptr ", "q,")]
+            .into_iter()
+            .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
+        _ => None,
+    }
 }
 
 fn append_encoded_immediate(spans: &mut Vec<Span<'static>>, bytes: &[u8], colors: CodeColors) {

@@ -374,6 +374,41 @@ fn hiew_avx_lane_rejection_resumes_aligned_references_after_the_opcode() {
 }
 
 #[test]
+fn hiew_avx_move_alignment_reaches_following_reference() {
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        for (first, text, status) in [
+            (
+                [0xc4, 0xe1, 0x7d, 0x6e],
+                "#UD(vex.L)",
+                DecodeStatus::InvalidEncoding,
+            ),
+            ([0xc5, 0xf9, 0x50, 0x8d], "vmovmskpd", DecodeStatus::Decoded),
+        ] {
+            let data = [first.as_slice(), &[0xeb, 2, 0x90, 0x90, 0xc3]].concat();
+            let mut hiew = raw(data, mode).with_hiew_x86_decode();
+            hiew.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let rows = hiew.code_viewport(FileOffset::new(0), 2).unwrap();
+            assert_eq!(rows[0].instruction.bytes(), first);
+            assert_eq!(rows[0].instruction.status, status);
+            assert!(rows[0].instruction.text.starts_with(text));
+            assert_eq!(rows[0].instruction.address_operand, None);
+            assert_eq!(rows[0].instruction.x86_displacement_bytes, 0);
+            assert!(rows[0].branch_target().is_none());
+            assert_eq!(rows[1].offset, FileOffset::new(4));
+            assert_eq!(rows[1].branch_number, Some(1));
+
+            hiew.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+            hiew.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                complete_reference_search(&mut hiew, 1),
+                SearchProgress::Found(FileOffset::new(4))
+            );
+            assert!(!hiew.document().is_dirty());
+        }
+    }
+}
+
+#[test]
 fn mapped_reference_search_matches_virtual_operands_and_rejects_stale_continuation() {
     let mut bytes = pe32();
     let optional = 0x98;
