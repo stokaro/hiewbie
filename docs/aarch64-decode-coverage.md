@@ -51,7 +51,7 @@ and architecture-revision filtering remain separate work.
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
-| MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
+| MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
@@ -379,6 +379,18 @@ decoded operands, and truncation at each short length. A sweep of 107,456
 words through the native CLI matched 21,938 in-scope instructions against
 LLVM objdump with the same flags. It covers all ZERO masks and varies
 tile numbers, reserved selectors, predicates, sizes, and register indices.
+
+## Memory tagging
+
+The [memory-tagging corpus](../tests/fixtures/aarch64-mte.tsv) covers 70
+LLVM MC encodings for MTE and MTE2. It checks ADDG, SUBG, IRG, GMI, SUBP,
+SUBPS and its CMPP spelling, LDG, STG, ST2G, STZG, STZ2G, STGP, LDGM,
+STGM, and STZGM. It distinguishes SP from XZR in their separate operand
+roles and checks the scaled displacements and writeback modes at both
+ends of their ranges. Code mode preserves four-byte alignment and
+carries no static address or branch target for these forms. Every row
+also checks the original bytes and each truncated instruction length.
+[Arm Memory Tagging Extension whitepaper](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Arm_Memory_Tagging_Extension_Whitepaper.pdf?la=en&revision=ef3521b9-322c-4536-a800-5ee35a0e7665)
 
 ## Reproduce the corpus
 

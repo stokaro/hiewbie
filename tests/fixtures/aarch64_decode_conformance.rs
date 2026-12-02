@@ -29,6 +29,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
         .chain(include_str!("aarch64-sme.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
+        .chain(include_str!("aarch64-mte.tsv").lines())
         .chain(include_str!("aarch64-ordered-memory.tsv").lines())
         .chain(include_str!("aarch64-advsimd-structures.tsv").lines())
     {
@@ -79,6 +80,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve2-widening"
                 | "sme-matrix"
                 | "pauth-boundaries"
+                | "a64-mte"
                 | "lse"
                 | "lse128"
                 | "rcpc3"

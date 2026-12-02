@@ -434,12 +434,14 @@ fn hiew_avx_arithmetic_rejection_continues_f6_after_the_opcode() {
 }
 
 #[test]
-fn hiew_lane_operand_boundaries_preserve_the_following_reference() {
+fn hiew_vector_boundaries_preserve_the_following_reference() {
     for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
         for (first, display) in [
             (&[0x0f, 0xc5, 0x4c, 0xb3][..], "pextrw"),
             (&[0xc4, 0xe1, 0x79, 0xc5, 0x4c, 0xb3][..], "vpextrw"),
             (&[0xc4, 0xe3, 0x7d, 0x14][..], "#UD(vex.L)"),
+            (&[0x0f, 0x3a, 0x60][..], "#UD"),
+            (&[0xc4, 0xe3, 0x75, 0x60][..], "#UD(vex.vvvv)"),
         ] {
             let data = [first, &[0xeb, 2, 0x90, 0x90, 0xc3]].concat();
             let mut hiew = raw(data, mode).with_hiew_x86_decode();

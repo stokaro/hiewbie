@@ -344,6 +344,13 @@ fn instruction_spans(
         })
         .unwrap_or(mnemonic);
     let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
+    let name = match name {
+        "pcmpestrm64" => "pcmpestrm",
+        "pcmpestri64" => "pcmpestri",
+        "vpcmpestrm64" => "vpcmpestrm",
+        "vpcmpestri64" => "vpcmpestri",
+        _ => name,
+    };
     let long_mode = mode == Some(DecodeMode::X86_64);
     if matches!(name, "rep" | "repe" | "repne")
         && let Some((operation, _)) = operands.split_once(' ')
@@ -389,6 +396,14 @@ fn instruction_spans(
             | "vpshufd"
             | "pclmulqdq"
             | "vpclmulqdq"
+            | "pcmpestrm"
+            | "pcmpestri"
+            | "pcmpistrm"
+            | "pcmpistri"
+            | "vpcmpestrm"
+            | "vpcmpestri"
+            | "vpcmpistrm"
+            | "vpcmpistri"
             | "pinsrb"
             | "pinsrw"
             | "pinsrd"
@@ -646,6 +661,34 @@ fn memory_operand(source: &str, mode: Option<DecodeMode>, displacement_bytes: us
     result
 }
 
+fn string_compare_memory(
+    operand: &str,
+    mnemonic: &str,
+    mode: Option<DecodeMode>,
+    displacement_bytes: usize,
+) -> Option<String> {
+    if mode != Some(DecodeMode::X86_64)
+        || displacement_bytes != 4
+        || !matches!(
+            mnemonic,
+            "pcmpestrm"
+                | "pcmpestri"
+                | "pcmpistrm"
+                | "pcmpistri"
+                | "vpcmpestrm"
+                | "vpcmpestri"
+                | "vpcmpistrm"
+                | "vpcmpistri"
+        )
+    {
+        return None;
+    }
+    let value = u64::from_str_radix(operand.strip_prefix("0x")?, 16).ok()? as i64;
+    let value = i32::try_from(value).ok()?;
+    // The reference renders a wrapped negative RIP-relative target with a minus sign.
+    (value < 0).then(|| format!("[-{:09X}]", value.unsigned_abs()))
+}
+
 fn operand_spans(
     operands: &str,
     mnemonic: &str,
@@ -670,7 +713,9 @@ fn operand_spans(
         if let Some(memory) = source[segment.len()..].strip_prefix('[')
             && let Some(end) = memory.find(']')
         {
-            let address = memory_operand(&memory[..end], mode, displacement_bytes);
+            let operand = &memory[..end];
+            let address = string_compare_memory(operand, mnemonic, mode, displacement_bytes)
+                .unwrap_or_else(|| memory_operand(operand, mode, displacement_bytes));
             spans.push(Span::styled(
                 format!("{segment}{address}"),
                 dos_style(colors.memory),

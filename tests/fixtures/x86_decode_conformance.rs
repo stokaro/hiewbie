@@ -186,6 +186,44 @@ pub fn check_hiew_lane_operand_boundaries() -> usize {
     count + 3
 }
 
+pub fn check_hiew_sse42_string_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-sse42-strings-hiew-8.63.tsv"),
+        |bits, family| {
+            matches!(
+                (bits, family),
+                ("32" | "64", "legacy" | "legal") | ("64", "long")
+            )
+        },
+    );
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        for flags in [0x71, 0x75, 0x7d] {
+            let bytes = [0xc4, 0xe3, flags, 0x60, 0xd3, 0];
+            let decoded = decode(&bytes, mode, 0);
+            assert_eq!(decoded.status, DecodeStatus::Unknown);
+            assert_eq!(decoded.bytes(), &bytes[..1]);
+            assert_eq!(decoded.address_operand, None);
+        }
+    }
+    for (opcode, mnemonic) in [
+        (0x60, "pcmpestrm"),
+        (0x61, "pcmpestri"),
+        (0x62, "pcmpistrm"),
+        (0x63, "pcmpistri"),
+    ] {
+        // In 16-bit addressing this ModR/M uses SI and consumes no SIB byte.
+        let bytes = [0x66, 0x0f, 0x3a, opcode, 0x54, 0xb3, 0xe0];
+        let decoded = decode(&bytes, DecodeMode::X86_16, 0);
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.bytes(), bytes);
+        assert!(decoded.text.starts_with(mnemonic), "{}", decoded.text);
+        assert_eq!(decoded.address_operand, None);
+        let short = decode(&bytes[..6], DecodeMode::X86_16, 0);
+        assert_eq!(short.status, DecodeStatus::Truncated);
+    }
+    count + 14
+}
+
 fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) -> usize {
     let mut cases = check_hiew_boundaries(&[corpus]);
     for record in corpus.lines().filter(|row| !row.starts_with('#')) {

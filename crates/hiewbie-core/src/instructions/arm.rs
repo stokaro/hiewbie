@@ -10,6 +10,7 @@ use super::{
 use crate::formats::{Endian, VirtualAddress};
 
 mod a64_extensions;
+mod a64_mte;
 mod a64_ordered_memory;
 mod a64_sme;
 mod a64_sve2_integer;
@@ -606,6 +607,9 @@ fn decode_aarch64_inner(
             Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
         };
         return instruction(bytes, address, text, status, None);
+    }
+    if let Some(text) = a64_mte::decode(word, render_text) {
+        return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     if render_text
         && let Some(text) = a64_system::decode(word).or_else(|| a64_extensions::decode(word))

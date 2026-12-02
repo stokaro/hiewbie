@@ -626,6 +626,27 @@ try {
     assert.deepEqual(await readFile(orderedFixture), orderedBytes);
     console.log("PASS: Chromium decoded AArch64 LSE128 and RCpc3 and displayed the reserved-register diagnostic.");
 
+    const mteFixture = join(directory, "aarch64-mte.bin");
+    const mteBytes = Buffer.from("FF3FBF91F42382D1FF7FA069BEFE9F68FEF36FD9", "hex");
+    await writeFile(mteFixture, mteBytes);
+    await selectFile("#file", mteFixture);
+    await poll("the memory-tagging fixture", async () =>
+        (await text("#filename")) === "aarch64-mte.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 MTE operands in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "addg sp, sp, #1008, #15",
+            "subg x20, sp, #32, #8",
+            "stgp xzr, xzr, [sp, #-0x400]!",
+            "stgp x30, xzr, [x21], #0x3f0",
+            "ldg x30, [sp, #0xff0]",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(mteFixture), mteBytes);
+    console.log("PASS: Chromium decoded AArch64 tag and pointer arithmetic and pair writeback.");
+
     const authFixture = join(directory, "arm64e-auth.bin");
     const authBytes = Buffer.from("7F2303D51F093FD6FF0F5FD61F0080F33F002055FE97C1DA", "hex");
     await writeFile(authFixture, authBytes);
@@ -1013,6 +1034,25 @@ try {
     await waitPosition("0000000000000006");
     assert.deepEqual(await readFile(laneOperandFixture), laneOperandBytes);
     console.log("PASS: Chromium decoded HIEW lane operand boundaries and followed aligned F6.");
+
+    const sse42Fixture = join(directory, "x86-sse42-strings.bin");
+    const sse42Bytes = Buffer.from("C4E37560EB029090C3660F3A63D6FF", "hex");
+    await writeFile(sse42Fixture, sse42Bytes);
+    await selectFile("#file", sse42Fixture);
+    await poll("the x86 SSE4.2 string fixture", async () =>
+        (await text("#filename")) === "x86-sse42-strings.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW SSE4.2 string boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["C4E37560", "#UD(vex.vvvv)", "660F3A63D6FF", "pcmpistri xmm2,xmm6,0xff"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":8}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000004");
+    assert.deepEqual(await readFile(sse42Fixture), sse42Bytes);
+    console.log("PASS: Chromium decoded SSE4.2 string boundaries and followed aligned F6.");
 
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;

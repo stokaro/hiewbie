@@ -397,6 +397,26 @@ measured wide-register case and the four-bit blend selector display in
 32-bit mode. Headless output and the assembly editor retain architectural
 register spellings.
 
+### SSE4.2 string comparisons
+
+The [string-comparison corpus](../tests/fixtures/x86-sse42-strings-hiew-8.63.tsv)
+covers PCMPESTRM, PCMPESTRI, PCMPISTRM, PCMPISTRI, and all four VEX
+counterparts. There are 112 generated inputs and 336 rows in licensed HIEW
+8.63 across the 16-, 32-, and 64-bit Decode views. The paired run in a
+100×120 Windows Server Core 2022 x64 console matched all 336 rows on
+displayed bytes, instruction text, and foreground and background colors on
+nonblank cells. The baseline differed on 169 rows.
+[Intel instruction set reference](https://cdrdv2-public.intel.com/825743/325462-sdm-vol-1-2abcd-3abcd-4.pdf#page=1469)
+
+The compatibility decoder stops at the opcode for the sampled invalid
+mandatory prefixes, vector lengths, and reserved vvvv fields. Reserved
+vvvv takes priority when the length is also invalid. Aligned F6 keeps
+reading at the byte after the opcode. The native instruction column uses
+HIEW's selector and register-length spellings and the signed spelling for
+the observed negative RIP-relative target. Shared native and WASM tests
+retain the architectural mnemonic and complete bytes of legal portable
+rows and verify their checked RIP-relative addresses.
+
 ### FMA3 encodings
 
 The [FMA3 corpus](../tests/fixtures/x86-fma3-hiew-8.63.tsv) covers all 60

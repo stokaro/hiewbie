@@ -392,7 +392,7 @@ fn legacy_extension_rejection(
         )),
         [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
         [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
-        [0x0f, 0x3a, 0x14..=0x17 | 0x20..=0x22, ..]
+        [0x0f, 0x3a, 0x14..=0x17 | 0x20..=0x22 | 0x60..=0x63, ..]
             if mandatory != Some(&0x66) && !active_lock(prefixes) =>
         {
             Some((3, "#UD"))
@@ -461,6 +461,9 @@ fn vex_rejection(
         | (2, 0xf5, 0 | 2 | 3)
         | (2, 0xf6, 3)
         | (3, 0xf0, 3) => Some("#UD"),
+        (3, 0x60..=0x63, 0 | 2 | 3) => Some("#UD"),
+        (3, 0x60..=0x63, 1) if flags & 0x78 != 0x78 => Some("#UD(vex.vvvv)"),
+        (3, 0x60..=0x63, 1) if wide_vector => Some("#UD(vex.L)"),
         _ => vex_lane_rejection(map, operation, flags, vex_w, long)
             .or_else(|| vex_arithmetic_rejection(map, operation, flags))
             .or_else(|| {

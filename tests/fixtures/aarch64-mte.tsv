@@ -1,0 +1,72 @@
+# LLVM MC 23.1.6 -triple=aarch64-unknown-linux-gnu -mattr=+mte -show-encoding
+# Family, bytes in file order, source assembly, canonical decoded text.
+a64-mte	A4008091	addg x4, x5, #0, #0	addg x4, x5, #0, #0
+a64-mte	FF3FBF91	addg sp, sp, #1008, #15	addg sp, sp, #1008, #15
+a64-mte	FE1F8191	addg x30, sp, #16, #7	addg x30, sp, #16, #7
+a64-mte	9F0280D1	subg sp, x20, #0, #0	subg sp, x20, #0, #0
+a64-mte	F42382D1	subg x20, sp, #32, #8	subg x20, sp, #32, #8
+a64-mte	FF3FBFD1	subg sp, sp, #1008, #15	subg sp, sp, #1008, #15
+a64-mte	4110DF9A	irg x1, x2	irg x1, x2, xzr
+a64-mte	FF13DE9A	irg sp, sp, x30	irg sp, sp, x30
+a64-mte	FE13DF9A	irg x30, sp, xzr	irg x30, sp, xzr
+a64-mte	A317CA9A	gmi x3, x29, x10	gmi x3, x29, x10
+a64-mte	FF17DF9A	gmi xzr, sp, xzr	gmi xzr, sp, xzr
+a64-mte	FF03DF9A	subp xzr, sp, sp	subp xzr, sp, sp
+a64-mte	3E00DD9A	subp x30, x1, x29	subp x30, x1, x29
+a64-mte	E203DFBA	subps x2, sp, sp	subps x2, sp, sp
+a64-mte	BE03C1BA	subps x30, x29, x1	subps x30, x29, x1
+a64-mte	FF03C4BA	cmpp sp, x4	subps xzr, sp, x4
+a64-mte	DF03DFBA	cmpp x30, sp	subps xzr, x30, sp
+a64-mte	5D0060D9	ldg x29, [x2]	ldg x29, [x2]
+a64-mte	FF0370D9	ldg xzr, [sp, #-4096]	ldg xzr, [sp, #-0x1000]
+a64-mte	FEF36FD9	ldg x30, [sp, #4080]	ldg x30, [sp, #0xff0]
+a64-mte	FE0B20D9	stg x30, [sp]	stg x30, [sp]
+a64-mte	7FFA3FD9	stg sp, [x19, #-16]	stg sp, [x19, #-0x10]
+a64-mte	FE0B30D9	stg x30, [sp, #-4096]	stg x30, [sp, #-0x1000]
+a64-mte	5FFC2FD9	stg sp, [x2, #4080]!	stg sp, [x2, #0xff0]!
+a64-mte	FE0F30D9	stg x30, [sp, #-4096]!	stg x30, [sp, #-0x1000]!
+a64-mte	5FF42FD9	stg sp, [x2], #4080	stg sp, [x2], #0xff0
+a64-mte	FE0730D9	stg x30, [sp], #-4096	stg x30, [sp], #-0x1000
+a64-mte	5F0420D9	stg sp, [x2], #0	stg sp, [x2], #0x0
+a64-mte	5F0C20D9	stg sp, [x2, #0]!	stg sp, [x2, #0x0]!
+a64-mte	FE0BA0D9	st2g x30, [sp]	st2g x30, [sp]
+a64-mte	7FFABFD9	st2g sp, [x19, #-16]	st2g sp, [x19, #-0x10]
+a64-mte	FE0BB0D9	st2g x30, [sp, #-4096]	st2g x30, [sp, #-0x1000]
+a64-mte	5FFCAFD9	st2g sp, [x2, #4080]!	st2g sp, [x2, #0xff0]!
+a64-mte	FE0FB0D9	st2g x30, [sp, #-4096]!	st2g x30, [sp, #-0x1000]!
+a64-mte	5FF4AFD9	st2g sp, [x2], #4080	st2g sp, [x2], #0xff0
+a64-mte	FE07B0D9	st2g x30, [sp], #-4096	st2g x30, [sp], #-0x1000
+a64-mte	5F04A0D9	st2g sp, [x2], #0	st2g sp, [x2], #0x0
+a64-mte	5F0CA0D9	st2g sp, [x2, #0]!	st2g sp, [x2, #0x0]!
+a64-mte	FE0B60D9	stzg x30, [sp]	stzg x30, [sp]
+a64-mte	7FFA7FD9	stzg sp, [x19, #-16]	stzg sp, [x19, #-0x10]
+a64-mte	FE0B70D9	stzg x30, [sp, #-4096]	stzg x30, [sp, #-0x1000]
+a64-mte	5FFC6FD9	stzg sp, [x2, #4080]!	stzg sp, [x2, #0xff0]!
+a64-mte	FE0F70D9	stzg x30, [sp, #-4096]!	stzg x30, [sp, #-0x1000]!
+a64-mte	5FF46FD9	stzg sp, [x2], #4080	stzg sp, [x2], #0xff0
+a64-mte	FE0770D9	stzg x30, [sp], #-4096	stzg x30, [sp], #-0x1000
+a64-mte	5F0460D9	stzg sp, [x2], #0	stzg sp, [x2], #0x0
+a64-mte	5F0C60D9	stzg sp, [x2, #0]!	stzg sp, [x2, #0x0]!
+a64-mte	FE0BE0D9	stz2g x30, [sp]	stz2g x30, [sp]
+a64-mte	7FFAFFD9	stz2g sp, [x19, #-16]	stz2g sp, [x19, #-0x10]
+a64-mte	FE0BF0D9	stz2g x30, [sp, #-4096]	stz2g x30, [sp, #-0x1000]
+a64-mte	5FFCEFD9	stz2g sp, [x2, #4080]!	stz2g sp, [x2, #0xff0]!
+a64-mte	FE0FF0D9	stz2g x30, [sp, #-4096]!	stz2g x30, [sp, #-0x1000]!
+a64-mte	5FF4EFD9	stz2g sp, [x2], #4080	stz2g sp, [x2], #0xff0
+a64-mte	FE07F0D9	stz2g x30, [sp], #-4096	stz2g x30, [sp], #-0x1000
+a64-mte	5F04E0D9	stz2g sp, [x2], #0	stz2g sp, [x2], #0x0
+a64-mte	5F0CE0D9	stz2g sp, [x2, #0]!	stz2g sp, [x2, #0x0]!
+a64-mte	DB730069	stgp x27, x28, [x30]	stgp x27, x28, [x30]
+a64-mte	BEFE1F69	stgp x30, xzr, [x21, #1008]	stgp x30, xzr, [x21, #0x3f0]
+a64-mte	FF7FA069	stgp xzr, xzr, [sp, #-1024]!	stgp xzr, xzr, [sp, #-0x400]!
+a64-mte	FFF79F69	stgp xzr, x29, [sp, #1008]!	stgp xzr, x29, [sp, #0x3f0]!
+a64-mte	BEFE9F68	stgp x30, xzr, [x21], #1008	stgp x30, xzr, [x21], #0x3f0
+a64-mte	FF77A068	stgp xzr, x29, [sp], #-1024	stgp xzr, x29, [sp], #-0x400
+a64-mte	BE7E8068	stgp x30, xzr, [x21], #0	stgp x30, xzr, [x21], #0x0
+a64-mte	BE7E8069	stgp x30, xzr, [x21, #0]!	stgp x30, xzr, [x21, #0x0]!
+a64-mte	5E00E0D9	ldgm x30, [x2]	ldgm x30, [x2]
+a64-mte	FF03E0D9	ldgm xzr, [sp]	ldgm xzr, [sp]
+a64-mte	5E00A0D9	stgm x30, [x2]	stgm x30, [x2]
+a64-mte	FF03A0D9	stgm xzr, [sp]	stgm xzr, [sp]
+a64-mte	5E0020D9	stzgm x30, [x2]	stzgm x30, [x2]
+a64-mte	FF0320D9	stzgm xzr, [sp]	stzgm xzr, [sp]
