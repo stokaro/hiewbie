@@ -456,6 +456,14 @@ Logical reads advance one bounded chunk or one packed page at a time.
 The selected range is capped at 8 MiB. Escape discards a pending read, and a
 document change invalidates both unfinished and displayed results.
 
+On the generated `cross_page_ranges` fixtures, native Apple Silicon PTY
+checks of `c2387d0` opened a resource spanning three pages in both LE and LX.
+They verified the first and last byte rows, the stored span at file offset
+`400h`, Escape back to the selected record, and R to metadata at `260h`.
+Both sessions preserved the original bytes and modification time and
+restored the terminal. The regression fixture distinguishes a short stored
+page and zero-fill in LE from two packed encodings in LX.
+
 On the generated `lx_with_packed_chain` fixtures, native Apple Silicon PTY
 checks at `9f8f32e` followed the second link to logical target `14h`, its
 logical source word at `28h`, and the packed span at file offset `1400h`.

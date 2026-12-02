@@ -229,5 +229,123 @@
     "panel_glyph_differences": 0,
     "panel_foreground_or_background_differences": 0,
     "scope": "Panel rectangles exclude the underlying file viewport, title, function-key bar, and the cast shadow outside each rectangle. At 80 columns the initial F8 and F6 function bar glyphs agreed. At 100 columns the candidate distributes slots across the width. The candidate displays file offsets in the linked-image title while HIEW displays a linear address at the mapped destination. Hardware fonts and actions outside the recorded sequence were not compared."
+  },
+  "auxiliary_reference": {
+    "reference": "Registered HIEW 8.63, Windows console",
+    "fixture_generators": [
+      "with_tables(false)",
+      "with_tables(true)"
+    ],
+    "input": "Windows console key records",
+    "scope": "Reference-only observation on ordinary generated images with zero module flags and no device descriptor block.",
+    "flags": "F2 opens a gray module flags panel with a blank command bar. Escape restores the linear summary.",
+    "old_header": "F8 from the linear summary replaces it with the original DOS header. The footer offers F8 NewHdr. Escape leaves both headers and returns to the document.",
+    "entddb": "F10 does not change any glyph or color cell on these fixtures. A distinct VxD fixture is required to observe an available device descriptor block.",
+    "samples": [
+      {
+        "format": "LE",
+        "size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          4,
+          72,
+          18
+        ],
+        "flags_frame": [
+          8,
+          5,
+          64,
+          16
+        ],
+        "old_dos_frame": [
+          18,
+          5,
+          44,
+          16
+        ],
+        "entddb_changed_cells": 0
+      },
+      {
+        "format": "LE",
+        "size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          9,
+          72,
+          18
+        ],
+        "flags_frame": [
+          18,
+          10,
+          64,
+          16
+        ],
+        "old_dos_frame": [
+          28,
+          10,
+          44,
+          16
+        ],
+        "entddb_changed_cells": 0
+      },
+      {
+        "format": "LX",
+        "size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          4,
+          72,
+          18
+        ],
+        "flags_frame": [
+          8,
+          5,
+          64,
+          16
+        ],
+        "old_dos_frame": [
+          18,
+          5,
+          44,
+          16
+        ],
+        "entddb_changed_cells": 0
+      },
+      {
+        "format": "LX",
+        "size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          9,
+          72,
+          18
+        ],
+        "flags_frame": [
+          18,
+          10,
+          64,
+          16
+        ],
+        "old_dos_frame": [
+          28,
+          10,
+          44,
+          16
+        ],
+        "entddb_changed_cells": 0
+      }
+    ]
   }
 }
