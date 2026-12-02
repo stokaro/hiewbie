@@ -204,6 +204,39 @@ pub fn check_hiew_lane_operand_boundaries() -> usize {
     count + 3
 }
 
+pub fn check_hiew_rtm_boundaries() -> usize {
+    let mut cases = check_hiew_boundaries(&[include_str!("x86-rtm-hiew-8.63.tsv")]);
+    let address = 0x1000;
+    for bits in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let short_begin = [0xc7, 0xf8, 0x20, 0];
+        let wide_begin = [0xc7, 0xf8, 0x20, 0, 0, 0];
+        let begin: &[u8] = if bits == DecodeMode::X86_16 {
+            &short_begin
+        } else {
+            &wide_begin
+        };
+        for (mnemonic, bytes) in [
+            ("xabort", &[0xc6, 0xf8, 0x42][..]),
+            ("xbegin", begin),
+            ("xend", &[0x0f, 0x01, 0xd5][..]),
+            ("xtest", &[0x0f, 0x01, 0xd6][..]),
+        ] {
+            let decoded = decode(bytes, bits, address);
+            assert_eq!(decoded.status, DecodeStatus::Decoded);
+            assert_eq!(decoded.bytes(), bytes);
+            assert_eq!(decoded.text.split_whitespace().next(), Some(mnemonic));
+            assert_eq!(
+                decoded
+                    .direct_branch
+                    .map(|branch| (branch.address.get(), branch.mode)),
+                (mnemonic == "xbegin").then_some((address + bytes.len() as u64 + 0x20, bits)),
+            );
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_hiew_sha_boundaries() -> usize {
     check_hiew_and_portable(include_str!("x86-sha-hiew-8.63.tsv"), |_, family| {
         !matches!(family, "neighbor" | "prefixed")

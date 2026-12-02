@@ -48,7 +48,8 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | BMI1 and BMI2 | `tzcnt`, `andn`, `bzhi`, `pext`, `pdep`, `bextr`, `blsi`, `blsmsk`, `blsr`, `rorx`, `mulx` | 16/32/64 | HIEW displays TZCNT as BSF. In 32/64 the tested VEX forms stop at the opcode with `#UD`. |
 | F16C and FMA4 | `vcvtph2ps`, `vcvtps2ph`, `vfmaddps` | 16/32/64 | In 32/64 the tested 128- and 256-bit forms stop at the opcode with `#UD`. Portable Decode accepts the full encodings. |
 | Intel SHA extensions | All four SHA-1 and three SHA-256 mnemonics, with register and memory forms | 16/32/64 | HIEW stops before ModR/M. Plain forms show `#UD` and the LOCK forms show `#UD(lock)`. Portable Decode accepts the full architectural encodings. |
-| XOP, ADX, FSGSBASE, RTM, PKU | `vpcmov`, `adcx`, `rdfsbase`, `xend`, `rdpkru` | Applicable 32/64 cases | The tested forms stop at different boundaries. See the 32/64-bit Windows evidence for exact byte spans. |
+| Transactional instructions | XABORT, XBEGIN, XEND, XTEST and neighboring immediate MOV selectors | 16/32/64 | HIEW rejects the transactional encodings. Portable Decode consumes the whole instruction and reports the XBEGIN abort target. |
+| XOP, ADX, FSGSBASE, PKU | `vpcmov`, `adcx`, `rdfsbase`, `rdpkru` | Applicable 32/64 cases | The tested forms stop at different boundaries. See the 32/64-bit Windows evidence for exact byte spans. |
 | AVX-512F | masked and zeroing `vaddps` | 32/64 | HIEW displays `62 #UD(mod)` in 32-bit mode and `62 #UD(64)` in 64-bit mode. The portable adapter decodes the full EVEX instruction. |
 | Scalar extensions | `lzcnt`, `rdseed`, `movbe`, `clflushopt` | 32/64 | LZCNT, RDSEED, and MOVBE decoded. CLFLUSHOPT displays as CLFLUSH. |
 
@@ -141,6 +142,19 @@ F6. Rejected rows do not emit branch or operand references. The regression
 XBEGIN. Paired Windows terminal captures matched all 117 sampled byte
 boundaries and all 106 rejection texts. The corpus stores sanitized row
 addresses, bytes, and observed text.
+
+### Transactional instructions
+
+The [transaction corpus](../tests/fixtures/x86-rtm-hiew-8.63.tsv) contains
+40 synthetic encodings, including single operand-size, repeat, and LOCK
+prefixes and neighboring immediate MOV selectors. The paired 100×120
+Windows x64 run matched all 120 rows across 16-, 32-, and 64-bit Decode,
+including the byte span, instruction text, and nonblank cell colors.
+
+HIEW rejects XABORT and XBEGIN through the C6 and C7 groups, and rejects
+XEND and XTEST through the 0F 01 group. Portable tests exercise all four
+instructions and check the architectural XBEGIN relative abort target.
+[Intel instruction reference](https://cdrdv2-public.intel.com/929356/334569-093-sdm-vol-2d.pdf#page=37)
 
 ### System instruction selectors
 

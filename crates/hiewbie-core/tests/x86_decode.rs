@@ -67,6 +67,11 @@ fn hiew_group_nine_boundaries_are_preserved() {
 }
 
 #[test]
+fn hiew_rtm_rows_preserve_observed_boundaries_and_portable_abort_targets() {
+    assert_eq!(conformance::check_hiew_rtm_boundaries(), 132);
+}
+
+#[test]
 fn hiew_sha_rows_preserve_observed_boundaries_and_portable_shapes() {
     assert_eq!(conformance::check_hiew_sha_boundaries(), 480);
 }
