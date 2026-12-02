@@ -37,6 +37,7 @@ yaxpeax-arch = { version = "=0.3.3", default-features = false, features = ["std"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+warnings = "deny"
 
 [profile.release]
 lto = "thin"
