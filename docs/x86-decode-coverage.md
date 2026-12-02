@@ -39,7 +39,7 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | MMX and 3DNow! | `paddb`, all 256 trailing 3DNow! selector bytes and representative memory/prefix forms | 16/32/64 | MMX and all 24 defined 3DNow! selectors decode. The other selectors show `#3D` with the full instruction bytes and operands. |
-| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
+| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. The shared VMX and SSE4a opcodes have a dedicated prefix and operand matrix. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
 | AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
 | FMA3 | All FMA3 mnemonics with register and memory forms | 16/32/64 | Valid forms decode in 32/64. In 16-bit mode the VEX start uses legacy decoding. |
@@ -259,6 +259,29 @@ branch immediately following a rejected MOVBE opcode.
 
 [Intel CRC32]: https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf#page=371
 [Intel MOVBE]: https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf#page=787
+
+### SSE4a and VMX shared opcodes
+
+The [SSE4a and VMX corpus](../tests/fixtures/x86-sse4a-vmx-hiew-8.63.tsv)
+records 381 licensed HIEW 8.63 Windows x64 rows across the 16-, 32-, and
+64-bit views. Each input starts a 16-byte NOP-padded slot. The matrix covers
+`0F 78` and `0F 79` with register and displaced memory operands,
+prefix combinations, extended registers, and immediate display.
+
+Plain VMREAD and VMWRITE consume the encoded ModR/M and address. Effective
+LOCK, F2, and F3 stop before ModR/M. The diagnostic is `#UD(lock)` for LOCK
+and `#UD` for F2 or F3. With `66` alone or with address and register
+prefixes, HIEW treats both EXTRQ forms as register operands regardless of
+the ModR/M addressing bits. The immediate form also ignores its group
+selector and reads the two bytes immediately following ModR/M. Decode displays
+both immediates and annotates the first byte at or above `20h` with its PC glyph.
+
+Portable decoding retains the architectural EXTRQ and INSERTQ encodings
+and RIP-relative VMREAD metadata. The aligned F6 fixture finds a branch
+after a complete HIEW EXTRQ row. Bytewise F6 also considers an alternate
+branch starting within its immediate bytes.
+[AMD SSE4a instruction reference](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/26568.pdf#page=182) ·
+[Intel VMX opcode table](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developers-manual.pdf#page=795).
 
 ### SHA opcode boundaries
 

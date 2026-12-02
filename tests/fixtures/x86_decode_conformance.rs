@@ -286,6 +286,57 @@ pub fn check_hiew_crc_movbe_boundaries() -> usize {
     rows + 5
 }
 
+pub fn check_hiew_sse4a_vmx_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-sse4a-vmx-hiew-8.63.tsv")]);
+    let mode = DecodeMode::X86_64;
+    let address = 0x1000;
+    for (bytes, mnemonic) in [
+        (&[0x66, 0x0f, 0x78, 0xc0, 7, 5][..], "extrq"),
+        (&[0x66, 0x0f, 0x79, 0xd1][..], "extrq"),
+        (&[0xf2, 0x0f, 0x78, 0xc1, 7, 5][..], "insertq"),
+        (&[0xf2, 0x0f, 0x79, 0xd1][..], "insertq"),
+    ] {
+        let decoded = decode(bytes, mode, address);
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.bytes(), bytes);
+        assert_eq!(decoded.text.split_whitespace().next(), Some(mnemonic));
+        let truncated = decode(&bytes[..bytes.len() - 1], mode, address);
+        assert_eq!(truncated.status, DecodeStatus::Truncated);
+    }
+    let invalid = decode(&[0x66, 0x0f, 0x78, 0x08, 7, 5], mode, address);
+    assert_eq!(invalid.status, DecodeStatus::Unknown);
+    assert_eq!(invalid.address_operand, None);
+
+    let vmread = decode(&[0x0f, 0x78, 0x05, 4, 0, 0, 0], mode, address);
+    assert_eq!(vmread.status, DecodeStatus::Decoded);
+    assert_eq!(vmread.x86_displacement_bytes, 4);
+    assert_eq!(
+        vmread.address_operand,
+        Some(hiewbie_core::instructions::AddressOperand::Memory(
+            VirtualAddress::new(0x100b)
+        ))
+    );
+
+    // Both branches point at offset 10. Only bytewise F6 may start in the
+    // EXTRQ immediates at offset 4.
+    let bytes = vec![0x66, 0x0f, 0x78, 0x08, 0xeb, 4, 0xeb, 2, 0x90, 0x90, 0x90];
+    let mut editor =
+        Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+    editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    for offset in [6, 4] {
+        editor.dispatch(Command::Goto(FileOffset::new(10))).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(offset)))
+        );
+        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    }
+
+    rows + 12
+}
+
 pub fn check_hiew_extension_boundaries() -> usize {
     let rows = check_hiew_boundaries(&[include_str!("x86-extension-boundaries-hiew-8.63.tsv")]);
     let mut cases = rows;

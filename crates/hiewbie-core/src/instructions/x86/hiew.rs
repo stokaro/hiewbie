@@ -205,7 +205,7 @@ pub(super) fn decoder_bytes<'a>(
     }
     if !bytes
         .iter()
-        .any(|byte| matches!(byte, 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0))
+        .any(|byte| matches!(byte, 0x78 | 0x79 | 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0))
     {
         return (bytes, PrefixOverride::default());
     }
@@ -213,6 +213,19 @@ pub(super) fn decoder_bytes<'a>(
         return (bytes, PrefixOverride::default());
     };
     let (prefixes, opcode) = bytes.split_at(start);
+    if let [0x0f, operation @ (0x78 | 0x79), modrm, ..] = opcode
+        && prefixes.contains(&0x66)
+    {
+        // HIEW reads both EXTRQ operands through the register form. For
+        // the immediate form, it ignores the group selector as well.
+        let mask = if *operation == 0x78 { 7 } else { 0x3f };
+        let register = 0xc0 | (modrm & mask);
+        if register != *modrm {
+            scratch[..bytes.len()].copy_from_slice(bytes);
+            scratch[start + 2] = register;
+            return (&scratch[..bytes.len()], PrefixOverride::default());
+        }
+    }
     if let [0x0f, 0xae, modrm, ..] = opcode {
         if *modrm >= 0xe8
             && prefixes
@@ -528,7 +541,11 @@ fn legacy_extension_rejection(
                 "#UD(32)"
             },
         )),
-        [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
+        [0x0f, 0x78 | 0x79, ..] => match group_one {
+            Some(0xf0) => Some((2, "#UD(lock)")),
+            Some(0xf2 | 0xf3) => Some((2, "#UD")),
+            _ => None,
+        },
         [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
         [0x0f, 0x38, 0xf0 | 0xf1, ..] => match group_one {
             Some(0xf0) => Some((3, "#UD(lock)")),

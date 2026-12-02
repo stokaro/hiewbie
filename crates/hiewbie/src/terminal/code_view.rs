@@ -501,6 +501,20 @@ fn instruction_spans(
             (wide && file_target.is_none()) || wide_display_address(value),
         );
         spans.push(Span::styled(address, dos_style(colors.number)));
+    } else if name == "extrq"
+        && width == 1
+        && let Some(immediates) = bytes.last_chunk::<2>()
+        && let Some((register, _)) = operands.split_once(',')
+    {
+        spans.extend(operand_spans(register, name, mode, 0, None, colors));
+        for &byte in immediates {
+            spans.push(Span::raw(","));
+            append_encoded_number(&mut spans, &[byte], colors);
+        }
+        // The first non-control byte supplies the glyph, even when printed as a small negative.
+        if let Some(&byte) = immediates.iter().find(|&&byte| byte >= 0x20) {
+            append_immediate_comment(&mut spans, std::iter::once(byte));
+        }
     } else {
         if let Some(size) = memory_size {
             spans.push(Span::styled(size, dos_style(colors.memory)));
@@ -898,6 +912,13 @@ fn sized_memory_operand<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str,
 }
 
 fn append_encoded_immediate(spans: &mut Vec<Span<'static>>, bytes: &[u8], colors: CodeColors) {
+    append_encoded_number(spans, bytes, colors);
+    if bytes.iter().any(|&byte| byte >= 0x20) {
+        append_immediate_comment(spans, bytes.iter().rev().copied());
+    }
+}
+
+fn append_encoded_number(spans: &mut Vec<Span<'static>>, bytes: &[u8], colors: CodeColors) {
     let mut buffer = [0; 8];
     buffer[..bytes.len()].copy_from_slice(bytes);
     let value = u64::from_le_bytes(buffer);
@@ -918,9 +939,6 @@ fn append_encoded_immediate(spans: &mut Vec<Span<'static>>, bytes: &[u8], colors
         colors.number
     };
     spans.push(Span::styled(literal, dos_style(color)));
-    if bytes.iter().any(|&byte| byte >= 0x20) {
-        append_immediate_comment(spans, bytes.iter().rev().copied());
-    }
 }
 
 fn append_immediate_comment(spans: &mut Vec<Span<'static>>, bytes: impl Iterator<Item = u8>) {

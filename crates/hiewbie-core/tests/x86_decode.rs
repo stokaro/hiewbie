@@ -77,6 +77,11 @@ fn hiew_crc_movbe_rows_preserve_boundaries_and_portable_widths() {
 }
 
 #[test]
+fn hiew_sse4a_vmx_rows_preserve_boundaries_and_aligned_references() {
+    assert_eq!(conformance::check_hiew_sse4a_vmx_boundaries(), 393);
+}
+
+#[test]
 fn hiew_extension_rows_preserve_observed_boundaries_and_aligned_references() {
     assert_eq!(conformance::check_hiew_extension_boundaries(), 561);
 }
