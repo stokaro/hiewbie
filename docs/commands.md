@@ -1502,7 +1502,9 @@ headless equivalent in zero-based pages of 64 records, including all notes.
 G opens [image ranges](format-records.md#inspecting-file-and-virtual-ranges).
 Enter follows the first byte of a physical range and B marks the entire range
 for block export. The map shows declared zero-fill in the virtual address
-domain. Headless `--ranges --range-page N` pages the same rows.
+domain. In a universal Mach-O file, the directory, member gaps, and unclaimed
+container tail can be followed or marked in the file address domain.
+Headless `--ranges --range-page N` pages the same rows.
 `--headers --header-page N` pages the field, region, and member lists.
 
 The record selection includes logical generation and complete selected-member

@@ -671,6 +671,26 @@ fn fat_selection_is_explicit_host_independent_and_uses_global_offsets() {
                 .find(|field| field.name == "Main.EntryOffset")
                 .unwrap();
             assert_eq!(field.range.offset, FileOffset::new(0x400 + 112));
+            let alignment = second
+                .fields
+                .iter()
+                .find(|field| field.name == "Fat[1].Alignment")
+                .unwrap();
+            assert_eq!(alignment.value, 9);
+            assert_eq!(
+                alignment.range,
+                FileRange {
+                    offset: FileOffset::new(if fat64 { 64 } else { 44 }),
+                    len: 4,
+                }
+            );
+            assert_eq!(
+                second
+                    .fields
+                    .iter()
+                    .any(|field| field.name == "Fat[1].Reserved"),
+                fat64,
+            );
             assert!(matches!(
                 inspect(&mut document, Some(2)),
                 Err(FormatError::InvalidSlice {
@@ -679,6 +699,61 @@ fn fat_selection_is_explicit_host_independent_and_uses_global_offsets() {
                 })
             ));
         }
+    }
+}
+
+#[test]
+fn universal_layout_keeps_directory_order_and_physical_order_independent() {
+    let mut bytes = fat_fixture(true, Endian::Big);
+    let (first_descriptor, second_descriptor) = bytes[8..72].split_at_mut(32);
+    first_descriptor.swap_with_slice(second_descriptor);
+    put32(&mut bytes, 36, 0x1234, Endian::Big);
+    bytes.extend_from_slice(b"extra");
+    let mut document = Document::new(MemorySource::new(bytes));
+    let first = inspect(&mut document, None).unwrap().unwrap();
+    let second = inspect(&mut document, Some(1)).unwrap().unwrap();
+
+    assert_eq!(first.slice.offset, FileOffset::new(0x400));
+    assert_eq!(second.slice.offset, FileOffset::new(0x200));
+    let reserved = first
+        .fields
+        .iter()
+        .find(|field| field.name == "Fat[0].Reserved")
+        .unwrap();
+    assert_eq!(reserved.value, 0x1234);
+    assert_eq!(reserved.range.offset, FileOffset::new(36));
+    for (image, foreign_member) in [(&first, 0x200), (&second, 0x400)] {
+        let layout = image.file_layout().unwrap();
+        let container_rows = &layout.ranges()[layout.ranges().len() - 3..];
+        let expected = [
+            (0, 72, FileRangeKind::UniversalDirectory),
+            (72, 0x200 - 72, FileRangeKind::UniversalGap),
+            (0x600, 5, FileRangeKind::UniversalTail),
+        ];
+        for (row, (offset, len, kind)) in container_rows.iter().zip(expected) {
+            assert_eq!(
+                *row,
+                ImageRange::File {
+                    range: FileRange {
+                        offset: FileOffset::new(offset),
+                        len
+                    },
+                    kind,
+                }
+            );
+            assert_eq!(
+                image.file_to_va(FileOffset::new(offset)),
+                Err(AddressError::Unmapped)
+            );
+            assert_eq!(
+                image.file_to_slice(FileOffset::new(offset)),
+                Err(AddressError::Unmapped)
+            );
+        }
+        assert_eq!(
+            image.file_to_va(FileOffset::new(foreign_member)),
+            Err(AddressError::Unmapped)
+        );
     }
 }
 
@@ -936,6 +1011,16 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
                 }
             );
             assert_eq!(layout.file_range(1), Err(AddressError::ZeroFill));
+            assert_eq!(
+                layout.ranges().last(),
+                Some(&ImageRange::File {
+                    range: FileRange {
+                        offset: FileOffset::new(first + 0x200),
+                        len: shifted - (first + 0x200),
+                    },
+                    kind: FileRangeKind::UniversalGap,
+                })
+            );
             assert_eq!(editor.cursor(), FileOffset::new(shifted + 0x100));
             let entry = editor.cursor();
             let mut value = [0];

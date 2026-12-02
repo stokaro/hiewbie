@@ -43,3 +43,11 @@ pub fn fat_records() -> Vec<u8> {
     bytes[0x200..0x200 + thin.len()].copy_from_slice(&thin);
     bytes
 }
+
+pub fn fat_container_ranges_sample() -> Vec<u8> {
+    let mut bytes = fat_records();
+    bytes[36..40].copy_from_slice(&0x300_u32.to_be_bytes());
+    bytes.splice(0x200..0x200, [b'G'; 0x100]);
+    bytes.extend_from_slice(b"tail\x00marker");
+    bytes
+}

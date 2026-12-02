@@ -17,6 +17,9 @@ pub enum FileRangeKind {
     PeOverlay,
     DeclaredFileData,
     UnclaimedTail,
+    UniversalDirectory,
+    UniversalGap,
+    UniversalTail,
     OutsideLoadMap,
 }
 
@@ -31,6 +34,9 @@ impl fmt::Display for FileRangeKind {
             Self::PeOverlay => "PE overlay (unclaimed)",
             Self::DeclaredFileData => "Declared file data outside load map",
             Self::UnclaimedTail => "Unclaimed image tail",
+            Self::UniversalDirectory => "Universal Mach-O directory",
+            Self::UniversalGap => "Universal Mach-O member gap",
+            Self::UniversalTail => "Unclaimed universal Mach-O tail",
             Self::OutsideLoadMap => "Outside load map",
         })
     }
@@ -138,6 +144,8 @@ impl FileInventory {
 impl Executable {
     /// Partition the selected slice by storage coverage. Virtual-only
     /// declarations follow the physical rows in their original region order.
+    /// Universal container rows follow the selected image rows and describe
+    /// only storage outside declared members.
     /// Work and storage scale with parsed regions and file-only metadata,
     /// regardless of file size.
     pub fn file_layout(&self) -> Result<FileLayout, AddressError> {
@@ -255,6 +263,7 @@ impl Executable {
             active[class] += delta;
         }
         ranges.extend(zero_fill);
+        self.append_universal_ranges(&mut ranges)?;
         Ok(FileLayout {
             generation: self.generation,
             slice: self.slice,
@@ -263,6 +272,48 @@ impl Executable {
             inventory_incomplete: inventory.incomplete,
             ranges,
         })
+    }
+
+    fn append_universal_ranges(&self, ranges: &mut Vec<ImageRange>) -> Result<(), AddressError> {
+        let Some(container) = self.fat_container else {
+            return Ok(());
+        };
+        let end = container.file.end()?;
+        let mut position = container.directory.end()?;
+        ranges.push(ImageRange::File {
+            range: container.directory,
+            kind: FileRangeKind::UniversalDirectory,
+        });
+        // Directory order determines member selection. Physical order
+        // determines which bytes belong to the gaps.
+        let mut members: Vec<_> = self.slices.iter().map(|member| member.file).collect();
+        members.sort_unstable_by_key(|member| member.offset);
+        for member in members {
+            let member_end = member.end()?;
+            if member.offset < position || member_end > end {
+                return Err(AddressError::Unmapped);
+            }
+            if member.offset > position {
+                ranges.push(ImageRange::File {
+                    range: FileRange {
+                        offset: position,
+                        len: member.offset.get() - position.get(),
+                    },
+                    kind: FileRangeKind::UniversalGap,
+                });
+            }
+            position = member_end;
+        }
+        if position < end {
+            ranges.push(ImageRange::File {
+                range: FileRange {
+                    offset: position,
+                    len: end.get() - position.get(),
+                },
+                kind: FileRangeKind::UniversalTail,
+            });
+        }
+        Ok(())
     }
 }
 

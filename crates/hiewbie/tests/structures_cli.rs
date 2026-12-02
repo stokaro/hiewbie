@@ -328,6 +328,36 @@ fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
 }
 
 #[test]
+fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("universal.o");
+    let data = macho::fat_container_ranges_sample();
+    fs::write(&path, &data).unwrap();
+    for (slice, member_start) in [("--slice=0", "0100"), ("--slice=1", "0300")] {
+        let ranges = text(invoke(&path, &["--ranges", slice]));
+        assert!(ranges.contains(&format!("image FO 000000000000{member_start}+100")));
+        for row in [
+            "FO 0000000000000000+30  Universal Mach-O directory",
+            "FO 0000000000000030+D0  Universal Mach-O member gap",
+            "FO 0000000000000200+100  Universal Mach-O member gap",
+            "FO 0000000000000400+B  Unclaimed universal Mach-O tail",
+        ] {
+            assert!(ranges.contains(row), "{ranges}");
+        }
+        let headers = text(invoke(&path, &["--headers", slice]));
+        assert!(headers.contains("Fat[1].Alignment"));
+        let gap = text(invoke(&path, &["--dump", "--offset=0x200", slice]));
+        assert!(gap.contains("0000000000000200  47 47 47 47"), "{gap}");
+        assert!(
+            !invoke(&path, &["--dump", "--offset=..200", slice])
+                .status
+                .success()
+        );
+    }
+    assert_eq!(fs::read(path).unwrap(), data);
+}
+
+#[test]
 fn next_page_commands_keep_the_selected_macho_member() {
     let segments = 70_usize;
     let mut thin = macho::unknown_commands(0);

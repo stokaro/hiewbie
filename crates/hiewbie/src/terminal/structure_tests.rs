@@ -84,6 +84,44 @@ fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
 }
 
 #[test]
+fn universal_range_browser_marks_container_bytes_from_a_selected_member() {
+    let original = macho::fat_container_ranges_sample();
+    for (up, label, offset, len) in [
+        (0, "Unclaimed universal Mach-O tail", 0x400, 11),
+        (1, "Universal Mach-O member gap", 0x200, 0x100),
+        (3, "Universal Mach-O directory", 0, 0x30),
+    ] {
+        let mut ui = ui(&original);
+        ui.editor.dispatch(Command::SelectSlice(1)).unwrap();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('g'));
+        key(&mut ui, KeyCode::End);
+        for _ in 0..up {
+            key(&mut ui, KeyCode::Up);
+        }
+        assert!(screen(&mut ui, 100, 25).contains(label));
+        let layout = ui.editor.executable().unwrap().file_layout().unwrap();
+        let selection = layout.ranges().len() - 1 - up;
+        let range = hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(offset),
+            len,
+        };
+        assert_eq!(layout.file_range(selection), Ok(range));
+        key(&mut ui, KeyCode::Char('b'));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor(), range.offset);
+        assert_eq!(ui.editor.block_selection().unwrap().range, range);
+        assert_eq!(
+            ui.editor.dispatch(Command::ExportBlock).unwrap(),
+            Effect::ExportBlock(range)
+        );
+        assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn pe_incomplete_range_browser_still_marks_the_unclassified_tail_for_export() {
     let mut original = pe::file_tail_sample(0x8664);
     pe::dword(&mut original, 0x7c2, u32::MAX);

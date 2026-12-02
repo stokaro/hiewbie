@@ -94,6 +94,15 @@ parser retains up to 16,384 claims. Thin Mach-O file offsets remain inside the
 selected universal member. [ELF file layout](https://gabi.xinuos.com/v42/elf/03-sheader.html)
 and [Apple Mach-O load commands](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h).
 
+For universal Mach-O, the selected image rows are followed by physical rows
+for the container directory, gaps before and between members, and any
+unclaimed tail after the last member. The member descriptors are considered
+in file order to find the gaps. The architecture picker keeps the original
+directory order. These container rows do not belong to a member and supply
+no member-relative or virtual address. They can be followed or marked for
+raw export even when the surrounding bytes are nonzero or sparse.
+[Apple universal file layout](https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/EXTERNAL_HEADERS/mach-o/fat.h)
+
 Select a physical row and press **Enter** to move to its first byte, or **B**
 to mark the entire range for the existing block export command. Zero-fill has
 no file destination. An edit or change of image interpretation invalidates
@@ -810,7 +819,7 @@ the host CPU does not choose a different member or thread-state layout.
 | Group | Common fields and raw limits |
 | --- | --- |
 | Thin header | `CpuType`, `CpuSubtype`, `FileType`, `CommandCount`, `CommandBytes`, `Flags`. Magic chooses width and byte order. The Mach-O64 reserved word stays raw. |
-| Universal header and member descriptors | `SliceCount`, `CpuType`, `CpuSubtype`, `Offset`, `Size`. The alignment exponent is validated. Fat64's reserved word stays raw. Nested fat members are unsupported. |
+| Universal header and member descriptors | `SliceCount`, `CpuType`, `CpuSubtype`, `Offset`, `Size`, and the validated `Alignment` exponent. Fat64's `Reserved` word is displayed as a raw numeric field. Nested fat members are unsupported. |
 | Load commands | `Type` and `Size` for every bounded command. Command-specific interpretation is listed below. |
 | Segments | Name, `VirtualAddress`, `MemorySize`, `FileOffset`, `FileSize`, `MaxProtection`, `InitialProtection`, `SectionCount`, `Flags`. |
 | Sections | Section and segment names, `Address`, `Size`, `FileOffset`, `Alignment`, `RelocationOffset`, `RelocationCount`, `Flags`, `Reserved1`, `Reserved2`, and Mach-O64's `Reserved3`. Reserved values retain their stored bytes when section-specific interpretation is unavailable. |
@@ -915,6 +924,8 @@ Regression sources are:
   default selection, global offsets, slice switching, and stale records after
   inserting or deleting bytes before the selected member and updating its
   descriptor. Undo restores the original mapping without reusing old records.
+  Container gaps move with the descriptors and remain outside the selected
+  member's address domains.
 - [Shared command tests](../crates/hiewbie-core/src/structure_navigation_tests.rs):
   source/target separation, rejected target preservation, stale generation and
   slice selection, unbacked entries, and mixed ARM/Thumb entry behavior.

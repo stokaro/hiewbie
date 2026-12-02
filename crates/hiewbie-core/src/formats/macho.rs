@@ -1,6 +1,6 @@
 use super::{
-    Endian, Executable, FatSlice, FormatError, HeaderField, MAX_FAT_SLICES, MAX_FORMAT_FIELDS,
-    Machine, Reader, parse_image, u32_at, u64_at,
+    Endian, Executable, FatSlice, FileRange, FormatError, HeaderField, MAX_FAT_SLICES,
+    MAX_FORMAT_FIELDS, Machine, Reader, parse_image, u32_at, u64_at,
 };
 use crate::ByteSource;
 
@@ -44,6 +44,12 @@ mod threads;
 
 pub(super) use commands::parse;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct FatContainer {
+    pub(super) file: FileRange,
+    pub(super) directory: FileRange,
+}
+
 pub(super) fn parse_fat<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     requested: Option<usize>,
@@ -69,6 +75,10 @@ pub(super) fn parse_fat<S: ByteSource>(
     let entry_size = if fat64 { 32 } else { 20 };
     reader.table(8, count, entry_size)?;
     let table_end = 8 + count as u64 * entry_size;
+    let container = FatContainer {
+        file: reader.slice,
+        directory: reader.range(0, table_end)?,
+    };
     let mut slices: Vec<FatSlice> = Vec::with_capacity(count);
     let mut fields = vec![HeaderField {
         name: "Fat.SliceCount".into(),
@@ -135,11 +145,24 @@ pub(super) fn parse_fat<S: ByteSource>(
                 if fat64 { 16 } else { 12 },
                 if fat64 { 8 } else { 4 },
             ),
+            (
+                "Alignment",
+                u64::from(alignment),
+                if fat64 { 24 } else { 16 },
+                4,
+            ),
         ] {
             fields.push(HeaderField {
                 name: format!("Fat[{index}].{label}"),
                 value,
                 range: reader.range(at + relative, width)?,
+            });
+        }
+        if fat64 {
+            fields.push(HeaderField {
+                name: format!("Fat[{index}].Reserved"),
+                value: u64::from(u32_at(&bytes, 28, endian)),
+                range: reader.range(at + 28, 4)?,
             });
         }
     }
@@ -168,6 +191,7 @@ pub(super) fn parse_fat<S: ByteSource>(
     }
     result.selected_slice = Some(index);
     result.slices = slices;
+    result.fat_container = Some(container);
     if result
         .fields
         .len()

@@ -1,4 +1,4 @@
-use crate::formats::{StructureKind, StructureStatus};
+use crate::formats::{AddressError, FileRangeKind, ImageRange, StructureKind, StructureStatus};
 use crate::*;
 
 use crate::te_fixtures as fixtures;
@@ -138,6 +138,49 @@ fn switching_fat_member_invalidates_structure_selection_at_the_same_generation()
         .unwrap();
     assert_eq!(editor.cursor().get(), 0x21c);
     assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn universal_physical_gap_follows_raw_bytes_without_changing_member() {
+    let source = macho_fixtures::fat_container_ranges_sample();
+    let mut editor = editor(source.clone());
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    let image = editor.executable().unwrap();
+    let layout = image.file_layout().unwrap();
+    let gap = layout
+        .ranges()
+        .iter()
+        .find_map(|row| match row {
+            ImageRange::File {
+                range,
+                kind: FileRangeKind::UniversalGap,
+            } if range.offset == FileOffset::new(0x200) => Some(*range),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(image.file_to_va(gap.offset), Err(AddressError::Unmapped));
+    let before = editor.cursor();
+    editor
+        .dispatch(Command::GotoFileTarget(gap.offset))
+        .unwrap();
+    assert_eq!(editor.cursor(), gap.offset);
+    assert_eq!(editor.executable().unwrap().selected_slice, Some(1));
+    let mut bytes = vec![0; gap.len as usize];
+    editor
+        .document_mut()
+        .read_at(gap.offset, &mut bytes)
+        .unwrap();
+    assert_eq!(bytes, source[0x200..0x300]);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), before);
+    editor.dispatch(Command::SelectFileBlock(gap)).unwrap();
+    assert_eq!(
+        editor.dispatch(Command::ExportBlock).unwrap(),
+        Effect::ExportBlock(gap)
+    );
+    assert!(!editor.document().is_dirty());
+    editor.dispatch(Command::SelectSlice(0)).unwrap();
+    assert!(!layout.is_current(editor.executable().unwrap()));
 }
 
 #[test]
