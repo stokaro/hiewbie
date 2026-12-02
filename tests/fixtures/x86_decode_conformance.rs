@@ -96,17 +96,53 @@ pub fn check_hiew_predicate_boundaries() -> usize {
 }
 
 pub fn check_hiew_fma3_boundaries() -> usize {
-    let corpus = include_str!("x86-fma3-hiew-8.63.tsv");
+    check_hiew_and_portable(include_str!("x86-fma3-hiew-8.63.tsv"), |bits, family| {
+        matches!(
+            (bits, family),
+            ("32" | "64", "register" | "memory" | "scalar-lig") | ("64", "x64")
+        )
+    })
+}
+
+pub fn check_hiew_avx_lane_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-avx-lanes-hiew-8.63.tsv"),
+        |bits, family| matches!(bits, "32" | "64") && family == "legal",
+    );
+
+    // The W=1 store keeps its full encoded width and its RIP-relative memory operand.
+    let bytes = [0xc4, 0xe3, 0xfd, 0x19, 0x15, 8, 0, 0, 0, 1];
+    let mut editor =
+        Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false).with_hiew_x86_decode();
+    let mode = DecodeMode::X86_64;
+    editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+    let decoded = &editor.code_rows(1).unwrap()[0].instruction;
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), bytes);
+    assert_eq!(
+        decoded.address_operand,
+        Some(hiewbie_core::instructions::AddressOperand::Memory(
+            VirtualAddress::new(0x12)
+        ))
+    );
+    assert_eq!(decoded.x86_displacement_bytes, 4);
+    assert_eq!(decoded.x86_immediate_bytes, 1);
+
+    let portable = decode(&bytes, mode, 0);
+    assert_eq!(portable.status, DecodeStatus::Unknown);
+    assert_eq!(portable.bytes(), &bytes[..1]);
+    assert_eq!(portable.address_operand, None);
+    count + 2
+}
+
+fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) -> usize {
     let mut cases = check_hiew_boundaries(&[corpus]);
     for record in corpus.lines().filter(|row| !row.starts_with('#')) {
         let fields: Vec<_> = record.split('\t').collect();
         let [bits, family, _, source, input, ..] = fields.as_slice() else {
-            panic!("malformed FMA3 fixture row: {record}");
+            panic!("malformed x86 fixture row: {record}");
         };
-        if !matches!(
-            (*bits, *family),
-            ("32" | "64", "register" | "memory" | "scalar-lig") | ("64", "x64")
-        ) {
+        if !portable(bits, family) {
             continue;
         }
         let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();

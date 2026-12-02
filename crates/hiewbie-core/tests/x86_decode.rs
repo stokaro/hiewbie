@@ -17,6 +17,11 @@ fn hiew_fma3_rows_preserve_observed_boundaries_and_portable_shapes() {
 }
 
 #[test]
+fn hiew_avx_lane_rows_preserve_observed_boundaries_and_portable_shapes() {
+    assert!(conformance::check_hiew_avx_lane_boundaries() > 0);
+}
+
+#[test]
 fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
     assert_eq!(conformance::check_hiew_system_boundaries(), 673);
 }

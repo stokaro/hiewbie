@@ -891,6 +891,25 @@ try {
     }
     console.log("PASS: Chromium rejected invalid Thumb IT masks after resynchronization in both byte orders.");
 
+    const avxLaneFixture = join(directory, "x86-avx-lane-boundary.bin");
+    const avxLaneBytes = Buffer.from("C4E36906EB029090C3C4E3FD19D181", "hex");
+    await writeFile(avxLaneFixture, avxLaneBytes);
+    await selectFile("#file", avxLaneFixture);
+    await poll("the AVX lane-control fixture", async () =>
+        (await text("#filename")) === "x86-avx-lane-boundary.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW AVX lane controls in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["C4E36906", "#UD(vex.L)", "C4E3FD19D181", "vextractf128"].every((row) =>
+            viewport.includes(row));
+    });
+    await runNamed("navigate.goto", '{"offset":8}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000004");
+    assert.deepEqual(await readFile(avxLaneFixture), avxLaneBytes);
+    console.log("PASS: Chromium matched HIEW AVX lane-control boundaries and aligned references.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);

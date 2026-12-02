@@ -279,6 +279,29 @@ In the 16-bit view, MOVBE defaults to a 32-bit register and switches to a 16-bit
 register with an operand-size prefix. These display rules preserve the
 architectural operand and address information in the portable decoder.
 
+### AVX lane controls and test instructions
+
+The [lane-control corpus](../tests/fixtures/x86-avx-lanes-hiew-8.63.tsv)
+covers vector permutations, lane insertion and extraction, shuffles, blends,
+rounding, dot products, tests, duplicate moves, and upper-register clearing.
+It contains 159 generated sequences across the original's 16-, 32-, and
+64-bit views. All 477 paired Windows rows match the displayed opcode bytes,
+instruction text, and foreground and background colors on nonblank cells
+in a 100×120 console.
+
+In 32- and 64-bit Decode, HIEW checks the mandatory VEX prefix for the
+sampled `VPERMILPS/PD`, `VPERM2F128`, `VINSERTF128`, `VEXTRACTF128`,
+`VTESTPS/PD`, and `VPTEST` forms. The invalid prefix and the observed
+`vex.W` and `vex.L` diagnostics consume through the opcode. Decode and
+aligned F6 both resume at the following byte. When both W and L are wrong
+for a tested insertion or two-lane permutation, the diagnostic reports W.
+
+The observed `VEXTRACTF128` form ignores the W bit in the HIEW profile.
+The original encoding, immediate and displacement widths, and RIP-relative
+address stay intact. Portable Decode still applies the architectural W=0
+constraint.
+[Intel VEXTRACTF128 encoding](https://cdrdv2-public.intel.com/929355/326018-093-sdm-vol-2c.pdf#page=174)
+
 ### FMA3 encodings
 
 The [FMA3 corpus](../tests/fixtures/x86-fma3-hiew-8.63.tsv) covers all 60

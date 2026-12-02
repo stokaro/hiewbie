@@ -171,13 +171,25 @@ pub(super) fn normalized_bytes<'a>(
     profile: InstructionProfile,
     scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
 ) -> (&'a [u8], bool) {
-    if !profile.hiew_x86 || !bytes.contains(&0xf0) {
+    if !profile.hiew_x86 || !bytes.iter().any(|byte| matches!(byte, 0xc4 | 0xf0)) {
         return (bytes, false);
     }
     let Some(start) = opcode_start(bytes, profile.mode) else {
         return (bytes, false);
     };
-    let prefixes = &bytes[..start];
+    let (prefixes, opcode) = bytes.split_at(start);
+    if profile.mode != DecodeMode::X86_16
+        && let [0xc4, map, flags, 0x19, ..] = opcode
+        && (profile.mode == DecodeMode::X86_64 || map & 0xc0 == 0xc0)
+        && map & 0x1f == 3
+        && flags & 0x87 == 0x85
+    {
+        // HIEW ignores VEX.W for this VEXTRACTF128 form. Clear it only
+        // in the decoder input and keep the original bytes and positions.
+        scratch[..bytes.len()].copy_from_slice(bytes);
+        scratch[start + 2] &= 0x7f;
+        return (&scratch[..bytes.len()], false);
+    }
     if !prefixes.contains(&0xf0) {
         return (bytes, false);
     }
@@ -372,6 +384,7 @@ fn vex_rejection(
     let operation = *opcode.get(header)?;
     let mandatory = flags & 3;
     let wide_vector = flags & 4 != 0;
+    let vex_w = flags & 0x80 != 0;
     // Preserve the validated 128-bit forms and opcode neighbors. The
     // unavailable forms below stop at the opcode, before the ModR/M byte.
     let reason = match (map, operation, mandatory) {
@@ -379,6 +392,11 @@ fn vex_rejection(
         (2, 0x18 | 0x19, 1) if matches!(opcode.get(header + 1), Some(0xc0..=0xff)) => {
             Some("#UD(mod)")
         }
+        (2, 0x0c..=0x0f | 0x17, 0 | 2 | 3) | (3, 0x04..=0x06 | 0x18 | 0x19, 0 | 2 | 3) => {
+            Some("#UD")
+        }
+        (2, 0x0c..=0x0f, 1) | (3, 0x04..=0x06 | 0x18, 1) if vex_w => Some("#UD(vex.W)"),
+        (3, 0x06 | 0x18 | 0x19, 1) if !wide_vector => Some("#UD(vex.L)"),
         // HIEW stops at the opcode for an invalid FMA3 prefix or neighboring selector.
         (2, 0x96..=0x9f | 0xa6..=0xaf | 0xb6..=0xbf, 0 | 2 | 3)
         | (2, 0x94 | 0x95 | 0xa4 | 0xa5 | 0xb4 | 0xb5, 1) => Some("#UD"),
