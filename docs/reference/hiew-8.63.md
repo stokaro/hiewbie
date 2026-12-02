@@ -1486,8 +1486,22 @@ transitions, NewExe's checked jump, original bytes and modification time,
 and terminal cleanup. A second Windows x64 comparison against `2f2d8b0`
 matched 13,920 panel cells in 12 states on synthetic LE and LX files with
 device flags and optional exports. F10 left the entire screen unchanged in
-both programs for all six inputs. These fixtures leave successful descriptor
-navigation unverified.
+both programs for all six inputs.
+
+Two independently assembled Open Watcom VxDs exposed export ordinal 1 at
+file offset `11B4h`. Hiewbie also found the control procedure's fixup from
+`11CCh` to `1A8h`. In registered HIEW, EntDDB left the summary unchanged on
+both linker-produced files at both sizes. F9 Export on the dynamic driver
+showed the nonresident name `PROBE_DDB`. Enter opened Decode at the
+descriptor. On the synthetic LE/LX images, the export list showed the
+resident name for ordinal 1 and a separate unnamed forwarded entry.
+
+F7 Import opens a centered cyan list above the summary. Down moves the
+selection and Enter or Escape restores the summary. Files with no module
+imports retain the summary after F7. The Windows comparison against
+`2b42481` matched all 9,984 glyph and color cells in 16 panel states across
+both sizes. Two native macOS ARM64 PTY cases checked module selection,
+return, raw record navigation, and unchanged file bytes and modification time.
 [Windows LE/LX observations](../evidence/hiew-8.63-windows-linear-headers.json).
 
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2

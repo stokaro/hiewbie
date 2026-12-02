@@ -525,5 +525,134 @@
     "panel_cells": 13920,
     "panel_differences": 0,
     "scope": "The synthetic fixtures establish the Flags labels and the absence of an EntDDB effect for these inputs. Successful descriptor navigation on a linker-produced driver remains unverified."
+  },
+  "linked_device_probe": {
+    "tool": "Open Watcom 2.0 beta Linux x86-64 build dated 2026-11-27",
+    "linker_reference": "https://open-watcom.github.io/open-watcom-1.9/lguide.html#WinVxD__The_Windows_Virtual_Device_Driver_File_Format",
+    "assembly": [
+      ".386p",
+      ".model flat",
+      ".code",
+      "probe_control:",
+      "    ret",
+      ".data",
+      "    db 12 dup (0A5h)",
+      "public probe_ddb",
+      "probe_ddb:",
+      "    dd 0",
+      "    dw 0400h, 1234h",
+      "    db 1, 2",
+      "    dw 0",
+      "    db \"VXDPROBE\"",
+      "    dd 0",
+      "    dd offset probe_control",
+      "    dd 9 dup (0)",
+      "    dd 80",
+      "    dd 3 dup (0)",
+      "end"
+    ],
+    "commands": [
+      "wasm -q -fo=probe.obj probe.asm",
+      "wlink format windows vxd option nodefaultlibs,map=legacy.map export PROBE_DDB.1=probe_ddb resident file probe.obj name legacy.386",
+      "wlink format windows vxd dynamic option nodefaultlibs,map=dynamic.map export PROBE_DDB.1=probe_ddb resident file probe.obj name dynamic.vxd",
+      "wdump -f legacy.386",
+      "wdump -f dynamic.vxd"
+    ],
+    "tool_note": "The linker ignored the RESIDENT export attribute for both outputs. The fixtures were only inspected as data.",
+    "cases": [
+      {
+        "fixture": "legacy.386",
+        "flags": "00008020",
+        "descriptor_ordinal": 1,
+        "descriptor_file_offset": "000011B4"
+      },
+      {
+        "fixture": "dynamic.vxd",
+        "flags": "00038000",
+        "descriptor_ordinal": 1,
+        "descriptor_file_offset": "000011B4"
+      }
+    ],
+    "independent_entry_and_fixup": {
+      "descriptor_bundle": "type 3, object 2, offset 0xC",
+      "descriptor_entry_record": "FO 0x18C, 5 bytes",
+      "control_procedure_fixup_record": "FO 0x19E, 7 bytes",
+      "control_procedure_fixup_source": "FO 0x11CC, 4 bytes, page-relative offset 36",
+      "control_procedure_target": "FO 0x1A8, object 1:0"
+    },
+    "reference": "Registered HIEW 8.63 at 80×25 and 100×35. F10 EntDDB in the F8 summary left all glyph and color cells unchanged for both drivers at both sizes.",
+    "export_reference": "F9 Export on dynamic.vxd showed nonresident ordinal 1, claimed file offset 0x11B4 and name PROBE_DDB. Enter opened Decode at linear address 0x1100C, which maps to the checked file offset.",
+    "candidate": "The native hiewbie CLI exposed the same exported target and distinct control-procedure fixup source and target. The original F9 Export list is recorded for follow-up."
+  },
+  "import_module_comparison": {
+    "commit": "2b42481e8f490270b1a91305a331cb1be03c11d5",
+    "candidate": "Windows x64 MSVC candidate through the same ConPTY harness as registered HIEW 8.63",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "fixtures": "Use with_tables(false) and with_tables(true). For the two-module variants insert the counted name KBD after DOS1, move the import-procedure table offset and fixup-section end forward by four bytes, and set the module count to two. The empty-import case uses the independently linked dynamic VxD.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F7",
+      "Down",
+      "Enter"
+    ],
+    "closed_frame": "Enter restored each implementation’s own summary frame. The empty-import F7 cases did not change either screen.",
+    "compared_frames": 16,
+    "panel_cells": 9984,
+    "panel_glyph_differences": 0,
+    "panel_color_differences": 0,
+    "outer_regions": [
+      [
+        28,
+        2,
+        24,
+        21
+      ],
+      [
+        38,
+        2,
+        24,
+        31
+      ]
+    ],
+    "scope": "The comparison covers panel bounds, border, padding, module names and selection colors. R is a hiewbie shortcut for the checked raw name record. The function-key bar, viewport and hardware font are outside the match count."
+  },
+  "export_reference": {
+    "fixtures": "with_tables(false) and with_tables(true) plus the linked dynamic VxD",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "observations": "F9 opened the cyan export list with sorting and filter labels. LE and LX both listed the resident name Run as ordinal 1, choosing the resident name where ordinal 1 also had a nonresident name. The unnamed forwarder appeared as ordinal 3. Its numeric display is not a checked file offset.",
+    "frames": [
+      [
+        6,
+        3,
+        68,
+        19
+      ],
+      [
+        6,
+        3,
+        88,
+        29
+      ]
+    ],
+    "scope": "Reference-only observation. The candidate must preserve unresolved forwards and exact source records."
   }
 }
