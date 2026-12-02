@@ -289,6 +289,15 @@ and RIP-relative memory operands. LLVM MC 23.1.6 assembled the sources for
 each sequence to 16 bytes with NOPs. The 358 sequences were inspected in
 16-, 32-, and 64-bit views of registered HIEW 8.63 at 100×120.
 
+The paired run in a Windows Server Core 2022 x64 console matched all 1,074
+recorded Decode rows. The comparison covered displayed opcode bytes, mnemonic
+and operand cells, and foreground and background colors on nonblank cells.
+The x64 MSVC candidate used Rust 1.90.0 and the production source recorded in
+`e0db97297b04db4b655a070ee2eb93cd11b72271`. An earlier build differed on 36 of
+the 804 rows compared before expanding the mandatory-prefix controls.
+The shared corpus test also passed on Windows x64, macOS ARM64, and WASM
+under Node.
+
 For each of the 30 FMA3 opcodes, a non-`66` VEX mandatory-prefix field
 shows `#UD` through the opcode in the 32-bit and 64-bit views. The six
 neighboring selectors at `94h`/`95h`, `A4h`/`A5h`, and `B4h`/`B5h`
