@@ -154,6 +154,22 @@ fn decode_arm_inner(
         return instruction(bytes, address, text, status, None);
     }
     let thumb = mode == DecodeMode::Thumb;
+    // The IT condition and mask are checked even at a detached byte offset.
+    if thumb
+        && let [it, 0xbf, ..] = input
+        && it & 0x0f != 0
+    {
+        let condition = it >> 4;
+        if condition == 15 || (condition == 14 && (it & 0x0f).count_ones() != 1) {
+            return instruction(
+                &bytes[..2],
+                address,
+                "invalid Thumb IT condition or mask".to_owned(),
+                DecodeStatus::InvalidEncoding,
+                None,
+            );
+        }
+    }
     // Thumb-2 reserves whole 32-bit slots even when the backend cannot decode
     // them. Thumb-1 has different rules for these first halfwords.
     let thumb2_prefix = thumb
@@ -521,13 +537,8 @@ fn apply_thumb_it(
 
     let active = state.filter(|state| state.active());
     if decoded.opcode == Opcode::IT {
-        let first = first_byte >> 4;
-        let mask = first_byte & 0x0f;
         if active.is_some() {
             return Err("nested Thumb IT instruction");
-        }
-        if mask == 0 || first == 0x0f || (first == 0x0e && mask.count_ones() != 1) {
-            return Err("invalid Thumb IT condition or mask");
         }
         *state = Some(ThumbItState(first_byte));
         return Ok(());

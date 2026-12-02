@@ -1628,6 +1628,8 @@ including mixed 16- and 32-bit instructions. After a jump, it can recover the
 context from a known instruction start up to 18 contiguous bytes earlier. If
 the context cannot be recovered, the first decoded row is marked `IT?`.
 The headless report spells out `Thumb IT context unknown`.
+Invalid IT conditions and masks are reported with both stored bytes, including
+after a manual resynchronization without known block context.
 A PC-writing instruction in a nonfinal slot is rejected. `CPS` and `SETEND`
 are rejected in any slot. A stack, register, or indexed table branch without a
 proven destination reports that runtime state is required.

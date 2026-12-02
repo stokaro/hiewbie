@@ -750,6 +750,90 @@ fn thumb_branches_apply_pc_bias_to_signed_and_unsigned_offsets() {
 }
 
 #[test]
+fn thumb_it_condition_and_mask_are_validated_with_or_without_context() {
+    // Arm DDI 0406C.d, IT T1 and ITSTATE. Check both byte orders and both
+    // entry points. The slot conditions below come from the original mask.
+    let conditions = [
+        "eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "",
+    ];
+    let address = VirtualAddress::new(0x1000);
+    for (endian, add) in [(Endian::Little, [0x40, 0x1c]), (Endian::Big, [0x1c, 0x40])] {
+        for condition in 0_u8..=15 {
+            for mask in 1_u8..=15 {
+                let word = 0xbf00 | u16::from(condition << 4 | mask);
+                let bytes = match endian {
+                    Endian::Little => word.to_le_bytes(),
+                    Endian::Big => word.to_be_bytes(),
+                };
+                let expected_status =
+                    if condition == 15 || (condition == 14 && mask.count_ones() != 1) {
+                        DecodeStatus::InvalidEncoding
+                    } else {
+                        DecodeStatus::Decoded
+                    };
+                for revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+                    let expected_status = if expected_status == DecodeStatus::Decoded
+                        && revision == Some(ArmRevision::V6)
+                    {
+                        DecodeStatus::Unsupported
+                    } else {
+                        expected_status
+                    };
+                    let profile = InstructionProfile {
+                        mode: DecodeMode::Thumb,
+                        arm_revision: revision,
+                        hiew_x86: false,
+                    };
+                    let mut state = Some(ThumbItState::default());
+                    let stateful =
+                        decode_thumb_with_it(&bytes, address, endian, revision, &mut state);
+                    let standalone = decode_in_profile(&bytes, address, profile, endian).unwrap();
+                    for row in [standalone, stateful] {
+                        assert_eq!(
+                            row.status, expected_status,
+                            "{word:04X} {endian:?} {revision:?}"
+                        );
+                        assert_eq!(row.bytes(), bytes, "{word:04X}");
+                        assert_eq!(row.direct_branch, None);
+                        assert_eq!(row.address_operand, None);
+                        if expected_status == DecodeStatus::InvalidEncoding {
+                            assert_eq!(row.text, "invalid Thumb IT condition or mask");
+                        }
+                    }
+                    if expected_status != DecodeStatus::Decoded {
+                        assert_eq!(state, None);
+                        continue;
+                    }
+                    let count = 4 - mask.trailing_zeros();
+                    for slot in 0..count {
+                        let index = if slot == 0 {
+                            condition
+                        } else {
+                            (condition & !1) | ((mask >> (4 - slot)) & 1)
+                        };
+                        let row = decode_thumb_with_it(
+                            &add,
+                            VirtualAddress::new(address.get() + 2 + 2 * u64::from(slot)),
+                            endian,
+                            revision,
+                            &mut state,
+                        );
+                        let mnemonic = row.text.split_whitespace().next().unwrap();
+                        assert_eq!(
+                            mnemonic,
+                            format!("add{}", conditions[usize::from(index)]),
+                            "{word:04X} slot {slot}"
+                        );
+                        assert_eq!(row.bytes(), add);
+                    }
+                    assert_eq!(state, Some(ThumbItState::default()), "{word:04X}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn thumb_blx_aligns_pc_before_exchanging_mode() {
     branch(
         &[0, 0xf0, 0, 0xe8],

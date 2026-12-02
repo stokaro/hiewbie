@@ -289,6 +289,41 @@ fn cli_reports_the_active_arm_revision_and_preserves_rejected_opcode_bytes() {
 }
 
 #[test]
+fn cli_thumb_resynchronization_validates_it_even_with_unknown_context() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("thumb-it.bin");
+    for (order, opcodes, invalid) in [
+        ("little", [0xe3, 0xbf, 0x40, 0x1c], "E3BF"),
+        ("big", [0xbf, 0xe3, 0x1c, 0x40], "BFE3"),
+    ] {
+        for offset in 0..=1 {
+            let mut original = vec![0; offset];
+            original.extend_from_slice(&opcodes);
+            fs::write(&path, &original).unwrap();
+            let report = text(&invoke(
+                &path,
+                &[
+                    "--disassemble",
+                    "--arch=thumb",
+                    "--arm-revision=armv6t2",
+                    "--endian",
+                    order,
+                    "--offset",
+                    &offset.to_string(),
+                ],
+            ));
+            assert!(
+                report.contains(&format!("{invalid}  invalid Thumb IT condition or mask")),
+                "{report}"
+            );
+            assert!(report.contains("adds r0, r0, 0x1"), "{report}");
+            assert!(report.contains("Thumb IT context unknown"), "{report}");
+            assert_eq!(fs::read(&path).unwrap(), original);
+        }
+    }
+}
+
+#[test]
 fn malformed_metadata_fails_clearly_while_raw_dump_and_manual_decode_remain_available() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("malformed.exe");

@@ -796,6 +796,32 @@ try {
     assert.deepEqual(await readFile(thumbPcFixture), thumbPcBytes);
     console.log("PASS: Chromium enforced Thumb IT branch restrictions and kept a table branch unresolved.");
 
+    for (const [order, encoded, stored] of [
+        ["little", "00E3BF401C", "E3BF"],
+        ["big", "00BFE31C40", "BFE3"],
+    ]) {
+        const name = `thumb-invalid-it-${order}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.from(encoded, "hex");
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the ${order}-endian IT fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await mode("Decode");
+        await runNamed("navigate.goto", '{"offset":1}');
+        await runNamed("analysis.resynchronize");
+        await waitPosition("0000000000000001");
+        await poll("invalid IT at an odd offset", async () => {
+            const viewport = await text("#viewport");
+            return [stored, "invalid Thumb IT condition or mask", "IT? adds r0"]
+                .every((part) => viewport.includes(part));
+        });
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium rejected invalid Thumb IT masks after resynchronization in both byte orders.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);
