@@ -48,19 +48,20 @@ pub(super) fn render_summary(
         ),
     ];
     let stub = image.dos_stub.is_some();
+    let show_new_exe_offset = stub && image.ne.is_some();
     let diagnostics = if stub || image.notes.is_empty() { 0 } else { 4 };
     let title = Line::from(format!(" at {:08X} ", image.slice.offset.get())).centered();
     let content = dialog_surface_with_dimmed_shadow(
         frame,
         area,
         WIDTH,
-        HEIGHT + diagnostics + u16::from(stub),
+        HEIGHT + diagnostics + u16::from(show_new_exe_offset),
         title,
         PANEL,
     );
     let new_header = dos
         .newer_header
-        .filter(|_| stub)
+        .filter(|_| show_new_exe_offset)
         .map(|offset| ("NewExe offset", format!("{:08X}", offset.get())));
     let lines: Vec<_> = fields
         .into_iter()

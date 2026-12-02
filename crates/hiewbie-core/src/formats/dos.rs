@@ -163,9 +163,11 @@ pub(super) fn parse<S: ByteSource>(
     if let Some((offset, width, parsed)) = interpreted {
         return match parsed {
             Ok(mut result) => {
-                // The old DOS header is inspectable without changing the active NE mapping.
-                if result.ne.is_some()
-                    && let Ok(layout) = layout
+                // Preserve the DOS stub separately from the active executable mapping.
+                if matches!(
+                    new_header,
+                    NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_)
+                ) && let Ok(layout) = layout
                 {
                     result.dos_stub = Some(DosHeader {
                         newer_header: Some(reader.range(offset, width)?.offset),

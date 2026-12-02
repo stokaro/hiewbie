@@ -431,11 +431,17 @@ decoded-byte budget. Cycles, overlapping links, unsupported source types, and ex
 budgets leave the underlying bytes and other format metadata available.
 Inspection never applies a fixup or resolves an external through the loader.
 
-F8 opens the two-column summary. F6 opens the object table with page indices,
-sizes, bases, and flags. Enter follows the selected object's checked stored
-page. Esc returns to the summary. The [paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
-records the summary and object frames at 80×25 and 100×35. Use F8 then T or `--structures` for all
-records. The preferred linear
+F8 opens the two-column summary. F2 Flags reads the CPU and target OS,
+byte and word order, format level, version, checksums, and module flags.
+Enter or Esc returns to the summary. F6 opens the object table with page
+indices, sizes, bases, and flags. Enter follows the selected object's
+checked stored page. Esc returns to the summary. F8 OldHdr opens the
+validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
+to the document. Image, Entry, and NewExe in the DOS panel follow checked
+file bytes without replacing the active LE/LX mapping. The
+[paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
+records the header panels at 80×25 and 100×35. Use F8 then T or
+`--structures` for all records. The preferred linear
 addresses work with dotted Goto. `--headers` shows the exact header fields
 and `--disassemble --entry` follows a checked file-backed entry. For an LX
 page, **D** opens read-only EXEPACK:1 or EXEPACK:2 output. The view separates
@@ -473,8 +479,9 @@ time and restored the terminal. The native CLI regression edits one byte
 in the packed stream, saves, and confirms that reopening changes the
 decoded target from `14h` to `15h` while preserving all other file bytes.
 
-LE packed variants retain their page-table records. The Flags, OldHdr, and
-EntDDB surfaces remain open under
+LE packed variants retain their page-table records. EntDDB leaves ordinary
+modules in the summary. Device-descriptor navigation and LE packed variants
+remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).

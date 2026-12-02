@@ -10,7 +10,7 @@ use ratatui::widgets::Paragraph;
 
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
-    render_header_columns,
+    render_header_columns, render_header_columns_with_widths,
 };
 
 const WIDTH: u16 = 76;
@@ -49,27 +49,12 @@ pub(super) fn render(
     cursor: FileOffset,
 ) {
     let body = dialog_surface_with_dimmed_shadow(frame, area, WIDTH, HEIGHT, "", PANEL);
-    let fields = |name| {
-        let prefix = match image.format {
-            BinaryFormat::Le => "LE.",
-            _ => "LX.",
-        };
-        image
-            .fields
-            .iter()
-            .find(|field| field.name.strip_prefix(prefix) == Some(name))
-            .map_or(0, |field| field.value)
-    };
-    let header = signature_offset(image).map_or(0, FileOffset::get);
+    let fields = |name| field(image, name);
     let hex = |name| format!("{:08X}", fields(name));
     let decimal = |name| fields(name).to_string();
     let pair =
         |left, right, separator| format!("{:08X}{separator}{:08X}", fields(left), fields(right));
-    let table = |name| {
-        let relative = fields(name);
-        let absolute = if relative == 0 { 0 } else { header + relative };
-        format!("{relative:08X}/{absolute:08X}")
-    };
+    let table = |name| table_offset(image, name);
     let extent = if image.format == BinaryFormat::Le {
         ("Bytes on last page", hex("LastPageSize"))
     } else {
@@ -145,6 +130,129 @@ pub(super) fn render(
     if let Some(selected) = selected {
         render_objects(frame, area, body, image, selected, cursor);
     }
+}
+
+fn field(image: &Executable, name: &str) -> u64 {
+    let prefix = match image.format {
+        BinaryFormat::Le => "LE.",
+        _ => "LX.",
+    };
+    image
+        .fields
+        .iter()
+        .find(|field| field.name.strip_prefix(prefix) == Some(name))
+        .map_or(0, |field| field.value)
+}
+
+fn table_offset(image: &Executable, name: &str) -> String {
+    let relative = field(image, name);
+    let header = signature_offset(image).map_or(0, FileOffset::get);
+    let absolute = if relative == 0 { 0 } else { header + relative };
+    format!("{relative:08X}/{absolute:08X}")
+}
+
+pub(super) fn is_virtual_device(image: &Executable) -> bool {
+    module_type(field(image, "Flags")) == 5
+}
+
+fn module_type(flags: u64) -> u64 {
+    (flags >> 15) & 7
+}
+
+pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
+    let body = dialog_surface_with_dimmed_shadow(frame, area, 68, 18, "", PANEL);
+    let cpu = field(image, "CPU");
+    let os = field(image, "TargetOS");
+    let cpu_label = format!("CPU type({cpu:04X})");
+    let os_label = format!("OS type({os:04X})");
+    let cpu_name = match cpu {
+        1 => "80286".into(),
+        2 => "80386".into(),
+        3 => "80486".into(),
+        _ => format!("({cpu})"),
+    };
+    let os_name = match os {
+        1 => "OS/2".into(),
+        2 => "Windows".into(),
+        3 => "MS-DOS 4.x".into(),
+        4 => "Windows386".into(),
+        _ => format!("({os})"),
+    };
+    let ordering = |name| match field(image, name) {
+        0 => "Little endian".into(),
+        1 => "Big endian".into(),
+        value => format!("({value})"),
+    };
+    let hex = |name| format!("{:08X}", field(image, name));
+    let columns = [
+        [(&*cpu_label, cpu_name), (&*os_label, os_name)],
+        [
+            ("Byte ordering", ordering("ByteOrder")),
+            ("Format level", hex("Level")),
+        ],
+        [
+            ("Word ordering", ordering("WordOrder")),
+            ("Module version", hex("Version")),
+        ],
+        [
+            ("PerPageSum", table_offset(image, "PageChecksums")),
+            ("NonRes checksum", hex("NonresidentNameChecksum")),
+        ],
+        [
+            ("Fixup checksum", hex("FixupChecksum")),
+            ("Loader checksum", hex("LoaderChecksum")),
+        ],
+        [("Module flags", hex("Flags")), ("", String::new())],
+    ];
+    let column_rows = if body.width >= 62 { 6 } else { 12 };
+    let column_area = Rect::new(body.x, body.y, body.width, body.height.min(column_rows));
+    render_header_columns_with_widths(frame, column_area, columns, 30, 27);
+
+    let flags = field(image, "Flags");
+    let bit = |index: u8| (flags >> index) & 1 == 1;
+    let yes_no = |value| if value { "Yes" } else { "No" };
+    let application = (flags >> 8) & 3;
+    let application_label = format!("{:<21}({application})", "Application type");
+    let application_name = match application {
+        1 => "Full screen",
+        2 => "Compatible with P.M. API",
+        3 => "Uses P.M. API",
+        _ => "(0)",
+    };
+    let module = module_type(flags);
+    let module_label = format!("{:<21}({module})", "Module type");
+    let module_name = match module {
+        0 => "EXE".into(),
+        1 => "DLL".into(),
+        4 => "Phys.dev.driver".into(),
+        5 => "Virt.dev.driver".into(),
+        6 => "Pr.phys.dev.driver".into(),
+        _ => format!("({module})"),
+    };
+    // These display flags describe whether the fixups remain to be applied.
+    let rows = [
+        ("2", "Per-process library init", yes_no(bit(2))),
+        ("3", "System DLL", yes_no(bit(3))),
+        ("4", "Internal fixups", yes_no(!bit(4))),
+        ("5", "External fixups", yes_no(!bit(5))),
+        ("8-9", &application_label, application_name),
+        ("13", "Error in module", yes_no(bit(13))),
+        ("15-17", &module_label, &module_name),
+        ("30", "Per-process library term", yes_no(bit(30))),
+    ];
+    let lines: Vec<_> = rows
+        .into_iter()
+        .map(|(bits, label, value)| Line::raw(format!(" {bits:>5}: {label:<24}: {value}")))
+        .collect();
+    frame.render_widget(
+        Paragraph::new(lines).style(PANEL),
+        Rect::new(
+            body.x,
+            column_area.bottom(),
+            body.width,
+            body.height.saturating_sub(column_area.height),
+        ),
+    );
 }
 
 fn render_objects(

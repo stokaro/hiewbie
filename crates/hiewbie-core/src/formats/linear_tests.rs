@@ -19,6 +19,26 @@ fn va(value: u64) -> VirtualAddress {
 }
 
 #[test]
+fn invalid_dos_stub_does_not_hide_valid_linear_image() {
+    for lx in [false, true] {
+        let mut bytes = fixture::sample(lx);
+        fixture::word(&mut bytes, 2, 0xffff);
+        let image = inspect_fixture(bytes);
+        assert!(image.dos.is_none());
+        assert!(image.dos_stub.is_none());
+        assert_eq!(
+            image.format,
+            if lx {
+                BinaryFormat::Lx
+            } else {
+                BinaryFormat::Le
+            }
+        );
+        assert_eq!(image.va_to_file(va(0x10010)), Ok(offset(fixture::ENTRY)));
+    }
+}
+
+#[test]
 fn mz_chains_to_le_and_lx_and_loads_only_the_checked_pages() {
     for (lx, format, stride) in [(false, BinaryFormat::Le, 4), (true, BinaryFormat::Lx, 8)] {
         let bytes = fixture::sample(lx);
@@ -27,6 +47,14 @@ fn mz_chains_to_le_and_lx_and_loads_only_the_checked_pages() {
         let image = editor.executable().unwrap();
         assert_eq!(image.format, format);
         assert!(image.dos.is_none());
+        let stub = image.dos_stub.unwrap();
+        assert_eq!(stub.load.offset, offset(0x40));
+        assert_eq!(stub.load.len, fixture::HEADER as u64 - 0x40);
+        assert_eq!(stub.entry_file_offset(), Some(offset(0x40)));
+        assert_eq!(stub.newer_header, Some(offset(fixture::HEADER)));
+        assert!(image.fields.iter().any(|field| {
+            field.name == "DOS.e_ip" && field.range.offset == offset(0x14) && field.range.len == 2
+        }));
         assert_eq!(image.entry, Some(va(0x10010)));
         assert_eq!(image.va_to_file(va(0x10010)), Ok(offset(fixture::ENTRY)));
         assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));

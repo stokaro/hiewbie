@@ -48,10 +48,11 @@ pub(super) enum AnalysisPage {
     NeSegments,
     NeFlags,
     NeModules,
-    NeOldHeader,
+    DosStubHeader,
     NeExports,
     NetwareFlags,
     NetwareLibraries,
+    LinearFlags,
     LinearObjects,
     LinearImports,
     LinearExports,
@@ -126,6 +127,7 @@ enum AnalysisAction {
     SortNeExports(ne_export::Sort),
     FilterNeExports,
     Follow(Command, &'static str),
+    NoOp,
     Unavailable,
 }
 
@@ -225,8 +227,12 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
             .documented("Inspect the segment table"),
         Binding::new(7, "ModRef", AnalysisAction::Page(AnalysisPage::NeModules))
             .documented("List imported modules in reference-table order"),
-        Binding::new(8, "OldHdr", AnalysisAction::Page(AnalysisPage::NeOldHeader))
-            .documented("Inspect the original DOS header and its load ranges"),
+        Binding::new(
+            8,
+            "OldHdr",
+            AnalysisAction::Page(AnalysisPage::DosStubHeader),
+        )
+        .documented("Inspect the original DOS header and its load ranges"),
         Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::NeExports))
             .documented("Browse named NE exports"),
         unavailable(10, "SelfLd", "NE self-loader interpretation is unavailable"),
@@ -373,7 +379,7 @@ fn dos_bindings(dos: DosHeader, image: FileOffset, stub: bool) -> [Binding<Analy
         ),
         if stub {
             Binding::new(8, "NewHdr", AnalysisAction::Page(AnalysisPage::Overview))
-                .documented("Return to the NE header")
+                .documented("Return to the newer executable header")
         } else {
             unavailable(8, "NewHdr", "Nested DOS header browsing is unavailable")
         },
@@ -392,10 +398,10 @@ fn dos_bindings(dos: DosHeader, image: FileOffset, stub: bool) -> [Binding<Analy
 
 fn linear_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] {
     use AnalysisAction::Page;
-    use AnalysisPage::{LinearExports, LinearImports, LinearObjects};
+    use AnalysisPage::{DosStubHeader, LinearExports, LinearFlags, LinearImports, LinearObjects};
     [
         ANALYSIS_HELP,
-        unavailable(2, "Flags", "The linear module flags dialog is unavailable"),
+        Binding::new(2, "Flags", Page(LinearFlags)).documented("Inspect linear module flags"),
         unavailable(3, "Edit", "Structured linear header editing is unavailable"),
         header_jump(
             4,
@@ -408,14 +414,19 @@ fn linear_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] 
         ENTRY,
         Binding::new(6, "ObjTbl", Page(LinearObjects)).documented("Inspect checked objects"),
         Binding::new(7, "Import", Page(LinearImports)).documented("Inspect import records"),
-        unavailable(
-            8,
-            "OldHdr",
-            "The DOS stub summary is unavailable from this panel",
-        ),
+        Binding::new(8, "OldHdr", Page(DosStubHeader))
+            .documented("Inspect the checked DOS stub header")
+            .disabled_if(
+                image.dos_stub.is_none(),
+                "No valid DOS stub header is available",
+            ),
         Binding::new(9, "Export", Page(LinearExports))
             .documented("Inspect names and entry records"),
-        unavailable(10, "EntDDB", "The device descriptor entry is unavailable"),
+        if linear_header::is_virtual_device(image) {
+            unavailable(10, "EntDDB", "The device descriptor entry is unavailable")
+        } else {
+            Binding::new(10, "EntDDB", AnalysisAction::NoOp)
+        },
     ]
 }
 
@@ -522,7 +533,8 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Overview
             | AnalysisPage::Profiles
             | AnalysisPage::NeFlags
-            | AnalysisPage::NeOldHeader
+            | AnalysisPage::LinearFlags
+            | AnalysisPage::DosStubHeader
             | AnalysisPage::NeExports
             | AnalysisPage::NetwareFlags => 0,
             AnalysisPage::NeModules => executable.ne_modules().len(),
@@ -635,6 +647,15 @@ impl<S: ByteSource> Ui<S> {
                 _ => None,
             };
         }
+        if page == AnalysisPage::DosStubHeader {
+            return image.dos_stub.map(|dos| {
+                use_bindings(
+                    &dos_bindings(dos, image.slice.offset, true),
+                    Bar::TwelveSlots,
+                    HelpTopic::DosHeader,
+                )
+            });
+        }
         if linear_header::is_linear(image) {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
@@ -642,6 +663,9 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::LinearHeader,
                 )),
+                AnalysisPage::LinearFlags => {
+                    Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::LinearHeader))
+                }
                 AnalysisPage::LinearObjects => Some(use_bindings(
                     LINEAR_OBJECT_BINDINGS,
                     Bar::TwelveSlots,
@@ -670,13 +694,6 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::NeFlags | AnalysisPage::NeModules => {
                     Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::NeHeader))
                 }
-                AnalysisPage::NeOldHeader => image.dos_stub.map(|dos| {
-                    use_bindings(
-                        &dos_bindings(dos, image.slice.offset, true),
-                        Bar::TwelveSlots,
-                        HelpTopic::DosHeader,
-                    )
-                }),
                 _ => None,
             };
         }
@@ -798,7 +815,7 @@ impl<S: ByteSource> Ui<S> {
                 if empty_name_list {
                     return false;
                 }
-                if page == AnalysisPage::NeOldHeader
+                if page == AnalysisPage::DosStubHeader
                     && self
                         .editor
                         .executable()
@@ -861,7 +878,7 @@ impl<S: ByteSource> Ui<S> {
                 return self.analysis_dispatch(command, notice);
             }
 
-            AnalysisAction::Unavailable => {}
+            AnalysisAction::NoOp | AnalysisAction::Unavailable => {}
         }
         false
     }
@@ -917,7 +934,8 @@ impl<S: ByteSource> Ui<S> {
                 || (is_linear
                     && matches!(
                         dialog.page,
-                        AnalysisPage::LinearObjects
+                        AnalysisPage::LinearFlags
+                            | AnalysisPage::LinearObjects
                             | AnalysisPage::LinearImports
                             | AnalysisPage::LinearExports
                     ))
@@ -969,7 +987,7 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(Dialog::Analysis(dialog));
             } else if matches!(
                 dialog.page,
-                AnalysisPage::Overview | AnalysisPage::NeOldHeader
+                AnalysisPage::Overview | AnalysisPage::DosStubHeader
             ) && self.editor.mode() == ViewMode::Hex
                 && self.editor.executable().is_some_and(|image| {
                     image.dos.is_some()
@@ -1002,13 +1020,14 @@ impl<S: ByteSource> Ui<S> {
         if matches!(
             page,
             AnalysisPage::NeFlags
+                | AnalysisPage::LinearFlags
                 | AnalysisPage::NeModules
-                | AnalysisPage::NeOldHeader
+                | AnalysisPage::DosStubHeader
                 | AnalysisPage::NetwareFlags
                 | AnalysisPage::NetwareLibraries
         ) && !browse_modules
         {
-            if page != AnalysisPage::NeOldHeader
+            if page != AnalysisPage::DosStubHeader
                 && key.code == KeyCode::Enter
                 && key.modifiers.is_empty()
             {
@@ -1388,7 +1407,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(
             dialog.page,
-            AnalysisPage::Overview | AnalysisPage::LinearObjects
+            AnalysisPage::Overview | AnalysisPage::LinearFlags | AnalysisPage::LinearObjects
         ) && let Some(image) = self
             .editor
             .executable()
@@ -1396,6 +1415,9 @@ impl<S: ByteSource> Ui<S> {
         {
             let selected = (dialog.page == AnalysisPage::LinearObjects).then_some(dialog.selected);
             linear_header::render(frame, area, image, selected, self.editor.cursor());
+            if dialog.page == AnalysisPage::LinearFlags {
+                linear_header::render_flags(frame, area, image);
+            }
             return;
         }
         if dialog.page == AnalysisPage::NeExports {
@@ -1440,7 +1462,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(image) = self.editor.executable() {
             let dos = match dialog.page {
                 AnalysisPage::Overview => image.dos,
-                AnalysisPage::NeOldHeader => image.dos_stub,
+                AnalysisPage::DosStubHeader => image.dos_stub,
                 _ => None,
             };
             if let Some(dos) = dos {
@@ -1488,10 +1510,11 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeSegments
             | AnalysisPage::NeFlags
             | AnalysisPage::NeModules
-            | AnalysisPage::NeOldHeader
+            | AnalysisPage::DosStubHeader
             | AnalysisPage::NeExports
             | AnalysisPage::NetwareFlags
             | AnalysisPage::NetwareLibraries
+            | AnalysisPage::LinearFlags
             | AnalysisPage::LinearObjects
             | AnalysisPage::LinearImports
             | AnalysisPage::LinearExports

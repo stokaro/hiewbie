@@ -1294,6 +1294,113 @@ fn linear_header_and_object_cells_match_registered_layout_at_both_widths() {
 }
 
 #[test]
+fn linear_flags_and_dos_stub_match_the_observed_panel_workflow() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        for lx in [false, true] {
+            let original = linear::sample(lx);
+            let mut ui = ui(&original);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            let y = (height - 18u16).div_ceil(2) + 1;
+            let format = ui.editor.executable().unwrap().format;
+            key(&mut ui, KeyCode::F(8));
+            let summary = screen(&mut ui, width, height);
+            let summary_status = ui.message.clone();
+            key(&mut ui, KeyCode::F(10));
+            assert_eq!(screen(&mut ui, width, height), summary);
+            assert_eq!(ui.message, summary_status);
+
+            key(&mut ui, KeyCode::F(2));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let x = (width - 68) / 2 + 2;
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(x, y)].symbol(), "╔");
+            assert_eq!(cells[(x, y)].bg, Color::Gray);
+            assert_eq!(cells[(x + 63, y + 15)].symbol(), "╝");
+            let flags = screen(&mut ui, width, height);
+            assert!(flags.contains("CPU type(0002)           80386 │"));
+            assert!(flags.contains(if lx {
+                "OS type(0001)          OS/2"
+            } else {
+                "OS type(0004)    Windows386"
+            }));
+            assert!(flags.contains("Internal fixups         : Yes"));
+            assert!(flags.contains("External fixups         : Yes"));
+            assert!(!flags.lines().last().unwrap().contains("Flags"));
+
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(screen(&mut ui, width, height), summary);
+            key(&mut ui, KeyCode::F(2));
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, width, height), summary);
+
+            key(&mut ui, KeyCode::F(8));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let x = (width - 48) / 2 + 2;
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(x, y)].symbol(), "╔");
+            assert_eq!(cells[(x + 43, y + 15)].symbol(), "╝");
+            let dos = screen(&mut ui, width, height);
+            assert!(dos.contains("Entry point                     00000040"));
+            assert!(!dos.contains("NewExe offset"));
+            assert!(!dos.contains("Object table count"));
+            assert!(dos.contains("8NewHdr"));
+            key(&mut ui, KeyCode::F(8));
+            assert_eq!(screen(&mut ui, width, height), summary);
+
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::Esc);
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+            for (slot, target) in [(4, 0x40), (5, 0x40), (6, linear::HEADER as u64)] {
+                key(&mut ui, KeyCode::F(8));
+                key(&mut ui, KeyCode::F(8));
+                key(&mut ui, KeyCode::F(slot));
+                assert!(ui.dialog.is_none());
+                assert_eq!(ui.editor.cursor(), FileOffset::new(target));
+                assert_eq!(ui.editor.executable().unwrap().format, format);
+            }
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn linear_flags_display_checked_numeric_fields_and_active_bits() {
+    let mut original = linear::sample(false);
+    for (at, value) in [
+        (0x0c, 0x17000329),
+        (0x10, 0x4000a33c),
+        (0x34, 0x1234),
+        (0x3c, 0x4321),
+        (0x7c, 0xc0),
+        (0x90, 0x2639),
+    ] {
+        linear::dword(&mut original, linear::HEADER + at, value);
+    }
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(2));
+    let flags = screen(&mut ui, 80, 25);
+    for row in [
+        "Module version     17000329",
+        "PerPageSum   000000C0/00000200",
+        "NonRes checksum    00002639",
+        "Fixup checksum        00001234 │ Loader checksum    00004321",
+        "2: Per-process library init: Yes",
+        "3: System DLL              : Yes",
+        "4: Internal fixups         : No",
+        "5: External fixups         : No",
+        "8-9: Application type     (3): Uses P.M. API",
+        "13: Error in module         : Yes",
+        "15-17: Module type          (1): DLL",
+        "30: Per-process library term: Yes",
+    ] {
+        assert!(flags.contains(row), "{row}\n{flags}");
+    }
+}
+
+#[test]
 fn linear_object_jump_retains_selection_when_target_is_unbacked_or_stale() {
     let original = linear::sample(true);
     let mut ui = ui(&original);

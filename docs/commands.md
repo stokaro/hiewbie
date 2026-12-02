@@ -1439,6 +1439,13 @@ expanded view shows the segment descriptor, packed payload, and decoded
 offsets. The CLI equivalent is `--ne-segment N --section-page P`, where
 `N` starts at one and `P` starts at zero.
 
+In an LE or LX header, F2 Flags shows module flags and numeric metadata.
+Enter or Esc returns to the linear header. F8 OldHdr opens a checked DOS
+stub, with the same file-position commands as the NE DOS panel. F8 NewHdr
+returns to LE or LX, and Esc closes the header. The active image retains its
+linear address mappings. In ordinary LE/LX modules, F10 EntDDB leaves the
+header open without moving the editor.
+
 In a NetWare header, F2 shows flags, F4 Unload, F5 Entry, and F6 Exit follow
 file-backed procedures, and F7 Librar browses the autoload library names.
 Esc or Enter returns from the library list without moving the editor.
