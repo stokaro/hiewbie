@@ -833,7 +833,7 @@ fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
                 "Other flags: 00"
             };
             assert!(flags.contains(other_flags), "{flags}");
-            assert!(!flags.contains("Gangload area"));
+            assert_eq!(flags.contains("Gangload area"), !compact);
             key(&mut ui, KeyCode::Esc);
             assert_eq!(screen(&mut ui, width, height), summary);
             key(&mut ui, KeyCode::F(7));

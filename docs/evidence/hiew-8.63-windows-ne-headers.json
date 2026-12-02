@@ -751,6 +751,22 @@
       "The ordinary 40h header displayed OS numeric zero. Both compact fixtures displayed 20h from the overlapping segment table.",
       "F5 reached NE.00010004 and SegTbl listed the first code range 200h through 220h for all three fixtures."
     ],
-    "scope": "Reference observations of generated compact layouts. Candidate parser support remains open."
+    "candidate_source": "c7beff74e4915595fa26357098f7b204c5528363",
+    "candidate": "x86_64-pc-windows-msvc in the same Windows console transport",
+    "candidate_fixture": "tests/fixtures/ne_images.rs with_link4(segment_offset, false), independently regenerated and compared byte for byte with the three reference inputs",
+    "paired_panels": {
+      "summary_frames": 3,
+      "flags_frames": 3,
+      "segment_table_frames": 3,
+      "compared_glyph_and_color_cells": 7458,
+      "matching_cells": 7354,
+      "compact_summary_differences_per_frame": 20,
+      "compact_flags_differences_per_frame": 32,
+      "full_header_panel_differences": 0,
+      "segment_table_differences": 0,
+      "entry_jumps_and_escape_returns": 3
+    },
+    "compact_header_difference": "Hiewbie displays Not recorded for the absent target OS, uses -- for the absent flag byte and resource count, and omits the corresponding flags offset and bit interpretation. HIEW uses the segment-table bytes at those header positions.",
+    "scope": "Matched panel interiors and checked navigation for these generated LINK 4 layouts at 100 by 35. Earlier header layouts and unmeasured variants remain open."
   }
 }

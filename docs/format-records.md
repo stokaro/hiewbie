@@ -409,6 +409,10 @@ The paired export replay matched 99,944 cells and 26 filter caret positions.
 The paired iterated-segment replay matched 17,680 segment-table cells and all
 eight measured raw Hex jumps at 80×25 and 100×35 on generated Win16 and OS/2
 fixtures. The read-only expanded view has separate hiewbie regression coverage.
+The LINK 4 replay matched 7,354 of 7,458 measured Windows panel cells and
+all three F5 entry jumps. The 104 differing cells mark missing fields in
+the two compact headers. The full-header panel interiors and all three
+segment lists matched.
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·

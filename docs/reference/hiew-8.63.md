@@ -1561,6 +1561,16 @@ the NE summary. F2 ReLoad, F5 Start, and F6 Exit follow the checked
 non-additive relocations. On the mixed fixture only Start is active.
 Hiewbie also exposes the exact pointer slots and checked zero-addend
 destinations through the shared structure list.
+
+On generated LINK 4 NE files with the segment table at relative `34h` or
+`36h`, HIEW displayed a target OS value of `20h` from the segment
+descriptor. At `40h` the recorded zero OS value appeared in hexadecimal
+and decimal. All three fixtures opened SegTbl and reached
+`NE.00010004` via F5 Entry. In the paired 100×35 comparison, all three
+segment lists and the full header's summary and flags panels matched.
+Hiewbie marks the unavailable OS, resource count, and extra flags fields
+in the compact layouts. The remaining panel differences follow from those
+fields.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
