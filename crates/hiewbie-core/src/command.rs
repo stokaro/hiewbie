@@ -1179,6 +1179,7 @@ impl<S: ByteSource> Editor<S> {
         self.check_reference_view(false, None)?;
         self.analysis.refresh_code(&mut self.document);
         let mut scan = self.prepare_reference_scan(false, None)?;
+        scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         match scope {
             ReferenceScope::Image => {}
             ReferenceScope::Selection => {
@@ -2361,7 +2362,7 @@ impl<S: ByteSource> Editor<S> {
     fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
         let (row, top) = self.numbered_branch_row(number)?;
         let (offset, target_mode) = if let Some(branch) = row.branch_target() {
-            let offset = self.analysis.branch_offset(branch, self.document.len())?;
+            let offset = self.analysis.branch_offset(&mut self.document, branch)?;
             (offset, Some(branch.mode))
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
             && let Some(mode) = row.mode
@@ -2477,7 +2478,10 @@ impl<S: ByteSource> Editor<S> {
     fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
         self.check_reference_view(resume, target)?;
         self.analysis.refresh_code(&mut self.document);
-        let scan = self.prepare_reference_scan(resume, target)?;
+        let mut scan = self.prepare_reference_scan(resume, target)?;
+        if !resume {
+            scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
+        }
         self.cancel_search();
         // In Decode, Backspace and the JumpTable key both cycle through hits.
         // Save the Hex view separately so it can be recovered from Hex.

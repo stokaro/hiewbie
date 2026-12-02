@@ -347,10 +347,7 @@ impl ReferenceScan {
                         .iter()
                         .any(|region| region.executable && region.file.contains(cursor))
             })
-            && analysis.context_at(generation, cursor).mode == Some(DecodeMode::Thumb)
-            && analysis
-                .arm_code_offset(target, DecodeMode::Thumb, len)
-                .is_ok_and(|offset| offset == cursor);
+            && analysis.context_at(generation, cursor).mode == Some(DecodeMode::Thumb);
         Ok(Self {
             target,
             thumb_state_relocations,
@@ -369,6 +366,23 @@ impl ReferenceScan {
             next_code: next,
             hit: None,
         })
+    }
+
+    /// Check the full destination once when starting a reference scan.
+    pub(crate) fn qualify_thumb_target(
+        &mut self,
+        analysis: &Analysis,
+        document: &mut Document<impl ByteSource>,
+    ) -> Result<(), Error> {
+        if self.thumb_state_relocations {
+            self.thumb_state_relocations =
+                match analysis.arm_code_offset(document, self.target, DecodeMode::Thumb) {
+                    Ok(_) => true,
+                    Err(error @ Error::Io(_)) => return Err(error),
+                    Err(_) => false,
+                };
+        }
+        Ok(())
     }
 
     pub(crate) fn restrict(&mut self, range: FileRange) -> Result<(), Error> {

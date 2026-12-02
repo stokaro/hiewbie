@@ -819,6 +819,28 @@ try {
     assert.deepEqual(await readFile(armFixture), armBytes);
     console.log("PASS: Chromium opened an ARM literal slot and followed and returned from its Thumb target.");
 
+    for (const [order, encoded] of [
+        ["little", "00E0C04600F0"],
+        ["big", "E00046C0F000"],
+    ]) {
+        const name = `thumb-partial-target-${order}.bin`;
+        const partialThumb = join(directory, name);
+        const partialThumbBytes = Buffer.from(encoded, "hex");
+        await writeFile(partialThumb, partialThumbBytes);
+        await selectFile("#file", partialThumb);
+        await poll("the Thumb partial-target fixture", async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await mode("Decode");
+        await runNamed("navigate.follow-branch", '{"index":1}');
+        await waitStatus("Thumb code destination");
+        await waitPosition("0000000000000000");
+        await runNamed("navigate.goto", '{"offset":4}');
+        await waitPosition("0000000000000004");
+        assert.deepEqual(await readFile(partialThumb), partialThumbBytes);
+    }
+    console.log("PASS: Chromium rejected partial 32-bit Thumb branch targets in both byte orders.");
+
     const thumbPcFixture = join(directory, "thumb-pc-writes.bin");
     // ITT EQ with POP {pc} in its first slot, then IT EQ with a final TBB.
     const thumbPcBytes = Buffer.from("04BF00BD013708BFDFE802F008BF62B60137", "hex");

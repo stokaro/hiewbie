@@ -550,12 +550,13 @@ fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
 fn thumb_state_reference_matching_requires_a_backed_thumb_code_target() {
     use crate::{Command, Editor, FileOffset, ReferenceListProgress, ViewMode};
 
-    for (view, mode, delta, executable, expected) in [
-        (ViewMode::Code, DecodeMode::Thumb, 0, true, true),
-        (ViewMode::Code, DecodeMode::Arm, 0, true, false),
-        (ViewMode::Code, DecodeMode::Thumb, 0, false, false),
-        (ViewMode::Hex, DecodeMode::Thumb, 0, true, false),
-        (ViewMode::Hex, DecodeMode::Thumb, 1, true, true),
+    for (view, mode, delta, executable, complete, expected) in [
+        (ViewMode::Code, DecodeMode::Thumb, 0, true, true, true),
+        (ViewMode::Code, DecodeMode::Thumb, 0, true, false, false),
+        (ViewMode::Code, DecodeMode::Arm, 0, true, true, false),
+        (ViewMode::Code, DecodeMode::Thumb, 0, false, true, false),
+        (ViewMode::Hex, DecodeMode::Thumb, 0, true, true, false),
+        (ViewMode::Hex, DecodeMode::Thumb, 1, true, true, true),
     ] {
         let mut file = arm_literal_fixture(Endian::Big, true, false);
         for (index, tag, value) in [
@@ -570,13 +571,25 @@ fn thumb_state_reference_matching_requires_a_backed_thumb_code_target() {
         if !executable {
             file.scalar(52 + 24, 4); // PF_R without PF_X.
         }
+        if !complete {
+            // A wide Thumb prefix straddles the zero-fill edge of PT_LOAD.
+            put16(&mut file.bytes, TEXT + 0x10, 0xf000, Endian::Little);
+            file.scalar(52 + 16, (TEXT + 0x12) as u32);
+        }
         let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
         editor.dispatch(Command::SetMode(view)).unwrap();
         editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
         editor.dispatch(Command::SetMode(view)).unwrap();
-        editor
-            .dispatch(Command::Goto(FileOffset::new((TEXT + 0x10 + delta) as u64)))
-            .unwrap();
+        let target = FileOffset::new((TEXT + 0x10 + delta) as u64);
+        editor.dispatch(Command::Goto(target)).unwrap();
+        if !complete {
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                reference_search(&mut editor).unwrap(),
+                crate::SearchProgress::NotFound
+            );
+            assert_eq!(editor.cursor(), target);
+        }
         editor
             .dispatch(Command::OpenReferenceList {
                 scope: None,
@@ -592,12 +605,12 @@ fn thumb_state_reference_matching_requires_a_backed_thumb_code_target() {
         assert_eq!(list.progress(), ReferenceListProgress::Complete);
         assert_eq!(
             list.query().thumb_state_relocations,
-            view == ViewMode::Code && mode == DecodeMode::Thumb && executable,
+            view == ViewMode::Code && mode == DecodeMode::Thumb && executable && complete,
         );
         assert_eq!(
             list.hits().iter().any(|hit| hit.relocation().is_some()),
             expected,
-            "{view:?} {mode:?} delta={delta} executable={executable}",
+            "{view:?} {mode:?} delta={delta} executable={executable} complete={complete}",
         );
     }
 }

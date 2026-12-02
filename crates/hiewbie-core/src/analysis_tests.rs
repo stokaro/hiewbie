@@ -1342,6 +1342,150 @@ fn arm_msb_elf(code: &[u8], flags: u32, entry: u32, file_type: u16) -> Vec<u8> {
 }
 
 #[test]
+fn thumb_direct_branch_requires_both_halfwords_of_a_wide_destination() {
+    use crate::instructions::ArmRevision;
+
+    // LLVM MC, Thumb: B to PC+0, MOV r8,r8, first halfword of BL.
+    for endian in [Endian::Little, Endian::Big] {
+        for revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+            let halfword = |value: u16| match endian {
+                Endian::Little => value.to_le_bytes(),
+                Endian::Big => value.to_be_bytes(),
+            };
+            let bytes: Vec<_> = [0xe000, 0x46c0, 0xf000]
+                .into_iter()
+                .flat_map(halfword)
+                .collect();
+            let mut editor = raw(bytes, DecodeMode::Thumb);
+            editor.dispatch(Command::SetEndian(Some(endian))).unwrap();
+            editor.dispatch(Command::SetArmRevision(revision)).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let origin = FileOffset::new(0);
+            let target = FileOffset::new(4);
+            let row = &editor.code_rows(1).unwrap()[0];
+            assert_eq!(row.branch_target().unwrap().address, VirtualAddress::new(4));
+            let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+            assert!(
+                error.to_string().contains("Thumb code destination"),
+                "{error}"
+            );
+            assert_eq!(editor.cursor(), origin);
+            assert!(editor.dispatch(Command::ReturnBranch).is_err());
+            assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+
+            editor.dispatch(Command::BeginEdit).unwrap();
+            editor
+                .document_mut()
+                .overwrite(target, &halfword(0x46c0))
+                .unwrap();
+            editor.dispatch(Command::FollowBranch(1)).unwrap();
+            assert_eq!(editor.cursor(), target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor(), origin);
+            editor.dispatch(Command::Undo).unwrap();
+            assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+
+            // Goto still allows inspection of a partial instruction.
+            editor.dispatch(Command::Goto(target)).unwrap();
+            let row = &editor.code_rows(1).unwrap()[0];
+            assert_eq!(row.instruction.bytes(), halfword(0xf000));
+            assert_eq!(row.instruction.status, DecodeStatus::Truncated);
+        }
+    }
+}
+
+#[test]
+fn thumb_wide_destination_cannot_cross_the_32_bit_address_limit() {
+    let mut editor = raw(
+        vec![0x00, 0xe0, 0xc0, 0x46, 0x00, 0xf0, 0x00, 0xf8],
+        DecodeMode::Thumb,
+    );
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0xffff_fffa)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let row = &editor.code_rows(1).unwrap()[0];
+    assert_eq!(
+        row.branch_target().unwrap().address,
+        VirtualAddress::new(0xffff_fffe)
+    );
+    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("exceeds the 32-bit address space"),
+        "{error}"
+    );
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
+}
+
+#[test]
+fn arm_literal_to_thumb_wide_destination_rejects_zero_fill_overlap_or_data() {
+    let mut image = arm_elf_with_mapping_symbols(2);
+    // ARM LDR PC,[PC,#8] loads a BE32 data pointer from the BE8 image.
+    image[0x100..0x104].copy_from_slice(&0xe59f_f008_u32.to_le_bytes());
+    image[0x110..0x114].copy_from_slice(&0x10015_u32.to_be_bytes());
+    // The existing MOV.W at 0x114 is 4f f0 80 01 in instruction order.
+    let mut zero_fill = image.clone();
+    zero_fill[68..72].copy_from_slice(&0x16_u32.to_be_bytes());
+    let mut overlap = image.clone();
+    overlap[44..46].copy_from_slice(&2_u16.to_be_bytes());
+    for (offset, value) in [
+        (84, 1_u32),
+        (88, 0x118),
+        (92, 0x10016),
+        (96, 0x10016),
+        (100, 2),
+        (104, 2),
+        (108, 5),
+        (112, 1),
+    ] {
+        overlap[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    let mut inline_data = image.clone();
+    inline_data[0x167] = 0x16;
+    let origin = FileOffset::new(0x100);
+    let slot = FileOffset::new(0x110);
+    let target = FileOffset::new(0x114);
+    for (specimen, failure) in [
+        (image, None),
+        (zero_fill, Some("zero-fill")),
+        (overlap, Some("overlapping mappings")),
+        (inline_data, Some("disagrees with the code mapping")),
+    ] {
+        let mut editor = editor(specimen);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.branch_number, Some(1));
+        assert_eq!(
+            row.branch_target().map(|branch| branch.mode),
+            failure.is_none().then_some(DecodeMode::Thumb)
+        );
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), slot);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        match failure {
+            Some(reason) => {
+                let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+                assert!(error.to_string().contains(reason), "{error}");
+                assert!(editor.dispatch(Command::ReturnBranch).is_err());
+            }
+            None => {
+                editor.dispatch(Command::FollowBranch(1)).unwrap();
+                assert_eq!(editor.cursor(), target);
+                assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+                assert_eq!(editor.code_rows(1).unwrap()[0].instruction.length, 4);
+                editor.dispatch(Command::ReturnBranch).unwrap();
+            }
+        }
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+    }
+}
+
+#[test]
 fn arm_be8_literal_pc_follow_uses_data_order_and_restores_context() {
     // LLVM MC 23.1.6, armv7-none-eabi: ldr pc, [pc, #8], then a
     // big-endian Thumb pointer. The Thumb NOP uses BE8 code order.

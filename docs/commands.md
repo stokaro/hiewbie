@@ -1521,8 +1521,13 @@ This keeps mixed ARM/Thumb navigation separate from persistent user overrides.
 A32 and Thumb-2 `LDR PC` literal rows support both
 `navigate.open-branch-slot` to inspect the word in Hex and
 `navigate.follow-branch` to follow its checked ARM or Thumb destination.
-Decode labels use the latter action. A resolved branch restores its source
-viewport and interpretation on return. `--disassemble` displays the pointer
+Decode labels use the latter action. Direct and literal branches into Thumb
+both require a complete instruction. Decode reads the first halfword in the
+active instruction byte order and checks both halves of a wide instruction,
+including classic ARMv6 Thumb `BL` and `BLX` pairs. Both halves must belong to
+one contiguous, unambiguous file span within the Thumb code range and the
+32-bit address space. Goto can still inspect an incomplete instruction.
+A resolved branch restores its source viewport and interpretation on return. `--disassemble` displays the pointer
 slot and any destination available to the viewport without a loader scan.
 For linked ARM ELF32 with PT_DYNAMIC, follow checks the relocation table on
 demand. A unique symbol-zero R_ARM_RELATIVE or RELR entry that covers the
@@ -1708,8 +1713,8 @@ bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
 fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
 addend, while REL and RELR read the affected bytes in the file's data order.
 The destination is a unique file-backed preferred address. A Decode query
-on a checked ARM ELF32 Thumb location also matches relocation-backed
-words with the Thumb state bit set. The query keeps the aligned code
+on a complete, file-backed ARM ELF32 Thumb instruction also matches
+relocation-backed words with the Thumb state bit set. The query keeps the aligned code
 address, and the result preserves the original pointer bytes and record.
 Hex queries use the exact numeric address.
 [Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)

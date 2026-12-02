@@ -9,7 +9,7 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
     InstructionProfile, ThumbItState, X86CsFarSlot, X86FarBranch, decode_in_profile,
-    decode_thumb_with_it, mapped_arm_data, x86_flat_span_fits,
+    decode_thumb_with_it, mapped_arm_data, thumb_encoded_width, x86_flat_span_fits,
 };
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
@@ -488,10 +488,15 @@ impl Analysis {
         check_target_offset(offset, len)
     }
 
-    pub fn branch_offset(&self, branch: BranchTarget, len: u64) -> Result<FileOffset, Error> {
+    pub(crate) fn branch_offset<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        branch: BranchTarget,
+    ) -> Result<FileOffset, Error> {
         let address = branch.address;
+        let len = document.len();
         if matches!(branch.mode, DecodeMode::Arm | DecodeMode::Thumb) {
-            return self.arm_code_offset(address, branch.mode, len);
+            return self.arm_code_offset(document, address, branch.mode);
         }
         if branch.mode == DecodeMode::Aarch64 {
             let width = branch.mode.alignment();
@@ -782,31 +787,71 @@ impl Analysis {
             }
         };
         let address = VirtualAddress::new(u64::from(address));
-        let offset = self.arm_code_offset(address, mode, document.len())?;
+        let offset = self.arm_code_offset(document, address, mode)?;
         Ok((BranchTarget { address, mode }, offset))
     }
 
-    pub(crate) fn arm_code_offset(
+    pub(crate) fn arm_code_offset<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        address: VirtualAddress,
+        mode: DecodeMode,
+    ) -> Result<FileOffset, Error> {
+        let len = document.len();
+        let start = self.arm_code_span(address, mode, mode.alignment(), len)?;
+        if mode == DecodeMode::Thumb {
+            let mut first = [0; 2];
+            if document.read_at(start, &mut first)? != first.len() {
+                return Err(analysis_error(
+                    "Thumb code destination halfword is truncated",
+                ));
+            }
+            let halfword = match self.context().endian {
+                Endian::Little => u16::from_le_bytes(first),
+                Endian::Big => u16::from_be_bytes(first),
+            };
+            let width = thumb_encoded_width(halfword, self.arm_revision_for(mode));
+            if width == 4 {
+                self.arm_code_span(address, mode, width, len)?;
+            }
+        }
+        Ok(start)
+    }
+
+    fn arm_code_span(
         &self,
         address: VirtualAddress,
         mode: DecodeMode,
+        width: usize,
         len: u64,
     ) -> Result<FileOffset, Error> {
+        let label = if mode == DecodeMode::Thumb {
+            "Thumb"
+        } else {
+            "ARM"
+        };
         if !address.get().is_multiple_of(mode.alignment() as u64) {
-            return Err(analysis_error("ARM code destination is misaligned"));
+            return Err(analysis_error(format!(
+                "{label} code destination is misaligned"
+            )));
+        }
+        if address.get() > u64::from(u32::MAX) - (width as u64 - 1) {
+            return Err(analysis_error(format!(
+                "{label} code destination exceeds the 32-bit address space"
+            )));
         }
         let offset = self
-            .contiguous_virtual_span(address, mode.alignment(), len)
-            .map_err(|error| analysis_error(format!("ARM code destination: {error}")))?;
+            .contiguous_virtual_span(address, width, len)
+            .map_err(|error| analysis_error(format!("{label} code destination: {error}")))?;
         let mapping = self.arm_mapping_window(offset);
         if mapping.kind.is_some_and(|kind| kind.mode() != Some(mode))
             || mapping
                 .end
-                .is_some_and(|end| end.get() - offset.get() < mode.alignment() as u64)
+                .is_some_and(|end| end.get() - offset.get() < width as u64)
         {
-            return Err(analysis_error(
-                "ARM code destination disagrees with the code mapping",
-            ));
+            return Err(analysis_error(format!(
+                "{label} code destination disagrees with the code mapping"
+            )));
         }
         Ok(offset)
     }

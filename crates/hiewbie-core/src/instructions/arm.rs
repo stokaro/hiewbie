@@ -111,6 +111,15 @@ pub(crate) fn decode_reference_candidate(
     )
 }
 
+pub(crate) fn thumb_encoded_width(first: u16, revision: Option<ArmRevision>) -> usize {
+    let prefix = first >> 11;
+    let wide = match revision {
+        Some(ArmRevision::V6) => prefix == 0b11110, // First halfword of classic BL or BLX.
+        _ => prefix >= 0b11101,
+    };
+    if wide { 4 } else { 2 }
+}
+
 fn decode_arm_inner(
     bytes: &[u8],
     address: VirtualAddress,
@@ -176,9 +185,9 @@ fn decode_arm_inner(
     // them. Thumb-1 has different rules for these first halfwords.
     let thumb2_prefix = thumb
         && revision != Some(ArmRevision::V6)
-        && input
-            .get(1)
-            .is_some_and(|byte| matches!(byte >> 3, 0x1d..=0x1f));
+        && input.first_chunk().is_some_and(|&halfword| {
+            thumb_encoded_width(u16::from_le_bytes(halfword), revision) == 4
+        });
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
