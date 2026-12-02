@@ -186,6 +186,13 @@ pub fn check_hiew_lane_operand_boundaries() -> usize {
     count + 3
 }
 
+pub fn check_hiew_packed_shift_boundaries() -> usize {
+    check_hiew_and_portable(
+        include_str!("x86-packed-shifts-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    )
+}
+
 pub fn check_hiew_sse42_string_boundaries() -> usize {
     let count = check_hiew_and_portable(
         include_str!("x86-sse42-strings-hiew-8.63.tsv"),

@@ -377,7 +377,7 @@ fn instruction_spans(
     let bytes = instruction.bytes();
     let width = instruction.x86_immediate_bytes;
     // The observed scalar and vector forms display the encoded immediate width.
-    let immediate = if matches!(
+    let exact_immediate = matches!(
         name,
         "add"
             | "or"
@@ -391,8 +391,6 @@ fn instruction_spans(
             | "imul"
             | "mov"
             | "test"
-            | "vpslld"
-            | "vpsrlw"
             | "vpshufd"
             | "pclmulqdq"
             | "vpclmulqdq"
@@ -424,8 +422,8 @@ fn instruction_spans(
             | "vpextrd"
             | "vpextrq"
             | "vextractps"
-    ) && matches!(width, 1 | 2 | 4 | 8)
-    {
+    ) || is_packed_shift(name);
+    let immediate = if exact_immediate && matches!(width, 1 | 2 | 4 | 8) {
         bytes.len().checked_sub(width).map(|start| &bytes[start..])
     } else {
         None
@@ -661,26 +659,40 @@ fn memory_operand(source: &str, mode: Option<DecodeMode>, displacement_bytes: us
     result
 }
 
-fn string_compare_memory(
+fn is_packed_shift(mnemonic: &str) -> bool {
+    matches!(
+        mnemonic.strip_prefix('v').unwrap_or(mnemonic),
+        "psllw"
+            | "pslld"
+            | "psllq"
+            | "pslldq"
+            | "psraw"
+            | "psrad"
+            | "psrlw"
+            | "psrld"
+            | "psrlq"
+            | "psrldq"
+    )
+}
+
+fn signed_rip_memory(
     operand: &str,
     mnemonic: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
 ) -> Option<String> {
-    if mode != Some(DecodeMode::X86_64)
-        || displacement_bytes != 4
-        || !matches!(
-            mnemonic,
-            "pcmpestrm"
-                | "pcmpestri"
-                | "pcmpistrm"
-                | "pcmpistri"
-                | "vpcmpestrm"
-                | "vpcmpestri"
-                | "vpcmpistrm"
-                | "vpcmpistri"
-        )
-    {
+    let signed_address = matches!(
+        mnemonic,
+        "pcmpestrm"
+            | "pcmpestri"
+            | "pcmpistrm"
+            | "pcmpistri"
+            | "vpcmpestrm"
+            | "vpcmpestri"
+            | "vpcmpistrm"
+            | "vpcmpistri"
+    ) || is_packed_shift(mnemonic);
+    if mode != Some(DecodeMode::X86_64) || displacement_bytes != 4 || !signed_address {
         return None;
     }
     let value = u64::from_str_radix(operand.strip_prefix("0x")?, 16).ok()? as i64;
@@ -714,7 +726,7 @@ fn operand_spans(
             && let Some(end) = memory.find(']')
         {
             let operand = &memory[..end];
-            let address = string_compare_memory(operand, mnemonic, mode, displacement_bytes)
+            let address = signed_rip_memory(operand, mnemonic, mode, displacement_bytes)
                 .unwrap_or_else(|| memory_operand(operand, mode, displacement_bytes));
             spans.push(Span::styled(
                 format!("{segment}{address}"),

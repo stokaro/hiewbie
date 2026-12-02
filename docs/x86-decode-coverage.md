@@ -43,7 +43,7 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
 | AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
 | FMA3 and RDRAND | All FMA3 mnemonics, register and memory forms, and `rdrand` | 16/32/64 | RDRAND decoded in all three modes. FMA3 decoded in 32/64 on valid inputs. In 16-bit mode the VEX start uses legacy decoding. |
-| AVX2 | `vpxor ymm`, `vpaddd ymm`, `vpshufb ymm`, `vperm2i128`, `vpbroadcastd` | 32/64 | The first three forms show `#UD(vex.L)`. The other forms show `#UD`. Each row stops at the opcode. |
+| AVX2 | `vpxor ymm`, `vpaddd ymm`, `vpshufb ymm`, `vperm2i128`, `vpbroadcastd` | 32/64 | The first three forms show `#UD(vex.L)`, as do the sampled legal YMM packed shifts. The other forms show `#UD`. Each row stops at the opcode. |
 | BMI1 and BMI2 | `tzcnt`, `andn`, `bzhi`, `pext`, `pdep`, `bextr`, `blsi`, `blsmsk`, `blsr`, `rorx`, `mulx` | 16/32/64 | HIEW displays TZCNT as BSF. In 32/64 the tested VEX forms stop at the opcode with `#UD`. |
 | F16C and FMA4 | `vcvtph2ps`, `vcvtps2ph`, `vfmaddps` | 16/32/64 | In 32/64 the tested 128- and 256-bit forms stop at the opcode with `#UD`. Portable Decode accepts the full encodings. |
 | XOP, SHA, ADX, FSGSBASE, RTM, PKU | `vpcmov`, `sha256rnds2`, `adcx`, `rdfsbase`, `xend`, `rdpkru` | Applicable 32/64 cases | The tested forms stop at different boundaries. See the 32/64-bit Windows evidence for exact byte spans. |
@@ -396,6 +396,36 @@ hexadecimal spellings for larger immediates. It also reproduces the
 measured wide-register case and the four-bit blend selector display in
 32-bit mode. Headless output and the assembly editor retain architectural
 register spellings.
+
+### MMX, SSE2, and AVX packed shifts
+
+The [packed-shift corpus](../tests/fixtures/x86-packed-shifts-hiew-8.63.tsv)
+contains 206 generated inputs and 618 rows from licensed HIEW 8.63 in the
+16-, 32-, and 64-bit Decode views. It covers the ten immediate shift
+mnemonics for words, doublewords, quadwords, and 128-bit lanes. It also
+covers the register and memory count forms, extended registers,
+RIP-relative operands, and unallocated encodings. LLVM MC 23.1.6 assembled
+the legal inputs, including YMM forms available to portable Decode.
+[Intel packed byte shift encodings](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2b-manual.pdf#page=457)
+
+The paired 100×120 Windows Server Core 2022 x64 console run matched all
+618 rows on displayed bytes, instruction text, and foreground and
+background colors of the nonblank byte and instruction cells. The
+baseline differed on 294 of those rows.
+
+In the observed immediate groups, a bad VEX mandatory prefix stops at the
+opcode. With a valid prefix, an invalid ModR/M selector or memory form
+stops after ModR/M and takes precedence over a bad vector length. The
+legacy encodings stop at the opcode for the sampled invalid ModR/M forms.
+A legal AVX2 YMM shift stops at the opcode with `#UD(vex.L)` in the HIEW
+profile. Aligned F6 scans can find a branch at the first unconsumed byte.
+
+The native instruction column reproduces the immediate spelling and the
+sampled signed RIP-relative addresses. The compatibility view also retains
+the extended XMM names shown by HIEW for VEX3 immediate shifts in 32-bit
+mode. Portable Decode keeps the architectural register names, instruction
+lengths, and RIP-relative addresses. Native and WASM replay check both
+profiles, including truncated portable encodings.
 
 ### SSE4.2 string comparisons
 

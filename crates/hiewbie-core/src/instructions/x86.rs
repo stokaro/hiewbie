@@ -97,7 +97,7 @@ pub(super) fn decode(
         // HIEW shows the immediate or stack operands even for pseudo-op encodings.
         formatter.options_mut().set_use_pseudo_ops(false);
     }
-    let mut displayed = hiew::display_instruction(decoded, profile);
+    let mut displayed = hiew::display_instruction(decoded, profile, bytes);
     if let Some(waiting_code) = prefix.waiting_code {
         displayed.set_code(waiting_code);
         formatter

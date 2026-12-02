@@ -382,6 +382,13 @@ fn legacy_extension_rejection(
         .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
     let group_one = prefixes.iter().rfind(|&&byte| lock_or_rep(byte)).copied();
     match opcode {
+        [0x0f, operation @ 0x71..=0x73, modrm, ..]
+            if matches!(mandatory, None | Some(&0x66))
+                && !active_lock(prefixes)
+                && !valid_packed_shift_group(*operation, *modrm, mandatory.is_some()) =>
+        {
+            Some((2, "#UD"))
+        }
         [0x0f, 0xb8, ..] if !matches!(group_one, Some(0xf0 | 0xf3)) => Some((2, "#UD")),
         [0x0f, 0xbd, ..] if group_one == Some(0xf2) => Some((2, "#UD")),
         [0x0f, 0x0f, ..] if active_lock(prefixes) => Some((2, "#UD(lock)")),
@@ -403,6 +410,15 @@ fn legacy_extension_rejection(
         [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
     }
+}
+
+fn valid_packed_shift_group(operation: u8, modrm: u8, xmm: bool) -> bool {
+    modrm >= 0xc0
+        && match (operation, (modrm >> 3) & 7) {
+            (_, 2 | 6) | (0x71 | 0x72, 4) => true,
+            (0x73, 3 | 7) => xmm,
+            _ => false,
+        }
 }
 
 fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, &'static str)> {
@@ -444,9 +460,19 @@ fn vex_rejection(
     let mandatory = flags & 3;
     let wide_vector = flags & 4 != 0;
     let vex_w = header == 3 && flags & 0x80 != 0;
+    if map == 1
+        && (0x71..=0x73).contains(&operation)
+        && mandatory == 1
+        && let Some(&modrm) = opcode.get(header + 1)
+        && !valid_packed_shift_group(operation, modrm, true)
+    {
+        // HIEW checks the VEX group selector and MOD before the vector width.
+        return Some((header + 2, "#UD"));
+    }
     // Preserve the validated 128-bit forms and opcode neighbors. The
     // unavailable forms below stop at the opcode, before the ModR/M byte.
     let reason = match (map, operation, mandatory) {
+        (1, 0x71..=0x73, 0 | 2 | 3) => Some("#UD"),
         (2, 0x18 | 0x19, 1) if matches!(opcode.get(header + 1), Some(0xc0..=0xff)) => {
             Some("#UD(mod)")
         }
@@ -532,8 +558,8 @@ fn vex_packed_integer(map: u8, operation: u8) -> bool {
         (map, operation),
         (
             1,
-            0x63 | 0x6d | 0xd3..=0xd5 | 0xd8 | 0xdc | 0xe0 | 0xe2 | 0xe4 | 0xe5
-                | 0xe8 | 0xec | 0xef | 0xf1 | 0xf4..=0xf6 | 0xf8..=0xfe
+            0x63 | 0x6d | 0x71..=0x73 | 0xd1..=0xd5 | 0xd8 | 0xdc | 0xe0..=0xe2 | 0xe4 | 0xe5
+                | 0xe8 | 0xec | 0xef | 0xf1..=0xf6 | 0xf8..=0xfe
         ) | (
             2,
             0x00 | 0x03 | 0x04 | 0x07 | 0x08 | 0x1c..=0x1e | 0x21 | 0x28 | 0x29
@@ -578,6 +604,7 @@ fn vex_move_conversion_rejection(
 pub(super) fn display_instruction(
     decoded: Instruction,
     profile: InstructionProfile,
+    bytes: &[u8],
 ) -> Instruction {
     if !profile.hiew_x86 {
         return decoded;
@@ -613,6 +640,25 @@ pub(super) fn display_instruction(
             displayed.set_op2_register(decoded.op1_register());
         }
         _ => {}
+    }
+    if profile.mode == DecodeMode::X86_32
+        && let Some(start) = opcode_start(bytes, profile.mode)
+        && let [0xc4, map, flags, 0x71..=0x73, modrm @ 0xc0..=0xff, ..] = &bytes[start..]
+        && map & 0x1f == 1
+        && displayed.op0_register().is_xmm()
+        && displayed.op1_register().is_xmm()
+    {
+        // The observed 32-bit view uses the full VEX.vvvv destination and
+        // the VEX.B-extended register source for these immediate shifts.
+        let destination = usize::from((!flags >> 3) & 15);
+        let source = usize::from((modrm & 7) | ((!map & 0x20) >> 2));
+        if let (Ok(destination), Ok(source)) = (
+            Register::try_from(Register::XMM0 as usize + destination),
+            Register::try_from(Register::XMM0 as usize + source),
+        ) {
+            displayed.set_op0_register(destination);
+            displayed.set_op1_register(source);
+        }
     }
     displayed
 }

@@ -86,6 +86,7 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_avx_move_and_conversion_boundaries()
             + x86_decode_conformance::check_hiew_avx_arithmetic_boundaries()
             + x86_decode_conformance::check_hiew_lane_operand_boundaries()
+            + x86_decode_conformance::check_hiew_packed_shift_boundaries()
             + x86_decode_conformance::check_hiew_sse42_string_boundaries()
             + x86_decode_conformance::check_hiew_bit_manipulation_boundaries()
             + x86_decode_conformance::check_legacy_mode_diagnostics()

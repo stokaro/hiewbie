@@ -1099,6 +1099,25 @@ try {
     assert.deepEqual(await readFile(laneOperandFixture), laneOperandBytes);
     console.log("PASS: Chromium decoded HIEW lane operand boundaries and followed aligned F6.");
 
+    const packedShiftFixture = join(directory, "x86-packed-shifts.bin");
+    const packedShiftBytes = Buffer.from("C5EDD1EB0490909090C3660F71D380", "hex");
+    await writeFile(packedShiftFixture, packedShiftBytes);
+    await selectFile("#file", packedShiftFixture);
+    await poll("the x86 packed shift fixture", async () =>
+        (await text("#filename")) === "x86-packed-shifts.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW packed shift boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["C5EDD1", "#UD(vex.L)", "660F71D380", "psrlw xmm3,0x80"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":9}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000003");
+    assert.deepEqual(await readFile(packedShiftFixture), packedShiftBytes);
+    console.log("PASS: Chromium decoded HIEW packed shift boundaries and followed aligned F6.");
+
     const sse42Fixture = join(directory, "x86-sse42-strings.bin");
     const sse42Bytes = Buffer.from("C4E37560EB029090C3660F3A63D6FF", "hex");
     await writeFile(sse42Fixture, sse42Bytes);
