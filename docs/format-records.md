@@ -827,7 +827,7 @@ the host CPU does not choose a different member or thread-state layout.
 | Structure | Implemented inspection | Explicit limits |
 | --- | --- | --- |
 | Every load command | Original type, size, and complete bounded raw command range | Unknown commands remain unsupported, including commands marked required by dyld; inspection does not establish loadability |
-| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Unknown section backing or unavailable section mappings retain a raw record without invented target bytes |
+| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Complete linked section descriptors with invalid file or virtual extents remain raw. Their checked segment mappings, sibling sections, and independent entry remain available. Relocatable objects require valid section geometry for their section-based maps |
 | `SG_HIGHVM` | Zero-fill prefix and file-backed suffix | The prefix has no file target |
 | `MH_OBJECT` sections | Section-specific file/VA mappings and relocation value locations | Compact object sections need not share the aggregate segment displacement |
 | `LC_MAIN` | `EntryOffset` and `StackSize` fields and a checked entry within the stored `__TEXT` bytes | Nonzero `__TEXT` file offsets, ambiguous mappings, and unavailable entries retain raw command bytes and an explanation. |
@@ -838,6 +838,15 @@ the host CPU does not choose a different member or thread-state layout.
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
 | `LC_CODE_SIGNATURE` | Checked signature blob and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
 | `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DATA_IN_CODE`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+
+A linked section with invalid geometry keeps its original ordinal and
+numeric fields. Use **R** to open the descriptor bytes. It supplies neither
+a section target nor a patch destination for relocations in that section.
+A scattered relocation cannot use its invalid extent to choose a reference
+target. The file inventory reports that classification is incomplete.
+An invalid command boundary or an inconsistent section table size still
+rejects interpretation because following records cannot be validated.
+[Apple Mach-O segment and section layouts](https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/EXTERNAL_HEADERS/mach-o/loader.h)
 
 Supported thread states use fixed counts of 32-bit words, including for 64-bit
 machines: x86 state32 flavor 1/count 16, x86 state64 flavor 4/count 42, ARM
@@ -916,7 +925,9 @@ Regression sources are:
   generated command, section, thread, relocation, endianness, and fat-member
   coverage. They verify that malformed thread states preserve sibling commands
   and that ambiguous or out-of-range entry declarations leave the entry
-  unavailable while preserving the mappings. Fixtures are constructed in
+  unavailable while preserving the mappings. Linked section recovery is
+  checked in both widths and byte orders, with exact raw fields and independent
+  entry, segment, section, and relocation targets. Fixtures are constructed in
   [macho_images.rs](../tests/fixtures/macho_images.rs)
   and [macho_records.rs](../tests/fixtures/macho_records.rs).
 - [Sparse universal tests](../crates/hiewbie-core/src/formats/tests.rs) use a

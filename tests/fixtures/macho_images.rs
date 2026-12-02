@@ -169,6 +169,61 @@ pub fn main_entry(cpu: u32, big: bool) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn linked_sections(cpu: u32, big: bool) -> Vec<u8> {
+    let mut bytes = main_entry(cpu, big);
+    let wide = cpu & 0x0100_0000 != 0;
+    let segment_size = segment_size(cpu);
+    let section_size = section_size(cpu);
+    let first_section = section_at(cpu, 0);
+    bytes.copy_within(
+        first_section..first_section + 24,
+        first_section + section_size * 2,
+    );
+    bytes[first_section..first_section + section_size * 2].fill(0);
+    let commands = segment_size + section_size * 2 + 24;
+    put32(&mut bytes, 20, commands as u32, big);
+    segment(&mut bytes, cpu, big, 2);
+    segment_mapping(&mut bytes, cpu, big, 0x1000, 0x680, 0, 0x600, 0);
+    for (index, label, address, offset) in
+        [(0, b"__text", 0x1500, 0x500), (1, b"__peer", 0x1508, 0x508)]
+    {
+        let at = section_at(cpu, index);
+        bytes[at..at + 6].copy_from_slice(label);
+        bytes[at + 16..at + 22].copy_from_slice(b"__TEXT");
+        let tail = if wide {
+            put64(&mut bytes, at + 32, address, big);
+            put64(&mut bytes, at + 40, 4, big);
+            48
+        } else {
+            put32(&mut bytes, at + 32, address as u32, big);
+            put32(&mut bytes, at + 36, 4, big);
+            40
+        };
+        put32(&mut bytes, at + tail, offset, big);
+    }
+    bytes[0x508..0x50c].copy_from_slice(b"peer");
+
+    let mut data = vec![0; segment_size];
+    put32(&mut data, 0, if wide { 0x19 } else { 1 }, big);
+    put32(&mut data, 4, segment_size as u32, big);
+    data[8..14].copy_from_slice(b"__DATA");
+    if wide {
+        for (at, value) in [(24, 0x3000), (32, 0x40), (40, 0x680), (48, 0x40)] {
+            put64(&mut data, at, value, big);
+        }
+        put32(&mut data, 60, 3, big);
+    } else {
+        for (at, value) in [(24, 0x3000), (28, 0x40), (32, 0x680), (36, 0x40)] {
+            put32(&mut data, at, value, big);
+        }
+        put32(&mut data, 44, 3, big);
+    }
+    append_command(&mut bytes, cpu, big, &data);
+    bytes[0x680..0x684].copy_from_slice(b"data");
+    bytes
+}
+
 pub fn append_command(bytes: &mut [u8], cpu: u32, big: bool, command: &[u8]) -> usize {
     let read = |at| {
         let word = bytes[at..at + 4].try_into().unwrap();

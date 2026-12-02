@@ -23,6 +23,129 @@ fn record<'a>(image: &'a Executable, name: &str) -> &'a StructureRecord {
 }
 
 #[test]
+fn damaged_linked_sections_preserve_raw_fields_siblings_segments_and_entry() {
+    for cpu in [7, 0x0100_0007] {
+        let wide = cpu != 7;
+        for big in [false, true] {
+            let original = fixtures::linked_sections(cpu, big);
+            let section = section_at(cpu, 0);
+            let file_field = section + if wide { 48 } else { 40 };
+            let checked = analyze(original.clone()).unwrap();
+            assert_eq!(
+                record(&checked, "Section[1] __TEXT,__text")
+                    .target
+                    .unwrap()
+                    .offset
+                    .get(),
+                0x500
+            );
+            assert!(!checked.file_layout().unwrap().inventory_incomplete());
+
+            let mut cases = Vec::new();
+            for offset in [u32::MAX, 0x680, 0x504] {
+                let mut bytes = original.clone();
+                put32(&mut bytes, file_field, offset, big);
+                cases.push(bytes);
+            }
+            for address in [
+                0x3000,
+                if wide {
+                    u64::MAX - 1
+                } else {
+                    u64::from(u32::MAX) - 1
+                },
+            ] {
+                let mut bytes = original.clone();
+                if wide {
+                    put64(&mut bytes, section + 32, address, big);
+                } else {
+                    put32(&mut bytes, section + 32, address as u32, big);
+                }
+                cases.push(bytes);
+            }
+            for bytes in cases {
+                let mut document = Document::new(MemorySource::new(bytes.clone()));
+                let image = inspect(&mut document, None).unwrap().unwrap();
+                let damaged = record(&image, "Section[1] __TEXT,__text");
+                assert_eq!(damaged.status, StructureStatus::Unsupported);
+                assert_eq!(damaged.target, None);
+                assert_eq!(damaged.record.offset.get(), section as u64);
+                assert_eq!(damaged.record.len, fixtures::section_size(cpu) as u64);
+                assert!(
+                    damaged.detail.contains("section target unavailable"),
+                    "{damaged:?}"
+                );
+                let field = image
+                    .fields
+                    .iter()
+                    .find(|field| field.name == "Section[1].FileOffset")
+                    .unwrap();
+                assert_eq!(field.range.offset.get(), file_field as u64);
+                assert_eq!(field.range.len, 4);
+                assert!(image.file_layout().unwrap().inventory_incomplete());
+                assert_eq!(image.entry, Some(VirtualAddress::new(0x1500)));
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1500)),
+                    Ok(FileOffset::new(0x500))
+                );
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x3000)),
+                    Ok(FileOffset::new(0x680))
+                );
+                assert_eq!(
+                    record(&image, "Section[2] __TEXT,__peer")
+                        .target
+                        .unwrap()
+                        .offset
+                        .get(),
+                    0x508
+                );
+                assert_eq!(image.regions.len(), 2);
+                assert_eq!(document.source().as_slice(), &bytes);
+                assert!(!document.is_dirty());
+            }
+        }
+    }
+}
+
+#[test]
+fn damaged_linked_section_is_excluded_from_patch_and_scattered_targets() {
+    for big in [false, true] {
+        let cpu = 7;
+        let mut bytes = fixtures::linked_sections(cpu, big);
+        let invalid = section_at(cpu, 0);
+        put32(&mut bytes, invalid + 40, u32::MAX, big);
+        for (index, table) in [(0, 0x740), (1, 0x748)] {
+            let at = section_at(cpu, index);
+            put32(&mut bytes, at + 48, table as u32, big);
+            put32(&mut bytes, at + 52, 1, big);
+            put32(&mut bytes, table, 0xa000_0000, big);
+            put32(&mut bytes, table + 4, 0x1500, big);
+        }
+        let image = analyze(bytes).unwrap();
+        let rejected = record(&image, "Section[1].Relocation[0]");
+        assert_eq!(rejected.status, StructureStatus::Unsupported);
+        assert_eq!(rejected.target, None);
+        assert!(
+            rejected
+                .detail
+                .contains("owning section geometry is invalid")
+        );
+        let kept = record(&image, "Section[2].Relocation[0]");
+        assert_eq!(kept.target.unwrap().offset.get(), 0x508);
+        for name in [
+            "Section[1].Relocation[0].Reference",
+            "Section[2].Relocation[0].Reference",
+        ] {
+            let reference = record(&image, name);
+            assert_eq!(reference.target, None);
+            assert!(reference.detail.contains("no matching section"));
+        }
+        assert!(image.pointer_relocations_incomplete);
+    }
+}
+
+#[test]
 fn old_thread_entries_use_declared_cpu_word_order_and_exact_layout() {
     for (cpu, expected_machine, pc_offset) in [
         (7, Machine::X86, 40),

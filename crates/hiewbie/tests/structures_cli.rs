@@ -460,6 +460,45 @@ fn malformed_macho_thread_preserves_the_checked_entry_and_viewable_raw_record() 
 }
 
 #[test]
+fn malformed_macho_section_preserves_exact_raw_descriptor_and_checked_mappings() {
+    let directory = tempfile::tempdir().unwrap();
+    let cpu = 0x0100_0007;
+    let section = macho_images::section_at(cpu, 0);
+    for big in [false, true] {
+        let path = directory
+            .path()
+            .join(if big { "damaged-be" } else { "damaged-le" });
+        let mut bytes = macho_images::linked_sections(cpu, big);
+        macho_images::put32(&mut bytes, section + 48, u32::MAX, big);
+        fs::write(&path, &bytes).unwrap();
+
+        let structures = text(invoke(&path, &["--structures"]));
+        assert!(structures.contains(&format!(
+            "section | unsupported | Section[1] __TEXT,__text\n    Record: FO {section:016X}+50\n    Target: unavailable"
+        )), "{structures}");
+        assert!(structures.contains("section target unavailable"));
+        assert!(structures.contains("Target: FO 0000000000000508+4"));
+        assert!(structures.contains("Target: FO 0000000000000500+1"));
+        let raw_field = text(invoke(&path, &["--dump", "--offset=0x98"]));
+        assert!(
+            raw_field.contains("0000000000000098  FF FF FF FF"),
+            "{raw_field}"
+        );
+        let sibling = text(invoke(&path, &["--dump", "--offset=.3000"]));
+        assert!(
+            sibling.contains("0000000000000680  64 61 74 61"),
+            "{sibling}"
+        );
+        let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+        assert!(entry.contains("0000000000000500"), "{entry}");
+        let ranges = text(invoke(&path, &["--ranges"]));
+        assert!(ranges.contains("File range inventory incomplete"));
+        assert!(!ranges.contains("Unclaimed image tail"));
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn macho_thread_entry_and_object_relocation_records_are_host_independent() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("program.macho");

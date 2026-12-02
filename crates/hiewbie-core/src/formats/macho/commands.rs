@@ -17,6 +17,7 @@ pub(super) struct Section {
     pub record_index: usize,
     pub relocations: u64,
     pub relocation_count: usize,
+    pub geometry_verified: bool,
     zero_fill: bool,
 }
 
@@ -706,55 +707,62 @@ fn section<S: ByteSource>(
     let flags = u32_at(&bytes, tail + 16, e);
     let section_type = flags & 0xff;
     image.mach_o_dyld.pointer_fixups |= matches!(section_type, 6 | 7 | 0x10 | 0x14);
-    let end = address
-        .checked_add(size)
-        .ok_or_else(|| reader.invalid("Mach-O section virtual range overflow", at + 32))?;
-    if !wide && end > 1_u64 << 32 {
-        return Err(reader.invalid("Mach-O32 section virtual range exceeds 32 bits", at + 32));
-    }
-    if size != 0 && (address < segment.address || end > segment.address + segment.memory_size) {
-        return Err(reader.invalid(
-            "Mach-O section is outside its segment's virtual range",
-            at + 32,
-        ));
-    }
     let zero_fill = matches!(section_type, 1 | 0xc | 0x12);
     let type_name = section_type_name(section_type);
-    if type_name.is_none() {
-        image.file_inventory.incomplete = true;
-    }
-    let mut mapping_disagreement = false;
-    let file = if zero_fill || type_name.is_none() {
-        None
-    } else {
+    let geometry = (|| {
+        let end = address
+            .checked_add(size)
+            .ok_or_else(|| reader.invalid("Mach-O section virtual range overflow", at + 32))?;
+        if !wide && end > 1_u64 << 32 {
+            return Err(reader.invalid("Mach-O32 section virtual range exceeds 32 bits", at + 32));
+        }
+        if size != 0 && (address < segment.address || end > segment.address + segment.memory_size) {
+            return Err(reader.invalid(
+                "Mach-O section is outside its segment's virtual range",
+                at + 32,
+            ));
+        }
+        if zero_fill || type_name.is_none() {
+            return Ok(None);
+        }
         let range = reader.range(offset, size)?;
-        if size != 0 {
-            let delta = range
-                .offset
-                .get()
-                .checked_sub(segment.file.offset.get())
-                .ok_or_else(|| {
-                    reader.invalid(
-                        "Mach-O section precedes its segment's file bytes",
-                        at + tail as u64,
-                    )
-                })?;
-            if delta > segment.file.len || size > segment.file.len - delta {
-                return Err(reader.invalid(
-                    "Mach-O section exceeds its segment's file bytes",
-                    at + tail as u64,
-                ));
-            }
-            if file_type != 1 && segment.backed_address().checked_add(delta) != Some(address) {
-                mapping_disagreement = true;
-            }
+        if size == 0 {
+            return Ok(Some(range));
         }
-        if mapping_disagreement {
-            None
-        } else {
-            Some(range)
+        let offset_field = at + tail as u64;
+        let delta = range
+            .offset
+            .get()
+            .checked_sub(segment.file.offset.get())
+            .ok_or_else(|| {
+                reader.invalid(
+                    "Mach-O section precedes its segment's file bytes",
+                    offset_field,
+                )
+            })?;
+        if delta > segment.file.len || size > segment.file.len - delta {
+            return Err(reader.invalid(
+                "Mach-O section exceeds its segment's file bytes",
+                offset_field,
+            ));
         }
+        if file_type != 1 && segment.backed_address().checked_add(delta) != Some(address) {
+            return Err(reader.invalid(
+                "Mach-O section file and virtual mappings disagree",
+                offset_field,
+            ));
+        }
+        Ok(Some(range))
+    })();
+    let (file, problem) = match geometry {
+        Ok(file) => (file, None),
+        // A linked segment maps its own bytes. Keep the section's ordinal and
+        // raw descriptor without publishing its invalid virtual or file extent.
+        Err(error) if file_type != 1 => (None, Some(error)),
+        Err(error) => return Err(error),
     };
+    image.file_inventory.incomplete |= type_name.is_none() || problem.is_some();
+    image.pointer_relocations_incomplete |= problem.is_some();
     let section = Section {
         name: format!("{},{}", name(&bytes[16..32]), name(&bytes[..16])),
         address,
@@ -764,6 +772,7 @@ fn section<S: ByteSource>(
         record_index: image.records.len(),
         relocations,
         relocation_count,
+        geometry_verified: problem.is_none(),
         zero_fill,
     };
     reader.field(
@@ -803,16 +812,36 @@ fn section<S: ByteSource>(
             4,
         )?;
     }
-    reader.record(image, StructureRecord {
-        name: format!("Section[{ordinal}] {}", section.name), kind: StructureKind::Section,
-        record: section.header, target: file,
-        status: if type_name.is_some() && !mapping_disagreement { StructureStatus::Interpreted } else { StructureStatus::Unsupported },
-        detail: format!("{}; flags=0x{flags:08X}; VA=0x{address:X}; size=0x{size:X}; alignment=2^{alignment}; relocations={relocation_count}{}{}{}",
-            type_name.unwrap_or("unknown section type; backing semantics unsupported"),
-            if zero_fill { "; zero-fill: no file bytes" } else { "" },
-            if flags & 0x8000_0400 != 0 { "; instructions" } else { "" },
-            if mapping_disagreement { "; section file and virtual mappings disagree; no section target" } else { "" }),
-    })?;
+    let kind = type_name.unwrap_or("unknown section type; backing semantics unsupported");
+    let mut detail = format!(
+        "{kind}; flags=0x{flags:08X}; VA=0x{address:X}; size=0x{size:X}; alignment=2^{alignment}; relocations={relocation_count}"
+    );
+    if zero_fill {
+        detail.push_str("; zero-fill: no file bytes");
+    }
+    if flags & 0x8000_0400 != 0 {
+        detail.push_str("; instructions");
+    }
+    if let Some(error) = problem {
+        detail.push_str(&format!(
+            "; section target unavailable: {error}; descriptor remains raw"
+        ));
+    }
+    reader.record(
+        image,
+        StructureRecord {
+            name: format!("Section[{ordinal}] {}", section.name),
+            kind: StructureKind::Section,
+            record: section.header,
+            target: file,
+            status: if type_name.is_some() && section.geometry_verified {
+                StructureStatus::Interpreted
+            } else {
+                StructureStatus::Unsupported
+            },
+            detail,
+        },
+    )?;
     Ok(section)
 }
 

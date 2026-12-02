@@ -314,6 +314,12 @@ fn table<S: ByteSource>(
         }
         let target = if type_name.is_some() && !metadata_only && problems[index].is_none() {
             match table.section {
+                Some(section) if !section.geometry_verified => {
+                    status = StructureStatus::Unsupported;
+                    detail
+                        .push_str("; owning section geometry is invalid; patch target unavailable");
+                    None
+                }
                 Some(section) => {
                     match value_target(reader, section, relocation, image.machine, at) {
                         Ok(Some(target)) => {
@@ -597,9 +603,10 @@ fn scattered_reference<S: ByteSource>(
 ) -> Result<(), FormatError> {
     let value = u64::from(value);
     let mut matches = sections.iter().enumerate().filter(|(_, section)| {
-        value
-            .checked_sub(section.address)
-            .is_some_and(|delta| delta < section.size)
+        section.geometry_verified
+            && value
+                .checked_sub(section.address)
+                .is_some_and(|delta| delta < section.size)
     });
     let first = matches.next();
     let (target, detail) = if matches.next().is_some() {
