@@ -121,6 +121,59 @@ fn unknown_macho_commands_are_complete_across_pages_and_fat_offsets_are_global()
 }
 
 #[test]
+fn next_page_commands_keep_the_selected_macho_member() {
+    let segments = 70_usize;
+    let mut thin = macho::unknown_commands(0);
+    thin.resize(0x1600, 0);
+    let mut word = |at, value: u32| thin[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    word(16, segments as u32);
+    word(20, (segments * 56) as u32);
+    for index in 0..segments {
+        let at = 28 + index * 56;
+        for (relative, value) in [
+            (0, 1),
+            (4, 56),
+            (24, 0x1000 + index as u32 * 0x100),
+            (28, 4),
+            (32, 0x1200 + index as u32 * 8),
+            (36, 4),
+            (40, 5),
+            (44, 5),
+        ] {
+            word(at + relative, value);
+        }
+    }
+    let mut fat = macho::fat_records();
+    fat[40..44].copy_from_slice(&(thin.len() as u32).to_be_bytes());
+    fat.truncate(0x200);
+    fat.extend_from_slice(&thin);
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("paged-fat.o");
+    fs::write(&path, &fat).unwrap();
+
+    for (mode, page_flag, selection) in [
+        ("--headers", "--header-page", "Selected slice: 1 of 2"),
+        ("--structures", "--structure-page", "selected slice Some(1)"),
+        ("--ranges", "--range-page", "selected slice Some(1)"),
+    ] {
+        let first = text(invoke(&path, &[mode, "--slice=1"]));
+        let next = first
+            .lines()
+            .find_map(|line| line.strip_prefix("Next: "))
+            .unwrap();
+        assert_eq!(next, format!("{mode} {page_flag} 1 --slice 1"));
+        let args: Vec<_> = next.split_ascii_whitespace().collect();
+        let second = text(invoke(&path, &args));
+        assert!(second.contains(selection), "{second}");
+        assert!(second.contains("page 1 of"), "{second}");
+        if mode == "--headers" {
+            assert!(second.contains("--structures --structure-page 0 --slice 1"));
+        }
+    }
+    assert_eq!(fs::read(path).unwrap(), fat);
+}
+
+#[test]
 fn malformed_te_preserves_raw_cli_and_unknown_machine_does_not_choose_host_decoder() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("firmware.te");

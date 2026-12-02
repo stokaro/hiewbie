@@ -2,11 +2,23 @@
 
 use std::io::{self, Write};
 
+use hiewbie_core::formats::{BinaryFormat, Executable};
 use hiewbie_core::{ByteSource, Editor};
 
 use crate::terminal::escaped_text;
 
 pub(crate) const PAGE_SIZE: usize = 64;
+
+pub(crate) fn page_arguments(image: &Executable, flags: &str, page: usize) -> String {
+    let mut args = format!("{flags} {page}");
+    if let Some(slice) = image.selected_slice {
+        args.push_str(&format!(" --slice {slice}"));
+    }
+    if image.format == BinaryFormat::Com {
+        args.push_str(" --dos-com");
+    }
+    args
+}
 
 pub(crate) fn page_bounds(count: usize, page: usize, category: &str) -> io::Result<(usize, usize)> {
     let start = page
@@ -100,7 +112,11 @@ pub(crate) fn write<S: ByteSource>(
         writeln!(output, "  <no structure records exposed for this image>")?;
     }
     if page + 1 < pages {
-        writeln!(output, "Next: --structures --structure-page {}", page + 1)?;
+        writeln!(
+            output,
+            "Next: {}",
+            page_arguments(image, "--structures --structure-page", page + 1)
+        )?;
     }
     writeln!(output, "Coverage notes ({}):", image.notes.len())?;
     for note in &image.notes {
@@ -146,7 +162,11 @@ pub(crate) fn write_ranges<S: ByteSource>(
         writeln!(output, "  [{index}] {row}")?;
     }
     if page + 1 < pages {
-        writeln!(output, "Next: --ranges --range-page {}", page + 1)?;
+        writeln!(
+            output,
+            "Next: {}",
+            page_arguments(image, "--ranges --range-page", page + 1)
+        )?;
     }
     Ok(())
 }

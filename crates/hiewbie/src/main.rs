@@ -1068,13 +1068,18 @@ fn write_headers<S: ByteSource>(
     if pages > 1 {
         writeln!(output, "Header tables page {page} of {pages} (zero-based):")?;
         if page + 1 < pages {
-            writeln!(output, "Next: --headers --header-page {}", page + 1)?;
+            writeln!(
+                output,
+                "Next: {}",
+                structure_output::page_arguments(image, "--headers --header-page", page + 1)
+            )?;
         }
     }
     writeln!(
         output,
-        "Structure records: {}; use --structures and --structure-page N for all bounded records.",
-        image.records.len()
+        "Structure records: {}; browse from page 0 with {}.",
+        image.records.len(),
+        structure_output::page_arguments(image, "--structures --structure-page", 0)
     )?;
     if let Some(signature) = image.signature {
         use hiewbie_core::formats::ImageSignature;

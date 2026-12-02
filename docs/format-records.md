@@ -64,9 +64,11 @@ to mark the entire range for the existing block export command. Zero-fill has
 no file destination. An edit or change of image interpretation invalidates
 the open map. Reopen it from the header overview to refresh the ranges.
 
-Both headless views use zero-based pages of 64 items. Headers page fields,
-regions, and member lists independently at the same page index. Range pages
-follow the terminal row order. For example:
+Headless headers, structures, and ranges use zero-based pages of 64 items.
+Headers page fields, regions, and member lists independently at the same page
+index. Range pages follow the terminal row order. The next-page arguments
+retain the selected Mach-O member. The structure dialog's command hint uses
+the same member and record page.
 
 ```sh
 hiewbie --headers --header-page 1 image.bin
@@ -646,6 +648,11 @@ Regression sources are:
   generated command, section, thread, relocation, endianness, and fat-member
   coverage. Fixtures are constructed in [macho_images.rs](../tests/fixtures/macho_images.rs)
   and [macho_records.rs](../tests/fixtures/macho_records.rs).
+- [Sparse universal tests](../crates/hiewbie-core/src/formats/tests.rs) use a
+  synthetic byte source to place both fat64 members beyond 4 GiB. They check
+  default selection, global offsets, slice switching, and stale records after
+  inserting or deleting bytes before the selected member and updating its
+  descriptor. Undo restores the original mapping without reusing old records.
 - [Shared command tests](../crates/hiewbie-core/src/structure_navigation_tests.rs):
   source/target separation, rejected target preservation, stale generation and
   slice selection, unbacked entries, and mixed ARM/Thumb entry behavior.

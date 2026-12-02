@@ -105,6 +105,23 @@ fn elf_unavailable_section_table_retains_header_navigation_and_raw_descriptor() 
 }
 
 #[test]
+fn structure_cli_hint_survives_switching_universal_macho_members() {
+    let mut ui = ui(&macho::fat_records());
+    for (index, record) in [(0, "Record FO 11C+8"), (1, "Record FO 21C+8")] {
+        ui.editor.dispatch(Command::SelectSlice(index)).unwrap();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let output = screen(&mut ui, 100, 25);
+        assert!(output.contains(record), "{output}");
+        assert!(
+            output.contains(&format!("--structures --structure-page 0 --slice {index}")),
+            "{output}"
+        );
+        key(&mut ui, KeyCode::Esc);
+    }
+}
+
+#[test]
 fn te_structure_keys_follow_target_or_record_and_unknown_types_remain_visible() {
     let original = te::te64();
     let mut ui = ui(&original);

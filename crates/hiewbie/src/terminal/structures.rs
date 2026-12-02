@@ -92,9 +92,13 @@ impl<S: ByteSource> Ui<S> {
                     ),
                 ));
                 lines.push(Line::raw(format!(
-                    "Detail at character {}; --structures --structure-page {} prints in full",
+                    "Detail at character {}; {} prints in full",
                     dialog.detail_scroll,
-                    index / crate::structure_output::PAGE_SIZE
+                    crate::structure_output::page_arguments(
+                        image,
+                        "--structures --structure-page",
+                        index / crate::structure_output::PAGE_SIZE,
+                    ),
                 )));
                 detail = escaped_text(&record.detail)
                     .chars()
