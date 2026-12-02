@@ -443,5 +443,84 @@
         ]
       }
     ]
+  },
+  "auxiliary_version_reference": {
+    "reference": "Registered HIEW 8.63, Windows Server Core 2022 x64 console in a Hyper-V container",
+    "size": [
+      100,
+      35
+    ],
+    "fixture_base": "tests/fixtures/netware_images.rs with_loader(0)",
+    "fixture_change": "Place the eight-byte VeRsIoN# stamp followed by six little-endian 32-bit integers at file offset A6h. The integers are major, minor, revision, year, month and day. For the 12.34 case append CoPyRiGhT=, the byte length, generated notice, and a NUL. Keep the existing code and all loader table offsets.",
+    "source": "https://gnu.googlesource.com/binutils-gdb/+/37f7f684de0e53c8add5ff43d73082bf98985321/include/nlm/external.h",
+    "keys": [
+      "Enter",
+      "F8"
+    ],
+    "cases": [
+      {
+        "version": null,
+        "date": null,
+        "version_row": null
+      },
+      {
+        "version": [
+          3,
+          5,
+          0
+        ],
+        "date": [
+          2025,
+          7,
+          14
+        ],
+        "version_row": "3.05.0 ( 0/07/2025)"
+      },
+      {
+        "version": [
+          3,
+          5,
+          1
+        ],
+        "date": [
+          2025,
+          5,
+          23
+        ],
+        "version_row": "3.05.c ( 0/05/2025)"
+      },
+      {
+        "version": [
+          3,
+          5,
+          2
+        ],
+        "date": [
+          2025,
+          1,
+          31
+        ],
+        "version_row": "3.05.d ( 0/01/2025)"
+      },
+      {
+        "version": [
+          12,
+          34,
+          56
+        ],
+        "date": [
+          2026,
+          12,
+          2
+        ],
+        "version_row": "12.34.\u00dc ( 0/12/2026)"
+      }
+    ],
+    "observations": [
+      "F8 inserted one Version row after Thread name and before Name. The fixed Module version remained 00000004.",
+      "The 12.34 fixture also exercised F1 and F2, then dismissed their dialogs. Copyright text was not shown in these measured panes. F5 still followed code-relative entry 00000004.",
+      "The displayed day was zero for the four generated nonzero values. Keep the independently stored day available in the checked field view."
+    ],
+    "scope": "Reference only. Candidate auxiliary-header handling remains open."
   }
 }

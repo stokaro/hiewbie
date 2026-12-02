@@ -1564,6 +1564,13 @@ NLM, LAN and DSK fixtures. All 10,558 measured glyph and color cells and all 17
 checked title and first-row address pairs matched. The evidence records the
 candidate revision and the comparison scope.
 
+A separate registered run inserted an optional NetWare version record after
+the variable header. F8 added a Version row below Thread name while leaving
+the fixed Module version at 4. The observed revision characters for 0, 1,
+and 2 were `0`, `c`, and `d`. The displayed day was zero in the measured
+fixtures. The evidence records the supplied numeric fields for comparison.
+[NetWare optional version replay](../evidence/hiew-8.63-windows-netware-headers.json).
+
 The Windows H21 observation and supplied PE32+ header screenshot show an inset
 double frame, gray fill, black shadow, and two columns separated by a single
 line. The PE summary uses the checked COFF and optional-header fields. The

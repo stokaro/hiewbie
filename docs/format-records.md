@@ -566,8 +566,9 @@ The [generated fixtures](../tests/fixtures/netware_images.rs) and
 these tables, mutations and navigation. The [native replay](evidence/native-netware.cast)
 covers the basic navigation and byte save.
 
-Packed modules, other fixed header versions and module types, and auxiliary
-headers are outside this baseline.
+Packed modules and other fixed header versions and module types remain
+outside the current reader. The optional Version row observed in HIEW is
+an open compatibility gap, along with other auxiliary headers.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64
