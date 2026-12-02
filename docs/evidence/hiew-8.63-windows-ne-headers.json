@@ -768,5 +768,87 @@
     },
     "compact_header_difference": "Hiewbie displays Not recorded for the absent target OS, uses -- for the absent flag byte and resource count, and omits the corresponding flags offset and bit interpretation. HIEW uses the segment-table bytes at those header positions.",
     "scope": "Matched panel interiors and checked navigation for these generated LINK 4 layouts at 100 by 35. Earlier header layouts and unmeasured variants remain open."
+  },
+  "pre_link4_header_replay": {
+    "candidate_source": "9c6730c26f4a5fba6787cca669380ffebceeae7e",
+    "fixture": "tests/fixtures/ne_images.rs with_link3, table offsets 30h, 32h, 34h and 40h",
+    "size": [
+      100,
+      35
+    ],
+    "reference_keys": [
+      "Enter",
+      "F8",
+      "F5",
+      "F8",
+      "F6"
+    ],
+    "candidate_keys": [
+      "Enter",
+      "F8",
+      "F2",
+      "Esc",
+      "F5",
+      "F8",
+      "F6",
+      "Enter"
+    ],
+    "candidate_entry_all": "NE.00010004 at file offset 204h",
+    "candidate_nested_segment_enter_all": "NE.00010000 at file offset 200h",
+    "rows": [
+      {
+        "table": "30h",
+        "hiew_alignment": 32,
+        "hiew_f5_file_offset": "5h",
+        "hiew_first_segment_file_offset": "1h",
+        "hiewbie_alignment": "9 def.",
+        "summary_cell_differences": 27,
+        "segment_cell_differences": 24
+      },
+      {
+        "table": "32h",
+        "hiew_alignment": 1,
+        "hiew_f5_file_offset": "6h",
+        "hiew_first_segment_file_offset": "2h",
+        "hiewbie_alignment": "9 def.",
+        "summary_cell_differences": 27,
+        "segment_cell_differences": 24
+      },
+      {
+        "table": "34h",
+        "hiew_alignment": 4,
+        "hiew_f5_file_offset": "204h",
+        "hiew_first_segment_file_offset": "200h",
+        "hiewbie_alignment": "4",
+        "summary_cell_differences": 20,
+        "segment_cell_differences": 0
+      },
+      {
+        "table": "40h",
+        "hiew_alignment": 4,
+        "hiew_f5_file_offset": "204h",
+        "hiew_first_segment_file_offset": "200h",
+        "hiewbie_alignment": "4",
+        "summary_cell_differences": 0,
+        "segment_cell_differences": 0
+      }
+    ],
+    "cell_scope": {
+      "summary": [
+        14,
+        10,
+        72,
+        15
+      ],
+      "segment_list": [
+        16,
+        13,
+        68,
+        13
+      ],
+      "compared": 7856,
+      "different": 122
+    },
+    "notes": "The differing cells mark unavailable header fields or file spans. HIEW uses segment descriptor bytes as the missing shift word at 30h and 32h. Hiewbie uses checked 512-byte sectors. Four candidate Escape actions restored the summary."
   }
 }

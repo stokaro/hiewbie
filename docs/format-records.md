@@ -420,6 +420,13 @@ The LINK 4 replay matched 7,354 of 7,458 measured Windows panel cells and
 all three F5 entry jumps. The 104 differing cells mark missing fields in
 the two compact headers. The full-header panel interiors and all three
 segment lists matched.
+A separate LINK 3 replay reached the expected entry on all four hiewbie
+fixtures. The registered original reached it with the recorded alignment
+word present. On the `30h` and `32h` short headers it used a word from the
+segment table and jumped to raw offsets `5h` and `6h`. Hiewbie displays
+the default alignment and maps the segment to checked 512-byte sectors.
+The paired run matched 7,734 of 7,856 measured glyph and color cells.
+
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·
@@ -635,8 +642,14 @@ The version marker at `C1h` falls outside the summary's visible prefix.
 The native PTY checks save one byte in each linked data range and verify
 the rest of the file byte for byte.
 
-Packed modules, shared loader data, and other fixed header versions and
-module types remain outside the current reader.
+Changing only the fixed version word on linked examples produced
+raw views in registered HIEW for NLM versions 0, 2, 3, and 5, and for LAN
+and DSK version 3. The version 4 control opened the summary and followed
+the code entry. A linked `SHARELIB` host used the same reference header and
+entry workflow. Hiewbie exposes the stored `MeSsAgEs` offsets for the
+embedded shared image and the exact spans of their fields. The embedded
+module is available as raw file bytes. Packed modules and other module types remain
+outside the checked reader.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64

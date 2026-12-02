@@ -1581,6 +1581,12 @@ segment lists and the full header's summary and flags panels matched.
 Hiewbie marks the unavailable OS, resource count, and extra flags fields
 in the compact layouts. The remaining panel differences follow from those
 fields.
+The LINK 3 fixtures exercise layouts with and without a recorded alignment
+word. F5 in both programs reaches `NE.00010004` when the word is present.
+For segment tables beginning at `30h` and `32h`, HIEW instead shows shift
+32 or 1 from the table and F5 follows raw offset `5h` or `6h`. Hiewbie
+uses the conventional default and reaches the checked entry for both of
+those files.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
@@ -1597,6 +1603,12 @@ compare the summary, flags and autoload frames at 80×25 and 100×35 using gener
 NLM, LAN and DSK fixtures. All 10,558 measured glyph and color cells and all 17
 checked title and first-row address pairs matched. The evidence records the
 candidate revision and the comparison scope.
+
+On linked modules with modified fixed header versions, HIEW opened the
+NetWare summary only for the measured version 4 control. On the linked
+`SHARELIB` host, the measured summary showed the regular host fields and
+F5 followed the host entry. The shared code, data, and fixup offsets are
+available through hiewbie's numeric extended header fields.
 
 A separate registered run inserted an optional NetWare version record after
 the variable header. F8 added a Version row below Thread name while leaving

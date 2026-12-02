@@ -719,5 +719,65 @@
       "linked_module_matching_entry_and_exit_jumps": 12,
       "linked_module_matching_escape_returns": 6
     }
+  },
+  "fixed_header_version_probe": {
+    "reference": "Registered HIEW 8.63, Windows Server Core 2022 x64 console",
+    "size": [
+      100,
+      35
+    ],
+    "fixture": "Open Watcom linked NLM, LAN and DSK samples above with only the fixed 32-bit version word at file offset 18h changed",
+    "keys": [
+      "Enter",
+      "F8",
+      "F5"
+    ],
+    "recognized_control": {
+      "family": "NLM",
+      "version": 4,
+      "entry": "NLM.00000000"
+    },
+    "raw_samples": [
+      "NLM 0",
+      "NLM 2",
+      "NLM 3",
+      "NLM 5",
+      "LAN 3",
+      "DSK 3"
+    ],
+    "raw_samples_result": "F8 did not open a NetWare summary. F5 kept raw navigation and ended at file offset 171h.",
+    "scope": "These mutations measure the version check in HIEW."
+  },
+  "watcom_sharelib_probe": {
+    "reference": "Registered HIEW 8.63, Windows Server Core 2022 x64 console",
+    "candidate_source": "9c6730c26f4a5fba6787cca669380ffebceeae7e",
+    "candidate_transport": "Apple Silicon native CLI",
+    "size": [
+      100,
+      35
+    ],
+    "fixture": "Assemble probe.asm from the linked replay above. Link it twice with format novell NLM, description hiewbie generated shared-loader sample, and the same start, exit and check symbols. Name the first module shared.nlm and link host.nlm with option sharelib=shared.nlm.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F1",
+      "Esc",
+      "F5"
+    ],
+    "expected": {
+      "host_code": "161h+Ah",
+      "embedded_header": "173h",
+      "embedded_code": "2D6h+Ah",
+      "embedded_data": "2E0h+4",
+      "embedded_fixup": "2E4h+4",
+      "standalone_share_code": "163h+Ah"
+    },
+    "observations": [
+      "HIEW opened the regular NetWare summary on both files.",
+      "F5 on the host reached its ordinary code-relative zero.",
+      "No additional shared-library command or record appeared in the measured F8 panel.",
+      "Hiewbie CLI exposed the shared offsets and counts as exact checked fields in the extended header at E3h, length 7Ch."
+    ],
+    "scope": "This probe covers NetWare host navigation and extended header fields. It leaves compressed files and other HIEW surfaces unmeasured."
   }
 }
