@@ -373,7 +373,8 @@ A malformed chain or unavailable destination preserves the raw record. Edits
 invalidate selections and never apply relocations.
 
 For Win16 modules flagged as self-loading, the reader recognizes the
-version A0 loader table in the first stored code segment. Its six far
+ASCII `A0` marker (`3041h` as a little-endian word) at the start of the first
+stored code segment. Its six far
 pointer slots have exact numeric fields and structure records. BootApp,
 LoadAppSeg, and ExitProc have a navigable target when one checked 16:16
 internal fixup identifies code beyond the table in the same segment.
@@ -381,6 +382,11 @@ Additive records qualify with a zero stored addend. Ambiguous fixups and
 kernel-supplied slots expose their stored words and raw spans. Unknown
 versions and truncated tables retain their bounded record. Inspection
 leaves private loader code and data untouched.
+
+F10 SelfLd opens the nested loader panel for the checked ASCII marker.
+F2 ReLoad, F5 Start, and F6 Exit follow the checked chained procedure
+targets and close the panels. The shared structure list also exposes a
+checked zero-addend target. Escape from the panel restores the NE summary.
 
 Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,

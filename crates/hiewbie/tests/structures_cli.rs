@@ -860,13 +860,13 @@ fn ne_self_loader_cli_recovers_raw_bytes_after_a_version_edit() {
     }
     let mut document = Document::new(FileSource::open(&path).unwrap());
     document
-        .overwrite(FileOffset::new(ne::CODE as u64), &[0xa1])
+        .overwrite(FileOffset::new(ne::CODE as u64), b"B")
         .unwrap();
     save_document(&mut document).unwrap();
-    original[ne::CODE] = 0xa1;
+    original[ne::CODE] = b'B';
     assert_eq!(fs::read(&path).unwrap(), original);
     let structures = text(invoke(&path, &["--structures"]));
-    assert!(structures.contains("Unsupported Win16 self-loader version 00A1"));
+    assert!(structures.contains("Unsupported Win16 self-loader version 3042"));
     assert!(structures.contains("Record: FO 0000000000000200+28"));
     assert!(!structures.contains("NE.SelfLoader.BootApp"));
     assert!(structures.contains("NE.Fixup[1:1]"));

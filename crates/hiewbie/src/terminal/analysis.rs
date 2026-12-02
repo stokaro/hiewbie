@@ -1,8 +1,8 @@
 //! Native controls for the shared executable/decoder model.
 
 use hiewbie_core::formats::{
-    BinaryFormat, DosHeader, Endian, Executable, FileLayout, FileRange, NeHeader, NetWareHeader,
-    StructureKind, StructureRecord, StructureRef,
+    BinaryFormat, DosHeader, Endian, Executable, FileLayout, FileRange, NeHeader, NeSelfLoader,
+    NetWareHeader, StructureKind, StructureRecord, StructureRef,
 };
 use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
@@ -48,6 +48,7 @@ pub(super) enum AnalysisPage {
     NeSegments,
     NeFlags,
     NeModules,
+    NeSelfLoader,
     DosStubHeader,
     NeExports,
     NetwareFlags,
@@ -230,8 +231,16 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
         .documented("Inspect the original DOS header and its load ranges"),
         Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::NeExports))
             .documented("Browse named NE exports"),
-        Binding::new(10, "SelfLd", AnalysisAction::NoOp)
-            .documented("Keep the NE summary open. Use T for self-loader records"),
+        Binding::new(
+            10,
+            "SelfLd",
+            if ne.self_loader.is_some() {
+                AnalysisAction::Page(AnalysisPage::NeSelfLoader)
+            } else {
+                AnalysisAction::NoOp
+            },
+        )
+        .documented("Inspect the Win16 self-loader table when present"),
         header_jump(
             2,
             "SegRaw",
@@ -242,6 +251,32 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
         )
         .modified(KeyModifiers::CONTROL),
     ]
+}
+
+fn ne_loader_bindings(loader: NeSelfLoader) -> [Binding<AnalysisAction>; 6] {
+    [
+        (2, "ReLoad", "Go to the reload procedure", loader.reload),
+        (3, "Alloc", "Go to the memory allocation procedure", None),
+        (4, "Entry", "Go to the entry-number procedure", None),
+        (5, "Start", "Go to the startup procedure", loader.startup),
+        (6, "Exit", "Go to the exit procedure", loader.exit),
+        (7, "Owner", "Go to the set-owner procedure", None),
+    ]
+    .map(|(slot, label, description, target)| {
+        if let Some(target) = target {
+            Binding::new(
+                slot,
+                label,
+                AnalysisAction::Follow(
+                    Command::GotoFileTarget(target),
+                    "Moved to the Win16 self-loader procedure",
+                ),
+            )
+            .documented(description)
+        } else {
+            Binding::new(slot, label, AnalysisAction::NoOp)
+        }
+    })
 }
 
 const LEGACY_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
@@ -552,6 +587,7 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Overview
             | AnalysisPage::Profiles
             | AnalysisPage::NeFlags
+            | AnalysisPage::NeSelfLoader
             | AnalysisPage::LinearFlags
             | AnalysisPage::DosStubHeader
             | AnalysisPage::NeExports
@@ -722,6 +758,13 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::NeFlags | AnalysisPage::NeModules => {
                     Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::NeHeader))
                 }
+                AnalysisPage::NeSelfLoader => ne.self_loader.map(|loader| {
+                    use_bindings(
+                        &ne_loader_bindings(loader),
+                        Bar::TwelveSlots,
+                        HelpTopic::NeHeader,
+                    )
+                }),
                 _ => None,
             };
         }
@@ -989,6 +1032,7 @@ impl<S: ByteSource> Ui<S> {
                     dialog.page,
                     AnalysisPage::NeSegments
                         | AnalysisPage::NeFlags
+                        | AnalysisPage::NeSelfLoader
                         | AnalysisPage::NeModules
                         | AnalysisPage::NetwareFlags
                         | AnalysisPage::NetwareLibraries
@@ -1099,6 +1143,7 @@ impl<S: ByteSource> Ui<S> {
         if matches!(
             page,
             AnalysisPage::NeFlags
+                | AnalysisPage::NeSelfLoader
                 | AnalysisPage::LinearFlags
                 | AnalysisPage::LinearImports
                 | AnalysisPage::NeModules
@@ -1563,6 +1608,7 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Overview
                 | AnalysisPage::NeSegments
                 | AnalysisPage::NeFlags
+                | AnalysisPage::NeSelfLoader
                 | AnalysisPage::NeModules
         ) && let Some(image) = self.editor.executable()
             && let Some(ne) = image.ne
@@ -1571,6 +1617,11 @@ impl<S: ByteSource> Ui<S> {
             ne_header::render(frame, area, image, ne, selected, self.editor.cursor());
             match dialog.page {
                 AnalysisPage::NeFlags => ne_header::render_flags(frame, area, image),
+                AnalysisPage::NeSelfLoader => {
+                    if let Some(loader) = ne.self_loader {
+                        ne_header::render_self_loader(frame, area, image, loader);
+                    }
+                }
                 AnalysisPage::NeModules => {
                     ne_header::render_modules(frame, area, image, dialog.selected)
                 }
@@ -1639,6 +1690,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeResourceStrings
             | AnalysisPage::NeSegments
             | AnalysisPage::NeFlags
+            | AnalysisPage::NeSelfLoader
             | AnalysisPage::NeModules
             | AnalysisPage::DosStubHeader
             | AnalysisPage::NeExports

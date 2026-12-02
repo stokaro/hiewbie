@@ -56,6 +56,16 @@ pub struct NeHeader {
     pub segment_table: Option<FileRange>,
     pub entry: Option<NeAddress>,
     pub stack: Option<NeAddress>,
+    pub self_loader: Option<NeSelfLoader>,
+}
+
+/// Stored words and checked chained callback targets in a Win16 A0 loader.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NeSelfLoader {
+    pub words: [u16; 20],
+    pub startup: Option<crate::FileOffset>,
+    pub reload: Option<crate::FileOffset>,
+    pub exit: Option<crate::FileOffset>,
 }
 
 /// A named entry with the selected image's checked structure record.
@@ -139,6 +149,7 @@ pub(super) fn parse<S: ByteSource>(
         segment_table,
         entry,
         stack,
+        self_loader: None,
     });
     result.entry = entry.map(NeAddress::packed);
 

@@ -94,7 +94,7 @@ pub fn with_self_loader() -> Vec<u8> {
     put16(&mut bytes, SEGMENTS + 4, 0x0100);
     put16(&mut bytes, SEGMENTS + 6, 0x40);
     bytes[CODE..CODE + 0x40].fill(0);
-    put16(&mut bytes, CODE, 0xa0);
+    bytes[CODE..CODE + 2].copy_from_slice(b"A0");
     put16(&mut bytes, CODE + 4, 0xffff); // Single relocation-chain site.
     for callback in [0x30, 0x34, 0x38] {
         bytes[CODE + callback] = 0xcb; // Synthetic procedure with a far return.
@@ -106,6 +106,16 @@ pub fn with_self_loader() -> Vec<u8> {
         3, 4, 0x18, 0, 1, 0, 0x38, 0, // ExitProc, zero addend.
     ];
     bytes[CODE + 0x40..][..fixups.len()].copy_from_slice(&fixups);
+    bytes
+}
+
+#[allow(dead_code)] // Not every NE scenario follows all private callbacks.
+pub fn with_chained_self_loader() -> Vec<u8> {
+    let mut bytes = with_self_loader();
+    for (slot, record) in [(8, 0x4a), (0x18, 0x52)] {
+        put16(&mut bytes, CODE + slot, 0xffff);
+        bytes[CODE + record + 1] = 0;
+    }
     bytes
 }
 

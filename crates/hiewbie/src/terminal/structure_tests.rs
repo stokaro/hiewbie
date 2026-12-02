@@ -647,7 +647,7 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
 }
 
 #[test]
-fn ne_self_loader_slot_preserves_the_summary_and_raw_slots_remain_navigable() {
+fn ne_self_loader_panel_checks_callbacks_and_keeps_raw_slots_navigable() {
     let original = ne::with_self_loader();
     for (width, height) in [(80, 25), (100, 35)] {
         let mut ui = ui(&original);
@@ -656,6 +656,13 @@ fn ne_self_loader_slot_preserves_the_summary_and_raw_slots_remain_navigable() {
         let summary = screen(&mut ui, width, height);
         assert!(summary.contains("10SelfLd"));
         key(&mut ui, KeyCode::F(10));
+        let panel = screen(&mut ui, width, height);
+        assert!(panel.contains("Version               3041"), "{panel}");
+        assert!(panel.contains("Startup          0001:0030"), "{panel}");
+        assert!(panel.contains("Reload           0000:0000"), "{panel}");
+        key(&mut ui, KeyCode::F(2));
+        assert_eq!(screen(&mut ui, width, height), panel);
+        key(&mut ui, KeyCode::Esc);
         assert_eq!(screen(&mut ui, width, height), summary);
         key(&mut ui, KeyCode::Char('t'));
         key(&mut ui, KeyCode::End);
@@ -675,6 +682,32 @@ fn ne_self_loader_slot_preserves_the_summary_and_raw_slots_remain_navigable() {
         assert_eq!(ui.editor.cursor().get(), (ne::CODE + 0x30) as u64);
         assert_eq!(bytes(&mut ui), original);
     }
+}
+
+#[test]
+fn ne_self_loader_callbacks_follow_only_checked_chains() {
+    let original = ne::with_chained_self_loader();
+    let mut chained = ui(&original);
+    chained
+        .editor
+        .dispatch(Command::SetMode(ViewMode::Hex))
+        .unwrap();
+    for (button, address) in [(5, 0x30), (2, 0x34), (6, 0x38)] {
+        key(&mut chained, KeyCode::F(8));
+        key(&mut chained, KeyCode::F(10));
+        key(&mut chained, KeyCode::F(button));
+        assert!(chained.dialog.is_none());
+        assert_eq!(chained.editor.cursor().get(), (ne::CODE + address) as u64);
+    }
+    assert_eq!(bytes(&mut chained), original);
+
+    let mut numeric = original;
+    ne::put16(&mut numeric, ne::CODE, 0x00a0);
+    let mut conventional = ui(&numeric);
+    key(&mut conventional, KeyCode::F(8));
+    let summary = screen(&mut conventional, 80, 25);
+    key(&mut conventional, KeyCode::F(10));
+    assert_eq!(screen(&mut conventional, 80, 25), summary);
 }
 
 #[test]

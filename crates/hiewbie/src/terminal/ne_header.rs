@@ -1,7 +1,7 @@
 //! NE summary and segment table over validated loader metadata.
 
 use hiewbie_core::FileOffset;
-use hiewbie_core::formats::{Executable, NeAddress, NeHeader};
+use hiewbie_core::formats::{Executable, NeAddress, NeHeader, NeSelfLoader};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
@@ -321,6 +321,52 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
         Paragraph::new(lines.into_iter().map(Line::raw).collect::<Vec<_>>()).style(PANEL),
         body,
     );
+}
+
+pub(super) fn render_self_loader(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    loader: NeSelfLoader,
+) {
+    let body = dialog_surface_with_dimmed_shadow(frame, area, 34, 18, "", PANEL);
+    let word = |index: usize| format!("{:04X}", loader.words[index]);
+    let pointer = |index: usize, target: Option<FileOffset>| {
+        target
+            .and_then(|offset| image.file_to_va(offset).ok())
+            .and_then(NeAddress::from_packed)
+            .map_or_else(
+                || {
+                    format!(
+                        "{:04X}:{:04X}",
+                        loader.words[index + 1],
+                        loader.words[index]
+                    )
+                },
+                |address| address.to_string(),
+            )
+    };
+    let rows = [
+        ("Version", word(0)),
+        ("(reserved)", word(1)),
+        ("Startup", pointer(2, loader.startup)),
+        ("Reload", pointer(4, loader.reload)),
+        ("(reserved)", word(6)),
+        ("(reserved)", word(7)),
+        ("Memory alloc", pointer(8, None)),
+        ("Entry", pointer(10, None)),
+        ("Exit", pointer(12, loader.exit)),
+        ("(reserved)", word(14)),
+        ("(reserved)", word(15)),
+        ("(reserved)", word(16)),
+        ("(reserved)", word(17)),
+        ("Set-owner", pointer(18, None)),
+    ];
+    let lines = rows
+        .into_iter()
+        .map(|(name, value)| Line::raw(format!(" {name:<16}{value:>10} ")))
+        .collect::<Vec<_>>();
+    frame.render_widget(Paragraph::new(lines).style(PANEL), body);
 }
 
 pub(super) fn render_modules(

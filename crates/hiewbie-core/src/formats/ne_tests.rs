@@ -85,6 +85,24 @@ fn win16_self_loader_pointers_use_checked_local_fixups_and_raw_sources() {
         .read_at(offset(0), &mut actual)
         .unwrap();
     assert_eq!(actual, bytes);
+    let loader = editor
+        .executable()
+        .unwrap()
+        .ne
+        .unwrap()
+        .self_loader
+        .unwrap();
+    assert_eq!(loader.words[0], 0x3041);
+    assert_eq!(loader.startup, Some(offset(CODE + 0x30)));
+    assert_eq!(loader.reload, None);
+    assert_eq!(loader.exit, None);
+    let all_chained = inspect_bytes(fixtures::with_chained_self_loader())
+        .ne
+        .unwrap()
+        .self_loader
+        .unwrap();
+    assert_eq!(all_chained.reload, Some(offset(CODE + 0x34)));
+    assert_eq!(all_chained.exit, Some(offset(CODE + 0x38)));
 }
 
 #[test]
@@ -105,7 +123,7 @@ fn win16_self_loader_recognizes_exact_version_and_never_uses_unchecked_pointers(
             .and_then(|row| row.target)
     };
     let mut unknown = original.clone();
-    put16(&mut unknown, CODE, 0xa1);
+    put16(&mut unknown, CODE, 0x00a0);
     let image = inspect_bytes(unknown);
     assert_eq!(image.records[table(&image)].record, range(CODE, 0x28));
     assert_eq!(

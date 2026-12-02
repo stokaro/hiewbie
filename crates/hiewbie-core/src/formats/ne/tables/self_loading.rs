@@ -1,13 +1,16 @@
 //! Win16 self-loader table in the first stored segment.
 
-use super::{super::SEGMENT_DATA, word};
+use super::{
+    super::{NeSelfLoader, SEGMENT_DATA},
+    word,
+};
 use crate::ByteSource;
 use crate::formats::{
     Executable, FileRange, FormatError, Reader, StructureKind, StructureRecord, StructureStatus,
 };
 
 const TABLE_SIZE: usize = 0x28;
-const VERSION: u16 = 0xa0;
+const VERSION: u16 = u16::from_le_bytes(*b"A0");
 const APPLICATION_SLOTS: [(usize, &str); 3] =
     [(4, "BootApp"), (8, "LoadAppSeg"), (0x18, "ExitProc")];
 const KERNEL_SLOTS: [(usize, &str); 3] = [
@@ -20,6 +23,7 @@ const KERNEL_SLOTS: [(usize, &str); 3] = [
 struct Fixup {
     seen: bool,
     destination: Option<FileRange>,
+    chained: bool,
 }
 
 pub(super) struct SelfLoader {
@@ -61,7 +65,7 @@ pub(super) fn read(
             if version == VERSION {
                 row.status = StructureStatus::Interpreted;
                 row.target = Some(row.record);
-                row.detail = "Win16 self-loader data table, version 00A0".into();
+                row.detail = "Win16 self-loader data table, version 3041 (A0)".into();
                 loader = Some(SelfLoader {
                     payload,
                     bytes,
@@ -103,6 +107,7 @@ impl SelfLoader {
                 None
             };
             fixup.seen = true;
+            fixup.chained = !additive;
         }
     }
 
@@ -112,6 +117,20 @@ impl SelfLoader {
         image: &mut Executable,
     ) -> Result<(), FormatError> {
         let table = self.payload.offset.get() - reader.slice.offset.get();
+        let [startup, reload, exit] = self.application_fixups.map(|fixup| {
+            fixup
+                .destination
+                .filter(|_| fixup.chained)
+                .map(|range| range.offset)
+        });
+        if let Some(header) = &mut image.ne {
+            header.self_loader = Some(NeSelfLoader {
+                words: std::array::from_fn(|index| word(&self.bytes, index * 2)),
+                startup,
+                reload,
+                exit,
+            });
+        }
         for (slot, name) in APPLICATION_SLOTS.into_iter().chain(KERNEL_SLOTS) {
             let application = APPLICATION_SLOTS
                 .iter()

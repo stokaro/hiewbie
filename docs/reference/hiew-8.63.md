@@ -1548,13 +1548,19 @@ at `NE.00040006` while keeping the aligned row at `.00040000`. A separate
 paired Windows replay matched the five measured segment-table states and
 those two Hex jumps for both Win16 and OS/2 at 80×25 and 100×35.
 
-The NE header labels F10 `SelfLd`. Pressing it left the registered HIEW
-summary unchanged on the generated version A0 self-loader, the same image
-with its self-loading bit clear, and the unsupported version A1 fixture.
-The candidate replay matched the label cells and the 32 measured inner
-frames at both sizes. F5 Entry and Enter from SegTbl showed the same packed
-addresses in the title and first Hex row. Hiewbie exposes the checked
-self-loader fields and procedures in its shared structure list.
+The NE header labels F10 `SelfLd`. It left the registered HIEW summary
+unchanged on fixtures with numeric marker 00A0h, that fixture with the
+self-loading bit clear, and the numeric 00A1h fixture. The candidate replay
+matched the label cells and 32 measured inner frames at both sizes.
+F5 Entry and Enter from SegTbl showed the same packed addresses in the
+title and first Hex row.
+
+On the ASCII A0 fixture, SelfLd opens a nested gray panel with marker
+value 3041h, the reserved words, and six procedure slots. Escape restores
+the NE summary. F2 ReLoad, F5 Start, and F6 Exit follow the checked
+non-additive relocations. On the mixed fixture only Start is active.
+Hiewbie also exposes the exact pointer slots and checked zero-addend
+destinations through the shared structure list.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
