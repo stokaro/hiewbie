@@ -43,9 +43,10 @@ and architecture-revision filtering remain separate work.
 
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
-| Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register access, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
+| Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register transfers with full X register fields, baseline PSTATE writes, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | Floating point and Advanced SIMD | Representative scalar and vector arithmetic. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
 | AES, SHA2 and CRC32 | Representative crypto and checksum encodings | Other encodings require separate qualification |
+| FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
 | LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
@@ -64,6 +65,30 @@ reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## System registers and scalar range prefetch
+
+System-register transfers preserve all five bits of the general-purpose register
+field in both directions. Register 31 renders as `xzr`. The decoder names
+selected common system registers and uses the architectural
+`s<op0>_<op1>_c<CRn>_c<CRm>_<op2>` form for unnamed encodings and raw writes
+to read-only named registers. It also names the baseline immediate PSTATE
+selectors `SPSel`, `DAIFSet`, and `DAIFClr`.
+
+Optional `RPRFM` occupies a neighboring scalar `PRFM` register encoding space.
+The decoder distinguishes the two and reconstructs the six-bit operation from
+its split fields. Range prefetch uses an X register for the range and allows
+SP as the base. These register operands provide no static file references.
+[Arm system register transfers](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Armv8-A%20Instruction%20Set%20Architecture.pdf#page=12) ·
+[Arm FEAT_RPRFM](https://documentation-service.arm.com/static/668bf39069e89f01e39c46dd#page=104)
+
+The [system and prefetch corpus](../tests/fixtures/aarch64-system.tsv)
+checks 238 system encodings, 128 range-prefetch encodings and six neighbors.
+It covers all 32 general-purpose registers for reads and writes, all six-bit
+range-prefetch operations, adjacent ordinary prefetch and system instructions,
+and every truncated tail. The fixture records assembly inputs and expected
+spellings checked with LLVM MC 23.1.6.
+[LLVM instruction definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
 
 ## Advanced SIMD structure transfers
 

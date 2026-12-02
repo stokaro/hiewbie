@@ -16,6 +16,7 @@ mod a64_sve_indexed;
 mod a64_sve_memory;
 mod a64_sve_permute;
 mod a64_sve_predicate;
+mod a64_system;
 mod arm_crc;
 mod arm_neon;
 mod armv6_media;
@@ -596,7 +597,9 @@ fn decode_aarch64_inner(
         };
         return instruction(bytes, address, text, status, None);
     }
-    if render_text && let Some(text) = a64_extensions::decode(word) {
+    if render_text
+        && let Some(text) = a64_system::decode(word).or_else(|| a64_extensions::decode(word))
+    {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     let mut reader = U8Reader::new(bytes);

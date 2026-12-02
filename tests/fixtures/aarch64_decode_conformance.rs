@@ -17,6 +17,7 @@ pub fn check_versioned_corpus() -> usize {
     let mut cases = 0;
     for row in include_str!("aarch64-decode.tsv")
         .lines()
+        .chain(include_str!("aarch64-system.tsv").lines())
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
         .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
         .chain(include_str!("aarch64-sve-gather-scatter.tsv").lines())
@@ -63,7 +64,8 @@ pub fn check_versioned_corpus() -> usize {
         assert_eq!(decoded.address_operand, None);
         if matches!(
             family,
-            "sve-predicated"
+            "a64-system"
+                | "sve-predicated"
                 | "sve-contiguous"
                 | "sve-structure-replicate"
                 | "sve-gather-scatter"

@@ -512,6 +512,27 @@ try {
     assert.deepEqual(await readFile(svePermuteFixture), svePermuteBytes);
     console.log("PASS: Chromium decoded SVE vector and predicate permutations.");
 
+    const systemFixture = join(directory, "aarch64-system.bin");
+    const systemBytes = Buffer.from("5ED01BD53F441BD500423BD5DF4F03D5FFDBBEF8E0DBBEF8", "hex");
+    await writeFile(systemFixture, systemBytes);
+    await selectFile("#file", systemFixture);
+    await poll("the AArch64 system fixture", async () => (await text("#filename")) === "aarch64-system.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 system and prefetch instructions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "msr tpidr_el0, x30",
+            "msr fpsr, xzr",
+            "mrs x0, nzcv",
+            "msr daifset, #15",
+            "rprfm #47, x30, [sp]",
+            "prfm pldl1keep, [sp, w30, sxtw #3]",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(systemFixture), systemBytes);
+    console.log("PASS: Chromium decoded full-width AArch64 system operands and range prefetch.");
+
     const smeFixture = join(directory, "sme-matrix.bin");
     const smeBytes = Buffer.from(
         "E3DF9E80F7DFFEA0FFE3C3C0EFFFDEE1EF6320E1AA0008C01F5CBF04",
