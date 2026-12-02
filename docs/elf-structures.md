@@ -30,6 +30,15 @@ an ordinary index even when its numeric value overlaps the 16-bit reserved
 range. Invalid strides, arithmetic overflow and table extents cannot create
 out-of-file reads.
 
+A malformed section-table stride, extent, or zero entry leaves program records,
+checked load mappings and the entry point available. `ELF.SectionTable` shows
+the reason and links to the stored `e_shoff` field without offering a table
+target. A malformed section-name index leaves the section payloads available
+and exposes the index bytes as `ELF.SectionNameTable`. Loader-backed symbols
+can still come from a valid PT_DYNAMIC table. If the ELF header uses extended
+program numbering, section zero must be readable and valid because it supplies
+the program count.
+
 Program records retain their type, flags, addresses, sizes and exact header
 range. PT_LOAD remains the authority for linked virtual-address translation;
 other program-header payloads are raw stored ranges, not extra load mappings.

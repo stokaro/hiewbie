@@ -31,12 +31,45 @@ pub(crate) struct Table {
     pub(crate) stride: usize,
     pub(crate) minimum_stride: usize,
     pub(super) count_field: Number,
+    count: usize,
 }
 
 impl Table {
     pub(crate) fn count(&self) -> usize {
-        // read() has checked the decoded count against MAX_ELF_TABLE_ENTRIES.
-        self.count_field.value as usize
+        self.count
+    }
+
+    fn validate(
+        &mut self,
+        file_len: u64,
+        invalid: &impl Fn(&'static str, u64) -> FormatError,
+    ) -> Result<(), FormatError> {
+        let count = self.count_field.value;
+        if count > MAX_ELF_TABLE_ENTRIES as u64 {
+            return Err(FormatError::Limit {
+                resource: "ELF header table entries",
+                limit: MAX_ELF_TABLE_ENTRIES,
+            });
+        }
+        if count == 0 {
+            if self.offset > file_len {
+                return Err(invalid(
+                    "ELF empty table offset is outside the file",
+                    self.offset,
+                ));
+            }
+        } else if self.offset == 0
+            || self.stride < self.minimum_stride
+            || self.offset > file_len
+            || count * self.stride as u64 > file_len - self.offset
+        {
+            return Err(invalid(
+                "invalid ELF header table extent or stride",
+                self.offset,
+            ));
+        }
+        self.count = count as usize;
+        Ok(())
     }
 }
 
@@ -51,12 +84,15 @@ pub(crate) struct Layout {
     pub(super) programs: Table,
     pub(crate) sections: Table,
     pub(super) section_names: Number,
+    pub(crate) section_problem: Option<FormatError>,
+    pub(crate) section_name_problem: Option<FormatError>,
 }
 
 impl Layout {
     /// The validated section-name string-table index, if one is declared.
     pub(crate) fn section_name_index(&self) -> Option<usize> {
-        (self.section_names.value != 0).then_some(self.section_names.value as usize)
+        (self.section_name_problem.is_none() && self.section_names.value != 0)
+            .then_some(self.section_names.value as usize)
     }
 
     pub(crate) fn read(
@@ -116,34 +152,26 @@ impl Layout {
             stride: usize::from(half(size_at + 2)),
             minimum_stride: program_size,
             count_field: Number::new(raw_program_count, (size_at + 4) as u64, 2),
+            count: 0,
         };
         let mut sections = Table {
             offset: word(&header, shoff_at),
             stride: usize::from(half(size_at + 6)),
             minimum_stride: section_size,
             count_field: Number::new(raw_section_count, (size_at + 8) as u64, 2),
+            count: 0,
         };
         let mut section_names = Number::new(raw_section_names, (size_at + 10) as u64, 2);
-        if raw_section_count >= SHN_LORESERVE {
-            return Err(invalid(
-                "reserved ELF section count",
-                sections.count_field.offset,
-            ));
-        }
-        if raw_section_names >= SHN_LORESERVE && raw_section_names != SHN_XINDEX {
-            return Err(invalid(
-                "reserved ELF section-name index",
-                section_names.offset,
-            ));
-        }
-        if sections.offset == 0 {
-            if raw_section_count != 0 || raw_section_names != 0 || raw_program_count == PN_XNUM {
-                return Err(invalid(
-                    "ELF numbering requires section header zero",
-                    shoff_at as u64,
-                ));
+        let section_zero = (|| {
+            if sections.offset == 0 {
+                if raw_program_count == PN_XNUM {
+                    return Err(invalid(
+                        "ELF numbering requires section header zero",
+                        shoff_at as u64,
+                    ));
+                }
+                return Ok(None);
             }
-        } else {
             if sections.stride < section_size {
                 return Err(invalid(
                     "ELF section header entry is too small",
@@ -155,36 +183,19 @@ impl Layout {
             if u32_at(&zero, 4, endian) != 0 {
                 return Err(invalid("ELF section zero is not SHT_NULL", sections.offset));
             }
-            if raw_section_count == 0 {
-                sections.count_field = Number::new(
-                    word(&zero, sh_size_at),
-                    sections.offset + sh_size_at as u64,
-                    word_width,
-                );
-                if sections.count_field.value < u64::from(SHN_LORESERVE) {
-                    return Err(invalid(
-                        "invalid extended ELF section count",
-                        sections.count_field.offset,
-                    ));
-                }
-            }
-            if raw_section_names == SHN_XINDEX {
-                section_names = Number::new(
-                    u32_at(&zero, sh_link_at, endian),
-                    sections.offset + sh_link_at as u64,
-                    4,
-                );
-                if section_names.value < u64::from(SHN_LORESERVE) {
-                    return Err(invalid(
-                        "invalid extended ELF section-name index",
-                        section_names.offset,
-                    ));
-                }
-            }
+            Ok(Some(zero))
+        })();
+        let (section_zero, mut section_problem) = match section_zero {
+            Ok(zero) => (zero, None),
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(error) if raw_program_count == PN_XNUM => return Err(error),
+            Err(error) => (None, Some(error)),
+        };
+        if let Some(zero) = &section_zero {
             if raw_program_count == PN_XNUM {
                 let at = sh_link_at + 4;
                 programs.count_field =
-                    Number::new(u32_at(&zero, at, endian), sections.offset + at as u64, 4);
+                    Number::new(u32_at(zero, at, endian), sections.offset + at as u64, 4);
                 if programs.count_field.value < u64::from(PN_XNUM) {
                     return Err(invalid(
                         "invalid extended ELF program count",
@@ -192,40 +203,59 @@ impl Layout {
                     ));
                 }
             }
-        }
-
-        for table in [&programs, &sections] {
-            let count = table.count_field.value;
-            if count > MAX_ELF_TABLE_ENTRIES as u64 {
-                return Err(FormatError::Limit {
-                    resource: "ELF header table entries",
-                    limit: MAX_ELF_TABLE_ENTRIES,
-                });
-            }
-            if count == 0 {
-                if table.offset > slice.len {
-                    return Err(invalid(
-                        "ELF empty table offset is outside the file",
-                        table.offset,
+            if raw_section_count == 0 {
+                sections.count_field = Number::new(
+                    word(zero, sh_size_at),
+                    sections.offset + sh_size_at as u64,
+                    word_width,
+                );
+                if sections.count_field.value < u64::from(SHN_LORESERVE) {
+                    section_problem = Some(invalid(
+                        "invalid extended ELF section count",
+                        sections.count_field.offset,
                     ));
                 }
-            } else if table.offset == 0
-                || table.stride < table.minimum_stride
-                || table.offset > slice.len
-                || count * table.stride as u64 > slice.len - table.offset
-            {
-                return Err(invalid(
-                    "invalid ELF header table extent or stride",
-                    table.offset,
-                ));
+            }
+            if raw_section_names == SHN_XINDEX {
+                section_names = Number::new(
+                    u32_at(zero, sh_link_at, endian),
+                    sections.offset + sh_link_at as u64,
+                    4,
+                );
             }
         }
-        if section_names.value != 0 && section_names.value >= sections.count_field.value {
-            return Err(invalid(
+        programs.validate(slice.len, &invalid)?;
+        let section_problem = section_problem.or_else(|| {
+            if raw_section_count >= SHN_LORESERVE {
+                Some(invalid(
+                    "reserved ELF section count",
+                    sections.count_field.offset,
+                ))
+            } else {
+                sections.validate(slice.len, &invalid).err()
+            }
+        });
+        let section_name_problem = if section_problem.is_some() {
+            None
+        } else if (SHN_LORESERVE..SHN_XINDEX).contains(&raw_section_names) {
+            Some(invalid(
+                "reserved ELF section-name index",
+                section_names.offset,
+            ))
+        } else if raw_section_names == SHN_XINDEX && section_names.value < u64::from(SHN_LORESERVE)
+        {
+            Some(invalid(
+                "invalid extended ELF section-name index",
+                section_names.offset,
+            ))
+        } else if section_names.value != 0 && section_names.value >= sections.count_field.value {
+            Some(invalid(
                 "ELF section-name index is outside the section table",
                 section_names.offset,
-            ));
-        }
+            ))
+        } else {
+            None
+        };
         Ok(Self {
             format,
             endian,
@@ -237,6 +267,8 @@ impl Layout {
             programs,
             sections,
             section_names,
+            section_problem,
+            section_name_problem,
         })
     }
 }

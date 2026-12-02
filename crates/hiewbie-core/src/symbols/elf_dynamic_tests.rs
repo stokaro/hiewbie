@@ -890,6 +890,39 @@ fn gnu_value(bytes: &[u8]) -> u32 {
 }
 
 #[test]
+fn loader_symbols_and_slots_survive_an_unavailable_section_inventory() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            let (_, expected) = fixture(bits, endian, true, true).inspect().unwrap();
+            let mut damaged = fixture(bits, endian, true, true);
+            damaged.half(if bits == 64 { 58 } else { 46 }, 8);
+            let (image, symbols) = damaged.inspect().unwrap();
+            assert!(
+                image
+                    .notes
+                    .iter()
+                    .any(|note| note.starts_with("ELF section inventory unavailable:"))
+            );
+            assert!(
+                symbols
+                    .notes
+                    .iter()
+                    .any(|note| note.starts_with("ELF symbol sections unavailable:"))
+            );
+            assert_eq!(symbols.entries, expected.entries);
+            assert_eq!(
+                named(&symbols, "puts")
+                    .target
+                    .file_offset(&image)
+                    .unwrap()
+                    .get(),
+                SLOT as u64
+            );
+        }
+    }
+}
+
+#[test]
 fn sectionless_and_sectionful_loader_records_agree_in_both_classes_and_orders() {
     for bits in [32, 64] {
         for endian in [Endian::Little, Endian::Big] {

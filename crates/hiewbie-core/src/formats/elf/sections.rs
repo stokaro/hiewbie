@@ -320,9 +320,9 @@ pub(super) fn is_legacy_compressed<S: ByteSource>(
     if section.name == 0 {
         return Ok(false);
     }
-    let names = sections
-        .get(layout.section_names.value as usize)
-        .filter(|_| layout.section_names.value != 0)
+    let names = layout
+        .section_name_index()
+        .and_then(|index| sections.get(index))
         .ok_or_else(|| {
             reader.invalid(
                 "target section name table is unavailable; compression cannot be determined",
@@ -345,9 +345,9 @@ fn describe_section<S: ByteSource>(
     let mut errors = Vec::new();
     let name = if section.name == 0 {
         String::new()
-    } else if let Some(names) = sections
-        .get(layout.section_names.value as usize)
-        .filter(|_| layout.section_names.value != 0)
+    } else if let Some(names) = layout
+        .section_name_index()
+        .and_then(|index| sections.get(index))
     {
         let name = if let Some(decoded) = decoded_names {
             decoded
@@ -366,7 +366,7 @@ fn describe_section<S: ByteSource>(
             }
         }
     } else {
-        errors.push("section name has no section-name string table".into());
+        errors.push("section has no usable section-name string table".into());
         String::new()
     };
     let kind = section_name(section.kind);

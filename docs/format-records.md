@@ -119,6 +119,9 @@ and raw symbol record. Both byte orders use the shared structure dialog and
 paged headless output. Compressed sections retain their exact stored range;
 decoded content and navigation require the bounded logical-view work in
 [#148](https://github.com/stokaro/hiewbie/issues/148).
+Invalid optional section geometry and section-name indices retain a diagnostic
+record linked to the exact header field. Independent program mappings stay
+available when the program count can be validated.
 
 ## PE32 and PE32+
 

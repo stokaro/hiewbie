@@ -366,20 +366,25 @@ fn elf_alignment_virtual_overflow_and_table_extents_are_checked() {
 }
 
 #[test]
-fn elf_unknown_machine_stays_unknown_and_invalid_extended_counts_are_rejected() {
+fn elf_unknown_machine_and_invalid_optional_extended_count_keep_the_load_map() {
     let mut bytes = elf_fixture(64, Endian::Little);
     put16(&mut bytes, 18, 243, Endian::Little);
     let image = analyze(bytes.clone()).unwrap().unwrap();
     assert_eq!(image.machine, Machine::Other(243));
     put64(&mut bytes, 40, 0x200, Endian::Little);
     put16(&mut bytes, 58, 64, Endian::Little);
-    assert!(matches!(
-        analyze(bytes),
-        Err(FormatError::Invalid {
-            message: "invalid extended ELF section count",
-            ..
-        })
-    ));
+    let image = analyze(bytes).unwrap().unwrap();
+    assert_eq!(image.machine, Machine::Other(243));
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(0x40_0100)),
+        Ok(FileOffset::new(0x100))
+    );
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("invalid extended ELF section count"))
+    );
 }
 
 #[test]

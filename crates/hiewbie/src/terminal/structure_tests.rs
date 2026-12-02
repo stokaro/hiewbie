@@ -4,6 +4,9 @@ use hiewbie_core::formats::{StructureKind, StructureStatus};
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
+#[path = "../../../../tests/fixtures/elf_structures.rs"]
+#[allow(dead_code)]
+mod elf;
 #[path = "../../../../tests/fixtures/linear_images.rs"]
 mod linear;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
@@ -69,6 +72,36 @@ fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0);
     assert!(ui.dialog.is_none());
+}
+
+#[test]
+fn elf_unavailable_section_table_retains_header_navigation_and_raw_descriptor() {
+    let mut original = elf::elf(64, true, 2);
+    elf::put16(&mut original, 60, 100, true);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x210);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 110, 30);
+    assert!(output.contains("ELF.SectionTable"), "{output}");
+    assert!(
+        output.contains("ELF section inventory unavailable"),
+        "{output}"
+    );
+    assert!(output.contains("Record FO 28+8"), "{output}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert!(ui.dialog.is_some());
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x28));
+    assert!(ui.dialog.is_none());
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor(), origin);
+    ui.editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    assert_eq!(bytes(&mut ui), original);
 }
 
 #[test]
