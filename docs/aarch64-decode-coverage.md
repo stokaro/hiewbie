@@ -57,7 +57,7 @@ and architecture-revision filtering remain separate work.
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | FEAT_CSSC | Scalar CTZ, CNT, ABS, and signed and unsigned minimum and maximum with register or immediate operands | Requires CSSC on the executing processor |
 | FEAT_CPA | ADDPT and SUBPT with the full shift field and SP operands, plus MADDPT and MSUBPT | Inspection provides the register operands. The result depends on runtime state |
-| FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, including non-temporal transfers, scaled offsets, pre-index and post-index writeback, and constrained register overlaps | Unprivileged atomic forms still need decoder coverage |
+| FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, compare-and-swap, swap, atomic add/clear/set and store aliases, and exclusive register loads and stores | Addresses, memory effects and exclusive-monitor results depend on runtime state |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
@@ -170,6 +170,31 @@ and addressing mode for selected register combinations, including neighboring
 pair encodings. The prior decoder missed 10,240 LSUI words. The new decoder
 agrees on recognition and operands for the sweep, with the overlap diagnostic
 checked separately by the corpus.
+
+## Unprivileged atomics and exclusive transfers
+
+The [LSUI atomic corpus](../tests/fixtures/aarch64-lsui-atomics.tsv) checks
+124 LSUI words, 32 unallocated controls, and 11 neighboring instructions.
+It covers `CAST` and `CASPT`, their acquire and release forms, and the 32-
+and 64-bit `SWPT`, `LDTADD`, `LDTCLR`, and `LDTSET` families. The release
+and unordered add, clear, and set forms use their store aliases when the
+result register is WZR or XZR. `CASPT` keeps both registers of each consecutive
+pair and rejects an odd first register.
+
+`STTXR` and `STLTXR` keep the W status register and diagnose
+constrained-unpredictable overlaps with the data register or a GPR base.
+`LDTXR` and `LDATXR` keep the data width and omit ignored register fields.
+All rows retain the original bytes and report no static navigation target.
+The native and WASM replay check every one- to three-byte truncation.
+[Arm load/store allocation tables](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+[Arm store-exclusive constraints](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/sttxr.html)
+
+The comparison against LLVM objdump 23.1.6 varied 43,520 words across
+the atomic, exclusive and neighboring groups. Hiewbie agreed on recognition
+and operands for 39,248 words and followed the Arm allocation tables for
+4,216 unallocated words. The latter include 1,240 compare-and-swap words
+that LLVM displayed despite their fixed `Rt2` field. The sweep also kept
+56 separately identified FEAT_THE encodings outside LSUI handling.
 
 ## System registers and scalar range prefetch
 

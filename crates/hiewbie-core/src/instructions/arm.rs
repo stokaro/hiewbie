@@ -12,6 +12,7 @@ use crate::formats::{Endian, VirtualAddress};
 mod a64_crypto;
 mod a64_encoding;
 mod a64_extensions;
+mod a64_lsui_atomic;
 mod a64_mte;
 mod a64_ordered_memory;
 mod a64_pair;
@@ -607,7 +608,9 @@ fn decode_aarch64_inner(
     {
         return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
-    if let Some(supplement) = a64_ordered_memory::decode(word, render_text) {
+    if let Some(supplement) = a64_ordered_memory::decode(word, render_text)
+        .or_else(|| a64_lsui_atomic::decode(word, render_text))
+    {
         let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),
             Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),

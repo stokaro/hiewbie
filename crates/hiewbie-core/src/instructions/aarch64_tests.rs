@@ -67,6 +67,12 @@ fn aarch64_memory_has_the_same_status_during_reference_scans() {
         (0x19f3_33fe, DecodeStatus::Decoded),     // LDSETPAL with SP base
         (0xe880_03a3, DecodeStatus::Decoded),     // STTP with post-index writeback
         (0xec40_7fff, DecodeStatus::Decoded),     // LDTNP Q with constrained overlap
+        (0x499c_7ffe, DecodeStatus::Decoded),     // CASPT with two consecutive pairs
+        (0x1935_07a3, DecodeStatus::Decoded),     // LDTADD with W operands
+        (0xc95e_87ff, DecodeStatus::Decoded),     // LDATXR ignores Rs and Rt2
+        (0x499c_03fe, DecodeStatus::InvalidEncoding), // unallocated CASPT Rt2
+        (0x499d_7ffe, DecodeStatus::InvalidEncoding), // odd CASPT compare register
+        (0x1935_27a3, DecodeStatus::InvalidEncoding), // unallocated LSUI atomic operation
         (0x1921_105f, DecodeStatus::InvalidEncoding), // unallocated LSE128 XZR
         (0x5dc0_0800, DecodeStatus::InvalidEncoding), // reserved SIMD size
     ] {

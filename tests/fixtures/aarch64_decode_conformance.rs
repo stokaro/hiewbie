@@ -21,6 +21,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-register-fields.tsv").lines())
         .chain(include_str!("aarch64-fp-fields.tsv").lines())
         .chain(include_str!("aarch64-lsui-pairs.tsv").lines())
+        .chain(include_str!("aarch64-lsui-atomics.tsv").lines())
         .chain(include_str!("aarch64-system.tsv").lines())
         .chain(include_str!("aarch64-control-fields.tsv").lines())
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
