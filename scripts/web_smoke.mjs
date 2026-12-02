@@ -512,6 +512,26 @@ try {
     assert.deepEqual(await readFile(svePermuteFixture), svePermuteBytes);
     console.log("PASS: Chromium decoded SVE vector and predicate permutations.");
 
+    const sveBitwiseFixture = join(directory, "sve2-bitwise.bin");
+    const sveBitwiseBytes = Buffer.from("E7396204E735FF0447B40F4547680F4547482845", "hex");
+    await writeFile(sveBitwiseFixture, sveBitwiseBytes);
+    await selectFile("#file", sveBitwiseFixture);
+    await poll("the SVE2 bitwise fixture", async () => (await text("#filename")) === "sve2-bitwise.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE2 bitwise instructions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "bcax z7.d, z7.d, z2.d, z15.d",
+            "xar z7.d, z7.d, z15.d, #1",
+            "bdep z7.b, z2.b, z15.b",
+            "pmullb z7.q, z2.d, z15.d",
+            "uqxtnb z7.b, z2.h",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveBitwiseFixture), sveBitwiseBytes);
+    console.log("PASS: Chromium decoded SVE2 bitwise and saturating narrow instructions.");
+
     const systemFixture = join(directory, "aarch64-system.bin");
     const systemBytes = Buffer.from("5ED01BD53F441BD500423BD5DF4F03D5FFDBBEF8E0DBBEF8", "hex");
     await writeFile(systemFixture, systemBytes);

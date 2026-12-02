@@ -32,14 +32,13 @@ pub(super) fn decode(word: u32) -> Option<String> {
             "{mnemonic} z{destination}.{element}, z{first}.{element}, z{second}.{element}"
         ));
     }
-    if word & 0xffe0_fc00 == 0x0420_3800 {
-        return Some(format!(
-            "eor3 z{destination}.d, z{destination}.d, z{second}.d, z{first}.d"
-        ));
-    }
     if let Some(mnemonic) = match word & 0xffa7_fc00 {
         0x4520_4000 => Some("sqxtnb"),
         0x4520_4400 => Some("sqxtnt"),
+        0x4520_4800 => Some("uqxtnb"),
+        0x4520_4c00 => Some("uqxtnt"),
+        0x4520_5000 => Some("sqxtunb"),
+        0x4520_5400 => Some("sqxtunt"),
         _ => None,
     } {
         let size = match word & 0x0058_0000 {
@@ -54,7 +53,8 @@ pub(super) fn decode(word: u32) -> Option<String> {
             ELEMENTS[size + 1]
         ));
     }
-    predicated_binary(word, destination, first, element)
+    sve2_bitwise(word, destination, first, second, element)
+        .or_else(|| predicated_binary(word, destination, first, element))
         .or_else(|| predicated_multiply_add(word, destination, first, second, element))
         .or_else(|| super::a64_sve_indexed::decode(word))
         .or_else(|| super::a64_sve_memory::decode(word))
@@ -64,6 +64,69 @@ pub(super) fn decode(word: u32) -> Option<String> {
 }
 
 const ELEMENTS: [char; 4] = ['b', 'h', 's', 'd'];
+
+fn sve2_bitwise(
+    word: u32,
+    destination: u32,
+    first: u32,
+    second: u32,
+    element: char,
+) -> Option<String> {
+    if let Some(mnemonic) = match word & 0xffe0_fc00 {
+        0x0420_3800 => Some("eor3"),
+        0x0460_3800 => Some("bcax"),
+        0x0420_3c00 => Some("bsl"),
+        0x0460_3c00 => Some("bsl1n"),
+        0x04a0_3c00 => Some("bsl2n"),
+        0x04e0_3c00 => Some("nbsl"),
+        _ => None,
+    } {
+        return Some(format!(
+            "{mnemonic} z{destination}.d, z{destination}.d, z{second}.d, z{first}.d"
+        ));
+    }
+
+    let opcode = word & 0xff20_fc00;
+    if opcode == 0x0420_3400 {
+        // The high set bit of tszh:tszl:imm3 selects the element width.
+        let encoded = ((word >> 17) & 0x60) | second;
+        if encoded < 8 {
+            return None;
+        }
+        let size = encoded.ilog2();
+        let element = ELEMENTS[(size - 3) as usize];
+        let rotation = (2 << size) - encoded;
+        return Some(format!(
+            "xar z{destination}.{element}, z{destination}.{element}, z{first}.{element}, #{rotation}"
+        ));
+    }
+
+    let (mnemonic, destination_element, source_element) = match opcode {
+        0x4500_9000 => ("eorbt", element, element),
+        0x4500_9400 => ("eortb", element, element),
+        0x4500_b000 => ("bext", element, element),
+        0x4500_b400 => ("bdep", element, element),
+        0x4500_b800 => ("bgrp", element, element),
+        0x4500_6800 | 0x4500_6c00 => {
+            let mnemonic = if opcode == 0x4500_6800 {
+                "pmullb"
+            } else {
+                "pmullt"
+            };
+            let (wide, narrow) = match element {
+                'b' => ('q', 'd'),
+                'h' => ('h', 'b'),
+                'd' => ('d', 's'),
+                _ => return None,
+            };
+            (mnemonic, wide, narrow)
+        }
+        _ => return None,
+    };
+    Some(format!(
+        "{mnemonic} z{destination}.{destination_element}, z{first}.{source_element}, z{second}.{source_element}"
+    ))
+}
 
 fn predicated_binary(word: u32, destination: u32, source: u32, element: char) -> Option<String> {
     let opcode = word & 0xff3f_e000;
