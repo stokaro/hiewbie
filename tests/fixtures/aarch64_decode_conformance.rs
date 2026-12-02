@@ -19,6 +19,7 @@ pub fn check_versioned_corpus() -> usize {
         .lines()
         .chain(include_str!("aarch64-baseline-fields.tsv").lines())
         .chain(include_str!("aarch64-register-fields.tsv").lines())
+        .chain(include_str!("aarch64-fp-fields.tsv").lines())
         .chain(include_str!("aarch64-system.tsv").lines())
         .chain(include_str!("aarch64-control-fields.tsv").lines())
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
@@ -93,6 +94,7 @@ pub fn check_versioned_corpus() -> usize {
         ) || family.starts_with("a64-crypto-")
             || family.starts_with("a64-baseline-")
             || family.starts_with("a64-register-")
+            || family.starts_with("a64-fp-")
             || family.starts_with("a64-control-")
         {
             for length in 1..4 {

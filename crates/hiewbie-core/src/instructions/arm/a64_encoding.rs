@@ -32,6 +32,9 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
         return Some("reserved shift in AArch64 extended-register arithmetic");
     } else if word & 0x3f20_0c00 == 0x3c20_0800 && word & (1 << 14) == 0 {
         return Some("reserved register extension in AArch64 SIMD load/store");
+    } else if word & 0xff20_fc00 == 0x1e20_2000 && word & 7 != 0 {
+        // The zero forms ignore Rm, including nonzero encodings of that field.
+        return Some("reserved AArch64 scalar floating-point compare opcode");
     } else if word & 0x7f20_0000 == 0x1e00_0000 {
         let operation = (word >> 16) & 31;
         let precision = (word >> 22) & 3;
@@ -40,7 +43,13 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
             return Some("reserved AArch64 scalar fixed-point conversion operand");
         }
     }
-    None
+    match word & 0xffff_fc00 {
+        0x1ee3_4000 => Some("reserved AArch64 scalar BFCVT precision"),
+        0x1ee8_4000 | 0x1ee8_c000 | 0x1ee9_4000 | 0x1ee9_c000 => {
+            Some("reserved AArch64 scalar FRINT32/64 precision")
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn format_operand_suffix(word: u32, decoded: &mut Instruction) -> &'static str {

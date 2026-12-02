@@ -690,6 +690,30 @@ try {
     assert.deepEqual(await readFile(scalarRegisterFixture), scalarRegisterBytes);
     console.log("PASS: Chromium decoded CSSC and CPA scalar operands and rejected a reserved W shift.");
 
+    const scalarFpFixture = join(directory, "aarch64-fp-fields.bin");
+    const scalarFpBytes = Buffer.from("E123201EA823FF1E8343631EFF43E31EBF43681EFF43E81E1F006A1E1F00FD9E", "hex");
+    await writeFile(scalarFpFixture, scalarFpBytes);
+    await selectFile("#file", scalarFpFixture);
+    await poll("the AArch64 scalar floating-point fixture", async () =>
+        (await text("#filename")) === "aarch64-fp-fields.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 scalar floating-point operands in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "scalar floating-point compare opcode",
+            "fcmp h29, #0.0",
+            "bfcvt h3, s28",
+            "reserved AArch64 scalar BFCVT precision",
+            "frint32z d31, d29",
+            "reserved AArch64 scalar FRINT32/64 precision",
+            "fcvtns s31, d0",
+            "ucvtf h31, d0",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(scalarFpFixture), scalarFpBytes);
+    console.log("PASS: Chromium decoded AArch64 floating-point comparisons and conversions with reserved-field diagnostics.");
+
     const mteFixture = join(directory, "aarch64-mte.bin");
     const mteBytes = Buffer.from("FF3FBF91F42382D1FF7FA069BEFE9F68FEF36FD9", "hex");
     await writeFile(mteFixture, mteBytes);

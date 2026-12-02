@@ -46,7 +46,9 @@ and architecture-revision filtering remain separate work.
 | Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, four DSB nXS domains, and selected PSTATE and flag controls | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
-| Floating point and Advanced SIMD | Representative scalar and vector arithmetic, scalar fixed-point conversions, and SIMD register-offset loads and stores. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
+| Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
+| FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT from S to BF16 and scalar FRINT32Z/X and FRINT64Z/X in S and D precision | Vector forms have separate coverage. The instruction text does not imply the execution feature is available |
+| FEAT_FPRCVT | Twelve mixed-width scalar integer and floating-point conversion mnemonics that use SIMD&FP registers for both operands | Other forms of the extension remain unqualified |
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
 | FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
 | LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
@@ -55,7 +57,7 @@ and architecture-revision filtering remain separate work.
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | FEAT_CSSC | Scalar CTZ, CNT, ABS, and signed and unsigned minimum and maximum with register or immediate operands | Requires CSSC on the executing processor |
 | FEAT_CPA | ADDPT and SUBPT with the full shift field and SP operands, plus MADDPT and MSUBPT | Inspection provides the register operands. The result depends on runtime state |
-| FEAT_LSUI and FEAT_FPRCVT | Optional | LSUI pair transfers and floating-point register-only integer conversions still need decoder coverage |
+| FEAT_LSUI | Optional | LSUI pair transfers still need decoder coverage |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
@@ -125,6 +127,28 @@ accepted 5,120 reserved words and missed 10,420 valid words. The updated
 decoder agreed with LLVM on which words decode and on instruction text
 after normalizing immediate radix, with two `IRG` rows displaying the
 optional `xzr` operand explicitly.
+
+## Scalar floating-point fields
+
+The [scalar floating-point corpus](../tests/fixtures/aarch64-fp-fields.tsv)
+checks 391 recognized words, 89 reserved control words, and every one- to
+three-byte truncation. It includes all condition selectors and NZCV literals,
+scalar FP16, FP32, and FP64 operations, the scalar BFCVT encoding, FRINT32/64
+in both supported precisions, and the 48 mixed-width scalar FPRCVT forms.
+The adapter checks the three fixed low bits in FCMP and FCMPE. The forms
+that compare against zero ignore the encoded Rm field. The suite also checks
+that these rows expose neither a direct branch nor a data target.
+[LLVM comparison and conversion field definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrFormats.td)
+[LLVM scalar floating-point instruction definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
+
+LLVM MC and objdump 23.1.6 used the AArch64 Linux target and
+`+v9.7a,+fullfp16,+fptoint,+fprcvt`. The updated decoder matched LLVM on
+recognition and normalized instruction text across 83,904 words in the
+arithmetic, compare, conditional, and immediate groups and 3,072 words in
+the unscaled conversion group. The previous decoder accepted 1,033 reserved
+words and missed five BFCVT words and 288 mixed-width conversion words in
+those sweeps. The 288 words include different register combinations for the
+same instruction forms.
 
 ## System registers and scalar range prefetch
 
