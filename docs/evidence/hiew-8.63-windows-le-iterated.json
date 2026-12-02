@@ -21,8 +21,17 @@
     "input": "Windows console key records"
   },
   "sequences": [
-    ["Enter", "F8", "F5"],
-    ["Enter", "F8", "F6", "Enter"]
+    [
+      "Enter",
+      "F8",
+      "F5"
+    ],
+    [
+      "Enter",
+      "F8",
+      "F6",
+      "Enter"
+    ]
   ],
   "observations": [
     {
@@ -38,5 +47,37 @@
       "result": "Both routes displayed the LE entry address and the stored bytes 00 04 04 00 CC 90 90 C3 at file offset 1A8h."
     }
   ],
-  "scope": "These captures establish the displayed bytes and navigation in the six reference sessions. They do not establish original LE loader behavior or visual parity for the additional hiewbie logical page view."
+  "scope": "These captures establish the displayed bytes and navigation in the six reference sessions. They do not establish original LE loader behavior or visual parity for the additional hiewbie logical page view.",
+  "candidate": {
+    "source_commit": "2ea2474e8b2271896712282e6842c6578f3bb2c7",
+    "targets": [
+      {
+        "target": "x86_64-pc-windows-msvc",
+        "runtime": "Windows Server Core 2022 x64 console in a Hyper-V container",
+        "build": "MSVC target cross-build with statically linked CRT",
+        "columns": 80,
+        "rows": 25
+      },
+      {
+        "target": "aarch64-apple-darwin",
+        "runtime": "Native macOS PTY",
+        "columns": 80,
+        "rows": 25
+      }
+    ],
+    "procedure": "In Hex, use F8 then T, select LE.Start, and press D. Escape returns to the selected record.",
+    "results": [
+      {
+        "fixture": "Explicit map",
+        "packed_file_span": "11AF+8",
+        "logical_bytes": "CC 90 90 C3 CC 90"
+      },
+      {
+        "fixture": "Physical slot",
+        "packed_file_span": "1A8+8",
+        "logical_bytes": "CC 90 90 C3 CC 90"
+      }
+    ],
+    "properties": "Both executions restored the selected structure row and preserved the complete fixture bytes. The macOS PTY also checked unchanged modification time and terminal restoration. Windows CLI output independently confirmed both packed spans and decoded byte rows."
+  }
 }
