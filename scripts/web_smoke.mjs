@@ -1571,6 +1571,39 @@ try {
     assert.deepEqual(await readFile(peImportFixture), peImportBytes);
     console.log("PASS: Chromium refused a PE import's stored code address and opened the slot in Hex.");
 
+    const relocationOverlap = join(directory, "pe-overlapping-reference.exe");
+    const relocationBytes = Buffer.from(peImportBytes);
+    const relocationDirectory = optional + 96 + 5 * 8;
+    relocationBytes.fill(0x90, 0x200);
+    relocationBytes.fill(0, 0x380, 0x38c);
+    for (const [offset, value] of [
+        [optional + 28, 0xeb0000], [iatDirectory, 0], [iatDirectory + 4, 0],
+        [relocationDirectory, 0x1180], [relocationDirectory + 4, 12],
+        [0x300, 0xeb1104], [0x380, 0x1000], [0x384, 12],
+    ]) {
+        relocationBytes.writeUInt32LE(value, offset);
+    }
+    relocationBytes.writeUInt16LE(0x3100, 0x388);
+    await writeFile(relocationOverlap, relocationBytes);
+    await selectFile("#file", relocationOverlap);
+    await poll("the PE relocation overlap fixture", async () =>
+        (await text("#filename")) === "pe-overlapping-reference.exe");
+    await mode("Hex");
+    await runNamed("navigate.goto", '{"offset":772}');
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000000300.*Relocated pointer.*0411EB00/);
+    assert.match(await text(referenceRows), /0000000000000302.*Branch.*EB00/);
+    await evaluate(`document.querySelector(${JSON.stringify(referenceRows)}).selectedIndex = 1`);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000302");
+    await key("Backspace");
+    await waitPosition("0000000000000304");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(relocationOverlap), relocationBytes);
+    console.log("PASS: Chromium preserved a branch beginning inside an earlier relocation result.");
+
     const overlapFixture = join(directory, "overlap.bin");
     const overlapBytes = Buffer.alloc(0x1704, 0x90);
     Buffer.from("E900E900", "hex").copy(overlapBytes, 0x1700);

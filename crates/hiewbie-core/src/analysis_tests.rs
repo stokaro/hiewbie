@@ -2042,6 +2042,37 @@ fn repeat_f6_preserves_a_relocation_inside_the_instruction_hit() {
 }
 
 #[test]
+fn repeat_f6_preserves_an_instruction_starting_inside_the_relocation_hit() {
+    use crate::pe_directory_fixture::code_inside_relocation_sample;
+
+    let mut editor = editor(code_inside_relocation_sample());
+    let target = FileOffset::new(0x304);
+    let slot = FileOffset::new(0x300);
+    let branch = FileOffset::new(0x302);
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.clear_navigation_history();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 3),
+        SearchProgress::Found(slot)
+    );
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert_eq!(editor.reference_relocation().unwrap().source.offset, slot);
+    editor.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 3),
+        SearchProgress::Found(branch)
+    );
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert!(editor.reference_relocation().is_none());
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), slot);
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
+}
+
+#[test]
 fn a_ready_relocation_reference_cannot_publish_after_its_slot_is_edited() {
     use crate::pe_directory_fixture::{dword, sample};
     let mut image = sample(0x14c);

@@ -579,6 +579,72 @@ mod tests {
     }
 
     #[test]
+    fn a_code_reference_starting_inside_an_earlier_relocation_remains_visible() {
+        use crate::formats::{FileRange, VirtualAddress};
+        use crate::pe_directory_fixture::code_inside_relocation_sample;
+
+        let target = FileOffset::new(0x304);
+        let slot = FileOffset::new(0x300);
+        let branch = FileOffset::new(0x302);
+        let record = FileRange {
+            offset: FileOffset::new(0x408),
+            len: 2,
+        };
+        for budget in [1, 3, 17, 4096] {
+            for bytewise in [false, true] {
+                let mut editor = Editor::new(
+                    Document::new(MemorySource::new(code_inside_relocation_sample())),
+                    false,
+                );
+                if bytewise {
+                    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+                    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                }
+                editor
+                    .dispatch(Command::SelectFileBlock(FileRange {
+                        offset: FileOffset::new(0x2f0),
+                        len: 0x15,
+                    }))
+                    .unwrap();
+                editor.dispatch(Command::Goto(target)).unwrap();
+                editor
+                    .dispatch(Command::OpenReferenceList {
+                        scope: Some(ReferenceScope::Selection),
+                        raw_pointers: None,
+                    })
+                    .unwrap();
+                assert_eq!(
+                    finish_with_budget(&mut editor, budget),
+                    ReferenceListProgress::Complete
+                );
+                let hits = editor.reference_list().unwrap().hits();
+                assert_eq!(
+                    hits.len(),
+                    2,
+                    "budget {budget}, bytewise {bytewise}: {hits:?}"
+                );
+                assert_eq!(hits[0].source.offset, slot);
+                assert_eq!(hits[0].bytes(), &[0x04, 0x11, 0xeb, 0]);
+                assert_eq!(hits[0].kind, ReferenceKind::Relocation { record });
+                assert_eq!(hits[1].source.offset, branch);
+                assert_eq!(hits[1].bytes(), &[0xeb, 0]);
+                assert_eq!(hits[1].kind, ReferenceKind::Branch);
+                assert!(
+                    hits.iter()
+                        .all(|hit| hit.destination == VirtualAddress::new(0xeb1104))
+                );
+                editor.dispatch(Command::FollowReferenceHit(1)).unwrap();
+                assert_eq!(editor.mode(), ViewMode::Code);
+                assert_eq!(editor.cursor(), branch);
+                editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(editor.cursor(), target);
+                assert_eq!(editor.reference_list().unwrap().hits().len(), 2);
+                assert!(!editor.document().is_dirty());
+            }
+        }
+    }
+
+    #[test]
     fn a_coincident_raw_pointer_does_not_hide_the_next_pointer() {
         use crate::formats::VirtualAddress;
         use crate::instructions::DecodeMode;

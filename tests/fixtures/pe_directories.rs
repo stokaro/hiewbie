@@ -175,6 +175,22 @@ pub fn overlapping_reference_sample() -> Vec<u8> {
     image
 }
 
+/// A HIGHLOW field whose stored bytes also decode as ADD AL followed by JMP.
+#[allow(
+    dead_code,
+    reason = "The fixture is shared by independent test binaries"
+)]
+pub fn code_inside_relocation_sample() -> Vec<u8> {
+    let mut image = sample(0x14c);
+    dword(&mut image, 0x98 + 28, 0x00eb_0000);
+    image[0x200..0x310].fill(0x90);
+    // The branch at file offset 302h lands at 304h (preferred VA EB1104h).
+    dword(&mut image, 0x300, 0x00eb_1104);
+    image[0x408..0x418].fill(0);
+    word(&mut image, 0x408, 0x3100);
+    image
+}
+
 /// RT_STRING blocks 1 and 2, with two languages for block 1.
 #[allow(
     dead_code,

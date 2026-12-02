@@ -516,9 +516,11 @@ impl ReferenceScan {
             } else {
                 None
             };
+            // Decode through a candidate at the data hit's start too. Its
+            // length determines the next aligned instruction even when the
+            // present row is published as a relocation.
             let stop = slot.map_or(limit, |slot| {
-                (slot.source.offset.get() - start) as usize
-                    + usize::from(slot.kind == ReferenceKind::RawPointer)
+                (slot.source.offset.get() - start) as usize + 1
             });
             let code = (self.next_code.get().max(start) - start) as usize;
             let code_address = address
@@ -611,7 +613,12 @@ impl ReferenceScan {
             } else {
                 self.next_code
             };
-            if let Some(hit) = hit {
+            if let Some(hit) = hit
+                && slot.is_none_or(|slot| {
+                    slot.kind == ReferenceKind::RawPointer
+                        || slot.source.offset.get() - start != hit.start as u64
+                })
+            {
                 let offset = FileOffset::new(start + hit.start as u64);
                 if let Some(slot) = slot {
                     // A code hit can span the pending data candidate. Resume
@@ -638,13 +645,10 @@ impl ReferenceScan {
             }
             if let Some(slot) = slot {
                 self.hit = Some(slot);
-                self.next = if self.bytewise || slot.kind == ReferenceKind::RawPointer {
-                    FileOffset::new(slot.source.offset.get() + 1)
-                } else {
-                    slot.source.end().map_err(|_| {
-                        Error::Unavailable("relocated pointer extent exceeds the address space")
-                    })?
-                };
+                // Advance the result cursor independently of the decoded
+                // instruction boundary. A later instruction can start within
+                // these data bytes and still have its own reference row.
+                self.next = FileOffset::new(slot.source.offset.get() + 1);
                 return Ok(SearchProgress::Found(slot.source.offset));
             }
         }

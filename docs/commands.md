@@ -1812,6 +1812,8 @@ pointer candidates. A decoded instruction takes priority over a raw pointer
 candidate at the same offset. A distinct pointer starting inside that
 instruction remains available. When an instruction and a relocation match
 at different offsets, both keep their own source bytes and navigation target.
+After a relocation hit, an instruction-aligned search resumes from the next
+established instruction boundary, which can fall inside the relocated bytes.
 
 Page Down and Page Up move through the results. Enter opens the selected
 source in Decode for instructions or Hex for data. Backspace restores the
