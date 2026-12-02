@@ -1729,6 +1729,11 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
+                Some(Dialog::Analysis(dialog)) if dialog.help.is_none() => dialog
+                    .resource_filter_input
+                    .as_ref()
+                    .filter(|input| input.active_caret().is_some())
+                    .map(|input| input.limit()),
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
@@ -1794,6 +1799,15 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Analysis(dialog)) if dialog.ne_exports.is_some() => {
                 if let Some(list) = &mut dialog.ne_exports {
                     list.paste(data);
+                }
+            }
+            Some(Dialog::Analysis(dialog)) if dialog.resource_filter_input.is_some() => {
+                if dialog.help.is_none()
+                    && let Some(input) = &mut dialog.resource_filter_input
+                    && input.active_caret().is_some()
+                    && let Err(error) = input.paste(data)
+                {
+                    self.notice(error);
                 }
             }
             Some(Dialog::Strings(browser)) => browser.paste(data),

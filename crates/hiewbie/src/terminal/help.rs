@@ -74,6 +74,7 @@ pub(super) enum HelpTopic {
     SearchAssembly,
     PeHeader,
     PeSections,
+    PeResourceFilter,
     PeChecksum,
     LogicalSection,
     LogicalPage,
@@ -133,6 +134,7 @@ impl HelpTopic {
             Self::SearchAssembly => "[Search assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
+            Self::PeResourceFilter => "[Resource filter]",
             Self::PeChecksum => "[PE checksum review]",
             Self::LogicalSection => "[ELF logical section]",
             Self::LogicalPage => "[LX logical page]",
@@ -195,6 +197,7 @@ impl HelpTopic {
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
+            Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
             Self::LogicalSection | Self::LogicalPage => [LOGICAL_SECTION, &[], &[]],
             Self::DosHeader | Self::LinearHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
@@ -1289,6 +1292,17 @@ const FIELD_EDITING: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
+];
+
+const PE_RESOURCE_FILTER: &[Entry] = &[
+    key("Enter", "Apply the mask to the complete resource string"),
+    key("Escape", "Keep the current mask and selection"),
+    key("PgUp", "Clear the field"),
+    key("?", "Match one UTF-16 code unit"),
+    key("*", "Match zero or more UTF-16 code units"),
+    key("{ABC} / {A-C}", "Match a member of the set or range"),
+    key("{!ABC}", "Match a unit outside the set"),
+    key("!", "Exclude strings that match the mask"),
 ];
 
 const FILE_FILTER: &[Entry] = &[

@@ -350,18 +350,18 @@ pub(super) fn render_resource_strings(
     use ratatui::style::Color;
     use ratatui::text::{Line, Span};
 
-    use super::render::{HEADER, dialog_surface_with_tinted_shadow, render_edit_field, row};
+    use super::render::{
+        HEADER, dialog_surface_with_dimmed_shadow, nested_table_surface, popup, row,
+    };
 
-    let content = dialog_surface_with_tinted_shadow(
-        frame,
+    let outer = popup(
         area,
         area.width.saturating_sub(8),
         area.height.saturating_sub(4),
-        "═   ID Lang",
-        HEADER,
-    )
-    .content
-    .inner(Margin::new(1, 0));
+    );
+    let footer = Line::from(escaped_text(dialog.resource_filter.source())).centered();
+    let content = nested_table_surface(frame, area, outer, Line::from("═   ID Lang"), footer)
+        .inner(Margin::new(1, 0));
     if content.is_empty() {
         return;
     }
@@ -382,12 +382,11 @@ pub(super) fn render_resource_strings(
         let padding = " ".repeat(5usize.saturating_sub(id.len()));
         let columns = format!("{id} {language:04X} {value}");
         let line = Line::from(vec![Span::styled(padding, HEADER), Span::raw(columns)]);
-        let style =
-            if first + line_index == dialog.selected && dialog.resource_filter_input.is_none() {
-                FOCUSED_ROW
-            } else {
-                HEADER.fg(Color::Blue)
-            };
+        let style = if first + line_index == dialog.selected {
+            FOCUSED_ROW
+        } else {
+            HEADER.fg(Color::Blue)
+        };
         if style == FOCUSED_ROW {
             let text = format!("{id:>5} {language:04X} {value}");
             frame.render_widget(Paragraph::new(text).style(style), row);
@@ -403,7 +402,7 @@ pub(super) fn render_resource_strings(
     }
 
     if let Some(input) = &dialog.resource_filter_input {
-        let field = dialog_surface(
+        let field = dialog_surface_with_dimmed_shadow(
             frame,
             area,
             48,
@@ -412,16 +411,8 @@ pub(super) fn render_resource_strings(
             PANEL,
         )
         .inner(Margin::new(1, 0));
-        if !field.is_empty() {
-            render_edit_field(
-                frame,
-                field,
-                &input.text(),
-                input.active_caret(),
-                HEADER,
-                true,
-            );
-        }
+        input.render(frame, field, dialog.help.is_none(), true);
+        input.render_history(frame, area, &dialog.resource_filter_history);
     }
 }
 

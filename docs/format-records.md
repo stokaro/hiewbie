@@ -159,10 +159,13 @@ UTF-16 and incomplete metadata. Already checked rows and the raw directory
 remain available if traversal stops on malformed content or a resource limit.
 
 Alt+F6 opens the PE string-table list. It keeps numeric IDs in decimal and
-language IDs in four-digit hexadecimal and skips empty slots. F9 opens a
-case-sensitive substring filter. Enter keeps the list open and Esc returns to
-the PE header. J follows the selected UTF-16 value and R follows its length
-word. The list preview follows the observed Western Windows character
+language IDs in four-digit hexadecimal and skips empty slots. F9 applies a
+case-insensitive mask to the complete decoded value. An empty mask restores
+the list. `?` matches one UTF-16 code unit. `*` matches zero or more.
+`{ABC}` and `{A-C}` match sets and ranges. `{!ABC}` excludes units from a set
+and a leading `!` excludes matching values. Enter keeps the list open and Esc
+returns to the PE header. J follows the selected UTF-16 value and R follows its
+length word. The list preview follows the observed Western Windows character
 repertoire. The generic structure browser and headless output retain decoded
 Unicode values, empty slots, and unsupported entries.
 

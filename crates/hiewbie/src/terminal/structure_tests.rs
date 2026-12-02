@@ -783,10 +783,17 @@ fn pe_resource_strings_match_list_geometry_and_keep_enter_and_escape_contextual(
         assert!(!row_text(10).contains("0409"));
         assert!(row_text(7).contains("0411 ???"));
         assert!(row_text(9).contains("rocket ??"));
-        assert!(row_text(height - 1).contains("9Filter"));
+        assert!(!row_text(height - 1).contains("9Filter"));
     }
 
     key(&mut ui, KeyCode::Down);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .last()
+            .unwrap()
+            .contains("9Filter")
+    );
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert!(screen(&mut ui, 80, 25).contains("ID Lang"));
@@ -799,6 +806,97 @@ fn pe_resource_strings_match_list_geometry_and_keep_enter_and_escape_contextual(
     key(&mut ui, KeyCode::Char('j'));
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x50e));
     assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn pe_resource_filter_matches_observed_utf16_masks_and_leaves_the_document_unchanged() {
+    let image = pe::string_table_sample(0x14c);
+    let values = ["Alpha", "Café", "Beta", "???", "Gamma", "rocket ??"];
+    for (mask, expected) in [
+        ("", &[0, 1, 2, 3, 4, 5][..]),
+        ("B", &[][..]),
+        ("b*", &[2]),
+        ("?eta", &[2]),
+        ("*et*", &[2, 5]),
+        ("rocket ?", &[]),
+        ("rocket ??", &[5]),
+        ("{AB}*", &[0, 2]),
+        ("{A-C}*", &[0, 1, 2]),
+        ("{!B}*", &[0, 1, 3, 4, 5]),
+        ("!B*", &[0, 1, 3, 4, 5]),
+        ("{B", &[]),
+    ] {
+        let mut ui = ui(&image);
+        open_pe_resource_strings(&mut ui);
+        key(&mut ui, KeyCode::F(9));
+        type_text(&mut ui, mask);
+        key(&mut ui, KeyCode::Enter);
+        let frame = screen(&mut ui, 100, 35);
+        let actual: Vec<_> = frame
+            .lines()
+            .skip(4)
+            .take(6)
+            .filter_map(|line| {
+                values
+                    .iter()
+                    .position(|value| line.chars().skip(19).collect::<String>().starts_with(value))
+            })
+            .collect();
+        assert_eq!(actual, expected, "{mask}\n{frame}");
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert_eq!(bytes(&mut ui), image);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn pe_resource_filter_keeps_selection_colors_and_restores_input_after_help() {
+    let image = pe::string_table_sample(0x14c);
+    let mut ui = ui(&image);
+    open_pe_resource_strings(&mut ui);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(9));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let x = width / 2 - 22;
+        let y = height / 2 - 1;
+        assert_eq!(cells[(x, y)].symbol(), "╔");
+        assert_eq!(cells[(x + 43, y + 2)].symbol(), "╝");
+        assert_eq!(cells[(x + 2, y + 1)].symbol(), "░");
+        assert_eq!(cells[(x + 2, y + 1)].fg, Color::White);
+        assert_eq!(cells[(x + 2, y + 1)].bg, Color::Cyan);
+        assert_eq!(cells[(19, 5)].fg, Color::White);
+        assert_eq!(cells[(19, 5)].bg, Color::Black);
+        assert_eq!(cells[(2, height - 1)].symbol(), "H");
+        assert_eq!(
+            terminal.get_cursor_position().unwrap(),
+            (x + 2, y + 1).into()
+        );
+    }
+    ui.paste("b*");
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Resource filter]"));
+    ui.paste("bad");
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("b*░"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("0411 Beta"));
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::PageUp);
+    assert!(!screen(&mut ui, 80, 25).contains("b*░"));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("b*░"));
+    key(&mut ui, KeyCode::PageUp);
+    key(&mut ui, KeyCode::Esc);
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.lines().nth(21).unwrap().contains("═b*═"));
+    assert!(list.contains("0411 Beta"));
+    assert!(!list.contains("0409 Alpha"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), image);
 }
 

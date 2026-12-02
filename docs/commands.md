@@ -1433,10 +1433,13 @@ ordinary Goto uses a file offset.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter follows a checked slot. R follows the selected lookup or DLL descriptor.
-Alt+F6 opens the PE resource-string list, with F9 to filter, J to jump to
-UTF-16 value bytes, R to inspect a slot's length word, and Esc to return to the
-PE header. This list uses the resource tree. The file-wide Strings scan has its
-own command and scope.
+Alt+F6 opens the PE resource-string list. F9 opens a case-insensitive mask
+over the complete string, so `b*` matches `Beta`. Inside the filter, F1 opens
+Help, Page Up clears the field, Page Down recalls an accepted mask, Enter
+applies it, and Esc keeps the previous mask. In the list, J jumps to the
+UTF-16 value bytes, R inspects the slot's length word, and Esc returns to the
+PE header. This list uses the resource tree. The file-wide Strings scan has
+its own command and scope.
 N also exposes embedded COFF symbol records. In T, CodeView targets are the in-file debug payloads. The
 external PDB path is shown as metadata.
 

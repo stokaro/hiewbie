@@ -13,8 +13,9 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::field::TextField;
+use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
+use super::wildcard_filter::ResourceMask;
 use super::{
     ByteSource, Command, Dialog, Effect, FileOffset, Help, HelpTopic, KeyCode, KeyEvent,
     KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
@@ -168,7 +169,7 @@ fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 14] {
 
 const PE_RESOURCE_STRING_BINDINGS: &[Binding<AnalysisAction>] =
     &[Binding::new(9, "Filter", AnalysisAction::ResourceFilter)
-        .documented("Filter PE string values")];
+        .documented("Filter PE string values with a wildcard mask")];
 
 const PE_SECTION_BINDINGS: [Binding<AnalysisAction>; 9] = [
     Binding::new(1, "Help", AnalysisAction::Help),
@@ -440,7 +441,9 @@ pub(super) struct AnalysisDialog {
     layout: Option<FileLayout>,
     structure_origin: Option<(BinaryFormat, StructureRef)>,
     pub(super) resource_filter_input: Option<Box<TextField>>,
-    resource_filter: String,
+    pub(super) resource_filter_history: History<String>,
+    pub(super) resource_filter: ResourceMask,
+    resource_filter_hint: bool,
     pub(super) ne_exports: Option<Box<ne_export::ExportList>>,
 }
 
@@ -451,7 +454,7 @@ impl AnalysisDialog {
     ) -> impl Iterator<Item = (usize, &'a StructureRecord)> {
         self.page.structure_rows(image).filter(|(_, row)| {
             self.page != AnalysisPage::PeResourceStrings
-                || row.detail.contains(&self.resource_filter)
+                || self.resource_filter.matches(&row.detail)
         })
     }
 }
@@ -475,7 +478,9 @@ impl<S: ByteSource> Ui<S> {
                 .then(|| self.structure_origin())
                 .flatten(),
             resource_filter_input: None,
-            resource_filter: String::new(),
+            resource_filter_history: History::default(),
+            resource_filter: ResourceMask::default(),
+            resource_filter_hint: false,
             ne_exports: None,
         }));
     }
@@ -717,12 +722,18 @@ impl<S: ByteSource> Ui<S> {
             return true;
         }
         if dialog.page == AnalysisPage::PeResourceStrings {
-            let bindings = if dialog.resource_filter_input.is_some() {
-                &[][..]
+            if dialog.resource_filter_input.is_some() && self.held_modifiers.is_empty() {
+                modal_keys::render(frame, area, modal_keys::HELP_KEYS, Bar::TwelveSlots);
             } else {
-                PE_RESOURCE_STRING_BINDINGS
-            };
-            modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
+                let show_filter =
+                    dialog.resource_filter_input.is_none() && dialog.resource_filter_hint;
+                let bindings = if show_filter {
+                    PE_RESOURCE_STRING_BINDINGS
+                } else {
+                    &[]
+                };
+                modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
+            }
             return true;
         }
         self.with_analysis_bindings(dialog.page, |bindings, bar, _| {
@@ -803,7 +814,8 @@ impl<S: ByteSource> Ui<S> {
                     .unwrap_or(0);
                 dialog.detail_scroll = 0;
                 if page == AnalysisPage::PeResourceStrings {
-                    dialog.resource_filter.clear();
+                    dialog.resource_filter = ResourceMask::default();
+                    dialog.resource_filter_hint = false;
                 }
                 if page.is_symbols() {
                     self.editor.refresh_symbols();
@@ -831,7 +843,7 @@ impl<S: ByteSource> Ui<S> {
             }
             AnalysisAction::ResourceFilter => {
                 dialog.resource_filter_input =
-                    Some(Box::new(TextField::filter(&dialog.resource_filter)));
+                    Some(Box::new(TextField::filter(dialog.resource_filter.source())));
             }
             AnalysisAction::Timestamp => dialog.timestamp_utc = !dialog.timestamp_utc,
             AnalysisAction::Follow(command, notice) => {
@@ -845,9 +857,19 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn analysis_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
         self.editor.refresh_analysis();
+        let Some(key) = Help::route_key(&mut dialog.help, key) else {
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        };
         if let Some(mut input) = dialog.resource_filter_input.take() {
-            if key.code == KeyCode::Enter && key.modifiers.is_empty() {
-                dialog.resource_filter = input.text();
+            if input.history_key(key, &dialog.resource_filter_history) {
+                dialog.resource_filter_input = Some(input);
+            } else if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+                dialog.help = Some(Help::new(HelpTopic::PeResourceFilter));
+                dialog.resource_filter_input = Some(input);
+            } else if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+                input.remember(&mut dialog.resource_filter_history);
+                dialog.resource_filter = ResourceMask::new(input.text());
                 dialog.selected = 0;
                 dialog.detail_scroll = 0;
             } else if key.code != KeyCode::Esc && !is_control_char(key, 'c') {
@@ -859,10 +881,9 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
-        let Some(key) = Help::route_key(&mut dialog.help, key) else {
-            self.dialog = Some(Dialog::Analysis(dialog));
-            return;
-        };
+        if dialog.page == AnalysisPage::PeResourceStrings {
+            dialog.resource_filter_hint = true;
+        }
         if dialog.page == AnalysisPage::NeExports {
             self.ne_export_key(dialog, key);
             return;
