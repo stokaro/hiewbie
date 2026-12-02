@@ -214,10 +214,13 @@ UTF-16 and incomplete metadata. Already checked rows and the raw directory
 remain available if traversal stops on malformed content or a resource limit.
 
 Alt+F6 opens the PE string-table list. It keeps numeric IDs in decimal and
-language IDs in four-digit hexadecimal and skips empty slots. F9 opens a
-case-sensitive substring filter. Enter keeps the list open and Esc returns to
-the PE header. J follows the selected UTF-16 value and R follows its length
-word. The list preview follows the observed Western Windows character
+language IDs in four-digit hexadecimal and skips empty slots. F9 applies a
+case-insensitive mask to the complete decoded value. An empty mask restores
+the list. `?` matches one UTF-16 code unit. `*` matches zero or more.
+`{ABC}` and `{A-C}` match sets and ranges. `{!ABC}` excludes units from a set
+and a leading `!` excludes matching values. Enter keeps the list open and Esc
+returns to the PE header. J follows the selected UTF-16 value and R follows its
+length word. The list preview follows the observed Western Windows character
 repertoire. The generic structure browser and headless output retain decoded
 Unicode values, empty slots, and unsupported entries.
 
@@ -228,6 +231,10 @@ raw F12 payload and reports the cause there. A malformed value with a known
 extent keeps its raw record, and parsing continues with the next slot.
 The parser caps string inspection at 64 KiB of cumulative payload and 512
 slots. Longer decoded values use the existing structure text limit.
+The [raw save regression](../crates/hiewbie/tests/structures_cli.rs)
+edits one UTF-16 byte in PE32 and PE32+, verifies the complete saved file
+byte for byte, and reopens it with the malformed neighboring language
+payload still accessible as raw data.
 [Microsoft resource types](https://learn.microsoft.com/en-us/windows/win32/menurc/resource-types).
 [Microsoft LoadStringW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-loadstringw).
 
@@ -303,7 +310,18 @@ flow. F8 opens the DOS summary from the document. F2 follows the stored overlay,
 F4 follows the load module, F5 follows a backed entry, and F10 returns to the
 DOS header bytes. The [paired Windows observation](evidence/hiew-8.63-windows-dos-mz.json)
 covers the plain-MZ summary and Hex jump positions.
-Structured header editing and nested overlay-header navigation remain open.
+F11 and F12 browse up to 64 contiguous MZ or ZM overlay headers. Each
+next header must start at the preceding image's declared end. Padding or
+a malformed or truncated header ends the chain. F2 still follows the
+first raw byte beyond the selected image. F8 chooses the last checked
+image at or before the cursor, including when the cursor is in an
+unparsed tail. The panel shows the entry relative to that header. File
+jumps use the checked absolute offset. Overlay fields and structure
+records expose exact source spans. The root image retains the segmented
+address and relocation mapping. The [paired nested-overlay replay](evidence/hiew-8.63-windows-dos-mz.json)
+matched the DOS dialog cells in 30 Windows frames at 80×25 and 100×35.
+The native macOS replay verified the same navigation and C-n Prev.
+Structured header editing remains open.
 
 ### Headerless DOS COM
 
@@ -321,19 +339,39 @@ The registered HIEW 8.63 run opened the generated `.com` as ordinary raw
 bytes. Base `100` shifted displayed addresses and Goto but kept the active
 bitness. Hiewbie also provides an explicit program mapping through
 `--dos-com` and `analysis.set-dos-com`.
+A native Apple Silicon PTY check at `9f8f32e` opened the generated
+`COM_SAMPLE` at file offset zero in ordinary Hex and at program offset
+`0100h` in explicit COM Hex and Code. F8 showed the COM entry, F5 followed
+it, and segment-relative Goto reached `0000:0104`. All three sessions
+preserved the file bytes and modification time and restored the terminal.
 [Windows observations](evidence/hiew-8.63-windows-com.json) ·
 [Microsoft DOS COM convention](https://devblogs.microsoft.com/oldnewthing/20200309-00/?p=103547%2F)
 
 ## NE
 
-The DOS extension pointer locates the fixed NE header. Each segment has an
+The DOS extension pointer locates the NE header. For early linker versions
+and a nonempty segment table, the fixed header ends at the checked boundary
+below. Bytes between the prefix and the segment table are padding.
+
+| Linker major | Relative segment table | Fixed header length | Segment alignment |
+| --- | --- | --- | --- |
+| 1 through 3 | `30h` through `33h` | `30h` | 512 bytes, displayed as shift `9 def.` |
+| 1 through 4 | `34h` through `3Fh` | `34h` | Recorded shift, with zero meaning 512 bytes |
+| Other supported layouts | `40h` or later | `40h` | Recorded shift, with zero meaning 512 bytes |
+
+The panel displays `Not recorded` for the absent target OS and `--` for
+other absent fields. The numeric field inventory exposes only stored words.
+Each segment has an
 eight-byte table record. Its sector value and the header's alignment shift
 determine its file start. The reader handles zero-encoded lengths and minimum
 allocations of 64 KiB. A zero sector denotes allocation without file bytes.
 The difference between the file length and a larger allocation is zero-fill.
-Iterated payloads remain explicitly unsupported. Truncated metadata, overlapping
-backed segments, and out-of-file ranges produce diagnostics while retaining
-valid DOS stub metadata and raw access.
+Iterated segments hold little-endian 16-bit repeat counts and pattern lengths,
+followed by the stored patterns. The checked stream has a separate read-only
+expanded view. The expansion is bounded by the segment length and allocation
+fields, with a 64 KiB ceiling. Truncated metadata, overlapping backed segments,
+and out-of-file ranges produce diagnostics while retaining valid DOS stub
+metadata and raw access.
 
 NE addresses use a one-based segment-table ordinal and a 16-bit offset.
 The shared address carrier packs them as `segment << 16 | offset`.
@@ -342,6 +380,8 @@ F5 accepts a packed dotted address such as `.10004` or a pair such as
 An unresolved or unbacked address leaves the cursor in place. The x86-16
 decoder follows near branches within that segment, including IP wraparound.
 Neither this address nor a segment's permissions predict a runtime selector.
+Hex titles and rows show checked packed addresses for mapped bytes.
+Unmapped bytes and the explicit physical-offset view use file offsets.
 
 F8 shows the two-column header. F4 GoHdr and Ctrl+F2 follow the exact header
 and segment table bytes. F5 Entry follows the initial CS:IP. F6 SegTbl opens
@@ -360,14 +400,24 @@ record when it remains visible. Enter follows a checked file-backed entry in
 Decode. T shows the complete record list. `--headers`,
 `--structures`, and `--disassemble --entry` share the same metadata.
 
+Enter in the segment table follows an iterated segment's packed bytes. In
+Hex, F5 Entry follows the stored position when the entry offset fits both
+the packed and expanded extents. The Hex row labels show the segment ordinal
+and offset in the packed stream. D on the segment row opens the expanded
+view with its physical provenance. The decoded coordinates do not resolve
+through ordinary file-offset jumps. Use `--ne-segment N --section-page P`
+for a one-based segment ordinal and a zero-based output page.
+
 | On-disk variant | Loader record coverage |
 | --- | --- |
 | Win16, target OS 2 | Fixed and movable entries, skipped ordinals, constant exports, resident/nonresident names, module references, resource groups with numeric or named identifiers, and stored-segment fixups |
 | OS/2, target OS 1 | Fixed and movable entries, skipped ordinals, resident/nonresident names, module references, and numeric resource records associated with the final segment-table entries, and stored-segment fixups |
+| Linker 1 through 4 without a target OS, or with target OS 0 | Checked common entry, name, module, and segment fixup records. A checked `KERNEL` module reference qualifies the Windows resource layout. An ambiguous resource layout produces a diagnostic. |
 | Other target OS values | Fixed header and segment metadata with an explicit unsupported loader-table note |
 
 A movable entry includes a checked `CD 3F` marker and a segment ordinal. Name
-records link to the checked file byte reached by the export ordinal. The
+records link the export ordinal to checked file bytes or a logical target
+in an iterated segment. The
 module-reference target contains the imported string's length byte and text.
 Windows resource offsets and lengths use the resource table's alignment shift.
 OS/2 resource records use the backing span of each associated segment, with
@@ -378,25 +428,60 @@ usable segment mappings and other independently valid tables.
 A stored segment marked for relocation has a two-byte count after its file
 payload, followed by eight-byte records. The next declared backing region
 bounds the table. The structure list keeps each fixup record and its checked
-source sites separate. Additive records have one file-backed source. Other
+source sites separate. Additive records have one checked source site. Other
 records follow segment-relative word links to `FFFFh`, with explicit overlap,
 cycle, work, record-count, and backing checks. Source types cover the low
 byte, 16-bit selector and offset, 16:16 and 16:32 far pointer, and 32-bit
-offset. Local segment or entry-ordinal targets link to a stored byte when
-available. External references report the module plus name or ordinal, with
+offset. For iterated segments, source offsets and chain links refer to the
+expanded view. The raw source row points to the packed stream and Shift+D
+opens the precise logical source. Local segment or entry-ordinal targets
+link to a stored byte or a checked logical location. External references report the module plus name or ordinal, with
 no runtime target. A named import has its own exact counted-string record.
-A malformed chain or unavailable destination preserves the raw record. Edits
+For an explicit Win16 target, the six documented floating-point OS fixup
+subtypes expose their exact source sites and runtime symbol names. The
+runtime supplies the destination. Unknown subtypes and nonzero reserved
+words retain the raw record. A malformed chain or unavailable destination preserves the raw record. Edits
 invalidate selections and never apply relocations.
+
+For Win16 modules flagged as self-loading, the reader recognizes the
+ASCII `A0` marker (`3041h` as a little-endian word) at the start of the first
+stored code segment. Its six far
+pointer slots have exact numeric fields and structure records. BootApp,
+LoadAppSeg, and ExitProc have a navigable target when one checked 16:16
+internal fixup identifies code beyond the table in the same segment.
+Additive records qualify with a zero stored addend. Ambiguous fixups and
+kernel-supplied slots expose their stored words and raw spans. Unknown
+versions and truncated tables retain their bounded record. Inspection
+leaves private loader code and data untouched.
+
+F10 SelfLd opens the nested loader panel for the checked ASCII marker.
+F2 ReLoad, F5 Start, and F6 Exit follow the checked chained procedure
+targets and close the panels. The shared structure list also exposes a
+checked zero-addend target. Escape from the panel restores the NE summary.
 
 Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
-byte-identical. OS-specific fixups, iterated segments, self-loading, and short
-early NE headers remain open. The paired
+byte-identical. Unmeasured early layouts, other OS-specific loaders,
+and private loader algorithms remain open. The paired
 Windows runs matched 48,312 glyph and color cells in the header and nested
 segment table, including selected rows, reopening, and Escape. A follow-up
 matched 11,164 cells across the Flags, ModRef, and OldHdr inner frames.
 The paired export replay matched 99,944 cells and 26 filter caret positions.
+The paired iterated-segment replay matched 17,680 segment-table cells and all
+eight measured raw Hex jumps at 80×25 and 100×35 on generated Win16 and OS/2
+fixtures. The read-only expanded view has separate hiewbie regression coverage.
+The LINK 4 replay matched 7,354 of 7,458 measured Windows panel cells and
+all three F5 entry jumps. The 104 differing cells mark missing fields in
+the two compact headers. The full-header panel interiors and all three
+segment lists matched.
+A separate LINK 3 replay reached the expected entry on all four hiewbie
+fixtures. The registered original reached it with the recorded alignment
+word present. On the `30h` and `32h` short headers it used a word from the
+segment table and jumped to raw offsets `5h` and `6h`. Hiewbie displays
+the default alignment and maps the segment to checked 512-byte sectors.
+The paired run matched 7,734 of 7,856 measured glyph and color cells.
+
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·
@@ -434,12 +519,18 @@ numeric header, object and page records, and checked preferred linear
 addresses. LE resolves one-based physical page numbers, including a short
 last physical page. LX resolves shifted offsets with an explicit stored
 length. A file-backed page may have a zero-filled virtual suffix. An
-invalid page has no file mapping. Object records identify their first
-backed page and retain the independent object-table source range.
+invalid page has no file mapping. A malformed page ordinal, stored extent,
+or packed-page pointer retains its exact descriptor and diagnostic. Other
+checked pages, entry points, and loader table records remain available.
+R follows the raw descriptor even when the target is unavailable. Invalid
+shared header or table geometry can still reject the newer header. Object
+records identify their first backed page and retain the independent
+object-table source range.
 
-The entry field is navigable only when the declared object and entry offset
-select an executable, unambiguous file byte. A resource range must fit the
-object and have contiguous raw backing throughout. Entry bundles, resident
+The entry field follows a checked executable file byte or exposes its
+logical location in a packed page. A resource range must fit within one
+object. Contiguous stored bytes are directly navigable. A range that spans
+pages can instead open a read-only logical view. Entry bundles, resident
 and nonresident names, module and procedure import names, and resource
 descriptors remain visible with their source ranges. A forwarder exposes
 the external module ordinal and the ordinal or name offset. Damage in one
@@ -449,32 +540,100 @@ The fixup page records link each logical page to its fixup stream. A relocation
 row retains the complete record and can follow a local object or entry target.
 External modules and procedures remain unresolved. Source rows retain the
 encoded offset and navigate when the entire slot has contiguous backing or
-fits in a single decoded LX page. Signed source offsets describe slots crossing
-a page boundary. An internal
-chain also shows the exact stored word for each link and the checked local
-target it describes. Malformed chains, unsupported source types, and exceeded
+a checked logical location. A slot spanning a page boundary can be opened
+from either fixup row, including a negative source offset on the following
+page. For an internal chain in a stored page, each link shows its
+exact file word and checked local target. For an EXEPACK:1 or EXEPACK:2 page,
+the link has a page-relative source and an independent file or logical target.
+R follows the packed span. D opens the logical target and Shift+D opens the
+logical source. Chains share one expansion per source page and a cumulative
+decoded-byte budget. Cycles, overlapping links, unsupported source types, and exceeded
 budgets leave the underlying bytes and other format metadata available.
 Inspection never applies a fixup or resolves an external through the loader.
 
-F8 opens the two-column summary. F6 opens the object table with page indices,
-sizes, bases, and flags. Enter follows the selected object's checked stored
-page. Esc returns to the summary. The [paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
-records the summary and object frames at 80×25 and 100×35. Use F8 then T or `--structures` for all
-records. The preferred linear
+F8 opens the two-column summary. F2 Flags reads the CPU and target OS,
+byte and word order, format level, version, checksums, and module flags.
+Enter or Esc returns to the summary. F6 opens the object table with page
+indices, sizes, bases, and flags. Enter follows the selected object's
+checked stored page. Esc returns to the summary. F7 Import lists the
+referenced module names in import-table order. Enter or Esc closes the
+list, and R follows a module's original counted name. T still exposes the
+procedure names and relocation records. F9 Export lists one row per
+displayed ordinal and prefers the first resident name when aliases exist.
+It sorts and filters the list while retaining the selected record. Enter
+follows the checked entry or opens a packed page read-only. R follows the
+original entry-table row. An unresolved forwarder shows the observed
+encoded value in the address column. Its module and procedure remain
+external metadata. T includes by-name forwarders and all name records.
+F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
+to the document. Image, Entry, and NewExe in the DOS panel follow checked
+file bytes without replacing the active LE/LX mapping. The
+[paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
+records the header panels at 80×25 and 100×35. Use F8 then T or
+`--structures` for all records. The preferred linear
 addresses work with dotted Goto. `--headers` shows the exact header fields
-and `--disassemble --entry` follows a checked file-backed entry. For an LX
-page, **D** opens read-only EXEPACK:1 or EXEPACK:2 output. The view separates
-object and page-map records, stored bytes, and decoded page-relative offsets.
-`--lx-page N --section-page P` exposes the same view using a one-based LX
-page number and zero-based output page index. Entry, name, resource, and
-fixup rows can link to a range within one decoded page. The stored page bytes
-and numeric header remain independently inspectable. Decode holds one page,
-validates token and output bounds, and invalidates previews after changes.
+and `--disassemble --entry` follows a checked file-backed entry. On an
+iterated LE page or an EXEPACK:1 or EXEPACK:2 LX page, **D** opens a
+read-only logical view. The view separates object and page-map records,
+stored bytes, and decoded page-relative offsets. Use `--le-page N` or
+`--lx-page N` with a one-based image page number and optionally
+`--section-page P` with a zero-based output page index. For a resource or fixup source
+spanning pages, D opens the selected logical range as consecutive bytes.
+The view shows page-map records beside the corresponding stored spans,
+packed payloads, and zero-filled fragments. An implicit zero-filled object
+tail carries the object record and offset. A range containing an invalid
+or unavailable page retains its raw metadata and has no decoded view.
+Use `--linear-range N --section-page P` with the zero-based structure
+record number and output page index. `--linear-source-range N` prefers a
+logical source when the record has both a source and a target. R continues
+to follow the exact raw metadata record.
 
-LE packed variants retain their page-table records. Multi-page logical spans,
-chains stored in packed pages, and the Flags, OldHdr, and EntDDB surfaces
-remain open under
-[#68](https://github.com/stokaro/hiewbie/issues/68).
+Logical reads advance one bounded chunk or one packed page at a time.
+The selected range is capped at 8 MiB. Escape discards a pending read, and a
+document change invalidates both unfinished and displayed results.
+
+On the generated `cross_page_ranges` fixtures, native Apple Silicon PTY
+checks of `c2387d0` opened a resource spanning three pages in both LE and LX.
+They verified the first and last byte rows, the stored span at file offset
+`400h`, Escape back to the selected record, and R to metadata at `260h`.
+Both sessions preserved the original bytes and modification time and
+restored the terminal. The regression fixture distinguishes a short stored
+page and zero-fill in LE from two packed encodings in LX.
+
+On the generated `lx_with_packed_chain` fixtures, native Apple Silicon PTY
+checks at `9f8f32e` followed the second link to logical target `14h`, its
+logical source word at `28h`, and the packed span at file offset `1400h`.
+The terminal showed the aligned rows at `10h` and `20h` in the logical
+view. Both encoding variants preserved the source bytes and modification
+time and restored the terminal. The native CLI regression edits one byte
+in the packed stream, saves, and confirms that reopening changes the
+decoded target from `14h` to `15h` while preserving all other file bytes.
+
+For iterated LE pages, a nonzero iterated-data map uses the file-relative
+base and the unscaled 24-bit displacement from the page row. With no
+map, the page number identifies the physical slot. The loader, declared
+fixup extent, neighboring map entries, stored-page bounds, and trailing
+metadata limit the checked input. The read-only view exposes the packed
+record span and expands at most one declared page. Malformed iteration
+records retain their page-table row, and packed bytes never supply a
+linear address mapping for the expanded page. LE kind 4 retains its raw
+descriptor. Open Watcom names that value as a range page. IBM specifies
+LX kind 4 as unused. Neither gets a file or logical target. On the measured
+LE fixtures, HIEW followed the same physical bytes for kind 4, invalid,
+zero-filled, and other kinds. The LX range and EXEPACK:2 probes likewise
+showed the original physical bytes. Those jumps establish the reference
+display on these fixtures. Hiewbie uses checked mappings and exposes the
+verified packed LX pages through the read-only logical view.
+
+The [registered Windows replay](evidence/hiew-8.63-windows-le-iterated.json)
+records the physical bytes HIEW displayed at the entry and first object in
+two modified Open Watcom-linked LE fixtures. The logical view in hiewbie
+is an additional inspection action. EntDDB leaves the summary visible in
+the measured ordinary, synthetic, and Open Watcom-linked VxD cases. On the
+linked VxD fixture, the original's Export list exposes the device
+descriptor as ordinal 1. Hiewbie's structure records also verify the
+exported target and the control procedure's separate fixup.
+
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
 [Open Watcom LE page mapping](https://github.com/open-watcom/open-watcom-v2/blob/master/bld/exedump/c/os2exe.c).
@@ -483,7 +642,8 @@ remain open under
 
 The version 4 reader uses the complete NetWare/x86 signature and the
 on-disk module type. Type 0 identifies a generic NLM, 1 identifies LAN and 2
-identifies DSK. Files can have any filename. The fixed header and required
+identifies DSK. `--capabilities` lists each type under `format.netware`.
+Files can have any filename. The fixed header and required
 description, stack size and name fields are bounded before following code,
 initialized data or custom bytes. Empty payloads and uninitialized data have
 metadata records with no file destination. Overlapping and out-of-file
@@ -516,8 +676,35 @@ The [generated fixtures](../tests/fixtures/netware_images.rs) and
 these tables, mutations and navigation. The [native replay](evidence/native-netware.cast)
 covers the basic navigation and byte save.
 
-Packed modules, other fixed header versions and module types, and auxiliary
-headers are outside this baseline.
+After the variable header, the reader checks up to 32 adjacent version,
+copyright, extended, and vendor records. The first declared payload or
+counted loader table bounds the header area. An unknown marker stops
+inspection. A malformed record retains the checked marker span and a
+diagnostic while other tables remain available. Offset and count words
+in the extended and vendor records are visible as metadata. Their
+referenced loader data stays raw.
+
+F8 shows the optional Version row directly below Thread name when the
+whole version marker falls inside the first `C2h` bytes. The display
+zero-fills numeric bytes outside that prefix, uses the observed revision
+character, and shows day zero. H and `--headers` retain the actual numeric
+revision and date. T and `--structures` show the auxiliary records with
+checked source spans.
+The linked Open Watcom NLM, LAN, and DSK fixtures independently confirm those
+three type values, exact entry and exit offsets, and a code-to-data fixup.
+The registered Windows replay matches all measured Entry and Exit jumps.
+The version marker at `C1h` falls outside the summary's visible prefix.
+The native PTY checks save one byte in each linked data range and verify
+the rest of the file byte for byte.
+
+Changing only the fixed version word on linked examples produced
+raw views in registered HIEW for NLM versions 0, 2, 3, and 5, and for LAN
+and DSK version 3. The version 4 control opened the summary and followed
+the code entry. A linked `SHARELIB` host used the same reference header and
+entry workflow. Hiewbie exposes the stored `MeSsAgEs` offsets for the
+embedded shared image and the exact spans of their fields. The embedded
+module is available as raw file bytes. Packed modules and other module types remain
+outside the checked reader.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64

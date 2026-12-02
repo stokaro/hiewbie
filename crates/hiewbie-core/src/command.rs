@@ -433,6 +433,34 @@ impl<S: ByteSource> Editor<S> {
         job.step(&mut self.document)
     }
 
+    pub fn start_linear_range(
+        &mut self,
+        reference: crate::formats::LinearRangeRef,
+    ) -> Result<crate::formats::DecodeLinearRange, crate::formats::FormatError> {
+        self.refresh_analysis();
+        let image = self
+            .executable()
+            .ok_or(crate::formats::FormatError::Unsupported(
+                "logical page range without a selected image",
+            ))?;
+        crate::formats::DecodeLinearRange::start(image, reference)
+    }
+
+    pub fn step_linear_range(
+        &mut self,
+        job: &mut crate::formats::DecodeLinearRange,
+    ) -> Result<Option<crate::formats::DecodedLinearRange>, crate::formats::FormatError> {
+        if !self
+            .executable()
+            .is_some_and(|image| job.is_current(self.document.generation(), image))
+        {
+            return Err(crate::formats::FormatError::Unsupported(
+                "stale logical page range",
+            ));
+        }
+        job.step(&mut self.document)
+    }
+
     /// Read bounded symbol tables explicitly for symbol navigation.
     pub fn refresh_symbols(&mut self) {
         self.analysis.refresh_symbols(&mut self.document);
@@ -590,7 +618,7 @@ impl<S: ByteSource> Editor<S> {
             self.mode == ViewMode::Code
                 || matches!(
                     image.format,
-                    BinaryFormat::Pe32 | BinaryFormat::Pe64 | BinaryFormat::Com
+                    BinaryFormat::Pe32 | BinaryFormat::Pe64 | BinaryFormat::Com | BinaryFormat::Ne
                 )
         }) {
             return image

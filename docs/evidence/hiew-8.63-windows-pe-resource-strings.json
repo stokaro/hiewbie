@@ -12,27 +12,83 @@
     "input": "Windows console key records, including the Alt flag on F6",
     "coordinate_origin": "Zero-based column and row"
   },
-  "keys": ["Enter", "F8", "Alt+F6", "Down", "Enter", "Esc", "Esc"],
+  "keys": [
+    "Enter",
+    "F8",
+    "Alt+F6",
+    "Down",
+    "Enter",
+    "Esc",
+    "Esc"
+  ],
   "list_comparisons": [
     {
       "columns": 80,
       "rows": 25,
-      "panel": { "column": 4, "row": 2, "width": 72, "height": 21 },
-      "border_corners": [[6, 3], [73, 21]],
-      "close_marker": [73, 2],
-      "value_start": [19, 4],
-      "compared_frames": ["Alt+F6", "Down", "Enter"],
+      "panel": {
+        "column": 4,
+        "row": 2,
+        "width": 72,
+        "height": 21
+      },
+      "border_corners": [
+        [
+          6,
+          3
+        ],
+        [
+          73,
+          21
+        ]
+      ],
+      "close_marker": [
+        73,
+        2
+      ],
+      "value_start": [
+        19,
+        4
+      ],
+      "compared_frames": [
+        "Alt+F6",
+        "Down",
+        "Enter"
+      ],
       "glyph_differences_in_panel": 0,
       "foreground_or_background_differences_in_panel": 0
     },
     {
       "columns": 100,
       "rows": 35,
-      "panel": { "column": 4, "row": 2, "width": 92, "height": 31 },
-      "border_corners": [[6, 3], [93, 31]],
-      "close_marker": [93, 2],
-      "value_start": [19, 4],
-      "compared_frames": ["Alt+F6", "Down", "Enter"],
+      "panel": {
+        "column": 4,
+        "row": 2,
+        "width": 92,
+        "height": 31
+      },
+      "border_corners": [
+        [
+          6,
+          3
+        ],
+        [
+          93,
+          31
+        ]
+      ],
+      "close_marker": [
+        93,
+        2
+      ],
+      "value_start": [
+        19,
+        4
+      ],
+      "compared_frames": [
+        "Alt+F6",
+        "Down",
+        "Enter"
+      ],
       "glyph_differences_in_panel": 0,
       "foreground_or_background_differences_in_panel": 0
     }
@@ -42,17 +98,172 @@
     "Esc returns to the PE header and a second Esc returns to Hex.",
     "IDs are decimal, languages are four-digit hexadecimal, and the six nonempty fixture strings are listed in resource traversal order.",
     "On the observed Windows console, glyphs outside the Western repertoire appear as one question mark per UTF-16 code unit.",
-    "F9 opens a separate Enter filter field in the reference. A lowercase b filter returned no rows for the fixture's Beta value."
+    "F9 keeps the selected list row highlighted and opens the filter. Enter applies the full-value mask and prints it in the bottom border. Escape closes the input without changing the last accepted mask.",
+    "The first Alt+F6 frame has a blank F9 slot. The Filter label is visible after the first list action. The filter uses the F1 Help slot.",
+    "Masks are case-insensitive wildcards over the whole UTF-16 value. A supplementary character requires two question marks."
   ],
   "comparison_limits": [
-    "The comparison covers panel cells and palette colors, with the reference's default black background normalized to explicit black.",
-    "The first Alt+F6 frame in the reference omits the Filter label. Hiewbie shows the label on opening.",
-    "At 100 columns, hiewbie distributes function-key slots across the full width. The reference leaves a patterned remainder.",
-    "Background Hex and PE summary cells, native font rasterization, wider locale variants, and paired filter-field geometry are outside this panel comparison."
+    "The comparison covers active list and filter panes, including the close marker, border, padding, accepted-mask label, and input field. The reference's default black background is normalized to explicit black.",
+    "The required wider hiewbie function bar distributes its slots across the full width. The original uses eight-column slots with a patterned remainder.",
+    "Background Hex and PE summary cells, native font rasterization, cursor shape, help and history panel geometry, and other locale mappings are outside the paired comparison."
   ],
   "candidate_navigation_regressions": [
     "J reaches the first checked UTF-16LE value byte and R reaches the source length word.",
     "Invalid or stale selections preserve the document, cursor, and current generation.",
     "T and headless structures provide decoded Unicode and exact raw record spans. F12 retains the checked raw resource block."
-  ]
+  ],
+  "filter_comparisons": {
+    "candidate_source_commit": "739d6f661d06e9bface62eed1faabf842ddf2832",
+    "candidate_target": "x86_64-pc-windows-msvc with Rust 1.90.0",
+    "frames": 45,
+    "cells": 50912,
+    "glyph_differences": 0,
+    "foreground_or_background_differences": 0,
+    "sequence_coverage": [
+      "Open and select",
+      "Open and type in the field",
+      "Apply an unmatched literal",
+      "Apply a matching wildcard",
+      "Reopen the accepted mask",
+      "Cancel the filter"
+    ],
+    "sizes": [
+      {
+        "terminal_size": [
+          80,
+          25
+        ],
+        "list_outer_frame": [
+          4,
+          2,
+          72,
+          21
+        ],
+        "filter_outer_frame": [
+          16,
+          10,
+          48,
+          5
+        ],
+        "list_frames": 11,
+        "filter_frames": 14,
+        "compared_cells": 19992,
+        "matching_visible_caret_positions": 14
+      },
+      {
+        "terminal_size": [
+          100,
+          35
+        ],
+        "list_outer_frame": [
+          4,
+          2,
+          92,
+          31
+        ],
+        "filter_outer_frame": [
+          26,
+          15,
+          48,
+          5
+        ],
+        "list_frames": 10,
+        "filter_frames": 10,
+        "compared_cells": 30920,
+        "matching_visible_caret_positions": 10
+      }
+    ],
+    "reference_results": [
+      {
+        "mask": "B",
+        "matching_values": []
+      },
+      {
+        "mask": "b",
+        "matching_values": []
+      },
+      {
+        "mask": "b*",
+        "matching_values": [
+          "Beta"
+        ]
+      },
+      {
+        "mask": "?eta",
+        "matching_values": [
+          "Beta"
+        ]
+      },
+      {
+        "mask": "*et*",
+        "matching_values": [
+          "Beta",
+          "rocket ??"
+        ]
+      },
+      {
+        "mask": "rocket ?",
+        "matching_values": []
+      },
+      {
+        "mask": "rocket ??",
+        "matching_values": [
+          "rocket ??"
+        ]
+      },
+      {
+        "mask": "{AB}*",
+        "matching_values": [
+          "Alpha",
+          "Beta"
+        ]
+      },
+      {
+        "mask": "{A-C}*",
+        "matching_values": [
+          "Alpha",
+          "Café",
+          "Beta"
+        ]
+      },
+      {
+        "mask": "{!B}*",
+        "matching_values": [
+          "Alpha",
+          "Café",
+          "???",
+          "Gamma",
+          "rocket ??"
+        ]
+      },
+      {
+        "mask": "!B*",
+        "matching_values": [
+          "Alpha",
+          "Café",
+          "???",
+          "Gamma",
+          "rocket ??"
+        ]
+      },
+      {
+        "mask": "{B",
+        "matching_values": []
+      }
+    ],
+    "matching_visible_caret_positions": 24,
+    "function_bar_80x25": {
+      "matching_frames": 22,
+      "scope": "Compare glyphs, cell backgrounds, and foregrounds of visible glyphs. Default foreground and background are the Windows console's gray and black. Synthetic shifted character events without separate modifier transitions are outside this count.",
+      "modifier_sequence": [
+        "F9",
+        "Shift down",
+        "B",
+        "*",
+        "Shift up",
+        "Enter"
+      ],
+      "observed": "Both programs hide the Help label while Shift is held, restore it on release, and retain the accepted mask in the list border."
+    }
+  }
 }

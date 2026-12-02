@@ -9,9 +9,9 @@ use std::{error, fmt};
 use crate::{ByteSource, Document, Error, FileOffset};
 
 pub(crate) use dos::com_image;
-pub use dos::{DosAddress, DosHeader};
-pub use ne::{NeAddress, NeExport, NeHeader, NeSegment};
-pub use netware::NetWareHeader;
+pub use dos::{DosAddress, DosHeader, DosOverlay};
+pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};
+pub use netware::{NetWareHeader, NetWareVersion};
 pub(crate) use pe::Directory as PeDirectory;
 
 mod base_relocation;
@@ -29,6 +29,10 @@ mod pe_directory_tests;
 mod te;
 
 pub use image_layout::{FileLayout, FileRangeKind, ImageRange};
+pub use linear::range::{
+    DecodeLinearRange, DecodedLinearRange, LinearRangeBacking, LinearRangeOrigin, LinearRangePart,
+    LinearRangeRef,
+};
 
 #[cfg(test)]
 mod dos_tests;
@@ -259,6 +263,7 @@ pub enum EntryMode {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StructureKind {
+    Header,
     LoadCommand,
     Page,
     Name,
@@ -283,6 +288,7 @@ pub enum StructureKind {
 impl fmt::Display for StructureKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Header => "header",
             Self::LoadCommand => "load command",
             Self::Page => "page",
             Self::Name => "name",
@@ -367,7 +373,7 @@ pub enum ImageSignature {
     },
 }
 
-pub use linear::LinearObject;
+pub use linear::{LinearExport, LinearForwarder, LinearImportModule, LinearObject};
 
 /// Owned metadata for one document generation and one selected image.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -382,12 +388,16 @@ pub struct Executable {
     pub entry_mode: Option<EntryMode>,
     pub dos: Option<DosHeader>,
     pub dos_stub: Option<DosHeader>,
+    dos_overlays: Vec<DosOverlay>,
     pub ne: Option<NeHeader>,
     ne_segments: Vec<NeSegment>,
     ne_modules: Vec<String>,
     ne_exports: Vec<NeExport>,
     pub netware: Option<NetWareHeader>,
     linear_objects: Vec<LinearObject>,
+    linear_exports: Vec<LinearExport>,
+    linear_import_modules: Vec<LinearImportModule>,
+    linear_pages: linear::PageMap,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -439,6 +449,15 @@ impl fmt::Display for AddressError {
 impl error::Error for AddressError {}
 
 impl Executable {
+    pub fn dos_overlays(&self) -> &[DosOverlay] {
+        &self.dos_overlays
+    }
+
+    pub fn dos_overlay_fields(&self, index: usize) -> Option<&[HeaderField]> {
+        let overlay = self.dos_overlays.get(index)?;
+        self.fields.get(overlay.fields.clone())
+    }
+
     /// Start an image without inferred mappings, records, or loader metadata.
     pub fn new(
         generation: u64,
@@ -459,12 +478,16 @@ impl Executable {
             entry_mode: None,
             dos: None,
             dos_stub: None,
+            dos_overlays: Vec::new(),
             ne: None,
             ne_segments: Vec::new(),
             ne_modules: Vec::new(),
             ne_exports: Vec::new(),
             netware: None,
             linear_objects: Vec::new(),
+            linear_exports: Vec::new(),
+            linear_import_modules: Vec::new(),
+            linear_pages: linear::PageMap::default(),
             slice,
             selected_slice: None,
             slices: Vec::new(),
@@ -508,6 +531,16 @@ impl Executable {
         &self.linear_objects
     }
 
+    /// Legacy LE/LX export-list rows in ordinal order.
+    pub fn linear_exports(&self) -> &[LinearExport] {
+        &self.linear_exports
+    }
+
+    /// Referenced LE/LX module names in import-table order.
+    pub fn linear_import_modules(&self) -> &[LinearImportModule] {
+        &self.linear_import_modules
+    }
+
     pub fn compressed_sections(&self) -> &[compressed::CompressedSection] {
         &self.compressed_sections
     }
@@ -531,19 +564,38 @@ impl Executable {
         self.logical_targets.get(&index).copied()
     }
 
-    pub fn compressed_at_record(
+    fn preferred_logical_location(
         &self,
         index: usize,
         source: bool,
-    ) -> Option<(compressed::CompressedSectionRef, compressed::LogicalOffset)> {
-        let location = if source {
+    ) -> Option<compressed::LogicalLocation> {
+        if source {
             self.logical_record(index)
                 .or_else(|| self.logical_target(index))
         } else {
             self.logical_target(index)
                 .or_else(|| self.logical_record(index))
-        };
-        if let Some(location) = location {
+        }
+    }
+
+    pub fn linear_range_at_record(&self, index: usize, source: bool) -> Option<LinearRangeRef> {
+        LinearRangeRef::from_location(self, self.preferred_logical_location(index, source)?)
+    }
+
+    pub fn compressed_at_record(
+        &self,
+        index: usize,
+        source: bool,
+    ) -> Option<(compressed::CompressedSectionRef, compressed::LogicalOffset)> {
+        if let Some(location) = self.preferred_logical_location(index, source) {
+            let end = location.offset.get().checked_add(location.len)?;
+            if !self
+                .compressed_sections
+                .iter()
+                .any(|page| page.index == location.section && end <= page.decoded_len)
+            {
+                return None;
+            }
             return Some((
                 self.compressed_section_ref(location.section)?,
                 location.offset,
@@ -552,7 +604,7 @@ impl Executable {
         let record = self.records.get(index)?.record;
         let section = self.compressed_sections.iter().find(|section| {
             record == section.compression_header
-                || (!section.encoding.is_lx_page() && record == section.section_header)
+                || (!section.encoding.is_linear_page() && record == section.section_header)
         })?;
         Some((
             self.compressed_section_ref(section.index)?,

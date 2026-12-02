@@ -250,6 +250,26 @@ const ARM: Backend<'static> = Backend {
     version: "0.5.0",
 };
 
+const fn netware_v4(id: &'static str, modes: &'static [&'static str]) -> Capability<'static> {
+    Capability {
+        id,
+        category: Category::Format,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes,
+        byte_orders: &["little"],
+        limitations: &[
+            "NetWare/x86 fixed header, code-relative procedures, checked payloads, autoload, public and debug names, external imports and local fixup sites.",
+            "Optional version, copyright, extended and vendor records retain their file spans. Packed modules and shared loader data remain outside the current reader. No loader or device operations.",
+        ],
+        evidence: &[
+            "tests/fixtures/netware_images.rs",
+            "crates/hiewbie-core/src/formats/netware_tests.rs",
+            "docs/evidence/hiew-8.63-windows-netware-headers.json",
+        ],
+    }
+}
+
 const BUILT_INS: &[Capability<'static>] = &[
     Capability {
         id: "assemble.aarch64",
@@ -687,7 +707,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["le", "x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LE packed variants and original dialog parity remain open.",
+            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. Checked iterated maps and physical slots provide read-only logical bytes. Other LE packed encodings and full reference dialog parity remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/linear_tests.rs",
@@ -702,7 +722,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["lx", "x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. EXEPACK:1 and EXEPACK:2 expand into page-relative read-only bytes. Cross-page logical ranges, packed fixup chains, and original dialog parity remain open.",
+            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1 and EXEPACK:2 provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Other packed encodings and full reference dialog parity remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/linear_tests.rs",
@@ -777,7 +797,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["mz", "zm", "x86-16"],
         byte_orders: &["little"],
         limitations: &[
-            "DOS load ranges, entry and stack registers, overlay bytes and bounded relocation records. Segment queries are load-relative; no DOS execution, loader relocation or runtime segment recovery.",
+            "DOS load ranges, entry and stack registers, contiguous overlay headers and bounded relocation records. Segment queries are load-relative; no DOS execution, loader relocation or runtime segment recovery.",
             "Near targets are navigable within the initial code segment. COM, NE, LE and LX have separate capability entries. Segment-dependent reference scans and assembly remain unavailable for MZ.",
         ],
         evidence: &[
@@ -794,29 +814,18 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little"],
         limitations: &[
             "NE header fields, segment navigation, and x86-16 near branches. Win16 and OS/2 expose entry bundles, export names, module references, resource ranges, and checked stored-segment fixups.",
-            "External destinations remain unresolved. OS-specific fixups, iterated data, self-loading, and reference HIEW dialog appearance remain open.",
+            "Checked iterated segments have a read-only expanded view. Win16 version A0 self-loader records expose raw slots and relocation-backed local procedure targets.",
+            "Compact early NE headers retain the checked common tables and use the conventional 512-byte alignment when the field is absent. Six Win16 OS fixup subtypes expose their source sites. External and kernel-supplied destinations remain unresolved. Other header and OS fixup variants and private loader algorithms remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/ne_tests.rs",
             "docs/compatibility-status.md",
         ],
     },
-    Capability {
-        id: "format.netware",
-        category: Category::Format,
-        status: Status::Limited,
-        backend: Some(CORE),
-        modes: &["nlm-v4", "lan-v4", "dsk-v4"],
-        byte_orders: &["little"],
-        limitations: &[
-            "NetWare/x86 headers, file-backed code, data and custom payloads, allocation-only data, code-relative entry and exit.",
-            "Packed modules, auxiliary headers, autoload, symbols, imports and fixups remain open. No loader or device operations.",
-        ],
-        evidence: &[
-            "crates/hiewbie-core/src/formats/netware_tests.rs",
-            "docs/compatibility-status.md",
-        ],
-    },
+    netware_v4("format.netware", &["nlm-v4", "lan-v4", "dsk-v4"]),
+    netware_v4("format.netware.dsk", &["dsk-v4"]),
+    netware_v4("format.netware.lan", &["lan-v4"]),
+    netware_v4("format.netware.nlm", &["nlm-v4"]),
     Capability {
         id: "format.pe",
         category: Category::Format,

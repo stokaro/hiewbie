@@ -1,4 +1,4 @@
-//! Read-only ELF sections and LX pages in their own logical address spaces.
+//! Read-only ELF sections, NE segments, and LX pages in their own logical address spaces.
 
 use flate2::{Decompress, FlushDecompress, Status};
 use ruzstd::decoding::{BlockDecodingStrategy, FrameDecoder};
@@ -28,7 +28,8 @@ impl LogicalOffset {
     }
 }
 
-/// Exact bytes in a decoded section. Raw provenance must be displayed separately.
+/// A checked logical span. A LE/LX range may continue past its first page.
+/// Raw provenance must be displayed separately.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LogicalLocation {
     pub section: usize,
@@ -41,6 +42,8 @@ pub enum Compression {
     Zlib,
     Zstd,
     GnuZlib,
+    NeIterated,
+    LeIterated(u32),
     LxIterated(u32),
     LxExepack2(u32),
     Unknown(u32),
@@ -50,6 +53,10 @@ impl Compression {
     pub const fn is_lx_page(self) -> bool {
         matches!(self, Self::LxIterated(_) | Self::LxExepack2(_))
     }
+
+    pub(crate) const fn is_linear_page(self) -> bool {
+        matches!(self, Self::LeIterated(_)) || self.is_lx_page()
+    }
 }
 
 impl fmt::Display for Compression {
@@ -58,6 +65,8 @@ impl fmt::Display for Compression {
             Self::Zlib => f.write_str("ZLIB"),
             Self::Zstd => f.write_str("ZSTD"),
             Self::GnuZlib => f.write_str("GNU .zdebug ZLIB"),
+            Self::NeIterated => f.write_str("NE iteration records"),
+            Self::LeIterated(_) => f.write_str("LE iteration records"),
             Self::LxIterated(_) => f.write_str("EXEPACK:1"),
             Self::LxExepack2(_) => f.write_str("EXEPACK:2"),
             Self::Unknown(code) => write!(f, "unknown ({code})"),
@@ -213,8 +222,14 @@ impl DecodeSection {
     }
 
     pub(crate) fn check_sizes(source: CompressedSection) -> Result<(), FormatError> {
-        if let Compression::LxIterated(page_len) | Compression::LxExepack2(page_len) =
-            source.encoding
+        if source.encoding == Compression::NeIterated
+            && (source.payload.len > 65_536 || source.decoded_len > 65_536)
+        {
+            return Err(invalid(source, "invalid NE iteration extent"));
+        }
+        if let Compression::LeIterated(page_len)
+        | Compression::LxIterated(page_len)
+        | Compression::LxExepack2(page_len) = source.encoding
         {
             let page_len = u64::from(page_len);
             if page_len == 0
@@ -222,7 +237,10 @@ impl DecodeSection {
                 || source.payload.len > page_len
                 || source.decoded_len > page_len
             {
-                return Err(invalid(source, "invalid LX packed page extent"));
+                return Err(invalid(
+                    source,
+                    "invalid linear executable packed page extent",
+                ));
             }
         }
         if source.payload.len > MAX_COMPRESSED_SECTION_INPUT as u64 {
@@ -320,22 +338,17 @@ impl DecodeSection {
             }
             return Ok(None);
         }
-        if self.source.encoding.is_lx_page() {
-            use super::linear::packed;
-            let bytes = match self.source.encoding {
-                Compression::LxIterated(page_len) => {
-                    packed::iterated(&self.input, page_len as usize)
-                }
-                Compression::LxExepack2(page_len) => {
-                    packed::exepack2(&self.input, page_len as usize)
-                }
-                _ => unreachable!("checked LX compression type"),
+        if self.source.encoding == Compression::NeIterated || self.source.encoding.is_linear_page()
+        {
+            let bytes = if self.source.encoding == Compression::NeIterated {
+                super::ne::iterated::expand(&self.input, self.source.decoded_len as usize)
+            } else {
+                super::linear::packed::expand(self.source, &self.input)
             };
-            let mut bytes = bytes.map_err(|message| FormatError::Invalid {
+            let bytes = bytes.map_err(|message| FormatError::Invalid {
                 message,
                 offset: self.source.payload.offset,
             })?;
-            bytes.truncate(self.source.decoded_len as usize);
             return Ok(Some(DecodedSection {
                 generation: self.generation,
                 slice: self.slice,
@@ -381,7 +394,9 @@ impl DecodeSection {
                     self.consumed = expected_input - input.len();
                     Codec::Zstd(decoder)
                 }
-                Compression::LxIterated(_)
+                Compression::NeIterated
+                | Compression::LeIterated(_)
+                | Compression::LxIterated(_)
                 | Compression::LxExepack2(_)
                 | Compression::Unknown(_) => unreachable!("validated ELF compression type"),
             });

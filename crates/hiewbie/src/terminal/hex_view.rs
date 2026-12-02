@@ -226,16 +226,19 @@ impl<S: ByteSource> Ui<S> {
             && !self.editor.is_editing()
             && !self.editor.shows_file_offsets()
             && !self.editor.decode_context().raw
-            && let Some(module) = self
-                .editor
-                .executable()
-                .and_then(|image| image.netware.as_ref())
-            && let Some(range) = [module.code, module.data]
-                .into_iter()
-                .flatten()
-                .find(|range| range.contains(offset))
+            && let Some(image) = self.editor.executable()
         {
-            return (i128::from(offset.get() - range.offset.get()), true);
+            if let Some(module) = image.netware.as_ref()
+                && let Some(range) = [module.code, module.data]
+                    .into_iter()
+                    .flatten()
+                    .find(|range| range.contains(offset))
+            {
+                return (i128::from(offset.get() - range.offset.get()), true);
+            }
+            if let Some(address) = super::ne_header::stored_iterated_address(image, offset) {
+                return (i128::from(address.packed().get()), true);
+            }
         }
         self.editor.presentation_address(offset)
     }
@@ -281,7 +284,7 @@ impl<S: ByteSource> Ui<S> {
         };
         let detail = match format {
             Some(BinaryFormat::Pe32) => pe32_title_detail("", &address),
-            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk) => {
+            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk | BinaryFormat::Ne) => {
                 let position = format!("{mode}{address}");
                 format!("{position:>26}")
             }

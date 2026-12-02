@@ -9,9 +9,7 @@ use std::{
 
 use hiewbie::file::{FileSource, SaveError};
 use hiewbie_core::{
-    ByteSource, Editor, ReferenceListProgress, SearchProgress, ViewMode,
-    formats::compressed::{DecodeSection, DecodedSection},
-    strings::StringProgress,
+    ByteSource, Editor, ReferenceListProgress, SearchProgress, ViewMode, strings::StringProgress,
 };
 use ratatui::{
     Frame, Terminal,
@@ -21,7 +19,10 @@ use ratatui::{
     widgets::Block,
 };
 
+use crate::logical_output::Kind;
+
 use super::EditorBackend;
+use super::logical_section::{LogicalBytes, LogicalJob};
 use super::{
     TerminalGuard, Ui, hex_view::BYTE_BODY, is_control_char, redraw_after_worker_resume,
     render::render_write_notice, save::file_write_with_events, search::SEARCH_STEP_BYTES, strings,
@@ -44,7 +45,7 @@ pub(super) enum Scan {
     Fill,
     Transfer,
     LogicalSection {
-        lx: bool,
+        kind: Kind,
     },
 }
 
@@ -53,7 +54,7 @@ enum ReadResult {
     Pending,
     Search(SearchProgress),
     BlockReady,
-    SectionReady(DecodedSection),
+    SectionReady(LogicalBytes),
 }
 
 impl Scan {
@@ -72,12 +73,9 @@ impl Scan {
             Some(Self::References)
         } else if ui.scan_string_list() {
             Some(Self::Strings)
-        } else if ui.logical_section_decoding() {
-            Some(Self::LogicalSection {
-                lx: ui.logical_section_is_lx(),
-            })
         } else {
-            None
+            ui.logical_section_decoding()
+                .map(|kind| Self::LogicalSection { kind })
         }
     }
 
@@ -193,7 +191,7 @@ impl Scan {
     fn read<S: ByteSource + Send>(
         self,
         editor: &mut Editor<S>,
-        mut section_job: Option<&mut DecodeSection>,
+        mut section_job: Option<&mut LogicalJob>,
         events: &mut VecDeque<Event>,
         mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
         mut show_wait: impl FnMut(bool) -> io::Result<()>,
@@ -236,10 +234,7 @@ impl Scan {
                             let job = section_job.as_deref_mut().ok_or_else(|| {
                                 io::Error::other("missing logical section decoder")
                             })?;
-                            match editor
-                                .step_compressed_section(job)
-                                .map_err(io::Error::other)?
-                            {
+                            match job.step(editor).map_err(io::Error::other)? {
                                 Some(decoded) => (ReadResult::SectionReady(decoded), true),
                                 None => (ReadResult::Pending, false),
                             }
@@ -299,16 +294,54 @@ impl Scan {
             (Self::Fill, false) => (" Block fill ", "Checking selected bytes"),
             (Self::Transfer, true) => (" Block transfer ", "Canceling block transfer"),
             (Self::Transfer, false) => (" Block transfer ", "Checking selected bytes"),
-            (Self::LogicalSection { lx: false }, true) => {
-                (" ELF logical section ", "Canceling section decode")
+            (
+                Self::LogicalSection {
+                    kind: Kind::ElfSection,
+                },
+                true,
+            ) => (" ELF logical section ", "Canceling section decode"),
+            (
+                Self::LogicalSection {
+                    kind: Kind::ElfSection,
+                },
+                false,
+            ) => (" ELF logical section ", "Decoding section"),
+            (Self::LogicalSection { kind: Kind::LePage }, true) => {
+                (" LE logical page ", "Canceling page decode")
             }
-            (Self::LogicalSection { lx: false }, false) => {
-                (" ELF logical section ", "Decoding section")
+            (Self::LogicalSection { kind: Kind::LePage }, false) => {
+                (" LE logical page ", "Decoding page")
             }
-            (Self::LogicalSection { lx: true }, true) => {
+            (Self::LogicalSection { kind: Kind::LxPage }, true) => {
                 (" LX logical page ", "Canceling page decode")
             }
-            (Self::LogicalSection { lx: true }, false) => (" LX logical page ", "Decoding page"),
+            (Self::LogicalSection { kind: Kind::LxPage }, false) => {
+                (" LX logical page ", "Decoding page")
+            }
+            (
+                Self::LogicalSection {
+                    kind: Kind::NeSegment,
+                },
+                true,
+            ) => (" NE logical segment ", "Canceling segment decode"),
+            (
+                Self::LogicalSection {
+                    kind: Kind::NeSegment,
+                },
+                false,
+            ) => (" NE logical segment ", "Decoding segment"),
+            (
+                Self::LogicalSection {
+                    kind: Kind::LinearRange { .. },
+                },
+                true,
+            ) => (" LE/LX logical range ", "Canceling range decode"),
+            (
+                Self::LogicalSection {
+                    kind: Kind::LinearRange { .. },
+                },
+                false,
+            ) => (" LE/LX logical range ", "Decoding logical range"),
         };
         render_write_notice(
             frame,
@@ -345,6 +378,7 @@ fn cancel_key(event: &Event) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::terminal::linear_fixture;
     use hiewbie_core::{
         BlockPattern, BlockPlacement, BlockTransfer, Command, Document, FileOffset, MAX_READ_BYTES,
         MemorySource, SearchRequest,
@@ -384,7 +418,7 @@ mod tests {
     fn read_until_escape(
         scan: Scan,
         editor: &mut Editor<SlowRead>,
-        section: Option<&mut DecodeSection>,
+        section: Option<&mut LogicalJob>,
         in_read: &mpsc::Receiver<()>,
         resume: &mpsc::Sender<()>,
     ) -> ReadResult {
@@ -604,21 +638,74 @@ mod tests {
                 .unwrap()
                 .compressed_section_ref(1)
                 .unwrap();
-            let mut job = editor.start_compressed_section(reference).unwrap();
+            let mut job = LogicalJob::Section(editor.start_compressed_section(reference).unwrap());
             let revision = editor.document().revision().unwrap();
             gate.store(true, Ordering::Release);
             let _ = read_until_escape(
-                Scan::LogicalSection { lx: false },
+                Scan::LogicalSection {
+                    kind: Kind::ElfSection,
+                },
                 &mut editor,
                 Some(&mut job),
                 &in_read,
                 &resume,
             );
+            let LogicalJob::Section(job) = job else {
+                unreachable!()
+            };
             assert_ne!(job.progress().input_read, 0);
             assert!(revision.matches(editor.document()));
             assert_eq!(editor.cursor(), FileOffset::new(0));
             assert!(!editor.document().is_dirty());
             assert!(!editor.is_editing());
         }
+    }
+
+    #[test]
+    fn linear_range_read_cancels_with_only_the_first_page_expanded() {
+        let (started, in_read) = mpsc::channel();
+        let (resume, resume_read) = mpsc::channel();
+        let gate = Arc::new(AtomicBool::new(false));
+        let data = linear_fixture::cross_page_ranges(true);
+        let mut editor = Editor::new(
+            Document::new(SlowRead {
+                source: MemorySource::new(data),
+                wait_at: Some(FileOffset::new(
+                    (linear_fixture::SECOND_PAGE + 0x100) as u64,
+                )),
+                gate: Some(Arc::clone(&gate)),
+                started,
+                resume: resume_read,
+            }),
+            false,
+        );
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "LX.Resource[0] type 9 ID 1")
+            .unwrap();
+        let reference = image.linear_range_at_record(index, false).unwrap();
+        let mut job = LogicalJob::Range(editor.start_linear_range(reference).unwrap());
+        let revision = editor.document().revision().unwrap();
+        gate.store(true, Ordering::Release);
+        let result = read_until_escape(
+            Scan::LogicalSection {
+                kind: Kind::LinearRange { source: false },
+            },
+            &mut editor,
+            Some(&mut job),
+            &in_read,
+            &resume,
+        );
+        assert!(matches!(result, ReadResult::Pending));
+        let LogicalJob::Range(job) = job else {
+            unreachable!()
+        };
+        assert_eq!(job.progress(), (4, 0x100c));
+        assert!(revision.matches(editor.document()));
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert!(!editor.document().is_dirty());
     }
 }

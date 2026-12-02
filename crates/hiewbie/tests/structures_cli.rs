@@ -602,6 +602,31 @@ fn dos_com_requires_an_override_and_keeps_backing_offsets_on_save() {
 }
 
 #[test]
+fn dos_overlay_cli_keeps_checked_header_offsets_and_exact_save_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("nested.exe");
+    let mut expected = dos::nested_overlays(false);
+    fs::write(&path, &expected).unwrap();
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("header | interpreted | DOS.Overlay[1]"));
+    assert!(structures.contains("Record: FO 0000000000000140+40"));
+    assert!(structures.contains("header | interpreted | DOS.Overlay[2]"));
+    assert!(structures.contains("Record: FO 00000000000001D0+40"));
+
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0x15a), &[7]).unwrap();
+    save_document(&mut document).unwrap();
+    expected[0x15a] = 7;
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("DOS overlay 7; load FO 180+50"));
+    assert!(structures.contains("DOS overlay 2; load FO 210+40"));
+    let headers = text(invoke(&path, &["--headers"]));
+    assert!(headers.contains("DOS.Overlay[1].e_ovno"));
+    assert!(headers.contains("FO 000000000000015A+2"));
+}
+
+#[test]
 fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("not-a-netware-extension.bin");
@@ -645,6 +670,38 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     assert!(text(invoke(&path, &["--dump"])).contains("4E 65 74 57"));
 }
 
+#[test]
+fn netware_auxiliary_cli_and_save_keep_the_actual_day_and_raw_offsets() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auxiliary.nlm");
+    let mut expected = netware::with_auxiliary(0);
+    fs::write(&path, &expected).unwrap();
+    let headers = text(invoke(&path, &["--headers"]));
+    assert!(headers.contains("NetWare.ProductVersion.Day"));
+    assert!(headers.contains("FO 00000000000000C2+4"));
+    let records = text(invoke(&path, &["--structures"]));
+    for name in [
+        "NetWare.ProductVersion",
+        "NetWare.Copyright",
+        "NetWare.Extended",
+        "NetWare.CustomHeader",
+    ] {
+        assert!(records.contains(&format!("header | interpreted | {name}")));
+    }
+    assert!(records.contains("12.34.56 2026-12-02"));
+    assert!(records.contains("generated notice"));
+
+    let day = netware::AUXILIARY_START + 28;
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(day as u64), &[3])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    expected[day] = 3;
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    assert!(text(invoke(&path, &["--structures"])).contains("12.34.56 2026-12-03"));
+}
+
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_directories;
 
@@ -671,6 +728,51 @@ fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     let raw = text(invoke(&path, &["--dump", "--offset=0x7f0"]));
     assert!(raw.contains("00000000000007F0  4D 5A 78 78"), "{raw}");
     assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
+fn pe_rt_string_raw_save_preserves_the_directory_and_invalid_payload() {
+    for machine in [0x14c, 0x8664] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("resource-strings.exe");
+        let mut expected = pe_directories::string_table_sample(machine);
+        pe_directories::word(&mut expected, 0x502, 0xd800);
+        fs::write(&path, &expected).unwrap();
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0x542), b"Z").unwrap();
+        save_document(&mut document).unwrap();
+        expected[0x542] = b'Z';
+        assert_eq!(fs::read(&path).unwrap(), expected);
+
+        let mut reopened = Document::new(FileSource::open(&path).unwrap());
+        let image = formats::inspect(&mut reopened, None).unwrap().unwrap();
+        let invalid = image
+            .records
+            .iter()
+            .find(|row| row.name == "PE.ResourceString ID 0 / language #1033")
+            .unwrap();
+        assert_eq!(invalid.status, formats::StructureStatus::Unsupported);
+        assert!(invalid.target.is_none());
+        let raw = image
+            .records
+            .iter()
+            .find(|row| row.name == "PE.ResourceData type #6 / name #1 / language #1033")
+            .unwrap();
+        assert_eq!(
+            raw.target,
+            Some(formats::FileRange {
+                offset: FileOffset::new(0x500),
+                len: 50
+            })
+        );
+        let other_language = image
+            .records
+            .iter()
+            .find(|row| row.name == "PE.ResourceString ID 0 / language #1041")
+            .unwrap();
+        assert_eq!(other_language.detail, "Zeta");
+    }
 }
 
 #[test]
@@ -847,6 +949,64 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
 }
 
 #[test]
+fn malformed_linear_page_records_remain_inspectable_and_repairable_as_raw_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("bad-page.exe");
+    for (lx, format, width) in [(false, "LE", 4), (true, "LX", 8)] {
+        let broken = linear::with_bad_first_page(lx, false);
+        fs::write(&path, &broken).unwrap();
+        let records = text(invoke(&path, &["--structures"]));
+        assert!(records.contains(&format!("page | unsupported | {format}.Page[1]")));
+        assert!(records.contains(&format!("Record: FO 0000000000000234+{width}")));
+        assert!(records.contains(&format!(
+            "import | interpreted | {format}.ImportModule[1] DOS1"
+        )));
+        assert!(
+            !invoke(&path, &["--disassemble", "--entry"])
+                .status
+                .success()
+        );
+
+        let repaired = linear::with_fixups(lx);
+        let descriptor = linear::PAGES..linear::PAGES + width;
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .overwrite(FileOffset::new(linear::PAGES as u64), &repaired[descriptor])
+            .unwrap();
+        save_document(&mut document).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), repaired);
+        assert!(
+            text(invoke(&path, &["--disassemble", "--entry"]))
+                .contains("FO 0000000000001410 VA 0000000000010010")
+        );
+    }
+}
+
+#[test]
+fn le_iterated_page_cli_uses_the_checked_map_and_keeps_lx_selection_separate() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("le-iterated.exe");
+    let original = linear::le_iterated(false);
+    fs::write(&path, &original).unwrap();
+    let dump = text(invoke(&path, &["--le-page", "1"]));
+    assert!(dump.contains("LE page [1], read-only logical bytes (LE iteration records)"));
+    assert!(dump.contains("page map record FO 0000000000000234+4"));
+    assert!(dump.contains("payload FO 000000000000146C+A"));
+    assert!(dump.contains("L +00000010  C3 90 90 90"));
+    let records = text(invoke(&path, &["--structures"]));
+    assert!(records.contains("Logical target: --le-page 1 L+10+1"));
+    assert!(!invoke(&path, &["--lx-page", "1"]).status.success());
+    assert!(!invoke(&path, &["--le-page", "0"]).status.success());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let inline = linear::le_iterated_slot(false);
+    fs::write(&path, &inline).unwrap();
+    let last = text(invoke(&path, &["--le-page", "1", "--section-page", "15"]));
+    assert!(last.contains("payload FO 0000000000001400+8"));
+    assert!(last.contains("L +00000FF0  CC 90 90 C3"));
+    assert_eq!(fs::read(path).unwrap(), inline);
+}
+
+#[test]
 fn lx_packed_page_output_marks_page_relative_targets_and_stored_provenance() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("lx-packed.exe");
@@ -874,6 +1034,89 @@ fn lx_packed_page_output_marks_page_relative_targets_and_stored_provenance() {
         assert!(records.contains("Logical target: --lx-page 1 L+10+1"));
         assert_eq!(fs::read(&path).unwrap(), original);
     }
+}
+
+#[test]
+fn linear_range_cli_paginates_checked_bytes_with_per_page_provenance() {
+    let temporary = tempfile::tempdir().unwrap();
+    let path = temporary.path().join("cross-page.lx");
+    let original = linear::cross_page_ranges(true);
+    fs::write(&path, &original).unwrap();
+    let records = text(invoke(&path, &["--structures"]));
+    let index = |name| {
+        records
+            .lines()
+            .find(|row| row.ends_with(name))
+            .unwrap()
+            .trim_start()
+            .strip_prefix('[')
+            .unwrap()
+            .split_once(']')
+            .unwrap()
+            .0
+            .to_owned()
+    };
+    let resource = index("LX.Resource[0] type 9 ID 1");
+    assert!(records.contains(&format!("--linear-range {resource} P1+FFC+100C")));
+    let first = text(invoke(&path, &["--linear-range", &resource]));
+    assert!(first.contains("Logical page 0 of 17"));
+    assert!(first.contains("EXEPACK:1 FO 1400+5"));
+    assert!(first.contains("EXEPACK:2 FO 1500+5"));
+    assert!(first.contains("R +00000000  A1 A1 A1 A1 A2 A2 A2 A2"));
+    let last = text(invoke(
+        &path,
+        &["--linear-range", &resource, "--section-page", "16"],
+    ));
+    assert!(last.contains("stored FO 400+8"));
+    assert!(last.contains("R +00001000  00 00 00 00 B0 B1 B2 B3 B4 B5 B6 B7"));
+    assert!(
+        !invoke(
+            &path,
+            &["--linear-range", &resource, "--section-page", "17"]
+        )
+        .status
+        .success()
+    );
+    let source = index("LX.FixupPage[2].Record[0].Source[0]");
+    let dump = text(invoke(&path, &["--linear-source-range", &source]));
+    assert!(dump.contains("Page 1 +FFE, 4 bytes"));
+    assert!(dump.contains("R +00000000  A1 A1 A2 A2"));
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
+fn lx_packed_fixup_metadata_tracks_exact_raw_saves() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("lx-packed-chain.exe");
+    let mut original = linear::lx_with_packed_chain(true, false);
+    fs::write(&path, &original).unwrap();
+    let inspect_link = |target| {
+        let output = text(invoke(&path, &["--structures"]));
+        let link = output
+            .split_once("LX.FixupPage[1].Record[4].Link[1]")
+            .unwrap()
+            .1;
+        let link = link.split_once("LX.FixupPage[1].Record[5]").unwrap().0;
+        assert!(link.contains("Record: FO 0000000000001400+2F"), "{link}");
+        assert!(
+            link.contains("Logical record: --lx-page 1 L+28+4"),
+            "{link}"
+        );
+        assert!(
+            link.contains(&format!("Logical target: --lx-page 1 L+{target:X}+1")),
+            "{link}"
+        );
+    };
+    inspect_link(0x14);
+    let at = linear::SECOND_PAGE + 1 + 0x28;
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(at as u64), &[0x35])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[at] = 0x35;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    inspect_link(0x15);
 }
 
 #[test]
@@ -911,6 +1154,66 @@ fn ne_cli_lists_loader_records_and_save_only_edits_requested_byte() {
 }
 
 #[test]
+fn compact_ne_cli_preserves_segment_descriptors_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("link4.exe");
+    let mut original = ne::with_link4(0x36, false);
+    fs::write(&path, &original).unwrap();
+    let headers = text(invoke(&path, &["--headers"]));
+    for absent in [
+        "TargetOS",
+        "AdditionalFlags",
+        "ResourceCount",
+        "ExpectedVersion",
+    ] {
+        assert!(!headers.contains(absent), "{headers}");
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "ModuleRef #1 KERNEL",
+        "Entry #4",
+        "Record: FO 00000000000000B6+8",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(ne::DATA as u64), &[0x7f])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[ne::DATA] = 0x7f;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(text(invoke(&path, &["--structures"])), structures);
+}
+
+#[test]
+fn short_ne_cli_preserves_padding_and_segment_descriptors_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("link3.exe");
+    let mut original = ne::with_link3(0x32);
+    original[ne::HEADER + 0x30..ne::HEADER + 0x32].copy_from_slice(&[0x5a, 0xa5]);
+    fs::write(&path, &original).unwrap();
+    let headers = text(invoke(&path, &["--headers"]));
+    for absent in ["SectorShift", "MovableEntryCount", "TargetOS"] {
+        assert!(!headers.contains(absent), "{headers}");
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "ModuleRef #1 KERNEL",
+        "Record: FO 00000000000000B2+8",
+        "Target: FO 0000000000000402+1",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0x400), &[0x7f]).unwrap();
+    save_document(&mut document).unwrap();
+    original[0x400] = 0x7f;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(text(invoke(&path, &["--structures"])), structures);
+}
+
+#[test]
 fn ne_cli_retains_fixup_provenance_after_an_exact_chain_byte_edit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ne-fixups.exe");
@@ -938,4 +1241,62 @@ fn ne_cli_retains_fixup_provenance_after_an_exact_chain_byte_edit() {
     assert!(structures.contains("cycle in NE fixup source chain"));
     assert!(!structures.contains("NE.Fixup[1:1].Source"));
     assert!(structures.contains("Record: FO 0000000000000222+8"));
+}
+
+#[test]
+fn ne_self_loader_cli_recovers_raw_bytes_after_a_version_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("self-loader.exe");
+    let mut original = ne::with_self_loader();
+    fs::write(&path, &original).unwrap();
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "NE.SelfLoader.BootApp",
+        "Record: FO 0000000000000204+4",
+        "Target: FO 0000000000000230+1",
+        "NE.SelfLoader.SetOwner",
+        "supplied by the Windows kernel at runtime",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(ne::CODE as u64), b"B")
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[ne::CODE] = b'B';
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("Unsupported Win16 self-loader version 3042"));
+    assert!(structures.contains("Record: FO 0000000000000200+28"));
+    assert!(!structures.contains("NE.SelfLoader.BootApp"));
+    assert!(structures.contains("NE.Fixup[1:1]"));
+}
+
+#[test]
+fn ne_iterated_cli_labels_stored_and_logical_coordinates() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ne-iterated.exe");
+    let original = ne::with_iterated_fixups();
+    fs::write(&path, &original).unwrap();
+    let dump = text(invoke(&path, &["--ne-segment", "4"]));
+    for expected in [
+        "NE segment [4], read-only logical bytes",
+        "Source segment descriptor FO 00000000000000D8+8, packed bytes FO 0000000000000320+E",
+        "Logical page 0 of 1",
+        "L +00000000  04 00 90 C3 FF FF C3 90 90 00",
+    ] {
+        assert!(dump.contains(expected), "{expected}\n{dump}");
+    }
+    assert!(!invoke(&path, &["--ne-segment", "0"]).status.success());
+    assert!(!invoke(&path, &["--ne-segment", "3"]).status.success());
+    assert!(
+        !invoke(&path, &["--ne-segment", "4", "--section-page", "1"])
+            .status
+            .success()
+    );
+    let records = text(invoke(&path, &["--structures"]));
+    assert!(records.contains("Logical target: --ne-segment 4 L+6+1"));
+    assert!(records.contains("Logical record: --ne-segment 4 L+4+2"));
+    assert_eq!(fs::read(path).unwrap(), original);
 }

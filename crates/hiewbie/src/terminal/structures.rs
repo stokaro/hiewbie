@@ -62,7 +62,8 @@ impl<S: ByteSource> Ui<S> {
                 ));
             }
             if let Some((index, record)) = dialog.page.structure_rows(image).nth(dialog.selected) {
-                if image.compressed_at_record(index, false).is_some() {
+                let range = image.linear_range_at_record(index, false).is_some();
+                if range || image.compressed_at_record(index, false).is_some() {
                     lines[0] = Line::raw(if record.target.is_some_and(|target| target.len > 0) {
                         "Enter raw target / R record / D logical bytes / Esc close"
                     } else {
@@ -79,7 +80,12 @@ impl<S: ByteSource> Ui<S> {
                         || {
                             image.logical_target(index).map_or_else(
                                 || "Target unavailable; R still follows metadata bytes".to_owned(),
-                                |logical| {
+                                |logical| if range {
+                                    format!(
+                                        "Logical target P{} +{:X}+{:X}; D opens read-only range",
+                                        logical.section, logical.offset.get(), logical.len,
+                                    )
+                                } else {
                                     format!(
                                         "Logical target L +{:X}+{:X}; D opens read-only bytes",
                                         logical.offset.get(),

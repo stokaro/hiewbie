@@ -41,6 +41,36 @@ pub fn mz() -> Vec<u8> {
     bytes
 }
 
+/// The generated contiguous and padded chains exercised in HIEW 8.63.
+#[allow(dead_code)]
+pub fn nested_overlays(padded: bool) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for (number, size) in [(0, 0x140), (1, 0x90), (2, 0x80)] {
+        let start = bytes.len();
+        bytes.resize(start + size, 0);
+        let image = &mut bytes[start..];
+        image[..2].copy_from_slice(b"MZ");
+        for (field, value) in [
+            (2, size as u16),
+            (4, 1),
+            (6, 1),
+            (8, 4),
+            (0x10, 0x1234),
+            (0x18, 0x1c),
+            (0x1a, number),
+            (0x1c, 2),
+        ] {
+            put16(image, field, value);
+        }
+        image[0x40..0x44].copy_from_slice(&[0x90, 0xc3, number as u8, 0x90]);
+        if padded && number == 0 {
+            bytes.extend_from_slice(b"padding-16-bytes");
+        }
+    }
+    bytes.extend_from_slice(b"trailing bytes");
+    bytes
+}
+
 /// A CS-relative far call or jump through a relocation-backed pointer.
 #[allow(dead_code)]
 pub fn far_slot_mz(wide: bool, call: bool) -> Vec<u8> {

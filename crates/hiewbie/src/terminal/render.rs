@@ -1632,18 +1632,18 @@ pub(super) fn nested_table_surface<'a>(
     .content
 }
 
-pub(super) fn render_legacy_name_list(
+pub(super) fn render_legacy_name_list<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
     title: &'static str,
-    names: &[String],
+    names: impl Iterator<Item = &'a str>,
     selected: usize,
 ) {
     let outer = popup(area, 24, area.height.saturating_sub(4));
     let body = nested_table_surface(frame, area, outer, Line::from(title), Line::default());
     let visible = usize::from(body.height);
     let first = selected.saturating_sub(visible.saturating_sub(1));
-    for (row, name) in names.iter().skip(first).take(visible).enumerate() {
+    for (row, name) in names.skip(first).take(visible).enumerate() {
         let focused = first + row == selected;
         let style = if focused {
             FOCUSED_ROW

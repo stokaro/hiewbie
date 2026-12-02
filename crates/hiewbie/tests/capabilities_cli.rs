@@ -61,6 +61,19 @@ fn capability_json_preserves_core_entries_and_lists_native_save() {
     for absent in cases["absent"].as_array().unwrap() {
         assert!(!rows.iter().any(|entry| entry["id"] == *absent));
     }
+    for module_type in ["nlm", "lan", "dsk"] {
+        let id = format!("format.netware.{module_type}");
+        let entry = rows.iter().find(|entry| entry["id"] == id).unwrap();
+        assert_eq!(entry["status"], "limited");
+        assert_eq!(
+            entry["modes"],
+            serde_json::json!([format!("{module_type}-v4")])
+        );
+        let coverage = entry["limitations"].as_array().unwrap()[0]
+            .as_str()
+            .unwrap();
+        assert!(coverage.contains("autoload") && coverage.contains("local fixup sites"));
+    }
 }
 
 #[test]
