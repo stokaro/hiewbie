@@ -54,7 +54,7 @@ and architecture-revision filtering remain separate work.
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
-| SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer, complex, and widening multiply and accumulate, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
+| SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE BitPerm and PMULL128 | BDEP, BEXT, and BGRP across all element widths, plus PMULLB and PMULLT with quadword destinations | These forms have separate hardware feature requirements |
 | SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
 | SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms remain open |
@@ -313,6 +313,20 @@ metadata, and truncation at each short length.
 [Arm SVE2 overview](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/102340_0001_02_en_introduction-to-sve2.pdf)
 [Arm XAR](https://developer.arm.com/documentation/ddi0602/2022-12/SVE-Instructions/XAR--Bitwise-exclusive-OR-and-rotate-right-by-immediate-?lang=en)
 [Arm BEXT](https://developer.arm.com/documentation/ddi0602/2025-12/SVE-Instructions/BEXT--Gather-lower-bits-from-positions-selected-by-bitmask-?lang=en)
+
+## SVE2 integer widening, narrowing, and shifts
+
+The [integer corpus](../tests/fixtures/aarch64-sve2-widening.tsv) covers
+87 mnemonics. Its 2,383 LLVM MC 23.1.6 encodings include vector add,
+subtract, absolute difference, multiply and accumulate with widened
+results, high-half narrowing arithmetic, and add/subtract with carry.
+It checks all immediate values for widening left shifts, plain and
+saturating narrowing right shifts, and equal-width shift-and-insert
+and shift-and-accumulate operations. LLVM MC separately rejects all
+283 reserved controls in this corpus. They retain their raw four-byte
+rows. The shared native and WASM fixture also checks the one-, two-,
+and three-byte tails and the absence of branch and reference metadata.
+[Arm SVE2 widening and narrowing overview](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/102340_0001_01_en_introduction-to-sve2.pdf#page=18)
 
 ## SVE indexed arithmetic
 

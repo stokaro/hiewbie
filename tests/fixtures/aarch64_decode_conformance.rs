@@ -26,6 +26,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-predicate.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
+        .chain(include_str!("aarch64-sve2-widening.tsv").lines())
         .chain(include_str!("aarch64-sme.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
         .chain(include_str!("aarch64-ordered-memory.tsv").lines())
@@ -75,6 +76,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve-predicate"
                 | "sve-permute"
                 | "sve2-bitwise"
+                | "sve2-widening"
                 | "sme-matrix"
                 | "pauth-boundaries"
                 | "lse"

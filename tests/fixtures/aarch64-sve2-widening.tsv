@@ -1,0 +1,2668 @@
+# LLVM MC 23.1.6, aarch64-unknown-linux-gnu, -mattr=+sve2
+# Family, stored bytes, assembly or reserved-field explanation, expected Decode text.
+sve2-widening	00004045	saddlb z0.h, z0.b, z0.b	saddlb z0.h, z0.b, z0.b
+sve2-widening	47004F45	saddlb z7.h, z2.b, z15.b	saddlb z7.h, z2.b, z15.b
+sve2-widening	DF035D45	saddlb z31.h, z30.b, z29.b	saddlb z31.h, z30.b, z29.b
+sve2-widening	00008045	saddlb z0.s, z0.h, z0.h	saddlb z0.s, z0.h, z0.h
+sve2-widening	47008F45	saddlb z7.s, z2.h, z15.h	saddlb z7.s, z2.h, z15.h
+sve2-widening	DF039D45	saddlb z31.s, z30.h, z29.h	saddlb z31.s, z30.h, z29.h
+sve2-widening	0000C045	saddlb z0.d, z0.s, z0.s	saddlb z0.d, z0.s, z0.s
+sve2-widening	4700CF45	saddlb z7.d, z2.s, z15.s	saddlb z7.d, z2.s, z15.s
+sve2-widening	DF03DD45	saddlb z31.d, z30.s, z29.s	saddlb z31.d, z30.s, z29.s
+sve2-widening	00044045	saddlt z0.h, z0.b, z0.b	saddlt z0.h, z0.b, z0.b
+sve2-widening	47044F45	saddlt z7.h, z2.b, z15.b	saddlt z7.h, z2.b, z15.b
+sve2-widening	DF075D45	saddlt z31.h, z30.b, z29.b	saddlt z31.h, z30.b, z29.b
+sve2-widening	00048045	saddlt z0.s, z0.h, z0.h	saddlt z0.s, z0.h, z0.h
+sve2-widening	47048F45	saddlt z7.s, z2.h, z15.h	saddlt z7.s, z2.h, z15.h
+sve2-widening	DF079D45	saddlt z31.s, z30.h, z29.h	saddlt z31.s, z30.h, z29.h
+sve2-widening	0004C045	saddlt z0.d, z0.s, z0.s	saddlt z0.d, z0.s, z0.s
+sve2-widening	4704CF45	saddlt z7.d, z2.s, z15.s	saddlt z7.d, z2.s, z15.s
+sve2-widening	DF07DD45	saddlt z31.d, z30.s, z29.s	saddlt z31.d, z30.s, z29.s
+sve2-widening	00084045	uaddlb z0.h, z0.b, z0.b	uaddlb z0.h, z0.b, z0.b
+sve2-widening	47084F45	uaddlb z7.h, z2.b, z15.b	uaddlb z7.h, z2.b, z15.b
+sve2-widening	DF0B5D45	uaddlb z31.h, z30.b, z29.b	uaddlb z31.h, z30.b, z29.b
+sve2-widening	00088045	uaddlb z0.s, z0.h, z0.h	uaddlb z0.s, z0.h, z0.h
+sve2-widening	47088F45	uaddlb z7.s, z2.h, z15.h	uaddlb z7.s, z2.h, z15.h
+sve2-widening	DF0B9D45	uaddlb z31.s, z30.h, z29.h	uaddlb z31.s, z30.h, z29.h
+sve2-widening	0008C045	uaddlb z0.d, z0.s, z0.s	uaddlb z0.d, z0.s, z0.s
+sve2-widening	4708CF45	uaddlb z7.d, z2.s, z15.s	uaddlb z7.d, z2.s, z15.s
+sve2-widening	DF0BDD45	uaddlb z31.d, z30.s, z29.s	uaddlb z31.d, z30.s, z29.s
+sve2-widening	000C4045	uaddlt z0.h, z0.b, z0.b	uaddlt z0.h, z0.b, z0.b
+sve2-widening	470C4F45	uaddlt z7.h, z2.b, z15.b	uaddlt z7.h, z2.b, z15.b
+sve2-widening	DF0F5D45	uaddlt z31.h, z30.b, z29.b	uaddlt z31.h, z30.b, z29.b
+sve2-widening	000C8045	uaddlt z0.s, z0.h, z0.h	uaddlt z0.s, z0.h, z0.h
+sve2-widening	470C8F45	uaddlt z7.s, z2.h, z15.h	uaddlt z7.s, z2.h, z15.h
+sve2-widening	DF0F9D45	uaddlt z31.s, z30.h, z29.h	uaddlt z31.s, z30.h, z29.h
+sve2-widening	000CC045	uaddlt z0.d, z0.s, z0.s	uaddlt z0.d, z0.s, z0.s
+sve2-widening	470CCF45	uaddlt z7.d, z2.s, z15.s	uaddlt z7.d, z2.s, z15.s
+sve2-widening	DF0FDD45	uaddlt z31.d, z30.s, z29.s	uaddlt z31.d, z30.s, z29.s
+sve2-widening	00104045	ssublb z0.h, z0.b, z0.b	ssublb z0.h, z0.b, z0.b
+sve2-widening	47104F45	ssublb z7.h, z2.b, z15.b	ssublb z7.h, z2.b, z15.b
+sve2-widening	DF135D45	ssublb z31.h, z30.b, z29.b	ssublb z31.h, z30.b, z29.b
+sve2-widening	00108045	ssublb z0.s, z0.h, z0.h	ssublb z0.s, z0.h, z0.h
+sve2-widening	47108F45	ssublb z7.s, z2.h, z15.h	ssublb z7.s, z2.h, z15.h
+sve2-widening	DF139D45	ssublb z31.s, z30.h, z29.h	ssublb z31.s, z30.h, z29.h
+sve2-widening	0010C045	ssublb z0.d, z0.s, z0.s	ssublb z0.d, z0.s, z0.s
+sve2-widening	4710CF45	ssublb z7.d, z2.s, z15.s	ssublb z7.d, z2.s, z15.s
+sve2-widening	DF13DD45	ssublb z31.d, z30.s, z29.s	ssublb z31.d, z30.s, z29.s
+sve2-widening	00144045	ssublt z0.h, z0.b, z0.b	ssublt z0.h, z0.b, z0.b
+sve2-widening	47144F45	ssublt z7.h, z2.b, z15.b	ssublt z7.h, z2.b, z15.b
+sve2-widening	DF175D45	ssublt z31.h, z30.b, z29.b	ssublt z31.h, z30.b, z29.b
+sve2-widening	00148045	ssublt z0.s, z0.h, z0.h	ssublt z0.s, z0.h, z0.h
+sve2-widening	47148F45	ssublt z7.s, z2.h, z15.h	ssublt z7.s, z2.h, z15.h
+sve2-widening	DF179D45	ssublt z31.s, z30.h, z29.h	ssublt z31.s, z30.h, z29.h
+sve2-widening	0014C045	ssublt z0.d, z0.s, z0.s	ssublt z0.d, z0.s, z0.s
+sve2-widening	4714CF45	ssublt z7.d, z2.s, z15.s	ssublt z7.d, z2.s, z15.s
+sve2-widening	DF17DD45	ssublt z31.d, z30.s, z29.s	ssublt z31.d, z30.s, z29.s
+sve2-widening	00184045	usublb z0.h, z0.b, z0.b	usublb z0.h, z0.b, z0.b
+sve2-widening	47184F45	usublb z7.h, z2.b, z15.b	usublb z7.h, z2.b, z15.b
+sve2-widening	DF1B5D45	usublb z31.h, z30.b, z29.b	usublb z31.h, z30.b, z29.b
+sve2-widening	00188045	usublb z0.s, z0.h, z0.h	usublb z0.s, z0.h, z0.h
+sve2-widening	47188F45	usublb z7.s, z2.h, z15.h	usublb z7.s, z2.h, z15.h
+sve2-widening	DF1B9D45	usublb z31.s, z30.h, z29.h	usublb z31.s, z30.h, z29.h
+sve2-widening	0018C045	usublb z0.d, z0.s, z0.s	usublb z0.d, z0.s, z0.s
+sve2-widening	4718CF45	usublb z7.d, z2.s, z15.s	usublb z7.d, z2.s, z15.s
+sve2-widening	DF1BDD45	usublb z31.d, z30.s, z29.s	usublb z31.d, z30.s, z29.s
+sve2-widening	001C4045	usublt z0.h, z0.b, z0.b	usublt z0.h, z0.b, z0.b
+sve2-widening	471C4F45	usublt z7.h, z2.b, z15.b	usublt z7.h, z2.b, z15.b
+sve2-widening	DF1F5D45	usublt z31.h, z30.b, z29.b	usublt z31.h, z30.b, z29.b
+sve2-widening	001C8045	usublt z0.s, z0.h, z0.h	usublt z0.s, z0.h, z0.h
+sve2-widening	471C8F45	usublt z7.s, z2.h, z15.h	usublt z7.s, z2.h, z15.h
+sve2-widening	DF1F9D45	usublt z31.s, z30.h, z29.h	usublt z31.s, z30.h, z29.h
+sve2-widening	001CC045	usublt z0.d, z0.s, z0.s	usublt z0.d, z0.s, z0.s
+sve2-widening	471CCF45	usublt z7.d, z2.s, z15.s	usublt z7.d, z2.s, z15.s
+sve2-widening	DF1FDD45	usublt z31.d, z30.s, z29.s	usublt z31.d, z30.s, z29.s
+sve2-widening	00304045	sabdlb z0.h, z0.b, z0.b	sabdlb z0.h, z0.b, z0.b
+sve2-widening	47304F45	sabdlb z7.h, z2.b, z15.b	sabdlb z7.h, z2.b, z15.b
+sve2-widening	DF335D45	sabdlb z31.h, z30.b, z29.b	sabdlb z31.h, z30.b, z29.b
+sve2-widening	00308045	sabdlb z0.s, z0.h, z0.h	sabdlb z0.s, z0.h, z0.h
+sve2-widening	47308F45	sabdlb z7.s, z2.h, z15.h	sabdlb z7.s, z2.h, z15.h
+sve2-widening	DF339D45	sabdlb z31.s, z30.h, z29.h	sabdlb z31.s, z30.h, z29.h
+sve2-widening	0030C045	sabdlb z0.d, z0.s, z0.s	sabdlb z0.d, z0.s, z0.s
+sve2-widening	4730CF45	sabdlb z7.d, z2.s, z15.s	sabdlb z7.d, z2.s, z15.s
+sve2-widening	DF33DD45	sabdlb z31.d, z30.s, z29.s	sabdlb z31.d, z30.s, z29.s
+sve2-widening	00344045	sabdlt z0.h, z0.b, z0.b	sabdlt z0.h, z0.b, z0.b
+sve2-widening	47344F45	sabdlt z7.h, z2.b, z15.b	sabdlt z7.h, z2.b, z15.b
+sve2-widening	DF375D45	sabdlt z31.h, z30.b, z29.b	sabdlt z31.h, z30.b, z29.b
+sve2-widening	00348045	sabdlt z0.s, z0.h, z0.h	sabdlt z0.s, z0.h, z0.h
+sve2-widening	47348F45	sabdlt z7.s, z2.h, z15.h	sabdlt z7.s, z2.h, z15.h
+sve2-widening	DF379D45	sabdlt z31.s, z30.h, z29.h	sabdlt z31.s, z30.h, z29.h
+sve2-widening	0034C045	sabdlt z0.d, z0.s, z0.s	sabdlt z0.d, z0.s, z0.s
+sve2-widening	4734CF45	sabdlt z7.d, z2.s, z15.s	sabdlt z7.d, z2.s, z15.s
+sve2-widening	DF37DD45	sabdlt z31.d, z30.s, z29.s	sabdlt z31.d, z30.s, z29.s
+sve2-widening	00384045	uabdlb z0.h, z0.b, z0.b	uabdlb z0.h, z0.b, z0.b
+sve2-widening	47384F45	uabdlb z7.h, z2.b, z15.b	uabdlb z7.h, z2.b, z15.b
+sve2-widening	DF3B5D45	uabdlb z31.h, z30.b, z29.b	uabdlb z31.h, z30.b, z29.b
+sve2-widening	00388045	uabdlb z0.s, z0.h, z0.h	uabdlb z0.s, z0.h, z0.h
+sve2-widening	47388F45	uabdlb z7.s, z2.h, z15.h	uabdlb z7.s, z2.h, z15.h
+sve2-widening	DF3B9D45	uabdlb z31.s, z30.h, z29.h	uabdlb z31.s, z30.h, z29.h
+sve2-widening	0038C045	uabdlb z0.d, z0.s, z0.s	uabdlb z0.d, z0.s, z0.s
+sve2-widening	4738CF45	uabdlb z7.d, z2.s, z15.s	uabdlb z7.d, z2.s, z15.s
+sve2-widening	DF3BDD45	uabdlb z31.d, z30.s, z29.s	uabdlb z31.d, z30.s, z29.s
+sve2-widening	003C4045	uabdlt z0.h, z0.b, z0.b	uabdlt z0.h, z0.b, z0.b
+sve2-widening	473C4F45	uabdlt z7.h, z2.b, z15.b	uabdlt z7.h, z2.b, z15.b
+sve2-widening	DF3F5D45	uabdlt z31.h, z30.b, z29.b	uabdlt z31.h, z30.b, z29.b
+sve2-widening	003C8045	uabdlt z0.s, z0.h, z0.h	uabdlt z0.s, z0.h, z0.h
+sve2-widening	473C8F45	uabdlt z7.s, z2.h, z15.h	uabdlt z7.s, z2.h, z15.h
+sve2-widening	DF3F9D45	uabdlt z31.s, z30.h, z29.h	uabdlt z31.s, z30.h, z29.h
+sve2-widening	003CC045	uabdlt z0.d, z0.s, z0.s	uabdlt z0.d, z0.s, z0.s
+sve2-widening	473CCF45	uabdlt z7.d, z2.s, z15.s	uabdlt z7.d, z2.s, z15.s
+sve2-widening	DF3FDD45	uabdlt z31.d, z30.s, z29.s	uabdlt z31.d, z30.s, z29.s
+sve2-widening	00704045	smullb z0.h, z0.b, z0.b	smullb z0.h, z0.b, z0.b
+sve2-widening	47704F45	smullb z7.h, z2.b, z15.b	smullb z7.h, z2.b, z15.b
+sve2-widening	DF735D45	smullb z31.h, z30.b, z29.b	smullb z31.h, z30.b, z29.b
+sve2-widening	00708045	smullb z0.s, z0.h, z0.h	smullb z0.s, z0.h, z0.h
+sve2-widening	47708F45	smullb z7.s, z2.h, z15.h	smullb z7.s, z2.h, z15.h
+sve2-widening	DF739D45	smullb z31.s, z30.h, z29.h	smullb z31.s, z30.h, z29.h
+sve2-widening	0070C045	smullb z0.d, z0.s, z0.s	smullb z0.d, z0.s, z0.s
+sve2-widening	4770CF45	smullb z7.d, z2.s, z15.s	smullb z7.d, z2.s, z15.s
+sve2-widening	DF73DD45	smullb z31.d, z30.s, z29.s	smullb z31.d, z30.s, z29.s
+sve2-widening	00744045	smullt z0.h, z0.b, z0.b	smullt z0.h, z0.b, z0.b
+sve2-widening	47744F45	smullt z7.h, z2.b, z15.b	smullt z7.h, z2.b, z15.b
+sve2-widening	DF775D45	smullt z31.h, z30.b, z29.b	smullt z31.h, z30.b, z29.b
+sve2-widening	00748045	smullt z0.s, z0.h, z0.h	smullt z0.s, z0.h, z0.h
+sve2-widening	47748F45	smullt z7.s, z2.h, z15.h	smullt z7.s, z2.h, z15.h
+sve2-widening	DF779D45	smullt z31.s, z30.h, z29.h	smullt z31.s, z30.h, z29.h
+sve2-widening	0074C045	smullt z0.d, z0.s, z0.s	smullt z0.d, z0.s, z0.s
+sve2-widening	4774CF45	smullt z7.d, z2.s, z15.s	smullt z7.d, z2.s, z15.s
+sve2-widening	DF77DD45	smullt z31.d, z30.s, z29.s	smullt z31.d, z30.s, z29.s
+sve2-widening	00784045	umullb z0.h, z0.b, z0.b	umullb z0.h, z0.b, z0.b
+sve2-widening	47784F45	umullb z7.h, z2.b, z15.b	umullb z7.h, z2.b, z15.b
+sve2-widening	DF7B5D45	umullb z31.h, z30.b, z29.b	umullb z31.h, z30.b, z29.b
+sve2-widening	00788045	umullb z0.s, z0.h, z0.h	umullb z0.s, z0.h, z0.h
+sve2-widening	47788F45	umullb z7.s, z2.h, z15.h	umullb z7.s, z2.h, z15.h
+sve2-widening	DF7B9D45	umullb z31.s, z30.h, z29.h	umullb z31.s, z30.h, z29.h
+sve2-widening	0078C045	umullb z0.d, z0.s, z0.s	umullb z0.d, z0.s, z0.s
+sve2-widening	4778CF45	umullb z7.d, z2.s, z15.s	umullb z7.d, z2.s, z15.s
+sve2-widening	DF7BDD45	umullb z31.d, z30.s, z29.s	umullb z31.d, z30.s, z29.s
+sve2-widening	007C4045	umullt z0.h, z0.b, z0.b	umullt z0.h, z0.b, z0.b
+sve2-widening	477C4F45	umullt z7.h, z2.b, z15.b	umullt z7.h, z2.b, z15.b
+sve2-widening	DF7F5D45	umullt z31.h, z30.b, z29.b	umullt z31.h, z30.b, z29.b
+sve2-widening	007C8045	umullt z0.s, z0.h, z0.h	umullt z0.s, z0.h, z0.h
+sve2-widening	477C8F45	umullt z7.s, z2.h, z15.h	umullt z7.s, z2.h, z15.h
+sve2-widening	DF7F9D45	umullt z31.s, z30.h, z29.h	umullt z31.s, z30.h, z29.h
+sve2-widening	007CC045	umullt z0.d, z0.s, z0.s	umullt z0.d, z0.s, z0.s
+sve2-widening	477CCF45	umullt z7.d, z2.s, z15.s	umullt z7.d, z2.s, z15.s
+sve2-widening	DF7FDD45	umullt z31.d, z30.s, z29.s	umullt z31.d, z30.s, z29.s
+sve2-widening	00604045	sqdmullb z0.h, z0.b, z0.b	sqdmullb z0.h, z0.b, z0.b
+sve2-widening	47604F45	sqdmullb z7.h, z2.b, z15.b	sqdmullb z7.h, z2.b, z15.b
+sve2-widening	DF635D45	sqdmullb z31.h, z30.b, z29.b	sqdmullb z31.h, z30.b, z29.b
+sve2-widening	00608045	sqdmullb z0.s, z0.h, z0.h	sqdmullb z0.s, z0.h, z0.h
+sve2-widening	47608F45	sqdmullb z7.s, z2.h, z15.h	sqdmullb z7.s, z2.h, z15.h
+sve2-widening	DF639D45	sqdmullb z31.s, z30.h, z29.h	sqdmullb z31.s, z30.h, z29.h
+sve2-widening	0060C045	sqdmullb z0.d, z0.s, z0.s	sqdmullb z0.d, z0.s, z0.s
+sve2-widening	4760CF45	sqdmullb z7.d, z2.s, z15.s	sqdmullb z7.d, z2.s, z15.s
+sve2-widening	DF63DD45	sqdmullb z31.d, z30.s, z29.s	sqdmullb z31.d, z30.s, z29.s
+sve2-widening	00644045	sqdmullt z0.h, z0.b, z0.b	sqdmullt z0.h, z0.b, z0.b
+sve2-widening	47644F45	sqdmullt z7.h, z2.b, z15.b	sqdmullt z7.h, z2.b, z15.b
+sve2-widening	DF675D45	sqdmullt z31.h, z30.b, z29.b	sqdmullt z31.h, z30.b, z29.b
+sve2-widening	00648045	sqdmullt z0.s, z0.h, z0.h	sqdmullt z0.s, z0.h, z0.h
+sve2-widening	47648F45	sqdmullt z7.s, z2.h, z15.h	sqdmullt z7.s, z2.h, z15.h
+sve2-widening	DF679D45	sqdmullt z31.s, z30.h, z29.h	sqdmullt z31.s, z30.h, z29.h
+sve2-widening	0064C045	sqdmullt z0.d, z0.s, z0.s	sqdmullt z0.d, z0.s, z0.s
+sve2-widening	4764CF45	sqdmullt z7.d, z2.s, z15.s	sqdmullt z7.d, z2.s, z15.s
+sve2-widening	DF67DD45	sqdmullt z31.d, z30.s, z29.s	sqdmullt z31.d, z30.s, z29.s
+sve2-widening	00404044	smlalb z0.h, z0.b, z0.b	smlalb z0.h, z0.b, z0.b
+sve2-widening	47404F44	smlalb z7.h, z2.b, z15.b	smlalb z7.h, z2.b, z15.b
+sve2-widening	DF435D44	smlalb z31.h, z30.b, z29.b	smlalb z31.h, z30.b, z29.b
+sve2-widening	00408044	smlalb z0.s, z0.h, z0.h	smlalb z0.s, z0.h, z0.h
+sve2-widening	47408F44	smlalb z7.s, z2.h, z15.h	smlalb z7.s, z2.h, z15.h
+sve2-widening	DF439D44	smlalb z31.s, z30.h, z29.h	smlalb z31.s, z30.h, z29.h
+sve2-widening	0040C044	smlalb z0.d, z0.s, z0.s	smlalb z0.d, z0.s, z0.s
+sve2-widening	4740CF44	smlalb z7.d, z2.s, z15.s	smlalb z7.d, z2.s, z15.s
+sve2-widening	DF43DD44	smlalb z31.d, z30.s, z29.s	smlalb z31.d, z30.s, z29.s
+sve2-widening	00444044	smlalt z0.h, z0.b, z0.b	smlalt z0.h, z0.b, z0.b
+sve2-widening	47444F44	smlalt z7.h, z2.b, z15.b	smlalt z7.h, z2.b, z15.b
+sve2-widening	DF475D44	smlalt z31.h, z30.b, z29.b	smlalt z31.h, z30.b, z29.b
+sve2-widening	00448044	smlalt z0.s, z0.h, z0.h	smlalt z0.s, z0.h, z0.h
+sve2-widening	47448F44	smlalt z7.s, z2.h, z15.h	smlalt z7.s, z2.h, z15.h
+sve2-widening	DF479D44	smlalt z31.s, z30.h, z29.h	smlalt z31.s, z30.h, z29.h
+sve2-widening	0044C044	smlalt z0.d, z0.s, z0.s	smlalt z0.d, z0.s, z0.s
+sve2-widening	4744CF44	smlalt z7.d, z2.s, z15.s	smlalt z7.d, z2.s, z15.s
+sve2-widening	DF47DD44	smlalt z31.d, z30.s, z29.s	smlalt z31.d, z30.s, z29.s
+sve2-widening	00484044	umlalb z0.h, z0.b, z0.b	umlalb z0.h, z0.b, z0.b
+sve2-widening	47484F44	umlalb z7.h, z2.b, z15.b	umlalb z7.h, z2.b, z15.b
+sve2-widening	DF4B5D44	umlalb z31.h, z30.b, z29.b	umlalb z31.h, z30.b, z29.b
+sve2-widening	00488044	umlalb z0.s, z0.h, z0.h	umlalb z0.s, z0.h, z0.h
+sve2-widening	47488F44	umlalb z7.s, z2.h, z15.h	umlalb z7.s, z2.h, z15.h
+sve2-widening	DF4B9D44	umlalb z31.s, z30.h, z29.h	umlalb z31.s, z30.h, z29.h
+sve2-widening	0048C044	umlalb z0.d, z0.s, z0.s	umlalb z0.d, z0.s, z0.s
+sve2-widening	4748CF44	umlalb z7.d, z2.s, z15.s	umlalb z7.d, z2.s, z15.s
+sve2-widening	DF4BDD44	umlalb z31.d, z30.s, z29.s	umlalb z31.d, z30.s, z29.s
+sve2-widening	004C4044	umlalt z0.h, z0.b, z0.b	umlalt z0.h, z0.b, z0.b
+sve2-widening	474C4F44	umlalt z7.h, z2.b, z15.b	umlalt z7.h, z2.b, z15.b
+sve2-widening	DF4F5D44	umlalt z31.h, z30.b, z29.b	umlalt z31.h, z30.b, z29.b
+sve2-widening	004C8044	umlalt z0.s, z0.h, z0.h	umlalt z0.s, z0.h, z0.h
+sve2-widening	474C8F44	umlalt z7.s, z2.h, z15.h	umlalt z7.s, z2.h, z15.h
+sve2-widening	DF4F9D44	umlalt z31.s, z30.h, z29.h	umlalt z31.s, z30.h, z29.h
+sve2-widening	004CC044	umlalt z0.d, z0.s, z0.s	umlalt z0.d, z0.s, z0.s
+sve2-widening	474CCF44	umlalt z7.d, z2.s, z15.s	umlalt z7.d, z2.s, z15.s
+sve2-widening	DF4FDD44	umlalt z31.d, z30.s, z29.s	umlalt z31.d, z30.s, z29.s
+sve2-widening	00504044	smlslb z0.h, z0.b, z0.b	smlslb z0.h, z0.b, z0.b
+sve2-widening	47504F44	smlslb z7.h, z2.b, z15.b	smlslb z7.h, z2.b, z15.b
+sve2-widening	DF535D44	smlslb z31.h, z30.b, z29.b	smlslb z31.h, z30.b, z29.b
+sve2-widening	00508044	smlslb z0.s, z0.h, z0.h	smlslb z0.s, z0.h, z0.h
+sve2-widening	47508F44	smlslb z7.s, z2.h, z15.h	smlslb z7.s, z2.h, z15.h
+sve2-widening	DF539D44	smlslb z31.s, z30.h, z29.h	smlslb z31.s, z30.h, z29.h
+sve2-widening	0050C044	smlslb z0.d, z0.s, z0.s	smlslb z0.d, z0.s, z0.s
+sve2-widening	4750CF44	smlslb z7.d, z2.s, z15.s	smlslb z7.d, z2.s, z15.s
+sve2-widening	DF53DD44	smlslb z31.d, z30.s, z29.s	smlslb z31.d, z30.s, z29.s
+sve2-widening	00544044	smlslt z0.h, z0.b, z0.b	smlslt z0.h, z0.b, z0.b
+sve2-widening	47544F44	smlslt z7.h, z2.b, z15.b	smlslt z7.h, z2.b, z15.b
+sve2-widening	DF575D44	smlslt z31.h, z30.b, z29.b	smlslt z31.h, z30.b, z29.b
+sve2-widening	00548044	smlslt z0.s, z0.h, z0.h	smlslt z0.s, z0.h, z0.h
+sve2-widening	47548F44	smlslt z7.s, z2.h, z15.h	smlslt z7.s, z2.h, z15.h
+sve2-widening	DF579D44	smlslt z31.s, z30.h, z29.h	smlslt z31.s, z30.h, z29.h
+sve2-widening	0054C044	smlslt z0.d, z0.s, z0.s	smlslt z0.d, z0.s, z0.s
+sve2-widening	4754CF44	smlslt z7.d, z2.s, z15.s	smlslt z7.d, z2.s, z15.s
+sve2-widening	DF57DD44	smlslt z31.d, z30.s, z29.s	smlslt z31.d, z30.s, z29.s
+sve2-widening	00584044	umlslb z0.h, z0.b, z0.b	umlslb z0.h, z0.b, z0.b
+sve2-widening	47584F44	umlslb z7.h, z2.b, z15.b	umlslb z7.h, z2.b, z15.b
+sve2-widening	DF5B5D44	umlslb z31.h, z30.b, z29.b	umlslb z31.h, z30.b, z29.b
+sve2-widening	00588044	umlslb z0.s, z0.h, z0.h	umlslb z0.s, z0.h, z0.h
+sve2-widening	47588F44	umlslb z7.s, z2.h, z15.h	umlslb z7.s, z2.h, z15.h
+sve2-widening	DF5B9D44	umlslb z31.s, z30.h, z29.h	umlslb z31.s, z30.h, z29.h
+sve2-widening	0058C044	umlslb z0.d, z0.s, z0.s	umlslb z0.d, z0.s, z0.s
+sve2-widening	4758CF44	umlslb z7.d, z2.s, z15.s	umlslb z7.d, z2.s, z15.s
+sve2-widening	DF5BDD44	umlslb z31.d, z30.s, z29.s	umlslb z31.d, z30.s, z29.s
+sve2-widening	005C4044	umlslt z0.h, z0.b, z0.b	umlslt z0.h, z0.b, z0.b
+sve2-widening	475C4F44	umlslt z7.h, z2.b, z15.b	umlslt z7.h, z2.b, z15.b
+sve2-widening	DF5F5D44	umlslt z31.h, z30.b, z29.b	umlslt z31.h, z30.b, z29.b
+sve2-widening	005C8044	umlslt z0.s, z0.h, z0.h	umlslt z0.s, z0.h, z0.h
+sve2-widening	475C8F44	umlslt z7.s, z2.h, z15.h	umlslt z7.s, z2.h, z15.h
+sve2-widening	DF5F9D44	umlslt z31.s, z30.h, z29.h	umlslt z31.s, z30.h, z29.h
+sve2-widening	005CC044	umlslt z0.d, z0.s, z0.s	umlslt z0.d, z0.s, z0.s
+sve2-widening	475CCF44	umlslt z7.d, z2.s, z15.s	umlslt z7.d, z2.s, z15.s
+sve2-widening	DF5FDD44	umlslt z31.d, z30.s, z29.s	umlslt z31.d, z30.s, z29.s
+sve2-widening	00604044	sqdmlalb z0.h, z0.b, z0.b	sqdmlalb z0.h, z0.b, z0.b
+sve2-widening	47604F44	sqdmlalb z7.h, z2.b, z15.b	sqdmlalb z7.h, z2.b, z15.b
+sve2-widening	DF635D44	sqdmlalb z31.h, z30.b, z29.b	sqdmlalb z31.h, z30.b, z29.b
+sve2-widening	00608044	sqdmlalb z0.s, z0.h, z0.h	sqdmlalb z0.s, z0.h, z0.h
+sve2-widening	47608F44	sqdmlalb z7.s, z2.h, z15.h	sqdmlalb z7.s, z2.h, z15.h
+sve2-widening	DF639D44	sqdmlalb z31.s, z30.h, z29.h	sqdmlalb z31.s, z30.h, z29.h
+sve2-widening	0060C044	sqdmlalb z0.d, z0.s, z0.s	sqdmlalb z0.d, z0.s, z0.s
+sve2-widening	4760CF44	sqdmlalb z7.d, z2.s, z15.s	sqdmlalb z7.d, z2.s, z15.s
+sve2-widening	DF63DD44	sqdmlalb z31.d, z30.s, z29.s	sqdmlalb z31.d, z30.s, z29.s
+sve2-widening	00644044	sqdmlalt z0.h, z0.b, z0.b	sqdmlalt z0.h, z0.b, z0.b
+sve2-widening	47644F44	sqdmlalt z7.h, z2.b, z15.b	sqdmlalt z7.h, z2.b, z15.b
+sve2-widening	DF675D44	sqdmlalt z31.h, z30.b, z29.b	sqdmlalt z31.h, z30.b, z29.b
+sve2-widening	00648044	sqdmlalt z0.s, z0.h, z0.h	sqdmlalt z0.s, z0.h, z0.h
+sve2-widening	47648F44	sqdmlalt z7.s, z2.h, z15.h	sqdmlalt z7.s, z2.h, z15.h
+sve2-widening	DF679D44	sqdmlalt z31.s, z30.h, z29.h	sqdmlalt z31.s, z30.h, z29.h
+sve2-widening	0064C044	sqdmlalt z0.d, z0.s, z0.s	sqdmlalt z0.d, z0.s, z0.s
+sve2-widening	4764CF44	sqdmlalt z7.d, z2.s, z15.s	sqdmlalt z7.d, z2.s, z15.s
+sve2-widening	DF67DD44	sqdmlalt z31.d, z30.s, z29.s	sqdmlalt z31.d, z30.s, z29.s
+sve2-widening	00684044	sqdmlslb z0.h, z0.b, z0.b	sqdmlslb z0.h, z0.b, z0.b
+sve2-widening	47684F44	sqdmlslb z7.h, z2.b, z15.b	sqdmlslb z7.h, z2.b, z15.b
+sve2-widening	DF6B5D44	sqdmlslb z31.h, z30.b, z29.b	sqdmlslb z31.h, z30.b, z29.b
+sve2-widening	00688044	sqdmlslb z0.s, z0.h, z0.h	sqdmlslb z0.s, z0.h, z0.h
+sve2-widening	47688F44	sqdmlslb z7.s, z2.h, z15.h	sqdmlslb z7.s, z2.h, z15.h
+sve2-widening	DF6B9D44	sqdmlslb z31.s, z30.h, z29.h	sqdmlslb z31.s, z30.h, z29.h
+sve2-widening	0068C044	sqdmlslb z0.d, z0.s, z0.s	sqdmlslb z0.d, z0.s, z0.s
+sve2-widening	4768CF44	sqdmlslb z7.d, z2.s, z15.s	sqdmlslb z7.d, z2.s, z15.s
+sve2-widening	DF6BDD44	sqdmlslb z31.d, z30.s, z29.s	sqdmlslb z31.d, z30.s, z29.s
+sve2-widening	006C4044	sqdmlslt z0.h, z0.b, z0.b	sqdmlslt z0.h, z0.b, z0.b
+sve2-widening	476C4F44	sqdmlslt z7.h, z2.b, z15.b	sqdmlslt z7.h, z2.b, z15.b
+sve2-widening	DF6F5D44	sqdmlslt z31.h, z30.b, z29.b	sqdmlslt z31.h, z30.b, z29.b
+sve2-widening	006C8044	sqdmlslt z0.s, z0.h, z0.h	sqdmlslt z0.s, z0.h, z0.h
+sve2-widening	476C8F44	sqdmlslt z7.s, z2.h, z15.h	sqdmlslt z7.s, z2.h, z15.h
+sve2-widening	DF6F9D44	sqdmlslt z31.s, z30.h, z29.h	sqdmlslt z31.s, z30.h, z29.h
+sve2-widening	006CC044	sqdmlslt z0.d, z0.s, z0.s	sqdmlslt z0.d, z0.s, z0.s
+sve2-widening	476CCF44	sqdmlslt z7.d, z2.s, z15.s	sqdmlslt z7.d, z2.s, z15.s
+sve2-widening	DF6FDD44	sqdmlslt z31.d, z30.s, z29.s	sqdmlslt z31.d, z30.s, z29.s
+sve2-widening	00084044	sqdmlalbt z0.h, z0.b, z0.b	sqdmlalbt z0.h, z0.b, z0.b
+sve2-widening	47084F44	sqdmlalbt z7.h, z2.b, z15.b	sqdmlalbt z7.h, z2.b, z15.b
+sve2-widening	DF0B5D44	sqdmlalbt z31.h, z30.b, z29.b	sqdmlalbt z31.h, z30.b, z29.b
+sve2-widening	00088044	sqdmlalbt z0.s, z0.h, z0.h	sqdmlalbt z0.s, z0.h, z0.h
+sve2-widening	47088F44	sqdmlalbt z7.s, z2.h, z15.h	sqdmlalbt z7.s, z2.h, z15.h
+sve2-widening	DF0B9D44	sqdmlalbt z31.s, z30.h, z29.h	sqdmlalbt z31.s, z30.h, z29.h
+sve2-widening	0008C044	sqdmlalbt z0.d, z0.s, z0.s	sqdmlalbt z0.d, z0.s, z0.s
+sve2-widening	4708CF44	sqdmlalbt z7.d, z2.s, z15.s	sqdmlalbt z7.d, z2.s, z15.s
+sve2-widening	DF0BDD44	sqdmlalbt z31.d, z30.s, z29.s	sqdmlalbt z31.d, z30.s, z29.s
+sve2-widening	000C4044	sqdmlslbt z0.h, z0.b, z0.b	sqdmlslbt z0.h, z0.b, z0.b
+sve2-widening	470C4F44	sqdmlslbt z7.h, z2.b, z15.b	sqdmlslbt z7.h, z2.b, z15.b
+sve2-widening	DF0F5D44	sqdmlslbt z31.h, z30.b, z29.b	sqdmlslbt z31.h, z30.b, z29.b
+sve2-widening	000C8044	sqdmlslbt z0.s, z0.h, z0.h	sqdmlslbt z0.s, z0.h, z0.h
+sve2-widening	470C8F44	sqdmlslbt z7.s, z2.h, z15.h	sqdmlslbt z7.s, z2.h, z15.h
+sve2-widening	DF0F9D44	sqdmlslbt z31.s, z30.h, z29.h	sqdmlslbt z31.s, z30.h, z29.h
+sve2-widening	000CC044	sqdmlslbt z0.d, z0.s, z0.s	sqdmlslbt z0.d, z0.s, z0.s
+sve2-widening	470CCF44	sqdmlslbt z7.d, z2.s, z15.s	sqdmlslbt z7.d, z2.s, z15.s
+sve2-widening	DF0FDD44	sqdmlslbt z31.d, z30.s, z29.s	sqdmlslbt z31.d, z30.s, z29.s
+sve2-widening	00804045	saddlbt z0.h, z0.b, z0.b	saddlbt z0.h, z0.b, z0.b
+sve2-widening	47804F45	saddlbt z7.h, z2.b, z15.b	saddlbt z7.h, z2.b, z15.b
+sve2-widening	DF835D45	saddlbt z31.h, z30.b, z29.b	saddlbt z31.h, z30.b, z29.b
+sve2-widening	00808045	saddlbt z0.s, z0.h, z0.h	saddlbt z0.s, z0.h, z0.h
+sve2-widening	47808F45	saddlbt z7.s, z2.h, z15.h	saddlbt z7.s, z2.h, z15.h
+sve2-widening	DF839D45	saddlbt z31.s, z30.h, z29.h	saddlbt z31.s, z30.h, z29.h
+sve2-widening	0080C045	saddlbt z0.d, z0.s, z0.s	saddlbt z0.d, z0.s, z0.s
+sve2-widening	4780CF45	saddlbt z7.d, z2.s, z15.s	saddlbt z7.d, z2.s, z15.s
+sve2-widening	DF83DD45	saddlbt z31.d, z30.s, z29.s	saddlbt z31.d, z30.s, z29.s
+sve2-widening	00884045	ssublbt z0.h, z0.b, z0.b	ssublbt z0.h, z0.b, z0.b
+sve2-widening	47884F45	ssublbt z7.h, z2.b, z15.b	ssublbt z7.h, z2.b, z15.b
+sve2-widening	DF8B5D45	ssublbt z31.h, z30.b, z29.b	ssublbt z31.h, z30.b, z29.b
+sve2-widening	00888045	ssublbt z0.s, z0.h, z0.h	ssublbt z0.s, z0.h, z0.h
+sve2-widening	47888F45	ssublbt z7.s, z2.h, z15.h	ssublbt z7.s, z2.h, z15.h
+sve2-widening	DF8B9D45	ssublbt z31.s, z30.h, z29.h	ssublbt z31.s, z30.h, z29.h
+sve2-widening	0088C045	ssublbt z0.d, z0.s, z0.s	ssublbt z0.d, z0.s, z0.s
+sve2-widening	4788CF45	ssublbt z7.d, z2.s, z15.s	ssublbt z7.d, z2.s, z15.s
+sve2-widening	DF8BDD45	ssublbt z31.d, z30.s, z29.s	ssublbt z31.d, z30.s, z29.s
+sve2-widening	008C4045	ssubltb z0.h, z0.b, z0.b	ssubltb z0.h, z0.b, z0.b
+sve2-widening	478C4F45	ssubltb z7.h, z2.b, z15.b	ssubltb z7.h, z2.b, z15.b
+sve2-widening	DF8F5D45	ssubltb z31.h, z30.b, z29.b	ssubltb z31.h, z30.b, z29.b
+sve2-widening	008C8045	ssubltb z0.s, z0.h, z0.h	ssubltb z0.s, z0.h, z0.h
+sve2-widening	478C8F45	ssubltb z7.s, z2.h, z15.h	ssubltb z7.s, z2.h, z15.h
+sve2-widening	DF8F9D45	ssubltb z31.s, z30.h, z29.h	ssubltb z31.s, z30.h, z29.h
+sve2-widening	008CC045	ssubltb z0.d, z0.s, z0.s	ssubltb z0.d, z0.s, z0.s
+sve2-widening	478CCF45	ssubltb z7.d, z2.s, z15.s	ssubltb z7.d, z2.s, z15.s
+sve2-widening	DF8FDD45	ssubltb z31.d, z30.s, z29.s	ssubltb z31.d, z30.s, z29.s
+sve2-widening	00C04045	sabalb z0.h, z0.b, z0.b	sabalb z0.h, z0.b, z0.b
+sve2-widening	47C04F45	sabalb z7.h, z2.b, z15.b	sabalb z7.h, z2.b, z15.b
+sve2-widening	DFC35D45	sabalb z31.h, z30.b, z29.b	sabalb z31.h, z30.b, z29.b
+sve2-widening	00C08045	sabalb z0.s, z0.h, z0.h	sabalb z0.s, z0.h, z0.h
+sve2-widening	47C08F45	sabalb z7.s, z2.h, z15.h	sabalb z7.s, z2.h, z15.h
+sve2-widening	DFC39D45	sabalb z31.s, z30.h, z29.h	sabalb z31.s, z30.h, z29.h
+sve2-widening	00C0C045	sabalb z0.d, z0.s, z0.s	sabalb z0.d, z0.s, z0.s
+sve2-widening	47C0CF45	sabalb z7.d, z2.s, z15.s	sabalb z7.d, z2.s, z15.s
+sve2-widening	DFC3DD45	sabalb z31.d, z30.s, z29.s	sabalb z31.d, z30.s, z29.s
+sve2-widening	00C44045	sabalt z0.h, z0.b, z0.b	sabalt z0.h, z0.b, z0.b
+sve2-widening	47C44F45	sabalt z7.h, z2.b, z15.b	sabalt z7.h, z2.b, z15.b
+sve2-widening	DFC75D45	sabalt z31.h, z30.b, z29.b	sabalt z31.h, z30.b, z29.b
+sve2-widening	00C48045	sabalt z0.s, z0.h, z0.h	sabalt z0.s, z0.h, z0.h
+sve2-widening	47C48F45	sabalt z7.s, z2.h, z15.h	sabalt z7.s, z2.h, z15.h
+sve2-widening	DFC79D45	sabalt z31.s, z30.h, z29.h	sabalt z31.s, z30.h, z29.h
+sve2-widening	00C4C045	sabalt z0.d, z0.s, z0.s	sabalt z0.d, z0.s, z0.s
+sve2-widening	47C4CF45	sabalt z7.d, z2.s, z15.s	sabalt z7.d, z2.s, z15.s
+sve2-widening	DFC7DD45	sabalt z31.d, z30.s, z29.s	sabalt z31.d, z30.s, z29.s
+sve2-widening	00C84045	uabalb z0.h, z0.b, z0.b	uabalb z0.h, z0.b, z0.b
+sve2-widening	47C84F45	uabalb z7.h, z2.b, z15.b	uabalb z7.h, z2.b, z15.b
+sve2-widening	DFCB5D45	uabalb z31.h, z30.b, z29.b	uabalb z31.h, z30.b, z29.b
+sve2-widening	00C88045	uabalb z0.s, z0.h, z0.h	uabalb z0.s, z0.h, z0.h
+sve2-widening	47C88F45	uabalb z7.s, z2.h, z15.h	uabalb z7.s, z2.h, z15.h
+sve2-widening	DFCB9D45	uabalb z31.s, z30.h, z29.h	uabalb z31.s, z30.h, z29.h
+sve2-widening	00C8C045	uabalb z0.d, z0.s, z0.s	uabalb z0.d, z0.s, z0.s
+sve2-widening	47C8CF45	uabalb z7.d, z2.s, z15.s	uabalb z7.d, z2.s, z15.s
+sve2-widening	DFCBDD45	uabalb z31.d, z30.s, z29.s	uabalb z31.d, z30.s, z29.s
+sve2-widening	00CC4045	uabalt z0.h, z0.b, z0.b	uabalt z0.h, z0.b, z0.b
+sve2-widening	47CC4F45	uabalt z7.h, z2.b, z15.b	uabalt z7.h, z2.b, z15.b
+sve2-widening	DFCF5D45	uabalt z31.h, z30.b, z29.b	uabalt z31.h, z30.b, z29.b
+sve2-widening	00CC8045	uabalt z0.s, z0.h, z0.h	uabalt z0.s, z0.h, z0.h
+sve2-widening	47CC8F45	uabalt z7.s, z2.h, z15.h	uabalt z7.s, z2.h, z15.h
+sve2-widening	DFCF9D45	uabalt z31.s, z30.h, z29.h	uabalt z31.s, z30.h, z29.h
+sve2-widening	00CCC045	uabalt z0.d, z0.s, z0.s	uabalt z0.d, z0.s, z0.s
+sve2-widening	47CCCF45	uabalt z7.d, z2.s, z15.s	uabalt z7.d, z2.s, z15.s
+sve2-widening	DFCFDD45	uabalt z31.d, z30.s, z29.s	uabalt z31.d, z30.s, z29.s
+sve2-widening	00404045	saddwb z0.h, z0.h, z0.b	saddwb z0.h, z0.h, z0.b
+sve2-widening	47404F45	saddwb z7.h, z2.h, z15.b	saddwb z7.h, z2.h, z15.b
+sve2-widening	DF435D45	saddwb z31.h, z30.h, z29.b	saddwb z31.h, z30.h, z29.b
+sve2-widening	00408045	saddwb z0.s, z0.s, z0.h	saddwb z0.s, z0.s, z0.h
+sve2-widening	47408F45	saddwb z7.s, z2.s, z15.h	saddwb z7.s, z2.s, z15.h
+sve2-widening	DF439D45	saddwb z31.s, z30.s, z29.h	saddwb z31.s, z30.s, z29.h
+sve2-widening	0040C045	saddwb z0.d, z0.d, z0.s	saddwb z0.d, z0.d, z0.s
+sve2-widening	4740CF45	saddwb z7.d, z2.d, z15.s	saddwb z7.d, z2.d, z15.s
+sve2-widening	DF43DD45	saddwb z31.d, z30.d, z29.s	saddwb z31.d, z30.d, z29.s
+sve2-widening	00444045	saddwt z0.h, z0.h, z0.b	saddwt z0.h, z0.h, z0.b
+sve2-widening	47444F45	saddwt z7.h, z2.h, z15.b	saddwt z7.h, z2.h, z15.b
+sve2-widening	DF475D45	saddwt z31.h, z30.h, z29.b	saddwt z31.h, z30.h, z29.b
+sve2-widening	00448045	saddwt z0.s, z0.s, z0.h	saddwt z0.s, z0.s, z0.h
+sve2-widening	47448F45	saddwt z7.s, z2.s, z15.h	saddwt z7.s, z2.s, z15.h
+sve2-widening	DF479D45	saddwt z31.s, z30.s, z29.h	saddwt z31.s, z30.s, z29.h
+sve2-widening	0044C045	saddwt z0.d, z0.d, z0.s	saddwt z0.d, z0.d, z0.s
+sve2-widening	4744CF45	saddwt z7.d, z2.d, z15.s	saddwt z7.d, z2.d, z15.s
+sve2-widening	DF47DD45	saddwt z31.d, z30.d, z29.s	saddwt z31.d, z30.d, z29.s
+sve2-widening	00484045	uaddwb z0.h, z0.h, z0.b	uaddwb z0.h, z0.h, z0.b
+sve2-widening	47484F45	uaddwb z7.h, z2.h, z15.b	uaddwb z7.h, z2.h, z15.b
+sve2-widening	DF4B5D45	uaddwb z31.h, z30.h, z29.b	uaddwb z31.h, z30.h, z29.b
+sve2-widening	00488045	uaddwb z0.s, z0.s, z0.h	uaddwb z0.s, z0.s, z0.h
+sve2-widening	47488F45	uaddwb z7.s, z2.s, z15.h	uaddwb z7.s, z2.s, z15.h
+sve2-widening	DF4B9D45	uaddwb z31.s, z30.s, z29.h	uaddwb z31.s, z30.s, z29.h
+sve2-widening	0048C045	uaddwb z0.d, z0.d, z0.s	uaddwb z0.d, z0.d, z0.s
+sve2-widening	4748CF45	uaddwb z7.d, z2.d, z15.s	uaddwb z7.d, z2.d, z15.s
+sve2-widening	DF4BDD45	uaddwb z31.d, z30.d, z29.s	uaddwb z31.d, z30.d, z29.s
+sve2-widening	004C4045	uaddwt z0.h, z0.h, z0.b	uaddwt z0.h, z0.h, z0.b
+sve2-widening	474C4F45	uaddwt z7.h, z2.h, z15.b	uaddwt z7.h, z2.h, z15.b
+sve2-widening	DF4F5D45	uaddwt z31.h, z30.h, z29.b	uaddwt z31.h, z30.h, z29.b
+sve2-widening	004C8045	uaddwt z0.s, z0.s, z0.h	uaddwt z0.s, z0.s, z0.h
+sve2-widening	474C8F45	uaddwt z7.s, z2.s, z15.h	uaddwt z7.s, z2.s, z15.h
+sve2-widening	DF4F9D45	uaddwt z31.s, z30.s, z29.h	uaddwt z31.s, z30.s, z29.h
+sve2-widening	004CC045	uaddwt z0.d, z0.d, z0.s	uaddwt z0.d, z0.d, z0.s
+sve2-widening	474CCF45	uaddwt z7.d, z2.d, z15.s	uaddwt z7.d, z2.d, z15.s
+sve2-widening	DF4FDD45	uaddwt z31.d, z30.d, z29.s	uaddwt z31.d, z30.d, z29.s
+sve2-widening	00504045	ssubwb z0.h, z0.h, z0.b	ssubwb z0.h, z0.h, z0.b
+sve2-widening	47504F45	ssubwb z7.h, z2.h, z15.b	ssubwb z7.h, z2.h, z15.b
+sve2-widening	DF535D45	ssubwb z31.h, z30.h, z29.b	ssubwb z31.h, z30.h, z29.b
+sve2-widening	00508045	ssubwb z0.s, z0.s, z0.h	ssubwb z0.s, z0.s, z0.h
+sve2-widening	47508F45	ssubwb z7.s, z2.s, z15.h	ssubwb z7.s, z2.s, z15.h
+sve2-widening	DF539D45	ssubwb z31.s, z30.s, z29.h	ssubwb z31.s, z30.s, z29.h
+sve2-widening	0050C045	ssubwb z0.d, z0.d, z0.s	ssubwb z0.d, z0.d, z0.s
+sve2-widening	4750CF45	ssubwb z7.d, z2.d, z15.s	ssubwb z7.d, z2.d, z15.s
+sve2-widening	DF53DD45	ssubwb z31.d, z30.d, z29.s	ssubwb z31.d, z30.d, z29.s
+sve2-widening	00544045	ssubwt z0.h, z0.h, z0.b	ssubwt z0.h, z0.h, z0.b
+sve2-widening	47544F45	ssubwt z7.h, z2.h, z15.b	ssubwt z7.h, z2.h, z15.b
+sve2-widening	DF575D45	ssubwt z31.h, z30.h, z29.b	ssubwt z31.h, z30.h, z29.b
+sve2-widening	00548045	ssubwt z0.s, z0.s, z0.h	ssubwt z0.s, z0.s, z0.h
+sve2-widening	47548F45	ssubwt z7.s, z2.s, z15.h	ssubwt z7.s, z2.s, z15.h
+sve2-widening	DF579D45	ssubwt z31.s, z30.s, z29.h	ssubwt z31.s, z30.s, z29.h
+sve2-widening	0054C045	ssubwt z0.d, z0.d, z0.s	ssubwt z0.d, z0.d, z0.s
+sve2-widening	4754CF45	ssubwt z7.d, z2.d, z15.s	ssubwt z7.d, z2.d, z15.s
+sve2-widening	DF57DD45	ssubwt z31.d, z30.d, z29.s	ssubwt z31.d, z30.d, z29.s
+sve2-widening	00584045	usubwb z0.h, z0.h, z0.b	usubwb z0.h, z0.h, z0.b
+sve2-widening	47584F45	usubwb z7.h, z2.h, z15.b	usubwb z7.h, z2.h, z15.b
+sve2-widening	DF5B5D45	usubwb z31.h, z30.h, z29.b	usubwb z31.h, z30.h, z29.b
+sve2-widening	00588045	usubwb z0.s, z0.s, z0.h	usubwb z0.s, z0.s, z0.h
+sve2-widening	47588F45	usubwb z7.s, z2.s, z15.h	usubwb z7.s, z2.s, z15.h
+sve2-widening	DF5B9D45	usubwb z31.s, z30.s, z29.h	usubwb z31.s, z30.s, z29.h
+sve2-widening	0058C045	usubwb z0.d, z0.d, z0.s	usubwb z0.d, z0.d, z0.s
+sve2-widening	4758CF45	usubwb z7.d, z2.d, z15.s	usubwb z7.d, z2.d, z15.s
+sve2-widening	DF5BDD45	usubwb z31.d, z30.d, z29.s	usubwb z31.d, z30.d, z29.s
+sve2-widening	005C4045	usubwt z0.h, z0.h, z0.b	usubwt z0.h, z0.h, z0.b
+sve2-widening	475C4F45	usubwt z7.h, z2.h, z15.b	usubwt z7.h, z2.h, z15.b
+sve2-widening	DF5F5D45	usubwt z31.h, z30.h, z29.b	usubwt z31.h, z30.h, z29.b
+sve2-widening	005C8045	usubwt z0.s, z0.s, z0.h	usubwt z0.s, z0.s, z0.h
+sve2-widening	475C8F45	usubwt z7.s, z2.s, z15.h	usubwt z7.s, z2.s, z15.h
+sve2-widening	DF5F9D45	usubwt z31.s, z30.s, z29.h	usubwt z31.s, z30.s, z29.h
+sve2-widening	005CC045	usubwt z0.d, z0.d, z0.s	usubwt z0.d, z0.d, z0.s
+sve2-widening	475CCF45	usubwt z7.d, z2.d, z15.s	usubwt z7.d, z2.d, z15.s
+sve2-widening	DF5FDD45	usubwt z31.d, z30.d, z29.s	usubwt z31.d, z30.d, z29.s
+sve2-widening	00606045	addhnb z0.b, z0.h, z0.h	addhnb z0.b, z0.h, z0.h
+sve2-widening	47606F45	addhnb z7.b, z2.h, z15.h	addhnb z7.b, z2.h, z15.h
+sve2-widening	DF637D45	addhnb z31.b, z30.h, z29.h	addhnb z31.b, z30.h, z29.h
+sve2-widening	0060A045	addhnb z0.h, z0.s, z0.s	addhnb z0.h, z0.s, z0.s
+sve2-widening	4760AF45	addhnb z7.h, z2.s, z15.s	addhnb z7.h, z2.s, z15.s
+sve2-widening	DF63BD45	addhnb z31.h, z30.s, z29.s	addhnb z31.h, z30.s, z29.s
+sve2-widening	0060E045	addhnb z0.s, z0.d, z0.d	addhnb z0.s, z0.d, z0.d
+sve2-widening	4760EF45	addhnb z7.s, z2.d, z15.d	addhnb z7.s, z2.d, z15.d
+sve2-widening	DF63FD45	addhnb z31.s, z30.d, z29.d	addhnb z31.s, z30.d, z29.d
+sve2-widening	00646045	addhnt z0.b, z0.h, z0.h	addhnt z0.b, z0.h, z0.h
+sve2-widening	47646F45	addhnt z7.b, z2.h, z15.h	addhnt z7.b, z2.h, z15.h
+sve2-widening	DF677D45	addhnt z31.b, z30.h, z29.h	addhnt z31.b, z30.h, z29.h
+sve2-widening	0064A045	addhnt z0.h, z0.s, z0.s	addhnt z0.h, z0.s, z0.s
+sve2-widening	4764AF45	addhnt z7.h, z2.s, z15.s	addhnt z7.h, z2.s, z15.s
+sve2-widening	DF67BD45	addhnt z31.h, z30.s, z29.s	addhnt z31.h, z30.s, z29.s
+sve2-widening	0064E045	addhnt z0.s, z0.d, z0.d	addhnt z0.s, z0.d, z0.d
+sve2-widening	4764EF45	addhnt z7.s, z2.d, z15.d	addhnt z7.s, z2.d, z15.d
+sve2-widening	DF67FD45	addhnt z31.s, z30.d, z29.d	addhnt z31.s, z30.d, z29.d
+sve2-widening	00686045	raddhnb z0.b, z0.h, z0.h	raddhnb z0.b, z0.h, z0.h
+sve2-widening	47686F45	raddhnb z7.b, z2.h, z15.h	raddhnb z7.b, z2.h, z15.h
+sve2-widening	DF6B7D45	raddhnb z31.b, z30.h, z29.h	raddhnb z31.b, z30.h, z29.h
+sve2-widening	0068A045	raddhnb z0.h, z0.s, z0.s	raddhnb z0.h, z0.s, z0.s
+sve2-widening	4768AF45	raddhnb z7.h, z2.s, z15.s	raddhnb z7.h, z2.s, z15.s
+sve2-widening	DF6BBD45	raddhnb z31.h, z30.s, z29.s	raddhnb z31.h, z30.s, z29.s
+sve2-widening	0068E045	raddhnb z0.s, z0.d, z0.d	raddhnb z0.s, z0.d, z0.d
+sve2-widening	4768EF45	raddhnb z7.s, z2.d, z15.d	raddhnb z7.s, z2.d, z15.d
+sve2-widening	DF6BFD45	raddhnb z31.s, z30.d, z29.d	raddhnb z31.s, z30.d, z29.d
+sve2-widening	006C6045	raddhnt z0.b, z0.h, z0.h	raddhnt z0.b, z0.h, z0.h
+sve2-widening	476C6F45	raddhnt z7.b, z2.h, z15.h	raddhnt z7.b, z2.h, z15.h
+sve2-widening	DF6F7D45	raddhnt z31.b, z30.h, z29.h	raddhnt z31.b, z30.h, z29.h
+sve2-widening	006CA045	raddhnt z0.h, z0.s, z0.s	raddhnt z0.h, z0.s, z0.s
+sve2-widening	476CAF45	raddhnt z7.h, z2.s, z15.s	raddhnt z7.h, z2.s, z15.s
+sve2-widening	DF6FBD45	raddhnt z31.h, z30.s, z29.s	raddhnt z31.h, z30.s, z29.s
+sve2-widening	006CE045	raddhnt z0.s, z0.d, z0.d	raddhnt z0.s, z0.d, z0.d
+sve2-widening	476CEF45	raddhnt z7.s, z2.d, z15.d	raddhnt z7.s, z2.d, z15.d
+sve2-widening	DF6FFD45	raddhnt z31.s, z30.d, z29.d	raddhnt z31.s, z30.d, z29.d
+sve2-widening	00706045	subhnb z0.b, z0.h, z0.h	subhnb z0.b, z0.h, z0.h
+sve2-widening	47706F45	subhnb z7.b, z2.h, z15.h	subhnb z7.b, z2.h, z15.h
+sve2-widening	DF737D45	subhnb z31.b, z30.h, z29.h	subhnb z31.b, z30.h, z29.h
+sve2-widening	0070A045	subhnb z0.h, z0.s, z0.s	subhnb z0.h, z0.s, z0.s
+sve2-widening	4770AF45	subhnb z7.h, z2.s, z15.s	subhnb z7.h, z2.s, z15.s
+sve2-widening	DF73BD45	subhnb z31.h, z30.s, z29.s	subhnb z31.h, z30.s, z29.s
+sve2-widening	0070E045	subhnb z0.s, z0.d, z0.d	subhnb z0.s, z0.d, z0.d
+sve2-widening	4770EF45	subhnb z7.s, z2.d, z15.d	subhnb z7.s, z2.d, z15.d
+sve2-widening	DF73FD45	subhnb z31.s, z30.d, z29.d	subhnb z31.s, z30.d, z29.d
+sve2-widening	00746045	subhnt z0.b, z0.h, z0.h	subhnt z0.b, z0.h, z0.h
+sve2-widening	47746F45	subhnt z7.b, z2.h, z15.h	subhnt z7.b, z2.h, z15.h
+sve2-widening	DF777D45	subhnt z31.b, z30.h, z29.h	subhnt z31.b, z30.h, z29.h
+sve2-widening	0074A045	subhnt z0.h, z0.s, z0.s	subhnt z0.h, z0.s, z0.s
+sve2-widening	4774AF45	subhnt z7.h, z2.s, z15.s	subhnt z7.h, z2.s, z15.s
+sve2-widening	DF77BD45	subhnt z31.h, z30.s, z29.s	subhnt z31.h, z30.s, z29.s
+sve2-widening	0074E045	subhnt z0.s, z0.d, z0.d	subhnt z0.s, z0.d, z0.d
+sve2-widening	4774EF45	subhnt z7.s, z2.d, z15.d	subhnt z7.s, z2.d, z15.d
+sve2-widening	DF77FD45	subhnt z31.s, z30.d, z29.d	subhnt z31.s, z30.d, z29.d
+sve2-widening	00786045	rsubhnb z0.b, z0.h, z0.h	rsubhnb z0.b, z0.h, z0.h
+sve2-widening	47786F45	rsubhnb z7.b, z2.h, z15.h	rsubhnb z7.b, z2.h, z15.h
+sve2-widening	DF7B7D45	rsubhnb z31.b, z30.h, z29.h	rsubhnb z31.b, z30.h, z29.h
+sve2-widening	0078A045	rsubhnb z0.h, z0.s, z0.s	rsubhnb z0.h, z0.s, z0.s
+sve2-widening	4778AF45	rsubhnb z7.h, z2.s, z15.s	rsubhnb z7.h, z2.s, z15.s
+sve2-widening	DF7BBD45	rsubhnb z31.h, z30.s, z29.s	rsubhnb z31.h, z30.s, z29.s
+sve2-widening	0078E045	rsubhnb z0.s, z0.d, z0.d	rsubhnb z0.s, z0.d, z0.d
+sve2-widening	4778EF45	rsubhnb z7.s, z2.d, z15.d	rsubhnb z7.s, z2.d, z15.d
+sve2-widening	DF7BFD45	rsubhnb z31.s, z30.d, z29.d	rsubhnb z31.s, z30.d, z29.d
+sve2-widening	007C6045	rsubhnt z0.b, z0.h, z0.h	rsubhnt z0.b, z0.h, z0.h
+sve2-widening	477C6F45	rsubhnt z7.b, z2.h, z15.h	rsubhnt z7.b, z2.h, z15.h
+sve2-widening	DF7F7D45	rsubhnt z31.b, z30.h, z29.h	rsubhnt z31.b, z30.h, z29.h
+sve2-widening	007CA045	rsubhnt z0.h, z0.s, z0.s	rsubhnt z0.h, z0.s, z0.s
+sve2-widening	477CAF45	rsubhnt z7.h, z2.s, z15.s	rsubhnt z7.h, z2.s, z15.s
+sve2-widening	DF7FBD45	rsubhnt z31.h, z30.s, z29.s	rsubhnt z31.h, z30.s, z29.s
+sve2-widening	007CE045	rsubhnt z0.s, z0.d, z0.d	rsubhnt z0.s, z0.d, z0.d
+sve2-widening	477CEF45	rsubhnt z7.s, z2.d, z15.d	rsubhnt z7.s, z2.d, z15.d
+sve2-widening	DF7FFD45	rsubhnt z31.s, z30.d, z29.d	rsubhnt z31.s, z30.d, z29.d
+sve2-widening	00F80045	saba z0.b, z0.b, z0.b	saba z0.b, z0.b, z0.b
+sve2-widening	47F80F45	saba z7.b, z2.b, z15.b	saba z7.b, z2.b, z15.b
+sve2-widening	DFFB1D45	saba z31.b, z30.b, z29.b	saba z31.b, z30.b, z29.b
+sve2-widening	00F84045	saba z0.h, z0.h, z0.h	saba z0.h, z0.h, z0.h
+sve2-widening	47F84F45	saba z7.h, z2.h, z15.h	saba z7.h, z2.h, z15.h
+sve2-widening	DFFB5D45	saba z31.h, z30.h, z29.h	saba z31.h, z30.h, z29.h
+sve2-widening	00F88045	saba z0.s, z0.s, z0.s	saba z0.s, z0.s, z0.s
+sve2-widening	47F88F45	saba z7.s, z2.s, z15.s	saba z7.s, z2.s, z15.s
+sve2-widening	DFFB9D45	saba z31.s, z30.s, z29.s	saba z31.s, z30.s, z29.s
+sve2-widening	00F8C045	saba z0.d, z0.d, z0.d	saba z0.d, z0.d, z0.d
+sve2-widening	47F8CF45	saba z7.d, z2.d, z15.d	saba z7.d, z2.d, z15.d
+sve2-widening	DFFBDD45	saba z31.d, z30.d, z29.d	saba z31.d, z30.d, z29.d
+sve2-widening	00FC0045	uaba z0.b, z0.b, z0.b	uaba z0.b, z0.b, z0.b
+sve2-widening	47FC0F45	uaba z7.b, z2.b, z15.b	uaba z7.b, z2.b, z15.b
+sve2-widening	DFFF1D45	uaba z31.b, z30.b, z29.b	uaba z31.b, z30.b, z29.b
+sve2-widening	00FC4045	uaba z0.h, z0.h, z0.h	uaba z0.h, z0.h, z0.h
+sve2-widening	47FC4F45	uaba z7.h, z2.h, z15.h	uaba z7.h, z2.h, z15.h
+sve2-widening	DFFF5D45	uaba z31.h, z30.h, z29.h	uaba z31.h, z30.h, z29.h
+sve2-widening	00FC8045	uaba z0.s, z0.s, z0.s	uaba z0.s, z0.s, z0.s
+sve2-widening	47FC8F45	uaba z7.s, z2.s, z15.s	uaba z7.s, z2.s, z15.s
+sve2-widening	DFFF9D45	uaba z31.s, z30.s, z29.s	uaba z31.s, z30.s, z29.s
+sve2-widening	00FCC045	uaba z0.d, z0.d, z0.d	uaba z0.d, z0.d, z0.d
+sve2-widening	47FCCF45	uaba z7.d, z2.d, z15.d	uaba z7.d, z2.d, z15.d
+sve2-widening	DFFFDD45	uaba z31.d, z30.d, z29.d	uaba z31.d, z30.d, z29.d
+sve2-widening	00D00045	adclb z0.s, z0.s, z0.s	adclb z0.s, z0.s, z0.s
+sve2-widening	47D00F45	adclb z7.s, z2.s, z15.s	adclb z7.s, z2.s, z15.s
+sve2-widening	DFD31D45	adclb z31.s, z30.s, z29.s	adclb z31.s, z30.s, z29.s
+sve2-widening	00D04045	adclb z0.d, z0.d, z0.d	adclb z0.d, z0.d, z0.d
+sve2-widening	47D04F45	adclb z7.d, z2.d, z15.d	adclb z7.d, z2.d, z15.d
+sve2-widening	DFD35D45	adclb z31.d, z30.d, z29.d	adclb z31.d, z30.d, z29.d
+sve2-widening	00D40045	adclt z0.s, z0.s, z0.s	adclt z0.s, z0.s, z0.s
+sve2-widening	47D40F45	adclt z7.s, z2.s, z15.s	adclt z7.s, z2.s, z15.s
+sve2-widening	DFD71D45	adclt z31.s, z30.s, z29.s	adclt z31.s, z30.s, z29.s
+sve2-widening	00D44045	adclt z0.d, z0.d, z0.d	adclt z0.d, z0.d, z0.d
+sve2-widening	47D44F45	adclt z7.d, z2.d, z15.d	adclt z7.d, z2.d, z15.d
+sve2-widening	DFD75D45	adclt z31.d, z30.d, z29.d	adclt z31.d, z30.d, z29.d
+sve2-widening	00D08045	sbclb z0.s, z0.s, z0.s	sbclb z0.s, z0.s, z0.s
+sve2-widening	47D08F45	sbclb z7.s, z2.s, z15.s	sbclb z7.s, z2.s, z15.s
+sve2-widening	DFD39D45	sbclb z31.s, z30.s, z29.s	sbclb z31.s, z30.s, z29.s
+sve2-widening	00D0C045	sbclb z0.d, z0.d, z0.d	sbclb z0.d, z0.d, z0.d
+sve2-widening	47D0CF45	sbclb z7.d, z2.d, z15.d	sbclb z7.d, z2.d, z15.d
+sve2-widening	DFD3DD45	sbclb z31.d, z30.d, z29.d	sbclb z31.d, z30.d, z29.d
+sve2-widening	00D48045	sbclt z0.s, z0.s, z0.s	sbclt z0.s, z0.s, z0.s
+sve2-widening	47D48F45	sbclt z7.s, z2.s, z15.s	sbclt z7.s, z2.s, z15.s
+sve2-widening	DFD79D45	sbclt z31.s, z30.s, z29.s	sbclt z31.s, z30.s, z29.s
+sve2-widening	00D4C045	sbclt z0.d, z0.d, z0.d	sbclt z0.d, z0.d, z0.d
+sve2-widening	47D4CF45	sbclt z7.d, z2.d, z15.d	sbclt z7.d, z2.d, z15.d
+sve2-widening	DFD7DD45	sbclt z31.d, z30.d, z29.d	sbclt z31.d, z30.d, z29.d
+sve2-widening	E0A30845	sshllb z0.h, z31.b, #0	sshllb z0.h, z31.b, #0
+sve2-widening	E7A20945	sshllb z7.h, z23.b, #1	sshllb z7.h, z23.b, #1
+sve2-widening	E7A20A45	sshllb z7.h, z23.b, #2	sshllb z7.h, z23.b, #2
+sve2-widening	E7A20B45	sshllb z7.h, z23.b, #3	sshllb z7.h, z23.b, #3
+sve2-widening	E7A20C45	sshllb z7.h, z23.b, #4	sshllb z7.h, z23.b, #4
+sve2-widening	E7A20D45	sshllb z7.h, z23.b, #5	sshllb z7.h, z23.b, #5
+sve2-widening	E7A20E45	sshllb z7.h, z23.b, #6	sshllb z7.h, z23.b, #6
+sve2-widening	1FA00F45	sshllb z31.h, z0.b, #7	sshllb z31.h, z0.b, #7
+sve2-widening	E0A31045	sshllb z0.s, z31.h, #0	sshllb z0.s, z31.h, #0
+sve2-widening	E7A21145	sshllb z7.s, z23.h, #1	sshllb z7.s, z23.h, #1
+sve2-widening	E7A21245	sshllb z7.s, z23.h, #2	sshllb z7.s, z23.h, #2
+sve2-widening	E7A21345	sshllb z7.s, z23.h, #3	sshllb z7.s, z23.h, #3
+sve2-widening	E7A21445	sshllb z7.s, z23.h, #4	sshllb z7.s, z23.h, #4
+sve2-widening	E7A21545	sshllb z7.s, z23.h, #5	sshllb z7.s, z23.h, #5
+sve2-widening	E7A21645	sshllb z7.s, z23.h, #6	sshllb z7.s, z23.h, #6
+sve2-widening	E7A21745	sshllb z7.s, z23.h, #7	sshllb z7.s, z23.h, #7
+sve2-widening	E7A21845	sshllb z7.s, z23.h, #8	sshllb z7.s, z23.h, #8
+sve2-widening	E7A21945	sshllb z7.s, z23.h, #9	sshllb z7.s, z23.h, #9
+sve2-widening	E7A21A45	sshllb z7.s, z23.h, #10	sshllb z7.s, z23.h, #10
+sve2-widening	E7A21B45	sshllb z7.s, z23.h, #11	sshllb z7.s, z23.h, #11
+sve2-widening	E7A21C45	sshllb z7.s, z23.h, #12	sshllb z7.s, z23.h, #12
+sve2-widening	E7A21D45	sshllb z7.s, z23.h, #13	sshllb z7.s, z23.h, #13
+sve2-widening	E7A21E45	sshllb z7.s, z23.h, #14	sshllb z7.s, z23.h, #14
+sve2-widening	1FA01F45	sshllb z31.s, z0.h, #15	sshllb z31.s, z0.h, #15
+sve2-widening	E0A34045	sshllb z0.d, z31.s, #0	sshllb z0.d, z31.s, #0
+sve2-widening	E7A24145	sshllb z7.d, z23.s, #1	sshllb z7.d, z23.s, #1
+sve2-widening	E7A24245	sshllb z7.d, z23.s, #2	sshllb z7.d, z23.s, #2
+sve2-widening	E7A24345	sshllb z7.d, z23.s, #3	sshllb z7.d, z23.s, #3
+sve2-widening	E7A24445	sshllb z7.d, z23.s, #4	sshllb z7.d, z23.s, #4
+sve2-widening	E7A24545	sshllb z7.d, z23.s, #5	sshllb z7.d, z23.s, #5
+sve2-widening	E7A24645	sshllb z7.d, z23.s, #6	sshllb z7.d, z23.s, #6
+sve2-widening	E7A24745	sshllb z7.d, z23.s, #7	sshllb z7.d, z23.s, #7
+sve2-widening	E7A24845	sshllb z7.d, z23.s, #8	sshllb z7.d, z23.s, #8
+sve2-widening	E7A24945	sshllb z7.d, z23.s, #9	sshllb z7.d, z23.s, #9
+sve2-widening	E7A24A45	sshllb z7.d, z23.s, #10	sshllb z7.d, z23.s, #10
+sve2-widening	E7A24B45	sshllb z7.d, z23.s, #11	sshllb z7.d, z23.s, #11
+sve2-widening	E7A24C45	sshllb z7.d, z23.s, #12	sshllb z7.d, z23.s, #12
+sve2-widening	E7A24D45	sshllb z7.d, z23.s, #13	sshllb z7.d, z23.s, #13
+sve2-widening	E7A24E45	sshllb z7.d, z23.s, #14	sshllb z7.d, z23.s, #14
+sve2-widening	E7A24F45	sshllb z7.d, z23.s, #15	sshllb z7.d, z23.s, #15
+sve2-widening	E7A25045	sshllb z7.d, z23.s, #16	sshllb z7.d, z23.s, #16
+sve2-widening	E7A25145	sshllb z7.d, z23.s, #17	sshllb z7.d, z23.s, #17
+sve2-widening	E7A25245	sshllb z7.d, z23.s, #18	sshllb z7.d, z23.s, #18
+sve2-widening	E7A25345	sshllb z7.d, z23.s, #19	sshllb z7.d, z23.s, #19
+sve2-widening	E7A25445	sshllb z7.d, z23.s, #20	sshllb z7.d, z23.s, #20
+sve2-widening	E7A25545	sshllb z7.d, z23.s, #21	sshllb z7.d, z23.s, #21
+sve2-widening	E7A25645	sshllb z7.d, z23.s, #22	sshllb z7.d, z23.s, #22
+sve2-widening	E7A25745	sshllb z7.d, z23.s, #23	sshllb z7.d, z23.s, #23
+sve2-widening	E7A25845	sshllb z7.d, z23.s, #24	sshllb z7.d, z23.s, #24
+sve2-widening	E7A25945	sshllb z7.d, z23.s, #25	sshllb z7.d, z23.s, #25
+sve2-widening	E7A25A45	sshllb z7.d, z23.s, #26	sshllb z7.d, z23.s, #26
+sve2-widening	E7A25B45	sshllb z7.d, z23.s, #27	sshllb z7.d, z23.s, #27
+sve2-widening	E7A25C45	sshllb z7.d, z23.s, #28	sshllb z7.d, z23.s, #28
+sve2-widening	E7A25D45	sshllb z7.d, z23.s, #29	sshllb z7.d, z23.s, #29
+sve2-widening	E7A25E45	sshllb z7.d, z23.s, #30	sshllb z7.d, z23.s, #30
+sve2-widening	1FA05F45	sshllb z31.d, z0.s, #31	sshllb z31.d, z0.s, #31
+sve2-widening	E0A70845	sshllt z0.h, z31.b, #0	sshllt z0.h, z31.b, #0
+sve2-widening	E7A60945	sshllt z7.h, z23.b, #1	sshllt z7.h, z23.b, #1
+sve2-widening	E7A60A45	sshllt z7.h, z23.b, #2	sshllt z7.h, z23.b, #2
+sve2-widening	E7A60B45	sshllt z7.h, z23.b, #3	sshllt z7.h, z23.b, #3
+sve2-widening	E7A60C45	sshllt z7.h, z23.b, #4	sshllt z7.h, z23.b, #4
+sve2-widening	E7A60D45	sshllt z7.h, z23.b, #5	sshllt z7.h, z23.b, #5
+sve2-widening	E7A60E45	sshllt z7.h, z23.b, #6	sshllt z7.h, z23.b, #6
+sve2-widening	1FA40F45	sshllt z31.h, z0.b, #7	sshllt z31.h, z0.b, #7
+sve2-widening	E0A71045	sshllt z0.s, z31.h, #0	sshllt z0.s, z31.h, #0
+sve2-widening	E7A61145	sshllt z7.s, z23.h, #1	sshllt z7.s, z23.h, #1
+sve2-widening	E7A61245	sshllt z7.s, z23.h, #2	sshllt z7.s, z23.h, #2
+sve2-widening	E7A61345	sshllt z7.s, z23.h, #3	sshllt z7.s, z23.h, #3
+sve2-widening	E7A61445	sshllt z7.s, z23.h, #4	sshllt z7.s, z23.h, #4
+sve2-widening	E7A61545	sshllt z7.s, z23.h, #5	sshllt z7.s, z23.h, #5
+sve2-widening	E7A61645	sshllt z7.s, z23.h, #6	sshllt z7.s, z23.h, #6
+sve2-widening	E7A61745	sshllt z7.s, z23.h, #7	sshllt z7.s, z23.h, #7
+sve2-widening	E7A61845	sshllt z7.s, z23.h, #8	sshllt z7.s, z23.h, #8
+sve2-widening	E7A61945	sshllt z7.s, z23.h, #9	sshllt z7.s, z23.h, #9
+sve2-widening	E7A61A45	sshllt z7.s, z23.h, #10	sshllt z7.s, z23.h, #10
+sve2-widening	E7A61B45	sshllt z7.s, z23.h, #11	sshllt z7.s, z23.h, #11
+sve2-widening	E7A61C45	sshllt z7.s, z23.h, #12	sshllt z7.s, z23.h, #12
+sve2-widening	E7A61D45	sshllt z7.s, z23.h, #13	sshllt z7.s, z23.h, #13
+sve2-widening	E7A61E45	sshllt z7.s, z23.h, #14	sshllt z7.s, z23.h, #14
+sve2-widening	1FA41F45	sshllt z31.s, z0.h, #15	sshllt z31.s, z0.h, #15
+sve2-widening	E0A74045	sshllt z0.d, z31.s, #0	sshllt z0.d, z31.s, #0
+sve2-widening	E7A64145	sshllt z7.d, z23.s, #1	sshllt z7.d, z23.s, #1
+sve2-widening	E7A64245	sshllt z7.d, z23.s, #2	sshllt z7.d, z23.s, #2
+sve2-widening	E7A64345	sshllt z7.d, z23.s, #3	sshllt z7.d, z23.s, #3
+sve2-widening	E7A64445	sshllt z7.d, z23.s, #4	sshllt z7.d, z23.s, #4
+sve2-widening	E7A64545	sshllt z7.d, z23.s, #5	sshllt z7.d, z23.s, #5
+sve2-widening	E7A64645	sshllt z7.d, z23.s, #6	sshllt z7.d, z23.s, #6
+sve2-widening	E7A64745	sshllt z7.d, z23.s, #7	sshllt z7.d, z23.s, #7
+sve2-widening	E7A64845	sshllt z7.d, z23.s, #8	sshllt z7.d, z23.s, #8
+sve2-widening	E7A64945	sshllt z7.d, z23.s, #9	sshllt z7.d, z23.s, #9
+sve2-widening	E7A64A45	sshllt z7.d, z23.s, #10	sshllt z7.d, z23.s, #10
+sve2-widening	E7A64B45	sshllt z7.d, z23.s, #11	sshllt z7.d, z23.s, #11
+sve2-widening	E7A64C45	sshllt z7.d, z23.s, #12	sshllt z7.d, z23.s, #12
+sve2-widening	E7A64D45	sshllt z7.d, z23.s, #13	sshllt z7.d, z23.s, #13
+sve2-widening	E7A64E45	sshllt z7.d, z23.s, #14	sshllt z7.d, z23.s, #14
+sve2-widening	E7A64F45	sshllt z7.d, z23.s, #15	sshllt z7.d, z23.s, #15
+sve2-widening	E7A65045	sshllt z7.d, z23.s, #16	sshllt z7.d, z23.s, #16
+sve2-widening	E7A65145	sshllt z7.d, z23.s, #17	sshllt z7.d, z23.s, #17
+sve2-widening	E7A65245	sshllt z7.d, z23.s, #18	sshllt z7.d, z23.s, #18
+sve2-widening	E7A65345	sshllt z7.d, z23.s, #19	sshllt z7.d, z23.s, #19
+sve2-widening	E7A65445	sshllt z7.d, z23.s, #20	sshllt z7.d, z23.s, #20
+sve2-widening	E7A65545	sshllt z7.d, z23.s, #21	sshllt z7.d, z23.s, #21
+sve2-widening	E7A65645	sshllt z7.d, z23.s, #22	sshllt z7.d, z23.s, #22
+sve2-widening	E7A65745	sshllt z7.d, z23.s, #23	sshllt z7.d, z23.s, #23
+sve2-widening	E7A65845	sshllt z7.d, z23.s, #24	sshllt z7.d, z23.s, #24
+sve2-widening	E7A65945	sshllt z7.d, z23.s, #25	sshllt z7.d, z23.s, #25
+sve2-widening	E7A65A45	sshllt z7.d, z23.s, #26	sshllt z7.d, z23.s, #26
+sve2-widening	E7A65B45	sshllt z7.d, z23.s, #27	sshllt z7.d, z23.s, #27
+sve2-widening	E7A65C45	sshllt z7.d, z23.s, #28	sshllt z7.d, z23.s, #28
+sve2-widening	E7A65D45	sshllt z7.d, z23.s, #29	sshllt z7.d, z23.s, #29
+sve2-widening	E7A65E45	sshllt z7.d, z23.s, #30	sshllt z7.d, z23.s, #30
+sve2-widening	1FA45F45	sshllt z31.d, z0.s, #31	sshllt z31.d, z0.s, #31
+sve2-widening	E0AB0845	ushllb z0.h, z31.b, #0	ushllb z0.h, z31.b, #0
+sve2-widening	E7AA0945	ushllb z7.h, z23.b, #1	ushllb z7.h, z23.b, #1
+sve2-widening	E7AA0A45	ushllb z7.h, z23.b, #2	ushllb z7.h, z23.b, #2
+sve2-widening	E7AA0B45	ushllb z7.h, z23.b, #3	ushllb z7.h, z23.b, #3
+sve2-widening	E7AA0C45	ushllb z7.h, z23.b, #4	ushllb z7.h, z23.b, #4
+sve2-widening	E7AA0D45	ushllb z7.h, z23.b, #5	ushllb z7.h, z23.b, #5
+sve2-widening	E7AA0E45	ushllb z7.h, z23.b, #6	ushllb z7.h, z23.b, #6
+sve2-widening	1FA80F45	ushllb z31.h, z0.b, #7	ushllb z31.h, z0.b, #7
+sve2-widening	E0AB1045	ushllb z0.s, z31.h, #0	ushllb z0.s, z31.h, #0
+sve2-widening	E7AA1145	ushllb z7.s, z23.h, #1	ushllb z7.s, z23.h, #1
+sve2-widening	E7AA1245	ushllb z7.s, z23.h, #2	ushllb z7.s, z23.h, #2
+sve2-widening	E7AA1345	ushllb z7.s, z23.h, #3	ushllb z7.s, z23.h, #3
+sve2-widening	E7AA1445	ushllb z7.s, z23.h, #4	ushllb z7.s, z23.h, #4
+sve2-widening	E7AA1545	ushllb z7.s, z23.h, #5	ushllb z7.s, z23.h, #5
+sve2-widening	E7AA1645	ushllb z7.s, z23.h, #6	ushllb z7.s, z23.h, #6
+sve2-widening	E7AA1745	ushllb z7.s, z23.h, #7	ushllb z7.s, z23.h, #7
+sve2-widening	E7AA1845	ushllb z7.s, z23.h, #8	ushllb z7.s, z23.h, #8
+sve2-widening	E7AA1945	ushllb z7.s, z23.h, #9	ushllb z7.s, z23.h, #9
+sve2-widening	E7AA1A45	ushllb z7.s, z23.h, #10	ushllb z7.s, z23.h, #10
+sve2-widening	E7AA1B45	ushllb z7.s, z23.h, #11	ushllb z7.s, z23.h, #11
+sve2-widening	E7AA1C45	ushllb z7.s, z23.h, #12	ushllb z7.s, z23.h, #12
+sve2-widening	E7AA1D45	ushllb z7.s, z23.h, #13	ushllb z7.s, z23.h, #13
+sve2-widening	E7AA1E45	ushllb z7.s, z23.h, #14	ushllb z7.s, z23.h, #14
+sve2-widening	1FA81F45	ushllb z31.s, z0.h, #15	ushllb z31.s, z0.h, #15
+sve2-widening	E0AB4045	ushllb z0.d, z31.s, #0	ushllb z0.d, z31.s, #0
+sve2-widening	E7AA4145	ushllb z7.d, z23.s, #1	ushllb z7.d, z23.s, #1
+sve2-widening	E7AA4245	ushllb z7.d, z23.s, #2	ushllb z7.d, z23.s, #2
+sve2-widening	E7AA4345	ushllb z7.d, z23.s, #3	ushllb z7.d, z23.s, #3
+sve2-widening	E7AA4445	ushllb z7.d, z23.s, #4	ushllb z7.d, z23.s, #4
+sve2-widening	E7AA4545	ushllb z7.d, z23.s, #5	ushllb z7.d, z23.s, #5
+sve2-widening	E7AA4645	ushllb z7.d, z23.s, #6	ushllb z7.d, z23.s, #6
+sve2-widening	E7AA4745	ushllb z7.d, z23.s, #7	ushllb z7.d, z23.s, #7
+sve2-widening	E7AA4845	ushllb z7.d, z23.s, #8	ushllb z7.d, z23.s, #8
+sve2-widening	E7AA4945	ushllb z7.d, z23.s, #9	ushllb z7.d, z23.s, #9
+sve2-widening	E7AA4A45	ushllb z7.d, z23.s, #10	ushllb z7.d, z23.s, #10
+sve2-widening	E7AA4B45	ushllb z7.d, z23.s, #11	ushllb z7.d, z23.s, #11
+sve2-widening	E7AA4C45	ushllb z7.d, z23.s, #12	ushllb z7.d, z23.s, #12
+sve2-widening	E7AA4D45	ushllb z7.d, z23.s, #13	ushllb z7.d, z23.s, #13
+sve2-widening	E7AA4E45	ushllb z7.d, z23.s, #14	ushllb z7.d, z23.s, #14
+sve2-widening	E7AA4F45	ushllb z7.d, z23.s, #15	ushllb z7.d, z23.s, #15
+sve2-widening	E7AA5045	ushllb z7.d, z23.s, #16	ushllb z7.d, z23.s, #16
+sve2-widening	E7AA5145	ushllb z7.d, z23.s, #17	ushllb z7.d, z23.s, #17
+sve2-widening	E7AA5245	ushllb z7.d, z23.s, #18	ushllb z7.d, z23.s, #18
+sve2-widening	E7AA5345	ushllb z7.d, z23.s, #19	ushllb z7.d, z23.s, #19
+sve2-widening	E7AA5445	ushllb z7.d, z23.s, #20	ushllb z7.d, z23.s, #20
+sve2-widening	E7AA5545	ushllb z7.d, z23.s, #21	ushllb z7.d, z23.s, #21
+sve2-widening	E7AA5645	ushllb z7.d, z23.s, #22	ushllb z7.d, z23.s, #22
+sve2-widening	E7AA5745	ushllb z7.d, z23.s, #23	ushllb z7.d, z23.s, #23
+sve2-widening	E7AA5845	ushllb z7.d, z23.s, #24	ushllb z7.d, z23.s, #24
+sve2-widening	E7AA5945	ushllb z7.d, z23.s, #25	ushllb z7.d, z23.s, #25
+sve2-widening	E7AA5A45	ushllb z7.d, z23.s, #26	ushllb z7.d, z23.s, #26
+sve2-widening	E7AA5B45	ushllb z7.d, z23.s, #27	ushllb z7.d, z23.s, #27
+sve2-widening	E7AA5C45	ushllb z7.d, z23.s, #28	ushllb z7.d, z23.s, #28
+sve2-widening	E7AA5D45	ushllb z7.d, z23.s, #29	ushllb z7.d, z23.s, #29
+sve2-widening	E7AA5E45	ushllb z7.d, z23.s, #30	ushllb z7.d, z23.s, #30
+sve2-widening	1FA85F45	ushllb z31.d, z0.s, #31	ushllb z31.d, z0.s, #31
+sve2-widening	E0AF0845	ushllt z0.h, z31.b, #0	ushllt z0.h, z31.b, #0
+sve2-widening	E7AE0945	ushllt z7.h, z23.b, #1	ushllt z7.h, z23.b, #1
+sve2-widening	E7AE0A45	ushllt z7.h, z23.b, #2	ushllt z7.h, z23.b, #2
+sve2-widening	E7AE0B45	ushllt z7.h, z23.b, #3	ushllt z7.h, z23.b, #3
+sve2-widening	E7AE0C45	ushllt z7.h, z23.b, #4	ushllt z7.h, z23.b, #4
+sve2-widening	E7AE0D45	ushllt z7.h, z23.b, #5	ushllt z7.h, z23.b, #5
+sve2-widening	E7AE0E45	ushllt z7.h, z23.b, #6	ushllt z7.h, z23.b, #6
+sve2-widening	1FAC0F45	ushllt z31.h, z0.b, #7	ushllt z31.h, z0.b, #7
+sve2-widening	E0AF1045	ushllt z0.s, z31.h, #0	ushllt z0.s, z31.h, #0
+sve2-widening	E7AE1145	ushllt z7.s, z23.h, #1	ushllt z7.s, z23.h, #1
+sve2-widening	E7AE1245	ushllt z7.s, z23.h, #2	ushllt z7.s, z23.h, #2
+sve2-widening	E7AE1345	ushllt z7.s, z23.h, #3	ushllt z7.s, z23.h, #3
+sve2-widening	E7AE1445	ushllt z7.s, z23.h, #4	ushllt z7.s, z23.h, #4
+sve2-widening	E7AE1545	ushllt z7.s, z23.h, #5	ushllt z7.s, z23.h, #5
+sve2-widening	E7AE1645	ushllt z7.s, z23.h, #6	ushllt z7.s, z23.h, #6
+sve2-widening	E7AE1745	ushllt z7.s, z23.h, #7	ushllt z7.s, z23.h, #7
+sve2-widening	E7AE1845	ushllt z7.s, z23.h, #8	ushllt z7.s, z23.h, #8
+sve2-widening	E7AE1945	ushllt z7.s, z23.h, #9	ushllt z7.s, z23.h, #9
+sve2-widening	E7AE1A45	ushllt z7.s, z23.h, #10	ushllt z7.s, z23.h, #10
+sve2-widening	E7AE1B45	ushllt z7.s, z23.h, #11	ushllt z7.s, z23.h, #11
+sve2-widening	E7AE1C45	ushllt z7.s, z23.h, #12	ushllt z7.s, z23.h, #12
+sve2-widening	E7AE1D45	ushllt z7.s, z23.h, #13	ushllt z7.s, z23.h, #13
+sve2-widening	E7AE1E45	ushllt z7.s, z23.h, #14	ushllt z7.s, z23.h, #14
+sve2-widening	1FAC1F45	ushllt z31.s, z0.h, #15	ushllt z31.s, z0.h, #15
+sve2-widening	E0AF4045	ushllt z0.d, z31.s, #0	ushllt z0.d, z31.s, #0
+sve2-widening	E7AE4145	ushllt z7.d, z23.s, #1	ushllt z7.d, z23.s, #1
+sve2-widening	E7AE4245	ushllt z7.d, z23.s, #2	ushllt z7.d, z23.s, #2
+sve2-widening	E7AE4345	ushllt z7.d, z23.s, #3	ushllt z7.d, z23.s, #3
+sve2-widening	E7AE4445	ushllt z7.d, z23.s, #4	ushllt z7.d, z23.s, #4
+sve2-widening	E7AE4545	ushllt z7.d, z23.s, #5	ushllt z7.d, z23.s, #5
+sve2-widening	E7AE4645	ushllt z7.d, z23.s, #6	ushllt z7.d, z23.s, #6
+sve2-widening	E7AE4745	ushllt z7.d, z23.s, #7	ushllt z7.d, z23.s, #7
+sve2-widening	E7AE4845	ushllt z7.d, z23.s, #8	ushllt z7.d, z23.s, #8
+sve2-widening	E7AE4945	ushllt z7.d, z23.s, #9	ushllt z7.d, z23.s, #9
+sve2-widening	E7AE4A45	ushllt z7.d, z23.s, #10	ushllt z7.d, z23.s, #10
+sve2-widening	E7AE4B45	ushllt z7.d, z23.s, #11	ushllt z7.d, z23.s, #11
+sve2-widening	E7AE4C45	ushllt z7.d, z23.s, #12	ushllt z7.d, z23.s, #12
+sve2-widening	E7AE4D45	ushllt z7.d, z23.s, #13	ushllt z7.d, z23.s, #13
+sve2-widening	E7AE4E45	ushllt z7.d, z23.s, #14	ushllt z7.d, z23.s, #14
+sve2-widening	E7AE4F45	ushllt z7.d, z23.s, #15	ushllt z7.d, z23.s, #15
+sve2-widening	E7AE5045	ushllt z7.d, z23.s, #16	ushllt z7.d, z23.s, #16
+sve2-widening	E7AE5145	ushllt z7.d, z23.s, #17	ushllt z7.d, z23.s, #17
+sve2-widening	E7AE5245	ushllt z7.d, z23.s, #18	ushllt z7.d, z23.s, #18
+sve2-widening	E7AE5345	ushllt z7.d, z23.s, #19	ushllt z7.d, z23.s, #19
+sve2-widening	E7AE5445	ushllt z7.d, z23.s, #20	ushllt z7.d, z23.s, #20
+sve2-widening	E7AE5545	ushllt z7.d, z23.s, #21	ushllt z7.d, z23.s, #21
+sve2-widening	E7AE5645	ushllt z7.d, z23.s, #22	ushllt z7.d, z23.s, #22
+sve2-widening	E7AE5745	ushllt z7.d, z23.s, #23	ushllt z7.d, z23.s, #23
+sve2-widening	E7AE5845	ushllt z7.d, z23.s, #24	ushllt z7.d, z23.s, #24
+sve2-widening	E7AE5945	ushllt z7.d, z23.s, #25	ushllt z7.d, z23.s, #25
+sve2-widening	E7AE5A45	ushllt z7.d, z23.s, #26	ushllt z7.d, z23.s, #26
+sve2-widening	E7AE5B45	ushllt z7.d, z23.s, #27	ushllt z7.d, z23.s, #27
+sve2-widening	E7AE5C45	ushllt z7.d, z23.s, #28	ushllt z7.d, z23.s, #28
+sve2-widening	E7AE5D45	ushllt z7.d, z23.s, #29	ushllt z7.d, z23.s, #29
+sve2-widening	E7AE5E45	ushllt z7.d, z23.s, #30	ushllt z7.d, z23.s, #30
+sve2-widening	1FAC5F45	ushllt z31.d, z0.s, #31	ushllt z31.d, z0.s, #31
+sve2-widening	E0032F45	sqshrunb z0.b, z31.h, #1	sqshrunb z0.b, z31.h, #1
+sve2-widening	E7022E45	sqshrunb z7.b, z23.h, #2	sqshrunb z7.b, z23.h, #2
+sve2-widening	E7022D45	sqshrunb z7.b, z23.h, #3	sqshrunb z7.b, z23.h, #3
+sve2-widening	E7022C45	sqshrunb z7.b, z23.h, #4	sqshrunb z7.b, z23.h, #4
+sve2-widening	E7022B45	sqshrunb z7.b, z23.h, #5	sqshrunb z7.b, z23.h, #5
+sve2-widening	E7022A45	sqshrunb z7.b, z23.h, #6	sqshrunb z7.b, z23.h, #6
+sve2-widening	E7022945	sqshrunb z7.b, z23.h, #7	sqshrunb z7.b, z23.h, #7
+sve2-widening	1F002845	sqshrunb z31.b, z0.h, #8	sqshrunb z31.b, z0.h, #8
+sve2-widening	E0033F45	sqshrunb z0.h, z31.s, #1	sqshrunb z0.h, z31.s, #1
+sve2-widening	E7023E45	sqshrunb z7.h, z23.s, #2	sqshrunb z7.h, z23.s, #2
+sve2-widening	E7023D45	sqshrunb z7.h, z23.s, #3	sqshrunb z7.h, z23.s, #3
+sve2-widening	E7023C45	sqshrunb z7.h, z23.s, #4	sqshrunb z7.h, z23.s, #4
+sve2-widening	E7023B45	sqshrunb z7.h, z23.s, #5	sqshrunb z7.h, z23.s, #5
+sve2-widening	E7023A45	sqshrunb z7.h, z23.s, #6	sqshrunb z7.h, z23.s, #6
+sve2-widening	E7023945	sqshrunb z7.h, z23.s, #7	sqshrunb z7.h, z23.s, #7
+sve2-widening	E7023845	sqshrunb z7.h, z23.s, #8	sqshrunb z7.h, z23.s, #8
+sve2-widening	E7023745	sqshrunb z7.h, z23.s, #9	sqshrunb z7.h, z23.s, #9
+sve2-widening	E7023645	sqshrunb z7.h, z23.s, #10	sqshrunb z7.h, z23.s, #10
+sve2-widening	E7023545	sqshrunb z7.h, z23.s, #11	sqshrunb z7.h, z23.s, #11
+sve2-widening	E7023445	sqshrunb z7.h, z23.s, #12	sqshrunb z7.h, z23.s, #12
+sve2-widening	E7023345	sqshrunb z7.h, z23.s, #13	sqshrunb z7.h, z23.s, #13
+sve2-widening	E7023245	sqshrunb z7.h, z23.s, #14	sqshrunb z7.h, z23.s, #14
+sve2-widening	E7023145	sqshrunb z7.h, z23.s, #15	sqshrunb z7.h, z23.s, #15
+sve2-widening	1F003045	sqshrunb z31.h, z0.s, #16	sqshrunb z31.h, z0.s, #16
+sve2-widening	E0037F45	sqshrunb z0.s, z31.d, #1	sqshrunb z0.s, z31.d, #1
+sve2-widening	E7027E45	sqshrunb z7.s, z23.d, #2	sqshrunb z7.s, z23.d, #2
+sve2-widening	E7027D45	sqshrunb z7.s, z23.d, #3	sqshrunb z7.s, z23.d, #3
+sve2-widening	E7027C45	sqshrunb z7.s, z23.d, #4	sqshrunb z7.s, z23.d, #4
+sve2-widening	E7027B45	sqshrunb z7.s, z23.d, #5	sqshrunb z7.s, z23.d, #5
+sve2-widening	E7027A45	sqshrunb z7.s, z23.d, #6	sqshrunb z7.s, z23.d, #6
+sve2-widening	E7027945	sqshrunb z7.s, z23.d, #7	sqshrunb z7.s, z23.d, #7
+sve2-widening	E7027845	sqshrunb z7.s, z23.d, #8	sqshrunb z7.s, z23.d, #8
+sve2-widening	E7027745	sqshrunb z7.s, z23.d, #9	sqshrunb z7.s, z23.d, #9
+sve2-widening	E7027645	sqshrunb z7.s, z23.d, #10	sqshrunb z7.s, z23.d, #10
+sve2-widening	E7027545	sqshrunb z7.s, z23.d, #11	sqshrunb z7.s, z23.d, #11
+sve2-widening	E7027445	sqshrunb z7.s, z23.d, #12	sqshrunb z7.s, z23.d, #12
+sve2-widening	E7027345	sqshrunb z7.s, z23.d, #13	sqshrunb z7.s, z23.d, #13
+sve2-widening	E7027245	sqshrunb z7.s, z23.d, #14	sqshrunb z7.s, z23.d, #14
+sve2-widening	E7027145	sqshrunb z7.s, z23.d, #15	sqshrunb z7.s, z23.d, #15
+sve2-widening	E7027045	sqshrunb z7.s, z23.d, #16	sqshrunb z7.s, z23.d, #16
+sve2-widening	E7026F45	sqshrunb z7.s, z23.d, #17	sqshrunb z7.s, z23.d, #17
+sve2-widening	E7026E45	sqshrunb z7.s, z23.d, #18	sqshrunb z7.s, z23.d, #18
+sve2-widening	E7026D45	sqshrunb z7.s, z23.d, #19	sqshrunb z7.s, z23.d, #19
+sve2-widening	E7026C45	sqshrunb z7.s, z23.d, #20	sqshrunb z7.s, z23.d, #20
+sve2-widening	E7026B45	sqshrunb z7.s, z23.d, #21	sqshrunb z7.s, z23.d, #21
+sve2-widening	E7026A45	sqshrunb z7.s, z23.d, #22	sqshrunb z7.s, z23.d, #22
+sve2-widening	E7026945	sqshrunb z7.s, z23.d, #23	sqshrunb z7.s, z23.d, #23
+sve2-widening	E7026845	sqshrunb z7.s, z23.d, #24	sqshrunb z7.s, z23.d, #24
+sve2-widening	E7026745	sqshrunb z7.s, z23.d, #25	sqshrunb z7.s, z23.d, #25
+sve2-widening	E7026645	sqshrunb z7.s, z23.d, #26	sqshrunb z7.s, z23.d, #26
+sve2-widening	E7026545	sqshrunb z7.s, z23.d, #27	sqshrunb z7.s, z23.d, #27
+sve2-widening	E7026445	sqshrunb z7.s, z23.d, #28	sqshrunb z7.s, z23.d, #28
+sve2-widening	E7026345	sqshrunb z7.s, z23.d, #29	sqshrunb z7.s, z23.d, #29
+sve2-widening	E7026245	sqshrunb z7.s, z23.d, #30	sqshrunb z7.s, z23.d, #30
+sve2-widening	E7026145	sqshrunb z7.s, z23.d, #31	sqshrunb z7.s, z23.d, #31
+sve2-widening	1F006045	sqshrunb z31.s, z0.d, #32	sqshrunb z31.s, z0.d, #32
+sve2-widening	E0072F45	sqshrunt z0.b, z31.h, #1	sqshrunt z0.b, z31.h, #1
+sve2-widening	E7062E45	sqshrunt z7.b, z23.h, #2	sqshrunt z7.b, z23.h, #2
+sve2-widening	E7062D45	sqshrunt z7.b, z23.h, #3	sqshrunt z7.b, z23.h, #3
+sve2-widening	E7062C45	sqshrunt z7.b, z23.h, #4	sqshrunt z7.b, z23.h, #4
+sve2-widening	E7062B45	sqshrunt z7.b, z23.h, #5	sqshrunt z7.b, z23.h, #5
+sve2-widening	E7062A45	sqshrunt z7.b, z23.h, #6	sqshrunt z7.b, z23.h, #6
+sve2-widening	E7062945	sqshrunt z7.b, z23.h, #7	sqshrunt z7.b, z23.h, #7
+sve2-widening	1F042845	sqshrunt z31.b, z0.h, #8	sqshrunt z31.b, z0.h, #8
+sve2-widening	E0073F45	sqshrunt z0.h, z31.s, #1	sqshrunt z0.h, z31.s, #1
+sve2-widening	E7063E45	sqshrunt z7.h, z23.s, #2	sqshrunt z7.h, z23.s, #2
+sve2-widening	E7063D45	sqshrunt z7.h, z23.s, #3	sqshrunt z7.h, z23.s, #3
+sve2-widening	E7063C45	sqshrunt z7.h, z23.s, #4	sqshrunt z7.h, z23.s, #4
+sve2-widening	E7063B45	sqshrunt z7.h, z23.s, #5	sqshrunt z7.h, z23.s, #5
+sve2-widening	E7063A45	sqshrunt z7.h, z23.s, #6	sqshrunt z7.h, z23.s, #6
+sve2-widening	E7063945	sqshrunt z7.h, z23.s, #7	sqshrunt z7.h, z23.s, #7
+sve2-widening	E7063845	sqshrunt z7.h, z23.s, #8	sqshrunt z7.h, z23.s, #8
+sve2-widening	E7063745	sqshrunt z7.h, z23.s, #9	sqshrunt z7.h, z23.s, #9
+sve2-widening	E7063645	sqshrunt z7.h, z23.s, #10	sqshrunt z7.h, z23.s, #10
+sve2-widening	E7063545	sqshrunt z7.h, z23.s, #11	sqshrunt z7.h, z23.s, #11
+sve2-widening	E7063445	sqshrunt z7.h, z23.s, #12	sqshrunt z7.h, z23.s, #12
+sve2-widening	E7063345	sqshrunt z7.h, z23.s, #13	sqshrunt z7.h, z23.s, #13
+sve2-widening	E7063245	sqshrunt z7.h, z23.s, #14	sqshrunt z7.h, z23.s, #14
+sve2-widening	E7063145	sqshrunt z7.h, z23.s, #15	sqshrunt z7.h, z23.s, #15
+sve2-widening	1F043045	sqshrunt z31.h, z0.s, #16	sqshrunt z31.h, z0.s, #16
+sve2-widening	E0077F45	sqshrunt z0.s, z31.d, #1	sqshrunt z0.s, z31.d, #1
+sve2-widening	E7067E45	sqshrunt z7.s, z23.d, #2	sqshrunt z7.s, z23.d, #2
+sve2-widening	E7067D45	sqshrunt z7.s, z23.d, #3	sqshrunt z7.s, z23.d, #3
+sve2-widening	E7067C45	sqshrunt z7.s, z23.d, #4	sqshrunt z7.s, z23.d, #4
+sve2-widening	E7067B45	sqshrunt z7.s, z23.d, #5	sqshrunt z7.s, z23.d, #5
+sve2-widening	E7067A45	sqshrunt z7.s, z23.d, #6	sqshrunt z7.s, z23.d, #6
+sve2-widening	E7067945	sqshrunt z7.s, z23.d, #7	sqshrunt z7.s, z23.d, #7
+sve2-widening	E7067845	sqshrunt z7.s, z23.d, #8	sqshrunt z7.s, z23.d, #8
+sve2-widening	E7067745	sqshrunt z7.s, z23.d, #9	sqshrunt z7.s, z23.d, #9
+sve2-widening	E7067645	sqshrunt z7.s, z23.d, #10	sqshrunt z7.s, z23.d, #10
+sve2-widening	E7067545	sqshrunt z7.s, z23.d, #11	sqshrunt z7.s, z23.d, #11
+sve2-widening	E7067445	sqshrunt z7.s, z23.d, #12	sqshrunt z7.s, z23.d, #12
+sve2-widening	E7067345	sqshrunt z7.s, z23.d, #13	sqshrunt z7.s, z23.d, #13
+sve2-widening	E7067245	sqshrunt z7.s, z23.d, #14	sqshrunt z7.s, z23.d, #14
+sve2-widening	E7067145	sqshrunt z7.s, z23.d, #15	sqshrunt z7.s, z23.d, #15
+sve2-widening	E7067045	sqshrunt z7.s, z23.d, #16	sqshrunt z7.s, z23.d, #16
+sve2-widening	E7066F45	sqshrunt z7.s, z23.d, #17	sqshrunt z7.s, z23.d, #17
+sve2-widening	E7066E45	sqshrunt z7.s, z23.d, #18	sqshrunt z7.s, z23.d, #18
+sve2-widening	E7066D45	sqshrunt z7.s, z23.d, #19	sqshrunt z7.s, z23.d, #19
+sve2-widening	E7066C45	sqshrunt z7.s, z23.d, #20	sqshrunt z7.s, z23.d, #20
+sve2-widening	E7066B45	sqshrunt z7.s, z23.d, #21	sqshrunt z7.s, z23.d, #21
+sve2-widening	E7066A45	sqshrunt z7.s, z23.d, #22	sqshrunt z7.s, z23.d, #22
+sve2-widening	E7066945	sqshrunt z7.s, z23.d, #23	sqshrunt z7.s, z23.d, #23
+sve2-widening	E7066845	sqshrunt z7.s, z23.d, #24	sqshrunt z7.s, z23.d, #24
+sve2-widening	E7066745	sqshrunt z7.s, z23.d, #25	sqshrunt z7.s, z23.d, #25
+sve2-widening	E7066645	sqshrunt z7.s, z23.d, #26	sqshrunt z7.s, z23.d, #26
+sve2-widening	E7066545	sqshrunt z7.s, z23.d, #27	sqshrunt z7.s, z23.d, #27
+sve2-widening	E7066445	sqshrunt z7.s, z23.d, #28	sqshrunt z7.s, z23.d, #28
+sve2-widening	E7066345	sqshrunt z7.s, z23.d, #29	sqshrunt z7.s, z23.d, #29
+sve2-widening	E7066245	sqshrunt z7.s, z23.d, #30	sqshrunt z7.s, z23.d, #30
+sve2-widening	E7066145	sqshrunt z7.s, z23.d, #31	sqshrunt z7.s, z23.d, #31
+sve2-widening	1F046045	sqshrunt z31.s, z0.d, #32	sqshrunt z31.s, z0.d, #32
+sve2-widening	E00B2F45	sqrshrunb z0.b, z31.h, #1	sqrshrunb z0.b, z31.h, #1
+sve2-widening	E70A2E45	sqrshrunb z7.b, z23.h, #2	sqrshrunb z7.b, z23.h, #2
+sve2-widening	E70A2D45	sqrshrunb z7.b, z23.h, #3	sqrshrunb z7.b, z23.h, #3
+sve2-widening	E70A2C45	sqrshrunb z7.b, z23.h, #4	sqrshrunb z7.b, z23.h, #4
+sve2-widening	E70A2B45	sqrshrunb z7.b, z23.h, #5	sqrshrunb z7.b, z23.h, #5
+sve2-widening	E70A2A45	sqrshrunb z7.b, z23.h, #6	sqrshrunb z7.b, z23.h, #6
+sve2-widening	E70A2945	sqrshrunb z7.b, z23.h, #7	sqrshrunb z7.b, z23.h, #7
+sve2-widening	1F082845	sqrshrunb z31.b, z0.h, #8	sqrshrunb z31.b, z0.h, #8
+sve2-widening	E00B3F45	sqrshrunb z0.h, z31.s, #1	sqrshrunb z0.h, z31.s, #1
+sve2-widening	E70A3E45	sqrshrunb z7.h, z23.s, #2	sqrshrunb z7.h, z23.s, #2
+sve2-widening	E70A3D45	sqrshrunb z7.h, z23.s, #3	sqrshrunb z7.h, z23.s, #3
+sve2-widening	E70A3C45	sqrshrunb z7.h, z23.s, #4	sqrshrunb z7.h, z23.s, #4
+sve2-widening	E70A3B45	sqrshrunb z7.h, z23.s, #5	sqrshrunb z7.h, z23.s, #5
+sve2-widening	E70A3A45	sqrshrunb z7.h, z23.s, #6	sqrshrunb z7.h, z23.s, #6
+sve2-widening	E70A3945	sqrshrunb z7.h, z23.s, #7	sqrshrunb z7.h, z23.s, #7
+sve2-widening	E70A3845	sqrshrunb z7.h, z23.s, #8	sqrshrunb z7.h, z23.s, #8
+sve2-widening	E70A3745	sqrshrunb z7.h, z23.s, #9	sqrshrunb z7.h, z23.s, #9
+sve2-widening	E70A3645	sqrshrunb z7.h, z23.s, #10	sqrshrunb z7.h, z23.s, #10
+sve2-widening	E70A3545	sqrshrunb z7.h, z23.s, #11	sqrshrunb z7.h, z23.s, #11
+sve2-widening	E70A3445	sqrshrunb z7.h, z23.s, #12	sqrshrunb z7.h, z23.s, #12
+sve2-widening	E70A3345	sqrshrunb z7.h, z23.s, #13	sqrshrunb z7.h, z23.s, #13
+sve2-widening	E70A3245	sqrshrunb z7.h, z23.s, #14	sqrshrunb z7.h, z23.s, #14
+sve2-widening	E70A3145	sqrshrunb z7.h, z23.s, #15	sqrshrunb z7.h, z23.s, #15
+sve2-widening	1F083045	sqrshrunb z31.h, z0.s, #16	sqrshrunb z31.h, z0.s, #16
+sve2-widening	E00B7F45	sqrshrunb z0.s, z31.d, #1	sqrshrunb z0.s, z31.d, #1
+sve2-widening	E70A7E45	sqrshrunb z7.s, z23.d, #2	sqrshrunb z7.s, z23.d, #2
+sve2-widening	E70A7D45	sqrshrunb z7.s, z23.d, #3	sqrshrunb z7.s, z23.d, #3
+sve2-widening	E70A7C45	sqrshrunb z7.s, z23.d, #4	sqrshrunb z7.s, z23.d, #4
+sve2-widening	E70A7B45	sqrshrunb z7.s, z23.d, #5	sqrshrunb z7.s, z23.d, #5
+sve2-widening	E70A7A45	sqrshrunb z7.s, z23.d, #6	sqrshrunb z7.s, z23.d, #6
+sve2-widening	E70A7945	sqrshrunb z7.s, z23.d, #7	sqrshrunb z7.s, z23.d, #7
+sve2-widening	E70A7845	sqrshrunb z7.s, z23.d, #8	sqrshrunb z7.s, z23.d, #8
+sve2-widening	E70A7745	sqrshrunb z7.s, z23.d, #9	sqrshrunb z7.s, z23.d, #9
+sve2-widening	E70A7645	sqrshrunb z7.s, z23.d, #10	sqrshrunb z7.s, z23.d, #10
+sve2-widening	E70A7545	sqrshrunb z7.s, z23.d, #11	sqrshrunb z7.s, z23.d, #11
+sve2-widening	E70A7445	sqrshrunb z7.s, z23.d, #12	sqrshrunb z7.s, z23.d, #12
+sve2-widening	E70A7345	sqrshrunb z7.s, z23.d, #13	sqrshrunb z7.s, z23.d, #13
+sve2-widening	E70A7245	sqrshrunb z7.s, z23.d, #14	sqrshrunb z7.s, z23.d, #14
+sve2-widening	E70A7145	sqrshrunb z7.s, z23.d, #15	sqrshrunb z7.s, z23.d, #15
+sve2-widening	E70A7045	sqrshrunb z7.s, z23.d, #16	sqrshrunb z7.s, z23.d, #16
+sve2-widening	E70A6F45	sqrshrunb z7.s, z23.d, #17	sqrshrunb z7.s, z23.d, #17
+sve2-widening	E70A6E45	sqrshrunb z7.s, z23.d, #18	sqrshrunb z7.s, z23.d, #18
+sve2-widening	E70A6D45	sqrshrunb z7.s, z23.d, #19	sqrshrunb z7.s, z23.d, #19
+sve2-widening	E70A6C45	sqrshrunb z7.s, z23.d, #20	sqrshrunb z7.s, z23.d, #20
+sve2-widening	E70A6B45	sqrshrunb z7.s, z23.d, #21	sqrshrunb z7.s, z23.d, #21
+sve2-widening	E70A6A45	sqrshrunb z7.s, z23.d, #22	sqrshrunb z7.s, z23.d, #22
+sve2-widening	E70A6945	sqrshrunb z7.s, z23.d, #23	sqrshrunb z7.s, z23.d, #23
+sve2-widening	E70A6845	sqrshrunb z7.s, z23.d, #24	sqrshrunb z7.s, z23.d, #24
+sve2-widening	E70A6745	sqrshrunb z7.s, z23.d, #25	sqrshrunb z7.s, z23.d, #25
+sve2-widening	E70A6645	sqrshrunb z7.s, z23.d, #26	sqrshrunb z7.s, z23.d, #26
+sve2-widening	E70A6545	sqrshrunb z7.s, z23.d, #27	sqrshrunb z7.s, z23.d, #27
+sve2-widening	E70A6445	sqrshrunb z7.s, z23.d, #28	sqrshrunb z7.s, z23.d, #28
+sve2-widening	E70A6345	sqrshrunb z7.s, z23.d, #29	sqrshrunb z7.s, z23.d, #29
+sve2-widening	E70A6245	sqrshrunb z7.s, z23.d, #30	sqrshrunb z7.s, z23.d, #30
+sve2-widening	E70A6145	sqrshrunb z7.s, z23.d, #31	sqrshrunb z7.s, z23.d, #31
+sve2-widening	1F086045	sqrshrunb z31.s, z0.d, #32	sqrshrunb z31.s, z0.d, #32
+sve2-widening	E00F2F45	sqrshrunt z0.b, z31.h, #1	sqrshrunt z0.b, z31.h, #1
+sve2-widening	E70E2E45	sqrshrunt z7.b, z23.h, #2	sqrshrunt z7.b, z23.h, #2
+sve2-widening	E70E2D45	sqrshrunt z7.b, z23.h, #3	sqrshrunt z7.b, z23.h, #3
+sve2-widening	E70E2C45	sqrshrunt z7.b, z23.h, #4	sqrshrunt z7.b, z23.h, #4
+sve2-widening	E70E2B45	sqrshrunt z7.b, z23.h, #5	sqrshrunt z7.b, z23.h, #5
+sve2-widening	E70E2A45	sqrshrunt z7.b, z23.h, #6	sqrshrunt z7.b, z23.h, #6
+sve2-widening	E70E2945	sqrshrunt z7.b, z23.h, #7	sqrshrunt z7.b, z23.h, #7
+sve2-widening	1F0C2845	sqrshrunt z31.b, z0.h, #8	sqrshrunt z31.b, z0.h, #8
+sve2-widening	E00F3F45	sqrshrunt z0.h, z31.s, #1	sqrshrunt z0.h, z31.s, #1
+sve2-widening	E70E3E45	sqrshrunt z7.h, z23.s, #2	sqrshrunt z7.h, z23.s, #2
+sve2-widening	E70E3D45	sqrshrunt z7.h, z23.s, #3	sqrshrunt z7.h, z23.s, #3
+sve2-widening	E70E3C45	sqrshrunt z7.h, z23.s, #4	sqrshrunt z7.h, z23.s, #4
+sve2-widening	E70E3B45	sqrshrunt z7.h, z23.s, #5	sqrshrunt z7.h, z23.s, #5
+sve2-widening	E70E3A45	sqrshrunt z7.h, z23.s, #6	sqrshrunt z7.h, z23.s, #6
+sve2-widening	E70E3945	sqrshrunt z7.h, z23.s, #7	sqrshrunt z7.h, z23.s, #7
+sve2-widening	E70E3845	sqrshrunt z7.h, z23.s, #8	sqrshrunt z7.h, z23.s, #8
+sve2-widening	E70E3745	sqrshrunt z7.h, z23.s, #9	sqrshrunt z7.h, z23.s, #9
+sve2-widening	E70E3645	sqrshrunt z7.h, z23.s, #10	sqrshrunt z7.h, z23.s, #10
+sve2-widening	E70E3545	sqrshrunt z7.h, z23.s, #11	sqrshrunt z7.h, z23.s, #11
+sve2-widening	E70E3445	sqrshrunt z7.h, z23.s, #12	sqrshrunt z7.h, z23.s, #12
+sve2-widening	E70E3345	sqrshrunt z7.h, z23.s, #13	sqrshrunt z7.h, z23.s, #13
+sve2-widening	E70E3245	sqrshrunt z7.h, z23.s, #14	sqrshrunt z7.h, z23.s, #14
+sve2-widening	E70E3145	sqrshrunt z7.h, z23.s, #15	sqrshrunt z7.h, z23.s, #15
+sve2-widening	1F0C3045	sqrshrunt z31.h, z0.s, #16	sqrshrunt z31.h, z0.s, #16
+sve2-widening	E00F7F45	sqrshrunt z0.s, z31.d, #1	sqrshrunt z0.s, z31.d, #1
+sve2-widening	E70E7E45	sqrshrunt z7.s, z23.d, #2	sqrshrunt z7.s, z23.d, #2
+sve2-widening	E70E7D45	sqrshrunt z7.s, z23.d, #3	sqrshrunt z7.s, z23.d, #3
+sve2-widening	E70E7C45	sqrshrunt z7.s, z23.d, #4	sqrshrunt z7.s, z23.d, #4
+sve2-widening	E70E7B45	sqrshrunt z7.s, z23.d, #5	sqrshrunt z7.s, z23.d, #5
+sve2-widening	E70E7A45	sqrshrunt z7.s, z23.d, #6	sqrshrunt z7.s, z23.d, #6
+sve2-widening	E70E7945	sqrshrunt z7.s, z23.d, #7	sqrshrunt z7.s, z23.d, #7
+sve2-widening	E70E7845	sqrshrunt z7.s, z23.d, #8	sqrshrunt z7.s, z23.d, #8
+sve2-widening	E70E7745	sqrshrunt z7.s, z23.d, #9	sqrshrunt z7.s, z23.d, #9
+sve2-widening	E70E7645	sqrshrunt z7.s, z23.d, #10	sqrshrunt z7.s, z23.d, #10
+sve2-widening	E70E7545	sqrshrunt z7.s, z23.d, #11	sqrshrunt z7.s, z23.d, #11
+sve2-widening	E70E7445	sqrshrunt z7.s, z23.d, #12	sqrshrunt z7.s, z23.d, #12
+sve2-widening	E70E7345	sqrshrunt z7.s, z23.d, #13	sqrshrunt z7.s, z23.d, #13
+sve2-widening	E70E7245	sqrshrunt z7.s, z23.d, #14	sqrshrunt z7.s, z23.d, #14
+sve2-widening	E70E7145	sqrshrunt z7.s, z23.d, #15	sqrshrunt z7.s, z23.d, #15
+sve2-widening	E70E7045	sqrshrunt z7.s, z23.d, #16	sqrshrunt z7.s, z23.d, #16
+sve2-widening	E70E6F45	sqrshrunt z7.s, z23.d, #17	sqrshrunt z7.s, z23.d, #17
+sve2-widening	E70E6E45	sqrshrunt z7.s, z23.d, #18	sqrshrunt z7.s, z23.d, #18
+sve2-widening	E70E6D45	sqrshrunt z7.s, z23.d, #19	sqrshrunt z7.s, z23.d, #19
+sve2-widening	E70E6C45	sqrshrunt z7.s, z23.d, #20	sqrshrunt z7.s, z23.d, #20
+sve2-widening	E70E6B45	sqrshrunt z7.s, z23.d, #21	sqrshrunt z7.s, z23.d, #21
+sve2-widening	E70E6A45	sqrshrunt z7.s, z23.d, #22	sqrshrunt z7.s, z23.d, #22
+sve2-widening	E70E6945	sqrshrunt z7.s, z23.d, #23	sqrshrunt z7.s, z23.d, #23
+sve2-widening	E70E6845	sqrshrunt z7.s, z23.d, #24	sqrshrunt z7.s, z23.d, #24
+sve2-widening	E70E6745	sqrshrunt z7.s, z23.d, #25	sqrshrunt z7.s, z23.d, #25
+sve2-widening	E70E6645	sqrshrunt z7.s, z23.d, #26	sqrshrunt z7.s, z23.d, #26
+sve2-widening	E70E6545	sqrshrunt z7.s, z23.d, #27	sqrshrunt z7.s, z23.d, #27
+sve2-widening	E70E6445	sqrshrunt z7.s, z23.d, #28	sqrshrunt z7.s, z23.d, #28
+sve2-widening	E70E6345	sqrshrunt z7.s, z23.d, #29	sqrshrunt z7.s, z23.d, #29
+sve2-widening	E70E6245	sqrshrunt z7.s, z23.d, #30	sqrshrunt z7.s, z23.d, #30
+sve2-widening	E70E6145	sqrshrunt z7.s, z23.d, #31	sqrshrunt z7.s, z23.d, #31
+sve2-widening	1F0C6045	sqrshrunt z31.s, z0.d, #32	sqrshrunt z31.s, z0.d, #32
+sve2-widening	E0132F45	shrnb z0.b, z31.h, #1	shrnb z0.b, z31.h, #1
+sve2-widening	E7122E45	shrnb z7.b, z23.h, #2	shrnb z7.b, z23.h, #2
+sve2-widening	E7122D45	shrnb z7.b, z23.h, #3	shrnb z7.b, z23.h, #3
+sve2-widening	E7122C45	shrnb z7.b, z23.h, #4	shrnb z7.b, z23.h, #4
+sve2-widening	E7122B45	shrnb z7.b, z23.h, #5	shrnb z7.b, z23.h, #5
+sve2-widening	E7122A45	shrnb z7.b, z23.h, #6	shrnb z7.b, z23.h, #6
+sve2-widening	E7122945	shrnb z7.b, z23.h, #7	shrnb z7.b, z23.h, #7
+sve2-widening	1F102845	shrnb z31.b, z0.h, #8	shrnb z31.b, z0.h, #8
+sve2-widening	E0133F45	shrnb z0.h, z31.s, #1	shrnb z0.h, z31.s, #1
+sve2-widening	E7123E45	shrnb z7.h, z23.s, #2	shrnb z7.h, z23.s, #2
+sve2-widening	E7123D45	shrnb z7.h, z23.s, #3	shrnb z7.h, z23.s, #3
+sve2-widening	E7123C45	shrnb z7.h, z23.s, #4	shrnb z7.h, z23.s, #4
+sve2-widening	E7123B45	shrnb z7.h, z23.s, #5	shrnb z7.h, z23.s, #5
+sve2-widening	E7123A45	shrnb z7.h, z23.s, #6	shrnb z7.h, z23.s, #6
+sve2-widening	E7123945	shrnb z7.h, z23.s, #7	shrnb z7.h, z23.s, #7
+sve2-widening	E7123845	shrnb z7.h, z23.s, #8	shrnb z7.h, z23.s, #8
+sve2-widening	E7123745	shrnb z7.h, z23.s, #9	shrnb z7.h, z23.s, #9
+sve2-widening	E7123645	shrnb z7.h, z23.s, #10	shrnb z7.h, z23.s, #10
+sve2-widening	E7123545	shrnb z7.h, z23.s, #11	shrnb z7.h, z23.s, #11
+sve2-widening	E7123445	shrnb z7.h, z23.s, #12	shrnb z7.h, z23.s, #12
+sve2-widening	E7123345	shrnb z7.h, z23.s, #13	shrnb z7.h, z23.s, #13
+sve2-widening	E7123245	shrnb z7.h, z23.s, #14	shrnb z7.h, z23.s, #14
+sve2-widening	E7123145	shrnb z7.h, z23.s, #15	shrnb z7.h, z23.s, #15
+sve2-widening	1F103045	shrnb z31.h, z0.s, #16	shrnb z31.h, z0.s, #16
+sve2-widening	E0137F45	shrnb z0.s, z31.d, #1	shrnb z0.s, z31.d, #1
+sve2-widening	E7127E45	shrnb z7.s, z23.d, #2	shrnb z7.s, z23.d, #2
+sve2-widening	E7127D45	shrnb z7.s, z23.d, #3	shrnb z7.s, z23.d, #3
+sve2-widening	E7127C45	shrnb z7.s, z23.d, #4	shrnb z7.s, z23.d, #4
+sve2-widening	E7127B45	shrnb z7.s, z23.d, #5	shrnb z7.s, z23.d, #5
+sve2-widening	E7127A45	shrnb z7.s, z23.d, #6	shrnb z7.s, z23.d, #6
+sve2-widening	E7127945	shrnb z7.s, z23.d, #7	shrnb z7.s, z23.d, #7
+sve2-widening	E7127845	shrnb z7.s, z23.d, #8	shrnb z7.s, z23.d, #8
+sve2-widening	E7127745	shrnb z7.s, z23.d, #9	shrnb z7.s, z23.d, #9
+sve2-widening	E7127645	shrnb z7.s, z23.d, #10	shrnb z7.s, z23.d, #10
+sve2-widening	E7127545	shrnb z7.s, z23.d, #11	shrnb z7.s, z23.d, #11
+sve2-widening	E7127445	shrnb z7.s, z23.d, #12	shrnb z7.s, z23.d, #12
+sve2-widening	E7127345	shrnb z7.s, z23.d, #13	shrnb z7.s, z23.d, #13
+sve2-widening	E7127245	shrnb z7.s, z23.d, #14	shrnb z7.s, z23.d, #14
+sve2-widening	E7127145	shrnb z7.s, z23.d, #15	shrnb z7.s, z23.d, #15
+sve2-widening	E7127045	shrnb z7.s, z23.d, #16	shrnb z7.s, z23.d, #16
+sve2-widening	E7126F45	shrnb z7.s, z23.d, #17	shrnb z7.s, z23.d, #17
+sve2-widening	E7126E45	shrnb z7.s, z23.d, #18	shrnb z7.s, z23.d, #18
+sve2-widening	E7126D45	shrnb z7.s, z23.d, #19	shrnb z7.s, z23.d, #19
+sve2-widening	E7126C45	shrnb z7.s, z23.d, #20	shrnb z7.s, z23.d, #20
+sve2-widening	E7126B45	shrnb z7.s, z23.d, #21	shrnb z7.s, z23.d, #21
+sve2-widening	E7126A45	shrnb z7.s, z23.d, #22	shrnb z7.s, z23.d, #22
+sve2-widening	E7126945	shrnb z7.s, z23.d, #23	shrnb z7.s, z23.d, #23
+sve2-widening	E7126845	shrnb z7.s, z23.d, #24	shrnb z7.s, z23.d, #24
+sve2-widening	E7126745	shrnb z7.s, z23.d, #25	shrnb z7.s, z23.d, #25
+sve2-widening	E7126645	shrnb z7.s, z23.d, #26	shrnb z7.s, z23.d, #26
+sve2-widening	E7126545	shrnb z7.s, z23.d, #27	shrnb z7.s, z23.d, #27
+sve2-widening	E7126445	shrnb z7.s, z23.d, #28	shrnb z7.s, z23.d, #28
+sve2-widening	E7126345	shrnb z7.s, z23.d, #29	shrnb z7.s, z23.d, #29
+sve2-widening	E7126245	shrnb z7.s, z23.d, #30	shrnb z7.s, z23.d, #30
+sve2-widening	E7126145	shrnb z7.s, z23.d, #31	shrnb z7.s, z23.d, #31
+sve2-widening	1F106045	shrnb z31.s, z0.d, #32	shrnb z31.s, z0.d, #32
+sve2-widening	E0172F45	shrnt z0.b, z31.h, #1	shrnt z0.b, z31.h, #1
+sve2-widening	E7162E45	shrnt z7.b, z23.h, #2	shrnt z7.b, z23.h, #2
+sve2-widening	E7162D45	shrnt z7.b, z23.h, #3	shrnt z7.b, z23.h, #3
+sve2-widening	E7162C45	shrnt z7.b, z23.h, #4	shrnt z7.b, z23.h, #4
+sve2-widening	E7162B45	shrnt z7.b, z23.h, #5	shrnt z7.b, z23.h, #5
+sve2-widening	E7162A45	shrnt z7.b, z23.h, #6	shrnt z7.b, z23.h, #6
+sve2-widening	E7162945	shrnt z7.b, z23.h, #7	shrnt z7.b, z23.h, #7
+sve2-widening	1F142845	shrnt z31.b, z0.h, #8	shrnt z31.b, z0.h, #8
+sve2-widening	E0173F45	shrnt z0.h, z31.s, #1	shrnt z0.h, z31.s, #1
+sve2-widening	E7163E45	shrnt z7.h, z23.s, #2	shrnt z7.h, z23.s, #2
+sve2-widening	E7163D45	shrnt z7.h, z23.s, #3	shrnt z7.h, z23.s, #3
+sve2-widening	E7163C45	shrnt z7.h, z23.s, #4	shrnt z7.h, z23.s, #4
+sve2-widening	E7163B45	shrnt z7.h, z23.s, #5	shrnt z7.h, z23.s, #5
+sve2-widening	E7163A45	shrnt z7.h, z23.s, #6	shrnt z7.h, z23.s, #6
+sve2-widening	E7163945	shrnt z7.h, z23.s, #7	shrnt z7.h, z23.s, #7
+sve2-widening	E7163845	shrnt z7.h, z23.s, #8	shrnt z7.h, z23.s, #8
+sve2-widening	E7163745	shrnt z7.h, z23.s, #9	shrnt z7.h, z23.s, #9
+sve2-widening	E7163645	shrnt z7.h, z23.s, #10	shrnt z7.h, z23.s, #10
+sve2-widening	E7163545	shrnt z7.h, z23.s, #11	shrnt z7.h, z23.s, #11
+sve2-widening	E7163445	shrnt z7.h, z23.s, #12	shrnt z7.h, z23.s, #12
+sve2-widening	E7163345	shrnt z7.h, z23.s, #13	shrnt z7.h, z23.s, #13
+sve2-widening	E7163245	shrnt z7.h, z23.s, #14	shrnt z7.h, z23.s, #14
+sve2-widening	E7163145	shrnt z7.h, z23.s, #15	shrnt z7.h, z23.s, #15
+sve2-widening	1F143045	shrnt z31.h, z0.s, #16	shrnt z31.h, z0.s, #16
+sve2-widening	E0177F45	shrnt z0.s, z31.d, #1	shrnt z0.s, z31.d, #1
+sve2-widening	E7167E45	shrnt z7.s, z23.d, #2	shrnt z7.s, z23.d, #2
+sve2-widening	E7167D45	shrnt z7.s, z23.d, #3	shrnt z7.s, z23.d, #3
+sve2-widening	E7167C45	shrnt z7.s, z23.d, #4	shrnt z7.s, z23.d, #4
+sve2-widening	E7167B45	shrnt z7.s, z23.d, #5	shrnt z7.s, z23.d, #5
+sve2-widening	E7167A45	shrnt z7.s, z23.d, #6	shrnt z7.s, z23.d, #6
+sve2-widening	E7167945	shrnt z7.s, z23.d, #7	shrnt z7.s, z23.d, #7
+sve2-widening	E7167845	shrnt z7.s, z23.d, #8	shrnt z7.s, z23.d, #8
+sve2-widening	E7167745	shrnt z7.s, z23.d, #9	shrnt z7.s, z23.d, #9
+sve2-widening	E7167645	shrnt z7.s, z23.d, #10	shrnt z7.s, z23.d, #10
+sve2-widening	E7167545	shrnt z7.s, z23.d, #11	shrnt z7.s, z23.d, #11
+sve2-widening	E7167445	shrnt z7.s, z23.d, #12	shrnt z7.s, z23.d, #12
+sve2-widening	E7167345	shrnt z7.s, z23.d, #13	shrnt z7.s, z23.d, #13
+sve2-widening	E7167245	shrnt z7.s, z23.d, #14	shrnt z7.s, z23.d, #14
+sve2-widening	E7167145	shrnt z7.s, z23.d, #15	shrnt z7.s, z23.d, #15
+sve2-widening	E7167045	shrnt z7.s, z23.d, #16	shrnt z7.s, z23.d, #16
+sve2-widening	E7166F45	shrnt z7.s, z23.d, #17	shrnt z7.s, z23.d, #17
+sve2-widening	E7166E45	shrnt z7.s, z23.d, #18	shrnt z7.s, z23.d, #18
+sve2-widening	E7166D45	shrnt z7.s, z23.d, #19	shrnt z7.s, z23.d, #19
+sve2-widening	E7166C45	shrnt z7.s, z23.d, #20	shrnt z7.s, z23.d, #20
+sve2-widening	E7166B45	shrnt z7.s, z23.d, #21	shrnt z7.s, z23.d, #21
+sve2-widening	E7166A45	shrnt z7.s, z23.d, #22	shrnt z7.s, z23.d, #22
+sve2-widening	E7166945	shrnt z7.s, z23.d, #23	shrnt z7.s, z23.d, #23
+sve2-widening	E7166845	shrnt z7.s, z23.d, #24	shrnt z7.s, z23.d, #24
+sve2-widening	E7166745	shrnt z7.s, z23.d, #25	shrnt z7.s, z23.d, #25
+sve2-widening	E7166645	shrnt z7.s, z23.d, #26	shrnt z7.s, z23.d, #26
+sve2-widening	E7166545	shrnt z7.s, z23.d, #27	shrnt z7.s, z23.d, #27
+sve2-widening	E7166445	shrnt z7.s, z23.d, #28	shrnt z7.s, z23.d, #28
+sve2-widening	E7166345	shrnt z7.s, z23.d, #29	shrnt z7.s, z23.d, #29
+sve2-widening	E7166245	shrnt z7.s, z23.d, #30	shrnt z7.s, z23.d, #30
+sve2-widening	E7166145	shrnt z7.s, z23.d, #31	shrnt z7.s, z23.d, #31
+sve2-widening	1F146045	shrnt z31.s, z0.d, #32	shrnt z31.s, z0.d, #32
+sve2-widening	E01B2F45	rshrnb z0.b, z31.h, #1	rshrnb z0.b, z31.h, #1
+sve2-widening	E71A2E45	rshrnb z7.b, z23.h, #2	rshrnb z7.b, z23.h, #2
+sve2-widening	E71A2D45	rshrnb z7.b, z23.h, #3	rshrnb z7.b, z23.h, #3
+sve2-widening	E71A2C45	rshrnb z7.b, z23.h, #4	rshrnb z7.b, z23.h, #4
+sve2-widening	E71A2B45	rshrnb z7.b, z23.h, #5	rshrnb z7.b, z23.h, #5
+sve2-widening	E71A2A45	rshrnb z7.b, z23.h, #6	rshrnb z7.b, z23.h, #6
+sve2-widening	E71A2945	rshrnb z7.b, z23.h, #7	rshrnb z7.b, z23.h, #7
+sve2-widening	1F182845	rshrnb z31.b, z0.h, #8	rshrnb z31.b, z0.h, #8
+sve2-widening	E01B3F45	rshrnb z0.h, z31.s, #1	rshrnb z0.h, z31.s, #1
+sve2-widening	E71A3E45	rshrnb z7.h, z23.s, #2	rshrnb z7.h, z23.s, #2
+sve2-widening	E71A3D45	rshrnb z7.h, z23.s, #3	rshrnb z7.h, z23.s, #3
+sve2-widening	E71A3C45	rshrnb z7.h, z23.s, #4	rshrnb z7.h, z23.s, #4
+sve2-widening	E71A3B45	rshrnb z7.h, z23.s, #5	rshrnb z7.h, z23.s, #5
+sve2-widening	E71A3A45	rshrnb z7.h, z23.s, #6	rshrnb z7.h, z23.s, #6
+sve2-widening	E71A3945	rshrnb z7.h, z23.s, #7	rshrnb z7.h, z23.s, #7
+sve2-widening	E71A3845	rshrnb z7.h, z23.s, #8	rshrnb z7.h, z23.s, #8
+sve2-widening	E71A3745	rshrnb z7.h, z23.s, #9	rshrnb z7.h, z23.s, #9
+sve2-widening	E71A3645	rshrnb z7.h, z23.s, #10	rshrnb z7.h, z23.s, #10
+sve2-widening	E71A3545	rshrnb z7.h, z23.s, #11	rshrnb z7.h, z23.s, #11
+sve2-widening	E71A3445	rshrnb z7.h, z23.s, #12	rshrnb z7.h, z23.s, #12
+sve2-widening	E71A3345	rshrnb z7.h, z23.s, #13	rshrnb z7.h, z23.s, #13
+sve2-widening	E71A3245	rshrnb z7.h, z23.s, #14	rshrnb z7.h, z23.s, #14
+sve2-widening	E71A3145	rshrnb z7.h, z23.s, #15	rshrnb z7.h, z23.s, #15
+sve2-widening	1F183045	rshrnb z31.h, z0.s, #16	rshrnb z31.h, z0.s, #16
+sve2-widening	E01B7F45	rshrnb z0.s, z31.d, #1	rshrnb z0.s, z31.d, #1
+sve2-widening	E71A7E45	rshrnb z7.s, z23.d, #2	rshrnb z7.s, z23.d, #2
+sve2-widening	E71A7D45	rshrnb z7.s, z23.d, #3	rshrnb z7.s, z23.d, #3
+sve2-widening	E71A7C45	rshrnb z7.s, z23.d, #4	rshrnb z7.s, z23.d, #4
+sve2-widening	E71A7B45	rshrnb z7.s, z23.d, #5	rshrnb z7.s, z23.d, #5
+sve2-widening	E71A7A45	rshrnb z7.s, z23.d, #6	rshrnb z7.s, z23.d, #6
+sve2-widening	E71A7945	rshrnb z7.s, z23.d, #7	rshrnb z7.s, z23.d, #7
+sve2-widening	E71A7845	rshrnb z7.s, z23.d, #8	rshrnb z7.s, z23.d, #8
+sve2-widening	E71A7745	rshrnb z7.s, z23.d, #9	rshrnb z7.s, z23.d, #9
+sve2-widening	E71A7645	rshrnb z7.s, z23.d, #10	rshrnb z7.s, z23.d, #10
+sve2-widening	E71A7545	rshrnb z7.s, z23.d, #11	rshrnb z7.s, z23.d, #11
+sve2-widening	E71A7445	rshrnb z7.s, z23.d, #12	rshrnb z7.s, z23.d, #12
+sve2-widening	E71A7345	rshrnb z7.s, z23.d, #13	rshrnb z7.s, z23.d, #13
+sve2-widening	E71A7245	rshrnb z7.s, z23.d, #14	rshrnb z7.s, z23.d, #14
+sve2-widening	E71A7145	rshrnb z7.s, z23.d, #15	rshrnb z7.s, z23.d, #15
+sve2-widening	E71A7045	rshrnb z7.s, z23.d, #16	rshrnb z7.s, z23.d, #16
+sve2-widening	E71A6F45	rshrnb z7.s, z23.d, #17	rshrnb z7.s, z23.d, #17
+sve2-widening	E71A6E45	rshrnb z7.s, z23.d, #18	rshrnb z7.s, z23.d, #18
+sve2-widening	E71A6D45	rshrnb z7.s, z23.d, #19	rshrnb z7.s, z23.d, #19
+sve2-widening	E71A6C45	rshrnb z7.s, z23.d, #20	rshrnb z7.s, z23.d, #20
+sve2-widening	E71A6B45	rshrnb z7.s, z23.d, #21	rshrnb z7.s, z23.d, #21
+sve2-widening	E71A6A45	rshrnb z7.s, z23.d, #22	rshrnb z7.s, z23.d, #22
+sve2-widening	E71A6945	rshrnb z7.s, z23.d, #23	rshrnb z7.s, z23.d, #23
+sve2-widening	E71A6845	rshrnb z7.s, z23.d, #24	rshrnb z7.s, z23.d, #24
+sve2-widening	E71A6745	rshrnb z7.s, z23.d, #25	rshrnb z7.s, z23.d, #25
+sve2-widening	E71A6645	rshrnb z7.s, z23.d, #26	rshrnb z7.s, z23.d, #26
+sve2-widening	E71A6545	rshrnb z7.s, z23.d, #27	rshrnb z7.s, z23.d, #27
+sve2-widening	E71A6445	rshrnb z7.s, z23.d, #28	rshrnb z7.s, z23.d, #28
+sve2-widening	E71A6345	rshrnb z7.s, z23.d, #29	rshrnb z7.s, z23.d, #29
+sve2-widening	E71A6245	rshrnb z7.s, z23.d, #30	rshrnb z7.s, z23.d, #30
+sve2-widening	E71A6145	rshrnb z7.s, z23.d, #31	rshrnb z7.s, z23.d, #31
+sve2-widening	1F186045	rshrnb z31.s, z0.d, #32	rshrnb z31.s, z0.d, #32
+sve2-widening	E01F2F45	rshrnt z0.b, z31.h, #1	rshrnt z0.b, z31.h, #1
+sve2-widening	E71E2E45	rshrnt z7.b, z23.h, #2	rshrnt z7.b, z23.h, #2
+sve2-widening	E71E2D45	rshrnt z7.b, z23.h, #3	rshrnt z7.b, z23.h, #3
+sve2-widening	E71E2C45	rshrnt z7.b, z23.h, #4	rshrnt z7.b, z23.h, #4
+sve2-widening	E71E2B45	rshrnt z7.b, z23.h, #5	rshrnt z7.b, z23.h, #5
+sve2-widening	E71E2A45	rshrnt z7.b, z23.h, #6	rshrnt z7.b, z23.h, #6
+sve2-widening	E71E2945	rshrnt z7.b, z23.h, #7	rshrnt z7.b, z23.h, #7
+sve2-widening	1F1C2845	rshrnt z31.b, z0.h, #8	rshrnt z31.b, z0.h, #8
+sve2-widening	E01F3F45	rshrnt z0.h, z31.s, #1	rshrnt z0.h, z31.s, #1
+sve2-widening	E71E3E45	rshrnt z7.h, z23.s, #2	rshrnt z7.h, z23.s, #2
+sve2-widening	E71E3D45	rshrnt z7.h, z23.s, #3	rshrnt z7.h, z23.s, #3
+sve2-widening	E71E3C45	rshrnt z7.h, z23.s, #4	rshrnt z7.h, z23.s, #4
+sve2-widening	E71E3B45	rshrnt z7.h, z23.s, #5	rshrnt z7.h, z23.s, #5
+sve2-widening	E71E3A45	rshrnt z7.h, z23.s, #6	rshrnt z7.h, z23.s, #6
+sve2-widening	E71E3945	rshrnt z7.h, z23.s, #7	rshrnt z7.h, z23.s, #7
+sve2-widening	E71E3845	rshrnt z7.h, z23.s, #8	rshrnt z7.h, z23.s, #8
+sve2-widening	E71E3745	rshrnt z7.h, z23.s, #9	rshrnt z7.h, z23.s, #9
+sve2-widening	E71E3645	rshrnt z7.h, z23.s, #10	rshrnt z7.h, z23.s, #10
+sve2-widening	E71E3545	rshrnt z7.h, z23.s, #11	rshrnt z7.h, z23.s, #11
+sve2-widening	E71E3445	rshrnt z7.h, z23.s, #12	rshrnt z7.h, z23.s, #12
+sve2-widening	E71E3345	rshrnt z7.h, z23.s, #13	rshrnt z7.h, z23.s, #13
+sve2-widening	E71E3245	rshrnt z7.h, z23.s, #14	rshrnt z7.h, z23.s, #14
+sve2-widening	E71E3145	rshrnt z7.h, z23.s, #15	rshrnt z7.h, z23.s, #15
+sve2-widening	1F1C3045	rshrnt z31.h, z0.s, #16	rshrnt z31.h, z0.s, #16
+sve2-widening	E01F7F45	rshrnt z0.s, z31.d, #1	rshrnt z0.s, z31.d, #1
+sve2-widening	E71E7E45	rshrnt z7.s, z23.d, #2	rshrnt z7.s, z23.d, #2
+sve2-widening	E71E7D45	rshrnt z7.s, z23.d, #3	rshrnt z7.s, z23.d, #3
+sve2-widening	E71E7C45	rshrnt z7.s, z23.d, #4	rshrnt z7.s, z23.d, #4
+sve2-widening	E71E7B45	rshrnt z7.s, z23.d, #5	rshrnt z7.s, z23.d, #5
+sve2-widening	E71E7A45	rshrnt z7.s, z23.d, #6	rshrnt z7.s, z23.d, #6
+sve2-widening	E71E7945	rshrnt z7.s, z23.d, #7	rshrnt z7.s, z23.d, #7
+sve2-widening	E71E7845	rshrnt z7.s, z23.d, #8	rshrnt z7.s, z23.d, #8
+sve2-widening	E71E7745	rshrnt z7.s, z23.d, #9	rshrnt z7.s, z23.d, #9
+sve2-widening	E71E7645	rshrnt z7.s, z23.d, #10	rshrnt z7.s, z23.d, #10
+sve2-widening	E71E7545	rshrnt z7.s, z23.d, #11	rshrnt z7.s, z23.d, #11
+sve2-widening	E71E7445	rshrnt z7.s, z23.d, #12	rshrnt z7.s, z23.d, #12
+sve2-widening	E71E7345	rshrnt z7.s, z23.d, #13	rshrnt z7.s, z23.d, #13
+sve2-widening	E71E7245	rshrnt z7.s, z23.d, #14	rshrnt z7.s, z23.d, #14
+sve2-widening	E71E7145	rshrnt z7.s, z23.d, #15	rshrnt z7.s, z23.d, #15
+sve2-widening	E71E7045	rshrnt z7.s, z23.d, #16	rshrnt z7.s, z23.d, #16
+sve2-widening	E71E6F45	rshrnt z7.s, z23.d, #17	rshrnt z7.s, z23.d, #17
+sve2-widening	E71E6E45	rshrnt z7.s, z23.d, #18	rshrnt z7.s, z23.d, #18
+sve2-widening	E71E6D45	rshrnt z7.s, z23.d, #19	rshrnt z7.s, z23.d, #19
+sve2-widening	E71E6C45	rshrnt z7.s, z23.d, #20	rshrnt z7.s, z23.d, #20
+sve2-widening	E71E6B45	rshrnt z7.s, z23.d, #21	rshrnt z7.s, z23.d, #21
+sve2-widening	E71E6A45	rshrnt z7.s, z23.d, #22	rshrnt z7.s, z23.d, #22
+sve2-widening	E71E6945	rshrnt z7.s, z23.d, #23	rshrnt z7.s, z23.d, #23
+sve2-widening	E71E6845	rshrnt z7.s, z23.d, #24	rshrnt z7.s, z23.d, #24
+sve2-widening	E71E6745	rshrnt z7.s, z23.d, #25	rshrnt z7.s, z23.d, #25
+sve2-widening	E71E6645	rshrnt z7.s, z23.d, #26	rshrnt z7.s, z23.d, #26
+sve2-widening	E71E6545	rshrnt z7.s, z23.d, #27	rshrnt z7.s, z23.d, #27
+sve2-widening	E71E6445	rshrnt z7.s, z23.d, #28	rshrnt z7.s, z23.d, #28
+sve2-widening	E71E6345	rshrnt z7.s, z23.d, #29	rshrnt z7.s, z23.d, #29
+sve2-widening	E71E6245	rshrnt z7.s, z23.d, #30	rshrnt z7.s, z23.d, #30
+sve2-widening	E71E6145	rshrnt z7.s, z23.d, #31	rshrnt z7.s, z23.d, #31
+sve2-widening	1F1C6045	rshrnt z31.s, z0.d, #32	rshrnt z31.s, z0.d, #32
+sve2-widening	E0232F45	sqshrnb z0.b, z31.h, #1	sqshrnb z0.b, z31.h, #1
+sve2-widening	E7222E45	sqshrnb z7.b, z23.h, #2	sqshrnb z7.b, z23.h, #2
+sve2-widening	E7222D45	sqshrnb z7.b, z23.h, #3	sqshrnb z7.b, z23.h, #3
+sve2-widening	E7222C45	sqshrnb z7.b, z23.h, #4	sqshrnb z7.b, z23.h, #4
+sve2-widening	E7222B45	sqshrnb z7.b, z23.h, #5	sqshrnb z7.b, z23.h, #5
+sve2-widening	E7222A45	sqshrnb z7.b, z23.h, #6	sqshrnb z7.b, z23.h, #6
+sve2-widening	E7222945	sqshrnb z7.b, z23.h, #7	sqshrnb z7.b, z23.h, #7
+sve2-widening	1F202845	sqshrnb z31.b, z0.h, #8	sqshrnb z31.b, z0.h, #8
+sve2-widening	E0233F45	sqshrnb z0.h, z31.s, #1	sqshrnb z0.h, z31.s, #1
+sve2-widening	E7223E45	sqshrnb z7.h, z23.s, #2	sqshrnb z7.h, z23.s, #2
+sve2-widening	E7223D45	sqshrnb z7.h, z23.s, #3	sqshrnb z7.h, z23.s, #3
+sve2-widening	E7223C45	sqshrnb z7.h, z23.s, #4	sqshrnb z7.h, z23.s, #4
+sve2-widening	E7223B45	sqshrnb z7.h, z23.s, #5	sqshrnb z7.h, z23.s, #5
+sve2-widening	E7223A45	sqshrnb z7.h, z23.s, #6	sqshrnb z7.h, z23.s, #6
+sve2-widening	E7223945	sqshrnb z7.h, z23.s, #7	sqshrnb z7.h, z23.s, #7
+sve2-widening	E7223845	sqshrnb z7.h, z23.s, #8	sqshrnb z7.h, z23.s, #8
+sve2-widening	E7223745	sqshrnb z7.h, z23.s, #9	sqshrnb z7.h, z23.s, #9
+sve2-widening	E7223645	sqshrnb z7.h, z23.s, #10	sqshrnb z7.h, z23.s, #10
+sve2-widening	E7223545	sqshrnb z7.h, z23.s, #11	sqshrnb z7.h, z23.s, #11
+sve2-widening	E7223445	sqshrnb z7.h, z23.s, #12	sqshrnb z7.h, z23.s, #12
+sve2-widening	E7223345	sqshrnb z7.h, z23.s, #13	sqshrnb z7.h, z23.s, #13
+sve2-widening	E7223245	sqshrnb z7.h, z23.s, #14	sqshrnb z7.h, z23.s, #14
+sve2-widening	E7223145	sqshrnb z7.h, z23.s, #15	sqshrnb z7.h, z23.s, #15
+sve2-widening	1F203045	sqshrnb z31.h, z0.s, #16	sqshrnb z31.h, z0.s, #16
+sve2-widening	E0237F45	sqshrnb z0.s, z31.d, #1	sqshrnb z0.s, z31.d, #1
+sve2-widening	E7227E45	sqshrnb z7.s, z23.d, #2	sqshrnb z7.s, z23.d, #2
+sve2-widening	E7227D45	sqshrnb z7.s, z23.d, #3	sqshrnb z7.s, z23.d, #3
+sve2-widening	E7227C45	sqshrnb z7.s, z23.d, #4	sqshrnb z7.s, z23.d, #4
+sve2-widening	E7227B45	sqshrnb z7.s, z23.d, #5	sqshrnb z7.s, z23.d, #5
+sve2-widening	E7227A45	sqshrnb z7.s, z23.d, #6	sqshrnb z7.s, z23.d, #6
+sve2-widening	E7227945	sqshrnb z7.s, z23.d, #7	sqshrnb z7.s, z23.d, #7
+sve2-widening	E7227845	sqshrnb z7.s, z23.d, #8	sqshrnb z7.s, z23.d, #8
+sve2-widening	E7227745	sqshrnb z7.s, z23.d, #9	sqshrnb z7.s, z23.d, #9
+sve2-widening	E7227645	sqshrnb z7.s, z23.d, #10	sqshrnb z7.s, z23.d, #10
+sve2-widening	E7227545	sqshrnb z7.s, z23.d, #11	sqshrnb z7.s, z23.d, #11
+sve2-widening	E7227445	sqshrnb z7.s, z23.d, #12	sqshrnb z7.s, z23.d, #12
+sve2-widening	E7227345	sqshrnb z7.s, z23.d, #13	sqshrnb z7.s, z23.d, #13
+sve2-widening	E7227245	sqshrnb z7.s, z23.d, #14	sqshrnb z7.s, z23.d, #14
+sve2-widening	E7227145	sqshrnb z7.s, z23.d, #15	sqshrnb z7.s, z23.d, #15
+sve2-widening	E7227045	sqshrnb z7.s, z23.d, #16	sqshrnb z7.s, z23.d, #16
+sve2-widening	E7226F45	sqshrnb z7.s, z23.d, #17	sqshrnb z7.s, z23.d, #17
+sve2-widening	E7226E45	sqshrnb z7.s, z23.d, #18	sqshrnb z7.s, z23.d, #18
+sve2-widening	E7226D45	sqshrnb z7.s, z23.d, #19	sqshrnb z7.s, z23.d, #19
+sve2-widening	E7226C45	sqshrnb z7.s, z23.d, #20	sqshrnb z7.s, z23.d, #20
+sve2-widening	E7226B45	sqshrnb z7.s, z23.d, #21	sqshrnb z7.s, z23.d, #21
+sve2-widening	E7226A45	sqshrnb z7.s, z23.d, #22	sqshrnb z7.s, z23.d, #22
+sve2-widening	E7226945	sqshrnb z7.s, z23.d, #23	sqshrnb z7.s, z23.d, #23
+sve2-widening	E7226845	sqshrnb z7.s, z23.d, #24	sqshrnb z7.s, z23.d, #24
+sve2-widening	E7226745	sqshrnb z7.s, z23.d, #25	sqshrnb z7.s, z23.d, #25
+sve2-widening	E7226645	sqshrnb z7.s, z23.d, #26	sqshrnb z7.s, z23.d, #26
+sve2-widening	E7226545	sqshrnb z7.s, z23.d, #27	sqshrnb z7.s, z23.d, #27
+sve2-widening	E7226445	sqshrnb z7.s, z23.d, #28	sqshrnb z7.s, z23.d, #28
+sve2-widening	E7226345	sqshrnb z7.s, z23.d, #29	sqshrnb z7.s, z23.d, #29
+sve2-widening	E7226245	sqshrnb z7.s, z23.d, #30	sqshrnb z7.s, z23.d, #30
+sve2-widening	E7226145	sqshrnb z7.s, z23.d, #31	sqshrnb z7.s, z23.d, #31
+sve2-widening	1F206045	sqshrnb z31.s, z0.d, #32	sqshrnb z31.s, z0.d, #32
+sve2-widening	E0272F45	sqshrnt z0.b, z31.h, #1	sqshrnt z0.b, z31.h, #1
+sve2-widening	E7262E45	sqshrnt z7.b, z23.h, #2	sqshrnt z7.b, z23.h, #2
+sve2-widening	E7262D45	sqshrnt z7.b, z23.h, #3	sqshrnt z7.b, z23.h, #3
+sve2-widening	E7262C45	sqshrnt z7.b, z23.h, #4	sqshrnt z7.b, z23.h, #4
+sve2-widening	E7262B45	sqshrnt z7.b, z23.h, #5	sqshrnt z7.b, z23.h, #5
+sve2-widening	E7262A45	sqshrnt z7.b, z23.h, #6	sqshrnt z7.b, z23.h, #6
+sve2-widening	E7262945	sqshrnt z7.b, z23.h, #7	sqshrnt z7.b, z23.h, #7
+sve2-widening	1F242845	sqshrnt z31.b, z0.h, #8	sqshrnt z31.b, z0.h, #8
+sve2-widening	E0273F45	sqshrnt z0.h, z31.s, #1	sqshrnt z0.h, z31.s, #1
+sve2-widening	E7263E45	sqshrnt z7.h, z23.s, #2	sqshrnt z7.h, z23.s, #2
+sve2-widening	E7263D45	sqshrnt z7.h, z23.s, #3	sqshrnt z7.h, z23.s, #3
+sve2-widening	E7263C45	sqshrnt z7.h, z23.s, #4	sqshrnt z7.h, z23.s, #4
+sve2-widening	E7263B45	sqshrnt z7.h, z23.s, #5	sqshrnt z7.h, z23.s, #5
+sve2-widening	E7263A45	sqshrnt z7.h, z23.s, #6	sqshrnt z7.h, z23.s, #6
+sve2-widening	E7263945	sqshrnt z7.h, z23.s, #7	sqshrnt z7.h, z23.s, #7
+sve2-widening	E7263845	sqshrnt z7.h, z23.s, #8	sqshrnt z7.h, z23.s, #8
+sve2-widening	E7263745	sqshrnt z7.h, z23.s, #9	sqshrnt z7.h, z23.s, #9
+sve2-widening	E7263645	sqshrnt z7.h, z23.s, #10	sqshrnt z7.h, z23.s, #10
+sve2-widening	E7263545	sqshrnt z7.h, z23.s, #11	sqshrnt z7.h, z23.s, #11
+sve2-widening	E7263445	sqshrnt z7.h, z23.s, #12	sqshrnt z7.h, z23.s, #12
+sve2-widening	E7263345	sqshrnt z7.h, z23.s, #13	sqshrnt z7.h, z23.s, #13
+sve2-widening	E7263245	sqshrnt z7.h, z23.s, #14	sqshrnt z7.h, z23.s, #14
+sve2-widening	E7263145	sqshrnt z7.h, z23.s, #15	sqshrnt z7.h, z23.s, #15
+sve2-widening	1F243045	sqshrnt z31.h, z0.s, #16	sqshrnt z31.h, z0.s, #16
+sve2-widening	E0277F45	sqshrnt z0.s, z31.d, #1	sqshrnt z0.s, z31.d, #1
+sve2-widening	E7267E45	sqshrnt z7.s, z23.d, #2	sqshrnt z7.s, z23.d, #2
+sve2-widening	E7267D45	sqshrnt z7.s, z23.d, #3	sqshrnt z7.s, z23.d, #3
+sve2-widening	E7267C45	sqshrnt z7.s, z23.d, #4	sqshrnt z7.s, z23.d, #4
+sve2-widening	E7267B45	sqshrnt z7.s, z23.d, #5	sqshrnt z7.s, z23.d, #5
+sve2-widening	E7267A45	sqshrnt z7.s, z23.d, #6	sqshrnt z7.s, z23.d, #6
+sve2-widening	E7267945	sqshrnt z7.s, z23.d, #7	sqshrnt z7.s, z23.d, #7
+sve2-widening	E7267845	sqshrnt z7.s, z23.d, #8	sqshrnt z7.s, z23.d, #8
+sve2-widening	E7267745	sqshrnt z7.s, z23.d, #9	sqshrnt z7.s, z23.d, #9
+sve2-widening	E7267645	sqshrnt z7.s, z23.d, #10	sqshrnt z7.s, z23.d, #10
+sve2-widening	E7267545	sqshrnt z7.s, z23.d, #11	sqshrnt z7.s, z23.d, #11
+sve2-widening	E7267445	sqshrnt z7.s, z23.d, #12	sqshrnt z7.s, z23.d, #12
+sve2-widening	E7267345	sqshrnt z7.s, z23.d, #13	sqshrnt z7.s, z23.d, #13
+sve2-widening	E7267245	sqshrnt z7.s, z23.d, #14	sqshrnt z7.s, z23.d, #14
+sve2-widening	E7267145	sqshrnt z7.s, z23.d, #15	sqshrnt z7.s, z23.d, #15
+sve2-widening	E7267045	sqshrnt z7.s, z23.d, #16	sqshrnt z7.s, z23.d, #16
+sve2-widening	E7266F45	sqshrnt z7.s, z23.d, #17	sqshrnt z7.s, z23.d, #17
+sve2-widening	E7266E45	sqshrnt z7.s, z23.d, #18	sqshrnt z7.s, z23.d, #18
+sve2-widening	E7266D45	sqshrnt z7.s, z23.d, #19	sqshrnt z7.s, z23.d, #19
+sve2-widening	E7266C45	sqshrnt z7.s, z23.d, #20	sqshrnt z7.s, z23.d, #20
+sve2-widening	E7266B45	sqshrnt z7.s, z23.d, #21	sqshrnt z7.s, z23.d, #21
+sve2-widening	E7266A45	sqshrnt z7.s, z23.d, #22	sqshrnt z7.s, z23.d, #22
+sve2-widening	E7266945	sqshrnt z7.s, z23.d, #23	sqshrnt z7.s, z23.d, #23
+sve2-widening	E7266845	sqshrnt z7.s, z23.d, #24	sqshrnt z7.s, z23.d, #24
+sve2-widening	E7266745	sqshrnt z7.s, z23.d, #25	sqshrnt z7.s, z23.d, #25
+sve2-widening	E7266645	sqshrnt z7.s, z23.d, #26	sqshrnt z7.s, z23.d, #26
+sve2-widening	E7266545	sqshrnt z7.s, z23.d, #27	sqshrnt z7.s, z23.d, #27
+sve2-widening	E7266445	sqshrnt z7.s, z23.d, #28	sqshrnt z7.s, z23.d, #28
+sve2-widening	E7266345	sqshrnt z7.s, z23.d, #29	sqshrnt z7.s, z23.d, #29
+sve2-widening	E7266245	sqshrnt z7.s, z23.d, #30	sqshrnt z7.s, z23.d, #30
+sve2-widening	E7266145	sqshrnt z7.s, z23.d, #31	sqshrnt z7.s, z23.d, #31
+sve2-widening	1F246045	sqshrnt z31.s, z0.d, #32	sqshrnt z31.s, z0.d, #32
+sve2-widening	E02B2F45	sqrshrnb z0.b, z31.h, #1	sqrshrnb z0.b, z31.h, #1
+sve2-widening	E72A2E45	sqrshrnb z7.b, z23.h, #2	sqrshrnb z7.b, z23.h, #2
+sve2-widening	E72A2D45	sqrshrnb z7.b, z23.h, #3	sqrshrnb z7.b, z23.h, #3
+sve2-widening	E72A2C45	sqrshrnb z7.b, z23.h, #4	sqrshrnb z7.b, z23.h, #4
+sve2-widening	E72A2B45	sqrshrnb z7.b, z23.h, #5	sqrshrnb z7.b, z23.h, #5
+sve2-widening	E72A2A45	sqrshrnb z7.b, z23.h, #6	sqrshrnb z7.b, z23.h, #6
+sve2-widening	E72A2945	sqrshrnb z7.b, z23.h, #7	sqrshrnb z7.b, z23.h, #7
+sve2-widening	1F282845	sqrshrnb z31.b, z0.h, #8	sqrshrnb z31.b, z0.h, #8
+sve2-widening	E02B3F45	sqrshrnb z0.h, z31.s, #1	sqrshrnb z0.h, z31.s, #1
+sve2-widening	E72A3E45	sqrshrnb z7.h, z23.s, #2	sqrshrnb z7.h, z23.s, #2
+sve2-widening	E72A3D45	sqrshrnb z7.h, z23.s, #3	sqrshrnb z7.h, z23.s, #3
+sve2-widening	E72A3C45	sqrshrnb z7.h, z23.s, #4	sqrshrnb z7.h, z23.s, #4
+sve2-widening	E72A3B45	sqrshrnb z7.h, z23.s, #5	sqrshrnb z7.h, z23.s, #5
+sve2-widening	E72A3A45	sqrshrnb z7.h, z23.s, #6	sqrshrnb z7.h, z23.s, #6
+sve2-widening	E72A3945	sqrshrnb z7.h, z23.s, #7	sqrshrnb z7.h, z23.s, #7
+sve2-widening	E72A3845	sqrshrnb z7.h, z23.s, #8	sqrshrnb z7.h, z23.s, #8
+sve2-widening	E72A3745	sqrshrnb z7.h, z23.s, #9	sqrshrnb z7.h, z23.s, #9
+sve2-widening	E72A3645	sqrshrnb z7.h, z23.s, #10	sqrshrnb z7.h, z23.s, #10
+sve2-widening	E72A3545	sqrshrnb z7.h, z23.s, #11	sqrshrnb z7.h, z23.s, #11
+sve2-widening	E72A3445	sqrshrnb z7.h, z23.s, #12	sqrshrnb z7.h, z23.s, #12
+sve2-widening	E72A3345	sqrshrnb z7.h, z23.s, #13	sqrshrnb z7.h, z23.s, #13
+sve2-widening	E72A3245	sqrshrnb z7.h, z23.s, #14	sqrshrnb z7.h, z23.s, #14
+sve2-widening	E72A3145	sqrshrnb z7.h, z23.s, #15	sqrshrnb z7.h, z23.s, #15
+sve2-widening	1F283045	sqrshrnb z31.h, z0.s, #16	sqrshrnb z31.h, z0.s, #16
+sve2-widening	E02B7F45	sqrshrnb z0.s, z31.d, #1	sqrshrnb z0.s, z31.d, #1
+sve2-widening	E72A7E45	sqrshrnb z7.s, z23.d, #2	sqrshrnb z7.s, z23.d, #2
+sve2-widening	E72A7D45	sqrshrnb z7.s, z23.d, #3	sqrshrnb z7.s, z23.d, #3
+sve2-widening	E72A7C45	sqrshrnb z7.s, z23.d, #4	sqrshrnb z7.s, z23.d, #4
+sve2-widening	E72A7B45	sqrshrnb z7.s, z23.d, #5	sqrshrnb z7.s, z23.d, #5
+sve2-widening	E72A7A45	sqrshrnb z7.s, z23.d, #6	sqrshrnb z7.s, z23.d, #6
+sve2-widening	E72A7945	sqrshrnb z7.s, z23.d, #7	sqrshrnb z7.s, z23.d, #7
+sve2-widening	E72A7845	sqrshrnb z7.s, z23.d, #8	sqrshrnb z7.s, z23.d, #8
+sve2-widening	E72A7745	sqrshrnb z7.s, z23.d, #9	sqrshrnb z7.s, z23.d, #9
+sve2-widening	E72A7645	sqrshrnb z7.s, z23.d, #10	sqrshrnb z7.s, z23.d, #10
+sve2-widening	E72A7545	sqrshrnb z7.s, z23.d, #11	sqrshrnb z7.s, z23.d, #11
+sve2-widening	E72A7445	sqrshrnb z7.s, z23.d, #12	sqrshrnb z7.s, z23.d, #12
+sve2-widening	E72A7345	sqrshrnb z7.s, z23.d, #13	sqrshrnb z7.s, z23.d, #13
+sve2-widening	E72A7245	sqrshrnb z7.s, z23.d, #14	sqrshrnb z7.s, z23.d, #14
+sve2-widening	E72A7145	sqrshrnb z7.s, z23.d, #15	sqrshrnb z7.s, z23.d, #15
+sve2-widening	E72A7045	sqrshrnb z7.s, z23.d, #16	sqrshrnb z7.s, z23.d, #16
+sve2-widening	E72A6F45	sqrshrnb z7.s, z23.d, #17	sqrshrnb z7.s, z23.d, #17
+sve2-widening	E72A6E45	sqrshrnb z7.s, z23.d, #18	sqrshrnb z7.s, z23.d, #18
+sve2-widening	E72A6D45	sqrshrnb z7.s, z23.d, #19	sqrshrnb z7.s, z23.d, #19
+sve2-widening	E72A6C45	sqrshrnb z7.s, z23.d, #20	sqrshrnb z7.s, z23.d, #20
+sve2-widening	E72A6B45	sqrshrnb z7.s, z23.d, #21	sqrshrnb z7.s, z23.d, #21
+sve2-widening	E72A6A45	sqrshrnb z7.s, z23.d, #22	sqrshrnb z7.s, z23.d, #22
+sve2-widening	E72A6945	sqrshrnb z7.s, z23.d, #23	sqrshrnb z7.s, z23.d, #23
+sve2-widening	E72A6845	sqrshrnb z7.s, z23.d, #24	sqrshrnb z7.s, z23.d, #24
+sve2-widening	E72A6745	sqrshrnb z7.s, z23.d, #25	sqrshrnb z7.s, z23.d, #25
+sve2-widening	E72A6645	sqrshrnb z7.s, z23.d, #26	sqrshrnb z7.s, z23.d, #26
+sve2-widening	E72A6545	sqrshrnb z7.s, z23.d, #27	sqrshrnb z7.s, z23.d, #27
+sve2-widening	E72A6445	sqrshrnb z7.s, z23.d, #28	sqrshrnb z7.s, z23.d, #28
+sve2-widening	E72A6345	sqrshrnb z7.s, z23.d, #29	sqrshrnb z7.s, z23.d, #29
+sve2-widening	E72A6245	sqrshrnb z7.s, z23.d, #30	sqrshrnb z7.s, z23.d, #30
+sve2-widening	E72A6145	sqrshrnb z7.s, z23.d, #31	sqrshrnb z7.s, z23.d, #31
+sve2-widening	1F286045	sqrshrnb z31.s, z0.d, #32	sqrshrnb z31.s, z0.d, #32
+sve2-widening	E02F2F45	sqrshrnt z0.b, z31.h, #1	sqrshrnt z0.b, z31.h, #1
+sve2-widening	E72E2E45	sqrshrnt z7.b, z23.h, #2	sqrshrnt z7.b, z23.h, #2
+sve2-widening	E72E2D45	sqrshrnt z7.b, z23.h, #3	sqrshrnt z7.b, z23.h, #3
+sve2-widening	E72E2C45	sqrshrnt z7.b, z23.h, #4	sqrshrnt z7.b, z23.h, #4
+sve2-widening	E72E2B45	sqrshrnt z7.b, z23.h, #5	sqrshrnt z7.b, z23.h, #5
+sve2-widening	E72E2A45	sqrshrnt z7.b, z23.h, #6	sqrshrnt z7.b, z23.h, #6
+sve2-widening	E72E2945	sqrshrnt z7.b, z23.h, #7	sqrshrnt z7.b, z23.h, #7
+sve2-widening	1F2C2845	sqrshrnt z31.b, z0.h, #8	sqrshrnt z31.b, z0.h, #8
+sve2-widening	E02F3F45	sqrshrnt z0.h, z31.s, #1	sqrshrnt z0.h, z31.s, #1
+sve2-widening	E72E3E45	sqrshrnt z7.h, z23.s, #2	sqrshrnt z7.h, z23.s, #2
+sve2-widening	E72E3D45	sqrshrnt z7.h, z23.s, #3	sqrshrnt z7.h, z23.s, #3
+sve2-widening	E72E3C45	sqrshrnt z7.h, z23.s, #4	sqrshrnt z7.h, z23.s, #4
+sve2-widening	E72E3B45	sqrshrnt z7.h, z23.s, #5	sqrshrnt z7.h, z23.s, #5
+sve2-widening	E72E3A45	sqrshrnt z7.h, z23.s, #6	sqrshrnt z7.h, z23.s, #6
+sve2-widening	E72E3945	sqrshrnt z7.h, z23.s, #7	sqrshrnt z7.h, z23.s, #7
+sve2-widening	E72E3845	sqrshrnt z7.h, z23.s, #8	sqrshrnt z7.h, z23.s, #8
+sve2-widening	E72E3745	sqrshrnt z7.h, z23.s, #9	sqrshrnt z7.h, z23.s, #9
+sve2-widening	E72E3645	sqrshrnt z7.h, z23.s, #10	sqrshrnt z7.h, z23.s, #10
+sve2-widening	E72E3545	sqrshrnt z7.h, z23.s, #11	sqrshrnt z7.h, z23.s, #11
+sve2-widening	E72E3445	sqrshrnt z7.h, z23.s, #12	sqrshrnt z7.h, z23.s, #12
+sve2-widening	E72E3345	sqrshrnt z7.h, z23.s, #13	sqrshrnt z7.h, z23.s, #13
+sve2-widening	E72E3245	sqrshrnt z7.h, z23.s, #14	sqrshrnt z7.h, z23.s, #14
+sve2-widening	E72E3145	sqrshrnt z7.h, z23.s, #15	sqrshrnt z7.h, z23.s, #15
+sve2-widening	1F2C3045	sqrshrnt z31.h, z0.s, #16	sqrshrnt z31.h, z0.s, #16
+sve2-widening	E02F7F45	sqrshrnt z0.s, z31.d, #1	sqrshrnt z0.s, z31.d, #1
+sve2-widening	E72E7E45	sqrshrnt z7.s, z23.d, #2	sqrshrnt z7.s, z23.d, #2
+sve2-widening	E72E7D45	sqrshrnt z7.s, z23.d, #3	sqrshrnt z7.s, z23.d, #3
+sve2-widening	E72E7C45	sqrshrnt z7.s, z23.d, #4	sqrshrnt z7.s, z23.d, #4
+sve2-widening	E72E7B45	sqrshrnt z7.s, z23.d, #5	sqrshrnt z7.s, z23.d, #5
+sve2-widening	E72E7A45	sqrshrnt z7.s, z23.d, #6	sqrshrnt z7.s, z23.d, #6
+sve2-widening	E72E7945	sqrshrnt z7.s, z23.d, #7	sqrshrnt z7.s, z23.d, #7
+sve2-widening	E72E7845	sqrshrnt z7.s, z23.d, #8	sqrshrnt z7.s, z23.d, #8
+sve2-widening	E72E7745	sqrshrnt z7.s, z23.d, #9	sqrshrnt z7.s, z23.d, #9
+sve2-widening	E72E7645	sqrshrnt z7.s, z23.d, #10	sqrshrnt z7.s, z23.d, #10
+sve2-widening	E72E7545	sqrshrnt z7.s, z23.d, #11	sqrshrnt z7.s, z23.d, #11
+sve2-widening	E72E7445	sqrshrnt z7.s, z23.d, #12	sqrshrnt z7.s, z23.d, #12
+sve2-widening	E72E7345	sqrshrnt z7.s, z23.d, #13	sqrshrnt z7.s, z23.d, #13
+sve2-widening	E72E7245	sqrshrnt z7.s, z23.d, #14	sqrshrnt z7.s, z23.d, #14
+sve2-widening	E72E7145	sqrshrnt z7.s, z23.d, #15	sqrshrnt z7.s, z23.d, #15
+sve2-widening	E72E7045	sqrshrnt z7.s, z23.d, #16	sqrshrnt z7.s, z23.d, #16
+sve2-widening	E72E6F45	sqrshrnt z7.s, z23.d, #17	sqrshrnt z7.s, z23.d, #17
+sve2-widening	E72E6E45	sqrshrnt z7.s, z23.d, #18	sqrshrnt z7.s, z23.d, #18
+sve2-widening	E72E6D45	sqrshrnt z7.s, z23.d, #19	sqrshrnt z7.s, z23.d, #19
+sve2-widening	E72E6C45	sqrshrnt z7.s, z23.d, #20	sqrshrnt z7.s, z23.d, #20
+sve2-widening	E72E6B45	sqrshrnt z7.s, z23.d, #21	sqrshrnt z7.s, z23.d, #21
+sve2-widening	E72E6A45	sqrshrnt z7.s, z23.d, #22	sqrshrnt z7.s, z23.d, #22
+sve2-widening	E72E6945	sqrshrnt z7.s, z23.d, #23	sqrshrnt z7.s, z23.d, #23
+sve2-widening	E72E6845	sqrshrnt z7.s, z23.d, #24	sqrshrnt z7.s, z23.d, #24
+sve2-widening	E72E6745	sqrshrnt z7.s, z23.d, #25	sqrshrnt z7.s, z23.d, #25
+sve2-widening	E72E6645	sqrshrnt z7.s, z23.d, #26	sqrshrnt z7.s, z23.d, #26
+sve2-widening	E72E6545	sqrshrnt z7.s, z23.d, #27	sqrshrnt z7.s, z23.d, #27
+sve2-widening	E72E6445	sqrshrnt z7.s, z23.d, #28	sqrshrnt z7.s, z23.d, #28
+sve2-widening	E72E6345	sqrshrnt z7.s, z23.d, #29	sqrshrnt z7.s, z23.d, #29
+sve2-widening	E72E6245	sqrshrnt z7.s, z23.d, #30	sqrshrnt z7.s, z23.d, #30
+sve2-widening	E72E6145	sqrshrnt z7.s, z23.d, #31	sqrshrnt z7.s, z23.d, #31
+sve2-widening	1F2C6045	sqrshrnt z31.s, z0.d, #32	sqrshrnt z31.s, z0.d, #32
+sve2-widening	E0332F45	uqshrnb z0.b, z31.h, #1	uqshrnb z0.b, z31.h, #1
+sve2-widening	E7322E45	uqshrnb z7.b, z23.h, #2	uqshrnb z7.b, z23.h, #2
+sve2-widening	E7322D45	uqshrnb z7.b, z23.h, #3	uqshrnb z7.b, z23.h, #3
+sve2-widening	E7322C45	uqshrnb z7.b, z23.h, #4	uqshrnb z7.b, z23.h, #4
+sve2-widening	E7322B45	uqshrnb z7.b, z23.h, #5	uqshrnb z7.b, z23.h, #5
+sve2-widening	E7322A45	uqshrnb z7.b, z23.h, #6	uqshrnb z7.b, z23.h, #6
+sve2-widening	E7322945	uqshrnb z7.b, z23.h, #7	uqshrnb z7.b, z23.h, #7
+sve2-widening	1F302845	uqshrnb z31.b, z0.h, #8	uqshrnb z31.b, z0.h, #8
+sve2-widening	E0333F45	uqshrnb z0.h, z31.s, #1	uqshrnb z0.h, z31.s, #1
+sve2-widening	E7323E45	uqshrnb z7.h, z23.s, #2	uqshrnb z7.h, z23.s, #2
+sve2-widening	E7323D45	uqshrnb z7.h, z23.s, #3	uqshrnb z7.h, z23.s, #3
+sve2-widening	E7323C45	uqshrnb z7.h, z23.s, #4	uqshrnb z7.h, z23.s, #4
+sve2-widening	E7323B45	uqshrnb z7.h, z23.s, #5	uqshrnb z7.h, z23.s, #5
+sve2-widening	E7323A45	uqshrnb z7.h, z23.s, #6	uqshrnb z7.h, z23.s, #6
+sve2-widening	E7323945	uqshrnb z7.h, z23.s, #7	uqshrnb z7.h, z23.s, #7
+sve2-widening	E7323845	uqshrnb z7.h, z23.s, #8	uqshrnb z7.h, z23.s, #8
+sve2-widening	E7323745	uqshrnb z7.h, z23.s, #9	uqshrnb z7.h, z23.s, #9
+sve2-widening	E7323645	uqshrnb z7.h, z23.s, #10	uqshrnb z7.h, z23.s, #10
+sve2-widening	E7323545	uqshrnb z7.h, z23.s, #11	uqshrnb z7.h, z23.s, #11
+sve2-widening	E7323445	uqshrnb z7.h, z23.s, #12	uqshrnb z7.h, z23.s, #12
+sve2-widening	E7323345	uqshrnb z7.h, z23.s, #13	uqshrnb z7.h, z23.s, #13
+sve2-widening	E7323245	uqshrnb z7.h, z23.s, #14	uqshrnb z7.h, z23.s, #14
+sve2-widening	E7323145	uqshrnb z7.h, z23.s, #15	uqshrnb z7.h, z23.s, #15
+sve2-widening	1F303045	uqshrnb z31.h, z0.s, #16	uqshrnb z31.h, z0.s, #16
+sve2-widening	E0337F45	uqshrnb z0.s, z31.d, #1	uqshrnb z0.s, z31.d, #1
+sve2-widening	E7327E45	uqshrnb z7.s, z23.d, #2	uqshrnb z7.s, z23.d, #2
+sve2-widening	E7327D45	uqshrnb z7.s, z23.d, #3	uqshrnb z7.s, z23.d, #3
+sve2-widening	E7327C45	uqshrnb z7.s, z23.d, #4	uqshrnb z7.s, z23.d, #4
+sve2-widening	E7327B45	uqshrnb z7.s, z23.d, #5	uqshrnb z7.s, z23.d, #5
+sve2-widening	E7327A45	uqshrnb z7.s, z23.d, #6	uqshrnb z7.s, z23.d, #6
+sve2-widening	E7327945	uqshrnb z7.s, z23.d, #7	uqshrnb z7.s, z23.d, #7
+sve2-widening	E7327845	uqshrnb z7.s, z23.d, #8	uqshrnb z7.s, z23.d, #8
+sve2-widening	E7327745	uqshrnb z7.s, z23.d, #9	uqshrnb z7.s, z23.d, #9
+sve2-widening	E7327645	uqshrnb z7.s, z23.d, #10	uqshrnb z7.s, z23.d, #10
+sve2-widening	E7327545	uqshrnb z7.s, z23.d, #11	uqshrnb z7.s, z23.d, #11
+sve2-widening	E7327445	uqshrnb z7.s, z23.d, #12	uqshrnb z7.s, z23.d, #12
+sve2-widening	E7327345	uqshrnb z7.s, z23.d, #13	uqshrnb z7.s, z23.d, #13
+sve2-widening	E7327245	uqshrnb z7.s, z23.d, #14	uqshrnb z7.s, z23.d, #14
+sve2-widening	E7327145	uqshrnb z7.s, z23.d, #15	uqshrnb z7.s, z23.d, #15
+sve2-widening	E7327045	uqshrnb z7.s, z23.d, #16	uqshrnb z7.s, z23.d, #16
+sve2-widening	E7326F45	uqshrnb z7.s, z23.d, #17	uqshrnb z7.s, z23.d, #17
+sve2-widening	E7326E45	uqshrnb z7.s, z23.d, #18	uqshrnb z7.s, z23.d, #18
+sve2-widening	E7326D45	uqshrnb z7.s, z23.d, #19	uqshrnb z7.s, z23.d, #19
+sve2-widening	E7326C45	uqshrnb z7.s, z23.d, #20	uqshrnb z7.s, z23.d, #20
+sve2-widening	E7326B45	uqshrnb z7.s, z23.d, #21	uqshrnb z7.s, z23.d, #21
+sve2-widening	E7326A45	uqshrnb z7.s, z23.d, #22	uqshrnb z7.s, z23.d, #22
+sve2-widening	E7326945	uqshrnb z7.s, z23.d, #23	uqshrnb z7.s, z23.d, #23
+sve2-widening	E7326845	uqshrnb z7.s, z23.d, #24	uqshrnb z7.s, z23.d, #24
+sve2-widening	E7326745	uqshrnb z7.s, z23.d, #25	uqshrnb z7.s, z23.d, #25
+sve2-widening	E7326645	uqshrnb z7.s, z23.d, #26	uqshrnb z7.s, z23.d, #26
+sve2-widening	E7326545	uqshrnb z7.s, z23.d, #27	uqshrnb z7.s, z23.d, #27
+sve2-widening	E7326445	uqshrnb z7.s, z23.d, #28	uqshrnb z7.s, z23.d, #28
+sve2-widening	E7326345	uqshrnb z7.s, z23.d, #29	uqshrnb z7.s, z23.d, #29
+sve2-widening	E7326245	uqshrnb z7.s, z23.d, #30	uqshrnb z7.s, z23.d, #30
+sve2-widening	E7326145	uqshrnb z7.s, z23.d, #31	uqshrnb z7.s, z23.d, #31
+sve2-widening	1F306045	uqshrnb z31.s, z0.d, #32	uqshrnb z31.s, z0.d, #32
+sve2-widening	E0372F45	uqshrnt z0.b, z31.h, #1	uqshrnt z0.b, z31.h, #1
+sve2-widening	E7362E45	uqshrnt z7.b, z23.h, #2	uqshrnt z7.b, z23.h, #2
+sve2-widening	E7362D45	uqshrnt z7.b, z23.h, #3	uqshrnt z7.b, z23.h, #3
+sve2-widening	E7362C45	uqshrnt z7.b, z23.h, #4	uqshrnt z7.b, z23.h, #4
+sve2-widening	E7362B45	uqshrnt z7.b, z23.h, #5	uqshrnt z7.b, z23.h, #5
+sve2-widening	E7362A45	uqshrnt z7.b, z23.h, #6	uqshrnt z7.b, z23.h, #6
+sve2-widening	E7362945	uqshrnt z7.b, z23.h, #7	uqshrnt z7.b, z23.h, #7
+sve2-widening	1F342845	uqshrnt z31.b, z0.h, #8	uqshrnt z31.b, z0.h, #8
+sve2-widening	E0373F45	uqshrnt z0.h, z31.s, #1	uqshrnt z0.h, z31.s, #1
+sve2-widening	E7363E45	uqshrnt z7.h, z23.s, #2	uqshrnt z7.h, z23.s, #2
+sve2-widening	E7363D45	uqshrnt z7.h, z23.s, #3	uqshrnt z7.h, z23.s, #3
+sve2-widening	E7363C45	uqshrnt z7.h, z23.s, #4	uqshrnt z7.h, z23.s, #4
+sve2-widening	E7363B45	uqshrnt z7.h, z23.s, #5	uqshrnt z7.h, z23.s, #5
+sve2-widening	E7363A45	uqshrnt z7.h, z23.s, #6	uqshrnt z7.h, z23.s, #6
+sve2-widening	E7363945	uqshrnt z7.h, z23.s, #7	uqshrnt z7.h, z23.s, #7
+sve2-widening	E7363845	uqshrnt z7.h, z23.s, #8	uqshrnt z7.h, z23.s, #8
+sve2-widening	E7363745	uqshrnt z7.h, z23.s, #9	uqshrnt z7.h, z23.s, #9
+sve2-widening	E7363645	uqshrnt z7.h, z23.s, #10	uqshrnt z7.h, z23.s, #10
+sve2-widening	E7363545	uqshrnt z7.h, z23.s, #11	uqshrnt z7.h, z23.s, #11
+sve2-widening	E7363445	uqshrnt z7.h, z23.s, #12	uqshrnt z7.h, z23.s, #12
+sve2-widening	E7363345	uqshrnt z7.h, z23.s, #13	uqshrnt z7.h, z23.s, #13
+sve2-widening	E7363245	uqshrnt z7.h, z23.s, #14	uqshrnt z7.h, z23.s, #14
+sve2-widening	E7363145	uqshrnt z7.h, z23.s, #15	uqshrnt z7.h, z23.s, #15
+sve2-widening	1F343045	uqshrnt z31.h, z0.s, #16	uqshrnt z31.h, z0.s, #16
+sve2-widening	E0377F45	uqshrnt z0.s, z31.d, #1	uqshrnt z0.s, z31.d, #1
+sve2-widening	E7367E45	uqshrnt z7.s, z23.d, #2	uqshrnt z7.s, z23.d, #2
+sve2-widening	E7367D45	uqshrnt z7.s, z23.d, #3	uqshrnt z7.s, z23.d, #3
+sve2-widening	E7367C45	uqshrnt z7.s, z23.d, #4	uqshrnt z7.s, z23.d, #4
+sve2-widening	E7367B45	uqshrnt z7.s, z23.d, #5	uqshrnt z7.s, z23.d, #5
+sve2-widening	E7367A45	uqshrnt z7.s, z23.d, #6	uqshrnt z7.s, z23.d, #6
+sve2-widening	E7367945	uqshrnt z7.s, z23.d, #7	uqshrnt z7.s, z23.d, #7
+sve2-widening	E7367845	uqshrnt z7.s, z23.d, #8	uqshrnt z7.s, z23.d, #8
+sve2-widening	E7367745	uqshrnt z7.s, z23.d, #9	uqshrnt z7.s, z23.d, #9
+sve2-widening	E7367645	uqshrnt z7.s, z23.d, #10	uqshrnt z7.s, z23.d, #10
+sve2-widening	E7367545	uqshrnt z7.s, z23.d, #11	uqshrnt z7.s, z23.d, #11
+sve2-widening	E7367445	uqshrnt z7.s, z23.d, #12	uqshrnt z7.s, z23.d, #12
+sve2-widening	E7367345	uqshrnt z7.s, z23.d, #13	uqshrnt z7.s, z23.d, #13
+sve2-widening	E7367245	uqshrnt z7.s, z23.d, #14	uqshrnt z7.s, z23.d, #14
+sve2-widening	E7367145	uqshrnt z7.s, z23.d, #15	uqshrnt z7.s, z23.d, #15
+sve2-widening	E7367045	uqshrnt z7.s, z23.d, #16	uqshrnt z7.s, z23.d, #16
+sve2-widening	E7366F45	uqshrnt z7.s, z23.d, #17	uqshrnt z7.s, z23.d, #17
+sve2-widening	E7366E45	uqshrnt z7.s, z23.d, #18	uqshrnt z7.s, z23.d, #18
+sve2-widening	E7366D45	uqshrnt z7.s, z23.d, #19	uqshrnt z7.s, z23.d, #19
+sve2-widening	E7366C45	uqshrnt z7.s, z23.d, #20	uqshrnt z7.s, z23.d, #20
+sve2-widening	E7366B45	uqshrnt z7.s, z23.d, #21	uqshrnt z7.s, z23.d, #21
+sve2-widening	E7366A45	uqshrnt z7.s, z23.d, #22	uqshrnt z7.s, z23.d, #22
+sve2-widening	E7366945	uqshrnt z7.s, z23.d, #23	uqshrnt z7.s, z23.d, #23
+sve2-widening	E7366845	uqshrnt z7.s, z23.d, #24	uqshrnt z7.s, z23.d, #24
+sve2-widening	E7366745	uqshrnt z7.s, z23.d, #25	uqshrnt z7.s, z23.d, #25
+sve2-widening	E7366645	uqshrnt z7.s, z23.d, #26	uqshrnt z7.s, z23.d, #26
+sve2-widening	E7366545	uqshrnt z7.s, z23.d, #27	uqshrnt z7.s, z23.d, #27
+sve2-widening	E7366445	uqshrnt z7.s, z23.d, #28	uqshrnt z7.s, z23.d, #28
+sve2-widening	E7366345	uqshrnt z7.s, z23.d, #29	uqshrnt z7.s, z23.d, #29
+sve2-widening	E7366245	uqshrnt z7.s, z23.d, #30	uqshrnt z7.s, z23.d, #30
+sve2-widening	E7366145	uqshrnt z7.s, z23.d, #31	uqshrnt z7.s, z23.d, #31
+sve2-widening	1F346045	uqshrnt z31.s, z0.d, #32	uqshrnt z31.s, z0.d, #32
+sve2-widening	E03B2F45	uqrshrnb z0.b, z31.h, #1	uqrshrnb z0.b, z31.h, #1
+sve2-widening	E73A2E45	uqrshrnb z7.b, z23.h, #2	uqrshrnb z7.b, z23.h, #2
+sve2-widening	E73A2D45	uqrshrnb z7.b, z23.h, #3	uqrshrnb z7.b, z23.h, #3
+sve2-widening	E73A2C45	uqrshrnb z7.b, z23.h, #4	uqrshrnb z7.b, z23.h, #4
+sve2-widening	E73A2B45	uqrshrnb z7.b, z23.h, #5	uqrshrnb z7.b, z23.h, #5
+sve2-widening	E73A2A45	uqrshrnb z7.b, z23.h, #6	uqrshrnb z7.b, z23.h, #6
+sve2-widening	E73A2945	uqrshrnb z7.b, z23.h, #7	uqrshrnb z7.b, z23.h, #7
+sve2-widening	1F382845	uqrshrnb z31.b, z0.h, #8	uqrshrnb z31.b, z0.h, #8
+sve2-widening	E03B3F45	uqrshrnb z0.h, z31.s, #1	uqrshrnb z0.h, z31.s, #1
+sve2-widening	E73A3E45	uqrshrnb z7.h, z23.s, #2	uqrshrnb z7.h, z23.s, #2
+sve2-widening	E73A3D45	uqrshrnb z7.h, z23.s, #3	uqrshrnb z7.h, z23.s, #3
+sve2-widening	E73A3C45	uqrshrnb z7.h, z23.s, #4	uqrshrnb z7.h, z23.s, #4
+sve2-widening	E73A3B45	uqrshrnb z7.h, z23.s, #5	uqrshrnb z7.h, z23.s, #5
+sve2-widening	E73A3A45	uqrshrnb z7.h, z23.s, #6	uqrshrnb z7.h, z23.s, #6
+sve2-widening	E73A3945	uqrshrnb z7.h, z23.s, #7	uqrshrnb z7.h, z23.s, #7
+sve2-widening	E73A3845	uqrshrnb z7.h, z23.s, #8	uqrshrnb z7.h, z23.s, #8
+sve2-widening	E73A3745	uqrshrnb z7.h, z23.s, #9	uqrshrnb z7.h, z23.s, #9
+sve2-widening	E73A3645	uqrshrnb z7.h, z23.s, #10	uqrshrnb z7.h, z23.s, #10
+sve2-widening	E73A3545	uqrshrnb z7.h, z23.s, #11	uqrshrnb z7.h, z23.s, #11
+sve2-widening	E73A3445	uqrshrnb z7.h, z23.s, #12	uqrshrnb z7.h, z23.s, #12
+sve2-widening	E73A3345	uqrshrnb z7.h, z23.s, #13	uqrshrnb z7.h, z23.s, #13
+sve2-widening	E73A3245	uqrshrnb z7.h, z23.s, #14	uqrshrnb z7.h, z23.s, #14
+sve2-widening	E73A3145	uqrshrnb z7.h, z23.s, #15	uqrshrnb z7.h, z23.s, #15
+sve2-widening	1F383045	uqrshrnb z31.h, z0.s, #16	uqrshrnb z31.h, z0.s, #16
+sve2-widening	E03B7F45	uqrshrnb z0.s, z31.d, #1	uqrshrnb z0.s, z31.d, #1
+sve2-widening	E73A7E45	uqrshrnb z7.s, z23.d, #2	uqrshrnb z7.s, z23.d, #2
+sve2-widening	E73A7D45	uqrshrnb z7.s, z23.d, #3	uqrshrnb z7.s, z23.d, #3
+sve2-widening	E73A7C45	uqrshrnb z7.s, z23.d, #4	uqrshrnb z7.s, z23.d, #4
+sve2-widening	E73A7B45	uqrshrnb z7.s, z23.d, #5	uqrshrnb z7.s, z23.d, #5
+sve2-widening	E73A7A45	uqrshrnb z7.s, z23.d, #6	uqrshrnb z7.s, z23.d, #6
+sve2-widening	E73A7945	uqrshrnb z7.s, z23.d, #7	uqrshrnb z7.s, z23.d, #7
+sve2-widening	E73A7845	uqrshrnb z7.s, z23.d, #8	uqrshrnb z7.s, z23.d, #8
+sve2-widening	E73A7745	uqrshrnb z7.s, z23.d, #9	uqrshrnb z7.s, z23.d, #9
+sve2-widening	E73A7645	uqrshrnb z7.s, z23.d, #10	uqrshrnb z7.s, z23.d, #10
+sve2-widening	E73A7545	uqrshrnb z7.s, z23.d, #11	uqrshrnb z7.s, z23.d, #11
+sve2-widening	E73A7445	uqrshrnb z7.s, z23.d, #12	uqrshrnb z7.s, z23.d, #12
+sve2-widening	E73A7345	uqrshrnb z7.s, z23.d, #13	uqrshrnb z7.s, z23.d, #13
+sve2-widening	E73A7245	uqrshrnb z7.s, z23.d, #14	uqrshrnb z7.s, z23.d, #14
+sve2-widening	E73A7145	uqrshrnb z7.s, z23.d, #15	uqrshrnb z7.s, z23.d, #15
+sve2-widening	E73A7045	uqrshrnb z7.s, z23.d, #16	uqrshrnb z7.s, z23.d, #16
+sve2-widening	E73A6F45	uqrshrnb z7.s, z23.d, #17	uqrshrnb z7.s, z23.d, #17
+sve2-widening	E73A6E45	uqrshrnb z7.s, z23.d, #18	uqrshrnb z7.s, z23.d, #18
+sve2-widening	E73A6D45	uqrshrnb z7.s, z23.d, #19	uqrshrnb z7.s, z23.d, #19
+sve2-widening	E73A6C45	uqrshrnb z7.s, z23.d, #20	uqrshrnb z7.s, z23.d, #20
+sve2-widening	E73A6B45	uqrshrnb z7.s, z23.d, #21	uqrshrnb z7.s, z23.d, #21
+sve2-widening	E73A6A45	uqrshrnb z7.s, z23.d, #22	uqrshrnb z7.s, z23.d, #22
+sve2-widening	E73A6945	uqrshrnb z7.s, z23.d, #23	uqrshrnb z7.s, z23.d, #23
+sve2-widening	E73A6845	uqrshrnb z7.s, z23.d, #24	uqrshrnb z7.s, z23.d, #24
+sve2-widening	E73A6745	uqrshrnb z7.s, z23.d, #25	uqrshrnb z7.s, z23.d, #25
+sve2-widening	E73A6645	uqrshrnb z7.s, z23.d, #26	uqrshrnb z7.s, z23.d, #26
+sve2-widening	E73A6545	uqrshrnb z7.s, z23.d, #27	uqrshrnb z7.s, z23.d, #27
+sve2-widening	E73A6445	uqrshrnb z7.s, z23.d, #28	uqrshrnb z7.s, z23.d, #28
+sve2-widening	E73A6345	uqrshrnb z7.s, z23.d, #29	uqrshrnb z7.s, z23.d, #29
+sve2-widening	E73A6245	uqrshrnb z7.s, z23.d, #30	uqrshrnb z7.s, z23.d, #30
+sve2-widening	E73A6145	uqrshrnb z7.s, z23.d, #31	uqrshrnb z7.s, z23.d, #31
+sve2-widening	1F386045	uqrshrnb z31.s, z0.d, #32	uqrshrnb z31.s, z0.d, #32
+sve2-widening	E03F2F45	uqrshrnt z0.b, z31.h, #1	uqrshrnt z0.b, z31.h, #1
+sve2-widening	E73E2E45	uqrshrnt z7.b, z23.h, #2	uqrshrnt z7.b, z23.h, #2
+sve2-widening	E73E2D45	uqrshrnt z7.b, z23.h, #3	uqrshrnt z7.b, z23.h, #3
+sve2-widening	E73E2C45	uqrshrnt z7.b, z23.h, #4	uqrshrnt z7.b, z23.h, #4
+sve2-widening	E73E2B45	uqrshrnt z7.b, z23.h, #5	uqrshrnt z7.b, z23.h, #5
+sve2-widening	E73E2A45	uqrshrnt z7.b, z23.h, #6	uqrshrnt z7.b, z23.h, #6
+sve2-widening	E73E2945	uqrshrnt z7.b, z23.h, #7	uqrshrnt z7.b, z23.h, #7
+sve2-widening	1F3C2845	uqrshrnt z31.b, z0.h, #8	uqrshrnt z31.b, z0.h, #8
+sve2-widening	E03F3F45	uqrshrnt z0.h, z31.s, #1	uqrshrnt z0.h, z31.s, #1
+sve2-widening	E73E3E45	uqrshrnt z7.h, z23.s, #2	uqrshrnt z7.h, z23.s, #2
+sve2-widening	E73E3D45	uqrshrnt z7.h, z23.s, #3	uqrshrnt z7.h, z23.s, #3
+sve2-widening	E73E3C45	uqrshrnt z7.h, z23.s, #4	uqrshrnt z7.h, z23.s, #4
+sve2-widening	E73E3B45	uqrshrnt z7.h, z23.s, #5	uqrshrnt z7.h, z23.s, #5
+sve2-widening	E73E3A45	uqrshrnt z7.h, z23.s, #6	uqrshrnt z7.h, z23.s, #6
+sve2-widening	E73E3945	uqrshrnt z7.h, z23.s, #7	uqrshrnt z7.h, z23.s, #7
+sve2-widening	E73E3845	uqrshrnt z7.h, z23.s, #8	uqrshrnt z7.h, z23.s, #8
+sve2-widening	E73E3745	uqrshrnt z7.h, z23.s, #9	uqrshrnt z7.h, z23.s, #9
+sve2-widening	E73E3645	uqrshrnt z7.h, z23.s, #10	uqrshrnt z7.h, z23.s, #10
+sve2-widening	E73E3545	uqrshrnt z7.h, z23.s, #11	uqrshrnt z7.h, z23.s, #11
+sve2-widening	E73E3445	uqrshrnt z7.h, z23.s, #12	uqrshrnt z7.h, z23.s, #12
+sve2-widening	E73E3345	uqrshrnt z7.h, z23.s, #13	uqrshrnt z7.h, z23.s, #13
+sve2-widening	E73E3245	uqrshrnt z7.h, z23.s, #14	uqrshrnt z7.h, z23.s, #14
+sve2-widening	E73E3145	uqrshrnt z7.h, z23.s, #15	uqrshrnt z7.h, z23.s, #15
+sve2-widening	1F3C3045	uqrshrnt z31.h, z0.s, #16	uqrshrnt z31.h, z0.s, #16
+sve2-widening	E03F7F45	uqrshrnt z0.s, z31.d, #1	uqrshrnt z0.s, z31.d, #1
+sve2-widening	E73E7E45	uqrshrnt z7.s, z23.d, #2	uqrshrnt z7.s, z23.d, #2
+sve2-widening	E73E7D45	uqrshrnt z7.s, z23.d, #3	uqrshrnt z7.s, z23.d, #3
+sve2-widening	E73E7C45	uqrshrnt z7.s, z23.d, #4	uqrshrnt z7.s, z23.d, #4
+sve2-widening	E73E7B45	uqrshrnt z7.s, z23.d, #5	uqrshrnt z7.s, z23.d, #5
+sve2-widening	E73E7A45	uqrshrnt z7.s, z23.d, #6	uqrshrnt z7.s, z23.d, #6
+sve2-widening	E73E7945	uqrshrnt z7.s, z23.d, #7	uqrshrnt z7.s, z23.d, #7
+sve2-widening	E73E7845	uqrshrnt z7.s, z23.d, #8	uqrshrnt z7.s, z23.d, #8
+sve2-widening	E73E7745	uqrshrnt z7.s, z23.d, #9	uqrshrnt z7.s, z23.d, #9
+sve2-widening	E73E7645	uqrshrnt z7.s, z23.d, #10	uqrshrnt z7.s, z23.d, #10
+sve2-widening	E73E7545	uqrshrnt z7.s, z23.d, #11	uqrshrnt z7.s, z23.d, #11
+sve2-widening	E73E7445	uqrshrnt z7.s, z23.d, #12	uqrshrnt z7.s, z23.d, #12
+sve2-widening	E73E7345	uqrshrnt z7.s, z23.d, #13	uqrshrnt z7.s, z23.d, #13
+sve2-widening	E73E7245	uqrshrnt z7.s, z23.d, #14	uqrshrnt z7.s, z23.d, #14
+sve2-widening	E73E7145	uqrshrnt z7.s, z23.d, #15	uqrshrnt z7.s, z23.d, #15
+sve2-widening	E73E7045	uqrshrnt z7.s, z23.d, #16	uqrshrnt z7.s, z23.d, #16
+sve2-widening	E73E6F45	uqrshrnt z7.s, z23.d, #17	uqrshrnt z7.s, z23.d, #17
+sve2-widening	E73E6E45	uqrshrnt z7.s, z23.d, #18	uqrshrnt z7.s, z23.d, #18
+sve2-widening	E73E6D45	uqrshrnt z7.s, z23.d, #19	uqrshrnt z7.s, z23.d, #19
+sve2-widening	E73E6C45	uqrshrnt z7.s, z23.d, #20	uqrshrnt z7.s, z23.d, #20
+sve2-widening	E73E6B45	uqrshrnt z7.s, z23.d, #21	uqrshrnt z7.s, z23.d, #21
+sve2-widening	E73E6A45	uqrshrnt z7.s, z23.d, #22	uqrshrnt z7.s, z23.d, #22
+sve2-widening	E73E6945	uqrshrnt z7.s, z23.d, #23	uqrshrnt z7.s, z23.d, #23
+sve2-widening	E73E6845	uqrshrnt z7.s, z23.d, #24	uqrshrnt z7.s, z23.d, #24
+sve2-widening	E73E6745	uqrshrnt z7.s, z23.d, #25	uqrshrnt z7.s, z23.d, #25
+sve2-widening	E73E6645	uqrshrnt z7.s, z23.d, #26	uqrshrnt z7.s, z23.d, #26
+sve2-widening	E73E6545	uqrshrnt z7.s, z23.d, #27	uqrshrnt z7.s, z23.d, #27
+sve2-widening	E73E6445	uqrshrnt z7.s, z23.d, #28	uqrshrnt z7.s, z23.d, #28
+sve2-widening	E73E6345	uqrshrnt z7.s, z23.d, #29	uqrshrnt z7.s, z23.d, #29
+sve2-widening	E73E6245	uqrshrnt z7.s, z23.d, #30	uqrshrnt z7.s, z23.d, #30
+sve2-widening	E73E6145	uqrshrnt z7.s, z23.d, #31	uqrshrnt z7.s, z23.d, #31
+sve2-widening	1F3C6045	uqrshrnt z31.s, z0.d, #32	uqrshrnt z31.s, z0.d, #32
+sve2-widening	E0F30F45	sri z0.b, z31.b, #1	sri z0.b, z31.b, #1
+sve2-widening	E7F20E45	sri z7.b, z23.b, #2	sri z7.b, z23.b, #2
+sve2-widening	E7F20D45	sri z7.b, z23.b, #3	sri z7.b, z23.b, #3
+sve2-widening	E7F20C45	sri z7.b, z23.b, #4	sri z7.b, z23.b, #4
+sve2-widening	E7F20B45	sri z7.b, z23.b, #5	sri z7.b, z23.b, #5
+sve2-widening	E7F20A45	sri z7.b, z23.b, #6	sri z7.b, z23.b, #6
+sve2-widening	E7F20945	sri z7.b, z23.b, #7	sri z7.b, z23.b, #7
+sve2-widening	1FF00845	sri z31.b, z0.b, #8	sri z31.b, z0.b, #8
+sve2-widening	E0F31F45	sri z0.h, z31.h, #1	sri z0.h, z31.h, #1
+sve2-widening	E7F21E45	sri z7.h, z23.h, #2	sri z7.h, z23.h, #2
+sve2-widening	E7F21D45	sri z7.h, z23.h, #3	sri z7.h, z23.h, #3
+sve2-widening	E7F21C45	sri z7.h, z23.h, #4	sri z7.h, z23.h, #4
+sve2-widening	E7F21B45	sri z7.h, z23.h, #5	sri z7.h, z23.h, #5
+sve2-widening	E7F21A45	sri z7.h, z23.h, #6	sri z7.h, z23.h, #6
+sve2-widening	E7F21945	sri z7.h, z23.h, #7	sri z7.h, z23.h, #7
+sve2-widening	E7F21845	sri z7.h, z23.h, #8	sri z7.h, z23.h, #8
+sve2-widening	E7F21745	sri z7.h, z23.h, #9	sri z7.h, z23.h, #9
+sve2-widening	E7F21645	sri z7.h, z23.h, #10	sri z7.h, z23.h, #10
+sve2-widening	E7F21545	sri z7.h, z23.h, #11	sri z7.h, z23.h, #11
+sve2-widening	E7F21445	sri z7.h, z23.h, #12	sri z7.h, z23.h, #12
+sve2-widening	E7F21345	sri z7.h, z23.h, #13	sri z7.h, z23.h, #13
+sve2-widening	E7F21245	sri z7.h, z23.h, #14	sri z7.h, z23.h, #14
+sve2-widening	E7F21145	sri z7.h, z23.h, #15	sri z7.h, z23.h, #15
+sve2-widening	1FF01045	sri z31.h, z0.h, #16	sri z31.h, z0.h, #16
+sve2-widening	E0F35F45	sri z0.s, z31.s, #1	sri z0.s, z31.s, #1
+sve2-widening	E7F25E45	sri z7.s, z23.s, #2	sri z7.s, z23.s, #2
+sve2-widening	E7F25D45	sri z7.s, z23.s, #3	sri z7.s, z23.s, #3
+sve2-widening	E7F25C45	sri z7.s, z23.s, #4	sri z7.s, z23.s, #4
+sve2-widening	E7F25B45	sri z7.s, z23.s, #5	sri z7.s, z23.s, #5
+sve2-widening	E7F25A45	sri z7.s, z23.s, #6	sri z7.s, z23.s, #6
+sve2-widening	E7F25945	sri z7.s, z23.s, #7	sri z7.s, z23.s, #7
+sve2-widening	E7F25845	sri z7.s, z23.s, #8	sri z7.s, z23.s, #8
+sve2-widening	E7F25745	sri z7.s, z23.s, #9	sri z7.s, z23.s, #9
+sve2-widening	E7F25645	sri z7.s, z23.s, #10	sri z7.s, z23.s, #10
+sve2-widening	E7F25545	sri z7.s, z23.s, #11	sri z7.s, z23.s, #11
+sve2-widening	E7F25445	sri z7.s, z23.s, #12	sri z7.s, z23.s, #12
+sve2-widening	E7F25345	sri z7.s, z23.s, #13	sri z7.s, z23.s, #13
+sve2-widening	E7F25245	sri z7.s, z23.s, #14	sri z7.s, z23.s, #14
+sve2-widening	E7F25145	sri z7.s, z23.s, #15	sri z7.s, z23.s, #15
+sve2-widening	E7F25045	sri z7.s, z23.s, #16	sri z7.s, z23.s, #16
+sve2-widening	E7F24F45	sri z7.s, z23.s, #17	sri z7.s, z23.s, #17
+sve2-widening	E7F24E45	sri z7.s, z23.s, #18	sri z7.s, z23.s, #18
+sve2-widening	E7F24D45	sri z7.s, z23.s, #19	sri z7.s, z23.s, #19
+sve2-widening	E7F24C45	sri z7.s, z23.s, #20	sri z7.s, z23.s, #20
+sve2-widening	E7F24B45	sri z7.s, z23.s, #21	sri z7.s, z23.s, #21
+sve2-widening	E7F24A45	sri z7.s, z23.s, #22	sri z7.s, z23.s, #22
+sve2-widening	E7F24945	sri z7.s, z23.s, #23	sri z7.s, z23.s, #23
+sve2-widening	E7F24845	sri z7.s, z23.s, #24	sri z7.s, z23.s, #24
+sve2-widening	E7F24745	sri z7.s, z23.s, #25	sri z7.s, z23.s, #25
+sve2-widening	E7F24645	sri z7.s, z23.s, #26	sri z7.s, z23.s, #26
+sve2-widening	E7F24545	sri z7.s, z23.s, #27	sri z7.s, z23.s, #27
+sve2-widening	E7F24445	sri z7.s, z23.s, #28	sri z7.s, z23.s, #28
+sve2-widening	E7F24345	sri z7.s, z23.s, #29	sri z7.s, z23.s, #29
+sve2-widening	E7F24245	sri z7.s, z23.s, #30	sri z7.s, z23.s, #30
+sve2-widening	E7F24145	sri z7.s, z23.s, #31	sri z7.s, z23.s, #31
+sve2-widening	1FF04045	sri z31.s, z0.s, #32	sri z31.s, z0.s, #32
+sve2-widening	E0F3DF45	sri z0.d, z31.d, #1	sri z0.d, z31.d, #1
+sve2-widening	E7F2DE45	sri z7.d, z23.d, #2	sri z7.d, z23.d, #2
+sve2-widening	E7F2DD45	sri z7.d, z23.d, #3	sri z7.d, z23.d, #3
+sve2-widening	E7F2DC45	sri z7.d, z23.d, #4	sri z7.d, z23.d, #4
+sve2-widening	E7F2DB45	sri z7.d, z23.d, #5	sri z7.d, z23.d, #5
+sve2-widening	E7F2DA45	sri z7.d, z23.d, #6	sri z7.d, z23.d, #6
+sve2-widening	E7F2D945	sri z7.d, z23.d, #7	sri z7.d, z23.d, #7
+sve2-widening	E7F2D845	sri z7.d, z23.d, #8	sri z7.d, z23.d, #8
+sve2-widening	E7F2D745	sri z7.d, z23.d, #9	sri z7.d, z23.d, #9
+sve2-widening	E7F2D645	sri z7.d, z23.d, #10	sri z7.d, z23.d, #10
+sve2-widening	E7F2D545	sri z7.d, z23.d, #11	sri z7.d, z23.d, #11
+sve2-widening	E7F2D445	sri z7.d, z23.d, #12	sri z7.d, z23.d, #12
+sve2-widening	E7F2D345	sri z7.d, z23.d, #13	sri z7.d, z23.d, #13
+sve2-widening	E7F2D245	sri z7.d, z23.d, #14	sri z7.d, z23.d, #14
+sve2-widening	E7F2D145	sri z7.d, z23.d, #15	sri z7.d, z23.d, #15
+sve2-widening	E7F2D045	sri z7.d, z23.d, #16	sri z7.d, z23.d, #16
+sve2-widening	E7F2CF45	sri z7.d, z23.d, #17	sri z7.d, z23.d, #17
+sve2-widening	E7F2CE45	sri z7.d, z23.d, #18	sri z7.d, z23.d, #18
+sve2-widening	E7F2CD45	sri z7.d, z23.d, #19	sri z7.d, z23.d, #19
+sve2-widening	E7F2CC45	sri z7.d, z23.d, #20	sri z7.d, z23.d, #20
+sve2-widening	E7F2CB45	sri z7.d, z23.d, #21	sri z7.d, z23.d, #21
+sve2-widening	E7F2CA45	sri z7.d, z23.d, #22	sri z7.d, z23.d, #22
+sve2-widening	E7F2C945	sri z7.d, z23.d, #23	sri z7.d, z23.d, #23
+sve2-widening	E7F2C845	sri z7.d, z23.d, #24	sri z7.d, z23.d, #24
+sve2-widening	E7F2C745	sri z7.d, z23.d, #25	sri z7.d, z23.d, #25
+sve2-widening	E7F2C645	sri z7.d, z23.d, #26	sri z7.d, z23.d, #26
+sve2-widening	E7F2C545	sri z7.d, z23.d, #27	sri z7.d, z23.d, #27
+sve2-widening	E7F2C445	sri z7.d, z23.d, #28	sri z7.d, z23.d, #28
+sve2-widening	E7F2C345	sri z7.d, z23.d, #29	sri z7.d, z23.d, #29
+sve2-widening	E7F2C245	sri z7.d, z23.d, #30	sri z7.d, z23.d, #30
+sve2-widening	E7F2C145	sri z7.d, z23.d, #31	sri z7.d, z23.d, #31
+sve2-widening	E7F2C045	sri z7.d, z23.d, #32	sri z7.d, z23.d, #32
+sve2-widening	E7F29F45	sri z7.d, z23.d, #33	sri z7.d, z23.d, #33
+sve2-widening	E7F29E45	sri z7.d, z23.d, #34	sri z7.d, z23.d, #34
+sve2-widening	E7F29D45	sri z7.d, z23.d, #35	sri z7.d, z23.d, #35
+sve2-widening	E7F29C45	sri z7.d, z23.d, #36	sri z7.d, z23.d, #36
+sve2-widening	E7F29B45	sri z7.d, z23.d, #37	sri z7.d, z23.d, #37
+sve2-widening	E7F29A45	sri z7.d, z23.d, #38	sri z7.d, z23.d, #38
+sve2-widening	E7F29945	sri z7.d, z23.d, #39	sri z7.d, z23.d, #39
+sve2-widening	E7F29845	sri z7.d, z23.d, #40	sri z7.d, z23.d, #40
+sve2-widening	E7F29745	sri z7.d, z23.d, #41	sri z7.d, z23.d, #41
+sve2-widening	E7F29645	sri z7.d, z23.d, #42	sri z7.d, z23.d, #42
+sve2-widening	E7F29545	sri z7.d, z23.d, #43	sri z7.d, z23.d, #43
+sve2-widening	E7F29445	sri z7.d, z23.d, #44	sri z7.d, z23.d, #44
+sve2-widening	E7F29345	sri z7.d, z23.d, #45	sri z7.d, z23.d, #45
+sve2-widening	E7F29245	sri z7.d, z23.d, #46	sri z7.d, z23.d, #46
+sve2-widening	E7F29145	sri z7.d, z23.d, #47	sri z7.d, z23.d, #47
+sve2-widening	E7F29045	sri z7.d, z23.d, #48	sri z7.d, z23.d, #48
+sve2-widening	E7F28F45	sri z7.d, z23.d, #49	sri z7.d, z23.d, #49
+sve2-widening	E7F28E45	sri z7.d, z23.d, #50	sri z7.d, z23.d, #50
+sve2-widening	E7F28D45	sri z7.d, z23.d, #51	sri z7.d, z23.d, #51
+sve2-widening	E7F28C45	sri z7.d, z23.d, #52	sri z7.d, z23.d, #52
+sve2-widening	E7F28B45	sri z7.d, z23.d, #53	sri z7.d, z23.d, #53
+sve2-widening	E7F28A45	sri z7.d, z23.d, #54	sri z7.d, z23.d, #54
+sve2-widening	E7F28945	sri z7.d, z23.d, #55	sri z7.d, z23.d, #55
+sve2-widening	E7F28845	sri z7.d, z23.d, #56	sri z7.d, z23.d, #56
+sve2-widening	E7F28745	sri z7.d, z23.d, #57	sri z7.d, z23.d, #57
+sve2-widening	E7F28645	sri z7.d, z23.d, #58	sri z7.d, z23.d, #58
+sve2-widening	E7F28545	sri z7.d, z23.d, #59	sri z7.d, z23.d, #59
+sve2-widening	E7F28445	sri z7.d, z23.d, #60	sri z7.d, z23.d, #60
+sve2-widening	E7F28345	sri z7.d, z23.d, #61	sri z7.d, z23.d, #61
+sve2-widening	E7F28245	sri z7.d, z23.d, #62	sri z7.d, z23.d, #62
+sve2-widening	E7F28145	sri z7.d, z23.d, #63	sri z7.d, z23.d, #63
+sve2-widening	1FF08045	sri z31.d, z0.d, #64	sri z31.d, z0.d, #64
+sve2-widening	E0F70845	sli z0.b, z31.b, #0	sli z0.b, z31.b, #0
+sve2-widening	E7F60945	sli z7.b, z23.b, #1	sli z7.b, z23.b, #1
+sve2-widening	E7F60A45	sli z7.b, z23.b, #2	sli z7.b, z23.b, #2
+sve2-widening	E7F60B45	sli z7.b, z23.b, #3	sli z7.b, z23.b, #3
+sve2-widening	E7F60C45	sli z7.b, z23.b, #4	sli z7.b, z23.b, #4
+sve2-widening	E7F60D45	sli z7.b, z23.b, #5	sli z7.b, z23.b, #5
+sve2-widening	E7F60E45	sli z7.b, z23.b, #6	sli z7.b, z23.b, #6
+sve2-widening	1FF40F45	sli z31.b, z0.b, #7	sli z31.b, z0.b, #7
+sve2-widening	E0F71045	sli z0.h, z31.h, #0	sli z0.h, z31.h, #0
+sve2-widening	E7F61145	sli z7.h, z23.h, #1	sli z7.h, z23.h, #1
+sve2-widening	E7F61245	sli z7.h, z23.h, #2	sli z7.h, z23.h, #2
+sve2-widening	E7F61345	sli z7.h, z23.h, #3	sli z7.h, z23.h, #3
+sve2-widening	E7F61445	sli z7.h, z23.h, #4	sli z7.h, z23.h, #4
+sve2-widening	E7F61545	sli z7.h, z23.h, #5	sli z7.h, z23.h, #5
+sve2-widening	E7F61645	sli z7.h, z23.h, #6	sli z7.h, z23.h, #6
+sve2-widening	E7F61745	sli z7.h, z23.h, #7	sli z7.h, z23.h, #7
+sve2-widening	E7F61845	sli z7.h, z23.h, #8	sli z7.h, z23.h, #8
+sve2-widening	E7F61945	sli z7.h, z23.h, #9	sli z7.h, z23.h, #9
+sve2-widening	E7F61A45	sli z7.h, z23.h, #10	sli z7.h, z23.h, #10
+sve2-widening	E7F61B45	sli z7.h, z23.h, #11	sli z7.h, z23.h, #11
+sve2-widening	E7F61C45	sli z7.h, z23.h, #12	sli z7.h, z23.h, #12
+sve2-widening	E7F61D45	sli z7.h, z23.h, #13	sli z7.h, z23.h, #13
+sve2-widening	E7F61E45	sli z7.h, z23.h, #14	sli z7.h, z23.h, #14
+sve2-widening	1FF41F45	sli z31.h, z0.h, #15	sli z31.h, z0.h, #15
+sve2-widening	E0F74045	sli z0.s, z31.s, #0	sli z0.s, z31.s, #0
+sve2-widening	E7F64145	sli z7.s, z23.s, #1	sli z7.s, z23.s, #1
+sve2-widening	E7F64245	sli z7.s, z23.s, #2	sli z7.s, z23.s, #2
+sve2-widening	E7F64345	sli z7.s, z23.s, #3	sli z7.s, z23.s, #3
+sve2-widening	E7F64445	sli z7.s, z23.s, #4	sli z7.s, z23.s, #4
+sve2-widening	E7F64545	sli z7.s, z23.s, #5	sli z7.s, z23.s, #5
+sve2-widening	E7F64645	sli z7.s, z23.s, #6	sli z7.s, z23.s, #6
+sve2-widening	E7F64745	sli z7.s, z23.s, #7	sli z7.s, z23.s, #7
+sve2-widening	E7F64845	sli z7.s, z23.s, #8	sli z7.s, z23.s, #8
+sve2-widening	E7F64945	sli z7.s, z23.s, #9	sli z7.s, z23.s, #9
+sve2-widening	E7F64A45	sli z7.s, z23.s, #10	sli z7.s, z23.s, #10
+sve2-widening	E7F64B45	sli z7.s, z23.s, #11	sli z7.s, z23.s, #11
+sve2-widening	E7F64C45	sli z7.s, z23.s, #12	sli z7.s, z23.s, #12
+sve2-widening	E7F64D45	sli z7.s, z23.s, #13	sli z7.s, z23.s, #13
+sve2-widening	E7F64E45	sli z7.s, z23.s, #14	sli z7.s, z23.s, #14
+sve2-widening	E7F64F45	sli z7.s, z23.s, #15	sli z7.s, z23.s, #15
+sve2-widening	E7F65045	sli z7.s, z23.s, #16	sli z7.s, z23.s, #16
+sve2-widening	E7F65145	sli z7.s, z23.s, #17	sli z7.s, z23.s, #17
+sve2-widening	E7F65245	sli z7.s, z23.s, #18	sli z7.s, z23.s, #18
+sve2-widening	E7F65345	sli z7.s, z23.s, #19	sli z7.s, z23.s, #19
+sve2-widening	E7F65445	sli z7.s, z23.s, #20	sli z7.s, z23.s, #20
+sve2-widening	E7F65545	sli z7.s, z23.s, #21	sli z7.s, z23.s, #21
+sve2-widening	E7F65645	sli z7.s, z23.s, #22	sli z7.s, z23.s, #22
+sve2-widening	E7F65745	sli z7.s, z23.s, #23	sli z7.s, z23.s, #23
+sve2-widening	E7F65845	sli z7.s, z23.s, #24	sli z7.s, z23.s, #24
+sve2-widening	E7F65945	sli z7.s, z23.s, #25	sli z7.s, z23.s, #25
+sve2-widening	E7F65A45	sli z7.s, z23.s, #26	sli z7.s, z23.s, #26
+sve2-widening	E7F65B45	sli z7.s, z23.s, #27	sli z7.s, z23.s, #27
+sve2-widening	E7F65C45	sli z7.s, z23.s, #28	sli z7.s, z23.s, #28
+sve2-widening	E7F65D45	sli z7.s, z23.s, #29	sli z7.s, z23.s, #29
+sve2-widening	E7F65E45	sli z7.s, z23.s, #30	sli z7.s, z23.s, #30
+sve2-widening	1FF45F45	sli z31.s, z0.s, #31	sli z31.s, z0.s, #31
+sve2-widening	E0F78045	sli z0.d, z31.d, #0	sli z0.d, z31.d, #0
+sve2-widening	E7F68145	sli z7.d, z23.d, #1	sli z7.d, z23.d, #1
+sve2-widening	E7F68245	sli z7.d, z23.d, #2	sli z7.d, z23.d, #2
+sve2-widening	E7F68345	sli z7.d, z23.d, #3	sli z7.d, z23.d, #3
+sve2-widening	E7F68445	sli z7.d, z23.d, #4	sli z7.d, z23.d, #4
+sve2-widening	E7F68545	sli z7.d, z23.d, #5	sli z7.d, z23.d, #5
+sve2-widening	E7F68645	sli z7.d, z23.d, #6	sli z7.d, z23.d, #6
+sve2-widening	E7F68745	sli z7.d, z23.d, #7	sli z7.d, z23.d, #7
+sve2-widening	E7F68845	sli z7.d, z23.d, #8	sli z7.d, z23.d, #8
+sve2-widening	E7F68945	sli z7.d, z23.d, #9	sli z7.d, z23.d, #9
+sve2-widening	E7F68A45	sli z7.d, z23.d, #10	sli z7.d, z23.d, #10
+sve2-widening	E7F68B45	sli z7.d, z23.d, #11	sli z7.d, z23.d, #11
+sve2-widening	E7F68C45	sli z7.d, z23.d, #12	sli z7.d, z23.d, #12
+sve2-widening	E7F68D45	sli z7.d, z23.d, #13	sli z7.d, z23.d, #13
+sve2-widening	E7F68E45	sli z7.d, z23.d, #14	sli z7.d, z23.d, #14
+sve2-widening	E7F68F45	sli z7.d, z23.d, #15	sli z7.d, z23.d, #15
+sve2-widening	E7F69045	sli z7.d, z23.d, #16	sli z7.d, z23.d, #16
+sve2-widening	E7F69145	sli z7.d, z23.d, #17	sli z7.d, z23.d, #17
+sve2-widening	E7F69245	sli z7.d, z23.d, #18	sli z7.d, z23.d, #18
+sve2-widening	E7F69345	sli z7.d, z23.d, #19	sli z7.d, z23.d, #19
+sve2-widening	E7F69445	sli z7.d, z23.d, #20	sli z7.d, z23.d, #20
+sve2-widening	E7F69545	sli z7.d, z23.d, #21	sli z7.d, z23.d, #21
+sve2-widening	E7F69645	sli z7.d, z23.d, #22	sli z7.d, z23.d, #22
+sve2-widening	E7F69745	sli z7.d, z23.d, #23	sli z7.d, z23.d, #23
+sve2-widening	E7F69845	sli z7.d, z23.d, #24	sli z7.d, z23.d, #24
+sve2-widening	E7F69945	sli z7.d, z23.d, #25	sli z7.d, z23.d, #25
+sve2-widening	E7F69A45	sli z7.d, z23.d, #26	sli z7.d, z23.d, #26
+sve2-widening	E7F69B45	sli z7.d, z23.d, #27	sli z7.d, z23.d, #27
+sve2-widening	E7F69C45	sli z7.d, z23.d, #28	sli z7.d, z23.d, #28
+sve2-widening	E7F69D45	sli z7.d, z23.d, #29	sli z7.d, z23.d, #29
+sve2-widening	E7F69E45	sli z7.d, z23.d, #30	sli z7.d, z23.d, #30
+sve2-widening	E7F69F45	sli z7.d, z23.d, #31	sli z7.d, z23.d, #31
+sve2-widening	E7F6C045	sli z7.d, z23.d, #32	sli z7.d, z23.d, #32
+sve2-widening	E7F6C145	sli z7.d, z23.d, #33	sli z7.d, z23.d, #33
+sve2-widening	E7F6C245	sli z7.d, z23.d, #34	sli z7.d, z23.d, #34
+sve2-widening	E7F6C345	sli z7.d, z23.d, #35	sli z7.d, z23.d, #35
+sve2-widening	E7F6C445	sli z7.d, z23.d, #36	sli z7.d, z23.d, #36
+sve2-widening	E7F6C545	sli z7.d, z23.d, #37	sli z7.d, z23.d, #37
+sve2-widening	E7F6C645	sli z7.d, z23.d, #38	sli z7.d, z23.d, #38
+sve2-widening	E7F6C745	sli z7.d, z23.d, #39	sli z7.d, z23.d, #39
+sve2-widening	E7F6C845	sli z7.d, z23.d, #40	sli z7.d, z23.d, #40
+sve2-widening	E7F6C945	sli z7.d, z23.d, #41	sli z7.d, z23.d, #41
+sve2-widening	E7F6CA45	sli z7.d, z23.d, #42	sli z7.d, z23.d, #42
+sve2-widening	E7F6CB45	sli z7.d, z23.d, #43	sli z7.d, z23.d, #43
+sve2-widening	E7F6CC45	sli z7.d, z23.d, #44	sli z7.d, z23.d, #44
+sve2-widening	E7F6CD45	sli z7.d, z23.d, #45	sli z7.d, z23.d, #45
+sve2-widening	E7F6CE45	sli z7.d, z23.d, #46	sli z7.d, z23.d, #46
+sve2-widening	E7F6CF45	sli z7.d, z23.d, #47	sli z7.d, z23.d, #47
+sve2-widening	E7F6D045	sli z7.d, z23.d, #48	sli z7.d, z23.d, #48
+sve2-widening	E7F6D145	sli z7.d, z23.d, #49	sli z7.d, z23.d, #49
+sve2-widening	E7F6D245	sli z7.d, z23.d, #50	sli z7.d, z23.d, #50
+sve2-widening	E7F6D345	sli z7.d, z23.d, #51	sli z7.d, z23.d, #51
+sve2-widening	E7F6D445	sli z7.d, z23.d, #52	sli z7.d, z23.d, #52
+sve2-widening	E7F6D545	sli z7.d, z23.d, #53	sli z7.d, z23.d, #53
+sve2-widening	E7F6D645	sli z7.d, z23.d, #54	sli z7.d, z23.d, #54
+sve2-widening	E7F6D745	sli z7.d, z23.d, #55	sli z7.d, z23.d, #55
+sve2-widening	E7F6D845	sli z7.d, z23.d, #56	sli z7.d, z23.d, #56
+sve2-widening	E7F6D945	sli z7.d, z23.d, #57	sli z7.d, z23.d, #57
+sve2-widening	E7F6DA45	sli z7.d, z23.d, #58	sli z7.d, z23.d, #58
+sve2-widening	E7F6DB45	sli z7.d, z23.d, #59	sli z7.d, z23.d, #59
+sve2-widening	E7F6DC45	sli z7.d, z23.d, #60	sli z7.d, z23.d, #60
+sve2-widening	E7F6DD45	sli z7.d, z23.d, #61	sli z7.d, z23.d, #61
+sve2-widening	E7F6DE45	sli z7.d, z23.d, #62	sli z7.d, z23.d, #62
+sve2-widening	1FF4DF45	sli z31.d, z0.d, #63	sli z31.d, z0.d, #63
+sve2-widening	E0E30F45	ssra z0.b, z31.b, #1	ssra z0.b, z31.b, #1
+sve2-widening	E7E20E45	ssra z7.b, z23.b, #2	ssra z7.b, z23.b, #2
+sve2-widening	E7E20D45	ssra z7.b, z23.b, #3	ssra z7.b, z23.b, #3
+sve2-widening	E7E20C45	ssra z7.b, z23.b, #4	ssra z7.b, z23.b, #4
+sve2-widening	E7E20B45	ssra z7.b, z23.b, #5	ssra z7.b, z23.b, #5
+sve2-widening	E7E20A45	ssra z7.b, z23.b, #6	ssra z7.b, z23.b, #6
+sve2-widening	E7E20945	ssra z7.b, z23.b, #7	ssra z7.b, z23.b, #7
+sve2-widening	1FE00845	ssra z31.b, z0.b, #8	ssra z31.b, z0.b, #8
+sve2-widening	E0E31F45	ssra z0.h, z31.h, #1	ssra z0.h, z31.h, #1
+sve2-widening	E7E21E45	ssra z7.h, z23.h, #2	ssra z7.h, z23.h, #2
+sve2-widening	E7E21D45	ssra z7.h, z23.h, #3	ssra z7.h, z23.h, #3
+sve2-widening	E7E21C45	ssra z7.h, z23.h, #4	ssra z7.h, z23.h, #4
+sve2-widening	E7E21B45	ssra z7.h, z23.h, #5	ssra z7.h, z23.h, #5
+sve2-widening	E7E21A45	ssra z7.h, z23.h, #6	ssra z7.h, z23.h, #6
+sve2-widening	E7E21945	ssra z7.h, z23.h, #7	ssra z7.h, z23.h, #7
+sve2-widening	E7E21845	ssra z7.h, z23.h, #8	ssra z7.h, z23.h, #8
+sve2-widening	E7E21745	ssra z7.h, z23.h, #9	ssra z7.h, z23.h, #9
+sve2-widening	E7E21645	ssra z7.h, z23.h, #10	ssra z7.h, z23.h, #10
+sve2-widening	E7E21545	ssra z7.h, z23.h, #11	ssra z7.h, z23.h, #11
+sve2-widening	E7E21445	ssra z7.h, z23.h, #12	ssra z7.h, z23.h, #12
+sve2-widening	E7E21345	ssra z7.h, z23.h, #13	ssra z7.h, z23.h, #13
+sve2-widening	E7E21245	ssra z7.h, z23.h, #14	ssra z7.h, z23.h, #14
+sve2-widening	E7E21145	ssra z7.h, z23.h, #15	ssra z7.h, z23.h, #15
+sve2-widening	1FE01045	ssra z31.h, z0.h, #16	ssra z31.h, z0.h, #16
+sve2-widening	E0E35F45	ssra z0.s, z31.s, #1	ssra z0.s, z31.s, #1
+sve2-widening	E7E25E45	ssra z7.s, z23.s, #2	ssra z7.s, z23.s, #2
+sve2-widening	E7E25D45	ssra z7.s, z23.s, #3	ssra z7.s, z23.s, #3
+sve2-widening	E7E25C45	ssra z7.s, z23.s, #4	ssra z7.s, z23.s, #4
+sve2-widening	E7E25B45	ssra z7.s, z23.s, #5	ssra z7.s, z23.s, #5
+sve2-widening	E7E25A45	ssra z7.s, z23.s, #6	ssra z7.s, z23.s, #6
+sve2-widening	E7E25945	ssra z7.s, z23.s, #7	ssra z7.s, z23.s, #7
+sve2-widening	E7E25845	ssra z7.s, z23.s, #8	ssra z7.s, z23.s, #8
+sve2-widening	E7E25745	ssra z7.s, z23.s, #9	ssra z7.s, z23.s, #9
+sve2-widening	E7E25645	ssra z7.s, z23.s, #10	ssra z7.s, z23.s, #10
+sve2-widening	E7E25545	ssra z7.s, z23.s, #11	ssra z7.s, z23.s, #11
+sve2-widening	E7E25445	ssra z7.s, z23.s, #12	ssra z7.s, z23.s, #12
+sve2-widening	E7E25345	ssra z7.s, z23.s, #13	ssra z7.s, z23.s, #13
+sve2-widening	E7E25245	ssra z7.s, z23.s, #14	ssra z7.s, z23.s, #14
+sve2-widening	E7E25145	ssra z7.s, z23.s, #15	ssra z7.s, z23.s, #15
+sve2-widening	E7E25045	ssra z7.s, z23.s, #16	ssra z7.s, z23.s, #16
+sve2-widening	E7E24F45	ssra z7.s, z23.s, #17	ssra z7.s, z23.s, #17
+sve2-widening	E7E24E45	ssra z7.s, z23.s, #18	ssra z7.s, z23.s, #18
+sve2-widening	E7E24D45	ssra z7.s, z23.s, #19	ssra z7.s, z23.s, #19
+sve2-widening	E7E24C45	ssra z7.s, z23.s, #20	ssra z7.s, z23.s, #20
+sve2-widening	E7E24B45	ssra z7.s, z23.s, #21	ssra z7.s, z23.s, #21
+sve2-widening	E7E24A45	ssra z7.s, z23.s, #22	ssra z7.s, z23.s, #22
+sve2-widening	E7E24945	ssra z7.s, z23.s, #23	ssra z7.s, z23.s, #23
+sve2-widening	E7E24845	ssra z7.s, z23.s, #24	ssra z7.s, z23.s, #24
+sve2-widening	E7E24745	ssra z7.s, z23.s, #25	ssra z7.s, z23.s, #25
+sve2-widening	E7E24645	ssra z7.s, z23.s, #26	ssra z7.s, z23.s, #26
+sve2-widening	E7E24545	ssra z7.s, z23.s, #27	ssra z7.s, z23.s, #27
+sve2-widening	E7E24445	ssra z7.s, z23.s, #28	ssra z7.s, z23.s, #28
+sve2-widening	E7E24345	ssra z7.s, z23.s, #29	ssra z7.s, z23.s, #29
+sve2-widening	E7E24245	ssra z7.s, z23.s, #30	ssra z7.s, z23.s, #30
+sve2-widening	E7E24145	ssra z7.s, z23.s, #31	ssra z7.s, z23.s, #31
+sve2-widening	1FE04045	ssra z31.s, z0.s, #32	ssra z31.s, z0.s, #32
+sve2-widening	E0E3DF45	ssra z0.d, z31.d, #1	ssra z0.d, z31.d, #1
+sve2-widening	E7E2DE45	ssra z7.d, z23.d, #2	ssra z7.d, z23.d, #2
+sve2-widening	E7E2DD45	ssra z7.d, z23.d, #3	ssra z7.d, z23.d, #3
+sve2-widening	E7E2DC45	ssra z7.d, z23.d, #4	ssra z7.d, z23.d, #4
+sve2-widening	E7E2DB45	ssra z7.d, z23.d, #5	ssra z7.d, z23.d, #5
+sve2-widening	E7E2DA45	ssra z7.d, z23.d, #6	ssra z7.d, z23.d, #6
+sve2-widening	E7E2D945	ssra z7.d, z23.d, #7	ssra z7.d, z23.d, #7
+sve2-widening	E7E2D845	ssra z7.d, z23.d, #8	ssra z7.d, z23.d, #8
+sve2-widening	E7E2D745	ssra z7.d, z23.d, #9	ssra z7.d, z23.d, #9
+sve2-widening	E7E2D645	ssra z7.d, z23.d, #10	ssra z7.d, z23.d, #10
+sve2-widening	E7E2D545	ssra z7.d, z23.d, #11	ssra z7.d, z23.d, #11
+sve2-widening	E7E2D445	ssra z7.d, z23.d, #12	ssra z7.d, z23.d, #12
+sve2-widening	E7E2D345	ssra z7.d, z23.d, #13	ssra z7.d, z23.d, #13
+sve2-widening	E7E2D245	ssra z7.d, z23.d, #14	ssra z7.d, z23.d, #14
+sve2-widening	E7E2D145	ssra z7.d, z23.d, #15	ssra z7.d, z23.d, #15
+sve2-widening	E7E2D045	ssra z7.d, z23.d, #16	ssra z7.d, z23.d, #16
+sve2-widening	E7E2CF45	ssra z7.d, z23.d, #17	ssra z7.d, z23.d, #17
+sve2-widening	E7E2CE45	ssra z7.d, z23.d, #18	ssra z7.d, z23.d, #18
+sve2-widening	E7E2CD45	ssra z7.d, z23.d, #19	ssra z7.d, z23.d, #19
+sve2-widening	E7E2CC45	ssra z7.d, z23.d, #20	ssra z7.d, z23.d, #20
+sve2-widening	E7E2CB45	ssra z7.d, z23.d, #21	ssra z7.d, z23.d, #21
+sve2-widening	E7E2CA45	ssra z7.d, z23.d, #22	ssra z7.d, z23.d, #22
+sve2-widening	E7E2C945	ssra z7.d, z23.d, #23	ssra z7.d, z23.d, #23
+sve2-widening	E7E2C845	ssra z7.d, z23.d, #24	ssra z7.d, z23.d, #24
+sve2-widening	E7E2C745	ssra z7.d, z23.d, #25	ssra z7.d, z23.d, #25
+sve2-widening	E7E2C645	ssra z7.d, z23.d, #26	ssra z7.d, z23.d, #26
+sve2-widening	E7E2C545	ssra z7.d, z23.d, #27	ssra z7.d, z23.d, #27
+sve2-widening	E7E2C445	ssra z7.d, z23.d, #28	ssra z7.d, z23.d, #28
+sve2-widening	E7E2C345	ssra z7.d, z23.d, #29	ssra z7.d, z23.d, #29
+sve2-widening	E7E2C245	ssra z7.d, z23.d, #30	ssra z7.d, z23.d, #30
+sve2-widening	E7E2C145	ssra z7.d, z23.d, #31	ssra z7.d, z23.d, #31
+sve2-widening	E7E2C045	ssra z7.d, z23.d, #32	ssra z7.d, z23.d, #32
+sve2-widening	E7E29F45	ssra z7.d, z23.d, #33	ssra z7.d, z23.d, #33
+sve2-widening	E7E29E45	ssra z7.d, z23.d, #34	ssra z7.d, z23.d, #34
+sve2-widening	E7E29D45	ssra z7.d, z23.d, #35	ssra z7.d, z23.d, #35
+sve2-widening	E7E29C45	ssra z7.d, z23.d, #36	ssra z7.d, z23.d, #36
+sve2-widening	E7E29B45	ssra z7.d, z23.d, #37	ssra z7.d, z23.d, #37
+sve2-widening	E7E29A45	ssra z7.d, z23.d, #38	ssra z7.d, z23.d, #38
+sve2-widening	E7E29945	ssra z7.d, z23.d, #39	ssra z7.d, z23.d, #39
+sve2-widening	E7E29845	ssra z7.d, z23.d, #40	ssra z7.d, z23.d, #40
+sve2-widening	E7E29745	ssra z7.d, z23.d, #41	ssra z7.d, z23.d, #41
+sve2-widening	E7E29645	ssra z7.d, z23.d, #42	ssra z7.d, z23.d, #42
+sve2-widening	E7E29545	ssra z7.d, z23.d, #43	ssra z7.d, z23.d, #43
+sve2-widening	E7E29445	ssra z7.d, z23.d, #44	ssra z7.d, z23.d, #44
+sve2-widening	E7E29345	ssra z7.d, z23.d, #45	ssra z7.d, z23.d, #45
+sve2-widening	E7E29245	ssra z7.d, z23.d, #46	ssra z7.d, z23.d, #46
+sve2-widening	E7E29145	ssra z7.d, z23.d, #47	ssra z7.d, z23.d, #47
+sve2-widening	E7E29045	ssra z7.d, z23.d, #48	ssra z7.d, z23.d, #48
+sve2-widening	E7E28F45	ssra z7.d, z23.d, #49	ssra z7.d, z23.d, #49
+sve2-widening	E7E28E45	ssra z7.d, z23.d, #50	ssra z7.d, z23.d, #50
+sve2-widening	E7E28D45	ssra z7.d, z23.d, #51	ssra z7.d, z23.d, #51
+sve2-widening	E7E28C45	ssra z7.d, z23.d, #52	ssra z7.d, z23.d, #52
+sve2-widening	E7E28B45	ssra z7.d, z23.d, #53	ssra z7.d, z23.d, #53
+sve2-widening	E7E28A45	ssra z7.d, z23.d, #54	ssra z7.d, z23.d, #54
+sve2-widening	E7E28945	ssra z7.d, z23.d, #55	ssra z7.d, z23.d, #55
+sve2-widening	E7E28845	ssra z7.d, z23.d, #56	ssra z7.d, z23.d, #56
+sve2-widening	E7E28745	ssra z7.d, z23.d, #57	ssra z7.d, z23.d, #57
+sve2-widening	E7E28645	ssra z7.d, z23.d, #58	ssra z7.d, z23.d, #58
+sve2-widening	E7E28545	ssra z7.d, z23.d, #59	ssra z7.d, z23.d, #59
+sve2-widening	E7E28445	ssra z7.d, z23.d, #60	ssra z7.d, z23.d, #60
+sve2-widening	E7E28345	ssra z7.d, z23.d, #61	ssra z7.d, z23.d, #61
+sve2-widening	E7E28245	ssra z7.d, z23.d, #62	ssra z7.d, z23.d, #62
+sve2-widening	E7E28145	ssra z7.d, z23.d, #63	ssra z7.d, z23.d, #63
+sve2-widening	1FE08045	ssra z31.d, z0.d, #64	ssra z31.d, z0.d, #64
+sve2-widening	E0E70F45	usra z0.b, z31.b, #1	usra z0.b, z31.b, #1
+sve2-widening	E7E60E45	usra z7.b, z23.b, #2	usra z7.b, z23.b, #2
+sve2-widening	E7E60D45	usra z7.b, z23.b, #3	usra z7.b, z23.b, #3
+sve2-widening	E7E60C45	usra z7.b, z23.b, #4	usra z7.b, z23.b, #4
+sve2-widening	E7E60B45	usra z7.b, z23.b, #5	usra z7.b, z23.b, #5
+sve2-widening	E7E60A45	usra z7.b, z23.b, #6	usra z7.b, z23.b, #6
+sve2-widening	E7E60945	usra z7.b, z23.b, #7	usra z7.b, z23.b, #7
+sve2-widening	1FE40845	usra z31.b, z0.b, #8	usra z31.b, z0.b, #8
+sve2-widening	E0E71F45	usra z0.h, z31.h, #1	usra z0.h, z31.h, #1
+sve2-widening	E7E61E45	usra z7.h, z23.h, #2	usra z7.h, z23.h, #2
+sve2-widening	E7E61D45	usra z7.h, z23.h, #3	usra z7.h, z23.h, #3
+sve2-widening	E7E61C45	usra z7.h, z23.h, #4	usra z7.h, z23.h, #4
+sve2-widening	E7E61B45	usra z7.h, z23.h, #5	usra z7.h, z23.h, #5
+sve2-widening	E7E61A45	usra z7.h, z23.h, #6	usra z7.h, z23.h, #6
+sve2-widening	E7E61945	usra z7.h, z23.h, #7	usra z7.h, z23.h, #7
+sve2-widening	E7E61845	usra z7.h, z23.h, #8	usra z7.h, z23.h, #8
+sve2-widening	E7E61745	usra z7.h, z23.h, #9	usra z7.h, z23.h, #9
+sve2-widening	E7E61645	usra z7.h, z23.h, #10	usra z7.h, z23.h, #10
+sve2-widening	E7E61545	usra z7.h, z23.h, #11	usra z7.h, z23.h, #11
+sve2-widening	E7E61445	usra z7.h, z23.h, #12	usra z7.h, z23.h, #12
+sve2-widening	E7E61345	usra z7.h, z23.h, #13	usra z7.h, z23.h, #13
+sve2-widening	E7E61245	usra z7.h, z23.h, #14	usra z7.h, z23.h, #14
+sve2-widening	E7E61145	usra z7.h, z23.h, #15	usra z7.h, z23.h, #15
+sve2-widening	1FE41045	usra z31.h, z0.h, #16	usra z31.h, z0.h, #16
+sve2-widening	E0E75F45	usra z0.s, z31.s, #1	usra z0.s, z31.s, #1
+sve2-widening	E7E65E45	usra z7.s, z23.s, #2	usra z7.s, z23.s, #2
+sve2-widening	E7E65D45	usra z7.s, z23.s, #3	usra z7.s, z23.s, #3
+sve2-widening	E7E65C45	usra z7.s, z23.s, #4	usra z7.s, z23.s, #4
+sve2-widening	E7E65B45	usra z7.s, z23.s, #5	usra z7.s, z23.s, #5
+sve2-widening	E7E65A45	usra z7.s, z23.s, #6	usra z7.s, z23.s, #6
+sve2-widening	E7E65945	usra z7.s, z23.s, #7	usra z7.s, z23.s, #7
+sve2-widening	E7E65845	usra z7.s, z23.s, #8	usra z7.s, z23.s, #8
+sve2-widening	E7E65745	usra z7.s, z23.s, #9	usra z7.s, z23.s, #9
+sve2-widening	E7E65645	usra z7.s, z23.s, #10	usra z7.s, z23.s, #10
+sve2-widening	E7E65545	usra z7.s, z23.s, #11	usra z7.s, z23.s, #11
+sve2-widening	E7E65445	usra z7.s, z23.s, #12	usra z7.s, z23.s, #12
+sve2-widening	E7E65345	usra z7.s, z23.s, #13	usra z7.s, z23.s, #13
+sve2-widening	E7E65245	usra z7.s, z23.s, #14	usra z7.s, z23.s, #14
+sve2-widening	E7E65145	usra z7.s, z23.s, #15	usra z7.s, z23.s, #15
+sve2-widening	E7E65045	usra z7.s, z23.s, #16	usra z7.s, z23.s, #16
+sve2-widening	E7E64F45	usra z7.s, z23.s, #17	usra z7.s, z23.s, #17
+sve2-widening	E7E64E45	usra z7.s, z23.s, #18	usra z7.s, z23.s, #18
+sve2-widening	E7E64D45	usra z7.s, z23.s, #19	usra z7.s, z23.s, #19
+sve2-widening	E7E64C45	usra z7.s, z23.s, #20	usra z7.s, z23.s, #20
+sve2-widening	E7E64B45	usra z7.s, z23.s, #21	usra z7.s, z23.s, #21
+sve2-widening	E7E64A45	usra z7.s, z23.s, #22	usra z7.s, z23.s, #22
+sve2-widening	E7E64945	usra z7.s, z23.s, #23	usra z7.s, z23.s, #23
+sve2-widening	E7E64845	usra z7.s, z23.s, #24	usra z7.s, z23.s, #24
+sve2-widening	E7E64745	usra z7.s, z23.s, #25	usra z7.s, z23.s, #25
+sve2-widening	E7E64645	usra z7.s, z23.s, #26	usra z7.s, z23.s, #26
+sve2-widening	E7E64545	usra z7.s, z23.s, #27	usra z7.s, z23.s, #27
+sve2-widening	E7E64445	usra z7.s, z23.s, #28	usra z7.s, z23.s, #28
+sve2-widening	E7E64345	usra z7.s, z23.s, #29	usra z7.s, z23.s, #29
+sve2-widening	E7E64245	usra z7.s, z23.s, #30	usra z7.s, z23.s, #30
+sve2-widening	E7E64145	usra z7.s, z23.s, #31	usra z7.s, z23.s, #31
+sve2-widening	1FE44045	usra z31.s, z0.s, #32	usra z31.s, z0.s, #32
+sve2-widening	E0E7DF45	usra z0.d, z31.d, #1	usra z0.d, z31.d, #1
+sve2-widening	E7E6DE45	usra z7.d, z23.d, #2	usra z7.d, z23.d, #2
+sve2-widening	E7E6DD45	usra z7.d, z23.d, #3	usra z7.d, z23.d, #3
+sve2-widening	E7E6DC45	usra z7.d, z23.d, #4	usra z7.d, z23.d, #4
+sve2-widening	E7E6DB45	usra z7.d, z23.d, #5	usra z7.d, z23.d, #5
+sve2-widening	E7E6DA45	usra z7.d, z23.d, #6	usra z7.d, z23.d, #6
+sve2-widening	E7E6D945	usra z7.d, z23.d, #7	usra z7.d, z23.d, #7
+sve2-widening	E7E6D845	usra z7.d, z23.d, #8	usra z7.d, z23.d, #8
+sve2-widening	E7E6D745	usra z7.d, z23.d, #9	usra z7.d, z23.d, #9
+sve2-widening	E7E6D645	usra z7.d, z23.d, #10	usra z7.d, z23.d, #10
+sve2-widening	E7E6D545	usra z7.d, z23.d, #11	usra z7.d, z23.d, #11
+sve2-widening	E7E6D445	usra z7.d, z23.d, #12	usra z7.d, z23.d, #12
+sve2-widening	E7E6D345	usra z7.d, z23.d, #13	usra z7.d, z23.d, #13
+sve2-widening	E7E6D245	usra z7.d, z23.d, #14	usra z7.d, z23.d, #14
+sve2-widening	E7E6D145	usra z7.d, z23.d, #15	usra z7.d, z23.d, #15
+sve2-widening	E7E6D045	usra z7.d, z23.d, #16	usra z7.d, z23.d, #16
+sve2-widening	E7E6CF45	usra z7.d, z23.d, #17	usra z7.d, z23.d, #17
+sve2-widening	E7E6CE45	usra z7.d, z23.d, #18	usra z7.d, z23.d, #18
+sve2-widening	E7E6CD45	usra z7.d, z23.d, #19	usra z7.d, z23.d, #19
+sve2-widening	E7E6CC45	usra z7.d, z23.d, #20	usra z7.d, z23.d, #20
+sve2-widening	E7E6CB45	usra z7.d, z23.d, #21	usra z7.d, z23.d, #21
+sve2-widening	E7E6CA45	usra z7.d, z23.d, #22	usra z7.d, z23.d, #22
+sve2-widening	E7E6C945	usra z7.d, z23.d, #23	usra z7.d, z23.d, #23
+sve2-widening	E7E6C845	usra z7.d, z23.d, #24	usra z7.d, z23.d, #24
+sve2-widening	E7E6C745	usra z7.d, z23.d, #25	usra z7.d, z23.d, #25
+sve2-widening	E7E6C645	usra z7.d, z23.d, #26	usra z7.d, z23.d, #26
+sve2-widening	E7E6C545	usra z7.d, z23.d, #27	usra z7.d, z23.d, #27
+sve2-widening	E7E6C445	usra z7.d, z23.d, #28	usra z7.d, z23.d, #28
+sve2-widening	E7E6C345	usra z7.d, z23.d, #29	usra z7.d, z23.d, #29
+sve2-widening	E7E6C245	usra z7.d, z23.d, #30	usra z7.d, z23.d, #30
+sve2-widening	E7E6C145	usra z7.d, z23.d, #31	usra z7.d, z23.d, #31
+sve2-widening	E7E6C045	usra z7.d, z23.d, #32	usra z7.d, z23.d, #32
+sve2-widening	E7E69F45	usra z7.d, z23.d, #33	usra z7.d, z23.d, #33
+sve2-widening	E7E69E45	usra z7.d, z23.d, #34	usra z7.d, z23.d, #34
+sve2-widening	E7E69D45	usra z7.d, z23.d, #35	usra z7.d, z23.d, #35
+sve2-widening	E7E69C45	usra z7.d, z23.d, #36	usra z7.d, z23.d, #36
+sve2-widening	E7E69B45	usra z7.d, z23.d, #37	usra z7.d, z23.d, #37
+sve2-widening	E7E69A45	usra z7.d, z23.d, #38	usra z7.d, z23.d, #38
+sve2-widening	E7E69945	usra z7.d, z23.d, #39	usra z7.d, z23.d, #39
+sve2-widening	E7E69845	usra z7.d, z23.d, #40	usra z7.d, z23.d, #40
+sve2-widening	E7E69745	usra z7.d, z23.d, #41	usra z7.d, z23.d, #41
+sve2-widening	E7E69645	usra z7.d, z23.d, #42	usra z7.d, z23.d, #42
+sve2-widening	E7E69545	usra z7.d, z23.d, #43	usra z7.d, z23.d, #43
+sve2-widening	E7E69445	usra z7.d, z23.d, #44	usra z7.d, z23.d, #44
+sve2-widening	E7E69345	usra z7.d, z23.d, #45	usra z7.d, z23.d, #45
+sve2-widening	E7E69245	usra z7.d, z23.d, #46	usra z7.d, z23.d, #46
+sve2-widening	E7E69145	usra z7.d, z23.d, #47	usra z7.d, z23.d, #47
+sve2-widening	E7E69045	usra z7.d, z23.d, #48	usra z7.d, z23.d, #48
+sve2-widening	E7E68F45	usra z7.d, z23.d, #49	usra z7.d, z23.d, #49
+sve2-widening	E7E68E45	usra z7.d, z23.d, #50	usra z7.d, z23.d, #50
+sve2-widening	E7E68D45	usra z7.d, z23.d, #51	usra z7.d, z23.d, #51
+sve2-widening	E7E68C45	usra z7.d, z23.d, #52	usra z7.d, z23.d, #52
+sve2-widening	E7E68B45	usra z7.d, z23.d, #53	usra z7.d, z23.d, #53
+sve2-widening	E7E68A45	usra z7.d, z23.d, #54	usra z7.d, z23.d, #54
+sve2-widening	E7E68945	usra z7.d, z23.d, #55	usra z7.d, z23.d, #55
+sve2-widening	E7E68845	usra z7.d, z23.d, #56	usra z7.d, z23.d, #56
+sve2-widening	E7E68745	usra z7.d, z23.d, #57	usra z7.d, z23.d, #57
+sve2-widening	E7E68645	usra z7.d, z23.d, #58	usra z7.d, z23.d, #58
+sve2-widening	E7E68545	usra z7.d, z23.d, #59	usra z7.d, z23.d, #59
+sve2-widening	E7E68445	usra z7.d, z23.d, #60	usra z7.d, z23.d, #60
+sve2-widening	E7E68345	usra z7.d, z23.d, #61	usra z7.d, z23.d, #61
+sve2-widening	E7E68245	usra z7.d, z23.d, #62	usra z7.d, z23.d, #62
+sve2-widening	E7E68145	usra z7.d, z23.d, #63	usra z7.d, z23.d, #63
+sve2-widening	1FE48045	usra z31.d, z0.d, #64	usra z31.d, z0.d, #64
+sve2-widening	E0EB0F45	srsra z0.b, z31.b, #1	srsra z0.b, z31.b, #1
+sve2-widening	E7EA0E45	srsra z7.b, z23.b, #2	srsra z7.b, z23.b, #2
+sve2-widening	E7EA0D45	srsra z7.b, z23.b, #3	srsra z7.b, z23.b, #3
+sve2-widening	E7EA0C45	srsra z7.b, z23.b, #4	srsra z7.b, z23.b, #4
+sve2-widening	E7EA0B45	srsra z7.b, z23.b, #5	srsra z7.b, z23.b, #5
+sve2-widening	E7EA0A45	srsra z7.b, z23.b, #6	srsra z7.b, z23.b, #6
+sve2-widening	E7EA0945	srsra z7.b, z23.b, #7	srsra z7.b, z23.b, #7
+sve2-widening	1FE80845	srsra z31.b, z0.b, #8	srsra z31.b, z0.b, #8
+sve2-widening	E0EB1F45	srsra z0.h, z31.h, #1	srsra z0.h, z31.h, #1
+sve2-widening	E7EA1E45	srsra z7.h, z23.h, #2	srsra z7.h, z23.h, #2
+sve2-widening	E7EA1D45	srsra z7.h, z23.h, #3	srsra z7.h, z23.h, #3
+sve2-widening	E7EA1C45	srsra z7.h, z23.h, #4	srsra z7.h, z23.h, #4
+sve2-widening	E7EA1B45	srsra z7.h, z23.h, #5	srsra z7.h, z23.h, #5
+sve2-widening	E7EA1A45	srsra z7.h, z23.h, #6	srsra z7.h, z23.h, #6
+sve2-widening	E7EA1945	srsra z7.h, z23.h, #7	srsra z7.h, z23.h, #7
+sve2-widening	E7EA1845	srsra z7.h, z23.h, #8	srsra z7.h, z23.h, #8
+sve2-widening	E7EA1745	srsra z7.h, z23.h, #9	srsra z7.h, z23.h, #9
+sve2-widening	E7EA1645	srsra z7.h, z23.h, #10	srsra z7.h, z23.h, #10
+sve2-widening	E7EA1545	srsra z7.h, z23.h, #11	srsra z7.h, z23.h, #11
+sve2-widening	E7EA1445	srsra z7.h, z23.h, #12	srsra z7.h, z23.h, #12
+sve2-widening	E7EA1345	srsra z7.h, z23.h, #13	srsra z7.h, z23.h, #13
+sve2-widening	E7EA1245	srsra z7.h, z23.h, #14	srsra z7.h, z23.h, #14
+sve2-widening	E7EA1145	srsra z7.h, z23.h, #15	srsra z7.h, z23.h, #15
+sve2-widening	1FE81045	srsra z31.h, z0.h, #16	srsra z31.h, z0.h, #16
+sve2-widening	E0EB5F45	srsra z0.s, z31.s, #1	srsra z0.s, z31.s, #1
+sve2-widening	E7EA5E45	srsra z7.s, z23.s, #2	srsra z7.s, z23.s, #2
+sve2-widening	E7EA5D45	srsra z7.s, z23.s, #3	srsra z7.s, z23.s, #3
+sve2-widening	E7EA5C45	srsra z7.s, z23.s, #4	srsra z7.s, z23.s, #4
+sve2-widening	E7EA5B45	srsra z7.s, z23.s, #5	srsra z7.s, z23.s, #5
+sve2-widening	E7EA5A45	srsra z7.s, z23.s, #6	srsra z7.s, z23.s, #6
+sve2-widening	E7EA5945	srsra z7.s, z23.s, #7	srsra z7.s, z23.s, #7
+sve2-widening	E7EA5845	srsra z7.s, z23.s, #8	srsra z7.s, z23.s, #8
+sve2-widening	E7EA5745	srsra z7.s, z23.s, #9	srsra z7.s, z23.s, #9
+sve2-widening	E7EA5645	srsra z7.s, z23.s, #10	srsra z7.s, z23.s, #10
+sve2-widening	E7EA5545	srsra z7.s, z23.s, #11	srsra z7.s, z23.s, #11
+sve2-widening	E7EA5445	srsra z7.s, z23.s, #12	srsra z7.s, z23.s, #12
+sve2-widening	E7EA5345	srsra z7.s, z23.s, #13	srsra z7.s, z23.s, #13
+sve2-widening	E7EA5245	srsra z7.s, z23.s, #14	srsra z7.s, z23.s, #14
+sve2-widening	E7EA5145	srsra z7.s, z23.s, #15	srsra z7.s, z23.s, #15
+sve2-widening	E7EA5045	srsra z7.s, z23.s, #16	srsra z7.s, z23.s, #16
+sve2-widening	E7EA4F45	srsra z7.s, z23.s, #17	srsra z7.s, z23.s, #17
+sve2-widening	E7EA4E45	srsra z7.s, z23.s, #18	srsra z7.s, z23.s, #18
+sve2-widening	E7EA4D45	srsra z7.s, z23.s, #19	srsra z7.s, z23.s, #19
+sve2-widening	E7EA4C45	srsra z7.s, z23.s, #20	srsra z7.s, z23.s, #20
+sve2-widening	E7EA4B45	srsra z7.s, z23.s, #21	srsra z7.s, z23.s, #21
+sve2-widening	E7EA4A45	srsra z7.s, z23.s, #22	srsra z7.s, z23.s, #22
+sve2-widening	E7EA4945	srsra z7.s, z23.s, #23	srsra z7.s, z23.s, #23
+sve2-widening	E7EA4845	srsra z7.s, z23.s, #24	srsra z7.s, z23.s, #24
+sve2-widening	E7EA4745	srsra z7.s, z23.s, #25	srsra z7.s, z23.s, #25
+sve2-widening	E7EA4645	srsra z7.s, z23.s, #26	srsra z7.s, z23.s, #26
+sve2-widening	E7EA4545	srsra z7.s, z23.s, #27	srsra z7.s, z23.s, #27
+sve2-widening	E7EA4445	srsra z7.s, z23.s, #28	srsra z7.s, z23.s, #28
+sve2-widening	E7EA4345	srsra z7.s, z23.s, #29	srsra z7.s, z23.s, #29
+sve2-widening	E7EA4245	srsra z7.s, z23.s, #30	srsra z7.s, z23.s, #30
+sve2-widening	E7EA4145	srsra z7.s, z23.s, #31	srsra z7.s, z23.s, #31
+sve2-widening	1FE84045	srsra z31.s, z0.s, #32	srsra z31.s, z0.s, #32
+sve2-widening	E0EBDF45	srsra z0.d, z31.d, #1	srsra z0.d, z31.d, #1
+sve2-widening	E7EADE45	srsra z7.d, z23.d, #2	srsra z7.d, z23.d, #2
+sve2-widening	E7EADD45	srsra z7.d, z23.d, #3	srsra z7.d, z23.d, #3
+sve2-widening	E7EADC45	srsra z7.d, z23.d, #4	srsra z7.d, z23.d, #4
+sve2-widening	E7EADB45	srsra z7.d, z23.d, #5	srsra z7.d, z23.d, #5
+sve2-widening	E7EADA45	srsra z7.d, z23.d, #6	srsra z7.d, z23.d, #6
+sve2-widening	E7EAD945	srsra z7.d, z23.d, #7	srsra z7.d, z23.d, #7
+sve2-widening	E7EAD845	srsra z7.d, z23.d, #8	srsra z7.d, z23.d, #8
+sve2-widening	E7EAD745	srsra z7.d, z23.d, #9	srsra z7.d, z23.d, #9
+sve2-widening	E7EAD645	srsra z7.d, z23.d, #10	srsra z7.d, z23.d, #10
+sve2-widening	E7EAD545	srsra z7.d, z23.d, #11	srsra z7.d, z23.d, #11
+sve2-widening	E7EAD445	srsra z7.d, z23.d, #12	srsra z7.d, z23.d, #12
+sve2-widening	E7EAD345	srsra z7.d, z23.d, #13	srsra z7.d, z23.d, #13
+sve2-widening	E7EAD245	srsra z7.d, z23.d, #14	srsra z7.d, z23.d, #14
+sve2-widening	E7EAD145	srsra z7.d, z23.d, #15	srsra z7.d, z23.d, #15
+sve2-widening	E7EAD045	srsra z7.d, z23.d, #16	srsra z7.d, z23.d, #16
+sve2-widening	E7EACF45	srsra z7.d, z23.d, #17	srsra z7.d, z23.d, #17
+sve2-widening	E7EACE45	srsra z7.d, z23.d, #18	srsra z7.d, z23.d, #18
+sve2-widening	E7EACD45	srsra z7.d, z23.d, #19	srsra z7.d, z23.d, #19
+sve2-widening	E7EACC45	srsra z7.d, z23.d, #20	srsra z7.d, z23.d, #20
+sve2-widening	E7EACB45	srsra z7.d, z23.d, #21	srsra z7.d, z23.d, #21
+sve2-widening	E7EACA45	srsra z7.d, z23.d, #22	srsra z7.d, z23.d, #22
+sve2-widening	E7EAC945	srsra z7.d, z23.d, #23	srsra z7.d, z23.d, #23
+sve2-widening	E7EAC845	srsra z7.d, z23.d, #24	srsra z7.d, z23.d, #24
+sve2-widening	E7EAC745	srsra z7.d, z23.d, #25	srsra z7.d, z23.d, #25
+sve2-widening	E7EAC645	srsra z7.d, z23.d, #26	srsra z7.d, z23.d, #26
+sve2-widening	E7EAC545	srsra z7.d, z23.d, #27	srsra z7.d, z23.d, #27
+sve2-widening	E7EAC445	srsra z7.d, z23.d, #28	srsra z7.d, z23.d, #28
+sve2-widening	E7EAC345	srsra z7.d, z23.d, #29	srsra z7.d, z23.d, #29
+sve2-widening	E7EAC245	srsra z7.d, z23.d, #30	srsra z7.d, z23.d, #30
+sve2-widening	E7EAC145	srsra z7.d, z23.d, #31	srsra z7.d, z23.d, #31
+sve2-widening	E7EAC045	srsra z7.d, z23.d, #32	srsra z7.d, z23.d, #32
+sve2-widening	E7EA9F45	srsra z7.d, z23.d, #33	srsra z7.d, z23.d, #33
+sve2-widening	E7EA9E45	srsra z7.d, z23.d, #34	srsra z7.d, z23.d, #34
+sve2-widening	E7EA9D45	srsra z7.d, z23.d, #35	srsra z7.d, z23.d, #35
+sve2-widening	E7EA9C45	srsra z7.d, z23.d, #36	srsra z7.d, z23.d, #36
+sve2-widening	E7EA9B45	srsra z7.d, z23.d, #37	srsra z7.d, z23.d, #37
+sve2-widening	E7EA9A45	srsra z7.d, z23.d, #38	srsra z7.d, z23.d, #38
+sve2-widening	E7EA9945	srsra z7.d, z23.d, #39	srsra z7.d, z23.d, #39
+sve2-widening	E7EA9845	srsra z7.d, z23.d, #40	srsra z7.d, z23.d, #40
+sve2-widening	E7EA9745	srsra z7.d, z23.d, #41	srsra z7.d, z23.d, #41
+sve2-widening	E7EA9645	srsra z7.d, z23.d, #42	srsra z7.d, z23.d, #42
+sve2-widening	E7EA9545	srsra z7.d, z23.d, #43	srsra z7.d, z23.d, #43
+sve2-widening	E7EA9445	srsra z7.d, z23.d, #44	srsra z7.d, z23.d, #44
+sve2-widening	E7EA9345	srsra z7.d, z23.d, #45	srsra z7.d, z23.d, #45
+sve2-widening	E7EA9245	srsra z7.d, z23.d, #46	srsra z7.d, z23.d, #46
+sve2-widening	E7EA9145	srsra z7.d, z23.d, #47	srsra z7.d, z23.d, #47
+sve2-widening	E7EA9045	srsra z7.d, z23.d, #48	srsra z7.d, z23.d, #48
+sve2-widening	E7EA8F45	srsra z7.d, z23.d, #49	srsra z7.d, z23.d, #49
+sve2-widening	E7EA8E45	srsra z7.d, z23.d, #50	srsra z7.d, z23.d, #50
+sve2-widening	E7EA8D45	srsra z7.d, z23.d, #51	srsra z7.d, z23.d, #51
+sve2-widening	E7EA8C45	srsra z7.d, z23.d, #52	srsra z7.d, z23.d, #52
+sve2-widening	E7EA8B45	srsra z7.d, z23.d, #53	srsra z7.d, z23.d, #53
+sve2-widening	E7EA8A45	srsra z7.d, z23.d, #54	srsra z7.d, z23.d, #54
+sve2-widening	E7EA8945	srsra z7.d, z23.d, #55	srsra z7.d, z23.d, #55
+sve2-widening	E7EA8845	srsra z7.d, z23.d, #56	srsra z7.d, z23.d, #56
+sve2-widening	E7EA8745	srsra z7.d, z23.d, #57	srsra z7.d, z23.d, #57
+sve2-widening	E7EA8645	srsra z7.d, z23.d, #58	srsra z7.d, z23.d, #58
+sve2-widening	E7EA8545	srsra z7.d, z23.d, #59	srsra z7.d, z23.d, #59
+sve2-widening	E7EA8445	srsra z7.d, z23.d, #60	srsra z7.d, z23.d, #60
+sve2-widening	E7EA8345	srsra z7.d, z23.d, #61	srsra z7.d, z23.d, #61
+sve2-widening	E7EA8245	srsra z7.d, z23.d, #62	srsra z7.d, z23.d, #62
+sve2-widening	E7EA8145	srsra z7.d, z23.d, #63	srsra z7.d, z23.d, #63
+sve2-widening	1FE88045	srsra z31.d, z0.d, #64	srsra z31.d, z0.d, #64
+sve2-widening	E0EF0F45	ursra z0.b, z31.b, #1	ursra z0.b, z31.b, #1
+sve2-widening	E7EE0E45	ursra z7.b, z23.b, #2	ursra z7.b, z23.b, #2
+sve2-widening	E7EE0D45	ursra z7.b, z23.b, #3	ursra z7.b, z23.b, #3
+sve2-widening	E7EE0C45	ursra z7.b, z23.b, #4	ursra z7.b, z23.b, #4
+sve2-widening	E7EE0B45	ursra z7.b, z23.b, #5	ursra z7.b, z23.b, #5
+sve2-widening	E7EE0A45	ursra z7.b, z23.b, #6	ursra z7.b, z23.b, #6
+sve2-widening	E7EE0945	ursra z7.b, z23.b, #7	ursra z7.b, z23.b, #7
+sve2-widening	1FEC0845	ursra z31.b, z0.b, #8	ursra z31.b, z0.b, #8
+sve2-widening	E0EF1F45	ursra z0.h, z31.h, #1	ursra z0.h, z31.h, #1
+sve2-widening	E7EE1E45	ursra z7.h, z23.h, #2	ursra z7.h, z23.h, #2
+sve2-widening	E7EE1D45	ursra z7.h, z23.h, #3	ursra z7.h, z23.h, #3
+sve2-widening	E7EE1C45	ursra z7.h, z23.h, #4	ursra z7.h, z23.h, #4
+sve2-widening	E7EE1B45	ursra z7.h, z23.h, #5	ursra z7.h, z23.h, #5
+sve2-widening	E7EE1A45	ursra z7.h, z23.h, #6	ursra z7.h, z23.h, #6
+sve2-widening	E7EE1945	ursra z7.h, z23.h, #7	ursra z7.h, z23.h, #7
+sve2-widening	E7EE1845	ursra z7.h, z23.h, #8	ursra z7.h, z23.h, #8
+sve2-widening	E7EE1745	ursra z7.h, z23.h, #9	ursra z7.h, z23.h, #9
+sve2-widening	E7EE1645	ursra z7.h, z23.h, #10	ursra z7.h, z23.h, #10
+sve2-widening	E7EE1545	ursra z7.h, z23.h, #11	ursra z7.h, z23.h, #11
+sve2-widening	E7EE1445	ursra z7.h, z23.h, #12	ursra z7.h, z23.h, #12
+sve2-widening	E7EE1345	ursra z7.h, z23.h, #13	ursra z7.h, z23.h, #13
+sve2-widening	E7EE1245	ursra z7.h, z23.h, #14	ursra z7.h, z23.h, #14
+sve2-widening	E7EE1145	ursra z7.h, z23.h, #15	ursra z7.h, z23.h, #15
+sve2-widening	1FEC1045	ursra z31.h, z0.h, #16	ursra z31.h, z0.h, #16
+sve2-widening	E0EF5F45	ursra z0.s, z31.s, #1	ursra z0.s, z31.s, #1
+sve2-widening	E7EE5E45	ursra z7.s, z23.s, #2	ursra z7.s, z23.s, #2
+sve2-widening	E7EE5D45	ursra z7.s, z23.s, #3	ursra z7.s, z23.s, #3
+sve2-widening	E7EE5C45	ursra z7.s, z23.s, #4	ursra z7.s, z23.s, #4
+sve2-widening	E7EE5B45	ursra z7.s, z23.s, #5	ursra z7.s, z23.s, #5
+sve2-widening	E7EE5A45	ursra z7.s, z23.s, #6	ursra z7.s, z23.s, #6
+sve2-widening	E7EE5945	ursra z7.s, z23.s, #7	ursra z7.s, z23.s, #7
+sve2-widening	E7EE5845	ursra z7.s, z23.s, #8	ursra z7.s, z23.s, #8
+sve2-widening	E7EE5745	ursra z7.s, z23.s, #9	ursra z7.s, z23.s, #9
+sve2-widening	E7EE5645	ursra z7.s, z23.s, #10	ursra z7.s, z23.s, #10
+sve2-widening	E7EE5545	ursra z7.s, z23.s, #11	ursra z7.s, z23.s, #11
+sve2-widening	E7EE5445	ursra z7.s, z23.s, #12	ursra z7.s, z23.s, #12
+sve2-widening	E7EE5345	ursra z7.s, z23.s, #13	ursra z7.s, z23.s, #13
+sve2-widening	E7EE5245	ursra z7.s, z23.s, #14	ursra z7.s, z23.s, #14
+sve2-widening	E7EE5145	ursra z7.s, z23.s, #15	ursra z7.s, z23.s, #15
+sve2-widening	E7EE5045	ursra z7.s, z23.s, #16	ursra z7.s, z23.s, #16
+sve2-widening	E7EE4F45	ursra z7.s, z23.s, #17	ursra z7.s, z23.s, #17
+sve2-widening	E7EE4E45	ursra z7.s, z23.s, #18	ursra z7.s, z23.s, #18
+sve2-widening	E7EE4D45	ursra z7.s, z23.s, #19	ursra z7.s, z23.s, #19
+sve2-widening	E7EE4C45	ursra z7.s, z23.s, #20	ursra z7.s, z23.s, #20
+sve2-widening	E7EE4B45	ursra z7.s, z23.s, #21	ursra z7.s, z23.s, #21
+sve2-widening	E7EE4A45	ursra z7.s, z23.s, #22	ursra z7.s, z23.s, #22
+sve2-widening	E7EE4945	ursra z7.s, z23.s, #23	ursra z7.s, z23.s, #23
+sve2-widening	E7EE4845	ursra z7.s, z23.s, #24	ursra z7.s, z23.s, #24
+sve2-widening	E7EE4745	ursra z7.s, z23.s, #25	ursra z7.s, z23.s, #25
+sve2-widening	E7EE4645	ursra z7.s, z23.s, #26	ursra z7.s, z23.s, #26
+sve2-widening	E7EE4545	ursra z7.s, z23.s, #27	ursra z7.s, z23.s, #27
+sve2-widening	E7EE4445	ursra z7.s, z23.s, #28	ursra z7.s, z23.s, #28
+sve2-widening	E7EE4345	ursra z7.s, z23.s, #29	ursra z7.s, z23.s, #29
+sve2-widening	E7EE4245	ursra z7.s, z23.s, #30	ursra z7.s, z23.s, #30
+sve2-widening	E7EE4145	ursra z7.s, z23.s, #31	ursra z7.s, z23.s, #31
+sve2-widening	1FEC4045	ursra z31.s, z0.s, #32	ursra z31.s, z0.s, #32
+sve2-widening	E0EFDF45	ursra z0.d, z31.d, #1	ursra z0.d, z31.d, #1
+sve2-widening	E7EEDE45	ursra z7.d, z23.d, #2	ursra z7.d, z23.d, #2
+sve2-widening	E7EEDD45	ursra z7.d, z23.d, #3	ursra z7.d, z23.d, #3
+sve2-widening	E7EEDC45	ursra z7.d, z23.d, #4	ursra z7.d, z23.d, #4
+sve2-widening	E7EEDB45	ursra z7.d, z23.d, #5	ursra z7.d, z23.d, #5
+sve2-widening	E7EEDA45	ursra z7.d, z23.d, #6	ursra z7.d, z23.d, #6
+sve2-widening	E7EED945	ursra z7.d, z23.d, #7	ursra z7.d, z23.d, #7
+sve2-widening	E7EED845	ursra z7.d, z23.d, #8	ursra z7.d, z23.d, #8
+sve2-widening	E7EED745	ursra z7.d, z23.d, #9	ursra z7.d, z23.d, #9
+sve2-widening	E7EED645	ursra z7.d, z23.d, #10	ursra z7.d, z23.d, #10
+sve2-widening	E7EED545	ursra z7.d, z23.d, #11	ursra z7.d, z23.d, #11
+sve2-widening	E7EED445	ursra z7.d, z23.d, #12	ursra z7.d, z23.d, #12
+sve2-widening	E7EED345	ursra z7.d, z23.d, #13	ursra z7.d, z23.d, #13
+sve2-widening	E7EED245	ursra z7.d, z23.d, #14	ursra z7.d, z23.d, #14
+sve2-widening	E7EED145	ursra z7.d, z23.d, #15	ursra z7.d, z23.d, #15
+sve2-widening	E7EED045	ursra z7.d, z23.d, #16	ursra z7.d, z23.d, #16
+sve2-widening	E7EECF45	ursra z7.d, z23.d, #17	ursra z7.d, z23.d, #17
+sve2-widening	E7EECE45	ursra z7.d, z23.d, #18	ursra z7.d, z23.d, #18
+sve2-widening	E7EECD45	ursra z7.d, z23.d, #19	ursra z7.d, z23.d, #19
+sve2-widening	E7EECC45	ursra z7.d, z23.d, #20	ursra z7.d, z23.d, #20
+sve2-widening	E7EECB45	ursra z7.d, z23.d, #21	ursra z7.d, z23.d, #21
+sve2-widening	E7EECA45	ursra z7.d, z23.d, #22	ursra z7.d, z23.d, #22
+sve2-widening	E7EEC945	ursra z7.d, z23.d, #23	ursra z7.d, z23.d, #23
+sve2-widening	E7EEC845	ursra z7.d, z23.d, #24	ursra z7.d, z23.d, #24
+sve2-widening	E7EEC745	ursra z7.d, z23.d, #25	ursra z7.d, z23.d, #25
+sve2-widening	E7EEC645	ursra z7.d, z23.d, #26	ursra z7.d, z23.d, #26
+sve2-widening	E7EEC545	ursra z7.d, z23.d, #27	ursra z7.d, z23.d, #27
+sve2-widening	E7EEC445	ursra z7.d, z23.d, #28	ursra z7.d, z23.d, #28
+sve2-widening	E7EEC345	ursra z7.d, z23.d, #29	ursra z7.d, z23.d, #29
+sve2-widening	E7EEC245	ursra z7.d, z23.d, #30	ursra z7.d, z23.d, #30
+sve2-widening	E7EEC145	ursra z7.d, z23.d, #31	ursra z7.d, z23.d, #31
+sve2-widening	E7EEC045	ursra z7.d, z23.d, #32	ursra z7.d, z23.d, #32
+sve2-widening	E7EE9F45	ursra z7.d, z23.d, #33	ursra z7.d, z23.d, #33
+sve2-widening	E7EE9E45	ursra z7.d, z23.d, #34	ursra z7.d, z23.d, #34
+sve2-widening	E7EE9D45	ursra z7.d, z23.d, #35	ursra z7.d, z23.d, #35
+sve2-widening	E7EE9C45	ursra z7.d, z23.d, #36	ursra z7.d, z23.d, #36
+sve2-widening	E7EE9B45	ursra z7.d, z23.d, #37	ursra z7.d, z23.d, #37
+sve2-widening	E7EE9A45	ursra z7.d, z23.d, #38	ursra z7.d, z23.d, #38
+sve2-widening	E7EE9945	ursra z7.d, z23.d, #39	ursra z7.d, z23.d, #39
+sve2-widening	E7EE9845	ursra z7.d, z23.d, #40	ursra z7.d, z23.d, #40
+sve2-widening	E7EE9745	ursra z7.d, z23.d, #41	ursra z7.d, z23.d, #41
+sve2-widening	E7EE9645	ursra z7.d, z23.d, #42	ursra z7.d, z23.d, #42
+sve2-widening	E7EE9545	ursra z7.d, z23.d, #43	ursra z7.d, z23.d, #43
+sve2-widening	E7EE9445	ursra z7.d, z23.d, #44	ursra z7.d, z23.d, #44
+sve2-widening	E7EE9345	ursra z7.d, z23.d, #45	ursra z7.d, z23.d, #45
+sve2-widening	E7EE9245	ursra z7.d, z23.d, #46	ursra z7.d, z23.d, #46
+sve2-widening	E7EE9145	ursra z7.d, z23.d, #47	ursra z7.d, z23.d, #47
+sve2-widening	E7EE9045	ursra z7.d, z23.d, #48	ursra z7.d, z23.d, #48
+sve2-widening	E7EE8F45	ursra z7.d, z23.d, #49	ursra z7.d, z23.d, #49
+sve2-widening	E7EE8E45	ursra z7.d, z23.d, #50	ursra z7.d, z23.d, #50
+sve2-widening	E7EE8D45	ursra z7.d, z23.d, #51	ursra z7.d, z23.d, #51
+sve2-widening	E7EE8C45	ursra z7.d, z23.d, #52	ursra z7.d, z23.d, #52
+sve2-widening	E7EE8B45	ursra z7.d, z23.d, #53	ursra z7.d, z23.d, #53
+sve2-widening	E7EE8A45	ursra z7.d, z23.d, #54	ursra z7.d, z23.d, #54
+sve2-widening	E7EE8945	ursra z7.d, z23.d, #55	ursra z7.d, z23.d, #55
+sve2-widening	E7EE8845	ursra z7.d, z23.d, #56	ursra z7.d, z23.d, #56
+sve2-widening	E7EE8745	ursra z7.d, z23.d, #57	ursra z7.d, z23.d, #57
+sve2-widening	E7EE8645	ursra z7.d, z23.d, #58	ursra z7.d, z23.d, #58
+sve2-widening	E7EE8545	ursra z7.d, z23.d, #59	ursra z7.d, z23.d, #59
+sve2-widening	E7EE8445	ursra z7.d, z23.d, #60	ursra z7.d, z23.d, #60
+sve2-widening	E7EE8345	ursra z7.d, z23.d, #61	ursra z7.d, z23.d, #61
+sve2-widening	E7EE8245	ursra z7.d, z23.d, #62	ursra z7.d, z23.d, #62
+sve2-widening	E7EE8145	ursra z7.d, z23.d, #63	ursra z7.d, z23.d, #63
+sve2-widening	1FEC8045	ursra z31.d, z0.d, #64	ursra z31.d, z0.d, #64
+sve2-widening	47000F45	saddlb with size zero	-
+sve2-widening	47040F45	saddlt with size zero	-
+sve2-widening	47080F45	uaddlb with size zero	-
+sve2-widening	470C0F45	uaddlt with size zero	-
+sve2-widening	47100F45	ssublb with size zero	-
+sve2-widening	47140F45	ssublt with size zero	-
+sve2-widening	47180F45	usublb with size zero	-
+sve2-widening	471C0F45	usublt with size zero	-
+sve2-widening	47300F45	sabdlb with size zero	-
+sve2-widening	47340F45	sabdlt with size zero	-
+sve2-widening	47380F45	uabdlb with size zero	-
+sve2-widening	473C0F45	uabdlt with size zero	-
+sve2-widening	47700F45	smullb with size zero	-
+sve2-widening	47740F45	smullt with size zero	-
+sve2-widening	47780F45	umullb with size zero	-
+sve2-widening	477C0F45	umullt with size zero	-
+sve2-widening	47600F45	sqdmullb with size zero	-
+sve2-widening	47640F45	sqdmullt with size zero	-
+sve2-widening	47400F44	smlalb with size zero	-
+sve2-widening	47440F44	smlalt with size zero	-
+sve2-widening	47480F44	umlalb with size zero	-
+sve2-widening	474C0F44	umlalt with size zero	-
+sve2-widening	47500F44	smlslb with size zero	-
+sve2-widening	47540F44	smlslt with size zero	-
+sve2-widening	47580F44	umlslb with size zero	-
+sve2-widening	475C0F44	umlslt with size zero	-
+sve2-widening	47600F44	sqdmlalb with size zero	-
+sve2-widening	47640F44	sqdmlalt with size zero	-
+sve2-widening	47680F44	sqdmlslb with size zero	-
+sve2-widening	476C0F44	sqdmlslt with size zero	-
+sve2-widening	47080F44	sqdmlalbt with size zero	-
+sve2-widening	470C0F44	sqdmlslbt with size zero	-
+sve2-widening	47800F45	saddlbt with size zero	-
+sve2-widening	47880F45	ssublbt with size zero	-
+sve2-widening	478C0F45	ssubltb with size zero	-
+sve2-widening	47C00F45	sabalb with size zero	-
+sve2-widening	47C40F45	sabalt with size zero	-
+sve2-widening	47C80F45	uabalb with size zero	-
+sve2-widening	47CC0F45	uabalt with size zero	-
+sve2-widening	47400F45	saddwb with size zero	-
+sve2-widening	47440F45	saddwt with size zero	-
+sve2-widening	47480F45	uaddwb with size zero	-
+sve2-widening	474C0F45	uaddwt with size zero	-
+sve2-widening	47500F45	ssubwb with size zero	-
+sve2-widening	47540F45	ssubwt with size zero	-
+sve2-widening	47580F45	usubwb with size zero	-
+sve2-widening	475C0F45	usubwt with size zero	-
+sve2-widening	47602F45	addhnb with size zero	-
+sve2-widening	47642F45	addhnt with size zero	-
+sve2-widening	47682F45	raddhnb with size zero	-
+sve2-widening	476C2F45	raddhnt with size zero	-
+sve2-widening	47702F45	subhnb with size zero	-
+sve2-widening	47742F45	subhnt with size zero	-
+sve2-widening	47782F45	rsubhnb with size zero	-
+sve2-widening	477C2F45	rsubhnt with size zero	-
+sve2-widening	E0A30045	sshllb with unallocated immediate size 0	-
+sve2-widening	E0A30145	sshllb with unallocated immediate size 1	-
+sve2-widening	E0A30245	sshllb with unallocated immediate size 2	-
+sve2-widening	E0A30345	sshllb with unallocated immediate size 3	-
+sve2-widening	E0A30445	sshllb with unallocated immediate size 4	-
+sve2-widening	E0A30545	sshllb with unallocated immediate size 5	-
+sve2-widening	E0A30645	sshllb with unallocated immediate size 6	-
+sve2-widening	E0A30745	sshllb with unallocated immediate size 7	-
+sve2-widening	E0A38045	sshllb with unallocated 64-bit shift size	-
+sve2-widening	E0A70045	sshllt with unallocated immediate size 0	-
+sve2-widening	E0A70145	sshllt with unallocated immediate size 1	-
+sve2-widening	E0A70245	sshllt with unallocated immediate size 2	-
+sve2-widening	E0A70345	sshllt with unallocated immediate size 3	-
+sve2-widening	E0A70445	sshllt with unallocated immediate size 4	-
+sve2-widening	E0A70545	sshllt with unallocated immediate size 5	-
+sve2-widening	E0A70645	sshllt with unallocated immediate size 6	-
+sve2-widening	E0A70745	sshllt with unallocated immediate size 7	-
+sve2-widening	E0A78045	sshllt with unallocated 64-bit shift size	-
+sve2-widening	E0AB0045	ushllb with unallocated immediate size 0	-
+sve2-widening	E0AB0145	ushllb with unallocated immediate size 1	-
+sve2-widening	E0AB0245	ushllb with unallocated immediate size 2	-
+sve2-widening	E0AB0345	ushllb with unallocated immediate size 3	-
+sve2-widening	E0AB0445	ushllb with unallocated immediate size 4	-
+sve2-widening	E0AB0545	ushllb with unallocated immediate size 5	-
+sve2-widening	E0AB0645	ushllb with unallocated immediate size 6	-
+sve2-widening	E0AB0745	ushllb with unallocated immediate size 7	-
+sve2-widening	E0AB8045	ushllb with unallocated 64-bit shift size	-
+sve2-widening	E0AF0045	ushllt with unallocated immediate size 0	-
+sve2-widening	E0AF0145	ushllt with unallocated immediate size 1	-
+sve2-widening	E0AF0245	ushllt with unallocated immediate size 2	-
+sve2-widening	E0AF0345	ushllt with unallocated immediate size 3	-
+sve2-widening	E0AF0445	ushllt with unallocated immediate size 4	-
+sve2-widening	E0AF0545	ushllt with unallocated immediate size 5	-
+sve2-widening	E0AF0645	ushllt with unallocated immediate size 6	-
+sve2-widening	E0AF0745	ushllt with unallocated immediate size 7	-
+sve2-widening	E0AF8045	ushllt with unallocated 64-bit shift size	-
+sve2-widening	E0032045	sqshrunb with unallocated immediate size 0	-
+sve2-widening	E0032145	sqshrunb with unallocated immediate size 1	-
+sve2-widening	E0032245	sqshrunb with unallocated immediate size 2	-
+sve2-widening	E0032345	sqshrunb with unallocated immediate size 3	-
+sve2-widening	E0032445	sqshrunb with unallocated immediate size 4	-
+sve2-widening	E0032545	sqshrunb with unallocated immediate size 5	-
+sve2-widening	E0032645	sqshrunb with unallocated immediate size 6	-
+sve2-widening	E0032745	sqshrunb with unallocated immediate size 7	-
+sve2-widening	E003A045	sqshrunb with unallocated 64-bit shift size	-
+sve2-widening	E0072045	sqshrunt with unallocated immediate size 0	-
+sve2-widening	E0072145	sqshrunt with unallocated immediate size 1	-
+sve2-widening	E0072245	sqshrunt with unallocated immediate size 2	-
+sve2-widening	E0072345	sqshrunt with unallocated immediate size 3	-
+sve2-widening	E0072445	sqshrunt with unallocated immediate size 4	-
+sve2-widening	E0072545	sqshrunt with unallocated immediate size 5	-
+sve2-widening	E0072645	sqshrunt with unallocated immediate size 6	-
+sve2-widening	E0072745	sqshrunt with unallocated immediate size 7	-
+sve2-widening	E007A045	sqshrunt with unallocated 64-bit shift size	-
+sve2-widening	E00B2045	sqrshrunb with unallocated immediate size 0	-
+sve2-widening	E00B2145	sqrshrunb with unallocated immediate size 1	-
+sve2-widening	E00B2245	sqrshrunb with unallocated immediate size 2	-
+sve2-widening	E00B2345	sqrshrunb with unallocated immediate size 3	-
+sve2-widening	E00B2445	sqrshrunb with unallocated immediate size 4	-
+sve2-widening	E00B2545	sqrshrunb with unallocated immediate size 5	-
+sve2-widening	E00B2645	sqrshrunb with unallocated immediate size 6	-
+sve2-widening	E00B2745	sqrshrunb with unallocated immediate size 7	-
+sve2-widening	E00BA045	sqrshrunb with unallocated 64-bit shift size	-
+sve2-widening	E00F2045	sqrshrunt with unallocated immediate size 0	-
+sve2-widening	E00F2145	sqrshrunt with unallocated immediate size 1	-
+sve2-widening	E00F2245	sqrshrunt with unallocated immediate size 2	-
+sve2-widening	E00F2345	sqrshrunt with unallocated immediate size 3	-
+sve2-widening	E00F2445	sqrshrunt with unallocated immediate size 4	-
+sve2-widening	E00F2545	sqrshrunt with unallocated immediate size 5	-
+sve2-widening	E00F2645	sqrshrunt with unallocated immediate size 6	-
+sve2-widening	E00F2745	sqrshrunt with unallocated immediate size 7	-
+sve2-widening	E00FA045	sqrshrunt with unallocated 64-bit shift size	-
+sve2-widening	E0132045	shrnb with unallocated immediate size 0	-
+sve2-widening	E0132145	shrnb with unallocated immediate size 1	-
+sve2-widening	E0132245	shrnb with unallocated immediate size 2	-
+sve2-widening	E0132345	shrnb with unallocated immediate size 3	-
+sve2-widening	E0132445	shrnb with unallocated immediate size 4	-
+sve2-widening	E0132545	shrnb with unallocated immediate size 5	-
+sve2-widening	E0132645	shrnb with unallocated immediate size 6	-
+sve2-widening	E0132745	shrnb with unallocated immediate size 7	-
+sve2-widening	E013A045	shrnb with unallocated 64-bit shift size	-
+sve2-widening	E0172045	shrnt with unallocated immediate size 0	-
+sve2-widening	E0172145	shrnt with unallocated immediate size 1	-
+sve2-widening	E0172245	shrnt with unallocated immediate size 2	-
+sve2-widening	E0172345	shrnt with unallocated immediate size 3	-
+sve2-widening	E0172445	shrnt with unallocated immediate size 4	-
+sve2-widening	E0172545	shrnt with unallocated immediate size 5	-
+sve2-widening	E0172645	shrnt with unallocated immediate size 6	-
+sve2-widening	E0172745	shrnt with unallocated immediate size 7	-
+sve2-widening	E017A045	shrnt with unallocated 64-bit shift size	-
+sve2-widening	E01B2045	rshrnb with unallocated immediate size 0	-
+sve2-widening	E01B2145	rshrnb with unallocated immediate size 1	-
+sve2-widening	E01B2245	rshrnb with unallocated immediate size 2	-
+sve2-widening	E01B2345	rshrnb with unallocated immediate size 3	-
+sve2-widening	E01B2445	rshrnb with unallocated immediate size 4	-
+sve2-widening	E01B2545	rshrnb with unallocated immediate size 5	-
+sve2-widening	E01B2645	rshrnb with unallocated immediate size 6	-
+sve2-widening	E01B2745	rshrnb with unallocated immediate size 7	-
+sve2-widening	E01BA045	rshrnb with unallocated 64-bit shift size	-
+sve2-widening	E01F2045	rshrnt with unallocated immediate size 0	-
+sve2-widening	E01F2145	rshrnt with unallocated immediate size 1	-
+sve2-widening	E01F2245	rshrnt with unallocated immediate size 2	-
+sve2-widening	E01F2345	rshrnt with unallocated immediate size 3	-
+sve2-widening	E01F2445	rshrnt with unallocated immediate size 4	-
+sve2-widening	E01F2545	rshrnt with unallocated immediate size 5	-
+sve2-widening	E01F2645	rshrnt with unallocated immediate size 6	-
+sve2-widening	E01F2745	rshrnt with unallocated immediate size 7	-
+sve2-widening	E01FA045	rshrnt with unallocated 64-bit shift size	-
+sve2-widening	E0232045	sqshrnb with unallocated immediate size 0	-
+sve2-widening	E0232145	sqshrnb with unallocated immediate size 1	-
+sve2-widening	E0232245	sqshrnb with unallocated immediate size 2	-
+sve2-widening	E0232345	sqshrnb with unallocated immediate size 3	-
+sve2-widening	E0232445	sqshrnb with unallocated immediate size 4	-
+sve2-widening	E0232545	sqshrnb with unallocated immediate size 5	-
+sve2-widening	E0232645	sqshrnb with unallocated immediate size 6	-
+sve2-widening	E0232745	sqshrnb with unallocated immediate size 7	-
+sve2-widening	E023A045	sqshrnb with unallocated 64-bit shift size	-
+sve2-widening	E0272045	sqshrnt with unallocated immediate size 0	-
+sve2-widening	E0272145	sqshrnt with unallocated immediate size 1	-
+sve2-widening	E0272245	sqshrnt with unallocated immediate size 2	-
+sve2-widening	E0272345	sqshrnt with unallocated immediate size 3	-
+sve2-widening	E0272445	sqshrnt with unallocated immediate size 4	-
+sve2-widening	E0272545	sqshrnt with unallocated immediate size 5	-
+sve2-widening	E0272645	sqshrnt with unallocated immediate size 6	-
+sve2-widening	E0272745	sqshrnt with unallocated immediate size 7	-
+sve2-widening	E027A045	sqshrnt with unallocated 64-bit shift size	-
+sve2-widening	E02B2045	sqrshrnb with unallocated immediate size 0	-
+sve2-widening	E02B2145	sqrshrnb with unallocated immediate size 1	-
+sve2-widening	E02B2245	sqrshrnb with unallocated immediate size 2	-
+sve2-widening	E02B2345	sqrshrnb with unallocated immediate size 3	-
+sve2-widening	E02B2445	sqrshrnb with unallocated immediate size 4	-
+sve2-widening	E02B2545	sqrshrnb with unallocated immediate size 5	-
+sve2-widening	E02B2645	sqrshrnb with unallocated immediate size 6	-
+sve2-widening	E02B2745	sqrshrnb with unallocated immediate size 7	-
+sve2-widening	E02BA045	sqrshrnb with unallocated 64-bit shift size	-
+sve2-widening	E02F2045	sqrshrnt with unallocated immediate size 0	-
+sve2-widening	E02F2145	sqrshrnt with unallocated immediate size 1	-
+sve2-widening	E02F2245	sqrshrnt with unallocated immediate size 2	-
+sve2-widening	E02F2345	sqrshrnt with unallocated immediate size 3	-
+sve2-widening	E02F2445	sqrshrnt with unallocated immediate size 4	-
+sve2-widening	E02F2545	sqrshrnt with unallocated immediate size 5	-
+sve2-widening	E02F2645	sqrshrnt with unallocated immediate size 6	-
+sve2-widening	E02F2745	sqrshrnt with unallocated immediate size 7	-
+sve2-widening	E02FA045	sqrshrnt with unallocated 64-bit shift size	-
+sve2-widening	E0332045	uqshrnb with unallocated immediate size 0	-
+sve2-widening	E0332145	uqshrnb with unallocated immediate size 1	-
+sve2-widening	E0332245	uqshrnb with unallocated immediate size 2	-
+sve2-widening	E0332345	uqshrnb with unallocated immediate size 3	-
+sve2-widening	E0332445	uqshrnb with unallocated immediate size 4	-
+sve2-widening	E0332545	uqshrnb with unallocated immediate size 5	-
+sve2-widening	E0332645	uqshrnb with unallocated immediate size 6	-
+sve2-widening	E0332745	uqshrnb with unallocated immediate size 7	-
+sve2-widening	E033A045	uqshrnb with unallocated 64-bit shift size	-
+sve2-widening	E0372045	uqshrnt with unallocated immediate size 0	-
+sve2-widening	E0372145	uqshrnt with unallocated immediate size 1	-
+sve2-widening	E0372245	uqshrnt with unallocated immediate size 2	-
+sve2-widening	E0372345	uqshrnt with unallocated immediate size 3	-
+sve2-widening	E0372445	uqshrnt with unallocated immediate size 4	-
+sve2-widening	E0372545	uqshrnt with unallocated immediate size 5	-
+sve2-widening	E0372645	uqshrnt with unallocated immediate size 6	-
+sve2-widening	E0372745	uqshrnt with unallocated immediate size 7	-
+sve2-widening	E037A045	uqshrnt with unallocated 64-bit shift size	-
+sve2-widening	E03B2045	uqrshrnb with unallocated immediate size 0	-
+sve2-widening	E03B2145	uqrshrnb with unallocated immediate size 1	-
+sve2-widening	E03B2245	uqrshrnb with unallocated immediate size 2	-
+sve2-widening	E03B2345	uqrshrnb with unallocated immediate size 3	-
+sve2-widening	E03B2445	uqrshrnb with unallocated immediate size 4	-
+sve2-widening	E03B2545	uqrshrnb with unallocated immediate size 5	-
+sve2-widening	E03B2645	uqrshrnb with unallocated immediate size 6	-
+sve2-widening	E03B2745	uqrshrnb with unallocated immediate size 7	-
+sve2-widening	E03BA045	uqrshrnb with unallocated 64-bit shift size	-
+sve2-widening	E03F2045	uqrshrnt with unallocated immediate size 0	-
+sve2-widening	E03F2145	uqrshrnt with unallocated immediate size 1	-
+sve2-widening	E03F2245	uqrshrnt with unallocated immediate size 2	-
+sve2-widening	E03F2345	uqrshrnt with unallocated immediate size 3	-
+sve2-widening	E03F2445	uqrshrnt with unallocated immediate size 4	-
+sve2-widening	E03F2545	uqrshrnt with unallocated immediate size 5	-
+sve2-widening	E03F2645	uqrshrnt with unallocated immediate size 6	-
+sve2-widening	E03F2745	uqrshrnt with unallocated immediate size 7	-
+sve2-widening	E03FA045	uqrshrnt with unallocated 64-bit shift size	-
+sve2-widening	E0F30045	sri with unallocated immediate size 0	-
+sve2-widening	E0F30145	sri with unallocated immediate size 1	-
+sve2-widening	E0F30245	sri with unallocated immediate size 2	-
+sve2-widening	E0F30345	sri with unallocated immediate size 3	-
+sve2-widening	E0F30445	sri with unallocated immediate size 4	-
+sve2-widening	E0F30545	sri with unallocated immediate size 5	-
+sve2-widening	E0F30645	sri with unallocated immediate size 6	-
+sve2-widening	E0F30745	sri with unallocated immediate size 7	-
+sve2-widening	E0F70045	sli with unallocated immediate size 0	-
+sve2-widening	E0F70145	sli with unallocated immediate size 1	-
+sve2-widening	E0F70245	sli with unallocated immediate size 2	-
+sve2-widening	E0F70345	sli with unallocated immediate size 3	-
+sve2-widening	E0F70445	sli with unallocated immediate size 4	-
+sve2-widening	E0F70545	sli with unallocated immediate size 5	-
+sve2-widening	E0F70645	sli with unallocated immediate size 6	-
+sve2-widening	E0F70745	sli with unallocated immediate size 7	-
+sve2-widening	E0E30045	ssra with unallocated immediate size 0	-
+sve2-widening	E0E30145	ssra with unallocated immediate size 1	-
+sve2-widening	E0E30245	ssra with unallocated immediate size 2	-
+sve2-widening	E0E30345	ssra with unallocated immediate size 3	-
+sve2-widening	E0E30445	ssra with unallocated immediate size 4	-
+sve2-widening	E0E30545	ssra with unallocated immediate size 5	-
+sve2-widening	E0E30645	ssra with unallocated immediate size 6	-
+sve2-widening	E0E30745	ssra with unallocated immediate size 7	-
+sve2-widening	E0E70045	usra with unallocated immediate size 0	-
+sve2-widening	E0E70145	usra with unallocated immediate size 1	-
+sve2-widening	E0E70245	usra with unallocated immediate size 2	-
+sve2-widening	E0E70345	usra with unallocated immediate size 3	-
+sve2-widening	E0E70445	usra with unallocated immediate size 4	-
+sve2-widening	E0E70545	usra with unallocated immediate size 5	-
+sve2-widening	E0E70645	usra with unallocated immediate size 6	-
+sve2-widening	E0E70745	usra with unallocated immediate size 7	-
+sve2-widening	E0EB0045	srsra with unallocated immediate size 0	-
+sve2-widening	E0EB0145	srsra with unallocated immediate size 1	-
+sve2-widening	E0EB0245	srsra with unallocated immediate size 2	-
+sve2-widening	E0EB0345	srsra with unallocated immediate size 3	-
+sve2-widening	E0EB0445	srsra with unallocated immediate size 4	-
+sve2-widening	E0EB0545	srsra with unallocated immediate size 5	-
+sve2-widening	E0EB0645	srsra with unallocated immediate size 6	-
+sve2-widening	E0EB0745	srsra with unallocated immediate size 7	-
+sve2-widening	E0EF0045	ursra with unallocated immediate size 0	-
+sve2-widening	E0EF0145	ursra with unallocated immediate size 1	-
+sve2-widening	E0EF0245	ursra with unallocated immediate size 2	-
+sve2-widening	E0EF0345	ursra with unallocated immediate size 3	-
+sve2-widening	E0EF0445	ursra with unallocated immediate size 4	-
+sve2-widening	E0EF0545	ursra with unallocated immediate size 5	-
+sve2-widening	E0EF0645	ursra with unallocated immediate size 6	-
+sve2-widening	E0EF0745	ursra with unallocated immediate size 7	-

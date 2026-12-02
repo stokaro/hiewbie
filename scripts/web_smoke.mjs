@@ -532,6 +532,33 @@ try {
     assert.deepEqual(await readFile(sveBitwiseFixture), sveBitwiseBytes);
     console.log("PASS: Chromium decoded SVE2 bitwise and saturating narrow instructions.");
 
+    const sveIntegerFixture = join(directory, "sve2-widening.bin");
+    const sveIntegerBytes = Buffer.from(
+        "47004F454744CF4547084F44477CEF45DFD7DD451FAC5F45E003A0451F3460451FF08045",
+        "hex",
+    );
+    await writeFile(sveIntegerFixture, sveIntegerBytes);
+    await selectFile("#file", sveIntegerFixture);
+    await poll("the SVE2 integer fixture", async () =>
+        (await text("#filename")) === "sve2-widening.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE2 width-changing integer instructions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "saddlb z7.h, z2.b, z15.b",
+            "saddwt z7.d, z2.d, z15.s",
+            "sqdmlalbt z7.h, z2.b, z15.b",
+            "rsubhnt z7.s, z2.d, z15.d",
+            "sbclt z31.d, z30.d, z29.d",
+            "ushllt z31.d, z0.s, #31",
+            "uqshrnt z31.s, z0.d, #32",
+            "sri z31.d, z0.d, #64",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveIntegerFixture), sveIntegerBytes);
+    console.log("PASS: Chromium decoded SVE2 integer width changes and immediate shifts.");
+
     const systemFixture = join(directory, "aarch64-system.bin");
     const systemBytes = Buffer.from("5ED01BD53F441BD500423BD5DF4F03D5FFDBBEF8E0DBBEF8", "hex");
     await writeFile(systemFixture, systemBytes);
