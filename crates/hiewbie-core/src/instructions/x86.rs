@@ -9,7 +9,7 @@ use super::{
     MAX_INSTRUCTION_BYTES, TextBuffer, X86CsFarSlot, X86FarBranch, fallback, instruction,
 };
 use crate::FileOffset;
-use crate::formats::{Executable, FileRange, NeAddress, VirtualAddress};
+use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
 
 mod hiew;
 
@@ -172,12 +172,7 @@ pub(super) fn decode(
                 offset_width: decoded.memory_size().size() - 2,
             });
         }
-        result.x86_far_branch = match decoded.op0_kind() {
-            OpKind::FarBranch16 => Some(u32::from(decoded.far_branch16())),
-            OpKind::FarBranch32 => Some(decoded.far_branch32()),
-            _ => None,
-        }
-        .map(|offset| X86FarBranch {
+        result.x86_far_branch = far_branch_offset(&decoded).map(|offset| X86FarBranch {
             segment: decoded.far_branch_selector(),
             offset,
             segment_byte: prefix.ignored + constants.immediate_offset2(),
@@ -314,6 +309,14 @@ fn recognized_legacy_only(bytes: &[u8], address: VirtualAddress) -> bool {
     })
 }
 
+fn far_branch_offset(instruction: &Instruction) -> Option<u32> {
+    match instruction.op0_kind() {
+        OpKind::FarBranch16 => Some(u32::from(instruction.far_branch16())),
+        OpKind::FarBranch32 => Some(instruction.far_branch32()),
+        _ => None,
+    }
+}
+
 fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {
     instruction
         .op_kinds()
@@ -395,6 +398,53 @@ pub(crate) fn scan_references(
                         .and_then(|_| data_reference(inst, target))
                 }
             }
+        },
+    )
+}
+
+pub(crate) fn scan_dos_references(
+    bytes: &[u8],
+    limit: usize,
+    source: (FileOffset, DosAddress),
+    profile: InstructionProfile,
+    target: VirtualAddress,
+    image: &Executable,
+    bytewise: bool,
+) -> (usize, Option<InstructionReference>) {
+    let (file, address) = source;
+    scan_reference_candidates(
+        bytes,
+        limit,
+        VirtualAddress::new(u64::from(address.offset)),
+        profile,
+        bytewise,
+        |start, inst, decoder, ignored| {
+            let (destination, selector_byte) = if let Some(ip) = far_branch_offset(inst) {
+                let constants = decoder.get_constant_offsets(inst);
+                (
+                    DosAddress {
+                        segment: inst.far_branch_selector(),
+                        offset: ip.try_into().ok()?,
+                    },
+                    Some(ignored + constants.immediate_offset2()),
+                )
+            } else {
+                (
+                    DosAddress {
+                        segment: address.segment,
+                        offset: near_branch(inst)?.get().try_into().ok()?,
+                    },
+                    None,
+                )
+            };
+            if destination.linear() != target {
+                return None;
+            }
+            let source = FileOffset::new(file.get().checked_add(start as u64)?);
+            image
+                .verify_dos_relocation_span(source, inst.len() + ignored, selector_byte)
+                .ok()?;
+            Some(ReferenceKind::Branch)
         },
     )
 }

@@ -103,6 +103,7 @@ impl<'a> ReferenceReport<'a> {
             domain: match query.domain {
                 ReferenceDomain::Raw => "raw",
                 ReferenceDomain::Preferred => "preferred",
+                ReferenceDomain::Dos => "dos",
                 ReferenceDomain::Ne => "ne",
             },
             profile: query.mode.to_string(),

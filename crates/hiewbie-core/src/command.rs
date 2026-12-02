@@ -1216,7 +1216,7 @@ impl<S: ByteSource> Editor<S> {
                     .filter(|block| !block.is_marking)
                     .map(|block| block.range)
                     .ok_or(Error::Block("Complete the marked block first"))?;
-                scan.restrict(range)?;
+                scan.restrict(range, scope)?;
             }
             ReferenceScope::Region => {
                 let range = self
@@ -1233,11 +1233,12 @@ impl<S: ByteSource> Editor<S> {
                     .ok_or(Error::Unavailable(
                         "The current location has no file-backed region",
                     ))?;
-                scan.restrict(range)?;
+                scan.restrict(range, scope)?;
             }
         }
         let domain = match self.executable() {
             Some(image) if image.ne.is_some() => ReferenceDomain::Ne,
+            Some(image) if image.dos.is_some() => ReferenceDomain::Dos,
             Some(_) => ReferenceDomain::Preferred,
             None => ReferenceDomain::Raw,
         };

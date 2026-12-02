@@ -17,7 +17,8 @@ pub(crate) use arm::{
 mod x86;
 
 pub(crate) use x86::{
-    X86ReferenceOperands, scan_ne_references, scan_references, x86_flat_span_fits,
+    X86ReferenceOperands, scan_dos_references, scan_ne_references, scan_references,
+    x86_flat_span_fits,
 };
 
 #[cfg(test)]

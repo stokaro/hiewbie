@@ -533,6 +533,16 @@ impl Analysis {
             .is_some_and(|image| image.mach_o_dyld.pointer_fixups)
     }
 
+    pub(crate) fn active_dos_code_segment(&self, generation: u64) -> Option<u16> {
+        let dos = self.executable.as_ref()?.dos?;
+        Some(
+            self.interpretation
+                .dos_code_segment
+                .filter(|&(_, established)| generation != u64::MAX && established == generation)
+                .map_or(dos.entry.segment, |(segment, _)| segment),
+        )
+    }
+
     fn dos_far_destination(
         &self,
         start: FileOffset,
@@ -540,12 +550,11 @@ impl Analysis {
         branch: X86FarBranch,
         len: u64,
     ) -> Result<DosAddress, &'static str> {
-        let (image, dos) = self
+        let image = self
             .executable
             .as_ref()
-            .and_then(|image| image.dos.map(|dos| (image, dos)))
             .ok_or("far branch requires a known segment mapping")?;
-        verify_dos_far_relocations(image, dos, start, length, Some(branch.segment_byte))?;
+        image.verify_dos_relocation_span(start, length, Some(branch.segment_byte))?;
         self.checked_dos_far_target(branch.segment, branch.offset, len)
     }
 
@@ -557,12 +566,11 @@ impl Analysis {
         segment_base: u64,
         slot: X86CsFarSlot,
     ) -> Result<DosFarSlot, &'static str> {
-        let (image, dos) = self
+        let image = self
             .executable
             .as_ref()
-            .and_then(|image| image.dos.map(|dos| (image, dos)))
             .ok_or("far branch requires a known segment mapping")?;
-        verify_dos_far_relocations(image, dos, instruction_offset, instruction_length, None)?;
+        image.verify_dos_relocation_span(instruction_offset, instruction_length, None)?;
         let width = slot.offset_width + 2;
         if slot
             .offset
@@ -575,25 +583,23 @@ impl Analysis {
         let location = self
             .contiguous_virtual_span(address, width, document.len())
             .map_err(|_| "DOS far pointer is not fully backed by the load module")?;
-        let target =
-            verify_dos_far_relocations(image, dos, location, width, Some(slot.offset_width))
-                .and_then(|()| {
-                    let mut bytes = [0; 6];
-                    if document
-                        .read_at(location, &mut bytes[..width])
-                        .map_err(|_| "could not read the DOS far pointer")?
-                        != width
-                    {
-                        return Err("DOS far pointer is truncated");
-                    }
-                    let segment = u16::from_le_bytes([
-                        bytes[slot.offset_width],
-                        bytes[slot.offset_width + 1],
-                    ]);
-                    bytes[slot.offset_width..].fill(0);
-                    let offset = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-                    self.checked_dos_far_target(segment, offset, document.len())
-                });
+        let target = image
+            .verify_dos_relocation_span(location, width, Some(slot.offset_width))
+            .and_then(|()| {
+                let mut bytes = [0; 6];
+                if document
+                    .read_at(location, &mut bytes[..width])
+                    .map_err(|_| "could not read the DOS far pointer")?
+                    != width
+                {
+                    return Err("DOS far pointer is truncated");
+                }
+                let segment =
+                    u16::from_le_bytes([bytes[slot.offset_width], bytes[slot.offset_width + 1]]);
+                bytes[slot.offset_width..].fill(0);
+                let offset = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                self.checked_dos_far_target(segment, offset, document.len())
+            });
         Ok(DosFarSlot {
             operand: AddressOperand::Indirect {
                 slot: address,
@@ -1043,17 +1049,12 @@ impl Analysis {
                 .filter(|image| image.dos.is_some() || image.ne.is_some());
             let segment_ip = segmented
                 .filter(|_| mapped && mode == DecodeMode::X86_16)
-                .and_then(|image| {
+                .and_then(|_| {
                     // A resolved DOS far jump establishes CS for its revision.
                     // NE instead supplies the ordinal for every mapped byte.
-                    let base = if let Some(dos) = image.dos {
-                        let segment = self
-                            .interpretation
-                            .dos_code_segment
-                            .filter(|&(_, generation)| {
-                                generation != u64::MAX && generation == document.generation()
-                            })
-                            .map_or(dos.entry.segment, |(segment, _)| segment);
+                    let base = if let Some(segment) =
+                        self.active_dos_code_segment(document.generation())
+                    {
                         u64::from(segment) * 16
                     } else {
                         let ne = NeAddress::from_packed(address)?;
@@ -1318,41 +1319,6 @@ impl Analysis {
         }
         self.walk.push_back((from, to));
     }
-}
-
-fn verify_dos_far_relocations(
-    image: &Executable,
-    dos: formats::DosHeader,
-    start: FileOffset,
-    length: usize,
-    segment_byte: Option<usize>,
-) -> Result<(), &'static str> {
-    if image.records.len() != usize::from(dos.relocation_count) {
-        return Err("DOS far branch requires a complete relocation table");
-    }
-    let overflow = "DOS far reference exceeds the file offset range";
-    let selector = segment_byte
-        .map(|byte| start.get().checked_add(byte as u64).ok_or(overflow))
-        .transpose()?;
-    let end = start.get().checked_add(length as u64).ok_or(overflow)?;
-    // The loader may add its load segment to exactly the selector. Any
-    // other overlapping relocation can change the instruction or pointer.
-    let mut relocated = false;
-    for record in &image.records {
-        let range = record
-            .target
-            .ok_or("DOS relocation has no complete target word")?;
-        if range.offset.get() < end && range.end().map_err(|_| overflow)? > start {
-            if Some(range.offset.get()) != selector || relocated {
-                return Err("DOS far reference has overlapping relocations");
-            }
-            relocated = true;
-        }
-    }
-    if selector.is_some() && !relocated {
-        return Err("DOS far branch segment has no load relocation");
-    }
-    Ok(())
 }
 
 fn ne_far_destination(

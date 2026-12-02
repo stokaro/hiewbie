@@ -1783,6 +1783,16 @@ word for chained rebases. Unresolved binds, runtime resolvers, and general
 pointer tables are outside the search's scope.
 [Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
 
+For DOS MZ in x86-16, F6 scans the stored bytes of the active code segment.
+The segment starts at the initial CS and changes when following a checked
+far branch. Near targets use a 16-bit IP within that CS. Far immediate
+targets require a single relocation on the segment word and stable bytes
+throughout the rest of the instruction. Results show the exact source
+bytes and a target relative to the load module. An image or region query
+ends at the segment or stored load-module boundary, whichever comes first.
+A selected block must be within those bounds. A missing or capped part of
+the relocation table produces an incomplete result.
+
 For NE, the target address names a segment-table ordinal and an offset. In
 x86-16, F6 finds near branches within the same backed code segment and far
 immediates backed by checked internal fixups. A complete internal far pointer

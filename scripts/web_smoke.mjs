@@ -1485,6 +1485,37 @@ try {
     await waitPosition("0000000000000006");
     console.log("PASS: Chromium marked a checked file range and followed its last byte.");
 
+    const mzFixture = join(directory, "segmented.exe");
+    const mzBytes = Buffer.alloc(0x150);
+    mzBytes.write("MZ");
+    for (const [at, value] of [
+        [2, 0x140], [4, 1], [6, 1], [8, 4], [20, 4], [22, 3], [24, 0x1c],
+        [0x1c, 7], [0x1e, 3],
+    ]) {
+        mzBytes.writeUInt16LE(value, at);
+    }
+    mzBytes.set(Buffer.from("EA04000100", "hex"), 0x74);
+    mzBytes.set(Buffer.from("EB02", "hex"), 0x54);
+    await writeFile(mzFixture, mzBytes);
+    await selectFile("#file", mzFixture);
+    await poll("DOS MZ fixture", async () => (await text("#filename")) === "segmented.exe");
+    await mode("Decode");
+    await runNamed("navigate.dos", '{"segment":1,"offset":4}');
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text("#popup"), /References to DOS load\+14/);
+    assert.match(await text("#popup"), /Region 70\.\.140/);
+    assert.match(await text(referenceRows), /0000000000000074.*Branch.*EA04000100/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000074");
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitPosition("0000000000000054");
+    await runNamed("navigate.dos", '{"segment":1,"offset":8}');
+    await key("F6");
+    await waitPosition("0000000000000054");
+    assert.deepEqual(await readFile(mzFixture), mzBytes);
+    console.log("PASS: Chromium found a relocated DOS MZ far jump and a near jump in its established code segment.");
+
     for (const [modeName, rawBase, callBytes] of [
         ["x86-32", 0x401000n, "FF1510104000"],
         ["x86-64", 0x100000000n, "FF1506000000"],
