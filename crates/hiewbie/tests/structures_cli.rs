@@ -642,6 +642,40 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
 }
 
 #[test]
+fn malformed_linear_page_records_remain_inspectable_and_repairable_as_raw_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("bad-page.exe");
+    for (lx, format, width) in [(false, "LE", 4), (true, "LX", 8)] {
+        let broken = linear::with_bad_first_page(lx, false);
+        fs::write(&path, &broken).unwrap();
+        let records = text(invoke(&path, &["--structures"]));
+        assert!(records.contains(&format!("page | unsupported | {format}.Page[1]")));
+        assert!(records.contains(&format!("Record: FO 0000000000000234+{width}")));
+        assert!(records.contains(&format!(
+            "import | interpreted | {format}.ImportModule[1] DOS1"
+        )));
+        assert!(
+            !invoke(&path, &["--disassemble", "--entry"])
+                .status
+                .success()
+        );
+
+        let repaired = linear::with_fixups(lx);
+        let descriptor = linear::PAGES..linear::PAGES + width;
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .overwrite(FileOffset::new(linear::PAGES as u64), &repaired[descriptor])
+            .unwrap();
+        save_document(&mut document).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), repaired);
+        assert!(
+            text(invoke(&path, &["--disassemble", "--entry"]))
+                .contains("FO 0000000000001410 VA 0000000000010010")
+        );
+    }
+}
+
+#[test]
 fn le_iterated_page_cli_uses_the_checked_map_and_keeps_lx_selection_separate() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("le-iterated.exe");

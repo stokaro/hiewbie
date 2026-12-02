@@ -195,6 +195,21 @@ fn fixups(mut bytes: Vec<u8>, backed_page: usize) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Only tests for damaged page maps need this variant.
+pub fn with_bad_first_page(lx: bool, compact: bool) -> Vec<u8> {
+    let mut bytes = if compact {
+        compact_with_fixups(lx)
+    } else {
+        with_fixups(lx)
+    };
+    if lx {
+        dword(&mut bytes, PAGES, u32::MAX);
+    } else {
+        bytes[PAGES + 2] = 3;
+    }
+    bytes
+}
+
 #[allow(dead_code)]
 pub fn le_iterated(compact: bool) -> Vec<u8> {
     let mut bytes = if compact {

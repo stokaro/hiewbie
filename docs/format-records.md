@@ -450,8 +450,13 @@ numeric header, object and page records, and checked preferred linear
 addresses. LE resolves one-based physical page numbers, including a short
 last physical page. LX resolves shifted offsets with an explicit stored
 length. A file-backed page may have a zero-filled virtual suffix. An
-invalid page has no file mapping. Object records identify their first
-backed page and retain the independent object-table source range.
+invalid page has no file mapping. A malformed page ordinal, stored extent,
+or packed-page pointer retains its exact descriptor and diagnostic. Other
+checked pages, entry points, and loader table records remain available.
+R follows the raw descriptor even when the target is unavailable. Invalid
+shared header or table geometry can still reject the newer header. Object
+records identify their first backed page and retain the independent
+object-table source range.
 
 The entry field follows a checked executable file byte or exposes its
 logical location in a packed page. A resource range must fit within one
@@ -542,9 +547,14 @@ fixup extent, neighboring map entries, stored-page bounds, and trailing
 metadata limit the checked input. The read-only view exposes the packed
 record span and expands at most one declared page. Malformed iteration
 records retain their page-table row, and packed bytes never supply a
-linear address mapping for the expanded page. LE range and other
-compressed encodings remain open under
-[#68](https://github.com/stokaro/hiewbie/issues/68).
+linear address mapping for the expanded page. LE kind 4 retains its raw
+descriptor. Open Watcom names that value as a range page. IBM specifies
+LX kind 4 as unused. Neither gets a file or logical target. On the measured
+LE fixtures, HIEW followed the same physical bytes for kind 4, invalid,
+zero-filled, and other kinds. The LX range and EXEPACK:2 probes likewise
+showed the original physical bytes. Those jumps establish the reference
+display on these fixtures. Hiewbie uses checked mappings and exposes the
+verified packed LX pages through the read-only logical view.
 
 The [registered Windows replay](evidence/hiew-8.63-windows-le-iterated.json)
 records the physical bytes HIEW displayed at the entry and first object in

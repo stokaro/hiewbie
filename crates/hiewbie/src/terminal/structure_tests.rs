@@ -1307,6 +1307,28 @@ fn linear_structure_browser_follows_separate_map_and_page_bytes() {
 }
 
 #[test]
+fn damaged_linear_page_opens_the_raw_record_without_a_target_jump() {
+    for lx in [false, true] {
+        let original = linear::with_bad_first_page(lx, false);
+        let mut ui = ui(&original);
+        let format = if lx { "LX" } else { "LE" };
+        key(&mut ui, KeyCode::F(8));
+        assert!(screen(&mut ui, 100, 35).contains("Object table count"));
+        key(&mut ui, KeyCode::Char('t'));
+        let panel = screen(&mut ui, 100, 35);
+        assert!(panel.contains(&format!("{format}.Page[1]")));
+        assert!(panel.contains("unsupported"));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert!(screen(&mut ui, 100, 35).contains(&format!("{format}.Page[1]")));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(linear::PAGES as u64));
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn linear_exports_sort_filter_and_follow_only_checked_entries() {
     for lx in [false, true] {
         let original = linear::with_tables(lx);

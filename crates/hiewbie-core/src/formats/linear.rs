@@ -357,7 +357,9 @@ fn objects<S: ByteSource>(
 
 struct Page {
     kind: u16,
-    raw: Option<FileRange>,
+    // A validated table row may point outside the file. Keep its failure
+    // separate from failures reading or validating the shared loader layout.
+    raw: Result<Option<FileRange>, FormatError>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -587,10 +589,17 @@ fn read_page<S: ByteSource>(
                     }
                     _ => None,
                 };
-                return Ok(Page { kind, raw });
+                return Ok(Page { kind, raw: Ok(raw) });
             }
-            let (start, size) = le_slot(header, index)
-                .ok_or_else(|| reader.invalid("invalid LE physical page number", at))?;
+            if data < loader_end {
+                return Err(reader.invalid("LE page data precedes the end of the loader", at));
+            }
+            let Some((start, size)) = le_slot(header, index) else {
+                return Ok(Page {
+                    kind,
+                    raw: Err(reader.invalid("invalid LE physical page number", at)),
+                });
+            };
             (kind, start, size)
         }
         Layout::Lx => {
@@ -598,25 +607,37 @@ fn read_page<S: ByteSource>(
             let kind = word(&row, 6);
             let size = u64::from(word(&row, 4));
             if !matches!(kind, 0 | 1 | 5) || size == 0 {
-                return Ok(Page { kind, raw: None });
+                return Ok(Page {
+                    kind,
+                    raw: Ok(None),
+                });
             }
             let start = if kind == 1 && header.get(0x4c) != 0 {
-                header.get(0x4c)
+                let iteration_base = header.get(0x4c);
+                if iteration_base < loader_end {
+                    return Ok(Page {
+                        kind,
+                        raw: Err(reader
+                            .invalid("LX iterated page map precedes the end of the loader", at)),
+                    });
+                }
+                iteration_base
             } else {
+                if data < loader_end {
+                    return Err(
+                        reader.invalid("LX page payload precedes the end of the loader", at)
+                    );
+                }
                 data
             };
-            if start < loader_end {
-                return Err(reader.invalid("LX page payload precedes the end of the loader", at));
-            }
             (kind, start + (dword(&row, 0) << header.get(0x2c)), size)
         }
     };
-    if raw_at < loader_end || (kind == 0 && size > page_size) {
-        return Err(reader.invalid("invalid linear executable stored page extent", at));
-    }
-    let raw = (size != 0)
-        .then(|| reader.range(raw_at, size))
-        .transpose()?;
+    let raw = if kind == 0 && size > page_size {
+        Err(reader.invalid("invalid linear executable stored page extent", at))
+    } else {
+        (size != 0).then(|| reader.range(raw_at, size)).transpose()
+    };
     Ok(Page { kind, raw })
 }
 
@@ -662,8 +683,11 @@ fn populate_pages<S: ByteSource>(
             let page_number = object.first_page + i;
             let at = map + page_number * stride;
             let record = reader.range(at, stride)?;
-            let Page { kind, raw } =
-                read_page(reader, header, at, loader_end, le_iterations.as_ref())?;
+            let page = read_page(reader, header, at, loader_end, le_iterations.as_ref())?;
+            let (kind, raw, defect) = match page.raw {
+                Ok(raw) => (page.kind, raw, None),
+                Err(error) => (INVALID, None, Some(error.to_string())),
+            };
             last_kind = kind;
             let memory = (object.size - i * size).min(size);
             let address = object.address + i * size;
@@ -729,11 +753,13 @@ fn populate_pages<S: ByteSource>(
                 1 => "iterated data; no checked packed span",
                 2 => "invalid page; no target",
                 3 => "zero-fill; no file bytes",
-                4 => "page range interpretation unavailable",
+                4 if matches!(header.layout, Layout::Lx) => "unused LX page kind; no target",
+                4 => "LE range page interpretation unavailable",
                 5 if expanded => "EXEPACK2 data; D opens the logical page",
                 5 => "compressed data; no checked packed span",
                 _ => "unknown page attributes; no target",
             };
+            let state = defect.as_deref().unwrap_or(state);
             reader.record(
                 image,
                 StructureRecord {
