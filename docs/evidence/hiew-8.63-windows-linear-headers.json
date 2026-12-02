@@ -671,5 +671,40 @@
       "filter": "F9 opens a 44×3 Enter filter frame at column 18, row 11, prefilled with *. Esc restores the list and selection.",
       "local_entry": "Enter on the local synthetic export showed a fixup preparation alert, both from Hex and when the header was opened from Decode. The linked VxD export reaches Decode directly."
     }
+  },
+  "export_comparison": {
+    "commit": "4063327837f0cad1292b3d2b2f25c2df42ceb953",
+    "candidate": "Windows x64 MSVC candidate through the same ConPTY harness as registered HIEW 8.63",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "fixtures": "Use with_tables(false) and with_tables(true) plus the independently linked dynamic VxD. To isolate the list membership, clear bit 0 of either the local entry flags or the forwarder flags. A zero entry count at the start of the table exercises an empty list.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F9",
+      "F3",
+      "F4",
+      "F2",
+      "F9",
+      "Esc",
+      "Home"
+    ],
+    "compared_frames": 30,
+    "panel_cells_examined": 42840,
+    "panel_cells_matched": 42830,
+    "intentional_address_glyph_differences": 10,
+    "panel_color_differences": 0,
+    "empty_list": "Both programs kept their summary unchanged after F9 on the two empty table fixtures.",
+    "flags": "In the two isolated flag variants for each format, both programs list the local row only when its export flag is set and show the ordinal forwarder while its low flag bit is set. By-name forwarders retain their full metadata record in hiewbie.",
+    "linked_jump": "On the linked VxD both programs opened Decode at linear address 0x1100C at both sizes. HIEW prints the export name at the Decode position and hiewbie prints the checked linear address.",
+    "scope": "The comparison covers inner panel and filter geometry, contents, and colors. On the reordered LE fixture, HIEW displays the nominal page-1 offset 0x410, while the checked page map identifies 0x1410. Hiewbie displays the latter. The document view, function bar, and font are outside the match count. Enter rejects unresolved forwarders without leaving the list."
   }
 }

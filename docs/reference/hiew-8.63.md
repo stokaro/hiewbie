@@ -1495,6 +1495,15 @@ both linker-produced files at both sizes. F9 Export on the dynamic driver
 showed the nonresident name `PROBE_DDB`. Enter opened Decode at the
 descriptor. On the synthetic LE/LX images, the export list showed the
 resident name for ordinal 1 and a separate unnamed forwarded entry.
+The Windows comparison against `4063327` covered 30 export and filter
+states. Of 42,840 cells examined, 42,830 matched. The remaining ten glyph
+differences come from the checked file offset `1410h` on the reordered LE
+fixture, where HIEW displays `410h`. Both programs leave the summary
+unchanged for an empty export table. The linked VxD opened Decode at
+`0001100Ch` in both programs. Hiewbie shows the checked address there,
+while HIEW shows the export name. Hiewbie also lets R inspect the exact
+entry record and opens packed targets read-only. Its unresolved
+forwarders leave the selection and file cursor in place.
 
 F7 Import opens a centered cyan list above the summary. Down moves the
 selection and Enter or Escape restores the summary. Files with no module
