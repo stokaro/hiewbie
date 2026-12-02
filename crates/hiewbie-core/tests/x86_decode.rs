@@ -57,6 +57,11 @@ fn hiew_avx_arithmetic_boundaries_are_preserved() {
 }
 
 #[test]
+fn hiew_bit_manipulation_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_bit_manipulation_boundaries() > 0);
+}
+
+#[test]
 fn hiew_sse42_string_boundaries_are_preserved() {
     assert!(conformance::check_hiew_sse42_string_boundaries() > 0);
 }

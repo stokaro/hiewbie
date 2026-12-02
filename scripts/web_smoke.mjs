@@ -1076,6 +1076,25 @@ try {
     assert.deepEqual(await readFile(sse42Fixture), sse42Bytes);
     console.log("PASS: Chromium decoded SSE4.2 string boundaries and followed aligned F6.");
 
+    const bitManipulationFixture = join(directory, "x86-bit-manipulation.bin");
+    const bitManipulationBytes = Buffer.from("C4E273F7EB029090C3F20FBD90F30FB8C3", "hex");
+    await writeFile(bitManipulationFixture, bitManipulationBytes);
+    await selectFile("#file", bitManipulationFixture);
+    await poll("the x86 bit-manipulation fixture", async () =>
+        (await text("#filename")) === "x86-bit-manipulation.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW BMI rejection boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["C4E273F7", "F20FBD", "#UD", "F30FB8C3", "popcnt eax,ebx"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":8}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000004");
+    assert.deepEqual(await readFile(bitManipulationFixture), bitManipulationBytes);
+    console.log("PASS: Chromium decoded BMI rejection and scalar count instructions and followed aligned F6.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);

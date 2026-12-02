@@ -417,6 +417,27 @@ the observed negative RIP-relative target. Shared native and WASM tests
 retain the architectural mnemonic and complete bytes of legal portable
 rows and verify their checked RIP-relative addresses.
 
+### BMI1, BMI2, and scalar count instructions
+
+The [bit-manipulation corpus](../tests/fixtures/x86-bit-manipulation-hiew-8.63.tsv)
+covers 179 generated inputs and 537 rows in licensed HIEW 8.63 across the
+16-, 32-, and 64-bit Decode views. It includes all VEX BMI1 and BMI2
+mnemonics and the legacy TZCNT, LZCNT, and POPCNT forms, with register
+sources and displaced or RIP-relative memory operands where applicable.
+The paired 100×120 Windows Server Core 2022 x64 console run matched all
+537 rows on displayed bytes, instruction text, and foreground and
+background colors on nonblank cells. The baseline differed on 114 rows.
+[Intel BMI instruction set summary](https://cdrdv2-public.intel.com/874241/253665-090-sdm-vol-1.pdf#page=124)
+
+In 32- and 64-bit Decode, HIEW rejects the tested VEX BMI encodings at the
+opcode regardless of pp. The 16-bit view and 32-bit VEX/LES boundary keep
+the observed legacy interpretation. HIEW renders TZCNT as BSF, while LZCNT
+and POPCNT use their named mnemonics. The unprefixed and F2-prefixed
+POPCNT selectors and the F2-prefixed BSR selector also stop at the opcode.
+Aligned F6 scans resume immediately after these rejected spans. Portable
+Decode keeps the architectural instructions, full encoding lengths, and
+valid RIP-relative addresses.
+
 ### FMA3 encodings
 
 The [FMA3 corpus](../tests/fixtures/x86-fma3-hiew-8.63.tsv) covers all 60

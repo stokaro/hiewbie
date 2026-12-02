@@ -224,6 +224,13 @@ pub fn check_hiew_sse42_string_boundaries() -> usize {
     count + 14
 }
 
+pub fn check_hiew_bit_manipulation_boundaries() -> usize {
+    check_hiew_and_portable(
+        include_str!("x86-bit-manipulation-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    )
+}
+
 fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) -> usize {
     let mut cases = check_hiew_boundaries(&[corpus]);
     for record in corpus.lines().filter(|row| !row.starts_with('#')) {

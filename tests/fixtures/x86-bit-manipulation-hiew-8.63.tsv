@@ -1,0 +1,540 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# LLVM MC 23.1.6 .code32/.code64 with +bmi,+bmi2,+lzcnt,+popcnt. Each file has at most eight sequences in 24-byte NOP-padded slots.
+16	legal	0000	tzcnt eax,ebx	F30FBCC3	F30FBCC3	bsf          ax,bx
+32	legal	0000	tzcnt eax,ebx	F30FBCC3	F30FBCC3	bsf          eax,ebx
+64	legal	0000	tzcnt eax,ebx	F30FBCC3	F30FBCC3	bsf          eax,ebx
+16	legal	0018	tzcnt eax,dword ptr [ebx + esi*4 - 32]	F30FBC44B3E0	F30FBC44B3	bsf          ax,[si][-04D]
+32	legal	0018	tzcnt eax,dword ptr [ebx + esi*4 - 32]	F30FBC44B3E0	F30FBC44B3E0	bsf          eax,[ebx][esi]*4[-020]
+64	legal	0018	tzcnt eax,dword ptr [ebx + esi*4 - 32]	F30FBC44B3E0	F30FBC44B3E0	bsf          eax,[rbx][rsi]*4[-020]
+16	legal	0030	lzcnt eax,ebx	F30FBDC3	F30FBDC3	lzcnt        ax,bx
+32	legal	0030	lzcnt eax,ebx	F30FBDC3	F30FBDC3	lzcnt        eax,ebx
+64	legal	0030	lzcnt eax,ebx	F30FBDC3	F30FBDC3	lzcnt        eax,ebx
+16	legal	0048	lzcnt eax,dword ptr [ebx + esi*4 - 32]	F30FBD44B3E0	F30FBD44B3	lzcnt        ax,[si][-04D]
+32	legal	0048	lzcnt eax,dword ptr [ebx + esi*4 - 32]	F30FBD44B3E0	F30FBD44B3E0	lzcnt        eax,[ebx][esi]*4[-020]
+64	legal	0048	lzcnt eax,dword ptr [ebx + esi*4 - 32]	F30FBD44B3E0	F30FBD44B3E0	lzcnt        eax,[rbx][rsi]*4[-020]
+16	legal	0060	popcnt eax,ebx	F30FB8C3	F30FB8C3	popcnt       ax,bx
+32	legal	0060	popcnt eax,ebx	F30FB8C3	F30FB8C3	popcnt       eax,ebx
+64	legal	0060	popcnt eax,ebx	F30FB8C3	F30FB8C3	popcnt       eax,ebx
+16	legal	0078	popcnt eax,dword ptr [ebx + esi*4 - 32]	F30FB844B3E0	F30FB844B3	popcnt       ax,[si][-04D]
+32	legal	0078	popcnt eax,dword ptr [ebx + esi*4 - 32]	F30FB844B3E0	F30FB844B3E0	popcnt       eax,[ebx][esi]*4[-020]
+64	legal	0078	popcnt eax,dword ptr [ebx + esi*4 - 32]	F30FB844B3E0	F30FB844B3E0	popcnt       eax,[rbx][rsi]*4[-020]
+16	legal	0090	blsi eax,ebx	C4E278F3DB	C4	#UD(mod)
+32	legal	0090	blsi eax,ebx	C4E278F3DB	C4E278F3	#UD
+64	legal	0090	blsi eax,ebx	C4E278F3DB	C4E278F3	#UD
+16	legal	00A8	blsi eax,dword ptr [ebx + esi*4 - 32]	C4E278F35CB3E0	C4	#UD(mod)
+32	legal	00A8	blsi eax,dword ptr [ebx + esi*4 - 32]	C4E278F35CB3E0	C4E278F3	#UD
+64	legal	00A8	blsi eax,dword ptr [ebx + esi*4 - 32]	C4E278F35CB3E0	C4E278F3	#UD
+16	legal	0000	blsmsk eax,ebx	C4E278F3D3	C4	#UD(mod)
+32	legal	0000	blsmsk eax,ebx	C4E278F3D3	C4E278F3	#UD
+64	legal	0000	blsmsk eax,ebx	C4E278F3D3	C4E278F3	#UD
+16	legal	0018	blsmsk eax,dword ptr [ebx + esi*4 - 32]	C4E278F354B3E0	C4	#UD(mod)
+32	legal	0018	blsmsk eax,dword ptr [ebx + esi*4 - 32]	C4E278F354B3E0	C4E278F3	#UD
+64	legal	0018	blsmsk eax,dword ptr [ebx + esi*4 - 32]	C4E278F354B3E0	C4E278F3	#UD
+16	legal	0030	blsr eax,ebx	C4E278F3CB	C4	#UD(mod)
+32	legal	0030	blsr eax,ebx	C4E278F3CB	C4E278F3	#UD
+64	legal	0030	blsr eax,ebx	C4E278F3CB	C4E278F3	#UD
+16	legal	0048	blsr eax,dword ptr [ebx + esi*4 - 32]	C4E278F34CB3E0	C4	#UD(mod)
+32	legal	0048	blsr eax,dword ptr [ebx + esi*4 - 32]	C4E278F34CB3E0	C4E278F3	#UD
+64	legal	0048	blsr eax,dword ptr [ebx + esi*4 - 32]	C4E278F34CB3E0	C4E278F3	#UD
+16	legal	0060	bextr eax,ebx,ecx	C4E270F7C3	C4	#UD(mod)
+32	legal	0060	bextr eax,ebx,ecx	C4E270F7C3	C4E270F7	#UD
+64	legal	0060	bextr eax,ebx,ecx	C4E270F7C3	C4E270F7	#UD
+16	legal	0078	bextr eax,dword ptr [ebx + esi*4 - 32],ecx	C4E270F744B3E0	C4	#UD(mod)
+32	legal	0078	bextr eax,dword ptr [ebx + esi*4 - 32],ecx	C4E270F744B3E0	C4E270F7	#UD
+64	legal	0078	bextr eax,dword ptr [ebx + esi*4 - 32],ecx	C4E270F744B3E0	C4E270F7	#UD
+16	legal	0090	bzhi eax,ebx,ecx	C4E270F5C3	C4	#UD(mod)
+32	legal	0090	bzhi eax,ebx,ecx	C4E270F5C3	C4E270F5	#UD
+64	legal	0090	bzhi eax,ebx,ecx	C4E270F5C3	C4E270F5	#UD
+16	legal	00A8	bzhi eax,dword ptr [ebx + esi*4 - 32],ecx	C4E270F544B3E0	C4	#UD(mod)
+32	legal	00A8	bzhi eax,dword ptr [ebx + esi*4 - 32],ecx	C4E270F544B3E0	C4E270F5	#UD
+64	legal	00A8	bzhi eax,dword ptr [ebx + esi*4 - 32],ecx	C4E270F544B3E0	C4E270F5	#UD
+16	legal	0000	mulx eax,ebx,ecx	C4E263F6C1	C4	#UD(mod)
+32	legal	0000	mulx eax,ebx,ecx	C4E263F6C1	C4E263F6	#UD
+64	legal	0000	mulx eax,ebx,ecx	C4E263F6C1	C4E263F6	#UD
+16	legal	0018	mulx eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E263F644B3E0	C4	#UD(mod)
+32	legal	0018	mulx eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E263F644B3E0	C4E263F6	#UD
+64	legal	0018	mulx eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E263F644B3E0	C4E263F6	#UD
+16	legal	0030	sarx eax,ebx,ecx	C4E272F7C3	C4	#UD(mod)
+32	legal	0030	sarx eax,ebx,ecx	C4E272F7C3	C4E272F7	#UD
+64	legal	0030	sarx eax,ebx,ecx	C4E272F7C3	C4E272F7	#UD
+16	legal	0048	sarx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E272F744B3E0	C4	#UD(mod)
+32	legal	0048	sarx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E272F744B3E0	C4E272F7	#UD
+64	legal	0048	sarx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E272F744B3E0	C4E272F7	#UD
+16	legal	0060	shlx eax,ebx,ecx	C4E271F7C3	C4	#UD(mod)
+32	legal	0060	shlx eax,ebx,ecx	C4E271F7C3	C4E271F7	#UD
+64	legal	0060	shlx eax,ebx,ecx	C4E271F7C3	C4E271F7	#UD
+16	legal	0078	shlx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E271F744B3E0	C4	#UD(mod)
+32	legal	0078	shlx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E271F744B3E0	C4E271F7	#UD
+64	legal	0078	shlx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E271F744B3E0	C4E271F7	#UD
+16	legal	0090	shrx eax,ebx,ecx	C4E273F7C3	C4	#UD(mod)
+32	legal	0090	shrx eax,ebx,ecx	C4E273F7C3	C4E273F7	#UD
+64	legal	0090	shrx eax,ebx,ecx	C4E273F7C3	C4E273F7	#UD
+16	legal	00A8	shrx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E273F744B3E0	C4	#UD(mod)
+32	legal	00A8	shrx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E273F744B3E0	C4E273F7	#UD
+64	legal	00A8	shrx eax,dword ptr [ebx + esi*4 - 32],ecx	C4E273F744B3E0	C4E273F7	#UD
+16	legal	0000	andn eax,ebx,ecx	C4E260F2C1	C4	#UD(mod)
+32	legal	0000	andn eax,ebx,ecx	C4E260F2C1	C4E260F2	#UD
+64	legal	0000	andn eax,ebx,ecx	C4E260F2C1	C4E260F2	#UD
+16	legal	0018	andn eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E260F244B3E0	C4	#UD(mod)
+32	legal	0018	andn eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E260F244B3E0	C4E260F2	#UD
+64	legal	0018	andn eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E260F244B3E0	C4E260F2	#UD
+16	legal	0030	pext eax,ebx,ecx	C4E262F5C1	C4	#UD(mod)
+32	legal	0030	pext eax,ebx,ecx	C4E262F5C1	C4E262F5	#UD
+64	legal	0030	pext eax,ebx,ecx	C4E262F5C1	C4E262F5	#UD
+16	legal	0048	pext eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E262F544B3E0	C4	#UD(mod)
+32	legal	0048	pext eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E262F544B3E0	C4E262F5	#UD
+64	legal	0048	pext eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E262F544B3E0	C4E262F5	#UD
+16	legal	0060	pdep eax,ebx,ecx	C4E263F5C1	C4	#UD(mod)
+32	legal	0060	pdep eax,ebx,ecx	C4E263F5C1	C4E263F5	#UD
+64	legal	0060	pdep eax,ebx,ecx	C4E263F5C1	C4E263F5	#UD
+16	legal	0078	pdep eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E263F544B3E0	C4	#UD(mod)
+32	legal	0078	pdep eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E263F544B3E0	C4E263F5	#UD
+64	legal	0078	pdep eax,ebx,dword ptr [ebx + esi*4 - 32]	C4E263F544B3E0	C4E263F5	#UD
+16	legal	0090	rorx eax,ebx,255	C4E37BF0C3FF	C4	#UD(mod)
+32	legal	0090	rorx eax,ebx,255	C4E37BF0C3FF	C4E37BF0	#UD
+64	legal	0090	rorx eax,ebx,255	C4E37BF0C3FF	C4E37BF0	#UD
+16	legal	00A8	rorx eax,dword ptr [ebx + esi*4 - 32],128	C4E37BF044B3E080	C4	#UD(mod)
+32	legal	00A8	rorx eax,dword ptr [ebx + esi*4 - 32],128	C4E37BF044B3E080	C4E37BF0	#UD
+64	legal	00A8	rorx eax,dword ptr [ebx + esi*4 - 32],128	C4E37BF044B3E080	C4E37BF0	#UD
+16	legal	0000	tzcnt ax,bx	66F30FBCC3	66F30FBCC3	bsf          eax,ebx
+32	legal	0000	tzcnt ax,bx	66F30FBCC3	66F30FBCC3	bsf          ax,bx
+64	legal	0000	tzcnt ax,bx	66F30FBCC3	66F30FBCC3	bsf          ax,bx
+16	legal	0018	lzcnt ax,bx	66F30FBDC3	66F30FBDC3	lzcnt        eax,ebx
+32	legal	0018	lzcnt ax,bx	66F30FBDC3	66F30FBDC3	lzcnt        ax,bx
+64	legal	0018	lzcnt ax,bx	66F30FBDC3	66F30FBDC3	lzcnt        ax,bx
+16	legal	0030	popcnt ax,bx	66F30FB8C3	66F30FB8C3	popcnt       eax,ebx
+32	legal	0030	popcnt ax,bx	66F30FB8C3	66F30FB8C3	popcnt       ax,bx
+64	legal	0030	popcnt ax,bx	66F30FB8C3	66F30FB8C3	popcnt       ax,bx
+16	legal	0048	tzcnt ax,word ptr [ebx + esi*4]	66F30FBC04B3	66F30FBC04	bsf          eax,[si]
+32	legal	0048	tzcnt ax,word ptr [ebx + esi*4]	66F30FBC04B3	66F30FBC04B3	bsf          ax,[ebx][esi]*4
+64	legal	0048	tzcnt ax,word ptr [ebx + esi*4]	66F30FBC04B3	66F30FBC04B3	bsf          ax,[rbx][rsi]*4
+16	legal	0060	lzcnt ax,word ptr [ebx + esi*4]	66F30FBD04B3	66F30FBD04	lzcnt        eax,[si]
+32	legal	0060	lzcnt ax,word ptr [ebx + esi*4]	66F30FBD04B3	66F30FBD04B3	lzcnt        ax,[ebx][esi]*4
+64	legal	0060	lzcnt ax,word ptr [ebx + esi*4]	66F30FBD04B3	66F30FBD04B3	lzcnt        ax,[rbx][rsi]*4
+16	legal	0078	popcnt ax,word ptr [ebx + esi*4]	66F30FB804B3	66F30FB804	popcnt       eax,[si]
+32	legal	0078	popcnt ax,word ptr [ebx + esi*4]	66F30FB804B3	66F30FB804B3	popcnt       ax,[ebx][esi]*4
+64	legal	0078	popcnt ax,word ptr [ebx + esi*4]	66F30FB804B3	66F30FB804B3	popcnt       ax,[rbx][rsi]*4
+16	long	0090	tzcnt r12,r9	F34D0FBCE1	F34D	dec          bp
+32	long	0090	tzcnt r12,r9	F34D0FBCE1	F34D	dec          ebp
+64	long	0090	tzcnt r12,r9	F34D0FBCE1	F34D0FBCE1	bsf          r12,r9
+16	long	00A8	tzcnt r12,qword ptr [rip + 8]	F34C0FBC2508000000	F34C	dec          sp
+32	long	00A8	tzcnt r12,qword ptr [rip + 8]	F34C0FBC2508000000	F34C	dec          esp
+64	long	00A8	tzcnt r12,qword ptr [rip + 8]	F34C0FBC2508000000	F34C0FBC2508000000	bsf          r12,[0000000B9]
+16	long	0000	lzcnt r12,r9	F34D0FBDE1	F34D	dec          bp
+32	long	0000	lzcnt r12,r9	F34D0FBDE1	F34D	dec          ebp
+64	long	0000	lzcnt r12,r9	F34D0FBDE1	F34D0FBDE1	lzcnt        r12,r9
+16	long	0018	lzcnt r12,qword ptr [rip + 8]	F34C0FBD2508000000	F34C	dec          sp
+32	long	0018	lzcnt r12,qword ptr [rip + 8]	F34C0FBD2508000000	F34C	dec          esp
+64	long	0018	lzcnt r12,qword ptr [rip + 8]	F34C0FBD2508000000	F34C0FBD2508000000	lzcnt        r12,[000000029]
+16	long	0030	popcnt r12,r9	F34D0FB8E1	F34D	dec          bp
+32	long	0030	popcnt r12,r9	F34D0FB8E1	F34D	dec          ebp
+64	long	0030	popcnt r12,r9	F34D0FB8E1	F34D0FB8E1	popcnt       r12,r9
+16	long	0048	popcnt r12,qword ptr [rip + 8]	F34C0FB82508000000	F34C	dec          sp
+32	long	0048	popcnt r12,qword ptr [rip + 8]	F34C0FB82508000000	F34C	dec          esp
+64	long	0048	popcnt r12,qword ptr [rip + 8]	F34C0FB82508000000	F34C0FB82508000000	popcnt       r12,[000000059]
+16	long	0060	blsi r12,r9	C4C298F3D9	C4	#UD(mod)
+32	long	0060	blsi r12,r9	C4C298F3D9	C4C298F3	#UD
+64	long	0060	blsi r12,r9	C4C298F3D9	C4C298F3	#UD
+16	long	0078	blsi r12,qword ptr [rip + 8]	C4E298F31D08000000	C4	#UD(mod)
+32	long	0078	blsi r12,qword ptr [rip + 8]	C4E298F31D08000000	C4E298F3	#UD
+64	long	0078	blsi r12,qword ptr [rip + 8]	C4E298F31D08000000	C4E298F3	#UD
+16	long	0090	blsmsk r12,r9	C4C298F3D1	C4	#UD(mod)
+32	long	0090	blsmsk r12,r9	C4C298F3D1	C4C298F3	#UD
+64	long	0090	blsmsk r12,r9	C4C298F3D1	C4C298F3	#UD
+16	long	00A8	blsmsk r12,qword ptr [rip + 8]	C4E298F31508000000	C4	#UD(mod)
+32	long	00A8	blsmsk r12,qword ptr [rip + 8]	C4E298F31508000000	C4E298F3	#UD
+64	long	00A8	blsmsk r12,qword ptr [rip + 8]	C4E298F31508000000	C4E298F3	#UD
+16	long	0000	blsr r12,r9	C4C298F3C9	C4	#UD(mod)
+32	long	0000	blsr r12,r9	C4C298F3C9	C4C298F3	#UD
+64	long	0000	blsr r12,r9	C4C298F3C9	C4C298F3	#UD
+16	long	0018	blsr r12,qword ptr [rip + 8]	C4E298F30D08000000	C4	#UD(mod)
+32	long	0018	blsr r12,qword ptr [rip + 8]	C4E298F30D08000000	C4E298F3	#UD
+64	long	0018	blsr r12,qword ptr [rip + 8]	C4E298F30D08000000	C4E298F3	#UD
+16	long	0030	bextr r12,r9,r15	C44280F7E1	C44280	les          ax,[bp][si][-080]
+32	long	0030	bextr r12,r9,r15	C44280F7E1	C44280	les          eax,[edx][-080]
+64	long	0030	bextr r12,r9,r15	C44280F7E1	C44280F7	#UD
+16	long	0048	bextr r12,qword ptr [rip + 8],r15	C46280F72508000000	C46280	les          sp,[bp][si][-080]
+32	long	0048	bextr r12,qword ptr [rip + 8],r15	C46280F72508000000	C46280	les          esp,[edx][-080]
+64	long	0048	bextr r12,qword ptr [rip + 8],r15	C46280F72508000000	C46280F7	#UD
+16	long	0060	bzhi r12,r9,r15	C44280F5E1	C44280	les          ax,[bp][si][-080]
+32	long	0060	bzhi r12,r9,r15	C44280F5E1	C44280	les          eax,[edx][-080]
+64	long	0060	bzhi r12,r9,r15	C44280F5E1	C44280F5	#UD
+16	long	0078	bzhi r12,qword ptr [rip + 8],r15	C46280F52508000000	C46280	les          sp,[bp][si][-080]
+32	long	0078	bzhi r12,qword ptr [rip + 8],r15	C46280F52508000000	C46280	les          esp,[edx][-080]
+64	long	0078	bzhi r12,qword ptr [rip + 8],r15	C46280F52508000000	C46280F5	#UD
+16	long	0090	mulx r12,r9,r15	C442B3F6E7	C442B3	les          ax,[bp][si][-04D]
+32	long	0090	mulx r12,r9,r15	C442B3F6E7	C442B3	les          eax,[edx][-04D]
+64	long	0090	mulx r12,r9,r15	C442B3F6E7	C442B3F6	#UD
+16	long	00A8	mulx r12,r9,qword ptr [rip + 8]	C462B3F62508000000	C462B3	les          sp,[bp][si][-04D]
+32	long	00A8	mulx r12,r9,qword ptr [rip + 8]	C462B3F62508000000	C462B3	les          esp,[edx][-04D]
+64	long	00A8	mulx r12,r9,qword ptr [rip + 8]	C462B3F62508000000	C462B3F6	#UD
+16	long	0000	sarx r12,r9,r15	C44282F7E1	C44282	les          ax,[bp][si][-07E]
+32	long	0000	sarx r12,r9,r15	C44282F7E1	C44282	les          eax,[edx][-07E]
+64	long	0000	sarx r12,r9,r15	C44282F7E1	C44282F7	#UD
+16	long	0018	sarx r12,qword ptr [rip + 8],r15	C46282F72508000000	C46282	les          sp,[bp][si][-07E]
+32	long	0018	sarx r12,qword ptr [rip + 8],r15	C46282F72508000000	C46282	les          esp,[edx][-07E]
+64	long	0018	sarx r12,qword ptr [rip + 8],r15	C46282F72508000000	C46282F7	#UD
+16	long	0030	shlx r12,r9,r15	C44281F7E1	C44281	les          ax,[bp][si][-07F]
+32	long	0030	shlx r12,r9,r15	C44281F7E1	C44281	les          eax,[edx][-07F]
+64	long	0030	shlx r12,r9,r15	C44281F7E1	C44281F7	#UD
+16	long	0048	shlx r12,qword ptr [rip + 8],r15	C46281F72508000000	C46281	les          sp,[bp][si][-07F]
+32	long	0048	shlx r12,qword ptr [rip + 8],r15	C46281F72508000000	C46281	les          esp,[edx][-07F]
+64	long	0048	shlx r12,qword ptr [rip + 8],r15	C46281F72508000000	C46281F7	#UD
+16	long	0060	shrx r12,r9,r15	C44283F7E1	C44283	les          ax,[bp][si][-07D]
+32	long	0060	shrx r12,r9,r15	C44283F7E1	C44283	les          eax,[edx][-07D]
+64	long	0060	shrx r12,r9,r15	C44283F7E1	C44283F7	#UD
+16	long	0078	shrx r12,qword ptr [rip + 8],r15	C46283F72508000000	C46283	les          sp,[bp][si][-07D]
+32	long	0078	shrx r12,qword ptr [rip + 8],r15	C46283F72508000000	C46283	les          esp,[edx][-07D]
+64	long	0078	shrx r12,qword ptr [rip + 8],r15	C46283F72508000000	C46283F7	#UD
+16	long	0090	andn r12,r9,r15	C442B0F2E7	C442B0	les          ax,[bp][si][-050]
+32	long	0090	andn r12,r9,r15	C442B0F2E7	C442B0	les          eax,[edx][-050]
+64	long	0090	andn r12,r9,r15	C442B0F2E7	C442B0F2	#UD
+16	long	00A8	andn r12,r9,qword ptr [rip + 8]	C462B0F22508000000	C462B0	les          sp,[bp][si][-050]
+32	long	00A8	andn r12,r9,qword ptr [rip + 8]	C462B0F22508000000	C462B0	les          esp,[edx][-050]
+64	long	00A8	andn r12,r9,qword ptr [rip + 8]	C462B0F22508000000	C462B0F2	#UD
+16	long	0000	pext r12,r9,r15	C442B2F5E7	C442B2	les          ax,[bp][si][-04E]
+32	long	0000	pext r12,r9,r15	C442B2F5E7	C442B2	les          eax,[edx][-04E]
+64	long	0000	pext r12,r9,r15	C442B2F5E7	C442B2F5	#UD
+16	long	0018	pext r12,r9,qword ptr [rip + 8]	C462B2F52508000000	C462B2	les          sp,[bp][si][-04E]
+32	long	0018	pext r12,r9,qword ptr [rip + 8]	C462B2F52508000000	C462B2	les          esp,[edx][-04E]
+64	long	0018	pext r12,r9,qword ptr [rip + 8]	C462B2F52508000000	C462B2F5	#UD
+16	long	0030	pdep r12,r9,r15	C442B3F5E7	C442B3	les          ax,[bp][si][-04D]
+32	long	0030	pdep r12,r9,r15	C442B3F5E7	C442B3	les          eax,[edx][-04D]
+64	long	0030	pdep r12,r9,r15	C442B3F5E7	C442B3F5	#UD
+16	long	0048	pdep r12,r9,qword ptr [rip + 8]	C462B3F52508000000	C462B3	les          sp,[bp][si][-04D]
+32	long	0048	pdep r12,r9,qword ptr [rip + 8]	C462B3F52508000000	C462B3	les          esp,[edx][-04D]
+64	long	0048	pdep r12,r9,qword ptr [rip + 8]	C462B3F52508000000	C462B3F5	#UD
+16	long	0060	rorx r12,r9,255	C443FBF0E1FF	C443FB	les          ax,[bp][di][-5]
+32	long	0060	rorx r12,r9,255	C443FBF0E1FF	C443FB	les          eax,[ebx][-5]
+64	long	0060	rorx r12,r9,255	C443FBF0E1FF	C443FBF0	#UD
+16	long	0078	rorx r12,qword ptr [rip + 8],128	C463FBF0250800000080	C463FB	les          sp,[bp][di][-5]
+32	long	0078	rorx r12,qword ptr [rip + 8],128	C463FBF0250800000080	C463FB	les          esp,[ebx][-5]
+64	long	0078	rorx r12,qword ptr [rip + 8],128	C463FBF0250800000080	C463FBF0	#UD
+16	control	0090	tzcnt eax,ebx with prefix absent	0FBCC3	0FBCC3	bsf          ax,bx
+32	control	0090	tzcnt eax,ebx with prefix absent	0FBCC3	0FBCC3	bsf          eax,ebx
+64	control	0090	tzcnt eax,ebx with prefix absent	0FBCC3	0FBCC3	bsf          eax,ebx
+16	control	00A8	tzcnt eax,ebx with prefix 66	660FBCC3	660FBCC3	bsf          eax,ebx
+32	control	00A8	tzcnt eax,ebx with prefix 66	660FBCC3	660FBCC3	bsf          ax,bx
+64	control	00A8	tzcnt eax,ebx with prefix 66	660FBCC3	660FBCC3	bsf          ax,bx
+16	control	0000	tzcnt eax,ebx with prefix F2	F20FBCC3	F20FBCC3	bsf          ax,bx
+32	control	0000	tzcnt eax,ebx with prefix F2	F20FBCC3	F20FBCC3	bsf          eax,ebx
+64	control	0000	tzcnt eax,ebx with prefix F2	F20FBCC3	F20FBCC3	bsf          eax,ebx
+16	control	0018	tzcnt eax,ebx with prefix F0F3	F0F30FBCC3	F0F30FBCC3	bsf          ax,bx
+32	control	0018	tzcnt eax,ebx with prefix F0F3	F0F30FBCC3	F0F30FBCC3	bsf          eax,ebx
+64	control	0018	tzcnt eax,ebx with prefix F0F3	F0F30FBCC3	F0F30FBCC3	bsf          eax,ebx
+16	control	0030	tzcnt eax,ebx with prefix 66F3	66F30FBCC3	66F30FBCC3	bsf          eax,ebx
+32	control	0030	tzcnt eax,ebx with prefix 66F3	66F30FBCC3	66F30FBCC3	bsf          ax,bx
+64	control	0030	tzcnt eax,ebx with prefix 66F3	66F30FBCC3	66F30FBCC3	bsf          ax,bx
+16	control	0048	tzcnt eax,ebx with prefix F366	F3660FBCC3	F3660FBCC3	bsf          eax,ebx
+32	control	0048	tzcnt eax,ebx with prefix F366	F3660FBCC3	F3660FBCC3	bsf          ax,bx
+64	control	0048	tzcnt eax,ebx with prefix F366	F3660FBCC3	F3660FBCC3	bsf          ax,bx
+16	control	0060	lzcnt eax,ebx with prefix absent	0FBDC3	0FBDC3	bsr          ax,bx
+32	control	0060	lzcnt eax,ebx with prefix absent	0FBDC3	0FBDC3	bsr          eax,ebx
+64	control	0060	lzcnt eax,ebx with prefix absent	0FBDC3	0FBDC3	bsr          eax,ebx
+16	control	0078	lzcnt eax,ebx with prefix 66	660FBDC3	660FBDC3	bsr          eax,ebx
+32	control	0078	lzcnt eax,ebx with prefix 66	660FBDC3	660FBDC3	bsr          ax,bx
+64	control	0078	lzcnt eax,ebx with prefix 66	660FBDC3	660FBDC3	bsr          ax,bx
+16	control	0090	lzcnt eax,ebx with prefix F2	F20FBDC3	F20FBD	#UD
+32	control	0090	lzcnt eax,ebx with prefix F2	F20FBDC3	F20FBD	#UD
+64	control	0090	lzcnt eax,ebx with prefix F2	F20FBDC3	F20FBD	#UD
+16	control	00A8	lzcnt eax,ebx with prefix F0F3	F0F30FBDC3	F0F30FBDC3	lzcnt        ax,bx
+32	control	00A8	lzcnt eax,ebx with prefix F0F3	F0F30FBDC3	F0F30FBDC3	lzcnt        eax,ebx
+64	control	00A8	lzcnt eax,ebx with prefix F0F3	F0F30FBDC3	F0F30FBDC3	lzcnt        eax,ebx
+16	control	0000	lzcnt eax,ebx with prefix 66F3	66F30FBDC3	66F30FBDC3	lzcnt        eax,ebx
+32	control	0000	lzcnt eax,ebx with prefix 66F3	66F30FBDC3	66F30FBDC3	lzcnt        ax,bx
+64	control	0000	lzcnt eax,ebx with prefix 66F3	66F30FBDC3	66F30FBDC3	lzcnt        ax,bx
+16	control	0018	lzcnt eax,ebx with prefix F366	F3660FBDC3	F3660FBDC3	lzcnt        eax,ebx
+32	control	0018	lzcnt eax,ebx with prefix F366	F3660FBDC3	F3660FBDC3	lzcnt        ax,bx
+64	control	0018	lzcnt eax,ebx with prefix F366	F3660FBDC3	F3660FBDC3	lzcnt        ax,bx
+16	control	0030	popcnt eax,ebx with prefix absent	0FB8C3	0FB8	#UD
+32	control	0030	popcnt eax,ebx with prefix absent	0FB8C3	0FB8	#UD
+64	control	0030	popcnt eax,ebx with prefix absent	0FB8C3	0FB8	#UD
+16	control	0048	popcnt eax,ebx with prefix 66	660FB8C3	660FB8	#UD
+32	control	0048	popcnt eax,ebx with prefix 66	660FB8C3	660FB8	#UD
+64	control	0048	popcnt eax,ebx with prefix 66	660FB8C3	660FB8	#UD
+16	control	0060	popcnt eax,ebx with prefix F2	F20FB8C3	F20FB8	#UD
+32	control	0060	popcnt eax,ebx with prefix F2	F20FB8C3	F20FB8	#UD
+64	control	0060	popcnt eax,ebx with prefix F2	F20FB8C3	F20FB8	#UD
+16	control	0078	popcnt eax,ebx with prefix F0F3	F0F30FB8C3	F0F30FB8C3	popcnt       ax,bx
+32	control	0078	popcnt eax,ebx with prefix F0F3	F0F30FB8C3	F0F30FB8C3	popcnt       eax,ebx
+64	control	0078	popcnt eax,ebx with prefix F0F3	F0F30FB8C3	F0F30FB8C3	popcnt       eax,ebx
+16	control	0090	popcnt eax,ebx with prefix 66F3	66F30FB8C3	66F30FB8C3	popcnt       eax,ebx
+32	control	0090	popcnt eax,ebx with prefix 66F3	66F30FB8C3	66F30FB8C3	popcnt       ax,bx
+64	control	0090	popcnt eax,ebx with prefix 66F3	66F30FB8C3	66F30FB8C3	popcnt       ax,bx
+16	control	00A8	popcnt eax,ebx with prefix F366	F3660FB8C3	F3660FB8C3	popcnt       eax,ebx
+32	control	00A8	popcnt eax,ebx with prefix F366	F3660FB8C3	F3660FB8C3	popcnt       ax,bx
+64	control	00A8	popcnt eax,ebx with prefix F366	F3660FB8C3	F3660FB8C3	popcnt       ax,bx
+16	control	0000	blsi eax,ebx with VEX byte 3 = 7C	C4E27CF3DB	C4	#UD(mod)
+32	control	0000	blsi eax,ebx with VEX byte 3 = 7C	C4E27CF3DB	C4E27CF3	#UD
+64	control	0000	blsi eax,ebx with VEX byte 3 = 7C	C4E27CF3DB	C4E27CF3	#UD
+16	control	0018	blsi eax,ebx with VEX byte 3 = F8	C4E2F8F3DB	C4	#UD(mod)
+32	control	0018	blsi eax,ebx with VEX byte 3 = F8	C4E2F8F3DB	C4E2F8F3	#UD
+64	control	0018	blsi eax,ebx with VEX byte 3 = F8	C4E2F8F3DB	C4E2F8F3	#UD
+16	control	0030	blsi eax,ebx with VEX byte 3 = 70	C4E270F3DB	C4	#UD(mod)
+32	control	0030	blsi eax,ebx with VEX byte 3 = 70	C4E270F3DB	C4E270F3	#UD
+64	control	0030	blsi eax,ebx with VEX byte 3 = 70	C4E270F3DB	C4E270F3	#UD
+16	control	0048	blsi eax,ebx with VEX byte 3 = 74	C4E274F3DB	C4	#UD(mod)
+32	control	0048	blsi eax,ebx with VEX byte 3 = 74	C4E274F3DB	C4E274F3	#UD
+64	control	0048	blsi eax,ebx with VEX byte 3 = 74	C4E274F3DB	C4E274F3	#UD
+16	control	0060	blsi eax,ebx with VEX byte 3 = 79	C4E279F3DB	C4	#UD(mod)
+32	control	0060	blsi eax,ebx with VEX byte 3 = 79	C4E279F3DB	C4E279F3	#UD
+64	control	0060	blsi eax,ebx with VEX byte 3 = 79	C4E279F3DB	C4E279F3	#UD
+16	control	0078	blsi eax,ebx with VEX byte 3 = 7A	C4E27AF3DB	C4	#UD(mod)
+32	control	0078	blsi eax,ebx with VEX byte 3 = 7A	C4E27AF3DB	C4E27AF3	#UD
+64	control	0078	blsi eax,ebx with VEX byte 3 = 7A	C4E27AF3DB	C4E27AF3	#UD
+16	control	0090	blsi eax,ebx with VEX byte 3 = 7B	C4E27BF3DB	C4	#UD(mod)
+32	control	0090	blsi eax,ebx with VEX byte 3 = 7B	C4E27BF3DB	C4E27BF3	#UD
+64	control	0090	blsi eax,ebx with VEX byte 3 = 7B	C4E27BF3DB	C4E27BF3	#UD
+16	control	00A8	blsmsk eax,ebx with VEX byte 3 = 7C	C4E27CF3D3	C4	#UD(mod)
+32	control	00A8	blsmsk eax,ebx with VEX byte 3 = 7C	C4E27CF3D3	C4E27CF3	#UD
+64	control	00A8	blsmsk eax,ebx with VEX byte 3 = 7C	C4E27CF3D3	C4E27CF3	#UD
+16	control	0000	blsmsk eax,ebx with VEX byte 3 = F8	C4E2F8F3D3	C4	#UD(mod)
+32	control	0000	blsmsk eax,ebx with VEX byte 3 = F8	C4E2F8F3D3	C4E2F8F3	#UD
+64	control	0000	blsmsk eax,ebx with VEX byte 3 = F8	C4E2F8F3D3	C4E2F8F3	#UD
+16	control	0018	blsmsk eax,ebx with VEX byte 3 = 70	C4E270F3D3	C4	#UD(mod)
+32	control	0018	blsmsk eax,ebx with VEX byte 3 = 70	C4E270F3D3	C4E270F3	#UD
+64	control	0018	blsmsk eax,ebx with VEX byte 3 = 70	C4E270F3D3	C4E270F3	#UD
+16	control	0030	blsmsk eax,ebx with VEX byte 3 = 74	C4E274F3D3	C4	#UD(mod)
+32	control	0030	blsmsk eax,ebx with VEX byte 3 = 74	C4E274F3D3	C4E274F3	#UD
+64	control	0030	blsmsk eax,ebx with VEX byte 3 = 74	C4E274F3D3	C4E274F3	#UD
+16	control	0048	blsmsk eax,ebx with VEX byte 3 = 79	C4E279F3D3	C4	#UD(mod)
+32	control	0048	blsmsk eax,ebx with VEX byte 3 = 79	C4E279F3D3	C4E279F3	#UD
+64	control	0048	blsmsk eax,ebx with VEX byte 3 = 79	C4E279F3D3	C4E279F3	#UD
+16	control	0060	blsmsk eax,ebx with VEX byte 3 = 7A	C4E27AF3D3	C4	#UD(mod)
+32	control	0060	blsmsk eax,ebx with VEX byte 3 = 7A	C4E27AF3D3	C4E27AF3	#UD
+64	control	0060	blsmsk eax,ebx with VEX byte 3 = 7A	C4E27AF3D3	C4E27AF3	#UD
+16	control	0078	blsmsk eax,ebx with VEX byte 3 = 7B	C4E27BF3D3	C4	#UD(mod)
+32	control	0078	blsmsk eax,ebx with VEX byte 3 = 7B	C4E27BF3D3	C4E27BF3	#UD
+64	control	0078	blsmsk eax,ebx with VEX byte 3 = 7B	C4E27BF3D3	C4E27BF3	#UD
+16	control	0090	blsr eax,ebx with VEX byte 3 = 7C	C4E27CF3CB	C4	#UD(mod)
+32	control	0090	blsr eax,ebx with VEX byte 3 = 7C	C4E27CF3CB	C4E27CF3	#UD
+64	control	0090	blsr eax,ebx with VEX byte 3 = 7C	C4E27CF3CB	C4E27CF3	#UD
+16	control	00A8	blsr eax,ebx with VEX byte 3 = F8	C4E2F8F3CB	C4	#UD(mod)
+32	control	00A8	blsr eax,ebx with VEX byte 3 = F8	C4E2F8F3CB	C4E2F8F3	#UD
+64	control	00A8	blsr eax,ebx with VEX byte 3 = F8	C4E2F8F3CB	C4E2F8F3	#UD
+16	control	0000	blsr eax,ebx with VEX byte 3 = 70	C4E270F3CB	C4	#UD(mod)
+32	control	0000	blsr eax,ebx with VEX byte 3 = 70	C4E270F3CB	C4E270F3	#UD
+64	control	0000	blsr eax,ebx with VEX byte 3 = 70	C4E270F3CB	C4E270F3	#UD
+16	control	0018	blsr eax,ebx with VEX byte 3 = 74	C4E274F3CB	C4	#UD(mod)
+32	control	0018	blsr eax,ebx with VEX byte 3 = 74	C4E274F3CB	C4E274F3	#UD
+64	control	0018	blsr eax,ebx with VEX byte 3 = 74	C4E274F3CB	C4E274F3	#UD
+16	control	0030	blsr eax,ebx with VEX byte 3 = 79	C4E279F3CB	C4	#UD(mod)
+32	control	0030	blsr eax,ebx with VEX byte 3 = 79	C4E279F3CB	C4E279F3	#UD
+64	control	0030	blsr eax,ebx with VEX byte 3 = 79	C4E279F3CB	C4E279F3	#UD
+16	control	0048	blsr eax,ebx with VEX byte 3 = 7A	C4E27AF3CB	C4	#UD(mod)
+32	control	0048	blsr eax,ebx with VEX byte 3 = 7A	C4E27AF3CB	C4E27AF3	#UD
+64	control	0048	blsr eax,ebx with VEX byte 3 = 7A	C4E27AF3CB	C4E27AF3	#UD
+16	control	0060	blsr eax,ebx with VEX byte 3 = 7B	C4E27BF3CB	C4	#UD(mod)
+32	control	0060	blsr eax,ebx with VEX byte 3 = 7B	C4E27BF3CB	C4E27BF3	#UD
+64	control	0060	blsr eax,ebx with VEX byte 3 = 7B	C4E27BF3CB	C4E27BF3	#UD
+16	control	0078	bextr eax,ebx,ecx with VEX byte 3 = 74	C4E274F7C3	C4	#UD(mod)
+32	control	0078	bextr eax,ebx,ecx with VEX byte 3 = 74	C4E274F7C3	C4E274F7	#UD
+64	control	0078	bextr eax,ebx,ecx with VEX byte 3 = 74	C4E274F7C3	C4E274F7	#UD
+16	control	0090	bextr eax,ebx,ecx with VEX byte 3 = F0	C4E2F0F7C3	C4	#UD(mod)
+32	control	0090	bextr eax,ebx,ecx with VEX byte 3 = F0	C4E2F0F7C3	C4E2F0F7	#UD
+64	control	0090	bextr eax,ebx,ecx with VEX byte 3 = F0	C4E2F0F7C3	C4E2F0F7	#UD
+16	control	00A8	bextr eax,ebx,ecx with VEX byte 3 = 78	C4E278F7C3	C4	#UD(mod)
+32	control	00A8	bextr eax,ebx,ecx with VEX byte 3 = 78	C4E278F7C3	C4E278F7	#UD
+64	control	00A8	bextr eax,ebx,ecx with VEX byte 3 = 78	C4E278F7C3	C4E278F7	#UD
+16	control	0000	bextr eax,ebx,ecx with VEX byte 3 = 7C	C4E27CF7C3	C4	#UD(mod)
+32	control	0000	bextr eax,ebx,ecx with VEX byte 3 = 7C	C4E27CF7C3	C4E27CF7	#UD
+64	control	0000	bextr eax,ebx,ecx with VEX byte 3 = 7C	C4E27CF7C3	C4E27CF7	#UD
+16	control	0018	bextr eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4	#UD(mod)
+32	control	0018	bextr eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4E271F7	#UD
+64	control	0018	bextr eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4E271F7	#UD
+16	control	0030	bextr eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4	#UD(mod)
+32	control	0030	bextr eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4E272F7	#UD
+64	control	0030	bextr eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4E272F7	#UD
+16	control	0048	bextr eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4	#UD(mod)
+32	control	0048	bextr eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4E273F7	#UD
+64	control	0048	bextr eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4E273F7	#UD
+16	control	0060	bzhi eax,ebx,ecx with VEX byte 3 = 74	C4E274F5C3	C4	#UD(mod)
+32	control	0060	bzhi eax,ebx,ecx with VEX byte 3 = 74	C4E274F5C3	C4E274F5	#UD
+64	control	0060	bzhi eax,ebx,ecx with VEX byte 3 = 74	C4E274F5C3	C4E274F5	#UD
+16	control	0078	bzhi eax,ebx,ecx with VEX byte 3 = F0	C4E2F0F5C3	C4	#UD(mod)
+32	control	0078	bzhi eax,ebx,ecx with VEX byte 3 = F0	C4E2F0F5C3	C4E2F0F5	#UD
+64	control	0078	bzhi eax,ebx,ecx with VEX byte 3 = F0	C4E2F0F5C3	C4E2F0F5	#UD
+16	control	0090	bzhi eax,ebx,ecx with VEX byte 3 = 78	C4E278F5C3	C4	#UD(mod)
+32	control	0090	bzhi eax,ebx,ecx with VEX byte 3 = 78	C4E278F5C3	C4E278F5	#UD
+64	control	0090	bzhi eax,ebx,ecx with VEX byte 3 = 78	C4E278F5C3	C4E278F5	#UD
+16	control	00A8	bzhi eax,ebx,ecx with VEX byte 3 = 7C	C4E27CF5C3	C4	#UD(mod)
+32	control	00A8	bzhi eax,ebx,ecx with VEX byte 3 = 7C	C4E27CF5C3	C4E27CF5	#UD
+64	control	00A8	bzhi eax,ebx,ecx with VEX byte 3 = 7C	C4E27CF5C3	C4E27CF5	#UD
+16	control	0000	bzhi eax,ebx,ecx with VEX byte 3 = 71	C4E271F5C3	C4	#UD(mod)
+32	control	0000	bzhi eax,ebx,ecx with VEX byte 3 = 71	C4E271F5C3	C4E271F5	#UD
+64	control	0000	bzhi eax,ebx,ecx with VEX byte 3 = 71	C4E271F5C3	C4E271F5	#UD
+16	control	0018	bzhi eax,ebx,ecx with VEX byte 3 = 72	C4E272F5C3	C4	#UD(mod)
+32	control	0018	bzhi eax,ebx,ecx with VEX byte 3 = 72	C4E272F5C3	C4E272F5	#UD
+64	control	0018	bzhi eax,ebx,ecx with VEX byte 3 = 72	C4E272F5C3	C4E272F5	#UD
+16	control	0030	bzhi eax,ebx,ecx with VEX byte 3 = 73	C4E273F5C3	C4	#UD(mod)
+32	control	0030	bzhi eax,ebx,ecx with VEX byte 3 = 73	C4E273F5C3	C4E273F5	#UD
+64	control	0030	bzhi eax,ebx,ecx with VEX byte 3 = 73	C4E273F5C3	C4E273F5	#UD
+16	control	0048	mulx eax,ebx,ecx with VEX byte 3 = 67	C4E267F6C1	C4	#UD(mod)
+32	control	0048	mulx eax,ebx,ecx with VEX byte 3 = 67	C4E267F6C1	C4E267F6	#UD
+64	control	0048	mulx eax,ebx,ecx with VEX byte 3 = 67	C4E267F6C1	C4E267F6	#UD
+16	control	0060	mulx eax,ebx,ecx with VEX byte 3 = E3	C4E2E3F6C1	C4	#UD(mod)
+32	control	0060	mulx eax,ebx,ecx with VEX byte 3 = E3	C4E2E3F6C1	C4E2E3F6	#UD
+64	control	0060	mulx eax,ebx,ecx with VEX byte 3 = E3	C4E2E3F6C1	C4E2E3F6	#UD
+16	control	0078	mulx eax,ebx,ecx with VEX byte 3 = 6B	C4E26BF6C1	C4	#UD(mod)
+32	control	0078	mulx eax,ebx,ecx with VEX byte 3 = 6B	C4E26BF6C1	C4E26BF6	#UD
+64	control	0078	mulx eax,ebx,ecx with VEX byte 3 = 6B	C4E26BF6C1	C4E26BF6	#UD
+16	control	0090	mulx eax,ebx,ecx with VEX byte 3 = 6F	C4E26FF6C1	C4	#UD(mod)
+32	control	0090	mulx eax,ebx,ecx with VEX byte 3 = 6F	C4E26FF6C1	C4E26FF6	#UD
+64	control	0090	mulx eax,ebx,ecx with VEX byte 3 = 6F	C4E26FF6C1	C4E26FF6	#UD
+16	control	00A8	mulx eax,ebx,ecx with VEX byte 3 = 60	C4E260F6C1	C4	#UD(mod)
+32	control	00A8	mulx eax,ebx,ecx with VEX byte 3 = 60	C4E260F6C1	C4E260F6	#UD
+64	control	00A8	mulx eax,ebx,ecx with VEX byte 3 = 60	C4E260F6C1	C4E260F6	#UD
+16	control	0000	mulx eax,ebx,ecx with VEX byte 3 = 61	C4E261F6C1	C4	#UD(mod)
+32	control	0000	mulx eax,ebx,ecx with VEX byte 3 = 61	C4E261F6C1	C4E261F6	#UD
+64	control	0000	mulx eax,ebx,ecx with VEX byte 3 = 61	C4E261F6C1	C4E261F6	#UD
+16	control	0018	mulx eax,ebx,ecx with VEX byte 3 = 62	C4E262F6C1	C4	#UD(mod)
+32	control	0018	mulx eax,ebx,ecx with VEX byte 3 = 62	C4E262F6C1	C4E262F6	#UD
+64	control	0018	mulx eax,ebx,ecx with VEX byte 3 = 62	C4E262F6C1	C4E262F6	#UD
+16	control	0030	sarx eax,ebx,ecx with VEX byte 3 = 76	C4E276F7C3	C4	#UD(mod)
+32	control	0030	sarx eax,ebx,ecx with VEX byte 3 = 76	C4E276F7C3	C4E276F7	#UD
+64	control	0030	sarx eax,ebx,ecx with VEX byte 3 = 76	C4E276F7C3	C4E276F7	#UD
+16	control	0048	sarx eax,ebx,ecx with VEX byte 3 = F2	C4E2F2F7C3	C4	#UD(mod)
+32	control	0048	sarx eax,ebx,ecx with VEX byte 3 = F2	C4E2F2F7C3	C4E2F2F7	#UD
+64	control	0048	sarx eax,ebx,ecx with VEX byte 3 = F2	C4E2F2F7C3	C4E2F2F7	#UD
+16	control	0060	sarx eax,ebx,ecx with VEX byte 3 = 7A	C4E27AF7C3	C4	#UD(mod)
+32	control	0060	sarx eax,ebx,ecx with VEX byte 3 = 7A	C4E27AF7C3	C4E27AF7	#UD
+64	control	0060	sarx eax,ebx,ecx with VEX byte 3 = 7A	C4E27AF7C3	C4E27AF7	#UD
+16	control	0078	sarx eax,ebx,ecx with VEX byte 3 = 7E	C4E27EF7C3	C4	#UD(mod)
+32	control	0078	sarx eax,ebx,ecx with VEX byte 3 = 7E	C4E27EF7C3	C4E27EF7	#UD
+64	control	0078	sarx eax,ebx,ecx with VEX byte 3 = 7E	C4E27EF7C3	C4E27EF7	#UD
+16	control	0090	sarx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4	#UD(mod)
+32	control	0090	sarx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4E270F7	#UD
+64	control	0090	sarx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4E270F7	#UD
+16	control	00A8	sarx eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4	#UD(mod)
+32	control	00A8	sarx eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4E271F7	#UD
+64	control	00A8	sarx eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4E271F7	#UD
+16	control	0000	sarx eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4	#UD(mod)
+32	control	0000	sarx eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4E273F7	#UD
+64	control	0000	sarx eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4E273F7	#UD
+16	control	0018	shlx eax,ebx,ecx with VEX byte 3 = 75	C4E275F7C3	C4	#UD(mod)
+32	control	0018	shlx eax,ebx,ecx with VEX byte 3 = 75	C4E275F7C3	C4E275F7	#UD
+64	control	0018	shlx eax,ebx,ecx with VEX byte 3 = 75	C4E275F7C3	C4E275F7	#UD
+16	control	0030	shlx eax,ebx,ecx with VEX byte 3 = F1	C4E2F1F7C3	C4	#UD(mod)
+32	control	0030	shlx eax,ebx,ecx with VEX byte 3 = F1	C4E2F1F7C3	C4E2F1F7	#UD
+64	control	0030	shlx eax,ebx,ecx with VEX byte 3 = F1	C4E2F1F7C3	C4E2F1F7	#UD
+16	control	0048	shlx eax,ebx,ecx with VEX byte 3 = 79	C4E279F7C3	C4	#UD(mod)
+32	control	0048	shlx eax,ebx,ecx with VEX byte 3 = 79	C4E279F7C3	C4E279F7	#UD
+64	control	0048	shlx eax,ebx,ecx with VEX byte 3 = 79	C4E279F7C3	C4E279F7	#UD
+16	control	0060	shlx eax,ebx,ecx with VEX byte 3 = 7D	C4E27DF7C3	C4	#UD(mod)
+32	control	0060	shlx eax,ebx,ecx with VEX byte 3 = 7D	C4E27DF7C3	C4E27DF7	#UD
+64	control	0060	shlx eax,ebx,ecx with VEX byte 3 = 7D	C4E27DF7C3	C4E27DF7	#UD
+16	control	0078	shlx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4	#UD(mod)
+32	control	0078	shlx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4E270F7	#UD
+64	control	0078	shlx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4E270F7	#UD
+16	control	0090	shlx eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4	#UD(mod)
+32	control	0090	shlx eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4E272F7	#UD
+64	control	0090	shlx eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4E272F7	#UD
+16	control	00A8	shlx eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4	#UD(mod)
+32	control	00A8	shlx eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4E273F7	#UD
+64	control	00A8	shlx eax,ebx,ecx with VEX byte 3 = 73	C4E273F7C3	C4E273F7	#UD
+16	control	0000	shrx eax,ebx,ecx with VEX byte 3 = 77	C4E277F7C3	C4	#UD(mod)
+32	control	0000	shrx eax,ebx,ecx with VEX byte 3 = 77	C4E277F7C3	C4E277F7	#UD
+64	control	0000	shrx eax,ebx,ecx with VEX byte 3 = 77	C4E277F7C3	C4E277F7	#UD
+16	control	0018	shrx eax,ebx,ecx with VEX byte 3 = F3	C4E2F3F7C3	C4	#UD(mod)
+32	control	0018	shrx eax,ebx,ecx with VEX byte 3 = F3	C4E2F3F7C3	C4E2F3F7	#UD
+64	control	0018	shrx eax,ebx,ecx with VEX byte 3 = F3	C4E2F3F7C3	C4E2F3F7	#UD
+16	control	0030	shrx eax,ebx,ecx with VEX byte 3 = 7B	C4E27BF7C3	C4	#UD(mod)
+32	control	0030	shrx eax,ebx,ecx with VEX byte 3 = 7B	C4E27BF7C3	C4E27BF7	#UD
+64	control	0030	shrx eax,ebx,ecx with VEX byte 3 = 7B	C4E27BF7C3	C4E27BF7	#UD
+16	control	0048	shrx eax,ebx,ecx with VEX byte 3 = 7F	C4E27FF7C3	C4	#UD(mod)
+32	control	0048	shrx eax,ebx,ecx with VEX byte 3 = 7F	C4E27FF7C3	C4E27FF7	#UD
+64	control	0048	shrx eax,ebx,ecx with VEX byte 3 = 7F	C4E27FF7C3	C4E27FF7	#UD
+16	control	0060	shrx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4	#UD(mod)
+32	control	0060	shrx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4E270F7	#UD
+64	control	0060	shrx eax,ebx,ecx with VEX byte 3 = 70	C4E270F7C3	C4E270F7	#UD
+16	control	0078	shrx eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4	#UD(mod)
+32	control	0078	shrx eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4E271F7	#UD
+64	control	0078	shrx eax,ebx,ecx with VEX byte 3 = 71	C4E271F7C3	C4E271F7	#UD
+16	control	0090	shrx eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4	#UD(mod)
+32	control	0090	shrx eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4E272F7	#UD
+64	control	0090	shrx eax,ebx,ecx with VEX byte 3 = 72	C4E272F7C3	C4E272F7	#UD
+16	control	00A8	andn eax,ebx,ecx with VEX byte 3 = 64	C4E264F2C1	C4	#UD(mod)
+32	control	00A8	andn eax,ebx,ecx with VEX byte 3 = 64	C4E264F2C1	C4E264F2	#UD
+64	control	00A8	andn eax,ebx,ecx with VEX byte 3 = 64	C4E264F2C1	C4E264F2	#UD
+16	control	0000	andn eax,ebx,ecx with VEX byte 3 = E0	C4E2E0F2C1	C4	#UD(mod)
+32	control	0000	andn eax,ebx,ecx with VEX byte 3 = E0	C4E2E0F2C1	C4E2E0F2	#UD
+64	control	0000	andn eax,ebx,ecx with VEX byte 3 = E0	C4E2E0F2C1	C4E2E0F2	#UD
+16	control	0018	andn eax,ebx,ecx with VEX byte 3 = 68	C4E268F2C1	C4	#UD(mod)
+32	control	0018	andn eax,ebx,ecx with VEX byte 3 = 68	C4E268F2C1	C4E268F2	#UD
+64	control	0018	andn eax,ebx,ecx with VEX byte 3 = 68	C4E268F2C1	C4E268F2	#UD
+16	control	0030	andn eax,ebx,ecx with VEX byte 3 = 6C	C4E26CF2C1	C4	#UD(mod)
+32	control	0030	andn eax,ebx,ecx with VEX byte 3 = 6C	C4E26CF2C1	C4E26CF2	#UD
+64	control	0030	andn eax,ebx,ecx with VEX byte 3 = 6C	C4E26CF2C1	C4E26CF2	#UD
+16	control	0048	andn eax,ebx,ecx with VEX byte 3 = 61	C4E261F2C1	C4	#UD(mod)
+32	control	0048	andn eax,ebx,ecx with VEX byte 3 = 61	C4E261F2C1	C4E261F2	#UD
+64	control	0048	andn eax,ebx,ecx with VEX byte 3 = 61	C4E261F2C1	C4E261F2	#UD
+16	control	0060	andn eax,ebx,ecx with VEX byte 3 = 62	C4E262F2C1	C4	#UD(mod)
+32	control	0060	andn eax,ebx,ecx with VEX byte 3 = 62	C4E262F2C1	C4E262F2	#UD
+64	control	0060	andn eax,ebx,ecx with VEX byte 3 = 62	C4E262F2C1	C4E262F2	#UD
+16	control	0078	andn eax,ebx,ecx with VEX byte 3 = 63	C4E263F2C1	C4	#UD(mod)
+32	control	0078	andn eax,ebx,ecx with VEX byte 3 = 63	C4E263F2C1	C4E263F2	#UD
+64	control	0078	andn eax,ebx,ecx with VEX byte 3 = 63	C4E263F2C1	C4E263F2	#UD
+16	control	0090	pext eax,ebx,ecx with VEX byte 3 = 66	C4E266F5C1	C4	#UD(mod)
+32	control	0090	pext eax,ebx,ecx with VEX byte 3 = 66	C4E266F5C1	C4E266F5	#UD
+64	control	0090	pext eax,ebx,ecx with VEX byte 3 = 66	C4E266F5C1	C4E266F5	#UD
+16	control	00A8	pext eax,ebx,ecx with VEX byte 3 = E2	C4E2E2F5C1	C4	#UD(mod)
+32	control	00A8	pext eax,ebx,ecx with VEX byte 3 = E2	C4E2E2F5C1	C4E2E2F5	#UD
+64	control	00A8	pext eax,ebx,ecx with VEX byte 3 = E2	C4E2E2F5C1	C4E2E2F5	#UD
+16	control	0000	pext eax,ebx,ecx with VEX byte 3 = 6A	C4E26AF5C1	C4	#UD(mod)
+32	control	0000	pext eax,ebx,ecx with VEX byte 3 = 6A	C4E26AF5C1	C4E26AF5	#UD
+64	control	0000	pext eax,ebx,ecx with VEX byte 3 = 6A	C4E26AF5C1	C4E26AF5	#UD
+16	control	0018	pext eax,ebx,ecx with VEX byte 3 = 6E	C4E26EF5C1	C4	#UD(mod)
+32	control	0018	pext eax,ebx,ecx with VEX byte 3 = 6E	C4E26EF5C1	C4E26EF5	#UD
+64	control	0018	pext eax,ebx,ecx with VEX byte 3 = 6E	C4E26EF5C1	C4E26EF5	#UD
+16	control	0030	pext eax,ebx,ecx with VEX byte 3 = 60	C4E260F5C1	C4	#UD(mod)
+32	control	0030	pext eax,ebx,ecx with VEX byte 3 = 60	C4E260F5C1	C4E260F5	#UD
+64	control	0030	pext eax,ebx,ecx with VEX byte 3 = 60	C4E260F5C1	C4E260F5	#UD
+16	control	0048	pext eax,ebx,ecx with VEX byte 3 = 61	C4E261F5C1	C4	#UD(mod)
+32	control	0048	pext eax,ebx,ecx with VEX byte 3 = 61	C4E261F5C1	C4E261F5	#UD
+64	control	0048	pext eax,ebx,ecx with VEX byte 3 = 61	C4E261F5C1	C4E261F5	#UD
+16	control	0060	pext eax,ebx,ecx with VEX byte 3 = 63	C4E263F5C1	C4	#UD(mod)
+32	control	0060	pext eax,ebx,ecx with VEX byte 3 = 63	C4E263F5C1	C4E263F5	#UD
+64	control	0060	pext eax,ebx,ecx with VEX byte 3 = 63	C4E263F5C1	C4E263F5	#UD
+16	control	0078	pdep eax,ebx,ecx with VEX byte 3 = 67	C4E267F5C1	C4	#UD(mod)
+32	control	0078	pdep eax,ebx,ecx with VEX byte 3 = 67	C4E267F5C1	C4E267F5	#UD
+64	control	0078	pdep eax,ebx,ecx with VEX byte 3 = 67	C4E267F5C1	C4E267F5	#UD
+16	control	0090	pdep eax,ebx,ecx with VEX byte 3 = E3	C4E2E3F5C1	C4	#UD(mod)
+32	control	0090	pdep eax,ebx,ecx with VEX byte 3 = E3	C4E2E3F5C1	C4E2E3F5	#UD
+64	control	0090	pdep eax,ebx,ecx with VEX byte 3 = E3	C4E2E3F5C1	C4E2E3F5	#UD
+16	control	00A8	pdep eax,ebx,ecx with VEX byte 3 = 6B	C4E26BF5C1	C4	#UD(mod)
+32	control	00A8	pdep eax,ebx,ecx with VEX byte 3 = 6B	C4E26BF5C1	C4E26BF5	#UD
+64	control	00A8	pdep eax,ebx,ecx with VEX byte 3 = 6B	C4E26BF5C1	C4E26BF5	#UD
+16	control	0000	pdep eax,ebx,ecx with VEX byte 3 = 6F	C4E26FF5C1	C4	#UD(mod)
+32	control	0000	pdep eax,ebx,ecx with VEX byte 3 = 6F	C4E26FF5C1	C4E26FF5	#UD
+64	control	0000	pdep eax,ebx,ecx with VEX byte 3 = 6F	C4E26FF5C1	C4E26FF5	#UD
+16	control	0018	pdep eax,ebx,ecx with VEX byte 3 = 60	C4E260F5C1	C4	#UD(mod)
+32	control	0018	pdep eax,ebx,ecx with VEX byte 3 = 60	C4E260F5C1	C4E260F5	#UD
+64	control	0018	pdep eax,ebx,ecx with VEX byte 3 = 60	C4E260F5C1	C4E260F5	#UD
+16	control	0030	pdep eax,ebx,ecx with VEX byte 3 = 61	C4E261F5C1	C4	#UD(mod)
+32	control	0030	pdep eax,ebx,ecx with VEX byte 3 = 61	C4E261F5C1	C4E261F5	#UD
+64	control	0030	pdep eax,ebx,ecx with VEX byte 3 = 61	C4E261F5C1	C4E261F5	#UD
+16	control	0048	pdep eax,ebx,ecx with VEX byte 3 = 62	C4E262F5C1	C4	#UD(mod)
+32	control	0048	pdep eax,ebx,ecx with VEX byte 3 = 62	C4E262F5C1	C4E262F5	#UD
+64	control	0048	pdep eax,ebx,ecx with VEX byte 3 = 62	C4E262F5C1	C4E262F5	#UD
+16	control	0060	rorx eax,ebx,255 with VEX byte 3 = 7F	C4E37FF0C3FF	C4	#UD(mod)
+32	control	0060	rorx eax,ebx,255 with VEX byte 3 = 7F	C4E37FF0C3FF	C4E37FF0	#UD
+64	control	0060	rorx eax,ebx,255 with VEX byte 3 = 7F	C4E37FF0C3FF	C4E37FF0	#UD
+16	control	0078	rorx eax,ebx,255 with VEX byte 3 = FB	C4E3FBF0C3FF	C4	#UD(mod)
+32	control	0078	rorx eax,ebx,255 with VEX byte 3 = FB	C4E3FBF0C3FF	C4E3FBF0	#UD
+64	control	0078	rorx eax,ebx,255 with VEX byte 3 = FB	C4E3FBF0C3FF	C4E3FBF0	#UD
+16	control	0090	rorx eax,ebx,255 with VEX byte 3 = 73	C4E373F0C3FF	C4	#UD(mod)
+32	control	0090	rorx eax,ebx,255 with VEX byte 3 = 73	C4E373F0C3FF	C4E373F0	#UD
+64	control	0090	rorx eax,ebx,255 with VEX byte 3 = 73	C4E373F0C3FF	C4E373F0	#UD
+16	control	00A8	rorx eax,ebx,255 with VEX byte 3 = 77	C4E377F0C3FF	C4	#UD(mod)
+32	control	00A8	rorx eax,ebx,255 with VEX byte 3 = 77	C4E377F0C3FF	C4E377F0	#UD
+64	control	00A8	rorx eax,ebx,255 with VEX byte 3 = 77	C4E377F0C3FF	C4E377F0	#UD
+16	control	0000	rorx eax,ebx,255 with VEX byte 3 = 78	C4E378F0C3FF	C4	#UD(mod)
+32	control	0000	rorx eax,ebx,255 with VEX byte 3 = 78	C4E378F0C3FF	C4E378F0	#UD
+64	control	0000	rorx eax,ebx,255 with VEX byte 3 = 78	C4E378F0C3FF	C4E378F0	#UD
+16	control	0018	rorx eax,ebx,255 with VEX byte 3 = 79	C4E379F0C3FF	C4	#UD(mod)
+32	control	0018	rorx eax,ebx,255 with VEX byte 3 = 79	C4E379F0C3FF	C4E379F0	#UD
+64	control	0018	rorx eax,ebx,255 with VEX byte 3 = 79	C4E379F0C3FF	C4E379F0	#UD
+16	control	0030	rorx eax,ebx,255 with VEX byte 3 = 7A	C4E37AF0C3FF	C4	#UD(mod)
+32	control	0030	rorx eax,ebx,255 with VEX byte 3 = 7A	C4E37AF0C3FF	C4E37AF0	#UD
+64	control	0030	rorx eax,ebx,255 with VEX byte 3 = 7A	C4E37AF0C3FF	C4E37AF0	#UD

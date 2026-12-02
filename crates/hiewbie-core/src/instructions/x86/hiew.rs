@@ -380,7 +380,10 @@ fn legacy_extension_rejection(
     let mandatory = prefixes
         .iter()
         .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
+    let group_one = prefixes.iter().rfind(|&&byte| lock_or_rep(byte)).copied();
     match opcode {
+        [0x0f, 0xb8, ..] if !matches!(group_one, Some(0xf0 | 0xf3)) => Some((2, "#UD")),
+        [0x0f, 0xbd, ..] if group_one == Some(0xf2) => Some((2, "#UD")),
         [0x0f, 0x0f, ..] if active_lock(prefixes) => Some((2, "#UD(lock)")),
         [0x0f, 0x05 | 0x07, ..] if mode != DecodeMode::X86_64 => Some((
             2,
@@ -457,10 +460,9 @@ fn vex_rejection(
         | (2, 0x94 | 0x95 | 0xa4 | 0xa5 | 0xb4 | 0xb5, 1) => Some("#UD"),
         (2, 0x13 | 0x36 | 0x58 | 0x59 | 0x8c, 1)
         | (3, 0x00 | 0x02 | 0x1d | 0x46 | 0x68, 1)
-        | (2, 0xf2 | 0xf3 | 0xf7, 0)
-        | (2, 0xf5, 0 | 2 | 3)
-        | (2, 0xf6, 3)
-        | (3, 0xf0, 3) => Some("#UD"),
+        // The observed BMI map entries stop at the opcode for every pp value.
+        | (2, 0xf2 | 0xf3 | 0xf5..=0xf7, _)
+        | (3, 0xf0, _) => Some("#UD"),
         (3, 0x60..=0x63, 0 | 2 | 3) => Some("#UD"),
         (3, 0x60..=0x63, 1) if flags & 0x78 != 0x78 => Some("#UD(vex.vvvv)"),
         (3, 0x60..=0x63, 1) if wide_vector => Some("#UD(vex.L)"),
