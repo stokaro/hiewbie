@@ -19,6 +19,7 @@ pub fn check_versioned_corpus() -> usize {
         .lines()
         .chain(include_str!("aarch64-baseline-fields.tsv").lines())
         .chain(include_str!("aarch64-system.tsv").lines())
+        .chain(include_str!("aarch64-control-fields.tsv").lines())
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
         .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
         .chain(include_str!("aarch64-sve-gather-scatter.tsv").lines())
@@ -90,6 +91,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "advsimd-boundaries"
         ) || family.starts_with("a64-crypto-")
             || family.starts_with("a64-baseline-")
+            || family.starts_with("a64-control-")
         {
             for length in 1..4 {
                 let tail = decode_one(

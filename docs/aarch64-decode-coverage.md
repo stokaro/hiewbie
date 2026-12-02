@@ -44,6 +44,8 @@ and architecture-revision filtering remain separate work.
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
 | Armv8-A scalar baseline | Logical immediates, move-wide instructions, bitfield and extract operations, extended-register arithmetic, stack pairs and immediate-offset memory operations, system register transfers with full X register fields, baseline PSTATE writes, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
+| System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, four DSB nXS domains, and selected PSTATE and flag controls | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
+| FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
 | Floating point and Advanced SIMD | Representative scalar and vector arithmetic, scalar fixed-point conversions, and SIMD register-offset loads and stores. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
 | FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
@@ -98,6 +100,30 @@ operand forms. Optional CPA and FPRCVT coverage and other formatting differences
 remain separate from that result.
 
 ## System registers and scalar range prefetch
+
+The [system-control fixture](../tests/fixtures/aarch64-control-fields.tsv)
+checks 210 complete encodings and every one- to three-byte truncation.
+LLVM MC and objdump 23.1.6 used `+v9.7a,+pauth-lr,+gcs,+spe,+trbe,+ssbs,+mte`.
+HINT uses the entire seven-bit selector. For example, `HINT #0x40` keeps
+its immediate instead of being mistaken for `NOP`, which uses selector zero.
+WFET and WFIT preserve all five timeout-register bits. The four DSB nXS
+forms retain their shareability domains. These instructions produce no
+static branch or data targets. DRPS restores the PC from debug state and is
+classified as an indirect return.
+[Arm HINT](https://support.arm.com/documentation/111108/2026-09/Base-Instructions/HINT--Hint-instruction-?lang=en) ·
+[Arm DSB](https://support.arm.com/documentation/ddi0602/2022-06/Base-Instructions/DSB--Data-Synchronization-Barrier-) ·
+[Arm debug state](https://support.arm.com/documentation/102196/0100/Debug-state)
+
+The [PC-relative fixture](../tests/fixtures/aarch64-pc-relative.tsv) includes
+32 additional branch cases for BC.cond, BL, CBZ/CBNZ, and TBZ/TBNZ. It exercises
+all BC.cond condition selectors, both displacement limits, and checked
+addition at zero and the highest aligned 64-bit address. Packaged Chromium
+follows `BC.NE` to its target and finds the source again with F6.
+An independent 263,118-word sweep covered branch, exception, and system
+encoding fields. The 2,190 direct branch probes matched independently computed
+targets, and the 128,000 register branch probes matched LLVM's classification
+and operand text after normalizing immediate radix.
+[Arm branch encoding index](https://support.arm.com/documentation/ddi0602/2023-12/Index-by-Encoding)
 
 System-register transfers preserve all five bits of the general-purpose register
 field in both directions. Register 31 renders as `xzr`. The decoder names

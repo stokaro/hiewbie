@@ -615,8 +615,8 @@ fn decode_aarch64_inner(
     if let Some(text) = a64_mte::decode(word, render_text) {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
-    if render_text
-        && let Some(text) = a64_system::decode(word).or_else(|| a64_extensions::decode(word))
+    if let Some(text) = a64_system::decode(word, render_text)
+        .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
     {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
@@ -744,6 +744,7 @@ fn decode_aarch64_inner(
             | a64::Opcode::ERET
             | a64::Opcode::ERETAA
             | a64::Opcode::ERETAB
+            | a64::Opcode::DRPS
     );
     row
 }

@@ -1,6 +1,33 @@
 use super::*;
 
 #[test]
+fn aarch64_system_hints_and_debug_returns_do_not_publish_static_targets() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::Aarch64,
+        hiew_x86: false,
+        arm_revision: None,
+    };
+    let address = VirtualAddress::new(0x1000);
+    for (word, indirect) in [
+        (0xd503_281f_u32, false), // HINT #64, distinct from NOP.
+        (0xd503_101e, false),     // WFET X30.
+        (0xd503_3a3f, false),     // DSB ISHnXS.
+        (0xd500_401f, false),     // CFINV.
+        (0xd503_419f, false),     // MSR TCO, #1.
+        (0xd6bf_03e0, true),      // DRPS restores the PC from debug state.
+    ] {
+        let bytes = word.to_le_bytes();
+        let row = decode_reference_candidate(&bytes, address, profile, Endian::Little, None);
+        assert_eq!(row.status, DecodeStatus::Decoded, "{word:08x}");
+        assert_eq!(row.bytes(), bytes);
+        assert_eq!(row.direct_branch, None);
+        assert_eq!(row.address_operand, None);
+        assert_eq!(row.indirect_branch, indirect);
+        assert!(row.text.is_empty());
+    }
+}
+
+#[test]
 fn aarch64_reserved_baseline_fields_cannot_produce_reference_hits() {
     let profile = InstructionProfile {
         mode: DecodeMode::Aarch64,

@@ -580,6 +580,27 @@ try {
     assert.deepEqual(await readFile(systemFixture), systemBytes);
     console.log("PASS: Chromium decoded full-width AArch64 system operands and range prefetch.");
 
+    const controlFixture = join(directory, "aarch64-control-fields.bin");
+    const controlBytes = Buffer.from("1F2803D51E1003D53F3A03D551000054E003BFD61F2003D5", "hex");
+    await writeFile(controlFixture, controlBytes);
+    await selectFile("#file", controlFixture);
+    await poll("the AArch64 control fixture", async () =>
+        (await text("#filename")) === "aarch64-control-fields.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 hints and conditional branch operands in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["hint #0x40", "wfet x30", "dsb ishnxs", "bc.ne 0x14", "drps"]
+            .every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":12}');
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitPosition("0000000000000014");
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000000C");
+    assert.deepEqual(await readFile(controlFixture), controlBytes);
+    console.log("PASS: Chromium decoded AArch64 system controls and navigated BC.cond and its F6 reference.");
+
     const smeFixture = join(directory, "sme-matrix.bin");
     const smeBytes = Buffer.from(
         "E3DF9E80F7DFFEA0FFE3C3C0EFFFDEE1EF6320E1AA0008C01F5CBF04",
