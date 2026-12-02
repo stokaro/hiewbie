@@ -1547,6 +1547,14 @@ packed stream at `NE.00040000`. F5 Entry from Hex selected the stored byte
 at `NE.00040006` while keeping the aligned row at `.00040000`. A separate
 paired Windows replay matched the five measured segment-table states and
 those two Hex jumps for both Win16 and OS/2 at 80×25 and 100×35.
+
+The NE header labels F10 `SelfLd`. Pressing it left the registered HIEW
+summary unchanged on the generated version A0 self-loader, the same image
+with its self-loading bit clear, and the unsupported version A1 fixture.
+The candidate replay matched the label cells and the 32 measured inner
+frames at both sizes. F5 Entry and Enter from SegTbl showed the same packed
+addresses in the title and first Hex row. Hiewbie exposes the checked
+self-loader fields and procedures in its shared structure list.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and

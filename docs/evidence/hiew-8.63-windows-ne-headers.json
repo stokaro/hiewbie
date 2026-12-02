@@ -671,5 +671,40 @@
       "style_differences": 0,
       "matching_hex_jumps": 8
     }
+  },
+  "self_loader_replay": {
+    "candidate": "c9153d2f57e46f664456811e1e9abfc1c426a828",
+    "reference": "Registered HIEW 8.63",
+    "windows_target": "x86_64-pc-windows-msvc",
+    "windows_runtime": "Windows Server Core 2022 x64 console in a Hyper-V container",
+    "fixture_base": "tests/fixtures/ne_images.rs with_self_loader()",
+    "fixtures": [
+      "Win16 self-loading bit set and first-segment loader table at file offset 200h with version A0",
+      "Same bytes with the NE self-loading bit clear",
+      "Same bytes as the first fixture with loader version A1"
+    ],
+    "terminal_sizes": [[80, 25], [100, 35]],
+    "start_mode": "Text",
+    "selfld_keys": ["Enter", "F8", "F10", "Escape"],
+    "shared_navigation_keys": ["Enter", "F8", "F2", "Escape", "F5", "F8", "F6", "Enter"],
+    "shared_navigation_fixtures": 2,
+    "windows_checks": {
+      "unchanged_f10_frame_pairs": 6,
+      "selfld_label_cell_groups": 24,
+      "paired_inner_frames": 32,
+      "compared_glyph_and_color_cells": 34560,
+      "different_cells": 0,
+      "matching_title_addresses": 8,
+      "matching_first_hex_row_addresses": 8,
+      "entry_address": "NE.00010030",
+      "first_segment_address": "NE.00010000"
+    },
+    "macos_checks": {
+      "target": "aarch64-apple-darwin",
+      "terminal": "Native Unix PTY",
+      "passing_runs": 6,
+      "scope": "Each fixture and size exercised SelfLd, Flags, F5 Entry, SegTbl Enter, exact fixture bytes, modification time, and terminal restoration."
+    },
+    "scope": "The paired region is the 72 by 15 NE summary frame beneath any Flags or SegTbl overlay. The function bar comparison covers the six SelfLd label cells. Loader record structure and procedure navigation are covered by hiewbie core and CLI tests."
   }
 }
