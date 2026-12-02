@@ -367,6 +367,51 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
 mod pe_directories;
 
 #[test]
+fn pe_rt_string_raw_save_preserves_the_directory_and_invalid_payload() {
+    for machine in [0x14c, 0x8664] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("resource-strings.exe");
+        let mut expected = pe_directories::string_table_sample(machine);
+        pe_directories::word(&mut expected, 0x502, 0xd800);
+        fs::write(&path, &expected).unwrap();
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0x542), b"Z").unwrap();
+        save_document(&mut document).unwrap();
+        expected[0x542] = b'Z';
+        assert_eq!(fs::read(&path).unwrap(), expected);
+
+        let mut reopened = Document::new(FileSource::open(&path).unwrap());
+        let image = formats::inspect(&mut reopened, None).unwrap().unwrap();
+        let invalid = image
+            .records
+            .iter()
+            .find(|row| row.name == "PE.ResourceString ID 0 / language #1033")
+            .unwrap();
+        assert_eq!(invalid.status, formats::StructureStatus::Unsupported);
+        assert!(invalid.target.is_none());
+        let raw = image
+            .records
+            .iter()
+            .find(|row| row.name == "PE.ResourceData type #6 / name #1 / language #1033")
+            .unwrap();
+        assert_eq!(
+            raw.target,
+            Some(formats::FileRange {
+                offset: FileOffset::new(0x500),
+                len: 50
+            })
+        );
+        let other_language = image
+            .records
+            .iter()
+            .find(|row| row.name == "PE.ResourceString ID 0 / language #1041")
+            .unwrap();
+        assert_eq!(other_language.detail, "Zeta");
+    }
+}
+
+#[test]
 fn pe_directory_cli_and_native_save_preserve_certificates_and_overlay() {
     for (machine, name) in [(0x14c, "pe32.exe"), (0x8664, "pe64.exe")] {
         let dir = tempfile::tempdir().unwrap();

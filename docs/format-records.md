@@ -176,6 +176,10 @@ raw F12 payload and reports the cause there. A malformed value with a known
 extent keeps its raw record, and parsing continues with the next slot.
 The parser caps string inspection at 64 KiB of cumulative payload and 512
 slots. Longer decoded values use the existing structure text limit.
+The [raw save regression](../crates/hiewbie/tests/structures_cli.rs)
+edits one UTF-16 byte in PE32 and PE32+, verifies the complete saved file
+byte for byte, and reopens it with the malformed neighboring language
+payload still accessible as raw data.
 [Microsoft resource types](https://learn.microsoft.com/en-us/windows/win32/menurc/resource-types).
 [Microsoft LoadStringW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-loadstringw).
 
