@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
 use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
@@ -387,6 +389,26 @@ fn instruction_spans(
             | "vpshufd"
             | "pclmulqdq"
             | "vpclmulqdq"
+            | "pinsrb"
+            | "pinsrw"
+            | "pinsrd"
+            | "pinsrq"
+            | "insertps"
+            | "pextrb"
+            | "pextrw"
+            | "pextrd"
+            | "pextrq"
+            | "extractps"
+            | "vpinsrb"
+            | "vpinsrw"
+            | "vpinsrd"
+            | "vpinsrq"
+            | "vinsertps"
+            | "vpextrb"
+            | "vpextrw"
+            | "vpextrd"
+            | "vpextrq"
+            | "vextractps"
     ) && matches!(width, 1 | 2 | 4 | 8)
     {
         bytes.len().checked_sub(width).map(|start| &bytes[start..])
@@ -432,6 +454,8 @@ fn instruction_spans(
         "jmp" if instruction.bytes().first() == Some(&0xEB) => ("jmps", operands),
         _ => (vex_mnemonic(name, bytes), operands),
     });
+    let lane_operands = lane_operands(name, operands, mode, bytes);
+    let operands = lane_operands.as_ref();
     let mnemonic_style = if name == "retn" {
         BYTE_BODY.fg(Color::Cyan)
     } else {
@@ -718,6 +742,78 @@ fn vex_mnemonic<'a>(name: &'a str, bytes: &[u8]) -> &'a str {
         alternate
     } else {
         name
+    }
+}
+
+// These spellings are confined to the native Code view. Assembly and
+// headless callers keep the architectural register names.
+fn lane_operands<'a>(
+    mnemonic: &str,
+    operands: &'a str,
+    mode: Option<DecodeMode>,
+    bytes: &[u8],
+) -> Cow<'a, str> {
+    if mode == Some(DecodeMode::X86_32)
+        && matches!(mnemonic, "vblendvps" | "vblendvpd" | "vpblendvb")
+        && let Some(&immediate) = bytes.last()
+        && immediate >= 0x80
+        && let Some((sources, register)) = operands.rsplit_once(',')
+        && let Some(vector) = register.get(..3)
+    {
+        return Cow::Owned(format!("{sources},{vector}{}", immediate >> 4));
+    }
+    if mode != Some(DecodeMode::X86_64) {
+        return Cow::Borrowed(operands);
+    }
+    let position = match mnemonic {
+        "pextrb" | "pextrw" | "extractps" | "vpextrb" | "vpextrw" | "vextractps" => 0,
+        "vpinsrb" => 2,
+        _ => return Cow::Borrowed(operands),
+    };
+    let mut prefix = bytes
+        .iter()
+        .copied()
+        .skip_while(|byte| matches!(byte, 0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x66 | 0x67));
+    let wide = match prefix.next() {
+        Some(0xc4) => prefix.nth(1).is_some_and(|flags| flags & 0x80 != 0),
+        Some(0x48..=0x4f) => true,
+        _ => false,
+    };
+    if !wide {
+        return Cow::Borrowed(operands);
+    }
+
+    let start = if position == 0 {
+        0
+    } else {
+        let Some((end, _)) = operands.match_indices(',').nth(position - 1) else {
+            return Cow::Borrowed(operands);
+        };
+        end + 1
+    };
+    let Some((register, remainder)) = operands[start..].split_once(',') else {
+        return Cow::Borrowed(operands);
+    };
+    let Some(register) = wide_lane_register(register) else {
+        return Cow::Borrowed(operands);
+    };
+    Cow::Owned(format!("{}{register},{remainder}", &operands[..start]))
+}
+
+fn wide_lane_register(register: &str) -> Option<&str> {
+    match register {
+        "eax" => Some("rax"),
+        "ecx" => Some("rcx"),
+        "edx" => Some("rdx"),
+        "ebx" => Some("rbx"),
+        "esp" => Some("rsp"),
+        "ebp" => Some("rbp"),
+        "esi" => Some("rsi"),
+        "edi" => Some("rdi"),
+        "r8d" | "r9d" | "r10d" | "r11d" | "r12d" | "r13d" | "r14d" | "r15d" => {
+            register.strip_suffix('d')
+        }
+        _ => None,
     }
 }
 

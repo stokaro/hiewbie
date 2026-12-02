@@ -55,3 +55,8 @@ fn x86_near_branches_retain_architectural_address_width() {
 fn hiew_avx_arithmetic_boundaries_are_preserved() {
     assert!(conformance::check_hiew_avx_arithmetic_boundaries() > 0);
 }
+
+#[test]
+fn hiew_lane_operand_boundaries_are_preserved() {
+    assert!(conformance::check_hiew_lane_operand_boundaries() > 0);
+}

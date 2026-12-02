@@ -178,6 +178,12 @@ pub(super) fn normalized_bytes<'a>(
         return (bytes, false);
     };
     let (prefixes, opcode) = bytes.split_at(start);
+    if let [0x0f, 0xc5, modrm @ 0..=0xbf, ..] = opcode {
+        // The older PEXTRW opcode uses a register even for a memory ModR/M.
+        scratch[..bytes.len()].copy_from_slice(bytes);
+        scratch[start + 2] = modrm | 0xc0;
+        return (&scratch[..bytes.len()], false);
+    }
     if profile.mode != DecodeMode::X86_16
         && let Some((index, replacement)) =
             vex_decoder_override(opcode, profile.mode == DecodeMode::X86_64)
@@ -221,6 +227,17 @@ fn vex_decoder_override(opcode: &[u8], long: bool) -> Option<(usize, u8)> {
                 && flags & 0x78 != 0x78 =>
         {
             Some((2, flags | 0x78))
+        }
+        // Older VPEXTRW forms consume ModR/M and the immediately following index.
+        [0xc5, flags, 0xc5, modrm @ 0..=0xbf, ..]
+            if (long || flags & 0xc0 == 0xc0) && flags & 0x7f == 0x79 =>
+        {
+            Some((3, modrm | 0xc0))
+        }
+        [0xc4, map, flags, 0xc5, modrm @ 0..=0xbf, ..]
+            if (long || map & 0xc0 == 0xc0) && map & 0x1f == 1 && flags & 0x7f == 0x79 =>
+        {
+            Some((4, modrm | 0xc0))
         }
         // VMOVMSKPS/PD use the r/m field as a register in the reference,
         // even when mod would ordinarily introduce address bytes.
@@ -375,6 +392,11 @@ fn legacy_extension_rejection(
         )),
         [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
         [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
+        [0x0f, 0x3a, 0x14..=0x17 | 0x20..=0x22, ..]
+            if mandatory != Some(&0x66) && !active_lock(prefixes) =>
+        {
+            Some((3, "#UD"))
+        }
         [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
     }
@@ -439,20 +461,46 @@ fn vex_rejection(
         | (2, 0xf5, 0 | 2 | 3)
         | (2, 0xf6, 3)
         | (3, 0xf0, 3) => Some("#UD"),
-        _ => vex_arithmetic_rejection(map, operation, flags).or_else(|| {
-            (map == 1)
-                .then(|| {
-                    vex_move_conversion_rejection(
-                        operation,
-                        flags,
-                        vex_w && !long,
-                        opcode.get(header + 1),
-                    )
-                })
-                .flatten()
-        }),
+        _ => vex_lane_rejection(map, operation, flags, vex_w, long)
+            .or_else(|| vex_arithmetic_rejection(map, operation, flags))
+            .or_else(|| {
+                (map == 1)
+                    .then(|| {
+                        vex_move_conversion_rejection(
+                            operation,
+                            flags,
+                            vex_w && !long,
+                            opcode.get(header + 1),
+                        )
+                    })
+                    .flatten()
+            }),
     }?;
     Some((header + 1, reason))
+}
+
+fn vex_lane_rejection(
+    map: u8,
+    operation: u8,
+    flags: u8,
+    vex_w: bool,
+    long: bool,
+) -> Option<&'static str> {
+    let mandatory = flags & 3;
+    let wide_vector = flags & 4 != 0;
+    let has_vvvv_operand = flags & 0x78 != 0x78;
+    match (map, operation, mandatory) {
+        (1, 0xc4 | 0xc5, 0 | 2 | 3) | (3, 0x14..=0x17 | 0x20..=0x22 | 0x4a..=0x4c, 0 | 2 | 3) => {
+            Some("#UD")
+        }
+        (1, 0xc5, 1) | (3, 0x14..=0x17 | 0x20 | 0x22, 1) if vex_w && !long => Some("#UD(32)"),
+        (3, 0x4a..=0x4c, 1) if vex_w => Some("#UD(vex.W)"),
+        (1, 0xc5, 1) | (3, 0x14..=0x17, 1) if has_vvvv_operand => Some("#UD(vex.vvvv)"),
+        (1, 0xc4 | 0xc5, 1) | (3, 0x14..=0x17 | 0x20..=0x22 | 0x4c, 1) if wide_vector => {
+            Some("#UD(vex.L)")
+        }
+        _ => None,
+    }
 }
 
 fn vex_arithmetic_rejection(map: u8, operation: u8, flags: u8) -> Option<&'static str> {

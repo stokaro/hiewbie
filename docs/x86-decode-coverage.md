@@ -369,6 +369,34 @@ instruction column follows these HIEW spellings.
 The assembly editor seeds the architectural mnemonic. Submitting the
 untouched `vpaddb` register form preserves its original bytes.
 
+### SSE and VEX lane operands
+
+The [lane operand corpus](../tests/fixtures/x86-lane-operands-hiew-8.63.tsv)
+covers 262 generated inputs and 786 rows in the three x86 views of licensed
+HIEW 8.63. The 58 LLVM-assembled inputs cover MMX and XMM PINSRW and PEXTRW,
+SSE4.1 insert and extract instructions, and VEX lane and variable-blend
+instructions. Displaced, RIP-relative, and extended-register controls
+preserve their original addresses and bytes. The paired run in a
+100×120 Windows Server Core 2022 x64 console matched all 786 rows on
+displayed bytes, instruction text, and foreground and background colors on
+nonblank cells. The baseline differed on 408 rows.
+[Intel SSE4.1 lane operations](https://cdrdv2-public.intel.com/843827/253665-sdm-vol-1-dec-24.pdf#page=307)
+
+For the older `0F C5` PEXTRW encoding and its VEX form, HIEW uses the
+ModR/M register fields even when the MOD bits indicate memory. The byte
+immediately after ModR/M is the displayed index. Decode and aligned F6
+keep the remaining bytes available as the next row and the register form
+carries no memory reference. The portable decoder treats that MOD value
+as an unknown encoding. Sampled legacy and VEX prefix errors stop at
+the opcode, including the 32-bit width, reserved vvvv, and VEX length
+diagnostics.
+
+The native instruction column uses signed small index values and padded
+hexadecimal spellings for larger immediates. It also reproduces the
+measured wide-register case and the four-bit blend selector display in
+32-bit mode. Headless output and the assembly editor retain architectural
+register spellings.
+
 ### FMA3 encodings
 
 The [FMA3 corpus](../tests/fixtures/x86-fma3-hiew-8.63.tsv) covers all 60

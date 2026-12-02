@@ -171,6 +171,21 @@ pub fn check_hiew_avx_arithmetic_boundaries() -> usize {
     count + 4
 }
 
+pub fn check_hiew_lane_operand_boundaries() -> usize {
+    let count = check_hiew_and_portable(
+        include_str!("x86-lane-operands-hiew-8.63.tsv"),
+        |bits, family| matches!((bits, family), ("32" | "64", "legal") | ("64", "long")),
+    );
+    let invalid_mod = [0x66, 0x0f, 0xc5, 0x4c, 0xb3, 0xe0, 0xff];
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let portable = decode(&invalid_mod, mode, 0);
+        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.bytes(), &invalid_mod[..1]);
+        assert_eq!(portable.address_operand, None);
+    }
+    count + 3
+}
+
 fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) -> usize {
     let mut cases = check_hiew_boundaries(&[corpus]);
     for record in corpus.lines().filter(|row| !row.starts_with('#')) {
@@ -196,11 +211,13 @@ fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) 
             "{record}"
         );
         assert_eq!(decoded.direct_branch, None, "{record}");
-        if source.contains("[rip") {
-            let displacement = i32::from_le_bytes(bytes[bytes.len() - 4..].try_into().unwrap());
+        if let Some((_, address_source)) = source.split_once("[rip") {
+            let (displacement, _) = address_source.split_once(']').unwrap();
+            let displacement = displacement.replace(' ', "").parse::<i64>().unwrap();
             let target = (address + bytes.len() as u64)
-                .checked_add_signed(i64::from(displacement))
+                .checked_add_signed(displacement)
                 .unwrap();
+            assert_eq!(decoded.x86_displacement_bytes, 4, "{record}");
             assert_eq!(
                 decoded.address_operand,
                 Some(hiewbie_core::instructions::AddressOperand::Memory(

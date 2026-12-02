@@ -434,6 +434,38 @@ fn hiew_avx_arithmetic_rejection_continues_f6_after_the_opcode() {
 }
 
 #[test]
+fn hiew_lane_operand_boundaries_preserve_the_following_reference() {
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        for (first, display) in [
+            (&[0x0f, 0xc5, 0x4c, 0xb3][..], "pextrw"),
+            (&[0xc4, 0xe1, 0x79, 0xc5, 0x4c, 0xb3][..], "vpextrw"),
+            (&[0xc4, 0xe3, 0x7d, 0x14][..], "#UD(vex.L)"),
+        ] {
+            let data = [first, &[0xeb, 2, 0x90, 0x90, 0xc3]].concat();
+            let mut hiew = raw(data, mode).with_hiew_x86_decode();
+            hiew.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let rows = hiew.code_viewport(FileOffset::new(0), 2).unwrap();
+            let start = FileOffset::new(first.len() as u64);
+            assert_eq!(rows[0].instruction.bytes(), first);
+            assert!(rows[0].instruction.text.starts_with(display));
+            assert_eq!(rows[0].instruction.address_operand, None);
+            assert!(rows[0].branch_target().is_none());
+            assert_eq!(rows[1].offset, start);
+            assert_eq!(rows[1].branch_number, Some(1));
+
+            hiew.dispatch(Command::Goto(FileOffset::new(start.get() + 4)))
+                .unwrap();
+            hiew.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                complete_reference_search(&mut hiew, 1),
+                SearchProgress::Found(start)
+            );
+            assert!(!hiew.document().is_dirty());
+        }
+    }
+}
+
+#[test]
 fn mapped_reference_search_matches_virtual_operands_and_rejects_stale_continuation() {
     let mut bytes = pe32();
     let optional = 0x98;

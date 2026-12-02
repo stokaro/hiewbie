@@ -995,6 +995,25 @@ try {
     assert.deepEqual(await readFile(avxArithmeticFixture), avxArithmeticBytes);
     console.log("PASS: Chromium decoded HIEW AVX arithmetic boundaries and found the following reference.");
 
+    const laneOperandFixture = join(directory, "x86-lane-operands.bin");
+    const laneOperandBytes = Buffer.from("C4E179C54CB3EB029090C3C4E37D149090", "hex");
+    await writeFile(laneOperandFixture, laneOperandBytes);
+    await selectFile("#file", laneOperandFixture);
+    await poll("the x86 lane operand fixture", async () =>
+        (await text("#filename")) === "x86-lane-operands.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW lane operand boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["C4E179C54CB3", "vpextrw ecx,xmm4,0xb3", "C4E37D14", "#UD(vex.L)"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":10}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000006");
+    assert.deepEqual(await readFile(laneOperandFixture), laneOperandBytes);
+    console.log("PASS: Chromium decoded HIEW lane operand boundaries and followed aligned F6.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);
