@@ -193,6 +193,64 @@
       "F2 from the root selects file offset 140h. On the contiguous image, F8 then opens header 1 and F10 returns to Hex at 140h.",
       "On the padded image Prev and Next remain unavailable at header 0. F2 still selects the first overlay byte at 140h. F8 opens the root header and F10 returns to Hex at 0h."
     ],
-    "scope": "Original runtime observation for these two generated fixtures. Candidate overlay-header navigation remains open."
+    "additional_reference_observations": [
+      "At file cursor 141h and 180h F8 selected the header at 140h. At 250h, the first unmapped tail byte, F8 selected the header at 1D0h.",
+      "The first overlay displayed a header-relative Entry point of 40h. F4 Image and F5 Entry each selected absolute file offset 180h on this fixture."
+    ],
+    "candidate": {
+      "source_commit": "88d0596a917ef929a572281057f3a52253c9464e",
+      "windows": {
+        "target": "x86_64-pc-windows-msvc",
+        "runtime": "Windows Server Core 2022 x64 console in a Hyper-V container",
+        "build": "MSVC target cross-build with statically linked CRT",
+        "compared": "All 864 cells in the 48 by 18 outer panel, with default black normalized to explicit black. Document cursor and visible Prev and Next availability checked independently.",
+        "cases": [
+          {
+            "fixture": "Contiguous",
+            "size": [
+              80,
+              25
+            ],
+            "panels": 7
+          },
+          {
+            "fixture": "Contiguous",
+            "size": [
+              100,
+              35
+            ],
+            "panels": 8
+          },
+          {
+            "fixture": "Padded",
+            "size": [
+              80,
+              25
+            ],
+            "panels": 7
+          },
+          {
+            "fixture": "Padded",
+            "size": [
+              100,
+              35
+            ],
+            "panels": 8
+          }
+        ],
+        "glyph_differences": 0,
+        "color_differences": 0,
+        "matching_prev_next_availability_checks": 32
+      },
+      "macos": {
+        "target": "aarch64-apple-darwin",
+        "runtime": "Native PTY",
+        "size": [
+          100,
+          35
+        ],
+        "result": "Both fixtures passed. Checked C-n Prev, F12 Next, endpoints, the cursor inside overlays, checked file jumps, exact unchanged source bytes, unchanged modification time, and terminal restoration."
+      }
+    }
   }
 }

@@ -263,7 +263,9 @@ image at or before the cursor, including when the cursor is in an
 unparsed tail. The panel shows the entry relative to that header. File
 jumps use the checked absolute offset. Overlay fields and structure
 records expose exact source spans. The root image retains the segmented
-address and relocation mapping.
+address and relocation mapping. The [paired nested-overlay replay](evidence/hiew-8.63-windows-dos-mz.json)
+matched the DOS dialog cells in 30 Windows frames at 80×25 and 100×35.
+The native macOS replay verified the same navigation and C-n Prev.
 Structured header editing remains open.
 
 ### Headerless DOS COM
