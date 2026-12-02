@@ -214,6 +214,10 @@ pub fn seeds() -> Vec<Seed> {
         ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),
         ("lx-exepack2-page", linear_fixture::compact_lx_packed(true)),
         (
+            "lx-cross-page-range",
+            linear_fixture::compact_lx_cross_page_ranges(),
+        ),
+        (
             "lx-packed-chain",
             linear_fixture::lx_with_packed_chain(true, true),
         ),

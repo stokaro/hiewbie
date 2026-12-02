@@ -387,6 +387,138 @@ fn signed_fixup_source_offsets_follow_contiguous_cross_page_slots() {
 }
 
 #[test]
+fn logical_resource_and_signed_fixup_ranges_cross_multiple_le_or_lx_pages() {
+    for lx in [false, true] {
+        let original = fixture::cross_page_ranges(lx);
+        let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let mut references = Vec::new();
+        for (name, offset, len) in [
+            ("Resource[0] type 9 ID 1", 0xffc, 0x100c),
+            ("FixupPage[1].Record[0].Source[0]", 0xffe, 4),
+            ("FixupPage[2].Record[0].Source[0]", 0xffe, 4),
+        ] {
+            let record = linear_row(image, name);
+            assert!(record.target.is_none(), "{name}");
+            let index = image
+                .records
+                .iter()
+                .position(|row| row.name == record.name)
+                .unwrap();
+            let location = image.logical_target(index).unwrap();
+            assert_eq!(
+                (location.section, location.offset.get(), location.len),
+                (1, offset, len)
+            );
+            assert!(image.compressed_at_record(index, false).is_none());
+            references.push(image.linear_range_at_record(index, false).unwrap());
+        }
+        for (index, reference) in references.into_iter().enumerate() {
+            let mut job = editor.start_linear_range(reference).unwrap();
+            let view = (0..20)
+                .find_map(|_| editor.step_linear_range(&mut job).unwrap())
+                .unwrap();
+            assert_eq!(
+                view.read(0, 4).unwrap(),
+                if lx && index == 0 {
+                    &[0xa1; 4]
+                } else if lx {
+                    &[0xa1, 0xa1, 0xa2, 0xa2]
+                } else {
+                    &[0; 4]
+                }
+            );
+            if index == 0 {
+                let expected = [0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7];
+                assert_eq!(view.read(0x1004, 8), Some(expected.as_slice()));
+                assert_eq!(view.parts().len(), 3);
+                assert!(matches!(view.parts()[0].backing, LinearRangeBacking::Packed(_)) == lx);
+                assert!(matches!(view.parts()[1].backing, LinearRangeBacking::Packed(_)) == lx);
+                assert!(
+                    matches!(view.parts()[2].backing, LinearRangeBacking::Stored(span)
+                    if span == FileRange { offset: offset(fixture::DATA), len: 8 })
+                );
+            }
+            assert!(view.read(view.len(), 1).is_none());
+            assert!(editor.step_linear_range(&mut job).is_err());
+        }
+        assert!(!editor.document().is_dirty());
+        let mut actual = vec![0; original.len()];
+        editor
+            .document_mut()
+            .read_at(offset(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, original);
+    }
+}
+
+#[test]
+fn logical_ranges_preserve_zero_tail_and_reject_invalid_or_stale_pages() {
+    let mut bytes = fixture::cross_page_ranges(true);
+    fixture::dword(&mut bytes, fixture::OBJECTS + 16, 2);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.refresh_analysis();
+    let reference = |image: &Executable| {
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "LX.Resource[0] type 9 ID 1")
+            .unwrap();
+        image.linear_range_at_record(index, false)
+    };
+    let selected = reference(editor.executable().unwrap()).unwrap();
+    let mut job = editor.start_linear_range(selected).unwrap();
+    let view = (0..20)
+        .find_map(|_| editor.step_linear_range(&mut job).unwrap())
+        .unwrap();
+    assert!(matches!(
+        view.parts()[2].origin,
+        LinearRangeOrigin::ZeroTail { offset: 0x2000, .. }
+    ));
+    assert!(matches!(
+        view.parts()[2].backing,
+        LinearRangeBacking::ZeroFill
+    ));
+    assert_eq!(view.read(0x1004, 8), Some(&[0; 8][..]));
+    let mut stale = editor.start_linear_range(selected).unwrap();
+    editor
+        .document_mut()
+        .overwrite(offset(fixture::PAGES + 14), &[2])
+        .unwrap();
+    assert!(editor.step_linear_range(&mut stale).is_err());
+    editor.refresh_analysis();
+    assert!(!view.is_current(editor.document().generation(), editor.executable().unwrap()));
+    assert!(reference(editor.executable().unwrap()).is_none());
+    assert!(editor.start_linear_range(selected).is_err());
+    assert_eq!(editor.executable().unwrap().format, BinaryFormat::Lx);
+    assert_eq!(
+        linear_row(editor.executable().unwrap(), "Resource[0] type 9 ID 1")
+            .record
+            .offset,
+        offset(fixture::RESOURCE)
+    );
+}
+
+#[test]
+fn logical_range_over_the_output_budget_keeps_its_raw_record() {
+    let mut bytes = fixture::cross_page_ranges(true);
+    fixture::dword(&mut bytes, fixture::OBJECTS, 0x90_0000);
+    fixture::dword(&mut bytes, fixture::OBJECTS + 4, 0x100_0000);
+    fixture::dword(&mut bytes, fixture::RESOURCE + 4, 0x80_0001);
+    let image = inspect_fixture(bytes);
+    let record = linear_row(&image, "Resource[0] type 9 ID 1");
+    let index = image
+        .records
+        .iter()
+        .position(|row| row.name == record.name)
+        .unwrap();
+    assert!(record.target.is_none() && image.logical_target(index).is_none());
+    assert!(image.linear_range_at_record(index, false).is_none());
+    assert_eq!(record.record.offset, offset(fixture::RESOURCE));
+}
+
+#[test]
 fn fixup_records_obey_the_shared_budget_without_discarding_the_image() {
     let mut bytes = fixture::sample(false);
     let slot = [0x07, 0, 4, 0, 1, 0x10, 0];

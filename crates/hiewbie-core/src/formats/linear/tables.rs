@@ -313,7 +313,9 @@ fn resources(
             .checked_sub(1)
             .and_then(|index| objects.get(usize::from(index)));
         let target = object.and_then(|object| checked_target(image, object, delta, len));
-        let logical = object.and_then(|object| logical_target(image, object, delta, len));
+        let logical = object
+            .filter(|_| target.is_none())
+            .and_then(|object| logical_target(image, object, delta, len));
         record_targeted(
             reader,
             image,
@@ -324,7 +326,7 @@ fn resources(
                 target,
                 status: StructureStatus::Interpreted,
                 detail: format!(
-                    "object {object_id}:{delta:X}, size {len:X}; target requires contiguous stored bytes or one logical page"
+                    "object {object_id}:{delta:X}, size {len:X}; target requires contiguous stored bytes or a checked logical range"
                 ),
             },
             logical,

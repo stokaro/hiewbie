@@ -570,6 +570,54 @@ fn lx_packed_page_output_marks_page_relative_targets_and_stored_provenance() {
 }
 
 #[test]
+fn linear_range_cli_paginates_checked_bytes_with_per_page_provenance() {
+    let temporary = tempfile::tempdir().unwrap();
+    let path = temporary.path().join("cross-page.lx");
+    let original = linear::cross_page_ranges(true);
+    fs::write(&path, &original).unwrap();
+    let records = text(invoke(&path, &["--structures"]));
+    let index = |name| {
+        records
+            .lines()
+            .find(|row| row.ends_with(name))
+            .unwrap()
+            .trim_start()
+            .strip_prefix('[')
+            .unwrap()
+            .split_once(']')
+            .unwrap()
+            .0
+            .to_owned()
+    };
+    let resource = index("LX.Resource[0] type 9 ID 1");
+    assert!(records.contains(&format!("--linear-range {resource} P1+FFC+100C")));
+    let first = text(invoke(&path, &["--linear-range", &resource]));
+    assert!(first.contains("Logical page 0 of 17"));
+    assert!(first.contains("EXEPACK:1 FO 1400+5"));
+    assert!(first.contains("EXEPACK:2 FO 1500+5"));
+    assert!(first.contains("R +00000000  A1 A1 A1 A1 A2 A2 A2 A2"));
+    let last = text(invoke(
+        &path,
+        &["--linear-range", &resource, "--section-page", "16"],
+    ));
+    assert!(last.contains("stored FO 400+8"));
+    assert!(last.contains("R +00001000  00 00 00 00 B0 B1 B2 B3 B4 B5 B6 B7"));
+    assert!(
+        !invoke(
+            &path,
+            &["--linear-range", &resource, "--section-page", "17"]
+        )
+        .status
+        .success()
+    );
+    let source = index("LX.FixupPage[2].Record[0].Source[0]");
+    let dump = text(invoke(&path, &["--linear-source-range", &source]));
+    assert!(dump.contains("Page 1 +FFE, 4 bytes"));
+    assert!(dump.contains("R +00000000  A1 A1 A2 A2"));
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn lx_packed_fixup_metadata_tracks_exact_raw_saves() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("lx-packed-chain.exe");

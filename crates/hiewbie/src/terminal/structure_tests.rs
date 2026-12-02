@@ -1,11 +1,10 @@
 use super::pe_checksum_fixture as pe;
 use super::*;
+use crate::terminal::linear_fixture as linear;
 use hiewbie_core::formats::{StructureKind, StructureStatus};
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
-#[path = "../../../../tests/fixtures/linear_images.rs"]
-mod linear;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
@@ -1110,6 +1109,57 @@ fn lx_logical_page_keeps_packed_provenance_and_esc_returns_to_the_selected_entry
     assert_eq!(screen(&mut ui, 100, 28), selected);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn read_only_linear_range_pages_through_stored_packed_and_zero_filled_bytes() {
+    for lx in [false, true] {
+        let original = linear::cross_page_ranges(lx);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let index = ui
+            .editor
+            .executable()
+            .unwrap()
+            .records
+            .iter()
+            .position(|row| row.name.ends_with(".Resource[0] type 9 ID 1"))
+            .unwrap();
+        for _ in 0..index {
+            key(&mut ui, KeyCode::Down);
+        }
+        let selected = screen(&mut ui, 100, 28);
+        assert!(selected.contains("Logical target P1 +FFC+100C"));
+        key(&mut ui, KeyCode::Char('d'));
+        for _ in 0..12 {
+            if ui.logical_section_decoding().is_none() {
+                break;
+            }
+            ui.advance_logical_section();
+        }
+        let first = screen(&mut ui, 100, 28);
+        assert!(first.contains("LE/LX logical range (read-only)"), "{first}");
+        if lx {
+            assert!(first.contains("EXEPACK:1 FO 1400+5") && first.contains("EXEPACK:2 FO 1500+5"));
+            assert!(first.contains("R +00000000  A1 A1 A1 A1 A2 A2 A2 A2"));
+        } else {
+            assert!(first.contains("P1 +FFC+4  map FO 234+4  zero-fill"));
+            assert!(first.contains("R +00000000  00 00 00 00 00 00 00 00"));
+        }
+        key(&mut ui, KeyCode::End);
+        let last = screen(&mut ui, 100, 28);
+        assert!(last.contains("stored FO 400+8"));
+        assert!(last.contains("R +00001000  00 00 00 00 B0 B1 B2 B3 B4 B5 B6 B7"));
+        key(&mut ui, KeyCode::F(1));
+        assert!(screen(&mut ui, 100, 28).contains("[LE/LX logical range]"));
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 28), selected);
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(linear::RESOURCE as u64));
+        assert_eq!(bytes(&mut ui), original);
+    }
 }
 
 #[test]

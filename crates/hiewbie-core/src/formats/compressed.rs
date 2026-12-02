@@ -28,7 +28,8 @@ impl LogicalOffset {
     }
 }
 
-/// Exact bytes in a decoded section. Raw provenance must be displayed separately.
+/// A checked logical span. A LE/LX range may continue past its first page.
+/// Raw provenance must be displayed separately.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LogicalLocation {
     pub section: usize,

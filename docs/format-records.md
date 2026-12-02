@@ -407,9 +407,10 @@ length. A file-backed page may have a zero-filled virtual suffix. An
 invalid page has no file mapping. Object records identify their first
 backed page and retain the independent object-table source range.
 
-The entry field is navigable only when the declared object and entry offset
-select an executable, unambiguous file byte. A resource range must fit the
-object and have contiguous raw backing throughout. Entry bundles, resident
+The entry field follows a checked executable file byte or exposes its
+logical location in a packed page. A resource range must fit within one
+object. Contiguous stored bytes are directly navigable. A range that spans
+pages can instead open a read-only logical view. Entry bundles, resident
 and nonresident names, module and procedure import names, and resource
 descriptors remain visible with their source ranges. A forwarder exposes
 the external module ordinal and the ordinal or name offset. Damage in one
@@ -419,8 +420,9 @@ The fixup page records link each logical page to its fixup stream. A relocation
 row retains the complete record and can follow a local object or entry target.
 External modules and procedures remain unresolved. Source rows retain the
 encoded offset and navigate when the entire slot has contiguous backing or
-fits in a single decoded LX page. Signed source offsets describe slots crossing
-a page boundary. For an internal chain in a stored page, each link shows its
+a checked logical location. A slot spanning a page boundary can be opened
+from either fixup row, including a negative source offset on the following
+page. For an internal chain in a stored page, each link shows its
 exact file word and checked local target. For an EXEPACK:1 or EXEPACK:2 page,
 the link has a page-relative source and an independent file or logical target.
 R follows the packed span. D opens the logical target and Shift+D opens the
@@ -439,10 +441,20 @@ and `--disassemble --entry` follows a checked file-backed entry. For an LX
 page, **D** opens read-only EXEPACK:1 or EXEPACK:2 output. The view separates
 object and page-map records, stored bytes, and decoded page-relative offsets.
 `--lx-page N --section-page P` exposes the same view using a one-based LX
-page number and zero-based output page index. Entry, name, resource, and
-fixup rows can link to a range within one decoded page. The stored page bytes
-and numeric header remain independently inspectable. Decode holds one page,
-validates token and output bounds, and invalidates previews after changes.
+page number and zero-based output page index. For a resource or fixup source
+spanning pages, D opens the selected logical range as consecutive bytes.
+The view shows page-map records beside the corresponding stored spans,
+packed payloads, and zero-filled fragments. An implicit zero-filled object
+tail carries the object record and offset. A range containing an invalid
+or unavailable page retains its raw metadata and has no decoded view.
+Use `--linear-range N --section-page P` with the zero-based structure
+record number and output page index. `--linear-source-range N` prefers a
+logical source when the record has both a source and a target. R continues
+to follow the exact raw metadata record.
+
+Logical reads advance one bounded chunk or one packed page at a time.
+The selected range is capped at 8 MiB. Escape discards a pending read, and a
+document change invalidates both unfinished and displayed results.
 
 On the generated `lx_with_packed_chain` fixtures, native Apple Silicon PTY
 checks at `9f8f32e` followed the second link to logical target `14h`, its
@@ -453,8 +465,8 @@ time and restored the terminal. The native CLI regression edits one byte
 in the packed stream, saves, and confirms that reopening changes the
 decoded target from `14h` to `15h` while preserving all other file bytes.
 
-LE packed variants retain their page-table records. Multi-page logical spans
-and the Flags, OldHdr, and EntDDB surfaces remain open under
+LE packed variants retain their page-table records. The Flags, OldHdr, and
+EntDDB surfaces remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).

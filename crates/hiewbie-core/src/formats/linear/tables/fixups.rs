@@ -504,6 +504,7 @@ impl Context<'_> {
                 .and_then(|page| page.slot(image, source.offset, fixup.width));
             let logical = page
                 .as_ref()
+                .filter(|_| target.is_none())
                 .and_then(|page| page.logical_slot(image, source.offset, fixup.width));
             record_targeted(
                 reader,

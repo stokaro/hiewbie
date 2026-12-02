@@ -1372,6 +1372,13 @@ stored packed span. Use `--lx-page N --section-page P` for CLI output. `N` is th
 one-based LX page number and `P` selects the decoded output page, starting at
 zero. See [LX records and packed pages](format-records.md#linear-executables-le-and-lx).
 
+In LE/LX, D on a resource or fixup site can open a checked read-only range
+spanning multiple pages. Its byte offsets are relative to the selected
+range. The view and `--linear-range N --section-page P` show separate
+provenance for stored, packed, and zero-filled portions. The record number
+N comes from `--structures`; the output page P starts at zero.
+`--linear-source-range N` prefers the logical source, as Shift+D does.
+
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
 F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature

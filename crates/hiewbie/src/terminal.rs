@@ -22,6 +22,9 @@ mod integer_edit;
 mod key_hints;
 mod key_report;
 mod lifecycle;
+#[cfg(test)]
+#[path = "../../../tests/fixtures/linear_images.rs"]
+mod linear_fixture;
 mod linear_header;
 mod logical_section;
 mod macros;

@@ -29,6 +29,10 @@ mod pe_directory_tests;
 mod te;
 
 pub use image_layout::{FileLayout, FileRangeKind, ImageRange};
+pub use linear::range::{
+    DecodeLinearRange, DecodedLinearRange, LinearRangeBacking, LinearRangeOrigin, LinearRangePart,
+    LinearRangeRef,
+};
 
 #[cfg(test)]
 mod dos_tests;
@@ -388,6 +392,7 @@ pub struct Executable {
     ne_exports: Vec<NeExport>,
     pub netware: Option<NetWareHeader>,
     linear_objects: Vec<LinearObject>,
+    linear_pages: linear::PageMap,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -463,6 +468,7 @@ impl Executable {
             ne_exports: Vec::new(),
             netware: None,
             linear_objects: Vec::new(),
+            linear_pages: linear::PageMap::default(),
             slice,
             selected_slice: None,
             slices: Vec::new(),
@@ -527,19 +533,38 @@ impl Executable {
         self.logical_targets.get(&index).copied()
     }
 
-    pub fn compressed_at_record(
+    fn preferred_logical_location(
         &self,
         index: usize,
         source: bool,
-    ) -> Option<(compressed::CompressedSectionRef, compressed::LogicalOffset)> {
-        let location = if source {
+    ) -> Option<compressed::LogicalLocation> {
+        if source {
             self.logical_record(index)
                 .or_else(|| self.logical_target(index))
         } else {
             self.logical_target(index)
                 .or_else(|| self.logical_record(index))
-        };
-        if let Some(location) = location {
+        }
+    }
+
+    pub fn linear_range_at_record(&self, index: usize, source: bool) -> Option<LinearRangeRef> {
+        LinearRangeRef::from_location(self, self.preferred_logical_location(index, source)?)
+    }
+
+    pub fn compressed_at_record(
+        &self,
+        index: usize,
+        source: bool,
+    ) -> Option<(compressed::CompressedSectionRef, compressed::LogicalOffset)> {
+        if let Some(location) = self.preferred_logical_location(index, source) {
+            let end = location.offset.get().checked_add(location.len)?;
+            if !self
+                .compressed_sections
+                .iter()
+                .any(|page| page.index == location.section && end <= page.decoded_len)
+            {
+                return None;
+            }
             return Some((
                 self.compressed_section_ref(location.section)?,
                 location.offset,

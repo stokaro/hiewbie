@@ -1,7 +1,9 @@
 //! Read-only decoded byte positions with stored-byte provenance.
 
-use crate::logical_output::Kind;
+use crate::logical_output::{Kind, range_provenance};
+use hiewbie_core::Editor;
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
+use hiewbie_core::formats::{DecodeLinearRange, DecodedLinearRange, FormatError};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
@@ -17,9 +19,36 @@ const ROW_BYTES: usize = 16;
 const PAGE_ROWS: usize = 8;
 
 enum State {
-    Decoding(DecodeSection),
-    Ready(DecodedSection),
+    Decoding(LogicalJob),
+    Ready(LogicalBytes),
     Failed(String),
+}
+
+pub(super) enum LogicalJob {
+    Section(DecodeSection),
+    Range(DecodeLinearRange),
+}
+
+#[derive(Debug)]
+pub(super) enum LogicalBytes {
+    Section(DecodedSection),
+    Range(DecodedLinearRange),
+}
+
+impl LogicalJob {
+    pub(super) fn step(
+        &mut self,
+        editor: &mut Editor<impl ByteSource>,
+    ) -> Result<Option<LogicalBytes>, FormatError> {
+        match self {
+            Self::Section(job) => editor
+                .step_compressed_section(job)
+                .map(|view| view.map(LogicalBytes::Section)),
+            Self::Range(job) => editor
+                .step_linear_range(job)
+                .map(|view| view.map(LogicalBytes::Range)),
+        }
+    }
 }
 
 pub(super) struct LogicalSectionDialog {
@@ -31,7 +60,7 @@ pub(super) struct LogicalSectionDialog {
 }
 
 impl LogicalSectionDialog {
-    pub(super) fn decode_job(&mut self) -> Option<&mut DecodeSection> {
+    pub(super) fn decode_job(&mut self) -> Option<&mut LogicalJob> {
         match &mut self.state {
             State::Decoding(job) => Some(job),
             _ => None,
@@ -41,6 +70,25 @@ impl LogicalSectionDialog {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_logical_section(&mut self, origin: AnalysisDialog, source: bool) {
+        if !origin.page.is_symbols()
+            && let Some(reference) = self.editor.executable().and_then(|image| {
+                let (index, _) = origin.page.structure_rows(image).nth(origin.selected)?;
+                image.linear_range_at_record(index, source)
+            })
+        {
+            let state = match self.editor.start_linear_range(reference) {
+                Ok(job) => State::Decoding(LogicalJob::Range(job)),
+                Err(error) => State::Failed(error.to_string()),
+            };
+            self.dialog = Some(Dialog::LogicalSection(Box::new(LogicalSectionDialog {
+                origin,
+                kind: Kind::LinearRange { source },
+                state,
+                top: 0,
+                help: None,
+            })));
+            return;
+        }
         let Some((reference, offset, kind)) = self.editor.executable().and_then(|image| {
             let kind = Kind::for_format(image.format)?;
             if origin.page.is_symbols() {
@@ -70,7 +118,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let state = match self.editor.start_compressed_section(reference) {
-            Ok(job) => State::Decoding(job),
+            Ok(job) => State::Decoding(LogicalJob::Section(job)),
             Err(error) => State::Failed(error.to_string()),
         };
         self.dialog = Some(Dialog::LogicalSection(Box::new(LogicalSectionDialog {
@@ -97,7 +145,7 @@ impl<S: ByteSource> Ui<S> {
         let State::Decoding(job) = &mut section.state else {
             return;
         };
-        match self.editor.step_compressed_section(job) {
+        match job.step(&mut self.editor) {
             Ok(None) => {}
             Ok(Some(decoded)) => section.state = State::Ready(decoded),
             Err(error) => section.state = State::Failed(error.to_string()),
@@ -111,7 +159,7 @@ impl<S: ByteSource> Ui<S> {
         };
     }
 
-    pub(super) fn report_logical_section(&mut self, result: Result<DecodedSection, String>) {
+    pub(super) fn report_logical_section(&mut self, result: Result<LogicalBytes, String>) {
         if let Some(Dialog::LogicalSection(section)) = &mut self.dialog {
             section.state = match result {
                 Ok(decoded) => State::Ready(decoded),
@@ -137,6 +185,7 @@ impl<S: ByteSource> Ui<S> {
                 Kind::ElfSection => HelpTopic::LogicalSection,
                 Kind::LxPage => HelpTopic::LogicalPage,
                 Kind::NeSegment => HelpTopic::LogicalSegment,
+                Kind::LinearRange { .. } => HelpTopic::LogicalRange,
             }));
             self.dialog = Some(Dialog::LogicalSection(section));
             return;
@@ -146,7 +195,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let State::Ready(view) = &section.state {
-            let last = view.len().saturating_sub(1) / ROW_BYTES;
+            let len = match view {
+                LogicalBytes::Section(view) => view.len(),
+                LogicalBytes::Range(view) => view.len(),
+            };
+            let last = len.saturating_sub(1) / ROW_BYTES;
             section.top = match key.code {
                 KeyCode::Up => section.top.saturating_sub(1),
                 KeyCode::Down => (section.top + 1).min(last),
@@ -170,6 +223,7 @@ impl<S: ByteSource> Ui<S> {
             Kind::ElfSection => (" ELF logical section (read-only) ", "Section"),
             Kind::LxPage => (" LX logical page (read-only) ", "Page"),
             Kind::NeSegment => (" NE logical segment (read-only) ", "Segment"),
+            Kind::LinearRange { .. } => (" LE/LX logical range (read-only) ", "Range"),
         };
         let content = dialog_surface(frame, area, 100, 24, title, PANEL);
         let mut lines = vec![Line::raw(if matches!(section.state, State::Decoding(_)) {
@@ -178,7 +232,7 @@ impl<S: ByteSource> Ui<S> {
             "F1 Help | Up/Down / PgUp/PgDn / Home/End / Esc returns"
         })];
         match &section.state {
-            State::Decoding(job) => {
+            State::Decoding(LogicalJob::Section(job)) => {
                 let progress = job.progress();
                 lines.push(Line::raw(format!(
                     "Stored bytes {}/{}   decoded {}/{}",
@@ -192,8 +246,12 @@ impl<S: ByteSource> Ui<S> {
                     label.to_ascii_lowercase()
                 )));
             }
+            State::Decoding(LogicalJob::Range(job)) => {
+                let (ready, total) = job.progress();
+                lines.push(Line::raw(format!("Logical range bytes {ready}/{total}")));
+            }
             State::Failed(error) => lines.push(Line::raw(escaped_text(error))),
-            State::Ready(view) => {
+            State::Ready(LogicalBytes::Section(view)) => {
                 if self.editor.executable().is_some_and(|image| {
                     view.is_current(self.editor.document().generation(), image)
                 }) {
@@ -230,22 +288,14 @@ impl<S: ByteSource> Ui<S> {
                         source.payload.offset.get(),
                         source.payload.len,
                     )));
-                    for row in section.top..section.top + content.height.saturating_sub(4) as usize
-                    {
-                        let at = row * ROW_BYTES;
-                        if at >= view.len() {
-                            break;
-                        }
-                        let count = (view.len() - at).min(ROW_BYTES);
-                        let Some(bytes) = view.read(LogicalOffset::new(at as u64), count) else {
-                            break;
-                        };
-                        let mut line = format!("L +{at:08X}  ");
-                        for byte in bytes {
-                            let _ = write!(line, "{byte:02X} ");
-                        }
-                        lines.push(Line::raw(line));
-                    }
+                    append_byte_rows(
+                        &mut lines,
+                        section.top,
+                        content.height,
+                        view.len(),
+                        'L',
+                        |at, count| view.read(LogicalOffset::new(at as u64), count),
+                    );
                 } else {
                     lines.push(Line::raw(format!(
                         "Logical {} is stale. Esc returns.",
@@ -253,7 +303,63 @@ impl<S: ByteSource> Ui<S> {
                     )));
                 }
             }
+            State::Ready(LogicalBytes::Range(view)) => {
+                if self.editor.executable().is_some_and(|image| {
+                    view.is_current(self.editor.document().generation(), image)
+                }) {
+                    let location = view.location();
+                    lines.push(Line::raw(format!(
+                        "Starts at P{} +{:X}    {:X} logical bytes",
+                        location.section,
+                        location.offset.get(),
+                        location.len
+                    )));
+                    let first = section.top * ROW_BYTES;
+                    let part = view
+                        .parts()
+                        .partition_point(|part| part.offset + part.len <= first);
+                    for part in view.parts().iter().skip(part).take(2) {
+                        lines.push(Line::raw(range_provenance(*part)));
+                    }
+                    append_byte_rows(
+                        &mut lines,
+                        section.top,
+                        content.height,
+                        view.len(),
+                        'R',
+                        |at, count| view.read(at, count),
+                    );
+                } else {
+                    lines.push(Line::raw("Logical range is stale. Esc returns."));
+                }
+            }
         }
         frame.render_widget(Paragraph::new(lines).style(PANEL), content);
+    }
+}
+
+fn append_byte_rows<'a>(
+    lines: &mut Vec<Line<'static>>,
+    top: usize,
+    height: u16,
+    len: usize,
+    prefix: char,
+    mut read: impl FnMut(usize, usize) -> Option<&'a [u8]>,
+) {
+    let rows = usize::from(height).saturating_sub(lines.len());
+    for row in top..top + rows {
+        let at = row * ROW_BYTES;
+        if at >= len {
+            break;
+        }
+        let count = (len - at).min(ROW_BYTES);
+        let Some(bytes) = read(at, count) else {
+            break;
+        };
+        let mut line = format!("{prefix} +{at:08X}  ");
+        for byte in bytes {
+            let _ = write!(line, "{byte:02X} ");
+        }
+        lines.push(Line::raw(line));
     }
 }

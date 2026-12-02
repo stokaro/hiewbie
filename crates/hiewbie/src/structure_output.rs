@@ -80,21 +80,37 @@ pub(crate) fn write<S: ByteSource>(
             )?,
             _ => {}
         }
-        if let Some(kind) = crate::logical_output::Kind::for_format(image.format) {
-            for (label, location) in [
-                ("record", image.logical_record(index)),
-                ("target", image.logical_target(index)),
-            ] {
-                if let Some(logical) = location {
-                    writeln!(
-                        output,
-                        "    Logical {label}: {} {} L+{:X}+{:X}",
-                        kind.flag(),
-                        logical.section,
-                        logical.offset.get(),
-                        logical.len
-                    )?;
-                }
+        for (label, location) in [
+            ("record", image.logical_record(index)),
+            ("target", image.logical_target(index)),
+        ] {
+            let Some(logical) = location else {
+                continue;
+            };
+            if image
+                .linear_range_at_record(index, label == "record")
+                .is_some()
+            {
+                let kind = crate::logical_output::Kind::LinearRange {
+                    source: label == "record",
+                };
+                writeln!(
+                    output,
+                    "    Logical {label}: {} {index} P{}+{:X}+{:X}",
+                    kind.flag(),
+                    logical.section,
+                    logical.offset.get(),
+                    logical.len,
+                )?;
+            } else if let Some(kind) = crate::logical_output::Kind::for_format(image.format) {
+                writeln!(
+                    output,
+                    "    Logical {label}: {} {} L+{:X}+{:X}",
+                    kind.flag(),
+                    logical.section,
+                    logical.offset.get(),
+                    logical.len
+                )?;
             }
         }
         writeln!(output, "    Detail: {}", escaped_text(&record.detail))?;

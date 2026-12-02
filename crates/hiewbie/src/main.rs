@@ -44,6 +44,8 @@ Options:
       --range-page N  Select a zero-based page of 64 image ranges
       --elf-section N Inspect the read-only decoded ELF section (decimal index)
       --lx-page N     Inspect a read-only decoded LX page (one-based decimal)
+      --linear-range N Inspect a read-only LE/LX range from structure record N (zero-based)
+      --linear-source-range N Prefer the logical source range of structure record N
       --ne-segment N  Inspect a read-only decoded NE segment (one-based decimal)
       --section-page N  Select a zero-based page of decoded bytes (decimal)
       --disassemble   Print at most 32 code rows without requiring a terminal
@@ -413,6 +415,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--range-page"
                         | "--elf-section"
                         | "--lx-page"
+                        | "--linear-range"
+                        | "--linear-source-range"
                         | "--ne-segment"
                         | "--section-page"
                 ) {
@@ -480,8 +484,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 flag,
                             )?;
                         }
-                        "--structure-page" | "--header-page" | "--range-page"
-                        | "--section-page" | "--elf-section" | "--lx-page" | "--ne-segment" => {
+                        "--structure-page"
+                        | "--header-page"
+                        | "--range-page"
+                        | "--section-page"
+                        | "--elf-section"
+                        | "--lx-page"
+                        | "--ne-segment"
+                        | "--linear-range"
+                        | "--linear-source-range" => {
                             if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit())
                             {
                                 return Err(format!(
@@ -511,6 +522,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                             );
                                         }
                                         "--lx-page" => Kind::LxPage,
+                                        "--linear-range" | "--linear-source-range" => {
+                                            Kind::LinearRange {
+                                                source: flag == "--linear-source-range",
+                                            }
+                                        }
                                         "--ne-segment" => Kind::NeSegment,
                                         _ => Kind::ElfSection,
                                     };
@@ -629,7 +645,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         _ => None,
     };
     if section_page.is_some() && logical_output.is_none() {
-        return Err("--section-page requires --elf-section, --lx-page, or --ne-segment".into());
+        return Err(
+            "--section-page requires --elf-section, --lx-page, --ne-segment, --linear-range, or --linear-source-range"
+                .into(),
+        );
     }
     if let Some(flag) = logical_output
         && (position_requested || raw || dos_com || base.is_some() || slice.is_some())

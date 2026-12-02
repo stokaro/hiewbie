@@ -8,6 +8,7 @@ use crate::ByteSource;
 use crate::formats::compressed::{CompressedSection, Compression, LogicalLocation, LogicalOffset};
 
 pub(super) mod packed;
+pub(super) mod range;
 mod tables;
 
 const HEADER_SIZE: usize = 0xb0;
@@ -330,6 +331,26 @@ struct Page {
     raw: Option<FileRange>,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct PageMap {
+    size: u64,
+    pages: Vec<Option<MappedPage>>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct MappedPage {
+    record: FileRange,
+    object: usize,
+    readable_run: usize,
+    backing: PageBacking,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PageBacking {
+    Stored(Option<FileRange>),
+    Packed(CompressedSection),
+}
+
 fn read_page<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     header: &Header,
@@ -414,6 +435,8 @@ fn populate_pages<S: ByteSource>(
             map,
         ));
     }
+    image.linear_pages.size = header.get(0x28);
+    image.linear_pages.pages.resize(count as usize, None);
     for (index, object) in objects.iter_mut().enumerate() {
         let name = format!("{format}.Object[{}]", index + 1);
         let mut first_target = None;
@@ -456,24 +479,33 @@ fn populate_pages<S: ByteSource>(
                 (Layout::Lx, 5) => Some(Compression::LxExepack2(size as u32)),
                 _ => None,
             };
-            let expanded = if let (Some(encoding), Some(payload)) = (encoding, raw) {
-                if payload.len <= size {
-                    image.compressed_sections.push(CompressedSection {
-                        index: page_number as usize + 1,
-                        encoding,
-                        section_header: object.header,
-                        compression_header: record,
-                        payload,
-                        decoded_len: memory,
-                        decoded_alignment: size,
-                    });
-                    true
-                } else {
-                    false
-                }
-            } else {
-                false
+            let packed = match (encoding, raw) {
+                (Some(encoding), Some(payload)) if payload.len <= size => Some(CompressedSection {
+                    index: page_number as usize + 1,
+                    encoding,
+                    section_header: object.header,
+                    compression_header: record,
+                    payload,
+                    decoded_len: memory,
+                    decoded_alignment: size,
+                }),
+                _ => None,
             };
+            if let Some(packed) = packed {
+                image.compressed_sections.push(packed);
+            }
+            let backing = match kind {
+                0 => Some(PageBacking::Stored(raw)),
+                ZEROED => Some(PageBacking::Stored(None)),
+                _ => packed.map(PageBacking::Packed),
+            };
+            image.linear_pages.pages[page_number as usize] = backing.map(|backing| MappedPage {
+                record,
+                object: index,
+                readable_run: 0,
+                backing,
+            });
+            let expanded = packed.is_some();
             let state = match kind {
                 0 => "stored page",
                 1 if expanded => "iterated data; D opens the logical page",
@@ -503,6 +535,22 @@ fn populate_pages<S: ByteSource>(
                     ),
                 },
             )?;
+        }
+        let mut readable_run = 0;
+        let first = object.first_page as usize;
+        let count = object.pages as usize;
+        if count != 0 {
+            for page in image.linear_pages.pages[first..first + count]
+                .iter_mut()
+                .rev()
+            {
+                if let Some(page) = page {
+                    readable_run += 1;
+                    page.readable_run = readable_run;
+                } else {
+                    readable_run = 0;
+                }
+            }
         }
         let end = object.pages * size;
         if end < object.size && last_kind != INVALID {
@@ -614,19 +662,27 @@ fn logical_target(
     delta: u64,
     len: u64,
 ) -> Option<LogicalLocation> {
-    let object_page_size = image.compressed_sections.first()?.decoded_alignment;
-    let object_page = delta / object_page_size;
-    if len == 0 || object_page >= object.pages {
+    let map = &image.linear_pages;
+    let object_page_size = map.size;
+    let end = delta.checked_add(len)?;
+    if len == 0 || end > object.size {
         return None;
     }
-    let number = (object.first_page + object_page + 1) as usize;
-    let index = image
-        .compressed_sections
-        .binary_search_by_key(&number, |page| page.index)
-        .ok()?;
-    let page = image.compressed_sections[index];
+    let first = delta.checked_div(object_page_size)?;
+    let last = (end - 1) / object_page_size;
+    if first >= object.pages {
+        return None;
+    }
+    let number = (object.first_page + first + 1) as usize;
+    let page = map.pages.get(number - 1)?.as_ref()?;
     let offset = delta % object_page_size;
-    if offset.checked_add(len)? > page.decoded_len {
+    if first == last {
+        if !matches!(page.backing, PageBacking::Packed(_)) {
+            return None;
+        }
+    } else if len > range::MAX_RANGE_BYTES
+        || last.min(object.pages - 1) - first >= page.readable_run as u64
+    {
         return None;
     }
     Some(LogicalLocation {
