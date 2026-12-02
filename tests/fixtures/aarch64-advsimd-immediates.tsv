@@ -1,0 +1,509 @@
+# AArch64 vector modified immediates and widening-shift boundaries.
+# LLVM MC and objdump 23.1.6 targeting aarch64-unknown-linux-gnu with +v9.7a,+fullfp16,+fptoint,+fprcvt,+rdm,+dotprod,+bf16,+i8mm,+faminmax.
+# Expected output uses hexadecimal integer immediates and concise exact floating-point values.
+# Invalid field values follow the Arm allocation tables and instruction decode constraints.
+# family	little-endian bytes	assembly or selector fields	expected text
+a64-advsimd-immediate-vector-shift	a3a7080f	sshll v3.8h, v29.8b, #0x0	sshll v3.8h, v29.8b, #0x0
+a64-advsimd-immediate-vector-shift	a3a70f0f	sshll v3.8h, v29.8b, #0x7	sshll v3.8h, v29.8b, #0x7
+a64-advsimd-immediate-vector-shift	a3a7100f	sshll v3.4s, v29.4h, #0x0	sshll v3.4s, v29.4h, #0x0
+a64-advsimd-immediate-vector-shift	a3a7170f	sshll v3.4s, v29.4h, #0x7	sshll v3.4s, v29.4h, #0x7
+a64-advsimd-immediate-vector-shift	a3a7180f	sshll v3.4s, v29.4h, #0x8	sshll v3.4s, v29.4h, #0x8
+a64-advsimd-immediate-vector-shift	a3a71f0f	sshll v3.4s, v29.4h, #0xf	sshll v3.4s, v29.4h, #0xf
+a64-advsimd-immediate-vector-shift	a3a7200f	sshll v3.2d, v29.2s, #0x0	sshll v3.2d, v29.2s, #0x0
+a64-advsimd-immediate-vector-shift	a3a7270f	sshll v3.2d, v29.2s, #0x7	sshll v3.2d, v29.2s, #0x7
+a64-advsimd-immediate-vector-shift	a3a7280f	sshll v3.2d, v29.2s, #0x8	sshll v3.2d, v29.2s, #0x8
+a64-advsimd-immediate-vector-shift	a3a72f0f	sshll v3.2d, v29.2s, #0xf	sshll v3.2d, v29.2s, #0xf
+a64-advsimd-immediate-vector-shift	a3a7300f	sshll v3.2d, v29.2s, #0x10	sshll v3.2d, v29.2s, #0x10
+a64-advsimd-immediate-vector-shift	a3a7370f	sshll v3.2d, v29.2s, #0x17	sshll v3.2d, v29.2s, #0x17
+a64-advsimd-immediate-vector-shift	a3a7380f	sshll v3.2d, v29.2s, #0x18	sshll v3.2d, v29.2s, #0x18
+a64-advsimd-immediate-vector-shift	a3a73f0f	sshll v3.2d, v29.2s, #0x1f	sshll v3.2d, v29.2s, #0x1f
+a64-advsimd-immediate-vector-shift	a3a7400f	.inst 0x0f40a7a3: widening shift Q=0 U=0 immh=8	invalid
+a64-advsimd-immediate-vector-shift	a3a7470f	.inst 0x0f47a7a3: widening shift Q=0 U=0 immh=8	invalid
+a64-advsimd-immediate-vector-shift	a3a7480f	.inst 0x0f48a7a3: widening shift Q=0 U=0 immh=9	invalid
+a64-advsimd-immediate-vector-shift	a3a74f0f	.inst 0x0f4fa7a3: widening shift Q=0 U=0 immh=9	invalid
+a64-advsimd-immediate-vector-shift	a3a7500f	.inst 0x0f50a7a3: widening shift Q=0 U=0 immh=10	invalid
+a64-advsimd-immediate-vector-shift	a3a7570f	.inst 0x0f57a7a3: widening shift Q=0 U=0 immh=10	invalid
+a64-advsimd-immediate-vector-shift	a3a7580f	.inst 0x0f58a7a3: widening shift Q=0 U=0 immh=11	invalid
+a64-advsimd-immediate-vector-shift	a3a75f0f	.inst 0x0f5fa7a3: widening shift Q=0 U=0 immh=11	invalid
+a64-advsimd-immediate-vector-shift	a3a7600f	.inst 0x0f60a7a3: widening shift Q=0 U=0 immh=12	invalid
+a64-advsimd-immediate-vector-shift	a3a7670f	.inst 0x0f67a7a3: widening shift Q=0 U=0 immh=12	invalid
+a64-advsimd-immediate-vector-shift	a3a7680f	.inst 0x0f68a7a3: widening shift Q=0 U=0 immh=13	invalid
+a64-advsimd-immediate-vector-shift	a3a76f0f	.inst 0x0f6fa7a3: widening shift Q=0 U=0 immh=13	invalid
+a64-advsimd-immediate-vector-shift	a3a7700f	.inst 0x0f70a7a3: widening shift Q=0 U=0 immh=14	invalid
+a64-advsimd-immediate-vector-shift	a3a7770f	.inst 0x0f77a7a3: widening shift Q=0 U=0 immh=14	invalid
+a64-advsimd-immediate-vector-shift	a3a7780f	.inst 0x0f78a7a3: widening shift Q=0 U=0 immh=15	invalid
+a64-advsimd-immediate-vector-shift	a3a77f0f	.inst 0x0f7fa7a3: widening shift Q=0 U=0 immh=15	invalid
+a64-advsimd-immediate-vector-shift	a3a7082f	ushll v3.8h, v29.8b, #0x0	ushll v3.8h, v29.8b, #0x0
+a64-advsimd-immediate-vector-shift	a3a70f2f	ushll v3.8h, v29.8b, #0x7	ushll v3.8h, v29.8b, #0x7
+a64-advsimd-immediate-vector-shift	a3a7102f	ushll v3.4s, v29.4h, #0x0	ushll v3.4s, v29.4h, #0x0
+a64-advsimd-immediate-vector-shift	a3a7172f	ushll v3.4s, v29.4h, #0x7	ushll v3.4s, v29.4h, #0x7
+a64-advsimd-immediate-vector-shift	a3a7182f	ushll v3.4s, v29.4h, #0x8	ushll v3.4s, v29.4h, #0x8
+a64-advsimd-immediate-vector-shift	a3a71f2f	ushll v3.4s, v29.4h, #0xf	ushll v3.4s, v29.4h, #0xf
+a64-advsimd-immediate-vector-shift	a3a7202f	ushll v3.2d, v29.2s, #0x0	ushll v3.2d, v29.2s, #0x0
+a64-advsimd-immediate-vector-shift	a3a7272f	ushll v3.2d, v29.2s, #0x7	ushll v3.2d, v29.2s, #0x7
+a64-advsimd-immediate-vector-shift	a3a7282f	ushll v3.2d, v29.2s, #0x8	ushll v3.2d, v29.2s, #0x8
+a64-advsimd-immediate-vector-shift	a3a72f2f	ushll v3.2d, v29.2s, #0xf	ushll v3.2d, v29.2s, #0xf
+a64-advsimd-immediate-vector-shift	a3a7302f	ushll v3.2d, v29.2s, #0x10	ushll v3.2d, v29.2s, #0x10
+a64-advsimd-immediate-vector-shift	a3a7372f	ushll v3.2d, v29.2s, #0x17	ushll v3.2d, v29.2s, #0x17
+a64-advsimd-immediate-vector-shift	a3a7382f	ushll v3.2d, v29.2s, #0x18	ushll v3.2d, v29.2s, #0x18
+a64-advsimd-immediate-vector-shift	a3a73f2f	ushll v3.2d, v29.2s, #0x1f	ushll v3.2d, v29.2s, #0x1f
+a64-advsimd-immediate-vector-shift	a3a7402f	.inst 0x2f40a7a3: widening shift Q=0 U=1 immh=8	invalid
+a64-advsimd-immediate-vector-shift	a3a7472f	.inst 0x2f47a7a3: widening shift Q=0 U=1 immh=8	invalid
+a64-advsimd-immediate-vector-shift	a3a7482f	.inst 0x2f48a7a3: widening shift Q=0 U=1 immh=9	invalid
+a64-advsimd-immediate-vector-shift	a3a74f2f	.inst 0x2f4fa7a3: widening shift Q=0 U=1 immh=9	invalid
+a64-advsimd-immediate-vector-shift	a3a7502f	.inst 0x2f50a7a3: widening shift Q=0 U=1 immh=10	invalid
+a64-advsimd-immediate-vector-shift	a3a7572f	.inst 0x2f57a7a3: widening shift Q=0 U=1 immh=10	invalid
+a64-advsimd-immediate-vector-shift	a3a7582f	.inst 0x2f58a7a3: widening shift Q=0 U=1 immh=11	invalid
+a64-advsimd-immediate-vector-shift	a3a75f2f	.inst 0x2f5fa7a3: widening shift Q=0 U=1 immh=11	invalid
+a64-advsimd-immediate-vector-shift	a3a7602f	.inst 0x2f60a7a3: widening shift Q=0 U=1 immh=12	invalid
+a64-advsimd-immediate-vector-shift	a3a7672f	.inst 0x2f67a7a3: widening shift Q=0 U=1 immh=12	invalid
+a64-advsimd-immediate-vector-shift	a3a7682f	.inst 0x2f68a7a3: widening shift Q=0 U=1 immh=13	invalid
+a64-advsimd-immediate-vector-shift	a3a76f2f	.inst 0x2f6fa7a3: widening shift Q=0 U=1 immh=13	invalid
+a64-advsimd-immediate-vector-shift	a3a7702f	.inst 0x2f70a7a3: widening shift Q=0 U=1 immh=14	invalid
+a64-advsimd-immediate-vector-shift	a3a7772f	.inst 0x2f77a7a3: widening shift Q=0 U=1 immh=14	invalid
+a64-advsimd-immediate-vector-shift	a3a7782f	.inst 0x2f78a7a3: widening shift Q=0 U=1 immh=15	invalid
+a64-advsimd-immediate-vector-shift	a3a77f2f	.inst 0x2f7fa7a3: widening shift Q=0 U=1 immh=15	invalid
+a64-advsimd-immediate-vector-shift	a3a7084f	sshll2 v3.8h, v29.16b, #0x0	sshll2 v3.8h, v29.16b, #0x0
+a64-advsimd-immediate-vector-shift	a3a70f4f	sshll2 v3.8h, v29.16b, #0x7	sshll2 v3.8h, v29.16b, #0x7
+a64-advsimd-immediate-vector-shift	a3a7104f	sshll2 v3.4s, v29.8h, #0x0	sshll2 v3.4s, v29.8h, #0x0
+a64-advsimd-immediate-vector-shift	a3a7174f	sshll2 v3.4s, v29.8h, #0x7	sshll2 v3.4s, v29.8h, #0x7
+a64-advsimd-immediate-vector-shift	a3a7184f	sshll2 v3.4s, v29.8h, #0x8	sshll2 v3.4s, v29.8h, #0x8
+a64-advsimd-immediate-vector-shift	a3a71f4f	sshll2 v3.4s, v29.8h, #0xf	sshll2 v3.4s, v29.8h, #0xf
+a64-advsimd-immediate-vector-shift	a3a7204f	sshll2 v3.2d, v29.4s, #0x0	sshll2 v3.2d, v29.4s, #0x0
+a64-advsimd-immediate-vector-shift	a3a7274f	sshll2 v3.2d, v29.4s, #0x7	sshll2 v3.2d, v29.4s, #0x7
+a64-advsimd-immediate-vector-shift	a3a7284f	sshll2 v3.2d, v29.4s, #0x8	sshll2 v3.2d, v29.4s, #0x8
+a64-advsimd-immediate-vector-shift	a3a72f4f	sshll2 v3.2d, v29.4s, #0xf	sshll2 v3.2d, v29.4s, #0xf
+a64-advsimd-immediate-vector-shift	a3a7304f	sshll2 v3.2d, v29.4s, #0x10	sshll2 v3.2d, v29.4s, #0x10
+a64-advsimd-immediate-vector-shift	a3a7374f	sshll2 v3.2d, v29.4s, #0x17	sshll2 v3.2d, v29.4s, #0x17
+a64-advsimd-immediate-vector-shift	a3a7384f	sshll2 v3.2d, v29.4s, #0x18	sshll2 v3.2d, v29.4s, #0x18
+a64-advsimd-immediate-vector-shift	a3a73f4f	sshll2 v3.2d, v29.4s, #0x1f	sshll2 v3.2d, v29.4s, #0x1f
+a64-advsimd-immediate-vector-shift	a3a7404f	.inst 0x4f40a7a3: widening shift Q=1 U=0 immh=8	invalid
+a64-advsimd-immediate-vector-shift	a3a7474f	.inst 0x4f47a7a3: widening shift Q=1 U=0 immh=8	invalid
+a64-advsimd-immediate-vector-shift	a3a7484f	.inst 0x4f48a7a3: widening shift Q=1 U=0 immh=9	invalid
+a64-advsimd-immediate-vector-shift	a3a74f4f	.inst 0x4f4fa7a3: widening shift Q=1 U=0 immh=9	invalid
+a64-advsimd-immediate-vector-shift	a3a7504f	.inst 0x4f50a7a3: widening shift Q=1 U=0 immh=10	invalid
+a64-advsimd-immediate-vector-shift	a3a7574f	.inst 0x4f57a7a3: widening shift Q=1 U=0 immh=10	invalid
+a64-advsimd-immediate-vector-shift	a3a7584f	.inst 0x4f58a7a3: widening shift Q=1 U=0 immh=11	invalid
+a64-advsimd-immediate-vector-shift	a3a75f4f	.inst 0x4f5fa7a3: widening shift Q=1 U=0 immh=11	invalid
+a64-advsimd-immediate-vector-shift	a3a7604f	.inst 0x4f60a7a3: widening shift Q=1 U=0 immh=12	invalid
+a64-advsimd-immediate-vector-shift	a3a7674f	.inst 0x4f67a7a3: widening shift Q=1 U=0 immh=12	invalid
+a64-advsimd-immediate-vector-shift	a3a7684f	.inst 0x4f68a7a3: widening shift Q=1 U=0 immh=13	invalid
+a64-advsimd-immediate-vector-shift	a3a76f4f	.inst 0x4f6fa7a3: widening shift Q=1 U=0 immh=13	invalid
+a64-advsimd-immediate-vector-shift	a3a7704f	.inst 0x4f70a7a3: widening shift Q=1 U=0 immh=14	invalid
+a64-advsimd-immediate-vector-shift	a3a7774f	.inst 0x4f77a7a3: widening shift Q=1 U=0 immh=14	invalid
+a64-advsimd-immediate-vector-shift	a3a7784f	.inst 0x4f78a7a3: widening shift Q=1 U=0 immh=15	invalid
+a64-advsimd-immediate-vector-shift	a3a77f4f	.inst 0x4f7fa7a3: widening shift Q=1 U=0 immh=15	invalid
+a64-advsimd-immediate-vector-shift	a3a7086f	ushll2 v3.8h, v29.16b, #0x0	ushll2 v3.8h, v29.16b, #0x0
+a64-advsimd-immediate-vector-shift	a3a70f6f	ushll2 v3.8h, v29.16b, #0x7	ushll2 v3.8h, v29.16b, #0x7
+a64-advsimd-immediate-vector-shift	a3a7106f	ushll2 v3.4s, v29.8h, #0x0	ushll2 v3.4s, v29.8h, #0x0
+a64-advsimd-immediate-vector-shift	a3a7176f	ushll2 v3.4s, v29.8h, #0x7	ushll2 v3.4s, v29.8h, #0x7
+a64-advsimd-immediate-vector-shift	a3a7186f	ushll2 v3.4s, v29.8h, #0x8	ushll2 v3.4s, v29.8h, #0x8
+a64-advsimd-immediate-vector-shift	a3a71f6f	ushll2 v3.4s, v29.8h, #0xf	ushll2 v3.4s, v29.8h, #0xf
+a64-advsimd-immediate-vector-shift	a3a7206f	ushll2 v3.2d, v29.4s, #0x0	ushll2 v3.2d, v29.4s, #0x0
+a64-advsimd-immediate-vector-shift	a3a7276f	ushll2 v3.2d, v29.4s, #0x7	ushll2 v3.2d, v29.4s, #0x7
+a64-advsimd-immediate-vector-shift	a3a7286f	ushll2 v3.2d, v29.4s, #0x8	ushll2 v3.2d, v29.4s, #0x8
+a64-advsimd-immediate-vector-shift	a3a72f6f	ushll2 v3.2d, v29.4s, #0xf	ushll2 v3.2d, v29.4s, #0xf
+a64-advsimd-immediate-vector-shift	a3a7306f	ushll2 v3.2d, v29.4s, #0x10	ushll2 v3.2d, v29.4s, #0x10
+a64-advsimd-immediate-vector-shift	a3a7376f	ushll2 v3.2d, v29.4s, #0x17	ushll2 v3.2d, v29.4s, #0x17
+a64-advsimd-immediate-vector-shift	a3a7386f	ushll2 v3.2d, v29.4s, #0x18	ushll2 v3.2d, v29.4s, #0x18
+a64-advsimd-immediate-vector-shift	a3a73f6f	ushll2 v3.2d, v29.4s, #0x1f	ushll2 v3.2d, v29.4s, #0x1f
+a64-advsimd-immediate-vector-shift	a3a7406f	.inst 0x6f40a7a3: widening shift Q=1 U=1 immh=8	invalid
+a64-advsimd-immediate-vector-shift	a3a7476f	.inst 0x6f47a7a3: widening shift Q=1 U=1 immh=8	invalid
+a64-advsimd-immediate-vector-shift	a3a7486f	.inst 0x6f48a7a3: widening shift Q=1 U=1 immh=9	invalid
+a64-advsimd-immediate-vector-shift	a3a74f6f	.inst 0x6f4fa7a3: widening shift Q=1 U=1 immh=9	invalid
+a64-advsimd-immediate-vector-shift	a3a7506f	.inst 0x6f50a7a3: widening shift Q=1 U=1 immh=10	invalid
+a64-advsimd-immediate-vector-shift	a3a7576f	.inst 0x6f57a7a3: widening shift Q=1 U=1 immh=10	invalid
+a64-advsimd-immediate-vector-shift	a3a7586f	.inst 0x6f58a7a3: widening shift Q=1 U=1 immh=11	invalid
+a64-advsimd-immediate-vector-shift	a3a75f6f	.inst 0x6f5fa7a3: widening shift Q=1 U=1 immh=11	invalid
+a64-advsimd-immediate-vector-shift	a3a7606f	.inst 0x6f60a7a3: widening shift Q=1 U=1 immh=12	invalid
+a64-advsimd-immediate-vector-shift	a3a7676f	.inst 0x6f67a7a3: widening shift Q=1 U=1 immh=12	invalid
+a64-advsimd-immediate-vector-shift	a3a7686f	.inst 0x6f68a7a3: widening shift Q=1 U=1 immh=13	invalid
+a64-advsimd-immediate-vector-shift	a3a76f6f	.inst 0x6f6fa7a3: widening shift Q=1 U=1 immh=13	invalid
+a64-advsimd-immediate-vector-shift	a3a7706f	.inst 0x6f70a7a3: widening shift Q=1 U=1 immh=14	invalid
+a64-advsimd-immediate-vector-shift	a3a7776f	.inst 0x6f77a7a3: widening shift Q=1 U=1 immh=14	invalid
+a64-advsimd-immediate-vector-shift	a3a7786f	.inst 0x6f78a7a3: widening shift Q=1 U=1 immh=15	invalid
+a64-advsimd-immediate-vector-shift	a3a77f6f	.inst 0x6f7fa7a3: widening shift Q=1 U=1 immh=15	invalid
+a64-advsimd-immediate-vector-modified	0304000f	movi v3.2s, #0x0	movi v3.2s, #0x0
+a64-advsimd-immediate-vector-modified	0304040f	movi v3.2s, #0x80	movi v3.2s, #0x80
+a64-advsimd-immediate-vector-modified	e307070f	movi v3.2s, #0xff	movi v3.2s, #0xff
+a64-advsimd-immediate-vector-modified	030c000f	.inst 0x0f000c03: modified immediate Q=0 op=0 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	030c040f	.inst 0x0f040c03: modified immediate Q=0 op=0 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e30f070f	.inst 0x0f070fe3: modified immediate Q=0 op=0 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0314000f	orr v3.2s, #0x0	orr v3.2s, #0x0
+a64-advsimd-immediate-vector-modified	0314040f	orr v3.2s, #0x80	orr v3.2s, #0x80
+a64-advsimd-immediate-vector-modified	e317070f	orr v3.2s, #0xff	orr v3.2s, #0xff
+a64-advsimd-immediate-vector-modified	031c000f	.inst 0x0f001c03: modified immediate Q=0 op=0 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	031c040f	.inst 0x0f041c03: modified immediate Q=0 op=0 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e31f070f	.inst 0x0f071fe3: modified immediate Q=0 op=0 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0324000f	movi v3.2s, #0x0, lsl #8	movi v3.2s, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	0324040f	movi v3.2s, #0x80, lsl #8	movi v3.2s, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e327070f	movi v3.2s, #0xff, lsl #8	movi v3.2s, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	032c000f	.inst 0x0f002c03: modified immediate Q=0 op=0 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	032c040f	.inst 0x0f042c03: modified immediate Q=0 op=0 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e32f070f	.inst 0x0f072fe3: modified immediate Q=0 op=0 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0334000f	orr v3.2s, #0x0, lsl #8	orr v3.2s, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	0334040f	orr v3.2s, #0x80, lsl #8	orr v3.2s, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e337070f	orr v3.2s, #0xff, lsl #8	orr v3.2s, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	033c000f	.inst 0x0f003c03: modified immediate Q=0 op=0 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	033c040f	.inst 0x0f043c03: modified immediate Q=0 op=0 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e33f070f	.inst 0x0f073fe3: modified immediate Q=0 op=0 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0344000f	movi v3.2s, #0x0, lsl #16	movi v3.2s, #0x0, lsl #16
+a64-advsimd-immediate-vector-modified	0344040f	movi v3.2s, #0x80, lsl #16	movi v3.2s, #0x80, lsl #16
+a64-advsimd-immediate-vector-modified	e347070f	movi v3.2s, #0xff, lsl #16	movi v3.2s, #0xff, lsl #16
+a64-advsimd-immediate-vector-modified	034c000f	.inst 0x0f004c03: modified immediate Q=0 op=0 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	034c040f	.inst 0x0f044c03: modified immediate Q=0 op=0 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e34f070f	.inst 0x0f074fe3: modified immediate Q=0 op=0 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0354000f	orr v3.2s, #0x0, lsl #16	orr v3.2s, #0x0, lsl #16
+a64-advsimd-immediate-vector-modified	0354040f	orr v3.2s, #0x80, lsl #16	orr v3.2s, #0x80, lsl #16
+a64-advsimd-immediate-vector-modified	e357070f	orr v3.2s, #0xff, lsl #16	orr v3.2s, #0xff, lsl #16
+a64-advsimd-immediate-vector-modified	035c000f	.inst 0x0f005c03: modified immediate Q=0 op=0 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	035c040f	.inst 0x0f045c03: modified immediate Q=0 op=0 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e35f070f	.inst 0x0f075fe3: modified immediate Q=0 op=0 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0364000f	movi v3.2s, #0x0, lsl #24	movi v3.2s, #0x0, lsl #24
+a64-advsimd-immediate-vector-modified	0364040f	movi v3.2s, #0x80, lsl #24	movi v3.2s, #0x80, lsl #24
+a64-advsimd-immediate-vector-modified	e367070f	movi v3.2s, #0xff, lsl #24	movi v3.2s, #0xff, lsl #24
+a64-advsimd-immediate-vector-modified	036c000f	.inst 0x0f006c03: modified immediate Q=0 op=0 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	036c040f	.inst 0x0f046c03: modified immediate Q=0 op=0 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e36f070f	.inst 0x0f076fe3: modified immediate Q=0 op=0 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0374000f	orr v3.2s, #0x0, lsl #24	orr v3.2s, #0x0, lsl #24
+a64-advsimd-immediate-vector-modified	0374040f	orr v3.2s, #0x80, lsl #24	orr v3.2s, #0x80, lsl #24
+a64-advsimd-immediate-vector-modified	e377070f	orr v3.2s, #0xff, lsl #24	orr v3.2s, #0xff, lsl #24
+a64-advsimd-immediate-vector-modified	037c000f	.inst 0x0f007c03: modified immediate Q=0 op=0 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	037c040f	.inst 0x0f047c03: modified immediate Q=0 op=0 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e37f070f	.inst 0x0f077fe3: modified immediate Q=0 op=0 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0384000f	movi v3.4h, #0x0	movi v3.4h, #0x0
+a64-advsimd-immediate-vector-modified	0384040f	movi v3.4h, #0x80	movi v3.4h, #0x80
+a64-advsimd-immediate-vector-modified	e387070f	movi v3.4h, #0xff	movi v3.4h, #0xff
+a64-advsimd-immediate-vector-modified	038c000f	.inst 0x0f008c03: modified immediate Q=0 op=0 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	038c040f	.inst 0x0f048c03: modified immediate Q=0 op=0 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e38f070f	.inst 0x0f078fe3: modified immediate Q=0 op=0 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0394000f	orr v3.4h, #0x0	orr v3.4h, #0x0
+a64-advsimd-immediate-vector-modified	0394040f	orr v3.4h, #0x80	orr v3.4h, #0x80
+a64-advsimd-immediate-vector-modified	e397070f	orr v3.4h, #0xff	orr v3.4h, #0xff
+a64-advsimd-immediate-vector-modified	039c000f	.inst 0x0f009c03: modified immediate Q=0 op=0 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	039c040f	.inst 0x0f049c03: modified immediate Q=0 op=0 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e39f070f	.inst 0x0f079fe3: modified immediate Q=0 op=0 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03a4000f	movi v3.4h, #0x0, lsl #8	movi v3.4h, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	03a4040f	movi v3.4h, #0x80, lsl #8	movi v3.4h, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e3a7070f	movi v3.4h, #0xff, lsl #8	movi v3.4h, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	03ac000f	.inst 0x0f00ac03: modified immediate Q=0 op=0 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03ac040f	.inst 0x0f04ac03: modified immediate Q=0 op=0 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3af070f	.inst 0x0f07afe3: modified immediate Q=0 op=0 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03b4000f	orr v3.4h, #0x0, lsl #8	orr v3.4h, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	03b4040f	orr v3.4h, #0x80, lsl #8	orr v3.4h, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e3b7070f	orr v3.4h, #0xff, lsl #8	orr v3.4h, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	03bc000f	.inst 0x0f00bc03: modified immediate Q=0 op=0 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03bc040f	.inst 0x0f04bc03: modified immediate Q=0 op=0 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3bf070f	.inst 0x0f07bfe3: modified immediate Q=0 op=0 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03c4000f	movi v3.2s, #0x0, msl #8	movi v3.2s, #0x0, msl #8
+a64-advsimd-immediate-vector-modified	03c4040f	movi v3.2s, #0x80, msl #8	movi v3.2s, #0x80, msl #8
+a64-advsimd-immediate-vector-modified	e3c7070f	movi v3.2s, #0xff, msl #8	movi v3.2s, #0xff, msl #8
+a64-advsimd-immediate-vector-modified	03cc000f	.inst 0x0f00cc03: modified immediate Q=0 op=0 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03cc040f	.inst 0x0f04cc03: modified immediate Q=0 op=0 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3cf070f	.inst 0x0f07cfe3: modified immediate Q=0 op=0 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03d4000f	movi v3.2s, #0x0, msl #16	movi v3.2s, #0x0, msl #16
+a64-advsimd-immediate-vector-modified	03d4040f	movi v3.2s, #0x80, msl #16	movi v3.2s, #0x80, msl #16
+a64-advsimd-immediate-vector-modified	e3d7070f	movi v3.2s, #0xff, msl #16	movi v3.2s, #0xff, msl #16
+a64-advsimd-immediate-vector-modified	03dc000f	.inst 0x0f00dc03: modified immediate Q=0 op=0 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03dc040f	.inst 0x0f04dc03: modified immediate Q=0 op=0 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3df070f	.inst 0x0f07dfe3: modified immediate Q=0 op=0 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03e4000f	movi v3.8b, #0x0	movi v3.8b, #0x0
+a64-advsimd-immediate-vector-modified	03e4040f	movi v3.8b, #0x80	movi v3.8b, #0x80
+a64-advsimd-immediate-vector-modified	e3e7070f	movi v3.8b, #0xff	movi v3.8b, #0xff
+a64-advsimd-immediate-vector-modified	03ec000f	.inst 0x0f00ec03: modified immediate Q=0 op=0 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03ec040f	.inst 0x0f04ec03: modified immediate Q=0 op=0 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3ef070f	.inst 0x0f07efe3: modified immediate Q=0 op=0 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03f4000f	fmov v3.2s, #2.00000000	fmov v3.2s, #2.0
+a64-advsimd-immediate-vector-modified	03f4040f	fmov v3.2s, #-2.00000000	fmov v3.2s, #-2.0
+a64-advsimd-immediate-vector-modified	e3f7070f	fmov v3.2s, #-1.93750000	fmov v3.2s, #-1.9375
+a64-advsimd-immediate-vector-modified	03fc000f	fmov v3.4h, #2.00000000	fmov v3.4h, #2.0
+a64-advsimd-immediate-vector-modified	03fc040f	fmov v3.4h, #-2.00000000	fmov v3.4h, #-2.0
+a64-advsimd-immediate-vector-modified	e3ff070f	fmov v3.4h, #-1.93750000	fmov v3.4h, #-1.9375
+a64-advsimd-immediate-vector-modified	0304002f	mvni v3.2s, #0x0	mvni v3.2s, #0x0
+a64-advsimd-immediate-vector-modified	0304042f	mvni v3.2s, #0x80	mvni v3.2s, #0x80
+a64-advsimd-immediate-vector-modified	e307072f	mvni v3.2s, #0xff	mvni v3.2s, #0xff
+a64-advsimd-immediate-vector-modified	030c002f	.inst 0x2f000c03: modified immediate Q=0 op=1 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	030c042f	.inst 0x2f040c03: modified immediate Q=0 op=1 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e30f072f	.inst 0x2f070fe3: modified immediate Q=0 op=1 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0314002f	bic v3.2s, #0x0	bic v3.2s, #0x0
+a64-advsimd-immediate-vector-modified	0314042f	bic v3.2s, #0x80	bic v3.2s, #0x80
+a64-advsimd-immediate-vector-modified	e317072f	bic v3.2s, #0xff	bic v3.2s, #0xff
+a64-advsimd-immediate-vector-modified	031c002f	.inst 0x2f001c03: modified immediate Q=0 op=1 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	031c042f	.inst 0x2f041c03: modified immediate Q=0 op=1 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e31f072f	.inst 0x2f071fe3: modified immediate Q=0 op=1 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0324002f	mvni v3.2s, #0x0, lsl #8	mvni v3.2s, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	0324042f	mvni v3.2s, #0x80, lsl #8	mvni v3.2s, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e327072f	mvni v3.2s, #0xff, lsl #8	mvni v3.2s, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	032c002f	.inst 0x2f002c03: modified immediate Q=0 op=1 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	032c042f	.inst 0x2f042c03: modified immediate Q=0 op=1 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e32f072f	.inst 0x2f072fe3: modified immediate Q=0 op=1 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0334002f	bic v3.2s, #0x0, lsl #8	bic v3.2s, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	0334042f	bic v3.2s, #0x80, lsl #8	bic v3.2s, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e337072f	bic v3.2s, #0xff, lsl #8	bic v3.2s, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	033c002f	.inst 0x2f003c03: modified immediate Q=0 op=1 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	033c042f	.inst 0x2f043c03: modified immediate Q=0 op=1 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e33f072f	.inst 0x2f073fe3: modified immediate Q=0 op=1 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0344002f	mvni v3.2s, #0x0, lsl #16	mvni v3.2s, #0x0, lsl #16
+a64-advsimd-immediate-vector-modified	0344042f	mvni v3.2s, #0x80, lsl #16	mvni v3.2s, #0x80, lsl #16
+a64-advsimd-immediate-vector-modified	e347072f	mvni v3.2s, #0xff, lsl #16	mvni v3.2s, #0xff, lsl #16
+a64-advsimd-immediate-vector-modified	034c002f	.inst 0x2f004c03: modified immediate Q=0 op=1 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	034c042f	.inst 0x2f044c03: modified immediate Q=0 op=1 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e34f072f	.inst 0x2f074fe3: modified immediate Q=0 op=1 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0354002f	bic v3.2s, #0x0, lsl #16	bic v3.2s, #0x0, lsl #16
+a64-advsimd-immediate-vector-modified	0354042f	bic v3.2s, #0x80, lsl #16	bic v3.2s, #0x80, lsl #16
+a64-advsimd-immediate-vector-modified	e357072f	bic v3.2s, #0xff, lsl #16	bic v3.2s, #0xff, lsl #16
+a64-advsimd-immediate-vector-modified	035c002f	.inst 0x2f005c03: modified immediate Q=0 op=1 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	035c042f	.inst 0x2f045c03: modified immediate Q=0 op=1 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e35f072f	.inst 0x2f075fe3: modified immediate Q=0 op=1 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0364002f	mvni v3.2s, #0x0, lsl #24	mvni v3.2s, #0x0, lsl #24
+a64-advsimd-immediate-vector-modified	0364042f	mvni v3.2s, #0x80, lsl #24	mvni v3.2s, #0x80, lsl #24
+a64-advsimd-immediate-vector-modified	e367072f	mvni v3.2s, #0xff, lsl #24	mvni v3.2s, #0xff, lsl #24
+a64-advsimd-immediate-vector-modified	036c002f	.inst 0x2f006c03: modified immediate Q=0 op=1 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	036c042f	.inst 0x2f046c03: modified immediate Q=0 op=1 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e36f072f	.inst 0x2f076fe3: modified immediate Q=0 op=1 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0374002f	bic v3.2s, #0x0, lsl #24	bic v3.2s, #0x0, lsl #24
+a64-advsimd-immediate-vector-modified	0374042f	bic v3.2s, #0x80, lsl #24	bic v3.2s, #0x80, lsl #24
+a64-advsimd-immediate-vector-modified	e377072f	bic v3.2s, #0xff, lsl #24	bic v3.2s, #0xff, lsl #24
+a64-advsimd-immediate-vector-modified	037c002f	.inst 0x2f007c03: modified immediate Q=0 op=1 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	037c042f	.inst 0x2f047c03: modified immediate Q=0 op=1 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e37f072f	.inst 0x2f077fe3: modified immediate Q=0 op=1 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0384002f	mvni v3.4h, #0x0	mvni v3.4h, #0x0
+a64-advsimd-immediate-vector-modified	0384042f	mvni v3.4h, #0x80	mvni v3.4h, #0x80
+a64-advsimd-immediate-vector-modified	e387072f	mvni v3.4h, #0xff	mvni v3.4h, #0xff
+a64-advsimd-immediate-vector-modified	038c002f	.inst 0x2f008c03: modified immediate Q=0 op=1 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	038c042f	.inst 0x2f048c03: modified immediate Q=0 op=1 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e38f072f	.inst 0x2f078fe3: modified immediate Q=0 op=1 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0394002f	bic v3.4h, #0x0	bic v3.4h, #0x0
+a64-advsimd-immediate-vector-modified	0394042f	bic v3.4h, #0x80	bic v3.4h, #0x80
+a64-advsimd-immediate-vector-modified	e397072f	bic v3.4h, #0xff	bic v3.4h, #0xff
+a64-advsimd-immediate-vector-modified	039c002f	.inst 0x2f009c03: modified immediate Q=0 op=1 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	039c042f	.inst 0x2f049c03: modified immediate Q=0 op=1 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e39f072f	.inst 0x2f079fe3: modified immediate Q=0 op=1 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03a4002f	mvni v3.4h, #0x0, lsl #8	mvni v3.4h, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	03a4042f	mvni v3.4h, #0x80, lsl #8	mvni v3.4h, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e3a7072f	mvni v3.4h, #0xff, lsl #8	mvni v3.4h, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	03ac002f	.inst 0x2f00ac03: modified immediate Q=0 op=1 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03ac042f	.inst 0x2f04ac03: modified immediate Q=0 op=1 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3af072f	.inst 0x2f07afe3: modified immediate Q=0 op=1 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03b4002f	bic v3.4h, #0x0, lsl #8	bic v3.4h, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	03b4042f	bic v3.4h, #0x80, lsl #8	bic v3.4h, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e3b7072f	bic v3.4h, #0xff, lsl #8	bic v3.4h, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	03bc002f	.inst 0x2f00bc03: modified immediate Q=0 op=1 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03bc042f	.inst 0x2f04bc03: modified immediate Q=0 op=1 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3bf072f	.inst 0x2f07bfe3: modified immediate Q=0 op=1 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03c4002f	mvni v3.2s, #0x0, msl #8	mvni v3.2s, #0x0, msl #8
+a64-advsimd-immediate-vector-modified	03c4042f	mvni v3.2s, #0x80, msl #8	mvni v3.2s, #0x80, msl #8
+a64-advsimd-immediate-vector-modified	e3c7072f	mvni v3.2s, #0xff, msl #8	mvni v3.2s, #0xff, msl #8
+a64-advsimd-immediate-vector-modified	03cc002f	.inst 0x2f00cc03: modified immediate Q=0 op=1 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03cc042f	.inst 0x2f04cc03: modified immediate Q=0 op=1 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3cf072f	.inst 0x2f07cfe3: modified immediate Q=0 op=1 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03d4002f	mvni v3.2s, #0x0, msl #16	mvni v3.2s, #0x0, msl #16
+a64-advsimd-immediate-vector-modified	03d4042f	mvni v3.2s, #0x80, msl #16	mvni v3.2s, #0x80, msl #16
+a64-advsimd-immediate-vector-modified	e3d7072f	mvni v3.2s, #0xff, msl #16	mvni v3.2s, #0xff, msl #16
+a64-advsimd-immediate-vector-modified	03dc002f	.inst 0x2f00dc03: modified immediate Q=0 op=1 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03dc042f	.inst 0x2f04dc03: modified immediate Q=0 op=1 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3df072f	.inst 0x2f07dfe3: modified immediate Q=0 op=1 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03e4002f	movi d3, #0000000000000000	movi d3, #0x0
+a64-advsimd-immediate-vector-modified	03e4042f	movi d3, #0xff00000000000000	movi d3, #0xff00000000000000
+a64-advsimd-immediate-vector-modified	e3e7072f	movi d3, #0xffffffffffffffff	movi d3, #0xffffffffffffffff
+a64-advsimd-immediate-vector-modified	03ec002f	.inst 0x2f00ec03: modified immediate Q=0 op=1 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03ec042f	.inst 0x2f04ec03: modified immediate Q=0 op=1 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3ef072f	.inst 0x2f07efe3: modified immediate Q=0 op=1 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03f4002f	.inst 0x2f00f403: modified immediate Q=0 op=1 cmode=15 o2=0	invalid
+a64-advsimd-immediate-vector-modified	03f4042f	.inst 0x2f04f403: modified immediate Q=0 op=1 cmode=15 o2=0	invalid
+a64-advsimd-immediate-vector-modified	e3f7072f	.inst 0x2f07f7e3: modified immediate Q=0 op=1 cmode=15 o2=0	invalid
+a64-advsimd-immediate-vector-modified	03fc002f	.inst 0x2f00fc03: modified immediate Q=0 op=1 cmode=15 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03fc042f	.inst 0x2f04fc03: modified immediate Q=0 op=1 cmode=15 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3ff072f	.inst 0x2f07ffe3: modified immediate Q=0 op=1 cmode=15 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0304004f	movi v3.4s, #0x0	movi v3.4s, #0x0
+a64-advsimd-immediate-vector-modified	0304044f	movi v3.4s, #0x80	movi v3.4s, #0x80
+a64-advsimd-immediate-vector-modified	e307074f	movi v3.4s, #0xff	movi v3.4s, #0xff
+a64-advsimd-immediate-vector-modified	030c004f	.inst 0x4f000c03: modified immediate Q=1 op=0 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	030c044f	.inst 0x4f040c03: modified immediate Q=1 op=0 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e30f074f	.inst 0x4f070fe3: modified immediate Q=1 op=0 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0314004f	orr v3.4s, #0x0	orr v3.4s, #0x0
+a64-advsimd-immediate-vector-modified	0314044f	orr v3.4s, #0x80	orr v3.4s, #0x80
+a64-advsimd-immediate-vector-modified	e317074f	orr v3.4s, #0xff	orr v3.4s, #0xff
+a64-advsimd-immediate-vector-modified	031c004f	.inst 0x4f001c03: modified immediate Q=1 op=0 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	031c044f	.inst 0x4f041c03: modified immediate Q=1 op=0 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e31f074f	.inst 0x4f071fe3: modified immediate Q=1 op=0 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0324004f	movi v3.4s, #0x0, lsl #8	movi v3.4s, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	0324044f	movi v3.4s, #0x80, lsl #8	movi v3.4s, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e327074f	movi v3.4s, #0xff, lsl #8	movi v3.4s, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	032c004f	.inst 0x4f002c03: modified immediate Q=1 op=0 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	032c044f	.inst 0x4f042c03: modified immediate Q=1 op=0 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e32f074f	.inst 0x4f072fe3: modified immediate Q=1 op=0 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0334004f	orr v3.4s, #0x0, lsl #8	orr v3.4s, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	0334044f	orr v3.4s, #0x80, lsl #8	orr v3.4s, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e337074f	orr v3.4s, #0xff, lsl #8	orr v3.4s, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	033c004f	.inst 0x4f003c03: modified immediate Q=1 op=0 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	033c044f	.inst 0x4f043c03: modified immediate Q=1 op=0 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e33f074f	.inst 0x4f073fe3: modified immediate Q=1 op=0 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0344004f	movi v3.4s, #0x0, lsl #16	movi v3.4s, #0x0, lsl #16
+a64-advsimd-immediate-vector-modified	0344044f	movi v3.4s, #0x80, lsl #16	movi v3.4s, #0x80, lsl #16
+a64-advsimd-immediate-vector-modified	e347074f	movi v3.4s, #0xff, lsl #16	movi v3.4s, #0xff, lsl #16
+a64-advsimd-immediate-vector-modified	034c004f	.inst 0x4f004c03: modified immediate Q=1 op=0 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	034c044f	.inst 0x4f044c03: modified immediate Q=1 op=0 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e34f074f	.inst 0x4f074fe3: modified immediate Q=1 op=0 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0354004f	orr v3.4s, #0x0, lsl #16	orr v3.4s, #0x0, lsl #16
+a64-advsimd-immediate-vector-modified	0354044f	orr v3.4s, #0x80, lsl #16	orr v3.4s, #0x80, lsl #16
+a64-advsimd-immediate-vector-modified	e357074f	orr v3.4s, #0xff, lsl #16	orr v3.4s, #0xff, lsl #16
+a64-advsimd-immediate-vector-modified	035c004f	.inst 0x4f005c03: modified immediate Q=1 op=0 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	035c044f	.inst 0x4f045c03: modified immediate Q=1 op=0 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e35f074f	.inst 0x4f075fe3: modified immediate Q=1 op=0 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0364004f	movi v3.4s, #0x0, lsl #24	movi v3.4s, #0x0, lsl #24
+a64-advsimd-immediate-vector-modified	0364044f	movi v3.4s, #0x80, lsl #24	movi v3.4s, #0x80, lsl #24
+a64-advsimd-immediate-vector-modified	e367074f	movi v3.4s, #0xff, lsl #24	movi v3.4s, #0xff, lsl #24
+a64-advsimd-immediate-vector-modified	036c004f	.inst 0x4f006c03: modified immediate Q=1 op=0 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	036c044f	.inst 0x4f046c03: modified immediate Q=1 op=0 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e36f074f	.inst 0x4f076fe3: modified immediate Q=1 op=0 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0374004f	orr v3.4s, #0x0, lsl #24	orr v3.4s, #0x0, lsl #24
+a64-advsimd-immediate-vector-modified	0374044f	orr v3.4s, #0x80, lsl #24	orr v3.4s, #0x80, lsl #24
+a64-advsimd-immediate-vector-modified	e377074f	orr v3.4s, #0xff, lsl #24	orr v3.4s, #0xff, lsl #24
+a64-advsimd-immediate-vector-modified	037c004f	.inst 0x4f007c03: modified immediate Q=1 op=0 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	037c044f	.inst 0x4f047c03: modified immediate Q=1 op=0 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e37f074f	.inst 0x4f077fe3: modified immediate Q=1 op=0 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0384004f	movi v3.8h, #0x0	movi v3.8h, #0x0
+a64-advsimd-immediate-vector-modified	0384044f	movi v3.8h, #0x80	movi v3.8h, #0x80
+a64-advsimd-immediate-vector-modified	e387074f	movi v3.8h, #0xff	movi v3.8h, #0xff
+a64-advsimd-immediate-vector-modified	038c004f	.inst 0x4f008c03: modified immediate Q=1 op=0 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	038c044f	.inst 0x4f048c03: modified immediate Q=1 op=0 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e38f074f	.inst 0x4f078fe3: modified immediate Q=1 op=0 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0394004f	orr v3.8h, #0x0	orr v3.8h, #0x0
+a64-advsimd-immediate-vector-modified	0394044f	orr v3.8h, #0x80	orr v3.8h, #0x80
+a64-advsimd-immediate-vector-modified	e397074f	orr v3.8h, #0xff	orr v3.8h, #0xff
+a64-advsimd-immediate-vector-modified	039c004f	.inst 0x4f009c03: modified immediate Q=1 op=0 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	039c044f	.inst 0x4f049c03: modified immediate Q=1 op=0 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e39f074f	.inst 0x4f079fe3: modified immediate Q=1 op=0 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03a4004f	movi v3.8h, #0x0, lsl #8	movi v3.8h, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	03a4044f	movi v3.8h, #0x80, lsl #8	movi v3.8h, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e3a7074f	movi v3.8h, #0xff, lsl #8	movi v3.8h, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	03ac004f	.inst 0x4f00ac03: modified immediate Q=1 op=0 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03ac044f	.inst 0x4f04ac03: modified immediate Q=1 op=0 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3af074f	.inst 0x4f07afe3: modified immediate Q=1 op=0 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03b4004f	orr v3.8h, #0x0, lsl #8	orr v3.8h, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	03b4044f	orr v3.8h, #0x80, lsl #8	orr v3.8h, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e3b7074f	orr v3.8h, #0xff, lsl #8	orr v3.8h, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	03bc004f	.inst 0x4f00bc03: modified immediate Q=1 op=0 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03bc044f	.inst 0x4f04bc03: modified immediate Q=1 op=0 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3bf074f	.inst 0x4f07bfe3: modified immediate Q=1 op=0 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03c4004f	movi v3.4s, #0x0, msl #8	movi v3.4s, #0x0, msl #8
+a64-advsimd-immediate-vector-modified	03c4044f	movi v3.4s, #0x80, msl #8	movi v3.4s, #0x80, msl #8
+a64-advsimd-immediate-vector-modified	e3c7074f	movi v3.4s, #0xff, msl #8	movi v3.4s, #0xff, msl #8
+a64-advsimd-immediate-vector-modified	03cc004f	.inst 0x4f00cc03: modified immediate Q=1 op=0 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03cc044f	.inst 0x4f04cc03: modified immediate Q=1 op=0 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3cf074f	.inst 0x4f07cfe3: modified immediate Q=1 op=0 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03d4004f	movi v3.4s, #0x0, msl #16	movi v3.4s, #0x0, msl #16
+a64-advsimd-immediate-vector-modified	03d4044f	movi v3.4s, #0x80, msl #16	movi v3.4s, #0x80, msl #16
+a64-advsimd-immediate-vector-modified	e3d7074f	movi v3.4s, #0xff, msl #16	movi v3.4s, #0xff, msl #16
+a64-advsimd-immediate-vector-modified	03dc004f	.inst 0x4f00dc03: modified immediate Q=1 op=0 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03dc044f	.inst 0x4f04dc03: modified immediate Q=1 op=0 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3df074f	.inst 0x4f07dfe3: modified immediate Q=1 op=0 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03e4004f	movi v3.16b, #0x0	movi v3.16b, #0x0
+a64-advsimd-immediate-vector-modified	03e4044f	movi v3.16b, #0x80	movi v3.16b, #0x80
+a64-advsimd-immediate-vector-modified	e3e7074f	movi v3.16b, #0xff	movi v3.16b, #0xff
+a64-advsimd-immediate-vector-modified	03ec004f	.inst 0x4f00ec03: modified immediate Q=1 op=0 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03ec044f	.inst 0x4f04ec03: modified immediate Q=1 op=0 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3ef074f	.inst 0x4f07efe3: modified immediate Q=1 op=0 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03f4004f	fmov v3.4s, #2.00000000	fmov v3.4s, #2.0
+a64-advsimd-immediate-vector-modified	03f4044f	fmov v3.4s, #-2.00000000	fmov v3.4s, #-2.0
+a64-advsimd-immediate-vector-modified	e3f7074f	fmov v3.4s, #-1.93750000	fmov v3.4s, #-1.9375
+a64-advsimd-immediate-vector-modified	03fc004f	fmov v3.8h, #2.00000000	fmov v3.8h, #2.0
+a64-advsimd-immediate-vector-modified	03fc044f	fmov v3.8h, #-2.00000000	fmov v3.8h, #-2.0
+a64-advsimd-immediate-vector-modified	e3ff074f	fmov v3.8h, #-1.93750000	fmov v3.8h, #-1.9375
+a64-advsimd-immediate-vector-modified	0304006f	mvni v3.4s, #0x0	mvni v3.4s, #0x0
+a64-advsimd-immediate-vector-modified	0304046f	mvni v3.4s, #0x80	mvni v3.4s, #0x80
+a64-advsimd-immediate-vector-modified	e307076f	mvni v3.4s, #0xff	mvni v3.4s, #0xff
+a64-advsimd-immediate-vector-modified	030c006f	.inst 0x6f000c03: modified immediate Q=1 op=1 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	030c046f	.inst 0x6f040c03: modified immediate Q=1 op=1 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e30f076f	.inst 0x6f070fe3: modified immediate Q=1 op=1 cmode=0 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0314006f	bic v3.4s, #0x0	bic v3.4s, #0x0
+a64-advsimd-immediate-vector-modified	0314046f	bic v3.4s, #0x80	bic v3.4s, #0x80
+a64-advsimd-immediate-vector-modified	e317076f	bic v3.4s, #0xff	bic v3.4s, #0xff
+a64-advsimd-immediate-vector-modified	031c006f	.inst 0x6f001c03: modified immediate Q=1 op=1 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	031c046f	.inst 0x6f041c03: modified immediate Q=1 op=1 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e31f076f	.inst 0x6f071fe3: modified immediate Q=1 op=1 cmode=1 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0324006f	mvni v3.4s, #0x0, lsl #8	mvni v3.4s, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	0324046f	mvni v3.4s, #0x80, lsl #8	mvni v3.4s, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e327076f	mvni v3.4s, #0xff, lsl #8	mvni v3.4s, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	032c006f	.inst 0x6f002c03: modified immediate Q=1 op=1 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	032c046f	.inst 0x6f042c03: modified immediate Q=1 op=1 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e32f076f	.inst 0x6f072fe3: modified immediate Q=1 op=1 cmode=2 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0334006f	bic v3.4s, #0x0, lsl #8	bic v3.4s, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	0334046f	bic v3.4s, #0x80, lsl #8	bic v3.4s, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e337076f	bic v3.4s, #0xff, lsl #8	bic v3.4s, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	033c006f	.inst 0x6f003c03: modified immediate Q=1 op=1 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	033c046f	.inst 0x6f043c03: modified immediate Q=1 op=1 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e33f076f	.inst 0x6f073fe3: modified immediate Q=1 op=1 cmode=3 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0344006f	mvni v3.4s, #0x0, lsl #16	mvni v3.4s, #0x0, lsl #16
+a64-advsimd-immediate-vector-modified	0344046f	mvni v3.4s, #0x80, lsl #16	mvni v3.4s, #0x80, lsl #16
+a64-advsimd-immediate-vector-modified	e347076f	mvni v3.4s, #0xff, lsl #16	mvni v3.4s, #0xff, lsl #16
+a64-advsimd-immediate-vector-modified	034c006f	.inst 0x6f004c03: modified immediate Q=1 op=1 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	034c046f	.inst 0x6f044c03: modified immediate Q=1 op=1 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e34f076f	.inst 0x6f074fe3: modified immediate Q=1 op=1 cmode=4 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0354006f	bic v3.4s, #0x0, lsl #16	bic v3.4s, #0x0, lsl #16
+a64-advsimd-immediate-vector-modified	0354046f	bic v3.4s, #0x80, lsl #16	bic v3.4s, #0x80, lsl #16
+a64-advsimd-immediate-vector-modified	e357076f	bic v3.4s, #0xff, lsl #16	bic v3.4s, #0xff, lsl #16
+a64-advsimd-immediate-vector-modified	035c006f	.inst 0x6f005c03: modified immediate Q=1 op=1 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	035c046f	.inst 0x6f045c03: modified immediate Q=1 op=1 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e35f076f	.inst 0x6f075fe3: modified immediate Q=1 op=1 cmode=5 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0364006f	mvni v3.4s, #0x0, lsl #24	mvni v3.4s, #0x0, lsl #24
+a64-advsimd-immediate-vector-modified	0364046f	mvni v3.4s, #0x80, lsl #24	mvni v3.4s, #0x80, lsl #24
+a64-advsimd-immediate-vector-modified	e367076f	mvni v3.4s, #0xff, lsl #24	mvni v3.4s, #0xff, lsl #24
+a64-advsimd-immediate-vector-modified	036c006f	.inst 0x6f006c03: modified immediate Q=1 op=1 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	036c046f	.inst 0x6f046c03: modified immediate Q=1 op=1 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e36f076f	.inst 0x6f076fe3: modified immediate Q=1 op=1 cmode=6 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0374006f	bic v3.4s, #0x0, lsl #24	bic v3.4s, #0x0, lsl #24
+a64-advsimd-immediate-vector-modified	0374046f	bic v3.4s, #0x80, lsl #24	bic v3.4s, #0x80, lsl #24
+a64-advsimd-immediate-vector-modified	e377076f	bic v3.4s, #0xff, lsl #24	bic v3.4s, #0xff, lsl #24
+a64-advsimd-immediate-vector-modified	037c006f	.inst 0x6f007c03: modified immediate Q=1 op=1 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	037c046f	.inst 0x6f047c03: modified immediate Q=1 op=1 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e37f076f	.inst 0x6f077fe3: modified immediate Q=1 op=1 cmode=7 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0384006f	mvni v3.8h, #0x0	mvni v3.8h, #0x0
+a64-advsimd-immediate-vector-modified	0384046f	mvni v3.8h, #0x80	mvni v3.8h, #0x80
+a64-advsimd-immediate-vector-modified	e387076f	mvni v3.8h, #0xff	mvni v3.8h, #0xff
+a64-advsimd-immediate-vector-modified	038c006f	.inst 0x6f008c03: modified immediate Q=1 op=1 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	038c046f	.inst 0x6f048c03: modified immediate Q=1 op=1 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e38f076f	.inst 0x6f078fe3: modified immediate Q=1 op=1 cmode=8 o2=1	invalid
+a64-advsimd-immediate-vector-modified	0394006f	bic v3.8h, #0x0	bic v3.8h, #0x0
+a64-advsimd-immediate-vector-modified	0394046f	bic v3.8h, #0x80	bic v3.8h, #0x80
+a64-advsimd-immediate-vector-modified	e397076f	bic v3.8h, #0xff	bic v3.8h, #0xff
+a64-advsimd-immediate-vector-modified	039c006f	.inst 0x6f009c03: modified immediate Q=1 op=1 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	039c046f	.inst 0x6f049c03: modified immediate Q=1 op=1 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e39f076f	.inst 0x6f079fe3: modified immediate Q=1 op=1 cmode=9 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03a4006f	mvni v3.8h, #0x0, lsl #8	mvni v3.8h, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	03a4046f	mvni v3.8h, #0x80, lsl #8	mvni v3.8h, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e3a7076f	mvni v3.8h, #0xff, lsl #8	mvni v3.8h, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	03ac006f	.inst 0x6f00ac03: modified immediate Q=1 op=1 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03ac046f	.inst 0x6f04ac03: modified immediate Q=1 op=1 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3af076f	.inst 0x6f07afe3: modified immediate Q=1 op=1 cmode=10 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03b4006f	bic v3.8h, #0x0, lsl #8	bic v3.8h, #0x0, lsl #8
+a64-advsimd-immediate-vector-modified	03b4046f	bic v3.8h, #0x80, lsl #8	bic v3.8h, #0x80, lsl #8
+a64-advsimd-immediate-vector-modified	e3b7076f	bic v3.8h, #0xff, lsl #8	bic v3.8h, #0xff, lsl #8
+a64-advsimd-immediate-vector-modified	03bc006f	.inst 0x6f00bc03: modified immediate Q=1 op=1 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03bc046f	.inst 0x6f04bc03: modified immediate Q=1 op=1 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3bf076f	.inst 0x6f07bfe3: modified immediate Q=1 op=1 cmode=11 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03c4006f	mvni v3.4s, #0x0, msl #8	mvni v3.4s, #0x0, msl #8
+a64-advsimd-immediate-vector-modified	03c4046f	mvni v3.4s, #0x80, msl #8	mvni v3.4s, #0x80, msl #8
+a64-advsimd-immediate-vector-modified	e3c7076f	mvni v3.4s, #0xff, msl #8	mvni v3.4s, #0xff, msl #8
+a64-advsimd-immediate-vector-modified	03cc006f	.inst 0x6f00cc03: modified immediate Q=1 op=1 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03cc046f	.inst 0x6f04cc03: modified immediate Q=1 op=1 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3cf076f	.inst 0x6f07cfe3: modified immediate Q=1 op=1 cmode=12 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03d4006f	mvni v3.4s, #0x0, msl #16	mvni v3.4s, #0x0, msl #16
+a64-advsimd-immediate-vector-modified	03d4046f	mvni v3.4s, #0x80, msl #16	mvni v3.4s, #0x80, msl #16
+a64-advsimd-immediate-vector-modified	e3d7076f	mvni v3.4s, #0xff, msl #16	mvni v3.4s, #0xff, msl #16
+a64-advsimd-immediate-vector-modified	03dc006f	.inst 0x6f00dc03: modified immediate Q=1 op=1 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03dc046f	.inst 0x6f04dc03: modified immediate Q=1 op=1 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3df076f	.inst 0x6f07dfe3: modified immediate Q=1 op=1 cmode=13 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03e4006f	movi v3.2d, #0000000000000000	movi v3.2d, #0x0
+a64-advsimd-immediate-vector-modified	03e4046f	movi v3.2d, #0xff00000000000000	movi v3.2d, #0xff00000000000000
+a64-advsimd-immediate-vector-modified	e3e7076f	movi v3.2d, #0xffffffffffffffff	movi v3.2d, #0xffffffffffffffff
+a64-advsimd-immediate-vector-modified	03ec006f	.inst 0x6f00ec03: modified immediate Q=1 op=1 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03ec046f	.inst 0x6f04ec03: modified immediate Q=1 op=1 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3ef076f	.inst 0x6f07efe3: modified immediate Q=1 op=1 cmode=14 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03f4006f	fmov v3.2d, #2.00000000	fmov v3.2d, #2.0
+a64-advsimd-immediate-vector-modified	03f4046f	fmov v3.2d, #-2.00000000	fmov v3.2d, #-2.0
+a64-advsimd-immediate-vector-modified	e3f7076f	fmov v3.2d, #-1.93750000	fmov v3.2d, #-1.9375
+a64-advsimd-immediate-vector-modified	03fc006f	.inst 0x6f00fc03: modified immediate Q=1 op=1 cmode=15 o2=1	invalid
+a64-advsimd-immediate-vector-modified	03fc046f	.inst 0x6f04fc03: modified immediate Q=1 op=1 cmode=15 o2=1	invalid
+a64-advsimd-immediate-vector-modified	e3ff076f	.inst 0x6f07ffe3: modified immediate Q=1 op=1 cmode=15 o2=1	invalid

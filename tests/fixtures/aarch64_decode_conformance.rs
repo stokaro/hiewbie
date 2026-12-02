@@ -21,6 +21,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-register-fields.tsv").lines())
         .chain(include_str!("aarch64-fp-fields.tsv").lines())
         .chain(include_str!("aarch64-advsimd-arrangements.tsv").lines())
+        .chain(include_str!("aarch64-advsimd-immediates.tsv").lines())
         .chain(include_str!("aarch64-lsui-pairs.tsv").lines())
         .chain(include_str!("aarch64-lsui-atomics.tsv").lines())
         .chain(include_str!("aarch64-system.tsv").lines())
@@ -99,6 +100,7 @@ pub fn check_versioned_corpus() -> usize {
             || family.starts_with("a64-register-")
             || family.starts_with("a64-fp-")
             || family.starts_with("a64-advsimd-arrangement-")
+            || family.starts_with("a64-advsimd-immediate-")
             || family.starts_with("a64-lsui-")
             || family.starts_with("a64-control-")
         {

@@ -46,7 +46,7 @@ and architecture-revision filtering remain separate work.
 | Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, four DSB nXS domains, and selected PSTATE and flag controls | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
-| Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. Scalar and vector three-same and two-register miscellaneous groups include operand size checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
+| Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. The three-same, two-register miscellaneous, modified-immediate, and immediate-shift groups have arrangement and operand checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
 | FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT, vector BFCVTN and BFCVTN2, and scalar and vector FRINT32Z/X and FRINT64Z/X in S and D precision | The instruction text does not imply the execution feature is available |
 | Advanced SIMD FEAT_FAMINMAX | FAMAX and FAMIN in each FP16, FP32, and FP64 vector arrangement | SVE and SME forms need qualification |
 | FEAT_FPRCVT | Twelve mixed-width scalar integer and floating-point conversion mnemonics that use SIMD&FP registers for both operands | Other forms of the extension remain unqualified |
@@ -173,6 +173,26 @@ each selector for sampled register combinations. The prior decoder
 accepted 945 reserved words and missed 90 allocated words. The revised
 decoder agrees on recognition and operands for the sweep after integer
 immediate spelling is normalized.
+
+## Advanced SIMD modified immediates and widening shifts
+
+The [immediate corpus](../tests/fixtures/aarch64-advsimd-immediates.tsv)
+checks 251 recognized encodings and 253 unallocated controls. LLVM MC 23.1.6
+reassembled every recognized row to the same word. Native and WASM replay
+check exact text, retained bytes, and all one- to three-byte truncations.
+
+The modified-immediate group allocates `o2=1` to FP16 FMOV with
+`op=0, cmode=1111`. The FP64 form requires two lanes. SSHLL and USHLL
+widen B, H, or S elements in either half of the source vector. The
+corresponding 64-bit input element field is unallocated.
+[Arm Advanced SIMD encoding tables](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+[Arm SSHLL and SSHLL2 constraints](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/sshll_advsimd.html)
+
+The comparison against LLVM objdump 23.1.6 varied 281,600 words, including
+all 256 modified immediates, all immediate shift fields, and five sampled
+register combinations. The updated decoder rejects the 78,720 words
+incorrectly accepted by the prior decoder and agrees with LLVM on
+recognition and normalized operands throughout the sweep.
 
 ## Unprivileged pair transfers
 

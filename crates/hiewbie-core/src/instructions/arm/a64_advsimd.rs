@@ -4,6 +4,9 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
     let size = (word >> 22) & 3;
     let q = word & (1 << 30) != 0;
     let unsigned = word & (1 << 29) != 0;
+    if word & 0x9f80_0400 == 0x0f00_0400 {
+        return vector_immediate_problem(word, q, unsigned);
+    }
     let invalid = if word & 0x9f20_0400 == 0x0e20_0400 {
         vector_three_same_problem((word >> 11) & 31, size, q, unsigned)
     } else if word & 0xdf20_0400 == 0x5e20_0400 {
@@ -30,6 +33,21 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
         false
     };
     invalid.then_some("reserved AArch64 Advanced SIMD arrangement")
+}
+
+fn vector_immediate_problem(word: u32, q: bool, op: bool) -> Option<&'static str> {
+    let immh = (word >> 19) & 15;
+    if immh == 0 {
+        let cmode = (word >> 12) & 15;
+        let o2 = word & (1 << 11) != 0;
+        // This bit is allocated only for FP16 FMOV. FP64 FMOV needs two lanes.
+        let invalid = o2 && (op || cmode != 15) || !q && op && cmode == 15;
+        return invalid.then_some("reserved AArch64 Advanced SIMD modified immediate");
+    }
+
+    let opcode = (word >> 11) & 31;
+    // SSHLL and USHLL can widen B, H, or S elements, using either source half.
+    (opcode == 20 && immh >= 8).then_some("reserved AArch64 Advanced SIMD widening shift size")
 }
 
 fn vector_three_same_problem(operation: u32, size: u32, q: bool, unsigned: bool) -> bool {

@@ -46,6 +46,11 @@ fn aarch64_reserved_baseline_fields_cannot_produce_reference_hits() {
         (0x4ea1_6ba3, DecodeStatus::Decoded),             // BFCVTN2 from v29.4s to v3.8h.
         (0x6e61_fba3, DecodeStatus::Decoded),             // FRINT64X with two D lanes.
         (0x6ed5_1fa3, DecodeStatus::Decoded),             // FAMIN with eight H lanes.
+        (0x0f00_fc03, DecodeStatus::Decoded),             // FMOV FP16 permits o2.
+        (0x4f3f_a7a3, DecodeStatus::Decoded),             // SSHLL2 widens S to D.
+        (0x0f00_0c03, DecodeStatus::InvalidEncoding),     // MOVI with reserved o2.
+        (0x6f00_fc03, DecodeStatus::InvalidEncoding),     // FMOV FP64 with reserved o2.
+        (0x4f40_a7a3, DecodeStatus::InvalidEncoding),     // SSHLL2 cannot widen D.
         (0xeb35_53ff, DecodeStatus::Decoded),             // CMP with W-register UXTW.
     ] {
         let bytes = word.to_le_bytes();
