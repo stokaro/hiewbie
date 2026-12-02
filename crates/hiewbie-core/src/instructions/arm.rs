@@ -9,6 +9,7 @@ use super::{
 };
 use crate::formats::{Endian, VirtualAddress};
 
+mod a64_crypto;
 mod a64_extensions;
 mod a64_mte;
 mod a64_ordered_memory;
@@ -632,6 +633,10 @@ fn decode_aarch64_inner(
         }
         Err(_) => return fallback(bytes, address, mode, DecodeStatus::Unknown),
     };
+
+    if !a64_crypto::valid_advsimd_encoding(word, decoded.opcode) {
+        return fallback(bytes, address, mode, DecodeStatus::Unknown);
+    }
 
     let signing_address = match decoded.opcode {
         a64::Opcode::AUTIASPPC

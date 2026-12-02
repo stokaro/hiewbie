@@ -647,6 +647,28 @@ try {
     assert.deepEqual(await readFile(mteFixture), mteBytes);
     console.log("PASS: Chromium decoded AArch64 tag and pointer arithmetic and pair writeback.");
 
+    const cryptoFixture = join(directory, "aarch64-crypto.bin");
+    const cryptoBytes = Buffer.from("DF837DCE2080C1CEDFE322451CEE3745FEFF3F45DFF73D45", "hex");
+    await writeFile(cryptoFixture, cryptoBytes);
+    await selectFile("#file", cryptoFixture);
+    await poll("the AArch64 crypto fixture", async () =>
+        (await text("#filename")) === "aarch64-crypto.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 crypto family and fixed-bit rejection in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "sha512h q31, q30, v29.2d",
+            "db 0x20, 0x80, 0xc1, 0xce ; unknown to backend",
+            "aese z31.b, z31.b, z30.b",
+            "aesdimc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]",
+            "pmlal { z30.q, z31.q }, z31.d, z31.d",
+            "rax1 z31.d, z30.d, z29.d",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(cryptoFixture), cryptoBytes);
+    console.log("PASS: Chromium decoded Advanced SIMD and SVE crypto and rejected a fixed-bit neighbor.");
+
     const authFixture = join(directory, "arm64e-auth.bin");
     const authBytes = Buffer.from("7F2303D51F093FD6FF0F5FD61F0080F33F002055FE97C1DA", "hex");
     await writeFile(authFixture, authBytes);

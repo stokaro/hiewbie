@@ -45,7 +45,7 @@ and architecture-revision filtering remain separate work.
 | --- | --- | --- |
 | Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register transfers with full X register fields, baseline PSTATE writes, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | Floating point and Advanced SIMD | Representative scalar and vector arithmetic. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
-| AES, SHA2 and CRC32 | Representative crypto and checksum encodings | Other encodings require separate qualification |
+| Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
 | FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
 | LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
@@ -55,6 +55,7 @@ and architecture-revision filtering remain separate work.
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
+| SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
 | SVE BitPerm and PMULL128 | BDEP, BEXT, and BGRP across all element widths, plus PMULLB and PMULLT with quadword destinations | These forms have separate hardware feature requirements |
 | SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
 | SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms remain open |
@@ -391,6 +392,29 @@ ends of their ranges. Code mode preserves four-byte alignment and
 carries no static address or branch target for these forms. Every row
 also checks the original bytes and each truncated instruction length.
 [Arm Memory Tagging Extension whitepaper](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Arm_Memory_Tagging_Extension_Whitepaper.pdf?la=en&revision=ef3521b9-322c-4536-a800-5ee35a0e7665)
+
+## Advanced SIMD and SVE cryptographic instructions
+
+The [cryptographic corpus](../tests/fixtures/aarch64-crypto.tsv) checks
+285 positive encodings and 36 neighboring negative controls. Advanced
+SIMD SHA3 includes all 64 XAR rotation immediates, and SM3 exercises all
+four vector-lane indices. CRC32 and CRC32C check byte, halfword, word, and
+doubleword input, with W-register accumulator and destination throughout.
+[Arm A64 instruction set overview](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=44)
+
+The SVE fixture checks the destructive registers on AESE, AESD, AESMC,
+AESIMC, and SM4E, the three registers on SM4EKEY and RAX1, and the separate
+SVE_AES2 variants. The latter cover two- and four-register AES groups and
+every indexed key lane, plus two-register wide polynomial multiply and
+multiply-accumulate results. Register-group alignment and fixed encoding
+bits prevent neighboring words from appearing as valid operations.
+A native CLI sweep compared 18,432 words from the Advanced SIMD crypto
+and SVE crypto encoding spaces with LLVM objdump 23.1.6. All 6,088 rows
+recognized as a covered mnemonic by either decoder matched after
+normalizing immediate radix. The shared fixtures check bytes, operands,
+and truncation at each short length. These instructions create no static
+branch or memory references.
+[Arm SVE2 introduction](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/102340_0001_02_en_introduction-to-sve2.pdf?revision=b208e56b-6569-4ae2-b6f3-cd7d5d1ecac3#page=17)
 
 ## Reproduce the corpus
 
