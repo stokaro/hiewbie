@@ -122,8 +122,9 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut dynamic = Vec::new();
     let mut dysymtab_record: Option<usize> = None;
     let mut main = None;
+    let mut main_record: Option<usize> = None;
     let mut unix_entry = None;
-    let mut has_unixthread = false;
+    let mut unixthread_record: Option<usize> = None;
     let mut thread_targets = Vec::new();
     let mut at = header_size;
     for index in 0..count {
@@ -159,12 +160,14 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             status: StructureStatus::Interpreted,
             detail: String::new(),
         };
-        let symbol_command = match kind {
-            2 => Some(("LC_SYMTAB", 24, &mut symtab_record)),
-            0xb => Some(("LC_DYSYMTAB", 80, &mut dysymtab_record)),
+        let unique_command = match kind {
+            2 => Some(("LC_SYMTAB", Some(24), &mut symtab_record)),
+            5 => Some(("LC_UNIXTHREAD", None, &mut unixthread_record)),
+            0xb => Some(("LC_DYSYMTAB", Some(80), &mut dysymtab_record)),
+            0x8000_0028 => Some(("LC_MAIN", Some(24), &mut main_record)),
             _ => None,
         };
-        if let Some((name, expected_size, seen)) = symbol_command {
+        if let Some((name, expected_size, seen)) = unique_command {
             record.name = format!("Command[{index}] {name}");
             let problem = if let Some(previous) = seen.replace(result.records.len()) {
                 let previous = &mut result.records[previous];
@@ -172,7 +175,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 previous.status = StructureStatus::Unsupported;
                 previous.detail = format!("Mach-O {name} is duplicated. Command bytes remain raw.");
                 Some("is duplicated")
-            } else if size != expected_size {
+            } else if expected_size.is_some_and(|expected| size != expected) {
                 Some("has the wrong size")
             } else {
                 None
@@ -180,7 +183,9 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             if let Some(problem) = problem {
                 record.status = StructureStatus::Unsupported;
                 record.detail = format!("Mach-O {name} {problem}. Command bytes remain raw.");
-                result.file_inventory.incomplete = true;
+                if matches!(kind, 2 | 0xb) {
+                    result.file_inventory.incomplete = true;
+                }
             }
         }
         match kind {
@@ -342,32 +347,20 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 record.status = StructureStatus::Unsupported;
                 record.detail = "Descriptor fields and relocation records are decoded; loader-specific dynamic relocation bases and module/TOC tables remain raw; open Symbols for indirect bindings".into();
             }
-            4 | 5 => {
-                if kind == 5 && has_unixthread {
-                    return Err(reader.invalid("Mach-O LC_UNIXTHREAD is duplicated", at));
-                }
-                let thread = threads::parse(reader, &mut result, at, size, index)?;
-                record.name = format!(
-                    "Command[{index}] {}",
-                    if kind == 5 {
-                        "LC_UNIXTHREAD"
-                    } else {
-                        "LC_THREAD"
-                    }
-                );
-                record.status = thread.status;
-                record.detail = thread.detail;
-                if let Some(entry) = &thread.entry {
+            4 => {
+                record.name = format!("Command[{index}] LC_THREAD");
+                if let Some(entry) = threads::describe(reader, &mut result, at, index, &mut record)?
+                {
                     thread_targets.push((result.records.len(), entry.address, entry.mode));
-                }
-                if kind == 5 {
-                    has_unixthread = true;
-                    unix_entry = thread.entry;
-                } else {
                     record
                         .detail
-                        .push_str("; thread context does not select the process entry point");
+                        .push_str(". Thread context does not select the process entry point.");
                 }
+            }
+            5 if record.status == StructureStatus::Unsupported => unix_entry = None,
+            5 => {
+                unix_entry = threads::describe(reader, &mut result, at, index, &mut record)?
+                    .map(|entry| (result.records.len(), entry));
             }
             0x1d => {
                 record.name = format!("Command[{index}] LC_CODE_SIGNATURE");
@@ -378,20 +371,15 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                     result.file_inventory.incomplete = true;
                 }
             }
+            0x8000_0028 if record.status == StructureStatus::Unsupported => main = None,
             0x8000_0028 => {
-                if size != 24 || main.is_some() {
-                    return Err(
-                        reader.invalid("Mach-O LC_MAIN is duplicated or has the wrong size", at)
-                    );
-                }
                 let bytes = reader.read::<24>(at)?;
                 let offset = u64_at(&bytes, 8, endian);
                 let stack = u64_at(&bytes, 16, endian);
                 reader.field(&mut result, "Main.EntryOffset", offset, at + 8, 8)?;
                 reader.field(&mut result, "Main.StackSize", stack, at + 16, 8)?;
-                record.name = format!("Command[{index}] LC_MAIN");
                 record.detail = format!("entry file offset=0x{offset:X}; stack size=0x{stack:X}");
-                main = Some((offset, at + 8, result.records.len()));
+                main = Some((offset, result.records.len()));
             }
             super::dyld::LC_DYLD_INFO
             | super::dyld::LC_DYLD_INFO_ONLY
@@ -430,48 +418,38 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             }
         }
     }
-    if let Some((offset, field, record_index)) = main {
-        let mut text = segments.iter().filter(|segment| segment.name == "__TEXT");
-        let segment = text
-            .next()
-            .ok_or_else(|| reader.invalid("Mach-O LC_MAIN has no __TEXT mapping", field))?;
-        if text.next().is_some() {
-            return Err(reader.invalid("Mach-O LC_MAIN has ambiguous __TEXT mappings", field));
+    if let Some((offset, index)) = main {
+        match main_target(&result, &segments, offset) {
+            Ok((address, file)) => {
+                result.entry = Some(address);
+                result.records[index].target = Some(file);
+            }
+            Err(reason) => {
+                let record = &mut result.records[index];
+                record.status = StructureStatus::Unsupported;
+                record
+                    .detail
+                    .push_str(&format!(". Entry unavailable: {reason}."));
+            }
         }
-        if segment.file.offset != reader.slice.offset {
-            return Err(FormatError::Unsupported(
-                "Mach-O LC_MAIN with nonzero __TEXT file offset",
+    }
+    if let Some((index, entry)) = unix_entry {
+        let address = VirtualAddress::new(entry.address);
+        if main_record.is_none() {
+            result.entry = Some(address);
+            result.entry_mode = entry.mode;
+        } else {
+            result.records[index]
+                .detail
+                .push_str(". LC_MAIN takes precedence for the process entry");
+        }
+        if let Err(error) = result.va_to_file(address) {
+            result.records[index].detail.push_str(&format!(
+                ". PC at file 0x{:X} cannot be followed: {error}.",
+                reader.range(entry.field, 0)?.offset.get()
             ));
         }
-        let address = segment
-            .backed_address()
-            .checked_add(offset)
-            .ok_or_else(|| reader.invalid("Mach-O entry address overflow", field))?;
-        let file = result
-            .va_to_file(VirtualAddress::new(address))
-            .map_err(|_| {
-                reader.invalid("Mach-O LC_MAIN is unmapped, zero-fill, or ambiguous", field)
-            })?;
-        result.entry = Some(VirtualAddress::new(address));
-        result.records[record_index].target = Some(FileRange {
-            offset: file,
-            len: 1,
-        });
-        if unix_entry.is_some() {
-            reader.note(&mut result, "LC_MAIN selects the process entry; LC_UNIXTHREAD remains available as thread-state metadata.")?;
-        }
-    } else if let Some(entry) = unix_entry {
-        result.entry = Some(VirtualAddress::new(entry.address));
-        result.entry_mode = entry.mode;
-        if let Err(error) = result.va_to_file(VirtualAddress::new(entry.address)) {
-            reader.note(
-                &mut result,
-                format!(
-                    "LC_UNIXTHREAD PC at file 0x{:X} cannot be followed: {error}.",
-                    reader.range(entry.field, 0)?.offset.get()
-                ),
-            )?;
-        }
+        thread_targets.push((index, entry.address, entry.mode));
     }
     for (index, address, mode) in thread_targets {
         if threads::aligned(address, mode)
@@ -482,6 +460,42 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     }
     relocations::parse(reader, &mut result, &sections, symbols.as_ref(), &dynamic)?;
     Ok(result)
+}
+
+fn main_target(
+    image: &Executable,
+    segments: &[Segment],
+    offset: u64,
+) -> Result<(VirtualAddress, FileRange), &'static str> {
+    let mut text = segments.iter().filter(|segment| segment.name == "__TEXT");
+    let segment = text.next().ok_or("no __TEXT mapping")?;
+    if text.next().is_some() {
+        return Err("ambiguous __TEXT mappings");
+    }
+    if segment.file.offset != image.slice.offset {
+        return Err("nonzero __TEXT file offset is unsupported");
+    }
+    if offset >= segment.file.len {
+        return Err("offset is outside stored __TEXT bytes");
+    }
+    let address = segment
+        .backed_address()
+        .checked_add(offset)
+        .map(VirtualAddress::new)
+        .ok_or("entry address overflow")?;
+    let file = image
+        .va_to_file(address)
+        .map_err(|_| "entry address is unmapped, zero-fill, or ambiguous")?;
+    if file.get().checked_sub(segment.file.offset.get()) != Some(offset) {
+        return Err("entry address does not map to the declared __TEXT offset");
+    }
+    Ok((
+        address,
+        FileRange {
+            offset: file,
+            len: 1,
+        },
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]

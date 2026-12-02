@@ -164,16 +164,157 @@ fn core_thread_contexts_and_unknown_flavors_do_not_invent_process_entries() {
 #[test]
 fn malformed_thread_counts_and_command_sizes_are_bounded() {
     for cpu in [7, 0x0100_0007, 12, 0x0100_000c] {
-        for count in [0, 1, u32::MAX] {
-            let mut bytes = unix_thread(cpu, false, false);
+        for big in [false, true] {
             let at = header_size(cpu) + segment_size(cpu);
-            put32(&mut bytes, at + 12, count, false);
+            let original = unix_thread(cpu, big, false);
+            let expected = analyze(original.clone()).unwrap();
+            let span = record(&expected, "Command[1] LC_UNIXTHREAD").record;
+            for count in [0, 1, u32::MAX] {
+                let mut bytes = original.clone();
+                put32(&mut bytes, at + 12, count, big);
+                let image = analyze(bytes).unwrap();
+                let thread = record(&image, "Command[1] LC_UNIXTHREAD");
+                assert_eq!(thread.record, span);
+                assert_eq!(thread.status, StructureStatus::Unsupported);
+                assert_eq!(thread.target, None);
+                assert!(thread.detail.contains("thread-state count"));
+                assert_eq!(image.entry, None);
+                assert_eq!(image.regions, expected.regions);
+                assert!(
+                    !image
+                        .fields
+                        .iter()
+                        .any(|field| field.name.contains(".Thread["))
+                );
+            }
+            let mut bytes = original;
+            put32(&mut bytes, at + 4, 7, big);
             assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
         }
-        let mut bytes = unix_thread(cpu, false, false);
-        let at = header_size(cpu) + segment_size(cpu);
-        put32(&mut bytes, at + 4, 8, false);
-        assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    }
+}
+
+#[test]
+fn malformed_thread_metadata_keeps_the_main_entry_and_the_next_thread() {
+    for (cpu, big, thread_size) in [(7, false, 80), (0x0100_0007, true, 184)] {
+        let (mut bytes, bad_at) = fixtures::malformed_thread_with_main(cpu, big);
+        let good = unix_thread(cpu, big, false);
+        let start = header_size(cpu) + segment_size(cpu);
+        let mut thread = good[start..start + thread_size].to_vec();
+        put32(&mut thread, 0, 4, big);
+        fixtures::append_command(&mut bytes, cpu, big, &thread);
+        let image = analyze(bytes).unwrap();
+        assert_eq!(image.entry, Some(VirtualAddress::new(0x1500)));
+        let entry_span = Some(FileRange {
+            offset: FileOffset::new(ENTRY as u64),
+            len: 1,
+        });
+        assert_eq!(record(&image, "Command[1] LC_MAIN").target, entry_span);
+        let bad = record(&image, "Command[2] LC_THREAD");
+        assert_eq!(
+            bad.record,
+            FileRange {
+                offset: FileOffset::new(bad_at as u64),
+                len: 24
+            }
+        );
+        assert_eq!(bad.status, StructureStatus::Unsupported);
+        assert_eq!(bad.target, None);
+        assert!(bad.detail.contains("thread-state count"));
+        assert_eq!(record(&image, "Command[3] LC_THREAD").target, entry_span);
+        assert!(
+            !image
+                .notes
+                .iter()
+                .any(|note| note.contains("thread flavor 32767"))
+        );
+        assert!(
+            !image
+                .fields
+                .iter()
+                .any(|field| field.name.starts_with("Command[2].Thread"))
+        );
+    }
+}
+
+#[test]
+fn unavailable_main_does_not_guess_an_entry_from_a_thread_or_a_neighboring_segment() {
+    for (cpu, big) in [(7, true), (0x0100_0007, false)] {
+        let mut bytes = unix_thread(cpu, big, false);
+        segment_mapping(&mut bytes, cpu, big, 0x1000, 0x600, 0, 0x600, 0);
+        let template = fixtures::main_entry(cpu, big);
+        let start = header_size(cpu) + segment_size(cpu);
+        let other_segment = header_size(cpu);
+        let mut data = template.clone();
+        segment_mapping(&mut data, cpu, big, 0x1600, 0x200, 0x600, 0x200, 0);
+        data[other_segment + 8..other_segment + 14].copy_from_slice(b"__DATA");
+        fixtures::append_command(&mut bytes, cpu, big, &data[other_segment..start]);
+        let main_at = fixtures::append_command(&mut bytes, cpu, big, &template[start..start + 24]);
+        put64(&mut bytes, main_at + 8, 0x610, big);
+        let image = analyze(bytes).unwrap();
+        assert_eq!(
+            image.va_to_file(VirtualAddress::new(0x1610)),
+            Ok(FileOffset::new(0x610))
+        );
+        let main = record(&image, "Command[3] LC_MAIN");
+        assert_eq!(main.status, StructureStatus::Unsupported);
+        assert_eq!(main.target, None);
+        assert!(main.detail.contains("outside stored __TEXT"));
+        assert_eq!(image.entry, None);
+        assert_eq!(
+            record(&image, "Command[1] LC_UNIXTHREAD")
+                .target
+                .unwrap()
+                .offset
+                .get(),
+            ENTRY as u64
+        );
+
+        let mut bytes = unix_thread(cpu, big, false);
+        let mut short = [0; 16];
+        put32(&mut short, 0, 0x8000_0028, big);
+        put32(&mut short, 4, 16, big);
+        let at = fixtures::append_command(&mut bytes, cpu, big, &short);
+        let image = analyze(bytes).unwrap();
+        let main = record(&image, "Command[2] LC_MAIN");
+        assert_eq!(
+            main.record,
+            FileRange {
+                offset: FileOffset::new(at as u64),
+                len: 16
+            }
+        );
+        assert_eq!(main.status, StructureStatus::Unsupported);
+        assert_eq!(main.target, None);
+        assert!(main.detail.contains("wrong size"));
+        assert_eq!(image.entry, None);
+        assert!(record(&image, "Command[1] LC_UNIXTHREAD").target.is_some());
+    }
+}
+
+#[test]
+fn duplicate_process_entry_commands_keep_raw_records_and_other_mappings() {
+    for (cpu, big, thread_size) in [(12, false, 84), (0x0100_000c, true, 288)] {
+        let start = header_size(cpu) + segment_size(cpu);
+        for (original, size, label) in [
+            (unix_thread(cpu, big, false), thread_size, "LC_UNIXTHREAD"),
+            (fixtures::main_entry(cpu, big), 24, "LC_MAIN"),
+        ] {
+            let mut duplicate = original.clone();
+            fixtures::append_command(&mut duplicate, cpu, big, &original[start..start + size]);
+            let image = analyze(duplicate).unwrap();
+            for index in 1..=2 {
+                let row = record(&image, &format!("Command[{index}] {label}"));
+                assert_eq!(row.status, StructureStatus::Unsupported);
+                assert_eq!(row.target, None);
+                assert!(row.detail.contains("duplicated"));
+            }
+            assert_eq!(image.entry, None);
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x1500)),
+                Ok(FileOffset::new(ENTRY as u64))
+            );
+        }
     }
 }
 

@@ -169,6 +169,37 @@ pub fn main_entry(cpu: u32, big: bool) -> Vec<u8> {
     bytes
 }
 
+pub fn append_command(bytes: &mut [u8], cpu: u32, big: bool, command: &[u8]) -> usize {
+    let read = |at| {
+        let word = bytes[at..at + 4].try_into().unwrap();
+        if big {
+            u32::from_be_bytes(word)
+        } else {
+            u32::from_le_bytes(word)
+        }
+    };
+    let count = read(16);
+    let size = read(20);
+    let at = header_size(cpu) + size as usize;
+    bytes[at..at + command.len()].copy_from_slice(command);
+    put32(bytes, 16, count + 1, big);
+    put32(bytes, 20, size + command.len() as u32, big);
+    at
+}
+
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn malformed_thread_with_main(cpu: u32, big: bool) -> (Vec<u8>, usize) {
+    let mut bytes = main_entry(cpu, big);
+    let mut bad = [0; 24];
+    put32(&mut bad, 0, 4, big); // LC_THREAD
+    put32(&mut bad, 4, 24, big);
+    put32(&mut bad, 8, 0x7fff, big); // Complete unknown flavor, no state words.
+    put32(&mut bad, 16, 1, big);
+    put32(&mut bad, 20, u32::MAX, big);
+    let at = append_command(&mut bytes, cpu, big, &bad);
+    (bytes, at)
+}
+
 pub fn object(cpu: u32, big: bool, relocations: &[[u32; 2]]) -> Vec<u8> {
     let wide = cpu & 0x0100_0000 != 0;
     let mut bytes = vec![0; 0x800];

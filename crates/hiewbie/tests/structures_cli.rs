@@ -408,6 +408,28 @@ fn malformed_te_preserves_raw_cli_and_unknown_machine_does_not_choose_host_decod
 }
 
 #[test]
+fn malformed_macho_thread_preserves_the_checked_entry_and_viewable_raw_record() {
+    let directory = tempfile::tempdir().unwrap();
+    for (cpu, big) in [(7, false), (0x0100_0007, true)] {
+        let path = directory.path().join(format!("damaged-{cpu:x}.macho"));
+        let (original, at) = macho_images::malformed_thread_with_main(cpu, big);
+        fs::write(&path, &original).unwrap();
+        let structures = text(invoke(&path, &["--structures"]));
+        assert!(
+            structures.contains(&format!(
+                "load command | unsupported | Command[2] LC_THREAD\n    Record: FO {at:016X}+18\n    Target: unavailable"
+            )),
+            "{structures}"
+        );
+        assert!(structures.contains("thread-state count exceeds its command"));
+        assert!(structures.contains("Target: FO 0000000000000500+1"));
+        let decode = text(invoke(&path, &["--disassemble", "--entry"]));
+        assert!(decode.contains("0000000000000500"), "{decode}");
+        assert_eq!(fs::read(path).unwrap(), original);
+    }
+}
+
+#[test]
 fn macho_thread_entry_and_object_relocation_records_are_host_independent() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("program.macho");

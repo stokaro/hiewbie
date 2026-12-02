@@ -4,9 +4,10 @@ The portable format reader exposes navigable ELF sections and relocations, PE di
 NetWare header and loader records, TE firmware records, and selected Mach-O load
 commands, sections, thread states, and relocations. The native terminal and
 `--structures` use the same result from the current logical document,
-including pending byte edits. This extends header and address inspection under
-FMT-003/004/005/006/007/008/009/011/013/014/015 and ADDR-001/004. It does not complete the broader
-format-inspector issue #59 or establish full HIEW format parity.
+including pending byte edits. The common PE, ELF, and Mach-O browsing scope in
+[#59](https://github.com/stokaro/hiewbie/issues/59) covers physical ranges,
+decoded fields, raw records, and checked navigation. Format-specific loader
+semantics and HIEW visual parity have their own acceptance criteria.
 
 The implementation is independent MIT-licensed Rust and adds no parser dependency.
 Primary specifications, inspected source revisions, and fixture provenance are
@@ -629,9 +630,9 @@ the host CPU does not choose a different member or thread-state layout.
 | `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Unknown section backing or unavailable section mappings retain a raw record without invented target bytes |
 | `SG_HIGHVM` | Zero-fill prefix and file-backed suffix | The prefix has no file target |
 | `MH_OBJECT` sections | Section-specific file/VA mappings and relocation value locations | Compact object sections need not share the aggregate segment displacement |
-| `LC_MAIN` | Checked entry through the selected `__TEXT` mapping | Nonzero `__TEXT` file offset remains explicitly unsupported; ambiguous/unbacked entry is rejected |
-| `LC_UNIXTHREAD` | Supported PC state selects the entry when `LC_MAIN` is absent | Unknown flavors remain raw; no state is decoded using a host structure layout |
-| `LC_THREAD` | Supported PC/state fields and checked PC target | The context does not select the process entry |
+| `LC_MAIN` | `EntryOffset` and `StackSize` fields and a checked entry within the stored `__TEXT` bytes | Nonzero `__TEXT` file offsets, ambiguous mappings, and unavailable entries retain raw command bytes and an explanation. |
+| `LC_UNIXTHREAD` | Supported PC state selects the entry when `LC_MAIN` is absent | Unknown flavors and malformed state tables retain raw command bytes. Duplicate declarations leave the process entry unavailable. |
+| `LC_THREAD` | Supported PC/state fields and checked PC target for thread context | A malformed state table retains the raw command and preserves independent records and mappings. |
 | `LC_SYMTAB` | Descriptor and checked table ranges, referenced nlist metadata | Wrong-size and duplicate descriptors retain raw command bytes. Malformed table ranges remain a local diagnostic. Other image mappings remain available. |
 | `LC_DYSYMTAB` | Descriptor fields and external/local relocation words. Symbols exposes indirect indices and checked slot/stub targets | Wrong-size and duplicate descriptors retain raw command bytes. Loader-dependent dynamic patch bases and module/TOC tables remain raw. |
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
@@ -642,8 +643,10 @@ Supported thread states use fixed counts of 32-bit words, including for 64-bit
 machines: x86 state32 flavor 1/count 16, x86 state64 flavor 4/count 42, ARM
 state32 flavor 1 or 9/count 17, and ARM64 state64 flavor 6/count 68. ARM CPSR's
 state bit supplies the entry ARM/Thumb hint. Duplicate supported PC states and
-malformed flavor/count spans fail. `LC_MAIN` takes entry precedence when both
-entry mechanisms are present; the thread-state record remains inspectable.
+malformed flavor/count spans leave the command's raw bytes and its diagnostic.
+A declared `LC_MAIN` takes precedence even when its entry is unavailable.
+A valid thread-state record remains independently navigable. A truncated
+load-command envelope still prevents locating later commands.
 The raw thread PC is a register value, separate from CPSR state. Misaligned
 ARM/Thumb thread PCs retain their raw metadata but cannot be followed; they are
 not silently normalized like the tagged ELF/PE/TE entry pointers.
@@ -711,7 +714,10 @@ Regression sources are:
   patch/reopen bytes.
 - [Mach-O parser tests](../crates/hiewbie-core/src/formats/macho_tests.rs):
   generated command, section, thread, relocation, endianness, and fat-member
-  coverage. Fixtures are constructed in [macho_images.rs](../tests/fixtures/macho_images.rs)
+  coverage. They verify that malformed thread states preserve sibling commands
+  and that ambiguous or out-of-range entry declarations leave the entry
+  unavailable while preserving the mappings. Fixtures are constructed in
+  [macho_images.rs](../tests/fixtures/macho_images.rs)
   and [macho_records.rs](../tests/fixtures/macho_records.rs).
 - [Sparse universal tests](../crates/hiewbie-core/src/formats/tests.rs) use a
   synthetic byte source to place both fat64 members beyond 4 GiB. They check
@@ -730,7 +736,8 @@ Regression sources are:
 - [Native CLI tests](../crates/hiewbie/tests/structures_cli.rs): all output pages,
   selected-member global offsets, seven TE machine/entry cases, exact native
   save/reopen bytes, all baseline Mach-O thread modes in both byte orders,
-  relocation-record save/reopen, malformed fallback, and unknown-machine overrides.
+  relocation-record save/reopen, malformed thread records alongside a checked
+  entry, malformed fallback, and unknown-machine overrides.
   ELF32 and ELF64 tests in both byte orders insert and delete before the symbol
   table, verify section and referenced symbol offsets after undo and discard,
   and reopen the saved file to verify the exact bytes and tail range.
