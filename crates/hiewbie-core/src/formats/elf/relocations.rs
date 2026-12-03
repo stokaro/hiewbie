@@ -30,8 +30,86 @@ struct Type {
 enum Addend {
     Scalar,
     Prel31,
+    Aarch64(Aarch64Instruction),
     Unused,
     Zero,
+}
+
+#[derive(Clone, Copy)]
+enum Aarch64Instruction {
+    LoadLiteral,
+    Adr,
+    Adrp,
+    TestBranch,
+    ConditionalBranch,
+    Jump,
+    Call,
+}
+
+impl Aarch64Instruction {
+    fn addend(self, word: u32) -> Option<i64> {
+        let (field, bits, scale) = match self {
+            Self::LoadLiteral
+                if word & 0x3b00_0000 == 0x1800_0000 && word & 0xc400_0000 != 0xc400_0000 =>
+            {
+                ((word >> 5) & 0x7ffff, 19, 4)
+            }
+            Self::Adr if word & 0x9f00_0000 == 0x1000_0000 => (adr_field(word), 21, 1),
+            // AAELF64 uses the unscaled field of ADRP as the REL addend.
+            Self::Adrp if word & 0x9f00_0000 == 0x9000_0000 => (adr_field(word), 21, 1),
+            Self::TestBranch if word & 0x7e00_0000 == 0x3600_0000 => ((word >> 5) & 0x3fff, 14, 4),
+            Self::ConditionalBranch
+                if word & 0xff00_0000 == 0x5400_0000 || word & 0x7e00_0000 == 0x3400_0000 =>
+            {
+                ((word >> 5) & 0x7ffff, 19, 4)
+            }
+            Self::Jump if word & 0xfc00_0000 == 0x1400_0000 => (word & 0x03ff_ffff, 26, 4),
+            Self::Call if word & 0xfc00_0000 == 0x9400_0000 => (word & 0x03ff_ffff, 26, 4),
+            _ => return None,
+        };
+        Some(signed(u64::from(field), bits) * scale)
+    }
+}
+
+fn adr_field(word: u32) -> u32 {
+    (((word >> 5) & 0x7ffff) << 2) | ((word >> 29) & 3)
+}
+
+impl Type {
+    fn stored_detail(
+        self,
+        bytes: &[u8],
+        endian: Endian,
+        explicit: bool,
+    ) -> Result<String, &'static str> {
+        // ELF fixes the entry and data byte order. A64 code is always little-endian.
+        let stored_order = if matches!(self.addend, Addend::Aarch64(_)) {
+            Endian::Little
+        } else {
+            endian
+        };
+        let raw = integer(bytes, stored_order);
+        let addend = match self.addend {
+            Addend::Aarch64(instruction) => {
+                let word = raw as u32;
+                let addend = instruction
+                    .addend(word)
+                    .ok_or("affected place does not encode the expected AArch64 instruction")?;
+                if explicit {
+                    return Ok(format!("; stored instruction=0x{word:08X}"));
+                }
+                format!("implicit addend={addend}")
+            }
+            Addend::Scalar => format!(
+                "implicit addend={} (signed field interpretation)",
+                signed(raw, (self.width * 8) as u8)
+            ),
+            Addend::Prel31 => format!("implicit addend={}", signed(raw & 0x7fff_ffff, 31)),
+            Addend::Unused => "addend is unused by this relocation".into(),
+            Addend::Zero => "implicit addend=0 (stored resolver value is not the addend)".into(),
+        };
+        Ok(format!("; stored raw=0x{raw:X}; {addend}"))
+    }
 }
 
 enum TargetError {
@@ -346,7 +424,13 @@ fn ordinary<S: ByteSource>(
         let label = format!("Relocation[{}:{index}]", section.index);
         let (record, logical_record) = contents.record(relative, size, reader.slice)?;
         let at = record.offset.get() - reader.slice.offset.get();
-        let description = relocation_type(layout.raw_machine, layout.bitness, kind);
+        let description = relocation_type(layout.raw_machine, layout.bitness, kind).or_else(|| {
+            if (layout.raw_machine, layout.bitness) == (183, 64) {
+                aarch64_instruction_relocation(kind)
+            } else {
+                None
+            }
+        });
         let supported_info = matches!(
             (layout.raw_machine, layout.bitness),
             (3 | 40, 32) | (62, 32 | 64) | (183, 64)
@@ -397,7 +481,7 @@ fn ordinary<S: ByteSource>(
                                 "; stored TLS initialization template, not a runtime TLS address",
                             );
                         }
-                        if !explicit {
+                        if !explicit || matches!(ty.addend, Addend::Aarch64(_)) {
                             let mut stored = [0; 8];
                             let bytes = &mut stored[..ty.width as usize];
                             if let Some((data, location)) = logical {
@@ -411,22 +495,19 @@ fn ordinary<S: ByteSource>(
                                     limit,
                                 )?;
                             }
-                            let raw = integer(&stored[..ty.width as usize], layout.endian);
-                            let addend = match ty.addend {
-                                Addend::Scalar => format!(
-                                    "implicit addend={} (signed field interpretation)",
-                                    signed(raw, (ty.width * 8) as u8)
-                                ),
-                                Addend::Prel31 => {
-                                    format!("implicit addend={}", signed(raw & 0x7fff_ffff, 31))
+                            match ty.stored_detail(bytes, layout.endian, explicit) {
+                                Ok(value) => detail.push_str(&value),
+                                Err(reason) => {
+                                    target = None;
+                                    logical_target = None;
+                                    status = StructureStatus::Unsupported;
+                                    detail.push_str("; ");
+                                    detail.push_str(reason);
+                                    if !explicit {
+                                        detail.push_str("; implicit addend unavailable");
+                                    }
                                 }
-                                Addend::Unused => "addend is unused by this relocation".into(),
-                                Addend::Zero => {
-                                    "implicit addend=0 (stored resolver value is not the addend)"
-                                        .into()
-                                }
-                            };
-                            detail.push_str(&format!("; stored raw=0x{raw:X}; {addend}"));
+                            }
                         }
                     }
                     Err(TargetError::Read(error @ FormatError::Document(_))) => return Err(error),
@@ -1067,6 +1148,29 @@ pub(crate) fn relocation_width(machine: u16, bits: u8, kind: u32) -> Option<u64>
         }
         _ => relocation_type(machine, bits, kind).map(|encoding| encoding.width),
     }
+}
+
+// Instruction relocations describe a place in the section inventory. Keep
+// these types separate from the dynamic pointer write-width catalog.
+fn aarch64_instruction_relocation(kind: u32) -> Option<Type> {
+    use Aarch64Instruction::{Adr, Adrp, Call, ConditionalBranch, Jump, LoadLiteral, TestBranch};
+    let (name, instruction) = match kind {
+        273 => ("R_AARCH64_LD_PREL_LO19", LoadLiteral),
+        274 => ("R_AARCH64_ADR_PREL_LO21", Adr),
+        275 => ("R_AARCH64_ADR_PREL_PG_HI21", Adrp),
+        276 => ("R_AARCH64_ADR_PREL_PG_HI21_NC", Adrp),
+        279 => ("R_AARCH64_TSTBR14", TestBranch),
+        280 => ("R_AARCH64_CONDBR19", ConditionalBranch),
+        282 => ("R_AARCH64_JUMP26", Jump),
+        283 => ("R_AARCH64_CALL26", Call),
+        _ => return None,
+    };
+    Some(Type {
+        name,
+        width: 4,
+        addend: Addend::Aarch64(instruction),
+        aligned: true,
+    })
 }
 
 fn relocation_type(machine: u16, bits: u8, kind: u32) -> Option<Type> {

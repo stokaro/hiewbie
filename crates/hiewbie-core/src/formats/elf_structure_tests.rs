@@ -297,6 +297,88 @@ fn scalar_type_matrix_has_independent_patch_widths_in_both_orders_and_table_kind
 }
 
 #[test]
+fn aarch64_pc_relative_relocations_check_instruction_bytes_and_addends() {
+    // Words independently assembled with LLVM MC 23.1.6. ADRP uses the signed
+    // immediate before scaling, so its -12288-byte displacement has addend -3.
+    let cases = [
+        (273, "LD_PREL_LO19", 0x58ff_ffa3, -12),
+        (273, "LD_PREL_LO19", 0x9c00_0106, 32),
+        (273, "LD_PREL_LO19", 0xd800_00e0, 28),
+        (273, "LD_PREL_LO19", 0x98ff_ff87, -16),
+        (274, "ADR_PREL_LO21", 0x1080_0001, -1048576),
+        (274, "ADR_PREL_LO21", 0x707f_ffe1, 1048575),
+        (275, "ADR_PREL_PG_HI21", 0xb0ff_ffe2, -3),
+        (276, "ADR_PREL_PG_HI21_NC", 0xb000_0008, 1),
+        (279, "TSTBR14", 0x368c_0000, -32768),
+        (279, "TSTBR14", 0xb70b_ffe0, 32764),
+        (280, "CONDBR19", 0x54ff_ff91, -16),
+        (280, "CONDBR19", 0xb4ff_ff84, -16),
+        (280, "CONDBR19", 0x3500_00a5, 20),
+        (280, "CONDBR19", 0x547f_ffe0, 1048572),
+        (282, "JUMP26", 0x1600_0000, -134217728),
+        (283, "CALL26", 0x95ff_ffff, 134217724),
+    ];
+    for big in [false, true] {
+        for file_type in [1, 2, 3] {
+            for (kind, name, instruction, addend) in cases {
+                for rela in [false, true] {
+                    let mut bytes = single(64, big, file_type, 183, kind, rela);
+                    put32(&mut bytes, 0x208, instruction, false);
+                    let image = analyze(bytes);
+                    let row = record(&image, "Relocation[3:0]");
+                    assert_eq!(row.status, StructureStatus::Interpreted, "{}", row.detail);
+                    assert_eq!(row.target, Some(range(0x208, 4)));
+                    assert_eq!(row.record, range(0x300, if rela { 24 } else { 16 }));
+                    assert!(
+                        row.detail.contains(&format!("R_AARCH64_{name};")),
+                        "{}",
+                        row.detail
+                    );
+                    let expected = if rela {
+                        "; explicit addend=-7;".into()
+                    } else {
+                        format!("; stored raw=0x{instruction:X}; implicit addend={addend};")
+                    };
+                    assert!(row.detail.contains(&expected), "{}", row.detail);
+                    assert_eq!(
+                        record(&image, "Relocation[3:0].Symbol").target,
+                        Some(range(0x398, 24))
+                    );
+                    assert!(
+                        image
+                            .pointer_relocations
+                            .iter()
+                            .all(|relocation| relocation.source != range(0x208, 4))
+                    );
+                }
+            }
+        }
+        for (kind, instruction, offset, expected) in [
+            (283, 0x1400_0000, 8, "expected AArch64 instruction"),
+            (282, 0x9400_0000, 8, "expected AArch64 instruction"),
+            (273, 0xdc00_0000, 8, "expected AArch64 instruction"),
+            (274, 0x9000_0000, 8, "expected AArch64 instruction"),
+            (275, 0x1000_0000, 8, "expected AArch64 instruction"),
+            (280, 0x3600_0000, 8, "expected AArch64 instruction"),
+            (283, 0x9400_0000, 9, "misaligned"),
+            (283, 0x9400_0000, 64, "exceeds"),
+        ] {
+            for rela in [false, true] {
+                let mut bytes = single(64, big, 1, 183, kind, rela);
+                put32(&mut bytes, 0x208, instruction, false);
+                put64(&mut bytes, RELOCATIONS, offset, big);
+                let image = analyze(bytes);
+                let row = record(&image, "Relocation[3:0]");
+                assert_eq!(row.status, StructureStatus::Unsupported);
+                assert_eq!(row.target, None);
+                assert!(row.detail.contains(expected), "{expected}: {}", row.detail);
+                assert_eq!(row.record.offset, FileOffset::new(0x300));
+            }
+        }
+    }
+}
+
+#[test]
 fn explicit_addends_preserve_signed_values_and_original_unsigned_field() {
     for (bits, big, value, expected) in [
         (32, false, 0x8000_0000, "-2147483648"),
