@@ -1678,31 +1678,104 @@ fn edited_relocations_rebuild_interpretation_at_new_generation() {
 }
 
 #[test]
-fn fat_container_fields_do_not_displace_a_complete_thin_inventory() {
-    let count = 3275_u32;
-    let commands = 72 + count * 80;
-    let length = 32 + commands as usize;
-    let mut thin = vec![0; length];
-    for (at, value) in [
-        (0, 0xfeed_facf),
-        (4, 0x0100_0007),
-        (12, 2),
-        (16, 1),
-        (20, commands),
-        (32, 0x19),
-        (36, commands),
-        (96, count),
-    ] {
-        put32(&mut thin, at, value, false);
+fn all_retained_macho_section_fields_fit_at_the_record_limit() {
+    let count = (MAX_FORMAT_RECORDS - 1) as u32;
+    for (cpu, wide) in [(7, false), (0x0100_0007, true)] {
+        for big in [false, true] {
+            let thin = fixtures::many_sections(cpu, big, count, 0);
+            let end = thin.len();
+            let image = analyze(thin).unwrap();
+            assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+            assert_eq!(
+                image.fields.len(),
+                if wide {
+                    18 + count as usize * 10
+                } else {
+                    17 + count as usize * 9
+                }
+            );
+            assert_eq!(
+                image.header_field_count() - image.fields.len(),
+                1 + 2 * count as usize
+            );
+            let tail = image.fields.last().unwrap();
+            let word = if wide { "Reserved3" } else { "Reserved2" };
+            assert_eq!(tail.name, format!("Section[{count}].{word}"));
+            assert_eq!(tail.value, if wide { 0x89ab_cdef } else { 0x1234_5678 });
+            assert_eq!(tail.range.offset, FileOffset::new((end - 4) as u64));
+            assert_eq!(tail.range.len, 4);
+            let label = format!("Section[{count}].Name");
+            let name = image
+                .header_fields()
+                .find(|field| field.name == label)
+                .unwrap();
+            assert_eq!(
+                name.value,
+                HeaderFieldValue::Bytes(b"__last\0\x80\0\0\0\0\0\0\0\0")
+            );
+            assert_eq!(
+                name.range.offset,
+                FileOffset::new((end - fixtures::section_size(cpu)) as u64)
+            );
+        }
     }
-    put64(&mut thin, 64, length as u64, false);
-    put64(&mut thin, 80, length as u64, false);
-    let image = analyze(thin.clone()).unwrap();
-    assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS);
+    assert!(matches!(
+        analyze(fixtures::many_sections(0x0100_0007, false, count + 1, 0)),
+        Err(FormatError::Limit {
+            resource: "structure records",
+            limit: MAX_FORMAT_RECORDS
+        })
+    ));
+}
+
+#[test]
+fn macho_inline_preview_pressure_preserves_all_common_fields_and_raw_commands() {
+    let sections = 2995;
+    let build_commands = 1100;
+    let cpu = 0x0100_0007;
+    let thin = fixtures::many_sections(cpu, false, sections, build_commands);
+    let end = thin.len();
+    let image = analyze(thin).unwrap();
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    let last_section = image
+        .fields
+        .iter()
+        .find(|field| field.name == "Section[2995].Reserved3")
+        .unwrap();
+    assert_eq!(last_section.value, 0x89ab_cdef);
+    let preview = image
+        .fields
+        .iter()
+        .find(|field| field.name == "Command[257].Tool[15].Version")
+        .expect("inline preview within the byte budget");
+    assert_eq!(preview.value, 4111);
+    assert_eq!(preview.range.len, 4);
+    let last_command = record(&image, "Command[1100] LC_BUILD_VERSION");
     assert_eq!(
-        image.header_field_count(),
-        MAX_FORMAT_FIELDS + 1 + 2 * count as usize
+        last_command.record.offset,
+        FileOffset::new((end - 152) as u64)
     );
+    assert_eq!(last_command.record.len, 152);
+    assert!(
+        last_command
+            .detail
+            .contains("Command bytes remain available")
+    );
+    assert!(
+        image
+            .fields
+            .iter()
+            .any(|field| field.name == "Command[1100].Size")
+    );
+}
+
+#[test]
+fn fat_container_fields_do_not_displace_a_complete_thin_inventory() {
+    let count = (MAX_FORMAT_RECORDS - 1) as u32;
+    let thin = fixtures::many_sections(0x0100_0007, false, count, 0);
+    let length = thin.len();
+    let image = analyze(thin.clone()).unwrap();
+    assert_eq!(image.fields.len(), 18 + 10 * count as usize);
     let mut fat = vec![0; 0x1000 + length];
     for (at, value) in [
         (0, 0xcafe_babe),

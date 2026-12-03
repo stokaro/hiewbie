@@ -878,8 +878,13 @@ The Fields list and paged `--headers` output show container and member offsets
 in the complete file. `Fat.Magic` points to the container header, while
 `MachO.Magic` and `MachO.Reserved` point inside the selected member.
 The universal directory has its own field allowance. Wrapping a thin image
-that fills its numeric field budget preserves the member fields and adds the
+that fills its structure record budget preserves the member fields and adds the
 container fields at their original offsets.
+The member's numeric field budget keeps the full headers of all retained
+commands, segments, and sections. Auxiliary relocation and thread fields have
+their own bounded allowances. Inline previews are processed afterward with
+independent field and read limits. A capped preview keeps the raw command
+available.
 The name fields follow the numeric rows. Each name shows all 16 stored bytes
 in file order, including NULs and any bytes that follow them. Enter follows
 the start of that exact span, even when the section has no valid data target.
@@ -987,7 +992,7 @@ The common format request enforces these independent limits:
 | Cumulative bytes requested, including repeated reads | 1 MiB |
 | Table entries per applicable bounded traversal | 4,096 |
 | Retained load regions across the image | 4,096 |
-| Retained numeric header fields | 32,768 by default, 41,014 for PE, up to 73,751 for ELF, and up to 386 universal directory fields in addition to the Mach-O member's limit |
+| Retained numeric header fields | 32,768 by default, 41,014 for PE, up to 73,751 for ELF, up to 82,450 per thin Mach-O including up to 32,768 inline preview fields, plus up to 386 universal directory fields |
 | Retained Mach-O name fields | 12,288. At most one per command and two per section |
 | Retained structure records across all kinds | 4,096 |
 | Inspection notes | 256 |

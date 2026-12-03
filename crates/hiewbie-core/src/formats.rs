@@ -1133,6 +1133,7 @@ impl<S: ByteSource> Reader<'_, S> {
         let limit = match image.format {
             BinaryFormat::Pe32 | BinaryFormat::Pe64 => pe::MAX_FIELDS,
             BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::MAX_FIELDS,
+            BinaryFormat::MachO32 | BinaryFormat::MachO64 => macho::MAX_FIELDS,
             _ => MAX_FORMAT_FIELDS,
         };
         if image.fields.len() >= limit {

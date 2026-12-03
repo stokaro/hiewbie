@@ -419,6 +419,45 @@ fn macho_headless_fields_keep_name_bytes_in_the_selected_member() {
 }
 
 #[test]
+fn macho_headless_pages_retain_the_last_numeric_and_raw_section_fields() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("many-sections.macho");
+    let cpu = 0x0100_0007;
+    let count = formats::MAX_FORMAT_RECORDS - 1;
+    let bytes = macho_images::many_sections(cpu, false, count as u32, 0);
+    fs::write(&path, &bytes).unwrap();
+    let expected_fields = 18 + 10 * count + 1 + 2 * count;
+    let output = text(invoke(&path, &["--headers"]));
+    assert!(
+        output.contains(&format!("Fields ({expected_fields}):")),
+        "{output}"
+    );
+    let numeric_page = ((18 + 10 * count - 1) / 64).to_string();
+    let numeric = text(invoke(
+        &path,
+        &["--headers", "--header-page", &numeric_page],
+    ));
+    let reserved = bytes.len() - 4;
+    assert!(
+        numeric.contains(&format!(
+            "Section[{count}].Reserved3 = 0x89ABCDEF; FO {reserved:016X}+4"
+        )),
+        "{numeric}"
+    );
+    let last_page = ((expected_fields - 1) / 64).to_string();
+    let last = text(invoke(&path, &["--headers", "--header-page", &last_page]));
+    let name = bytes.len() - macho_images::section_size(cpu);
+    assert!(
+        last.contains(&format!(
+            "Section[{count}].Name = 0x5F5F6C61737400800000000000000000; FO {name:016X}+16"
+        )),
+        "{last}"
+    );
+    assert!(!last.contains("Next: --headers"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("universal.o");

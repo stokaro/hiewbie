@@ -1,8 +1,22 @@
 use super::{
-    Endian, Executable, FatSlice, FileRange, FormatError, HeaderField, MAX_FAT_SLICES, Machine,
-    Reader, parse_image, u32_at, u64_at,
+    Endian, Executable, FatSlice, FileRange, FormatError, HeaderField, MAX_FAT_SLICES,
+    MAX_FORMAT_ENTRIES, MAX_FORMAT_NOTES, MAX_FORMAT_RECORDS, Machine, Reader, parse_image, u32_at,
+    u64_at,
 };
 use crate::ByteSource;
+
+// Eight fixed header fields and at most ten fields per command or section
+// record. The unique LC_DYSYMTAB contributes ten more. A thread command
+// retains at most one known PC state within its ten fields. Each additional
+// retained state contributes a note and two fields. Relocations can stage
+// two words per entry before publishing records. Inline previews are last
+// and have their own field and read budgets.
+pub(super) const MAX_FIELDS: usize = 8
+    + 10 * MAX_FORMAT_RECORDS
+    + 10
+    + 2 * MAX_FORMAT_NOTES
+    + 2 * MAX_FORMAT_ENTRIES
+    + inline_metadata::MAX_FIELDS;
 
 mod signature;
 
