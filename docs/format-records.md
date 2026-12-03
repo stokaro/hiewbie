@@ -866,6 +866,12 @@ order and width. AArch64 instruction fetches remain little-endian in either
 container data order, independently of the format records.
 Fat32/fat64 descriptors retain explicit member selection and global file ranges;
 the host CPU does not choose a different member or thread-state layout.
+After validating the entire directory, automatic selection uses the first
+inspectable thin member in directory order. Coverage notes identify malformed
+or unsupported members skipped before the selection, within the inspection
+note limit. Explicit selection reports the requested member's error and keeps
+the current selection and navigation history. All selection attempts share one
+inspection budget, and read failures or exhausted limits stop inspection.
 
 | Group | Common fields and raw limits |
 | --- | --- |

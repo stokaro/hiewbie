@@ -328,6 +328,36 @@ fn unknown_macho_commands_are_complete_across_pages_and_fat_offsets_are_global()
 }
 
 #[test]
+fn universal_macho_reports_skipped_member_and_keeps_raw_bytes_available() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("universal.macho");
+    let mut bytes = macho::fat_records();
+    bytes[0x100..0x104].copy_from_slice(&0xcafe_babe_u32.to_be_bytes());
+    fs::write(&path, &bytes).unwrap();
+
+    let headers = text(invoke(&path, &["--headers"]));
+    for expected in [
+        "Selected slice: 1 of 2 (zero-based)",
+        "Fat[0].Offset",
+        "Fat[1].Offset",
+        "Coverage: universal Mach-O member 0 skipped:",
+    ] {
+        assert!(
+            headers.contains(expected),
+            "{expected:?} missing in {headers}"
+        );
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("Record: FO 000000000000021C+8"));
+    let rejected = invoke(&path, &["--headers", "--slice=0"]);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("nested-fat"));
+    let raw = text(invoke(&path, &["--dump", "--offset=0x100"]));
+    assert!(raw.contains("0000000000000100  CA FE BA BE"), "{raw}");
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tail.macho");

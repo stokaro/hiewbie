@@ -953,7 +953,7 @@ fn universal_layout_keeps_directory_order_and_physical_order_independent() {
 }
 
 #[test]
-fn fat_overlap_alignment_cpu_mismatch_and_slice_bounds_are_checked() {
+fn fat_overlap_alignment_and_slice_bounds_are_checked() {
     let mut mutations = Vec::new();
     let mut bytes = fat_fixture(true, Endian::Big);
     put64(&mut bytes, 40 + 8, 0x200, Endian::Big);
@@ -964,11 +964,58 @@ fn fat_overlap_alignment_cpu_mismatch_and_slice_bounds_are_checked() {
     let mut bytes = fat_fixture(true, Endian::Big);
     put64(&mut bytes, 8 + 16, u64::MAX, Endian::Big);
     mutations.push(bytes);
-    let mut bytes = fat_fixture(true, Endian::Big);
-    put32(&mut bytes, 8, 0x0100_000c, Endian::Big);
-    mutations.push(bytes);
     for bytes in mutations {
         assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    }
+}
+
+#[test]
+fn universal_default_recovers_usable_members_without_hiding_rejected_slices() {
+    use crate::{Command, Editor};
+
+    for fat64 in [false, true] {
+        for endian in [Endian::Little, Endian::Big] {
+            for (offset, value, field_endian, diagnostic) in [
+                (0x200, 0xcafe_babe, Endian::Big, "nested-fat"),
+                (0x200 + 20, u32::MAX, Endian::Little, "truncated"),
+                (8, 0x0100_000c, endian, "CPU metadata differs"),
+            ] {
+                let mut bytes = fat_fixture(fat64, endian);
+                put32(&mut bytes, offset, value, field_endian);
+                let mut document = Document::new(MemorySource::new(bytes.clone()));
+                let second = inspect(&mut document, None).unwrap().unwrap();
+                assert_eq!(second.selected_slice, Some(1));
+                assert_eq!(second.slices.len(), 2);
+                assert_eq!(second.machine, Machine::Aarch64);
+                assert_eq!(
+                    second.file_to_va(FileOffset::new(0x200)),
+                    Err(AddressError::Unmapped)
+                );
+                assert_eq!(
+                    second.va_to_file(second.entry.unwrap()),
+                    Ok(FileOffset::new(0x500))
+                );
+                assert!(second.fields.iter().any(|field| {
+                    field.name == "Fat[0].Offset" && field.range.offset == FileOffset::new(16)
+                }));
+                let note = second.notes.last().unwrap();
+                assert!(note.starts_with("universal Mach-O member 0 skipped:"));
+                assert!(note.contains(diagnostic), "{note}");
+                let error = inspect(&mut document, Some(0)).unwrap_err();
+                assert!(error.to_string().contains(diagnostic), "{error}");
+
+                let mut editor = Editor::new(document, false);
+                editor.dispatch(Command::GotoEntry).unwrap();
+                assert_eq!(editor.cursor(), FileOffset::new(0x500));
+                assert!(editor.dispatch(Command::SelectSlice(0)).is_err());
+                assert_eq!(editor.cursor(), FileOffset::new(0x500));
+                assert_eq!(editor.executable().unwrap().selected_slice, Some(1));
+                editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(editor.cursor(), FileOffset::new(0));
+                assert_eq!(editor.document().source().as_slice(), &bytes);
+                assert!(!editor.document().is_dirty());
+            }
+        }
     }
 }
 
@@ -976,6 +1023,7 @@ fn fat_overlap_alignment_cpu_mismatch_and_slice_bounds_are_checked() {
 fn nested_fat_and_non_container_slice_requests_are_explicit_errors() {
     let mut bytes = fat_fixture(false, Endian::Big);
     bytes[0x200..0x204].copy_from_slice(&[0xca, 0xfe, 0xba, 0xbe]);
+    bytes[0x400..0x404].fill(0);
     assert!(matches!(analyze(bytes), Err(FormatError::Unsupported(_))));
     assert!(matches!(
         inspect(
@@ -987,6 +1035,27 @@ fn nested_fat_and_non_container_slice_requests_are_explicit_errors() {
             count: 0
         })
     ));
+}
+
+#[test]
+fn universal_default_stops_on_inspection_limit_even_with_a_usable_sibling() {
+    let mut bytes = fat_fixture(false, Endian::Big);
+    put32(&mut bytes, 0x210, u32::MAX, Endian::Little);
+    let mut document = Document::new(MemorySource::new(bytes));
+    assert!(matches!(
+        inspect(&mut document, None),
+        Err(FormatError::Limit {
+            resource: "load commands",
+            ..
+        })
+    ));
+    assert_eq!(
+        inspect(&mut document, Some(1))
+            .unwrap()
+            .unwrap()
+            .selected_slice,
+        Some(1)
+    );
 }
 
 #[test]

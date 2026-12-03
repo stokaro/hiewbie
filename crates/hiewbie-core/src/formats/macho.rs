@@ -1,7 +1,6 @@
 use super::{
     Endian, Executable, FatSlice, FileRange, FormatError, HeaderField, MAX_FAT_SLICES,
-    MAX_FORMAT_ENTRIES, MAX_FORMAT_NOTES, MAX_FORMAT_RECORDS, Machine, Reader, parse_image, u32_at,
-    u64_at,
+    MAX_FORMAT_ENTRIES, MAX_FORMAT_NOTES, MAX_FORMAT_RECORDS, Machine, Reader, u32_at, u64_at,
 };
 use crate::ByteSource;
 
@@ -192,6 +191,57 @@ pub(super) fn parse_fat<S: ByteSource>(
         requested: index,
         count,
     })?;
+    let (index, mut result) = match parse_fat_member(reader, slice, generation) {
+        Ok(image) => (index, image),
+        Err(error @ (FormatError::Invalid { .. } | FormatError::Unsupported(_)))
+            if requested.is_none() =>
+        {
+            recover_fat_member(reader, &slices[1..], generation, error)?
+        }
+        Err(error) => return Err(error),
+    };
+    result.selected_slice = Some(index);
+    result.slices = slices;
+    result.fat_container = Some(container);
+    // The thin reader bounded its own fields. The already checked universal
+    // directory adds at most six fields per slice plus its magic and count.
+    result.fields.extend(fields);
+    Ok(result)
+}
+
+fn recover_fat_member<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    remaining: &[FatSlice],
+    generation: u64,
+    first_error: FormatError,
+) -> Result<(usize, Executable), FormatError> {
+    let mut skipped = vec![format!("universal Mach-O member 0 skipped: {first_error}")];
+    for slice in remaining {
+        match parse_fat_member(reader, slice, generation) {
+            Ok(mut image) => {
+                let available_notes = MAX_FORMAT_NOTES.saturating_sub(image.notes.len());
+                image
+                    .notes
+                    .extend(skipped.into_iter().take(available_notes));
+                return Ok((slice.index, image));
+            }
+            Err(error @ (FormatError::Invalid { .. } | FormatError::Unsupported(_))) => {
+                skipped.push(format!(
+                    "universal Mach-O member {} skipped: {error}",
+                    slice.index
+                ));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(first_error)
+}
+
+fn parse_fat_member<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    slice: &FatSlice,
+    generation: u64,
+) -> Result<Executable, FormatError> {
     reader.slice = slice.file;
     let magic = reader.magic()?;
     if !is_thin(magic) {
@@ -199,8 +249,7 @@ pub(super) fn parse_fat<S: ByteSource>(
             "non-Mach-O or nested-fat universal members",
         ));
     }
-    let mut result = parse_image(reader, magic, generation)?
-        .ok_or(FormatError::Unsupported("unrecognized universal member"))?;
+    let result = parse(reader, magic, generation)?;
     let member = reader.read::<12>(0)?;
     if u32_at(&member, 4, result.endian) != slice.cpu_type
         || u32_at(&member, 8, result.endian) != slice.cpu_subtype
@@ -210,11 +259,5 @@ pub(super) fn parse_fat<S: ByteSource>(
             4,
         ));
     }
-    result.selected_slice = Some(index);
-    result.slices = slices;
-    result.fat_container = Some(container);
-    // The thin reader bounded its own fields. The already checked universal
-    // directory adds at most six fields per slice plus its magic and count.
-    result.fields.extend(fields);
     Ok(result)
 }
