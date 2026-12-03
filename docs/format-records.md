@@ -847,7 +847,21 @@ the host CPU does not choose a different member or thread-state layout.
 | `LC_DYSYMTAB` | Descriptor fields and external/local relocation words. Symbols exposes indirect indices and checked slot/stub targets | Wrong-size and duplicate descriptors retain raw command bytes. Loader-dependent dynamic patch bases and module/TOC tables remain raw. |
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
 | `LC_CODE_SIGNATURE` | Checked signature blob and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
+| `LC_RPATH`, `LC_LOAD_DYLINKER`, `LC_ID_DYLINKER`, `LC_DYLD_ENVIRONMENT`, `LC_SUB_FRAMEWORK`, `LC_SUB_UMBRELLA`, `LC_SUB_CLIENT`, `LC_SUB_LIBRARY` | Command-relative string offset and exact NUL-terminated string span | Values are displayed as stored metadata. The inspector does not expand paths, open libraries, or apply environment settings. |
+| `LC_LOAD_DYLIB`, `LC_ID_DYLIB`, `LC_LOAD_WEAK_DYLIB`, `LC_LAZY_LOAD_DYLIB`, `LC_REEXPORT_DYLIB`, `LC_LOAD_UPWARD_DYLIB` | String offset, timestamp, current and compatibility versions, and the exact install-name span. Alternate dylib-use descriptors expose the marker and flags. | The name and flags describe the stored dependency. Resolution and binding are separate. |
+| `LC_UUID`, `LC_SOURCE_VERSION`, `LC_VERSION_MIN_*` | Exact raw UUID, packed source version, and minimum OS and SDK values | UUID byte order is independent of the command's integer order. |
+| `LC_BUILD_VERSION` | Platform, minimum OS, SDK, and tool count, with a checked tool array. The first 16 entries expose numeric tool and version fields. | Unknown identifiers retain their numeric values. The complete checked tool span remains followable when the preview is capped. With no tools the target is the fixed metadata payload. |
 | `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DATA_IN_CODE`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+
+Inline strings are checked within their own load command, including the NUL
+terminator, with a 1,024-byte per-string limit and an 80-character preview.
+Optional metadata uses up to 128 KiB of the remaining format read budget.
+A bad offset, missing terminator, or inconsistent tool count leaves the raw
+command available. Later commands and the file range map still show their
+independently checked results. A malformed inline field does not imply an
+unknown external file span.
+[Apple's load-command layouts](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h) ·
+[LLDB's dylib-use format notes](https://llvm.googlesource.com/llvm-project/lldb/+/280899423e23d49bcd7161d194797b74db8c0c76%5E%21/).
 
 A linked section with invalid geometry keeps its original ordinal and
 numeric fields. Use **R** to open the descriptor bytes. It supplies neither

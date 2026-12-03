@@ -328,6 +328,41 @@ fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
 }
 
 #[test]
+fn macho_inline_metadata_reports_global_spans_in_the_selected_member() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("inline-universal");
+    let mut fat = macho::fat_records();
+    let thin = macho_images::inline_metadata(0x0100_0007, true);
+    fat[28..32].copy_from_slice(&0x0100_0007_u32.to_be_bytes());
+    fat[32..36].fill(0);
+    fat[40..44].copy_from_slice(&(thin.len() as u32).to_be_bytes());
+    fat.truncate(0x200);
+    fat.extend_from_slice(&thin);
+    fs::write(&path, &fat).unwrap();
+    let structures = text(invoke(&path, &["--structures", "--slice=1"]));
+    for expected in [
+        "LC_RPATH",
+        "@loader_path/",
+        "Record: FO 0000000000000268+20",
+        "Target: FO 0000000000000278+E",
+        "LC_BUILD_VERSION",
+        "platform 1; minimum OS 13.0.1; SDK 14.5.0",
+        "Target: FO 00000000000002C8+10",
+        "01234567-89ab-cdef-fedc-ba9876543210",
+    ] {
+        assert!(
+            structures.contains(expected),
+            "{expected:?} missing in {structures}"
+        );
+    }
+    let headers = text(invoke(&path, &["--headers", "--slice=1"]));
+    assert!(headers.contains("Command[3].MinimumOS"), "{headers}");
+    let dump = text(invoke(&path, &["--dump", "--slice=1", "--offset=0x278"]));
+    assert!(dump.contains("40 6C 6F 61 64 65 72 5F"), "{dump}");
+    assert_eq!(fs::read(path).unwrap(), fat);
+}
+
+#[test]
 fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("universal.o");

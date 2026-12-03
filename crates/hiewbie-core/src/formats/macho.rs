@@ -39,6 +39,7 @@ fn machine(cpu: u32) -> Machine {
 mod commands;
 pub(crate) mod dyld;
 mod file_payload;
+mod inline_metadata;
 mod relocations;
 mod threads;
 

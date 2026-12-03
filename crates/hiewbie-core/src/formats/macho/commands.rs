@@ -144,6 +144,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut unix_entry = None;
     let mut unixthread_record: Option<usize> = None;
     let mut thread_targets = Vec::new();
+    let mut inline_commands = Vec::new();
     let mut at = header_size;
     for index in 0..count {
         if commands_end - at < 8 {
@@ -412,7 +413,13 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 } else {
                     "Required-by-dyld command is not interpreted; raw inspection does not establish loadability".into()
                 };
-                super::file_payload::describe(reader, &mut result, &mut record, at, kind)?;
+                if let Some(inline) =
+                    super::inline_metadata::Command::new(kind, result.records.len(), index, at)
+                {
+                    inline_commands.push(inline);
+                } else {
+                    super::file_payload::describe(reader, &mut result, &mut record, at, kind)?;
+                }
             }
         }
         reader.record(&mut result, record)?;
@@ -477,6 +484,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         }
     }
     relocations::parse(reader, &mut result, &sections, symbols.as_ref(), &dynamic)?;
+    super::inline_metadata::inspect(reader, &mut result, &inline_commands)?;
     Ok(result)
 }
 
