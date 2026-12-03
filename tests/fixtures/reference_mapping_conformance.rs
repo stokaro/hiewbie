@@ -164,3 +164,155 @@ fn check_reference_list(
     }
     cases
 }
+
+pub fn check_branch_navigation() -> usize {
+    use hiewbie_core::{BookmarkViewport, Effect};
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Alias {
+        None,
+        Source,
+        Slot,
+        Target,
+    }
+    use Alias::{None as Unique, Slot, Source, Target};
+
+    let source = FileOffset::new(FILE as u64);
+    let slot = FileOffset::new((FILE + 8) as u64);
+    let destination = FileOffset::new((FILE + 0x14) as u64);
+    let origin = BookmarkViewport {
+        top: source,
+        column: 2,
+    };
+    let primary = (0x100, VA, 0x18, 0x18);
+    let mut cases = 0;
+    for (name, extra, alias) in [
+        ("unique", (0x118, VA + 0x30, 1, 1), Unique),
+        ("virtual source alias", (0x118, VA, 6, 6), Source),
+        ("virtual source tail alias", (0x118, VA + 3, 1, 1), Source),
+        (
+            "physical source tail alias",
+            (0x103, VA + 0x30, 1, 1),
+            Source,
+        ),
+        ("virtual slot tail alias", (0x118, VA + 9, 1, 1), Slot),
+        ("physical slot tail alias", (0x109, VA + 0x30, 1, 1), Slot),
+        (
+            "zero-fill destination alias",
+            (0x118, VA + 0x14, 0, 1),
+            Target,
+        ),
+        (
+            "physical destination alias",
+            (0x114, VA + 0x30, 1, 1),
+            Target,
+        ),
+    ] {
+        let mut bytes = image(62, &[primary, extra]);
+        // JMP [RIP + 2], slot at FILE+8, destination at FILE+0x14.
+        bytes[FILE..FILE + 6].copy_from_slice(&[0xff, 0x25, 2, 0, 0, 0]);
+        bytes[FILE + 8..FILE + 16].copy_from_slice(&(VA + 0x14).to_le_bytes());
+        bytes[FILE + 0x14] = 0xc3;
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        editor.set_navigation_viewport(origin);
+        let row = &editor.code_viewport(source, 1).unwrap()[0];
+        assert_eq!(row.branch_number.is_some(), alias != Source, "{name}");
+        assert_eq!(row.indirect_target.is_some(), alias == Unique, "{name}");
+        let check_error = |error: hiewbie_core::Error| {
+            let error = error.to_string();
+            assert!(
+                error.contains("overlapping mappings") || error.contains("ambiguous file mapping"),
+                "{name}: {error}"
+            );
+        };
+        let order_before_slot = editor.navigation_order();
+        if alias == Target || alias == Unique {
+            assert_eq!(
+                editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
+                Effect::PositionViewport(slot),
+                "{name}"
+            );
+            assert_eq!(
+                (editor.cursor(), editor.mode()),
+                (slot, ViewMode::Hex),
+                "{name}"
+            );
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(
+                (editor.cursor(), editor.mode()),
+                (source, ViewMode::Code),
+                "{name}"
+            );
+        } else {
+            check_error(editor.dispatch(Command::OpenBranchSlot(1)).unwrap_err());
+            assert_eq!(editor.navigation_order(), order_before_slot, "{name}");
+        }
+        let order = editor.navigation_order();
+        editor.set_navigation_viewport(origin);
+        let effect = editor.dispatch(Command::FollowBranch(1));
+        if alias == Unique {
+            assert_eq!(effect.unwrap(), Effect::None);
+            assert_eq!(
+                (editor.cursor(), editor.mode()),
+                (destination, ViewMode::Code)
+            );
+            assert_eq!(
+                editor.dispatch(Command::ReturnBranch).unwrap(),
+                Effect::RestoreNavigation(origin)
+            );
+        } else {
+            check_error(effect.unwrap_err());
+            assert_eq!(editor.navigation_order(), order, "{name}");
+            assert!(editor.dispatch(Command::ReturnBranch).is_err(), "{name}");
+        }
+        assert_eq!(
+            (editor.cursor(), editor.mode()),
+            (source, ViewMode::Code),
+            "{name}"
+        );
+        if alias == Source {
+            // An explicit raw interpretation can inspect and follow the same bytes.
+            editor.dispatch(Command::SetRaw(true)).unwrap();
+            editor
+                .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+                .unwrap();
+            editor
+                .dispatch(Command::SetRawBase(
+                    hiewbie_core::formats::VirtualAddress::new(VA - FILE as u64),
+                ))
+                .unwrap();
+            assert_eq!(
+                editor.code_viewport(source, 1).unwrap()[0]
+                    .instruction
+                    .bytes(),
+                &bytes[FILE..FILE + 6]
+            );
+            editor.dispatch(Command::FollowBranch(1)).unwrap();
+            assert_eq!(editor.cursor(), destination, "{name}");
+        }
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+        cases += 1;
+    }
+
+    // A non-PE direct branch must also reject the inverse physical alias.
+    let mut bytes = image(62, &[primary, (0x114, VA + 0x30, 1, 1)]);
+    bytes[FILE..FILE + 2].copy_from_slice(&[0xeb, 0x12]);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), true);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(source)).unwrap();
+    editor.code_viewport(source, 1).unwrap();
+    let order = editor.navigation_order();
+    assert!(
+        editor
+            .dispatch(Command::FollowBranch(1))
+            .unwrap_err()
+            .to_string()
+            .contains("overlapping mappings")
+    );
+    assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+    assert_eq!(editor.navigation_order(), order);
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    cases + 1
+}

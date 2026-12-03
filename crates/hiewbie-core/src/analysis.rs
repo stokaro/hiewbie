@@ -1017,7 +1017,7 @@ impl Analysis {
         let map_address = if file_view {
             Executable::file_view_va
         } else {
-            Executable::file_to_va
+            Executable::unique_file_to_va
         };
         let mut previous_mapping = None;
         let mut thumb_state = None;
@@ -1044,18 +1044,23 @@ impl Analysis {
                 previous_mapping = Some(mapping);
             }
             let (address, mapped) = self.address_at_with(offset, map_address)?;
+            let mut ambiguous_source = false;
+            let mut ambiguous_continuation = false;
             let mut buffer = [0u8; 15];
             let mut read_len = if data { 4 } else { mode.max_instruction_len() }.min(buffer.len());
             if let Some(end) = mapping.end {
                 read_len = read_len.min((end.get() - offset.get()).min(read_len as u64) as usize);
             }
             if let Some(image) = &self.executable {
+                ambiguous_source =
+                    !mapped && map_address(image, offset) == Err(formats::AddressError::Ambiguous);
                 // Decode only a contiguous VA span. File-adjacent regions can
                 // describe unrelated virtual memory or ambiguous mappings.
                 for byte in 1..read_len {
                     let contiguous = offset.get().checked_add(byte as u64).is_some_and(|file| {
                         let next = map_address(image, FileOffset::new(file));
                         if mapped {
+                            ambiguous_continuation = next == Err(formats::AddressError::Ambiguous);
                             address
                                 .get()
                                 .checked_add(byte as u64)
@@ -1281,6 +1286,13 @@ impl Analysis {
                     (true, _, _) => Some("indirect branch requires runtime register state"),
                 };
                 (None, problem)
+            };
+            let branch_problem = if ambiguous_source
+                || ambiguous_continuation && instruction.status == DecodeStatus::Truncated
+            {
+                Some("instruction source belongs to overlapping mappings")
+            } else {
+                branch_problem
             };
             let branch = dos_far_target
                 .map(dos_branch_target)

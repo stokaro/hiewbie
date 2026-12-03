@@ -1,8 +1,8 @@
 use crate::analysis::{Analysis, ArmMappingWindow, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
-    AddressError, BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress,
-    RelocatedValue, VirtualAddress, u32_at, u64_at,
+    BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress, RelocatedValue,
+    VirtualAddress, u32_at, u64_at,
 };
 use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
@@ -666,7 +666,7 @@ impl ReferenceScan {
                     self.thumb_it = analysis.thumb_it_at(
                         document,
                         FileOffset::new(start + code as u64),
-                        unique_reference_address,
+                        Executable::unique_file_to_va,
                         self.endian,
                         mapping,
                     )?;
@@ -962,17 +962,6 @@ fn physical_mapping_end(image: &Executable, offset: u64, mut end: u64) -> u64 {
         }
     }
     end
-}
-
-fn unique_reference_address(
-    image: &Executable,
-    offset: FileOffset,
-) -> Result<VirtualAddress, AddressError> {
-    let address = image.file_to_va(offset)?;
-    if image.va_to_file(address)? != offset {
-        return Err(AddressError::Ambiguous);
-    }
-    Ok(address)
 }
 
 // Lookahead may finish an instruction across a program-header boundary.

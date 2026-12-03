@@ -477,8 +477,10 @@ uses the backend's instruction interpretation directly.
 
 In mapped x86 Decode windows, checked memory and MOV literal operands can
 also share the bounded branch-label namespace. A near indirect instruction
-retains its encoded slot address. The analysis layer checks the complete
-pointer span and destination against the current image and logical bytes.
+retains its encoded slot address. The source bytes, complete pointer span, and
+destination must each map back to the same file bytes. A source split by an
+overlap keeps raw inspection and reports why there is no navigable label.
+Pointer and destination checks use the current image and logical bytes.
 Raw x86-32 and x86-64 near indirect operands use those checks with an explicit
 flat virtual base, including the x86-32 address-space limit. FS/GS-relative and
 other register-dependent memory operands require runtime state. Both actions for

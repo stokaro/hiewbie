@@ -234,6 +234,8 @@ table does not imply that a selected backend implements every extension.
   boundaries between Decode and aligned reference search.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
+  In mapped images, check the source, complete pointer slot, and destination
+  in both directions before changing navigation state.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
   Report candidate starts, decoder profile, and reference classes.
   In mapped images, require each byte of a reference source to have a contiguous,

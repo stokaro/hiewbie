@@ -5,3 +5,8 @@ mod conformance;
 fn references_require_complete_unambiguous_mappings() {
     assert_eq!(conformance::check(), 34);
 }
+
+#[test]
+fn branch_navigation_checks_source_slot_and_destination_mappings() {
+    assert_eq!(conformance::check_branch_navigation(), 9);
+}

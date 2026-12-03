@@ -1627,8 +1627,10 @@ bytes backed by a contiguous file span. In a mapped x86 image,
 fixed-address and PC-relative memory operands and address-like MOV literals
 open Hex at the target byte. A numbered near indirect CALL or JMP reads the
 complete file-backed pointer and opens Code at its checked destination. The
-operand still displays the slot address. A failed mapping leaves the selected
-byte and return history intact. AArch64 ADR, ADRP and literal memory operands
+operand still displays the slot address. Decode checks the source bytes and
+destination in both mapping directions. Overlapping source mappings retain
+raw inspection without assigning a destination label. A failed mapping leaves
+the selected byte and return history intact. AArch64 ADR, ADRP and literal memory operands
 also open Hex when the checked target has file backing.
 
 The configured return key (0 by default) returns from a branch or the Hex
