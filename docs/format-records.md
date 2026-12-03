@@ -1011,6 +1011,11 @@ Regression sources are:
   ELF32 and ELF64 tests in both byte orders insert and delete before the symbol
   table, verify section and referenced symbol offsets after undo and discard,
   and reopen the saved file to verify the exact bytes and tail range.
+  PE32 and PE32+ tests insert and delete aligned bytes in the DOS stub, then
+  explicitly update the stored file offsets. The PE header, section data, and
+  COFF symbol records move while the entry RVA stays fixed. The tests reject
+  stale selections across undo, redo, discard, and save, compare the reopened
+  file byte for byte, and export the exact stored padding and overlay spans.
 - [PTY scenarios](../scripts/pty_smoke.py) and
   [terminal recording](evidence/format-structures.cast): TE entry/target/record
   navigation, unsupported relocation refusal, and fat-member record navigation,
