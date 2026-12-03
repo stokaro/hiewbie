@@ -203,16 +203,38 @@ pub(super) fn decoder_bytes<'a>(
             },
         );
     }
-    if !bytes
-        .iter()
-        .any(|byte| matches!(byte, 0x2a | 0x78 | 0x79 | 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0))
-    {
+    if !bytes.iter().any(|byte| {
+        matches!(
+            byte,
+            0x0d | 0x18..=0x1f | 0x2a | 0x78 | 0x79 | 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0
+        )
+    }) {
         return (bytes, PrefixOverride::default());
     }
     let Some(start) = opcode_start(bytes, profile.mode) else {
         return (bytes, PrefixOverride::default());
     };
     let (prefixes, opcode) = bytes.split_at(start);
+    if let [0x0f, operation @ (0x0d | 0x18..=0x1f), modrm, ..] = opcode
+        && (*operation != 0x18 || modrm & 0x20 != 0)
+    {
+        // HIEW uses a single r/m operand for these hints. Decode the
+        // address form as NOP /0 while preserving the original row bytes.
+        let mnemonic = (*operation == 0x0d).then_some("prefetch");
+        let operand = modrm & 0xc7;
+        if *operation != 0x1f || operand != *modrm {
+            scratch[..bytes.len()].copy_from_slice(bytes);
+            scratch[start + 1] = 0x1f;
+            scratch[start + 2] = operand;
+            return (
+                &scratch[..bytes.len()],
+                PrefixOverride {
+                    mnemonic,
+                    ..PrefixOverride::default()
+                },
+            );
+        }
+    }
     if let [0x0f, operation @ (0x78 | 0x79), modrm, ..] = opcode
         && prefixes.contains(&0x66)
     {
@@ -527,6 +549,8 @@ fn legacy_extension_rejection(
         .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
     let group_one = prefixes.iter().rfind(|&&byte| lock_or_rep(byte)).copied();
     match opcode {
+        [0x0f, 0x0d | 0x18..=0x1f, ..] if group_one == Some(0xf0) => Some((2, "#UD(lock)")),
+        [0x0f, 0x18, 0xc0..=0xff, ..] => Some((3, "#UD")),
         [0x0f, operation @ 0x71..=0x73, modrm, ..]
             if matches!(mandatory, None | Some(&0x66))
                 && !active_lock(prefixes)
@@ -989,6 +1013,7 @@ pub(super) struct PrefixOverride {
     pub rejection: Option<&'static str>,
     pub display_only_lock: bool,
     pub waiting_code: Option<Code>,
+    pub mnemonic: Option<&'static str>,
 }
 
 fn waiting_code(bytes: &[u8], mode: DecodeMode) -> Option<Code> {

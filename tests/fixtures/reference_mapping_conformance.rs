@@ -1,7 +1,7 @@
 //! Generated ELF program tables exercise both directions of address mapping.
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
-    ViewMode, instructions::DecodeMode,
+    SearchProgress, ViewMode, instructions::DecodeMode,
 };
 
 const FILE: usize = 0x100;
@@ -163,6 +163,37 @@ fn check_reference_list(
         cases += 1;
     }
     cases
+}
+
+pub fn check_hiew_hint_references() -> usize {
+    let start = FileOffset::new(FILE as u64);
+    let branch = FileOffset::new((FILE + 0x10) as u64);
+    let target = FileOffset::new((FILE + 0x18) as u64);
+    for (opcode, modrm) in [(0x0d, 0x05), (0x18, 0x05), (0x18, 0x3d), (0x1f, 0x05)] {
+        let mut bytes = image(62, &[(FILE as u64, VA, 0x20, 0x20)]);
+        bytes[FILE..FILE + 7].copy_from_slice(&[0x0f, opcode, modrm, 0x11, 0, 0, 0]);
+        bytes[FILE + 0x10..FILE + 0x12].copy_from_slice(&[0xeb, 0x06]);
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), true).with_hiew_x86_decode();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        for (command, source) in [
+            (Command::FindReferences, start),
+            (Command::NextReference, branch),
+        ] {
+            editor.dispatch(command).unwrap();
+            let result = (0..4)
+                .map(|_| editor.step_search(1024).unwrap())
+                .find(|progress| !matches!(progress, Some(SearchProgress::Pending { .. })))
+                .flatten();
+            assert_eq!(
+                result,
+                Some(SearchProgress::Found(source)),
+                "{opcode:02x}/{modrm:02x}"
+            );
+        }
+    }
+    8
 }
 
 pub fn check_branch_navigation() -> usize {

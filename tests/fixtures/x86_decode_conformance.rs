@@ -81,6 +81,48 @@ pub fn check_hiew_system_boundaries() -> usize {
     cases + 1
 }
 
+pub fn check_hiew_hint_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-hints-hiew-8.63.tsv")]);
+    let controls: &[(&[u8], &str)] = &[
+        (&[0x0f, 0x0d, 0x4b, 0xeb], "prefetchw"),
+        (&[0x0f, 0x18, 0x43, 0xeb], "prefetchnta"),
+        (&[0x0f, 0x18, 0x4b, 0xeb], "prefetcht0"),
+        (&[0x0f, 0x18, 0x53, 0xeb], "prefetcht1"),
+        (&[0x0f, 0x18, 0x5b, 0xeb], "prefetcht2"),
+        (&[0x0f, 0x1f, 0x43, 0xeb], "nop"),
+        (&[0xf3, 0x0f, 0x1e, 0xfa], "endbr64"),
+    ];
+    for (bytes, mnemonic) in controls {
+        let portable = decode(bytes, DecodeMode::X86_64, 0);
+        assert_eq!(portable.status, DecodeStatus::Decoded);
+        assert_eq!(portable.bytes(), *bytes);
+        assert_eq!(portable.text.split_whitespace().next(), Some(*mnemonic));
+    }
+
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        // The unprefixed hint consumes the JNP bytes as ModR/M and displacement.
+        // LOCK rejects the same form before ModR/M, making that JNP reachable.
+        for (prefix, first) in [(0x90, 8), (0xf0, 3)] {
+            let mut bytes = vec![0x90; 0x19];
+            bytes[..5].copy_from_slice(&[prefix, 0x0f, 0x18, 0x7b, 0x13]);
+            bytes[8..10].copy_from_slice(&[0xeb, 0x0e]);
+            let mut editor =
+                Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+            editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor
+                .dispatch(Command::Goto(FileOffset::new(0x18)))
+                .unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(first)))
+            );
+        }
+    }
+    rows + controls.len() + 6
+}
+
 pub fn check_hiew_group_nine_boundaries() -> usize {
     let cases = check_hiew_boundaries(&[include_str!("x86-group-nine-hiew-8.63.tsv")]);
     let portable_controls: &[(&[u8], &str)] = &[

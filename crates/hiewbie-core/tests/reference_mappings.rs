@@ -7,6 +7,11 @@ fn references_require_complete_unambiguous_mappings() {
 }
 
 #[test]
+fn hiew_hint_memory_operands_participate_in_f6() {
+    assert_eq!(conformance::check_hiew_hint_references(), 8);
+}
+
+#[test]
 fn branch_navigation_checks_source_slot_and_destination_mappings() {
     assert_eq!(conformance::check_branch_navigation(), 9);
 }

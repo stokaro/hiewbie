@@ -36,6 +36,7 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | --- | --- | --- | --- |
 | Integer and addressing | `mov`, segment overrides, scaled index, RIP/EIP-relative memory | 16/32/64 | Decoded in all three modes on the applicable samples. |
 | Scalar shifts and rotates | Group 2 register and memory forms with implicit one, CL, and immediate counts | 16/32/64 | `/4` shows `shl`, `/6` shows `sal`, and memory forms retain their encoded widths and segment prefixes. |
+| Cache hints and multibyte NOP | `0F 0D`, `0F 18`, and `0F 19` through `0F 1F` | 16/32/64 | Prefetch and NOP use one r/m operand. The sampled `0F 18` register forms consume ModR/M and report `#UD`. |
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
@@ -229,6 +230,28 @@ instruction cells and the shared corpus checks byte spans, diagnostics,
 and the absence of reference metadata on rejected rows. Paired x64 Windows
 console captures matched all 672 rows in opcode cells, instruction text, and
 nonblank cell styles.
+
+### Cache hints and multibyte NOP
+
+The [hint corpus](../tests/fixtures/x86-hints-hiew-8.63.tsv) captures 324
+licensed Windows HIEW rows. It covers every ModR/M selector for `0F 0D`,
+`0F 18`, and `0F 1F`, with register and displaced memory operands,
+sampled prefix combinations, and absolute and RIP-relative addresses.
+The sampled `0F 19` through `0F 1E` neighbors also preserve one r/m operand.
+LLVM MC 23.1.6 confirms the portable PREFETCHW, PREFETCHNTA, PREFETCHT0/T1/T2,
+NOP, and ENDBR64 control encodings.
+
+The HIEW profile displays `0F 0D` as `prefetch` for every tested selector.
+`0F 18` memory selectors `/0` through `/3` keep their SSE hint names, and
+`/4` through `/7` display `nop`. The unprefixed `0F 18` register forms
+consume ModR/M and report `#UD`. Sampled active LOCK forms stop at the
+opcode so aligned Decode and F6 can start a row at ModR/M. A generated
+PE32+ image in the original showed F6 finding the encoded RIP-relative
+operand for both Prefetch and NOP, then Ctrl+F6 finding the following direct
+branch. Portable Decode retains the decoder's separate instruction names,
+including `prefetchw` and `endbr64`.
+[AMD64 instruction reference](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24594.pdf) ·
+[Intel instruction reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
 
 ### Group 9 system and random-number selectors
 

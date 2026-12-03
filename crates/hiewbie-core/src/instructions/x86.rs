@@ -134,6 +134,10 @@ pub(super) fn decode(
             displayed.set_has_xrelease_prefix(false);
         }
     }
+    // IntelFormatter spells both Group 2 shift selectors SHL.
+    let mnemonic = prefix
+        .mnemonic
+        .or((profile.hiew_x86 && displayed.mnemonic() == Mnemonic::Sal).then_some("sal"));
     let unknown_mmx_source = hiew::d3now_unknown_source(&bytes[..length], &decoded, profile);
     if reserved_3dnow || unknown_mmx_source {
         if reserved_3dnow {
@@ -156,9 +160,7 @@ pub(super) fn decode(
         text.append(formatter.format_register(destination));
         text.append(",");
         let _ = formatter.format_operand(&displayed, &mut text, 1);
-    } else if profile.hiew_x86 && displayed.mnemonic() == Mnemonic::Sal {
-        // The decoder distinguishes Group 2 /6 from /4. Its Intel formatter
-        // uses SHL for both, while the HIEW profile preserves the selector name.
+    } else if let Some(mnemonic) = mnemonic {
         formatter.format_mnemonic_options(
             &displayed,
             &mut text,
@@ -167,7 +169,8 @@ pub(super) fn decode(
         if !text.text.is_empty() {
             text.append(" ");
         }
-        text.append("sal ");
+        text.append(mnemonic);
+        text.append(" ");
         formatter.format_all_operands(&displayed, &mut text);
     } else {
         formatter.format(&displayed, &mut text);

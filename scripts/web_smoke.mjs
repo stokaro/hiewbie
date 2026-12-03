@@ -1565,6 +1565,29 @@ try {
     assert.deepEqual(await readFile(avxArithmeticFixture), avxArithmeticBytes);
     console.log("PASS: Chromium decoded HIEW AVX arithmetic boundaries and found the following reference.");
 
+    const hintFixture = join(directory, "x86-prefetch-and-nop.bin");
+    const hintBytes = Buffer.alloc(24, 0x90);
+    hintBytes.write("0F187B13", 0, "hex");
+    hintBytes.write("F00F187B0A", 8, "hex");
+    hintBytes.write("0F0D43EB", 16, "hex");
+    hintBytes[23] = 0xc3;
+    await writeFile(hintFixture, hintBytes);
+    await selectFile("#file", hintFixture);
+    await poll("the x86 hint fixture", async () =>
+        (await text("#filename")) === "x86-prefetch-and-nop.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW prefetch and long NOP boundaries", async () => {
+        const viewport = await text("#viewport");
+        return ["0F187B13", "nop", "F00F18", "#UD(lock)", "0F0D43EB", "prefetch"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":23}');
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000000B");
+    assert.deepEqual(await readFile(hintFixture), hintBytes);
+    console.log("PASS: Chromium followed the branch after a rejected LOCK-prefixed x86 hint.");
+
     const laneOperandFixture = join(directory, "x86-lane-operands.bin");
     const laneOperandBytes = Buffer.from("C4E179C54CB3EB029090C3C4E37D149090", "hex");
     await writeFile(laneOperandFixture, laneOperandBytes);
