@@ -80,3 +80,15 @@ thumb	F0F700A0	udf.w #0	udf.w 0x0	unsupported	udf.w 0x0
 thumb	F1F734A2	udf.w #0x1234	udf.w 0x1234	unsupported	udf.w 0x1234
 thumb	FFF7FFAF	udf.w #0xffff	udf.w 0xffff	unsupported	udf.w 0xffff
 thumb	E1F73482	hvc #0x1234	hvc.w 0x1234	unsupported	unsupported
+# A32 multiple transfers and banked operands. LLVM MC armv6 and Arm DDI 0406C.d, B9.3.
+arm	1100B3E8	ldmia r3!, {r0, r4}	ldm r3!, {r0, r4}	ldm r3!, {r0, r4}	ldm r3!, {r0, r4}
+arm	110023E9	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}
+arm	0100D2E8	ldmia r2, {r0}^	ldm r2, {r0}^	ldm r2, {r0}^	ldm r2, {r0}^
+arm	0180F2E8	ldmia r2!, {r0, pc}^	ldm r2!, {r0, pc}^	ldm r2!, {r0, pc}^	ldm r2!, {r0, pc}^
+arm	0180FDE8	ldmia sp!, {r0, pc}^	ldm sp!, {r0, pc}^	ldm sp!, {r0, pc}^	ldm sp!, {r0, pc}^
+arm	0180FD18	ldmiane sp!, {r0, pc}^	ldmne sp!, {r0, pc}^	ldmne sp!, {r0, pc}^	ldmne sp!, {r0, pc}^
+arm	0140C2E8	stmia r2, {r0, lr}^	stm r2, {r0, lr}^	stm r2, {r0, lr}^	stm r2, {r0, lr}^
+arm	0000B3E8	LDM with empty register list	invalid	invalid	invalid
+arm	1100BFE8	LDM with PC base	invalid	invalid	invalid
+arm	0100F2E8	user LDM with writeback	invalid	invalid	invalid
+arm	0140E2E8	user STM with writeback	invalid	invalid	invalid

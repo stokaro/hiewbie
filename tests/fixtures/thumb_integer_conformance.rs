@@ -82,7 +82,69 @@ pub fn check() -> usize {
             }
         }
     }
-    cases + check_special_data() + check_it_and_references()
+    cases + check_special_data() + check_multiple_and_system() + check_it_and_references()
+}
+
+fn check_multiple_and_system() -> usize {
+    let mut cases = 0;
+    for row in include_str!("thumb-multiple-system.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let [source, encoding, expected]: [&str; 3] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let encoded: Vec<_> = encoding
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect();
+        for endian in [Endian::Little, Endian::Big] {
+            let bytes = storage(&encoded, endian);
+            for revision in [None, Some(ArmRevision::V6T2), Some(ArmRevision::V6)] {
+                if encoded.len() == 4 && revision == Some(ArmRevision::V6) {
+                    continue;
+                }
+                let mut editor = code_editor(bytes.clone(), endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                let instruction = &rows[0].instruction;
+                assert_eq!(
+                    instruction.bytes(),
+                    bytes,
+                    "{source}, {endian:?}, {revision:?}"
+                );
+                assert!(rows[0].branch_number.is_none(), "{source}");
+                assert!(rows[0].operand.is_none(), "{source}");
+                if expected == "invalid" {
+                    assert_eq!(
+                        instruction.status,
+                        DecodeStatus::InvalidEncoding,
+                        "{source}"
+                    );
+                    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+                    assert!(
+                        error.to_string().contains("no such destination"),
+                        "{source}: {error}"
+                    );
+                    assert_eq!(editor.cursor(), FileOffset::new(0), "{source}");
+                } else {
+                    assert_eq!(instruction.status, DecodeStatus::Decoded, "{source}");
+                    assert_eq!(instruction.text, expected, "{source}");
+                }
+                cases += 1;
+            }
+        }
+    }
+
+    for endian in [Endian::Little, Endian::Big] {
+        // ITE EQ, an unallocated ARMv6T2 hint, then MOV.
+        let stream = storage(&[0x0c, 0xbf, 0x80, 0xbf, 0x01, 0x20], endian);
+        let mut editor = code_editor(stream, endian, Some(ArmRevision::V6T2));
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.text, "nopeq");
+        assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
+        cases += 1;
+    }
+    cases
 }
 
 fn check_special_data() -> usize {

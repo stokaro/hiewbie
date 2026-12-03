@@ -13,6 +13,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
 | Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
 | Architectural hints and A32 wide move immediates | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. Qualified A32 wide immediates |
+| Multiple transfers and narrow system instructions | A32 and narrow Thumb register-list constraints, Thumb SETEND and CPS masks | Same checks plus wide Thumb register lists and reserved narrow hint NOP behavior |
 | Word exclusive accesses | A32 `LDREX` and `STREX` | A32 and T32 `LDREX` and `STREX` |
 | CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
 | A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
@@ -389,6 +390,30 @@ and ordinary Goto and byte search retain their history. The reference-list
 query position remains available under the new interpretation.
 The [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs)
 checks both return keys before and after an instruction byte-order change.
+
+## Multiple transfers and narrow system instructions
+
+A32 and narrow Thumb multiple transfers require a nonempty register list.
+Wide Thumb transfers require at least two registers and validate the base,
+writeback, and reserved list bits. The wide forms reject simultaneous LR
+and PC loads. A valid PC load remains an indirect transfer. A32 user-bank
+transfers preserve the `^` suffix and reject a writeback bit. A32 exception
+returns preserve `^` and their permitted writeback field.
+
+Narrow Thumb `SETEND` and `CPS` check the fixed fields and the nonempty
+interrupt mask for `CPS`. In ARMv6T2, reserved narrow hints consume their IT
+slot as a NOP while retaining the original bytes. The
+[Thumb fixture](../tests/fixtures/thumb-multiple-system.tsv) and the
+[A32 cases](../tests/fixtures/arm-system-revision.tsv) exercise the accepted
+forms and rejected neighbors in both instruction byte orders.
+An allocation comparison with LLVM objdump 23.1.6 covered all 59,392 narrow
+halfwords from `0000` through `E7FF` in each revision. The remaining 275
+ARMv6 and 237 ARMv6T2 differences are LLVM-accepted words that hit the
+documented constraints on special register operations, profile-specific
+branch exchange forms, empty CPS masks, or IT conditions.
+[Arm narrow miscellaneous encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=226) ·
+[Arm Thumb LDM encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=397) ·
+[Arm A32 user registers and exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1972).
 
 ## Literal-pool loads and references
 

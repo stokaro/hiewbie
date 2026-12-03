@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use yaxpeax_arm::armv7::{CReg, Instruction, Opcode, Operand, Reg};
 
-use super::armv6_media::REGISTERS;
+use super::{ArmRevision, armv6_media::REGISTERS};
 
 pub(super) const A32_CLREX: u32 = 0xf57f_f01f;
 
@@ -91,6 +91,22 @@ pub(super) fn thumb_cp15(bytes: &[u8]) -> Option<Result<Instruction, &'static st
         thumb: true,
         ..Instruction::default()
     }))
+}
+
+pub(super) fn thumb_v6t2_reserved_hint(
+    bytes: &[u8],
+    revision: Option<ArmRevision>,
+) -> Option<Instruction> {
+    let [hint, 0xbf, ..] = bytes else { return None };
+    // Arm DDI 0406C.d, table A6-7. Reserved narrow hints have NOP behavior.
+    if revision != Some(ArmRevision::V6T2) || hint & 15 != 0 || *hint < 0x50 {
+        return None;
+    }
+    Some(Instruction {
+        opcode: Opcode::NOP,
+        thumb: true,
+        ..Instruction::default()
+    })
 }
 
 pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {

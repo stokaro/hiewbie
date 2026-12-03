@@ -1,0 +1,35 @@
+# LLVM MC 23.1.6, thumbv6t2-none-eabi with +v6t2, and Arm DDI 0406C.d negative controls.
+# Source, bytes in little-endian instruction order, expected text or status.
+push {lr}	00B5	push {lr}
+pop {pc}	00BD	pop {pc}
+stmia r3!, {r0, r4}	11C3	stmia r3!, {r0, r4}
+ldmia r3!, {r0, r4}	11CB	ldm r3!, {r0, r4}
+ldmia r3, {r0, r3, r4}	19CB	ldm r3, {r0, r3, r4}
+setend le	50B6	setend le
+setend be	58B6	setend be
+cpsie i	62B6	cpsie i
+cpsid aif	77B6	cpsid aif
+push.w {r4, lr}	2DE91040	push {r4, lr}
+pop.w {r4, pc}	BDE81080	pop.w {r4, pc}
+stmia.w r3!, {r0, r4}	A3E81100	stm.w r3!, {r0, r4}
+ldmia.w r3!, {r0, r4}	B3E81100	ldm.w r3!, {r0, r4}
+ldmia.w r3, {r3, r4}	93E81800	ldm.w r3, {r3, r4}
+stmdb r3!, {r0, r4}	23E91100	stmdb r3!, {r0, r4}
+ldmdb r3!, {r0, r4}	33E91100	ldmdb r3!, {r0, r4}
+push empty	00B4	invalid
+pop empty	00BC	invalid
+stmia empty	00C3	invalid
+ldmia empty	00CB	invalid
+SETEND fixed bit 4 clear	40B6	invalid
+SETEND fixed low bit set	59B6	invalid
+CPS empty flags	60B6	invalid
+CPS reserved flags bit	6AB6	invalid
+PUSH.W only LR	2DE90040	invalid
+POP.W only PC	BDE80080	invalid
+POP.W with both LR and PC	BDE800C0	invalid
+PUSH.W with PC	2DE91080	invalid
+LDMIA.W using PC as base	9FE81100	invalid
+STMIA.W list contains SP	A3E81020	invalid
+LDMIA.W writeback base in list	B3E81800	invalid
+STMDB writeback base in list	23E91800	invalid
+LDMDB using PC as base	1FE91100	invalid

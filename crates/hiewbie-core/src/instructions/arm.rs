@@ -208,6 +208,14 @@ fn decode_arm_inner(
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
+    if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix) {
+        return fallback_with_reason(
+            &bytes[..length],
+            address,
+            DecodeStatus::InvalidEncoding,
+            reason,
+        );
+    }
     if let Some(neon) = arm_neon::decode(input, thumb) {
         let neon = match neon {
             Ok(neon) => neon,
@@ -318,7 +326,9 @@ fn decode_arm_inner(
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
-                armv6_system::thumb_cp15(input).or_else(|| thumb_integer::decode(input))
+                armv6_system::thumb_cp15(input)
+                    .or_else(|| armv6_system::thumb_v6t2_reserved_hint(input, revision).map(Ok))
+                    .or_else(|| thumb_integer::decode(input))
             } else {
                 armv6_system::a32_bxj(input)
             }
@@ -424,6 +434,18 @@ fn decode_arm_inner(
         let mut text = text.finish();
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
+        } else if matches!(
+            decoded.opcode,
+            armv7::Opcode::LDM(_, _, _, true) | armv7::Opcode::STM(_, _, _, true)
+        ) {
+            // The A32 S bit selects the user register bank or an exception return.
+            if let Some((condition, registers)) = text
+                .strip_prefix("pop")
+                .and_then(|operands| operands.split_once(' '))
+            {
+                text = format!("ldm{condition} sp!, {registers}");
+            }
+            text.push('^');
         }
         pc_relative_text(
             text,
@@ -457,6 +479,66 @@ fn arm32_writes_pc(decoded: &armv7::Instruction) -> bool {
         | ASR | RRX | ROR => decoded.operands[0] == Operand::Reg(Reg::from_u8(15)),
         _ => false,
     }
+}
+
+fn arm32_operand_problem(
+    input: &[u8],
+    thumb: bool,
+    thumb2_prefix: bool,
+) -> Option<(usize, &'static str)> {
+    if !thumb {
+        let word = u32::from_le_bytes(input.try_into().ok()?);
+        // The unconditional space uses distinct encodings for RFE and SRS.
+        if word >> 28 == 15 || word & 0x0e00_0000 != 0x0800_0000 {
+            return None;
+        }
+        if word & 0xffff == 0 || (word >> 16) & 15 == 15 {
+            return Some((
+                4,
+                "invalid A32 multiple transfer base or empty register list",
+            ));
+        }
+        let exception_return = word & 0x0010_8000 == 0x0010_8000;
+        if word & 0x0060_0000 == 0x0060_0000 && !exception_return {
+            return Some((4, "writeback is invalid in an A32 user-register transfer"));
+        }
+        return None;
+    }
+
+    let first = u16::from_le_bytes(*input.first_chunk()?);
+    if !thumb2_prefix {
+        if matches!(first, 0xb400 | 0xbc00) || first & 0xf0ff == 0xc000 {
+            return Some((2, "empty Thumb multiple transfer register list"));
+        }
+        return match first & 0xffe0 {
+            0xb640 if first & !8 != 0xb650 => Some((2, "invalid Thumb SETEND fixed bits")),
+            0xb660 if first & 8 != 0 || first & 7 == 0 => {
+                Some((2, "invalid Thumb CPS interrupt mask or fixed bits"))
+            }
+            _ => None,
+        };
+    }
+
+    // T32 STM/LDM, including the wide PUSH and POP aliases. Return-state
+    // transfers have separate selectors, even though the opcodes are adjacent.
+    if !matches!(first & 0xffc0, 0xe880 | 0xe900) {
+        return None;
+    }
+    let registers = u16::from_le_bytes(input.get(2..4)?.try_into().ok()?);
+    let base = first & 15;
+    let writeback = first & 0x20 != 0;
+    let load = first & 0x10 != 0;
+    let pc = registers & 0x8000 != 0;
+    let lr = registers & 0x4000 != 0;
+    if base == 15
+        || registers.count_ones() < 2
+        || registers & 0x2000 != 0
+        || (pc && (!load || lr))
+        || (writeback && registers & (1 << base) != 0)
+    {
+        return Some((4, "invalid wide Thumb multiple transfer operands"));
+    }
+    None
 }
 
 fn valid_thumb_table_branch(input: &[u8]) -> bool {

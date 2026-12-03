@@ -1426,6 +1426,31 @@ try {
     }
     console.log("PASS: Chromium rejected invalid Thumb IT masks after resynchronization in both byte orders.");
 
+    const thumbMultipleFixture = join(directory, "thumb-multiple-system.bin");
+    const thumbMultipleBytes = Buffer.from("00B450B659B66AB60CBF80BF0120BDE800C0BDE81080", "hex");
+    await writeFile(thumbMultipleFixture, thumbMultipleBytes);
+    await selectFile("#file", thumbMultipleFixture);
+    await poll("the Thumb transfer and system fixture", async () =>
+        (await text("#filename")) === "thumb-multiple-system.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("Thumb register lists, system fields, and historical hints", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "empty Thumb multiple transfer register list",
+            "setend le",
+            "invalid Thumb SETEND fixed bits",
+            "invalid Thumb CPS interrupt mask or fixed bits",
+            "nopeq",
+            "movne r0, 0x1",
+            "invalid wide Thumb multiple transfer operands",
+            "pop.w {r4, pc}",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(thumbMultipleFixture), thumbMultipleBytes);
+    console.log("PASS: Chromium validated Thumb register lists and system fields and advanced IT over a reserved hint.");
+
     const avxLaneFixture = join(directory, "x86-avx-lane-boundary.bin");
     const avxLaneBytes = Buffer.from("C4E36906EB029090C3C4E3FD19D181", "hex");
     await writeFile(avxLaneFixture, avxLaneBytes);
