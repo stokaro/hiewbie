@@ -651,6 +651,14 @@ viewport. The native adapter translates them to the shared navigation and
 entry behavior. Covered rows, modal overlays, active searches and background
 edits cannot route a click to the underlying document.
 
+The native Strings browser records result and Type rows from the last rendered
+frame. Pointer activation uses the existing Enter handler, retaining the shared
+string-generation and source checks, reference scan, and navigation return.
+Closing a pane uses its Escape handler; Type changes stay staged until applied.
+Nested Help and filter history retain modal ownership. Keyboard or paste input,
+pane changes, resize, and entry to a background string scan retire pending
+gestures so an old press cannot activate a new result or a covered control.
+
 The PE overview formats bounded COFF and optional-header metadata from the
 portable reader. The section table keeps presentation and file navigation tied
 to the same checked section records and excludes the synthetic header mapping.

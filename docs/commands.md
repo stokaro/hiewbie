@@ -612,6 +612,17 @@ reference rules. G always goes to the data bytes and R explicitly searches
 references. Backspace returns to the list with its previous selection and
 restores the viewport. Escape cancels an active collection without moving.
 
+The native Strings list also accepts mouse input. Click a rendered result to
+select it, use the wheel to move the highlight, or double-click the same cell
+to run Enter's existing navigation or reference search. The Type chooser uses
+the same gestures: a single click stages an encoding and a double-click applies
+it. Its close control cancels the draft. The list and Filter close controls use
+Escape's cancellation path. Nested Help owns its pointer input, and filter
+history blocks clicks on the covered Filter dialog. Resize, reread, and changes
+of pane discard unfinished clicks. These are hiewbie interactions; original
+Strings mouse behavior has not been measured. The [mouse replay](evidence/native-strings-mouse.cast)
+checks native input, modal cancellation, and exact source-byte navigation.
+
 Explicit UTF-16LE and UTF-16BE entries pair code units from the first byte of
 the scope. An inherited UTF-16 profile uses its even or odd absolute file
 alignment and its display code page when set. An inherited XLT uses its
