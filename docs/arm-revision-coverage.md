@@ -446,6 +446,22 @@ left the cursor there.
 
 ## Return-state stores and Jazelle branch exchange
 
+A32 RFE accepts all four addressing forms, and T32 RFE accepts the two
+Thumb-2 forms. Both reject PC as the base and retain the four original
+bytes when fixed fields are malformed. Thumb permits RFE and the
+exception-return form of SUBS only outside IT or in the final IT slot.
+
+The ARMv6T2 profile renders the zero-immediate T32 exception return as
+`subs.w pc, lr, 0x0`. Unrestricted Thumb Decode uses the later `eret.w`
+alias. A32 ERET is outside both explicit ARMv6 profiles. These returns
+require runtime state to resolve a target, so they have no static branch
+label. The [exception-return fixture](../tests/fixtures/arm-exception-return.tsv)
+pairs 439 LLVM-assembled encodings with 104 malformed encodings and checks
+both storage orders.
+[Arm RFE](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1986) ·
+[Arm ERET](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1968) ·
+[Arm SUBS exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1996).
+
 A32 SRS displays the full processor-mode operand in all four addressing
 forms. The A32 fixture checks writeback and exact mode numbers using
 ARMv6 encodings. T32 SRS retains the two Thumb-2 forms and may carry an

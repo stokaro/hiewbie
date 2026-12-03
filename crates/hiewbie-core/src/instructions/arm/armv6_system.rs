@@ -109,6 +109,31 @@ pub(super) fn thumb_v6t2_reserved_hint(
     })
 }
 
+pub(super) fn thumb_v6t2_exception_return(
+    bytes: &[u8],
+    revision: Option<ArmRevision>,
+) -> Option<Instruction> {
+    // This zero-immediate SUBS encoding gained the ERET spelling with the
+    // ARMv7 Virtualization Extensions. ARMv6T2 already implements the SUBS.
+    if revision != Some(ArmRevision::V6T2) || bytes != [0xde, 0xf3, 0, 0x8f] {
+        return None;
+    }
+    Some(Instruction {
+        opcode: Opcode::SUB,
+        operands: [
+            Operand::Reg(Reg::from_u8(15)),
+            Operand::Reg(Reg::from_u8(14)),
+            Operand::Imm12(0),
+            Operand::Nothing,
+        ],
+        s: true,
+        wide: true,
+        thumb: true,
+        thumb_w: true,
+        ..Instruction::default()
+    })
+}
+
 pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
     if word == A32_CLREX {
         return Some(Ok("clrex".to_owned()));

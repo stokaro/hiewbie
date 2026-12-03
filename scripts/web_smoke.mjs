@@ -1486,6 +1486,28 @@ try {
     assert.deepEqual(await readFile(thumbMultipleFixture), thumbMultipleBytes);
     console.log("PASS: Chromium validated Thumb register lists and system fields and advanced IT over a reserved hint.");
 
+    const thumbExceptionFixture = join(directory, "thumb-exception-return.bin");
+    const thumbExceptionBytes = Buffer.from("DEF3008F30E800C030E801C0", "hex");
+    await writeFile(thumbExceptionFixture, thumbExceptionBytes);
+    await selectFile("#file", thumbExceptionFixture);
+    await poll("the Thumb exception-return fixture", async () =>
+        (await text("#filename")) === "thumb-exception-return.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("historical Thumb exception returns and reserved RFE fields", async () => {
+        const viewport = await text("#viewport");
+        return ["subs.w pc, lr, 0x0", "rfedb.w r0!", "invalid Thumb RFE base register or fixed bits"]
+            .every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitStatus("requires runtime register state");
+    await waitPosition("0000000000000000");
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await poll("the unrestricted ERET alias", async () => (await text("#viewport")).includes("eret.w"));
+    assert.deepEqual(await readFile(thumbExceptionFixture), thumbExceptionBytes);
+    console.log("PASS: Chromium decoded the Thumb exception-return alias by profile and kept its target unresolved.");
+
     const avxLaneFixture = join(directory, "x86-avx-lane-boundary.bin");
     const avxLaneBytes = Buffer.from("C4E36906EB029090C3C4E3FD19D181", "hex");
     await writeFile(avxLaneFixture, avxLaneBytes);

@@ -330,6 +330,7 @@ fn decode_arm_inner(
             if thumb {
                 armv6_system::thumb_cp15(input)
                     .or_else(|| armv6_system::thumb_v6t2_reserved_hint(input, revision).map(Ok))
+                    .or_else(|| armv6_system::thumb_v6t2_exception_return(input, revision).map(Ok))
                     .or_else(|| thumb_integer::decode(input))
             } else {
                 armv6_system::a32_bxj(input)
@@ -490,7 +491,11 @@ fn arm32_operand_problem(
 ) -> Option<(usize, &'static str)> {
     if !thumb {
         let word = u32::from_le_bytes(input.try_into().ok()?);
-        // The unconditional space uses distinct encodings for RFE and SRS.
+        // RFE A1 uses an unconditional selector with a fixed lower halfword.
+        if word & 0xfe50_0000 == 0xf810_0000 {
+            return (word & 0xffff != 0x0a00 || (word >> 16) & 15 == 15)
+                .then_some((4, "invalid A32 RFE base register or fixed bits"));
+        }
         if word >> 28 == 15 || word & 0x0e00_0000 != 0x0800_0000 {
             return None;
         }
@@ -521,12 +526,26 @@ fn arm32_operand_problem(
         };
     }
 
+    let second = u16::from_le_bytes(input.get(2..4)?.try_into().ok()?);
+    if matches!(first & 0xffd0, 0xe810 | 0xe990) {
+        return (first & 15 == 15 || second != 0xc000)
+            .then_some((4, "invalid Thumb RFE base register or fixed bits"));
+    }
+    // The branch and miscellaneous-control space also contains genuine
+    // immediate branches. Only the exception-return selector has this check.
+    if first & 0xfff0 == 0xf3d0
+        && second & 0xd000 == 0x8000
+        && (first != 0xf3de || second & 0xff00 != 0x8f00)
+    {
+        return Some((4, "invalid Thumb exception-return fixed bits"));
+    }
+
     // T32 STM/LDM, including the wide PUSH and POP aliases. Return-state
     // transfers have separate selectors, even though the opcodes are adjacent.
     if !matches!(first & 0xffc0, 0xe880 | 0xe900) {
         return None;
     }
-    let registers = u16::from_le_bytes(input.get(2..4)?.try_into().ok()?);
+    let registers = second;
     let base = first & 15;
     let writeback = first & 0x20 != 0;
     let load = first & 0x10 != 0;
