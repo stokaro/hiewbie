@@ -477,6 +477,24 @@ branch exchange forms, empty CPS masks, or IT conditions.
 [Arm Thumb LDM encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=397) ·
 [Arm A32 user registers and exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1972).
 
+## A32 single-register transfers
+
+A32 word and byte transfers check the operand roles for immediate and shifted
+register offsets, including pre-indexed, post-indexed, and unprivileged forms.
+PC is invalid as the offset register, as the transfer register for byte
+operations and `LDRT`, and as the base with writeback. Writeback also rejects a
+base equal to the transfer register. Rejected rows keep their four source bytes
+in Decode and aligned F6. The checks leave the adjacent media and unconditional
+preload encodings available.
+
+Aligned, immediate `STR` and `STRB` using PC as the base and no writeback
+expose their wrapped 32-bit memory address in Decode and F6. The
+[shared fixture](../tests/fixtures/arm_literal_conformance.rs) checks the source
+bytes, exact reference offsets, and navigation in both storage orders.
+[Arm LDR register](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=415) ·
+[Arm LDRT](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=467) ·
+[Arm STR immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=675).
+
 ## Literal-pool loads and references
 
 ARMv6 Decode recognizes A32 `LDRB`, `LDRH`, `LDRSB`, `LDRSH`, and `LDRD`

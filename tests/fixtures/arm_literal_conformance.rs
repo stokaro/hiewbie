@@ -201,6 +201,163 @@ pub fn check() -> usize {
     cases
 }
 
+pub fn check_a32_single_transfers() -> usize {
+    // LLVM MC 23.1.6, armv6-none-eabi, .syntax unified and .arm.
+    let positives = [
+        (0xe591_0014, "ldr r0, [r1, 0x14]", None),
+        (0x1532_5010, "ldrne r5, [r2, -0x10]!", None),
+        (0xe493_f020, "ldr pc, [r3], 0x20", None),
+        (0xe71f_76c4, "ldr r7, [pc, -r4, asr 13]", None),
+        (0xe478_5005, "ldrbt r5, [r8], -0x5", None),
+        (0xe6bd_6066, "ldrt r6, [sp],  r6, rrx", None),
+        (0xe7e4_2105, "strb r2, [r4, r5, lsl 2]!", None),
+        (0xe68d_8660, "str r8, [sp],  r0, ror 12", None),
+        (0xe7a2_1002, "str r1, [r2, r2]!", None),
+        (0xe6a2_f003, "strt pc, [r2],  r3", None),
+        (0xe661_4320, "strbt r4, [r1], - r0, lsr 6", None),
+        (0xe58f_f004, "str pc, [pc, 0x4]", memory(0x100c)),
+        (0xe54f_1004, "strb r1, [pc, -0x4]", memory(0x1004)),
+        (0xe52d_3004, "push {r3}", None),
+        (0xe49d_f004, "pop {pc}", None),
+        (0xe59f_6004, "ldr r6, [pc, 0x4]", memory(0x100c)),
+        (0xe5df_0000, "ldrb r0, [pc]", memory(0x1008)),
+        (0xe651_0f92, "uadd8 r0, r1, r2", None),
+        (0xf5df_f000, "pld [pc]", None),
+    ];
+    let rejected = [
+        0xe491_1004, // LDR post-indexed with a base/destination collision.
+        0xe5bf_f008, // LDR PC literal with writeback.
+        0xe49f_0004, // LDR literal using post-indexing.
+        0xe5d0_f000, // LDRB with PC destination.
+        0xe5c0_f000, // STRB with PC source.
+        0xe790_100f, // LDR with PC as offset register.
+        0xe4b0_f004, // LDRT with PC destination.
+        0xe661_f320, // STRBT with PC source.
+        0xe6a2_f00f, // STRT with PC as offset register.
+        0xe67f_5005, // LDRBT with PC base.
+        0xe5a1_1004, // STR pre-indexed with a base/source collision.
+        0xe5af_f008, // STR to a PC base with writeback.
+        0xe52d_d004, // Single-register PUSH with SP in the list.
+        0xe49d_d004, // Single-register POP with SP in the list.
+    ];
+    let mode = DecodeMode::Arm;
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let address = VirtualAddress::new(0x1000);
+        for (word, text, operand) in positives {
+            let bytes = storage(u32::to_le_bytes(word), mode, endian);
+            let row = decode_one(&bytes, address, mode, endian).unwrap();
+            assert_eq!(row.status, DecodeStatus::Decoded, "{word:08x}");
+            assert_eq!(row.text, text);
+            assert_eq!(row.address_operand, operand, "{text}");
+            assert_eq!(row.bytes(), bytes);
+            assert!(row.direct_branch.is_none());
+            for cut in 1..4 {
+                let tail = decode_one(&bytes[..cut], address, mode, endian).unwrap();
+                assert_eq!(tail.status, DecodeStatus::Truncated);
+                assert_eq!(tail.bytes(), &bytes[..cut]);
+                cases += 1;
+            }
+            for revision in [ArmRevision::V6, ArmRevision::V6T2] {
+                let mut editor = code_editor(bytes.to_vec(), mode, endian, revision);
+                let row = &editor.code_rows(1).unwrap()[0].instruction;
+                assert_eq!(row.status, DecodeStatus::Decoded, "{text} in {revision}");
+                assert_eq!(row.text, text);
+                assert_eq!(row.bytes(), bytes);
+                cases += 1;
+            }
+            cases += 1;
+        }
+        for word in rejected {
+            let bytes = storage(u32::to_le_bytes(word), mode, endian);
+            let row = decode_one(&bytes, address, mode, endian).unwrap();
+            assert_eq!(
+                row.status,
+                DecodeStatus::InvalidEncoding,
+                "{word:08x}: {}",
+                row.text
+            );
+            assert_eq!(row.bytes(), bytes);
+            assert_eq!(row.address_operand, None);
+            assert!(row.direct_branch.is_none());
+            for revision in [ArmRevision::V6, ArmRevision::V6T2] {
+                let mut editor = code_editor(bytes.to_vec(), mode, endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+                assert_eq!(rows[0].instruction.bytes(), bytes);
+                assert_eq!(rows[0].branch_number, None);
+                cases += 1;
+            }
+            cases += 1;
+        }
+
+        let store = storage(0xe58f_f004u32.to_le_bytes(), mode, endian);
+        let row = decode_one(&store, VirtualAddress::new(0xffff_fffc), mode, endian).unwrap();
+        assert_eq!(row.address_operand, memory(8));
+        let row = decode_one(&store, VirtualAddress::new(0x1001), mode, endian).unwrap();
+        assert_eq!(row.status, DecodeStatus::Decoded);
+        assert_eq!(row.address_operand, None);
+        cases += 2;
+
+        let words = [
+            0xe5bf_f008, // Invalid PC writeback, still a complete A32 row.
+            0xe58f_000c, // STR at 0x04 writes to 0x18.
+            0xe1a0_0000,
+            0xe59f_f004, // LDR PC at 0x0c reads the slot at 0x18.
+            0xe1a0_0000,
+            0xe54f_1004, // STRB at 0x14 writes to 0x18.
+            0x0000_0020, // File-backed slot with an A32 destination.
+            0xe1a0_0000,
+            0xe12f_ff1e, // BX LR.
+        ];
+        let bytes = words
+            .into_iter()
+            .flat_map(|word| storage(u32::to_le_bytes(word), mode, endian))
+            .collect();
+        let mut editor = code_editor(bytes, mode, endian, ArmRevision::V6);
+        let rows = editor.code_rows(4).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(rows[0].branch_number, None);
+        assert_eq!(rows[1].offset, FileOffset::new(4));
+        assert_eq!(
+            rows[3].instruction.address_operand,
+            Some(AddressOperand::Indirect {
+                slot: VirtualAddress::new(0x18),
+                width: 4,
+            })
+        );
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x18)))
+            .unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: Some(false),
+            })
+            .unwrap();
+        let progress = (0..32)
+            .map(|_| editor.step_reference_list(64).unwrap())
+            .find(|progress| *progress != ReferenceListProgress::Scanning);
+        assert_eq!(progress, Some(ReferenceListProgress::Complete));
+        let hits = editor.reference_list().unwrap().hits();
+        assert_eq!(hits.len(), 3);
+        for (hit, (from, word)) in hits
+            .iter()
+            .zip([(4, words[1]), (12, words[3]), (20, words[5])])
+        {
+            assert_eq!(hit.source.offset, FileOffset::new(from));
+            assert_eq!(hit.kind, ReferenceKind::PcRelative);
+            assert_eq!(hit.bytes(), storage(word.to_le_bytes(), mode, endian));
+        }
+        editor.dispatch(Command::FollowReferenceHit(2)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(20));
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x18));
+        cases += 1;
+    }
+    cases
+}
+
 fn memory(address: u64) -> Option<AddressOperand> {
     Some(AddressOperand::Memory(VirtualAddress::new(address)))
 }

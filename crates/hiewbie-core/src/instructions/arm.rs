@@ -503,7 +503,14 @@ fn arm32_operand_problem(
             return (word & 0xffff != 0x0a00 || (word >> 16) & 15 == 15)
                 .then_some((4, "invalid A32 RFE base register or fixed bits"));
         }
-        if word >> 28 == 15 || word & 0x0e00_0000 != 0x0800_0000 {
+        if word >> 28 == 15 {
+            return None;
+        }
+        // Bit 4 separates register-offset transfers from the A32 media space.
+        if word & 0x0e00_0000 == 0x0400_0000 || word & 0x0e00_0010 == 0x0600_0000 {
+            return a32_single_transfer_problem(word).map(|reason| (4, reason));
+        }
+        if word & 0x0e00_0000 != 0x0800_0000 {
             return None;
         }
         if word & 0xffff == 0 || (word >> 16) & 15 == 15 {
@@ -569,6 +576,25 @@ fn arm32_operand_problem(
     None
 }
 
+fn a32_single_transfer_problem(word: u32) -> Option<&'static str> {
+    let pre_index = word & 0x0100_0000 != 0;
+    let writeback_bit = word & 0x0020_0000 != 0;
+    let byte = word & 0x0040_0000 != 0;
+    let load = word & 0x0010_0000 != 0;
+    let base = (word >> 16) & 15;
+    let transfer = (word >> 12) & 15;
+    if word & 0x0200_0000 != 0 && word & 15 == 15 {
+        return Some("PC is invalid as an A32 transfer offset register");
+    }
+    if transfer == 15 && (byte || (load && !pre_index && writeback_bit)) {
+        return Some("PC is invalid as the A32 transfer register for this encoding");
+    }
+    if (!pre_index || writeback_bit) && (base == 15 || base == transfer) {
+        return Some("invalid A32 transfer base register with writeback");
+    }
+    None
+}
+
 fn valid_thumb_table_branch(input: &[u8]) -> bool {
     let [a, b, c, d] = input else {
         return false;
@@ -583,8 +609,8 @@ fn valid_thumb_table_branch(input: &[u8]) -> bool {
         && !matches!(second & 15, 13 | 15)
 }
 
-// ARM DDI 0406C.d, ADR and LDR (literal). The PC is aligned before applying
-// the offset. A word load into PC names a slot, without resolving its value.
+// Arm DDI 0406C.d, ADR, literal loads, and immediate stores with PC as base.
+// A word load into PC names a slot without resolving its value.
 fn arm32_address_operand(
     bytes: &[u8],
     address: VirtualAddress,
@@ -605,6 +631,12 @@ fn arm32_address_operand(
                 0x024f_0000 if !pc_destination => (pc, immediate.wrapping_neg(), false, false),
                 0x059f_0000 => (pc, word & 0xfff, true, pc_destination),
                 0x051f_0000 => (pc, (word & 0xfff).wrapping_neg(), true, pc_destination),
+                0x058f_0000 | 0x05cf_0000 if ip.is_multiple_of(4) => {
+                    (pc, word & 0xfff, true, false)
+                }
+                0x050f_0000 | 0x054f_0000 if ip.is_multiple_of(4) => {
+                    (pc, (word & 0xfff).wrapping_neg(), true, false)
+                }
                 _ => return None,
             }
         }
