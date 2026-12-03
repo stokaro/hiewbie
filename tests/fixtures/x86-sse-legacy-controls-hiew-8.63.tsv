@@ -1,0 +1,966 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# SSE4.1 immediate and SSSE3 packed opcode maps. Each file uses 16-byte NOP-padded slots.
+16	immediate-prefix	0000	plain / 0F3A08 / CA81 / roundps	0F3A08CA81	0F3A08	#UD
+32	immediate-prefix	0000	plain / 0F3A08 / CA81 / roundps	0F3A08CA81	0F3A08	#UD
+64	immediate-prefix	0000	plain / 0F3A08 / CA81 / roundps	0F3A08CA81	0F3A08	#UD
+16	immediate-prefix	0010	66 / 0F3A08 / CA81 / roundps	660F3A08CA81	660F3A08CA81	roundps      xmm1,xmm2,081 ;'ü'
+32	immediate-prefix	0010	66 / 0F3A08 / CA81 / roundps	660F3A08CA81	660F3A08CA81	roundps      xmm1,xmm2,081 ;'ü'
+64	immediate-prefix	0010	66 / 0F3A08 / CA81 / roundps	660F3A08CA81	660F3A08CA81	roundps      xmm1,xmm2,081 ;'ü'
+16	immediate-prefix	0020	F2 / 0F3A08 / CA81 / roundps	F20F3A08CA81	F20F3A08	#UD
+32	immediate-prefix	0020	F2 / 0F3A08 / CA81 / roundps	F20F3A08CA81	F20F3A08	#UD
+64	immediate-prefix	0020	F2 / 0F3A08 / CA81 / roundps	F20F3A08CA81	F20F3A08	#UD
+16	immediate-prefix	0030	F3 / 0F3A08 / CA81 / roundps	F30F3A08CA81	F30F3A08	#UD
+32	immediate-prefix	0030	F3 / 0F3A08 / CA81 / roundps	F30F3A08CA81	F30F3A08	#UD
+64	immediate-prefix	0030	F3 / 0F3A08 / CA81 / roundps	F30F3A08CA81	F30F3A08	#UD
+16	immediate-prefix	0040	F0 / 0F3A08 / CA81 / roundps	F00F3A08CA81	F00F3A08	#UD(lock)
+32	immediate-prefix	0040	F0 / 0F3A08 / CA81 / roundps	F00F3A08CA81	F00F3A08	#UD(lock)
+64	immediate-prefix	0040	F0 / 0F3A08 / CA81 / roundps	F00F3A08CA81	F00F3A08	#UD(lock)
+16	immediate-prefix	0050	66F2 / 0F3A08 / CA81 / roundps	66F20F3A08CA81	66F20F3A08	#UD
+32	immediate-prefix	0050	66F2 / 0F3A08 / CA81 / roundps	66F20F3A08CA81	66F20F3A08	#UD
+64	immediate-prefix	0050	66F2 / 0F3A08 / CA81 / roundps	66F20F3A08CA81	66F20F3A08	#UD
+16	immediate-prefix	0060	F266 / 0F3A08 / CA81 / roundps	F2660F3A08CA81	F2660F3A08	#UD
+32	immediate-prefix	0060	F266 / 0F3A08 / CA81 / roundps	F2660F3A08CA81	F2660F3A08	#UD
+64	immediate-prefix	0060	F266 / 0F3A08 / CA81 / roundps	F2660F3A08CA81	F2660F3A08	#UD
+16	immediate-prefix	0070	F066 / 0F3A08 / CA81 / roundps	F0660F3A08CA81	F0660F3A08	#UD(lock)
+32	immediate-prefix	0070	F066 / 0F3A08 / CA81 / roundps	F0660F3A08CA81	F0660F3A08	#UD(lock)
+64	immediate-prefix	0070	F066 / 0F3A08 / CA81 / roundps	F0660F3A08CA81	F0660F3A08	#UD(lock)
+16	immediate-prefix	0080	66F0 / 0F3A08 / CA81 / roundps	66F00F3A08CA81	66F00F3A08	#UD(lock)
+32	immediate-prefix	0080	66F0 / 0F3A08 / CA81 / roundps	66F00F3A08CA81	66F00F3A08	#UD(lock)
+64	immediate-prefix	0080	66F0 / 0F3A08 / CA81 / roundps	66F00F3A08CA81	66F00F3A08	#UD(lock)
+16	immediate-operands	0090	66 / 0F3A08 / CA00 / roundps	660F3A08CA00	660F3A08CA00	roundps      xmm1,xmm2,0
+32	immediate-operands	0090	66 / 0F3A08 / CA00 / roundps	660F3A08CA00	660F3A08CA00	roundps      xmm1,xmm2,0
+64	immediate-operands	0090	66 / 0F3A08 / CA00 / roundps	660F3A08CA00	660F3A08CA00	roundps      xmm1,xmm2,0
+16	immediate-operands	00A0	66 / 0F3A08 / CA0A / roundps	660F3A08CA0A	660F3A08CA0A	roundps      xmm1,xmm2,00A
+32	immediate-operands	00A0	66 / 0F3A08 / CA0A / roundps	660F3A08CA0A	660F3A08CA0A	roundps      xmm1,xmm2,00A
+64	immediate-operands	00A0	66 / 0F3A08 / CA0A / roundps	660F3A08CA0A	660F3A08CA0A	roundps      xmm1,xmm2,00A
+16	immediate-operands	00B0	66 / 0F3A08 / CA20 / roundps	660F3A08CA20	660F3A08CA20	roundps      xmm1,xmm2,020 ;' '
+32	immediate-operands	00B0	66 / 0F3A08 / CA20 / roundps	660F3A08CA20	660F3A08CA20	roundps      xmm1,xmm2,020 ;' '
+64	immediate-operands	00B0	66 / 0F3A08 / CA20 / roundps	660F3A08CA20	660F3A08CA20	roundps      xmm1,xmm2,020 ;' '
+16	immediate-operands	0000	66 / 0F3A08 / CA80 / roundps	660F3A08CA80	660F3A08CA80	roundps      xmm1,xmm2,080 ;'Ç'
+32	immediate-operands	0000	66 / 0F3A08 / CA80 / roundps	660F3A08CA80	660F3A08CA80	roundps      xmm1,xmm2,080 ;'Ç'
+64	immediate-operands	0000	66 / 0F3A08 / CA80 / roundps	660F3A08CA80	660F3A08CA80	roundps      xmm1,xmm2,080 ;'Ç'
+16	immediate-operands	0010	66 / 0F3A08 / CAFF / roundps	660F3A08CAFF	660F3A08CAFF	roundps      xmm1,xmm2,-1 ;' '
+32	immediate-operands	0010	66 / 0F3A08 / CAFF / roundps	660F3A08CAFF	660F3A08CAFF	roundps      xmm1,xmm2,-1 ;' '
+64	immediate-operands	0010	66 / 0F3A08 / CAFF / roundps	660F3A08CAFF	660F3A08CAFF	roundps      xmm1,xmm2,-1 ;' '
+16	immediate-operands	0020	66 / 0F3A08 / 4CB3E081 / roundps	660F3A084CB3E081	660F3A084CB3E0	roundps      xmm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	0020	66 / 0F3A08 / 4CB3E081 / roundps	660F3A084CB3E081	660F3A084CB3E081	roundps      xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	0020	66 / 0F3A08 / 4CB3E081 / roundps	660F3A084CB3E081	660F3A084CB3E081	roundps      xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	0030	66 / 0F3A08 / 0D0400000081 / roundps	660F3A080D0400000081	660F3A080D04	roundps      xmm1,[di],4
+32	immediate-operands	0030	66 / 0F3A08 / 0D0400000081 / roundps	660F3A080D0400000081	660F3A080D0400000081	roundps      xmm1,[4],081 ;'ü'
+64	immediate-operands	0030	66 / 0F3A08 / 0D0400000081 / roundps	660F3A080D0400000081	660F3A080D0400000081	roundps      xmm1,[00000003E],081 ;'ü'
+16	immediate-operands	0040	6667 / 0F3A08 / 0D0400000081 / roundps	66670F3A080D0400000081	66670F3A080D0400000081	roundps      xmm1,[4],081 ;'ü'
+32	immediate-operands	0040	6667 / 0F3A08 / 0D0400000081 / roundps	66670F3A080D0400000081	66670F3A080D04	roundps      xmm1,[di],4
+64	immediate-operands	0040	6667 / 0F3A08 / 0D0400000081 / roundps	66670F3A080D0400000081	66670F3A080D0400000081	roundps      xmm1,[00000004F],081 ;'ü'
+16	immediate-operands	0050	6645 / 0F3A08 / CA81 / roundps	66450F3A08CA81	6645	inc          ebp
+32	immediate-operands	0050	6645 / 0F3A08 / CA81 / roundps	66450F3A08CA81	6645	inc          bp
+64	immediate-operands	0050	6645 / 0F3A08 / CA81 / roundps	66450F3A08CA81	66450F3A08CA81	roundps      xmm9,xmm10,081 ;'ü'
+16	immediate-operands	0060	664D / 0F3A08 / CA81 / roundps	664D0F3A08CA81	664D	dec          ebp
+32	immediate-operands	0060	664D / 0F3A08 / CA81 / roundps	664D0F3A08CA81	664D	dec          bp
+64	immediate-operands	0060	664D / 0F3A08 / CA81 / roundps	664D0F3A08CA81	664D0F3A08CA81	roundps      xmm9,xmm10,081 ;'ü'
+16	immediate-prefix	0070	plain / 0F3A09 / CA81 / roundpd	0F3A09CA81	0F3A09	#UD
+32	immediate-prefix	0070	plain / 0F3A09 / CA81 / roundpd	0F3A09CA81	0F3A09	#UD
+64	immediate-prefix	0070	plain / 0F3A09 / CA81 / roundpd	0F3A09CA81	0F3A09	#UD
+16	immediate-prefix	0080	66 / 0F3A09 / CA81 / roundpd	660F3A09CA81	660F3A09CA81	roundpd      xmm1,xmm2,081 ;'ü'
+32	immediate-prefix	0080	66 / 0F3A09 / CA81 / roundpd	660F3A09CA81	660F3A09CA81	roundpd      xmm1,xmm2,081 ;'ü'
+64	immediate-prefix	0080	66 / 0F3A09 / CA81 / roundpd	660F3A09CA81	660F3A09CA81	roundpd      xmm1,xmm2,081 ;'ü'
+16	immediate-prefix	0090	F2 / 0F3A09 / CA81 / roundpd	F20F3A09CA81	F20F3A09	#UD
+32	immediate-prefix	0090	F2 / 0F3A09 / CA81 / roundpd	F20F3A09CA81	F20F3A09	#UD
+64	immediate-prefix	0090	F2 / 0F3A09 / CA81 / roundpd	F20F3A09CA81	F20F3A09	#UD
+16	immediate-prefix	00A0	F3 / 0F3A09 / CA81 / roundpd	F30F3A09CA81	F30F3A09	#UD
+32	immediate-prefix	00A0	F3 / 0F3A09 / CA81 / roundpd	F30F3A09CA81	F30F3A09	#UD
+64	immediate-prefix	00A0	F3 / 0F3A09 / CA81 / roundpd	F30F3A09CA81	F30F3A09	#UD
+16	immediate-prefix	00B0	F0 / 0F3A09 / CA81 / roundpd	F00F3A09CA81	F00F3A09	#UD(lock)
+32	immediate-prefix	00B0	F0 / 0F3A09 / CA81 / roundpd	F00F3A09CA81	F00F3A09	#UD(lock)
+64	immediate-prefix	00B0	F0 / 0F3A09 / CA81 / roundpd	F00F3A09CA81	F00F3A09	#UD(lock)
+16	immediate-prefix	0000	66F2 / 0F3A09 / CA81 / roundpd	66F20F3A09CA81	66F20F3A09	#UD
+32	immediate-prefix	0000	66F2 / 0F3A09 / CA81 / roundpd	66F20F3A09CA81	66F20F3A09	#UD
+64	immediate-prefix	0000	66F2 / 0F3A09 / CA81 / roundpd	66F20F3A09CA81	66F20F3A09	#UD
+16	immediate-prefix	0010	F266 / 0F3A09 / CA81 / roundpd	F2660F3A09CA81	F2660F3A09	#UD
+32	immediate-prefix	0010	F266 / 0F3A09 / CA81 / roundpd	F2660F3A09CA81	F2660F3A09	#UD
+64	immediate-prefix	0010	F266 / 0F3A09 / CA81 / roundpd	F2660F3A09CA81	F2660F3A09	#UD
+16	immediate-prefix	0020	F066 / 0F3A09 / CA81 / roundpd	F0660F3A09CA81	F0660F3A09	#UD(lock)
+32	immediate-prefix	0020	F066 / 0F3A09 / CA81 / roundpd	F0660F3A09CA81	F0660F3A09	#UD(lock)
+64	immediate-prefix	0020	F066 / 0F3A09 / CA81 / roundpd	F0660F3A09CA81	F0660F3A09	#UD(lock)
+16	immediate-prefix	0030	66F0 / 0F3A09 / CA81 / roundpd	66F00F3A09CA81	66F00F3A09	#UD(lock)
+32	immediate-prefix	0030	66F0 / 0F3A09 / CA81 / roundpd	66F00F3A09CA81	66F00F3A09	#UD(lock)
+64	immediate-prefix	0030	66F0 / 0F3A09 / CA81 / roundpd	66F00F3A09CA81	66F00F3A09	#UD(lock)
+16	immediate-operands	0040	66 / 0F3A09 / CA00 / roundpd	660F3A09CA00	660F3A09CA00	roundpd      xmm1,xmm2,0
+32	immediate-operands	0040	66 / 0F3A09 / CA00 / roundpd	660F3A09CA00	660F3A09CA00	roundpd      xmm1,xmm2,0
+64	immediate-operands	0040	66 / 0F3A09 / CA00 / roundpd	660F3A09CA00	660F3A09CA00	roundpd      xmm1,xmm2,0
+16	immediate-operands	0050	66 / 0F3A09 / CA0A / roundpd	660F3A09CA0A	660F3A09CA0A	roundpd      xmm1,xmm2,00A
+32	immediate-operands	0050	66 / 0F3A09 / CA0A / roundpd	660F3A09CA0A	660F3A09CA0A	roundpd      xmm1,xmm2,00A
+64	immediate-operands	0050	66 / 0F3A09 / CA0A / roundpd	660F3A09CA0A	660F3A09CA0A	roundpd      xmm1,xmm2,00A
+16	immediate-operands	0060	66 / 0F3A09 / CA20 / roundpd	660F3A09CA20	660F3A09CA20	roundpd      xmm1,xmm2,020 ;' '
+32	immediate-operands	0060	66 / 0F3A09 / CA20 / roundpd	660F3A09CA20	660F3A09CA20	roundpd      xmm1,xmm2,020 ;' '
+64	immediate-operands	0060	66 / 0F3A09 / CA20 / roundpd	660F3A09CA20	660F3A09CA20	roundpd      xmm1,xmm2,020 ;' '
+16	immediate-operands	0070	66 / 0F3A09 / CA80 / roundpd	660F3A09CA80	660F3A09CA80	roundpd      xmm1,xmm2,080 ;'Ç'
+32	immediate-operands	0070	66 / 0F3A09 / CA80 / roundpd	660F3A09CA80	660F3A09CA80	roundpd      xmm1,xmm2,080 ;'Ç'
+64	immediate-operands	0070	66 / 0F3A09 / CA80 / roundpd	660F3A09CA80	660F3A09CA80	roundpd      xmm1,xmm2,080 ;'Ç'
+16	immediate-operands	0080	66 / 0F3A09 / CAFF / roundpd	660F3A09CAFF	660F3A09CAFF	roundpd      xmm1,xmm2,-1 ;' '
+32	immediate-operands	0080	66 / 0F3A09 / CAFF / roundpd	660F3A09CAFF	660F3A09CAFF	roundpd      xmm1,xmm2,-1 ;' '
+64	immediate-operands	0080	66 / 0F3A09 / CAFF / roundpd	660F3A09CAFF	660F3A09CAFF	roundpd      xmm1,xmm2,-1 ;' '
+16	immediate-operands	0090	66 / 0F3A09 / 4CB3E081 / roundpd	660F3A094CB3E081	660F3A094CB3E0	roundpd      xmm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	0090	66 / 0F3A09 / 4CB3E081 / roundpd	660F3A094CB3E081	660F3A094CB3E081	roundpd      xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	0090	66 / 0F3A09 / 4CB3E081 / roundpd	660F3A094CB3E081	660F3A094CB3E081	roundpd      xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	00A0	66 / 0F3A09 / 0D0400000081 / roundpd	660F3A090D0400000081	660F3A090D04	roundpd      xmm1,[di],4
+32	immediate-operands	00A0	66 / 0F3A09 / 0D0400000081 / roundpd	660F3A090D0400000081	660F3A090D0400000081	roundpd      xmm1,[4],081 ;'ü'
+64	immediate-operands	00A0	66 / 0F3A09 / 0D0400000081 / roundpd	660F3A090D0400000081	660F3A090D0400000081	roundpd      xmm1,[0000000AE],081 ;'ü'
+16	immediate-operands	00B0	6667 / 0F3A09 / 0D0400000081 / roundpd	66670F3A090D0400000081	66670F3A090D0400000081	roundpd      xmm1,[4],081 ;'ü'
+32	immediate-operands	00B0	6667 / 0F3A09 / 0D0400000081 / roundpd	66670F3A090D0400000081	66670F3A090D04	roundpd      xmm1,[di],4
+64	immediate-operands	00B0	6667 / 0F3A09 / 0D0400000081 / roundpd	66670F3A090D0400000081	66670F3A090D0400000081	roundpd      xmm1,[0000000BF],081 ;'ü'
+16	immediate-operands	0000	6645 / 0F3A09 / CA81 / roundpd	66450F3A09CA81	6645	inc          ebp
+32	immediate-operands	0000	6645 / 0F3A09 / CA81 / roundpd	66450F3A09CA81	6645	inc          bp
+64	immediate-operands	0000	6645 / 0F3A09 / CA81 / roundpd	66450F3A09CA81	66450F3A09CA81	roundpd      xmm9,xmm10,081 ;'ü'
+16	immediate-operands	0010	664D / 0F3A09 / CA81 / roundpd	664D0F3A09CA81	664D	dec          ebp
+32	immediate-operands	0010	664D / 0F3A09 / CA81 / roundpd	664D0F3A09CA81	664D	dec          bp
+64	immediate-operands	0010	664D / 0F3A09 / CA81 / roundpd	664D0F3A09CA81	664D0F3A09CA81	roundpd      xmm9,xmm10,081 ;'ü'
+16	immediate-prefix	0020	plain / 0F3A0A / CA81 / roundss	0F3A0ACA81	0F3A0A	#UD
+32	immediate-prefix	0020	plain / 0F3A0A / CA81 / roundss	0F3A0ACA81	0F3A0A	#UD
+64	immediate-prefix	0020	plain / 0F3A0A / CA81 / roundss	0F3A0ACA81	0F3A0A	#UD
+16	immediate-prefix	0030	66 / 0F3A0A / CA81 / roundss	660F3A0ACA81	660F3A0ACA81	roundss      xmm1,xmm2,081 ;'ü'
+32	immediate-prefix	0030	66 / 0F3A0A / CA81 / roundss	660F3A0ACA81	660F3A0ACA81	roundss      xmm1,xmm2,081 ;'ü'
+64	immediate-prefix	0030	66 / 0F3A0A / CA81 / roundss	660F3A0ACA81	660F3A0ACA81	roundss      xmm1,xmm2,081 ;'ü'
+16	immediate-prefix	0040	F2 / 0F3A0A / CA81 / roundss	F20F3A0ACA81	F20F3A0A	#UD
+32	immediate-prefix	0040	F2 / 0F3A0A / CA81 / roundss	F20F3A0ACA81	F20F3A0A	#UD
+64	immediate-prefix	0040	F2 / 0F3A0A / CA81 / roundss	F20F3A0ACA81	F20F3A0A	#UD
+16	immediate-prefix	0050	F3 / 0F3A0A / CA81 / roundss	F30F3A0ACA81	F30F3A0A	#UD
+32	immediate-prefix	0050	F3 / 0F3A0A / CA81 / roundss	F30F3A0ACA81	F30F3A0A	#UD
+64	immediate-prefix	0050	F3 / 0F3A0A / CA81 / roundss	F30F3A0ACA81	F30F3A0A	#UD
+16	immediate-prefix	0060	F0 / 0F3A0A / CA81 / roundss	F00F3A0ACA81	F00F3A0A	#UD(lock)
+32	immediate-prefix	0060	F0 / 0F3A0A / CA81 / roundss	F00F3A0ACA81	F00F3A0A	#UD(lock)
+64	immediate-prefix	0060	F0 / 0F3A0A / CA81 / roundss	F00F3A0ACA81	F00F3A0A	#UD(lock)
+16	immediate-prefix	0070	66F2 / 0F3A0A / CA81 / roundss	66F20F3A0ACA81	66F20F3A0A	#UD
+32	immediate-prefix	0070	66F2 / 0F3A0A / CA81 / roundss	66F20F3A0ACA81	66F20F3A0A	#UD
+64	immediate-prefix	0070	66F2 / 0F3A0A / CA81 / roundss	66F20F3A0ACA81	66F20F3A0A	#UD
+16	immediate-prefix	0080	F266 / 0F3A0A / CA81 / roundss	F2660F3A0ACA81	F2660F3A0A	#UD
+32	immediate-prefix	0080	F266 / 0F3A0A / CA81 / roundss	F2660F3A0ACA81	F2660F3A0A	#UD
+64	immediate-prefix	0080	F266 / 0F3A0A / CA81 / roundss	F2660F3A0ACA81	F2660F3A0A	#UD
+16	immediate-prefix	0090	F066 / 0F3A0A / CA81 / roundss	F0660F3A0ACA81	F0660F3A0A	#UD(lock)
+32	immediate-prefix	0090	F066 / 0F3A0A / CA81 / roundss	F0660F3A0ACA81	F0660F3A0A	#UD(lock)
+64	immediate-prefix	0090	F066 / 0F3A0A / CA81 / roundss	F0660F3A0ACA81	F0660F3A0A	#UD(lock)
+16	immediate-prefix	00A0	66F0 / 0F3A0A / CA81 / roundss	66F00F3A0ACA81	66F00F3A0A	#UD(lock)
+32	immediate-prefix	00A0	66F0 / 0F3A0A / CA81 / roundss	66F00F3A0ACA81	66F00F3A0A	#UD(lock)
+64	immediate-prefix	00A0	66F0 / 0F3A0A / CA81 / roundss	66F00F3A0ACA81	66F00F3A0A	#UD(lock)
+16	immediate-operands	00B0	66 / 0F3A0A / CA00 / roundss	660F3A0ACA00	660F3A0ACA00	roundss      xmm1,xmm2,0
+32	immediate-operands	00B0	66 / 0F3A0A / CA00 / roundss	660F3A0ACA00	660F3A0ACA00	roundss      xmm1,xmm2,0
+64	immediate-operands	00B0	66 / 0F3A0A / CA00 / roundss	660F3A0ACA00	660F3A0ACA00	roundss      xmm1,xmm2,0
+16	immediate-operands	0000	66 / 0F3A0A / CA0A / roundss	660F3A0ACA0A	660F3A0ACA0A	roundss      xmm1,xmm2,00A
+32	immediate-operands	0000	66 / 0F3A0A / CA0A / roundss	660F3A0ACA0A	660F3A0ACA0A	roundss      xmm1,xmm2,00A
+64	immediate-operands	0000	66 / 0F3A0A / CA0A / roundss	660F3A0ACA0A	660F3A0ACA0A	roundss      xmm1,xmm2,00A
+16	immediate-operands	0010	66 / 0F3A0A / CA20 / roundss	660F3A0ACA20	660F3A0ACA20	roundss      xmm1,xmm2,020 ;' '
+32	immediate-operands	0010	66 / 0F3A0A / CA20 / roundss	660F3A0ACA20	660F3A0ACA20	roundss      xmm1,xmm2,020 ;' '
+64	immediate-operands	0010	66 / 0F3A0A / CA20 / roundss	660F3A0ACA20	660F3A0ACA20	roundss      xmm1,xmm2,020 ;' '
+16	immediate-operands	0020	66 / 0F3A0A / CA80 / roundss	660F3A0ACA80	660F3A0ACA80	roundss      xmm1,xmm2,080 ;'Ç'
+32	immediate-operands	0020	66 / 0F3A0A / CA80 / roundss	660F3A0ACA80	660F3A0ACA80	roundss      xmm1,xmm2,080 ;'Ç'
+64	immediate-operands	0020	66 / 0F3A0A / CA80 / roundss	660F3A0ACA80	660F3A0ACA80	roundss      xmm1,xmm2,080 ;'Ç'
+16	immediate-operands	0030	66 / 0F3A0A / CAFF / roundss	660F3A0ACAFF	660F3A0ACAFF	roundss      xmm1,xmm2,-1 ;' '
+32	immediate-operands	0030	66 / 0F3A0A / CAFF / roundss	660F3A0ACAFF	660F3A0ACAFF	roundss      xmm1,xmm2,-1 ;' '
+64	immediate-operands	0030	66 / 0F3A0A / CAFF / roundss	660F3A0ACAFF	660F3A0ACAFF	roundss      xmm1,xmm2,-1 ;' '
+16	immediate-operands	0040	66 / 0F3A0A / 4CB3E081 / roundss	660F3A0A4CB3E081	660F3A0A4CB3E0	roundss      xmm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	0040	66 / 0F3A0A / 4CB3E081 / roundss	660F3A0A4CB3E081	660F3A0A4CB3E081	roundss      xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	0040	66 / 0F3A0A / 4CB3E081 / roundss	660F3A0A4CB3E081	660F3A0A4CB3E081	roundss      xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	0050	66 / 0F3A0A / 0D0400000081 / roundss	660F3A0A0D0400000081	660F3A0A0D04	roundss      xmm1,[di],4
+32	immediate-operands	0050	66 / 0F3A0A / 0D0400000081 / roundss	660F3A0A0D0400000081	660F3A0A0D0400000081	roundss      xmm1,[4],081 ;'ü'
+64	immediate-operands	0050	66 / 0F3A0A / 0D0400000081 / roundss	660F3A0A0D0400000081	660F3A0A0D0400000081	roundss      xmm1,[00000005E],081 ;'ü'
+16	immediate-operands	0060	6667 / 0F3A0A / 0D0400000081 / roundss	66670F3A0A0D0400000081	66670F3A0A0D0400000081	roundss      xmm1,[4],081 ;'ü'
+32	immediate-operands	0060	6667 / 0F3A0A / 0D0400000081 / roundss	66670F3A0A0D0400000081	66670F3A0A0D04	roundss      xmm1,[di],4
+64	immediate-operands	0060	6667 / 0F3A0A / 0D0400000081 / roundss	66670F3A0A0D0400000081	66670F3A0A0D0400000081	roundss      xmm1,[00000006F],081 ;'ü'
+16	immediate-operands	0070	6645 / 0F3A0A / CA81 / roundss	66450F3A0ACA81	6645	inc          ebp
+32	immediate-operands	0070	6645 / 0F3A0A / CA81 / roundss	66450F3A0ACA81	6645	inc          bp
+64	immediate-operands	0070	6645 / 0F3A0A / CA81 / roundss	66450F3A0ACA81	66450F3A0ACA81	roundss      xmm9,xmm10,081 ;'ü'
+16	immediate-operands	0080	664D / 0F3A0A / CA81 / roundss	664D0F3A0ACA81	664D	dec          ebp
+32	immediate-operands	0080	664D / 0F3A0A / CA81 / roundss	664D0F3A0ACA81	664D	dec          bp
+64	immediate-operands	0080	664D / 0F3A0A / CA81 / roundss	664D0F3A0ACA81	664D0F3A0ACA81	roundss      xmm9,xmm10,081 ;'ü'
+16	immediate-prefix	0090	plain / 0F3A0B / CA81 / roundsd	0F3A0BCA81	0F3A0B	#UD
+32	immediate-prefix	0090	plain / 0F3A0B / CA81 / roundsd	0F3A0BCA81	0F3A0B	#UD
+64	immediate-prefix	0090	plain / 0F3A0B / CA81 / roundsd	0F3A0BCA81	0F3A0B	#UD
+16	immediate-prefix	00A0	66 / 0F3A0B / CA81 / roundsd	660F3A0BCA81	660F3A0BCA81	roundsd      xmm1,xmm2,081 ;'ü'
+32	immediate-prefix	00A0	66 / 0F3A0B / CA81 / roundsd	660F3A0BCA81	660F3A0BCA81	roundsd      xmm1,xmm2,081 ;'ü'
+64	immediate-prefix	00A0	66 / 0F3A0B / CA81 / roundsd	660F3A0BCA81	660F3A0BCA81	roundsd      xmm1,xmm2,081 ;'ü'
+16	immediate-prefix	00B0	F2 / 0F3A0B / CA81 / roundsd	F20F3A0BCA81	F20F3A0B	#UD
+32	immediate-prefix	00B0	F2 / 0F3A0B / CA81 / roundsd	F20F3A0BCA81	F20F3A0B	#UD
+64	immediate-prefix	00B0	F2 / 0F3A0B / CA81 / roundsd	F20F3A0BCA81	F20F3A0B	#UD
+16	immediate-prefix	0000	F3 / 0F3A0B / CA81 / roundsd	F30F3A0BCA81	F30F3A0B	#UD
+32	immediate-prefix	0000	F3 / 0F3A0B / CA81 / roundsd	F30F3A0BCA81	F30F3A0B	#UD
+64	immediate-prefix	0000	F3 / 0F3A0B / CA81 / roundsd	F30F3A0BCA81	F30F3A0B	#UD
+16	immediate-prefix	0010	F0 / 0F3A0B / CA81 / roundsd	F00F3A0BCA81	F00F3A0B	#UD(lock)
+32	immediate-prefix	0010	F0 / 0F3A0B / CA81 / roundsd	F00F3A0BCA81	F00F3A0B	#UD(lock)
+64	immediate-prefix	0010	F0 / 0F3A0B / CA81 / roundsd	F00F3A0BCA81	F00F3A0B	#UD(lock)
+16	immediate-prefix	0020	66F2 / 0F3A0B / CA81 / roundsd	66F20F3A0BCA81	66F20F3A0B	#UD
+32	immediate-prefix	0020	66F2 / 0F3A0B / CA81 / roundsd	66F20F3A0BCA81	66F20F3A0B	#UD
+64	immediate-prefix	0020	66F2 / 0F3A0B / CA81 / roundsd	66F20F3A0BCA81	66F20F3A0B	#UD
+16	immediate-prefix	0030	F266 / 0F3A0B / CA81 / roundsd	F2660F3A0BCA81	F2660F3A0B	#UD
+32	immediate-prefix	0030	F266 / 0F3A0B / CA81 / roundsd	F2660F3A0BCA81	F2660F3A0B	#UD
+64	immediate-prefix	0030	F266 / 0F3A0B / CA81 / roundsd	F2660F3A0BCA81	F2660F3A0B	#UD
+16	immediate-prefix	0040	F066 / 0F3A0B / CA81 / roundsd	F0660F3A0BCA81	F0660F3A0B	#UD(lock)
+32	immediate-prefix	0040	F066 / 0F3A0B / CA81 / roundsd	F0660F3A0BCA81	F0660F3A0B	#UD(lock)
+64	immediate-prefix	0040	F066 / 0F3A0B / CA81 / roundsd	F0660F3A0BCA81	F0660F3A0B	#UD(lock)
+16	immediate-prefix	0050	66F0 / 0F3A0B / CA81 / roundsd	66F00F3A0BCA81	66F00F3A0B	#UD(lock)
+32	immediate-prefix	0050	66F0 / 0F3A0B / CA81 / roundsd	66F00F3A0BCA81	66F00F3A0B	#UD(lock)
+64	immediate-prefix	0050	66F0 / 0F3A0B / CA81 / roundsd	66F00F3A0BCA81	66F00F3A0B	#UD(lock)
+16	immediate-operands	0060	66 / 0F3A0B / CA00 / roundsd	660F3A0BCA00	660F3A0BCA00	roundsd      xmm1,xmm2,0
+32	immediate-operands	0060	66 / 0F3A0B / CA00 / roundsd	660F3A0BCA00	660F3A0BCA00	roundsd      xmm1,xmm2,0
+64	immediate-operands	0060	66 / 0F3A0B / CA00 / roundsd	660F3A0BCA00	660F3A0BCA00	roundsd      xmm1,xmm2,0
+16	immediate-operands	0070	66 / 0F3A0B / CA0A / roundsd	660F3A0BCA0A	660F3A0BCA0A	roundsd      xmm1,xmm2,00A
+32	immediate-operands	0070	66 / 0F3A0B / CA0A / roundsd	660F3A0BCA0A	660F3A0BCA0A	roundsd      xmm1,xmm2,00A
+64	immediate-operands	0070	66 / 0F3A0B / CA0A / roundsd	660F3A0BCA0A	660F3A0BCA0A	roundsd      xmm1,xmm2,00A
+16	immediate-operands	0080	66 / 0F3A0B / CA20 / roundsd	660F3A0BCA20	660F3A0BCA20	roundsd      xmm1,xmm2,020 ;' '
+32	immediate-operands	0080	66 / 0F3A0B / CA20 / roundsd	660F3A0BCA20	660F3A0BCA20	roundsd      xmm1,xmm2,020 ;' '
+64	immediate-operands	0080	66 / 0F3A0B / CA20 / roundsd	660F3A0BCA20	660F3A0BCA20	roundsd      xmm1,xmm2,020 ;' '
+16	immediate-operands	0090	66 / 0F3A0B / CA80 / roundsd	660F3A0BCA80	660F3A0BCA80	roundsd      xmm1,xmm2,080 ;'Ç'
+32	immediate-operands	0090	66 / 0F3A0B / CA80 / roundsd	660F3A0BCA80	660F3A0BCA80	roundsd      xmm1,xmm2,080 ;'Ç'
+64	immediate-operands	0090	66 / 0F3A0B / CA80 / roundsd	660F3A0BCA80	660F3A0BCA80	roundsd      xmm1,xmm2,080 ;'Ç'
+16	immediate-operands	00A0	66 / 0F3A0B / CAFF / roundsd	660F3A0BCAFF	660F3A0BCAFF	roundsd      xmm1,xmm2,-1 ;' '
+32	immediate-operands	00A0	66 / 0F3A0B / CAFF / roundsd	660F3A0BCAFF	660F3A0BCAFF	roundsd      xmm1,xmm2,-1 ;' '
+64	immediate-operands	00A0	66 / 0F3A0B / CAFF / roundsd	660F3A0BCAFF	660F3A0BCAFF	roundsd      xmm1,xmm2,-1 ;' '
+16	immediate-operands	00B0	66 / 0F3A0B / 4CB3E081 / roundsd	660F3A0B4CB3E081	660F3A0B4CB3E0	roundsd      xmm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	00B0	66 / 0F3A0B / 4CB3E081 / roundsd	660F3A0B4CB3E081	660F3A0B4CB3E081	roundsd      xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	00B0	66 / 0F3A0B / 4CB3E081 / roundsd	660F3A0B4CB3E081	660F3A0B4CB3E081	roundsd      xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	0000	66 / 0F3A0B / 0D0400000081 / roundsd	660F3A0B0D0400000081	660F3A0B0D04	roundsd      xmm1,[di],4
+32	immediate-operands	0000	66 / 0F3A0B / 0D0400000081 / roundsd	660F3A0B0D0400000081	660F3A0B0D0400000081	roundsd      xmm1,[4],081 ;'ü'
+64	immediate-operands	0000	66 / 0F3A0B / 0D0400000081 / roundsd	660F3A0B0D0400000081	660F3A0B0D0400000081	roundsd      xmm1,[00000000E],081 ;'ü'
+16	immediate-operands	0010	6667 / 0F3A0B / 0D0400000081 / roundsd	66670F3A0B0D0400000081	66670F3A0B0D0400000081	roundsd      xmm1,[4],081 ;'ü'
+32	immediate-operands	0010	6667 / 0F3A0B / 0D0400000081 / roundsd	66670F3A0B0D0400000081	66670F3A0B0D04	roundsd      xmm1,[di],4
+64	immediate-operands	0010	6667 / 0F3A0B / 0D0400000081 / roundsd	66670F3A0B0D0400000081	66670F3A0B0D0400000081	roundsd      xmm1,[00000001F],081 ;'ü'
+16	immediate-operands	0020	6645 / 0F3A0B / CA81 / roundsd	66450F3A0BCA81	6645	inc          ebp
+32	immediate-operands	0020	6645 / 0F3A0B / CA81 / roundsd	66450F3A0BCA81	6645	inc          bp
+64	immediate-operands	0020	6645 / 0F3A0B / CA81 / roundsd	66450F3A0BCA81	66450F3A0BCA81	roundsd      xmm9,xmm10,081 ;'ü'
+16	immediate-operands	0030	664D / 0F3A0B / CA81 / roundsd	664D0F3A0BCA81	664D	dec          ebp
+32	immediate-operands	0030	664D / 0F3A0B / CA81 / roundsd	664D0F3A0BCA81	664D	dec          bp
+64	immediate-operands	0030	664D / 0F3A0B / CA81 / roundsd	664D0F3A0BCA81	664D0F3A0BCA81	roundsd      xmm9,xmm10,081 ;'ü'
+16	immediate-prefix	0040	plain / 0F3A0F / CA81 / palignr	0F3A0FCA81	0F3A0FCA81	palignr      mm1,mm2,081 ;'ü'
+32	immediate-prefix	0040	plain / 0F3A0F / CA81 / palignr	0F3A0FCA81	0F3A0FCA81	palignr      mm1,mm2,081 ;'ü'
+64	immediate-prefix	0040	plain / 0F3A0F / CA81 / palignr	0F3A0FCA81	0F3A0FCA81	palignr      mm1,mm2,081 ;'ü'
+16	immediate-prefix	0050	66 / 0F3A0F / CA81 / palignr	660F3A0FCA81	660F3A0FCA81	palignr      xmm1,xmm2,081 ;'ü'
+32	immediate-prefix	0050	66 / 0F3A0F / CA81 / palignr	660F3A0FCA81	660F3A0FCA81	palignr      xmm1,xmm2,081 ;'ü'
+64	immediate-prefix	0050	66 / 0F3A0F / CA81 / palignr	660F3A0FCA81	660F3A0FCA81	palignr      xmm1,xmm2,081 ;'ü'
+16	immediate-prefix	0060	F2 / 0F3A0F / CA81 / palignr	F20F3A0FCA81	F20F3A0F	#UD
+32	immediate-prefix	0060	F2 / 0F3A0F / CA81 / palignr	F20F3A0FCA81	F20F3A0F	#UD
+64	immediate-prefix	0060	F2 / 0F3A0F / CA81 / palignr	F20F3A0FCA81	F20F3A0F	#UD
+16	immediate-prefix	0070	F3 / 0F3A0F / CA81 / palignr	F30F3A0FCA81	F30F3A0F	#UD
+32	immediate-prefix	0070	F3 / 0F3A0F / CA81 / palignr	F30F3A0FCA81	F30F3A0F	#UD
+64	immediate-prefix	0070	F3 / 0F3A0F / CA81 / palignr	F30F3A0FCA81	F30F3A0F	#UD
+16	immediate-prefix	0080	F0 / 0F3A0F / CA81 / palignr	F00F3A0FCA81	F00F3A0F	#UD(lock)
+32	immediate-prefix	0080	F0 / 0F3A0F / CA81 / palignr	F00F3A0FCA81	F00F3A0F	#UD(lock)
+64	immediate-prefix	0080	F0 / 0F3A0F / CA81 / palignr	F00F3A0FCA81	F00F3A0F	#UD(lock)
+16	immediate-prefix	0090	66F2 / 0F3A0F / CA81 / palignr	66F20F3A0FCA81	66F20F3A0F	#UD
+32	immediate-prefix	0090	66F2 / 0F3A0F / CA81 / palignr	66F20F3A0FCA81	66F20F3A0F	#UD
+64	immediate-prefix	0090	66F2 / 0F3A0F / CA81 / palignr	66F20F3A0FCA81	66F20F3A0F	#UD
+16	immediate-prefix	00A0	F266 / 0F3A0F / CA81 / palignr	F2660F3A0FCA81	F2660F3A0F	#UD
+32	immediate-prefix	00A0	F266 / 0F3A0F / CA81 / palignr	F2660F3A0FCA81	F2660F3A0F	#UD
+64	immediate-prefix	00A0	F266 / 0F3A0F / CA81 / palignr	F2660F3A0FCA81	F2660F3A0F	#UD
+16	immediate-prefix	00B0	F066 / 0F3A0F / CA81 / palignr	F0660F3A0FCA81	F0660F3A0F	#UD(lock)
+32	immediate-prefix	00B0	F066 / 0F3A0F / CA81 / palignr	F0660F3A0FCA81	F0660F3A0F	#UD(lock)
+64	immediate-prefix	00B0	F066 / 0F3A0F / CA81 / palignr	F0660F3A0FCA81	F0660F3A0F	#UD(lock)
+16	immediate-prefix	0000	66F0 / 0F3A0F / CA81 / palignr	66F00F3A0FCA81	66F00F3A0F	#UD(lock)
+32	immediate-prefix	0000	66F0 / 0F3A0F / CA81 / palignr	66F00F3A0FCA81	66F00F3A0F	#UD(lock)
+64	immediate-prefix	0000	66F0 / 0F3A0F / CA81 / palignr	66F00F3A0FCA81	66F00F3A0F	#UD(lock)
+16	immediate-operands	0010	66 / 0F3A0F / CA00 / palignr	660F3A0FCA00	660F3A0FCA00	palignr      xmm1,xmm2,0
+32	immediate-operands	0010	66 / 0F3A0F / CA00 / palignr	660F3A0FCA00	660F3A0FCA00	palignr      xmm1,xmm2,0
+64	immediate-operands	0010	66 / 0F3A0F / CA00 / palignr	660F3A0FCA00	660F3A0FCA00	palignr      xmm1,xmm2,0
+16	immediate-operands	0020	66 / 0F3A0F / CA0A / palignr	660F3A0FCA0A	660F3A0FCA0A	palignr      xmm1,xmm2,00A
+32	immediate-operands	0020	66 / 0F3A0F / CA0A / palignr	660F3A0FCA0A	660F3A0FCA0A	palignr      xmm1,xmm2,00A
+64	immediate-operands	0020	66 / 0F3A0F / CA0A / palignr	660F3A0FCA0A	660F3A0FCA0A	palignr      xmm1,xmm2,00A
+16	immediate-operands	0030	66 / 0F3A0F / CA20 / palignr	660F3A0FCA20	660F3A0FCA20	palignr      xmm1,xmm2,020 ;' '
+32	immediate-operands	0030	66 / 0F3A0F / CA20 / palignr	660F3A0FCA20	660F3A0FCA20	palignr      xmm1,xmm2,020 ;' '
+64	immediate-operands	0030	66 / 0F3A0F / CA20 / palignr	660F3A0FCA20	660F3A0FCA20	palignr      xmm1,xmm2,020 ;' '
+16	immediate-operands	0040	66 / 0F3A0F / CA80 / palignr	660F3A0FCA80	660F3A0FCA80	palignr      xmm1,xmm2,080 ;'Ç'
+32	immediate-operands	0040	66 / 0F3A0F / CA80 / palignr	660F3A0FCA80	660F3A0FCA80	palignr      xmm1,xmm2,080 ;'Ç'
+64	immediate-operands	0040	66 / 0F3A0F / CA80 / palignr	660F3A0FCA80	660F3A0FCA80	palignr      xmm1,xmm2,080 ;'Ç'
+16	immediate-operands	0050	66 / 0F3A0F / CAFF / palignr	660F3A0FCAFF	660F3A0FCAFF	palignr      xmm1,xmm2,-1 ;' '
+32	immediate-operands	0050	66 / 0F3A0F / CAFF / palignr	660F3A0FCAFF	660F3A0FCAFF	palignr      xmm1,xmm2,-1 ;' '
+64	immediate-operands	0050	66 / 0F3A0F / CAFF / palignr	660F3A0FCAFF	660F3A0FCAFF	palignr      xmm1,xmm2,-1 ;' '
+16	immediate-operands	0060	66 / 0F3A0F / 4CB3E081 / palignr	660F3A0F4CB3E081	660F3A0F4CB3E0	palignr      xmm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	0060	66 / 0F3A0F / 4CB3E081 / palignr	660F3A0F4CB3E081	660F3A0F4CB3E081	palignr      xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	0060	66 / 0F3A0F / 4CB3E081 / palignr	660F3A0F4CB3E081	660F3A0F4CB3E081	palignr      xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	0070	66 / 0F3A0F / 0D0400000081 / palignr	660F3A0F0D0400000081	660F3A0F0D04	palignr      xmm1,[di],4
+32	immediate-operands	0070	66 / 0F3A0F / 0D0400000081 / palignr	660F3A0F0D0400000081	660F3A0F0D0400000081	palignr      xmm1,[4],081 ;'ü'
+64	immediate-operands	0070	66 / 0F3A0F / 0D0400000081 / palignr	660F3A0F0D0400000081	660F3A0F0D0400000081	palignr      xmm1,[00000007E],081 ;'ü'
+16	immediate-operands	0080	6667 / 0F3A0F / 0D0400000081 / palignr	66670F3A0F0D0400000081	66670F3A0F0D0400000081	palignr      xmm1,[4],081 ;'ü'
+32	immediate-operands	0080	6667 / 0F3A0F / 0D0400000081 / palignr	66670F3A0F0D0400000081	66670F3A0F0D04	palignr      xmm1,[di],4
+64	immediate-operands	0080	6667 / 0F3A0F / 0D0400000081 / palignr	66670F3A0F0D0400000081	66670F3A0F0D0400000081	palignr      xmm1,[00000008F],081 ;'ü'
+16	immediate-operands	0090	6645 / 0F3A0F / CA81 / palignr	66450F3A0FCA81	6645	inc          ebp
+32	immediate-operands	0090	6645 / 0F3A0F / CA81 / palignr	66450F3A0FCA81	6645	inc          bp
+64	immediate-operands	0090	6645 / 0F3A0F / CA81 / palignr	66450F3A0FCA81	66450F3A0FCA81	palignr      xmm9,xmm10,081 ;'ü'
+16	immediate-operands	00A0	664D / 0F3A0F / CA81 / palignr	664D0F3A0FCA81	664D	dec          ebp
+32	immediate-operands	00A0	664D / 0F3A0F / CA81 / palignr	664D0F3A0FCA81	664D	dec          bp
+64	immediate-operands	00A0	664D / 0F3A0F / CA81 / palignr	664D0F3A0FCA81	664D0F3A0FCA81	palignr      xmm9,xmm10,081 ;'ü'
+16	immediate-prefix	00B0	plain / 0F3A40 / CA81 / dpps	0F3A40CA81	0F3A40	#UD
+32	immediate-prefix	00B0	plain / 0F3A40 / CA81 / dpps	0F3A40CA81	0F3A40	#UD
+64	immediate-prefix	00B0	plain / 0F3A40 / CA81 / dpps	0F3A40CA81	0F3A40	#UD
+16	immediate-prefix	0000	66 / 0F3A40 / CA81 / dpps	660F3A40CA81	660F3A40CA81	dpps         xmm1,xmm2,081 ;'ü'
+32	immediate-prefix	0000	66 / 0F3A40 / CA81 / dpps	660F3A40CA81	660F3A40CA81	dpps         xmm1,xmm2,081 ;'ü'
+64	immediate-prefix	0000	66 / 0F3A40 / CA81 / dpps	660F3A40CA81	660F3A40CA81	dpps         xmm1,xmm2,081 ;'ü'
+16	immediate-prefix	0010	F2 / 0F3A40 / CA81 / dpps	F20F3A40CA81	F20F3A40	#UD
+32	immediate-prefix	0010	F2 / 0F3A40 / CA81 / dpps	F20F3A40CA81	F20F3A40	#UD
+64	immediate-prefix	0010	F2 / 0F3A40 / CA81 / dpps	F20F3A40CA81	F20F3A40	#UD
+16	immediate-prefix	0020	F3 / 0F3A40 / CA81 / dpps	F30F3A40CA81	F30F3A40	#UD
+32	immediate-prefix	0020	F3 / 0F3A40 / CA81 / dpps	F30F3A40CA81	F30F3A40	#UD
+64	immediate-prefix	0020	F3 / 0F3A40 / CA81 / dpps	F30F3A40CA81	F30F3A40	#UD
+16	immediate-prefix	0030	F0 / 0F3A40 / CA81 / dpps	F00F3A40CA81	F00F3A40	#UD(lock)
+32	immediate-prefix	0030	F0 / 0F3A40 / CA81 / dpps	F00F3A40CA81	F00F3A40	#UD(lock)
+64	immediate-prefix	0030	F0 / 0F3A40 / CA81 / dpps	F00F3A40CA81	F00F3A40	#UD(lock)
+16	immediate-prefix	0040	66F2 / 0F3A40 / CA81 / dpps	66F20F3A40CA81	66F20F3A40	#UD
+32	immediate-prefix	0040	66F2 / 0F3A40 / CA81 / dpps	66F20F3A40CA81	66F20F3A40	#UD
+64	immediate-prefix	0040	66F2 / 0F3A40 / CA81 / dpps	66F20F3A40CA81	66F20F3A40	#UD
+16	immediate-prefix	0050	F266 / 0F3A40 / CA81 / dpps	F2660F3A40CA81	F2660F3A40	#UD
+32	immediate-prefix	0050	F266 / 0F3A40 / CA81 / dpps	F2660F3A40CA81	F2660F3A40	#UD
+64	immediate-prefix	0050	F266 / 0F3A40 / CA81 / dpps	F2660F3A40CA81	F2660F3A40	#UD
+16	immediate-prefix	0060	F066 / 0F3A40 / CA81 / dpps	F0660F3A40CA81	F0660F3A40	#UD(lock)
+32	immediate-prefix	0060	F066 / 0F3A40 / CA81 / dpps	F0660F3A40CA81	F0660F3A40	#UD(lock)
+64	immediate-prefix	0060	F066 / 0F3A40 / CA81 / dpps	F0660F3A40CA81	F0660F3A40	#UD(lock)
+16	immediate-prefix	0070	66F0 / 0F3A40 / CA81 / dpps	66F00F3A40CA81	66F00F3A40	#UD(lock)
+32	immediate-prefix	0070	66F0 / 0F3A40 / CA81 / dpps	66F00F3A40CA81	66F00F3A40	#UD(lock)
+64	immediate-prefix	0070	66F0 / 0F3A40 / CA81 / dpps	66F00F3A40CA81	66F00F3A40	#UD(lock)
+16	immediate-operands	0080	66 / 0F3A40 / CA00 / dpps	660F3A40CA00	660F3A40CA00	dpps         xmm1,xmm2,0
+32	immediate-operands	0080	66 / 0F3A40 / CA00 / dpps	660F3A40CA00	660F3A40CA00	dpps         xmm1,xmm2,0
+64	immediate-operands	0080	66 / 0F3A40 / CA00 / dpps	660F3A40CA00	660F3A40CA00	dpps         xmm1,xmm2,0
+16	immediate-operands	0090	66 / 0F3A40 / CA0A / dpps	660F3A40CA0A	660F3A40CA0A	dpps         xmm1,xmm2,00A
+32	immediate-operands	0090	66 / 0F3A40 / CA0A / dpps	660F3A40CA0A	660F3A40CA0A	dpps         xmm1,xmm2,00A
+64	immediate-operands	0090	66 / 0F3A40 / CA0A / dpps	660F3A40CA0A	660F3A40CA0A	dpps         xmm1,xmm2,00A
+16	immediate-operands	00A0	66 / 0F3A40 / CA20 / dpps	660F3A40CA20	660F3A40CA20	dpps         xmm1,xmm2,020 ;' '
+32	immediate-operands	00A0	66 / 0F3A40 / CA20 / dpps	660F3A40CA20	660F3A40CA20	dpps         xmm1,xmm2,020 ;' '
+64	immediate-operands	00A0	66 / 0F3A40 / CA20 / dpps	660F3A40CA20	660F3A40CA20	dpps         xmm1,xmm2,020 ;' '
+16	immediate-operands	00B0	66 / 0F3A40 / CA80 / dpps	660F3A40CA80	660F3A40CA80	dpps         xmm1,xmm2,080 ;'Ç'
+32	immediate-operands	00B0	66 / 0F3A40 / CA80 / dpps	660F3A40CA80	660F3A40CA80	dpps         xmm1,xmm2,080 ;'Ç'
+64	immediate-operands	00B0	66 / 0F3A40 / CA80 / dpps	660F3A40CA80	660F3A40CA80	dpps         xmm1,xmm2,080 ;'Ç'
+16	immediate-operands	0000	66 / 0F3A40 / CAFF / dpps	660F3A40CAFF	660F3A40CAFF	dpps         xmm1,xmm2,-1 ;' '
+32	immediate-operands	0000	66 / 0F3A40 / CAFF / dpps	660F3A40CAFF	660F3A40CAFF	dpps         xmm1,xmm2,-1 ;' '
+64	immediate-operands	0000	66 / 0F3A40 / CAFF / dpps	660F3A40CAFF	660F3A40CAFF	dpps         xmm1,xmm2,-1 ;' '
+16	immediate-operands	0010	66 / 0F3A40 / 4CB3E081 / dpps	660F3A404CB3E081	660F3A404CB3E0	dpps         xmm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	0010	66 / 0F3A40 / 4CB3E081 / dpps	660F3A404CB3E081	660F3A404CB3E081	dpps         xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	0010	66 / 0F3A40 / 4CB3E081 / dpps	660F3A404CB3E081	660F3A404CB3E081	dpps         xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	0020	66 / 0F3A40 / 0D0400000081 / dpps	660F3A400D0400000081	660F3A400D04	dpps         xmm1,[di],4
+32	immediate-operands	0020	66 / 0F3A40 / 0D0400000081 / dpps	660F3A400D0400000081	660F3A400D0400000081	dpps         xmm1,[4],081 ;'ü'
+64	immediate-operands	0020	66 / 0F3A40 / 0D0400000081 / dpps	660F3A400D0400000081	660F3A400D0400000081	dpps         xmm1,[00000002E],081 ;'ü'
+16	immediate-operands	0030	6667 / 0F3A40 / 0D0400000081 / dpps	66670F3A400D0400000081	66670F3A400D0400000081	dpps         xmm1,[4],081 ;'ü'
+32	immediate-operands	0030	6667 / 0F3A40 / 0D0400000081 / dpps	66670F3A400D0400000081	66670F3A400D04	dpps         xmm1,[di],4
+64	immediate-operands	0030	6667 / 0F3A40 / 0D0400000081 / dpps	66670F3A400D0400000081	66670F3A400D0400000081	dpps         xmm1,[00000003F],081 ;'ü'
+16	immediate-operands	0040	6645 / 0F3A40 / CA81 / dpps	66450F3A40CA81	6645	inc          ebp
+32	immediate-operands	0040	6645 / 0F3A40 / CA81 / dpps	66450F3A40CA81	6645	inc          bp
+64	immediate-operands	0040	6645 / 0F3A40 / CA81 / dpps	66450F3A40CA81	66450F3A40CA81	dpps         xmm9,xmm10,081 ;'ü'
+16	immediate-operands	0050	664D / 0F3A40 / CA81 / dpps	664D0F3A40CA81	664D	dec          ebp
+32	immediate-operands	0050	664D / 0F3A40 / CA81 / dpps	664D0F3A40CA81	664D	dec          bp
+64	immediate-operands	0050	664D / 0F3A40 / CA81 / dpps	664D0F3A40CA81	664D0F3A40CA81	dpps         xmm9,xmm10,081 ;'ü'
+16	immediate-prefix	0060	plain / 0F3A41 / CA81 / dppd	0F3A41CA81	0F3A41	#UD
+32	immediate-prefix	0060	plain / 0F3A41 / CA81 / dppd	0F3A41CA81	0F3A41	#UD
+64	immediate-prefix	0060	plain / 0F3A41 / CA81 / dppd	0F3A41CA81	0F3A41	#UD
+16	immediate-prefix	0070	66 / 0F3A41 / CA81 / dppd	660F3A41CA81	660F3A41CA81	dppd         xmm1,xmm2,081 ;'ü'
+32	immediate-prefix	0070	66 / 0F3A41 / CA81 / dppd	660F3A41CA81	660F3A41CA81	dppd         xmm1,xmm2,081 ;'ü'
+64	immediate-prefix	0070	66 / 0F3A41 / CA81 / dppd	660F3A41CA81	660F3A41CA81	dppd         xmm1,xmm2,081 ;'ü'
+16	immediate-prefix	0080	F2 / 0F3A41 / CA81 / dppd	F20F3A41CA81	F20F3A41	#UD
+32	immediate-prefix	0080	F2 / 0F3A41 / CA81 / dppd	F20F3A41CA81	F20F3A41	#UD
+64	immediate-prefix	0080	F2 / 0F3A41 / CA81 / dppd	F20F3A41CA81	F20F3A41	#UD
+16	immediate-prefix	0090	F3 / 0F3A41 / CA81 / dppd	F30F3A41CA81	F30F3A41	#UD
+32	immediate-prefix	0090	F3 / 0F3A41 / CA81 / dppd	F30F3A41CA81	F30F3A41	#UD
+64	immediate-prefix	0090	F3 / 0F3A41 / CA81 / dppd	F30F3A41CA81	F30F3A41	#UD
+16	immediate-prefix	00A0	F0 / 0F3A41 / CA81 / dppd	F00F3A41CA81	F00F3A41	#UD(lock)
+32	immediate-prefix	00A0	F0 / 0F3A41 / CA81 / dppd	F00F3A41CA81	F00F3A41	#UD(lock)
+64	immediate-prefix	00A0	F0 / 0F3A41 / CA81 / dppd	F00F3A41CA81	F00F3A41	#UD(lock)
+16	immediate-prefix	00B0	66F2 / 0F3A41 / CA81 / dppd	66F20F3A41CA81	66F20F3A41	#UD
+32	immediate-prefix	00B0	66F2 / 0F3A41 / CA81 / dppd	66F20F3A41CA81	66F20F3A41	#UD
+64	immediate-prefix	00B0	66F2 / 0F3A41 / CA81 / dppd	66F20F3A41CA81	66F20F3A41	#UD
+16	immediate-prefix	0000	F266 / 0F3A41 / CA81 / dppd	F2660F3A41CA81	F2660F3A41	#UD
+32	immediate-prefix	0000	F266 / 0F3A41 / CA81 / dppd	F2660F3A41CA81	F2660F3A41	#UD
+64	immediate-prefix	0000	F266 / 0F3A41 / CA81 / dppd	F2660F3A41CA81	F2660F3A41	#UD
+16	immediate-prefix	0010	F066 / 0F3A41 / CA81 / dppd	F0660F3A41CA81	F0660F3A41	#UD(lock)
+32	immediate-prefix	0010	F066 / 0F3A41 / CA81 / dppd	F0660F3A41CA81	F0660F3A41	#UD(lock)
+64	immediate-prefix	0010	F066 / 0F3A41 / CA81 / dppd	F0660F3A41CA81	F0660F3A41	#UD(lock)
+16	immediate-prefix	0020	66F0 / 0F3A41 / CA81 / dppd	66F00F3A41CA81	66F00F3A41	#UD(lock)
+32	immediate-prefix	0020	66F0 / 0F3A41 / CA81 / dppd	66F00F3A41CA81	66F00F3A41	#UD(lock)
+64	immediate-prefix	0020	66F0 / 0F3A41 / CA81 / dppd	66F00F3A41CA81	66F00F3A41	#UD(lock)
+16	immediate-operands	0030	66 / 0F3A41 / CA00 / dppd	660F3A41CA00	660F3A41CA00	dppd         xmm1,xmm2,0
+32	immediate-operands	0030	66 / 0F3A41 / CA00 / dppd	660F3A41CA00	660F3A41CA00	dppd         xmm1,xmm2,0
+64	immediate-operands	0030	66 / 0F3A41 / CA00 / dppd	660F3A41CA00	660F3A41CA00	dppd         xmm1,xmm2,0
+16	immediate-operands	0040	66 / 0F3A41 / CA0A / dppd	660F3A41CA0A	660F3A41CA0A	dppd         xmm1,xmm2,00A
+32	immediate-operands	0040	66 / 0F3A41 / CA0A / dppd	660F3A41CA0A	660F3A41CA0A	dppd         xmm1,xmm2,00A
+64	immediate-operands	0040	66 / 0F3A41 / CA0A / dppd	660F3A41CA0A	660F3A41CA0A	dppd         xmm1,xmm2,00A
+16	immediate-operands	0050	66 / 0F3A41 / CA20 / dppd	660F3A41CA20	660F3A41CA20	dppd         xmm1,xmm2,020 ;' '
+32	immediate-operands	0050	66 / 0F3A41 / CA20 / dppd	660F3A41CA20	660F3A41CA20	dppd         xmm1,xmm2,020 ;' '
+64	immediate-operands	0050	66 / 0F3A41 / CA20 / dppd	660F3A41CA20	660F3A41CA20	dppd         xmm1,xmm2,020 ;' '
+16	immediate-operands	0060	66 / 0F3A41 / CA80 / dppd	660F3A41CA80	660F3A41CA80	dppd         xmm1,xmm2,080 ;'Ç'
+32	immediate-operands	0060	66 / 0F3A41 / CA80 / dppd	660F3A41CA80	660F3A41CA80	dppd         xmm1,xmm2,080 ;'Ç'
+64	immediate-operands	0060	66 / 0F3A41 / CA80 / dppd	660F3A41CA80	660F3A41CA80	dppd         xmm1,xmm2,080 ;'Ç'
+16	immediate-operands	0070	66 / 0F3A41 / CAFF / dppd	660F3A41CAFF	660F3A41CAFF	dppd         xmm1,xmm2,-1 ;' '
+32	immediate-operands	0070	66 / 0F3A41 / CAFF / dppd	660F3A41CAFF	660F3A41CAFF	dppd         xmm1,xmm2,-1 ;' '
+64	immediate-operands	0070	66 / 0F3A41 / CAFF / dppd	660F3A41CAFF	660F3A41CAFF	dppd         xmm1,xmm2,-1 ;' '
+16	immediate-operands	0080	66 / 0F3A41 / 4CB3E081 / dppd	660F3A414CB3E081	660F3A414CB3E0	dppd         xmm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	0080	66 / 0F3A41 / 4CB3E081 / dppd	660F3A414CB3E081	660F3A414CB3E081	dppd         xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	0080	66 / 0F3A41 / 4CB3E081 / dppd	660F3A414CB3E081	660F3A414CB3E081	dppd         xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	0090	66 / 0F3A41 / 0D0400000081 / dppd	660F3A410D0400000081	660F3A410D04	dppd         xmm1,[di],4
+32	immediate-operands	0090	66 / 0F3A41 / 0D0400000081 / dppd	660F3A410D0400000081	660F3A410D0400000081	dppd         xmm1,[4],081 ;'ü'
+64	immediate-operands	0090	66 / 0F3A41 / 0D0400000081 / dppd	660F3A410D0400000081	660F3A410D0400000081	dppd         xmm1,[00000009E],081 ;'ü'
+16	immediate-operands	00A0	6667 / 0F3A41 / 0D0400000081 / dppd	66670F3A410D0400000081	66670F3A410D0400000081	dppd         xmm1,[4],081 ;'ü'
+32	immediate-operands	00A0	6667 / 0F3A41 / 0D0400000081 / dppd	66670F3A410D0400000081	66670F3A410D04	dppd         xmm1,[di],4
+64	immediate-operands	00A0	6667 / 0F3A41 / 0D0400000081 / dppd	66670F3A410D0400000081	66670F3A410D0400000081	dppd         xmm1,[0000000AF],081 ;'ü'
+16	immediate-operands	00B0	6645 / 0F3A41 / CA81 / dppd	66450F3A41CA81	6645	inc          ebp
+32	immediate-operands	00B0	6645 / 0F3A41 / CA81 / dppd	66450F3A41CA81	6645	inc          bp
+64	immediate-operands	00B0	6645 / 0F3A41 / CA81 / dppd	66450F3A41CA81	66450F3A41CA81	dppd         xmm9,xmm10,081 ;'ü'
+16	immediate-operands	0000	664D / 0F3A41 / CA81 / dppd	664D0F3A41CA81	664D	dec          ebp
+32	immediate-operands	0000	664D / 0F3A41 / CA81 / dppd	664D0F3A41CA81	664D	dec          bp
+64	immediate-operands	0000	664D / 0F3A41 / CA81 / dppd	664D0F3A41CA81	664D0F3A41CA81	dppd         xmm9,xmm10,081 ;'ü'
+16	immediate-prefix	0010	plain / 0F3A42 / CA81 / mpsadbw	0F3A42CA81	0F3A42	#UD
+32	immediate-prefix	0010	plain / 0F3A42 / CA81 / mpsadbw	0F3A42CA81	0F3A42	#UD
+64	immediate-prefix	0010	plain / 0F3A42 / CA81 / mpsadbw	0F3A42CA81	0F3A42	#UD
+16	immediate-prefix	0020	66 / 0F3A42 / CA81 / mpsadbw	660F3A42CA81	660F3A42CA81	mpsadbw      xmm1,xmm2,081 ;'ü'
+32	immediate-prefix	0020	66 / 0F3A42 / CA81 / mpsadbw	660F3A42CA81	660F3A42CA81	mpsadbw      xmm1,xmm2,081 ;'ü'
+64	immediate-prefix	0020	66 / 0F3A42 / CA81 / mpsadbw	660F3A42CA81	660F3A42CA81	mpsadbw      xmm1,xmm2,081 ;'ü'
+16	immediate-prefix	0030	F2 / 0F3A42 / CA81 / mpsadbw	F20F3A42CA81	F20F3A42	#UD
+32	immediate-prefix	0030	F2 / 0F3A42 / CA81 / mpsadbw	F20F3A42CA81	F20F3A42	#UD
+64	immediate-prefix	0030	F2 / 0F3A42 / CA81 / mpsadbw	F20F3A42CA81	F20F3A42	#UD
+16	immediate-prefix	0040	F3 / 0F3A42 / CA81 / mpsadbw	F30F3A42CA81	F30F3A42	#UD
+32	immediate-prefix	0040	F3 / 0F3A42 / CA81 / mpsadbw	F30F3A42CA81	F30F3A42	#UD
+64	immediate-prefix	0040	F3 / 0F3A42 / CA81 / mpsadbw	F30F3A42CA81	F30F3A42	#UD
+16	immediate-prefix	0050	F0 / 0F3A42 / CA81 / mpsadbw	F00F3A42CA81	F00F3A42	#UD(lock)
+32	immediate-prefix	0050	F0 / 0F3A42 / CA81 / mpsadbw	F00F3A42CA81	F00F3A42	#UD(lock)
+64	immediate-prefix	0050	F0 / 0F3A42 / CA81 / mpsadbw	F00F3A42CA81	F00F3A42	#UD(lock)
+16	immediate-prefix	0060	66F2 / 0F3A42 / CA81 / mpsadbw	66F20F3A42CA81	66F20F3A42	#UD
+32	immediate-prefix	0060	66F2 / 0F3A42 / CA81 / mpsadbw	66F20F3A42CA81	66F20F3A42	#UD
+64	immediate-prefix	0060	66F2 / 0F3A42 / CA81 / mpsadbw	66F20F3A42CA81	66F20F3A42	#UD
+16	immediate-prefix	0070	F266 / 0F3A42 / CA81 / mpsadbw	F2660F3A42CA81	F2660F3A42	#UD
+32	immediate-prefix	0070	F266 / 0F3A42 / CA81 / mpsadbw	F2660F3A42CA81	F2660F3A42	#UD
+64	immediate-prefix	0070	F266 / 0F3A42 / CA81 / mpsadbw	F2660F3A42CA81	F2660F3A42	#UD
+16	immediate-prefix	0080	F066 / 0F3A42 / CA81 / mpsadbw	F0660F3A42CA81	F0660F3A42	#UD(lock)
+32	immediate-prefix	0080	F066 / 0F3A42 / CA81 / mpsadbw	F0660F3A42CA81	F0660F3A42	#UD(lock)
+64	immediate-prefix	0080	F066 / 0F3A42 / CA81 / mpsadbw	F0660F3A42CA81	F0660F3A42	#UD(lock)
+16	immediate-prefix	0090	66F0 / 0F3A42 / CA81 / mpsadbw	66F00F3A42CA81	66F00F3A42	#UD(lock)
+32	immediate-prefix	0090	66F0 / 0F3A42 / CA81 / mpsadbw	66F00F3A42CA81	66F00F3A42	#UD(lock)
+64	immediate-prefix	0090	66F0 / 0F3A42 / CA81 / mpsadbw	66F00F3A42CA81	66F00F3A42	#UD(lock)
+16	immediate-operands	00A0	66 / 0F3A42 / CA00 / mpsadbw	660F3A42CA00	660F3A42CA00	mpsadbw      xmm1,xmm2,0
+32	immediate-operands	00A0	66 / 0F3A42 / CA00 / mpsadbw	660F3A42CA00	660F3A42CA00	mpsadbw      xmm1,xmm2,0
+64	immediate-operands	00A0	66 / 0F3A42 / CA00 / mpsadbw	660F3A42CA00	660F3A42CA00	mpsadbw      xmm1,xmm2,0
+16	immediate-operands	00B0	66 / 0F3A42 / CA0A / mpsadbw	660F3A42CA0A	660F3A42CA0A	mpsadbw      xmm1,xmm2,00A
+32	immediate-operands	00B0	66 / 0F3A42 / CA0A / mpsadbw	660F3A42CA0A	660F3A42CA0A	mpsadbw      xmm1,xmm2,00A
+64	immediate-operands	00B0	66 / 0F3A42 / CA0A / mpsadbw	660F3A42CA0A	660F3A42CA0A	mpsadbw      xmm1,xmm2,00A
+16	immediate-operands	0000	66 / 0F3A42 / CA20 / mpsadbw	660F3A42CA20	660F3A42CA20	mpsadbw      xmm1,xmm2,020 ;' '
+32	immediate-operands	0000	66 / 0F3A42 / CA20 / mpsadbw	660F3A42CA20	660F3A42CA20	mpsadbw      xmm1,xmm2,020 ;' '
+64	immediate-operands	0000	66 / 0F3A42 / CA20 / mpsadbw	660F3A42CA20	660F3A42CA20	mpsadbw      xmm1,xmm2,020 ;' '
+16	immediate-operands	0010	66 / 0F3A42 / CA80 / mpsadbw	660F3A42CA80	660F3A42CA80	mpsadbw      xmm1,xmm2,080 ;'Ç'
+32	immediate-operands	0010	66 / 0F3A42 / CA80 / mpsadbw	660F3A42CA80	660F3A42CA80	mpsadbw      xmm1,xmm2,080 ;'Ç'
+64	immediate-operands	0010	66 / 0F3A42 / CA80 / mpsadbw	660F3A42CA80	660F3A42CA80	mpsadbw      xmm1,xmm2,080 ;'Ç'
+16	immediate-operands	0020	66 / 0F3A42 / CAFF / mpsadbw	660F3A42CAFF	660F3A42CAFF	mpsadbw      xmm1,xmm2,-1 ;' '
+32	immediate-operands	0020	66 / 0F3A42 / CAFF / mpsadbw	660F3A42CAFF	660F3A42CAFF	mpsadbw      xmm1,xmm2,-1 ;' '
+64	immediate-operands	0020	66 / 0F3A42 / CAFF / mpsadbw	660F3A42CAFF	660F3A42CAFF	mpsadbw      xmm1,xmm2,-1 ;' '
+16	immediate-operands	0030	66 / 0F3A42 / 4CB3E081 / mpsadbw	660F3A424CB3E081	660F3A424CB3E0	mpsadbw      xmm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	0030	66 / 0F3A42 / 4CB3E081 / mpsadbw	660F3A424CB3E081	660F3A424CB3E081	mpsadbw      xmm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	0030	66 / 0F3A42 / 4CB3E081 / mpsadbw	660F3A424CB3E081	660F3A424CB3E081	mpsadbw      xmm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	0040	66 / 0F3A42 / 0D0400000081 / mpsadbw	660F3A420D0400000081	660F3A420D04	mpsadbw      xmm1,[di],4
+32	immediate-operands	0040	66 / 0F3A42 / 0D0400000081 / mpsadbw	660F3A420D0400000081	660F3A420D0400000081	mpsadbw      xmm1,[4],081 ;'ü'
+64	immediate-operands	0040	66 / 0F3A42 / 0D0400000081 / mpsadbw	660F3A420D0400000081	660F3A420D0400000081	mpsadbw      xmm1,[00000004E],081 ;'ü'
+16	immediate-operands	0050	6667 / 0F3A42 / 0D0400000081 / mpsadbw	66670F3A420D0400000081	66670F3A420D0400000081	mpsadbw      xmm1,[4],081 ;'ü'
+32	immediate-operands	0050	6667 / 0F3A42 / 0D0400000081 / mpsadbw	66670F3A420D0400000081	66670F3A420D04	mpsadbw      xmm1,[di],4
+64	immediate-operands	0050	6667 / 0F3A42 / 0D0400000081 / mpsadbw	66670F3A420D0400000081	66670F3A420D0400000081	mpsadbw      xmm1,[00000005F],081 ;'ü'
+16	immediate-operands	0060	6645 / 0F3A42 / CA81 / mpsadbw	66450F3A42CA81	6645	inc          ebp
+32	immediate-operands	0060	6645 / 0F3A42 / CA81 / mpsadbw	66450F3A42CA81	6645	inc          bp
+64	immediate-operands	0060	6645 / 0F3A42 / CA81 / mpsadbw	66450F3A42CA81	66450F3A42CA81	mpsadbw      xmm9,xmm10,081 ;'ü'
+16	immediate-operands	0070	664D / 0F3A42 / CA81 / mpsadbw	664D0F3A42CA81	664D	dec          ebp
+32	immediate-operands	0070	664D / 0F3A42 / CA81 / mpsadbw	664D0F3A42CA81	664D	dec          bp
+64	immediate-operands	0070	664D / 0F3A42 / CA81 / mpsadbw	664D0F3A42CA81	664D0F3A42CA81	mpsadbw      xmm9,xmm10,081 ;'ü'
+16	immediate-operands	0080	plain / 0F3A0F / 4CB3E081 / palignr mmx	0F3A0F4CB3E081	0F3A0F4CB3E0	palignr      mm1,[si][-04D],0E0 ;'α'
+32	immediate-operands	0080	plain / 0F3A0F / 4CB3E081 / palignr mmx	0F3A0F4CB3E081	0F3A0F4CB3E081	palignr      mm1,[ebx][esi]*4[-020],081 ;'ü'
+64	immediate-operands	0080	plain / 0F3A0F / 4CB3E081 / palignr mmx	0F3A0F4CB3E081	0F3A0F4CB3E081	palignr      mm1,[rbx][rsi]*4[-020],081 ;'ü'
+16	immediate-operands	0090	plain / 0F3A0F / 0D0400000081 / palignr mmx	0F3A0F0D0400000081	0F3A0F0D04	palignr      mm1,[di],4
+32	immediate-operands	0090	plain / 0F3A0F / 0D0400000081 / palignr mmx	0F3A0F0D0400000081	0F3A0F0D0400000081	palignr      mm1,[4],081 ;'ü'
+64	immediate-operands	0090	plain / 0F3A0F / 0D0400000081 / palignr mmx	0F3A0F0D0400000081	0F3A0F0D0400000081	palignr      mm1,[00000009D],081 ;'ü'
+16	immediate-operands	00A0	plain / 0F3A0F / CA0A / palignr mmx	0F3A0FCA0A	0F3A0FCA0A	palignr      mm1,mm2,00A
+32	immediate-operands	00A0	plain / 0F3A0F / CA0A / palignr mmx	0F3A0FCA0A	0F3A0FCA0A	palignr      mm1,mm2,00A
+64	immediate-operands	00A0	plain / 0F3A0F / CA0A / palignr mmx	0F3A0FCA0A	0F3A0FCA0A	palignr      mm1,mm2,00A
+16	immediate-operands	00B0	plain / 0F3A0F / CAFF / palignr mmx	0F3A0FCAFF	0F3A0FCAFF	palignr      mm1,mm2,-1 ;' '
+32	immediate-operands	00B0	plain / 0F3A0F / CAFF / palignr mmx	0F3A0FCAFF	0F3A0FCAFF	palignr      mm1,mm2,-1 ;' '
+64	immediate-operands	00B0	plain / 0F3A0F / CAFF / palignr mmx	0F3A0FCAFF	0F3A0FCAFF	palignr      mm1,mm2,-1 ;' '
+16	packed-prefix	0000	plain / 0F3800 / CA / pshufb	0F3800CA	0F3800CA	pshufb       mm1,mm2
+32	packed-prefix	0000	plain / 0F3800 / CA / pshufb	0F3800CA	0F3800CA	pshufb       mm1,mm2
+64	packed-prefix	0000	plain / 0F3800 / CA / pshufb	0F3800CA	0F3800CA	pshufb       mm1,mm2
+16	packed-prefix	0010	66 / 0F3800 / CA / pshufb	660F3800CA	660F3800CA	pshufb       xmm1,xmm2
+32	packed-prefix	0010	66 / 0F3800 / CA / pshufb	660F3800CA	660F3800CA	pshufb       xmm1,xmm2
+64	packed-prefix	0010	66 / 0F3800 / CA / pshufb	660F3800CA	660F3800CA	pshufb       xmm1,xmm2
+16	packed-prefix	0020	F2 / 0F3800 / CA / pshufb	F20F3800CA	F20F3800	#UD
+32	packed-prefix	0020	F2 / 0F3800 / CA / pshufb	F20F3800CA	F20F3800	#UD
+64	packed-prefix	0020	F2 / 0F3800 / CA / pshufb	F20F3800CA	F20F3800	#UD
+16	packed-prefix	0030	F3 / 0F3800 / CA / pshufb	F30F3800CA	F30F3800	#UD
+32	packed-prefix	0030	F3 / 0F3800 / CA / pshufb	F30F3800CA	F30F3800	#UD
+64	packed-prefix	0030	F3 / 0F3800 / CA / pshufb	F30F3800CA	F30F3800	#UD
+16	packed-prefix	0040	F0 / 0F3800 / CA / pshufb	F00F3800CA	F00F3800	#UD(lock)
+32	packed-prefix	0040	F0 / 0F3800 / CA / pshufb	F00F3800CA	F00F3800	#UD(lock)
+64	packed-prefix	0040	F0 / 0F3800 / CA / pshufb	F00F3800CA	F00F3800	#UD(lock)
+16	packed-prefix	0050	F266 / 0F3800 / CA / pshufb	F2660F3800CA	F2660F3800	#UD
+32	packed-prefix	0050	F266 / 0F3800 / CA / pshufb	F2660F3800CA	F2660F3800	#UD
+64	packed-prefix	0050	F266 / 0F3800 / CA / pshufb	F2660F3800CA	F2660F3800	#UD
+16	packed-prefix	0060	66F2 / 0F3800 / CA / pshufb	66F20F3800CA	66F20F3800	#UD
+32	packed-prefix	0060	66F2 / 0F3800 / CA / pshufb	66F20F3800CA	66F20F3800	#UD
+64	packed-prefix	0060	66F2 / 0F3800 / CA / pshufb	66F20F3800CA	66F20F3800	#UD
+16	packed-operands	0070	plain / 0F3800 / 4CB3E0 / pshufb	0F38004CB3E0	0F38004CB3	pshufb       mm1,[si][-04D]
+32	packed-operands	0070	plain / 0F3800 / 4CB3E0 / pshufb	0F38004CB3E0	0F38004CB3E0	pshufb       mm1,[ebx][esi]*4[-020]
+64	packed-operands	0070	plain / 0F3800 / 4CB3E0 / pshufb	0F38004CB3E0	0F38004CB3E0	pshufb       mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0080	66 / 0F3800 / 4CB3E0 / pshufb	660F38004CB3E0	660F38004CB3	pshufb       xmm1,[si][-04D]
+32	packed-operands	0080	66 / 0F3800 / 4CB3E0 / pshufb	660F38004CB3E0	660F38004CB3E0	pshufb       xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0080	66 / 0F3800 / 4CB3E0 / pshufb	660F38004CB3E0	660F38004CB3E0	pshufb       xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0090	66 / 0F3800 / 0D04000000 / pshufb	660F38000D04000000	660F38000D	pshufb       xmm1,[di]
+32	packed-operands	0090	66 / 0F3800 / 0D04000000 / pshufb	660F38000D04000000	660F38000D04000000	pshufb       xmm1,[4]
+64	packed-operands	0090	66 / 0F3800 / 0D04000000 / pshufb	660F38000D04000000	660F38000D04000000	pshufb       xmm1,[00000009D]
+16	packed-operands	00A0	6645 / 0F3800 / CA / pshufb	66450F3800CA	6645	inc          ebp
+32	packed-operands	00A0	6645 / 0F3800 / CA / pshufb	66450F3800CA	6645	inc          bp
+64	packed-operands	00A0	6645 / 0F3800 / CA / pshufb	66450F3800CA	66450F3800CA	pshufb       xmm9,xmm10
+16	packed-prefix	00B0	plain / 0F3801 / CA / phaddw	0F3801CA	0F3801CA	phaddw       mm1,mm2
+32	packed-prefix	00B0	plain / 0F3801 / CA / phaddw	0F3801CA	0F3801CA	phaddw       mm1,mm2
+64	packed-prefix	00B0	plain / 0F3801 / CA / phaddw	0F3801CA	0F3801CA	phaddw       mm1,mm2
+16	packed-prefix	0000	66 / 0F3801 / CA / phaddw	660F3801CA	660F3801CA	phaddw       xmm1,xmm2
+32	packed-prefix	0000	66 / 0F3801 / CA / phaddw	660F3801CA	660F3801CA	phaddw       xmm1,xmm2
+64	packed-prefix	0000	66 / 0F3801 / CA / phaddw	660F3801CA	660F3801CA	phaddw       xmm1,xmm2
+16	packed-prefix	0010	F2 / 0F3801 / CA / phaddw	F20F3801CA	F20F3801	#UD
+32	packed-prefix	0010	F2 / 0F3801 / CA / phaddw	F20F3801CA	F20F3801	#UD
+64	packed-prefix	0010	F2 / 0F3801 / CA / phaddw	F20F3801CA	F20F3801	#UD
+16	packed-prefix	0020	F3 / 0F3801 / CA / phaddw	F30F3801CA	F30F3801	#UD
+32	packed-prefix	0020	F3 / 0F3801 / CA / phaddw	F30F3801CA	F30F3801	#UD
+64	packed-prefix	0020	F3 / 0F3801 / CA / phaddw	F30F3801CA	F30F3801	#UD
+16	packed-prefix	0030	F0 / 0F3801 / CA / phaddw	F00F3801CA	F00F3801	#UD(lock)
+32	packed-prefix	0030	F0 / 0F3801 / CA / phaddw	F00F3801CA	F00F3801	#UD(lock)
+64	packed-prefix	0030	F0 / 0F3801 / CA / phaddw	F00F3801CA	F00F3801	#UD(lock)
+16	packed-prefix	0040	F266 / 0F3801 / CA / phaddw	F2660F3801CA	F2660F3801	#UD
+32	packed-prefix	0040	F266 / 0F3801 / CA / phaddw	F2660F3801CA	F2660F3801	#UD
+64	packed-prefix	0040	F266 / 0F3801 / CA / phaddw	F2660F3801CA	F2660F3801	#UD
+16	packed-prefix	0050	66F2 / 0F3801 / CA / phaddw	66F20F3801CA	66F20F3801	#UD
+32	packed-prefix	0050	66F2 / 0F3801 / CA / phaddw	66F20F3801CA	66F20F3801	#UD
+64	packed-prefix	0050	66F2 / 0F3801 / CA / phaddw	66F20F3801CA	66F20F3801	#UD
+16	packed-operands	0060	plain / 0F3801 / 4CB3E0 / phaddw	0F38014CB3E0	0F38014CB3	phaddw       mm1,[si][-04D]
+32	packed-operands	0060	plain / 0F3801 / 4CB3E0 / phaddw	0F38014CB3E0	0F38014CB3E0	phaddw       mm1,[ebx][esi]*4[-020]
+64	packed-operands	0060	plain / 0F3801 / 4CB3E0 / phaddw	0F38014CB3E0	0F38014CB3E0	phaddw       mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0070	66 / 0F3801 / 4CB3E0 / phaddw	660F38014CB3E0	660F38014CB3	phaddw       xmm1,[si][-04D]
+32	packed-operands	0070	66 / 0F3801 / 4CB3E0 / phaddw	660F38014CB3E0	660F38014CB3E0	phaddw       xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0070	66 / 0F3801 / 4CB3E0 / phaddw	660F38014CB3E0	660F38014CB3E0	phaddw       xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0080	66 / 0F3801 / 0D04000000 / phaddw	660F38010D04000000	660F38010D	phaddw       xmm1,[di]
+32	packed-operands	0080	66 / 0F3801 / 0D04000000 / phaddw	660F38010D04000000	660F38010D04000000	phaddw       xmm1,[4]
+64	packed-operands	0080	66 / 0F3801 / 0D04000000 / phaddw	660F38010D04000000	660F38010D04000000	phaddw       xmm1,[00000008D]
+16	packed-operands	0090	6645 / 0F3801 / CA / phaddw	66450F3801CA	6645	inc          ebp
+32	packed-operands	0090	6645 / 0F3801 / CA / phaddw	66450F3801CA	6645	inc          bp
+64	packed-operands	0090	6645 / 0F3801 / CA / phaddw	66450F3801CA	66450F3801CA	phaddw       xmm9,xmm10
+16	packed-prefix	00A0	plain / 0F3802 / CA / phaddd	0F3802CA	0F3802CA	phaddd       mm1,mm2
+32	packed-prefix	00A0	plain / 0F3802 / CA / phaddd	0F3802CA	0F3802CA	phaddd       mm1,mm2
+64	packed-prefix	00A0	plain / 0F3802 / CA / phaddd	0F3802CA	0F3802CA	phaddd       mm1,mm2
+16	packed-prefix	00B0	66 / 0F3802 / CA / phaddd	660F3802CA	660F3802CA	phaddd       xmm1,xmm2
+32	packed-prefix	00B0	66 / 0F3802 / CA / phaddd	660F3802CA	660F3802CA	phaddd       xmm1,xmm2
+64	packed-prefix	00B0	66 / 0F3802 / CA / phaddd	660F3802CA	660F3802CA	phaddd       xmm1,xmm2
+16	packed-prefix	0000	F2 / 0F3802 / CA / phaddd	F20F3802CA	F20F3802	#UD
+32	packed-prefix	0000	F2 / 0F3802 / CA / phaddd	F20F3802CA	F20F3802	#UD
+64	packed-prefix	0000	F2 / 0F3802 / CA / phaddd	F20F3802CA	F20F3802	#UD
+16	packed-prefix	0010	F3 / 0F3802 / CA / phaddd	F30F3802CA	F30F3802	#UD
+32	packed-prefix	0010	F3 / 0F3802 / CA / phaddd	F30F3802CA	F30F3802	#UD
+64	packed-prefix	0010	F3 / 0F3802 / CA / phaddd	F30F3802CA	F30F3802	#UD
+16	packed-prefix	0020	F0 / 0F3802 / CA / phaddd	F00F3802CA	F00F3802	#UD(lock)
+32	packed-prefix	0020	F0 / 0F3802 / CA / phaddd	F00F3802CA	F00F3802	#UD(lock)
+64	packed-prefix	0020	F0 / 0F3802 / CA / phaddd	F00F3802CA	F00F3802	#UD(lock)
+16	packed-prefix	0030	F266 / 0F3802 / CA / phaddd	F2660F3802CA	F2660F3802	#UD
+32	packed-prefix	0030	F266 / 0F3802 / CA / phaddd	F2660F3802CA	F2660F3802	#UD
+64	packed-prefix	0030	F266 / 0F3802 / CA / phaddd	F2660F3802CA	F2660F3802	#UD
+16	packed-prefix	0040	66F2 / 0F3802 / CA / phaddd	66F20F3802CA	66F20F3802	#UD
+32	packed-prefix	0040	66F2 / 0F3802 / CA / phaddd	66F20F3802CA	66F20F3802	#UD
+64	packed-prefix	0040	66F2 / 0F3802 / CA / phaddd	66F20F3802CA	66F20F3802	#UD
+16	packed-operands	0050	plain / 0F3802 / 4CB3E0 / phaddd	0F38024CB3E0	0F38024CB3	phaddd       mm1,[si][-04D]
+32	packed-operands	0050	plain / 0F3802 / 4CB3E0 / phaddd	0F38024CB3E0	0F38024CB3E0	phaddd       mm1,[ebx][esi]*4[-020]
+64	packed-operands	0050	plain / 0F3802 / 4CB3E0 / phaddd	0F38024CB3E0	0F38024CB3E0	phaddd       mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0060	66 / 0F3802 / 4CB3E0 / phaddd	660F38024CB3E0	660F38024CB3	phaddd       xmm1,[si][-04D]
+32	packed-operands	0060	66 / 0F3802 / 4CB3E0 / phaddd	660F38024CB3E0	660F38024CB3E0	phaddd       xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0060	66 / 0F3802 / 4CB3E0 / phaddd	660F38024CB3E0	660F38024CB3E0	phaddd       xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0070	66 / 0F3802 / 0D04000000 / phaddd	660F38020D04000000	660F38020D	phaddd       xmm1,[di]
+32	packed-operands	0070	66 / 0F3802 / 0D04000000 / phaddd	660F38020D04000000	660F38020D04000000	phaddd       xmm1,[4]
+64	packed-operands	0070	66 / 0F3802 / 0D04000000 / phaddd	660F38020D04000000	660F38020D04000000	phaddd       xmm1,[00000007D]
+16	packed-operands	0080	6645 / 0F3802 / CA / phaddd	66450F3802CA	6645	inc          ebp
+32	packed-operands	0080	6645 / 0F3802 / CA / phaddd	66450F3802CA	6645	inc          bp
+64	packed-operands	0080	6645 / 0F3802 / CA / phaddd	66450F3802CA	66450F3802CA	phaddd       xmm9,xmm10
+16	packed-prefix	0090	plain / 0F3803 / CA / phaddsw	0F3803CA	0F3803CA	phaddsw      mm1,mm2
+32	packed-prefix	0090	plain / 0F3803 / CA / phaddsw	0F3803CA	0F3803CA	phaddsw      mm1,mm2
+64	packed-prefix	0090	plain / 0F3803 / CA / phaddsw	0F3803CA	0F3803CA	phaddsw      mm1,mm2
+16	packed-prefix	00A0	66 / 0F3803 / CA / phaddsw	660F3803CA	660F3803CA	phaddsw      xmm1,xmm2
+32	packed-prefix	00A0	66 / 0F3803 / CA / phaddsw	660F3803CA	660F3803CA	phaddsw      xmm1,xmm2
+64	packed-prefix	00A0	66 / 0F3803 / CA / phaddsw	660F3803CA	660F3803CA	phaddsw      xmm1,xmm2
+16	packed-prefix	00B0	F2 / 0F3803 / CA / phaddsw	F20F3803CA	F20F3803	#UD
+32	packed-prefix	00B0	F2 / 0F3803 / CA / phaddsw	F20F3803CA	F20F3803	#UD
+64	packed-prefix	00B0	F2 / 0F3803 / CA / phaddsw	F20F3803CA	F20F3803	#UD
+16	packed-prefix	0000	F3 / 0F3803 / CA / phaddsw	F30F3803CA	F30F3803	#UD
+32	packed-prefix	0000	F3 / 0F3803 / CA / phaddsw	F30F3803CA	F30F3803	#UD
+64	packed-prefix	0000	F3 / 0F3803 / CA / phaddsw	F30F3803CA	F30F3803	#UD
+16	packed-prefix	0010	F0 / 0F3803 / CA / phaddsw	F00F3803CA	F00F3803	#UD(lock)
+32	packed-prefix	0010	F0 / 0F3803 / CA / phaddsw	F00F3803CA	F00F3803	#UD(lock)
+64	packed-prefix	0010	F0 / 0F3803 / CA / phaddsw	F00F3803CA	F00F3803	#UD(lock)
+16	packed-prefix	0020	F266 / 0F3803 / CA / phaddsw	F2660F3803CA	F2660F3803	#UD
+32	packed-prefix	0020	F266 / 0F3803 / CA / phaddsw	F2660F3803CA	F2660F3803	#UD
+64	packed-prefix	0020	F266 / 0F3803 / CA / phaddsw	F2660F3803CA	F2660F3803	#UD
+16	packed-prefix	0030	66F2 / 0F3803 / CA / phaddsw	66F20F3803CA	66F20F3803	#UD
+32	packed-prefix	0030	66F2 / 0F3803 / CA / phaddsw	66F20F3803CA	66F20F3803	#UD
+64	packed-prefix	0030	66F2 / 0F3803 / CA / phaddsw	66F20F3803CA	66F20F3803	#UD
+16	packed-operands	0040	plain / 0F3803 / 4CB3E0 / phaddsw	0F38034CB3E0	0F38034CB3	phaddsw      mm1,[si][-04D]
+32	packed-operands	0040	plain / 0F3803 / 4CB3E0 / phaddsw	0F38034CB3E0	0F38034CB3E0	phaddsw      mm1,[ebx][esi]*4[-020]
+64	packed-operands	0040	plain / 0F3803 / 4CB3E0 / phaddsw	0F38034CB3E0	0F38034CB3E0	phaddsw      mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0050	66 / 0F3803 / 4CB3E0 / phaddsw	660F38034CB3E0	660F38034CB3	phaddsw      xmm1,[si][-04D]
+32	packed-operands	0050	66 / 0F3803 / 4CB3E0 / phaddsw	660F38034CB3E0	660F38034CB3E0	phaddsw      xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0050	66 / 0F3803 / 4CB3E0 / phaddsw	660F38034CB3E0	660F38034CB3E0	phaddsw      xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0060	66 / 0F3803 / 0D04000000 / phaddsw	660F38030D04000000	660F38030D	phaddsw      xmm1,[di]
+32	packed-operands	0060	66 / 0F3803 / 0D04000000 / phaddsw	660F38030D04000000	660F38030D04000000	phaddsw      xmm1,[4]
+64	packed-operands	0060	66 / 0F3803 / 0D04000000 / phaddsw	660F38030D04000000	660F38030D04000000	phaddsw      xmm1,[00000006D]
+16	packed-operands	0070	6645 / 0F3803 / CA / phaddsw	66450F3803CA	6645	inc          ebp
+32	packed-operands	0070	6645 / 0F3803 / CA / phaddsw	66450F3803CA	6645	inc          bp
+64	packed-operands	0070	6645 / 0F3803 / CA / phaddsw	66450F3803CA	66450F3803CA	phaddsw      xmm9,xmm10
+16	packed-prefix	0080	plain / 0F3804 / CA / pmaddubsw	0F3804CA	0F3804CA	pmaddubsw    mm1,mm2
+32	packed-prefix	0080	plain / 0F3804 / CA / pmaddubsw	0F3804CA	0F3804CA	pmaddubsw    mm1,mm2
+64	packed-prefix	0080	plain / 0F3804 / CA / pmaddubsw	0F3804CA	0F3804CA	pmaddubsw    mm1,mm2
+16	packed-prefix	0090	66 / 0F3804 / CA / pmaddubsw	660F3804CA	660F3804CA	pmaddubsw    xmm1,xmm2
+32	packed-prefix	0090	66 / 0F3804 / CA / pmaddubsw	660F3804CA	660F3804CA	pmaddubsw    xmm1,xmm2
+64	packed-prefix	0090	66 / 0F3804 / CA / pmaddubsw	660F3804CA	660F3804CA	pmaddubsw    xmm1,xmm2
+16	packed-prefix	00A0	F2 / 0F3804 / CA / pmaddubsw	F20F3804CA	F20F3804	#UD
+32	packed-prefix	00A0	F2 / 0F3804 / CA / pmaddubsw	F20F3804CA	F20F3804	#UD
+64	packed-prefix	00A0	F2 / 0F3804 / CA / pmaddubsw	F20F3804CA	F20F3804	#UD
+16	packed-prefix	00B0	F3 / 0F3804 / CA / pmaddubsw	F30F3804CA	F30F3804	#UD
+32	packed-prefix	00B0	F3 / 0F3804 / CA / pmaddubsw	F30F3804CA	F30F3804	#UD
+64	packed-prefix	00B0	F3 / 0F3804 / CA / pmaddubsw	F30F3804CA	F30F3804	#UD
+16	packed-prefix	0000	F0 / 0F3804 / CA / pmaddubsw	F00F3804CA	F00F3804	#UD(lock)
+32	packed-prefix	0000	F0 / 0F3804 / CA / pmaddubsw	F00F3804CA	F00F3804	#UD(lock)
+64	packed-prefix	0000	F0 / 0F3804 / CA / pmaddubsw	F00F3804CA	F00F3804	#UD(lock)
+16	packed-prefix	0010	F266 / 0F3804 / CA / pmaddubsw	F2660F3804CA	F2660F3804	#UD
+32	packed-prefix	0010	F266 / 0F3804 / CA / pmaddubsw	F2660F3804CA	F2660F3804	#UD
+64	packed-prefix	0010	F266 / 0F3804 / CA / pmaddubsw	F2660F3804CA	F2660F3804	#UD
+16	packed-prefix	0020	66F2 / 0F3804 / CA / pmaddubsw	66F20F3804CA	66F20F3804	#UD
+32	packed-prefix	0020	66F2 / 0F3804 / CA / pmaddubsw	66F20F3804CA	66F20F3804	#UD
+64	packed-prefix	0020	66F2 / 0F3804 / CA / pmaddubsw	66F20F3804CA	66F20F3804	#UD
+16	packed-operands	0030	plain / 0F3804 / 4CB3E0 / pmaddubsw	0F38044CB3E0	0F38044CB3	pmaddubsw    mm1,[si][-04D]
+32	packed-operands	0030	plain / 0F3804 / 4CB3E0 / pmaddubsw	0F38044CB3E0	0F38044CB3E0	pmaddubsw    mm1,[ebx][esi]*4[-020]
+64	packed-operands	0030	plain / 0F3804 / 4CB3E0 / pmaddubsw	0F38044CB3E0	0F38044CB3E0	pmaddubsw    mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0040	66 / 0F3804 / 4CB3E0 / pmaddubsw	660F38044CB3E0	660F38044CB3	pmaddubsw    xmm1,[si][-04D]
+32	packed-operands	0040	66 / 0F3804 / 4CB3E0 / pmaddubsw	660F38044CB3E0	660F38044CB3E0	pmaddubsw    xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0040	66 / 0F3804 / 4CB3E0 / pmaddubsw	660F38044CB3E0	660F38044CB3E0	pmaddubsw    xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0050	66 / 0F3804 / 0D04000000 / pmaddubsw	660F38040D04000000	660F38040D	pmaddubsw    xmm1,[di]
+32	packed-operands	0050	66 / 0F3804 / 0D04000000 / pmaddubsw	660F38040D04000000	660F38040D04000000	pmaddubsw    xmm1,[4]
+64	packed-operands	0050	66 / 0F3804 / 0D04000000 / pmaddubsw	660F38040D04000000	660F38040D04000000	pmaddubsw    xmm1,[00000005D]
+16	packed-operands	0060	6645 / 0F3804 / CA / pmaddubsw	66450F3804CA	6645	inc          ebp
+32	packed-operands	0060	6645 / 0F3804 / CA / pmaddubsw	66450F3804CA	6645	inc          bp
+64	packed-operands	0060	6645 / 0F3804 / CA / pmaddubsw	66450F3804CA	66450F3804CA	pmaddubsw    xmm9,xmm10
+16	packed-prefix	0070	plain / 0F3805 / CA / phsubw	0F3805CA	0F3805CA	phsubw       mm1,mm2
+32	packed-prefix	0070	plain / 0F3805 / CA / phsubw	0F3805CA	0F3805CA	phsubw       mm1,mm2
+64	packed-prefix	0070	plain / 0F3805 / CA / phsubw	0F3805CA	0F3805CA	phsubw       mm1,mm2
+16	packed-prefix	0080	66 / 0F3805 / CA / phsubw	660F3805CA	660F3805CA	phsubw       xmm1,xmm2
+32	packed-prefix	0080	66 / 0F3805 / CA / phsubw	660F3805CA	660F3805CA	phsubw       xmm1,xmm2
+64	packed-prefix	0080	66 / 0F3805 / CA / phsubw	660F3805CA	660F3805CA	phsubw       xmm1,xmm2
+16	packed-prefix	0090	F2 / 0F3805 / CA / phsubw	F20F3805CA	F20F3805	#UD
+32	packed-prefix	0090	F2 / 0F3805 / CA / phsubw	F20F3805CA	F20F3805	#UD
+64	packed-prefix	0090	F2 / 0F3805 / CA / phsubw	F20F3805CA	F20F3805	#UD
+16	packed-prefix	00A0	F3 / 0F3805 / CA / phsubw	F30F3805CA	F30F3805	#UD
+32	packed-prefix	00A0	F3 / 0F3805 / CA / phsubw	F30F3805CA	F30F3805	#UD
+64	packed-prefix	00A0	F3 / 0F3805 / CA / phsubw	F30F3805CA	F30F3805	#UD
+16	packed-prefix	00B0	F0 / 0F3805 / CA / phsubw	F00F3805CA	F00F3805	#UD(lock)
+32	packed-prefix	00B0	F0 / 0F3805 / CA / phsubw	F00F3805CA	F00F3805	#UD(lock)
+64	packed-prefix	00B0	F0 / 0F3805 / CA / phsubw	F00F3805CA	F00F3805	#UD(lock)
+16	packed-prefix	0000	F266 / 0F3805 / CA / phsubw	F2660F3805CA	F2660F3805	#UD
+32	packed-prefix	0000	F266 / 0F3805 / CA / phsubw	F2660F3805CA	F2660F3805	#UD
+64	packed-prefix	0000	F266 / 0F3805 / CA / phsubw	F2660F3805CA	F2660F3805	#UD
+16	packed-prefix	0010	66F2 / 0F3805 / CA / phsubw	66F20F3805CA	66F20F3805	#UD
+32	packed-prefix	0010	66F2 / 0F3805 / CA / phsubw	66F20F3805CA	66F20F3805	#UD
+64	packed-prefix	0010	66F2 / 0F3805 / CA / phsubw	66F20F3805CA	66F20F3805	#UD
+16	packed-operands	0020	plain / 0F3805 / 4CB3E0 / phsubw	0F38054CB3E0	0F38054CB3	phsubw       mm1,[si][-04D]
+32	packed-operands	0020	plain / 0F3805 / 4CB3E0 / phsubw	0F38054CB3E0	0F38054CB3E0	phsubw       mm1,[ebx][esi]*4[-020]
+64	packed-operands	0020	plain / 0F3805 / 4CB3E0 / phsubw	0F38054CB3E0	0F38054CB3E0	phsubw       mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0030	66 / 0F3805 / 4CB3E0 / phsubw	660F38054CB3E0	660F38054CB3	phsubw       xmm1,[si][-04D]
+32	packed-operands	0030	66 / 0F3805 / 4CB3E0 / phsubw	660F38054CB3E0	660F38054CB3E0	phsubw       xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0030	66 / 0F3805 / 4CB3E0 / phsubw	660F38054CB3E0	660F38054CB3E0	phsubw       xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0040	66 / 0F3805 / 0D04000000 / phsubw	660F38050D04000000	660F38050D	phsubw       xmm1,[di]
+32	packed-operands	0040	66 / 0F3805 / 0D04000000 / phsubw	660F38050D04000000	660F38050D04000000	phsubw       xmm1,[4]
+64	packed-operands	0040	66 / 0F3805 / 0D04000000 / phsubw	660F38050D04000000	660F38050D04000000	phsubw       xmm1,[00000004D]
+16	packed-operands	0050	6645 / 0F3805 / CA / phsubw	66450F3805CA	6645	inc          ebp
+32	packed-operands	0050	6645 / 0F3805 / CA / phsubw	66450F3805CA	6645	inc          bp
+64	packed-operands	0050	6645 / 0F3805 / CA / phsubw	66450F3805CA	66450F3805CA	phsubw       xmm9,xmm10
+16	packed-prefix	0060	plain / 0F3806 / CA / phsubd	0F3806CA	0F3806CA	phsubd       mm1,mm2
+32	packed-prefix	0060	plain / 0F3806 / CA / phsubd	0F3806CA	0F3806CA	phsubd       mm1,mm2
+64	packed-prefix	0060	plain / 0F3806 / CA / phsubd	0F3806CA	0F3806CA	phsubd       mm1,mm2
+16	packed-prefix	0070	66 / 0F3806 / CA / phsubd	660F3806CA	660F3806CA	phsubd       xmm1,xmm2
+32	packed-prefix	0070	66 / 0F3806 / CA / phsubd	660F3806CA	660F3806CA	phsubd       xmm1,xmm2
+64	packed-prefix	0070	66 / 0F3806 / CA / phsubd	660F3806CA	660F3806CA	phsubd       xmm1,xmm2
+16	packed-prefix	0080	F2 / 0F3806 / CA / phsubd	F20F3806CA	F20F3806	#UD
+32	packed-prefix	0080	F2 / 0F3806 / CA / phsubd	F20F3806CA	F20F3806	#UD
+64	packed-prefix	0080	F2 / 0F3806 / CA / phsubd	F20F3806CA	F20F3806	#UD
+16	packed-prefix	0090	F3 / 0F3806 / CA / phsubd	F30F3806CA	F30F3806	#UD
+32	packed-prefix	0090	F3 / 0F3806 / CA / phsubd	F30F3806CA	F30F3806	#UD
+64	packed-prefix	0090	F3 / 0F3806 / CA / phsubd	F30F3806CA	F30F3806	#UD
+16	packed-prefix	00A0	F0 / 0F3806 / CA / phsubd	F00F3806CA	F00F3806	#UD(lock)
+32	packed-prefix	00A0	F0 / 0F3806 / CA / phsubd	F00F3806CA	F00F3806	#UD(lock)
+64	packed-prefix	00A0	F0 / 0F3806 / CA / phsubd	F00F3806CA	F00F3806	#UD(lock)
+16	packed-prefix	00B0	F266 / 0F3806 / CA / phsubd	F2660F3806CA	F2660F3806	#UD
+32	packed-prefix	00B0	F266 / 0F3806 / CA / phsubd	F2660F3806CA	F2660F3806	#UD
+64	packed-prefix	00B0	F266 / 0F3806 / CA / phsubd	F2660F3806CA	F2660F3806	#UD
+16	packed-prefix	0000	66F2 / 0F3806 / CA / phsubd	66F20F3806CA	66F20F3806	#UD
+32	packed-prefix	0000	66F2 / 0F3806 / CA / phsubd	66F20F3806CA	66F20F3806	#UD
+64	packed-prefix	0000	66F2 / 0F3806 / CA / phsubd	66F20F3806CA	66F20F3806	#UD
+16	packed-operands	0010	plain / 0F3806 / 4CB3E0 / phsubd	0F38064CB3E0	0F38064CB3	phsubd       mm1,[si][-04D]
+32	packed-operands	0010	plain / 0F3806 / 4CB3E0 / phsubd	0F38064CB3E0	0F38064CB3E0	phsubd       mm1,[ebx][esi]*4[-020]
+64	packed-operands	0010	plain / 0F3806 / 4CB3E0 / phsubd	0F38064CB3E0	0F38064CB3E0	phsubd       mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0020	66 / 0F3806 / 4CB3E0 / phsubd	660F38064CB3E0	660F38064CB3	phsubd       xmm1,[si][-04D]
+32	packed-operands	0020	66 / 0F3806 / 4CB3E0 / phsubd	660F38064CB3E0	660F38064CB3E0	phsubd       xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0020	66 / 0F3806 / 4CB3E0 / phsubd	660F38064CB3E0	660F38064CB3E0	phsubd       xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0030	66 / 0F3806 / 0D04000000 / phsubd	660F38060D04000000	660F38060D	phsubd       xmm1,[di]
+32	packed-operands	0030	66 / 0F3806 / 0D04000000 / phsubd	660F38060D04000000	660F38060D04000000	phsubd       xmm1,[4]
+64	packed-operands	0030	66 / 0F3806 / 0D04000000 / phsubd	660F38060D04000000	660F38060D04000000	phsubd       xmm1,[00000003D]
+16	packed-operands	0040	6645 / 0F3806 / CA / phsubd	66450F3806CA	6645	inc          ebp
+32	packed-operands	0040	6645 / 0F3806 / CA / phsubd	66450F3806CA	6645	inc          bp
+64	packed-operands	0040	6645 / 0F3806 / CA / phsubd	66450F3806CA	66450F3806CA	phsubd       xmm9,xmm10
+16	packed-prefix	0050	plain / 0F3807 / CA / phsubsw	0F3807CA	0F3807CA	phsubsw      mm1,mm2
+32	packed-prefix	0050	plain / 0F3807 / CA / phsubsw	0F3807CA	0F3807CA	phsubsw      mm1,mm2
+64	packed-prefix	0050	plain / 0F3807 / CA / phsubsw	0F3807CA	0F3807CA	phsubsw      mm1,mm2
+16	packed-prefix	0060	66 / 0F3807 / CA / phsubsw	660F3807CA	660F3807CA	phsubsw      xmm1,xmm2
+32	packed-prefix	0060	66 / 0F3807 / CA / phsubsw	660F3807CA	660F3807CA	phsubsw      xmm1,xmm2
+64	packed-prefix	0060	66 / 0F3807 / CA / phsubsw	660F3807CA	660F3807CA	phsubsw      xmm1,xmm2
+16	packed-prefix	0070	F2 / 0F3807 / CA / phsubsw	F20F3807CA	F20F3807	#UD
+32	packed-prefix	0070	F2 / 0F3807 / CA / phsubsw	F20F3807CA	F20F3807	#UD
+64	packed-prefix	0070	F2 / 0F3807 / CA / phsubsw	F20F3807CA	F20F3807	#UD
+16	packed-prefix	0080	F3 / 0F3807 / CA / phsubsw	F30F3807CA	F30F3807	#UD
+32	packed-prefix	0080	F3 / 0F3807 / CA / phsubsw	F30F3807CA	F30F3807	#UD
+64	packed-prefix	0080	F3 / 0F3807 / CA / phsubsw	F30F3807CA	F30F3807	#UD
+16	packed-prefix	0090	F0 / 0F3807 / CA / phsubsw	F00F3807CA	F00F3807	#UD(lock)
+32	packed-prefix	0090	F0 / 0F3807 / CA / phsubsw	F00F3807CA	F00F3807	#UD(lock)
+64	packed-prefix	0090	F0 / 0F3807 / CA / phsubsw	F00F3807CA	F00F3807	#UD(lock)
+16	packed-prefix	00A0	F266 / 0F3807 / CA / phsubsw	F2660F3807CA	F2660F3807	#UD
+32	packed-prefix	00A0	F266 / 0F3807 / CA / phsubsw	F2660F3807CA	F2660F3807	#UD
+64	packed-prefix	00A0	F266 / 0F3807 / CA / phsubsw	F2660F3807CA	F2660F3807	#UD
+16	packed-prefix	00B0	66F2 / 0F3807 / CA / phsubsw	66F20F3807CA	66F20F3807	#UD
+32	packed-prefix	00B0	66F2 / 0F3807 / CA / phsubsw	66F20F3807CA	66F20F3807	#UD
+64	packed-prefix	00B0	66F2 / 0F3807 / CA / phsubsw	66F20F3807CA	66F20F3807	#UD
+16	packed-operands	0000	plain / 0F3807 / 4CB3E0 / phsubsw	0F38074CB3E0	0F38074CB3	phsubsw      mm1,[si][-04D]
+32	packed-operands	0000	plain / 0F3807 / 4CB3E0 / phsubsw	0F38074CB3E0	0F38074CB3E0	phsubsw      mm1,[ebx][esi]*4[-020]
+64	packed-operands	0000	plain / 0F3807 / 4CB3E0 / phsubsw	0F38074CB3E0	0F38074CB3E0	phsubsw      mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0010	66 / 0F3807 / 4CB3E0 / phsubsw	660F38074CB3E0	660F38074CB3	phsubsw      xmm1,[si][-04D]
+32	packed-operands	0010	66 / 0F3807 / 4CB3E0 / phsubsw	660F38074CB3E0	660F38074CB3E0	phsubsw      xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0010	66 / 0F3807 / 4CB3E0 / phsubsw	660F38074CB3E0	660F38074CB3E0	phsubsw      xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0020	66 / 0F3807 / 0D04000000 / phsubsw	660F38070D04000000	660F38070D	phsubsw      xmm1,[di]
+32	packed-operands	0020	66 / 0F3807 / 0D04000000 / phsubsw	660F38070D04000000	660F38070D04000000	phsubsw      xmm1,[4]
+64	packed-operands	0020	66 / 0F3807 / 0D04000000 / phsubsw	660F38070D04000000	660F38070D04000000	phsubsw      xmm1,[00000002D]
+16	packed-operands	0030	6645 / 0F3807 / CA / phsubsw	66450F3807CA	6645	inc          ebp
+32	packed-operands	0030	6645 / 0F3807 / CA / phsubsw	66450F3807CA	6645	inc          bp
+64	packed-operands	0030	6645 / 0F3807 / CA / phsubsw	66450F3807CA	66450F3807CA	phsubsw      xmm9,xmm10
+16	packed-prefix	0040	plain / 0F3808 / CA / psignb	0F3808CA	0F3808CA	psignb       mm1,mm2
+32	packed-prefix	0040	plain / 0F3808 / CA / psignb	0F3808CA	0F3808CA	psignb       mm1,mm2
+64	packed-prefix	0040	plain / 0F3808 / CA / psignb	0F3808CA	0F3808CA	psignb       mm1,mm2
+16	packed-prefix	0050	66 / 0F3808 / CA / psignb	660F3808CA	660F3808CA	psignb       xmm1,xmm2
+32	packed-prefix	0050	66 / 0F3808 / CA / psignb	660F3808CA	660F3808CA	psignb       xmm1,xmm2
+64	packed-prefix	0050	66 / 0F3808 / CA / psignb	660F3808CA	660F3808CA	psignb       xmm1,xmm2
+16	packed-prefix	0060	F2 / 0F3808 / CA / psignb	F20F3808CA	F20F3808	#UD
+32	packed-prefix	0060	F2 / 0F3808 / CA / psignb	F20F3808CA	F20F3808	#UD
+64	packed-prefix	0060	F2 / 0F3808 / CA / psignb	F20F3808CA	F20F3808	#UD
+16	packed-prefix	0070	F3 / 0F3808 / CA / psignb	F30F3808CA	F30F3808	#UD
+32	packed-prefix	0070	F3 / 0F3808 / CA / psignb	F30F3808CA	F30F3808	#UD
+64	packed-prefix	0070	F3 / 0F3808 / CA / psignb	F30F3808CA	F30F3808	#UD
+16	packed-prefix	0080	F0 / 0F3808 / CA / psignb	F00F3808CA	F00F3808	#UD(lock)
+32	packed-prefix	0080	F0 / 0F3808 / CA / psignb	F00F3808CA	F00F3808	#UD(lock)
+64	packed-prefix	0080	F0 / 0F3808 / CA / psignb	F00F3808CA	F00F3808	#UD(lock)
+16	packed-prefix	0090	F266 / 0F3808 / CA / psignb	F2660F3808CA	F2660F3808	#UD
+32	packed-prefix	0090	F266 / 0F3808 / CA / psignb	F2660F3808CA	F2660F3808	#UD
+64	packed-prefix	0090	F266 / 0F3808 / CA / psignb	F2660F3808CA	F2660F3808	#UD
+16	packed-prefix	00A0	66F2 / 0F3808 / CA / psignb	66F20F3808CA	66F20F3808	#UD
+32	packed-prefix	00A0	66F2 / 0F3808 / CA / psignb	66F20F3808CA	66F20F3808	#UD
+64	packed-prefix	00A0	66F2 / 0F3808 / CA / psignb	66F20F3808CA	66F20F3808	#UD
+16	packed-operands	00B0	plain / 0F3808 / 4CB3E0 / psignb	0F38084CB3E0	0F38084CB3	psignb       mm1,[si][-04D]
+32	packed-operands	00B0	plain / 0F3808 / 4CB3E0 / psignb	0F38084CB3E0	0F38084CB3E0	psignb       mm1,[ebx][esi]*4[-020]
+64	packed-operands	00B0	plain / 0F3808 / 4CB3E0 / psignb	0F38084CB3E0	0F38084CB3E0	psignb       mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0000	66 / 0F3808 / 4CB3E0 / psignb	660F38084CB3E0	660F38084CB3	psignb       xmm1,[si][-04D]
+32	packed-operands	0000	66 / 0F3808 / 4CB3E0 / psignb	660F38084CB3E0	660F38084CB3E0	psignb       xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0000	66 / 0F3808 / 4CB3E0 / psignb	660F38084CB3E0	660F38084CB3E0	psignb       xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0010	66 / 0F3808 / 0D04000000 / psignb	660F38080D04000000	660F38080D	psignb       xmm1,[di]
+32	packed-operands	0010	66 / 0F3808 / 0D04000000 / psignb	660F38080D04000000	660F38080D04000000	psignb       xmm1,[4]
+64	packed-operands	0010	66 / 0F3808 / 0D04000000 / psignb	660F38080D04000000	660F38080D04000000	psignb       xmm1,[00000001D]
+16	packed-operands	0020	6645 / 0F3808 / CA / psignb	66450F3808CA	6645	inc          ebp
+32	packed-operands	0020	6645 / 0F3808 / CA / psignb	66450F3808CA	6645	inc          bp
+64	packed-operands	0020	6645 / 0F3808 / CA / psignb	66450F3808CA	66450F3808CA	psignb       xmm9,xmm10
+16	packed-prefix	0030	plain / 0F3809 / CA / psignw	0F3809CA	0F3809CA	psignw       mm1,mm2
+32	packed-prefix	0030	plain / 0F3809 / CA / psignw	0F3809CA	0F3809CA	psignw       mm1,mm2
+64	packed-prefix	0030	plain / 0F3809 / CA / psignw	0F3809CA	0F3809CA	psignw       mm1,mm2
+16	packed-prefix	0040	66 / 0F3809 / CA / psignw	660F3809CA	660F3809CA	psignw       xmm1,xmm2
+32	packed-prefix	0040	66 / 0F3809 / CA / psignw	660F3809CA	660F3809CA	psignw       xmm1,xmm2
+64	packed-prefix	0040	66 / 0F3809 / CA / psignw	660F3809CA	660F3809CA	psignw       xmm1,xmm2
+16	packed-prefix	0050	F2 / 0F3809 / CA / psignw	F20F3809CA	F20F3809	#UD
+32	packed-prefix	0050	F2 / 0F3809 / CA / psignw	F20F3809CA	F20F3809	#UD
+64	packed-prefix	0050	F2 / 0F3809 / CA / psignw	F20F3809CA	F20F3809	#UD
+16	packed-prefix	0060	F3 / 0F3809 / CA / psignw	F30F3809CA	F30F3809	#UD
+32	packed-prefix	0060	F3 / 0F3809 / CA / psignw	F30F3809CA	F30F3809	#UD
+64	packed-prefix	0060	F3 / 0F3809 / CA / psignw	F30F3809CA	F30F3809	#UD
+16	packed-prefix	0070	F0 / 0F3809 / CA / psignw	F00F3809CA	F00F3809	#UD(lock)
+32	packed-prefix	0070	F0 / 0F3809 / CA / psignw	F00F3809CA	F00F3809	#UD(lock)
+64	packed-prefix	0070	F0 / 0F3809 / CA / psignw	F00F3809CA	F00F3809	#UD(lock)
+16	packed-prefix	0080	F266 / 0F3809 / CA / psignw	F2660F3809CA	F2660F3809	#UD
+32	packed-prefix	0080	F266 / 0F3809 / CA / psignw	F2660F3809CA	F2660F3809	#UD
+64	packed-prefix	0080	F266 / 0F3809 / CA / psignw	F2660F3809CA	F2660F3809	#UD
+16	packed-prefix	0090	66F2 / 0F3809 / CA / psignw	66F20F3809CA	66F20F3809	#UD
+32	packed-prefix	0090	66F2 / 0F3809 / CA / psignw	66F20F3809CA	66F20F3809	#UD
+64	packed-prefix	0090	66F2 / 0F3809 / CA / psignw	66F20F3809CA	66F20F3809	#UD
+16	packed-operands	00A0	plain / 0F3809 / 4CB3E0 / psignw	0F38094CB3E0	0F38094CB3	psignw       mm1,[si][-04D]
+32	packed-operands	00A0	plain / 0F3809 / 4CB3E0 / psignw	0F38094CB3E0	0F38094CB3E0	psignw       mm1,[ebx][esi]*4[-020]
+64	packed-operands	00A0	plain / 0F3809 / 4CB3E0 / psignw	0F38094CB3E0	0F38094CB3E0	psignw       mm1,[rbx][rsi]*4[-020]
+16	packed-operands	00B0	66 / 0F3809 / 4CB3E0 / psignw	660F38094CB3E0	660F38094CB3	psignw       xmm1,[si][-04D]
+32	packed-operands	00B0	66 / 0F3809 / 4CB3E0 / psignw	660F38094CB3E0	660F38094CB3E0	psignw       xmm1,[ebx][esi]*4[-020]
+64	packed-operands	00B0	66 / 0F3809 / 4CB3E0 / psignw	660F38094CB3E0	660F38094CB3E0	psignw       xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0000	66 / 0F3809 / 0D04000000 / psignw	660F38090D04000000	660F38090D	psignw       xmm1,[di]
+32	packed-operands	0000	66 / 0F3809 / 0D04000000 / psignw	660F38090D04000000	660F38090D04000000	psignw       xmm1,[4]
+64	packed-operands	0000	66 / 0F3809 / 0D04000000 / psignw	660F38090D04000000	660F38090D04000000	psignw       xmm1,[00000000D]
+16	packed-operands	0010	6645 / 0F3809 / CA / psignw	66450F3809CA	6645	inc          ebp
+32	packed-operands	0010	6645 / 0F3809 / CA / psignw	66450F3809CA	6645	inc          bp
+64	packed-operands	0010	6645 / 0F3809 / CA / psignw	66450F3809CA	66450F3809CA	psignw       xmm9,xmm10
+16	packed-prefix	0020	plain / 0F380A / CA / psignd	0F380ACA	0F380ACA	psignd       mm1,mm2
+32	packed-prefix	0020	plain / 0F380A / CA / psignd	0F380ACA	0F380ACA	psignd       mm1,mm2
+64	packed-prefix	0020	plain / 0F380A / CA / psignd	0F380ACA	0F380ACA	psignd       mm1,mm2
+16	packed-prefix	0030	66 / 0F380A / CA / psignd	660F380ACA	660F380ACA	psignd       xmm1,xmm2
+32	packed-prefix	0030	66 / 0F380A / CA / psignd	660F380ACA	660F380ACA	psignd       xmm1,xmm2
+64	packed-prefix	0030	66 / 0F380A / CA / psignd	660F380ACA	660F380ACA	psignd       xmm1,xmm2
+16	packed-prefix	0040	F2 / 0F380A / CA / psignd	F20F380ACA	F20F380A	#UD
+32	packed-prefix	0040	F2 / 0F380A / CA / psignd	F20F380ACA	F20F380A	#UD
+64	packed-prefix	0040	F2 / 0F380A / CA / psignd	F20F380ACA	F20F380A	#UD
+16	packed-prefix	0050	F3 / 0F380A / CA / psignd	F30F380ACA	F30F380A	#UD
+32	packed-prefix	0050	F3 / 0F380A / CA / psignd	F30F380ACA	F30F380A	#UD
+64	packed-prefix	0050	F3 / 0F380A / CA / psignd	F30F380ACA	F30F380A	#UD
+16	packed-prefix	0060	F0 / 0F380A / CA / psignd	F00F380ACA	F00F380A	#UD(lock)
+32	packed-prefix	0060	F0 / 0F380A / CA / psignd	F00F380ACA	F00F380A	#UD(lock)
+64	packed-prefix	0060	F0 / 0F380A / CA / psignd	F00F380ACA	F00F380A	#UD(lock)
+16	packed-prefix	0070	F266 / 0F380A / CA / psignd	F2660F380ACA	F2660F380A	#UD
+32	packed-prefix	0070	F266 / 0F380A / CA / psignd	F2660F380ACA	F2660F380A	#UD
+64	packed-prefix	0070	F266 / 0F380A / CA / psignd	F2660F380ACA	F2660F380A	#UD
+16	packed-prefix	0080	66F2 / 0F380A / CA / psignd	66F20F380ACA	66F20F380A	#UD
+32	packed-prefix	0080	66F2 / 0F380A / CA / psignd	66F20F380ACA	66F20F380A	#UD
+64	packed-prefix	0080	66F2 / 0F380A / CA / psignd	66F20F380ACA	66F20F380A	#UD
+16	packed-operands	0090	plain / 0F380A / 4CB3E0 / psignd	0F380A4CB3E0	0F380A4CB3	psignd       mm1,[si][-04D]
+32	packed-operands	0090	plain / 0F380A / 4CB3E0 / psignd	0F380A4CB3E0	0F380A4CB3E0	psignd       mm1,[ebx][esi]*4[-020]
+64	packed-operands	0090	plain / 0F380A / 4CB3E0 / psignd	0F380A4CB3E0	0F380A4CB3E0	psignd       mm1,[rbx][rsi]*4[-020]
+16	packed-operands	00A0	66 / 0F380A / 4CB3E0 / psignd	660F380A4CB3E0	660F380A4CB3	psignd       xmm1,[si][-04D]
+32	packed-operands	00A0	66 / 0F380A / 4CB3E0 / psignd	660F380A4CB3E0	660F380A4CB3E0	psignd       xmm1,[ebx][esi]*4[-020]
+64	packed-operands	00A0	66 / 0F380A / 4CB3E0 / psignd	660F380A4CB3E0	660F380A4CB3E0	psignd       xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	00B0	66 / 0F380A / 0D04000000 / psignd	660F380A0D04000000	660F380A0D	psignd       xmm1,[di]
+32	packed-operands	00B0	66 / 0F380A / 0D04000000 / psignd	660F380A0D04000000	660F380A0D04000000	psignd       xmm1,[4]
+64	packed-operands	00B0	66 / 0F380A / 0D04000000 / psignd	660F380A0D04000000	660F380A0D04000000	psignd       xmm1,[0000000BD]
+16	packed-operands	0000	6645 / 0F380A / CA / psignd	66450F380ACA	6645	inc          ebp
+32	packed-operands	0000	6645 / 0F380A / CA / psignd	66450F380ACA	6645	inc          bp
+64	packed-operands	0000	6645 / 0F380A / CA / psignd	66450F380ACA	66450F380ACA	psignd       xmm9,xmm10
+16	packed-prefix	0010	plain / 0F380B / CA / pmulhrsw	0F380BCA	0F380BCA	pmulhrsw     mm1,mm2
+32	packed-prefix	0010	plain / 0F380B / CA / pmulhrsw	0F380BCA	0F380BCA	pmulhrsw     mm1,mm2
+64	packed-prefix	0010	plain / 0F380B / CA / pmulhrsw	0F380BCA	0F380BCA	pmulhrsw     mm1,mm2
+16	packed-prefix	0020	66 / 0F380B / CA / pmulhrsw	660F380BCA	660F380BCA	pmulhrsw     xmm1,xmm2
+32	packed-prefix	0020	66 / 0F380B / CA / pmulhrsw	660F380BCA	660F380BCA	pmulhrsw     xmm1,xmm2
+64	packed-prefix	0020	66 / 0F380B / CA / pmulhrsw	660F380BCA	660F380BCA	pmulhrsw     xmm1,xmm2
+16	packed-prefix	0030	F2 / 0F380B / CA / pmulhrsw	F20F380BCA	F20F380B	#UD
+32	packed-prefix	0030	F2 / 0F380B / CA / pmulhrsw	F20F380BCA	F20F380B	#UD
+64	packed-prefix	0030	F2 / 0F380B / CA / pmulhrsw	F20F380BCA	F20F380B	#UD
+16	packed-prefix	0040	F3 / 0F380B / CA / pmulhrsw	F30F380BCA	F30F380B	#UD
+32	packed-prefix	0040	F3 / 0F380B / CA / pmulhrsw	F30F380BCA	F30F380B	#UD
+64	packed-prefix	0040	F3 / 0F380B / CA / pmulhrsw	F30F380BCA	F30F380B	#UD
+16	packed-prefix	0050	F0 / 0F380B / CA / pmulhrsw	F00F380BCA	F00F380B	#UD(lock)
+32	packed-prefix	0050	F0 / 0F380B / CA / pmulhrsw	F00F380BCA	F00F380B	#UD(lock)
+64	packed-prefix	0050	F0 / 0F380B / CA / pmulhrsw	F00F380BCA	F00F380B	#UD(lock)
+16	packed-prefix	0060	F266 / 0F380B / CA / pmulhrsw	F2660F380BCA	F2660F380B	#UD
+32	packed-prefix	0060	F266 / 0F380B / CA / pmulhrsw	F2660F380BCA	F2660F380B	#UD
+64	packed-prefix	0060	F266 / 0F380B / CA / pmulhrsw	F2660F380BCA	F2660F380B	#UD
+16	packed-prefix	0070	66F2 / 0F380B / CA / pmulhrsw	66F20F380BCA	66F20F380B	#UD
+32	packed-prefix	0070	66F2 / 0F380B / CA / pmulhrsw	66F20F380BCA	66F20F380B	#UD
+64	packed-prefix	0070	66F2 / 0F380B / CA / pmulhrsw	66F20F380BCA	66F20F380B	#UD
+16	packed-operands	0080	plain / 0F380B / 4CB3E0 / pmulhrsw	0F380B4CB3E0	0F380B4CB3	pmulhrsw     mm1,[si][-04D]
+32	packed-operands	0080	plain / 0F380B / 4CB3E0 / pmulhrsw	0F380B4CB3E0	0F380B4CB3E0	pmulhrsw     mm1,[ebx][esi]*4[-020]
+64	packed-operands	0080	plain / 0F380B / 4CB3E0 / pmulhrsw	0F380B4CB3E0	0F380B4CB3E0	pmulhrsw     mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0090	66 / 0F380B / 4CB3E0 / pmulhrsw	660F380B4CB3E0	660F380B4CB3	pmulhrsw     xmm1,[si][-04D]
+32	packed-operands	0090	66 / 0F380B / 4CB3E0 / pmulhrsw	660F380B4CB3E0	660F380B4CB3E0	pmulhrsw     xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0090	66 / 0F380B / 4CB3E0 / pmulhrsw	660F380B4CB3E0	660F380B4CB3E0	pmulhrsw     xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	00A0	66 / 0F380B / 0D04000000 / pmulhrsw	660F380B0D04000000	660F380B0D	pmulhrsw     xmm1,[di]
+32	packed-operands	00A0	66 / 0F380B / 0D04000000 / pmulhrsw	660F380B0D04000000	660F380B0D04000000	pmulhrsw     xmm1,[4]
+64	packed-operands	00A0	66 / 0F380B / 0D04000000 / pmulhrsw	660F380B0D04000000	660F380B0D04000000	pmulhrsw     xmm1,[0000000AD]
+16	packed-operands	00B0	6645 / 0F380B / CA / pmulhrsw	66450F380BCA	6645	inc          ebp
+32	packed-operands	00B0	6645 / 0F380B / CA / pmulhrsw	66450F380BCA	6645	inc          bp
+64	packed-operands	00B0	6645 / 0F380B / CA / pmulhrsw	66450F380BCA	66450F380BCA	pmulhrsw     xmm9,xmm10
+16	packed-prefix	0000	plain / 0F381C / CA / pabsb	0F381CCA	0F381CCA	pabsb        mm1,mm2
+32	packed-prefix	0000	plain / 0F381C / CA / pabsb	0F381CCA	0F381CCA	pabsb        mm1,mm2
+64	packed-prefix	0000	plain / 0F381C / CA / pabsb	0F381CCA	0F381CCA	pabsb        mm1,mm2
+16	packed-prefix	0010	66 / 0F381C / CA / pabsb	660F381CCA	660F381CCA	pabsb        xmm1,xmm2
+32	packed-prefix	0010	66 / 0F381C / CA / pabsb	660F381CCA	660F381CCA	pabsb        xmm1,xmm2
+64	packed-prefix	0010	66 / 0F381C / CA / pabsb	660F381CCA	660F381CCA	pabsb        xmm1,xmm2
+16	packed-prefix	0020	F2 / 0F381C / CA / pabsb	F20F381CCA	F20F381C	#UD
+32	packed-prefix	0020	F2 / 0F381C / CA / pabsb	F20F381CCA	F20F381C	#UD
+64	packed-prefix	0020	F2 / 0F381C / CA / pabsb	F20F381CCA	F20F381C	#UD
+16	packed-prefix	0030	F3 / 0F381C / CA / pabsb	F30F381CCA	F30F381C	#UD
+32	packed-prefix	0030	F3 / 0F381C / CA / pabsb	F30F381CCA	F30F381C	#UD
+64	packed-prefix	0030	F3 / 0F381C / CA / pabsb	F30F381CCA	F30F381C	#UD
+16	packed-prefix	0040	F0 / 0F381C / CA / pabsb	F00F381CCA	F00F381C	#UD(lock)
+32	packed-prefix	0040	F0 / 0F381C / CA / pabsb	F00F381CCA	F00F381C	#UD(lock)
+64	packed-prefix	0040	F0 / 0F381C / CA / pabsb	F00F381CCA	F00F381C	#UD(lock)
+16	packed-prefix	0050	F266 / 0F381C / CA / pabsb	F2660F381CCA	F2660F381C	#UD
+32	packed-prefix	0050	F266 / 0F381C / CA / pabsb	F2660F381CCA	F2660F381C	#UD
+64	packed-prefix	0050	F266 / 0F381C / CA / pabsb	F2660F381CCA	F2660F381C	#UD
+16	packed-prefix	0060	66F2 / 0F381C / CA / pabsb	66F20F381CCA	66F20F381C	#UD
+32	packed-prefix	0060	66F2 / 0F381C / CA / pabsb	66F20F381CCA	66F20F381C	#UD
+64	packed-prefix	0060	66F2 / 0F381C / CA / pabsb	66F20F381CCA	66F20F381C	#UD
+16	packed-operands	0070	plain / 0F381C / 4CB3E0 / pabsb	0F381C4CB3E0	0F381C4CB3	pabsb        mm1,[si][-04D]
+32	packed-operands	0070	plain / 0F381C / 4CB3E0 / pabsb	0F381C4CB3E0	0F381C4CB3E0	pabsb        mm1,[ebx][esi]*4[-020]
+64	packed-operands	0070	plain / 0F381C / 4CB3E0 / pabsb	0F381C4CB3E0	0F381C4CB3E0	pabsb        mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0080	66 / 0F381C / 4CB3E0 / pabsb	660F381C4CB3E0	660F381C4CB3	pabsb        xmm1,[si][-04D]
+32	packed-operands	0080	66 / 0F381C / 4CB3E0 / pabsb	660F381C4CB3E0	660F381C4CB3E0	pabsb        xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0080	66 / 0F381C / 4CB3E0 / pabsb	660F381C4CB3E0	660F381C4CB3E0	pabsb        xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0090	66 / 0F381C / 0D04000000 / pabsb	660F381C0D04000000	660F381C0D	pabsb        xmm1,[di]
+32	packed-operands	0090	66 / 0F381C / 0D04000000 / pabsb	660F381C0D04000000	660F381C0D04000000	pabsb        xmm1,[4]
+64	packed-operands	0090	66 / 0F381C / 0D04000000 / pabsb	660F381C0D04000000	660F381C0D04000000	pabsb        xmm1,[00000009D]
+16	packed-operands	00A0	6645 / 0F381C / CA / pabsb	66450F381CCA	6645	inc          ebp
+32	packed-operands	00A0	6645 / 0F381C / CA / pabsb	66450F381CCA	6645	inc          bp
+64	packed-operands	00A0	6645 / 0F381C / CA / pabsb	66450F381CCA	66450F381CCA	pabsb        xmm9,xmm10
+16	packed-prefix	00B0	plain / 0F381D / CA / pabsw	0F381DCA	0F381DCA	pabsw        mm1,mm2
+32	packed-prefix	00B0	plain / 0F381D / CA / pabsw	0F381DCA	0F381DCA	pabsw        mm1,mm2
+64	packed-prefix	00B0	plain / 0F381D / CA / pabsw	0F381DCA	0F381DCA	pabsw        mm1,mm2
+16	packed-prefix	0000	66 / 0F381D / CA / pabsw	660F381DCA	660F381DCA	pabsw        xmm1,xmm2
+32	packed-prefix	0000	66 / 0F381D / CA / pabsw	660F381DCA	660F381DCA	pabsw        xmm1,xmm2
+64	packed-prefix	0000	66 / 0F381D / CA / pabsw	660F381DCA	660F381DCA	pabsw        xmm1,xmm2
+16	packed-prefix	0010	F2 / 0F381D / CA / pabsw	F20F381DCA	F20F381D	#UD
+32	packed-prefix	0010	F2 / 0F381D / CA / pabsw	F20F381DCA	F20F381D	#UD
+64	packed-prefix	0010	F2 / 0F381D / CA / pabsw	F20F381DCA	F20F381D	#UD
+16	packed-prefix	0020	F3 / 0F381D / CA / pabsw	F30F381DCA	F30F381D	#UD
+32	packed-prefix	0020	F3 / 0F381D / CA / pabsw	F30F381DCA	F30F381D	#UD
+64	packed-prefix	0020	F3 / 0F381D / CA / pabsw	F30F381DCA	F30F381D	#UD
+16	packed-prefix	0030	F0 / 0F381D / CA / pabsw	F00F381DCA	F00F381D	#UD(lock)
+32	packed-prefix	0030	F0 / 0F381D / CA / pabsw	F00F381DCA	F00F381D	#UD(lock)
+64	packed-prefix	0030	F0 / 0F381D / CA / pabsw	F00F381DCA	F00F381D	#UD(lock)
+16	packed-prefix	0040	F266 / 0F381D / CA / pabsw	F2660F381DCA	F2660F381D	#UD
+32	packed-prefix	0040	F266 / 0F381D / CA / pabsw	F2660F381DCA	F2660F381D	#UD
+64	packed-prefix	0040	F266 / 0F381D / CA / pabsw	F2660F381DCA	F2660F381D	#UD
+16	packed-prefix	0050	66F2 / 0F381D / CA / pabsw	66F20F381DCA	66F20F381D	#UD
+32	packed-prefix	0050	66F2 / 0F381D / CA / pabsw	66F20F381DCA	66F20F381D	#UD
+64	packed-prefix	0050	66F2 / 0F381D / CA / pabsw	66F20F381DCA	66F20F381D	#UD
+16	packed-operands	0060	plain / 0F381D / 4CB3E0 / pabsw	0F381D4CB3E0	0F381D4CB3	pabsw        mm1,[si][-04D]
+32	packed-operands	0060	plain / 0F381D / 4CB3E0 / pabsw	0F381D4CB3E0	0F381D4CB3E0	pabsw        mm1,[ebx][esi]*4[-020]
+64	packed-operands	0060	plain / 0F381D / 4CB3E0 / pabsw	0F381D4CB3E0	0F381D4CB3E0	pabsw        mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0070	66 / 0F381D / 4CB3E0 / pabsw	660F381D4CB3E0	660F381D4CB3	pabsw        xmm1,[si][-04D]
+32	packed-operands	0070	66 / 0F381D / 4CB3E0 / pabsw	660F381D4CB3E0	660F381D4CB3E0	pabsw        xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0070	66 / 0F381D / 4CB3E0 / pabsw	660F381D4CB3E0	660F381D4CB3E0	pabsw        xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0080	66 / 0F381D / 0D04000000 / pabsw	660F381D0D04000000	660F381D0D	pabsw        xmm1,[di]
+32	packed-operands	0080	66 / 0F381D / 0D04000000 / pabsw	660F381D0D04000000	660F381D0D04000000	pabsw        xmm1,[4]
+64	packed-operands	0080	66 / 0F381D / 0D04000000 / pabsw	660F381D0D04000000	660F381D0D04000000	pabsw        xmm1,[00000008D]
+16	packed-operands	0090	6645 / 0F381D / CA / pabsw	66450F381DCA	6645	inc          ebp
+32	packed-operands	0090	6645 / 0F381D / CA / pabsw	66450F381DCA	6645	inc          bp
+64	packed-operands	0090	6645 / 0F381D / CA / pabsw	66450F381DCA	66450F381DCA	pabsw        xmm9,xmm10
+16	packed-prefix	00A0	plain / 0F381E / CA / pabsd	0F381ECA	0F381ECA	pabsd        mm1,mm2
+32	packed-prefix	00A0	plain / 0F381E / CA / pabsd	0F381ECA	0F381ECA	pabsd        mm1,mm2
+64	packed-prefix	00A0	plain / 0F381E / CA / pabsd	0F381ECA	0F381ECA	pabsd        mm1,mm2
+16	packed-prefix	00B0	66 / 0F381E / CA / pabsd	660F381ECA	660F381ECA	pabsd        xmm1,xmm2
+32	packed-prefix	00B0	66 / 0F381E / CA / pabsd	660F381ECA	660F381ECA	pabsd        xmm1,xmm2
+64	packed-prefix	00B0	66 / 0F381E / CA / pabsd	660F381ECA	660F381ECA	pabsd        xmm1,xmm2
+16	packed-prefix	0000	F2 / 0F381E / CA / pabsd	F20F381ECA	F20F381E	#UD
+32	packed-prefix	0000	F2 / 0F381E / CA / pabsd	F20F381ECA	F20F381E	#UD
+64	packed-prefix	0000	F2 / 0F381E / CA / pabsd	F20F381ECA	F20F381E	#UD
+16	packed-prefix	0010	F3 / 0F381E / CA / pabsd	F30F381ECA	F30F381E	#UD
+32	packed-prefix	0010	F3 / 0F381E / CA / pabsd	F30F381ECA	F30F381E	#UD
+64	packed-prefix	0010	F3 / 0F381E / CA / pabsd	F30F381ECA	F30F381E	#UD
+16	packed-prefix	0020	F0 / 0F381E / CA / pabsd	F00F381ECA	F00F381E	#UD(lock)
+32	packed-prefix	0020	F0 / 0F381E / CA / pabsd	F00F381ECA	F00F381E	#UD(lock)
+64	packed-prefix	0020	F0 / 0F381E / CA / pabsd	F00F381ECA	F00F381E	#UD(lock)
+16	packed-prefix	0030	F266 / 0F381E / CA / pabsd	F2660F381ECA	F2660F381E	#UD
+32	packed-prefix	0030	F266 / 0F381E / CA / pabsd	F2660F381ECA	F2660F381E	#UD
+64	packed-prefix	0030	F266 / 0F381E / CA / pabsd	F2660F381ECA	F2660F381E	#UD
+16	packed-prefix	0040	66F2 / 0F381E / CA / pabsd	66F20F381ECA	66F20F381E	#UD
+32	packed-prefix	0040	66F2 / 0F381E / CA / pabsd	66F20F381ECA	66F20F381E	#UD
+64	packed-prefix	0040	66F2 / 0F381E / CA / pabsd	66F20F381ECA	66F20F381E	#UD
+16	packed-operands	0050	plain / 0F381E / 4CB3E0 / pabsd	0F381E4CB3E0	0F381E4CB3	pabsd        mm1,[si][-04D]
+32	packed-operands	0050	plain / 0F381E / 4CB3E0 / pabsd	0F381E4CB3E0	0F381E4CB3E0	pabsd        mm1,[ebx][esi]*4[-020]
+64	packed-operands	0050	plain / 0F381E / 4CB3E0 / pabsd	0F381E4CB3E0	0F381E4CB3E0	pabsd        mm1,[rbx][rsi]*4[-020]
+16	packed-operands	0060	66 / 0F381E / 4CB3E0 / pabsd	660F381E4CB3E0	660F381E4CB3	pabsd        xmm1,[si][-04D]
+32	packed-operands	0060	66 / 0F381E / 4CB3E0 / pabsd	660F381E4CB3E0	660F381E4CB3E0	pabsd        xmm1,[ebx][esi]*4[-020]
+64	packed-operands	0060	66 / 0F381E / 4CB3E0 / pabsd	660F381E4CB3E0	660F381E4CB3E0	pabsd        xmm1,[rbx][rsi]*4[-020]
+16	packed-operands	0070	66 / 0F381E / 0D04000000 / pabsd	660F381E0D04000000	660F381E0D	pabsd        xmm1,[di]
+32	packed-operands	0070	66 / 0F381E / 0D04000000 / pabsd	660F381E0D04000000	660F381E0D04000000	pabsd        xmm1,[4]
+64	packed-operands	0070	66 / 0F381E / 0D04000000 / pabsd	660F381E0D04000000	660F381E0D04000000	pabsd        xmm1,[00000007D]
+16	packed-operands	0080	6645 / 0F381E / CA / pabsd	66450F381ECA	6645	inc          ebp
+32	packed-operands	0080	6645 / 0F381E / CA / pabsd	66450F381ECA	6645	inc          bp
+64	packed-operands	0080	6645 / 0F381E / CA / pabsd	66450F381ECA	66450F381ECA	pabsd        xmm9,xmm10

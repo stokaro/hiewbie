@@ -82,6 +82,11 @@ fn hiew_sse4a_vmx_rows_preserve_boundaries_and_aligned_references() {
 }
 
 #[test]
+fn hiew_sse_legacy_controls_preserve_boundaries_and_aligned_references() {
+    assert_eq!(conformance::check_hiew_sse_legacy_control_boundaries(), 990);
+}
+
+#[test]
 fn hiew_extension_rows_preserve_observed_boundaries_and_aligned_references() {
     assert_eq!(conformance::check_hiew_extension_boundaries(), 561);
 }

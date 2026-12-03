@@ -98,6 +98,7 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_rtm_boundaries()
             + x86_decode_conformance::check_hiew_crc_movbe_boundaries()
             + x86_decode_conformance::check_hiew_sse4a_vmx_boundaries()
+            + x86_decode_conformance::check_hiew_sse_legacy_control_boundaries()
             + x86_decode_conformance::check_hiew_extension_boundaries()
             + x86_decode_conformance::check_hiew_sha_boundaries()
             + x86_decode_conformance::check_hiew_packed_shift_boundaries()

@@ -555,6 +555,24 @@ fn legacy_extension_rejection(
             None if matches!(opcode.get(3), Some(0xc0..=0xff)) => Some((3, "#UD(mod)")),
             _ => None,
         },
+        // The SSSE3 packed and SSE4.1 control instructions reject an active
+        // repeat or LOCK before ModR/M. PALIGNR also has an unprefixed MMX form.
+        [0x0f, map, operation, ..]
+            if matches!(
+                (*map, *operation),
+                (0x38, 0x00..=0x0b | 0x1c..=0x1e)
+                    | (0x3a, 0x08..=0x0b | 0x0f | 0x40..=0x42)
+            ) =>
+        {
+            match group_one {
+                Some(0xf0) => Some((3, "#UD(lock)")),
+                Some(_) => Some((3, "#UD")),
+                None if *map == 0x3a && *operation != 0x0f && mandatory != Some(&0x66) => {
+                    Some((3, "#UD"))
+                }
+                None => None,
+            }
+        }
         [0x0f, 0x3a, 0x14..=0x17 | 0x20..=0x22 | 0x60..=0x63, ..]
             if mandatory != Some(&0x66) && !active_lock(prefixes) =>
         {

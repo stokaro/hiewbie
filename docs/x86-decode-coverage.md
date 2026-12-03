@@ -39,7 +39,7 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | MMX and 3DNow! | `paddb`, all 256 trailing 3DNow! selector bytes and representative memory/prefix forms | 16/32/64 | MMX and all 24 defined 3DNow! selectors decode. The other selectors show `#3D` with the full instruction bytes and operands. |
-| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. The shared VMX and SSE4a opcodes have a dedicated prefix and operand matrix. INSERTQ stops at its opcode. |
+| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. Dedicated matrices cover SSSE3 and SSE4.1 prefixes and the shared VMX and SSE4a opcodes. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
 | AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
 | FMA3 | All FMA3 mnemonics with register and memory forms | 16/32/64 | Valid forms decode in 32/64. In 16-bit mode the VEX start uses legacy decoding. |
@@ -282,6 +282,29 @@ after a complete HIEW EXTRQ row. Bytewise F6 also considers an alternate
 branch starting within its immediate bytes.
 [AMD SSE4a instruction reference](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/26568.pdf#page=182) ·
 [Intel VMX opcode table](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developers-manual.pdf#page=795).
+
+### Legacy SSSE3 packed operations and SSE4.1 immediates
+
+The [legacy SSE corpus](../tests/fixtures/x86-sse-legacy-controls-hiew-8.63.tsv)
+records 963 rows from 321 generated encodings in all three Decode modes on
+a 100×120 licensed HIEW 8.63 Windows x64 console. The inputs start 16-byte
+NOP-padded slots. The matrix
+covers the SSSE3 packed `0F 38` selectors `00–0B` and `1C–1E`, both widths
+of `PALIGNR`, and the four rounding forms, `DPPS`, `DPPD`, and `MPSADBW`.
+It includes register and memory forms, displaced and relative addresses,
+and selected address-size and REX prefixes.
+
+An active LOCK or repeat prefix stops the HIEW row before ModR/M. LOCK
+shows `#UD(lock)` and repeat shows `#UD`, including the sampled combinations
+with `66` in either order. The rounding, dot-product, and sum-of-differences
+forms also stop at the opcode without `66`. `PALIGNR` and the SSSE3 packed
+forms select MMX without `66` and XMM with it. Decode displays the encoded
+immediate width and the observed signed short values. The shared regression
+checks that aligned F6 can start at the byte after a rejected `ROUNDPS`
+opcode in all three modes. Twelve LLVM-assembled portable controls verify
+instruction lengths and truncated results, with independent RIP-relative
+memory targets for `ROUNDSS` and `PABSD`.
+[Intel instruction set reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
 
 ### SHA opcode boundaries
 

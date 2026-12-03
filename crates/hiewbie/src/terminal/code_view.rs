@@ -422,6 +422,14 @@ fn instruction_spans(
             | "vpextrd"
             | "vpextrq"
             | "vextractps"
+            | "roundps"
+            | "roundpd"
+            | "roundss"
+            | "roundsd"
+            | "palignr"
+            | "dpps"
+            | "dppd"
+            | "mpsadbw"
     ) || is_packed_shift(name);
     let immediate = if exact_immediate && matches!(width, 1 | 2 | 4 | 8) {
         bytes.len().checked_sub(width).map(|start| &bytes[start..])
