@@ -37,6 +37,8 @@ const NAMES: [&str; 16] = [
     "Reserved",
 ];
 
+pub(super) const STANDARD_COUNT: usize = NAMES.len();
+
 pub(super) fn mark_missing<S: ByteSource>(
     reader: &Reader<'_, S>,
     image: &mut Executable,
@@ -153,7 +155,7 @@ pub(super) fn inspect_unrecognized<S: ByteSource>(
     count: u64,
 ) -> Result<(), FormatError> {
     let count = count as usize;
-    let first = NAMES.len();
+    let first = STANDARD_COUNT;
     if count <= first {
         return Ok(());
     }

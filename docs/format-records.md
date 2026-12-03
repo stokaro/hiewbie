@@ -68,13 +68,15 @@ rows follow the physical rows and report a virtual address and region index.
 
 For PE32 and PE32+, the stored image extent reaches the end of the last
 file-backed header or section, including section padding. The map shows
-checked file-only certificate and debug spans, COFF symbols, and the COFF
-string table as **PE file metadata**. A malformed COFF string length leaves
+checked file-only certificate and debug spans, COFF symbols and strings,
+and bounded section auxiliary tables as **PE file metadata**. A malformed COFF string length leaves
 the available size field inspectable. Intersections between file-only metadata
 and stored sections show as overlapping file ranges. When those file claims
 are complete, unclaimed intervals after the stored image extent show as
 **PE overlay (unclaimed)**. An invalid certificate span, debug directory or
 payload location, or COFF table extent makes the inventory incomplete.
+An extended COFF relocation count in an executable image leaves that table
+unclassified with its descriptor still available.
 Verified ranges remain visible and unclassified bytes appear as
 **Outside load map**. A signature inside an overlay leaves the bytes in the
 original PE's file address domain.
@@ -193,10 +195,15 @@ name and its source header. The DOS stub remains available as raw bytes.
 | Section header | `Name`, `VirtualSize`, `VirtualAddress`, `SizeOfRawData`, `PointerToRawData`, `PointerToRelocations`, `PointerToLinenumbers`, `NumberOfRelocations`, `NumberOfLinenumbers`, `Characteristics` |
 
 The reserved `Win32VersionValue` and `LoaderFlags` and the four section
-relocation and line-number fields retain their stored values. COFF object
-relocation and line-number payloads stay raw in PE images. At the header-field
-limit, mapping fields are retained for every
-section and the view reports the omitted optional fields. PE base relocations
+relocation and line-number fields retain their stored values. A nonzero
+section COFF relocation or line-number descriptor gets a structure row with
+its pointer field and any complete checked raw payload. The inspector keeps
+these file-only declarations separate from virtual mappings and PE base
+relocations. A partial descriptor or unsupported extended relocation count
+keeps the raw pointer field and leaves other tables available. At the
+header-field limit, mapping fields are retained for every section and the
+view reports the omitted optional fields.
+[Microsoft COFF relocation and line-number records](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#other-contents-of-the-file). PE base relocations
 use their distinct data directory. Extra optional-header bytes outside the
 declared directory list remain available as raw header bytes.
 

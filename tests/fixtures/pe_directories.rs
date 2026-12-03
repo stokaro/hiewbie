@@ -176,6 +176,21 @@ pub fn file_tail_sample(machine: u16) -> Vec<u8> {
     bytes
 }
 
+/// Checked auxiliary file claims with distinct bytes in otherwise unclaimed space.
+#[allow(dead_code, reason = "Shared by parser and frontend verification")]
+pub fn section_coff_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = file_tail_sample(machine);
+    let minimum = if machine == 0x14c { 96 } else { 112 };
+    let section = 0x98 + minimum + 17 * 8;
+    dword(&mut bytes, section + 24, 0x730);
+    dword(&mut bytes, section + 28, 0x748);
+    word(&mut bytes, section + 32, 2);
+    word(&mut bytes, section + 34, 2);
+    bytes[0x730..0x744].copy_from_slice(b"COFF-RELOC-RAW-BYTES");
+    bytes[0x748..0x754].copy_from_slice(b"COFF-LINES!!");
+    bytes
+}
+
 #[allow(dead_code, reason = "Shared by native and portable verification")]
 pub fn overstated_directory_count_sample(machine: u16) -> Vec<u8> {
     let mut bytes = file_tail_sample(machine);

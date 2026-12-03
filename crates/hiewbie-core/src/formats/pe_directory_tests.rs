@@ -280,6 +280,115 @@ fn pe_file_tail_separates_overlay_padding_and_checked_metadata() {
 }
 
 #[test]
+fn pe_section_coff_tables_partition_the_overlay_and_keep_exact_raw_ranges() {
+    for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
+        let bytes = fixture::section_coff_sample(machine);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let layout = image.file_layout().unwrap();
+        assert!(!layout.inventory_incomplete());
+        for (start, len, kind) in [
+            (0x730, 20, FileRangeKind::PeMetadata),
+            (0x744, 4, FileRangeKind::PeOverlay),
+            (0x748, 12, FileRangeKind::PeMetadata),
+            (0x754, 12, FileRangeKind::PeOverlay),
+        ] {
+            assert!(layout.ranges().contains(&ImageRange::File {
+                range: range(start, len),
+                kind,
+            }));
+        }
+        let section = 0x98 + minimum + 17 * 8;
+        for (name, field, target, expected) in [
+            (
+                "PE.Section[0].COFF.Relocations",
+                24,
+                range(0x730, 20),
+                &b"COFF-RELOC-RAW-BYTES"[..],
+            ),
+            (
+                "PE.Section[0].COFF.LineNumbers",
+                28,
+                range(0x748, 12),
+                &b"COFF-LINES!!"[..],
+            ),
+        ] {
+            let image = editor.executable().unwrap();
+            let index = image
+                .records
+                .iter()
+                .position(|row| row.name == name)
+                .unwrap();
+            let row = &image.records[index];
+            assert_eq!(row.record, range(section + field, 4));
+            assert_eq!(row.target, Some(target));
+            assert_eq!(row.status, StructureStatus::Unsupported);
+            assert_eq!(image.file_to_va(target.offset), Err(AddressError::Unmapped));
+            let selection = image.structure_ref(index).unwrap();
+            editor
+                .dispatch(Command::GotoStructureRecord(selection))
+                .unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(section + field));
+            editor.dispatch(Command::GotoStructure(selection)).unwrap();
+            assert_eq!(editor.cursor(), target.offset);
+            let mut raw = vec![0; expected.len()];
+            let read = editor
+                .document_mut()
+                .read_at(target.offset, &mut raw)
+                .unwrap();
+            assert_eq!(read, expected.len());
+            assert_eq!(raw, expected);
+        }
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn damaged_optional_pe_section_coff_descriptors_leave_other_claims_available() {
+    let section = 0x98 + 112 + 17 * 8;
+    for (pointer, entries, flag) in [
+        (u32::MAX, 2, false),
+        (0x730, 0, false),
+        (0, 2, false),
+        (0x730, 0xffff, true),
+    ] {
+        let mut bytes = fixture::section_coff_sample(0x8664);
+        fixture::dword(&mut bytes, section + 24, pointer);
+        fixture::word(&mut bytes, section + 32, entries);
+        if flag {
+            fixture::dword(&mut bytes, section + 36, 0x6100_0020);
+        }
+        let image = parse(bytes);
+        let layout = image.file_layout().unwrap();
+        assert!(layout.inventory_incomplete());
+        assert_eq!(
+            record(&image, "PE.Section[0].COFF.Relocations").target,
+            None
+        );
+        assert_eq!(
+            record(&image, "PE.Section[0].COFF.LineNumbers").target,
+            Some(range(0x748, 12))
+        );
+        assert!(layout.ranges().contains(&ImageRange::File {
+            range: range(0x748, 12),
+            kind: FileRangeKind::PeMetadata,
+        }));
+        assert!(!layout.ranges().iter().any(|row| matches!(
+            row,
+            ImageRange::File {
+                kind: FileRangeKind::PeOverlay,
+                ..
+            }
+        )));
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(0x200))
+        );
+    }
+}
+
+#[test]
 fn malformed_pe_file_metadata_keeps_other_claims_and_checks_overlap() {
     let mut bytes = fixture::file_tail_sample(0x14c);
     fixture::dword(&mut bytes, 0x98 + 96 + 32, 0x690);

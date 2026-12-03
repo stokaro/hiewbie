@@ -117,6 +117,45 @@ fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
 }
 
 #[test]
+fn pe_range_browser_marks_coff_section_payload_for_export() {
+    let original = pe::section_coff_sample(0x14c);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('g'));
+    for _ in 0..6 {
+        key(&mut ui, KeyCode::Down);
+    }
+    let output = screen(&mut ui, 80, 25);
+    assert!(
+        output.contains("FO 0000000000000748+C  PE file metadata"),
+        "{output}"
+    );
+    key(&mut ui, KeyCode::Char('b'));
+    let range = hiewbie_core::formats::FileRange {
+        offset: FileOffset::new(0x748),
+        len: 12,
+    };
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), range.offset);
+    assert_eq!(ui.editor.block_selection().unwrap().range, range);
+    assert_eq!(
+        ui.editor.dispatch(Command::ExportBlock).unwrap(),
+        Effect::ExportBlock(range)
+    );
+    let mut payload = [0; 12];
+    assert_eq!(
+        ui.editor
+            .document_mut()
+            .read_at(range.offset, &mut payload)
+            .unwrap(),
+        12
+    );
+    assert_eq!(&payload, b"COFF-LINES!!");
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn universal_range_browser_marks_container_bytes_from_a_selected_member() {
     let original = macho::fat_container_ranges_sample();
     for (up, label, offset, len) in [

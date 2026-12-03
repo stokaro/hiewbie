@@ -1275,6 +1275,31 @@ fn pe_structural_edits_relocate_checked_records_without_remapping_overlay_bytes(
 }
 
 #[test]
+fn pe_headless_coff_section_payloads_keep_physical_ranges() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("coff-section-tables.exe");
+    let bytes = pe_directories::section_coff_sample(0x8664);
+    fs::write(&path, &bytes).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    assert!(ranges.contains("FO 0000000000000730+14  PE file metadata"));
+    assert!(ranges.contains("FO 0000000000000748+C  PE file metadata"));
+    assert!(ranges.contains("FO 0000000000000744+4  PE overlay (unclaimed)"));
+    let records = text(invoke(&path, &["--structures"]));
+    for (name, field, data) in [
+        ("Relocations", "00000000000001A8+4", "0000000000000730+14"),
+        ("LineNumbers", "00000000000001AC+4", "0000000000000748+C"),
+    ] {
+        let (_, row) = records
+            .split_once(&format!("PE.Section[0].COFF.{name}"))
+            .unwrap();
+        let row: Vec<_> = row.lines().take(3).collect();
+        assert!(row[1].contains(&format!("Record: FO {field}")));
+        assert!(row[2].contains(&format!("Target: FO {data}")));
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tail.exe");
