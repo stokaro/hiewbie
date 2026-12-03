@@ -1,0 +1,1719 @@
+# LLVM MC 23.1.6, aarch64, +sve,+sme. The expected text is independently disassembled.
+# Family, stored little-endian bytes, source or encoding description, expected text or status.
+sve-count	ffe32004	cntb xzr, all, mul #1	cntb xzr
+sve-count	06e02f04	cntb x6, pow2, mul #16	cntb x6, pow2, mul #16
+sve-count	0de12104	cntb x13, vl8, mul #2	cntb x13, vl8, mul #2
+sve-count	b4e12704	cntb x20, vl256, mul #8	cntb x20, vl256, mul #8
+sve-count	dbe12004	cntb x27, #14, mul #1	cntb x27, #14
+sve-count	82e32304	cntb x2, #28, mul #4	cntb x2, #28, mul #4
+sve-count	a9e32004	cntb x9, mul4, mul #1	cntb x9, mul4
+sve-count	d0e32004	cntb x16, mul3, mul #1	cntb x16, mul3
+sve-count	e2e33004	incb x2, all, mul #1	incb x2
+sve-count	09e03f04	incb x9, pow2, mul #16	incb x9, pow2, mul #16
+sve-count	10e13104	incb x16, vl8, mul #2	incb x16, vl8, mul #2
+sve-count	b7e13704	incb x23, vl256, mul #8	incb x23, vl256, mul #8
+sve-count	dee13004	incb x30, #14, mul #1	incb x30, #14
+sve-count	85e33304	incb x5, #28, mul #4	incb x5, #28, mul #4
+sve-count	ace33004	incb x12, mul4, mul #1	incb x12, mul4
+sve-count	d3e33004	incb x19, mul3, mul #1	incb x19, mul3
+sve-count	e5e73004	decb x5, all, mul #1	decb x5
+sve-count	0ce43f04	decb x12, pow2, mul #16	decb x12, pow2, mul #16
+sve-count	13e53104	decb x19, vl8, mul #2	decb x19, vl8, mul #2
+sve-count	bae53704	decb x26, vl256, mul #8	decb x26, vl256, mul #8
+sve-count	c1e53004	decb x1, #14, mul #1	decb x1, #14
+sve-count	88e73304	decb x8, #28, mul #4	decb x8, #28, mul #4
+sve-count	afe73004	decb x15, mul4, mul #1	decb x15, mul4
+sve-count	d6e73004	decb x22, mul3, mul #1	decb x22, mul3
+sve-count	e8f33004	sqincb x8, all, mul #1	sqincb x8
+sve-count	0ff03f04	sqincb x15, pow2, mul #16	sqincb x15, pow2, mul #16
+sve-count	16f13104	sqincb x22, vl8, mul #2	sqincb x22, vl8, mul #2
+sve-count	bdf13704	sqincb x29, vl256, mul #8	sqincb x29, vl256, mul #8
+sve-count	c4f13004	sqincb x4, #14, mul #1	sqincb x4, #14
+sve-count	8bf33304	sqincb x11, #28, mul #4	sqincb x11, #28, mul #4
+sve-count	b2f33004	sqincb x18, mul4, mul #1	sqincb x18, mul4
+sve-count	d9f33004	sqincb x25, mul3, mul #1	sqincb x25, mul3
+sve-count	ebf32004	sqincb x11, w11, all, mul #1	sqincb x11, w11
+sve-count	12f02f04	sqincb x18, w18, pow2, mul #16	sqincb x18, w18, pow2, mul #16
+sve-count	19f12104	sqincb x25, w25, vl8, mul #2	sqincb x25, w25, vl8, mul #2
+sve-count	a0f12704	sqincb x0, w0, vl256, mul #8	sqincb x0, w0, vl256, mul #8
+sve-count	c7f12004	sqincb x7, w7, #14, mul #1	sqincb x7, w7, #14
+sve-count	8ef32304	sqincb x14, w14, #28, mul #4	sqincb x14, w14, #28, mul #4
+sve-count	b5f32004	sqincb x21, w21, mul4, mul #1	sqincb x21, w21, mul4
+sve-count	dcf32004	sqincb x28, w28, mul3, mul #1	sqincb x28, w28, mul3
+sve-count	eefb3004	sqdecb x14, all, mul #1	sqdecb x14
+sve-count	15f83f04	sqdecb x21, pow2, mul #16	sqdecb x21, pow2, mul #16
+sve-count	1cf93104	sqdecb x28, vl8, mul #2	sqdecb x28, vl8, mul #2
+sve-count	a3f93704	sqdecb x3, vl256, mul #8	sqdecb x3, vl256, mul #8
+sve-count	caf93004	sqdecb x10, #14, mul #1	sqdecb x10, #14
+sve-count	91fb3304	sqdecb x17, #28, mul #4	sqdecb x17, #28, mul #4
+sve-count	b8fb3004	sqdecb x24, mul4, mul #1	sqdecb x24, mul4
+sve-count	dffb3004	sqdecb xzr, mul3, mul #1	sqdecb xzr, mul3
+sve-count	f1fb2004	sqdecb x17, w17, all, mul #1	sqdecb x17, w17
+sve-count	18f82f04	sqdecb x24, w24, pow2, mul #16	sqdecb x24, w24, pow2, mul #16
+sve-count	1ff92104	sqdecb xzr, wzr, vl8, mul #2	sqdecb xzr, wzr, vl8, mul #2
+sve-count	a6f92704	sqdecb x6, w6, vl256, mul #8	sqdecb x6, w6, vl256, mul #8
+sve-count	cdf92004	sqdecb x13, w13, #14, mul #1	sqdecb x13, w13, #14
+sve-count	94fb2304	sqdecb x20, w20, #28, mul #4	sqdecb x20, w20, #28, mul #4
+sve-count	bbfb2004	sqdecb x27, w27, mul4, mul #1	sqdecb x27, w27, mul4
+sve-count	c2fb2004	sqdecb x2, w2, mul3, mul #1	sqdecb x2, w2, mul3
+sve-count	f4f73004	uqincb x20, all, mul #1	uqincb x20
+sve-count	1bf43f04	uqincb x27, pow2, mul #16	uqincb x27, pow2, mul #16
+sve-count	02f53104	uqincb x2, vl8, mul #2	uqincb x2, vl8, mul #2
+sve-count	a9f53704	uqincb x9, vl256, mul #8	uqincb x9, vl256, mul #8
+sve-count	d0f53004	uqincb x16, #14, mul #1	uqincb x16, #14
+sve-count	97f73304	uqincb x23, #28, mul #4	uqincb x23, #28, mul #4
+sve-count	bef73004	uqincb x30, mul4, mul #1	uqincb x30, mul4
+sve-count	c5f73004	uqincb x5, mul3, mul #1	uqincb x5, mul3
+sve-count	f7f72004	uqincb w23, all, mul #1	uqincb w23
+sve-count	1ef42f04	uqincb w30, pow2, mul #16	uqincb w30, pow2, mul #16
+sve-count	05f52104	uqincb w5, vl8, mul #2	uqincb w5, vl8, mul #2
+sve-count	acf52704	uqincb w12, vl256, mul #8	uqincb w12, vl256, mul #8
+sve-count	d3f52004	uqincb w19, #14, mul #1	uqincb w19, #14
+sve-count	9af72304	uqincb w26, #28, mul #4	uqincb w26, #28, mul #4
+sve-count	a1f72004	uqincb w1, mul4, mul #1	uqincb w1, mul4
+sve-count	c8f72004	uqincb w8, mul3, mul #1	uqincb w8, mul3
+sve-count	faff3004	uqdecb x26, all, mul #1	uqdecb x26
+sve-count	01fc3f04	uqdecb x1, pow2, mul #16	uqdecb x1, pow2, mul #16
+sve-count	08fd3104	uqdecb x8, vl8, mul #2	uqdecb x8, vl8, mul #2
+sve-count	affd3704	uqdecb x15, vl256, mul #8	uqdecb x15, vl256, mul #8
+sve-count	d6fd3004	uqdecb x22, #14, mul #1	uqdecb x22, #14
+sve-count	9dff3304	uqdecb x29, #28, mul #4	uqdecb x29, #28, mul #4
+sve-count	a4ff3004	uqdecb x4, mul4, mul #1	uqdecb x4, mul4
+sve-count	cbff3004	uqdecb x11, mul3, mul #1	uqdecb x11, mul3
+sve-count	fdff2004	uqdecb w29, all, mul #1	uqdecb w29
+sve-count	04fc2f04	uqdecb w4, pow2, mul #16	uqdecb w4, pow2, mul #16
+sve-count	0bfd2104	uqdecb w11, vl8, mul #2	uqdecb w11, vl8, mul #2
+sve-count	b2fd2704	uqdecb w18, vl256, mul #8	uqdecb w18, vl256, mul #8
+sve-count	d9fd2004	uqdecb w25, #14, mul #1	uqdecb w25, #14
+sve-count	80ff2304	uqdecb w0, #28, mul #4	uqdecb w0, #28, mul #4
+sve-count	a7ff2004	uqdecb w7, mul4, mul #1	uqdecb w7, mul4
+sve-count	ceff2004	uqdecb w14, mul3, mul #1	uqdecb w14, mul3
+sve-count	12e02004	cntb x18, pow2, mul #1	cntb x18, pow2
+sve-count	32e02104	cntb x18, vl1, mul #2	cntb x18, vl1, mul #2
+sve-count	52e02204	cntb x18, vl2, mul #3	cntb x18, vl2, mul #3
+sve-count	72e02304	cntb x18, vl3, mul #4	cntb x18, vl3, mul #4
+sve-count	92e02404	cntb x18, vl4, mul #5	cntb x18, vl4, mul #5
+sve-count	b2e02504	cntb x18, vl5, mul #6	cntb x18, vl5, mul #6
+sve-count	d2e02604	cntb x18, vl6, mul #7	cntb x18, vl6, mul #7
+sve-count	f2e02704	cntb x18, vl7, mul #8	cntb x18, vl7, mul #8
+sve-count	12e12804	cntb x18, vl8, mul #9	cntb x18, vl8, mul #9
+sve-count	32e12904	cntb x18, vl16, mul #10	cntb x18, vl16, mul #10
+sve-count	52e12a04	cntb x18, vl32, mul #11	cntb x18, vl32, mul #11
+sve-count	72e12b04	cntb x18, vl64, mul #12	cntb x18, vl64, mul #12
+sve-count	92e12c04	cntb x18, vl128, mul #13	cntb x18, vl128, mul #13
+sve-count	b2e12d04	cntb x18, vl256, mul #14	cntb x18, vl256, mul #14
+sve-count	d2e12e04	cntb x18, #14, mul #15	cntb x18, #14, mul #15
+sve-count	f2e12f04	cntb x18, #15, mul #16	cntb x18, #15, mul #16
+sve-count	12e22004	cntb x18, #16, mul #1	cntb x18, #16
+sve-count	32e22104	cntb x18, #17, mul #2	cntb x18, #17, mul #2
+sve-count	52e22204	cntb x18, #18, mul #3	cntb x18, #18, mul #3
+sve-count	72e22304	cntb x18, #19, mul #4	cntb x18, #19, mul #4
+sve-count	92e22404	cntb x18, #20, mul #5	cntb x18, #20, mul #5
+sve-count	b2e22504	cntb x18, #21, mul #6	cntb x18, #21, mul #6
+sve-count	d2e22604	cntb x18, #22, mul #7	cntb x18, #22, mul #7
+sve-count	f2e22704	cntb x18, #23, mul #8	cntb x18, #23, mul #8
+sve-count	12e32804	cntb x18, #24, mul #9	cntb x18, #24, mul #9
+sve-count	32e32904	cntb x18, #25, mul #10	cntb x18, #25, mul #10
+sve-count	52e32a04	cntb x18, #26, mul #11	cntb x18, #26, mul #11
+sve-count	72e32b04	cntb x18, #27, mul #12	cntb x18, #27, mul #12
+sve-count	92e32c04	cntb x18, #28, mul #13	cntb x18, #28, mul #13
+sve-count	b2e32d04	cntb x18, mul4, mul #14	cntb x18, mul4, mul #14
+sve-count	d2e32e04	cntb x18, mul3, mul #15	cntb x18, mul3, mul #15
+sve-count	f2e32f04	cntb x18, all, mul #16	cntb x18, all, mul #16
+sve-count	1f882c25	incp xzr, p0.b	incp xzr, p0.b
+sve-count	2c882c25	incp x12, p1.b	incp x12, p1.b
+sve-count	59882c25	incp x25, p2.b	incp x25, p2.b
+sve-count	66882c25	incp x6, p3.b	incp x6, p3.b
+sve-count	93882c25	incp x19, p4.b	incp x19, p4.b
+sve-count	a0882c25	incp x0, p5.b	incp x0, p5.b
+sve-count	cd882c25	incp x13, p6.b	incp x13, p6.b
+sve-count	fa882c25	incp x26, p7.b	incp x26, p7.b
+sve-count	07892c25	incp x7, p8.b	incp x7, p8.b
+sve-count	34892c25	incp x20, p9.b	incp x20, p9.b
+sve-count	41892c25	incp x1, p10.b	incp x1, p10.b
+sve-count	6e892c25	incp x14, p11.b	incp x14, p11.b
+sve-count	9b892c25	incp x27, p12.b	incp x27, p12.b
+sve-count	a8892c25	incp x8, p13.b	incp x8, p13.b
+sve-count	d5892c25	incp x21, p14.b	incp x21, p14.b
+sve-count	e2892c25	incp x2, p15.b	incp x2, p15.b
+sve-count	02882d25	decp x2, p0.b	decp x2, p0.b
+sve-count	2f882d25	decp x15, p1.b	decp x15, p1.b
+sve-count	5c882d25	decp x28, p2.b	decp x28, p2.b
+sve-count	69882d25	decp x9, p3.b	decp x9, p3.b
+sve-count	96882d25	decp x22, p4.b	decp x22, p4.b
+sve-count	a3882d25	decp x3, p5.b	decp x3, p5.b
+sve-count	d0882d25	decp x16, p6.b	decp x16, p6.b
+sve-count	fd882d25	decp x29, p7.b	decp x29, p7.b
+sve-count	0a892d25	decp x10, p8.b	decp x10, p8.b
+sve-count	37892d25	decp x23, p9.b	decp x23, p9.b
+sve-count	44892d25	decp x4, p10.b	decp x4, p10.b
+sve-count	71892d25	decp x17, p11.b	decp x17, p11.b
+sve-count	9e892d25	decp x30, p12.b	decp x30, p12.b
+sve-count	ab892d25	decp x11, p13.b	decp x11, p13.b
+sve-count	d8892d25	decp x24, p14.b	decp x24, p14.b
+sve-count	e5892d25	decp x5, p15.b	decp x5, p15.b
+sve-count	058c2825	sqincp x5, p0.b	sqincp x5, p0.b
+sve-count	328c2825	sqincp x18, p1.b	sqincp x18, p1.b
+sve-count	5f8c2825	sqincp xzr, p2.b	sqincp xzr, p2.b
+sve-count	6c8c2825	sqincp x12, p3.b	sqincp x12, p3.b
+sve-count	998c2825	sqincp x25, p4.b	sqincp x25, p4.b
+sve-count	a68c2825	sqincp x6, p5.b	sqincp x6, p5.b
+sve-count	d38c2825	sqincp x19, p6.b	sqincp x19, p6.b
+sve-count	e08c2825	sqincp x0, p7.b	sqincp x0, p7.b
+sve-count	0d8d2825	sqincp x13, p8.b	sqincp x13, p8.b
+sve-count	3a8d2825	sqincp x26, p9.b	sqincp x26, p9.b
+sve-count	478d2825	sqincp x7, p10.b	sqincp x7, p10.b
+sve-count	748d2825	sqincp x20, p11.b	sqincp x20, p11.b
+sve-count	818d2825	sqincp x1, p12.b	sqincp x1, p12.b
+sve-count	ae8d2825	sqincp x14, p13.b	sqincp x14, p13.b
+sve-count	db8d2825	sqincp x27, p14.b	sqincp x27, p14.b
+sve-count	e88d2825	sqincp x8, p15.b	sqincp x8, p15.b
+sve-count	08882825	sqincp x8, p0.b, w8	sqincp x8, p0.b, w8
+sve-count	35882825	sqincp x21, p1.b, w21	sqincp x21, p1.b, w21
+sve-count	42882825	sqincp x2, p2.b, w2	sqincp x2, p2.b, w2
+sve-count	6f882825	sqincp x15, p3.b, w15	sqincp x15, p3.b, w15
+sve-count	9c882825	sqincp x28, p4.b, w28	sqincp x28, p4.b, w28
+sve-count	a9882825	sqincp x9, p5.b, w9	sqincp x9, p5.b, w9
+sve-count	d6882825	sqincp x22, p6.b, w22	sqincp x22, p6.b, w22
+sve-count	e3882825	sqincp x3, p7.b, w3	sqincp x3, p7.b, w3
+sve-count	10892825	sqincp x16, p8.b, w16	sqincp x16, p8.b, w16
+sve-count	3d892825	sqincp x29, p9.b, w29	sqincp x29, p9.b, w29
+sve-count	4a892825	sqincp x10, p10.b, w10	sqincp x10, p10.b, w10
+sve-count	77892825	sqincp x23, p11.b, w23	sqincp x23, p11.b, w23
+sve-count	84892825	sqincp x4, p12.b, w4	sqincp x4, p12.b, w4
+sve-count	b1892825	sqincp x17, p13.b, w17	sqincp x17, p13.b, w17
+sve-count	de892825	sqincp x30, p14.b, w30	sqincp x30, p14.b, w30
+sve-count	eb892825	sqincp x11, p15.b, w11	sqincp x11, p15.b, w11
+sve-count	0b8c2a25	sqdecp x11, p0.b	sqdecp x11, p0.b
+sve-count	388c2a25	sqdecp x24, p1.b	sqdecp x24, p1.b
+sve-count	458c2a25	sqdecp x5, p2.b	sqdecp x5, p2.b
+sve-count	728c2a25	sqdecp x18, p3.b	sqdecp x18, p3.b
+sve-count	9f8c2a25	sqdecp xzr, p4.b	sqdecp xzr, p4.b
+sve-count	ac8c2a25	sqdecp x12, p5.b	sqdecp x12, p5.b
+sve-count	d98c2a25	sqdecp x25, p6.b	sqdecp x25, p6.b
+sve-count	e68c2a25	sqdecp x6, p7.b	sqdecp x6, p7.b
+sve-count	138d2a25	sqdecp x19, p8.b	sqdecp x19, p8.b
+sve-count	208d2a25	sqdecp x0, p9.b	sqdecp x0, p9.b
+sve-count	4d8d2a25	sqdecp x13, p10.b	sqdecp x13, p10.b
+sve-count	7a8d2a25	sqdecp x26, p11.b	sqdecp x26, p11.b
+sve-count	878d2a25	sqdecp x7, p12.b	sqdecp x7, p12.b
+sve-count	b48d2a25	sqdecp x20, p13.b	sqdecp x20, p13.b
+sve-count	c18d2a25	sqdecp x1, p14.b	sqdecp x1, p14.b
+sve-count	ee8d2a25	sqdecp x14, p15.b	sqdecp x14, p15.b
+sve-count	0e882a25	sqdecp x14, p0.b, w14	sqdecp x14, p0.b, w14
+sve-count	3b882a25	sqdecp x27, p1.b, w27	sqdecp x27, p1.b, w27
+sve-count	48882a25	sqdecp x8, p2.b, w8	sqdecp x8, p2.b, w8
+sve-count	75882a25	sqdecp x21, p3.b, w21	sqdecp x21, p3.b, w21
+sve-count	82882a25	sqdecp x2, p4.b, w2	sqdecp x2, p4.b, w2
+sve-count	af882a25	sqdecp x15, p5.b, w15	sqdecp x15, p5.b, w15
+sve-count	dc882a25	sqdecp x28, p6.b, w28	sqdecp x28, p6.b, w28
+sve-count	e9882a25	sqdecp x9, p7.b, w9	sqdecp x9, p7.b, w9
+sve-count	16892a25	sqdecp x22, p8.b, w22	sqdecp x22, p8.b, w22
+sve-count	23892a25	sqdecp x3, p9.b, w3	sqdecp x3, p9.b, w3
+sve-count	50892a25	sqdecp x16, p10.b, w16	sqdecp x16, p10.b, w16
+sve-count	7d892a25	sqdecp x29, p11.b, w29	sqdecp x29, p11.b, w29
+sve-count	8a892a25	sqdecp x10, p12.b, w10	sqdecp x10, p12.b, w10
+sve-count	b7892a25	sqdecp x23, p13.b, w23	sqdecp x23, p13.b, w23
+sve-count	c4892a25	sqdecp x4, p14.b, w4	sqdecp x4, p14.b, w4
+sve-count	f1892a25	sqdecp x17, p15.b, w17	sqdecp x17, p15.b, w17
+sve-count	118c2925	uqincp x17, p0.b	uqincp x17, p0.b
+sve-count	3e8c2925	uqincp x30, p1.b	uqincp x30, p1.b
+sve-count	4b8c2925	uqincp x11, p2.b	uqincp x11, p2.b
+sve-count	788c2925	uqincp x24, p3.b	uqincp x24, p3.b
+sve-count	858c2925	uqincp x5, p4.b	uqincp x5, p4.b
+sve-count	b28c2925	uqincp x18, p5.b	uqincp x18, p5.b
+sve-count	df8c2925	uqincp xzr, p6.b	uqincp xzr, p6.b
+sve-count	ec8c2925	uqincp x12, p7.b	uqincp x12, p7.b
+sve-count	198d2925	uqincp x25, p8.b	uqincp x25, p8.b
+sve-count	268d2925	uqincp x6, p9.b	uqincp x6, p9.b
+sve-count	538d2925	uqincp x19, p10.b	uqincp x19, p10.b
+sve-count	608d2925	uqincp x0, p11.b	uqincp x0, p11.b
+sve-count	8d8d2925	uqincp x13, p12.b	uqincp x13, p12.b
+sve-count	ba8d2925	uqincp x26, p13.b	uqincp x26, p13.b
+sve-count	c78d2925	uqincp x7, p14.b	uqincp x7, p14.b
+sve-count	f48d2925	uqincp x20, p15.b	uqincp x20, p15.b
+sve-count	14882925	uqincp w20, p0.b	uqincp w20, p0.b
+sve-count	21882925	uqincp w1, p1.b	uqincp w1, p1.b
+sve-count	4e882925	uqincp w14, p2.b	uqincp w14, p2.b
+sve-count	7b882925	uqincp w27, p3.b	uqincp w27, p3.b
+sve-count	88882925	uqincp w8, p4.b	uqincp w8, p4.b
+sve-count	b5882925	uqincp w21, p5.b	uqincp w21, p5.b
+sve-count	c2882925	uqincp w2, p6.b	uqincp w2, p6.b
+sve-count	ef882925	uqincp w15, p7.b	uqincp w15, p7.b
+sve-count	1c892925	uqincp w28, p8.b	uqincp w28, p8.b
+sve-count	29892925	uqincp w9, p9.b	uqincp w9, p9.b
+sve-count	56892925	uqincp w22, p10.b	uqincp w22, p10.b
+sve-count	63892925	uqincp w3, p11.b	uqincp w3, p11.b
+sve-count	90892925	uqincp w16, p12.b	uqincp w16, p12.b
+sve-count	bd892925	uqincp w29, p13.b	uqincp w29, p13.b
+sve-count	ca892925	uqincp w10, p14.b	uqincp w10, p14.b
+sve-count	f7892925	uqincp w23, p15.b	uqincp w23, p15.b
+sve-count	178c2b25	uqdecp x23, p0.b	uqdecp x23, p0.b
+sve-count	248c2b25	uqdecp x4, p1.b	uqdecp x4, p1.b
+sve-count	518c2b25	uqdecp x17, p2.b	uqdecp x17, p2.b
+sve-count	7e8c2b25	uqdecp x30, p3.b	uqdecp x30, p3.b
+sve-count	8b8c2b25	uqdecp x11, p4.b	uqdecp x11, p4.b
+sve-count	b88c2b25	uqdecp x24, p5.b	uqdecp x24, p5.b
+sve-count	c58c2b25	uqdecp x5, p6.b	uqdecp x5, p6.b
+sve-count	f28c2b25	uqdecp x18, p7.b	uqdecp x18, p7.b
+sve-count	1f8d2b25	uqdecp xzr, p8.b	uqdecp xzr, p8.b
+sve-count	2c8d2b25	uqdecp x12, p9.b	uqdecp x12, p9.b
+sve-count	598d2b25	uqdecp x25, p10.b	uqdecp x25, p10.b
+sve-count	668d2b25	uqdecp x6, p11.b	uqdecp x6, p11.b
+sve-count	938d2b25	uqdecp x19, p12.b	uqdecp x19, p12.b
+sve-count	a08d2b25	uqdecp x0, p13.b	uqdecp x0, p13.b
+sve-count	cd8d2b25	uqdecp x13, p14.b	uqdecp x13, p14.b
+sve-count	fa8d2b25	uqdecp x26, p15.b	uqdecp x26, p15.b
+sve-count	1a882b25	uqdecp w26, p0.b	uqdecp w26, p0.b
+sve-count	27882b25	uqdecp w7, p1.b	uqdecp w7, p1.b
+sve-count	54882b25	uqdecp w20, p2.b	uqdecp w20, p2.b
+sve-count	61882b25	uqdecp w1, p3.b	uqdecp w1, p3.b
+sve-count	8e882b25	uqdecp w14, p4.b	uqdecp w14, p4.b
+sve-count	bb882b25	uqdecp w27, p5.b	uqdecp w27, p5.b
+sve-count	c8882b25	uqdecp w8, p6.b	uqdecp w8, p6.b
+sve-count	f5882b25	uqdecp w21, p7.b	uqdecp w21, p7.b
+sve-count	02892b25	uqdecp w2, p8.b	uqdecp w2, p8.b
+sve-count	2f892b25	uqdecp w15, p9.b	uqdecp w15, p9.b
+sve-count	5c892b25	uqdecp w28, p10.b	uqdecp w28, p10.b
+sve-count	69892b25	uqdecp w9, p11.b	uqdecp w9, p11.b
+sve-count	96892b25	uqdecp w22, p12.b	uqdecp w22, p12.b
+sve-count	a3892b25	uqdecp w3, p13.b	uqdecp w3, p13.b
+sve-count	d0892b25	uqdecp w16, p14.b	uqdecp w16, p14.b
+sve-count	fd892b25	uqdecp w29, p15.b	uqdecp w29, p15.b
+sve-count	ffe36004	cnth xzr, all, mul #1	cnth xzr
+sve-count	06e06f04	cnth x6, pow2, mul #16	cnth x6, pow2, mul #16
+sve-count	0de16104	cnth x13, vl8, mul #2	cnth x13, vl8, mul #2
+sve-count	b4e16704	cnth x20, vl256, mul #8	cnth x20, vl256, mul #8
+sve-count	dbe16004	cnth x27, #14, mul #1	cnth x27, #14
+sve-count	82e36304	cnth x2, #28, mul #4	cnth x2, #28, mul #4
+sve-count	a9e36004	cnth x9, mul4, mul #1	cnth x9, mul4
+sve-count	d0e36004	cnth x16, mul3, mul #1	cnth x16, mul3
+sve-count	e2e37004	inch x2, all, mul #1	inch x2
+sve-count	09e07f04	inch x9, pow2, mul #16	inch x9, pow2, mul #16
+sve-count	10e17104	inch x16, vl8, mul #2	inch x16, vl8, mul #2
+sve-count	b7e17704	inch x23, vl256, mul #8	inch x23, vl256, mul #8
+sve-count	dee17004	inch x30, #14, mul #1	inch x30, #14
+sve-count	85e37304	inch x5, #28, mul #4	inch x5, #28, mul #4
+sve-count	ace37004	inch x12, mul4, mul #1	inch x12, mul4
+sve-count	d3e37004	inch x19, mul3, mul #1	inch x19, mul3
+sve-count	e5e77004	dech x5, all, mul #1	dech x5
+sve-count	0ce47f04	dech x12, pow2, mul #16	dech x12, pow2, mul #16
+sve-count	13e57104	dech x19, vl8, mul #2	dech x19, vl8, mul #2
+sve-count	bae57704	dech x26, vl256, mul #8	dech x26, vl256, mul #8
+sve-count	c1e57004	dech x1, #14, mul #1	dech x1, #14
+sve-count	88e77304	dech x8, #28, mul #4	dech x8, #28, mul #4
+sve-count	afe77004	dech x15, mul4, mul #1	dech x15, mul4
+sve-count	d6e77004	dech x22, mul3, mul #1	dech x22, mul3
+sve-count	e8f37004	sqinch x8, all, mul #1	sqinch x8
+sve-count	0ff07f04	sqinch x15, pow2, mul #16	sqinch x15, pow2, mul #16
+sve-count	16f17104	sqinch x22, vl8, mul #2	sqinch x22, vl8, mul #2
+sve-count	bdf17704	sqinch x29, vl256, mul #8	sqinch x29, vl256, mul #8
+sve-count	c4f17004	sqinch x4, #14, mul #1	sqinch x4, #14
+sve-count	8bf37304	sqinch x11, #28, mul #4	sqinch x11, #28, mul #4
+sve-count	b2f37004	sqinch x18, mul4, mul #1	sqinch x18, mul4
+sve-count	d9f37004	sqinch x25, mul3, mul #1	sqinch x25, mul3
+sve-count	ebf36004	sqinch x11, w11, all, mul #1	sqinch x11, w11
+sve-count	12f06f04	sqinch x18, w18, pow2, mul #16	sqinch x18, w18, pow2, mul #16
+sve-count	19f16104	sqinch x25, w25, vl8, mul #2	sqinch x25, w25, vl8, mul #2
+sve-count	a0f16704	sqinch x0, w0, vl256, mul #8	sqinch x0, w0, vl256, mul #8
+sve-count	c7f16004	sqinch x7, w7, #14, mul #1	sqinch x7, w7, #14
+sve-count	8ef36304	sqinch x14, w14, #28, mul #4	sqinch x14, w14, #28, mul #4
+sve-count	b5f36004	sqinch x21, w21, mul4, mul #1	sqinch x21, w21, mul4
+sve-count	dcf36004	sqinch x28, w28, mul3, mul #1	sqinch x28, w28, mul3
+sve-count	eefb7004	sqdech x14, all, mul #1	sqdech x14
+sve-count	15f87f04	sqdech x21, pow2, mul #16	sqdech x21, pow2, mul #16
+sve-count	1cf97104	sqdech x28, vl8, mul #2	sqdech x28, vl8, mul #2
+sve-count	a3f97704	sqdech x3, vl256, mul #8	sqdech x3, vl256, mul #8
+sve-count	caf97004	sqdech x10, #14, mul #1	sqdech x10, #14
+sve-count	91fb7304	sqdech x17, #28, mul #4	sqdech x17, #28, mul #4
+sve-count	b8fb7004	sqdech x24, mul4, mul #1	sqdech x24, mul4
+sve-count	dffb7004	sqdech xzr, mul3, mul #1	sqdech xzr, mul3
+sve-count	f1fb6004	sqdech x17, w17, all, mul #1	sqdech x17, w17
+sve-count	18f86f04	sqdech x24, w24, pow2, mul #16	sqdech x24, w24, pow2, mul #16
+sve-count	1ff96104	sqdech xzr, wzr, vl8, mul #2	sqdech xzr, wzr, vl8, mul #2
+sve-count	a6f96704	sqdech x6, w6, vl256, mul #8	sqdech x6, w6, vl256, mul #8
+sve-count	cdf96004	sqdech x13, w13, #14, mul #1	sqdech x13, w13, #14
+sve-count	94fb6304	sqdech x20, w20, #28, mul #4	sqdech x20, w20, #28, mul #4
+sve-count	bbfb6004	sqdech x27, w27, mul4, mul #1	sqdech x27, w27, mul4
+sve-count	c2fb6004	sqdech x2, w2, mul3, mul #1	sqdech x2, w2, mul3
+sve-count	f4f77004	uqinch x20, all, mul #1	uqinch x20
+sve-count	1bf47f04	uqinch x27, pow2, mul #16	uqinch x27, pow2, mul #16
+sve-count	02f57104	uqinch x2, vl8, mul #2	uqinch x2, vl8, mul #2
+sve-count	a9f57704	uqinch x9, vl256, mul #8	uqinch x9, vl256, mul #8
+sve-count	d0f57004	uqinch x16, #14, mul #1	uqinch x16, #14
+sve-count	97f77304	uqinch x23, #28, mul #4	uqinch x23, #28, mul #4
+sve-count	bef77004	uqinch x30, mul4, mul #1	uqinch x30, mul4
+sve-count	c5f77004	uqinch x5, mul3, mul #1	uqinch x5, mul3
+sve-count	f7f76004	uqinch w23, all, mul #1	uqinch w23
+sve-count	1ef46f04	uqinch w30, pow2, mul #16	uqinch w30, pow2, mul #16
+sve-count	05f56104	uqinch w5, vl8, mul #2	uqinch w5, vl8, mul #2
+sve-count	acf56704	uqinch w12, vl256, mul #8	uqinch w12, vl256, mul #8
+sve-count	d3f56004	uqinch w19, #14, mul #1	uqinch w19, #14
+sve-count	9af76304	uqinch w26, #28, mul #4	uqinch w26, #28, mul #4
+sve-count	a1f76004	uqinch w1, mul4, mul #1	uqinch w1, mul4
+sve-count	c8f76004	uqinch w8, mul3, mul #1	uqinch w8, mul3
+sve-count	faff7004	uqdech x26, all, mul #1	uqdech x26
+sve-count	01fc7f04	uqdech x1, pow2, mul #16	uqdech x1, pow2, mul #16
+sve-count	08fd7104	uqdech x8, vl8, mul #2	uqdech x8, vl8, mul #2
+sve-count	affd7704	uqdech x15, vl256, mul #8	uqdech x15, vl256, mul #8
+sve-count	d6fd7004	uqdech x22, #14, mul #1	uqdech x22, #14
+sve-count	9dff7304	uqdech x29, #28, mul #4	uqdech x29, #28, mul #4
+sve-count	a4ff7004	uqdech x4, mul4, mul #1	uqdech x4, mul4
+sve-count	cbff7004	uqdech x11, mul3, mul #1	uqdech x11, mul3
+sve-count	fdff6004	uqdech w29, all, mul #1	uqdech w29
+sve-count	04fc6f04	uqdech w4, pow2, mul #16	uqdech w4, pow2, mul #16
+sve-count	0bfd6104	uqdech w11, vl8, mul #2	uqdech w11, vl8, mul #2
+sve-count	b2fd6704	uqdech w18, vl256, mul #8	uqdech w18, vl256, mul #8
+sve-count	d9fd6004	uqdech w25, #14, mul #1	uqdech w25, #14
+sve-count	80ff6304	uqdech w0, #28, mul #4	uqdech w0, #28, mul #4
+sve-count	a7ff6004	uqdech w7, mul4, mul #1	uqdech w7, mul4
+sve-count	ceff6004	uqdech w14, mul3, mul #1	uqdech w14, mul3
+sve-count	e0c37004	inch z0.h, all, mul #1	inch z0.h
+sve-count	07c07f04	inch z7.h, pow2, mul #16	inch z7.h, pow2, mul #16
+sve-count	0ec17104	inch z14.h, vl8, mul #2	inch z14.h, vl8, mul #2
+sve-count	b5c17704	inch z21.h, vl256, mul #8	inch z21.h, vl256, mul #8
+sve-count	dcc17004	inch z28.h, #14, mul #1	inch z28.h, #14
+sve-count	83c37304	inch z3.h, #28, mul #4	inch z3.h, #28, mul #4
+sve-count	aac37004	inch z10.h, mul4, mul #1	inch z10.h, mul4
+sve-count	d1c37004	inch z17.h, mul3, mul #1	inch z17.h, mul3
+sve-count	e3c77004	dech z3.h, all, mul #1	dech z3.h
+sve-count	0ac47f04	dech z10.h, pow2, mul #16	dech z10.h, pow2, mul #16
+sve-count	11c57104	dech z17.h, vl8, mul #2	dech z17.h, vl8, mul #2
+sve-count	b8c57704	dech z24.h, vl256, mul #8	dech z24.h, vl256, mul #8
+sve-count	dfc57004	dech z31.h, #14, mul #1	dech z31.h, #14
+sve-count	86c77304	dech z6.h, #28, mul #4	dech z6.h, #28, mul #4
+sve-count	adc77004	dech z13.h, mul4, mul #1	dech z13.h, mul4
+sve-count	d4c77004	dech z20.h, mul3, mul #1	dech z20.h, mul3
+sve-count	e6c36004	sqinch z6.h, all, mul #1	sqinch z6.h
+sve-count	0dc06f04	sqinch z13.h, pow2, mul #16	sqinch z13.h, pow2, mul #16
+sve-count	14c16104	sqinch z20.h, vl8, mul #2	sqinch z20.h, vl8, mul #2
+sve-count	bbc16704	sqinch z27.h, vl256, mul #8	sqinch z27.h, vl256, mul #8
+sve-count	c2c16004	sqinch z2.h, #14, mul #1	sqinch z2.h, #14
+sve-count	89c36304	sqinch z9.h, #28, mul #4	sqinch z9.h, #28, mul #4
+sve-count	b0c36004	sqinch z16.h, mul4, mul #1	sqinch z16.h, mul4
+sve-count	d7c36004	sqinch z23.h, mul3, mul #1	sqinch z23.h, mul3
+sve-count	e9cb6004	sqdech z9.h, all, mul #1	sqdech z9.h
+sve-count	10c86f04	sqdech z16.h, pow2, mul #16	sqdech z16.h, pow2, mul #16
+sve-count	17c96104	sqdech z23.h, vl8, mul #2	sqdech z23.h, vl8, mul #2
+sve-count	bec96704	sqdech z30.h, vl256, mul #8	sqdech z30.h, vl256, mul #8
+sve-count	c5c96004	sqdech z5.h, #14, mul #1	sqdech z5.h, #14
+sve-count	8ccb6304	sqdech z12.h, #28, mul #4	sqdech z12.h, #28, mul #4
+sve-count	b3cb6004	sqdech z19.h, mul4, mul #1	sqdech z19.h, mul4
+sve-count	dacb6004	sqdech z26.h, mul3, mul #1	sqdech z26.h, mul3
+sve-count	ecc76004	uqinch z12.h, all, mul #1	uqinch z12.h
+sve-count	13c46f04	uqinch z19.h, pow2, mul #16	uqinch z19.h, pow2, mul #16
+sve-count	1ac56104	uqinch z26.h, vl8, mul #2	uqinch z26.h, vl8, mul #2
+sve-count	a1c56704	uqinch z1.h, vl256, mul #8	uqinch z1.h, vl256, mul #8
+sve-count	c8c56004	uqinch z8.h, #14, mul #1	uqinch z8.h, #14
+sve-count	8fc76304	uqinch z15.h, #28, mul #4	uqinch z15.h, #28, mul #4
+sve-count	b6c76004	uqinch z22.h, mul4, mul #1	uqinch z22.h, mul4
+sve-count	ddc76004	uqinch z29.h, mul3, mul #1	uqinch z29.h, mul3
+sve-count	efcf6004	uqdech z15.h, all, mul #1	uqdech z15.h
+sve-count	16cc6f04	uqdech z22.h, pow2, mul #16	uqdech z22.h, pow2, mul #16
+sve-count	1dcd6104	uqdech z29.h, vl8, mul #2	uqdech z29.h, vl8, mul #2
+sve-count	a4cd6704	uqdech z4.h, vl256, mul #8	uqdech z4.h, vl256, mul #8
+sve-count	cbcd6004	uqdech z11.h, #14, mul #1	uqdech z11.h, #14
+sve-count	92cf6304	uqdech z18.h, #28, mul #4	uqdech z18.h, #28, mul #4
+sve-count	b9cf6004	uqdech z25.h, mul4, mul #1	uqdech z25.h, mul4
+sve-count	c0cf6004	uqdech z0.h, mul3, mul #1	uqdech z0.h, mul3
+sve-count	12e06004	cnth x18, pow2, mul #1	cnth x18, pow2
+sve-count	32e06104	cnth x18, vl1, mul #2	cnth x18, vl1, mul #2
+sve-count	52e06204	cnth x18, vl2, mul #3	cnth x18, vl2, mul #3
+sve-count	72e06304	cnth x18, vl3, mul #4	cnth x18, vl3, mul #4
+sve-count	92e06404	cnth x18, vl4, mul #5	cnth x18, vl4, mul #5
+sve-count	b2e06504	cnth x18, vl5, mul #6	cnth x18, vl5, mul #6
+sve-count	d2e06604	cnth x18, vl6, mul #7	cnth x18, vl6, mul #7
+sve-count	f2e06704	cnth x18, vl7, mul #8	cnth x18, vl7, mul #8
+sve-count	12e16804	cnth x18, vl8, mul #9	cnth x18, vl8, mul #9
+sve-count	32e16904	cnth x18, vl16, mul #10	cnth x18, vl16, mul #10
+sve-count	52e16a04	cnth x18, vl32, mul #11	cnth x18, vl32, mul #11
+sve-count	72e16b04	cnth x18, vl64, mul #12	cnth x18, vl64, mul #12
+sve-count	92e16c04	cnth x18, vl128, mul #13	cnth x18, vl128, mul #13
+sve-count	b2e16d04	cnth x18, vl256, mul #14	cnth x18, vl256, mul #14
+sve-count	d2e16e04	cnth x18, #14, mul #15	cnth x18, #14, mul #15
+sve-count	f2e16f04	cnth x18, #15, mul #16	cnth x18, #15, mul #16
+sve-count	12e26004	cnth x18, #16, mul #1	cnth x18, #16
+sve-count	32e26104	cnth x18, #17, mul #2	cnth x18, #17, mul #2
+sve-count	52e26204	cnth x18, #18, mul #3	cnth x18, #18, mul #3
+sve-count	72e26304	cnth x18, #19, mul #4	cnth x18, #19, mul #4
+sve-count	92e26404	cnth x18, #20, mul #5	cnth x18, #20, mul #5
+sve-count	b2e26504	cnth x18, #21, mul #6	cnth x18, #21, mul #6
+sve-count	d2e26604	cnth x18, #22, mul #7	cnth x18, #22, mul #7
+sve-count	f2e26704	cnth x18, #23, mul #8	cnth x18, #23, mul #8
+sve-count	12e36804	cnth x18, #24, mul #9	cnth x18, #24, mul #9
+sve-count	32e36904	cnth x18, #25, mul #10	cnth x18, #25, mul #10
+sve-count	52e36a04	cnth x18, #26, mul #11	cnth x18, #26, mul #11
+sve-count	72e36b04	cnth x18, #27, mul #12	cnth x18, #27, mul #12
+sve-count	92e36c04	cnth x18, #28, mul #13	cnth x18, #28, mul #13
+sve-count	b2e36d04	cnth x18, mul4, mul #14	cnth x18, mul4, mul #14
+sve-count	d2e36e04	cnth x18, mul3, mul #15	cnth x18, mul3, mul #15
+sve-count	f2e36f04	cnth x18, all, mul #16	cnth x18, all, mul #16
+sve-count	1f886c25	incp xzr, p0.h	incp xzr, p0.h
+sve-count	2c886c25	incp x12, p1.h	incp x12, p1.h
+sve-count	59886c25	incp x25, p2.h	incp x25, p2.h
+sve-count	66886c25	incp x6, p3.h	incp x6, p3.h
+sve-count	93886c25	incp x19, p4.h	incp x19, p4.h
+sve-count	a0886c25	incp x0, p5.h	incp x0, p5.h
+sve-count	cd886c25	incp x13, p6.h	incp x13, p6.h
+sve-count	fa886c25	incp x26, p7.h	incp x26, p7.h
+sve-count	07896c25	incp x7, p8.h	incp x7, p8.h
+sve-count	34896c25	incp x20, p9.h	incp x20, p9.h
+sve-count	41896c25	incp x1, p10.h	incp x1, p10.h
+sve-count	6e896c25	incp x14, p11.h	incp x14, p11.h
+sve-count	9b896c25	incp x27, p12.h	incp x27, p12.h
+sve-count	a8896c25	incp x8, p13.h	incp x8, p13.h
+sve-count	d5896c25	incp x21, p14.h	incp x21, p14.h
+sve-count	e2896c25	incp x2, p15.h	incp x2, p15.h
+sve-count	02886d25	decp x2, p0.h	decp x2, p0.h
+sve-count	2f886d25	decp x15, p1.h	decp x15, p1.h
+sve-count	5c886d25	decp x28, p2.h	decp x28, p2.h
+sve-count	69886d25	decp x9, p3.h	decp x9, p3.h
+sve-count	96886d25	decp x22, p4.h	decp x22, p4.h
+sve-count	a3886d25	decp x3, p5.h	decp x3, p5.h
+sve-count	d0886d25	decp x16, p6.h	decp x16, p6.h
+sve-count	fd886d25	decp x29, p7.h	decp x29, p7.h
+sve-count	0a896d25	decp x10, p8.h	decp x10, p8.h
+sve-count	37896d25	decp x23, p9.h	decp x23, p9.h
+sve-count	44896d25	decp x4, p10.h	decp x4, p10.h
+sve-count	71896d25	decp x17, p11.h	decp x17, p11.h
+sve-count	9e896d25	decp x30, p12.h	decp x30, p12.h
+sve-count	ab896d25	decp x11, p13.h	decp x11, p13.h
+sve-count	d8896d25	decp x24, p14.h	decp x24, p14.h
+sve-count	e5896d25	decp x5, p15.h	decp x5, p15.h
+sve-count	058c6825	sqincp x5, p0.h	sqincp x5, p0.h
+sve-count	328c6825	sqincp x18, p1.h	sqincp x18, p1.h
+sve-count	5f8c6825	sqincp xzr, p2.h	sqincp xzr, p2.h
+sve-count	6c8c6825	sqincp x12, p3.h	sqincp x12, p3.h
+sve-count	998c6825	sqincp x25, p4.h	sqincp x25, p4.h
+sve-count	a68c6825	sqincp x6, p5.h	sqincp x6, p5.h
+sve-count	d38c6825	sqincp x19, p6.h	sqincp x19, p6.h
+sve-count	e08c6825	sqincp x0, p7.h	sqincp x0, p7.h
+sve-count	0d8d6825	sqincp x13, p8.h	sqincp x13, p8.h
+sve-count	3a8d6825	sqincp x26, p9.h	sqincp x26, p9.h
+sve-count	478d6825	sqincp x7, p10.h	sqincp x7, p10.h
+sve-count	748d6825	sqincp x20, p11.h	sqincp x20, p11.h
+sve-count	818d6825	sqincp x1, p12.h	sqincp x1, p12.h
+sve-count	ae8d6825	sqincp x14, p13.h	sqincp x14, p13.h
+sve-count	db8d6825	sqincp x27, p14.h	sqincp x27, p14.h
+sve-count	e88d6825	sqincp x8, p15.h	sqincp x8, p15.h
+sve-count	08886825	sqincp x8, p0.h, w8	sqincp x8, p0.h, w8
+sve-count	35886825	sqincp x21, p1.h, w21	sqincp x21, p1.h, w21
+sve-count	42886825	sqincp x2, p2.h, w2	sqincp x2, p2.h, w2
+sve-count	6f886825	sqincp x15, p3.h, w15	sqincp x15, p3.h, w15
+sve-count	9c886825	sqincp x28, p4.h, w28	sqincp x28, p4.h, w28
+sve-count	a9886825	sqincp x9, p5.h, w9	sqincp x9, p5.h, w9
+sve-count	d6886825	sqincp x22, p6.h, w22	sqincp x22, p6.h, w22
+sve-count	e3886825	sqincp x3, p7.h, w3	sqincp x3, p7.h, w3
+sve-count	10896825	sqincp x16, p8.h, w16	sqincp x16, p8.h, w16
+sve-count	3d896825	sqincp x29, p9.h, w29	sqincp x29, p9.h, w29
+sve-count	4a896825	sqincp x10, p10.h, w10	sqincp x10, p10.h, w10
+sve-count	77896825	sqincp x23, p11.h, w23	sqincp x23, p11.h, w23
+sve-count	84896825	sqincp x4, p12.h, w4	sqincp x4, p12.h, w4
+sve-count	b1896825	sqincp x17, p13.h, w17	sqincp x17, p13.h, w17
+sve-count	de896825	sqincp x30, p14.h, w30	sqincp x30, p14.h, w30
+sve-count	eb896825	sqincp x11, p15.h, w11	sqincp x11, p15.h, w11
+sve-count	0b8c6a25	sqdecp x11, p0.h	sqdecp x11, p0.h
+sve-count	388c6a25	sqdecp x24, p1.h	sqdecp x24, p1.h
+sve-count	458c6a25	sqdecp x5, p2.h	sqdecp x5, p2.h
+sve-count	728c6a25	sqdecp x18, p3.h	sqdecp x18, p3.h
+sve-count	9f8c6a25	sqdecp xzr, p4.h	sqdecp xzr, p4.h
+sve-count	ac8c6a25	sqdecp x12, p5.h	sqdecp x12, p5.h
+sve-count	d98c6a25	sqdecp x25, p6.h	sqdecp x25, p6.h
+sve-count	e68c6a25	sqdecp x6, p7.h	sqdecp x6, p7.h
+sve-count	138d6a25	sqdecp x19, p8.h	sqdecp x19, p8.h
+sve-count	208d6a25	sqdecp x0, p9.h	sqdecp x0, p9.h
+sve-count	4d8d6a25	sqdecp x13, p10.h	sqdecp x13, p10.h
+sve-count	7a8d6a25	sqdecp x26, p11.h	sqdecp x26, p11.h
+sve-count	878d6a25	sqdecp x7, p12.h	sqdecp x7, p12.h
+sve-count	b48d6a25	sqdecp x20, p13.h	sqdecp x20, p13.h
+sve-count	c18d6a25	sqdecp x1, p14.h	sqdecp x1, p14.h
+sve-count	ee8d6a25	sqdecp x14, p15.h	sqdecp x14, p15.h
+sve-count	0e886a25	sqdecp x14, p0.h, w14	sqdecp x14, p0.h, w14
+sve-count	3b886a25	sqdecp x27, p1.h, w27	sqdecp x27, p1.h, w27
+sve-count	48886a25	sqdecp x8, p2.h, w8	sqdecp x8, p2.h, w8
+sve-count	75886a25	sqdecp x21, p3.h, w21	sqdecp x21, p3.h, w21
+sve-count	82886a25	sqdecp x2, p4.h, w2	sqdecp x2, p4.h, w2
+sve-count	af886a25	sqdecp x15, p5.h, w15	sqdecp x15, p5.h, w15
+sve-count	dc886a25	sqdecp x28, p6.h, w28	sqdecp x28, p6.h, w28
+sve-count	e9886a25	sqdecp x9, p7.h, w9	sqdecp x9, p7.h, w9
+sve-count	16896a25	sqdecp x22, p8.h, w22	sqdecp x22, p8.h, w22
+sve-count	23896a25	sqdecp x3, p9.h, w3	sqdecp x3, p9.h, w3
+sve-count	50896a25	sqdecp x16, p10.h, w16	sqdecp x16, p10.h, w16
+sve-count	7d896a25	sqdecp x29, p11.h, w29	sqdecp x29, p11.h, w29
+sve-count	8a896a25	sqdecp x10, p12.h, w10	sqdecp x10, p12.h, w10
+sve-count	b7896a25	sqdecp x23, p13.h, w23	sqdecp x23, p13.h, w23
+sve-count	c4896a25	sqdecp x4, p14.h, w4	sqdecp x4, p14.h, w4
+sve-count	f1896a25	sqdecp x17, p15.h, w17	sqdecp x17, p15.h, w17
+sve-count	118c6925	uqincp x17, p0.h	uqincp x17, p0.h
+sve-count	3e8c6925	uqincp x30, p1.h	uqincp x30, p1.h
+sve-count	4b8c6925	uqincp x11, p2.h	uqincp x11, p2.h
+sve-count	788c6925	uqincp x24, p3.h	uqincp x24, p3.h
+sve-count	858c6925	uqincp x5, p4.h	uqincp x5, p4.h
+sve-count	b28c6925	uqincp x18, p5.h	uqincp x18, p5.h
+sve-count	df8c6925	uqincp xzr, p6.h	uqincp xzr, p6.h
+sve-count	ec8c6925	uqincp x12, p7.h	uqincp x12, p7.h
+sve-count	198d6925	uqincp x25, p8.h	uqincp x25, p8.h
+sve-count	268d6925	uqincp x6, p9.h	uqincp x6, p9.h
+sve-count	538d6925	uqincp x19, p10.h	uqincp x19, p10.h
+sve-count	608d6925	uqincp x0, p11.h	uqincp x0, p11.h
+sve-count	8d8d6925	uqincp x13, p12.h	uqincp x13, p12.h
+sve-count	ba8d6925	uqincp x26, p13.h	uqincp x26, p13.h
+sve-count	c78d6925	uqincp x7, p14.h	uqincp x7, p14.h
+sve-count	f48d6925	uqincp x20, p15.h	uqincp x20, p15.h
+sve-count	14886925	uqincp w20, p0.h	uqincp w20, p0.h
+sve-count	21886925	uqincp w1, p1.h	uqincp w1, p1.h
+sve-count	4e886925	uqincp w14, p2.h	uqincp w14, p2.h
+sve-count	7b886925	uqincp w27, p3.h	uqincp w27, p3.h
+sve-count	88886925	uqincp w8, p4.h	uqincp w8, p4.h
+sve-count	b5886925	uqincp w21, p5.h	uqincp w21, p5.h
+sve-count	c2886925	uqincp w2, p6.h	uqincp w2, p6.h
+sve-count	ef886925	uqincp w15, p7.h	uqincp w15, p7.h
+sve-count	1c896925	uqincp w28, p8.h	uqincp w28, p8.h
+sve-count	29896925	uqincp w9, p9.h	uqincp w9, p9.h
+sve-count	56896925	uqincp w22, p10.h	uqincp w22, p10.h
+sve-count	63896925	uqincp w3, p11.h	uqincp w3, p11.h
+sve-count	90896925	uqincp w16, p12.h	uqincp w16, p12.h
+sve-count	bd896925	uqincp w29, p13.h	uqincp w29, p13.h
+sve-count	ca896925	uqincp w10, p14.h	uqincp w10, p14.h
+sve-count	f7896925	uqincp w23, p15.h	uqincp w23, p15.h
+sve-count	178c6b25	uqdecp x23, p0.h	uqdecp x23, p0.h
+sve-count	248c6b25	uqdecp x4, p1.h	uqdecp x4, p1.h
+sve-count	518c6b25	uqdecp x17, p2.h	uqdecp x17, p2.h
+sve-count	7e8c6b25	uqdecp x30, p3.h	uqdecp x30, p3.h
+sve-count	8b8c6b25	uqdecp x11, p4.h	uqdecp x11, p4.h
+sve-count	b88c6b25	uqdecp x24, p5.h	uqdecp x24, p5.h
+sve-count	c58c6b25	uqdecp x5, p6.h	uqdecp x5, p6.h
+sve-count	f28c6b25	uqdecp x18, p7.h	uqdecp x18, p7.h
+sve-count	1f8d6b25	uqdecp xzr, p8.h	uqdecp xzr, p8.h
+sve-count	2c8d6b25	uqdecp x12, p9.h	uqdecp x12, p9.h
+sve-count	598d6b25	uqdecp x25, p10.h	uqdecp x25, p10.h
+sve-count	668d6b25	uqdecp x6, p11.h	uqdecp x6, p11.h
+sve-count	938d6b25	uqdecp x19, p12.h	uqdecp x19, p12.h
+sve-count	a08d6b25	uqdecp x0, p13.h	uqdecp x0, p13.h
+sve-count	cd8d6b25	uqdecp x13, p14.h	uqdecp x13, p14.h
+sve-count	fa8d6b25	uqdecp x26, p15.h	uqdecp x26, p15.h
+sve-count	1a886b25	uqdecp w26, p0.h	uqdecp w26, p0.h
+sve-count	27886b25	uqdecp w7, p1.h	uqdecp w7, p1.h
+sve-count	54886b25	uqdecp w20, p2.h	uqdecp w20, p2.h
+sve-count	61886b25	uqdecp w1, p3.h	uqdecp w1, p3.h
+sve-count	8e886b25	uqdecp w14, p4.h	uqdecp w14, p4.h
+sve-count	bb886b25	uqdecp w27, p5.h	uqdecp w27, p5.h
+sve-count	c8886b25	uqdecp w8, p6.h	uqdecp w8, p6.h
+sve-count	f5886b25	uqdecp w21, p7.h	uqdecp w21, p7.h
+sve-count	02896b25	uqdecp w2, p8.h	uqdecp w2, p8.h
+sve-count	2f896b25	uqdecp w15, p9.h	uqdecp w15, p9.h
+sve-count	5c896b25	uqdecp w28, p10.h	uqdecp w28, p10.h
+sve-count	69896b25	uqdecp w9, p11.h	uqdecp w9, p11.h
+sve-count	96896b25	uqdecp w22, p12.h	uqdecp w22, p12.h
+sve-count	a3896b25	uqdecp w3, p13.h	uqdecp w3, p13.h
+sve-count	d0896b25	uqdecp w16, p14.h	uqdecp w16, p14.h
+sve-count	fd896b25	uqdecp w29, p15.h	uqdecp w29, p15.h
+sve-count	1d806c25	incp z29.h, p0.h	incp z29.h, p0.h
+sve-count	2a806c25	incp z10.h, p1.h	incp z10.h, p1.h
+sve-count	57806c25	incp z23.h, p2.h	incp z23.h, p2.h
+sve-count	64806c25	incp z4.h, p3.h	incp z4.h, p3.h
+sve-count	91806c25	incp z17.h, p4.h	incp z17.h, p4.h
+sve-count	be806c25	incp z30.h, p5.h	incp z30.h, p5.h
+sve-count	cb806c25	incp z11.h, p6.h	incp z11.h, p6.h
+sve-count	f8806c25	incp z24.h, p7.h	incp z24.h, p7.h
+sve-count	05816c25	incp z5.h, p8.h	incp z5.h, p8.h
+sve-count	32816c25	incp z18.h, p9.h	incp z18.h, p9.h
+sve-count	5f816c25	incp z31.h, p10.h	incp z31.h, p10.h
+sve-count	6c816c25	incp z12.h, p11.h	incp z12.h, p11.h
+sve-count	99816c25	incp z25.h, p12.h	incp z25.h, p12.h
+sve-count	a6816c25	incp z6.h, p13.h	incp z6.h, p13.h
+sve-count	d3816c25	incp z19.h, p14.h	incp z19.h, p14.h
+sve-count	e0816c25	incp z0.h, p15.h	incp z0.h, p15.h
+sve-count	00806d25	decp z0.h, p0.h	decp z0.h, p0.h
+sve-count	2d806d25	decp z13.h, p1.h	decp z13.h, p1.h
+sve-count	5a806d25	decp z26.h, p2.h	decp z26.h, p2.h
+sve-count	67806d25	decp z7.h, p3.h	decp z7.h, p3.h
+sve-count	94806d25	decp z20.h, p4.h	decp z20.h, p4.h
+sve-count	a1806d25	decp z1.h, p5.h	decp z1.h, p5.h
+sve-count	ce806d25	decp z14.h, p6.h	decp z14.h, p6.h
+sve-count	fb806d25	decp z27.h, p7.h	decp z27.h, p7.h
+sve-count	08816d25	decp z8.h, p8.h	decp z8.h, p8.h
+sve-count	35816d25	decp z21.h, p9.h	decp z21.h, p9.h
+sve-count	42816d25	decp z2.h, p10.h	decp z2.h, p10.h
+sve-count	6f816d25	decp z15.h, p11.h	decp z15.h, p11.h
+sve-count	9c816d25	decp z28.h, p12.h	decp z28.h, p12.h
+sve-count	a9816d25	decp z9.h, p13.h	decp z9.h, p13.h
+sve-count	d6816d25	decp z22.h, p14.h	decp z22.h, p14.h
+sve-count	e3816d25	decp z3.h, p15.h	decp z3.h, p15.h
+sve-count	03806825	sqincp z3.h, p0.h	sqincp z3.h, p0.h
+sve-count	30806825	sqincp z16.h, p1.h	sqincp z16.h, p1.h
+sve-count	5d806825	sqincp z29.h, p2.h	sqincp z29.h, p2.h
+sve-count	6a806825	sqincp z10.h, p3.h	sqincp z10.h, p3.h
+sve-count	97806825	sqincp z23.h, p4.h	sqincp z23.h, p4.h
+sve-count	a4806825	sqincp z4.h, p5.h	sqincp z4.h, p5.h
+sve-count	d1806825	sqincp z17.h, p6.h	sqincp z17.h, p6.h
+sve-count	fe806825	sqincp z30.h, p7.h	sqincp z30.h, p7.h
+sve-count	0b816825	sqincp z11.h, p8.h	sqincp z11.h, p8.h
+sve-count	38816825	sqincp z24.h, p9.h	sqincp z24.h, p9.h
+sve-count	45816825	sqincp z5.h, p10.h	sqincp z5.h, p10.h
+sve-count	72816825	sqincp z18.h, p11.h	sqincp z18.h, p11.h
+sve-count	9f816825	sqincp z31.h, p12.h	sqincp z31.h, p12.h
+sve-count	ac816825	sqincp z12.h, p13.h	sqincp z12.h, p13.h
+sve-count	d9816825	sqincp z25.h, p14.h	sqincp z25.h, p14.h
+sve-count	e6816825	sqincp z6.h, p15.h	sqincp z6.h, p15.h
+sve-count	06806a25	sqdecp z6.h, p0.h	sqdecp z6.h, p0.h
+sve-count	33806a25	sqdecp z19.h, p1.h	sqdecp z19.h, p1.h
+sve-count	40806a25	sqdecp z0.h, p2.h	sqdecp z0.h, p2.h
+sve-count	6d806a25	sqdecp z13.h, p3.h	sqdecp z13.h, p3.h
+sve-count	9a806a25	sqdecp z26.h, p4.h	sqdecp z26.h, p4.h
+sve-count	a7806a25	sqdecp z7.h, p5.h	sqdecp z7.h, p5.h
+sve-count	d4806a25	sqdecp z20.h, p6.h	sqdecp z20.h, p6.h
+sve-count	e1806a25	sqdecp z1.h, p7.h	sqdecp z1.h, p7.h
+sve-count	0e816a25	sqdecp z14.h, p8.h	sqdecp z14.h, p8.h
+sve-count	3b816a25	sqdecp z27.h, p9.h	sqdecp z27.h, p9.h
+sve-count	48816a25	sqdecp z8.h, p10.h	sqdecp z8.h, p10.h
+sve-count	75816a25	sqdecp z21.h, p11.h	sqdecp z21.h, p11.h
+sve-count	82816a25	sqdecp z2.h, p12.h	sqdecp z2.h, p12.h
+sve-count	af816a25	sqdecp z15.h, p13.h	sqdecp z15.h, p13.h
+sve-count	dc816a25	sqdecp z28.h, p14.h	sqdecp z28.h, p14.h
+sve-count	e9816a25	sqdecp z9.h, p15.h	sqdecp z9.h, p15.h
+sve-count	09806925	uqincp z9.h, p0.h	uqincp z9.h, p0.h
+sve-count	36806925	uqincp z22.h, p1.h	uqincp z22.h, p1.h
+sve-count	43806925	uqincp z3.h, p2.h	uqincp z3.h, p2.h
+sve-count	70806925	uqincp z16.h, p3.h	uqincp z16.h, p3.h
+sve-count	9d806925	uqincp z29.h, p4.h	uqincp z29.h, p4.h
+sve-count	aa806925	uqincp z10.h, p5.h	uqincp z10.h, p5.h
+sve-count	d7806925	uqincp z23.h, p6.h	uqincp z23.h, p6.h
+sve-count	e4806925	uqincp z4.h, p7.h	uqincp z4.h, p7.h
+sve-count	11816925	uqincp z17.h, p8.h	uqincp z17.h, p8.h
+sve-count	3e816925	uqincp z30.h, p9.h	uqincp z30.h, p9.h
+sve-count	4b816925	uqincp z11.h, p10.h	uqincp z11.h, p10.h
+sve-count	78816925	uqincp z24.h, p11.h	uqincp z24.h, p11.h
+sve-count	85816925	uqincp z5.h, p12.h	uqincp z5.h, p12.h
+sve-count	b2816925	uqincp z18.h, p13.h	uqincp z18.h, p13.h
+sve-count	df816925	uqincp z31.h, p14.h	uqincp z31.h, p14.h
+sve-count	ec816925	uqincp z12.h, p15.h	uqincp z12.h, p15.h
+sve-count	0c806b25	uqdecp z12.h, p0.h	uqdecp z12.h, p0.h
+sve-count	39806b25	uqdecp z25.h, p1.h	uqdecp z25.h, p1.h
+sve-count	46806b25	uqdecp z6.h, p2.h	uqdecp z6.h, p2.h
+sve-count	73806b25	uqdecp z19.h, p3.h	uqdecp z19.h, p3.h
+sve-count	80806b25	uqdecp z0.h, p4.h	uqdecp z0.h, p4.h
+sve-count	ad806b25	uqdecp z13.h, p5.h	uqdecp z13.h, p5.h
+sve-count	da806b25	uqdecp z26.h, p6.h	uqdecp z26.h, p6.h
+sve-count	e7806b25	uqdecp z7.h, p7.h	uqdecp z7.h, p7.h
+sve-count	14816b25	uqdecp z20.h, p8.h	uqdecp z20.h, p8.h
+sve-count	21816b25	uqdecp z1.h, p9.h	uqdecp z1.h, p9.h
+sve-count	4e816b25	uqdecp z14.h, p10.h	uqdecp z14.h, p10.h
+sve-count	7b816b25	uqdecp z27.h, p11.h	uqdecp z27.h, p11.h
+sve-count	88816b25	uqdecp z8.h, p12.h	uqdecp z8.h, p12.h
+sve-count	b5816b25	uqdecp z21.h, p13.h	uqdecp z21.h, p13.h
+sve-count	c2816b25	uqdecp z2.h, p14.h	uqdecp z2.h, p14.h
+sve-count	ef816b25	uqdecp z15.h, p15.h	uqdecp z15.h, p15.h
+sve-count	ffe3a004	cntw xzr, all, mul #1	cntw xzr
+sve-count	06e0af04	cntw x6, pow2, mul #16	cntw x6, pow2, mul #16
+sve-count	0de1a104	cntw x13, vl8, mul #2	cntw x13, vl8, mul #2
+sve-count	b4e1a704	cntw x20, vl256, mul #8	cntw x20, vl256, mul #8
+sve-count	dbe1a004	cntw x27, #14, mul #1	cntw x27, #14
+sve-count	82e3a304	cntw x2, #28, mul #4	cntw x2, #28, mul #4
+sve-count	a9e3a004	cntw x9, mul4, mul #1	cntw x9, mul4
+sve-count	d0e3a004	cntw x16, mul3, mul #1	cntw x16, mul3
+sve-count	e2e3b004	incw x2, all, mul #1	incw x2
+sve-count	09e0bf04	incw x9, pow2, mul #16	incw x9, pow2, mul #16
+sve-count	10e1b104	incw x16, vl8, mul #2	incw x16, vl8, mul #2
+sve-count	b7e1b704	incw x23, vl256, mul #8	incw x23, vl256, mul #8
+sve-count	dee1b004	incw x30, #14, mul #1	incw x30, #14
+sve-count	85e3b304	incw x5, #28, mul #4	incw x5, #28, mul #4
+sve-count	ace3b004	incw x12, mul4, mul #1	incw x12, mul4
+sve-count	d3e3b004	incw x19, mul3, mul #1	incw x19, mul3
+sve-count	e5e7b004	decw x5, all, mul #1	decw x5
+sve-count	0ce4bf04	decw x12, pow2, mul #16	decw x12, pow2, mul #16
+sve-count	13e5b104	decw x19, vl8, mul #2	decw x19, vl8, mul #2
+sve-count	bae5b704	decw x26, vl256, mul #8	decw x26, vl256, mul #8
+sve-count	c1e5b004	decw x1, #14, mul #1	decw x1, #14
+sve-count	88e7b304	decw x8, #28, mul #4	decw x8, #28, mul #4
+sve-count	afe7b004	decw x15, mul4, mul #1	decw x15, mul4
+sve-count	d6e7b004	decw x22, mul3, mul #1	decw x22, mul3
+sve-count	e8f3b004	sqincw x8, all, mul #1	sqincw x8
+sve-count	0ff0bf04	sqincw x15, pow2, mul #16	sqincw x15, pow2, mul #16
+sve-count	16f1b104	sqincw x22, vl8, mul #2	sqincw x22, vl8, mul #2
+sve-count	bdf1b704	sqincw x29, vl256, mul #8	sqincw x29, vl256, mul #8
+sve-count	c4f1b004	sqincw x4, #14, mul #1	sqincw x4, #14
+sve-count	8bf3b304	sqincw x11, #28, mul #4	sqincw x11, #28, mul #4
+sve-count	b2f3b004	sqincw x18, mul4, mul #1	sqincw x18, mul4
+sve-count	d9f3b004	sqincw x25, mul3, mul #1	sqincw x25, mul3
+sve-count	ebf3a004	sqincw x11, w11, all, mul #1	sqincw x11, w11
+sve-count	12f0af04	sqincw x18, w18, pow2, mul #16	sqincw x18, w18, pow2, mul #16
+sve-count	19f1a104	sqincw x25, w25, vl8, mul #2	sqincw x25, w25, vl8, mul #2
+sve-count	a0f1a704	sqincw x0, w0, vl256, mul #8	sqincw x0, w0, vl256, mul #8
+sve-count	c7f1a004	sqincw x7, w7, #14, mul #1	sqincw x7, w7, #14
+sve-count	8ef3a304	sqincw x14, w14, #28, mul #4	sqincw x14, w14, #28, mul #4
+sve-count	b5f3a004	sqincw x21, w21, mul4, mul #1	sqincw x21, w21, mul4
+sve-count	dcf3a004	sqincw x28, w28, mul3, mul #1	sqincw x28, w28, mul3
+sve-count	eefbb004	sqdecw x14, all, mul #1	sqdecw x14
+sve-count	15f8bf04	sqdecw x21, pow2, mul #16	sqdecw x21, pow2, mul #16
+sve-count	1cf9b104	sqdecw x28, vl8, mul #2	sqdecw x28, vl8, mul #2
+sve-count	a3f9b704	sqdecw x3, vl256, mul #8	sqdecw x3, vl256, mul #8
+sve-count	caf9b004	sqdecw x10, #14, mul #1	sqdecw x10, #14
+sve-count	91fbb304	sqdecw x17, #28, mul #4	sqdecw x17, #28, mul #4
+sve-count	b8fbb004	sqdecw x24, mul4, mul #1	sqdecw x24, mul4
+sve-count	dffbb004	sqdecw xzr, mul3, mul #1	sqdecw xzr, mul3
+sve-count	f1fba004	sqdecw x17, w17, all, mul #1	sqdecw x17, w17
+sve-count	18f8af04	sqdecw x24, w24, pow2, mul #16	sqdecw x24, w24, pow2, mul #16
+sve-count	1ff9a104	sqdecw xzr, wzr, vl8, mul #2	sqdecw xzr, wzr, vl8, mul #2
+sve-count	a6f9a704	sqdecw x6, w6, vl256, mul #8	sqdecw x6, w6, vl256, mul #8
+sve-count	cdf9a004	sqdecw x13, w13, #14, mul #1	sqdecw x13, w13, #14
+sve-count	94fba304	sqdecw x20, w20, #28, mul #4	sqdecw x20, w20, #28, mul #4
+sve-count	bbfba004	sqdecw x27, w27, mul4, mul #1	sqdecw x27, w27, mul4
+sve-count	c2fba004	sqdecw x2, w2, mul3, mul #1	sqdecw x2, w2, mul3
+sve-count	f4f7b004	uqincw x20, all, mul #1	uqincw x20
+sve-count	1bf4bf04	uqincw x27, pow2, mul #16	uqincw x27, pow2, mul #16
+sve-count	02f5b104	uqincw x2, vl8, mul #2	uqincw x2, vl8, mul #2
+sve-count	a9f5b704	uqincw x9, vl256, mul #8	uqincw x9, vl256, mul #8
+sve-count	d0f5b004	uqincw x16, #14, mul #1	uqincw x16, #14
+sve-count	97f7b304	uqincw x23, #28, mul #4	uqincw x23, #28, mul #4
+sve-count	bef7b004	uqincw x30, mul4, mul #1	uqincw x30, mul4
+sve-count	c5f7b004	uqincw x5, mul3, mul #1	uqincw x5, mul3
+sve-count	f7f7a004	uqincw w23, all, mul #1	uqincw w23
+sve-count	1ef4af04	uqincw w30, pow2, mul #16	uqincw w30, pow2, mul #16
+sve-count	05f5a104	uqincw w5, vl8, mul #2	uqincw w5, vl8, mul #2
+sve-count	acf5a704	uqincw w12, vl256, mul #8	uqincw w12, vl256, mul #8
+sve-count	d3f5a004	uqincw w19, #14, mul #1	uqincw w19, #14
+sve-count	9af7a304	uqincw w26, #28, mul #4	uqincw w26, #28, mul #4
+sve-count	a1f7a004	uqincw w1, mul4, mul #1	uqincw w1, mul4
+sve-count	c8f7a004	uqincw w8, mul3, mul #1	uqincw w8, mul3
+sve-count	faffb004	uqdecw x26, all, mul #1	uqdecw x26
+sve-count	01fcbf04	uqdecw x1, pow2, mul #16	uqdecw x1, pow2, mul #16
+sve-count	08fdb104	uqdecw x8, vl8, mul #2	uqdecw x8, vl8, mul #2
+sve-count	affdb704	uqdecw x15, vl256, mul #8	uqdecw x15, vl256, mul #8
+sve-count	d6fdb004	uqdecw x22, #14, mul #1	uqdecw x22, #14
+sve-count	9dffb304	uqdecw x29, #28, mul #4	uqdecw x29, #28, mul #4
+sve-count	a4ffb004	uqdecw x4, mul4, mul #1	uqdecw x4, mul4
+sve-count	cbffb004	uqdecw x11, mul3, mul #1	uqdecw x11, mul3
+sve-count	fdffa004	uqdecw w29, all, mul #1	uqdecw w29
+sve-count	04fcaf04	uqdecw w4, pow2, mul #16	uqdecw w4, pow2, mul #16
+sve-count	0bfda104	uqdecw w11, vl8, mul #2	uqdecw w11, vl8, mul #2
+sve-count	b2fda704	uqdecw w18, vl256, mul #8	uqdecw w18, vl256, mul #8
+sve-count	d9fda004	uqdecw w25, #14, mul #1	uqdecw w25, #14
+sve-count	80ffa304	uqdecw w0, #28, mul #4	uqdecw w0, #28, mul #4
+sve-count	a7ffa004	uqdecw w7, mul4, mul #1	uqdecw w7, mul4
+sve-count	ceffa004	uqdecw w14, mul3, mul #1	uqdecw w14, mul3
+sve-count	e0c3b004	incw z0.s, all, mul #1	incw z0.s
+sve-count	07c0bf04	incw z7.s, pow2, mul #16	incw z7.s, pow2, mul #16
+sve-count	0ec1b104	incw z14.s, vl8, mul #2	incw z14.s, vl8, mul #2
+sve-count	b5c1b704	incw z21.s, vl256, mul #8	incw z21.s, vl256, mul #8
+sve-count	dcc1b004	incw z28.s, #14, mul #1	incw z28.s, #14
+sve-count	83c3b304	incw z3.s, #28, mul #4	incw z3.s, #28, mul #4
+sve-count	aac3b004	incw z10.s, mul4, mul #1	incw z10.s, mul4
+sve-count	d1c3b004	incw z17.s, mul3, mul #1	incw z17.s, mul3
+sve-count	e3c7b004	decw z3.s, all, mul #1	decw z3.s
+sve-count	0ac4bf04	decw z10.s, pow2, mul #16	decw z10.s, pow2, mul #16
+sve-count	11c5b104	decw z17.s, vl8, mul #2	decw z17.s, vl8, mul #2
+sve-count	b8c5b704	decw z24.s, vl256, mul #8	decw z24.s, vl256, mul #8
+sve-count	dfc5b004	decw z31.s, #14, mul #1	decw z31.s, #14
+sve-count	86c7b304	decw z6.s, #28, mul #4	decw z6.s, #28, mul #4
+sve-count	adc7b004	decw z13.s, mul4, mul #1	decw z13.s, mul4
+sve-count	d4c7b004	decw z20.s, mul3, mul #1	decw z20.s, mul3
+sve-count	e6c3a004	sqincw z6.s, all, mul #1	sqincw z6.s
+sve-count	0dc0af04	sqincw z13.s, pow2, mul #16	sqincw z13.s, pow2, mul #16
+sve-count	14c1a104	sqincw z20.s, vl8, mul #2	sqincw z20.s, vl8, mul #2
+sve-count	bbc1a704	sqincw z27.s, vl256, mul #8	sqincw z27.s, vl256, mul #8
+sve-count	c2c1a004	sqincw z2.s, #14, mul #1	sqincw z2.s, #14
+sve-count	89c3a304	sqincw z9.s, #28, mul #4	sqincw z9.s, #28, mul #4
+sve-count	b0c3a004	sqincw z16.s, mul4, mul #1	sqincw z16.s, mul4
+sve-count	d7c3a004	sqincw z23.s, mul3, mul #1	sqincw z23.s, mul3
+sve-count	e9cba004	sqdecw z9.s, all, mul #1	sqdecw z9.s
+sve-count	10c8af04	sqdecw z16.s, pow2, mul #16	sqdecw z16.s, pow2, mul #16
+sve-count	17c9a104	sqdecw z23.s, vl8, mul #2	sqdecw z23.s, vl8, mul #2
+sve-count	bec9a704	sqdecw z30.s, vl256, mul #8	sqdecw z30.s, vl256, mul #8
+sve-count	c5c9a004	sqdecw z5.s, #14, mul #1	sqdecw z5.s, #14
+sve-count	8ccba304	sqdecw z12.s, #28, mul #4	sqdecw z12.s, #28, mul #4
+sve-count	b3cba004	sqdecw z19.s, mul4, mul #1	sqdecw z19.s, mul4
+sve-count	dacba004	sqdecw z26.s, mul3, mul #1	sqdecw z26.s, mul3
+sve-count	ecc7a004	uqincw z12.s, all, mul #1	uqincw z12.s
+sve-count	13c4af04	uqincw z19.s, pow2, mul #16	uqincw z19.s, pow2, mul #16
+sve-count	1ac5a104	uqincw z26.s, vl8, mul #2	uqincw z26.s, vl8, mul #2
+sve-count	a1c5a704	uqincw z1.s, vl256, mul #8	uqincw z1.s, vl256, mul #8
+sve-count	c8c5a004	uqincw z8.s, #14, mul #1	uqincw z8.s, #14
+sve-count	8fc7a304	uqincw z15.s, #28, mul #4	uqincw z15.s, #28, mul #4
+sve-count	b6c7a004	uqincw z22.s, mul4, mul #1	uqincw z22.s, mul4
+sve-count	ddc7a004	uqincw z29.s, mul3, mul #1	uqincw z29.s, mul3
+sve-count	efcfa004	uqdecw z15.s, all, mul #1	uqdecw z15.s
+sve-count	16ccaf04	uqdecw z22.s, pow2, mul #16	uqdecw z22.s, pow2, mul #16
+sve-count	1dcda104	uqdecw z29.s, vl8, mul #2	uqdecw z29.s, vl8, mul #2
+sve-count	a4cda704	uqdecw z4.s, vl256, mul #8	uqdecw z4.s, vl256, mul #8
+sve-count	cbcda004	uqdecw z11.s, #14, mul #1	uqdecw z11.s, #14
+sve-count	92cfa304	uqdecw z18.s, #28, mul #4	uqdecw z18.s, #28, mul #4
+sve-count	b9cfa004	uqdecw z25.s, mul4, mul #1	uqdecw z25.s, mul4
+sve-count	c0cfa004	uqdecw z0.s, mul3, mul #1	uqdecw z0.s, mul3
+sve-count	12e0a004	cntw x18, pow2, mul #1	cntw x18, pow2
+sve-count	32e0a104	cntw x18, vl1, mul #2	cntw x18, vl1, mul #2
+sve-count	52e0a204	cntw x18, vl2, mul #3	cntw x18, vl2, mul #3
+sve-count	72e0a304	cntw x18, vl3, mul #4	cntw x18, vl3, mul #4
+sve-count	92e0a404	cntw x18, vl4, mul #5	cntw x18, vl4, mul #5
+sve-count	b2e0a504	cntw x18, vl5, mul #6	cntw x18, vl5, mul #6
+sve-count	d2e0a604	cntw x18, vl6, mul #7	cntw x18, vl6, mul #7
+sve-count	f2e0a704	cntw x18, vl7, mul #8	cntw x18, vl7, mul #8
+sve-count	12e1a804	cntw x18, vl8, mul #9	cntw x18, vl8, mul #9
+sve-count	32e1a904	cntw x18, vl16, mul #10	cntw x18, vl16, mul #10
+sve-count	52e1aa04	cntw x18, vl32, mul #11	cntw x18, vl32, mul #11
+sve-count	72e1ab04	cntw x18, vl64, mul #12	cntw x18, vl64, mul #12
+sve-count	92e1ac04	cntw x18, vl128, mul #13	cntw x18, vl128, mul #13
+sve-count	b2e1ad04	cntw x18, vl256, mul #14	cntw x18, vl256, mul #14
+sve-count	d2e1ae04	cntw x18, #14, mul #15	cntw x18, #14, mul #15
+sve-count	f2e1af04	cntw x18, #15, mul #16	cntw x18, #15, mul #16
+sve-count	12e2a004	cntw x18, #16, mul #1	cntw x18, #16
+sve-count	32e2a104	cntw x18, #17, mul #2	cntw x18, #17, mul #2
+sve-count	52e2a204	cntw x18, #18, mul #3	cntw x18, #18, mul #3
+sve-count	72e2a304	cntw x18, #19, mul #4	cntw x18, #19, mul #4
+sve-count	92e2a404	cntw x18, #20, mul #5	cntw x18, #20, mul #5
+sve-count	b2e2a504	cntw x18, #21, mul #6	cntw x18, #21, mul #6
+sve-count	d2e2a604	cntw x18, #22, mul #7	cntw x18, #22, mul #7
+sve-count	f2e2a704	cntw x18, #23, mul #8	cntw x18, #23, mul #8
+sve-count	12e3a804	cntw x18, #24, mul #9	cntw x18, #24, mul #9
+sve-count	32e3a904	cntw x18, #25, mul #10	cntw x18, #25, mul #10
+sve-count	52e3aa04	cntw x18, #26, mul #11	cntw x18, #26, mul #11
+sve-count	72e3ab04	cntw x18, #27, mul #12	cntw x18, #27, mul #12
+sve-count	92e3ac04	cntw x18, #28, mul #13	cntw x18, #28, mul #13
+sve-count	b2e3ad04	cntw x18, mul4, mul #14	cntw x18, mul4, mul #14
+sve-count	d2e3ae04	cntw x18, mul3, mul #15	cntw x18, mul3, mul #15
+sve-count	f2e3af04	cntw x18, all, mul #16	cntw x18, all, mul #16
+sve-count	1f88ac25	incp xzr, p0.s	incp xzr, p0.s
+sve-count	2c88ac25	incp x12, p1.s	incp x12, p1.s
+sve-count	5988ac25	incp x25, p2.s	incp x25, p2.s
+sve-count	6688ac25	incp x6, p3.s	incp x6, p3.s
+sve-count	9388ac25	incp x19, p4.s	incp x19, p4.s
+sve-count	a088ac25	incp x0, p5.s	incp x0, p5.s
+sve-count	cd88ac25	incp x13, p6.s	incp x13, p6.s
+sve-count	fa88ac25	incp x26, p7.s	incp x26, p7.s
+sve-count	0789ac25	incp x7, p8.s	incp x7, p8.s
+sve-count	3489ac25	incp x20, p9.s	incp x20, p9.s
+sve-count	4189ac25	incp x1, p10.s	incp x1, p10.s
+sve-count	6e89ac25	incp x14, p11.s	incp x14, p11.s
+sve-count	9b89ac25	incp x27, p12.s	incp x27, p12.s
+sve-count	a889ac25	incp x8, p13.s	incp x8, p13.s
+sve-count	d589ac25	incp x21, p14.s	incp x21, p14.s
+sve-count	e289ac25	incp x2, p15.s	incp x2, p15.s
+sve-count	0288ad25	decp x2, p0.s	decp x2, p0.s
+sve-count	2f88ad25	decp x15, p1.s	decp x15, p1.s
+sve-count	5c88ad25	decp x28, p2.s	decp x28, p2.s
+sve-count	6988ad25	decp x9, p3.s	decp x9, p3.s
+sve-count	9688ad25	decp x22, p4.s	decp x22, p4.s
+sve-count	a388ad25	decp x3, p5.s	decp x3, p5.s
+sve-count	d088ad25	decp x16, p6.s	decp x16, p6.s
+sve-count	fd88ad25	decp x29, p7.s	decp x29, p7.s
+sve-count	0a89ad25	decp x10, p8.s	decp x10, p8.s
+sve-count	3789ad25	decp x23, p9.s	decp x23, p9.s
+sve-count	4489ad25	decp x4, p10.s	decp x4, p10.s
+sve-count	7189ad25	decp x17, p11.s	decp x17, p11.s
+sve-count	9e89ad25	decp x30, p12.s	decp x30, p12.s
+sve-count	ab89ad25	decp x11, p13.s	decp x11, p13.s
+sve-count	d889ad25	decp x24, p14.s	decp x24, p14.s
+sve-count	e589ad25	decp x5, p15.s	decp x5, p15.s
+sve-count	058ca825	sqincp x5, p0.s	sqincp x5, p0.s
+sve-count	328ca825	sqincp x18, p1.s	sqincp x18, p1.s
+sve-count	5f8ca825	sqincp xzr, p2.s	sqincp xzr, p2.s
+sve-count	6c8ca825	sqincp x12, p3.s	sqincp x12, p3.s
+sve-count	998ca825	sqincp x25, p4.s	sqincp x25, p4.s
+sve-count	a68ca825	sqincp x6, p5.s	sqincp x6, p5.s
+sve-count	d38ca825	sqincp x19, p6.s	sqincp x19, p6.s
+sve-count	e08ca825	sqincp x0, p7.s	sqincp x0, p7.s
+sve-count	0d8da825	sqincp x13, p8.s	sqincp x13, p8.s
+sve-count	3a8da825	sqincp x26, p9.s	sqincp x26, p9.s
+sve-count	478da825	sqincp x7, p10.s	sqincp x7, p10.s
+sve-count	748da825	sqincp x20, p11.s	sqincp x20, p11.s
+sve-count	818da825	sqincp x1, p12.s	sqincp x1, p12.s
+sve-count	ae8da825	sqincp x14, p13.s	sqincp x14, p13.s
+sve-count	db8da825	sqincp x27, p14.s	sqincp x27, p14.s
+sve-count	e88da825	sqincp x8, p15.s	sqincp x8, p15.s
+sve-count	0888a825	sqincp x8, p0.s, w8	sqincp x8, p0.s, w8
+sve-count	3588a825	sqincp x21, p1.s, w21	sqincp x21, p1.s, w21
+sve-count	4288a825	sqincp x2, p2.s, w2	sqincp x2, p2.s, w2
+sve-count	6f88a825	sqincp x15, p3.s, w15	sqincp x15, p3.s, w15
+sve-count	9c88a825	sqincp x28, p4.s, w28	sqincp x28, p4.s, w28
+sve-count	a988a825	sqincp x9, p5.s, w9	sqincp x9, p5.s, w9
+sve-count	d688a825	sqincp x22, p6.s, w22	sqincp x22, p6.s, w22
+sve-count	e388a825	sqincp x3, p7.s, w3	sqincp x3, p7.s, w3
+sve-count	1089a825	sqincp x16, p8.s, w16	sqincp x16, p8.s, w16
+sve-count	3d89a825	sqincp x29, p9.s, w29	sqincp x29, p9.s, w29
+sve-count	4a89a825	sqincp x10, p10.s, w10	sqincp x10, p10.s, w10
+sve-count	7789a825	sqincp x23, p11.s, w23	sqincp x23, p11.s, w23
+sve-count	8489a825	sqincp x4, p12.s, w4	sqincp x4, p12.s, w4
+sve-count	b189a825	sqincp x17, p13.s, w17	sqincp x17, p13.s, w17
+sve-count	de89a825	sqincp x30, p14.s, w30	sqincp x30, p14.s, w30
+sve-count	eb89a825	sqincp x11, p15.s, w11	sqincp x11, p15.s, w11
+sve-count	0b8caa25	sqdecp x11, p0.s	sqdecp x11, p0.s
+sve-count	388caa25	sqdecp x24, p1.s	sqdecp x24, p1.s
+sve-count	458caa25	sqdecp x5, p2.s	sqdecp x5, p2.s
+sve-count	728caa25	sqdecp x18, p3.s	sqdecp x18, p3.s
+sve-count	9f8caa25	sqdecp xzr, p4.s	sqdecp xzr, p4.s
+sve-count	ac8caa25	sqdecp x12, p5.s	sqdecp x12, p5.s
+sve-count	d98caa25	sqdecp x25, p6.s	sqdecp x25, p6.s
+sve-count	e68caa25	sqdecp x6, p7.s	sqdecp x6, p7.s
+sve-count	138daa25	sqdecp x19, p8.s	sqdecp x19, p8.s
+sve-count	208daa25	sqdecp x0, p9.s	sqdecp x0, p9.s
+sve-count	4d8daa25	sqdecp x13, p10.s	sqdecp x13, p10.s
+sve-count	7a8daa25	sqdecp x26, p11.s	sqdecp x26, p11.s
+sve-count	878daa25	sqdecp x7, p12.s	sqdecp x7, p12.s
+sve-count	b48daa25	sqdecp x20, p13.s	sqdecp x20, p13.s
+sve-count	c18daa25	sqdecp x1, p14.s	sqdecp x1, p14.s
+sve-count	ee8daa25	sqdecp x14, p15.s	sqdecp x14, p15.s
+sve-count	0e88aa25	sqdecp x14, p0.s, w14	sqdecp x14, p0.s, w14
+sve-count	3b88aa25	sqdecp x27, p1.s, w27	sqdecp x27, p1.s, w27
+sve-count	4888aa25	sqdecp x8, p2.s, w8	sqdecp x8, p2.s, w8
+sve-count	7588aa25	sqdecp x21, p3.s, w21	sqdecp x21, p3.s, w21
+sve-count	8288aa25	sqdecp x2, p4.s, w2	sqdecp x2, p4.s, w2
+sve-count	af88aa25	sqdecp x15, p5.s, w15	sqdecp x15, p5.s, w15
+sve-count	dc88aa25	sqdecp x28, p6.s, w28	sqdecp x28, p6.s, w28
+sve-count	e988aa25	sqdecp x9, p7.s, w9	sqdecp x9, p7.s, w9
+sve-count	1689aa25	sqdecp x22, p8.s, w22	sqdecp x22, p8.s, w22
+sve-count	2389aa25	sqdecp x3, p9.s, w3	sqdecp x3, p9.s, w3
+sve-count	5089aa25	sqdecp x16, p10.s, w16	sqdecp x16, p10.s, w16
+sve-count	7d89aa25	sqdecp x29, p11.s, w29	sqdecp x29, p11.s, w29
+sve-count	8a89aa25	sqdecp x10, p12.s, w10	sqdecp x10, p12.s, w10
+sve-count	b789aa25	sqdecp x23, p13.s, w23	sqdecp x23, p13.s, w23
+sve-count	c489aa25	sqdecp x4, p14.s, w4	sqdecp x4, p14.s, w4
+sve-count	f189aa25	sqdecp x17, p15.s, w17	sqdecp x17, p15.s, w17
+sve-count	118ca925	uqincp x17, p0.s	uqincp x17, p0.s
+sve-count	3e8ca925	uqincp x30, p1.s	uqincp x30, p1.s
+sve-count	4b8ca925	uqincp x11, p2.s	uqincp x11, p2.s
+sve-count	788ca925	uqincp x24, p3.s	uqincp x24, p3.s
+sve-count	858ca925	uqincp x5, p4.s	uqincp x5, p4.s
+sve-count	b28ca925	uqincp x18, p5.s	uqincp x18, p5.s
+sve-count	df8ca925	uqincp xzr, p6.s	uqincp xzr, p6.s
+sve-count	ec8ca925	uqincp x12, p7.s	uqincp x12, p7.s
+sve-count	198da925	uqincp x25, p8.s	uqincp x25, p8.s
+sve-count	268da925	uqincp x6, p9.s	uqincp x6, p9.s
+sve-count	538da925	uqincp x19, p10.s	uqincp x19, p10.s
+sve-count	608da925	uqincp x0, p11.s	uqincp x0, p11.s
+sve-count	8d8da925	uqincp x13, p12.s	uqincp x13, p12.s
+sve-count	ba8da925	uqincp x26, p13.s	uqincp x26, p13.s
+sve-count	c78da925	uqincp x7, p14.s	uqincp x7, p14.s
+sve-count	f48da925	uqincp x20, p15.s	uqincp x20, p15.s
+sve-count	1488a925	uqincp w20, p0.s	uqincp w20, p0.s
+sve-count	2188a925	uqincp w1, p1.s	uqincp w1, p1.s
+sve-count	4e88a925	uqincp w14, p2.s	uqincp w14, p2.s
+sve-count	7b88a925	uqincp w27, p3.s	uqincp w27, p3.s
+sve-count	8888a925	uqincp w8, p4.s	uqincp w8, p4.s
+sve-count	b588a925	uqincp w21, p5.s	uqincp w21, p5.s
+sve-count	c288a925	uqincp w2, p6.s	uqincp w2, p6.s
+sve-count	ef88a925	uqincp w15, p7.s	uqincp w15, p7.s
+sve-count	1c89a925	uqincp w28, p8.s	uqincp w28, p8.s
+sve-count	2989a925	uqincp w9, p9.s	uqincp w9, p9.s
+sve-count	5689a925	uqincp w22, p10.s	uqincp w22, p10.s
+sve-count	6389a925	uqincp w3, p11.s	uqincp w3, p11.s
+sve-count	9089a925	uqincp w16, p12.s	uqincp w16, p12.s
+sve-count	bd89a925	uqincp w29, p13.s	uqincp w29, p13.s
+sve-count	ca89a925	uqincp w10, p14.s	uqincp w10, p14.s
+sve-count	f789a925	uqincp w23, p15.s	uqincp w23, p15.s
+sve-count	178cab25	uqdecp x23, p0.s	uqdecp x23, p0.s
+sve-count	248cab25	uqdecp x4, p1.s	uqdecp x4, p1.s
+sve-count	518cab25	uqdecp x17, p2.s	uqdecp x17, p2.s
+sve-count	7e8cab25	uqdecp x30, p3.s	uqdecp x30, p3.s
+sve-count	8b8cab25	uqdecp x11, p4.s	uqdecp x11, p4.s
+sve-count	b88cab25	uqdecp x24, p5.s	uqdecp x24, p5.s
+sve-count	c58cab25	uqdecp x5, p6.s	uqdecp x5, p6.s
+sve-count	f28cab25	uqdecp x18, p7.s	uqdecp x18, p7.s
+sve-count	1f8dab25	uqdecp xzr, p8.s	uqdecp xzr, p8.s
+sve-count	2c8dab25	uqdecp x12, p9.s	uqdecp x12, p9.s
+sve-count	598dab25	uqdecp x25, p10.s	uqdecp x25, p10.s
+sve-count	668dab25	uqdecp x6, p11.s	uqdecp x6, p11.s
+sve-count	938dab25	uqdecp x19, p12.s	uqdecp x19, p12.s
+sve-count	a08dab25	uqdecp x0, p13.s	uqdecp x0, p13.s
+sve-count	cd8dab25	uqdecp x13, p14.s	uqdecp x13, p14.s
+sve-count	fa8dab25	uqdecp x26, p15.s	uqdecp x26, p15.s
+sve-count	1a88ab25	uqdecp w26, p0.s	uqdecp w26, p0.s
+sve-count	2788ab25	uqdecp w7, p1.s	uqdecp w7, p1.s
+sve-count	5488ab25	uqdecp w20, p2.s	uqdecp w20, p2.s
+sve-count	6188ab25	uqdecp w1, p3.s	uqdecp w1, p3.s
+sve-count	8e88ab25	uqdecp w14, p4.s	uqdecp w14, p4.s
+sve-count	bb88ab25	uqdecp w27, p5.s	uqdecp w27, p5.s
+sve-count	c888ab25	uqdecp w8, p6.s	uqdecp w8, p6.s
+sve-count	f588ab25	uqdecp w21, p7.s	uqdecp w21, p7.s
+sve-count	0289ab25	uqdecp w2, p8.s	uqdecp w2, p8.s
+sve-count	2f89ab25	uqdecp w15, p9.s	uqdecp w15, p9.s
+sve-count	5c89ab25	uqdecp w28, p10.s	uqdecp w28, p10.s
+sve-count	6989ab25	uqdecp w9, p11.s	uqdecp w9, p11.s
+sve-count	9689ab25	uqdecp w22, p12.s	uqdecp w22, p12.s
+sve-count	a389ab25	uqdecp w3, p13.s	uqdecp w3, p13.s
+sve-count	d089ab25	uqdecp w16, p14.s	uqdecp w16, p14.s
+sve-count	fd89ab25	uqdecp w29, p15.s	uqdecp w29, p15.s
+sve-count	1d80ac25	incp z29.s, p0.s	incp z29.s, p0.s
+sve-count	2a80ac25	incp z10.s, p1.s	incp z10.s, p1.s
+sve-count	5780ac25	incp z23.s, p2.s	incp z23.s, p2.s
+sve-count	6480ac25	incp z4.s, p3.s	incp z4.s, p3.s
+sve-count	9180ac25	incp z17.s, p4.s	incp z17.s, p4.s
+sve-count	be80ac25	incp z30.s, p5.s	incp z30.s, p5.s
+sve-count	cb80ac25	incp z11.s, p6.s	incp z11.s, p6.s
+sve-count	f880ac25	incp z24.s, p7.s	incp z24.s, p7.s
+sve-count	0581ac25	incp z5.s, p8.s	incp z5.s, p8.s
+sve-count	3281ac25	incp z18.s, p9.s	incp z18.s, p9.s
+sve-count	5f81ac25	incp z31.s, p10.s	incp z31.s, p10.s
+sve-count	6c81ac25	incp z12.s, p11.s	incp z12.s, p11.s
+sve-count	9981ac25	incp z25.s, p12.s	incp z25.s, p12.s
+sve-count	a681ac25	incp z6.s, p13.s	incp z6.s, p13.s
+sve-count	d381ac25	incp z19.s, p14.s	incp z19.s, p14.s
+sve-count	e081ac25	incp z0.s, p15.s	incp z0.s, p15.s
+sve-count	0080ad25	decp z0.s, p0.s	decp z0.s, p0.s
+sve-count	2d80ad25	decp z13.s, p1.s	decp z13.s, p1.s
+sve-count	5a80ad25	decp z26.s, p2.s	decp z26.s, p2.s
+sve-count	6780ad25	decp z7.s, p3.s	decp z7.s, p3.s
+sve-count	9480ad25	decp z20.s, p4.s	decp z20.s, p4.s
+sve-count	a180ad25	decp z1.s, p5.s	decp z1.s, p5.s
+sve-count	ce80ad25	decp z14.s, p6.s	decp z14.s, p6.s
+sve-count	fb80ad25	decp z27.s, p7.s	decp z27.s, p7.s
+sve-count	0881ad25	decp z8.s, p8.s	decp z8.s, p8.s
+sve-count	3581ad25	decp z21.s, p9.s	decp z21.s, p9.s
+sve-count	4281ad25	decp z2.s, p10.s	decp z2.s, p10.s
+sve-count	6f81ad25	decp z15.s, p11.s	decp z15.s, p11.s
+sve-count	9c81ad25	decp z28.s, p12.s	decp z28.s, p12.s
+sve-count	a981ad25	decp z9.s, p13.s	decp z9.s, p13.s
+sve-count	d681ad25	decp z22.s, p14.s	decp z22.s, p14.s
+sve-count	e381ad25	decp z3.s, p15.s	decp z3.s, p15.s
+sve-count	0380a825	sqincp z3.s, p0.s	sqincp z3.s, p0.s
+sve-count	3080a825	sqincp z16.s, p1.s	sqincp z16.s, p1.s
+sve-count	5d80a825	sqincp z29.s, p2.s	sqincp z29.s, p2.s
+sve-count	6a80a825	sqincp z10.s, p3.s	sqincp z10.s, p3.s
+sve-count	9780a825	sqincp z23.s, p4.s	sqincp z23.s, p4.s
+sve-count	a480a825	sqincp z4.s, p5.s	sqincp z4.s, p5.s
+sve-count	d180a825	sqincp z17.s, p6.s	sqincp z17.s, p6.s
+sve-count	fe80a825	sqincp z30.s, p7.s	sqincp z30.s, p7.s
+sve-count	0b81a825	sqincp z11.s, p8.s	sqincp z11.s, p8.s
+sve-count	3881a825	sqincp z24.s, p9.s	sqincp z24.s, p9.s
+sve-count	4581a825	sqincp z5.s, p10.s	sqincp z5.s, p10.s
+sve-count	7281a825	sqincp z18.s, p11.s	sqincp z18.s, p11.s
+sve-count	9f81a825	sqincp z31.s, p12.s	sqincp z31.s, p12.s
+sve-count	ac81a825	sqincp z12.s, p13.s	sqincp z12.s, p13.s
+sve-count	d981a825	sqincp z25.s, p14.s	sqincp z25.s, p14.s
+sve-count	e681a825	sqincp z6.s, p15.s	sqincp z6.s, p15.s
+sve-count	0680aa25	sqdecp z6.s, p0.s	sqdecp z6.s, p0.s
+sve-count	3380aa25	sqdecp z19.s, p1.s	sqdecp z19.s, p1.s
+sve-count	4080aa25	sqdecp z0.s, p2.s	sqdecp z0.s, p2.s
+sve-count	6d80aa25	sqdecp z13.s, p3.s	sqdecp z13.s, p3.s
+sve-count	9a80aa25	sqdecp z26.s, p4.s	sqdecp z26.s, p4.s
+sve-count	a780aa25	sqdecp z7.s, p5.s	sqdecp z7.s, p5.s
+sve-count	d480aa25	sqdecp z20.s, p6.s	sqdecp z20.s, p6.s
+sve-count	e180aa25	sqdecp z1.s, p7.s	sqdecp z1.s, p7.s
+sve-count	0e81aa25	sqdecp z14.s, p8.s	sqdecp z14.s, p8.s
+sve-count	3b81aa25	sqdecp z27.s, p9.s	sqdecp z27.s, p9.s
+sve-count	4881aa25	sqdecp z8.s, p10.s	sqdecp z8.s, p10.s
+sve-count	7581aa25	sqdecp z21.s, p11.s	sqdecp z21.s, p11.s
+sve-count	8281aa25	sqdecp z2.s, p12.s	sqdecp z2.s, p12.s
+sve-count	af81aa25	sqdecp z15.s, p13.s	sqdecp z15.s, p13.s
+sve-count	dc81aa25	sqdecp z28.s, p14.s	sqdecp z28.s, p14.s
+sve-count	e981aa25	sqdecp z9.s, p15.s	sqdecp z9.s, p15.s
+sve-count	0980a925	uqincp z9.s, p0.s	uqincp z9.s, p0.s
+sve-count	3680a925	uqincp z22.s, p1.s	uqincp z22.s, p1.s
+sve-count	4380a925	uqincp z3.s, p2.s	uqincp z3.s, p2.s
+sve-count	7080a925	uqincp z16.s, p3.s	uqincp z16.s, p3.s
+sve-count	9d80a925	uqincp z29.s, p4.s	uqincp z29.s, p4.s
+sve-count	aa80a925	uqincp z10.s, p5.s	uqincp z10.s, p5.s
+sve-count	d780a925	uqincp z23.s, p6.s	uqincp z23.s, p6.s
+sve-count	e480a925	uqincp z4.s, p7.s	uqincp z4.s, p7.s
+sve-count	1181a925	uqincp z17.s, p8.s	uqincp z17.s, p8.s
+sve-count	3e81a925	uqincp z30.s, p9.s	uqincp z30.s, p9.s
+sve-count	4b81a925	uqincp z11.s, p10.s	uqincp z11.s, p10.s
+sve-count	7881a925	uqincp z24.s, p11.s	uqincp z24.s, p11.s
+sve-count	8581a925	uqincp z5.s, p12.s	uqincp z5.s, p12.s
+sve-count	b281a925	uqincp z18.s, p13.s	uqincp z18.s, p13.s
+sve-count	df81a925	uqincp z31.s, p14.s	uqincp z31.s, p14.s
+sve-count	ec81a925	uqincp z12.s, p15.s	uqincp z12.s, p15.s
+sve-count	0c80ab25	uqdecp z12.s, p0.s	uqdecp z12.s, p0.s
+sve-count	3980ab25	uqdecp z25.s, p1.s	uqdecp z25.s, p1.s
+sve-count	4680ab25	uqdecp z6.s, p2.s	uqdecp z6.s, p2.s
+sve-count	7380ab25	uqdecp z19.s, p3.s	uqdecp z19.s, p3.s
+sve-count	8080ab25	uqdecp z0.s, p4.s	uqdecp z0.s, p4.s
+sve-count	ad80ab25	uqdecp z13.s, p5.s	uqdecp z13.s, p5.s
+sve-count	da80ab25	uqdecp z26.s, p6.s	uqdecp z26.s, p6.s
+sve-count	e780ab25	uqdecp z7.s, p7.s	uqdecp z7.s, p7.s
+sve-count	1481ab25	uqdecp z20.s, p8.s	uqdecp z20.s, p8.s
+sve-count	2181ab25	uqdecp z1.s, p9.s	uqdecp z1.s, p9.s
+sve-count	4e81ab25	uqdecp z14.s, p10.s	uqdecp z14.s, p10.s
+sve-count	7b81ab25	uqdecp z27.s, p11.s	uqdecp z27.s, p11.s
+sve-count	8881ab25	uqdecp z8.s, p12.s	uqdecp z8.s, p12.s
+sve-count	b581ab25	uqdecp z21.s, p13.s	uqdecp z21.s, p13.s
+sve-count	c281ab25	uqdecp z2.s, p14.s	uqdecp z2.s, p14.s
+sve-count	ef81ab25	uqdecp z15.s, p15.s	uqdecp z15.s, p15.s
+sve-count	ffe3e004	cntd xzr, all, mul #1	cntd xzr
+sve-count	06e0ef04	cntd x6, pow2, mul #16	cntd x6, pow2, mul #16
+sve-count	0de1e104	cntd x13, vl8, mul #2	cntd x13, vl8, mul #2
+sve-count	b4e1e704	cntd x20, vl256, mul #8	cntd x20, vl256, mul #8
+sve-count	dbe1e004	cntd x27, #14, mul #1	cntd x27, #14
+sve-count	82e3e304	cntd x2, #28, mul #4	cntd x2, #28, mul #4
+sve-count	a9e3e004	cntd x9, mul4, mul #1	cntd x9, mul4
+sve-count	d0e3e004	cntd x16, mul3, mul #1	cntd x16, mul3
+sve-count	e2e3f004	incd x2, all, mul #1	incd x2
+sve-count	09e0ff04	incd x9, pow2, mul #16	incd x9, pow2, mul #16
+sve-count	10e1f104	incd x16, vl8, mul #2	incd x16, vl8, mul #2
+sve-count	b7e1f704	incd x23, vl256, mul #8	incd x23, vl256, mul #8
+sve-count	dee1f004	incd x30, #14, mul #1	incd x30, #14
+sve-count	85e3f304	incd x5, #28, mul #4	incd x5, #28, mul #4
+sve-count	ace3f004	incd x12, mul4, mul #1	incd x12, mul4
+sve-count	d3e3f004	incd x19, mul3, mul #1	incd x19, mul3
+sve-count	e5e7f004	decd x5, all, mul #1	decd x5
+sve-count	0ce4ff04	decd x12, pow2, mul #16	decd x12, pow2, mul #16
+sve-count	13e5f104	decd x19, vl8, mul #2	decd x19, vl8, mul #2
+sve-count	bae5f704	decd x26, vl256, mul #8	decd x26, vl256, mul #8
+sve-count	c1e5f004	decd x1, #14, mul #1	decd x1, #14
+sve-count	88e7f304	decd x8, #28, mul #4	decd x8, #28, mul #4
+sve-count	afe7f004	decd x15, mul4, mul #1	decd x15, mul4
+sve-count	d6e7f004	decd x22, mul3, mul #1	decd x22, mul3
+sve-count	e8f3f004	sqincd x8, all, mul #1	sqincd x8
+sve-count	0ff0ff04	sqincd x15, pow2, mul #16	sqincd x15, pow2, mul #16
+sve-count	16f1f104	sqincd x22, vl8, mul #2	sqincd x22, vl8, mul #2
+sve-count	bdf1f704	sqincd x29, vl256, mul #8	sqincd x29, vl256, mul #8
+sve-count	c4f1f004	sqincd x4, #14, mul #1	sqincd x4, #14
+sve-count	8bf3f304	sqincd x11, #28, mul #4	sqincd x11, #28, mul #4
+sve-count	b2f3f004	sqincd x18, mul4, mul #1	sqincd x18, mul4
+sve-count	d9f3f004	sqincd x25, mul3, mul #1	sqincd x25, mul3
+sve-count	ebf3e004	sqincd x11, w11, all, mul #1	sqincd x11, w11
+sve-count	12f0ef04	sqincd x18, w18, pow2, mul #16	sqincd x18, w18, pow2, mul #16
+sve-count	19f1e104	sqincd x25, w25, vl8, mul #2	sqincd x25, w25, vl8, mul #2
+sve-count	a0f1e704	sqincd x0, w0, vl256, mul #8	sqincd x0, w0, vl256, mul #8
+sve-count	c7f1e004	sqincd x7, w7, #14, mul #1	sqincd x7, w7, #14
+sve-count	8ef3e304	sqincd x14, w14, #28, mul #4	sqincd x14, w14, #28, mul #4
+sve-count	b5f3e004	sqincd x21, w21, mul4, mul #1	sqincd x21, w21, mul4
+sve-count	dcf3e004	sqincd x28, w28, mul3, mul #1	sqincd x28, w28, mul3
+sve-count	eefbf004	sqdecd x14, all, mul #1	sqdecd x14
+sve-count	15f8ff04	sqdecd x21, pow2, mul #16	sqdecd x21, pow2, mul #16
+sve-count	1cf9f104	sqdecd x28, vl8, mul #2	sqdecd x28, vl8, mul #2
+sve-count	a3f9f704	sqdecd x3, vl256, mul #8	sqdecd x3, vl256, mul #8
+sve-count	caf9f004	sqdecd x10, #14, mul #1	sqdecd x10, #14
+sve-count	91fbf304	sqdecd x17, #28, mul #4	sqdecd x17, #28, mul #4
+sve-count	b8fbf004	sqdecd x24, mul4, mul #1	sqdecd x24, mul4
+sve-count	dffbf004	sqdecd xzr, mul3, mul #1	sqdecd xzr, mul3
+sve-count	f1fbe004	sqdecd x17, w17, all, mul #1	sqdecd x17, w17
+sve-count	18f8ef04	sqdecd x24, w24, pow2, mul #16	sqdecd x24, w24, pow2, mul #16
+sve-count	1ff9e104	sqdecd xzr, wzr, vl8, mul #2	sqdecd xzr, wzr, vl8, mul #2
+sve-count	a6f9e704	sqdecd x6, w6, vl256, mul #8	sqdecd x6, w6, vl256, mul #8
+sve-count	cdf9e004	sqdecd x13, w13, #14, mul #1	sqdecd x13, w13, #14
+sve-count	94fbe304	sqdecd x20, w20, #28, mul #4	sqdecd x20, w20, #28, mul #4
+sve-count	bbfbe004	sqdecd x27, w27, mul4, mul #1	sqdecd x27, w27, mul4
+sve-count	c2fbe004	sqdecd x2, w2, mul3, mul #1	sqdecd x2, w2, mul3
+sve-count	f4f7f004	uqincd x20, all, mul #1	uqincd x20
+sve-count	1bf4ff04	uqincd x27, pow2, mul #16	uqincd x27, pow2, mul #16
+sve-count	02f5f104	uqincd x2, vl8, mul #2	uqincd x2, vl8, mul #2
+sve-count	a9f5f704	uqincd x9, vl256, mul #8	uqincd x9, vl256, mul #8
+sve-count	d0f5f004	uqincd x16, #14, mul #1	uqincd x16, #14
+sve-count	97f7f304	uqincd x23, #28, mul #4	uqincd x23, #28, mul #4
+sve-count	bef7f004	uqincd x30, mul4, mul #1	uqincd x30, mul4
+sve-count	c5f7f004	uqincd x5, mul3, mul #1	uqincd x5, mul3
+sve-count	f7f7e004	uqincd w23, all, mul #1	uqincd w23
+sve-count	1ef4ef04	uqincd w30, pow2, mul #16	uqincd w30, pow2, mul #16
+sve-count	05f5e104	uqincd w5, vl8, mul #2	uqincd w5, vl8, mul #2
+sve-count	acf5e704	uqincd w12, vl256, mul #8	uqincd w12, vl256, mul #8
+sve-count	d3f5e004	uqincd w19, #14, mul #1	uqincd w19, #14
+sve-count	9af7e304	uqincd w26, #28, mul #4	uqincd w26, #28, mul #4
+sve-count	a1f7e004	uqincd w1, mul4, mul #1	uqincd w1, mul4
+sve-count	c8f7e004	uqincd w8, mul3, mul #1	uqincd w8, mul3
+sve-count	fafff004	uqdecd x26, all, mul #1	uqdecd x26
+sve-count	01fcff04	uqdecd x1, pow2, mul #16	uqdecd x1, pow2, mul #16
+sve-count	08fdf104	uqdecd x8, vl8, mul #2	uqdecd x8, vl8, mul #2
+sve-count	affdf704	uqdecd x15, vl256, mul #8	uqdecd x15, vl256, mul #8
+sve-count	d6fdf004	uqdecd x22, #14, mul #1	uqdecd x22, #14
+sve-count	9dfff304	uqdecd x29, #28, mul #4	uqdecd x29, #28, mul #4
+sve-count	a4fff004	uqdecd x4, mul4, mul #1	uqdecd x4, mul4
+sve-count	cbfff004	uqdecd x11, mul3, mul #1	uqdecd x11, mul3
+sve-count	fdffe004	uqdecd w29, all, mul #1	uqdecd w29
+sve-count	04fcef04	uqdecd w4, pow2, mul #16	uqdecd w4, pow2, mul #16
+sve-count	0bfde104	uqdecd w11, vl8, mul #2	uqdecd w11, vl8, mul #2
+sve-count	b2fde704	uqdecd w18, vl256, mul #8	uqdecd w18, vl256, mul #8
+sve-count	d9fde004	uqdecd w25, #14, mul #1	uqdecd w25, #14
+sve-count	80ffe304	uqdecd w0, #28, mul #4	uqdecd w0, #28, mul #4
+sve-count	a7ffe004	uqdecd w7, mul4, mul #1	uqdecd w7, mul4
+sve-count	ceffe004	uqdecd w14, mul3, mul #1	uqdecd w14, mul3
+sve-count	e0c3f004	incd z0.d, all, mul #1	incd z0.d
+sve-count	07c0ff04	incd z7.d, pow2, mul #16	incd z7.d, pow2, mul #16
+sve-count	0ec1f104	incd z14.d, vl8, mul #2	incd z14.d, vl8, mul #2
+sve-count	b5c1f704	incd z21.d, vl256, mul #8	incd z21.d, vl256, mul #8
+sve-count	dcc1f004	incd z28.d, #14, mul #1	incd z28.d, #14
+sve-count	83c3f304	incd z3.d, #28, mul #4	incd z3.d, #28, mul #4
+sve-count	aac3f004	incd z10.d, mul4, mul #1	incd z10.d, mul4
+sve-count	d1c3f004	incd z17.d, mul3, mul #1	incd z17.d, mul3
+sve-count	e3c7f004	decd z3.d, all, mul #1	decd z3.d
+sve-count	0ac4ff04	decd z10.d, pow2, mul #16	decd z10.d, pow2, mul #16
+sve-count	11c5f104	decd z17.d, vl8, mul #2	decd z17.d, vl8, mul #2
+sve-count	b8c5f704	decd z24.d, vl256, mul #8	decd z24.d, vl256, mul #8
+sve-count	dfc5f004	decd z31.d, #14, mul #1	decd z31.d, #14
+sve-count	86c7f304	decd z6.d, #28, mul #4	decd z6.d, #28, mul #4
+sve-count	adc7f004	decd z13.d, mul4, mul #1	decd z13.d, mul4
+sve-count	d4c7f004	decd z20.d, mul3, mul #1	decd z20.d, mul3
+sve-count	e6c3e004	sqincd z6.d, all, mul #1	sqincd z6.d
+sve-count	0dc0ef04	sqincd z13.d, pow2, mul #16	sqincd z13.d, pow2, mul #16
+sve-count	14c1e104	sqincd z20.d, vl8, mul #2	sqincd z20.d, vl8, mul #2
+sve-count	bbc1e704	sqincd z27.d, vl256, mul #8	sqincd z27.d, vl256, mul #8
+sve-count	c2c1e004	sqincd z2.d, #14, mul #1	sqincd z2.d, #14
+sve-count	89c3e304	sqincd z9.d, #28, mul #4	sqincd z9.d, #28, mul #4
+sve-count	b0c3e004	sqincd z16.d, mul4, mul #1	sqincd z16.d, mul4
+sve-count	d7c3e004	sqincd z23.d, mul3, mul #1	sqincd z23.d, mul3
+sve-count	e9cbe004	sqdecd z9.d, all, mul #1	sqdecd z9.d
+sve-count	10c8ef04	sqdecd z16.d, pow2, mul #16	sqdecd z16.d, pow2, mul #16
+sve-count	17c9e104	sqdecd z23.d, vl8, mul #2	sqdecd z23.d, vl8, mul #2
+sve-count	bec9e704	sqdecd z30.d, vl256, mul #8	sqdecd z30.d, vl256, mul #8
+sve-count	c5c9e004	sqdecd z5.d, #14, mul #1	sqdecd z5.d, #14
+sve-count	8ccbe304	sqdecd z12.d, #28, mul #4	sqdecd z12.d, #28, mul #4
+sve-count	b3cbe004	sqdecd z19.d, mul4, mul #1	sqdecd z19.d, mul4
+sve-count	dacbe004	sqdecd z26.d, mul3, mul #1	sqdecd z26.d, mul3
+sve-count	ecc7e004	uqincd z12.d, all, mul #1	uqincd z12.d
+sve-count	13c4ef04	uqincd z19.d, pow2, mul #16	uqincd z19.d, pow2, mul #16
+sve-count	1ac5e104	uqincd z26.d, vl8, mul #2	uqincd z26.d, vl8, mul #2
+sve-count	a1c5e704	uqincd z1.d, vl256, mul #8	uqincd z1.d, vl256, mul #8
+sve-count	c8c5e004	uqincd z8.d, #14, mul #1	uqincd z8.d, #14
+sve-count	8fc7e304	uqincd z15.d, #28, mul #4	uqincd z15.d, #28, mul #4
+sve-count	b6c7e004	uqincd z22.d, mul4, mul #1	uqincd z22.d, mul4
+sve-count	ddc7e004	uqincd z29.d, mul3, mul #1	uqincd z29.d, mul3
+sve-count	efcfe004	uqdecd z15.d, all, mul #1	uqdecd z15.d
+sve-count	16ccef04	uqdecd z22.d, pow2, mul #16	uqdecd z22.d, pow2, mul #16
+sve-count	1dcde104	uqdecd z29.d, vl8, mul #2	uqdecd z29.d, vl8, mul #2
+sve-count	a4cde704	uqdecd z4.d, vl256, mul #8	uqdecd z4.d, vl256, mul #8
+sve-count	cbcde004	uqdecd z11.d, #14, mul #1	uqdecd z11.d, #14
+sve-count	92cfe304	uqdecd z18.d, #28, mul #4	uqdecd z18.d, #28, mul #4
+sve-count	b9cfe004	uqdecd z25.d, mul4, mul #1	uqdecd z25.d, mul4
+sve-count	c0cfe004	uqdecd z0.d, mul3, mul #1	uqdecd z0.d, mul3
+sve-count	12e0e004	cntd x18, pow2, mul #1	cntd x18, pow2
+sve-count	32e0e104	cntd x18, vl1, mul #2	cntd x18, vl1, mul #2
+sve-count	52e0e204	cntd x18, vl2, mul #3	cntd x18, vl2, mul #3
+sve-count	72e0e304	cntd x18, vl3, mul #4	cntd x18, vl3, mul #4
+sve-count	92e0e404	cntd x18, vl4, mul #5	cntd x18, vl4, mul #5
+sve-count	b2e0e504	cntd x18, vl5, mul #6	cntd x18, vl5, mul #6
+sve-count	d2e0e604	cntd x18, vl6, mul #7	cntd x18, vl6, mul #7
+sve-count	f2e0e704	cntd x18, vl7, mul #8	cntd x18, vl7, mul #8
+sve-count	12e1e804	cntd x18, vl8, mul #9	cntd x18, vl8, mul #9
+sve-count	32e1e904	cntd x18, vl16, mul #10	cntd x18, vl16, mul #10
+sve-count	52e1ea04	cntd x18, vl32, mul #11	cntd x18, vl32, mul #11
+sve-count	72e1eb04	cntd x18, vl64, mul #12	cntd x18, vl64, mul #12
+sve-count	92e1ec04	cntd x18, vl128, mul #13	cntd x18, vl128, mul #13
+sve-count	b2e1ed04	cntd x18, vl256, mul #14	cntd x18, vl256, mul #14
+sve-count	d2e1ee04	cntd x18, #14, mul #15	cntd x18, #14, mul #15
+sve-count	f2e1ef04	cntd x18, #15, mul #16	cntd x18, #15, mul #16
+sve-count	12e2e004	cntd x18, #16, mul #1	cntd x18, #16
+sve-count	32e2e104	cntd x18, #17, mul #2	cntd x18, #17, mul #2
+sve-count	52e2e204	cntd x18, #18, mul #3	cntd x18, #18, mul #3
+sve-count	72e2e304	cntd x18, #19, mul #4	cntd x18, #19, mul #4
+sve-count	92e2e404	cntd x18, #20, mul #5	cntd x18, #20, mul #5
+sve-count	b2e2e504	cntd x18, #21, mul #6	cntd x18, #21, mul #6
+sve-count	d2e2e604	cntd x18, #22, mul #7	cntd x18, #22, mul #7
+sve-count	f2e2e704	cntd x18, #23, mul #8	cntd x18, #23, mul #8
+sve-count	12e3e804	cntd x18, #24, mul #9	cntd x18, #24, mul #9
+sve-count	32e3e904	cntd x18, #25, mul #10	cntd x18, #25, mul #10
+sve-count	52e3ea04	cntd x18, #26, mul #11	cntd x18, #26, mul #11
+sve-count	72e3eb04	cntd x18, #27, mul #12	cntd x18, #27, mul #12
+sve-count	92e3ec04	cntd x18, #28, mul #13	cntd x18, #28, mul #13
+sve-count	b2e3ed04	cntd x18, mul4, mul #14	cntd x18, mul4, mul #14
+sve-count	d2e3ee04	cntd x18, mul3, mul #15	cntd x18, mul3, mul #15
+sve-count	f2e3ef04	cntd x18, all, mul #16	cntd x18, all, mul #16
+sve-count	1f88ec25	incp xzr, p0.d	incp xzr, p0.d
+sve-count	2c88ec25	incp x12, p1.d	incp x12, p1.d
+sve-count	5988ec25	incp x25, p2.d	incp x25, p2.d
+sve-count	6688ec25	incp x6, p3.d	incp x6, p3.d
+sve-count	9388ec25	incp x19, p4.d	incp x19, p4.d
+sve-count	a088ec25	incp x0, p5.d	incp x0, p5.d
+sve-count	cd88ec25	incp x13, p6.d	incp x13, p6.d
+sve-count	fa88ec25	incp x26, p7.d	incp x26, p7.d
+sve-count	0789ec25	incp x7, p8.d	incp x7, p8.d
+sve-count	3489ec25	incp x20, p9.d	incp x20, p9.d
+sve-count	4189ec25	incp x1, p10.d	incp x1, p10.d
+sve-count	6e89ec25	incp x14, p11.d	incp x14, p11.d
+sve-count	9b89ec25	incp x27, p12.d	incp x27, p12.d
+sve-count	a889ec25	incp x8, p13.d	incp x8, p13.d
+sve-count	d589ec25	incp x21, p14.d	incp x21, p14.d
+sve-count	e289ec25	incp x2, p15.d	incp x2, p15.d
+sve-count	0288ed25	decp x2, p0.d	decp x2, p0.d
+sve-count	2f88ed25	decp x15, p1.d	decp x15, p1.d
+sve-count	5c88ed25	decp x28, p2.d	decp x28, p2.d
+sve-count	6988ed25	decp x9, p3.d	decp x9, p3.d
+sve-count	9688ed25	decp x22, p4.d	decp x22, p4.d
+sve-count	a388ed25	decp x3, p5.d	decp x3, p5.d
+sve-count	d088ed25	decp x16, p6.d	decp x16, p6.d
+sve-count	fd88ed25	decp x29, p7.d	decp x29, p7.d
+sve-count	0a89ed25	decp x10, p8.d	decp x10, p8.d
+sve-count	3789ed25	decp x23, p9.d	decp x23, p9.d
+sve-count	4489ed25	decp x4, p10.d	decp x4, p10.d
+sve-count	7189ed25	decp x17, p11.d	decp x17, p11.d
+sve-count	9e89ed25	decp x30, p12.d	decp x30, p12.d
+sve-count	ab89ed25	decp x11, p13.d	decp x11, p13.d
+sve-count	d889ed25	decp x24, p14.d	decp x24, p14.d
+sve-count	e589ed25	decp x5, p15.d	decp x5, p15.d
+sve-count	058ce825	sqincp x5, p0.d	sqincp x5, p0.d
+sve-count	328ce825	sqincp x18, p1.d	sqincp x18, p1.d
+sve-count	5f8ce825	sqincp xzr, p2.d	sqincp xzr, p2.d
+sve-count	6c8ce825	sqincp x12, p3.d	sqincp x12, p3.d
+sve-count	998ce825	sqincp x25, p4.d	sqincp x25, p4.d
+sve-count	a68ce825	sqincp x6, p5.d	sqincp x6, p5.d
+sve-count	d38ce825	sqincp x19, p6.d	sqincp x19, p6.d
+sve-count	e08ce825	sqincp x0, p7.d	sqincp x0, p7.d
+sve-count	0d8de825	sqincp x13, p8.d	sqincp x13, p8.d
+sve-count	3a8de825	sqincp x26, p9.d	sqincp x26, p9.d
+sve-count	478de825	sqincp x7, p10.d	sqincp x7, p10.d
+sve-count	748de825	sqincp x20, p11.d	sqincp x20, p11.d
+sve-count	818de825	sqincp x1, p12.d	sqincp x1, p12.d
+sve-count	ae8de825	sqincp x14, p13.d	sqincp x14, p13.d
+sve-count	db8de825	sqincp x27, p14.d	sqincp x27, p14.d
+sve-count	e88de825	sqincp x8, p15.d	sqincp x8, p15.d
+sve-count	0888e825	sqincp x8, p0.d, w8	sqincp x8, p0.d, w8
+sve-count	3588e825	sqincp x21, p1.d, w21	sqincp x21, p1.d, w21
+sve-count	4288e825	sqincp x2, p2.d, w2	sqincp x2, p2.d, w2
+sve-count	6f88e825	sqincp x15, p3.d, w15	sqincp x15, p3.d, w15
+sve-count	9c88e825	sqincp x28, p4.d, w28	sqincp x28, p4.d, w28
+sve-count	a988e825	sqincp x9, p5.d, w9	sqincp x9, p5.d, w9
+sve-count	d688e825	sqincp x22, p6.d, w22	sqincp x22, p6.d, w22
+sve-count	e388e825	sqincp x3, p7.d, w3	sqincp x3, p7.d, w3
+sve-count	1089e825	sqincp x16, p8.d, w16	sqincp x16, p8.d, w16
+sve-count	3d89e825	sqincp x29, p9.d, w29	sqincp x29, p9.d, w29
+sve-count	4a89e825	sqincp x10, p10.d, w10	sqincp x10, p10.d, w10
+sve-count	7789e825	sqincp x23, p11.d, w23	sqincp x23, p11.d, w23
+sve-count	8489e825	sqincp x4, p12.d, w4	sqincp x4, p12.d, w4
+sve-count	b189e825	sqincp x17, p13.d, w17	sqincp x17, p13.d, w17
+sve-count	de89e825	sqincp x30, p14.d, w30	sqincp x30, p14.d, w30
+sve-count	eb89e825	sqincp x11, p15.d, w11	sqincp x11, p15.d, w11
+sve-count	0b8cea25	sqdecp x11, p0.d	sqdecp x11, p0.d
+sve-count	388cea25	sqdecp x24, p1.d	sqdecp x24, p1.d
+sve-count	458cea25	sqdecp x5, p2.d	sqdecp x5, p2.d
+sve-count	728cea25	sqdecp x18, p3.d	sqdecp x18, p3.d
+sve-count	9f8cea25	sqdecp xzr, p4.d	sqdecp xzr, p4.d
+sve-count	ac8cea25	sqdecp x12, p5.d	sqdecp x12, p5.d
+sve-count	d98cea25	sqdecp x25, p6.d	sqdecp x25, p6.d
+sve-count	e68cea25	sqdecp x6, p7.d	sqdecp x6, p7.d
+sve-count	138dea25	sqdecp x19, p8.d	sqdecp x19, p8.d
+sve-count	208dea25	sqdecp x0, p9.d	sqdecp x0, p9.d
+sve-count	4d8dea25	sqdecp x13, p10.d	sqdecp x13, p10.d
+sve-count	7a8dea25	sqdecp x26, p11.d	sqdecp x26, p11.d
+sve-count	878dea25	sqdecp x7, p12.d	sqdecp x7, p12.d
+sve-count	b48dea25	sqdecp x20, p13.d	sqdecp x20, p13.d
+sve-count	c18dea25	sqdecp x1, p14.d	sqdecp x1, p14.d
+sve-count	ee8dea25	sqdecp x14, p15.d	sqdecp x14, p15.d
+sve-count	0e88ea25	sqdecp x14, p0.d, w14	sqdecp x14, p0.d, w14
+sve-count	3b88ea25	sqdecp x27, p1.d, w27	sqdecp x27, p1.d, w27
+sve-count	4888ea25	sqdecp x8, p2.d, w8	sqdecp x8, p2.d, w8
+sve-count	7588ea25	sqdecp x21, p3.d, w21	sqdecp x21, p3.d, w21
+sve-count	8288ea25	sqdecp x2, p4.d, w2	sqdecp x2, p4.d, w2
+sve-count	af88ea25	sqdecp x15, p5.d, w15	sqdecp x15, p5.d, w15
+sve-count	dc88ea25	sqdecp x28, p6.d, w28	sqdecp x28, p6.d, w28
+sve-count	e988ea25	sqdecp x9, p7.d, w9	sqdecp x9, p7.d, w9
+sve-count	1689ea25	sqdecp x22, p8.d, w22	sqdecp x22, p8.d, w22
+sve-count	2389ea25	sqdecp x3, p9.d, w3	sqdecp x3, p9.d, w3
+sve-count	5089ea25	sqdecp x16, p10.d, w16	sqdecp x16, p10.d, w16
+sve-count	7d89ea25	sqdecp x29, p11.d, w29	sqdecp x29, p11.d, w29
+sve-count	8a89ea25	sqdecp x10, p12.d, w10	sqdecp x10, p12.d, w10
+sve-count	b789ea25	sqdecp x23, p13.d, w23	sqdecp x23, p13.d, w23
+sve-count	c489ea25	sqdecp x4, p14.d, w4	sqdecp x4, p14.d, w4
+sve-count	f189ea25	sqdecp x17, p15.d, w17	sqdecp x17, p15.d, w17
+sve-count	118ce925	uqincp x17, p0.d	uqincp x17, p0.d
+sve-count	3e8ce925	uqincp x30, p1.d	uqincp x30, p1.d
+sve-count	4b8ce925	uqincp x11, p2.d	uqincp x11, p2.d
+sve-count	788ce925	uqincp x24, p3.d	uqincp x24, p3.d
+sve-count	858ce925	uqincp x5, p4.d	uqincp x5, p4.d
+sve-count	b28ce925	uqincp x18, p5.d	uqincp x18, p5.d
+sve-count	df8ce925	uqincp xzr, p6.d	uqincp xzr, p6.d
+sve-count	ec8ce925	uqincp x12, p7.d	uqincp x12, p7.d
+sve-count	198de925	uqincp x25, p8.d	uqincp x25, p8.d
+sve-count	268de925	uqincp x6, p9.d	uqincp x6, p9.d
+sve-count	538de925	uqincp x19, p10.d	uqincp x19, p10.d
+sve-count	608de925	uqincp x0, p11.d	uqincp x0, p11.d
+sve-count	8d8de925	uqincp x13, p12.d	uqincp x13, p12.d
+sve-count	ba8de925	uqincp x26, p13.d	uqincp x26, p13.d
+sve-count	c78de925	uqincp x7, p14.d	uqincp x7, p14.d
+sve-count	f48de925	uqincp x20, p15.d	uqincp x20, p15.d
+sve-count	1488e925	uqincp w20, p0.d	uqincp w20, p0.d
+sve-count	2188e925	uqincp w1, p1.d	uqincp w1, p1.d
+sve-count	4e88e925	uqincp w14, p2.d	uqincp w14, p2.d
+sve-count	7b88e925	uqincp w27, p3.d	uqincp w27, p3.d
+sve-count	8888e925	uqincp w8, p4.d	uqincp w8, p4.d
+sve-count	b588e925	uqincp w21, p5.d	uqincp w21, p5.d
+sve-count	c288e925	uqincp w2, p6.d	uqincp w2, p6.d
+sve-count	ef88e925	uqincp w15, p7.d	uqincp w15, p7.d
+sve-count	1c89e925	uqincp w28, p8.d	uqincp w28, p8.d
+sve-count	2989e925	uqincp w9, p9.d	uqincp w9, p9.d
+sve-count	5689e925	uqincp w22, p10.d	uqincp w22, p10.d
+sve-count	6389e925	uqincp w3, p11.d	uqincp w3, p11.d
+sve-count	9089e925	uqincp w16, p12.d	uqincp w16, p12.d
+sve-count	bd89e925	uqincp w29, p13.d	uqincp w29, p13.d
+sve-count	ca89e925	uqincp w10, p14.d	uqincp w10, p14.d
+sve-count	f789e925	uqincp w23, p15.d	uqincp w23, p15.d
+sve-count	178ceb25	uqdecp x23, p0.d	uqdecp x23, p0.d
+sve-count	248ceb25	uqdecp x4, p1.d	uqdecp x4, p1.d
+sve-count	518ceb25	uqdecp x17, p2.d	uqdecp x17, p2.d
+sve-count	7e8ceb25	uqdecp x30, p3.d	uqdecp x30, p3.d
+sve-count	8b8ceb25	uqdecp x11, p4.d	uqdecp x11, p4.d
+sve-count	b88ceb25	uqdecp x24, p5.d	uqdecp x24, p5.d
+sve-count	c58ceb25	uqdecp x5, p6.d	uqdecp x5, p6.d
+sve-count	f28ceb25	uqdecp x18, p7.d	uqdecp x18, p7.d
+sve-count	1f8deb25	uqdecp xzr, p8.d	uqdecp xzr, p8.d
+sve-count	2c8deb25	uqdecp x12, p9.d	uqdecp x12, p9.d
+sve-count	598deb25	uqdecp x25, p10.d	uqdecp x25, p10.d
+sve-count	668deb25	uqdecp x6, p11.d	uqdecp x6, p11.d
+sve-count	938deb25	uqdecp x19, p12.d	uqdecp x19, p12.d
+sve-count	a08deb25	uqdecp x0, p13.d	uqdecp x0, p13.d
+sve-count	cd8deb25	uqdecp x13, p14.d	uqdecp x13, p14.d
+sve-count	fa8deb25	uqdecp x26, p15.d	uqdecp x26, p15.d
+sve-count	1a88eb25	uqdecp w26, p0.d	uqdecp w26, p0.d
+sve-count	2788eb25	uqdecp w7, p1.d	uqdecp w7, p1.d
+sve-count	5488eb25	uqdecp w20, p2.d	uqdecp w20, p2.d
+sve-count	6188eb25	uqdecp w1, p3.d	uqdecp w1, p3.d
+sve-count	8e88eb25	uqdecp w14, p4.d	uqdecp w14, p4.d
+sve-count	bb88eb25	uqdecp w27, p5.d	uqdecp w27, p5.d
+sve-count	c888eb25	uqdecp w8, p6.d	uqdecp w8, p6.d
+sve-count	f588eb25	uqdecp w21, p7.d	uqdecp w21, p7.d
+sve-count	0289eb25	uqdecp w2, p8.d	uqdecp w2, p8.d
+sve-count	2f89eb25	uqdecp w15, p9.d	uqdecp w15, p9.d
+sve-count	5c89eb25	uqdecp w28, p10.d	uqdecp w28, p10.d
+sve-count	6989eb25	uqdecp w9, p11.d	uqdecp w9, p11.d
+sve-count	9689eb25	uqdecp w22, p12.d	uqdecp w22, p12.d
+sve-count	a389eb25	uqdecp w3, p13.d	uqdecp w3, p13.d
+sve-count	d089eb25	uqdecp w16, p14.d	uqdecp w16, p14.d
+sve-count	fd89eb25	uqdecp w29, p15.d	uqdecp w29, p15.d
+sve-count	1d80ec25	incp z29.d, p0.d	incp z29.d, p0.d
+sve-count	2a80ec25	incp z10.d, p1.d	incp z10.d, p1.d
+sve-count	5780ec25	incp z23.d, p2.d	incp z23.d, p2.d
+sve-count	6480ec25	incp z4.d, p3.d	incp z4.d, p3.d
+sve-count	9180ec25	incp z17.d, p4.d	incp z17.d, p4.d
+sve-count	be80ec25	incp z30.d, p5.d	incp z30.d, p5.d
+sve-count	cb80ec25	incp z11.d, p6.d	incp z11.d, p6.d
+sve-count	f880ec25	incp z24.d, p7.d	incp z24.d, p7.d
+sve-count	0581ec25	incp z5.d, p8.d	incp z5.d, p8.d
+sve-count	3281ec25	incp z18.d, p9.d	incp z18.d, p9.d
+sve-count	5f81ec25	incp z31.d, p10.d	incp z31.d, p10.d
+sve-count	6c81ec25	incp z12.d, p11.d	incp z12.d, p11.d
+sve-count	9981ec25	incp z25.d, p12.d	incp z25.d, p12.d
+sve-count	a681ec25	incp z6.d, p13.d	incp z6.d, p13.d
+sve-count	d381ec25	incp z19.d, p14.d	incp z19.d, p14.d
+sve-count	e081ec25	incp z0.d, p15.d	incp z0.d, p15.d
+sve-count	0080ed25	decp z0.d, p0.d	decp z0.d, p0.d
+sve-count	2d80ed25	decp z13.d, p1.d	decp z13.d, p1.d
+sve-count	5a80ed25	decp z26.d, p2.d	decp z26.d, p2.d
+sve-count	6780ed25	decp z7.d, p3.d	decp z7.d, p3.d
+sve-count	9480ed25	decp z20.d, p4.d	decp z20.d, p4.d
+sve-count	a180ed25	decp z1.d, p5.d	decp z1.d, p5.d
+sve-count	ce80ed25	decp z14.d, p6.d	decp z14.d, p6.d
+sve-count	fb80ed25	decp z27.d, p7.d	decp z27.d, p7.d
+sve-count	0881ed25	decp z8.d, p8.d	decp z8.d, p8.d
+sve-count	3581ed25	decp z21.d, p9.d	decp z21.d, p9.d
+sve-count	4281ed25	decp z2.d, p10.d	decp z2.d, p10.d
+sve-count	6f81ed25	decp z15.d, p11.d	decp z15.d, p11.d
+sve-count	9c81ed25	decp z28.d, p12.d	decp z28.d, p12.d
+sve-count	a981ed25	decp z9.d, p13.d	decp z9.d, p13.d
+sve-count	d681ed25	decp z22.d, p14.d	decp z22.d, p14.d
+sve-count	e381ed25	decp z3.d, p15.d	decp z3.d, p15.d
+sve-count	0380e825	sqincp z3.d, p0.d	sqincp z3.d, p0.d
+sve-count	3080e825	sqincp z16.d, p1.d	sqincp z16.d, p1.d
+sve-count	5d80e825	sqincp z29.d, p2.d	sqincp z29.d, p2.d
+sve-count	6a80e825	sqincp z10.d, p3.d	sqincp z10.d, p3.d
+sve-count	9780e825	sqincp z23.d, p4.d	sqincp z23.d, p4.d
+sve-count	a480e825	sqincp z4.d, p5.d	sqincp z4.d, p5.d
+sve-count	d180e825	sqincp z17.d, p6.d	sqincp z17.d, p6.d
+sve-count	fe80e825	sqincp z30.d, p7.d	sqincp z30.d, p7.d
+sve-count	0b81e825	sqincp z11.d, p8.d	sqincp z11.d, p8.d
+sve-count	3881e825	sqincp z24.d, p9.d	sqincp z24.d, p9.d
+sve-count	4581e825	sqincp z5.d, p10.d	sqincp z5.d, p10.d
+sve-count	7281e825	sqincp z18.d, p11.d	sqincp z18.d, p11.d
+sve-count	9f81e825	sqincp z31.d, p12.d	sqincp z31.d, p12.d
+sve-count	ac81e825	sqincp z12.d, p13.d	sqincp z12.d, p13.d
+sve-count	d981e825	sqincp z25.d, p14.d	sqincp z25.d, p14.d
+sve-count	e681e825	sqincp z6.d, p15.d	sqincp z6.d, p15.d
+sve-count	0680ea25	sqdecp z6.d, p0.d	sqdecp z6.d, p0.d
+sve-count	3380ea25	sqdecp z19.d, p1.d	sqdecp z19.d, p1.d
+sve-count	4080ea25	sqdecp z0.d, p2.d	sqdecp z0.d, p2.d
+sve-count	6d80ea25	sqdecp z13.d, p3.d	sqdecp z13.d, p3.d
+sve-count	9a80ea25	sqdecp z26.d, p4.d	sqdecp z26.d, p4.d
+sve-count	a780ea25	sqdecp z7.d, p5.d	sqdecp z7.d, p5.d
+sve-count	d480ea25	sqdecp z20.d, p6.d	sqdecp z20.d, p6.d
+sve-count	e180ea25	sqdecp z1.d, p7.d	sqdecp z1.d, p7.d
+sve-count	0e81ea25	sqdecp z14.d, p8.d	sqdecp z14.d, p8.d
+sve-count	3b81ea25	sqdecp z27.d, p9.d	sqdecp z27.d, p9.d
+sve-count	4881ea25	sqdecp z8.d, p10.d	sqdecp z8.d, p10.d
+sve-count	7581ea25	sqdecp z21.d, p11.d	sqdecp z21.d, p11.d
+sve-count	8281ea25	sqdecp z2.d, p12.d	sqdecp z2.d, p12.d
+sve-count	af81ea25	sqdecp z15.d, p13.d	sqdecp z15.d, p13.d
+sve-count	dc81ea25	sqdecp z28.d, p14.d	sqdecp z28.d, p14.d
+sve-count	e981ea25	sqdecp z9.d, p15.d	sqdecp z9.d, p15.d
+sve-count	0980e925	uqincp z9.d, p0.d	uqincp z9.d, p0.d
+sve-count	3680e925	uqincp z22.d, p1.d	uqincp z22.d, p1.d
+sve-count	4380e925	uqincp z3.d, p2.d	uqincp z3.d, p2.d
+sve-count	7080e925	uqincp z16.d, p3.d	uqincp z16.d, p3.d
+sve-count	9d80e925	uqincp z29.d, p4.d	uqincp z29.d, p4.d
+sve-count	aa80e925	uqincp z10.d, p5.d	uqincp z10.d, p5.d
+sve-count	d780e925	uqincp z23.d, p6.d	uqincp z23.d, p6.d
+sve-count	e480e925	uqincp z4.d, p7.d	uqincp z4.d, p7.d
+sve-count	1181e925	uqincp z17.d, p8.d	uqincp z17.d, p8.d
+sve-count	3e81e925	uqincp z30.d, p9.d	uqincp z30.d, p9.d
+sve-count	4b81e925	uqincp z11.d, p10.d	uqincp z11.d, p10.d
+sve-count	7881e925	uqincp z24.d, p11.d	uqincp z24.d, p11.d
+sve-count	8581e925	uqincp z5.d, p12.d	uqincp z5.d, p12.d
+sve-count	b281e925	uqincp z18.d, p13.d	uqincp z18.d, p13.d
+sve-count	df81e925	uqincp z31.d, p14.d	uqincp z31.d, p14.d
+sve-count	ec81e925	uqincp z12.d, p15.d	uqincp z12.d, p15.d
+sve-count	0c80eb25	uqdecp z12.d, p0.d	uqdecp z12.d, p0.d
+sve-count	3980eb25	uqdecp z25.d, p1.d	uqdecp z25.d, p1.d
+sve-count	4680eb25	uqdecp z6.d, p2.d	uqdecp z6.d, p2.d
+sve-count	7380eb25	uqdecp z19.d, p3.d	uqdecp z19.d, p3.d
+sve-count	8080eb25	uqdecp z0.d, p4.d	uqdecp z0.d, p4.d
+sve-count	ad80eb25	uqdecp z13.d, p5.d	uqdecp z13.d, p5.d
+sve-count	da80eb25	uqdecp z26.d, p6.d	uqdecp z26.d, p6.d
+sve-count	e780eb25	uqdecp z7.d, p7.d	uqdecp z7.d, p7.d
+sve-count	1481eb25	uqdecp z20.d, p8.d	uqdecp z20.d, p8.d
+sve-count	2181eb25	uqdecp z1.d, p9.d	uqdecp z1.d, p9.d
+sve-count	4e81eb25	uqdecp z14.d, p10.d	uqdecp z14.d, p10.d
+sve-count	7b81eb25	uqdecp z27.d, p11.d	uqdecp z27.d, p11.d
+sve-count	8881eb25	uqdecp z8.d, p12.d	uqdecp z8.d, p12.d
+sve-count	b581eb25	uqdecp z21.d, p13.d	uqdecp z21.d, p13.d
+sve-count	c281eb25	uqdecp z2.d, p14.d	uqdecp z2.d, p14.d
+sve-count	ef81eb25	uqdecp z15.d, p15.d	uqdecp z15.d, p15.d
+sve-count	e0c32004	unallocated element-count fields 0/0/0/0	invalid
+sve-count	e0c72004	unallocated element-count fields 0/0/0/1	invalid
+sve-count	e0cb2004	unallocated element-count fields 0/0/1/0	invalid
+sve-count	e0cf2004	unallocated element-count fields 0/0/1/1	invalid
+sve-count	e0d32004	unallocated element-count fields 0/0/2/0	invalid
+sve-count	e0d72004	unallocated element-count fields 0/0/2/1	invalid
+sve-count	e0db2004	unallocated element-count fields 0/0/3/0	invalid
+sve-count	e0df2004	unallocated element-count fields 0/0/3/1	invalid
+sve-count	e0e72004	unallocated element-count fields 0/0/4/1	invalid
+sve-count	e0eb2004	unallocated element-count fields 0/0/5/0	invalid
+sve-count	e0ef2004	unallocated element-count fields 0/0/5/1	invalid
+sve-count	e0c33004	unallocated element-count fields 0/1/0/0	invalid
+sve-count	e0c73004	unallocated element-count fields 0/1/0/1	invalid
+sve-count	e0cb3004	unallocated element-count fields 0/1/1/0	invalid
+sve-count	e0cf3004	unallocated element-count fields 0/1/1/1	invalid
+sve-count	e0d33004	unallocated element-count fields 0/1/2/0	invalid
+sve-count	e0d73004	unallocated element-count fields 0/1/2/1	invalid
+sve-count	e0db3004	unallocated element-count fields 0/1/3/0	invalid
+sve-count	e0df3004	unallocated element-count fields 0/1/3/1	invalid
+sve-count	e0eb3004	unallocated element-count fields 0/1/5/0	invalid
+sve-count	e0ef3004	unallocated element-count fields 0/1/5/1	invalid
+sve-count	ff8b2825	unallocated predicate-count fields 0/0/0/1	invalid
+sve-count	ff8f2825	unallocated predicate-count fields 0/0/0/3	invalid
+sve-count	ff812825	unallocated predicate-count fields 0/0/1/0	invalid
+sve-count	ff832825	unallocated predicate-count fields 0/0/1/1	invalid
+sve-count	ff852825	unallocated predicate-count fields 0/0/1/2	invalid
+sve-count	ff872825	unallocated predicate-count fields 0/0/1/3	invalid
+sve-count	ff8b2a25	unallocated predicate-count fields 0/1/0/1	invalid
+sve-count	ff8f2a25	unallocated predicate-count fields 0/1/0/3	invalid
+sve-count	ff812a25	unallocated predicate-count fields 0/1/1/0	invalid
+sve-count	ff832a25	unallocated predicate-count fields 0/1/1/1	invalid
+sve-count	ff852a25	unallocated predicate-count fields 0/1/1/2	invalid
+sve-count	ff872a25	unallocated predicate-count fields 0/1/1/3	invalid
+sve-count	ff8b2c25	unallocated predicate-count fields 0/2/0/1	invalid
+sve-count	ff8d2c25	unallocated predicate-count fields 0/2/0/2	invalid
+sve-count	ff8f2c25	unallocated predicate-count fields 0/2/0/3	invalid
+sve-count	ff812c25	unallocated predicate-count fields 0/2/1/0	invalid
+sve-count	ff832c25	unallocated predicate-count fields 0/2/1/1	invalid
+sve-count	ff852c25	unallocated predicate-count fields 0/2/1/2	invalid
+sve-count	ff872c25	unallocated predicate-count fields 0/2/1/3	invalid
+sve-count	ff892e25	unallocated predicate-count fields 0/3/0/0	invalid
+sve-count	ff8b2e25	unallocated predicate-count fields 0/3/0/1	invalid
+sve-count	ff8d2e25	unallocated predicate-count fields 0/3/0/2	invalid
+sve-count	ff8f2e25	unallocated predicate-count fields 0/3/0/3	invalid
+sve-count	ff812e25	unallocated predicate-count fields 0/3/1/0	invalid
+sve-count	ff832e25	unallocated predicate-count fields 0/3/1/1	invalid
+sve-count	ff852e25	unallocated predicate-count fields 0/3/1/2	invalid
+sve-count	ff872e25	unallocated predicate-count fields 0/3/1/3	invalid
+sve-count	e0d36004	unallocated element-count fields 1/0/2/0	invalid
+sve-count	e0d76004	unallocated element-count fields 1/0/2/1	invalid
+sve-count	e0db6004	unallocated element-count fields 1/0/3/0	invalid
+sve-count	e0df6004	unallocated element-count fields 1/0/3/1	invalid
+sve-count	e0e76004	unallocated element-count fields 1/0/4/1	invalid
+sve-count	e0eb6004	unallocated element-count fields 1/0/5/0	invalid
+sve-count	e0ef6004	unallocated element-count fields 1/0/5/1	invalid
+sve-count	e0cb7004	unallocated element-count fields 1/1/1/0	invalid
+sve-count	e0cf7004	unallocated element-count fields 1/1/1/1	invalid
+sve-count	e0d37004	unallocated element-count fields 1/1/2/0	invalid
+sve-count	e0d77004	unallocated element-count fields 1/1/2/1	invalid
+sve-count	e0db7004	unallocated element-count fields 1/1/3/0	invalid
+sve-count	e0df7004	unallocated element-count fields 1/1/3/1	invalid
+sve-count	e0eb7004	unallocated element-count fields 1/1/5/0	invalid
+sve-count	e0ef7004	unallocated element-count fields 1/1/5/1	invalid
+sve-count	ff8b6825	unallocated predicate-count fields 1/0/0/1	invalid
+sve-count	ff8f6825	unallocated predicate-count fields 1/0/0/3	invalid
+sve-count	ff836825	unallocated predicate-count fields 1/0/1/1	invalid
+sve-count	ff856825	unallocated predicate-count fields 1/0/1/2	invalid
+sve-count	ff876825	unallocated predicate-count fields 1/0/1/3	invalid
+sve-count	ff8b6a25	unallocated predicate-count fields 1/1/0/1	invalid
+sve-count	ff8f6a25	unallocated predicate-count fields 1/1/0/3	invalid
+sve-count	ff836a25	unallocated predicate-count fields 1/1/1/1	invalid
+sve-count	ff856a25	unallocated predicate-count fields 1/1/1/2	invalid
+sve-count	ff876a25	unallocated predicate-count fields 1/1/1/3	invalid
+sve-count	ff8b6c25	unallocated predicate-count fields 1/2/0/1	invalid
+sve-count	ff8d6c25	unallocated predicate-count fields 1/2/0/2	invalid
+sve-count	ff8f6c25	unallocated predicate-count fields 1/2/0/3	invalid
+sve-count	ff836c25	unallocated predicate-count fields 1/2/1/1	invalid
+sve-count	ff856c25	unallocated predicate-count fields 1/2/1/2	invalid
+sve-count	ff876c25	unallocated predicate-count fields 1/2/1/3	invalid
+sve-count	ff896e25	unallocated predicate-count fields 1/3/0/0	invalid
+sve-count	ff8b6e25	unallocated predicate-count fields 1/3/0/1	invalid
+sve-count	ff8d6e25	unallocated predicate-count fields 1/3/0/2	invalid
+sve-count	ff8f6e25	unallocated predicate-count fields 1/3/0/3	invalid
+sve-count	ff816e25	unallocated predicate-count fields 1/3/1/0	invalid
+sve-count	ff836e25	unallocated predicate-count fields 1/3/1/1	invalid
+sve-count	ff856e25	unallocated predicate-count fields 1/3/1/2	invalid
+sve-count	ff876e25	unallocated predicate-count fields 1/3/1/3	invalid
+sve-count	e0d3a004	unallocated element-count fields 2/0/2/0	invalid
+sve-count	e0d7a004	unallocated element-count fields 2/0/2/1	invalid
+sve-count	e0dba004	unallocated element-count fields 2/0/3/0	invalid
+sve-count	e0dfa004	unallocated element-count fields 2/0/3/1	invalid
+sve-count	e0e7a004	unallocated element-count fields 2/0/4/1	invalid
+sve-count	e0eba004	unallocated element-count fields 2/0/5/0	invalid
+sve-count	e0efa004	unallocated element-count fields 2/0/5/1	invalid
+sve-count	e0cbb004	unallocated element-count fields 2/1/1/0	invalid
+sve-count	e0cfb004	unallocated element-count fields 2/1/1/1	invalid
+sve-count	e0d3b004	unallocated element-count fields 2/1/2/0	invalid
+sve-count	e0d7b004	unallocated element-count fields 2/1/2/1	invalid
+sve-count	e0dbb004	unallocated element-count fields 2/1/3/0	invalid
+sve-count	e0dfb004	unallocated element-count fields 2/1/3/1	invalid
+sve-count	e0ebb004	unallocated element-count fields 2/1/5/0	invalid
+sve-count	e0efb004	unallocated element-count fields 2/1/5/1	invalid
+sve-count	ff8ba825	unallocated predicate-count fields 2/0/0/1	invalid
+sve-count	ff8fa825	unallocated predicate-count fields 2/0/0/3	invalid
+sve-count	ff83a825	unallocated predicate-count fields 2/0/1/1	invalid
+sve-count	ff85a825	unallocated predicate-count fields 2/0/1/2	invalid
+sve-count	ff87a825	unallocated predicate-count fields 2/0/1/3	invalid
+sve-count	ff8baa25	unallocated predicate-count fields 2/1/0/1	invalid
+sve-count	ff8faa25	unallocated predicate-count fields 2/1/0/3	invalid
+sve-count	ff83aa25	unallocated predicate-count fields 2/1/1/1	invalid
+sve-count	ff85aa25	unallocated predicate-count fields 2/1/1/2	invalid
+sve-count	ff87aa25	unallocated predicate-count fields 2/1/1/3	invalid
+sve-count	ff8bac25	unallocated predicate-count fields 2/2/0/1	invalid
+sve-count	ff8dac25	unallocated predicate-count fields 2/2/0/2	invalid
+sve-count	ff8fac25	unallocated predicate-count fields 2/2/0/3	invalid
+sve-count	ff83ac25	unallocated predicate-count fields 2/2/1/1	invalid
+sve-count	ff85ac25	unallocated predicate-count fields 2/2/1/2	invalid
+sve-count	ff87ac25	unallocated predicate-count fields 2/2/1/3	invalid
+sve-count	ff89ae25	unallocated predicate-count fields 2/3/0/0	invalid
+sve-count	ff8bae25	unallocated predicate-count fields 2/3/0/1	invalid
+sve-count	ff8dae25	unallocated predicate-count fields 2/3/0/2	invalid
+sve-count	ff8fae25	unallocated predicate-count fields 2/3/0/3	invalid
+sve-count	ff81ae25	unallocated predicate-count fields 2/3/1/0	invalid
+sve-count	ff83ae25	unallocated predicate-count fields 2/3/1/1	invalid
+sve-count	ff85ae25	unallocated predicate-count fields 2/3/1/2	invalid
+sve-count	ff87ae25	unallocated predicate-count fields 2/3/1/3	invalid
+sve-count	e0d3e004	unallocated element-count fields 3/0/2/0	invalid
+sve-count	e0d7e004	unallocated element-count fields 3/0/2/1	invalid
+sve-count	e0dbe004	unallocated element-count fields 3/0/3/0	invalid
+sve-count	e0dfe004	unallocated element-count fields 3/0/3/1	invalid
+sve-count	e0e7e004	unallocated element-count fields 3/0/4/1	invalid
+sve-count	e0ebe004	unallocated element-count fields 3/0/5/0	invalid
+sve-count	e0efe004	unallocated element-count fields 3/0/5/1	invalid
+sve-count	e0cbf004	unallocated element-count fields 3/1/1/0	invalid
+sve-count	e0cff004	unallocated element-count fields 3/1/1/1	invalid
+sve-count	e0d3f004	unallocated element-count fields 3/1/2/0	invalid
+sve-count	e0d7f004	unallocated element-count fields 3/1/2/1	invalid
+sve-count	e0dbf004	unallocated element-count fields 3/1/3/0	invalid
+sve-count	e0dff004	unallocated element-count fields 3/1/3/1	invalid
+sve-count	e0ebf004	unallocated element-count fields 3/1/5/0	invalid
+sve-count	e0eff004	unallocated element-count fields 3/1/5/1	invalid
+sve-count	ff8be825	unallocated predicate-count fields 3/0/0/1	invalid
+sve-count	ff8fe825	unallocated predicate-count fields 3/0/0/3	invalid
+sve-count	ff83e825	unallocated predicate-count fields 3/0/1/1	invalid
+sve-count	ff85e825	unallocated predicate-count fields 3/0/1/2	invalid
+sve-count	ff87e825	unallocated predicate-count fields 3/0/1/3	invalid
+sve-count	ff8bea25	unallocated predicate-count fields 3/1/0/1	invalid
+sve-count	ff8fea25	unallocated predicate-count fields 3/1/0/3	invalid
+sve-count	ff83ea25	unallocated predicate-count fields 3/1/1/1	invalid
+sve-count	ff85ea25	unallocated predicate-count fields 3/1/1/2	invalid
+sve-count	ff87ea25	unallocated predicate-count fields 3/1/1/3	invalid
+sve-count	ff8bec25	unallocated predicate-count fields 3/2/0/1	invalid
+sve-count	ff8dec25	unallocated predicate-count fields 3/2/0/2	invalid
+sve-count	ff8fec25	unallocated predicate-count fields 3/2/0/3	invalid
+sve-count	ff83ec25	unallocated predicate-count fields 3/2/1/1	invalid
+sve-count	ff85ec25	unallocated predicate-count fields 3/2/1/2	invalid
+sve-count	ff87ec25	unallocated predicate-count fields 3/2/1/3	invalid
+sve-count	ff89ee25	unallocated predicate-count fields 3/3/0/0	invalid
+sve-count	ff8bee25	unallocated predicate-count fields 3/3/0/1	invalid
+sve-count	ff8dee25	unallocated predicate-count fields 3/3/0/2	invalid
+sve-count	ff8fee25	unallocated predicate-count fields 3/3/0/3	invalid
+sve-count	ff81ee25	unallocated predicate-count fields 3/3/1/0	invalid
+sve-count	ff83ee25	unallocated predicate-count fields 3/3/1/1	invalid
+sve-count	ff85ee25	unallocated predicate-count fields 3/3/1/2	invalid
+sve-count	ff87ee25	unallocated predicate-count fields 3/3/1/3	invalid

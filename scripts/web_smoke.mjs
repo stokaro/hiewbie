@@ -577,6 +577,30 @@ try {
     assert.deepEqual(await readFile(sveDataFixture), sveDataBytes);
     console.log("PASS: Chromium decoded SVE index generation and scalar movement with exact operands.");
 
+    const sveCountFixture = join(directory, "sve-count.bin");
+    const sveCountBytes = Buffer.from("E0E32004DFE16F0400F020041FC47004FF89282520882925FF816C25FF812C25", "hex");
+    await writeFile(sveCountFixture, sveCountBytes);
+    await selectFile("#file", sveCountFixture);
+    await poll("the SVE count fixture", async () =>
+        (await text("#filename")) === "sve-count.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE count arithmetic in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "cntb x0",
+            "cnth xzr, #14, mul #16",
+            "sqincb x0, w0, pow2",
+            "dech z31.h, pow2",
+            "sqincp xzr, p15.b, wzr",
+            "uqincp w0, p1.b",
+            "incp z31.h, p15.h",
+            "reserved SVE predicate-count selector",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveCountFixture), sveCountBytes);
+    console.log("PASS: Chromium decoded SVE element counts and predicate-count adjustments.");
+
     const sveFloatFixture = join(directory, "sve-float.bin");
     const sveFloatBytes = Buffer.from("DF91026520945A65DFF15F6420825765DF314E6540941865", "hex");
     await writeFile(sveFloatFixture, sveFloatBytes);

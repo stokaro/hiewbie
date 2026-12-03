@@ -74,6 +74,7 @@ and architecture-revision filtering remain separate work.
 | SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
 | SVE move prefixes and SVE/SME vector lengths | Unpredicated, zeroing, and merging MOVPRFX. ADDVL, ADDPL, RDVL and streaming ADDSVL, ADDSPL, RDSVL | Pair compatibility and runtime vector length are outside stateless decoding |
 | SVE index generation and scalar transfers | All INDEX forms, scalar and indexed DUP, register and immediate CPY, floating-point immediate FDUP/FCPY, INSR, and LASTA/B and CLASTA/B extracts | The encoded lane index is independent of the runtime vector length |
+| SVE element and predicate count arithmetic | CNTB/H/W/D and scalar or vector INC/DEC, SQINC/SQDEC, and UQINC/UQDEC using element patterns or predicate registers | Runtime vector length and predicate contents determine the count |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
@@ -453,6 +454,31 @@ A 66,672-word comparison against LLVM MC 23.1.6 varied instruction selectors,
 element widths, register and predicate fields, lane indices, and immediates.
 Recognition and operands agreed across the sweep, which included 29,200
 reserved words.
+
+## SVE element and predicate count arithmetic
+
+The [SVE count corpus](../tests/fixtures/aarch64-sve-count.tsv) covers
+1,552 words assembled by LLVM MC 23.1.6 and 165 unallocated controls.
+The element-count group includes CNTB/H/W/D and the wrapping, signed
+saturating, and unsigned saturating adjustments. It covers every
+five-bit pattern value and multiplier from 1 through 16. The predicate-count
+adjustments cover all sixteen predicate registers and each allocated
+scalar or vector destination form. Shared tests check exact operands,
+four-byte row boundaries, and all truncated tails.
+
+The renderer omits the default `all, mul #1` and preserves the numeric
+pattern for unspecified constraints. Those constraints count zero.
+An unallocated opcode or byte-vector adjustment gets a raw invalid row.
+The 32-bit signed saturating forms show both the W input and X destination,
+while the unsigned forms write W. Operand order follows the element-count
+and predicate-count syntax for each variant.
+[Arm SVE predicate operations](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-9-Data-processing---SVE/-C3-9-6-Predicate-operations?lang=en) ·
+[Arm signed element-count operand forms](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3511) ·
+[Arm signed predicate-count operand forms](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3521)
+
+Recognition and operands agreed with LLVM MC 23.1.6 across a 69,632-word
+sweep of both instruction groups. The sweep included 36,960 unallocated
+words and varied every pattern, multiplier, predicate, and opcode selector.
 
 ## SVE contiguous scalar-address memory
 

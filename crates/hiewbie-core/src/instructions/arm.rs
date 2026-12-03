@@ -22,6 +22,7 @@ mod a64_sme;
 mod a64_sve2_integer;
 mod a64_sve_compare;
 mod a64_sve_control;
+mod a64_sve_count;
 mod a64_sve_data_movement;
 mod a64_sve_float;
 mod a64_sve_indexed;
@@ -648,6 +649,7 @@ fn decode_aarch64_inner(
     if let Some(supplement) = a64_ordered_memory::decode(word, render_text)
         .or_else(|| a64_lsui_atomic::decode(word, render_text))
         .or_else(|| a64_sve_control::decode(word, render_text))
+        .or_else(|| a64_sve_count::decode(word, render_text))
         .or_else(|| a64_sve_data_movement::decode(word, render_text))
         .or_else(|| a64_sve_compare::decode(word, render_text))
         .or_else(|| a64_sve_float::decode(word, render_text))
