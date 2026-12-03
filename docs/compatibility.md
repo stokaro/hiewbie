@@ -242,6 +242,8 @@ table does not imply that a selected backend implements every extension.
   An A32 or Thumb instruction spanning the top of the 32-bit address space
   keeps its stored bytes with a diagnostic and supplies no branch or operand
   metadata.
+  An x86 instruction crossing the top of the selected flat 32- or 64-bit
+  address space keeps its stored bytes and supplies no typed targets.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
   In mapped images, check the source, complete pointer slot, and destination

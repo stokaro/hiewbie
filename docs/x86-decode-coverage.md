@@ -12,6 +12,15 @@ assert the complete operand text,
 opcode length, preserved bytes, absence of direct branch metadata, and
 one-byte recovery when the final byte of a multi-byte encoding is missing.
 Separate branch tests check architectural PC wrap and file-offset validation.
+Flat 32- and 64-bit sources require each byte of a complete instruction to
+fit in the selected address space. A source that crosses the limit keeps
+its stored bytes with a diagnostic. Its branch and operand addresses are
+unavailable to Decode navigation and F6. A complete instruction may end at
+the last address and still use wrapped next-IP arithmetic. In x86-32,
+physical file positions above 4 GiB retain decoded text without typed
+targets. DOS and NE check the active segment's extent independently.
+[Intel SDM, vol. 1, §3.5](https://cdrdv2-public.intel.com/843827/253665-sdm-vol-1-dec-24.pdf#page=80)
+and [vol. 3, §5.3](https://cdrdv2-public.intel.com/812391/325384-sdm-vol-3abcd.pdf#page=169).
 
 The reference observations came from the licensed HIEW 8.63 executable on
 an x64 Windows Server Core console in a Hyper-V VM. All inspected files were

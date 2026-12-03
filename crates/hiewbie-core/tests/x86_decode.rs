@@ -57,6 +57,11 @@ fn x86_near_branches_retain_architectural_address_width() {
 }
 
 #[test]
+fn x86_flat_branch_sources_require_the_complete_instruction_span() {
+    assert_eq!(conformance::check_flat_branch_sources(), 22);
+}
+
+#[test]
 fn hiew_avx_arithmetic_boundaries_are_preserved() {
     assert!(conformance::check_hiew_avx_arithmetic_boundaries() > 0);
 }

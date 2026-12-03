@@ -116,6 +116,7 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_bit_manipulation_boundaries()
             + x86_decode_conformance::check_legacy_mode_diagnostics()
             + x86_decode_conformance::check_branch_widths()
+            + x86_decode_conformance::check_flat_branch_sources()
             + aarch64_decode_conformance::check_versioned_corpus()
             + aarch64_decode_conformance::check_pc_relative_corpus()
             + aarch64_decode_conformance::check_compare_branch_corpus()

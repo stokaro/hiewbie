@@ -1559,6 +1559,10 @@ stored in the slot to Code. Both actions check the file mapping, and return
 restores the original Decode viewport. An x86-32 pointer cannot wrap across
 the 32-bit address limit. FS/GS-relative and register-indirect destinations
 still require runtime state.
+Decode and F6 require the complete source instruction to fit in the
+selected flat address space. A crossing source keeps its stored bytes with
+a diagnostic. A complete instruction ending at the address limit can
+still use wrapped next-IP arithmetic.
 [Intel 64 address calculations](https://cdrdv2-public.intel.com/812382/253665-sdm-vol-1.pdf#page=72)
 
 In x86 ELF images with loader metadata, the Decode label identifies the slot.

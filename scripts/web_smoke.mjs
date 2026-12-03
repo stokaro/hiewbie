@@ -2279,6 +2279,43 @@ try {
         console.log(`PASS: Chromium found the raw ${modeName} call through both its checked slot and its code target.`);
     }
 
+    for (const [source, encoded, fits] of [[11, "E9F8FFFFFF", true], [14, "E9F5FFFFFF", false]]) {
+        const name = `x86-flat-source-${source}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.alloc(24, 0x90);
+        Buffer.from(encoded, "hex").copy(bytes, source);
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(name, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+        await runNamed("analysis.set-raw-base", '{"address":"0xfffffff0"}');
+        await mode("Decode");
+        const origin = source.toString(16).toUpperCase();
+        await goto(origin);
+        if (fits) {
+            await runNamed("navigate.follow-branch", '{"index":1}');
+            await waitPosition("0000000000000008");
+            await key("Backspace");
+            await waitPosition(origin.padStart(16, "0"));
+        } else {
+            await poll("the crossing x86-32 source row", async () =>
+                (await text("#viewport")).includes("instruction crosses the 32-bit address space"));
+            await runNamed("navigate.follow-branch", '{"index":1}');
+            await waitStatus("no such destination");
+            await waitPosition(origin.padStart(16, "0"));
+        }
+        await goto("8");
+        await key("F6");
+        if (fits) {
+            await waitPosition(origin.padStart(16, "0"));
+        } else {
+            await waitStatus("Target not found");
+            await waitPosition("0000000000000008");
+        }
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium followed complete flat x86-32 sources and declined sources crossing the address limit.");
+
     const peImportFixture = join(directory, "pe-import-pointer.exe");
     const peImportBytes = Buffer.alloc(0x400);
     peImportBytes.write("MZ", 0);
