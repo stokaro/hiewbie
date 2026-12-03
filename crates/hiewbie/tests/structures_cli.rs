@@ -1311,6 +1311,47 @@ fn pe_structural_edits_relocate_checked_records_without_remapping_overlay_bytes(
 }
 
 #[test]
+fn pe_headless_last_header_page_keeps_exact_section_fields() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("many-sections.exe");
+    let count = formats::MAX_FORMAT_ENTRIES - 1;
+    for machine in [0x14c, 0x8664] {
+        let (bytes, last) = pe_directories::many_sections_sample(machine, count as u16);
+        fs::write(&path, &bytes).unwrap();
+        let first = text(invoke(&path, &["--headers"]));
+        assert!(first.contains("Next: --headers --header-page 1"));
+        let fields: usize = first
+            .lines()
+            .find_map(|line| line.strip_prefix("Fields (")?.strip_suffix("):"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let page = ((fields - 1) / 64).to_string();
+        let final_page = text(invoke(&path, &["--headers", "--header-page", &page]));
+        let prefix = format!("Section[{}].", count - 1);
+        for (name, value, offset, width) in [
+            ("Name", u64::from_be_bytes(*b".last\0\0\0"), 0, 8),
+            ("PointerToRelocations", (bytes.len() - 16) as u64, 24, 4),
+            ("PointerToLinenumbers", (bytes.len() - 6) as u64, 28, 4),
+            ("NumberOfLinenumbers", 1, 34, 2),
+        ] {
+            let expected = format!(
+                "{prefix}{name} = 0x{value:X}; FO {:016X}+{width}",
+                last + offset
+            );
+            assert!(
+                final_page.contains(&expected),
+                "{expected} missing from {final_page}"
+            );
+        }
+        assert!(!final_page.contains("Next: --headers"));
+        let dumped = text(invoke(&path, &["--dump", "--offset", &format!("{last:X}")]));
+        assert!(dumped.starts_with(&format!("{last:016X}  2E 6C 61 73 74 00 00 00")));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn pe_headless_coff_section_payloads_keep_physical_ranges() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("coff-section-tables.exe");

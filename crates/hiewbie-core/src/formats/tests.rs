@@ -225,38 +225,69 @@ fn pe_widths_have_distinct_addresses_and_backing_fields() {
 }
 
 #[test]
-fn pe_section_field_cap_preserves_late_mapping_fields() {
+fn pe_section_fields_remain_complete_at_the_load_region_limit() {
     let count = MAX_FORMAT_ENTRIES - 1;
-    let section_table = 0x98 + 96;
-    let headers_size = section_table + count * 40;
-    let mut bytes = pe_fixture(32);
-    bytes.resize(headers_size, 0);
-    bytes[section_table..].fill(0);
-    put16(&mut bytes, 0x86, count as u16, Endian::Little);
-    put32(&mut bytes, 0x98 + 56, headers_size as u32, Endian::Little);
-    put32(&mut bytes, 0x98 + 60, headers_size as u32, Endian::Little);
-    let image = analyze(bytes).unwrap().unwrap();
-    assert_eq!(image.regions.len(), MAX_FORMAT_ENTRIES);
-    assert!(image.fields.len() <= MAX_FORMAT_FIELDS);
-    assert!(
-        image
-            .notes
-            .iter()
-            .any(|note| note.contains("PE header field limit"))
-    );
-    let section = format!("Section[{}].", count - 1);
-    assert!(
-        image
-            .fields
-            .iter()
-            .any(|field| field.name == format!("{section}PointerToRawData"))
-    );
-    assert!(
-        !image
-            .fields
-            .iter()
-            .any(|field| field.name == format!("{section}PointerToRelocations"))
-    );
+    for machine in [0x14c, 0x8664] {
+        let (bytes, last) =
+            crate::pe_directory_fixture::many_sections_sample(machine, count as u16);
+        let raw_end = bytes.len() - 16;
+        let image = analyze(bytes).unwrap().unwrap();
+        assert_eq!(image.regions.len(), MAX_FORMAT_ENTRIES);
+        assert_eq!(
+            image
+                .fields
+                .iter()
+                .filter(|field| field.name.starts_with("Section["))
+                .count(),
+            count * 10
+        );
+        for (name, value, offset, width) in [
+            ("Name", u64::from_be_bytes(*b".last\0\0\0"), 0, 8),
+            ("VirtualSize", 0x20, 8, 4),
+            (
+                "VirtualAddress",
+                ((last + 40).next_multiple_of(0x1000)) as u64,
+                12,
+                4,
+            ),
+            ("SizeOfRawData", 0x200, 16, 4),
+            ("PointerToRawData", (raw_end - 0x200) as u64, 20, 4),
+            ("PointerToRelocations", raw_end as u64, 24, 4),
+            ("PointerToLinenumbers", (raw_end + 10) as u64, 28, 4),
+            ("NumberOfRelocations", 1, 32, 2),
+            ("NumberOfLinenumbers", 1, 34, 2),
+            ("Characteristics", 0x6000_0020, 36, 4),
+        ] {
+            let name = format!("Section[{}].{name}", count - 1);
+            let field = image
+                .fields
+                .iter()
+                .find(|field| field.name == name)
+                .expect(&name);
+            assert_eq!(field.value, value, "{name}");
+            assert_eq!(
+                field.range,
+                FileRange {
+                    offset: FileOffset::new((last + offset) as u64),
+                    len: width
+                }
+            );
+        }
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new((raw_end - 0x200) as u64))
+        );
+    }
+
+    let (beyond_limit, _) =
+        crate::pe_directory_fixture::many_sections_sample(0x14c, MAX_FORMAT_ENTRIES as u16);
+    assert!(matches!(
+        analyze(beyond_limit),
+        Err(FormatError::Limit {
+            resource: "load regions",
+            limit: MAX_FORMAT_ENTRIES
+        })
+    ));
 }
 
 #[test]

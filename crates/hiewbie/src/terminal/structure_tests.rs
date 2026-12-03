@@ -23,6 +23,34 @@ mod netware;
 mod te;
 
 #[test]
+fn pe_header_field_list_reaches_the_last_section_name_bytes_and_returns() {
+    let count = hiewbie_core::formats::MAX_FORMAT_ENTRIES - 1;
+    let (original, last) = pe::many_sections_sample(0x14c, count as u16);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x20);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('h'));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 100, 25);
+    let name = format!("Section[{}].Name", count - 1);
+    assert!(output.contains(&name), "{output}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(last as u64));
+    assert!(ui.dialog.is_none());
+    let cursor = ui.editor.cursor();
+    let mut name = [0; 8];
+    assert_eq!(
+        ui.editor.document_mut().read_at(cursor, &mut name).unwrap(),
+        8
+    );
+    assert_eq!(&name, b".last\0\0\0");
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
     let mut original = elf::elf(64, true, 1);
     original[7] = 9;

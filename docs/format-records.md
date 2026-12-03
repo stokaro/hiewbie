@@ -193,8 +193,9 @@ available when the program count can be validated.
 ## PE32 and PE32+
 
 The common field view exposes the PE signature and `DOS.e_lfanew`, plus the
-stored fields below. The section list shows the decoded eight-byte section
-name and its source header. The DOS stub remains available as raw bytes.
+stored fields below. The section list shows the decoded section name. The
+field view shows all eight name bytes in file order and follows their exact
+span, including padding. The DOS stub remains available as raw bytes.
 
 | Group | Stored fields |
 | --- | --- |
@@ -208,10 +209,10 @@ section COFF relocation or line-number descriptor gets a structure row with
 its pointer field and any complete checked raw payload. The inspector keeps
 these file-only declarations separate from virtual mappings and PE base
 relocations. A partial descriptor or unsupported extended relocation count
-keeps the raw pointer field and leaves other tables available. At the
-header-field limit, mapping fields are retained for every section and the
-view reports the omitted optional fields.
-[Microsoft COFF relocation and line-number records](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#other-contents-of-the-file). PE base relocations
+keeps the raw pointer field and leaves other tables available. Fields and
+`--headers --header-page N` retain all ten stored fields for every accepted
+section, up to 4,095 sections within the load-region limit.
+[Microsoft PE section table](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-table-section-headers). PE base relocations
 use their distinct data directory. Extra optional-header bytes outside the
 declared directory list remain available as raw header bytes.
 
@@ -980,7 +981,7 @@ The common format request enforces these independent limits:
 | Cumulative bytes requested, including repeated reads | 1 MiB |
 | Table entries per applicable bounded traversal | 4,096 |
 | Retained load regions across the image | 4,096 |
-| Retained numeric header fields | 32,768 |
+| Retained numeric header fields | 32,768 by default, 41,014 for PE |
 | Retained structure records across all kinds | 4,096 |
 | Inspection notes | 256 |
 | Each structure name, detail, or note | 1,024 UTF-8 bytes |
@@ -1040,6 +1041,8 @@ Regression sources are:
   save/reopen bytes, all baseline Mach-O thread modes in both byte orders,
   relocation-record save/reopen, malformed thread records alongside a checked
   entry, malformed fallback, and unknown-machine overrides.
+  The last header page of a 4,095-section PE32 or PE32+ image keeps the name
+  and COFF relocation and line-number descriptors with exact file spans.
   Raw range output covers section padding, PE metadata and overlays, and Mach-O
   container gaps and tails in either selected member. It checks multi-chunk
   output and empty stdout for rejected virtual and missing rows. The

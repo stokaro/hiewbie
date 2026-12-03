@@ -63,7 +63,7 @@ pub const MAX_ELF_STRUCTURE_READ_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_FORMAT_ENTRIES: usize = 4096;
 /// Maximum architectures in a universal Mach-O container.
 pub const MAX_FAT_SLICES: usize = 64;
-/// Maximum interpreted numeric fields retained by one inspection.
+/// Default maximum interpreted numeric fields retained by one inspection.
 pub const MAX_FORMAT_FIELDS: usize = 32768;
 /// Maximum metadata records retained across all tables in one image.
 pub const MAX_FORMAT_RECORDS: usize = 4096;
@@ -1051,10 +1051,14 @@ impl<S: ByteSource> Reader<'_, S> {
         offset: u64,
         len: u64,
     ) -> Result<(), FormatError> {
-        if image.fields.len() >= MAX_FORMAT_FIELDS {
+        let limit = match image.format {
+            BinaryFormat::Pe32 | BinaryFormat::Pe64 => pe::MAX_FIELDS,
+            _ => MAX_FORMAT_FIELDS,
+        };
+        if image.fields.len() >= limit {
             return Err(FormatError::Limit {
                 resource: "header fields",
-                limit: MAX_FORMAT_FIELDS,
+                limit,
             });
         }
         image.fields.push(HeaderField {
