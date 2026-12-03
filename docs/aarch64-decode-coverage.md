@@ -4,8 +4,13 @@ AArch64 is a first-class hiewbie extension. The same portable core serves Code
 view and `--disassemble` independently of the host CPU. The primary decoder is
 yaxpeax-arm 0.5.0, with in-tree decoding for the explicitly listed supplemental
 forms. Arm's A64 guide describes the architecture's instruction and operand
-conventions. The sections below link the encoding references for each subset.
-[Arm A64 Instruction Set Architecture Guide, revision 1.4](https://support.arm.com/documentation/102374/0104?lang=en) ·
+conventions. For decoding and navigation, see its sections on
+[registers and PC-relative operands](https://documentation-service.arm.com/static/6ac515b0f59e042617c7679c#page=13),
+[load and store addressing](https://documentation-service.arm.com/static/6ac515b0f59e042617c7679c#page=33),
+and [branch instructions](https://documentation-service.arm.com/static/6ac515b0f59e042617c7679c#page=43).
+The sections below link the encoding references for each subset.
+[Arm A64 Instruction Set Architecture Guide, version 1.4](https://support.arm.com/documentation/102374/0104?lang=en) ·
+[Official PDF, issue 0104-01](https://documentation-service.arm.com/static/6ac515b0f59e042617c7679c) ·
 [Coverage issue #73](https://github.com/stokaro/hiewbie/issues/73).
 
 In the licensed HIEW 8.63 Windows x64 console, generated ELF64 and Mach-O
