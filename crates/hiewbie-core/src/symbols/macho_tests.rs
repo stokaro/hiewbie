@@ -1182,9 +1182,9 @@ fn ambiguous_and_incomplete_macho_relocations_do_not_publish_a_guessed_target() 
     let mut conflicting = f::classic();
     // Declare the previously bound SLOT address in the rebase stream too.
     conflicting[f::REBASE + 2] = 0x80;
-    let mut unterminated = f::classic();
-    unterminated[f::REBASE + 5] = 0x11;
-    for bytes in [conflicting, unterminated, f::modern(14)] {
+    let mut truncated = f::classic();
+    truncated[f::REBASE + 5] = 0x20; // Segment opcode missing its offset ULEB128.
+    for bytes in [conflicting, truncated, f::modern(14)] {
         let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
         let target = FileOffset::new(f::CODE as u64);
         editor
@@ -1419,6 +1419,115 @@ fn macho_branch_follow_uses_a_checked_rebase_with_separate_slot_navigation() {
         assert_eq!(editor.mode(), crate::ViewMode::Code);
         assert!(editor.symbols().is_none());
         assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn macho_arm32_literal_branch_follows_only_checked_local_rebases() {
+    use crate::{BookmarkViewport, Effect, ReferenceKind, ReferenceListProgress, ViewMode};
+    use dyld_fixture as f;
+
+    let origin = FileOffset::new(f::CODE as u64);
+    let target = FileOffset::new((f::CODE + 0x40) as u64);
+    let slot = FileOffset::new((f::SLOT + 4) as u64);
+    let viewport = BookmarkViewport {
+        top: FileOffset::new(origin.get() - 0x20),
+        column: 7,
+    };
+    for (source_mode, destination_mode, bind_instruction) in [
+        (DecodeMode::Arm, DecodeMode::Thumb, 0xe59f_f3f8u32),
+        (DecodeMode::Thumb, DecodeMode::Arm, 0xf3fc_f8df),
+    ] {
+        let bytes = f::arm32_classic_literal(source_mode == DecodeMode::Thumb);
+        let pointer_bytes = bytes[f::SLOT + 4..f::SLOT + 8].to_vec();
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(source_mode)))
+            .unwrap();
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        editor.set_navigation_viewport(viewport);
+        editor.code_viewport(viewport.top, 17).unwrap();
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Hex, slot));
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::RestoreNavigation(viewport),
+        );
+
+        editor.code_viewport(viewport.top, 17).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Code, target));
+        assert_eq!(editor.decode_context().mode, Some(destination_mode));
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: None,
+            })
+            .unwrap();
+        for _ in 0..16 {
+            if editor.step_reference_list(4096).unwrap() != ReferenceListProgress::Scanning {
+                break;
+            }
+        }
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.progress(), ReferenceListProgress::Complete);
+        let [hit] = list.hits() else {
+            panic!("expected one local rebase hit")
+        };
+        assert_eq!(hit.source.offset, slot);
+        assert_eq!(hit.bytes(), pointer_bytes);
+        assert_eq!(hit.destination.get(), 0x1000 + target.get());
+        assert!(matches!(hit.kind, ReferenceKind::Relocation { .. }));
+        assert_eq!(editor.cursor(), target);
+        editor.dispatch(Command::CloseReferenceList).unwrap();
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::RestoreNavigation(viewport),
+        );
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.decode_context().mode, Some(source_mode));
+
+        let invalid_pointer = if destination_mode == DecodeMode::Thumb {
+            // A Thumb-2 first halfword is backed at the end of the image.
+            editor
+                .document_mut()
+                .overwrite(FileOffset::new(0xffe), &[0, 0xf0])
+                .unwrap();
+            0x1fffu32
+        } else {
+            0x1000 + target.get() as u32 + 2
+        };
+        editor
+            .document_mut()
+            .overwrite(slot, &invalid_pointer.to_le_bytes())
+            .unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let cause = if destination_mode == DecodeMode::Thumb {
+            "Thumb code destination"
+        } else {
+            "misaligned ARM target"
+        };
+        assert!(error.to_string().contains(cause), "{error}");
+        assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Code, origin));
+        assert_eq!(editor.navigation_order(), history);
+        assert!(editor.document_mut().undo().unwrap());
+
+        editor
+            .document_mut()
+            .overwrite(origin, &bind_instruction.to_le_bytes())
+            .unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(
+            error.to_string().contains("runtime loader state"),
+            "{error}"
+        );
+        assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Code, origin));
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(f::SLOT as u64));
     }
 }
 

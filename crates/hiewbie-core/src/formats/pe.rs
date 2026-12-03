@@ -14,6 +14,8 @@ pub(crate) struct Directory {
 }
 
 impl Directory {
+    pub(crate) const SIZE: u64 = 8;
+
     pub fn present(self) -> bool {
         self.rva != 0 || self.size != 0
     }
@@ -24,11 +26,12 @@ pub(crate) struct ImportDirectories {
     pub ordinary: Directory,
     pub iat: Directory,
     pub delay: Directory,
+    pub incomplete: bool,
 }
 
 impl ImportDirectories {
-    pub fn present(self) -> bool {
-        self.ordinary.present() || self.iat.present() || self.delay.present()
+    pub fn requires_slot_check(self) -> bool {
+        self.incomplete || self.ordinary.present() || self.iat.present() || self.delay.present()
     }
 }
 
@@ -80,13 +83,10 @@ pub(super) fn parse<S: ByteSource>(
     ) {
         return Err(reader.invalid("PE machine and optional-header width disagree", pe + 4));
     }
-    let directories = u64::from(u32_at(&bytes, minimum - 4, Endian::Little));
-    if directories > (optional_size - minimum as u64) / 8 {
-        return Err(reader.invalid(
-            "PE directory count exceeds the optional header",
-            optional + minimum as u64 - 4,
-        ));
-    }
+    let declared_directories = u64::from(u32_at(&bytes, minimum - 4, Endian::Little));
+    let directory_offset = optional + minimum as u64;
+    let directory_bytes = optional_size - minimum as u64;
+    let stored_directories = declared_directories.min(directory_bytes / Directory::SIZE);
     let table = optional + optional_size;
     reader.table(table, count, 40)?;
     let headers_size = u64::from(u32_at(&bytes, 60, Endian::Little));
@@ -184,8 +184,8 @@ pub(super) fn parse<S: ByteSource>(
     reader.field(
         &mut result,
         "Optional.NumberOfRvaAndSizes",
-        directories,
-        optional + minimum as u64 - 4,
+        declared_directories,
+        directory_offset - 4,
         4,
     )?;
     add_summary_fields(reader, &mut result, pe, &header, optional, &bytes)?;
@@ -209,6 +209,7 @@ pub(super) fn parse<S: ByteSource>(
             header: reader.range(optional, optional_size)?,
         },
     )?;
+    let mut section_coff = Vec::with_capacity(count);
     for index in 0..count {
         let at = table + index as u64 * 40;
         let section = reader.read::<40>(at)?;
@@ -217,6 +218,12 @@ pub(super) fn parse<S: ByteSource>(
         let raw_size = u64::from(u32_at(&section, 16, Endian::Little));
         let raw_offset = u64::from(u32_at(&section, 20, Endian::Little));
         let flags = u32_at(&section, 36, Endian::Little);
+        let mut descriptors = [0; 12];
+        descriptors.copy_from_slice(&section[24..36]);
+        section_coff.push(CoffSectionTables {
+            descriptors,
+            extended_relocations: flags & 0x0100_0000 != 0,
+        });
         if rva > memory_size || virtual_size > memory_size - rva {
             return Err(reader.invalid("PE section exceeds the declared image size", at + 8));
         }
@@ -270,8 +277,17 @@ pub(super) fn parse<S: ByteSource>(
             }
         }
     }
-    if directories > 4 {
-        let at = optional + minimum as u64 + 4 * 8;
+    if stored_directories < declared_directories {
+        directories::mark_missing(
+            reader,
+            &mut result,
+            directory_offset,
+            directory_bytes,
+            stored_directories..declared_directories,
+        )?;
+    }
+    if stored_directories > 4 {
+        let at = directory_offset + 4 * Directory::SIZE;
         let entry = reader.read::<8>(at)?;
         let offset = u64::from(u32_at(&entry, 0, Endian::Little));
         let len = u64::from(u32_at(&entry, 4, Endian::Little));
@@ -329,14 +345,105 @@ pub(super) fn parse<S: ByteSource>(
     directories::inspect(
         reader,
         &mut result,
-        optional + minimum as u64,
-        directories,
+        directory_offset,
+        stored_directories,
         raw_machine,
     )?;
     if let Some(symbols) = symbols {
         coff_strings(reader, &mut result, symbol_offset + symbols.len)?;
     }
+    let reserve_directory_suffix = stored_directories > directories::STANDARD_COUNT as u64;
+    inspect_section_coff_tables(
+        reader,
+        &mut result,
+        table,
+        section_coff,
+        MAX_FORMAT_RECORDS - usize::from(reserve_directory_suffix),
+    )?;
+    directories::inspect_unrecognized(reader, &mut result, directory_offset, stored_directories)?;
     Ok(result)
+}
+
+struct CoffSectionTables {
+    descriptors: [u8; 12],
+    extended_relocations: bool,
+}
+
+fn inspect_section_coff_tables<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    table: u64,
+    sections: Vec<CoffSectionTables>,
+    record_limit: usize,
+) -> Result<(), FormatError> {
+    let first_payload = table + sections.len() as u64 * 40;
+    let mut omitted = 0;
+    for (index, section) in sections.into_iter().enumerate() {
+        let descriptor = table + index as u64 * 40 + 24;
+        for (name, kind, pointer, count, entry_size, extended_count) in [
+            (
+                "Relocations",
+                StructureKind::Relocation,
+                0,
+                8,
+                10,
+                section.extended_relocations,
+            ),
+            ("LineNumbers", StructureKind::DebugData, 4, 10, 6, false),
+        ] {
+            let offset = u64::from(u32_at(&section.descriptors, pointer, Endian::Little));
+            let entries = u64::from(u16_at(&section.descriptors, count, Endian::Little));
+            if offset == 0 && entries == 0 && !extended_count {
+                continue;
+            }
+
+            // In an image these legacy descriptors can describe file data.
+            // They do not establish loader relocations or virtual mappings.
+            let (target, explanation) = if extended_count {
+                (
+                    None,
+                    "extended COFF relocation counts are unsupported in PE images",
+                )
+            } else if offset < first_payload || entries == 0 {
+                (None, "invalid COFF table pointer or empty count")
+            } else if let Ok(range) = reader.range(offset, entries * entry_size) {
+                (Some(range), "checked raw payload")
+            } else {
+                (None, "COFF table extends past the file")
+            };
+            if let Some(target) = target {
+                image.pe_file_metadata.push(target);
+            } else {
+                image.file_inventory.incomplete = true;
+            }
+            if image.records.len() >= record_limit {
+                omitted += 1;
+                continue;
+            }
+            reader.record(
+                image,
+                StructureRecord {
+                    name: format!("PE.Section[{index}].COFF.{name}"),
+                    kind,
+                    record: reader.range(descriptor + pointer as u64, 4)?,
+                    target,
+                    status: StructureStatus::Unsupported,
+                    detail: format!(
+                        "file offset 0x{offset:X}; {entries} declared entries of {entry_size} bytes; {explanation}"
+                    ),
+                },
+            )?;
+        }
+    }
+    if omitted != 0 {
+        reader.note(
+            image,
+            format!(
+                "PE structure record limit reached; {omitted} section COFF descriptors omitted. Checked file spans remain in the image range map."
+            ),
+        )?;
+    }
+    Ok(())
 }
 
 fn coff_strings<S: ByteSource>(

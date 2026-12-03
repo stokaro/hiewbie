@@ -27,6 +27,11 @@ fn hiew_avx_move_and_conversion_boundaries_are_preserved() {
 }
 
 #[test]
+fn hiew_avx_control_rows_preserve_boundaries_and_aligned_references() {
+    assert!(conformance::check_hiew_avx_control_boundaries() > 0);
+}
+
+#[test]
 fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
     assert_eq!(conformance::check_hiew_system_boundaries(), 673);
 }
@@ -77,6 +82,21 @@ fn hiew_crc_movbe_rows_preserve_boundaries_and_portable_widths() {
 }
 
 #[test]
+fn hiew_sse4a_vmx_rows_preserve_boundaries_and_aligned_references() {
+    assert_eq!(conformance::check_hiew_sse4a_vmx_boundaries(), 393);
+}
+
+#[test]
+fn hiew_sse_legacy_controls_preserve_boundaries_and_aligned_references() {
+    assert_eq!(conformance::check_hiew_sse_legacy_control_boundaries(), 990);
+}
+
+#[test]
+fn hiew_legacy_simd_map_preserves_boundaries_and_references() {
+    assert_eq!(conformance::check_hiew_legacy_simd_map(), 1756);
+}
+
+#[test]
 fn hiew_extension_rows_preserve_observed_boundaries_and_aligned_references() {
     assert_eq!(conformance::check_hiew_extension_boundaries(), 561);
 }
@@ -84,6 +104,16 @@ fn hiew_extension_rows_preserve_observed_boundaries_and_aligned_references() {
 #[test]
 fn hiew_sha_rows_preserve_observed_boundaries_and_portable_shapes() {
     assert_eq!(conformance::check_hiew_sha_boundaries(), 480);
+}
+
+#[test]
+fn hiew_prefetch_and_long_nop_preserve_row_boundaries() {
+    assert_eq!(conformance::check_hiew_hint_boundaries(), 337);
+}
+
+#[test]
+fn hiew_scalar_shifts_preserve_selectors_and_aligned_references() {
+    assert_eq!(conformance::check_hiew_group_two_rows(), 522);
 }
 
 #[test]

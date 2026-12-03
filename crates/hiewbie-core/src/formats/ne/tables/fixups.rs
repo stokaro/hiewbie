@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use super::{Entries, Table, imported_name, segment_entry, self_loading::SelfLoader, word};
 use crate::ByteSource;
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
-use crate::formats::ne::{NeFixupSite, SEGMENT_RELOCATIONS};
+use crate::formats::ne::{NeFixupSite, NeFixupTarget, SEGMENT_RELOCATIONS};
 use crate::formats::{
     Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Reader,
     StructureKind, StructureRecord, StructureStatus,
@@ -390,16 +390,18 @@ impl Fixups<'_> {
         }
         for (index, site) in sites.into_iter().enumerate() {
             if site.logical.is_none() {
-                let internal_far_target = (flags == 0 && matches!(bytes[0], 3 | 11))
-                    .then(|| target.range.map(|range| range.offset))
-                    .flatten();
+                let fixup_target = match (bytes[0], flags, target.range) {
+                    (3 | 11, 0, Some(range)) => Some(NeFixupTarget::Far(range.offset)),
+                    (5 | 13, 0, Some(range)) => Some(NeFixupTarget::Offset(range.offset)),
+                    _ => None,
+                };
                 self.sites.push(NeFixupSite {
                     source: FileRange {
                         len: width,
                         ..site.storage
                     },
                     record,
-                    internal_far_target,
+                    target: fixup_target,
                 });
             }
             if let Some(loader) = &mut self.self_loader {

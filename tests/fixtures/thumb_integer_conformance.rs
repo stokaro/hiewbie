@@ -1,7 +1,7 @@
 //! Shared native and WASM checks for Thumb-2 integer rows and boundaries.
 
-use hiewbie_core::formats::Endian;
-use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus};
+use hiewbie_core::formats::{Endian, VirtualAddress};
+use hiewbie_core::instructions::{AddressOperand, ArmRevision, DecodeMode, DecodeStatus};
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
 };
@@ -82,7 +82,73 @@ pub fn check() -> usize {
             }
         }
     }
-    cases + check_special_data() + check_it_and_references()
+    cases
+        + check_special_data()
+        + check_multiple_and_system()
+        + check_it_and_references()
+        + check_wide_adr_references()
+}
+
+fn check_multiple_and_system() -> usize {
+    let mut cases = 0;
+    for row in include_str!("thumb-multiple-system.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let [source, encoding, expected]: [&str; 3] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let encoded: Vec<_> = encoding
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect();
+        for endian in [Endian::Little, Endian::Big] {
+            let bytes = storage(&encoded, endian);
+            for revision in [None, Some(ArmRevision::V6T2), Some(ArmRevision::V6)] {
+                if encoded.len() == 4 && revision == Some(ArmRevision::V6) {
+                    continue;
+                }
+                let mut editor = code_editor(bytes.clone(), endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                let instruction = &rows[0].instruction;
+                assert_eq!(
+                    instruction.bytes(),
+                    bytes,
+                    "{source}, {endian:?}, {revision:?}"
+                );
+                assert!(rows[0].branch_number.is_none(), "{source}");
+                assert!(rows[0].operand.is_none(), "{source}");
+                if expected == "invalid" {
+                    assert_eq!(
+                        instruction.status,
+                        DecodeStatus::InvalidEncoding,
+                        "{source}"
+                    );
+                    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+                    assert!(
+                        error.to_string().contains("no such destination"),
+                        "{source}: {error}"
+                    );
+                    assert_eq!(editor.cursor(), FileOffset::new(0), "{source}");
+                } else {
+                    assert_eq!(instruction.status, DecodeStatus::Decoded, "{source}");
+                    assert_eq!(instruction.text, expected, "{source}");
+                }
+                cases += 1;
+            }
+        }
+    }
+
+    for endian in [Endian::Little, Endian::Big] {
+        // ITE EQ, an unallocated ARMv6T2 hint, then MOV.
+        let stream = storage(&[0x0c, 0xbf, 0x80, 0xbf, 0x01, 0x20], endian);
+        let mut editor = code_editor(stream, endian, Some(ArmRevision::V6T2));
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.text, "nopeq");
+        assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
+        cases += 1;
+    }
+    cases
 }
 
 fn check_special_data() -> usize {
@@ -197,6 +263,71 @@ fn check_it_and_references() -> usize {
         }
     }
     20
+}
+
+fn check_wide_adr_references() -> usize {
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let target = FileOffset::new(0x20);
+        for (opcode, revision, first_status, hits) in [
+            (
+                [0x0f, 0xf2, 0x1c, 0x0f],
+                None,
+                DecodeStatus::InvalidEncoding,
+                1,
+            ),
+            ([0x0f, 0xf2, 0x1c, 0x0d], None, DecodeStatus::Decoded, 2),
+            (
+                [0x0f, 0xf2, 0x1c, 0x0d],
+                Some(ArmRevision::V6T2),
+                DecodeStatus::Unsupported,
+                1,
+            ),
+        ] {
+            let mut stream = [0; 0x24];
+            // Both the suspect ADR and the following ADR.W r0 name 0x20,
+            // using Align(PC, 4) and the independently assembled immediates.
+            stream[..4].copy_from_slice(&opcode);
+            stream[4..8].copy_from_slice(&[0x0f, 0xf2, 0x18, 0x00]);
+            let mut editor = code_editor(storage(&stream, endian), endian, revision);
+            let rows = editor.code_rows(2).unwrap();
+            let operand = Some(AddressOperand::Literal(VirtualAddress::new(target.get())));
+            assert_eq!(rows[0].instruction.status, first_status, "{opcode:x?}");
+            assert_eq!(rows[0].instruction.bytes(), storage(&opcode, endian));
+            assert_eq!(
+                rows[0].instruction.address_operand,
+                if first_status == DecodeStatus::Decoded {
+                    operand
+                } else {
+                    None
+                },
+            );
+            assert_eq!(rows[1].instruction.address_operand, operand);
+            assert!(rows.iter().all(|row| row.branch_number.is_none()));
+            editor.dispatch(Command::Goto(target)).unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: Some(false),
+                })
+                .unwrap();
+            let progress = (0..stream.len())
+                .map(|_| editor.step_reference_list(64).unwrap())
+                .find(|&progress| progress != ReferenceListProgress::Scanning);
+            assert_eq!(progress, Some(ReferenceListProgress::Complete));
+            let page = editor.reference_list().unwrap();
+            assert_eq!(page.hits().len(), hits);
+            assert_eq!(
+                page.hits().last().unwrap().source.offset,
+                FileOffset::new(4)
+            );
+            if hits == 2 {
+                assert_eq!(page.hits()[0].source.offset, FileOffset::new(0));
+            }
+            cases += 1;
+        }
+    }
+    cases
 }
 
 fn storage(bytes: &[u8], endian: Endian) -> Vec<u8> {

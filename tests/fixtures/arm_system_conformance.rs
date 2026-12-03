@@ -1,8 +1,9 @@
 //! Shared native and WASM ARM system-instruction revision checks.
 
 use hiewbie_core::formats::Endian;
-use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus};
-use hiewbie_core::{Command, Document, Editor, MemorySource, ViewMode};
+use hiewbie_core::formats::VirtualAddress;
+use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus, decode_one};
+use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, SearchProgress, ViewMode};
 
 pub fn check() -> usize {
     let mut cases = 0;
@@ -96,8 +97,155 @@ pub fn check() -> usize {
         );
         assert!(rows[1].branch_target().is_none());
         assert_eq!(rows[2].offset, hiewbie_core::FileOffset::new(6));
-        cases += 1;
-        cases += 1;
+        cases += 2;
+
+        // ITE EQ, narrow UDF in the then slot, wide UDF in the else
+        // slot, and an unconditional MOV after the block.
+        let stream = [0x0c, 0xbf, 0x34, 0xde, 0xf1, 0xf7, 0x34, 0xa2, 1, 0x20];
+        for revision in [None, Some(ArmRevision::V6T2)] {
+            let mut editor = code_editor(storage(&stream, mode, endian), mode, endian, revision);
+            let rows = editor.code_rows(4).unwrap();
+            for (row, offset, end, text) in [
+                (&rows[1], 2, 4, "udfeq 0x34"),
+                (&rows[2], 4, 8, "udfne.w 0x1234"),
+                (&rows[3], 8, 10, "movs r0, 0x1"),
+            ] {
+                assert_eq!(row.offset.get(), offset as u64);
+                assert_eq!(
+                    row.instruction.bytes(),
+                    storage(&stream[offset..end], mode, endian)
+                );
+                assert_eq!(row.instruction.status, DecodeStatus::Decoded);
+                assert_eq!(row.instruction.text, text);
+                assert!(!row.thumb_it_unknown);
+                assert!(row.branch_target().is_none());
+                assert!(row.operand.is_none());
+            }
+            cases += 3;
+        }
+
+        // The second halfword of UDF.W also encodes a narrow ADR to 0xd4.
+        // Aligned search skips it. The next instruction branches to 0xd4.
+        let mut stream = vec![0; 0xd6];
+        stream[..6].copy_from_slice(&[0xf1, 0xf7, 0x34, 0xa2, 0x66, 0xe0]);
+        for revision in [Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+            let mut editor = code_editor(storage(&stream, mode, endian), mode, endian, revision);
+            editor
+                .dispatch(Command::Goto(FileOffset::new(0xd4)))
+                .unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(4))),
+                "{endian:?} {revision:?}"
+            );
+            cases += 1;
+        }
+    }
+    cases
+}
+
+pub fn check_exception_returns() -> usize {
+    let mut cases = 0;
+    for row in include_str!("arm-exception-return.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = row.split('\t').collect();
+        let [mode, class, input, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let mode = mode.parse::<DecodeMode>().unwrap();
+        let bytes: Vec<_> = (0..input.len())
+            .step_by(2)
+            .map(|column| u8::from_str_radix(&input[column..column + 2], 16).unwrap())
+            .collect();
+        let invalid = class.starts_with("invalid-");
+        for endian in [Endian::Little, Endian::Big] {
+            let stored = storage(&bytes, mode, endian);
+            for revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+                let thumb_v6 = mode == DecodeMode::Thumb && revision == Some(ArmRevision::V6);
+                if invalid && thumb_v6 {
+                    continue;
+                }
+                let status = if invalid {
+                    DecodeStatus::InvalidEncoding
+                } else if thumb_v6 || (*class == "eret" && revision.is_some()) {
+                    DecodeStatus::Unsupported
+                } else {
+                    DecodeStatus::Decoded
+                };
+                let mut editor = code_editor(stored.clone(), mode, endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                let instruction = &rows[0].instruction;
+                assert_eq!(instruction.status, status, "{row}, {endian:?} {revision:?}");
+                assert_eq!(
+                    instruction.bytes(),
+                    stored,
+                    "{row}, {endian:?} {revision:?}"
+                );
+                assert!(rows[0].branch_target().is_none(), "{row}");
+                assert!(rows[0].branch_number.is_none(), "{row}");
+                assert!(rows[0].operand.is_none(), "{row}");
+                if status == DecodeStatus::Decoded {
+                    let text = if *input == "DEF3008F" && revision.is_none() {
+                        "eret.w"
+                    } else {
+                        expected
+                    };
+                    assert_eq!(instruction.text, text, "{row}, {endian:?} {revision:?}");
+                }
+                cases += 1;
+            }
+        }
+    }
+
+    let mode = DecodeMode::Thumb;
+    for endian in [Endian::Little, Endian::Big] {
+        for bytes in [[0x30, 0xe8, 0x00, 0xc0], [0xde, 0xf3, 0x00, 0x8f]] {
+            for revision in [None, Some(ArmRevision::V6T2)] {
+                for (mask, status) in [
+                    (0x08, DecodeStatus::Decoded),
+                    (0x04, DecodeStatus::InvalidEncoding),
+                ] {
+                    let mut stream = vec![mask, 0xbf];
+                    stream.extend(bytes);
+                    stream.extend([0x01, 0x37]);
+                    let mut editor =
+                        code_editor(storage(&stream, mode, endian), mode, endian, revision);
+                    let rows = editor.code_rows(3).unwrap();
+                    assert_eq!(rows[1].offset.get(), 2);
+                    assert_eq!(rows[1].instruction.status, status);
+                    assert_eq!(rows[1].instruction.bytes(), storage(&bytes, mode, endian));
+                    assert!(rows[1].branch_target().is_none());
+                    assert!(rows[1].operand.is_none());
+                    assert_eq!(rows[2].offset.get(), 6);
+                    cases += 1;
+                }
+                let mut editor = code_editor(storage(&bytes, mode, endian), mode, endian, revision);
+                let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+                assert!(
+                    error.to_string().contains("runtime register state"),
+                    "{error}"
+                );
+                assert_eq!(editor.cursor(), FileOffset::new(0));
+                cases += 1;
+            }
+        }
+
+        for (second, mnemonic, target_mode) in [
+            (0x9f, "b.w", DecodeMode::Thumb),
+            (0xcf, "blx.w", DecodeMode::Arm),
+        ] {
+            let bytes = storage(&[0xde, 0xf3, 0x04, second], mode, endian);
+            let instruction = decode_one(&bytes, VirtualAddress::new(0), mode, endian).unwrap();
+            assert_eq!(instruction.status, DecodeStatus::Decoded);
+            assert_eq!(instruction.text.split_whitespace().next(), Some(mnemonic));
+            let target = instruction.direct_branch.unwrap();
+            assert_eq!(target.address.get(), 0x00bd_ee0c);
+            assert_eq!(target.mode, target_mode);
+            cases += 1;
+        }
     }
     cases
 }

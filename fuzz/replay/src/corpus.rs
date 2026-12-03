@@ -1,10 +1,10 @@
 //! Original MIT-licensed generated fixtures. No executable samples are imported.
 //! The PE and sectionless ELF fixtures are shared with frontend symbol tests.
 
+use super::dos_fixture;
+
 #[path = "../../../tests/fixtures/elf_compression.rs"]
 mod compression_fixture;
-#[path = "../../../tests/fixtures/dos_images.rs"]
-mod dos_fixture;
 #[path = "../../../tests/fixtures/macho_dyld.rs"]
 mod dyld_fixture;
 #[path = "../../../tests/fixtures/elf_structures.rs"]
@@ -191,6 +191,14 @@ pub fn seeds() -> Vec<Seed> {
             symbol_fixture::sectionless_elf64(),
         ),
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
+        (
+            "pe32-overstated-directory-count",
+            pe_fixture::overstated_directory_count_sample(0x14c),
+        ),
+        (
+            "pe64-overstated-directory-count",
+            pe_fixture::overstated_directory_count_sample(0x8664),
+        ),
         ("pe64-directories-certificate", pe_fixture::sample(0x8664)),
         (
             "pe32-runtime-directories",
@@ -370,6 +378,21 @@ pub fn seeds() -> Vec<Seed> {
                 Target::FormatsSymbols,
                 &format!("macho-section-table-mismatch-{cpu:x}-big-{big}"),
                 macho_fixture::linked_section_table_mismatch(cpu, big),
+            );
+            let mut object = macho_fixture::object(cpu, big, &[]);
+            macho_fixture::put32(&mut object, field, u32::MAX, big);
+            add(
+                Target::FormatsSymbols,
+                &format!("macho-object-damaged-section-{cpu:x}-big-{big}"),
+                object,
+            );
+            let mut object = macho_fixture::object(cpu, big, &[]);
+            let count = macho_fixture::header_size(cpu) + if cpu == 7 { 48 } else { 64 };
+            macho_fixture::put32(&mut object, count, 0, big);
+            add(
+                Target::FormatsSymbols,
+                &format!("macho-object-section-table-mismatch-{cpu:x}-big-{big}"),
+                object,
             );
         }
     }

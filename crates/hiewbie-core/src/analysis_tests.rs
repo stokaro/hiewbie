@@ -128,6 +128,48 @@ fn complete_reference_search(editor: &mut Editor<MemorySource>, budget: usize) -
 }
 
 #[test]
+fn aarch64_compare_branches_share_navigation_and_reference_targets() {
+    // LLVM MC: CBGT W3, #63, #12; reserved condition; CBHNE W3, WZR, #4; RET.
+    let code = [0x751f_8063u32, 0x7480_0040, 0x74ff_c023, 0xd65f_03c0];
+    let mut editor = raw(
+        code.into_iter().flat_map(u32::to_le_bytes).collect(),
+        DecodeMode::Aarch64,
+    );
+    let start = FileOffset::new(0);
+    let target = FileOffset::new(12);
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_rows(4).unwrap();
+    assert_eq!(rows[0].branch_number, Some(1));
+    assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+    assert_eq!(rows[1].branch_number, None);
+    assert_eq!(rows[2].branch_number, Some(1));
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), target);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), start);
+
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    for (index, source) in [(0, start), (2, FileOffset::new(8))] {
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::Found(source)
+        );
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.destination.get(), 0x100c);
+        assert_eq!(hit.bytes(), &code[index].to_le_bytes());
+        editor.dispatch(Command::NextReference).unwrap();
+    }
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::NotFound
+    );
+}
+
+#[test]
 fn hiew_16_branch_navigation_and_aligned_search_share_instruction_boundaries() {
     // HIEW sees C5, F8, then JA at byte 2. The portable decoder reads
     // C5F877 as one VEX instruction and skips the overlapping branch.
@@ -195,6 +237,68 @@ fn a_ready_reference_hit_is_not_published_after_changing_decode_profile() {
             complete_reference_search(&mut editor, 64),
             SearchProgress::Found(FileOffset::new(1))
         );
+    }
+}
+
+#[test]
+fn replacing_a_document_at_the_same_generation_retires_f6_results() {
+    let target = FileOffset::new(0x206);
+    let old_source = FileOffset::new(0x200);
+    let new_source = FileOffset::new(0x202);
+    let mut replacement = pe32();
+    put32(&mut replacement, 0x98 + 28, 0x500000);
+    replacement[0x200..0x204].copy_from_slice(&[0x90, 0x90, 0xeb, 2]);
+
+    for (budget, publish) in [(1, false), (4096, false), (4096, true)] {
+        let mut editor = editor(pe32());
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        let mut status = editor.scan_search(budget).unwrap().unwrap();
+        if budget == 1 {
+            assert!(matches!(status, SearchProgress::Pending { .. }));
+        } else {
+            for _ in 0..4 {
+                if !matches!(status, SearchProgress::Pending { .. }) {
+                    break;
+                }
+                status = editor.scan_search(budget).unwrap().unwrap();
+            }
+            assert_eq!(status, SearchProgress::Found(old_source));
+        }
+        if publish {
+            assert_eq!(editor.accept_search_result().unwrap(), Some(status));
+            assert_eq!(editor.reference_hit().unwrap().source.offset, old_source);
+        }
+        let cursor = editor.cursor();
+        let history = editor.navigation_order();
+        *editor.document_mut() = Document::new(MemorySource::new(replacement.clone()));
+        assert_eq!(editor.document().generation(), 0);
+        assert!(editor.executable().is_none());
+        assert!(editor.reference_scan_position().is_none());
+
+        match status {
+            SearchProgress::Pending { .. } => assert!(editor.scan_search(4096).is_err()),
+            SearchProgress::Found(_) if publish => {
+                assert!(editor.reference_hit().is_none());
+                assert!(editor.dispatch(Command::NextReference).is_err());
+            }
+            SearchProgress::Found(_) => assert!(editor.accept_search_result().is_err()),
+            unexpected => panic!("unexpected search state: {unexpected:?}"),
+        }
+        assert_eq!(editor.cursor(), cursor);
+        assert_eq!(editor.navigation_order(), history);
+        assert!(editor.reference_hit().is_none());
+
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut editor, 4096),
+            SearchProgress::Found(new_source),
+        );
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.destination.get(), 0x501006);
+        assert_eq!(hit.bytes(), &[0xeb, 2]);
     }
 }
 
@@ -1951,6 +2055,265 @@ fn arm_elf_with_mapping_symbols(file_type: u16) -> Vec<u8> {
 }
 
 #[test]
+fn arm_pe_literal_slot_and_thumb_destination_are_separate_and_revalidated() {
+    let mut editor = editor(crate::pe_directory_fixture::arm_literal_branch());
+    let instruction = FileOffset::new(0x200);
+    let slot = FileOffset::new(0x204);
+    let target = FileOffset::new(0x208);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(instruction)).unwrap();
+    editor.refresh_analysis();
+    let context = editor.decode_context();
+    assert_eq!(context.mode, Some(DecodeMode::Thumb));
+    editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+    assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Hex, slot));
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(
+        (editor.mode(), editor.cursor()),
+        (ViewMode::Code, instruction)
+    );
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), instruction);
+    assert_eq!(editor.decode_context(), context);
+
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(slot, &0x401008_u32.to_le_bytes())
+        .unwrap();
+    let order = editor.navigation_order();
+    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    assert!(error.to_string().contains("Thumb state bit"), "{error}");
+    assert_eq!(editor.cursor(), instruction);
+    assert_eq!(editor.navigation_order(), order);
+    editor.dispatch(Command::Undo).unwrap();
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), target);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn arm_pe_thumb_query_preserves_base_relocation_provenance_and_rejects_imports() {
+    use crate::pe_directory_fixture::{arm_literal_branch, dword, word};
+    let thumb_code = FileOffset::new(0x208);
+    let expected_slot = FileOffset::new(0x204);
+    let mut session = editor(arm_literal_branch());
+    session.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    session.dispatch(Command::Goto(thumb_code)).unwrap();
+    session.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut session, 3),
+        SearchProgress::Found(FileOffset::new(0x200))
+    );
+    let branch = session.reference_hit().unwrap();
+    assert_eq!(branch.kind, crate::ReferenceKind::Branch);
+    assert_eq!(branch.destination, VirtualAddress::new(0x401008));
+    session.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut session, 3),
+        SearchProgress::Found(expected_slot)
+    );
+    let hit = session.reference_relocation().unwrap();
+    assert_eq!(hit.source.offset, expected_slot);
+    assert_eq!(hit.record.offset, FileOffset::new(0x408));
+    assert_eq!(hit.destination, VirtualAddress::new(0x401008));
+    assert_eq!(hit.bytes(), &0x401009_u32.to_le_bytes());
+
+    for (second_patch, iat, expected_error) in [
+        (0x2006, false, "checked HIGHLOW relocation"),
+        (0, true, "runtime loader state"),
+    ] {
+        let mut bytes = arm_literal_branch();
+        word(&mut bytes, 0x40a, second_patch);
+        if iat {
+            let directory = 0x98 + 96 + 12 * 8;
+            dword(&mut bytes, directory, 0x1004);
+            dword(&mut bytes, directory + 4, 4);
+        }
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x200)))
+            .unwrap();
+        let order = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains(expected_error), "{error}");
+        assert_eq!(editor.cursor(), FileOffset::new(0x200));
+        assert_eq!(editor.navigation_order(), order);
+        editor.dispatch(Command::Goto(thumb_code)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        loop {
+            match editor.step_search(5) {
+                Ok(Some(SearchProgress::Pending { .. })) => continue,
+                Err(Error::ReferenceScanIncomplete) if !iat => break,
+                Ok(Some(SearchProgress::NotFound)) if iat => break,
+                other => panic!("expected no published relocation, got {other:?}"),
+            }
+        }
+        assert_eq!(editor.cursor(), thumb_code);
+        assert!(editor.reference_relocation().is_none());
+    }
+}
+
+#[test]
+fn arm_pe_preserves_fixed_targets_and_refuses_unproven_loader_writes() {
+    use crate::pe_directory_fixture::{arm_literal_branch, dword, word};
+    for (second_patch, expected) in [
+        (0x2002, "relocation overlaps the branch"),
+        (0xf030, "metadata is incomplete"),
+    ] {
+        let mut bytes = arm_literal_branch();
+        word(&mut bytes, 0x40a, second_patch);
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x200)))
+            .unwrap();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+        assert_eq!(editor.cursor(), FileOffset::new(0x200));
+    }
+    for stripped in [false, true] {
+        let mut bytes = arm_literal_branch();
+        let directory = 0x98 + 96 + 5 * 8;
+        dword(&mut bytes, directory, 0);
+        dword(&mut bytes, directory + 4, 0);
+        if stripped {
+            word(&mut bytes, 0x96, 1);
+        }
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x200)))
+            .unwrap();
+        let result = editor.dispatch(Command::FollowBranch(1));
+        assert_eq!(result.is_ok(), stripped, "{result:?}");
+        assert_eq!(
+            editor.cursor(),
+            FileOffset::new(if stripped { 0x208 } else { 0x200 })
+        );
+    }
+}
+
+#[test]
+fn arm_te_highlow_interworks_and_keeps_stripped_file_coordinates() {
+    use crate::te_fixtures::{ENTRY, RELOCATION_TARGET, RELOCATIONS, put16, put32, te};
+    let mut bytes = te(0x1c2);
+    put32(&mut bytes, ENTRY, 0xe59f_f008); // A32 LDR PC at RVA 1010h reads RVA 1020h.
+    put32(&mut bytes, RELOCATION_TARGET, 0x401029);
+    put16(&mut bytes, RELOCATION_TARGET + 8, 0x4770); // Thumb BX LR at RVA 1028h.
+    put16(&mut bytes, RELOCATIONS + 8, 0x3020);
+    put16(&mut bytes, RELOCATIONS + 10, 0);
+    let mut editor = editor(bytes);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(
+        editor.cursor(),
+        FileOffset::new((RELOCATION_TARGET + 8) as u64)
+    );
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 3),
+        SearchProgress::Found(FileOffset::new(RELOCATION_TARGET as u64))
+    );
+    let hit = editor.reference_relocation().unwrap();
+    assert_eq!(hit.destination, VirtualAddress::new(0x401028));
+    assert_eq!(hit.record.offset, FileOffset::new((RELOCATIONS + 8) as u64));
+    assert_eq!(hit.bytes(), &0x401029_u32.to_le_bytes());
+}
+
+#[test]
+fn x86_coff_indirect_branches_check_base_writes_before_following() {
+    use crate::pe_directory_fixture::{dword, sample, word};
+    const SOURCE: FileOffset = FileOffset::new(0x200);
+    const SLOT: FileOffset = FileOffset::new(0x230);
+    const TARGET: FileOffset = FileOffset::new(0x250);
+
+    for (machine, wide) in [(0x14c, false), (0x8664, true)] {
+        for (extra, expected) in [
+            (0, None),
+            (0x2032, Some("checked full-width base relocation")),
+            (
+                0x2000,
+                Some("base relocation overlaps the branch instruction"),
+            ),
+            (0xf030, Some("base relocation metadata is incomplete")),
+        ] {
+            let mut bytes = sample(machine);
+            let table = 0x98 + if wide { 112 } else { 96 };
+            bytes[table..table + 17 * 8].fill(0);
+            bytes[0x200..].fill(0);
+            dword(&mut bytes, table + 5 * 8, 0x1200);
+            dword(&mut bytes, table + 5 * 8 + 4, 16);
+            dword(&mut bytes, 0x400, 0x1000);
+            dword(&mut bytes, 0x404, 16);
+            bytes[0x200..0x202].copy_from_slice(&[0xff, 0x15]);
+            if wide {
+                dword(&mut bytes, 0x202, 0x2a); // RIP-relative call through RVA 1030h.
+                put64(&mut bytes, 0x230, 0x401050);
+                put64(&mut bytes, 0x240, 0x401050);
+                word(&mut bytes, 0x40a, 0xa030);
+                word(&mut bytes, 0x40c, 0xa040);
+            } else {
+                dword(&mut bytes, 0x202, 0x401030); // Absolute call through RVA 1030h.
+                dword(&mut bytes, 0x230, 0x401050);
+                dword(&mut bytes, 0x240, 0x401050);
+                word(&mut bytes, 0x408, 0x3002); // Linker rebase of the call's address operand.
+                word(&mut bytes, 0x40a, 0x3030);
+                word(&mut bytes, 0x40c, 0x3040);
+            }
+            bytes[0x250] = 0xc3;
+            word(&mut bytes, 0x40e, extra);
+
+            let mut editor = editor(bytes);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor.dispatch(Command::Goto(SOURCE)).unwrap();
+            editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+            assert_eq!(editor.cursor(), SLOT);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            let order = editor.navigation_order();
+            let result = editor.dispatch(Command::FollowBranch(1));
+            if let Some(expected) = expected {
+                let error = result.unwrap_err();
+                assert!(error.to_string().contains(expected), "{error}");
+                assert_eq!(editor.cursor(), SOURCE);
+                assert_eq!(editor.navigation_order(), order);
+            } else {
+                assert!(result.is_ok(), "{result:?}");
+                assert_eq!(editor.cursor(), TARGET);
+            }
+            if extra == 0x2032 {
+                editor.dispatch(Command::Goto(TARGET)).unwrap();
+                editor.dispatch(Command::FindReferences).unwrap();
+                assert_eq!(
+                    complete_reference_search(&mut editor, 3),
+                    SearchProgress::Found(FileOffset::new(0x240))
+                );
+                assert_eq!(
+                    editor.reference_relocation().unwrap().record.offset,
+                    FileOffset::new(0x40c)
+                );
+                editor.dispatch(Command::NextReference).unwrap();
+                loop {
+                    match editor.step_search(3) {
+                        Ok(Some(SearchProgress::Pending { .. })) => continue,
+                        Err(Error::ReferenceScanIncomplete) => break,
+                        other => panic!("expected a partial relocation inventory, got {other:?}"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn pe_relocation_reference_repeats_between_code_hits_and_hex_slots() {
     use crate::pe_directory_fixture::{dword, sample, word};
     let mut image = sample(0x14c);
@@ -1958,6 +2321,8 @@ fn pe_relocation_reference_repeats_between_code_hits_and_hex_slots() {
     image[0x200..0x2b0].fill(0x90);
     image[0x210] = 0xe9;
     dword(&mut image, 0x211, 0x2a0 - 0x215);
+    word(&mut image, 0x40e, 0);
+    word(&mut image, 0x410, 0);
     word(&mut image, 0x414, 0x3330);
     image[0x534..0x555].fill(0x90);
     image[0x550] = 0xe8;
@@ -2074,8 +2439,10 @@ fn repeat_f6_preserves_an_instruction_starting_inside_the_relocation_hit() {
 
 #[test]
 fn a_ready_relocation_reference_cannot_publish_after_its_slot_is_edited() {
-    use crate::pe_directory_fixture::{dword, sample};
+    use crate::pe_directory_fixture::{dword, sample, word};
     let mut image = sample(0x14c);
+    word(&mut image, 0x40e, 0);
+    word(&mut image, 0x410, 0);
     dword(&mut image, 0x510, 0x4010a0);
     let mut editor = editor(image);
     let target = FileOffset::new(0x2a0);
@@ -2104,6 +2471,8 @@ fn pe_relocation_reference_excludes_ambiguous_and_incomplete_tables() {
     for trailing_size in [None, Some(7)] {
         let mut bytes = sample(0x14c);
         dword(&mut bytes, 0x510, 0x4010a0);
+        word(&mut bytes, 0x40e, 0);
+        word(&mut bytes, 0x410, 0);
         if let Some(size) = trailing_size {
             let directory = 0x98 + 96 + 5 * 8;
             dword(&mut bytes, directory + 4, 32);
@@ -2136,8 +2505,9 @@ fn pe_relocation_reference_excludes_ambiguous_and_incomplete_tables() {
 
 #[test]
 fn te_relocation_reference_reports_preferred_va_and_stripped_file_offset() {
-    use crate::te_fixtures::{ENTRY, RELOCATION_TARGET, RELOCATIONS, te32, te64};
-    for (image, width) in [(te32(), 4), (te64(), 8)] {
+    use crate::te_fixtures::{ENTRY, RELOCATION_TARGET, RELOCATIONS, put16, te32, te64};
+    for (mut image, width) in [(te32(), 4), (te64(), 8)] {
+        put16(&mut image, RELOCATIONS + 10, 0);
         let mut editor = editor(image);
         editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
         editor
@@ -2323,38 +2693,125 @@ fn thumb_reference_scan_preserves_it_state_across_work_chunks() {
 }
 
 #[test]
+fn thumb_reference_navigation_uses_the_it_state_proven_during_the_scan() {
+    let mut bytes = [0, 0xbf].repeat(32);
+    // At 0x40, ITT EQ predicates the B at 0x44, whose destination is 0x48.
+    // This block lies beyond the viewport's bounded lookbehind from byte zero.
+    bytes.extend([4, 0xbf, 0, 0xbf, 0, 0xe0, 0, 0xbf, 0, 0xbf]);
+    let source = FileOffset::new(0x44);
+    let target = FileOffset::new(0x48);
+    for (list, bytewise) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut editor = raw(bytes.clone(), DecodeMode::Thumb);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        if bytewise {
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        }
+        if list {
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: None,
+                })
+                .unwrap();
+            let mut progress = ReferenceListProgress::Scanning;
+            for _ in 0..bytes.len() {
+                progress = editor.step_reference_list(1).unwrap();
+                if progress != ReferenceListProgress::Scanning {
+                    break;
+                }
+            }
+            assert_eq!(progress, ReferenceListProgress::Complete);
+            let hits = editor.reference_list().unwrap().hits();
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].source.offset, source);
+            assert_eq!(hits[0].bytes(), &[0, 0xe0]);
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+        } else {
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                complete_reference_search(&mut editor, 1),
+                SearchProgress::Found(source),
+            );
+        }
+        assert_eq!(editor.cursor(), source);
+        let text = if bytewise { "b 0x48" } else { "beq 0x48" };
+        let rows = editor.code_viewport(FileOffset::new(0x42), 2).unwrap();
+        assert_eq!(rows[1].offset, source);
+        assert_eq!(rows[1].instruction.text, text);
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.thumb_it_unknown, bytewise);
+        assert_eq!(row.instruction.text, text);
+        if list {
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), target);
+            assert_eq!(
+                editor.reference_list().unwrap().hits()[0].source.offset,
+                source
+            );
+            editor
+                .document_mut()
+                .overwrite(FileOffset::new(0x40), &[0x1c])
+                .unwrap();
+            assert!(editor.reference_list().is_none());
+            editor.dispatch(Command::Goto(source)).unwrap();
+            assert!(editor.code_rows(1).unwrap()[0].thumb_it_unknown);
+            editor.dispatch(Command::Goto(target)).unwrap();
+            if bytewise {
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            }
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                complete_reference_search(&mut editor, 1),
+                SearchProgress::Found(source),
+            );
+            let edited = &editor.code_rows(1).unwrap()[0];
+            assert_eq!(edited.instruction.text, "bne 0x48");
+            assert!(!edited.thumb_it_unknown);
+        }
+    }
+}
+
+#[test]
 fn elf_reference_scan_loads_arm_mapping_symbols_from_hex() {
-    let mut bytes = arm_elf_with_mapping_symbols(2);
-    // ADR r0 to 0x10024, a Thumb B to the same address, and a branch-shaped
-    // A32 word inside the data span. The last address is common to both ISAs.
-    bytes[0x100..0x104].copy_from_slice(&0xe28f_001cu32.to_le_bytes());
-    bytes[0x110..0x112].copy_from_slice(&0xe008u16.to_le_bytes());
-    bytes[0x120..0x124].copy_from_slice(&0xeaff_ffffu32.to_le_bytes());
-    let mut editor = editor(bytes);
-    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
-    editor
-        .dispatch(Command::Goto(FileOffset::new(0x124)))
-        .unwrap();
-    editor.dispatch(Command::FindReferences).unwrap();
-    assert_eq!(
-        complete_reference_search(&mut editor, 1),
-        SearchProgress::Found(FileOffset::new(0x100))
-    );
-    assert_eq!(editor.mode(), ViewMode::Code);
-    editor.dispatch(Command::NextReference).unwrap();
-    assert_eq!(
-        complete_reference_search(&mut editor, 1),
-        SearchProgress::Found(FileOffset::new(0x110))
-    );
-    assert_eq!(
-        editor.code_rows(1).unwrap()[0].mode,
-        Some(DecodeMode::Thumb)
-    );
-    editor.dispatch(Command::NextReference).unwrap();
-    assert_eq!(
-        complete_reference_search(&mut editor, 1),
-        SearchProgress::NotFound
-    );
+    for (target, adr, branch, inline_data, thumb_destination) in [
+        (0x118, 0xe28f_0010, 0xe002, 0xe24f_0010, true),
+        (0x124, 0xe28f_001c, 0xe008, 0xe24f_0004, false),
+    ] {
+        let mut bytes = arm_elf_with_mapping_symbols(2);
+        // An A32 ADR and a Thumb B encode the same address. Only the first
+        // target is Thumb code. A second apparent ADR lives in the data span.
+        put32(&mut bytes, 0x100, adr);
+        put16(&mut bytes, 0x110, branch);
+        put32(&mut bytes, 0x120, inline_data);
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(target)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::Found(FileOffset::new(0x100))
+        );
+        assert_eq!(editor.mode(), ViewMode::Code);
+        editor.dispatch(Command::NextReference).unwrap();
+        if thumb_destination {
+            assert_eq!(
+                complete_reference_search(&mut editor, 1),
+                SearchProgress::Found(FileOffset::new(0x110))
+            );
+            assert_eq!(
+                editor.code_rows(1).unwrap()[0].mode,
+                Some(DecodeMode::Thumb)
+            );
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::NotFound
+        );
+    }
 }
 
 #[test]

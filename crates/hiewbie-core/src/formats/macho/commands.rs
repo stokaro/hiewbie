@@ -36,6 +36,29 @@ impl SectionInventory {
         self.first_unknown_ordinal
             .is_none_or(|first_unknown| ordinal < first_unknown)
     }
+
+    fn retain_unambiguous_object_mappings(&mut self, regions: &mut Vec<Region>) -> bool {
+        let ranges = &mut self.uninspected_virtual_ranges;
+        if ranges.is_empty() {
+            return false;
+        }
+        ranges.sort_unstable_by_key(|range| range.start);
+        // Prefix maximum ends let each mapping check for an overlap in
+        // logarithmic time, including mutually overlapping invalid claims.
+        let mut max_end = 0;
+        for range in &mut *ranges {
+            max_end = max_end.max(range.end);
+            range.end = max_end;
+        }
+        let original_len = regions.len();
+        regions.retain(|region| {
+            let start = region.address.get();
+            let end = start + region.memory_size;
+            let after = ranges.partition_point(|range| range.start < end);
+            after == 0 || ranges[after - 1].end <= start
+        });
+        regions.len() != original_len
+    }
 }
 
 pub(super) struct Symtab {
@@ -90,8 +113,8 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         32
     };
     let header_size = if bitness == 64 { 32 } else { 28 };
-    let header = reader.read::<28>(0)?;
-    reader.range(0, header_size)?;
+    let mut header = [0; 32];
+    reader.read_into(0, &mut header[..header_size as usize])?;
     let cpu = u32_at(&header, 4, endian);
     if matches!(
         (machine(cpu), bitness),
@@ -124,12 +147,22 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         ("CommandCount", count as u32, 16),
         ("CommandBytes", commands_size as u32, 20),
         ("Flags", u32_at(&header, 24, endian), 24),
+        ("Magic", u32_at(&header, 0, endian), 0),
     ] {
         reader.field(
             &mut result,
             format!("MachO.{label}"),
             u64::from(value),
             offset,
+            4,
+        )?;
+    }
+    if bitness == 64 {
+        reader.field(
+            &mut result,
+            "MachO.Reserved",
+            u64::from(u32_at(&header, 28, endian)),
+            28,
             4,
         )?;
     }
@@ -144,6 +177,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut unix_entry = None;
     let mut unixthread_record: Option<usize> = None;
     let mut thread_targets = Vec::new();
+    let mut inline_commands = Vec::new();
     let mut at = header_size;
     for index in 0..count {
         if commands_end - at < 8 {
@@ -215,7 +249,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                     size,
                     index,
                     kind,
-                    file_type,
+                    (file_type == 1).then_some(commands_end),
                     &mut sections,
                 )?;
                 result.file_inventory.claim(Ok(segment.file));
@@ -412,7 +446,13 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 } else {
                     "Required-by-dyld command is not interpreted; raw inspection does not establish loadability".into()
                 };
-                super::file_payload::describe(reader, &mut result, &mut record, at, kind)?;
+                if let Some(inline) =
+                    super::inline_metadata::Command::new(kind, result.records.len(), index, at)
+                {
+                    inline_commands.push(inline);
+                } else {
+                    super::file_payload::describe(reader, &mut result, &mut record, at, kind)?;
+                }
             }
         }
         reader.record(&mut result, record)?;
@@ -424,17 +464,11 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             at,
         ));
     }
-    if file_type == 1 {
-        for section in &sections.entries {
-            if section.file.is_some_and(|file| {
-                file.len != 0 && file.offset.get() - reader.slice.offset.get() < commands_end
-            }) {
-                return Err(reader.invalid(
-                    "Mach-O object section overlaps its header or load commands",
-                    section.header.offset.get() - reader.slice.offset.get(),
-                ));
-            }
-        }
+    if file_type == 1 && sections.retain_unambiguous_object_mappings(&mut result.regions) {
+        reader.note(
+            &mut result,
+            "Mach-O object mappings overlapping an unavailable section are omitted; checked physical records remain available.",
+        )?;
     }
     if let Some((offset, index)) = main {
         match main_target(&result, &segments, offset) {
@@ -477,6 +511,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         }
     }
     relocations::parse(reader, &mut result, &sections, symbols.as_ref(), &dynamic)?;
+    super::inline_metadata::inspect(reader, &mut result, &inline_commands)?;
     Ok(result)
 }
 
@@ -524,7 +559,7 @@ fn segment<S: ByteSource>(
     size: u64,
     index: usize,
     kind: u32,
-    file_type: u32,
+    object_headers_end: Option<u64>,
     sections: &mut SectionInventory,
 ) -> Result<Segment, FormatError> {
     let wide = image.bitness == 64;
@@ -565,9 +600,6 @@ fn segment<S: ByteSource>(
         )
     };
     let section_table_matches = size == segment_size + u64::from(count) * section_size;
-    if !section_table_matches && file_type == 1 {
-        return Err(reader.invalid("Mach-O section count does not match command size", at));
-    }
     if section_table_matches
         && sections
             .entries
@@ -628,7 +660,8 @@ fn segment<S: ByteSource>(
         )?;
     }
     let backed = segment.backed_address();
-    if (file_type != 1 || count == 0) && backed > address {
+    let map_segment = object_headers_end.is_none() || (section_table_matches && count == 0);
+    if map_segment && backed > address {
         reader.region(
             image,
             Region {
@@ -643,7 +676,7 @@ fn segment<S: ByteSource>(
             },
         )?;
     }
-    if file_type != 1 || count == 0 {
+    if map_segment {
         reader.region(
             image,
             Region {
@@ -666,13 +699,20 @@ fn segment<S: ByteSource>(
         sections
             .first_unknown_ordinal
             .get_or_insert(sections.entries.len() + 1);
-        sections.uninspected_virtual_ranges.push(address..end);
+        if address < end {
+            sections.uninspected_virtual_ranges.push(address..end);
+        }
         image.file_inventory.incomplete = true;
         image.pointer_relocations_incomplete = true;
         let payload = if size == segment_size {
             reader.range(at + if wide { 64 } else { 48 }, 4)?
         } else {
             reader.range(at + segment_size, size - segment_size)?
+        };
+        let mapping = if object_headers_end.is_some() {
+            "section-based mappings unavailable for this command"
+        } else {
+            "verified segment mapping retained"
         };
         reader.record(
             image,
@@ -683,7 +723,7 @@ fn segment<S: ByteSource>(
                 target: None,
                 status: StructureStatus::Unsupported,
                 detail: format!(
-                    "Mach-O section count does not match command size (count={count}, size=0x{size:X}); section table remains raw; verified segment mapping retained"
+                    "Mach-O section count does not match command size (count={count}, size=0x{size:X}); section table remains raw; {mapping}"
                 ),
             },
         )?;
@@ -696,23 +736,31 @@ fn segment<S: ByteSource>(
         } else {
             format!("Section[{}]", sections.entries.len() + 1)
         };
-        let section = section(reader, image, &segment, cursor, file_type, label)?;
+        let section = section(reader, image, &segment, cursor, object_headers_end, label)?;
         // Relocatable objects retain section identity. Their compact on-disk
         // layout need not share the segment's file-to-VM displacement.
-        if file_type == 1 && (section.file.is_some() || section.zero_fill) {
-            reader.region(
-                image,
-                Region {
-                    name: section.name.clone(),
-                    file: section.file.unwrap_or(reader.range(0, 0)?),
-                    address: VirtualAddress::new(section.address),
-                    memory_size: section.size,
-                    readable: protection & 1 != 0,
-                    writable: protection & 2 != 0,
-                    executable: protection & 4 != 0,
-                    header: section.header,
-                },
-            )?;
+        if object_headers_end.is_some() {
+            if !section.geometry_verified {
+                let start = section.address.max(address);
+                let end = section.address.saturating_add(section.size).min(end);
+                if start < end {
+                    sections.uninspected_virtual_ranges.push(start..end);
+                }
+            } else if section.file.is_some() || section.zero_fill {
+                reader.region(
+                    image,
+                    Region {
+                        name: section.name.clone(),
+                        file: section.file.unwrap_or(reader.range(0, 0)?),
+                        address: VirtualAddress::new(section.address),
+                        memory_size: section.size,
+                        readable: protection & 1 != 0,
+                        writable: protection & 2 != 0,
+                        executable: protection & 4 != 0,
+                        header: section.header,
+                    },
+                )?;
+            }
         }
         sections.entries.push(section);
     }
@@ -724,7 +772,7 @@ fn section<S: ByteSource>(
     image: &mut Executable,
     segment: &Segment,
     at: u64,
-    file_type: u32,
+    object_headers_end: Option<u64>,
     label: String,
 ) -> Result<Section, FormatError> {
     let wide = image.bitness == 64;
@@ -791,9 +839,17 @@ fn section<S: ByteSource>(
                 offset_field,
             ));
         }
-        if file_type != 1 && segment.backed_address().checked_add(delta) != Some(address) {
+        if object_headers_end.is_none()
+            && segment.backed_address().checked_add(delta) != Some(address)
+        {
             return Err(reader.invalid(
                 "Mach-O section file and virtual mappings disagree",
+                offset_field,
+            ));
+        }
+        if object_headers_end.is_some_and(|end| offset < end) {
+            return Err(reader.invalid(
+                "Mach-O object section overlaps its header or load commands",
                 offset_field,
             ));
         }
@@ -801,10 +857,8 @@ fn section<S: ByteSource>(
     })();
     let (file, problem) = match geometry {
         Ok(file) => (file, None),
-        // A linked segment maps its own bytes. Keep the section's ordinal and
-        // raw descriptor without publishing its invalid virtual or file extent.
-        Err(error) if file_type != 1 => (None, Some(error)),
-        Err(error) => return Err(error),
+        // Keep the ordinal and the descriptor independently of section backing.
+        Err(error) => (None, Some(error)),
     };
     image.file_inventory.incomplete |= type_name.is_none() || problem.is_some();
     image.pointer_relocations_incomplete |= problem.is_some();

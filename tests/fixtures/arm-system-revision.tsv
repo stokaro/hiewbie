@@ -66,3 +66,29 @@ arm	442063e1	reserved size field	invalid	invalid	invalid
 arm	44f003e1	PC output register	invalid	invalid	invalid
 thumb	c3fab4f2	reserved size field	invalid	invalid	invalid
 thumb	c3fa8ff2	PC data register	invalid	invalid	invalid
+# UDF controls also assembled for ARMv6, Thumb ARMv6, and Thumb ARMv6T2. Arm DDI 0406C.d, A8.8.248.
+arm	F000F0E7	udf #0	udf 0x0	udf 0x0	udf 0x0
+arm	F423F1E7	udf #0x1234	udf 0x1234	udf 0x1234	udf 0x1234
+arm	FFFFFFE7	udf #0xffff	udf 0xffff	udf 0xffff	udf 0xffff
+arm	F423F117	non-AL boundary	unknown	unknown	unknown
+arm	E423F1E7	adjacent LDRB selector	ldrb r2, [r1, r4, ror 7]!	ldrb r2, [r1, r4, ror 7]!	ldrb r2, [r1, r4, ror 7]!
+thumb	00DE	udf #0	udf 0x0	udf 0x0	udf 0x0
+thumb	34DE	udf #0x34	udf 0x34	udf 0x34	udf 0x34
+thumb	FFDE	udf #0xff	udf 0xff	udf 0xff	udf 0xff
+thumb	34DF	svc #0x34	svc 0x34	svc 0x34	svc 0x34
+thumb	F0F700A0	udf.w #0	udf.w 0x0	unsupported	udf.w 0x0
+thumb	F1F734A2	udf.w #0x1234	udf.w 0x1234	unsupported	udf.w 0x1234
+thumb	FFF7FFAF	udf.w #0xffff	udf.w 0xffff	unsupported	udf.w 0xffff
+thumb	E1F73482	hvc #0x1234	hvc.w 0x1234	unsupported	unsupported
+# A32 multiple transfers and banked operands. LLVM MC armv6 and Arm DDI 0406C.d, B9.3.
+arm	1100B3E8	ldmia r3!, {r0, r4}	ldm r3!, {r0, r4}	ldm r3!, {r0, r4}	ldm r3!, {r0, r4}
+arm	110023E9	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}
+arm	0100D2E8	ldmia r2, {r0}^	ldm r2, {r0}^	ldm r2, {r0}^	ldm r2, {r0}^
+arm	0180F2E8	ldmia r2!, {r0, pc}^	ldm r2!, {r0, pc}^	ldm r2!, {r0, pc}^	ldm r2!, {r0, pc}^
+arm	0180FDE8	ldmia sp!, {r0, pc}^	ldm sp!, {r0, pc}^	ldm sp!, {r0, pc}^	ldm sp!, {r0, pc}^
+arm	0180FD18	ldmiane sp!, {r0, pc}^	ldmne sp!, {r0, pc}^	ldmne sp!, {r0, pc}^	ldmne sp!, {r0, pc}^
+arm	0140C2E8	stmia r2, {r0, lr}^	stm r2, {r0, lr}^	stm r2, {r0, lr}^	stm r2, {r0, lr}^
+arm	0000B3E8	LDM with empty register list	invalid	invalid	invalid
+arm	1100BFE8	LDM with PC base	invalid	invalid	invalid
+arm	0100F2E8	user LDM with writeback	invalid	invalid	invalid
+arm	0140E2E8	user STM with writeback	invalid	invalid	invalid

@@ -1,0 +1,1862 @@
+# LLVM MC 23.1.6, aarch64, +sve,+sme. Expected operands use LLVM disassembly spelling.
+# Family, stored little-endian bytes, source or encoding description, expected text or status.
+sve-data-movement	00422f04	index z0.b, #-16, #15	index z0.b, #-16, #15
+sve-data-movement	00442f04	index z0.b, w0, #15	index z0.b, w0, #15
+sve-data-movement	004a3f04	index z0.b, #-16, wzr	index z0.b, #-16, wzr
+sve-data-movement	004c3f04	index z0.b, w0, wzr	index z0.b, w0, wzr
+sve-data-movement	2d422e04	index z13.b, #-15, #14	index z13.b, #-15, #14
+sve-data-movement	2d442e04	index z13.b, w1, #14	index z13.b, w1, #14
+sve-data-movement	2d4a3e04	index z13.b, #-15, w30	index z13.b, #-15, w30
+sve-data-movement	2d4c3e04	index z13.b, w1, w30	index z13.b, w1, w30
+sve-data-movement	5a422d04	index z26.b, #-14, #13	index z26.b, #-14, #13
+sve-data-movement	5a442d04	index z26.b, w2, #13	index z26.b, w2, #13
+sve-data-movement	5a4a3d04	index z26.b, #-14, w29	index z26.b, #-14, w29
+sve-data-movement	5a4c3d04	index z26.b, w2, w29	index z26.b, w2, w29
+sve-data-movement	67422c04	index z7.b, #-13, #12	index z7.b, #-13, #12
+sve-data-movement	67442c04	index z7.b, w3, #12	index z7.b, w3, #12
+sve-data-movement	674a3c04	index z7.b, #-13, w28	index z7.b, #-13, w28
+sve-data-movement	674c3c04	index z7.b, w3, w28	index z7.b, w3, w28
+sve-data-movement	94422b04	index z20.b, #-12, #11	index z20.b, #-12, #11
+sve-data-movement	94442b04	index z20.b, w4, #11	index z20.b, w4, #11
+sve-data-movement	944a3b04	index z20.b, #-12, w27	index z20.b, #-12, w27
+sve-data-movement	944c3b04	index z20.b, w4, w27	index z20.b, w4, w27
+sve-data-movement	a1422a04	index z1.b, #-11, #10	index z1.b, #-11, #10
+sve-data-movement	a1442a04	index z1.b, w5, #10	index z1.b, w5, #10
+sve-data-movement	a14a3a04	index z1.b, #-11, w26	index z1.b, #-11, w26
+sve-data-movement	a14c3a04	index z1.b, w5, w26	index z1.b, w5, w26
+sve-data-movement	ce422904	index z14.b, #-10, #9	index z14.b, #-10, #9
+sve-data-movement	ce442904	index z14.b, w6, #9	index z14.b, w6, #9
+sve-data-movement	ce4a3904	index z14.b, #-10, w25	index z14.b, #-10, w25
+sve-data-movement	ce4c3904	index z14.b, w6, w25	index z14.b, w6, w25
+sve-data-movement	fb422804	index z27.b, #-9, #8	index z27.b, #-9, #8
+sve-data-movement	fb442804	index z27.b, w7, #8	index z27.b, w7, #8
+sve-data-movement	fb4a3804	index z27.b, #-9, w24	index z27.b, #-9, w24
+sve-data-movement	fb4c3804	index z27.b, w7, w24	index z27.b, w7, w24
+sve-data-movement	08432704	index z8.b, #-8, #7	index z8.b, #-8, #7
+sve-data-movement	08452704	index z8.b, w8, #7	index z8.b, w8, #7
+sve-data-movement	084b3704	index z8.b, #-8, w23	index z8.b, #-8, w23
+sve-data-movement	084d3704	index z8.b, w8, w23	index z8.b, w8, w23
+sve-data-movement	35432604	index z21.b, #-7, #6	index z21.b, #-7, #6
+sve-data-movement	35452604	index z21.b, w9, #6	index z21.b, w9, #6
+sve-data-movement	354b3604	index z21.b, #-7, w22	index z21.b, #-7, w22
+sve-data-movement	354d3604	index z21.b, w9, w22	index z21.b, w9, w22
+sve-data-movement	42432504	index z2.b, #-6, #5	index z2.b, #-6, #5
+sve-data-movement	42452504	index z2.b, w10, #5	index z2.b, w10, #5
+sve-data-movement	424b3504	index z2.b, #-6, w21	index z2.b, #-6, w21
+sve-data-movement	424d3504	index z2.b, w10, w21	index z2.b, w10, w21
+sve-data-movement	6f432404	index z15.b, #-5, #4	index z15.b, #-5, #4
+sve-data-movement	6f452404	index z15.b, w11, #4	index z15.b, w11, #4
+sve-data-movement	6f4b3404	index z15.b, #-5, w20	index z15.b, #-5, w20
+sve-data-movement	6f4d3404	index z15.b, w11, w20	index z15.b, w11, w20
+sve-data-movement	9c432304	index z28.b, #-4, #3	index z28.b, #-4, #3
+sve-data-movement	9c452304	index z28.b, w12, #3	index z28.b, w12, #3
+sve-data-movement	9c4b3304	index z28.b, #-4, w19	index z28.b, #-4, w19
+sve-data-movement	9c4d3304	index z28.b, w12, w19	index z28.b, w12, w19
+sve-data-movement	a9432204	index z9.b, #-3, #2	index z9.b, #-3, #2
+sve-data-movement	a9452204	index z9.b, w13, #2	index z9.b, w13, #2
+sve-data-movement	a94b3204	index z9.b, #-3, w18	index z9.b, #-3, w18
+sve-data-movement	a94d3204	index z9.b, w13, w18	index z9.b, w13, w18
+sve-data-movement	d6432104	index z22.b, #-2, #1	index z22.b, #-2, #1
+sve-data-movement	d6452104	index z22.b, w14, #1	index z22.b, w14, #1
+sve-data-movement	d64b3104	index z22.b, #-2, w17	index z22.b, #-2, w17
+sve-data-movement	d64d3104	index z22.b, w14, w17	index z22.b, w14, w17
+sve-data-movement	e3432004	index z3.b, #-1, #0	index z3.b, #-1, #0
+sve-data-movement	e3452004	index z3.b, w15, #0	index z3.b, w15, #0
+sve-data-movement	e34b3004	index z3.b, #-1, w16	index z3.b, #-1, w16
+sve-data-movement	e34d3004	index z3.b, w15, w16	index z3.b, w15, w16
+sve-data-movement	10403f04	index z16.b, #0, #-1	index z16.b, #0, #-1
+sve-data-movement	10463f04	index z16.b, w16, #-1	index z16.b, w16, #-1
+sve-data-movement	10482f04	index z16.b, #0, w15	index z16.b, #0, w15
+sve-data-movement	104e2f04	index z16.b, w16, w15	index z16.b, w16, w15
+sve-data-movement	3d403e04	index z29.b, #1, #-2	index z29.b, #1, #-2
+sve-data-movement	3d463e04	index z29.b, w17, #-2	index z29.b, w17, #-2
+sve-data-movement	3d482e04	index z29.b, #1, w14	index z29.b, #1, w14
+sve-data-movement	3d4e2e04	index z29.b, w17, w14	index z29.b, w17, w14
+sve-data-movement	4a403d04	index z10.b, #2, #-3	index z10.b, #2, #-3
+sve-data-movement	4a463d04	index z10.b, w18, #-3	index z10.b, w18, #-3
+sve-data-movement	4a482d04	index z10.b, #2, w13	index z10.b, #2, w13
+sve-data-movement	4a4e2d04	index z10.b, w18, w13	index z10.b, w18, w13
+sve-data-movement	77403c04	index z23.b, #3, #-4	index z23.b, #3, #-4
+sve-data-movement	77463c04	index z23.b, w19, #-4	index z23.b, w19, #-4
+sve-data-movement	77482c04	index z23.b, #3, w12	index z23.b, #3, w12
+sve-data-movement	774e2c04	index z23.b, w19, w12	index z23.b, w19, w12
+sve-data-movement	84403b04	index z4.b, #4, #-5	index z4.b, #4, #-5
+sve-data-movement	84463b04	index z4.b, w20, #-5	index z4.b, w20, #-5
+sve-data-movement	84482b04	index z4.b, #4, w11	index z4.b, #4, w11
+sve-data-movement	844e2b04	index z4.b, w20, w11	index z4.b, w20, w11
+sve-data-movement	b1403a04	index z17.b, #5, #-6	index z17.b, #5, #-6
+sve-data-movement	b1463a04	index z17.b, w21, #-6	index z17.b, w21, #-6
+sve-data-movement	b1482a04	index z17.b, #5, w10	index z17.b, #5, w10
+sve-data-movement	b14e2a04	index z17.b, w21, w10	index z17.b, w21, w10
+sve-data-movement	de403904	index z30.b, #6, #-7	index z30.b, #6, #-7
+sve-data-movement	de463904	index z30.b, w22, #-7	index z30.b, w22, #-7
+sve-data-movement	de482904	index z30.b, #6, w9	index z30.b, #6, w9
+sve-data-movement	de4e2904	index z30.b, w22, w9	index z30.b, w22, w9
+sve-data-movement	eb403804	index z11.b, #7, #-8	index z11.b, #7, #-8
+sve-data-movement	eb463804	index z11.b, w23, #-8	index z11.b, w23, #-8
+sve-data-movement	eb482804	index z11.b, #7, w8	index z11.b, #7, w8
+sve-data-movement	eb4e2804	index z11.b, w23, w8	index z11.b, w23, w8
+sve-data-movement	18413704	index z24.b, #8, #-9	index z24.b, #8, #-9
+sve-data-movement	18473704	index z24.b, w24, #-9	index z24.b, w24, #-9
+sve-data-movement	18492704	index z24.b, #8, w7	index z24.b, #8, w7
+sve-data-movement	184f2704	index z24.b, w24, w7	index z24.b, w24, w7
+sve-data-movement	25413604	index z5.b, #9, #-10	index z5.b, #9, #-10
+sve-data-movement	25473604	index z5.b, w25, #-10	index z5.b, w25, #-10
+sve-data-movement	25492604	index z5.b, #9, w6	index z5.b, #9, w6
+sve-data-movement	254f2604	index z5.b, w25, w6	index z5.b, w25, w6
+sve-data-movement	52413504	index z18.b, #10, #-11	index z18.b, #10, #-11
+sve-data-movement	52473504	index z18.b, w26, #-11	index z18.b, w26, #-11
+sve-data-movement	52492504	index z18.b, #10, w5	index z18.b, #10, w5
+sve-data-movement	524f2504	index z18.b, w26, w5	index z18.b, w26, w5
+sve-data-movement	7f413404	index z31.b, #11, #-12	index z31.b, #11, #-12
+sve-data-movement	7f473404	index z31.b, w27, #-12	index z31.b, w27, #-12
+sve-data-movement	7f492404	index z31.b, #11, w4	index z31.b, #11, w4
+sve-data-movement	7f4f2404	index z31.b, w27, w4	index z31.b, w27, w4
+sve-data-movement	8c413304	index z12.b, #12, #-13	index z12.b, #12, #-13
+sve-data-movement	8c473304	index z12.b, w28, #-13	index z12.b, w28, #-13
+sve-data-movement	8c492304	index z12.b, #12, w3	index z12.b, #12, w3
+sve-data-movement	8c4f2304	index z12.b, w28, w3	index z12.b, w28, w3
+sve-data-movement	b9413204	index z25.b, #13, #-14	index z25.b, #13, #-14
+sve-data-movement	b9473204	index z25.b, w29, #-14	index z25.b, w29, #-14
+sve-data-movement	b9492204	index z25.b, #13, w2	index z25.b, #13, w2
+sve-data-movement	b94f2204	index z25.b, w29, w2	index z25.b, w29, w2
+sve-data-movement	c6413104	index z6.b, #14, #-15	index z6.b, #14, #-15
+sve-data-movement	c6473104	index z6.b, w30, #-15	index z6.b, w30, #-15
+sve-data-movement	c6492104	index z6.b, #14, w1	index z6.b, #14, w1
+sve-data-movement	c64f2104	index z6.b, w30, w1	index z6.b, w30, w1
+sve-data-movement	f3413004	index z19.b, #15, #-16	index z19.b, #15, #-16
+sve-data-movement	f3473004	index z19.b, wzr, #-16	index z19.b, wzr, #-16
+sve-data-movement	f3492004	index z19.b, #15, w0	index z19.b, #15, w0
+sve-data-movement	f34f2004	index z19.b, wzr, w0	index z19.b, wzr, w0
+sve-data-movement	1f382005	dup z31.b, w0	mov z31.b, w0
+sve-data-movement	1f382405	insr z31.b, w0	insr z31.b, w0
+sve-data-movement	1f383405	insr z31.b, b0	insr z31.b, b0
+sve-data-movement	1fa02805	cpy z31.b, p0/m, w0	mov z31.b, p0/m, w0
+sve-data-movement	1f802005	cpy z31.b, p0/m, b0	mov z31.b, p0/m, b0
+sve-data-movement	1fa02005	lasta wzr, p0, z0.b	lasta wzr, p0, z0.b
+sve-data-movement	1f802205	lasta b31, p0, z0.b	lasta b31, p0, z0.b
+sve-data-movement	1fa03005	clasta wzr, p0, wzr, z0.b	clasta wzr, p0, wzr, z0.b
+sve-data-movement	1f802a05	clasta b31, p0, b31, z0.b	clasta b31, p0, b31, z0.b
+sve-data-movement	1f802805	clasta z31.b, p0, z31.b, z0.b	clasta z31.b, p0, z31.b, z0.b
+sve-data-movement	1fa02105	lastb wzr, p0, z0.b	lastb wzr, p0, z0.b
+sve-data-movement	1f802305	lastb b31, p0, z0.b	lastb b31, p0, z0.b
+sve-data-movement	1fa03105	clastb wzr, p0, wzr, z0.b	clastb wzr, p0, wzr, z0.b
+sve-data-movement	1f802b05	clastb b31, p0, b31, z0.b	clastb b31, p0, b31, z0.b
+sve-data-movement	1f802905	clastb z31.b, p0, z31.b, z0.b	clastb z31.b, p0, z31.b, z0.b
+sve-data-movement	1fac2805	cpy z31.b, p3/m, w0	mov z31.b, p3/m, w0
+sve-data-movement	1f8c2005	cpy z31.b, p3/m, b0	mov z31.b, p3/m, b0
+sve-data-movement	1fac2005	lasta wzr, p3, z0.b	lasta wzr, p3, z0.b
+sve-data-movement	1f8c2205	lasta b31, p3, z0.b	lasta b31, p3, z0.b
+sve-data-movement	1fac3005	clasta wzr, p3, wzr, z0.b	clasta wzr, p3, wzr, z0.b
+sve-data-movement	1f8c2a05	clasta b31, p3, b31, z0.b	clasta b31, p3, b31, z0.b
+sve-data-movement	1f8c2805	clasta z31.b, p3, z31.b, z0.b	clasta z31.b, p3, z31.b, z0.b
+sve-data-movement	1fac2105	lastb wzr, p3, z0.b	lastb wzr, p3, z0.b
+sve-data-movement	1f8c2305	lastb b31, p3, z0.b	lastb b31, p3, z0.b
+sve-data-movement	1fac3105	clastb wzr, p3, wzr, z0.b	clastb wzr, p3, wzr, z0.b
+sve-data-movement	1f8c2b05	clastb b31, p3, b31, z0.b	clastb b31, p3, b31, z0.b
+sve-data-movement	1f8c2905	clastb z31.b, p3, z31.b, z0.b	clastb z31.b, p3, z31.b, z0.b
+sve-data-movement	1fbc2805	cpy z31.b, p7/m, w0	mov z31.b, p7/m, w0
+sve-data-movement	1f9c2005	cpy z31.b, p7/m, b0	mov z31.b, p7/m, b0
+sve-data-movement	1fbc2005	lasta wzr, p7, z0.b	lasta wzr, p7, z0.b
+sve-data-movement	1f9c2205	lasta b31, p7, z0.b	lasta b31, p7, z0.b
+sve-data-movement	1fbc3005	clasta wzr, p7, wzr, z0.b	clasta wzr, p7, wzr, z0.b
+sve-data-movement	1f9c2a05	clasta b31, p7, b31, z0.b	clasta b31, p7, b31, z0.b
+sve-data-movement	1f9c2805	clasta z31.b, p7, z31.b, z0.b	clasta z31.b, p7, z31.b, z0.b
+sve-data-movement	1fbc2105	lastb wzr, p7, z0.b	lastb wzr, p7, z0.b
+sve-data-movement	1f9c2305	lastb b31, p7, z0.b	lastb b31, p7, z0.b
+sve-data-movement	1fbc3105	clastb wzr, p7, wzr, z0.b	clastb wzr, p7, wzr, z0.b
+sve-data-movement	1f9c2b05	clastb b31, p7, b31, z0.b	clastb b31, p7, b31, z0.b
+sve-data-movement	1f9c2905	clastb z31.b, p7, z31.b, z0.b	clastb z31.b, p7, z31.b, z0.b
+sve-data-movement	e03b2005	dup z0.b, wsp	mov z0.b, wsp
+sve-data-movement	e03b2405	insr z0.b, wzr	insr z0.b, wzr
+sve-data-movement	e03b3405	insr z0.b, b31	insr z0.b, b31
+sve-data-movement	e0a32805	cpy z0.b, p0/m, wsp	mov z0.b, p0/m, wsp
+sve-data-movement	e0832005	cpy z0.b, p0/m, b31	mov z0.b, p0/m, b31
+sve-data-movement	e0a32005	lasta w0, p0, z31.b	lasta w0, p0, z31.b
+sve-data-movement	e0832205	lasta b0, p0, z31.b	lasta b0, p0, z31.b
+sve-data-movement	e0a33005	clasta w0, p0, w0, z31.b	clasta w0, p0, w0, z31.b
+sve-data-movement	e0832a05	clasta b0, p0, b0, z31.b	clasta b0, p0, b0, z31.b
+sve-data-movement	e0832805	clasta z0.b, p0, z0.b, z31.b	clasta z0.b, p0, z0.b, z31.b
+sve-data-movement	e0a32105	lastb w0, p0, z31.b	lastb w0, p0, z31.b
+sve-data-movement	e0832305	lastb b0, p0, z31.b	lastb b0, p0, z31.b
+sve-data-movement	e0a33105	clastb w0, p0, w0, z31.b	clastb w0, p0, w0, z31.b
+sve-data-movement	e0832b05	clastb b0, p0, b0, z31.b	clastb b0, p0, b0, z31.b
+sve-data-movement	e0832905	clastb z0.b, p0, z0.b, z31.b	clastb z0.b, p0, z0.b, z31.b
+sve-data-movement	e0af2805	cpy z0.b, p3/m, wsp	mov z0.b, p3/m, wsp
+sve-data-movement	e08f2005	cpy z0.b, p3/m, b31	mov z0.b, p3/m, b31
+sve-data-movement	e0af2005	lasta w0, p3, z31.b	lasta w0, p3, z31.b
+sve-data-movement	e08f2205	lasta b0, p3, z31.b	lasta b0, p3, z31.b
+sve-data-movement	e0af3005	clasta w0, p3, w0, z31.b	clasta w0, p3, w0, z31.b
+sve-data-movement	e08f2a05	clasta b0, p3, b0, z31.b	clasta b0, p3, b0, z31.b
+sve-data-movement	e08f2805	clasta z0.b, p3, z0.b, z31.b	clasta z0.b, p3, z0.b, z31.b
+sve-data-movement	e0af2105	lastb w0, p3, z31.b	lastb w0, p3, z31.b
+sve-data-movement	e08f2305	lastb b0, p3, z31.b	lastb b0, p3, z31.b
+sve-data-movement	e0af3105	clastb w0, p3, w0, z31.b	clastb w0, p3, w0, z31.b
+sve-data-movement	e08f2b05	clastb b0, p3, b0, z31.b	clastb b0, p3, b0, z31.b
+sve-data-movement	e08f2905	clastb z0.b, p3, z0.b, z31.b	clastb z0.b, p3, z0.b, z31.b
+sve-data-movement	e0bf2805	cpy z0.b, p7/m, wsp	mov z0.b, p7/m, wsp
+sve-data-movement	e09f2005	cpy z0.b, p7/m, b31	mov z0.b, p7/m, b31
+sve-data-movement	e0bf2005	lasta w0, p7, z31.b	lasta w0, p7, z31.b
+sve-data-movement	e09f2205	lasta b0, p7, z31.b	lasta b0, p7, z31.b
+sve-data-movement	e0bf3005	clasta w0, p7, w0, z31.b	clasta w0, p7, w0, z31.b
+sve-data-movement	e09f2a05	clasta b0, p7, b0, z31.b	clasta b0, p7, b0, z31.b
+sve-data-movement	e09f2805	clasta z0.b, p7, z0.b, z31.b	clasta z0.b, p7, z0.b, z31.b
+sve-data-movement	e0bf2105	lastb w0, p7, z31.b	lastb w0, p7, z31.b
+sve-data-movement	e09f2305	lastb b0, p7, z31.b	lastb b0, p7, z31.b
+sve-data-movement	e0bf3105	clastb w0, p7, w0, z31.b	clastb w0, p7, w0, z31.b
+sve-data-movement	e09f2b05	clastb b0, p7, b0, z31.b	clastb b0, p7, b0, z31.b
+sve-data-movement	e09f2905	clastb z0.b, p7, z0.b, z31.b	clastb z0.b, p7, z0.b, z31.b
+sve-data-movement	6d3a2005	dup z13.b, w19	mov z13.b, w19
+sve-data-movement	6d3a2405	insr z13.b, w19	insr z13.b, w19
+sve-data-movement	6d3a3405	insr z13.b, b19	insr z13.b, b19
+sve-data-movement	6da22805	cpy z13.b, p0/m, w19	mov z13.b, p0/m, w19
+sve-data-movement	6d822005	cpy z13.b, p0/m, b19	mov z13.b, p0/m, b19
+sve-data-movement	6da22005	lasta w13, p0, z19.b	lasta w13, p0, z19.b
+sve-data-movement	6d822205	lasta b13, p0, z19.b	lasta b13, p0, z19.b
+sve-data-movement	6da23005	clasta w13, p0, w13, z19.b	clasta w13, p0, w13, z19.b
+sve-data-movement	6d822a05	clasta b13, p0, b13, z19.b	clasta b13, p0, b13, z19.b
+sve-data-movement	6d822805	clasta z13.b, p0, z13.b, z19.b	clasta z13.b, p0, z13.b, z19.b
+sve-data-movement	6da22105	lastb w13, p0, z19.b	lastb w13, p0, z19.b
+sve-data-movement	6d822305	lastb b13, p0, z19.b	lastb b13, p0, z19.b
+sve-data-movement	6da23105	clastb w13, p0, w13, z19.b	clastb w13, p0, w13, z19.b
+sve-data-movement	6d822b05	clastb b13, p0, b13, z19.b	clastb b13, p0, b13, z19.b
+sve-data-movement	6d822905	clastb z13.b, p0, z13.b, z19.b	clastb z13.b, p0, z13.b, z19.b
+sve-data-movement	6dae2805	cpy z13.b, p3/m, w19	mov z13.b, p3/m, w19
+sve-data-movement	6d8e2005	cpy z13.b, p3/m, b19	mov z13.b, p3/m, b19
+sve-data-movement	6dae2005	lasta w13, p3, z19.b	lasta w13, p3, z19.b
+sve-data-movement	6d8e2205	lasta b13, p3, z19.b	lasta b13, p3, z19.b
+sve-data-movement	6dae3005	clasta w13, p3, w13, z19.b	clasta w13, p3, w13, z19.b
+sve-data-movement	6d8e2a05	clasta b13, p3, b13, z19.b	clasta b13, p3, b13, z19.b
+sve-data-movement	6d8e2805	clasta z13.b, p3, z13.b, z19.b	clasta z13.b, p3, z13.b, z19.b
+sve-data-movement	6dae2105	lastb w13, p3, z19.b	lastb w13, p3, z19.b
+sve-data-movement	6d8e2305	lastb b13, p3, z19.b	lastb b13, p3, z19.b
+sve-data-movement	6dae3105	clastb w13, p3, w13, z19.b	clastb w13, p3, w13, z19.b
+sve-data-movement	6d8e2b05	clastb b13, p3, b13, z19.b	clastb b13, p3, b13, z19.b
+sve-data-movement	6d8e2905	clastb z13.b, p3, z13.b, z19.b	clastb z13.b, p3, z13.b, z19.b
+sve-data-movement	6dbe2805	cpy z13.b, p7/m, w19	mov z13.b, p7/m, w19
+sve-data-movement	6d9e2005	cpy z13.b, p7/m, b19	mov z13.b, p7/m, b19
+sve-data-movement	6dbe2005	lasta w13, p7, z19.b	lasta w13, p7, z19.b
+sve-data-movement	6d9e2205	lasta b13, p7, z19.b	lasta b13, p7, z19.b
+sve-data-movement	6dbe3005	clasta w13, p7, w13, z19.b	clasta w13, p7, w13, z19.b
+sve-data-movement	6d9e2a05	clasta b13, p7, b13, z19.b	clasta b13, p7, b13, z19.b
+sve-data-movement	6d9e2805	clasta z13.b, p7, z13.b, z19.b	clasta z13.b, p7, z13.b, z19.b
+sve-data-movement	6dbe2105	lastb w13, p7, z19.b	lastb w13, p7, z19.b
+sve-data-movement	6d9e2305	lastb b13, p7, z19.b	lastb b13, p7, z19.b
+sve-data-movement	6dbe3105	clastb w13, p7, w13, z19.b	clastb w13, p7, w13, z19.b
+sve-data-movement	6d9e2b05	clastb b13, p7, b13, z19.b	clastb b13, p7, b13, z19.b
+sve-data-movement	6d9e2905	clastb z13.b, p7, z13.b, z19.b	clastb z13.b, p7, z13.b, z19.b
+sve-data-movement	00d03825	dup z0.b, #-128	mov z0.b, #-128
+sve-data-movement	00101005	cpy z0.b, p0/z, #-128	mov z0.b, p0/z, #-128
+sve-data-movement	00101705	cpy z0.b, p7/z, #-128	mov z0.b, p7/z, #-128
+sve-data-movement	00101805	cpy z0.b, p8/z, #-128	mov z0.b, p8/z, #-128
+sve-data-movement	00101f05	cpy z0.b, p15/z, #-128	mov z0.b, p15/z, #-128
+sve-data-movement	00501005	cpy z0.b, p0/m, #-128	mov z0.b, p0/m, #-128
+sve-data-movement	00501705	cpy z0.b, p7/m, #-128	mov z0.b, p7/m, #-128
+sve-data-movement	00501805	cpy z0.b, p8/m, #-128	mov z0.b, p8/m, #-128
+sve-data-movement	00501f05	cpy z0.b, p15/m, #-128	mov z0.b, p15/m, #-128
+sve-data-movement	23d03825	dup z3.b, #-127	mov z3.b, #-127
+sve-data-movement	23101005	cpy z3.b, p0/z, #-127	mov z3.b, p0/z, #-127
+sve-data-movement	23101705	cpy z3.b, p7/z, #-127	mov z3.b, p7/z, #-127
+sve-data-movement	23101805	cpy z3.b, p8/z, #-127	mov z3.b, p8/z, #-127
+sve-data-movement	23101f05	cpy z3.b, p15/z, #-127	mov z3.b, p15/z, #-127
+sve-data-movement	23501005	cpy z3.b, p0/m, #-127	mov z3.b, p0/m, #-127
+sve-data-movement	23501705	cpy z3.b, p7/m, #-127	mov z3.b, p7/m, #-127
+sve-data-movement	23501805	cpy z3.b, p8/m, #-127	mov z3.b, p8/m, #-127
+sve-data-movement	23501f05	cpy z3.b, p15/m, #-127	mov z3.b, p15/m, #-127
+sve-data-movement	fddf3825	dup z29.b, #-1	mov z29.b, #-1
+sve-data-movement	fd1f1005	cpy z29.b, p0/z, #-1	mov z29.b, p0/z, #-1
+sve-data-movement	fd1f1705	cpy z29.b, p7/z, #-1	mov z29.b, p7/z, #-1
+sve-data-movement	fd1f1805	cpy z29.b, p8/z, #-1	mov z29.b, p8/z, #-1
+sve-data-movement	fd1f1f05	cpy z29.b, p15/z, #-1	mov z29.b, p15/z, #-1
+sve-data-movement	fd5f1005	cpy z29.b, p0/m, #-1	mov z29.b, p0/m, #-1
+sve-data-movement	fd5f1705	cpy z29.b, p7/m, #-1	mov z29.b, p7/m, #-1
+sve-data-movement	fd5f1805	cpy z29.b, p8/m, #-1	mov z29.b, p8/m, #-1
+sve-data-movement	fd5f1f05	cpy z29.b, p15/m, #-1	mov z29.b, p15/m, #-1
+sve-data-movement	00c03825	dup z0.b, #0	mov z0.b, #0
+sve-data-movement	00001005	cpy z0.b, p0/z, #0	mov z0.b, p0/z, #0
+sve-data-movement	00001705	cpy z0.b, p7/z, #0	mov z0.b, p7/z, #0
+sve-data-movement	00001805	cpy z0.b, p8/z, #0	mov z0.b, p8/z, #0
+sve-data-movement	00001f05	cpy z0.b, p15/z, #0	mov z0.b, p15/z, #0
+sve-data-movement	00401005	cpy z0.b, p0/m, #0	mov z0.b, p0/m, #0
+sve-data-movement	00401705	cpy z0.b, p7/m, #0	mov z0.b, p7/m, #0
+sve-data-movement	00401805	cpy z0.b, p8/m, #0	mov z0.b, p8/m, #0
+sve-data-movement	00401f05	cpy z0.b, p15/m, #0	mov z0.b, p15/m, #0
+sve-data-movement	23c03825	dup z3.b, #1	mov z3.b, #1
+sve-data-movement	23001005	cpy z3.b, p0/z, #1	mov z3.b, p0/z, #1
+sve-data-movement	23001705	cpy z3.b, p7/z, #1	mov z3.b, p7/z, #1
+sve-data-movement	23001805	cpy z3.b, p8/z, #1	mov z3.b, p8/z, #1
+sve-data-movement	23001f05	cpy z3.b, p15/z, #1	mov z3.b, p15/z, #1
+sve-data-movement	23401005	cpy z3.b, p0/m, #1	mov z3.b, p0/m, #1
+sve-data-movement	23401705	cpy z3.b, p7/m, #1	mov z3.b, p7/m, #1
+sve-data-movement	23401805	cpy z3.b, p8/m, #1	mov z3.b, p8/m, #1
+sve-data-movement	23401f05	cpy z3.b, p15/m, #1	mov z3.b, p15/m, #1
+sve-data-movement	f5c03825	dup z21.b, #7	mov z21.b, #7
+sve-data-movement	f5001005	cpy z21.b, p0/z, #7	mov z21.b, p0/z, #7
+sve-data-movement	f5001705	cpy z21.b, p7/z, #7	mov z21.b, p7/z, #7
+sve-data-movement	f5001805	cpy z21.b, p8/z, #7	mov z21.b, p8/z, #7
+sve-data-movement	f5001f05	cpy z21.b, p15/z, #7	mov z21.b, p15/z, #7
+sve-data-movement	f5401005	cpy z21.b, p0/m, #7	mov z21.b, p0/m, #7
+sve-data-movement	f5401705	cpy z21.b, p7/m, #7	mov z21.b, p7/m, #7
+sve-data-movement	f5401805	cpy z21.b, p8/m, #7	mov z21.b, p8/m, #7
+sve-data-movement	f5401f05	cpy z21.b, p15/m, #7	mov z21.b, p15/m, #7
+sve-data-movement	dacf3825	dup z26.b, #126	mov z26.b, #126
+sve-data-movement	da0f1005	cpy z26.b, p0/z, #126	mov z26.b, p0/z, #126
+sve-data-movement	da0f1705	cpy z26.b, p7/z, #126	mov z26.b, p7/z, #126
+sve-data-movement	da0f1805	cpy z26.b, p8/z, #126	mov z26.b, p8/z, #126
+sve-data-movement	da0f1f05	cpy z26.b, p15/z, #126	mov z26.b, p15/z, #126
+sve-data-movement	da4f1005	cpy z26.b, p0/m, #126	mov z26.b, p0/m, #126
+sve-data-movement	da4f1705	cpy z26.b, p7/m, #126	mov z26.b, p7/m, #126
+sve-data-movement	da4f1805	cpy z26.b, p8/m, #126	mov z26.b, p8/m, #126
+sve-data-movement	da4f1f05	cpy z26.b, p15/m, #126	mov z26.b, p15/m, #126
+sve-data-movement	fdcf3825	dup z29.b, #127	mov z29.b, #127
+sve-data-movement	fd0f1005	cpy z29.b, p0/z, #127	mov z29.b, p0/z, #127
+sve-data-movement	fd0f1705	cpy z29.b, p7/z, #127	mov z29.b, p7/z, #127
+sve-data-movement	fd0f1805	cpy z29.b, p8/z, #127	mov z29.b, p8/z, #127
+sve-data-movement	fd0f1f05	cpy z29.b, p15/z, #127	mov z29.b, p15/z, #127
+sve-data-movement	fd4f1005	cpy z29.b, p0/m, #127	mov z29.b, p0/m, #127
+sve-data-movement	fd4f1705	cpy z29.b, p7/m, #127	mov z29.b, p7/m, #127
+sve-data-movement	fd4f1805	cpy z29.b, p8/m, #127	mov z29.b, p8/m, #127
+sve-data-movement	fd4f1f05	cpy z29.b, p15/m, #127	mov z29.b, p15/m, #127
+sve-data-movement	03426f04	index z3.h, #-16, #15	index z3.h, #-16, #15
+sve-data-movement	03446f04	index z3.h, w0, #15	index z3.h, w0, #15
+sve-data-movement	034a7f04	index z3.h, #-16, wzr	index z3.h, #-16, wzr
+sve-data-movement	034c7f04	index z3.h, w0, wzr	index z3.h, w0, wzr
+sve-data-movement	30426e04	index z16.h, #-15, #14	index z16.h, #-15, #14
+sve-data-movement	30446e04	index z16.h, w1, #14	index z16.h, w1, #14
+sve-data-movement	304a7e04	index z16.h, #-15, w30	index z16.h, #-15, w30
+sve-data-movement	304c7e04	index z16.h, w1, w30	index z16.h, w1, w30
+sve-data-movement	5d426d04	index z29.h, #-14, #13	index z29.h, #-14, #13
+sve-data-movement	5d446d04	index z29.h, w2, #13	index z29.h, w2, #13
+sve-data-movement	5d4a7d04	index z29.h, #-14, w29	index z29.h, #-14, w29
+sve-data-movement	5d4c7d04	index z29.h, w2, w29	index z29.h, w2, w29
+sve-data-movement	6a426c04	index z10.h, #-13, #12	index z10.h, #-13, #12
+sve-data-movement	6a446c04	index z10.h, w3, #12	index z10.h, w3, #12
+sve-data-movement	6a4a7c04	index z10.h, #-13, w28	index z10.h, #-13, w28
+sve-data-movement	6a4c7c04	index z10.h, w3, w28	index z10.h, w3, w28
+sve-data-movement	97426b04	index z23.h, #-12, #11	index z23.h, #-12, #11
+sve-data-movement	97446b04	index z23.h, w4, #11	index z23.h, w4, #11
+sve-data-movement	974a7b04	index z23.h, #-12, w27	index z23.h, #-12, w27
+sve-data-movement	974c7b04	index z23.h, w4, w27	index z23.h, w4, w27
+sve-data-movement	a4426a04	index z4.h, #-11, #10	index z4.h, #-11, #10
+sve-data-movement	a4446a04	index z4.h, w5, #10	index z4.h, w5, #10
+sve-data-movement	a44a7a04	index z4.h, #-11, w26	index z4.h, #-11, w26
+sve-data-movement	a44c7a04	index z4.h, w5, w26	index z4.h, w5, w26
+sve-data-movement	d1426904	index z17.h, #-10, #9	index z17.h, #-10, #9
+sve-data-movement	d1446904	index z17.h, w6, #9	index z17.h, w6, #9
+sve-data-movement	d14a7904	index z17.h, #-10, w25	index z17.h, #-10, w25
+sve-data-movement	d14c7904	index z17.h, w6, w25	index z17.h, w6, w25
+sve-data-movement	fe426804	index z30.h, #-9, #8	index z30.h, #-9, #8
+sve-data-movement	fe446804	index z30.h, w7, #8	index z30.h, w7, #8
+sve-data-movement	fe4a7804	index z30.h, #-9, w24	index z30.h, #-9, w24
+sve-data-movement	fe4c7804	index z30.h, w7, w24	index z30.h, w7, w24
+sve-data-movement	0b436704	index z11.h, #-8, #7	index z11.h, #-8, #7
+sve-data-movement	0b456704	index z11.h, w8, #7	index z11.h, w8, #7
+sve-data-movement	0b4b7704	index z11.h, #-8, w23	index z11.h, #-8, w23
+sve-data-movement	0b4d7704	index z11.h, w8, w23	index z11.h, w8, w23
+sve-data-movement	38436604	index z24.h, #-7, #6	index z24.h, #-7, #6
+sve-data-movement	38456604	index z24.h, w9, #6	index z24.h, w9, #6
+sve-data-movement	384b7604	index z24.h, #-7, w22	index z24.h, #-7, w22
+sve-data-movement	384d7604	index z24.h, w9, w22	index z24.h, w9, w22
+sve-data-movement	45436504	index z5.h, #-6, #5	index z5.h, #-6, #5
+sve-data-movement	45456504	index z5.h, w10, #5	index z5.h, w10, #5
+sve-data-movement	454b7504	index z5.h, #-6, w21	index z5.h, #-6, w21
+sve-data-movement	454d7504	index z5.h, w10, w21	index z5.h, w10, w21
+sve-data-movement	72436404	index z18.h, #-5, #4	index z18.h, #-5, #4
+sve-data-movement	72456404	index z18.h, w11, #4	index z18.h, w11, #4
+sve-data-movement	724b7404	index z18.h, #-5, w20	index z18.h, #-5, w20
+sve-data-movement	724d7404	index z18.h, w11, w20	index z18.h, w11, w20
+sve-data-movement	9f436304	index z31.h, #-4, #3	index z31.h, #-4, #3
+sve-data-movement	9f456304	index z31.h, w12, #3	index z31.h, w12, #3
+sve-data-movement	9f4b7304	index z31.h, #-4, w19	index z31.h, #-4, w19
+sve-data-movement	9f4d7304	index z31.h, w12, w19	index z31.h, w12, w19
+sve-data-movement	ac436204	index z12.h, #-3, #2	index z12.h, #-3, #2
+sve-data-movement	ac456204	index z12.h, w13, #2	index z12.h, w13, #2
+sve-data-movement	ac4b7204	index z12.h, #-3, w18	index z12.h, #-3, w18
+sve-data-movement	ac4d7204	index z12.h, w13, w18	index z12.h, w13, w18
+sve-data-movement	d9436104	index z25.h, #-2, #1	index z25.h, #-2, #1
+sve-data-movement	d9456104	index z25.h, w14, #1	index z25.h, w14, #1
+sve-data-movement	d94b7104	index z25.h, #-2, w17	index z25.h, #-2, w17
+sve-data-movement	d94d7104	index z25.h, w14, w17	index z25.h, w14, w17
+sve-data-movement	e6436004	index z6.h, #-1, #0	index z6.h, #-1, #0
+sve-data-movement	e6456004	index z6.h, w15, #0	index z6.h, w15, #0
+sve-data-movement	e64b7004	index z6.h, #-1, w16	index z6.h, #-1, w16
+sve-data-movement	e64d7004	index z6.h, w15, w16	index z6.h, w15, w16
+sve-data-movement	13407f04	index z19.h, #0, #-1	index z19.h, #0, #-1
+sve-data-movement	13467f04	index z19.h, w16, #-1	index z19.h, w16, #-1
+sve-data-movement	13486f04	index z19.h, #0, w15	index z19.h, #0, w15
+sve-data-movement	134e6f04	index z19.h, w16, w15	index z19.h, w16, w15
+sve-data-movement	20407e04	index z0.h, #1, #-2	index z0.h, #1, #-2
+sve-data-movement	20467e04	index z0.h, w17, #-2	index z0.h, w17, #-2
+sve-data-movement	20486e04	index z0.h, #1, w14	index z0.h, #1, w14
+sve-data-movement	204e6e04	index z0.h, w17, w14	index z0.h, w17, w14
+sve-data-movement	4d407d04	index z13.h, #2, #-3	index z13.h, #2, #-3
+sve-data-movement	4d467d04	index z13.h, w18, #-3	index z13.h, w18, #-3
+sve-data-movement	4d486d04	index z13.h, #2, w13	index z13.h, #2, w13
+sve-data-movement	4d4e6d04	index z13.h, w18, w13	index z13.h, w18, w13
+sve-data-movement	7a407c04	index z26.h, #3, #-4	index z26.h, #3, #-4
+sve-data-movement	7a467c04	index z26.h, w19, #-4	index z26.h, w19, #-4
+sve-data-movement	7a486c04	index z26.h, #3, w12	index z26.h, #3, w12
+sve-data-movement	7a4e6c04	index z26.h, w19, w12	index z26.h, w19, w12
+sve-data-movement	87407b04	index z7.h, #4, #-5	index z7.h, #4, #-5
+sve-data-movement	87467b04	index z7.h, w20, #-5	index z7.h, w20, #-5
+sve-data-movement	87486b04	index z7.h, #4, w11	index z7.h, #4, w11
+sve-data-movement	874e6b04	index z7.h, w20, w11	index z7.h, w20, w11
+sve-data-movement	b4407a04	index z20.h, #5, #-6	index z20.h, #5, #-6
+sve-data-movement	b4467a04	index z20.h, w21, #-6	index z20.h, w21, #-6
+sve-data-movement	b4486a04	index z20.h, #5, w10	index z20.h, #5, w10
+sve-data-movement	b44e6a04	index z20.h, w21, w10	index z20.h, w21, w10
+sve-data-movement	c1407904	index z1.h, #6, #-7	index z1.h, #6, #-7
+sve-data-movement	c1467904	index z1.h, w22, #-7	index z1.h, w22, #-7
+sve-data-movement	c1486904	index z1.h, #6, w9	index z1.h, #6, w9
+sve-data-movement	c14e6904	index z1.h, w22, w9	index z1.h, w22, w9
+sve-data-movement	ee407804	index z14.h, #7, #-8	index z14.h, #7, #-8
+sve-data-movement	ee467804	index z14.h, w23, #-8	index z14.h, w23, #-8
+sve-data-movement	ee486804	index z14.h, #7, w8	index z14.h, #7, w8
+sve-data-movement	ee4e6804	index z14.h, w23, w8	index z14.h, w23, w8
+sve-data-movement	1b417704	index z27.h, #8, #-9	index z27.h, #8, #-9
+sve-data-movement	1b477704	index z27.h, w24, #-9	index z27.h, w24, #-9
+sve-data-movement	1b496704	index z27.h, #8, w7	index z27.h, #8, w7
+sve-data-movement	1b4f6704	index z27.h, w24, w7	index z27.h, w24, w7
+sve-data-movement	28417604	index z8.h, #9, #-10	index z8.h, #9, #-10
+sve-data-movement	28477604	index z8.h, w25, #-10	index z8.h, w25, #-10
+sve-data-movement	28496604	index z8.h, #9, w6	index z8.h, #9, w6
+sve-data-movement	284f6604	index z8.h, w25, w6	index z8.h, w25, w6
+sve-data-movement	55417504	index z21.h, #10, #-11	index z21.h, #10, #-11
+sve-data-movement	55477504	index z21.h, w26, #-11	index z21.h, w26, #-11
+sve-data-movement	55496504	index z21.h, #10, w5	index z21.h, #10, w5
+sve-data-movement	554f6504	index z21.h, w26, w5	index z21.h, w26, w5
+sve-data-movement	62417404	index z2.h, #11, #-12	index z2.h, #11, #-12
+sve-data-movement	62477404	index z2.h, w27, #-12	index z2.h, w27, #-12
+sve-data-movement	62496404	index z2.h, #11, w4	index z2.h, #11, w4
+sve-data-movement	624f6404	index z2.h, w27, w4	index z2.h, w27, w4
+sve-data-movement	8f417304	index z15.h, #12, #-13	index z15.h, #12, #-13
+sve-data-movement	8f477304	index z15.h, w28, #-13	index z15.h, w28, #-13
+sve-data-movement	8f496304	index z15.h, #12, w3	index z15.h, #12, w3
+sve-data-movement	8f4f6304	index z15.h, w28, w3	index z15.h, w28, w3
+sve-data-movement	bc417204	index z28.h, #13, #-14	index z28.h, #13, #-14
+sve-data-movement	bc477204	index z28.h, w29, #-14	index z28.h, w29, #-14
+sve-data-movement	bc496204	index z28.h, #13, w2	index z28.h, #13, w2
+sve-data-movement	bc4f6204	index z28.h, w29, w2	index z28.h, w29, w2
+sve-data-movement	c9417104	index z9.h, #14, #-15	index z9.h, #14, #-15
+sve-data-movement	c9477104	index z9.h, w30, #-15	index z9.h, w30, #-15
+sve-data-movement	c9496104	index z9.h, #14, w1	index z9.h, #14, w1
+sve-data-movement	c94f6104	index z9.h, w30, w1	index z9.h, w30, w1
+sve-data-movement	f6417004	index z22.h, #15, #-16	index z22.h, #15, #-16
+sve-data-movement	f6477004	index z22.h, wzr, #-16	index z22.h, wzr, #-16
+sve-data-movement	f6496004	index z22.h, #15, w0	index z22.h, #15, w0
+sve-data-movement	f64f6004	index z22.h, wzr, w0	index z22.h, wzr, w0
+sve-data-movement	1f386005	dup z31.h, w0	mov z31.h, w0
+sve-data-movement	1f386405	insr z31.h, w0	insr z31.h, w0
+sve-data-movement	1f387405	insr z31.h, h0	insr z31.h, h0
+sve-data-movement	1fa06805	cpy z31.h, p0/m, w0	mov z31.h, p0/m, w0
+sve-data-movement	1f806005	cpy z31.h, p0/m, h0	mov z31.h, p0/m, h0
+sve-data-movement	1fa06005	lasta wzr, p0, z0.h	lasta wzr, p0, z0.h
+sve-data-movement	1f806205	lasta h31, p0, z0.h	lasta h31, p0, z0.h
+sve-data-movement	1fa07005	clasta wzr, p0, wzr, z0.h	clasta wzr, p0, wzr, z0.h
+sve-data-movement	1f806a05	clasta h31, p0, h31, z0.h	clasta h31, p0, h31, z0.h
+sve-data-movement	1f806805	clasta z31.h, p0, z31.h, z0.h	clasta z31.h, p0, z31.h, z0.h
+sve-data-movement	1fa06105	lastb wzr, p0, z0.h	lastb wzr, p0, z0.h
+sve-data-movement	1f806305	lastb h31, p0, z0.h	lastb h31, p0, z0.h
+sve-data-movement	1fa07105	clastb wzr, p0, wzr, z0.h	clastb wzr, p0, wzr, z0.h
+sve-data-movement	1f806b05	clastb h31, p0, h31, z0.h	clastb h31, p0, h31, z0.h
+sve-data-movement	1f806905	clastb z31.h, p0, z31.h, z0.h	clastb z31.h, p0, z31.h, z0.h
+sve-data-movement	1fac6805	cpy z31.h, p3/m, w0	mov z31.h, p3/m, w0
+sve-data-movement	1f8c6005	cpy z31.h, p3/m, h0	mov z31.h, p3/m, h0
+sve-data-movement	1fac6005	lasta wzr, p3, z0.h	lasta wzr, p3, z0.h
+sve-data-movement	1f8c6205	lasta h31, p3, z0.h	lasta h31, p3, z0.h
+sve-data-movement	1fac7005	clasta wzr, p3, wzr, z0.h	clasta wzr, p3, wzr, z0.h
+sve-data-movement	1f8c6a05	clasta h31, p3, h31, z0.h	clasta h31, p3, h31, z0.h
+sve-data-movement	1f8c6805	clasta z31.h, p3, z31.h, z0.h	clasta z31.h, p3, z31.h, z0.h
+sve-data-movement	1fac6105	lastb wzr, p3, z0.h	lastb wzr, p3, z0.h
+sve-data-movement	1f8c6305	lastb h31, p3, z0.h	lastb h31, p3, z0.h
+sve-data-movement	1fac7105	clastb wzr, p3, wzr, z0.h	clastb wzr, p3, wzr, z0.h
+sve-data-movement	1f8c6b05	clastb h31, p3, h31, z0.h	clastb h31, p3, h31, z0.h
+sve-data-movement	1f8c6905	clastb z31.h, p3, z31.h, z0.h	clastb z31.h, p3, z31.h, z0.h
+sve-data-movement	1fbc6805	cpy z31.h, p7/m, w0	mov z31.h, p7/m, w0
+sve-data-movement	1f9c6005	cpy z31.h, p7/m, h0	mov z31.h, p7/m, h0
+sve-data-movement	1fbc6005	lasta wzr, p7, z0.h	lasta wzr, p7, z0.h
+sve-data-movement	1f9c6205	lasta h31, p7, z0.h	lasta h31, p7, z0.h
+sve-data-movement	1fbc7005	clasta wzr, p7, wzr, z0.h	clasta wzr, p7, wzr, z0.h
+sve-data-movement	1f9c6a05	clasta h31, p7, h31, z0.h	clasta h31, p7, h31, z0.h
+sve-data-movement	1f9c6805	clasta z31.h, p7, z31.h, z0.h	clasta z31.h, p7, z31.h, z0.h
+sve-data-movement	1fbc6105	lastb wzr, p7, z0.h	lastb wzr, p7, z0.h
+sve-data-movement	1f9c6305	lastb h31, p7, z0.h	lastb h31, p7, z0.h
+sve-data-movement	1fbc7105	clastb wzr, p7, wzr, z0.h	clastb wzr, p7, wzr, z0.h
+sve-data-movement	1f9c6b05	clastb h31, p7, h31, z0.h	clastb h31, p7, h31, z0.h
+sve-data-movement	1f9c6905	clastb z31.h, p7, z31.h, z0.h	clastb z31.h, p7, z31.h, z0.h
+sve-data-movement	e03b6005	dup z0.h, wsp	mov z0.h, wsp
+sve-data-movement	e03b6405	insr z0.h, wzr	insr z0.h, wzr
+sve-data-movement	e03b7405	insr z0.h, h31	insr z0.h, h31
+sve-data-movement	e0a36805	cpy z0.h, p0/m, wsp	mov z0.h, p0/m, wsp
+sve-data-movement	e0836005	cpy z0.h, p0/m, h31	mov z0.h, p0/m, h31
+sve-data-movement	e0a36005	lasta w0, p0, z31.h	lasta w0, p0, z31.h
+sve-data-movement	e0836205	lasta h0, p0, z31.h	lasta h0, p0, z31.h
+sve-data-movement	e0a37005	clasta w0, p0, w0, z31.h	clasta w0, p0, w0, z31.h
+sve-data-movement	e0836a05	clasta h0, p0, h0, z31.h	clasta h0, p0, h0, z31.h
+sve-data-movement	e0836805	clasta z0.h, p0, z0.h, z31.h	clasta z0.h, p0, z0.h, z31.h
+sve-data-movement	e0a36105	lastb w0, p0, z31.h	lastb w0, p0, z31.h
+sve-data-movement	e0836305	lastb h0, p0, z31.h	lastb h0, p0, z31.h
+sve-data-movement	e0a37105	clastb w0, p0, w0, z31.h	clastb w0, p0, w0, z31.h
+sve-data-movement	e0836b05	clastb h0, p0, h0, z31.h	clastb h0, p0, h0, z31.h
+sve-data-movement	e0836905	clastb z0.h, p0, z0.h, z31.h	clastb z0.h, p0, z0.h, z31.h
+sve-data-movement	e0af6805	cpy z0.h, p3/m, wsp	mov z0.h, p3/m, wsp
+sve-data-movement	e08f6005	cpy z0.h, p3/m, h31	mov z0.h, p3/m, h31
+sve-data-movement	e0af6005	lasta w0, p3, z31.h	lasta w0, p3, z31.h
+sve-data-movement	e08f6205	lasta h0, p3, z31.h	lasta h0, p3, z31.h
+sve-data-movement	e0af7005	clasta w0, p3, w0, z31.h	clasta w0, p3, w0, z31.h
+sve-data-movement	e08f6a05	clasta h0, p3, h0, z31.h	clasta h0, p3, h0, z31.h
+sve-data-movement	e08f6805	clasta z0.h, p3, z0.h, z31.h	clasta z0.h, p3, z0.h, z31.h
+sve-data-movement	e0af6105	lastb w0, p3, z31.h	lastb w0, p3, z31.h
+sve-data-movement	e08f6305	lastb h0, p3, z31.h	lastb h0, p3, z31.h
+sve-data-movement	e0af7105	clastb w0, p3, w0, z31.h	clastb w0, p3, w0, z31.h
+sve-data-movement	e08f6b05	clastb h0, p3, h0, z31.h	clastb h0, p3, h0, z31.h
+sve-data-movement	e08f6905	clastb z0.h, p3, z0.h, z31.h	clastb z0.h, p3, z0.h, z31.h
+sve-data-movement	e0bf6805	cpy z0.h, p7/m, wsp	mov z0.h, p7/m, wsp
+sve-data-movement	e09f6005	cpy z0.h, p7/m, h31	mov z0.h, p7/m, h31
+sve-data-movement	e0bf6005	lasta w0, p7, z31.h	lasta w0, p7, z31.h
+sve-data-movement	e09f6205	lasta h0, p7, z31.h	lasta h0, p7, z31.h
+sve-data-movement	e0bf7005	clasta w0, p7, w0, z31.h	clasta w0, p7, w0, z31.h
+sve-data-movement	e09f6a05	clasta h0, p7, h0, z31.h	clasta h0, p7, h0, z31.h
+sve-data-movement	e09f6805	clasta z0.h, p7, z0.h, z31.h	clasta z0.h, p7, z0.h, z31.h
+sve-data-movement	e0bf6105	lastb w0, p7, z31.h	lastb w0, p7, z31.h
+sve-data-movement	e09f6305	lastb h0, p7, z31.h	lastb h0, p7, z31.h
+sve-data-movement	e0bf7105	clastb w0, p7, w0, z31.h	clastb w0, p7, w0, z31.h
+sve-data-movement	e09f6b05	clastb h0, p7, h0, z31.h	clastb h0, p7, h0, z31.h
+sve-data-movement	e09f6905	clastb z0.h, p7, z0.h, z31.h	clastb z0.h, p7, z0.h, z31.h
+sve-data-movement	6d3a6005	dup z13.h, w19	mov z13.h, w19
+sve-data-movement	6d3a6405	insr z13.h, w19	insr z13.h, w19
+sve-data-movement	6d3a7405	insr z13.h, h19	insr z13.h, h19
+sve-data-movement	6da26805	cpy z13.h, p0/m, w19	mov z13.h, p0/m, w19
+sve-data-movement	6d826005	cpy z13.h, p0/m, h19	mov z13.h, p0/m, h19
+sve-data-movement	6da26005	lasta w13, p0, z19.h	lasta w13, p0, z19.h
+sve-data-movement	6d826205	lasta h13, p0, z19.h	lasta h13, p0, z19.h
+sve-data-movement	6da27005	clasta w13, p0, w13, z19.h	clasta w13, p0, w13, z19.h
+sve-data-movement	6d826a05	clasta h13, p0, h13, z19.h	clasta h13, p0, h13, z19.h
+sve-data-movement	6d826805	clasta z13.h, p0, z13.h, z19.h	clasta z13.h, p0, z13.h, z19.h
+sve-data-movement	6da26105	lastb w13, p0, z19.h	lastb w13, p0, z19.h
+sve-data-movement	6d826305	lastb h13, p0, z19.h	lastb h13, p0, z19.h
+sve-data-movement	6da27105	clastb w13, p0, w13, z19.h	clastb w13, p0, w13, z19.h
+sve-data-movement	6d826b05	clastb h13, p0, h13, z19.h	clastb h13, p0, h13, z19.h
+sve-data-movement	6d826905	clastb z13.h, p0, z13.h, z19.h	clastb z13.h, p0, z13.h, z19.h
+sve-data-movement	6dae6805	cpy z13.h, p3/m, w19	mov z13.h, p3/m, w19
+sve-data-movement	6d8e6005	cpy z13.h, p3/m, h19	mov z13.h, p3/m, h19
+sve-data-movement	6dae6005	lasta w13, p3, z19.h	lasta w13, p3, z19.h
+sve-data-movement	6d8e6205	lasta h13, p3, z19.h	lasta h13, p3, z19.h
+sve-data-movement	6dae7005	clasta w13, p3, w13, z19.h	clasta w13, p3, w13, z19.h
+sve-data-movement	6d8e6a05	clasta h13, p3, h13, z19.h	clasta h13, p3, h13, z19.h
+sve-data-movement	6d8e6805	clasta z13.h, p3, z13.h, z19.h	clasta z13.h, p3, z13.h, z19.h
+sve-data-movement	6dae6105	lastb w13, p3, z19.h	lastb w13, p3, z19.h
+sve-data-movement	6d8e6305	lastb h13, p3, z19.h	lastb h13, p3, z19.h
+sve-data-movement	6dae7105	clastb w13, p3, w13, z19.h	clastb w13, p3, w13, z19.h
+sve-data-movement	6d8e6b05	clastb h13, p3, h13, z19.h	clastb h13, p3, h13, z19.h
+sve-data-movement	6d8e6905	clastb z13.h, p3, z13.h, z19.h	clastb z13.h, p3, z13.h, z19.h
+sve-data-movement	6dbe6805	cpy z13.h, p7/m, w19	mov z13.h, p7/m, w19
+sve-data-movement	6d9e6005	cpy z13.h, p7/m, h19	mov z13.h, p7/m, h19
+sve-data-movement	6dbe6005	lasta w13, p7, z19.h	lasta w13, p7, z19.h
+sve-data-movement	6d9e6205	lasta h13, p7, z19.h	lasta h13, p7, z19.h
+sve-data-movement	6dbe7005	clasta w13, p7, w13, z19.h	clasta w13, p7, w13, z19.h
+sve-data-movement	6d9e6a05	clasta h13, p7, h13, z19.h	clasta h13, p7, h13, z19.h
+sve-data-movement	6d9e6805	clasta z13.h, p7, z13.h, z19.h	clasta z13.h, p7, z13.h, z19.h
+sve-data-movement	6dbe6105	lastb w13, p7, z19.h	lastb w13, p7, z19.h
+sve-data-movement	6d9e6305	lastb h13, p7, z19.h	lastb h13, p7, z19.h
+sve-data-movement	6dbe7105	clastb w13, p7, w13, z19.h	clastb w13, p7, w13, z19.h
+sve-data-movement	6d9e6b05	clastb h13, p7, h13, z19.h	clastb h13, p7, h13, z19.h
+sve-data-movement	6d9e6905	clastb z13.h, p7, z13.h, z19.h	clastb z13.h, p7, z13.h, z19.h
+sve-data-movement	01d07825	dup z1.h, #-128	mov z1.h, #-128
+sve-data-movement	01105005	cpy z1.h, p0/z, #-128	mov z1.h, p0/z, #-128
+sve-data-movement	01105705	cpy z1.h, p7/z, #-128	mov z1.h, p7/z, #-128
+sve-data-movement	01105805	cpy z1.h, p8/z, #-128	mov z1.h, p8/z, #-128
+sve-data-movement	01105f05	cpy z1.h, p15/z, #-128	mov z1.h, p15/z, #-128
+sve-data-movement	01505005	cpy z1.h, p0/m, #-128	mov z1.h, p0/m, #-128
+sve-data-movement	01505705	cpy z1.h, p7/m, #-128	mov z1.h, p7/m, #-128
+sve-data-movement	01505805	cpy z1.h, p8/m, #-128	mov z1.h, p8/m, #-128
+sve-data-movement	01505f05	cpy z1.h, p15/m, #-128	mov z1.h, p15/m, #-128
+sve-data-movement	01f07825	dup z1.h, #-128, lsl #8	mov z1.h, #-32768
+sve-data-movement	01305005	cpy z1.h, p0/z, #-128, lsl #8	mov z1.h, p0/z, #-32768
+sve-data-movement	01305705	cpy z1.h, p7/z, #-128, lsl #8	mov z1.h, p7/z, #-32768
+sve-data-movement	01305805	cpy z1.h, p8/z, #-128, lsl #8	mov z1.h, p8/z, #-32768
+sve-data-movement	01305f05	cpy z1.h, p15/z, #-128, lsl #8	mov z1.h, p15/z, #-32768
+sve-data-movement	01705005	cpy z1.h, p0/m, #-128, lsl #8	mov z1.h, p0/m, #-32768
+sve-data-movement	01705705	cpy z1.h, p7/m, #-128, lsl #8	mov z1.h, p7/m, #-32768
+sve-data-movement	01705805	cpy z1.h, p8/m, #-128, lsl #8	mov z1.h, p8/m, #-32768
+sve-data-movement	01705f05	cpy z1.h, p15/m, #-128, lsl #8	mov z1.h, p15/m, #-32768
+sve-data-movement	24d07825	dup z4.h, #-127	mov z4.h, #-127
+sve-data-movement	24105005	cpy z4.h, p0/z, #-127	mov z4.h, p0/z, #-127
+sve-data-movement	24105705	cpy z4.h, p7/z, #-127	mov z4.h, p7/z, #-127
+sve-data-movement	24105805	cpy z4.h, p8/z, #-127	mov z4.h, p8/z, #-127
+sve-data-movement	24105f05	cpy z4.h, p15/z, #-127	mov z4.h, p15/z, #-127
+sve-data-movement	24505005	cpy z4.h, p0/m, #-127	mov z4.h, p0/m, #-127
+sve-data-movement	24505705	cpy z4.h, p7/m, #-127	mov z4.h, p7/m, #-127
+sve-data-movement	24505805	cpy z4.h, p8/m, #-127	mov z4.h, p8/m, #-127
+sve-data-movement	24505f05	cpy z4.h, p15/m, #-127	mov z4.h, p15/m, #-127
+sve-data-movement	24f07825	dup z4.h, #-127, lsl #8	mov z4.h, #-32512
+sve-data-movement	24305005	cpy z4.h, p0/z, #-127, lsl #8	mov z4.h, p0/z, #-32512
+sve-data-movement	24305705	cpy z4.h, p7/z, #-127, lsl #8	mov z4.h, p7/z, #-32512
+sve-data-movement	24305805	cpy z4.h, p8/z, #-127, lsl #8	mov z4.h, p8/z, #-32512
+sve-data-movement	24305f05	cpy z4.h, p15/z, #-127, lsl #8	mov z4.h, p15/z, #-32512
+sve-data-movement	24705005	cpy z4.h, p0/m, #-127, lsl #8	mov z4.h, p0/m, #-32512
+sve-data-movement	24705705	cpy z4.h, p7/m, #-127, lsl #8	mov z4.h, p7/m, #-32512
+sve-data-movement	24705805	cpy z4.h, p8/m, #-127, lsl #8	mov z4.h, p8/m, #-32512
+sve-data-movement	24705f05	cpy z4.h, p15/m, #-127, lsl #8	mov z4.h, p15/m, #-32512
+sve-data-movement	fedf7825	dup z30.h, #-1	mov z30.h, #-1
+sve-data-movement	fe1f5005	cpy z30.h, p0/z, #-1	mov z30.h, p0/z, #-1
+sve-data-movement	fe1f5705	cpy z30.h, p7/z, #-1	mov z30.h, p7/z, #-1
+sve-data-movement	fe1f5805	cpy z30.h, p8/z, #-1	mov z30.h, p8/z, #-1
+sve-data-movement	fe1f5f05	cpy z30.h, p15/z, #-1	mov z30.h, p15/z, #-1
+sve-data-movement	fe5f5005	cpy z30.h, p0/m, #-1	mov z30.h, p0/m, #-1
+sve-data-movement	fe5f5705	cpy z30.h, p7/m, #-1	mov z30.h, p7/m, #-1
+sve-data-movement	fe5f5805	cpy z30.h, p8/m, #-1	mov z30.h, p8/m, #-1
+sve-data-movement	fe5f5f05	cpy z30.h, p15/m, #-1	mov z30.h, p15/m, #-1
+sve-data-movement	feff7825	dup z30.h, #-1, lsl #8	mov z30.h, #-256
+sve-data-movement	fe3f5005	cpy z30.h, p0/z, #-1, lsl #8	mov z30.h, p0/z, #-256
+sve-data-movement	fe3f5705	cpy z30.h, p7/z, #-1, lsl #8	mov z30.h, p7/z, #-256
+sve-data-movement	fe3f5805	cpy z30.h, p8/z, #-1, lsl #8	mov z30.h, p8/z, #-256
+sve-data-movement	fe3f5f05	cpy z30.h, p15/z, #-1, lsl #8	mov z30.h, p15/z, #-256
+sve-data-movement	fe7f5005	cpy z30.h, p0/m, #-1, lsl #8	mov z30.h, p0/m, #-256
+sve-data-movement	fe7f5705	cpy z30.h, p7/m, #-1, lsl #8	mov z30.h, p7/m, #-256
+sve-data-movement	fe7f5805	cpy z30.h, p8/m, #-1, lsl #8	mov z30.h, p8/m, #-256
+sve-data-movement	fe7f5f05	cpy z30.h, p15/m, #-1, lsl #8	mov z30.h, p15/m, #-256
+sve-data-movement	01c07825	dup z1.h, #0	mov z1.h, #0
+sve-data-movement	01005005	cpy z1.h, p0/z, #0	mov z1.h, p0/z, #0
+sve-data-movement	01005705	cpy z1.h, p7/z, #0	mov z1.h, p7/z, #0
+sve-data-movement	01005805	cpy z1.h, p8/z, #0	mov z1.h, p8/z, #0
+sve-data-movement	01005f05	cpy z1.h, p15/z, #0	mov z1.h, p15/z, #0
+sve-data-movement	01405005	cpy z1.h, p0/m, #0	mov z1.h, p0/m, #0
+sve-data-movement	01405705	cpy z1.h, p7/m, #0	mov z1.h, p7/m, #0
+sve-data-movement	01405805	cpy z1.h, p8/m, #0	mov z1.h, p8/m, #0
+sve-data-movement	01405f05	cpy z1.h, p15/m, #0	mov z1.h, p15/m, #0
+sve-data-movement	01e07825	dup z1.h, #0, lsl #8	mov z1.h, #0, lsl #8
+sve-data-movement	01205005	cpy z1.h, p0/z, #0, lsl #8	mov z1.h, p0/z, #0, lsl #8
+sve-data-movement	01205705	cpy z1.h, p7/z, #0, lsl #8	mov z1.h, p7/z, #0, lsl #8
+sve-data-movement	01205805	cpy z1.h, p8/z, #0, lsl #8	mov z1.h, p8/z, #0, lsl #8
+sve-data-movement	01205f05	cpy z1.h, p15/z, #0, lsl #8	mov z1.h, p15/z, #0, lsl #8
+sve-data-movement	01605005	cpy z1.h, p0/m, #0, lsl #8	mov z1.h, p0/m, #0, lsl #8
+sve-data-movement	01605705	cpy z1.h, p7/m, #0, lsl #8	mov z1.h, p7/m, #0, lsl #8
+sve-data-movement	01605805	cpy z1.h, p8/m, #0, lsl #8	mov z1.h, p8/m, #0, lsl #8
+sve-data-movement	01605f05	cpy z1.h, p15/m, #0, lsl #8	mov z1.h, p15/m, #0, lsl #8
+sve-data-movement	24c07825	dup z4.h, #1	mov z4.h, #1
+sve-data-movement	24005005	cpy z4.h, p0/z, #1	mov z4.h, p0/z, #1
+sve-data-movement	24005705	cpy z4.h, p7/z, #1	mov z4.h, p7/z, #1
+sve-data-movement	24005805	cpy z4.h, p8/z, #1	mov z4.h, p8/z, #1
+sve-data-movement	24005f05	cpy z4.h, p15/z, #1	mov z4.h, p15/z, #1
+sve-data-movement	24405005	cpy z4.h, p0/m, #1	mov z4.h, p0/m, #1
+sve-data-movement	24405705	cpy z4.h, p7/m, #1	mov z4.h, p7/m, #1
+sve-data-movement	24405805	cpy z4.h, p8/m, #1	mov z4.h, p8/m, #1
+sve-data-movement	24405f05	cpy z4.h, p15/m, #1	mov z4.h, p15/m, #1
+sve-data-movement	24e07825	dup z4.h, #1, lsl #8	mov z4.h, #256
+sve-data-movement	24205005	cpy z4.h, p0/z, #1, lsl #8	mov z4.h, p0/z, #256
+sve-data-movement	24205705	cpy z4.h, p7/z, #1, lsl #8	mov z4.h, p7/z, #256
+sve-data-movement	24205805	cpy z4.h, p8/z, #1, lsl #8	mov z4.h, p8/z, #256
+sve-data-movement	24205f05	cpy z4.h, p15/z, #1, lsl #8	mov z4.h, p15/z, #256
+sve-data-movement	24605005	cpy z4.h, p0/m, #1, lsl #8	mov z4.h, p0/m, #256
+sve-data-movement	24605705	cpy z4.h, p7/m, #1, lsl #8	mov z4.h, p7/m, #256
+sve-data-movement	24605805	cpy z4.h, p8/m, #1, lsl #8	mov z4.h, p8/m, #256
+sve-data-movement	24605f05	cpy z4.h, p15/m, #1, lsl #8	mov z4.h, p15/m, #256
+sve-data-movement	f6c07825	dup z22.h, #7	mov z22.h, #7
+sve-data-movement	f6005005	cpy z22.h, p0/z, #7	mov z22.h, p0/z, #7
+sve-data-movement	f6005705	cpy z22.h, p7/z, #7	mov z22.h, p7/z, #7
+sve-data-movement	f6005805	cpy z22.h, p8/z, #7	mov z22.h, p8/z, #7
+sve-data-movement	f6005f05	cpy z22.h, p15/z, #7	mov z22.h, p15/z, #7
+sve-data-movement	f6405005	cpy z22.h, p0/m, #7	mov z22.h, p0/m, #7
+sve-data-movement	f6405705	cpy z22.h, p7/m, #7	mov z22.h, p7/m, #7
+sve-data-movement	f6405805	cpy z22.h, p8/m, #7	mov z22.h, p8/m, #7
+sve-data-movement	f6405f05	cpy z22.h, p15/m, #7	mov z22.h, p15/m, #7
+sve-data-movement	f6e07825	dup z22.h, #7, lsl #8	mov z22.h, #1792
+sve-data-movement	f6205005	cpy z22.h, p0/z, #7, lsl #8	mov z22.h, p0/z, #1792
+sve-data-movement	f6205705	cpy z22.h, p7/z, #7, lsl #8	mov z22.h, p7/z, #1792
+sve-data-movement	f6205805	cpy z22.h, p8/z, #7, lsl #8	mov z22.h, p8/z, #1792
+sve-data-movement	f6205f05	cpy z22.h, p15/z, #7, lsl #8	mov z22.h, p15/z, #1792
+sve-data-movement	f6605005	cpy z22.h, p0/m, #7, lsl #8	mov z22.h, p0/m, #1792
+sve-data-movement	f6605705	cpy z22.h, p7/m, #7, lsl #8	mov z22.h, p7/m, #1792
+sve-data-movement	f6605805	cpy z22.h, p8/m, #7, lsl #8	mov z22.h, p8/m, #1792
+sve-data-movement	f6605f05	cpy z22.h, p15/m, #7, lsl #8	mov z22.h, p15/m, #1792
+sve-data-movement	dbcf7825	dup z27.h, #126	mov z27.h, #126
+sve-data-movement	db0f5005	cpy z27.h, p0/z, #126	mov z27.h, p0/z, #126
+sve-data-movement	db0f5705	cpy z27.h, p7/z, #126	mov z27.h, p7/z, #126
+sve-data-movement	db0f5805	cpy z27.h, p8/z, #126	mov z27.h, p8/z, #126
+sve-data-movement	db0f5f05	cpy z27.h, p15/z, #126	mov z27.h, p15/z, #126
+sve-data-movement	db4f5005	cpy z27.h, p0/m, #126	mov z27.h, p0/m, #126
+sve-data-movement	db4f5705	cpy z27.h, p7/m, #126	mov z27.h, p7/m, #126
+sve-data-movement	db4f5805	cpy z27.h, p8/m, #126	mov z27.h, p8/m, #126
+sve-data-movement	db4f5f05	cpy z27.h, p15/m, #126	mov z27.h, p15/m, #126
+sve-data-movement	dbef7825	dup z27.h, #126, lsl #8	mov z27.h, #32256
+sve-data-movement	db2f5005	cpy z27.h, p0/z, #126, lsl #8	mov z27.h, p0/z, #32256
+sve-data-movement	db2f5705	cpy z27.h, p7/z, #126, lsl #8	mov z27.h, p7/z, #32256
+sve-data-movement	db2f5805	cpy z27.h, p8/z, #126, lsl #8	mov z27.h, p8/z, #32256
+sve-data-movement	db2f5f05	cpy z27.h, p15/z, #126, lsl #8	mov z27.h, p15/z, #32256
+sve-data-movement	db6f5005	cpy z27.h, p0/m, #126, lsl #8	mov z27.h, p0/m, #32256
+sve-data-movement	db6f5705	cpy z27.h, p7/m, #126, lsl #8	mov z27.h, p7/m, #32256
+sve-data-movement	db6f5805	cpy z27.h, p8/m, #126, lsl #8	mov z27.h, p8/m, #32256
+sve-data-movement	db6f5f05	cpy z27.h, p15/m, #126, lsl #8	mov z27.h, p15/m, #32256
+sve-data-movement	fecf7825	dup z30.h, #127	mov z30.h, #127
+sve-data-movement	fe0f5005	cpy z30.h, p0/z, #127	mov z30.h, p0/z, #127
+sve-data-movement	fe0f5705	cpy z30.h, p7/z, #127	mov z30.h, p7/z, #127
+sve-data-movement	fe0f5805	cpy z30.h, p8/z, #127	mov z30.h, p8/z, #127
+sve-data-movement	fe0f5f05	cpy z30.h, p15/z, #127	mov z30.h, p15/z, #127
+sve-data-movement	fe4f5005	cpy z30.h, p0/m, #127	mov z30.h, p0/m, #127
+sve-data-movement	fe4f5705	cpy z30.h, p7/m, #127	mov z30.h, p7/m, #127
+sve-data-movement	fe4f5805	cpy z30.h, p8/m, #127	mov z30.h, p8/m, #127
+sve-data-movement	fe4f5f05	cpy z30.h, p15/m, #127	mov z30.h, p15/m, #127
+sve-data-movement	feef7825	dup z30.h, #127, lsl #8	mov z30.h, #32512
+sve-data-movement	fe2f5005	cpy z30.h, p0/z, #127, lsl #8	mov z30.h, p0/z, #32512
+sve-data-movement	fe2f5705	cpy z30.h, p7/z, #127, lsl #8	mov z30.h, p7/z, #32512
+sve-data-movement	fe2f5805	cpy z30.h, p8/z, #127, lsl #8	mov z30.h, p8/z, #32512
+sve-data-movement	fe2f5f05	cpy z30.h, p15/z, #127, lsl #8	mov z30.h, p15/z, #32512
+sve-data-movement	fe6f5005	cpy z30.h, p0/m, #127, lsl #8	mov z30.h, p0/m, #32512
+sve-data-movement	fe6f5705	cpy z30.h, p7/m, #127, lsl #8	mov z30.h, p7/m, #32512
+sve-data-movement	fe6f5805	cpy z30.h, p8/m, #127, lsl #8	mov z30.h, p8/m, #32512
+sve-data-movement	fe6f5f05	cpy z30.h, p15/m, #127, lsl #8	mov z30.h, p15/m, #32512
+sve-data-movement	e1d77925	fdup z1.h, #-31.00000000	fmov z1.h, #-31.00000000
+sve-data-movement	e1d75005	fcpy z1.h, p0/m, #-31.00000000	fmov z1.h, p0/m, #-31.00000000
+sve-data-movement	efd75705	fcpy z15.h, p7/m, #-31.00000000	fmov z15.h, p7/m, #-31.00000000
+sve-data-movement	f1d75805	fcpy z17.h, p8/m, #-31.00000000	fmov z17.h, p8/m, #-31.00000000
+sve-data-movement	ffd75f05	fcpy z31.h, p15/m, #-31.00000000	fmov z31.h, p15/m, #-31.00000000
+sve-data-movement	21d67925	fdup z1.h, #-17.00000000	fmov z1.h, #-17.00000000
+sve-data-movement	21d65005	fcpy z1.h, p0/m, #-17.00000000	fmov z1.h, p0/m, #-17.00000000
+sve-data-movement	2fd65705	fcpy z15.h, p7/m, #-17.00000000	fmov z15.h, p7/m, #-17.00000000
+sve-data-movement	31d65805	fcpy z17.h, p8/m, #-17.00000000	fmov z17.h, p8/m, #-17.00000000
+sve-data-movement	3fd65f05	fcpy z31.h, p15/m, #-17.00000000	fmov z31.h, p15/m, #-17.00000000
+sve-data-movement	01d07925	fdup z1.h, #-2.00000000	fmov z1.h, #-2.00000000
+sve-data-movement	01d05005	fcpy z1.h, p0/m, #-2.00000000	fmov z1.h, p0/m, #-2.00000000
+sve-data-movement	0fd05705	fcpy z15.h, p7/m, #-2.00000000	fmov z15.h, p7/m, #-2.00000000
+sve-data-movement	11d05805	fcpy z17.h, p8/m, #-2.00000000	fmov z17.h, p8/m, #-2.00000000
+sve-data-movement	1fd05f05	fcpy z31.h, p15/m, #-2.00000000	fmov z31.h, p15/m, #-2.00000000
+sve-data-movement	01de7925	fdup z1.h, #-1.00000000	fmov z1.h, #-1.00000000
+sve-data-movement	01de5005	fcpy z1.h, p0/m, #-1.00000000	fmov z1.h, p0/m, #-1.00000000
+sve-data-movement	0fde5705	fcpy z15.h, p7/m, #-1.00000000	fmov z15.h, p7/m, #-1.00000000
+sve-data-movement	11de5805	fcpy z17.h, p8/m, #-1.00000000	fmov z17.h, p8/m, #-1.00000000
+sve-data-movement	1fde5f05	fcpy z31.h, p15/m, #-1.00000000	fmov z31.h, p15/m, #-1.00000000
+sve-data-movement	01dc7925	fdup z1.h, #-0.50000000	fmov z1.h, #-0.50000000
+sve-data-movement	01dc5005	fcpy z1.h, p0/m, #-0.50000000	fmov z1.h, p0/m, #-0.50000000
+sve-data-movement	0fdc5705	fcpy z15.h, p7/m, #-0.50000000	fmov z15.h, p7/m, #-0.50000000
+sve-data-movement	11dc5805	fcpy z17.h, p8/m, #-0.50000000	fmov z17.h, p8/m, #-0.50000000
+sve-data-movement	1fdc5f05	fcpy z31.h, p15/m, #-0.50000000	fmov z31.h, p15/m, #-0.50000000
+sve-data-movement	01d87925	fdup z1.h, #-0.12500000	fmov z1.h, #-0.12500000
+sve-data-movement	01d85005	fcpy z1.h, p0/m, #-0.12500000	fmov z1.h, p0/m, #-0.12500000
+sve-data-movement	0fd85705	fcpy z15.h, p7/m, #-0.12500000	fmov z15.h, p7/m, #-0.12500000
+sve-data-movement	11d85805	fcpy z17.h, p8/m, #-0.12500000	fmov z17.h, p8/m, #-0.12500000
+sve-data-movement	1fd85f05	fcpy z31.h, p15/m, #-0.12500000	fmov z31.h, p15/m, #-0.12500000
+sve-data-movement	01c87925	fdup z1.h, #0.12500000	fmov z1.h, #0.12500000
+sve-data-movement	01c85005	fcpy z1.h, p0/m, #0.12500000	fmov z1.h, p0/m, #0.12500000
+sve-data-movement	0fc85705	fcpy z15.h, p7/m, #0.12500000	fmov z15.h, p7/m, #0.12500000
+sve-data-movement	11c85805	fcpy z17.h, p8/m, #0.12500000	fmov z17.h, p8/m, #0.12500000
+sve-data-movement	1fc85f05	fcpy z31.h, p15/m, #0.12500000	fmov z31.h, p15/m, #0.12500000
+sve-data-movement	21c87925	fdup z1.h, #0.13281250	fmov z1.h, #0.13281250
+sve-data-movement	21c85005	fcpy z1.h, p0/m, #0.13281250	fmov z1.h, p0/m, #0.13281250
+sve-data-movement	2fc85705	fcpy z15.h, p7/m, #0.13281250	fmov z15.h, p7/m, #0.13281250
+sve-data-movement	31c85805	fcpy z17.h, p8/m, #0.13281250	fmov z17.h, p8/m, #0.13281250
+sve-data-movement	3fc85f05	fcpy z31.h, p15/m, #0.13281250	fmov z31.h, p15/m, #0.13281250
+sve-data-movement	01cc7925	fdup z1.h, #0.50000000	fmov z1.h, #0.50000000
+sve-data-movement	01cc5005	fcpy z1.h, p0/m, #0.50000000	fmov z1.h, p0/m, #0.50000000
+sve-data-movement	0fcc5705	fcpy z15.h, p7/m, #0.50000000	fmov z15.h, p7/m, #0.50000000
+sve-data-movement	11cc5805	fcpy z17.h, p8/m, #0.50000000	fmov z17.h, p8/m, #0.50000000
+sve-data-movement	1fcc5f05	fcpy z31.h, p15/m, #0.50000000	fmov z31.h, p15/m, #0.50000000
+sve-data-movement	01ce7925	fdup z1.h, #1.00000000	fmov z1.h, #1.00000000
+sve-data-movement	01ce5005	fcpy z1.h, p0/m, #1.00000000	fmov z1.h, p0/m, #1.00000000
+sve-data-movement	0fce5705	fcpy z15.h, p7/m, #1.00000000	fmov z15.h, p7/m, #1.00000000
+sve-data-movement	11ce5805	fcpy z17.h, p8/m, #1.00000000	fmov z17.h, p8/m, #1.00000000
+sve-data-movement	1fce5f05	fcpy z31.h, p15/m, #1.00000000	fmov z31.h, p15/m, #1.00000000
+sve-data-movement	01c07925	fdup z1.h, #2.00000000	fmov z1.h, #2.00000000
+sve-data-movement	01c05005	fcpy z1.h, p0/m, #2.00000000	fmov z1.h, p0/m, #2.00000000
+sve-data-movement	0fc05705	fcpy z15.h, p7/m, #2.00000000	fmov z15.h, p7/m, #2.00000000
+sve-data-movement	11c05805	fcpy z17.h, p8/m, #2.00000000	fmov z17.h, p8/m, #2.00000000
+sve-data-movement	1fc05f05	fcpy z31.h, p15/m, #2.00000000	fmov z31.h, p15/m, #2.00000000
+sve-data-movement	01c27925	fdup z1.h, #4.00000000	fmov z1.h, #4.00000000
+sve-data-movement	01c25005	fcpy z1.h, p0/m, #4.00000000	fmov z1.h, p0/m, #4.00000000
+sve-data-movement	0fc25705	fcpy z15.h, p7/m, #4.00000000	fmov z15.h, p7/m, #4.00000000
+sve-data-movement	11c25805	fcpy z17.h, p8/m, #4.00000000	fmov z17.h, p8/m, #4.00000000
+sve-data-movement	1fc25f05	fcpy z31.h, p15/m, #4.00000000	fmov z31.h, p15/m, #4.00000000
+sve-data-movement	01c47925	fdup z1.h, #8.00000000	fmov z1.h, #8.00000000
+sve-data-movement	01c45005	fcpy z1.h, p0/m, #8.00000000	fmov z1.h, p0/m, #8.00000000
+sve-data-movement	0fc45705	fcpy z15.h, p7/m, #8.00000000	fmov z15.h, p7/m, #8.00000000
+sve-data-movement	11c45805	fcpy z17.h, p8/m, #8.00000000	fmov z17.h, p8/m, #8.00000000
+sve-data-movement	1fc45f05	fcpy z31.h, p15/m, #8.00000000	fmov z31.h, p15/m, #8.00000000
+sve-data-movement	e1c57925	fdup z1.h, #15.50000000	fmov z1.h, #15.50000000
+sve-data-movement	e1c55005	fcpy z1.h, p0/m, #15.50000000	fmov z1.h, p0/m, #15.50000000
+sve-data-movement	efc55705	fcpy z15.h, p7/m, #15.50000000	fmov z15.h, p7/m, #15.50000000
+sve-data-movement	f1c55805	fcpy z17.h, p8/m, #15.50000000	fmov z17.h, p8/m, #15.50000000
+sve-data-movement	ffc55f05	fcpy z31.h, p15/m, #15.50000000	fmov z31.h, p15/m, #15.50000000
+sve-data-movement	01c67925	fdup z1.h, #16.00000000	fmov z1.h, #16.00000000
+sve-data-movement	01c65005	fcpy z1.h, p0/m, #16.00000000	fmov z1.h, p0/m, #16.00000000
+sve-data-movement	0fc65705	fcpy z15.h, p7/m, #16.00000000	fmov z15.h, p7/m, #16.00000000
+sve-data-movement	11c65805	fcpy z17.h, p8/m, #16.00000000	fmov z17.h, p8/m, #16.00000000
+sve-data-movement	1fc65f05	fcpy z31.h, p15/m, #16.00000000	fmov z31.h, p15/m, #16.00000000
+sve-data-movement	e1c77925	fdup z1.h, #31.00000000	fmov z1.h, #31.00000000
+sve-data-movement	e1c75005	fcpy z1.h, p0/m, #31.00000000	fmov z1.h, p0/m, #31.00000000
+sve-data-movement	efc75705	fcpy z15.h, p7/m, #31.00000000	fmov z15.h, p7/m, #31.00000000
+sve-data-movement	f1c75805	fcpy z17.h, p8/m, #31.00000000	fmov z17.h, p8/m, #31.00000000
+sve-data-movement	ffc75f05	fcpy z31.h, p15/m, #31.00000000	fmov z31.h, p15/m, #31.00000000
+sve-data-movement	0642af04	index z6.s, #-16, #15	index z6.s, #-16, #15
+sve-data-movement	0644af04	index z6.s, w0, #15	index z6.s, w0, #15
+sve-data-movement	064abf04	index z6.s, #-16, wzr	index z6.s, #-16, wzr
+sve-data-movement	064cbf04	index z6.s, w0, wzr	index z6.s, w0, wzr
+sve-data-movement	3342ae04	index z19.s, #-15, #14	index z19.s, #-15, #14
+sve-data-movement	3344ae04	index z19.s, w1, #14	index z19.s, w1, #14
+sve-data-movement	334abe04	index z19.s, #-15, w30	index z19.s, #-15, w30
+sve-data-movement	334cbe04	index z19.s, w1, w30	index z19.s, w1, w30
+sve-data-movement	4042ad04	index z0.s, #-14, #13	index z0.s, #-14, #13
+sve-data-movement	4044ad04	index z0.s, w2, #13	index z0.s, w2, #13
+sve-data-movement	404abd04	index z0.s, #-14, w29	index z0.s, #-14, w29
+sve-data-movement	404cbd04	index z0.s, w2, w29	index z0.s, w2, w29
+sve-data-movement	6d42ac04	index z13.s, #-13, #12	index z13.s, #-13, #12
+sve-data-movement	6d44ac04	index z13.s, w3, #12	index z13.s, w3, #12
+sve-data-movement	6d4abc04	index z13.s, #-13, w28	index z13.s, #-13, w28
+sve-data-movement	6d4cbc04	index z13.s, w3, w28	index z13.s, w3, w28
+sve-data-movement	9a42ab04	index z26.s, #-12, #11	index z26.s, #-12, #11
+sve-data-movement	9a44ab04	index z26.s, w4, #11	index z26.s, w4, #11
+sve-data-movement	9a4abb04	index z26.s, #-12, w27	index z26.s, #-12, w27
+sve-data-movement	9a4cbb04	index z26.s, w4, w27	index z26.s, w4, w27
+sve-data-movement	a742aa04	index z7.s, #-11, #10	index z7.s, #-11, #10
+sve-data-movement	a744aa04	index z7.s, w5, #10	index z7.s, w5, #10
+sve-data-movement	a74aba04	index z7.s, #-11, w26	index z7.s, #-11, w26
+sve-data-movement	a74cba04	index z7.s, w5, w26	index z7.s, w5, w26
+sve-data-movement	d442a904	index z20.s, #-10, #9	index z20.s, #-10, #9
+sve-data-movement	d444a904	index z20.s, w6, #9	index z20.s, w6, #9
+sve-data-movement	d44ab904	index z20.s, #-10, w25	index z20.s, #-10, w25
+sve-data-movement	d44cb904	index z20.s, w6, w25	index z20.s, w6, w25
+sve-data-movement	e142a804	index z1.s, #-9, #8	index z1.s, #-9, #8
+sve-data-movement	e144a804	index z1.s, w7, #8	index z1.s, w7, #8
+sve-data-movement	e14ab804	index z1.s, #-9, w24	index z1.s, #-9, w24
+sve-data-movement	e14cb804	index z1.s, w7, w24	index z1.s, w7, w24
+sve-data-movement	0e43a704	index z14.s, #-8, #7	index z14.s, #-8, #7
+sve-data-movement	0e45a704	index z14.s, w8, #7	index z14.s, w8, #7
+sve-data-movement	0e4bb704	index z14.s, #-8, w23	index z14.s, #-8, w23
+sve-data-movement	0e4db704	index z14.s, w8, w23	index z14.s, w8, w23
+sve-data-movement	3b43a604	index z27.s, #-7, #6	index z27.s, #-7, #6
+sve-data-movement	3b45a604	index z27.s, w9, #6	index z27.s, w9, #6
+sve-data-movement	3b4bb604	index z27.s, #-7, w22	index z27.s, #-7, w22
+sve-data-movement	3b4db604	index z27.s, w9, w22	index z27.s, w9, w22
+sve-data-movement	4843a504	index z8.s, #-6, #5	index z8.s, #-6, #5
+sve-data-movement	4845a504	index z8.s, w10, #5	index z8.s, w10, #5
+sve-data-movement	484bb504	index z8.s, #-6, w21	index z8.s, #-6, w21
+sve-data-movement	484db504	index z8.s, w10, w21	index z8.s, w10, w21
+sve-data-movement	7543a404	index z21.s, #-5, #4	index z21.s, #-5, #4
+sve-data-movement	7545a404	index z21.s, w11, #4	index z21.s, w11, #4
+sve-data-movement	754bb404	index z21.s, #-5, w20	index z21.s, #-5, w20
+sve-data-movement	754db404	index z21.s, w11, w20	index z21.s, w11, w20
+sve-data-movement	8243a304	index z2.s, #-4, #3	index z2.s, #-4, #3
+sve-data-movement	8245a304	index z2.s, w12, #3	index z2.s, w12, #3
+sve-data-movement	824bb304	index z2.s, #-4, w19	index z2.s, #-4, w19
+sve-data-movement	824db304	index z2.s, w12, w19	index z2.s, w12, w19
+sve-data-movement	af43a204	index z15.s, #-3, #2	index z15.s, #-3, #2
+sve-data-movement	af45a204	index z15.s, w13, #2	index z15.s, w13, #2
+sve-data-movement	af4bb204	index z15.s, #-3, w18	index z15.s, #-3, w18
+sve-data-movement	af4db204	index z15.s, w13, w18	index z15.s, w13, w18
+sve-data-movement	dc43a104	index z28.s, #-2, #1	index z28.s, #-2, #1
+sve-data-movement	dc45a104	index z28.s, w14, #1	index z28.s, w14, #1
+sve-data-movement	dc4bb104	index z28.s, #-2, w17	index z28.s, #-2, w17
+sve-data-movement	dc4db104	index z28.s, w14, w17	index z28.s, w14, w17
+sve-data-movement	e943a004	index z9.s, #-1, #0	index z9.s, #-1, #0
+sve-data-movement	e945a004	index z9.s, w15, #0	index z9.s, w15, #0
+sve-data-movement	e94bb004	index z9.s, #-1, w16	index z9.s, #-1, w16
+sve-data-movement	e94db004	index z9.s, w15, w16	index z9.s, w15, w16
+sve-data-movement	1640bf04	index z22.s, #0, #-1	index z22.s, #0, #-1
+sve-data-movement	1646bf04	index z22.s, w16, #-1	index z22.s, w16, #-1
+sve-data-movement	1648af04	index z22.s, #0, w15	index z22.s, #0, w15
+sve-data-movement	164eaf04	index z22.s, w16, w15	index z22.s, w16, w15
+sve-data-movement	2340be04	index z3.s, #1, #-2	index z3.s, #1, #-2
+sve-data-movement	2346be04	index z3.s, w17, #-2	index z3.s, w17, #-2
+sve-data-movement	2348ae04	index z3.s, #1, w14	index z3.s, #1, w14
+sve-data-movement	234eae04	index z3.s, w17, w14	index z3.s, w17, w14
+sve-data-movement	5040bd04	index z16.s, #2, #-3	index z16.s, #2, #-3
+sve-data-movement	5046bd04	index z16.s, w18, #-3	index z16.s, w18, #-3
+sve-data-movement	5048ad04	index z16.s, #2, w13	index z16.s, #2, w13
+sve-data-movement	504ead04	index z16.s, w18, w13	index z16.s, w18, w13
+sve-data-movement	7d40bc04	index z29.s, #3, #-4	index z29.s, #3, #-4
+sve-data-movement	7d46bc04	index z29.s, w19, #-4	index z29.s, w19, #-4
+sve-data-movement	7d48ac04	index z29.s, #3, w12	index z29.s, #3, w12
+sve-data-movement	7d4eac04	index z29.s, w19, w12	index z29.s, w19, w12
+sve-data-movement	8a40bb04	index z10.s, #4, #-5	index z10.s, #4, #-5
+sve-data-movement	8a46bb04	index z10.s, w20, #-5	index z10.s, w20, #-5
+sve-data-movement	8a48ab04	index z10.s, #4, w11	index z10.s, #4, w11
+sve-data-movement	8a4eab04	index z10.s, w20, w11	index z10.s, w20, w11
+sve-data-movement	b740ba04	index z23.s, #5, #-6	index z23.s, #5, #-6
+sve-data-movement	b746ba04	index z23.s, w21, #-6	index z23.s, w21, #-6
+sve-data-movement	b748aa04	index z23.s, #5, w10	index z23.s, #5, w10
+sve-data-movement	b74eaa04	index z23.s, w21, w10	index z23.s, w21, w10
+sve-data-movement	c440b904	index z4.s, #6, #-7	index z4.s, #6, #-7
+sve-data-movement	c446b904	index z4.s, w22, #-7	index z4.s, w22, #-7
+sve-data-movement	c448a904	index z4.s, #6, w9	index z4.s, #6, w9
+sve-data-movement	c44ea904	index z4.s, w22, w9	index z4.s, w22, w9
+sve-data-movement	f140b804	index z17.s, #7, #-8	index z17.s, #7, #-8
+sve-data-movement	f146b804	index z17.s, w23, #-8	index z17.s, w23, #-8
+sve-data-movement	f148a804	index z17.s, #7, w8	index z17.s, #7, w8
+sve-data-movement	f14ea804	index z17.s, w23, w8	index z17.s, w23, w8
+sve-data-movement	1e41b704	index z30.s, #8, #-9	index z30.s, #8, #-9
+sve-data-movement	1e47b704	index z30.s, w24, #-9	index z30.s, w24, #-9
+sve-data-movement	1e49a704	index z30.s, #8, w7	index z30.s, #8, w7
+sve-data-movement	1e4fa704	index z30.s, w24, w7	index z30.s, w24, w7
+sve-data-movement	2b41b604	index z11.s, #9, #-10	index z11.s, #9, #-10
+sve-data-movement	2b47b604	index z11.s, w25, #-10	index z11.s, w25, #-10
+sve-data-movement	2b49a604	index z11.s, #9, w6	index z11.s, #9, w6
+sve-data-movement	2b4fa604	index z11.s, w25, w6	index z11.s, w25, w6
+sve-data-movement	5841b504	index z24.s, #10, #-11	index z24.s, #10, #-11
+sve-data-movement	5847b504	index z24.s, w26, #-11	index z24.s, w26, #-11
+sve-data-movement	5849a504	index z24.s, #10, w5	index z24.s, #10, w5
+sve-data-movement	584fa504	index z24.s, w26, w5	index z24.s, w26, w5
+sve-data-movement	6541b404	index z5.s, #11, #-12	index z5.s, #11, #-12
+sve-data-movement	6547b404	index z5.s, w27, #-12	index z5.s, w27, #-12
+sve-data-movement	6549a404	index z5.s, #11, w4	index z5.s, #11, w4
+sve-data-movement	654fa404	index z5.s, w27, w4	index z5.s, w27, w4
+sve-data-movement	9241b304	index z18.s, #12, #-13	index z18.s, #12, #-13
+sve-data-movement	9247b304	index z18.s, w28, #-13	index z18.s, w28, #-13
+sve-data-movement	9249a304	index z18.s, #12, w3	index z18.s, #12, w3
+sve-data-movement	924fa304	index z18.s, w28, w3	index z18.s, w28, w3
+sve-data-movement	bf41b204	index z31.s, #13, #-14	index z31.s, #13, #-14
+sve-data-movement	bf47b204	index z31.s, w29, #-14	index z31.s, w29, #-14
+sve-data-movement	bf49a204	index z31.s, #13, w2	index z31.s, #13, w2
+sve-data-movement	bf4fa204	index z31.s, w29, w2	index z31.s, w29, w2
+sve-data-movement	cc41b104	index z12.s, #14, #-15	index z12.s, #14, #-15
+sve-data-movement	cc47b104	index z12.s, w30, #-15	index z12.s, w30, #-15
+sve-data-movement	cc49a104	index z12.s, #14, w1	index z12.s, #14, w1
+sve-data-movement	cc4fa104	index z12.s, w30, w1	index z12.s, w30, w1
+sve-data-movement	f941b004	index z25.s, #15, #-16	index z25.s, #15, #-16
+sve-data-movement	f947b004	index z25.s, wzr, #-16	index z25.s, wzr, #-16
+sve-data-movement	f949a004	index z25.s, #15, w0	index z25.s, #15, w0
+sve-data-movement	f94fa004	index z25.s, wzr, w0	index z25.s, wzr, w0
+sve-data-movement	1f38a005	dup z31.s, w0	mov z31.s, w0
+sve-data-movement	1f38a405	insr z31.s, w0	insr z31.s, w0
+sve-data-movement	1f38b405	insr z31.s, s0	insr z31.s, s0
+sve-data-movement	1fa0a805	cpy z31.s, p0/m, w0	mov z31.s, p0/m, w0
+sve-data-movement	1f80a005	cpy z31.s, p0/m, s0	mov z31.s, p0/m, s0
+sve-data-movement	1fa0a005	lasta wzr, p0, z0.s	lasta wzr, p0, z0.s
+sve-data-movement	1f80a205	lasta s31, p0, z0.s	lasta s31, p0, z0.s
+sve-data-movement	1fa0b005	clasta wzr, p0, wzr, z0.s	clasta wzr, p0, wzr, z0.s
+sve-data-movement	1f80aa05	clasta s31, p0, s31, z0.s	clasta s31, p0, s31, z0.s
+sve-data-movement	1f80a805	clasta z31.s, p0, z31.s, z0.s	clasta z31.s, p0, z31.s, z0.s
+sve-data-movement	1fa0a105	lastb wzr, p0, z0.s	lastb wzr, p0, z0.s
+sve-data-movement	1f80a305	lastb s31, p0, z0.s	lastb s31, p0, z0.s
+sve-data-movement	1fa0b105	clastb wzr, p0, wzr, z0.s	clastb wzr, p0, wzr, z0.s
+sve-data-movement	1f80ab05	clastb s31, p0, s31, z0.s	clastb s31, p0, s31, z0.s
+sve-data-movement	1f80a905	clastb z31.s, p0, z31.s, z0.s	clastb z31.s, p0, z31.s, z0.s
+sve-data-movement	1faca805	cpy z31.s, p3/m, w0	mov z31.s, p3/m, w0
+sve-data-movement	1f8ca005	cpy z31.s, p3/m, s0	mov z31.s, p3/m, s0
+sve-data-movement	1faca005	lasta wzr, p3, z0.s	lasta wzr, p3, z0.s
+sve-data-movement	1f8ca205	lasta s31, p3, z0.s	lasta s31, p3, z0.s
+sve-data-movement	1facb005	clasta wzr, p3, wzr, z0.s	clasta wzr, p3, wzr, z0.s
+sve-data-movement	1f8caa05	clasta s31, p3, s31, z0.s	clasta s31, p3, s31, z0.s
+sve-data-movement	1f8ca805	clasta z31.s, p3, z31.s, z0.s	clasta z31.s, p3, z31.s, z0.s
+sve-data-movement	1faca105	lastb wzr, p3, z0.s	lastb wzr, p3, z0.s
+sve-data-movement	1f8ca305	lastb s31, p3, z0.s	lastb s31, p3, z0.s
+sve-data-movement	1facb105	clastb wzr, p3, wzr, z0.s	clastb wzr, p3, wzr, z0.s
+sve-data-movement	1f8cab05	clastb s31, p3, s31, z0.s	clastb s31, p3, s31, z0.s
+sve-data-movement	1f8ca905	clastb z31.s, p3, z31.s, z0.s	clastb z31.s, p3, z31.s, z0.s
+sve-data-movement	1fbca805	cpy z31.s, p7/m, w0	mov z31.s, p7/m, w0
+sve-data-movement	1f9ca005	cpy z31.s, p7/m, s0	mov z31.s, p7/m, s0
+sve-data-movement	1fbca005	lasta wzr, p7, z0.s	lasta wzr, p7, z0.s
+sve-data-movement	1f9ca205	lasta s31, p7, z0.s	lasta s31, p7, z0.s
+sve-data-movement	1fbcb005	clasta wzr, p7, wzr, z0.s	clasta wzr, p7, wzr, z0.s
+sve-data-movement	1f9caa05	clasta s31, p7, s31, z0.s	clasta s31, p7, s31, z0.s
+sve-data-movement	1f9ca805	clasta z31.s, p7, z31.s, z0.s	clasta z31.s, p7, z31.s, z0.s
+sve-data-movement	1fbca105	lastb wzr, p7, z0.s	lastb wzr, p7, z0.s
+sve-data-movement	1f9ca305	lastb s31, p7, z0.s	lastb s31, p7, z0.s
+sve-data-movement	1fbcb105	clastb wzr, p7, wzr, z0.s	clastb wzr, p7, wzr, z0.s
+sve-data-movement	1f9cab05	clastb s31, p7, s31, z0.s	clastb s31, p7, s31, z0.s
+sve-data-movement	1f9ca905	clastb z31.s, p7, z31.s, z0.s	clastb z31.s, p7, z31.s, z0.s
+sve-data-movement	e03ba005	dup z0.s, wsp	mov z0.s, wsp
+sve-data-movement	e03ba405	insr z0.s, wzr	insr z0.s, wzr
+sve-data-movement	e03bb405	insr z0.s, s31	insr z0.s, s31
+sve-data-movement	e0a3a805	cpy z0.s, p0/m, wsp	mov z0.s, p0/m, wsp
+sve-data-movement	e083a005	cpy z0.s, p0/m, s31	mov z0.s, p0/m, s31
+sve-data-movement	e0a3a005	lasta w0, p0, z31.s	lasta w0, p0, z31.s
+sve-data-movement	e083a205	lasta s0, p0, z31.s	lasta s0, p0, z31.s
+sve-data-movement	e0a3b005	clasta w0, p0, w0, z31.s	clasta w0, p0, w0, z31.s
+sve-data-movement	e083aa05	clasta s0, p0, s0, z31.s	clasta s0, p0, s0, z31.s
+sve-data-movement	e083a805	clasta z0.s, p0, z0.s, z31.s	clasta z0.s, p0, z0.s, z31.s
+sve-data-movement	e0a3a105	lastb w0, p0, z31.s	lastb w0, p0, z31.s
+sve-data-movement	e083a305	lastb s0, p0, z31.s	lastb s0, p0, z31.s
+sve-data-movement	e0a3b105	clastb w0, p0, w0, z31.s	clastb w0, p0, w0, z31.s
+sve-data-movement	e083ab05	clastb s0, p0, s0, z31.s	clastb s0, p0, s0, z31.s
+sve-data-movement	e083a905	clastb z0.s, p0, z0.s, z31.s	clastb z0.s, p0, z0.s, z31.s
+sve-data-movement	e0afa805	cpy z0.s, p3/m, wsp	mov z0.s, p3/m, wsp
+sve-data-movement	e08fa005	cpy z0.s, p3/m, s31	mov z0.s, p3/m, s31
+sve-data-movement	e0afa005	lasta w0, p3, z31.s	lasta w0, p3, z31.s
+sve-data-movement	e08fa205	lasta s0, p3, z31.s	lasta s0, p3, z31.s
+sve-data-movement	e0afb005	clasta w0, p3, w0, z31.s	clasta w0, p3, w0, z31.s
+sve-data-movement	e08faa05	clasta s0, p3, s0, z31.s	clasta s0, p3, s0, z31.s
+sve-data-movement	e08fa805	clasta z0.s, p3, z0.s, z31.s	clasta z0.s, p3, z0.s, z31.s
+sve-data-movement	e0afa105	lastb w0, p3, z31.s	lastb w0, p3, z31.s
+sve-data-movement	e08fa305	lastb s0, p3, z31.s	lastb s0, p3, z31.s
+sve-data-movement	e0afb105	clastb w0, p3, w0, z31.s	clastb w0, p3, w0, z31.s
+sve-data-movement	e08fab05	clastb s0, p3, s0, z31.s	clastb s0, p3, s0, z31.s
+sve-data-movement	e08fa905	clastb z0.s, p3, z0.s, z31.s	clastb z0.s, p3, z0.s, z31.s
+sve-data-movement	e0bfa805	cpy z0.s, p7/m, wsp	mov z0.s, p7/m, wsp
+sve-data-movement	e09fa005	cpy z0.s, p7/m, s31	mov z0.s, p7/m, s31
+sve-data-movement	e0bfa005	lasta w0, p7, z31.s	lasta w0, p7, z31.s
+sve-data-movement	e09fa205	lasta s0, p7, z31.s	lasta s0, p7, z31.s
+sve-data-movement	e0bfb005	clasta w0, p7, w0, z31.s	clasta w0, p7, w0, z31.s
+sve-data-movement	e09faa05	clasta s0, p7, s0, z31.s	clasta s0, p7, s0, z31.s
+sve-data-movement	e09fa805	clasta z0.s, p7, z0.s, z31.s	clasta z0.s, p7, z0.s, z31.s
+sve-data-movement	e0bfa105	lastb w0, p7, z31.s	lastb w0, p7, z31.s
+sve-data-movement	e09fa305	lastb s0, p7, z31.s	lastb s0, p7, z31.s
+sve-data-movement	e0bfb105	clastb w0, p7, w0, z31.s	clastb w0, p7, w0, z31.s
+sve-data-movement	e09fab05	clastb s0, p7, s0, z31.s	clastb s0, p7, s0, z31.s
+sve-data-movement	e09fa905	clastb z0.s, p7, z0.s, z31.s	clastb z0.s, p7, z0.s, z31.s
+sve-data-movement	6d3aa005	dup z13.s, w19	mov z13.s, w19
+sve-data-movement	6d3aa405	insr z13.s, w19	insr z13.s, w19
+sve-data-movement	6d3ab405	insr z13.s, s19	insr z13.s, s19
+sve-data-movement	6da2a805	cpy z13.s, p0/m, w19	mov z13.s, p0/m, w19
+sve-data-movement	6d82a005	cpy z13.s, p0/m, s19	mov z13.s, p0/m, s19
+sve-data-movement	6da2a005	lasta w13, p0, z19.s	lasta w13, p0, z19.s
+sve-data-movement	6d82a205	lasta s13, p0, z19.s	lasta s13, p0, z19.s
+sve-data-movement	6da2b005	clasta w13, p0, w13, z19.s	clasta w13, p0, w13, z19.s
+sve-data-movement	6d82aa05	clasta s13, p0, s13, z19.s	clasta s13, p0, s13, z19.s
+sve-data-movement	6d82a805	clasta z13.s, p0, z13.s, z19.s	clasta z13.s, p0, z13.s, z19.s
+sve-data-movement	6da2a105	lastb w13, p0, z19.s	lastb w13, p0, z19.s
+sve-data-movement	6d82a305	lastb s13, p0, z19.s	lastb s13, p0, z19.s
+sve-data-movement	6da2b105	clastb w13, p0, w13, z19.s	clastb w13, p0, w13, z19.s
+sve-data-movement	6d82ab05	clastb s13, p0, s13, z19.s	clastb s13, p0, s13, z19.s
+sve-data-movement	6d82a905	clastb z13.s, p0, z13.s, z19.s	clastb z13.s, p0, z13.s, z19.s
+sve-data-movement	6daea805	cpy z13.s, p3/m, w19	mov z13.s, p3/m, w19
+sve-data-movement	6d8ea005	cpy z13.s, p3/m, s19	mov z13.s, p3/m, s19
+sve-data-movement	6daea005	lasta w13, p3, z19.s	lasta w13, p3, z19.s
+sve-data-movement	6d8ea205	lasta s13, p3, z19.s	lasta s13, p3, z19.s
+sve-data-movement	6daeb005	clasta w13, p3, w13, z19.s	clasta w13, p3, w13, z19.s
+sve-data-movement	6d8eaa05	clasta s13, p3, s13, z19.s	clasta s13, p3, s13, z19.s
+sve-data-movement	6d8ea805	clasta z13.s, p3, z13.s, z19.s	clasta z13.s, p3, z13.s, z19.s
+sve-data-movement	6daea105	lastb w13, p3, z19.s	lastb w13, p3, z19.s
+sve-data-movement	6d8ea305	lastb s13, p3, z19.s	lastb s13, p3, z19.s
+sve-data-movement	6daeb105	clastb w13, p3, w13, z19.s	clastb w13, p3, w13, z19.s
+sve-data-movement	6d8eab05	clastb s13, p3, s13, z19.s	clastb s13, p3, s13, z19.s
+sve-data-movement	6d8ea905	clastb z13.s, p3, z13.s, z19.s	clastb z13.s, p3, z13.s, z19.s
+sve-data-movement	6dbea805	cpy z13.s, p7/m, w19	mov z13.s, p7/m, w19
+sve-data-movement	6d9ea005	cpy z13.s, p7/m, s19	mov z13.s, p7/m, s19
+sve-data-movement	6dbea005	lasta w13, p7, z19.s	lasta w13, p7, z19.s
+sve-data-movement	6d9ea205	lasta s13, p7, z19.s	lasta s13, p7, z19.s
+sve-data-movement	6dbeb005	clasta w13, p7, w13, z19.s	clasta w13, p7, w13, z19.s
+sve-data-movement	6d9eaa05	clasta s13, p7, s13, z19.s	clasta s13, p7, s13, z19.s
+sve-data-movement	6d9ea805	clasta z13.s, p7, z13.s, z19.s	clasta z13.s, p7, z13.s, z19.s
+sve-data-movement	6dbea105	lastb w13, p7, z19.s	lastb w13, p7, z19.s
+sve-data-movement	6d9ea305	lastb s13, p7, z19.s	lastb s13, p7, z19.s
+sve-data-movement	6dbeb105	clastb w13, p7, w13, z19.s	clastb w13, p7, w13, z19.s
+sve-data-movement	6d9eab05	clastb s13, p7, s13, z19.s	clastb s13, p7, s13, z19.s
+sve-data-movement	6d9ea905	clastb z13.s, p7, z13.s, z19.s	clastb z13.s, p7, z13.s, z19.s
+sve-data-movement	02d0b825	dup z2.s, #-128	mov z2.s, #-128
+sve-data-movement	02109005	cpy z2.s, p0/z, #-128	mov z2.s, p0/z, #-128
+sve-data-movement	02109705	cpy z2.s, p7/z, #-128	mov z2.s, p7/z, #-128
+sve-data-movement	02109805	cpy z2.s, p8/z, #-128	mov z2.s, p8/z, #-128
+sve-data-movement	02109f05	cpy z2.s, p15/z, #-128	mov z2.s, p15/z, #-128
+sve-data-movement	02509005	cpy z2.s, p0/m, #-128	mov z2.s, p0/m, #-128
+sve-data-movement	02509705	cpy z2.s, p7/m, #-128	mov z2.s, p7/m, #-128
+sve-data-movement	02509805	cpy z2.s, p8/m, #-128	mov z2.s, p8/m, #-128
+sve-data-movement	02509f05	cpy z2.s, p15/m, #-128	mov z2.s, p15/m, #-128
+sve-data-movement	02f0b825	dup z2.s, #-128, lsl #8	mov z2.s, #-32768
+sve-data-movement	02309005	cpy z2.s, p0/z, #-128, lsl #8	mov z2.s, p0/z, #-32768
+sve-data-movement	02309705	cpy z2.s, p7/z, #-128, lsl #8	mov z2.s, p7/z, #-32768
+sve-data-movement	02309805	cpy z2.s, p8/z, #-128, lsl #8	mov z2.s, p8/z, #-32768
+sve-data-movement	02309f05	cpy z2.s, p15/z, #-128, lsl #8	mov z2.s, p15/z, #-32768
+sve-data-movement	02709005	cpy z2.s, p0/m, #-128, lsl #8	mov z2.s, p0/m, #-32768
+sve-data-movement	02709705	cpy z2.s, p7/m, #-128, lsl #8	mov z2.s, p7/m, #-32768
+sve-data-movement	02709805	cpy z2.s, p8/m, #-128, lsl #8	mov z2.s, p8/m, #-32768
+sve-data-movement	02709f05	cpy z2.s, p15/m, #-128, lsl #8	mov z2.s, p15/m, #-32768
+sve-data-movement	25d0b825	dup z5.s, #-127	mov z5.s, #-127
+sve-data-movement	25109005	cpy z5.s, p0/z, #-127	mov z5.s, p0/z, #-127
+sve-data-movement	25109705	cpy z5.s, p7/z, #-127	mov z5.s, p7/z, #-127
+sve-data-movement	25109805	cpy z5.s, p8/z, #-127	mov z5.s, p8/z, #-127
+sve-data-movement	25109f05	cpy z5.s, p15/z, #-127	mov z5.s, p15/z, #-127
+sve-data-movement	25509005	cpy z5.s, p0/m, #-127	mov z5.s, p0/m, #-127
+sve-data-movement	25509705	cpy z5.s, p7/m, #-127	mov z5.s, p7/m, #-127
+sve-data-movement	25509805	cpy z5.s, p8/m, #-127	mov z5.s, p8/m, #-127
+sve-data-movement	25509f05	cpy z5.s, p15/m, #-127	mov z5.s, p15/m, #-127
+sve-data-movement	25f0b825	dup z5.s, #-127, lsl #8	mov z5.s, #-32512
+sve-data-movement	25309005	cpy z5.s, p0/z, #-127, lsl #8	mov z5.s, p0/z, #-32512
+sve-data-movement	25309705	cpy z5.s, p7/z, #-127, lsl #8	mov z5.s, p7/z, #-32512
+sve-data-movement	25309805	cpy z5.s, p8/z, #-127, lsl #8	mov z5.s, p8/z, #-32512
+sve-data-movement	25309f05	cpy z5.s, p15/z, #-127, lsl #8	mov z5.s, p15/z, #-32512
+sve-data-movement	25709005	cpy z5.s, p0/m, #-127, lsl #8	mov z5.s, p0/m, #-32512
+sve-data-movement	25709705	cpy z5.s, p7/m, #-127, lsl #8	mov z5.s, p7/m, #-32512
+sve-data-movement	25709805	cpy z5.s, p8/m, #-127, lsl #8	mov z5.s, p8/m, #-32512
+sve-data-movement	25709f05	cpy z5.s, p15/m, #-127, lsl #8	mov z5.s, p15/m, #-32512
+sve-data-movement	ffdfb825	dup z31.s, #-1	mov z31.s, #-1
+sve-data-movement	ff1f9005	cpy z31.s, p0/z, #-1	mov z31.s, p0/z, #-1
+sve-data-movement	ff1f9705	cpy z31.s, p7/z, #-1	mov z31.s, p7/z, #-1
+sve-data-movement	ff1f9805	cpy z31.s, p8/z, #-1	mov z31.s, p8/z, #-1
+sve-data-movement	ff1f9f05	cpy z31.s, p15/z, #-1	mov z31.s, p15/z, #-1
+sve-data-movement	ff5f9005	cpy z31.s, p0/m, #-1	mov z31.s, p0/m, #-1
+sve-data-movement	ff5f9705	cpy z31.s, p7/m, #-1	mov z31.s, p7/m, #-1
+sve-data-movement	ff5f9805	cpy z31.s, p8/m, #-1	mov z31.s, p8/m, #-1
+sve-data-movement	ff5f9f05	cpy z31.s, p15/m, #-1	mov z31.s, p15/m, #-1
+sve-data-movement	ffffb825	dup z31.s, #-1, lsl #8	mov z31.s, #-256
+sve-data-movement	ff3f9005	cpy z31.s, p0/z, #-1, lsl #8	mov z31.s, p0/z, #-256
+sve-data-movement	ff3f9705	cpy z31.s, p7/z, #-1, lsl #8	mov z31.s, p7/z, #-256
+sve-data-movement	ff3f9805	cpy z31.s, p8/z, #-1, lsl #8	mov z31.s, p8/z, #-256
+sve-data-movement	ff3f9f05	cpy z31.s, p15/z, #-1, lsl #8	mov z31.s, p15/z, #-256
+sve-data-movement	ff7f9005	cpy z31.s, p0/m, #-1, lsl #8	mov z31.s, p0/m, #-256
+sve-data-movement	ff7f9705	cpy z31.s, p7/m, #-1, lsl #8	mov z31.s, p7/m, #-256
+sve-data-movement	ff7f9805	cpy z31.s, p8/m, #-1, lsl #8	mov z31.s, p8/m, #-256
+sve-data-movement	ff7f9f05	cpy z31.s, p15/m, #-1, lsl #8	mov z31.s, p15/m, #-256
+sve-data-movement	02c0b825	dup z2.s, #0	mov z2.s, #0
+sve-data-movement	02009005	cpy z2.s, p0/z, #0	mov z2.s, p0/z, #0
+sve-data-movement	02009705	cpy z2.s, p7/z, #0	mov z2.s, p7/z, #0
+sve-data-movement	02009805	cpy z2.s, p8/z, #0	mov z2.s, p8/z, #0
+sve-data-movement	02009f05	cpy z2.s, p15/z, #0	mov z2.s, p15/z, #0
+sve-data-movement	02409005	cpy z2.s, p0/m, #0	mov z2.s, p0/m, #0
+sve-data-movement	02409705	cpy z2.s, p7/m, #0	mov z2.s, p7/m, #0
+sve-data-movement	02409805	cpy z2.s, p8/m, #0	mov z2.s, p8/m, #0
+sve-data-movement	02409f05	cpy z2.s, p15/m, #0	mov z2.s, p15/m, #0
+sve-data-movement	02e0b825	dup z2.s, #0, lsl #8	mov z2.s, #0, lsl #8
+sve-data-movement	02209005	cpy z2.s, p0/z, #0, lsl #8	mov z2.s, p0/z, #0, lsl #8
+sve-data-movement	02209705	cpy z2.s, p7/z, #0, lsl #8	mov z2.s, p7/z, #0, lsl #8
+sve-data-movement	02209805	cpy z2.s, p8/z, #0, lsl #8	mov z2.s, p8/z, #0, lsl #8
+sve-data-movement	02209f05	cpy z2.s, p15/z, #0, lsl #8	mov z2.s, p15/z, #0, lsl #8
+sve-data-movement	02609005	cpy z2.s, p0/m, #0, lsl #8	mov z2.s, p0/m, #0, lsl #8
+sve-data-movement	02609705	cpy z2.s, p7/m, #0, lsl #8	mov z2.s, p7/m, #0, lsl #8
+sve-data-movement	02609805	cpy z2.s, p8/m, #0, lsl #8	mov z2.s, p8/m, #0, lsl #8
+sve-data-movement	02609f05	cpy z2.s, p15/m, #0, lsl #8	mov z2.s, p15/m, #0, lsl #8
+sve-data-movement	25c0b825	dup z5.s, #1	mov z5.s, #1
+sve-data-movement	25009005	cpy z5.s, p0/z, #1	mov z5.s, p0/z, #1
+sve-data-movement	25009705	cpy z5.s, p7/z, #1	mov z5.s, p7/z, #1
+sve-data-movement	25009805	cpy z5.s, p8/z, #1	mov z5.s, p8/z, #1
+sve-data-movement	25009f05	cpy z5.s, p15/z, #1	mov z5.s, p15/z, #1
+sve-data-movement	25409005	cpy z5.s, p0/m, #1	mov z5.s, p0/m, #1
+sve-data-movement	25409705	cpy z5.s, p7/m, #1	mov z5.s, p7/m, #1
+sve-data-movement	25409805	cpy z5.s, p8/m, #1	mov z5.s, p8/m, #1
+sve-data-movement	25409f05	cpy z5.s, p15/m, #1	mov z5.s, p15/m, #1
+sve-data-movement	25e0b825	dup z5.s, #1, lsl #8	mov z5.s, #256
+sve-data-movement	25209005	cpy z5.s, p0/z, #1, lsl #8	mov z5.s, p0/z, #256
+sve-data-movement	25209705	cpy z5.s, p7/z, #1, lsl #8	mov z5.s, p7/z, #256
+sve-data-movement	25209805	cpy z5.s, p8/z, #1, lsl #8	mov z5.s, p8/z, #256
+sve-data-movement	25209f05	cpy z5.s, p15/z, #1, lsl #8	mov z5.s, p15/z, #256
+sve-data-movement	25609005	cpy z5.s, p0/m, #1, lsl #8	mov z5.s, p0/m, #256
+sve-data-movement	25609705	cpy z5.s, p7/m, #1, lsl #8	mov z5.s, p7/m, #256
+sve-data-movement	25609805	cpy z5.s, p8/m, #1, lsl #8	mov z5.s, p8/m, #256
+sve-data-movement	25609f05	cpy z5.s, p15/m, #1, lsl #8	mov z5.s, p15/m, #256
+sve-data-movement	f7c0b825	dup z23.s, #7	mov z23.s, #7
+sve-data-movement	f7009005	cpy z23.s, p0/z, #7	mov z23.s, p0/z, #7
+sve-data-movement	f7009705	cpy z23.s, p7/z, #7	mov z23.s, p7/z, #7
+sve-data-movement	f7009805	cpy z23.s, p8/z, #7	mov z23.s, p8/z, #7
+sve-data-movement	f7009f05	cpy z23.s, p15/z, #7	mov z23.s, p15/z, #7
+sve-data-movement	f7409005	cpy z23.s, p0/m, #7	mov z23.s, p0/m, #7
+sve-data-movement	f7409705	cpy z23.s, p7/m, #7	mov z23.s, p7/m, #7
+sve-data-movement	f7409805	cpy z23.s, p8/m, #7	mov z23.s, p8/m, #7
+sve-data-movement	f7409f05	cpy z23.s, p15/m, #7	mov z23.s, p15/m, #7
+sve-data-movement	f7e0b825	dup z23.s, #7, lsl #8	mov z23.s, #1792
+sve-data-movement	f7209005	cpy z23.s, p0/z, #7, lsl #8	mov z23.s, p0/z, #1792
+sve-data-movement	f7209705	cpy z23.s, p7/z, #7, lsl #8	mov z23.s, p7/z, #1792
+sve-data-movement	f7209805	cpy z23.s, p8/z, #7, lsl #8	mov z23.s, p8/z, #1792
+sve-data-movement	f7209f05	cpy z23.s, p15/z, #7, lsl #8	mov z23.s, p15/z, #1792
+sve-data-movement	f7609005	cpy z23.s, p0/m, #7, lsl #8	mov z23.s, p0/m, #1792
+sve-data-movement	f7609705	cpy z23.s, p7/m, #7, lsl #8	mov z23.s, p7/m, #1792
+sve-data-movement	f7609805	cpy z23.s, p8/m, #7, lsl #8	mov z23.s, p8/m, #1792
+sve-data-movement	f7609f05	cpy z23.s, p15/m, #7, lsl #8	mov z23.s, p15/m, #1792
+sve-data-movement	dccfb825	dup z28.s, #126	mov z28.s, #126
+sve-data-movement	dc0f9005	cpy z28.s, p0/z, #126	mov z28.s, p0/z, #126
+sve-data-movement	dc0f9705	cpy z28.s, p7/z, #126	mov z28.s, p7/z, #126
+sve-data-movement	dc0f9805	cpy z28.s, p8/z, #126	mov z28.s, p8/z, #126
+sve-data-movement	dc0f9f05	cpy z28.s, p15/z, #126	mov z28.s, p15/z, #126
+sve-data-movement	dc4f9005	cpy z28.s, p0/m, #126	mov z28.s, p0/m, #126
+sve-data-movement	dc4f9705	cpy z28.s, p7/m, #126	mov z28.s, p7/m, #126
+sve-data-movement	dc4f9805	cpy z28.s, p8/m, #126	mov z28.s, p8/m, #126
+sve-data-movement	dc4f9f05	cpy z28.s, p15/m, #126	mov z28.s, p15/m, #126
+sve-data-movement	dcefb825	dup z28.s, #126, lsl #8	mov z28.s, #32256
+sve-data-movement	dc2f9005	cpy z28.s, p0/z, #126, lsl #8	mov z28.s, p0/z, #32256
+sve-data-movement	dc2f9705	cpy z28.s, p7/z, #126, lsl #8	mov z28.s, p7/z, #32256
+sve-data-movement	dc2f9805	cpy z28.s, p8/z, #126, lsl #8	mov z28.s, p8/z, #32256
+sve-data-movement	dc2f9f05	cpy z28.s, p15/z, #126, lsl #8	mov z28.s, p15/z, #32256
+sve-data-movement	dc6f9005	cpy z28.s, p0/m, #126, lsl #8	mov z28.s, p0/m, #32256
+sve-data-movement	dc6f9705	cpy z28.s, p7/m, #126, lsl #8	mov z28.s, p7/m, #32256
+sve-data-movement	dc6f9805	cpy z28.s, p8/m, #126, lsl #8	mov z28.s, p8/m, #32256
+sve-data-movement	dc6f9f05	cpy z28.s, p15/m, #126, lsl #8	mov z28.s, p15/m, #32256
+sve-data-movement	ffcfb825	dup z31.s, #127	mov z31.s, #127
+sve-data-movement	ff0f9005	cpy z31.s, p0/z, #127	mov z31.s, p0/z, #127
+sve-data-movement	ff0f9705	cpy z31.s, p7/z, #127	mov z31.s, p7/z, #127
+sve-data-movement	ff0f9805	cpy z31.s, p8/z, #127	mov z31.s, p8/z, #127
+sve-data-movement	ff0f9f05	cpy z31.s, p15/z, #127	mov z31.s, p15/z, #127
+sve-data-movement	ff4f9005	cpy z31.s, p0/m, #127	mov z31.s, p0/m, #127
+sve-data-movement	ff4f9705	cpy z31.s, p7/m, #127	mov z31.s, p7/m, #127
+sve-data-movement	ff4f9805	cpy z31.s, p8/m, #127	mov z31.s, p8/m, #127
+sve-data-movement	ff4f9f05	cpy z31.s, p15/m, #127	mov z31.s, p15/m, #127
+sve-data-movement	ffefb825	dup z31.s, #127, lsl #8	mov z31.s, #32512
+sve-data-movement	ff2f9005	cpy z31.s, p0/z, #127, lsl #8	mov z31.s, p0/z, #32512
+sve-data-movement	ff2f9705	cpy z31.s, p7/z, #127, lsl #8	mov z31.s, p7/z, #32512
+sve-data-movement	ff2f9805	cpy z31.s, p8/z, #127, lsl #8	mov z31.s, p8/z, #32512
+sve-data-movement	ff2f9f05	cpy z31.s, p15/z, #127, lsl #8	mov z31.s, p15/z, #32512
+sve-data-movement	ff6f9005	cpy z31.s, p0/m, #127, lsl #8	mov z31.s, p0/m, #32512
+sve-data-movement	ff6f9705	cpy z31.s, p7/m, #127, lsl #8	mov z31.s, p7/m, #32512
+sve-data-movement	ff6f9805	cpy z31.s, p8/m, #127, lsl #8	mov z31.s, p8/m, #32512
+sve-data-movement	ff6f9f05	cpy z31.s, p15/m, #127, lsl #8	mov z31.s, p15/m, #32512
+sve-data-movement	e2d7b925	fdup z2.s, #-31.00000000	fmov z2.s, #-31.00000000
+sve-data-movement	e1d79005	fcpy z1.s, p0/m, #-31.00000000	fmov z1.s, p0/m, #-31.00000000
+sve-data-movement	efd79705	fcpy z15.s, p7/m, #-31.00000000	fmov z15.s, p7/m, #-31.00000000
+sve-data-movement	f1d79805	fcpy z17.s, p8/m, #-31.00000000	fmov z17.s, p8/m, #-31.00000000
+sve-data-movement	ffd79f05	fcpy z31.s, p15/m, #-31.00000000	fmov z31.s, p15/m, #-31.00000000
+sve-data-movement	22d6b925	fdup z2.s, #-17.00000000	fmov z2.s, #-17.00000000
+sve-data-movement	21d69005	fcpy z1.s, p0/m, #-17.00000000	fmov z1.s, p0/m, #-17.00000000
+sve-data-movement	2fd69705	fcpy z15.s, p7/m, #-17.00000000	fmov z15.s, p7/m, #-17.00000000
+sve-data-movement	31d69805	fcpy z17.s, p8/m, #-17.00000000	fmov z17.s, p8/m, #-17.00000000
+sve-data-movement	3fd69f05	fcpy z31.s, p15/m, #-17.00000000	fmov z31.s, p15/m, #-17.00000000
+sve-data-movement	02d0b925	fdup z2.s, #-2.00000000	fmov z2.s, #-2.00000000
+sve-data-movement	01d09005	fcpy z1.s, p0/m, #-2.00000000	fmov z1.s, p0/m, #-2.00000000
+sve-data-movement	0fd09705	fcpy z15.s, p7/m, #-2.00000000	fmov z15.s, p7/m, #-2.00000000
+sve-data-movement	11d09805	fcpy z17.s, p8/m, #-2.00000000	fmov z17.s, p8/m, #-2.00000000
+sve-data-movement	1fd09f05	fcpy z31.s, p15/m, #-2.00000000	fmov z31.s, p15/m, #-2.00000000
+sve-data-movement	02deb925	fdup z2.s, #-1.00000000	fmov z2.s, #-1.00000000
+sve-data-movement	01de9005	fcpy z1.s, p0/m, #-1.00000000	fmov z1.s, p0/m, #-1.00000000
+sve-data-movement	0fde9705	fcpy z15.s, p7/m, #-1.00000000	fmov z15.s, p7/m, #-1.00000000
+sve-data-movement	11de9805	fcpy z17.s, p8/m, #-1.00000000	fmov z17.s, p8/m, #-1.00000000
+sve-data-movement	1fde9f05	fcpy z31.s, p15/m, #-1.00000000	fmov z31.s, p15/m, #-1.00000000
+sve-data-movement	02dcb925	fdup z2.s, #-0.50000000	fmov z2.s, #-0.50000000
+sve-data-movement	01dc9005	fcpy z1.s, p0/m, #-0.50000000	fmov z1.s, p0/m, #-0.50000000
+sve-data-movement	0fdc9705	fcpy z15.s, p7/m, #-0.50000000	fmov z15.s, p7/m, #-0.50000000
+sve-data-movement	11dc9805	fcpy z17.s, p8/m, #-0.50000000	fmov z17.s, p8/m, #-0.50000000
+sve-data-movement	1fdc9f05	fcpy z31.s, p15/m, #-0.50000000	fmov z31.s, p15/m, #-0.50000000
+sve-data-movement	02d8b925	fdup z2.s, #-0.12500000	fmov z2.s, #-0.12500000
+sve-data-movement	01d89005	fcpy z1.s, p0/m, #-0.12500000	fmov z1.s, p0/m, #-0.12500000
+sve-data-movement	0fd89705	fcpy z15.s, p7/m, #-0.12500000	fmov z15.s, p7/m, #-0.12500000
+sve-data-movement	11d89805	fcpy z17.s, p8/m, #-0.12500000	fmov z17.s, p8/m, #-0.12500000
+sve-data-movement	1fd89f05	fcpy z31.s, p15/m, #-0.12500000	fmov z31.s, p15/m, #-0.12500000
+sve-data-movement	02c8b925	fdup z2.s, #0.12500000	fmov z2.s, #0.12500000
+sve-data-movement	01c89005	fcpy z1.s, p0/m, #0.12500000	fmov z1.s, p0/m, #0.12500000
+sve-data-movement	0fc89705	fcpy z15.s, p7/m, #0.12500000	fmov z15.s, p7/m, #0.12500000
+sve-data-movement	11c89805	fcpy z17.s, p8/m, #0.12500000	fmov z17.s, p8/m, #0.12500000
+sve-data-movement	1fc89f05	fcpy z31.s, p15/m, #0.12500000	fmov z31.s, p15/m, #0.12500000
+sve-data-movement	22c8b925	fdup z2.s, #0.13281250	fmov z2.s, #0.13281250
+sve-data-movement	21c89005	fcpy z1.s, p0/m, #0.13281250	fmov z1.s, p0/m, #0.13281250
+sve-data-movement	2fc89705	fcpy z15.s, p7/m, #0.13281250	fmov z15.s, p7/m, #0.13281250
+sve-data-movement	31c89805	fcpy z17.s, p8/m, #0.13281250	fmov z17.s, p8/m, #0.13281250
+sve-data-movement	3fc89f05	fcpy z31.s, p15/m, #0.13281250	fmov z31.s, p15/m, #0.13281250
+sve-data-movement	02ccb925	fdup z2.s, #0.50000000	fmov z2.s, #0.50000000
+sve-data-movement	01cc9005	fcpy z1.s, p0/m, #0.50000000	fmov z1.s, p0/m, #0.50000000
+sve-data-movement	0fcc9705	fcpy z15.s, p7/m, #0.50000000	fmov z15.s, p7/m, #0.50000000
+sve-data-movement	11cc9805	fcpy z17.s, p8/m, #0.50000000	fmov z17.s, p8/m, #0.50000000
+sve-data-movement	1fcc9f05	fcpy z31.s, p15/m, #0.50000000	fmov z31.s, p15/m, #0.50000000
+sve-data-movement	02ceb925	fdup z2.s, #1.00000000	fmov z2.s, #1.00000000
+sve-data-movement	01ce9005	fcpy z1.s, p0/m, #1.00000000	fmov z1.s, p0/m, #1.00000000
+sve-data-movement	0fce9705	fcpy z15.s, p7/m, #1.00000000	fmov z15.s, p7/m, #1.00000000
+sve-data-movement	11ce9805	fcpy z17.s, p8/m, #1.00000000	fmov z17.s, p8/m, #1.00000000
+sve-data-movement	1fce9f05	fcpy z31.s, p15/m, #1.00000000	fmov z31.s, p15/m, #1.00000000
+sve-data-movement	02c0b925	fdup z2.s, #2.00000000	fmov z2.s, #2.00000000
+sve-data-movement	01c09005	fcpy z1.s, p0/m, #2.00000000	fmov z1.s, p0/m, #2.00000000
+sve-data-movement	0fc09705	fcpy z15.s, p7/m, #2.00000000	fmov z15.s, p7/m, #2.00000000
+sve-data-movement	11c09805	fcpy z17.s, p8/m, #2.00000000	fmov z17.s, p8/m, #2.00000000
+sve-data-movement	1fc09f05	fcpy z31.s, p15/m, #2.00000000	fmov z31.s, p15/m, #2.00000000
+sve-data-movement	02c2b925	fdup z2.s, #4.00000000	fmov z2.s, #4.00000000
+sve-data-movement	01c29005	fcpy z1.s, p0/m, #4.00000000	fmov z1.s, p0/m, #4.00000000
+sve-data-movement	0fc29705	fcpy z15.s, p7/m, #4.00000000	fmov z15.s, p7/m, #4.00000000
+sve-data-movement	11c29805	fcpy z17.s, p8/m, #4.00000000	fmov z17.s, p8/m, #4.00000000
+sve-data-movement	1fc29f05	fcpy z31.s, p15/m, #4.00000000	fmov z31.s, p15/m, #4.00000000
+sve-data-movement	02c4b925	fdup z2.s, #8.00000000	fmov z2.s, #8.00000000
+sve-data-movement	01c49005	fcpy z1.s, p0/m, #8.00000000	fmov z1.s, p0/m, #8.00000000
+sve-data-movement	0fc49705	fcpy z15.s, p7/m, #8.00000000	fmov z15.s, p7/m, #8.00000000
+sve-data-movement	11c49805	fcpy z17.s, p8/m, #8.00000000	fmov z17.s, p8/m, #8.00000000
+sve-data-movement	1fc49f05	fcpy z31.s, p15/m, #8.00000000	fmov z31.s, p15/m, #8.00000000
+sve-data-movement	e2c5b925	fdup z2.s, #15.50000000	fmov z2.s, #15.50000000
+sve-data-movement	e1c59005	fcpy z1.s, p0/m, #15.50000000	fmov z1.s, p0/m, #15.50000000
+sve-data-movement	efc59705	fcpy z15.s, p7/m, #15.50000000	fmov z15.s, p7/m, #15.50000000
+sve-data-movement	f1c59805	fcpy z17.s, p8/m, #15.50000000	fmov z17.s, p8/m, #15.50000000
+sve-data-movement	ffc59f05	fcpy z31.s, p15/m, #15.50000000	fmov z31.s, p15/m, #15.50000000
+sve-data-movement	02c6b925	fdup z2.s, #16.00000000	fmov z2.s, #16.00000000
+sve-data-movement	01c69005	fcpy z1.s, p0/m, #16.00000000	fmov z1.s, p0/m, #16.00000000
+sve-data-movement	0fc69705	fcpy z15.s, p7/m, #16.00000000	fmov z15.s, p7/m, #16.00000000
+sve-data-movement	11c69805	fcpy z17.s, p8/m, #16.00000000	fmov z17.s, p8/m, #16.00000000
+sve-data-movement	1fc69f05	fcpy z31.s, p15/m, #16.00000000	fmov z31.s, p15/m, #16.00000000
+sve-data-movement	e2c7b925	fdup z2.s, #31.00000000	fmov z2.s, #31.00000000
+sve-data-movement	e1c79005	fcpy z1.s, p0/m, #31.00000000	fmov z1.s, p0/m, #31.00000000
+sve-data-movement	efc79705	fcpy z15.s, p7/m, #31.00000000	fmov z15.s, p7/m, #31.00000000
+sve-data-movement	f1c79805	fcpy z17.s, p8/m, #31.00000000	fmov z17.s, p8/m, #31.00000000
+sve-data-movement	ffc79f05	fcpy z31.s, p15/m, #31.00000000	fmov z31.s, p15/m, #31.00000000
+sve-data-movement	0942ef04	index z9.d, #-16, #15	index z9.d, #-16, #15
+sve-data-movement	0944ef04	index z9.d, x0, #15	index z9.d, x0, #15
+sve-data-movement	094aff04	index z9.d, #-16, xzr	index z9.d, #-16, xzr
+sve-data-movement	094cff04	index z9.d, x0, xzr	index z9.d, x0, xzr
+sve-data-movement	3642ee04	index z22.d, #-15, #14	index z22.d, #-15, #14
+sve-data-movement	3644ee04	index z22.d, x1, #14	index z22.d, x1, #14
+sve-data-movement	364afe04	index z22.d, #-15, x30	index z22.d, #-15, x30
+sve-data-movement	364cfe04	index z22.d, x1, x30	index z22.d, x1, x30
+sve-data-movement	4342ed04	index z3.d, #-14, #13	index z3.d, #-14, #13
+sve-data-movement	4344ed04	index z3.d, x2, #13	index z3.d, x2, #13
+sve-data-movement	434afd04	index z3.d, #-14, x29	index z3.d, #-14, x29
+sve-data-movement	434cfd04	index z3.d, x2, x29	index z3.d, x2, x29
+sve-data-movement	7042ec04	index z16.d, #-13, #12	index z16.d, #-13, #12
+sve-data-movement	7044ec04	index z16.d, x3, #12	index z16.d, x3, #12
+sve-data-movement	704afc04	index z16.d, #-13, x28	index z16.d, #-13, x28
+sve-data-movement	704cfc04	index z16.d, x3, x28	index z16.d, x3, x28
+sve-data-movement	9d42eb04	index z29.d, #-12, #11	index z29.d, #-12, #11
+sve-data-movement	9d44eb04	index z29.d, x4, #11	index z29.d, x4, #11
+sve-data-movement	9d4afb04	index z29.d, #-12, x27	index z29.d, #-12, x27
+sve-data-movement	9d4cfb04	index z29.d, x4, x27	index z29.d, x4, x27
+sve-data-movement	aa42ea04	index z10.d, #-11, #10	index z10.d, #-11, #10
+sve-data-movement	aa44ea04	index z10.d, x5, #10	index z10.d, x5, #10
+sve-data-movement	aa4afa04	index z10.d, #-11, x26	index z10.d, #-11, x26
+sve-data-movement	aa4cfa04	index z10.d, x5, x26	index z10.d, x5, x26
+sve-data-movement	d742e904	index z23.d, #-10, #9	index z23.d, #-10, #9
+sve-data-movement	d744e904	index z23.d, x6, #9	index z23.d, x6, #9
+sve-data-movement	d74af904	index z23.d, #-10, x25	index z23.d, #-10, x25
+sve-data-movement	d74cf904	index z23.d, x6, x25	index z23.d, x6, x25
+sve-data-movement	e442e804	index z4.d, #-9, #8	index z4.d, #-9, #8
+sve-data-movement	e444e804	index z4.d, x7, #8	index z4.d, x7, #8
+sve-data-movement	e44af804	index z4.d, #-9, x24	index z4.d, #-9, x24
+sve-data-movement	e44cf804	index z4.d, x7, x24	index z4.d, x7, x24
+sve-data-movement	1143e704	index z17.d, #-8, #7	index z17.d, #-8, #7
+sve-data-movement	1145e704	index z17.d, x8, #7	index z17.d, x8, #7
+sve-data-movement	114bf704	index z17.d, #-8, x23	index z17.d, #-8, x23
+sve-data-movement	114df704	index z17.d, x8, x23	index z17.d, x8, x23
+sve-data-movement	3e43e604	index z30.d, #-7, #6	index z30.d, #-7, #6
+sve-data-movement	3e45e604	index z30.d, x9, #6	index z30.d, x9, #6
+sve-data-movement	3e4bf604	index z30.d, #-7, x22	index z30.d, #-7, x22
+sve-data-movement	3e4df604	index z30.d, x9, x22	index z30.d, x9, x22
+sve-data-movement	4b43e504	index z11.d, #-6, #5	index z11.d, #-6, #5
+sve-data-movement	4b45e504	index z11.d, x10, #5	index z11.d, x10, #5
+sve-data-movement	4b4bf504	index z11.d, #-6, x21	index z11.d, #-6, x21
+sve-data-movement	4b4df504	index z11.d, x10, x21	index z11.d, x10, x21
+sve-data-movement	7843e404	index z24.d, #-5, #4	index z24.d, #-5, #4
+sve-data-movement	7845e404	index z24.d, x11, #4	index z24.d, x11, #4
+sve-data-movement	784bf404	index z24.d, #-5, x20	index z24.d, #-5, x20
+sve-data-movement	784df404	index z24.d, x11, x20	index z24.d, x11, x20
+sve-data-movement	8543e304	index z5.d, #-4, #3	index z5.d, #-4, #3
+sve-data-movement	8545e304	index z5.d, x12, #3	index z5.d, x12, #3
+sve-data-movement	854bf304	index z5.d, #-4, x19	index z5.d, #-4, x19
+sve-data-movement	854df304	index z5.d, x12, x19	index z5.d, x12, x19
+sve-data-movement	b243e204	index z18.d, #-3, #2	index z18.d, #-3, #2
+sve-data-movement	b245e204	index z18.d, x13, #2	index z18.d, x13, #2
+sve-data-movement	b24bf204	index z18.d, #-3, x18	index z18.d, #-3, x18
+sve-data-movement	b24df204	index z18.d, x13, x18	index z18.d, x13, x18
+sve-data-movement	df43e104	index z31.d, #-2, #1	index z31.d, #-2, #1
+sve-data-movement	df45e104	index z31.d, x14, #1	index z31.d, x14, #1
+sve-data-movement	df4bf104	index z31.d, #-2, x17	index z31.d, #-2, x17
+sve-data-movement	df4df104	index z31.d, x14, x17	index z31.d, x14, x17
+sve-data-movement	ec43e004	index z12.d, #-1, #0	index z12.d, #-1, #0
+sve-data-movement	ec45e004	index z12.d, x15, #0	index z12.d, x15, #0
+sve-data-movement	ec4bf004	index z12.d, #-1, x16	index z12.d, #-1, x16
+sve-data-movement	ec4df004	index z12.d, x15, x16	index z12.d, x15, x16
+sve-data-movement	1940ff04	index z25.d, #0, #-1	index z25.d, #0, #-1
+sve-data-movement	1946ff04	index z25.d, x16, #-1	index z25.d, x16, #-1
+sve-data-movement	1948ef04	index z25.d, #0, x15	index z25.d, #0, x15
+sve-data-movement	194eef04	index z25.d, x16, x15	index z25.d, x16, x15
+sve-data-movement	2640fe04	index z6.d, #1, #-2	index z6.d, #1, #-2
+sve-data-movement	2646fe04	index z6.d, x17, #-2	index z6.d, x17, #-2
+sve-data-movement	2648ee04	index z6.d, #1, x14	index z6.d, #1, x14
+sve-data-movement	264eee04	index z6.d, x17, x14	index z6.d, x17, x14
+sve-data-movement	5340fd04	index z19.d, #2, #-3	index z19.d, #2, #-3
+sve-data-movement	5346fd04	index z19.d, x18, #-3	index z19.d, x18, #-3
+sve-data-movement	5348ed04	index z19.d, #2, x13	index z19.d, #2, x13
+sve-data-movement	534eed04	index z19.d, x18, x13	index z19.d, x18, x13
+sve-data-movement	6040fc04	index z0.d, #3, #-4	index z0.d, #3, #-4
+sve-data-movement	6046fc04	index z0.d, x19, #-4	index z0.d, x19, #-4
+sve-data-movement	6048ec04	index z0.d, #3, x12	index z0.d, #3, x12
+sve-data-movement	604eec04	index z0.d, x19, x12	index z0.d, x19, x12
+sve-data-movement	8d40fb04	index z13.d, #4, #-5	index z13.d, #4, #-5
+sve-data-movement	8d46fb04	index z13.d, x20, #-5	index z13.d, x20, #-5
+sve-data-movement	8d48eb04	index z13.d, #4, x11	index z13.d, #4, x11
+sve-data-movement	8d4eeb04	index z13.d, x20, x11	index z13.d, x20, x11
+sve-data-movement	ba40fa04	index z26.d, #5, #-6	index z26.d, #5, #-6
+sve-data-movement	ba46fa04	index z26.d, x21, #-6	index z26.d, x21, #-6
+sve-data-movement	ba48ea04	index z26.d, #5, x10	index z26.d, #5, x10
+sve-data-movement	ba4eea04	index z26.d, x21, x10	index z26.d, x21, x10
+sve-data-movement	c740f904	index z7.d, #6, #-7	index z7.d, #6, #-7
+sve-data-movement	c746f904	index z7.d, x22, #-7	index z7.d, x22, #-7
+sve-data-movement	c748e904	index z7.d, #6, x9	index z7.d, #6, x9
+sve-data-movement	c74ee904	index z7.d, x22, x9	index z7.d, x22, x9
+sve-data-movement	f440f804	index z20.d, #7, #-8	index z20.d, #7, #-8
+sve-data-movement	f446f804	index z20.d, x23, #-8	index z20.d, x23, #-8
+sve-data-movement	f448e804	index z20.d, #7, x8	index z20.d, #7, x8
+sve-data-movement	f44ee804	index z20.d, x23, x8	index z20.d, x23, x8
+sve-data-movement	0141f704	index z1.d, #8, #-9	index z1.d, #8, #-9
+sve-data-movement	0147f704	index z1.d, x24, #-9	index z1.d, x24, #-9
+sve-data-movement	0149e704	index z1.d, #8, x7	index z1.d, #8, x7
+sve-data-movement	014fe704	index z1.d, x24, x7	index z1.d, x24, x7
+sve-data-movement	2e41f604	index z14.d, #9, #-10	index z14.d, #9, #-10
+sve-data-movement	2e47f604	index z14.d, x25, #-10	index z14.d, x25, #-10
+sve-data-movement	2e49e604	index z14.d, #9, x6	index z14.d, #9, x6
+sve-data-movement	2e4fe604	index z14.d, x25, x6	index z14.d, x25, x6
+sve-data-movement	5b41f504	index z27.d, #10, #-11	index z27.d, #10, #-11
+sve-data-movement	5b47f504	index z27.d, x26, #-11	index z27.d, x26, #-11
+sve-data-movement	5b49e504	index z27.d, #10, x5	index z27.d, #10, x5
+sve-data-movement	5b4fe504	index z27.d, x26, x5	index z27.d, x26, x5
+sve-data-movement	6841f404	index z8.d, #11, #-12	index z8.d, #11, #-12
+sve-data-movement	6847f404	index z8.d, x27, #-12	index z8.d, x27, #-12
+sve-data-movement	6849e404	index z8.d, #11, x4	index z8.d, #11, x4
+sve-data-movement	684fe404	index z8.d, x27, x4	index z8.d, x27, x4
+sve-data-movement	9541f304	index z21.d, #12, #-13	index z21.d, #12, #-13
+sve-data-movement	9547f304	index z21.d, x28, #-13	index z21.d, x28, #-13
+sve-data-movement	9549e304	index z21.d, #12, x3	index z21.d, #12, x3
+sve-data-movement	954fe304	index z21.d, x28, x3	index z21.d, x28, x3
+sve-data-movement	a241f204	index z2.d, #13, #-14	index z2.d, #13, #-14
+sve-data-movement	a247f204	index z2.d, x29, #-14	index z2.d, x29, #-14
+sve-data-movement	a249e204	index z2.d, #13, x2	index z2.d, #13, x2
+sve-data-movement	a24fe204	index z2.d, x29, x2	index z2.d, x29, x2
+sve-data-movement	cf41f104	index z15.d, #14, #-15	index z15.d, #14, #-15
+sve-data-movement	cf47f104	index z15.d, x30, #-15	index z15.d, x30, #-15
+sve-data-movement	cf49e104	index z15.d, #14, x1	index z15.d, #14, x1
+sve-data-movement	cf4fe104	index z15.d, x30, x1	index z15.d, x30, x1
+sve-data-movement	fc41f004	index z28.d, #15, #-16	index z28.d, #15, #-16
+sve-data-movement	fc47f004	index z28.d, xzr, #-16	index z28.d, xzr, #-16
+sve-data-movement	fc49e004	index z28.d, #15, x0	index z28.d, #15, x0
+sve-data-movement	fc4fe004	index z28.d, xzr, x0	index z28.d, xzr, x0
+sve-data-movement	1f38e005	dup z31.d, x0	mov z31.d, x0
+sve-data-movement	1f38e405	insr z31.d, x0	insr z31.d, x0
+sve-data-movement	1f38f405	insr z31.d, d0	insr z31.d, d0
+sve-data-movement	1fa0e805	cpy z31.d, p0/m, x0	mov z31.d, p0/m, x0
+sve-data-movement	1f80e005	cpy z31.d, p0/m, d0	mov z31.d, p0/m, d0
+sve-data-movement	1fa0e005	lasta xzr, p0, z0.d	lasta xzr, p0, z0.d
+sve-data-movement	1f80e205	lasta d31, p0, z0.d	lasta d31, p0, z0.d
+sve-data-movement	1fa0f005	clasta xzr, p0, xzr, z0.d	clasta xzr, p0, xzr, z0.d
+sve-data-movement	1f80ea05	clasta d31, p0, d31, z0.d	clasta d31, p0, d31, z0.d
+sve-data-movement	1f80e805	clasta z31.d, p0, z31.d, z0.d	clasta z31.d, p0, z31.d, z0.d
+sve-data-movement	1fa0e105	lastb xzr, p0, z0.d	lastb xzr, p0, z0.d
+sve-data-movement	1f80e305	lastb d31, p0, z0.d	lastb d31, p0, z0.d
+sve-data-movement	1fa0f105	clastb xzr, p0, xzr, z0.d	clastb xzr, p0, xzr, z0.d
+sve-data-movement	1f80eb05	clastb d31, p0, d31, z0.d	clastb d31, p0, d31, z0.d
+sve-data-movement	1f80e905	clastb z31.d, p0, z31.d, z0.d	clastb z31.d, p0, z31.d, z0.d
+sve-data-movement	1face805	cpy z31.d, p3/m, x0	mov z31.d, p3/m, x0
+sve-data-movement	1f8ce005	cpy z31.d, p3/m, d0	mov z31.d, p3/m, d0
+sve-data-movement	1face005	lasta xzr, p3, z0.d	lasta xzr, p3, z0.d
+sve-data-movement	1f8ce205	lasta d31, p3, z0.d	lasta d31, p3, z0.d
+sve-data-movement	1facf005	clasta xzr, p3, xzr, z0.d	clasta xzr, p3, xzr, z0.d
+sve-data-movement	1f8cea05	clasta d31, p3, d31, z0.d	clasta d31, p3, d31, z0.d
+sve-data-movement	1f8ce805	clasta z31.d, p3, z31.d, z0.d	clasta z31.d, p3, z31.d, z0.d
+sve-data-movement	1face105	lastb xzr, p3, z0.d	lastb xzr, p3, z0.d
+sve-data-movement	1f8ce305	lastb d31, p3, z0.d	lastb d31, p3, z0.d
+sve-data-movement	1facf105	clastb xzr, p3, xzr, z0.d	clastb xzr, p3, xzr, z0.d
+sve-data-movement	1f8ceb05	clastb d31, p3, d31, z0.d	clastb d31, p3, d31, z0.d
+sve-data-movement	1f8ce905	clastb z31.d, p3, z31.d, z0.d	clastb z31.d, p3, z31.d, z0.d
+sve-data-movement	1fbce805	cpy z31.d, p7/m, x0	mov z31.d, p7/m, x0
+sve-data-movement	1f9ce005	cpy z31.d, p7/m, d0	mov z31.d, p7/m, d0
+sve-data-movement	1fbce005	lasta xzr, p7, z0.d	lasta xzr, p7, z0.d
+sve-data-movement	1f9ce205	lasta d31, p7, z0.d	lasta d31, p7, z0.d
+sve-data-movement	1fbcf005	clasta xzr, p7, xzr, z0.d	clasta xzr, p7, xzr, z0.d
+sve-data-movement	1f9cea05	clasta d31, p7, d31, z0.d	clasta d31, p7, d31, z0.d
+sve-data-movement	1f9ce805	clasta z31.d, p7, z31.d, z0.d	clasta z31.d, p7, z31.d, z0.d
+sve-data-movement	1fbce105	lastb xzr, p7, z0.d	lastb xzr, p7, z0.d
+sve-data-movement	1f9ce305	lastb d31, p7, z0.d	lastb d31, p7, z0.d
+sve-data-movement	1fbcf105	clastb xzr, p7, xzr, z0.d	clastb xzr, p7, xzr, z0.d
+sve-data-movement	1f9ceb05	clastb d31, p7, d31, z0.d	clastb d31, p7, d31, z0.d
+sve-data-movement	1f9ce905	clastb z31.d, p7, z31.d, z0.d	clastb z31.d, p7, z31.d, z0.d
+sve-data-movement	e03be005	dup z0.d, sp	mov z0.d, sp
+sve-data-movement	e03be405	insr z0.d, xzr	insr z0.d, xzr
+sve-data-movement	e03bf405	insr z0.d, d31	insr z0.d, d31
+sve-data-movement	e0a3e805	cpy z0.d, p0/m, sp	mov z0.d, p0/m, sp
+sve-data-movement	e083e005	cpy z0.d, p0/m, d31	mov z0.d, p0/m, d31
+sve-data-movement	e0a3e005	lasta x0, p0, z31.d	lasta x0, p0, z31.d
+sve-data-movement	e083e205	lasta d0, p0, z31.d	lasta d0, p0, z31.d
+sve-data-movement	e0a3f005	clasta x0, p0, x0, z31.d	clasta x0, p0, x0, z31.d
+sve-data-movement	e083ea05	clasta d0, p0, d0, z31.d	clasta d0, p0, d0, z31.d
+sve-data-movement	e083e805	clasta z0.d, p0, z0.d, z31.d	clasta z0.d, p0, z0.d, z31.d
+sve-data-movement	e0a3e105	lastb x0, p0, z31.d	lastb x0, p0, z31.d
+sve-data-movement	e083e305	lastb d0, p0, z31.d	lastb d0, p0, z31.d
+sve-data-movement	e0a3f105	clastb x0, p0, x0, z31.d	clastb x0, p0, x0, z31.d
+sve-data-movement	e083eb05	clastb d0, p0, d0, z31.d	clastb d0, p0, d0, z31.d
+sve-data-movement	e083e905	clastb z0.d, p0, z0.d, z31.d	clastb z0.d, p0, z0.d, z31.d
+sve-data-movement	e0afe805	cpy z0.d, p3/m, sp	mov z0.d, p3/m, sp
+sve-data-movement	e08fe005	cpy z0.d, p3/m, d31	mov z0.d, p3/m, d31
+sve-data-movement	e0afe005	lasta x0, p3, z31.d	lasta x0, p3, z31.d
+sve-data-movement	e08fe205	lasta d0, p3, z31.d	lasta d0, p3, z31.d
+sve-data-movement	e0aff005	clasta x0, p3, x0, z31.d	clasta x0, p3, x0, z31.d
+sve-data-movement	e08fea05	clasta d0, p3, d0, z31.d	clasta d0, p3, d0, z31.d
+sve-data-movement	e08fe805	clasta z0.d, p3, z0.d, z31.d	clasta z0.d, p3, z0.d, z31.d
+sve-data-movement	e0afe105	lastb x0, p3, z31.d	lastb x0, p3, z31.d
+sve-data-movement	e08fe305	lastb d0, p3, z31.d	lastb d0, p3, z31.d
+sve-data-movement	e0aff105	clastb x0, p3, x0, z31.d	clastb x0, p3, x0, z31.d
+sve-data-movement	e08feb05	clastb d0, p3, d0, z31.d	clastb d0, p3, d0, z31.d
+sve-data-movement	e08fe905	clastb z0.d, p3, z0.d, z31.d	clastb z0.d, p3, z0.d, z31.d
+sve-data-movement	e0bfe805	cpy z0.d, p7/m, sp	mov z0.d, p7/m, sp
+sve-data-movement	e09fe005	cpy z0.d, p7/m, d31	mov z0.d, p7/m, d31
+sve-data-movement	e0bfe005	lasta x0, p7, z31.d	lasta x0, p7, z31.d
+sve-data-movement	e09fe205	lasta d0, p7, z31.d	lasta d0, p7, z31.d
+sve-data-movement	e0bff005	clasta x0, p7, x0, z31.d	clasta x0, p7, x0, z31.d
+sve-data-movement	e09fea05	clasta d0, p7, d0, z31.d	clasta d0, p7, d0, z31.d
+sve-data-movement	e09fe805	clasta z0.d, p7, z0.d, z31.d	clasta z0.d, p7, z0.d, z31.d
+sve-data-movement	e0bfe105	lastb x0, p7, z31.d	lastb x0, p7, z31.d
+sve-data-movement	e09fe305	lastb d0, p7, z31.d	lastb d0, p7, z31.d
+sve-data-movement	e0bff105	clastb x0, p7, x0, z31.d	clastb x0, p7, x0, z31.d
+sve-data-movement	e09feb05	clastb d0, p7, d0, z31.d	clastb d0, p7, d0, z31.d
+sve-data-movement	e09fe905	clastb z0.d, p7, z0.d, z31.d	clastb z0.d, p7, z0.d, z31.d
+sve-data-movement	6d3ae005	dup z13.d, x19	mov z13.d, x19
+sve-data-movement	6d3ae405	insr z13.d, x19	insr z13.d, x19
+sve-data-movement	6d3af405	insr z13.d, d19	insr z13.d, d19
+sve-data-movement	6da2e805	cpy z13.d, p0/m, x19	mov z13.d, p0/m, x19
+sve-data-movement	6d82e005	cpy z13.d, p0/m, d19	mov z13.d, p0/m, d19
+sve-data-movement	6da2e005	lasta x13, p0, z19.d	lasta x13, p0, z19.d
+sve-data-movement	6d82e205	lasta d13, p0, z19.d	lasta d13, p0, z19.d
+sve-data-movement	6da2f005	clasta x13, p0, x13, z19.d	clasta x13, p0, x13, z19.d
+sve-data-movement	6d82ea05	clasta d13, p0, d13, z19.d	clasta d13, p0, d13, z19.d
+sve-data-movement	6d82e805	clasta z13.d, p0, z13.d, z19.d	clasta z13.d, p0, z13.d, z19.d
+sve-data-movement	6da2e105	lastb x13, p0, z19.d	lastb x13, p0, z19.d
+sve-data-movement	6d82e305	lastb d13, p0, z19.d	lastb d13, p0, z19.d
+sve-data-movement	6da2f105	clastb x13, p0, x13, z19.d	clastb x13, p0, x13, z19.d
+sve-data-movement	6d82eb05	clastb d13, p0, d13, z19.d	clastb d13, p0, d13, z19.d
+sve-data-movement	6d82e905	clastb z13.d, p0, z13.d, z19.d	clastb z13.d, p0, z13.d, z19.d
+sve-data-movement	6daee805	cpy z13.d, p3/m, x19	mov z13.d, p3/m, x19
+sve-data-movement	6d8ee005	cpy z13.d, p3/m, d19	mov z13.d, p3/m, d19
+sve-data-movement	6daee005	lasta x13, p3, z19.d	lasta x13, p3, z19.d
+sve-data-movement	6d8ee205	lasta d13, p3, z19.d	lasta d13, p3, z19.d
+sve-data-movement	6daef005	clasta x13, p3, x13, z19.d	clasta x13, p3, x13, z19.d
+sve-data-movement	6d8eea05	clasta d13, p3, d13, z19.d	clasta d13, p3, d13, z19.d
+sve-data-movement	6d8ee805	clasta z13.d, p3, z13.d, z19.d	clasta z13.d, p3, z13.d, z19.d
+sve-data-movement	6daee105	lastb x13, p3, z19.d	lastb x13, p3, z19.d
+sve-data-movement	6d8ee305	lastb d13, p3, z19.d	lastb d13, p3, z19.d
+sve-data-movement	6daef105	clastb x13, p3, x13, z19.d	clastb x13, p3, x13, z19.d
+sve-data-movement	6d8eeb05	clastb d13, p3, d13, z19.d	clastb d13, p3, d13, z19.d
+sve-data-movement	6d8ee905	clastb z13.d, p3, z13.d, z19.d	clastb z13.d, p3, z13.d, z19.d
+sve-data-movement	6dbee805	cpy z13.d, p7/m, x19	mov z13.d, p7/m, x19
+sve-data-movement	6d9ee005	cpy z13.d, p7/m, d19	mov z13.d, p7/m, d19
+sve-data-movement	6dbee005	lasta x13, p7, z19.d	lasta x13, p7, z19.d
+sve-data-movement	6d9ee205	lasta d13, p7, z19.d	lasta d13, p7, z19.d
+sve-data-movement	6dbef005	clasta x13, p7, x13, z19.d	clasta x13, p7, x13, z19.d
+sve-data-movement	6d9eea05	clasta d13, p7, d13, z19.d	clasta d13, p7, d13, z19.d
+sve-data-movement	6d9ee805	clasta z13.d, p7, z13.d, z19.d	clasta z13.d, p7, z13.d, z19.d
+sve-data-movement	6dbee105	lastb x13, p7, z19.d	lastb x13, p7, z19.d
+sve-data-movement	6d9ee305	lastb d13, p7, z19.d	lastb d13, p7, z19.d
+sve-data-movement	6dbef105	clastb x13, p7, x13, z19.d	clastb x13, p7, x13, z19.d
+sve-data-movement	6d9eeb05	clastb d13, p7, d13, z19.d	clastb d13, p7, d13, z19.d
+sve-data-movement	6d9ee905	clastb z13.d, p7, z13.d, z19.d	clastb z13.d, p7, z13.d, z19.d
+sve-data-movement	03d0f825	dup z3.d, #-128	mov z3.d, #-128
+sve-data-movement	0310d005	cpy z3.d, p0/z, #-128	mov z3.d, p0/z, #-128
+sve-data-movement	0310d705	cpy z3.d, p7/z, #-128	mov z3.d, p7/z, #-128
+sve-data-movement	0310d805	cpy z3.d, p8/z, #-128	mov z3.d, p8/z, #-128
+sve-data-movement	0310df05	cpy z3.d, p15/z, #-128	mov z3.d, p15/z, #-128
+sve-data-movement	0350d005	cpy z3.d, p0/m, #-128	mov z3.d, p0/m, #-128
+sve-data-movement	0350d705	cpy z3.d, p7/m, #-128	mov z3.d, p7/m, #-128
+sve-data-movement	0350d805	cpy z3.d, p8/m, #-128	mov z3.d, p8/m, #-128
+sve-data-movement	0350df05	cpy z3.d, p15/m, #-128	mov z3.d, p15/m, #-128
+sve-data-movement	03f0f825	dup z3.d, #-128, lsl #8	mov z3.d, #-32768
+sve-data-movement	0330d005	cpy z3.d, p0/z, #-128, lsl #8	mov z3.d, p0/z, #-32768
+sve-data-movement	0330d705	cpy z3.d, p7/z, #-128, lsl #8	mov z3.d, p7/z, #-32768
+sve-data-movement	0330d805	cpy z3.d, p8/z, #-128, lsl #8	mov z3.d, p8/z, #-32768
+sve-data-movement	0330df05	cpy z3.d, p15/z, #-128, lsl #8	mov z3.d, p15/z, #-32768
+sve-data-movement	0370d005	cpy z3.d, p0/m, #-128, lsl #8	mov z3.d, p0/m, #-32768
+sve-data-movement	0370d705	cpy z3.d, p7/m, #-128, lsl #8	mov z3.d, p7/m, #-32768
+sve-data-movement	0370d805	cpy z3.d, p8/m, #-128, lsl #8	mov z3.d, p8/m, #-32768
+sve-data-movement	0370df05	cpy z3.d, p15/m, #-128, lsl #8	mov z3.d, p15/m, #-32768
+sve-data-movement	26d0f825	dup z6.d, #-127	mov z6.d, #-127
+sve-data-movement	2610d005	cpy z6.d, p0/z, #-127	mov z6.d, p0/z, #-127
+sve-data-movement	2610d705	cpy z6.d, p7/z, #-127	mov z6.d, p7/z, #-127
+sve-data-movement	2610d805	cpy z6.d, p8/z, #-127	mov z6.d, p8/z, #-127
+sve-data-movement	2610df05	cpy z6.d, p15/z, #-127	mov z6.d, p15/z, #-127
+sve-data-movement	2650d005	cpy z6.d, p0/m, #-127	mov z6.d, p0/m, #-127
+sve-data-movement	2650d705	cpy z6.d, p7/m, #-127	mov z6.d, p7/m, #-127
+sve-data-movement	2650d805	cpy z6.d, p8/m, #-127	mov z6.d, p8/m, #-127
+sve-data-movement	2650df05	cpy z6.d, p15/m, #-127	mov z6.d, p15/m, #-127
+sve-data-movement	26f0f825	dup z6.d, #-127, lsl #8	mov z6.d, #-32512
+sve-data-movement	2630d005	cpy z6.d, p0/z, #-127, lsl #8	mov z6.d, p0/z, #-32512
+sve-data-movement	2630d705	cpy z6.d, p7/z, #-127, lsl #8	mov z6.d, p7/z, #-32512
+sve-data-movement	2630d805	cpy z6.d, p8/z, #-127, lsl #8	mov z6.d, p8/z, #-32512
+sve-data-movement	2630df05	cpy z6.d, p15/z, #-127, lsl #8	mov z6.d, p15/z, #-32512
+sve-data-movement	2670d005	cpy z6.d, p0/m, #-127, lsl #8	mov z6.d, p0/m, #-32512
+sve-data-movement	2670d705	cpy z6.d, p7/m, #-127, lsl #8	mov z6.d, p7/m, #-32512
+sve-data-movement	2670d805	cpy z6.d, p8/m, #-127, lsl #8	mov z6.d, p8/m, #-32512
+sve-data-movement	2670df05	cpy z6.d, p15/m, #-127, lsl #8	mov z6.d, p15/m, #-32512
+sve-data-movement	e0dff825	dup z0.d, #-1	mov z0.d, #-1
+sve-data-movement	e01fd005	cpy z0.d, p0/z, #-1	mov z0.d, p0/z, #-1
+sve-data-movement	e01fd705	cpy z0.d, p7/z, #-1	mov z0.d, p7/z, #-1
+sve-data-movement	e01fd805	cpy z0.d, p8/z, #-1	mov z0.d, p8/z, #-1
+sve-data-movement	e01fdf05	cpy z0.d, p15/z, #-1	mov z0.d, p15/z, #-1
+sve-data-movement	e05fd005	cpy z0.d, p0/m, #-1	mov z0.d, p0/m, #-1
+sve-data-movement	e05fd705	cpy z0.d, p7/m, #-1	mov z0.d, p7/m, #-1
+sve-data-movement	e05fd805	cpy z0.d, p8/m, #-1	mov z0.d, p8/m, #-1
+sve-data-movement	e05fdf05	cpy z0.d, p15/m, #-1	mov z0.d, p15/m, #-1
+sve-data-movement	e0fff825	dup z0.d, #-1, lsl #8	mov z0.d, #-256
+sve-data-movement	e03fd005	cpy z0.d, p0/z, #-1, lsl #8	mov z0.d, p0/z, #-256
+sve-data-movement	e03fd705	cpy z0.d, p7/z, #-1, lsl #8	mov z0.d, p7/z, #-256
+sve-data-movement	e03fd805	cpy z0.d, p8/z, #-1, lsl #8	mov z0.d, p8/z, #-256
+sve-data-movement	e03fdf05	cpy z0.d, p15/z, #-1, lsl #8	mov z0.d, p15/z, #-256
+sve-data-movement	e07fd005	cpy z0.d, p0/m, #-1, lsl #8	mov z0.d, p0/m, #-256
+sve-data-movement	e07fd705	cpy z0.d, p7/m, #-1, lsl #8	mov z0.d, p7/m, #-256
+sve-data-movement	e07fd805	cpy z0.d, p8/m, #-1, lsl #8	mov z0.d, p8/m, #-256
+sve-data-movement	e07fdf05	cpy z0.d, p15/m, #-1, lsl #8	mov z0.d, p15/m, #-256
+sve-data-movement	03c0f825	dup z3.d, #0	mov z3.d, #0
+sve-data-movement	0300d005	cpy z3.d, p0/z, #0	mov z3.d, p0/z, #0
+sve-data-movement	0300d705	cpy z3.d, p7/z, #0	mov z3.d, p7/z, #0
+sve-data-movement	0300d805	cpy z3.d, p8/z, #0	mov z3.d, p8/z, #0
+sve-data-movement	0300df05	cpy z3.d, p15/z, #0	mov z3.d, p15/z, #0
+sve-data-movement	0340d005	cpy z3.d, p0/m, #0	mov z3.d, p0/m, #0
+sve-data-movement	0340d705	cpy z3.d, p7/m, #0	mov z3.d, p7/m, #0
+sve-data-movement	0340d805	cpy z3.d, p8/m, #0	mov z3.d, p8/m, #0
+sve-data-movement	0340df05	cpy z3.d, p15/m, #0	mov z3.d, p15/m, #0
+sve-data-movement	03e0f825	dup z3.d, #0, lsl #8	mov z3.d, #0, lsl #8
+sve-data-movement	0320d005	cpy z3.d, p0/z, #0, lsl #8	mov z3.d, p0/z, #0, lsl #8
+sve-data-movement	0320d705	cpy z3.d, p7/z, #0, lsl #8	mov z3.d, p7/z, #0, lsl #8
+sve-data-movement	0320d805	cpy z3.d, p8/z, #0, lsl #8	mov z3.d, p8/z, #0, lsl #8
+sve-data-movement	0320df05	cpy z3.d, p15/z, #0, lsl #8	mov z3.d, p15/z, #0, lsl #8
+sve-data-movement	0360d005	cpy z3.d, p0/m, #0, lsl #8	mov z3.d, p0/m, #0, lsl #8
+sve-data-movement	0360d705	cpy z3.d, p7/m, #0, lsl #8	mov z3.d, p7/m, #0, lsl #8
+sve-data-movement	0360d805	cpy z3.d, p8/m, #0, lsl #8	mov z3.d, p8/m, #0, lsl #8
+sve-data-movement	0360df05	cpy z3.d, p15/m, #0, lsl #8	mov z3.d, p15/m, #0, lsl #8
+sve-data-movement	26c0f825	dup z6.d, #1	mov z6.d, #1
+sve-data-movement	2600d005	cpy z6.d, p0/z, #1	mov z6.d, p0/z, #1
+sve-data-movement	2600d705	cpy z6.d, p7/z, #1	mov z6.d, p7/z, #1
+sve-data-movement	2600d805	cpy z6.d, p8/z, #1	mov z6.d, p8/z, #1
+sve-data-movement	2600df05	cpy z6.d, p15/z, #1	mov z6.d, p15/z, #1
+sve-data-movement	2640d005	cpy z6.d, p0/m, #1	mov z6.d, p0/m, #1
+sve-data-movement	2640d705	cpy z6.d, p7/m, #1	mov z6.d, p7/m, #1
+sve-data-movement	2640d805	cpy z6.d, p8/m, #1	mov z6.d, p8/m, #1
+sve-data-movement	2640df05	cpy z6.d, p15/m, #1	mov z6.d, p15/m, #1
+sve-data-movement	26e0f825	dup z6.d, #1, lsl #8	mov z6.d, #256
+sve-data-movement	2620d005	cpy z6.d, p0/z, #1, lsl #8	mov z6.d, p0/z, #256
+sve-data-movement	2620d705	cpy z6.d, p7/z, #1, lsl #8	mov z6.d, p7/z, #256
+sve-data-movement	2620d805	cpy z6.d, p8/z, #1, lsl #8	mov z6.d, p8/z, #256
+sve-data-movement	2620df05	cpy z6.d, p15/z, #1, lsl #8	mov z6.d, p15/z, #256
+sve-data-movement	2660d005	cpy z6.d, p0/m, #1, lsl #8	mov z6.d, p0/m, #256
+sve-data-movement	2660d705	cpy z6.d, p7/m, #1, lsl #8	mov z6.d, p7/m, #256
+sve-data-movement	2660d805	cpy z6.d, p8/m, #1, lsl #8	mov z6.d, p8/m, #256
+sve-data-movement	2660df05	cpy z6.d, p15/m, #1, lsl #8	mov z6.d, p15/m, #256
+sve-data-movement	f8c0f825	dup z24.d, #7	mov z24.d, #7
+sve-data-movement	f800d005	cpy z24.d, p0/z, #7	mov z24.d, p0/z, #7
+sve-data-movement	f800d705	cpy z24.d, p7/z, #7	mov z24.d, p7/z, #7
+sve-data-movement	f800d805	cpy z24.d, p8/z, #7	mov z24.d, p8/z, #7
+sve-data-movement	f800df05	cpy z24.d, p15/z, #7	mov z24.d, p15/z, #7
+sve-data-movement	f840d005	cpy z24.d, p0/m, #7	mov z24.d, p0/m, #7
+sve-data-movement	f840d705	cpy z24.d, p7/m, #7	mov z24.d, p7/m, #7
+sve-data-movement	f840d805	cpy z24.d, p8/m, #7	mov z24.d, p8/m, #7
+sve-data-movement	f840df05	cpy z24.d, p15/m, #7	mov z24.d, p15/m, #7
+sve-data-movement	f8e0f825	dup z24.d, #7, lsl #8	mov z24.d, #1792
+sve-data-movement	f820d005	cpy z24.d, p0/z, #7, lsl #8	mov z24.d, p0/z, #1792
+sve-data-movement	f820d705	cpy z24.d, p7/z, #7, lsl #8	mov z24.d, p7/z, #1792
+sve-data-movement	f820d805	cpy z24.d, p8/z, #7, lsl #8	mov z24.d, p8/z, #1792
+sve-data-movement	f820df05	cpy z24.d, p15/z, #7, lsl #8	mov z24.d, p15/z, #1792
+sve-data-movement	f860d005	cpy z24.d, p0/m, #7, lsl #8	mov z24.d, p0/m, #1792
+sve-data-movement	f860d705	cpy z24.d, p7/m, #7, lsl #8	mov z24.d, p7/m, #1792
+sve-data-movement	f860d805	cpy z24.d, p8/m, #7, lsl #8	mov z24.d, p8/m, #1792
+sve-data-movement	f860df05	cpy z24.d, p15/m, #7, lsl #8	mov z24.d, p15/m, #1792
+sve-data-movement	ddcff825	dup z29.d, #126	mov z29.d, #126
+sve-data-movement	dd0fd005	cpy z29.d, p0/z, #126	mov z29.d, p0/z, #126
+sve-data-movement	dd0fd705	cpy z29.d, p7/z, #126	mov z29.d, p7/z, #126
+sve-data-movement	dd0fd805	cpy z29.d, p8/z, #126	mov z29.d, p8/z, #126
+sve-data-movement	dd0fdf05	cpy z29.d, p15/z, #126	mov z29.d, p15/z, #126
+sve-data-movement	dd4fd005	cpy z29.d, p0/m, #126	mov z29.d, p0/m, #126
+sve-data-movement	dd4fd705	cpy z29.d, p7/m, #126	mov z29.d, p7/m, #126
+sve-data-movement	dd4fd805	cpy z29.d, p8/m, #126	mov z29.d, p8/m, #126
+sve-data-movement	dd4fdf05	cpy z29.d, p15/m, #126	mov z29.d, p15/m, #126
+sve-data-movement	ddeff825	dup z29.d, #126, lsl #8	mov z29.d, #32256
+sve-data-movement	dd2fd005	cpy z29.d, p0/z, #126, lsl #8	mov z29.d, p0/z, #32256
+sve-data-movement	dd2fd705	cpy z29.d, p7/z, #126, lsl #8	mov z29.d, p7/z, #32256
+sve-data-movement	dd2fd805	cpy z29.d, p8/z, #126, lsl #8	mov z29.d, p8/z, #32256
+sve-data-movement	dd2fdf05	cpy z29.d, p15/z, #126, lsl #8	mov z29.d, p15/z, #32256
+sve-data-movement	dd6fd005	cpy z29.d, p0/m, #126, lsl #8	mov z29.d, p0/m, #32256
+sve-data-movement	dd6fd705	cpy z29.d, p7/m, #126, lsl #8	mov z29.d, p7/m, #32256
+sve-data-movement	dd6fd805	cpy z29.d, p8/m, #126, lsl #8	mov z29.d, p8/m, #32256
+sve-data-movement	dd6fdf05	cpy z29.d, p15/m, #126, lsl #8	mov z29.d, p15/m, #32256
+sve-data-movement	e0cff825	dup z0.d, #127	mov z0.d, #127
+sve-data-movement	e00fd005	cpy z0.d, p0/z, #127	mov z0.d, p0/z, #127
+sve-data-movement	e00fd705	cpy z0.d, p7/z, #127	mov z0.d, p7/z, #127
+sve-data-movement	e00fd805	cpy z0.d, p8/z, #127	mov z0.d, p8/z, #127
+sve-data-movement	e00fdf05	cpy z0.d, p15/z, #127	mov z0.d, p15/z, #127
+sve-data-movement	e04fd005	cpy z0.d, p0/m, #127	mov z0.d, p0/m, #127
+sve-data-movement	e04fd705	cpy z0.d, p7/m, #127	mov z0.d, p7/m, #127
+sve-data-movement	e04fd805	cpy z0.d, p8/m, #127	mov z0.d, p8/m, #127
+sve-data-movement	e04fdf05	cpy z0.d, p15/m, #127	mov z0.d, p15/m, #127
+sve-data-movement	e0eff825	dup z0.d, #127, lsl #8	mov z0.d, #32512
+sve-data-movement	e02fd005	cpy z0.d, p0/z, #127, lsl #8	mov z0.d, p0/z, #32512
+sve-data-movement	e02fd705	cpy z0.d, p7/z, #127, lsl #8	mov z0.d, p7/z, #32512
+sve-data-movement	e02fd805	cpy z0.d, p8/z, #127, lsl #8	mov z0.d, p8/z, #32512
+sve-data-movement	e02fdf05	cpy z0.d, p15/z, #127, lsl #8	mov z0.d, p15/z, #32512
+sve-data-movement	e06fd005	cpy z0.d, p0/m, #127, lsl #8	mov z0.d, p0/m, #32512
+sve-data-movement	e06fd705	cpy z0.d, p7/m, #127, lsl #8	mov z0.d, p7/m, #32512
+sve-data-movement	e06fd805	cpy z0.d, p8/m, #127, lsl #8	mov z0.d, p8/m, #32512
+sve-data-movement	e06fdf05	cpy z0.d, p15/m, #127, lsl #8	mov z0.d, p15/m, #32512
+sve-data-movement	e3d7f925	fdup z3.d, #-31.00000000	fmov z3.d, #-31.00000000
+sve-data-movement	e1d7d005	fcpy z1.d, p0/m, #-31.00000000	fmov z1.d, p0/m, #-31.00000000
+sve-data-movement	efd7d705	fcpy z15.d, p7/m, #-31.00000000	fmov z15.d, p7/m, #-31.00000000
+sve-data-movement	f1d7d805	fcpy z17.d, p8/m, #-31.00000000	fmov z17.d, p8/m, #-31.00000000
+sve-data-movement	ffd7df05	fcpy z31.d, p15/m, #-31.00000000	fmov z31.d, p15/m, #-31.00000000
+sve-data-movement	23d6f925	fdup z3.d, #-17.00000000	fmov z3.d, #-17.00000000
+sve-data-movement	21d6d005	fcpy z1.d, p0/m, #-17.00000000	fmov z1.d, p0/m, #-17.00000000
+sve-data-movement	2fd6d705	fcpy z15.d, p7/m, #-17.00000000	fmov z15.d, p7/m, #-17.00000000
+sve-data-movement	31d6d805	fcpy z17.d, p8/m, #-17.00000000	fmov z17.d, p8/m, #-17.00000000
+sve-data-movement	3fd6df05	fcpy z31.d, p15/m, #-17.00000000	fmov z31.d, p15/m, #-17.00000000
+sve-data-movement	03d0f925	fdup z3.d, #-2.00000000	fmov z3.d, #-2.00000000
+sve-data-movement	01d0d005	fcpy z1.d, p0/m, #-2.00000000	fmov z1.d, p0/m, #-2.00000000
+sve-data-movement	0fd0d705	fcpy z15.d, p7/m, #-2.00000000	fmov z15.d, p7/m, #-2.00000000
+sve-data-movement	11d0d805	fcpy z17.d, p8/m, #-2.00000000	fmov z17.d, p8/m, #-2.00000000
+sve-data-movement	1fd0df05	fcpy z31.d, p15/m, #-2.00000000	fmov z31.d, p15/m, #-2.00000000
+sve-data-movement	03def925	fdup z3.d, #-1.00000000	fmov z3.d, #-1.00000000
+sve-data-movement	01ded005	fcpy z1.d, p0/m, #-1.00000000	fmov z1.d, p0/m, #-1.00000000
+sve-data-movement	0fded705	fcpy z15.d, p7/m, #-1.00000000	fmov z15.d, p7/m, #-1.00000000
+sve-data-movement	11ded805	fcpy z17.d, p8/m, #-1.00000000	fmov z17.d, p8/m, #-1.00000000
+sve-data-movement	1fdedf05	fcpy z31.d, p15/m, #-1.00000000	fmov z31.d, p15/m, #-1.00000000
+sve-data-movement	03dcf925	fdup z3.d, #-0.50000000	fmov z3.d, #-0.50000000
+sve-data-movement	01dcd005	fcpy z1.d, p0/m, #-0.50000000	fmov z1.d, p0/m, #-0.50000000
+sve-data-movement	0fdcd705	fcpy z15.d, p7/m, #-0.50000000	fmov z15.d, p7/m, #-0.50000000
+sve-data-movement	11dcd805	fcpy z17.d, p8/m, #-0.50000000	fmov z17.d, p8/m, #-0.50000000
+sve-data-movement	1fdcdf05	fcpy z31.d, p15/m, #-0.50000000	fmov z31.d, p15/m, #-0.50000000
+sve-data-movement	03d8f925	fdup z3.d, #-0.12500000	fmov z3.d, #-0.12500000
+sve-data-movement	01d8d005	fcpy z1.d, p0/m, #-0.12500000	fmov z1.d, p0/m, #-0.12500000
+sve-data-movement	0fd8d705	fcpy z15.d, p7/m, #-0.12500000	fmov z15.d, p7/m, #-0.12500000
+sve-data-movement	11d8d805	fcpy z17.d, p8/m, #-0.12500000	fmov z17.d, p8/m, #-0.12500000
+sve-data-movement	1fd8df05	fcpy z31.d, p15/m, #-0.12500000	fmov z31.d, p15/m, #-0.12500000
+sve-data-movement	03c8f925	fdup z3.d, #0.12500000	fmov z3.d, #0.12500000
+sve-data-movement	01c8d005	fcpy z1.d, p0/m, #0.12500000	fmov z1.d, p0/m, #0.12500000
+sve-data-movement	0fc8d705	fcpy z15.d, p7/m, #0.12500000	fmov z15.d, p7/m, #0.12500000
+sve-data-movement	11c8d805	fcpy z17.d, p8/m, #0.12500000	fmov z17.d, p8/m, #0.12500000
+sve-data-movement	1fc8df05	fcpy z31.d, p15/m, #0.12500000	fmov z31.d, p15/m, #0.12500000
+sve-data-movement	23c8f925	fdup z3.d, #0.13281250	fmov z3.d, #0.13281250
+sve-data-movement	21c8d005	fcpy z1.d, p0/m, #0.13281250	fmov z1.d, p0/m, #0.13281250
+sve-data-movement	2fc8d705	fcpy z15.d, p7/m, #0.13281250	fmov z15.d, p7/m, #0.13281250
+sve-data-movement	31c8d805	fcpy z17.d, p8/m, #0.13281250	fmov z17.d, p8/m, #0.13281250
+sve-data-movement	3fc8df05	fcpy z31.d, p15/m, #0.13281250	fmov z31.d, p15/m, #0.13281250
+sve-data-movement	03ccf925	fdup z3.d, #0.50000000	fmov z3.d, #0.50000000
+sve-data-movement	01ccd005	fcpy z1.d, p0/m, #0.50000000	fmov z1.d, p0/m, #0.50000000
+sve-data-movement	0fccd705	fcpy z15.d, p7/m, #0.50000000	fmov z15.d, p7/m, #0.50000000
+sve-data-movement	11ccd805	fcpy z17.d, p8/m, #0.50000000	fmov z17.d, p8/m, #0.50000000
+sve-data-movement	1fccdf05	fcpy z31.d, p15/m, #0.50000000	fmov z31.d, p15/m, #0.50000000
+sve-data-movement	03cef925	fdup z3.d, #1.00000000	fmov z3.d, #1.00000000
+sve-data-movement	01ced005	fcpy z1.d, p0/m, #1.00000000	fmov z1.d, p0/m, #1.00000000
+sve-data-movement	0fced705	fcpy z15.d, p7/m, #1.00000000	fmov z15.d, p7/m, #1.00000000
+sve-data-movement	11ced805	fcpy z17.d, p8/m, #1.00000000	fmov z17.d, p8/m, #1.00000000
+sve-data-movement	1fcedf05	fcpy z31.d, p15/m, #1.00000000	fmov z31.d, p15/m, #1.00000000
+sve-data-movement	03c0f925	fdup z3.d, #2.00000000	fmov z3.d, #2.00000000
+sve-data-movement	01c0d005	fcpy z1.d, p0/m, #2.00000000	fmov z1.d, p0/m, #2.00000000
+sve-data-movement	0fc0d705	fcpy z15.d, p7/m, #2.00000000	fmov z15.d, p7/m, #2.00000000
+sve-data-movement	11c0d805	fcpy z17.d, p8/m, #2.00000000	fmov z17.d, p8/m, #2.00000000
+sve-data-movement	1fc0df05	fcpy z31.d, p15/m, #2.00000000	fmov z31.d, p15/m, #2.00000000
+sve-data-movement	03c2f925	fdup z3.d, #4.00000000	fmov z3.d, #4.00000000
+sve-data-movement	01c2d005	fcpy z1.d, p0/m, #4.00000000	fmov z1.d, p0/m, #4.00000000
+sve-data-movement	0fc2d705	fcpy z15.d, p7/m, #4.00000000	fmov z15.d, p7/m, #4.00000000
+sve-data-movement	11c2d805	fcpy z17.d, p8/m, #4.00000000	fmov z17.d, p8/m, #4.00000000
+sve-data-movement	1fc2df05	fcpy z31.d, p15/m, #4.00000000	fmov z31.d, p15/m, #4.00000000
+sve-data-movement	03c4f925	fdup z3.d, #8.00000000	fmov z3.d, #8.00000000
+sve-data-movement	01c4d005	fcpy z1.d, p0/m, #8.00000000	fmov z1.d, p0/m, #8.00000000
+sve-data-movement	0fc4d705	fcpy z15.d, p7/m, #8.00000000	fmov z15.d, p7/m, #8.00000000
+sve-data-movement	11c4d805	fcpy z17.d, p8/m, #8.00000000	fmov z17.d, p8/m, #8.00000000
+sve-data-movement	1fc4df05	fcpy z31.d, p15/m, #8.00000000	fmov z31.d, p15/m, #8.00000000
+sve-data-movement	e3c5f925	fdup z3.d, #15.50000000	fmov z3.d, #15.50000000
+sve-data-movement	e1c5d005	fcpy z1.d, p0/m, #15.50000000	fmov z1.d, p0/m, #15.50000000
+sve-data-movement	efc5d705	fcpy z15.d, p7/m, #15.50000000	fmov z15.d, p7/m, #15.50000000
+sve-data-movement	f1c5d805	fcpy z17.d, p8/m, #15.50000000	fmov z17.d, p8/m, #15.50000000
+sve-data-movement	ffc5df05	fcpy z31.d, p15/m, #15.50000000	fmov z31.d, p15/m, #15.50000000
+sve-data-movement	03c6f925	fdup z3.d, #16.00000000	fmov z3.d, #16.00000000
+sve-data-movement	01c6d005	fcpy z1.d, p0/m, #16.00000000	fmov z1.d, p0/m, #16.00000000
+sve-data-movement	0fc6d705	fcpy z15.d, p7/m, #16.00000000	fmov z15.d, p7/m, #16.00000000
+sve-data-movement	11c6d805	fcpy z17.d, p8/m, #16.00000000	fmov z17.d, p8/m, #16.00000000
+sve-data-movement	1fc6df05	fcpy z31.d, p15/m, #16.00000000	fmov z31.d, p15/m, #16.00000000
+sve-data-movement	e3c7f925	fdup z3.d, #31.00000000	fmov z3.d, #31.00000000
+sve-data-movement	e1c7d005	fcpy z1.d, p0/m, #31.00000000	fmov z1.d, p0/m, #31.00000000
+sve-data-movement	efc7d705	fcpy z15.d, p7/m, #31.00000000	fmov z15.d, p7/m, #31.00000000
+sve-data-movement	f1c7d805	fcpy z17.d, p8/m, #31.00000000	fmov z17.d, p8/m, #31.00000000
+sve-data-movement	ffc7df05	fcpy z31.d, p15/m, #31.00000000	fmov z31.d, p15/m, #31.00000000
+sve-data-movement	1f202105	dup z31.b, z0.b[0]	mov z31.b, b0
+sve-data-movement	3e202305	dup z30.b, z1.b[1]	mov z30.b, z1.b[1]
+sve-data-movement	5d202505	dup z29.b, z2.b[2]	mov z29.b, z2.b[2]
+sve-data-movement	7c202705	dup z28.b, z3.b[3]	mov z28.b, z3.b[3]
+sve-data-movement	9b202905	dup z27.b, z4.b[4]	mov z27.b, z4.b[4]
+sve-data-movement	ba202b05	dup z26.b, z5.b[5]	mov z26.b, z5.b[5]
+sve-data-movement	d9202d05	dup z25.b, z6.b[6]	mov z25.b, z6.b[6]
+sve-data-movement	f8202f05	dup z24.b, z7.b[7]	mov z24.b, z7.b[7]
+sve-data-movement	17213105	dup z23.b, z8.b[8]	mov z23.b, z8.b[8]
+sve-data-movement	36213305	dup z22.b, z9.b[9]	mov z22.b, z9.b[9]
+sve-data-movement	55213505	dup z21.b, z10.b[10]	mov z21.b, z10.b[10]
+sve-data-movement	74213705	dup z20.b, z11.b[11]	mov z20.b, z11.b[11]
+sve-data-movement	93213905	dup z19.b, z12.b[12]	mov z19.b, z12.b[12]
+sve-data-movement	b2213b05	dup z18.b, z13.b[13]	mov z18.b, z13.b[13]
+sve-data-movement	d1213d05	dup z17.b, z14.b[14]	mov z17.b, z14.b[14]
+sve-data-movement	f0213f05	dup z16.b, z15.b[15]	mov z16.b, z15.b[15]
+sve-data-movement	0f226105	dup z15.b, z16.b[16]	mov z15.b, z16.b[16]
+sve-data-movement	2e226305	dup z14.b, z17.b[17]	mov z14.b, z17.b[17]
+sve-data-movement	4d226505	dup z13.b, z18.b[18]	mov z13.b, z18.b[18]
+sve-data-movement	6c226705	dup z12.b, z19.b[19]	mov z12.b, z19.b[19]
+sve-data-movement	8b226905	dup z11.b, z20.b[20]	mov z11.b, z20.b[20]
+sve-data-movement	aa226b05	dup z10.b, z21.b[21]	mov z10.b, z21.b[21]
+sve-data-movement	c9226d05	dup z9.b, z22.b[22]	mov z9.b, z22.b[22]
+sve-data-movement	e8226f05	dup z8.b, z23.b[23]	mov z8.b, z23.b[23]
+sve-data-movement	07237105	dup z7.b, z24.b[24]	mov z7.b, z24.b[24]
+sve-data-movement	26237305	dup z6.b, z25.b[25]	mov z6.b, z25.b[25]
+sve-data-movement	45237505	dup z5.b, z26.b[26]	mov z5.b, z26.b[26]
+sve-data-movement	64237705	dup z4.b, z27.b[27]	mov z4.b, z27.b[27]
+sve-data-movement	83237905	dup z3.b, z28.b[28]	mov z3.b, z28.b[28]
+sve-data-movement	a2237b05	dup z2.b, z29.b[29]	mov z2.b, z29.b[29]
+sve-data-movement	c1237d05	dup z1.b, z30.b[30]	mov z1.b, z30.b[30]
+sve-data-movement	e0237f05	dup z0.b, z31.b[31]	mov z0.b, z31.b[31]
+sve-data-movement	1f20a105	dup z31.b, z0.b[32]	mov z31.b, z0.b[32]
+sve-data-movement	3e20a305	dup z30.b, z1.b[33]	mov z30.b, z1.b[33]
+sve-data-movement	5d20a505	dup z29.b, z2.b[34]	mov z29.b, z2.b[34]
+sve-data-movement	7c20a705	dup z28.b, z3.b[35]	mov z28.b, z3.b[35]
+sve-data-movement	9b20a905	dup z27.b, z4.b[36]	mov z27.b, z4.b[36]
+sve-data-movement	ba20ab05	dup z26.b, z5.b[37]	mov z26.b, z5.b[37]
+sve-data-movement	d920ad05	dup z25.b, z6.b[38]	mov z25.b, z6.b[38]
+sve-data-movement	f820af05	dup z24.b, z7.b[39]	mov z24.b, z7.b[39]
+sve-data-movement	1721b105	dup z23.b, z8.b[40]	mov z23.b, z8.b[40]
+sve-data-movement	3621b305	dup z22.b, z9.b[41]	mov z22.b, z9.b[41]
+sve-data-movement	5521b505	dup z21.b, z10.b[42]	mov z21.b, z10.b[42]
+sve-data-movement	7421b705	dup z20.b, z11.b[43]	mov z20.b, z11.b[43]
+sve-data-movement	9321b905	dup z19.b, z12.b[44]	mov z19.b, z12.b[44]
+sve-data-movement	b221bb05	dup z18.b, z13.b[45]	mov z18.b, z13.b[45]
+sve-data-movement	d121bd05	dup z17.b, z14.b[46]	mov z17.b, z14.b[46]
+sve-data-movement	f021bf05	dup z16.b, z15.b[47]	mov z16.b, z15.b[47]
+sve-data-movement	0f22e105	dup z15.b, z16.b[48]	mov z15.b, z16.b[48]
+sve-data-movement	2e22e305	dup z14.b, z17.b[49]	mov z14.b, z17.b[49]
+sve-data-movement	4d22e505	dup z13.b, z18.b[50]	mov z13.b, z18.b[50]
+sve-data-movement	6c22e705	dup z12.b, z19.b[51]	mov z12.b, z19.b[51]
+sve-data-movement	8b22e905	dup z11.b, z20.b[52]	mov z11.b, z20.b[52]
+sve-data-movement	aa22eb05	dup z10.b, z21.b[53]	mov z10.b, z21.b[53]
+sve-data-movement	c922ed05	dup z9.b, z22.b[54]	mov z9.b, z22.b[54]
+sve-data-movement	e822ef05	dup z8.b, z23.b[55]	mov z8.b, z23.b[55]
+sve-data-movement	0723f105	dup z7.b, z24.b[56]	mov z7.b, z24.b[56]
+sve-data-movement	2623f305	dup z6.b, z25.b[57]	mov z6.b, z25.b[57]
+sve-data-movement	4523f505	dup z5.b, z26.b[58]	mov z5.b, z26.b[58]
+sve-data-movement	6423f705	dup z4.b, z27.b[59]	mov z4.b, z27.b[59]
+sve-data-movement	8323f905	dup z3.b, z28.b[60]	mov z3.b, z28.b[60]
+sve-data-movement	a223fb05	dup z2.b, z29.b[61]	mov z2.b, z29.b[61]
+sve-data-movement	c123fd05	dup z1.b, z30.b[62]	mov z1.b, z30.b[62]
+sve-data-movement	e023ff05	dup z0.b, z31.b[63]	mov z0.b, z31.b[63]
+sve-data-movement	1f202205	dup z31.h, z0.h[0]	mov z31.h, h0
+sve-data-movement	3e202605	dup z30.h, z1.h[1]	mov z30.h, z1.h[1]
+sve-data-movement	5d202a05	dup z29.h, z2.h[2]	mov z29.h, z2.h[2]
+sve-data-movement	7c202e05	dup z28.h, z3.h[3]	mov z28.h, z3.h[3]
+sve-data-movement	9b203205	dup z27.h, z4.h[4]	mov z27.h, z4.h[4]
+sve-data-movement	ba203605	dup z26.h, z5.h[5]	mov z26.h, z5.h[5]
+sve-data-movement	d9203a05	dup z25.h, z6.h[6]	mov z25.h, z6.h[6]
+sve-data-movement	f8203e05	dup z24.h, z7.h[7]	mov z24.h, z7.h[7]
+sve-data-movement	17216205	dup z23.h, z8.h[8]	mov z23.h, z8.h[8]
+sve-data-movement	36216605	dup z22.h, z9.h[9]	mov z22.h, z9.h[9]
+sve-data-movement	55216a05	dup z21.h, z10.h[10]	mov z21.h, z10.h[10]
+sve-data-movement	74216e05	dup z20.h, z11.h[11]	mov z20.h, z11.h[11]
+sve-data-movement	93217205	dup z19.h, z12.h[12]	mov z19.h, z12.h[12]
+sve-data-movement	b2217605	dup z18.h, z13.h[13]	mov z18.h, z13.h[13]
+sve-data-movement	d1217a05	dup z17.h, z14.h[14]	mov z17.h, z14.h[14]
+sve-data-movement	f0217e05	dup z16.h, z15.h[15]	mov z16.h, z15.h[15]
+sve-data-movement	0f22a205	dup z15.h, z16.h[16]	mov z15.h, z16.h[16]
+sve-data-movement	2e22a605	dup z14.h, z17.h[17]	mov z14.h, z17.h[17]
+sve-data-movement	4d22aa05	dup z13.h, z18.h[18]	mov z13.h, z18.h[18]
+sve-data-movement	6c22ae05	dup z12.h, z19.h[19]	mov z12.h, z19.h[19]
+sve-data-movement	8b22b205	dup z11.h, z20.h[20]	mov z11.h, z20.h[20]
+sve-data-movement	aa22b605	dup z10.h, z21.h[21]	mov z10.h, z21.h[21]
+sve-data-movement	c922ba05	dup z9.h, z22.h[22]	mov z9.h, z22.h[22]
+sve-data-movement	e822be05	dup z8.h, z23.h[23]	mov z8.h, z23.h[23]
+sve-data-movement	0723e205	dup z7.h, z24.h[24]	mov z7.h, z24.h[24]
+sve-data-movement	2623e605	dup z6.h, z25.h[25]	mov z6.h, z25.h[25]
+sve-data-movement	4523ea05	dup z5.h, z26.h[26]	mov z5.h, z26.h[26]
+sve-data-movement	6423ee05	dup z4.h, z27.h[27]	mov z4.h, z27.h[27]
+sve-data-movement	8323f205	dup z3.h, z28.h[28]	mov z3.h, z28.h[28]
+sve-data-movement	a223f605	dup z2.h, z29.h[29]	mov z2.h, z29.h[29]
+sve-data-movement	c123fa05	dup z1.h, z30.h[30]	mov z1.h, z30.h[30]
+sve-data-movement	e023fe05	dup z0.h, z31.h[31]	mov z0.h, z31.h[31]
+sve-data-movement	1f202405	dup z31.s, z0.s[0]	mov z31.s, s0
+sve-data-movement	3e202c05	dup z30.s, z1.s[1]	mov z30.s, z1.s[1]
+sve-data-movement	5d203405	dup z29.s, z2.s[2]	mov z29.s, z2.s[2]
+sve-data-movement	7c203c05	dup z28.s, z3.s[3]	mov z28.s, z3.s[3]
+sve-data-movement	9b206405	dup z27.s, z4.s[4]	mov z27.s, z4.s[4]
+sve-data-movement	ba206c05	dup z26.s, z5.s[5]	mov z26.s, z5.s[5]
+sve-data-movement	d9207405	dup z25.s, z6.s[6]	mov z25.s, z6.s[6]
+sve-data-movement	f8207c05	dup z24.s, z7.s[7]	mov z24.s, z7.s[7]
+sve-data-movement	1721a405	dup z23.s, z8.s[8]	mov z23.s, z8.s[8]
+sve-data-movement	3621ac05	dup z22.s, z9.s[9]	mov z22.s, z9.s[9]
+sve-data-movement	5521b405	dup z21.s, z10.s[10]	mov z21.s, z10.s[10]
+sve-data-movement	7421bc05	dup z20.s, z11.s[11]	mov z20.s, z11.s[11]
+sve-data-movement	9321e405	dup z19.s, z12.s[12]	mov z19.s, z12.s[12]
+sve-data-movement	b221ec05	dup z18.s, z13.s[13]	mov z18.s, z13.s[13]
+sve-data-movement	d121f405	dup z17.s, z14.s[14]	mov z17.s, z14.s[14]
+sve-data-movement	f021fc05	dup z16.s, z15.s[15]	mov z16.s, z15.s[15]
+sve-data-movement	1f202805	dup z31.d, z0.d[0]	mov z31.d, d0
+sve-data-movement	3e203805	dup z30.d, z1.d[1]	mov z30.d, z1.d[1]
+sve-data-movement	5d206805	dup z29.d, z2.d[2]	mov z29.d, z2.d[2]
+sve-data-movement	7c207805	dup z28.d, z3.d[3]	mov z28.d, z3.d[3]
+sve-data-movement	9b20a805	dup z27.d, z4.d[4]	mov z27.d, z4.d[4]
+sve-data-movement	ba20b805	dup z26.d, z5.d[5]	mov z26.d, z5.d[5]
+sve-data-movement	d920e805	dup z25.d, z6.d[6]	mov z25.d, z6.d[6]
+sve-data-movement	f820f805	dup z24.d, z7.d[7]	mov z24.d, z7.d[7]
+sve-data-movement	1f203005	dup z31.q, z0.q[0]	mov z31.q, q0
+sve-data-movement	3e207005	dup z30.q, z1.q[1]	mov z30.q, z1.q[1]
+sve-data-movement	5d20b005	dup z29.q, z2.q[2]	mov z29.q, z2.q[2]
+sve-data-movement	7c20f005	dup z28.q, z3.q[3]	mov z28.q, z3.q[3]
+sve-data-movement	00202005	indexed DUP with no width bit	invalid
+sve-data-movement	00206005	indexed DUP with no width bit	invalid
+sve-data-movement	0020a005	indexed DUP with no width bit	invalid
+sve-data-movement	0020e005	indexed DUP with no width bit	invalid
+sve-data-movement	01f03825	DUP shifted byte immediate	invalid
+sve-data-movement	03301f05	CPY zeroing shifted byte immediate	invalid
+sve-data-movement	03701f05	CPY merging shifted byte immediate	invalid
+sve-data-movement	01c83925	FDUP with byte elements	invalid
+sve-data-movement	17c81705	FCPY with byte elements	invalid
+sve-data-movement	01e87925	FDUP with reserved o2 selector	invalid
+sve-data-movement	17e85705	FCPY with reserved opcode selector	invalid
+sve-data-movement	01c83a25	DUP with reserved opc selector	invalid

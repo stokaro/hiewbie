@@ -1411,11 +1411,12 @@ the label, near branches use that code segment. Backspace or the JumpTable
 return key restores the origin and viewport. An edit clears the inferred
 segment, and Entry restores the initial CS.
 
-An absolute CS-relative far call or jump in DOS MZ can also use a stored
-pointer with a 16- or 32-bit offset field. The pointer must fit inside the
-current segment and be fully backed by the load module. Exactly one
-relocation must cover its segment word and the offset must fit in the
-destination code segment. Other segment overrides and register-indexed
+An absolute CS-relative near or far call or jump in DOS MZ can use a stored
+pointer with a 16- or 32-bit offset field. The full pointer must be backed
+by the load module and fit inside the current segment. A near pointer keeps
+CS and must be untouched by relocations. A far pointer requires exactly one
+relocation on its segment word. In both cases the destination IP must fit
+within 16 bits. Other segment overrides and register-indexed
 forms need runtime state. Follow the JumpTable label for the final Code
 destination or use `navigate.open-branch-slot` with that label's one-based
 index to open the pointer in Hex. A backed slot remains available when its
@@ -1447,11 +1448,13 @@ offsets remain available.
 
 In NE Decode, a far CALL or JMP gets a destination label when one checked
 internal non-additive fixup replaces the entire immediate far pointer.
-An absolute CS-relative memory operand can also name a checked four- or
-six-byte far pointer in the same segment. Use **Open branch slot** to inspect
-the pointer in Hex. Following the branch requires one complete non-additive
-internal fixup on the slot. Fixed segment entries and movable entry ordinals
-can target backed 16-bit code in another segment. Backspace restores the
+An absolute CS-relative memory operand can name a checked near or far
+pointer in the same segment. Use **Open branch slot** to inspect the pointer
+in Hex. Near branches use an unchanged 16- or 32-bit offset or one exact
+non-additive internal offset fixup in the same segment. Far branches
+require one complete non-additive internal pointer fixup. Fixed segment
+entries and movable entry ordinals can target backed 16-bit code in another
+segment. Backspace restores the
 original Decode viewport. Imported procedures, additive or overlapping
 writes, and incomplete fixup tables leave the destination unresolved.
 Inspect the physical fixup record and source bytes through T.
@@ -1591,6 +1594,26 @@ unavailable metadata leave the checked slot inspectable in Hex.
 Register-dependent ARM and AArch64 branches require runtime register state.
 [Arm ELF32 dynamic relocation rules](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#dynamic-relocations)
 
+In ARM Mach-O32, following the label checks the four-byte literal slot against
+dyld rebase records. A verified local rebase supplies the preferred pointer
+with its ARM or Thumb state bit. A bind or unverified rebase leaves the slot
+available in Hex and reports why Decode cannot follow it.
+dyld rebase streams can end at the declared length after a complete opcode.
+[Apple Mach-O dyld information](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h) ·
+[Apple rebase reader](https://github.com/apple-oss-distributions/dyld/blob/main/common/MachOAnalyzer.cpp#L3700) ·
+[Arm interworking addresses](https://support.arm.com/documentation/ddi0406/b/System-Level-Architecture/The-System-Level-Programmers--Model/ARM-processor-modes-and-core-registers/ARM-core-registers)
+
+In PE and TE, an exact `HIGHLOW` or `DIR64` relocation can identify the
+stored preferred target. x86 can also use an unchanged pointer slot.
+An x86-32 absolute `CALL` or `JMP` may have a separate `HIGHLOW` relocation
+on the encoded slot address. ARM literal branches require `HIGHLOW` or
+a fixed PE with stripped relocations. Conflicting base writes, imports,
+and unavailable metadata can leave the code destination unresolved while
+the backed slot stays available. Windows Thumb code pointers must carry
+the Thumb state bit.
+[PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types) ·
+[Windows on ARM calling conventions](https://learn.microsoft.com/en-us/cpp/build/overview-of-arm-abi-conventions#instruction-set).
+
 Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–6 choose automatic
 architecture, x86-16, x86-32, x86-64, ARM, Thumb, or AArch64; Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
@@ -1627,8 +1650,10 @@ bytes backed by a contiguous file span. In a mapped x86 image,
 fixed-address and PC-relative memory operands and address-like MOV literals
 open Hex at the target byte. A numbered near indirect CALL or JMP reads the
 complete file-backed pointer and opens Code at its checked destination. The
-operand still displays the slot address. A failed mapping leaves the selected
-byte and return history intact. AArch64 ADR, ADRP and literal memory operands
+operand still displays the slot address. Decode checks the source bytes and
+destination in both mapping directions. Overlapping source mappings retain
+raw inspection without assigning a destination label. A failed mapping leaves
+the selected byte and return history intact. AArch64 ADR, ADRP and literal memory operands
 also open Hex when the checked target has file backing.
 
 The configured return key (0 by default) returns from a branch or the Hex
@@ -1640,7 +1665,8 @@ Code navigation and movement histories are bounded
 to 256 entries. Backward movement retraces known boundaries; without history it
 falls back to the preceding byte or ISA minimum alignment, which need not be a
 true instruction boundary. `/` explicitly resynchronizes at the current byte.
-Far, dynamic-register, and loader-resolved targets remain open.
+Targets that need an unknown segment selector, runtime register values, or a
+runtime loader binding remain unresolved.
 In Code edit mode, digits enter byte values, Backspace cancels a pending digit
 or restores the preceding source byte and moves there, and vertical navigation
 follows the byte grid. The active context distinguishes restoration from the
@@ -1741,7 +1767,9 @@ F6 or Ctrl+D finds the first reference to the address at the cursor. Starting
 in Hex switches to Decode for an instruction hit. Ctrl+F6 or Ctrl+T
 continues forward from Decode or after a relocation hit in Hex. Esc cancels an in-progress scan and
 keeps the current byte selected. A miss displays `Target not found` and leaves
-the cursor on its previous byte.
+the cursor on its previous byte. The scan yields after at most 256 indirect
+branch probes per step so Esc remains responsive in files with many pointer
+slots. The result list shares the same bound and keeps hits in file order.
 
 In the browser, F6 DatRef in Hex and F6 Refer in Decode use the same search.
 Ctrl+F6 continues the query.
@@ -1751,31 +1779,47 @@ byte as an instruction start. The scan starts at file byte zero for raw input
 or at the selected image's first file-backed span. It finds x86 near branch
 operands in raw files. An explicit flat x86-32 or x86-64 raw base also enables
 references to complete, file-backed near indirect jump and call slots.
-Search from the slot address to find the instruction that reads it.
+Search from the slot address to find the instruction that reads it. Search
+from the code destination to find the same near indirect instruction when
+Decode can resolve the stored pointer. ARM and Thumb literal loads into PC use
+the same rule with the current source instruction profile and checked target
+state. Runtime-dependent pointers remain searchable by the slot address.
 In mapped images the scan also matches RIP/EIP-relative and fixed-address
-memory operands and full-width address-like immediates. For
-A32, Thumb, and AArch64, it matches direct branches and selected PC-relative
-operands. These include A32 and Thumb ADR and word LDR literals with register
-destinations including the slot of a literal load into PC, and AArch64 ADR,
-ADRP, LDR, LDRSW, and PRFM literals.
+memory operands and full-width address-like immediates. A near indirect x86
+call or jump must have a complete, unambiguously mapped slot to appear as a
+slot reference. For A32, Thumb, and AArch64, direct branch references require
+a complete backed destination instruction in the branch's destination mode.
+A32 and Thumb literal loads into PC require a complete backed word to appear
+as slot references. Other PC-relative data hits include A32 and Thumb ADR
+and LDR literals and AArch64 ADR, ADRP, LDR, LDRSW, and PRFM literals.
 ADRP matches the page address it encodes. The instruction-aligned Thumb scan
-carries known IT state between chunks. Automatic ARM ELF interpretation uses
+carries known IT state between chunks and into Decode when opening a hit.
+Byte-by-byte scanning does not establish IT state. Automatic ARM ELF interpretation uses
 the mapping symbols to select A32 and Thumb ranges and skip marked data.
-Unmapped and ambiguous bytes are skipped. Embedded data outside marked ranges
-can decode as instructions, especially in the byte-by-byte scan. The search
+Unmapped and ambiguous bytes are skipped. An instruction can span adjacent
+load mappings when every byte maps in both directions and the file and virtual
+addresses remain contiguous. Source bytes shared by multiple virtual mappings,
+including a zero-fill alias, cannot produce an instruction hit. Embedded data
+outside marked ranges can decode as instructions, especially in the byte-by-byte scan. The search
 uses the current decoder profile. A relocation hit opens the validated source
 bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
 fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
 addend, while REL and RELR read the affected bytes in the file's data order.
 The destination is a unique file-backed preferred address. A Decode query
-on a complete, file-backed ARM ELF32 Thumb instruction also matches
+on a complete, file-backed Thumb instruction in ARM ELF32, Mach-O32, PE32, or TE32 also matches
 relocation-backed words with the Thumb state bit set. The query keeps the aligned code
 address, and the result preserves the original pointer bytes and record.
-Hex queries use the exact numeric address.
+Thumb-only PE32 and TE32 use the state bit for this code match. Hex queries
+use the exact numeric address. PE import slots are excluded from preferred
+relocation hits. In PE and TE, overlapping base writes suppress affected
+candidates and the scan retains independent checked hits. An unreadable
+relocation table or unknown write width prevents reporting a complete
+relocation scan.
 [Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)
 
 On-demand ELF loader coverage includes DT_REL, DT_RELA, and DT_RELR in
-PT_DYNAMIC, including sectionless files. A write that intersects any byte of an ELF pointer slot
+PT_DYNAMIC, including sectionless files. A dynamic write index is built once
+per logical image for branch navigation and reference scanning. A write that intersects any byte of an ELF pointer slot
 suppresses the conflicting result. Unaffected slots retain their exact bytes
 and record offsets. Unknown write extents limit the usable range, and unreadable
 loader tables can leave the entire ELF relocation inventory unavailable.
@@ -1792,18 +1836,24 @@ For DOS MZ in x86-16, F6 scans the stored bytes of the active code segment.
 The segment starts at the initial CS and changes when following a checked
 far branch. Near targets use a 16-bit IP within that CS. Far immediate
 targets require a single relocation on the segment word and stable bytes
-throughout the rest of the instruction. Results show the exact source
-bytes and a target relative to the load module. An image or region query
+throughout the rest of the instruction. An absolute CS-relative call or
+jump can match its resolved destination through a complete pointer. The near
+form requires an unchanged IP field. The far form requires a checked selector
+relocation. Query the pointer's own address to find the instruction that reads
+the slot, even if its final destination is unavailable.
+Results show the exact instruction bytes and a target relative to the load module. An image or region query
 ends at the segment or stored load-module boundary, whichever comes first.
 A selected block must be within those bounds. A missing or capped part of
 the relocation table produces an incomplete result.
 
 For NE, the target address names a segment-table ordinal and an offset. In
-x86-16, F6 finds near branches within the same backed code segment and far
-immediates or CS-relative far pointer operands backed by checked internal
-fixups. A query for the slot itself can find the referring instruction as an
-absolute memory reference. A complete internal far pointer has a separate Hex
-hit with its stored bytes and fixup record. The search skips iterated code, imported targets, additive writes,
+x86-16, F6 finds near branches within the same backed code segment, far
+immediates with checked internal fixups, and CS-relative near and far
+branches with checked slots and destinations. A query for the slot itself
+can find the referring instruction as an absolute memory reference. An
+internal far pointer or a same-segment offset fixup has a separate Hex
+hit with its stored bytes and fixup record. The search skips iterated code,
+imported targets, additive writes,
 and operands whose addresses require runtime segment registers. A malformed
 fixup stream leaves its segment's instruction candidates unverified and is
 reported as incomplete when the scan ends.
@@ -1838,7 +1888,9 @@ Backspace returns to the query's file position and viewport under the new
 interpretation. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
 The list exposes scan progress and distinguishes no matches from incomplete
-relocation metadata. Edits and analysis-context changes invalidate results.
+relocation metadata. F6 and the result list bind their results to the document
+revision captured when the scan starts. Replacing the document, editing its
+bytes, or changing the analysis context invalidates the search and results.
 Returning to a previous slice, architecture, byte order, or base requires a
 fresh scan. Mach-O queries load dyld pointer records for the selected member.
 Headless replays include the current page in the `references` report. Its scope,

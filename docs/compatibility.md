@@ -232,10 +232,20 @@ table does not imply that a selected backend implements every extension.
   branch or operand reference metadata.
   The HIEW profile also shares the observed x87 WAIT and rejected-selector
   boundaries between Decode and aligned reference search.
+  AVX vector-zeroing and MXCSR rejection rows use the same observed
+  opcode and ModR/M boundaries in Decode and aligned reference search.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
+  In mapped images, check the source, complete pointer slot, and destination
+  in both directions before changing navigation state.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
   Report candidate starts, decoder profile, and reference classes.
+  In mapped images, require each byte of a reference source to have a contiguous,
+  unambiguous file-to-virtual mapping in both directions. Allow continuation across
+  adjacent mappings that satisfy this condition within the scan's scope.
+  For A32, Thumb, and AArch64 direct branches, apply the same destination
+  span checks as branch navigation. Literal loads into PC and statically
+  addressed x86 near call/jump slots require the whole stored pointer.
   Keep instruction and relocation hits with distinct source offsets even when
   their byte ranges overlap.
 - **ISA-014**: Re-decode edited spans and invalidate dependent branch/reference information.

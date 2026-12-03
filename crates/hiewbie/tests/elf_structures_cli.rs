@@ -64,9 +64,18 @@ fn elf_headers_and_records_in_all_profiles_separate_metadata_from_affected_bytes
         ),
         (64, true, "ELF64", "0300+18", "0208+8", "0398+18", "0540+40"),
     ] {
-        let original = fixtures::elf(bits, big, 1);
+        let mut original = fixtures::elf(bits, big, 1);
+        original[7..9].copy_from_slice(&[9, 3]);
         fs::write(&path, &original).unwrap();
         let headers = text(invoke(&path, &["--headers"]));
+        assert!(headers.contains("ELF.OsAbi = 0x9; FO 0000000000000007+1"));
+        assert!(headers.contains("ELF.AbiVersion = 0x3; FO 0000000000000008+1"));
+        let section_stride = if bits == 64 {
+            "ELF.SectionHeaderEntrySize = 0x40; FO 000000000000003A+2"
+        } else {
+            "ELF.SectionHeaderEntrySize = 0x28; FO 000000000000002E+2"
+        };
+        assert!(headers.contains(section_stride), "{headers}");
         assert!(
             headers.contains(&format!("Format: {format}\n")),
             "{headers}"
@@ -120,6 +129,7 @@ fn linked_elf_reports_a_bad_section_table_while_retaining_program_and_raw_access
     let headers = text(invoke(&path, &["--headers"]));
     assert!(headers.contains("Format: ELF64"));
     assert!(headers.contains("ELF.SectionHeaderCount = 0x64"));
+    assert!(headers.contains("ELF.SectionHeaderEntrySize = 0x40; FO 000000000000003A+2"));
     let structures = text(invoke(&path, &["--structures"]));
     assert!(structures.contains("ELF section inventory unavailable:"));
     assert!(structures.contains("invalid ELF header table extent or stride"));
@@ -188,6 +198,8 @@ fn elf_compressed_records_and_extended_indices_are_inspectable_without_decompres
         headers.contains("ELF.SectionNameIndex = 0xFF01"),
         "{headers}"
     );
+    assert!(headers.contains("ELF.SectionHeaderCountEncoded = 0x0; FO 000000000000003C+2"));
+    assert!(headers.contains("ELF.SectionNameIndexEncoded = 0xFFFF; FO 000000000000003E+2"));
     let structures = text(invoke(&path, &["--structures"]));
     let section = row(&structures, "Section[65280]");
     assert!(

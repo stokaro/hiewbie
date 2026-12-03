@@ -39,6 +39,7 @@ fn machine(cpu: u32) -> Machine {
 mod commands;
 pub(crate) mod dyld;
 mod file_payload;
+mod inline_metadata;
 mod relocations;
 mod threads;
 
@@ -166,6 +167,11 @@ pub(super) fn parse_fat<S: ByteSource>(
             });
         }
     }
+    fields.push(HeaderField {
+        name: "Fat.Magic".into(),
+        value: u64::from(u32_at(&header, 0, endian)),
+        range: reader.range(0, 4)?,
+    });
     let index = requested.unwrap_or(0);
     let slice = slices.get(index).ok_or(FormatError::InvalidSlice {
         requested: index,

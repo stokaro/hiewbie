@@ -19,10 +19,16 @@ mod arm_neon_conformance;
 mod arm_pc_write_conformance;
 #[path = "../../../tests/fixtures/arm_system_conformance.rs"]
 mod arm_system_conformance;
+#[path = "../../../tests/fixtures/dos_images.rs"]
+mod dos_fixture;
+#[path = "../../../tests/fixtures/dos_near_slot_conformance.rs"]
+mod dos_near_slot_conformance;
 #[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
 mod ne_fixture;
+#[path = "../../../tests/fixtures/reference_mapping_conformance.rs"]
+mod reference_mapping_conformance;
 #[path = "../../../tests/fixtures/thumb_integer_conformance.rs"]
 mod thumb_integer_conformance;
 #[path = "../../../tests/fixtures/x86_decode_conformance.rs"]
@@ -89,14 +95,20 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_predicate_boundaries()
             + x86_decode_conformance::check_hiew_fma3_boundaries()
             + x86_decode_conformance::check_hiew_avx_lane_boundaries()
+            + x86_decode_conformance::check_hiew_avx_control_boundaries()
             + x86_decode_conformance::check_hiew_avx_move_and_conversion_boundaries()
             + x86_decode_conformance::check_hiew_avx_arithmetic_boundaries()
             + x86_decode_conformance::check_hiew_lane_operand_boundaries()
             + x86_decode_conformance::check_hiew_group_nine_boundaries()
             + x86_decode_conformance::check_hiew_rtm_boundaries()
             + x86_decode_conformance::check_hiew_crc_movbe_boundaries()
+            + x86_decode_conformance::check_hiew_sse4a_vmx_boundaries()
+            + x86_decode_conformance::check_hiew_sse_legacy_control_boundaries()
+            + x86_decode_conformance::check_hiew_legacy_simd_map()
             + x86_decode_conformance::check_hiew_extension_boundaries()
             + x86_decode_conformance::check_hiew_sha_boundaries()
+            + x86_decode_conformance::check_hiew_group_two_rows()
+            + x86_decode_conformance::check_hiew_hint_boundaries()
             + x86_decode_conformance::check_hiew_packed_shift_boundaries()
             + x86_decode_conformance::check_hiew_sse42_string_boundaries()
             + x86_decode_conformance::check_hiew_bit_manipulation_boundaries()
@@ -104,16 +116,24 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_branch_widths()
             + aarch64_decode_conformance::check_versioned_corpus()
             + aarch64_decode_conformance::check_pc_relative_corpus()
+            + aarch64_decode_conformance::check_compare_branch_corpus()
             + aarch64_decode_conformance::check_branch_destination_spans()
             + arm_neon_conformance::check()
             + arm_neon_conformance::check_structure_transfers()
             + arm_neon_conformance::check_miscellaneous()
             + arm_neon_conformance::check_immediates()
             + arm_neon_conformance::check_mixed_and_permute()
+            + arm_neon_conformance::check_register_transfers()
             + arm_pc_write_conformance::check()
+            + dos_near_slot_conformance::check()
             + ne_far_slot_conformance::check()
+            + ne_far_slot_conformance::check_near()
+            + reference_mapping_conformance::check()
+            + reference_mapping_conformance::check_hiew_hint_references()
+            + reference_mapping_conformance::check_branch_navigation()
             + arm_literal_conformance::check()
             + arm_system_conformance::check()
+            + arm_system_conformance::check_exception_returns()
             + thumb_integer_conformance::check()
     } else {
         0

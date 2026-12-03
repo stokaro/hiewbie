@@ -362,12 +362,16 @@ must have exactly one DOS relocation in a complete table, and the rest of the
 instruction must be unaffected by relocations. The resulting target must map
 back to a stored byte. For an absolute CS-relative indirect branch, the
 instruction bytes must be free of relocations. The load module must back the
-entire pointer within the current segment, and its selector must have exactly
-one relocation. The fully backed slot can be opened in Hex independently
-of its resolved code target. Return restores the origin's segment and viewport.
-F6 uses that same active CS and scans at most 64 KiB of its stored bytes. It
-matches near branches by segment-relative IP and far immediates by the
-relocated selector and offset. A sorted list of validated selector writes
+entire pointer within the current segment. A near pointer supplies an offset
+untouched by relocations and uses the active CS. A far pointer requires exactly
+one relocation on its selector. The fully backed slot can be opened in Hex
+independently of its code target. Return restores the origin's segment and viewport.
+F6 uses that same active CS and scans at most 64 KiB of its stored bytes. Near
+branches use a segment-relative IP. Far branches use a checked relocated
+selector and an offset. A query for the slot address identifies the instruction
+that reads it even when the destination cannot be resolved statically. Each
+indirect candidate requires at most one two-, four-, or six-byte pointer read
+through the shared Decode resolver. A failed read propagates to the scan. A sorted list of validated selector writes
 supports bounded overlap checks while the structural records retain table
 order. Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
 and applying relocations to the document are outside the mapping. A recognized
@@ -384,10 +388,12 @@ NE direct branch analysis and reference scans keep the file offset and NE
 segment-table ordinal distinct. A near branch retains the ordinal and wraps
 within the 16-bit IP domain. The full instruction must be unaffected by
 loader writes. A far immediate can use one validated internal fixup for the
-whole pointer. An absolute CS-relative far CALL or JMP checks the instruction
-for loader writes and validates all four or six bytes of its pointer slot in
-the current segment. A unique non-additive internal fixup on that slot can
-supply a backed 16-bit code destination. A checked slot remains separately
+whole pointer. An absolute CS-relative CALL or JMP checks the instruction
+for loader writes and validates the complete pointer slot in the current
+segment. A near slot uses an unchanged 16- or 32-bit offset or one exact
+non-additive internal offset fixup into the same segment. A far slot uses
+one complete non-additive internal pointer fixup into backed 16-bit code.
+A checked slot remains separately
 inspectable when the loader must resolve its contents. Decode and F6 use the
 same mapping and fixup checks. The reference worker retains the instruction,
 slot bytes, and physical relocation record at their independent offsets.
@@ -404,6 +410,9 @@ before recording return history.
 An AArch64 branch checks four-byte alignment and a complete, contiguous,
 unambiguous virtual-to-file destination before moving the cursor. Manual
 resynchronization can still inspect an unaligned file position.
+FEAT_CMPBR sign-extends the nine-bit displacement, scales it by four, and
+adds it to the current instruction address using checked arithmetic.
+Decode follow and reference scans share that target calculation.
 ARM and Thumb literal byte, halfword, signed, and dual-register loads emit
 PC-relative data addresses for the reference scan. The decoder uses the aligned
 architectural PC and the encoded displacement, including T32 LDRD's word scale.
@@ -419,6 +428,17 @@ proves that loader writes leave the slot alone. This analysis also supports
 explicitly interpreted raw files and static ARM ELF32 executables.
 Loader-dependent values, including ARM FDPIC segment-relative values,
 remain unresolved while the checked slot stays available for inspection.
+PE and TE compare base relocation writes in the RVA domain, including
+writes that extend beyond file backing. An indirect branch uses an exact
+uncontested pointer relocation or a checked unchanged slot. ARM PE32 and
+TE32 require `HIGHLOW` or a fixed PE that explicitly strips relocations.
+Flat x86-32 permits an exact `HIGHLOW` on its absolute slot address in the
+instruction. Other loader writes affecting the branch bytes prevent follow.
+Thumb-only images require the state bit and a mapped executable destination.
+The import spans used to reject runtime branch values also exclude those
+slots from PE reference results. A malformed TE base relocation directory
+retains its descriptor, validated raw span when available, and independent
+image mappings and debug records.
 The ARM/Thumb decoder classifies PC writes through register operations,
 multiple loads, table branches, and exception returns as control flow. The
 same classification limits those instructions to the final Thumb IT slot
@@ -426,9 +446,25 @@ and leaves runtime destinations unresolved.
 [Arm interworking instructions](https://developer.arm.com/community/arm-community-blogs/b/architectures-and-processors-blog/posts/branch-and-call-sequences-explained)
 
 The instruction reference scan runs on demand against the same logical bytes, selected
-image, and decoder profile. It checks one contiguous address span per step and
-reads bounded chunks with up to 14 bytes of lookahead across a chunk boundary.
-The continuation stores separate positions for the next instruction and data
+image, and decoder profile. Each step considers starts within one checked mapping
+span and reads up to 14 additional bytes to complete a candidate. The lookahead
+may cross adjacent mappings when the file offsets and virtual addresses remain
+contiguous and unique. A virtual overlap, including a zero-fill alias, splits
+the scan even inside a single physical mapping. Lookahead stays within the
+query, NE segment, and ARM mapping-symbol boundaries. A direct A32, Thumb,
+or AArch64 branch hit shares the follow command's destination validation.
+A scan caches that result by destination mode. Mapped x86 near-indirect
+slots and ARM/Thumb literal branch slots use the checked pointer extent at
+the query address. A search for the final destination shares the checked
+branch pointer resolver. ELF dynamic writes use a sorted, bounded index
+cached by logical image. A lookup checks both largest end offsets in the
+prefix of writes starting before the slot ends. This identifies overlaps
+without revisiting the relocation table for each instruction.
+Each scan step probes at most 256 indirect branch candidates. It yields at
+the next instruction start when the probe budget is spent, and holds back
+a later data hit until the code scan reaches its offset.
+The continuation stores
+separate positions for the next instruction and data
 candidate, along with the document generation and reference context revision.
 Changing the interpretation invalidates active scans, results, and page
 checkpoints even when the previous settings are restored. A relocation or
@@ -439,8 +475,8 @@ and x86-64 queries with an explicit flat base reuse the Decode address checks
 for near indirect call and jump slots. The encoded operand identifies the slot
 and the scan keeps its source bytes and addressing kind. For ARM ELF, automatic
 interpretation also ends each read at a mapping-symbol boundary.
-The aligned Thumb continuation retains known IT state within its contiguous
-span. Terminal adapters use the same progress and cancellation path as byte
+The aligned Thumb continuation retains known IT state at the next contiguous
+instruction address in the same ARM mapping-symbol range. Terminal adapters use the same progress and cancellation path as byte
 searches. Reference queries reuse typed relocation extents from header
 inspection. The first active scan step prepares Mach-O dyld and ELF
 PT_DYNAMIC pointer sources within the loader metadata budgets. This work
@@ -469,8 +505,10 @@ uses the backend's instruction interpretation directly.
 
 In mapped x86 Decode windows, checked memory and MOV literal operands can
 also share the bounded branch-label namespace. A near indirect instruction
-retains its encoded slot address. The analysis layer checks the complete
-pointer span and destination against the current image and logical bytes.
+retains its encoded slot address. The source bytes, complete pointer span, and
+destination must each map back to the same file bytes. A source split by an
+overlap keeps raw inspection and reports why there is no navigable label.
+Pointer and destination checks use the current image and logical bytes.
 Raw x86-32 and x86-64 near indirect operands use those checks with an explicit
 flat virtual base, including the x86-32 address-space limit. FS/GS-relative and
 other register-dependent memory operands require runtime state. Both actions for

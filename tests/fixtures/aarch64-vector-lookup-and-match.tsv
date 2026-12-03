@@ -1,0 +1,276 @@
+# family	little-endian bytes	LLVM MC source or reserved field	expected hiewbie text
+# LLVM MC and objdump 23.1.6, -triple=aarch64-none-elf -mattr=+v9.7a,+sve2p3,+lut,+sme2p3,+sme-lutv2,+dotprod.
+# Arm DDI0602 (2025-03), LUTI2 and LUTI4 for Advanced SIMD and SVE.
+vector-lookup	0010804E	luti2 v0.16b, {v0.16b}, v0[0]	luti2 v0.16b, {v0.16b}, v0[0]
+vector-lookup	0030804E	luti2 v0.16b, {v0.16b}, v0[1]	luti2 v0.16b, {v0.16b}, v0[1]
+vector-lookup	0050804E	luti2 v0.16b, {v0.16b}, v0[2]	luti2 v0.16b, {v0.16b}, v0[2]
+vector-lookup	0070804E	luti2 v0.16b, {v0.16b}, v0[3]	luti2 v0.16b, {v0.16b}, v0[3]
+vector-lookup	FF139F4E	luti2 v31.16b, {v31.16b}, v31[0]	luti2 v31.16b, {v31.16b}, v31[0]
+vector-lookup	FF339F4E	luti2 v31.16b, {v31.16b}, v31[1]	luti2 v31.16b, {v31.16b}, v31[1]
+vector-lookup	FF539F4E	luti2 v31.16b, {v31.16b}, v31[2]	luti2 v31.16b, {v31.16b}, v31[2]
+vector-lookup	FF739F4E	luti2 v31.16b, {v31.16b}, v31[3]	luti2 v31.16b, {v31.16b}, v31[3]
+vector-lookup	2110904E	luti2 v1.16b, {v1.16b}, v16[0]	luti2 v1.16b, {v1.16b}, v16[0]
+vector-lookup	2130904E	luti2 v1.16b, {v1.16b}, v16[1]	luti2 v1.16b, {v1.16b}, v16[1]
+vector-lookup	2150904E	luti2 v1.16b, {v1.16b}, v16[2]	luti2 v1.16b, {v1.16b}, v16[2]
+vector-lookup	2170904E	luti2 v1.16b, {v1.16b}, v16[3]	luti2 v1.16b, {v1.16b}, v16[3]
+vector-lookup	0F129E4E	luti2 v15.16b, {v16.16b}, v30[0]	luti2 v15.16b, {v16.16b}, v30[0]
+vector-lookup	0F329E4E	luti2 v15.16b, {v16.16b}, v30[1]	luti2 v15.16b, {v16.16b}, v30[1]
+vector-lookup	0F529E4E	luti2 v15.16b, {v16.16b}, v30[2]	luti2 v15.16b, {v16.16b}, v30[2]
+vector-lookup	0F729E4E	luti2 v15.16b, {v16.16b}, v30[3]	luti2 v15.16b, {v16.16b}, v30[3]
+vector-lookup	D013814E	luti2 v16.16b, {v30.16b}, v1[0]	luti2 v16.16b, {v30.16b}, v1[0]
+vector-lookup	D033814E	luti2 v16.16b, {v30.16b}, v1[1]	luti2 v16.16b, {v30.16b}, v1[1]
+vector-lookup	D053814E	luti2 v16.16b, {v30.16b}, v1[2]	luti2 v16.16b, {v30.16b}, v1[2]
+vector-lookup	D073814E	luti2 v16.16b, {v30.16b}, v1[3]	luti2 v16.16b, {v30.16b}, v1[3]
+vector-lookup	0000C04E	luti2 v0.8h, {v0.8h}, v0[0]	luti2 v0.8h, {v0.8h}, v0[0]
+vector-lookup	0010C04E	luti2 v0.8h, {v0.8h}, v0[1]	luti2 v0.8h, {v0.8h}, v0[1]
+vector-lookup	0020C04E	luti2 v0.8h, {v0.8h}, v0[2]	luti2 v0.8h, {v0.8h}, v0[2]
+vector-lookup	0030C04E	luti2 v0.8h, {v0.8h}, v0[3]	luti2 v0.8h, {v0.8h}, v0[3]
+vector-lookup	0040C04E	luti2 v0.8h, {v0.8h}, v0[4]	luti2 v0.8h, {v0.8h}, v0[4]
+vector-lookup	0050C04E	luti2 v0.8h, {v0.8h}, v0[5]	luti2 v0.8h, {v0.8h}, v0[5]
+vector-lookup	0060C04E	luti2 v0.8h, {v0.8h}, v0[6]	luti2 v0.8h, {v0.8h}, v0[6]
+vector-lookup	0070C04E	luti2 v0.8h, {v0.8h}, v0[7]	luti2 v0.8h, {v0.8h}, v0[7]
+vector-lookup	FF03DF4E	luti2 v31.8h, {v31.8h}, v31[0]	luti2 v31.8h, {v31.8h}, v31[0]
+vector-lookup	FF13DF4E	luti2 v31.8h, {v31.8h}, v31[1]	luti2 v31.8h, {v31.8h}, v31[1]
+vector-lookup	FF23DF4E	luti2 v31.8h, {v31.8h}, v31[2]	luti2 v31.8h, {v31.8h}, v31[2]
+vector-lookup	FF33DF4E	luti2 v31.8h, {v31.8h}, v31[3]	luti2 v31.8h, {v31.8h}, v31[3]
+vector-lookup	FF43DF4E	luti2 v31.8h, {v31.8h}, v31[4]	luti2 v31.8h, {v31.8h}, v31[4]
+vector-lookup	FF53DF4E	luti2 v31.8h, {v31.8h}, v31[5]	luti2 v31.8h, {v31.8h}, v31[5]
+vector-lookup	FF63DF4E	luti2 v31.8h, {v31.8h}, v31[6]	luti2 v31.8h, {v31.8h}, v31[6]
+vector-lookup	FF73DF4E	luti2 v31.8h, {v31.8h}, v31[7]	luti2 v31.8h, {v31.8h}, v31[7]
+vector-lookup	2100D04E	luti2 v1.8h, {v1.8h}, v16[0]	luti2 v1.8h, {v1.8h}, v16[0]
+vector-lookup	2110D04E	luti2 v1.8h, {v1.8h}, v16[1]	luti2 v1.8h, {v1.8h}, v16[1]
+vector-lookup	2120D04E	luti2 v1.8h, {v1.8h}, v16[2]	luti2 v1.8h, {v1.8h}, v16[2]
+vector-lookup	2130D04E	luti2 v1.8h, {v1.8h}, v16[3]	luti2 v1.8h, {v1.8h}, v16[3]
+vector-lookup	2140D04E	luti2 v1.8h, {v1.8h}, v16[4]	luti2 v1.8h, {v1.8h}, v16[4]
+vector-lookup	2150D04E	luti2 v1.8h, {v1.8h}, v16[5]	luti2 v1.8h, {v1.8h}, v16[5]
+vector-lookup	2160D04E	luti2 v1.8h, {v1.8h}, v16[6]	luti2 v1.8h, {v1.8h}, v16[6]
+vector-lookup	2170D04E	luti2 v1.8h, {v1.8h}, v16[7]	luti2 v1.8h, {v1.8h}, v16[7]
+vector-lookup	0F02DE4E	luti2 v15.8h, {v16.8h}, v30[0]	luti2 v15.8h, {v16.8h}, v30[0]
+vector-lookup	0F12DE4E	luti2 v15.8h, {v16.8h}, v30[1]	luti2 v15.8h, {v16.8h}, v30[1]
+vector-lookup	0F22DE4E	luti2 v15.8h, {v16.8h}, v30[2]	luti2 v15.8h, {v16.8h}, v30[2]
+vector-lookup	0F32DE4E	luti2 v15.8h, {v16.8h}, v30[3]	luti2 v15.8h, {v16.8h}, v30[3]
+vector-lookup	0F42DE4E	luti2 v15.8h, {v16.8h}, v30[4]	luti2 v15.8h, {v16.8h}, v30[4]
+vector-lookup	0F52DE4E	luti2 v15.8h, {v16.8h}, v30[5]	luti2 v15.8h, {v16.8h}, v30[5]
+vector-lookup	0F62DE4E	luti2 v15.8h, {v16.8h}, v30[6]	luti2 v15.8h, {v16.8h}, v30[6]
+vector-lookup	0F72DE4E	luti2 v15.8h, {v16.8h}, v30[7]	luti2 v15.8h, {v16.8h}, v30[7]
+vector-lookup	D003C14E	luti2 v16.8h, {v30.8h}, v1[0]	luti2 v16.8h, {v30.8h}, v1[0]
+vector-lookup	D013C14E	luti2 v16.8h, {v30.8h}, v1[1]	luti2 v16.8h, {v30.8h}, v1[1]
+vector-lookup	D023C14E	luti2 v16.8h, {v30.8h}, v1[2]	luti2 v16.8h, {v30.8h}, v1[2]
+vector-lookup	D033C14E	luti2 v16.8h, {v30.8h}, v1[3]	luti2 v16.8h, {v30.8h}, v1[3]
+vector-lookup	D043C14E	luti2 v16.8h, {v30.8h}, v1[4]	luti2 v16.8h, {v30.8h}, v1[4]
+vector-lookup	D053C14E	luti2 v16.8h, {v30.8h}, v1[5]	luti2 v16.8h, {v30.8h}, v1[5]
+vector-lookup	D063C14E	luti2 v16.8h, {v30.8h}, v1[6]	luti2 v16.8h, {v30.8h}, v1[6]
+vector-lookup	D073C14E	luti2 v16.8h, {v30.8h}, v1[7]	luti2 v16.8h, {v30.8h}, v1[7]
+vector-lookup	0020404E	luti4 v0.16b, {v0.16b}, v0[0]	luti4 v0.16b, {v0.16b}, v0[0]
+vector-lookup	0060404E	luti4 v0.16b, {v0.16b}, v0[1]	luti4 v0.16b, {v0.16b}, v0[1]
+vector-lookup	FF235F4E	luti4 v31.16b, {v31.16b}, v31[0]	luti4 v31.16b, {v31.16b}, v31[0]
+vector-lookup	FF635F4E	luti4 v31.16b, {v31.16b}, v31[1]	luti4 v31.16b, {v31.16b}, v31[1]
+vector-lookup	2120504E	luti4 v1.16b, {v1.16b}, v16[0]	luti4 v1.16b, {v1.16b}, v16[0]
+vector-lookup	2160504E	luti4 v1.16b, {v1.16b}, v16[1]	luti4 v1.16b, {v1.16b}, v16[1]
+vector-lookup	0F225E4E	luti4 v15.16b, {v16.16b}, v30[0]	luti4 v15.16b, {v16.16b}, v30[0]
+vector-lookup	0F625E4E	luti4 v15.16b, {v16.16b}, v30[1]	luti4 v15.16b, {v16.16b}, v30[1]
+vector-lookup	D023414E	luti4 v16.16b, {v30.16b}, v1[0]	luti4 v16.16b, {v30.16b}, v1[0]
+vector-lookup	D063414E	luti4 v16.16b, {v30.16b}, v1[1]	luti4 v16.16b, {v30.16b}, v1[1]
+vector-lookup	0010404E	luti4 v0.8h, {v0.8h, v1.8h}, v0[0]	luti4 v0.8h, {v0.8h, v1.8h}, v0[0]
+vector-lookup	0030404E	luti4 v0.8h, {v0.8h, v1.8h}, v0[1]	luti4 v0.8h, {v0.8h, v1.8h}, v0[1]
+vector-lookup	0050404E	luti4 v0.8h, {v0.8h, v1.8h}, v0[2]	luti4 v0.8h, {v0.8h, v1.8h}, v0[2]
+vector-lookup	0070404E	luti4 v0.8h, {v0.8h, v1.8h}, v0[3]	luti4 v0.8h, {v0.8h, v1.8h}, v0[3]
+vector-lookup	FF135F4E	luti4 v31.8h, {v31.8h, v0.8h}, v31[0]	luti4 v31.8h, {v31.8h, v0.8h}, v31[0]
+vector-lookup	FF335F4E	luti4 v31.8h, {v31.8h, v0.8h}, v31[1]	luti4 v31.8h, {v31.8h, v0.8h}, v31[1]
+vector-lookup	FF535F4E	luti4 v31.8h, {v31.8h, v0.8h}, v31[2]	luti4 v31.8h, {v31.8h, v0.8h}, v31[2]
+vector-lookup	FF735F4E	luti4 v31.8h, {v31.8h, v0.8h}, v31[3]	luti4 v31.8h, {v31.8h, v0.8h}, v31[3]
+vector-lookup	2110504E	luti4 v1.8h, {v1.8h, v2.8h}, v16[0]	luti4 v1.8h, {v1.8h, v2.8h}, v16[0]
+vector-lookup	2130504E	luti4 v1.8h, {v1.8h, v2.8h}, v16[1]	luti4 v1.8h, {v1.8h, v2.8h}, v16[1]
+vector-lookup	2150504E	luti4 v1.8h, {v1.8h, v2.8h}, v16[2]	luti4 v1.8h, {v1.8h, v2.8h}, v16[2]
+vector-lookup	2170504E	luti4 v1.8h, {v1.8h, v2.8h}, v16[3]	luti4 v1.8h, {v1.8h, v2.8h}, v16[3]
+vector-lookup	0F125E4E	luti4 v15.8h, {v16.8h, v17.8h}, v30[0]	luti4 v15.8h, {v16.8h, v17.8h}, v30[0]
+vector-lookup	0F325E4E	luti4 v15.8h, {v16.8h, v17.8h}, v30[1]	luti4 v15.8h, {v16.8h, v17.8h}, v30[1]
+vector-lookup	0F525E4E	luti4 v15.8h, {v16.8h, v17.8h}, v30[2]	luti4 v15.8h, {v16.8h, v17.8h}, v30[2]
+vector-lookup	0F725E4E	luti4 v15.8h, {v16.8h, v17.8h}, v30[3]	luti4 v15.8h, {v16.8h, v17.8h}, v30[3]
+vector-lookup	D013414E	luti4 v16.8h, {v30.8h, v31.8h}, v1[0]	luti4 v16.8h, {v30.8h, v31.8h}, v1[0]
+vector-lookup	D033414E	luti4 v16.8h, {v30.8h, v31.8h}, v1[1]	luti4 v16.8h, {v30.8h, v31.8h}, v1[1]
+vector-lookup	D053414E	luti4 v16.8h, {v30.8h, v31.8h}, v1[2]	luti4 v16.8h, {v30.8h, v31.8h}, v1[2]
+vector-lookup	D073414E	luti4 v16.8h, {v30.8h, v31.8h}, v1[3]	luti4 v16.8h, {v30.8h, v31.8h}, v1[3]
+vector-lookup	00B02045	luti2 z0.b, {z0.b}, z0[0]	luti2 z0.b, {z0.b}, z0[0]
+vector-lookup	00B06045	luti2 z0.b, {z0.b}, z0[1]	luti2 z0.b, {z0.b}, z0[1]
+vector-lookup	00B0A045	luti2 z0.b, {z0.b}, z0[2]	luti2 z0.b, {z0.b}, z0[2]
+vector-lookup	00B0E045	luti2 z0.b, {z0.b}, z0[3]	luti2 z0.b, {z0.b}, z0[3]
+vector-lookup	FFB33F45	luti2 z31.b, {z31.b}, z31[0]	luti2 z31.b, {z31.b}, z31[0]
+vector-lookup	FFB37F45	luti2 z31.b, {z31.b}, z31[1]	luti2 z31.b, {z31.b}, z31[1]
+vector-lookup	FFB3BF45	luti2 z31.b, {z31.b}, z31[2]	luti2 z31.b, {z31.b}, z31[2]
+vector-lookup	FFB3FF45	luti2 z31.b, {z31.b}, z31[3]	luti2 z31.b, {z31.b}, z31[3]
+vector-lookup	21B03045	luti2 z1.b, {z1.b}, z16[0]	luti2 z1.b, {z1.b}, z16[0]
+vector-lookup	21B07045	luti2 z1.b, {z1.b}, z16[1]	luti2 z1.b, {z1.b}, z16[1]
+vector-lookup	21B0B045	luti2 z1.b, {z1.b}, z16[2]	luti2 z1.b, {z1.b}, z16[2]
+vector-lookup	21B0F045	luti2 z1.b, {z1.b}, z16[3]	luti2 z1.b, {z1.b}, z16[3]
+vector-lookup	0FB23E45	luti2 z15.b, {z16.b}, z30[0]	luti2 z15.b, {z16.b}, z30[0]
+vector-lookup	0FB27E45	luti2 z15.b, {z16.b}, z30[1]	luti2 z15.b, {z16.b}, z30[1]
+vector-lookup	0FB2BE45	luti2 z15.b, {z16.b}, z30[2]	luti2 z15.b, {z16.b}, z30[2]
+vector-lookup	0FB2FE45	luti2 z15.b, {z16.b}, z30[3]	luti2 z15.b, {z16.b}, z30[3]
+vector-lookup	D0B32145	luti2 z16.b, {z30.b}, z1[0]	luti2 z16.b, {z30.b}, z1[0]
+vector-lookup	D0B36145	luti2 z16.b, {z30.b}, z1[1]	luti2 z16.b, {z30.b}, z1[1]
+vector-lookup	D0B3A145	luti2 z16.b, {z30.b}, z1[2]	luti2 z16.b, {z30.b}, z1[2]
+vector-lookup	D0B3E145	luti2 z16.b, {z30.b}, z1[3]	luti2 z16.b, {z30.b}, z1[3]
+vector-lookup	00A82045	luti2 z0.h, {z0.h}, z0[0]	luti2 z0.h, {z0.h}, z0[0]
+vector-lookup	00B82045	luti2 z0.h, {z0.h}, z0[1]	luti2 z0.h, {z0.h}, z0[1]
+vector-lookup	00A86045	luti2 z0.h, {z0.h}, z0[2]	luti2 z0.h, {z0.h}, z0[2]
+vector-lookup	00B86045	luti2 z0.h, {z0.h}, z0[3]	luti2 z0.h, {z0.h}, z0[3]
+vector-lookup	00A8A045	luti2 z0.h, {z0.h}, z0[4]	luti2 z0.h, {z0.h}, z0[4]
+vector-lookup	00B8A045	luti2 z0.h, {z0.h}, z0[5]	luti2 z0.h, {z0.h}, z0[5]
+vector-lookup	00A8E045	luti2 z0.h, {z0.h}, z0[6]	luti2 z0.h, {z0.h}, z0[6]
+vector-lookup	00B8E045	luti2 z0.h, {z0.h}, z0[7]	luti2 z0.h, {z0.h}, z0[7]
+vector-lookup	FFAB3F45	luti2 z31.h, {z31.h}, z31[0]	luti2 z31.h, {z31.h}, z31[0]
+vector-lookup	FFBB3F45	luti2 z31.h, {z31.h}, z31[1]	luti2 z31.h, {z31.h}, z31[1]
+vector-lookup	FFAB7F45	luti2 z31.h, {z31.h}, z31[2]	luti2 z31.h, {z31.h}, z31[2]
+vector-lookup	FFBB7F45	luti2 z31.h, {z31.h}, z31[3]	luti2 z31.h, {z31.h}, z31[3]
+vector-lookup	FFABBF45	luti2 z31.h, {z31.h}, z31[4]	luti2 z31.h, {z31.h}, z31[4]
+vector-lookup	FFBBBF45	luti2 z31.h, {z31.h}, z31[5]	luti2 z31.h, {z31.h}, z31[5]
+vector-lookup	FFABFF45	luti2 z31.h, {z31.h}, z31[6]	luti2 z31.h, {z31.h}, z31[6]
+vector-lookup	FFBBFF45	luti2 z31.h, {z31.h}, z31[7]	luti2 z31.h, {z31.h}, z31[7]
+vector-lookup	21A83045	luti2 z1.h, {z1.h}, z16[0]	luti2 z1.h, {z1.h}, z16[0]
+vector-lookup	21B83045	luti2 z1.h, {z1.h}, z16[1]	luti2 z1.h, {z1.h}, z16[1]
+vector-lookup	21A87045	luti2 z1.h, {z1.h}, z16[2]	luti2 z1.h, {z1.h}, z16[2]
+vector-lookup	21B87045	luti2 z1.h, {z1.h}, z16[3]	luti2 z1.h, {z1.h}, z16[3]
+vector-lookup	21A8B045	luti2 z1.h, {z1.h}, z16[4]	luti2 z1.h, {z1.h}, z16[4]
+vector-lookup	21B8B045	luti2 z1.h, {z1.h}, z16[5]	luti2 z1.h, {z1.h}, z16[5]
+vector-lookup	21A8F045	luti2 z1.h, {z1.h}, z16[6]	luti2 z1.h, {z1.h}, z16[6]
+vector-lookup	21B8F045	luti2 z1.h, {z1.h}, z16[7]	luti2 z1.h, {z1.h}, z16[7]
+vector-lookup	0FAA3E45	luti2 z15.h, {z16.h}, z30[0]	luti2 z15.h, {z16.h}, z30[0]
+vector-lookup	0FBA3E45	luti2 z15.h, {z16.h}, z30[1]	luti2 z15.h, {z16.h}, z30[1]
+vector-lookup	0FAA7E45	luti2 z15.h, {z16.h}, z30[2]	luti2 z15.h, {z16.h}, z30[2]
+vector-lookup	0FBA7E45	luti2 z15.h, {z16.h}, z30[3]	luti2 z15.h, {z16.h}, z30[3]
+vector-lookup	0FAABE45	luti2 z15.h, {z16.h}, z30[4]	luti2 z15.h, {z16.h}, z30[4]
+vector-lookup	0FBABE45	luti2 z15.h, {z16.h}, z30[5]	luti2 z15.h, {z16.h}, z30[5]
+vector-lookup	0FAAFE45	luti2 z15.h, {z16.h}, z30[6]	luti2 z15.h, {z16.h}, z30[6]
+vector-lookup	0FBAFE45	luti2 z15.h, {z16.h}, z30[7]	luti2 z15.h, {z16.h}, z30[7]
+vector-lookup	D0AB2145	luti2 z16.h, {z30.h}, z1[0]	luti2 z16.h, {z30.h}, z1[0]
+vector-lookup	D0BB2145	luti2 z16.h, {z30.h}, z1[1]	luti2 z16.h, {z30.h}, z1[1]
+vector-lookup	D0AB6145	luti2 z16.h, {z30.h}, z1[2]	luti2 z16.h, {z30.h}, z1[2]
+vector-lookup	D0BB6145	luti2 z16.h, {z30.h}, z1[3]	luti2 z16.h, {z30.h}, z1[3]
+vector-lookup	D0ABA145	luti2 z16.h, {z30.h}, z1[4]	luti2 z16.h, {z30.h}, z1[4]
+vector-lookup	D0BBA145	luti2 z16.h, {z30.h}, z1[5]	luti2 z16.h, {z30.h}, z1[5]
+vector-lookup	D0ABE145	luti2 z16.h, {z30.h}, z1[6]	luti2 z16.h, {z30.h}, z1[6]
+vector-lookup	D0BBE145	luti2 z16.h, {z30.h}, z1[7]	luti2 z16.h, {z30.h}, z1[7]
+vector-lookup	00A46045	luti4 z0.b, {z0.b}, z0[0]	luti4 z0.b, {z0.b}, z0[0]
+vector-lookup	00A4E045	luti4 z0.b, {z0.b}, z0[1]	luti4 z0.b, {z0.b}, z0[1]
+vector-lookup	FFA77F45	luti4 z31.b, {z31.b}, z31[0]	luti4 z31.b, {z31.b}, z31[0]
+vector-lookup	FFA7FF45	luti4 z31.b, {z31.b}, z31[1]	luti4 z31.b, {z31.b}, z31[1]
+vector-lookup	21A47045	luti4 z1.b, {z1.b}, z16[0]	luti4 z1.b, {z1.b}, z16[0]
+vector-lookup	21A4F045	luti4 z1.b, {z1.b}, z16[1]	luti4 z1.b, {z1.b}, z16[1]
+vector-lookup	0FA67E45	luti4 z15.b, {z16.b}, z30[0]	luti4 z15.b, {z16.b}, z30[0]
+vector-lookup	0FA6FE45	luti4 z15.b, {z16.b}, z30[1]	luti4 z15.b, {z16.b}, z30[1]
+vector-lookup	D0A76145	luti4 z16.b, {z30.b}, z1[0]	luti4 z16.b, {z30.b}, z1[0]
+vector-lookup	D0A7E145	luti4 z16.b, {z30.b}, z1[1]	luti4 z16.b, {z30.b}, z1[1]
+vector-lookup	00BC2045	luti4 z0.h, {z0.h}, z0[0]	luti4 z0.h, {z0.h}, z0[0]
+vector-lookup	00BC6045	luti4 z0.h, {z0.h}, z0[1]	luti4 z0.h, {z0.h}, z0[1]
+vector-lookup	00BCA045	luti4 z0.h, {z0.h}, z0[2]	luti4 z0.h, {z0.h}, z0[2]
+vector-lookup	00BCE045	luti4 z0.h, {z0.h}, z0[3]	luti4 z0.h, {z0.h}, z0[3]
+vector-lookup	FFBF3F45	luti4 z31.h, {z31.h}, z31[0]	luti4 z31.h, {z31.h}, z31[0]
+vector-lookup	FFBF7F45	luti4 z31.h, {z31.h}, z31[1]	luti4 z31.h, {z31.h}, z31[1]
+vector-lookup	FFBFBF45	luti4 z31.h, {z31.h}, z31[2]	luti4 z31.h, {z31.h}, z31[2]
+vector-lookup	FFBFFF45	luti4 z31.h, {z31.h}, z31[3]	luti4 z31.h, {z31.h}, z31[3]
+vector-lookup	21BC3045	luti4 z1.h, {z1.h}, z16[0]	luti4 z1.h, {z1.h}, z16[0]
+vector-lookup	21BC7045	luti4 z1.h, {z1.h}, z16[1]	luti4 z1.h, {z1.h}, z16[1]
+vector-lookup	21BCB045	luti4 z1.h, {z1.h}, z16[2]	luti4 z1.h, {z1.h}, z16[2]
+vector-lookup	21BCF045	luti4 z1.h, {z1.h}, z16[3]	luti4 z1.h, {z1.h}, z16[3]
+vector-lookup	0FBE3E45	luti4 z15.h, {z16.h}, z30[0]	luti4 z15.h, {z16.h}, z30[0]
+vector-lookup	0FBE7E45	luti4 z15.h, {z16.h}, z30[1]	luti4 z15.h, {z16.h}, z30[1]
+vector-lookup	0FBEBE45	luti4 z15.h, {z16.h}, z30[2]	luti4 z15.h, {z16.h}, z30[2]
+vector-lookup	0FBEFE45	luti4 z15.h, {z16.h}, z30[3]	luti4 z15.h, {z16.h}, z30[3]
+vector-lookup	D0BF2145	luti4 z16.h, {z30.h}, z1[0]	luti4 z16.h, {z30.h}, z1[0]
+vector-lookup	D0BF6145	luti4 z16.h, {z30.h}, z1[1]	luti4 z16.h, {z30.h}, z1[1]
+vector-lookup	D0BFA145	luti4 z16.h, {z30.h}, z1[2]	luti4 z16.h, {z30.h}, z1[2]
+vector-lookup	D0BFE145	luti4 z16.h, {z30.h}, z1[3]	luti4 z16.h, {z30.h}, z1[3]
+vector-lookup	00B42045	luti4 z0.h, {z0.h, z1.h}, z0[0]	luti4 z0.h, {z0.h, z1.h}, z0[0]
+vector-lookup	00B46045	luti4 z0.h, {z0.h, z1.h}, z0[1]	luti4 z0.h, {z0.h, z1.h}, z0[1]
+vector-lookup	00B4A045	luti4 z0.h, {z0.h, z1.h}, z0[2]	luti4 z0.h, {z0.h, z1.h}, z0[2]
+vector-lookup	00B4E045	luti4 z0.h, {z0.h, z1.h}, z0[3]	luti4 z0.h, {z0.h, z1.h}, z0[3]
+vector-lookup	FFB73F45	luti4 z31.h, {z31.h, z0.h}, z31[0]	luti4 z31.h, {z31.h, z0.h}, z31[0]
+vector-lookup	FFB77F45	luti4 z31.h, {z31.h, z0.h}, z31[1]	luti4 z31.h, {z31.h, z0.h}, z31[1]
+vector-lookup	FFB7BF45	luti4 z31.h, {z31.h, z0.h}, z31[2]	luti4 z31.h, {z31.h, z0.h}, z31[2]
+vector-lookup	FFB7FF45	luti4 z31.h, {z31.h, z0.h}, z31[3]	luti4 z31.h, {z31.h, z0.h}, z31[3]
+vector-lookup	21B43045	luti4 z1.h, {z1.h, z2.h}, z16[0]	luti4 z1.h, {z1.h, z2.h}, z16[0]
+vector-lookup	21B47045	luti4 z1.h, {z1.h, z2.h}, z16[1]	luti4 z1.h, {z1.h, z2.h}, z16[1]
+vector-lookup	21B4B045	luti4 z1.h, {z1.h, z2.h}, z16[2]	luti4 z1.h, {z1.h, z2.h}, z16[2]
+vector-lookup	21B4F045	luti4 z1.h, {z1.h, z2.h}, z16[3]	luti4 z1.h, {z1.h, z2.h}, z16[3]
+vector-lookup	0FB63E45	luti4 z15.h, {z16.h, z17.h}, z30[0]	luti4 z15.h, {z16.h, z17.h}, z30[0]
+vector-lookup	0FB67E45	luti4 z15.h, {z16.h, z17.h}, z30[1]	luti4 z15.h, {z16.h, z17.h}, z30[1]
+vector-lookup	0FB6BE45	luti4 z15.h, {z16.h, z17.h}, z30[2]	luti4 z15.h, {z16.h, z17.h}, z30[2]
+vector-lookup	0FB6FE45	luti4 z15.h, {z16.h, z17.h}, z30[3]	luti4 z15.h, {z16.h, z17.h}, z30[3]
+vector-lookup	D0B72145	luti4 z16.h, {z30.h, z31.h}, z1[0]	luti4 z16.h, {z30.h, z31.h}, z1[0]
+vector-lookup	D0B76145	luti4 z16.h, {z30.h, z31.h}, z1[1]	luti4 z16.h, {z30.h, z31.h}, z1[1]
+vector-lookup	D0B7A145	luti4 z16.h, {z30.h, z31.h}, z1[2]	luti4 z16.h, {z30.h, z31.h}, z1[2]
+vector-lookup	D0B7E145	luti4 z16.h, {z30.h, z31.h}, z1[3]	luti4 z16.h, {z30.h, z31.h}, z1[3]
+sve-match-histogram	E0832045	match p0.b, p0/z, z31.b, z0.b	match p0.b, p0/z, z31.b, z0.b
+sve-match-histogram	CF872145	match p15.b, p1/z, z30.b, z1.b	match p15.b, p1/z, z30.b, z1.b
+sve-match-histogram	A08B2245	match p0.b, p2/z, z29.b, z2.b	match p0.b, p2/z, z29.b, z2.b
+sve-match-histogram	8F8F2345	match p15.b, p3/z, z28.b, z3.b	match p15.b, p3/z, z28.b, z3.b
+sve-match-histogram	60932445	match p0.b, p4/z, z27.b, z4.b	match p0.b, p4/z, z27.b, z4.b
+sve-match-histogram	4F972545	match p15.b, p5/z, z26.b, z5.b	match p15.b, p5/z, z26.b, z5.b
+sve-match-histogram	209B2645	match p0.b, p6/z, z25.b, z6.b	match p0.b, p6/z, z25.b, z6.b
+sve-match-histogram	0F9F2745	match p15.b, p7/z, z24.b, z7.b	match p15.b, p7/z, z24.b, z7.b
+sve-match-histogram	E0836045	match p0.h, p0/z, z31.h, z0.h	match p0.h, p0/z, z31.h, z0.h
+sve-match-histogram	CF876145	match p15.h, p1/z, z30.h, z1.h	match p15.h, p1/z, z30.h, z1.h
+sve-match-histogram	A08B6245	match p0.h, p2/z, z29.h, z2.h	match p0.h, p2/z, z29.h, z2.h
+sve-match-histogram	8F8F6345	match p15.h, p3/z, z28.h, z3.h	match p15.h, p3/z, z28.h, z3.h
+sve-match-histogram	60936445	match p0.h, p4/z, z27.h, z4.h	match p0.h, p4/z, z27.h, z4.h
+sve-match-histogram	4F976545	match p15.h, p5/z, z26.h, z5.h	match p15.h, p5/z, z26.h, z5.h
+sve-match-histogram	209B6645	match p0.h, p6/z, z25.h, z6.h	match p0.h, p6/z, z25.h, z6.h
+sve-match-histogram	0F9F6745	match p15.h, p7/z, z24.h, z7.h	match p15.h, p7/z, z24.h, z7.h
+sve-match-histogram	F0832045	nmatch p0.b, p0/z, z31.b, z0.b	nmatch p0.b, p0/z, z31.b, z0.b
+sve-match-histogram	DF872145	nmatch p15.b, p1/z, z30.b, z1.b	nmatch p15.b, p1/z, z30.b, z1.b
+sve-match-histogram	B08B2245	nmatch p0.b, p2/z, z29.b, z2.b	nmatch p0.b, p2/z, z29.b, z2.b
+sve-match-histogram	9F8F2345	nmatch p15.b, p3/z, z28.b, z3.b	nmatch p15.b, p3/z, z28.b, z3.b
+sve-match-histogram	70932445	nmatch p0.b, p4/z, z27.b, z4.b	nmatch p0.b, p4/z, z27.b, z4.b
+sve-match-histogram	5F972545	nmatch p15.b, p5/z, z26.b, z5.b	nmatch p15.b, p5/z, z26.b, z5.b
+sve-match-histogram	309B2645	nmatch p0.b, p6/z, z25.b, z6.b	nmatch p0.b, p6/z, z25.b, z6.b
+sve-match-histogram	1F9F2745	nmatch p15.b, p7/z, z24.b, z7.b	nmatch p15.b, p7/z, z24.b, z7.b
+sve-match-histogram	F0836045	nmatch p0.h, p0/z, z31.h, z0.h	nmatch p0.h, p0/z, z31.h, z0.h
+sve-match-histogram	DF876145	nmatch p15.h, p1/z, z30.h, z1.h	nmatch p15.h, p1/z, z30.h, z1.h
+sve-match-histogram	B08B6245	nmatch p0.h, p2/z, z29.h, z2.h	nmatch p0.h, p2/z, z29.h, z2.h
+sve-match-histogram	9F8F6345	nmatch p15.h, p3/z, z28.h, z3.h	nmatch p15.h, p3/z, z28.h, z3.h
+sve-match-histogram	70936445	nmatch p0.h, p4/z, z27.h, z4.h	nmatch p0.h, p4/z, z27.h, z4.h
+sve-match-histogram	5F976545	nmatch p15.h, p5/z, z26.h, z5.h	nmatch p15.h, p5/z, z26.h, z5.h
+sve-match-histogram	309B6645	nmatch p0.h, p6/z, z25.h, z6.h	nmatch p0.h, p6/z, z25.h, z6.h
+sve-match-histogram	1F9F6745	nmatch p15.h, p7/z, z24.h, z7.h	nmatch p15.h, p7/z, z24.h, z7.h
+sve-match-histogram	E0C3A045	histcnt z0.s, p0/z, z31.s, z0.s	histcnt z0.s, p0/z, z31.s, z0.s
+sve-match-histogram	DFC7A145	histcnt z31.s, p1/z, z30.s, z1.s	histcnt z31.s, p1/z, z30.s, z1.s
+sve-match-histogram	A0CBA245	histcnt z0.s, p2/z, z29.s, z2.s	histcnt z0.s, p2/z, z29.s, z2.s
+sve-match-histogram	9FCFA345	histcnt z31.s, p3/z, z28.s, z3.s	histcnt z31.s, p3/z, z28.s, z3.s
+sve-match-histogram	60D3A445	histcnt z0.s, p4/z, z27.s, z4.s	histcnt z0.s, p4/z, z27.s, z4.s
+sve-match-histogram	5FD7A545	histcnt z31.s, p5/z, z26.s, z5.s	histcnt z31.s, p5/z, z26.s, z5.s
+sve-match-histogram	20DBA645	histcnt z0.s, p6/z, z25.s, z6.s	histcnt z0.s, p6/z, z25.s, z6.s
+sve-match-histogram	1FDFA745	histcnt z31.s, p7/z, z24.s, z7.s	histcnt z31.s, p7/z, z24.s, z7.s
+sve-match-histogram	E0C3E045	histcnt z0.d, p0/z, z31.d, z0.d	histcnt z0.d, p0/z, z31.d, z0.d
+sve-match-histogram	DFC7E145	histcnt z31.d, p1/z, z30.d, z1.d	histcnt z31.d, p1/z, z30.d, z1.d
+sve-match-histogram	A0CBE245	histcnt z0.d, p2/z, z29.d, z2.d	histcnt z0.d, p2/z, z29.d, z2.d
+sve-match-histogram	9FCFE345	histcnt z31.d, p3/z, z28.d, z3.d	histcnt z31.d, p3/z, z28.d, z3.d
+sve-match-histogram	60D3E445	histcnt z0.d, p4/z, z27.d, z4.d	histcnt z0.d, p4/z, z27.d, z4.d
+sve-match-histogram	5FD7E545	histcnt z31.d, p5/z, z26.d, z5.d	histcnt z31.d, p5/z, z26.d, z5.d
+sve-match-histogram	20DBE645	histcnt z0.d, p6/z, z25.d, z6.d	histcnt z0.d, p6/z, z25.d, z6.d
+sve-match-histogram	1FDFE745	histcnt z31.d, p7/z, z24.d, z7.d	histcnt z31.d, p7/z, z24.d, z7.d
+sve-match-histogram	00A02045	histseg z0.b, z0.b, z0.b	histseg z0.b, z0.b, z0.b
+sve-match-histogram	DFA33045	histseg z31.b, z30.b, z16.b	histseg z31.b, z30.b, z16.b
+sve-match-histogram	10A03F45	histseg z16.b, z0.b, z31.b	histseg z16.b, z0.b, z31.b
+sve-match-histogram	40902445	match p0.b, p4/z, z2.b, z4.b	match p0.b, p4/z, z2.b, z4.b
+sve-match-histogram	40A02445	histseg z0.b, z2.b, z4.b	histseg z0.b, z2.b, z4.b
+sve-match-histogram	40942445	match p0.b, p5/z, z2.b, z4.b	match p0.b, p5/z, z2.b, z4.b
+sve-match-histogram	409C2445	match p0.b, p7/z, z2.b, z4.b	match p0.b, p7/z, z2.b, z4.b
+vector-lookup	4094844E	sdot v0.4s, v2.16b, v4.16b	sdot v0.4s, v2.16b, v4.16b
+vector-lookup	0000804E	LUTI2 byte reserved selector at segment 0	invalid
+vector-lookup	0020804E	LUTI2 byte reserved selector at segment 1	invalid
+vector-lookup	0040804E	LUTI2 byte reserved selector at segment 2	invalid
+vector-lookup	0060804E	LUTI2 byte reserved selector at segment 3	invalid
+vector-lookup	0000404E	LUTI4 byte reserved selector at segment 0	invalid
+vector-lookup	0040404E	LUTI4 byte reserved selector at segment 1	invalid
+vector-lookup	40A42445	SVE LUTI4 byte fixed high bit	-
+vector-lookup	40A0444E	Advanced SIMD LUTI4 fixed bit 15	-
+sve-match-histogram	0080A045	MATCH reserved size 2	invalid
+sve-match-histogram	0080E045	MATCH reserved size 3	invalid
+sve-match-histogram	1080A045	NMATCH reserved size 2	invalid
+sve-match-histogram	1080E045	NMATCH reserved size 3	invalid
+sve-match-histogram	00C02045	HISTCNT reserved size 0	invalid
+sve-match-histogram	00C06045	HISTCNT reserved size 1	invalid
+sve-match-histogram	00A06045	HISTSEG reserved size 1	invalid
+sve-match-histogram	00A0A045	HISTSEG reserved size 2	invalid
+sve-match-histogram	00A0E045	HISTSEG reserved size 3	invalid

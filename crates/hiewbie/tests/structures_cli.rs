@@ -6,7 +6,7 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-use hiewbie::file::{FileSource, save_document};
+use hiewbie::file::{BlockExport, ExportOffset, ExportProgress, FileSource, save_document};
 use hiewbie_core::{
     Command as EditCommand, Document, Editor, Effect, FileOffset, ViewMode, formats,
 };
@@ -47,6 +47,18 @@ fn text(output: Output) -> String {
     );
     assert!(!output.stdout.contains(&0x1b));
     String::from_utf8(output.stdout).unwrap()
+}
+
+fn assert_stale_structure(editor: &mut Editor<FileSource>, reference: formats::StructureRef) {
+    editor.refresh_analysis();
+    let cursor = editor.cursor();
+    let context = editor.decode_context();
+    let error = editor
+        .dispatch(EditCommand::GotoStructure(reference))
+        .unwrap_err();
+    assert!(error.to_string().contains("stale"), "{error}");
+    assert_eq!(editor.cursor(), cursor);
+    assert_eq!(editor.decode_context(), context);
 }
 
 #[test]
@@ -114,15 +126,6 @@ fn elf_structures_and_symbol_offsets_follow_insert_undo_discard_and_saved_delete
             symbol as u64
         );
         image.structure_ref(reference).unwrap()
-    }
-
-    fn reject_stale(editor: &mut Editor<FileSource>, selection: formats::StructureRef) {
-        let cursor = editor.cursor();
-        let error = editor
-            .dispatch(EditCommand::GotoStructure(selection))
-            .unwrap_err();
-        assert!(error.to_string().contains("stale"), "{error}");
-        assert_eq!(editor.cursor(), cursor);
     }
 
     let directory = tempfile::tempdir().unwrap();
@@ -209,7 +212,7 @@ fn elf_structures_and_symbol_offsets_follow_insert_undo_discard_and_saved_delete
             .unwrap();
         stage(&mut editor, 0x20);
         assert!(editor.block_selection().is_none());
-        reject_stale(&mut editor, base);
+        assert_stale_structure(&mut editor, base);
         let inserted = selections(&mut editor, section + 0x20, symbol + 0x20);
         editor
             .dispatch(EditCommand::GotoStructure(inserted))
@@ -219,17 +222,17 @@ fn elf_structures_and_symbol_offsets_follow_insert_undo_discard_and_saved_delete
             editor.dispatch(EditCommand::Undo).unwrap();
         }
         assert!(!editor.document().is_dirty());
-        reject_stale(&mut editor, inserted);
+        assert_stale_structure(&mut editor, inserted);
         let undone = selections(&mut editor, section, symbol);
         for _ in 0..3 {
             editor.dispatch(EditCommand::Redo).unwrap();
         }
-        reject_stale(&mut editor, undone);
+        assert_stale_structure(&mut editor, undone);
         let redone = selections(&mut editor, section + 0x20, symbol + 0x20);
         editor.dispatch(EditCommand::DiscardEdit).unwrap();
         assert!(!editor.document().is_dirty());
         assert_eq!(fs::read(&path).unwrap(), original);
-        reject_stale(&mut editor, redone);
+        assert_stale_structure(&mut editor, redone);
         selections(&mut editor, section, symbol);
 
         let expected = stage(&mut editor, -0x20);
@@ -239,7 +242,7 @@ fn elf_structures_and_symbol_offsets_follow_insert_undo_discard_and_saved_delete
         editor.complete_save(source);
         assert!(!editor.document().is_dirty());
         assert_eq!(fs::read(&path).unwrap(), expected);
-        reject_stale(&mut editor, pending);
+        assert_stale_structure(&mut editor, pending);
         let persisted = selections(&mut editor, section - 0x20, symbol - 0x20);
         editor
             .dispatch(EditCommand::GotoStructure(persisted))
@@ -328,6 +331,41 @@ fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
 }
 
 #[test]
+fn macho_inline_metadata_reports_global_spans_in_the_selected_member() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("inline-universal");
+    let mut fat = macho::fat_records();
+    let thin = macho_images::inline_metadata(0x0100_0007, true);
+    fat[28..32].copy_from_slice(&0x0100_0007_u32.to_be_bytes());
+    fat[32..36].fill(0);
+    fat[40..44].copy_from_slice(&(thin.len() as u32).to_be_bytes());
+    fat.truncate(0x200);
+    fat.extend_from_slice(&thin);
+    fs::write(&path, &fat).unwrap();
+    let structures = text(invoke(&path, &["--structures", "--slice=1"]));
+    for expected in [
+        "LC_RPATH",
+        "@loader_path/",
+        "Record: FO 0000000000000268+20",
+        "Target: FO 0000000000000278+E",
+        "LC_BUILD_VERSION",
+        "platform 1; minimum OS 13.0.1; SDK 14.5.0",
+        "Target: FO 00000000000002C8+10",
+        "01234567-89ab-cdef-fedc-ba9876543210",
+    ] {
+        assert!(
+            structures.contains(expected),
+            "{expected:?} missing in {structures}"
+        );
+    }
+    let headers = text(invoke(&path, &["--headers", "--slice=1"]));
+    assert!(headers.contains("Command[3].MinimumOS"), "{headers}");
+    let dump = text(invoke(&path, &["--dump", "--slice=1", "--offset=0x278"]));
+    assert!(dump.contains("40 6C 6F 61 64 65 72 5F"), "{dump}");
+    assert_eq!(fs::read(path).unwrap(), fat);
+}
+
+#[test]
 fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("universal.o");
@@ -355,6 +393,170 @@ fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
         );
     }
     assert_eq!(fs::read(path).unwrap(), data);
+}
+
+#[test]
+fn universal_member_selection_survives_native_structural_edits_and_save() {
+    const FIRST: usize = 0x200;
+    const SECOND: usize = 0x800;
+    const BLOCK: usize = 0x200;
+
+    fn assert_member(editor: &mut Editor<FileSource>, start: usize) -> formats::StructureRef {
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(image.selected_slice, Some(1));
+        assert_eq!(image.machine, formats::Machine::Aarch64);
+        assert_eq!(image.slice.offset, FileOffset::new(start as u64));
+        let address = formats::VirtualAddress::new(0x4078);
+        let path = FileOffset::new((start + 0x78) as u64);
+        assert_eq!(image.va_to_file(address), Ok(path));
+        assert_eq!(image.file_to_slice(path).unwrap().get(), 0x78);
+        assert_eq!(
+            image.file_to_va(FileOffset::new((FIRST + 0x78) as u64)),
+            Err(formats::AddressError::Unmapped)
+        );
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name.ends_with("LC_RPATH"))
+            .unwrap();
+        let reference = image.structure_ref(index).unwrap();
+        editor
+            .dispatch(EditCommand::GotoStructureRecord(reference))
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((start + 0x68) as u64));
+        editor
+            .dispatch(EditCommand::GotoStructure(reference))
+            .unwrap();
+        assert_eq!(editor.cursor(), path);
+        let mut bytes = [0; 14];
+        assert_eq!(
+            editor.document_mut().read_at(path, &mut bytes).unwrap(),
+            bytes.len()
+        );
+        assert_eq!(&bytes, b"@loader_path/\0");
+        reference
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    for (fat64, big) in [(false, true), (true, false)] {
+        let path = temp.path().join(format!("members-{fat64}.macho"));
+        let x86 = macho_images::inline_metadata(0x0100_0007, false);
+        let arm = macho_images::inline_metadata(0x0100_000c, true);
+        let mut original = vec![0; SECOND];
+        original[FIRST..FIRST + x86.len()].copy_from_slice(&x86);
+        original.extend_from_slice(&arm);
+        original.extend_from_slice(b"TAIL\0");
+        macho_images::put32(
+            &mut original,
+            0,
+            if fat64 { 0xcafe_babf } else { 0xcafe_babe },
+            big,
+        );
+        macho_images::put32(&mut original, 4, 2, big);
+        let stride = if fat64 { 32 } else { 20 };
+        let write_offset = |bytes: &mut [u8], field: usize, offset: usize| {
+            if fat64 {
+                macho_images::put64(bytes, field, offset as u64, big);
+            } else {
+                macho_images::put32(bytes, field, offset as u32, big);
+            }
+        };
+        for (index, (cpu, start, size)) in [
+            (0x0100_0007, FIRST, x86.len()),
+            (0x0100_000c, SECOND, arm.len()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let entry = 8 + index * stride;
+            macho_images::put32(&mut original, entry, cpu, big);
+            write_offset(&mut original, entry + 8, start);
+            write_offset(&mut original, entry + if fat64 { 16 } else { 12 }, size);
+            macho_images::put32(&mut original, entry + if fat64 { 24 } else { 16 }, 9, big);
+        }
+        let field = 8 + stride + 8;
+        fs::write(&path, &original).unwrap();
+        let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
+        editor
+            .dispatch(EditCommand::SetMode(ViewMode::Hex))
+            .unwrap();
+        editor.dispatch(EditCommand::SelectSlice(1)).unwrap();
+        let initial = assert_member(&mut editor, SECOND);
+
+        editor
+            .dispatch(EditCommand::Goto(FileOffset::new(SECOND as u64)))
+            .unwrap();
+        editor
+            .dispatch(EditCommand::InsertFill {
+                length: BLOCK as u64,
+                byte: 0x73,
+            })
+            .unwrap();
+        editor.refresh_analysis();
+        assert!(editor.executable().is_none());
+        let mut inserted = original.clone();
+        inserted.splice(SECOND..SECOND, [0x73; BLOCK]);
+        write_offset(&mut inserted, field, SECOND + BLOCK);
+        let width = if fat64 { 8 } else { 4 };
+        editor
+            .document_mut()
+            .overwrite(
+                FileOffset::new(field as u64),
+                &inserted[field..field + width],
+            )
+            .unwrap();
+        assert_stale_structure(&mut editor, initial);
+        let moved = assert_member(&mut editor, SECOND + BLOCK);
+        for _ in 0..2 {
+            editor.dispatch(EditCommand::Undo).unwrap();
+        }
+        assert_stale_structure(&mut editor, moved);
+        let restored = assert_member(&mut editor, SECOND);
+        for _ in 0..2 {
+            editor.dispatch(EditCommand::Redo).unwrap();
+        }
+        assert_stale_structure(&mut editor, restored);
+        let redone = assert_member(&mut editor, SECOND + BLOCK);
+        editor.dispatch(EditCommand::DiscardEdit).unwrap();
+        assert_stale_structure(&mut editor, redone);
+        assert_member(&mut editor, SECOND);
+        assert_eq!(fs::read(&path).unwrap(), original);
+
+        editor
+            .dispatch(EditCommand::Goto(FileOffset::new((SECOND - BLOCK) as u64)))
+            .unwrap();
+        editor.dispatch(EditCommand::BeginEdit).unwrap();
+        editor
+            .dispatch(EditCommand::DeleteBytes(BLOCK as u64))
+            .unwrap();
+        let mut deleted = original.clone();
+        deleted.drain(SECOND - BLOCK..SECOND);
+        write_offset(&mut deleted, field, SECOND - BLOCK);
+        editor
+            .document_mut()
+            .overwrite(
+                FileOffset::new(field as u64),
+                &deleted[field..field + width],
+            )
+            .unwrap();
+        let pending = assert_member(&mut editor, SECOND - BLOCK);
+        assert_eq!(editor.dispatch(EditCommand::Save).unwrap(), Effect::Save);
+        let source = save_document(editor.document_mut()).unwrap();
+        editor.complete_save(source);
+        assert_stale_structure(&mut editor, pending);
+        assert_member(&mut editor, SECOND - BLOCK);
+        assert!(!editor.document().is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), deleted);
+
+        let headers = text(invoke(&path, &["--headers", "--slice=1"]));
+        assert!(headers.contains("Fat[1].Offset = 0x600"));
+        let structures = text(invoke(&path, &["--structures", "--slice=1"]));
+        assert!(structures.contains("Record: FO 0000000000000668+20"));
+        assert!(structures.contains("Target: FO 0000000000000678+E"));
+        let ranges = text(invoke(&path, &["--ranges", "--slice=1"]));
+        assert!(ranges.contains("FO 0000000000000920+5  Unclaimed universal Mach-O tail"));
+    }
 }
 
 #[test]
@@ -405,6 +607,20 @@ fn next_page_commands_keep_the_selected_macho_member() {
         assert!(second.contains("page 1 of"), "{second}");
         if mode == "--headers" {
             assert!(second.contains("--structures --structure-page 0 --slice 1"));
+            assert!(first.contains("MachO.Magic = 0xFEEDFACE; FO 0000000000000200+4"));
+            let pages = first
+                .lines()
+                .find_map(|line| {
+                    line.strip_prefix("Header tables page 0 of ")?
+                        .strip_suffix(" (zero-based):")
+                })
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            let page = format!("--header-page={}", pages - 1);
+            let last_headers = text(invoke(&path, &["--headers", &page, "--slice=1"]));
+            assert!(last_headers.contains("Fat.Magic = 0xCAFEBABE; FO 0000000000000000+4"));
+            assert!(!last_headers.lines().any(|line| line.starts_with("Next: ")));
         }
     }
     assert_eq!(fs::read(path).unwrap(), fat);
@@ -496,6 +712,44 @@ fn malformed_macho_section_preserves_exact_raw_descriptor_and_checked_mappings()
         assert!(!ranges.contains("Unclaimed image tail"));
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
+}
+
+#[test]
+fn malformed_macho_object_remains_inspectable_in_the_selected_fat_member() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("mismatch-universal");
+    let mut bytes = macho_images::fat_objects(true, true);
+    let slice_start = 0x2000;
+    let descriptor = slice_start + macho_images::section_at(0x0100_000c, 0);
+    let data = slice_start + macho_images::DATA;
+    macho_images::put32(&mut bytes, descriptor + 48, u32::MAX, false);
+    bytes[data..data + 4].copy_from_slice(b"peer");
+    fs::write(&path, &bytes).unwrap();
+
+    let structures = text(invoke(&path, &["--structures", "--slice", "1"]));
+    assert!(structures.contains(&format!(
+        "section | unsupported | Section[1] __TEXT,__text\n    Record: FO {descriptor:016X}+50\n    Target: unavailable"
+    )), "{structures}");
+    assert!(
+        structures.contains(&format!("Target: FO {data:016X}+80")),
+        "{structures}"
+    );
+    let policy = text(invoke(&path, &["--ranges", "--slice", "1"]));
+    assert!(
+        policy.contains("File range inventory incomplete"),
+        "{policy}"
+    );
+    let sibling = text(invoke(&path, &["--dump", "--slice", "1", "--offset=.1100"]));
+    assert!(
+        sibling.contains(&format!("{data:016X}  70 65 65 72")),
+        "{sibling}"
+    );
+    let other = text(invoke(&path, &["--structures", "--slice", "0"]));
+    assert!(
+        other.contains("section | interpreted | Section[1] __TEXT,__text"),
+        "{other}"
+    );
+    assert_eq!(fs::read(path).unwrap(), bytes);
 }
 
 #[test]
@@ -795,6 +1049,257 @@ fn netware_auxiliary_cli_and_save_keep_the_actual_day_and_raw_offsets() {
 mod pe_directories;
 
 #[test]
+fn pe_structural_edits_relocate_checked_records_without_remapping_overlay_bytes() {
+    const STUB: usize = 0x80;
+    const BLOCK: usize = 0x200;
+    const COUNT: usize = 17;
+    const LAST_DEBUG_POINTER: usize = 0x484;
+
+    fn write_file_offsets(bytes: &mut [u8], minimum: usize, delta: usize) {
+        for (field, value) in [
+            (0x3c, 0x80),                                     // DOS e_lfanew
+            (0x8c + delta, 0x7b0),                            // COFF symbol table
+            (0x98 + 60 + delta, 0x200),                       // SizeOfHeaders
+            (0x98 + minimum + 4 * 8 + delta, 0x780),          // Certificate directory
+            (0x98 + minimum + COUNT * 8 + 20 + delta, 0x200), // Section raw data
+            (0x468 + delta, 0x760),                           // File-only debug data
+            (LAST_DEBUG_POINTER + delta, 0x500),              // Mapped debug data
+        ] {
+            pe_directories::dword(bytes, field, (value + delta) as u32);
+        }
+    }
+
+    fn assert_location(editor: &mut Editor<FileSource>, delta: usize) -> formats::StructureRef {
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let entry_va = formats::VirtualAddress::new(0x401000);
+        assert_eq!(image.entry, Some(entry_va));
+        assert_eq!(
+            image.va_to_file(entry_va).unwrap().get(),
+            (0x200 + delta) as u64
+        );
+        let field = image
+            .fields
+            .iter()
+            .find(|field| field.name == "COFF.PointerToSymbolTable")
+            .unwrap();
+        assert_eq!(field.range.offset.get(), (0x8c + delta) as u64);
+        assert_eq!(field.value, (0x7b0 + delta) as u64);
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "PE.COFF.SymbolTable")
+            .unwrap();
+        let row = &image.records[index];
+        assert_eq!(row.record.offset.get(), (0x8c + delta) as u64);
+        assert_eq!(row.target.unwrap().offset.get(), (0x7b0 + delta) as u64);
+        let selection = image.structure_ref(index).unwrap();
+        let layout = image.file_layout().unwrap();
+        assert!(!layout.inventory_incomplete());
+        let overlay = formats::FileRange {
+            offset: FileOffset::new((0x7ce + delta) as u64),
+            len: 0x32,
+        };
+        assert!(layout.ranges().contains(&formats::ImageRange::File {
+            range: overlay,
+            kind: formats::FileRangeKind::PeOverlay
+        }));
+        assert_eq!(
+            image.file_to_va(overlay.offset),
+            Err(formats::AddressError::Unmapped)
+        );
+
+        editor
+            .dispatch(EditCommand::GotoStructureRecord(selection))
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((0x8c + delta) as u64));
+        editor
+            .dispatch(EditCommand::GotoStructure(selection))
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((0x7b0 + delta) as u64));
+        editor.refresh_symbols();
+        let table = editor.symbols().unwrap();
+        let symbol = table
+            .entries
+            .iter()
+            .position(|symbol| symbol.name == "coffsym")
+            .unwrap();
+        editor
+            .dispatch(EditCommand::GotoSymbolRecord(symbol))
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((0x7b0 + delta) as u64));
+        editor.dispatch(EditCommand::GotoSymbol(symbol)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((0x220 + delta) as u64));
+        selection
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
+        let path = temp.path().join(format!("stub-layout-{machine:x}.exe"));
+        let mut original = pe_directories::file_tail_sample(machine);
+        for (index, byte) in original[0x680..0x700].iter_mut().enumerate() {
+            *byte = 0x80 + index as u8;
+        }
+        let mut baseline = original.clone();
+        baseline.splice(STUB..STUB, std::iter::repeat_n(0x77, BLOCK));
+        write_file_offsets(&mut baseline, minimum, BLOCK);
+        fs::write(&path, &baseline).unwrap();
+        let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
+        editor
+            .dispatch(EditCommand::SetMode(ViewMode::Hex))
+            .unwrap();
+        let before = assert_location(&mut editor, BLOCK);
+        let layout = editor.executable().unwrap().file_layout().unwrap();
+
+        editor
+            .dispatch(EditCommand::Goto(FileOffset::new(STUB as u64)))
+            .unwrap();
+        editor
+            .dispatch(EditCommand::InsertFill {
+                length: BLOCK as u64,
+                byte: 0xa5,
+            })
+            .unwrap();
+        let mut expanded = baseline.clone();
+        expanded.splice(STUB..STUB, std::iter::repeat_n(0xa5, BLOCK));
+        write_file_offsets(&mut expanded, minimum, 2 * BLOCK);
+        editor
+            .document_mut()
+            .overwrite(
+                FileOffset::new(0x3c),
+                &expanded[0x3c..LAST_DEBUG_POINTER + 2 * BLOCK + 4],
+            )
+            .unwrap();
+        assert_stale_structure(&mut editor, before);
+        assert!(!layout.is_current(editor.executable().unwrap()));
+        let inserted = assert_location(&mut editor, 2 * BLOCK);
+        for _ in 0..2 {
+            editor.dispatch(EditCommand::Undo).unwrap();
+        }
+        assert!(!editor.document().is_dirty());
+        assert_stale_structure(&mut editor, inserted);
+        let undone = assert_location(&mut editor, BLOCK);
+        for _ in 0..2 {
+            editor.dispatch(EditCommand::Redo).unwrap();
+        }
+        assert_stale_structure(&mut editor, undone);
+        let redone = assert_location(&mut editor, 2 * BLOCK);
+        editor.dispatch(EditCommand::DiscardEdit).unwrap();
+        assert_stale_structure(&mut editor, redone);
+        assert!(!editor.document().is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), baseline);
+        let restored = assert_location(&mut editor, BLOCK);
+
+        editor
+            .dispatch(EditCommand::Goto(FileOffset::new(STUB as u64)))
+            .unwrap();
+        editor.dispatch(EditCommand::BeginEdit).unwrap();
+        editor
+            .dispatch(EditCommand::DeleteBytes(BLOCK as u64))
+            .unwrap();
+        editor
+            .document_mut()
+            .overwrite(
+                FileOffset::new(0x3c),
+                &original[0x3c..LAST_DEBUG_POINTER + 4],
+            )
+            .unwrap();
+        assert_stale_structure(&mut editor, restored);
+        let pending = assert_location(&mut editor, 0);
+        assert_eq!(editor.dispatch(EditCommand::Save).unwrap(), Effect::Save);
+        let source = save_document(editor.document_mut()).unwrap();
+        editor.complete_save(source);
+        assert!(!editor.document().is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_stale_structure(&mut editor, pending);
+        assert_location(&mut editor, 0);
+        let saved_layout = editor.executable().unwrap().file_layout().unwrap();
+        for (start, end, kind) in [
+            (0x680, 0x700, formats::FileRangeKind::Padding),
+            (0x7ce, 0x800, formats::FileRangeKind::PeOverlay),
+        ] {
+            let range = formats::FileRange {
+                offset: FileOffset::new(start as u64),
+                len: (end - start) as u64,
+            };
+            assert!(
+                saved_layout
+                    .ranges()
+                    .contains(&formats::ImageRange::File { range, kind })
+            );
+            let before = editor.cursor();
+            editor
+                .dispatch(EditCommand::GotoFileTarget(range.offset))
+                .unwrap();
+            assert_eq!(editor.cursor(), range.offset);
+            editor.dispatch(EditCommand::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), before);
+            editor
+                .dispatch(EditCommand::SelectFileBlock(range))
+                .unwrap();
+            assert_eq!(
+                editor.dispatch(EditCommand::ExportBlock).unwrap(),
+                Effect::ExportBlock(range)
+            );
+            let output = temp.path().join(format!("raw-{machine:x}-{start:x}.bin"));
+            let mut export = BlockExport::begin(
+                editor.document(),
+                range,
+                &output,
+                ExportOffset::Append,
+                false,
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(
+                export.step(editor.document_mut()).unwrap(),
+                ExportProgress::Staging {
+                    done: range.len,
+                    total: range.len
+                }
+            );
+            assert_eq!(export.publish(editor.document()).unwrap(), range.len);
+            assert_eq!(fs::read(output).unwrap(), original[start..end]);
+            assert_eq!(fs::read(&path).unwrap(), original);
+        }
+        let structures = text(invoke(&path, &["--structures"]));
+        assert!(structures.contains("Record: FO 000000000000008C+8"));
+        assert!(structures.contains("Target: FO 00000000000007B0+12"));
+        let ranges = text(invoke(&path, &["--ranges"]));
+        assert!(ranges.contains("FO 00000000000007CE+32  PE overlay (unclaimed)"));
+        assert!(
+            text(invoke(&path, &["--dump", "--offset=0x7f0"]))
+                .contains("00000000000007F0  4D 5A 78 78")
+        );
+    }
+}
+
+#[test]
+fn pe_headless_coff_section_payloads_keep_physical_ranges() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("coff-section-tables.exe");
+    let bytes = pe_directories::section_coff_sample(0x8664);
+    fs::write(&path, &bytes).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    assert!(ranges.contains("FO 0000000000000730+14  PE file metadata"));
+    assert!(ranges.contains("FO 0000000000000748+C  PE file metadata"));
+    assert!(ranges.contains("FO 0000000000000744+4  PE overlay (unclaimed)"));
+    let records = text(invoke(&path, &["--structures"]));
+    for (name, field, data) in [
+        ("Relocations", "00000000000001A8+4", "0000000000000730+14"),
+        ("LineNumbers", "00000000000001AC+4", "0000000000000748+C"),
+    ] {
+        let (_, row) = records
+            .split_once(&format!("PE.Section[0].COFF.{name}"))
+            .unwrap();
+        let row: Vec<_> = row.lines().take(3).collect();
+        assert!(row[1].contains(&format!("Record: FO {field}")));
+        assert!(row[2].contains(&format!("Target: FO {data}")));
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tail.exe");
@@ -828,6 +1333,49 @@ fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     assert!(!ranges.contains("PE overlay (unclaimed)"));
     assert_eq!(raw, text(invoke(&path, &["--dump", "--offset=0x7f0"])));
     assert_eq!(fs::read(path).unwrap(), damaged);
+}
+
+#[test]
+fn pe_headless_keeps_sections_and_symbols_after_directory_count_damage() {
+    let dir = tempfile::tempdir().unwrap();
+    for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
+        let path = dir.path().join(format!("{machine:x}.exe"));
+        let bytes = pe_directories::overstated_directory_count_sample(machine);
+        let count = 0x98 + minimum - 4;
+        fs::write(&path, &bytes).unwrap();
+        let records = text(invoke(&path, &["--structures"]));
+        assert!(records.contains("unsupported | PE.DirectoryTable.Count"));
+        assert!(records.contains(&format!("Record: FO {count:016X}+4")));
+        assert!(records.contains("18 declared; 17 complete"));
+        assert!(records.contains("PE.Certificate[1]"));
+        let symbols = text(invoke(&path, &["--symbols"]));
+        assert!(symbols.contains("coffsym"));
+        assert!(symbols.contains("18 declared; 17 complete"));
+        let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+        assert!(entry.contains("ret"));
+        let ranges = text(invoke(&path, &["--ranges"]));
+        assert!(ranges.contains("File range inventory incomplete"));
+        assert!(ranges.contains("FO 00000000000007CE+32  Outside load map"));
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn pe_directory_paging_exposes_bounded_suffix_without_hiding_certificates() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("many-directories.exe");
+    let count = formats::MAX_FORMAT_RECORDS + 10;
+    let bytes = pe_directories::many_directory_entries_sample(count);
+    fs::write(&path, &bytes).unwrap();
+    let first = text(invoke(&path, &["--structures"]));
+    assert!(first.contains("PE.Certificate[1]"));
+    assert!(first.contains("Next: --structures --structure-page 1"));
+    let page = ((formats::MAX_FORMAT_RECORDS - 1) / 64).to_string();
+    let last = text(invoke(&path, &["--structures", "--structure-page", &page]));
+    assert!(last.contains("PE.DirectoryTable.RawSuffix"));
+    assert!(last.contains(&format!("through {} retained as raw bytes", count - 1)));
+    assert!(!last.contains("Next:"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
 }
 
 #[test]

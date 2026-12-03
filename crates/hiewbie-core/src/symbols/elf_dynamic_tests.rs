@@ -258,6 +258,61 @@ fn elf_reference_search_checks_section_candidates_against_packed_loader_writes()
 }
 
 #[test]
+fn elf_reference_lists_find_the_indirect_instruction_and_keep_the_slot_row() {
+    use crate::{Command, Editor, FileOffset, ReferenceKind, ReferenceListProgress, ViewMode};
+
+    let destination = FileOffset::new((TEXT + 0x10) as u64);
+    let source = FileOffset::new(TEXT as u64);
+    let mut x86 = indirect_branch_fixture(64);
+    // The aligned scan traverses the file-backed header before reaching TEXT.
+    x86.bytes[TEXT - 0x10..TEXT].fill(0x90);
+    x86.relocate(REL, 0, 8, address(SLOT + 8)); // R_X86_64_RELATIVE
+    x86.word(REL + 16, address(TEXT + 0x10));
+
+    let mut arm = arm_literal_fixture(Endian::Big, true, false);
+    arm.dynamic_tag(0, DT_REL, address(REL));
+    arm.dynamic_tag(1, DT_RELSZ, 8);
+    arm.dynamic_tag(2, DT_RELENT, 8);
+    arm.relocate(REL, 0, 23, address(TEXT + 8)); // R_ARM_RELATIVE
+    arm.word(TEXT + 8, address(TEXT + 0x11)); // Thumb destination.
+    for (fixture, slot, mode) in [
+        (x86, SLOT + 8, DecodeMode::X86_64),
+        (arm, TEXT + 8, DecodeMode::Arm),
+    ] {
+        let instruction = fixture.bytes[TEXT..TEXT + if mode.is_x86() { 6 } else { 4 }].to_vec();
+        let mut editor = Editor::new(Document::new(MemorySource::new(fixture.bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::Goto(destination)).unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: None,
+            })
+            .unwrap();
+        for _ in 0..1024 {
+            if editor.step_reference_list(13).unwrap() != ReferenceListProgress::Scanning {
+                break;
+            }
+        }
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.progress(), ReferenceListProgress::Complete);
+        let hit = &list.hits()[0];
+        assert_eq!(
+            (hit.source.offset, hit.kind, hit.bytes()),
+            (source, ReferenceKind::Branch, instruction.as_slice())
+        );
+        if mode.is_x86() {
+            let other = list.hits()[1].relocation().unwrap();
+            assert_eq!(other.source.offset, FileOffset::new(slot as u64));
+            assert_eq!(other.record.offset, FileOffset::new(REL as u64));
+        }
+        assert_eq!(editor.cursor(), destination);
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn x86_indirect_elf_branch_uses_preferred_addend_and_revalidates_edited_records() {
     use crate::{Command, Editor, FileOffset, ViewMode};
 

@@ -571,14 +571,14 @@ impl Executable {
             .dos
             .ok_or("far branch requires a known segment mapping")?;
         if self.records.len() != usize::from(dos.relocation_count) {
-            return Err("DOS far branch requires a complete relocation table");
+            return Err("DOS branch requires a complete relocation table");
         }
         if !self.dos_relocations_complete() {
             return Err("DOS relocation has no complete target word");
         }
 
         let start = start.get();
-        let overflow = "DOS far reference exceeds the file offset range";
+        let overflow = "DOS branch reference exceeds the file offset range";
         let selector = segment_byte
             .map(|byte| start.checked_add(byte as u64).ok_or(overflow))
             .transpose()?;
@@ -596,7 +596,7 @@ impl Executable {
             (None, None) => Ok(()),
             (None, Some(_)) => Err("DOS far branch segment has no load relocation"),
             (Some(write), Some(selector)) if write == selector && writes.next().is_none() => Ok(()),
-            _ => Err("DOS far reference has overlapping relocations"),
+            _ => Err("DOS branch reference has overlapping relocations"),
         }
     }
 }

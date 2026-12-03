@@ -411,6 +411,7 @@ pub struct Executable {
     pub records: Vec<StructureRecord>,
     pub(crate) pointer_relocations: Vec<PointerRelocation>,
     pub(crate) pointer_relocations_incomplete: bool,
+    base_relocations: base_relocation::BaseRelocations,
     pub notes: Vec<String>,
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
@@ -504,6 +505,7 @@ impl Executable {
             records: Vec::new(),
             pointer_relocations: Vec::new(),
             pointer_relocations_incomplete: false,
+            base_relocations: base_relocation::BaseRelocations::default(),
             notes: Vec::new(),
             signature: None,
             pe_image_end: None,
@@ -647,21 +649,11 @@ impl Executable {
     /// Resolve the VA shown by a file viewer. PE includes checked raw section
     /// padding in this coordinate system. Loader metadata uses `file_to_va`.
     pub fn file_view_va(&self, offset: FileOffset) -> Result<VirtualAddress, AddressError> {
-        if self.pe_image_end.is_none() {
-            return self.file_to_va(offset);
-        }
-        let address = self.file_to_va_with(offset, |region| self.file_view_size(region))?;
-        if self.va_to_file_with(address, |region| self.file_view_size(region))? != offset {
-            return Err(AddressError::Ambiguous);
-        }
-        Ok(address)
+        self.checked_file_to_va(offset, |region| self.file_view_size(region))
     }
 
     /// Resolve a displayed VA to its uniquely backed file offset.
     pub fn file_view_offset(&self, address: VirtualAddress) -> Result<FileOffset, AddressError> {
-        if self.pe_image_end.is_none() {
-            return self.va_to_file(address);
-        }
         let offset = self.va_to_file_with(address, |region| self.file_view_size(region))?;
         if self.file_to_va_with(offset, |region| self.file_view_size(region))? != address {
             return Err(AddressError::Ambiguous);
@@ -692,6 +684,26 @@ impl Executable {
 
     pub fn file_to_va(&self, offset: FileOffset) -> Result<VirtualAddress, AddressError> {
         self.file_to_va_with(offset, |region| region.memory_size)
+    }
+
+    /// A typed instruction address must lead back to the same file byte.
+    pub(crate) fn unique_file_to_va(
+        &self,
+        offset: FileOffset,
+    ) -> Result<VirtualAddress, AddressError> {
+        self.checked_file_to_va(offset, |region| region.memory_size)
+    }
+
+    fn checked_file_to_va(
+        &self,
+        offset: FileOffset,
+        extent: impl Fn(&Region) -> u64,
+    ) -> Result<VirtualAddress, AddressError> {
+        let address = self.file_to_va_with(offset, &extent)?;
+        if self.va_to_file_with(address, extent)? != offset {
+            return Err(AddressError::Ambiguous);
+        }
+        Ok(address)
     }
 
     fn file_to_va_with(
@@ -876,6 +888,7 @@ pub fn inspect<S: ByteSource>(
     }
     let mut image = parse_image(&mut reader, magic, generation)?;
     if let Some(image) = &mut image {
+        base_relocation::finish_relocations(image);
         image.pointer_relocations_incomplete |=
             finalize_pointer_relocations(&mut image.pointer_relocations);
     }

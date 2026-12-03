@@ -1,0 +1,124 @@
+# Arm DDI0602 2025-03 MRRS and MSRR. LLVM MC 23.1.6, aarch64, +v9.7a,+d128,+the.
+# Numeric operands retain their numeric spelling for 64-bit-only register names.
+# Odd Rt controls are reserved by the Arm decode constraints for both directions.
+# Family, stored little-endian bytes, source or encoding description, expected text or status.
+a64-sysreg128	007478D5	mrrs x0, x1, par_el1	mrrs x0, x1, par_el1
+a64-sysreg128	007458D5	msrr par_el1, x0, x1	msrr par_el1, x0, x1
+a64-sysreg128	1E7478D5	mrrs x30, xzr, par_el1	mrrs x30, xzr, par_el1
+a64-sysreg128	1E7458D5	msrr par_el1, x30, xzr	msrr par_el1, x30, xzr
+a64-sysreg128	C0D078D5	mrrs x0, x1, rcwmask_el1	mrrs x0, x1, rcwmask_el1
+a64-sysreg128	C0D058D5	msrr rcwmask_el1, x0, x1	msrr rcwmask_el1, x0, x1
+a64-sysreg128	DED078D5	mrrs x30, xzr, rcwmask_el1	mrrs x30, xzr, rcwmask_el1
+a64-sysreg128	DED058D5	msrr rcwmask_el1, x30, xzr	msrr rcwmask_el1, x30, xzr
+a64-sysreg128	60D078D5	mrrs x0, x1, rcwsmask_el1	mrrs x0, x1, rcwsmask_el1
+a64-sysreg128	60D058D5	msrr rcwsmask_el1, x0, x1	msrr rcwsmask_el1, x0, x1
+a64-sysreg128	7ED078D5	mrrs x30, xzr, rcwsmask_el1	mrrs x30, xzr, rcwsmask_el1
+a64-sysreg128	7ED058D5	msrr rcwsmask_el1, x30, xzr	msrr rcwsmask_el1, x30, xzr
+a64-sysreg128	002078D5	mrrs x0, x1, ttbr0_el1	mrrs x0, x1, ttbr0_el1
+a64-sysreg128	012078D5	mrrs with odd Rt=1	invalid
+a64-sysreg128	002058D5	msrr ttbr0_el1, x0, x1	msrr ttbr0_el1, x0, x1
+a64-sysreg128	012058D5	msrr with odd Rt=1	invalid
+a64-sysreg128	022078D5	mrrs x2, x3, ttbr0_el1	mrrs x2, x3, ttbr0_el1
+a64-sysreg128	032078D5	mrrs with odd Rt=3	invalid
+a64-sysreg128	022058D5	msrr ttbr0_el1, x2, x3	msrr ttbr0_el1, x2, x3
+a64-sysreg128	032058D5	msrr with odd Rt=3	invalid
+a64-sysreg128	042078D5	mrrs x4, x5, ttbr0_el1	mrrs x4, x5, ttbr0_el1
+a64-sysreg128	052078D5	mrrs with odd Rt=5	invalid
+a64-sysreg128	042058D5	msrr ttbr0_el1, x4, x5	msrr ttbr0_el1, x4, x5
+a64-sysreg128	052058D5	msrr with odd Rt=5	invalid
+a64-sysreg128	062078D5	mrrs x6, x7, ttbr0_el1	mrrs x6, x7, ttbr0_el1
+a64-sysreg128	072078D5	mrrs with odd Rt=7	invalid
+a64-sysreg128	062058D5	msrr ttbr0_el1, x6, x7	msrr ttbr0_el1, x6, x7
+a64-sysreg128	072058D5	msrr with odd Rt=7	invalid
+a64-sysreg128	082078D5	mrrs x8, x9, ttbr0_el1	mrrs x8, x9, ttbr0_el1
+a64-sysreg128	092078D5	mrrs with odd Rt=9	invalid
+a64-sysreg128	082058D5	msrr ttbr0_el1, x8, x9	msrr ttbr0_el1, x8, x9
+a64-sysreg128	092058D5	msrr with odd Rt=9	invalid
+a64-sysreg128	0A2078D5	mrrs x10, x11, ttbr0_el1	mrrs x10, x11, ttbr0_el1
+a64-sysreg128	0B2078D5	mrrs with odd Rt=11	invalid
+a64-sysreg128	0A2058D5	msrr ttbr0_el1, x10, x11	msrr ttbr0_el1, x10, x11
+a64-sysreg128	0B2058D5	msrr with odd Rt=11	invalid
+a64-sysreg128	0C2078D5	mrrs x12, x13, ttbr0_el1	mrrs x12, x13, ttbr0_el1
+a64-sysreg128	0D2078D5	mrrs with odd Rt=13	invalid
+a64-sysreg128	0C2058D5	msrr ttbr0_el1, x12, x13	msrr ttbr0_el1, x12, x13
+a64-sysreg128	0D2058D5	msrr with odd Rt=13	invalid
+a64-sysreg128	0E2078D5	mrrs x14, x15, ttbr0_el1	mrrs x14, x15, ttbr0_el1
+a64-sysreg128	0F2078D5	mrrs with odd Rt=15	invalid
+a64-sysreg128	0E2058D5	msrr ttbr0_el1, x14, x15	msrr ttbr0_el1, x14, x15
+a64-sysreg128	0F2058D5	msrr with odd Rt=15	invalid
+a64-sysreg128	102078D5	mrrs x16, x17, ttbr0_el1	mrrs x16, x17, ttbr0_el1
+a64-sysreg128	112078D5	mrrs with odd Rt=17	invalid
+a64-sysreg128	102058D5	msrr ttbr0_el1, x16, x17	msrr ttbr0_el1, x16, x17
+a64-sysreg128	112058D5	msrr with odd Rt=17	invalid
+a64-sysreg128	122078D5	mrrs x18, x19, ttbr0_el1	mrrs x18, x19, ttbr0_el1
+a64-sysreg128	132078D5	mrrs with odd Rt=19	invalid
+a64-sysreg128	122058D5	msrr ttbr0_el1, x18, x19	msrr ttbr0_el1, x18, x19
+a64-sysreg128	132058D5	msrr with odd Rt=19	invalid
+a64-sysreg128	142078D5	mrrs x20, x21, ttbr0_el1	mrrs x20, x21, ttbr0_el1
+a64-sysreg128	152078D5	mrrs with odd Rt=21	invalid
+a64-sysreg128	142058D5	msrr ttbr0_el1, x20, x21	msrr ttbr0_el1, x20, x21
+a64-sysreg128	152058D5	msrr with odd Rt=21	invalid
+a64-sysreg128	162078D5	mrrs x22, x23, ttbr0_el1	mrrs x22, x23, ttbr0_el1
+a64-sysreg128	172078D5	mrrs with odd Rt=23	invalid
+a64-sysreg128	162058D5	msrr ttbr0_el1, x22, x23	msrr ttbr0_el1, x22, x23
+a64-sysreg128	172058D5	msrr with odd Rt=23	invalid
+a64-sysreg128	182078D5	mrrs x24, x25, ttbr0_el1	mrrs x24, x25, ttbr0_el1
+a64-sysreg128	192078D5	mrrs with odd Rt=25	invalid
+a64-sysreg128	182058D5	msrr ttbr0_el1, x24, x25	msrr ttbr0_el1, x24, x25
+a64-sysreg128	192058D5	msrr with odd Rt=25	invalid
+a64-sysreg128	1A2078D5	mrrs x26, x27, ttbr0_el1	mrrs x26, x27, ttbr0_el1
+a64-sysreg128	1B2078D5	mrrs with odd Rt=27	invalid
+a64-sysreg128	1A2058D5	msrr ttbr0_el1, x26, x27	msrr ttbr0_el1, x26, x27
+a64-sysreg128	1B2058D5	msrr with odd Rt=27	invalid
+a64-sysreg128	1C2078D5	mrrs x28, x29, ttbr0_el1	mrrs x28, x29, ttbr0_el1
+a64-sysreg128	1D2078D5	mrrs with odd Rt=29	invalid
+a64-sysreg128	1C2058D5	msrr ttbr0_el1, x28, x29	msrr ttbr0_el1, x28, x29
+a64-sysreg128	1D2058D5	msrr with odd Rt=29	invalid
+a64-sysreg128	1E2078D5	mrrs x30, xzr, ttbr0_el1	mrrs x30, xzr, ttbr0_el1
+a64-sysreg128	1F2078D5	mrrs with odd Rt=31	invalid
+a64-sysreg128	1E2058D5	msrr ttbr0_el1, x30, xzr	msrr ttbr0_el1, x30, xzr
+a64-sysreg128	1F2058D5	msrr with odd Rt=31	invalid
+a64-sysreg128	202078D5	mrrs x0, x1, ttbr1_el1	mrrs x0, x1, ttbr1_el1
+a64-sysreg128	202058D5	msrr ttbr1_el1, x0, x1	msrr ttbr1_el1, x0, x1
+a64-sysreg128	3E2078D5	mrrs x30, xzr, ttbr1_el1	mrrs x30, xzr, ttbr1_el1
+a64-sysreg128	3E2058D5	msrr ttbr1_el1, x30, xzr	msrr ttbr1_el1, x30, xzr
+a64-sysreg128	00207CD5	mrrs x0, x1, ttbr0_el2	mrrs x0, x1, ttbr0_el2
+a64-sysreg128	00205CD5	msrr ttbr0_el2, x0, x1	msrr ttbr0_el2, x0, x1
+a64-sysreg128	1E207CD5	mrrs x30, xzr, ttbr0_el2	mrrs x30, xzr, ttbr0_el2
+a64-sysreg128	1E205CD5	msrr ttbr0_el2, x30, xzr	msrr ttbr0_el2, x30, xzr
+a64-sysreg128	20207CD5	mrrs x0, x1, ttbr1_el2	mrrs x0, x1, ttbr1_el2
+a64-sysreg128	20205CD5	msrr ttbr1_el2, x0, x1	msrr ttbr1_el2, x0, x1
+a64-sysreg128	3E207CD5	mrrs x30, xzr, ttbr1_el2	mrrs x30, xzr, ttbr1_el2
+a64-sysreg128	3E205CD5	msrr ttbr1_el2, x30, xzr	msrr ttbr1_el2, x30, xzr
+a64-sysreg128	00217CD5	mrrs x0, x1, vttbr_el2	mrrs x0, x1, vttbr_el2
+a64-sysreg128	00215CD5	msrr vttbr_el2, x0, x1	msrr vttbr_el2, x0, x1
+a64-sysreg128	1E217CD5	mrrs x30, xzr, vttbr_el2	mrrs x30, xzr, vttbr_el2
+a64-sysreg128	1E215CD5	msrr vttbr_el2, x30, xzr	msrr vttbr_el2, x30, xzr
+a64-sysreg128	00267CD5	mrrs x0, x1, vsttbr_el2	mrrs x0, x1, s3_4_c2_c6_0
+a64-sysreg128	00265CD5	msrr vsttbr_el2, x0, x1	msrr s3_4_c2_c6_0, x0, x1
+a64-sysreg128	1E267CD5	mrrs x30, xzr, vsttbr_el2	mrrs x30, xzr, s3_4_c2_c6_0
+a64-sysreg128	1E265CD5	msrr vsttbr_el2, x30, xzr	msrr s3_4_c2_c6_0, x30, xzr
+a64-sysreg128	00207DD5	mrrs x0, x1, ttbr0_el12	mrrs x0, x1, ttbr0_el12
+a64-sysreg128	00205DD5	msrr ttbr0_el12, x0, x1	msrr ttbr0_el12, x0, x1
+a64-sysreg128	1E207DD5	mrrs x30, xzr, ttbr0_el12	mrrs x30, xzr, ttbr0_el12
+a64-sysreg128	1E205DD5	msrr ttbr0_el12, x30, xzr	msrr ttbr0_el12, x30, xzr
+a64-sysreg128	20207DD5	mrrs x0, x1, ttbr1_el12	mrrs x0, x1, ttbr1_el12
+a64-sysreg128	20205DD5	msrr ttbr1_el12, x0, x1	msrr ttbr1_el12, x0, x1
+a64-sysreg128	3E207DD5	mrrs x30, xzr, ttbr1_el12	mrrs x30, xzr, ttbr1_el12
+a64-sysreg128	3E205DD5	msrr ttbr1_el12, x30, xzr	msrr ttbr1_el12, x30, xzr
+a64-sysreg128	000070D5	mrrs x0, x1, s2_0_c0_c0_0	mrrs x0, x1, s2_0_c0_c0_0
+a64-sysreg128	000050D5	msrr s2_0_c0_c0_0, x0, x1	msrr s2_0_c0_c0_0, x0, x1
+a64-sysreg128	1E0070D5	mrrs x30, xzr, s2_0_c0_c0_0	mrrs x30, xzr, s2_0_c0_c0_0
+a64-sysreg128	1E0050D5	msrr s2_0_c0_c0_0, x30, xzr	msrr s2_0_c0_c0_0, x30, xzr
+a64-sysreg128	803775D5	mrrs x0, x1, s2_5_c3_c7_4	mrrs x0, x1, s2_5_c3_c7_4
+a64-sysreg128	803755D5	msrr s2_5_c3_c7_4, x0, x1	msrr s2_5_c3_c7_4, x0, x1
+a64-sysreg128	9E3775D5	mrrs x30, xzr, s2_5_c3_c7_4	mrrs x30, xzr, s2_5_c3_c7_4
+a64-sysreg128	9E3755D5	msrr s2_5_c3_c7_4, x30, xzr	msrr s2_5_c3_c7_4, x30, xzr
+a64-sysreg128	E0FF7FD5	mrrs x0, x1, s3_7_c15_c15_7	mrrs x0, x1, s3_7_c15_c15_7
+a64-sysreg128	E0FF5FD5	msrr s3_7_c15_c15_7, x0, x1	msrr s3_7_c15_c15_7, x0, x1
+a64-sysreg128	FEFF7FD5	mrrs x30, xzr, s3_7_c15_c15_7	mrrs x30, xzr, s3_7_c15_c15_7
+a64-sysreg128	FEFF5FD5	msrr s3_7_c15_c15_7, x30, xzr	msrr s3_7_c15_c15_7, x30, xzr
+a64-sysreg128	00447BD5	mrrs x0, x1, s3_3_c4_c4_0	mrrs x0, x1, s3_3_c4_c4_0
+a64-sysreg128	00445BD5	msrr s3_3_c4_c4_0, x0, x1	msrr s3_3_c4_c4_0, x0, x1
+a64-sysreg128	1E447BD5	mrrs x30, xzr, s3_3_c4_c4_0	mrrs x30, xzr, s3_3_c4_c4_0
+a64-sysreg128	1E445BD5	msrr s3_3_c4_c4_0, x30, xzr	msrr s3_3_c4_c4_0, x30, xzr

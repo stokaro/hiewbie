@@ -1,9 +1,15 @@
 //! Architectural operand constraints for A64 classes that the backend accepts too broadly.
 
-use yaxpeax_arm::armv8::a64::{Instruction, Operand, ShiftStyle};
+use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, ShiftStyle};
 
 fn is_addsub_extended(word: u32) -> bool {
     word & 0x1fe0_0000 == 0x0b20_0000
+}
+
+pub(super) fn logical_mask_width(n: u32, imms: u32) -> Option<u32> {
+    // The highest set bit of N:NOT(imms) selects the repeated field width.
+    let marker = (n << 6) | (imms ^ 63);
+    (marker >= 2).then(|| 1 << marker.ilog2())
 }
 
 pub(super) fn problem(word: u32) -> Option<&'static str> {
@@ -11,12 +17,10 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
     if word & 0x1f80_0000 == 0x1200_0000 {
         let n = (word >> 22) & 1;
         let imms = (word >> 10) & 63;
-        // The highest set bit of N:NOT(imms) selects the repeated element size.
-        let size_marker = (n << 6) | (imms ^ 63);
-        if (!wide && n != 0) || size_marker < 2 {
+        let Some(width) = logical_mask_width(n, imms).filter(|width| wide || *width <= 32) else {
             return Some("reserved AArch64 logical immediate element size");
-        }
-        let levels = (1 << size_marker.ilog2()) - 1;
+        };
+        let levels = width - 1;
         if imms & levels == levels {
             return Some("reserved all-ones AArch64 logical immediate element");
         }
@@ -80,5 +84,32 @@ pub(super) fn format_operand_suffix(word: u32, decoded: &mut Instruction) -> &'s
         ", uxtx"
     } else {
         ""
+    }
+}
+
+pub(super) fn constrained_register_overlap(word: u32, opcode: Opcode) -> bool {
+    use Opcode::*;
+
+    let data = word & 31;
+    let base = (word >> 5) & 31;
+    let second = (word >> 10) & 31;
+    let status = (word >> 16) & 31;
+    match opcode {
+        STXR | STXRB | STXRH | STLXR | STLXRB | STLXRH => {
+            status == data || (base != 31 && status == base)
+        }
+        STXP | STLXP => status == data || status == second || (base != 31 && status == base),
+        LDXP | LDAXP | LDNP => data == second,
+        LDP | LDPSW | STP => {
+            let gpr_data = word & (1 << 26) == 0;
+            let writeback = word & (1 << 23) != 0;
+            (opcode != STP && data == second)
+                || (gpr_data && writeback && base != 31 && (base == data || base == second))
+        }
+        LDR | LDRB | LDRH | LDRSB | LDRSH | LDRSW | STR | STRB | STRH => {
+            // Scalar immediate offset with pre-indexed or post-indexed writeback.
+            word & 0x3f20_0400 == 0x3800_0400 && base != 31 && base == data
+        }
+        _ => false,
     }
 }

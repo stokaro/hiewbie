@@ -81,6 +81,48 @@ pub fn check_hiew_system_boundaries() -> usize {
     cases + 1
 }
 
+pub fn check_hiew_hint_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-hints-hiew-8.63.tsv")]);
+    let controls: &[(&[u8], &str)] = &[
+        (&[0x0f, 0x0d, 0x4b, 0xeb], "prefetchw"),
+        (&[0x0f, 0x18, 0x43, 0xeb], "prefetchnta"),
+        (&[0x0f, 0x18, 0x4b, 0xeb], "prefetcht0"),
+        (&[0x0f, 0x18, 0x53, 0xeb], "prefetcht1"),
+        (&[0x0f, 0x18, 0x5b, 0xeb], "prefetcht2"),
+        (&[0x0f, 0x1f, 0x43, 0xeb], "nop"),
+        (&[0xf3, 0x0f, 0x1e, 0xfa], "endbr64"),
+    ];
+    for (bytes, mnemonic) in controls {
+        let portable = decode(bytes, DecodeMode::X86_64, 0);
+        assert_eq!(portable.status, DecodeStatus::Decoded);
+        assert_eq!(portable.bytes(), *bytes);
+        assert_eq!(portable.text.split_whitespace().next(), Some(*mnemonic));
+    }
+
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        // The unprefixed hint consumes the JNP bytes as ModR/M and displacement.
+        // LOCK rejects the same form before ModR/M, making that JNP reachable.
+        for (prefix, first) in [(0x90, 8), (0xf0, 3)] {
+            let mut bytes = vec![0x90; 0x19];
+            bytes[..5].copy_from_slice(&[prefix, 0x0f, 0x18, 0x7b, 0x13]);
+            bytes[8..10].copy_from_slice(&[0xeb, 0x0e]);
+            let mut editor =
+                Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+            editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor
+                .dispatch(Command::Goto(FileOffset::new(0x18)))
+                .unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(first)))
+            );
+        }
+    }
+    rows + controls.len() + 6
+}
+
 pub fn check_hiew_group_nine_boundaries() -> usize {
     let cases = check_hiew_boundaries(&[include_str!("x86-group-nine-hiew-8.63.tsv")]);
     let portable_controls: &[(&[u8], &str)] = &[
@@ -166,6 +208,65 @@ pub fn check_hiew_avx_move_and_conversion_boundaries() -> usize {
         assert_eq!(portable.address_operand, None);
     }
     count + 2
+}
+
+pub fn check_hiew_avx_control_boundaries() -> usize {
+    let rows = check_hiew_and_portable(
+        include_str!("x86-avx-control-hiew-8.63.tsv"),
+        |bits, family| {
+            matches!(
+                (bits, family),
+                ("32" | "64", "assembled") | ("64", "assembled-long")
+            )
+        },
+    );
+    let mut cases = rows;
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        for bytes in [
+            [0xc5, 0xf0, 0x77, 0x90], // Reserved VEX.vvvv on VZEROUPPER.
+            [0xc5, 0xfc, 0xae, 0x10], // VEX.L is reserved on VLDMXCSR.
+            [0xc5, 0xf8, 0xae, 0xd3], // Register form of VLDMXCSR.
+        ] {
+            let portable = decode(&bytes, mode, 0x1000);
+            assert_eq!(portable.status, DecodeStatus::Unknown);
+            assert_eq!(portable.bytes(), &bytes[..1]);
+            assert_eq!(portable.direct_branch, None);
+            assert_eq!(portable.address_operand, None);
+            cases += 1;
+        }
+
+        let incomplete = [0xc5, 0xf8, 0xae];
+        let mut editor = Editor::new(Document::new(MemorySource::new(incomplete.to_vec())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.bytes(), &incomplete[..1]);
+        assert!(rows[0].operand.is_none());
+        cases += 1;
+
+        // The rejected AE selector consumes EB. Both that byte and the
+        // actual JMP at offset 8 would point to 0x48 if decoded as starts.
+        let target = FileOffset::new(0x48);
+        let mut bytes = vec![0x90; 0x49];
+        bytes[..5].copy_from_slice(&[0xc5, 0xf8, 0xae, 0xeb, 0x43]);
+        bytes[8..10].copy_from_slice(&[0xeb, 0x3e]);
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        for offset in [8, 3] {
+            editor.dispatch(Command::Goto(target)).unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(offset)))
+            );
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            cases += 1;
+        }
+    }
+    cases
 }
 
 pub fn check_hiew_avx_arithmetic_boundaries() -> usize {
@@ -286,6 +387,198 @@ pub fn check_hiew_crc_movbe_boundaries() -> usize {
     rows + 5
 }
 
+pub fn check_hiew_sse4a_vmx_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-sse4a-vmx-hiew-8.63.tsv")]);
+    let mode = DecodeMode::X86_64;
+    let address = 0x1000;
+    for (bytes, mnemonic) in [
+        (&[0x66, 0x0f, 0x78, 0xc0, 7, 5][..], "extrq"),
+        (&[0x66, 0x0f, 0x79, 0xd1][..], "extrq"),
+        (&[0xf2, 0x0f, 0x78, 0xc1, 7, 5][..], "insertq"),
+        (&[0xf2, 0x0f, 0x79, 0xd1][..], "insertq"),
+    ] {
+        let decoded = decode(bytes, mode, address);
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.bytes(), bytes);
+        assert_eq!(decoded.text.split_whitespace().next(), Some(mnemonic));
+        let truncated = decode(&bytes[..bytes.len() - 1], mode, address);
+        assert_eq!(truncated.status, DecodeStatus::Truncated);
+    }
+    let invalid = decode(&[0x66, 0x0f, 0x78, 0x08, 7, 5], mode, address);
+    assert_eq!(invalid.status, DecodeStatus::Unknown);
+    assert_eq!(invalid.address_operand, None);
+
+    let vmread = decode(&[0x0f, 0x78, 0x05, 4, 0, 0, 0], mode, address);
+    assert_eq!(vmread.status, DecodeStatus::Decoded);
+    assert_eq!(vmread.x86_displacement_bytes, 4);
+    assert_eq!(
+        vmread.address_operand,
+        Some(hiewbie_core::instructions::AddressOperand::Memory(
+            VirtualAddress::new(0x100b)
+        ))
+    );
+
+    // Both branches point at offset 10. Only bytewise F6 may start in the
+    // EXTRQ immediates at offset 4.
+    let bytes = vec![0x66, 0x0f, 0x78, 0x08, 0xeb, 4, 0xeb, 2, 0x90, 0x90, 0x90];
+    let mut editor =
+        Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+    editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    for offset in [6, 4] {
+        editor.dispatch(Command::Goto(FileOffset::new(10))).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(offset)))
+        );
+        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    }
+
+    rows + 12
+}
+
+pub fn check_hiew_sse_legacy_control_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-sse-legacy-controls-hiew-8.63.tsv")]);
+    let mode = DecodeMode::X86_64;
+    for (hex, mnemonic, target) in [
+        ("660F3A08CA0A", "roundps", None),
+        ("660F3A09CA81", "roundpd", None),
+        ("660F3A0A0D04000000FF", "roundss", Some(0x100e)),
+        ("66410F3A0B0B81", "roundsd", None),
+        ("0F3A0FCAFF", "palignr", None),
+        ("660F3A0FCAFF", "palignr", None),
+        ("660F3A40CA81", "dpps", None),
+        ("660F3A41CA81", "dppd", None),
+        ("660F3A42CA81", "mpsadbw", None),
+        ("0F3808CA", "psignb", None),
+        ("660F3809CA", "psignw", None),
+        ("660F381E0D04000000", "pabsd", Some(0x100d)),
+    ] {
+        let bytes: Vec<_> = (0..hex.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
+            .collect();
+        let decoded = decode(&bytes, mode, 0x1000);
+        assert_eq!(decoded.status, DecodeStatus::Decoded, "{hex}");
+        assert_eq!(decoded.bytes(), bytes, "{hex}");
+        assert_eq!(
+            decoded.text.split_whitespace().next(),
+            Some(mnemonic),
+            "{hex}"
+        );
+        assert_eq!(decoded.direct_branch, None, "{hex}");
+        assert_eq!(
+            decoded.address_operand,
+            target.map(
+                |address| hiewbie_core::instructions::AddressOperand::Memory(VirtualAddress::new(
+                    address
+                ))
+            ),
+            "{hex}"
+        );
+        let truncated = decode(&bytes[..bytes.len() - 1], mode, 0x1000);
+        assert_eq!(truncated.status, DecodeStatus::Truncated, "{hex}");
+        assert_eq!(truncated.bytes(), &bytes[..1], "{hex}");
+    }
+
+    // The rejected ROUNDPS leaves its would-be ModR/M as the aligned JMP.
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let bytes = vec![0x0f, 0x3a, 0x08, 0xeb, 3, 0x90, 0x90, 0x90, 0x90];
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(3)))
+        );
+    }
+
+    rows + 27
+}
+
+pub fn check_hiew_legacy_simd_map() -> usize {
+    let corpus = include_str!("x86-sse-map-hiew-8.63.tsv");
+    let mut cases = check_hiew_boundaries(&[corpus]);
+    for row in corpus.lines().filter(|row| !row.starts_with('#')) {
+        let [bits, family, _, source, hex, _, _]: [&str; 7] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        if !matches!(family, "memory" | "register-prefix") || !source.starts_with("66 / ") {
+            continue;
+        }
+        let name = source.rsplit(" / ").next().unwrap();
+        if name == "movntdqa" && family == "register-prefix" {
+            continue;
+        }
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let bytes: Vec<_> = (0..hex.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
+            .collect();
+        let decoded = decode(&bytes, mode, 0x1000);
+        assert_eq!(decoded.status, DecodeStatus::Decoded, "{row}");
+        assert_eq!(decoded.bytes(), bytes, "{row}");
+        assert_eq!(decoded.text.split_whitespace().next(), Some(name), "{row}");
+        assert!(decoded.address_operand.is_none(), "{row}");
+        assert!(decoded.direct_branch.is_none(), "{row}");
+        let short = decode(&bytes[..bytes.len() - 1], mode, 0x1000);
+        assert_eq!(short.status, DecodeStatus::Truncated, "{row}");
+        assert_eq!(short.bytes(), &bytes[..1], "{row}");
+        cases += 2;
+    }
+
+    let rip_relative = decode(
+        &[0x66, 0x0f, 0x38, 0x20, 0x0d, 4, 0, 0, 0],
+        DecodeMode::X86_64,
+        0x1000,
+    );
+    assert_eq!(rip_relative.text, "pmovsxbw xmm1,[0x100d]");
+    assert_eq!(
+        rip_relative.address_operand,
+        Some(hiewbie_core::instructions::AddressOperand::Memory(
+            VirtualAddress::new(0x100d),
+        ))
+    );
+    cases += 1;
+
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let register_form = [0x66, 0x0f, 0x38, 0x2a, 0xca];
+        assert_ne!(
+            decode(&register_form, mode, 0).status,
+            DecodeStatus::Decoded
+        );
+        let mut editor = Editor::new(
+            Document::new(MemorySource::new(register_form.to_vec())),
+            false,
+        )
+        .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.text, "movntdqa xmm1,xmm2");
+        assert!(rows[0].instruction.address_operand.is_none());
+        assert!(rows[0].branch_target().is_none());
+
+        // PTEST without the mandatory prefix leaves its would-be ModR/M as
+        // the next opcode. Aligned F6 must find the short branch there.
+        let bytes = vec![0x0f, 0x38, 0x17, 0xeb, 3, 0x90, 0x90, 0x90, 0xc3];
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(3)))
+        );
+        cases += 3;
+    }
+    cases
+}
+
 pub fn check_hiew_extension_boundaries() -> usize {
     let rows = check_hiew_boundaries(&[include_str!("x86-extension-boundaries-hiew-8.63.tsv")]);
     let mut cases = rows;
@@ -391,6 +684,45 @@ pub fn check_hiew_sha_boundaries() -> usize {
     check_hiew_and_portable(include_str!("x86-sha-hiew-8.63.tsv"), |_, family| {
         !matches!(family, "neighbor" | "prefixed")
     })
+}
+
+pub fn check_hiew_group_two_rows() -> usize {
+    let mut cases = check_hiew_boundaries(&[include_str!("x86-group-two-hiew-8.63.tsv")]);
+    let modes = [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64];
+    for (mode, register) in modes.into_iter().zip(["ax", "eax", "eax"]) {
+        // EB in the shift displacement and the JMP at offset 8 would
+        // both target 0x15 if treated as instruction starts.
+        let mut bytes = vec![0x90; 0x16];
+        bytes[..10].copy_from_slice(&[0xc1, 0x73, 0xeb, 0x11, 0xd1, 0xe0, 0xd1, 0xf0, 0xeb, 0x0b]);
+        bytes[0x15] = 0xc3;
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[0].instruction.bytes(), &[0xc1, 0x73, 0xeb, 0x11]);
+        assert!(rows[0].instruction.text.starts_with("sal "));
+        assert_eq!(rows[1].instruction.text, format!("shl {register},0x1"));
+        assert_eq!(rows[2].instruction.text, format!("sal {register},0x1"));
+        let portable = decode(&[0xd1, 0xf0], mode, 0);
+        assert_eq!(portable.text, format!("shl {register},0x1"));
+        assert_eq!(portable.bytes(), &[0xd1, 0xf0]);
+        cases += 4;
+
+        for offset in [8, 2] {
+            editor
+                .dispatch(Command::Goto(FileOffset::new(0x15)))
+                .unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(offset)))
+            );
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            cases += 1;
+        }
+    }
+    cases
 }
 
 pub fn check_hiew_packed_shift_boundaries() -> usize {

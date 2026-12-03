@@ -8,6 +8,24 @@ pub fn dword(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
 
+#[allow(dead_code, reason = "Shared by native and portable verification")]
+pub fn arm_literal_branch() -> Vec<u8> {
+    let mut bytes = sample(0x1c4);
+    let table = 0x98 + 96;
+    bytes[table..table + 17 * 8].fill(0);
+    bytes[0x200..].fill(0);
+    dword(&mut bytes, 0x98 + 16, 0x1001);
+    dword(&mut bytes, table + 5 * 8, 0x1200);
+    dword(&mut bytes, table + 5 * 8 + 4, 12);
+    bytes[0x200..0x204].copy_from_slice(&[0xdf, 0xf8, 0, 0xf0]); // ldr.w pc, [pc, #0]
+    dword(&mut bytes, 0x204, 0x401009);
+    bytes[0x208..0x20a].copy_from_slice(&[0x70, 0x47]); // bx lr
+    dword(&mut bytes, 0x400, 0x1000);
+    dword(&mut bytes, 0x404, 12);
+    word(&mut bytes, 0x408, 0x3004); // HIGHLOW at the word used by LDR.W.
+    bytes
+}
+
 pub fn sample(machine: u16) -> Vec<u8> {
     let mut bytes = vec![0; 0x800];
     bytes[..2].copy_from_slice(b"MZ");
@@ -155,6 +173,53 @@ pub fn file_tail_sample(machine: u16) -> Vec<u8> {
     bytes[0x7c6..0x7ce].copy_from_slice(b"coffsym\0");
     // A recognizable signature within the overlay remains raw.
     bytes[0x7f0..0x7f4].copy_from_slice(b"MZxx");
+    bytes
+}
+
+/// Checked auxiliary file claims with distinct bytes in otherwise unclaimed space.
+#[allow(dead_code, reason = "Shared by parser and frontend verification")]
+pub fn section_coff_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = file_tail_sample(machine);
+    let minimum = if machine == 0x14c { 96 } else { 112 };
+    let section = 0x98 + minimum + 17 * 8;
+    dword(&mut bytes, section + 24, 0x730);
+    dword(&mut bytes, section + 28, 0x748);
+    word(&mut bytes, section + 32, 2);
+    word(&mut bytes, section + 34, 2);
+    bytes[0x730..0x744].copy_from_slice(b"COFF-RELOC-RAW-BYTES");
+    bytes[0x748..0x754].copy_from_slice(b"COFF-LINES!!");
+    bytes
+}
+
+#[allow(dead_code, reason = "Shared by native and portable verification")]
+pub fn overstated_directory_count_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = file_tail_sample(machine);
+    let minimum = if machine == 0x14c { 96 } else { 112 };
+    dword(&mut bytes, 0x98 + minimum - 4, 18);
+    bytes
+}
+
+#[allow(dead_code, reason = "Shared by parser and command-line verification")]
+pub fn many_directory_entries_sample(count: usize) -> Vec<u8> {
+    let original = sample(0x14c);
+    let directories = 0x98 + 96;
+    let old_section = directories + 17 * 8;
+    let section = directories + count * 8;
+    let code = (section + 40).next_multiple_of(0x200);
+    let mut bytes = vec![0; code + 0x600];
+    bytes[..directories].copy_from_slice(&original[..directories]);
+    bytes[section..section + 40].copy_from_slice(&original[old_section..old_section + 40]);
+    bytes[code..].copy_from_slice(&original[0x200..]);
+    word(&mut bytes, 0x94, (96 + count * 8) as u16);
+    dword(&mut bytes, 0x98 + 32, 0x1_0000);
+    dword(&mut bytes, 0x98 + 56, 0x2_0000);
+    dword(&mut bytes, 0x98 + 60, code as u32);
+    dword(&mut bytes, 0x98 + 16, 0x1_0000);
+    dword(&mut bytes, section + 12, 0x1_0000);
+    dword(&mut bytes, section + 20, code as u32);
+    dword(&mut bytes, directories - 4, count as u32);
+    dword(&mut bytes, directories + 4 * 8, (code + 0x580) as u32);
+    dword(&mut bytes, directories + 4 * 8 + 4, 32);
     bytes
 }
 

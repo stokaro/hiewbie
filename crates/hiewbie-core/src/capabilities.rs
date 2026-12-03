@@ -449,7 +449,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little", "big"],
         limitations: &[
             "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
-            "Unrestricted Decode covers Advanced SIMD same- and mixed-width arithmetic, lane multiplication and permutation, miscellaneous operations, immediates, and element or structure transfers. Optional extensions and register transfers remain incomplete.",
+            "Unrestricted Decode covers Advanced SIMD arithmetic, lane operations, immediates, memory transfers, and core-register moves with SIMD lanes and VFP registers. Other optional extensions remain incomplete.",
             "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
@@ -459,6 +459,7 @@ const BUILT_INS: &[Capability<'static>] = &[
             "tests/fixtures/arm-neon-immediates.tsv",
             "tests/fixtures/arm-neon-mixed-and-permute.tsv",
             "tests/fixtures/arm-neon-structures.tsv",
+            "tests/fixtures/arm-neon-register-transfers.tsv",
             "docs/adr/0004-analysis-backends.md",
         ],
     },
@@ -544,7 +545,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "IT state is tracked in decoded rows. A jump with no known nearby boundary reports unknown context.",
             "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
-            "Unrestricted Decode covers Advanced SIMD same- and mixed-width arithmetic, lane multiplication and permutation, miscellaneous operations, immediates, and element or structure transfers. Optional extensions and register transfers remain incomplete.",
+            "Unrestricted Decode covers Advanced SIMD arithmetic, lane operations, immediates, memory transfers, and core-register moves with SIMD lanes and VFP registers. Other optional extensions remain incomplete.",
             "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
@@ -555,6 +556,7 @@ const BUILT_INS: &[Capability<'static>] = &[
             "tests/fixtures/arm-neon-immediates.tsv",
             "tests/fixtures/arm-neon-mixed-and-permute.tsv",
             "tests/fixtures/arm-neon-structures.tsv",
+            "tests/fixtures/arm-neon-register-transfers.tsv",
             "docs/adr/0004-analysis-backends.md",
         ],
     },
@@ -907,38 +909,50 @@ const BUILT_INS: &[Capability<'static>] = &[
     Capability {
         id: "references.aarch64",
         category: Category::References,
-        status: Status::Unavailable,
-        backend: None,
-        modes: &[],
-        byte_orders: &[],
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["aarch64"],
+        byte_orders: &["little"],
         limitations: &[
-            "Decoded direct branches and file-backed A64 PC-relative operands support navigation. Reference search is pending.",
+            "Scans for direct branches, PC-relative address and literal operands, and supported file-backed relocations. Instruction bytes are little-endian in either image data order.",
+            "Runtime register values and authenticated branch targets are outside static search.",
         ],
-        evidence: &["crates/hiewbie-core/src/references.rs"],
+        evidence: &[
+            "crates/hiewbie-core/src/references.rs",
+            "crates/hiewbie-core/src/analysis_tests.rs",
+        ],
     },
     Capability {
         id: "references.arm",
         category: Category::References,
-        status: Status::Unavailable,
-        backend: None,
-        modes: &[],
-        byte_orders: &[],
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["arm"],
+        byte_orders: &["little", "big"],
         limitations: &[
-            "Direct branch following is available through decoding; reference search is not implemented.",
+            "Scans for direct branches, PC-relative address and literal operands, and supported file-backed relocations. Linked ARM ELF BE8 uses little-endian instruction bytes.",
+            "Targets that depend on runtime registers or unresolved loader state remain outside the scan.",
         ],
-        evidence: &["crates/hiewbie-core/src/references.rs"],
+        evidence: &[
+            "crates/hiewbie-core/src/references.rs",
+            "crates/hiewbie-core/src/analysis_tests.rs",
+        ],
     },
     Capability {
         id: "references.thumb",
         category: Category::References,
-        status: Status::Unavailable,
-        backend: None,
-        modes: &[],
-        byte_orders: &[],
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["thumb"],
+        byte_orders: &["little", "big"],
         limitations: &[
-            "Direct branch following is available through decoding; reference search is not implemented.",
+            "Scans for direct branches, PC-relative operands and supported relocations, including qualified ELF Thumb-state pointers.",
+            "Aligned scans use bounded IT context; results depend on established instruction starts and the selected ARM revision.",
         ],
-        evidence: &["crates/hiewbie-core/src/references.rs"],
+        evidence: &[
+            "crates/hiewbie-core/src/references.rs",
+            "crates/hiewbie-core/src/analysis_tests.rs",
+        ],
     },
     Capability {
         id: "references.x86",
@@ -948,7 +962,8 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["x86-16", "x86-32", "x86-64"],
         byte_orders: &["little"],
         limitations: &[
-            "Bounded near-branch, selected mapped-memory and literal-operand search; no general control-flow or loader resolution.",
+            "Bounded branch, indirect-slot, selected mapped-memory and literal-operand search, and supported file-backed relocation records.",
+            "Address-literal and opt-in raw-pointer matches are candidates. General control-flow analysis and runtime loader resolution remain unavailable.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/references.rs",

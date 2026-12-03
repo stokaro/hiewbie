@@ -23,6 +23,148 @@ fn record<'a>(image: &'a Executable, name: &str) -> &'a StructureRecord {
 }
 
 #[test]
+fn inline_macho_metadata_follows_exact_payloads_in_both_widths_and_orders() {
+    for cpu in [7, 0x0100_0007] {
+        for big in [false, true] {
+            let start = (header_size(cpu) + segment_size(cpu)) as u64;
+            let image = analyze(fixtures::inline_metadata(cpu, big)).unwrap();
+            for (name, relative, size, detail) in [
+                ("Command[1] LC_RPATH", 16, 14, "@loader_path/"),
+                ("Command[2] LC_LOAD_DYLIB", 56, 12, "current version 2.3.4"),
+                (
+                    "Command[3] LC_BUILD_VERSION",
+                    96,
+                    16,
+                    "ld 1000.0.2; tool 999 2.1.0",
+                ),
+                (
+                    "Command[4] LC_UUID",
+                    120,
+                    16,
+                    "01234567-89ab-cdef-fedc-ba9876543210",
+                ),
+                ("Command[5] LC_SOURCE_VERSION", 144, 8, "1234.5.6.7.8"),
+                (
+                    "Command[6] LC_VERSION_MIN_MACOSX",
+                    160,
+                    8,
+                    "minimum OS 10.15.7",
+                ),
+                ("Command[7] LC_LOAD_DYLINKER", 180, 3, "dy"),
+            ] {
+                let row = record(&image, name);
+                assert_eq!(row.status, StructureStatus::Interpreted, "{row:?}");
+                assert_eq!(
+                    row.target,
+                    Some(FileRange {
+                        offset: FileOffset::new(start + relative),
+                        len: size
+                    })
+                );
+                assert!(row.detail.contains(detail), "{row:?}");
+            }
+            let min = image
+                .fields
+                .iter()
+                .find(|field| field.name == "Command[3].MinimumOS")
+                .unwrap();
+            assert_eq!(min.value, 0x000d_0001);
+            assert_eq!(
+                min.range,
+                FileRange {
+                    offset: FileOffset::new(start + 84),
+                    len: 4
+                }
+            );
+            assert!(!image.file_layout().unwrap().inventory_incomplete());
+        }
+    }
+}
+
+#[test]
+fn malformed_inline_macho_payloads_keep_other_commands_and_mappings() {
+    let cpu = 0x0100_0007;
+    let start = header_size(cpu) + segment_size(cpu);
+    let mut data = fixtures::inline_metadata(cpu, false);
+    put32(&mut data, start + 8, 8, false);
+    data[start + 56..start + 72].fill(b'x');
+    put32(&mut data, start + 92, u32::MAX, false);
+    let image = analyze(data).unwrap();
+    for (name, reason) in [
+        ("Command[1] LC_RPATH", "outside its load command"),
+        ("Command[2] LC_LOAD_DYLIB", "unterminated"),
+        ("Command[3] LC_BUILD_VERSION", "tool table does not fit"),
+    ] {
+        let row = record(&image, name);
+        assert_eq!(row.status, StructureStatus::Unsupported);
+        assert!(row.detail.contains(reason), "{row:?}");
+        assert_eq!(row.target, None);
+        assert!(row.record.len >= 32);
+    }
+    assert_eq!(
+        record(&image, "Command[4] LC_UUID").status,
+        StructureStatus::Interpreted
+    );
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(0x4010)),
+        Ok(FileOffset::new(16))
+    );
+    assert!(!image.file_layout().unwrap().inventory_incomplete());
+}
+
+#[test]
+fn macho_dylib_use_flags_and_named_inline_variants_keep_their_payload_spans() {
+    let cpu = 7;
+    let start = header_size(cpu) + segment_size(cpu);
+    let original = fixtures::inline_metadata(cpu, true);
+    for (kind, name) in [(0xc, "LC_LOAD_DYLIB"), (0x8000_0018, "LC_LOAD_WEAK_DYLIB")] {
+        let mut bytes = original.clone();
+        for (relative, value) in [(32, kind), (40, 28), (44, 0x1a74_1800), (56, 9)] {
+            put32(&mut bytes, start + relative, value, true);
+        }
+        bytes[start + 60..start + 72].copy_from_slice(b"@rpath/libD\0");
+        let image = analyze(bytes).unwrap();
+        let library = record(&image, &format!("Command[2] {name}"));
+        assert!(library.detail.contains("use flags 0x9"), "{library:?}");
+        assert_eq!(library.target.unwrap().offset.get(), (start + 60) as u64);
+        let flags = image
+            .fields
+            .iter()
+            .find(|field| field.name == "Command[2].UseFlags")
+            .unwrap();
+        assert_eq!(flags.range.offset.get(), (start + 56) as u64);
+        assert_eq!(flags.value, 9);
+    }
+    for (kind, name) in [
+        (0xd, "LC_ID_DYLIB"),
+        (0x8000_001f, "LC_REEXPORT_DYLIB"),
+        (0x20, "LC_LAZY_LOAD_DYLIB"),
+        (0x8000_0023, "LC_LOAD_UPWARD_DYLIB"),
+        (0xf, "LC_ID_DYLINKER"),
+        (0x12, "LC_SUB_FRAMEWORK"),
+        (0x13, "LC_SUB_UMBRELLA"),
+        (0x14, "LC_SUB_CLIENT"),
+        (0x15, "LC_SUB_LIBRARY"),
+        (0x27, "LC_DYLD_ENVIRONMENT"),
+        (0x25, "LC_VERSION_MIN_IPHONEOS"),
+        (0x2f, "LC_VERSION_MIN_TVOS"),
+        (0x30, "LC_VERSION_MIN_WATCHOS"),
+    ] {
+        let (ordinal, relative, target) = match kind {
+            0xd | 0x8000_001f | 0x20 | 0x8000_0023 => (2, 32, 56),
+            0x25 | 0x2f | 0x30 => (6, 152, 160),
+            _ => (7, 168, 180),
+        };
+        let mut bytes = original.clone();
+        put32(&mut bytes, start + relative, kind, true);
+        let image = analyze(bytes).unwrap();
+        let row = record(&image, &format!("Command[{ordinal}] {name}"));
+        assert_eq!(row.status, StructureStatus::Interpreted);
+        assert_eq!(row.target.unwrap().offset.get(), (start + target) as u64);
+    }
+}
+
+#[test]
 fn damaged_linked_sections_preserve_raw_fields_siblings_segments_and_entry() {
     for cpu in [7, 0x0100_0007] {
         let wide = cpu != 7;
@@ -663,6 +805,114 @@ fn zero_fill_sections_and_mismatched_optional_backing_have_no_target() {
 }
 
 #[test]
+fn malformed_object_section_preserves_exact_independent_section_backing() {
+    for cpu in [7, 0x0100_0007] {
+        let wide = cpu != 7;
+        for big in [false, true] {
+            let at = section_at(cpu, 0);
+            let tail = if wide { 48 } else { 40 };
+            let mut cases = Vec::new();
+
+            let mut stored = object(cpu, big, &[]);
+            put32(&mut stored, at + tail, u32::MAX, big);
+            cases.push(stored);
+
+            let mut zero_fill = object(cpu, big, &[]);
+            put32(&mut zero_fill, at + tail + 16, 1, big);
+            if wide {
+                put64(&mut zero_fill, at + 32, 0x1_0000_0000, big);
+            } else {
+                put32(&mut zero_fill, at + 32, u32::MAX, big);
+            }
+            cases.push(zero_fill);
+
+            for bytes in cases {
+                let image = analyze(bytes).unwrap();
+                let damaged = record(&image, "Section[1] __TEXT,__text");
+                assert_eq!(damaged.status, StructureStatus::Unsupported);
+                assert_eq!(damaged.target, None);
+                assert_eq!(damaged.record.offset, FileOffset::new(at as u64));
+                assert_eq!(damaged.record.len, fixtures::section_size(cpu) as u64);
+                let sibling = record(&image, "Section[2] __DATA,__data");
+                assert_eq!(sibling.target.unwrap().offset.get(), fixtures::DATA as u64);
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1100)),
+                    Ok(FileOffset::new(fixtures::DATA as u64))
+                );
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1000)),
+                    Err(AddressError::Unmapped)
+                );
+                assert_eq!(image.regions.len(), 1);
+                assert!(image.file_layout().unwrap().inventory_incomplete());
+                assert!(image.pointer_relocations_incomplete);
+            }
+        }
+    }
+}
+
+#[test]
+fn malformed_object_section_table_keeps_independent_section_maps_without_using_segment_bytes() {
+    for cpu in [7, 0x0100_0007] {
+        for big in [false, true] {
+            let mut bytes = fixtures::linked_section_table_mismatch(cpu, big);
+            put32(&mut bytes, 12, 1, big);
+            let segment = section_at(cpu, 2) + 24;
+            put32(&mut bytes, segment + if cpu == 7 { 48 } else { 64 }, 0, big);
+            let image = analyze(bytes).unwrap();
+            let raw = record(&image, "Command[2].Sections");
+            assert_eq!(raw.status, StructureStatus::Unsupported);
+            assert_eq!(raw.target, None);
+            assert!(raw.detail.contains("section-based mappings unavailable"));
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x3000)),
+                Err(AddressError::Unmapped)
+            );
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x1500)),
+                Ok(FileOffset::new(0x500))
+            );
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x4000)),
+                Ok(FileOffset::new(0x6c0))
+            );
+            let prefix = "Command[3].Section[1].Relocation";
+            let unknown = record(&image, &format!("{prefix}[1].Reference"));
+            assert_eq!(unknown.target, None);
+            assert!(unknown.detail.contains("section ordinal is unavailable"));
+        }
+    }
+}
+
+#[test]
+fn malformed_object_section_conflicts_remove_virtual_mapping_but_keep_physical_records() {
+    let cpu = 7;
+    let mut bytes = object(cpu, false, &[]);
+    let at = section_at(cpu, 0);
+    put32(&mut bytes, at + 32, 0x10c0, false);
+    put32(&mut bytes, at + 40, u32::MAX, false);
+    let image = analyze(bytes).unwrap();
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(0x1100)),
+        Err(AddressError::Unmapped)
+    );
+    assert_eq!(
+        record(&image, "Section[2] __DATA,__data")
+            .target
+            .unwrap()
+            .offset
+            .get(),
+        fixtures::DATA as u64
+    );
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("overlapping an unavailable section"))
+    );
+}
+
+#[test]
 fn unknown_section_backing_stays_raw_and_object_header_alias_is_rejected() {
     let mut bytes = object(7, false, &[]);
     put32(&mut bytes, section_at(7, 0) + 56, 0xff, false);
@@ -678,13 +928,21 @@ fn unknown_section_backing_stays_raw_and_object_header_alias_is_rejected() {
     let mut bytes = object(7, false, &[]);
     segment_mapping(&mut bytes, 7, false, 0x1000, 0x600, 0, 0x600, 0);
     put32(&mut bytes, section_at(7, 0) + 40, 0, false);
-    assert!(matches!(
-        analyze(bytes),
-        Err(FormatError::Invalid {
-            message: "Mach-O object section overlaps its header or load commands",
-            ..
-        })
-    ));
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let section = record(&image, "Section[1] __TEXT,__text");
+    assert_eq!(section.target, None);
+    assert!(
+        section
+            .detail
+            .contains("overlaps its header or load commands")
+    );
+    let error = crate::symbols::inspect(&mut document, &image).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("overlaps its header or load commands")
+    );
 }
 
 #[test]
@@ -1385,7 +1643,7 @@ fn fat_container_fields_cannot_exceed_the_shared_field_budget() {
     put64(&mut thin, 64, length as u64, false);
     put64(&mut thin, 80, length as u64, false);
     let image = analyze(thin.clone()).unwrap();
-    assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS - 2);
+    assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS);
     let mut fat = vec![0; 0x1000 + length];
     for (at, value) in [
         (0, 0xcafe_babe),

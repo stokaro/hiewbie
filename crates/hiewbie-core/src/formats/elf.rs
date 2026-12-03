@@ -47,37 +47,20 @@ pub(super) fn parse<S: ByteSource>(
     result.entry = (layout.entry != 0).then_some(VirtualAddress::new(layout.entry));
     let is_64 = layout.bitness == 64;
     let word_width = u64::from(layout.bitness / 8);
-    if machine == Machine::Arm {
-        reader.field(
-            &mut result,
-            "ELF.Flags",
-            u64::from(layout.flags),
-            if is_64 { 48 } else { 36 },
-            4,
-        )?;
-        if layout.flags & EF_ARM_BE8 != 0 {
-            if !is_64 && matches!(layout.file_type, 2 | 3) {
-                result.arm_be8 = true;
-            } else {
-                reader.note(
-                    &mut result,
-                    "ARM BE8 requires a linked ELF32 image. Using the stored ELF byte order.",
-                )?;
-            }
+    let size_at = if is_64 { 52 } else { 40 };
+    if machine == Machine::Arm && layout.flags & EF_ARM_BE8 != 0 {
+        if !is_64 && matches!(layout.file_type, 2 | 3) {
+            result.arm_be8 = true;
+        } else {
+            reader.note(
+                &mut result,
+                "ARM BE8 requires a linked ELF32 image. Using the stored ELF byte order.",
+            )?;
         }
     }
     for (name, value, offset, width) in [
-        ("Class", if is_64 { 2 } else { 1 }, 4, 1),
-        (
-            "Data",
-            if layout.endian == Endian::Little {
-                1
-            } else {
-                2
-            },
-            5,
-            1,
-        ),
+        ("Class", u64::from(layout.identification[4]), 4, 1),
+        ("Data", u64::from(layout.identification[5]), 5, 1),
         ("Type", u64::from(layout.file_type), 16, 2),
         ("Machine", u64::from(layout.raw_machine), 18, 2),
         ("Entry", layout.entry, 24, word_width),
@@ -96,11 +79,14 @@ pub(super) fn parse<S: ByteSource>(
     ] {
         reader.field(&mut result, format!("ELF.{name}"), value, offset, width)?;
     }
-    for (name, field) in [
+    for ((name, field), stored) in [
         ("ProgramHeaderCount", layout.programs.count_field),
         ("SectionHeaderCount", layout.sections.count_field),
         ("SectionNameIndex", layout.section_names),
-    ] {
+    ]
+    .into_iter()
+    .zip(layout.stored_table_numbers)
+    {
         reader.field(
             &mut result,
             format!("ELF.{name}"),
@@ -108,6 +94,53 @@ pub(super) fn parse<S: ByteSource>(
             field.offset,
             field.width,
         )?;
+        if field.offset != stored.offset {
+            reader.field(
+                &mut result,
+                format!("ELF.{name}Encoded"),
+                stored.value,
+                stored.offset,
+                stored.width,
+            )?;
+        }
+    }
+
+    // Treat identification as a byte string regardless of the image's byte order.
+    let mut padding = [0; 8];
+    padding[1..].copy_from_slice(&layout.identification[9..]);
+    for (name, value, offset, width) in [
+        (
+            "Magic",
+            u64::from(u32_at(&layout.identification, 0, Endian::Big)),
+            0,
+            4,
+        ),
+        (
+            "IdentificationVersion",
+            u64::from(layout.identification[6]),
+            6,
+            1,
+        ),
+        ("OsAbi", u64::from(layout.identification[7]), 7, 1),
+        ("AbiVersion", u64::from(layout.identification[8]), 8, 1),
+        ("IdentificationPadding", u64::from_be_bytes(padding), 9, 7),
+        ("HeaderVersion", u64::from(layout.header_version), 20, 4),
+        ("Flags", u64::from(layout.flags), size_at - 4, 4),
+        ("HeaderSize", layout.header_size, size_at, 2),
+        (
+            "ProgramHeaderEntrySize",
+            layout.programs.stride as u64,
+            size_at + 2,
+            2,
+        ),
+        (
+            "SectionHeaderEntrySize",
+            layout.sections.stride as u64,
+            size_at + 6,
+            2,
+        ),
+    ] {
+        reader.field(&mut result, format!("ELF.{name}"), value, offset, width)?;
     }
 
     let table = &layout.programs;

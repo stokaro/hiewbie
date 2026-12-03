@@ -77,8 +77,8 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.native) }}
     runs-on: ${{ matrix.runner }}
-    # The Intel macOS build can leave less than five minutes for the PTY suite.
-    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 20 || 15 }}
+    # A cold Intel macOS run reached the 20-minute limit during PTY cleanup.
+    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 30 || 15 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}

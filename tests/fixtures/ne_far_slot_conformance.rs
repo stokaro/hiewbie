@@ -1,4 +1,4 @@
-//! Follow CS-relative far slots in a synthetic NE image without applying fixups.
+//! Follow CS-relative branch slots in synthetic NE images without applying fixups.
 
 use hiewbie_core::formats::{FileRange, NeAddress, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode};
@@ -148,6 +148,122 @@ pub fn check() -> usize {
     assert_eq!(editor.document().source().as_slice(), &image);
     assert!(!editor.document().is_dirty());
     cases
+}
+
+pub fn check_near() -> usize {
+    let image = image::with_indirect_near_slots();
+    let mut editor = code_editor(image.clone());
+    let viewport = BookmarkViewport {
+        top: offset(CODE),
+        column: 0,
+    };
+    for (start, length, slot, width, target, relocated) in [
+        (ENTRY, 5, 0x16, 2, 0x0c, false),
+        (CODE + 0x10, 6, 0x1a, 4, 0x0e, true),
+    ] {
+        editor.dispatch(Command::Goto(offset(start))).unwrap();
+        editor.set_navigation_viewport(viewport);
+        let rows = editor.code_viewport(viewport.top, 16).unwrap();
+        let row = rows.iter().find(|row| row.offset == offset(start)).unwrap();
+        let slot_address = address(1, slot);
+        let destination = address(1, target);
+        assert_eq!(
+            row.operand,
+            Some(AddressOperand::Indirect {
+                slot: slot_address,
+                width
+            })
+        );
+        assert_eq!(row.indirect_target, Some(destination));
+        let label = row.branch_number.unwrap();
+        let slot_file = offset(CODE + usize::from(slot));
+        let target_file = offset(CODE + usize::from(target));
+        assert_eq!(
+            editor.dispatch(Command::OpenBranchSlot(label)).unwrap(),
+            Effect::PositionViewport(slot_file)
+        );
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::RestoreNavigation(viewport)
+        );
+        editor.code_viewport(viewport.top, 16).unwrap();
+        editor.dispatch(Command::FollowBranch(label)).unwrap();
+        assert_eq!(editor.cursor(), target_file);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::RestoreNavigation(viewport)
+        );
+        assert_eq!(editor.cursor(), offset(start));
+
+        editor.dispatch(Command::Goto(target_file)).unwrap();
+        assert_eq!(scan(&mut editor), ReferenceListProgress::Complete);
+        let hits = editor.reference_list().unwrap().hits();
+        assert_eq!(hits.len(), 1 + usize::from(relocated));
+        assert_eq!(hits[0].kind, ReferenceKind::Branch);
+        assert_eq!(hits[0].source.offset, offset(start));
+        assert_eq!(hits[0].bytes(), &image[start..start + length]);
+        if relocated {
+            assert_eq!(hits[1].source.offset, slot_file);
+            assert_eq!(hits[1].bytes(), &image[CODE + 0x1a..CODE + 0x1e]);
+            assert_eq!(
+                hits[1].kind,
+                ReferenceKind::Relocation {
+                    record: FileRange {
+                        offset: offset(CODE + 0x22),
+                        len: 8,
+                    }
+                }
+            );
+        }
+        editor.dispatch(Command::Goto(slot_file)).unwrap();
+        assert_eq!(scan(&mut editor), ReferenceListProgress::Complete);
+        let hits = editor.reference_list().unwrap().hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].kind, ReferenceKind::AbsoluteMemory);
+        assert_eq!(hits[0].source.offset, offset(start));
+    }
+
+    let start = offset(CODE + 0x10);
+    editor.dispatch(Command::Goto(start)).unwrap();
+    for (at, replacement, slot_available) in [
+        (CODE + 0x23, &[4][..], true),          // Additive fixup.
+        (CODE + 0x26, &[2], true),              // A relocation to a different segment.
+        (CODE + 0x22, &[5], true),              // Only the low word of the slot is written.
+        (CODE + 0x1a, &[0x0e, 0, 1, 0], false), // Bad link in the fixup chain.
+    ] {
+        editor
+            .document_mut()
+            .overwrite(offset(at), replacement)
+            .unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert!(row.branch_target().is_none());
+        assert_eq!(row.operand.is_some(), slot_available);
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor(), start);
+        assert!(editor.document_mut().undo().unwrap());
+        assert_eq!(
+            editor.code_rows(1).unwrap()[0].indirect_target,
+            Some(address(1, 0x0e))
+        );
+    }
+
+    editor.dispatch(Command::Goto(offset(ENTRY))).unwrap();
+    editor
+        .document_mut()
+        .overwrite(offset(CODE + 0x16), &[0x0a, 0])
+        .unwrap();
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].indirect_target,
+        Some(address(1, 0x0a))
+    );
+    assert!(editor.document_mut().undo().unwrap());
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].indirect_target,
+        Some(address(1, 0x0c))
+    );
+    assert!(!editor.document().is_dirty());
+    7
 }
 
 fn code_editor(bytes: Vec<u8>) -> Editor<MemorySource> {

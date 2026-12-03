@@ -1,0 +1,507 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, explicit encoding, input, visible bytes, instruction text.
+# Hand-encoded Group 2 operands and prefixes in 24-byte NOP-padded slots, at most 12 slots per file.
+16	group2	0000	C0/0/register	C0C711EB02	C0C711	rol          bh,011
+32	group2	0000	C0/0/register	C0C711EB02	C0C711	rol          bh,011
+64	group2	0000	C0/0/register	C0C711EB02	C0C711	rol          bh,011
+16	group2	0018	C0/0/memory	C043EB11EB02	C043EB11	rol          b,[bp][di][-015],011
+32	group2	0018	C0/0/memory	C043EB11EB02	C043EB11	rol          b,[ebx][-015],011
+64	group2	0018	C0/0/memory	C043EB11EB02	C043EB11	rol          b,[rbx][-015],011
+16	group2	0030	C0/1/register	C0CF11EB02	C0CF11	ror          bh,011
+32	group2	0030	C0/1/register	C0CF11EB02	C0CF11	ror          bh,011
+64	group2	0030	C0/1/register	C0CF11EB02	C0CF11	ror          bh,011
+16	group2	0048	C0/1/memory	C04BEB11EB02	C04BEB11	ror          b,[bp][di][-015],011
+32	group2	0048	C0/1/memory	C04BEB11EB02	C04BEB11	ror          b,[ebx][-015],011
+64	group2	0048	C0/1/memory	C04BEB11EB02	C04BEB11	ror          b,[rbx][-015],011
+16	group2	0060	C0/2/register	C0D711EB02	C0D711	rcl          bh,011
+32	group2	0060	C0/2/register	C0D711EB02	C0D711	rcl          bh,011
+64	group2	0060	C0/2/register	C0D711EB02	C0D711	rcl          bh,011
+16	group2	0078	C0/2/memory	C053EB11EB02	C053EB11	rcl          b,[bp][di][-015],011
+32	group2	0078	C0/2/memory	C053EB11EB02	C053EB11	rcl          b,[ebx][-015],011
+64	group2	0078	C0/2/memory	C053EB11EB02	C053EB11	rcl          b,[rbx][-015],011
+16	group2	0090	C0/3/register	C0DF11EB02	C0DF11	rcr          bh,011
+32	group2	0090	C0/3/register	C0DF11EB02	C0DF11	rcr          bh,011
+64	group2	0090	C0/3/register	C0DF11EB02	C0DF11	rcr          bh,011
+16	group2	00A8	C0/3/memory	C05BEB11EB02	C05BEB11	rcr          b,[bp][di][-015],011
+32	group2	00A8	C0/3/memory	C05BEB11EB02	C05BEB11	rcr          b,[ebx][-015],011
+64	group2	00A8	C0/3/memory	C05BEB11EB02	C05BEB11	rcr          b,[rbx][-015],011
+16	group2	00C0	C0/4/register	C0E711EB02	C0E711	shl          bh,011
+32	group2	00C0	C0/4/register	C0E711EB02	C0E711	shl          bh,011
+64	group2	00C0	C0/4/register	C0E711EB02	C0E711	shl          bh,011
+16	group2	00D8	C0/4/memory	C063EB11EB02	C063EB11	shl          b,[bp][di][-015],011
+32	group2	00D8	C0/4/memory	C063EB11EB02	C063EB11	shl          b,[ebx][-015],011
+64	group2	00D8	C0/4/memory	C063EB11EB02	C063EB11	shl          b,[rbx][-015],011
+16	group2	00F0	C0/5/register	C0EF11EB02	C0EF11	shr          bh,011
+32	group2	00F0	C0/5/register	C0EF11EB02	C0EF11	shr          bh,011
+64	group2	00F0	C0/5/register	C0EF11EB02	C0EF11	shr          bh,011
+16	group2	0108	C0/5/memory	C06BEB11EB02	C06BEB11	shr          b,[bp][di][-015],011
+32	group2	0108	C0/5/memory	C06BEB11EB02	C06BEB11	shr          b,[ebx][-015],011
+64	group2	0108	C0/5/memory	C06BEB11EB02	C06BEB11	shr          b,[rbx][-015],011
+16	group2	0000	C0/6/register	C0F711EB02	C0F711	sal          bh,011
+32	group2	0000	C0/6/register	C0F711EB02	C0F711	sal          bh,011
+64	group2	0000	C0/6/register	C0F711EB02	C0F711	sal          bh,011
+16	group2	0018	C0/6/memory	C073EB11EB02	C073EB11	sal          b,[bp][di][-015],011
+32	group2	0018	C0/6/memory	C073EB11EB02	C073EB11	sal          b,[ebx][-015],011
+64	group2	0018	C0/6/memory	C073EB11EB02	C073EB11	sal          b,[rbx][-015],011
+16	group2	0030	C0/7/register	C0FF11EB02	C0FF11	sar          bh,011
+32	group2	0030	C0/7/register	C0FF11EB02	C0FF11	sar          bh,011
+64	group2	0030	C0/7/register	C0FF11EB02	C0FF11	sar          bh,011
+16	group2	0048	C0/7/memory	C07BEB11EB02	C07BEB11	sar          b,[bp][di][-015],011
+32	group2	0048	C0/7/memory	C07BEB11EB02	C07BEB11	sar          b,[ebx][-015],011
+64	group2	0048	C0/7/memory	C07BEB11EB02	C07BEB11	sar          b,[rbx][-015],011
+16	group2	0060	C1/0/register	C1C711EB02	C1C711	rol          di,011
+32	group2	0060	C1/0/register	C1C711EB02	C1C711	rol          edi,011
+64	group2	0060	C1/0/register	C1C711EB02	C1C711	rol          edi,011
+16	group2	0078	C1/0/memory	C143EB11EB02	C143EB11	rol          w,[bp][di][-015],011
+32	group2	0078	C1/0/memory	C143EB11EB02	C143EB11	rol          d,[ebx][-015],011
+64	group2	0078	C1/0/memory	C143EB11EB02	C143EB11	rol          d,[rbx][-015],011
+16	group2	0090	C1/1/register	C1CF11EB02	C1CF11	ror          di,011
+32	group2	0090	C1/1/register	C1CF11EB02	C1CF11	ror          edi,011
+64	group2	0090	C1/1/register	C1CF11EB02	C1CF11	ror          edi,011
+16	group2	00A8	C1/1/memory	C14BEB11EB02	C14BEB11	ror          w,[bp][di][-015],011
+32	group2	00A8	C1/1/memory	C14BEB11EB02	C14BEB11	ror          d,[ebx][-015],011
+64	group2	00A8	C1/1/memory	C14BEB11EB02	C14BEB11	ror          d,[rbx][-015],011
+16	group2	00C0	C1/2/register	C1D711EB02	C1D711	rcl          di,011
+32	group2	00C0	C1/2/register	C1D711EB02	C1D711	rcl          edi,011
+64	group2	00C0	C1/2/register	C1D711EB02	C1D711	rcl          edi,011
+16	group2	00D8	C1/2/memory	C153EB11EB02	C153EB11	rcl          w,[bp][di][-015],011
+32	group2	00D8	C1/2/memory	C153EB11EB02	C153EB11	rcl          d,[ebx][-015],011
+64	group2	00D8	C1/2/memory	C153EB11EB02	C153EB11	rcl          d,[rbx][-015],011
+16	group2	00F0	C1/3/register	C1DF11EB02	C1DF11	rcr          di,011
+32	group2	00F0	C1/3/register	C1DF11EB02	C1DF11	rcr          edi,011
+64	group2	00F0	C1/3/register	C1DF11EB02	C1DF11	rcr          edi,011
+16	group2	0108	C1/3/memory	C15BEB11EB02	C15BEB11	rcr          w,[bp][di][-015],011
+32	group2	0108	C1/3/memory	C15BEB11EB02	C15BEB11	rcr          d,[ebx][-015],011
+64	group2	0108	C1/3/memory	C15BEB11EB02	C15BEB11	rcr          d,[rbx][-015],011
+16	group2	0000	C1/4/register	C1E711EB02	C1E711	shl          di,011
+32	group2	0000	C1/4/register	C1E711EB02	C1E711	shl          edi,011
+64	group2	0000	C1/4/register	C1E711EB02	C1E711	shl          edi,011
+16	group2	0018	C1/4/memory	C163EB11EB02	C163EB11	shl          w,[bp][di][-015],011
+32	group2	0018	C1/4/memory	C163EB11EB02	C163EB11	shl          d,[ebx][-015],011
+64	group2	0018	C1/4/memory	C163EB11EB02	C163EB11	shl          d,[rbx][-015],011
+16	group2	0030	C1/5/register	C1EF11EB02	C1EF11	shr          di,011
+32	group2	0030	C1/5/register	C1EF11EB02	C1EF11	shr          edi,011
+64	group2	0030	C1/5/register	C1EF11EB02	C1EF11	shr          edi,011
+16	group2	0048	C1/5/memory	C16BEB11EB02	C16BEB11	shr          w,[bp][di][-015],011
+32	group2	0048	C1/5/memory	C16BEB11EB02	C16BEB11	shr          d,[ebx][-015],011
+64	group2	0048	C1/5/memory	C16BEB11EB02	C16BEB11	shr          d,[rbx][-015],011
+16	group2	0060	C1/6/register	C1F711EB02	C1F711	sal          di,011
+32	group2	0060	C1/6/register	C1F711EB02	C1F711	sal          edi,011
+64	group2	0060	C1/6/register	C1F711EB02	C1F711	sal          edi,011
+16	group2	0078	C1/6/memory	C173EB11EB02	C173EB11	sal          w,[bp][di][-015],011
+32	group2	0078	C1/6/memory	C173EB11EB02	C173EB11	sal          d,[ebx][-015],011
+64	group2	0078	C1/6/memory	C173EB11EB02	C173EB11	sal          d,[rbx][-015],011
+16	group2	0090	C1/7/register	C1FF11EB02	C1FF11	sar          di,011
+32	group2	0090	C1/7/register	C1FF11EB02	C1FF11	sar          edi,011
+64	group2	0090	C1/7/register	C1FF11EB02	C1FF11	sar          edi,011
+16	group2	00A8	C1/7/memory	C17BEB11EB02	C17BEB11	sar          w,[bp][di][-015],011
+32	group2	00A8	C1/7/memory	C17BEB11EB02	C17BEB11	sar          d,[ebx][-015],011
+64	group2	00A8	C1/7/memory	C17BEB11EB02	C17BEB11	sar          d,[rbx][-015],011
+16	group2	00C0	D0/0/register	D0C7EB02	D0C7	rol          bh,1
+32	group2	00C0	D0/0/register	D0C7EB02	D0C7	rol          bh,1
+64	group2	00C0	D0/0/register	D0C7EB02	D0C7	rol          bh,1
+16	group2	00D8	D0/0/memory	D043EBEB02	D043EB	rol          b,[bp][di][-015],1
+32	group2	00D8	D0/0/memory	D043EBEB02	D043EB	rol          b,[ebx][-015],1
+64	group2	00D8	D0/0/memory	D043EBEB02	D043EB	rol          b,[rbx][-015],1
+16	group2	00F0	D0/1/register	D0CFEB02	D0CF	ror          bh,1
+32	group2	00F0	D0/1/register	D0CFEB02	D0CF	ror          bh,1
+64	group2	00F0	D0/1/register	D0CFEB02	D0CF	ror          bh,1
+16	group2	0108	D0/1/memory	D04BEBEB02	D04BEB	ror          b,[bp][di][-015],1
+32	group2	0108	D0/1/memory	D04BEBEB02	D04BEB	ror          b,[ebx][-015],1
+64	group2	0108	D0/1/memory	D04BEBEB02	D04BEB	ror          b,[rbx][-015],1
+16	group2	0000	D0/2/register	D0D7EB02	D0D7	rcl          bh,1
+32	group2	0000	D0/2/register	D0D7EB02	D0D7	rcl          bh,1
+64	group2	0000	D0/2/register	D0D7EB02	D0D7	rcl          bh,1
+16	group2	0018	D0/2/memory	D053EBEB02	D053EB	rcl          b,[bp][di][-015],1
+32	group2	0018	D0/2/memory	D053EBEB02	D053EB	rcl          b,[ebx][-015],1
+64	group2	0018	D0/2/memory	D053EBEB02	D053EB	rcl          b,[rbx][-015],1
+16	group2	0030	D0/3/register	D0DFEB02	D0DF	rcr          bh,1
+32	group2	0030	D0/3/register	D0DFEB02	D0DF	rcr          bh,1
+64	group2	0030	D0/3/register	D0DFEB02	D0DF	rcr          bh,1
+16	group2	0048	D0/3/memory	D05BEBEB02	D05BEB	rcr          b,[bp][di][-015],1
+32	group2	0048	D0/3/memory	D05BEBEB02	D05BEB	rcr          b,[ebx][-015],1
+64	group2	0048	D0/3/memory	D05BEBEB02	D05BEB	rcr          b,[rbx][-015],1
+16	group2	0060	D0/4/register	D0E7EB02	D0E7	shl          bh,1
+32	group2	0060	D0/4/register	D0E7EB02	D0E7	shl          bh,1
+64	group2	0060	D0/4/register	D0E7EB02	D0E7	shl          bh,1
+16	group2	0078	D0/4/memory	D063EBEB02	D063EB	shl          b,[bp][di][-015],1
+32	group2	0078	D0/4/memory	D063EBEB02	D063EB	shl          b,[ebx][-015],1
+64	group2	0078	D0/4/memory	D063EBEB02	D063EB	shl          b,[rbx][-015],1
+16	group2	0090	D0/5/register	D0EFEB02	D0EF	shr          bh,1
+32	group2	0090	D0/5/register	D0EFEB02	D0EF	shr          bh,1
+64	group2	0090	D0/5/register	D0EFEB02	D0EF	shr          bh,1
+16	group2	00A8	D0/5/memory	D06BEBEB02	D06BEB	shr          b,[bp][di][-015],1
+32	group2	00A8	D0/5/memory	D06BEBEB02	D06BEB	shr          b,[ebx][-015],1
+64	group2	00A8	D0/5/memory	D06BEBEB02	D06BEB	shr          b,[rbx][-015],1
+16	group2	00C0	D0/6/register	D0F7EB02	D0F7	sal          bh,1
+32	group2	00C0	D0/6/register	D0F7EB02	D0F7	sal          bh,1
+64	group2	00C0	D0/6/register	D0F7EB02	D0F7	sal          bh,1
+16	group2	00D8	D0/6/memory	D073EBEB02	D073EB	sal          b,[bp][di][-015],1
+32	group2	00D8	D0/6/memory	D073EBEB02	D073EB	sal          b,[ebx][-015],1
+64	group2	00D8	D0/6/memory	D073EBEB02	D073EB	sal          b,[rbx][-015],1
+16	group2	00F0	D0/7/register	D0FFEB02	D0FF	sar          bh,1
+32	group2	00F0	D0/7/register	D0FFEB02	D0FF	sar          bh,1
+64	group2	00F0	D0/7/register	D0FFEB02	D0FF	sar          bh,1
+16	group2	0108	D0/7/memory	D07BEBEB02	D07BEB	sar          b,[bp][di][-015],1
+32	group2	0108	D0/7/memory	D07BEBEB02	D07BEB	sar          b,[ebx][-015],1
+64	group2	0108	D0/7/memory	D07BEBEB02	D07BEB	sar          b,[rbx][-015],1
+16	group2	0000	D1/0/register	D1C7EB02	D1C7	rol          di,1
+32	group2	0000	D1/0/register	D1C7EB02	D1C7	rol          edi,1
+64	group2	0000	D1/0/register	D1C7EB02	D1C7	rol          edi,1
+16	group2	0018	D1/0/memory	D143EBEB02	D143EB	rol          w,[bp][di][-015],1
+32	group2	0018	D1/0/memory	D143EBEB02	D143EB	rol          d,[ebx][-015],1
+64	group2	0018	D1/0/memory	D143EBEB02	D143EB	rol          d,[rbx][-015],1
+16	group2	0030	D1/1/register	D1CFEB02	D1CF	ror          di,1
+32	group2	0030	D1/1/register	D1CFEB02	D1CF	ror          edi,1
+64	group2	0030	D1/1/register	D1CFEB02	D1CF	ror          edi,1
+16	group2	0048	D1/1/memory	D14BEBEB02	D14BEB	ror          w,[bp][di][-015],1
+32	group2	0048	D1/1/memory	D14BEBEB02	D14BEB	ror          d,[ebx][-015],1
+64	group2	0048	D1/1/memory	D14BEBEB02	D14BEB	ror          d,[rbx][-015],1
+16	group2	0060	D1/2/register	D1D7EB02	D1D7	rcl          di,1
+32	group2	0060	D1/2/register	D1D7EB02	D1D7	rcl          edi,1
+64	group2	0060	D1/2/register	D1D7EB02	D1D7	rcl          edi,1
+16	group2	0078	D1/2/memory	D153EBEB02	D153EB	rcl          w,[bp][di][-015],1
+32	group2	0078	D1/2/memory	D153EBEB02	D153EB	rcl          d,[ebx][-015],1
+64	group2	0078	D1/2/memory	D153EBEB02	D153EB	rcl          d,[rbx][-015],1
+16	group2	0090	D1/3/register	D1DFEB02	D1DF	rcr          di,1
+32	group2	0090	D1/3/register	D1DFEB02	D1DF	rcr          edi,1
+64	group2	0090	D1/3/register	D1DFEB02	D1DF	rcr          edi,1
+16	group2	00A8	D1/3/memory	D15BEBEB02	D15BEB	rcr          w,[bp][di][-015],1
+32	group2	00A8	D1/3/memory	D15BEBEB02	D15BEB	rcr          d,[ebx][-015],1
+64	group2	00A8	D1/3/memory	D15BEBEB02	D15BEB	rcr          d,[rbx][-015],1
+16	group2	00C0	D1/4/register	D1E7EB02	D1E7	shl          di,1
+32	group2	00C0	D1/4/register	D1E7EB02	D1E7	shl          edi,1
+64	group2	00C0	D1/4/register	D1E7EB02	D1E7	shl          edi,1
+16	group2	00D8	D1/4/memory	D163EBEB02	D163EB	shl          w,[bp][di][-015],1
+32	group2	00D8	D1/4/memory	D163EBEB02	D163EB	shl          d,[ebx][-015],1
+64	group2	00D8	D1/4/memory	D163EBEB02	D163EB	shl          d,[rbx][-015],1
+16	group2	00F0	D1/5/register	D1EFEB02	D1EF	shr          di,1
+32	group2	00F0	D1/5/register	D1EFEB02	D1EF	shr          edi,1
+64	group2	00F0	D1/5/register	D1EFEB02	D1EF	shr          edi,1
+16	group2	0108	D1/5/memory	D16BEBEB02	D16BEB	shr          w,[bp][di][-015],1
+32	group2	0108	D1/5/memory	D16BEBEB02	D16BEB	shr          d,[ebx][-015],1
+64	group2	0108	D1/5/memory	D16BEBEB02	D16BEB	shr          d,[rbx][-015],1
+16	group2	0000	D1/6/register	D1F7EB02	D1F7	sal          di,1
+32	group2	0000	D1/6/register	D1F7EB02	D1F7	sal          edi,1
+64	group2	0000	D1/6/register	D1F7EB02	D1F7	sal          edi,1
+16	group2	0018	D1/6/memory	D173EBEB02	D173EB	sal          w,[bp][di][-015],1
+32	group2	0018	D1/6/memory	D173EBEB02	D173EB	sal          d,[ebx][-015],1
+64	group2	0018	D1/6/memory	D173EBEB02	D173EB	sal          d,[rbx][-015],1
+16	group2	0030	D1/7/register	D1FFEB02	D1FF	sar          di,1
+32	group2	0030	D1/7/register	D1FFEB02	D1FF	sar          edi,1
+64	group2	0030	D1/7/register	D1FFEB02	D1FF	sar          edi,1
+16	group2	0048	D1/7/memory	D17BEBEB02	D17BEB	sar          w,[bp][di][-015],1
+32	group2	0048	D1/7/memory	D17BEBEB02	D17BEB	sar          d,[ebx][-015],1
+64	group2	0048	D1/7/memory	D17BEBEB02	D17BEB	sar          d,[rbx][-015],1
+16	group2	0060	D2/0/register	D2C7EB02	D2C7	rol          bh,cl
+32	group2	0060	D2/0/register	D2C7EB02	D2C7	rol          bh,cl
+64	group2	0060	D2/0/register	D2C7EB02	D2C7	rol          bh,cl
+16	group2	0078	D2/0/memory	D243EBEB02	D243EB	rol          b,[bp][di][-015],cl
+32	group2	0078	D2/0/memory	D243EBEB02	D243EB	rol          b,[ebx][-015],cl
+64	group2	0078	D2/0/memory	D243EBEB02	D243EB	rol          b,[rbx][-015],cl
+16	group2	0090	D2/1/register	D2CFEB02	D2CF	ror          bh,cl
+32	group2	0090	D2/1/register	D2CFEB02	D2CF	ror          bh,cl
+64	group2	0090	D2/1/register	D2CFEB02	D2CF	ror          bh,cl
+16	group2	00A8	D2/1/memory	D24BEBEB02	D24BEB	ror          b,[bp][di][-015],cl
+32	group2	00A8	D2/1/memory	D24BEBEB02	D24BEB	ror          b,[ebx][-015],cl
+64	group2	00A8	D2/1/memory	D24BEBEB02	D24BEB	ror          b,[rbx][-015],cl
+16	group2	00C0	D2/2/register	D2D7EB02	D2D7	rcl          bh,cl
+32	group2	00C0	D2/2/register	D2D7EB02	D2D7	rcl          bh,cl
+64	group2	00C0	D2/2/register	D2D7EB02	D2D7	rcl          bh,cl
+16	group2	00D8	D2/2/memory	D253EBEB02	D253EB	rcl          b,[bp][di][-015],cl
+32	group2	00D8	D2/2/memory	D253EBEB02	D253EB	rcl          b,[ebx][-015],cl
+64	group2	00D8	D2/2/memory	D253EBEB02	D253EB	rcl          b,[rbx][-015],cl
+16	group2	00F0	D2/3/register	D2DFEB02	D2DF	rcr          bh,cl
+32	group2	00F0	D2/3/register	D2DFEB02	D2DF	rcr          bh,cl
+64	group2	00F0	D2/3/register	D2DFEB02	D2DF	rcr          bh,cl
+16	group2	0108	D2/3/memory	D25BEBEB02	D25BEB	rcr          b,[bp][di][-015],cl
+32	group2	0108	D2/3/memory	D25BEBEB02	D25BEB	rcr          b,[ebx][-015],cl
+64	group2	0108	D2/3/memory	D25BEBEB02	D25BEB	rcr          b,[rbx][-015],cl
+16	group2	0000	D2/4/register	D2E7EB02	D2E7	shl          bh,cl
+32	group2	0000	D2/4/register	D2E7EB02	D2E7	shl          bh,cl
+64	group2	0000	D2/4/register	D2E7EB02	D2E7	shl          bh,cl
+16	group2	0018	D2/4/memory	D263EBEB02	D263EB	shl          b,[bp][di][-015],cl
+32	group2	0018	D2/4/memory	D263EBEB02	D263EB	shl          b,[ebx][-015],cl
+64	group2	0018	D2/4/memory	D263EBEB02	D263EB	shl          b,[rbx][-015],cl
+16	group2	0030	D2/5/register	D2EFEB02	D2EF	shr          bh,cl
+32	group2	0030	D2/5/register	D2EFEB02	D2EF	shr          bh,cl
+64	group2	0030	D2/5/register	D2EFEB02	D2EF	shr          bh,cl
+16	group2	0048	D2/5/memory	D26BEBEB02	D26BEB	shr          b,[bp][di][-015],cl
+32	group2	0048	D2/5/memory	D26BEBEB02	D26BEB	shr          b,[ebx][-015],cl
+64	group2	0048	D2/5/memory	D26BEBEB02	D26BEB	shr          b,[rbx][-015],cl
+16	group2	0060	D2/6/register	D2F7EB02	D2F7	sal          bh,cl
+32	group2	0060	D2/6/register	D2F7EB02	D2F7	sal          bh,cl
+64	group2	0060	D2/6/register	D2F7EB02	D2F7	sal          bh,cl
+16	group2	0078	D2/6/memory	D273EBEB02	D273EB	sal          b,[bp][di][-015],cl
+32	group2	0078	D2/6/memory	D273EBEB02	D273EB	sal          b,[ebx][-015],cl
+64	group2	0078	D2/6/memory	D273EBEB02	D273EB	sal          b,[rbx][-015],cl
+16	group2	0090	D2/7/register	D2FFEB02	D2FF	sar          bh,cl
+32	group2	0090	D2/7/register	D2FFEB02	D2FF	sar          bh,cl
+64	group2	0090	D2/7/register	D2FFEB02	D2FF	sar          bh,cl
+16	group2	00A8	D2/7/memory	D27BEBEB02	D27BEB	sar          b,[bp][di][-015],cl
+32	group2	00A8	D2/7/memory	D27BEBEB02	D27BEB	sar          b,[ebx][-015],cl
+64	group2	00A8	D2/7/memory	D27BEBEB02	D27BEB	sar          b,[rbx][-015],cl
+16	group2	00C0	D3/0/register	D3C7EB02	D3C7	rol          di,cl
+32	group2	00C0	D3/0/register	D3C7EB02	D3C7	rol          edi,cl
+64	group2	00C0	D3/0/register	D3C7EB02	D3C7	rol          edi,cl
+16	group2	00D8	D3/0/memory	D343EBEB02	D343EB	rol          w,[bp][di][-015],cl
+32	group2	00D8	D3/0/memory	D343EBEB02	D343EB	rol          d,[ebx][-015],cl
+64	group2	00D8	D3/0/memory	D343EBEB02	D343EB	rol          d,[rbx][-015],cl
+16	group2	00F0	D3/1/register	D3CFEB02	D3CF	ror          di,cl
+32	group2	00F0	D3/1/register	D3CFEB02	D3CF	ror          edi,cl
+64	group2	00F0	D3/1/register	D3CFEB02	D3CF	ror          edi,cl
+16	group2	0108	D3/1/memory	D34BEBEB02	D34BEB	ror          w,[bp][di][-015],cl
+32	group2	0108	D3/1/memory	D34BEBEB02	D34BEB	ror          d,[ebx][-015],cl
+64	group2	0108	D3/1/memory	D34BEBEB02	D34BEB	ror          d,[rbx][-015],cl
+16	group2	0000	D3/2/register	D3D7EB02	D3D7	rcl          di,cl
+32	group2	0000	D3/2/register	D3D7EB02	D3D7	rcl          edi,cl
+64	group2	0000	D3/2/register	D3D7EB02	D3D7	rcl          edi,cl
+16	group2	0018	D3/2/memory	D353EBEB02	D353EB	rcl          w,[bp][di][-015],cl
+32	group2	0018	D3/2/memory	D353EBEB02	D353EB	rcl          d,[ebx][-015],cl
+64	group2	0018	D3/2/memory	D353EBEB02	D353EB	rcl          d,[rbx][-015],cl
+16	group2	0030	D3/3/register	D3DFEB02	D3DF	rcr          di,cl
+32	group2	0030	D3/3/register	D3DFEB02	D3DF	rcr          edi,cl
+64	group2	0030	D3/3/register	D3DFEB02	D3DF	rcr          edi,cl
+16	group2	0048	D3/3/memory	D35BEBEB02	D35BEB	rcr          w,[bp][di][-015],cl
+32	group2	0048	D3/3/memory	D35BEBEB02	D35BEB	rcr          d,[ebx][-015],cl
+64	group2	0048	D3/3/memory	D35BEBEB02	D35BEB	rcr          d,[rbx][-015],cl
+16	group2	0060	D3/4/register	D3E7EB02	D3E7	shl          di,cl
+32	group2	0060	D3/4/register	D3E7EB02	D3E7	shl          edi,cl
+64	group2	0060	D3/4/register	D3E7EB02	D3E7	shl          edi,cl
+16	group2	0078	D3/4/memory	D363EBEB02	D363EB	shl          w,[bp][di][-015],cl
+32	group2	0078	D3/4/memory	D363EBEB02	D363EB	shl          d,[ebx][-015],cl
+64	group2	0078	D3/4/memory	D363EBEB02	D363EB	shl          d,[rbx][-015],cl
+16	group2	0090	D3/5/register	D3EFEB02	D3EF	shr          di,cl
+32	group2	0090	D3/5/register	D3EFEB02	D3EF	shr          edi,cl
+64	group2	0090	D3/5/register	D3EFEB02	D3EF	shr          edi,cl
+16	group2	00A8	D3/5/memory	D36BEBEB02	D36BEB	shr          w,[bp][di][-015],cl
+32	group2	00A8	D3/5/memory	D36BEBEB02	D36BEB	shr          d,[ebx][-015],cl
+64	group2	00A8	D3/5/memory	D36BEBEB02	D36BEB	shr          d,[rbx][-015],cl
+16	group2	00C0	D3/6/register	D3F7EB02	D3F7	sal          di,cl
+32	group2	00C0	D3/6/register	D3F7EB02	D3F7	sal          edi,cl
+64	group2	00C0	D3/6/register	D3F7EB02	D3F7	sal          edi,cl
+16	group2	00D8	D3/6/memory	D373EBEB02	D373EB	sal          w,[bp][di][-015],cl
+32	group2	00D8	D3/6/memory	D373EBEB02	D373EB	sal          d,[ebx][-015],cl
+64	group2	00D8	D3/6/memory	D373EBEB02	D373EB	sal          d,[rbx][-015],cl
+16	group2	00F0	D3/7/register	D3FFEB02	D3FF	sar          di,cl
+32	group2	00F0	D3/7/register	D3FFEB02	D3FF	sar          edi,cl
+64	group2	00F0	D3/7/register	D3FFEB02	D3FF	sar          edi,cl
+16	group2	0108	D3/7/memory	D37BEBEB02	D37BEB	sar          w,[bp][di][-015],cl
+32	group2	0108	D3/7/memory	D37BEBEB02	D37BEB	sar          d,[ebx][-015],cl
+64	group2	0108	D3/7/memory	D37BEBEB02	D37BEB	sar          d,[rbx][-015],cl
+16	group2	0000	66 C1/4/register	66C1E320EB02	66C1E320	shl          ebx,020 ;' '
+32	group2	0000	66 C1/4/register	66C1E320EB02	66C1E320	shl          bx,020 ;' '
+64	group2	0000	66 C1/4/register	66C1E320EB02	66C1E320	shl          bx,020 ;' '
+16	group2	0018	66 C1/4/memory	66C163EB20EB02	66C163EB20	shl          d,[bp][di][-015],020 ;' '
+32	group2	0018	66 C1/4/memory	66C163EB20EB02	66C163EB20	shl          w,[ebx][-015],020 ;' '
+64	group2	0018	66 C1/4/memory	66C163EB20EB02	66C163EB20	shl          w,[rbx][-015],020 ;' '
+16	group2	0030	66 C1/6/register	66C1F320EB02	66C1F320	sal          ebx,020 ;' '
+32	group2	0030	66 C1/6/register	66C1F320EB02	66C1F320	sal          bx,020 ;' '
+64	group2	0030	66 C1/6/register	66C1F320EB02	66C1F320	sal          bx,020 ;' '
+16	group2	0048	66 C1/6/memory	66C173EB20EB02	66C173EB20	sal          d,[bp][di][-015],020 ;' '
+32	group2	0048	66 C1/6/memory	66C173EB20EB02	66C173EB20	sal          w,[ebx][-015],020 ;' '
+64	group2	0048	66 C1/6/memory	66C173EB20EB02	66C173EB20	sal          w,[rbx][-015],020 ;' '
+16	group2	0060	67 C1/4/register	67C1E321EB02	67C1E321	shl          bx,021 ;'!'
+32	group2	0060	67 C1/4/register	67C1E321EB02	67C1E321	shl          ebx,021 ;'!'
+64	group2	0060	67 C1/4/register	67C1E321EB02	67C1E321	shl          ebx,021 ;'!'
+16	group2	0078	67 C1/4/memory	67C163EB21EB02	67C163EB21	shl          w,[ebx][-015],021 ;'!'
+32	group2	0078	67 C1/4/memory	67C163EB21EB02	67C163EB21	shl          d,[bp][di][-015],021 ;'!'
+64	group2	0078	67 C1/4/memory	67C163EB21EB02	67C163EB21	shl          d,[ebx][-015],021 ;'!'
+16	group2	0090	67 C1/6/register	67C1F321EB02	67C1F321	sal          bx,021 ;'!'
+32	group2	0090	67 C1/6/register	67C1F321EB02	67C1F321	sal          ebx,021 ;'!'
+64	group2	0090	67 C1/6/register	67C1F321EB02	67C1F321	sal          ebx,021 ;'!'
+16	group2	00A8	67 C1/6/memory	67C173EB21EB02	67C173EB21	sal          w,[ebx][-015],021 ;'!'
+32	group2	00A8	67 C1/6/memory	67C173EB21EB02	67C173EB21	sal          d,[bp][di][-015],021 ;'!'
+64	group2	00A8	67 C1/6/memory	67C173EB21EB02	67C173EB21	sal          d,[ebx][-015],021 ;'!'
+16	group2	00C0	48 C1/4/register	48C1E322EB02	48	dec          ax
+32	group2	00C0	48 C1/4/register	48C1E322EB02	48	dec          eax
+64	group2	00C0	48 C1/4/register	48C1E322EB02	48C1E322	shl          rbx,022 ;'"'
+16	group2	00D8	48 C1/4/memory	48C163EB22EB02	48	dec          ax
+32	group2	00D8	48 C1/4/memory	48C163EB22EB02	48	dec          eax
+64	group2	00D8	48 C1/4/memory	48C163EB22EB02	48C163EB22	shl          q,[rbx][-015],022 ;'"'
+16	group2	00F0	48 C1/6/register	48C1F322EB02	48	dec          ax
+32	group2	00F0	48 C1/6/register	48C1F322EB02	48	dec          eax
+64	group2	00F0	48 C1/6/register	48C1F322EB02	48C1F322	sal          rbx,022 ;'"'
+16	group2	0108	48 C1/6/memory	48C173EB22EB02	48	dec          ax
+32	group2	0108	48 C1/6/memory	48C173EB22EB02	48	dec          eax
+64	group2	0108	48 C1/6/memory	48C173EB22EB02	48C173EB22	sal          q,[rbx][-015],022 ;'"'
+16	group2	0000	4B C1/4/register	4BC1E323EB02	4B	dec          bx
+32	group2	0000	4B C1/4/register	4BC1E323EB02	4B	dec          ebx
+64	group2	0000	4B C1/4/register	4BC1E323EB02	4BC1E323	shl          r11,023 ;'#'
+16	group2	0018	4B C1/4/memory	4BC163EB23EB02	4B	dec          bx
+32	group2	0018	4B C1/4/memory	4BC163EB23EB02	4B	dec          ebx
+64	group2	0018	4B C1/4/memory	4BC163EB23EB02	4BC163EB23	shl          q,[r11][-015],023 ;'#'
+16	group2	0030	4B C1/6/register	4BC1F323EB02	4B	dec          bx
+32	group2	0030	4B C1/6/register	4BC1F323EB02	4B	dec          ebx
+64	group2	0030	4B C1/6/register	4BC1F323EB02	4BC1F323	sal          r11,023 ;'#'
+16	group2	0048	4B C1/6/memory	4BC173EB23EB02	4B	dec          bx
+32	group2	0048	4B C1/6/memory	4BC173EB23EB02	4B	dec          ebx
+64	group2	0048	4B C1/6/memory	4BC173EB23EB02	4BC173EB23	sal          q,[r11][-015],023 ;'#'
+16	group2	0060	2E C1/4/register	2EC1E324EB02	2EC1E324	shl          bx,024 ;'$'
+32	group2	0060	2E C1/4/register	2EC1E324EB02	2EC1E324	shl          ebx,024 ;'$'
+64	group2	0060	2E C1/4/register	2EC1E324EB02	2EC1E324	shl          ebx,024 ;'$'
+16	group2	0078	2E C1/4/memory	2EC163EB24EB02	2EC163EB24	shl          w,cs:[bp][di][-015],024 ;'$'
+32	group2	0078	2E C1/4/memory	2EC163EB24EB02	2EC163EB24	shl          d,cs:[ebx][-015],024 ;'$'
+64	group2	0078	2E C1/4/memory	2EC163EB24EB02	2EC163EB24	shl          d,cs:[rbx][-015],024 ;'$'
+16	group2	0090	2E C1/6/register	2EC1F324EB02	2EC1F324	sal          bx,024 ;'$'
+32	group2	0090	2E C1/6/register	2EC1F324EB02	2EC1F324	sal          ebx,024 ;'$'
+64	group2	0090	2E C1/6/register	2EC1F324EB02	2EC1F324	sal          ebx,024 ;'$'
+16	group2	00A8	2E C1/6/memory	2EC173EB24EB02	2EC173EB24	sal          w,cs:[bp][di][-015],024 ;'$'
+32	group2	00A8	2E C1/6/memory	2EC173EB24EB02	2EC173EB24	sal          d,cs:[ebx][-015],024 ;'$'
+64	group2	00A8	2E C1/6/memory	2EC173EB24EB02	2EC173EB24	sal          d,cs:[rbx][-015],024 ;'$'
+16	group2	00C0	64 C1/4/register	64C1E325EB02	64C1E325	shl          bx,025 ;'%'
+32	group2	00C0	64 C1/4/register	64C1E325EB02	64C1E325	shl          ebx,025 ;'%'
+64	group2	00C0	64 C1/4/register	64C1E325EB02	64C1E325	shl          ebx,025 ;'%'
+16	group2	00D8	64 C1/4/memory	64C163EB25EB02	64C163EB25	shl          w,fs:[bp][di][-015],025 ;'%'
+32	group2	00D8	64 C1/4/memory	64C163EB25EB02	64C163EB25	shl          d,fs:[ebx][-015],025 ;'%'
+64	group2	00D8	64 C1/4/memory	64C163EB25EB02	64C163EB25	shl          d,fs:[rbx][-015],025 ;'%'
+16	group2	00F0	64 C1/6/register	64C1F325EB02	64C1F325	sal          bx,025 ;'%'
+32	group2	00F0	64 C1/6/register	64C1F325EB02	64C1F325	sal          ebx,025 ;'%'
+64	group2	00F0	64 C1/6/register	64C1F325EB02	64C1F325	sal          ebx,025 ;'%'
+16	group2	0108	64 C1/6/memory	64C173EB25EB02	64C173EB25	sal          w,fs:[bp][di][-015],025 ;'%'
+32	group2	0108	64 C1/6/memory	64C173EB25EB02	64C173EB25	sal          d,fs:[ebx][-015],025 ;'%'
+64	group2	0108	64 C1/6/memory	64C173EB25EB02	64C173EB25	sal          d,fs:[rbx][-015],025 ;'%'
+16	group2	0000	F0 C1/4/register	F0C1E326EB02	F0C1	#UD(lock)
+32	group2	0000	F0 C1/4/register	F0C1E326EB02	F0C1	#UD(lock)
+64	group2	0000	F0 C1/4/register	F0C1E326EB02	F0C1	#UD(lock)
+16	group2	0018	F0 C1/4/memory	F0C163EB26EB02	F0C1	#UD(lock)
+32	group2	0018	F0 C1/4/memory	F0C163EB26EB02	F0C1	#UD(lock)
+64	group2	0018	F0 C1/4/memory	F0C163EB26EB02	F0C1	#UD(lock)
+16	group2	0030	F0 C1/6/register	F0C1F326EB02	F0C1	#UD(lock)
+32	group2	0030	F0 C1/6/register	F0C1F326EB02	F0C1	#UD(lock)
+64	group2	0030	F0 C1/6/register	F0C1F326EB02	F0C1	#UD(lock)
+16	group2	0048	F0 C1/6/memory	F0C173EB26EB02	F0C1	#UD(lock)
+32	group2	0048	F0 C1/6/memory	F0C173EB26EB02	F0C1	#UD(lock)
+64	group2	0048	F0 C1/6/memory	F0C173EB26EB02	F0C1	#UD(lock)
+16	group2	0060	F2 C1/4/register	F2C1E327EB02	F2C1E327	shl          bx,027 ;'''
+32	group2	0060	F2 C1/4/register	F2C1E327EB02	F2C1E327	shl          ebx,027 ;'''
+64	group2	0060	F2 C1/4/register	F2C1E327EB02	F2C1E327	shl          ebx,027 ;'''
+16	group2	0078	F2 C1/4/memory	F2C163EB27EB02	F2C163EB27	shl          w,[bp][di][-015],027 ;'''
+32	group2	0078	F2 C1/4/memory	F2C163EB27EB02	F2C163EB27	shl          d,[ebx][-015],027 ;'''
+64	group2	0078	F2 C1/4/memory	F2C163EB27EB02	F2C163EB27	shl          d,[rbx][-015],027 ;'''
+16	group2	0090	F2 C1/6/register	F2C1F327EB02	F2C1F327	sal          bx,027 ;'''
+32	group2	0090	F2 C1/6/register	F2C1F327EB02	F2C1F327	sal          ebx,027 ;'''
+64	group2	0090	F2 C1/6/register	F2C1F327EB02	F2C1F327	sal          ebx,027 ;'''
+16	group2	00A8	F2 C1/6/memory	F2C173EB27EB02	F2C173EB27	sal          w,[bp][di][-015],027 ;'''
+32	group2	00A8	F2 C1/6/memory	F2C173EB27EB02	F2C173EB27	sal          d,[ebx][-015],027 ;'''
+64	group2	00A8	F2 C1/6/memory	F2C173EB27EB02	F2C173EB27	sal          d,[rbx][-015],027 ;'''
+16	group2	00C0	F3 C1/4/register	F3C1E328EB02	F3C1E328	shl          bx,028 ;'('
+32	group2	00C0	F3 C1/4/register	F3C1E328EB02	F3C1E328	shl          ebx,028 ;'('
+64	group2	00C0	F3 C1/4/register	F3C1E328EB02	F3C1E328	shl          ebx,028 ;'('
+16	group2	00D8	F3 C1/4/memory	F3C163EB28EB02	F3C163EB28	shl          w,[bp][di][-015],028 ;'('
+32	group2	00D8	F3 C1/4/memory	F3C163EB28EB02	F3C163EB28	shl          d,[ebx][-015],028 ;'('
+64	group2	00D8	F3 C1/4/memory	F3C163EB28EB02	F3C163EB28	shl          d,[rbx][-015],028 ;'('
+16	group2	00F0	F3 C1/6/register	F3C1F328EB02	F3C1F328	sal          bx,028 ;'('
+32	group2	00F0	F3 C1/6/register	F3C1F328EB02	F3C1F328	sal          ebx,028 ;'('
+64	group2	00F0	F3 C1/6/register	F3C1F328EB02	F3C1F328	sal          ebx,028 ;'('
+16	group2	0108	F3 C1/6/memory	F3C173EB28EB02	F3C173EB28	sal          w,[bp][di][-015],028 ;'('
+32	group2	0108	F3 C1/6/memory	F3C173EB28EB02	F3C173EB28	sal          d,[ebx][-015],028 ;'('
+64	group2	0108	F3 C1/6/memory	F3C173EB28EB02	F3C173EB28	sal          d,[rbx][-015],028 ;'('
+16	group2	0000	66F0 C1/4/register	66F0C1E329EB02	66F0C1	#UD(lock)
+32	group2	0000	66F0 C1/4/register	66F0C1E329EB02	66F0C1	#UD(lock)
+64	group2	0000	66F0 C1/4/register	66F0C1E329EB02	66F0C1	#UD(lock)
+16	group2	0018	66F0 C1/4/memory	66F0C163EB29EB02	66F0C1	#UD(lock)
+32	group2	0018	66F0 C1/4/memory	66F0C163EB29EB02	66F0C1	#UD(lock)
+64	group2	0018	66F0 C1/4/memory	66F0C163EB29EB02	66F0C1	#UD(lock)
+16	group2	0030	66F0 C1/6/register	66F0C1F329EB02	66F0C1	#UD(lock)
+32	group2	0030	66F0 C1/6/register	66F0C1F329EB02	66F0C1	#UD(lock)
+64	group2	0030	66F0 C1/6/register	66F0C1F329EB02	66F0C1	#UD(lock)
+16	group2	0048	66F0 C1/6/memory	66F0C173EB29EB02	66F0C1	#UD(lock)
+32	group2	0048	66F0 C1/6/memory	66F0C173EB29EB02	66F0C1	#UD(lock)
+64	group2	0048	66F0 C1/6/memory	66F0C173EB29EB02	66F0C1	#UD(lock)
+16	group2	0060	6667 C1/4/register	6667C1E32AEB02	6667C1E32A	shl          ebx,02A ;'*'
+32	group2	0060	6667 C1/4/register	6667C1E32AEB02	6667C1E32A	shl          bx,02A ;'*'
+64	group2	0060	6667 C1/4/register	6667C1E32AEB02	6667C1E32A	shl          bx,02A ;'*'
+16	group2	0078	6667 C1/4/memory	6667C163EB2AEB02	6667C163EB2A	shl          d,[ebx][-015],02A ;'*'
+32	group2	0078	6667 C1/4/memory	6667C163EB2AEB02	6667C163EB2A	shl          w,[bp][di][-015],02A ;'*'
+64	group2	0078	6667 C1/4/memory	6667C163EB2AEB02	6667C163EB2A	shl          w,[ebx][-015],02A ;'*'
+16	group2	0090	6667 C1/6/register	6667C1F32AEB02	6667C1F32A	sal          ebx,02A ;'*'
+32	group2	0090	6667 C1/6/register	6667C1F32AEB02	6667C1F32A	sal          bx,02A ;'*'
+64	group2	0090	6667 C1/6/register	6667C1F32AEB02	6667C1F32A	sal          bx,02A ;'*'
+16	group2	00A8	6667 C1/6/memory	6667C173EB2AEB02	6667C173EB2A	sal          d,[ebx][-015],02A ;'*'
+32	group2	00A8	6667 C1/6/memory	6667C173EB2AEB02	6667C173EB2A	sal          w,[bp][di][-015],02A ;'*'
+64	group2	00A8	6667 C1/6/memory	6667C173EB2AEB02	6667C173EB2A	sal          w,[ebx][-015],02A ;'*'
+16	group2	00C0	6748 C1/4/register	6748C1E32BEB02	6748	dec          ax
+32	group2	00C0	6748 C1/4/register	6748C1E32BEB02	6748	dec          eax
+64	group2	00C0	6748 C1/4/register	6748C1E32BEB02	6748C1E32B	shl          rbx,02B ;'+'
+16	group2	00D8	6748 C1/4/memory	6748C163EB2BEB02	6748	dec          ax
+32	group2	00D8	6748 C1/4/memory	6748C163EB2BEB02	6748	dec          eax
+64	group2	00D8	6748 C1/4/memory	6748C163EB2BEB02	6748C163EB2B	shl          q,[ebx][-015],02B ;'+'
+16	group2	00F0	6748 C1/6/register	6748C1F32BEB02	6748	dec          ax
+32	group2	00F0	6748 C1/6/register	6748C1F32BEB02	6748	dec          eax
+64	group2	00F0	6748 C1/6/register	6748C1F32BEB02	6748C1F32B	sal          rbx,02B ;'+'
+16	group2	0108	6748 C1/6/memory	6748C173EB2BEB02	6748	dec          ax
+32	group2	0108	6748 C1/6/memory	6748C173EB2BEB02	6748	dec          eax
+64	group2	0108	6748 C1/6/memory	6748C173EB2BEB02	6748C173EB2B	sal          q,[ebx][-015],02B ;'+'
+16	group2	0000	26 D0/4	26D023EB02	26D023	shl          b,es:[bp][di],1
+32	group2	0000	26 D0/4	26D023EB02	26D023	shl          b,es:[ebx],1
+64	group2	0000	26 D0/4	26D023EB02	26D023	shl          b,es:[rbx],1
+16	group2	0018	26 D1/6	26D133EB02	26D133	sal          w,es:[bp][di],1
+32	group2	0018	26 D1/6	26D133EB02	26D133	sal          d,es:[ebx],1
+64	group2	0018	26 D1/6	26D133EB02	26D133	sal          d,es:[rbx],1
+16	group2	0030	26 C1/6	26C173EB11EB02	26C173EB11	sal          w,es:[bp][di][-015],011
+32	group2	0030	26 C1/6	26C173EB11EB02	26C173EB11	sal          d,es:[ebx][-015],011
+64	group2	0030	26 C1/6	26C173EB11EB02	26C173EB11	sal          d,es:[rbx][-015],011
+16	group2	0048	26 D3/6	26D3F0EB02	26D3F0	sal          ax,cl
+32	group2	0048	26 D3/6	26D3F0EB02	26D3F0	sal          eax,cl
+64	group2	0048	26 D3/6	26D3F0EB02	26D3F0	sal          eax,cl
+16	group2	0060	2E D0/4	2ED023EB02	2ED023	shl          b,cs:[bp][di],1
+32	group2	0060	2E D0/4	2ED023EB02	2ED023	shl          b,cs:[ebx],1
+64	group2	0060	2E D0/4	2ED023EB02	2ED023	shl          b,cs:[rbx],1
+16	group2	0078	2E D1/6	2ED133EB02	2ED133	sal          w,cs:[bp][di],1
+32	group2	0078	2E D1/6	2ED133EB02	2ED133	sal          d,cs:[ebx],1
+64	group2	0078	2E D1/6	2ED133EB02	2ED133	sal          d,cs:[rbx],1
+16	group2	0090	2E C1/6	2EC173EB11EB02	2EC173EB11	sal          w,cs:[bp][di][-015],011
+32	group2	0090	2E C1/6	2EC173EB11EB02	2EC173EB11	sal          d,cs:[ebx][-015],011
+64	group2	0090	2E C1/6	2EC173EB11EB02	2EC173EB11	sal          d,cs:[rbx][-015],011
+16	group2	00A8	2E D3/6	2ED3F0EB02	2ED3F0	sal          ax,cl
+32	group2	00A8	2E D3/6	2ED3F0EB02	2ED3F0	sal          eax,cl
+64	group2	00A8	2E D3/6	2ED3F0EB02	2ED3F0	sal          eax,cl
+16	group2	00C0	36 D0/4	36D023EB02	36D023	shl          b,ss:[bp][di],1
+32	group2	00C0	36 D0/4	36D023EB02	36D023	shl          b,ss:[ebx],1
+64	group2	00C0	36 D0/4	36D023EB02	36D023	shl          b,ss:[rbx],1
+16	group2	00D8	36 D1/6	36D133EB02	36D133	sal          w,ss:[bp][di],1
+32	group2	00D8	36 D1/6	36D133EB02	36D133	sal          d,ss:[ebx],1
+64	group2	00D8	36 D1/6	36D133EB02	36D133	sal          d,ss:[rbx],1
+16	group2	00F0	36 C1/6	36C173EB11EB02	36C173EB11	sal          w,ss:[bp][di][-015],011
+32	group2	00F0	36 C1/6	36C173EB11EB02	36C173EB11	sal          d,ss:[ebx][-015],011
+64	group2	00F0	36 C1/6	36C173EB11EB02	36C173EB11	sal          d,ss:[rbx][-015],011
+16	group2	0108	36 D3/6	36D3F0EB02	36D3F0	sal          ax,cl
+32	group2	0108	36 D3/6	36D3F0EB02	36D3F0	sal          eax,cl
+64	group2	0108	36 D3/6	36D3F0EB02	36D3F0	sal          eax,cl
+16	group2	0000	3E D0/4	3ED023EB02	3ED023	shl          b,ds:[bp][di],1
+32	group2	0000	3E D0/4	3ED023EB02	3ED023	shl          b,ds:[ebx],1
+64	group2	0000	3E D0/4	3ED023EB02	3ED023	shl          b,ds:[rbx],1
+16	group2	0018	3E D1/6	3ED133EB02	3ED133	sal          w,ds:[bp][di],1
+32	group2	0018	3E D1/6	3ED133EB02	3ED133	sal          d,ds:[ebx],1
+64	group2	0018	3E D1/6	3ED133EB02	3ED133	sal          d,ds:[rbx],1
+16	group2	0030	3E C1/6	3EC173EB11EB02	3EC173EB11	sal          w,ds:[bp][di][-015],011
+32	group2	0030	3E C1/6	3EC173EB11EB02	3EC173EB11	sal          d,ds:[ebx][-015],011
+64	group2	0030	3E C1/6	3EC173EB11EB02	3EC173EB11	sal          d,ds:[rbx][-015],011
+16	group2	0048	3E D3/6	3ED3F0EB02	3ED3F0	sal          ax,cl
+32	group2	0048	3E D3/6	3ED3F0EB02	3ED3F0	sal          eax,cl
+64	group2	0048	3E D3/6	3ED3F0EB02	3ED3F0	sal          eax,cl
+16	group2	0060	64 D0/4	64D023EB02	64D023	shl          b,fs:[bp][di],1
+32	group2	0060	64 D0/4	64D023EB02	64D023	shl          b,fs:[ebx],1
+64	group2	0060	64 D0/4	64D023EB02	64D023	shl          b,fs:[rbx],1
+16	group2	0078	64 D1/6	64D133EB02	64D133	sal          w,fs:[bp][di],1
+32	group2	0078	64 D1/6	64D133EB02	64D133	sal          d,fs:[ebx],1
+64	group2	0078	64 D1/6	64D133EB02	64D133	sal          d,fs:[rbx],1
+16	group2	0090	64 C1/6	64C173EB11EB02	64C173EB11	sal          w,fs:[bp][di][-015],011
+32	group2	0090	64 C1/6	64C173EB11EB02	64C173EB11	sal          d,fs:[ebx][-015],011
+64	group2	0090	64 C1/6	64C173EB11EB02	64C173EB11	sal          d,fs:[rbx][-015],011
+16	group2	00A8	64 D3/6	64D3F0EB02	64D3F0	sal          ax,cl
+32	group2	00A8	64 D3/6	64D3F0EB02	64D3F0	sal          eax,cl
+64	group2	00A8	64 D3/6	64D3F0EB02	64D3F0	sal          eax,cl
+16	group2	00C0	65 D0/4	65D023EB02	65D023	shl          b,gs:[bp][di],1
+32	group2	00C0	65 D0/4	65D023EB02	65D023	shl          b,gs:[ebx],1
+64	group2	00C0	65 D0/4	65D023EB02	65D023	shl          b,gs:[rbx],1
+16	group2	00D8	65 D1/6	65D133EB02	65D133	sal          w,gs:[bp][di],1
+32	group2	00D8	65 D1/6	65D133EB02	65D133	sal          d,gs:[ebx],1
+64	group2	00D8	65 D1/6	65D133EB02	65D133	sal          d,gs:[rbx],1
+16	group2	00F0	65 C1/6	65C173EB11EB02	65C173EB11	sal          w,gs:[bp][di][-015],011
+32	group2	00F0	65 C1/6	65C173EB11EB02	65C173EB11	sal          d,gs:[ebx][-015],011
+64	group2	00F0	65 C1/6	65C173EB11EB02	65C173EB11	sal          d,gs:[rbx][-015],011
+16	group2	0108	65 D3/6	65D3F0EB02	65D3F0	sal          ax,cl
+32	group2	0108	65 D3/6	65D3F0EB02	65D3F0	sal          eax,cl
+64	group2	0108	65 D3/6	65D3F0EB02	65D3F0	sal          eax,cl

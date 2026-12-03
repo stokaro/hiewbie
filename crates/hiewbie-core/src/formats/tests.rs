@@ -320,13 +320,10 @@ fn overlapping_pe_regions_are_ambiguous_in_both_domains() {
 }
 
 #[test]
-fn malformed_pe_ranges_directory_counts_and_machine_width_are_rejected() {
+fn malformed_pe_required_ranges_and_machine_width_are_rejected() {
     let mut mutations = Vec::new();
     let mut bytes = pe_fixture(64);
     put64(&mut bytes, 0x98 + 24, u64::MAX - 0x100, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = pe_fixture(32);
-    put32(&mut bytes, 0x98 + 92, 1, Endian::Little);
     mutations.push(bytes);
     let mut bytes = pe_fixture(32);
     put32(&mut bytes, 0xf8 + 20, 0xffff_ff00, Endian::Little);
@@ -371,6 +368,58 @@ fn elf_widths_and_byte_orders_use_target_metadata() {
                 Err(AddressError::ZeroFill)
             );
             assert_eq!(image.rva_to_va(Rva::new(0)), Err(AddressError::NoImageBase));
+        }
+    }
+}
+
+#[test]
+fn elf_header_fields_link_to_identification_flags_and_table_sizes() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            let mut bytes = elf_fixture(bits, endian);
+            let (flags_at, header_size, program_stride, section_stride) = if bits == 64 {
+                (48, 64, 56, 64)
+            } else {
+                (36, 52, 32, 40)
+            };
+            bytes[7..9].copy_from_slice(&[0x09, 0x03]);
+            bytes[9..16].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7]);
+            put16(&mut bytes, 18, if bits == 64 { 62 } else { 3 }, endian);
+            put32(&mut bytes, flags_at, 0xa401_b2c3, endian);
+            put16(&mut bytes, flags_at + 10, section_stride, endian);
+            let image = analyze(bytes).unwrap().unwrap();
+            for (name, value, offset, width) in [
+                ("ELF.Magic", 0x7f45_4c46, 0, 4),
+                ("ELF.IdentificationVersion", 1, 6, 1),
+                ("ELF.OsAbi", 9, 7, 1),
+                ("ELF.AbiVersion", 3, 8, 1),
+                ("ELF.IdentificationPadding", 0x0001_0203_0405_0607, 9, 7),
+                ("ELF.HeaderVersion", 1, 20, 4),
+                ("ELF.Flags", 0xa401_b2c3, flags_at as u64, 4),
+                ("ELF.HeaderSize", header_size, flags_at as u64 + 4, 2),
+                (
+                    "ELF.ProgramHeaderEntrySize",
+                    program_stride,
+                    flags_at as u64 + 6,
+                    2,
+                ),
+                (
+                    "ELF.SectionHeaderEntrySize",
+                    u64::from(section_stride),
+                    flags_at as u64 + 10,
+                    2,
+                ),
+            ] {
+                let field = image
+                    .fields
+                    .iter()
+                    .find(|field| field.name == name)
+                    .unwrap_or_else(|| panic!("missing {name} in ELF{bits} {endian:?}"));
+                assert_eq!(
+                    (field.value, field.range.offset.get(), field.range.len),
+                    (value, offset, width)
+                );
+            }
         }
     }
 }
@@ -457,6 +506,14 @@ fn elf_extended_program_counts_reach_the_last_load_and_keep_count_provenance() {
             assert_eq!(field.value, count as u64);
             assert_eq!(field.range.offset.get(), (sections + info_at) as u64);
             assert_eq!(field.range.len, 4);
+            let encoded = image
+                .fields
+                .iter()
+                .find(|field| field.name == "ELF.ProgramHeaderCountEncoded")
+                .unwrap();
+            assert_eq!(encoded.value, 0xffff);
+            assert_eq!(encoded.range.offset.get(), count_at as u64);
+            assert_eq!(encoded.range.len, 2);
             assert_eq!(image.regions.len(), 1);
             assert_eq!(
                 image.regions[0].header.offset.get(),
@@ -527,13 +584,34 @@ fn elf_overlaps_preserve_inspection_and_reject_ambiguous_translation() {
 fn macho_widths_and_endianness_resolve_entry_and_zero_fill() {
     for bits in [32, 64] {
         for endian in [Endian::Little, Endian::Big] {
-            let image = analyze(macho_fixture(
-                bits,
-                endian,
-                if bits == 64 { 0x0100_000c } else { 7 },
-            ))
-            .unwrap()
-            .unwrap();
+            let mut bytes = macho_fixture(bits, endian, if bits == 64 { 0x0100_000c } else { 7 });
+            if bits == 64 {
+                put32(&mut bytes, 28, 0x1122_3344, endian);
+            }
+            let image = analyze(bytes).unwrap().unwrap();
+            let magic = image
+                .fields
+                .iter()
+                .find(|field| field.name == "MachO.Magic")
+                .unwrap();
+            assert_eq!(
+                magic.value,
+                if bits == 64 { 0xfeed_facf } else { 0xfeed_face }
+            );
+            assert_eq!((magic.range.offset.get(), magic.range.len), (0, 4));
+            let reserved = image
+                .fields
+                .iter()
+                .find(|field| field.name == "MachO.Reserved");
+            if bits == 64 {
+                let field = reserved.unwrap();
+                assert_eq!(
+                    (field.value, field.range.offset.get(), field.range.len),
+                    (0x1122_3344, 28, 4)
+                );
+            } else {
+                assert!(reserved.is_none());
+            }
             let base = if bits == 64 { 0x1_0000_0000 } else { 0x1000 };
             assert_eq!(image.endian, endian);
             assert_eq!(image.entry, Some(VirtualAddress::new(base + 0x100)));
@@ -559,10 +637,6 @@ fn macho_command_bounds_counts_and_segment_ranges_are_checked() {
     put32(&mut bytes, 20, 88, Endian::Little);
     mutations.push(bytes);
     let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put32(&mut bytes, 12, 1, Endian::Little); // MH_OBJECT needs complete section geometry.
-    put32(&mut bytes, 32 + 64, 1, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
     put64(&mut bytes, 32 + 40, u64::MAX - 16, Endian::Little);
     mutations.push(bytes);
     let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
@@ -574,24 +648,32 @@ fn macho_command_bounds_counts_and_segment_ranges_are_checked() {
 }
 
 #[test]
-fn linked_segment_with_no_section_payload_keeps_the_raw_count_field() {
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put32(&mut bytes, 32 + 64, u32::MAX, Endian::Little);
-    let image = analyze(bytes).unwrap().unwrap();
-    let raw = image
-        .records
-        .iter()
-        .find(|row| row.name == "Command[0].Sections")
-        .unwrap();
-    assert_eq!(raw.status, StructureStatus::Unsupported);
-    assert_eq!(raw.target, None);
-    assert_eq!(raw.record.offset, FileOffset::new(96));
-    assert_eq!(raw.record.len, 4);
-    assert_eq!(
-        image.va_to_file(image.entry.unwrap()),
-        Ok(FileOffset::new(0x100))
-    );
-    assert!(image.file_layout().unwrap().inventory_incomplete());
+fn missing_macho_section_payload_keeps_the_raw_count_field() {
+    for (file_type, claimed_count) in [(1, 1), (2, u32::MAX)] {
+        let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
+        put32(&mut bytes, 12, file_type, Endian::Little);
+        put32(&mut bytes, 32 + 64, claimed_count, Endian::Little);
+        let image = analyze(bytes).unwrap().unwrap();
+        let raw = image
+            .records
+            .iter()
+            .find(|row| row.name == "Command[0].Sections")
+            .unwrap();
+        assert_eq!(raw.status, StructureStatus::Unsupported);
+        assert_eq!(raw.target, None);
+        assert_eq!(raw.record.offset, FileOffset::new(96));
+        assert_eq!(raw.record.len, 4);
+        if file_type == 1 {
+            assert!(image.regions.is_empty());
+            assert_eq!(image.entry, None);
+        } else {
+            assert_eq!(
+                image.va_to_file(image.entry.unwrap()),
+                Ok(FileOffset::new(0x100))
+            );
+        }
+        assert!(image.file_layout().unwrap().inventory_incomplete());
+    }
 }
 
 #[test]
@@ -667,6 +749,25 @@ fn fat_selection_is_explicit_host_independent_and_uses_global_offsets() {
             assert_eq!(second.machine, Machine::Aarch64);
             assert_eq!(second.slices.len(), 2);
             assert_eq!(second.slice.offset, FileOffset::new(0x400));
+            for (name, value, offset) in [
+                (
+                    "Fat.Magic",
+                    if fat64 { 0xcafe_babf } else { 0xcafe_babe },
+                    0,
+                ),
+                ("MachO.Magic", 0xfeed_facf, 0x400),
+                ("MachO.Reserved", 0, 0x41c),
+            ] {
+                let field = second
+                    .fields
+                    .iter()
+                    .find(|field| field.name == name)
+                    .unwrap();
+                assert_eq!(
+                    (field.value, field.range.offset.get(), field.range.len),
+                    (value, offset, 4)
+                );
+            }
             assert_eq!(
                 second.va_to_file(second.entry.unwrap()),
                 Ok(FileOffset::new(0x500))
@@ -937,7 +1038,7 @@ fn terabyte_sparse_source_reads_only_bounded_headers_and_maps_large_offsets() {
 
 #[test]
 fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
-    use crate::{Command, Editor, Effect};
+    use crate::{Command, Editor, Effect, ViewMode};
 
     let first = 0x1_0000_0000;
     let second = 0x2_0000_0800;
@@ -959,6 +1060,7 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
             largest_read: Rc::new(Cell::new(0)),
         };
         let mut editor = Editor::new(Document::new(source), false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
         editor.dispatch(Command::GotoEntry).unwrap();
         assert_eq!(editor.cursor(), FileOffset::new(first + 0x100));
         assert_eq!(editor.executable().unwrap().machine, Machine::X86_64);
@@ -983,14 +1085,20 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
             let shifted = second.checked_add_signed(delta).unwrap();
             if delta > 0 {
                 editor
-                    .document_mut()
-                    .insert_fill(FileOffset::new(second), ALIGNMENT, 0)
+                    .dispatch(Command::Goto(FileOffset::new(second)))
+                    .unwrap();
+                editor
+                    .dispatch(Command::InsertFill {
+                        length: ALIGNMENT,
+                        byte: 0,
+                    })
                     .unwrap();
             } else {
                 editor
-                    .document_mut()
-                    .delete(FileOffset::new(shifted), ALIGNMENT)
+                    .dispatch(Command::Goto(FileOffset::new(shifted)))
                     .unwrap();
+                editor.dispatch(Command::BeginEdit).unwrap();
+                editor.dispatch(Command::DeleteBytes(ALIGNMENT)).unwrap();
             }
             let cursor = editor.cursor();
             assert!(
@@ -1053,13 +1161,13 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
                 .unwrap();
             assert_eq!(editor.cursor(), FileOffset::new(shifted + 0x20));
 
-            assert!(editor.document_mut().undo().unwrap());
+            editor.dispatch(Command::Undo).unwrap();
             assert!(
                 editor
                     .dispatch(Command::GotoStructureRecord(record))
                     .is_err()
             );
-            assert!(editor.document_mut().undo().unwrap());
+            editor.dispatch(Command::Undo).unwrap();
             editor.dispatch(Command::GotoEntry).unwrap();
             assert_eq!(editor.cursor(), FileOffset::new(second + 0x100));
             assert_eq!(editor.executable().unwrap().selected_slice, Some(1));
@@ -1067,6 +1175,51 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
         }
         assert!(bytes_read.get() < 4096);
     }
+}
+
+#[test]
+fn a_deleted_fat_member_falls_back_to_current_bytes_and_undo_restores_the_choice() {
+    use crate::{Command, Editor, ViewMode};
+
+    let source = MemorySource::new(fat_fixture(false, Endian::Big));
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    let stale = editor.executable().unwrap().structure_ref(0).unwrap();
+
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::DeleteBytes(0x200)).unwrap();
+    editor.refresh_analysis();
+    assert!(editor.executable().is_none());
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(4), &1_u32.to_be_bytes())
+        .unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    let current = editor.executable().unwrap();
+    assert_eq!(current.selected_slice, Some(0));
+    assert_eq!(current.machine, Machine::X86_64);
+    assert_eq!(editor.cursor(), FileOffset::new(0x300));
+    assert!(
+        editor
+            .dispatch(Command::GotoStructureRecord(stale))
+            .is_err()
+    );
+    assert_eq!(editor.cursor(), FileOffset::new(0x300));
+    assert!(matches!(
+        inspect(editor.document_mut(), Some(1)),
+        Err(FormatError::InvalidSlice {
+            requested: 1,
+            count: 1
+        })
+    ));
+
+    editor.dispatch(Command::Undo).unwrap();
+    editor.dispatch(Command::Undo).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.executable().unwrap().selected_slice, Some(1));
+    assert_eq!(editor.executable().unwrap().machine, Machine::Aarch64);
+    assert_eq!(editor.cursor(), FileOffset::new(0x500));
 }
 
 #[test]

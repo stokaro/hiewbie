@@ -181,12 +181,71 @@ pub(super) fn pointers<S: ByteSource>(
     pointers.finish()
 }
 
-pub(super) fn branch_pointer<S: ByteSource>(
+#[derive(Debug)]
+struct BranchWrite {
+    start: u64,
+    end: u64,
+    value: RelocatedValue,
+}
+
+/// Dynamic writes in the preferred VA domain, including writes without a
+/// file-backed range. The table is built once for the current logical image.
+#[derive(Debug)]
+pub(crate) struct ElfBranchPointers {
+    writes: Vec<BranchWrite>,
+    // For each inclusive prefix, the index with the greatest end and the
+    // second greatest end. Both matter when validating a partial overlap.
+    end_prefixes: Vec<(usize, u64)>,
+    unknown_start: Option<u64>,
+}
+
+impl ElfBranchPointers {
+    pub(crate) fn at(
+        &self,
+        slot: VirtualAddress,
+        width: usize,
+    ) -> Result<Option<RelocatedValue>, FormatError> {
+        let start = slot.get();
+        let end = start
+            .checked_add(width as u64)
+            .ok_or(FormatError::Unsupported(
+                "ELF branch pointer span overflows",
+            ))?;
+        if self.unknown_start.is_some_and(|unknown| unknown < end) {
+            return Err(FormatError::Unsupported(
+                "unsupported ELF dynamic relocation before the end of the pointer",
+            ));
+        }
+        let count = self.writes.partition_point(|write| write.start < end);
+        let Some((longest, second_end)) =
+            count.checked_sub(1).map(|index| self.end_prefixes[index])
+        else {
+            return Ok(None);
+        };
+        if second_end > start {
+            return Err(FormatError::Unsupported(
+                "overlapping ELF dynamic relocations",
+            ));
+        }
+        let write = &self.writes[longest];
+        if write.end <= start {
+            return Ok(None);
+        }
+        if write.value == RelocatedValue::RuntimeDependent
+            || (write.start == start && write.end == end)
+        {
+            return Ok(Some(write.value));
+        }
+        Err(FormatError::Unsupported(
+            "partial ELF dynamic pointer relocation",
+        ))
+    }
+}
+
+pub(super) fn branch_pointers<S: ByteSource>(
     loader: &Loader<'_>,
     reader: &mut Reader<'_, S>,
-    slot: VirtualAddress,
-    width: usize,
-) -> Result<Option<RelocatedValue>, FormatError> {
+) -> Result<ElfBranchPointers, FormatError> {
     let machine = loader.image.machine;
     let bits = loader.image.bitness;
     if !matches!(
@@ -203,46 +262,49 @@ pub(super) fn branch_pointer<S: ByteSource>(
         return Err(reader.invalid("ELF packed relocations alias another table", 0));
     }
     let records = read(loader, reader)?;
-    let first = slot.get();
-    let width = width as u64;
-    let end = first
-        .checked_add(width)
-        .ok_or_else(|| reader.invalid("ELF branch pointer span overflows", 0))?;
-    let mut resolved = None;
-    let mut consider = |at: u64, size: u64, value: RelocatedValue| {
-        if size == 0 || at >= end || at.saturating_add(size) <= first {
-            return Ok(());
-        }
-        // Every loader write that intersects the slot matters, even when only
-        // part of the write is file backed or the relocation is not a pointer.
-        if resolved.replace((at, size, value)).is_some() {
-            return Err(FormatError::Unsupported(
-                "overlapping ELF dynamic relocations",
-            ));
-        }
-        Ok(())
-    };
     let remaining = MAX_RELOCATIONS - records.len();
-    for record in records.into_iter().filter(|record| record.address < end) {
-        let size = write_width(machine, bits, record.kind).ok_or(FormatError::Unsupported(
-            "unsupported ELF dynamic relocation before the end of the pointer",
-        ))?;
-        consider(record.address, size, record.pointer_value(machine, bits))?;
-    }
-    let packed_width = u64::from(loader.image.bitness / 8);
-    for_each_packed(loader, reader, remaining, |_, address, _| {
-        consider(address, packed_width, RelocatedValue::Stored)
-    })?;
-    match resolved {
-        Some((_, _, RelocatedValue::RuntimeDependent)) => {
-            Ok(Some(RelocatedValue::RuntimeDependent))
+    let mut unknown_start = None::<u64>;
+    let mut writes = Vec::with_capacity(records.len());
+    for record in records {
+        match write_width(machine, bits, record.kind) {
+            Some(0) => {}
+            Some(size) => writes.push(BranchWrite {
+                start: record.address,
+                end: record.address.saturating_add(size),
+                value: record.pointer_value(machine, bits),
+            }),
+            None => {
+                unknown_start =
+                    Some(unknown_start.map_or(record.address, |first| first.min(record.address)));
+            }
         }
-        Some((at, size, value)) if at == first && size == width => Ok(Some(value)),
-        Some(_) => Err(FormatError::Unsupported(
-            "partial ELF dynamic pointer relocation",
-        )),
-        None => Ok(None),
     }
+    let packed_width = u64::from(bits / 8);
+    for_each_packed(loader, reader, remaining, |_, address, _| {
+        writes.push(BranchWrite {
+            start: address,
+            end: address + packed_width,
+            value: RelocatedValue::Stored,
+        });
+        Ok(())
+    })?;
+    writes.sort_unstable_by_key(|write| write.start);
+    let mut end_prefixes: Vec<(usize, u64)> = Vec::with_capacity(writes.len());
+    for (index, write) in writes.iter().enumerate() {
+        let prefix = match end_prefixes.last().copied() {
+            Some((longest, second_end)) if writes[longest].end >= write.end => {
+                (longest, write.end.max(second_end))
+            }
+            Some((longest, _)) => (index, writes[longest].end),
+            None => (index, 0),
+        };
+        end_prefixes.push(prefix);
+    }
+    Ok(ElfBranchPointers {
+        writes,
+        end_prefixes,
+        unknown_start,
+    })
 }
 
 fn write_width(machine: Machine, bits: u8, kind: u32) -> Option<u64> {

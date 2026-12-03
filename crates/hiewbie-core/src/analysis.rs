@@ -8,11 +8,12 @@ use crate::formats::{
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    InstructionProfile, ThumbItState, X86CsFarSlot, X86FarBranch, decode_in_profile,
+    InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch, decode_in_profile,
     decode_thumb_with_it, mapped_arm_data, thumb_encoded_width, x86_flat_span_fits,
 };
+use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
-use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
+use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable};
 
 mod thumb_it;
 
@@ -62,7 +63,7 @@ pub struct CodeRow {
     pub indirect_target: Option<VirtualAddress>,
     /// Marks the first valid row in a span whose Thumb IT context is unknown.
     pub thumb_it_unknown: bool,
-    pub(crate) dos_far_target: Option<DosAddress>,
+    pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
 }
@@ -71,16 +72,51 @@ impl CodeRow {
     /// A branch destination resolved in the selected file interpretation.
     #[must_use]
     pub fn branch_target(&self) -> Option<BranchTarget> {
-        self.dos_far_target
+        self.dos_target
             .map(dos_branch_target)
             .or(self.instruction.direct_branch)
             .or(self.indirect_branch_target)
     }
 }
 
-struct DosFarSlot {
+#[derive(Clone, Copy)]
+pub(crate) struct BranchInstruction {
+    pub range: FileRange,
+    pub trailing_dword_address: bool,
+}
+
+impl BranchInstruction {
+    fn decoded(instruction: &DecodedInstruction, offset: FileOffset) -> Self {
+        Self {
+            range: FileRange {
+                offset,
+                len: instruction.length as u64,
+            },
+            trailing_dword_address: instruction.x86_displacement_bytes == 4
+                && instruction.x86_immediate_bytes == 0,
+        }
+    }
+}
+
+struct BranchSlot<T> {
     operand: AddressOperand,
-    target: Result<DosAddress, &'static str>,
+    target: Result<T, Error>,
+}
+
+impl<T: Copy> BranchSlot<T> {
+    fn reference_kind(
+        self,
+        target: VirtualAddress,
+        address: impl FnOnce(T) -> VirtualAddress,
+    ) -> Result<Option<ReferenceKind>, Error> {
+        match self.target {
+            Ok(destination) if address(destination) == target => Ok(Some(ReferenceKind::Branch)),
+            Ok(_) | Err(Error::Unavailable(_)) => {
+                Ok((self.operand.address() == target).then_some(ReferenceKind::AbsoluteMemory))
+            }
+            Err(error) => Err(error),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -115,7 +151,7 @@ pub(crate) enum LocationKind {
     DataOperand { top: FileOffset },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ArmMappingWindow {
     start: FileOffset,
     pub(crate) end: Option<FileOffset>,
@@ -148,8 +184,9 @@ pub(crate) struct Analysis {
     pub symbol_problem: Option<String>,
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
+    elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
-    generation: Option<u64>,
+    revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
     pub walk: VecDeque<(FileOffset, FileOffset)>,
@@ -192,9 +229,10 @@ impl Analysis {
 
     pub fn invalidate(&mut self) {
         self.symbol_mode = None;
-        self.generation = None;
+        self.revision = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.problem = None;
         self.clear_symbols();
@@ -208,12 +246,13 @@ impl Analysis {
     }
 
     pub fn refresh<S: ByteSource>(&mut self, document: &mut Document<S>) {
-        if document.generation() != u64::MAX && self.generation == Some(document.generation()) {
+        if self.is_current(document) {
             return;
         }
         self.symbol_mode = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.problem = None;
         self.clear_symbols();
@@ -221,12 +260,25 @@ impl Analysis {
         if self.interpretation.dos_com {
             self.executable = Some(formats::com_image(document.generation(), document.len()));
         } else if !self.interpretation.raw {
-            match formats::inspect(document, self.interpretation.slice) {
+            let inspected =
+                formats::inspect(document, self.interpretation.slice).or_else(|error| {
+                    if !matches!(error, formats::FormatError::InvalidSlice { .. }) {
+                        return Err(error);
+                    }
+                    let image = formats::inspect(document, None)?.ok_or(error)?;
+                    // Pending edits can temporarily remove the preferred ordinal.
+                    // Keep it until those edits are discarded or saved.
+                    if !document.is_dirty() {
+                        self.interpretation.slice = None;
+                    }
+                    Ok(Some(image))
+                });
+            match inspected {
                 Ok(executable) => self.executable = executable,
                 Err(error) => self.problem = Some(error.to_string()),
             }
         }
-        self.generation = Some(document.generation());
+        self.revision = document.revision().ok();
     }
 
     fn clear_symbols(&mut self) {
@@ -237,7 +289,7 @@ impl Analysis {
 
     pub fn refresh_symbols<S: ByteSource>(&mut self, document: &mut Document<S>) {
         self.refresh(document);
-        if self.symbols_loaded && self.is_current(document.generation()) {
+        if self.symbols_loaded && self.is_current(document) {
             return;
         }
         self.clear_symbols();
@@ -286,7 +338,78 @@ impl Analysis {
                 }
             }
         }
+        if self.executable.as_ref().is_some_and(|image| {
+            image.pe_imports.requires_slot_check() && !image.pointer_relocations.is_empty()
+        }) {
+            self.load_pe_import_spans(document)?;
+            if let (Some(image), Some(spans)) = (&mut self.executable, &self.pe_import_spans) {
+                match spans {
+                    Ok(spans) => {
+                        let start = image.slice.offset;
+                        image
+                            .pointer_relocations
+                            .retain(|entry| !pe_import_overlaps(spans, start, entry.source));
+                    }
+                    Err(_) => {
+                        image.pointer_relocations.clear();
+                        image.pointer_relocations_incomplete = true;
+                    }
+                }
+            }
+        }
         self.loader_relocations_loaded = true;
+        Ok(())
+    }
+
+    pub(crate) fn load_reference_metadata<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        self.load_reference_relocations(document)?;
+        if self.context().mode.is_some_and(|mode| {
+            mode.is_x86() || matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+        }) {
+            self.load_elf_branch_pointers(document)?;
+            self.load_pe_import_spans(document)?;
+        }
+        Ok(())
+    }
+
+    fn load_elf_branch_pointers<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        if self.elf_branch_pointers.is_none()
+            && let Some(image) = &self.executable
+            && image.elf_dynamic.is_some()
+        {
+            self.elf_branch_pointers = Some(
+                match symbols::inspect_elf_branch_pointers(document, image) {
+                    Ok(pointers) => Ok(pointers),
+                    Err(formats::FormatError::Document(error)) => return Err(error),
+                    Err(error) => Err(error.to_string()),
+                },
+            );
+        }
+        Ok(())
+    }
+
+    fn load_pe_import_spans<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        if self.pe_import_spans.is_none()
+            && let Some(image) = &self.executable
+            && image.pe_imports.requires_slot_check()
+        {
+            self.pe_import_spans = Some(match symbols::inspect_pe_import_spans(document, image) {
+                Ok(spans) => Ok(spans),
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(error) => Err(format!(
+                    "cannot resolve PE pointer with incomplete import metadata: {error}"
+                )),
+            });
+        }
         Ok(())
     }
 
@@ -301,12 +424,18 @@ impl Analysis {
         }
     }
 
-    pub fn is_current(&self, generation: u64) -> bool {
-        generation != u64::MAX && self.generation == Some(generation)
+    pub fn is_current(&self, document: &Document<impl ByteSource>) -> bool {
+        self.revision
+            .as_ref()
+            .is_some_and(|revision| revision.matches(document))
     }
 
-    pub fn context_at(&self, generation: u64, offset: FileOffset) -> DecodeContext {
-        if self.is_current(generation) {
+    pub fn context_at(
+        &self,
+        document: &Document<impl ByteSource>,
+        offset: FileOffset,
+    ) -> DecodeContext {
+        if self.is_current(document) {
             let mut context = self.context();
             if let Some(mode) = self
                 .arm_mapping_window(offset)
@@ -350,7 +479,7 @@ impl Analysis {
     }
 
     pub fn automatic_raw(&self) -> bool {
-        self.generation.is_some()
+        self.revision.is_some()
             && !self.interpretation.raw
             && self.problem.is_none()
             && self.executable.is_none()
@@ -555,52 +684,61 @@ impl Analysis {
             .as_ref()
             .ok_or("far branch requires a known segment mapping")?;
         image.verify_dos_relocation_span(start, length, Some(branch.segment_byte))?;
-        self.checked_dos_far_target(branch.segment, branch.offset, len)
+        self.checked_dos_target(branch.segment, branch.offset, len)
     }
 
-    fn dos_far_slot<S: ByteSource>(
+    fn dos_branch_slot<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         instruction_offset: FileOffset,
         instruction_length: usize,
-        segment_base: u64,
-        slot: X86CsFarSlot,
-    ) -> Result<DosFarSlot, &'static str> {
+        segment: u16,
+        slot: X86CsBranchSlot,
+    ) -> Result<BranchSlot<DosAddress>, &'static str> {
         let image = self
             .executable
             .as_ref()
-            .ok_or("far branch requires a known segment mapping")?;
+            .ok_or("indirect branch requires a known DOS segment mapping")?;
         image.verify_dos_relocation_span(instruction_offset, instruction_length, None)?;
-        let width = slot.offset_width + 2;
+        let width = slot.offset_width + if slot.far { 2 } else { 0 };
         if slot
             .offset
             .checked_add(width as u64)
             .is_none_or(|end| end > 0x10000)
         {
-            return Err("DOS far pointer exceeds the code segment");
+            return Err("DOS branch pointer exceeds the code segment");
         }
-        let address = VirtualAddress::new(segment_base + slot.offset);
+        let address = DosAddress {
+            segment,
+            offset: slot.offset as u16,
+        }
+        .linear();
         let location = self
             .contiguous_virtual_span(address, width, document.len())
-            .map_err(|_| "DOS far pointer is not fully backed by the load module")?;
+            .map_err(|_| "DOS branch pointer is not fully backed by the load module")?;
         let target = image
-            .verify_dos_relocation_span(location, width, Some(slot.offset_width))
+            .verify_dos_relocation_span(location, width, slot.far.then_some(slot.offset_width))
+            .map_err(Error::Unavailable)
             .and_then(|()| {
                 let mut bytes = [0; 6];
-                if document
-                    .read_at(location, &mut bytes[..width])
-                    .map_err(|_| "could not read the DOS far pointer")?
-                    != width
-                {
-                    return Err("DOS far pointer is truncated");
+                if document.read_at(location, &mut bytes[..width])? != width {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "DOS branch pointer is truncated",
+                    )
+                    .into());
                 }
-                let segment =
-                    u16::from_le_bytes([bytes[slot.offset_width], bytes[slot.offset_width + 1]]);
+                let target_segment = if slot.far {
+                    u16::from_le_bytes([bytes[slot.offset_width], bytes[slot.offset_width + 1]])
+                } else {
+                    segment
+                };
                 bytes[slot.offset_width..].fill(0);
                 let offset = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-                self.checked_dos_far_target(segment, offset, document.len())
+                self.checked_dos_target(target_segment, offset, document.len())
+                    .map_err(Error::Unavailable)
             });
-        Ok(DosFarSlot {
+        Ok(BranchSlot {
             operand: AddressOperand::Indirect {
                 slot: address,
                 width,
@@ -609,7 +747,94 @@ impl Analysis {
         })
     }
 
-    fn checked_dos_far_target(
+    pub(crate) fn dos_branch_slot_reference<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        instruction_offset: FileOffset,
+        instruction_length: usize,
+        segment: u16,
+        slot: X86CsBranchSlot,
+        target: VirtualAddress,
+    ) -> Result<Option<ReferenceKind>, Error> {
+        let Ok(slot) = self.dos_branch_slot(
+            document,
+            instruction_offset,
+            instruction_length,
+            segment,
+            slot,
+        ) else {
+            return Ok(None);
+        };
+        slot.reference_kind(target, DosAddress::linear)
+    }
+
+    fn ne_branch_slot<S: ByteSource>(
+        image: &Executable,
+        document: &mut Document<S>,
+        instruction: FileRange,
+        segment: u16,
+        slot: X86CsBranchSlot,
+    ) -> Result<BranchSlot<VirtualAddress>, &'static str> {
+        let width = slot.offset_width + if slot.far { 2 } else { 0 };
+        let (address, range) = image.ne_cs_slot(segment, instruction, slot.offset, width)?;
+        let destination = if slot.far {
+            image
+                .ne_internal_far_target(segment, range, range)
+                .ok_or(Error::Unavailable(
+                    "NE far pointer has no unique file-backed internal fixup",
+                ))
+        } else {
+            image
+                .ne_near_slot_fixup(segment, range)
+                .map_err(Error::Unavailable)
+                .and_then(|fixup| {
+                    let target = if let Some(target) = fixup {
+                        target
+                    } else {
+                        let mut bytes = [0; 4];
+                        if document.read_at(range.offset, &mut bytes[..width])? != width {
+                            return Err(std::io::Error::new(
+                                std::io::ErrorKind::UnexpectedEof,
+                                "NE near branch pointer is truncated",
+                            )
+                            .into());
+                        }
+                        NeAddress {
+                            segment,
+                            offset: u32::from_le_bytes(bytes).try_into().map_err(|_| {
+                                Error::Unavailable("NE near branch offset exceeds 16 bits")
+                            })?,
+                        }
+                    };
+                    image.ne_code_target(target).ok_or(Error::Unavailable(
+                        "NE near branch destination has no unambiguous file backing",
+                    ))
+                })
+        };
+        Ok(BranchSlot {
+            operand: AddressOperand::Indirect {
+                slot: address.packed(),
+                width,
+            },
+            target: destination,
+        })
+    }
+
+    pub(crate) fn ne_branch_slot_reference<S: ByteSource>(
+        image: &Executable,
+        document: &mut Document<S>,
+        instruction: FileRange,
+        segment: u16,
+        slot: X86CsBranchSlot,
+        target: NeAddress,
+    ) -> Result<Option<ReferenceKind>, Error> {
+        let Ok(slot) = Self::ne_branch_slot(image, document, instruction, segment, slot) else {
+            return Ok(None);
+        };
+        slot.reference_kind(target.packed(), std::convert::identity)
+    }
+
+    fn checked_dos_target(
         &self,
         segment: u16,
         offset: u32,
@@ -617,10 +842,10 @@ impl Analysis {
     ) -> Result<DosAddress, &'static str> {
         let target = DosAddress {
             segment,
-            offset: u16::try_from(offset).map_err(|_| "DOS far offset exceeds 16 bits")?,
+            offset: u16::try_from(offset).map_err(|_| "DOS branch offset exceeds 16 bits")?,
         };
         self.operand_offset(target.linear(), len)
-            .map_err(|_| "DOS far destination is outside the backed load module")?;
+            .map_err(|_| "DOS branch destination is outside the backed load module")?;
         Ok(target)
     }
 
@@ -630,26 +855,46 @@ impl Analysis {
         slot: VirtualAddress,
         width: usize,
         mode: DecodeMode,
+        source: (&DecodedInstruction, FileOffset),
     ) -> Result<(BranchTarget, FileOffset), Error> {
-        if mode.is_x86() && self.has_macho_loader_pointers() {
+        if self.has_macho_loader_pointers() {
             self.branch_pointer_span(slot, width, mode, document.len())?;
             self.load_reference_relocations(document)?;
         }
         if self.pe_import_spans.is_none()
-            && mode.is_x86()
             && let Some(image) = &self.executable
-            && image.pe_imports.present()
+            && image.pe_imports.requires_slot_check()
         {
             self.branch_pointer_span(slot, width, mode, document.len())?;
-            self.pe_import_spans = Some(match symbols::inspect_pe_import_spans(document, image) {
-                Ok(spans) => Ok(spans),
-                Err(formats::FormatError::Document(error)) => return Err(error),
-                Err(error) => Err(format!(
-                    "cannot resolve PE pointer with incomplete import metadata: {error}"
-                )),
-            });
+            self.load_pe_import_spans(document)?;
         }
-        self.indirect_destination(document, slot, width, mode, true)
+        self.load_elf_branch_pointers(document)?;
+        self.indirect_destination(
+            document,
+            slot,
+            width,
+            mode,
+            true,
+            BranchInstruction::decoded(source.0, source.1),
+        )
+    }
+
+    pub(crate) fn indirect_reference_matches<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        operand: AddressOperand,
+        mode: DecodeMode,
+        source: BranchInstruction,
+        target: VirtualAddress,
+    ) -> Result<bool, Error> {
+        let AddressOperand::Indirect { slot, width } = operand else {
+            return Ok(false);
+        };
+        match self.indirect_destination(document, slot, width, mode, true, source) {
+            Ok((branch, _)) => Ok(branch.address == target),
+            Err(error @ Error::Io(_)) => Err(error),
+            Err(_) => Ok(false),
+        }
     }
 
     fn indirect_destination<S: ByteSource>(
@@ -659,20 +904,16 @@ impl Analysis {
         width: usize,
         mode: DecodeMode,
         resolve_loader: bool,
+        instruction: BranchInstruction,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if !matches!(width, 2 | 4 | 8) {
             return Err(analysis_error("unsupported indirect pointer width"));
         }
+        let source = instruction.range;
         let len = document.len();
         let start = self.branch_pointer_span(slot, width, mode, len)?;
-        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
-            if width != 4 {
-                return Err(analysis_error("an ARM literal pointer requires one word"));
-            }
-            return self.arm_literal_destination(document, slot, start, resolve_loader);
-        }
         if let Some(image) = &self.executable
-            && image.pe_imports.present()
+            && image.pe_imports.requires_slot_check()
         {
             let spans = self
                 .pe_import_spans
@@ -680,30 +921,57 @@ impl Analysis {
                 .ok_or_else(|| analysis_error("PE import slots are checked on follow"))?
                 .as_ref()
                 .map_err(analysis_error)?;
-            let at = start.get() - image.slice.offset.get();
-            let index = spans.partition_point(|&(_, end)| end <= at);
-            if spans
-                .get(index)
-                .is_some_and(|&(first, _)| first < at + width as u64)
-            {
+            if pe_import_overlaps(
+                spans,
+                image.slice.offset,
+                FileRange {
+                    offset: start,
+                    len: width as u64,
+                },
+            ) {
                 return Err(analysis_error(
                     "PE import slot destination requires runtime loader state",
                 ));
             }
+            if pe_import_overlaps(spans, image.slice.offset, source) {
+                return Err(analysis_error(
+                    "PE import slot overlaps the branch instruction",
+                ));
+            }
+        }
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+            if width != 4 {
+                return Err(analysis_error("an ARM literal pointer requires one word"));
+            }
+            return self.arm_literal_destination(document, slot, start, resolve_loader, source);
         }
         let value = if let Some(image) = &self.executable
             && image.mach_o_dyld.pointer_fixups
         {
-            if !self.loader_relocations_loaded {
-                return Err(analysis_error(
-                    "Mach-O pointer relocation is checked on follow",
-                ));
-            }
-            macho_branch_pointer(image, start, width)?
+            self.macho_branch_pointer(image, start, width)?
         } else if let Some(image) = &self.executable
             && image.elf_dynamic.is_some()
         {
-            elf_branch_pointer_value(document, image, slot, width, resolve_loader)?
+            self.elf_branch_pointer_value(image, slot, width, resolve_loader)?
+        } else if let Some(image) = &self.executable
+            && image.uses_coff_base_relocations()
+            && mode.is_x86()
+        {
+            let address_field = (mode == DecodeMode::X86_32 && instruction.trailing_dword_address)
+                .then(|| source.end().ok()?.get().checked_sub(4).map(FileOffset::new))
+                .flatten()
+                .filter(|offset| *offset > source.offset)
+                .map(|offset| FileRange { offset, len: 4 });
+            coff_branch_pointer(
+                image,
+                source,
+                address_field,
+                FileRange {
+                    offset: start,
+                    len: width as u64,
+                },
+                true,
+            )?
         } else {
             RelocatedValue::Stored
         };
@@ -742,6 +1010,7 @@ impl Analysis {
         slot: VirtualAddress,
         start: FileOffset,
         resolve_loader: bool,
+        source: FileRange,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if !slot.get().is_multiple_of(4) {
             return Err(analysis_error(
@@ -749,16 +1018,33 @@ impl Analysis {
             ));
         }
         let (endian, value) = if let Some(image) = &self.executable {
-            if image.format != BinaryFormat::Elf32 || image.machine != Machine::Arm {
-                return Err(analysis_error(
-                    "ARM literal pointer requires a resolved loader value",
-                ));
-            }
-            let value = match (elf_file_type(image), image.elf_dynamic.is_some()) {
-                (Some(2 | 3), true) => {
-                    elf_branch_pointer_value(document, image, slot, 4, resolve_loader)?
+            let value = match (image.format, image.machine) {
+                (BinaryFormat::Elf32, Machine::Arm) => {
+                    match (elf_file_type(image), image.elf_dynamic.is_some()) {
+                        (Some(2 | 3), true) => {
+                            self.elf_branch_pointer_value(image, slot, 4, resolve_loader)?
+                        }
+                        (Some(2), false) => RelocatedValue::Stored,
+                        _ => {
+                            return Err(analysis_error(
+                                "ARM literal pointer requires a resolved loader value",
+                            ));
+                        }
+                    }
                 }
-                (Some(2), false) => RelocatedValue::Stored,
+                (BinaryFormat::MachO32, Machine::Arm) if image.mach_o_dyld.pointer_fixups => {
+                    self.macho_branch_pointer(image, start, 4)?
+                }
+                _ if image.is_arm_coff_image() => coff_branch_pointer(
+                    image,
+                    source,
+                    None,
+                    FileRange {
+                        offset: start,
+                        len: 4,
+                    },
+                    false,
+                )?,
                 _ => {
                     return Err(analysis_error(
                         "ARM literal pointer requires a resolved loader value",
@@ -788,6 +1074,16 @@ impl Analysis {
                 ));
             }
         };
+        if pointer & 1 == 0
+            && self
+                .executable
+                .as_ref()
+                .is_some_and(|image| image.is_arm_coff_image() && image.machine == Machine::Thumb)
+        {
+            return Err(analysis_error(
+                "the ARM COFF code pointer lacks its required Thumb state bit",
+            ));
+        }
         let (mode, address) = match pointer & 3 {
             0 => (DecodeMode::Arm, pointer),
             1 | 3 => (DecodeMode::Thumb, pointer & !1),
@@ -799,7 +1095,74 @@ impl Analysis {
         };
         let address = VirtualAddress::new(u64::from(address));
         let offset = self.arm_code_offset(document, address, mode)?;
+        if self.executable.as_ref().is_some_and(|image| {
+            image.is_arm_coff_image()
+                && !image
+                    .regions
+                    .iter()
+                    .any(|region| region.executable && region.file.contains(offset))
+        }) {
+            return Err(analysis_error(
+                "ARM COFF literal pointer has a non-executable target",
+            ));
+        }
         Ok((BranchTarget { address, mode }, offset))
+    }
+
+    fn elf_branch_pointer_value(
+        &self,
+        image: &Executable,
+        slot: VirtualAddress,
+        width: usize,
+        resolve_loader: bool,
+    ) -> Result<RelocatedValue, Error> {
+        if !resolve_loader {
+            return Err(analysis_error(
+                "ELF pointer relocation is checked on follow",
+            ));
+        }
+        let pointers = self
+            .elf_branch_pointers
+            .as_ref()
+            .ok_or_else(|| analysis_error("ELF pointer relocation metadata is unavailable"))?
+            .as_ref()
+            .map_err(analysis_error)?;
+        match pointers.at(slot, width).map_err(analysis_error)? {
+            Some(relocation) => Ok(relocation),
+            None if elf_file_type(image) == Some(2) => Ok(RelocatedValue::Stored),
+            None => Err(analysis_error(
+                "indirect branch requires a proven ELF pointer relocation",
+            )),
+        }
+    }
+
+    fn macho_branch_pointer(
+        &self,
+        image: &Executable,
+        slot: FileOffset,
+        width: usize,
+    ) -> Result<RelocatedValue, Error> {
+        if !self.loader_relocations_loaded {
+            return Err(analysis_error(
+                "Mach-O pointer relocation is checked on follow",
+            ));
+        }
+        if image.pointer_relocations_incomplete {
+            return Err(analysis_error(
+                "Mach-O pointer relocation metadata is incomplete or conflicting",
+            ));
+        }
+        let relocations = &image.pointer_relocations;
+        let index = relocations.partition_point(|entry| entry.source.offset < slot);
+        relocations
+            .get(index)
+            .filter(|entry| entry.source.offset == slot && entry.source.len == width as u64)
+            .map(|entry| entry.value)
+            .ok_or_else(|| {
+                analysis_error(
+                    "Mach-O pointer lacks a checked rebase or requires runtime loader state",
+                )
+            })
     }
 
     pub(crate) fn arm_code_offset<S: ByteSource>(
@@ -950,7 +1313,7 @@ impl Analysis {
         self.interpretation.base = None;
         self.invalidate();
         self.executable = Some(image);
-        self.generation = Some(document.generation());
+        self.revision = document.revision().ok();
         Ok(offset)
     }
 
@@ -990,7 +1353,7 @@ impl Analysis {
         let map_address = if file_view {
             Executable::file_view_va
         } else {
-            Executable::file_to_va
+            Executable::unique_file_to_va
         };
         let mut previous_mapping = None;
         let mut thumb_state = None;
@@ -1017,18 +1380,23 @@ impl Analysis {
                 previous_mapping = Some(mapping);
             }
             let (address, mapped) = self.address_at_with(offset, map_address)?;
+            let mut ambiguous_source = false;
+            let mut ambiguous_continuation = false;
             let mut buffer = [0u8; 15];
             let mut read_len = if data { 4 } else { mode.max_instruction_len() }.min(buffer.len());
             if let Some(end) = mapping.end {
                 read_len = read_len.min((end.get() - offset.get()).min(read_len as u64) as usize);
             }
             if let Some(image) = &self.executable {
+                ambiguous_source =
+                    !mapped && map_address(image, offset) == Err(formats::AddressError::Ambiguous);
                 // Decode only a contiguous VA span. File-adjacent regions can
                 // describe unrelated virtual memory or ambiguous mappings.
                 for byte in 1..read_len {
                     let contiguous = offset.get().checked_add(byte as u64).is_some_and(|file| {
                         let next = map_address(image, FileOffset::new(file));
                         if mapped {
+                            ambiguous_continuation = next == Err(formats::AddressError::Ambiguous);
                             address
                                 .get()
                                 .checked_add(byte as u64)
@@ -1047,14 +1415,13 @@ impl Analysis {
                 .executable
                 .as_ref()
                 .filter(|image| image.dos.is_some() || image.ne.is_some());
+            let dos_segment = self.active_dos_code_segment(document.generation());
             let segment_ip = segmented
                 .filter(|_| mapped && mode == DecodeMode::X86_16)
                 .and_then(|_| {
                     // A resolved DOS far jump establishes CS for its revision.
                     // NE instead supplies the ordinal for every mapped byte.
-                    let base = if let Some(segment) =
-                        self.active_dos_code_segment(document.generation())
-                    {
+                    let base = if let Some(segment) = dos_segment {
                         u64::from(segment) * 16
                     } else {
                         let ne = NeAddress::from_packed(address)?;
@@ -1074,6 +1441,13 @@ impl Analysis {
             let thumb_boundary = thumb && mapping.thumb_aligned(offset, address, mapped);
             if !thumb_boundary || next_thumb_address.is_some_and(|next| next != address.get()) {
                 thumb_state = None;
+            }
+            if thumb_boundary
+                && thumb_state.is_none()
+                && let Some(&(cached_address, state)) = self.thumb_boundaries.get(&offset)
+                && cached_address == address
+            {
+                thumb_state = Some(state);
             }
             let state_at_row = thumb_state;
             let mut instruction = if data {
@@ -1173,8 +1547,7 @@ impl Analysis {
                         .is_ok()
             });
             let mut ne_indirect = None;
-            let (dos_far_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch
-            {
+            let (dos_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch {
                 if mapped
                     && mode == DecodeMode::X86_16
                     && let Some(image) = self.executable.as_ref().filter(|image| image.ne.is_some())
@@ -1199,7 +1572,7 @@ impl Analysis {
                     }
                 }
             } else if mapped
-                && let Some(slot) = instruction.x86_cs_far_slot
+                && let Some(slot) = instruction.x86_cs_branch_slot
                 && let Some(image) = self.executable.as_ref().filter(|image| image.ne.is_some())
                 && let Some(source) = NeAddress::from_packed(address)
             {
@@ -1207,32 +1580,30 @@ impl Analysis {
                     offset,
                     len: instruction.length as u64,
                 };
-                match image.ne_cs_far_slot(source.segment, range, slot.offset, slot.offset_width) {
-                    Ok((address, target)) => {
-                        operand = Some(AddressOperand::Indirect {
-                            slot: address,
-                            width: slot.offset_width + 2,
-                        });
-                        ne_indirect = target.map(|address| BranchTarget { address, mode });
-                        let problem = target
-                            .is_none()
-                            .then_some("NE far pointer has no unique file-backed internal fixup");
-                        (None, problem)
+                match Self::ne_branch_slot(image, document, range, source.segment, slot) {
+                    Ok(slot) => {
+                        operand = Some(slot.operand);
+                        match slot.target {
+                            Ok(address) => {
+                                ne_indirect = Some(BranchTarget { address, mode });
+                                (None, None)
+                            }
+                            Err(Error::Unavailable(problem)) => (None, Some(problem)),
+                            Err(_) => (None, Some("could not read the NE branch pointer")),
+                        }
                     }
                     Err(problem) => (None, Some(problem)),
                 }
-            } else if let (Some(slot), Some((base, _))) = (instruction.x86_cs_far_slot, segment_ip)
-                && self
-                    .executable
-                    .as_ref()
-                    .is_some_and(|image| image.dos.is_some())
+            } else if segment_ip.is_some()
+                && let (Some(slot), Some(segment)) = (instruction.x86_cs_branch_slot, dos_segment)
             {
-                match self.dos_far_slot(document, offset, instruction.length, base, slot) {
+                match self.dos_branch_slot(document, offset, instruction.length, segment, slot) {
                     Ok(slot) => {
                         operand = Some(slot.operand);
                         match slot.target {
                             Ok(target) => (Some(target), None),
-                            Err(problem) => (None, Some(problem)),
+                            Err(Error::Unavailable(problem)) => (None, Some(problem)),
+                            Err(_) => (None, Some("could not read the DOS branch pointer")),
                         }
                     }
                     Err(problem) => (None, Some(problem)),
@@ -1254,10 +1625,17 @@ impl Analysis {
                 };
                 (None, problem)
             };
-            let branch = dos_far_target
+            let branch_problem = if ambiguous_source
+                || ambiguous_continuation && instruction.status == DecodeStatus::Truncated
+            {
+                Some("instruction source belongs to overlapping mappings")
+            } else {
+                branch_problem
+            };
+            let branch = dos_target
                 .map(dos_branch_target)
                 .or(instruction.direct_branch)
-                .map(|branch| (branch, dos_far_target.map(|target| target.segment)));
+                .map(|branch| (branch, dos_target.map(|target| target.segment)));
             // Two instructions can reach the same target through distinct
             // slots. A label for either slot must identify its own row.
             let shared_branch =
@@ -1280,16 +1658,20 @@ impl Analysis {
                     }
                 });
             let resolved_indirect =
-                ne_indirect.or_else(
-                    || match (numbered, operand, dos_far_target, branch_problem) {
-                        (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => {
-                            self.indirect_destination(document, slot, width, mode, false)
-                                .ok()
-                                .map(|(target, _)| target)
-                        }
-                        _ => None,
-                    },
-                );
+                ne_indirect.or_else(|| match (numbered, operand, dos_target, branch_problem) {
+                    (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
+                        .indirect_destination(
+                            document,
+                            slot,
+                            width,
+                            mode,
+                            false,
+                            BranchInstruction::decoded(&instruction, offset),
+                        )
+                        .ok()
+                        .map(|(target, _)| target),
+                    _ => None,
+                });
             let indirect_branch_target = ne_indirect.or_else(|| {
                 resolved_indirect.filter(|_| matches!(mode, DecodeMode::Arm | DecodeMode::Thumb))
             });
@@ -1323,7 +1705,7 @@ impl Analysis {
                 operand,
                 indirect_target: resolved_indirect.map(|target| target.address),
                 thumb_it_unknown,
-                dos_far_target,
+                dos_target,
                 indirect_branch_target,
                 branch_problem,
             });
@@ -1388,27 +1770,6 @@ fn check_target_offset(offset: FileOffset, len: u64) -> Result<FileOffset, Error
     Ok(offset)
 }
 
-fn macho_branch_pointer(
-    image: &Executable,
-    slot: FileOffset,
-    width: usize,
-) -> Result<RelocatedValue, Error> {
-    if image.pointer_relocations_incomplete {
-        return Err(analysis_error(
-            "Mach-O pointer relocation metadata is incomplete or conflicting",
-        ));
-    }
-    let relocations = &image.pointer_relocations;
-    let index = relocations.partition_point(|entry| entry.source.offset < slot);
-    let relocation = relocations
-        .get(index)
-        .filter(|entry| entry.source.offset == slot && entry.source.len == width as u64)
-        .ok_or_else(|| {
-            analysis_error("Mach-O pointer lacks a checked rebase or requires runtime loader state")
-        })?;
-    Ok(relocation.value)
-}
-
 fn elf_file_type(image: &Executable) -> Option<u64> {
     image
         .fields
@@ -1417,30 +1778,62 @@ fn elf_file_type(image: &Executable) -> Option<u64> {
         .map(|field| field.value)
 }
 
-fn elf_branch_pointer_value<S: ByteSource>(
-    document: &mut Document<S>,
+fn pe_import_overlaps(spans: &[(u64, u64)], image_start: FileOffset, source: FileRange) -> bool {
+    let Some(start) = source.offset.get().checked_sub(image_start.get()) else {
+        return true;
+    };
+    let index = spans.partition_point(|&(_, end)| end <= start);
+    spans
+        .get(index)
+        .is_some_and(|&(first, _)| first.saturating_sub(start) < source.len)
+}
+
+fn coff_branch_pointer(
     image: &Executable,
-    slot: VirtualAddress,
-    width: usize,
-    resolve_loader: bool,
+    mut instruction: FileRange,
+    address_field: Option<FileRange>,
+    slot: FileRange,
+    allow_unchanged_slot: bool,
 ) -> Result<RelocatedValue, Error> {
-    if !resolve_loader {
+    if !image.base_relocations_available() {
         return Err(analysis_error(
-            "ELF pointer relocation is checked on follow",
+            "COFF base relocation metadata is incomplete",
         ));
     }
-    match symbols::inspect_elf_branch_pointer(document, image, slot, width).map_err(|error| {
-        match error {
-            formats::FormatError::Document(error) => error,
-            other => analysis_error(other),
-        }
-    })? {
-        Some(relocation) => Ok(relocation),
-        None if elf_file_type(image) == Some(2) => Ok(RelocatedValue::Stored),
-        None => Err(analysis_error(
-            "indirect branch requires a proven ELF pointer relocation",
-        )),
+    // A flat x86-32 near call or jump may rebase its trailing absolute
+    // address field. The checked full-width write cannot change its opcode.
+    if let Some(field) = address_field.filter(|field| image.checked_coff_pointer(*field).is_some())
+    {
+        instruction.len = field.offset.get() - instruction.offset.get();
     }
+    if image
+        .base_relocation_overlaps(instruction)
+        .map_err(analysis_error)?
+    {
+        return Err(analysis_error(
+            "COFF base relocation overlaps the branch instruction",
+        ));
+    }
+    if image.pe_relocations_stripped() {
+        return Ok(RelocatedValue::Stored);
+    }
+    if let Some(value) = image.checked_coff_pointer(slot) {
+        return Ok(value);
+    }
+    if !allow_unchanged_slot {
+        return Err(analysis_error(
+            "ARM COFF literal pointer lacks a checked HIGHLOW relocation",
+        ));
+    }
+    if image
+        .base_relocation_overlaps(slot)
+        .map_err(analysis_error)?
+    {
+        return Err(analysis_error(
+            "COFF branch slot lacks a checked full-width base relocation",
+        ));
+    }
+    Ok(RelocatedValue::Stored)
 }
 
 pub(crate) fn analysis_error(error: impl std::fmt::Display) -> Error {

@@ -45,15 +45,23 @@ pub(super) fn decode(word: u32) -> Option<String> {
 
 fn predicate_true(mnemonic: &str, predicate: u32, element: char, word: u32) -> String {
     let pattern = (word >> 5) & 31;
-    const LANES: [u16; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 64, 128, 256];
     let operands = format!("{mnemonic} p{predicate}.{element}");
+    if pattern == 31 {
+        operands
+    } else {
+        format!("{operands}, {}", predicate_pattern(pattern))
+    }
+}
+
+pub(super) fn predicate_pattern(pattern: u32) -> String {
+    const LANES: [u16; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 64, 128, 256];
     match pattern {
-        31 => operands,
-        29 => format!("{operands}, mul4"),
-        30 => format!("{operands}, mul3"),
-        0 => format!("{operands}, pow2"),
-        1..=13 => format!("{operands}, vl{}", LANES[pattern as usize - 1]),
-        _ => format!("{operands}, #{pattern}"),
+        31 => "all".into(),
+        29 => "mul4".into(),
+        30 => "mul3".into(),
+        0 => "pow2".into(),
+        1..=13 => format!("vl{}", LANES[pattern as usize - 1]),
+        _ => format!("#{pattern}"),
     }
 }
 

@@ -11,6 +11,9 @@ mod elf;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
+#[path = "../../../../tests/fixtures/macho_images.rs"]
+#[allow(dead_code)]
+mod macho_images;
 #[path = "../../../../tests/fixtures/ne_images.rs"]
 mod ne;
 #[path = "../../../../tests/fixtures/netware_images.rs"]
@@ -18,6 +21,36 @@ mod netware;
 #[path = "../../../../tests/fixtures/te_images.rs"]
 #[allow(dead_code)]
 mod te;
+
+#[test]
+fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
+    let mut original = elf::elf(64, true, 1);
+    original[7] = 9;
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x200);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    let index = ui
+        .editor
+        .executable()
+        .unwrap()
+        .fields
+        .iter()
+        .position(|field| field.name == "ELF.OsAbi")
+        .unwrap();
+    for _ in 0..index {
+        key(&mut ui, KeyCode::Down);
+    }
+    assert!(screen(&mut ui, 100, 25).contains("ELF.OsAbi = 9  FO 7+1"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(7));
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
 
 #[test]
 fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
@@ -81,6 +114,45 @@ fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
         );
         assert_eq!(bytes(&mut ui), original);
     }
+}
+
+#[test]
+fn pe_range_browser_marks_coff_section_payload_for_export() {
+    let original = pe::section_coff_sample(0x14c);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('g'));
+    for _ in 0..6 {
+        key(&mut ui, KeyCode::Down);
+    }
+    let output = screen(&mut ui, 80, 25);
+    assert!(
+        output.contains("FO 0000000000000748+C  PE file metadata"),
+        "{output}"
+    );
+    key(&mut ui, KeyCode::Char('b'));
+    let range = hiewbie_core::formats::FileRange {
+        offset: FileOffset::new(0x748),
+        len: 12,
+    };
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), range.offset);
+    assert_eq!(ui.editor.block_selection().unwrap().range, range);
+    assert_eq!(
+        ui.editor.dispatch(Command::ExportBlock).unwrap(),
+        Effect::ExportBlock(range)
+    );
+    let mut payload = [0; 12];
+    assert_eq!(
+        ui.editor
+            .document_mut()
+            .read_at(range.offset, &mut payload)
+            .unwrap(),
+        12
+    );
+    assert_eq!(&payload, b"COFF-LINES!!");
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
@@ -273,6 +345,50 @@ fn elf_unavailable_section_table_retains_header_navigation_and_raw_descriptor() 
     ui.editor.dispatch(Command::GotoEntry).unwrap();
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn malformed_macho_object_section_follows_raw_record_and_independent_sibling() {
+    let cpu = 0x0100_0007;
+    let mut original = macho_images::object(cpu, false, &[]);
+    let descriptor = macho_images::section_at(cpu, 0);
+    macho_images::put32(&mut original, descriptor + 48, u32::MAX, false);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x700);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    let output = screen(&mut ui, 100, 25);
+    assert!(output.contains("Section[1] __TEXT,__text"), "{output}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(
+        ui.message.contains("no file-backed target"),
+        "{}",
+        ui.message
+    );
+    assert!(ui.dialog.is_some());
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(
+        ui.editor.dispatch(Command::ReturnNavigation).unwrap(),
+        Effect::None
+    );
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(descriptor as u64));
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor(), origin);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        ui.editor.cursor(),
+        FileOffset::new(macho_images::DATA as u64)
+    );
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]

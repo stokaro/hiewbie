@@ -1,6 +1,6 @@
 # LLVM MC 23.1.6 -triple=thumbv6t2-none-eabi -show-encoding, .syntax unified and .thumb.
 # Source or negative mutation, stored LE bytes, expected result, optional ARMv6T2 override.
-# SP-bearing USADA8 encodings are permitted by Armv8-A.
+# SP-bearing Thumb-2 expansions are assembled with thumbv8-none-eabi.
 bfi r2, r3, #12, #20	63f31f32	bfi r2, r3, 0xc, 0x14
 bfi lr, r4, #31, #1	64f3df7e	bfi lr, r4, 0x1f, 0x1
 bfi r0, r1, #0, #32	61f31f00	bfi r0, r1, 0x0, 0x20
@@ -25,7 +25,7 @@ srsia sp, #0x12	8de912c0	srsia.w sp, 0x12
 srsdb sp, #0x1b	0de81bc0	srsdb.w sp, 0x1b
 srsia sp!, #0x1f	ade91fc0	srsia.w sp!, 0x1f
 BFI with most significant bit below least significant bit	63f30b32	invalid
-BFI with SP as source	6df31f32	invalid
+bfi r2, sp, #12, #20	6df31f32	bfi r2, sp, 0xc, 0x14	unsupported
 BFC with PC as destination	6ff35f4f	invalid
 BFC with reserved bit set	6ff37f48	invalid
 SBFX extending beyond bit 31	4cf3c17e	invalid
@@ -38,3 +38,32 @@ SRS with a non-SP base	2ce813c0	invalid
 SRS with reserved bit set	2de833c0	invalid
 Unallocated NEON selector with a branch-shaped second halfword	b0ff80e1	unknown
 Reserved VCVTA size with a branch-shaped second halfword	ffff00e0	invalid
+# Thumb-2 plain binary immediates. LLVM MC 23.1.6, thumbv6t2-none-eabi.
+addw r2, r3, #2748	03f6bc22	add.w r2, r3, 0xabc
+addw sp, sp, #4095	0df6ff7d	add.w sp, sp, 0xfff
+subw r2, r3, #2748	a3f6bc22	sub.w r2, r3, 0xabc
+subw sp, sp, #4095	adf6ff7d	sub.w sp, sp, 0xfff
+movw r3, #65244	4ff6dc63	mov r3, 0xfedc
+movt lr, #4660	c1f2342e	movt lr, 0x1234
+ssat r0, #32, r1, asr #31	21f3df70	ssat r0, 0x20, r1, asr 31
+ssat16 r0, #16, r1	21f30f00	ssat16 r0, 0x10, r1
+usat r0, #31, r1, asr #31	a1f3df70	usat r0, 0x1f, r1, asr 31
+usat16 r0, #15, r1	a1f30f00	usat16 r0, 0xf, r1
+# SP alternatives independently assembled with thumbv8-none-eabi.
+addw sp, r0, #4	00f2040d	add.w sp, r0, 0x4	unsupported
+subw sp, r0, #4	a0f2040d	sub.w sp, r0, 0x4	unsupported
+movw sp, #13107	43f2333d	mov sp, 0x3333	unsupported
+movt sp, #17185	c4f2213d	movt sp, 0x4321	unsupported
+ssat sp, #7, sp	0df3060d	ssat sp, 0x7, sp	unsupported
+ssat16 sp, #7, sp	2df3060d	ssat16 sp, 0x7, sp	unsupported
+# Mutations of register and fixed-bit fields from Arm DDI 0406C.c, A6.3.3.
+ADDW with PC as destination	03f2040f	invalid
+ADDW SP immediate with PC as destination	0df2040f	invalid
+SUBW with PC as destination	a3f2040f	invalid
+MOVW with PC as destination	4ff2040f	invalid
+MOVT with PC as destination	cff2040f	invalid
+SSAT with encoded high immediate bit	01f70100	invalid
+SSAT with reserved second halfword bit	00f32400	invalid
+SSAT16 with out-of-field saturation value	24f31f00	invalid
+USAT with PC as source	8ff30f00	invalid
+Unallocated plain-immediate operation	e5f20201	invalid

@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use yaxpeax_arm::armv7::{CReg, Instruction, Opcode, Operand, Reg};
 
-use super::armv6_media::REGISTERS;
+use super::{ArmRevision, armv6_media::REGISTERS};
 
 pub(super) const A32_CLREX: u32 = 0xf57f_f01f;
 
@@ -15,6 +15,59 @@ pub(super) fn cp15_sync_write(word: u32) -> bool {
         word & 0x0fff_0fff,
         0x0e07_0f90 | 0x0e07_0f95 | 0x0e07_0f9a | 0x0e07_0fba
     )
+}
+
+// Arm DDI 0406C.d, A8.8.248. The backend already handles narrow Thumb UDF.
+pub(super) fn udf(bytes: &[u8], thumb: bool) -> Option<Instruction> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?);
+    let immediate = if thumb {
+        let word = word.rotate_left(16);
+        if word & 0xfff0_f000 != 0xf7f0_a000 {
+            return None;
+        }
+        ((word >> 4) & 0xf000) | (word & 0x0fff)
+    } else {
+        if word & 0xfff0_00f0 != 0xe7f0_00f0 {
+            return None;
+        }
+        ((word >> 4) & 0xfff0) | (word & 0x000f)
+    };
+    Some(Instruction {
+        opcode: Opcode::UDF,
+        operands: [
+            Operand::Imm32(immediate),
+            Operand::Nothing,
+            Operand::Nothing,
+            Operand::Nothing,
+        ],
+        wide: thumb,
+        thumb_w: thumb,
+        thumb,
+        ..Instruction::default()
+    })
+}
+
+pub(super) fn a32_bxj(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?);
+    let condition = (word >> 28) as u8;
+    if condition == 15 || word & 0x0fff_fff0 != 0x012f_ff20 {
+        return None;
+    }
+    let register = (word & 15) as u8;
+    if register == 15 {
+        return Some(Err("invalid ARM BXJ register"));
+    }
+    Some(Ok(Instruction {
+        condition: super::condition_from_bits(condition),
+        opcode: Opcode::BXJ,
+        operands: [
+            Operand::Reg(Reg::from_u8(register)),
+            Operand::Nothing,
+            Operand::Nothing,
+            Operand::Nothing,
+        ],
+        ..Instruction::default()
+    }))
 }
 
 pub(super) fn thumb_cp15(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
@@ -38,6 +91,47 @@ pub(super) fn thumb_cp15(bytes: &[u8]) -> Option<Result<Instruction, &'static st
         thumb: true,
         ..Instruction::default()
     }))
+}
+
+pub(super) fn thumb_v6t2_reserved_hint(
+    bytes: &[u8],
+    revision: Option<ArmRevision>,
+) -> Option<Instruction> {
+    let [hint, 0xbf, ..] = bytes else { return None };
+    // Arm DDI 0406C.d, table A6-7. Reserved narrow hints have NOP behavior.
+    if revision != Some(ArmRevision::V6T2) || hint & 15 != 0 || *hint < 0x50 {
+        return None;
+    }
+    Some(Instruction {
+        opcode: Opcode::NOP,
+        thumb: true,
+        ..Instruction::default()
+    })
+}
+
+pub(super) fn thumb_v6t2_exception_return(
+    bytes: &[u8],
+    revision: Option<ArmRevision>,
+) -> Option<Instruction> {
+    // This zero-immediate SUBS encoding gained the ERET spelling with the
+    // ARMv7 Virtualization Extensions. ARMv6T2 already implements the SUBS.
+    if revision != Some(ArmRevision::V6T2) || bytes != [0xde, 0xf3, 0, 0x8f] {
+        return None;
+    }
+    Some(Instruction {
+        opcode: Opcode::SUB,
+        operands: [
+            Operand::Reg(Reg::from_u8(15)),
+            Operand::Reg(Reg::from_u8(14)),
+            Operand::Imm12(0),
+            Operand::Nothing,
+        ],
+        s: true,
+        wide: true,
+        thumb: true,
+        thumb_w: true,
+        ..Instruction::default()
+    })
 }
 
 pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {

@@ -3105,6 +3105,10 @@ fn reference_browser_preserves_the_relocation_overlapping_the_last_instruction()
 #[test]
 fn relocation_references_render_hex_slots_and_allow_repeat_from_hex() {
     let mut image = pe_checksum_fixture::sample(0x14c);
+    // This workflow exercises a complete x86 table, so use padding in the ARM slots.
+    for record in [0x40e, 0x410] {
+        pe_checksum_fixture::word(&mut image, record, 0);
+    }
     pe_checksum_fixture::word(&mut image, 0x414, 0x3330);
     for slot in [0x510, 0x530] {
         pe_checksum_fixture::dword(&mut image, slot, 0x4010a0);
@@ -3177,6 +3181,38 @@ fn x86_references_switch_hex_to_decode_and_share_the_search_dialog() {
     assert!(ui.editor.is_editing());
     assert!(!ui.editor.is_searching());
     assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn x86_reference_hits_outside_decode_viewport_show_the_hit_rows() {
+    let mut fixture = [0xcc; 0x400];
+    for (source, displacement) in [(0x20, 0x2db_i32), (0x130, 0x1cb)] {
+        fixture[source] = 0xe9;
+        fixture[source + 1..source + 5].copy_from_slice(&displacement.to_le_bytes());
+    }
+    let mut ui = ui(&fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x300)));
+    let before = screen(&mut ui, 100, 25);
+    assert!(before.contains("00000300: CC"));
+    assert!(!before.contains("00000020: E9DB020000"));
+
+    key(&mut ui, KeyCode::F(6));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
+    let first = screen(&mut ui, 100, 25);
+    assert!(first.contains("00000020: E9DB020000"), "{first}");
+    control(&mut ui, KeyCode::F(6));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x130));
+    let second = screen(&mut ui, 100, 25);
+    assert!(second.contains("00000130: E9CB010000"), "{second}");
+
+    key(&mut ui, KeyCode::Char('0'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x130));
+    key(&mut ui, KeyCode::Char('0'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
+    assert!(screen(&mut ui, 100, 25).contains("00000020: E9DB020000"));
 }
 
 #[test]
@@ -6088,9 +6124,37 @@ fn decode_crc_movbe_rows_match_observed_instruction_cells() {
 }
 
 #[test]
+fn decode_sse4a_vmx_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-sse4a-vmx-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_sse_legacy_controls_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-sse-legacy-controls-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
 fn decode_sha_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-sha-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_prefetch_and_long_nop_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-hints-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_group_two_rows_preserve_aliases_and_memory_operands() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-group-two-hiew-8.63.tsv"
     ));
 }
 
@@ -6461,6 +6525,33 @@ fn code_matches_the_observed_16_bit_instruction_rows() {
         let operand_cells: String = instruction.chars().skip(43).collect();
         assert_eq!(opcode_cells.trim_end(), *opcodes, "{row}");
         assert_eq!(operand_cells.trim_end(), *expected, "{row}");
+    }
+}
+
+#[test]
+fn code_matches_observed_legacy_simd_opcode_and_operand_cells() {
+    for row in include_str!("../../../../tests/fixtures/x86-sse-map-hiew-8.63.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let [bits, _, _, _, hex, opcodes, expected]: [&str; 7] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let mut bytes = [0x90; 16];
+        for (index, byte) in bytes.iter_mut().take(hex.len() / 2).enumerate() {
+            *byte = u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let mut ui = ui(&bytes);
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        key(&mut ui, KeyCode::Enter);
+        let output = screen(&mut ui, 100, 8);
+        let instruction = output.lines().nth(1).unwrap();
+        let opcode_cells: String = instruction.chars().skip(12).take(30).collect();
+        let operand_cells: String = instruction.chars().skip(43).collect();
+        assert_eq!(opcode_cells.trim_end(), opcodes, "{row}");
+        assert_eq!(operand_cells.trim_end(), expected, "{row}");
     }
 }
 

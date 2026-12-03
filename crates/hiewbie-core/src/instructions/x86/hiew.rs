@@ -203,16 +203,58 @@ pub(super) fn decoder_bytes<'a>(
             },
         );
     }
-    if !bytes
-        .iter()
-        .any(|byte| matches!(byte, 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0))
-    {
+    if !bytes.iter().any(|byte| {
+        matches!(
+            byte,
+            0x0d | 0x18..=0x1f | 0x2a | 0x78 | 0x79 | 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0
+        )
+    }) {
         return (bytes, PrefixOverride::default());
     }
     let Some(start) = opcode_start(bytes, profile.mode) else {
         return (bytes, PrefixOverride::default());
     };
     let (prefixes, opcode) = bytes.split_at(start);
+    if let [0x0f, operation @ (0x0d | 0x18..=0x1f), modrm, ..] = opcode
+        && (*operation != 0x18 || modrm & 0x20 != 0)
+    {
+        // HIEW uses a single r/m operand for these hints. Decode the
+        // address form as NOP /0 while preserving the original row bytes.
+        let mnemonic = (*operation == 0x0d).then_some("prefetch");
+        let operand = modrm & 0xc7;
+        if *operation != 0x1f || operand != *modrm {
+            scratch[..bytes.len()].copy_from_slice(bytes);
+            scratch[start + 1] = 0x1f;
+            scratch[start + 2] = operand;
+            return (
+                &scratch[..bytes.len()],
+                PrefixOverride {
+                    mnemonic,
+                    ..PrefixOverride::default()
+                },
+            );
+        }
+    }
+    if let [0x0f, operation @ (0x78 | 0x79), modrm, ..] = opcode
+        && prefixes.contains(&0x66)
+    {
+        // HIEW reads both EXTRQ operands through the register form. For
+        // the immediate form, it ignores the group selector as well.
+        let mask = if *operation == 0x78 { 7 } else { 0x3f };
+        let register = 0xc0 | (modrm & mask);
+        if register != *modrm {
+            scratch[..bytes.len()].copy_from_slice(bytes);
+            scratch[start + 2] = register;
+            return (&scratch[..bytes.len()], PrefixOverride::default());
+        }
+    }
+    if matches!(opcode, [0x0f, 0x38, 0x2a, 0xc0..=0xff, ..]) && prefixes.contains(&0x66) {
+        // HIEW displays the register-only MOVNTDQA form. PCMPEQQ has
+        // the same prefix and XMM selectors and accepts register sources.
+        scratch[..bytes.len()].copy_from_slice(bytes);
+        scratch[start + 2] = 0x29;
+        return (&scratch[..bytes.len()], PrefixOverride::default());
+    }
     if let [0x0f, 0xae, modrm, ..] = opcode {
         if *modrm >= 0xe8
             && prefixes
@@ -507,6 +549,8 @@ fn legacy_extension_rejection(
         .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
     let group_one = prefixes.iter().rfind(|&&byte| lock_or_rep(byte)).copied();
     match opcode {
+        [0x0f, 0x0d | 0x18..=0x1f, ..] if group_one == Some(0xf0) => Some((2, "#UD(lock)")),
+        [0x0f, 0x18, 0xc0..=0xff, ..] => Some((3, "#UD")),
         [0x0f, operation @ 0x71..=0x73, modrm, ..]
             if matches!(mandatory, None | Some(&0x66))
                 && !active_lock(prefixes)
@@ -528,7 +572,11 @@ fn legacy_extension_rejection(
                 "#UD(32)"
             },
         )),
-        [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
+        [0x0f, 0x78 | 0x79, ..] => match group_one {
+            Some(0xf0) => Some((2, "#UD(lock)")),
+            Some(0xf2 | 0xf3) => Some((2, "#UD")),
+            _ => None,
+        },
         [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
         [0x0f, 0x38, 0xf0 | 0xf1, ..] => match group_one {
             Some(0xf0) => Some((3, "#UD(lock)")),
@@ -538,6 +586,27 @@ fn legacy_extension_rejection(
             None if matches!(opcode.get(3), Some(0xc0..=0xff)) => Some((3, "#UD(mod)")),
             _ => None,
         },
+        // These legacy SIMD instructions reject repeat and LOCK before
+        // ModR/M. SSSE3 packed operations and PALIGNR also have MMX forms.
+        [0x0f, map, operation, ..]
+            if legacy_simd_map(*map, *operation)
+                || matches!(
+                    (*map, *operation),
+                    (0x38, 0x00..=0x0b | 0x1c..=0x1e)
+                        | (0x3a, 0x08..=0x0b | 0x0f | 0x40..=0x42)
+                ) =>
+        {
+            match group_one {
+                Some(0xf0) => Some((3, "#UD(lock)")),
+                Some(_) => Some((3, "#UD")),
+                None if mandatory != Some(&0x66)
+                    && !matches!((*map, *operation), (0x38, 0x00..=0x0b | 0x1c..=0x1e) | (0x3a, 0x0f)) =>
+                {
+                    Some((3, "#UD"))
+                }
+                None => None,
+            }
+        }
         [0x0f, 0x3a, 0x14..=0x17 | 0x20..=0x22 | 0x60..=0x63, ..]
             if mandatory != Some(&0x66) && !active_lock(prefixes) =>
         {
@@ -555,6 +624,23 @@ fn legacy_extension_rejection(
         )),
         _ => None,
     }
+}
+
+fn legacy_simd_map(map: u8, operation: u8) -> bool {
+    matches!(
+        (map, operation),
+        (
+            0x38,
+            0x10 | 0x14 | 0x15 | 0x17 | 0x20..=0x25 | 0x28..=0x2b
+                | 0x30..=0x35 | 0x37..=0x41 | 0xdb..=0xdf
+        ) | (0x3a, 0x44 | 0xdf)
+    )
+}
+
+pub(super) fn shows_legacy_simd_cs(bytes: &[u8], mode: DecodeMode) -> bool {
+    opcode_start(bytes, mode).is_some_and(|start| {
+        matches!(&bytes[start..], [0x0f, map, operation, ..] if legacy_simd_map(*map, *operation))
+    })
 }
 
 enum GroupNinePrefixes {
@@ -624,6 +710,9 @@ fn vex_rejection(
         return Some((header, "#UD()"));
     }
     let operation = *opcode.get(header)?;
+    if map == 1 && matches!(operation, 0x77 | 0xae) {
+        return vex_control_rejection(operation, flags, header, opcode.get(header + 1));
+    }
     let mandatory = flags & 3;
     let wide_vector = flags & 4 != 0;
     let vex_w = header == 3 && flags & 0x80 != 0;
@@ -675,6 +764,33 @@ fn vex_rejection(
             }),
     }?;
     Some((header + 1, reason))
+}
+
+fn vex_control_rejection(
+    operation: u8,
+    flags: u8,
+    header: usize,
+    modrm: Option<&u8>,
+) -> Option<(usize, &'static str)> {
+    let opcode_end = header + 1;
+    if flags & 3 != 0 {
+        return Some((opcode_end, "#UD"));
+    }
+    if operation == 0xae {
+        let &modrm = modrm?;
+        // The MXCSR group checks the selector and addressing mode before
+        // vvvv or L. A rejected selector consumes ModR/M and stops there.
+        if modrm >= 0xc0 || !matches!((modrm >> 3) & 7, 2 | 3) {
+            return Some((opcode_end + 1, "#UD"));
+        }
+    }
+    if flags & 0x78 != 0x78 {
+        Some((opcode_end, "#UD(vex.vvvv)"))
+    } else if operation == 0xae && flags & 4 != 0 {
+        Some((opcode_end, "#UD(vex.L)"))
+    } else {
+        None
+    }
 }
 
 fn vex_lane_rejection(
@@ -782,6 +898,12 @@ pub(super) fn display_instruction(
         Code::Tzcnt_r32_rm32 => displayed.set_code(Code::Bsf_r32_rm32),
         Code::Tzcnt_r64_rm64 => displayed.set_code(Code::Bsf_r64_rm64),
         Code::Clflushopt_m8 => displayed.set_code(Code::Clflush_m8),
+        Code::Pcmpeqq_xmm_xmmm128
+            if opcode_start(bytes, profile.mode)
+                .is_some_and(|start| matches!(&bytes[start..], [0x0f, 0x38, 0x2a, ..])) =>
+        {
+            displayed.set_code(Code::Movntdqa_xmm_m128);
+        }
         // The observed comparison names use only the predicate field.
         // Keep the original immediate for byte spans and metadata.
         Code::Cmpps_xmm_xmmm128_imm8
@@ -891,6 +1013,7 @@ pub(super) struct PrefixOverride {
     pub rejection: Option<&'static str>,
     pub display_only_lock: bool,
     pub waiting_code: Option<Code>,
+    pub mnemonic: Option<&'static str>,
 }
 
 fn waiting_code(bytes: &[u8], mode: DecodeMode) -> Option<Code> {

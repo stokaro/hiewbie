@@ -9,6 +9,7 @@ mod immediate;
 mod misc;
 mod mixed;
 mod permute;
+mod register;
 mod structure;
 
 pub(super) enum NeonInstruction {
@@ -17,6 +18,7 @@ pub(super) enum NeonInstruction {
     Misc(misc::MiscOperation),
     Mixed(mixed::MixedOperation),
     Permute(permute::Permutation),
+    Register(register::RegisterTransfer),
     Structure(structure::StructureTransfer),
 }
 
@@ -28,6 +30,7 @@ impl NeonInstruction {
             Self::Misc(operation) => operation.render(condition),
             Self::Mixed(operation) => operation.render(condition),
             Self::Permute(operation) => operation.render(condition),
+            Self::Register(operation) => operation.render(condition),
             Self::Structure(transfer) => transfer.render(condition),
         }
     }
@@ -44,6 +47,7 @@ impl NeonInstruction {
             }
             Self::Misc(operation) => operation.allowed_in_thumb_it,
             Self::Mixed(operation) => operation.allowed_in_thumb_it,
+            Self::Register(operation) => operation.allowed_in_thumb_it(),
             Self::Immediate(_) | Self::Permute(_) | Self::Structure(_) => true,
         }
     }
@@ -111,6 +115,9 @@ impl VectorOperation {
 pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<NeonInstruction, &'static str>> {
     let word = u32::from_le_bytes(bytes.try_into().ok()?);
     let word = if thumb { word.rotate_left(16) } else { word };
+    if let Some(transfer) = register::decode(word, thumb) {
+        return Some(transfer.map(NeonInstruction::Register));
+    }
     let transfer_prefix = if thumb { 0xf900_0000 } else { 0xf400_0000 };
     if word & 0xff10_0000 == transfer_prefix {
         return structure::decode(word).map(|result| result.map(NeonInstruction::Structure));

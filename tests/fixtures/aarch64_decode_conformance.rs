@@ -18,6 +18,7 @@ pub fn check_versioned_corpus() -> usize {
     for row in include_str!("aarch64-decode.tsv")
         .lines()
         .chain(include_str!("aarch64-baseline-fields.tsv").lines())
+        .chain(include_str!("aarch64-memory-constraints.tsv").lines())
         .chain(include_str!("aarch64-register-fields.tsv").lines())
         .chain(include_str!("aarch64-fp-fields.tsv").lines())
         .chain(include_str!("aarch64-advsimd-arrangements.tsv").lines())
@@ -26,19 +27,29 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-lsui-pairs.tsv").lines())
         .chain(include_str!("aarch64-lsui-atomics.tsv").lines())
         .chain(include_str!("aarch64-system.tsv").lines())
+        .chain(include_str!("aarch64-pstate.tsv").lines())
+        .chain(include_str!("aarch64-sysreg128.tsv").lines())
         .chain(include_str!("aarch64-control-fields.tsv").lines())
+        .chain(include_str!("aarch64-sve-control.tsv").lines())
+        .chain(include_str!("aarch64-sve-count.tsv").lines())
+        .chain(include_str!("aarch64-sve-logical-address.tsv").lines())
+        .chain(include_str!("aarch64-sve-shift.tsv").lines())
+        .chain(include_str!("aarch64-sve-data-movement.tsv").lines())
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
         .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
         .chain(include_str!("aarch64-sve-gather-scatter.tsv").lines())
         .chain(include_str!("aarch64-sve-prefetch-non-temporal.tsv").lines())
         .chain(include_str!("aarch64-sve-indexed.tsv").lines())
         .chain(include_str!("aarch64-sve-predicate.tsv").lines())
+        .chain(include_str!("aarch64-sve-predicate-flow.tsv").lines())
         .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
         .chain(include_str!("aarch64-sve-float.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
         .chain(include_str!("aarch64-sme.tsv").lines())
+        .chain(include_str!("aarch64-sme-lookup.tsv").lines())
+        .chain(include_str!("aarch64-vector-lookup-and-match.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
         .chain(include_str!("aarch64-mte.tsv").lines())
         .chain(include_str!("aarch64-crypto.tsv").lines())
@@ -80,7 +91,14 @@ pub fn check_versioned_corpus() -> usize {
         if matches!(
             family,
             "a64-system"
+                | "a64-pstate"
+                | "a64-sysreg128"
                 | "sve-predicated"
+                | "sve-control"
+                | "sve-count"
+                | "sve-logical-address"
+                | "sve-shift"
+                | "sve-data-movement"
                 | "sve-contiguous"
                 | "sve-structure-replicate"
                 | "sve-gather-scatter"
@@ -91,6 +109,9 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve2-bitwise"
                 | "sve2-widening"
                 | "sme-matrix"
+                | "sme-lookup"
+                | "vector-lookup"
+                | "sve-match-histogram"
                 | "pauth-boundaries"
                 | "a64-mte"
                 | "lse"
@@ -124,7 +145,45 @@ pub fn check_versioned_corpus() -> usize {
             }
         }
     }
-    cases
+    cases + check_reserved_pstate_selectors()
+}
+
+fn check_reserved_pstate_selectors() -> usize {
+    let mut allocated = [false; 1024];
+    for row in include_str!("aarch64-pstate.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let word = u32::from_le_bytes(word_bytes(row.split('\t').nth(1).unwrap()));
+        let selector = (((word >> 16) & 7) << 7) | ((word >> 5) & 127);
+        assert!(
+            !allocated[selector as usize],
+            "duplicate selector {word:08x}"
+        );
+        allocated[selector as usize] = true;
+    }
+    let mut reserved = 0;
+    for (selector, allocated) in (0u32..).zip(allocated) {
+        if allocated {
+            continue;
+        }
+        let word = 0xd500_401f | ((selector >> 7) << 16) | ((selector & 127) << 5);
+        let bytes = word.to_le_bytes();
+        let decoded = decode_one(
+            &bytes,
+            VirtualAddress::new(0x1000),
+            DecodeMode::Aarch64,
+            Endian::Little,
+        )
+        .unwrap();
+        assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{word:08x}");
+        assert_eq!(decoded.bytes(), bytes);
+        assert_eq!(decoded.direct_branch, None);
+        assert_eq!(decoded.address_operand, None);
+        reserved += 1;
+    }
+    assert_eq!(reserved, 838);
+    reserved
 }
 
 pub fn check_pc_relative_corpus() -> usize {
@@ -171,6 +230,53 @@ pub fn check_pc_relative_corpus() -> usize {
             "{row}: {}",
             decoded.text
         );
+        cases += 1;
+    }
+    cases
+}
+
+pub fn check_compare_branch_corpus() -> usize {
+    let mode = DecodeMode::Aarch64;
+    let pc = VirtualAddress::new(0x1000);
+    let mut cases = 0;
+    for row in include_str!("aarch64-cmpbr.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let [bytes, target, source, expected]: [&str; 4] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let bytes = word_bytes(bytes);
+        let decoded = decode_one(&bytes, pc, mode, Endian::Little).unwrap();
+        assert_eq!(decoded.bytes(), bytes, "{source}");
+        assert_eq!(decoded.address_operand, None, "{source}");
+        if target == "-" {
+            assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{source}");
+            assert_eq!(decoded.direct_branch, None, "{source}");
+        } else {
+            let address = VirtualAddress::new(u64::from_str_radix(target, 16).unwrap());
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{source}");
+            assert_eq!(decoded.text, expected, "{source}");
+            assert_eq!(decoded.direct_branch, Some(BranchTarget { address, mode }));
+        }
+        for length in 1..4 {
+            let tail = decode_one(&bytes[..length], pc, mode, Endian::Little).unwrap();
+            assert_eq!(tail.bytes(), &bytes[..length], "{source}");
+            assert_eq!(tail.status, DecodeStatus::Truncated, "{source}");
+            assert_eq!(tail.direct_branch, None, "{source}");
+        }
+        cases += 4;
+    }
+
+    // CBGT W3, #63, #1020 and CBLT WZR, #0, #-1024 keep their
+    // decoded operands when the target falls outside the address domain.
+    for (bytes, pc) in [
+        ([0xe3, 0x9f, 0x1f, 0x75], u64::MAX - 3),
+        ([0x1f, 0x20, 0x20, 0x75], 0x3fc),
+    ] {
+        let decoded = decode_one(&bytes, VirtualAddress::new(pc), mode, Endian::Little).unwrap();
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.direct_branch, None);
+        assert!(decoded.text.ends_with("<address out of range>"));
         cases += 1;
     }
     cases

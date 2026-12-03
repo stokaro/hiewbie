@@ -1,0 +1,1299 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# Legacy SSE4.1, PCMPGTQ, and AES-NI selected opcode maps. Each file uses 16-byte NOP-padded slots.
+16	register-prefix	0000	plain / 0F3810 / CA / pblendvb	0F3810CA	0F3810	#UD
+32	register-prefix	0000	plain / 0F3810 / CA / pblendvb	0F3810CA	0F3810	#UD
+64	register-prefix	0000	plain / 0F3810 / CA / pblendvb	0F3810CA	0F3810	#UD
+16	register-prefix	0010	66 / 0F3810 / CA / pblendvb	660F3810CA	660F3810CA	pblendvb     xmm1,xmm2
+32	register-prefix	0010	66 / 0F3810 / CA / pblendvb	660F3810CA	660F3810CA	pblendvb     xmm1,xmm2
+64	register-prefix	0010	66 / 0F3810 / CA / pblendvb	660F3810CA	660F3810CA	pblendvb     xmm1,xmm2
+16	register-prefix	0020	F2 / 0F3810 / CA / pblendvb	F20F3810CA	F20F3810	#UD
+32	register-prefix	0020	F2 / 0F3810 / CA / pblendvb	F20F3810CA	F20F3810	#UD
+64	register-prefix	0020	F2 / 0F3810 / CA / pblendvb	F20F3810CA	F20F3810	#UD
+16	register-prefix	0030	F3 / 0F3810 / CA / pblendvb	F30F3810CA	F30F3810	#UD
+32	register-prefix	0030	F3 / 0F3810 / CA / pblendvb	F30F3810CA	F30F3810	#UD
+64	register-prefix	0030	F3 / 0F3810 / CA / pblendvb	F30F3810CA	F30F3810	#UD
+16	register-prefix	0040	F0 / 0F3810 / CA / pblendvb	F00F3810CA	F00F3810	#UD(lock)
+32	register-prefix	0040	F0 / 0F3810 / CA / pblendvb	F00F3810CA	F00F3810	#UD(lock)
+64	register-prefix	0040	F0 / 0F3810 / CA / pblendvb	F00F3810CA	F00F3810	#UD(lock)
+16	register-prefix	0050	66F2 / 0F3810 / CA / pblendvb	66F20F3810CA	66F20F3810	#UD
+32	register-prefix	0050	66F2 / 0F3810 / CA / pblendvb	66F20F3810CA	66F20F3810	#UD
+64	register-prefix	0050	66F2 / 0F3810 / CA / pblendvb	66F20F3810CA	66F20F3810	#UD
+16	register-prefix	0060	F266 / 0F3810 / CA / pblendvb	F2660F3810CA	F2660F3810	#UD
+32	register-prefix	0060	F266 / 0F3810 / CA / pblendvb	F2660F3810CA	F2660F3810	#UD
+64	register-prefix	0060	F266 / 0F3810 / CA / pblendvb	F2660F3810CA	F2660F3810	#UD
+16	memory	0070	66 / 0F3810 / 4820 / pblendvb	660F38104820	660F38104820	pblendvb     xmm1,[bx][si][020]
+32	memory	0070	66 / 0F3810 / 4820 / pblendvb	660F38104820	660F38104820	pblendvb     xmm1,[eax][020]
+64	memory	0070	66 / 0F3810 / 4820 / pblendvb	660F38104820	660F38104820	pblendvb     xmm1,[rax][020]
+16	address-size	0080	6667 / 0F3810 / 4820 / pblendvb	66670F38104820	66670F38104820	pblendvb     xmm1,[eax][020]
+32	address-size	0080	6667 / 0F3810 / 4820 / pblendvb	66670F38104820	66670F38104820	pblendvb     xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F3810 / 4820 / pblendvb	66670F38104820	66670F38104820	pblendvb     xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F3814 / CA / blendvps	0F3814CA	0F3814	#UD
+32	register-prefix	0090	plain / 0F3814 / CA / blendvps	0F3814CA	0F3814	#UD
+64	register-prefix	0090	plain / 0F3814 / CA / blendvps	0F3814CA	0F3814	#UD
+16	register-prefix	00A0	66 / 0F3814 / CA / blendvps	660F3814CA	660F3814CA	blendvps     xmm1,xmm2
+32	register-prefix	00A0	66 / 0F3814 / CA / blendvps	660F3814CA	660F3814CA	blendvps     xmm1,xmm2
+64	register-prefix	00A0	66 / 0F3814 / CA / blendvps	660F3814CA	660F3814CA	blendvps     xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F3814 / CA / blendvps	F20F3814CA	F20F3814	#UD
+32	register-prefix	00B0	F2 / 0F3814 / CA / blendvps	F20F3814CA	F20F3814	#UD
+64	register-prefix	00B0	F2 / 0F3814 / CA / blendvps	F20F3814CA	F20F3814	#UD
+16	register-prefix	0000	F3 / 0F3814 / CA / blendvps	F30F3814CA	F30F3814	#UD
+32	register-prefix	0000	F3 / 0F3814 / CA / blendvps	F30F3814CA	F30F3814	#UD
+64	register-prefix	0000	F3 / 0F3814 / CA / blendvps	F30F3814CA	F30F3814	#UD
+16	register-prefix	0010	F0 / 0F3814 / CA / blendvps	F00F3814CA	F00F3814	#UD(lock)
+32	register-prefix	0010	F0 / 0F3814 / CA / blendvps	F00F3814CA	F00F3814	#UD(lock)
+64	register-prefix	0010	F0 / 0F3814 / CA / blendvps	F00F3814CA	F00F3814	#UD(lock)
+16	register-prefix	0020	66F2 / 0F3814 / CA / blendvps	66F20F3814CA	66F20F3814	#UD
+32	register-prefix	0020	66F2 / 0F3814 / CA / blendvps	66F20F3814CA	66F20F3814	#UD
+64	register-prefix	0020	66F2 / 0F3814 / CA / blendvps	66F20F3814CA	66F20F3814	#UD
+16	register-prefix	0030	F266 / 0F3814 / CA / blendvps	F2660F3814CA	F2660F3814	#UD
+32	register-prefix	0030	F266 / 0F3814 / CA / blendvps	F2660F3814CA	F2660F3814	#UD
+64	register-prefix	0030	F266 / 0F3814 / CA / blendvps	F2660F3814CA	F2660F3814	#UD
+16	memory	0040	66 / 0F3814 / 4820 / blendvps	660F38144820	660F38144820	blendvps     xmm1,[bx][si][020]
+32	memory	0040	66 / 0F3814 / 4820 / blendvps	660F38144820	660F38144820	blendvps     xmm1,[eax][020]
+64	memory	0040	66 / 0F3814 / 4820 / blendvps	660F38144820	660F38144820	blendvps     xmm1,[rax][020]
+16	address-size	0050	6667 / 0F3814 / 4820 / blendvps	66670F38144820	66670F38144820	blendvps     xmm1,[eax][020]
+32	address-size	0050	6667 / 0F3814 / 4820 / blendvps	66670F38144820	66670F38144820	blendvps     xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F3814 / 4820 / blendvps	66670F38144820	66670F38144820	blendvps     xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F3815 / CA / blendvpd	0F3815CA	0F3815	#UD
+32	register-prefix	0060	plain / 0F3815 / CA / blendvpd	0F3815CA	0F3815	#UD
+64	register-prefix	0060	plain / 0F3815 / CA / blendvpd	0F3815CA	0F3815	#UD
+16	register-prefix	0070	66 / 0F3815 / CA / blendvpd	660F3815CA	660F3815CA	blendvpd     xmm1,xmm2
+32	register-prefix	0070	66 / 0F3815 / CA / blendvpd	660F3815CA	660F3815CA	blendvpd     xmm1,xmm2
+64	register-prefix	0070	66 / 0F3815 / CA / blendvpd	660F3815CA	660F3815CA	blendvpd     xmm1,xmm2
+16	register-prefix	0080	F2 / 0F3815 / CA / blendvpd	F20F3815CA	F20F3815	#UD
+32	register-prefix	0080	F2 / 0F3815 / CA / blendvpd	F20F3815CA	F20F3815	#UD
+64	register-prefix	0080	F2 / 0F3815 / CA / blendvpd	F20F3815CA	F20F3815	#UD
+16	register-prefix	0090	F3 / 0F3815 / CA / blendvpd	F30F3815CA	F30F3815	#UD
+32	register-prefix	0090	F3 / 0F3815 / CA / blendvpd	F30F3815CA	F30F3815	#UD
+64	register-prefix	0090	F3 / 0F3815 / CA / blendvpd	F30F3815CA	F30F3815	#UD
+16	register-prefix	00A0	F0 / 0F3815 / CA / blendvpd	F00F3815CA	F00F3815	#UD(lock)
+32	register-prefix	00A0	F0 / 0F3815 / CA / blendvpd	F00F3815CA	F00F3815	#UD(lock)
+64	register-prefix	00A0	F0 / 0F3815 / CA / blendvpd	F00F3815CA	F00F3815	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F3815 / CA / blendvpd	66F20F3815CA	66F20F3815	#UD
+32	register-prefix	00B0	66F2 / 0F3815 / CA / blendvpd	66F20F3815CA	66F20F3815	#UD
+64	register-prefix	00B0	66F2 / 0F3815 / CA / blendvpd	66F20F3815CA	66F20F3815	#UD
+16	register-prefix	0000	F266 / 0F3815 / CA / blendvpd	F2660F3815CA	F2660F3815	#UD
+32	register-prefix	0000	F266 / 0F3815 / CA / blendvpd	F2660F3815CA	F2660F3815	#UD
+64	register-prefix	0000	F266 / 0F3815 / CA / blendvpd	F2660F3815CA	F2660F3815	#UD
+16	memory	0010	66 / 0F3815 / 4820 / blendvpd	660F38154820	660F38154820	blendvpd     xmm1,[bx][si][020]
+32	memory	0010	66 / 0F3815 / 4820 / blendvpd	660F38154820	660F38154820	blendvpd     xmm1,[eax][020]
+64	memory	0010	66 / 0F3815 / 4820 / blendvpd	660F38154820	660F38154820	blendvpd     xmm1,[rax][020]
+16	address-size	0020	6667 / 0F3815 / 4820 / blendvpd	66670F38154820	66670F38154820	blendvpd     xmm1,[eax][020]
+32	address-size	0020	6667 / 0F3815 / 4820 / blendvpd	66670F38154820	66670F38154820	blendvpd     xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F3815 / 4820 / blendvpd	66670F38154820	66670F38154820	blendvpd     xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F3817 / CA / ptest	0F3817CA	0F3817	#UD
+32	register-prefix	0030	plain / 0F3817 / CA / ptest	0F3817CA	0F3817	#UD
+64	register-prefix	0030	plain / 0F3817 / CA / ptest	0F3817CA	0F3817	#UD
+16	register-prefix	0040	66 / 0F3817 / CA / ptest	660F3817CA	660F3817CA	ptest        xmm1,xmm2
+32	register-prefix	0040	66 / 0F3817 / CA / ptest	660F3817CA	660F3817CA	ptest        xmm1,xmm2
+64	register-prefix	0040	66 / 0F3817 / CA / ptest	660F3817CA	660F3817CA	ptest        xmm1,xmm2
+16	register-prefix	0050	F2 / 0F3817 / CA / ptest	F20F3817CA	F20F3817	#UD
+32	register-prefix	0050	F2 / 0F3817 / CA / ptest	F20F3817CA	F20F3817	#UD
+64	register-prefix	0050	F2 / 0F3817 / CA / ptest	F20F3817CA	F20F3817	#UD
+16	register-prefix	0060	F3 / 0F3817 / CA / ptest	F30F3817CA	F30F3817	#UD
+32	register-prefix	0060	F3 / 0F3817 / CA / ptest	F30F3817CA	F30F3817	#UD
+64	register-prefix	0060	F3 / 0F3817 / CA / ptest	F30F3817CA	F30F3817	#UD
+16	register-prefix	0070	F0 / 0F3817 / CA / ptest	F00F3817CA	F00F3817	#UD(lock)
+32	register-prefix	0070	F0 / 0F3817 / CA / ptest	F00F3817CA	F00F3817	#UD(lock)
+64	register-prefix	0070	F0 / 0F3817 / CA / ptest	F00F3817CA	F00F3817	#UD(lock)
+16	register-prefix	0080	66F2 / 0F3817 / CA / ptest	66F20F3817CA	66F20F3817	#UD
+32	register-prefix	0080	66F2 / 0F3817 / CA / ptest	66F20F3817CA	66F20F3817	#UD
+64	register-prefix	0080	66F2 / 0F3817 / CA / ptest	66F20F3817CA	66F20F3817	#UD
+16	register-prefix	0090	F266 / 0F3817 / CA / ptest	F2660F3817CA	F2660F3817	#UD
+32	register-prefix	0090	F266 / 0F3817 / CA / ptest	F2660F3817CA	F2660F3817	#UD
+64	register-prefix	0090	F266 / 0F3817 / CA / ptest	F2660F3817CA	F2660F3817	#UD
+16	memory	00A0	66 / 0F3817 / 4820 / ptest	660F38174820	660F38174820	ptest        xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F3817 / 4820 / ptest	660F38174820	660F38174820	ptest        xmm1,[eax][020]
+64	memory	00A0	66 / 0F3817 / 4820 / ptest	660F38174820	660F38174820	ptest        xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F3817 / 4820 / ptest	66670F38174820	66670F38174820	ptest        xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F3817 / 4820 / ptest	66670F38174820	66670F38174820	ptest        xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F3817 / 4820 / ptest	66670F38174820	66670F38174820	ptest        xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F3820 / CA / pmovsxbw	0F3820CA	0F3820	#UD
+32	register-prefix	0000	plain / 0F3820 / CA / pmovsxbw	0F3820CA	0F3820	#UD
+64	register-prefix	0000	plain / 0F3820 / CA / pmovsxbw	0F3820CA	0F3820	#UD
+16	register-prefix	0010	66 / 0F3820 / CA / pmovsxbw	660F3820CA	660F3820CA	pmovsxbw     xmm1,xmm2
+32	register-prefix	0010	66 / 0F3820 / CA / pmovsxbw	660F3820CA	660F3820CA	pmovsxbw     xmm1,xmm2
+64	register-prefix	0010	66 / 0F3820 / CA / pmovsxbw	660F3820CA	660F3820CA	pmovsxbw     xmm1,xmm2
+16	register-prefix	0020	F2 / 0F3820 / CA / pmovsxbw	F20F3820CA	F20F3820	#UD
+32	register-prefix	0020	F2 / 0F3820 / CA / pmovsxbw	F20F3820CA	F20F3820	#UD
+64	register-prefix	0020	F2 / 0F3820 / CA / pmovsxbw	F20F3820CA	F20F3820	#UD
+16	register-prefix	0030	F3 / 0F3820 / CA / pmovsxbw	F30F3820CA	F30F3820	#UD
+32	register-prefix	0030	F3 / 0F3820 / CA / pmovsxbw	F30F3820CA	F30F3820	#UD
+64	register-prefix	0030	F3 / 0F3820 / CA / pmovsxbw	F30F3820CA	F30F3820	#UD
+16	register-prefix	0040	F0 / 0F3820 / CA / pmovsxbw	F00F3820CA	F00F3820	#UD(lock)
+32	register-prefix	0040	F0 / 0F3820 / CA / pmovsxbw	F00F3820CA	F00F3820	#UD(lock)
+64	register-prefix	0040	F0 / 0F3820 / CA / pmovsxbw	F00F3820CA	F00F3820	#UD(lock)
+16	register-prefix	0050	66F2 / 0F3820 / CA / pmovsxbw	66F20F3820CA	66F20F3820	#UD
+32	register-prefix	0050	66F2 / 0F3820 / CA / pmovsxbw	66F20F3820CA	66F20F3820	#UD
+64	register-prefix	0050	66F2 / 0F3820 / CA / pmovsxbw	66F20F3820CA	66F20F3820	#UD
+16	register-prefix	0060	F266 / 0F3820 / CA / pmovsxbw	F2660F3820CA	F2660F3820	#UD
+32	register-prefix	0060	F266 / 0F3820 / CA / pmovsxbw	F2660F3820CA	F2660F3820	#UD
+64	register-prefix	0060	F266 / 0F3820 / CA / pmovsxbw	F2660F3820CA	F2660F3820	#UD
+16	memory	0070	66 / 0F3820 / 4820 / pmovsxbw	660F38204820	660F38204820	pmovsxbw     xmm1,[bx][si][020]
+32	memory	0070	66 / 0F3820 / 4820 / pmovsxbw	660F38204820	660F38204820	pmovsxbw     xmm1,[eax][020]
+64	memory	0070	66 / 0F3820 / 4820 / pmovsxbw	660F38204820	660F38204820	pmovsxbw     xmm1,[rax][020]
+16	address-size	0080	6667 / 0F3820 / 4820 / pmovsxbw	66670F38204820	66670F38204820	pmovsxbw     xmm1,[eax][020]
+32	address-size	0080	6667 / 0F3820 / 4820 / pmovsxbw	66670F38204820	66670F38204820	pmovsxbw     xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F3820 / 4820 / pmovsxbw	66670F38204820	66670F38204820	pmovsxbw     xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F3821 / CA / pmovsxbd	0F3821CA	0F3821	#UD
+32	register-prefix	0090	plain / 0F3821 / CA / pmovsxbd	0F3821CA	0F3821	#UD
+64	register-prefix	0090	plain / 0F3821 / CA / pmovsxbd	0F3821CA	0F3821	#UD
+16	register-prefix	00A0	66 / 0F3821 / CA / pmovsxbd	660F3821CA	660F3821CA	pmovsxbd     xmm1,xmm2
+32	register-prefix	00A0	66 / 0F3821 / CA / pmovsxbd	660F3821CA	660F3821CA	pmovsxbd     xmm1,xmm2
+64	register-prefix	00A0	66 / 0F3821 / CA / pmovsxbd	660F3821CA	660F3821CA	pmovsxbd     xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F3821 / CA / pmovsxbd	F20F3821CA	F20F3821	#UD
+32	register-prefix	00B0	F2 / 0F3821 / CA / pmovsxbd	F20F3821CA	F20F3821	#UD
+64	register-prefix	00B0	F2 / 0F3821 / CA / pmovsxbd	F20F3821CA	F20F3821	#UD
+16	register-prefix	0000	F3 / 0F3821 / CA / pmovsxbd	F30F3821CA	F30F3821	#UD
+32	register-prefix	0000	F3 / 0F3821 / CA / pmovsxbd	F30F3821CA	F30F3821	#UD
+64	register-prefix	0000	F3 / 0F3821 / CA / pmovsxbd	F30F3821CA	F30F3821	#UD
+16	register-prefix	0010	F0 / 0F3821 / CA / pmovsxbd	F00F3821CA	F00F3821	#UD(lock)
+32	register-prefix	0010	F0 / 0F3821 / CA / pmovsxbd	F00F3821CA	F00F3821	#UD(lock)
+64	register-prefix	0010	F0 / 0F3821 / CA / pmovsxbd	F00F3821CA	F00F3821	#UD(lock)
+16	register-prefix	0020	66F2 / 0F3821 / CA / pmovsxbd	66F20F3821CA	66F20F3821	#UD
+32	register-prefix	0020	66F2 / 0F3821 / CA / pmovsxbd	66F20F3821CA	66F20F3821	#UD
+64	register-prefix	0020	66F2 / 0F3821 / CA / pmovsxbd	66F20F3821CA	66F20F3821	#UD
+16	register-prefix	0030	F266 / 0F3821 / CA / pmovsxbd	F2660F3821CA	F2660F3821	#UD
+32	register-prefix	0030	F266 / 0F3821 / CA / pmovsxbd	F2660F3821CA	F2660F3821	#UD
+64	register-prefix	0030	F266 / 0F3821 / CA / pmovsxbd	F2660F3821CA	F2660F3821	#UD
+16	memory	0040	66 / 0F3821 / 4820 / pmovsxbd	660F38214820	660F38214820	pmovsxbd     xmm1,[bx][si][020]
+32	memory	0040	66 / 0F3821 / 4820 / pmovsxbd	660F38214820	660F38214820	pmovsxbd     xmm1,[eax][020]
+64	memory	0040	66 / 0F3821 / 4820 / pmovsxbd	660F38214820	660F38214820	pmovsxbd     xmm1,[rax][020]
+16	address-size	0050	6667 / 0F3821 / 4820 / pmovsxbd	66670F38214820	66670F38214820	pmovsxbd     xmm1,[eax][020]
+32	address-size	0050	6667 / 0F3821 / 4820 / pmovsxbd	66670F38214820	66670F38214820	pmovsxbd     xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F3821 / 4820 / pmovsxbd	66670F38214820	66670F38214820	pmovsxbd     xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F3822 / CA / pmovsxbq	0F3822CA	0F3822	#UD
+32	register-prefix	0060	plain / 0F3822 / CA / pmovsxbq	0F3822CA	0F3822	#UD
+64	register-prefix	0060	plain / 0F3822 / CA / pmovsxbq	0F3822CA	0F3822	#UD
+16	register-prefix	0070	66 / 0F3822 / CA / pmovsxbq	660F3822CA	660F3822CA	pmovsxbq     xmm1,xmm2
+32	register-prefix	0070	66 / 0F3822 / CA / pmovsxbq	660F3822CA	660F3822CA	pmovsxbq     xmm1,xmm2
+64	register-prefix	0070	66 / 0F3822 / CA / pmovsxbq	660F3822CA	660F3822CA	pmovsxbq     xmm1,xmm2
+16	register-prefix	0080	F2 / 0F3822 / CA / pmovsxbq	F20F3822CA	F20F3822	#UD
+32	register-prefix	0080	F2 / 0F3822 / CA / pmovsxbq	F20F3822CA	F20F3822	#UD
+64	register-prefix	0080	F2 / 0F3822 / CA / pmovsxbq	F20F3822CA	F20F3822	#UD
+16	register-prefix	0090	F3 / 0F3822 / CA / pmovsxbq	F30F3822CA	F30F3822	#UD
+32	register-prefix	0090	F3 / 0F3822 / CA / pmovsxbq	F30F3822CA	F30F3822	#UD
+64	register-prefix	0090	F3 / 0F3822 / CA / pmovsxbq	F30F3822CA	F30F3822	#UD
+16	register-prefix	00A0	F0 / 0F3822 / CA / pmovsxbq	F00F3822CA	F00F3822	#UD(lock)
+32	register-prefix	00A0	F0 / 0F3822 / CA / pmovsxbq	F00F3822CA	F00F3822	#UD(lock)
+64	register-prefix	00A0	F0 / 0F3822 / CA / pmovsxbq	F00F3822CA	F00F3822	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F3822 / CA / pmovsxbq	66F20F3822CA	66F20F3822	#UD
+32	register-prefix	00B0	66F2 / 0F3822 / CA / pmovsxbq	66F20F3822CA	66F20F3822	#UD
+64	register-prefix	00B0	66F2 / 0F3822 / CA / pmovsxbq	66F20F3822CA	66F20F3822	#UD
+16	register-prefix	0000	F266 / 0F3822 / CA / pmovsxbq	F2660F3822CA	F2660F3822	#UD
+32	register-prefix	0000	F266 / 0F3822 / CA / pmovsxbq	F2660F3822CA	F2660F3822	#UD
+64	register-prefix	0000	F266 / 0F3822 / CA / pmovsxbq	F2660F3822CA	F2660F3822	#UD
+16	memory	0010	66 / 0F3822 / 4820 / pmovsxbq	660F38224820	660F38224820	pmovsxbq     xmm1,[bx][si][020]
+32	memory	0010	66 / 0F3822 / 4820 / pmovsxbq	660F38224820	660F38224820	pmovsxbq     xmm1,[eax][020]
+64	memory	0010	66 / 0F3822 / 4820 / pmovsxbq	660F38224820	660F38224820	pmovsxbq     xmm1,[rax][020]
+16	address-size	0020	6667 / 0F3822 / 4820 / pmovsxbq	66670F38224820	66670F38224820	pmovsxbq     xmm1,[eax][020]
+32	address-size	0020	6667 / 0F3822 / 4820 / pmovsxbq	66670F38224820	66670F38224820	pmovsxbq     xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F3822 / 4820 / pmovsxbq	66670F38224820	66670F38224820	pmovsxbq     xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F3823 / CA / pmovsxwd	0F3823CA	0F3823	#UD
+32	register-prefix	0030	plain / 0F3823 / CA / pmovsxwd	0F3823CA	0F3823	#UD
+64	register-prefix	0030	plain / 0F3823 / CA / pmovsxwd	0F3823CA	0F3823	#UD
+16	register-prefix	0040	66 / 0F3823 / CA / pmovsxwd	660F3823CA	660F3823CA	pmovsxwd     xmm1,xmm2
+32	register-prefix	0040	66 / 0F3823 / CA / pmovsxwd	660F3823CA	660F3823CA	pmovsxwd     xmm1,xmm2
+64	register-prefix	0040	66 / 0F3823 / CA / pmovsxwd	660F3823CA	660F3823CA	pmovsxwd     xmm1,xmm2
+16	register-prefix	0050	F2 / 0F3823 / CA / pmovsxwd	F20F3823CA	F20F3823	#UD
+32	register-prefix	0050	F2 / 0F3823 / CA / pmovsxwd	F20F3823CA	F20F3823	#UD
+64	register-prefix	0050	F2 / 0F3823 / CA / pmovsxwd	F20F3823CA	F20F3823	#UD
+16	register-prefix	0060	F3 / 0F3823 / CA / pmovsxwd	F30F3823CA	F30F3823	#UD
+32	register-prefix	0060	F3 / 0F3823 / CA / pmovsxwd	F30F3823CA	F30F3823	#UD
+64	register-prefix	0060	F3 / 0F3823 / CA / pmovsxwd	F30F3823CA	F30F3823	#UD
+16	register-prefix	0070	F0 / 0F3823 / CA / pmovsxwd	F00F3823CA	F00F3823	#UD(lock)
+32	register-prefix	0070	F0 / 0F3823 / CA / pmovsxwd	F00F3823CA	F00F3823	#UD(lock)
+64	register-prefix	0070	F0 / 0F3823 / CA / pmovsxwd	F00F3823CA	F00F3823	#UD(lock)
+16	register-prefix	0080	66F2 / 0F3823 / CA / pmovsxwd	66F20F3823CA	66F20F3823	#UD
+32	register-prefix	0080	66F2 / 0F3823 / CA / pmovsxwd	66F20F3823CA	66F20F3823	#UD
+64	register-prefix	0080	66F2 / 0F3823 / CA / pmovsxwd	66F20F3823CA	66F20F3823	#UD
+16	register-prefix	0090	F266 / 0F3823 / CA / pmovsxwd	F2660F3823CA	F2660F3823	#UD
+32	register-prefix	0090	F266 / 0F3823 / CA / pmovsxwd	F2660F3823CA	F2660F3823	#UD
+64	register-prefix	0090	F266 / 0F3823 / CA / pmovsxwd	F2660F3823CA	F2660F3823	#UD
+16	memory	00A0	66 / 0F3823 / 4820 / pmovsxwd	660F38234820	660F38234820	pmovsxwd     xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F3823 / 4820 / pmovsxwd	660F38234820	660F38234820	pmovsxwd     xmm1,[eax][020]
+64	memory	00A0	66 / 0F3823 / 4820 / pmovsxwd	660F38234820	660F38234820	pmovsxwd     xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F3823 / 4820 / pmovsxwd	66670F38234820	66670F38234820	pmovsxwd     xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F3823 / 4820 / pmovsxwd	66670F38234820	66670F38234820	pmovsxwd     xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F3823 / 4820 / pmovsxwd	66670F38234820	66670F38234820	pmovsxwd     xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F3824 / CA / pmovsxwq	0F3824CA	0F3824	#UD
+32	register-prefix	0000	plain / 0F3824 / CA / pmovsxwq	0F3824CA	0F3824	#UD
+64	register-prefix	0000	plain / 0F3824 / CA / pmovsxwq	0F3824CA	0F3824	#UD
+16	register-prefix	0010	66 / 0F3824 / CA / pmovsxwq	660F3824CA	660F3824CA	pmovsxwq     xmm1,xmm2
+32	register-prefix	0010	66 / 0F3824 / CA / pmovsxwq	660F3824CA	660F3824CA	pmovsxwq     xmm1,xmm2
+64	register-prefix	0010	66 / 0F3824 / CA / pmovsxwq	660F3824CA	660F3824CA	pmovsxwq     xmm1,xmm2
+16	register-prefix	0020	F2 / 0F3824 / CA / pmovsxwq	F20F3824CA	F20F3824	#UD
+32	register-prefix	0020	F2 / 0F3824 / CA / pmovsxwq	F20F3824CA	F20F3824	#UD
+64	register-prefix	0020	F2 / 0F3824 / CA / pmovsxwq	F20F3824CA	F20F3824	#UD
+16	register-prefix	0030	F3 / 0F3824 / CA / pmovsxwq	F30F3824CA	F30F3824	#UD
+32	register-prefix	0030	F3 / 0F3824 / CA / pmovsxwq	F30F3824CA	F30F3824	#UD
+64	register-prefix	0030	F3 / 0F3824 / CA / pmovsxwq	F30F3824CA	F30F3824	#UD
+16	register-prefix	0040	F0 / 0F3824 / CA / pmovsxwq	F00F3824CA	F00F3824	#UD(lock)
+32	register-prefix	0040	F0 / 0F3824 / CA / pmovsxwq	F00F3824CA	F00F3824	#UD(lock)
+64	register-prefix	0040	F0 / 0F3824 / CA / pmovsxwq	F00F3824CA	F00F3824	#UD(lock)
+16	register-prefix	0050	66F2 / 0F3824 / CA / pmovsxwq	66F20F3824CA	66F20F3824	#UD
+32	register-prefix	0050	66F2 / 0F3824 / CA / pmovsxwq	66F20F3824CA	66F20F3824	#UD
+64	register-prefix	0050	66F2 / 0F3824 / CA / pmovsxwq	66F20F3824CA	66F20F3824	#UD
+16	register-prefix	0060	F266 / 0F3824 / CA / pmovsxwq	F2660F3824CA	F2660F3824	#UD
+32	register-prefix	0060	F266 / 0F3824 / CA / pmovsxwq	F2660F3824CA	F2660F3824	#UD
+64	register-prefix	0060	F266 / 0F3824 / CA / pmovsxwq	F2660F3824CA	F2660F3824	#UD
+16	memory	0070	66 / 0F3824 / 4820 / pmovsxwq	660F38244820	660F38244820	pmovsxwq     xmm1,[bx][si][020]
+32	memory	0070	66 / 0F3824 / 4820 / pmovsxwq	660F38244820	660F38244820	pmovsxwq     xmm1,[eax][020]
+64	memory	0070	66 / 0F3824 / 4820 / pmovsxwq	660F38244820	660F38244820	pmovsxwq     xmm1,[rax][020]
+16	address-size	0080	6667 / 0F3824 / 4820 / pmovsxwq	66670F38244820	66670F38244820	pmovsxwq     xmm1,[eax][020]
+32	address-size	0080	6667 / 0F3824 / 4820 / pmovsxwq	66670F38244820	66670F38244820	pmovsxwq     xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F3824 / 4820 / pmovsxwq	66670F38244820	66670F38244820	pmovsxwq     xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F3825 / CA / pmovsxdq	0F3825CA	0F3825	#UD
+32	register-prefix	0090	plain / 0F3825 / CA / pmovsxdq	0F3825CA	0F3825	#UD
+64	register-prefix	0090	plain / 0F3825 / CA / pmovsxdq	0F3825CA	0F3825	#UD
+16	register-prefix	00A0	66 / 0F3825 / CA / pmovsxdq	660F3825CA	660F3825CA	pmovsxdq     xmm1,xmm2
+32	register-prefix	00A0	66 / 0F3825 / CA / pmovsxdq	660F3825CA	660F3825CA	pmovsxdq     xmm1,xmm2
+64	register-prefix	00A0	66 / 0F3825 / CA / pmovsxdq	660F3825CA	660F3825CA	pmovsxdq     xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F3825 / CA / pmovsxdq	F20F3825CA	F20F3825	#UD
+32	register-prefix	00B0	F2 / 0F3825 / CA / pmovsxdq	F20F3825CA	F20F3825	#UD
+64	register-prefix	00B0	F2 / 0F3825 / CA / pmovsxdq	F20F3825CA	F20F3825	#UD
+16	register-prefix	0000	F3 / 0F3825 / CA / pmovsxdq	F30F3825CA	F30F3825	#UD
+32	register-prefix	0000	F3 / 0F3825 / CA / pmovsxdq	F30F3825CA	F30F3825	#UD
+64	register-prefix	0000	F3 / 0F3825 / CA / pmovsxdq	F30F3825CA	F30F3825	#UD
+16	register-prefix	0010	F0 / 0F3825 / CA / pmovsxdq	F00F3825CA	F00F3825	#UD(lock)
+32	register-prefix	0010	F0 / 0F3825 / CA / pmovsxdq	F00F3825CA	F00F3825	#UD(lock)
+64	register-prefix	0010	F0 / 0F3825 / CA / pmovsxdq	F00F3825CA	F00F3825	#UD(lock)
+16	register-prefix	0020	66F2 / 0F3825 / CA / pmovsxdq	66F20F3825CA	66F20F3825	#UD
+32	register-prefix	0020	66F2 / 0F3825 / CA / pmovsxdq	66F20F3825CA	66F20F3825	#UD
+64	register-prefix	0020	66F2 / 0F3825 / CA / pmovsxdq	66F20F3825CA	66F20F3825	#UD
+16	register-prefix	0030	F266 / 0F3825 / CA / pmovsxdq	F2660F3825CA	F2660F3825	#UD
+32	register-prefix	0030	F266 / 0F3825 / CA / pmovsxdq	F2660F3825CA	F2660F3825	#UD
+64	register-prefix	0030	F266 / 0F3825 / CA / pmovsxdq	F2660F3825CA	F2660F3825	#UD
+16	memory	0040	66 / 0F3825 / 4820 / pmovsxdq	660F38254820	660F38254820	pmovsxdq     xmm1,[bx][si][020]
+32	memory	0040	66 / 0F3825 / 4820 / pmovsxdq	660F38254820	660F38254820	pmovsxdq     xmm1,[eax][020]
+64	memory	0040	66 / 0F3825 / 4820 / pmovsxdq	660F38254820	660F38254820	pmovsxdq     xmm1,[rax][020]
+16	address-size	0050	6667 / 0F3825 / 4820 / pmovsxdq	66670F38254820	66670F38254820	pmovsxdq     xmm1,[eax][020]
+32	address-size	0050	6667 / 0F3825 / 4820 / pmovsxdq	66670F38254820	66670F38254820	pmovsxdq     xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F3825 / 4820 / pmovsxdq	66670F38254820	66670F38254820	pmovsxdq     xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F3828 / CA / pmuldq	0F3828CA	0F3828	#UD
+32	register-prefix	0060	plain / 0F3828 / CA / pmuldq	0F3828CA	0F3828	#UD
+64	register-prefix	0060	plain / 0F3828 / CA / pmuldq	0F3828CA	0F3828	#UD
+16	register-prefix	0070	66 / 0F3828 / CA / pmuldq	660F3828CA	660F3828CA	pmuldq       xmm1,xmm2
+32	register-prefix	0070	66 / 0F3828 / CA / pmuldq	660F3828CA	660F3828CA	pmuldq       xmm1,xmm2
+64	register-prefix	0070	66 / 0F3828 / CA / pmuldq	660F3828CA	660F3828CA	pmuldq       xmm1,xmm2
+16	register-prefix	0080	F2 / 0F3828 / CA / pmuldq	F20F3828CA	F20F3828	#UD
+32	register-prefix	0080	F2 / 0F3828 / CA / pmuldq	F20F3828CA	F20F3828	#UD
+64	register-prefix	0080	F2 / 0F3828 / CA / pmuldq	F20F3828CA	F20F3828	#UD
+16	register-prefix	0090	F3 / 0F3828 / CA / pmuldq	F30F3828CA	F30F3828	#UD
+32	register-prefix	0090	F3 / 0F3828 / CA / pmuldq	F30F3828CA	F30F3828	#UD
+64	register-prefix	0090	F3 / 0F3828 / CA / pmuldq	F30F3828CA	F30F3828	#UD
+16	register-prefix	00A0	F0 / 0F3828 / CA / pmuldq	F00F3828CA	F00F3828	#UD(lock)
+32	register-prefix	00A0	F0 / 0F3828 / CA / pmuldq	F00F3828CA	F00F3828	#UD(lock)
+64	register-prefix	00A0	F0 / 0F3828 / CA / pmuldq	F00F3828CA	F00F3828	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F3828 / CA / pmuldq	66F20F3828CA	66F20F3828	#UD
+32	register-prefix	00B0	66F2 / 0F3828 / CA / pmuldq	66F20F3828CA	66F20F3828	#UD
+64	register-prefix	00B0	66F2 / 0F3828 / CA / pmuldq	66F20F3828CA	66F20F3828	#UD
+16	register-prefix	0000	F266 / 0F3828 / CA / pmuldq	F2660F3828CA	F2660F3828	#UD
+32	register-prefix	0000	F266 / 0F3828 / CA / pmuldq	F2660F3828CA	F2660F3828	#UD
+64	register-prefix	0000	F266 / 0F3828 / CA / pmuldq	F2660F3828CA	F2660F3828	#UD
+16	memory	0010	66 / 0F3828 / 4820 / pmuldq	660F38284820	660F38284820	pmuldq       xmm1,[bx][si][020]
+32	memory	0010	66 / 0F3828 / 4820 / pmuldq	660F38284820	660F38284820	pmuldq       xmm1,[eax][020]
+64	memory	0010	66 / 0F3828 / 4820 / pmuldq	660F38284820	660F38284820	pmuldq       xmm1,[rax][020]
+16	address-size	0020	6667 / 0F3828 / 4820 / pmuldq	66670F38284820	66670F38284820	pmuldq       xmm1,[eax][020]
+32	address-size	0020	6667 / 0F3828 / 4820 / pmuldq	66670F38284820	66670F38284820	pmuldq       xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F3828 / 4820 / pmuldq	66670F38284820	66670F38284820	pmuldq       xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F3829 / CA / pcmpeqq	0F3829CA	0F3829	#UD
+32	register-prefix	0030	plain / 0F3829 / CA / pcmpeqq	0F3829CA	0F3829	#UD
+64	register-prefix	0030	plain / 0F3829 / CA / pcmpeqq	0F3829CA	0F3829	#UD
+16	register-prefix	0040	66 / 0F3829 / CA / pcmpeqq	660F3829CA	660F3829CA	pcmpeqq      xmm1,xmm2
+32	register-prefix	0040	66 / 0F3829 / CA / pcmpeqq	660F3829CA	660F3829CA	pcmpeqq      xmm1,xmm2
+64	register-prefix	0040	66 / 0F3829 / CA / pcmpeqq	660F3829CA	660F3829CA	pcmpeqq      xmm1,xmm2
+16	register-prefix	0050	F2 / 0F3829 / CA / pcmpeqq	F20F3829CA	F20F3829	#UD
+32	register-prefix	0050	F2 / 0F3829 / CA / pcmpeqq	F20F3829CA	F20F3829	#UD
+64	register-prefix	0050	F2 / 0F3829 / CA / pcmpeqq	F20F3829CA	F20F3829	#UD
+16	register-prefix	0060	F3 / 0F3829 / CA / pcmpeqq	F30F3829CA	F30F3829	#UD
+32	register-prefix	0060	F3 / 0F3829 / CA / pcmpeqq	F30F3829CA	F30F3829	#UD
+64	register-prefix	0060	F3 / 0F3829 / CA / pcmpeqq	F30F3829CA	F30F3829	#UD
+16	register-prefix	0070	F0 / 0F3829 / CA / pcmpeqq	F00F3829CA	F00F3829	#UD(lock)
+32	register-prefix	0070	F0 / 0F3829 / CA / pcmpeqq	F00F3829CA	F00F3829	#UD(lock)
+64	register-prefix	0070	F0 / 0F3829 / CA / pcmpeqq	F00F3829CA	F00F3829	#UD(lock)
+16	register-prefix	0080	66F2 / 0F3829 / CA / pcmpeqq	66F20F3829CA	66F20F3829	#UD
+32	register-prefix	0080	66F2 / 0F3829 / CA / pcmpeqq	66F20F3829CA	66F20F3829	#UD
+64	register-prefix	0080	66F2 / 0F3829 / CA / pcmpeqq	66F20F3829CA	66F20F3829	#UD
+16	register-prefix	0090	F266 / 0F3829 / CA / pcmpeqq	F2660F3829CA	F2660F3829	#UD
+32	register-prefix	0090	F266 / 0F3829 / CA / pcmpeqq	F2660F3829CA	F2660F3829	#UD
+64	register-prefix	0090	F266 / 0F3829 / CA / pcmpeqq	F2660F3829CA	F2660F3829	#UD
+16	memory	00A0	66 / 0F3829 / 4820 / pcmpeqq	660F38294820	660F38294820	pcmpeqq      xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F3829 / 4820 / pcmpeqq	660F38294820	660F38294820	pcmpeqq      xmm1,[eax][020]
+64	memory	00A0	66 / 0F3829 / 4820 / pcmpeqq	660F38294820	660F38294820	pcmpeqq      xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F3829 / 4820 / pcmpeqq	66670F38294820	66670F38294820	pcmpeqq      xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F3829 / 4820 / pcmpeqq	66670F38294820	66670F38294820	pcmpeqq      xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F3829 / 4820 / pcmpeqq	66670F38294820	66670F38294820	pcmpeqq      xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F382A / CA / movntdqa	0F382ACA	0F382A	#UD
+32	register-prefix	0000	plain / 0F382A / CA / movntdqa	0F382ACA	0F382A	#UD
+64	register-prefix	0000	plain / 0F382A / CA / movntdqa	0F382ACA	0F382A	#UD
+16	register-prefix	0010	66 / 0F382A / CA / movntdqa	660F382ACA	660F382ACA	movntdqa     xmm1,xmm2
+32	register-prefix	0010	66 / 0F382A / CA / movntdqa	660F382ACA	660F382ACA	movntdqa     xmm1,xmm2
+64	register-prefix	0010	66 / 0F382A / CA / movntdqa	660F382ACA	660F382ACA	movntdqa     xmm1,xmm2
+16	register-prefix	0020	F2 / 0F382A / CA / movntdqa	F20F382ACA	F20F382A	#UD
+32	register-prefix	0020	F2 / 0F382A / CA / movntdqa	F20F382ACA	F20F382A	#UD
+64	register-prefix	0020	F2 / 0F382A / CA / movntdqa	F20F382ACA	F20F382A	#UD
+16	register-prefix	0030	F3 / 0F382A / CA / movntdqa	F30F382ACA	F30F382A	#UD
+32	register-prefix	0030	F3 / 0F382A / CA / movntdqa	F30F382ACA	F30F382A	#UD
+64	register-prefix	0030	F3 / 0F382A / CA / movntdqa	F30F382ACA	F30F382A	#UD
+16	register-prefix	0040	F0 / 0F382A / CA / movntdqa	F00F382ACA	F00F382A	#UD(lock)
+32	register-prefix	0040	F0 / 0F382A / CA / movntdqa	F00F382ACA	F00F382A	#UD(lock)
+64	register-prefix	0040	F0 / 0F382A / CA / movntdqa	F00F382ACA	F00F382A	#UD(lock)
+16	register-prefix	0050	66F2 / 0F382A / CA / movntdqa	66F20F382ACA	66F20F382A	#UD
+32	register-prefix	0050	66F2 / 0F382A / CA / movntdqa	66F20F382ACA	66F20F382A	#UD
+64	register-prefix	0050	66F2 / 0F382A / CA / movntdqa	66F20F382ACA	66F20F382A	#UD
+16	register-prefix	0060	F266 / 0F382A / CA / movntdqa	F2660F382ACA	F2660F382A	#UD
+32	register-prefix	0060	F266 / 0F382A / CA / movntdqa	F2660F382ACA	F2660F382A	#UD
+64	register-prefix	0060	F266 / 0F382A / CA / movntdqa	F2660F382ACA	F2660F382A	#UD
+16	memory	0070	66 / 0F382A / 4820 / movntdqa	660F382A4820	660F382A4820	movntdqa     xmm1,[bx][si][020]
+32	memory	0070	66 / 0F382A / 4820 / movntdqa	660F382A4820	660F382A4820	movntdqa     xmm1,[eax][020]
+64	memory	0070	66 / 0F382A / 4820 / movntdqa	660F382A4820	660F382A4820	movntdqa     xmm1,[rax][020]
+16	address-size	0080	6667 / 0F382A / 4820 / movntdqa	66670F382A4820	66670F382A4820	movntdqa     xmm1,[eax][020]
+32	address-size	0080	6667 / 0F382A / 4820 / movntdqa	66670F382A4820	66670F382A4820	movntdqa     xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F382A / 4820 / movntdqa	66670F382A4820	66670F382A4820	movntdqa     xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F382B / CA / packusdw	0F382BCA	0F382B	#UD
+32	register-prefix	0090	plain / 0F382B / CA / packusdw	0F382BCA	0F382B	#UD
+64	register-prefix	0090	plain / 0F382B / CA / packusdw	0F382BCA	0F382B	#UD
+16	register-prefix	00A0	66 / 0F382B / CA / packusdw	660F382BCA	660F382BCA	packusdw     xmm1,xmm2
+32	register-prefix	00A0	66 / 0F382B / CA / packusdw	660F382BCA	660F382BCA	packusdw     xmm1,xmm2
+64	register-prefix	00A0	66 / 0F382B / CA / packusdw	660F382BCA	660F382BCA	packusdw     xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F382B / CA / packusdw	F20F382BCA	F20F382B	#UD
+32	register-prefix	00B0	F2 / 0F382B / CA / packusdw	F20F382BCA	F20F382B	#UD
+64	register-prefix	00B0	F2 / 0F382B / CA / packusdw	F20F382BCA	F20F382B	#UD
+16	register-prefix	0000	F3 / 0F382B / CA / packusdw	F30F382BCA	F30F382B	#UD
+32	register-prefix	0000	F3 / 0F382B / CA / packusdw	F30F382BCA	F30F382B	#UD
+64	register-prefix	0000	F3 / 0F382B / CA / packusdw	F30F382BCA	F30F382B	#UD
+16	register-prefix	0010	F0 / 0F382B / CA / packusdw	F00F382BCA	F00F382B	#UD(lock)
+32	register-prefix	0010	F0 / 0F382B / CA / packusdw	F00F382BCA	F00F382B	#UD(lock)
+64	register-prefix	0010	F0 / 0F382B / CA / packusdw	F00F382BCA	F00F382B	#UD(lock)
+16	register-prefix	0020	66F2 / 0F382B / CA / packusdw	66F20F382BCA	66F20F382B	#UD
+32	register-prefix	0020	66F2 / 0F382B / CA / packusdw	66F20F382BCA	66F20F382B	#UD
+64	register-prefix	0020	66F2 / 0F382B / CA / packusdw	66F20F382BCA	66F20F382B	#UD
+16	register-prefix	0030	F266 / 0F382B / CA / packusdw	F2660F382BCA	F2660F382B	#UD
+32	register-prefix	0030	F266 / 0F382B / CA / packusdw	F2660F382BCA	F2660F382B	#UD
+64	register-prefix	0030	F266 / 0F382B / CA / packusdw	F2660F382BCA	F2660F382B	#UD
+16	memory	0040	66 / 0F382B / 4820 / packusdw	660F382B4820	660F382B4820	packusdw     xmm1,[bx][si][020]
+32	memory	0040	66 / 0F382B / 4820 / packusdw	660F382B4820	660F382B4820	packusdw     xmm1,[eax][020]
+64	memory	0040	66 / 0F382B / 4820 / packusdw	660F382B4820	660F382B4820	packusdw     xmm1,[rax][020]
+16	address-size	0050	6667 / 0F382B / 4820 / packusdw	66670F382B4820	66670F382B4820	packusdw     xmm1,[eax][020]
+32	address-size	0050	6667 / 0F382B / 4820 / packusdw	66670F382B4820	66670F382B4820	packusdw     xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F382B / 4820 / packusdw	66670F382B4820	66670F382B4820	packusdw     xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F3830 / CA / pmovzxbw	0F3830CA	0F3830	#UD
+32	register-prefix	0060	plain / 0F3830 / CA / pmovzxbw	0F3830CA	0F3830	#UD
+64	register-prefix	0060	plain / 0F3830 / CA / pmovzxbw	0F3830CA	0F3830	#UD
+16	register-prefix	0070	66 / 0F3830 / CA / pmovzxbw	660F3830CA	660F3830CA	pmovzxbw     xmm1,xmm2
+32	register-prefix	0070	66 / 0F3830 / CA / pmovzxbw	660F3830CA	660F3830CA	pmovzxbw     xmm1,xmm2
+64	register-prefix	0070	66 / 0F3830 / CA / pmovzxbw	660F3830CA	660F3830CA	pmovzxbw     xmm1,xmm2
+16	register-prefix	0080	F2 / 0F3830 / CA / pmovzxbw	F20F3830CA	F20F3830	#UD
+32	register-prefix	0080	F2 / 0F3830 / CA / pmovzxbw	F20F3830CA	F20F3830	#UD
+64	register-prefix	0080	F2 / 0F3830 / CA / pmovzxbw	F20F3830CA	F20F3830	#UD
+16	register-prefix	0090	F3 / 0F3830 / CA / pmovzxbw	F30F3830CA	F30F3830	#UD
+32	register-prefix	0090	F3 / 0F3830 / CA / pmovzxbw	F30F3830CA	F30F3830	#UD
+64	register-prefix	0090	F3 / 0F3830 / CA / pmovzxbw	F30F3830CA	F30F3830	#UD
+16	register-prefix	00A0	F0 / 0F3830 / CA / pmovzxbw	F00F3830CA	F00F3830	#UD(lock)
+32	register-prefix	00A0	F0 / 0F3830 / CA / pmovzxbw	F00F3830CA	F00F3830	#UD(lock)
+64	register-prefix	00A0	F0 / 0F3830 / CA / pmovzxbw	F00F3830CA	F00F3830	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F3830 / CA / pmovzxbw	66F20F3830CA	66F20F3830	#UD
+32	register-prefix	00B0	66F2 / 0F3830 / CA / pmovzxbw	66F20F3830CA	66F20F3830	#UD
+64	register-prefix	00B0	66F2 / 0F3830 / CA / pmovzxbw	66F20F3830CA	66F20F3830	#UD
+16	register-prefix	0000	F266 / 0F3830 / CA / pmovzxbw	F2660F3830CA	F2660F3830	#UD
+32	register-prefix	0000	F266 / 0F3830 / CA / pmovzxbw	F2660F3830CA	F2660F3830	#UD
+64	register-prefix	0000	F266 / 0F3830 / CA / pmovzxbw	F2660F3830CA	F2660F3830	#UD
+16	memory	0010	66 / 0F3830 / 4820 / pmovzxbw	660F38304820	660F38304820	pmovzxbw     xmm1,[bx][si][020]
+32	memory	0010	66 / 0F3830 / 4820 / pmovzxbw	660F38304820	660F38304820	pmovzxbw     xmm1,[eax][020]
+64	memory	0010	66 / 0F3830 / 4820 / pmovzxbw	660F38304820	660F38304820	pmovzxbw     xmm1,[rax][020]
+16	address-size	0020	6667 / 0F3830 / 4820 / pmovzxbw	66670F38304820	66670F38304820	pmovzxbw     xmm1,[eax][020]
+32	address-size	0020	6667 / 0F3830 / 4820 / pmovzxbw	66670F38304820	66670F38304820	pmovzxbw     xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F3830 / 4820 / pmovzxbw	66670F38304820	66670F38304820	pmovzxbw     xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F3831 / CA / pmovzxbd	0F3831CA	0F3831	#UD
+32	register-prefix	0030	plain / 0F3831 / CA / pmovzxbd	0F3831CA	0F3831	#UD
+64	register-prefix	0030	plain / 0F3831 / CA / pmovzxbd	0F3831CA	0F3831	#UD
+16	register-prefix	0040	66 / 0F3831 / CA / pmovzxbd	660F3831CA	660F3831CA	pmovzxbd     xmm1,xmm2
+32	register-prefix	0040	66 / 0F3831 / CA / pmovzxbd	660F3831CA	660F3831CA	pmovzxbd     xmm1,xmm2
+64	register-prefix	0040	66 / 0F3831 / CA / pmovzxbd	660F3831CA	660F3831CA	pmovzxbd     xmm1,xmm2
+16	register-prefix	0050	F2 / 0F3831 / CA / pmovzxbd	F20F3831CA	F20F3831	#UD
+32	register-prefix	0050	F2 / 0F3831 / CA / pmovzxbd	F20F3831CA	F20F3831	#UD
+64	register-prefix	0050	F2 / 0F3831 / CA / pmovzxbd	F20F3831CA	F20F3831	#UD
+16	register-prefix	0060	F3 / 0F3831 / CA / pmovzxbd	F30F3831CA	F30F3831	#UD
+32	register-prefix	0060	F3 / 0F3831 / CA / pmovzxbd	F30F3831CA	F30F3831	#UD
+64	register-prefix	0060	F3 / 0F3831 / CA / pmovzxbd	F30F3831CA	F30F3831	#UD
+16	register-prefix	0070	F0 / 0F3831 / CA / pmovzxbd	F00F3831CA	F00F3831	#UD(lock)
+32	register-prefix	0070	F0 / 0F3831 / CA / pmovzxbd	F00F3831CA	F00F3831	#UD(lock)
+64	register-prefix	0070	F0 / 0F3831 / CA / pmovzxbd	F00F3831CA	F00F3831	#UD(lock)
+16	register-prefix	0080	66F2 / 0F3831 / CA / pmovzxbd	66F20F3831CA	66F20F3831	#UD
+32	register-prefix	0080	66F2 / 0F3831 / CA / pmovzxbd	66F20F3831CA	66F20F3831	#UD
+64	register-prefix	0080	66F2 / 0F3831 / CA / pmovzxbd	66F20F3831CA	66F20F3831	#UD
+16	register-prefix	0090	F266 / 0F3831 / CA / pmovzxbd	F2660F3831CA	F2660F3831	#UD
+32	register-prefix	0090	F266 / 0F3831 / CA / pmovzxbd	F2660F3831CA	F2660F3831	#UD
+64	register-prefix	0090	F266 / 0F3831 / CA / pmovzxbd	F2660F3831CA	F2660F3831	#UD
+16	memory	00A0	66 / 0F3831 / 4820 / pmovzxbd	660F38314820	660F38314820	pmovzxbd     xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F3831 / 4820 / pmovzxbd	660F38314820	660F38314820	pmovzxbd     xmm1,[eax][020]
+64	memory	00A0	66 / 0F3831 / 4820 / pmovzxbd	660F38314820	660F38314820	pmovzxbd     xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F3831 / 4820 / pmovzxbd	66670F38314820	66670F38314820	pmovzxbd     xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F3831 / 4820 / pmovzxbd	66670F38314820	66670F38314820	pmovzxbd     xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F3831 / 4820 / pmovzxbd	66670F38314820	66670F38314820	pmovzxbd     xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F3832 / CA / pmovzxbq	0F3832CA	0F3832	#UD
+32	register-prefix	0000	plain / 0F3832 / CA / pmovzxbq	0F3832CA	0F3832	#UD
+64	register-prefix	0000	plain / 0F3832 / CA / pmovzxbq	0F3832CA	0F3832	#UD
+16	register-prefix	0010	66 / 0F3832 / CA / pmovzxbq	660F3832CA	660F3832CA	pmovzxbq     xmm1,xmm2
+32	register-prefix	0010	66 / 0F3832 / CA / pmovzxbq	660F3832CA	660F3832CA	pmovzxbq     xmm1,xmm2
+64	register-prefix	0010	66 / 0F3832 / CA / pmovzxbq	660F3832CA	660F3832CA	pmovzxbq     xmm1,xmm2
+16	register-prefix	0020	F2 / 0F3832 / CA / pmovzxbq	F20F3832CA	F20F3832	#UD
+32	register-prefix	0020	F2 / 0F3832 / CA / pmovzxbq	F20F3832CA	F20F3832	#UD
+64	register-prefix	0020	F2 / 0F3832 / CA / pmovzxbq	F20F3832CA	F20F3832	#UD
+16	register-prefix	0030	F3 / 0F3832 / CA / pmovzxbq	F30F3832CA	F30F3832	#UD
+32	register-prefix	0030	F3 / 0F3832 / CA / pmovzxbq	F30F3832CA	F30F3832	#UD
+64	register-prefix	0030	F3 / 0F3832 / CA / pmovzxbq	F30F3832CA	F30F3832	#UD
+16	register-prefix	0040	F0 / 0F3832 / CA / pmovzxbq	F00F3832CA	F00F3832	#UD(lock)
+32	register-prefix	0040	F0 / 0F3832 / CA / pmovzxbq	F00F3832CA	F00F3832	#UD(lock)
+64	register-prefix	0040	F0 / 0F3832 / CA / pmovzxbq	F00F3832CA	F00F3832	#UD(lock)
+16	register-prefix	0050	66F2 / 0F3832 / CA / pmovzxbq	66F20F3832CA	66F20F3832	#UD
+32	register-prefix	0050	66F2 / 0F3832 / CA / pmovzxbq	66F20F3832CA	66F20F3832	#UD
+64	register-prefix	0050	66F2 / 0F3832 / CA / pmovzxbq	66F20F3832CA	66F20F3832	#UD
+16	register-prefix	0060	F266 / 0F3832 / CA / pmovzxbq	F2660F3832CA	F2660F3832	#UD
+32	register-prefix	0060	F266 / 0F3832 / CA / pmovzxbq	F2660F3832CA	F2660F3832	#UD
+64	register-prefix	0060	F266 / 0F3832 / CA / pmovzxbq	F2660F3832CA	F2660F3832	#UD
+16	memory	0070	66 / 0F3832 / 4820 / pmovzxbq	660F38324820	660F38324820	pmovzxbq     xmm1,[bx][si][020]
+32	memory	0070	66 / 0F3832 / 4820 / pmovzxbq	660F38324820	660F38324820	pmovzxbq     xmm1,[eax][020]
+64	memory	0070	66 / 0F3832 / 4820 / pmovzxbq	660F38324820	660F38324820	pmovzxbq     xmm1,[rax][020]
+16	address-size	0080	6667 / 0F3832 / 4820 / pmovzxbq	66670F38324820	66670F38324820	pmovzxbq     xmm1,[eax][020]
+32	address-size	0080	6667 / 0F3832 / 4820 / pmovzxbq	66670F38324820	66670F38324820	pmovzxbq     xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F3832 / 4820 / pmovzxbq	66670F38324820	66670F38324820	pmovzxbq     xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F3833 / CA / pmovzxwd	0F3833CA	0F3833	#UD
+32	register-prefix	0090	plain / 0F3833 / CA / pmovzxwd	0F3833CA	0F3833	#UD
+64	register-prefix	0090	plain / 0F3833 / CA / pmovzxwd	0F3833CA	0F3833	#UD
+16	register-prefix	00A0	66 / 0F3833 / CA / pmovzxwd	660F3833CA	660F3833CA	pmovzxwd     xmm1,xmm2
+32	register-prefix	00A0	66 / 0F3833 / CA / pmovzxwd	660F3833CA	660F3833CA	pmovzxwd     xmm1,xmm2
+64	register-prefix	00A0	66 / 0F3833 / CA / pmovzxwd	660F3833CA	660F3833CA	pmovzxwd     xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F3833 / CA / pmovzxwd	F20F3833CA	F20F3833	#UD
+32	register-prefix	00B0	F2 / 0F3833 / CA / pmovzxwd	F20F3833CA	F20F3833	#UD
+64	register-prefix	00B0	F2 / 0F3833 / CA / pmovzxwd	F20F3833CA	F20F3833	#UD
+16	register-prefix	0000	F3 / 0F3833 / CA / pmovzxwd	F30F3833CA	F30F3833	#UD
+32	register-prefix	0000	F3 / 0F3833 / CA / pmovzxwd	F30F3833CA	F30F3833	#UD
+64	register-prefix	0000	F3 / 0F3833 / CA / pmovzxwd	F30F3833CA	F30F3833	#UD
+16	register-prefix	0010	F0 / 0F3833 / CA / pmovzxwd	F00F3833CA	F00F3833	#UD(lock)
+32	register-prefix	0010	F0 / 0F3833 / CA / pmovzxwd	F00F3833CA	F00F3833	#UD(lock)
+64	register-prefix	0010	F0 / 0F3833 / CA / pmovzxwd	F00F3833CA	F00F3833	#UD(lock)
+16	register-prefix	0020	66F2 / 0F3833 / CA / pmovzxwd	66F20F3833CA	66F20F3833	#UD
+32	register-prefix	0020	66F2 / 0F3833 / CA / pmovzxwd	66F20F3833CA	66F20F3833	#UD
+64	register-prefix	0020	66F2 / 0F3833 / CA / pmovzxwd	66F20F3833CA	66F20F3833	#UD
+16	register-prefix	0030	F266 / 0F3833 / CA / pmovzxwd	F2660F3833CA	F2660F3833	#UD
+32	register-prefix	0030	F266 / 0F3833 / CA / pmovzxwd	F2660F3833CA	F2660F3833	#UD
+64	register-prefix	0030	F266 / 0F3833 / CA / pmovzxwd	F2660F3833CA	F2660F3833	#UD
+16	memory	0040	66 / 0F3833 / 4820 / pmovzxwd	660F38334820	660F38334820	pmovzxwd     xmm1,[bx][si][020]
+32	memory	0040	66 / 0F3833 / 4820 / pmovzxwd	660F38334820	660F38334820	pmovzxwd     xmm1,[eax][020]
+64	memory	0040	66 / 0F3833 / 4820 / pmovzxwd	660F38334820	660F38334820	pmovzxwd     xmm1,[rax][020]
+16	address-size	0050	6667 / 0F3833 / 4820 / pmovzxwd	66670F38334820	66670F38334820	pmovzxwd     xmm1,[eax][020]
+32	address-size	0050	6667 / 0F3833 / 4820 / pmovzxwd	66670F38334820	66670F38334820	pmovzxwd     xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F3833 / 4820 / pmovzxwd	66670F38334820	66670F38334820	pmovzxwd     xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F3834 / CA / pmovzxwq	0F3834CA	0F3834	#UD
+32	register-prefix	0060	plain / 0F3834 / CA / pmovzxwq	0F3834CA	0F3834	#UD
+64	register-prefix	0060	plain / 0F3834 / CA / pmovzxwq	0F3834CA	0F3834	#UD
+16	register-prefix	0070	66 / 0F3834 / CA / pmovzxwq	660F3834CA	660F3834CA	pmovzxwq     xmm1,xmm2
+32	register-prefix	0070	66 / 0F3834 / CA / pmovzxwq	660F3834CA	660F3834CA	pmovzxwq     xmm1,xmm2
+64	register-prefix	0070	66 / 0F3834 / CA / pmovzxwq	660F3834CA	660F3834CA	pmovzxwq     xmm1,xmm2
+16	register-prefix	0080	F2 / 0F3834 / CA / pmovzxwq	F20F3834CA	F20F3834	#UD
+32	register-prefix	0080	F2 / 0F3834 / CA / pmovzxwq	F20F3834CA	F20F3834	#UD
+64	register-prefix	0080	F2 / 0F3834 / CA / pmovzxwq	F20F3834CA	F20F3834	#UD
+16	register-prefix	0090	F3 / 0F3834 / CA / pmovzxwq	F30F3834CA	F30F3834	#UD
+32	register-prefix	0090	F3 / 0F3834 / CA / pmovzxwq	F30F3834CA	F30F3834	#UD
+64	register-prefix	0090	F3 / 0F3834 / CA / pmovzxwq	F30F3834CA	F30F3834	#UD
+16	register-prefix	00A0	F0 / 0F3834 / CA / pmovzxwq	F00F3834CA	F00F3834	#UD(lock)
+32	register-prefix	00A0	F0 / 0F3834 / CA / pmovzxwq	F00F3834CA	F00F3834	#UD(lock)
+64	register-prefix	00A0	F0 / 0F3834 / CA / pmovzxwq	F00F3834CA	F00F3834	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F3834 / CA / pmovzxwq	66F20F3834CA	66F20F3834	#UD
+32	register-prefix	00B0	66F2 / 0F3834 / CA / pmovzxwq	66F20F3834CA	66F20F3834	#UD
+64	register-prefix	00B0	66F2 / 0F3834 / CA / pmovzxwq	66F20F3834CA	66F20F3834	#UD
+16	register-prefix	0000	F266 / 0F3834 / CA / pmovzxwq	F2660F3834CA	F2660F3834	#UD
+32	register-prefix	0000	F266 / 0F3834 / CA / pmovzxwq	F2660F3834CA	F2660F3834	#UD
+64	register-prefix	0000	F266 / 0F3834 / CA / pmovzxwq	F2660F3834CA	F2660F3834	#UD
+16	memory	0010	66 / 0F3834 / 4820 / pmovzxwq	660F38344820	660F38344820	pmovzxwq     xmm1,[bx][si][020]
+32	memory	0010	66 / 0F3834 / 4820 / pmovzxwq	660F38344820	660F38344820	pmovzxwq     xmm1,[eax][020]
+64	memory	0010	66 / 0F3834 / 4820 / pmovzxwq	660F38344820	660F38344820	pmovzxwq     xmm1,[rax][020]
+16	address-size	0020	6667 / 0F3834 / 4820 / pmovzxwq	66670F38344820	66670F38344820	pmovzxwq     xmm1,[eax][020]
+32	address-size	0020	6667 / 0F3834 / 4820 / pmovzxwq	66670F38344820	66670F38344820	pmovzxwq     xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F3834 / 4820 / pmovzxwq	66670F38344820	66670F38344820	pmovzxwq     xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F3835 / CA / pmovzxdq	0F3835CA	0F3835	#UD
+32	register-prefix	0030	plain / 0F3835 / CA / pmovzxdq	0F3835CA	0F3835	#UD
+64	register-prefix	0030	plain / 0F3835 / CA / pmovzxdq	0F3835CA	0F3835	#UD
+16	register-prefix	0040	66 / 0F3835 / CA / pmovzxdq	660F3835CA	660F3835CA	pmovzxdq     xmm1,xmm2
+32	register-prefix	0040	66 / 0F3835 / CA / pmovzxdq	660F3835CA	660F3835CA	pmovzxdq     xmm1,xmm2
+64	register-prefix	0040	66 / 0F3835 / CA / pmovzxdq	660F3835CA	660F3835CA	pmovzxdq     xmm1,xmm2
+16	register-prefix	0050	F2 / 0F3835 / CA / pmovzxdq	F20F3835CA	F20F3835	#UD
+32	register-prefix	0050	F2 / 0F3835 / CA / pmovzxdq	F20F3835CA	F20F3835	#UD
+64	register-prefix	0050	F2 / 0F3835 / CA / pmovzxdq	F20F3835CA	F20F3835	#UD
+16	register-prefix	0060	F3 / 0F3835 / CA / pmovzxdq	F30F3835CA	F30F3835	#UD
+32	register-prefix	0060	F3 / 0F3835 / CA / pmovzxdq	F30F3835CA	F30F3835	#UD
+64	register-prefix	0060	F3 / 0F3835 / CA / pmovzxdq	F30F3835CA	F30F3835	#UD
+16	register-prefix	0070	F0 / 0F3835 / CA / pmovzxdq	F00F3835CA	F00F3835	#UD(lock)
+32	register-prefix	0070	F0 / 0F3835 / CA / pmovzxdq	F00F3835CA	F00F3835	#UD(lock)
+64	register-prefix	0070	F0 / 0F3835 / CA / pmovzxdq	F00F3835CA	F00F3835	#UD(lock)
+16	register-prefix	0080	66F2 / 0F3835 / CA / pmovzxdq	66F20F3835CA	66F20F3835	#UD
+32	register-prefix	0080	66F2 / 0F3835 / CA / pmovzxdq	66F20F3835CA	66F20F3835	#UD
+64	register-prefix	0080	66F2 / 0F3835 / CA / pmovzxdq	66F20F3835CA	66F20F3835	#UD
+16	register-prefix	0090	F266 / 0F3835 / CA / pmovzxdq	F2660F3835CA	F2660F3835	#UD
+32	register-prefix	0090	F266 / 0F3835 / CA / pmovzxdq	F2660F3835CA	F2660F3835	#UD
+64	register-prefix	0090	F266 / 0F3835 / CA / pmovzxdq	F2660F3835CA	F2660F3835	#UD
+16	memory	00A0	66 / 0F3835 / 4820 / pmovzxdq	660F38354820	660F38354820	pmovzxdq     xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F3835 / 4820 / pmovzxdq	660F38354820	660F38354820	pmovzxdq     xmm1,[eax][020]
+64	memory	00A0	66 / 0F3835 / 4820 / pmovzxdq	660F38354820	660F38354820	pmovzxdq     xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F3835 / 4820 / pmovzxdq	66670F38354820	66670F38354820	pmovzxdq     xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F3835 / 4820 / pmovzxdq	66670F38354820	66670F38354820	pmovzxdq     xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F3835 / 4820 / pmovzxdq	66670F38354820	66670F38354820	pmovzxdq     xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F3837 / CA / pcmpgtq	0F3837CA	0F3837	#UD
+32	register-prefix	0000	plain / 0F3837 / CA / pcmpgtq	0F3837CA	0F3837	#UD
+64	register-prefix	0000	plain / 0F3837 / CA / pcmpgtq	0F3837CA	0F3837	#UD
+16	register-prefix	0010	66 / 0F3837 / CA / pcmpgtq	660F3837CA	660F3837CA	pcmpgtq      xmm1,xmm2
+32	register-prefix	0010	66 / 0F3837 / CA / pcmpgtq	660F3837CA	660F3837CA	pcmpgtq      xmm1,xmm2
+64	register-prefix	0010	66 / 0F3837 / CA / pcmpgtq	660F3837CA	660F3837CA	pcmpgtq      xmm1,xmm2
+16	register-prefix	0020	F2 / 0F3837 / CA / pcmpgtq	F20F3837CA	F20F3837	#UD
+32	register-prefix	0020	F2 / 0F3837 / CA / pcmpgtq	F20F3837CA	F20F3837	#UD
+64	register-prefix	0020	F2 / 0F3837 / CA / pcmpgtq	F20F3837CA	F20F3837	#UD
+16	register-prefix	0030	F3 / 0F3837 / CA / pcmpgtq	F30F3837CA	F30F3837	#UD
+32	register-prefix	0030	F3 / 0F3837 / CA / pcmpgtq	F30F3837CA	F30F3837	#UD
+64	register-prefix	0030	F3 / 0F3837 / CA / pcmpgtq	F30F3837CA	F30F3837	#UD
+16	register-prefix	0040	F0 / 0F3837 / CA / pcmpgtq	F00F3837CA	F00F3837	#UD(lock)
+32	register-prefix	0040	F0 / 0F3837 / CA / pcmpgtq	F00F3837CA	F00F3837	#UD(lock)
+64	register-prefix	0040	F0 / 0F3837 / CA / pcmpgtq	F00F3837CA	F00F3837	#UD(lock)
+16	register-prefix	0050	66F2 / 0F3837 / CA / pcmpgtq	66F20F3837CA	66F20F3837	#UD
+32	register-prefix	0050	66F2 / 0F3837 / CA / pcmpgtq	66F20F3837CA	66F20F3837	#UD
+64	register-prefix	0050	66F2 / 0F3837 / CA / pcmpgtq	66F20F3837CA	66F20F3837	#UD
+16	register-prefix	0060	F266 / 0F3837 / CA / pcmpgtq	F2660F3837CA	F2660F3837	#UD
+32	register-prefix	0060	F266 / 0F3837 / CA / pcmpgtq	F2660F3837CA	F2660F3837	#UD
+64	register-prefix	0060	F266 / 0F3837 / CA / pcmpgtq	F2660F3837CA	F2660F3837	#UD
+16	memory	0070	66 / 0F3837 / 4820 / pcmpgtq	660F38374820	660F38374820	pcmpgtq      xmm1,[bx][si][020]
+32	memory	0070	66 / 0F3837 / 4820 / pcmpgtq	660F38374820	660F38374820	pcmpgtq      xmm1,[eax][020]
+64	memory	0070	66 / 0F3837 / 4820 / pcmpgtq	660F38374820	660F38374820	pcmpgtq      xmm1,[rax][020]
+16	address-size	0080	6667 / 0F3837 / 4820 / pcmpgtq	66670F38374820	66670F38374820	pcmpgtq      xmm1,[eax][020]
+32	address-size	0080	6667 / 0F3837 / 4820 / pcmpgtq	66670F38374820	66670F38374820	pcmpgtq      xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F3837 / 4820 / pcmpgtq	66670F38374820	66670F38374820	pcmpgtq      xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F3838 / CA / pminsb	0F3838CA	0F3838	#UD
+32	register-prefix	0090	plain / 0F3838 / CA / pminsb	0F3838CA	0F3838	#UD
+64	register-prefix	0090	plain / 0F3838 / CA / pminsb	0F3838CA	0F3838	#UD
+16	register-prefix	00A0	66 / 0F3838 / CA / pminsb	660F3838CA	660F3838CA	pminsb       xmm1,xmm2
+32	register-prefix	00A0	66 / 0F3838 / CA / pminsb	660F3838CA	660F3838CA	pminsb       xmm1,xmm2
+64	register-prefix	00A0	66 / 0F3838 / CA / pminsb	660F3838CA	660F3838CA	pminsb       xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F3838 / CA / pminsb	F20F3838CA	F20F3838	#UD
+32	register-prefix	00B0	F2 / 0F3838 / CA / pminsb	F20F3838CA	F20F3838	#UD
+64	register-prefix	00B0	F2 / 0F3838 / CA / pminsb	F20F3838CA	F20F3838	#UD
+16	register-prefix	0000	F3 / 0F3838 / CA / pminsb	F30F3838CA	F30F3838	#UD
+32	register-prefix	0000	F3 / 0F3838 / CA / pminsb	F30F3838CA	F30F3838	#UD
+64	register-prefix	0000	F3 / 0F3838 / CA / pminsb	F30F3838CA	F30F3838	#UD
+16	register-prefix	0010	F0 / 0F3838 / CA / pminsb	F00F3838CA	F00F3838	#UD(lock)
+32	register-prefix	0010	F0 / 0F3838 / CA / pminsb	F00F3838CA	F00F3838	#UD(lock)
+64	register-prefix	0010	F0 / 0F3838 / CA / pminsb	F00F3838CA	F00F3838	#UD(lock)
+16	register-prefix	0020	66F2 / 0F3838 / CA / pminsb	66F20F3838CA	66F20F3838	#UD
+32	register-prefix	0020	66F2 / 0F3838 / CA / pminsb	66F20F3838CA	66F20F3838	#UD
+64	register-prefix	0020	66F2 / 0F3838 / CA / pminsb	66F20F3838CA	66F20F3838	#UD
+16	register-prefix	0030	F266 / 0F3838 / CA / pminsb	F2660F3838CA	F2660F3838	#UD
+32	register-prefix	0030	F266 / 0F3838 / CA / pminsb	F2660F3838CA	F2660F3838	#UD
+64	register-prefix	0030	F266 / 0F3838 / CA / pminsb	F2660F3838CA	F2660F3838	#UD
+16	memory	0040	66 / 0F3838 / 4820 / pminsb	660F38384820	660F38384820	pminsb       xmm1,[bx][si][020]
+32	memory	0040	66 / 0F3838 / 4820 / pminsb	660F38384820	660F38384820	pminsb       xmm1,[eax][020]
+64	memory	0040	66 / 0F3838 / 4820 / pminsb	660F38384820	660F38384820	pminsb       xmm1,[rax][020]
+16	address-size	0050	6667 / 0F3838 / 4820 / pminsb	66670F38384820	66670F38384820	pminsb       xmm1,[eax][020]
+32	address-size	0050	6667 / 0F3838 / 4820 / pminsb	66670F38384820	66670F38384820	pminsb       xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F3838 / 4820 / pminsb	66670F38384820	66670F38384820	pminsb       xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F3839 / CA / pminsd	0F3839CA	0F3839	#UD
+32	register-prefix	0060	plain / 0F3839 / CA / pminsd	0F3839CA	0F3839	#UD
+64	register-prefix	0060	plain / 0F3839 / CA / pminsd	0F3839CA	0F3839	#UD
+16	register-prefix	0070	66 / 0F3839 / CA / pminsd	660F3839CA	660F3839CA	pminsd       xmm1,xmm2
+32	register-prefix	0070	66 / 0F3839 / CA / pminsd	660F3839CA	660F3839CA	pminsd       xmm1,xmm2
+64	register-prefix	0070	66 / 0F3839 / CA / pminsd	660F3839CA	660F3839CA	pminsd       xmm1,xmm2
+16	register-prefix	0080	F2 / 0F3839 / CA / pminsd	F20F3839CA	F20F3839	#UD
+32	register-prefix	0080	F2 / 0F3839 / CA / pminsd	F20F3839CA	F20F3839	#UD
+64	register-prefix	0080	F2 / 0F3839 / CA / pminsd	F20F3839CA	F20F3839	#UD
+16	register-prefix	0090	F3 / 0F3839 / CA / pminsd	F30F3839CA	F30F3839	#UD
+32	register-prefix	0090	F3 / 0F3839 / CA / pminsd	F30F3839CA	F30F3839	#UD
+64	register-prefix	0090	F3 / 0F3839 / CA / pminsd	F30F3839CA	F30F3839	#UD
+16	register-prefix	00A0	F0 / 0F3839 / CA / pminsd	F00F3839CA	F00F3839	#UD(lock)
+32	register-prefix	00A0	F0 / 0F3839 / CA / pminsd	F00F3839CA	F00F3839	#UD(lock)
+64	register-prefix	00A0	F0 / 0F3839 / CA / pminsd	F00F3839CA	F00F3839	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F3839 / CA / pminsd	66F20F3839CA	66F20F3839	#UD
+32	register-prefix	00B0	66F2 / 0F3839 / CA / pminsd	66F20F3839CA	66F20F3839	#UD
+64	register-prefix	00B0	66F2 / 0F3839 / CA / pminsd	66F20F3839CA	66F20F3839	#UD
+16	register-prefix	0000	F266 / 0F3839 / CA / pminsd	F2660F3839CA	F2660F3839	#UD
+32	register-prefix	0000	F266 / 0F3839 / CA / pminsd	F2660F3839CA	F2660F3839	#UD
+64	register-prefix	0000	F266 / 0F3839 / CA / pminsd	F2660F3839CA	F2660F3839	#UD
+16	memory	0010	66 / 0F3839 / 4820 / pminsd	660F38394820	660F38394820	pminsd       xmm1,[bx][si][020]
+32	memory	0010	66 / 0F3839 / 4820 / pminsd	660F38394820	660F38394820	pminsd       xmm1,[eax][020]
+64	memory	0010	66 / 0F3839 / 4820 / pminsd	660F38394820	660F38394820	pminsd       xmm1,[rax][020]
+16	address-size	0020	6667 / 0F3839 / 4820 / pminsd	66670F38394820	66670F38394820	pminsd       xmm1,[eax][020]
+32	address-size	0020	6667 / 0F3839 / 4820 / pminsd	66670F38394820	66670F38394820	pminsd       xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F3839 / 4820 / pminsd	66670F38394820	66670F38394820	pminsd       xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F383A / CA / pminuw	0F383ACA	0F383A	#UD
+32	register-prefix	0030	plain / 0F383A / CA / pminuw	0F383ACA	0F383A	#UD
+64	register-prefix	0030	plain / 0F383A / CA / pminuw	0F383ACA	0F383A	#UD
+16	register-prefix	0040	66 / 0F383A / CA / pminuw	660F383ACA	660F383ACA	pminuw       xmm1,xmm2
+32	register-prefix	0040	66 / 0F383A / CA / pminuw	660F383ACA	660F383ACA	pminuw       xmm1,xmm2
+64	register-prefix	0040	66 / 0F383A / CA / pminuw	660F383ACA	660F383ACA	pminuw       xmm1,xmm2
+16	register-prefix	0050	F2 / 0F383A / CA / pminuw	F20F383ACA	F20F383A	#UD
+32	register-prefix	0050	F2 / 0F383A / CA / pminuw	F20F383ACA	F20F383A	#UD
+64	register-prefix	0050	F2 / 0F383A / CA / pminuw	F20F383ACA	F20F383A	#UD
+16	register-prefix	0060	F3 / 0F383A / CA / pminuw	F30F383ACA	F30F383A	#UD
+32	register-prefix	0060	F3 / 0F383A / CA / pminuw	F30F383ACA	F30F383A	#UD
+64	register-prefix	0060	F3 / 0F383A / CA / pminuw	F30F383ACA	F30F383A	#UD
+16	register-prefix	0070	F0 / 0F383A / CA / pminuw	F00F383ACA	F00F383A	#UD(lock)
+32	register-prefix	0070	F0 / 0F383A / CA / pminuw	F00F383ACA	F00F383A	#UD(lock)
+64	register-prefix	0070	F0 / 0F383A / CA / pminuw	F00F383ACA	F00F383A	#UD(lock)
+16	register-prefix	0080	66F2 / 0F383A / CA / pminuw	66F20F383ACA	66F20F383A	#UD
+32	register-prefix	0080	66F2 / 0F383A / CA / pminuw	66F20F383ACA	66F20F383A	#UD
+64	register-prefix	0080	66F2 / 0F383A / CA / pminuw	66F20F383ACA	66F20F383A	#UD
+16	register-prefix	0090	F266 / 0F383A / CA / pminuw	F2660F383ACA	F2660F383A	#UD
+32	register-prefix	0090	F266 / 0F383A / CA / pminuw	F2660F383ACA	F2660F383A	#UD
+64	register-prefix	0090	F266 / 0F383A / CA / pminuw	F2660F383ACA	F2660F383A	#UD
+16	memory	00A0	66 / 0F383A / 4820 / pminuw	660F383A4820	660F383A4820	pminuw       xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F383A / 4820 / pminuw	660F383A4820	660F383A4820	pminuw       xmm1,[eax][020]
+64	memory	00A0	66 / 0F383A / 4820 / pminuw	660F383A4820	660F383A4820	pminuw       xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F383A / 4820 / pminuw	66670F383A4820	66670F383A4820	pminuw       xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F383A / 4820 / pminuw	66670F383A4820	66670F383A4820	pminuw       xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F383A / 4820 / pminuw	66670F383A4820	66670F383A4820	pminuw       xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F383B / CA / pminud	0F383BCA	0F383B	#UD
+32	register-prefix	0000	plain / 0F383B / CA / pminud	0F383BCA	0F383B	#UD
+64	register-prefix	0000	plain / 0F383B / CA / pminud	0F383BCA	0F383B	#UD
+16	register-prefix	0010	66 / 0F383B / CA / pminud	660F383BCA	660F383BCA	pminud       xmm1,xmm2
+32	register-prefix	0010	66 / 0F383B / CA / pminud	660F383BCA	660F383BCA	pminud       xmm1,xmm2
+64	register-prefix	0010	66 / 0F383B / CA / pminud	660F383BCA	660F383BCA	pminud       xmm1,xmm2
+16	register-prefix	0020	F2 / 0F383B / CA / pminud	F20F383BCA	F20F383B	#UD
+32	register-prefix	0020	F2 / 0F383B / CA / pminud	F20F383BCA	F20F383B	#UD
+64	register-prefix	0020	F2 / 0F383B / CA / pminud	F20F383BCA	F20F383B	#UD
+16	register-prefix	0030	F3 / 0F383B / CA / pminud	F30F383BCA	F30F383B	#UD
+32	register-prefix	0030	F3 / 0F383B / CA / pminud	F30F383BCA	F30F383B	#UD
+64	register-prefix	0030	F3 / 0F383B / CA / pminud	F30F383BCA	F30F383B	#UD
+16	register-prefix	0040	F0 / 0F383B / CA / pminud	F00F383BCA	F00F383B	#UD(lock)
+32	register-prefix	0040	F0 / 0F383B / CA / pminud	F00F383BCA	F00F383B	#UD(lock)
+64	register-prefix	0040	F0 / 0F383B / CA / pminud	F00F383BCA	F00F383B	#UD(lock)
+16	register-prefix	0050	66F2 / 0F383B / CA / pminud	66F20F383BCA	66F20F383B	#UD
+32	register-prefix	0050	66F2 / 0F383B / CA / pminud	66F20F383BCA	66F20F383B	#UD
+64	register-prefix	0050	66F2 / 0F383B / CA / pminud	66F20F383BCA	66F20F383B	#UD
+16	register-prefix	0060	F266 / 0F383B / CA / pminud	F2660F383BCA	F2660F383B	#UD
+32	register-prefix	0060	F266 / 0F383B / CA / pminud	F2660F383BCA	F2660F383B	#UD
+64	register-prefix	0060	F266 / 0F383B / CA / pminud	F2660F383BCA	F2660F383B	#UD
+16	memory	0070	66 / 0F383B / 4820 / pminud	660F383B4820	660F383B4820	pminud       xmm1,[bx][si][020]
+32	memory	0070	66 / 0F383B / 4820 / pminud	660F383B4820	660F383B4820	pminud       xmm1,[eax][020]
+64	memory	0070	66 / 0F383B / 4820 / pminud	660F383B4820	660F383B4820	pminud       xmm1,[rax][020]
+16	address-size	0080	6667 / 0F383B / 4820 / pminud	66670F383B4820	66670F383B4820	pminud       xmm1,[eax][020]
+32	address-size	0080	6667 / 0F383B / 4820 / pminud	66670F383B4820	66670F383B4820	pminud       xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F383B / 4820 / pminud	66670F383B4820	66670F383B4820	pminud       xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F383C / CA / pmaxsb	0F383CCA	0F383C	#UD
+32	register-prefix	0090	plain / 0F383C / CA / pmaxsb	0F383CCA	0F383C	#UD
+64	register-prefix	0090	plain / 0F383C / CA / pmaxsb	0F383CCA	0F383C	#UD
+16	register-prefix	00A0	66 / 0F383C / CA / pmaxsb	660F383CCA	660F383CCA	pmaxsb       xmm1,xmm2
+32	register-prefix	00A0	66 / 0F383C / CA / pmaxsb	660F383CCA	660F383CCA	pmaxsb       xmm1,xmm2
+64	register-prefix	00A0	66 / 0F383C / CA / pmaxsb	660F383CCA	660F383CCA	pmaxsb       xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F383C / CA / pmaxsb	F20F383CCA	F20F383C	#UD
+32	register-prefix	00B0	F2 / 0F383C / CA / pmaxsb	F20F383CCA	F20F383C	#UD
+64	register-prefix	00B0	F2 / 0F383C / CA / pmaxsb	F20F383CCA	F20F383C	#UD
+16	register-prefix	0000	F3 / 0F383C / CA / pmaxsb	F30F383CCA	F30F383C	#UD
+32	register-prefix	0000	F3 / 0F383C / CA / pmaxsb	F30F383CCA	F30F383C	#UD
+64	register-prefix	0000	F3 / 0F383C / CA / pmaxsb	F30F383CCA	F30F383C	#UD
+16	register-prefix	0010	F0 / 0F383C / CA / pmaxsb	F00F383CCA	F00F383C	#UD(lock)
+32	register-prefix	0010	F0 / 0F383C / CA / pmaxsb	F00F383CCA	F00F383C	#UD(lock)
+64	register-prefix	0010	F0 / 0F383C / CA / pmaxsb	F00F383CCA	F00F383C	#UD(lock)
+16	register-prefix	0020	66F2 / 0F383C / CA / pmaxsb	66F20F383CCA	66F20F383C	#UD
+32	register-prefix	0020	66F2 / 0F383C / CA / pmaxsb	66F20F383CCA	66F20F383C	#UD
+64	register-prefix	0020	66F2 / 0F383C / CA / pmaxsb	66F20F383CCA	66F20F383C	#UD
+16	register-prefix	0030	F266 / 0F383C / CA / pmaxsb	F2660F383CCA	F2660F383C	#UD
+32	register-prefix	0030	F266 / 0F383C / CA / pmaxsb	F2660F383CCA	F2660F383C	#UD
+64	register-prefix	0030	F266 / 0F383C / CA / pmaxsb	F2660F383CCA	F2660F383C	#UD
+16	memory	0040	66 / 0F383C / 4820 / pmaxsb	660F383C4820	660F383C4820	pmaxsb       xmm1,[bx][si][020]
+32	memory	0040	66 / 0F383C / 4820 / pmaxsb	660F383C4820	660F383C4820	pmaxsb       xmm1,[eax][020]
+64	memory	0040	66 / 0F383C / 4820 / pmaxsb	660F383C4820	660F383C4820	pmaxsb       xmm1,[rax][020]
+16	address-size	0050	6667 / 0F383C / 4820 / pmaxsb	66670F383C4820	66670F383C4820	pmaxsb       xmm1,[eax][020]
+32	address-size	0050	6667 / 0F383C / 4820 / pmaxsb	66670F383C4820	66670F383C4820	pmaxsb       xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F383C / 4820 / pmaxsb	66670F383C4820	66670F383C4820	pmaxsb       xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F383D / CA / pmaxsd	0F383DCA	0F383D	#UD
+32	register-prefix	0060	plain / 0F383D / CA / pmaxsd	0F383DCA	0F383D	#UD
+64	register-prefix	0060	plain / 0F383D / CA / pmaxsd	0F383DCA	0F383D	#UD
+16	register-prefix	0070	66 / 0F383D / CA / pmaxsd	660F383DCA	660F383DCA	pmaxsd       xmm1,xmm2
+32	register-prefix	0070	66 / 0F383D / CA / pmaxsd	660F383DCA	660F383DCA	pmaxsd       xmm1,xmm2
+64	register-prefix	0070	66 / 0F383D / CA / pmaxsd	660F383DCA	660F383DCA	pmaxsd       xmm1,xmm2
+16	register-prefix	0080	F2 / 0F383D / CA / pmaxsd	F20F383DCA	F20F383D	#UD
+32	register-prefix	0080	F2 / 0F383D / CA / pmaxsd	F20F383DCA	F20F383D	#UD
+64	register-prefix	0080	F2 / 0F383D / CA / pmaxsd	F20F383DCA	F20F383D	#UD
+16	register-prefix	0090	F3 / 0F383D / CA / pmaxsd	F30F383DCA	F30F383D	#UD
+32	register-prefix	0090	F3 / 0F383D / CA / pmaxsd	F30F383DCA	F30F383D	#UD
+64	register-prefix	0090	F3 / 0F383D / CA / pmaxsd	F30F383DCA	F30F383D	#UD
+16	register-prefix	00A0	F0 / 0F383D / CA / pmaxsd	F00F383DCA	F00F383D	#UD(lock)
+32	register-prefix	00A0	F0 / 0F383D / CA / pmaxsd	F00F383DCA	F00F383D	#UD(lock)
+64	register-prefix	00A0	F0 / 0F383D / CA / pmaxsd	F00F383DCA	F00F383D	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F383D / CA / pmaxsd	66F20F383DCA	66F20F383D	#UD
+32	register-prefix	00B0	66F2 / 0F383D / CA / pmaxsd	66F20F383DCA	66F20F383D	#UD
+64	register-prefix	00B0	66F2 / 0F383D / CA / pmaxsd	66F20F383DCA	66F20F383D	#UD
+16	register-prefix	0000	F266 / 0F383D / CA / pmaxsd	F2660F383DCA	F2660F383D	#UD
+32	register-prefix	0000	F266 / 0F383D / CA / pmaxsd	F2660F383DCA	F2660F383D	#UD
+64	register-prefix	0000	F266 / 0F383D / CA / pmaxsd	F2660F383DCA	F2660F383D	#UD
+16	memory	0010	66 / 0F383D / 4820 / pmaxsd	660F383D4820	660F383D4820	pmaxsd       xmm1,[bx][si][020]
+32	memory	0010	66 / 0F383D / 4820 / pmaxsd	660F383D4820	660F383D4820	pmaxsd       xmm1,[eax][020]
+64	memory	0010	66 / 0F383D / 4820 / pmaxsd	660F383D4820	660F383D4820	pmaxsd       xmm1,[rax][020]
+16	address-size	0020	6667 / 0F383D / 4820 / pmaxsd	66670F383D4820	66670F383D4820	pmaxsd       xmm1,[eax][020]
+32	address-size	0020	6667 / 0F383D / 4820 / pmaxsd	66670F383D4820	66670F383D4820	pmaxsd       xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F383D / 4820 / pmaxsd	66670F383D4820	66670F383D4820	pmaxsd       xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F383E / CA / pmaxuw	0F383ECA	0F383E	#UD
+32	register-prefix	0030	plain / 0F383E / CA / pmaxuw	0F383ECA	0F383E	#UD
+64	register-prefix	0030	plain / 0F383E / CA / pmaxuw	0F383ECA	0F383E	#UD
+16	register-prefix	0040	66 / 0F383E / CA / pmaxuw	660F383ECA	660F383ECA	pmaxuw       xmm1,xmm2
+32	register-prefix	0040	66 / 0F383E / CA / pmaxuw	660F383ECA	660F383ECA	pmaxuw       xmm1,xmm2
+64	register-prefix	0040	66 / 0F383E / CA / pmaxuw	660F383ECA	660F383ECA	pmaxuw       xmm1,xmm2
+16	register-prefix	0050	F2 / 0F383E / CA / pmaxuw	F20F383ECA	F20F383E	#UD
+32	register-prefix	0050	F2 / 0F383E / CA / pmaxuw	F20F383ECA	F20F383E	#UD
+64	register-prefix	0050	F2 / 0F383E / CA / pmaxuw	F20F383ECA	F20F383E	#UD
+16	register-prefix	0060	F3 / 0F383E / CA / pmaxuw	F30F383ECA	F30F383E	#UD
+32	register-prefix	0060	F3 / 0F383E / CA / pmaxuw	F30F383ECA	F30F383E	#UD
+64	register-prefix	0060	F3 / 0F383E / CA / pmaxuw	F30F383ECA	F30F383E	#UD
+16	register-prefix	0070	F0 / 0F383E / CA / pmaxuw	F00F383ECA	F00F383E	#UD(lock)
+32	register-prefix	0070	F0 / 0F383E / CA / pmaxuw	F00F383ECA	F00F383E	#UD(lock)
+64	register-prefix	0070	F0 / 0F383E / CA / pmaxuw	F00F383ECA	F00F383E	#UD(lock)
+16	register-prefix	0080	66F2 / 0F383E / CA / pmaxuw	66F20F383ECA	66F20F383E	#UD
+32	register-prefix	0080	66F2 / 0F383E / CA / pmaxuw	66F20F383ECA	66F20F383E	#UD
+64	register-prefix	0080	66F2 / 0F383E / CA / pmaxuw	66F20F383ECA	66F20F383E	#UD
+16	register-prefix	0090	F266 / 0F383E / CA / pmaxuw	F2660F383ECA	F2660F383E	#UD
+32	register-prefix	0090	F266 / 0F383E / CA / pmaxuw	F2660F383ECA	F2660F383E	#UD
+64	register-prefix	0090	F266 / 0F383E / CA / pmaxuw	F2660F383ECA	F2660F383E	#UD
+16	memory	00A0	66 / 0F383E / 4820 / pmaxuw	660F383E4820	660F383E4820	pmaxuw       xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F383E / 4820 / pmaxuw	660F383E4820	660F383E4820	pmaxuw       xmm1,[eax][020]
+64	memory	00A0	66 / 0F383E / 4820 / pmaxuw	660F383E4820	660F383E4820	pmaxuw       xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F383E / 4820 / pmaxuw	66670F383E4820	66670F383E4820	pmaxuw       xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F383E / 4820 / pmaxuw	66670F383E4820	66670F383E4820	pmaxuw       xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F383E / 4820 / pmaxuw	66670F383E4820	66670F383E4820	pmaxuw       xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F383F / CA / pmaxud	0F383FCA	0F383F	#UD
+32	register-prefix	0000	plain / 0F383F / CA / pmaxud	0F383FCA	0F383F	#UD
+64	register-prefix	0000	plain / 0F383F / CA / pmaxud	0F383FCA	0F383F	#UD
+16	register-prefix	0010	66 / 0F383F / CA / pmaxud	660F383FCA	660F383FCA	pmaxud       xmm1,xmm2
+32	register-prefix	0010	66 / 0F383F / CA / pmaxud	660F383FCA	660F383FCA	pmaxud       xmm1,xmm2
+64	register-prefix	0010	66 / 0F383F / CA / pmaxud	660F383FCA	660F383FCA	pmaxud       xmm1,xmm2
+16	register-prefix	0020	F2 / 0F383F / CA / pmaxud	F20F383FCA	F20F383F	#UD
+32	register-prefix	0020	F2 / 0F383F / CA / pmaxud	F20F383FCA	F20F383F	#UD
+64	register-prefix	0020	F2 / 0F383F / CA / pmaxud	F20F383FCA	F20F383F	#UD
+16	register-prefix	0030	F3 / 0F383F / CA / pmaxud	F30F383FCA	F30F383F	#UD
+32	register-prefix	0030	F3 / 0F383F / CA / pmaxud	F30F383FCA	F30F383F	#UD
+64	register-prefix	0030	F3 / 0F383F / CA / pmaxud	F30F383FCA	F30F383F	#UD
+16	register-prefix	0040	F0 / 0F383F / CA / pmaxud	F00F383FCA	F00F383F	#UD(lock)
+32	register-prefix	0040	F0 / 0F383F / CA / pmaxud	F00F383FCA	F00F383F	#UD(lock)
+64	register-prefix	0040	F0 / 0F383F / CA / pmaxud	F00F383FCA	F00F383F	#UD(lock)
+16	register-prefix	0050	66F2 / 0F383F / CA / pmaxud	66F20F383FCA	66F20F383F	#UD
+32	register-prefix	0050	66F2 / 0F383F / CA / pmaxud	66F20F383FCA	66F20F383F	#UD
+64	register-prefix	0050	66F2 / 0F383F / CA / pmaxud	66F20F383FCA	66F20F383F	#UD
+16	register-prefix	0060	F266 / 0F383F / CA / pmaxud	F2660F383FCA	F2660F383F	#UD
+32	register-prefix	0060	F266 / 0F383F / CA / pmaxud	F2660F383FCA	F2660F383F	#UD
+64	register-prefix	0060	F266 / 0F383F / CA / pmaxud	F2660F383FCA	F2660F383F	#UD
+16	memory	0070	66 / 0F383F / 4820 / pmaxud	660F383F4820	660F383F4820	pmaxud       xmm1,[bx][si][020]
+32	memory	0070	66 / 0F383F / 4820 / pmaxud	660F383F4820	660F383F4820	pmaxud       xmm1,[eax][020]
+64	memory	0070	66 / 0F383F / 4820 / pmaxud	660F383F4820	660F383F4820	pmaxud       xmm1,[rax][020]
+16	address-size	0080	6667 / 0F383F / 4820 / pmaxud	66670F383F4820	66670F383F4820	pmaxud       xmm1,[eax][020]
+32	address-size	0080	6667 / 0F383F / 4820 / pmaxud	66670F383F4820	66670F383F4820	pmaxud       xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F383F / 4820 / pmaxud	66670F383F4820	66670F383F4820	pmaxud       xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F3840 / CA / pmulld	0F3840CA	0F3840	#UD
+32	register-prefix	0090	plain / 0F3840 / CA / pmulld	0F3840CA	0F3840	#UD
+64	register-prefix	0090	plain / 0F3840 / CA / pmulld	0F3840CA	0F3840	#UD
+16	register-prefix	00A0	66 / 0F3840 / CA / pmulld	660F3840CA	660F3840CA	pmulld       xmm1,xmm2
+32	register-prefix	00A0	66 / 0F3840 / CA / pmulld	660F3840CA	660F3840CA	pmulld       xmm1,xmm2
+64	register-prefix	00A0	66 / 0F3840 / CA / pmulld	660F3840CA	660F3840CA	pmulld       xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F3840 / CA / pmulld	F20F3840CA	F20F3840	#UD
+32	register-prefix	00B0	F2 / 0F3840 / CA / pmulld	F20F3840CA	F20F3840	#UD
+64	register-prefix	00B0	F2 / 0F3840 / CA / pmulld	F20F3840CA	F20F3840	#UD
+16	register-prefix	0000	F3 / 0F3840 / CA / pmulld	F30F3840CA	F30F3840	#UD
+32	register-prefix	0000	F3 / 0F3840 / CA / pmulld	F30F3840CA	F30F3840	#UD
+64	register-prefix	0000	F3 / 0F3840 / CA / pmulld	F30F3840CA	F30F3840	#UD
+16	register-prefix	0010	F0 / 0F3840 / CA / pmulld	F00F3840CA	F00F3840	#UD(lock)
+32	register-prefix	0010	F0 / 0F3840 / CA / pmulld	F00F3840CA	F00F3840	#UD(lock)
+64	register-prefix	0010	F0 / 0F3840 / CA / pmulld	F00F3840CA	F00F3840	#UD(lock)
+16	register-prefix	0020	66F2 / 0F3840 / CA / pmulld	66F20F3840CA	66F20F3840	#UD
+32	register-prefix	0020	66F2 / 0F3840 / CA / pmulld	66F20F3840CA	66F20F3840	#UD
+64	register-prefix	0020	66F2 / 0F3840 / CA / pmulld	66F20F3840CA	66F20F3840	#UD
+16	register-prefix	0030	F266 / 0F3840 / CA / pmulld	F2660F3840CA	F2660F3840	#UD
+32	register-prefix	0030	F266 / 0F3840 / CA / pmulld	F2660F3840CA	F2660F3840	#UD
+64	register-prefix	0030	F266 / 0F3840 / CA / pmulld	F2660F3840CA	F2660F3840	#UD
+16	memory	0040	66 / 0F3840 / 4820 / pmulld	660F38404820	660F38404820	pmulld       xmm1,[bx][si][020]
+32	memory	0040	66 / 0F3840 / 4820 / pmulld	660F38404820	660F38404820	pmulld       xmm1,[eax][020]
+64	memory	0040	66 / 0F3840 / 4820 / pmulld	660F38404820	660F38404820	pmulld       xmm1,[rax][020]
+16	address-size	0050	6667 / 0F3840 / 4820 / pmulld	66670F38404820	66670F38404820	pmulld       xmm1,[eax][020]
+32	address-size	0050	6667 / 0F3840 / 4820 / pmulld	66670F38404820	66670F38404820	pmulld       xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F3840 / 4820 / pmulld	66670F38404820	66670F38404820	pmulld       xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F3841 / CA / phminposuw	0F3841CA	0F3841	#UD
+32	register-prefix	0060	plain / 0F3841 / CA / phminposuw	0F3841CA	0F3841	#UD
+64	register-prefix	0060	plain / 0F3841 / CA / phminposuw	0F3841CA	0F3841	#UD
+16	register-prefix	0070	66 / 0F3841 / CA / phminposuw	660F3841CA	660F3841CA	phminposuw   xmm1,xmm2
+32	register-prefix	0070	66 / 0F3841 / CA / phminposuw	660F3841CA	660F3841CA	phminposuw   xmm1,xmm2
+64	register-prefix	0070	66 / 0F3841 / CA / phminposuw	660F3841CA	660F3841CA	phminposuw   xmm1,xmm2
+16	register-prefix	0080	F2 / 0F3841 / CA / phminposuw	F20F3841CA	F20F3841	#UD
+32	register-prefix	0080	F2 / 0F3841 / CA / phminposuw	F20F3841CA	F20F3841	#UD
+64	register-prefix	0080	F2 / 0F3841 / CA / phminposuw	F20F3841CA	F20F3841	#UD
+16	register-prefix	0090	F3 / 0F3841 / CA / phminposuw	F30F3841CA	F30F3841	#UD
+32	register-prefix	0090	F3 / 0F3841 / CA / phminposuw	F30F3841CA	F30F3841	#UD
+64	register-prefix	0090	F3 / 0F3841 / CA / phminposuw	F30F3841CA	F30F3841	#UD
+16	register-prefix	00A0	F0 / 0F3841 / CA / phminposuw	F00F3841CA	F00F3841	#UD(lock)
+32	register-prefix	00A0	F0 / 0F3841 / CA / phminposuw	F00F3841CA	F00F3841	#UD(lock)
+64	register-prefix	00A0	F0 / 0F3841 / CA / phminposuw	F00F3841CA	F00F3841	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F3841 / CA / phminposuw	66F20F3841CA	66F20F3841	#UD
+32	register-prefix	00B0	66F2 / 0F3841 / CA / phminposuw	66F20F3841CA	66F20F3841	#UD
+64	register-prefix	00B0	66F2 / 0F3841 / CA / phminposuw	66F20F3841CA	66F20F3841	#UD
+16	register-prefix	0000	F266 / 0F3841 / CA / phminposuw	F2660F3841CA	F2660F3841	#UD
+32	register-prefix	0000	F266 / 0F3841 / CA / phminposuw	F2660F3841CA	F2660F3841	#UD
+64	register-prefix	0000	F266 / 0F3841 / CA / phminposuw	F2660F3841CA	F2660F3841	#UD
+16	memory	0010	66 / 0F3841 / 4820 / phminposuw	660F38414820	660F38414820	phminposuw   xmm1,[bx][si][020]
+32	memory	0010	66 / 0F3841 / 4820 / phminposuw	660F38414820	660F38414820	phminposuw   xmm1,[eax][020]
+64	memory	0010	66 / 0F3841 / 4820 / phminposuw	660F38414820	660F38414820	phminposuw   xmm1,[rax][020]
+16	address-size	0020	6667 / 0F3841 / 4820 / phminposuw	66670F38414820	66670F38414820	phminposuw   xmm1,[eax][020]
+32	address-size	0020	6667 / 0F3841 / 4820 / phminposuw	66670F38414820	66670F38414820	phminposuw   xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F3841 / 4820 / phminposuw	66670F38414820	66670F38414820	phminposuw   xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F38DB / CA / aesimc	0F38DBCA	0F38DB	#UD
+32	register-prefix	0030	plain / 0F38DB / CA / aesimc	0F38DBCA	0F38DB	#UD
+64	register-prefix	0030	plain / 0F38DB / CA / aesimc	0F38DBCA	0F38DB	#UD
+16	register-prefix	0040	66 / 0F38DB / CA / aesimc	660F38DBCA	660F38DBCA	aesimc       xmm1,xmm2
+32	register-prefix	0040	66 / 0F38DB / CA / aesimc	660F38DBCA	660F38DBCA	aesimc       xmm1,xmm2
+64	register-prefix	0040	66 / 0F38DB / CA / aesimc	660F38DBCA	660F38DBCA	aesimc       xmm1,xmm2
+16	register-prefix	0050	F2 / 0F38DB / CA / aesimc	F20F38DBCA	F20F38DB	#UD
+32	register-prefix	0050	F2 / 0F38DB / CA / aesimc	F20F38DBCA	F20F38DB	#UD
+64	register-prefix	0050	F2 / 0F38DB / CA / aesimc	F20F38DBCA	F20F38DB	#UD
+16	register-prefix	0060	F3 / 0F38DB / CA / aesimc	F30F38DBCA	F30F38DB	#UD
+32	register-prefix	0060	F3 / 0F38DB / CA / aesimc	F30F38DBCA	F30F38DB	#UD
+64	register-prefix	0060	F3 / 0F38DB / CA / aesimc	F30F38DBCA	F30F38DB	#UD
+16	register-prefix	0070	F0 / 0F38DB / CA / aesimc	F00F38DBCA	F00F38DB	#UD(lock)
+32	register-prefix	0070	F0 / 0F38DB / CA / aesimc	F00F38DBCA	F00F38DB	#UD(lock)
+64	register-prefix	0070	F0 / 0F38DB / CA / aesimc	F00F38DBCA	F00F38DB	#UD(lock)
+16	register-prefix	0080	66F2 / 0F38DB / CA / aesimc	66F20F38DBCA	66F20F38DB	#UD
+32	register-prefix	0080	66F2 / 0F38DB / CA / aesimc	66F20F38DBCA	66F20F38DB	#UD
+64	register-prefix	0080	66F2 / 0F38DB / CA / aesimc	66F20F38DBCA	66F20F38DB	#UD
+16	register-prefix	0090	F266 / 0F38DB / CA / aesimc	F2660F38DBCA	F2660F38DB	#UD
+32	register-prefix	0090	F266 / 0F38DB / CA / aesimc	F2660F38DBCA	F2660F38DB	#UD
+64	register-prefix	0090	F266 / 0F38DB / CA / aesimc	F2660F38DBCA	F2660F38DB	#UD
+16	memory	00A0	66 / 0F38DB / 4820 / aesimc	660F38DB4820	660F38DB4820	aesimc       xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F38DB / 4820 / aesimc	660F38DB4820	660F38DB4820	aesimc       xmm1,[eax][020]
+64	memory	00A0	66 / 0F38DB / 4820 / aesimc	660F38DB4820	660F38DB4820	aesimc       xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F38DB / 4820 / aesimc	66670F38DB4820	66670F38DB4820	aesimc       xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F38DB / 4820 / aesimc	66670F38DB4820	66670F38DB4820	aesimc       xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F38DB / 4820 / aesimc	66670F38DB4820	66670F38DB4820	aesimc       xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F38DC / CA / aesenc	0F38DCCA	0F38DC	#UD
+32	register-prefix	0000	plain / 0F38DC / CA / aesenc	0F38DCCA	0F38DC	#UD
+64	register-prefix	0000	plain / 0F38DC / CA / aesenc	0F38DCCA	0F38DC	#UD
+16	register-prefix	0010	66 / 0F38DC / CA / aesenc	660F38DCCA	660F38DCCA	aesenc       xmm1,xmm2
+32	register-prefix	0010	66 / 0F38DC / CA / aesenc	660F38DCCA	660F38DCCA	aesenc       xmm1,xmm2
+64	register-prefix	0010	66 / 0F38DC / CA / aesenc	660F38DCCA	660F38DCCA	aesenc       xmm1,xmm2
+16	register-prefix	0020	F2 / 0F38DC / CA / aesenc	F20F38DCCA	F20F38DC	#UD
+32	register-prefix	0020	F2 / 0F38DC / CA / aesenc	F20F38DCCA	F20F38DC	#UD
+64	register-prefix	0020	F2 / 0F38DC / CA / aesenc	F20F38DCCA	F20F38DC	#UD
+16	register-prefix	0030	F3 / 0F38DC / CA / aesenc	F30F38DCCA	F30F38DC	#UD
+32	register-prefix	0030	F3 / 0F38DC / CA / aesenc	F30F38DCCA	F30F38DC	#UD
+64	register-prefix	0030	F3 / 0F38DC / CA / aesenc	F30F38DCCA	F30F38DC	#UD
+16	register-prefix	0040	F0 / 0F38DC / CA / aesenc	F00F38DCCA	F00F38DC	#UD(lock)
+32	register-prefix	0040	F0 / 0F38DC / CA / aesenc	F00F38DCCA	F00F38DC	#UD(lock)
+64	register-prefix	0040	F0 / 0F38DC / CA / aesenc	F00F38DCCA	F00F38DC	#UD(lock)
+16	register-prefix	0050	66F2 / 0F38DC / CA / aesenc	66F20F38DCCA	66F20F38DC	#UD
+32	register-prefix	0050	66F2 / 0F38DC / CA / aesenc	66F20F38DCCA	66F20F38DC	#UD
+64	register-prefix	0050	66F2 / 0F38DC / CA / aesenc	66F20F38DCCA	66F20F38DC	#UD
+16	register-prefix	0060	F266 / 0F38DC / CA / aesenc	F2660F38DCCA	F2660F38DC	#UD
+32	register-prefix	0060	F266 / 0F38DC / CA / aesenc	F2660F38DCCA	F2660F38DC	#UD
+64	register-prefix	0060	F266 / 0F38DC / CA / aesenc	F2660F38DCCA	F2660F38DC	#UD
+16	memory	0070	66 / 0F38DC / 4820 / aesenc	660F38DC4820	660F38DC4820	aesenc       xmm1,[bx][si][020]
+32	memory	0070	66 / 0F38DC / 4820 / aesenc	660F38DC4820	660F38DC4820	aesenc       xmm1,[eax][020]
+64	memory	0070	66 / 0F38DC / 4820 / aesenc	660F38DC4820	660F38DC4820	aesenc       xmm1,[rax][020]
+16	address-size	0080	6667 / 0F38DC / 4820 / aesenc	66670F38DC4820	66670F38DC4820	aesenc       xmm1,[eax][020]
+32	address-size	0080	6667 / 0F38DC / 4820 / aesenc	66670F38DC4820	66670F38DC4820	aesenc       xmm1,[bx][si][020]
+64	address-size	0080	6667 / 0F38DC / 4820 / aesenc	66670F38DC4820	66670F38DC4820	aesenc       xmm1,[eax][020]
+16	register-prefix	0090	plain / 0F38DD / CA / aesenclast	0F38DDCA	0F38DD	#UD
+32	register-prefix	0090	plain / 0F38DD / CA / aesenclast	0F38DDCA	0F38DD	#UD
+64	register-prefix	0090	plain / 0F38DD / CA / aesenclast	0F38DDCA	0F38DD	#UD
+16	register-prefix	00A0	66 / 0F38DD / CA / aesenclast	660F38DDCA	660F38DDCA	aesenclast   xmm1,xmm2
+32	register-prefix	00A0	66 / 0F38DD / CA / aesenclast	660F38DDCA	660F38DDCA	aesenclast   xmm1,xmm2
+64	register-prefix	00A0	66 / 0F38DD / CA / aesenclast	660F38DDCA	660F38DDCA	aesenclast   xmm1,xmm2
+16	register-prefix	00B0	F2 / 0F38DD / CA / aesenclast	F20F38DDCA	F20F38DD	#UD
+32	register-prefix	00B0	F2 / 0F38DD / CA / aesenclast	F20F38DDCA	F20F38DD	#UD
+64	register-prefix	00B0	F2 / 0F38DD / CA / aesenclast	F20F38DDCA	F20F38DD	#UD
+16	register-prefix	0000	F3 / 0F38DD / CA / aesenclast	F30F38DDCA	F30F38DD	#UD
+32	register-prefix	0000	F3 / 0F38DD / CA / aesenclast	F30F38DDCA	F30F38DD	#UD
+64	register-prefix	0000	F3 / 0F38DD / CA / aesenclast	F30F38DDCA	F30F38DD	#UD
+16	register-prefix	0010	F0 / 0F38DD / CA / aesenclast	F00F38DDCA	F00F38DD	#UD(lock)
+32	register-prefix	0010	F0 / 0F38DD / CA / aesenclast	F00F38DDCA	F00F38DD	#UD(lock)
+64	register-prefix	0010	F0 / 0F38DD / CA / aesenclast	F00F38DDCA	F00F38DD	#UD(lock)
+16	register-prefix	0020	66F2 / 0F38DD / CA / aesenclast	66F20F38DDCA	66F20F38DD	#UD
+32	register-prefix	0020	66F2 / 0F38DD / CA / aesenclast	66F20F38DDCA	66F20F38DD	#UD
+64	register-prefix	0020	66F2 / 0F38DD / CA / aesenclast	66F20F38DDCA	66F20F38DD	#UD
+16	register-prefix	0030	F266 / 0F38DD / CA / aesenclast	F2660F38DDCA	F2660F38DD	#UD
+32	register-prefix	0030	F266 / 0F38DD / CA / aesenclast	F2660F38DDCA	F2660F38DD	#UD
+64	register-prefix	0030	F266 / 0F38DD / CA / aesenclast	F2660F38DDCA	F2660F38DD	#UD
+16	memory	0040	66 / 0F38DD / 4820 / aesenclast	660F38DD4820	660F38DD4820	aesenclast   xmm1,[bx][si][020]
+32	memory	0040	66 / 0F38DD / 4820 / aesenclast	660F38DD4820	660F38DD4820	aesenclast   xmm1,[eax][020]
+64	memory	0040	66 / 0F38DD / 4820 / aesenclast	660F38DD4820	660F38DD4820	aesenclast   xmm1,[rax][020]
+16	address-size	0050	6667 / 0F38DD / 4820 / aesenclast	66670F38DD4820	66670F38DD4820	aesenclast   xmm1,[eax][020]
+32	address-size	0050	6667 / 0F38DD / 4820 / aesenclast	66670F38DD4820	66670F38DD4820	aesenclast   xmm1,[bx][si][020]
+64	address-size	0050	6667 / 0F38DD / 4820 / aesenclast	66670F38DD4820	66670F38DD4820	aesenclast   xmm1,[eax][020]
+16	register-prefix	0060	plain / 0F38DE / CA / aesdec	0F38DECA	0F38DE	#UD
+32	register-prefix	0060	plain / 0F38DE / CA / aesdec	0F38DECA	0F38DE	#UD
+64	register-prefix	0060	plain / 0F38DE / CA / aesdec	0F38DECA	0F38DE	#UD
+16	register-prefix	0070	66 / 0F38DE / CA / aesdec	660F38DECA	660F38DECA	aesdec       xmm1,xmm2
+32	register-prefix	0070	66 / 0F38DE / CA / aesdec	660F38DECA	660F38DECA	aesdec       xmm1,xmm2
+64	register-prefix	0070	66 / 0F38DE / CA / aesdec	660F38DECA	660F38DECA	aesdec       xmm1,xmm2
+16	register-prefix	0080	F2 / 0F38DE / CA / aesdec	F20F38DECA	F20F38DE	#UD
+32	register-prefix	0080	F2 / 0F38DE / CA / aesdec	F20F38DECA	F20F38DE	#UD
+64	register-prefix	0080	F2 / 0F38DE / CA / aesdec	F20F38DECA	F20F38DE	#UD
+16	register-prefix	0090	F3 / 0F38DE / CA / aesdec	F30F38DECA	F30F38DE	#UD
+32	register-prefix	0090	F3 / 0F38DE / CA / aesdec	F30F38DECA	F30F38DE	#UD
+64	register-prefix	0090	F3 / 0F38DE / CA / aesdec	F30F38DECA	F30F38DE	#UD
+16	register-prefix	00A0	F0 / 0F38DE / CA / aesdec	F00F38DECA	F00F38DE	#UD(lock)
+32	register-prefix	00A0	F0 / 0F38DE / CA / aesdec	F00F38DECA	F00F38DE	#UD(lock)
+64	register-prefix	00A0	F0 / 0F38DE / CA / aesdec	F00F38DECA	F00F38DE	#UD(lock)
+16	register-prefix	00B0	66F2 / 0F38DE / CA / aesdec	66F20F38DECA	66F20F38DE	#UD
+32	register-prefix	00B0	66F2 / 0F38DE / CA / aesdec	66F20F38DECA	66F20F38DE	#UD
+64	register-prefix	00B0	66F2 / 0F38DE / CA / aesdec	66F20F38DECA	66F20F38DE	#UD
+16	register-prefix	0000	F266 / 0F38DE / CA / aesdec	F2660F38DECA	F2660F38DE	#UD
+32	register-prefix	0000	F266 / 0F38DE / CA / aesdec	F2660F38DECA	F2660F38DE	#UD
+64	register-prefix	0000	F266 / 0F38DE / CA / aesdec	F2660F38DECA	F2660F38DE	#UD
+16	memory	0010	66 / 0F38DE / 4820 / aesdec	660F38DE4820	660F38DE4820	aesdec       xmm1,[bx][si][020]
+32	memory	0010	66 / 0F38DE / 4820 / aesdec	660F38DE4820	660F38DE4820	aesdec       xmm1,[eax][020]
+64	memory	0010	66 / 0F38DE / 4820 / aesdec	660F38DE4820	660F38DE4820	aesdec       xmm1,[rax][020]
+16	address-size	0020	6667 / 0F38DE / 4820 / aesdec	66670F38DE4820	66670F38DE4820	aesdec       xmm1,[eax][020]
+32	address-size	0020	6667 / 0F38DE / 4820 / aesdec	66670F38DE4820	66670F38DE4820	aesdec       xmm1,[bx][si][020]
+64	address-size	0020	6667 / 0F38DE / 4820 / aesdec	66670F38DE4820	66670F38DE4820	aesdec       xmm1,[eax][020]
+16	register-prefix	0030	plain / 0F38DF / CA / aesdeclast	0F38DFCA	0F38DF	#UD
+32	register-prefix	0030	plain / 0F38DF / CA / aesdeclast	0F38DFCA	0F38DF	#UD
+64	register-prefix	0030	plain / 0F38DF / CA / aesdeclast	0F38DFCA	0F38DF	#UD
+16	register-prefix	0040	66 / 0F38DF / CA / aesdeclast	660F38DFCA	660F38DFCA	aesdeclast   xmm1,xmm2
+32	register-prefix	0040	66 / 0F38DF / CA / aesdeclast	660F38DFCA	660F38DFCA	aesdeclast   xmm1,xmm2
+64	register-prefix	0040	66 / 0F38DF / CA / aesdeclast	660F38DFCA	660F38DFCA	aesdeclast   xmm1,xmm2
+16	register-prefix	0050	F2 / 0F38DF / CA / aesdeclast	F20F38DFCA	F20F38DF	#UD
+32	register-prefix	0050	F2 / 0F38DF / CA / aesdeclast	F20F38DFCA	F20F38DF	#UD
+64	register-prefix	0050	F2 / 0F38DF / CA / aesdeclast	F20F38DFCA	F20F38DF	#UD
+16	register-prefix	0060	F3 / 0F38DF / CA / aesdeclast	F30F38DFCA	F30F38DF	#UD
+32	register-prefix	0060	F3 / 0F38DF / CA / aesdeclast	F30F38DFCA	F30F38DF	#UD
+64	register-prefix	0060	F3 / 0F38DF / CA / aesdeclast	F30F38DFCA	F30F38DF	#UD
+16	register-prefix	0070	F0 / 0F38DF / CA / aesdeclast	F00F38DFCA	F00F38DF	#UD(lock)
+32	register-prefix	0070	F0 / 0F38DF / CA / aesdeclast	F00F38DFCA	F00F38DF	#UD(lock)
+64	register-prefix	0070	F0 / 0F38DF / CA / aesdeclast	F00F38DFCA	F00F38DF	#UD(lock)
+16	register-prefix	0080	66F2 / 0F38DF / CA / aesdeclast	66F20F38DFCA	66F20F38DF	#UD
+32	register-prefix	0080	66F2 / 0F38DF / CA / aesdeclast	66F20F38DFCA	66F20F38DF	#UD
+64	register-prefix	0080	66F2 / 0F38DF / CA / aesdeclast	66F20F38DFCA	66F20F38DF	#UD
+16	register-prefix	0090	F266 / 0F38DF / CA / aesdeclast	F2660F38DFCA	F2660F38DF	#UD
+32	register-prefix	0090	F266 / 0F38DF / CA / aesdeclast	F2660F38DFCA	F2660F38DF	#UD
+64	register-prefix	0090	F266 / 0F38DF / CA / aesdeclast	F2660F38DFCA	F2660F38DF	#UD
+16	memory	00A0	66 / 0F38DF / 4820 / aesdeclast	660F38DF4820	660F38DF4820	aesdeclast   xmm1,[bx][si][020]
+32	memory	00A0	66 / 0F38DF / 4820 / aesdeclast	660F38DF4820	660F38DF4820	aesdeclast   xmm1,[eax][020]
+64	memory	00A0	66 / 0F38DF / 4820 / aesdeclast	660F38DF4820	660F38DF4820	aesdeclast   xmm1,[rax][020]
+16	address-size	00B0	6667 / 0F38DF / 4820 / aesdeclast	66670F38DF4820	66670F38DF4820	aesdeclast   xmm1,[eax][020]
+32	address-size	00B0	6667 / 0F38DF / 4820 / aesdeclast	66670F38DF4820	66670F38DF4820	aesdeclast   xmm1,[bx][si][020]
+64	address-size	00B0	6667 / 0F38DF / 4820 / aesdeclast	66670F38DF4820	66670F38DF4820	aesdeclast   xmm1,[eax][020]
+16	register-prefix	0000	plain / 0F3ADF / CA81 / aeskeygenassist	0F3ADFCA81	0F3ADF	#UD
+32	register-prefix	0000	plain / 0F3ADF / CA81 / aeskeygenassist	0F3ADFCA81	0F3ADF	#UD
+64	register-prefix	0000	plain / 0F3ADF / CA81 / aeskeygenassist	0F3ADFCA81	0F3ADF	#UD
+16	register-prefix	0010	66 / 0F3ADF / CA81 / aeskeygenassist	660F3ADFCA81	660F3ADFCA81	aeskeygenassist xmm1,xmm2,081 ;'ü'
+32	register-prefix	0010	66 / 0F3ADF / CA81 / aeskeygenassist	660F3ADFCA81	660F3ADFCA81	aeskeygenassist xmm1,xmm2,081 ;'ü'
+64	register-prefix	0010	66 / 0F3ADF / CA81 / aeskeygenassist	660F3ADFCA81	660F3ADFCA81	aeskeygenassist xmm1,xmm2,081 ;'ü'
+16	register-prefix	0020	F2 / 0F3ADF / CA81 / aeskeygenassist	F20F3ADFCA81	F20F3ADF	#UD
+32	register-prefix	0020	F2 / 0F3ADF / CA81 / aeskeygenassist	F20F3ADFCA81	F20F3ADF	#UD
+64	register-prefix	0020	F2 / 0F3ADF / CA81 / aeskeygenassist	F20F3ADFCA81	F20F3ADF	#UD
+16	register-prefix	0030	F3 / 0F3ADF / CA81 / aeskeygenassist	F30F3ADFCA81	F30F3ADF	#UD
+32	register-prefix	0030	F3 / 0F3ADF / CA81 / aeskeygenassist	F30F3ADFCA81	F30F3ADF	#UD
+64	register-prefix	0030	F3 / 0F3ADF / CA81 / aeskeygenassist	F30F3ADFCA81	F30F3ADF	#UD
+16	register-prefix	0040	F0 / 0F3ADF / CA81 / aeskeygenassist	F00F3ADFCA81	F00F3ADF	#UD(lock)
+32	register-prefix	0040	F0 / 0F3ADF / CA81 / aeskeygenassist	F00F3ADFCA81	F00F3ADF	#UD(lock)
+64	register-prefix	0040	F0 / 0F3ADF / CA81 / aeskeygenassist	F00F3ADFCA81	F00F3ADF	#UD(lock)
+16	register-prefix	0050	66F2 / 0F3ADF / CA81 / aeskeygenassist	66F20F3ADFCA81	66F20F3ADF	#UD
+32	register-prefix	0050	66F2 / 0F3ADF / CA81 / aeskeygenassist	66F20F3ADFCA81	66F20F3ADF	#UD
+64	register-prefix	0050	66F2 / 0F3ADF / CA81 / aeskeygenassist	66F20F3ADFCA81	66F20F3ADF	#UD
+16	register-prefix	0060	F266 / 0F3ADF / CA81 / aeskeygenassist	F2660F3ADFCA81	F2660F3ADF	#UD
+32	register-prefix	0060	F266 / 0F3ADF / CA81 / aeskeygenassist	F2660F3ADFCA81	F2660F3ADF	#UD
+64	register-prefix	0060	F266 / 0F3ADF / CA81 / aeskeygenassist	F2660F3ADFCA81	F2660F3ADF	#UD
+16	memory	0070	66 / 0F3ADF / 482081 / aeskeygenassist	660F3ADF482081	660F3ADF482081	aeskeygenassist xmm1,[bx][si][020],081 ;'ü'
+32	memory	0070	66 / 0F3ADF / 482081 / aeskeygenassist	660F3ADF482081	660F3ADF482081	aeskeygenassist xmm1,[eax][020],081 ;'ü'
+64	memory	0070	66 / 0F3ADF / 482081 / aeskeygenassist	660F3ADF482081	660F3ADF482081	aeskeygenassist xmm1,[rax][020],081 ;'ü'
+16	address-size	0080	6667 / 0F3ADF / 482081 / aeskeygenassist	66670F3ADF482081	66670F3ADF482081	aeskeygenassist xmm1,[eax][020],081 ;'ü'
+32	address-size	0080	6667 / 0F3ADF / 482081 / aeskeygenassist	66670F3ADF482081	66670F3ADF482081	aeskeygenassist xmm1,[bx][si][020],081 ;'ü'
+64	address-size	0080	6667 / 0F3ADF / 482081 / aeskeygenassist	66670F3ADF482081	66670F3ADF482081	aeskeygenassist xmm1,[eax][020],081 ;'ü'
+16	register-prefix	0090	plain / 0F3A44 / CA81 / pclmulqdq	0F3A44CA81	0F3A44	#UD
+32	register-prefix	0090	plain / 0F3A44 / CA81 / pclmulqdq	0F3A44CA81	0F3A44	#UD
+64	register-prefix	0090	plain / 0F3A44 / CA81 / pclmulqdq	0F3A44CA81	0F3A44	#UD
+16	register-prefix	00A0	66 / 0F3A44 / CA81 / pclmulqdq	660F3A44CA81	660F3A44CA81	pclmulqdq    xmm1,xmm2,081 ;'ü'
+32	register-prefix	00A0	66 / 0F3A44 / CA81 / pclmulqdq	660F3A44CA81	660F3A44CA81	pclmulqdq    xmm1,xmm2,081 ;'ü'
+64	register-prefix	00A0	66 / 0F3A44 / CA81 / pclmulqdq	660F3A44CA81	660F3A44CA81	pclmulqdq    xmm1,xmm2,081 ;'ü'
+16	register-prefix	00B0	F2 / 0F3A44 / CA81 / pclmulqdq	F20F3A44CA81	F20F3A44	#UD
+32	register-prefix	00B0	F2 / 0F3A44 / CA81 / pclmulqdq	F20F3A44CA81	F20F3A44	#UD
+64	register-prefix	00B0	F2 / 0F3A44 / CA81 / pclmulqdq	F20F3A44CA81	F20F3A44	#UD
+16	register-prefix	0000	F3 / 0F3A44 / CA81 / pclmulqdq	F30F3A44CA81	F30F3A44	#UD
+32	register-prefix	0000	F3 / 0F3A44 / CA81 / pclmulqdq	F30F3A44CA81	F30F3A44	#UD
+64	register-prefix	0000	F3 / 0F3A44 / CA81 / pclmulqdq	F30F3A44CA81	F30F3A44	#UD
+16	register-prefix	0010	F0 / 0F3A44 / CA81 / pclmulqdq	F00F3A44CA81	F00F3A44	#UD(lock)
+32	register-prefix	0010	F0 / 0F3A44 / CA81 / pclmulqdq	F00F3A44CA81	F00F3A44	#UD(lock)
+64	register-prefix	0010	F0 / 0F3A44 / CA81 / pclmulqdq	F00F3A44CA81	F00F3A44	#UD(lock)
+16	register-prefix	0020	66F2 / 0F3A44 / CA81 / pclmulqdq	66F20F3A44CA81	66F20F3A44	#UD
+32	register-prefix	0020	66F2 / 0F3A44 / CA81 / pclmulqdq	66F20F3A44CA81	66F20F3A44	#UD
+64	register-prefix	0020	66F2 / 0F3A44 / CA81 / pclmulqdq	66F20F3A44CA81	66F20F3A44	#UD
+16	register-prefix	0030	F266 / 0F3A44 / CA81 / pclmulqdq	F2660F3A44CA81	F2660F3A44	#UD
+32	register-prefix	0030	F266 / 0F3A44 / CA81 / pclmulqdq	F2660F3A44CA81	F2660F3A44	#UD
+64	register-prefix	0030	F266 / 0F3A44 / CA81 / pclmulqdq	F2660F3A44CA81	F2660F3A44	#UD
+16	memory	0040	66 / 0F3A44 / 482081 / pclmulqdq	660F3A44482081	660F3A44482081	pclmulqdq    xmm1,[bx][si][020],081 ;'ü'
+32	memory	0040	66 / 0F3A44 / 482081 / pclmulqdq	660F3A44482081	660F3A44482081	pclmulqdq    xmm1,[eax][020],081 ;'ü'
+64	memory	0040	66 / 0F3A44 / 482081 / pclmulqdq	660F3A44482081	660F3A44482081	pclmulqdq    xmm1,[rax][020],081 ;'ü'
+16	address-size	0050	6667 / 0F3A44 / 482081 / pclmulqdq	66670F3A44482081	66670F3A44482081	pclmulqdq    xmm1,[eax][020],081 ;'ü'
+32	address-size	0050	6667 / 0F3A44 / 482081 / pclmulqdq	66670F3A44482081	66670F3A44482081	pclmulqdq    xmm1,[bx][si][020],081 ;'ü'
+64	address-size	0050	6667 / 0F3A44 / 482081 / pclmulqdq	66670F3A44482081	66670F3A44482081	pclmulqdq    xmm1,[eax][020],081 ;'ü'
+16	prefix-order	0060	66F3 / 0F3810 / 4820 / pblendvb	66F30F38104820	66F30F3810	#UD
+32	prefix-order	0060	66F3 / 0F3810 / 4820 / pblendvb	66F30F38104820	66F30F3810	#UD
+64	prefix-order	0060	66F3 / 0F3810 / 4820 / pblendvb	66F30F38104820	66F30F3810	#UD
+16	prefix-order	0070	F366 / 0F3810 / 4820 / pblendvb	F3660F38104820	F3660F3810	#UD
+32	prefix-order	0070	F366 / 0F3810 / 4820 / pblendvb	F3660F38104820	F3660F3810	#UD
+64	prefix-order	0070	F366 / 0F3810 / 4820 / pblendvb	F3660F38104820	F3660F3810	#UD
+16	prefix-order	0080	F066 / 0F3810 / 4820 / pblendvb	F0660F38104820	F0660F3810	#UD(lock)
+32	prefix-order	0080	F066 / 0F3810 / 4820 / pblendvb	F0660F38104820	F0660F3810	#UD(lock)
+64	prefix-order	0080	F066 / 0F3810 / 4820 / pblendvb	F0660F38104820	F0660F3810	#UD(lock)
+16	prefix-order	0090	66F0 / 0F3810 / 4820 / pblendvb	66F00F38104820	66F00F3810	#UD(lock)
+32	prefix-order	0090	66F0 / 0F3810 / 4820 / pblendvb	66F00F38104820	66F00F3810	#UD(lock)
+64	prefix-order	0090	66F0 / 0F3810 / 4820 / pblendvb	66F00F38104820	66F00F3810	#UD(lock)
+16	prefix-order	00A0	6666 / 0F3810 / 4820 / pblendvb	66660F38104820	66660F38104820	pblendvb     xmm1,[bx][si][020]
+32	prefix-order	00A0	6666 / 0F3810 / 4820 / pblendvb	66660F38104820	66660F38104820	pblendvb     xmm1,[eax][020]
+64	prefix-order	00A0	6666 / 0F3810 / 4820 / pblendvb	66660F38104820	66660F38104820	pblendvb     xmm1,[rax][020]
+16	prefix-order	00B0	6645 / 0F3810 / 4820 / pblendvb	66450F38104820	6645	inc          ebp
+32	prefix-order	00B0	6645 / 0F3810 / 4820 / pblendvb	66450F38104820	6645	inc          bp
+64	prefix-order	00B0	6645 / 0F3810 / 4820 / pblendvb	66450F38104820	66450F38104820	pblendvb     xmm9,[r8][020]
+16	prefix-order	0000	6649 / 0F3810 / 4820 / pblendvb	66490F38104820	6649	dec          ecx
+32	prefix-order	0000	6649 / 0F3810 / 4820 / pblendvb	66490F38104820	6649	dec          cx
+64	prefix-order	0000	6649 / 0F3810 / 4820 / pblendvb	66490F38104820	66490F38104820	pblendvb     xmm1,[r8][020]
+16	prefix-order	0010	2E66 / 0F3810 / 4820 / pblendvb	2E660F38104820	2E660F38104820	pblendvb     xmm1,cs:[bx][si][020]
+32	prefix-order	0010	2E66 / 0F3810 / 4820 / pblendvb	2E660F38104820	2E660F38104820	pblendvb     xmm1,cs:[eax][020]
+64	prefix-order	0010	2E66 / 0F3810 / 4820 / pblendvb	2E660F38104820	2E660F38104820	pblendvb     xmm1,cs:[rax][020]
+16	rejected-slot	0020	66 / 0F3810 / EB03 / pblendvb	660F3810EB03	660F3810EB	pblendvb     xmm5,xmm3
+32	rejected-slot	0020	66 / 0F3810 / EB03 / pblendvb	660F3810EB03	660F3810EB	pblendvb     xmm5,xmm3
+64	rejected-slot	0020	66 / 0F3810 / EB03 / pblendvb	660F3810EB03	660F3810EB	pblendvb     xmm5,xmm3
+16	prefix-order	0030	66F3 / 0F3817 / 4820 / ptest	66F30F38174820	66F30F3817	#UD
+32	prefix-order	0030	66F3 / 0F3817 / 4820 / ptest	66F30F38174820	66F30F3817	#UD
+64	prefix-order	0030	66F3 / 0F3817 / 4820 / ptest	66F30F38174820	66F30F3817	#UD
+16	prefix-order	0040	F366 / 0F3817 / 4820 / ptest	F3660F38174820	F3660F3817	#UD
+32	prefix-order	0040	F366 / 0F3817 / 4820 / ptest	F3660F38174820	F3660F3817	#UD
+64	prefix-order	0040	F366 / 0F3817 / 4820 / ptest	F3660F38174820	F3660F3817	#UD
+16	prefix-order	0050	F066 / 0F3817 / 4820 / ptest	F0660F38174820	F0660F3817	#UD(lock)
+32	prefix-order	0050	F066 / 0F3817 / 4820 / ptest	F0660F38174820	F0660F3817	#UD(lock)
+64	prefix-order	0050	F066 / 0F3817 / 4820 / ptest	F0660F38174820	F0660F3817	#UD(lock)
+16	prefix-order	0060	66F0 / 0F3817 / 4820 / ptest	66F00F38174820	66F00F3817	#UD(lock)
+32	prefix-order	0060	66F0 / 0F3817 / 4820 / ptest	66F00F38174820	66F00F3817	#UD(lock)
+64	prefix-order	0060	66F0 / 0F3817 / 4820 / ptest	66F00F38174820	66F00F3817	#UD(lock)
+16	prefix-order	0070	6666 / 0F3817 / 4820 / ptest	66660F38174820	66660F38174820	ptest        xmm1,[bx][si][020]
+32	prefix-order	0070	6666 / 0F3817 / 4820 / ptest	66660F38174820	66660F38174820	ptest        xmm1,[eax][020]
+64	prefix-order	0070	6666 / 0F3817 / 4820 / ptest	66660F38174820	66660F38174820	ptest        xmm1,[rax][020]
+16	prefix-order	0080	6645 / 0F3817 / 4820 / ptest	66450F38174820	6645	inc          ebp
+32	prefix-order	0080	6645 / 0F3817 / 4820 / ptest	66450F38174820	6645	inc          bp
+64	prefix-order	0080	6645 / 0F3817 / 4820 / ptest	66450F38174820	66450F38174820	ptest        xmm9,[r8][020]
+16	prefix-order	0090	6649 / 0F3817 / 4820 / ptest	66490F38174820	6649	dec          ecx
+32	prefix-order	0090	6649 / 0F3817 / 4820 / ptest	66490F38174820	6649	dec          cx
+64	prefix-order	0090	6649 / 0F3817 / 4820 / ptest	66490F38174820	66490F38174820	ptest        xmm1,[r8][020]
+16	prefix-order	00A0	2E66 / 0F3817 / 4820 / ptest	2E660F38174820	2E660F38174820	ptest        xmm1,cs:[bx][si][020]
+32	prefix-order	00A0	2E66 / 0F3817 / 4820 / ptest	2E660F38174820	2E660F38174820	ptest        xmm1,cs:[eax][020]
+64	prefix-order	00A0	2E66 / 0F3817 / 4820 / ptest	2E660F38174820	2E660F38174820	ptest        xmm1,cs:[rax][020]
+16	rejected-slot	00B0	66 / 0F3817 / EB03 / ptest	660F3817EB03	660F3817EB	ptest        xmm5,xmm3
+32	rejected-slot	00B0	66 / 0F3817 / EB03 / ptest	660F3817EB03	660F3817EB	ptest        xmm5,xmm3
+64	rejected-slot	00B0	66 / 0F3817 / EB03 / ptest	660F3817EB03	660F3817EB	ptest        xmm5,xmm3
+16	prefix-order	0000	66F3 / 0F3820 / 4820 / pmovsxbw	66F30F38204820	66F30F3820	#UD
+32	prefix-order	0000	66F3 / 0F3820 / 4820 / pmovsxbw	66F30F38204820	66F30F3820	#UD
+64	prefix-order	0000	66F3 / 0F3820 / 4820 / pmovsxbw	66F30F38204820	66F30F3820	#UD
+16	prefix-order	0010	F366 / 0F3820 / 4820 / pmovsxbw	F3660F38204820	F3660F3820	#UD
+32	prefix-order	0010	F366 / 0F3820 / 4820 / pmovsxbw	F3660F38204820	F3660F3820	#UD
+64	prefix-order	0010	F366 / 0F3820 / 4820 / pmovsxbw	F3660F38204820	F3660F3820	#UD
+16	prefix-order	0020	F066 / 0F3820 / 4820 / pmovsxbw	F0660F38204820	F0660F3820	#UD(lock)
+32	prefix-order	0020	F066 / 0F3820 / 4820 / pmovsxbw	F0660F38204820	F0660F3820	#UD(lock)
+64	prefix-order	0020	F066 / 0F3820 / 4820 / pmovsxbw	F0660F38204820	F0660F3820	#UD(lock)
+16	prefix-order	0030	66F0 / 0F3820 / 4820 / pmovsxbw	66F00F38204820	66F00F3820	#UD(lock)
+32	prefix-order	0030	66F0 / 0F3820 / 4820 / pmovsxbw	66F00F38204820	66F00F3820	#UD(lock)
+64	prefix-order	0030	66F0 / 0F3820 / 4820 / pmovsxbw	66F00F38204820	66F00F3820	#UD(lock)
+16	prefix-order	0040	6666 / 0F3820 / 4820 / pmovsxbw	66660F38204820	66660F38204820	pmovsxbw     xmm1,[bx][si][020]
+32	prefix-order	0040	6666 / 0F3820 / 4820 / pmovsxbw	66660F38204820	66660F38204820	pmovsxbw     xmm1,[eax][020]
+64	prefix-order	0040	6666 / 0F3820 / 4820 / pmovsxbw	66660F38204820	66660F38204820	pmovsxbw     xmm1,[rax][020]
+16	prefix-order	0050	6645 / 0F3820 / 4820 / pmovsxbw	66450F38204820	6645	inc          ebp
+32	prefix-order	0050	6645 / 0F3820 / 4820 / pmovsxbw	66450F38204820	6645	inc          bp
+64	prefix-order	0050	6645 / 0F3820 / 4820 / pmovsxbw	66450F38204820	66450F38204820	pmovsxbw     xmm9,[r8][020]
+16	prefix-order	0060	6649 / 0F3820 / 4820 / pmovsxbw	66490F38204820	6649	dec          ecx
+32	prefix-order	0060	6649 / 0F3820 / 4820 / pmovsxbw	66490F38204820	6649	dec          cx
+64	prefix-order	0060	6649 / 0F3820 / 4820 / pmovsxbw	66490F38204820	66490F38204820	pmovsxbw     xmm1,[r8][020]
+16	prefix-order	0070	2E66 / 0F3820 / 4820 / pmovsxbw	2E660F38204820	2E660F38204820	pmovsxbw     xmm1,cs:[bx][si][020]
+32	prefix-order	0070	2E66 / 0F3820 / 4820 / pmovsxbw	2E660F38204820	2E660F38204820	pmovsxbw     xmm1,cs:[eax][020]
+64	prefix-order	0070	2E66 / 0F3820 / 4820 / pmovsxbw	2E660F38204820	2E660F38204820	pmovsxbw     xmm1,cs:[rax][020]
+16	rejected-slot	0080	66 / 0F3820 / EB03 / pmovsxbw	660F3820EB03	660F3820EB	pmovsxbw     xmm5,xmm3
+32	rejected-slot	0080	66 / 0F3820 / EB03 / pmovsxbw	660F3820EB03	660F3820EB	pmovsxbw     xmm5,xmm3
+64	rejected-slot	0080	66 / 0F3820 / EB03 / pmovsxbw	660F3820EB03	660F3820EB	pmovsxbw     xmm5,xmm3
+16	prefix-order	0090	66F3 / 0F382A / 4820 / movntdqa	66F30F382A4820	66F30F382A	#UD
+32	prefix-order	0090	66F3 / 0F382A / 4820 / movntdqa	66F30F382A4820	66F30F382A	#UD
+64	prefix-order	0090	66F3 / 0F382A / 4820 / movntdqa	66F30F382A4820	66F30F382A	#UD
+16	prefix-order	00A0	F366 / 0F382A / 4820 / movntdqa	F3660F382A4820	F3660F382A	#UD
+32	prefix-order	00A0	F366 / 0F382A / 4820 / movntdqa	F3660F382A4820	F3660F382A	#UD
+64	prefix-order	00A0	F366 / 0F382A / 4820 / movntdqa	F3660F382A4820	F3660F382A	#UD
+16	prefix-order	00B0	F066 / 0F382A / 4820 / movntdqa	F0660F382A4820	F0660F382A	#UD(lock)
+32	prefix-order	00B0	F066 / 0F382A / 4820 / movntdqa	F0660F382A4820	F0660F382A	#UD(lock)
+64	prefix-order	00B0	F066 / 0F382A / 4820 / movntdqa	F0660F382A4820	F0660F382A	#UD(lock)
+16	prefix-order	0000	66F0 / 0F382A / 4820 / movntdqa	66F00F382A4820	66F00F382A	#UD(lock)
+32	prefix-order	0000	66F0 / 0F382A / 4820 / movntdqa	66F00F382A4820	66F00F382A	#UD(lock)
+64	prefix-order	0000	66F0 / 0F382A / 4820 / movntdqa	66F00F382A4820	66F00F382A	#UD(lock)
+16	prefix-order	0010	6666 / 0F382A / 4820 / movntdqa	66660F382A4820	66660F382A4820	movntdqa     xmm1,[bx][si][020]
+32	prefix-order	0010	6666 / 0F382A / 4820 / movntdqa	66660F382A4820	66660F382A4820	movntdqa     xmm1,[eax][020]
+64	prefix-order	0010	6666 / 0F382A / 4820 / movntdqa	66660F382A4820	66660F382A4820	movntdqa     xmm1,[rax][020]
+16	prefix-order	0020	6645 / 0F382A / 4820 / movntdqa	66450F382A4820	6645	inc          ebp
+32	prefix-order	0020	6645 / 0F382A / 4820 / movntdqa	66450F382A4820	6645	inc          bp
+64	prefix-order	0020	6645 / 0F382A / 4820 / movntdqa	66450F382A4820	66450F382A4820	movntdqa     xmm9,[r8][020]
+16	prefix-order	0030	6649 / 0F382A / 4820 / movntdqa	66490F382A4820	6649	dec          ecx
+32	prefix-order	0030	6649 / 0F382A / 4820 / movntdqa	66490F382A4820	6649	dec          cx
+64	prefix-order	0030	6649 / 0F382A / 4820 / movntdqa	66490F382A4820	66490F382A4820	movntdqa     xmm1,[r8][020]
+16	prefix-order	0040	2E66 / 0F382A / 4820 / movntdqa	2E660F382A4820	2E660F382A4820	movntdqa     xmm1,cs:[bx][si][020]
+32	prefix-order	0040	2E66 / 0F382A / 4820 / movntdqa	2E660F382A4820	2E660F382A4820	movntdqa     xmm1,cs:[eax][020]
+64	prefix-order	0040	2E66 / 0F382A / 4820 / movntdqa	2E660F382A4820	2E660F382A4820	movntdqa     xmm1,cs:[rax][020]
+16	rejected-slot	0050	66 / 0F382A / EB03 / movntdqa	660F382AEB03	660F382AEB	movntdqa     xmm5,xmm3
+32	rejected-slot	0050	66 / 0F382A / EB03 / movntdqa	660F382AEB03	660F382AEB	movntdqa     xmm5,xmm3
+64	rejected-slot	0050	66 / 0F382A / EB03 / movntdqa	660F382AEB03	660F382AEB	movntdqa     xmm5,xmm3
+16	prefix-order	0060	66F3 / 0F3837 / 4820 / pcmpgtq	66F30F38374820	66F30F3837	#UD
+32	prefix-order	0060	66F3 / 0F3837 / 4820 / pcmpgtq	66F30F38374820	66F30F3837	#UD
+64	prefix-order	0060	66F3 / 0F3837 / 4820 / pcmpgtq	66F30F38374820	66F30F3837	#UD
+16	prefix-order	0070	F366 / 0F3837 / 4820 / pcmpgtq	F3660F38374820	F3660F3837	#UD
+32	prefix-order	0070	F366 / 0F3837 / 4820 / pcmpgtq	F3660F38374820	F3660F3837	#UD
+64	prefix-order	0070	F366 / 0F3837 / 4820 / pcmpgtq	F3660F38374820	F3660F3837	#UD
+16	prefix-order	0080	F066 / 0F3837 / 4820 / pcmpgtq	F0660F38374820	F0660F3837	#UD(lock)
+32	prefix-order	0080	F066 / 0F3837 / 4820 / pcmpgtq	F0660F38374820	F0660F3837	#UD(lock)
+64	prefix-order	0080	F066 / 0F3837 / 4820 / pcmpgtq	F0660F38374820	F0660F3837	#UD(lock)
+16	prefix-order	0090	66F0 / 0F3837 / 4820 / pcmpgtq	66F00F38374820	66F00F3837	#UD(lock)
+32	prefix-order	0090	66F0 / 0F3837 / 4820 / pcmpgtq	66F00F38374820	66F00F3837	#UD(lock)
+64	prefix-order	0090	66F0 / 0F3837 / 4820 / pcmpgtq	66F00F38374820	66F00F3837	#UD(lock)
+16	prefix-order	00A0	6666 / 0F3837 / 4820 / pcmpgtq	66660F38374820	66660F38374820	pcmpgtq      xmm1,[bx][si][020]
+32	prefix-order	00A0	6666 / 0F3837 / 4820 / pcmpgtq	66660F38374820	66660F38374820	pcmpgtq      xmm1,[eax][020]
+64	prefix-order	00A0	6666 / 0F3837 / 4820 / pcmpgtq	66660F38374820	66660F38374820	pcmpgtq      xmm1,[rax][020]
+16	prefix-order	00B0	6645 / 0F3837 / 4820 / pcmpgtq	66450F38374820	6645	inc          ebp
+32	prefix-order	00B0	6645 / 0F3837 / 4820 / pcmpgtq	66450F38374820	6645	inc          bp
+64	prefix-order	00B0	6645 / 0F3837 / 4820 / pcmpgtq	66450F38374820	66450F38374820	pcmpgtq      xmm9,[r8][020]
+16	prefix-order	0000	6649 / 0F3837 / 4820 / pcmpgtq	66490F38374820	6649	dec          ecx
+32	prefix-order	0000	6649 / 0F3837 / 4820 / pcmpgtq	66490F38374820	6649	dec          cx
+64	prefix-order	0000	6649 / 0F3837 / 4820 / pcmpgtq	66490F38374820	66490F38374820	pcmpgtq      xmm1,[r8][020]
+16	prefix-order	0010	2E66 / 0F3837 / 4820 / pcmpgtq	2E660F38374820	2E660F38374820	pcmpgtq      xmm1,cs:[bx][si][020]
+32	prefix-order	0010	2E66 / 0F3837 / 4820 / pcmpgtq	2E660F38374820	2E660F38374820	pcmpgtq      xmm1,cs:[eax][020]
+64	prefix-order	0010	2E66 / 0F3837 / 4820 / pcmpgtq	2E660F38374820	2E660F38374820	pcmpgtq      xmm1,cs:[rax][020]
+16	rejected-slot	0020	66 / 0F3837 / EB03 / pcmpgtq	660F3837EB03	660F3837EB	pcmpgtq      xmm5,xmm3
+32	rejected-slot	0020	66 / 0F3837 / EB03 / pcmpgtq	660F3837EB03	660F3837EB	pcmpgtq      xmm5,xmm3
+64	rejected-slot	0020	66 / 0F3837 / EB03 / pcmpgtq	660F3837EB03	660F3837EB	pcmpgtq      xmm5,xmm3
+16	prefix-order	0030	66F3 / 0F3840 / 4820 / pmulld	66F30F38404820	66F30F3840	#UD
+32	prefix-order	0030	66F3 / 0F3840 / 4820 / pmulld	66F30F38404820	66F30F3840	#UD
+64	prefix-order	0030	66F3 / 0F3840 / 4820 / pmulld	66F30F38404820	66F30F3840	#UD
+16	prefix-order	0040	F366 / 0F3840 / 4820 / pmulld	F3660F38404820	F3660F3840	#UD
+32	prefix-order	0040	F366 / 0F3840 / 4820 / pmulld	F3660F38404820	F3660F3840	#UD
+64	prefix-order	0040	F366 / 0F3840 / 4820 / pmulld	F3660F38404820	F3660F3840	#UD
+16	prefix-order	0050	F066 / 0F3840 / 4820 / pmulld	F0660F38404820	F0660F3840	#UD(lock)
+32	prefix-order	0050	F066 / 0F3840 / 4820 / pmulld	F0660F38404820	F0660F3840	#UD(lock)
+64	prefix-order	0050	F066 / 0F3840 / 4820 / pmulld	F0660F38404820	F0660F3840	#UD(lock)
+16	prefix-order	0060	66F0 / 0F3840 / 4820 / pmulld	66F00F38404820	66F00F3840	#UD(lock)
+32	prefix-order	0060	66F0 / 0F3840 / 4820 / pmulld	66F00F38404820	66F00F3840	#UD(lock)
+64	prefix-order	0060	66F0 / 0F3840 / 4820 / pmulld	66F00F38404820	66F00F3840	#UD(lock)
+16	prefix-order	0070	6666 / 0F3840 / 4820 / pmulld	66660F38404820	66660F38404820	pmulld       xmm1,[bx][si][020]
+32	prefix-order	0070	6666 / 0F3840 / 4820 / pmulld	66660F38404820	66660F38404820	pmulld       xmm1,[eax][020]
+64	prefix-order	0070	6666 / 0F3840 / 4820 / pmulld	66660F38404820	66660F38404820	pmulld       xmm1,[rax][020]
+16	prefix-order	0080	6645 / 0F3840 / 4820 / pmulld	66450F38404820	6645	inc          ebp
+32	prefix-order	0080	6645 / 0F3840 / 4820 / pmulld	66450F38404820	6645	inc          bp
+64	prefix-order	0080	6645 / 0F3840 / 4820 / pmulld	66450F38404820	66450F38404820	pmulld       xmm9,[r8][020]
+16	prefix-order	0090	6649 / 0F3840 / 4820 / pmulld	66490F38404820	6649	dec          ecx
+32	prefix-order	0090	6649 / 0F3840 / 4820 / pmulld	66490F38404820	6649	dec          cx
+64	prefix-order	0090	6649 / 0F3840 / 4820 / pmulld	66490F38404820	66490F38404820	pmulld       xmm1,[r8][020]
+16	prefix-order	00A0	2E66 / 0F3840 / 4820 / pmulld	2E660F38404820	2E660F38404820	pmulld       xmm1,cs:[bx][si][020]
+32	prefix-order	00A0	2E66 / 0F3840 / 4820 / pmulld	2E660F38404820	2E660F38404820	pmulld       xmm1,cs:[eax][020]
+64	prefix-order	00A0	2E66 / 0F3840 / 4820 / pmulld	2E660F38404820	2E660F38404820	pmulld       xmm1,cs:[rax][020]
+16	rejected-slot	00B0	66 / 0F3840 / EB03 / pmulld	660F3840EB03	660F3840EB	pmulld       xmm5,xmm3
+32	rejected-slot	00B0	66 / 0F3840 / EB03 / pmulld	660F3840EB03	660F3840EB	pmulld       xmm5,xmm3
+64	rejected-slot	00B0	66 / 0F3840 / EB03 / pmulld	660F3840EB03	660F3840EB	pmulld       xmm5,xmm3
+16	prefix-order	0000	66F3 / 0F38DB / 4820 / aesimc	66F30F38DB4820	66F30F38DB	#UD
+32	prefix-order	0000	66F3 / 0F38DB / 4820 / aesimc	66F30F38DB4820	66F30F38DB	#UD
+64	prefix-order	0000	66F3 / 0F38DB / 4820 / aesimc	66F30F38DB4820	66F30F38DB	#UD
+16	prefix-order	0010	F366 / 0F38DB / 4820 / aesimc	F3660F38DB4820	F3660F38DB	#UD
+32	prefix-order	0010	F366 / 0F38DB / 4820 / aesimc	F3660F38DB4820	F3660F38DB	#UD
+64	prefix-order	0010	F366 / 0F38DB / 4820 / aesimc	F3660F38DB4820	F3660F38DB	#UD
+16	prefix-order	0020	F066 / 0F38DB / 4820 / aesimc	F0660F38DB4820	F0660F38DB	#UD(lock)
+32	prefix-order	0020	F066 / 0F38DB / 4820 / aesimc	F0660F38DB4820	F0660F38DB	#UD(lock)
+64	prefix-order	0020	F066 / 0F38DB / 4820 / aesimc	F0660F38DB4820	F0660F38DB	#UD(lock)
+16	prefix-order	0030	66F0 / 0F38DB / 4820 / aesimc	66F00F38DB4820	66F00F38DB	#UD(lock)
+32	prefix-order	0030	66F0 / 0F38DB / 4820 / aesimc	66F00F38DB4820	66F00F38DB	#UD(lock)
+64	prefix-order	0030	66F0 / 0F38DB / 4820 / aesimc	66F00F38DB4820	66F00F38DB	#UD(lock)
+16	prefix-order	0040	6666 / 0F38DB / 4820 / aesimc	66660F38DB4820	66660F38DB4820	aesimc       xmm1,[bx][si][020]
+32	prefix-order	0040	6666 / 0F38DB / 4820 / aesimc	66660F38DB4820	66660F38DB4820	aesimc       xmm1,[eax][020]
+64	prefix-order	0040	6666 / 0F38DB / 4820 / aesimc	66660F38DB4820	66660F38DB4820	aesimc       xmm1,[rax][020]
+16	prefix-order	0050	6645 / 0F38DB / 4820 / aesimc	66450F38DB4820	6645	inc          ebp
+32	prefix-order	0050	6645 / 0F38DB / 4820 / aesimc	66450F38DB4820	6645	inc          bp
+64	prefix-order	0050	6645 / 0F38DB / 4820 / aesimc	66450F38DB4820	66450F38DB4820	aesimc       xmm9,[r8][020]
+16	prefix-order	0060	6649 / 0F38DB / 4820 / aesimc	66490F38DB4820	6649	dec          ecx
+32	prefix-order	0060	6649 / 0F38DB / 4820 / aesimc	66490F38DB4820	6649	dec          cx
+64	prefix-order	0060	6649 / 0F38DB / 4820 / aesimc	66490F38DB4820	66490F38DB4820	aesimc       xmm1,[r8][020]
+16	prefix-order	0070	2E66 / 0F38DB / 4820 / aesimc	2E660F38DB4820	2E660F38DB4820	aesimc       xmm1,cs:[bx][si][020]
+32	prefix-order	0070	2E66 / 0F38DB / 4820 / aesimc	2E660F38DB4820	2E660F38DB4820	aesimc       xmm1,cs:[eax][020]
+64	prefix-order	0070	2E66 / 0F38DB / 4820 / aesimc	2E660F38DB4820	2E660F38DB4820	aesimc       xmm1,cs:[rax][020]
+16	rejected-slot	0080	66 / 0F38DB / EB03 / aesimc	660F38DBEB03	660F38DBEB	aesimc       xmm5,xmm3
+32	rejected-slot	0080	66 / 0F38DB / EB03 / aesimc	660F38DBEB03	660F38DBEB	aesimc       xmm5,xmm3
+64	rejected-slot	0080	66 / 0F38DB / EB03 / aesimc	660F38DBEB03	660F38DBEB	aesimc       xmm5,xmm3
+16	prefix-order	0090	66F3 / 0F38DC / 4820 / aesenc	66F30F38DC4820	66F30F38DC	#UD
+32	prefix-order	0090	66F3 / 0F38DC / 4820 / aesenc	66F30F38DC4820	66F30F38DC	#UD
+64	prefix-order	0090	66F3 / 0F38DC / 4820 / aesenc	66F30F38DC4820	66F30F38DC	#UD
+16	prefix-order	00A0	F366 / 0F38DC / 4820 / aesenc	F3660F38DC4820	F3660F38DC	#UD
+32	prefix-order	00A0	F366 / 0F38DC / 4820 / aesenc	F3660F38DC4820	F3660F38DC	#UD
+64	prefix-order	00A0	F366 / 0F38DC / 4820 / aesenc	F3660F38DC4820	F3660F38DC	#UD
+16	prefix-order	00B0	F066 / 0F38DC / 4820 / aesenc	F0660F38DC4820	F0660F38DC	#UD(lock)
+32	prefix-order	00B0	F066 / 0F38DC / 4820 / aesenc	F0660F38DC4820	F0660F38DC	#UD(lock)
+64	prefix-order	00B0	F066 / 0F38DC / 4820 / aesenc	F0660F38DC4820	F0660F38DC	#UD(lock)
+16	prefix-order	0000	66F0 / 0F38DC / 4820 / aesenc	66F00F38DC4820	66F00F38DC	#UD(lock)
+32	prefix-order	0000	66F0 / 0F38DC / 4820 / aesenc	66F00F38DC4820	66F00F38DC	#UD(lock)
+64	prefix-order	0000	66F0 / 0F38DC / 4820 / aesenc	66F00F38DC4820	66F00F38DC	#UD(lock)
+16	prefix-order	0010	6666 / 0F38DC / 4820 / aesenc	66660F38DC4820	66660F38DC4820	aesenc       xmm1,[bx][si][020]
+32	prefix-order	0010	6666 / 0F38DC / 4820 / aesenc	66660F38DC4820	66660F38DC4820	aesenc       xmm1,[eax][020]
+64	prefix-order	0010	6666 / 0F38DC / 4820 / aesenc	66660F38DC4820	66660F38DC4820	aesenc       xmm1,[rax][020]
+16	prefix-order	0020	6645 / 0F38DC / 4820 / aesenc	66450F38DC4820	6645	inc          ebp
+32	prefix-order	0020	6645 / 0F38DC / 4820 / aesenc	66450F38DC4820	6645	inc          bp
+64	prefix-order	0020	6645 / 0F38DC / 4820 / aesenc	66450F38DC4820	66450F38DC4820	aesenc       xmm9,[r8][020]
+16	prefix-order	0030	6649 / 0F38DC / 4820 / aesenc	66490F38DC4820	6649	dec          ecx
+32	prefix-order	0030	6649 / 0F38DC / 4820 / aesenc	66490F38DC4820	6649	dec          cx
+64	prefix-order	0030	6649 / 0F38DC / 4820 / aesenc	66490F38DC4820	66490F38DC4820	aesenc       xmm1,[r8][020]
+16	prefix-order	0040	2E66 / 0F38DC / 4820 / aesenc	2E660F38DC4820	2E660F38DC4820	aesenc       xmm1,cs:[bx][si][020]
+32	prefix-order	0040	2E66 / 0F38DC / 4820 / aesenc	2E660F38DC4820	2E660F38DC4820	aesenc       xmm1,cs:[eax][020]
+64	prefix-order	0040	2E66 / 0F38DC / 4820 / aesenc	2E660F38DC4820	2E660F38DC4820	aesenc       xmm1,cs:[rax][020]
+16	rejected-slot	0050	66 / 0F38DC / EB03 / aesenc	660F38DCEB03	660F38DCEB	aesenc       xmm5,xmm3
+32	rejected-slot	0050	66 / 0F38DC / EB03 / aesenc	660F38DCEB03	660F38DCEB	aesenc       xmm5,xmm3
+64	rejected-slot	0050	66 / 0F38DC / EB03 / aesenc	660F38DCEB03	660F38DCEB	aesenc       xmm5,xmm3
+16	prefix-order	0060	66F3 / 0F3ADF / 482081 / aeskeygenassist	66F30F3ADF482081	66F30F3ADF	#UD
+32	prefix-order	0060	66F3 / 0F3ADF / 482081 / aeskeygenassist	66F30F3ADF482081	66F30F3ADF	#UD
+64	prefix-order	0060	66F3 / 0F3ADF / 482081 / aeskeygenassist	66F30F3ADF482081	66F30F3ADF	#UD
+16	prefix-order	0070	F366 / 0F3ADF / 482081 / aeskeygenassist	F3660F3ADF482081	F3660F3ADF	#UD
+32	prefix-order	0070	F366 / 0F3ADF / 482081 / aeskeygenassist	F3660F3ADF482081	F3660F3ADF	#UD
+64	prefix-order	0070	F366 / 0F3ADF / 482081 / aeskeygenassist	F3660F3ADF482081	F3660F3ADF	#UD
+16	prefix-order	0080	F066 / 0F3ADF / 482081 / aeskeygenassist	F0660F3ADF482081	F0660F3ADF	#UD(lock)
+32	prefix-order	0080	F066 / 0F3ADF / 482081 / aeskeygenassist	F0660F3ADF482081	F0660F3ADF	#UD(lock)
+64	prefix-order	0080	F066 / 0F3ADF / 482081 / aeskeygenassist	F0660F3ADF482081	F0660F3ADF	#UD(lock)
+16	prefix-order	0090	66F0 / 0F3ADF / 482081 / aeskeygenassist	66F00F3ADF482081	66F00F3ADF	#UD(lock)
+32	prefix-order	0090	66F0 / 0F3ADF / 482081 / aeskeygenassist	66F00F3ADF482081	66F00F3ADF	#UD(lock)
+64	prefix-order	0090	66F0 / 0F3ADF / 482081 / aeskeygenassist	66F00F3ADF482081	66F00F3ADF	#UD(lock)
+16	prefix-order	00A0	6666 / 0F3ADF / 482081 / aeskeygenassist	66660F3ADF482081	66660F3ADF482081	aeskeygenassist xmm1,[bx][si][020],081 ;'ü'
+32	prefix-order	00A0	6666 / 0F3ADF / 482081 / aeskeygenassist	66660F3ADF482081	66660F3ADF482081	aeskeygenassist xmm1,[eax][020],081 ;'ü'
+64	prefix-order	00A0	6666 / 0F3ADF / 482081 / aeskeygenassist	66660F3ADF482081	66660F3ADF482081	aeskeygenassist xmm1,[rax][020],081 ;'ü'
+16	prefix-order	00B0	6645 / 0F3ADF / 482081 / aeskeygenassist	66450F3ADF482081	6645	inc          ebp
+32	prefix-order	00B0	6645 / 0F3ADF / 482081 / aeskeygenassist	66450F3ADF482081	6645	inc          bp
+64	prefix-order	00B0	6645 / 0F3ADF / 482081 / aeskeygenassist	66450F3ADF482081	66450F3ADF482081	aeskeygenassist xmm9,[r8][020],081 ;'ü'
+16	prefix-order	0000	6649 / 0F3ADF / 482081 / aeskeygenassist	66490F3ADF482081	6649	dec          ecx
+32	prefix-order	0000	6649 / 0F3ADF / 482081 / aeskeygenassist	66490F3ADF482081	6649	dec          cx
+64	prefix-order	0000	6649 / 0F3ADF / 482081 / aeskeygenassist	66490F3ADF482081	66490F3ADF482081	aeskeygenassist xmm1,[r8][020],081 ;'ü'
+16	prefix-order	0010	2E66 / 0F3ADF / 482081 / aeskeygenassist	2E660F3ADF482081	2E660F3ADF482081	aeskeygenassist xmm1,cs:[bx][si][020],081 ;'ü'
+32	prefix-order	0010	2E66 / 0F3ADF / 482081 / aeskeygenassist	2E660F3ADF482081	2E660F3ADF482081	aeskeygenassist xmm1,cs:[eax][020],081 ;'ü'
+64	prefix-order	0010	2E66 / 0F3ADF / 482081 / aeskeygenassist	2E660F3ADF482081	2E660F3ADF482081	aeskeygenassist xmm1,cs:[rax][020],081 ;'ü'
+16	rejected-slot	0020	66 / 0F3ADF / EB0381 / aeskeygenassist	660F3ADFEB0381	660F3ADFEB03	aeskeygenassist xmm5,xmm3,3
+32	rejected-slot	0020	66 / 0F3ADF / EB0381 / aeskeygenassist	660F3ADFEB0381	660F3ADFEB03	aeskeygenassist xmm5,xmm3,3
+64	rejected-slot	0020	66 / 0F3ADF / EB0381 / aeskeygenassist	660F3ADFEB0381	660F3ADFEB03	aeskeygenassist xmm5,xmm3,3
+16	prefix-order	0030	66F3 / 0F3A44 / 482081 / pclmulqdq	66F30F3A44482081	66F30F3A44	#UD
+32	prefix-order	0030	66F3 / 0F3A44 / 482081 / pclmulqdq	66F30F3A44482081	66F30F3A44	#UD
+64	prefix-order	0030	66F3 / 0F3A44 / 482081 / pclmulqdq	66F30F3A44482081	66F30F3A44	#UD
+16	prefix-order	0040	F366 / 0F3A44 / 482081 / pclmulqdq	F3660F3A44482081	F3660F3A44	#UD
+32	prefix-order	0040	F366 / 0F3A44 / 482081 / pclmulqdq	F3660F3A44482081	F3660F3A44	#UD
+64	prefix-order	0040	F366 / 0F3A44 / 482081 / pclmulqdq	F3660F3A44482081	F3660F3A44	#UD
+16	prefix-order	0050	F066 / 0F3A44 / 482081 / pclmulqdq	F0660F3A44482081	F0660F3A44	#UD(lock)
+32	prefix-order	0050	F066 / 0F3A44 / 482081 / pclmulqdq	F0660F3A44482081	F0660F3A44	#UD(lock)
+64	prefix-order	0050	F066 / 0F3A44 / 482081 / pclmulqdq	F0660F3A44482081	F0660F3A44	#UD(lock)
+16	prefix-order	0060	66F0 / 0F3A44 / 482081 / pclmulqdq	66F00F3A44482081	66F00F3A44	#UD(lock)
+32	prefix-order	0060	66F0 / 0F3A44 / 482081 / pclmulqdq	66F00F3A44482081	66F00F3A44	#UD(lock)
+64	prefix-order	0060	66F0 / 0F3A44 / 482081 / pclmulqdq	66F00F3A44482081	66F00F3A44	#UD(lock)
+16	prefix-order	0070	6666 / 0F3A44 / 482081 / pclmulqdq	66660F3A44482081	66660F3A44482081	pclmulqdq    xmm1,[bx][si][020],081 ;'ü'
+32	prefix-order	0070	6666 / 0F3A44 / 482081 / pclmulqdq	66660F3A44482081	66660F3A44482081	pclmulqdq    xmm1,[eax][020],081 ;'ü'
+64	prefix-order	0070	6666 / 0F3A44 / 482081 / pclmulqdq	66660F3A44482081	66660F3A44482081	pclmulqdq    xmm1,[rax][020],081 ;'ü'
+16	prefix-order	0080	6645 / 0F3A44 / 482081 / pclmulqdq	66450F3A44482081	6645	inc          ebp
+32	prefix-order	0080	6645 / 0F3A44 / 482081 / pclmulqdq	66450F3A44482081	6645	inc          bp
+64	prefix-order	0080	6645 / 0F3A44 / 482081 / pclmulqdq	66450F3A44482081	66450F3A44482081	pclmulqdq    xmm9,[r8][020],081 ;'ü'
+16	prefix-order	0090	6649 / 0F3A44 / 482081 / pclmulqdq	66490F3A44482081	6649	dec          ecx
+32	prefix-order	0090	6649 / 0F3A44 / 482081 / pclmulqdq	66490F3A44482081	6649	dec          cx
+64	prefix-order	0090	6649 / 0F3A44 / 482081 / pclmulqdq	66490F3A44482081	66490F3A44482081	pclmulqdq    xmm1,[r8][020],081 ;'ü'
+16	prefix-order	00A0	2E66 / 0F3A44 / 482081 / pclmulqdq	2E660F3A44482081	2E660F3A44482081	pclmulqdq    xmm1,cs:[bx][si][020],081 ;'ü'
+32	prefix-order	00A0	2E66 / 0F3A44 / 482081 / pclmulqdq	2E660F3A44482081	2E660F3A44482081	pclmulqdq    xmm1,cs:[eax][020],081 ;'ü'
+64	prefix-order	00A0	2E66 / 0F3A44 / 482081 / pclmulqdq	2E660F3A44482081	2E660F3A44482081	pclmulqdq    xmm1,cs:[rax][020],081 ;'ü'
+16	rejected-slot	00B0	66 / 0F3A44 / EB0381 / pclmulqdq	660F3A44EB0381	660F3A44EB03	pclmulqdq    xmm5,xmm3,3
+32	rejected-slot	00B0	66 / 0F3A44 / EB0381 / pclmulqdq	660F3A44EB0381	660F3A44EB03	pclmulqdq    xmm5,xmm3,3
+64	rejected-slot	00B0	66 / 0F3A44 / EB0381 / pclmulqdq	660F3A44EB0381	660F3A44EB03	pclmulqdq    xmm5,xmm3,3

@@ -22,24 +22,7 @@ pub(super) fn describe<S: ByteSource>(
         0x2e => ("LC_LINKER_OPTIMIZATION_HINT", 16, 1),
         0x31 => ("LC_NOTE", 40, 1),
         // These commands contain their metadata within the command range.
-        0x6..=0xa
-        | 0xc..=0x15
-        | 0x17
-        | 0x1a
-        | 0x1b
-        | 0x20
-        | 0x24
-        | 0x25
-        | 0x27
-        | 0x2a
-        | 0x2d
-        | 0x2f
-        | 0x30
-        | 0x32
-        | 0x8000_0018
-        | 0x8000_001c
-        | 0x8000_001f
-        | 0x8000_0023 => return Ok(()),
+        0x6..=0xa | 0x10..=0x11 | 0x17 | 0x1a | 0x2d => return Ok(()),
         _ => {
             if kind == 0x8000_0035 {
                 record.name.push_str(" LC_FILESET_ENTRY");

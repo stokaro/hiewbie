@@ -19,14 +19,22 @@ mod a64_ordered_memory;
 mod a64_pair;
 mod a64_scalar;
 mod a64_sme;
+mod a64_sme_lookup;
 mod a64_sve2_integer;
 mod a64_sve_compare;
+mod a64_sve_control;
+mod a64_sve_count;
+mod a64_sve_data_movement;
 mod a64_sve_float;
 mod a64_sve_indexed;
+mod a64_sve_logical;
 mod a64_sve_memory;
 mod a64_sve_permute;
 mod a64_sve_predicate;
+mod a64_sve_predicate_flow;
+mod a64_sve_shift;
 mod a64_system;
+mod a64_vector_lookup;
 mod arm_crc;
 mod arm_literal;
 mod arm_neon;
@@ -202,6 +210,14 @@ fn decode_arm_inner(
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
+    if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix) {
+        return fallback_with_reason(
+            &bytes[..length],
+            address,
+            DecodeStatus::InvalidEncoding,
+            reason,
+        );
+    }
     if let Some(neon) = arm_neon::decode(input, thumb) {
         let neon = match neon {
             Ok(neon) => neon,
@@ -241,6 +257,10 @@ fn decode_arm_inner(
             String::new()
         };
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
+    }
+    if thumb && let Some((status, reason)) = thumb_integer::plain_immediate_problem(input, revision)
+    {
+        return fallback_with_reason(bytes, address, status, reason);
     }
     if thumb
         && let Some((status, reason)) =
@@ -309,11 +329,15 @@ fn decode_arm_inner(
     let supplement = literal
         .as_ref()
         .map(|literal| Ok(literal.instruction))
+        .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
-                armv6_system::thumb_cp15(input).or_else(|| thumb_integer::decode(input))
+                armv6_system::thumb_cp15(input)
+                    .or_else(|| armv6_system::thumb_v6t2_reserved_hint(input, revision).map(Ok))
+                    .or_else(|| armv6_system::thumb_v6t2_exception_return(input, revision).map(Ok))
+                    .or_else(|| thumb_integer::decode(input))
             } else {
-                None
+                armv6_system::a32_bxj(input)
             }
         });
     let mut decoded = match supplement {
@@ -356,6 +380,10 @@ fn decode_arm_inner(
             return revision_rejected(&bytes[..length], address, revision);
         }
         revision::normalize_thumb_hint(revision, &mut decoded);
+    }
+    if !thumb && matches!(decoded.opcode, armv7::Opcode::SRS(..)) {
+        // yaxpeax 0.5.0 drops bit 4 of the A32 mode field.
+        decoded.operands[1] = armv7::Operand::Imm32(u32::from(input[0] & 0x1f));
     }
     if thumb
         && length == 4
@@ -413,6 +441,18 @@ fn decode_arm_inner(
         let mut text = text.finish();
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
+        } else if matches!(
+            decoded.opcode,
+            armv7::Opcode::LDM(_, _, _, true) | armv7::Opcode::STM(_, _, _, true)
+        ) {
+            // The A32 S bit selects the user register bank or an exception return.
+            if let Some((condition, registers)) = text
+                .strip_prefix("pop")
+                .and_then(|operands| operands.split_once(' '))
+            {
+                text = format!("ldm{condition} sp!, {registers}");
+            }
+            text.push('^');
         }
         pc_relative_text(
             text,
@@ -446,6 +486,84 @@ fn arm32_writes_pc(decoded: &armv7::Instruction) -> bool {
         | ASR | RRX | ROR => decoded.operands[0] == Operand::Reg(Reg::from_u8(15)),
         _ => false,
     }
+}
+
+fn arm32_operand_problem(
+    input: &[u8],
+    thumb: bool,
+    thumb2_prefix: bool,
+) -> Option<(usize, &'static str)> {
+    if !thumb {
+        let word = u32::from_le_bytes(input.try_into().ok()?);
+        // RFE A1 uses an unconditional selector with a fixed lower halfword.
+        if word & 0xfe50_0000 == 0xf810_0000 {
+            return (word & 0xffff != 0x0a00 || (word >> 16) & 15 == 15)
+                .then_some((4, "invalid A32 RFE base register or fixed bits"));
+        }
+        if word >> 28 == 15 || word & 0x0e00_0000 != 0x0800_0000 {
+            return None;
+        }
+        if word & 0xffff == 0 || (word >> 16) & 15 == 15 {
+            return Some((
+                4,
+                "invalid A32 multiple transfer base or empty register list",
+            ));
+        }
+        let exception_return = word & 0x0010_8000 == 0x0010_8000;
+        if word & 0x0060_0000 == 0x0060_0000 && !exception_return {
+            return Some((4, "writeback is invalid in an A32 user-register transfer"));
+        }
+        return None;
+    }
+
+    let first = u16::from_le_bytes(*input.first_chunk()?);
+    if !thumb2_prefix {
+        if matches!(first, 0xb400 | 0xbc00) || first & 0xf0ff == 0xc000 {
+            return Some((2, "empty Thumb multiple transfer register list"));
+        }
+        return match first & 0xffe0 {
+            0xb640 if first & !8 != 0xb650 => Some((2, "invalid Thumb SETEND fixed bits")),
+            0xb660 if first & 8 != 0 || first & 7 == 0 => {
+                Some((2, "invalid Thumb CPS interrupt mask or fixed bits"))
+            }
+            _ => None,
+        };
+    }
+
+    let second = u16::from_le_bytes(input.get(2..4)?.try_into().ok()?);
+    if matches!(first & 0xffd0, 0xe810 | 0xe990) {
+        return (first & 15 == 15 || second != 0xc000)
+            .then_some((4, "invalid Thumb RFE base register or fixed bits"));
+    }
+    // The branch and miscellaneous-control space also contains genuine
+    // immediate branches. Only the exception-return selector has this check.
+    if first & 0xfff0 == 0xf3d0
+        && second & 0xd000 == 0x8000
+        && (first != 0xf3de || second & 0xff00 != 0x8f00)
+    {
+        return Some((4, "invalid Thumb exception-return fixed bits"));
+    }
+
+    // T32 STM/LDM, including the wide PUSH and POP aliases. Return-state
+    // transfers have separate selectors, even though the opcodes are adjacent.
+    if !matches!(first & 0xffc0, 0xe880 | 0xe900) {
+        return None;
+    }
+    let registers = second;
+    let base = first & 15;
+    let writeback = first & 0x20 != 0;
+    let load = first & 0x10 != 0;
+    let pc = registers & 0x8000 != 0;
+    let lr = registers & 0x4000 != 0;
+    if base == 15
+        || registers.count_ones() < 2
+        || registers & 0x2000 != 0
+        || (pc && (!load || lr))
+        || (writeback && registers & (1 << base) != 0)
+    {
+        return Some((4, "invalid wide Thumb multiple transfer operands"));
+    }
+    None
 }
 
 fn valid_thumb_table_branch(input: &[u8]) -> bool {
@@ -506,7 +624,7 @@ fn arm32_address_operand(
                         (pc, offset, true, second >> 12 == 15)
                     } else {
                         let register = (second >> 8) & 15;
-                        if second & 0x8000 != 0 || matches!(register, 13 | 15) {
+                        if second & 0x8000 != 0 || register == 15 {
                             return None;
                         }
                         let offset = u32::from(
@@ -632,6 +750,9 @@ fn decode_aarch64_inner(
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
     let word = u32::from_le_bytes(encoding);
+    if let Some(row) = a64_compare_branch(word, bytes, address, render_text) {
+        return row;
+    }
     if let Some(reason) = a64_encoding::problem(word)
         .or_else(|| a64_advsimd::problem(word))
         .or_else(|| a64_simd_structure_encoding_problem(word))
@@ -640,8 +761,16 @@ fn decode_aarch64_inner(
     }
     if let Some(supplement) = a64_ordered_memory::decode(word, render_text)
         .or_else(|| a64_lsui_atomic::decode(word, render_text))
+        .or_else(|| a64_sve_control::decode(word, render_text))
+        .or_else(|| a64_sve_count::decode(word, render_text))
+        .or_else(|| a64_sve_data_movement::decode(word, render_text))
+        .or_else(|| a64_sve_predicate_flow::decode(word, render_text))
+        .or_else(|| a64_sve_logical::decode(word, render_text))
+        .or_else(|| a64_sve_shift::decode(word, render_text))
         .or_else(|| a64_sve_compare::decode(word, render_text))
         .or_else(|| a64_sve_float::decode(word, render_text))
+        .or_else(|| a64_vector_lookup::decode(word, render_text))
+        .or_else(|| a64_system::decode(word, render_text))
     {
         let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),
@@ -649,11 +778,12 @@ fn decode_aarch64_inner(
         };
         return instruction(bytes, address, text, status, None);
     }
-    if let Some(text) = a64_mte::decode(word, render_text) {
+    if let Some(text) =
+        a64_mte::decode(word, render_text).or_else(|| a64_sme_lookup::decode(word, render_text))
+    {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
-    if let Some(text) = a64_system::decode(word, render_text)
-        .or_else(|| a64_scalar::decode(word, render_text))
+    if let Some(text) = a64_scalar::decode(word, render_text)
         .or_else(|| a64_pair::decode_unprivileged(word, render_text))
         .or_else(|| a64_advsimd::decode(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
@@ -677,7 +807,9 @@ fn decode_aarch64_inner(
         Err(_) => return fallback(bytes, address, mode, DecodeStatus::Unknown),
     };
 
+    // The backend checks only some of the fixed bits in UDF's upper halfword.
     if decoded.opcode == a64::Opcode::Invalid
+        || (decoded.opcode == a64::Opcode::UDF && word >> 16 != 0)
         || !a64_crypto::valid_advsimd_encoding(word, decoded.opcode)
     {
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
@@ -747,7 +879,11 @@ fn decode_aarch64_inner(
     let text = if render_text {
         let mut text = TextBuffer::new();
         let suffix = a64_encoding::format_operand_suffix(word, &mut decoded);
-        let _ = write!(text, "{decoded}{suffix}");
+        let overlap = a64_ordered_memory::overlap_note(a64_encoding::constrained_register_overlap(
+            word,
+            decoded.opcode,
+        ));
+        let _ = write!(text, "{decoded}{suffix}{overlap}");
         pc_relative_text(text.finish(), target)
     } else {
         String::new()
@@ -787,6 +923,70 @@ fn decode_aarch64_inner(
             | a64::Opcode::DRPS
     );
     row
+}
+
+fn a64_compare_branch(
+    word: u32,
+    bytes: &[u8],
+    pc: VirtualAddress,
+    render_text: bool,
+) -> Option<DecodedInstruction> {
+    // FEAT_CMPBR has register, immediate, and two narrow-register forms.
+    let wide = word >> 31 != 0;
+    let (mnemonic, immediate) = match word & 0x7f00_c000 {
+        0x7400_0000 => ("cb", false),
+        0x7400_8000 if !wide => ("cbb", false),
+        0x7400_c000 if !wide => ("cbh", false),
+        0x7500_0000 | 0x7500_8000 => ("cb", true),
+        _ => return None,
+    };
+    let condition = match ((word >> 21) & 7, immediate) {
+        (0, _) => "gt",
+        (1, true) => "lt",
+        (1, false) => "ge",
+        (2, _) => "hi",
+        (3, true) => "lo",
+        (3, false) => "hs",
+        (6, _) => "eq",
+        (7, _) => "ne",
+        _ => {
+            return Some(fallback_with_reason(
+                bytes,
+                pc,
+                DecodeStatus::InvalidEncoding,
+                "reserved AArch64 compare-and-branch condition",
+            ));
+        }
+    };
+    let displacement = sign_extend((word >> 5) & 0x1ff, 9) * 4;
+    let target = pc
+        .get()
+        .checked_add_signed(displacement)
+        .map(VirtualAddress::new);
+    let text = if render_text {
+        let size = if wide {
+            a64::SizeCode::X
+        } else {
+            a64::SizeCode::W
+        };
+        let first = a64::Operand::Register(size, (word & 31) as u16);
+        let second = if immediate {
+            a64::Operand::Immediate((word >> 15) & 63)
+        } else {
+            a64::Operand::Register(size, ((word >> 16) & 31) as u16)
+        };
+        pc_relative_text(
+            format!("{mnemonic}{condition} {first}, {second}, $"),
+            Some(target),
+        )
+    } else {
+        String::new()
+    };
+    let branch = target.map(|address| BranchTarget {
+        address,
+        mode: DecodeMode::Aarch64,
+    });
+    Some(instruction(bytes, pc, text, DecodeStatus::Decoded, branch))
 }
 
 fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {
@@ -936,6 +1136,14 @@ fn relative_arm32_target(
         address: VirtualAddress::new(u64::from(address.wrapping_add_signed(displacement))),
         mode,
     })
+}
+
+fn a64_stack_or_register(register: u32) -> String {
+    if register == 31 {
+        "sp".into()
+    } else {
+        format!("x{register}")
+    }
 }
 
 fn sign_extend(value: u32, bits: u32) -> i64 {

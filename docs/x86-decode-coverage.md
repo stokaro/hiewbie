@@ -35,12 +35,14 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | Family | Representative fixture | Adapter modes exercised | HIEW 8.63 observations |
 | --- | --- | --- | --- |
 | Integer and addressing | `mov`, segment overrides, scaled index, RIP/EIP-relative memory | 16/32/64 | Decoded in all three modes on the applicable samples. |
+| Scalar shifts and rotates | Group 2 register and memory forms with implicit one, CL, and immediate counts | 16/32/64 | `/4` shows `shl`, `/6` shows `sal`, and memory forms retain their encoded widths and segment prefixes. |
+| Cache hints and multibyte NOP | `0F 0D`, `0F 18`, and `0F 19` through `0F 1F` | 16/32/64 | Prefetch and NOP use one r/m operand. The sampled `0F 18` register forms consume ModR/M and report `#UD`. |
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | MMX and 3DNow! | `paddb`, all 256 trailing 3DNow! selector bytes and representative memory/prefix forms | 16/32/64 | MMX and all 24 defined 3DNow! selectors decode. The other selectors show `#3D` with the full instruction bytes and operands. |
-| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
-| POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
+| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. Dedicated matrices cover SSSE3 and SSE4.1 immediate and register maps, PCMPGTQ, and the shared VMX and SSE4a opcodes. INSERTQ stops at its opcode. |
+| POPCNT, AES-NI, PCLMULQDQ | `popcnt`, all six legacy AES-NI opcodes, and `pclmulqdq` | 16/32/64 | Legal sampled forms decode in all three modes. Prefix rejections for legacy AES and PCLMULQDQ stop before ModR/M. |
 | AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
 | FMA3 | All FMA3 mnemonics with register and memory forms | 16/32/64 | Valid forms decode in 32/64. In 16-bit mode the VEX start uses legacy decoding. |
 | Group 9 | `rdrand`, `rdseed`, `cmpxchg8b`, `cmpxchg16b`, and VMX pointer operations | 16/32/64 | The `0F C7` selector matrix records prefix precedence and opcode-only rejection boundaries. |
@@ -146,6 +148,27 @@ XBEGIN. Paired Windows terminal captures matched all 117 sampled byte
 boundaries and all 106 rejection texts. The corpus stores sanitized row
 addresses, bytes, and observed text.
 
+### Scalar shift and rotate selectors
+
+The [Group 2 corpus](../tests/fixtures/x86-group-two-hiew-8.63.tsv) contains
+504 rows from licensed HIEW 8.63 in a 100×120 Windows Server Core console.
+It covers C0, C1, and D0–D3 with every selector, both register and memory
+operands, and representative operand-size, address-size, REX, LOCK, REP,
+and segment prefixes. `/4` renders `shl` and `/6` renders `sal`. Scalar
+memory operands display a `b,`, `w,`, `d,`, or `q,` size marker. All six
+explicit segment names remain visible, including the default `ss` or `ds`
+when explicitly encoded and the overrides ignored in long mode. The portable profile uses iced-x86's `shl` spelling for both selectors.
+[Intel shift instruction reference](https://cdrdv2-public.intel.com/874240/325462-090-sdm-vol-1-2abcd-3abcd-4.pdf#page=1888).
+
+The initial Windows comparison found 253 instruction-text differences and
+no differences in the consumed bytes. The updated build matched all 504
+rows in opcode span, instruction text, and nonblank instruction colors.
+Shared native and WASM replay check the opcode spans and profile-specific
+names. For an `EB` inside a shift's
+displacement, aligned F6 finds the later jump to the same target. Bytewise
+F6 can also start inside the displacement. Native terminal tests check the
+reference's operand text and opcode spans.
+
 ### Transactional instructions
 
 The [transaction corpus](../tests/fixtures/x86-rtm-hiew-8.63.tsv) contains
@@ -208,6 +231,28 @@ and the absence of reference metadata on rejected rows. Paired x64 Windows
 console captures matched all 672 rows in opcode cells, instruction text, and
 nonblank cell styles.
 
+### Cache hints and multibyte NOP
+
+The [hint corpus](../tests/fixtures/x86-hints-hiew-8.63.tsv) captures 324
+licensed Windows HIEW rows. It covers every ModR/M selector for `0F 0D`,
+`0F 18`, and `0F 1F`, with register and displaced memory operands,
+sampled prefix combinations, and absolute and RIP-relative addresses.
+The sampled `0F 19` through `0F 1E` neighbors also preserve one r/m operand.
+LLVM MC 23.1.6 confirms the portable PREFETCHW, PREFETCHNTA, PREFETCHT0/T1/T2,
+NOP, and ENDBR64 control encodings.
+
+The HIEW profile displays `0F 0D` as `prefetch` for every tested selector.
+`0F 18` memory selectors `/0` through `/3` keep their SSE hint names, and
+`/4` through `/7` display `nop`. The unprefixed `0F 18` register forms
+consume ModR/M and report `#UD`. Sampled active LOCK forms stop at the
+opcode so aligned Decode and F6 can start a row at ModR/M. A generated
+PE32+ image in the original showed F6 finding the encoded RIP-relative
+operand for both Prefetch and NOP, then Ctrl+F6 finding the following direct
+branch. Portable Decode retains the decoder's separate instruction names,
+including `prefetchw` and `endbr64`.
+[AMD64 instruction reference](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24594.pdf) ·
+[Intel instruction reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
+
 ### Group 9 system and random-number selectors
 
 The [Group 9 corpus](../tests/fixtures/x86-group-nine-hiew-8.63.tsv)
@@ -259,6 +304,81 @@ branch immediately following a rejected MOVBE opcode.
 
 [Intel CRC32]: https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf#page=371
 [Intel MOVBE]: https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf#page=787
+
+### SSE4a and VMX shared opcodes
+
+The [SSE4a and VMX corpus](../tests/fixtures/x86-sse4a-vmx-hiew-8.63.tsv)
+records 381 licensed HIEW 8.63 Windows x64 rows across the 16-, 32-, and
+64-bit views. Each input starts a 16-byte NOP-padded slot. The matrix covers
+`0F 78` and `0F 79` with register and displaced memory operands,
+prefix combinations, extended registers, and immediate display.
+
+Plain VMREAD and VMWRITE consume the encoded ModR/M and address. Effective
+LOCK, F2, and F3 stop before ModR/M. The diagnostic is `#UD(lock)` for LOCK
+and `#UD` for F2 or F3. With `66` alone or with address and register
+prefixes, HIEW treats both EXTRQ forms as register operands regardless of
+the ModR/M addressing bits. The immediate form also ignores its group
+selector and reads the two bytes immediately following ModR/M. Decode displays
+both immediates and annotates the first byte at or above `20h` with its PC glyph.
+
+Portable decoding retains the architectural EXTRQ and INSERTQ encodings
+and RIP-relative VMREAD metadata. The aligned F6 fixture finds a branch
+after a complete HIEW EXTRQ row. Bytewise F6 also considers an alternate
+branch starting within its immediate bytes.
+[AMD SSE4a instruction reference](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/26568.pdf#page=182) ·
+[Intel VMX opcode table](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developers-manual.pdf#page=795).
+
+### Legacy SSSE3 packed operations and SSE4.1 immediates
+
+The [legacy SSE corpus](../tests/fixtures/x86-sse-legacy-controls-hiew-8.63.tsv)
+records 963 rows from 321 generated encodings in all three Decode modes on
+a 100×120 licensed HIEW 8.63 Windows x64 console. The inputs start 16-byte
+NOP-padded slots. The matrix
+covers the SSSE3 packed `0F 38` selectors `00–0B` and `1C–1E`, both widths
+of `PALIGNR`, and the four rounding forms, `DPPS`, `DPPD`, and `MPSADBW`.
+It includes register and memory forms, displaced and relative addresses,
+and selected address-size and REX prefixes.
+
+An active LOCK or repeat prefix stops the HIEW row before ModR/M. LOCK
+shows `#UD(lock)` and repeat shows `#UD`, including the sampled combinations
+with `66` in either order. The rounding, dot-product, and sum-of-differences
+forms also stop at the opcode without `66`. `PALIGNR` and the SSSE3 packed
+forms select MMX without `66` and XMM with it. Decode displays the encoded
+immediate width and the observed signed short values. The shared regression
+checks that aligned F6 can start at the byte after a rejected `ROUNDPS`
+opcode in all three modes. Twelve LLVM-assembled portable controls verify
+instruction lengths and truncated results, with independent RIP-relative
+memory targets for `ROUNDSS` and `PABSD`.
+[Intel instruction set reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
+
+### Legacy SSE4.1 register map, PCMPGTQ, and AES-NI
+
+The [legacy SIMD corpus](../tests/fixtures/x86-sse-map-hiew-8.63.tsv)
+records 1,296 licensed HIEW 8.63 rows across all three x86 modes. It covers
+SSE4.1 variable blends, PTEST, signed and unsigned widening moves, the
+integer comparisons and min/max forms, products, packing, PHMINPOSUW,
+and MOVNTDQA. It also covers SSE4.2 PCMPGTQ, the six legacy AES-NI opcodes,
+and PCLMULQDQ. There are 432 NOP-padded slots per mode, including
+register, memory, address-size, REX, repeated-prefix and prefix-order cases.
+LLVM MC 23.1.6 reassembled 75 architectural register and memory forms
+byte for byte.
+[Intel SSE4.1 encodings](https://www.intel.com/content/dam/develop/external/us/en/documents/d9156103-705230.pdf#page=181) ·
+[Intel AESENC encodings](https://cdrdv2-public.intel.com/835781/325462-sdm-vol-1-2abcd-3abcd-4.pdf#page=655)
+
+In the compatibility profile these opcodes stop before ModR/M when
+66 is absent or a repeat or LOCK prefix is active. The diagnostic is
+`#UD(lock)` for active LOCK and `#UD` for other tested prefix failures.
+The aligned reference scan can find an instruction beginning at the
+unconsumed byte.
+
+The compatibility profile displays the sampled register-only MOVNTDQA
+rows with their XMM selectors and no address operand. Architectural
+MOVNTDQA requires a memory source. Long-mode memory rows retain the
+observed CS spelling without adding a segment base to reference addresses.
+The shared fixtures verify opcode spans, truncated portable instructions,
+and checked RIP-relative addresses. The native terminal test compares all
+captured instruction cells.
+[Intel MOVNTDQA](https://cdrdv2-public.intel.com/858447/253667-088-sdm-vol-2b.pdf#page=99)
 
 ### SHA opcode boundaries
 
@@ -441,6 +561,25 @@ The native instruction column omits packed memory size qualifiers in
 `VCVTPD2PS`, `VCVTPD2DQ`, and `VCVTTPD2DQ`. It uses `d,` or `q,` in
 the memory color for `VCVTSI2SS` and `VCVTSI2SD`. Address and displacement
 metadata are preserved.
+
+### AVX vector zeroing and MXCSR
+
+The [AVX control fixture](../tests/fixtures/x86-avx-control-hiew-8.63.tsv)
+checks 393 rows across the three decode modes in the licensed Windows x64
+console. It covers both VEX header widths, vector-zeroing lengths,
+memory-only MXCSR operands, each MXCSR group selector, and simultaneous
+errors in the VEX fields. The 16-bit view retains the observed legacy
+boundaries.
+
+In the 32- and 64-bit views, nonzero `VEX.pp` stops after the opcode. With
+the default prefix selector, the MXCSR group checks ModR/M before
+`VEX.vvvv` and `VEX.L`. An unsupported group or register form consumes
+ModR/M and stops before SIB or displacement. A rejected VEX field leaves
+ModR/M available to the following row. Aligned F6 skips a branch-shaped
+byte consumed by the earlier row, while bytewise F6 can start there.
+Portable Decode follows the Intel operand and prefix rules.
+[Intel VZEROUPPER](https://cdrdv2-public.intel.com/874240/325462-090-sdm-vol-1-2abcd-3abcd-4.pdf#page=2820) ·
+[Intel VSTMXCSR](https://cdrdv2-public.intel.com/782151/253667-sdm-vol-2b.pdf#page=666).
 
 ### AVX arithmetic, packed integer operations, and AES
 

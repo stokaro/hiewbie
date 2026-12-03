@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use crate::analysis::Analysis;
 use crate::references::{ReferenceHit, ReferenceQuery, ReferenceScan};
-use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, SearchProgress};
+use crate::{ByteSource, Document, Error, FileOffset, SearchProgress};
 
 const PAGE_SIZE: usize = 64;
 const PAGE_HISTORY: usize = 32;
@@ -22,7 +22,6 @@ pub enum ReferenceListProgress {
 #[derive(Debug)]
 pub struct ReferenceList {
     query: ReferenceQuery,
-    revision: DocumentRevision,
     scan: ReferenceScan,
     start: ReferenceScan,
     rows: Vec<ReferenceHit>,
@@ -33,16 +32,11 @@ pub struct ReferenceList {
 }
 
 impl ReferenceList {
-    pub(crate) fn new(
-        query: ReferenceQuery,
-        scan: ReferenceScan,
-        revision: DocumentRevision,
-    ) -> Self {
+    pub(crate) fn new(query: ReferenceQuery, scan: ReferenceScan) -> Self {
         Self {
             query,
-            revision,
+            start: scan.clone(),
             scan,
-            start: scan,
             rows: Vec::with_capacity(PAGE_SIZE),
             history: VecDeque::new(),
             next: None,
@@ -80,7 +74,7 @@ impl ReferenceList {
         analysis: &Analysis,
         document: &Document<S>,
     ) -> bool {
-        self.revision.matches(document) && self.scan.is_current(analysis, document.generation())
+        self.scan.is_current(analysis, document)
     }
 
     pub(crate) fn change_page(&mut self, backward: bool) -> bool {
@@ -88,7 +82,7 @@ impl ReferenceList {
             let Some(start) = self.history.pop_back() else {
                 return false;
             };
-            self.scan = start;
+            self.scan = start.clone();
             self.start = start;
             self.number -= 1;
             self.next = None;
@@ -100,8 +94,8 @@ impl ReferenceList {
             if self.history.len() == PAGE_HISTORY {
                 self.history.pop_front();
             }
-            self.history.push_back(self.start);
-            self.start = start;
+            self.history
+                .push_back(std::mem::replace(&mut self.start, start));
             self.number += 1;
             self.rows.clear();
             self.rows.push(hit);
@@ -119,7 +113,7 @@ impl ReferenceList {
         if self.progress != ReferenceListProgress::Scanning {
             return Ok(self.progress);
         }
-        let checkpoint = self.scan;
+        let checkpoint = self.scan.clone();
         match self.scan.step(analysis, document, budget) {
             Ok(SearchProgress::Found(_)) => {
                 let hit = self
@@ -464,11 +458,131 @@ mod tests {
                     })
                     .unwrap();
                 assert_eq!(finish(&mut editor), ReferenceListProgress::Complete);
-                assert!(editor.reference_list().unwrap().hits().is_empty());
+                let hits = editor.reference_list().unwrap().hits();
+                assert_eq!(hits.len(), expected.len());
+                for (hit, &at) in hits.iter().zip(expected) {
+                    assert_eq!(hit.source.offset, FileOffset::new(at as u64));
+                    assert_eq!(hit.kind, ReferenceKind::Branch);
+                    assert_eq!(hit.destination.get(), base + target.get());
+                    assert_eq!(hit.bytes(), &bytes[at..at + 6]);
+                }
                 assert_eq!(editor.cursor(), target);
                 assert!(!editor.document().is_dirty());
             }
         }
+    }
+
+    #[test]
+    fn indirect_reference_steps_bound_pointer_reads_and_keep_result_order() {
+        use crate::formats::VirtualAddress;
+        use crate::instructions::DecodeMode;
+        use crate::{MAX_READ_BYTES, SearchProgress};
+
+        const BASE: u64 = 0x1_0000_0000;
+        const POINTERS: usize = 0x11000;
+        const CALLS: usize = 512;
+        const TARGET: FileOffset = FileOffset::new(0x1200);
+        const DATA: FileOffset = FileOffset::new(0x1000);
+        const HIT: FileOffset = FileOffset::new(((CALLS - 1) * 6) as u64);
+        const FIRST_STEP: FileOffset = FileOffset::new(256 * 6);
+
+        struct Source {
+            memory: MemorySource,
+            pointer_reads: usize,
+        }
+        impl ByteSource for Source {
+            fn len(&self) -> u64 {
+                self.memory.len()
+            }
+
+            fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+                if offset.get() >= POINTERS as u64 && out.len() == 8 {
+                    self.pointer_reads += 1;
+                }
+                self.memory.read_at(offset, out)
+            }
+        }
+
+        let mut bytes = vec![0x90; POINTERS + CALLS * 8];
+        for index in 0..CALLS {
+            let at = index * 6;
+            let slot = POINTERS + 8 * index;
+            bytes[at..at + 2].copy_from_slice(&[0xff, 0x25]);
+            bytes[at + 2..at + 6].copy_from_slice(&((slot - at - 6) as u32).to_le_bytes());
+            let destination = if index + 1 == CALLS {
+                TARGET.get()
+            } else {
+                TARGET.get() + 1
+            };
+            bytes[slot..slot + 8].copy_from_slice(&(BASE + destination).to_le_bytes());
+        }
+        bytes[DATA.get() as usize..DATA.get() as usize + 8]
+            .copy_from_slice(&(BASE + TARGET.get()).to_le_bytes());
+
+        let mut editor = Editor::new(
+            Document::new(Source {
+                memory: MemorySource::new(bytes),
+                pointer_reads: 0,
+            }),
+            true,
+        );
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+            .unwrap();
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(BASE)))
+            .unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(TARGET)).unwrap();
+
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(MAX_READ_BYTES).unwrap(),
+            Some(SearchProgress::Pending { next: FIRST_STEP }),
+        );
+        assert_eq!(editor.document().source().pointer_reads, 256);
+        editor.cancel_search();
+        assert!(!editor.is_searching());
+        assert_eq!(editor.cursor(), TARGET);
+
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: Some(true),
+            })
+            .unwrap();
+        assert_eq!(
+            editor.step_reference_list(MAX_READ_BYTES).unwrap(),
+            ReferenceListProgress::Scanning
+        );
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.position(), FIRST_STEP);
+        assert!(list.hits().is_empty());
+        assert_eq!(editor.document().source().pointer_reads, 512);
+
+        assert_eq!(
+            editor.step_reference_list(MAX_READ_BYTES).unwrap(),
+            ReferenceListProgress::Scanning
+        );
+        let list = editor.reference_list().unwrap();
+        assert_eq!(
+            (list.hits()[0].source.offset, list.hits()[0].kind),
+            (HIT, ReferenceKind::Branch)
+        );
+        assert_eq!(editor.document().source().pointer_reads, 768);
+
+        assert_eq!(
+            editor.step_reference_list(MAX_READ_BYTES).unwrap(),
+            ReferenceListProgress::Scanning
+        );
+        let list = editor.reference_list().unwrap();
+        assert_eq!(
+            (list.hits()[1].source.offset, list.hits()[1].kind),
+            (DATA, ReferenceKind::RawPointer)
+        );
+        assert_eq!(editor.document().source().pointer_reads, 768);
+        assert_eq!(editor.cursor(), TARGET);
+        assert!(!editor.document().is_dirty());
     }
 
     #[test]

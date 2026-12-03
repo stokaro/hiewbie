@@ -1,0 +1,190 @@
+# Allocated PSTATE and FlagM selectors in the DDI0602 2025-03 encoding.
+# LLVM objdump 23.1.6, aarch64, +v9.7a,+mte,+gcs,+ssbs,+sme,+xs,+sb,+trbe,+spe.
+# The other selectors are reserved by Arm. LLVM prints them as generic MSR S0 names.
+# Family, stored little-endian bytes, source or encoding description, expected text.
+a64-pstate	1F4000D5	cfinv	cfinv
+a64-pstate	3F4000D5	xaflag	xaflag
+a64-pstate	5F4000D5	axflag	axflag
+a64-pstate	7F4000D5	msr uao, #0	msr uao, #0
+a64-pstate	9F4000D5	msr pan, #0	msr pan, #0
+a64-pstate	BF4000D5	msr spsel, #0	msr spsel, #0
+a64-pstate	1F4100D5	cfinv with ignored CRm=1	cfinv
+a64-pstate	3F4100D5	xaflag with ignored CRm=1	xaflag
+a64-pstate	5F4100D5	axflag with ignored CRm=1	axflag
+a64-pstate	7F4100D5	msr uao, #1	msr uao, #1
+a64-pstate	9F4100D5	msr pan, #1	msr pan, #1
+a64-pstate	BF4100D5	msr spsel, #1	msr spsel, #1
+a64-pstate	1F4200D5	cfinv with ignored CRm=2	cfinv
+a64-pstate	3F4200D5	xaflag with ignored CRm=2	xaflag
+a64-pstate	5F4200D5	axflag with ignored CRm=2	axflag
+a64-pstate	7F4200D5	msr uao, #2	msr uao, #2
+a64-pstate	9F4200D5	msr pan, #2	msr pan, #2
+a64-pstate	BF4200D5	msr spsel, #2	msr spsel, #2
+a64-pstate	1F4300D5	cfinv with ignored CRm=3	cfinv
+a64-pstate	3F4300D5	xaflag with ignored CRm=3	xaflag
+a64-pstate	5F4300D5	axflag with ignored CRm=3	axflag
+a64-pstate	7F4300D5	msr uao, #3	msr uao, #3
+a64-pstate	9F4300D5	msr pan, #3	msr pan, #3
+a64-pstate	BF4300D5	msr spsel, #3	msr spsel, #3
+a64-pstate	1F4400D5	cfinv with ignored CRm=4	cfinv
+a64-pstate	3F4400D5	xaflag with ignored CRm=4	xaflag
+a64-pstate	5F4400D5	axflag with ignored CRm=4	axflag
+a64-pstate	7F4400D5	msr uao, #4	msr uao, #4
+a64-pstate	9F4400D5	msr pan, #4	msr pan, #4
+a64-pstate	BF4400D5	msr spsel, #4	msr spsel, #4
+a64-pstate	1F4500D5	cfinv with ignored CRm=5	cfinv
+a64-pstate	3F4500D5	xaflag with ignored CRm=5	xaflag
+a64-pstate	5F4500D5	axflag with ignored CRm=5	axflag
+a64-pstate	7F4500D5	msr uao, #5	msr uao, #5
+a64-pstate	9F4500D5	msr pan, #5	msr pan, #5
+a64-pstate	BF4500D5	msr spsel, #5	msr spsel, #5
+a64-pstate	1F4600D5	cfinv with ignored CRm=6	cfinv
+a64-pstate	3F4600D5	xaflag with ignored CRm=6	xaflag
+a64-pstate	5F4600D5	axflag with ignored CRm=6	axflag
+a64-pstate	7F4600D5	msr uao, #6	msr uao, #6
+a64-pstate	9F4600D5	msr pan, #6	msr pan, #6
+a64-pstate	BF4600D5	msr spsel, #6	msr spsel, #6
+a64-pstate	1F4700D5	cfinv with ignored CRm=7	cfinv
+a64-pstate	3F4700D5	xaflag with ignored CRm=7	xaflag
+a64-pstate	5F4700D5	axflag with ignored CRm=7	axflag
+a64-pstate	7F4700D5	msr uao, #7	msr uao, #7
+a64-pstate	9F4700D5	msr pan, #7	msr pan, #7
+a64-pstate	BF4700D5	msr spsel, #7	msr spsel, #7
+a64-pstate	1F4800D5	cfinv with ignored CRm=8	cfinv
+a64-pstate	3F4800D5	xaflag with ignored CRm=8	xaflag
+a64-pstate	5F4800D5	axflag with ignored CRm=8	axflag
+a64-pstate	7F4800D5	msr uao, #8	msr uao, #8
+a64-pstate	9F4800D5	msr pan, #8	msr pan, #8
+a64-pstate	BF4800D5	msr spsel, #8	msr spsel, #8
+a64-pstate	1F4900D5	cfinv with ignored CRm=9	cfinv
+a64-pstate	3F4900D5	xaflag with ignored CRm=9	xaflag
+a64-pstate	5F4900D5	axflag with ignored CRm=9	axflag
+a64-pstate	7F4900D5	msr uao, #9	msr uao, #9
+a64-pstate	9F4900D5	msr pan, #9	msr pan, #9
+a64-pstate	BF4900D5	msr spsel, #9	msr spsel, #9
+a64-pstate	1F4A00D5	cfinv with ignored CRm=10	cfinv
+a64-pstate	3F4A00D5	xaflag with ignored CRm=10	xaflag
+a64-pstate	5F4A00D5	axflag with ignored CRm=10	axflag
+a64-pstate	7F4A00D5	msr uao, #10	msr uao, #10
+a64-pstate	9F4A00D5	msr pan, #10	msr pan, #10
+a64-pstate	BF4A00D5	msr spsel, #10	msr spsel, #10
+a64-pstate	1F4B00D5	cfinv with ignored CRm=11	cfinv
+a64-pstate	3F4B00D5	xaflag with ignored CRm=11	xaflag
+a64-pstate	5F4B00D5	axflag with ignored CRm=11	axflag
+a64-pstate	7F4B00D5	msr uao, #11	msr uao, #11
+a64-pstate	9F4B00D5	msr pan, #11	msr pan, #11
+a64-pstate	BF4B00D5	msr spsel, #11	msr spsel, #11
+a64-pstate	1F4C00D5	cfinv with ignored CRm=12	cfinv
+a64-pstate	3F4C00D5	xaflag with ignored CRm=12	xaflag
+a64-pstate	5F4C00D5	axflag with ignored CRm=12	axflag
+a64-pstate	7F4C00D5	msr uao, #12	msr uao, #12
+a64-pstate	9F4C00D5	msr pan, #12	msr pan, #12
+a64-pstate	BF4C00D5	msr spsel, #12	msr spsel, #12
+a64-pstate	1F4D00D5	cfinv with ignored CRm=13	cfinv
+a64-pstate	3F4D00D5	xaflag with ignored CRm=13	xaflag
+a64-pstate	5F4D00D5	axflag with ignored CRm=13	axflag
+a64-pstate	7F4D00D5	msr uao, #13	msr uao, #13
+a64-pstate	9F4D00D5	msr pan, #13	msr pan, #13
+a64-pstate	BF4D00D5	msr spsel, #13	msr spsel, #13
+a64-pstate	1F4E00D5	cfinv with ignored CRm=14	cfinv
+a64-pstate	3F4E00D5	xaflag with ignored CRm=14	xaflag
+a64-pstate	5F4E00D5	axflag with ignored CRm=14	axflag
+a64-pstate	7F4E00D5	msr uao, #14	msr uao, #14
+a64-pstate	9F4E00D5	msr pan, #14	msr pan, #14
+a64-pstate	BF4E00D5	msr spsel, #14	msr spsel, #14
+a64-pstate	1F4F00D5	cfinv with ignored CRm=15	cfinv
+a64-pstate	3F4F00D5	xaflag with ignored CRm=15	xaflag
+a64-pstate	5F4F00D5	axflag with ignored CRm=15	axflag
+a64-pstate	7F4F00D5	msr uao, #15	msr uao, #15
+a64-pstate	9F4F00D5	msr pan, #15	msr pan, #15
+a64-pstate	BF4F00D5	msr spsel, #15	msr spsel, #15
+a64-pstate	1F4001D5	msr allint, #0	msr allint, #0
+a64-pstate	1F4101D5	msr allint, #1	msr allint, #1
+a64-pstate	1F4201D5	msr pm, #0	msr pm, #0
+a64-pstate	1F4301D5	msr pm, #1	msr pm, #1
+a64-pstate	3F4003D5	msr ssbs, #0	msr ssbs, #0
+a64-pstate	5F4003D5	msr dit, #0	msr dit, #0
+a64-pstate	9F4003D5	msr tco, #0	msr tco, #0
+a64-pstate	DF4003D5	msr daifset, #0	msr daifset, #0
+a64-pstate	FF4003D5	msr daifclr, #0	msr daifclr, #0
+a64-pstate	3F4103D5	msr ssbs, #1	msr ssbs, #1
+a64-pstate	5F4103D5	msr dit, #1	msr dit, #1
+a64-pstate	9F4103D5	msr tco, #1	msr tco, #1
+a64-pstate	DF4103D5	msr daifset, #1	msr daifset, #1
+a64-pstate	FF4103D5	msr daifclr, #1	msr daifclr, #1
+a64-pstate	3F4203D5	msr ssbs, #2	msr ssbs, #2
+a64-pstate	5F4203D5	msr dit, #2	msr dit, #2
+a64-pstate	7F4203D5	smstop sm	smstop sm
+a64-pstate	9F4203D5	msr tco, #2	msr tco, #2
+a64-pstate	DF4203D5	msr daifset, #2	msr daifset, #2
+a64-pstate	FF4203D5	msr daifclr, #2	msr daifclr, #2
+a64-pstate	3F4303D5	msr ssbs, #3	msr ssbs, #3
+a64-pstate	5F4303D5	msr dit, #3	msr dit, #3
+a64-pstate	7F4303D5	smstart sm	smstart sm
+a64-pstate	9F4303D5	msr tco, #3	msr tco, #3
+a64-pstate	DF4303D5	msr daifset, #3	msr daifset, #3
+a64-pstate	FF4303D5	msr daifclr, #3	msr daifclr, #3
+a64-pstate	3F4403D5	msr ssbs, #4	msr ssbs, #4
+a64-pstate	5F4403D5	msr dit, #4	msr dit, #4
+a64-pstate	7F4403D5	smstop za	smstop za
+a64-pstate	9F4403D5	msr tco, #4	msr tco, #4
+a64-pstate	DF4403D5	msr daifset, #4	msr daifset, #4
+a64-pstate	FF4403D5	msr daifclr, #4	msr daifclr, #4
+a64-pstate	3F4503D5	msr ssbs, #5	msr ssbs, #5
+a64-pstate	5F4503D5	msr dit, #5	msr dit, #5
+a64-pstate	7F4503D5	smstart za	smstart za
+a64-pstate	9F4503D5	msr tco, #5	msr tco, #5
+a64-pstate	DF4503D5	msr daifset, #5	msr daifset, #5
+a64-pstate	FF4503D5	msr daifclr, #5	msr daifclr, #5
+a64-pstate	3F4603D5	msr ssbs, #6	msr ssbs, #6
+a64-pstate	5F4603D5	msr dit, #6	msr dit, #6
+a64-pstate	7F4603D5	smstop	smstop
+a64-pstate	9F4603D5	msr tco, #6	msr tco, #6
+a64-pstate	DF4603D5	msr daifset, #6	msr daifset, #6
+a64-pstate	FF4603D5	msr daifclr, #6	msr daifclr, #6
+a64-pstate	3F4703D5	msr ssbs, #7	msr ssbs, #7
+a64-pstate	5F4703D5	msr dit, #7	msr dit, #7
+a64-pstate	7F4703D5	smstart	smstart
+a64-pstate	9F4703D5	msr tco, #7	msr tco, #7
+a64-pstate	DF4703D5	msr daifset, #7	msr daifset, #7
+a64-pstate	FF4703D5	msr daifclr, #7	msr daifclr, #7
+a64-pstate	3F4803D5	msr ssbs, #8	msr ssbs, #8
+a64-pstate	5F4803D5	msr dit, #8	msr dit, #8
+a64-pstate	9F4803D5	msr tco, #8	msr tco, #8
+a64-pstate	DF4803D5	msr daifset, #8	msr daifset, #8
+a64-pstate	FF4803D5	msr daifclr, #8	msr daifclr, #8
+a64-pstate	3F4903D5	msr ssbs, #9	msr ssbs, #9
+a64-pstate	5F4903D5	msr dit, #9	msr dit, #9
+a64-pstate	9F4903D5	msr tco, #9	msr tco, #9
+a64-pstate	DF4903D5	msr daifset, #9	msr daifset, #9
+a64-pstate	FF4903D5	msr daifclr, #9	msr daifclr, #9
+a64-pstate	3F4A03D5	msr ssbs, #10	msr ssbs, #10
+a64-pstate	5F4A03D5	msr dit, #10	msr dit, #10
+a64-pstate	9F4A03D5	msr tco, #10	msr tco, #10
+a64-pstate	DF4A03D5	msr daifset, #10	msr daifset, #10
+a64-pstate	FF4A03D5	msr daifclr, #10	msr daifclr, #10
+a64-pstate	3F4B03D5	msr ssbs, #11	msr ssbs, #11
+a64-pstate	5F4B03D5	msr dit, #11	msr dit, #11
+a64-pstate	9F4B03D5	msr tco, #11	msr tco, #11
+a64-pstate	DF4B03D5	msr daifset, #11	msr daifset, #11
+a64-pstate	FF4B03D5	msr daifclr, #11	msr daifclr, #11
+a64-pstate	3F4C03D5	msr ssbs, #12	msr ssbs, #12
+a64-pstate	5F4C03D5	msr dit, #12	msr dit, #12
+a64-pstate	9F4C03D5	msr tco, #12	msr tco, #12
+a64-pstate	DF4C03D5	msr daifset, #12	msr daifset, #12
+a64-pstate	FF4C03D5	msr daifclr, #12	msr daifclr, #12
+a64-pstate	3F4D03D5	msr ssbs, #13	msr ssbs, #13
+a64-pstate	5F4D03D5	msr dit, #13	msr dit, #13
+a64-pstate	9F4D03D5	msr tco, #13	msr tco, #13
+a64-pstate	DF4D03D5	msr daifset, #13	msr daifset, #13
+a64-pstate	FF4D03D5	msr daifclr, #13	msr daifclr, #13
+a64-pstate	3F4E03D5	msr ssbs, #14	msr ssbs, #14
+a64-pstate	5F4E03D5	msr dit, #14	msr dit, #14
+a64-pstate	9F4E03D5	msr tco, #14	msr tco, #14
+a64-pstate	DF4E03D5	msr daifset, #14	msr daifset, #14
+a64-pstate	FF4E03D5	msr daifclr, #14	msr daifclr, #14
+a64-pstate	3F4F03D5	msr ssbs, #15	msr ssbs, #15
+a64-pstate	5F4F03D5	msr dit, #15	msr dit, #15
+a64-pstate	9F4F03D5	msr tco, #15	msr tco, #15
+a64-pstate	DF4F03D5	msr daifset, #15	msr daifset, #15
+a64-pstate	FF4F03D5	msr daifclr, #15	msr daifclr, #15

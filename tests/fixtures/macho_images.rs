@@ -9,6 +9,60 @@ pub const STRINGS: usize = 0x740;
 pub const ENTRY: usize = 0x500;
 
 #[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn inline_metadata(cpu: u32, big: bool) -> Vec<u8> {
+    let start = header_size(cpu) + segment_size(cpu);
+    let mut bytes = vec![0; 0x320];
+    header(&mut bytes, cpu, big, 2, 8, (segment_size(cpu) + 184) as u32);
+    let segment = header_size(cpu);
+    put32(&mut bytes, segment, if cpu == 7 { 1 } else { 0x19 }, big);
+    put32(&mut bytes, segment + 4, segment_size(cpu) as u32, big);
+    bytes[segment + 8..segment + 14].copy_from_slice(b"__TEXT");
+    segment_mapping(&mut bytes, cpu, big, 0x4000, 0x100, 0, 0x100, 0);
+
+    for (offset, words) in [
+        (0, &[0x8000_001c, 32, 16][..]),
+        (32, &[0xc, 40, 24, 0x1234, 0x0002_0304, 0x0001_0200]),
+        (
+            72,
+            &[
+                0x32,
+                40,
+                1,
+                0x000d_0001,
+                0x000e_0500,
+                2,
+                3,
+                0x03e8_0002,
+                999,
+                0x0002_0100,
+            ],
+        ),
+        (112, &[0x1b, 24]),
+        (136, &[0x2a, 16]),
+        (152, &[0x24, 16, 0x000a_0f07, 0x000d_0000]),
+        (168, &[0xe, 16, 12]),
+    ] {
+        for (index, word) in words.iter().enumerate() {
+            put32(&mut bytes, start + offset + index * 4, *word, big);
+        }
+    }
+    bytes[start + 16..start + 30].copy_from_slice(b"@loader_path/\0");
+    bytes[start + 56..start + 68].copy_from_slice(b"@rpath/libD\0");
+    bytes[start + 120..start + 136].copy_from_slice(&[
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32,
+        0x10,
+    ]);
+    put64(
+        &mut bytes,
+        start + 144,
+        (1234 << 40) | (5 << 30) | (6 << 20) | (7 << 10) | 8,
+        big,
+    );
+    bytes[start + 180..start + 184].copy_from_slice(b"dy\0\0");
+    bytes
+}
+
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
 pub fn file_tail_sample(cpu: u32, big: bool) -> Vec<u8> {
     let mut bytes = object(cpu, big, &[[4, 0]]);
     let note = header_size(cpu) + segment_size(cpu) + 2 * section_size(cpu) + 24;

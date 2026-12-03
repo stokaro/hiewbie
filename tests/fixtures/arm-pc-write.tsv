@@ -8,6 +8,8 @@ arm	branch	03F0A0E1	mov pc, r3
 arm	branch	01F090E0	adds pc, r0, r1
 arm	branch	04F05EE2	subs pc, lr, #4
 arm	branch	000AB0F8	rfeia r0!
+arm	branch	25FF2F11	bxjne r5
+arm	ordinary	1305EDF8	srsia sp!, #0x13
 arm	ordinary	04409DE4	pop {r4}
 arm	ordinary	1100B2E8	ldm r2!, {r0, r4}
 arm	ordinary	018022E9	stmdb r2!, {r0, pc}
@@ -24,6 +26,8 @@ thumb	branch	DFE802F0	tbb [pc, r2]
 thumb	branch	D3E814F0	tbh [r3, r4, lsl #1]
 thumb	branch	DEF3048F	subs pc, lr, #4
 thumb	branch	30E800C0	rfedb r0!
+thumb	branch	C3F3008F	bxj r3
+thumb	ordinary	ADE913C0	srsia sp!, #0x13
 thumb	ordinary	10BC	pop {r4}
 thumb	ordinary	BDE80003	pop.w {r8, r9}
 thumb	ordinary	11CA	ldm r2!, {r0, r4}
@@ -38,3 +42,8 @@ thumb	invalid-table	DDE802F0	TBB with reserved SP base
 thumb	invalid-table	DFE80DF0	TBB with reserved SP index
 thumb	invalid-table	D3E81FF0	TBH with reserved PC index
 thumb	invalid-table	D3E814E0	TBH with a reserved fixed bit
+# BXJ reserved encodings checked against Arm DDI 0406C.d, BXJ.
+arm	invalid-bxj	2FFF2FE1	BXJ with reserved PC register
+thumb	invalid-bxj	CDF3008F	BXJ with reserved SP register
+thumb	invalid-bxj	CFF3008F	BXJ with reserved PC register
+thumb	invalid-bxj	C3F3018F	BXJ with nonzero fixed bits

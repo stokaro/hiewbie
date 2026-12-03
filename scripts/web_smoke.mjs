@@ -533,6 +533,147 @@ try {
     assert.deepEqual(await readFile(sveCompareFixture), sveCompareBytes);
     console.log("PASS: Chromium decoded SVE comparisons and reductions, including reserved size diagnostics.");
 
+    const sveControlFixture = join(directory, "sve-control.bin");
+    const sveControlBytes = Buffer.from("1F2010045F0000041F543F04F253BF041F201204", "hex");
+    await writeFile(sveControlFixture, sveControlBytes);
+    await selectFile("#file", sveControlFixture);
+    await poll("the SVE control fixture", async () =>
+        (await text("#filename")) === "sve-control.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE move prefix and length arithmetic in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "movprfx z31.b, p0/z, z0.b",
+            "add z31.b, p0/m, z31.b, z2.b",
+            "addvl sp, sp, #-32",
+            "rdvl x18, #31",
+            "reserved predicated MOVPRFX selector",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveControlFixture), sveControlBytes);
+    console.log("PASS: Chromium decoded SVE move prefixes and vector lengths with reserved selector diagnostics.");
+
+    const sveDataFixture = join(directory, "sve-data-movement.bin");
+    const sveDataBytes = Buffer.from("1F422F041F20F005FF3BE4051F305F0517C857051FBCF10500202005", "hex");
+    await writeFile(sveDataFixture, sveDataBytes);
+    await selectFile("#file", sveDataFixture);
+    await poll("the SVE data movement fixture", async () =>
+        (await text("#filename")) === "sve-data-movement.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE index and scalar movement in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "index z31.b, #-16, #15",
+            "mov z31.q, z0.q[3]",
+            "insr z31.d, xzr",
+            "mov z31.h, p15/z, #-32768",
+            "fmov z23.h, p7/m, #0.12500000",
+            "clastb xzr, p7, xzr, z0.d",
+            "reserved SVE DUP element width",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveDataFixture), sveDataBytes);
+    console.log("PASS: Chromium decoded SVE index generation and scalar movement with exact operands.");
+
+    const sveCountFixture = join(directory, "sve-count.bin");
+    const sveCountBytes = Buffer.from("E0E32004DFE16F0400F020041FC47004FF89282520882925FF816C25FF812C25", "hex");
+    await writeFile(sveCountFixture, sveCountBytes);
+    await selectFile("#file", sveCountFixture);
+    await poll("the SVE count fixture", async () =>
+        (await text("#filename")) === "sve-count.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE count arithmetic in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "cntb x0",
+            "cnth xzr, #14, mul #16",
+            "sqincb x0, w0, pow2",
+            "dech z31.h, pow2",
+            "sqincp xzr, p15.b, wzr",
+            "uqincp w0, p1.b",
+            "incp z31.h, p15.h",
+            "reserved SVE predicate-count selector",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveCountFixture), sveCountBytes);
+    console.log("PASS: Chromium decoded SVE element counts and predicate-count adjustments.");
+
+    const sveLogicalFixture = join(directory, "sve-logical-address.bin");
+    const sveLogicalBytes = Buffer.from("C0068005E2040005F1C0C005FF44C005E0337F04E3A77E04E2A33E04E4A3BE0400000405", "hex");
+    await writeFile(sveLogicalFixture, sveLogicalBytes);
+    await selectFile("#file", sveLogicalFixture);
+    await poll("the SVE logical and address fixture", async () =>
+        (await text("#filename")) === "sve-logical-address.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE logical masks and vector addresses in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "and z0.b, z0.b, #0x7f",
+            "orr z2.h, z2.h, #0xff",
+            "mov z17.s, #0xff00",
+            "dupm z31.h, #0xff00",
+            "mov z0.d, z31.d",
+            "adr z3.d, [z31.d, z30.d, uxtw #1]",
+            "adr z2.d, [z31.d, z30.d, sxtw]",
+            "adr z4.s, [z31.s, z30.s]",
+            "reserved SVE logical immediate opcode",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveLogicalFixture), sveLogicalBytes);
+    console.log("PASS: Chromium decoded SVE logical masks, register aliases, and vector addresses.");
+
+    const sveShiftFixture = join(directory, "sve-shift.bin");
+    const sveShiftBytes = Buffer.from("20906004208C2204008601041F9C8404078D0F041F9C9504E0831B0400800004", "hex");
+    await writeFile(sveShiftFixture, sveShiftBytes);
+    await selectFile("#file", sveShiftFixture);
+    await poll("the SVE shift fixture", async () =>
+        (await text("#filename")) === "sve-shift.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE shifts in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "asr z0.s, z1.s, #32",
+            "lsl z0.b, z1.b, z2.d",
+            "lsr z0.h, p1/m, z0.h, #16",
+            "asrd z31.d, p7/m, z31.d, #64",
+            "sqshlu z7.b, p3/m, z7.b, #0",
+            "lsrr z31.s, p7/m, z31.s, z0.s",
+            "lsl z0.b, p0/m, z0.b, z31.d",
+            "reserved SVE immediate shift element size",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveShiftFixture), sveShiftBytes);
+    console.log("PASS: Chromium decoded SVE shifts with immediate and vector counts.");
+
+    const svePredicateFixture = join(directory, "sve-predicate-flow.bin");
+    const svePredicateBytes = Buffer.from("327D102522FD4325227DFF25F767E025FE75E0251F752025EFF1582510405025", "hex");
+    await writeFile(svePredicateFixture, svePredicateBytes);
+    await selectFile("#file", svePredicateFixture);
+    await poll("the SVE predicate fixture", async () =>
+        (await text("#filename")) === "sve-predicate-flow.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE first-fault, partition, and counter predicates in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "brka p2.b, p15/m, p9.b",
+            "brkpas p2.b, p15/z, p9.b, p3.b",
+            "psel p2, p15, p9.b[w15, 15]",
+            "whilelt pn15.d, xzr, x0, vlx4",
+            "pext { p14.d, p15.d }, pn15[1]",
+            "pext { p15.b, p0.b }, pn8[1]",
+            "rdffrs p15.b, p15/z",
+            "reserved merging mode for SVE flag-setting partition break",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(svePredicateFixture), svePredicateBytes);
+    console.log("PASS: Chromium decoded SVE predicate partitions, first-fault, and extended predicates.");
+
     const sveFloatFixture = join(directory, "sve-float.bin");
     const sveFloatBytes = Buffer.from("DF91026520945A65DFF15F6420825765DF314E6540941865", "hex");
     await writeFile(sveFloatFixture, sveFloatBytes);
@@ -646,7 +787,8 @@ try {
 
     const smeFixture = join(directory, "sme-matrix.bin");
     const smeBytes = Buffer.from(
-        "E3DF9E80F7DFFEA0FFE3C3C0EFFFDEE1EF6320E1AA0008C01F5CBF04",
+        "E3DF9E80F7DFFEA0FFE3C3C0EFFFDEE1EF6320E1AA0008C01F5CBF04"
+        + "E0831FE1F3839FC0D3039BC0FF334FC0010048C0",
         "hex",
     );
     await writeFile(smeFixture, smeBytes);
@@ -654,7 +796,7 @@ try {
     await poll("the SME fixture", async () => (await text("#filename")) === "sme-matrix.bin");
     await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
     await mode("Decode");
-    await poll("SME matrix instructions in WASM", async () => {
+    await poll("SME matrix and ZT0 instructions in WASM", async () => {
         const viewport = await text("#viewport");
         return [
             "fmopa za3.s, p7/m, p6/m, z31.s, z30.s",
@@ -664,10 +806,44 @@ try {
             "str za[w15, 15], [sp, #15, mul vl]",
             "zero {za1.h}",
             "rdsvl xzr, #-32",
+            "ldr zt0, [sp]",
+            "luti2 {z19.b, z23.b, z27.b, z31.b}, zt0, z31[3]",
+            "luti4 {z19.b, z23.b, z27.b, z31.b}, zt0, {z30, z31}",
+            "movt zt0[3, mul vl], z31",
+            "zero {zt0}",
         ].every((instruction) => viewport.includes(instruction));
     });
     assert.deepEqual(await readFile(smeFixture), smeBytes);
-    console.log("PASS: Chromium decoded AArch64 matrix and streaming-length instructions.");
+    console.log("PASS: Chromium decoded AArch64 matrix, streaming-length, and ZT0 lookup instructions.");
+
+    const lookupFixture = join(directory, "aarch64-vector-lookup.bin");
+    const lookupBytes = Buffer.from(
+        "FF735F4EFFB7FF45FFBFFF45FFBBFF4540A024451FDFE745409C24451F9F67454094844E0000404E",
+        "hex",
+    );
+    await writeFile(lookupFixture, lookupBytes);
+    await selectFile("#file", lookupFixture);
+    await poll("the AArch64 vector lookup fixture", async () =>
+        (await text("#filename")) === "aarch64-vector-lookup.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 vector lookup, match, and histogram instructions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "luti4 v31.8h, {v31.8h, v0.8h}, v31[3]",
+            "luti4 z31.h, {z31.h, z0.h}, z31[3]",
+            "luti4 z31.h, {z31.h}, z31[3]",
+            "luti2 z31.h, {z31.h}, z31[7]",
+            "histseg z0.b, z2.b, z4.b",
+            "histcnt z31.d, p7/z, z24.d, z7.d",
+            "match p0.b, p7/z, z2.b, z4.b",
+            "nmatch p15.h, p7/z, z24.h, z7.h",
+            "sdot v0.4s, v2.16b, v4.16b",
+            "reserved Advanced SIMD LUTI4 segment selector",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(lookupFixture), lookupBytes);
+    console.log("PASS: Chromium decoded Advanced SIMD and SVE vector tables and adjacent SVE2 instructions.");
 
     const orderedFixture = join(directory, "aarch64-ordered-memory.bin");
     const orderedBytes = Buffer.from("FE33F319FE0B5FD9FE0B1FD9FFFBCF1DFF87414D5F102119", "hex");
@@ -691,7 +867,9 @@ try {
     console.log("PASS: Chromium decoded AArch64 LSE128 and RCpc3 and displayed the reserved-register diagnostic.");
 
     const baselineFieldsFixture = join(directory, "aarch64-baseline-fields.bin");
-    const baselineFieldsBytes = Buffer.from("A37F0012FF5335EB4305C072A37F431E1FFC599E", "hex");
+    const baselineFieldsBytes = Buffer.from(
+        "A37F0012FF5335EB4305C072A37F431E1FFC599E617C0108E17F1F08610441A9210CC13C", "hex",
+    );
     await writeFile(baselineFieldsFixture, baselineFieldsBytes);
     await selectFile("#file", baselineFieldsFixture);
     await poll("the AArch64 baseline fixture", async () =>
@@ -706,10 +884,15 @@ try {
             "reserved AArch64 move-wide operation or shift",
             "reserved AArch64 scalar fixed-point conversion operand",
             "fcvtzu xzr, d0, #0x1",
-        ].every((instruction) => viewport.includes(instruction));
+            "stxrb w1, w1, [x3] ; constrained-unpredictable register overlap",
+            "ldp x1, x1, [x3, #0x10] ; constrained-unpredictable register overlap",
+            "stxrb wzr, w1, [sp]",
+            "ldr q1, [x1, #0x10]!",
+        ].every((instruction) => viewport.includes(instruction))
+            && viewport.match(/constrained-unpredictable register overlap/g)?.length === 2;
     });
     assert.deepEqual(await readFile(baselineFieldsFixture), baselineFieldsBytes);
-    console.log("PASS: Chromium showed AArch64 operand extensions and diagnosed reserved baseline fields.");
+    console.log("PASS: Chromium showed AArch64 operand extensions, reserved fields, and register overlap comments.");
 
     const scalarRegisterFixture = join(directory, "aarch64-register-fields.bin");
     const scalarRegisterBytes = Buffer.from("A383150AA303550A2000C211BE1BC0DAFF3F1F9ABEEF7C9B", "hex");
@@ -939,6 +1122,30 @@ try {
     assert.deepEqual(await readFile(shortBranchFixture), shortBranchBytes);
     console.log("PASS: Chromium refused an incomplete AArch64 branch target and allowed Goto to its raw bytes.");
 
+    const compareBranchFixture = join(directory, "aarch64-compare-branch.bin");
+    // CBGT W3, #63, #12; reserved condition; CBHNE W3, WZR, #4; RET.
+    const compareBranchBytes = Buffer.from("63801F754000807423C0FF74C0035FD6", "hex");
+    await writeFile(compareBranchFixture, compareBranchBytes);
+    await selectFile("#file", compareBranchFixture);
+    await poll("the AArch64 compare-and-branch fixture", async () =>
+        (await text("#filename")) === "aarch64-compare-branch.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 compare-and-branch operands", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("cbgt w3, #0x3f, 0xc") &&
+            viewport.includes("cbhne w3, wzr, 0xc") &&
+            viewport.includes("reserved AArch64 compare-and-branch condition");
+    });
+    await key("1");
+    await waitPosition("000000000000000C");
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000000");
+    await key("F6", true);
+    await waitPosition("0000000000000008");
+    assert.deepEqual(await readFile(compareBranchFixture), compareBranchBytes);
+    console.log("PASS: Chromium followed AArch64 compare-and-branch and skipped a reserved F6 candidate.");
+
     const neonArm = join(directory, "arm-neon.bin");
     const neonArmBytes = Buffer.from("020801F2540C12F2440C02F3", "hex");
     await writeFile(neonArm, neonArmBytes);
@@ -1118,6 +1325,45 @@ try {
     assert.deepEqual(await readFile(mixedThumb), mixedThumbBytes);
     console.log("PASS: Chromium decoded mixed-width NEON, vector lanes and register tables, and checked Thumb IT.");
 
+    const armRegisterTransfer = join(directory, "arm-register-transfer.bin");
+    const armRegisterBytes = Buffer.from("F0CB6F1E3F2B43EC10FAF1EE", "hex");
+    await writeFile(armRegisterTransfer, armRegisterBytes);
+    await selectFile("#file", armRegisterTransfer);
+    await poll("A32 core-register transfer fixture", async () =>
+        (await text("#filename")) === "arm-register-transfer.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 conditional lane, pair, and flag transfers", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vmovne.8 d31[7], r12",
+            "vmov d31, r2, r3",
+            "vmrs apsr_nzcv, fpscr",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(armRegisterTransfer), armRegisterBytes);
+
+    const thumbRegisterTransfer = join(directory, "thumb-register-transfer-be32.bin");
+    const thumbRegisterBytes = Buffer.from("BF0CEE6FCBF0EE8FCBB0BF08EE0009102009", "hex");
+    await writeFile(thumbRegisterTransfer, thumbRegisterBytes);
+    await selectFile("#file", thumbRegisterTransfer);
+    await poll("T32 core-register transfer fixture", async () =>
+        (await text("#filename")) === "thumb-register-transfer-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 register moves with permitted and forbidden IT conditions", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vmoveq.8 d31[7], r12",
+            "vdupne.16 d31, r12",
+            "not permitted in a Thumb IT block",
+            "movs r0, 0x9",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(thumbRegisterTransfer), thumbRegisterBytes);
+    console.log("PASS: Chromium decoded ARM register transfers and preserved Thumb IT boundaries.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.
@@ -1140,8 +1386,12 @@ try {
     await key("Backspace");
     await waitPosition("0000000000000000");
     await poll("the restored ARM source", async () => (await text("#viewport")).includes("ldr"));
+    await runNamed("navigate.goto", '{"offset":32}');
+    await key("F6");
+    await waitPosition("0000000000000000");
+    await poll("the ARM source of the Thumb target", async () => (await text("#viewport")).includes("ldr"));
     assert.deepEqual(await readFile(armFixture), armBytes);
-    console.log("PASS: Chromium opened an ARM literal slot and followed and returned from its Thumb target.");
+    console.log("PASS: Chromium found the ARM instruction referring to a Thumb target and kept its separate literal slot.");
 
     for (const [order, encoded] of [
         ["little", "00E0C04600F0"],
@@ -1161,9 +1411,12 @@ try {
         await waitPosition("0000000000000000");
         await runNamed("navigate.goto", '{"offset":4}');
         await waitPosition("0000000000000004");
+        await key("F6");
+        await waitStatus("Target not found");
+        await waitPosition("0000000000000004");
         assert.deepEqual(await readFile(partialThumb), partialThumbBytes);
     }
-    console.log("PASS: Chromium rejected partial 32-bit Thumb branch targets in both byte orders.");
+    console.log("PASS: Chromium rejected partial 32-bit Thumb targets in branch follow and F6 in both byte orders.");
 
     const thumbPcFixture = join(directory, "thumb-pc-writes.bin");
     // ITT EQ with POP {pc} in its first slot, then IT EQ with a final TBB.
@@ -1214,6 +1467,53 @@ try {
         assert.deepEqual(await readFile(fixture), bytes);
     }
     console.log("PASS: Chromium rejected invalid Thumb IT masks after resynchronization in both byte orders.");
+
+    const thumbMultipleFixture = join(directory, "thumb-multiple-system.bin");
+    const thumbMultipleBytes = Buffer.from("00B450B659B66AB60CBF80BF0120BDE800C0BDE81080", "hex");
+    await writeFile(thumbMultipleFixture, thumbMultipleBytes);
+    await selectFile("#file", thumbMultipleFixture);
+    await poll("the Thumb transfer and system fixture", async () =>
+        (await text("#filename")) === "thumb-multiple-system.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("Thumb register lists, system fields, and historical hints", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "empty Thumb multiple transfer register list",
+            "setend le",
+            "invalid Thumb SETEND fixed bits",
+            "invalid Thumb CPS interrupt mask or fixed bits",
+            "nopeq",
+            "movne r0, 0x1",
+            "invalid wide Thumb multiple transfer operands",
+            "pop.w {r4, pc}",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(thumbMultipleFixture), thumbMultipleBytes);
+    console.log("PASS: Chromium validated Thumb register lists and system fields and advanced IT over a reserved hint.");
+
+    const thumbExceptionFixture = join(directory, "thumb-exception-return.bin");
+    const thumbExceptionBytes = Buffer.from("DEF3008F30E800C030E801C0", "hex");
+    await writeFile(thumbExceptionFixture, thumbExceptionBytes);
+    await selectFile("#file", thumbExceptionFixture);
+    await poll("the Thumb exception-return fixture", async () =>
+        (await text("#filename")) === "thumb-exception-return.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("historical Thumb exception returns and reserved RFE fields", async () => {
+        const viewport = await text("#viewport");
+        return ["subs.w pc, lr, 0x0", "rfedb.w r0!", "invalid Thumb RFE base register or fixed bits"]
+            .every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitStatus("requires runtime register state");
+    await waitPosition("0000000000000000");
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await poll("the unrestricted ERET alias", async () => (await text("#viewport")).includes("eret.w"));
+    assert.deepEqual(await readFile(thumbExceptionFixture), thumbExceptionBytes);
+    console.log("PASS: Chromium decoded the Thumb exception-return alias by profile and kept its target unresolved.");
 
     const avxLaneFixture = join(directory, "x86-avx-lane-boundary.bin");
     const avxLaneBytes = Buffer.from("C4E36906EB029090C3C4E3FD19D181", "hex");
@@ -1271,6 +1571,29 @@ try {
     await waitPosition("0000000000000004");
     assert.deepEqual(await readFile(avxArithmeticFixture), avxArithmeticBytes);
     console.log("PASS: Chromium decoded HIEW AVX arithmetic boundaries and found the following reference.");
+
+    const hintFixture = join(directory, "x86-prefetch-and-nop.bin");
+    const hintBytes = Buffer.alloc(24, 0x90);
+    hintBytes.write("0F187B13", 0, "hex");
+    hintBytes.write("F00F187B0A", 8, "hex");
+    hintBytes.write("0F0D43EB", 16, "hex");
+    hintBytes[23] = 0xc3;
+    await writeFile(hintFixture, hintBytes);
+    await selectFile("#file", hintFixture);
+    await poll("the x86 hint fixture", async () =>
+        (await text("#filename")) === "x86-prefetch-and-nop.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW prefetch and long NOP boundaries", async () => {
+        const viewport = await text("#viewport");
+        return ["0F187B13", "nop", "F00F18", "#UD(lock)", "0F0D43EB", "prefetch"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":23}');
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000000B");
+    assert.deepEqual(await readFile(hintFixture), hintBytes);
+    console.log("PASS: Chromium followed the branch after a rejected LOCK-prefixed x86 hint.");
 
     const laneOperandFixture = join(directory, "x86-lane-operands.bin");
     const laneOperandBytes = Buffer.from("C4E179C54CB3EB029090C3C4E37D149090", "hex");
@@ -1369,6 +1692,71 @@ try {
     assert.deepEqual(await readFile(packedShiftFixture), packedShiftBytes);
     console.log("PASS: Chromium decoded HIEW packed shift boundaries and followed aligned F6.");
 
+    const groupTwoFixture = join(directory, "x86-scalar-shifts.bin");
+    const groupTwoBytes = Buffer.alloc(0x16, 0x90);
+    Buffer.from("C173EB11D1E0D1F0EB0B", "hex").copy(groupTwoBytes);
+    groupTwoBytes[0x15] = 0xc3;
+    await writeFile(groupTwoFixture, groupTwoBytes);
+    await selectFile("#file", groupTwoFixture);
+    await poll("the x86 scalar shift fixture", async () =>
+        (await text("#filename")) === "x86-scalar-shifts.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Decode");
+    await poll("HIEW scalar shift names and byte spans", async () => {
+        const viewport = await text("#viewport");
+        return ["C173EB11", "sal dword ptr [ebx-0x15],0x11", "shl eax,0x1", "sal eax,0x1"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":21}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000008");
+    assert.deepEqual(await readFile(groupTwoFixture), groupTwoBytes);
+    console.log("PASS: Chromium preserved scalar shift aliases and skipped their operands in aligned F6.");
+
+    const avxControlFixture = join(directory, "x86-avx-control.bin");
+    const avxControlBytes = Buffer.alloc(0x49, 0x90);
+    Buffer.from("C5F8AEEB43909090EB3E", "hex").copy(avxControlBytes);
+    Buffer.from("C5F077", "hex").copy(avxControlBytes, 0x10);
+    avxControlBytes[0x48] = 0xc3;
+    await writeFile(avxControlFixture, avxControlBytes);
+    await selectFile("#file", avxControlFixture);
+    await poll("the x86 AVX control fixture", async () =>
+        (await text("#filename")) === "x86-avx-control.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("AVX control instruction boundaries", async () => {
+        const viewport = await text("#viewport");
+        return ["C5F8AEEB", "C5F077", "#UD(vex.vvvv)"].every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":72}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000008");
+    await runNamed("analysis.toggle-reference-alignment");
+    await runNamed("navigate.goto", '{"offset":72}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000003");
+    assert.deepEqual(await readFile(avxControlFixture), avxControlBytes);
+    console.log("PASS: Chromium kept a rejected AVX ModR/M inside its row for aligned F6.");
+
+    const simdMapFixture = join(directory, "x86-sse-map.bin");
+    const simdMapBytes = Buffer.from("660F382ACA660F382048200F3817EB03909090C3", "hex");
+    await writeFile(simdMapFixture, simdMapBytes);
+    await selectFile("#file", simdMapFixture);
+    await poll("the x86 legacy SIMD fixture", async () =>
+        (await text("#filename")) === "x86-sse-map.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("legacy SIMD register forms and rejection boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["660F382ACA", "movntdqa xmm1,xmm2", "pmovsxbw xmm1,[rax+0x20]", "0F3817", "#UD"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":19}');
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000000E");
+    assert.deepEqual(await readFile(simdMapFixture), simdMapBytes);
+    console.log("PASS: Chromium decoded legacy SIMD register forms and followed aligned F6.");
+
     const sse42Fixture = join(directory, "x86-sse42-strings.bin");
     const sse42Bytes = Buffer.from("C4E37560EB029090C3660F3A63D6FF", "hex");
     await writeFile(sse42Fixture, sse42Bytes);
@@ -1440,6 +1828,43 @@ try {
     await waitPosition("0000000000000100");
     assert.deepEqual(await readFile(authRebaseFixture), authRebaseBytes);
     console.log("PASS: Chromium followed an arm64e authenticated rebase reference to its Hex slot.");
+
+    const fatSelectionFixture = join(directory, "member-selection.macho");
+    const fatSelectionBytes = Buffer.alloc(0xd00);
+    for (const [at, value] of [
+        [0, 0xcafebabe], [4, 2],
+        [8, 0x01000007], [12, 3], [16, 0x200], [20, 0x500], [24, 9],
+        [28, 0x0100000c], [32, 2], [36, 0x800], [40, 0x500], [44, 9],
+    ]) {
+        fatSelectionBytes.writeUInt32BE(value, at);
+    }
+    authRebaseBytes.copy(fatSelectionBytes, 0x200);
+    fatSelectionBytes.writeUInt32LE(0x01000007, 0x204);
+    fatSelectionBytes.writeUInt32LE(3, 0x208);
+    fatSelectionBytes.writeUInt32LE(0x000000c3, 0x300);
+    authRebaseBytes.copy(fatSelectionBytes, 0x800);
+    await writeFile(fatSelectionFixture, fatSelectionBytes);
+    await selectFile("#file", fatSelectionFixture);
+    await poll("the universal Mach-O fixture", async () =>
+        (await text("#filename")) === "member-selection.macho");
+    await mode("Hex");
+    await runNamed("analysis.select-slice", '{"index":1}');
+    await waitPosition("0000000000000800");
+    const memberAddress = '{"address":"0x100000100"}';
+    await runNamed("navigate.virtual", memberAddress);
+    await waitPosition("0000000000000900");
+    await runNamed("navigate.goto", '{"offset":7}');
+    await waitPosition("0000000000000007");
+    await runNamed("edit.begin");
+    await runNamed("edit.write-byte", '{"byte":1}');
+    await runNamed("navigate.virtual", memberAddress);
+    await waitPosition("0000000000000300");
+    await runNamed("edit.undo");
+    await runNamed("navigate.virtual", memberAddress);
+    await waitPosition("0000000000000900");
+    await runNamed("edit.discard");
+    assert.deepEqual(await readFile(fatSelectionFixture), fatSelectionBytes);
+    console.log("PASS: Chromium followed the available Mach-O member and recovered the preferred member on Undo.");
 
     const neFarFixture = join(directory, "ne-far-fixup.exe");
     const neFarBytes = Buffer.alloc(0x400);
@@ -1540,6 +1965,64 @@ try {
     await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
 
+    const thumbReference = join(directory, "thumb-reference.bin");
+    const thumbReferenceBytes = Buffer.alloc(0x48);
+    for (let offset = 0; offset < 0x40; offset += 2) {
+        thumbReferenceBytes.writeUInt16LE(0xbf00, offset);
+    }
+    Buffer.from("08BF00E000BF00BF", "hex").copy(thumbReferenceBytes, 0x40);
+    await writeFile(thumbReference, thumbReferenceBytes);
+    await selectFile("#file", thumbReference);
+    await poll("the Thumb reference fixture", async () => (await text("#filename")) === "thumb-reference.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await mode("Hex");
+    await goto("46");
+    await clickLabel("F6 DatRef");
+    await waitPosition("0000000000000042");
+    await poll("the Thumb condition after F6", async () => (await text("#viewport")).includes("beq"));
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await mode("Hex");
+    await goto("46");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000042.*Branch.*00E0/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000042");
+    await poll("the Thumb condition after following a reference row", async () => (await text("#viewport")).includes("beq"));
+    await key("Backspace");
+    await waitPosition("0000000000000046");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    console.log("PASS: Chromium retained Thumb IT conditions through F6 and reference-list navigation.");
+
+    const thumbPlainImmediate = join(directory, "thumb-plain-immediate.bin");
+    const thumbPlainImmediateBytes = Buffer.alloc(0x24);
+    Buffer.from("0FF21C0D0FF2180F0FF21400", "hex").copy(thumbPlainImmediateBytes);
+    await writeFile(thumbPlainImmediate, thumbPlainImmediateBytes);
+    await selectFile("#file", thumbPlainImmediate);
+    await poll("the Thumb plain immediate fixture", async () =>
+        (await text("#filename")) === "thumb-plain-immediate.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await mode("Decode");
+    await poll("the Thumb PC destination diagnostic", async () =>
+        (await text("#viewport")).includes("invalid Thumb plain immediate"));
+    await goto("20");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000000000.*0FF21C0D/);
+    assert.match(await text(referenceRows), /0000000000000008.*0FF21400/);
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000008.*0FF21400/);
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    assert.deepEqual(await readFile(thumbPlainImmediate), thumbPlainImmediateBytes);
+    console.log("PASS: Chromium listed Thumb ADR sources with their selected revision and rejected a PC destination.");
+
     const comFixture = join(directory, "stub.com");
     const comBytes = Buffer.from("EB02CCCCB83412C30090909001020304", "hex");
     await writeFile(comFixture, comBytes);
@@ -1601,6 +2084,49 @@ try {
     assert.deepEqual(await readFile(mzFixture), mzBytes);
     console.log("PASS: Chromium found a relocated DOS MZ far jump and a near jump in its established code segment.");
 
+    for (const [kind, segment, offset, target, instruction] of [
+        ["far", 1, 4, "0000000000000054", "2E66FF1E2000"],
+        ["near", 3, 0x30, "00000000000000A0", "2E66FF162000"],
+    ]) {
+        const filename = `segmented-${kind}-pointer.exe`;
+        const fixture = join(directory, filename);
+        const bytes = Buffer.from(mzBytes);
+        bytes.set(Buffer.from(instruction, "hex"), 0x74);
+        bytes.writeUInt32LE(offset, 0x90);
+        if (kind === "far") {
+            bytes.writeUInt16LE(0x24, 0x1c);
+            bytes.writeUInt16LE(segment, 0x94);
+        } else {
+            bytes.writeUInt16LE(0, 6);
+            bytes[0xa0] = 0xc3;
+        }
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`DOS MZ ${kind} pointer fixture`, async () => (await text("#filename")) === filename);
+        await mode("Decode");
+        await runNamed("navigate.dos", JSON.stringify({segment, offset}));
+        await key("F6");
+        await waitPosition("0000000000000074");
+        await runNamed("navigate.follow-branch", '{"index":1}');
+        await waitPosition(target);
+        await key("Backspace");
+        await waitPosition("0000000000000074");
+        await runNamed("navigate.open-branch-slot", '{"index":1}');
+        await waitPosition("0000000000000090");
+        await runNamed("analysis.reference-list");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        assert.match(await text("#dialog-form"), /CS-relative near and far slots/);
+        assert.match(await text(referenceRows), new RegExp(`0000000000000074.*Absolute memory.*${instruction}`));
+        await referenceButton("Go to source");
+        await waitPosition("0000000000000074");
+        await key("Backspace");
+        await waitPosition("0000000000000090");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        await referenceButton("Close");
+        assert.deepEqual(await readFile(fixture), bytes);
+        console.log(`PASS: Chromium found both the target and the slot of a DOS MZ ${kind} indirect call.`);
+    }
+
     for (const [modeName, rawBase, callBytes] of [
         ["x86-32", 0x401000n, "FF1510104000"],
         ["x86-64", 0x100000000n, "FF1506000000"],
@@ -1639,10 +2165,11 @@ try {
         await waitPosition("0000000000000004");
         await runNamed("navigate.follow-branch", '{"index":1}');
         await waitPosition("0000000000000020");
-        await key("Backspace");
+        await key("F6");
         await waitPosition("0000000000000004");
+        await poll(`the raw ${modeName} call to the target`, async () => (await text("#viewport")).includes("call"));
         assert.deepEqual(await readFile(fixture), bytes);
-        console.log(`PASS: Chromium opened an explicit-base raw ${modeName} slot, browsed its references, followed the target, and returned.`);
+        console.log(`PASS: Chromium found the raw ${modeName} call through both its checked slot and its code target.`);
     }
 
     const peImportFixture = join(directory, "pe-import-pointer.exe");
@@ -1684,12 +2211,92 @@ try {
     await poll("the PE import slot in Hex", async () => (await text("#position")).includes(" Hex "));
     await key("Backspace");
     await waitPosition("0000000000000200");
+    await runNamed("navigate.goto", '{"offset":544}');
+    await key("F6");
+    await waitStatus("Target not found");
+    await waitPosition("0000000000000220");
     assert.deepEqual(await readFile(peImportFixture), peImportBytes);
     console.log("PASS: Chromium refused a PE import's stored code address and opened the slot in Hex.");
 
+    const relocationDirectory = optional + 96 + 5 * 8;
+    const armPeFixture = join(directory, "pe-arm-thumb-branch.exe");
+    const armPeBytes = Buffer.from(peImportBytes);
+    armPeBytes.fill(0, 0x200);
+    armPeBytes.writeUInt16LE(0x1c4, 0x84);
+    for (const [offset, value] of [
+        [optional + 16, 0x1001], [iatDirectory, 0], [iatDirectory + 4, 0],
+        [relocationDirectory, 0x1180], [relocationDirectory + 4, 12],
+        [0x204, 0x401009], [0x380, 0x1000], [0x384, 12],
+    ]) {
+        armPeBytes.writeUInt32LE(value, offset);
+    }
+    Buffer.from("DFF800F0", "hex").copy(armPeBytes, 0x200); // ldr.w pc, [pc, #0]
+    armPeBytes.writeUInt16LE(0x4770, 0x208); // bx lr
+    armPeBytes.writeUInt16LE(0x3004, 0x388); // HIGHLOW at the word used by LDR.W.
+    await writeFile(armPeFixture, armPeBytes);
+    await selectFile("#file", armPeFixture);
+    await poll("the ARM PE literal branch fixture", async () => (await text("#filename")) === "pe-arm-thumb-branch.exe");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":512}');
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000204");
+    await key("Backspace");
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitPosition("0000000000000208");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000000200.*Branch.*DFF800F0/);
+    assert.match(await text(referenceRows), /0000000000000204.*09104000/);
+    await evaluate(`(() => {
+        const rows = document.querySelector(${JSON.stringify(referenceRows)});
+        rows.selectedIndex = 1;
+        rows.dispatchEvent(new Event("change"));
+    })()`);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000204");
+    await poll("the ARM PE relocation source in Hex", async () => (await text("#position")).includes(" Hex "));
+    assert.deepEqual(await readFile(armPeFixture), armPeBytes);
+    console.log("PASS: Chromium found an ARM PE instruction and its independent Thumb pointer relocation.");
+
+    const conflictingPeFixture = join(directory, "pe-conflicting-base-writes.exe");
+    const conflictingPeBytes = Buffer.from(peImportBytes);
+    conflictingPeBytes.fill(0, 0x200);
+    for (const [offset, value] of [
+        [iatDirectory, 0], [iatDirectory + 4, 0],
+        [relocationDirectory, 0x1180], [relocationDirectory + 4, 16],
+        [0x202, 0x401030], [0x230, 0x401050], [0x240, 0x401050],
+        [0x380, 0x1000], [0x384, 16],
+    ]) {
+        conflictingPeBytes.writeUInt32LE(value, offset);
+    }
+    conflictingPeBytes.set([0xff, 0x15], 0x200); // call dword ptr [0x401030]
+    conflictingPeBytes[0x250] = 0xc3;
+    for (const [offset, value] of [[0x388, 0x3002], [0x38a, 0x3030], [0x38c, 0x3040], [0x38e, 0x2032]]) {
+        conflictingPeBytes.writeUInt16LE(value, offset);
+    }
+    await writeFile(conflictingPeFixture, conflictingPeBytes);
+    await selectFile("#file", conflictingPeFixture);
+    await poll("the PE base-write conflict fixture", async () => (await text("#filename")) === "pe-conflicting-base-writes.exe");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":512}');
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitStatus("COFF branch slot lacks a checked full-width base relocation");
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000230");
+    await key("Backspace");
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.goto", '{"offset":592}');
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · Incomplete relocation metadata");
+    assert.match(await text(referenceRows), /0000000000000240.*50104000/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(conflictingPeFixture), conflictingPeBytes);
+    console.log("PASS: Chromium skipped an overlapping PE relocation and kept the disjoint reference and raw slot.");
+
     const relocationOverlap = join(directory, "pe-overlapping-reference.exe");
     const relocationBytes = Buffer.from(peImportBytes);
-    const relocationDirectory = optional + 96 + 5 * 8;
     relocationBytes.fill(0x90, 0x200);
     relocationBytes.fill(0, 0x380, 0x38c);
     for (const [offset, value] of [

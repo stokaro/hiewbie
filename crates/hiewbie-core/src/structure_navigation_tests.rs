@@ -141,6 +141,58 @@ fn switching_fat_member_invalidates_structure_selection_at_the_same_generation()
 }
 
 #[test]
+fn macho_inline_structure_navigation_rechecks_paths_after_edit_and_undo() {
+    let mut editor = editor(crate::macho_fixtures::inline_metadata(0x0100_0007, true));
+    editor.dispatch(Command::Goto(FileOffset::new(4))).unwrap();
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    let index = image
+        .records
+        .iter()
+        .position(|row| row.name.ends_with("LC_RPATH"))
+        .unwrap();
+    let first = image.structure_ref(index).unwrap();
+    editor.dispatch(Command::GotoStructure(first)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x78));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(4));
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x70), &8_u32.to_be_bytes())
+        .unwrap();
+    let order = editor.navigation_order();
+    assert!(
+        editor
+            .dispatch(Command::GotoStructure(first))
+            .unwrap_err()
+            .to_string()
+            .contains("stale")
+    );
+    let broken = editor.executable().unwrap().structure_ref(index).unwrap();
+    assert!(editor.dispatch(Command::GotoStructure(broken)).is_err());
+    assert_eq!(editor.cursor(), FileOffset::new(4));
+    assert_eq!(editor.navigation_order(), order);
+    editor
+        .dispatch(Command::GotoStructureRecord(broken))
+        .unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x68));
+    editor.dispatch(Command::Undo).unwrap();
+    assert!(
+        editor
+            .dispatch(Command::GotoStructureRecord(broken))
+            .is_err()
+    );
+    let restored = editor.executable().unwrap().structure_ref(index).unwrap();
+    editor.dispatch(Command::GotoStructure(restored)).unwrap();
+    let mut value = [0; 14];
+    let offset = editor.cursor();
+    editor.document_mut().read_at(offset, &mut value).unwrap();
+    assert_eq!(&value, b"@loader_path/\0");
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn universal_physical_gap_follows_raw_bytes_without_changing_member() {
     let source = macho_fixtures::fat_container_ranges_sample();
     let mut editor = editor(source.clone());

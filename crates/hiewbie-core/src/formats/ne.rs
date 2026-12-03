@@ -31,7 +31,13 @@ const MAX_FIXUP_BYTES: u64 = 6;
 pub(super) struct NeFixupSite {
     source: FileRange,
     record: FileRange,
-    internal_far_target: Option<FileOffset>,
+    target: Option<NeFixupTarget>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum NeFixupTarget {
+    Far(FileOffset),
+    Offset(FileOffset),
 }
 
 impl Executable {
@@ -71,15 +77,21 @@ impl Executable {
         target: NeAddress,
         instruction: FileRange,
     ) -> Option<VirtualAddress> {
+        if self
+            .ne_fixup_writes(target.segment, instruction)?
+            .next()
+            .is_some()
+        {
+            return None;
+        }
+        self.ne_code_target(target)
+    }
+
+    pub(crate) fn ne_code_target(&self, target: NeAddress) -> Option<VirtualAddress> {
         let address = target.packed();
         let backing = self.va_to_file(address).ok()?;
-        (self.ne_code_segment(target.segment)
-            && self.file_to_va(backing) == Ok(address)
-            && self
-                .ne_fixup_writes(target.segment, instruction)?
-                .next()
-                .is_none())
-        .then_some(address)
+        (self.ne_code_segment(target.segment) && self.file_to_va(backing) == Ok(address))
+            .then_some(address)
     }
 
     pub(crate) fn ne_immediate_far_target(
@@ -107,38 +119,37 @@ impl Executable {
         )
     }
 
-    pub(crate) fn ne_cs_far_slot(
+    pub(crate) fn ne_cs_slot(
         &self,
         segment: u16,
         instruction: FileRange,
         offset: u64,
-        offset_width: usize,
-    ) -> Result<(VirtualAddress, Option<VirtualAddress>), &'static str> {
+        width: usize,
+    ) -> Result<(NeAddress, FileRange), &'static str> {
         if !self.ne_code_segment(segment) {
-            return Err("NE far pointer requires a backed 16-bit code segment");
+            return Err("NE branch pointer requires a backed 16-bit code segment");
+        }
+        if !matches!(width, 2 | 4 | 6) {
+            return Err("NE branch pointer has an unsupported width");
         }
         let mut writes = self
             .ne_fixup_writes(segment, instruction)
-            .ok_or("NE far pointer instruction has incomplete fixup metadata")?;
+            .ok_or("NE branch pointer instruction has incomplete fixup metadata")?;
         if writes.next().is_some() {
-            return Err("NE far pointer instruction is changed by a loader fixup");
+            return Err("NE branch pointer instruction is changed by a loader fixup");
         }
-        if !matches!(offset_width, 2 | 4) {
-            return Err("NE far pointer has an unsupported width");
-        }
-        let width = offset_width + 2;
         if offset
             .checked_add(width as u64)
             .is_none_or(|end| end > 0x10000)
         {
-            return Err("NE far pointer exceeds the code segment");
+            return Err("NE branch pointer exceeds the code segment");
         }
         let address = NeAddress {
             segment,
             offset: offset as u16,
         };
         let slot = address.packed();
-        let backing_problem = "NE far pointer has no complete unambiguous file backing";
+        let backing_problem = "NE branch pointer has no complete unambiguous file backing";
         let start = self.va_to_file(slot).map_err(|_| backing_problem)?;
         for index in 0..width {
             let byte = start
@@ -157,10 +168,32 @@ impl Executable {
             offset: start,
             len: width as u64,
         };
-        Ok((slot, self.ne_internal_far_target(segment, range, range)))
+        Ok((address, range))
     }
 
-    fn ne_internal_far_target(
+    pub(crate) fn ne_near_slot_fixup(
+        &self,
+        segment: u16,
+        slot: FileRange,
+    ) -> Result<Option<NeAddress>, &'static str> {
+        let unresolved = "NE near pointer has no unique same-segment offset fixup";
+        let mut writes = self.ne_fixup_writes(segment, slot).ok_or(unresolved)?;
+        let Some(write) = writes.next() else {
+            return Ok(None);
+        };
+        if write.source != slot || writes.next().is_some() {
+            return Err(unresolved);
+        }
+        let Some(NeFixupTarget::Offset(target)) = write.target else {
+            return Err(unresolved);
+        };
+        self.ne_backed_address(target)
+            .filter(|target| target.segment == segment)
+            .map(Some)
+            .ok_or(unresolved)
+    }
+
+    pub(crate) fn ne_internal_far_target(
         &self,
         segment: u16,
         instruction: FileRange,
@@ -174,10 +207,10 @@ impl Executable {
         if write.source != operand || writes.next().is_some() {
             return None;
         }
-        let target = write.internal_far_target?;
-        let address = self.ne_backed_address(target)?;
-        self.ne_code_segment(address.segment)
-            .then_some(address.packed())
+        let NeFixupTarget::Far(target) = write.target? else {
+            return None;
+        };
+        self.ne_code_target(self.ne_backed_address(target)?)
     }
 
     fn ne_backed_address(&self, offset: FileOffset) -> Option<NeAddress> {
@@ -206,8 +239,11 @@ impl Executable {
                     incomplete = true;
                     continue;
                 }
-                let Some(target) = site.internal_far_target else {
+                let Some(fixup) = site.target else {
                     continue;
+                };
+                let target = match fixup {
+                    NeFixupTarget::Far(target) | NeFixupTarget::Offset(target) => target,
                 };
                 if (site.source.offset.get()..end.get()).any(|byte| {
                     self.ne_backed_address(FileOffset::new(byte))
@@ -216,15 +252,18 @@ impl Executable {
                     incomplete = true;
                     continue;
                 }
-                if let Some(address) = self.ne_backed_address(target) {
-                    relocations.push(PointerRelocation {
-                        source: site.source,
-                        record: site.record,
-                        value: RelocatedValue::Preferred(address.packed()),
-                    });
-                } else {
+                let Some(address) = self.ne_backed_address(target) else {
                     incomplete = true;
+                    continue;
+                };
+                if matches!(fixup, NeFixupTarget::Offset(_)) && address.segment != segment {
+                    continue;
                 }
+                relocations.push(PointerRelocation {
+                    source: site.source,
+                    record: site.record,
+                    value: RelocatedValue::Preferred(address.packed()),
+                });
             }
         }
         (relocations, incomplete)

@@ -2,34 +2,37 @@
 
 use super::a64_extensions::scalar;
 
-pub(super) fn decode(word: u32, render: bool) -> Option<String> {
+pub(super) fn decode(word: u32, render: bool) -> Option<Result<String, &'static str>> {
     if word & 0xffd0_0000 == 0xd510_0000 {
-        return Some(if render {
+        return Some(Ok(if render {
             system_register_transfer(word)
         } else {
             String::new()
-        });
+        }));
+    }
+    if word & 0xffd0_0000 == 0xd550_0000 {
+        return Some(system_register_pair(word, render));
+    }
+    if word & 0xfff8_f01f == 0xd500_401f {
+        return Some(pstate(word, render));
     }
     if word & 0xffff_f01f == 0xd503_201f {
         let immediate = (word >> 5) & 127;
-        return Some(if render {
+        return Some(Ok(if render {
             system_hint(immediate)
         } else {
             String::new()
-        });
+        }));
     }
     if word & 0xffff_ffc0 == 0xd503_1000 {
-        return Some(if render {
+        return Some(Ok(if render {
             let mnemonic = if word & 32 == 0 { "wfet" } else { "wfit" };
             format!("{mnemonic} {}", scalar('x', word & 31))
         } else {
             String::new()
-        });
+        }));
     }
     let fixed = match word {
-        0xd500_401f => Some("cfinv"),
-        0xd500_403f => Some("xaflag"),
-        0xd500_405f => Some("axflag"),
         0xd503_323f => Some("dsb oshnxs"),
         0xd503_363f => Some("dsb nshnxs"),
         0xd503_3a3f => Some("dsb ishnxs"),
@@ -37,39 +40,58 @@ pub(super) fn decode(word: u32, render: bool) -> Option<String> {
         _ => None,
     };
     if let Some(text) = fixed {
-        return Some(if render {
+        return Some(Ok(if render {
             text.to_owned()
         } else {
             String::new()
-        });
-    }
-    let field = match word & 0xffff_f0ff {
-        0xd500_407f => Some("uao"),
-        0xd500_409f => Some("pan"),
-        0xd500_40bf => Some("spsel"),
-        0xd503_403f => Some("ssbs"),
-        0xd503_405f => Some("dit"),
-        0xd503_409f => Some("tco"),
-        0xd503_40df => Some("daifset"),
-        0xd503_40ff => Some("daifclr"),
-        _ => None,
-    };
-    if let Some(field) = field {
-        let immediate = (word >> 8) & 15;
-        return Some(if render {
-            format!("msr {field}, #{immediate}")
-        } else {
-            String::new()
-        });
+        }));
     }
     if word & 0xffe0_4c18 == 0xf8a0_4818 {
-        return Some(if render {
+        return Some(Ok(if render {
             range_prefetch(word)
         } else {
             String::new()
-        });
+        }));
     }
     None
+}
+
+fn pstate(word: u32, render: bool) -> Result<String, &'static str> {
+    let op1 = (word >> 16) & 7;
+    let op2 = (word >> 5) & 7;
+    let crm = (word >> 8) & 15;
+    let (name, value) = match (op1, op2, crm) {
+        // Flag manipulation ignores CRm. For ALLINT, PM, and the SME aliases,
+        // the upper CRm bits select a field and bit zero supplies its value.
+        (0, 0, _) => ("cfinv", None),
+        (0, 1, _) => ("xaflag", None),
+        (0, 2, _) => ("axflag", None),
+        (0, 3, _) => ("uao", Some(crm)),
+        (0, 4, _) => ("pan", Some(crm)),
+        (0, 5, _) => ("spsel", Some(crm)),
+        (1, 0, 0..=1) => ("allint", Some(crm & 1)),
+        (1, 0, 2..=3) => ("pm", Some(crm & 1)),
+        (3, 1, _) => ("ssbs", Some(crm)),
+        (3, 2, _) => ("dit", Some(crm)),
+        (3, 3, 2) => ("smstop sm", None),
+        (3, 3, 3) => ("smstart sm", None),
+        (3, 3, 4) => ("smstop za", None),
+        (3, 3, 5) => ("smstart za", None),
+        (3, 3, 6) => ("smstop", None),
+        (3, 3, 7) => ("smstart", None),
+        (3, 4, _) => ("tco", Some(crm)),
+        (3, 6, _) => ("daifset", Some(crm)),
+        (3, 7, _) => ("daifclr", Some(crm)),
+        _ => return Err("reserved AArch64 PSTATE immediate selector"),
+    };
+    Ok(if render {
+        match value {
+            Some(value) => format!("msr {name}, #{value}"),
+            None => name.to_owned(),
+        }
+    } else {
+        String::new()
+    })
 }
 
 fn system_hint(immediate: u32) -> String {
@@ -150,12 +172,7 @@ fn system_register_transfer(word: u32) -> String {
     };
     let generic;
     let system = if system.is_empty() {
-        let op0 = register >> 14;
-        let op1 = (register >> 11) & 7;
-        let crn = (register >> 7) & 15;
-        let crm = (register >> 3) & 15;
-        let op2 = register & 7;
-        generic = format!("s{op0}_{op1}_c{crn}_c{crm}_{op2}");
+        generic = generic_system_register(register);
         &generic
     } else {
         system
@@ -165,6 +182,50 @@ fn system_register_transfer(word: u32) -> String {
     } else {
         format!("msr {system}, {operand}")
     }
+}
+
+fn system_register_pair(word: u32, render: bool) -> Result<String, &'static str> {
+    let first = word & 31;
+    if first & 1 != 0 {
+        return Err("AArch64 128-bit system transfer requires an even first register");
+    }
+    if !render {
+        return Ok(String::new());
+    }
+    let register = (word >> 5) & 0xffff;
+    let generic;
+    let system = match register {
+        0xc100 => "ttbr0_el1",
+        0xc101 => "ttbr1_el1",
+        0xc3a0 => "par_el1",
+        0xc683 => "rcwsmask_el1",
+        0xc686 => "rcwmask_el1",
+        0xe100 => "ttbr0_el2",
+        0xe101 => "ttbr1_el2",
+        0xe108 => "vttbr_el2",
+        0xe900 => "ttbr0_el12",
+        0xe901 => "ttbr1_el12",
+        _ => {
+            generic = generic_system_register(register);
+            &generic
+        }
+    };
+    let second = scalar('x', first + 1);
+    let first = scalar('x', first);
+    if word & (1 << 21) != 0 {
+        Ok(format!("mrrs {first}, {second}, {system}"))
+    } else {
+        Ok(format!("msrr {system}, {first}, {second}"))
+    }
+}
+
+fn generic_system_register(register: u32) -> String {
+    let op0 = register >> 14;
+    let op1 = (register >> 11) & 7;
+    let crn = (register >> 7) & 15;
+    let crm = (register >> 3) & 15;
+    let op2 = register & 7;
+    format!("s{op0}_{op1}_c{crn}_c{crm}_{op2}")
 }
 
 fn range_prefetch(word: u32) -> String {

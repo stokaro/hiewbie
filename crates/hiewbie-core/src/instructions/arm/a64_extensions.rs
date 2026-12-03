@@ -7,12 +7,6 @@ pub(super) fn decode(word: u32) -> Option<String> {
         0xd503_245f => "bti c",
         0xd503_249f => "bti j",
         0xd503_24df => "bti jc",
-        0xd503_477f => "smstart",
-        0xd503_437f => "smstart sm",
-        0xd503_457f => "smstart za",
-        0xd503_467f => "smstop",
-        0xd503_427f => "smstop sm",
-        0xd503_447f => "smstop za",
         _ => "",
     };
     if !alias.is_empty() {

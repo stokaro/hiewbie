@@ -1,5 +1,30 @@
-use super::X86ReferenceOperands::{Branches, Mapped};
+use super::X86ReferenceOperands::Branches;
 use super::*;
+
+const MAPPED: X86ReferenceOperands = X86ReferenceOperands::Mapped {
+    slot_bytes_available: 8,
+};
+
+fn scan_references(
+    bytes: &[u8],
+    limit: usize,
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    target: VirtualAddress,
+    operands: X86ReferenceOperands,
+    bytewise: bool,
+) -> (usize, Option<crate::references::InstructionReference>) {
+    super::scan_references(
+        bytes,
+        limit,
+        (address, target),
+        profile,
+        operands,
+        (bytewise, &mut crate::references::PointerProbeBudget::new()),
+        |_, _, _, _| Ok(false),
+    )
+    .unwrap()
+}
 
 fn decode(bytes: &[u8], mode: DecodeMode, address: u64) -> DecodedInstruction {
     decode_one(bytes, VirtualAddress::new(address), mode, Endian::Little).unwrap()
@@ -232,6 +257,7 @@ fn aligned_x86_references_skip_the_opcode_of_a_rejected_locked_branch() {
                     start: 1,
                     len: 5,
                     kind: crate::ReferenceKind::Branch,
+                    thumb_it: None,
                 }),
             ),
         ),
@@ -336,7 +362,7 @@ fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
     );
     let target = VirtualAddress::new(0x4030_2010);
     assert_eq!(
-        scan_references(&bytes, 1, address, profile, target, Mapped, false),
+        scan_references(&bytes, 1, address, profile, target, MAPPED, false),
         (bytes.len(), None)
     );
 }
@@ -506,7 +532,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
         assert_eq!(row.bytes(), bytes);
         assert_eq!(row.address_operand, Some(AddressOperand::Memory(target)));
         assert_eq!(
-            scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false),
+            scan_references(&bytes, bytes.len(), address, profile, target, MAPPED, false),
             (
                 bytes.len(),
                 Some(crate::references::InstructionReference {
@@ -517,6 +543,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
                     } else {
                         crate::ReferenceKind::PcRelative
                     },
+                    thumb_it: None,
                 })
             ),
         );
@@ -533,7 +560,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
                 address,
                 profile,
                 target,
-                Mapped,
+                MAPPED,
                 false
             ),
             (rejected.len(), None),
@@ -588,6 +615,7 @@ fn hiew_64_legacy_mode_rejections_stop_at_the_opcode() {
                 start: 3,
                 len: 2,
                 kind: crate::ReferenceKind::Branch,
+                thumb_it: None,
             })
         ),
     );
@@ -1461,7 +1489,7 @@ fn hiew_fp_predicate_keeps_the_rip_relative_reference() {
     assert_eq!(row.x86_immediate_bytes, 1);
     assert!(row.text.starts_with("vcmptrue_usps "));
     assert_eq!(row.address_operand, Some(AddressOperand::Memory(target)));
-    let (_, hit) = scan_references(&bytes, bytes.len(), start, profile, target, Mapped, false);
+    let (_, hit) = scan_references(&bytes, bytes.len(), start, profile, target, MAPPED, false);
     let hit = hit.unwrap();
     assert_eq!(hit.start, 0);
     assert_eq!(hit.len, bytes.len());
@@ -1484,7 +1512,7 @@ fn hiew_system_group_rejection_leaves_displacement_available_to_aligned_referenc
         assert_eq!(row.bytes(), &bytes[..3]);
         assert!(row.address_operand.is_none());
 
-        let (_, hit) = scan_references(&bytes, bytes.len(), start, profile, target, Mapped, false);
+        let (_, hit) = scan_references(&bytes, bytes.len(), start, profile, target, MAPPED, false);
         let hit = hit.unwrap();
         assert_eq!(hit.start, 3);
         assert_eq!(hit.len, 2);
@@ -1527,7 +1555,7 @@ fn hiew_3dnow_reserved_selectors_keep_operands_and_reference_boundaries() {
                 start,
                 profile,
                 target,
-                Mapped,
+                MAPPED,
                 bytewise,
             );
             let hit = hit.unwrap();
@@ -1582,7 +1610,7 @@ fn x87_wait_keeps_the_complete_reference_span_in_the_hiew_profile() {
     assert_eq!(standalone.text, "fwait");
     for (profile, start) in [(profile, 0), (portable, 1)] {
         let (next, found) =
-            scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false);
+            scan_references(&bytes, bytes.len(), address, profile, target, MAPPED, false);
         assert_eq!(next, bytes.len());
         let hit = found.unwrap();
         assert_eq!((hit.start, hit.len), (start, bytes.len() - start));
@@ -1607,7 +1635,7 @@ fn x87_rejection_leaves_displacement_bytes_for_aligned_reference_scan() {
     assert!(rejected.direct_branch.is_none());
 
     let (next, found) =
-        scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false);
+        scan_references(&bytes, bytes.len(), address, profile, target, MAPPED, false);
     assert_eq!(next, 7);
     let hit = found.unwrap();
     assert_eq!((hit.start, hit.len), (2, 5));
@@ -1620,7 +1648,7 @@ fn x87_rejection_leaves_displacement_bytes_for_aligned_reference_scan() {
     assert_eq!(shortened.status, DecodeStatus::Truncated);
     assert_eq!(shortened.bytes(), &bytes[..1]);
     let (next, found) =
-        scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false);
+        scan_references(&bytes, bytes.len(), address, profile, target, MAPPED, false);
     assert_eq!(next, bytes.len());
     assert!(found.is_none());
 }
@@ -1665,7 +1693,7 @@ fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
         address,
         profile,
         target,
-        Mapped,
+        MAPPED,
         false,
     );
     assert_eq!(next, 4);
@@ -1690,7 +1718,7 @@ fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
         address,
         profile,
         target,
-        Mapped,
+        MAPPED,
         false,
     );
     assert_eq!(next, memory.len());
@@ -1707,7 +1735,7 @@ fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
     assert_eq!(decoded.bytes(), fs);
     assert_eq!(decoded.address_operand, None);
     assert_eq!(
-        scan_references(&fs, fs.len(), address, profile, target, Mapped, false),
+        scan_references(&fs, fs.len(), address, profile, target, MAPPED, false),
         (fs.len(), None)
     );
 }
@@ -1777,7 +1805,7 @@ fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
         assert_eq!(decoded.address_operand, None);
 
         let (next, found) =
-            scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false);
+            scan_references(&bytes, bytes.len(), address, profile, target, MAPPED, false);
         assert_eq!(next, 6);
         let hit = found.unwrap();
         assert_eq!((hit.start, hit.len), (4, 2));
@@ -1790,7 +1818,7 @@ fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
                 ..profile
             },
             target,
-            Mapped,
+            MAPPED,
             false,
         );
         assert!(portable.is_none());

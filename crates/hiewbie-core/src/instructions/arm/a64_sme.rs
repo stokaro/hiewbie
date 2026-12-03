@@ -1,6 +1,8 @@
-//! A64 Streaming SVE length arithmetic and instructions that address ZA.
+//! A64 SME instructions that address ZA.
 
 use std::fmt::Write;
+
+use super::a64_stack_or_register;
 
 const ELEMENTS: [char; 5] = ['b', 'h', 's', 'd', 'q'];
 
@@ -11,7 +13,6 @@ pub(super) fn decode(word: u32) -> Option<String> {
             .or_else(|| tile_move(word))
             .or_else(|| (word & 0xffff_ff00 == 0xc008_0000).then(|| zero(word as u8))),
         0xe0 | 0xe1 => tile_memory(word).or_else(|| array_vector_memory(word)),
-        0x04 => streaming_length(word),
         _ => None,
     }
 }
@@ -137,7 +138,7 @@ fn tile_memory(word: u32) -> Option<String> {
     } else {
         ("st1", "")
     };
-    let base = stack_or_register((word >> 5) & 31);
+    let base = a64_stack_or_register((word >> 5) & 31);
     let index = (word >> 16) & 31;
     let address = match (index, size) {
         (31, _) => format!("[{base}]"),
@@ -155,7 +156,7 @@ fn array_vector_memory(word: u32) -> Option<String> {
     }
     let operation = if word & (1 << 21) == 0 { "ldr" } else { "str" };
     let selector = 12 + ((word >> 13) & 3);
-    let base = stack_or_register((word >> 5) & 31);
+    let base = a64_stack_or_register((word >> 5) & 31);
     let offset = word & 15;
     let address = if offset == 0 {
         format!("[{base}]")
@@ -188,33 +189,4 @@ fn zero(mask: u8) -> String {
     }
     text.push('}');
     text
-}
-
-fn streaming_length(word: u32) -> Option<String> {
-    let offset = super::sign_extend((word >> 5) & 63, 6);
-    let destination = word & 31;
-    if word & 0xffff_f800 == 0x04bf_5800 {
-        let register = if destination == 31 {
-            "xzr".into()
-        } else {
-            format!("x{destination}")
-        };
-        return Some(format!("rdsvl {register}, #{offset}"));
-    }
-    let operation = match word & 0xffe0_f800 {
-        0x0420_5800 => "addsvl",
-        0x0460_5800 => "addspl",
-        _ => return None,
-    };
-    let source = stack_or_register((word >> 16) & 31);
-    let destination = stack_or_register(destination);
-    Some(format!("{operation} {destination}, {source}, #{offset}"))
-}
-
-fn stack_or_register(register: u32) -> String {
-    if register == 31 {
-        "sp".into()
-    } else {
-        format!("x{register}")
-    }
 }

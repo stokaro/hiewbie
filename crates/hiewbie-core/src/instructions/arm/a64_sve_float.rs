@@ -52,6 +52,13 @@ pub(super) fn decode(word: u32, render: bool) -> Option<Result<String, &'static 
             _ => None,
         },
         0x6500_a000 => predicated_unary(word, size, operation, false, render),
+        _ if word & 0xff2e_e000 == 0x040c_a000 => (size != 0).then(|| {
+            let name = if operation & 1 == 0 { "fabs" } else { "fneg" };
+            let predication = if word & (1 << 20) != 0 { 'm' } else { 'z' };
+            display(render, || {
+                format!("{name} z{zd}.{element}, p{pg}/{predication}, z{zn}.{element}")
+            })
+        }),
         _ if word & 0xff3e_fc00 == 0x650e_3000 => (size != 0).then(|| {
             let name = if operation & 1 == 0 {
                 "frecpe"

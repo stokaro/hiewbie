@@ -1033,11 +1033,31 @@ After three raw hits, repeated Backspace and 0 started with the current hit and
 cycled backwards through the two earlier hits. The cycle returned to the
 latest hit without stopping at the original target.
 
+On a generated raw file with short jumps at `20h` and `58h` to `80h`,
+both the registered HIEW 8.63 and hiewbie Windows consoles showed the
+referring row after F6 and Ctrl+F6. The first `0` stayed on the latest
+result at `58h`. The next `0` returned to the visible jump at `20h`.
+
 On the generated NE far CALL fixture, registered HIEW 8.63 at 100x25 found
 `.00010004` with F6 from `.00020004`. Ctrl+F6 showed `Target not found`.
 Hiewbie also finds `.00010004` with F6 and offers the stored 16:16 operand
 as a separate Hex result on continuation. The two results have distinct
 source offsets and the same NE destination.
+
+On a generated NE near-pointer fixture, registered HIEW 8.63 at 100x25
+decoded the CS-relative word CALL at `.00010004` and dword JMP at
+`.00010010` without branch labels. F6 reported no match from either stored
+slot or either code destination. Hiewbie on the same Windows console
+showed both labels and selected the referring instruction for all four
+queries. Ctrl+F6 from the JMP destination continued to the stored offset32
+slot at `.0001001A` in Hex and identified the physical fixup record.
+
+On generated DOS MZ files, HIEW 8.63 showed physical offsets. With the
+16-bit decoder selected, it displayed the CS-relative near call without a
+jump label. F6 reported no match when queried from the stored pointer slot
+or the code destination in the sampled fixtures. Hiewbie uses the DOS
+load-module mapping and can search either address when the corresponding
+bytes and active CS are known.
 
 [Windows reference observations](../evidence/hiew-8.63-windows-references.json)
 

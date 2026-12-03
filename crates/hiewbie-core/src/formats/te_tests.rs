@@ -230,13 +230,11 @@ fn highadj_consumes_its_signed_low_word_as_one_record() {
     );
     put32(&mut bytes, 28, 10);
     put32(&mut bytes, RELOCATIONS + 4, 10);
-    assert!(matches!(
-        analyze(bytes),
-        Err(FormatError::Invalid {
-            message: "TE HIGHADJ relocation is missing its second slot",
-            ..
-        })
-    ));
+    let image = analyze(bytes).unwrap();
+    let table = record(&image, "TE.BaseRelocationDirectory");
+    assert_eq!(table.status, StructureStatus::Unsupported);
+    assert!(table.detail.contains("missing its second slot"));
+    assert!(image.pointer_relocations_incomplete);
 }
 
 #[test]
@@ -500,18 +498,46 @@ fn malformed_headers_and_stripped_arithmetic_reject_without_mutation() {
 }
 
 #[test]
-fn malformed_directories_relocation_blocks_and_debug_targets_reject() {
-    let mut cases = Vec::new();
+fn malformed_base_relocations_keep_te_headers_and_debug_records() {
     for (at, value) in [
         (24, 0),
-        (32, 0),
         (28, 0x201),
-        (36, 55),
         (RELOCATIONS + 4, 0),
         (RELOCATIONS + 4, 7),
         (RELOCATIONS + 4, 11),
         (RELOCATIONS + 4, 16),
         (RELOCATIONS, 0x1001),
+    ] {
+        let mut bytes = te32();
+        put32(&mut bytes, at, value);
+        let image = analyze(bytes).unwrap();
+        assert_eq!(image.entry.unwrap().get(), BASE32 + 0x1010);
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(ENTRY as u64))
+        );
+        assert_eq!(
+            record(&image, "TE.BaseRelocationDirectory").status,
+            StructureStatus::Unsupported
+        );
+        assert_eq!(
+            record(&image, "TE.DebugDirectory")
+                .target
+                .unwrap()
+                .offset
+                .get(),
+            DEBUG as u64
+        );
+        assert!(image.pointer_relocations.is_empty());
+        assert!(image.pointer_relocations_incomplete);
+    }
+}
+
+#[test]
+fn malformed_debug_directories_and_targets_reject() {
+    for (at, value) in [
+        (32, 0),
+        (36, 55),
         (DEBUG + 24, 1),
         (DEBUG + 24, 0x20c1),
         (DEBUG + 16, u32::MAX),
@@ -520,9 +546,6 @@ fn malformed_directories_relocation_blocks_and_debug_targets_reject() {
     ] {
         let mut bytes = te32();
         put32(&mut bytes, at, value);
-        cases.push((at, value, bytes));
-    }
-    for (at, value, bytes) in cases {
         assert!(
             matches!(analyze(bytes), Err(FormatError::Invalid { .. })),
             "mutation at {at:X} value {value:X}"
@@ -535,7 +558,10 @@ fn entire_relocation_and_debug_targets_must_be_uniquely_file_backed() {
     let mut bytes = te64();
     // Last two bytes are backed, but an eight-byte DIR64 target is not.
     put16(&mut bytes, RELOCATIONS + 8, 0xa0fe);
-    assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    let image = analyze(bytes).unwrap();
+    let row = record(&image, "Relocation[0:0]");
+    assert_eq!(row.status, StructureStatus::Unsupported);
+    assert!(row.target.is_none());
     let mut bytes = te64();
     put32(&mut bytes, DEBUG + 20, 0x21fc);
     put32(&mut bytes, DEBUG + 24, 0x21fc);
@@ -548,7 +574,25 @@ fn entire_relocation_and_debug_targets_must_be_uniquely_file_backed() {
     put32(&mut bytes, 132, 0x1023);
     put32(&mut bytes, 136, 2);
     put32(&mut bytes, 140, 0x1030);
-    assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    let image = analyze(bytes).unwrap();
+    let row = record(&image, "Relocation[0:0]");
+    assert_eq!(row.status, StructureStatus::Unsupported);
+    assert!(row.target.is_none());
+}
+
+#[test]
+fn base_write_crossing_te_file_backing_invalidates_an_overlapping_pointer() {
+    let mut bytes = te64();
+    put32(&mut bytes, 56, 0xa0);
+    put16(&mut bytes, RELOCATIONS + 8, 0xa098);
+    put16(&mut bytes, RELOCATIONS + 10, 0x209f);
+    let image = analyze(bytes).unwrap();
+    assert!(record(&image, "Relocation[0:0]").target.is_some());
+    let crossing = record(&image, "Relocation[0:1]");
+    assert!(crossing.target.is_none());
+    assert_eq!(crossing.status, StructureStatus::Unsupported);
+    assert!(image.pointer_relocations.is_empty());
+    assert!(image.pointer_relocations_incomplete);
 }
 
 #[test]
@@ -587,13 +631,11 @@ fn table_work_and_retained_records_have_independent_bounds() {
     put32(&mut bytes, 96, size as u32);
     put32(&mut bytes, 28, size as u32);
     put32(&mut bytes, RELOCATIONS + 4, size as u32);
-    assert!(matches!(
-        analyze(bytes),
-        Err(FormatError::Limit {
-            resource: "table entries",
-            ..
-        })
-    ));
+    let image = analyze(bytes).unwrap();
+    let table = record(&image, "TE.BaseRelocationDirectory");
+    assert_eq!(table.status, StructureStatus::Unsupported);
+    assert!(table.detail.contains("table entries"));
+    assert!(image.pointer_relocations_incomplete);
     let mut bytes = te32();
     bytes[32..40].fill(0);
     let size = 8 * MAX_FORMAT_RECORDS;
@@ -605,13 +647,12 @@ fn table_work_and_retained_records_have_independent_bounds() {
         put32(&mut bytes, RELOCATIONS + index * 8, 0x1000);
         put32(&mut bytes, RELOCATIONS + index * 8 + 4, 8);
     }
-    assert!(matches!(
-        analyze(bytes),
-        Err(FormatError::Limit {
-            resource: "structure records",
-            ..
-        })
-    ));
+    let image = analyze(bytes).unwrap();
+    let table = record(&image, "TE.BaseRelocationDirectory");
+    assert_eq!(table.status, StructureStatus::Unsupported);
+    assert!(table.detail.contains("structure records"));
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    assert!(image.pointer_relocations_incomplete);
 }
 
 #[test]

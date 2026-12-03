@@ -1,13 +1,13 @@
-use crate::analysis::{Analysis, Interpretation};
+use crate::analysis::{Analysis, ArmMappingWindow, BranchInstruction, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress, RelocatedValue,
     VirtualAddress, u32_at, u64_at,
 };
 use crate::instructions::{
-    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
-    X86ReferenceOperands, decode_reference_candidate, scan_dos_references, scan_ne_references,
-    scan_references,
+    AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, InstructionProfile,
+    MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands, decode_reference_candidate,
+    scan_dos_references, scan_ne_references, scan_references,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::ArmMappingKind;
@@ -15,6 +15,23 @@ use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgr
 
 const LOOKAHEAD_BYTES: usize = MAX_INSTRUCTION_BYTES - 1;
 const MAX_STEP_BYTES: usize = MAX_READ_BYTES - LOOKAHEAD_BYTES;
+const MAX_POINTER_PROBES_PER_STEP: usize = 256;
+
+pub(crate) struct PointerProbeBudget(usize);
+
+impl PointerProbeBudget {
+    pub(crate) fn new() -> Self {
+        Self(MAX_POINTER_PROBES_PER_STEP)
+    }
+
+    pub(crate) fn exhausted(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub(crate) fn charge(&mut self) {
+        self.0 -= 1;
+    }
+}
 
 /// Source range for a cross-reference query. Image uses the selected slice
 /// when one is present, the active code segment in DOS MZ, and the complete
@@ -102,9 +119,11 @@ impl ReferenceQuery {
             (true, ReferenceDomain::Preferred, _) => {
                 "Branch, PC-relative, absolute, literal candidate, relocation"
             }
-            (_, ReferenceDomain::Dos, _) => "Near branch, relocated far immediate branch",
+            (_, ReferenceDomain::Dos, _) => {
+                "Near branch, relocated far branch, CS-relative near and far slots"
+            }
             (_, ReferenceDomain::Ne, _) => {
-                "Same-segment branch, internal far branch, CS-relative far slot, internal far pointer"
+                "Same-segment branch, internal far branch, CS-relative near and far slots, relocation"
             }
             (false, ReferenceDomain::Preferred, _) if self.thumb_state_relocations => {
                 "Branch, PC-relative, relocation (including Thumb state)"
@@ -153,6 +172,7 @@ pub struct ReferenceHit {
     pub kind: ReferenceKind,
     pub destination: VirtualAddress,
     pub instruction_mode: Option<DecodeMode>,
+    pub(crate) thumb_it: Option<(VirtualAddress, ThumbItState)>,
     bytes: [u8; MAX_INSTRUCTION_BYTES],
 }
 
@@ -163,6 +183,7 @@ impl ReferenceHit {
         kind: ReferenceKind,
         destination: VirtualAddress,
         instruction_mode: Option<DecodeMode>,
+        thumb_it: Option<(VirtualAddress, ThumbItState)>,
     ) -> Self {
         let mut backing = [0; MAX_INSTRUCTION_BYTES];
         let length = bytes.len().min(backing.len());
@@ -175,6 +196,7 @@ impl ReferenceHit {
             kind,
             destination,
             instruction_mode,
+            thumb_it,
             bytes: backing,
         }
     }
@@ -205,6 +227,7 @@ pub(crate) struct InstructionReference {
     pub start: usize,
     pub len: usize,
     pub kind: ReferenceKind,
+    pub thumb_it: Option<(VirtualAddress, ThumbItState)>,
 }
 
 /// A reference from relocation-backed logical bytes to a preferred image VA.
@@ -226,7 +249,7 @@ impl ReferenceRelocation {
 #[derive(Debug, Default)]
 pub(crate) struct ReferenceSearch {
     pub pending: Option<ReferenceScan>,
-    pub ready: Option<(ReferenceScan, SearchProgress, DocumentRevision)>,
+    pub ready: Option<(ReferenceScan, SearchProgress)>,
     pub resume: Option<ReferenceScan>,
     pub origin: Option<NavigationPosition>,
     pub bytewise: bool,
@@ -242,22 +265,24 @@ impl ReferenceSearch {
 
 /// A linear scan over one document and interpretation. The resume position
 /// always points to the next candidate, including across read boundaries.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ReferenceScan {
     target: VirtualAddress,
     thumb_state_relocations: bool,
     profile: InstructionProfile,
     endian: Endian,
     interpretation: Interpretation,
-    generation: u64,
+    revision: DocumentRevision,
     reference_revision: u64,
     next: FileOffset,
     end: u64,
     bytewise: bool,
     pub(crate) raw_pointers: bool,
     x86_operands: X86ReferenceOperands,
+    arm_slot_is_backed: bool,
+    arm_code_targets: [Option<bool>; 3],
     dos_segment: Option<u16>,
-    thumb_span_end: Option<u64>,
+    thumb_context: Option<(ArmMappingWindow, VirtualAddress)>,
     thumb_it: Option<ThumbItState>,
     // A data hit can precede the next instruction start. Preserve that start
     // and its decoder state while the result is being inspected.
@@ -268,12 +293,12 @@ pub(crate) struct ReferenceScan {
 impl ReferenceScan {
     pub(crate) fn new(
         analysis: &Analysis,
+        document: &Document<impl ByteSource>,
         cursor: FileOffset,
-        len: u64,
-        generation: u64,
         bytewise: bool,
         target_is_code: bool,
     ) -> Result<Self, Error> {
+        let len = document.len();
         if len == 0 {
             return Err(Error::Unavailable("The document is empty"));
         }
@@ -294,7 +319,7 @@ impl ReferenceScan {
             .executable
             .as_ref()
             .is_some_and(|image| image.ne.is_some());
-        let dos_segment = analysis.active_dos_code_segment(generation);
+        let dos_segment = analysis.active_dos_code_segment(document.generation());
         if dos_segment.is_some() && mode != DecodeMode::X86_16 {
             return Err(Error::Unavailable(
                 "DOS MZ reference search requires x86-16 Decode",
@@ -365,10 +390,20 @@ impl ReferenceScan {
             ),
             (None, _) => (FileOffset::new(0), len),
         };
+        let pointer_span_is_backed = |width| {
+            analysis
+                .branch_pointer_span(target, width, mode, len)
+                .is_ok()
+        };
         let x86_operands = if analysis.interpretation.dos_com || dos_segment.is_some() || ne {
             X86ReferenceOperands::Branches
         } else if analysis.executable.is_some() {
-            X86ReferenceOperands::Mapped
+            X86ReferenceOperands::Mapped {
+                slot_bytes_available: [8, 4, 2]
+                    .into_iter()
+                    .find(|&width| pointer_span_is_backed(width))
+                    .unwrap_or(0),
+            }
         } else if analysis.interpretation.base.is_some()
             && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
         {
@@ -383,29 +418,35 @@ impl ReferenceScan {
         let thumb_state_relocations = target_is_code
             && target.get().is_multiple_of(2)
             && analysis.executable.as_ref().is_some_and(|image| {
-                image.format == BinaryFormat::Elf32
-                    && image.machine == Machine::Arm
+                (image.is_arm_coff_image()
+                    || image.machine == Machine::Arm
+                        && (image.format == BinaryFormat::Elf32
+                            || image.format == BinaryFormat::MachO32
+                                && image.mach_o_dyld.pointer_fixups))
                     && image
                         .regions
                         .iter()
                         .any(|region| region.executable && region.file.contains(cursor))
             })
-            && analysis.context_at(generation, cursor).mode == Some(DecodeMode::Thumb);
+            && analysis.context_at(document, cursor).mode == Some(DecodeMode::Thumb);
         Ok(Self {
             target,
             thumb_state_relocations,
             profile: analysis.instruction_profile(mode),
             endian: context.endian,
             interpretation: analysis.interpretation,
-            generation,
+            revision: document.revision()?,
             reference_revision: analysis.reference_revision,
             next,
             end,
             bytewise,
             raw_pointers: false,
             x86_operands,
+            arm_slot_is_backed: matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+                && pointer_span_is_backed(4),
+            arm_code_targets: [None; 3],
             dos_segment,
-            thumb_span_end: None,
+            thumb_context: None,
             thumb_it: None,
             next_code: next,
             hit: None,
@@ -482,14 +523,17 @@ impl ReferenceScan {
                 X86ReferenceOperands::IndirectSlots { .. }
             ),
             thumb_state_relocations: self.thumb_state_relocations,
-            mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped),
+            mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped { .. }),
         }
     }
 
-    pub(crate) fn is_current(&self, analysis: &Analysis, generation: u64) -> bool {
+    pub(crate) fn is_current(
+        &self,
+        analysis: &Analysis,
+        document: &Document<impl ByteSource>,
+    ) -> bool {
         let context = analysis.context();
-        generation != u64::MAX
-            && self.generation == generation
+        self.revision.matches(document)
             && self.reference_revision != u64::MAX
             && self.reference_revision == analysis.reference_revision
             && self.interpretation == analysis.interpretation
@@ -516,14 +560,15 @@ impl ReferenceScan {
         if budget == 0 {
             return Ok(SearchProgress::Pending { next: self.next });
         }
-        let (address, mapped) = analysis.address_at(self.next)?;
-        let mut span_end = analysis.executable.as_ref().map_or(self.end, |image| {
-            mapping_run_end(image, self.next.get(), self.end)
-        });
+        let mut probes = PointerProbeBudget::new();
         let mapping = analysis.arm_mapping_window(self.next);
-        if let Some(end) = mapping.end {
-            span_end = span_end.min(end.get());
-        }
+        let scope_end = mapping.end.map_or(self.end, |end| self.end.min(end.get()));
+        let start = self.next.get();
+        let image = analysis.executable.as_ref();
+        let (address, span_end) = match image {
+            Some(image) => mapping_run(image, start, scope_end),
+            None => (Some(analysis.address_at(self.next)?.0), scope_end),
+        };
         let profile = mapping
             .kind
             .and_then(ArmMappingKind::mode)
@@ -531,14 +576,20 @@ impl ReferenceScan {
         let thumb = profile.mode == DecodeMode::Thumb
             && profile.arm_revision != Some(ArmRevision::V6)
             && !self.bytewise;
-        if !mapped {
-            self.next = FileOffset::new(span_end);
-            self.thumb_span_end = None;
-        } else {
-            let start = self.next.get();
-            let available = span_end - start;
-            let limit = available.min(budget.min(MAX_STEP_BYTES) as u64) as usize;
-            let read_len = available.min((limit + LOOKAHEAD_BYTES) as u64) as usize;
+        if let Some(address) = address {
+            let limit = (span_end - start).min(budget.min(MAX_STEP_BYTES) as u64) as usize;
+            let requested_end = start
+                .saturating_add((limit + LOOKAHEAD_BYTES) as u64)
+                .min(scope_end);
+            let read_end = if let Some(image) = image
+                && requested_end > span_end
+                && image.ne.is_none()
+            {
+                adjacent_mapping_end(image, start, address, span_end, requested_end)
+            } else {
+                span_end.min(requested_end)
+            };
+            let read_len = (read_end - start) as usize;
             let mut buffer = [0; MAX_READ_BYTES];
             let count = document.read_at(self.next, &mut buffer[..read_len])?;
             let limit = limit.min(count);
@@ -586,10 +637,19 @@ impl ReferenceScan {
                         DosAddress { segment, offset },
                     ),
                     profile,
-                    self.target,
-                    image,
-                    self.bytewise,
-                );
+                    (self.target, image),
+                    (self.bytewise, &mut probes),
+                    |source, length, slot| {
+                        analysis.dos_branch_slot_reference(
+                            document,
+                            source,
+                            length,
+                            segment,
+                            slot,
+                            self.target,
+                        )
+                    },
+                )?;
                 (
                     code + advanced,
                     hit.map(|hit| InstructionReference {
@@ -611,10 +671,19 @@ impl ReferenceScan {
                         stop - code,
                         (FileOffset::new(start + code as u64), source),
                         profile,
-                        target,
-                        image,
-                        self.bytewise,
-                    );
+                        (target, image),
+                        (self.bytewise, &mut probes),
+                        |instruction, slot| {
+                            Analysis::ne_branch_slot_reference(
+                                image,
+                                document,
+                                instruction,
+                                source.segment,
+                                slot,
+                                target,
+                            )
+                        },
+                    )?;
                     (
                         code + advanced,
                         hit.map(|hit| InstructionReference {
@@ -629,12 +698,30 @@ impl ReferenceScan {
                 let (advanced, hit) = scan_references(
                     &bytes[code..],
                     stop - code,
-                    code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                    (
+                        code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                        self.target,
+                    ),
                     profile,
-                    self.target,
                     self.x86_operands,
-                    self.bytewise,
-                );
+                    (self.bytewise, &mut probes),
+                    |relative, length, operand, trailing_dword_address| {
+                        let source = BranchInstruction {
+                            range: FileRange {
+                                offset: FileOffset::new(start + (code + relative) as u64),
+                                len: length as u64,
+                            },
+                            trailing_dword_address,
+                        };
+                        analysis.indirect_reference_matches(
+                            document,
+                            operand,
+                            profile.mode,
+                            source,
+                            self.target,
+                        )
+                    },
+                )?;
                 (
                     code + advanced,
                     hit.map(|hit| InstructionReference {
@@ -643,23 +730,33 @@ impl ReferenceScan {
                     }),
                 )
             } else {
-                if thumb && self.thumb_span_end != Some(span_end) {
+                let address =
+                    code_address.ok_or(Error::Unavailable("reference address overflows"))?;
+                if thumb && self.thumb_context != Some((mapping, address)) {
                     self.thumb_it = analysis.thumb_it_at(
                         document,
                         FileOffset::new(start + code as u64),
-                        Executable::file_to_va,
+                        Executable::unique_file_to_va,
                         self.endian,
                         mapping,
                     )?;
                 }
-                self.thumb_span_end = thumb.then_some(span_end);
                 let (advanced, hit) = self.scan_arm(
                     &bytes[code..],
                     stop - code,
-                    code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                    address,
                     profile,
-                    thumb,
-                );
+                    (thumb, &mut probes),
+                    (analysis, document, FileOffset::new(start + code as u64)),
+                )?;
+                self.thumb_context = if thumb {
+                    address
+                        .get()
+                        .checked_add(advanced as u64)
+                        .map(|next| (mapping, VirtualAddress::new(next)))
+                } else {
+                    None
+                };
                 (
                     code + advanced,
                     hit.map(|hit| InstructionReference {
@@ -681,6 +778,9 @@ impl ReferenceScan {
             } else {
                 self.next_code
             };
+            // Resume decoding before publishing a later data hit if the
+            // pointer budget ran out before reaching that hit's start.
+            let slot = slot.filter(|_| hit.is_some() || !probes.exhausted() || advanced >= stop);
             if let Some(hit) = hit
                 && slot.is_none_or(|slot| {
                     slot.kind == ReferenceKind::RawPointer
@@ -708,6 +808,7 @@ impl ReferenceScan {
                     hit.kind,
                     self.target,
                     Some(profile.mode),
+                    hit.thumb_it,
                 ));
                 return Ok(SearchProgress::Found(offset));
             }
@@ -719,6 +820,9 @@ impl ReferenceScan {
                 self.next = FileOffset::new(slot.source.offset.get() + 1);
                 return Ok(SearchProgress::Found(slot.source.offset));
             }
+        } else {
+            self.next = FileOffset::new(span_end);
+            self.thumb_context = None;
         }
         if self.next.get() >= self.end {
             finish(analysis)
@@ -762,6 +866,7 @@ impl ReferenceScan {
                     ReferenceKind::RawPointer,
                     self.target,
                     None,
+                    None,
                 ));
             }
         }
@@ -774,13 +879,14 @@ impl ReferenceScan {
         limit: usize,
         address: VirtualAddress,
         profile: InstructionProfile,
-        thumb: bool,
-    ) -> (usize, Option<InstructionReference>) {
+        (thumb, probes): (bool, &mut PointerProbeBudget),
+        (analysis, document, file): (&Analysis, &mut Document<impl ByteSource>, FileOffset),
+    ) -> Result<(usize, Option<InstructionReference>), Error> {
         let alignment = profile.mode.alignment() as u64;
         let mut at = 0;
-        while at < limit {
+        while at < limit && !probes.exhausted() {
             let Some(ip) = address.get().checked_add(at as u64) else {
-                return (limit, None);
+                return Ok((limit, None));
             };
             let misalignment = ip % alignment;
             if !self.bytewise && misalignment != 0 {
@@ -788,6 +894,7 @@ impl ReferenceScan {
                 self.thumb_it = None;
                 continue;
             }
+            let thumb_it = self.thumb_it.filter(|_| thumb);
             let decoded = decode_reference_candidate(
                 &bytes[at..],
                 VirtualAddress::new(ip),
@@ -801,35 +908,94 @@ impl ReferenceScan {
                 at + decoded.length.max(1)
             };
             if decoded.status == DecodeStatus::Decoded {
-                let kind = if decoded
+                let branch_matches = if let Some(branch) = decoded
                     .direct_branch
-                    .is_some_and(|branch| branch.address == self.target)
+                    .filter(|branch| branch.address == self.target)
                 {
+                    self.checked_arm_code_target(analysis, document, branch)?
+                } else {
+                    false
+                };
+                let kind = if branch_matches {
                     Some(ReferenceKind::Branch)
-                } else if decoded
-                    .address_operand
-                    .is_some_and(|operand| operand.address() == self.target)
+                } else {
+                    decoded
+                        .address_operand
+                        .filter(|operand| operand.address() == self.target)
+                        .filter(|operand| {
+                            !matches!(operand, AddressOperand::Indirect { .. })
+                                || self.arm_slot_is_backed
+                        })
+                        .map(|_| ReferenceKind::PcRelative)
+                };
+                let kind = if kind.is_some() {
+                    kind
+                } else if let Some(operand @ AddressOperand::Indirect { .. }) =
+                    decoded.address_operand
                 {
-                    Some(ReferenceKind::PcRelative)
+                    probes.charge();
+                    let source = BranchInstruction {
+                        range: FileRange {
+                            offset: FileOffset::new(file.get() + at as u64),
+                            len: decoded.length as u64,
+                        },
+                        trailing_dword_address: false,
+                    };
+                    analysis
+                        .indirect_reference_matches(
+                            document,
+                            operand,
+                            profile.mode,
+                            source,
+                            self.target,
+                        )?
+                        .then_some(ReferenceKind::Branch)
                 } else {
                     None
                 };
                 if let Some(kind) = kind {
-                    return (
+                    return Ok((
                         next,
                         Some(InstructionReference {
                             start: at,
                             len: decoded.length,
                             kind,
+                            thumb_it: thumb_it.map(|state| (VirtualAddress::new(ip), state)),
                         }),
-                    );
+                    ));
                 }
             } else {
                 self.thumb_it = None;
             }
             at = next;
         }
-        (at.min(bytes.len()), None)
+        Ok((at.min(bytes.len()), None))
+    }
+
+    fn checked_arm_code_target(
+        &mut self,
+        analysis: &Analysis,
+        document: &mut Document<impl ByteSource>,
+        branch: BranchTarget,
+    ) -> Result<bool, Error> {
+        let index = match branch.mode {
+            DecodeMode::Arm => 0,
+            DecodeMode::Thumb => 1,
+            DecodeMode::Aarch64 => 2,
+            _ => return Ok(false),
+        };
+        if let Some(valid) = self.arm_code_targets[index] {
+            return Ok(valid);
+        }
+        // Every matching branch uses the same destination address. Cache the
+        // result per mode so a Thumb halfword is read at most once per scan.
+        let valid = match analysis.branch_offset(document, branch) {
+            Ok(_) => true,
+            Err(error @ Error::Io(_)) => return Err(error),
+            Err(_) => false,
+        };
+        self.arm_code_targets[index] = Some(valid);
+        Ok(valid)
     }
 }
 
@@ -873,7 +1039,11 @@ fn relocation_match(
             }),
             RelocatedValue::RuntimeDependent => continue,
         };
-        if value == target
+        let thumb_pointer_required = thumb_state_relocations
+            && length == 4
+            && image.is_arm_coff_image()
+            && image.machine == Machine::Thumb;
+        if (value == target && !thumb_pointer_required)
             || (thumb_state_relocations && length == 4 && value.get() == (target.get() | 1))
         {
             return Some(ReferenceHit::new(
@@ -884,15 +1054,46 @@ fn relocation_match(
                 },
                 target,
                 None,
+                None,
             ));
         }
     }
     None
 }
 
-// Mapping can change at any region boundary, including ambiguity in an overlap.
-// Cap a read before that point so an instruction never crosses unrelated spans.
-fn mapping_run_end(image: &Executable, offset: u64, mut end: u64) -> u64 {
+// Find the next boundary in either address space. A virtual overlap can
+// begin or end inside a physically contiguous file region.
+fn mapping_run(image: &Executable, offset: u64, end: u64) -> (Option<VirtualAddress>, u64) {
+    let mut end = physical_mapping_end(image, offset, end);
+    let start = FileOffset::new(offset);
+    let Ok(address) = image.file_to_va(start) else {
+        return (None, end);
+    };
+
+    let origin = address.get();
+    let remaining = (u64::MAX - origin).saturating_add(1);
+    end = end.min(offset.saturating_add(remaining));
+    for region in &image.regions {
+        if region.memory_size == 0 {
+            continue;
+        }
+        let base = region.address.get();
+        for boundary in [Some(base), base.checked_add(region.memory_size)]
+            .into_iter()
+            .flatten()
+        {
+            if boundary > origin {
+                end = end.min(offset.saturating_add(boundary - origin));
+            }
+        }
+    }
+    (
+        (image.va_to_file(address) == Ok(start)).then_some(address),
+        end,
+    )
+}
+
+fn physical_mapping_end(image: &Executable, offset: u64, mut end: u64) -> u64 {
     for region in &image.regions {
         let start = region.file.offset.get();
         let size = region.file.len.min(region.memory_size);
@@ -906,6 +1107,29 @@ fn mapping_run_end(image: &Executable, offset: u64, mut end: u64) -> u64 {
         {
             end = end.min(region_end);
         }
+    }
+    end
+}
+
+// Lookahead may finish an instruction across a program-header boundary.
+// Candidate starts still use the current span and its original work budget.
+fn adjacent_mapping_end(
+    image: &Executable,
+    start: u64,
+    address: VirtualAddress,
+    mut end: u64,
+    limit: u64,
+) -> u64 {
+    while end < limit {
+        let expected = address
+            .get()
+            .checked_add(end - start)
+            .map(VirtualAddress::new);
+        let (mapped, next) = mapping_run(image, end, limit);
+        if expected.is_none() || mapped != expected {
+            break;
+        }
+        end = next;
     }
     end
 }

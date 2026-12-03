@@ -1,0 +1,547 @@
+# Mode, class, little-endian bytes, expected text or reserved field.
+# LLVM MC 23.1.6, armv6-none-eabi, thumbv6t2-none-eabi, and armv7ve-none-eabi.
+# RFE register spelling uses the decoder aliases sb, fp, and ip for r9, r11, and r12.
+# Reserved fields follow Arm DDI 0406C.d, RFE, ERET, and SUBS PC, LR sections.
+arm	rfe	000A10F8	rfeda r0
+arm	rfe	000A11F8	rfeda r1
+arm	rfe	000A12F8	rfeda r2
+arm	rfe	000A13F8	rfeda r3
+arm	rfe	000A14F8	rfeda r4
+arm	rfe	000A15F8	rfeda r5
+arm	rfe	000A16F8	rfeda r6
+arm	rfe	000A17F8	rfeda r7
+arm	rfe	000A18F8	rfeda r8
+arm	rfe	000A19F8	rfeda sb
+arm	rfe	000A1AF8	rfeda r10
+arm	rfe	000A1BF8	rfeda fp
+arm	rfe	000A1CF8	rfeda ip
+arm	rfe	000A1DF8	rfeda sp
+arm	rfe	000A1EF8	rfeda lr
+arm	rfe	000A30F8	rfeda r0!
+arm	rfe	000A31F8	rfeda r1!
+arm	rfe	000A32F8	rfeda r2!
+arm	rfe	000A33F8	rfeda r3!
+arm	rfe	000A34F8	rfeda r4!
+arm	rfe	000A35F8	rfeda r5!
+arm	rfe	000A36F8	rfeda r6!
+arm	rfe	000A37F8	rfeda r7!
+arm	rfe	000A38F8	rfeda r8!
+arm	rfe	000A39F8	rfeda sb!
+arm	rfe	000A3AF8	rfeda r10!
+arm	rfe	000A3BF8	rfeda fp!
+arm	rfe	000A3CF8	rfeda ip!
+arm	rfe	000A3DF8	rfeda sp!
+arm	rfe	000A3EF8	rfeda lr!
+arm	rfe	000A10F9	rfedb r0
+arm	rfe	000A11F9	rfedb r1
+arm	rfe	000A12F9	rfedb r2
+arm	rfe	000A13F9	rfedb r3
+arm	rfe	000A14F9	rfedb r4
+arm	rfe	000A15F9	rfedb r5
+arm	rfe	000A16F9	rfedb r6
+arm	rfe	000A17F9	rfedb r7
+arm	rfe	000A18F9	rfedb r8
+arm	rfe	000A19F9	rfedb sb
+arm	rfe	000A1AF9	rfedb r10
+arm	rfe	000A1BF9	rfedb fp
+arm	rfe	000A1CF9	rfedb ip
+arm	rfe	000A1DF9	rfedb sp
+arm	rfe	000A1EF9	rfedb lr
+arm	rfe	000A30F9	rfedb r0!
+arm	rfe	000A31F9	rfedb r1!
+arm	rfe	000A32F9	rfedb r2!
+arm	rfe	000A33F9	rfedb r3!
+arm	rfe	000A34F9	rfedb r4!
+arm	rfe	000A35F9	rfedb r5!
+arm	rfe	000A36F9	rfedb r6!
+arm	rfe	000A37F9	rfedb r7!
+arm	rfe	000A38F9	rfedb r8!
+arm	rfe	000A39F9	rfedb sb!
+arm	rfe	000A3AF9	rfedb r10!
+arm	rfe	000A3BF9	rfedb fp!
+arm	rfe	000A3CF9	rfedb ip!
+arm	rfe	000A3DF9	rfedb sp!
+arm	rfe	000A3EF9	rfedb lr!
+arm	rfe	000A90F8	rfeia r0
+arm	rfe	000A91F8	rfeia r1
+arm	rfe	000A92F8	rfeia r2
+arm	rfe	000A93F8	rfeia r3
+arm	rfe	000A94F8	rfeia r4
+arm	rfe	000A95F8	rfeia r5
+arm	rfe	000A96F8	rfeia r6
+arm	rfe	000A97F8	rfeia r7
+arm	rfe	000A98F8	rfeia r8
+arm	rfe	000A99F8	rfeia sb
+arm	rfe	000A9AF8	rfeia r10
+arm	rfe	000A9BF8	rfeia fp
+arm	rfe	000A9CF8	rfeia ip
+arm	rfe	000A9DF8	rfeia sp
+arm	rfe	000A9EF8	rfeia lr
+arm	rfe	000AB0F8	rfeia r0!
+arm	rfe	000AB1F8	rfeia r1!
+arm	rfe	000AB2F8	rfeia r2!
+arm	rfe	000AB3F8	rfeia r3!
+arm	rfe	000AB4F8	rfeia r4!
+arm	rfe	000AB5F8	rfeia r5!
+arm	rfe	000AB6F8	rfeia r6!
+arm	rfe	000AB7F8	rfeia r7!
+arm	rfe	000AB8F8	rfeia r8!
+arm	rfe	000AB9F8	rfeia sb!
+arm	rfe	000ABAF8	rfeia r10!
+arm	rfe	000ABBF8	rfeia fp!
+arm	rfe	000ABCF8	rfeia ip!
+arm	rfe	000ABDF8	rfeia sp!
+arm	rfe	000ABEF8	rfeia lr!
+arm	rfe	000A90F9	rfeib r0
+arm	rfe	000A91F9	rfeib r1
+arm	rfe	000A92F9	rfeib r2
+arm	rfe	000A93F9	rfeib r3
+arm	rfe	000A94F9	rfeib r4
+arm	rfe	000A95F9	rfeib r5
+arm	rfe	000A96F9	rfeib r6
+arm	rfe	000A97F9	rfeib r7
+arm	rfe	000A98F9	rfeib r8
+arm	rfe	000A99F9	rfeib sb
+arm	rfe	000A9AF9	rfeib r10
+arm	rfe	000A9BF9	rfeib fp
+arm	rfe	000A9CF9	rfeib ip
+arm	rfe	000A9DF9	rfeib sp
+arm	rfe	000A9EF9	rfeib lr
+arm	rfe	000AB0F9	rfeib r0!
+arm	rfe	000AB1F9	rfeib r1!
+arm	rfe	000AB2F9	rfeib r2!
+arm	rfe	000AB3F9	rfeib r3!
+arm	rfe	000AB4F9	rfeib r4!
+arm	rfe	000AB5F9	rfeib r5!
+arm	rfe	000AB6F9	rfeib r6!
+arm	rfe	000AB7F9	rfeib r7!
+arm	rfe	000AB8F9	rfeib r8!
+arm	rfe	000AB9F9	rfeib sb!
+arm	rfe	000ABAF9	rfeib r10!
+arm	rfe	000ABBF9	rfeib fp!
+arm	rfe	000ABCF9	rfeib ip!
+arm	rfe	000ABDF9	rfeib sp!
+arm	rfe	000ABEF9	rfeib lr!
+thumb	rfe	10E800C0	rfedb.w r0
+thumb	rfe	11E800C0	rfedb.w r1
+thumb	rfe	12E800C0	rfedb.w r2
+thumb	rfe	13E800C0	rfedb.w r3
+thumb	rfe	14E800C0	rfedb.w r4
+thumb	rfe	15E800C0	rfedb.w r5
+thumb	rfe	16E800C0	rfedb.w r6
+thumb	rfe	17E800C0	rfedb.w r7
+thumb	rfe	18E800C0	rfedb.w r8
+thumb	rfe	19E800C0	rfedb.w sb
+thumb	rfe	1AE800C0	rfedb.w r10
+thumb	rfe	1BE800C0	rfedb.w fp
+thumb	rfe	1CE800C0	rfedb.w ip
+thumb	rfe	1DE800C0	rfedb.w sp
+thumb	rfe	1EE800C0	rfedb.w lr
+thumb	rfe	30E800C0	rfedb.w r0!
+thumb	rfe	31E800C0	rfedb.w r1!
+thumb	rfe	32E800C0	rfedb.w r2!
+thumb	rfe	33E800C0	rfedb.w r3!
+thumb	rfe	34E800C0	rfedb.w r4!
+thumb	rfe	35E800C0	rfedb.w r5!
+thumb	rfe	36E800C0	rfedb.w r6!
+thumb	rfe	37E800C0	rfedb.w r7!
+thumb	rfe	38E800C0	rfedb.w r8!
+thumb	rfe	39E800C0	rfedb.w sb!
+thumb	rfe	3AE800C0	rfedb.w r10!
+thumb	rfe	3BE800C0	rfedb.w fp!
+thumb	rfe	3CE800C0	rfedb.w ip!
+thumb	rfe	3DE800C0	rfedb.w sp!
+thumb	rfe	3EE800C0	rfedb.w lr!
+thumb	rfe	90E900C0	rfeia.w r0
+thumb	rfe	91E900C0	rfeia.w r1
+thumb	rfe	92E900C0	rfeia.w r2
+thumb	rfe	93E900C0	rfeia.w r3
+thumb	rfe	94E900C0	rfeia.w r4
+thumb	rfe	95E900C0	rfeia.w r5
+thumb	rfe	96E900C0	rfeia.w r6
+thumb	rfe	97E900C0	rfeia.w r7
+thumb	rfe	98E900C0	rfeia.w r8
+thumb	rfe	99E900C0	rfeia.w sb
+thumb	rfe	9AE900C0	rfeia.w r10
+thumb	rfe	9BE900C0	rfeia.w fp
+thumb	rfe	9CE900C0	rfeia.w ip
+thumb	rfe	9DE900C0	rfeia.w sp
+thumb	rfe	9EE900C0	rfeia.w lr
+thumb	rfe	B0E900C0	rfeia.w r0!
+thumb	rfe	B1E900C0	rfeia.w r1!
+thumb	rfe	B2E900C0	rfeia.w r2!
+thumb	rfe	B3E900C0	rfeia.w r3!
+thumb	rfe	B4E900C0	rfeia.w r4!
+thumb	rfe	B5E900C0	rfeia.w r5!
+thumb	rfe	B6E900C0	rfeia.w r6!
+thumb	rfe	B7E900C0	rfeia.w r7!
+thumb	rfe	B8E900C0	rfeia.w r8!
+thumb	rfe	B9E900C0	rfeia.w sb!
+thumb	rfe	BAE900C0	rfeia.w r10!
+thumb	rfe	BBE900C0	rfeia.w fp!
+thumb	rfe	BCE900C0	rfeia.w ip!
+thumb	rfe	BDE900C0	rfeia.w sp!
+thumb	rfe	BEE900C0	rfeia.w lr!
+arm	eret	6E0060E1	eret
+arm	eret	6E006001	ereteq
+arm	eret	6E006011	eretne
+thumb	subs	DEF3008F	subs.w pc, lr, 0x0
+thumb	subs	DEF3018F	subs.w pc, lr, 0x1
+thumb	subs	DEF3028F	subs.w pc, lr, 0x2
+thumb	subs	DEF3038F	subs.w pc, lr, 0x3
+thumb	subs	DEF3048F	subs.w pc, lr, 0x4
+thumb	subs	DEF3058F	subs.w pc, lr, 0x5
+thumb	subs	DEF3068F	subs.w pc, lr, 0x6
+thumb	subs	DEF3078F	subs.w pc, lr, 0x7
+thumb	subs	DEF3088F	subs.w pc, lr, 0x8
+thumb	subs	DEF3098F	subs.w pc, lr, 0x9
+thumb	subs	DEF30A8F	subs.w pc, lr, 0xa
+thumb	subs	DEF30B8F	subs.w pc, lr, 0xb
+thumb	subs	DEF30C8F	subs.w pc, lr, 0xc
+thumb	subs	DEF30D8F	subs.w pc, lr, 0xd
+thumb	subs	DEF30E8F	subs.w pc, lr, 0xe
+thumb	subs	DEF30F8F	subs.w pc, lr, 0xf
+thumb	subs	DEF3108F	subs.w pc, lr, 0x10
+thumb	subs	DEF3118F	subs.w pc, lr, 0x11
+thumb	subs	DEF3128F	subs.w pc, lr, 0x12
+thumb	subs	DEF3138F	subs.w pc, lr, 0x13
+thumb	subs	DEF3148F	subs.w pc, lr, 0x14
+thumb	subs	DEF3158F	subs.w pc, lr, 0x15
+thumb	subs	DEF3168F	subs.w pc, lr, 0x16
+thumb	subs	DEF3178F	subs.w pc, lr, 0x17
+thumb	subs	DEF3188F	subs.w pc, lr, 0x18
+thumb	subs	DEF3198F	subs.w pc, lr, 0x19
+thumb	subs	DEF31A8F	subs.w pc, lr, 0x1a
+thumb	subs	DEF31B8F	subs.w pc, lr, 0x1b
+thumb	subs	DEF31C8F	subs.w pc, lr, 0x1c
+thumb	subs	DEF31D8F	subs.w pc, lr, 0x1d
+thumb	subs	DEF31E8F	subs.w pc, lr, 0x1e
+thumb	subs	DEF31F8F	subs.w pc, lr, 0x1f
+thumb	subs	DEF3208F	subs.w pc, lr, 0x20
+thumb	subs	DEF3218F	subs.w pc, lr, 0x21
+thumb	subs	DEF3228F	subs.w pc, lr, 0x22
+thumb	subs	DEF3238F	subs.w pc, lr, 0x23
+thumb	subs	DEF3248F	subs.w pc, lr, 0x24
+thumb	subs	DEF3258F	subs.w pc, lr, 0x25
+thumb	subs	DEF3268F	subs.w pc, lr, 0x26
+thumb	subs	DEF3278F	subs.w pc, lr, 0x27
+thumb	subs	DEF3288F	subs.w pc, lr, 0x28
+thumb	subs	DEF3298F	subs.w pc, lr, 0x29
+thumb	subs	DEF32A8F	subs.w pc, lr, 0x2a
+thumb	subs	DEF32B8F	subs.w pc, lr, 0x2b
+thumb	subs	DEF32C8F	subs.w pc, lr, 0x2c
+thumb	subs	DEF32D8F	subs.w pc, lr, 0x2d
+thumb	subs	DEF32E8F	subs.w pc, lr, 0x2e
+thumb	subs	DEF32F8F	subs.w pc, lr, 0x2f
+thumb	subs	DEF3308F	subs.w pc, lr, 0x30
+thumb	subs	DEF3318F	subs.w pc, lr, 0x31
+thumb	subs	DEF3328F	subs.w pc, lr, 0x32
+thumb	subs	DEF3338F	subs.w pc, lr, 0x33
+thumb	subs	DEF3348F	subs.w pc, lr, 0x34
+thumb	subs	DEF3358F	subs.w pc, lr, 0x35
+thumb	subs	DEF3368F	subs.w pc, lr, 0x36
+thumb	subs	DEF3378F	subs.w pc, lr, 0x37
+thumb	subs	DEF3388F	subs.w pc, lr, 0x38
+thumb	subs	DEF3398F	subs.w pc, lr, 0x39
+thumb	subs	DEF33A8F	subs.w pc, lr, 0x3a
+thumb	subs	DEF33B8F	subs.w pc, lr, 0x3b
+thumb	subs	DEF33C8F	subs.w pc, lr, 0x3c
+thumb	subs	DEF33D8F	subs.w pc, lr, 0x3d
+thumb	subs	DEF33E8F	subs.w pc, lr, 0x3e
+thumb	subs	DEF33F8F	subs.w pc, lr, 0x3f
+thumb	subs	DEF3408F	subs.w pc, lr, 0x40
+thumb	subs	DEF3418F	subs.w pc, lr, 0x41
+thumb	subs	DEF3428F	subs.w pc, lr, 0x42
+thumb	subs	DEF3438F	subs.w pc, lr, 0x43
+thumb	subs	DEF3448F	subs.w pc, lr, 0x44
+thumb	subs	DEF3458F	subs.w pc, lr, 0x45
+thumb	subs	DEF3468F	subs.w pc, lr, 0x46
+thumb	subs	DEF3478F	subs.w pc, lr, 0x47
+thumb	subs	DEF3488F	subs.w pc, lr, 0x48
+thumb	subs	DEF3498F	subs.w pc, lr, 0x49
+thumb	subs	DEF34A8F	subs.w pc, lr, 0x4a
+thumb	subs	DEF34B8F	subs.w pc, lr, 0x4b
+thumb	subs	DEF34C8F	subs.w pc, lr, 0x4c
+thumb	subs	DEF34D8F	subs.w pc, lr, 0x4d
+thumb	subs	DEF34E8F	subs.w pc, lr, 0x4e
+thumb	subs	DEF34F8F	subs.w pc, lr, 0x4f
+thumb	subs	DEF3508F	subs.w pc, lr, 0x50
+thumb	subs	DEF3518F	subs.w pc, lr, 0x51
+thumb	subs	DEF3528F	subs.w pc, lr, 0x52
+thumb	subs	DEF3538F	subs.w pc, lr, 0x53
+thumb	subs	DEF3548F	subs.w pc, lr, 0x54
+thumb	subs	DEF3558F	subs.w pc, lr, 0x55
+thumb	subs	DEF3568F	subs.w pc, lr, 0x56
+thumb	subs	DEF3578F	subs.w pc, lr, 0x57
+thumb	subs	DEF3588F	subs.w pc, lr, 0x58
+thumb	subs	DEF3598F	subs.w pc, lr, 0x59
+thumb	subs	DEF35A8F	subs.w pc, lr, 0x5a
+thumb	subs	DEF35B8F	subs.w pc, lr, 0x5b
+thumb	subs	DEF35C8F	subs.w pc, lr, 0x5c
+thumb	subs	DEF35D8F	subs.w pc, lr, 0x5d
+thumb	subs	DEF35E8F	subs.w pc, lr, 0x5e
+thumb	subs	DEF35F8F	subs.w pc, lr, 0x5f
+thumb	subs	DEF3608F	subs.w pc, lr, 0x60
+thumb	subs	DEF3618F	subs.w pc, lr, 0x61
+thumb	subs	DEF3628F	subs.w pc, lr, 0x62
+thumb	subs	DEF3638F	subs.w pc, lr, 0x63
+thumb	subs	DEF3648F	subs.w pc, lr, 0x64
+thumb	subs	DEF3658F	subs.w pc, lr, 0x65
+thumb	subs	DEF3668F	subs.w pc, lr, 0x66
+thumb	subs	DEF3678F	subs.w pc, lr, 0x67
+thumb	subs	DEF3688F	subs.w pc, lr, 0x68
+thumb	subs	DEF3698F	subs.w pc, lr, 0x69
+thumb	subs	DEF36A8F	subs.w pc, lr, 0x6a
+thumb	subs	DEF36B8F	subs.w pc, lr, 0x6b
+thumb	subs	DEF36C8F	subs.w pc, lr, 0x6c
+thumb	subs	DEF36D8F	subs.w pc, lr, 0x6d
+thumb	subs	DEF36E8F	subs.w pc, lr, 0x6e
+thumb	subs	DEF36F8F	subs.w pc, lr, 0x6f
+thumb	subs	DEF3708F	subs.w pc, lr, 0x70
+thumb	subs	DEF3718F	subs.w pc, lr, 0x71
+thumb	subs	DEF3728F	subs.w pc, lr, 0x72
+thumb	subs	DEF3738F	subs.w pc, lr, 0x73
+thumb	subs	DEF3748F	subs.w pc, lr, 0x74
+thumb	subs	DEF3758F	subs.w pc, lr, 0x75
+thumb	subs	DEF3768F	subs.w pc, lr, 0x76
+thumb	subs	DEF3778F	subs.w pc, lr, 0x77
+thumb	subs	DEF3788F	subs.w pc, lr, 0x78
+thumb	subs	DEF3798F	subs.w pc, lr, 0x79
+thumb	subs	DEF37A8F	subs.w pc, lr, 0x7a
+thumb	subs	DEF37B8F	subs.w pc, lr, 0x7b
+thumb	subs	DEF37C8F	subs.w pc, lr, 0x7c
+thumb	subs	DEF37D8F	subs.w pc, lr, 0x7d
+thumb	subs	DEF37E8F	subs.w pc, lr, 0x7e
+thumb	subs	DEF37F8F	subs.w pc, lr, 0x7f
+thumb	subs	DEF3808F	subs.w pc, lr, 0x80
+thumb	subs	DEF3818F	subs.w pc, lr, 0x81
+thumb	subs	DEF3828F	subs.w pc, lr, 0x82
+thumb	subs	DEF3838F	subs.w pc, lr, 0x83
+thumb	subs	DEF3848F	subs.w pc, lr, 0x84
+thumb	subs	DEF3858F	subs.w pc, lr, 0x85
+thumb	subs	DEF3868F	subs.w pc, lr, 0x86
+thumb	subs	DEF3878F	subs.w pc, lr, 0x87
+thumb	subs	DEF3888F	subs.w pc, lr, 0x88
+thumb	subs	DEF3898F	subs.w pc, lr, 0x89
+thumb	subs	DEF38A8F	subs.w pc, lr, 0x8a
+thumb	subs	DEF38B8F	subs.w pc, lr, 0x8b
+thumb	subs	DEF38C8F	subs.w pc, lr, 0x8c
+thumb	subs	DEF38D8F	subs.w pc, lr, 0x8d
+thumb	subs	DEF38E8F	subs.w pc, lr, 0x8e
+thumb	subs	DEF38F8F	subs.w pc, lr, 0x8f
+thumb	subs	DEF3908F	subs.w pc, lr, 0x90
+thumb	subs	DEF3918F	subs.w pc, lr, 0x91
+thumb	subs	DEF3928F	subs.w pc, lr, 0x92
+thumb	subs	DEF3938F	subs.w pc, lr, 0x93
+thumb	subs	DEF3948F	subs.w pc, lr, 0x94
+thumb	subs	DEF3958F	subs.w pc, lr, 0x95
+thumb	subs	DEF3968F	subs.w pc, lr, 0x96
+thumb	subs	DEF3978F	subs.w pc, lr, 0x97
+thumb	subs	DEF3988F	subs.w pc, lr, 0x98
+thumb	subs	DEF3998F	subs.w pc, lr, 0x99
+thumb	subs	DEF39A8F	subs.w pc, lr, 0x9a
+thumb	subs	DEF39B8F	subs.w pc, lr, 0x9b
+thumb	subs	DEF39C8F	subs.w pc, lr, 0x9c
+thumb	subs	DEF39D8F	subs.w pc, lr, 0x9d
+thumb	subs	DEF39E8F	subs.w pc, lr, 0x9e
+thumb	subs	DEF39F8F	subs.w pc, lr, 0x9f
+thumb	subs	DEF3A08F	subs.w pc, lr, 0xa0
+thumb	subs	DEF3A18F	subs.w pc, lr, 0xa1
+thumb	subs	DEF3A28F	subs.w pc, lr, 0xa2
+thumb	subs	DEF3A38F	subs.w pc, lr, 0xa3
+thumb	subs	DEF3A48F	subs.w pc, lr, 0xa4
+thumb	subs	DEF3A58F	subs.w pc, lr, 0xa5
+thumb	subs	DEF3A68F	subs.w pc, lr, 0xa6
+thumb	subs	DEF3A78F	subs.w pc, lr, 0xa7
+thumb	subs	DEF3A88F	subs.w pc, lr, 0xa8
+thumb	subs	DEF3A98F	subs.w pc, lr, 0xa9
+thumb	subs	DEF3AA8F	subs.w pc, lr, 0xaa
+thumb	subs	DEF3AB8F	subs.w pc, lr, 0xab
+thumb	subs	DEF3AC8F	subs.w pc, lr, 0xac
+thumb	subs	DEF3AD8F	subs.w pc, lr, 0xad
+thumb	subs	DEF3AE8F	subs.w pc, lr, 0xae
+thumb	subs	DEF3AF8F	subs.w pc, lr, 0xaf
+thumb	subs	DEF3B08F	subs.w pc, lr, 0xb0
+thumb	subs	DEF3B18F	subs.w pc, lr, 0xb1
+thumb	subs	DEF3B28F	subs.w pc, lr, 0xb2
+thumb	subs	DEF3B38F	subs.w pc, lr, 0xb3
+thumb	subs	DEF3B48F	subs.w pc, lr, 0xb4
+thumb	subs	DEF3B58F	subs.w pc, lr, 0xb5
+thumb	subs	DEF3B68F	subs.w pc, lr, 0xb6
+thumb	subs	DEF3B78F	subs.w pc, lr, 0xb7
+thumb	subs	DEF3B88F	subs.w pc, lr, 0xb8
+thumb	subs	DEF3B98F	subs.w pc, lr, 0xb9
+thumb	subs	DEF3BA8F	subs.w pc, lr, 0xba
+thumb	subs	DEF3BB8F	subs.w pc, lr, 0xbb
+thumb	subs	DEF3BC8F	subs.w pc, lr, 0xbc
+thumb	subs	DEF3BD8F	subs.w pc, lr, 0xbd
+thumb	subs	DEF3BE8F	subs.w pc, lr, 0xbe
+thumb	subs	DEF3BF8F	subs.w pc, lr, 0xbf
+thumb	subs	DEF3C08F	subs.w pc, lr, 0xc0
+thumb	subs	DEF3C18F	subs.w pc, lr, 0xc1
+thumb	subs	DEF3C28F	subs.w pc, lr, 0xc2
+thumb	subs	DEF3C38F	subs.w pc, lr, 0xc3
+thumb	subs	DEF3C48F	subs.w pc, lr, 0xc4
+thumb	subs	DEF3C58F	subs.w pc, lr, 0xc5
+thumb	subs	DEF3C68F	subs.w pc, lr, 0xc6
+thumb	subs	DEF3C78F	subs.w pc, lr, 0xc7
+thumb	subs	DEF3C88F	subs.w pc, lr, 0xc8
+thumb	subs	DEF3C98F	subs.w pc, lr, 0xc9
+thumb	subs	DEF3CA8F	subs.w pc, lr, 0xca
+thumb	subs	DEF3CB8F	subs.w pc, lr, 0xcb
+thumb	subs	DEF3CC8F	subs.w pc, lr, 0xcc
+thumb	subs	DEF3CD8F	subs.w pc, lr, 0xcd
+thumb	subs	DEF3CE8F	subs.w pc, lr, 0xce
+thumb	subs	DEF3CF8F	subs.w pc, lr, 0xcf
+thumb	subs	DEF3D08F	subs.w pc, lr, 0xd0
+thumb	subs	DEF3D18F	subs.w pc, lr, 0xd1
+thumb	subs	DEF3D28F	subs.w pc, lr, 0xd2
+thumb	subs	DEF3D38F	subs.w pc, lr, 0xd3
+thumb	subs	DEF3D48F	subs.w pc, lr, 0xd4
+thumb	subs	DEF3D58F	subs.w pc, lr, 0xd5
+thumb	subs	DEF3D68F	subs.w pc, lr, 0xd6
+thumb	subs	DEF3D78F	subs.w pc, lr, 0xd7
+thumb	subs	DEF3D88F	subs.w pc, lr, 0xd8
+thumb	subs	DEF3D98F	subs.w pc, lr, 0xd9
+thumb	subs	DEF3DA8F	subs.w pc, lr, 0xda
+thumb	subs	DEF3DB8F	subs.w pc, lr, 0xdb
+thumb	subs	DEF3DC8F	subs.w pc, lr, 0xdc
+thumb	subs	DEF3DD8F	subs.w pc, lr, 0xdd
+thumb	subs	DEF3DE8F	subs.w pc, lr, 0xde
+thumb	subs	DEF3DF8F	subs.w pc, lr, 0xdf
+thumb	subs	DEF3E08F	subs.w pc, lr, 0xe0
+thumb	subs	DEF3E18F	subs.w pc, lr, 0xe1
+thumb	subs	DEF3E28F	subs.w pc, lr, 0xe2
+thumb	subs	DEF3E38F	subs.w pc, lr, 0xe3
+thumb	subs	DEF3E48F	subs.w pc, lr, 0xe4
+thumb	subs	DEF3E58F	subs.w pc, lr, 0xe5
+thumb	subs	DEF3E68F	subs.w pc, lr, 0xe6
+thumb	subs	DEF3E78F	subs.w pc, lr, 0xe7
+thumb	subs	DEF3E88F	subs.w pc, lr, 0xe8
+thumb	subs	DEF3E98F	subs.w pc, lr, 0xe9
+thumb	subs	DEF3EA8F	subs.w pc, lr, 0xea
+thumb	subs	DEF3EB8F	subs.w pc, lr, 0xeb
+thumb	subs	DEF3EC8F	subs.w pc, lr, 0xec
+thumb	subs	DEF3ED8F	subs.w pc, lr, 0xed
+thumb	subs	DEF3EE8F	subs.w pc, lr, 0xee
+thumb	subs	DEF3EF8F	subs.w pc, lr, 0xef
+thumb	subs	DEF3F08F	subs.w pc, lr, 0xf0
+thumb	subs	DEF3F18F	subs.w pc, lr, 0xf1
+thumb	subs	DEF3F28F	subs.w pc, lr, 0xf2
+thumb	subs	DEF3F38F	subs.w pc, lr, 0xf3
+thumb	subs	DEF3F48F	subs.w pc, lr, 0xf4
+thumb	subs	DEF3F58F	subs.w pc, lr, 0xf5
+thumb	subs	DEF3F68F	subs.w pc, lr, 0xf6
+thumb	subs	DEF3F78F	subs.w pc, lr, 0xf7
+thumb	subs	DEF3F88F	subs.w pc, lr, 0xf8
+thumb	subs	DEF3F98F	subs.w pc, lr, 0xf9
+thumb	subs	DEF3FA8F	subs.w pc, lr, 0xfa
+thumb	subs	DEF3FB8F	subs.w pc, lr, 0xfb
+thumb	subs	DEF3FC8F	subs.w pc, lr, 0xfc
+thumb	subs	DEF3FD8F	subs.w pc, lr, 0xfd
+thumb	subs	DEF3FE8F	subs.w pc, lr, 0xfe
+thumb	subs	DEF3FF8F	subs.w pc, lr, 0xff
+arm	invalid-rfe	000A1FF8	RFE with PC base
+arm	invalid-rfe	010A10F8	RFE with fixed bit 0 flipped
+arm	invalid-rfe	080A10F8	RFE with fixed bit 3 flipped
+arm	invalid-rfe	000810F8	RFE with fixed bit 9 flipped
+arm	invalid-rfe	008A10F8	RFE with fixed bit 15 flipped
+arm	invalid-rfe	000A3FF8	RFE with PC base
+arm	invalid-rfe	010A30F8	RFE with fixed bit 0 flipped
+arm	invalid-rfe	080A30F8	RFE with fixed bit 3 flipped
+arm	invalid-rfe	000830F8	RFE with fixed bit 9 flipped
+arm	invalid-rfe	008A30F8	RFE with fixed bit 15 flipped
+arm	invalid-rfe	000A9FF8	RFE with PC base
+arm	invalid-rfe	010A90F8	RFE with fixed bit 0 flipped
+arm	invalid-rfe	080A90F8	RFE with fixed bit 3 flipped
+arm	invalid-rfe	000890F8	RFE with fixed bit 9 flipped
+arm	invalid-rfe	008A90F8	RFE with fixed bit 15 flipped
+arm	invalid-rfe	000ABFF8	RFE with PC base
+arm	invalid-rfe	010AB0F8	RFE with fixed bit 0 flipped
+arm	invalid-rfe	080AB0F8	RFE with fixed bit 3 flipped
+arm	invalid-rfe	0008B0F8	RFE with fixed bit 9 flipped
+arm	invalid-rfe	008AB0F8	RFE with fixed bit 15 flipped
+arm	invalid-rfe	000A1FF9	RFE with PC base
+arm	invalid-rfe	010A10F9	RFE with fixed bit 0 flipped
+arm	invalid-rfe	080A10F9	RFE with fixed bit 3 flipped
+arm	invalid-rfe	000810F9	RFE with fixed bit 9 flipped
+arm	invalid-rfe	008A10F9	RFE with fixed bit 15 flipped
+arm	invalid-rfe	000A3FF9	RFE with PC base
+arm	invalid-rfe	010A30F9	RFE with fixed bit 0 flipped
+arm	invalid-rfe	080A30F9	RFE with fixed bit 3 flipped
+arm	invalid-rfe	000830F9	RFE with fixed bit 9 flipped
+arm	invalid-rfe	008A30F9	RFE with fixed bit 15 flipped
+arm	invalid-rfe	000A9FF9	RFE with PC base
+arm	invalid-rfe	010A90F9	RFE with fixed bit 0 flipped
+arm	invalid-rfe	080A90F9	RFE with fixed bit 3 flipped
+arm	invalid-rfe	000890F9	RFE with fixed bit 9 flipped
+arm	invalid-rfe	008A90F9	RFE with fixed bit 15 flipped
+arm	invalid-rfe	000ABFF9	RFE with PC base
+arm	invalid-rfe	010AB0F9	RFE with fixed bit 0 flipped
+arm	invalid-rfe	080AB0F9	RFE with fixed bit 3 flipped
+arm	invalid-rfe	0008B0F9	RFE with fixed bit 9 flipped
+arm	invalid-rfe	008AB0F9	RFE with fixed bit 15 flipped
+thumb	invalid-rfe	1FE800C0	RFE with PC base
+thumb	invalid-rfe	10E801C0	RFE with fixed bit 0 flipped
+thumb	invalid-rfe	10E802C0	RFE with fixed bit 1 flipped
+thumb	invalid-rfe	10E880C0	RFE with fixed bit 7 flipped
+thumb	invalid-rfe	10E800C4	RFE with fixed bit 10 flipped
+thumb	invalid-rfe	10E80080	RFE with fixed bit 14 flipped
+thumb	invalid-rfe	10E80040	RFE with fixed bit 15 flipped
+thumb	invalid-rfe	3FE800C0	RFE with PC base
+thumb	invalid-rfe	30E801C0	RFE with fixed bit 0 flipped
+thumb	invalid-rfe	30E802C0	RFE with fixed bit 1 flipped
+thumb	invalid-rfe	30E880C0	RFE with fixed bit 7 flipped
+thumb	invalid-rfe	30E800C4	RFE with fixed bit 10 flipped
+thumb	invalid-rfe	30E80080	RFE with fixed bit 14 flipped
+thumb	invalid-rfe	30E80040	RFE with fixed bit 15 flipped
+thumb	invalid-rfe	9FE900C0	RFE with PC base
+thumb	invalid-rfe	90E901C0	RFE with fixed bit 0 flipped
+thumb	invalid-rfe	90E902C0	RFE with fixed bit 1 flipped
+thumb	invalid-rfe	90E980C0	RFE with fixed bit 7 flipped
+thumb	invalid-rfe	90E900C4	RFE with fixed bit 10 flipped
+thumb	invalid-rfe	90E90080	RFE with fixed bit 14 flipped
+thumb	invalid-rfe	90E90040	RFE with fixed bit 15 flipped
+thumb	invalid-rfe	BFE900C0	RFE with PC base
+thumb	invalid-rfe	B0E901C0	RFE with fixed bit 0 flipped
+thumb	invalid-rfe	B0E902C0	RFE with fixed bit 1 flipped
+thumb	invalid-rfe	B0E980C0	RFE with fixed bit 7 flipped
+thumb	invalid-rfe	B0E900C4	RFE with fixed bit 10 flipped
+thumb	invalid-rfe	B0E90080	RFE with fixed bit 14 flipped
+thumb	invalid-rfe	B0E90040	RFE with fixed bit 15 flipped
+thumb	invalid-subs	DFF3008F	SUBS source field bit 0 flipped
+thumb	invalid-subs	DCF3008F	SUBS source field bit 1 flipped
+thumb	invalid-subs	DAF3008F	SUBS source field bit 2 flipped
+thumb	invalid-subs	D6F3008F	SUBS source field bit 3 flipped
+thumb	invalid-subs	DEF3008E	SUBS with fixed bit 8 flipped
+thumb	invalid-subs	DEF3008D	SUBS with fixed bit 9 flipped
+thumb	invalid-subs	DEF3008B	SUBS with fixed bit 10 flipped
+thumb	invalid-subs	DEF30087	SUBS with fixed bit 11 flipped
+thumb	invalid-subs	DEF300AF	SUBS with fixed bit 13 flipped
+thumb	invalid-subs	DFF3018F	SUBS source field bit 0 flipped
+thumb	invalid-subs	DCF3018F	SUBS source field bit 1 flipped
+thumb	invalid-subs	DAF3018F	SUBS source field bit 2 flipped
+thumb	invalid-subs	D6F3018F	SUBS source field bit 3 flipped
+thumb	invalid-subs	DEF3018E	SUBS with fixed bit 8 flipped
+thumb	invalid-subs	DEF3018D	SUBS with fixed bit 9 flipped
+thumb	invalid-subs	DEF3018B	SUBS with fixed bit 10 flipped
+thumb	invalid-subs	DEF30187	SUBS with fixed bit 11 flipped
+thumb	invalid-subs	DEF301AF	SUBS with fixed bit 13 flipped
+thumb	invalid-subs	DFF3808F	SUBS source field bit 0 flipped
+thumb	invalid-subs	DCF3808F	SUBS source field bit 1 flipped
+thumb	invalid-subs	DAF3808F	SUBS source field bit 2 flipped
+thumb	invalid-subs	D6F3808F	SUBS source field bit 3 flipped
+thumb	invalid-subs	DEF3808E	SUBS with fixed bit 8 flipped
+thumb	invalid-subs	DEF3808D	SUBS with fixed bit 9 flipped
+thumb	invalid-subs	DEF3808B	SUBS with fixed bit 10 flipped
+thumb	invalid-subs	DEF38087	SUBS with fixed bit 11 flipped
+thumb	invalid-subs	DEF380AF	SUBS with fixed bit 13 flipped
+thumb	invalid-subs	DFF3FF8F	SUBS source field bit 0 flipped
+thumb	invalid-subs	DCF3FF8F	SUBS source field bit 1 flipped
+thumb	invalid-subs	DAF3FF8F	SUBS source field bit 2 flipped
+thumb	invalid-subs	D6F3FF8F	SUBS source field bit 3 flipped
+thumb	invalid-subs	DEF3FF8E	SUBS with fixed bit 8 flipped
+thumb	invalid-subs	DEF3FF8D	SUBS with fixed bit 9 flipped
+thumb	invalid-subs	DEF3FF8B	SUBS with fixed bit 10 flipped
+thumb	invalid-subs	DEF3FF87	SUBS with fixed bit 11 flipped
+thumb	invalid-subs	DEF3FFAF	SUBS with fixed bit 13 flipped

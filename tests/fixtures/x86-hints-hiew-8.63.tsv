@@ -1,0 +1,327 @@
+# Licensed HIEW 8.63 on Windows x64, 100x120 console cells.
+# Bitness, family, offset, selector description, input, visible bytes, instruction cells.
+# Explicit selector probes. Each file has at most eight sequences in 24-byte NOP-padded slots.
+16	amd-prefetch	0000	0F 0D/0/reg	0F0DC3EB029090	0F0DC3	prefetch     bx
+32	amd-prefetch	0000	0F 0D/0/reg	0F0DC3EB029090	0F0DC3	prefetch     ebx
+64	amd-prefetch	0000	0F 0D/0/reg	0F0DC3EB029090	0F0DC3	prefetch     ebx
+16	amd-prefetch	0018	0F 0D/0/memory	0F0D43EB029090	0F0D43EB	prefetch     [bp][di][-015]
+32	amd-prefetch	0018	0F 0D/0/memory	0F0D43EB029090	0F0D43EB	prefetch     [ebx][-015]
+64	amd-prefetch	0018	0F 0D/0/memory	0F0D43EB029090	0F0D43EB	prefetch     [rbx][-015]
+16	amd-prefetch	0030	0F 0D/1/reg	0F0DCBEB029090	0F0DCB	prefetch     bx
+32	amd-prefetch	0030	0F 0D/1/reg	0F0DCBEB029090	0F0DCB	prefetch     ebx
+64	amd-prefetch	0030	0F 0D/1/reg	0F0DCBEB029090	0F0DCB	prefetch     ebx
+16	amd-prefetch	0048	0F 0D/1/memory	0F0D4BEB029090	0F0D4BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	0048	0F 0D/1/memory	0F0D4BEB029090	0F0D4BEB	prefetch     [ebx][-015]
+64	amd-prefetch	0048	0F 0D/1/memory	0F0D4BEB029090	0F0D4BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0060	0F 0D/2/reg	0F0DD3EB029090	0F0DD3	prefetch     bx
+32	amd-prefetch	0060	0F 0D/2/reg	0F0DD3EB029090	0F0DD3	prefetch     ebx
+64	amd-prefetch	0060	0F 0D/2/reg	0F0DD3EB029090	0F0DD3	prefetch     ebx
+16	amd-prefetch	0078	0F 0D/2/memory	0F0D53EB029090	0F0D53EB	prefetch     [bp][di][-015]
+32	amd-prefetch	0078	0F 0D/2/memory	0F0D53EB029090	0F0D53EB	prefetch     [ebx][-015]
+64	amd-prefetch	0078	0F 0D/2/memory	0F0D53EB029090	0F0D53EB	prefetch     [rbx][-015]
+16	amd-prefetch	0090	0F 0D/3/reg	0F0DDBEB029090	0F0DDB	prefetch     bx
+32	amd-prefetch	0090	0F 0D/3/reg	0F0DDBEB029090	0F0DDB	prefetch     ebx
+64	amd-prefetch	0090	0F 0D/3/reg	0F0DDBEB029090	0F0DDB	prefetch     ebx
+16	amd-prefetch	00A8	0F 0D/3/memory	0F0D5BEB029090	0F0D5BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	00A8	0F 0D/3/memory	0F0D5BEB029090	0F0D5BEB	prefetch     [ebx][-015]
+64	amd-prefetch	00A8	0F 0D/3/memory	0F0D5BEB029090	0F0D5BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0000	0F 0D/4/reg	0F0DE3EB029090	0F0DE3	prefetch     bx
+32	amd-prefetch	0000	0F 0D/4/reg	0F0DE3EB029090	0F0DE3	prefetch     ebx
+64	amd-prefetch	0000	0F 0D/4/reg	0F0DE3EB029090	0F0DE3	prefetch     ebx
+16	amd-prefetch	0018	0F 0D/4/memory	0F0D63EB029090	0F0D63EB	prefetch     [bp][di][-015]
+32	amd-prefetch	0018	0F 0D/4/memory	0F0D63EB029090	0F0D63EB	prefetch     [ebx][-015]
+64	amd-prefetch	0018	0F 0D/4/memory	0F0D63EB029090	0F0D63EB	prefetch     [rbx][-015]
+16	amd-prefetch	0030	0F 0D/5/reg	0F0DEBEB029090	0F0DEB	prefetch     bx
+32	amd-prefetch	0030	0F 0D/5/reg	0F0DEBEB029090	0F0DEB	prefetch     ebx
+64	amd-prefetch	0030	0F 0D/5/reg	0F0DEBEB029090	0F0DEB	prefetch     ebx
+16	amd-prefetch	0048	0F 0D/5/memory	0F0D6BEB029090	0F0D6BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	0048	0F 0D/5/memory	0F0D6BEB029090	0F0D6BEB	prefetch     [ebx][-015]
+64	amd-prefetch	0048	0F 0D/5/memory	0F0D6BEB029090	0F0D6BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0060	0F 0D/6/reg	0F0DF3EB029090	0F0DF3	prefetch     bx
+32	amd-prefetch	0060	0F 0D/6/reg	0F0DF3EB029090	0F0DF3	prefetch     ebx
+64	amd-prefetch	0060	0F 0D/6/reg	0F0DF3EB029090	0F0DF3	prefetch     ebx
+16	amd-prefetch	0078	0F 0D/6/memory	0F0D73EB029090	0F0D73EB	prefetch     [bp][di][-015]
+32	amd-prefetch	0078	0F 0D/6/memory	0F0D73EB029090	0F0D73EB	prefetch     [ebx][-015]
+64	amd-prefetch	0078	0F 0D/6/memory	0F0D73EB029090	0F0D73EB	prefetch     [rbx][-015]
+16	amd-prefetch	0090	0F 0D/7/reg	0F0DFBEB029090	0F0DFB	prefetch     bx
+32	amd-prefetch	0090	0F 0D/7/reg	0F0DFBEB029090	0F0DFB	prefetch     ebx
+64	amd-prefetch	0090	0F 0D/7/reg	0F0DFBEB029090	0F0DFB	prefetch     ebx
+16	amd-prefetch	00A8	0F 0D/7/memory	0F0D7BEB029090	0F0D7BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	00A8	0F 0D/7/memory	0F0D7BEB029090	0F0D7BEB	prefetch     [ebx][-015]
+64	amd-prefetch	00A8	0F 0D/7/memory	0F0D7BEB029090	0F0D7BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0000	66 0F 0D/0/memory	660F0D43EB029090	660F0D43EB	prefetch     [bp][di][-015]
+32	amd-prefetch	0000	66 0F 0D/0/memory	660F0D43EB029090	660F0D43EB	prefetch     [ebx][-015]
+64	amd-prefetch	0000	66 0F 0D/0/memory	660F0D43EB029090	660F0D43EB	prefetch     [rbx][-015]
+16	amd-prefetch	0018	66 0F 0D/1/memory	660F0D4BEB029090	660F0D4BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	0018	66 0F 0D/1/memory	660F0D4BEB029090	660F0D4BEB	prefetch     [ebx][-015]
+64	amd-prefetch	0018	66 0F 0D/1/memory	660F0D4BEB029090	660F0D4BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0030	66 0F 0D/7/memory	660F0D7BEB029090	660F0D7BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	0030	66 0F 0D/7/memory	660F0D7BEB029090	660F0D7BEB	prefetch     [ebx][-015]
+64	amd-prefetch	0030	66 0F 0D/7/memory	660F0D7BEB029090	660F0D7BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0048	F0 0F 0D/0/memory	F00F0D43EB029090	F00F0D	#UD(lock)
+32	amd-prefetch	0048	F0 0F 0D/0/memory	F00F0D43EB029090	F00F0D	#UD(lock)
+64	amd-prefetch	0048	F0 0F 0D/0/memory	F00F0D43EB029090	F00F0D	#UD(lock)
+16	amd-prefetch	0060	F0 0F 0D/1/memory	F00F0D4BEB029090	F00F0D	#UD(lock)
+32	amd-prefetch	0060	F0 0F 0D/1/memory	F00F0D4BEB029090	F00F0D	#UD(lock)
+64	amd-prefetch	0060	F0 0F 0D/1/memory	F00F0D4BEB029090	F00F0D	#UD(lock)
+16	amd-prefetch	0078	F0 0F 0D/7/memory	F00F0D7BEB029090	F00F0D	#UD(lock)
+32	amd-prefetch	0078	F0 0F 0D/7/memory	F00F0D7BEB029090	F00F0D	#UD(lock)
+64	amd-prefetch	0078	F0 0F 0D/7/memory	F00F0D7BEB029090	F00F0D	#UD(lock)
+16	amd-prefetch	0090	F2 0F 0D/0/memory	F20F0D43EB029090	F20F0D43EB	prefetch     [bp][di][-015]
+32	amd-prefetch	0090	F2 0F 0D/0/memory	F20F0D43EB029090	F20F0D43EB	prefetch     [ebx][-015]
+64	amd-prefetch	0090	F2 0F 0D/0/memory	F20F0D43EB029090	F20F0D43EB	prefetch     [rbx][-015]
+16	amd-prefetch	00A8	F2 0F 0D/1/memory	F20F0D4BEB029090	F20F0D4BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	00A8	F2 0F 0D/1/memory	F20F0D4BEB029090	F20F0D4BEB	prefetch     [ebx][-015]
+64	amd-prefetch	00A8	F2 0F 0D/1/memory	F20F0D4BEB029090	F20F0D4BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0000	F2 0F 0D/7/memory	F20F0D7BEB029090	F20F0D7BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	0000	F2 0F 0D/7/memory	F20F0D7BEB029090	F20F0D7BEB	prefetch     [ebx][-015]
+64	amd-prefetch	0000	F2 0F 0D/7/memory	F20F0D7BEB029090	F20F0D7BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0018	F3 0F 0D/0/memory	F30F0D43EB029090	F30F0D43EB	prefetch     [bp][di][-015]
+32	amd-prefetch	0018	F3 0F 0D/0/memory	F30F0D43EB029090	F30F0D43EB	prefetch     [ebx][-015]
+64	amd-prefetch	0018	F3 0F 0D/0/memory	F30F0D43EB029090	F30F0D43EB	prefetch     [rbx][-015]
+16	amd-prefetch	0030	F3 0F 0D/1/memory	F30F0D4BEB029090	F30F0D4BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	0030	F3 0F 0D/1/memory	F30F0D4BEB029090	F30F0D4BEB	prefetch     [ebx][-015]
+64	amd-prefetch	0030	F3 0F 0D/1/memory	F30F0D4BEB029090	F30F0D4BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0048	F3 0F 0D/7/memory	F30F0D7BEB029090	F30F0D7BEB	prefetch     [bp][di][-015]
+32	amd-prefetch	0048	F3 0F 0D/7/memory	F30F0D7BEB029090	F30F0D7BEB	prefetch     [ebx][-015]
+64	amd-prefetch	0048	F3 0F 0D/7/memory	F30F0D7BEB029090	F30F0D7BEB	prefetch     [rbx][-015]
+16	amd-prefetch	0060	0F 0D/0/mod00 rm5	0F0D0511000000EB02	0F0D05	prefetch     [di]
+32	amd-prefetch	0060	0F 0D/0/mod00 rm5	0F0D0511000000EB02	0F0D0511000000	prefetch     [000000011]
+64	amd-prefetch	0060	0F 0D/0/mod00 rm5	0F0D0511000000EB02	0F0D0511000000	prefetch     [000000078]
+16	amd-prefetch	0078	0F 0D/1/mod00 rm5	0F0D0D11000000EB02	0F0D0D	prefetch     [di]
+32	amd-prefetch	0078	0F 0D/1/mod00 rm5	0F0D0D11000000EB02	0F0D0D11000000	prefetch     [000000011]
+64	amd-prefetch	0078	0F 0D/1/mod00 rm5	0F0D0D11000000EB02	0F0D0D11000000	prefetch     [000000090]
+16	amd-prefetch	0090	0F 0D/7/mod00 rm5	0F0D3D11000000EB02	0F0D3D	prefetch     [di]
+32	amd-prefetch	0090	0F 0D/7/mod00 rm5	0F0D3D11000000EB02	0F0D3D11000000	prefetch     [000000011]
+64	amd-prefetch	0090	0F 0D/7/mod00 rm5	0F0D3D11000000EB02	0F0D3D11000000	prefetch     [0000000A8]
+16	sse-prefetch	00A8	0F 18/0/reg	0F18C3EB029090	0F18C3	#UD
+32	sse-prefetch	00A8	0F 18/0/reg	0F18C3EB029090	0F18C3	#UD
+64	sse-prefetch	00A8	0F 18/0/reg	0F18C3EB029090	0F18C3	#UD
+16	sse-prefetch	0000	0F 18/0/memory	0F1843EB029090	0F1843EB	prefetchnta  [bp][di][-015]
+32	sse-prefetch	0000	0F 18/0/memory	0F1843EB029090	0F1843EB	prefetchnta  [ebx][-015]
+64	sse-prefetch	0000	0F 18/0/memory	0F1843EB029090	0F1843EB	prefetchnta  [rbx][-015]
+16	sse-prefetch	0018	0F 18/1/reg	0F18CBEB029090	0F18CB	#UD
+32	sse-prefetch	0018	0F 18/1/reg	0F18CBEB029090	0F18CB	#UD
+64	sse-prefetch	0018	0F 18/1/reg	0F18CBEB029090	0F18CB	#UD
+16	sse-prefetch	0030	0F 18/1/memory	0F184BEB029090	0F184BEB	prefetcht0   [bp][di][-015]
+32	sse-prefetch	0030	0F 18/1/memory	0F184BEB029090	0F184BEB	prefetcht0   [ebx][-015]
+64	sse-prefetch	0030	0F 18/1/memory	0F184BEB029090	0F184BEB	prefetcht0   [rbx][-015]
+16	sse-prefetch	0048	0F 18/2/reg	0F18D3EB029090	0F18D3	#UD
+32	sse-prefetch	0048	0F 18/2/reg	0F18D3EB029090	0F18D3	#UD
+64	sse-prefetch	0048	0F 18/2/reg	0F18D3EB029090	0F18D3	#UD
+16	sse-prefetch	0060	0F 18/2/memory	0F1853EB029090	0F1853EB	prefetcht1   [bp][di][-015]
+32	sse-prefetch	0060	0F 18/2/memory	0F1853EB029090	0F1853EB	prefetcht1   [ebx][-015]
+64	sse-prefetch	0060	0F 18/2/memory	0F1853EB029090	0F1853EB	prefetcht1   [rbx][-015]
+16	sse-prefetch	0078	0F 18/3/reg	0F18DBEB029090	0F18DB	#UD
+32	sse-prefetch	0078	0F 18/3/reg	0F18DBEB029090	0F18DB	#UD
+64	sse-prefetch	0078	0F 18/3/reg	0F18DBEB029090	0F18DB	#UD
+16	sse-prefetch	0090	0F 18/3/memory	0F185BEB029090	0F185BEB	prefetcht2   [bp][di][-015]
+32	sse-prefetch	0090	0F 18/3/memory	0F185BEB029090	0F185BEB	prefetcht2   [ebx][-015]
+64	sse-prefetch	0090	0F 18/3/memory	0F185BEB029090	0F185BEB	prefetcht2   [rbx][-015]
+16	sse-prefetch	00A8	0F 18/4/reg	0F18E3EB029090	0F18E3	#UD
+32	sse-prefetch	00A8	0F 18/4/reg	0F18E3EB029090	0F18E3	#UD
+64	sse-prefetch	00A8	0F 18/4/reg	0F18E3EB029090	0F18E3	#UD
+16	sse-prefetch	0000	0F 18/4/memory	0F1863EB029090	0F1863EB	nop          [bp][di][-015]
+32	sse-prefetch	0000	0F 18/4/memory	0F1863EB029090	0F1863EB	nop          [ebx][-015]
+64	sse-prefetch	0000	0F 18/4/memory	0F1863EB029090	0F1863EB	nop          [rbx][-015]
+16	sse-prefetch	0018	0F 18/5/reg	0F18EBEB029090	0F18EB	#UD
+32	sse-prefetch	0018	0F 18/5/reg	0F18EBEB029090	0F18EB	#UD
+64	sse-prefetch	0018	0F 18/5/reg	0F18EBEB029090	0F18EB	#UD
+16	sse-prefetch	0030	0F 18/5/memory	0F186BEB029090	0F186BEB	nop          [bp][di][-015]
+32	sse-prefetch	0030	0F 18/5/memory	0F186BEB029090	0F186BEB	nop          [ebx][-015]
+64	sse-prefetch	0030	0F 18/5/memory	0F186BEB029090	0F186BEB	nop          [rbx][-015]
+16	sse-prefetch	0048	0F 18/6/reg	0F18F3EB029090	0F18F3	#UD
+32	sse-prefetch	0048	0F 18/6/reg	0F18F3EB029090	0F18F3	#UD
+64	sse-prefetch	0048	0F 18/6/reg	0F18F3EB029090	0F18F3	#UD
+16	sse-prefetch	0060	0F 18/6/memory	0F1873EB029090	0F1873EB	nop          [bp][di][-015]
+32	sse-prefetch	0060	0F 18/6/memory	0F1873EB029090	0F1873EB	nop          [ebx][-015]
+64	sse-prefetch	0060	0F 18/6/memory	0F1873EB029090	0F1873EB	nop          [rbx][-015]
+16	sse-prefetch	0078	0F 18/7/reg	0F18FBEB029090	0F18FB	#UD
+32	sse-prefetch	0078	0F 18/7/reg	0F18FBEB029090	0F18FB	#UD
+64	sse-prefetch	0078	0F 18/7/reg	0F18FBEB029090	0F18FB	#UD
+16	sse-prefetch	0090	0F 18/7/memory	0F187BEB029090	0F187BEB	nop          [bp][di][-015]
+32	sse-prefetch	0090	0F 18/7/memory	0F187BEB029090	0F187BEB	nop          [ebx][-015]
+64	sse-prefetch	0090	0F 18/7/memory	0F187BEB029090	0F187BEB	nop          [rbx][-015]
+16	sse-prefetch	00A8	66 0F 18/0/memory	660F1843EB029090	660F1843EB	prefetchnta  [bp][di][-015]
+32	sse-prefetch	00A8	66 0F 18/0/memory	660F1843EB029090	660F1843EB	prefetchnta  [ebx][-015]
+64	sse-prefetch	00A8	66 0F 18/0/memory	660F1843EB029090	660F1843EB	prefetchnta  [rbx][-015]
+16	sse-prefetch	0000	66 0F 18/1/memory	660F184BEB029090	660F184BEB	prefetcht0   [bp][di][-015]
+32	sse-prefetch	0000	66 0F 18/1/memory	660F184BEB029090	660F184BEB	prefetcht0   [ebx][-015]
+64	sse-prefetch	0000	66 0F 18/1/memory	660F184BEB029090	660F184BEB	prefetcht0   [rbx][-015]
+16	sse-prefetch	0018	66 0F 18/7/memory	660F187BEB029090	660F187BEB	nop          [bp][di][-015]
+32	sse-prefetch	0018	66 0F 18/7/memory	660F187BEB029090	660F187BEB	nop          [ebx][-015]
+64	sse-prefetch	0018	66 0F 18/7/memory	660F187BEB029090	660F187BEB	nop          [rbx][-015]
+16	sse-prefetch	0030	F0 0F 18/0/memory	F00F1843EB029090	F00F18	#UD(lock)
+32	sse-prefetch	0030	F0 0F 18/0/memory	F00F1843EB029090	F00F18	#UD(lock)
+64	sse-prefetch	0030	F0 0F 18/0/memory	F00F1843EB029090	F00F18	#UD(lock)
+16	sse-prefetch	0048	F0 0F 18/1/memory	F00F184BEB029090	F00F18	#UD(lock)
+32	sse-prefetch	0048	F0 0F 18/1/memory	F00F184BEB029090	F00F18	#UD(lock)
+64	sse-prefetch	0048	F0 0F 18/1/memory	F00F184BEB029090	F00F18	#UD(lock)
+16	sse-prefetch	0060	F0 0F 18/7/memory	F00F187BEB029090	F00F18	#UD(lock)
+32	sse-prefetch	0060	F0 0F 18/7/memory	F00F187BEB029090	F00F18	#UD(lock)
+64	sse-prefetch	0060	F0 0F 18/7/memory	F00F187BEB029090	F00F18	#UD(lock)
+16	sse-prefetch	0078	F2 0F 18/0/memory	F20F1843EB029090	F20F1843EB	prefetchnta  [bp][di][-015]
+32	sse-prefetch	0078	F2 0F 18/0/memory	F20F1843EB029090	F20F1843EB	prefetchnta  [ebx][-015]
+64	sse-prefetch	0078	F2 0F 18/0/memory	F20F1843EB029090	F20F1843EB	prefetchnta  [rbx][-015]
+16	sse-prefetch	0090	F2 0F 18/1/memory	F20F184BEB029090	F20F184BEB	prefetcht0   [bp][di][-015]
+32	sse-prefetch	0090	F2 0F 18/1/memory	F20F184BEB029090	F20F184BEB	prefetcht0   [ebx][-015]
+64	sse-prefetch	0090	F2 0F 18/1/memory	F20F184BEB029090	F20F184BEB	prefetcht0   [rbx][-015]
+16	sse-prefetch	00A8	F2 0F 18/7/memory	F20F187BEB029090	F20F187BEB	nop          [bp][di][-015]
+32	sse-prefetch	00A8	F2 0F 18/7/memory	F20F187BEB029090	F20F187BEB	nop          [ebx][-015]
+64	sse-prefetch	00A8	F2 0F 18/7/memory	F20F187BEB029090	F20F187BEB	nop          [rbx][-015]
+16	sse-prefetch	0000	F3 0F 18/0/memory	F30F1843EB029090	F30F1843EB	prefetchnta  [bp][di][-015]
+32	sse-prefetch	0000	F3 0F 18/0/memory	F30F1843EB029090	F30F1843EB	prefetchnta  [ebx][-015]
+64	sse-prefetch	0000	F3 0F 18/0/memory	F30F1843EB029090	F30F1843EB	prefetchnta  [rbx][-015]
+16	sse-prefetch	0018	F3 0F 18/1/memory	F30F184BEB029090	F30F184BEB	prefetcht0   [bp][di][-015]
+32	sse-prefetch	0018	F3 0F 18/1/memory	F30F184BEB029090	F30F184BEB	prefetcht0   [ebx][-015]
+64	sse-prefetch	0018	F3 0F 18/1/memory	F30F184BEB029090	F30F184BEB	prefetcht0   [rbx][-015]
+16	sse-prefetch	0030	F3 0F 18/7/memory	F30F187BEB029090	F30F187BEB	nop          [bp][di][-015]
+32	sse-prefetch	0030	F3 0F 18/7/memory	F30F187BEB029090	F30F187BEB	nop          [ebx][-015]
+64	sse-prefetch	0030	F3 0F 18/7/memory	F30F187BEB029090	F30F187BEB	nop          [rbx][-015]
+16	sse-prefetch	0048	0F 18/0/mod00 rm5	0F180511000000EB02	0F1805	prefetchnta  [di]
+32	sse-prefetch	0048	0F 18/0/mod00 rm5	0F180511000000EB02	0F180511000000	prefetchnta  [000000011]
+64	sse-prefetch	0048	0F 18/0/mod00 rm5	0F180511000000EB02	0F180511000000	prefetchnta  [000000060]
+16	sse-prefetch	0060	0F 18/1/mod00 rm5	0F180D11000000EB02	0F180D	prefetcht0   [di]
+32	sse-prefetch	0060	0F 18/1/mod00 rm5	0F180D11000000EB02	0F180D11000000	prefetcht0   [000000011]
+64	sse-prefetch	0060	0F 18/1/mod00 rm5	0F180D11000000EB02	0F180D11000000	prefetcht0   [000000078]
+16	sse-prefetch	0078	0F 18/7/mod00 rm5	0F183D11000000EB02	0F183D	nop          [di]
+32	sse-prefetch	0078	0F 18/7/mod00 rm5	0F183D11000000EB02	0F183D11000000	nop          [000000011]
+64	sse-prefetch	0078	0F 18/7/mod00 rm5	0F183D11000000EB02	0F183D11000000	nop          [000000090]
+16	long-nop	0090	0F 1F/0/reg	0F1FC3EB029090	0F1FC3	nop          bx
+32	long-nop	0090	0F 1F/0/reg	0F1FC3EB029090	0F1FC3	nop          ebx
+64	long-nop	0090	0F 1F/0/reg	0F1FC3EB029090	0F1FC3	nop          ebx
+16	long-nop	00A8	0F 1F/0/memory	0F1F43EB029090	0F1F43EB	nop          [bp][di][-015]
+32	long-nop	00A8	0F 1F/0/memory	0F1F43EB029090	0F1F43EB	nop          [ebx][-015]
+64	long-nop	00A8	0F 1F/0/memory	0F1F43EB029090	0F1F43EB	nop          [rbx][-015]
+16	long-nop	0000	0F 1F/1/reg	0F1FCBEB029090	0F1FCB	nop          bx
+32	long-nop	0000	0F 1F/1/reg	0F1FCBEB029090	0F1FCB	nop          ebx
+64	long-nop	0000	0F 1F/1/reg	0F1FCBEB029090	0F1FCB	nop          ebx
+16	long-nop	0018	0F 1F/1/memory	0F1F4BEB029090	0F1F4BEB	nop          [bp][di][-015]
+32	long-nop	0018	0F 1F/1/memory	0F1F4BEB029090	0F1F4BEB	nop          [ebx][-015]
+64	long-nop	0018	0F 1F/1/memory	0F1F4BEB029090	0F1F4BEB	nop          [rbx][-015]
+16	long-nop	0030	0F 1F/2/reg	0F1FD3EB029090	0F1FD3	nop          bx
+32	long-nop	0030	0F 1F/2/reg	0F1FD3EB029090	0F1FD3	nop          ebx
+64	long-nop	0030	0F 1F/2/reg	0F1FD3EB029090	0F1FD3	nop          ebx
+16	long-nop	0048	0F 1F/2/memory	0F1F53EB029090	0F1F53EB	nop          [bp][di][-015]
+32	long-nop	0048	0F 1F/2/memory	0F1F53EB029090	0F1F53EB	nop          [ebx][-015]
+64	long-nop	0048	0F 1F/2/memory	0F1F53EB029090	0F1F53EB	nop          [rbx][-015]
+16	long-nop	0060	0F 1F/3/reg	0F1FDBEB029090	0F1FDB	nop          bx
+32	long-nop	0060	0F 1F/3/reg	0F1FDBEB029090	0F1FDB	nop          ebx
+64	long-nop	0060	0F 1F/3/reg	0F1FDBEB029090	0F1FDB	nop          ebx
+16	long-nop	0078	0F 1F/3/memory	0F1F5BEB029090	0F1F5BEB	nop          [bp][di][-015]
+32	long-nop	0078	0F 1F/3/memory	0F1F5BEB029090	0F1F5BEB	nop          [ebx][-015]
+64	long-nop	0078	0F 1F/3/memory	0F1F5BEB029090	0F1F5BEB	nop          [rbx][-015]
+16	long-nop	0090	0F 1F/4/reg	0F1FE3EB029090	0F1FE3	nop          bx
+32	long-nop	0090	0F 1F/4/reg	0F1FE3EB029090	0F1FE3	nop          ebx
+64	long-nop	0090	0F 1F/4/reg	0F1FE3EB029090	0F1FE3	nop          ebx
+16	long-nop	00A8	0F 1F/4/memory	0F1F63EB029090	0F1F63EB	nop          [bp][di][-015]
+32	long-nop	00A8	0F 1F/4/memory	0F1F63EB029090	0F1F63EB	nop          [ebx][-015]
+64	long-nop	00A8	0F 1F/4/memory	0F1F63EB029090	0F1F63EB	nop          [rbx][-015]
+16	long-nop	0000	0F 1F/5/reg	0F1FEBEB029090	0F1FEB	nop          bx
+32	long-nop	0000	0F 1F/5/reg	0F1FEBEB029090	0F1FEB	nop          ebx
+64	long-nop	0000	0F 1F/5/reg	0F1FEBEB029090	0F1FEB	nop          ebx
+16	long-nop	0018	0F 1F/5/memory	0F1F6BEB029090	0F1F6BEB	nop          [bp][di][-015]
+32	long-nop	0018	0F 1F/5/memory	0F1F6BEB029090	0F1F6BEB	nop          [ebx][-015]
+64	long-nop	0018	0F 1F/5/memory	0F1F6BEB029090	0F1F6BEB	nop          [rbx][-015]
+16	long-nop	0030	0F 1F/6/reg	0F1FF3EB029090	0F1FF3	nop          bx
+32	long-nop	0030	0F 1F/6/reg	0F1FF3EB029090	0F1FF3	nop          ebx
+64	long-nop	0030	0F 1F/6/reg	0F1FF3EB029090	0F1FF3	nop          ebx
+16	long-nop	0048	0F 1F/6/memory	0F1F73EB029090	0F1F73EB	nop          [bp][di][-015]
+32	long-nop	0048	0F 1F/6/memory	0F1F73EB029090	0F1F73EB	nop          [ebx][-015]
+64	long-nop	0048	0F 1F/6/memory	0F1F73EB029090	0F1F73EB	nop          [rbx][-015]
+16	long-nop	0060	0F 1F/7/reg	0F1FFBEB029090	0F1FFB	nop          bx
+32	long-nop	0060	0F 1F/7/reg	0F1FFBEB029090	0F1FFB	nop          ebx
+64	long-nop	0060	0F 1F/7/reg	0F1FFBEB029090	0F1FFB	nop          ebx
+16	long-nop	0078	0F 1F/7/memory	0F1F7BEB029090	0F1F7BEB	nop          [bp][di][-015]
+32	long-nop	0078	0F 1F/7/memory	0F1F7BEB029090	0F1F7BEB	nop          [ebx][-015]
+64	long-nop	0078	0F 1F/7/memory	0F1F7BEB029090	0F1F7BEB	nop          [rbx][-015]
+16	long-nop	0090	66 0F 1F/0/memory	660F1F43EB029090	660F1F43EB	nop          [bp][di][-015]
+32	long-nop	0090	66 0F 1F/0/memory	660F1F43EB029090	660F1F43EB	nop          [ebx][-015]
+64	long-nop	0090	66 0F 1F/0/memory	660F1F43EB029090	660F1F43EB	nop          [rbx][-015]
+16	long-nop	00A8	66 0F 1F/1/memory	660F1F4BEB029090	660F1F4BEB	nop          [bp][di][-015]
+32	long-nop	00A8	66 0F 1F/1/memory	660F1F4BEB029090	660F1F4BEB	nop          [ebx][-015]
+64	long-nop	00A8	66 0F 1F/1/memory	660F1F4BEB029090	660F1F4BEB	nop          [rbx][-015]
+16	long-nop	0000	66 0F 1F/7/memory	660F1F7BEB029090	660F1F7BEB	nop          [bp][di][-015]
+32	long-nop	0000	66 0F 1F/7/memory	660F1F7BEB029090	660F1F7BEB	nop          [ebx][-015]
+64	long-nop	0000	66 0F 1F/7/memory	660F1F7BEB029090	660F1F7BEB	nop          [rbx][-015]
+16	long-nop	0018	F0 0F 1F/0/memory	F00F1F43EB029090	F00F1F	#UD(lock)
+32	long-nop	0018	F0 0F 1F/0/memory	F00F1F43EB029090	F00F1F	#UD(lock)
+64	long-nop	0018	F0 0F 1F/0/memory	F00F1F43EB029090	F00F1F	#UD(lock)
+16	long-nop	0030	F0 0F 1F/1/memory	F00F1F4BEB029090	F00F1F	#UD(lock)
+32	long-nop	0030	F0 0F 1F/1/memory	F00F1F4BEB029090	F00F1F	#UD(lock)
+64	long-nop	0030	F0 0F 1F/1/memory	F00F1F4BEB029090	F00F1F	#UD(lock)
+16	long-nop	0048	F0 0F 1F/7/memory	F00F1F7BEB029090	F00F1F	#UD(lock)
+32	long-nop	0048	F0 0F 1F/7/memory	F00F1F7BEB029090	F00F1F	#UD(lock)
+64	long-nop	0048	F0 0F 1F/7/memory	F00F1F7BEB029090	F00F1F	#UD(lock)
+16	long-nop	0060	F2 0F 1F/0/memory	F20F1F43EB029090	F20F1F43EB	nop          [bp][di][-015]
+32	long-nop	0060	F2 0F 1F/0/memory	F20F1F43EB029090	F20F1F43EB	nop          [ebx][-015]
+64	long-nop	0060	F2 0F 1F/0/memory	F20F1F43EB029090	F20F1F43EB	nop          [rbx][-015]
+16	long-nop	0078	F2 0F 1F/1/memory	F20F1F4BEB029090	F20F1F4BEB	nop          [bp][di][-015]
+32	long-nop	0078	F2 0F 1F/1/memory	F20F1F4BEB029090	F20F1F4BEB	nop          [ebx][-015]
+64	long-nop	0078	F2 0F 1F/1/memory	F20F1F4BEB029090	F20F1F4BEB	nop          [rbx][-015]
+16	long-nop	0090	F2 0F 1F/7/memory	F20F1F7BEB029090	F20F1F7BEB	nop          [bp][di][-015]
+32	long-nop	0090	F2 0F 1F/7/memory	F20F1F7BEB029090	F20F1F7BEB	nop          [ebx][-015]
+64	long-nop	0090	F2 0F 1F/7/memory	F20F1F7BEB029090	F20F1F7BEB	nop          [rbx][-015]
+16	long-nop	00A8	F3 0F 1F/0/memory	F30F1F43EB029090	F30F1F43EB	nop          [bp][di][-015]
+32	long-nop	00A8	F3 0F 1F/0/memory	F30F1F43EB029090	F30F1F43EB	nop          [ebx][-015]
+64	long-nop	00A8	F3 0F 1F/0/memory	F30F1F43EB029090	F30F1F43EB	nop          [rbx][-015]
+16	long-nop	0000	F3 0F 1F/1/memory	F30F1F4BEB029090	F30F1F4BEB	nop          [bp][di][-015]
+32	long-nop	0000	F3 0F 1F/1/memory	F30F1F4BEB029090	F30F1F4BEB	nop          [ebx][-015]
+64	long-nop	0000	F3 0F 1F/1/memory	F30F1F4BEB029090	F30F1F4BEB	nop          [rbx][-015]
+16	long-nop	0018	F3 0F 1F/7/memory	F30F1F7BEB029090	F30F1F7BEB	nop          [bp][di][-015]
+32	long-nop	0018	F3 0F 1F/7/memory	F30F1F7BEB029090	F30F1F7BEB	nop          [ebx][-015]
+64	long-nop	0018	F3 0F 1F/7/memory	F30F1F7BEB029090	F30F1F7BEB	nop          [rbx][-015]
+16	long-nop	0030	0F 1F/0/mod00 rm5	0F1F0511000000EB02	0F1F05	nop          [di]
+32	long-nop	0030	0F 1F/0/mod00 rm5	0F1F0511000000EB02	0F1F0511000000	nop          [000000011]
+64	long-nop	0030	0F 1F/0/mod00 rm5	0F1F0511000000EB02	0F1F0511000000	nop          [000000048]
+16	long-nop	0048	0F 1F/1/mod00 rm5	0F1F0D11000000EB02	0F1F0D	nop          [di]
+32	long-nop	0048	0F 1F/1/mod00 rm5	0F1F0D11000000EB02	0F1F0D11000000	nop          [000000011]
+64	long-nop	0048	0F 1F/1/mod00 rm5	0F1F0D11000000EB02	0F1F0D11000000	nop          [000000060]
+16	long-nop	0060	0F 1F/7/mod00 rm5	0F1F3D11000000EB02	0F1F3D	nop          [di]
+32	long-nop	0060	0F 1F/7/mod00 rm5	0F1F3D11000000EB02	0F1F3D11000000	nop          [000000011]
+64	long-nop	0060	0F 1F/7/mod00 rm5	0F1F3D11000000EB02	0F1F3D11000000	nop          [000000078]
+16	neighbor	0078	0F 19/0/memory	0F1943EB029090	0F1943EB	nop          [bp][di][-015]
+32	neighbor	0078	0F 19/0/memory	0F1943EB029090	0F1943EB	nop          [ebx][-015]
+64	neighbor	0078	0F 19/0/memory	0F1943EB029090	0F1943EB	nop          [rbx][-015]
+16	neighbor	0090	0F 19/7/memory	0F197BEB029090	0F197BEB	nop          [bp][di][-015]
+32	neighbor	0090	0F 19/7/memory	0F197BEB029090	0F197BEB	nop          [ebx][-015]
+64	neighbor	0090	0F 19/7/memory	0F197BEB029090	0F197BEB	nop          [rbx][-015]
+16	neighbor	00A8	0F 1A/0/memory	0F1A43EB029090	0F1A43EB	nop          [bp][di][-015]
+32	neighbor	00A8	0F 1A/0/memory	0F1A43EB029090	0F1A43EB	nop          [ebx][-015]
+64	neighbor	00A8	0F 1A/0/memory	0F1A43EB029090	0F1A43EB	nop          [rbx][-015]
+16	neighbor	0000	0F 1A/7/memory	0F1A7BEB029090	0F1A7BEB	nop          [bp][di][-015]
+32	neighbor	0000	0F 1A/7/memory	0F1A7BEB029090	0F1A7BEB	nop          [ebx][-015]
+64	neighbor	0000	0F 1A/7/memory	0F1A7BEB029090	0F1A7BEB	nop          [rbx][-015]
+16	neighbor	0018	0F 1B/0/memory	0F1B43EB029090	0F1B43EB	nop          [bp][di][-015]
+32	neighbor	0018	0F 1B/0/memory	0F1B43EB029090	0F1B43EB	nop          [ebx][-015]
+64	neighbor	0018	0F 1B/0/memory	0F1B43EB029090	0F1B43EB	nop          [rbx][-015]
+16	neighbor	0030	0F 1B/7/memory	0F1B7BEB029090	0F1B7BEB	nop          [bp][di][-015]
+32	neighbor	0030	0F 1B/7/memory	0F1B7BEB029090	0F1B7BEB	nop          [ebx][-015]
+64	neighbor	0030	0F 1B/7/memory	0F1B7BEB029090	0F1B7BEB	nop          [rbx][-015]
+16	neighbor	0048	0F 1C/0/memory	0F1C43EB029090	0F1C43EB	nop          [bp][di][-015]
+32	neighbor	0048	0F 1C/0/memory	0F1C43EB029090	0F1C43EB	nop          [ebx][-015]
+64	neighbor	0048	0F 1C/0/memory	0F1C43EB029090	0F1C43EB	nop          [rbx][-015]
+16	neighbor	0060	0F 1C/7/memory	0F1C7BEB029090	0F1C7BEB	nop          [bp][di][-015]
+32	neighbor	0060	0F 1C/7/memory	0F1C7BEB029090	0F1C7BEB	nop          [ebx][-015]
+64	neighbor	0060	0F 1C/7/memory	0F1C7BEB029090	0F1C7BEB	nop          [rbx][-015]
+16	neighbor	0078	0F 1D/0/memory	0F1D43EB029090	0F1D43EB	nop          [bp][di][-015]
+32	neighbor	0078	0F 1D/0/memory	0F1D43EB029090	0F1D43EB	nop          [ebx][-015]
+64	neighbor	0078	0F 1D/0/memory	0F1D43EB029090	0F1D43EB	nop          [rbx][-015]
+16	neighbor	0090	0F 1D/7/memory	0F1D7BEB029090	0F1D7BEB	nop          [bp][di][-015]
+32	neighbor	0090	0F 1D/7/memory	0F1D7BEB029090	0F1D7BEB	nop          [ebx][-015]
+64	neighbor	0090	0F 1D/7/memory	0F1D7BEB029090	0F1D7BEB	nop          [rbx][-015]
+16	neighbor	00A8	0F 1E/0/memory	0F1E43EB029090	0F1E43EB	nop          [bp][di][-015]
+32	neighbor	00A8	0F 1E/0/memory	0F1E43EB029090	0F1E43EB	nop          [ebx][-015]
+64	neighbor	00A8	0F 1E/0/memory	0F1E43EB029090	0F1E43EB	nop          [rbx][-015]
+16	neighbor	0000	0F 1E/7/memory	0F1E7BEB029090	0F1E7BEB	nop          [bp][di][-015]
+32	neighbor	0000	0F 1E/7/memory	0F1E7BEB029090	0F1E7BEB	nop          [ebx][-015]
+64	neighbor	0000	0F 1E/7/memory	0F1E7BEB029090	0F1E7BEB	nop          [rbx][-015]
+16	neighbor	0018	F30F1EFA	F30F1EFAEB02	F30F1EFA	nop          dx
+32	neighbor	0018	F30F1EFA	F30F1EFAEB02	F30F1EFA	nop          edx
+64	neighbor	0018	F30F1EFA	F30F1EFAEB02	F30F1EFA	nop          edx
+16	neighbor	0030	F30F1EFB	F30F1EFBEB02	F30F1EFB	nop          bx
+32	neighbor	0030	F30F1EFB	F30F1EFBEB02	F30F1EFB	nop          ebx
+64	neighbor	0030	F30F1EFB	F30F1EFBEB02	F30F1EFB	nop          ebx
+16	neighbor	0048	F30F1EC3	F30F1EC3EB02	F30F1EC3	nop          bx
+32	neighbor	0048	F30F1EC3	F30F1EC3EB02	F30F1EC3	nop          ebx
+64	neighbor	0048	F30F1EC3	F30F1EC3EB02	F30F1EC3	nop          ebx
