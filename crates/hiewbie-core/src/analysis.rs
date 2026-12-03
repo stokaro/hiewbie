@@ -238,7 +238,20 @@ impl Analysis {
         if self.interpretation.dos_com {
             self.executable = Some(formats::com_image(document.generation(), document.len()));
         } else if !self.interpretation.raw {
-            match formats::inspect(document, self.interpretation.slice) {
+            let inspected =
+                formats::inspect(document, self.interpretation.slice).or_else(|error| {
+                    if !matches!(error, formats::FormatError::InvalidSlice { .. }) {
+                        return Err(error);
+                    }
+                    let image = formats::inspect(document, None)?.ok_or(error)?;
+                    // Pending edits can temporarily remove the preferred ordinal.
+                    // Keep it until those edits are discarded or saved.
+                    if !document.is_dirty() {
+                        self.interpretation.slice = None;
+                    }
+                    Ok(Some(image))
+                });
+            match inspected {
                 Ok(executable) => self.executable = executable,
                 Err(error) => self.problem = Some(error.to_string()),
             }

@@ -1822,6 +1822,43 @@ try {
     assert.deepEqual(await readFile(authRebaseFixture), authRebaseBytes);
     console.log("PASS: Chromium followed an arm64e authenticated rebase reference to its Hex slot.");
 
+    const fatSelectionFixture = join(directory, "member-selection.macho");
+    const fatSelectionBytes = Buffer.alloc(0xd00);
+    for (const [at, value] of [
+        [0, 0xcafebabe], [4, 2],
+        [8, 0x01000007], [12, 3], [16, 0x200], [20, 0x500], [24, 9],
+        [28, 0x0100000c], [32, 2], [36, 0x800], [40, 0x500], [44, 9],
+    ]) {
+        fatSelectionBytes.writeUInt32BE(value, at);
+    }
+    authRebaseBytes.copy(fatSelectionBytes, 0x200);
+    fatSelectionBytes.writeUInt32LE(0x01000007, 0x204);
+    fatSelectionBytes.writeUInt32LE(3, 0x208);
+    fatSelectionBytes.writeUInt32LE(0x000000c3, 0x300);
+    authRebaseBytes.copy(fatSelectionBytes, 0x800);
+    await writeFile(fatSelectionFixture, fatSelectionBytes);
+    await selectFile("#file", fatSelectionFixture);
+    await poll("the universal Mach-O fixture", async () =>
+        (await text("#filename")) === "member-selection.macho");
+    await mode("Hex");
+    await runNamed("analysis.select-slice", '{"index":1}');
+    await waitPosition("0000000000000800");
+    const memberAddress = '{"address":"0x100000100"}';
+    await runNamed("navigate.virtual", memberAddress);
+    await waitPosition("0000000000000900");
+    await runNamed("navigate.goto", '{"offset":7}');
+    await waitPosition("0000000000000007");
+    await runNamed("edit.begin");
+    await runNamed("edit.write-byte", '{"byte":1}');
+    await runNamed("navigate.virtual", memberAddress);
+    await waitPosition("0000000000000300");
+    await runNamed("edit.undo");
+    await runNamed("navigate.virtual", memberAddress);
+    await waitPosition("0000000000000900");
+    await runNamed("edit.discard");
+    assert.deepEqual(await readFile(fatSelectionFixture), fatSelectionBytes);
+    console.log("PASS: Chromium followed the available Mach-O member and recovered the preferred member on Undo.");
+
     const neFarFixture = join(directory, "ne-far-fixup.exe");
     const neFarBytes = Buffer.alloc(0x400);
     neFarBytes.write("MZ", 0);

@@ -938,7 +938,7 @@ fn terabyte_sparse_source_reads_only_bounded_headers_and_maps_large_offsets() {
 
 #[test]
 fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
-    use crate::{Command, Editor, Effect};
+    use crate::{Command, Editor, Effect, ViewMode};
 
     let first = 0x1_0000_0000;
     let second = 0x2_0000_0800;
@@ -960,6 +960,7 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
             largest_read: Rc::new(Cell::new(0)),
         };
         let mut editor = Editor::new(Document::new(source), false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
         editor.dispatch(Command::GotoEntry).unwrap();
         assert_eq!(editor.cursor(), FileOffset::new(first + 0x100));
         assert_eq!(editor.executable().unwrap().machine, Machine::X86_64);
@@ -984,14 +985,20 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
             let shifted = second.checked_add_signed(delta).unwrap();
             if delta > 0 {
                 editor
-                    .document_mut()
-                    .insert_fill(FileOffset::new(second), ALIGNMENT, 0)
+                    .dispatch(Command::Goto(FileOffset::new(second)))
+                    .unwrap();
+                editor
+                    .dispatch(Command::InsertFill {
+                        length: ALIGNMENT,
+                        byte: 0,
+                    })
                     .unwrap();
             } else {
                 editor
-                    .document_mut()
-                    .delete(FileOffset::new(shifted), ALIGNMENT)
+                    .dispatch(Command::Goto(FileOffset::new(shifted)))
                     .unwrap();
+                editor.dispatch(Command::BeginEdit).unwrap();
+                editor.dispatch(Command::DeleteBytes(ALIGNMENT)).unwrap();
             }
             let cursor = editor.cursor();
             assert!(
@@ -1054,13 +1061,13 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
                 .unwrap();
             assert_eq!(editor.cursor(), FileOffset::new(shifted + 0x20));
 
-            assert!(editor.document_mut().undo().unwrap());
+            editor.dispatch(Command::Undo).unwrap();
             assert!(
                 editor
                     .dispatch(Command::GotoStructureRecord(record))
                     .is_err()
             );
-            assert!(editor.document_mut().undo().unwrap());
+            editor.dispatch(Command::Undo).unwrap();
             editor.dispatch(Command::GotoEntry).unwrap();
             assert_eq!(editor.cursor(), FileOffset::new(second + 0x100));
             assert_eq!(editor.executable().unwrap().selected_slice, Some(1));
@@ -1068,6 +1075,51 @@ fn sparse_fat64_member_boundaries_and_records_follow_structural_edits() {
         }
         assert!(bytes_read.get() < 4096);
     }
+}
+
+#[test]
+fn a_deleted_fat_member_falls_back_to_current_bytes_and_undo_restores_the_choice() {
+    use crate::{Command, Editor, ViewMode};
+
+    let source = MemorySource::new(fat_fixture(false, Endian::Big));
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    let stale = editor.executable().unwrap().structure_ref(0).unwrap();
+
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::DeleteBytes(0x200)).unwrap();
+    editor.refresh_analysis();
+    assert!(editor.executable().is_none());
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(4), &1_u32.to_be_bytes())
+        .unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    let current = editor.executable().unwrap();
+    assert_eq!(current.selected_slice, Some(0));
+    assert_eq!(current.machine, Machine::X86_64);
+    assert_eq!(editor.cursor(), FileOffset::new(0x300));
+    assert!(
+        editor
+            .dispatch(Command::GotoStructureRecord(stale))
+            .is_err()
+    );
+    assert_eq!(editor.cursor(), FileOffset::new(0x300));
+    assert!(matches!(
+        inspect(editor.document_mut(), Some(1)),
+        Err(FormatError::InvalidSlice {
+            requested: 1,
+            count: 1
+        })
+    ));
+
+    editor.dispatch(Command::Undo).unwrap();
+    editor.dispatch(Command::Undo).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.executable().unwrap().selected_slice, Some(1));
+    assert_eq!(editor.executable().unwrap().machine, Machine::Aarch64);
+    assert_eq!(editor.cursor(), FileOffset::new(0x500));
 }
 
 #[test]

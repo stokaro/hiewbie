@@ -2208,7 +2208,6 @@ impl<S: ByteSource> Editor<S> {
         self.search = SearchSession::default();
         self.references = ReferenceSearch::default();
         self.strings = None;
-        self.analysis.interpretation.slice = None;
         self.analysis.history.clear();
         self.analysis.invalidate();
     }

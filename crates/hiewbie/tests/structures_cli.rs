@@ -396,6 +396,170 @@ fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
 }
 
 #[test]
+fn universal_member_selection_survives_native_structural_edits_and_save() {
+    const FIRST: usize = 0x200;
+    const SECOND: usize = 0x800;
+    const BLOCK: usize = 0x200;
+
+    fn assert_member(editor: &mut Editor<FileSource>, start: usize) -> formats::StructureRef {
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(image.selected_slice, Some(1));
+        assert_eq!(image.machine, formats::Machine::Aarch64);
+        assert_eq!(image.slice.offset, FileOffset::new(start as u64));
+        let address = formats::VirtualAddress::new(0x4078);
+        let path = FileOffset::new((start + 0x78) as u64);
+        assert_eq!(image.va_to_file(address), Ok(path));
+        assert_eq!(image.file_to_slice(path).unwrap().get(), 0x78);
+        assert_eq!(
+            image.file_to_va(FileOffset::new((FIRST + 0x78) as u64)),
+            Err(formats::AddressError::Unmapped)
+        );
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name.ends_with("LC_RPATH"))
+            .unwrap();
+        let reference = image.structure_ref(index).unwrap();
+        editor
+            .dispatch(EditCommand::GotoStructureRecord(reference))
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((start + 0x68) as u64));
+        editor
+            .dispatch(EditCommand::GotoStructure(reference))
+            .unwrap();
+        assert_eq!(editor.cursor(), path);
+        let mut bytes = [0; 14];
+        assert_eq!(
+            editor.document_mut().read_at(path, &mut bytes).unwrap(),
+            bytes.len()
+        );
+        assert_eq!(&bytes, b"@loader_path/\0");
+        reference
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    for (fat64, big) in [(false, true), (true, false)] {
+        let path = temp.path().join(format!("members-{fat64}.macho"));
+        let x86 = macho_images::inline_metadata(0x0100_0007, false);
+        let arm = macho_images::inline_metadata(0x0100_000c, true);
+        let mut original = vec![0; SECOND];
+        original[FIRST..FIRST + x86.len()].copy_from_slice(&x86);
+        original.extend_from_slice(&arm);
+        original.extend_from_slice(b"TAIL\0");
+        macho_images::put32(
+            &mut original,
+            0,
+            if fat64 { 0xcafe_babf } else { 0xcafe_babe },
+            big,
+        );
+        macho_images::put32(&mut original, 4, 2, big);
+        let stride = if fat64 { 32 } else { 20 };
+        let write_offset = |bytes: &mut [u8], field: usize, offset: usize| {
+            if fat64 {
+                macho_images::put64(bytes, field, offset as u64, big);
+            } else {
+                macho_images::put32(bytes, field, offset as u32, big);
+            }
+        };
+        for (index, (cpu, start, size)) in [
+            (0x0100_0007, FIRST, x86.len()),
+            (0x0100_000c, SECOND, arm.len()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let entry = 8 + index * stride;
+            macho_images::put32(&mut original, entry, cpu, big);
+            write_offset(&mut original, entry + 8, start);
+            write_offset(&mut original, entry + if fat64 { 16 } else { 12 }, size);
+            macho_images::put32(&mut original, entry + if fat64 { 24 } else { 16 }, 9, big);
+        }
+        let field = 8 + stride + 8;
+        fs::write(&path, &original).unwrap();
+        let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
+        editor
+            .dispatch(EditCommand::SetMode(ViewMode::Hex))
+            .unwrap();
+        editor.dispatch(EditCommand::SelectSlice(1)).unwrap();
+        let initial = assert_member(&mut editor, SECOND);
+
+        editor
+            .dispatch(EditCommand::Goto(FileOffset::new(SECOND as u64)))
+            .unwrap();
+        editor
+            .dispatch(EditCommand::InsertFill {
+                length: BLOCK as u64,
+                byte: 0x73,
+            })
+            .unwrap();
+        editor.refresh_analysis();
+        assert!(editor.executable().is_none());
+        let mut inserted = original.clone();
+        inserted.splice(SECOND..SECOND, [0x73; BLOCK]);
+        write_offset(&mut inserted, field, SECOND + BLOCK);
+        let width = if fat64 { 8 } else { 4 };
+        editor
+            .document_mut()
+            .overwrite(
+                FileOffset::new(field as u64),
+                &inserted[field..field + width],
+            )
+            .unwrap();
+        assert_stale_structure(&mut editor, initial);
+        let moved = assert_member(&mut editor, SECOND + BLOCK);
+        for _ in 0..2 {
+            editor.dispatch(EditCommand::Undo).unwrap();
+        }
+        assert_stale_structure(&mut editor, moved);
+        let restored = assert_member(&mut editor, SECOND);
+        for _ in 0..2 {
+            editor.dispatch(EditCommand::Redo).unwrap();
+        }
+        assert_stale_structure(&mut editor, restored);
+        let redone = assert_member(&mut editor, SECOND + BLOCK);
+        editor.dispatch(EditCommand::DiscardEdit).unwrap();
+        assert_stale_structure(&mut editor, redone);
+        assert_member(&mut editor, SECOND);
+        assert_eq!(fs::read(&path).unwrap(), original);
+
+        editor
+            .dispatch(EditCommand::Goto(FileOffset::new((SECOND - BLOCK) as u64)))
+            .unwrap();
+        editor.dispatch(EditCommand::BeginEdit).unwrap();
+        editor
+            .dispatch(EditCommand::DeleteBytes(BLOCK as u64))
+            .unwrap();
+        let mut deleted = original.clone();
+        deleted.drain(SECOND - BLOCK..SECOND);
+        write_offset(&mut deleted, field, SECOND - BLOCK);
+        editor
+            .document_mut()
+            .overwrite(
+                FileOffset::new(field as u64),
+                &deleted[field..field + width],
+            )
+            .unwrap();
+        let pending = assert_member(&mut editor, SECOND - BLOCK);
+        assert_eq!(editor.dispatch(EditCommand::Save).unwrap(), Effect::Save);
+        let source = save_document(editor.document_mut()).unwrap();
+        editor.complete_save(source);
+        assert_stale_structure(&mut editor, pending);
+        assert_member(&mut editor, SECOND - BLOCK);
+        assert!(!editor.document().is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), deleted);
+
+        let headers = text(invoke(&path, &["--headers", "--slice=1"]));
+        assert!(headers.contains("Fat[1].Offset = 0x600"));
+        let structures = text(invoke(&path, &["--structures", "--slice=1"]));
+        assert!(structures.contains("Record: FO 0000000000000668+20"));
+        assert!(structures.contains("Target: FO 0000000000000678+E"));
+        let ranges = text(invoke(&path, &["--ranges", "--slice=1"]));
+        assert!(ranges.contains("FO 0000000000000920+5  Unclaimed universal Mach-O tail"));
+    }
+}
+
+#[test]
 fn next_page_commands_keep_the_selected_macho_member() {
     let segments = 70_usize;
     let mut thin = macho::unknown_commands(0);

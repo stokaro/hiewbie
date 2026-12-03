@@ -103,6 +103,16 @@ no member-relative or virtual address. They can be followed or marked for
 raw export even when the surrounding bytes are nonzero or sparse.
 [Apple universal file layout](https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/EXTERNAL_HEADERS/mach-o/fat.h)
 
+After a size-changing edit, the editor rechecks the explicitly selected
+member using its directory ordinal. If its stored offset no longer identifies
+a valid member, its old mappings become unavailable until the descriptor is
+repaired. If the ordinal itself is removed and the replacement file can be
+parsed, the editor displays the automatic selection. It keeps the preferred
+ordinal during pending edits so Undo or Discard can restore that choice.
+Saving the replacement makes the new automatic selection permanent for the
+open document. An explicit headless `--slice` request still requires that
+ordinal to exist.
+
 Select a physical row and press **Enter** to move to its first byte, or **B**
 to mark the entire range for the existing block export command. Zero-fill has
 no file destination. An edit or change of image interpretation invalidates
@@ -991,7 +1001,8 @@ Regression sources are:
   synthetic byte source to place both fat64 members beyond 4 GiB. They check
   default selection, global offsets, slice switching, and stale records after
   inserting or deleting bytes before the selected member and updating its
-  descriptor. Undo restores the original mapping without reusing old records.
+  descriptor through editor commands. Undo restores the original mapping
+  without reusing old records.
   Container gaps move with the descriptors and remain outside the selected
   member's address domains.
 - [Shared command tests](../crates/hiewbie-core/src/structure_navigation_tests.rs):
@@ -1016,6 +1027,10 @@ Regression sources are:
   COFF symbol records move while the entry RVA stays fixed. The tests reject
   stale selections across undo, redo, discard, and save, compare the reopened
   file byte for byte, and export the exact stored padding and overlay spans.
+  The universal Mach-O matrix moves the selected second member in Fat32 and
+  Fat64 containers. It verifies source and target navigation through insert,
+  delete, Undo, Redo, Discard, and Save, then reopens the exact saved bytes with
+  the moved member and verifies the unclaimed container tail.
 - [PTY scenarios](../scripts/pty_smoke.py) and
   [terminal recording](evidence/format-structures.cast): TE entry/target/record
   navigation, unsupported relocation refusal, and fat-member record navigation,
