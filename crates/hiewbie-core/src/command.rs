@@ -1104,7 +1104,7 @@ impl<S: ByteSource> Editor<S> {
             }
             if budget != 0 {
                 self.analysis
-                    .load_reference_relocations(&mut self.document)
+                    .load_reference_metadata(&mut self.document)
                     .inspect_err(|_| self.references.cancel())?;
             }
             let progress = scan
@@ -1280,8 +1280,7 @@ impl<S: ByteSource> Editor<S> {
                 .reference_list()
                 .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning)
         {
-            self.analysis
-                .load_reference_relocations(&mut self.document)?;
+            self.analysis.load_reference_metadata(&mut self.document)?;
         }
         let list = self.reference_list.as_mut().ok_or(Error::Unavailable(
             "The reference list is unavailable or stale",

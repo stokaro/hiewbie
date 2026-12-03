@@ -1,4 +1,4 @@
-use crate::analysis::{Analysis, ArmMappingWindow, Interpretation};
+use crate::analysis::{Analysis, ArmMappingWindow, BranchInstruction, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress, RelocatedValue,
@@ -680,12 +680,30 @@ impl ReferenceScan {
                 let (advanced, hit) = scan_references(
                     &bytes[code..],
                     stop - code,
-                    code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                    (
+                        code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                        self.target,
+                    ),
                     profile,
-                    self.target,
                     self.x86_operands,
                     self.bytewise,
-                );
+                    |relative, length, operand, trailing_dword_address| {
+                        let source = BranchInstruction {
+                            range: FileRange {
+                                offset: FileOffset::new(start + (code + relative) as u64),
+                                len: length as u64,
+                            },
+                            trailing_dword_address,
+                        };
+                        analysis.indirect_reference_matches(
+                            document,
+                            operand,
+                            profile.mode,
+                            source,
+                            self.target,
+                        )
+                    },
+                )?;
                 (
                     code + advanced,
                     hit.map(|hit| InstructionReference {
@@ -711,7 +729,7 @@ impl ReferenceScan {
                     address,
                     profile,
                     thumb,
-                    (analysis, document),
+                    (analysis, document, FileOffset::new(start + code as u64)),
                 )?;
                 self.thumb_context = if thumb {
                     address
@@ -841,7 +859,7 @@ impl ReferenceScan {
         address: VirtualAddress,
         profile: InstructionProfile,
         thumb: bool,
-        (analysis, document): (&Analysis, &mut Document<impl ByteSource>),
+        (analysis, document, file): (&Analysis, &mut Document<impl ByteSource>, FileOffset),
     ) -> Result<(usize, Option<InstructionReference>), Error> {
         let alignment = profile.mode.alignment() as u64;
         let mut at = 0;
@@ -888,6 +906,30 @@ impl ReferenceScan {
                                 || self.arm_slot_is_backed
                         })
                         .map(|_| ReferenceKind::PcRelative)
+                };
+                let kind = if kind.is_some() {
+                    kind
+                } else if let Some(operand @ AddressOperand::Indirect { .. }) =
+                    decoded.address_operand
+                {
+                    let source = BranchInstruction {
+                        range: FileRange {
+                            offset: FileOffset::new(file.get() + at as u64),
+                            len: decoded.length as u64,
+                        },
+                        trailing_dword_address: false,
+                    };
+                    analysis
+                        .indirect_reference_matches(
+                            document,
+                            operand,
+                            profile.mode,
+                            source,
+                            self.target,
+                        )?
+                        .then_some(ReferenceKind::Branch)
+                } else {
+                    None
                 };
                 if let Some(kind) = kind {
                     return Ok((

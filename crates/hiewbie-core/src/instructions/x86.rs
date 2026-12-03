@@ -1,5 +1,3 @@
-use std::convert::Infallible;
-
 use crate::references::{InstructionReference, ReferenceKind};
 use iced_x86::{
     Decoder, DecoderError, DecoderOptions, FormatMnemonicOptions, Formatter, FormatterOutput,
@@ -412,47 +410,64 @@ pub(crate) enum X86ReferenceOperands {
 pub(crate) fn scan_references(
     bytes: &[u8],
     limit: usize,
-    address: VirtualAddress,
+    (address, target): (VirtualAddress, VirtualAddress),
     profile: InstructionProfile,
-    target: VirtualAddress,
     operands: X86ReferenceOperands,
     bytewise: bool,
-) -> (usize, Option<InstructionReference>) {
-    scan_reference_candidates::<Infallible>(
+    mut matches_indirect: impl FnMut(usize, usize, AddressOperand, bool) -> Result<bool, Error>,
+) -> Result<(usize, Option<InstructionReference>), Error> {
+    scan_reference_candidates(
         bytes,
         limit,
         address,
         profile,
         bytewise,
-        |start, inst, _, ignored| {
+        |start, inst, decoder, ignored| {
             if near_branch(inst) == Some(target) {
                 return Some(Ok(ReferenceKind::Branch));
             }
-            match operands {
-                X86ReferenceOperands::Branches => None,
+            let length = inst.len() + ignored;
+            let source = VirtualAddress::new(address.get() + start as u64);
+            let width = indirect_memory_width(inst);
+            let data = match operands {
+                X86ReferenceOperands::Branches => return None,
                 X86ReferenceOperands::Mapped {
                     slot_bytes_available,
-                } => data_reference(inst, target).filter(|_| {
-                    indirect_memory_width(inst).is_none_or(|width| width <= slot_bytes_available)
-                }),
-                X86ReferenceOperands::IndirectSlots { bytes_available } => {
-                    indirect_memory_width(inst)
-                        .filter(|&width| {
-                            width as u64 <= bytes_available
-                                && x86_flat_span_fits(profile.mode, target, width)
-                                && x86_flat_span_fits(
-                                    profile.mode,
-                                    VirtualAddress::new(address.get() + start as u64),
-                                    inst.len() + ignored,
-                                )
-                        })
-                        .and_then(|_| data_reference(inst, target))
-                }
+                } => data_reference(inst, target)
+                    .filter(|_| width.is_none_or(|width| width <= slot_bytes_available)),
+                X86ReferenceOperands::IndirectSlots { bytes_available } => width
+                    .filter(|&width| {
+                        width as u64 <= bytes_available
+                            && x86_flat_span_fits(profile.mode, target, width)
+                            && x86_flat_span_fits(profile.mode, source, length)
+                    })
+                    .and_then(|_| data_reference(inst, target)),
+            };
+            if let Some(kind) = data {
+                return Some(Ok(kind));
             }
-            .map(Ok)
+            // Segmented near slots use the DOS and NE paths above this scanner.
+            if profile.mode == DecodeMode::X86_16
+                || !x86_flat_span_fits(profile.mode, source, length)
+            {
+                return None;
+            }
+            let width = width.filter(|&width| matches!(width, 2 | 4 | 8))?;
+            let slot = static_memory_address(inst)?;
+            let offsets = decoder.get_constant_offsets(inst);
+            let trailing_dword = offsets.displacement_size() == 4 && offsets.immediate_size() == 0;
+            match matches_indirect(
+                start,
+                length,
+                AddressOperand::Indirect { slot, width },
+                trailing_dword,
+            ) {
+                Ok(true) => Some(Ok(ReferenceKind::Branch)),
+                Ok(false) => None,
+                Err(error) => Some(Err(error)),
+            }
         },
     )
-    .unwrap_or_else(|never| match never {})
 }
 
 pub(crate) fn scan_dos_references(

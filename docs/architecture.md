@@ -455,7 +455,12 @@ query, NE segment, and ARM mapping-symbol boundaries. A direct A32, Thumb,
 or AArch64 branch hit shares the follow command's destination validation.
 A scan caches that result by destination mode. Mapped x86 near-indirect
 slots and ARM/Thumb literal branch slots use the checked pointer extent at
-the query address. The continuation stores
+the query address. A search for the final destination shares the checked
+branch pointer resolver. ELF dynamic writes use a sorted, bounded index
+cached by logical image. A lookup checks both largest end offsets in the
+prefix of writes starting before the slot ends. This identifies overlaps
+without revisiting the relocation table for each instruction.
+The continuation stores
 separate positions for the next instruction and data
 candidate, along with the document generation and reference context revision.
 Changing the interpretation invalidates active scans, results, and page

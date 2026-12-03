@@ -19,6 +19,7 @@ use crate::symbols::{
 
 mod hash;
 mod relocations;
+pub(crate) use relocations::ElfBranchPointers;
 mod versions;
 
 const MAX_MAPPING_CHECKS: usize = 2 * 1024 * 1024;
@@ -179,16 +180,14 @@ pub(super) fn relocation_references<S: ByteSource>(
     relocations::pointers(&loader, reader)
 }
 
-pub(super) fn branch_pointer<S: ByteSource>(
+pub(super) fn branch_pointers<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
     table: &DynamicTable,
     compressed: &[(u64, u64)],
-    slot: VirtualAddress,
-    width: usize,
-) -> Result<Option<crate::formats::RelocatedValue>, FormatError> {
+) -> Result<ElfBranchPointers, FormatError> {
     let loader = relocation_loader(reader, image, table, compressed)?;
-    relocations::branch_pointer(&loader, reader, slot, width)
+    relocations::branch_pointers(&loader, reader)
 }
 
 fn relocation_loader<'a, S: ByteSource>(

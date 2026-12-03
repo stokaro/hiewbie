@@ -2107,6 +2107,14 @@ fn arm_pe_thumb_query_preserves_base_relocation_provenance_and_rejects_imports()
     session.dispatch(Command::FindReferences).unwrap();
     assert_eq!(
         complete_reference_search(&mut session, 3),
+        SearchProgress::Found(FileOffset::new(0x200))
+    );
+    let branch = session.reference_hit().unwrap();
+    assert_eq!(branch.kind, crate::ReferenceKind::Branch);
+    assert_eq!(branch.destination, VirtualAddress::new(0x401008));
+    session.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut session, 3),
         SearchProgress::Found(expected_slot)
     );
     let hit = session.reference_relocation().unwrap();

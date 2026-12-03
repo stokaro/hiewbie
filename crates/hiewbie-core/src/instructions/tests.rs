@@ -5,6 +5,27 @@ const MAPPED: X86ReferenceOperands = X86ReferenceOperands::Mapped {
     slot_bytes_available: 8,
 };
 
+fn scan_references(
+    bytes: &[u8],
+    limit: usize,
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    target: VirtualAddress,
+    operands: X86ReferenceOperands,
+    bytewise: bool,
+) -> (usize, Option<crate::references::InstructionReference>) {
+    super::scan_references(
+        bytes,
+        limit,
+        (address, target),
+        profile,
+        operands,
+        bytewise,
+        |_, _, _, _| Ok(false),
+    )
+    .unwrap()
+}
+
 fn decode(bytes: &[u8], mode: DecodeMode, address: u64) -> DecodedInstruction {
     decode_one(bytes, VirtualAddress::new(address), mode, Endian::Little).unwrap()
 }

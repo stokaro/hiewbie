@@ -1777,7 +1777,11 @@ byte as an instruction start. The scan starts at file byte zero for raw input
 or at the selected image's first file-backed span. It finds x86 near branch
 operands in raw files. An explicit flat x86-32 or x86-64 raw base also enables
 references to complete, file-backed near indirect jump and call slots.
-Search from the slot address to find the instruction that reads it.
+Search from the slot address to find the instruction that reads it. Search
+from the code destination to find the same near indirect instruction when
+Decode can resolve the stored pointer. ARM and Thumb literal loads into PC use
+the same rule with the current source instruction profile and checked target
+state. Runtime-dependent pointers remain searchable by the slot address.
 In mapped images the scan also matches RIP/EIP-relative and fixed-address
 memory operands and full-width address-like immediates. A near indirect x86
 call or jump must have a complete, unambiguously mapped slot to appear as a
@@ -1812,7 +1816,8 @@ relocation scan.
 [Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)
 
 On-demand ELF loader coverage includes DT_REL, DT_RELA, and DT_RELR in
-PT_DYNAMIC, including sectionless files. A write that intersects any byte of an ELF pointer slot
+PT_DYNAMIC, including sectionless files. A dynamic write index is built once
+per logical image for branch navigation and reference scanning. A write that intersects any byte of an ELF pointer slot
 suppresses the conflicting result. Unaffected slots retain their exact bytes
 and record offsets. Unknown write extents limit the usable range, and unreadable
 loader tables can leave the entire ELF relocation inventory unavailable.

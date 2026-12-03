@@ -1386,8 +1386,12 @@ try {
     await key("Backspace");
     await waitPosition("0000000000000000");
     await poll("the restored ARM source", async () => (await text("#viewport")).includes("ldr"));
+    await runNamed("navigate.goto", '{"offset":32}');
+    await key("F6");
+    await waitPosition("0000000000000000");
+    await poll("the ARM source of the Thumb target", async () => (await text("#viewport")).includes("ldr"));
     assert.deepEqual(await readFile(armFixture), armBytes);
-    console.log("PASS: Chromium opened an ARM literal slot and followed and returned from its Thumb target.");
+    console.log("PASS: Chromium found the ARM instruction referring to a Thumb target and kept its separate literal slot.");
 
     for (const [order, encoded] of [
         ["little", "00E0C04600F0"],
@@ -2134,10 +2138,11 @@ try {
         await waitPosition("0000000000000004");
         await runNamed("navigate.follow-branch", '{"index":1}');
         await waitPosition("0000000000000020");
-        await key("Backspace");
+        await key("F6");
         await waitPosition("0000000000000004");
+        await poll(`the raw ${modeName} call to the target`, async () => (await text("#viewport")).includes("call"));
         assert.deepEqual(await readFile(fixture), bytes);
-        console.log(`PASS: Chromium opened an explicit-base raw ${modeName} slot, browsed its references, followed the target, and returned.`);
+        console.log(`PASS: Chromium found the raw ${modeName} call through both its checked slot and its code target.`);
     }
 
     const peImportFixture = join(directory, "pe-import-pointer.exe");
@@ -2179,6 +2184,10 @@ try {
     await poll("the PE import slot in Hex", async () => (await text("#position")).includes(" Hex "));
     await key("Backspace");
     await waitPosition("0000000000000200");
+    await runNamed("navigate.goto", '{"offset":544}');
+    await key("F6");
+    await waitStatus("Target not found");
+    await waitPosition("0000000000000220");
     assert.deepEqual(await readFile(peImportFixture), peImportBytes);
     console.log("PASS: Chromium refused a PE import's stored code address and opened the slot in Hex.");
 
@@ -2209,13 +2218,19 @@ try {
     await runNamed("navigate.follow-branch", '{"index":1}');
     await waitPosition("0000000000000208");
     await runNamed("analysis.reference-list");
-    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000000200.*Branch.*DFF800F0/);
     assert.match(await text(referenceRows), /0000000000000204.*09104000/);
+    await evaluate(`(() => {
+        const rows = document.querySelector(${JSON.stringify(referenceRows)});
+        rows.selectedIndex = 1;
+        rows.dispatchEvent(new Event("change"));
+    })()`);
     await referenceButton("Go to source");
     await waitPosition("0000000000000204");
     await poll("the ARM PE relocation source in Hex", async () => (await text("#position")).includes(" Hex "));
     assert.deepEqual(await readFile(armPeFixture), armPeBytes);
-    console.log("PASS: Chromium followed an ARM PE literal branch and found its Thumb pointer relocation.");
+    console.log("PASS: Chromium found an ARM PE instruction and its independent Thumb pointer relocation.");
 
     const conflictingPeFixture = join(directory, "pe-conflicting-base-writes.exe");
     const conflictingPeBytes = Buffer.from(peImportBytes);

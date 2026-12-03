@@ -458,7 +458,14 @@ mod tests {
                     })
                     .unwrap();
                 assert_eq!(finish(&mut editor), ReferenceListProgress::Complete);
-                assert!(editor.reference_list().unwrap().hits().is_empty());
+                let hits = editor.reference_list().unwrap().hits();
+                assert_eq!(hits.len(), expected.len());
+                for (hit, &at) in hits.iter().zip(expected) {
+                    assert_eq!(hit.source.offset, FileOffset::new(at as u64));
+                    assert_eq!(hit.kind, ReferenceKind::Branch);
+                    assert_eq!(hit.destination.get(), base + target.get());
+                    assert_eq!(hit.bytes(), &bytes[at..at + 6]);
+                }
                 assert_eq!(editor.cursor(), target);
                 assert!(!editor.document().is_dirty());
             }

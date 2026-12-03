@@ -14,6 +14,7 @@ use crate::instructions::DecodeMode;
 use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 mod elf;
+pub(crate) use elf::ElfBranchPointers;
 mod macho;
 mod pe;
 
@@ -266,13 +267,11 @@ pub(crate) fn inspect_loader_relocations<S: ByteSource>(
         _ => Ok((Vec::new(), false)),
     }
 }
-pub(crate) fn inspect_elf_branch_pointer<S: ByteSource>(
+pub(crate) fn inspect_elf_branch_pointers<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,
-    slot: VirtualAddress,
-    width: usize,
-) -> Result<Option<crate::formats::RelocatedValue>, FormatError> {
-    elf::branch_pointer(&mut relocation_reader(document, image)?, image, slot, width)
+) -> Result<ElfBranchPointers, FormatError> {
+    elf::branch_pointers(&mut relocation_reader(document, image)?, image)
 }
 
 pub(crate) fn inspect_pe_import_spans<S: ByteSource>(

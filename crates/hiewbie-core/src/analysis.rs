@@ -79,6 +79,25 @@ impl CodeRow {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct BranchInstruction {
+    pub range: FileRange,
+    pub trailing_dword_address: bool,
+}
+
+impl BranchInstruction {
+    fn decoded(instruction: &DecodedInstruction, offset: FileOffset) -> Self {
+        Self {
+            range: FileRange {
+                offset,
+                len: instruction.length as u64,
+            },
+            trailing_dword_address: instruction.x86_displacement_bytes == 4
+                && instruction.x86_immediate_bytes == 0,
+        }
+    }
+}
+
 struct BranchSlot<T> {
     operand: AddressOperand,
     target: Result<T, Error>,
@@ -165,6 +184,7 @@ pub(crate) struct Analysis {
     pub symbol_problem: Option<String>,
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
+    elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
@@ -212,6 +232,7 @@ impl Analysis {
         self.revision = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.problem = None;
         self.clear_symbols();
@@ -231,6 +252,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.problem = None;
         self.clear_symbols();
@@ -336,6 +358,39 @@ impl Analysis {
             }
         }
         self.loader_relocations_loaded = true;
+        Ok(())
+    }
+
+    pub(crate) fn load_reference_metadata<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        self.load_reference_relocations(document)?;
+        if self.context().mode.is_some_and(|mode| {
+            mode.is_x86() || matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+        }) {
+            self.load_elf_branch_pointers(document)?;
+            self.load_pe_import_spans(document)?;
+        }
+        Ok(())
+    }
+
+    fn load_elf_branch_pointers<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        if self.elf_branch_pointers.is_none()
+            && let Some(image) = &self.executable
+            && image.elf_dynamic.is_some()
+        {
+            self.elf_branch_pointers = Some(
+                match symbols::inspect_elf_branch_pointers(document, image) {
+                    Ok(pointers) => Ok(pointers),
+                    Err(formats::FormatError::Document(error)) => return Err(error),
+                    Err(error) => Err(error.to_string()),
+                },
+            );
+        }
         Ok(())
     }
 
@@ -813,7 +868,33 @@ impl Analysis {
             self.branch_pointer_span(slot, width, mode, document.len())?;
             self.load_pe_import_spans(document)?;
         }
-        self.indirect_destination(document, slot, width, mode, true, source)
+        self.load_elf_branch_pointers(document)?;
+        self.indirect_destination(
+            document,
+            slot,
+            width,
+            mode,
+            true,
+            BranchInstruction::decoded(source.0, source.1),
+        )
+    }
+
+    pub(crate) fn indirect_reference_matches<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        operand: AddressOperand,
+        mode: DecodeMode,
+        source: BranchInstruction,
+        target: VirtualAddress,
+    ) -> Result<bool, Error> {
+        let AddressOperand::Indirect { slot, width } = operand else {
+            return Ok(false);
+        };
+        match self.indirect_destination(document, slot, width, mode, true, source) {
+            Ok((branch, _)) => Ok(branch.address == target),
+            Err(error @ Error::Io(_)) => Err(error),
+            Err(_) => Ok(false),
+        }
     }
 
     fn indirect_destination<S: ByteSource>(
@@ -823,16 +904,12 @@ impl Analysis {
         width: usize,
         mode: DecodeMode,
         resolve_loader: bool,
-        source: (&DecodedInstruction, FileOffset),
+        instruction: BranchInstruction,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if !matches!(width, 2 | 4 | 8) {
             return Err(analysis_error("unsupported indirect pointer width"));
         }
-        let (instruction, instruction_offset) = source;
-        let source = FileRange {
-            offset: instruction_offset,
-            len: instruction.length as u64,
-        };
+        let source = instruction.range;
         let len = document.len();
         let start = self.branch_pointer_span(slot, width, mode, len)?;
         if let Some(image) = &self.executable
@@ -875,14 +952,12 @@ impl Analysis {
         } else if let Some(image) = &self.executable
             && image.elf_dynamic.is_some()
         {
-            elf_branch_pointer_value(document, image, slot, width, resolve_loader)?
+            self.elf_branch_pointer_value(image, slot, width, resolve_loader)?
         } else if let Some(image) = &self.executable
             && image.uses_coff_base_relocations()
             && mode.is_x86()
         {
-            let address_field = (mode == DecodeMode::X86_32
-                && instruction.x86_displacement_bytes == 4
-                && instruction.x86_immediate_bytes == 0)
+            let address_field = (mode == DecodeMode::X86_32 && instruction.trailing_dword_address)
                 .then(|| source.end().ok()?.get().checked_sub(4).map(FileOffset::new))
                 .flatten()
                 .filter(|offset| *offset > source.offset)
@@ -947,7 +1022,7 @@ impl Analysis {
                 (BinaryFormat::Elf32, Machine::Arm) => {
                     match (elf_file_type(image), image.elf_dynamic.is_some()) {
                         (Some(2 | 3), true) => {
-                            elf_branch_pointer_value(document, image, slot, 4, resolve_loader)?
+                            self.elf_branch_pointer_value(image, slot, 4, resolve_loader)?
                         }
                         (Some(2), false) => RelocatedValue::Stored,
                         _ => {
@@ -1032,6 +1107,33 @@ impl Analysis {
             ));
         }
         Ok((BranchTarget { address, mode }, offset))
+    }
+
+    fn elf_branch_pointer_value(
+        &self,
+        image: &Executable,
+        slot: VirtualAddress,
+        width: usize,
+        resolve_loader: bool,
+    ) -> Result<RelocatedValue, Error> {
+        if !resolve_loader {
+            return Err(analysis_error(
+                "ELF pointer relocation is checked on follow",
+            ));
+        }
+        let pointers = self
+            .elf_branch_pointers
+            .as_ref()
+            .ok_or_else(|| analysis_error("ELF pointer relocation metadata is unavailable"))?
+            .as_ref()
+            .map_err(analysis_error)?;
+        match pointers.at(slot, width).map_err(analysis_error)? {
+            Some(relocation) => Ok(relocation),
+            None if elf_file_type(image) == Some(2) => Ok(RelocatedValue::Stored),
+            None => Err(analysis_error(
+                "indirect branch requires a proven ELF pointer relocation",
+            )),
+        }
     }
 
     fn macho_branch_pointer(
@@ -1564,7 +1666,7 @@ impl Analysis {
                             width,
                             mode,
                             false,
-                            (&instruction, offset),
+                            BranchInstruction::decoded(&instruction, offset),
                         )
                         .ok()
                         .map(|(target, _)| target),
@@ -1732,32 +1834,6 @@ fn coff_branch_pointer(
         ));
     }
     Ok(RelocatedValue::Stored)
-}
-
-fn elf_branch_pointer_value<S: ByteSource>(
-    document: &mut Document<S>,
-    image: &Executable,
-    slot: VirtualAddress,
-    width: usize,
-    resolve_loader: bool,
-) -> Result<RelocatedValue, Error> {
-    if !resolve_loader {
-        return Err(analysis_error(
-            "ELF pointer relocation is checked on follow",
-        ));
-    }
-    match symbols::inspect_elf_branch_pointer(document, image, slot, width).map_err(|error| {
-        match error {
-            formats::FormatError::Document(error) => error,
-            other => analysis_error(other),
-        }
-    })? {
-        Some(relocation) => Ok(relocation),
-        None if elf_file_type(image) == Some(2) => Ok(RelocatedValue::Stored),
-        None => Err(analysis_error(
-            "indirect branch requires a proven ELF pointer relocation",
-        )),
-    }
 }
 
 pub(crate) fn analysis_error(error: impl std::fmt::Display) -> Error {

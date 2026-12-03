@@ -16,6 +16,7 @@ use crate::{ByteSource, FileOffset};
 
 mod arm_mapping;
 mod dynamic;
+pub(crate) use dynamic::ElfBranchPointers;
 
 use arm_mapping::Marker;
 
@@ -330,25 +331,16 @@ pub(super) fn relocation_references<S: ByteSource>(
     dynamic::relocation_references(reader, image, table, &relocation_compressed_spans(image))
 }
 
-pub(super) fn branch_pointer<S: ByteSource>(
+pub(super) fn branch_pointers<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
-    slot: VirtualAddress,
-    width: usize,
-) -> Result<Option<crate::formats::RelocatedValue>, FormatError> {
+) -> Result<ElfBranchPointers, FormatError> {
     let Some(DynamicMetadata::Table(table)) = &image.elf_dynamic else {
         return Err(FormatError::Unsupported(
             "ELF dynamic relocation metadata is unavailable",
         ));
     };
-    dynamic::branch_pointer(
-        reader,
-        image,
-        table,
-        &relocation_compressed_spans(image),
-        slot,
-        width,
-    )
+    dynamic::branch_pointers(reader, image, table, &relocation_compressed_spans(image))
 }
 
 fn relocation_compressed_spans(image: &Executable) -> Vec<(u64, u64)> {
