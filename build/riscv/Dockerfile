@@ -3,6 +3,7 @@ FROM docker.io/library/alpine:3.23.8@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b03
 FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
 COPY --chmod=0755 ubuntu-snapshot-apt.sh /usr/local/bin/ubuntu-snapshot-apt
+COPY ubuntu-snapshot/dists/ /var/lib/hiewbie-ubuntu-snapshot/dists/
 
 RUN --mount=type=bind,from=bootstrap-roots,source=/etc/ssl/certs/ca-certificates.crt,target=/run/bootstrap-ca.pem \
     printf 'Acquire::https::CaInfo "/run/bootstrap-ca.pem";\n' > /run/bootstrap-apt.conf \
