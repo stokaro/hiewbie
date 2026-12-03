@@ -6511,6 +6511,33 @@ fn code_matches_the_observed_16_bit_instruction_rows() {
 }
 
 #[test]
+fn code_matches_observed_legacy_simd_opcode_and_operand_cells() {
+    for row in include_str!("../../../../tests/fixtures/x86-sse-map-hiew-8.63.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let [bits, _, _, _, hex, opcodes, expected]: [&str; 7] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let mut bytes = [0x90; 16];
+        for (index, byte) in bytes.iter_mut().take(hex.len() / 2).enumerate() {
+            *byte = u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let mut ui = ui(&bytes);
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        key(&mut ui, KeyCode::Enter);
+        let output = screen(&mut ui, 100, 8);
+        let instruction = output.lines().nth(1).unwrap();
+        let opcode_cells: String = instruction.chars().skip(12).take(30).collect();
+        let operand_cells: String = instruction.chars().skip(43).collect();
+        assert_eq!(opcode_cells.trim_end(), opcodes, "{row}");
+        assert_eq!(operand_cells.trim_end(), expected, "{row}");
+    }
+}
+
+#[test]
 fn code_uses_encoded_x86_displacements_and_hides_implicit_fld_destination() {
     for (mode, bytes, expected) in [
         (DecodeMode::X86_16, &[0xd9, 0xc0][..], "fld          st(0)"),

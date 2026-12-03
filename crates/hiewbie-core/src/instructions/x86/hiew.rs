@@ -205,7 +205,7 @@ pub(super) fn decoder_bytes<'a>(
     }
     if !bytes
         .iter()
-        .any(|byte| matches!(byte, 0x78 | 0x79 | 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0))
+        .any(|byte| matches!(byte, 0x2a | 0x78 | 0x79 | 0xae | 0xc4 | 0xc5 | 0xc7 | 0xf0))
     {
         return (bytes, PrefixOverride::default());
     }
@@ -225,6 +225,13 @@ pub(super) fn decoder_bytes<'a>(
             scratch[start + 2] = register;
             return (&scratch[..bytes.len()], PrefixOverride::default());
         }
+    }
+    if matches!(opcode, [0x0f, 0x38, 0x2a, 0xc0..=0xff, ..]) && prefixes.contains(&0x66) {
+        // HIEW displays the register-only MOVNTDQA form. PCMPEQQ has
+        // the same prefix and XMM selectors and accepts register sources.
+        scratch[..bytes.len()].copy_from_slice(bytes);
+        scratch[start + 2] = 0x29;
+        return (&scratch[..bytes.len()], PrefixOverride::default());
     }
     if let [0x0f, 0xae, modrm, ..] = opcode {
         if *modrm >= 0xe8
@@ -555,19 +562,22 @@ fn legacy_extension_rejection(
             None if matches!(opcode.get(3), Some(0xc0..=0xff)) => Some((3, "#UD(mod)")),
             _ => None,
         },
-        // The SSSE3 packed and SSE4.1 control instructions reject an active
-        // repeat or LOCK before ModR/M. PALIGNR also has an unprefixed MMX form.
+        // These legacy SIMD instructions reject repeat and LOCK before
+        // ModR/M. SSSE3 packed operations and PALIGNR also have MMX forms.
         [0x0f, map, operation, ..]
-            if matches!(
-                (*map, *operation),
-                (0x38, 0x00..=0x0b | 0x1c..=0x1e)
-                    | (0x3a, 0x08..=0x0b | 0x0f | 0x40..=0x42)
-            ) =>
+            if legacy_simd_map(*map, *operation)
+                || matches!(
+                    (*map, *operation),
+                    (0x38, 0x00..=0x0b | 0x1c..=0x1e)
+                        | (0x3a, 0x08..=0x0b | 0x0f | 0x40..=0x42)
+                ) =>
         {
             match group_one {
                 Some(0xf0) => Some((3, "#UD(lock)")),
                 Some(_) => Some((3, "#UD")),
-                None if *map == 0x3a && *operation != 0x0f && mandatory != Some(&0x66) => {
+                None if mandatory != Some(&0x66)
+                    && !matches!((*map, *operation), (0x38, 0x00..=0x0b | 0x1c..=0x1e) | (0x3a, 0x0f)) =>
+                {
                     Some((3, "#UD"))
                 }
                 None => None,
@@ -590,6 +600,23 @@ fn legacy_extension_rejection(
         )),
         _ => None,
     }
+}
+
+fn legacy_simd_map(map: u8, operation: u8) -> bool {
+    matches!(
+        (map, operation),
+        (
+            0x38,
+            0x10 | 0x14 | 0x15 | 0x17 | 0x20..=0x25 | 0x28..=0x2b
+                | 0x30..=0x35 | 0x37..=0x41 | 0xdb..=0xdf
+        ) | (0x3a, 0x44 | 0xdf)
+    )
+}
+
+pub(super) fn shows_legacy_simd_cs(bytes: &[u8], mode: DecodeMode) -> bool {
+    opcode_start(bytes, mode).is_some_and(|start| {
+        matches!(&bytes[start..], [0x0f, map, operation, ..] if legacy_simd_map(*map, *operation))
+    })
 }
 
 enum GroupNinePrefixes {
@@ -817,6 +844,12 @@ pub(super) fn display_instruction(
         Code::Tzcnt_r32_rm32 => displayed.set_code(Code::Bsf_r32_rm32),
         Code::Tzcnt_r64_rm64 => displayed.set_code(Code::Bsf_r64_rm64),
         Code::Clflushopt_m8 => displayed.set_code(Code::Clflush_m8),
+        Code::Pcmpeqq_xmm_xmmm128
+            if opcode_start(bytes, profile.mode)
+                .is_some_and(|start| matches!(&bytes[start..], [0x0f, 0x38, 0x2a, ..])) =>
+        {
+            displayed.set_code(Code::Movntdqa_xmm_m128);
+        }
         // The observed comparison names use only the predicate field.
         // Keep the original immediate for byte spans and metadata.
         Code::Cmpps_xmm_xmmm128_imm8

@@ -87,6 +87,11 @@ fn hiew_sse_legacy_controls_preserve_boundaries_and_aligned_references() {
 }
 
 #[test]
+fn hiew_legacy_simd_map_preserves_boundaries_and_references() {
+    assert_eq!(conformance::check_hiew_legacy_simd_map(), 1756);
+}
+
+#[test]
 fn hiew_extension_rows_preserve_observed_boundaries_and_aligned_references() {
     assert_eq!(conformance::check_hiew_extension_boundaries(), 561);
 }

@@ -39,8 +39,8 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | MMX and 3DNow! | `paddb`, all 256 trailing 3DNow! selector bytes and representative memory/prefix forms | 16/32/64 | MMX and all 24 defined 3DNow! selectors decode. The other selectors show `#3D` with the full instruction bytes and operands. |
-| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. Dedicated matrices cover SSSE3 and SSE4.1 prefixes and the shared VMX and SSE4a opcodes. INSERTQ stops at its opcode. |
-| POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
+| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. Dedicated matrices cover SSSE3 and SSE4.1 immediate and register maps, PCMPGTQ, and the shared VMX and SSE4a opcodes. INSERTQ stops at its opcode. |
+| POPCNT, AES-NI, PCLMULQDQ | `popcnt`, all six legacy AES-NI opcodes, and `pclmulqdq` | 16/32/64 | Legal sampled forms decode in all three modes. Prefix rejections for legacy AES and PCLMULQDQ stop before ModR/M. |
 | AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
 | FMA3 | All FMA3 mnemonics with register and memory forms | 16/32/64 | Valid forms decode in 32/64. In 16-bit mode the VEX start uses legacy decoding. |
 | Group 9 | `rdrand`, `rdseed`, `cmpxchg8b`, `cmpxchg16b`, and VMX pointer operations | 16/32/64 | The `0F C7` selector matrix records prefix precedence and opcode-only rejection boundaries. |
@@ -305,6 +305,35 @@ opcode in all three modes. Twelve LLVM-assembled portable controls verify
 instruction lengths and truncated results, with independent RIP-relative
 memory targets for `ROUNDSS` and `PABSD`.
 [Intel instruction set reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
+
+### Legacy SSE4.1 register map, PCMPGTQ, and AES-NI
+
+The [legacy SIMD corpus](../tests/fixtures/x86-sse-map-hiew-8.63.tsv)
+records 1,296 licensed HIEW 8.63 rows across all three x86 modes. It covers
+SSE4.1 variable blends, PTEST, signed and unsigned widening moves, the
+integer comparisons and min/max forms, products, packing, PHMINPOSUW,
+and MOVNTDQA. It also covers SSE4.2 PCMPGTQ, the six legacy AES-NI opcodes,
+and PCLMULQDQ. There are 432 NOP-padded slots per mode, including
+register, memory, address-size, REX, repeated-prefix and prefix-order cases.
+LLVM MC 23.1.6 reassembled 75 architectural register and memory forms
+byte for byte.
+[Intel SSE4.1 encodings](https://www.intel.com/content/dam/develop/external/us/en/documents/d9156103-705230.pdf#page=181) ·
+[Intel AESENC encodings](https://cdrdv2-public.intel.com/835781/325462-sdm-vol-1-2abcd-3abcd-4.pdf#page=655)
+
+In the compatibility profile these opcodes stop before ModR/M when
+66 is absent or a repeat or LOCK prefix is active. The diagnostic is
+`#UD(lock)` for active LOCK and `#UD` for other tested prefix failures.
+The aligned reference scan can find an instruction beginning at the
+unconsumed byte.
+
+The compatibility profile displays the sampled register-only MOVNTDQA
+rows with their XMM selectors and no address operand. Architectural
+MOVNTDQA requires a memory source. Long-mode memory rows retain the
+observed CS spelling without adding a segment base to reference addresses.
+The shared fixtures verify opcode spans, truncated portable instructions,
+and checked RIP-relative addresses. The native terminal test compares all
+captured instruction cells.
+[Intel MOVNTDQA](https://cdrdv2-public.intel.com/858447/253667-088-sdm-vol-2b.pdf#page=99)
 
 ### SHA opcode boundaries
 

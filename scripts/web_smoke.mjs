@@ -1525,6 +1525,25 @@ try {
     assert.deepEqual(await readFile(packedShiftFixture), packedShiftBytes);
     console.log("PASS: Chromium decoded HIEW packed shift boundaries and followed aligned F6.");
 
+    const simdMapFixture = join(directory, "x86-sse-map.bin");
+    const simdMapBytes = Buffer.from("660F382ACA660F382048200F3817EB03909090C3", "hex");
+    await writeFile(simdMapFixture, simdMapBytes);
+    await selectFile("#file", simdMapFixture);
+    await poll("the x86 legacy SIMD fixture", async () =>
+        (await text("#filename")) === "x86-sse-map.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("legacy SIMD register forms and rejection boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["660F382ACA", "movntdqa xmm1,xmm2", "pmovsxbw xmm1,[rax+0x20]", "0F3817", "#UD"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":19}');
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000000E");
+    assert.deepEqual(await readFile(simdMapFixture), simdMapBytes);
+    console.log("PASS: Chromium decoded legacy SIMD register forms and followed aligned F6.");
+
     const sse42Fixture = join(directory, "x86-sse42-strings.bin");
     const sse42Bytes = Buffer.from("C4E37560EB029090C3660F3A63D6FF", "hex");
     await writeFile(sse42Fixture, sse42Bytes);

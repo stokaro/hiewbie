@@ -94,6 +94,17 @@ pub(super) fn decode(
         formatter.options_mut().set_use_pseudo_ops(false);
     }
     let mut displayed = hiew::display_instruction(decoded, profile, bytes);
+    if profile.hiew_x86
+        && mode == DecodeMode::X86_64
+        && displayed.segment_prefix() == Register::CS
+        && hiew::shows_legacy_simd_cs(bytes, mode)
+    {
+        // This reference display preserves CS even when long-mode hardware
+        // ignores it for these memory operands.
+        formatter
+            .options_mut()
+            .set_always_show_segment_register(true);
+    }
     if let Some(waiting_code) = prefix.waiting_code {
         displayed.set_code(waiting_code);
         formatter
