@@ -1039,6 +1039,13 @@ Hiewbie also finds `.00010004` with F6 and offers the stored 16:16 operand
 as a separate Hex result on continuation. The two results have distinct
 source offsets and the same NE destination.
 
+On generated DOS MZ files, HIEW 8.63 showed physical offsets. With the
+16-bit decoder selected, it displayed the CS-relative near call without a
+jump label. F6 reported no match when queried from the stored pointer slot
+or the code destination in the sampled fixtures. Hiewbie uses the DOS
+load-module mapping and can search either address when the corresponding
+bytes and active CS are known.
+
 [Windows reference observations](../evidence/hiew-8.63-windows-references.json)
 
 ### Display base

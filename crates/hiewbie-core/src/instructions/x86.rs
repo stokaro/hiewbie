@@ -8,7 +8,7 @@ use iced_x86::{
 
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, TextBuffer, X86CsFarSlot, X86FarBranch, fallback, instruction,
+    MAX_INSTRUCTION_BYTES, TextBuffer, X86CsBranchSlot, X86FarBranch, fallback, instruction,
 };
 use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
 use crate::{Error, FileOffset};
@@ -158,7 +158,7 @@ pub(super) fn decode(
         let near_indirect = decoded.is_call_near_indirect() || decoded.is_jmp_near_indirect();
         result.indirect_branch = far_indirect || near_indirect;
         if mode == DecodeMode::X86_16 {
-            result.x86_cs_far_slot = cs_far_slot(&decoded);
+            result.x86_cs_branch_slot = cs_branch_slot(&decoded);
         }
         result.x86_far_branch = far_branch_offset(&decoded).map(|offset| X86FarBranch {
             segment: decoded.far_branch_selector(),
@@ -210,17 +210,23 @@ fn indirect_memory_width(instruction: &Instruction) -> Option<usize> {
         .then(|| instruction.memory_size().size())
 }
 
-fn cs_far_slot(instruction: &Instruction) -> Option<X86CsFarSlot> {
-    let width = instruction.memory_size().size();
-    if !(instruction.is_call_far_indirect() || instruction.is_jmp_far_indirect())
-        || instruction.segment_prefix() != Register::CS
-        || !matches!(width, 4 | 6)
-    {
+fn cs_branch_slot(instruction: &Instruction) -> Option<X86CsBranchSlot> {
+    if instruction.segment_prefix() != Register::CS || instruction.op0_kind() != OpKind::Memory {
         return None;
     }
-    Some(X86CsFarSlot {
+    let far = instruction.is_call_far_indirect() || instruction.is_jmp_far_indirect();
+    let offset_width = if far {
+        instruction.memory_size().size().checked_sub(2)?
+    } else {
+        indirect_memory_width(instruction)?
+    };
+    if !matches!(offset_width, 2 | 4) {
+        return None;
+    }
+    Some(X86CsBranchSlot {
         offset: static_memory_address(instruction)?.get(),
-        offset_width: width - 2,
+        offset_width,
+        far,
     })
 }
 
@@ -410,10 +416,10 @@ pub(crate) fn scan_dos_references(
     profile: InstructionProfile,
     target: (VirtualAddress, &Executable),
     bytewise: bool,
-    mut classify_far_slot: impl FnMut(
+    mut classify_slot: impl FnMut(
         FileOffset,
         usize,
-        X86CsFarSlot,
+        X86CsBranchSlot,
     ) -> Result<Option<ReferenceKind>, Error>,
 ) -> Result<(usize, Option<InstructionReference>), Error> {
     let (file, address) = source;
@@ -427,8 +433,8 @@ pub(crate) fn scan_dos_references(
         |start, inst, decoder, ignored| {
             let source = FileOffset::new(file.get().checked_add(start as u64)?);
             let length = inst.len() + ignored;
-            if let Some(slot) = cs_far_slot(inst) {
-                return classify_far_slot(source, length, slot).transpose();
+            if let Some(slot) = cs_branch_slot(inst) {
+                return classify_slot(source, length, slot).transpose();
             }
             let (destination, selector_byte) = if let Some(ip) = far_branch_offset(inst) {
                 let constants = decoder.get_constant_offsets(inst);
@@ -483,7 +489,7 @@ pub(crate) fn scan_ne_references(
                 len: length as u64,
             };
             if profile.mode == DecodeMode::X86_16
-                && let Some(operand) = cs_far_slot(inst)
+                && let Some(operand) = cs_branch_slot(inst).filter(|slot| slot.far)
             {
                 let (slot, destination) = image
                     .ne_cs_far_slot(

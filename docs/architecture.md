@@ -362,16 +362,16 @@ must have exactly one DOS relocation in a complete table, and the rest of the
 instruction must be unaffected by relocations. The resulting target must map
 back to a stored byte. For an absolute CS-relative indirect branch, the
 instruction bytes must be free of relocations. The load module must back the
-entire pointer within the current segment, and its selector must have exactly
-one relocation. The fully backed slot can be opened in Hex independently
-of its resolved code target. Return restores the origin's segment and viewport.
-F6 uses that same active CS and scans at most 64 KiB of its stored bytes. It
-matches near branches by segment-relative IP. Far immediate and absolute
-CS-relative indirect branches use their checked relocated selector and offset.
-A query for the slot address identifies the instruction that reads it even
-when the destination cannot be resolved statically. Each indirect candidate
-requires at most one four- or six-byte pointer read through the shared Decode
-resolver. A failed read propagates to the scan. A sorted list of validated selector writes
+entire pointer within the current segment. A near pointer supplies an offset
+untouched by relocations and uses the active CS. A far pointer requires exactly
+one relocation on its selector. The fully backed slot can be opened in Hex
+independently of its code target. Return restores the origin's segment and viewport.
+F6 uses that same active CS and scans at most 64 KiB of its stored bytes. Near
+branches use a segment-relative IP. Far branches use a checked relocated
+selector and an offset. A query for the slot address identifies the instruction
+that reads it even when the destination cannot be resolved statically. Each
+indirect candidate requires at most one two-, four-, or six-byte pointer read
+through the shared Decode resolver. A failed read propagates to the scan. A sorted list of validated selector writes
 supports bounded overlap checks while the structural records retain table
 order. Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
 and applying relocations to the document are outside the mapping. A recognized

@@ -8,7 +8,7 @@ use crate::formats::{
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    InstructionProfile, ThumbItState, X86CsFarSlot, X86FarBranch, decode_in_profile,
+    InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch, decode_in_profile,
     decode_thumb_with_it, mapped_arm_data, thumb_encoded_width, x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
@@ -63,7 +63,7 @@ pub struct CodeRow {
     pub indirect_target: Option<VirtualAddress>,
     /// Marks the first valid row in a span whose Thumb IT context is unknown.
     pub thumb_it_unknown: bool,
-    pub(crate) dos_far_target: Option<DosAddress>,
+    pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
 }
@@ -72,14 +72,14 @@ impl CodeRow {
     /// A branch destination resolved in the selected file interpretation.
     #[must_use]
     pub fn branch_target(&self) -> Option<BranchTarget> {
-        self.dos_far_target
+        self.dos_target
             .map(dos_branch_target)
             .or(self.instruction.direct_branch)
             .or(self.indirect_branch_target)
     }
 }
 
-struct DosFarSlot {
+struct DosBranchSlot {
     operand: AddressOperand,
     target: Result<DosAddress, Error>,
 }
@@ -556,54 +556,61 @@ impl Analysis {
             .as_ref()
             .ok_or("far branch requires a known segment mapping")?;
         image.verify_dos_relocation_span(start, length, Some(branch.segment_byte))?;
-        self.checked_dos_far_target(branch.segment, branch.offset, len)
+        self.checked_dos_target(branch.segment, branch.offset, len)
     }
 
-    fn dos_far_slot<S: ByteSource>(
+    fn dos_branch_slot<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         instruction_offset: FileOffset,
         instruction_length: usize,
-        segment_base: u64,
-        slot: X86CsFarSlot,
-    ) -> Result<DosFarSlot, &'static str> {
+        segment: u16,
+        slot: X86CsBranchSlot,
+    ) -> Result<DosBranchSlot, &'static str> {
         let image = self
             .executable
             .as_ref()
-            .ok_or("far branch requires a known segment mapping")?;
+            .ok_or("indirect branch requires a known DOS segment mapping")?;
         image.verify_dos_relocation_span(instruction_offset, instruction_length, None)?;
-        let width = slot.offset_width + 2;
+        let width = slot.offset_width + if slot.far { 2 } else { 0 };
         if slot
             .offset
             .checked_add(width as u64)
             .is_none_or(|end| end > 0x10000)
         {
-            return Err("DOS far pointer exceeds the code segment");
+            return Err("DOS branch pointer exceeds the code segment");
         }
-        let address = VirtualAddress::new(segment_base + slot.offset);
+        let address = DosAddress {
+            segment,
+            offset: slot.offset as u16,
+        }
+        .linear();
         let location = self
             .contiguous_virtual_span(address, width, document.len())
-            .map_err(|_| "DOS far pointer is not fully backed by the load module")?;
+            .map_err(|_| "DOS branch pointer is not fully backed by the load module")?;
         let target = image
-            .verify_dos_relocation_span(location, width, Some(slot.offset_width))
+            .verify_dos_relocation_span(location, width, slot.far.then_some(slot.offset_width))
             .map_err(Error::Unavailable)
             .and_then(|()| {
                 let mut bytes = [0; 6];
                 if document.read_at(location, &mut bytes[..width])? != width {
                     return Err(std::io::Error::new(
                         std::io::ErrorKind::UnexpectedEof,
-                        "DOS far pointer is truncated",
+                        "DOS branch pointer is truncated",
                     )
                     .into());
                 }
-                let segment =
-                    u16::from_le_bytes([bytes[slot.offset_width], bytes[slot.offset_width + 1]]);
+                let target_segment = if slot.far {
+                    u16::from_le_bytes([bytes[slot.offset_width], bytes[slot.offset_width + 1]])
+                } else {
+                    segment
+                };
                 bytes[slot.offset_width..].fill(0);
                 let offset = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-                self.checked_dos_far_target(segment, offset, document.len())
+                self.checked_dos_target(target_segment, offset, document.len())
                     .map_err(Error::Unavailable)
             });
-        Ok(DosFarSlot {
+        Ok(DosBranchSlot {
             operand: AddressOperand::Indirect {
                 slot: address,
                 width,
@@ -612,19 +619,22 @@ impl Analysis {
         })
     }
 
-    pub(crate) fn dos_far_reference<S: ByteSource>(
+    pub(crate) fn dos_branch_slot_reference<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         instruction_offset: FileOffset,
         instruction_length: usize,
         segment: u16,
-        slot: X86CsFarSlot,
+        slot: X86CsBranchSlot,
         target: VirtualAddress,
     ) -> Result<Option<ReferenceKind>, Error> {
-        let base = DosAddress { segment, offset: 0 }.linear().get();
-        let Ok(slot) =
-            self.dos_far_slot(document, instruction_offset, instruction_length, base, slot)
-        else {
+        let Ok(slot) = self.dos_branch_slot(
+            document,
+            instruction_offset,
+            instruction_length,
+            segment,
+            slot,
+        ) else {
             return Ok(None);
         };
         match slot.target {
@@ -636,7 +646,7 @@ impl Analysis {
         }
     }
 
-    fn checked_dos_far_target(
+    fn checked_dos_target(
         &self,
         segment: u16,
         offset: u32,
@@ -644,10 +654,10 @@ impl Analysis {
     ) -> Result<DosAddress, &'static str> {
         let target = DosAddress {
             segment,
-            offset: u16::try_from(offset).map_err(|_| "DOS far offset exceeds 16 bits")?,
+            offset: u16::try_from(offset).map_err(|_| "DOS branch offset exceeds 16 bits")?,
         };
         self.operand_offset(target.linear(), len)
-            .map_err(|_| "DOS far destination is outside the backed load module")?;
+            .map_err(|_| "DOS branch destination is outside the backed load module")?;
         Ok(target)
     }
 
@@ -1079,14 +1089,13 @@ impl Analysis {
                 .executable
                 .as_ref()
                 .filter(|image| image.dos.is_some() || image.ne.is_some());
+            let dos_segment = self.active_dos_code_segment(document.generation());
             let segment_ip = segmented
                 .filter(|_| mapped && mode == DecodeMode::X86_16)
                 .and_then(|_| {
                     // A resolved DOS far jump establishes CS for its revision.
                     // NE instead supplies the ordinal for every mapped byte.
-                    let base = if let Some(segment) =
-                        self.active_dos_code_segment(document.generation())
-                    {
+                    let base = if let Some(segment) = dos_segment {
                         u64::from(segment) * 16
                     } else {
                         let ne = NeAddress::from_packed(address)?;
@@ -1205,8 +1214,7 @@ impl Analysis {
                         .is_ok()
             });
             let mut ne_indirect = None;
-            let (dos_far_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch
-            {
+            let (dos_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch {
                 if mapped
                     && mode == DecodeMode::X86_16
                     && let Some(image) = self.executable.as_ref().filter(|image| image.ne.is_some())
@@ -1231,7 +1239,7 @@ impl Analysis {
                     }
                 }
             } else if mapped
-                && let Some(slot) = instruction.x86_cs_far_slot
+                && let Some(slot) = instruction.x86_cs_branch_slot.filter(|slot| slot.far)
                 && let Some(image) = self.executable.as_ref().filter(|image| image.ne.is_some())
                 && let Some(source) = NeAddress::from_packed(address)
             {
@@ -1253,19 +1261,16 @@ impl Analysis {
                     }
                     Err(problem) => (None, Some(problem)),
                 }
-            } else if let (Some(slot), Some((base, _))) = (instruction.x86_cs_far_slot, segment_ip)
-                && self
-                    .executable
-                    .as_ref()
-                    .is_some_and(|image| image.dos.is_some())
+            } else if segment_ip.is_some()
+                && let (Some(slot), Some(segment)) = (instruction.x86_cs_branch_slot, dos_segment)
             {
-                match self.dos_far_slot(document, offset, instruction.length, base, slot) {
+                match self.dos_branch_slot(document, offset, instruction.length, segment, slot) {
                     Ok(slot) => {
                         operand = Some(slot.operand);
                         match slot.target {
                             Ok(target) => (Some(target), None),
                             Err(Error::Unavailable(problem)) => (None, Some(problem)),
-                            Err(_) => (None, Some("could not read the DOS far pointer")),
+                            Err(_) => (None, Some("could not read the DOS branch pointer")),
                         }
                     }
                     Err(problem) => (None, Some(problem)),
@@ -1294,10 +1299,10 @@ impl Analysis {
             } else {
                 branch_problem
             };
-            let branch = dos_far_target
+            let branch = dos_target
                 .map(dos_branch_target)
                 .or(instruction.direct_branch)
-                .map(|branch| (branch, dos_far_target.map(|target| target.segment)));
+                .map(|branch| (branch, dos_target.map(|target| target.segment)));
             // Two instructions can reach the same target through distinct
             // slots. A label for either slot must identify its own row.
             let shared_branch =
@@ -1320,16 +1325,13 @@ impl Analysis {
                     }
                 });
             let resolved_indirect =
-                ne_indirect.or_else(
-                    || match (numbered, operand, dos_far_target, branch_problem) {
-                        (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => {
-                            self.indirect_destination(document, slot, width, mode, false)
-                                .ok()
-                                .map(|(target, _)| target)
-                        }
-                        _ => None,
-                    },
-                );
+                ne_indirect.or_else(|| match (numbered, operand, dos_target, branch_problem) {
+                    (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
+                        .indirect_destination(document, slot, width, mode, false)
+                        .ok()
+                        .map(|(target, _)| target),
+                    _ => None,
+                });
             let indirect_branch_target = ne_indirect.or_else(|| {
                 resolved_indirect.filter(|_| matches!(mode, DecodeMode::Arm | DecodeMode::Thumb))
             });
@@ -1363,7 +1365,7 @@ impl Analysis {
                 operand,
                 indirect_target: resolved_indirect.map(|target| target.address),
                 thumb_it_unknown,
-                dos_far_target,
+                dos_target,
                 indirect_branch_target,
                 branch_problem,
             });

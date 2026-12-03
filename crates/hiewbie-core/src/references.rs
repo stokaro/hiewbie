@@ -103,7 +103,7 @@ impl ReferenceQuery {
                 "Branch, PC-relative, absolute, literal candidate, relocation"
             }
             (_, ReferenceDomain::Dos, _) => {
-                "Near branch, relocated far branch, CS-relative far slot"
+                "Near branch, relocated far branch, CS-relative near and far slots"
             }
             (_, ReferenceDomain::Ne, _) => {
                 "Same-segment branch, internal far branch, CS-relative far slot, internal far pointer"
@@ -597,7 +597,7 @@ impl ReferenceScan {
                     (self.target, image),
                     self.bytewise,
                     |source, length, slot| {
-                        analysis.dos_far_reference(
+                        analysis.dos_branch_slot_reference(
                             document,
                             source,
                             length,

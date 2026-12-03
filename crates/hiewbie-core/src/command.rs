@@ -2418,10 +2418,13 @@ impl<S: ByteSource> Editor<S> {
             .zip(target_mode)
             .is_some_and(|(source, target)| source != target);
         let ne_far = (row.instruction.x86_far_branch.is_some()
-            || row.instruction.x86_cs_far_slot.is_some())
+            || row
+                .instruction
+                .x86_cs_branch_slot
+                .is_some_and(|slot| slot.far))
             && self.executable().is_some_and(|image| image.ne.is_some());
         let changes_context =
-            row.dos_far_target.is_some() || ne_far || exchanged_mode.is_some() || interworking;
+            row.dos_target.is_some() || ne_far || exchanged_mode.is_some() || interworking;
         let indirect = matches!(row.operand, Some(AddressOperand::Indirect { .. }));
         let arm_literal =
             indirect && matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
@@ -2432,7 +2435,7 @@ impl<S: ByteSource> Editor<S> {
             LocationKind::Branch
         };
         self.remember_code_location(kind);
-        if let Some(target) = row.dos_far_target {
+        if let Some(target) = row.dos_target {
             self.analysis.interpretation.dos_code_segment =
                 Some((target.segment, self.document.generation()));
             self.analysis.reset_code_window();

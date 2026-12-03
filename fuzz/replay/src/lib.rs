@@ -19,6 +19,10 @@ mod arm_neon_conformance;
 mod arm_pc_write_conformance;
 #[path = "../../../tests/fixtures/arm_system_conformance.rs"]
 mod arm_system_conformance;
+#[path = "../../../tests/fixtures/dos_images.rs"]
+mod dos_fixture;
+#[path = "../../../tests/fixtures/dos_near_slot_conformance.rs"]
+mod dos_near_slot_conformance;
 #[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
@@ -115,6 +119,7 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_immediates()
             + arm_neon_conformance::check_mixed_and_permute()
             + arm_pc_write_conformance::check()
+            + dos_near_slot_conformance::check()
             + ne_far_slot_conformance::check()
             + reference_mapping_conformance::check()
             + reference_mapping_conformance::check_branch_navigation()

@@ -1,10 +1,10 @@
 //! Original MIT-licensed generated fixtures. No executable samples are imported.
 //! The PE and sectionless ELF fixtures are shared with frontend symbol tests.
 
+use super::dos_fixture;
+
 #[path = "../../../tests/fixtures/elf_compression.rs"]
 mod compression_fixture;
-#[path = "../../../tests/fixtures/dos_images.rs"]
-mod dos_fixture;
 #[path = "../../../tests/fixtures/macho_dyld.rs"]
 mod dyld_fixture;
 #[path = "../../../tests/fixtures/elf_structures.rs"]

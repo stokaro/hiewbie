@@ -1411,11 +1411,12 @@ the label, near branches use that code segment. Backspace or the JumpTable
 return key restores the origin and viewport. An edit clears the inferred
 segment, and Entry restores the initial CS.
 
-An absolute CS-relative far call or jump in DOS MZ can also use a stored
-pointer with a 16- or 32-bit offset field. The pointer must fit inside the
-current segment and be fully backed by the load module. Exactly one
-relocation must cover its segment word and the offset must fit in the
-destination code segment. Other segment overrides and register-indexed
+An absolute CS-relative near or far call or jump in DOS MZ can use a stored
+pointer with a 16- or 32-bit offset field. The full pointer must be backed
+by the load module and fit inside the current segment. A near pointer keeps
+CS and must be untouched by relocations. A far pointer requires exactly one
+relocation on its segment word. In both cases the destination IP must fit
+within 16 bits. Other segment overrides and register-indexed
 forms need runtime state. Follow the JumpTable label for the final Code
 destination or use `navigate.open-branch-slot` with that label's one-based
 index to open the pointer in Hex. A backed slot remains available when its
@@ -1797,10 +1798,11 @@ For DOS MZ in x86-16, F6 scans the stored bytes of the active code segment.
 The segment starts at the initial CS and changes when following a checked
 far branch. Near targets use a 16-bit IP within that CS. Far immediate
 targets require a single relocation on the segment word and stable bytes
-throughout the rest of the instruction. An absolute CS-relative far call or
-jump can also match its resolved destination when its complete pointer has
-a checked selector relocation. Query the pointer's own address to find the
-instruction that reads the slot, even if its final destination is unavailable.
+throughout the rest of the instruction. An absolute CS-relative call or
+jump can match its resolved destination through a complete pointer. The near
+form requires an unchanged IP field. The far form requires a checked selector
+relocation. Query the pointer's own address to find the instruction that reads
+the slot, even if its final destination is unavailable.
 Results show the exact instruction bytes and a target relative to the load module. An image or region query
 ends at the segment or stored load-module boundary, whichever comes first.
 A selected block must be within those bounds. A missing or capped part of

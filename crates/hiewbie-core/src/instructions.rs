@@ -183,11 +183,12 @@ pub struct X86FarBranch {
     pub segment_byte: usize,
 }
 
-/// An absolute, CS-relative far pointer slot encoded in an x86-16 instruction.
+/// An absolute, CS-relative branch pointer slot encoded in an x86-16 instruction.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct X86CsFarSlot {
+pub(crate) struct X86CsBranchSlot {
     pub offset: u64,
     pub offset_width: usize,
+    pub far: bool,
 }
 
 /// An address encoded by an instruction operand. A memory-indirect control
@@ -220,7 +221,7 @@ pub struct DecodedInstruction {
     pub direct_branch: Option<BranchTarget>,
     pub x86_far_branch: Option<X86FarBranch>,
     pub(crate) indirect_branch: bool,
-    pub(crate) x86_cs_far_slot: Option<X86CsFarSlot>,
+    pub(crate) x86_cs_branch_slot: Option<X86CsBranchSlot>,
     pub address_operand: Option<AddressOperand>,
     /// Width in file bytes of the encoded x86 memory displacement, if any.
     pub x86_displacement_bytes: usize,
@@ -299,7 +300,7 @@ fn instruction(
         direct_branch,
         x86_far_branch: None,
         indirect_branch: false,
-        x86_cs_far_slot: None,
+        x86_cs_branch_slot: None,
         address_operand: None,
         x86_displacement_bytes: 0,
         x86_immediate_bytes: 0,

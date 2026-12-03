@@ -105,6 +105,24 @@ pub fn far_slot_mz(wide: bool, call: bool) -> Vec<u8> {
     bytes
 }
 
+/// A stored near pointer in initial CS, with no writes to it at load time.
+#[allow(dead_code)]
+pub fn near_slot_mz(wide: bool, call: bool) -> Vec<u8> {
+    let mut bytes = mz();
+    put16(&mut bytes, 6, 0);
+    // LLVM MC 23.1.6, -triple=i386, .code16: near CALL and JMP *%cs:0x20.
+    let opcode = if call { 0x16 } else { 0x26 };
+    let instruction: &[u8] = if wide {
+        &[0x2e, 0x66, 0xff, opcode, 0x20, 0x00]
+    } else {
+        &[0x2e, 0xff, opcode, 0x20, 0x00]
+    };
+    bytes[ENTRY..ENTRY + instruction.len()].copy_from_slice(instruction);
+    put32(&mut bytes, LOAD + 0x50, 0x30);
+    bytes[LOAD + 0x60] = 0xc3;
+    bytes
+}
+
 pub fn put16(bytes: &mut [u8], at: usize, value: u16) {
     bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
 }

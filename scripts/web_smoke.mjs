@@ -1601,33 +1601,48 @@ try {
     assert.deepEqual(await readFile(mzFixture), mzBytes);
     console.log("PASS: Chromium found a relocated DOS MZ far jump and a near jump in its established code segment.");
 
-    const mzPointerFixture = join(directory, "segmented-pointer.exe");
-    const mzPointerBytes = Buffer.from(mzBytes);
-    mzPointerBytes.writeUInt16LE(0x24, 0x1c);
-    mzPointerBytes.writeUInt32LE(4, 0x90);
-    mzPointerBytes.writeUInt16LE(1, 0x94);
-    mzPointerBytes.set(Buffer.from("2E66FF1E2000", "hex"), 0x74);
-    await writeFile(mzPointerFixture, mzPointerBytes);
-    await selectFile("#file", mzPointerFixture);
-    await poll("DOS MZ far pointer fixture", async () => (await text("#filename")) === "segmented-pointer.exe");
-    await mode("Decode");
-    await runNamed("navigate.dos", '{"segment":1,"offset":4}');
-    await key("F6");
-    await waitPosition("0000000000000074");
-    await runNamed("navigate.open-branch-slot", '{"index":1}');
-    await waitPosition("0000000000000090");
-    await runNamed("analysis.reference-list");
-    await waitReferencePage("Page 1 · 1 hit · End of results");
-    assert.match(await text("#dialog-form"), /CS-relative far slot/);
-    assert.match(await text(referenceRows), /0000000000000074.*Absolute memory.*2E66FF1E2000/);
-    await referenceButton("Go to source");
-    await waitPosition("0000000000000074");
-    await key("Backspace");
-    await waitPosition("0000000000000090");
-    await waitReferencePage("Page 1 · 1 hit · End of results");
-    await referenceButton("Close");
-    assert.deepEqual(await readFile(mzPointerFixture), mzPointerBytes);
-    console.log("PASS: Chromium found both the target and the slot of a DOS MZ far indirect call.");
+    for (const [kind, segment, offset, target, instruction] of [
+        ["far", 1, 4, "0000000000000054", "2E66FF1E2000"],
+        ["near", 3, 0x30, "00000000000000A0", "2E66FF162000"],
+    ]) {
+        const filename = `segmented-${kind}-pointer.exe`;
+        const fixture = join(directory, filename);
+        const bytes = Buffer.from(mzBytes);
+        bytes.set(Buffer.from(instruction, "hex"), 0x74);
+        bytes.writeUInt32LE(offset, 0x90);
+        if (kind === "far") {
+            bytes.writeUInt16LE(0x24, 0x1c);
+            bytes.writeUInt16LE(segment, 0x94);
+        } else {
+            bytes.writeUInt16LE(0, 6);
+            bytes[0xa0] = 0xc3;
+        }
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`DOS MZ ${kind} pointer fixture`, async () => (await text("#filename")) === filename);
+        await mode("Decode");
+        await runNamed("navigate.dos", JSON.stringify({segment, offset}));
+        await key("F6");
+        await waitPosition("0000000000000074");
+        await runNamed("navigate.follow-branch", '{"index":1}');
+        await waitPosition(target);
+        await key("Backspace");
+        await waitPosition("0000000000000074");
+        await runNamed("navigate.open-branch-slot", '{"index":1}');
+        await waitPosition("0000000000000090");
+        await runNamed("analysis.reference-list");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        assert.match(await text("#dialog-form"), /CS-relative near and far slots/);
+        assert.match(await text(referenceRows), new RegExp(`0000000000000074.*Absolute memory.*${instruction}`));
+        await referenceButton("Go to source");
+        await waitPosition("0000000000000074");
+        await key("Backspace");
+        await waitPosition("0000000000000090");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        await referenceButton("Close");
+        assert.deepEqual(await readFile(fixture), bytes);
+        console.log(`PASS: Chromium found both the target and the slot of a DOS MZ ${kind} indirect call.`);
+    }
 
     for (const [modeName, rawBase, callBytes] of [
         ["x86-32", 0x401000n, "FF1510104000"],
