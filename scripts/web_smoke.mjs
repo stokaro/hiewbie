@@ -533,6 +533,27 @@ try {
     assert.deepEqual(await readFile(sveCompareFixture), sveCompareBytes);
     console.log("PASS: Chromium decoded SVE comparisons and reductions, including reserved size diagnostics.");
 
+    const sveControlFixture = join(directory, "sve-control.bin");
+    const sveControlBytes = Buffer.from("1F2010045F0000041F543F04F253BF041F201204", "hex");
+    await writeFile(sveControlFixture, sveControlBytes);
+    await selectFile("#file", sveControlFixture);
+    await poll("the SVE control fixture", async () =>
+        (await text("#filename")) === "sve-control.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE move prefix and length arithmetic in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "movprfx z31.b, p0/z, z0.b",
+            "add z31.b, p0/m, z31.b, z2.b",
+            "addvl sp, sp, #-32",
+            "rdvl x18, #31",
+            "reserved predicated MOVPRFX selector",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveControlFixture), sveControlBytes);
+    console.log("PASS: Chromium decoded SVE move prefixes and vector lengths with reserved selector diagnostics.");
+
     const sveFloatFixture = join(directory, "sve-float.bin");
     const sveFloatBytes = Buffer.from("DF91026520945A65DFF15F6420825765DF314E6540941865", "hex");
     await writeFile(sveFloatFixture, sveFloatBytes);

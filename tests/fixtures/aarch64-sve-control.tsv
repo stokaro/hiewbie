@@ -1,0 +1,482 @@
+# LLVM MC 23.1.6, aarch64, +sve,+sme. Assemble MOVPRFX with a compatible predicated ADD.
+# Family, stored little-endian bytes, source or encoding description, expected text or status.
+sve-control	e0bf2004	movprfx z0, z31	movprfx z0, z31
+sve-control	1fbc2004	movprfx z31, z0	movprfx z31, z0
+sve-control	6cbe2004	movprfx z12, z19	movprfx z12, z19
+sve-control	1bbf2004	movprfx z27, z24	movprfx z27, z24
+sve-control	e0231004	movprfx z0.b, p0/z, z31.b	movprfx z0.b, p0/z, z31.b
+sve-control	9b201104	movprfx z27.b, p0/m, z4.b	movprfx z27.b, p0/m, z4.b
+sve-control	c9261004	movprfx z9.b, p1/z, z22.b	movprfx z9.b, p1/z, z22.b
+sve-control	64271104	movprfx z4.b, p1/m, z27.b	movprfx z4.b, p1/m, z27.b
+sve-control	b2291004	movprfx z18.b, p2/z, z13.b	movprfx z18.b, p2/z, z13.b
+sve-control	4d2a1104	movprfx z13.b, p2/m, z18.b	movprfx z13.b, p2/m, z18.b
+sve-control	9b2c1004	movprfx z27.b, p3/z, z4.b	movprfx z27.b, p3/z, z4.b
+sve-control	362d1104	movprfx z22.b, p3/m, z9.b	movprfx z22.b, p3/m, z9.b
+sve-control	64331004	movprfx z4.b, p4/z, z27.b	movprfx z4.b, p4/z, z27.b
+sve-control	1f301104	movprfx z31.b, p4/m, z0.b	movprfx z31.b, p4/m, z0.b
+sve-control	4d361004	movprfx z13.b, p5/z, z18.b	movprfx z13.b, p5/z, z18.b
+sve-control	e8361104	movprfx z8.b, p5/m, z23.b	movprfx z8.b, p5/m, z23.b
+sve-control	36391004	movprfx z22.b, p6/z, z9.b	movprfx z22.b, p6/z, z9.b
+sve-control	d1391104	movprfx z17.b, p6/m, z14.b	movprfx z17.b, p6/m, z14.b
+sve-control	1f3c1004	movprfx z31.b, p7/z, z0.b	movprfx z31.b, p7/z, z0.b
+sve-control	ba3c1104	movprfx z26.b, p7/m, z5.b	movprfx z26.b, p7/m, z5.b
+sve-control	4d225004	movprfx z13.h, p0/z, z18.h	movprfx z13.h, p0/z, z18.h
+sve-control	e8225104	movprfx z8.h, p0/m, z23.h	movprfx z8.h, p0/m, z23.h
+sve-control	36255004	movprfx z22.h, p1/z, z9.h	movprfx z22.h, p1/z, z9.h
+sve-control	d1255104	movprfx z17.h, p1/m, z14.h	movprfx z17.h, p1/m, z14.h
+sve-control	1f285004	movprfx z31.h, p2/z, z0.h	movprfx z31.h, p2/z, z0.h
+sve-control	ba285104	movprfx z26.h, p2/m, z5.h	movprfx z26.h, p2/m, z5.h
+sve-control	e82e5004	movprfx z8.h, p3/z, z23.h	movprfx z8.h, p3/z, z23.h
+sve-control	832f5104	movprfx z3.h, p3/m, z28.h	movprfx z3.h, p3/m, z28.h
+sve-control	d1315004	movprfx z17.h, p4/z, z14.h	movprfx z17.h, p4/z, z14.h
+sve-control	6c325104	movprfx z12.h, p4/m, z19.h	movprfx z12.h, p4/m, z19.h
+sve-control	ba345004	movprfx z26.h, p5/z, z5.h	movprfx z26.h, p5/z, z5.h
+sve-control	55355104	movprfx z21.h, p5/m, z10.h	movprfx z21.h, p5/m, z10.h
+sve-control	833b5004	movprfx z3.h, p6/z, z28.h	movprfx z3.h, p6/z, z28.h
+sve-control	3e385104	movprfx z30.h, p6/m, z1.h	movprfx z30.h, p6/m, z1.h
+sve-control	6c3e5004	movprfx z12.h, p7/z, z19.h	movprfx z12.h, p7/z, z19.h
+sve-control	073f5104	movprfx z7.h, p7/m, z24.h	movprfx z7.h, p7/m, z24.h
+sve-control	ba209004	movprfx z26.s, p0/z, z5.s	movprfx z26.s, p0/z, z5.s
+sve-control	55219104	movprfx z21.s, p0/m, z10.s	movprfx z21.s, p0/m, z10.s
+sve-control	83279004	movprfx z3.s, p1/z, z28.s	movprfx z3.s, p1/z, z28.s
+sve-control	3e249104	movprfx z30.s, p1/m, z1.s	movprfx z30.s, p1/m, z1.s
+sve-control	6c2a9004	movprfx z12.s, p2/z, z19.s	movprfx z12.s, p2/z, z19.s
+sve-control	072b9104	movprfx z7.s, p2/m, z24.s	movprfx z7.s, p2/m, z24.s
+sve-control	552d9004	movprfx z21.s, p3/z, z10.s	movprfx z21.s, p3/z, z10.s
+sve-control	f02d9104	movprfx z16.s, p3/m, z15.s	movprfx z16.s, p3/m, z15.s
+sve-control	3e309004	movprfx z30.s, p4/z, z1.s	movprfx z30.s, p4/z, z1.s
+sve-control	d9309104	movprfx z25.s, p4/m, z6.s	movprfx z25.s, p4/m, z6.s
+sve-control	07379004	movprfx z7.s, p5/z, z24.s	movprfx z7.s, p5/z, z24.s
+sve-control	a2379104	movprfx z2.s, p5/m, z29.s	movprfx z2.s, p5/m, z29.s
+sve-control	f0399004	movprfx z16.s, p6/z, z15.s	movprfx z16.s, p6/z, z15.s
+sve-control	8b3a9104	movprfx z11.s, p6/m, z20.s	movprfx z11.s, p6/m, z20.s
+sve-control	d93c9004	movprfx z25.s, p7/z, z6.s	movprfx z25.s, p7/z, z6.s
+sve-control	743d9104	movprfx z20.s, p7/m, z11.s	movprfx z20.s, p7/m, z11.s
+sve-control	0723d004	movprfx z7.d, p0/z, z24.d	movprfx z7.d, p0/z, z24.d
+sve-control	a223d104	movprfx z2.d, p0/m, z29.d	movprfx z2.d, p0/m, z29.d
+sve-control	f025d004	movprfx z16.d, p1/z, z15.d	movprfx z16.d, p1/z, z15.d
+sve-control	8b26d104	movprfx z11.d, p1/m, z20.d	movprfx z11.d, p1/m, z20.d
+sve-control	d928d004	movprfx z25.d, p2/z, z6.d	movprfx z25.d, p2/z, z6.d
+sve-control	7429d104	movprfx z20.d, p2/m, z11.d	movprfx z20.d, p2/m, z11.d
+sve-control	a22fd004	movprfx z2.d, p3/z, z29.d	movprfx z2.d, p3/z, z29.d
+sve-control	5d2cd104	movprfx z29.d, p3/m, z2.d	movprfx z29.d, p3/m, z2.d
+sve-control	8b32d004	movprfx z11.d, p4/z, z20.d	movprfx z11.d, p4/z, z20.d
+sve-control	2633d104	movprfx z6.d, p4/m, z25.d	movprfx z6.d, p4/m, z25.d
+sve-control	7435d004	movprfx z20.d, p5/z, z11.d	movprfx z20.d, p5/z, z11.d
+sve-control	0f36d104	movprfx z15.d, p5/m, z16.d	movprfx z15.d, p5/m, z16.d
+sve-control	5d38d004	movprfx z29.d, p6/z, z2.d	movprfx z29.d, p6/z, z2.d
+sve-control	f838d104	movprfx z24.d, p6/m, z7.d	movprfx z24.d, p6/m, z7.d
+sve-control	263fd004	movprfx z6.d, p7/z, z25.d	movprfx z6.d, p7/z, z25.d
+sve-control	c13fd104	movprfx z1.d, p7/m, z30.d	movprfx z1.d, p7/m, z30.d
+sve-control	1f543304	addvl sp, x19, #-32	addvl sp, x19, #-32
+sve-control	24542004	addvl x4, x0, #-31	addvl x4, x0, #-31
+sve-control	49542d04	addvl x9, x13, #-30	addvl x9, x13, #-30
+sve-control	6e543a04	addvl x14, x26, #-29	addvl x14, x26, #-29
+sve-control	93542704	addvl x19, x7, #-28	addvl x19, x7, #-28
+sve-control	b8543404	addvl x24, x20, #-27	addvl x24, x20, #-27
+sve-control	dd542104	addvl x29, x1, #-26	addvl x29, x1, #-26
+sve-control	e2542e04	addvl x2, x14, #-25	addvl x2, x14, #-25
+sve-control	07553b04	addvl x7, x27, #-24	addvl x7, x27, #-24
+sve-control	2c552804	addvl x12, x8, #-23	addvl x12, x8, #-23
+sve-control	51553504	addvl x17, x21, #-22	addvl x17, x21, #-22
+sve-control	76552204	addvl x22, x2, #-21	addvl x22, x2, #-21
+sve-control	9b552f04	addvl x27, x15, #-20	addvl x27, x15, #-20
+sve-control	a0553c04	addvl x0, x28, #-19	addvl x0, x28, #-19
+sve-control	c5552904	addvl x5, x9, #-18	addvl x5, x9, #-18
+sve-control	ea553604	addvl x10, x22, #-17	addvl x10, x22, #-17
+sve-control	0f562304	addvl x15, x3, #-16	addvl x15, x3, #-16
+sve-control	34563004	addvl x20, x16, #-15	addvl x20, x16, #-15
+sve-control	59563d04	addvl x25, x29, #-14	addvl x25, x29, #-14
+sve-control	7e562a04	addvl x30, x10, #-13	addvl x30, x10, #-13
+sve-control	83563704	addvl x3, x23, #-12	addvl x3, x23, #-12
+sve-control	a8562404	addvl x8, x4, #-11	addvl x8, x4, #-11
+sve-control	cd563104	addvl x13, x17, #-10	addvl x13, x17, #-10
+sve-control	f2563e04	addvl x18, x30, #-9	addvl x18, x30, #-9
+sve-control	17572b04	addvl x23, x11, #-8	addvl x23, x11, #-8
+sve-control	3c573804	addvl x28, x24, #-7	addvl x28, x24, #-7
+sve-control	41572504	addvl x1, x5, #-6	addvl x1, x5, #-6
+sve-control	66573204	addvl x6, x18, #-5	addvl x6, x18, #-5
+sve-control	8b573f04	addvl x11, sp, #-4	addvl x11, sp, #-4
+sve-control	b0572c04	addvl x16, x12, #-3	addvl x16, x12, #-3
+sve-control	d5573904	addvl x21, x25, #-2	addvl x21, x25, #-2
+sve-control	fa572604	addvl x26, x6, #-1	addvl x26, x6, #-1
+sve-control	1f503304	addvl sp, x19, #0	addvl sp, x19, #0
+sve-control	24502004	addvl x4, x0, #1	addvl x4, x0, #1
+sve-control	49502d04	addvl x9, x13, #2	addvl x9, x13, #2
+sve-control	6e503a04	addvl x14, x26, #3	addvl x14, x26, #3
+sve-control	93502704	addvl x19, x7, #4	addvl x19, x7, #4
+sve-control	b8503404	addvl x24, x20, #5	addvl x24, x20, #5
+sve-control	dd502104	addvl x29, x1, #6	addvl x29, x1, #6
+sve-control	e2502e04	addvl x2, x14, #7	addvl x2, x14, #7
+sve-control	07513b04	addvl x7, x27, #8	addvl x7, x27, #8
+sve-control	2c512804	addvl x12, x8, #9	addvl x12, x8, #9
+sve-control	51513504	addvl x17, x21, #10	addvl x17, x21, #10
+sve-control	76512204	addvl x22, x2, #11	addvl x22, x2, #11
+sve-control	9b512f04	addvl x27, x15, #12	addvl x27, x15, #12
+sve-control	a0513c04	addvl x0, x28, #13	addvl x0, x28, #13
+sve-control	c5512904	addvl x5, x9, #14	addvl x5, x9, #14
+sve-control	ea513604	addvl x10, x22, #15	addvl x10, x22, #15
+sve-control	0f522304	addvl x15, x3, #16	addvl x15, x3, #16
+sve-control	34523004	addvl x20, x16, #17	addvl x20, x16, #17
+sve-control	59523d04	addvl x25, x29, #18	addvl x25, x29, #18
+sve-control	7e522a04	addvl x30, x10, #19	addvl x30, x10, #19
+sve-control	83523704	addvl x3, x23, #20	addvl x3, x23, #20
+sve-control	a8522404	addvl x8, x4, #21	addvl x8, x4, #21
+sve-control	cd523104	addvl x13, x17, #22	addvl x13, x17, #22
+sve-control	f2523e04	addvl x18, x30, #23	addvl x18, x30, #23
+sve-control	17532b04	addvl x23, x11, #24	addvl x23, x11, #24
+sve-control	3c533804	addvl x28, x24, #25	addvl x28, x24, #25
+sve-control	41532504	addvl x1, x5, #26	addvl x1, x5, #26
+sve-control	66533204	addvl x6, x18, #27	addvl x6, x18, #27
+sve-control	8b533f04	addvl x11, sp, #28	addvl x11, sp, #28
+sve-control	b0532c04	addvl x16, x12, #29	addvl x16, x12, #29
+sve-control	d5533904	addvl x21, x25, #30	addvl x21, x25, #30
+sve-control	fa532604	addvl x26, x6, #31	addvl x26, x6, #31
+sve-control	1f547304	addpl sp, x19, #-32	addpl sp, x19, #-32
+sve-control	24546004	addpl x4, x0, #-31	addpl x4, x0, #-31
+sve-control	49546d04	addpl x9, x13, #-30	addpl x9, x13, #-30
+sve-control	6e547a04	addpl x14, x26, #-29	addpl x14, x26, #-29
+sve-control	93546704	addpl x19, x7, #-28	addpl x19, x7, #-28
+sve-control	b8547404	addpl x24, x20, #-27	addpl x24, x20, #-27
+sve-control	dd546104	addpl x29, x1, #-26	addpl x29, x1, #-26
+sve-control	e2546e04	addpl x2, x14, #-25	addpl x2, x14, #-25
+sve-control	07557b04	addpl x7, x27, #-24	addpl x7, x27, #-24
+sve-control	2c556804	addpl x12, x8, #-23	addpl x12, x8, #-23
+sve-control	51557504	addpl x17, x21, #-22	addpl x17, x21, #-22
+sve-control	76556204	addpl x22, x2, #-21	addpl x22, x2, #-21
+sve-control	9b556f04	addpl x27, x15, #-20	addpl x27, x15, #-20
+sve-control	a0557c04	addpl x0, x28, #-19	addpl x0, x28, #-19
+sve-control	c5556904	addpl x5, x9, #-18	addpl x5, x9, #-18
+sve-control	ea557604	addpl x10, x22, #-17	addpl x10, x22, #-17
+sve-control	0f566304	addpl x15, x3, #-16	addpl x15, x3, #-16
+sve-control	34567004	addpl x20, x16, #-15	addpl x20, x16, #-15
+sve-control	59567d04	addpl x25, x29, #-14	addpl x25, x29, #-14
+sve-control	7e566a04	addpl x30, x10, #-13	addpl x30, x10, #-13
+sve-control	83567704	addpl x3, x23, #-12	addpl x3, x23, #-12
+sve-control	a8566404	addpl x8, x4, #-11	addpl x8, x4, #-11
+sve-control	cd567104	addpl x13, x17, #-10	addpl x13, x17, #-10
+sve-control	f2567e04	addpl x18, x30, #-9	addpl x18, x30, #-9
+sve-control	17576b04	addpl x23, x11, #-8	addpl x23, x11, #-8
+sve-control	3c577804	addpl x28, x24, #-7	addpl x28, x24, #-7
+sve-control	41576504	addpl x1, x5, #-6	addpl x1, x5, #-6
+sve-control	66577204	addpl x6, x18, #-5	addpl x6, x18, #-5
+sve-control	8b577f04	addpl x11, sp, #-4	addpl x11, sp, #-4
+sve-control	b0576c04	addpl x16, x12, #-3	addpl x16, x12, #-3
+sve-control	d5577904	addpl x21, x25, #-2	addpl x21, x25, #-2
+sve-control	fa576604	addpl x26, x6, #-1	addpl x26, x6, #-1
+sve-control	1f507304	addpl sp, x19, #0	addpl sp, x19, #0
+sve-control	24506004	addpl x4, x0, #1	addpl x4, x0, #1
+sve-control	49506d04	addpl x9, x13, #2	addpl x9, x13, #2
+sve-control	6e507a04	addpl x14, x26, #3	addpl x14, x26, #3
+sve-control	93506704	addpl x19, x7, #4	addpl x19, x7, #4
+sve-control	b8507404	addpl x24, x20, #5	addpl x24, x20, #5
+sve-control	dd506104	addpl x29, x1, #6	addpl x29, x1, #6
+sve-control	e2506e04	addpl x2, x14, #7	addpl x2, x14, #7
+sve-control	07517b04	addpl x7, x27, #8	addpl x7, x27, #8
+sve-control	2c516804	addpl x12, x8, #9	addpl x12, x8, #9
+sve-control	51517504	addpl x17, x21, #10	addpl x17, x21, #10
+sve-control	76516204	addpl x22, x2, #11	addpl x22, x2, #11
+sve-control	9b516f04	addpl x27, x15, #12	addpl x27, x15, #12
+sve-control	a0517c04	addpl x0, x28, #13	addpl x0, x28, #13
+sve-control	c5516904	addpl x5, x9, #14	addpl x5, x9, #14
+sve-control	ea517604	addpl x10, x22, #15	addpl x10, x22, #15
+sve-control	0f526304	addpl x15, x3, #16	addpl x15, x3, #16
+sve-control	34527004	addpl x20, x16, #17	addpl x20, x16, #17
+sve-control	59527d04	addpl x25, x29, #18	addpl x25, x29, #18
+sve-control	7e526a04	addpl x30, x10, #19	addpl x30, x10, #19
+sve-control	83527704	addpl x3, x23, #20	addpl x3, x23, #20
+sve-control	a8526404	addpl x8, x4, #21	addpl x8, x4, #21
+sve-control	cd527104	addpl x13, x17, #22	addpl x13, x17, #22
+sve-control	f2527e04	addpl x18, x30, #23	addpl x18, x30, #23
+sve-control	17536b04	addpl x23, x11, #24	addpl x23, x11, #24
+sve-control	3c537804	addpl x28, x24, #25	addpl x28, x24, #25
+sve-control	41536504	addpl x1, x5, #26	addpl x1, x5, #26
+sve-control	66537204	addpl x6, x18, #27	addpl x6, x18, #27
+sve-control	8b537f04	addpl x11, sp, #28	addpl x11, sp, #28
+sve-control	b0536c04	addpl x16, x12, #29	addpl x16, x12, #29
+sve-control	d5537904	addpl x21, x25, #30	addpl x21, x25, #30
+sve-control	fa536604	addpl x26, x6, #31	addpl x26, x6, #31
+sve-control	1f5c3304	addsvl sp, x19, #-32	addsvl sp, x19, #-32
+sve-control	245c2004	addsvl x4, x0, #-31	addsvl x4, x0, #-31
+sve-control	495c2d04	addsvl x9, x13, #-30	addsvl x9, x13, #-30
+sve-control	6e5c3a04	addsvl x14, x26, #-29	addsvl x14, x26, #-29
+sve-control	935c2704	addsvl x19, x7, #-28	addsvl x19, x7, #-28
+sve-control	b85c3404	addsvl x24, x20, #-27	addsvl x24, x20, #-27
+sve-control	dd5c2104	addsvl x29, x1, #-26	addsvl x29, x1, #-26
+sve-control	e25c2e04	addsvl x2, x14, #-25	addsvl x2, x14, #-25
+sve-control	075d3b04	addsvl x7, x27, #-24	addsvl x7, x27, #-24
+sve-control	2c5d2804	addsvl x12, x8, #-23	addsvl x12, x8, #-23
+sve-control	515d3504	addsvl x17, x21, #-22	addsvl x17, x21, #-22
+sve-control	765d2204	addsvl x22, x2, #-21	addsvl x22, x2, #-21
+sve-control	9b5d2f04	addsvl x27, x15, #-20	addsvl x27, x15, #-20
+sve-control	a05d3c04	addsvl x0, x28, #-19	addsvl x0, x28, #-19
+sve-control	c55d2904	addsvl x5, x9, #-18	addsvl x5, x9, #-18
+sve-control	ea5d3604	addsvl x10, x22, #-17	addsvl x10, x22, #-17
+sve-control	0f5e2304	addsvl x15, x3, #-16	addsvl x15, x3, #-16
+sve-control	345e3004	addsvl x20, x16, #-15	addsvl x20, x16, #-15
+sve-control	595e3d04	addsvl x25, x29, #-14	addsvl x25, x29, #-14
+sve-control	7e5e2a04	addsvl x30, x10, #-13	addsvl x30, x10, #-13
+sve-control	835e3704	addsvl x3, x23, #-12	addsvl x3, x23, #-12
+sve-control	a85e2404	addsvl x8, x4, #-11	addsvl x8, x4, #-11
+sve-control	cd5e3104	addsvl x13, x17, #-10	addsvl x13, x17, #-10
+sve-control	f25e3e04	addsvl x18, x30, #-9	addsvl x18, x30, #-9
+sve-control	175f2b04	addsvl x23, x11, #-8	addsvl x23, x11, #-8
+sve-control	3c5f3804	addsvl x28, x24, #-7	addsvl x28, x24, #-7
+sve-control	415f2504	addsvl x1, x5, #-6	addsvl x1, x5, #-6
+sve-control	665f3204	addsvl x6, x18, #-5	addsvl x6, x18, #-5
+sve-control	8b5f3f04	addsvl x11, sp, #-4	addsvl x11, sp, #-4
+sve-control	b05f2c04	addsvl x16, x12, #-3	addsvl x16, x12, #-3
+sve-control	d55f3904	addsvl x21, x25, #-2	addsvl x21, x25, #-2
+sve-control	fa5f2604	addsvl x26, x6, #-1	addsvl x26, x6, #-1
+sve-control	1f583304	addsvl sp, x19, #0	addsvl sp, x19, #0
+sve-control	24582004	addsvl x4, x0, #1	addsvl x4, x0, #1
+sve-control	49582d04	addsvl x9, x13, #2	addsvl x9, x13, #2
+sve-control	6e583a04	addsvl x14, x26, #3	addsvl x14, x26, #3
+sve-control	93582704	addsvl x19, x7, #4	addsvl x19, x7, #4
+sve-control	b8583404	addsvl x24, x20, #5	addsvl x24, x20, #5
+sve-control	dd582104	addsvl x29, x1, #6	addsvl x29, x1, #6
+sve-control	e2582e04	addsvl x2, x14, #7	addsvl x2, x14, #7
+sve-control	07593b04	addsvl x7, x27, #8	addsvl x7, x27, #8
+sve-control	2c592804	addsvl x12, x8, #9	addsvl x12, x8, #9
+sve-control	51593504	addsvl x17, x21, #10	addsvl x17, x21, #10
+sve-control	76592204	addsvl x22, x2, #11	addsvl x22, x2, #11
+sve-control	9b592f04	addsvl x27, x15, #12	addsvl x27, x15, #12
+sve-control	a0593c04	addsvl x0, x28, #13	addsvl x0, x28, #13
+sve-control	c5592904	addsvl x5, x9, #14	addsvl x5, x9, #14
+sve-control	ea593604	addsvl x10, x22, #15	addsvl x10, x22, #15
+sve-control	0f5a2304	addsvl x15, x3, #16	addsvl x15, x3, #16
+sve-control	345a3004	addsvl x20, x16, #17	addsvl x20, x16, #17
+sve-control	595a3d04	addsvl x25, x29, #18	addsvl x25, x29, #18
+sve-control	7e5a2a04	addsvl x30, x10, #19	addsvl x30, x10, #19
+sve-control	835a3704	addsvl x3, x23, #20	addsvl x3, x23, #20
+sve-control	a85a2404	addsvl x8, x4, #21	addsvl x8, x4, #21
+sve-control	cd5a3104	addsvl x13, x17, #22	addsvl x13, x17, #22
+sve-control	f25a3e04	addsvl x18, x30, #23	addsvl x18, x30, #23
+sve-control	175b2b04	addsvl x23, x11, #24	addsvl x23, x11, #24
+sve-control	3c5b3804	addsvl x28, x24, #25	addsvl x28, x24, #25
+sve-control	415b2504	addsvl x1, x5, #26	addsvl x1, x5, #26
+sve-control	665b3204	addsvl x6, x18, #27	addsvl x6, x18, #27
+sve-control	8b5b3f04	addsvl x11, sp, #28	addsvl x11, sp, #28
+sve-control	b05b2c04	addsvl x16, x12, #29	addsvl x16, x12, #29
+sve-control	d55b3904	addsvl x21, x25, #30	addsvl x21, x25, #30
+sve-control	fa5b2604	addsvl x26, x6, #31	addsvl x26, x6, #31
+sve-control	1f5c7304	addspl sp, x19, #-32	addspl sp, x19, #-32
+sve-control	245c6004	addspl x4, x0, #-31	addspl x4, x0, #-31
+sve-control	495c6d04	addspl x9, x13, #-30	addspl x9, x13, #-30
+sve-control	6e5c7a04	addspl x14, x26, #-29	addspl x14, x26, #-29
+sve-control	935c6704	addspl x19, x7, #-28	addspl x19, x7, #-28
+sve-control	b85c7404	addspl x24, x20, #-27	addspl x24, x20, #-27
+sve-control	dd5c6104	addspl x29, x1, #-26	addspl x29, x1, #-26
+sve-control	e25c6e04	addspl x2, x14, #-25	addspl x2, x14, #-25
+sve-control	075d7b04	addspl x7, x27, #-24	addspl x7, x27, #-24
+sve-control	2c5d6804	addspl x12, x8, #-23	addspl x12, x8, #-23
+sve-control	515d7504	addspl x17, x21, #-22	addspl x17, x21, #-22
+sve-control	765d6204	addspl x22, x2, #-21	addspl x22, x2, #-21
+sve-control	9b5d6f04	addspl x27, x15, #-20	addspl x27, x15, #-20
+sve-control	a05d7c04	addspl x0, x28, #-19	addspl x0, x28, #-19
+sve-control	c55d6904	addspl x5, x9, #-18	addspl x5, x9, #-18
+sve-control	ea5d7604	addspl x10, x22, #-17	addspl x10, x22, #-17
+sve-control	0f5e6304	addspl x15, x3, #-16	addspl x15, x3, #-16
+sve-control	345e7004	addspl x20, x16, #-15	addspl x20, x16, #-15
+sve-control	595e7d04	addspl x25, x29, #-14	addspl x25, x29, #-14
+sve-control	7e5e6a04	addspl x30, x10, #-13	addspl x30, x10, #-13
+sve-control	835e7704	addspl x3, x23, #-12	addspl x3, x23, #-12
+sve-control	a85e6404	addspl x8, x4, #-11	addspl x8, x4, #-11
+sve-control	cd5e7104	addspl x13, x17, #-10	addspl x13, x17, #-10
+sve-control	f25e7e04	addspl x18, x30, #-9	addspl x18, x30, #-9
+sve-control	175f6b04	addspl x23, x11, #-8	addspl x23, x11, #-8
+sve-control	3c5f7804	addspl x28, x24, #-7	addspl x28, x24, #-7
+sve-control	415f6504	addspl x1, x5, #-6	addspl x1, x5, #-6
+sve-control	665f7204	addspl x6, x18, #-5	addspl x6, x18, #-5
+sve-control	8b5f7f04	addspl x11, sp, #-4	addspl x11, sp, #-4
+sve-control	b05f6c04	addspl x16, x12, #-3	addspl x16, x12, #-3
+sve-control	d55f7904	addspl x21, x25, #-2	addspl x21, x25, #-2
+sve-control	fa5f6604	addspl x26, x6, #-1	addspl x26, x6, #-1
+sve-control	1f587304	addspl sp, x19, #0	addspl sp, x19, #0
+sve-control	24586004	addspl x4, x0, #1	addspl x4, x0, #1
+sve-control	49586d04	addspl x9, x13, #2	addspl x9, x13, #2
+sve-control	6e587a04	addspl x14, x26, #3	addspl x14, x26, #3
+sve-control	93586704	addspl x19, x7, #4	addspl x19, x7, #4
+sve-control	b8587404	addspl x24, x20, #5	addspl x24, x20, #5
+sve-control	dd586104	addspl x29, x1, #6	addspl x29, x1, #6
+sve-control	e2586e04	addspl x2, x14, #7	addspl x2, x14, #7
+sve-control	07597b04	addspl x7, x27, #8	addspl x7, x27, #8
+sve-control	2c596804	addspl x12, x8, #9	addspl x12, x8, #9
+sve-control	51597504	addspl x17, x21, #10	addspl x17, x21, #10
+sve-control	76596204	addspl x22, x2, #11	addspl x22, x2, #11
+sve-control	9b596f04	addspl x27, x15, #12	addspl x27, x15, #12
+sve-control	a0597c04	addspl x0, x28, #13	addspl x0, x28, #13
+sve-control	c5596904	addspl x5, x9, #14	addspl x5, x9, #14
+sve-control	ea597604	addspl x10, x22, #15	addspl x10, x22, #15
+sve-control	0f5a6304	addspl x15, x3, #16	addspl x15, x3, #16
+sve-control	345a7004	addspl x20, x16, #17	addspl x20, x16, #17
+sve-control	595a7d04	addspl x25, x29, #18	addspl x25, x29, #18
+sve-control	7e5a6a04	addspl x30, x10, #19	addspl x30, x10, #19
+sve-control	835a7704	addspl x3, x23, #20	addspl x3, x23, #20
+sve-control	a85a6404	addspl x8, x4, #21	addspl x8, x4, #21
+sve-control	cd5a7104	addspl x13, x17, #22	addspl x13, x17, #22
+sve-control	f25a7e04	addspl x18, x30, #23	addspl x18, x30, #23
+sve-control	175b6b04	addspl x23, x11, #24	addspl x23, x11, #24
+sve-control	3c5b7804	addspl x28, x24, #25	addspl x28, x24, #25
+sve-control	415b6504	addspl x1, x5, #26	addspl x1, x5, #26
+sve-control	665b7204	addspl x6, x18, #27	addspl x6, x18, #27
+sve-control	8b5b7f04	addspl x11, sp, #28	addspl x11, sp, #28
+sve-control	b05b6c04	addspl x16, x12, #29	addspl x16, x12, #29
+sve-control	d55b7904	addspl x21, x25, #30	addspl x21, x25, #30
+sve-control	fa5b6604	addspl x26, x6, #31	addspl x26, x6, #31
+sve-control	1f54bf04	rdvl xzr, #-32	rdvl xzr, #-32
+sve-control	2454bf04	rdvl x4, #-31	rdvl x4, #-31
+sve-control	4954bf04	rdvl x9, #-30	rdvl x9, #-30
+sve-control	6e54bf04	rdvl x14, #-29	rdvl x14, #-29
+sve-control	9354bf04	rdvl x19, #-28	rdvl x19, #-28
+sve-control	b854bf04	rdvl x24, #-27	rdvl x24, #-27
+sve-control	dd54bf04	rdvl x29, #-26	rdvl x29, #-26
+sve-control	e254bf04	rdvl x2, #-25	rdvl x2, #-25
+sve-control	0755bf04	rdvl x7, #-24	rdvl x7, #-24
+sve-control	2c55bf04	rdvl x12, #-23	rdvl x12, #-23
+sve-control	5155bf04	rdvl x17, #-22	rdvl x17, #-22
+sve-control	7655bf04	rdvl x22, #-21	rdvl x22, #-21
+sve-control	9b55bf04	rdvl x27, #-20	rdvl x27, #-20
+sve-control	a055bf04	rdvl x0, #-19	rdvl x0, #-19
+sve-control	c555bf04	rdvl x5, #-18	rdvl x5, #-18
+sve-control	ea55bf04	rdvl x10, #-17	rdvl x10, #-17
+sve-control	0f56bf04	rdvl x15, #-16	rdvl x15, #-16
+sve-control	3456bf04	rdvl x20, #-15	rdvl x20, #-15
+sve-control	5956bf04	rdvl x25, #-14	rdvl x25, #-14
+sve-control	7e56bf04	rdvl x30, #-13	rdvl x30, #-13
+sve-control	8356bf04	rdvl x3, #-12	rdvl x3, #-12
+sve-control	a856bf04	rdvl x8, #-11	rdvl x8, #-11
+sve-control	cd56bf04	rdvl x13, #-10	rdvl x13, #-10
+sve-control	f256bf04	rdvl x18, #-9	rdvl x18, #-9
+sve-control	1757bf04	rdvl x23, #-8	rdvl x23, #-8
+sve-control	3c57bf04	rdvl x28, #-7	rdvl x28, #-7
+sve-control	4157bf04	rdvl x1, #-6	rdvl x1, #-6
+sve-control	6657bf04	rdvl x6, #-5	rdvl x6, #-5
+sve-control	8b57bf04	rdvl x11, #-4	rdvl x11, #-4
+sve-control	b057bf04	rdvl x16, #-3	rdvl x16, #-3
+sve-control	d557bf04	rdvl x21, #-2	rdvl x21, #-2
+sve-control	fa57bf04	rdvl x26, #-1	rdvl x26, #-1
+sve-control	1f50bf04	rdvl xzr, #0	rdvl xzr, #0
+sve-control	2450bf04	rdvl x4, #1	rdvl x4, #1
+sve-control	4950bf04	rdvl x9, #2	rdvl x9, #2
+sve-control	6e50bf04	rdvl x14, #3	rdvl x14, #3
+sve-control	9350bf04	rdvl x19, #4	rdvl x19, #4
+sve-control	b850bf04	rdvl x24, #5	rdvl x24, #5
+sve-control	dd50bf04	rdvl x29, #6	rdvl x29, #6
+sve-control	e250bf04	rdvl x2, #7	rdvl x2, #7
+sve-control	0751bf04	rdvl x7, #8	rdvl x7, #8
+sve-control	2c51bf04	rdvl x12, #9	rdvl x12, #9
+sve-control	5151bf04	rdvl x17, #10	rdvl x17, #10
+sve-control	7651bf04	rdvl x22, #11	rdvl x22, #11
+sve-control	9b51bf04	rdvl x27, #12	rdvl x27, #12
+sve-control	a051bf04	rdvl x0, #13	rdvl x0, #13
+sve-control	c551bf04	rdvl x5, #14	rdvl x5, #14
+sve-control	ea51bf04	rdvl x10, #15	rdvl x10, #15
+sve-control	0f52bf04	rdvl x15, #16	rdvl x15, #16
+sve-control	3452bf04	rdvl x20, #17	rdvl x20, #17
+sve-control	5952bf04	rdvl x25, #18	rdvl x25, #18
+sve-control	7e52bf04	rdvl x30, #19	rdvl x30, #19
+sve-control	8352bf04	rdvl x3, #20	rdvl x3, #20
+sve-control	a852bf04	rdvl x8, #21	rdvl x8, #21
+sve-control	cd52bf04	rdvl x13, #22	rdvl x13, #22
+sve-control	f252bf04	rdvl x18, #23	rdvl x18, #23
+sve-control	1753bf04	rdvl x23, #24	rdvl x23, #24
+sve-control	3c53bf04	rdvl x28, #25	rdvl x28, #25
+sve-control	4153bf04	rdvl x1, #26	rdvl x1, #26
+sve-control	6653bf04	rdvl x6, #27	rdvl x6, #27
+sve-control	8b53bf04	rdvl x11, #28	rdvl x11, #28
+sve-control	b053bf04	rdvl x16, #29	rdvl x16, #29
+sve-control	d553bf04	rdvl x21, #30	rdvl x21, #30
+sve-control	fa53bf04	rdvl x26, #31	rdvl x26, #31
+sve-control	1f5cbf04	rdsvl xzr, #-32	rdsvl xzr, #-32
+sve-control	245cbf04	rdsvl x4, #-31	rdsvl x4, #-31
+sve-control	495cbf04	rdsvl x9, #-30	rdsvl x9, #-30
+sve-control	6e5cbf04	rdsvl x14, #-29	rdsvl x14, #-29
+sve-control	935cbf04	rdsvl x19, #-28	rdsvl x19, #-28
+sve-control	b85cbf04	rdsvl x24, #-27	rdsvl x24, #-27
+sve-control	dd5cbf04	rdsvl x29, #-26	rdsvl x29, #-26
+sve-control	e25cbf04	rdsvl x2, #-25	rdsvl x2, #-25
+sve-control	075dbf04	rdsvl x7, #-24	rdsvl x7, #-24
+sve-control	2c5dbf04	rdsvl x12, #-23	rdsvl x12, #-23
+sve-control	515dbf04	rdsvl x17, #-22	rdsvl x17, #-22
+sve-control	765dbf04	rdsvl x22, #-21	rdsvl x22, #-21
+sve-control	9b5dbf04	rdsvl x27, #-20	rdsvl x27, #-20
+sve-control	a05dbf04	rdsvl x0, #-19	rdsvl x0, #-19
+sve-control	c55dbf04	rdsvl x5, #-18	rdsvl x5, #-18
+sve-control	ea5dbf04	rdsvl x10, #-17	rdsvl x10, #-17
+sve-control	0f5ebf04	rdsvl x15, #-16	rdsvl x15, #-16
+sve-control	345ebf04	rdsvl x20, #-15	rdsvl x20, #-15
+sve-control	595ebf04	rdsvl x25, #-14	rdsvl x25, #-14
+sve-control	7e5ebf04	rdsvl x30, #-13	rdsvl x30, #-13
+sve-control	835ebf04	rdsvl x3, #-12	rdsvl x3, #-12
+sve-control	a85ebf04	rdsvl x8, #-11	rdsvl x8, #-11
+sve-control	cd5ebf04	rdsvl x13, #-10	rdsvl x13, #-10
+sve-control	f25ebf04	rdsvl x18, #-9	rdsvl x18, #-9
+sve-control	175fbf04	rdsvl x23, #-8	rdsvl x23, #-8
+sve-control	3c5fbf04	rdsvl x28, #-7	rdsvl x28, #-7
+sve-control	415fbf04	rdsvl x1, #-6	rdsvl x1, #-6
+sve-control	665fbf04	rdsvl x6, #-5	rdsvl x6, #-5
+sve-control	8b5fbf04	rdsvl x11, #-4	rdsvl x11, #-4
+sve-control	b05fbf04	rdsvl x16, #-3	rdsvl x16, #-3
+sve-control	d55fbf04	rdsvl x21, #-2	rdsvl x21, #-2
+sve-control	fa5fbf04	rdsvl x26, #-1	rdsvl x26, #-1
+sve-control	1f58bf04	rdsvl xzr, #0	rdsvl xzr, #0
+sve-control	2458bf04	rdsvl x4, #1	rdsvl x4, #1
+sve-control	4958bf04	rdsvl x9, #2	rdsvl x9, #2
+sve-control	6e58bf04	rdsvl x14, #3	rdsvl x14, #3
+sve-control	9358bf04	rdsvl x19, #4	rdsvl x19, #4
+sve-control	b858bf04	rdsvl x24, #5	rdsvl x24, #5
+sve-control	dd58bf04	rdsvl x29, #6	rdsvl x29, #6
+sve-control	e258bf04	rdsvl x2, #7	rdsvl x2, #7
+sve-control	0759bf04	rdsvl x7, #8	rdsvl x7, #8
+sve-control	2c59bf04	rdsvl x12, #9	rdsvl x12, #9
+sve-control	5159bf04	rdsvl x17, #10	rdsvl x17, #10
+sve-control	7659bf04	rdsvl x22, #11	rdsvl x22, #11
+sve-control	9b59bf04	rdsvl x27, #12	rdsvl x27, #12
+sve-control	a059bf04	rdsvl x0, #13	rdsvl x0, #13
+sve-control	c559bf04	rdsvl x5, #14	rdsvl x5, #14
+sve-control	ea59bf04	rdsvl x10, #15	rdsvl x10, #15
+sve-control	0f5abf04	rdsvl x15, #16	rdsvl x15, #16
+sve-control	345abf04	rdsvl x20, #17	rdsvl x20, #17
+sve-control	595abf04	rdsvl x25, #18	rdsvl x25, #18
+sve-control	7e5abf04	rdsvl x30, #19	rdsvl x30, #19
+sve-control	835abf04	rdsvl x3, #20	rdsvl x3, #20
+sve-control	a85abf04	rdsvl x8, #21	rdsvl x8, #21
+sve-control	cd5abf04	rdsvl x13, #22	rdsvl x13, #22
+sve-control	f25abf04	rdsvl x18, #23	rdsvl x18, #23
+sve-control	175bbf04	rdsvl x23, #24	rdsvl x23, #24
+sve-control	3c5bbf04	rdsvl x28, #25	rdsvl x28, #25
+sve-control	415bbf04	rdsvl x1, #26	rdsvl x1, #26
+sve-control	665bbf04	rdsvl x6, #27	rdsvl x6, #27
+sve-control	8b5bbf04	rdsvl x11, #28	rdsvl x11, #28
+sve-control	b05bbf04	rdsvl x16, #29	rdsvl x16, #29
+sve-control	d55bbf04	rdsvl x21, #30	rdsvl x21, #30
+sve-control	fa5bbf04	rdsvl x26, #31	rdsvl x26, #31
+sve-control	e02f1204	predicated MOVPRFX reserved opc 1, size 0	invalid
+sve-control	e02f5204	predicated MOVPRFX reserved opc 1, size 1	invalid
+sve-control	e02f9204	predicated MOVPRFX reserved opc 1, size 2	invalid
+sve-control	e02fd204	predicated MOVPRFX reserved opc 1, size 3	invalid
+sve-control	e02f1404	predicated MOVPRFX reserved opc 2, size 0	invalid
+sve-control	e02f5404	predicated MOVPRFX reserved opc 2, size 1	invalid
+sve-control	e02f9404	predicated MOVPRFX reserved opc 2, size 2	invalid
+sve-control	e02fd404	predicated MOVPRFX reserved opc 2, size 3	invalid
+sve-control	e02f1604	predicated MOVPRFX reserved opc 3, size 0	invalid
+sve-control	e02f5604	predicated MOVPRFX reserved opc 3, size 1	invalid
+sve-control	e02f9604	predicated MOVPRFX reserved opc 3, size 2	invalid
+sve-control	e02fd604	predicated MOVPRFX reserved opc 3, size 3	invalid
+sve-control	e0bf2104	unpredicated MOVPRFX reserved selector 1	invalid
+sve-control	e0bf2204	unpredicated MOVPRFX reserved selector 2	invalid
+sve-control	e0bf2404	unpredicated MOVPRFX reserved selector 4	invalid
+sve-control	e0bf2804	unpredicated MOVPRFX reserved selector 8	invalid
+sve-control	e0bf3004	unpredicated MOVPRFX reserved selector 16	invalid
+sve-control	e0bf6004	unpredicated MOVPRFX reserved selector 32	invalid
+sve-control	e0bfa004	unpredicated MOVPRFX reserved selector 64	invalid
+sve-control	e0bfff04	unpredicated MOVPRFX reserved selector 127	invalid
+sve-control	f253a004	reserved stack frame read stream 0, op 0, selector 0	invalid
+sve-control	f253be04	reserved stack frame read stream 0, op 0, selector 30	invalid
+sve-control	f253e004	reserved stack frame read stream 0, op 1, selector 0	invalid
+sve-control	f253ff04	reserved stack frame read stream 0, op 1, selector 31	invalid
+sve-control	f25ba004	reserved stack frame read stream 1, op 0, selector 0	invalid
+sve-control	f25bbe04	reserved stack frame read stream 1, op 0, selector 30	invalid
+sve-control	f25be004	reserved stack frame read stream 1, op 1, selector 0	invalid
+sve-control	f25bff04	reserved stack frame read stream 1, op 1, selector 31	invalid

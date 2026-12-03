@@ -72,6 +72,7 @@ and architecture-revision filtering remain separate work.
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and the SVE2.2 zeroing forms of predicated rounding and conversion | Other floating-point groups, including FP8 conversion and standalone sign operations, remain separate |
 | SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
+| SVE move prefixes and SVE/SME vector lengths | Unpredicated, zeroing, and merging MOVPRFX. ADDVL, ADDPL, RDVL and streaming ADDSVL, ADDSPL, RDSVL | Pair compatibility and runtime vector length are outside stateless decoding |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
@@ -407,6 +408,24 @@ replay found the local slot reported by Apple's `dyld_info`. The external
 bind retained its own slot without a resolved target. Synthetic fixtures
 also cover the other supported arm64e pointer layouts and edit/undo.
 [Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
+
+## SVE move prefixes and vector lengths
+
+The [SVE control corpus](../tests/fixtures/aarch64-sve-control.tsv) checks
+452 words assembled by LLVM MC 23.1.6 and 28 reserved selectors from Arm's
+encoding tables. It covers both predication qualifiers with every T and Pg
+value, all 64 signed immediates for each length mnemonic, and the distinction
+between SP in the add forms and XZR in the read forms. The shared tests
+check exact instruction text and bytes, absent static targets, and all
+one- to three-byte truncations.
+
+Decode renders MOVPRFX and the next instruction as separate four-byte rows.
+Arm constrains the following instruction and its operands. The row alone
+cannot establish that the pair satisfies those constraints. Length arithmetic
+reports the encoded multiplier and leaves the runtime vector length unresolved.
+[Arm predicated MOVPRFX](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/movprfx_z_p_z.html) ·
+[Arm unpredicated MOVPRFX](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/movprfx_z_z.html) ·
+[Arm SVE Stack Allocation encodings](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
 
 ## SVE contiguous scalar-address memory
 
