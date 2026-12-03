@@ -188,6 +188,7 @@ pub(crate) struct Analysis {
     loader_relocations_loaded: bool,
     elf_reference_load: Option<Box<symbols::ElfReferenceLoad>>,
     elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
+    pe_import_load: Option<Box<symbols::PeImportLoad>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
@@ -236,7 +237,7 @@ impl Analysis {
         self.revision = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
-        self.elf_reference_load = None;
+        self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.problem = None;
@@ -257,7 +258,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
-        self.elf_reference_load = None;
+        self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.problem = None;
@@ -334,22 +335,17 @@ impl Analysis {
                 }
             }
         }
-        if self.executable.as_ref().is_some_and(|image| {
-            image.pe_imports.requires_slot_check() && !image.pointer_relocations.is_empty()
-        }) {
-            self.load_pe_import_spans(document)?;
-            if let (Some(image), Some(spans)) = (&mut self.executable, &self.pe_import_spans) {
-                match spans {
-                    Ok(spans) => {
-                        let start = image.slice.offset;
-                        image
-                            .pointer_relocations
-                            .retain(|entry| !pe_import_overlaps(spans, start, entry.source));
-                    }
-                    Err(_) => {
-                        image.pointer_relocations.clear();
-                        image.pointer_relocations_incomplete = true;
-                    }
+        if let (Some(image), Some(spans)) = (&mut self.executable, &self.pe_import_spans) {
+            match spans {
+                Ok(spans) => {
+                    let start = image.slice.offset;
+                    image
+                        .pointer_relocations
+                        .retain(|entry| !pe_import_overlaps(spans, start, entry.source));
+                }
+                Err(_) => {
+                    image.pointer_relocations.clear();
+                    image.pointer_relocations_incomplete = true;
                 }
             }
         }
@@ -359,6 +355,7 @@ impl Analysis {
 
     pub(crate) fn cancel_reference_preparation(&mut self) {
         self.elf_reference_load = None;
+        self.pe_import_load = None;
     }
 
     /// Return the search budget left after preparing the reference metadata.
@@ -407,14 +404,44 @@ impl Analysis {
             self.loader_relocations_loaded = true;
             return Ok(Some(remaining));
         }
-        self.load_reference_relocations(document)?;
-        if self.context().mode.is_some_and(|mode| {
+        let indirect = self.context().mode.is_some_and(|mode| {
             mode.is_x86() || matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
-        }) {
-            self.load_elf_branch_pointers(document)?;
-            self.load_pe_import_spans(document)?;
+        });
+        let mut remaining = budget;
+        if self.pe_import_spans.is_none()
+            && let Some(image) = &self.executable
+            && image.pe_imports.requires_slot_check()
+            && (indirect || !image.pointer_relocations.is_empty())
+        {
+            let load = match self.pe_import_load.take() {
+                Some(load) => Ok(load),
+                None => symbols::PeImportLoad::new(document, image).map(Box::new),
+            };
+            let step = load.and_then(|mut load| {
+                let step = load.step(document, image, budget)?;
+                if step.is_none() {
+                    self.pe_import_load = Some(load);
+                }
+                Ok(step)
+            });
+            self.pe_import_spans = Some(match step {
+                Ok(Some((spans, unused))) => {
+                    remaining = unused;
+                    Ok(spans)
+                }
+                Ok(None) => return Ok(None),
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(error) => {
+                    remaining = 0;
+                    Err(incomplete_pe_imports(error))
+                }
+            });
         }
-        Ok(Some(budget))
+        self.load_reference_relocations(document)?;
+        if indirect {
+            self.load_elf_branch_pointers(document)?;
+        }
+        Ok(Some(remaining))
     }
 
     fn load_elf_branch_pointers<S: ByteSource>(
@@ -444,12 +471,11 @@ impl Analysis {
             && let Some(image) = &self.executable
             && image.pe_imports.requires_slot_check()
         {
+            self.pe_import_load = None;
             self.pe_import_spans = Some(match symbols::inspect_pe_import_spans(document, image) {
                 Ok(spans) => Ok(spans),
                 Err(formats::FormatError::Document(error)) => return Err(error),
-                Err(error) => Err(format!(
-                    "cannot resolve PE pointer with incomplete import metadata: {error}"
-                )),
+                Err(error) => Err(incomplete_pe_imports(error)),
             });
         }
         Ok(())
@@ -1876,6 +1902,10 @@ fn elf_file_type(image: &Executable) -> Option<u64> {
         .iter()
         .find(|field| field.name == "ELF.Type")
         .map(|field| field.value)
+}
+
+fn incomplete_pe_imports(error: formats::FormatError) -> String {
+    format!("cannot resolve PE pointer with incomplete import metadata: {error}")
 }
 
 fn pe_import_overlaps(spans: &[(u64, u64)], image_start: FileOffset, source: FileRange) -> bool {

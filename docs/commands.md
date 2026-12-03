@@ -1840,8 +1840,11 @@ relocation-backed words with the Thumb state bit set. The query keeps the aligne
 address, and the result preserves the original pointer bytes and record.
 Thumb-only PE32 and TE32 use the state bit for this code match. Hex queries
 use the exact numeric address. PE import slots are excluded from preferred
-relocation hits. In PE and TE, overlapping base writes suppress affected
-candidates and the scan retains independent checked hits. An unreadable
+relocation hits. F6 and the reference list use their byte budget to read
+ordinary and delay import descriptors and thunks before checking indirect
+destinations. An unfinished inventory is discarded on cancellation or when
+the document or interpretation changes. In PE and TE, overlapping base writes
+suppress affected candidates and the scan retains independent checked hits. An unreadable
 relocation table or unknown write width prevents reporting a complete
 relocation scan.
 [Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)

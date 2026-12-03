@@ -283,11 +283,18 @@ pub(crate) fn inspect_elf_branch_pointers<S: ByteSource>(
     elf::branch_pointers(&mut relocation_reader(document, image)?, image)
 }
 
+pub(crate) use pe::PeImportLoad;
+
 pub(crate) fn inspect_pe_import_spans<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,
 ) -> Result<Vec<(u64, u64)>, FormatError> {
-    pe::branch_import_spans(&mut relocation_reader(document, image)?, image)
+    let mut load = PeImportLoad::new(document, image)?;
+    loop {
+        if let Some((spans, _)) = load.step(document, image, MAX_READ_BYTES)? {
+            return Ok(spans);
+        }
+    }
 }
 
 fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {

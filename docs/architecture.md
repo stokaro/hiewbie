@@ -440,7 +440,10 @@ Flat x86-32 permits an exact `HIGHLOW` on its absolute slot address in the
 instruction. Other loader writes affecting the branch bytes prevent follow.
 Thumb-only images require the state bit and a mapped executable destination.
 The import spans used to reject runtime branch values also exclude those
-slots from PE reference results. A malformed TE base relocation directory
+slots from PE reference results. F6 and the reference list read ordinary and
+delay import metadata within the scan's byte budget, resuming partial
+descriptors and thunks at the next byte. Only a complete, validated slot
+inventory is cached. A malformed TE base relocation directory
 retains its descriptor, validated raw span when available, and independent
 image mappings and debug records.
 The ARM/Thumb decoder classifies PC writes through register operations,
