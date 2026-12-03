@@ -15,6 +15,23 @@ use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgr
 
 const LOOKAHEAD_BYTES: usize = MAX_INSTRUCTION_BYTES - 1;
 const MAX_STEP_BYTES: usize = MAX_READ_BYTES - LOOKAHEAD_BYTES;
+const MAX_POINTER_PROBES_PER_STEP: usize = 256;
+
+pub(crate) struct PointerProbeBudget(usize);
+
+impl PointerProbeBudget {
+    pub(crate) fn new() -> Self {
+        Self(MAX_POINTER_PROBES_PER_STEP)
+    }
+
+    pub(crate) fn exhausted(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub(crate) fn charge(&mut self) {
+        self.0 -= 1;
+    }
+}
 
 /// Source range for a cross-reference query. Image uses the selected slice
 /// when one is present, the active code segment in DOS MZ, and the complete
@@ -543,6 +560,7 @@ impl ReferenceScan {
         if budget == 0 {
             return Ok(SearchProgress::Pending { next: self.next });
         }
+        let mut probes = PointerProbeBudget::new();
         let mapping = analysis.arm_mapping_window(self.next);
         let scope_end = mapping.end.map_or(self.end, |end| self.end.min(end.get()));
         let start = self.next.get();
@@ -620,7 +638,7 @@ impl ReferenceScan {
                     ),
                     profile,
                     (self.target, image),
-                    self.bytewise,
+                    (self.bytewise, &mut probes),
                     |source, length, slot| {
                         analysis.dos_branch_slot_reference(
                             document,
@@ -654,7 +672,7 @@ impl ReferenceScan {
                         (FileOffset::new(start + code as u64), source),
                         profile,
                         (target, image),
-                        self.bytewise,
+                        (self.bytewise, &mut probes),
                         |instruction, slot| {
                             Analysis::ne_branch_slot_reference(
                                 image,
@@ -686,7 +704,7 @@ impl ReferenceScan {
                     ),
                     profile,
                     self.x86_operands,
-                    self.bytewise,
+                    (self.bytewise, &mut probes),
                     |relative, length, operand, trailing_dword_address| {
                         let source = BranchInstruction {
                             range: FileRange {
@@ -728,7 +746,7 @@ impl ReferenceScan {
                     stop - code,
                     address,
                     profile,
-                    thumb,
+                    (thumb, &mut probes),
                     (analysis, document, FileOffset::new(start + code as u64)),
                 )?;
                 self.thumb_context = if thumb {
@@ -760,6 +778,9 @@ impl ReferenceScan {
             } else {
                 self.next_code
             };
+            // Resume decoding before publishing a later data hit if the
+            // pointer budget ran out before reaching that hit's start.
+            let slot = slot.filter(|_| hit.is_some() || !probes.exhausted() || advanced >= stop);
             if let Some(hit) = hit
                 && slot.is_none_or(|slot| {
                     slot.kind == ReferenceKind::RawPointer
@@ -858,12 +879,12 @@ impl ReferenceScan {
         limit: usize,
         address: VirtualAddress,
         profile: InstructionProfile,
-        thumb: bool,
+        (thumb, probes): (bool, &mut PointerProbeBudget),
         (analysis, document, file): (&Analysis, &mut Document<impl ByteSource>, FileOffset),
     ) -> Result<(usize, Option<InstructionReference>), Error> {
         let alignment = profile.mode.alignment() as u64;
         let mut at = 0;
-        while at < limit {
+        while at < limit && !probes.exhausted() {
             let Some(ip) = address.get().checked_add(at as u64) else {
                 return Ok((limit, None));
             };
@@ -912,6 +933,7 @@ impl ReferenceScan {
                 } else if let Some(operand @ AddressOperand::Indirect { .. }) =
                     decoded.address_operand
                 {
+                    probes.charge();
                     let source = BranchInstruction {
                         range: FileRange {
                             offset: FileOffset::new(file.get() + at as u64),

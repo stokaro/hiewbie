@@ -1,4 +1,4 @@
-use crate::references::{InstructionReference, ReferenceKind};
+use crate::references::{InstructionReference, PointerProbeBudget, ReferenceKind};
 use iced_x86::{
     Decoder, DecoderError, DecoderOptions, FormatMnemonicOptions, Formatter, FormatterOutput,
     FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
@@ -413,7 +413,7 @@ pub(crate) fn scan_references(
     (address, target): (VirtualAddress, VirtualAddress),
     profile: InstructionProfile,
     operands: X86ReferenceOperands,
-    bytewise: bool,
+    strategy: (bool, &mut PointerProbeBudget),
     mut matches_indirect: impl FnMut(usize, usize, AddressOperand, bool) -> Result<bool, Error>,
 ) -> Result<(usize, Option<InstructionReference>), Error> {
     scan_reference_candidates(
@@ -421,8 +421,8 @@ pub(crate) fn scan_references(
         limit,
         address,
         profile,
-        bytewise,
-        |start, inst, decoder, ignored| {
+        strategy,
+        |start, inst, decoder, ignored, probes| {
             if near_branch(inst) == Some(target) {
                 return Some(Ok(ReferenceKind::Branch));
             }
@@ -456,6 +456,7 @@ pub(crate) fn scan_references(
             let slot = static_memory_address(inst)?;
             let offsets = decoder.get_constant_offsets(inst);
             let trailing_dword = offsets.displacement_size() == 4 && offsets.immediate_size() == 0;
+            probes.charge();
             match matches_indirect(
                 start,
                 length,
@@ -476,7 +477,7 @@ pub(crate) fn scan_dos_references(
     source: (FileOffset, DosAddress),
     profile: InstructionProfile,
     target: (VirtualAddress, &Executable),
-    bytewise: bool,
+    strategy: (bool, &mut PointerProbeBudget),
     mut classify_slot: impl FnMut(
         FileOffset,
         usize,
@@ -490,11 +491,12 @@ pub(crate) fn scan_dos_references(
         limit,
         VirtualAddress::new(u64::from(address.offset)),
         profile,
-        bytewise,
-        |start, inst, decoder, ignored| {
+        strategy,
+        |start, inst, decoder, ignored, probes| {
             let source = FileOffset::new(file.get().checked_add(start as u64)?);
             let length = inst.len() + ignored;
             if let Some(slot) = cs_branch_slot(inst) {
+                probes.charge();
                 return classify_slot(source, length, slot).transpose();
             }
             let (destination, selector_byte) = if let Some(ip) = far_branch_offset(inst) {
@@ -532,7 +534,7 @@ pub(crate) fn scan_ne_references(
     source: (FileOffset, NeAddress),
     profile: InstructionProfile,
     target: (NeAddress, &Executable),
-    bytewise: bool,
+    strategy: (bool, &mut PointerProbeBudget),
     mut classify_slot: impl FnMut(FileRange, X86CsBranchSlot) -> Result<Option<ReferenceKind>, Error>,
 ) -> Result<(usize, Option<InstructionReference>), Error> {
     let (file, address) = source;
@@ -542,8 +544,8 @@ pub(crate) fn scan_ne_references(
         limit,
         VirtualAddress::new(u64::from(address.offset)),
         profile,
-        bytewise,
-        |start, inst, decoder, ignored| {
+        strategy,
+        |start, inst, decoder, ignored, probes| {
             let length = inst.len() + ignored;
             let offset = FileOffset::new(file.get().checked_add(start as u64)?);
             let instruction = FileRange {
@@ -553,6 +555,7 @@ pub(crate) fn scan_ne_references(
             if profile.mode == DecodeMode::X86_16
                 && let Some(slot) = cs_branch_slot(inst)
             {
+                probes.charge();
                 return classify_slot(instruction, slot).transpose();
             }
             let destination =
@@ -582,17 +585,18 @@ fn scan_reference_candidates<E>(
     limit: usize,
     address: VirtualAddress,
     profile: InstructionProfile,
-    bytewise: bool,
+    (bytewise, probes): (bool, &mut PointerProbeBudget),
     mut classify: impl FnMut(
         usize,
         &Instruction,
         &Decoder<'_>,
         usize,
+        &mut PointerProbeBudget,
     ) -> Option<Result<ReferenceKind, E>>,
 ) -> Result<(usize, Option<InstructionReference>), E> {
     let mut start = 0;
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
-    while start < limit {
+    while start < limit && !probes.exhausted() {
         let Some(ip) = address.get().checked_add(start as u64) else {
             break;
         };
@@ -623,7 +627,7 @@ fn scan_reference_candidates<E>(
         if valid
             && prefix.rejection.is_none()
             && !prefix.display_only_lock
-            && let Some(kind) = classify(start, &instruction, &decoder, prefix.ignored)
+            && let Some(kind) = classify(start, &instruction, &decoder, prefix.ignored, probes)
         {
             return Ok((
                 next,

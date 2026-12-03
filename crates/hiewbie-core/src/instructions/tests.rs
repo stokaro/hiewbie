@@ -20,7 +20,7 @@ fn scan_references(
         (address, target),
         profile,
         operands,
-        bytewise,
+        (bytewise, &mut crate::references::PointerProbeBudget::new()),
         |_, _, _, _| Ok(false),
     )
     .unwrap()

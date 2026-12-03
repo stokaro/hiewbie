@@ -1767,7 +1767,9 @@ F6 or Ctrl+D finds the first reference to the address at the cursor. Starting
 in Hex switches to Decode for an instruction hit. Ctrl+F6 or Ctrl+T
 continues forward from Decode or after a relocation hit in Hex. Esc cancels an in-progress scan and
 keeps the current byte selected. A miss displays `Target not found` and leaves
-the cursor on its previous byte.
+the cursor on its previous byte. The scan yields after at most 256 indirect
+branch probes per step so Esc remains responsive in files with many pointer
+slots. The result list shares the same bound and keeps hits in file order.
 
 In the browser, F6 DatRef in Hex and F6 Refer in Decode use the same search.
 Ctrl+F6 continues the query.

@@ -460,6 +460,9 @@ branch pointer resolver. ELF dynamic writes use a sorted, bounded index
 cached by logical image. A lookup checks both largest end offsets in the
 prefix of writes starting before the slot ends. This identifies overlaps
 without revisiting the relocation table for each instruction.
+Each scan step probes at most 256 indirect branch candidates. It yields at
+the next instruction start when the probe budget is spent, and holds back
+a later data hit until the code scan reaches its offset.
 The continuation stores
 separate positions for the next instruction and data
 candidate, along with the document generation and reference context revision.
