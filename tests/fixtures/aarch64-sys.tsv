@@ -1,0 +1,239 @@
+# Arm DDI0602 2025-03 SYS and preferred aliases. LLVM MC 23.1.6 disassembly.
+# Stored little-endian word with Rt=31, register operand (x or none), preferred text.
+1F7108D5	none	ic ialluis
+1F7508D5	none	ic iallu
+3F7608D5	x	dc ivac, xzr
+5F7608D5	x	dc isw, xzr
+7F7608D5	x	dc igvac, xzr
+9F7608D5	x	dc igsw, xzr
+BF7608D5	x	dc igdvac, xzr
+DF7608D5	x	dc igdsw, xzr
+9F7708D5	none	gcspushx
+BF7708D5	none	gcspopcx
+DF7708D5	none	gcspopx
+1F7808D5	x	at s1e1r, xzr
+3F7808D5	x	at s1e1w, xzr
+5F7808D5	x	at s1e0r, xzr
+7F7808D5	x	at s1e0w, xzr
+1F7908D5	x	at s1e1rp, xzr
+3F7908D5	x	at s1e1wp, xzr
+5F7908D5	x	at s1e1a, xzr
+5F7A08D5	x	dc csw, xzr
+9F7A08D5	x	dc cgsw, xzr
+DF7A08D5	x	dc cgdsw, xzr
+5F7E08D5	x	dc cisw, xzr
+9F7E08D5	x	dc cigsw, xzr
+DF7E08D5	x	dc cigdsw, xzr
+3F7F08D5	x	dc civaps, xzr
+BF7F08D5	x	dc cigdvaps, xzr
+1F8108D5	none	tlbi vmalle1os
+3F8108D5	x	tlbi vae1os, xzr
+5F8108D5	x	tlbi aside1os, xzr
+7F8108D5	x	tlbi vaae1os, xzr
+BF8108D5	x	tlbi vale1os, xzr
+FF8108D5	x	tlbi vaale1os, xzr
+3F8208D5	x	tlbi rvae1is, xzr
+7F8208D5	x	tlbi rvaae1is, xzr
+BF8208D5	x	tlbi rvale1is, xzr
+FF8208D5	x	tlbi rvaale1is, xzr
+1F8308D5	none	tlbi vmalle1is
+3F8308D5	x	tlbi vae1is, xzr
+5F8308D5	x	tlbi aside1is, xzr
+7F8308D5	x	tlbi vaae1is, xzr
+BF8308D5	x	tlbi vale1is, xzr
+FF8308D5	x	tlbi vaale1is, xzr
+3F8508D5	x	tlbi rvae1os, xzr
+7F8508D5	x	tlbi rvaae1os, xzr
+BF8508D5	x	tlbi rvale1os, xzr
+FF8508D5	x	tlbi rvaale1os, xzr
+3F8608D5	x	tlbi rvae1, xzr
+7F8608D5	x	tlbi rvaae1, xzr
+BF8608D5	x	tlbi rvale1, xzr
+FF8608D5	x	tlbi rvaale1, xzr
+1F8708D5	none	tlbi vmalle1
+3F8708D5	x	tlbi vae1, xzr
+5F8708D5	x	tlbi aside1, xzr
+7F8708D5	x	tlbi vaae1, xzr
+BF8708D5	x	tlbi vale1, xzr
+FF8708D5	x	tlbi vaale1, xzr
+1F9108D5	none	tlbi vmalle1osnxs
+3F9108D5	x	tlbi vae1osnxs, xzr
+5F9108D5	x	tlbi aside1osnxs, xzr
+7F9108D5	x	tlbi vaae1osnxs, xzr
+BF9108D5	x	tlbi vale1osnxs, xzr
+FF9108D5	x	tlbi vaale1osnxs, xzr
+3F9208D5	x	tlbi rvae1isnxs, xzr
+7F9208D5	x	tlbi rvaae1isnxs, xzr
+BF9208D5	x	tlbi rvale1isnxs, xzr
+FF9208D5	x	tlbi rvaale1isnxs, xzr
+1F9308D5	none	tlbi vmalle1isnxs
+3F9308D5	x	tlbi vae1isnxs, xzr
+5F9308D5	x	tlbi aside1isnxs, xzr
+7F9308D5	x	tlbi vaae1isnxs, xzr
+BF9308D5	x	tlbi vale1isnxs, xzr
+FF9308D5	x	tlbi vaale1isnxs, xzr
+3F9508D5	x	tlbi rvae1osnxs, xzr
+7F9508D5	x	tlbi rvaae1osnxs, xzr
+BF9508D5	x	tlbi rvale1osnxs, xzr
+FF9508D5	x	tlbi rvaale1osnxs, xzr
+3F9608D5	x	tlbi rvae1nxs, xzr
+7F9608D5	x	tlbi rvaae1nxs, xzr
+BF9608D5	x	tlbi rvale1nxs, xzr
+FF9608D5	x	tlbi rvaale1nxs, xzr
+1F9708D5	none	tlbi vmalle1nxs
+3F9708D5	x	tlbi vae1nxs, xzr
+5F9708D5	x	tlbi aside1nxs, xzr
+7F9708D5	x	tlbi vaae1nxs, xzr
+BF9708D5	x	tlbi vale1nxs, xzr
+FF9708D5	x	tlbi vaale1nxs, xzr
+9F7209D5	none	brb iall
+BF7209D5	none	brb inj
+FF720BD5	x	trcit xzr
+9F730BD5	x	cfp rctx, xzr
+BF730BD5	x	dvp rctx, xzr
+DF730BD5	x	cosp rctx, xzr
+FF730BD5	x	cpp rctx, xzr
+3F740BD5	x	dc zva, xzr
+7F740BD5	x	dc gva, xzr
+9F740BD5	x	dc gzva, xzr
+3F750BD5	x	ic ivau, xzr
+1F770BD5	x	gcspushm xzr
+5F770BD5	x	gcsss1 xzr
+3F7A0BD5	x	dc cvac, xzr
+7F7A0BD5	x	dc cgvac, xzr
+BF7A0BD5	x	dc cgdvac, xzr
+1F7B0BD5	x	dc cvaoc, xzr
+3F7B0BD5	x	dc cvau, xzr
+FF7B0BD5	x	dc cgdvaoc, xzr
+3F7C0BD5	x	dc cvap, xzr
+7F7C0BD5	x	dc cgvap, xzr
+BF7C0BD5	x	dc cgdvap, xzr
+3F7D0BD5	x	dc cvadp, xzr
+7F7D0BD5	x	dc cgvadp, xzr
+BF7D0BD5	x	dc cgdvadp, xzr
+3F7E0BD5	x	dc civac, xzr
+7F7E0BD5	x	dc cigvac, xzr
+BF7E0BD5	x	dc cigdvac, xzr
+1F7F0BD5	x	dc civaoc, xzr
+FF7F0BD5	x	dc cigdvaoc, xzr
+1F780CD5	x	at s1e2r, xzr
+3F780CD5	x	at s1e2w, xzr
+9F780CD5	x	at s12e1r, xzr
+BF780CD5	x	at s12e1w, xzr
+DF780CD5	x	at s12e0r, xzr
+FF780CD5	x	at s12e0w, xzr
+5F790CD5	x	at s1e2a, xzr
+1F7E0CD5	x	dc cipae, xzr
+FF7E0CD5	x	dc cigdpae, xzr
+3F800CD5	x	tlbi ipas2e1is, xzr
+5F800CD5	x	tlbi ripas2e1is, xzr
+BF800CD5	x	tlbi ipas2le1is, xzr
+DF800CD5	x	tlbi ripas2le1is, xzr
+1F810CD5	none	tlbi alle2os
+3F810CD5	x	tlbi vae2os, xzr
+9F810CD5	none	tlbi alle1os
+BF810CD5	x	tlbi vale2os, xzr
+DF810CD5	none	tlbi vmalls12e1os
+3F820CD5	x	tlbi rvae2is, xzr
+5F820CD5	none	tlbi vmallws2e1is
+BF820CD5	x	tlbi rvale2is, xzr
+1F830CD5	none	tlbi alle2is
+3F830CD5	x	tlbi vae2is, xzr
+9F830CD5	none	tlbi alle1is
+BF830CD5	x	tlbi vale2is, xzr
+DF830CD5	none	tlbi vmalls12e1is
+1F840CD5	x	tlbi ipas2e1os, xzr
+3F840CD5	x	tlbi ipas2e1, xzr
+5F840CD5	x	tlbi ripas2e1, xzr
+7F840CD5	x	tlbi ripas2e1os, xzr
+9F840CD5	x	tlbi ipas2le1os, xzr
+BF840CD5	x	tlbi ipas2le1, xzr
+DF840CD5	x	tlbi ripas2le1, xzr
+FF840CD5	x	tlbi ripas2le1os, xzr
+3F850CD5	x	tlbi rvae2os, xzr
+5F850CD5	none	tlbi vmallws2e1os
+BF850CD5	x	tlbi rvale2os, xzr
+3F860CD5	x	tlbi rvae2, xzr
+5F860CD5	none	tlbi vmallws2e1
+BF860CD5	x	tlbi rvale2, xzr
+1F870CD5	none	tlbi alle2
+3F870CD5	x	tlbi vae2, xzr
+9F870CD5	none	tlbi alle1
+BF870CD5	x	tlbi vale2, xzr
+DF870CD5	none	tlbi vmalls12e1
+3F900CD5	x	tlbi ipas2e1isnxs, xzr
+5F900CD5	x	tlbi ripas2e1isnxs, xzr
+BF900CD5	x	tlbi ipas2le1isnxs, xzr
+DF900CD5	x	tlbi ripas2le1isnxs, xzr
+1F910CD5	none	tlbi alle2osnxs
+3F910CD5	x	tlbi vae2osnxs, xzr
+9F910CD5	none	tlbi alle1osnxs
+BF910CD5	x	tlbi vale2osnxs, xzr
+DF910CD5	none	tlbi vmalls12e1osnxs
+3F920CD5	x	tlbi rvae2isnxs, xzr
+5F920CD5	none	tlbi vmallws2e1isnxs
+BF920CD5	x	tlbi rvale2isnxs, xzr
+1F930CD5	none	tlbi alle2isnxs
+3F930CD5	x	tlbi vae2isnxs, xzr
+9F930CD5	none	tlbi alle1isnxs
+BF930CD5	x	tlbi vale2isnxs, xzr
+DF930CD5	none	tlbi vmalls12e1isnxs
+1F940CD5	x	tlbi ipas2e1osnxs, xzr
+3F940CD5	x	tlbi ipas2e1nxs, xzr
+5F940CD5	x	tlbi ripas2e1nxs, xzr
+7F940CD5	x	tlbi ripas2e1osnxs, xzr
+9F940CD5	x	tlbi ipas2le1osnxs, xzr
+BF940CD5	x	tlbi ipas2le1nxs, xzr
+DF940CD5	x	tlbi ripas2le1nxs, xzr
+FF940CD5	x	tlbi ripas2le1osnxs, xzr
+3F950CD5	x	tlbi rvae2osnxs, xzr
+5F950CD5	none	tlbi vmallws2e1osnxs
+BF950CD5	x	tlbi rvale2osnxs, xzr
+3F960CD5	x	tlbi rvae2nxs, xzr
+5F960CD5	none	tlbi vmallws2e1nxs
+BF960CD5	x	tlbi rvale2nxs, xzr
+1F970CD5	none	tlbi alle2nxs
+3F970CD5	x	tlbi vae2nxs, xzr
+9F970CD5	none	tlbi alle1nxs
+BF970CD5	x	tlbi vale2nxs, xzr
+DF970CD5	none	tlbi vmalls12e1nxs
+1F700ED5	x	apas xzr
+1F780ED5	x	at s1e3r, xzr
+3F780ED5	x	at s1e3w, xzr
+5F790ED5	x	at s1e3a, xzr
+3F7E0ED5	x	dc cipapa, xzr
+BF7E0ED5	x	dc cigdpapa, xzr
+1F810ED5	none	tlbi alle3os
+3F810ED5	x	tlbi vae3os, xzr
+9F810ED5	none	tlbi paallos
+BF810ED5	x	tlbi vale3os, xzr
+3F820ED5	x	tlbi rvae3is, xzr
+BF820ED5	x	tlbi rvale3is, xzr
+1F830ED5	none	tlbi alle3is
+3F830ED5	x	tlbi vae3is, xzr
+BF830ED5	x	tlbi vale3is, xzr
+7F840ED5	x	tlbi rpaos, xzr
+FF840ED5	x	tlbi rpalos, xzr
+3F850ED5	x	tlbi rvae3os, xzr
+BF850ED5	x	tlbi rvale3os, xzr
+3F860ED5	x	tlbi rvae3, xzr
+BF860ED5	x	tlbi rvale3, xzr
+1F870ED5	none	tlbi alle3
+3F870ED5	x	tlbi vae3, xzr
+9F870ED5	none	tlbi paall
+BF870ED5	x	tlbi vale3, xzr
+1F910ED5	none	tlbi alle3osnxs
+3F910ED5	x	tlbi vae3osnxs, xzr
+BF910ED5	x	tlbi vale3osnxs, xzr
+3F920ED5	x	tlbi rvae3isnxs, xzr
+BF920ED5	x	tlbi rvale3isnxs, xzr
+1F930ED5	none	tlbi alle3isnxs
+3F930ED5	x	tlbi vae3isnxs, xzr
+BF930ED5	x	tlbi vale3isnxs, xzr
+3F950ED5	x	tlbi rvae3osnxs, xzr
+BF950ED5	x	tlbi rvale3osnxs, xzr
+3F960ED5	x	tlbi rvae3nxs, xzr
+BF960ED5	x	tlbi rvale3nxs, xzr
+1F970ED5	none	tlbi alle3nxs
+3F970ED5	x	tlbi vae3nxs, xzr
+BF970ED5	x	tlbi vale3nxs, xzr

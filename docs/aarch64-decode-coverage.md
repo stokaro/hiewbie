@@ -66,6 +66,7 @@ and architecture-revision filtering remain separate work.
 | Register-offset memory and prefetch hints | Integer and SIMD&FP loads and stores preserve W/X index widths, extensions, and the encoded scale, including byte forms with `#0`. PRFM and PRFUM recognize FEAT_PRFMSLC cache hints. Unsigned immediate PRFM also recognizes FEAT_PCDPHINT `ir` | Register-based addresses and prefetch execution behavior depend on processor state. Literal PRFM reports its checked PC-relative address |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, and four DSB nXS domains | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | PSTATE immediate, FlagM, and streaming-mode controls | All 1,024 selectors in the pinned allocation, including ALLINT, PM, the flag operations, and six SME aliases | The PSTATE selector table follows Arm DDI0602 2025-03. Execution availability depends on processor features |
+| Single-register system instructions | All 237 named SYS selectors in Arm DDI0602 2025-03, including cache operations, address translation, TLB invalidation and nXS forms, and BRB, GCS, prediction, APAS, and TRCIT aliases | Numeric SYS retains unlisted selectors and non-default registers in forms with no register operand. Newer TLBID register operands stay numeric. |
 | FEAT_SYSREG128 | MRRS and MSRR, even register pairs through `x30, xzr`, 10 named register IDs, and numeric operands | Numeric IDs preserve encoding fields. Register availability and access permissions remain outside this coverage |
 | FEAT_SYSINSTR128 | SYSP and all 120 TLBIP aliases in Arm DDI0602 2025-03, including nXS. Numeric SYSP retains unlisted selectors | Decode does not qualify execution, access permissions, or target feature availability |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
@@ -380,6 +381,21 @@ all one- to three-byte truncations and have no static reference operand.
 [Arm MRRS](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=657) ·
 [Arm MSRR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=665) ·
 [Arm numeric system register syntax](https://support.arm.com/documentation/101754/0624/armclang-Reference/armclang-inline-assembler/Access-CPU-specific-System-registers-using-instructions-that-support-the-numeric-syntax)
+
+The [SYS fixture](../tests/fixtures/aarch64-sys.tsv) records all 237 aliases in
+Arm DDI0602 2025-03. LLVM MC 23.1.6 confirms each selector with X0, X17, and
+XZR using `+v9.7a,+rme,+mec,+mte,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid`.
+The shared fixture checks all 32 register values and every one- to three-byte
+truncation. A non-default Rt on an alias with no register operand keeps its
+numeric SYS spelling, including the encoded register. SYSL stays a separate
+instruction. Four physical-address TLB operations have no nXS selector in
+this revision. Neither named nor numeric SYS supplies a static reference.
+The F6 fixture finds the branch after both single and paired system operations.
+[Arm SYS](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1028) ·
+[Arm AT](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=56) ·
+[Arm DC](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=390) ·
+[Arm IC](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=434) ·
+[Arm TLBI](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1036)
 
 The [paired-instruction fixture](../tests/fixtures/aarch64-sysinstr128.tsv)
 checks the 120 TLBIP selectors against Arm DDI0602 2025-03 and LLVM MC 23.1.6.

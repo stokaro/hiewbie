@@ -2,6 +2,8 @@
 
 use super::a64_extensions::scalar;
 
+mod sys_alias;
+
 pub(super) fn decode(word: u32, render: bool) -> Option<Result<String, &'static str>> {
     if word & 0xffd0_0000 == 0xd510_0000 {
         return Some(Ok(if render {
@@ -12,6 +14,13 @@ pub(super) fn decode(word: u32, render: bool) -> Option<Result<String, &'static 
     }
     if word & 0xffd0_0000 == 0xd550_0000 {
         return Some(system_register_pair(word, render));
+    }
+    if word & 0xfff8_0000 == 0xd508_0000 {
+        return if render {
+            sys_alias::decode(word).map(Ok)
+        } else {
+            Some(Ok(String::new()))
+        };
     }
     if word & 0xfff8_0000 == 0xd548_0000 {
         return Some(system_instruction_pair(word, render));

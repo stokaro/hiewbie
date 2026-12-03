@@ -764,6 +764,30 @@ try {
     assert.deepEqual(await readFile(systemFixture), systemBytes);
     console.log("PASS: Chromium decoded full-width AArch64 system operands and range prefetch.");
 
+    const sysAliasFixture = join(directory, "aarch64-sys-aliases.bin");
+    const sysAliasBytes = Buffer.from(
+        "23740BD531750BD5097808D51F8308D53F9308D51E770BD5E5720BD5078308D5020000141F2003D51F2003D5",
+        "hex",
+    );
+    await writeFile(sysAliasFixture, sysAliasBytes);
+    await selectFile("#file", sysAliasFixture);
+    await poll("the AArch64 SYS alias fixture", async () =>
+        (await text("#filename")) === "aarch64-sys-aliases.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("preferred AArch64 SYS aliases and numeric fields", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "dc zva, x3", "ic ivau, x17", "at s1e1r, x9", "tlbi vmalle1is",
+            "tlbi vae1isnxs, xzr", "gcspushm x30", "trcit x5", "sys #0x0, c8, c3, #0x0, x7",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":40}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000020");
+    assert.deepEqual(await readFile(sysAliasFixture), sysAliasBytes);
+    console.log("PASS: Chromium decoded AArch64 SYS aliases and kept their fields out of F6 results.");
+
     const controlFixture = join(directory, "aarch64-control-fields.bin");
     const controlBytes = Buffer.from("1F2803D51E1003D53F3A03D551000054E003BFD61F2003D5", "hex");
     await writeFile(controlFixture, controlBytes);

@@ -148,7 +148,7 @@ pub fn check_versioned_corpus() -> usize {
             }
         }
     }
-    cases + check_reserved_pstate_selectors() + check_paired_system_reference_boundary()
+    cases + check_reserved_pstate_selectors() + check_system_reference_boundary()
 }
 
 pub fn check_register_offset_and_prefetch() -> usize {
@@ -339,11 +339,13 @@ fn check_prefetch_references() -> usize {
     words.len()
 }
 
-fn check_paired_system_reference_boundary() -> usize {
-    // TLBIP, the same selector with an odd Rt, B to offset 0x10, and two NOPs.
+fn check_system_reference_boundary() -> usize {
+    // TLBIP, odd Rt, DC ZVA, numeric SYS, B to offset 0x18, and two NOPs.
     let words = [
         0xd548_8120u32,
         0xd548_8121,
+        0xd50b_7423,
+        0xd508_8300,
         0x1400_0002,
         0xd503_201f,
         0xd503_201f,
@@ -355,24 +357,26 @@ fn check_paired_system_reference_boundary() -> usize {
         .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
         .unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
-    let rows = editor.code_rows(3).unwrap();
-    for (row, status) in rows
-        .iter()
-        .zip([DecodeStatus::Decoded, DecodeStatus::InvalidEncoding])
-    {
+    let rows = editor.code_rows(5).unwrap();
+    for (row, status) in rows.iter().zip([
+        DecodeStatus::Decoded,
+        DecodeStatus::InvalidEncoding,
+        DecodeStatus::Decoded,
+        DecodeStatus::Decoded,
+    ]) {
         assert_eq!(row.instruction.status, status);
         assert_eq!(row.instruction.bytes().len(), 4);
         assert!(row.branch_target().is_none());
         assert!(row.operand.is_none());
     }
-    assert_eq!(rows[2].offset, FileOffset::new(8));
+    assert_eq!(rows[4].offset, FileOffset::new(0x10));
     editor
-        .dispatch(Command::Goto(FileOffset::new(0x10)))
+        .dispatch(Command::Goto(FileOffset::new(0x18)))
         .unwrap();
     editor.dispatch(Command::FindReferences).unwrap();
     assert_eq!(
         editor.step_search(1024).unwrap(),
-        Some(SearchProgress::Found(FileOffset::new(8)))
+        Some(SearchProgress::Found(FileOffset::new(0x10)))
     );
     1
 }
@@ -461,6 +465,72 @@ pub fn check_pc_relative_corpus() -> usize {
         );
         cases += 1;
     }
+    cases
+}
+
+pub fn check_sys_aliases() -> usize {
+    let mode = DecodeMode::Aarch64;
+    let address = VirtualAddress::new(0x1000);
+    let mut cases = 0;
+    for row in include_str!("aarch64-sys.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let [bytes, operand, name]: [&str; 3] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let word = u32::from_le_bytes(word_bytes(bytes));
+        assert_eq!(word & 31, 31);
+        for register in 0..32 {
+            let raw = ((word & !31) | register).to_le_bytes();
+            let expected = if register == 31 {
+                name.to_owned()
+            } else if operand == "x" {
+                format!("{}x{register}", name.strip_suffix("xzr").unwrap())
+            } else {
+                assert_eq!(operand, "none");
+                let op1 = (word >> 16) & 7;
+                let crn = (word >> 12) & 15;
+                let crm = (word >> 8) & 15;
+                let op2 = (word >> 5) & 7;
+                format!("sys #0x{op1:x}, c{crn}, c{crm}, #0x{op2:x}, x{register}")
+            };
+            let decoded = decode_one(&raw, address, mode, Endian::Little).unwrap();
+            assert_eq!(
+                decoded.status,
+                DecodeStatus::Decoded,
+                "{row}, Rt={register}"
+            );
+            assert_eq!(decoded.text, expected, "{row}, Rt={register}");
+            assert_eq!(decoded.bytes(), raw);
+            assert!(decoded.direct_branch.is_none());
+            assert!(decoded.address_operand.is_none());
+            cases += 1;
+        }
+        let raw = word.to_le_bytes();
+        for len in 1..4 {
+            let decoded = decode_one(&raw[..len], address, mode, Endian::Little).unwrap();
+            assert_eq!(decoded.status, DecodeStatus::Truncated);
+            assert_eq!(decoded.bytes(), &raw[..len]);
+            cases += 1;
+        }
+    }
+    // Same geometry as known aliases, but different class, unallocated selector,
+    // or an operation without an nXS variant in the pinned allocation.
+    for (word, expected) in [
+        (0xd528_7803u32, "sysl x3, #0x0, c7, c8, #0x0"),
+        (0xd508_78a0, "sys #0x0, c7, c8, #0x5, x0"),
+        (0xd50e_919f, "sys #0x6, c9, c1, #0x4, xzr"),
+    ] {
+        let raw = word.to_le_bytes();
+        let decoded = decode_one(&raw, address, mode, Endian::Little).unwrap();
+        assert_eq!(decoded.status, DecodeStatus::Decoded, "{word:08x}");
+        assert_eq!(decoded.text, expected);
+        assert_eq!(decoded.bytes(), raw);
+        assert!(decoded.direct_branch.is_none());
+        assert!(decoded.address_operand.is_none());
+        cases += 1;
+    }
+    assert_eq!(cases, 237 * 35 + 3);
     cases
 }
 

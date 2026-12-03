@@ -30,3 +30,8 @@ fn aarch64_register_offset_and_prefetch_operands_keep_encoded_fields() {
 fn aarch64_instruction_and_reference_sources_fit_the_raw_address_domain() {
     assert!(conformance::check_address_domain() > 0);
 }
+
+#[test]
+fn aarch64_system_aliases_preserve_operands_and_other_selectors() {
+    assert!(conformance::check_sys_aliases() > 0);
+}
