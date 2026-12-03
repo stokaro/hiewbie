@@ -371,6 +371,21 @@ pub fn seeds() -> Vec<Seed> {
                 &format!("macho-section-table-mismatch-{cpu:x}-big-{big}"),
                 macho_fixture::linked_section_table_mismatch(cpu, big),
             );
+            let mut object = macho_fixture::object(cpu, big, &[]);
+            macho_fixture::put32(&mut object, field, u32::MAX, big);
+            add(
+                Target::FormatsSymbols,
+                &format!("macho-object-damaged-section-{cpu:x}-big-{big}"),
+                object,
+            );
+            let mut object = macho_fixture::object(cpu, big, &[]);
+            let count = macho_fixture::header_size(cpu) + if cpu == 7 { 48 } else { 64 };
+            macho_fixture::put32(&mut object, count, 0, big);
+            add(
+                Target::FormatsSymbols,
+                &format!("macho-object-section-table-mismatch-{cpu:x}-big-{big}"),
+                object,
+            );
         }
     }
     let mut high_vm = macho();

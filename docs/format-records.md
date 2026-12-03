@@ -837,7 +837,7 @@ the host CPU does not choose a different member or thread-state layout.
 | Structure | Implemented inspection | Explicit limits |
 | --- | --- | --- |
 | Every load command | Original type, size, and complete bounded raw command range | Unknown commands remain unsupported, including commands marked required by dyld; inspection does not establish loadability |
-| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Complete linked section descriptors with invalid file or virtual extents remain raw. Their checked segment mappings, sibling sections, and independent entry remain available. Relocatable objects require valid section geometry for their section-based maps |
+| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Complete section descriptors with invalid file or virtual extents remain raw. Linked images retain their checked segment mappings. Relocatable objects retain independent section mappings and checked physical records. |
 | `SG_HIGHVM` | Zero-fill prefix and file-backed suffix | The prefix has no file target |
 | `MH_OBJECT` sections | Section-specific file/VA mappings and relocation value locations | Compact object sections need not share the aggregate segment displacement |
 | `LC_MAIN` | `EntryOffset` and `StackSize` fields and a checked entry within the stored `__TEXT` bytes | Nonzero `__TEXT` file offsets, ambiguous mappings, and unavailable entries retain raw command bytes and an explanation. |
@@ -852,6 +852,17 @@ the host CPU does not choose a different member or thread-state layout.
 | `LC_UUID`, `LC_SOURCE_VERSION`, `LC_VERSION_MIN_*` | Exact raw UUID, packed source version, and minimum OS and SDK values | UUID byte order is independent of the command's integer order. |
 | `LC_BUILD_VERSION` | Platform, minimum OS, SDK, and tool count, with a checked tool array. The first 16 entries expose numeric tool and version fields. | Unknown identifiers retain their numeric values. The complete checked tool span remains followable when the preview is capped. With no tools the target is the fixed metadata payload. |
 | `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DATA_IN_CODE`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+
+A bounded `MH_OBJECT` section table whose count disagrees with its command
+size remains available as a raw record. Later commands can still expose
+checked physical ranges. Global section ordinals past that table remain
+unavailable. The damaged command provides no inferred virtual mappings.
+An individual malformed section keeps its descriptor and ordinal. File bytes
+inside the Mach-O headers or load commands cannot become a section payload
+or a symbol target. When a damaged section's declared virtual range overlaps
+a checked mapping, the mapping is omitted and the checked physical records
+remain available. Symbol inspection still requires a valid section table
+and geometry.
 
 Inline strings are checked within their own load command, including the NUL
 terminator, with a 1,024-byte per-string limit and an 80-character preview.

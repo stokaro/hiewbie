@@ -11,6 +11,9 @@ mod elf;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
+#[path = "../../../../tests/fixtures/macho_images.rs"]
+#[allow(dead_code)]
+mod macho_images;
 #[path = "../../../../tests/fixtures/ne_images.rs"]
 mod ne;
 #[path = "../../../../tests/fixtures/netware_images.rs"]
@@ -273,6 +276,50 @@ fn elf_unavailable_section_table_retains_header_navigation_and_raw_descriptor() 
     ui.editor.dispatch(Command::GotoEntry).unwrap();
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn malformed_macho_object_section_follows_raw_record_and_independent_sibling() {
+    let cpu = 0x0100_0007;
+    let mut original = macho_images::object(cpu, false, &[]);
+    let descriptor = macho_images::section_at(cpu, 0);
+    macho_images::put32(&mut original, descriptor + 48, u32::MAX, false);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x700);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    let output = screen(&mut ui, 100, 25);
+    assert!(output.contains("Section[1] __TEXT,__text"), "{output}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(
+        ui.message.contains("no file-backed target"),
+        "{}",
+        ui.message
+    );
+    assert!(ui.dialog.is_some());
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(
+        ui.editor.dispatch(Command::ReturnNavigation).unwrap(),
+        Effect::None
+    );
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(descriptor as u64));
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor(), origin);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        ui.editor.cursor(),
+        FileOffset::new(macho_images::DATA as u64)
+    );
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]

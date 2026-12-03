@@ -633,7 +633,7 @@ fn scattered_reference<S: ByteSource>(
         (
             None,
             format!(
-                "scattered r_value=0x{value:X} lies in a segment with an unavailable section table; no inferred file target"
+                "scattered r_value=0x{value:X} lies in an unavailable section table or descriptor range; no inferred file target"
             ),
         )
     } else if matches.next().is_some() {

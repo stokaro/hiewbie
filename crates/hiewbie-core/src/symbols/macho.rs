@@ -390,7 +390,14 @@ fn load_commands<S: ByteSource>(
                 if (kind == LC_SEGMENT_64) != (image.bitness == 64) {
                     return Err(reader.invalid("Mach-O segment and symbol widths disagree", at));
                 }
-                let segment = sections(reader, image, at, size, &mut metadata.sections)?;
+                let segment = sections(
+                    reader,
+                    image,
+                    at,
+                    size,
+                    (metadata.file_type == 1).then_some(end),
+                    &mut metadata.sections,
+                )?;
                 metadata.segments.push(segment);
             }
             LC_LOAD_DYLIB | LC_LOAD_WEAK_DYLIB | LC_REEXPORT_DYLIB | LC_LAZY_LOAD_DYLIB
@@ -444,6 +451,7 @@ fn sections<S: ByteSource>(
     image: &Executable,
     at: u64,
     size: u64,
+    object_headers_end: Option<u64>,
     result: &mut Vec<Section>,
 ) -> Result<Segment, FormatError> {
     let endian = image.endian;
@@ -533,6 +541,12 @@ fn sections<S: ByteSource>(
             ));
         }
         if !section.zero_fill() && section.size != 0 {
+            if object_headers_end.is_some_and(|end| section.file < end) {
+                return Err(reader.invalid(
+                    "Mach-O object section overlaps its header or load commands",
+                    section_at,
+                ));
+            }
             if section.file < file
                 || section.file > file_end
                 || section.size > file_end - section.file

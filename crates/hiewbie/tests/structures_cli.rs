@@ -534,6 +534,44 @@ fn malformed_macho_section_preserves_exact_raw_descriptor_and_checked_mappings()
 }
 
 #[test]
+fn malformed_macho_object_remains_inspectable_in_the_selected_fat_member() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("mismatch-universal");
+    let mut bytes = macho_images::fat_objects(true, true);
+    let slice_start = 0x2000;
+    let descriptor = slice_start + macho_images::section_at(0x0100_000c, 0);
+    let data = slice_start + macho_images::DATA;
+    macho_images::put32(&mut bytes, descriptor + 48, u32::MAX, false);
+    bytes[data..data + 4].copy_from_slice(b"peer");
+    fs::write(&path, &bytes).unwrap();
+
+    let structures = text(invoke(&path, &["--structures", "--slice", "1"]));
+    assert!(structures.contains(&format!(
+        "section | unsupported | Section[1] __TEXT,__text\n    Record: FO {descriptor:016X}+50\n    Target: unavailable"
+    )), "{structures}");
+    assert!(
+        structures.contains(&format!("Target: FO {data:016X}+80")),
+        "{structures}"
+    );
+    let policy = text(invoke(&path, &["--ranges", "--slice", "1"]));
+    assert!(
+        policy.contains("File range inventory incomplete"),
+        "{policy}"
+    );
+    let sibling = text(invoke(&path, &["--dump", "--slice", "1", "--offset=.1100"]));
+    assert!(
+        sibling.contains(&format!("{data:016X}  70 65 65 72")),
+        "{sibling}"
+    );
+    let other = text(invoke(&path, &["--structures", "--slice", "0"]));
+    assert!(
+        other.contains("section | interpreted | Section[1] __TEXT,__text"),
+        "{other}"
+    );
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn malformed_macho_section_table_preserves_later_segment_in_the_cli() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("mismatch.macho");

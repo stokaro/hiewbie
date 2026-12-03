@@ -805,6 +805,114 @@ fn zero_fill_sections_and_mismatched_optional_backing_have_no_target() {
 }
 
 #[test]
+fn malformed_object_section_preserves_exact_independent_section_backing() {
+    for cpu in [7, 0x0100_0007] {
+        let wide = cpu != 7;
+        for big in [false, true] {
+            let at = section_at(cpu, 0);
+            let tail = if wide { 48 } else { 40 };
+            let mut cases = Vec::new();
+
+            let mut stored = object(cpu, big, &[]);
+            put32(&mut stored, at + tail, u32::MAX, big);
+            cases.push(stored);
+
+            let mut zero_fill = object(cpu, big, &[]);
+            put32(&mut zero_fill, at + tail + 16, 1, big);
+            if wide {
+                put64(&mut zero_fill, at + 32, 0x1_0000_0000, big);
+            } else {
+                put32(&mut zero_fill, at + 32, u32::MAX, big);
+            }
+            cases.push(zero_fill);
+
+            for bytes in cases {
+                let image = analyze(bytes).unwrap();
+                let damaged = record(&image, "Section[1] __TEXT,__text");
+                assert_eq!(damaged.status, StructureStatus::Unsupported);
+                assert_eq!(damaged.target, None);
+                assert_eq!(damaged.record.offset, FileOffset::new(at as u64));
+                assert_eq!(damaged.record.len, fixtures::section_size(cpu) as u64);
+                let sibling = record(&image, "Section[2] __DATA,__data");
+                assert_eq!(sibling.target.unwrap().offset.get(), fixtures::DATA as u64);
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1100)),
+                    Ok(FileOffset::new(fixtures::DATA as u64))
+                );
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1000)),
+                    Err(AddressError::Unmapped)
+                );
+                assert_eq!(image.regions.len(), 1);
+                assert!(image.file_layout().unwrap().inventory_incomplete());
+                assert!(image.pointer_relocations_incomplete);
+            }
+        }
+    }
+}
+
+#[test]
+fn malformed_object_section_table_keeps_independent_section_maps_without_using_segment_bytes() {
+    for cpu in [7, 0x0100_0007] {
+        for big in [false, true] {
+            let mut bytes = fixtures::linked_section_table_mismatch(cpu, big);
+            put32(&mut bytes, 12, 1, big);
+            let segment = section_at(cpu, 2) + 24;
+            put32(&mut bytes, segment + if cpu == 7 { 48 } else { 64 }, 0, big);
+            let image = analyze(bytes).unwrap();
+            let raw = record(&image, "Command[2].Sections");
+            assert_eq!(raw.status, StructureStatus::Unsupported);
+            assert_eq!(raw.target, None);
+            assert!(raw.detail.contains("section-based mappings unavailable"));
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x3000)),
+                Err(AddressError::Unmapped)
+            );
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x1500)),
+                Ok(FileOffset::new(0x500))
+            );
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x4000)),
+                Ok(FileOffset::new(0x6c0))
+            );
+            let prefix = "Command[3].Section[1].Relocation";
+            let unknown = record(&image, &format!("{prefix}[1].Reference"));
+            assert_eq!(unknown.target, None);
+            assert!(unknown.detail.contains("section ordinal is unavailable"));
+        }
+    }
+}
+
+#[test]
+fn malformed_object_section_conflicts_remove_virtual_mapping_but_keep_physical_records() {
+    let cpu = 7;
+    let mut bytes = object(cpu, false, &[]);
+    let at = section_at(cpu, 0);
+    put32(&mut bytes, at + 32, 0x10c0, false);
+    put32(&mut bytes, at + 40, u32::MAX, false);
+    let image = analyze(bytes).unwrap();
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(0x1100)),
+        Err(AddressError::Unmapped)
+    );
+    assert_eq!(
+        record(&image, "Section[2] __DATA,__data")
+            .target
+            .unwrap()
+            .offset
+            .get(),
+        fixtures::DATA as u64
+    );
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("overlapping an unavailable section"))
+    );
+}
+
+#[test]
 fn unknown_section_backing_stays_raw_and_object_header_alias_is_rejected() {
     let mut bytes = object(7, false, &[]);
     put32(&mut bytes, section_at(7, 0) + 56, 0xff, false);
@@ -820,13 +928,21 @@ fn unknown_section_backing_stays_raw_and_object_header_alias_is_rejected() {
     let mut bytes = object(7, false, &[]);
     segment_mapping(&mut bytes, 7, false, 0x1000, 0x600, 0, 0x600, 0);
     put32(&mut bytes, section_at(7, 0) + 40, 0, false);
-    assert!(matches!(
-        analyze(bytes),
-        Err(FormatError::Invalid {
-            message: "Mach-O object section overlaps its header or load commands",
-            ..
-        })
-    ));
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let section = record(&image, "Section[1] __TEXT,__text");
+    assert_eq!(section.target, None);
+    assert!(
+        section
+            .detail
+            .contains("overlaps its header or load commands")
+    );
+    let error = crate::symbols::inspect(&mut document, &image).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("overlaps its header or load commands")
+    );
 }
 
 #[test]
