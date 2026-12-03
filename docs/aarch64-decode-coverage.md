@@ -70,7 +70,7 @@ and architecture-revision filtering remain separate work.
 | FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, compare-and-swap, swap, atomic add/clear/set and store aliases, and exclusive register loads and stores | Addresses, memory effects and exclusive-monitor results depend on runtime state |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
-| SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and the SVE2.2 zeroing forms of predicated rounding and conversion | Other floating-point groups, including FP8 conversion and standalone sign operations, remain separate |
+| SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and predicated `FABS` and `FNEG`. SVE2.2 coverage includes zeroing rounding, conversion, and sign operations | Other floating-point groups, including FP8 conversion, remain separate |
 | SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
 | SVE move prefixes and SVE/SME vector lengths | Unpredicated, zeroing, and merging MOVPRFX. ADDVL, ADDPL, RDVL and streaming ADDSVL, ADDSPL, RDSVL | Pair compatibility and runtime vector length are outside stateless decoding |
 | SVE index generation and scalar transfers | All INDEX forms, scalar and indexed DUP, register and immediate CPY, floating-point immediate FDUP/FCPY, INSR, and LASTA/B and CLASTA/B extracts | The encoded lane index is independent of the runtime vector length |
@@ -670,7 +670,7 @@ throughout the sweep.
 ## SVE vector floating-point arithmetic and conversions
 
 The [floating-point vector corpus](../tests/fixtures/aarch64-sve-float.tsv)
-checks 900 allocated encodings and 312 unallocated controls. LLVM MC 23.1.6
+checks 912 allocated encodings and 316 unallocated controls. LLVM MC 23.1.6
 reassembled each allocated row to the same word with
 `-triple=aarch64-unknown-linux-gnu` and
 `-mattr=+v9.7a,+sve2p2,+sme2p2,+fullfp16,+sve-b16b16,+faminmax,+sve-bfscale`.
@@ -685,6 +685,17 @@ source precision from destination precision, and the governing predicate
 carries the encoded merging or zeroing suffix. Reserved sizes and fixed-bit
 fields preserve raw bytes and consume a single A64 word.
 [Arm SVE instruction encodings](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+
+`FABS` and `FNEG` accept H, S, and D elements with merging and zeroing
+predication. The zeroing encodings require SVE2.2 or SME2.2 for execution.
+The byte-element size is reserved for both mnemonics and both forms.
+[Arm FABS](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2473) ·
+[Arm FNEG](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2691)
+
+A 131,072-word sweep of both sign operations varied the full element-size,
+predication, governing-predicate, source, and destination fields. LLVM objdump
+23.1.6 matched recognition and text for every word, including rejection of
+32,768 reserved words.
 
 A 19,328-word sweep varied vector registers, governing predicates, element
 sizes, operation selectors, and fixed-bit fields. The baseline lacked 8,352

@@ -1213,3 +1213,19 @@ sve-fp-zero-to-int	DFD1DF64	fcvtzs z31.d, p4/z, z14.d	fcvtzs z31.d, p4/z, z14.d
 sve-fp-zero-to-int	20F6DF64	fcvtzu z0.d, p5/z, z17.d	fcvtzu z0.d, p5/z, z17.d
 sve-fp-zero-to-int	4BE2DF64	fcvtzu z11.d, p0/z, z18.d	fcvtzu z11.d, p0/z, z18.d
 sve-fp-zero-to-int	DFF1DF64	fcvtzu z31.d, p4/z, z14.d	fcvtzu z31.d, p4/z, z14.d
+sve-fp-sign	20A05C04	fabs z0.h, p0/m, z1.h	fabs z0.h, p0/m, z1.h
+sve-fp-sign	20A05D04	fneg z0.h, p0/m, z1.h	fneg z0.h, p0/m, z1.h
+sve-fp-sign	20A04C04	fabs z0.h, p0/z, z1.h	fabs z0.h, p0/z, z1.h
+sve-fp-sign	20A04D04	fneg z0.h, p0/z, z1.h	fneg z0.h, p0/z, z1.h
+sve-fp-sign	6BAE9C04	fabs z11.s, p3/m, z19.s	fabs z11.s, p3/m, z19.s
+sve-fp-sign	6BAE9D04	fneg z11.s, p3/m, z19.s	fneg z11.s, p3/m, z19.s
+sve-fp-sign	6BAE8C04	fabs z11.s, p3/z, z19.s	fabs z11.s, p3/z, z19.s
+sve-fp-sign	6BAE8D04	fneg z11.s, p3/z, z19.s	fneg z11.s, p3/z, z19.s
+sve-fp-sign	1FBCDC04	fabs z31.d, p7/m, z0.d	fabs z31.d, p7/m, z0.d
+sve-fp-sign	1FBCDD04	fneg z31.d, p7/m, z0.d	fneg z31.d, p7/m, z0.d
+sve-fp-sign	1FBCCC04	fabs z31.d, p7/z, z0.d	fabs z31.d, p7/z, z0.d
+sve-fp-sign	1FBCCD04	fneg z31.d, p7/z, z0.d	fneg z31.d, p7/z, z0.d
+sve-fp-sign	20A01C04	.inst 0x041ca020	invalid
+sve-fp-sign	20A01D04	.inst 0x041da020	invalid
+sve-fp-sign	20A00C04	.inst 0x040ca020	invalid
+sve-fp-sign	20A00D04	.inst 0x040da020	invalid
