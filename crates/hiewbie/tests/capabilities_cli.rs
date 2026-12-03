@@ -57,6 +57,11 @@ fn capability_json_preserves_core_entries_and_lists_native_save() {
         let entry = rows.iter().find(|entry| entry["id"] == case["id"]).unwrap();
         assert_eq!(entry["status"], case["status"], "{}", case["id"]);
         assert_eq!(entry["category"], case["category"], "{}", case["id"]);
+        for key in ["modes", "byte_orders"] {
+            if let Some(expected) = case.get(key) {
+                assert_eq!(&entry[key], expected, "{} {key}", case["id"]);
+            }
+        }
     }
     for absent in cases["absent"].as_array().unwrap() {
         assert!(!rows.iter().any(|entry| entry["id"] == *absent));
