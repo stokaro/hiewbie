@@ -13,7 +13,7 @@ use crate::instructions::{
 };
 use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
-use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
+use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable};
 
 mod thumb_it;
 
@@ -166,7 +166,7 @@ pub(crate) struct Analysis {
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
-    generation: Option<u64>,
+    revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
     pub walk: VecDeque<(FileOffset, FileOffset)>,
@@ -209,7 +209,7 @@ impl Analysis {
 
     pub fn invalidate(&mut self) {
         self.symbol_mode = None;
-        self.generation = None;
+        self.revision = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
         self.pe_import_spans = None;
@@ -225,7 +225,7 @@ impl Analysis {
     }
 
     pub fn refresh<S: ByteSource>(&mut self, document: &mut Document<S>) {
-        if document.generation() != u64::MAX && self.generation == Some(document.generation()) {
+        if self.is_current(document) {
             return;
         }
         self.symbol_mode = None;
@@ -243,7 +243,7 @@ impl Analysis {
                 Err(error) => self.problem = Some(error.to_string()),
             }
         }
-        self.generation = Some(document.generation());
+        self.revision = document.revision().ok();
     }
 
     fn clear_symbols(&mut self) {
@@ -254,7 +254,7 @@ impl Analysis {
 
     pub fn refresh_symbols<S: ByteSource>(&mut self, document: &mut Document<S>) {
         self.refresh(document);
-        if self.symbols_loaded && self.is_current(document.generation()) {
+        if self.symbols_loaded && self.is_current(document) {
             return;
         }
         self.clear_symbols();
@@ -318,12 +318,18 @@ impl Analysis {
         }
     }
 
-    pub fn is_current(&self, generation: u64) -> bool {
-        generation != u64::MAX && self.generation == Some(generation)
+    pub fn is_current(&self, document: &Document<impl ByteSource>) -> bool {
+        self.revision
+            .as_ref()
+            .is_some_and(|revision| revision.matches(document))
     }
 
-    pub fn context_at(&self, generation: u64, offset: FileOffset) -> DecodeContext {
-        if self.is_current(generation) {
+    pub fn context_at(
+        &self,
+        document: &Document<impl ByteSource>,
+        offset: FileOffset,
+    ) -> DecodeContext {
+        if self.is_current(document) {
             let mut context = self.context();
             if let Some(mode) = self
                 .arm_mapping_window(offset)
@@ -367,7 +373,7 @@ impl Analysis {
     }
 
     pub fn automatic_raw(&self) -> bool {
-        self.generation.is_some()
+        self.revision.is_some()
             && !self.interpretation.raw
             && self.problem.is_none()
             && self.executable.is_none()
@@ -1063,7 +1069,7 @@ impl Analysis {
         self.interpretation.base = None;
         self.invalidate();
         self.executable = Some(image);
-        self.generation = Some(document.generation());
+        self.revision = document.revision().ok();
         Ok(offset)
     }
 

@@ -471,7 +471,7 @@ impl<S: ByteSource> Editor<S> {
         self.analysis
             .symbols
             .as_ref()
-            .filter(|_| self.analysis.is_current(self.document.generation()))
+            .filter(|_| self.analysis.is_current(&self.document))
     }
 
     #[must_use]
@@ -479,7 +479,7 @@ impl<S: ByteSource> Editor<S> {
         self.analysis
             .symbol_problem
             .as_deref()
-            .filter(|_| self.analysis.is_current(self.document.generation()))
+            .filter(|_| self.analysis.is_current(&self.document))
     }
 
     #[must_use]
@@ -487,7 +487,7 @@ impl<S: ByteSource> Editor<S> {
         self.analysis
             .executable
             .as_ref()
-            .filter(|_| self.analysis.is_current(self.document.generation()))
+            .filter(|_| self.analysis.is_current(&self.document))
     }
 
     #[must_use]
@@ -495,7 +495,7 @@ impl<S: ByteSource> Editor<S> {
         self.analysis
             .problem
             .as_deref()
-            .filter(|_| self.analysis.is_current(self.document.generation()))
+            .filter(|_| self.analysis.is_current(&self.document))
     }
 
     /// Explicit architecture selection. An absent value uses automatic inference.
@@ -513,8 +513,7 @@ impl<S: ByteSource> Editor<S> {
     /// Call `refresh_analysis` first when asking for inferred metadata directly.
     #[must_use]
     pub fn decode_context(&self) -> DecodeContext {
-        self.analysis
-            .context_at(self.document.generation(), self.cursor)
+        self.analysis.context_at(&self.document, self.cursor)
     }
 
     /// Reason an interactive control is unavailable in the current editor state.
@@ -548,7 +547,7 @@ impl<S: ByteSource> Editor<S> {
     /// Refresh metadata before presenting analysis commands. This check reads no file bytes.
     #[must_use]
     pub fn analysis_command_unavailable(&self, command: Command) -> Option<&'static str> {
-        let current = self.analysis.is_current(self.document.generation());
+        let current = self.analysis.is_current(&self.document);
         let result = match command {
             Command::FindReferences | Command::NextReference => {
                 let resume = command == Command::NextReference;
@@ -1058,7 +1057,8 @@ impl<S: ByteSource> Editor<S> {
     pub fn reference_hit(&self) -> Option<ReferenceHit> {
         self.references
             .resume
-            .filter(|scan| scan.is_current(&self.analysis, self.document.generation()))
+            .as_ref()
+            .filter(|scan| scan.is_current(&self.analysis, &self.document))
             .and_then(|scan| scan.hit)
     }
 
@@ -1066,8 +1066,10 @@ impl<S: ByteSource> Editor<S> {
     pub fn reference_scan_position(&self) -> Option<FileOffset> {
         self.references
             .pending
-            .or(self.references.ready.as_ref().map(|(scan, ..)| *scan))
-            .or(self.references.resume)
+            .as_ref()
+            .or(self.references.ready.as_ref().map(|(scan, _)| scan))
+            .or(self.references.resume.as_ref())
+            .filter(|scan| scan.is_current(&self.analysis, &self.document))
             .map(|scan| self.clamp(scan.position().get()))
     }
 
@@ -1083,12 +1085,18 @@ impl<S: ByteSource> Editor<S> {
     /// Read one bounded chunk without publishing a match or a repeat position.
     /// A completed scan remains cancellable until [Self::accept_search_result].
     pub fn scan_search(&mut self, budget: usize) -> Result<Option<SearchProgress>, Error> {
-        if let Some((_, progress, _)) = &self.references.ready {
-            return Ok(Some(*progress));
+        if let Some((scan, progress)) = &self.references.ready {
+            if scan.is_current(&self.analysis, &self.document) {
+                return Ok(Some(*progress));
+            }
+            self.references.cancel();
+            return Err(analysis_error(
+                "document or decode profile changed during reference search",
+            ));
         }
         if let Some(mut scan) = self.references.pending.take() {
             self.refresh_analysis();
-            if !scan.is_current(&self.analysis, self.document.generation()) {
+            if !scan.is_current(&self.analysis, &self.document) {
                 self.references.cancel();
                 return Err(analysis_error(
                     "document or decode profile changed during reference search",
@@ -1107,11 +1115,7 @@ impl<S: ByteSource> Editor<S> {
                 SearchProgress::Found(_)
                 | SearchProgress::NotFound
                 | SearchProgress::DifferentByteMiss { .. } => {
-                    let revision = self
-                        .document
-                        .revision()
-                        .inspect_err(|_| self.references.cancel())?;
-                    self.references.ready = Some((scan, progress, revision));
+                    self.references.ready = Some((scan, progress));
                 }
             }
             return Ok(Some(progress));
@@ -1121,22 +1125,21 @@ impl<S: ByteSource> Editor<S> {
 
     /// Publish the completed scan on its unchanged document and interpretation.
     pub fn accept_search_result(&mut self) -> Result<Option<SearchProgress>, Error> {
-        if let Some((scan, progress, revision)) = self.references.ready.take() {
+        if let Some((scan, progress)) = self.references.ready.take() {
             let origin = self.references.origin.take();
-            if !revision.matches(&self.document)
-                || !scan.is_current(&self.analysis, self.document.generation())
-            {
+            if !scan.is_current(&self.analysis, &self.document) {
                 return Err(analysis_error(
                     "document or decode profile changed during reference search",
                 ));
             }
+            let hit = scan.hit;
             self.references.resume = Some(scan);
             if let SearchProgress::Found(offset) = progress {
                 self.analysis.walk.clear();
-                if let Some(hit) = scan.hit {
+                if let Some(hit) = hit {
                     self.analysis.anchor_thumb_reference(hit);
                 }
-                if scan.hit.and_then(ReferenceHit::relocation).is_some() {
+                if hit.and_then(ReferenceHit::relocation).is_some() {
                     let position = NavigationPosition {
                         kind: NavigationKind::Analysis,
                         ..self.navigation_position()
@@ -1252,9 +1255,8 @@ impl<S: ByteSource> Editor<S> {
         }
         scan.raw_pointers = raw_pointers;
         let query = scan.query(scope, domain);
-        let revision = self.document.revision()?;
         self.cancel_search();
-        self.reference_list = Some(ReferenceList::new(query, scan, revision));
+        self.reference_list = Some(ReferenceList::new(query, scan));
         Ok(())
     }
 
@@ -2494,20 +2496,20 @@ impl<S: ByteSource> Editor<S> {
         resume: bool,
         target: Option<FileOffset>,
     ) -> Result<ReferenceScan, Error> {
-        let generation = self.document.generation();
         if resume {
             self.references
                 .resume
-                .filter(|scan| scan.is_current(&self.analysis, generation))
+                .as_ref()
+                .filter(|scan| scan.is_current(&self.analysis, &self.document))
+                .cloned()
                 .ok_or(Error::Unavailable(
                     "No current reference search; use F6 first",
                 ))
         } else {
             ReferenceScan::new(
                 &self.analysis,
+                &self.document,
                 target.unwrap_or(self.cursor),
-                self.document.len(),
-                generation,
                 self.references.bytewise,
                 target.is_none() && self.mode == ViewMode::Code,
             )
@@ -2624,7 +2626,7 @@ impl<S: ByteSource> Editor<S> {
             symbol_mode: self
                 .analysis
                 .symbol_mode
-                .filter(|_| self.analysis.is_current(generation)),
+                .filter(|_| self.analysis.is_current(&self.document)),
             generation,
             kind: NavigationKind::Position,
         }
@@ -2725,7 +2727,7 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.invalidate();
         self.refresh_analysis();
         if location.generation == self.document.generation()
-            && self.analysis.is_current(self.document.generation())
+            && self.analysis.is_current(&self.document)
         {
             self.analysis.symbol_mode = location.symbol_mode;
         }

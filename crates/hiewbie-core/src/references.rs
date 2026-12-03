@@ -232,7 +232,7 @@ impl ReferenceRelocation {
 #[derive(Debug, Default)]
 pub(crate) struct ReferenceSearch {
     pub pending: Option<ReferenceScan>,
-    pub ready: Option<(ReferenceScan, SearchProgress, DocumentRevision)>,
+    pub ready: Option<(ReferenceScan, SearchProgress)>,
     pub resume: Option<ReferenceScan>,
     pub origin: Option<NavigationPosition>,
     pub bytewise: bool,
@@ -248,14 +248,14 @@ impl ReferenceSearch {
 
 /// A linear scan over one document and interpretation. The resume position
 /// always points to the next candidate, including across read boundaries.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ReferenceScan {
     target: VirtualAddress,
     thumb_state_relocations: bool,
     profile: InstructionProfile,
     endian: Endian,
     interpretation: Interpretation,
-    generation: u64,
+    revision: DocumentRevision,
     reference_revision: u64,
     next: FileOffset,
     end: u64,
@@ -274,12 +274,12 @@ pub(crate) struct ReferenceScan {
 impl ReferenceScan {
     pub(crate) fn new(
         analysis: &Analysis,
+        document: &Document<impl ByteSource>,
         cursor: FileOffset,
-        len: u64,
-        generation: u64,
         bytewise: bool,
         target_is_code: bool,
     ) -> Result<Self, Error> {
+        let len = document.len();
         if len == 0 {
             return Err(Error::Unavailable("The document is empty"));
         }
@@ -300,7 +300,7 @@ impl ReferenceScan {
             .executable
             .as_ref()
             .is_some_and(|image| image.ne.is_some());
-        let dos_segment = analysis.active_dos_code_segment(generation);
+        let dos_segment = analysis.active_dos_code_segment(document.generation());
         if dos_segment.is_some() && mode != DecodeMode::X86_16 {
             return Err(Error::Unavailable(
                 "DOS MZ reference search requires x86-16 Decode",
@@ -396,14 +396,14 @@ impl ReferenceScan {
                         .iter()
                         .any(|region| region.executable && region.file.contains(cursor))
             })
-            && analysis.context_at(generation, cursor).mode == Some(DecodeMode::Thumb);
+            && analysis.context_at(document, cursor).mode == Some(DecodeMode::Thumb);
         Ok(Self {
             target,
             thumb_state_relocations,
             profile: analysis.instruction_profile(mode),
             endian: context.endian,
             interpretation: analysis.interpretation,
-            generation,
+            revision: document.revision()?,
             reference_revision: analysis.reference_revision,
             next,
             end,
@@ -492,10 +492,13 @@ impl ReferenceScan {
         }
     }
 
-    pub(crate) fn is_current(&self, analysis: &Analysis, generation: u64) -> bool {
+    pub(crate) fn is_current(
+        &self,
+        analysis: &Analysis,
+        document: &Document<impl ByteSource>,
+    ) -> bool {
         let context = analysis.context();
-        generation != u64::MAX
-            && self.generation == generation
+        self.revision.matches(document)
             && self.reference_revision != u64::MAX
             && self.reference_revision == analysis.reference_revision
             && self.interpretation == analysis.interpretation

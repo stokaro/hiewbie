@@ -199,6 +199,68 @@ fn a_ready_reference_hit_is_not_published_after_changing_decode_profile() {
 }
 
 #[test]
+fn replacing_a_document_at_the_same_generation_retires_f6_results() {
+    let target = FileOffset::new(0x206);
+    let old_source = FileOffset::new(0x200);
+    let new_source = FileOffset::new(0x202);
+    let mut replacement = pe32();
+    put32(&mut replacement, 0x98 + 28, 0x500000);
+    replacement[0x200..0x204].copy_from_slice(&[0x90, 0x90, 0xeb, 2]);
+
+    for (budget, publish) in [(1, false), (4096, false), (4096, true)] {
+        let mut editor = editor(pe32());
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        let mut status = editor.scan_search(budget).unwrap().unwrap();
+        if budget == 1 {
+            assert!(matches!(status, SearchProgress::Pending { .. }));
+        } else {
+            for _ in 0..4 {
+                if !matches!(status, SearchProgress::Pending { .. }) {
+                    break;
+                }
+                status = editor.scan_search(budget).unwrap().unwrap();
+            }
+            assert_eq!(status, SearchProgress::Found(old_source));
+        }
+        if publish {
+            assert_eq!(editor.accept_search_result().unwrap(), Some(status));
+            assert_eq!(editor.reference_hit().unwrap().source.offset, old_source);
+        }
+        let cursor = editor.cursor();
+        let history = editor.navigation_order();
+        *editor.document_mut() = Document::new(MemorySource::new(replacement.clone()));
+        assert_eq!(editor.document().generation(), 0);
+        assert!(editor.executable().is_none());
+        assert!(editor.reference_scan_position().is_none());
+
+        match status {
+            SearchProgress::Pending { .. } => assert!(editor.scan_search(4096).is_err()),
+            SearchProgress::Found(_) if publish => {
+                assert!(editor.reference_hit().is_none());
+                assert!(editor.dispatch(Command::NextReference).is_err());
+            }
+            SearchProgress::Found(_) => assert!(editor.accept_search_result().is_err()),
+            unexpected => panic!("unexpected search state: {unexpected:?}"),
+        }
+        assert_eq!(editor.cursor(), cursor);
+        assert_eq!(editor.navigation_order(), history);
+        assert!(editor.reference_hit().is_none());
+
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut editor, 4096),
+            SearchProgress::Found(new_source),
+        );
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.destination.get(), 0x501006);
+        assert_eq!(hit.bytes(), &[0xeb, 2]);
+    }
+}
+
+#[test]
 fn canceling_a_reference_scan_does_not_publish_or_advance_its_resume_point() {
     let mut bytes = vec![0x90; 16];
     bytes[4..6].copy_from_slice(&[0xeb, 0xfa]); // EB -6 from address 6 to 0.

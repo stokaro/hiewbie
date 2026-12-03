@@ -1853,7 +1853,9 @@ Backspace returns to the query's file position and viewport under the new
 interpretation. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
 The list exposes scan progress and distinguishes no matches from incomplete
-relocation metadata. Edits and analysis-context changes invalidate results.
+relocation metadata. F6 and the result list bind their results to the document
+revision captured when the scan starts. Replacing the document, editing its
+bytes, or changing the analysis context invalidates the search and results.
 Returning to a previous slice, architecture, byte order, or base requires a
 fresh scan. Mach-O queries load dyld pointer records for the selected member.
 Headless replays include the current page in the `references` report. Its scope,

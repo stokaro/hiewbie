@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use crate::analysis::Analysis;
 use crate::references::{ReferenceHit, ReferenceQuery, ReferenceScan};
-use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, SearchProgress};
+use crate::{ByteSource, Document, Error, FileOffset, SearchProgress};
 
 const PAGE_SIZE: usize = 64;
 const PAGE_HISTORY: usize = 32;
@@ -22,7 +22,6 @@ pub enum ReferenceListProgress {
 #[derive(Debug)]
 pub struct ReferenceList {
     query: ReferenceQuery,
-    revision: DocumentRevision,
     scan: ReferenceScan,
     start: ReferenceScan,
     rows: Vec<ReferenceHit>,
@@ -33,16 +32,11 @@ pub struct ReferenceList {
 }
 
 impl ReferenceList {
-    pub(crate) fn new(
-        query: ReferenceQuery,
-        scan: ReferenceScan,
-        revision: DocumentRevision,
-    ) -> Self {
+    pub(crate) fn new(query: ReferenceQuery, scan: ReferenceScan) -> Self {
         Self {
             query,
-            revision,
+            start: scan.clone(),
             scan,
-            start: scan,
             rows: Vec::with_capacity(PAGE_SIZE),
             history: VecDeque::new(),
             next: None,
@@ -80,7 +74,7 @@ impl ReferenceList {
         analysis: &Analysis,
         document: &Document<S>,
     ) -> bool {
-        self.revision.matches(document) && self.scan.is_current(analysis, document.generation())
+        self.scan.is_current(analysis, document)
     }
 
     pub(crate) fn change_page(&mut self, backward: bool) -> bool {
@@ -88,7 +82,7 @@ impl ReferenceList {
             let Some(start) = self.history.pop_back() else {
                 return false;
             };
-            self.scan = start;
+            self.scan = start.clone();
             self.start = start;
             self.number -= 1;
             self.next = None;
@@ -100,8 +94,8 @@ impl ReferenceList {
             if self.history.len() == PAGE_HISTORY {
                 self.history.pop_front();
             }
-            self.history.push_back(self.start);
-            self.start = start;
+            self.history
+                .push_back(std::mem::replace(&mut self.start, start));
             self.number += 1;
             self.rows.clear();
             self.rows.push(hit);
@@ -119,7 +113,7 @@ impl ReferenceList {
         if self.progress != ReferenceListProgress::Scanning {
             return Ok(self.progress);
         }
-        let checkpoint = self.scan;
+        let checkpoint = self.scan.clone();
         match self.scan.step(analysis, document, budget) {
             Ok(SearchProgress::Found(_)) => {
                 let hit = self
