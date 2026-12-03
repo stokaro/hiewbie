@@ -686,6 +686,9 @@ fn vex_rejection(
         return Some((header, "#UD()"));
     }
     let operation = *opcode.get(header)?;
+    if map == 1 && matches!(operation, 0x77 | 0xae) {
+        return vex_control_rejection(operation, flags, header, opcode.get(header + 1));
+    }
     let mandatory = flags & 3;
     let wide_vector = flags & 4 != 0;
     let vex_w = header == 3 && flags & 0x80 != 0;
@@ -737,6 +740,33 @@ fn vex_rejection(
             }),
     }?;
     Some((header + 1, reason))
+}
+
+fn vex_control_rejection(
+    operation: u8,
+    flags: u8,
+    header: usize,
+    modrm: Option<&u8>,
+) -> Option<(usize, &'static str)> {
+    let opcode_end = header + 1;
+    if flags & 3 != 0 {
+        return Some((opcode_end, "#UD"));
+    }
+    if operation == 0xae {
+        let &modrm = modrm?;
+        // The MXCSR group checks the selector and addressing mode before
+        // vvvv or L. A rejected selector consumes ModR/M and stops there.
+        if modrm >= 0xc0 || !matches!((modrm >> 3) & 7, 2 | 3) {
+            return Some((opcode_end + 1, "#UD"));
+        }
+    }
+    if flags & 0x78 != 0x78 {
+        Some((opcode_end, "#UD(vex.vvvv)"))
+    } else if operation == 0xae && flags & 4 != 0 {
+        Some((opcode_end, "#UD(vex.L)"))
+    } else {
+        None
+    }
 }
 
 fn vex_lane_rejection(

@@ -1,0 +1,396 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# LLVM MC 23.1.6 .code32/.code64. Up to 12 sequences per generated file in 24-byte slots.
+16	assembled	0000	vzeroupper	C5F877	C5	#UD(mod)
+32	assembled	0000	vzeroupper	C5F877	C5F877	vzeroupper
+64	assembled	0000	vzeroupper	C5F877	C5F877	vzeroupper
+16	assembled	0018	vzeroall	C5FC77	C5	#UD(mod)
+32	assembled	0018	vzeroall	C5FC77	C5FC77	vzeroall
+64	assembled	0018	vzeroall	C5FC77	C5FC77	vzeroall
+16	assembled	0030	vldmxcsr [eax]	C5F8AE10	C5	#UD(mod)
+32	assembled	0030	vldmxcsr [eax]	C5F8AE10	C5F8AE10	vldmxcsr     [eax]
+64	assembled	0030	vldmxcsr [eax]	C5F8AE10	C5F8AE10	vldmxcsr     [rax]
+16	assembled	0048	vstmxcsr [eax]	C5F8AE18	C5	#UD(mod)
+32	assembled	0048	vstmxcsr [eax]	C5F8AE18	C5F8AE18	vstmxcsr     [eax]
+64	assembled	0048	vstmxcsr [eax]	C5F8AE18	C5F8AE18	vstmxcsr     [rax]
+16	assembled	0060	vldmxcsr [ebx+esi*4-32]	C5F8AE54B3E0	C5	#UD(mod)
+32	assembled	0060	vldmxcsr [ebx+esi*4-32]	C5F8AE54B3E0	C5F8AE54B3E0	vldmxcsr     [ebx][esi]*4[-020]
+64	assembled	0060	vldmxcsr [ebx+esi*4-32]	C5F8AE54B3E0	C5F8AE54B3E0	vldmxcsr     [rbx][rsi]*4[-020]
+16	assembled	0078	vstmxcsr [ebx+esi*4-32]	C5F8AE5CB3E0	C5	#UD(mod)
+32	assembled	0078	vstmxcsr [ebx+esi*4-32]	C5F8AE5CB3E0	C5F8AE5CB3E0	vstmxcsr     [ebx][esi]*4[-020]
+64	assembled	0078	vstmxcsr [ebx+esi*4-32]	C5F8AE5CB3E0	C5F8AE5CB3E0	vstmxcsr     [rbx][rsi]*4[-020]
+16	assembled	0090	ldmxcsr [eax]	0FAE10	0FAE10	ldmxcsr      [bx][si]
+32	assembled	0090	ldmxcsr [eax]	0FAE10	0FAE10	ldmxcsr      [eax]
+64	assembled	0090	ldmxcsr [eax]	0FAE10	0FAE10	ldmxcsr      [rax]
+16	assembled	00A8	stmxcsr [eax]	0FAE18	0FAE18	stmxcsr      [bx][si]
+32	assembled	00A8	stmxcsr [eax]	0FAE18	0FAE18	stmxcsr      [eax]
+64	assembled	00A8	stmxcsr [eax]	0FAE18	0FAE18	stmxcsr      [rax]
+16	assembled-long	00C0	vldmxcsr [rip+8]	C5F8AE1508000000	C5	#UD(mod)
+32	assembled-long	00C0	vldmxcsr [rip+8]	C5F8AE1508000000	C5F8AE1508000000	vldmxcsr     [8]
+64	assembled-long	00C0	vldmxcsr [rip+8]	C5F8AE1508000000	C5F8AE1508000000	vldmxcsr     [0000000D0]
+16	assembled-long	00D8	vstmxcsr [rip-8]	C5F8AE1DF8FFFFFF	C5	#UD(mod)
+32	assembled-long	00D8	vstmxcsr [rip-8]	C5F8AE1DF8FFFFFF	C5F8AE1DF8FFFFFF	vstmxcsr     [0FFFFFFF8]
+64	assembled-long	00D8	vstmxcsr [rip-8]	C5F8AE1DF8FFFFFF	C5F8AE1DF8FFFFFF	vstmxcsr     [0000000D8]
+16	assembled-long	00F0	vldmxcsr [r15+r12*4-32]	C48178AE54A7E0	C48178AE	les          ax,[bx][di][-05188]
+32	assembled-long	00F0	vldmxcsr [r15+r12*4-32]	C48178AE54A7E0	C48178AE54A7	les          eax,[ecx][-058AB5188]
+64	assembled-long	00F0	vldmxcsr [r15+r12*4-32]	C48178AE54A7E0	C48178AE54A7E0	vldmxcsr     [r15][r12]*4[-020]
+16	assembled-long	0108	vstmxcsr [r15+r12*4-32]	C48178AE5CA7E0	C48178AE	les          ax,[bx][di][-05188]
+32	assembled-long	0108	vstmxcsr [r15+r12*4-32]	C48178AE5CA7E0	C48178AE5CA7	les          eax,[ecx][-058A35188]
+64	assembled-long	0108	vstmxcsr [r15+r12*4-32]	C48178AE5CA7E0	C48178AE5CA7E0	vstmxcsr     [r15][r12]*4[-020]
+16	vzero	0000	VEX2 77 L=0 pp=0 vvvv=14	C5F077	C5	#UD(mod)
+32	vzero	0000	VEX2 77 L=0 pp=0 vvvv=14	C5F077	C5F077	#UD(vex.vvvv)
+64	vzero	0000	VEX2 77 L=0 pp=0 vvvv=14	C5F077	C5F077	#UD(vex.vvvv)
+16	vzero	0018	VEX3 77 W=0 L=0 pp=0 vvvv=14	C4E17077	C4	#UD(mod)
+32	vzero	0018	VEX3 77 W=0 L=0 pp=0 vvvv=14	C4E17077	C4E17077	#UD(vex.vvvv)
+64	vzero	0018	VEX3 77 W=0 L=0 pp=0 vvvv=14	C4E17077	C4E17077	#UD(vex.vvvv)
+16	vzero	0030	VEX3 77 W=1 L=0 pp=0 vvvv=14	C4E1F077	C4	#UD(mod)
+32	vzero	0030	VEX3 77 W=1 L=0 pp=0 vvvv=14	C4E1F077	C4E1F077	#UD(vex.vvvv)
+64	vzero	0030	VEX3 77 W=1 L=0 pp=0 vvvv=14	C4E1F077	C4E1F077	#UD(vex.vvvv)
+16	vzero	0048	VEX3 77 W=0 L=0 pp=0 vvvv=15	C4E17877	C4	#UD(mod)
+32	vzero	0048	VEX3 77 W=0 L=0 pp=0 vvvv=15	C4E17877	C4E17877	vzeroupper
+64	vzero	0048	VEX3 77 W=0 L=0 pp=0 vvvv=15	C4E17877	C4E17877	vzeroupper
+16	vzero	0060	VEX3 77 W=1 L=0 pp=0 vvvv=15	C4E1F877	C4	#UD(mod)
+32	vzero	0060	VEX3 77 W=1 L=0 pp=0 vvvv=15	C4E1F877	C4E1F877	vzeroupper
+64	vzero	0060	VEX3 77 W=1 L=0 pp=0 vvvv=15	C4E1F877	C4E1F877	vzeroupper
+16	vzero	0078	VEX2 77 L=0 pp=1 vvvv=14	C5F177	C5	#UD(mod)
+32	vzero	0078	VEX2 77 L=0 pp=1 vvvv=14	C5F177	C5F177	#UD
+64	vzero	0078	VEX2 77 L=0 pp=1 vvvv=14	C5F177	C5F177	#UD
+16	vzero	0090	VEX3 77 W=0 L=0 pp=1 vvvv=14	C4E17177	C4	#UD(mod)
+32	vzero	0090	VEX3 77 W=0 L=0 pp=1 vvvv=14	C4E17177	C4E17177	#UD
+64	vzero	0090	VEX3 77 W=0 L=0 pp=1 vvvv=14	C4E17177	C4E17177	#UD
+16	vzero	00A8	VEX3 77 W=1 L=0 pp=1 vvvv=14	C4E1F177	C4	#UD(mod)
+32	vzero	00A8	VEX3 77 W=1 L=0 pp=1 vvvv=14	C4E1F177	C4E1F177	#UD
+64	vzero	00A8	VEX3 77 W=1 L=0 pp=1 vvvv=14	C4E1F177	C4E1F177	#UD
+16	vzero	00C0	VEX2 77 L=0 pp=1 vvvv=15	C5F977	C5	#UD(mod)
+32	vzero	00C0	VEX2 77 L=0 pp=1 vvvv=15	C5F977	C5F977	#UD
+64	vzero	00C0	VEX2 77 L=0 pp=1 vvvv=15	C5F977	C5F977	#UD
+16	vzero	00D8	VEX3 77 W=0 L=0 pp=1 vvvv=15	C4E17977	C4	#UD(mod)
+32	vzero	00D8	VEX3 77 W=0 L=0 pp=1 vvvv=15	C4E17977	C4E17977	#UD
+64	vzero	00D8	VEX3 77 W=0 L=0 pp=1 vvvv=15	C4E17977	C4E17977	#UD
+16	vzero	00F0	VEX3 77 W=1 L=0 pp=1 vvvv=15	C4E1F977	C4	#UD(mod)
+32	vzero	00F0	VEX3 77 W=1 L=0 pp=1 vvvv=15	C4E1F977	C4E1F977	#UD
+64	vzero	00F0	VEX3 77 W=1 L=0 pp=1 vvvv=15	C4E1F977	C4E1F977	#UD
+16	vzero	0108	VEX2 77 L=0 pp=2 vvvv=14	C5F277	C5	#UD(mod)
+32	vzero	0108	VEX2 77 L=0 pp=2 vvvv=14	C5F277	C5F277	#UD
+64	vzero	0108	VEX2 77 L=0 pp=2 vvvv=14	C5F277	C5F277	#UD
+16	vzero	0000	VEX3 77 W=0 L=0 pp=2 vvvv=14	C4E17277	C4	#UD(mod)
+32	vzero	0000	VEX3 77 W=0 L=0 pp=2 vvvv=14	C4E17277	C4E17277	#UD
+64	vzero	0000	VEX3 77 W=0 L=0 pp=2 vvvv=14	C4E17277	C4E17277	#UD
+16	vzero	0018	VEX3 77 W=1 L=0 pp=2 vvvv=14	C4E1F277	C4	#UD(mod)
+32	vzero	0018	VEX3 77 W=1 L=0 pp=2 vvvv=14	C4E1F277	C4E1F277	#UD
+64	vzero	0018	VEX3 77 W=1 L=0 pp=2 vvvv=14	C4E1F277	C4E1F277	#UD
+16	vzero	0030	VEX2 77 L=0 pp=2 vvvv=15	C5FA77	C5	#UD(mod)
+32	vzero	0030	VEX2 77 L=0 pp=2 vvvv=15	C5FA77	C5FA77	#UD
+64	vzero	0030	VEX2 77 L=0 pp=2 vvvv=15	C5FA77	C5FA77	#UD
+16	vzero	0048	VEX3 77 W=0 L=0 pp=2 vvvv=15	C4E17A77	C4	#UD(mod)
+32	vzero	0048	VEX3 77 W=0 L=0 pp=2 vvvv=15	C4E17A77	C4E17A77	#UD
+64	vzero	0048	VEX3 77 W=0 L=0 pp=2 vvvv=15	C4E17A77	C4E17A77	#UD
+16	vzero	0060	VEX3 77 W=1 L=0 pp=2 vvvv=15	C4E1FA77	C4	#UD(mod)
+32	vzero	0060	VEX3 77 W=1 L=0 pp=2 vvvv=15	C4E1FA77	C4E1FA77	#UD
+64	vzero	0060	VEX3 77 W=1 L=0 pp=2 vvvv=15	C4E1FA77	C4E1FA77	#UD
+16	vzero	0078	VEX2 77 L=0 pp=3 vvvv=14	C5F377	C5	#UD(mod)
+32	vzero	0078	VEX2 77 L=0 pp=3 vvvv=14	C5F377	C5F377	#UD
+64	vzero	0078	VEX2 77 L=0 pp=3 vvvv=14	C5F377	C5F377	#UD
+16	vzero	0090	VEX3 77 W=0 L=0 pp=3 vvvv=14	C4E17377	C4	#UD(mod)
+32	vzero	0090	VEX3 77 W=0 L=0 pp=3 vvvv=14	C4E17377	C4E17377	#UD
+64	vzero	0090	VEX3 77 W=0 L=0 pp=3 vvvv=14	C4E17377	C4E17377	#UD
+16	vzero	00A8	VEX3 77 W=1 L=0 pp=3 vvvv=14	C4E1F377	C4	#UD(mod)
+32	vzero	00A8	VEX3 77 W=1 L=0 pp=3 vvvv=14	C4E1F377	C4E1F377	#UD
+64	vzero	00A8	VEX3 77 W=1 L=0 pp=3 vvvv=14	C4E1F377	C4E1F377	#UD
+16	vzero	00C0	VEX2 77 L=0 pp=3 vvvv=15	C5FB77	C5	#UD(mod)
+32	vzero	00C0	VEX2 77 L=0 pp=3 vvvv=15	C5FB77	C5FB77	#UD
+64	vzero	00C0	VEX2 77 L=0 pp=3 vvvv=15	C5FB77	C5FB77	#UD
+16	vzero	00D8	VEX3 77 W=0 L=0 pp=3 vvvv=15	C4E17B77	C4	#UD(mod)
+32	vzero	00D8	VEX3 77 W=0 L=0 pp=3 vvvv=15	C4E17B77	C4E17B77	#UD
+64	vzero	00D8	VEX3 77 W=0 L=0 pp=3 vvvv=15	C4E17B77	C4E17B77	#UD
+16	vzero	00F0	VEX3 77 W=1 L=0 pp=3 vvvv=15	C4E1FB77	C4	#UD(mod)
+32	vzero	00F0	VEX3 77 W=1 L=0 pp=3 vvvv=15	C4E1FB77	C4E1FB77	#UD
+64	vzero	00F0	VEX3 77 W=1 L=0 pp=3 vvvv=15	C4E1FB77	C4E1FB77	#UD
+16	vzero	0108	VEX2 77 L=1 pp=0 vvvv=14	C5F477	C5	#UD(mod)
+32	vzero	0108	VEX2 77 L=1 pp=0 vvvv=14	C5F477	C5F477	#UD(vex.vvvv)
+64	vzero	0108	VEX2 77 L=1 pp=0 vvvv=14	C5F477	C5F477	#UD(vex.vvvv)
+16	vzero	0000	VEX3 77 W=0 L=1 pp=0 vvvv=14	C4E17477	C4	#UD(mod)
+32	vzero	0000	VEX3 77 W=0 L=1 pp=0 vvvv=14	C4E17477	C4E17477	#UD(vex.vvvv)
+64	vzero	0000	VEX3 77 W=0 L=1 pp=0 vvvv=14	C4E17477	C4E17477	#UD(vex.vvvv)
+16	vzero	0018	VEX3 77 W=1 L=1 pp=0 vvvv=14	C4E1F477	C4	#UD(mod)
+32	vzero	0018	VEX3 77 W=1 L=1 pp=0 vvvv=14	C4E1F477	C4E1F477	#UD(vex.vvvv)
+64	vzero	0018	VEX3 77 W=1 L=1 pp=0 vvvv=14	C4E1F477	C4E1F477	#UD(vex.vvvv)
+16	vzero	0030	VEX3 77 W=0 L=1 pp=0 vvvv=15	C4E17C77	C4	#UD(mod)
+32	vzero	0030	VEX3 77 W=0 L=1 pp=0 vvvv=15	C4E17C77	C4E17C77	vzeroall
+64	vzero	0030	VEX3 77 W=0 L=1 pp=0 vvvv=15	C4E17C77	C4E17C77	vzeroall
+16	vzero	0048	VEX3 77 W=1 L=1 pp=0 vvvv=15	C4E1FC77	C4	#UD(mod)
+32	vzero	0048	VEX3 77 W=1 L=1 pp=0 vvvv=15	C4E1FC77	C4E1FC77	vzeroall
+64	vzero	0048	VEX3 77 W=1 L=1 pp=0 vvvv=15	C4E1FC77	C4E1FC77	vzeroall
+16	vzero	0060	VEX2 77 L=1 pp=1 vvvv=14	C5F577	C5	#UD(mod)
+32	vzero	0060	VEX2 77 L=1 pp=1 vvvv=14	C5F577	C5F577	#UD
+64	vzero	0060	VEX2 77 L=1 pp=1 vvvv=14	C5F577	C5F577	#UD
+16	vzero	0078	VEX3 77 W=0 L=1 pp=1 vvvv=14	C4E17577	C4	#UD(mod)
+32	vzero	0078	VEX3 77 W=0 L=1 pp=1 vvvv=14	C4E17577	C4E17577	#UD
+64	vzero	0078	VEX3 77 W=0 L=1 pp=1 vvvv=14	C4E17577	C4E17577	#UD
+16	vzero	0090	VEX3 77 W=1 L=1 pp=1 vvvv=14	C4E1F577	C4	#UD(mod)
+32	vzero	0090	VEX3 77 W=1 L=1 pp=1 vvvv=14	C4E1F577	C4E1F577	#UD
+64	vzero	0090	VEX3 77 W=1 L=1 pp=1 vvvv=14	C4E1F577	C4E1F577	#UD
+16	vzero	00A8	VEX2 77 L=1 pp=1 vvvv=15	C5FD77	C5	#UD(mod)
+32	vzero	00A8	VEX2 77 L=1 pp=1 vvvv=15	C5FD77	C5FD77	#UD
+64	vzero	00A8	VEX2 77 L=1 pp=1 vvvv=15	C5FD77	C5FD77	#UD
+16	vzero	00C0	VEX3 77 W=0 L=1 pp=1 vvvv=15	C4E17D77	C4	#UD(mod)
+32	vzero	00C0	VEX3 77 W=0 L=1 pp=1 vvvv=15	C4E17D77	C4E17D77	#UD
+64	vzero	00C0	VEX3 77 W=0 L=1 pp=1 vvvv=15	C4E17D77	C4E17D77	#UD
+16	vzero	00D8	VEX3 77 W=1 L=1 pp=1 vvvv=15	C4E1FD77	C4	#UD(mod)
+32	vzero	00D8	VEX3 77 W=1 L=1 pp=1 vvvv=15	C4E1FD77	C4E1FD77	#UD
+64	vzero	00D8	VEX3 77 W=1 L=1 pp=1 vvvv=15	C4E1FD77	C4E1FD77	#UD
+16	vzero	00F0	VEX2 77 L=1 pp=2 vvvv=14	C5F677	C5	#UD(mod)
+32	vzero	00F0	VEX2 77 L=1 pp=2 vvvv=14	C5F677	C5F677	#UD
+64	vzero	00F0	VEX2 77 L=1 pp=2 vvvv=14	C5F677	C5F677	#UD
+16	vzero	0108	VEX3 77 W=0 L=1 pp=2 vvvv=14	C4E17677	C4	#UD(mod)
+32	vzero	0108	VEX3 77 W=0 L=1 pp=2 vvvv=14	C4E17677	C4E17677	#UD
+64	vzero	0108	VEX3 77 W=0 L=1 pp=2 vvvv=14	C4E17677	C4E17677	#UD
+16	vzero	0000	VEX3 77 W=1 L=1 pp=2 vvvv=14	C4E1F677	C4	#UD(mod)
+32	vzero	0000	VEX3 77 W=1 L=1 pp=2 vvvv=14	C4E1F677	C4E1F677	#UD
+64	vzero	0000	VEX3 77 W=1 L=1 pp=2 vvvv=14	C4E1F677	C4E1F677	#UD
+16	vzero	0018	VEX2 77 L=1 pp=2 vvvv=15	C5FE77	C5	#UD(mod)
+32	vzero	0018	VEX2 77 L=1 pp=2 vvvv=15	C5FE77	C5FE77	#UD
+64	vzero	0018	VEX2 77 L=1 pp=2 vvvv=15	C5FE77	C5FE77	#UD
+16	vzero	0030	VEX3 77 W=0 L=1 pp=2 vvvv=15	C4E17E77	C4	#UD(mod)
+32	vzero	0030	VEX3 77 W=0 L=1 pp=2 vvvv=15	C4E17E77	C4E17E77	#UD
+64	vzero	0030	VEX3 77 W=0 L=1 pp=2 vvvv=15	C4E17E77	C4E17E77	#UD
+16	vzero	0048	VEX3 77 W=1 L=1 pp=2 vvvv=15	C4E1FE77	C4	#UD(mod)
+32	vzero	0048	VEX3 77 W=1 L=1 pp=2 vvvv=15	C4E1FE77	C4E1FE77	#UD
+64	vzero	0048	VEX3 77 W=1 L=1 pp=2 vvvv=15	C4E1FE77	C4E1FE77	#UD
+16	vzero	0060	VEX2 77 L=1 pp=3 vvvv=14	C5F777	C5	#UD(mod)
+32	vzero	0060	VEX2 77 L=1 pp=3 vvvv=14	C5F777	C5F777	#UD
+64	vzero	0060	VEX2 77 L=1 pp=3 vvvv=14	C5F777	C5F777	#UD
+16	vzero	0078	VEX3 77 W=0 L=1 pp=3 vvvv=14	C4E17777	C4	#UD(mod)
+32	vzero	0078	VEX3 77 W=0 L=1 pp=3 vvvv=14	C4E17777	C4E17777	#UD
+64	vzero	0078	VEX3 77 W=0 L=1 pp=3 vvvv=14	C4E17777	C4E17777	#UD
+16	vzero	0090	VEX3 77 W=1 L=1 pp=3 vvvv=14	C4E1F777	C4	#UD(mod)
+32	vzero	0090	VEX3 77 W=1 L=1 pp=3 vvvv=14	C4E1F777	C4E1F777	#UD
+64	vzero	0090	VEX3 77 W=1 L=1 pp=3 vvvv=14	C4E1F777	C4E1F777	#UD
+16	vzero	00A8	VEX2 77 L=1 pp=3 vvvv=15	C5FF77	C5	#UD(mod)
+32	vzero	00A8	VEX2 77 L=1 pp=3 vvvv=15	C5FF77	C5FF77	#UD
+64	vzero	00A8	VEX2 77 L=1 pp=3 vvvv=15	C5FF77	C5FF77	#UD
+16	vzero	00C0	VEX3 77 W=0 L=1 pp=3 vvvv=15	C4E17F77	C4	#UD(mod)
+32	vzero	00C0	VEX3 77 W=0 L=1 pp=3 vvvv=15	C4E17F77	C4E17F77	#UD
+64	vzero	00C0	VEX3 77 W=0 L=1 pp=3 vvvv=15	C4E17F77	C4E17F77	#UD
+16	vzero	00D8	VEX3 77 W=1 L=1 pp=3 vvvv=15	C4E1FF77	C4	#UD(mod)
+32	vzero	00D8	VEX3 77 W=1 L=1 pp=3 vvvv=15	C4E1FF77	C4E1FF77	#UD
+64	vzero	00D8	VEX3 77 W=1 L=1 pp=3 vvvv=15	C4E1FF77	C4E1FF77	#UD
+16	vmxcsr	00F0	VEX2 AE L=0 pp=0 vvvv=14 selector 2	C5F0AE10	C5	#UD(mod)
+32	vmxcsr	00F0	VEX2 AE L=0 pp=0 vvvv=14 selector 2	C5F0AE10	C5F0AE	#UD(vex.vvvv)
+64	vmxcsr	00F0	VEX2 AE L=0 pp=0 vvvv=14 selector 2	C5F0AE10	C5F0AE	#UD(vex.vvvv)
+16	vmxcsr	0108	VEX2 AE L=0 pp=0 vvvv=14 selector 3	C5F0AE18	C5	#UD(mod)
+32	vmxcsr	0108	VEX2 AE L=0 pp=0 vvvv=14 selector 3	C5F0AE18	C5F0AE	#UD(vex.vvvv)
+64	vmxcsr	0108	VEX2 AE L=0 pp=0 vvvv=14 selector 3	C5F0AE18	C5F0AE	#UD(vex.vvvv)
+16	vmxcsr	0000	VEX2 AE L=0 pp=1 vvvv=14 selector 2	C5F1AE10	C5	#UD(mod)
+32	vmxcsr	0000	VEX2 AE L=0 pp=1 vvvv=14 selector 2	C5F1AE10	C5F1AE	#UD
+64	vmxcsr	0000	VEX2 AE L=0 pp=1 vvvv=14 selector 2	C5F1AE10	C5F1AE	#UD
+16	vmxcsr	0018	VEX2 AE L=0 pp=1 vvvv=14 selector 3	C5F1AE18	C5	#UD(mod)
+32	vmxcsr	0018	VEX2 AE L=0 pp=1 vvvv=14 selector 3	C5F1AE18	C5F1AE	#UD
+64	vmxcsr	0018	VEX2 AE L=0 pp=1 vvvv=14 selector 3	C5F1AE18	C5F1AE	#UD
+16	vmxcsr	0030	VEX2 AE L=0 pp=1 vvvv=15 selector 2	C5F9AE10	C5	#UD(mod)
+32	vmxcsr	0030	VEX2 AE L=0 pp=1 vvvv=15 selector 2	C5F9AE10	C5F9AE	#UD
+64	vmxcsr	0030	VEX2 AE L=0 pp=1 vvvv=15 selector 2	C5F9AE10	C5F9AE	#UD
+16	vmxcsr	0048	VEX2 AE L=0 pp=1 vvvv=15 selector 3	C5F9AE18	C5	#UD(mod)
+32	vmxcsr	0048	VEX2 AE L=0 pp=1 vvvv=15 selector 3	C5F9AE18	C5F9AE	#UD
+64	vmxcsr	0048	VEX2 AE L=0 pp=1 vvvv=15 selector 3	C5F9AE18	C5F9AE	#UD
+16	vmxcsr	0060	VEX2 AE L=0 pp=2 vvvv=14 selector 2	C5F2AE10	C5	#UD(mod)
+32	vmxcsr	0060	VEX2 AE L=0 pp=2 vvvv=14 selector 2	C5F2AE10	C5F2AE	#UD
+64	vmxcsr	0060	VEX2 AE L=0 pp=2 vvvv=14 selector 2	C5F2AE10	C5F2AE	#UD
+16	vmxcsr	0078	VEX2 AE L=0 pp=2 vvvv=14 selector 3	C5F2AE18	C5	#UD(mod)
+32	vmxcsr	0078	VEX2 AE L=0 pp=2 vvvv=14 selector 3	C5F2AE18	C5F2AE	#UD
+64	vmxcsr	0078	VEX2 AE L=0 pp=2 vvvv=14 selector 3	C5F2AE18	C5F2AE	#UD
+16	vmxcsr	0090	VEX2 AE L=0 pp=2 vvvv=15 selector 2	C5FAAE10	C5	#UD(mod)
+32	vmxcsr	0090	VEX2 AE L=0 pp=2 vvvv=15 selector 2	C5FAAE10	C5FAAE	#UD
+64	vmxcsr	0090	VEX2 AE L=0 pp=2 vvvv=15 selector 2	C5FAAE10	C5FAAE	#UD
+16	vmxcsr	00A8	VEX2 AE L=0 pp=2 vvvv=15 selector 3	C5FAAE18	C5	#UD(mod)
+32	vmxcsr	00A8	VEX2 AE L=0 pp=2 vvvv=15 selector 3	C5FAAE18	C5FAAE	#UD
+64	vmxcsr	00A8	VEX2 AE L=0 pp=2 vvvv=15 selector 3	C5FAAE18	C5FAAE	#UD
+16	vmxcsr	00C0	VEX2 AE L=0 pp=3 vvvv=14 selector 2	C5F3AE10	C5	#UD(mod)
+32	vmxcsr	00C0	VEX2 AE L=0 pp=3 vvvv=14 selector 2	C5F3AE10	C5F3AE	#UD
+64	vmxcsr	00C0	VEX2 AE L=0 pp=3 vvvv=14 selector 2	C5F3AE10	C5F3AE	#UD
+16	vmxcsr	00D8	VEX2 AE L=0 pp=3 vvvv=14 selector 3	C5F3AE18	C5	#UD(mod)
+32	vmxcsr	00D8	VEX2 AE L=0 pp=3 vvvv=14 selector 3	C5F3AE18	C5F3AE	#UD
+64	vmxcsr	00D8	VEX2 AE L=0 pp=3 vvvv=14 selector 3	C5F3AE18	C5F3AE	#UD
+16	vmxcsr	00F0	VEX2 AE L=0 pp=3 vvvv=15 selector 2	C5FBAE10	C5	#UD(mod)
+32	vmxcsr	00F0	VEX2 AE L=0 pp=3 vvvv=15 selector 2	C5FBAE10	C5FBAE	#UD
+64	vmxcsr	00F0	VEX2 AE L=0 pp=3 vvvv=15 selector 2	C5FBAE10	C5FBAE	#UD
+16	vmxcsr	0108	VEX2 AE L=0 pp=3 vvvv=15 selector 3	C5FBAE18	C5	#UD(mod)
+32	vmxcsr	0108	VEX2 AE L=0 pp=3 vvvv=15 selector 3	C5FBAE18	C5FBAE	#UD
+64	vmxcsr	0108	VEX2 AE L=0 pp=3 vvvv=15 selector 3	C5FBAE18	C5FBAE	#UD
+16	vmxcsr	0000	VEX2 AE L=1 pp=0 vvvv=14 selector 2	C5F4AE10	C5	#UD(mod)
+32	vmxcsr	0000	VEX2 AE L=1 pp=0 vvvv=14 selector 2	C5F4AE10	C5F4AE	#UD(vex.vvvv)
+64	vmxcsr	0000	VEX2 AE L=1 pp=0 vvvv=14 selector 2	C5F4AE10	C5F4AE	#UD(vex.vvvv)
+16	vmxcsr	0018	VEX2 AE L=1 pp=0 vvvv=14 selector 3	C5F4AE18	C5	#UD(mod)
+32	vmxcsr	0018	VEX2 AE L=1 pp=0 vvvv=14 selector 3	C5F4AE18	C5F4AE	#UD(vex.vvvv)
+64	vmxcsr	0018	VEX2 AE L=1 pp=0 vvvv=14 selector 3	C5F4AE18	C5F4AE	#UD(vex.vvvv)
+16	vmxcsr	0030	VEX2 AE L=1 pp=0 vvvv=15 selector 2	C5FCAE10	C5	#UD(mod)
+32	vmxcsr	0030	VEX2 AE L=1 pp=0 vvvv=15 selector 2	C5FCAE10	C5FCAE	#UD(vex.L)
+64	vmxcsr	0030	VEX2 AE L=1 pp=0 vvvv=15 selector 2	C5FCAE10	C5FCAE	#UD(vex.L)
+16	vmxcsr	0048	VEX2 AE L=1 pp=0 vvvv=15 selector 3	C5FCAE18	C5	#UD(mod)
+32	vmxcsr	0048	VEX2 AE L=1 pp=0 vvvv=15 selector 3	C5FCAE18	C5FCAE	#UD(vex.L)
+64	vmxcsr	0048	VEX2 AE L=1 pp=0 vvvv=15 selector 3	C5FCAE18	C5FCAE	#UD(vex.L)
+16	vmxcsr	0060	VEX2 AE L=1 pp=1 vvvv=14 selector 2	C5F5AE10	C5	#UD(mod)
+32	vmxcsr	0060	VEX2 AE L=1 pp=1 vvvv=14 selector 2	C5F5AE10	C5F5AE	#UD
+64	vmxcsr	0060	VEX2 AE L=1 pp=1 vvvv=14 selector 2	C5F5AE10	C5F5AE	#UD
+16	vmxcsr	0078	VEX2 AE L=1 pp=1 vvvv=14 selector 3	C5F5AE18	C5	#UD(mod)
+32	vmxcsr	0078	VEX2 AE L=1 pp=1 vvvv=14 selector 3	C5F5AE18	C5F5AE	#UD
+64	vmxcsr	0078	VEX2 AE L=1 pp=1 vvvv=14 selector 3	C5F5AE18	C5F5AE	#UD
+16	vmxcsr	0090	VEX2 AE L=1 pp=1 vvvv=15 selector 2	C5FDAE10	C5	#UD(mod)
+32	vmxcsr	0090	VEX2 AE L=1 pp=1 vvvv=15 selector 2	C5FDAE10	C5FDAE	#UD
+64	vmxcsr	0090	VEX2 AE L=1 pp=1 vvvv=15 selector 2	C5FDAE10	C5FDAE	#UD
+16	vmxcsr	00A8	VEX2 AE L=1 pp=1 vvvv=15 selector 3	C5FDAE18	C5	#UD(mod)
+32	vmxcsr	00A8	VEX2 AE L=1 pp=1 vvvv=15 selector 3	C5FDAE18	C5FDAE	#UD
+64	vmxcsr	00A8	VEX2 AE L=1 pp=1 vvvv=15 selector 3	C5FDAE18	C5FDAE	#UD
+16	vmxcsr	00C0	VEX2 AE L=1 pp=2 vvvv=14 selector 2	C5F6AE10	C5	#UD(mod)
+32	vmxcsr	00C0	VEX2 AE L=1 pp=2 vvvv=14 selector 2	C5F6AE10	C5F6AE	#UD
+64	vmxcsr	00C0	VEX2 AE L=1 pp=2 vvvv=14 selector 2	C5F6AE10	C5F6AE	#UD
+16	vmxcsr	00D8	VEX2 AE L=1 pp=2 vvvv=14 selector 3	C5F6AE18	C5	#UD(mod)
+32	vmxcsr	00D8	VEX2 AE L=1 pp=2 vvvv=14 selector 3	C5F6AE18	C5F6AE	#UD
+64	vmxcsr	00D8	VEX2 AE L=1 pp=2 vvvv=14 selector 3	C5F6AE18	C5F6AE	#UD
+16	vmxcsr	00F0	VEX2 AE L=1 pp=2 vvvv=15 selector 2	C5FEAE10	C5	#UD(mod)
+32	vmxcsr	00F0	VEX2 AE L=1 pp=2 vvvv=15 selector 2	C5FEAE10	C5FEAE	#UD
+64	vmxcsr	00F0	VEX2 AE L=1 pp=2 vvvv=15 selector 2	C5FEAE10	C5FEAE	#UD
+16	vmxcsr	0108	VEX2 AE L=1 pp=2 vvvv=15 selector 3	C5FEAE18	C5	#UD(mod)
+32	vmxcsr	0108	VEX2 AE L=1 pp=2 vvvv=15 selector 3	C5FEAE18	C5FEAE	#UD
+64	vmxcsr	0108	VEX2 AE L=1 pp=2 vvvv=15 selector 3	C5FEAE18	C5FEAE	#UD
+16	vmxcsr	0000	VEX2 AE L=1 pp=3 vvvv=14 selector 2	C5F7AE10	C5	#UD(mod)
+32	vmxcsr	0000	VEX2 AE L=1 pp=3 vvvv=14 selector 2	C5F7AE10	C5F7AE	#UD
+64	vmxcsr	0000	VEX2 AE L=1 pp=3 vvvv=14 selector 2	C5F7AE10	C5F7AE	#UD
+16	vmxcsr	0018	VEX2 AE L=1 pp=3 vvvv=14 selector 3	C5F7AE18	C5	#UD(mod)
+32	vmxcsr	0018	VEX2 AE L=1 pp=3 vvvv=14 selector 3	C5F7AE18	C5F7AE	#UD
+64	vmxcsr	0018	VEX2 AE L=1 pp=3 vvvv=14 selector 3	C5F7AE18	C5F7AE	#UD
+16	vmxcsr	0030	VEX2 AE L=1 pp=3 vvvv=15 selector 2	C5FFAE10	C5	#UD(mod)
+32	vmxcsr	0030	VEX2 AE L=1 pp=3 vvvv=15 selector 2	C5FFAE10	C5FFAE	#UD
+64	vmxcsr	0030	VEX2 AE L=1 pp=3 vvvv=15 selector 2	C5FFAE10	C5FFAE	#UD
+16	vmxcsr	0048	VEX2 AE L=1 pp=3 vvvv=15 selector 3	C5FFAE18	C5	#UD(mod)
+32	vmxcsr	0048	VEX2 AE L=1 pp=3 vvvv=15 selector 3	C5FFAE18	C5FFAE	#UD
+64	vmxcsr	0048	VEX2 AE L=1 pp=3 vvvv=15 selector 3	C5FFAE18	C5FFAE	#UD
+16	vmxcsr	0060	VEX2 AE selector 0 register	C5F8AEC300	C5	#UD(mod)
+32	vmxcsr	0060	VEX2 AE selector 0 register	C5F8AEC300	C5F8AEC3	#UD
+64	vmxcsr	0060	VEX2 AE selector 0 register	C5F8AEC300	C5F8AEC3	#UD
+16	vmxcsr	0078	VEX2 AE selector 0 sib	C5F8AE44B3E0	C5	#UD(mod)
+32	vmxcsr	0078	VEX2 AE selector 0 sib	C5F8AE44B3E0	C5F8AE44	#UD
+64	vmxcsr	0078	VEX2 AE selector 0 sib	C5F8AE44B3E0	C5F8AE44	#UD
+16	vmxcsr	0090	VEX2 AE selector 1 register	C5F8AECB00	C5	#UD(mod)
+32	vmxcsr	0090	VEX2 AE selector 1 register	C5F8AECB00	C5F8AECB	#UD
+64	vmxcsr	0090	VEX2 AE selector 1 register	C5F8AECB00	C5F8AECB	#UD
+16	vmxcsr	00A8	VEX2 AE selector 1 sib	C5F8AE4CB3E0	C5	#UD(mod)
+32	vmxcsr	00A8	VEX2 AE selector 1 sib	C5F8AE4CB3E0	C5F8AE4C	#UD
+64	vmxcsr	00A8	VEX2 AE selector 1 sib	C5F8AE4CB3E0	C5F8AE4C	#UD
+16	vmxcsr	00C0	VEX2 AE selector 2 register	C5F8AED300	C5	#UD(mod)
+32	vmxcsr	00C0	VEX2 AE selector 2 register	C5F8AED300	C5F8AED3	#UD
+64	vmxcsr	00C0	VEX2 AE selector 2 register	C5F8AED300	C5F8AED3	#UD
+16	vmxcsr	00D8	VEX2 AE selector 3 register	C5F8AEDB00	C5	#UD(mod)
+32	vmxcsr	00D8	VEX2 AE selector 3 register	C5F8AEDB00	C5F8AEDB	#UD
+64	vmxcsr	00D8	VEX2 AE selector 3 register	C5F8AEDB00	C5F8AEDB	#UD
+16	vmxcsr	00F0	VEX2 AE selector 4 register	C5F8AEE300	C5	#UD(mod)
+32	vmxcsr	00F0	VEX2 AE selector 4 register	C5F8AEE300	C5F8AEE3	#UD
+64	vmxcsr	00F0	VEX2 AE selector 4 register	C5F8AEE300	C5F8AEE3	#UD
+16	vmxcsr	0108	VEX2 AE selector 4 sib	C5F8AE64B3E0	C5	#UD(mod)
+32	vmxcsr	0108	VEX2 AE selector 4 sib	C5F8AE64B3E0	C5F8AE64	#UD
+64	vmxcsr	0108	VEX2 AE selector 4 sib	C5F8AE64B3E0	C5F8AE64	#UD
+16	vmxcsr	0000	VEX2 AE selector 5 register	C5F8AEEB00	C5	#UD(mod)
+32	vmxcsr	0000	VEX2 AE selector 5 register	C5F8AEEB00	C5F8AEEB	#UD
+64	vmxcsr	0000	VEX2 AE selector 5 register	C5F8AEEB00	C5F8AEEB	#UD
+16	vmxcsr	0018	VEX2 AE selector 5 sib	C5F8AE6CB3E0	C5	#UD(mod)
+32	vmxcsr	0018	VEX2 AE selector 5 sib	C5F8AE6CB3E0	C5F8AE6C	#UD
+64	vmxcsr	0018	VEX2 AE selector 5 sib	C5F8AE6CB3E0	C5F8AE6C	#UD
+16	vmxcsr	0030	VEX2 AE selector 6 register	C5F8AEF300	C5	#UD(mod)
+32	vmxcsr	0030	VEX2 AE selector 6 register	C5F8AEF300	C5F8AEF3	#UD
+64	vmxcsr	0030	VEX2 AE selector 6 register	C5F8AEF300	C5F8AEF3	#UD
+16	vmxcsr	0048	VEX2 AE selector 6 sib	C5F8AE74B3E0	C5	#UD(mod)
+32	vmxcsr	0048	VEX2 AE selector 6 sib	C5F8AE74B3E0	C5F8AE74	#UD
+64	vmxcsr	0048	VEX2 AE selector 6 sib	C5F8AE74B3E0	C5F8AE74	#UD
+16	vmxcsr	0060	VEX2 AE selector 7 register	C5F8AEFB00	C5	#UD(mod)
+32	vmxcsr	0060	VEX2 AE selector 7 register	C5F8AEFB00	C5F8AEFB	#UD
+64	vmxcsr	0060	VEX2 AE selector 7 register	C5F8AEFB00	C5F8AEFB	#UD
+16	vmxcsr	0078	VEX2 AE selector 7 sib	C5F8AE7CB3E0	C5	#UD(mod)
+32	vmxcsr	0078	VEX2 AE selector 7 sib	C5F8AE7CB3E0	C5F8AE7C	#UD
+64	vmxcsr	0078	VEX2 AE selector 7 sib	C5F8AE7CB3E0	C5F8AE7C	#UD
+16	vmxcsr	0090	VEX3 AE W=0 selector 2 rip	C4E178AE1508000000	C4	#UD(mod)
+32	vmxcsr	0090	VEX3 AE W=0 selector 2 rip	C4E178AE1508000000	C4E178AE1508000000	vldmxcsr     [8]
+64	vmxcsr	0090	VEX3 AE W=0 selector 2 rip	C4E178AE1508000000	C4E178AE1508000000	vldmxcsr     [0000000A1]
+16	vmxcsr	00A8	VEX3 AE W=0 selector 3 rip	C4E178AE1D08000000	C4	#UD(mod)
+32	vmxcsr	00A8	VEX3 AE W=0 selector 3 rip	C4E178AE1D08000000	C4E178AE1D08000000	vstmxcsr     [8]
+64	vmxcsr	00A8	VEX3 AE W=0 selector 3 rip	C4E178AE1D08000000	C4E178AE1D08000000	vstmxcsr     [0000000B9]
+16	vmxcsr	00C0	VEX3 AE W=1 selector 2 rip	C4E1F8AE1508000000	C4	#UD(mod)
+32	vmxcsr	00C0	VEX3 AE W=1 selector 2 rip	C4E1F8AE1508000000	C4E1F8AE1508000000	vldmxcsr     [8]
+64	vmxcsr	00C0	VEX3 AE W=1 selector 2 rip	C4E1F8AE1508000000	C4E1F8AE1508000000	vldmxcsr     [0000000D1]
+16	vmxcsr	00D8	VEX3 AE W=1 selector 3 rip	C4E1F8AE1D08000000	C4	#UD(mod)
+32	vmxcsr	00D8	VEX3 AE W=1 selector 3 rip	C4E1F8AE1D08000000	C4E1F8AE1D08000000	vstmxcsr     [8]
+64	vmxcsr	00D8	VEX3 AE W=1 selector 3 rip	C4E1F8AE1D08000000	C4E1F8AE1D08000000	vstmxcsr     [0000000E9]
+16	prefix	00F0	legacy prefix 66	66C5F877	66C5	#UD(mod)
+32	prefix	00F0	legacy prefix 66	66C5F877	66C5F8	#UD()
+64	prefix	00F0	legacy prefix 66	66C5F877	66C5F8	#UD()
+16	prefix	0108	legacy prefix 66	66C5F8AE10	66C5	#UD(mod)
+32	prefix	0108	legacy prefix 66	66C5F8AE10	66C5F8	#UD()
+64	prefix	0108	legacy prefix 66	66C5F8AE10	66C5F8	#UD()
+16	prefix	0000	legacy prefix 66	66C5F8AE18	66C5	#UD(mod)
+32	prefix	0000	legacy prefix 66	66C5F8AE18	66C5F8	#UD()
+64	prefix	0000	legacy prefix 66	66C5F8AE18	66C5F8	#UD()
+16	prefix	0018	legacy prefix F2	F2C5F877	F2C5	#UD(mod)
+32	prefix	0018	legacy prefix F2	F2C5F877	F2C5F8	#UD()
+64	prefix	0018	legacy prefix F2	F2C5F877	F2C5F8	#UD()
+16	prefix	0030	legacy prefix F2	F2C5F8AE10	F2C5	#UD(mod)
+32	prefix	0030	legacy prefix F2	F2C5F8AE10	F2C5F8	#UD()
+64	prefix	0030	legacy prefix F2	F2C5F8AE10	F2C5F8	#UD()
+16	prefix	0048	legacy prefix F2	F2C5F8AE18	F2C5	#UD(mod)
+32	prefix	0048	legacy prefix F2	F2C5F8AE18	F2C5F8	#UD()
+64	prefix	0048	legacy prefix F2	F2C5F8AE18	F2C5F8	#UD()
+16	prefix	0060	legacy prefix F3	F3C5F877	F3C5	#UD(mod)
+32	prefix	0060	legacy prefix F3	F3C5F877	F3C5F8	#UD()
+64	prefix	0060	legacy prefix F3	F3C5F877	F3C5F8	#UD()
+16	prefix	0078	legacy prefix F3	F3C5F8AE10	F3C5	#UD(mod)
+32	prefix	0078	legacy prefix F3	F3C5F8AE10	F3C5F8	#UD()
+64	prefix	0078	legacy prefix F3	F3C5F8AE10	F3C5F8	#UD()
+16	prefix	0090	legacy prefix F3	F3C5F8AE18	F3C5	#UD(mod)
+32	prefix	0090	legacy prefix F3	F3C5F8AE18	F3C5F8	#UD()
+64	prefix	0090	legacy prefix F3	F3C5F8AE18	F3C5F8	#UD()
+16	prefix	00A8	legacy prefix F0	F0C5F877	F0C5	#UD(lock)
+32	prefix	00A8	legacy prefix F0	F0C5F877	F0C5F8	#UD()
+64	prefix	00A8	legacy prefix F0	F0C5F877	F0C5F8	#UD()
+16	prefix	00C0	legacy prefix F0	F0C5F8AE10	F0C5	#UD(lock)
+32	prefix	00C0	legacy prefix F0	F0C5F8AE10	F0C5F8	#UD()
+64	prefix	00C0	legacy prefix F0	F0C5F8AE10	F0C5F8	#UD()
+16	prefix	00D8	legacy prefix F0	F0C5F8AE18	F0C5	#UD(lock)
+32	prefix	00D8	legacy prefix F0	F0C5F8AE18	F0C5F8	#UD()
+64	prefix	00D8	legacy prefix F0	F0C5F8AE18	F0C5F8	#UD()
+16	stride	00F0	branch-shaped following byte	C5F8AEEB4390	C5	#UD(mod)
+32	stride	00F0	branch-shaped following byte	C5F8AEEB4390	C5F8AEEB	#UD
+64	stride	00F0	branch-shaped following byte	C5F8AEEB4390	C5F8AEEB	#UD
+16	precedence	0000	VEX AE combined field control 1	C5FCAEEB	C5	#UD(mod)
+32	precedence	0000	VEX AE combined field control 1	C5FCAEEB	C5FCAEEB	#UD
+64	precedence	0000	VEX AE combined field control 1	C5FCAEEB	C5FCAEEB	#UD
+16	precedence	0018	VEX AE combined field control 2	C5F0AEEB	C5	#UD(mod)
+32	precedence	0018	VEX AE combined field control 2	C5F0AEEB	C5F0AEEB	#UD
+64	precedence	0018	VEX AE combined field control 2	C5F0AEEB	C5F0AEEB	#UD
+16	precedence	0030	VEX AE combined field control 3	C5F4AEEB	C5	#UD(mod)
+32	precedence	0030	VEX AE combined field control 3	C5F4AEEB	C5F4AEEB	#UD
+64	precedence	0030	VEX AE combined field control 3	C5F4AEEB	C5F4AEEB	#UD
+16	precedence	0048	VEX AE combined field control 4	C5F9AEEB	C5	#UD(mod)
+32	precedence	0048	VEX AE combined field control 4	C5F9AEEB	C5F9AE	#UD
+64	precedence	0048	VEX AE combined field control 4	C5F9AEEB	C5F9AE	#UD
+16	precedence	0060	VEX AE combined field control 5	C5F0AED3	C5	#UD(mod)
+32	precedence	0060	VEX AE combined field control 5	C5F0AED3	C5F0AED3	#UD
+64	precedence	0060	VEX AE combined field control 5	C5F0AED3	C5F0AED3	#UD
+16	precedence	0078	VEX AE combined field control 6	C5FCAED3	C5	#UD(mod)
+32	precedence	0078	VEX AE combined field control 6	C5FCAED3	C5FCAED3	#UD
+64	precedence	0078	VEX AE combined field control 6	C5FCAED3	C5FCAED3	#UD
+16	precedence	0090	VEX AE combined field control 7	C4E1F8AE64B3E0	C4	#UD(mod)
+32	precedence	0090	VEX AE combined field control 7	C4E1F8AE64B3E0	C4E1F8AE64	#UD
+64	precedence	0090	VEX AE combined field control 7	C4E1F8AE64B3E0	C4E1F8AE64	#UD
+16	precedence	00A8	VEX AE combined field control 8	C4E178AE64B3E0	C4	#UD(mod)
+32	precedence	00A8	VEX AE combined field control 8	C4E178AE64B3E0	C4E178AE64	#UD
+64	precedence	00A8	VEX AE combined field control 8	C4E178AE64B3E0	C4E178AE64	#UD
+16	precedence	00C0	VEX AE combined field control 9	C4E17CAE64B3E0	C4	#UD(mod)
+32	precedence	00C0	VEX AE combined field control 9	C4E17CAE64B3E0	C4E17CAE64	#UD
+64	precedence	00C0	VEX AE combined field control 9	C4E17CAE64B3E0	C4E17CAE64	#UD
+16	precedence	00D8	VEX AE combined field control 10	C4E170AE64B3E0	C4	#UD(mod)
+32	precedence	00D8	VEX AE combined field control 10	C4E170AE64B3E0	C4E170AE64	#UD
+64	precedence	00D8	VEX AE combined field control 10	C4E170AE64B3E0	C4E170AE64	#UD
+16	precedence	00F0	VEX AE combined field control 11	C4E179AE64B3E0	C4	#UD(mod)
+32	precedence	00F0	VEX AE combined field control 11	C4E179AE64B3E0	C4E179AE	#UD
+64	precedence	00F0	VEX AE combined field control 11	C4E179AE64B3E0	C4E179AE	#UD
+16	precedence	0108	VEX AE combined field control 12	C4E178AED3	C4	#UD(mod)
+32	precedence	0108	VEX AE combined field control 12	C4E178AED3	C4E178AED3	#UD
+64	precedence	0108	VEX AE combined field control 12	C4E178AED3	C4E178AED3	#UD

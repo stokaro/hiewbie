@@ -517,6 +517,25 @@ The native instruction column omits packed memory size qualifiers in
 the memory color for `VCVTSI2SS` and `VCVTSI2SD`. Address and displacement
 metadata are preserved.
 
+### AVX vector zeroing and MXCSR
+
+The [AVX control fixture](../tests/fixtures/x86-avx-control-hiew-8.63.tsv)
+checks 393 rows across the three decode modes in the licensed Windows x64
+console. It covers both VEX header widths, vector-zeroing lengths,
+memory-only MXCSR operands, each MXCSR group selector, and simultaneous
+errors in the VEX fields. The 16-bit view retains the observed legacy
+boundaries.
+
+In the 32- and 64-bit views, nonzero `VEX.pp` stops after the opcode. With
+the default prefix selector, the MXCSR group checks ModR/M before
+`VEX.vvvv` and `VEX.L`. An unsupported group or register form consumes
+ModR/M and stops before SIB or displacement. A rejected VEX field leaves
+ModR/M available to the following row. Aligned F6 skips a branch-shaped
+byte consumed by the earlier row, while bytewise F6 can start there.
+Portable Decode follows the Intel operand and prefix rules.
+[Intel VZEROUPPER](https://cdrdv2-public.intel.com/874240/325462-090-sdm-vol-1-2abcd-3abcd-4.pdf#page=2820) ·
+[Intel VSTMXCSR](https://cdrdv2-public.intel.com/782151/253667-sdm-vol-2b.pdf#page=666).
+
 ### AVX arithmetic, packed integer operations, and AES
 
 The [arithmetic and AES corpus](../tests/fixtures/x86-avx-arithmetic-hiew-8.63.tsv)

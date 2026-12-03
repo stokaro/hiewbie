@@ -27,6 +27,11 @@ fn hiew_avx_move_and_conversion_boundaries_are_preserved() {
 }
 
 #[test]
+fn hiew_avx_control_rows_preserve_boundaries_and_aligned_references() {
+    assert!(conformance::check_hiew_avx_control_boundaries() > 0);
+}
+
+#[test]
 fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
     assert_eq!(conformance::check_hiew_system_boundaries(), 673);
 }

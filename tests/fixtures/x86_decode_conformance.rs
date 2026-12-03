@@ -168,6 +168,65 @@ pub fn check_hiew_avx_move_and_conversion_boundaries() -> usize {
     count + 2
 }
 
+pub fn check_hiew_avx_control_boundaries() -> usize {
+    let rows = check_hiew_and_portable(
+        include_str!("x86-avx-control-hiew-8.63.tsv"),
+        |bits, family| {
+            matches!(
+                (bits, family),
+                ("32" | "64", "assembled") | ("64", "assembled-long")
+            )
+        },
+    );
+    let mut cases = rows;
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        for bytes in [
+            [0xc5, 0xf0, 0x77, 0x90], // Reserved VEX.vvvv on VZEROUPPER.
+            [0xc5, 0xfc, 0xae, 0x10], // VEX.L is reserved on VLDMXCSR.
+            [0xc5, 0xf8, 0xae, 0xd3], // Register form of VLDMXCSR.
+        ] {
+            let portable = decode(&bytes, mode, 0x1000);
+            assert_eq!(portable.status, DecodeStatus::Unknown);
+            assert_eq!(portable.bytes(), &bytes[..1]);
+            assert_eq!(portable.direct_branch, None);
+            assert_eq!(portable.address_operand, None);
+            cases += 1;
+        }
+
+        let incomplete = [0xc5, 0xf8, 0xae];
+        let mut editor = Editor::new(Document::new(MemorySource::new(incomplete.to_vec())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.bytes(), &incomplete[..1]);
+        assert!(rows[0].operand.is_none());
+        cases += 1;
+
+        // The rejected AE selector consumes EB. Both that byte and the
+        // actual JMP at offset 8 would point to 0x48 if decoded as starts.
+        let target = FileOffset::new(0x48);
+        let mut bytes = vec![0x90; 0x49];
+        bytes[..5].copy_from_slice(&[0xc5, 0xf8, 0xae, 0xeb, 0x43]);
+        bytes[8..10].copy_from_slice(&[0xeb, 0x3e]);
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        for offset in [8, 3] {
+            editor.dispatch(Command::Goto(target)).unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(offset)))
+            );
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_hiew_avx_arithmetic_boundaries() -> usize {
     let count = check_hiew_and_portable(
         include_str!("x86-avx-arithmetic-hiew-8.63.tsv"),

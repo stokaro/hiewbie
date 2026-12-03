@@ -1605,6 +1605,31 @@ try {
     assert.deepEqual(await readFile(packedShiftFixture), packedShiftBytes);
     console.log("PASS: Chromium decoded HIEW packed shift boundaries and followed aligned F6.");
 
+    const avxControlFixture = join(directory, "x86-avx-control.bin");
+    const avxControlBytes = Buffer.alloc(0x49, 0x90);
+    Buffer.from("C5F8AEEB43909090EB3E", "hex").copy(avxControlBytes);
+    Buffer.from("C5F077", "hex").copy(avxControlBytes, 0x10);
+    avxControlBytes[0x48] = 0xc3;
+    await writeFile(avxControlFixture, avxControlBytes);
+    await selectFile("#file", avxControlFixture);
+    await poll("the x86 AVX control fixture", async () =>
+        (await text("#filename")) === "x86-avx-control.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("AVX control instruction boundaries", async () => {
+        const viewport = await text("#viewport");
+        return ["C5F8AEEB", "C5F077", "#UD(vex.vvvv)"].every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":72}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000008");
+    await runNamed("analysis.toggle-reference-alignment");
+    await runNamed("navigate.goto", '{"offset":72}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000003");
+    assert.deepEqual(await readFile(avxControlFixture), avxControlBytes);
+    console.log("PASS: Chromium kept a rejected AVX ModR/M inside its row for aligned F6.");
+
     const simdMapFixture = join(directory, "x86-sse-map.bin");
     const simdMapBytes = Buffer.from("660F382ACA660F382048200F3817EB03909090C3", "hex");
     await writeFile(simdMapFixture, simdMapBytes);
