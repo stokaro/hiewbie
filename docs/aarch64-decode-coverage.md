@@ -8,6 +8,11 @@ conventions. The sections below link the encoding references for each subset.
 [Arm A64 Instruction Set Architecture Guide, revision 1.4](https://support.arm.com/documentation/102374/0104?lang=en) ·
 [Coverage issue #73](https://github.com/stokaro/hiewbie/issues/73).
 
+In the licensed HIEW 8.63 Windows x64 console, generated ELF64 and Mach-O
+executables produced an unsupported-machine notice for `EM_AARCH64` and
+`CPU_TYPE_ARM64`. A64 expected results use the linked Arm architecture
+references and independently assembled LLVM vectors.
+
 ## Instruction and data byte order
 
 A64 encodes fixed four-byte, little-endian instructions. Automatic

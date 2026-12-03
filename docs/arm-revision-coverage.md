@@ -211,6 +211,14 @@ limits, nearby opcodes, and truncated input. Aligned F6 skips the interior
 of the wide form even if its second halfword resembles a narrow reference.
 [Arm UDF encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=759).
 
+A paired Windows x64 console run opened generated ARM ELF32 files with code
+at file offset `0x100`. HIEW 8.63 displayed `#UD` for the three A32 `UDF`
+controls. Its 16-bit ARM view displayed all three narrow `UDF` controls as
+branches and decoded the second halfword of `UDF.W` as an independent
+instruction. Hiewbie displays the named trap and immediate for each width
+under the qualified instruction rules. The Windows run also confirmed the
+condition suffixes and four-byte boundary inside the Thumb IT example.
+
 ## PC writes and Thumb IT
 
 Decode treats register branches, register-list loads into PC, data-processing
