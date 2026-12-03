@@ -1033,6 +1033,11 @@ After three raw hits, repeated Backspace and 0 started with the current hit and
 cycled backwards through the two earlier hits. The cycle returned to the
 latest hit without stopping at the original target.
 
+On a generated raw file with short jumps at `20h` and `58h` to `80h`,
+both the registered HIEW 8.63 and hiewbie Windows consoles showed the
+referring row after F6 and Ctrl+F6. The first `0` stayed on the latest
+result at `58h`. The next `0` returned to the visible jump at `20h`.
+
 On the generated NE far CALL fixture, registered HIEW 8.63 at 100x25 found
 `.00010004` with F6 from `.00020004`. Ctrl+F6 showed `Target not found`.
 Hiewbie also finds `.00010004` with F6 and offers the stored 16:16 operand

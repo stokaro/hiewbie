@@ -3180,6 +3180,38 @@ fn x86_references_switch_hex_to_decode_and_share_the_search_dialog() {
 }
 
 #[test]
+fn x86_reference_hits_outside_decode_viewport_show_the_hit_rows() {
+    let mut fixture = [0xcc; 0x400];
+    for (source, displacement) in [(0x20, 0x2db_i32), (0x130, 0x1cb)] {
+        fixture[source] = 0xe9;
+        fixture[source + 1..source + 5].copy_from_slice(&displacement.to_le_bytes());
+    }
+    let mut ui = ui(&fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x300)));
+    let before = screen(&mut ui, 100, 25);
+    assert!(before.contains("00000300: CC"));
+    assert!(!before.contains("00000020: E9DB020000"));
+
+    key(&mut ui, KeyCode::F(6));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
+    let first = screen(&mut ui, 100, 25);
+    assert!(first.contains("00000020: E9DB020000"), "{first}");
+    control(&mut ui, KeyCode::F(6));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x130));
+    let second = screen(&mut ui, 100, 25);
+    assert!(second.contains("00000130: E9CB010000"), "{second}");
+
+    key(&mut ui, KeyCode::Char('0'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x130));
+    key(&mut ui, KeyCode::Char('0'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
+    assert!(screen(&mut ui, 100, 25).contains("00000020: E9DB020000"));
+}
+
+#[test]
 fn long_reference_scan_progresses_in_full_size_steps_and_can_be_canceled() {
     let mut ui = ui(&vec![0xcc; SEARCH_STEP_BYTES * 3]);
     let start = FileOffset::new(0x20);
