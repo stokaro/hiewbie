@@ -14,7 +14,7 @@ use crate::instructions::DecodeMode;
 use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 mod elf;
-pub(crate) use elf::ElfBranchPointers;
+pub(crate) use elf::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
 mod macho;
 mod pe;
 
@@ -263,10 +263,19 @@ pub(crate) fn inspect_loader_relocations<S: ByteSource>(
         BinaryFormat::MachO32 | BinaryFormat::MachO64 => {
             macho::relocation_references(&mut reader, image)
         }
-        BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::relocation_references(&mut reader, image),
         _ => Ok((Vec::new(), false)),
     }
 }
+
+pub(crate) fn start_elf_reference_load<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<(ElfReferenceLoad, usize), FormatError> {
+    let mut reader = relocation_reader(document, image)?;
+    let load = elf::start_reference_load(&mut reader, image)?;
+    Ok((load, reader.read_bytes))
+}
+
 pub(crate) fn inspect_elf_branch_pointers<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,

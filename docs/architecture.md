@@ -463,7 +463,13 @@ A scan caches that result by destination mode. Mapped x86 near-indirect
 slots and ARM/Thumb literal branch slots use the checked pointer extent at
 the query address. A search for the final destination shares the checked
 branch pointer resolver. ELF dynamic writes use a sorted, bounded index
-cached by logical image. A lookup checks both largest end offsets in the
+cached by logical image. F6 and the result list share a preparation phase
+that reads ELF loader records under the requested scan budget and limits
+record work per step. It retains partial records and RELR bitmap state
+between steps. Offset provenance and conflict checks are complete before
+the scan can publish an affected slot or reuse the branch index. The final
+sort and conflict pass use the existing inventory limits.
+A lookup checks both largest end offsets in the
 prefix of writes starting before the slot ends. This identifies overlaps
 without revisiting the relocation table for each instruction.
 Each scan step probes at most 256 indirect branch candidates. It yields at

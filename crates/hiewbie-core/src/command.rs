@@ -1086,6 +1086,7 @@ impl<S: ByteSource> Editor<S> {
         self.navigation.different_byte_origin = None;
         self.search.cancel();
         self.references.cancel();
+        self.analysis.cancel_reference_preparation();
     }
 
     #[must_use]
@@ -1154,11 +1155,17 @@ impl<S: ByteSource> Editor<S> {
                     "document or decode profile changed during reference search",
                 ));
             }
-            if budget != 0 {
-                self.analysis
-                    .load_reference_metadata(&mut self.document)
-                    .inspect_err(|_| self.references.cancel())?;
-            }
+            let Some(budget) = self
+                .analysis
+                .prepare_reference_metadata(&mut self.document, budget)
+                .inspect_err(|_| self.references.cancel())?
+            else {
+                let progress = SearchProgress::Pending {
+                    next: scan.position(),
+                };
+                self.references.pending = Some(scan);
+                return Ok(Some(progress));
+            };
             let progress = scan
                 .step(&self.analysis, &mut self.document, budget)
                 .inspect_err(|_| self.references.cancel())?;
@@ -1328,16 +1335,17 @@ impl<S: ByteSource> Editor<S> {
                 "The reference list is unavailable or stale",
             ));
         }
-        if budget != 0
-            && self
-                .reference_list()
-                .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning)
-        {
-            self.analysis.load_reference_metadata(&mut self.document)?;
-        }
         let list = self.reference_list.as_mut().ok_or(Error::Unavailable(
             "The reference list is unavailable or stale",
         ))?;
+        let Some(budget) = (if list.progress() == ReferenceListProgress::Scanning {
+            self.analysis
+                .prepare_reference_metadata(&mut self.document, budget)?
+        } else {
+            Some(budget)
+        }) else {
+            return Ok(ReferenceListProgress::Scanning);
+        };
         list.step(&self.analysis, &mut self.document, budget)
     }
 
@@ -2182,7 +2190,10 @@ impl<S: ByteSource> Editor<S> {
                 }
             }
             Command::FollowReferenceHit(index) => return self.follow_reference_hit(index),
-            Command::CloseReferenceList => self.reference_list = None,
+            Command::CloseReferenceList => {
+                self.reference_list = None;
+                self.analysis.cancel_reference_preparation();
+            }
             Command::FindReferences => self.start_references(false, None)?,
             Command::NextReference => self.start_references(true, None)?,
             Command::ToggleReferenceAlignment
@@ -2191,6 +2202,7 @@ impl<S: ByteSource> Editor<S> {
                 self.references.bytewise = !self.references.bytewise;
                 self.reference_list = None;
                 self.references.cancel();
+                self.analysis.cancel_reference_preparation();
                 self.references.resume = None;
             }
             Command::ToggleReferenceAlignment => {

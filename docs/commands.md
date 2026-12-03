@@ -1836,11 +1836,15 @@ relocation scan.
 [Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)
 
 On-demand ELF loader coverage includes DT_REL, DT_RELA, and DT_RELR in
-PT_DYNAMIC, including sectionless files. A dynamic write index is built once
-per logical image for branch navigation and reference scanning. A write that intersects any byte of an ELF pointer slot
-suppresses the conflicting result. Unaffected slots retain their exact bytes
-and record offsets. Unknown write extents limit the usable range, and unreadable
-loader tables can leave the entire ELF relocation inventory unavailable.
+PT_DYNAMIC, plus DT_JMPREL, including sectionless files. The first F6 or
+reference-list scan reads those tables in steps using the scan's byte budget.
+A partial record resumes at the next byte. Cancellation drops unfinished
+preparation, and a document or interpretation change invalidates it.
+The completed inventory and branch write index are cached for the logical
+image. A write that intersects any byte of an ELF pointer slot suppresses
+the conflicting result. Unaffected slots retain their exact bytes and record
+offsets. Unknown write extents limit the usable range, and unreadable loader
+tables can leave the entire ELF relocation inventory unavailable.
 For Mach-O images and objects, Decode displays checked `LC_DATA_IN_CODE`
 ranges as stored data. Aligned and byte-by-byte F6 scans skip those bytes as
 instruction starts. An incomplete table leaves verified ranges in effect

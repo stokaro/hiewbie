@@ -186,6 +186,7 @@ pub(crate) struct Analysis {
     pub symbol_problem: Option<String>,
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
+    elf_reference_load: Option<Box<symbols::ElfReferenceLoad>>,
     elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
     revision: Option<DocumentRevision>,
@@ -211,6 +212,7 @@ impl Analysis {
         let changed = self.reference_context() != previous;
         if changed {
             self.reference_revision = self.reference_revision.saturating_add(1);
+            self.cancel_reference_preparation();
         }
         changed
     }
@@ -234,6 +236,7 @@ impl Analysis {
         self.revision = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_reference_load = None;
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.problem = None;
@@ -254,6 +257,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_reference_load = None;
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.problem = None;
@@ -316,14 +320,7 @@ impl Analysis {
             return Ok(());
         }
         if let Some(image) = &mut self.executable {
-            // The ELF loader check includes section candidates. When loader
-            // metadata cannot be read, those candidates lack conflict evidence.
-            let checked_elf = image.elf_dynamic.is_some();
             match symbols::inspect_loader_relocations(document, image) {
-                Ok((pointers, incomplete)) if checked_elf => {
-                    image.pointer_relocations = pointers;
-                    image.pointer_relocations_incomplete |= incomplete;
-                }
                 Ok((mut pointers, incomplete)) => {
                     let sort_required = !pointers.is_empty();
                     image.pointer_relocations.append(&mut pointers);
@@ -333,9 +330,6 @@ impl Analysis {
                 }
                 Err(formats::FormatError::Document(error)) => return Err(error),
                 Err(_) => {
-                    if checked_elf {
-                        image.pointer_relocations.clear();
-                    }
                     image.pointer_relocations_incomplete = true;
                 }
             }
@@ -363,10 +357,56 @@ impl Analysis {
         Ok(())
     }
 
-    pub(crate) fn load_reference_metadata<S: ByteSource>(
+    pub(crate) fn cancel_reference_preparation(&mut self) {
+        self.elf_reference_load = None;
+    }
+
+    /// Return the search budget left after preparing the reference metadata.
+    /// Pending preparation never publishes a partial relocation inventory.
+    pub(crate) fn prepare_reference_metadata<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
-    ) -> Result<(), Error> {
+        budget: usize,
+    ) -> Result<Option<usize>, Error> {
+        if budget == 0 {
+            return Ok(Some(0));
+        }
+        if !self.loader_relocations_loaded
+            && let Some(image) = self.executable.as_mut()
+            && image.elf_dynamic.is_some()
+        {
+            let load = match self.elf_reference_load.take() {
+                Some(load) => Ok((load, budget)),
+                None => symbols::start_elf_reference_load(document, image)
+                    .map(|(load, read)| (Box::new(load), budget.saturating_sub(read))),
+            };
+            let step = load.and_then(|(mut load, budget)| {
+                let step = load.step(document, image, budget)?;
+                if step.is_none() {
+                    self.elf_reference_load = Some(load);
+                }
+                Ok(step)
+            });
+            let (metadata, remaining) = match step {
+                Ok(Some(outcome)) => outcome,
+                Ok(None) => return Ok(None),
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(error) => (
+                    symbols::ElfReferenceMetadata {
+                        pointers: Vec::new(),
+                        incomplete: true,
+                        branch_pointers: Err(error),
+                    },
+                    0,
+                ),
+            };
+            image.pointer_relocations = metadata.pointers;
+            image.pointer_relocations_incomplete |= metadata.incomplete;
+            self.elf_branch_pointers =
+                Some(metadata.branch_pointers.map_err(|error| error.to_string()));
+            self.loader_relocations_loaded = true;
+            return Ok(Some(remaining));
+        }
         self.load_reference_relocations(document)?;
         if self.context().mode.is_some_and(|mode| {
             mode.is_x86() || matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
@@ -374,7 +414,7 @@ impl Analysis {
             self.load_elf_branch_pointers(document)?;
             self.load_pe_import_spans(document)?;
         }
-        Ok(())
+        Ok(Some(budget))
     }
 
     fn load_elf_branch_pointers<S: ByteSource>(

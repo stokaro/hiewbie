@@ -11,12 +11,12 @@ use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::elf::metadata::{Contents, Metadata};
 use crate::formats::elf::sections::Section;
 use crate::formats::elf::{DynamicMetadata, Layout, SHN_LORESERVE, SHN_XINDEX};
-use crate::formats::{FileRange, MAX_FORMAT_ENTRIES, Machine, PointerRelocation};
+use crate::formats::{FileRange, MAX_FORMAT_ENTRIES, Machine};
 use crate::{ByteSource, FileOffset};
 
 mod arm_mapping;
 mod dynamic;
-pub(crate) use dynamic::ElfBranchPointers;
+pub(crate) use dynamic::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
 
 use arm_mapping::Marker;
 
@@ -319,16 +319,16 @@ pub(super) fn parse<S: ByteSource>(
     Ok(result)
 }
 
-pub(super) fn relocation_references<S: ByteSource>(
+pub(super) fn start_reference_load<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
-) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
-    let table = match &image.elf_dynamic {
-        Some(DynamicMetadata::Table(table)) => table,
-        Some(DynamicMetadata::Unavailable) => return Ok((Vec::new(), true)),
-        None => return Ok((Vec::new(), false)),
+) -> Result<ElfReferenceLoad, FormatError> {
+    let Some(DynamicMetadata::Table(table)) = &image.elf_dynamic else {
+        return Err(FormatError::Unsupported(
+            "ELF dynamic relocation metadata is unavailable",
+        ));
     };
-    dynamic::relocation_references(reader, image, table, &relocation_compressed_spans(image))
+    ElfReferenceLoad::new(reader, image, table, relocation_compressed_spans(image))
 }
 
 pub(super) fn branch_pointers<S: ByteSource>(
