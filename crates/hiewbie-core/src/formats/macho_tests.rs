@@ -23,6 +23,61 @@ fn record<'a>(image: &'a Executable, name: &str) -> &'a StructureRecord {
 }
 
 #[test]
+fn macho_names_keep_the_full_stored_span_in_either_width_and_order() {
+    for cpu in [7, 0x0100_0007] {
+        for big in [false, true] {
+            let mut bytes = fixtures::linked_sections(cpu, big);
+            let command_name = header_size(cpu) + 8;
+            let section_name = section_at(cpu, 0);
+            let names = [
+                ("Segment[0].Name", command_name, *b"__TEXT\0trailing!"),
+                (
+                    "Section[1].Name",
+                    section_name,
+                    *b"\0stored\x1b\x80\xff\0\0\0\0\0\0",
+                ),
+                (
+                    "Section[1].SegmentName",
+                    section_name + 16,
+                    *b"__TEXT\0section!!",
+                ),
+            ];
+            for (_, offset, raw) in names {
+                bytes[offset..offset + raw.len()].copy_from_slice(&raw);
+            }
+            // The body pointer can fail while these complete header fields survive.
+            let offset_word = section_name + if cpu == 7 { 40 } else { 48 };
+            put32(&mut bytes, offset_word, u32::MAX, big);
+            let image = analyze(bytes).unwrap();
+            let row = record(&image, "Section[1] __TEXT,");
+            assert!(row.target.is_none());
+            for (name, offset, raw) in names {
+                let field = image
+                    .header_fields()
+                    .find(|field| field.name == name)
+                    .expect(name);
+                assert_eq!(field.value, HeaderFieldValue::Bytes(&raw));
+                assert_eq!(
+                    field.range,
+                    FileRange {
+                        offset: FileOffset::new(offset as u64),
+                        len: 16
+                    }
+                );
+            }
+            let section = image
+                .header_fields()
+                .find(|field| field.name == "Section[1].Name")
+                .unwrap();
+            assert_eq!(
+                format!("{:X}", section.value),
+                "0073746F7265641B80FF000000000000"
+            );
+        }
+    }
+}
+
+#[test]
 fn inline_macho_metadata_follows_exact_payloads_in_both_widths_and_orders() {
     for cpu in [7, 0x0100_0007] {
         for big in [false, true] {
@@ -1644,6 +1699,10 @@ fn fat_container_fields_cannot_exceed_the_shared_field_budget() {
     put64(&mut thin, 80, length as u64, false);
     let image = analyze(thin.clone()).unwrap();
     assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS);
+    assert_eq!(
+        image.header_field_count(),
+        MAX_FORMAT_FIELDS + 1 + 2 * count as usize
+    );
     let mut fat = vec![0; 0x1000 + length];
     for (at, value) in [
         (0, 0xcafe_babe),

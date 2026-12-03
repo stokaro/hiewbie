@@ -65,6 +65,8 @@ pub const MAX_FORMAT_ENTRIES: usize = 4096;
 pub const MAX_FAT_SLICES: usize = 64;
 /// Default maximum interpreted numeric fields retained by one inspection.
 pub const MAX_FORMAT_FIELDS: usize = 32768;
+// Mach-O has one name per segment command and two per section descriptor.
+const MAX_RAW_HEADER_FIELDS: usize = 3 * MAX_FORMAT_ENTRIES;
 /// Maximum metadata records retained across all tables in one image.
 pub const MAX_FORMAT_RECORDS: usize = 4096;
 /// Maximum explanatory notes retained by one inspection.
@@ -255,6 +257,61 @@ pub struct HeaderField {
     pub range: FileRange,
 }
 
+impl HeaderField {
+    fn view(&self) -> HeaderFieldView<'_> {
+        HeaderFieldView {
+            name: &self.name,
+            value: HeaderFieldValue::Number(self.value),
+            range: self.range,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct RawHeaderField {
+    name: String,
+    bytes: [u8; 16],
+    range: FileRange,
+}
+
+impl RawHeaderField {
+    fn view(&self) -> HeaderFieldView<'_> {
+        HeaderFieldView {
+            name: &self.name,
+            value: HeaderFieldValue::Bytes(&self.bytes),
+            range: self.range,
+        }
+    }
+}
+
+/// A browsable stored field and its complete physical backing span.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeaderFieldView<'a> {
+    pub name: &'a str,
+    pub value: HeaderFieldValue<'a>,
+    pub range: FileRange,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HeaderFieldValue<'a> {
+    Number(u64),
+    Bytes(&'a [u8]),
+}
+
+impl fmt::UpperHex for HeaderFieldValue<'_> {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Number(value) => fmt::UpperHex::fmt(&value, out),
+            Self::Bytes(bytes) => {
+                for byte in bytes {
+                    write!(out, "{byte:02X}")?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
 /// ARM execution state explicitly supplied by entry-point metadata.
 /// It does not change the format's declared machine or select a host backend.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -408,6 +465,7 @@ pub struct Executable {
     fat_container: Option<macho::FatContainer>,
     pub regions: Vec<Region>,
     pub fields: Vec<HeaderField>,
+    raw_header_fields: Vec<RawHeaderField>,
     pub records: Vec<StructureRecord>,
     pub(crate) pointer_relocations: Vec<PointerRelocation>,
     pub(crate) pointer_relocations_incomplete: bool,
@@ -455,6 +513,26 @@ impl fmt::Display for AddressError {
 impl error::Error for AddressError {}
 
 impl Executable {
+    pub fn header_field_count(&self) -> usize {
+        self.fields.len() + self.raw_header_fields.len()
+    }
+
+    /// Keep numeric field ordering stable and append independently bounded raw fields.
+    pub fn header_fields(&self) -> impl Iterator<Item = HeaderFieldView<'_>> {
+        self.fields
+            .iter()
+            .map(HeaderField::view)
+            .chain(self.raw_header_fields.iter().map(RawHeaderField::view))
+    }
+
+    /// Fetch one row by its index in the shared field list.
+    pub fn header_field(&self, index: usize) -> Option<HeaderFieldView<'_>> {
+        match index.checked_sub(self.fields.len()) {
+            Some(raw) => self.raw_header_fields.get(raw).map(RawHeaderField::view),
+            None => self.fields.get(index).map(HeaderField::view),
+        }
+    }
+
     pub fn dos_overlays(&self) -> &[DosOverlay] {
         &self.dos_overlays
     }
@@ -502,6 +580,7 @@ impl Executable {
             fat_container: None,
             regions: Vec::new(),
             fields: Vec::new(),
+            raw_header_fields: Vec::new(),
             records: Vec::new(),
             pointer_relocations: Vec::new(),
             pointer_relocations_incomplete: false,
@@ -1065,6 +1144,27 @@ impl<S: ByteSource> Reader<'_, S> {
             name: name.into(),
             value,
             range: self.range(offset, len)?,
+        });
+        Ok(())
+    }
+
+    fn raw_header_field(
+        &self,
+        image: &mut Executable,
+        name: String,
+        bytes: [u8; 16],
+        offset: u64,
+    ) -> Result<(), FormatError> {
+        if image.raw_header_fields.len() >= MAX_RAW_HEADER_FIELDS {
+            return Err(FormatError::Limit {
+                resource: "raw header fields",
+                limit: MAX_RAW_HEADER_FIELDS,
+            });
+        }
+        image.raw_header_fields.push(RawHeaderField {
+            name,
+            bytes,
+            range: self.range(offset, bytes.len() as u64)?,
         });
         Ok(())
     }

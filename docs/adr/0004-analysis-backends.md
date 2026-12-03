@@ -154,7 +154,8 @@ of terminal layout.
 | --- | --- |
 | Bytes read during one format inspection | 1 MiB by default; ELF program tables above 4,096 entries have an 8 MiB phase limit, with a 16 MiB cumulative ceiling for extended program/section inspection |
 | Entries in a format table | 4,096 by default, ELF header geometry up to 131,072 entries per table |
-| Recorded header fields | 32,768 by default, 41,014 for PE |
+| Recorded numeric header fields | 32,768 by default, 41,014 for PE |
+| Recorded Mach-O name fields | 12,288 in a separate budget, derived from the command and section limits |
 | Structure records / inspection notes | 4,096 / 256 |
 | Record name, detail, or note text | 1,024 UTF-8 bytes per string |
 | Load regions, including split zero-fill/header mappings | 4,096 |

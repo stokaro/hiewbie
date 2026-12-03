@@ -871,13 +871,16 @@ the host CPU does not choose a different member or thread-state layout.
 | Thin header | `Magic`, `CpuType`, `CpuSubtype`, `FileType`, `CommandCount`, `CommandBytes`, `Flags`, and Mach-O64's `Reserved`. Magic chooses width and byte order, and the reserved word is displayed as a stored value. |
 | Universal header and member descriptors | `Magic`, `SliceCount`, `CpuType`, `CpuSubtype`, `Offset`, `Size`, and the validated `Alignment` exponent. Fat64's `Reserved` word is displayed as a raw numeric field. Nested fat members are unsupported. |
 | Load commands | `Type` and `Size` for every bounded command. Command-specific interpretation is listed below. |
-| Segments | Name, `VirtualAddress`, `MemorySize`, `FileOffset`, `FileSize`, `MaxProtection`, `InitialProtection`, `SectionCount`, `Flags`. |
-| Sections | Section and segment names, `Address`, `Size`, `FileOffset`, `Alignment`, `RelocationOffset`, `RelocationCount`, `Flags`, `Reserved1`, `Reserved2`, and Mach-O64's `Reserved3`. Reserved values retain their stored bytes when section-specific interpretation is unavailable. |
+| Segments | `Name`, `VirtualAddress`, `MemorySize`, `FileOffset`, `FileSize`, `MaxProtection`, `InitialProtection`, `SectionCount`, `Flags`. |
+| Sections | `Name`, `SegmentName`, `Address`, `Size`, `FileOffset`, `Alignment`, `RelocationOffset`, `RelocationCount`, `Flags`, `Reserved1`, `Reserved2`, and Mach-O64's `Reserved3`. Reserved values retain their stored bytes when section-specific interpretation is unavailable. |
 
 The Fields list and paged `--headers` output show container and member offsets
 in the complete file. `Fat.Magic` points to the container header, while
 `MachO.Magic` and `MachO.Reserved` point inside the selected member.
-[Apple Mach-O header layouts](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h)
+The name fields follow the numeric rows. Each name shows all 16 stored bytes
+in file order, including NULs and any bytes that follow them. Enter follows
+the start of that exact span, even when the section has no valid data target.
+[Apple Mach-O header layouts](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h)
 and [universal header layouts](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/fat.h).
 
 | Structure | Implemented inspection | Explicit limits |
@@ -982,6 +985,7 @@ The common format request enforces these independent limits:
 | Table entries per applicable bounded traversal | 4,096 |
 | Retained load regions across the image | 4,096 |
 | Retained numeric header fields | 32,768 by default, 41,014 for PE |
+| Retained Mach-O name fields | 12,288. At most one per command and two per section |
 | Retained structure records across all kinds | 4,096 |
 | Inspection notes | 256 |
 | Each structure name, detail, or note | 1,024 UTF-8 bytes |
@@ -1011,7 +1015,9 @@ Regression sources are:
   patch/reopen bytes.
 - [Mach-O parser tests](../crates/hiewbie-core/src/formats/macho_tests.rs):
   generated command, section, thread, relocation, endianness, and fat-member
-  coverage. They verify that malformed thread states preserve sibling commands
+  coverage. Exact 16-byte name fields retain padding and unprintable bytes in
+  both widths and byte orders. A malformed section data pointer leaves its names
+  available. Tests also verify that malformed thread states preserve sibling commands
   and that ambiguous or out-of-range entry declarations leave the entry
   unavailable while preserving the mappings. Linked section recovery is
   checked in both widths and byte orders. A mismatched section count tests
@@ -1035,7 +1041,10 @@ Regression sources are:
   offsets before encoding; automatic and explicit raw address modes remain usable.
 - [Terminal tests](../crates/hiewbie/src/terminal/structure_tests.rs): keys,
   long-list/detail navigation, tiny screens, raw fallback, and rejection of
-  stale field, region, structure, and symbol rows after save.
+  stale field, region, structure, and symbol rows after save. The Fields list
+  follows a section's segment name in the selected universal member and returns
+  to the original cursor position. Switching members invalidates the displayed
+  name row before it can move the cursor or change history.
 - [Native CLI tests](../crates/hiewbie/tests/structures_cli.rs): all output pages,
   selected-member global offsets, seven TE machine/entry cases, exact native
   save/reopen bytes, all baseline Mach-O thread modes in both byte orders,

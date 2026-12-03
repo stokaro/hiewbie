@@ -389,6 +389,36 @@ fn macho_inline_metadata_reports_global_spans_in_the_selected_member() {
 }
 
 #[test]
+fn macho_headless_fields_keep_name_bytes_in_the_selected_member() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("name-fields.bin");
+    let mut bytes = macho_images::fat_objects(true, true);
+    let name = 0x2000 + macho_images::section_at(0x0100_000c, 1) + 16;
+    bytes[name..name + 16].copy_from_slice(b"SECONDSEG\x00\x1b\x80\xff\x00\x00\x01");
+    fs::write(&path, &bytes).unwrap();
+    let output = text(invoke(&path, &["--headers", "--slice=1"]));
+    let fields: usize = output
+        .lines()
+        .find_map(|line| line.strip_prefix("Fields (")?.strip_suffix("):"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let page = ((fields - 1) / 64).to_string();
+    let last = text(invoke(
+        &path,
+        &["--headers", "--slice=1", "--header-page", &page],
+    ));
+    assert!(
+        last.contains(&format!(
+            "Section[2].SegmentName = 0x5345434F4E44534547001B80FF000001; FO {name:016X}+16"
+        )),
+        "{last}"
+    );
+    assert!(!last.contains("Next: --headers"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("universal.o");
@@ -443,6 +473,19 @@ fn universal_member_selection_survives_native_structural_edits_and_save() {
         assert_eq!(image.selected_slice, Some(1));
         assert_eq!(image.machine, formats::Machine::Aarch64);
         assert_eq!(image.slice.offset, FileOffset::new(start as u64));
+        let segment_name = image
+            .header_fields()
+            .find(|field| field.name == "Segment[0].Name")
+            .unwrap();
+        assert_eq!(
+            segment_name.range.offset,
+            FileOffset::new((start + 0x28) as u64)
+        );
+        assert_eq!(segment_name.range.len, 16);
+        assert_eq!(
+            segment_name.value,
+            formats::HeaderFieldValue::Bytes(b"__TEXT\0\0\0\0\0\0\0\0\0\0")
+        );
         let address = formats::VirtualAddress::new(0x4078);
         let path = FileOffset::new((start + 0x78) as u64);
         assert_eq!(image.va_to_file(address), Ok(path));
@@ -653,9 +696,23 @@ fn next_page_commands_keep_the_selected_macho_member() {
                 .unwrap()
                 .parse::<usize>()
                 .unwrap();
-            let page = format!("--header-page={}", pages - 1);
-            let last_headers = text(invoke(&path, &["--headers", &page, "--slice=1"]));
-            assert!(last_headers.contains("Fat.Magic = 0xCAFEBABE; FO 0000000000000000+4"));
+            let pages: Vec<_> = (1..pages)
+                .map(|page| {
+                    text(invoke(
+                        &path,
+                        &["--headers", &format!("--header-page={page}"), "--slice=1"],
+                    ))
+                })
+                .collect();
+            assert!(
+                pages
+                    .iter()
+                    .any(|page| page.contains("Fat.Magic = 0xCAFEBABE; FO 0000000000000000+4"))
+            );
+            let last_headers = pages.last().unwrap();
+            assert!(last_headers.contains(
+                "Segment[69].Name = 0x00000000000000000000000000000000; FO 000000000000113C+16"
+            ));
             assert!(!last_headers.lines().any(|line| line.starts_with("Next: ")));
         }
     }

@@ -654,7 +654,7 @@ impl<S: ByteSource> Ui<S> {
                 .layout
                 .as_ref()
                 .map_or(0, |snapshot| snapshot.layout().ranges().len()),
-            AnalysisPage::Fields => executable.fields.len(),
+            AnalysisPage::Fields => executable.header_field_count(),
             AnalysisPage::Structures
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
@@ -1447,7 +1447,7 @@ impl<S: ByteSource> Ui<S> {
                     if let Some(offset) = self
                         .editor
                         .executable()
-                        .and_then(|image| image.fields.get(dialog.selected))
+                        .and_then(|image| image.header_field(dialog.selected))
                         .map(|field| field.range.offset)
                     {
                         close = self.analysis_dispatch(
@@ -1825,7 +1825,7 @@ impl<S: ByteSource> Ui<S> {
                                 format!(
                                     "Regions {} | fields {} | structures {} | slices {}",
                                     executable.regions.len(),
-                                    executable.fields.len(),
+                                    executable.header_field_count(),
                                     executable.records.len(),
                                     executable.slices.len()
                                 ),
@@ -1873,10 +1873,12 @@ impl<S: ByteSource> Ui<S> {
                                         )
                                     }
                                     AnalysisPage::Fields => {
-                                        let field = &executable.fields[index];
+                                        let Some(field) = executable.header_field(index) else {
+                                            continue;
+                                        };
                                         format!(
                                             "{} = {:X}  FO {:X}+{:X}",
-                                            escaped_text(&field.name),
+                                            escaped_text(field.name),
                                             field.value,
                                             field.range.offset.get(),
                                             field.range.len

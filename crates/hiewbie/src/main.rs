@@ -946,11 +946,8 @@ fn write_headers<S: ByteSource>(
                 .unwrap_or("no executable metadata is available")
         ))
     })?;
-    let longest_table = image
-        .fields
-        .len()
-        .max(image.regions.len())
-        .max(image.slices.len());
+    let field_count = image.header_field_count();
+    let longest_table = field_count.max(image.regions.len()).max(image.slices.len());
     let (start, pages) = structure_output::page_bounds(longest_table, page, "header")?;
     writeln!(output, "Format: {}", image.format)?;
     writeln!(
@@ -1082,18 +1079,18 @@ fn write_headers<S: ByteSource>(
         writeln!(output)?;
     }
     omitted(output, "regions", image.regions.len().saturating_sub(start))?;
-    writeln!(output, "Fields ({}):", image.fields.len())?;
-    for field in image.fields.iter().skip(start).take(MAX_HEADER_ITEMS) {
+    writeln!(output, "Fields ({field_count}):")?;
+    for field in image.header_fields().skip(start).take(MAX_HEADER_ITEMS) {
         writeln!(
             output,
             "  {} = 0x{:X}; FO {:016X}+{}",
-            terminal::escaped_text(&field.name),
+            terminal::escaped_text(field.name),
             field.value,
             field.range.offset.get(),
             field.range.len
         )?;
     }
-    omitted(output, "fields", image.fields.len().saturating_sub(start))?;
+    omitted(output, "fields", field_count.saturating_sub(start))?;
     if !image.slices.is_empty() {
         writeln!(output, "Slices ({}):", image.slices.len())?;
         for slice in image.slices.iter().skip(start).take(MAX_HEADER_ITEMS) {

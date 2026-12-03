@@ -23,6 +23,50 @@ mod netware;
 mod te;
 
 #[test]
+fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
+    let cpu = 0x0100_000c;
+    let name = FileOffset::new((0x2000 + macho_images::section_at(cpu, 1) + 16) as u64);
+    let mut original = macho_images::fat_objects(true, true);
+    let offset = name.get() as usize;
+    original[offset..offset + 16].copy_from_slice(b"SECONDSEG\x00\x1b\x80\xff\x00\x00\x01");
+    let mut ui = ui(&original);
+    ui.editor.dispatch(Command::SelectSlice(1)).unwrap();
+    let origin = ui.editor.cursor();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 100, 25);
+    assert!(
+        output.contains("Section[2].SegmentName = 5345434F4E44534547001B80FF000001"),
+        "{output}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), name);
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::End);
+    let generation = ui.editor.document().generation();
+    ui.editor.dispatch(Command::SelectSlice(0)).unwrap();
+    assert_eq!(ui.editor.document().generation(), generation);
+    let cursor = ui.editor.cursor();
+    let history = ui.editor.navigation_order();
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.navigation_order(), history);
+    assert!(ui.message.contains("stale"));
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    let first = 0x1000 + macho_images::section_at(0x0100_0007, 1) + 16;
+    assert_eq!(ui.editor.cursor(), FileOffset::new(first as u64));
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn pe_header_field_list_reaches_the_last_section_name_bytes_and_returns() {
     let count = hiewbie_core::formats::MAX_FORMAT_ENTRIES - 1;
     let (original, last) = pe::many_sections_sample(0x14c, count as u16);
