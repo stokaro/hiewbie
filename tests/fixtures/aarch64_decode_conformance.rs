@@ -39,6 +39,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-prefetch-non-temporal.tsv").lines())
         .chain(include_str!("aarch64-sve-indexed.tsv").lines())
         .chain(include_str!("aarch64-sve-predicate.tsv").lines())
+        .chain(include_str!("aarch64-sve-predicate-flow.tsv").lines())
         .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
         .chain(include_str!("aarch64-sve-float.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())

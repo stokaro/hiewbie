@@ -72,6 +72,8 @@ and architecture-revision filtering remain separate work.
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and predicated `FABS` and `FNEG`. SVE2.2 coverage includes zeroing rounding, conversion, and sign operations | Other floating-point groups, including FP8 conversion, remain separate |
 | SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
+| SVE predicate partitions and first-fault register | `BRKA`, `BRKB`, `BRKN`, `BRKPA`, `BRKPB` and their flag-setting variants. `SETFFR`, `WRFFR`, `RDFFR`, and `RDFFRS` | Runtime predicates, first-fault state, and feature availability remain processor-dependent |
+| SVE2.1 and SME predicate selection and iteration | `PSEL` with SME or SVE2.1. Predicate pairs and predicate-as-counter `WHILE`, `PTRUE`, `CNTP`, and `PEXT` with SME2 or SVE2.1 | Runtime vector length, scalar values, and predicate contents determine the results |
 | SVE move prefixes and SVE/SME vector lengths | Unpredicated, zeroing, and merging MOVPRFX. ADDVL, ADDPL, RDVL and streaming ADDSVL, ADDSPL, RDSVL | Pair compatibility and runtime vector length are outside stateless decoding |
 | SVE index generation and scalar transfers | All INDEX forms, scalar and indexed DUP, register and immediate CPY, floating-point immediate FDUP/FCPY, INSR, and LASTA/B and CLASTA/B extracts | The encoded lane index is independent of the runtime vector length |
 | SVE element and predicate count arithmetic | CNTB/H/W/D and scalar or vector INC/DEC, SQINC/SQDEC, and UQINC/UQDEC using element patterns or predicate registers | Runtime vector length and predicate contents determine the count |
@@ -659,6 +661,25 @@ or rejected input. The fixtures vary element size, predicate registers,
 governors, alias conditions, pattern values, and W/X sources. Native and
 WASM replay also check every truncated tail in this corpus.
 [Arm predicate operations](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-9-Data-processing---SVE/-C3-9-6-Predicate-operations?lang=en)
+
+The [predicate flow corpus](../tests/fixtures/aarch64-sve-predicate-flow.tsv)
+checks 705 allocated encodings and seven reserved neighbors with the same LLVM
+command. It covers both merging and zeroing forms of `BRKA` and `BRKB`, their
+zeroing flag-setting forms, and partition propagation through `BRKN`, `BRKPA`,
+and `BRKPB`. It also covers all first-fault register operations. SVE2.1 and
+SME coverage includes every `PSEL` element/index combination, all eight
+`WHILE` relations in predicate-pair and counter form, and counter initialization,
+counting, and extraction. Counter `CNTP` uses all sixteen PN registers.
+Counter `WHILE`, `PTRUE`, and `PEXT` use PN8–PN15. `WHILE` pairs start at
+even registers. `PEXT` can
+extract to a pair starting at any predicate register, including `p15, p0`.
+The fixture checks every one- to three-byte truncation and the absence of
+static branch and address operands.
+An independent sweep of 196,608 neighboring words matched LLVM on 24,561
+allocated forms and 968 reserved operands in these groups.
+[Arm SVE partition examples](https://documentation-service.arm.com/static/6659c722876c8d213b7870d3#page=31) ·
+[Arm first-fault encoding](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3305) ·
+[Arm SME predicate counters](https://learn.arm.com/insights/sme/).
 
 ## SVE comparisons and reductions
 

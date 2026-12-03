@@ -650,6 +650,30 @@ try {
     assert.deepEqual(await readFile(sveShiftFixture), sveShiftBytes);
     console.log("PASS: Chromium decoded SVE shifts with immediate and vector counts.");
 
+    const svePredicateFixture = join(directory, "sve-predicate-flow.bin");
+    const svePredicateBytes = Buffer.from("327D102522FD4325227DFF25F767E025FE75E0251F752025EFF1582510405025", "hex");
+    await writeFile(svePredicateFixture, svePredicateBytes);
+    await selectFile("#file", svePredicateFixture);
+    await poll("the SVE predicate fixture", async () =>
+        (await text("#filename")) === "sve-predicate-flow.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE first-fault, partition, and counter predicates in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "brka p2.b, p15/m, p9.b",
+            "brkpas p2.b, p15/z, p9.b, p3.b",
+            "psel p2, p15, p9.b[w15, 15]",
+            "whilelt pn15.d, xzr, x0, vlx4",
+            "pext { p14.d, p15.d }, pn15[1]",
+            "pext { p15.b, p0.b }, pn8[1]",
+            "rdffrs p15.b, p15/z",
+            "reserved merging mode for SVE flag-setting partition break",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(svePredicateFixture), svePredicateBytes);
+    console.log("PASS: Chromium decoded SVE predicate partitions, first-fault, and extended predicates.");
+
     const sveFloatFixture = join(directory, "sve-float.bin");
     const sveFloatBytes = Buffer.from("DF91026520945A65DFF15F6420825765DF314E6540941865", "hex");
     await writeFile(sveFloatFixture, sveFloatBytes);
