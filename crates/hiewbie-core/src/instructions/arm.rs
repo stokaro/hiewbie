@@ -139,6 +139,13 @@ pub(crate) fn thumb_encoded_width(first: u16, revision: Option<ArmRevision>) -> 
     if wide { 4 } else { 2 }
 }
 
+pub(crate) fn arm32_span_fits(start: VirtualAddress, width: usize) -> bool {
+    width
+        .checked_sub(1)
+        .and_then(|last_byte| start.get().checked_add(last_byte as u64))
+        .is_some_and(|last| u32::try_from(last).is_ok())
+}
+
 fn decode_arm_inner(
     bytes: &[u8],
     address: VirtualAddress,
@@ -163,8 +170,30 @@ fn decode_arm_inner(
             normalized
         }
     };
+    let thumb = mode == DecodeMode::Thumb;
+    let width = if thumb {
+        input.first_chunk().map_or(2, |&halfword| {
+            thumb_encoded_width(u16::from_le_bytes(halfword), revision)
+        })
+    } else {
+        4
+    };
+    // DDI 0406C.d A3.1.1 permits wrapping PC arithmetic. A single
+    // instruction fetch cannot straddle the top of the address space.
+    // File offsets beyond that space can still be inspected as raw bytes.
+    if input.len() >= width
+        && u32::try_from(address.get()).is_ok()
+        && !arm32_span_fits(address, width)
+    {
+        return fallback_with_reason(
+            &bytes[..width],
+            address,
+            DecodeStatus::Unsupported,
+            "instruction crosses the 32-bit address space",
+        );
+    }
     if let Some(revision) = revision
-        && revision::later_barrier(mode == DecodeMode::Thumb, input)
+        && revision::later_barrier(thumb, input)
     {
         return revision_rejected(bytes, address, revision);
     }
@@ -183,7 +212,6 @@ fn decode_arm_inner(
         };
         return instruction(bytes, address, text, status, None);
     }
-    let thumb = mode == DecodeMode::Thumb;
     // The IT condition and mask are checked even at a detached byte offset.
     if thumb
         && let [it, 0xbf, ..] = input
@@ -202,11 +230,7 @@ fn decode_arm_inner(
     }
     // Thumb-2 reserves whole 32-bit slots even when the backend cannot decode
     // them. Thumb-1 has different rules for these first halfwords.
-    let thumb2_prefix = thumb
-        && revision != Some(ArmRevision::V6)
-        && input.first_chunk().is_some_and(|&halfword| {
-            thumb_encoded_width(u16::from_le_bytes(halfword), revision) == 4
-        });
+    let thumb2_prefix = thumb && revision != Some(ArmRevision::V6) && width == 4;
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }

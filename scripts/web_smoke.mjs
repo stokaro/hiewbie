@@ -1462,6 +1462,32 @@ try {
     }
     console.log("PASS: Chromium followed raw ARM and Thumb data and refused slots crossing the 32-bit limit in both byte orders.");
 
+    for (const [order, encoded] of [["little", "FFF7FCBF"], ["big", "F7FFBFFC"]]) {
+        const name = `thumb-crossing-source-${order}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.alloc(20);
+        Buffer.from(encoded, "hex").copy(bytes, 14); // B.W #-8
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(name, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await runNamed("analysis.set-raw-base", '{"address":"0xfffffff0"}');
+        await mode("Decode");
+        await goto("E");
+        await poll("the crossing Thumb source row", async () =>
+            (await text("#viewport")).includes("instruction crosses the 32-bit address space"));
+        await runNamed("navigate.follow-branch", '{"index":1}');
+        await waitStatus("no such destination");
+        await waitPosition("000000000000000E");
+        await goto("A");
+        await key("F6");
+        await waitStatus("Target not found");
+        await waitPosition("000000000000000A");
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium kept a crossing Thumb source visible and withheld its branch in Decode and F6.");
+
     const thumbPcFixture = join(directory, "thumb-pc-writes.bin");
     // ITT EQ with POP {pc} in its first slot, then IT EQ with a final TBB.
     const thumbPcBytes = Buffer.from("04BF00BD013708BFDFE802F008BF62B60137", "hex");

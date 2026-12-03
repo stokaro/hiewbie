@@ -8,8 +8,9 @@ use crate::formats::{
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch, decode_in_profile,
-    decode_thumb_with_it, mapped_arm_data, thumb_encoded_width, x86_flat_span_fits,
+    InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch, arm32_span_fits,
+    decode_in_profile, decode_thumb_with_it, mapped_arm_data, thumb_encoded_width,
+    x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
@@ -1838,13 +1839,6 @@ fn coff_branch_pointer(
         ));
     }
     Ok(RelocatedValue::Stored)
-}
-
-fn arm32_span_fits(start: VirtualAddress, width: usize) -> bool {
-    width
-        .checked_sub(1)
-        .and_then(|last_byte| start.get().checked_add(last_byte as u64))
-        .is_some_and(|last| u32::try_from(last).is_ok())
 }
 
 pub(crate) fn analysis_error(error: impl std::fmt::Display) -> Error {

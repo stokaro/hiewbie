@@ -891,10 +891,14 @@ fn arm32_pc_wrapping_is_separate_from_64_bit_file_positions() {
     branch(
         &[0, 0xf0, 0, 0xe8],
         DecodeMode::Thumb,
-        0xffff_fffe,
+        0xffff_fffc,
         0,
         DecodeMode::Arm,
     );
+    let crossing_blx = decode(&[0, 0xf0, 0, 0xe8], DecodeMode::Thumb, 0xffff_fffe);
+    assert_eq!(crossing_blx.status, DecodeStatus::Unsupported);
+    assert_eq!(crossing_blx.bytes(), &[0, 0xf0, 0, 0xe8]);
+    assert_eq!(crossing_blx.direct_branch, None);
     branch(
         &[0x1f, 0xff, 0x2f, 0xe1],
         DecodeMode::Arm,

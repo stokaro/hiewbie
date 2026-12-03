@@ -1694,6 +1694,12 @@ remain visible. Unrestricted Thumb and the ARMv6T2 profile keep the full span
 of a 32-bit Thumb row whose opcode is unknown. Aligned reference scans use the
 same boundary. See the [revision coverage](arm-revision-coverage.md).
 
+Decode preserves all bytes of an A32 or Thumb instruction that crosses
+`0xffffffff` and reports the unsupported instruction fetch. The row supplies
+no branch or data destination and F6 skips it. A two-byte Thumb instruction
+starting at `0xfffffffe` fits, including when its PC-relative address
+calculation wraps. [Arm address space limits](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=104)
+
 Unrestricted Decode includes A32 and T32 Advanced SIMD same- and mixed-width
 register arithmetic, lane multiplication and permutations, miscellaneous
 two-register operations, modified immediates and shifts, and element and

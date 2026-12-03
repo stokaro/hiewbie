@@ -12,7 +12,8 @@ use crate::formats::{Endian, VirtualAddress};
 
 mod arm;
 pub(crate) use arm::{
-    ThumbItState, decode_reference_candidate, decode_thumb_with_it, thumb_encoded_width,
+    ThumbItState, arm32_span_fits, decode_reference_candidate, decode_thumb_with_it,
+    thumb_encoded_width,
 };
 mod x86;
 
