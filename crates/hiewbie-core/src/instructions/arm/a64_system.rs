@@ -1,4 +1,4 @@
-//! A64 system-register transfers, PSTATE writes, hints, and barriers.
+//! A64 system instructions, register transfers, PSTATE writes, hints, and barriers.
 
 use super::a64_extensions::scalar;
 
@@ -12,6 +12,9 @@ pub(super) fn decode(word: u32, render: bool) -> Option<Result<String, &'static 
     }
     if word & 0xffd0_0000 == 0xd550_0000 {
         return Some(system_register_pair(word, render));
+    }
+    if word & 0xfff8_0000 == 0xd548_0000 {
+        return Some(system_instruction_pair(word, render));
     }
     if word & 0xfff8_f01f == 0xd500_401f {
         return Some(pstate(word, render));
@@ -217,6 +220,105 @@ fn system_register_pair(word: u32, render: bool) -> Result<String, &'static str>
     } else {
         Ok(format!("msrr {system}, {first}, {second}"))
     }
+}
+
+fn system_instruction_pair(word: u32, render: bool) -> Result<String, &'static str> {
+    let rt = word & 31;
+    if rt & 1 != 0 && rt != 31 {
+        return Err("AArch64 paired system instruction requires an even first register or xzr");
+    }
+    if !render {
+        return Ok(String::new());
+    }
+
+    let op1 = (word >> 16) & 7;
+    let crn = (word >> 12) & 15;
+    let crm = (word >> 8) & 15;
+    let op2 = (word >> 5) & 7;
+    let first = scalar('x', rt);
+    let second = scalar('x', (rt + 1).min(31));
+    if matches!(crn, 8 | 9)
+        && let Some(operation) = tlbip_operation(op1, crm, op2)
+    {
+        let suffix = if crn == 9 { "nxs" } else { "" };
+        return Ok(format!("tlbip {operation}{suffix}, {first}, {second}"));
+    }
+    let text = if rt == 31 {
+        format!("sysp #{op1}, c{crn}, c{crm}, #{op2}")
+    } else {
+        format!("sysp #{op1}, c{crn}, c{crm}, #{op2}, {first}, {second}")
+    };
+    Ok(text)
+}
+
+fn tlbip_operation(op1: u32, crm: u32, op2: u32) -> Option<&'static str> {
+    // Arm DDI0602 2025-03 TLBIP system pair instruction group. The same
+    // operation selectors use CRn=8 for ordinary aliases and CRn=9 for nXS.
+    Some(match (op1, crm, op2) {
+        (0, 1, 1) => "vae1os",
+        (0, 1, 3) => "vaae1os",
+        (0, 1, 5) => "vale1os",
+        (0, 1, 7) => "vaale1os",
+        (0, 2, 1) => "rvae1is",
+        (0, 2, 3) => "rvaae1is",
+        (0, 2, 5) => "rvale1is",
+        (0, 2, 7) => "rvaale1is",
+        (0, 3, 1) => "vae1is",
+        (0, 3, 3) => "vaae1is",
+        (0, 3, 5) => "vale1is",
+        (0, 3, 7) => "vaale1is",
+        (0, 5, 1) => "rvae1os",
+        (0, 5, 3) => "rvaae1os",
+        (0, 5, 5) => "rvale1os",
+        (0, 5, 7) => "rvaale1os",
+        (0, 6, 1) => "rvae1",
+        (0, 6, 3) => "rvaae1",
+        (0, 6, 5) => "rvale1",
+        (0, 6, 7) => "rvaale1",
+        (0, 7, 1) => "vae1",
+        (0, 7, 3) => "vaae1",
+        (0, 7, 5) => "vale1",
+        (0, 7, 7) => "vaale1",
+
+        (4, 0, 1) => "ipas2e1is",
+        (4, 0, 2) => "ripas2e1is",
+        (4, 0, 5) => "ipas2le1is",
+        (4, 0, 6) => "ripas2le1is",
+        (4, 1, 1) => "vae2os",
+        (4, 1, 5) => "vale2os",
+        (4, 2, 1) => "rvae2is",
+        (4, 2, 5) => "rvale2is",
+        (4, 3, 1) => "vae2is",
+        (4, 3, 5) => "vale2is",
+        (4, 4, 0) => "ipas2e1os",
+        (4, 4, 1) => "ipas2e1",
+        (4, 4, 2) => "ripas2e1",
+        (4, 4, 3) => "ripas2e1os",
+        (4, 4, 4) => "ipas2le1os",
+        (4, 4, 5) => "ipas2le1",
+        (4, 4, 6) => "ripas2le1",
+        (4, 4, 7) => "ripas2le1os",
+        (4, 5, 1) => "rvae2os",
+        (4, 5, 5) => "rvale2os",
+        (4, 6, 1) => "rvae2",
+        (4, 6, 5) => "rvale2",
+        (4, 7, 1) => "vae2",
+        (4, 7, 5) => "vale2",
+
+        (6, 1, 1) => "vae3os",
+        (6, 1, 5) => "vale3os",
+        (6, 2, 1) => "rvae3is",
+        (6, 2, 5) => "rvale3is",
+        (6, 3, 1) => "vae3is",
+        (6, 3, 5) => "vale3is",
+        (6, 5, 1) => "rvae3os",
+        (6, 5, 5) => "rvale3os",
+        (6, 6, 1) => "rvae3",
+        (6, 6, 5) => "rvale3",
+        (6, 7, 1) => "vae3",
+        (6, 7, 5) => "vale3",
+        _ => return None,
+    })
 }
 
 fn generic_system_register(register: u32) -> String {

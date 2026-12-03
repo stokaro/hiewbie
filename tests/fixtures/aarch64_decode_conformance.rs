@@ -1,7 +1,7 @@
 //! Run the same AArch64 known-answer fixtures in native tests and WASM replay.
 
 use hiewbie_core::{
-    Command, Document, Editor, FileOffset, MemorySource, ViewMode,
+    Command, Document, Editor, FileOffset, MemorySource, SearchProgress, ViewMode,
     formats::{Endian, VirtualAddress},
     instructions::{AddressOperand, BranchTarget, DecodeMode, DecodeStatus, decode_one},
 };
@@ -29,6 +29,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-system.tsv").lines())
         .chain(include_str!("aarch64-pstate.tsv").lines())
         .chain(include_str!("aarch64-sysreg128.tsv").lines())
+        .chain(include_str!("aarch64-sysinstr128.tsv").lines())
         .chain(include_str!("aarch64-control-fields.tsv").lines())
         .chain(include_str!("aarch64-sve-control.tsv").lines())
         .chain(include_str!("aarch64-sve-count.tsv").lines())
@@ -93,6 +94,7 @@ pub fn check_versioned_corpus() -> usize {
             "a64-system"
                 | "a64-pstate"
                 | "a64-sysreg128"
+                | "a64-sysinstr128"
                 | "sve-predicated"
                 | "sve-control"
                 | "sve-count"
@@ -145,7 +147,45 @@ pub fn check_versioned_corpus() -> usize {
             }
         }
     }
-    cases + check_reserved_pstate_selectors()
+    cases + check_reserved_pstate_selectors() + check_paired_system_reference_boundary()
+}
+
+fn check_paired_system_reference_boundary() -> usize {
+    // TLBIP, the same selector with an odd Rt, B to offset 0x10, and two NOPs.
+    let words = [
+        0xd548_8120u32,
+        0xd548_8121,
+        0x1400_0002,
+        0xd503_201f,
+        0xd503_201f,
+    ];
+    let bytes = words.into_iter().flat_map(u32::to_le_bytes).collect();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_rows(3).unwrap();
+    for (row, status) in rows
+        .iter()
+        .zip([DecodeStatus::Decoded, DecodeStatus::InvalidEncoding])
+    {
+        assert_eq!(row.instruction.status, status);
+        assert_eq!(row.instruction.bytes().len(), 4);
+        assert!(row.branch_target().is_none());
+        assert!(row.operand.is_none());
+    }
+    assert_eq!(rows[2].offset, FileOffset::new(8));
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x10)))
+        .unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(8)))
+    );
+    1
 }
 
 fn check_reserved_pstate_selectors() -> usize {

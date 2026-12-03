@@ -60,7 +60,8 @@ and architecture-revision filtering remain separate work.
 | Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, and four DSB nXS domains | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | PSTATE immediate, FlagM, and streaming-mode controls | All 1,024 selectors in the pinned allocation, including ALLINT, PM, the flag operations, and six SME aliases | The PSTATE selector table follows Arm DDI0602 2025-03. Execution availability depends on processor features |
-| FEAT_SYSREG128 | MRRS and MSRR, even register pairs through `x30, xzr`, 10 named register IDs, and numeric operands | Numeric IDs preserve encoding fields. Register availability, access permissions, and the separate FEAT_SYSINSTR128 aliases remain outside this coverage |
+| FEAT_SYSREG128 | MRRS and MSRR, even register pairs through `x30, xzr`, 10 named register IDs, and numeric operands | Numeric IDs preserve encoding fields. Register availability and access permissions remain outside this coverage |
+| FEAT_SYSINSTR128 | SYSP and all 120 TLBIP aliases in Arm DDI0602 2025-03, including nXS. Numeric SYSP retains unlisted selectors | Decode does not qualify execution, access permissions, or target feature availability |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
 | Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. The three-same, three-different, two-register miscellaneous, indexed-element, modified-immediate, and immediate-shift groups have arrangement and operand checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
 | FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT, vector BFCVTN and BFCVTN2, and scalar and vector FRINT32Z/X and FRINT64Z/X in S and D precision | The instruction text does not imply the execution feature is available |
@@ -355,6 +356,18 @@ all one- to three-byte truncations and have no static reference operand.
 [Arm MRRS](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=657) ·
 [Arm MSRR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=665) ·
 [Arm numeric system register syntax](https://support.arm.com/documentation/101754/0624/armclang-Reference/armclang-inline-assembler/Access-CPU-specific-System-registers-using-instructions-that-support-the-numeric-syntax)
+
+The [paired-instruction fixture](../tests/fixtures/aarch64-sysinstr128.tsv)
+checks the 120 TLBIP selectors against Arm DDI0602 2025-03 and LLVM MC 23.1.6.
+It also checks generic numeric SYSP, adjacent MRRS and MSRR encodings, the
+unrecognized `L=1` neighbor, all first-register values on representative named
+and numeric operations, and truncated words.
+`x30` pairs with `xzr`. Register field 31 represents `xzr, xzr` and omits the
+register operands in numeric SYSP syntax. Reserved odd first registers retain
+the entire four-byte instruction. The F6 regression keeps both paired system
+instructions out of static reference results and finds the following branch.
+[Arm SYSP](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1031) ·
+[Arm TLBIP](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1041)
 
 Optional `RPRFM` occupies a neighboring scalar `PRFM` register encoding space.
 The decoder distinguishes the two and reconstructs the six-bit operation from
