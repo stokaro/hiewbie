@@ -9,8 +9,7 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
     InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch, arm32_span_fits,
-    decode_in_profile, decode_thumb_with_it, mapped_arm_data, thumb_encoded_width,
-    x86_flat_span_fits,
+    decode_in_profile, decode_thumb_with_it, mapped_data, thumb_encoded_width, x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
@@ -153,18 +152,19 @@ pub(crate) enum LocationKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ArmMappingWindow {
+pub(crate) struct InstructionWindow {
     start: FileOffset,
     pub(crate) end: Option<FileOffset>,
-    pub(crate) kind: Option<ArmMappingKind>,
+    pub(crate) mode: Option<DecodeMode>,
+    pub(crate) data: Option<&'static str>,
 }
 
-impl ArmMappingWindow {
+impl InstructionWindow {
     fn thumb_aligned(self, offset: FileOffset, address: VirtualAddress, mapped: bool) -> bool {
         if mapped {
             address.get().is_multiple_of(2)
         } else {
-            self.kind == Some(ArmMappingKind::Thumb)
+            self.mode == Some(DecodeMode::Thumb)
                 && (offset.get() - self.start.get()).is_multiple_of(2)
         }
     }
@@ -438,11 +438,7 @@ impl Analysis {
     ) -> DecodeContext {
         if self.is_current(document) {
             let mut context = self.context();
-            if let Some(mode) = self
-                .arm_mapping_window(offset)
-                .kind
-                .and_then(ArmMappingKind::mode)
-            {
+            if let Some(mode) = self.instruction_window(offset).mode {
                 context.mode = Some(mode);
             }
             context
@@ -455,7 +451,30 @@ impl Analysis {
         }
     }
 
-    pub(crate) fn arm_mapping_window(&self, offset: FileOffset) -> ArmMappingWindow {
+    pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
+        if let Some(image) = &self.executable
+            && !image.macho_code_data.is_empty()
+        {
+            let spans = &image.macho_code_data;
+            let index = spans.partition_point(|span| span.offset <= offset);
+            let previous = index.checked_sub(1).map(|i| spans[i]);
+            if let Some(span) = previous.filter(|span| span.contains(offset)) {
+                return InstructionWindow {
+                    start: span.offset,
+                    end: span.end().ok(),
+                    mode: None,
+                    data: Some("Mach-O LC_DATA_IN_CODE"),
+                };
+            }
+            return InstructionWindow {
+                start: previous
+                    .and_then(|span| span.end().ok())
+                    .unwrap_or_default(),
+                end: spans.get(index).map(|span| span.offset),
+                mode: None,
+                data: None,
+            };
+        }
         let spans = self
             .symbols
             .as_ref()
@@ -464,18 +483,20 @@ impl Analysis {
         let index = spans.partition_point(|span| span.range.offset <= offset);
         let previous = index.checked_sub(1).map(|i| spans[i]);
         if let Some(span) = previous.filter(|span| span.range.contains(offset)) {
-            return ArmMappingWindow {
+            return InstructionWindow {
                 start: span.range.offset,
                 end: span.range.end().ok(),
-                kind: Some(span.kind),
+                mode: span.kind.mode(),
+                data: (span.kind == ArmMappingKind::Data).then_some("ELF $d mapping"),
             };
         }
-        ArmMappingWindow {
+        InstructionWindow {
             start: previous
                 .and_then(|span| span.range.end().ok())
                 .unwrap_or_default(),
             end: spans.get(index).map(|span| span.range.offset),
-            kind: None,
+            mode: None,
+            data: None,
         }
     }
 
@@ -633,12 +654,26 @@ impl Analysis {
             if !address.get().is_multiple_of(width as u64) {
                 return Err(analysis_error("AArch64 code destination is misaligned"));
             }
-            return self
+            let offset = self
                 .contiguous_virtual_span(address, width, len)
-                .map_err(|error| analysis_error(format!("AArch64 code destination: {error}")));
+                .map_err(|error| analysis_error(format!("AArch64 code destination: {error}")))?;
+            let window = self.instruction_window(offset);
+            if window.data.is_some()
+                || window
+                    .end
+                    .is_some_and(|end| end.get() - offset.get() < width as u64)
+            {
+                return Err(analysis_error(
+                    "AArch64 code destination intersects marked data",
+                ));
+            }
+            return Ok(offset);
         }
         if let Some(image) = &self.executable {
             let offset = image.file_view_offset(address).map_err(analysis_error)?;
+            if self.instruction_window(offset).data.is_some() {
+                return Err(analysis_error("Code destination points into marked data"));
+            }
             return check_target_offset(offset, len);
         }
         if !self.automatic_raw() {
@@ -1218,8 +1253,9 @@ impl Analysis {
         let offset = self
             .contiguous_virtual_span(address, width, len)
             .map_err(|error| analysis_error(format!("{label} code destination: {error}")))?;
-        let mapping = self.arm_mapping_window(offset);
-        if mapping.kind.is_some_and(|kind| kind.mode() != Some(mode))
+        let mapping = self.instruction_window(offset);
+        if mapping.data.is_some()
+            || mapping.mode.is_some_and(|hint| hint != mode)
             || mapping
                 .end
                 .is_some_and(|end| end.get() - offset.get() < width as u64)
@@ -1366,13 +1402,10 @@ impl Analysis {
         let mut next_thumb_address = None;
         let mut reported_unknown_thumb_it = false;
         for _ in 0..limit {
-            let mapping = self.arm_mapping_window(offset);
-            let mode = mapping
-                .kind
-                .and_then(ArmMappingKind::mode)
-                .unwrap_or(default_mode);
+            let mapping = self.instruction_window(offset);
+            let mode = mapping.mode.unwrap_or(default_mode);
             let profile = self.instruction_profile(mode);
-            let data = mapping.kind == Some(ArmMappingKind::Data);
+            let data = mapping.data.is_some();
             let thumb =
                 !data && mode == DecodeMode::Thumb && profile.arm_revision != Some(ArmRevision::V6);
             if previous_mapping != Some(mapping) {
@@ -1456,8 +1489,8 @@ impl Analysis {
                 thumb_state = Some(state);
             }
             let state_at_row = thumb_state;
-            let mut instruction = if data {
-                mapped_arm_data(&buffer[..count], address)
+            let mut instruction = if let Some(reason) = mapping.data {
+                mapped_data(&buffer[..count], address, reason)
             } else if thumb_boundary {
                 decode_thumb_with_it(
                     &buffer[..count],
@@ -1693,7 +1726,7 @@ impl Analysis {
             {
                 let next_offset = FileOffset::new(next);
                 let next_address = VirtualAddress::new(va);
-                if self.arm_mapping_window(next_offset) == mapping
+                if self.instruction_window(next_offset) == mapping
                     && self.address_at_with(next_offset, map_address).ok()
                         == Some((next_address, mapped))
                 {

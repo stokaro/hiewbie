@@ -21,6 +21,7 @@ pub(super) struct Section {
     pub relocations: u64,
     pub relocation_count: usize,
     pub geometry_verified: bool,
+    pub instructions: bool,
     zero_fill: bool,
 }
 
@@ -178,6 +179,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut unixthread_record: Option<usize> = None;
     let mut thread_targets = Vec::new();
     let mut inline_commands = Vec::new();
+    let mut data_commands = Vec::new();
     let mut at = header_size;
     for index in 0..count {
         if commands_end - at < 8 {
@@ -433,6 +435,10 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 record.detail = format!("entry file offset=0x{offset:X}; stack size=0x{stack:X}");
                 main = Some((offset, result.records.len()));
             }
+            0x29 => {
+                let table = super::data_in_code::describe(reader, &mut result, &mut record, at)?;
+                data_commands.push((result.records.len(), table));
+            }
             super::dyld::LC_DYLD_INFO
             | super::dyld::LC_DYLD_INFO_ONLY
             | super::dyld::LC_DYLD_EXPORTS_TRIE
@@ -511,6 +517,13 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         }
     }
     relocations::parse(reader, &mut result, &sections, symbols.as_ref(), &dynamic)?;
+    super::data_in_code::inspect(
+        reader,
+        &mut result,
+        &sections,
+        file_type == 1,
+        &data_commands,
+    )?;
     super::inline_metadata::inspect(reader, &mut result, &inline_commands)?;
     Ok(result)
 }
@@ -876,6 +889,7 @@ fn section<S: ByteSource>(
         relocations,
         relocation_count,
         geometry_verified: problem.is_none(),
+        instructions: flags & 0x8000_0400 != 0,
         zero_fill,
     };
     for (offset, field) in [(0, "Name"), (16, "SegmentName")] {
@@ -932,7 +946,7 @@ fn section<S: ByteSource>(
     if zero_fill {
         detail.push_str("; zero-fill: no file bytes");
     }
-    if flags & 0x8000_0400 != 0 {
+    if section.instructions {
         detail.push_str("; instructions");
     }
     if let Some(error) = problem {

@@ -308,8 +308,12 @@ fn instruction(
     }
 }
 
-pub(crate) fn mapped_arm_data(bytes: &[u8], address: VirtualAddress) -> DecodedInstruction {
-    fallback(bytes, address, DecodeMode::Arm, DecodeStatus::Data)
+pub(crate) fn mapped_data(
+    bytes: &[u8],
+    address: VirtualAddress,
+    reason: &str,
+) -> DecodedInstruction {
+    fallback_with_reason(bytes, address, DecodeStatus::Data, reason)
 }
 
 fn fallback(

@@ -90,7 +90,7 @@ impl fmt::Display for Error {
                 "search generation {expected} is stale; document generation is {actual}"
             ),
             Self::ReferenceScanIncomplete => {
-                formatter.write_str("Reference scan incomplete: relocation metadata unavailable")
+                formatter.write_str("Reference scan incomplete: analysis metadata unavailable")
             }
             Self::GenerationExhausted => formatter.write_str("document generation is exhausted"),
         }

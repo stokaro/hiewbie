@@ -23,6 +23,8 @@ mod arm_system_conformance;
 mod dos_fixture;
 #[path = "../../../tests/fixtures/dos_near_slot_conformance.rs"]
 mod dos_near_slot_conformance;
+#[path = "../../../tests/fixtures/macho_data_conformance.rs"]
+mod macho_data_conformance;
 #[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
@@ -132,6 +134,11 @@ pub fn replay(target: Target) -> usize {
             + reference_mapping_conformance::check()
             + reference_mapping_conformance::check_hiew_hint_references()
             + reference_mapping_conformance::check_branch_navigation()
+            + macho_data_conformance::check_mapped_inline_data()
+            + macho_data_conformance::check_malformed_inline_data()
+            + macho_data_conformance::check_member_selection_and_edits()
+            + macho_data_conformance::check_x86_boundary()
+            + macho_data_conformance::check_marked_branch_destination()
             + arm_literal_conformance::check()
             + arm_literal_conformance::check_a32_single_transfers()
             + arm_literal_conformance::check_a32_extra_transfers()

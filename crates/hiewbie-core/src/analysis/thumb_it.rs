@@ -2,7 +2,7 @@ use crate::formats::{AddressError, Endian, EntryMode, Executable, Machine, Virtu
 use crate::instructions::{DecodeMode, DecodeStatus, ThumbItState, decode_thumb_with_it};
 use crate::{ByteSource, Document, Error, FileOffset, ReferenceHit};
 
-use super::{Analysis, ArmMappingKind, ArmMappingWindow, MAX_CODE_ROWS};
+use super::{Analysis, InstructionWindow, MAX_CODE_ROWS};
 
 // One 16-bit IT instruction and up to four 32-bit instructions in its block.
 const LOOK_BEHIND: u64 = 18;
@@ -15,7 +15,7 @@ impl Analysis {
         offset: FileOffset,
         map: fn(&Executable, FileOffset) -> Result<VirtualAddress, AddressError>,
         endian: Endian,
-        mapping: ArmMappingWindow,
+        mapping: InstructionWindow,
     ) -> Result<Option<ThumbItState>, Error> {
         let (address, mapped) = self.address_at_with(offset, map)?;
         if !mapping.thumb_aligned(offset, address, mapped) {
@@ -31,7 +31,7 @@ impl Analysis {
             })
             .map(|(&start, &(_, state))| (start, state));
         let anchor = cached.or_else(|| {
-            (mapping.kind == Some(ArmMappingKind::Thumb))
+            (mapping.mode == Some(DecodeMode::Thumb))
                 .then_some(mapping.start)
                 .or_else(|| self.thumb_entry(document.len()))
                 .filter(|start| *start >= floor && *start <= offset)
@@ -93,11 +93,10 @@ impl Analysis {
     }
 
     pub(crate) fn anchor_thumb_symbol(&mut self, offset: FileOffset) {
-        let mapping = self.arm_mapping_window(offset);
+        let mapping = self.instruction_window(offset);
         if self.context().mode == Some(DecodeMode::Thumb)
-            && mapping
-                .kind
-                .is_none_or(|kind| kind == ArmMappingKind::Thumb)
+            && mapping.data.is_none()
+            && mapping.mode.is_none_or(|mode| mode == DecodeMode::Thumb)
             && let Ok((address, mapped)) = self.address_at(offset)
             && mapping.thumb_aligned(offset, address, mapped)
         {

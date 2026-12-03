@@ -1837,6 +1837,12 @@ per logical image for branch navigation and reference scanning. A write that int
 suppresses the conflicting result. Unaffected slots retain their exact bytes
 and record offsets. Unknown write extents limit the usable range, and unreadable
 loader tables can leave the entire ELF relocation inventory unavailable.
+For Mach-O images and objects, Decode displays checked `LC_DATA_IN_CODE`
+ranges as stored data. Aligned and byte-by-byte F6 scans skip those bytes as
+instruction starts. An incomplete table leaves verified ranges in effect
+and prevents a complete reference report. Use raw interpretation to inspect
+the same bytes as instructions. [Mach-O data records](format-records.md#mach-o32-mach-o64-and-universal-members)
+
 Mach-O covers classic pointer rebases and supported untagged chained
 rebases. An arm64e authenticated local rebase can match a preferred destination
 with an unambiguous file mapping. Its relocation hit opens the encoded eight-byte

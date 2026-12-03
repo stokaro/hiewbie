@@ -2497,7 +2497,7 @@ fn pe_relocation_reference_excludes_ambiguous_and_incomplete_tables() {
         };
         assert_eq!(
             error.to_string(),
-            "Reference scan incomplete: relocation metadata unavailable"
+            "Reference scan incomplete: analysis metadata unavailable"
         );
         assert!(editor.reference_relocation().is_none());
     }

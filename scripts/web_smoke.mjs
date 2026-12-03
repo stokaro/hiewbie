@@ -2035,6 +2035,43 @@ try {
     await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
 
+    const inlineDataFixture = join(directory, "inline-data.macho");
+    const inlineData = Buffer.alloc(0x300);
+    for (const [at, value] of [
+        [0, 0xfeedfacf], [4, 0x0100000c], [12, 2], [16, 2], [20, 168],
+        [0x20, 0x19], [0x24, 152], [0x58, 5], [0x5c, 5], [0x60, 1],
+        [0x98, 0x140], [0x9c, 2], [0xa8, 0x80000400],
+        [0xb8, 0x29], [0xbc, 16], [0xc0, 0x240], [0xc4, 8],
+        [0x140, 0x14000002], [0x144, 0x14000001], [0x148, 0xd65f03c0],
+        [0x240, 0x144], [0x244, 0x00010004],
+    ]) {
+        inlineData.writeUInt32LE(value, at);
+    }
+    inlineData.write("__TEXT", 0x28);
+    inlineData.write("__text", 0x68);
+    inlineData.write("__TEXT", 0x78);
+    inlineData.writeBigUInt64LE(0x100000000n, 0x38);
+    inlineData.writeBigUInt64LE(0x300n, 0x40);
+    inlineData.writeBigUInt64LE(0x300n, 0x50);
+    inlineData.writeBigUInt64LE(0x100000140n, 0x88);
+    inlineData.writeBigUInt64LE(0x30n, 0x90);
+    await writeFile(inlineDataFixture, inlineData);
+    await selectFile("#file", inlineDataFixture);
+    await poll("the Mach-O inline data fixture", async () =>
+        (await text("#filename")) === "inline-data.macho");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await goto("140");
+    await poll("the stored inline data row", async () =>
+        (await text("#viewport")).includes("Mach-O LC_DATA_IN_CODE"));
+    await goto("148");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000140.*Branch.*02000014/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(inlineDataFixture), inlineData);
+    console.log("PASS: Chromium displayed Mach-O inline data and found only the real branch.");
+
     const thumbReference = join(directory, "thumb-reference.bin");
     const thumbReferenceBytes = Buffer.alloc(0x48);
     for (let offset = 0; offset < 0x40; offset += 2) {
