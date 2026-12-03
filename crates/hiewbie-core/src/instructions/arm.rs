@@ -764,7 +764,11 @@ fn decode_aarch64_inner(
     let text = if render_text {
         let mut text = TextBuffer::new();
         let suffix = a64_encoding::format_operand_suffix(word, &mut decoded);
-        let _ = write!(text, "{decoded}{suffix}");
+        let overlap = a64_ordered_memory::overlap_note(a64_encoding::constrained_register_overlap(
+            word,
+            decoded.opcode,
+        ));
+        let _ = write!(text, "{decoded}{suffix}{overlap}");
         pc_relative_text(text.finish(), target)
     } else {
         String::new()

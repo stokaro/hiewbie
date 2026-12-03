@@ -1,0 +1,256 @@
+# AArch64 classic exclusive, pair, and indexed-memory register constraints.
+# LLVM MC and objdump 23.1.6, -triple=aarch64 -mattr=+v8.1a,+lor.
+# The .inst rows vary architectural fields, including overlaps rejected by the assembler.
+a64-baseline-memory-constraints	617C0008	stxrb w0, w1, [x3]	stxrb w0, w1, [x3]
+a64-baseline-memory-constraints	617C0108	.inst 0x08017c61	stxrb w1, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	617C0308	.inst 0x08037c61	stxrb w3, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E17F1F08	.inst 0x081f7fe1	stxrb wzr, w1, [sp]
+a64-baseline-memory-constraints	7F7C1F08	.inst 0x081f7c7f	stxrb wzr, wzr, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61FC0008	stlxrb w0, w1, [x3]	stlxrb w0, w1, [x3]
+a64-baseline-memory-constraints	61FC0108	.inst 0x0801fc61	stlxrb w1, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61FC0308	.inst 0x0803fc61	stlxrb w3, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E1FF1F08	.inst 0x081fffe1	stlxrb wzr, w1, [sp]
+a64-baseline-memory-constraints	7FFC1F08	.inst 0x081ffc7f	stlxrb wzr, wzr, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	637C5F08	ldxrb w3, [x3]	ldxrb w3, [x3]
+a64-baseline-memory-constraints	FF7F5F08	.inst 0x085f7fff	ldxrb wzr, [sp]
+a64-baseline-memory-constraints	63FC5F08	ldaxrb w3, [x3]	ldaxrb w3, [x3]
+a64-baseline-memory-constraints	FFFF5F08	.inst 0x085fffff	ldaxrb wzr, [sp]
+a64-baseline-memory-constraints	63FCDF08	ldarb w3, [x3]	ldarb w3, [x3]
+a64-baseline-memory-constraints	FFFFDF08	.inst 0x08dfffff	ldarb wzr, [sp]
+a64-baseline-memory-constraints	637CDF08	ldlarb w3, [x3]	ldlarb w3, [x3]
+a64-baseline-memory-constraints	FF7FDF08	.inst 0x08df7fff	ldlarb wzr, [sp]
+a64-baseline-memory-constraints	63FC9F08	stlrb w3, [x3]	stlrb w3, [x3]
+a64-baseline-memory-constraints	FFFF9F08	.inst 0x089fffff	stlrb wzr, [sp]
+a64-baseline-memory-constraints	637C9F08	stllrb w3, [x3]	stllrb w3, [x3]
+a64-baseline-memory-constraints	FF7F9F08	.inst 0x089f7fff	stllrb wzr, [sp]
+a64-baseline-memory-constraints	617C0048	stxrh w0, w1, [x3]	stxrh w0, w1, [x3]
+a64-baseline-memory-constraints	617C0148	.inst 0x48017c61	stxrh w1, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	617C0348	.inst 0x48037c61	stxrh w3, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E17F1F48	.inst 0x481f7fe1	stxrh wzr, w1, [sp]
+a64-baseline-memory-constraints	7F7C1F48	.inst 0x481f7c7f	stxrh wzr, wzr, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61FC0048	stlxrh w0, w1, [x3]	stlxrh w0, w1, [x3]
+a64-baseline-memory-constraints	61FC0148	.inst 0x4801fc61	stlxrh w1, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61FC0348	.inst 0x4803fc61	stlxrh w3, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E1FF1F48	.inst 0x481fffe1	stlxrh wzr, w1, [sp]
+a64-baseline-memory-constraints	7FFC1F48	.inst 0x481ffc7f	stlxrh wzr, wzr, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	637C5F48	ldxrh w3, [x3]	ldxrh w3, [x3]
+a64-baseline-memory-constraints	FF7F5F48	.inst 0x485f7fff	ldxrh wzr, [sp]
+a64-baseline-memory-constraints	63FC5F48	ldaxrh w3, [x3]	ldaxrh w3, [x3]
+a64-baseline-memory-constraints	FFFF5F48	.inst 0x485fffff	ldaxrh wzr, [sp]
+a64-baseline-memory-constraints	63FCDF48	ldarh w3, [x3]	ldarh w3, [x3]
+a64-baseline-memory-constraints	FFFFDF48	.inst 0x48dfffff	ldarh wzr, [sp]
+a64-baseline-memory-constraints	637CDF48	ldlarh w3, [x3]	ldlarh w3, [x3]
+a64-baseline-memory-constraints	FF7FDF48	.inst 0x48df7fff	ldlarh wzr, [sp]
+a64-baseline-memory-constraints	63FC9F48	stlrh w3, [x3]	stlrh w3, [x3]
+a64-baseline-memory-constraints	FFFF9F48	.inst 0x489fffff	stlrh wzr, [sp]
+a64-baseline-memory-constraints	637C9F48	stllrh w3, [x3]	stllrh w3, [x3]
+a64-baseline-memory-constraints	FF7F9F48	.inst 0x489f7fff	stllrh wzr, [sp]
+a64-baseline-memory-constraints	617C0088	stxr w0, w1, [x3]	stxr w0, w1, [x3]
+a64-baseline-memory-constraints	617C0188	.inst 0x88017c61	stxr w1, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	617C0388	.inst 0x88037c61	stxr w3, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E17F1F88	.inst 0x881f7fe1	stxr wzr, w1, [sp]
+a64-baseline-memory-constraints	7F7C1F88	.inst 0x881f7c7f	stxr wzr, wzr, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61FC0088	stlxr w0, w1, [x3]	stlxr w0, w1, [x3]
+a64-baseline-memory-constraints	61FC0188	.inst 0x8801fc61	stlxr w1, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61FC0388	.inst 0x8803fc61	stlxr w3, w1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E1FF1F88	.inst 0x881fffe1	stlxr wzr, w1, [sp]
+a64-baseline-memory-constraints	7FFC1F88	.inst 0x881ffc7f	stlxr wzr, wzr, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	637C5F88	ldxr w3, [x3]	ldxr w3, [x3]
+a64-baseline-memory-constraints	FF7F5F88	.inst 0x885f7fff	ldxr wzr, [sp]
+a64-baseline-memory-constraints	63FC5F88	ldaxr w3, [x3]	ldaxr w3, [x3]
+a64-baseline-memory-constraints	FFFF5F88	.inst 0x885fffff	ldaxr wzr, [sp]
+a64-baseline-memory-constraints	63FCDF88	ldar w3, [x3]	ldar w3, [x3]
+a64-baseline-memory-constraints	FFFFDF88	.inst 0x88dfffff	ldar wzr, [sp]
+a64-baseline-memory-constraints	637CDF88	ldlar w3, [x3]	ldlar w3, [x3]
+a64-baseline-memory-constraints	FF7FDF88	.inst 0x88df7fff	ldlar wzr, [sp]
+a64-baseline-memory-constraints	63FC9F88	stlr w3, [x3]	stlr w3, [x3]
+a64-baseline-memory-constraints	FFFF9F88	.inst 0x889fffff	stlr wzr, [sp]
+a64-baseline-memory-constraints	637C9F88	stllr w3, [x3]	stllr w3, [x3]
+a64-baseline-memory-constraints	FF7F9F88	.inst 0x889f7fff	stllr wzr, [sp]
+a64-baseline-memory-constraints	617C00C8	stxr w0, x1, [x3]	stxr w0, x1, [x3]
+a64-baseline-memory-constraints	617C01C8	.inst 0xc8017c61	stxr w1, x1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	617C03C8	.inst 0xc8037c61	stxr w3, x1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E17F1FC8	.inst 0xc81f7fe1	stxr wzr, x1, [sp]
+a64-baseline-memory-constraints	7F7C1FC8	.inst 0xc81f7c7f	stxr wzr, xzr, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61FC00C8	stlxr w0, x1, [x3]	stlxr w0, x1, [x3]
+a64-baseline-memory-constraints	61FC01C8	.inst 0xc801fc61	stlxr w1, x1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61FC03C8	.inst 0xc803fc61	stlxr w3, x1, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E1FF1FC8	.inst 0xc81fffe1	stlxr wzr, x1, [sp]
+a64-baseline-memory-constraints	7FFC1FC8	.inst 0xc81ffc7f	stlxr wzr, xzr, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	637C5FC8	ldxr x3, [x3]	ldxr x3, [x3]
+a64-baseline-memory-constraints	FF7F5FC8	.inst 0xc85f7fff	ldxr xzr, [sp]
+a64-baseline-memory-constraints	63FC5FC8	ldaxr x3, [x3]	ldaxr x3, [x3]
+a64-baseline-memory-constraints	FFFF5FC8	.inst 0xc85fffff	ldaxr xzr, [sp]
+a64-baseline-memory-constraints	63FCDFC8	ldar x3, [x3]	ldar x3, [x3]
+a64-baseline-memory-constraints	FFFFDFC8	.inst 0xc8dfffff	ldar xzr, [sp]
+a64-baseline-memory-constraints	637CDFC8	ldlar x3, [x3]	ldlar x3, [x3]
+a64-baseline-memory-constraints	FF7FDFC8	.inst 0xc8df7fff	ldlar xzr, [sp]
+a64-baseline-memory-constraints	63FC9FC8	stlr x3, [x3]	stlr x3, [x3]
+a64-baseline-memory-constraints	FFFF9FC8	.inst 0xc89fffff	stlr xzr, [sp]
+a64-baseline-memory-constraints	637C9FC8	stllr x3, [x3]	stllr x3, [x3]
+a64-baseline-memory-constraints	FF7F9FC8	.inst 0xc89f7fff	stllr xzr, [sp]
+a64-baseline-memory-constraints	61082088	stxp w0, w1, w2, [x3]	stxp w0, w1, w2, [x3]
+a64-baseline-memory-constraints	61082188	.inst 0x88210861	stxp w1, w1, w2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61082288	.inst 0x88220861	stxp w2, w1, w2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61082388	.inst 0x88230861	stxp w3, w1, w2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E10B3F88	.inst 0x883f0be1	stxp wzr, w1, w2, [sp]
+a64-baseline-memory-constraints	61882088	stlxp w0, w1, w2, [x3]	stlxp w0, w1, w2, [x3]
+a64-baseline-memory-constraints	61882188	.inst 0x88218861	stlxp w1, w1, w2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61882288	.inst 0x88228861	stlxp w2, w1, w2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61882388	.inst 0x88238861	stlxp w3, w1, w2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E18B3F88	.inst 0x883f8be1	stlxp wzr, w1, w2, [sp]
+a64-baseline-memory-constraints	21087F88	ldxp w1, w2, [x1]	ldxp w1, w2, [x1]
+a64-baseline-memory-constraints	21047F88	.inst 0x887f0421	ldxp w1, w1, [x1] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	3F7C7F88	.inst 0x887f7c3f	ldxp wzr, wzr, [x1] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	21887F88	ldaxp w1, w2, [x1]	ldaxp w1, w2, [x1]
+a64-baseline-memory-constraints	21847F88	.inst 0x887f8421	ldaxp w1, w1, [x1] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	3FFC7F88	.inst 0x887ffc3f	ldaxp wzr, wzr, [x1] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	610820C8	stxp w0, x1, x2, [x3]	stxp w0, x1, x2, [x3]
+a64-baseline-memory-constraints	610821C8	.inst 0xc8210861	stxp w1, x1, x2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	610822C8	.inst 0xc8220861	stxp w2, x1, x2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	610823C8	.inst 0xc8230861	stxp w3, x1, x2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E10B3FC8	.inst 0xc83f0be1	stxp wzr, x1, x2, [sp]
+a64-baseline-memory-constraints	618820C8	stlxp w0, x1, x2, [x3]	stlxp w0, x1, x2, [x3]
+a64-baseline-memory-constraints	618821C8	.inst 0xc8218861	stlxp w1, x1, x2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	618822C8	.inst 0xc8228861	stlxp w2, x1, x2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	618823C8	.inst 0xc8238861	stlxp w3, x1, x2, [x3] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	E18B3FC8	.inst 0xc83f8be1	stlxp wzr, x1, x2, [sp]
+a64-baseline-memory-constraints	21087FC8	ldxp x1, x2, [x1]	ldxp x1, x2, [x1]
+a64-baseline-memory-constraints	21047FC8	.inst 0xc87f0421	ldxp x1, x1, [x1] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	3F7C7FC8	.inst 0xc87f7c3f	ldxp xzr, xzr, [x1] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	21887FC8	ldaxp x1, x2, [x1]	ldaxp x1, x2, [x1]
+a64-baseline-memory-constraints	21847FC8	.inst 0xc87f8421	ldaxp x1, x1, [x1] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	3FFC7FC8	.inst 0xc87ffc3f	ldaxp xzr, xzr, [x1] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	61084229	ldp w1, w2, [x3, #16]	ldp w1, w2, [x3, #0x10]
+a64-baseline-memory-constraints	61044229	.inst 0x29420461	ldp w1, w1, [x3, #0x10] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	21084229	.inst 0x29420821	ldp w1, w2, [x1, #0x10]
+a64-baseline-memory-constraints	FF0B4229	.inst 0x29420bff	ldp wzr, w2, [sp, #0x10]
+a64-baseline-memory-constraints	6108C229	ldp w1, w2, [x3, #16]!	ldp w1, w2, [x3, #0x10]!
+a64-baseline-memory-constraints	6104C229	.inst 0x29c20461	ldp w1, w1, [x3, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	2108C229	.inst 0x29c20821	ldp w1, w2, [x1, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF0BC229	.inst 0x29c20bff	ldp wzr, w2, [sp, #0x10]!
+a64-baseline-memory-constraints	6108C228	ldp w1, w2, [x3], #16	ldp w1, w2, [x3], #0x10
+a64-baseline-memory-constraints	6104C228	.inst 0x28c20461	ldp w1, w1, [x3], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	2108C228	.inst 0x28c20821	ldp w1, w2, [x1], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF0BC228	.inst 0x28c20bff	ldp wzr, w2, [sp], #0x10
+a64-baseline-memory-constraints	61084228	ldnp w1, w2, [x3, #16]	ldnp w1, w2, [x3, #0x10]
+a64-baseline-memory-constraints	61044228	.inst 0x28420461	ldnp w1, w1, [x3, #0x10] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	21084228	.inst 0x28420821	ldnp w1, w2, [x1, #0x10]
+a64-baseline-memory-constraints	FF0B4228	.inst 0x28420bff	ldnp wzr, w2, [sp, #0x10]
+a64-baseline-memory-constraints	61080229	stp w1, w2, [x3, #16]	stp w1, w2, [x3, #0x10]
+a64-baseline-memory-constraints	61040229	.inst 0x29020461	stp w1, w1, [x3, #0x10]
+a64-baseline-memory-constraints	21080229	.inst 0x29020821	stp w1, w2, [x1, #0x10]
+a64-baseline-memory-constraints	FF0B0229	.inst 0x29020bff	stp wzr, w2, [sp, #0x10]
+a64-baseline-memory-constraints	61088229	stp w1, w2, [x3, #16]!	stp w1, w2, [x3, #0x10]!
+a64-baseline-memory-constraints	61048229	.inst 0x29820461	stp w1, w1, [x3, #0x10]!
+a64-baseline-memory-constraints	21088229	.inst 0x29820821	stp w1, w2, [x1, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF0B8229	.inst 0x29820bff	stp wzr, w2, [sp, #0x10]!
+a64-baseline-memory-constraints	61088228	stp w1, w2, [x3], #16	stp w1, w2, [x3], #0x10
+a64-baseline-memory-constraints	61048228	.inst 0x28820461	stp w1, w1, [x3], #0x10
+a64-baseline-memory-constraints	21088228	.inst 0x28820821	stp w1, w2, [x1], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF0B8228	.inst 0x28820bff	stp wzr, w2, [sp], #0x10
+a64-baseline-memory-constraints	610841A9	ldp x1, x2, [x3, #16]	ldp x1, x2, [x3, #0x10]
+a64-baseline-memory-constraints	610441A9	.inst 0xa9410461	ldp x1, x1, [x3, #0x10] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	210841A9	.inst 0xa9410821	ldp x1, x2, [x1, #0x10]
+a64-baseline-memory-constraints	FF0B41A9	.inst 0xa9410bff	ldp xzr, x2, [sp, #0x10]
+a64-baseline-memory-constraints	6108C1A9	ldp x1, x2, [x3, #16]!	ldp x1, x2, [x3, #0x10]!
+a64-baseline-memory-constraints	6104C1A9	.inst 0xa9c10461	ldp x1, x1, [x3, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	2108C1A9	.inst 0xa9c10821	ldp x1, x2, [x1, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF0BC1A9	.inst 0xa9c10bff	ldp xzr, x2, [sp, #0x10]!
+a64-baseline-memory-constraints	6108C1A8	ldp x1, x2, [x3], #16	ldp x1, x2, [x3], #0x10
+a64-baseline-memory-constraints	6104C1A8	.inst 0xa8c10461	ldp x1, x1, [x3], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	2108C1A8	.inst 0xa8c10821	ldp x1, x2, [x1], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF0BC1A8	.inst 0xa8c10bff	ldp xzr, x2, [sp], #0x10
+a64-baseline-memory-constraints	610841A8	ldnp x1, x2, [x3, #16]	ldnp x1, x2, [x3, #0x10]
+a64-baseline-memory-constraints	610441A8	.inst 0xa8410461	ldnp x1, x1, [x3, #0x10] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	210841A8	.inst 0xa8410821	ldnp x1, x2, [x1, #0x10]
+a64-baseline-memory-constraints	FF0B41A8	.inst 0xa8410bff	ldnp xzr, x2, [sp, #0x10]
+a64-baseline-memory-constraints	610801A9	stp x1, x2, [x3, #16]	stp x1, x2, [x3, #0x10]
+a64-baseline-memory-constraints	610401A9	.inst 0xa9010461	stp x1, x1, [x3, #0x10]
+a64-baseline-memory-constraints	210801A9	.inst 0xa9010821	stp x1, x2, [x1, #0x10]
+a64-baseline-memory-constraints	FF0B01A9	.inst 0xa9010bff	stp xzr, x2, [sp, #0x10]
+a64-baseline-memory-constraints	610881A9	stp x1, x2, [x3, #16]!	stp x1, x2, [x3, #0x10]!
+a64-baseline-memory-constraints	610481A9	.inst 0xa9810461	stp x1, x1, [x3, #0x10]!
+a64-baseline-memory-constraints	210881A9	.inst 0xa9810821	stp x1, x2, [x1, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF0B81A9	.inst 0xa9810bff	stp xzr, x2, [sp, #0x10]!
+a64-baseline-memory-constraints	610881A8	stp x1, x2, [x3], #16	stp x1, x2, [x3], #0x10
+a64-baseline-memory-constraints	610481A8	.inst 0xa8810461	stp x1, x1, [x3], #0x10
+a64-baseline-memory-constraints	210881A8	.inst 0xa8810821	stp x1, x2, [x1], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF0B81A8	.inst 0xa8810bff	stp xzr, x2, [sp], #0x10
+a64-baseline-memory-constraints	618840AD	ldp q1, q2, [x3, #16]	ldp q1, q2, [x3, #0x10]
+a64-baseline-memory-constraints	618440AD	.inst 0xad408461	ldp q1, q1, [x3, #0x10] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	218840AD	.inst 0xad408821	ldp q1, q2, [x1, #0x10]
+a64-baseline-memory-constraints	FF8B40AD	.inst 0xad408bff	ldp q31, q2, [sp, #0x10]
+a64-baseline-memory-constraints	6188C0AD	ldp q1, q2, [x3, #16]!	ldp q1, q2, [x3, #0x10]!
+a64-baseline-memory-constraints	6184C0AD	.inst 0xadc08461	ldp q1, q1, [x3, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	2188C0AD	.inst 0xadc08821	ldp q1, q2, [x1, #0x10]!
+a64-baseline-memory-constraints	FF8BC0AD	.inst 0xadc08bff	ldp q31, q2, [sp, #0x10]!
+a64-baseline-memory-constraints	6188C0AC	ldp q1, q2, [x3], #16	ldp q1, q2, [x3], #0x10
+a64-baseline-memory-constraints	6184C0AC	.inst 0xacc08461	ldp q1, q1, [x3], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	2188C0AC	.inst 0xacc08821	ldp q1, q2, [x1], #0x10
+a64-baseline-memory-constraints	FF8BC0AC	.inst 0xacc08bff	ldp q31, q2, [sp], #0x10
+a64-baseline-memory-constraints	618840AC	ldnp q1, q2, [x3, #16]	ldnp q1, q2, [x3, #0x10]
+a64-baseline-memory-constraints	618440AC	.inst 0xac408461	ldnp q1, q1, [x3, #0x10] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	218840AC	.inst 0xac408821	ldnp q1, q2, [x1, #0x10]
+a64-baseline-memory-constraints	FF8B40AC	.inst 0xac408bff	ldnp q31, q2, [sp, #0x10]
+a64-baseline-memory-constraints	618800AD	stp q1, q2, [x3, #16]	stp q1, q2, [x3, #0x10]
+a64-baseline-memory-constraints	618400AD	.inst 0xad008461	stp q1, q1, [x3, #0x10]
+a64-baseline-memory-constraints	218800AD	.inst 0xad008821	stp q1, q2, [x1, #0x10]
+a64-baseline-memory-constraints	FF8B00AD	.inst 0xad008bff	stp q31, q2, [sp, #0x10]
+a64-baseline-memory-constraints	618880AD	stp q1, q2, [x3, #16]!	stp q1, q2, [x3, #0x10]!
+a64-baseline-memory-constraints	618480AD	.inst 0xad808461	stp q1, q1, [x3, #0x10]!
+a64-baseline-memory-constraints	218880AD	.inst 0xad808821	stp q1, q2, [x1, #0x10]!
+a64-baseline-memory-constraints	FF8B80AD	.inst 0xad808bff	stp q31, q2, [sp, #0x10]!
+a64-baseline-memory-constraints	618880AC	stp q1, q2, [x3], #16	stp q1, q2, [x3], #0x10
+a64-baseline-memory-constraints	618480AC	.inst 0xac808461	stp q1, q1, [x3], #0x10
+a64-baseline-memory-constraints	218880AC	.inst 0xac808821	stp q1, q2, [x1], #0x10
+a64-baseline-memory-constraints	FF8B80AC	.inst 0xac808bff	stp q31, q2, [sp], #0x10
+a64-baseline-memory-constraints	61084269	ldpsw x1, x2, [x3, #16]	ldpsw x1, x2, [x3, #0x10]
+a64-baseline-memory-constraints	61044269	.inst 0x69420461	ldpsw x1, x1, [x3, #0x10] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	41084269	.inst 0x69420841	ldpsw x1, x2, [x2, #0x10]
+a64-baseline-memory-constraints	6108C269	ldpsw x1, x2, [x3, #16]!	ldpsw x1, x2, [x3, #0x10]!
+a64-baseline-memory-constraints	6104C269	.inst 0x69c20461	ldpsw x1, x1, [x3, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	4108C269	.inst 0x69c20841	ldpsw x1, x2, [x2, #0x10]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	6108C268	ldpsw x1, x2, [x3], #16	ldpsw x1, x2, [x3], #0x10
+a64-baseline-memory-constraints	6104C268	.inst 0x68c20461	ldpsw x1, x1, [x3], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	4108C268	.inst 0x68c20841	ldpsw x1, x2, [x2], #0x10 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	618440F8	ldr x1, [x3], #8	ldr x1, [x3], #0x8
+a64-baseline-memory-constraints	218440F8	.inst 0xf8408421	ldr x1, [x1], #0x8 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF8740F8	.inst 0xf84087ff	ldr xzr, [sp], #0x8
+a64-baseline-memory-constraints	614C00B8	str w1, [x3, #4]!	str w1, [x3, #0x4]!
+a64-baseline-memory-constraints	214C00B8	.inst 0xb8004c21	str w1, [x1, #0x4]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF4F00B8	.inst 0xb8004fff	str wzr, [sp, #0x4]!
+a64-baseline-memory-constraints	61144038	ldrb w1, [x3], #1	ldrb w1, [x3], #0x1
+a64-baseline-memory-constraints	21144038	.inst 0x38401421	ldrb w1, [x1], #0x1 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF174038	.inst 0x384017ff	ldrb wzr, [sp], #0x1
+a64-baseline-memory-constraints	611C0038	strb w1, [x3, #1]!	strb w1, [x3, #0x1]!
+a64-baseline-memory-constraints	211C0038	.inst 0x38001c21	strb w1, [x1, #0x1]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF1F0038	.inst 0x38001fff	strb wzr, [sp, #0x1]!
+a64-baseline-memory-constraints	61244078	ldrh w1, [x3], #2	ldrh w1, [x3], #0x2
+a64-baseline-memory-constraints	21244078	.inst 0x78402421	ldrh w1, [x1], #0x2 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF274078	.inst 0x784027ff	ldrh wzr, [sp], #0x2
+a64-baseline-memory-constraints	612C0078	strh w1, [x3, #2]!	strh w1, [x3, #0x2]!
+a64-baseline-memory-constraints	212C0078	.inst 0x78002c21	strh w1, [x1, #0x2]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF2F0078	.inst 0x78002fff	strh wzr, [sp, #0x2]!
+a64-baseline-memory-constraints	611C8038	ldrsb x1, [x3, #1]!	ldrsb x1, [x3, #0x1]!
+a64-baseline-memory-constraints	211C8038	.inst 0x38801c21	ldrsb x1, [x1, #0x1]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF1F8038	.inst 0x38801fff	ldrsb xzr, [sp, #0x1]!
+a64-baseline-memory-constraints	6124C078	ldrsh w1, [x3], #2	ldrsh w1, [x3], #0x2
+a64-baseline-memory-constraints	2124C078	.inst 0x78c02421	ldrsh w1, [x1], #0x2 ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF27C078	.inst 0x78c027ff	ldrsh wzr, [sp], #0x2
+a64-baseline-memory-constraints	614C80B8	ldrsw x1, [x3, #4]!	ldrsw x1, [x3, #0x4]!
+a64-baseline-memory-constraints	214C80B8	.inst 0xb8804c21	ldrsw x1, [x1, #0x4]! ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	FF4F80B8	.inst 0xb8804fff	ldrsw xzr, [sp, #0x4]!
+a64-baseline-memory-constraints	610440F9	ldr x1, [x3, #8]	ldr x1, [x3, #0x8]
+a64-baseline-memory-constraints	210440F9	.inst 0xf9400421	ldr x1, [x1, #0x8]
+a64-baseline-memory-constraints	614822B8	str w1, [x3, w2, uxtw]	str w1, [x3, w2, uxtw]
+a64-baseline-memory-constraints	214822B8	.inst 0xb8224821	str w1, [x1, w2, uxtw]
+a64-baseline-memory-constraints	618840F8	ldtr x1, [x3, #8]	ldtr x1, [x3, #0x8]
+a64-baseline-memory-constraints	218840F8	.inst 0xf8408821	ldtr x1, [x1, #0x8]
+a64-baseline-memory-constraints	610CC13C	ldr q1, [x3, #16]!	ldr q1, [x3, #0x10]!
+a64-baseline-memory-constraints	210CC13C	.inst 0x3cc10c21	ldr q1, [x1, #0x10]!
+a64-baseline-memory-constraints	00000008	.inst 0x08000000	stxrb w0, w0, [x0] ; constrained-unpredictable register overlap
+a64-baseline-memory-constraints	00008009	.inst 0x09800000	invalid
+a64-baseline-memory-constraints	0000C0F9	.inst 0xf9c00000	-
+a64-baseline-memory-constraints	4004C02C	.inst 0x2cc00440	ldp s0, s1, [x2], #0x0
+a64-baseline-memory-constraints	4004C03C	.inst 0x3cc00440	ldr q0, [x2], #0x0

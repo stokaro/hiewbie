@@ -358,6 +358,23 @@ column with LLVM MC 23.1.6 using `-triple=aarch64 -mattr=+neon -show-encoding`.
 
 ## Ordered memory and atomics
 
+The [baseline memory constraints corpus](../tests/fixtures/aarch64-memory-constraints.tsv)
+checks 253 words. Decode annotates 79 constrained-unpredictable operand
+combinations, including exclusive-store status overlap, duplicate load-pair
+destinations, and general-purpose register writeback overlap. It preserves
+the mnemonic, operands, and four encoded bytes. SP and the zero register
+remain distinct. An SIMD register with the same number as the general-purpose
+base does not cause a writeback overlap. The corpus also checks ordinary
+acquire/release and the Armv8.1-A limited-ordering forms at every data width.
+[Arm store-exclusive constraints](https://support.arm.com/documentation/111108/2026-03/Base-Instructions/STXP--Store-exclusive-pair-of-registers-) ·
+[Arm load-exclusive constraints](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=619) ·
+[Arm load-pair constraints](https://support.arm.com/documentation/111108/2026-03/Base-Instructions/LDP--Load-pair-of-registers-) ·
+[Arm limited ordering regions](https://support.arm.com/documentation/102336/0101/Load-Acquire-and-Store-Release-instructions)
+
+A separate 16,128-word exclusive and ordered-memory sweep matched LLVM
+objdump 23.1.6 on allocation and operands. The 948 overlap comments in
+that sweep agreed with the Arm constraints.
+
 The [ordered-memory corpus](../tests/fixtures/aarch64-ordered-memory.tsv)
 contains 522 independently assembled forms and 14 boundary cases. The LSE
 matrix varies every scalar size and acquire/release combination. It checks

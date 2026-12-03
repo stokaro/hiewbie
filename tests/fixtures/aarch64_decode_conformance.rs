@@ -18,6 +18,7 @@ pub fn check_versioned_corpus() -> usize {
     for row in include_str!("aarch64-decode.tsv")
         .lines()
         .chain(include_str!("aarch64-baseline-fields.tsv").lines())
+        .chain(include_str!("aarch64-memory-constraints.tsv").lines())
         .chain(include_str!("aarch64-register-fields.tsv").lines())
         .chain(include_str!("aarch64-fp-fields.tsv").lines())
         .chain(include_str!("aarch64-advsimd-arrangements.tsv").lines())

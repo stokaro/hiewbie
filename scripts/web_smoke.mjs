@@ -808,7 +808,9 @@ try {
     console.log("PASS: Chromium decoded AArch64 LSE128 and RCpc3 and displayed the reserved-register diagnostic.");
 
     const baselineFieldsFixture = join(directory, "aarch64-baseline-fields.bin");
-    const baselineFieldsBytes = Buffer.from("A37F0012FF5335EB4305C072A37F431E1FFC599E", "hex");
+    const baselineFieldsBytes = Buffer.from(
+        "A37F0012FF5335EB4305C072A37F431E1FFC599E617C0108E17F1F08610441A9210CC13C", "hex",
+    );
     await writeFile(baselineFieldsFixture, baselineFieldsBytes);
     await selectFile("#file", baselineFieldsFixture);
     await poll("the AArch64 baseline fixture", async () =>
@@ -823,10 +825,15 @@ try {
             "reserved AArch64 move-wide operation or shift",
             "reserved AArch64 scalar fixed-point conversion operand",
             "fcvtzu xzr, d0, #0x1",
-        ].every((instruction) => viewport.includes(instruction));
+            "stxrb w1, w1, [x3] ; constrained-unpredictable register overlap",
+            "ldp x1, x1, [x3, #0x10] ; constrained-unpredictable register overlap",
+            "stxrb wzr, w1, [sp]",
+            "ldr q1, [x1, #0x10]!",
+        ].every((instruction) => viewport.includes(instruction))
+            && viewport.match(/constrained-unpredictable register overlap/g)?.length === 2;
     });
     assert.deepEqual(await readFile(baselineFieldsFixture), baselineFieldsBytes);
-    console.log("PASS: Chromium showed AArch64 operand extensions and diagnosed reserved baseline fields.");
+    console.log("PASS: Chromium showed AArch64 operand extensions, reserved fields, and register overlap comments.");
 
     const scalarRegisterFixture = join(directory, "aarch64-register-fields.bin");
     const scalarRegisterBytes = Buffer.from("A383150AA303550A2000C211BE1BC0DAFF3F1F9ABEEF7C9B", "hex");
