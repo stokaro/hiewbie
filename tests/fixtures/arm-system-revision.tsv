@@ -66,3 +66,17 @@ arm	442063e1	reserved size field	invalid	invalid	invalid
 arm	44f003e1	PC output register	invalid	invalid	invalid
 thumb	c3fab4f2	reserved size field	invalid	invalid	invalid
 thumb	c3fa8ff2	PC data register	invalid	invalid	invalid
+# UDF controls also assembled for ARMv6, Thumb ARMv6, and Thumb ARMv6T2. Arm DDI 0406C.d, A8.8.248.
+arm	F000F0E7	udf #0	udf 0x0	udf 0x0	udf 0x0
+arm	F423F1E7	udf #0x1234	udf 0x1234	udf 0x1234	udf 0x1234
+arm	FFFFFFE7	udf #0xffff	udf 0xffff	udf 0xffff	udf 0xffff
+arm	F423F117	non-AL boundary	unknown	unknown	unknown
+arm	E423F1E7	adjacent LDRB selector	ldrb r2, [r1, r4, ror 7]!	ldrb r2, [r1, r4, ror 7]!	ldrb r2, [r1, r4, ror 7]!
+thumb	00DE	udf #0	udf 0x0	udf 0x0	udf 0x0
+thumb	34DE	udf #0x34	udf 0x34	udf 0x34	udf 0x34
+thumb	FFDE	udf #0xff	udf 0xff	udf 0xff	udf 0xff
+thumb	34DF	svc #0x34	svc 0x34	svc 0x34	svc 0x34
+thumb	F0F700A0	udf.w #0	udf.w 0x0	unsupported	udf.w 0x0
+thumb	F1F734A2	udf.w #0x1234	udf.w 0x1234	unsupported	udf.w 0x1234
+thumb	FFF7FFAF	udf.w #0xffff	udf.w 0xffff	unsupported	udf.w 0xffff
+thumb	E1F73482	hvc #0x1234	hvc.w 0x1234	unsupported	unsupported

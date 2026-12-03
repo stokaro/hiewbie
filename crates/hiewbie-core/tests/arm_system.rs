@@ -3,5 +3,5 @@ mod conformance;
 
 #[test]
 fn arm_system_forms_preserve_revision_condition_and_opcode_boundaries() {
-    assert_eq!(conformance::check(), 516);
+    assert_eq!(conformance::check(), 636);
 }

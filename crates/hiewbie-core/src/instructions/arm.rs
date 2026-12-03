@@ -309,6 +309,7 @@ fn decode_arm_inner(
     let supplement = literal
         .as_ref()
         .map(|literal| Ok(literal.instruction))
+        .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
                 armv6_system::thumb_cp15(input).or_else(|| thumb_integer::decode(input))

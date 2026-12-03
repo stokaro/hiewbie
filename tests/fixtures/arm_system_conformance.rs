@@ -2,7 +2,7 @@
 
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus};
-use hiewbie_core::{Command, Document, Editor, MemorySource, ViewMode};
+use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, SearchProgress, ViewMode};
 
 pub fn check() -> usize {
     let mut cases = 0;
@@ -96,8 +96,50 @@ pub fn check() -> usize {
         );
         assert!(rows[1].branch_target().is_none());
         assert_eq!(rows[2].offset, hiewbie_core::FileOffset::new(6));
-        cases += 1;
-        cases += 1;
+        cases += 2;
+
+        // ITE EQ, narrow UDF in the then slot, wide UDF in the else
+        // slot, and an unconditional MOV after the block.
+        let stream = [0x0c, 0xbf, 0x34, 0xde, 0xf1, 0xf7, 0x34, 0xa2, 1, 0x20];
+        for revision in [None, Some(ArmRevision::V6T2)] {
+            let mut editor = code_editor(storage(&stream, mode, endian), mode, endian, revision);
+            let rows = editor.code_rows(4).unwrap();
+            for (row, offset, end, text) in [
+                (&rows[1], 2, 4, "udfeq 0x34"),
+                (&rows[2], 4, 8, "udfne.w 0x1234"),
+                (&rows[3], 8, 10, "movs r0, 0x1"),
+            ] {
+                assert_eq!(row.offset.get(), offset as u64);
+                assert_eq!(
+                    row.instruction.bytes(),
+                    storage(&stream[offset..end], mode, endian)
+                );
+                assert_eq!(row.instruction.status, DecodeStatus::Decoded);
+                assert_eq!(row.instruction.text, text);
+                assert!(!row.thumb_it_unknown);
+                assert!(row.branch_target().is_none());
+                assert!(row.operand.is_none());
+            }
+            cases += 3;
+        }
+
+        // The second halfword of UDF.W also encodes a narrow ADR to 0xd4.
+        // Aligned search skips it. The next instruction branches to 0xd4.
+        let mut stream = vec![0; 0xd6];
+        stream[..6].copy_from_slice(&[0xf1, 0xf7, 0x34, 0xa2, 0x66, 0xe0]);
+        for revision in [Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+            let mut editor = code_editor(storage(&stream, mode, endian), mode, endian, revision);
+            editor
+                .dispatch(Command::Goto(FileOffset::new(0xd4)))
+                .unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(4))),
+                "{endian:?} {revision:?}"
+            );
+            cases += 1;
+        }
     }
     cases
 }

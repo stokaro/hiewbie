@@ -9,6 +9,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Family | `armv6` integer | `armv6t2` integer |
 | --- | --- | --- |
 | Integer data processing, shifts, branches, register exchange, load/store, stack, multiply, saturation, and media | Qualified legacy forms | Qualified legacy forms and Thumb-2 additions |
+| Permanently undefined trap encodings | A32 `UDF` and narrow Thumb `UDF` | A32 `UDF` and both Thumb widths |
 | Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
 | Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
 | Architectural hints and A32 wide move immediates | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. Qualified A32 wide immediates |
@@ -199,6 +200,16 @@ spans in little-endian and BE32 storage and verify a Thumb IT block
 containing a CP15 write and a wide no-op hint.
 [Arm CP15 operations](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2523) ·
 [Arm MCR](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=477)
+
+Decode names the permanently undefined `UDF` encodings and shows their
+unsigned immediate. A32 `UDF` is unconditional. Narrow Thumb `UDF` works in
+both profiles. Wide `UDF.W` requires ARMv6T2 and keeps its complete four-byte
+span when the ARMv6 profile reports it as unsupported. Inside a Thumb IT
+block, either width inherits the slot condition and consumes one slot. Arm
+deprecates this use. The system fixture checks both storage orders, immediate
+limits, nearby opcodes, and truncated input. Aligned F6 skips the interior
+of the wide form even if its second halfword resembles a narrow reference.
+[Arm UDF encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=759).
 
 ## PC writes and Thumb IT
 

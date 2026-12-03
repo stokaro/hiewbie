@@ -17,6 +17,36 @@ pub(super) fn cp15_sync_write(word: u32) -> bool {
     )
 }
 
+// Arm DDI 0406C.d, A8.8.248. The backend already handles narrow Thumb UDF.
+pub(super) fn udf(bytes: &[u8], thumb: bool) -> Option<Instruction> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?);
+    let immediate = if thumb {
+        let word = word.rotate_left(16);
+        if word & 0xfff0_f000 != 0xf7f0_a000 {
+            return None;
+        }
+        ((word >> 4) & 0xf000) | (word & 0x0fff)
+    } else {
+        if word & 0xfff0_00f0 != 0xe7f0_00f0 {
+            return None;
+        }
+        ((word >> 4) & 0xfff0) | (word & 0x000f)
+    };
+    Some(Instruction {
+        opcode: Opcode::UDF,
+        operands: [
+            Operand::Imm32(immediate),
+            Operand::Nothing,
+            Operand::Nothing,
+            Operand::Nothing,
+        ],
+        wide: thumb,
+        thumb_w: thumb,
+        thumb,
+        ..Instruction::default()
+    })
+}
+
 pub(super) fn a32_bxj(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
     let word = u32::from_le_bytes(bytes.try_into().ok()?);
     let condition = (word >> 28) as u8;
