@@ -42,6 +42,7 @@ Options:
       --structure-page N  Select a zero-based page of 64 records (decimal)
       --header-page N Select a zero-based page of 64 fields, regions and slices
       --range-page N  Select a zero-based page of 64 image ranges
+      --range-bytes N Write the exact physical bytes of image range N to stdout
       --elf-section N Inspect the read-only decoded ELF section (decimal index)
       --le-page N     Inspect a read-only decoded LE page (one-based decimal)
       --lx-page N     Inspect a read-only decoded LX page (one-based decimal)
@@ -137,6 +138,7 @@ enum OutputMode {
     Headers,
     Structures,
     Ranges,
+    RangeBytes(usize),
     PeChecksum,
     Logical(logical_output::Kind, usize),
     Disassemble,
@@ -414,6 +416,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--structure-page"
                         | "--header-page"
                         | "--range-page"
+                        | "--range-bytes"
                         | "--elf-section"
                         | "--le-page"
                         | "--lx-page"
@@ -489,6 +492,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         "--structure-page"
                         | "--header-page"
                         | "--range-page"
+                        | "--range-bytes"
                         | "--section-page"
                         | "--elf-section"
                         | "--le-page"
@@ -509,6 +513,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 "--structure-page" => set_once(&mut structure_page, index, flag)?,
                                 "--header-page" => set_once(&mut header_page, index, flag)?,
                                 "--range-page" => set_once(&mut range_page, index, flag)?,
+                                "--range-bytes" => {
+                                    if output.replace(OutputMode::RangeBytes(index)).is_some() {
+                                        return Err(
+                                            "noninteractive output modes are mutually exclusive"
+                                                .into(),
+                                        );
+                                    }
+                                }
                                 "--section-page" => set_once(&mut section_page, index, flag)?,
                                 _ => {
                                     use logical_output::Kind;
@@ -643,6 +655,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     }
     if range_page.is_some() && output != Some(OutputMode::Ranges) {
         return Err("--range-page requires --ranges".into());
+    }
+    if matches!(output, Some(OutputMode::RangeBytes(_))) && position_requested {
+        return Err("--range-bytes uses a row from --ranges as its position".into());
     }
     let logical_output = match output {
         Some(OutputMode::Logical(kind, _)) => Some(kind.flag()),
@@ -856,6 +871,9 @@ fn run(options: Options) -> Result<(), String> {
             }
             OutputMode::Ranges => {
                 structure_output::write_ranges(&mut editor, options.range_page, &mut output)
+            }
+            OutputMode::RangeBytes(index) => {
+                structure_output::write_range_bytes(&mut editor, index, &mut output)
             }
             OutputMode::Logical(kind, index) => {
                 logical_output::write(&mut editor, index, options.section_page, kind, &mut output)

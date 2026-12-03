@@ -49,6 +49,29 @@ fn text(output: Output) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+fn range_row<'a>(ranges: &'a str, label: &str) -> &'a str {
+    let line = ranges.lines().find(|line| line.contains(label)).unwrap();
+    let (index, _) = line
+        .trim_start()
+        .strip_prefix('[')
+        .unwrap()
+        .split_once(']')
+        .unwrap();
+    index
+}
+
+fn range_bytes(path: &Path, index: &str, interpretation: &[&str]) -> Vec<u8> {
+    let mut args = vec!["--range-bytes", index];
+    args.extend_from_slice(interpretation);
+    let output = invoke(path, &args);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
+
 fn assert_stale_structure(editor: &mut Editor<FileSource>, reference: formats::StructureRef) {
     editor.refresh_analysis();
     let cursor = editor.cursor();
@@ -374,13 +397,26 @@ fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
     for (slice, member_start) in [("--slice=0", "0100"), ("--slice=1", "0300")] {
         let ranges = text(invoke(&path, &["--ranges", slice]));
         assert!(ranges.contains(&format!("image FO 000000000000{member_start}+100")));
-        for row in [
-            "FO 0000000000000000+30  Universal Mach-O directory",
-            "FO 0000000000000030+D0  Universal Mach-O member gap",
-            "FO 0000000000000200+100  Universal Mach-O member gap",
-            "FO 0000000000000400+B  Unclaimed universal Mach-O tail",
+        for (row, span) in [
+            (
+                "FO 0000000000000000+30  Universal Mach-O directory",
+                0..0x30,
+            ),
+            (
+                "FO 0000000000000030+D0  Universal Mach-O member gap",
+                0x30..0x100,
+            ),
+            (
+                "FO 0000000000000200+100  Universal Mach-O member gap",
+                0x200..0x300,
+            ),
+            (
+                "FO 0000000000000400+B  Unclaimed universal Mach-O tail",
+                0x400..0x40b,
+            ),
         ] {
-            assert!(ranges.contains(row), "{ranges}");
+            let index = range_row(&ranges, row);
+            assert_eq!(range_bytes(&path, index, &[slice]), data[span]);
         }
         let headers = text(invoke(&path, &["--headers", slice]));
         assert!(headers.contains("Fat[1].Alignment"));
@@ -1306,15 +1342,22 @@ fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     let original = pe_directories::file_tail_sample(0x8664);
     fs::write(&path, &original).unwrap();
     let ranges = text(invoke(&path, &["--ranges"]));
-    for expected in [
-        "FO 0000000000000680+80  Stored padding",
-        "FO 0000000000000760+4  PE file metadata",
-        "FO 0000000000000764+1C  PE overlay (unclaimed)",
-        "FO 0000000000000780+20  PE file metadata",
-        "FO 00000000000007C2+C  PE file metadata",
-        "FO 00000000000007CE+32  PE overlay (unclaimed)",
+    for (expected, span) in [
+        ("FO 0000000000000680+80  Stored padding", 0x680..0x700),
+        ("FO 0000000000000760+4  PE file metadata", 0x760..0x764),
+        (
+            "FO 0000000000000764+1C  PE overlay (unclaimed)",
+            0x764..0x780,
+        ),
+        ("FO 0000000000000780+20  PE file metadata", 0x780..0x7a0),
+        ("FO 00000000000007C2+C  PE file metadata", 0x7c2..0x7ce),
+        (
+            "FO 00000000000007CE+32  PE overlay (unclaimed)",
+            0x7ce..0x800,
+        ),
     ] {
-        assert!(ranges.contains(expected), "{ranges}");
+        let index = range_row(&ranges, expected);
+        assert_eq!(range_bytes(&path, index, &[]), original[span]);
     }
     let structures = text(invoke(&path, &["--structures"]));
     assert!(structures.contains("PE.COFF.StringTable"));
@@ -1331,8 +1374,37 @@ fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     assert!(ranges.contains("FO 0000000000000780+20  PE file metadata"));
     assert!(ranges.contains("FO 00000000000007C6+3A  Outside load map"));
     assert!(!ranges.contains("PE overlay (unclaimed)"));
+    let index = range_row(&ranges, "FO 00000000000007C6+3A  Outside load map");
+    assert_eq!(range_bytes(&path, index, &[]), damaged[0x7c6..]);
     assert_eq!(raw, text(invoke(&path, &["--dump", "--offset=0x7f0"])));
     assert_eq!(fs::read(path).unwrap(), damaged);
+}
+
+#[test]
+fn headless_range_export_streams_multiple_chunks_and_rejects_virtual_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("range-bytes.bin");
+    let mut pe = pe_directories::file_tail_sample(0x14c);
+    pe.extend((0..=u16::MAX).map(|value| value.to_le_bytes()[0]));
+    fs::write(&path, &pe).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    let overlay = range_row(&ranges, "FO 00000000000007CE+10032  PE overlay (unclaimed)");
+    assert_eq!(range_bytes(&path, overlay, &[]), pe[0x7ce..]);
+    assert_eq!(fs::read(&path).unwrap(), pe);
+
+    let te = te::te64();
+    fs::write(&path, &te).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    let virtual_row = range_row(&ranges, "Zero-fill in region");
+    for (index, reason) in [(virtual_row, "zero-fill memory"), ("999", "no such row")] {
+        let output = invoke(&path, &["--range-bytes", index]);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(&format!("image range {index}")), "{error}");
+        assert!(error.contains(reason), "{error}");
+    }
+    assert_eq!(fs::read(&path).unwrap(), te);
 }
 
 #[test]

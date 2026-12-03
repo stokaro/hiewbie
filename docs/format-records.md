@@ -126,9 +126,17 @@ index. Range pages follow the terminal row order. The next-page arguments
 retain the selected Mach-O member. The structure dialog's command hint uses
 the same member and record page.
 
+Use the printed row index with `--range-bytes N` to stream that physical span
+to standard output. Keep the same `--slice` or `--dos-com` selection used to
+list the ranges. An index on any page works directly. Zero-fill and missing
+rows produce a diagnostic and no output bytes. The native range dialog and
+the CLI resolve the row against the current document revision and image
+selection before using its file offset.
+
 ```sh
 hiewbie --headers --header-page 1 image.bin
 hiewbie --ranges --range-page 0 --slice 1 universal.bin
+hiewbie --range-bytes 3 --slice 1 universal.bin > range.bin
 ```
 
 ## Shared record and navigation contract
@@ -1032,6 +1040,11 @@ Regression sources are:
   save/reopen bytes, all baseline Mach-O thread modes in both byte orders,
   relocation-record save/reopen, malformed thread records alongside a checked
   entry, malformed fallback, and unknown-machine overrides.
+  Raw range output covers section padding, PE metadata and overlays, and Mach-O
+  container gaps and tails in either selected member. It checks multi-chunk
+  output and empty stdout for rejected virtual and missing rows. The
+  [analysis CLI tests](../crates/hiewbie/tests/analysis_cli.rs) export row 64
+  directly from the second page and verify its bytes.
   ELF32 and ELF64 tests in both byte orders insert and delete before the symbol
   table, verify section and referenced symbol offsets after undo and discard,
   and reopen the saved file to verify the exact bytes and tail range.

@@ -3,7 +3,7 @@
 use std::io::{self, Write};
 
 use hiewbie_core::formats::{BinaryFormat, Executable};
-use hiewbie_core::{ByteSource, Editor};
+use hiewbie_core::{ByteSource, Editor, FileOffset};
 
 use crate::terminal::escaped_text;
 
@@ -194,4 +194,34 @@ pub(crate) fn write_ranges<S: ByteSource>(
         )?;
     }
     Ok(())
+}
+
+pub(crate) fn write_range_bytes<S: ByteSource>(
+    editor: &mut Editor<S>,
+    index: usize,
+    output: &mut impl Write,
+) -> io::Result<()> {
+    let snapshot = editor.file_layout_snapshot().map_err(io::Error::other)?;
+    let range = snapshot
+        .checked_file_range(editor, index)
+        .map_err(|error| io::Error::other(format!("image range {index}: {error}")))?;
+    let end = range.end().map_err(io::Error::other)?.get();
+    const CHUNK_SIZE: usize = 64 * 1024;
+    let mut buffer = [0; CHUNK_SIZE];
+    for offset in (range.offset.get()..end).step_by(CHUNK_SIZE) {
+        let length = (end - offset).min(CHUNK_SIZE as u64) as usize;
+        let bytes = &mut buffer[..length];
+        let read = editor
+            .document_mut()
+            .read_at(FileOffset::new(offset), bytes)
+            .map_err(io::Error::other)?;
+        if read != length {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "the image range ended while reading its bytes",
+            ));
+        }
+        output.write_all(bytes)?;
+    }
+    output.flush()
 }

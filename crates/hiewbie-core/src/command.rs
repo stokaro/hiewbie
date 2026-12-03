@@ -11,8 +11,8 @@ use crate::bookmark::{
 use crate::calculator::{self, CalculationError};
 use crate::extensions::{MAX_EXTENSION_BYTES, Operation};
 use crate::formats::{
-    BinaryFormat, DosAddress, Endian, Executable, FileRange, NeAddress, StructureRef,
-    VirtualAddress,
+    AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
+    StructureRef, VirtualAddress,
 };
 use crate::instructions::{AddressOperand, ArmRevision, DecodeMode};
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
@@ -25,12 +25,49 @@ use crate::search::SearchSession;
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{
-    ByteSource, DisplayBase, DisplayBaseRequest, Document, Error, FileOffset, JumpTable,
-    SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
+    ByteSource, DisplayBase, DisplayBaseRequest, Document, DocumentRevision, Error, FileOffset,
+    JumpTable, SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
 };
+
+/// A range map captured for one open document revision and image selection.
+#[derive(Debug)]
+pub struct FileLayoutSnapshot {
+    revision: DocumentRevision,
+    layout: FileLayout,
+}
+
+impl FileLayoutSnapshot {
+    pub fn layout(&self) -> &FileLayout {
+        &self.layout
+    }
+
+    pub fn is_current<S: ByteSource>(&self, editor: &Editor<S>) -> bool {
+        self.revision.matches(editor.document())
+            && editor
+                .executable()
+                .is_some_and(|image| self.layout.is_current(image))
+    }
+
+    /// Resolve a physical row without changing the cursor, block, or history.
+    pub fn checked_file_range<S: ByteSource>(
+        &self,
+        editor: &Editor<S>,
+        index: usize,
+    ) -> Result<FileRange, Error> {
+        if !self.is_current(editor) {
+            return Err(analysis_error(
+                "file ranges are stale; reopen the range map",
+            ));
+        }
+        self.layout.file_range(index).map_err(|error| match error {
+            AddressError::Unmapped => analysis_error("no such row in the image range map"),
+            _ => analysis_error(error),
+        })
+    }
+}
 
 /// Views sharing one logical document and file cursor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -402,6 +439,21 @@ impl<S: ByteSource> Editor<S> {
         } else {
             self.analysis.refresh(&mut self.document);
         }
+    }
+
+    /// Inspect a bounded range map for the current executable interpretation.
+    pub fn file_layout_snapshot(&mut self) -> Result<FileLayoutSnapshot, Error> {
+        self.refresh_analysis();
+        let image = self.executable().ok_or_else(|| {
+            analysis_error(
+                self.analysis_problem()
+                    .unwrap_or("no executable layout is available"),
+            )
+        })?;
+        Ok(FileLayoutSnapshot {
+            revision: self.document.revision()?,
+            layout: image.file_layout().map_err(analysis_error)?,
+        })
     }
 
     pub fn start_compressed_section(

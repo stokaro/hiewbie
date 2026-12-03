@@ -195,22 +195,37 @@ fn macho_inline_structure_navigation_rechecks_paths_after_edit_and_undo() {
 #[test]
 fn universal_physical_gap_follows_raw_bytes_without_changing_member() {
     let source = macho_fixtures::fat_container_ranges_sample();
+    let mut different_document = editor(source.clone());
     let mut editor = editor(source.clone());
     editor.dispatch(Command::SelectSlice(1)).unwrap();
-    let image = editor.executable().unwrap();
-    let layout = image.file_layout().unwrap();
-    let gap = layout
+    let snapshot = editor.file_layout_snapshot().unwrap();
+    let index = snapshot
+        .layout()
         .ranges()
         .iter()
-        .find_map(|row| match row {
-            ImageRange::File {
+        .position(|row| {
+            matches!(row, ImageRange::File {
                 range,
                 kind: FileRangeKind::UniversalGap,
-            } if range.offset == FileOffset::new(0x200) => Some(*range),
-            _ => None,
+            } if range.offset == FileOffset::new(0x200))
         })
         .unwrap();
+    let gap = snapshot.checked_file_range(&editor, index).unwrap();
+    let image = editor.executable().unwrap();
     assert_eq!(image.file_to_va(gap.offset), Err(AddressError::Unmapped));
+    different_document
+        .dispatch(Command::SelectSlice(1))
+        .unwrap();
+    assert!(
+        snapshot
+            .layout()
+            .is_current(different_document.executable().unwrap())
+    );
+    assert!(
+        snapshot
+            .checked_file_range(&different_document, index)
+            .is_err()
+    );
     let before = editor.cursor();
     editor
         .dispatch(Command::GotoFileTarget(gap.offset))
@@ -232,7 +247,7 @@ fn universal_physical_gap_follows_raw_bytes_without_changing_member() {
     );
     assert!(!editor.document().is_dirty());
     editor.dispatch(Command::SelectSlice(0)).unwrap();
-    assert!(!layout.is_current(editor.executable().unwrap()));
+    assert!(snapshot.checked_file_range(&editor, index).is_err());
 }
 
 #[test]
