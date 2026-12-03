@@ -1418,6 +1418,50 @@ try {
     }
     console.log("PASS: Chromium rejected partial 32-bit Thumb targets in branch follow and F6 in both byte orders.");
 
+    for (const [modeName, order, load, crossingSlot, target] of [
+        ["arm", "little", "04009FE5", "06F09FE5", "C"],
+        ["arm", "big", "E59F0004", "E59FF006", "C"],
+        ["thumb", "little", "DFF80430", "DFF80AF0", "8"],
+        ["thumb", "big", "F8DF3004", "F8DFF00A", "8"],
+    ]) {
+        for (const [encoded, crosses] of [[load, false], [crossingSlot, true]]) {
+            const name = `raw-${modeName}-${order}-${crosses ? "slot" : "data"}.bin`;
+            const fixture = join(directory, name);
+            const bytes = Buffer.alloc(24);
+            Buffer.from(encoded, "hex").copy(bytes);
+            await writeFile(fixture, bytes);
+            await selectFile("#file", fixture);
+            await poll(name, async () => (await text("#filename")) === name);
+            await runNamed("analysis.set-architecture", JSON.stringify({ mode: modeName }));
+            await runNamed("analysis.set-endian", JSON.stringify({ order }));
+            await runNamed("analysis.set-raw-base", JSON.stringify({
+                address: crosses ? "0xfffffff0" : "0x1000",
+            }));
+            await mode("Decode");
+            if (crosses) {
+                await runNamed("navigate.open-branch-slot", '{"index":1}');
+                await waitStatus("32-bit address space");
+                await waitPosition("0000000000000000");
+                await mode("Hex");
+                await goto("E");
+                await key("F6");
+                await waitStatus("Target not found");
+                await waitPosition("000000000000000E");
+            } else {
+                await key("1");
+                await waitPosition(target.padStart(16, "0"));
+                await poll("the raw data target in Hex", async () =>
+                    (await text("#position")).includes(" Hex "));
+                await key("Backspace");
+                await waitPosition("0000000000000000");
+                await poll("the restored Decode source", async () =>
+                    (await text("#viewport")).includes("ldr"));
+            }
+            assert.deepEqual(await readFile(fixture), bytes);
+        }
+    }
+    console.log("PASS: Chromium followed raw ARM and Thumb data and refused slots crossing the 32-bit limit in both byte orders.");
+
     const thumbPcFixture = join(directory, "thumb-pc-writes.bin");
     // ITT EQ with POP {pc} in its first slot, then IT EQ with a final TBB.
     const thumbPcBytes = Buffer.from("04BF00BD013708BFDFE802F008BF62B60137", "hex");

@@ -1655,8 +1655,10 @@ complete file-backed pointer and opens Code at its checked destination. The
 operand still displays the slot address. Decode checks the source bytes and
 destination in both mapping directions. Overlapping source mappings retain
 raw inspection without assigning a destination label. A failed mapping leaves
-the selected byte and return history intact. AArch64 ADR, ADRP and literal memory operands
-also open Hex when the checked target has file backing.
+the selected byte and return history intact. In raw and mapped ARM and Thumb
+files, numbered ADR, literal loads into general-purpose registers, and supported
+PC-relative stores open the backed target byte in Hex. AArch64 ADR, ADRP, and
+literal memory operands also open Hex when the checked target has file backing.
 
 The configured return key (0 by default) returns from a branch or the Hex
 view opened by a data operand and cycles through reference hits. Returning
@@ -1791,9 +1793,13 @@ memory operands and full-width address-like immediates. A near indirect x86
 call or jump must have a complete, unambiguously mapped slot to appear as a
 slot reference. For A32, Thumb, and AArch64, direct branch references require
 a complete backed destination instruction in the branch's destination mode.
-A32 and Thumb literal loads into PC require a complete backed word to appear
-as slot references. Other PC-relative data hits include A32 and Thumb ADR
-and LDR literals and AArch64 ADR, ADRP, LDR, LDRSW, and PRFM literals.
+A32 and Thumb literal loads into PC require a complete backed word within the
+32-bit address space to appear as slot references or open the slot in Hex.
+[Arm address space limits](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=104)
+
+Other PC-relative data hits include A32 and Thumb ADR and literal loads,
+supported A32 PC-relative stores, and AArch64 ADR, ADRP, LDR, LDRSW, and PRFM
+literals.
 ADRP matches the page address it encodes. The instruction-aligned Thumb scan
 carries known IT state between chunks and into Decode when opening a hit.
 Byte-by-byte scanning does not establish IT state. Automatic ARM ELF interpretation uses

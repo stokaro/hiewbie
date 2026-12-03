@@ -251,6 +251,7 @@ table does not imply that a selected backend implements every extension.
   For A32, Thumb, and AArch64 direct branches, apply the same destination
   span checks as branch navigation. Literal loads into PC and statically
   addressed x86 near call/jump slots require the whole stored pointer.
+  An A32 or Thumb pointer slot must also fit within the 32-bit address space.
   Keep instruction and relocation hits with distinct source offsets even when
   their byte ranges overlap.
 - **ISA-014**: Re-decode edited spans and invalidate dependent branch/reference information.

@@ -1209,7 +1209,7 @@ impl Analysis {
                 "{label} code destination is misaligned"
             )));
         }
-        if address.get() > u64::from(u32::MAX) - (width as u64 - 1) {
+        if !arm32_span_fits(address, width) {
             return Err(analysis_error(format!(
                 "{label} code destination exceeds the 32-bit address space"
             )));
@@ -1240,6 +1240,11 @@ impl Analysis {
         if mode == DecodeMode::X86_32 && !x86_flat_span_fits(mode, slot, width) {
             return Err(analysis_error(
                 "indirect pointer exceeds the 32-bit address space",
+            ));
+        }
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) && !arm32_span_fits(slot, width) {
+            return Err(analysis_error(
+                "ARM literal pointer exceeds the 32-bit address space",
             ));
         }
         self.contiguous_virtual_span(slot, width, len)
@@ -1539,9 +1544,8 @@ impl Analysis {
             let mut operand = instruction.address_operand.filter(|operand| {
                 mapped
                     && (self.executable.is_some()
-                        || mode == DecodeMode::Aarch64
-                        || ((!mode.is_x86() || raw_x86_slot)
-                            && matches!(operand, AddressOperand::Indirect { .. })))
+                        || !mode.is_x86()
+                        || (raw_x86_slot && matches!(operand, AddressOperand::Indirect { .. })))
                     && self
                         .operand_offset(operand.address(), document.len())
                         .is_ok()
@@ -1834,6 +1838,13 @@ fn coff_branch_pointer(
         ));
     }
     Ok(RelocatedValue::Stored)
+}
+
+fn arm32_span_fits(start: VirtualAddress, width: usize) -> bool {
+    width
+        .checked_sub(1)
+        .and_then(|last_byte| start.get().checked_add(last_byte as u64))
+        .is_some_and(|last| u32::try_from(last).is_ok())
 }
 
 pub(crate) fn analysis_error(error: impl std::fmt::Display) -> Error {

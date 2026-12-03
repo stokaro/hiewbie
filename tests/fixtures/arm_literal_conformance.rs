@@ -5,8 +5,8 @@ use hiewbie_core::instructions::{
     AddressOperand, ArmRevision, DecodeMode, DecodeStatus, decode_one,
 };
 use hiewbie_core::{
-    Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
-    ViewMode,
+    Command, Document, Editor, Effect, FileOffset, MemorySource, ReferenceKind,
+    ReferenceListProgress, ViewMode,
 };
 
 pub fn check() -> usize {
@@ -546,6 +546,156 @@ fn check_a32_extra_transfer_references(endian: Endian) {
     assert_eq!(editor.cursor(), FileOffset::new(20));
     editor.dispatch(Command::ReturnNavigation).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(0x18));
+}
+
+pub fn check_raw_arm_data_navigation() -> usize {
+    let arm = DecodeMode::Arm;
+    let thumb = DecodeMode::Thumb;
+    let source = FileOffset::new(0);
+    let mut cases = 0;
+    // LLVM MC 23.1.6, armv6-none-eabi and thumbv6t2-none-eabi.
+    for (mode, little, width, offset, literal) in [
+        (arm, [4, 0, 0x8f, 0xe2], 4, 12, true),      // ADR r0, #4
+        (arm, [0xb4, 0, 0xcf, 0xe1], 4, 12, false),  // STRH r0, [pc, #4]
+        (thumb, [3, 0xa0, 0, 0], 2, 16, true),       // ADR r0, #12
+        (thumb, [0xdf, 0xf8, 4, 0x30], 4, 8, false), // LDR.W r3, [pc, #4]
+    ] {
+        let target = FileOffset::new(offset);
+        for endian in [Endian::Little, Endian::Big] {
+            let instruction = storage(little, mode, endian);
+            let instruction = &instruction[..width];
+            for base in [0, 0x1000] {
+                for backed in [true, false] {
+                    let mut bytes = vec![0; offset as usize + usize::from(backed)];
+                    bytes[..width].copy_from_slice(instruction);
+                    let mut editor = code_editor(bytes, mode, endian, ArmRevision::V6T2);
+                    if base != 0 {
+                        editor
+                            .dispatch(Command::SetRawBase(VirtualAddress::new(base)))
+                            .unwrap();
+                    }
+                    let row = &editor.code_viewport(source, 1).unwrap()[0];
+                    let address = VirtualAddress::new(base + offset);
+                    let operand = if literal {
+                        AddressOperand::Literal(address)
+                    } else {
+                        AddressOperand::Memory(address)
+                    };
+                    assert_eq!(row.instruction.bytes(), instruction);
+                    assert_eq!(row.instruction.address_operand, Some(operand));
+                    assert_eq!(row.operand, backed.then_some(operand));
+                    assert_eq!(row.branch_number, backed.then_some(1));
+                    let history = editor.navigation_order();
+                    let follow = editor.dispatch(Command::FollowBranch(1));
+                    if backed {
+                        assert_eq!(follow.unwrap(), Effect::PositionViewport(target));
+                        assert_eq!((editor.cursor(), editor.mode()), (target, ViewMode::Hex));
+                        assert_eq!(
+                            editor.dispatch(Command::ReturnBranch).unwrap(),
+                            Effect::PositionViewport(source)
+                        );
+                        assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+                        assert_eq!(editor.decode_context().mode, Some(mode));
+                        assert_raw_arm_reference(&mut editor, target, instruction, true);
+                    } else {
+                        assert!(follow.is_err());
+                        assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+                        assert_eq!(editor.navigation_order(), history);
+                    }
+                    cases += 1;
+                }
+            }
+        }
+    }
+    cases
+}
+
+pub fn check_arm_branch_slot_address_limit() -> usize {
+    let source = FileOffset::new(0);
+    let destination = FileOffset::new(8);
+    let mut cases = 0;
+    // LLVM MC 23.1.6. Both instructions read a word from the given PC offset.
+    for (mode, little, offset, valid) in [
+        (DecodeMode::Arm, [4, 0xf0, 0x9f, 0xe5], 12, true),
+        (DecodeMode::Arm, [6, 0xf0, 0x9f, 0xe5], 14, false),
+        (DecodeMode::Thumb, [0xdf, 0xf8, 8, 0xf0], 12, true),
+        (DecodeMode::Thumb, [0xdf, 0xf8, 10, 0xf0], 14, false),
+    ] {
+        let slot = FileOffset::new(offset);
+        let base = VirtualAddress::new(0xffff_fff0);
+        let pointer = 0xffff_fff8_u32 + u32::from(mode == DecodeMode::Thumb);
+        for endian in [Endian::Little, Endian::Big] {
+            let instruction = storage(little, mode, endian);
+            let mut bytes = vec![0; 24];
+            bytes[..4].copy_from_slice(&instruction);
+            let word = match endian {
+                Endian::Little => pointer.to_le_bytes(),
+                Endian::Big => pointer.to_be_bytes(),
+            };
+            bytes[offset as usize..offset as usize + 4].copy_from_slice(&word);
+            let mut editor = code_editor(bytes, mode, endian, ArmRevision::V6T2);
+            editor.dispatch(Command::SetRawBase(base)).unwrap();
+            let row = &editor.code_viewport(source, 1).unwrap()[0];
+            assert_eq!(row.instruction.bytes(), instruction);
+            assert_eq!(row.branch_number, Some(1));
+            let history = editor.navigation_order();
+            let open = editor.dispatch(Command::OpenBranchSlot(1));
+            if valid {
+                assert_eq!(open.unwrap(), Effect::PositionViewport(slot));
+                assert_eq!((editor.cursor(), editor.mode()), (slot, ViewMode::Hex));
+                editor.dispatch(Command::ReturnBranch).unwrap();
+                editor.code_viewport(source, 1).unwrap();
+                assert_eq!(
+                    editor.dispatch(Command::FollowBranch(1)).unwrap(),
+                    Effect::PositionViewport(destination)
+                );
+                assert_eq!(
+                    (editor.cursor(), editor.mode()),
+                    (destination, ViewMode::Code)
+                );
+                editor.dispatch(Command::ReturnBranch).unwrap();
+            } else {
+                let follow = editor.dispatch(Command::FollowBranch(1));
+                for result in [open, follow] {
+                    let error = result.unwrap_err().to_string();
+                    assert!(error.contains("32-bit address space"), "{error}");
+                }
+                assert_eq!(editor.navigation_order(), history);
+                assert!(editor.dispatch(Command::ReturnBranch).is_err());
+            }
+            assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+            editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            assert_raw_arm_reference(&mut editor, slot, &instruction, valid);
+            cases += 1;
+        }
+    }
+    cases
+}
+
+fn assert_raw_arm_reference(
+    editor: &mut Editor<MemorySource>,
+    target: FileOffset,
+    instruction: &[u8],
+    present: bool,
+) {
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: Some(false),
+        })
+        .unwrap();
+    let progress = (0..32)
+        .map(|_| editor.step_reference_list(64).unwrap())
+        .find(|progress| *progress != ReferenceListProgress::Scanning);
+    assert_eq!(progress, Some(ReferenceListProgress::Complete));
+    let hits = editor.reference_list().unwrap().hits();
+    assert_eq!(hits.len(), usize::from(present), "target {target:?}");
+    if let Some(hit) = hits.first() {
+        assert_eq!(hit.source.offset, FileOffset::new(0));
+        assert_eq!(hit.kind, ReferenceKind::PcRelative);
+        assert_eq!(hit.bytes(), instruction);
+    }
 }
 
 fn memory(address: u64) -> Option<AddressOperand> {
