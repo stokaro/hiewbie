@@ -1,0 +1,122 @@
+# LLVM MC and objdump 23.1.6, aarch64 with +cmpbr. Starting PC 0x1000.
+# Little-endian bytes, target, LLVM source, expected hiewbie text or status.
+1F200075	C00	cbgt wzr, #0, #-1024	cbgt wzr, #0x0, 0xc00
+03001075	1000	cbgt w3, #32, #0	cbgt w3, #0x20, 0x1000
+FE9F1F75	13FC	cbgt w30, #63, #1020	cbgt w30, #0x3f, 0x13fc
+1F202075	C00	cblt wzr, #0, #-1024	cblt wzr, #0x0, 0xc00
+03003075	1000	cblt w3, #32, #0	cblt w3, #0x20, 0x1000
+FE9F3F75	13FC	cblt w30, #63, #1020	cblt w30, #0x3f, 0x13fc
+1F204075	C00	cbhi wzr, #0, #-1024	cbhi wzr, #0x0, 0xc00
+03005075	1000	cbhi w3, #32, #0	cbhi w3, #0x20, 0x1000
+FE9F5F75	13FC	cbhi w30, #63, #1020	cbhi w30, #0x3f, 0x13fc
+1F206075	C00	cblo wzr, #0, #-1024	cblo wzr, #0x0, 0xc00
+03007075	1000	cblo w3, #32, #0	cblo w3, #0x20, 0x1000
+FE9F7F75	13FC	cblo w30, #63, #1020	cblo w30, #0x3f, 0x13fc
+1F20C075	C00	cbeq wzr, #0, #-1024	cbeq wzr, #0x0, 0xc00
+0300D075	1000	cbeq w3, #32, #0	cbeq w3, #0x20, 0x1000
+FE9FDF75	13FC	cbeq w30, #63, #1020	cbeq w30, #0x3f, 0x13fc
+1F20E075	C00	cbne wzr, #0, #-1024	cbne wzr, #0x0, 0xc00
+0300F075	1000	cbne w3, #32, #0	cbne w3, #0x20, 0x1000
+FE9FFF75	13FC	cbne w30, #63, #1020	cbne w30, #0x3f, 0x13fc
+1F2000F5	C00	cbgt xzr, #0, #-1024	cbgt xzr, #0x0, 0xc00
+030010F5	1000	cbgt x3, #32, #0	cbgt x3, #0x20, 0x1000
+FE9F1FF5	13FC	cbgt x30, #63, #1020	cbgt x30, #0x3f, 0x13fc
+1F2020F5	C00	cblt xzr, #0, #-1024	cblt xzr, #0x0, 0xc00
+030030F5	1000	cblt x3, #32, #0	cblt x3, #0x20, 0x1000
+FE9F3FF5	13FC	cblt x30, #63, #1020	cblt x30, #0x3f, 0x13fc
+1F2040F5	C00	cbhi xzr, #0, #-1024	cbhi xzr, #0x0, 0xc00
+030050F5	1000	cbhi x3, #32, #0	cbhi x3, #0x20, 0x1000
+FE9F5FF5	13FC	cbhi x30, #63, #1020	cbhi x30, #0x3f, 0x13fc
+1F2060F5	C00	cblo xzr, #0, #-1024	cblo xzr, #0x0, 0xc00
+030070F5	1000	cblo x3, #32, #0	cblo x3, #0x20, 0x1000
+FE9F7FF5	13FC	cblo x30, #63, #1020	cblo x30, #0x3f, 0x13fc
+1F20C0F5	C00	cbeq xzr, #0, #-1024	cbeq xzr, #0x0, 0xc00
+0300D0F5	1000	cbeq x3, #32, #0	cbeq x3, #0x20, 0x1000
+FE9FDFF5	13FC	cbeq x30, #63, #1020	cbeq x30, #0x3f, 0x13fc
+1F20E0F5	C00	cbne xzr, #0, #-1024	cbne xzr, #0x0, 0xc00
+0300F0F5	1000	cbne x3, #32, #0	cbne x3, #0x20, 0x1000
+FE9FFFF5	13FC	cbne x30, #63, #1020	cbne x30, #0x3f, 0x13fc
+1F201E74	C00	cbgt wzr, w30, #-1024	cbgt wzr, w30, 0xc00
+03001F74	1000	cbgt w3, wzr, #0	cbgt w3, wzr, 0x1000
+FE1F0374	13FC	cbgt w30, w3, #1020	cbgt w30, w3, 0x13fc
+1F203E74	C00	cbge wzr, w30, #-1024	cbge wzr, w30, 0xc00
+03003F74	1000	cbge w3, wzr, #0	cbge w3, wzr, 0x1000
+FE1F2374	13FC	cbge w30, w3, #1020	cbge w30, w3, 0x13fc
+1F205E74	C00	cbhi wzr, w30, #-1024	cbhi wzr, w30, 0xc00
+03005F74	1000	cbhi w3, wzr, #0	cbhi w3, wzr, 0x1000
+FE1F4374	13FC	cbhi w30, w3, #1020	cbhi w30, w3, 0x13fc
+1F207E74	C00	cbhs wzr, w30, #-1024	cbhs wzr, w30, 0xc00
+03007F74	1000	cbhs w3, wzr, #0	cbhs w3, wzr, 0x1000
+FE1F6374	13FC	cbhs w30, w3, #1020	cbhs w30, w3, 0x13fc
+1F20DE74	C00	cbeq wzr, w30, #-1024	cbeq wzr, w30, 0xc00
+0300DF74	1000	cbeq w3, wzr, #0	cbeq w3, wzr, 0x1000
+FE1FC374	13FC	cbeq w30, w3, #1020	cbeq w30, w3, 0x13fc
+1F20FE74	C00	cbne wzr, w30, #-1024	cbne wzr, w30, 0xc00
+0300FF74	1000	cbne w3, wzr, #0	cbne w3, wzr, 0x1000
+FE1FE374	13FC	cbne w30, w3, #1020	cbne w30, w3, 0x13fc
+1F201EF4	C00	cbgt xzr, x30, #-1024	cbgt xzr, x30, 0xc00
+03001FF4	1000	cbgt x3, xzr, #0	cbgt x3, xzr, 0x1000
+FE1F03F4	13FC	cbgt x30, x3, #1020	cbgt x30, x3, 0x13fc
+1F203EF4	C00	cbge xzr, x30, #-1024	cbge xzr, x30, 0xc00
+03003FF4	1000	cbge x3, xzr, #0	cbge x3, xzr, 0x1000
+FE1F23F4	13FC	cbge x30, x3, #1020	cbge x30, x3, 0x13fc
+1F205EF4	C00	cbhi xzr, x30, #-1024	cbhi xzr, x30, 0xc00
+03005FF4	1000	cbhi x3, xzr, #0	cbhi x3, xzr, 0x1000
+FE1F43F4	13FC	cbhi x30, x3, #1020	cbhi x30, x3, 0x13fc
+1F207EF4	C00	cbhs xzr, x30, #-1024	cbhs xzr, x30, 0xc00
+03007FF4	1000	cbhs x3, xzr, #0	cbhs x3, xzr, 0x1000
+FE1F63F4	13FC	cbhs x30, x3, #1020	cbhs x30, x3, 0x13fc
+1F20DEF4	C00	cbeq xzr, x30, #-1024	cbeq xzr, x30, 0xc00
+0300DFF4	1000	cbeq x3, xzr, #0	cbeq x3, xzr, 0x1000
+FE1FC3F4	13FC	cbeq x30, x3, #1020	cbeq x30, x3, 0x13fc
+1F20FEF4	C00	cbne xzr, x30, #-1024	cbne xzr, x30, 0xc00
+0300FFF4	1000	cbne x3, xzr, #0	cbne x3, xzr, 0x1000
+FE1FE3F4	13FC	cbne x30, x3, #1020	cbne x30, x3, 0x13fc
+1FA01E74	C00	cbbgt wzr, w30, #-1024	cbbgt wzr, w30, 0xc00
+03801F74	1000	cbbgt w3, wzr, #0	cbbgt w3, wzr, 0x1000
+FE9F0374	13FC	cbbgt w30, w3, #1020	cbbgt w30, w3, 0x13fc
+1FA03E74	C00	cbbge wzr, w30, #-1024	cbbge wzr, w30, 0xc00
+03803F74	1000	cbbge w3, wzr, #0	cbbge w3, wzr, 0x1000
+FE9F2374	13FC	cbbge w30, w3, #1020	cbbge w30, w3, 0x13fc
+1FA05E74	C00	cbbhi wzr, w30, #-1024	cbbhi wzr, w30, 0xc00
+03805F74	1000	cbbhi w3, wzr, #0	cbbhi w3, wzr, 0x1000
+FE9F4374	13FC	cbbhi w30, w3, #1020	cbbhi w30, w3, 0x13fc
+1FA07E74	C00	cbbhs wzr, w30, #-1024	cbbhs wzr, w30, 0xc00
+03807F74	1000	cbbhs w3, wzr, #0	cbbhs w3, wzr, 0x1000
+FE9F6374	13FC	cbbhs w30, w3, #1020	cbbhs w30, w3, 0x13fc
+1FA0DE74	C00	cbbeq wzr, w30, #-1024	cbbeq wzr, w30, 0xc00
+0380DF74	1000	cbbeq w3, wzr, #0	cbbeq w3, wzr, 0x1000
+FE9FC374	13FC	cbbeq w30, w3, #1020	cbbeq w30, w3, 0x13fc
+1FA0FE74	C00	cbbne wzr, w30, #-1024	cbbne wzr, w30, 0xc00
+0380FF74	1000	cbbne w3, wzr, #0	cbbne w3, wzr, 0x1000
+FE9FE374	13FC	cbbne w30, w3, #1020	cbbne w30, w3, 0x13fc
+1FE01E74	C00	cbhgt wzr, w30, #-1024	cbhgt wzr, w30, 0xc00
+03C01F74	1000	cbhgt w3, wzr, #0	cbhgt w3, wzr, 0x1000
+FEDF0374	13FC	cbhgt w30, w3, #1020	cbhgt w30, w3, 0x13fc
+1FE03E74	C00	cbhge wzr, w30, #-1024	cbhge wzr, w30, 0xc00
+03C03F74	1000	cbhge w3, wzr, #0	cbhge w3, wzr, 0x1000
+FEDF2374	13FC	cbhge w30, w3, #1020	cbhge w30, w3, 0x13fc
+1FE05E74	C00	cbhhi wzr, w30, #-1024	cbhhi wzr, w30, 0xc00
+03C05F74	1000	cbhhi w3, wzr, #0	cbhhi w3, wzr, 0x1000
+FEDF4374	13FC	cbhhi w30, w3, #1020	cbhhi w30, w3, 0x13fc
+1FE07E74	C00	cbhhs wzr, w30, #-1024	cbhhs wzr, w30, 0xc00
+03C07F74	1000	cbhhs w3, wzr, #0	cbhhs w3, wzr, 0x1000
+FEDF6374	13FC	cbhhs w30, w3, #1020	cbhhs w30, w3, 0x13fc
+1FE0DE74	C00	cbheq wzr, w30, #-1024	cbheq wzr, w30, 0xc00
+03C0DF74	1000	cbheq w3, wzr, #0	cbheq w3, wzr, 0x1000
+FEDFC374	13FC	cbheq w30, w3, #1020	cbheq w30, w3, 0x13fc
+1FE0FE74	C00	cbhne wzr, w30, #-1024	cbhne wzr, w30, 0xc00
+03C0FF74	1000	cbhne w3, wzr, #0	cbhne w3, wzr, 0x1000
+FEDFE374	13FC	cbhne w30, w3, #1020	cbhne w30, w3, 0x13fc
+20008374	-	.inst 0x74830020	invalid
+2000A374	-	.inst 0x74a30020	invalid
+200083F4	-	.inst 0xf4830020	invalid
+2000A3F4	-	.inst 0xf4a30020	invalid
+20808374	-	.inst 0x74838020	invalid
+2080A374	-	.inst 0x74a38020	invalid
+20C08374	-	.inst 0x7483c020	invalid
+20C0A374	-	.inst 0x74a3c020	invalid
+20008375	-	.inst 0x75830020	invalid
+2000A375	-	.inst 0x75a30020	invalid
+200083F5	-	.inst 0xf5830020	invalid
+2000A3F5	-	.inst 0xf5a30020	invalid

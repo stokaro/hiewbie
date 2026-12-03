@@ -113,6 +113,7 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_branch_widths()
             + aarch64_decode_conformance::check_versioned_corpus()
             + aarch64_decode_conformance::check_pc_relative_corpus()
+            + aarch64_decode_conformance::check_compare_branch_corpus()
             + aarch64_decode_conformance::check_branch_destination_spans()
             + arm_neon_conformance::check()
             + arm_neon_conformance::check_structure_transfers()

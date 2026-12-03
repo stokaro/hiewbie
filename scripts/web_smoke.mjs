@@ -1087,6 +1087,30 @@ try {
     assert.deepEqual(await readFile(shortBranchFixture), shortBranchBytes);
     console.log("PASS: Chromium refused an incomplete AArch64 branch target and allowed Goto to its raw bytes.");
 
+    const compareBranchFixture = join(directory, "aarch64-compare-branch.bin");
+    // CBGT W3, #63, #12; reserved condition; CBHNE W3, WZR, #4; RET.
+    const compareBranchBytes = Buffer.from("63801F754000807423C0FF74C0035FD6", "hex");
+    await writeFile(compareBranchFixture, compareBranchBytes);
+    await selectFile("#file", compareBranchFixture);
+    await poll("the AArch64 compare-and-branch fixture", async () =>
+        (await text("#filename")) === "aarch64-compare-branch.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 compare-and-branch operands", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("cbgt w3, #0x3f, 0xc") &&
+            viewport.includes("cbhne w3, wzr, 0xc") &&
+            viewport.includes("reserved AArch64 compare-and-branch condition");
+    });
+    await key("1");
+    await waitPosition("000000000000000C");
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000000");
+    await key("F6", true);
+    await waitPosition("0000000000000008");
+    assert.deepEqual(await readFile(compareBranchFixture), compareBranchBytes);
+    console.log("PASS: Chromium followed AArch64 compare-and-branch and skipped a reserved F6 candidate.");
+
     const neonArm = join(directory, "arm-neon.bin");
     const neonArmBytes = Buffer.from("020801F2540C12F2440C02F3", "hex");
     await writeFile(neonArm, neonArmBytes);

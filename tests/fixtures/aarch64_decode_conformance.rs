@@ -188,6 +188,53 @@ pub fn check_pc_relative_corpus() -> usize {
     cases
 }
 
+pub fn check_compare_branch_corpus() -> usize {
+    let mode = DecodeMode::Aarch64;
+    let pc = VirtualAddress::new(0x1000);
+    let mut cases = 0;
+    for row in include_str!("aarch64-cmpbr.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let [bytes, target, source, expected]: [&str; 4] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let bytes = word_bytes(bytes);
+        let decoded = decode_one(&bytes, pc, mode, Endian::Little).unwrap();
+        assert_eq!(decoded.bytes(), bytes, "{source}");
+        assert_eq!(decoded.address_operand, None, "{source}");
+        if target == "-" {
+            assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{source}");
+            assert_eq!(decoded.direct_branch, None, "{source}");
+        } else {
+            let address = VirtualAddress::new(u64::from_str_radix(target, 16).unwrap());
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{source}");
+            assert_eq!(decoded.text, expected, "{source}");
+            assert_eq!(decoded.direct_branch, Some(BranchTarget { address, mode }));
+        }
+        for length in 1..4 {
+            let tail = decode_one(&bytes[..length], pc, mode, Endian::Little).unwrap();
+            assert_eq!(tail.bytes(), &bytes[..length], "{source}");
+            assert_eq!(tail.status, DecodeStatus::Truncated, "{source}");
+            assert_eq!(tail.direct_branch, None, "{source}");
+        }
+        cases += 4;
+    }
+
+    // CBGT W3, #63, #1020 and CBLT WZR, #0, #-1024 keep their
+    // decoded operands when the target falls outside the address domain.
+    for (bytes, pc) in [
+        ([0xe3, 0x9f, 0x1f, 0x75], u64::MAX - 3),
+        ([0x1f, 0x20, 0x20, 0x75], 0x3fc),
+    ] {
+        let decoded = decode_one(&bytes, VirtualAddress::new(pc), mode, Endian::Little).unwrap();
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.direct_branch, None);
+        assert!(decoded.text.ends_with("<address out of range>"));
+        cases += 1;
+    }
+    cases
+}
+
 pub fn check_branch_destination_spans() -> usize {
     use aarch64_images::{ARM64_BASE, ARM64_CODE_OFFSET, arm64_elf};
 

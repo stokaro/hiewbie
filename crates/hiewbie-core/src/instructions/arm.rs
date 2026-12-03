@@ -643,6 +643,9 @@ fn decode_aarch64_inner(
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
     let word = u32::from_le_bytes(encoding);
+    if let Some(row) = a64_compare_branch(word, bytes, address, render_text) {
+        return row;
+    }
     if let Some(reason) = a64_encoding::problem(word)
         .or_else(|| a64_advsimd::problem(word))
         .or_else(|| a64_simd_structure_encoding_problem(word))
@@ -810,6 +813,70 @@ fn decode_aarch64_inner(
             | a64::Opcode::DRPS
     );
     row
+}
+
+fn a64_compare_branch(
+    word: u32,
+    bytes: &[u8],
+    pc: VirtualAddress,
+    render_text: bool,
+) -> Option<DecodedInstruction> {
+    // FEAT_CMPBR has register, immediate, and two narrow-register forms.
+    let wide = word >> 31 != 0;
+    let (mnemonic, immediate) = match word & 0x7f00_c000 {
+        0x7400_0000 => ("cb", false),
+        0x7400_8000 if !wide => ("cbb", false),
+        0x7400_c000 if !wide => ("cbh", false),
+        0x7500_0000 | 0x7500_8000 => ("cb", true),
+        _ => return None,
+    };
+    let condition = match ((word >> 21) & 7, immediate) {
+        (0, _) => "gt",
+        (1, true) => "lt",
+        (1, false) => "ge",
+        (2, _) => "hi",
+        (3, true) => "lo",
+        (3, false) => "hs",
+        (6, _) => "eq",
+        (7, _) => "ne",
+        _ => {
+            return Some(fallback_with_reason(
+                bytes,
+                pc,
+                DecodeStatus::InvalidEncoding,
+                "reserved AArch64 compare-and-branch condition",
+            ));
+        }
+    };
+    let displacement = sign_extend((word >> 5) & 0x1ff, 9) * 4;
+    let target = pc
+        .get()
+        .checked_add_signed(displacement)
+        .map(VirtualAddress::new);
+    let text = if render_text {
+        let size = if wide {
+            a64::SizeCode::X
+        } else {
+            a64::SizeCode::W
+        };
+        let first = a64::Operand::Register(size, (word & 31) as u16);
+        let second = if immediate {
+            a64::Operand::Immediate((word >> 15) & 63)
+        } else {
+            a64::Operand::Register(size, ((word >> 16) & 31) as u16)
+        };
+        pc_relative_text(
+            format!("{mnemonic}{condition} {first}, {second}, $"),
+            Some(target),
+        )
+    } else {
+        String::new()
+    };
+    let branch = target.map(|address| BranchTarget {
+        address,
+        mode: DecodeMode::Aarch64,
+    });
+    Some(instruction(bytes, pc, text, DecodeStatus::Decoded, branch))
 }
 
 fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {

@@ -410,6 +410,9 @@ before recording return history.
 An AArch64 branch checks four-byte alignment and a complete, contiguous,
 unambiguous virtual-to-file destination before moving the cursor. Manual
 resynchronization can still inspect an unaligned file position.
+FEAT_CMPBR sign-extends the nine-bit displacement, scales it by four, and
+adds it to the current instruction address using checked arithmetic.
+Decode follow and reference scans share that target calculation.
 ARM and Thumb literal byte, halfword, signed, and dual-register loads emit
 PC-relative data addresses for the reference scan. The decoder uses the aligned
 architectural PC and the encoded displacement, including T32 LDRD's word scale.

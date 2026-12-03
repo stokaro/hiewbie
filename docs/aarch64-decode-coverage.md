@@ -27,6 +27,7 @@ override yields raw `Unsupported` rows. [Arm instruction endianness](https://sup
 | Encoding | PC base and target | Code view |
 | --- | --- | --- |
 | B, BL, B.cond, BC.cond, CBZ/CBNZ, TBZ/TBNZ | Current instruction VA plus the signed byte displacement | Direct branch stays in Code |
+| CB, CBB, and CBH with FEAT_CMPBR | Current instruction VA plus a signed nine-bit displacement scaled by four | Decode and F6 use the same direct branch target |
 | ADR | Current instruction VA plus the signed byte displacement | A backed address opens Hex |
 | ADRP | Page containing the instruction VA plus the signed page displacement. The architectural page is 4 KiB | A backed page start opens Hex |
 | LDR and LDRSW literal, PRFM literal | Current instruction VA plus signed, scaled literal displacement | A backed address opens Hex |
@@ -67,6 +68,7 @@ and architecture-revision filtering remain separate work.
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | FEAT_CSSC | Scalar CTZ, CNT, ABS, and signed and unsigned minimum and maximum with register or immediate operands | Requires CSSC on the executing processor |
 | FEAT_CPA | ADDPT and SUBPT with the full shift field and SP operands, plus MADDPT and MSUBPT | Inspection provides the register operands. The result depends on runtime state |
+| FEAT_CMPBR (Armv9.6-A) | All register and immediate CB conditions at W and X widths, plus byte and halfword comparisons in W registers | Registers determine whether the branch is taken. Execution requires FEAT_CMPBR |
 | FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, compare-and-swap, swap, atomic add/clear/set and store aliases, and exclusive register loads and stores | Addresses, memory effects and exclusive-monitor results depend on runtime state |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
@@ -339,6 +341,26 @@ range-prefetch operations, adjacent ordinary prefetch and system instructions,
 and every truncated tail. The fixture records assembly inputs and expected
 spellings checked with LLVM MC 23.1.6.
 [LLVM instruction definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64InstrInfo.td)
+
+## Compare and branch
+
+The [FEAT_CMPBR fixture](../tests/fixtures/aarch64-cmpbr.tsv) contains 108
+instructions assembled by LLVM MC 23.1.6 with `-triple=aarch64 -mattr=+cmpbr`
+and 12 reserved condition encodings checked with LLVM objdump. It covers
+each allocated condition and operand form, including zero registers,
+immediates 0 and 63, and displacements −1024 and +1020. Native and WASM
+tests also check truncated instructions and underflow and overflow of the
+virtual address. Decode follow and F6 match independently assembled branch
+sources and exclude the reserved condition in between.
+An independent 26,368-word comparison varied all 512 displacements in
+each condition and operand form, plus adjacent fixed-bit patterns. It
+matched LLVM on all 18,432 decoded and 7,936 undecoded words, including
+operands and target addresses for the decoded words.
+Linked AArch64 ELF64 and arm64 Mach-O probes also confirm the virtual
+destination, its mapped file offset, and the two exact reference sources.
+[Arm CB immediate encoding](https://documentation-service.arm.com/static/68da52dfbd7cab51328c0622#page=91) ·
+[Arm CB register encoding](https://documentation-service.arm.com/static/68da52dfbd7cab51328c0622#page=93) ·
+[Arm CBB encoding](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=119).
 
 ## Advanced SIMD structure transfers
 

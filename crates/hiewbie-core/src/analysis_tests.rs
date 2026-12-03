@@ -128,6 +128,48 @@ fn complete_reference_search(editor: &mut Editor<MemorySource>, budget: usize) -
 }
 
 #[test]
+fn aarch64_compare_branches_share_navigation_and_reference_targets() {
+    // LLVM MC: CBGT W3, #63, #12; reserved condition; CBHNE W3, WZR, #4; RET.
+    let code = [0x751f_8063u32, 0x7480_0040, 0x74ff_c023, 0xd65f_03c0];
+    let mut editor = raw(
+        code.into_iter().flat_map(u32::to_le_bytes).collect(),
+        DecodeMode::Aarch64,
+    );
+    let start = FileOffset::new(0);
+    let target = FileOffset::new(12);
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_rows(4).unwrap();
+    assert_eq!(rows[0].branch_number, Some(1));
+    assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+    assert_eq!(rows[1].branch_number, None);
+    assert_eq!(rows[2].branch_number, Some(1));
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), target);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), start);
+
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    for (index, source) in [(0, start), (2, FileOffset::new(8))] {
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::Found(source)
+        );
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.destination.get(), 0x100c);
+        assert_eq!(hit.bytes(), &code[index].to_le_bytes());
+        editor.dispatch(Command::NextReference).unwrap();
+    }
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::NotFound
+    );
+}
+
+#[test]
 fn hiew_16_branch_navigation_and_aligned_search_share_instruction_boundaries() {
     // HIEW sees C5, F8, then JA at byte 2. The portable decoder reads
     // C5F877 as one VEX instruction and skips the overlapping branch.
