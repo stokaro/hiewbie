@@ -1594,6 +1594,15 @@ unavailable metadata leave the checked slot inspectable in Hex.
 Register-dependent ARM and AArch64 branches require runtime register state.
 [Arm ELF32 dynamic relocation rules](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#dynamic-relocations)
 
+In ARM Mach-O32, following the label checks the four-byte literal slot against
+dyld rebase records. A verified local rebase supplies the preferred pointer
+with its ARM or Thumb state bit. A bind or unverified rebase leaves the slot
+available in Hex and reports why Decode cannot follow it.
+dyld rebase streams can end at the declared length after a complete opcode.
+[Apple Mach-O dyld information](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h) ·
+[Apple rebase reader](https://github.com/apple-oss-distributions/dyld/blob/main/common/MachOAnalyzer.cpp#L3700) ·
+[Arm interworking addresses](https://support.arm.com/documentation/ddi0406/b/System-Level-Architecture/The-System-Level-Programmers--Model/ARM-processor-modes-and-core-registers/ARM-core-registers)
+
 Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–6 choose automatic
 architecture, x86-16, x86-32, x86-64, ARM, Thumb, or AArch64; Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
@@ -1645,7 +1654,8 @@ Code navigation and movement histories are bounded
 to 256 entries. Backward movement retraces known boundaries; without history it
 falls back to the preceding byte or ISA minimum alignment, which need not be a
 true instruction boundary. `/` explicitly resynchronizes at the current byte.
-Far, dynamic-register, and loader-resolved targets remain open.
+Targets that need an unknown segment selector, runtime register values, or a
+runtime loader binding remain unresolved.
 In Code edit mode, digits enter byte values, Backspace cancels a pending digit
 or restores the preceding source byte and moves there, and vertical navigation
 follows the byte grid. The active context distinguishes restoration from the
@@ -1777,7 +1787,7 @@ bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
 fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
 addend, while REL and RELR read the affected bytes in the file's data order.
 The destination is a unique file-backed preferred address. A Decode query
-on a complete, file-backed ARM ELF32 Thumb instruction also matches
+on a complete, file-backed Thumb instruction in ARM ELF32 or Mach-O32 also matches
 relocation-backed words with the Thumb state bit set. The query keeps the aligned code
 address, and the result preserves the original pointer bytes and record.
 Hex queries use the exact numeric address.

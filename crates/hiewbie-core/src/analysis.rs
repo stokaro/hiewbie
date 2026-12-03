@@ -750,7 +750,7 @@ impl Analysis {
         width: usize,
         mode: DecodeMode,
     ) -> Result<(BranchTarget, FileOffset), Error> {
-        if mode.is_x86() && self.has_macho_loader_pointers() {
+        if self.has_macho_loader_pointers() {
             self.branch_pointer_span(slot, width, mode, document.len())?;
             self.load_reference_relocations(document)?;
         }
@@ -813,12 +813,7 @@ impl Analysis {
         let value = if let Some(image) = &self.executable
             && image.mach_o_dyld.pointer_fixups
         {
-            if !self.loader_relocations_loaded {
-                return Err(analysis_error(
-                    "Mach-O pointer relocation is checked on follow",
-                ));
-            }
-            macho_branch_pointer(image, start, width)?
+            self.macho_branch_pointer(image, start, width)?
         } else if let Some(image) = &self.executable
             && image.elf_dynamic.is_some()
         {
@@ -868,16 +863,23 @@ impl Analysis {
             ));
         }
         let (endian, value) = if let Some(image) = &self.executable {
-            if image.format != BinaryFormat::Elf32 || image.machine != Machine::Arm {
-                return Err(analysis_error(
-                    "ARM literal pointer requires a resolved loader value",
-                ));
-            }
-            let value = match (elf_file_type(image), image.elf_dynamic.is_some()) {
-                (Some(2 | 3), true) => {
-                    elf_branch_pointer_value(document, image, slot, 4, resolve_loader)?
+            let value = match (image.format, image.machine) {
+                (BinaryFormat::Elf32, Machine::Arm) => {
+                    match (elf_file_type(image), image.elf_dynamic.is_some()) {
+                        (Some(2 | 3), true) => {
+                            elf_branch_pointer_value(document, image, slot, 4, resolve_loader)?
+                        }
+                        (Some(2), false) => RelocatedValue::Stored,
+                        _ => {
+                            return Err(analysis_error(
+                                "ARM literal pointer requires a resolved loader value",
+                            ));
+                        }
+                    }
                 }
-                (Some(2), false) => RelocatedValue::Stored,
+                (BinaryFormat::MachO32, Machine::Arm) if image.mach_o_dyld.pointer_fixups => {
+                    self.macho_branch_pointer(image, start, 4)?
+                }
                 _ => {
                     return Err(analysis_error(
                         "ARM literal pointer requires a resolved loader value",
@@ -919,6 +921,35 @@ impl Analysis {
         let address = VirtualAddress::new(u64::from(address));
         let offset = self.arm_code_offset(document, address, mode)?;
         Ok((BranchTarget { address, mode }, offset))
+    }
+
+    fn macho_branch_pointer(
+        &self,
+        image: &Executable,
+        slot: FileOffset,
+        width: usize,
+    ) -> Result<RelocatedValue, Error> {
+        if !self.loader_relocations_loaded {
+            return Err(analysis_error(
+                "Mach-O pointer relocation is checked on follow",
+            ));
+        }
+        if image.pointer_relocations_incomplete {
+            return Err(analysis_error(
+                "Mach-O pointer relocation metadata is incomplete or conflicting",
+            ));
+        }
+        let relocations = &image.pointer_relocations;
+        let index = relocations.partition_point(|entry| entry.source.offset < slot);
+        relocations
+            .get(index)
+            .filter(|entry| entry.source.offset == slot && entry.source.len == width as u64)
+            .map(|entry| entry.value)
+            .ok_or_else(|| {
+                analysis_error(
+                    "Mach-O pointer lacks a checked rebase or requires runtime loader state",
+                )
+            })
     }
 
     pub(crate) fn arm_code_offset<S: ByteSource>(
@@ -1517,27 +1548,6 @@ fn check_target_offset(offset: FileOffset, len: u64) -> Result<FileOffset, Error
         });
     }
     Ok(offset)
-}
-
-fn macho_branch_pointer(
-    image: &Executable,
-    slot: FileOffset,
-    width: usize,
-) -> Result<RelocatedValue, Error> {
-    if image.pointer_relocations_incomplete {
-        return Err(analysis_error(
-            "Mach-O pointer relocation metadata is incomplete or conflicting",
-        ));
-    }
-    let relocations = &image.pointer_relocations;
-    let index = relocations.partition_point(|entry| entry.source.offset < slot);
-    let relocation = relocations
-        .get(index)
-        .filter(|entry| entry.source.offset == slot && entry.source.len == width as u64)
-        .ok_or_else(|| {
-            analysis_error("Mach-O pointer lacks a checked rebase or requires runtime loader state")
-        })?;
-    Ok(relocation.value)
 }
 
 fn elf_file_type(image: &Executable) -> Option<u64> {

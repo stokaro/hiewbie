@@ -389,8 +389,10 @@ impl ReferenceScan {
         let thumb_state_relocations = target_is_code
             && target.get().is_multiple_of(2)
             && analysis.executable.as_ref().is_some_and(|image| {
-                image.format == BinaryFormat::Elf32
-                    && image.machine == Machine::Arm
+                image.machine == Machine::Arm
+                    && (image.format == BinaryFormat::Elf32
+                        || image.format == BinaryFormat::MachO32
+                            && image.mach_o_dyld.pointer_fixups)
                     && image
                         .regions
                         .iter()

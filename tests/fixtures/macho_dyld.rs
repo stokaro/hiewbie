@@ -115,6 +115,39 @@ pub fn classic() -> Vec<u8> {
     bytes
 }
 
+pub fn arm32_classic_literal(thumb_source: bool) -> Vec<u8> {
+    let mut info = command(0x8000_0022, 48);
+    let bind = b"\x11\x40_normal\0\x51\x60\x7E\x70\x80\x10\x90\0";
+    // As with Apple ld streams that end on the final opcode, there is no DONE.
+    let rebase = [0x11, 0x20, 0x84, 0x10, 0x51];
+    put32(&mut info, 8, REBASE as u32);
+    put32(&mut info, 12, rebase.len() as u32);
+    put32(&mut info, 16, BIND as u32);
+    put32(&mut info, 20, bind.len() as u32);
+    let mut bytes = image(12, &[info], false);
+    put32(&mut bytes, 8, 9); // CPU_SUBTYPE_ARM_V7
+    bytes[BIND..BIND + bind.len()].copy_from_slice(bind);
+    bytes[REBASE..REBASE + rebase.len()].copy_from_slice(&rebase);
+    // Both LDR PC instructions address SLOT + 4. The adjacent word is bound.
+    // LLVM MC 23.1.6, armv7-apple-ios7.0: A32 [pc, #1020], T32 [pc, #1024].
+    let load_pc = if thumb_source {
+        0xf400_f8df
+    } else {
+        0xe59f_f3fc
+    };
+    put32(&mut bytes, CODE, load_pc);
+    let target = CODE + 0x40;
+    let pointer = 0x1000 + target as u32 + u32::from(!thumb_source);
+    put32(&mut bytes, SLOT, pointer);
+    put32(&mut bytes, SLOT + 4, pointer);
+    if thumb_source {
+        put32(&mut bytes, target, 0xe320_f000);
+    } else {
+        put16(&mut bytes, target, 0xbf00);
+    }
+    bytes
+}
+
 fn exports(bytes: &mut [u8]) {
     // Root edges name the child with no common prefix. Child offsets are
     // relative to the root. Terminals start one byte after their node.
@@ -124,7 +157,7 @@ fn exports(bytes: &mut [u8]) {
 
 fn image(cpu: u32, extra: &[Vec<u8>], indirect: bool) -> Vec<u8> {
     let mut bytes = vec![0; 0x1000];
-    let wide = cpu != 7;
+    let wide = cpu & 0x0100_0000 != 0;
     let header = if wide { 32 } else { 28 };
     put32(&mut bytes, 0, if wide { 0xfeed_facf } else { 0xfeed_face });
     put32(&mut bytes, 4, cpu);

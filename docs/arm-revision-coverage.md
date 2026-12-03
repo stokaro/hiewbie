@@ -406,6 +406,19 @@ including truncated rows, wrapped 32-bit addresses, and a Thumb IT block.
 Aligned F6 finds the literal load's original source bytes as a PC-relative
 reference. [Arm literal load encodings](https://documentation-service.arm.com/static/61c04ba12183326f217711e0#page=187).
 
+The [ARM Mach-O32 fixture](../tests/fixtures/macho_dyld.rs) checks
+`LDR PC` navigation in both directions. The loader rebase supplies the
+stored state bit. Tests check the separate Hex slot, the original viewport
+on return, a runtime bind, and an incomplete or misaligned destination.
+In an independent armv7 dylib linked by Apple ld, `dyld_info` reported a
+rebase at `0x8000` to `0x7005`. Decode followed the `LDR PC` at `0x7000`
+to Thumb code at `0x7004`. The reference list reported the four original
+bytes at `0x8000` and the rebase opcode's file offset `0xC003`. The linker
+ended the opcode stream at the declared length.
+On that same dylib in the registered Windows HIEW 8.63 console, automatic
+Decode displayed x86 instructions around `0x7000`. Pressing `1` at `0x7000`
+left the cursor there.
+
 ## Return-state stores and Jazelle branch exchange
 
 A32 SRS displays the full processor-mode operand in all four addressing

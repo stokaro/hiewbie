@@ -120,5 +120,7 @@ pub(super) fn parse<S: ByteSource>(
                 .ok_or_else(|| reader.invalid("Mach-O rebase offset overflows", at))?;
         }
     }
-    Err(reader.invalid("unterminated Mach-O rebase stream", cursor.at()))
+    // The load command declares the stream length. Apple ld can end it at
+    // the last complete opcode without appending DONE.
+    Ok(())
 }
