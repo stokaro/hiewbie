@@ -852,11 +852,17 @@ the host CPU does not choose a different member or thread-state layout.
 
 | Group | Common fields and raw limits |
 | --- | --- |
-| Thin header | `CpuType`, `CpuSubtype`, `FileType`, `CommandCount`, `CommandBytes`, `Flags`. Magic chooses width and byte order. The Mach-O64 reserved word stays raw. |
-| Universal header and member descriptors | `SliceCount`, `CpuType`, `CpuSubtype`, `Offset`, `Size`, and the validated `Alignment` exponent. Fat64's `Reserved` word is displayed as a raw numeric field. Nested fat members are unsupported. |
+| Thin header | `Magic`, `CpuType`, `CpuSubtype`, `FileType`, `CommandCount`, `CommandBytes`, `Flags`, and Mach-O64's `Reserved`. Magic chooses width and byte order, and the reserved word is displayed as a stored value. |
+| Universal header and member descriptors | `Magic`, `SliceCount`, `CpuType`, `CpuSubtype`, `Offset`, `Size`, and the validated `Alignment` exponent. Fat64's `Reserved` word is displayed as a raw numeric field. Nested fat members are unsupported. |
 | Load commands | `Type` and `Size` for every bounded command. Command-specific interpretation is listed below. |
 | Segments | Name, `VirtualAddress`, `MemorySize`, `FileOffset`, `FileSize`, `MaxProtection`, `InitialProtection`, `SectionCount`, `Flags`. |
 | Sections | Section and segment names, `Address`, `Size`, `FileOffset`, `Alignment`, `RelocationOffset`, `RelocationCount`, `Flags`, `Reserved1`, `Reserved2`, and Mach-O64's `Reserved3`. Reserved values retain their stored bytes when section-specific interpretation is unavailable. |
+
+The Fields list and paged `--headers` output show container and member offsets
+in the complete file. `Fat.Magic` points to the container header, while
+`MachO.Magic` and `MachO.Reserved` point inside the selected member.
+[Apple Mach-O header layouts](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h)
+and [universal header layouts](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/fat.h).
 
 | Structure | Implemented inspection | Explicit limits |
 | --- | --- | --- |

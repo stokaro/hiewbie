@@ -24,17 +24,21 @@ They are additive hiewbie behavior, not a claim of original HIEW screen parity.
 The existing checked ELF layout resolves extended program and section counts,
 the section-name table index, and `SHN_XINDEX` symbol dependencies. Escaped header
 counts and the section-name index retain their exact source fields in section
-header zero; the original sentinel bytes remain inspectable in the ELF header.
-Symbol XINDEX values come from the linked SHT_SYMTAB_SHNDX table. A resolved large section index is
-an ordinary index even when its numeric value overlaps the 16-bit reserved
-range. Invalid strides, arithmetic overflow and table extents cannot create
+header zero. The corresponding `Encoded` rows link to the original two-byte
+fields in the ELF header. Symbol XINDEX values come from the linked
+SHT_SYMTAB_SHNDX table. A resolved large section index is an ordinary index even
+when its numeric value overlaps the 16-bit reserved range. Invalid strides, arithmetic overflow and table extents cannot create
 out-of-file reads.
 
 | Group | Common fields and raw limits |
 | --- | --- |
-| ELF file header | `Class`, `Data`, `Type`, `Machine`, `Entry`, `ProgramHeaderOffset`, `SectionHeaderOffset`, `ProgramHeaderCount`, `SectionHeaderCount`, `SectionNameIndex`. `Flags` is exposed for ARM, including BE8. Magic and both version fields are validated. OS ABI, ABI version, identification padding, header size, table strides, and non-ARM processor flags have raw header backing. Sizes and strides are checked for traversal. |
+| ELF identification | `Magic`, `Class`, `Data`, `IdentificationVersion`, `OsAbi`, `AbiVersion`, and `IdentificationPadding`. Magic and padding display bytes in file order. ABI selectors and padding are shown as stored values. |
+| ELF file header | `Type`, `Machine`, `HeaderVersion`, `Entry`, `Flags`, `HeaderSize`, both table offsets, entry sizes and counts, and `SectionNameIndex`. Every machine reports the stored flags. ARM BE8 keeps its linked ELF32 interpretation. Sizes and strides are checked before traversal. |
 | Program header | `Type`, `Flags`, `Offset`, `VirtualAddress`, `PhysicalAddress`, `FileSize`, `MemorySize`, `Alignment`. `PT_LOAD` supplies mappings. Other program types retain checked payload ranges where available. |
 | Section header | `Name` index, `Type`, `Flags`, `Address`, `Offset`, `Size`, `Link`, `Info`, `Alignment`, `EntrySize`. Vendor-specific flag bits and unknown section types retain their stored values. |
+
+The native F4 Fields list and paged `--headers` output share these values and
+file spans. [System V ELF header layout](https://gabi.xinuos.com/v42/elf/02-eheader.html).
 
 A malformed section-table stride, extent, or zero entry leaves program records,
 checked load mappings and the entry point available. `ELF.SectionTable` shows

@@ -113,8 +113,8 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         32
     };
     let header_size = if bitness == 64 { 32 } else { 28 };
-    let header = reader.read::<28>(0)?;
-    reader.range(0, header_size)?;
+    let mut header = [0; 32];
+    reader.read_into(0, &mut header[..header_size as usize])?;
     let cpu = u32_at(&header, 4, endian);
     if matches!(
         (machine(cpu), bitness),
@@ -147,12 +147,22 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         ("CommandCount", count as u32, 16),
         ("CommandBytes", commands_size as u32, 20),
         ("Flags", u32_at(&header, 24, endian), 24),
+        ("Magic", u32_at(&header, 0, endian), 0),
     ] {
         reader.field(
             &mut result,
             format!("MachO.{label}"),
             u64::from(value),
             offset,
+            4,
+        )?;
+    }
+    if bitness == 64 {
+        reader.field(
+            &mut result,
+            "MachO.Reserved",
+            u64::from(u32_at(&header, 28, endian)),
+            28,
             4,
         )?;
     }

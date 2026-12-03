@@ -1643,7 +1643,7 @@ fn fat_container_fields_cannot_exceed_the_shared_field_budget() {
     put64(&mut thin, 64, length as u64, false);
     put64(&mut thin, 80, length as u64, false);
     let image = analyze(thin.clone()).unwrap();
-    assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS - 2);
+    assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS);
     let mut fat = vec![0; 0x1000 + length];
     for (at, value) in [
         (0, 0xcafe_babe),

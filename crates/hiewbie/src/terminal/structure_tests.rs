@@ -23,6 +23,36 @@ mod netware;
 mod te;
 
 #[test]
+fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
+    let mut original = elf::elf(64, true, 1);
+    original[7] = 9;
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x200);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    let index = ui
+        .editor
+        .executable()
+        .unwrap()
+        .fields
+        .iter()
+        .position(|field| field.name == "ELF.OsAbi")
+        .unwrap();
+    for _ in 0..index {
+        key(&mut ui, KeyCode::Down);
+    }
+    assert!(screen(&mut ui, 100, 25).contains("ELF.OsAbi = 9  FO 7+1"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(7));
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
     let original = dos::mz();
     let mut ui = ui(&original);

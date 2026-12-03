@@ -607,6 +607,20 @@ fn next_page_commands_keep_the_selected_macho_member() {
         assert!(second.contains("page 1 of"), "{second}");
         if mode == "--headers" {
             assert!(second.contains("--structures --structure-page 0 --slice 1"));
+            assert!(first.contains("MachO.Magic = 0xFEEDFACE; FO 0000000000000200+4"));
+            let pages = first
+                .lines()
+                .find_map(|line| {
+                    line.strip_prefix("Header tables page 0 of ")?
+                        .strip_suffix(" (zero-based):")
+                })
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            let page = format!("--header-page={}", pages - 1);
+            let last_headers = text(invoke(&path, &["--headers", &page, "--slice=1"]));
+            assert!(last_headers.contains("Fat.Magic = 0xCAFEBABE; FO 0000000000000000+4"));
+            assert!(!last_headers.lines().any(|line| line.starts_with("Next: ")));
         }
     }
     assert_eq!(fs::read(path).unwrap(), fat);

@@ -79,12 +79,15 @@ pub(crate) struct Layout {
     pub(crate) bitness: u8,
     pub(crate) file_type: u16,
     pub(super) raw_machine: u16,
+    pub(super) identification: [u8; 16],
+    pub(super) header_version: u32,
     pub(super) entry: u64,
     pub(super) flags: u32,
     pub(super) header_size: u64,
     pub(super) programs: Table,
     pub(crate) sections: Table,
     pub(super) section_names: Number,
+    pub(super) stored_table_numbers: [Number; 3],
     pub(crate) section_problem: Option<FormatError>,
     pub(crate) section_name_problem: Option<FormatError>,
 }
@@ -104,26 +107,28 @@ impl Layout {
             message,
             offset: FileOffset::new(slice.offset.get().saturating_add(offset)),
         };
-        let mut header = [0; 64];
-        read(0, &mut header[..16])?;
-        if header[..4] != *b"\x7fELF" {
+        let mut identification = [0; 16];
+        read(0, &mut identification)?;
+        if identification[..4] != *b"\x7fELF" {
             return Err(invalid("invalid ELF identification", 0));
         }
-        let (format, bitness, header_size, program_size, section_size) = match header[4] {
+        let (format, bitness, header_size, program_size, section_size) = match identification[4] {
             1 => (BinaryFormat::Elf32, 32, 52, 32, 40),
             2 => (BinaryFormat::Elf64, 64, 64, 56, 64),
             _ => return Err(FormatError::Unsupported("this ELF class")),
         };
-        let endian = match header[5] {
+        let endian = match identification[5] {
             1 => Endian::Little,
             2 => Endian::Big,
             _ => return Err(FormatError::Unsupported("this ELF byte order")),
         };
-        if header[6] != 1 {
+        if identification[6] != 1 {
             return Err(FormatError::Unsupported("this ELF identification version"));
         }
+        let mut header = [0; 64];
         read(16, &mut header[16..header_size])?;
-        if u32_at(&header, 20, endian) != 1 {
+        let header_version = u32_at(&header, 20, endian);
+        if header_version != 1 {
             return Err(FormatError::Unsupported("this ELF header version"));
         }
 
@@ -163,6 +168,7 @@ impl Layout {
             count: 0,
         };
         let mut section_names = Number::new(raw_section_names, (size_at + 10) as u64, 2);
+        let stored_table_numbers = [programs.count_field, sections.count_field, section_names];
         let section_zero = (|| {
             if sections.offset == 0 {
                 if raw_program_count == PN_XNUM {
@@ -263,12 +269,15 @@ impl Layout {
             bitness,
             file_type: half(16),
             raw_machine: half(18),
+            identification,
+            header_version,
             entry: word(&header, 24),
             flags: u32_at(&header, size_at - 4, endian),
             header_size: declared_header_size as u64,
             programs,
             sections,
             section_names,
+            stored_table_numbers,
             section_problem,
             section_name_problem,
         })
