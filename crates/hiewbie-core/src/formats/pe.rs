@@ -1,11 +1,15 @@
 use super::{
-    AddressError, BinaryFormat, Endian, Executable, FormatError, ImageSignature, MAX_FORMAT_FIELDS,
-    MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus,
-    VirtualAddress, image, name, u16_at, u32_at, u64_at,
+    AddressError, BinaryFormat, Endian, Executable, FormatError, ImageSignature,
+    MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind,
+    StructureRecord, StructureStatus, VirtualAddress, image, name, u16_at, u32_at, u64_at,
 };
 use crate::{ByteSource, FileOffset};
 
 const SECTION_ALIGNMENT: &str = "Optional.SectionAlignment";
+
+// Every accepted section has ten stored fields. One load region belongs to the
+// headers, so reserve the remaining space for the fixed image header fields.
+pub(super) const MAX_FIELDS: usize = 10 * (MAX_FORMAT_ENTRIES - 1) + 64;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Directory {
@@ -89,6 +93,12 @@ pub(super) fn parse<S: ByteSource>(
     let stored_directories = declared_directories.min(directory_bytes / Directory::SIZE);
     let table = optional + optional_size;
     reader.table(table, count, 40)?;
+    if count == MAX_FORMAT_ENTRIES {
+        return Err(FormatError::Limit {
+            resource: "load regions",
+            limit: MAX_FORMAT_ENTRIES,
+        });
+    }
     let headers_size = u64::from(u32_at(&bytes, 60, Endian::Little));
     let memory_size = u64::from(u32_at(&bytes, 56, Endian::Little));
     if headers_size < table + count as u64 * 40 || headers_size > memory_size {
@@ -189,13 +199,6 @@ pub(super) fn parse<S: ByteSource>(
         4,
     )?;
     add_summary_fields(reader, &mut result, pe, &header, optional, &bytes)?;
-    // Reserve room for every section's mapping fields before recording the
-    // object-only relocation and line-number descriptors.
-    let extra_sections =
-        (MAX_FORMAT_FIELDS.saturating_sub(result.fields.len() + count * 5) / 4).min(count);
-    if extra_sections < count {
-        reader.note(&mut result, format!("PE header field limit: COFF relocation and line-number fields are omitted for sections {extra_sections} through {}.", count - 1))?;
-    }
     reader.region(
         &mut result,
         Region {
@@ -240,41 +243,45 @@ pub(super) fn parse<S: ByteSource>(
                 header: reader.range(at, 40)?,
             },
         )?;
-        for (label, value, offset) in [
-            ("VirtualSize", virtual_size, 8),
-            ("VirtualAddress", rva, 12),
-            ("SizeOfRawData", raw_size, 16),
-            ("PointerToRawData", raw_offset, 20),
-            ("Characteristics", u64::from(flags), 36),
+        for (label, offset, width, value) in [
+            ("VirtualSize", 8, 4, virtual_size),
+            ("VirtualAddress", 12, 4, rva),
+            ("SizeOfRawData", 16, 4, raw_size),
+            ("PointerToRawData", 20, 4, raw_offset),
+            ("Characteristics", 36, 4, u64::from(flags)),
+            (
+                "PointerToRelocations",
+                24,
+                4,
+                u64::from(u32_at(&descriptors, 0, Endian::Little)),
+            ),
+            (
+                "PointerToLinenumbers",
+                28,
+                4,
+                u64::from(u32_at(&descriptors, 4, Endian::Little)),
+            ),
+            (
+                "NumberOfRelocations",
+                32,
+                2,
+                u64::from(u16_at(&descriptors, 8, Endian::Little)),
+            ),
+            (
+                "NumberOfLinenumbers",
+                34,
+                2,
+                u64::from(u16_at(&descriptors, 10, Endian::Little)),
+            ),
+            ("Name", 0, 8, u64_at(&section, 0, Endian::Big)),
         ] {
             reader.field(
                 &mut result,
                 format!("Section[{index}].{label}"),
                 value,
                 at + offset,
-                4,
+                width,
             )?;
-        }
-        if index < extra_sections {
-            for (label, offset, width) in [
-                ("PointerToRelocations", 24, 4),
-                ("PointerToLinenumbers", 28, 4),
-                ("NumberOfRelocations", 32, 2),
-                ("NumberOfLinenumbers", 34, 2),
-            ] {
-                let value = if width == 4 {
-                    u64::from(u32_at(&section, offset, Endian::Little))
-                } else {
-                    u64::from(u16_at(&section, offset, Endian::Little))
-                };
-                reader.field(
-                    &mut result,
-                    format!("Section[{index}].{label}"),
-                    value,
-                    at + offset as u64,
-                    width,
-                )?;
-            }
         }
     }
     if stored_directories < declared_directories {

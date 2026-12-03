@@ -49,6 +49,29 @@ fn text(output: Output) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+fn range_row<'a>(ranges: &'a str, label: &str) -> &'a str {
+    let line = ranges.lines().find(|line| line.contains(label)).unwrap();
+    let (index, _) = line
+        .trim_start()
+        .strip_prefix('[')
+        .unwrap()
+        .split_once(']')
+        .unwrap();
+    index
+}
+
+fn range_bytes(path: &Path, index: &str, interpretation: &[&str]) -> Vec<u8> {
+    let mut args = vec!["--range-bytes", index];
+    args.extend_from_slice(interpretation);
+    let output = invoke(path, &args);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
+
 fn assert_stale_structure(editor: &mut Editor<FileSource>, reference: formats::StructureRef) {
     editor.refresh_analysis();
     let cursor = editor.cursor();
@@ -366,6 +389,75 @@ fn macho_inline_metadata_reports_global_spans_in_the_selected_member() {
 }
 
 #[test]
+fn macho_headless_fields_keep_name_bytes_in_the_selected_member() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("name-fields.bin");
+    let mut bytes = macho_images::fat_objects(true, true);
+    let name = 0x2000 + macho_images::section_at(0x0100_000c, 1) + 16;
+    bytes[name..name + 16].copy_from_slice(b"SECONDSEG\x00\x1b\x80\xff\x00\x00\x01");
+    fs::write(&path, &bytes).unwrap();
+    let output = text(invoke(&path, &["--headers", "--slice=1"]));
+    let fields: usize = output
+        .lines()
+        .find_map(|line| line.strip_prefix("Fields (")?.strip_suffix("):"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let page = ((fields - 1) / 64).to_string();
+    let last = text(invoke(
+        &path,
+        &["--headers", "--slice=1", "--header-page", &page],
+    ));
+    assert!(
+        last.contains(&format!(
+            "Section[2].SegmentName = 0x5345434F4E44534547001B80FF000001; FO {name:016X}+16"
+        )),
+        "{last}"
+    );
+    assert!(!last.contains("Next: --headers"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn macho_headless_pages_retain_the_last_numeric_and_raw_section_fields() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("many-sections.macho");
+    let cpu = 0x0100_0007;
+    let count = formats::MAX_FORMAT_RECORDS - 1;
+    let bytes = macho_images::many_sections(cpu, false, count as u32, 0);
+    fs::write(&path, &bytes).unwrap();
+    let expected_fields = 18 + 10 * count + 1 + 2 * count;
+    let output = text(invoke(&path, &["--headers"]));
+    assert!(
+        output.contains(&format!("Fields ({expected_fields}):")),
+        "{output}"
+    );
+    let numeric_page = ((18 + 10 * count - 1) / 64).to_string();
+    let numeric = text(invoke(
+        &path,
+        &["--headers", "--header-page", &numeric_page],
+    ));
+    let reserved = bytes.len() - 4;
+    assert!(
+        numeric.contains(&format!(
+            "Section[{count}].Reserved3 = 0x89ABCDEF; FO {reserved:016X}+4"
+        )),
+        "{numeric}"
+    );
+    let last_page = ((expected_fields - 1) / 64).to_string();
+    let last = text(invoke(&path, &["--headers", "--header-page", &last_page]));
+    let name = bytes.len() - macho_images::section_size(cpu);
+    assert!(
+        last.contains(&format!(
+            "Section[{count}].Name = 0x5F5F6C61737400800000000000000000; FO {name:016X}+16"
+        )),
+        "{last}"
+    );
+    assert!(!last.contains("Next: --headers"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("universal.o");
@@ -374,13 +466,26 @@ fn universal_range_output_includes_raw_container_bytes_for_each_selection() {
     for (slice, member_start) in [("--slice=0", "0100"), ("--slice=1", "0300")] {
         let ranges = text(invoke(&path, &["--ranges", slice]));
         assert!(ranges.contains(&format!("image FO 000000000000{member_start}+100")));
-        for row in [
-            "FO 0000000000000000+30  Universal Mach-O directory",
-            "FO 0000000000000030+D0  Universal Mach-O member gap",
-            "FO 0000000000000200+100  Universal Mach-O member gap",
-            "FO 0000000000000400+B  Unclaimed universal Mach-O tail",
+        for (row, span) in [
+            (
+                "FO 0000000000000000+30  Universal Mach-O directory",
+                0..0x30,
+            ),
+            (
+                "FO 0000000000000030+D0  Universal Mach-O member gap",
+                0x30..0x100,
+            ),
+            (
+                "FO 0000000000000200+100  Universal Mach-O member gap",
+                0x200..0x300,
+            ),
+            (
+                "FO 0000000000000400+B  Unclaimed universal Mach-O tail",
+                0x400..0x40b,
+            ),
         ] {
-            assert!(ranges.contains(row), "{ranges}");
+            let index = range_row(&ranges, row);
+            assert_eq!(range_bytes(&path, index, &[slice]), data[span]);
         }
         let headers = text(invoke(&path, &["--headers", slice]));
         assert!(headers.contains("Fat[1].Alignment"));
@@ -407,6 +512,19 @@ fn universal_member_selection_survives_native_structural_edits_and_save() {
         assert_eq!(image.selected_slice, Some(1));
         assert_eq!(image.machine, formats::Machine::Aarch64);
         assert_eq!(image.slice.offset, FileOffset::new(start as u64));
+        let segment_name = image
+            .header_fields()
+            .find(|field| field.name == "Segment[0].Name")
+            .unwrap();
+        assert_eq!(
+            segment_name.range.offset,
+            FileOffset::new((start + 0x28) as u64)
+        );
+        assert_eq!(segment_name.range.len, 16);
+        assert_eq!(
+            segment_name.value,
+            formats::HeaderFieldValue::Bytes(b"__TEXT\0\0\0\0\0\0\0\0\0\0")
+        );
         let address = formats::VirtualAddress::new(0x4078);
         let path = FileOffset::new((start + 0x78) as u64);
         assert_eq!(image.va_to_file(address), Ok(path));
@@ -617,9 +735,23 @@ fn next_page_commands_keep_the_selected_macho_member() {
                 .unwrap()
                 .parse::<usize>()
                 .unwrap();
-            let page = format!("--header-page={}", pages - 1);
-            let last_headers = text(invoke(&path, &["--headers", &page, "--slice=1"]));
-            assert!(last_headers.contains("Fat.Magic = 0xCAFEBABE; FO 0000000000000000+4"));
+            let pages: Vec<_> = (1..pages)
+                .map(|page| {
+                    text(invoke(
+                        &path,
+                        &["--headers", &format!("--header-page={page}"), "--slice=1"],
+                    ))
+                })
+                .collect();
+            assert!(
+                pages
+                    .iter()
+                    .any(|page| page.contains("Fat.Magic = 0xCAFEBABE; FO 0000000000000000+4"))
+            );
+            let last_headers = pages.last().unwrap();
+            assert!(last_headers.contains(
+                "Segment[69].Name = 0x00000000000000000000000000000000; FO 000000000000113C+16"
+            ));
             assert!(!last_headers.lines().any(|line| line.starts_with("Next: ")));
         }
     }
@@ -1275,6 +1407,86 @@ fn pe_structural_edits_relocate_checked_records_without_remapping_overlay_bytes(
 }
 
 #[test]
+fn elf_headless_last_header_page_keeps_the_final_retained_section_field() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("many-sections.elf");
+    // Two program-header records precede the section records.
+    let index = formats::MAX_FORMAT_RECORDS - 3;
+    for (bits, big) in [(32, true), (64, false)] {
+        let bytes = elf::many_sections(bits, big, 5000);
+        fs::write(&path, &bytes).unwrap();
+        let first = text(invoke(&path, &["--headers"]));
+        let fields: usize = first
+            .lines()
+            .find_map(|line| line.strip_prefix("Fields (")?.strip_suffix("):"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let page = ((fields - 1) / 64).to_string();
+        let last = text(invoke(&path, &["--headers", "--header-page", &page]));
+        let width = if bits == 64 { 8 } else { 4 };
+        let offset = elf::section_header(bits, index) + if bits == 64 { 56 } else { 36 };
+        assert!(
+            last.contains(&format!(
+                "Section[{index}].EntrySize = 0x20; FO {offset:016X}+{width}"
+            )),
+            "{last}"
+        );
+        assert!(!last.contains("Next: --headers"));
+        let raw = text(invoke(
+            &path,
+            &["--dump", "--offset", &format!("{offset:X}")],
+        ));
+        let prefix = if big { "00 00 00 20" } else { "20 00 00 00" };
+        assert!(
+            raw.starts_with(&format!("{offset:016X}  {prefix}")),
+            "{raw}"
+        );
+    }
+}
+
+#[test]
+fn pe_headless_last_header_page_keeps_exact_section_fields() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("many-sections.exe");
+    let count = formats::MAX_FORMAT_ENTRIES - 1;
+    for machine in [0x14c, 0x8664] {
+        let (bytes, last) = pe_directories::many_sections_sample(machine, count as u16);
+        fs::write(&path, &bytes).unwrap();
+        let first = text(invoke(&path, &["--headers"]));
+        assert!(first.contains("Next: --headers --header-page 1"));
+        let fields: usize = first
+            .lines()
+            .find_map(|line| line.strip_prefix("Fields (")?.strip_suffix("):"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let page = ((fields - 1) / 64).to_string();
+        let final_page = text(invoke(&path, &["--headers", "--header-page", &page]));
+        let prefix = format!("Section[{}].", count - 1);
+        for (name, value, offset, width) in [
+            ("Name", u64::from_be_bytes(*b".last\0\0\0"), 0, 8),
+            ("PointerToRelocations", (bytes.len() - 16) as u64, 24, 4),
+            ("PointerToLinenumbers", (bytes.len() - 6) as u64, 28, 4),
+            ("NumberOfLinenumbers", 1, 34, 2),
+        ] {
+            let expected = format!(
+                "{prefix}{name} = 0x{value:X}; FO {:016X}+{width}",
+                last + offset
+            );
+            assert!(
+                final_page.contains(&expected),
+                "{expected} missing from {final_page}"
+            );
+        }
+        assert!(!final_page.contains("Next: --headers"));
+        let dumped = text(invoke(&path, &["--dump", "--offset", &format!("{last:X}")]));
+        assert!(dumped.starts_with(&format!("{last:016X}  2E 6C 61 73 74 00 00 00")));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn pe_headless_coff_section_payloads_keep_physical_ranges() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("coff-section-tables.exe");
@@ -1306,15 +1518,22 @@ fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     let original = pe_directories::file_tail_sample(0x8664);
     fs::write(&path, &original).unwrap();
     let ranges = text(invoke(&path, &["--ranges"]));
-    for expected in [
-        "FO 0000000000000680+80  Stored padding",
-        "FO 0000000000000760+4  PE file metadata",
-        "FO 0000000000000764+1C  PE overlay (unclaimed)",
-        "FO 0000000000000780+20  PE file metadata",
-        "FO 00000000000007C2+C  PE file metadata",
-        "FO 00000000000007CE+32  PE overlay (unclaimed)",
+    for (expected, span) in [
+        ("FO 0000000000000680+80  Stored padding", 0x680..0x700),
+        ("FO 0000000000000760+4  PE file metadata", 0x760..0x764),
+        (
+            "FO 0000000000000764+1C  PE overlay (unclaimed)",
+            0x764..0x780,
+        ),
+        ("FO 0000000000000780+20  PE file metadata", 0x780..0x7a0),
+        ("FO 00000000000007C2+C  PE file metadata", 0x7c2..0x7ce),
+        (
+            "FO 00000000000007CE+32  PE overlay (unclaimed)",
+            0x7ce..0x800,
+        ),
     ] {
-        assert!(ranges.contains(expected), "{ranges}");
+        let index = range_row(&ranges, expected);
+        assert_eq!(range_bytes(&path, index, &[]), original[span]);
     }
     let structures = text(invoke(&path, &["--structures"]));
     assert!(structures.contains("PE.COFF.StringTable"));
@@ -1331,8 +1550,37 @@ fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
     assert!(ranges.contains("FO 0000000000000780+20  PE file metadata"));
     assert!(ranges.contains("FO 00000000000007C6+3A  Outside load map"));
     assert!(!ranges.contains("PE overlay (unclaimed)"));
+    let index = range_row(&ranges, "FO 00000000000007C6+3A  Outside load map");
+    assert_eq!(range_bytes(&path, index, &[]), damaged[0x7c6..]);
     assert_eq!(raw, text(invoke(&path, &["--dump", "--offset=0x7f0"])));
     assert_eq!(fs::read(path).unwrap(), damaged);
+}
+
+#[test]
+fn headless_range_export_streams_multiple_chunks_and_rejects_virtual_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("range-bytes.bin");
+    let mut pe = pe_directories::file_tail_sample(0x14c);
+    pe.extend((0..=u16::MAX).map(|value| value.to_le_bytes()[0]));
+    fs::write(&path, &pe).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    let overlay = range_row(&ranges, "FO 00000000000007CE+10032  PE overlay (unclaimed)");
+    assert_eq!(range_bytes(&path, overlay, &[]), pe[0x7ce..]);
+    assert_eq!(fs::read(&path).unwrap(), pe);
+
+    let te = te::te64();
+    fs::write(&path, &te).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    let virtual_row = range_row(&ranges, "Zero-fill in region");
+    for (index, reason) in [(virtual_row, "zero-fill memory"), ("999", "no such row")] {
+        let output = invoke(&path, &["--range-bytes", index]);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(&format!("image range {index}")), "{error}");
+        assert!(error.contains(reason), "{error}");
+    }
+    assert_eq!(fs::read(&path).unwrap(), te);
 }
 
 #[test]

@@ -1511,6 +1511,8 @@ for block export. The map shows declared zero-fill in the virtual address
 domain. In a universal Mach-O file, the directory, member gaps, and unclaimed
 container tail can be followed or marked in the file address domain.
 Headless `--ranges --range-page N` pages the same rows.
+`--range-bytes N` writes the exact physical bytes of the displayed row index
+to standard output. Use the same `--slice` or `--dos-com` as the range listing.
 `--headers --header-page N` pages the field, region, and member lists.
 
 The record selection includes logical generation and complete selected-member

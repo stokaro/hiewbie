@@ -65,6 +65,46 @@ nonzero masks with every initial condition in both storage orders. For valid
 Thumb-2 blocks they also check the condition at each slot and the end of the
 block. [Arm IT encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=391).
 
+## Thumb-2 modified immediates
+
+Decode and F6 check the allocated operation selectors and register operands
+before using the backend. A destination of PC selects TST, TEQ, CMN, or CMP
+only for the corresponding flag-setting encoding. A source of PC selects MOV
+or MVN only in the ORR or ORN encoding. Invalid PC operands and replicated
+zero-byte immediates keep the original four-byte span and create no target.
+ARMv6T2 supports the forms based on SP for ADD and SUB as well as comparison
+with SP. The other SP operands are available in unrestricted A-profile Decode.
+[Arm modified-immediate allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=229) ·
+[Arm immediate expansion](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=231)
+
+The [shared fixtures](../tests/fixtures/thumb-modified-immediate.tsv) check
+revision limits, invalid registers, and selector boundaries. The native and
+WASM replay check all 4,096 immediate encodings in both instruction byte orders.
+They also check IT context recovery and F6's exact source bytes for a branch
+after a rejected row. In an independent 14,496-word Armv8-A comparison, LLVM
+MC 23.1.6 decoded and reassembled 7,613 words to their original bytes.
+Hiewbie recognized the same words with matching mnemonics and operands.
+
+## Thumb-2 data processing with shifted registers
+
+Decode and aligned F6 share the checks for reserved operation selectors, fixed
+bits, and PC operands. The test/compare and move aliases keep their normal
+operands. `PKHBT` and `PKHTB` use the allocated shift types and reject reserved
+flag and shift bits. An invalid row keeps all four bytes and supplies no target.
+
+ARMv6T2 permits SP-based ADD and SUB with LSL through 3 when the destination is
+SP. It also permits their compare aliases with SP as the base, and an unshifted
+MOV with one SP operand and flags clear. The other SP forms require Armv8-A.
+[Armv6T2 allocation and operands](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=241) ·
+[Arm A-profile allocation](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=1374)
+
+The [shared fixture](../tests/fixtures/thumb-shifted-register.tsv) covers both
+instruction byte orders, revision boundaries, IT context and the exact start of
+the next F6 hit. A separate 36,000-word comparison used 12,624 exact LLVM MC
+23.1.6 round trips and 432 ADD/SUB words whose SP destination is valid in the
+Armv8-A tables but still rejected by LLVM's assembler. Hiewbie agreed on all
+13,056 accepted words and their operands.
+
 ## Thumb-2 plain binary immediates
 
 The allocation covers wide ADD, SUB, ADR, MOVW, MOVT, saturating operations, and

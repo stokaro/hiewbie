@@ -85,6 +85,66 @@ pub fn file_tail_sample(cpu: u32, big: bool) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code, reason = "Shared by format and headless paging tests")]
+pub fn many_sections(cpu: u32, big: bool, sections: u32, build_commands: u32) -> Vec<u8> {
+    let wide = cpu & 0x0100_0000 != 0;
+    let section_bytes = section_size(cpu) * sections as usize;
+    let segment_bytes = segment_size(cpu) + section_bytes;
+    let build_bytes = 24 + 16 * 8;
+    let commands = segment_bytes + build_commands as usize * build_bytes;
+    let length = header_size(cpu) + commands;
+    let mut bytes = vec![0; length];
+    header(&mut bytes, cpu, big, 2, 1 + build_commands, commands as u32);
+    segment(&mut bytes, cpu, big, sections);
+    let segment_start = header_size(cpu);
+    bytes[segment_start + 8..segment_start + 14].copy_from_slice(b"__DATA");
+    segment_mapping(
+        &mut bytes,
+        cpu,
+        big,
+        0x1000,
+        length as u64,
+        0,
+        length as u64,
+        0,
+    );
+
+    let last = segment_start + segment_bytes - section_size(cpu);
+    bytes[last..last + 8].copy_from_slice(b"__last\0\x80");
+    bytes[last + 16..last + 22].copy_from_slice(b"__DATA");
+    put32(
+        &mut bytes,
+        last + if wide { 72 } else { 64 },
+        0x1234_5678,
+        big,
+    );
+    if wide {
+        put32(&mut bytes, last + 76, 0x89ab_cdef, big);
+    }
+
+    for (index, start) in (segment_start + segment_bytes..length)
+        .step_by(build_bytes)
+        .enumerate()
+    {
+        for (word, value) in [0x32, build_bytes as u32, 1, 0x000d_0001, 0x000e_0500, 16]
+            .into_iter()
+            .enumerate()
+        {
+            put32(&mut bytes, start + word * 4, value, big);
+        }
+        for tool in 0..16 {
+            put32(&mut bytes, start + 24 + tool * 8, 3, big);
+            put32(
+                &mut bytes,
+                start + 28 + tool * 8,
+                (index * 16 + tool) as u32,
+                big,
+            );
+        }
+    }
+    bytes
+}
+
 pub fn put32(bytes: &mut [u8], at: usize, value: u32, big: bool) {
     bytes[at..at + 4].copy_from_slice(&if big {
         value.to_be_bytes()

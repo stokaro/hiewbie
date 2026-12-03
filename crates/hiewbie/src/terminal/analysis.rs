@@ -1,8 +1,9 @@
 //! Native controls for the shared executable/decoder model.
 
+use hiewbie_core::FileLayoutSnapshot;
 use hiewbie_core::formats::{
-    BinaryFormat, DosHeader, Endian, Executable, FileLayout, FileRange, NeHeader, NeSelfLoader,
-    NetWareHeader, StructureKind, StructureRecord, StructureRef,
+    BinaryFormat, DosHeader, Endian, Executable, FileRange, NeHeader, NeSelfLoader, NetWareHeader,
+    StructureKind, StructureRecord, StructureRef,
 };
 use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
@@ -523,7 +524,7 @@ pub(super) struct AnalysisDialog {
     pub detail_scroll: usize,
     pub help: Option<Help>,
     timestamp_utc: bool,
-    layout: Option<FileLayout>,
+    layout: Option<FileLayoutSnapshot>,
     rows_origin: Option<ImageRowsOrigin>,
     pub(super) resource_filter_input: Option<Box<TextField>>,
     pub(super) resource_filter_history: History<String>,
@@ -652,8 +653,8 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::FileLayout => dialog
                 .layout
                 .as_ref()
-                .map_or(0, |layout| layout.ranges().len()),
-            AnalysisPage::Fields => executable.fields.len(),
+                .map_or(0, |snapshot| snapshot.layout().ranges().len()),
+            AnalysisPage::Fields => executable.header_field_count(),
             AnalysisPage::Structures
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
@@ -679,17 +680,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn file_layout_selection(&self, dialog: &AnalysisDialog) -> Result<FileRange, String> {
-        let layout = dialog
+        dialog
             .layout
             .as_ref()
-            .filter(|layout| {
-                self.editor
-                    .executable()
-                    .is_some_and(|image| layout.is_current(image))
-            })
-            .ok_or_else(|| "File ranges are stale. Press G to refresh.".to_owned())?;
-        layout
-            .file_range(dialog.selected)
+            .ok_or_else(|| "File ranges are stale. Press G to refresh.".to_owned())?
+            .checked_file_range(&self.editor, dialog.selected)
             .map_err(|error| error.to_string())
     }
 
@@ -1363,15 +1358,13 @@ impl<S: ByteSource> Ui<S> {
                 dialog.show_page(AnalysisPage::Structures, self.editor.executable());
             }
             KeyCode::Char('g' | 'G') if dialog.page != AnalysisPage::Profiles => {
-                if let Some(image) = self.editor.executable() {
-                    match image.file_layout() {
-                        Ok(layout) => {
-                            dialog.layout = Some(layout);
-                            dialog.page = AnalysisPage::FileLayout;
-                            dialog.selected = 0;
-                        }
-                        Err(error) => self.notice(error.to_string()),
+                match self.editor.file_layout_snapshot() {
+                    Ok(snapshot) => {
+                        dialog.layout = Some(snapshot);
+                        dialog.page = AnalysisPage::FileLayout;
+                        dialog.selected = 0;
                     }
+                    Err(error) => self.notice(error.to_string()),
                 }
             }
             KeyCode::Char('b' | 'B') if dialog.page == AnalysisPage::FileLayout && count > 0 => {
@@ -1454,7 +1447,7 @@ impl<S: ByteSource> Ui<S> {
                     if let Some(offset) = self
                         .editor
                         .executable()
-                        .and_then(|image| image.fields.get(dialog.selected))
+                        .and_then(|image| image.header_field(dialog.selected))
                         .map(|field| field.range.offset)
                     {
                         close = self.analysis_dispatch(
@@ -1832,7 +1825,7 @@ impl<S: ByteSource> Ui<S> {
                                 format!(
                                     "Regions {} | fields {} | structures {} | slices {}",
                                     executable.regions.len(),
-                                    executable.fields.len(),
+                                    executable.header_field_count(),
                                     executable.records.len(),
                                     executable.slices.len()
                                 ),
@@ -1880,10 +1873,12 @@ impl<S: ByteSource> Ui<S> {
                                         )
                                     }
                                     AnalysisPage::Fields => {
-                                        let field = &executable.fields[index];
+                                        let Some(field) = executable.header_field(index) else {
+                                            continue;
+                                        };
                                         format!(
                                             "{} = {:X}  FO {:X}+{:X}",
-                                            escaped_text(&field.name),
+                                            escaped_text(field.name),
                                             field.value,
                                             field.range.offset.get(),
                                             field.range.len
@@ -1927,12 +1922,12 @@ impl<S: ByteSource> Ui<S> {
         let mut lines = vec![Line::raw(
             "Enter follows FO bytes   B marks for export   F8 overview",
         )];
-        let current = dialog.layout.as_ref().filter(|layout| {
-            self.editor
-                .executable()
-                .is_some_and(|image| layout.is_current(image))
-        });
-        if let Some(layout) = current {
+        let current = dialog
+            .layout
+            .as_ref()
+            .filter(|snapshot| snapshot.is_current(&self.editor));
+        if let Some(snapshot) = current {
+            let layout = snapshot.layout();
             let rows = layout.ranges();
             if layout.inventory_incomplete() {
                 lines.push(Line::raw(

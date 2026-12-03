@@ -126,9 +126,17 @@ index. Range pages follow the terminal row order. The next-page arguments
 retain the selected Mach-O member. The structure dialog's command hint uses
 the same member and record page.
 
+Use the printed row index with `--range-bytes N` to stream that physical span
+to standard output. Keep the same `--slice` or `--dos-com` selection used to
+list the ranges. An index on any page works directly. Zero-fill and missing
+rows produce a diagnostic and no output bytes. The native range dialog and
+the CLI resolve the row against the current document revision and image
+selection before using its file offset.
+
 ```sh
 hiewbie --headers --header-page 1 image.bin
 hiewbie --ranges --range-page 0 --slice 1 universal.bin
+hiewbie --range-bytes 3 --slice 1 universal.bin > range.bin
 ```
 
 ## Shared record and navigation contract
@@ -185,8 +193,9 @@ available when the program count can be validated.
 ## PE32 and PE32+
 
 The common field view exposes the PE signature and `DOS.e_lfanew`, plus the
-stored fields below. The section list shows the decoded eight-byte section
-name and its source header. The DOS stub remains available as raw bytes.
+stored fields below. The section list shows the decoded section name. The
+field view shows all eight name bytes in file order and follows their exact
+span, including padding. The DOS stub remains available as raw bytes.
 
 | Group | Stored fields |
 | --- | --- |
@@ -200,10 +209,10 @@ section COFF relocation or line-number descriptor gets a structure row with
 its pointer field and any complete checked raw payload. The inspector keeps
 these file-only declarations separate from virtual mappings and PE base
 relocations. A partial descriptor or unsupported extended relocation count
-keeps the raw pointer field and leaves other tables available. At the
-header-field limit, mapping fields are retained for every section and the
-view reports the omitted optional fields.
-[Microsoft COFF relocation and line-number records](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#other-contents-of-the-file). PE base relocations
+keeps the raw pointer field and leaves other tables available. Fields and
+`--headers --header-page N` retain all ten stored fields for every accepted
+section, up to 4,095 sections within the load-region limit.
+[Microsoft PE section table](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-table-section-headers). PE base relocations
 use their distinct data directory. Extra optional-header bytes outside the
 declared directory list remain available as raw header bytes.
 
@@ -862,13 +871,24 @@ the host CPU does not choose a different member or thread-state layout.
 | Thin header | `Magic`, `CpuType`, `CpuSubtype`, `FileType`, `CommandCount`, `CommandBytes`, `Flags`, and Mach-O64's `Reserved`. Magic chooses width and byte order, and the reserved word is displayed as a stored value. |
 | Universal header and member descriptors | `Magic`, `SliceCount`, `CpuType`, `CpuSubtype`, `Offset`, `Size`, and the validated `Alignment` exponent. Fat64's `Reserved` word is displayed as a raw numeric field. Nested fat members are unsupported. |
 | Load commands | `Type` and `Size` for every bounded command. Command-specific interpretation is listed below. |
-| Segments | Name, `VirtualAddress`, `MemorySize`, `FileOffset`, `FileSize`, `MaxProtection`, `InitialProtection`, `SectionCount`, `Flags`. |
-| Sections | Section and segment names, `Address`, `Size`, `FileOffset`, `Alignment`, `RelocationOffset`, `RelocationCount`, `Flags`, `Reserved1`, `Reserved2`, and Mach-O64's `Reserved3`. Reserved values retain their stored bytes when section-specific interpretation is unavailable. |
+| Segments | `Name`, `VirtualAddress`, `MemorySize`, `FileOffset`, `FileSize`, `MaxProtection`, `InitialProtection`, `SectionCount`, `Flags`. |
+| Sections | `Name`, `SegmentName`, `Address`, `Size`, `FileOffset`, `Alignment`, `RelocationOffset`, `RelocationCount`, `Flags`, `Reserved1`, `Reserved2`, and Mach-O64's `Reserved3`. Reserved values retain their stored bytes when section-specific interpretation is unavailable. |
 
 The Fields list and paged `--headers` output show container and member offsets
 in the complete file. `Fat.Magic` points to the container header, while
 `MachO.Magic` and `MachO.Reserved` point inside the selected member.
-[Apple Mach-O header layouts](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h)
+The universal directory has its own field allowance. Wrapping a thin image
+that fills its structure record budget preserves the member fields and adds the
+container fields at their original offsets.
+The member's numeric field budget keeps the full headers of all retained
+commands, segments, and sections. Auxiliary relocation and thread fields have
+their own bounded allowances. Inline previews are processed afterward with
+independent field and read limits. A capped preview keeps the raw command
+available.
+The name fields follow the numeric rows. Each name shows all 16 stored bytes
+in file order, including NULs and any bytes that follow them. Enter follows
+the start of that exact span, even when the section has no valid data target.
+[Apple Mach-O header layouts](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h)
 and [universal header layouts](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/fat.h).
 
 | Structure | Implemented inspection | Explicit limits |
@@ -972,7 +992,8 @@ The common format request enforces these independent limits:
 | Cumulative bytes requested, including repeated reads | 1 MiB |
 | Table entries per applicable bounded traversal | 4,096 |
 | Retained load regions across the image | 4,096 |
-| Retained numeric header fields | 32,768 |
+| Retained numeric header fields | 32,768 by default, 41,014 for PE, up to 73,751 for ELF, up to 82,450 per thin Mach-O including up to 32,768 inline preview fields, plus up to 386 universal directory fields |
+| Retained Mach-O name fields | 12,288. At most one per command and two per section |
 | Retained structure records across all kinds | 4,096 |
 | Inspection notes | 256 |
 | Each structure name, detail, or note | 1,024 UTF-8 bytes |
@@ -1002,7 +1023,9 @@ Regression sources are:
   patch/reopen bytes.
 - [Mach-O parser tests](../crates/hiewbie-core/src/formats/macho_tests.rs):
   generated command, section, thread, relocation, endianness, and fat-member
-  coverage. They verify that malformed thread states preserve sibling commands
+  coverage. Exact 16-byte name fields retain padding and unprintable bytes in
+  both widths and byte orders. A malformed section data pointer leaves its names
+  available. Tests also verify that malformed thread states preserve sibling commands
   and that ambiguous or out-of-range entry declarations leave the entry
   unavailable while preserving the mappings. Linked section recovery is
   checked in both widths and byte orders. A mismatched section count tests
@@ -1026,12 +1049,22 @@ Regression sources are:
   offsets before encoding; automatic and explicit raw address modes remain usable.
 - [Terminal tests](../crates/hiewbie/src/terminal/structure_tests.rs): keys,
   long-list/detail navigation, tiny screens, raw fallback, and rejection of
-  stale field, region, structure, and symbol rows after save.
+  stale field, region, structure, and symbol rows after save. The Fields list
+  follows a section's segment name in the selected universal member and returns
+  to the original cursor position. Switching members invalidates the displayed
+  name row before it can move the cursor or change history.
 - [Native CLI tests](../crates/hiewbie/tests/structures_cli.rs): all output pages,
   selected-member global offsets, seven TE machine/entry cases, exact native
   save/reopen bytes, all baseline Mach-O thread modes in both byte orders,
   relocation-record save/reopen, malformed thread records alongside a checked
   entry, malformed fallback, and unknown-machine overrides.
+  The last header page of a 4,095-section PE32 or PE32+ image keeps the name
+  and COFF relocation and line-number descriptors with exact file spans.
+  Raw range output covers section padding, PE metadata and overlays, and Mach-O
+  container gaps and tails in either selected member. It checks multi-chunk
+  output and empty stdout for rejected virtual and missing rows. The
+  [analysis CLI tests](../crates/hiewbie/tests/analysis_cli.rs) export row 64
+  directly from the second page and verify its bytes.
   ELF32 and ELF64 tests in both byte orders insert and delete before the symbol
   table, verify section and referenced symbol offsets after undo and discard,
   and reopen the saved file to verify the exact bytes and tail range.

@@ -746,24 +746,86 @@ fn extended_table_maximum_keeps_high_section_and_symbol_indices_navigable() {
 }
 
 #[test]
-fn retained_record_and_numeric_field_caps_preserve_the_image() {
-    let mut bytes = elf(64, false, 2);
-    let count = 5000;
-    bytes.resize(section_header(64, count), 0);
-    put16(&mut bytes, 60, count as u16, false);
-    for index in 10..count {
-        section_u32(&mut bytes, 64, false, index, 4, 4, 1);
+fn every_retained_elf_section_record_keeps_all_stored_fields() {
+    for (bits, big) in [(32, false), (32, true), (64, false), (64, true)] {
+        let image = analyze(fixtures::many_sections(bits, big, 5000));
+        assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+        let mut fields = image
+            .header_fields()
+            .filter(|field| field.name.starts_with("Section["));
+        let width = if bits == 64 { 8 } else { 4 };
+        let entry_size_at = if bits == 64 { 56 } else { 36 };
+        for record in image
+            .records
+            .iter()
+            .filter(|record| record.kind == StructureKind::Section)
+        {
+            let prefix = format!("{}.", record.name);
+            for name in [
+                "Name",
+                "Type",
+                "Flags",
+                "Address",
+                "Offset",
+                "Size",
+                "Link",
+                "Info",
+                "Alignment",
+                "EntrySize",
+            ] {
+                let expected = format!("{prefix}{name}");
+                let field = fields
+                    .next()
+                    .unwrap_or_else(|| panic!("missing {expected}"));
+                assert_eq!(field.name, expected);
+                if name == "EntrySize" {
+                    assert_eq!(
+                        field.range,
+                        range(record.record.offset.get() + entry_size_at, width)
+                    );
+                    if record.record.offset.get() >= section_header(bits, 10) as u64 {
+                        assert_eq!(field.value, HeaderFieldValue::Number(32));
+                    }
+                }
+            }
+        }
+        assert!(fields.next().is_none());
+        assert!(image.notes.iter().any(|note| note.contains("record limit")));
+        assert_eq!(
+            image.va_to_file(VirtualAddress::new(BASE + 0x208)),
+            Ok(FileOffset::new(0x208))
+        );
     }
+}
+
+#[test]
+fn elf_load_fields_remain_available_after_the_structure_record_limit() {
+    let program_at = 0x800;
+    let load_at = program_at + MAX_FORMAT_RECORDS * 56;
+    let mut bytes = elf(64, false, 2);
+    let load_header = bytes[0x40..0x40 + 56].to_vec();
+    bytes.resize(load_at + 56, 0);
+    put64(&mut bytes, 32, program_at as u64, false);
+    put16(&mut bytes, 56, (MAX_FORMAT_RECORDS + 1) as u16, false);
+    for offset in (program_at..load_at).step_by(56) {
+        put32(&mut bytes, offset, 4, false); // PT_NOTE with an empty payload.
+    }
+    bytes[load_at..].copy_from_slice(&load_header);
     let image = analyze(bytes);
     assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
-    assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS);
-    assert!(image.notes.iter().any(|note| note.contains("record limit")));
-    assert!(
-        image
-            .notes
-            .iter()
-            .any(|note| note.contains("header-field limit"))
-    );
+    assert_eq!(image.regions[0].header, range(load_at as u64, 56));
+    let prefix = format!("Program[{MAX_FORMAT_RECORDS}].");
+    let load_fields: Vec<_> = image
+        .header_fields()
+        .filter(|field| field.name.starts_with(&prefix))
+        .collect();
+    assert_eq!(load_fields.len(), 8);
+    let physical = load_fields
+        .iter()
+        .find(|field| field.name.ends_with(".PhysicalAddress"))
+        .unwrap();
+    assert_eq!(physical.value, HeaderFieldValue::Number(BASE));
+    assert_eq!(physical.range, range((load_at + 24) as u64, 8));
     assert_eq!(
         image.va_to_file(VirtualAddress::new(BASE + 0x208)),
         Ok(FileOffset::new(0x208))

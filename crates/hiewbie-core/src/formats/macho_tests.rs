@@ -23,6 +23,61 @@ fn record<'a>(image: &'a Executable, name: &str) -> &'a StructureRecord {
 }
 
 #[test]
+fn macho_names_keep_the_full_stored_span_in_either_width_and_order() {
+    for cpu in [7, 0x0100_0007] {
+        for big in [false, true] {
+            let mut bytes = fixtures::linked_sections(cpu, big);
+            let command_name = header_size(cpu) + 8;
+            let section_name = section_at(cpu, 0);
+            let names = [
+                ("Segment[0].Name", command_name, *b"__TEXT\0trailing!"),
+                (
+                    "Section[1].Name",
+                    section_name,
+                    *b"\0stored\x1b\x80\xff\0\0\0\0\0\0",
+                ),
+                (
+                    "Section[1].SegmentName",
+                    section_name + 16,
+                    *b"__TEXT\0section!!",
+                ),
+            ];
+            for (_, offset, raw) in names {
+                bytes[offset..offset + raw.len()].copy_from_slice(&raw);
+            }
+            // The body pointer can fail while these complete header fields survive.
+            let offset_word = section_name + if cpu == 7 { 40 } else { 48 };
+            put32(&mut bytes, offset_word, u32::MAX, big);
+            let image = analyze(bytes).unwrap();
+            let row = record(&image, "Section[1] __TEXT,");
+            assert!(row.target.is_none());
+            for (name, offset, raw) in names {
+                let field = image
+                    .header_fields()
+                    .find(|field| field.name == name)
+                    .expect(name);
+                assert_eq!(field.value, HeaderFieldValue::Bytes(&raw));
+                assert_eq!(
+                    field.range,
+                    FileRange {
+                        offset: FileOffset::new(offset as u64),
+                        len: 16
+                    }
+                );
+            }
+            let section = image
+                .header_fields()
+                .find(|field| field.name == "Section[1].Name")
+                .unwrap();
+            assert_eq!(
+                format!("{:X}", section.value),
+                "0073746F7265641B80FF000000000000"
+            );
+        }
+    }
+}
+
+#[test]
 fn inline_macho_metadata_follows_exact_payloads_in_both_widths_and_orders() {
     for cpu in [7, 0x0100_0007] {
         for big in [false, true] {
@@ -1623,27 +1678,104 @@ fn edited_relocations_rebuild_interpretation_at_new_generation() {
 }
 
 #[test]
-fn fat_container_fields_cannot_exceed_the_shared_field_budget() {
-    let count = 3275_u32;
-    let commands = 72 + count * 80;
-    let length = 32 + commands as usize;
-    let mut thin = vec![0; length];
-    for (at, value) in [
-        (0, 0xfeed_facf),
-        (4, 0x0100_0007),
-        (12, 2),
-        (16, 1),
-        (20, commands),
-        (32, 0x19),
-        (36, commands),
-        (96, count),
-    ] {
-        put32(&mut thin, at, value, false);
+fn all_retained_macho_section_fields_fit_at_the_record_limit() {
+    let count = (MAX_FORMAT_RECORDS - 1) as u32;
+    for (cpu, wide) in [(7, false), (0x0100_0007, true)] {
+        for big in [false, true] {
+            let thin = fixtures::many_sections(cpu, big, count, 0);
+            let end = thin.len();
+            let image = analyze(thin).unwrap();
+            assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+            assert_eq!(
+                image.fields.len(),
+                if wide {
+                    18 + count as usize * 10
+                } else {
+                    17 + count as usize * 9
+                }
+            );
+            assert_eq!(
+                image.header_field_count() - image.fields.len(),
+                1 + 2 * count as usize
+            );
+            let tail = image.fields.last().unwrap();
+            let word = if wide { "Reserved3" } else { "Reserved2" };
+            assert_eq!(tail.name, format!("Section[{count}].{word}"));
+            assert_eq!(tail.value, if wide { 0x89ab_cdef } else { 0x1234_5678 });
+            assert_eq!(tail.range.offset, FileOffset::new((end - 4) as u64));
+            assert_eq!(tail.range.len, 4);
+            let label = format!("Section[{count}].Name");
+            let name = image
+                .header_fields()
+                .find(|field| field.name == label)
+                .unwrap();
+            assert_eq!(
+                name.value,
+                HeaderFieldValue::Bytes(b"__last\0\x80\0\0\0\0\0\0\0\0")
+            );
+            assert_eq!(
+                name.range.offset,
+                FileOffset::new((end - fixtures::section_size(cpu)) as u64)
+            );
+        }
     }
-    put64(&mut thin, 64, length as u64, false);
-    put64(&mut thin, 80, length as u64, false);
+    assert!(matches!(
+        analyze(fixtures::many_sections(0x0100_0007, false, count + 1, 0)),
+        Err(FormatError::Limit {
+            resource: "structure records",
+            limit: MAX_FORMAT_RECORDS
+        })
+    ));
+}
+
+#[test]
+fn macho_inline_preview_pressure_preserves_all_common_fields_and_raw_commands() {
+    let sections = 2995;
+    let build_commands = 1100;
+    let cpu = 0x0100_0007;
+    let thin = fixtures::many_sections(cpu, false, sections, build_commands);
+    let end = thin.len();
+    let image = analyze(thin).unwrap();
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    let last_section = image
+        .fields
+        .iter()
+        .find(|field| field.name == "Section[2995].Reserved3")
+        .unwrap();
+    assert_eq!(last_section.value, 0x89ab_cdef);
+    let preview = image
+        .fields
+        .iter()
+        .find(|field| field.name == "Command[257].Tool[15].Version")
+        .expect("inline preview within the byte budget");
+    assert_eq!(preview.value, 4111);
+    assert_eq!(preview.range.len, 4);
+    let last_command = record(&image, "Command[1100] LC_BUILD_VERSION");
+    assert_eq!(
+        last_command.record.offset,
+        FileOffset::new((end - 152) as u64)
+    );
+    assert_eq!(last_command.record.len, 152);
+    assert!(
+        last_command
+            .detail
+            .contains("Command bytes remain available")
+    );
+    assert!(
+        image
+            .fields
+            .iter()
+            .any(|field| field.name == "Command[1100].Size")
+    );
+}
+
+#[test]
+fn fat_container_fields_do_not_displace_a_complete_thin_inventory() {
+    let count = (MAX_FORMAT_RECORDS - 1) as u32;
+    let thin = fixtures::many_sections(0x0100_0007, false, count, 0);
+    let length = thin.len();
     let image = analyze(thin.clone()).unwrap();
-    assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS);
+    assert_eq!(image.fields.len(), 18 + 10 * count as usize);
     let mut fat = vec![0; 0x1000 + length];
     for (at, value) in [
         (0, 0xcafe_babe),
@@ -1656,11 +1788,37 @@ fn fat_container_fields_cannot_exceed_the_shared_field_budget() {
         put32(&mut fat, at, value, true);
     }
     fat[0x1000..].copy_from_slice(&thin);
-    assert!(matches!(
-        analyze(fat),
-        Err(FormatError::Limit {
-            resource: "header fields",
-            limit: MAX_FORMAT_FIELDS
-        })
-    ));
+    let universal = analyze(fat).unwrap();
+    assert_eq!(universal.selected_slice, Some(0));
+    assert_eq!(
+        universal.header_field_count(),
+        image.header_field_count() + 7
+    );
+    let mut member_fields = universal
+        .header_fields()
+        .filter(|field| !field.name.starts_with("Fat.") && !field.name.starts_with("Fat["));
+    for field in image.header_fields() {
+        let stored = member_fields.next().unwrap();
+        assert_eq!(stored.name, field.name);
+        assert_eq!(stored.value, field.value);
+        assert_eq!(
+            stored.range,
+            FileRange {
+                offset: FileOffset::new(field.range.offset.get() + 0x1000),
+                len: field.range.len,
+            }
+        );
+    }
+    assert!(member_fields.next().is_none());
+    let magic = universal
+        .header_fields()
+        .find(|field| field.name == "Fat.Magic")
+        .unwrap();
+    assert_eq!(
+        magic.range,
+        FileRange {
+            offset: FileOffset::new(0),
+            len: 4,
+        }
+    );
 }

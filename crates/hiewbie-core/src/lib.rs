@@ -40,9 +40,10 @@ pub use command::{
     ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan,
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
     CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
-    EncodedCharacter, FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES,
-    NamedCommandError, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ScriptPlayback,
-    ScriptStep, ViewControl, ViewMode, command_info, resolve_command,
+    EncodedCharacter, FileLayoutSnapshot, FileNavigation, IntegerEditor, IntegerTarget,
+    IntegerWidth, MAX_SCRIPT_BYTES, NamedCommandError, PeChecksumProgress, PeChecksumProposal,
+    PeChecksumRun, ScriptPlayback, ScriptStep, ViewControl, ViewMode, command_info,
+    resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

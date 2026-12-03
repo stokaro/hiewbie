@@ -145,15 +145,25 @@ on suitable hardware, VMs, or emulators. Each job records its actual runtime
 class and leaves missing execution evidence incomplete.
 Format/architecture inspection must reject a host binary packaged under a target name.
 
-Both qualification builders pin the SHA-256 and Ubuntu archive signature of
-the chosen Noble release metadata. The first APT invocation uses HTTPS with
-the CA bundle mounted from a digest-pinned Alpine 3.23.8 build stage.
+Both qualification builders carry the original Ubuntu-signed `InRelease`
+files for `noble` and `noble-updates` in the
+[build context](../build/ubuntu-snapshot/dists). They came from [Ubuntu Snapshot
+20261129T100000Z](https://snapshot.ubuntu.com/ubuntu/20261129T100000Z/) and are
+unchanged copies of the files already pinned by SHA-256. Before configuring
+APT, the builder verifies each file against the pinned digest and the Ubuntu
+archive keyring. The build context also carries the two compressed amd64
+`noble-updates` package indexes under their published SHA-256 paths. The
+`main` index was reconstructed from a verified build cache and matches the
+compressed hash in `InRelease`. The `universe` index came from the snapshot.
+APT checks the indexes against the signed metadata and verifies packages
+against those indexes. The first APT invocation uses HTTPS with the CA bundle
+mounted from a digest-pinned Alpine 3.23.8 build stage.
 The same installation step installs Ubuntu's `ca-certificates` package for
-subsequent connections. APT uses the local signed metadata to fetch
-indexes by hash and verify packages, with alternate origins at the MIT mirror,
-the Ubuntu archive, and Ubuntu Snapshot. The RISC-V guest packages still use
-Ubuntu Ports. The build stops if the expected release metadata, index, or exact
-package cannot be verified.
+subsequent connections. The MIT mirror, the Ubuntu archive, and Ubuntu Snapshot
+can each supply verified indexes and packages. Ubuntu Ports supplies the RISC-V
+guest packages. The build stops if the expected release metadata, index, or
+exact package cannot be verified. Snapshot refreshes replace the release
+metadata and the corresponding by-hash indexes together.
 
 The builder context is the shared directory `build`. Use
 `--file build/freebsd/Dockerfile build` or `--file build/riscv/Dockerfile build`

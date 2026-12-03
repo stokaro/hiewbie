@@ -630,6 +630,9 @@ fn segment<S: ByteSource>(
         flags,
         header: reader.range(at, size)?,
     };
+    let mut name_bytes = [0; 16];
+    name_bytes.copy_from_slice(&bytes[8..24]);
+    reader.raw_header_field(image, format!("Segment[{index}].Name"), name_bytes, at + 8)?;
     let scalar = if wide { 8 } else { 4 };
     for (label, value, relative) in [
         ("VirtualAddress", address, 24),
@@ -875,6 +878,16 @@ fn section<S: ByteSource>(
         geometry_verified: problem.is_none(),
         zero_fill,
     };
+    for (offset, field) in [(0, "Name"), (16, "SegmentName")] {
+        let mut name_bytes = [0; 16];
+        name_bytes.copy_from_slice(&bytes[offset..offset + 16]);
+        reader.raw_header_field(
+            image,
+            format!("{}.{field}", section.label),
+            name_bytes,
+            at + offset as u64,
+        )?;
+    }
     reader.field(
         image,
         format!("{}.Address", section.label),

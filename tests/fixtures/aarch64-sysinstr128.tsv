@@ -1,0 +1,191 @@
+# Arm DDI0602 2025-03 SYSP and TLBIP. LLVM MC 23.1.6, aarch64, +v9.7a,+d128.
+# Positive rows assembled with LLVM. Odd Rt controls follow the Arm decode constraint.
+# Family, stored little-endian bytes, source or encoding description, expected text or status.
+a64-sysinstr128	228148D5	tlbip vae1os, x2, x3	tlbip vae1os, x2, x3
+a64-sysinstr128	628148D5	tlbip vaae1os, x2, x3	tlbip vaae1os, x2, x3
+a64-sysinstr128	A28148D5	tlbip vale1os, x2, x3	tlbip vale1os, x2, x3
+a64-sysinstr128	E28148D5	tlbip vaale1os, x2, x3	tlbip vaale1os, x2, x3
+a64-sysinstr128	228248D5	tlbip rvae1is, x2, x3	tlbip rvae1is, x2, x3
+a64-sysinstr128	628248D5	tlbip rvaae1is, x2, x3	tlbip rvaae1is, x2, x3
+a64-sysinstr128	A28248D5	tlbip rvale1is, x2, x3	tlbip rvale1is, x2, x3
+a64-sysinstr128	E28248D5	tlbip rvaale1is, x2, x3	tlbip rvaale1is, x2, x3
+a64-sysinstr128	228348D5	tlbip vae1is, x2, x3	tlbip vae1is, x2, x3
+a64-sysinstr128	628348D5	tlbip vaae1is, x2, x3	tlbip vaae1is, x2, x3
+a64-sysinstr128	A28348D5	tlbip vale1is, x2, x3	tlbip vale1is, x2, x3
+a64-sysinstr128	E28348D5	tlbip vaale1is, x2, x3	tlbip vaale1is, x2, x3
+a64-sysinstr128	228548D5	tlbip rvae1os, x2, x3	tlbip rvae1os, x2, x3
+a64-sysinstr128	628548D5	tlbip rvaae1os, x2, x3	tlbip rvaae1os, x2, x3
+a64-sysinstr128	A28548D5	tlbip rvale1os, x2, x3	tlbip rvale1os, x2, x3
+a64-sysinstr128	E28548D5	tlbip rvaale1os, x2, x3	tlbip rvaale1os, x2, x3
+a64-sysinstr128	228648D5	tlbip rvae1, x2, x3	tlbip rvae1, x2, x3
+a64-sysinstr128	628648D5	tlbip rvaae1, x2, x3	tlbip rvaae1, x2, x3
+a64-sysinstr128	A28648D5	tlbip rvale1, x2, x3	tlbip rvale1, x2, x3
+a64-sysinstr128	E28648D5	tlbip rvaale1, x2, x3	tlbip rvaale1, x2, x3
+a64-sysinstr128	228748D5	tlbip vae1, x2, x3	tlbip vae1, x2, x3
+a64-sysinstr128	628748D5	tlbip vaae1, x2, x3	tlbip vaae1, x2, x3
+a64-sysinstr128	A28748D5	tlbip vale1, x2, x3	tlbip vale1, x2, x3
+a64-sysinstr128	E28748D5	tlbip vaale1, x2, x3	tlbip vaale1, x2, x3
+a64-sysinstr128	229148D5	tlbip vae1osnxs, x2, x3	tlbip vae1osnxs, x2, x3
+a64-sysinstr128	629148D5	tlbip vaae1osnxs, x2, x3	tlbip vaae1osnxs, x2, x3
+a64-sysinstr128	A29148D5	tlbip vale1osnxs, x2, x3	tlbip vale1osnxs, x2, x3
+a64-sysinstr128	E29148D5	tlbip vaale1osnxs, x2, x3	tlbip vaale1osnxs, x2, x3
+a64-sysinstr128	229248D5	tlbip rvae1isnxs, x2, x3	tlbip rvae1isnxs, x2, x3
+a64-sysinstr128	629248D5	tlbip rvaae1isnxs, x2, x3	tlbip rvaae1isnxs, x2, x3
+a64-sysinstr128	A29248D5	tlbip rvale1isnxs, x2, x3	tlbip rvale1isnxs, x2, x3
+a64-sysinstr128	E29248D5	tlbip rvaale1isnxs, x2, x3	tlbip rvaale1isnxs, x2, x3
+a64-sysinstr128	229348D5	tlbip vae1isnxs, x2, x3	tlbip vae1isnxs, x2, x3
+a64-sysinstr128	629348D5	tlbip vaae1isnxs, x2, x3	tlbip vaae1isnxs, x2, x3
+a64-sysinstr128	A29348D5	tlbip vale1isnxs, x2, x3	tlbip vale1isnxs, x2, x3
+a64-sysinstr128	E29348D5	tlbip vaale1isnxs, x2, x3	tlbip vaale1isnxs, x2, x3
+a64-sysinstr128	229548D5	tlbip rvae1osnxs, x2, x3	tlbip rvae1osnxs, x2, x3
+a64-sysinstr128	629548D5	tlbip rvaae1osnxs, x2, x3	tlbip rvaae1osnxs, x2, x3
+a64-sysinstr128	A29548D5	tlbip rvale1osnxs, x2, x3	tlbip rvale1osnxs, x2, x3
+a64-sysinstr128	E29548D5	tlbip rvaale1osnxs, x2, x3	tlbip rvaale1osnxs, x2, x3
+a64-sysinstr128	229648D5	tlbip rvae1nxs, x2, x3	tlbip rvae1nxs, x2, x3
+a64-sysinstr128	629648D5	tlbip rvaae1nxs, x2, x3	tlbip rvaae1nxs, x2, x3
+a64-sysinstr128	A29648D5	tlbip rvale1nxs, x2, x3	tlbip rvale1nxs, x2, x3
+a64-sysinstr128	E29648D5	tlbip rvaale1nxs, x2, x3	tlbip rvaale1nxs, x2, x3
+a64-sysinstr128	229748D5	tlbip vae1nxs, x2, x3	tlbip vae1nxs, x2, x3
+a64-sysinstr128	629748D5	tlbip vaae1nxs, x2, x3	tlbip vaae1nxs, x2, x3
+a64-sysinstr128	A29748D5	tlbip vale1nxs, x2, x3	tlbip vale1nxs, x2, x3
+a64-sysinstr128	E29748D5	tlbip vaale1nxs, x2, x3	tlbip vaale1nxs, x2, x3
+a64-sysinstr128	22804CD5	tlbip ipas2e1is, x2, x3	tlbip ipas2e1is, x2, x3
+a64-sysinstr128	42804CD5	tlbip ripas2e1is, x2, x3	tlbip ripas2e1is, x2, x3
+a64-sysinstr128	A2804CD5	tlbip ipas2le1is, x2, x3	tlbip ipas2le1is, x2, x3
+a64-sysinstr128	C2804CD5	tlbip ripas2le1is, x2, x3	tlbip ripas2le1is, x2, x3
+a64-sysinstr128	22814CD5	tlbip vae2os, x2, x3	tlbip vae2os, x2, x3
+a64-sysinstr128	A2814CD5	tlbip vale2os, x2, x3	tlbip vale2os, x2, x3
+a64-sysinstr128	22824CD5	tlbip rvae2is, x2, x3	tlbip rvae2is, x2, x3
+a64-sysinstr128	A2824CD5	tlbip rvale2is, x2, x3	tlbip rvale2is, x2, x3
+a64-sysinstr128	22834CD5	tlbip vae2is, x2, x3	tlbip vae2is, x2, x3
+a64-sysinstr128	A2834CD5	tlbip vale2is, x2, x3	tlbip vale2is, x2, x3
+a64-sysinstr128	02844CD5	tlbip ipas2e1os, x2, x3	tlbip ipas2e1os, x2, x3
+a64-sysinstr128	22844CD5	tlbip ipas2e1, x2, x3	tlbip ipas2e1, x2, x3
+a64-sysinstr128	42844CD5	tlbip ripas2e1, x2, x3	tlbip ripas2e1, x2, x3
+a64-sysinstr128	62844CD5	tlbip ripas2e1os, x2, x3	tlbip ripas2e1os, x2, x3
+a64-sysinstr128	82844CD5	tlbip ipas2le1os, x2, x3	tlbip ipas2le1os, x2, x3
+a64-sysinstr128	A2844CD5	tlbip ipas2le1, x2, x3	tlbip ipas2le1, x2, x3
+a64-sysinstr128	C2844CD5	tlbip ripas2le1, x2, x3	tlbip ripas2le1, x2, x3
+a64-sysinstr128	E2844CD5	tlbip ripas2le1os, x2, x3	tlbip ripas2le1os, x2, x3
+a64-sysinstr128	22854CD5	tlbip rvae2os, x2, x3	tlbip rvae2os, x2, x3
+a64-sysinstr128	A2854CD5	tlbip rvale2os, x2, x3	tlbip rvale2os, x2, x3
+a64-sysinstr128	22864CD5	tlbip rvae2, x2, x3	tlbip rvae2, x2, x3
+a64-sysinstr128	A2864CD5	tlbip rvale2, x2, x3	tlbip rvale2, x2, x3
+a64-sysinstr128	22874CD5	tlbip vae2, x2, x3	tlbip vae2, x2, x3
+a64-sysinstr128	A2874CD5	tlbip vale2, x2, x3	tlbip vale2, x2, x3
+a64-sysinstr128	22904CD5	tlbip ipas2e1isnxs, x2, x3	tlbip ipas2e1isnxs, x2, x3
+a64-sysinstr128	42904CD5	tlbip ripas2e1isnxs, x2, x3	tlbip ripas2e1isnxs, x2, x3
+a64-sysinstr128	A2904CD5	tlbip ipas2le1isnxs, x2, x3	tlbip ipas2le1isnxs, x2, x3
+a64-sysinstr128	C2904CD5	tlbip ripas2le1isnxs, x2, x3	tlbip ripas2le1isnxs, x2, x3
+a64-sysinstr128	22914CD5	tlbip vae2osnxs, x2, x3	tlbip vae2osnxs, x2, x3
+a64-sysinstr128	A2914CD5	tlbip vale2osnxs, x2, x3	tlbip vale2osnxs, x2, x3
+a64-sysinstr128	22924CD5	tlbip rvae2isnxs, x2, x3	tlbip rvae2isnxs, x2, x3
+a64-sysinstr128	A2924CD5	tlbip rvale2isnxs, x2, x3	tlbip rvale2isnxs, x2, x3
+a64-sysinstr128	22934CD5	tlbip vae2isnxs, x2, x3	tlbip vae2isnxs, x2, x3
+a64-sysinstr128	A2934CD5	tlbip vale2isnxs, x2, x3	tlbip vale2isnxs, x2, x3
+a64-sysinstr128	02944CD5	tlbip ipas2e1osnxs, x2, x3	tlbip ipas2e1osnxs, x2, x3
+a64-sysinstr128	22944CD5	tlbip ipas2e1nxs, x2, x3	tlbip ipas2e1nxs, x2, x3
+a64-sysinstr128	42944CD5	tlbip ripas2e1nxs, x2, x3	tlbip ripas2e1nxs, x2, x3
+a64-sysinstr128	62944CD5	tlbip ripas2e1osnxs, x2, x3	tlbip ripas2e1osnxs, x2, x3
+a64-sysinstr128	82944CD5	tlbip ipas2le1osnxs, x2, x3	tlbip ipas2le1osnxs, x2, x3
+a64-sysinstr128	A2944CD5	tlbip ipas2le1nxs, x2, x3	tlbip ipas2le1nxs, x2, x3
+a64-sysinstr128	C2944CD5	tlbip ripas2le1nxs, x2, x3	tlbip ripas2le1nxs, x2, x3
+a64-sysinstr128	E2944CD5	tlbip ripas2le1osnxs, x2, x3	tlbip ripas2le1osnxs, x2, x3
+a64-sysinstr128	22954CD5	tlbip rvae2osnxs, x2, x3	tlbip rvae2osnxs, x2, x3
+a64-sysinstr128	A2954CD5	tlbip rvale2osnxs, x2, x3	tlbip rvale2osnxs, x2, x3
+a64-sysinstr128	22964CD5	tlbip rvae2nxs, x2, x3	tlbip rvae2nxs, x2, x3
+a64-sysinstr128	A2964CD5	tlbip rvale2nxs, x2, x3	tlbip rvale2nxs, x2, x3
+a64-sysinstr128	22974CD5	tlbip vae2nxs, x2, x3	tlbip vae2nxs, x2, x3
+a64-sysinstr128	A2974CD5	tlbip vale2nxs, x2, x3	tlbip vale2nxs, x2, x3
+a64-sysinstr128	22814ED5	tlbip vae3os, x2, x3	tlbip vae3os, x2, x3
+a64-sysinstr128	A2814ED5	tlbip vale3os, x2, x3	tlbip vale3os, x2, x3
+a64-sysinstr128	22824ED5	tlbip rvae3is, x2, x3	tlbip rvae3is, x2, x3
+a64-sysinstr128	A2824ED5	tlbip rvale3is, x2, x3	tlbip rvale3is, x2, x3
+a64-sysinstr128	22834ED5	tlbip vae3is, x2, x3	tlbip vae3is, x2, x3
+a64-sysinstr128	A2834ED5	tlbip vale3is, x2, x3	tlbip vale3is, x2, x3
+a64-sysinstr128	22854ED5	tlbip rvae3os, x2, x3	tlbip rvae3os, x2, x3
+a64-sysinstr128	A2854ED5	tlbip rvale3os, x2, x3	tlbip rvale3os, x2, x3
+a64-sysinstr128	22864ED5	tlbip rvae3, x2, x3	tlbip rvae3, x2, x3
+a64-sysinstr128	A2864ED5	tlbip rvale3, x2, x3	tlbip rvale3, x2, x3
+a64-sysinstr128	22874ED5	tlbip vae3, x2, x3	tlbip vae3, x2, x3
+a64-sysinstr128	A2874ED5	tlbip vale3, x2, x3	tlbip vale3, x2, x3
+a64-sysinstr128	22914ED5	tlbip vae3osnxs, x2, x3	tlbip vae3osnxs, x2, x3
+a64-sysinstr128	A2914ED5	tlbip vale3osnxs, x2, x3	tlbip vale3osnxs, x2, x3
+a64-sysinstr128	22924ED5	tlbip rvae3isnxs, x2, x3	tlbip rvae3isnxs, x2, x3
+a64-sysinstr128	A2924ED5	tlbip rvale3isnxs, x2, x3	tlbip rvale3isnxs, x2, x3
+a64-sysinstr128	22934ED5	tlbip vae3isnxs, x2, x3	tlbip vae3isnxs, x2, x3
+a64-sysinstr128	A2934ED5	tlbip vale3isnxs, x2, x3	tlbip vale3isnxs, x2, x3
+a64-sysinstr128	22954ED5	tlbip rvae3osnxs, x2, x3	tlbip rvae3osnxs, x2, x3
+a64-sysinstr128	A2954ED5	tlbip rvale3osnxs, x2, x3	tlbip rvale3osnxs, x2, x3
+a64-sysinstr128	22964ED5	tlbip rvae3nxs, x2, x3	tlbip rvae3nxs, x2, x3
+a64-sysinstr128	A2964ED5	tlbip rvale3nxs, x2, x3	tlbip rvale3nxs, x2, x3
+a64-sysinstr128	22974ED5	tlbip vae3nxs, x2, x3	tlbip vae3nxs, x2, x3
+a64-sysinstr128	A2974ED5	tlbip vale3nxs, x2, x3	tlbip vale3nxs, x2, x3
+a64-sysinstr128	208148D5	tlbip vae1os, x0, x1	tlbip vae1os, x0, x1
+a64-sysinstr128	E0FF4FD5	sysp #7, c15, c15, #7, x0, x1	sysp #7, c15, c15, #7, x0, x1
+a64-sysinstr128	E2FF4FD5	sysp #7, c15, c15, #7, x2, x3	sysp #7, c15, c15, #7, x2, x3
+a64-sysinstr128	248148D5	tlbip vae1os, x4, x5	tlbip vae1os, x4, x5
+a64-sysinstr128	E4FF4FD5	sysp #7, c15, c15, #7, x4, x5	sysp #7, c15, c15, #7, x4, x5
+a64-sysinstr128	268148D5	tlbip vae1os, x6, x7	tlbip vae1os, x6, x7
+a64-sysinstr128	E6FF4FD5	sysp #7, c15, c15, #7, x6, x7	sysp #7, c15, c15, #7, x6, x7
+a64-sysinstr128	288148D5	tlbip vae1os, x8, x9	tlbip vae1os, x8, x9
+a64-sysinstr128	E8FF4FD5	sysp #7, c15, c15, #7, x8, x9	sysp #7, c15, c15, #7, x8, x9
+a64-sysinstr128	2A8148D5	tlbip vae1os, x10, x11	tlbip vae1os, x10, x11
+a64-sysinstr128	EAFF4FD5	sysp #7, c15, c15, #7, x10, x11	sysp #7, c15, c15, #7, x10, x11
+a64-sysinstr128	2C8148D5	tlbip vae1os, x12, x13	tlbip vae1os, x12, x13
+a64-sysinstr128	ECFF4FD5	sysp #7, c15, c15, #7, x12, x13	sysp #7, c15, c15, #7, x12, x13
+a64-sysinstr128	2E8148D5	tlbip vae1os, x14, x15	tlbip vae1os, x14, x15
+a64-sysinstr128	EEFF4FD5	sysp #7, c15, c15, #7, x14, x15	sysp #7, c15, c15, #7, x14, x15
+a64-sysinstr128	308148D5	tlbip vae1os, x16, x17	tlbip vae1os, x16, x17
+a64-sysinstr128	F0FF4FD5	sysp #7, c15, c15, #7, x16, x17	sysp #7, c15, c15, #7, x16, x17
+a64-sysinstr128	328148D5	tlbip vae1os, x18, x19	tlbip vae1os, x18, x19
+a64-sysinstr128	F2FF4FD5	sysp #7, c15, c15, #7, x18, x19	sysp #7, c15, c15, #7, x18, x19
+a64-sysinstr128	348148D5	tlbip vae1os, x20, x21	tlbip vae1os, x20, x21
+a64-sysinstr128	F4FF4FD5	sysp #7, c15, c15, #7, x20, x21	sysp #7, c15, c15, #7, x20, x21
+a64-sysinstr128	368148D5	tlbip vae1os, x22, x23	tlbip vae1os, x22, x23
+a64-sysinstr128	F6FF4FD5	sysp #7, c15, c15, #7, x22, x23	sysp #7, c15, c15, #7, x22, x23
+a64-sysinstr128	388148D5	tlbip vae1os, x24, x25	tlbip vae1os, x24, x25
+a64-sysinstr128	F8FF4FD5	sysp #7, c15, c15, #7, x24, x25	sysp #7, c15, c15, #7, x24, x25
+a64-sysinstr128	3A8148D5	tlbip vae1os, x26, x27	tlbip vae1os, x26, x27
+a64-sysinstr128	FAFF4FD5	sysp #7, c15, c15, #7, x26, x27	sysp #7, c15, c15, #7, x26, x27
+a64-sysinstr128	3C8148D5	tlbip vae1os, x28, x29	tlbip vae1os, x28, x29
+a64-sysinstr128	FCFF4FD5	sysp #7, c15, c15, #7, x28, x29	sysp #7, c15, c15, #7, x28, x29
+a64-sysinstr128	3E8148D5	tlbip vae1os, x30, xzr	tlbip vae1os, x30, xzr
+a64-sysinstr128	FEFF4FD5	sysp #7, c15, c15, #7, x30, xzr	sysp #7, c15, c15, #7, x30, xzr
+a64-sysinstr128	3F8148D5	tlbip vae1os, xzr, xzr	tlbip vae1os, xzr, xzr
+a64-sysinstr128	FFFF4FD5	sysp #7, c15, c15, #7	sysp #7, c15, c15, #7
+a64-sysinstr128	1F8148D5	sysp #0, c8, c1, #0	sysp #0, c8, c1, #0
+a64-sysinstr128	408348D5	sysp #0, c8, c3, #2, x0, x1	sysp #0, c8, c3, #2, x0, x1
+a64-sysinstr128	208177D5	mrrs x0, x1, s2_7_c8_c1_1	mrrs x0, x1, s2_7_c8_c1_1
+a64-sysinstr128	208157D5	msrr s2_7_c8_c1_1, x0, x1	msrr s2_7_c8_c1_1, x0, x1
+a64-sysinstr128	218148D5	tlbip vae1os with odd Rt=1	invalid
+a64-sysinstr128	238148D5	tlbip vae1os with odd Rt=3	invalid
+a64-sysinstr128	258148D5	tlbip vae1os with odd Rt=5	invalid
+a64-sysinstr128	278148D5	tlbip vae1os with odd Rt=7	invalid
+a64-sysinstr128	298148D5	tlbip vae1os with odd Rt=9	invalid
+a64-sysinstr128	2B8148D5	tlbip vae1os with odd Rt=11	invalid
+a64-sysinstr128	2D8148D5	tlbip vae1os with odd Rt=13	invalid
+a64-sysinstr128	2F8148D5	tlbip vae1os with odd Rt=15	invalid
+a64-sysinstr128	318148D5	tlbip vae1os with odd Rt=17	invalid
+a64-sysinstr128	338148D5	tlbip vae1os with odd Rt=19	invalid
+a64-sysinstr128	358148D5	tlbip vae1os with odd Rt=21	invalid
+a64-sysinstr128	378148D5	tlbip vae1os with odd Rt=23	invalid
+a64-sysinstr128	398148D5	tlbip vae1os with odd Rt=25	invalid
+a64-sysinstr128	3B8148D5	tlbip vae1os with odd Rt=27	invalid
+a64-sysinstr128	3D8148D5	tlbip vae1os with odd Rt=29	invalid
+a64-sysinstr128	E1FF4FD5	numeric sysp with odd Rt=1	invalid
+a64-sysinstr128	E3FF4FD5	numeric sysp with odd Rt=3	invalid
+a64-sysinstr128	E5FF4FD5	numeric sysp with odd Rt=5	invalid
+a64-sysinstr128	E7FF4FD5	numeric sysp with odd Rt=7	invalid
+a64-sysinstr128	E9FF4FD5	numeric sysp with odd Rt=9	invalid
+a64-sysinstr128	EBFF4FD5	numeric sysp with odd Rt=11	invalid
+a64-sysinstr128	EDFF4FD5	numeric sysp with odd Rt=13	invalid
+a64-sysinstr128	EFFF4FD5	numeric sysp with odd Rt=15	invalid
+a64-sysinstr128	F1FF4FD5	numeric sysp with odd Rt=17	invalid
+a64-sysinstr128	F3FF4FD5	numeric sysp with odd Rt=19	invalid
+a64-sysinstr128	F5FF4FD5	numeric sysp with odd Rt=21	invalid
+a64-sysinstr128	F7FF4FD5	numeric sysp with odd Rt=23	invalid
+a64-sysinstr128	F9FF4FD5	numeric sysp with odd Rt=25	invalid
+a64-sysinstr128	FBFF4FD5	numeric sysp with odd Rt=27	invalid
+a64-sysinstr128	FDFF4FD5	numeric sysp with odd Rt=29	invalid
+a64-sysinstr128	20816FD5	SYSP neighbor with L=1 and MRRS op0 outside 2..3	-

@@ -343,7 +343,9 @@ fn malformed_metadata_fails_clearly_while_raw_dump_and_manual_decode_remain_avai
 fn cli_output_budgets_report_omitted_metadata_and_limit_disassembly_rows() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("many-regions.elf");
-    fs::write(&path, many_regions_elf()).unwrap();
+    let mut bytes = many_regions_elf();
+    bytes[0x20f8] = 0xa5;
+    fs::write(&path, &bytes).unwrap();
     let output = text(&invoke(&path, &["--headers"]));
     assert!(output.contains("36 additional regions omitted"));
     assert!(output.contains("additional fields omitted"));
@@ -358,8 +360,16 @@ fn cli_output_budgets_report_omitted_metadata_and_limit_disassembly_rows() {
     assert!(first.contains("  [63]"));
     assert!(!first.contains("  [64]"));
     let second = text(&invoke(&path, &["--ranges", "--range-page=1"]));
-    assert!(second.contains("  [64]"));
+    assert!(second.contains("  [64] FO 00000000000020F8+1"), "{second}");
     assert!(!second.contains("  [63]"));
+    let raw = invoke(&path, &["--range-bytes", "64"]);
+    assert!(
+        raw.status.success(),
+        "{}",
+        String::from_utf8_lossy(&raw.stderr)
+    );
+    assert_eq!(raw.stdout, [0xa5]);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
     assert!(
         !invoke(&path, &["--ranges", "--range-page=999"])
             .status

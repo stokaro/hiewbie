@@ -223,6 +223,46 @@ pub fn many_directory_entries_sample(count: usize) -> Vec<u8> {
     bytes
 }
 
+/// A large inspection fixture with one mapped section at the end of the table.
+#[allow(dead_code, reason = "Shared by parser and frontend verification")]
+pub fn many_sections_sample(machine: u16, count: u16) -> (Vec<u8>, usize) {
+    let optional = 0x98;
+    let minimum = if machine == 0x8664 { 112 } else { 96 };
+    let section_table = optional + minimum;
+    let table_end = section_table + usize::from(count) * 40;
+    let headers_size = table_end.next_multiple_of(0x200);
+    let entry_rva = headers_size.next_multiple_of(0x1000);
+    let code_end = headers_size + 0x200;
+    let last = table_end - 40;
+    let mut bytes = sample(machine);
+    bytes.resize(code_end + 16, 0);
+    bytes[section_table..].fill(0);
+    word(&mut bytes, 0x86, count);
+    word(&mut bytes, 0x94, minimum as u16);
+    dword(&mut bytes, optional + 16, entry_rva as u32);
+    dword(&mut bytes, optional + 56, (entry_rva + 0x1000) as u32);
+    dword(&mut bytes, optional + 60, headers_size as u32);
+    dword(&mut bytes, section_table - 4, 0);
+
+    bytes[last..last + 8].copy_from_slice(b".last\0\0\0");
+    for (offset, value) in [
+        (8, 0x20),
+        (12, entry_rva),
+        (16, 0x200),
+        (20, headers_size),
+        (24, code_end),
+        (28, code_end + 10),
+        (36, 0x6000_0020),
+    ] {
+        dword(&mut bytes, last + offset, value as u32);
+    }
+    word(&mut bytes, last + 32, 1);
+    word(&mut bytes, last + 34, 1);
+    bytes[headers_size] = 0xc3;
+    bytes[code_end..code_end + 16].copy_from_slice(b"COFF-RELOC+LINES");
+    (bytes, last)
+}
+
 /// 64 MOV references. The last immediate also has a file-backed HIGHLOW record.
 #[allow(
     dead_code,

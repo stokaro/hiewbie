@@ -9,34 +9,20 @@ keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
 metadata=/var/lib/hiewbie-ubuntu-snapshot
 mirror_list=/etc/apt/hiewbie-ubuntu-mirrors.list
 sources=/etc/apt/sources.list.d/hiewbie.list
-download=$(mktemp -d)
-trap 'rm -rf -- "$download"' EXIT
-chown _apt "$download"
 
-fetch_release() {
+verify_release() {
     suite=$1
     digest=$2
     release="$metadata/dists/$suite/InRelease"
-    install -d "$(dirname "$release")"
-    for origin in "$snapshot" "$mit" "$archive"; do
-        rm -f "$download/InRelease"
-        if /usr/lib/apt/apt-helper -o Acquire::Retries=1 \
-                -o Acquire::https::Timeout=15 download-file \
-                "$origin/dists/$suite/InRelease" "$download/InRelease" "SHA256:$digest" \
-            && gpgv --keyring "$keyring" "$download/InRelease"; then
-            install -m 0644 "$download/InRelease" "$release"
-            return
-        fi
-    done
-    printf >&2 'Unable to verify the pinned InRelease for %s\n' "$suite"
-    exit 1
+    printf '%s  %s\n' "$digest" "$release" | sha256sum --strict --check
+    gpgv --keyring "$keyring" "$release"
 }
 
-fetch_release noble cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0
-fetch_release noble-updates 2c6fb8179bb7aca0db04f6617076befca38e3641e29f7d1eaebec7483869d30e
+verify_release noble cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0
+verify_release noble-updates 2c6fb8179bb7aca0db04f6617076befca38e3641e29f7d1eaebec7483869d30e
 
-# The local mirror supplies the pinned InRelease files. APT verifies indexes
-# fetched by hash and checks package archives against those verified indexes.
+# The local mirror supplies the pinned InRelease files and volatile indexes.
+# APT verifies indexes by hash and checks packages against the verified indexes.
 printf '%s\t%s\n' \
     "file:$metadata/" 'priority:1 type:index' \
     "$mit/" 'priority:2' \
@@ -57,9 +43,13 @@ case ${1-} in
     *) exit 2 ;;
 esac
 
-apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=2 \
+# The base image prefers gzip indexes. Use the pinned xz copies first.
+apt-get -c /dev/stdin update -o APT::Update::Error-Mode=any -o Acquire::Retries=2 \
     -o Acquire::https::Timeout=30 -o Acquire::Languages=none \
-    -o APT::IndexTargets::deb::CNF::DefaultEnabled=false
+    -o APT::IndexTargets::deb::CNF::DefaultEnabled=false <<'APT'
+#clear Acquire::CompressionTypes::Order;
+Acquire::CompressionTypes::Order { "xz"; "gz"; };
+APT
 for suite in noble noble-updates; do
     cmp "$metadata/dists/$suite/InRelease" \
         "/var/lib/apt/lists/_etc_apt_hiewbie-ubuntu-mirrors.list_dists_${suite}_InRelease"

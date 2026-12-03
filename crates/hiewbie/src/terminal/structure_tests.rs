@@ -23,6 +23,78 @@ mod netware;
 mod te;
 
 #[test]
+fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
+    let cpu = 0x0100_000c;
+    let name = FileOffset::new((0x2000 + macho_images::section_at(cpu, 1) + 16) as u64);
+    let mut original = macho_images::fat_objects(true, true);
+    let offset = name.get() as usize;
+    original[offset..offset + 16].copy_from_slice(b"SECONDSEG\x00\x1b\x80\xff\x00\x00\x01");
+    let mut ui = ui(&original);
+    ui.editor.dispatch(Command::SelectSlice(1)).unwrap();
+    let origin = ui.editor.cursor();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 100, 25);
+    assert!(
+        output.contains("Section[2].SegmentName = 5345434F4E44534547001B80FF000001"),
+        "{output}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), name);
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::End);
+    let generation = ui.editor.document().generation();
+    ui.editor.dispatch(Command::SelectSlice(0)).unwrap();
+    assert_eq!(ui.editor.document().generation(), generation);
+    let cursor = ui.editor.cursor();
+    let history = ui.editor.navigation_order();
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.navigation_order(), history);
+    assert!(ui.message.contains("stale"));
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    let first = 0x1000 + macho_images::section_at(0x0100_0007, 1) + 16;
+    assert_eq!(ui.editor.cursor(), FileOffset::new(first as u64));
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn pe_header_field_list_reaches_the_last_section_name_bytes_and_returns() {
+    let count = hiewbie_core::formats::MAX_FORMAT_ENTRIES - 1;
+    let (original, last) = pe::many_sections_sample(0x14c, count as u16);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x20);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('h'));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 100, 25);
+    let name = format!("Section[{}].Name", count - 1);
+    assert!(output.contains(&name), "{output}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(last as u64));
+    assert!(ui.dialog.is_none());
+    let cursor = ui.editor.cursor();
+    let mut name = [0; 8];
+    assert_eq!(
+        ui.editor.document_mut().read_at(cursor, &mut name).unwrap(),
+        8
+    );
+    assert_eq!(&name, b".last\0\0\0");
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
     let mut original = elf::elf(64, true, 1);
     original[7] = 9;
@@ -224,18 +296,21 @@ fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
     let mut ui = ui(&te::te64());
     let origin = FileOffset::new(te::ENTRY as u64);
     ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    let history = ui.editor.navigation_order();
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::End);
     assert!(screen(&mut ui, 80, 25).contains("Zero-fill in region"));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(ui.editor.navigation_order(), history);
     assert!(ui.dialog.is_some());
     assert!(ui.message.contains("zero-fill"));
     key(&mut ui, KeyCode::Home);
     ui.editor.document_mut().overwrite(origin, &[0xcc]).unwrap();
     key(&mut ui, KeyCode::Char('b'));
     assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(ui.editor.navigation_order(), history);
     assert!(ui.editor.block_selection().is_none());
     assert!(ui.dialog.is_some());
     assert!(ui.message.contains("stale"));

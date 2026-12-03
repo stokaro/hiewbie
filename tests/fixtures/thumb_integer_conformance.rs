@@ -1,7 +1,9 @@
 //! Shared native and WASM checks for Thumb-2 integer rows and boundaries.
 
 use hiewbie_core::formats::{Endian, VirtualAddress};
-use hiewbie_core::instructions::{AddressOperand, ArmRevision, DecodeMode, DecodeStatus};
+use hiewbie_core::instructions::{
+    AddressOperand, ArmRevision, DecodeMode, DecodeStatus, decode_one,
+};
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
 };
@@ -10,6 +12,8 @@ pub fn check() -> usize {
     let mut cases = 0;
     for row in include_str!("thumb-integer.tsv")
         .lines()
+        .chain(include_str!("thumb-modified-immediate.tsv").lines())
+        .chain(include_str!("thumb-shifted-register.tsv").lines())
         .chain(include_str!("thumb-multiply.tsv").lines())
         .chain(include_str!("thumb-register.tsv").lines())
     {
@@ -87,6 +91,101 @@ pub fn check() -> usize {
         + check_multiple_and_system()
         + check_it_and_references()
         + check_wide_adr_references()
+        + check_modified_immediate_expansion()
+        + check_wide_data_processing_flow([0x03, 0xf0, 0x7f, 0x02], "andeq r2, r3, 0x7f")
+        + check_wide_data_processing_flow([0x03, 0xea, 0x44, 0x02], "andeq.w r2, r3, r4, lsl 1")
+}
+
+fn check_modified_immediate_expansion() -> usize {
+    let mut cases = 0;
+    for imm in 0..=0xfff_u16 {
+        let payload = u32::from(imm & 0xff);
+        let value = match imm >> 8 {
+            0 => Some(payload),
+            1 if payload != 0 => Some(payload * 0x0001_0001),
+            2 if payload != 0 => Some(payload * 0x0100_0100),
+            3 if payload != 0 => Some(payload * 0x0101_0101),
+            1..=3 => None,
+            _ => Some((0x80 | (payload & 0x7f)).rotate_right(u32::from(imm >> 7))),
+        };
+        let first = 0xf04f | ((imm & 0x800) >> 1);
+        let second = 0x0200 | ((imm & 0x700) << 4) | (imm & 0xff);
+        for endian in [Endian::Little, Endian::Big] {
+            let [a, b] = first.to_le_bytes();
+            let [c, d] = second.to_le_bytes();
+            let bytes = match endian {
+                Endian::Little => [a, b, c, d],
+                Endian::Big => [b, a, d, c],
+            };
+            let row =
+                decode_one(&bytes, VirtualAddress::new(0), DecodeMode::Thumb, endian).unwrap();
+            assert_eq!(row.bytes(), bytes, "imm12 {imm:03x}, {endian:?}");
+            if let Some(value) = value {
+                assert_eq!(row.status, DecodeStatus::Decoded, "imm12 {imm:03x}");
+                assert_eq!(
+                    row.text,
+                    format!("mov.w r2, 0x{value:x}"),
+                    "imm12 {imm:03x}"
+                );
+            } else {
+                assert_eq!(row.status, DecodeStatus::InvalidEncoding, "imm12 {imm:03x}");
+            }
+            cases += 1;
+        }
+    }
+    cases
+}
+
+fn check_wide_data_processing_flow(encoded_and: [u8; 4], text: &str) -> usize {
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let revision = Some(ArmRevision::V6T2);
+        // ITE EQ, AND in the then slot, MOV in the else slot.
+        let mut stream = [0x0c, 0xbf, 0, 0, 0, 0, 0x01, 0x20];
+        stream[2..6].copy_from_slice(&encoded_and);
+        let mut editor = code_editor(storage(&stream, endian), endian, revision);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.text, text);
+        assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
+        stream[5] = 0x0f;
+        let mut editor = code_editor(storage(&stream, endian), endian, revision);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(rows[2].offset.get(), 6);
+        assert!(rows[2].thumb_it_unknown);
+        cases += 2;
+
+        // AND PC is invalid. The following B names file offset 0x20 from
+        // its true start at byte 4. F6 must retain that exact source span.
+        let invalid_and = &stream[2..6];
+        let mut stream = [0; 0x24];
+        stream[..4].copy_from_slice(invalid_and);
+        stream[4..6].copy_from_slice(&[0x0c, 0xe0]);
+        let mut editor = code_editor(storage(&stream, endian), endian, revision);
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+        assert!(rows[0].branch_number.is_none());
+        assert!(rows[0].branch_target().is_none());
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x20)))
+            .unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: Some(false),
+            })
+            .unwrap();
+        let progress = (0..stream.len())
+            .map(|_| editor.step_reference_list(64).unwrap())
+            .find(|&progress| progress != ReferenceListProgress::Scanning);
+        assert_eq!(progress, Some(ReferenceListProgress::Complete));
+        let hits = editor.reference_list().unwrap().hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source.offset, FileOffset::new(4));
+        assert_eq!(hits[0].bytes(), storage(&stream[4..6], endian));
+        cases += 1;
+    }
+    cases
 }
 
 fn check_multiple_and_system() -> usize {
@@ -220,6 +319,7 @@ fn check_it_and_references() -> usize {
             ([0xb0, 0xff, 0x80, 0xe1], DecodeStatus::Unknown),
             ([0xff, 0xff, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
             ([0x03, 0xfa, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
+            ([0x03, 0xea, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
             ([0x80, 0xff, 0x80, 0xe1], DecodeStatus::Unsupported),
         ] {
             let mut stream = [0; 0x308];

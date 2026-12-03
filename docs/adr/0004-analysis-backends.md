@@ -154,7 +154,8 @@ of terminal layout.
 | --- | --- |
 | Bytes read during one format inspection | 1 MiB by default; ELF program tables above 4,096 entries have an 8 MiB phase limit, with a 16 MiB cumulative ceiling for extended program/section inspection |
 | Entries in a format table | 4,096 by default, ELF header geometry up to 131,072 entries per table |
-| Recorded header fields | 32,768 |
+| Recorded numeric header fields | 32,768 by default, 41,014 for PE, up to 73,751 for ELF, up to 82,450 per thin Mach-O, plus up to 386 universal directory fields |
+| Recorded Mach-O name fields | 12,288 in a separate budget, derived from the command and section limits |
 | Structure records / inspection notes | 4,096 / 256 |
 | Record name, detail, or note text | 1,024 UTF-8 bytes per string |
 | Load regions, including split zero-fill/header mappings | 4,096 |
@@ -167,6 +168,14 @@ of terminal layout.
 | Headless header output | 64 items per category |
 | Headless structure output | 64 records per explicit page, all notes |
 
+PE reserves ten fields for each accepted section and a bounded allowance for
+the fixed headers. The header mapping occupies one of the 4,096 load regions.
+
+Mach-O reserves the numeric fields of its fixed header and each retained
+command and section. Its auxiliary allowance covers thread states and
+relocation words. Inline previews have a separate allowance of 32,768 fields
+and up to 128 KiB of the remaining read budget.
+
 ELF's escaped counts and section-name index are read from section zero, and
 the resulting numeric fields link to the bytes that supplied their values.
 Large program tables are read in bounded blocks, including padding. Their
@@ -174,8 +183,10 @@ unused `PT_NULL` entries consume read and entry budgets without creating
 individual display rows. Extended section tables use the same batching policy;
 inactive SHT_NULL entries preserve the high-index allowance without consuming
 one display record each. Retained records and relocation scanning/RELR expansion
-have independent limits and explicit omission notes. Load-region and
-header-field limits still apply.
+have independent limits and explicit omission notes. The numeric field budget
+covers up to ten fields per retained record, plus the eight fields of a
+validated PT_LOAD kept independently of the records. The load-region limit
+bounds these additional headers.
 
 These are application limits, not assertions about the largest valid executable
 or every backend's complete internal implementation. Exceeding a reader limit

@@ -258,7 +258,10 @@ fn decode_arm_inner(
         };
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
-    if thumb && let Some((status, reason)) = thumb_integer::plain_immediate_problem(input, revision)
+    if thumb
+        && let Some((status, reason)) = thumb_integer::modified_immediate_problem(input, revision)
+            .or_else(|| thumb_integer::plain_immediate_problem(input, revision))
+            .or_else(|| thumb_integer::shifted_register_problem(input, revision))
     {
         return fallback_with_reason(bytes, address, status, reason);
     }

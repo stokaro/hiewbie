@@ -38,7 +38,13 @@ out-of-file reads.
 | Section header | `Name` index, `Type`, `Flags`, `Address`, `Offset`, `Size`, `Link`, `Info`, `Alignment`, `EntrySize`. Vendor-specific flag bits and unknown section types retain their stored values. |
 
 The native F4 Fields list and paged `--headers` output share these values and
-file spans. [System V ELF header layout](https://gabi.xinuos.com/v42/elf/02-eheader.html).
+file spans. The field budget covers every retained program and section record.
+All eight fields of a checked PT_LOAD remain available even if the structure
+list fills before that program header. At the record limit, omitted non-load
+headers remain in the raw table and the inspection reports incomplete coverage.
+[System V ELF header layout](https://gabi.xinuos.com/v42/elf/02-eheader.html) ·
+[Program header layout](https://gabi.xinuos.com/elf/07-pheader.html#program-header-entry) ·
+[Section header layout](https://gabi.xinuos.com/elf/03-sheader.html).
 
 A malformed section-table stride, extent, or zero entry leaves program records,
 checked load mappings and the entry point available. `ELF.SectionTable` shows

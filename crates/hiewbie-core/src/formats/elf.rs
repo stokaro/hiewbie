@@ -1,7 +1,7 @@
 use super::{
     Endian, Executable, FileRange, FormatError, MAX_ELF_PROGRAM_READ_BYTES, MAX_FORMAT_ENTRIES,
-    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, StructureKind, StructureRecord,
-    StructureStatus, VirtualAddress, image, u32_at, u64_at,
+    MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, Machine, Reader, StructureKind, StructureRecord,
+    StructureStatus, VirtualAddress, image, u32_at,
 };
 use crate::{ByteSource, MAX_READ_BYTES};
 
@@ -16,6 +16,11 @@ pub(crate) use dynamic::DynamicMetadata;
 pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
 
 const EF_ARM_BE8: u32 = 0x0080_0000;
+
+// Include the three encoded forms of extended header counts, up to ten
+// fields per retained record, and complete headers for independently kept
+// PT_LOAD regions when the structure list is full.
+pub(super) const MAX_FIELDS: usize = 23 + 10 * MAX_FORMAT_RECORDS + 8 * MAX_FORMAT_ENTRIES;
 
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
@@ -187,7 +192,6 @@ pub(super) fn parse<S: ByteSource>(
                     .replace(dynamic::Segment::read(bytes, at, &layout))
                     .is_some();
             }
-            parse_program(reader, &mut result, bytes, first + relative, kind, at)?;
             sections::program(reader, &mut result, bytes, first + relative, kind, at)?;
         }
     }
@@ -243,96 +247,5 @@ fn report_section_problem<S: ByteSource>(
             detail,
         },
     )?;
-    Ok(())
-}
-
-fn parse_program<S: ByteSource>(
-    reader: &Reader<'_, S>,
-    result: &mut Executable,
-    bytes: &[u8],
-    index: usize,
-    kind: u32,
-    at: u64,
-) -> Result<(), FormatError> {
-    sections::field(
-        reader,
-        result,
-        format!("Program[{index}].Type"),
-        u64::from(kind),
-        at,
-        4,
-    )?;
-    if kind != 1 {
-        return Ok(());
-    }
-    let endian = result.endian;
-    let bitness = result.bitness;
-    let (offset, address, file_size, memory_size, flags, alignment) = if bitness == 64 {
-        (
-            u64_at(bytes, 8, endian),
-            u64_at(bytes, 16, endian),
-            u64_at(bytes, 32, endian),
-            u64_at(bytes, 40, endian),
-            u32_at(bytes, 4, endian),
-            u64_at(bytes, 48, endian),
-        )
-    } else {
-        (
-            u64::from(u32_at(bytes, 4, endian)),
-            u64::from(u32_at(bytes, 8, endian)),
-            u64::from(u32_at(bytes, 16, endian)),
-            u64::from(u32_at(bytes, 20, endian)),
-            u32_at(bytes, 24, endian),
-            u64::from(u32_at(bytes, 28, endian)),
-        )
-    };
-    if file_size > memory_size {
-        return Err(reader.invalid("ELF load segment has more file bytes than memory", at));
-    }
-    if alignment > 1 && (!alignment.is_power_of_two() || address % alignment != offset % alignment)
-    {
-        return Err(reader.invalid("ELF load segment has invalid alignment", at));
-    }
-    if bitness == 32 && memory_size > (1_u64 << 32) - address {
-        return Err(reader.invalid("ELF32 virtual range exceeds 32 bits", at));
-    }
-    reader.region(
-        result,
-        Region {
-            name: format!("LOAD[{index}]"),
-            file: reader.range(offset, file_size)?,
-            address: VirtualAddress::new(address),
-            memory_size,
-            readable: flags & 4 != 0,
-            writable: flags & 2 != 0,
-            executable: flags & 1 != 0,
-            header: reader.range(at, bytes.len() as u64)?,
-        },
-    )?;
-    let scalar_size = u64::from(bitness / 8);
-    for (label, value, relative) in [
-        ("Offset", offset, if bitness == 64 { 8 } else { 4 }),
-        (
-            "VirtualAddress",
-            address,
-            if bitness == 64 { 16 } else { 8 },
-        ),
-        ("FileSize", file_size, if bitness == 64 { 32 } else { 16 }),
-        (
-            "MemorySize",
-            memory_size,
-            if bitness == 64 { 40 } else { 20 },
-        ),
-        ("Alignment", alignment, if bitness == 64 { 48 } else { 28 }),
-    ] {
-        sections::field(
-            reader,
-            result,
-            format!("Program[{index}].{label}"),
-            value,
-            at + relative,
-            scalar_size,
-        )?;
-    }
     Ok(())
 }

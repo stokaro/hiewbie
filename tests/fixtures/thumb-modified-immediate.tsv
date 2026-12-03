@@ -1,0 +1,52 @@
+# Thumb-2 modified-immediate rows. Positive bytes assembled with LLVM MC 23.1.6,
+# -triple=thumbv8-none-eabi and .syntax unified. Negative rows follow Arm DDI
+# 0406C.d A6.3.1–2 and the individual operand constraints.
+and.w r2, r3, #0x7f	03f07f02	and r2, r3, 0x7f
+bics.w r2, r3, #0x34003400	33f03422	bics r2, r3, 0x34003400
+orr.w r2, r3, #0x120012	43f01212	orr r2, r3, 0x120012
+orn.w r2, r3, #0x80000000	63f00042	orn r2, r3, 0x80000000
+eors.w r2, r3, #0x1010101	93f00132	eors r2, r3, 0x1010101
+add.w r2, r3, #0xf000	03f57042	add.w r2, r3, 0xf000
+adds.w sp, sp, #4	1df1040d	adds.w sp, sp, 0x4
+adc r2, r3, #0x40	43f14002	adc r2, r3, 0x40
+adcs r2, r3, #0x200000	53f50012	adcs r2, r3, 0x200000
+sbc r2, r3, #0x40	63f14002	sbc r2, r3, 0x40
+sbcs r2, r3, #0x200000	73f50012	sbcs r2, r3, 0x200000
+sub.w r2, r3, #0xf000	a3f57042	sub.w r2, r3, 0xf000
+subs.w sp, sp, #4	bdf1040d	subs.w sp, sp, 0x4
+rsbs.w r2, r3, #0x80000000	d3f10042	rsbs.w r2, r3, 0x80000000
+tst.w r3, #1	13f0010f	tst.w r3, 0x1
+teq.w r3, #1	93f0010f	teq.w r3, 0x1
+cmn.w sp, #1	1df1010f	cmn.w sp, 0x1
+cmp.w sp, #1	bdf1010f	cmp.w sp, 0x1
+mov.w r2, #0xA5A5A5A5	4ff0a532	mov.w r2, 0xa5a5a5a5
+mvns.w r2, #0x7f	7ff07f02	mvns.w r2, 0x7f
+and.w sp, r0, #7	00f0070d	and sp, r0, 0x7	unsupported
+tst.w sp, #1	1df0010f	tst.w sp, 0x1	unsupported
+teq.w sp, #1	9df0010f	teq.w sp, 0x1	unsupported
+orr.w r2, sp, #0x10000	4df48032	orr r2, sp, 0x10000	unsupported
+add.w sp, r0, #4	00f1040d	add.w sp, r0, 0x4	unsupported
+sub.w sp, r0, #4	a0f1040d	sub.w sp, r0, 0x4	unsupported
+movs.w sp, #1	5ff0010d	movs.w sp, 0x1	unsupported
+mvn.w sp, #0x80000000	6ff0004d	mvn.w sp, 0x80000000	unsupported
+AND writes PC with S clear	00f0010f	invalid
+AND reads PC	0ff00100	invalid
+BICS has no TST alias for PC	30f0010f	invalid
+MOVS writes PC	5ff0010f	invalid
+MVN writes PC	6ff0010f	invalid
+TEQ reads PC	9ff0010f	invalid
+ADD reads PC in this class	0ff10100	invalid
+CMN reads PC	1ff1010f	invalid
+ADCS has no test alias for PC	50f1010f	invalid
+SBC reads PC	6ff10100	invalid
+CMP reads PC	bff1010f	invalid
+RSB writes PC	c0f1010f	invalid
+unallocated operation 5	a0f00100	invalid
+unallocated operation 6	c0f00100	invalid
+unallocated operation 7	e0f00100	invalid
+unallocated operation 9	20f10100	invalid
+unallocated operation 12	80f10100	invalid
+unallocated operation 15	e0f10100	invalid
+replicated zero pattern 1	4ff00012	invalid
+replicated zero pattern 2	4ff00022	invalid
+replicated zero pattern 3	4ff00032	invalid

@@ -3,12 +3,14 @@
 use std::fmt::Write as _;
 
 use super::super::{
-    Endian, Executable, FileRange, FormatError, MAX_FORMAT_FIELDS, MAX_FORMAT_READ_BYTES, Reader,
-    StructureStatus, u32_at, u64_at,
+    Endian, Executable, FileRange, FormatError, MAX_FORMAT_READ_BYTES, Reader, StructureStatus,
+    u32_at, u64_at,
 };
 use crate::ByteSource;
 
 const MAX_INLINE_READ_BYTES: usize = 128 * 1024;
+// Each browsable numeric value occupies at least one stored 32-bit word.
+pub(super) const MAX_FIELDS: usize = MAX_INLINE_READ_BYTES / size_of::<u32>();
 const MAX_STRING_BYTES: usize = 1024;
 const MAX_PREVIEW_CHARS: usize = 80;
 const MAX_BUILD_TOOLS: usize = 16;
@@ -81,15 +83,16 @@ pub(super) fn inspect<S: ByteSource>(
     // Let mappings, relocation tables, and other required records use their
     // existing budget before reading optional descriptive metadata.
     let limit = (reader.read_bytes + MAX_INLINE_READ_BYTES).min(MAX_FORMAT_READ_BYTES);
+    let mut field_room = MAX_FIELDS;
     for command in commands {
         let size = image.records[command.record].record.len;
         image.records[command.record].name =
             format!("Command[{}] {}", command.ordinal, command.name);
         let mut fields = Vec::new();
         let decoded = decode(reader, command, size, image.endian, limit, &mut fields);
-        let field_room = MAX_FORMAT_FIELDS - image.fields.len();
-        let fields_capped = fields.len() > field_room;
-        for (name, value, offset, width) in fields.into_iter().take(field_room) {
+        let fields_kept = fields.len().min(field_room);
+        let fields_capped = fields.len() > fields_kept;
+        for (name, value, offset, width) in fields.into_iter().take(fields_kept) {
             reader.field(
                 image,
                 format!("Command[{}].{name}", command.ordinal),
@@ -98,6 +101,7 @@ pub(super) fn inspect<S: ByteSource>(
                 width,
             )?;
         }
+        field_room -= fields_kept;
         let record = &mut image.records[command.record];
         match decoded {
             Ok((detail, target)) => {

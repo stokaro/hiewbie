@@ -29,6 +29,18 @@ pub fn file_tail_sample(bits: u8, big: bool) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code, reason = "Shared by format and headless paging tests")]
+pub fn many_sections(bits: u8, big: bool, count: u16) -> Vec<u8> {
+    let mut bytes = elf(bits, big, 2);
+    bytes.resize(section_header(bits, usize::from(count)), 0);
+    put16(&mut bytes, if bits == 64 { 60 } else { 48 }, count, big);
+    for index in 10..usize::from(count) {
+        section_u32(&mut bytes, bits, big, index, 4, 4, 1);
+        section_word(&mut bytes, bits, big, index, 36, 56, 32);
+    }
+    bytes
+}
+
 pub fn put16(bytes: &mut [u8], at: usize, value: u16, big: bool) {
     let value = if big {
         value.to_be_bytes()

@@ -491,8 +491,7 @@ fn ordinary<S: ByteSource>(
         }
         if logical_record.is_none() {
             for (name, value, relative) in [("Offset", offset, 0), ("Info", info, scalar)] {
-                sections::field(
-                    reader,
+                reader.field(
                     image,
                     format!("{label}.{name}"),
                     value,
@@ -501,8 +500,7 @@ fn ordinary<S: ByteSource>(
                 )?;
             }
             if let Some(value) = raw_addend {
-                sections::field(
-                    reader,
+                reader.field(
                     image,
                     format!("{label}.Addend"),
                     value,

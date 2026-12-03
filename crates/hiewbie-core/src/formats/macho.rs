@@ -1,8 +1,22 @@
 use super::{
     Endian, Executable, FatSlice, FileRange, FormatError, HeaderField, MAX_FAT_SLICES,
-    MAX_FORMAT_FIELDS, Machine, Reader, parse_image, u32_at, u64_at,
+    MAX_FORMAT_ENTRIES, MAX_FORMAT_NOTES, MAX_FORMAT_RECORDS, Machine, Reader, parse_image, u32_at,
+    u64_at,
 };
 use crate::ByteSource;
+
+// Eight fixed header fields and at most ten fields per command or section
+// record. The unique LC_DYSYMTAB contributes ten more. A thread command
+// retains at most one known PC state within its ten fields. Each additional
+// retained state contributes a note and two fields. Relocations can stage
+// two words per entry before publishing records. Inline previews are last
+// and have their own field and read budgets.
+pub(super) const MAX_FIELDS: usize = 8
+    + 10 * MAX_FORMAT_RECORDS
+    + 10
+    + 2 * MAX_FORMAT_NOTES
+    + 2 * MAX_FORMAT_ENTRIES
+    + inline_metadata::MAX_FIELDS;
 
 mod signature;
 
@@ -198,17 +212,8 @@ pub(super) fn parse_fat<S: ByteSource>(
     result.selected_slice = Some(index);
     result.slices = slices;
     result.fat_container = Some(container);
-    if result
-        .fields
-        .len()
-        .checked_add(fields.len())
-        .is_none_or(|count| count > MAX_FORMAT_FIELDS)
-    {
-        return Err(FormatError::Limit {
-            resource: "header fields",
-            limit: MAX_FORMAT_FIELDS,
-        });
-    }
+    // The thin reader bounded its own fields. The already checked universal
+    // directory adds at most six fields per slice plus its magic and count.
     result.fields.extend(fields);
     Ok(result)
 }

@@ -234,6 +234,9 @@ table does not imply that a selected backend implements every extension.
   boundaries between Decode and aligned reference search.
   AVX vector-zeroing and MXCSR rejection rows use the same observed
   opcode and ModR/M boundaries in Decode and aligned reference search.
+  Thumb-2 modified immediate and shifted register rows share their allocation
+  and register checks between Decode and aligned reference search. Rejected rows
+  keep all four bytes.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
   In mapped images, check the source, complete pointer slot, and destination

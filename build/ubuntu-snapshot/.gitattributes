@@ -1,0 +1,2 @@
+dists/*/InRelease -text
+dists/**/by-hash/SHA256/* binary
