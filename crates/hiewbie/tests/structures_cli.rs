@@ -904,6 +904,49 @@ fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
 }
 
 #[test]
+fn pe_headless_keeps_sections_and_symbols_after_directory_count_damage() {
+    let dir = tempfile::tempdir().unwrap();
+    for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
+        let path = dir.path().join(format!("{machine:x}.exe"));
+        let bytes = pe_directories::overstated_directory_count_sample(machine);
+        let count = 0x98 + minimum - 4;
+        fs::write(&path, &bytes).unwrap();
+        let records = text(invoke(&path, &["--structures"]));
+        assert!(records.contains("unsupported | PE.DirectoryTable.Count"));
+        assert!(records.contains(&format!("Record: FO {count:016X}+4")));
+        assert!(records.contains("18 declared; 17 complete"));
+        assert!(records.contains("PE.Certificate[1]"));
+        let symbols = text(invoke(&path, &["--symbols"]));
+        assert!(symbols.contains("coffsym"));
+        assert!(symbols.contains("18 declared; 17 complete"));
+        let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+        assert!(entry.contains("ret"));
+        let ranges = text(invoke(&path, &["--ranges"]));
+        assert!(ranges.contains("File range inventory incomplete"));
+        assert!(ranges.contains("FO 00000000000007CE+32  Outside load map"));
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn pe_directory_paging_exposes_bounded_suffix_without_hiding_certificates() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("many-directories.exe");
+    let count = formats::MAX_FORMAT_RECORDS + 10;
+    let bytes = pe_directories::many_directory_entries_sample(count);
+    fs::write(&path, &bytes).unwrap();
+    let first = text(invoke(&path, &["--structures"]));
+    assert!(first.contains("PE.Certificate[1]"));
+    assert!(first.contains("Next: --structures --structure-page 1"));
+    let page = ((formats::MAX_FORMAT_RECORDS - 1) / 64).to_string();
+    let last = text(invoke(&path, &["--structures", "--structure-page", &page]));
+    assert!(last.contains("PE.DirectoryTable.RawSuffix"));
+    assert!(last.contains(&format!("through {} retained as raw bytes", count - 1)));
+    assert!(!last.contains("Next:"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn pe_rt_string_raw_save_preserves_the_directory_and_invalid_payload() {
     for machine in [0x14c, 0x8664] {
         let directory = tempfile::tempdir().unwrap();

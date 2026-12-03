@@ -304,7 +304,7 @@ impl Analysis {
             }
         }
         if self.executable.as_ref().is_some_and(|image| {
-            image.pe_imports.present() && !image.pointer_relocations.is_empty()
+            image.pe_imports.requires_slot_check() && !image.pointer_relocations.is_empty()
         }) {
             self.load_pe_import_spans(document)?;
             if let (Some(image), Some(spans)) = (&mut self.executable, &self.pe_import_spans) {
@@ -332,7 +332,7 @@ impl Analysis {
     ) -> Result<(), Error> {
         if self.pe_import_spans.is_none()
             && let Some(image) = &self.executable
-            && image.pe_imports.present()
+            && image.pe_imports.requires_slot_check()
         {
             self.pe_import_spans = Some(match symbols::inspect_pe_import_spans(document, image) {
                 Ok(spans) => Ok(spans),
@@ -795,7 +795,7 @@ impl Analysis {
         }
         if self.pe_import_spans.is_none()
             && let Some(image) = &self.executable
-            && image.pe_imports.present()
+            && image.pe_imports.requires_slot_check()
         {
             self.branch_pointer_span(slot, width, mode, document.len())?;
             self.load_pe_import_spans(document)?;
@@ -823,7 +823,7 @@ impl Analysis {
         let len = document.len();
         let start = self.branch_pointer_span(slot, width, mode, len)?;
         if let Some(image) = &self.executable
-            && image.pe_imports.present()
+            && image.pe_imports.requires_slot_check()
         {
             let spans = self
                 .pe_import_spans

@@ -204,6 +204,20 @@ entries, unknown indices, conflicting or incomplete extents, and unparsed
 payloads receive distinct explanations. The Global Pointer entry can declare an
 RVA without a span.
 
+If the directory count exceeds the space declared by the COFF optional-header
+size, the count field and any partial descriptor stay browsable as raw records.
+Only whole descriptors within the optional header are interpreted. The section
+table still starts at the end of that header, and valid sections, entry points,
+stored directories, and COFF symbols remain available. Missing import and base
+relocation descriptors limit indirect branch resolution. The range inventory
+keeps unclassified bytes raw when the declared table is incomplete.
+
+Standard directory records and their payloads are inspected before unknown
+indices consume the remaining record and read budgets. Unknown descriptors that
+fit appear in the paged list. The coverage note gives the exact raw span for any
+omitted suffix, with a followable source row when one record slot is available.
+[Microsoft PE/COFF format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-image-only)
+
 | Directory | Interpretation |
 | --- | --- |
 | Resource | Type/name/language paths with ordinal or length-prefixed UTF-16 names, 16-byte leaf data entries, code pages, and checked RVA payloads |

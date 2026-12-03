@@ -320,13 +320,10 @@ fn overlapping_pe_regions_are_ambiguous_in_both_domains() {
 }
 
 #[test]
-fn malformed_pe_ranges_directory_counts_and_machine_width_are_rejected() {
+fn malformed_pe_required_ranges_and_machine_width_are_rejected() {
     let mut mutations = Vec::new();
     let mut bytes = pe_fixture(64);
     put64(&mut bytes, 0x98 + 24, u64::MAX - 0x100, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = pe_fixture(32);
-    put32(&mut bytes, 0x98 + 92, 1, Endian::Little);
     mutations.push(bytes);
     let mut bytes = pe_fixture(32);
     put32(&mut bytes, 0xf8 + 20, 0xffff_ff00, Endian::Little);

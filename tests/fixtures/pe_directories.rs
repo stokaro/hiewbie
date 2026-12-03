@@ -176,6 +176,38 @@ pub fn file_tail_sample(machine: u16) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code, reason = "Shared by native and portable verification")]
+pub fn overstated_directory_count_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = file_tail_sample(machine);
+    let minimum = if machine == 0x14c { 96 } else { 112 };
+    dword(&mut bytes, 0x98 + minimum - 4, 18);
+    bytes
+}
+
+#[allow(dead_code, reason = "Shared by parser and command-line verification")]
+pub fn many_directory_entries_sample(count: usize) -> Vec<u8> {
+    let original = sample(0x14c);
+    let directories = 0x98 + 96;
+    let old_section = directories + 17 * 8;
+    let section = directories + count * 8;
+    let code = (section + 40).next_multiple_of(0x200);
+    let mut bytes = vec![0; code + 0x600];
+    bytes[..directories].copy_from_slice(&original[..directories]);
+    bytes[section..section + 40].copy_from_slice(&original[old_section..old_section + 40]);
+    bytes[code..].copy_from_slice(&original[0x200..]);
+    word(&mut bytes, 0x94, (96 + count * 8) as u16);
+    dword(&mut bytes, 0x98 + 32, 0x1_0000);
+    dword(&mut bytes, 0x98 + 56, 0x2_0000);
+    dword(&mut bytes, 0x98 + 60, code as u32);
+    dword(&mut bytes, 0x98 + 16, 0x1_0000);
+    dword(&mut bytes, section + 12, 0x1_0000);
+    dword(&mut bytes, section + 20, code as u32);
+    dword(&mut bytes, directories - 4, count as u32);
+    dword(&mut bytes, directories + 4 * 8, (code + 0x580) as u32);
+    dword(&mut bytes, directories + 4 * 8 + 4, 32);
+    bytes
+}
+
 /// 64 MOV references. The last immediate also has a file-backed HIGHLOW record.
 #[allow(
     dead_code,

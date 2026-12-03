@@ -25,6 +25,176 @@ fn range(offset: u64, len: u64) -> FileRange {
 }
 
 #[test]
+fn overstated_pe_directory_count_keeps_checked_descriptors_and_mappings() {
+    for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
+        let mut bytes = fixture::file_tail_sample(machine);
+        let directories = 0x98 + minimum;
+        let old_section = directories + 17 * 8;
+        let section = old_section + 4;
+        bytes.copy_within(old_section..old_section + 40, section);
+        bytes[old_section..section].copy_from_slice(b"PART");
+        fixture::word(&mut bytes, 0x94, (minimum + 17 * 8 + 4) as u16);
+        fixture::dword(&mut bytes, directories - 4, u32::MAX);
+        bytes[0x408..0x418].fill(0);
+        fixture::word(&mut bytes, 0x408, 0x3310);
+
+        let image = parse(bytes);
+        let count = record(&image, "PE.DirectoryTable.Count");
+        assert_eq!(count.record, range(directories as u64 - 4, 4));
+        assert_eq!(count.target, None);
+        assert_eq!(count.status, StructureStatus::Unsupported);
+        assert!(count.detail.contains("4294967295 declared; 17 complete"));
+        let partial = record(&image, "PE.Directory[17] Partial");
+        assert_eq!(partial.record, range(old_section as u64, 4));
+        assert_eq!(partial.target, None);
+        assert_eq!(image.regions[1].header, range(section as u64, 40));
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(0x200))
+        );
+        assert_eq!(
+            record(&image, "PE.Certificate[1]").target,
+            Some(range(0x798, 1))
+        );
+        assert_eq!(
+            record(&image, "PE.COFF.StringTable").target,
+            Some(range(0x7c2, 12))
+        );
+        assert!(image.base_relocations_available());
+        assert_eq!(
+            record(&image, "PE.Relocation[0:0]").target,
+            Some(range(0x510, 4))
+        );
+        let layout = image.file_layout().unwrap();
+        assert!(layout.inventory_incomplete());
+        assert!(layout.ranges().contains(&ImageRange::File {
+            range: range(0x7ce, 0x32),
+            kind: FileRangeKind::OutsideLoadMap,
+        }));
+    }
+}
+
+#[test]
+fn missing_pe_import_and_relocation_descriptors_do_not_prove_absence() {
+    let mut bytes = fixture::sample(0x14c);
+    let directories = 0x98 + 96;
+    let old_section = directories + 17 * 8;
+    let section = directories + 5 * 8;
+    bytes.copy_within(old_section..old_section + 40, section);
+    fixture::word(&mut bytes, 0x94, 96 + 5 * 8);
+
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    assert_eq!(image.regions[1].header, range(section as u64, 40));
+    assert_eq!(
+        record(&image, "PE.Certificate[0]").target,
+        Some(range(0x788, 4))
+    );
+    assert!(!image.base_relocations_available());
+    assert!(image.pointer_relocations_incomplete);
+    assert!(image.pe_imports.incomplete);
+    let error = crate::symbols::inspect_pe_import_spans(&mut document, &image).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("incomplete PE import directory metadata")
+    );
+}
+
+#[test]
+fn pe_directory_diagnostic_is_browsable_and_invalidates_on_undo() {
+    let mut editor = Editor::new(
+        Document::new(MemorySource::new(fixture::file_tail_sample(0x14c))),
+        false,
+    );
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x200)))
+        .unwrap();
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    let security = image
+        .records
+        .iter()
+        .position(|row| row.name == "PE.Directory[4] Security")
+        .unwrap();
+    let reference = image.structure_ref(security).unwrap();
+    let count = FileOffset::new(0x98 + 92);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(count, &18_u32.to_le_bytes())
+        .unwrap();
+    let cursor = editor.cursor();
+    assert!(
+        editor
+            .dispatch(Command::GotoStructure(reference))
+            .unwrap_err()
+            .to_string()
+            .contains("stale")
+    );
+    let image = editor.executable().unwrap();
+    let diagnostic = image
+        .records
+        .iter()
+        .position(|row| row.name == "PE.DirectoryTable.Count")
+        .unwrap();
+    let reference = image.structure_ref(diagnostic).unwrap();
+    assert!(editor.dispatch(Command::GotoStructure(reference)).is_err());
+    assert_eq!(editor.cursor(), cursor);
+    editor
+        .dispatch(Command::GotoStructureRecord(reference))
+        .unwrap();
+    assert_eq!(editor.cursor(), count);
+    editor.dispatch(Command::Undo).unwrap();
+    assert!(
+        editor
+            .dispatch(Command::GotoStructureRecord(reference))
+            .unwrap_err()
+            .to_string()
+            .contains("stale")
+    );
+    assert_eq!(editor.cursor(), count);
+    assert!(
+        !editor
+            .executable()
+            .unwrap()
+            .file_layout()
+            .unwrap()
+            .inventory_incomplete()
+    );
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn pe_directory_limit_keeps_known_payloads_and_exact_raw_suffix() {
+    let count = MAX_FORMAT_RECORDS + 10;
+    let section = 0x98 + 96 + count * 8;
+    let code = (section + 40).next_multiple_of(0x200);
+    let bytes = fixture::many_directory_entries_sample(count);
+
+    let image = parse(bytes);
+    assert_eq!(
+        image.va_to_file(image.entry.unwrap()),
+        Ok(FileOffset::new(code as u64))
+    );
+    assert_eq!(
+        record(&image, "PE.Certificate[1]").target,
+        Some(range(code as u64 + 0x598, 1))
+    );
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    let raw = image.records.last().unwrap();
+    assert_eq!(raw.name, "PE.DirectoryTable.RawSuffix");
+    assert_eq!(raw.status, StructureStatus::Unsupported);
+    assert_eq!(raw.target, None);
+    assert_eq!(
+        image.records[image.records.len() - 2].record.end().unwrap(),
+        raw.record.offset
+    );
+    assert_eq!(raw.record.end().unwrap(), FileOffset::new(section as u64));
+    assert!(image.file_layout().unwrap().inventory_incomplete());
+}
+
+#[test]
 fn pe_common_header_fields_keep_stored_values_and_exact_widths() {
     for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
         let mut bytes = fixture::file_tail_sample(machine);

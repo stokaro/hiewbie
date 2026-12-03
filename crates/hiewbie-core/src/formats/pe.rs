@@ -14,6 +14,8 @@ pub(crate) struct Directory {
 }
 
 impl Directory {
+    pub(crate) const SIZE: u64 = 8;
+
     pub fn present(self) -> bool {
         self.rva != 0 || self.size != 0
     }
@@ -24,11 +26,12 @@ pub(crate) struct ImportDirectories {
     pub ordinary: Directory,
     pub iat: Directory,
     pub delay: Directory,
+    pub incomplete: bool,
 }
 
 impl ImportDirectories {
-    pub fn present(self) -> bool {
-        self.ordinary.present() || self.iat.present() || self.delay.present()
+    pub fn requires_slot_check(self) -> bool {
+        self.incomplete || self.ordinary.present() || self.iat.present() || self.delay.present()
     }
 }
 
@@ -80,13 +83,10 @@ pub(super) fn parse<S: ByteSource>(
     ) {
         return Err(reader.invalid("PE machine and optional-header width disagree", pe + 4));
     }
-    let directories = u64::from(u32_at(&bytes, minimum - 4, Endian::Little));
-    if directories > (optional_size - minimum as u64) / 8 {
-        return Err(reader.invalid(
-            "PE directory count exceeds the optional header",
-            optional + minimum as u64 - 4,
-        ));
-    }
+    let declared_directories = u64::from(u32_at(&bytes, minimum - 4, Endian::Little));
+    let directory_offset = optional + minimum as u64;
+    let directory_bytes = optional_size - minimum as u64;
+    let stored_directories = declared_directories.min(directory_bytes / Directory::SIZE);
     let table = optional + optional_size;
     reader.table(table, count, 40)?;
     let headers_size = u64::from(u32_at(&bytes, 60, Endian::Little));
@@ -184,8 +184,8 @@ pub(super) fn parse<S: ByteSource>(
     reader.field(
         &mut result,
         "Optional.NumberOfRvaAndSizes",
-        directories,
-        optional + minimum as u64 - 4,
+        declared_directories,
+        directory_offset - 4,
         4,
     )?;
     add_summary_fields(reader, &mut result, pe, &header, optional, &bytes)?;
@@ -270,8 +270,17 @@ pub(super) fn parse<S: ByteSource>(
             }
         }
     }
-    if directories > 4 {
-        let at = optional + minimum as u64 + 4 * 8;
+    if stored_directories < declared_directories {
+        directories::mark_missing(
+            reader,
+            &mut result,
+            directory_offset,
+            directory_bytes,
+            stored_directories..declared_directories,
+        )?;
+    }
+    if stored_directories > 4 {
+        let at = directory_offset + 4 * Directory::SIZE;
         let entry = reader.read::<8>(at)?;
         let offset = u64::from(u32_at(&entry, 0, Endian::Little));
         let len = u64::from(u32_at(&entry, 4, Endian::Little));
@@ -329,13 +338,14 @@ pub(super) fn parse<S: ByteSource>(
     directories::inspect(
         reader,
         &mut result,
-        optional + minimum as u64,
-        directories,
+        directory_offset,
+        stored_directories,
         raw_machine,
     )?;
     if let Some(symbols) = symbols {
         coff_strings(reader, &mut result, symbol_offset + symbols.len)?;
     }
+    directories::inspect_unrecognized(reader, &mut result, directory_offset, stored_directories)?;
     Ok(result)
 }
 

@@ -191,6 +191,14 @@ pub fn seeds() -> Vec<Seed> {
             symbol_fixture::sectionless_elf64(),
         ),
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
+        (
+            "pe32-overstated-directory-count",
+            pe_fixture::overstated_directory_count_sample(0x14c),
+        ),
+        (
+            "pe64-overstated-directory-count",
+            pe_fixture::overstated_directory_count_sample(0x8664),
+        ),
         ("pe64-directories-certificate", pe_fixture::sample(0x8664)),
         (
             "pe32-runtime-directories",

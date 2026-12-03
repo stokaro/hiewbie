@@ -55,9 +55,13 @@ pub(super) fn parse<S: ByteSource>(
     if u16_at(&reader.read::<2>(optional)?, 0, LE) != magic {
         return Err(reader.invalid("PE symbol/image bitness mismatch", optional));
     }
-    let directory_count = u64::from(u32_at(&reader.read::<4>(optional + minimum - 4)?, 0, LE));
-    if directory_count > (optional_size - minimum) / 8 {
-        return Err(reader.invalid("PE directories exceed the optional header", optional));
+    let declared = u64::from(u32_at(&reader.read::<4>(optional + minimum - 4)?, 0, LE));
+    let directory_count = declared.min((optional_size - minimum) / Directory::SIZE);
+    if directory_count < declared {
+        reader.note(
+            &mut table,
+            &format!("PE data directory table: {declared} declared; {directory_count} complete in the optional header; remaining directories are unavailable."),
+        )?;
     }
     let directory_base = optional + minimum;
     let exports = directory(reader, directory_base, directory_count, 0)?;
@@ -124,6 +128,11 @@ pub(super) fn branch_import_spans<S: ByteSource>(
 ) -> Result<Vec<(u64, u64)>, FormatError> {
     let width = u64::from(image.bitness / 8);
     let imports = image.pe_imports;
+    if imports.incomplete {
+        return Err(FormatError::Unsupported(
+            "incomplete PE import directory metadata",
+        ));
+    }
     let mut spans = Vec::new();
     if imports.iat.present() {
         let start = directory_offset(reader, image, imports.iat, width)?;
@@ -176,7 +185,7 @@ fn directory<S: ByteSource>(
     if index >= count {
         return Ok(Directory { rva: 0, size: 0 });
     }
-    let raw = reader.read::<8>(base + index * 8)?;
+    let raw = reader.read::<8>(base + index * Directory::SIZE)?;
     Ok(Directory {
         rva: u64::from(u32_at(&raw, 0, LE)),
         size: u64::from(u32_at(&raw, 4, LE)),

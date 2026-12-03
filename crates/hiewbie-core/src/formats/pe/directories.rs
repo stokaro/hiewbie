@@ -1,5 +1,7 @@
 //! PE image directory inventory and bounded, read-only structure traversal.
 
+use std::ops::Range;
+
 use super::Directory;
 
 mod arm64_exception;
@@ -12,8 +14,8 @@ mod tls;
 use crate::ByteSource;
 use crate::formats::base_relocation::{pointer_relocation, relocation_type};
 use crate::formats::{
-    Endian, Executable, FileRange, FormatError, Reader, Rva, StructureKind, StructureRecord,
-    StructureStatus, VirtualAddress, u16_at, u32_at,
+    Endian, Executable, FileRange, FormatError, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, Machine,
+    Reader, Rva, StructureKind, StructureRecord, StructureStatus, VirtualAddress, u16_at, u32_at,
 };
 
 const NAMES: [&str; 16] = [
@@ -35,6 +37,51 @@ const NAMES: [&str; 16] = [
     "Reserved",
 ];
 
+pub(super) fn mark_missing<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    at: u64,
+    directory_bytes: u64,
+    missing: Range<u64>,
+) -> Result<(), FormatError> {
+    image.file_inventory.incomplete = true;
+    image.pe_imports.incomplete = [1, 12, 13].iter().any(|index| missing.contains(index));
+    if missing.contains(&5) {
+        image.base_relocations.incomplete = true;
+    }
+    let detail = format!(
+        "{} declared; {} complete in the optional header; remaining directories are unavailable",
+        missing.end, missing.start,
+    );
+    reader.note(image, format!("PE data directory table: {detail}."))?;
+    reader.record(
+        image,
+        StructureRecord {
+            name: "PE.DirectoryTable.Count".into(),
+            kind: StructureKind::DataDirectory,
+            record: reader.range(at - 4, 4)?,
+            target: None,
+            status: StructureStatus::Unsupported,
+            detail,
+        },
+    )?;
+    let partial = directory_bytes % Directory::SIZE;
+    if partial != 0 {
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("PE.Directory[{}] Partial", missing.start),
+                kind: StructureKind::DataDirectory,
+                record: reader.range(at + missing.start * Directory::SIZE, partial)?,
+                target: None,
+                status: StructureStatus::Unsupported,
+                detail: format!("{partial} of {} descriptor bytes", Directory::SIZE),
+            },
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn inspect<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &mut Executable,
@@ -47,89 +94,21 @@ pub(super) fn inspect<S: ByteSource>(
     let mut exception_rva = 0;
     let amd64 = machine == 0x8664 && image.bitness == 64;
     let arm64 = machine == 0xaa64 && image.bitness == 64;
-    // The caller has checked this count against the actual optional-header extent.
-    for index in 0..count as usize {
-        let offset = at + index as u64 * 8;
-        let fields = reader.read::<8>(offset)?;
-        let address = le32(&fields, 0);
-        let size = le32(&fields, 4);
-        let directory = Directory { rva: address, size };
+    let standard_count = (count as usize).min(NAMES.len());
+    for index in 0..standard_count {
+        let directory = descriptor(reader, image, at, index)?;
         match index {
             1 => image.pe_imports.ordinary = directory,
-            3 => exception_rva = address,
-            5 => relocation_rva = address,
+            3 => exception_rva = directory.rva,
+            5 => relocation_rva = directory.rva,
             12 => image.pe_imports.iat = directory,
             13 => image.pe_imports.delay = directory,
             _ => {}
         }
-        let domain = if index == 4 { "file offset" } else { "RVA" };
-        let name = NAMES.get(index).copied().unwrap_or("Unknown");
-        let mapped = match (address, size) {
-            (0, 0) => Ok(None),
-            (_, 0) if index == 8 => Ok(None),
-            (0, _) | (_, 0) => Err("directory has no complete nonempty range"),
-            _ if index == 4 => reader
-                .range(address, size)
-                .map(Some)
-                .map_err(|_| "certificate range exceeds the file"),
-            _ => rva_span(reader, image, address, size).map(Some),
-        };
-        let mut detail = format!("{domain} 0x{address:X}; size 0x{size:X}");
-        let (status, target) = match mapped {
-            Ok(None) => {
-                detail.push_str(if address != 0 {
-                    "; global pointer RVA has no range"
-                } else {
-                    "; absent"
-                });
-                (StructureStatus::Interpreted, None)
-            }
-            Ok(Some(span)) => {
-                let coverage = match index {
-                    0 => "symbol records in the Exports view",
-                    1 => "symbol records in the Imports view",
-                    2 | 4 | 5 | 6 => "raw directory range",
-                    3 if amd64 => "AMD64 runtime functions and checked unwind metadata",
-                    3 if arm64 => "AArch64 packed unwind, .xdata and .pdata links",
-                    3 => "raw range; runtime-function layout for this machine remains unsupported",
-                    9 => "preferred VAs, template bytes, loader index, and stored callbacks",
-                    10 => "versioned fields through GuardLongJumpTargetCount; later bytes are raw",
-                    11 => "bound DLL and forwarder records in the Symbols view",
-                    13 => "delay import thunks in Imports; DLL descriptors in Symbols",
-                    _ => "raw range; payload layout not decoded",
-                };
-                detail.push_str("; ");
-                detail.push_str(coverage);
-                (StructureStatus::Unsupported, Some(span))
-            }
-            Err(reason) => {
-                if index == 5 {
-                    image.pointer_relocations_incomplete = true;
-                    image.base_relocations.incomplete = true;
-                }
-                if index == 6 {
-                    image.file_inventory.incomplete = true;
-                }
-                detail.push_str("; ");
-                detail.push_str(reason);
-                (StructureStatus::Unsupported, None)
-            }
-        };
-        reader.record(
-            image,
-            StructureRecord {
-                name: format!("PE.Directory[{index}] {name}"),
-                kind: StructureKind::DataDirectory,
-                record: reader.range(offset, 8)?,
-                target,
-                status,
-                detail,
-            },
-        )?;
     }
 
     for index in [2, 3, 4, 5, 6, 9, 10] {
-        if index >= count as usize || (index == 3 && !(amd64 || arm64)) {
+        if index >= standard_count || (index == 3 && !(amd64 || arm64)) {
             continue;
         }
         let row = first + index;
@@ -165,6 +144,142 @@ pub(super) fn inspect<S: ByteSource>(
         }
     }
     Ok(())
+}
+
+pub(super) fn inspect_unrecognized<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    at: u64,
+    count: u64,
+) -> Result<(), FormatError> {
+    let count = count as usize;
+    let first = NAMES.len();
+    if count <= first {
+        return Ok(());
+    }
+    // Standard payloads and the independent COFF records already have their rows.
+    let available_rows = MAX_FORMAT_RECORDS - image.records.len();
+    let available_reads = (MAX_FORMAT_READ_BYTES - reader.read_bytes) / Directory::SIZE as usize;
+    let unknown = count - first;
+    let detailed = if unknown <= available_rows.min(available_reads) {
+        unknown
+    } else {
+        available_rows.saturating_sub(1).min(available_reads)
+    };
+    let end = first + detailed;
+    for index in first..end {
+        descriptor(reader, image, at, index)?;
+    }
+    if end == count {
+        return Ok(());
+    }
+    image.file_inventory.incomplete = true;
+    let range = reader.range(
+        at + end as u64 * Directory::SIZE,
+        (count - end) as u64 * Directory::SIZE,
+    )?;
+    let detail = format!(
+        "directories {end} through {} retained as raw bytes at FO {:016X}+{:X} because the inspection budget was reached",
+        count - 1,
+        range.offset.get(),
+        range.len,
+    );
+    reader.note(image, format!("PE data directory table: {detail}."))?;
+    if image.records.len() < MAX_FORMAT_RECORDS {
+        reader.record(
+            image,
+            StructureRecord {
+                name: "PE.DirectoryTable.RawSuffix".into(),
+                kind: StructureKind::DataDirectory,
+                record: range,
+                target: None,
+                status: StructureStatus::Unsupported,
+                detail,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn descriptor<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    at: u64,
+    index: usize,
+) -> Result<Directory, FormatError> {
+    let offset = at + index as u64 * Directory::SIZE;
+    let fields = reader.read::<8>(offset)?;
+    let address = le32(&fields, 0);
+    let size = le32(&fields, 4);
+    let domain = if index == 4 { "file offset" } else { "RVA" };
+    let name = NAMES.get(index).copied().unwrap_or("Unknown");
+    let mapped = match (address, size) {
+        (0, 0) => Ok(None),
+        (_, 0) if index == 8 => Ok(None),
+        (0, _) | (_, 0) => Err("directory has no complete nonempty range"),
+        _ if index == 4 => reader
+            .range(address, size)
+            .map(Some)
+            .map_err(|_| "certificate range exceeds the file"),
+        _ => rva_span(reader, image, address, size).map(Some),
+    };
+    let mut detail = format!("{domain} 0x{address:X}; size 0x{size:X}");
+    let (status, target) = match mapped {
+        Ok(None) => {
+            detail.push_str(if address != 0 {
+                "; global pointer RVA has no range"
+            } else {
+                "; absent"
+            });
+            (StructureStatus::Interpreted, None)
+        }
+        Ok(Some(span)) => {
+            let coverage = match index {
+                0 => "symbol records in the Exports view",
+                1 => "symbol records in the Imports view",
+                2 | 4 | 5 | 6 => "raw directory range",
+                3 if image.machine == Machine::X86_64 => {
+                    "AMD64 runtime functions and checked unwind metadata"
+                }
+                3 if image.machine == Machine::Aarch64 => {
+                    "AArch64 packed unwind, .xdata and .pdata links"
+                }
+                3 => "raw range; runtime-function layout for this machine remains unsupported",
+                9 => "preferred VAs, template bytes, loader index, and stored callbacks",
+                10 => "versioned fields through GuardLongJumpTargetCount; later bytes are raw",
+                11 => "bound DLL and forwarder records in the Symbols view",
+                13 => "delay import thunks in Imports; DLL descriptors in Symbols",
+                _ => "raw range; payload layout not decoded",
+            };
+            detail.push_str("; ");
+            detail.push_str(coverage);
+            (StructureStatus::Unsupported, Some(span))
+        }
+        Err(reason) => {
+            if index == 5 {
+                image.pointer_relocations_incomplete = true;
+                image.base_relocations.incomplete = true;
+            }
+            if index == 6 {
+                image.file_inventory.incomplete = true;
+            }
+            detail.push_str("; ");
+            detail.push_str(reason);
+            (StructureStatus::Unsupported, None)
+        }
+    };
+    reader.record(
+        image,
+        StructureRecord {
+            name: format!("PE.Directory[{index}] {name}"),
+            kind: StructureKind::DataDirectory,
+            record: reader.range(offset, 8)?,
+            target,
+            status,
+            detail,
+        },
+    )?;
+    Ok(Directory { rva: address, size })
 }
 
 fn le32(data: &[u8], at: usize) -> u64 {
