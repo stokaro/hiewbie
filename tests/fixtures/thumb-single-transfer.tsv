@@ -1,0 +1,37 @@
+# T32 single transfers. Positive bytes use LLVM MC 23.1.6 -triple=thumbv8a-none-eabi -mattr=+mp.
+# Hand-encoded controls use Arm DDI 0406C.d tables A6-18 through A6-21 and DDI 0597.
+# Source or constraint	LE bytes	unrestricted result	optional ARMv6T2 result
+strb.w r2, [r3, #999]	83f8e723	strb.w r2, [r3, 0x3e7]
+strh.w r3, [sp, #32]	adf82030	strh.w r3, [sp, 0x20]
+str.w sp, [r2, #0]	c2f800d0	str.w sp, [r2]
+ldr.w r2, [r3, r4, lsl #3]	53f83420	ldr.w r2, [r3, r4, lsl 3]
+ldrb.w r2, [r3, r4, lsl #2]	13f82420	ldrb.w r2, [r3, r4, lsl 2]
+ldrsh.w r2, [r3, #-19]	33f9132c	ldrsh.w r2, [r3, -0x13]
+str.w r2, [r3, #20]!	43f8142f	str.w r2, [r3, 0x14]!
+strh r2, [r3], #-20	23f81429	strh.w r2, [r3], -0x14
+ldrb r2, [r3], #20	13f8142b	ldrb.w r2, [r3], 0x14
+ldrt r2, [r3, #15]	53f80f2e	ldrt.w r2, [r3, 0xf]
+strbt r2, [r3, #15]	03f80f2e	strbt.w r2, [r3, 0xf]
+ldrht r2, [r3, #15]	33f80f2e	ldrht.w r2, [r3, 0xf]
+ldrsbt r2, [r3, #15]	13f90f2e	ldrsbt.w r2, [r3, 0xf]
+pldw [r3, r4, lsl #2]	33f824f0	pldw.w [r3, r4, lsl 2]	nop.w
+pld [r3, #-12]	13f80cfc	pld.w [r3, -0xc]
+str.w lr, [sp, #-4]!	4df804ed	push.w {lr}
+ldr.w pc, [sp], #4	5df804fb	pop.w {pc}
+ldrb.w sp, [r3, r4, lsl #2]	13f824d0	ldrb.w sp, [r3, r4, lsl 2]	unsupported
+strh.w r1, [r2, sp, lsl #3]	22f83d10	strh.w r1, [r2, sp, lsl 3]	unsupported
+LDR register fixed bits	53f81423	invalid
+LDR immediate P=0 W=0	53f80428	invalid
+STR word PC source and offset	43f80ff0	invalid
+LDRB register PC offset	13f80f20	invalid
+LDRH post-indexed PC	33f804f9	invalid
+Unallocated signed halfword hint	33f904f0	nop.w
+str r2, [r3, #-0]	43f8002c	str.w r2, [r3, -0x0]
+ldrh r2, [r3, #-0]	33f8002c	ldrh.w r2, [r3, -0x0]
+ldr r2, [r3, #-0]!	53f8002d	ldr.w r2, [r3, -0x0]!
+pldw [r3, #-0]	33f800fc	pldw.w [r3, -0x0]	nop.w
+LDR writeback overlaps destination	53f8043f	invalid
+STR immediate PC base	cff80420	invalid
+LDRT PC destination	53f804fe	invalid
+Unsigned unallocated size	f3f80020	invalid
+Signed unallocated size	d3f90020	invalid

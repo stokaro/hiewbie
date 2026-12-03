@@ -528,6 +528,29 @@ load/offset register overlap, a PC offset, or a PC base with writeback.
 Hiewbie keeps the same spans and reports the Arm operand diagnostics. Valid
 dual transfers show both data registers.
 
+## Thumb-2 single-item transfers
+
+Wide byte, halfword, signed, and word transfers validate register offsets,
+immediate forms, pre- and post-indexing, unprivileged aliases, and literal
+addresses. Rejected rows keep all four bytes and supply no operand or branch
+metadata. Register-offset PC, a store with a PC base, and writeback that
+overlaps the transfer register are rejected in both profiles. Some SP data
+and offset register forms require unrestricted Armv8-A Decode.
+
+The memory-hint slots distinguish PLD, PLDW, PLI, and reserved hints with NOP
+behavior. ARMv6T2 treats the later PLDW slots as NOP and reports PLI as an
+ARMv7 instruction. PC-relative PLD and PLI provide their checked address to
+Decode and F6. Reserved hints provide no reference. LDR PC retains its
+indirect target and may occur only in the last slot of a known IT block.
+Display keeps the sign of a negative zero offset.
+
+The [fixture](../tests/fixtures/thumb-single-transfer.tsv) uses LLVM MC 23.1.6
+and hand-encoded boundary cases derived from Arm's allocation and operand
+rules. Shared tests cover both instruction orders, exact rejected spans,
+truncation, IT, PC wrapping, and the original source bytes in F6.
+[Armv7 load and store allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=237) ·
+[Armv8-A T32 single transfers](https://documentation-service.arm.com/static/61c04ba12183326f217711e0#page=1384).
+
 ## Literal-pool loads and references
 
 ARMv6 Decode recognizes A32 `LDRB`, `LDRH`, `LDRSB`, `LDRSH`, and `LDRD`

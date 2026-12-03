@@ -17,36 +17,25 @@ pub fn check() -> usize {
         .chain(include_str!("thumb-shifted-register.tsv").lines())
         .chain(include_str!("thumb-multiply.tsv").lines())
         .chain(include_str!("thumb-register.tsv").lines())
+        .chain(include_str!("thumb-single-transfer.tsv").lines())
     {
         if row.starts_with('#') {
             continue;
         }
         let fields: Vec<_> = row.split('\t').collect();
-        let (encoding, expected, v6t2_override) = match fields.as_slice() {
-            [_, encoding, expected] => (*encoding, *expected, None),
-            [_, encoding, expected, "unsupported"] => {
-                (*encoding, *expected, Some(DecodeStatus::Unsupported))
-            }
+        let (encoding, unrestricted, qualified) = match fields.as_slice() {
+            [_, encoding, expected] => (*encoding, *expected, *expected),
+            [_, encoding, unrestricted, qualified] => (*encoding, *unrestricted, *qualified),
             _ => panic!("malformed fixture row: {row}"),
         };
         let bytes = std::array::from_fn::<_, 4, _>(|index| {
             u8::from_str_radix(&encoding[index * 2..index * 2 + 2], 16).unwrap()
         });
-        let unrestricted_status = match expected {
-            "invalid" => DecodeStatus::InvalidEncoding,
-            "unknown" => DecodeStatus::Unknown,
-            "unsupported" => DecodeStatus::Unsupported,
-            _ => DecodeStatus::Decoded,
-        };
         for endian in [Endian::Little, Endian::Big] {
             let data = storage(&bytes, endian);
-            for (revision, status) in [
-                (None, unrestricted_status),
-                (
-                    Some(ArmRevision::V6T2),
-                    v6t2_override.unwrap_or(unrestricted_status),
-                ),
-            ] {
+            for (revision, expected) in [(None, unrestricted), (Some(ArmRevision::V6T2), qualified)]
+            {
+                let status = expected_status(expected);
                 let mut editor = code_editor(data.clone(), endian, revision);
                 let rows = editor.code_rows(1).unwrap();
                 let instruction = &rows[0].instruction;
@@ -66,7 +55,7 @@ pub fn check() -> usize {
                 }
                 cases += 1;
             }
-            if unrestricted_status != DecodeStatus::Decoded {
+            if expected_status(unrestricted) != DecodeStatus::Decoded {
                 continue;
             }
             let mut legacy = code_editor(data.clone(), endian, Some(ArmRevision::V6));
@@ -92,9 +81,113 @@ pub fn check() -> usize {
         + check_multiple_and_system()
         + check_it_and_references()
         + check_wide_adr_references()
+        + check_single_transfer_flow()
         + check_modified_immediate_expansion()
         + check_wide_data_processing_flow([0x03, 0xf0, 0x7f, 0x02], "andeq r2, r3, 0x7f")
         + check_wide_data_processing_flow([0x03, 0xea, 0x44, 0x02], "andeq.w r2, r3, r4, lsl 1")
+}
+
+fn expected_status(expected: &str) -> DecodeStatus {
+    match expected {
+        "invalid" => DecodeStatus::InvalidEncoding,
+        "unknown" => DecodeStatus::Unknown,
+        "unsupported" => DecodeStatus::Unsupported,
+        _ => DecodeStatus::Decoded,
+    }
+}
+
+fn check_single_transfer_flow() -> usize {
+    let literal = [0xdf, 0xf8, 0x04, 0xf0];
+    let hints = [
+        0x9f, 0xf8, 0x0c, 0xf0, // PLD, file 0x10
+        0x9f, 0xf9, 0x08, 0xf0, // PLI, file 0x10
+        0xbf, 0xf9, 0x04, 0xf0, // Reserved hint, no address operand
+        0x00, 0xbf, 0x00, 0xbf, 0x00, 0xbf,
+    ];
+    let target = FileOffset::new(0x10);
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        for (revision, hits) in [(None, 2), (Some(ArmRevision::V6T2), 1)] {
+            let mut editor = code_editor(storage(&hints, endian), endian, revision);
+            let rows = editor.code_rows(3).unwrap();
+            let operand = AddressOperand::Memory(VirtualAddress::new(target.get()));
+            assert_eq!(rows[0].operand, Some(operand));
+            assert_eq!(rows[1].operand, revision.is_none().then_some(operand));
+            assert_eq!(rows[2].instruction.text, "nop.w");
+            assert!(rows[2].operand.is_none());
+            editor.dispatch(Command::Goto(target)).unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: Some(false),
+                })
+                .unwrap();
+            let progress = (0..hints.len())
+                .map(|_| editor.step_reference_list(3).unwrap())
+                .find(|&progress| progress != ReferenceListProgress::Scanning);
+            assert_eq!(progress, Some(ReferenceListProgress::Complete));
+            let list = editor.reference_list().unwrap();
+            assert_eq!(list.hits().len(), hits);
+            for (index, hit) in list.hits().iter().enumerate() {
+                let start = index * 4;
+                assert_eq!(hit.source.offset, FileOffset::new(start as u64));
+                assert_eq!(hit.kind, ReferenceKind::PcRelative);
+                assert_eq!(hit.bytes(), storage(&hints[start..start + 4], endian));
+            }
+            cases += 1;
+        }
+        for (it, expected) in [
+            (0x08, DecodeStatus::Decoded),
+            (0x0c, DecodeStatus::InvalidEncoding),
+        ] {
+            let mut bytes = vec![it, 0xbf];
+            bytes.extend(literal);
+            bytes.extend([0x00, 0xbf]);
+            let mut editor = code_editor(storage(&bytes, endian), endian, Some(ArmRevision::V6T2));
+            let rows = editor.code_rows(3).unwrap();
+            let load = &rows[1].instruction;
+            assert_eq!(load.status, expected);
+            assert_eq!(load.bytes(), storage(&literal, endian));
+            assert_eq!(rows[2].offset.get(), 6);
+            if expected == DecodeStatus::Decoded {
+                assert_eq!(load.text, "ldreq.w pc, [pc, 0x4]");
+                assert_eq!(
+                    load.address_operand,
+                    Some(AddressOperand::Indirect {
+                        slot: VirtualAddress::new(8),
+                        width: 4
+                    })
+                );
+            } else {
+                assert!(load.address_operand.is_none());
+            }
+            cases += 1;
+        }
+        let bytes = storage(&hints[..4], endian);
+        let wrapped = decode_one(
+            &bytes,
+            VirtualAddress::new(0xffff_fffc),
+            DecodeMode::Thumb,
+            endian,
+        )
+        .unwrap();
+        assert_eq!(
+            wrapped.address_operand,
+            Some(AddressOperand::Memory(VirtualAddress::new(0x0c)))
+        );
+        let crossed = decode_one(
+            &bytes,
+            VirtualAddress::new(0xffff_fffe),
+            DecodeMode::Thumb,
+            endian,
+        )
+        .unwrap();
+        assert_eq!(crossed.status, DecodeStatus::Unsupported);
+        assert!(crossed.address_operand.is_none());
+        assert_eq!(crossed.bytes(), bytes);
+        cases += 2;
+    }
+    cases
 }
 
 fn check_modified_immediate_expansion() -> usize {

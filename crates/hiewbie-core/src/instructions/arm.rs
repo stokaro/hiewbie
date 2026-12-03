@@ -42,6 +42,7 @@ mod armv6_media;
 mod armv6_system;
 mod revision;
 mod thumb_integer;
+mod thumb_transfer;
 
 fn condition_from_bits(bits: u8) -> armv7::ConditionCode {
     use armv7::ConditionCode::*;
@@ -334,6 +335,17 @@ fn decode_arm_inner(
             None,
         );
     }
+    let single_transfer = if thumb2_prefix {
+        match thumb_transfer::check(input, revision) {
+            Some(Ok(transfer)) => Some(transfer),
+            Some(Err((status, reason))) => {
+                return fallback_with_reason(bytes, address, status, reason);
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
@@ -353,9 +365,10 @@ fn decode_arm_inner(
         }
         None => None,
     };
-    let supplement = literal
-        .as_ref()
-        .map(|literal| Ok(literal.instruction))
+    let supplement = single_transfer
+        .and_then(thumb_transfer::SingleTransfer::nop)
+        .map(Ok)
+        .or_else(|| literal.as_ref().map(|literal| Ok(literal.instruction)))
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
@@ -442,7 +455,9 @@ fn decode_arm_inner(
     };
     let operand = match &literal {
         Some(literal) => literal.address_operand(address),
-        None => arm32_address_operand(&input[..length], address, mode),
+        None => single_transfer
+            .and_then(|transfer| transfer.address_operand(address))
+            .or_else(|| arm32_address_operand(&input[..length], address, mode)),
     };
     let indirect = branch.is_none() && arm32_writes_pc(&decoded);
     if let Some(state) = thumb_it
@@ -468,6 +483,9 @@ fn decode_arm_inner(
         let mut text = text.finish();
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
+            if let Some(transfer) = single_transfer {
+                transfer.correct_display(&decoded, &mut text);
+            }
         } else if matches!(
             decoded.opcode,
             armv7::Opcode::LDM(_, _, _, true) | armv7::Opcode::STM(_, _, _, true)

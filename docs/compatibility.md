@@ -234,9 +234,9 @@ table does not imply that a selected backend implements every extension.
   boundaries between Decode and aligned reference search.
   AVX vector-zeroing and MXCSR rejection rows use the same observed
   opcode and ModR/M boundaries in Decode and aligned reference search.
-  Thumb-2 modified immediate and shifted register rows share their allocation
-  and register checks between Decode and aligned reference search. Rejected rows
-  keep all four bytes.
+  Thumb-2 modified immediate, shifted register, and single-item transfer rows
+  share their allocation and register checks between Decode and aligned
+  reference search. Rejected rows keep all four bytes.
   A32 load/store rows rejected by architectural operand checks keep all four
   bytes in both Decode and aligned reference search.
   An A32 or Thumb instruction spanning the top of the 32-bit address space

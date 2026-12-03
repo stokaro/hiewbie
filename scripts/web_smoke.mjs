@@ -2130,6 +2130,31 @@ try {
     assert.deepEqual(await readFile(thumbPlainImmediate), thumbPlainImmediateBytes);
     console.log("PASS: Chromium listed Thumb ADR sources with their selected revision and rejected a PC destination.");
 
+    const thumbSingleTransfer = join(directory, "thumb-single-transfer.bin");
+    const thumbSingleBytes = Buffer.from("9FF80CF09FF908F0BFF904F0CFF8042000BF", "hex");
+    await writeFile(thumbSingleTransfer, thumbSingleBytes);
+    await selectFile("#file", thumbSingleTransfer);
+    await poll("the Thumb single-transfer fixture", async () =>
+        (await text("#filename")) === "thumb-single-transfer.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await mode("Decode");
+    await poll("the invalid Thumb store base", async () =>
+        (await text("#viewport")).includes("PC is not a base register"));
+    await goto("10");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000000000.*9FF80CF0/);
+    assert.match(await text(referenceRows), /0000000000000004.*9FF908F0/);
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000000.*9FF80CF0/);
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    assert.deepEqual(await readFile(thumbSingleTransfer), thumbSingleBytes);
+    console.log("PASS: Chromium found only the Thumb literal prefetches supported by the selected revision.");
+
     const comFixture = join(directory, "stub.com");
     const comBytes = Buffer.alloc(32, 0x90);
     comBytes.set(Buffer.from("EB02CCCCB83412C30090909001020304", "hex"));
