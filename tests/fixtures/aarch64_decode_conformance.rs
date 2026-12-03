@@ -28,6 +28,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-system.tsv").lines())
         .chain(include_str!("aarch64-control-fields.tsv").lines())
         .chain(include_str!("aarch64-sve-control.tsv").lines())
+        .chain(include_str!("aarch64-sve-data-movement.tsv").lines())
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
         .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
         .chain(include_str!("aarch64-sve-gather-scatter.tsv").lines())
@@ -83,6 +84,7 @@ pub fn check_versioned_corpus() -> usize {
             "a64-system"
                 | "sve-predicated"
                 | "sve-control"
+                | "sve-data-movement"
                 | "sve-contiguous"
                 | "sve-structure-replicate"
                 | "sve-gather-scatter"

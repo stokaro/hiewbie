@@ -73,6 +73,7 @@ and architecture-revision filtering remain separate work.
 | SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and the SVE2.2 zeroing forms of predicated rounding and conversion | Other floating-point groups, including FP8 conversion and standalone sign operations, remain separate |
 | SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
 | SVE move prefixes and SVE/SME vector lengths | Unpredicated, zeroing, and merging MOVPRFX. ADDVL, ADDPL, RDVL and streaming ADDSVL, ADDSPL, RDSVL | Pair compatibility and runtime vector length are outside stateless decoding |
+| SVE index generation and scalar transfers | All INDEX forms, scalar and indexed DUP, register and immediate CPY, floating-point immediate FDUP/FCPY, INSR, and LASTA/B and CLASTA/B extracts | The encoded lane index is independent of the runtime vector length |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
@@ -426,6 +427,32 @@ reports the encoded multiplier and leaves the runtime vector length unresolved.
 [Arm predicated MOVPRFX](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/movprfx_z_p_z.html) ·
 [Arm unpredicated MOVPRFX](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/movprfx_z_z.html) ·
 [Arm SVE Stack Allocation encodings](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+
+## SVE index generation and scalar transfers
+
+The [SVE data movement corpus](../tests/fixtures/aarch64-sve-data-movement.tsv)
+checks 1,848 words assembled by LLVM MC 23.1.6 and 12 reserved controls.
+It covers all four INDEX forms, each indexed DUP lane from byte through
+quadword, ordinary and SIMD scalar transfers, signed immediate copies,
+floating-point constants, and conditional and unconditional extraction.
+The tests check exact operands and bytes, all truncated tails, and the absence
+of static code or data targets.
+
+An INDEX operand is either a signed five-bit immediate or a W/X register
+including the zero register. Scalar DUP and CPY can name SP or WSP. INSR and
+the general-register extract forms use XZR or WZR for register 31. Immediate
+copies preserve zeroing versus merging, and CLASTA/B repeat their fallback
+operand in the displayed instruction. The preferred MOV aliases distinguish
+indexed DUP at lane zero from a nonzero lane. Reserved width and opcode
+fields consume one A64 word and carry no navigation metadata.
+[Arm SVE encoding tables](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html) ·
+[Arm indexed DUP](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/dup_z_zi.html) ·
+[Arm general-register CPY](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/cpy_z_p_r.html)
+
+A 66,672-word comparison against LLVM MC 23.1.6 varied instruction selectors,
+element widths, register and predicate fields, lane indices, and immediates.
+Recognition and operands agreed across the sweep, which included 29,200
+reserved words.
 
 ## SVE contiguous scalar-address memory
 
