@@ -40,6 +40,61 @@ pub(super) fn special_data_problem(
     }
 }
 
+pub(super) fn plain_immediate_problem(
+    bytes: &[u8],
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    let (first, second) = halfwords(bytes)?;
+    if first & 0xfa00 != 0xf200 || second & 0x8000 != 0 {
+        return None;
+    }
+
+    // Arm DDI 0406C.c, A6.3.3. Bit 15 of the second halfword separates
+    // this space from branch and miscellaneous-control instructions.
+    let rn = first & 15;
+    let rd = (second >> 8) & 15;
+    let opcode = first & 0x01f0;
+    let (invalid, later_sp) = match opcode {
+        // Rn = PC selects ADR. SP as both input and output is available
+        // in ARMv6T2 through the ADD/SUB (SP plus/minus immediate) forms.
+        0x0000 | 0x00a0 => (false, rd == 13 && rn != 13),
+        // MOVW/MOVT encode part of the immediate in the Rn field.
+        0x0040 | 0x00c0 => (false, rd == 13),
+        0x0100 | 0x0120 | 0x0180 | 0x01a0 => {
+            let halfwords = first & 0x0020 != 0 && second & 0x70c0 == 0;
+            let reserved = first & 0x0400 != 0 || second & 0x0020 != 0;
+            (
+                reserved || rn == 15 || (halfwords && second & 0x0010 != 0),
+                rd == 13 || rn == 13,
+            )
+        }
+        // Rn = PC selects BFC for the insert opcode.
+        0x0140 | 0x0160 | 0x01c0 => (
+            first & 0x0400 != 0 || second & 0x0020 != 0 || (rn == 15 && opcode != 0x0160),
+            rd == 13 || rn == 13,
+        ),
+        _ => {
+            return Some((
+                DecodeStatus::InvalidEncoding,
+                "unallocated Thumb plain immediate opcode",
+            ));
+        }
+    };
+    if invalid || rd == 15 {
+        Some((
+            DecodeStatus::InvalidEncoding,
+            "invalid Thumb plain immediate encoding or registers",
+        ))
+    } else if later_sp && revision.is_some() {
+        Some((
+            DecodeStatus::Unsupported,
+            "this Thumb plain immediate SP operand requires Armv8-A",
+        ))
+    } else {
+        None
+    }
+}
+
 pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
     let (first, second) = multiply_halfwords(bytes)?;
     let opcode = (first >> 4) & 15;
@@ -196,10 +251,6 @@ pub(super) fn normalize(decoded: &mut Instruction, bytes: &[u8]) -> Result<(), &
             let lsb = ((second >> 10) & 0x1c) | ((second >> 6) & 3);
             let last = second & 31;
             let clear = decoded.opcode == Opcode::BFC;
-            if first & 0x0400 != 0 || second & 0x20 != 0 || !ordinary(rd) || !clear && !ordinary(rn)
-            {
-                return Err("invalid Thumb bit field encoding or registers");
-            }
             // Insert/clear encode a final bit index. Extract encodes width minus one.
             let width = match decoded.opcode {
                 Opcode::BFI | Opcode::BFC => last.checked_sub(lsb).map(|width| width + 1),

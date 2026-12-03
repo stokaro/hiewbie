@@ -65,6 +65,28 @@ nonzero masks with every initial condition in both storage orders. For valid
 Thumb-2 blocks they also check the condition at each slot and the end of the
 block. [Arm IT encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=391).
 
+## Thumb-2 plain binary immediates
+
+The allocation covers wide ADD, SUB, ADR, MOVW, MOVT, saturating operations, and
+bit fields. Decode and F6 reject reserved selectors, invalid PC operands, and
+out-of-field saturation values with the original four-byte span. ADD and SUB
+can read and write SP in ARMv6T2. The remaining affected SP operands are
+available in unrestricted A-profile Decode and reported as unsupported
+under the qualified integer profiles. An unrestricted ADR into SP supplies
+the same aligned PC-relative data address as an ADR into a general register.
+[Armv7-A/R encoding allocation](https://www.macs.hw.ac.uk/~hwloidl/Courses/F28HS/Docu/DDI0406C_C_arm_architecture_reference_manual.pdf#page=234) ·
+[Arm A-profile ADD operand constraints](https://support.arm.com/documentation/ddi0597/2024-12/Base-Instructions/ADD--ADDS--immediate---Add--immediate--)
+
+The [shared fixtures](../tests/fixtures/thumb-integer.tsv) use LLVM MC 23.1.6
+with the `thumbv6t2-none-eabi` and `thumbv8-none-eabi` targets. The native
+and WASM replay test both instruction storage orders, exact consumed bytes,
+legacy revision rejection, and ADR reference candidates. An independent
+17,600-word comparison varied all 32 operation selectors, the high immediate
+bit, the operands R0, R1, SP, LR and PC, and 11 immediate-field patterns.
+Exactly 2,648 rows decoded and reassembled to their original bytes under
+LLVM's Armv8-A target. Hiewbie decoded those same rows and rejected all
+14,952 other words in the sample.
+
 ## Advanced SIMD with three registers of the same length
 
 Unrestricted ARM and Thumb Decode recognize integer, polynomial, and

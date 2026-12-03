@@ -258,6 +258,10 @@ fn decode_arm_inner(
         };
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
+    if thumb && let Some((status, reason)) = thumb_integer::plain_immediate_problem(input, revision)
+    {
+        return fallback_with_reason(bytes, address, status, reason);
+    }
     if thumb
         && let Some((status, reason)) =
             thumb_integer::special_data_problem(input, address, revision)
@@ -620,7 +624,7 @@ fn arm32_address_operand(
                         (pc, offset, true, second >> 12 == 15)
                     } else {
                         let register = (second >> 8) & 15;
-                        if second & 0x8000 != 0 || matches!(register, 13 | 15) {
+                        if second & 0x8000 != 0 || register == 15 {
                             return None;
                         }
                         let offset = u32::from(

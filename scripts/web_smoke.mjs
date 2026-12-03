@@ -1996,6 +1996,33 @@ try {
     await referenceButton("Close");
     console.log("PASS: Chromium retained Thumb IT conditions through F6 and reference-list navigation.");
 
+    const thumbPlainImmediate = join(directory, "thumb-plain-immediate.bin");
+    const thumbPlainImmediateBytes = Buffer.alloc(0x24);
+    Buffer.from("0FF21C0D0FF2180F0FF21400", "hex").copy(thumbPlainImmediateBytes);
+    await writeFile(thumbPlainImmediate, thumbPlainImmediateBytes);
+    await selectFile("#file", thumbPlainImmediate);
+    await poll("the Thumb plain immediate fixture", async () =>
+        (await text("#filename")) === "thumb-plain-immediate.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await mode("Decode");
+    await poll("the Thumb PC destination diagnostic", async () =>
+        (await text("#viewport")).includes("invalid Thumb plain immediate"));
+    await goto("20");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000000000.*0FF21C0D/);
+    assert.match(await text(referenceRows), /0000000000000008.*0FF21400/);
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000008.*0FF21400/);
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    assert.deepEqual(await readFile(thumbPlainImmediate), thumbPlainImmediateBytes);
+    console.log("PASS: Chromium listed Thumb ADR sources with their selected revision and rejected a PC destination.");
+
     const comFixture = join(directory, "stub.com");
     const comBytes = Buffer.from("EB02CCCCB83412C30090909001020304", "hex");
     await writeFile(comFixture, comBytes);
