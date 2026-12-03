@@ -79,9 +79,25 @@ impl CodeRow {
     }
 }
 
-struct DosBranchSlot {
+struct BranchSlot<T> {
     operand: AddressOperand,
-    target: Result<DosAddress, Error>,
+    target: Result<T, Error>,
+}
+
+impl<T: Copy> BranchSlot<T> {
+    fn reference_kind(
+        self,
+        target: VirtualAddress,
+        address: impl FnOnce(T) -> VirtualAddress,
+    ) -> Result<Option<ReferenceKind>, Error> {
+        match self.target {
+            Ok(destination) if address(destination) == target => Ok(Some(ReferenceKind::Branch)),
+            Ok(_) | Err(Error::Unavailable(_)) => {
+                Ok((self.operand.address() == target).then_some(ReferenceKind::AbsoluteMemory))
+            }
+            Err(error) => Err(error),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -566,7 +582,7 @@ impl Analysis {
         instruction_length: usize,
         segment: u16,
         slot: X86CsBranchSlot,
-    ) -> Result<DosBranchSlot, &'static str> {
+    ) -> Result<BranchSlot<DosAddress>, &'static str> {
         let image = self
             .executable
             .as_ref()
@@ -610,7 +626,7 @@ impl Analysis {
                 self.checked_dos_target(target_segment, offset, document.len())
                     .map_err(Error::Unavailable)
             });
-        Ok(DosBranchSlot {
+        Ok(BranchSlot {
             operand: AddressOperand::Indirect {
                 slot: address,
                 width,
@@ -637,13 +653,73 @@ impl Analysis {
         ) else {
             return Ok(None);
         };
-        match slot.target {
-            Ok(destination) if destination.linear() == target => Ok(Some(ReferenceKind::Branch)),
-            Ok(_) | Err(Error::Unavailable(_)) => {
-                Ok((slot.operand.address() == target).then_some(ReferenceKind::AbsoluteMemory))
-            }
-            Err(error) => Err(error),
-        }
+        slot.reference_kind(target, DosAddress::linear)
+    }
+
+    fn ne_branch_slot<S: ByteSource>(
+        image: &Executable,
+        document: &mut Document<S>,
+        instruction: FileRange,
+        segment: u16,
+        slot: X86CsBranchSlot,
+    ) -> Result<BranchSlot<VirtualAddress>, &'static str> {
+        let width = slot.offset_width + if slot.far { 2 } else { 0 };
+        let (address, range) = image.ne_cs_slot(segment, instruction, slot.offset, width)?;
+        let destination = if slot.far {
+            image
+                .ne_internal_far_target(segment, range, range)
+                .ok_or(Error::Unavailable(
+                    "NE far pointer has no unique file-backed internal fixup",
+                ))
+        } else {
+            image
+                .ne_near_slot_fixup(segment, range)
+                .map_err(Error::Unavailable)
+                .and_then(|fixup| {
+                    let target = if let Some(target) = fixup {
+                        target
+                    } else {
+                        let mut bytes = [0; 4];
+                        if document.read_at(range.offset, &mut bytes[..width])? != width {
+                            return Err(std::io::Error::new(
+                                std::io::ErrorKind::UnexpectedEof,
+                                "NE near branch pointer is truncated",
+                            )
+                            .into());
+                        }
+                        NeAddress {
+                            segment,
+                            offset: u32::from_le_bytes(bytes).try_into().map_err(|_| {
+                                Error::Unavailable("NE near branch offset exceeds 16 bits")
+                            })?,
+                        }
+                    };
+                    image.ne_code_target(target).ok_or(Error::Unavailable(
+                        "NE near branch destination has no unambiguous file backing",
+                    ))
+                })
+        };
+        Ok(BranchSlot {
+            operand: AddressOperand::Indirect {
+                slot: address.packed(),
+                width,
+            },
+            target: destination,
+        })
+    }
+
+    pub(crate) fn ne_branch_slot_reference<S: ByteSource>(
+        image: &Executable,
+        document: &mut Document<S>,
+        instruction: FileRange,
+        segment: u16,
+        slot: X86CsBranchSlot,
+        target: NeAddress,
+    ) -> Result<Option<ReferenceKind>, Error> {
+        let Ok(slot) = Self::ne_branch_slot(image, document, instruction, segment, slot) else {
+            return Ok(None);
+        };
+        slot.reference_kind(target.packed(), std::convert::identity)
     }
 
     fn checked_dos_target(
@@ -1239,7 +1315,7 @@ impl Analysis {
                     }
                 }
             } else if mapped
-                && let Some(slot) = instruction.x86_cs_branch_slot.filter(|slot| slot.far)
+                && let Some(slot) = instruction.x86_cs_branch_slot
                 && let Some(image) = self.executable.as_ref().filter(|image| image.ne.is_some())
                 && let Some(source) = NeAddress::from_packed(address)
             {
@@ -1247,17 +1323,17 @@ impl Analysis {
                     offset,
                     len: instruction.length as u64,
                 };
-                match image.ne_cs_far_slot(source.segment, range, slot.offset, slot.offset_width) {
-                    Ok((address, target)) => {
-                        operand = Some(AddressOperand::Indirect {
-                            slot: address,
-                            width: slot.offset_width + 2,
-                        });
-                        ne_indirect = target.map(|address| BranchTarget { address, mode });
-                        let problem = target
-                            .is_none()
-                            .then_some("NE far pointer has no unique file-backed internal fixup");
-                        (None, problem)
+                match Self::ne_branch_slot(image, document, range, source.segment, slot) {
+                    Ok(slot) => {
+                        operand = Some(slot.operand);
+                        match slot.target {
+                            Ok(address) => {
+                                ne_indirect = Some(BranchTarget { address, mode });
+                                (None, None)
+                            }
+                            Err(Error::Unavailable(problem)) => (None, Some(problem)),
+                            Err(_) => (None, Some("could not read the NE branch pointer")),
+                        }
                     }
                     Err(problem) => (None, Some(problem)),
                 }

@@ -470,12 +470,13 @@ pub(crate) fn scan_ne_references(
     limit: usize,
     source: (FileOffset, NeAddress),
     profile: InstructionProfile,
-    target: NeAddress,
-    image: &Executable,
+    target: (NeAddress, &Executable),
     bytewise: bool,
-) -> (usize, Option<InstructionReference>) {
+    mut classify_slot: impl FnMut(FileRange, X86CsBranchSlot) -> Result<Option<ReferenceKind>, Error>,
+) -> Result<(usize, Option<InstructionReference>), Error> {
     let (file, address) = source;
-    scan_reference_candidates::<Infallible>(
+    let (target, image) = target;
+    scan_reference_candidates(
         bytes,
         limit,
         VirtualAddress::new(u64::from(address.offset)),
@@ -489,21 +490,9 @@ pub(crate) fn scan_ne_references(
                 len: length as u64,
             };
             if profile.mode == DecodeMode::X86_16
-                && let Some(operand) = cs_branch_slot(inst).filter(|slot| slot.far)
+                && let Some(slot) = cs_branch_slot(inst)
             {
-                let (slot, destination) = image
-                    .ne_cs_far_slot(
-                        address.segment,
-                        instruction,
-                        operand.offset,
-                        operand.offset_width,
-                    )
-                    .ok()?;
-                return if destination == Some(target.packed()) {
-                    Some(Ok(ReferenceKind::Branch))
-                } else {
-                    (slot == target.packed()).then_some(Ok(ReferenceKind::AbsoluteMemory))
-                };
+                return classify_slot(instruction, slot).transpose();
             }
             let destination =
                 if matches!(inst.op0_kind(), OpKind::FarBranch16 | OpKind::FarBranch32) {
@@ -525,7 +514,6 @@ pub(crate) fn scan_ne_references(
             (destination == Some(target.packed())).then_some(Ok(ReferenceKind::Branch))
         },
     )
-    .unwrap_or_else(|never| match never {})
 }
 
 fn scan_reference_candidates<E>(

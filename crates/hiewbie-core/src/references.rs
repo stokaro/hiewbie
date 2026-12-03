@@ -106,7 +106,7 @@ impl ReferenceQuery {
                 "Near branch, relocated far branch, CS-relative near and far slots"
             }
             (_, ReferenceDomain::Ne, _) => {
-                "Same-segment branch, internal far branch, CS-relative far slot, internal far pointer"
+                "Same-segment branch, internal far branch, CS-relative near and far slots, relocation"
             }
             (false, ReferenceDomain::Preferred, _) if self.thumb_state_relocations => {
                 "Branch, PC-relative, relocation (including Thumb state)"
@@ -628,10 +628,19 @@ impl ReferenceScan {
                         stop - code,
                         (FileOffset::new(start + code as u64), source),
                         profile,
-                        target,
-                        image,
+                        (target, image),
                         self.bytewise,
-                    );
+                        |instruction, slot| {
+                            Analysis::ne_branch_slot_reference(
+                                image,
+                                document,
+                                instruction,
+                                source.segment,
+                                slot,
+                                target,
+                            )
+                        },
+                    )?;
                     (
                         code + advanced,
                         hit.map(|hit| InstructionReference {

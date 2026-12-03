@@ -1039,6 +1039,14 @@ Hiewbie also finds `.00010004` with F6 and offers the stored 16:16 operand
 as a separate Hex result on continuation. The two results have distinct
 source offsets and the same NE destination.
 
+On a generated NE near-pointer fixture, registered HIEW 8.63 at 100x25
+decoded the CS-relative word CALL at `.00010004` and dword JMP at
+`.00010010` without branch labels. F6 reported no match from either stored
+slot or either code destination. Hiewbie on the same Windows console
+showed both labels and selected the referring instruction for all four
+queries. Ctrl+F6 from the JMP destination continued to the stored offset32
+slot at `.0001001A` in Hex and identified the physical fixup record.
+
 On generated DOS MZ files, HIEW 8.63 showed physical offsets. With the
 16-bit decoder selected, it displayed the CS-relative near call without a
 jump label. F6 reported no match when queried from the stored pointer slot

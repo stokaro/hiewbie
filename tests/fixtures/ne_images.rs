@@ -303,6 +303,23 @@ pub fn with_indirect_far_fixups() -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Only consumers that test indirect near navigation need this fixture.
+pub fn with_indirect_near_slots() -> Vec<u8> {
+    let mut bytes = with_indirect_far_fixups();
+    // CALL word [cs:0016] and JMP dword [cs:001A].
+    bytes[ENTRY + 2] = 0x16;
+    bytes[CODE + 0x13] = 0x26;
+    put16(&mut bytes, CODE + 0x16, 0x0c);
+    bytes[CODE + 0x0c] = 0xc3;
+    bytes[CODE + 0x0e] = 0xc3;
+    let fixups = [
+        1, 0, // A single offset32 record. The CALL's slot is unchanged.
+        13, 0, 0x1a, 0, 1, 0, 0x0e, 0,
+    ];
+    bytes[CODE + 0x20..][..fixups.len()].copy_from_slice(&fixups);
+    bytes
+}
+
 pub fn with_fixups() -> Vec<u8> {
     let mut bytes = with_loader();
     bytes.copy_within(0x100..0x120, 0x120);

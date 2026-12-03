@@ -388,10 +388,12 @@ NE direct branch analysis and reference scans keep the file offset and NE
 segment-table ordinal distinct. A near branch retains the ordinal and wraps
 within the 16-bit IP domain. The full instruction must be unaffected by
 loader writes. A far immediate can use one validated internal fixup for the
-whole pointer. An absolute CS-relative far CALL or JMP checks the instruction
-for loader writes and validates all four or six bytes of its pointer slot in
-the current segment. A unique non-additive internal fixup on that slot can
-supply a backed 16-bit code destination. A checked slot remains separately
+whole pointer. An absolute CS-relative CALL or JMP checks the instruction
+for loader writes and validates the complete pointer slot in the current
+segment. A near slot uses an unchanged 16- or 32-bit offset or one exact
+non-additive internal offset fixup into the same segment. A far slot uses
+one complete non-additive internal pointer fixup into backed 16-bit code.
+A checked slot remains separately
 inspectable when the loader must resolve its contents. Decode and F6 use the
 same mapping and fixup checks. The reference worker retains the instruction,
 slot bytes, and physical relocation record at their independent offsets.
