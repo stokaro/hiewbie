@@ -1,0 +1,1002 @@
+# LLVM MC 23.1.6, aarch64, +sve2,+sme.
+# Family, stored little-endian bytes, encoding description, expected text or status.
+sve-shift	00800004	immediate 04008000	invalid
+sve-shift	e0800004	immediate 040080e0	invalid
+sve-shift	00810004	immediate 04008100	asr z0.b, p0/m, z0.b, #8
+sve-shift	20810004	immediate 04008120	asr z0.b, p0/m, z0.b, #7
+sve-shift	e0810004	immediate 040081e0	asr z0.b, p0/m, z0.b, #1
+sve-shift	00820004	immediate 04008200	asr z0.h, p0/m, z0.h, #16
+sve-shift	20820004	immediate 04008220	asr z0.h, p0/m, z0.h, #15
+sve-shift	00830004	immediate 04008300	asr z0.h, p0/m, z0.h, #8
+sve-shift	e0830004	immediate 040083e0	asr z0.h, p0/m, z0.h, #1
+sve-shift	1f9c0004	immediate 04009c1f	invalid
+sve-shift	ff9c0004	immediate 04009cff	invalid
+sve-shift	1f9d0004	immediate 04009d1f	asr z31.b, p7/m, z31.b, #8
+sve-shift	3f9d0004	immediate 04009d3f	asr z31.b, p7/m, z31.b, #7
+sve-shift	ff9d0004	immediate 04009dff	asr z31.b, p7/m, z31.b, #1
+sve-shift	1f9e0004	immediate 04009e1f	asr z31.h, p7/m, z31.h, #16
+sve-shift	3f9e0004	immediate 04009e3f	asr z31.h, p7/m, z31.h, #15
+sve-shift	1f9f0004	immediate 04009f1f	asr z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0004	immediate 04009fff	asr z31.h, p7/m, z31.h, #1
+sve-shift	00800104	immediate 04018000	invalid
+sve-shift	e0800104	immediate 040180e0	invalid
+sve-shift	00810104	immediate 04018100	lsr z0.b, p0/m, z0.b, #8
+sve-shift	20810104	immediate 04018120	lsr z0.b, p0/m, z0.b, #7
+sve-shift	e0810104	immediate 040181e0	lsr z0.b, p0/m, z0.b, #1
+sve-shift	00820104	immediate 04018200	lsr z0.h, p0/m, z0.h, #16
+sve-shift	20820104	immediate 04018220	lsr z0.h, p0/m, z0.h, #15
+sve-shift	00830104	immediate 04018300	lsr z0.h, p0/m, z0.h, #8
+sve-shift	e0830104	immediate 040183e0	lsr z0.h, p0/m, z0.h, #1
+sve-shift	1f9c0104	immediate 04019c1f	invalid
+sve-shift	ff9c0104	immediate 04019cff	invalid
+sve-shift	1f9d0104	immediate 04019d1f	lsr z31.b, p7/m, z31.b, #8
+sve-shift	3f9d0104	immediate 04019d3f	lsr z31.b, p7/m, z31.b, #7
+sve-shift	ff9d0104	immediate 04019dff	lsr z31.b, p7/m, z31.b, #1
+sve-shift	1f9e0104	immediate 04019e1f	lsr z31.h, p7/m, z31.h, #16
+sve-shift	3f9e0104	immediate 04019e3f	lsr z31.h, p7/m, z31.h, #15
+sve-shift	1f9f0104	immediate 04019f1f	lsr z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0104	immediate 04019fff	lsr z31.h, p7/m, z31.h, #1
+sve-shift	00800204	immediate 04028000	invalid
+sve-shift	e0800204	immediate 040280e0	invalid
+sve-shift	00810204	immediate 04028100	invalid
+sve-shift	20810204	immediate 04028120	invalid
+sve-shift	e0810204	immediate 040281e0	invalid
+sve-shift	00820204	immediate 04028200	invalid
+sve-shift	20820204	immediate 04028220	invalid
+sve-shift	00830204	immediate 04028300	invalid
+sve-shift	e0830204	immediate 040283e0	invalid
+sve-shift	1f9c0204	immediate 04029c1f	invalid
+sve-shift	ff9c0204	immediate 04029cff	invalid
+sve-shift	1f9d0204	immediate 04029d1f	invalid
+sve-shift	3f9d0204	immediate 04029d3f	invalid
+sve-shift	ff9d0204	immediate 04029dff	invalid
+sve-shift	1f9e0204	immediate 04029e1f	invalid
+sve-shift	3f9e0204	immediate 04029e3f	invalid
+sve-shift	1f9f0204	immediate 04029f1f	invalid
+sve-shift	ff9f0204	immediate 04029fff	invalid
+sve-shift	00800304	immediate 04038000	invalid
+sve-shift	e0800304	immediate 040380e0	invalid
+sve-shift	00810304	immediate 04038100	lsl z0.b, p0/m, z0.b, #0
+sve-shift	20810304	immediate 04038120	lsl z0.b, p0/m, z0.b, #1
+sve-shift	e0810304	immediate 040381e0	lsl z0.b, p0/m, z0.b, #7
+sve-shift	00820304	immediate 04038200	lsl z0.h, p0/m, z0.h, #0
+sve-shift	20820304	immediate 04038220	lsl z0.h, p0/m, z0.h, #1
+sve-shift	00830304	immediate 04038300	lsl z0.h, p0/m, z0.h, #8
+sve-shift	e0830304	immediate 040383e0	lsl z0.h, p0/m, z0.h, #15
+sve-shift	1f9c0304	immediate 04039c1f	invalid
+sve-shift	ff9c0304	immediate 04039cff	invalid
+sve-shift	1f9d0304	immediate 04039d1f	lsl z31.b, p7/m, z31.b, #0
+sve-shift	3f9d0304	immediate 04039d3f	lsl z31.b, p7/m, z31.b, #1
+sve-shift	ff9d0304	immediate 04039dff	lsl z31.b, p7/m, z31.b, #7
+sve-shift	1f9e0304	immediate 04039e1f	lsl z31.h, p7/m, z31.h, #0
+sve-shift	3f9e0304	immediate 04039e3f	lsl z31.h, p7/m, z31.h, #1
+sve-shift	1f9f0304	immediate 04039f1f	lsl z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0304	immediate 04039fff	lsl z31.h, p7/m, z31.h, #15
+sve-shift	00800404	immediate 04048000	invalid
+sve-shift	e0800404	immediate 040480e0	invalid
+sve-shift	00810404	immediate 04048100	asrd z0.b, p0/m, z0.b, #8
+sve-shift	20810404	immediate 04048120	asrd z0.b, p0/m, z0.b, #7
+sve-shift	e0810404	immediate 040481e0	asrd z0.b, p0/m, z0.b, #1
+sve-shift	00820404	immediate 04048200	asrd z0.h, p0/m, z0.h, #16
+sve-shift	20820404	immediate 04048220	asrd z0.h, p0/m, z0.h, #15
+sve-shift	00830404	immediate 04048300	asrd z0.h, p0/m, z0.h, #8
+sve-shift	e0830404	immediate 040483e0	asrd z0.h, p0/m, z0.h, #1
+sve-shift	1f9c0404	immediate 04049c1f	invalid
+sve-shift	ff9c0404	immediate 04049cff	invalid
+sve-shift	1f9d0404	immediate 04049d1f	asrd z31.b, p7/m, z31.b, #8
+sve-shift	3f9d0404	immediate 04049d3f	asrd z31.b, p7/m, z31.b, #7
+sve-shift	ff9d0404	immediate 04049dff	asrd z31.b, p7/m, z31.b, #1
+sve-shift	1f9e0404	immediate 04049e1f	asrd z31.h, p7/m, z31.h, #16
+sve-shift	3f9e0404	immediate 04049e3f	asrd z31.h, p7/m, z31.h, #15
+sve-shift	1f9f0404	immediate 04049f1f	asrd z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0404	immediate 04049fff	asrd z31.h, p7/m, z31.h, #1
+sve-shift	00800504	immediate 04058000	invalid
+sve-shift	e0800504	immediate 040580e0	invalid
+sve-shift	00810504	immediate 04058100	invalid
+sve-shift	20810504	immediate 04058120	invalid
+sve-shift	e0810504	immediate 040581e0	invalid
+sve-shift	00820504	immediate 04058200	invalid
+sve-shift	20820504	immediate 04058220	invalid
+sve-shift	00830504	immediate 04058300	invalid
+sve-shift	e0830504	immediate 040583e0	invalid
+sve-shift	1f9c0504	immediate 04059c1f	invalid
+sve-shift	ff9c0504	immediate 04059cff	invalid
+sve-shift	1f9d0504	immediate 04059d1f	invalid
+sve-shift	3f9d0504	immediate 04059d3f	invalid
+sve-shift	ff9d0504	immediate 04059dff	invalid
+sve-shift	1f9e0504	immediate 04059e1f	invalid
+sve-shift	3f9e0504	immediate 04059e3f	invalid
+sve-shift	1f9f0504	immediate 04059f1f	invalid
+sve-shift	ff9f0504	immediate 04059fff	invalid
+sve-shift	00800604	immediate 04068000	invalid
+sve-shift	e0800604	immediate 040680e0	invalid
+sve-shift	00810604	immediate 04068100	sqshl z0.b, p0/m, z0.b, #0
+sve-shift	20810604	immediate 04068120	sqshl z0.b, p0/m, z0.b, #1
+sve-shift	e0810604	immediate 040681e0	sqshl z0.b, p0/m, z0.b, #7
+sve-shift	00820604	immediate 04068200	sqshl z0.h, p0/m, z0.h, #0
+sve-shift	20820604	immediate 04068220	sqshl z0.h, p0/m, z0.h, #1
+sve-shift	00830604	immediate 04068300	sqshl z0.h, p0/m, z0.h, #8
+sve-shift	e0830604	immediate 040683e0	sqshl z0.h, p0/m, z0.h, #15
+sve-shift	1f9c0604	immediate 04069c1f	invalid
+sve-shift	ff9c0604	immediate 04069cff	invalid
+sve-shift	1f9d0604	immediate 04069d1f	sqshl z31.b, p7/m, z31.b, #0
+sve-shift	3f9d0604	immediate 04069d3f	sqshl z31.b, p7/m, z31.b, #1
+sve-shift	ff9d0604	immediate 04069dff	sqshl z31.b, p7/m, z31.b, #7
+sve-shift	1f9e0604	immediate 04069e1f	sqshl z31.h, p7/m, z31.h, #0
+sve-shift	3f9e0604	immediate 04069e3f	sqshl z31.h, p7/m, z31.h, #1
+sve-shift	1f9f0604	immediate 04069f1f	sqshl z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0604	immediate 04069fff	sqshl z31.h, p7/m, z31.h, #15
+sve-shift	00800704	immediate 04078000	invalid
+sve-shift	e0800704	immediate 040780e0	invalid
+sve-shift	00810704	immediate 04078100	uqshl z0.b, p0/m, z0.b, #0
+sve-shift	20810704	immediate 04078120	uqshl z0.b, p0/m, z0.b, #1
+sve-shift	e0810704	immediate 040781e0	uqshl z0.b, p0/m, z0.b, #7
+sve-shift	00820704	immediate 04078200	uqshl z0.h, p0/m, z0.h, #0
+sve-shift	20820704	immediate 04078220	uqshl z0.h, p0/m, z0.h, #1
+sve-shift	00830704	immediate 04078300	uqshl z0.h, p0/m, z0.h, #8
+sve-shift	e0830704	immediate 040783e0	uqshl z0.h, p0/m, z0.h, #15
+sve-shift	1f9c0704	immediate 04079c1f	invalid
+sve-shift	ff9c0704	immediate 04079cff	invalid
+sve-shift	1f9d0704	immediate 04079d1f	uqshl z31.b, p7/m, z31.b, #0
+sve-shift	3f9d0704	immediate 04079d3f	uqshl z31.b, p7/m, z31.b, #1
+sve-shift	ff9d0704	immediate 04079dff	uqshl z31.b, p7/m, z31.b, #7
+sve-shift	1f9e0704	immediate 04079e1f	uqshl z31.h, p7/m, z31.h, #0
+sve-shift	3f9e0704	immediate 04079e3f	uqshl z31.h, p7/m, z31.h, #1
+sve-shift	1f9f0704	immediate 04079f1f	uqshl z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0704	immediate 04079fff	uqshl z31.h, p7/m, z31.h, #15
+sve-shift	00800804	immediate 04088000	invalid
+sve-shift	e0800804	immediate 040880e0	invalid
+sve-shift	00810804	immediate 04088100	invalid
+sve-shift	20810804	immediate 04088120	invalid
+sve-shift	e0810804	immediate 040881e0	invalid
+sve-shift	00820804	immediate 04088200	invalid
+sve-shift	20820804	immediate 04088220	invalid
+sve-shift	00830804	immediate 04088300	invalid
+sve-shift	e0830804	immediate 040883e0	invalid
+sve-shift	1f9c0804	immediate 04089c1f	invalid
+sve-shift	ff9c0804	immediate 04089cff	invalid
+sve-shift	1f9d0804	immediate 04089d1f	invalid
+sve-shift	3f9d0804	immediate 04089d3f	invalid
+sve-shift	ff9d0804	immediate 04089dff	invalid
+sve-shift	1f9e0804	immediate 04089e1f	invalid
+sve-shift	3f9e0804	immediate 04089e3f	invalid
+sve-shift	1f9f0804	immediate 04089f1f	invalid
+sve-shift	ff9f0804	immediate 04089fff	invalid
+sve-shift	00800904	immediate 04098000	invalid
+sve-shift	e0800904	immediate 040980e0	invalid
+sve-shift	00810904	immediate 04098100	invalid
+sve-shift	20810904	immediate 04098120	invalid
+sve-shift	e0810904	immediate 040981e0	invalid
+sve-shift	00820904	immediate 04098200	invalid
+sve-shift	20820904	immediate 04098220	invalid
+sve-shift	00830904	immediate 04098300	invalid
+sve-shift	e0830904	immediate 040983e0	invalid
+sve-shift	1f9c0904	immediate 04099c1f	invalid
+sve-shift	ff9c0904	immediate 04099cff	invalid
+sve-shift	1f9d0904	immediate 04099d1f	invalid
+sve-shift	3f9d0904	immediate 04099d3f	invalid
+sve-shift	ff9d0904	immediate 04099dff	invalid
+sve-shift	1f9e0904	immediate 04099e1f	invalid
+sve-shift	3f9e0904	immediate 04099e3f	invalid
+sve-shift	1f9f0904	immediate 04099f1f	invalid
+sve-shift	ff9f0904	immediate 04099fff	invalid
+sve-shift	00800a04	immediate 040a8000	invalid
+sve-shift	e0800a04	immediate 040a80e0	invalid
+sve-shift	00810a04	immediate 040a8100	invalid
+sve-shift	20810a04	immediate 040a8120	invalid
+sve-shift	e0810a04	immediate 040a81e0	invalid
+sve-shift	00820a04	immediate 040a8200	invalid
+sve-shift	20820a04	immediate 040a8220	invalid
+sve-shift	00830a04	immediate 040a8300	invalid
+sve-shift	e0830a04	immediate 040a83e0	invalid
+sve-shift	1f9c0a04	immediate 040a9c1f	invalid
+sve-shift	ff9c0a04	immediate 040a9cff	invalid
+sve-shift	1f9d0a04	immediate 040a9d1f	invalid
+sve-shift	3f9d0a04	immediate 040a9d3f	invalid
+sve-shift	ff9d0a04	immediate 040a9dff	invalid
+sve-shift	1f9e0a04	immediate 040a9e1f	invalid
+sve-shift	3f9e0a04	immediate 040a9e3f	invalid
+sve-shift	1f9f0a04	immediate 040a9f1f	invalid
+sve-shift	ff9f0a04	immediate 040a9fff	invalid
+sve-shift	00800b04	immediate 040b8000	invalid
+sve-shift	e0800b04	immediate 040b80e0	invalid
+sve-shift	00810b04	immediate 040b8100	invalid
+sve-shift	20810b04	immediate 040b8120	invalid
+sve-shift	e0810b04	immediate 040b81e0	invalid
+sve-shift	00820b04	immediate 040b8200	invalid
+sve-shift	20820b04	immediate 040b8220	invalid
+sve-shift	00830b04	immediate 040b8300	invalid
+sve-shift	e0830b04	immediate 040b83e0	invalid
+sve-shift	1f9c0b04	immediate 040b9c1f	invalid
+sve-shift	ff9c0b04	immediate 040b9cff	invalid
+sve-shift	1f9d0b04	immediate 040b9d1f	invalid
+sve-shift	3f9d0b04	immediate 040b9d3f	invalid
+sve-shift	ff9d0b04	immediate 040b9dff	invalid
+sve-shift	1f9e0b04	immediate 040b9e1f	invalid
+sve-shift	3f9e0b04	immediate 040b9e3f	invalid
+sve-shift	1f9f0b04	immediate 040b9f1f	invalid
+sve-shift	ff9f0b04	immediate 040b9fff	invalid
+sve-shift	00800c04	immediate 040c8000	invalid
+sve-shift	e0800c04	immediate 040c80e0	invalid
+sve-shift	00810c04	immediate 040c8100	srshr z0.b, p0/m, z0.b, #8
+sve-shift	20810c04	immediate 040c8120	srshr z0.b, p0/m, z0.b, #7
+sve-shift	e0810c04	immediate 040c81e0	srshr z0.b, p0/m, z0.b, #1
+sve-shift	00820c04	immediate 040c8200	srshr z0.h, p0/m, z0.h, #16
+sve-shift	20820c04	immediate 040c8220	srshr z0.h, p0/m, z0.h, #15
+sve-shift	00830c04	immediate 040c8300	srshr z0.h, p0/m, z0.h, #8
+sve-shift	e0830c04	immediate 040c83e0	srshr z0.h, p0/m, z0.h, #1
+sve-shift	1f9c0c04	immediate 040c9c1f	invalid
+sve-shift	ff9c0c04	immediate 040c9cff	invalid
+sve-shift	1f9d0c04	immediate 040c9d1f	srshr z31.b, p7/m, z31.b, #8
+sve-shift	3f9d0c04	immediate 040c9d3f	srshr z31.b, p7/m, z31.b, #7
+sve-shift	ff9d0c04	immediate 040c9dff	srshr z31.b, p7/m, z31.b, #1
+sve-shift	1f9e0c04	immediate 040c9e1f	srshr z31.h, p7/m, z31.h, #16
+sve-shift	3f9e0c04	immediate 040c9e3f	srshr z31.h, p7/m, z31.h, #15
+sve-shift	1f9f0c04	immediate 040c9f1f	srshr z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0c04	immediate 040c9fff	srshr z31.h, p7/m, z31.h, #1
+sve-shift	00800d04	immediate 040d8000	invalid
+sve-shift	e0800d04	immediate 040d80e0	invalid
+sve-shift	00810d04	immediate 040d8100	urshr z0.b, p0/m, z0.b, #8
+sve-shift	20810d04	immediate 040d8120	urshr z0.b, p0/m, z0.b, #7
+sve-shift	e0810d04	immediate 040d81e0	urshr z0.b, p0/m, z0.b, #1
+sve-shift	00820d04	immediate 040d8200	urshr z0.h, p0/m, z0.h, #16
+sve-shift	20820d04	immediate 040d8220	urshr z0.h, p0/m, z0.h, #15
+sve-shift	00830d04	immediate 040d8300	urshr z0.h, p0/m, z0.h, #8
+sve-shift	e0830d04	immediate 040d83e0	urshr z0.h, p0/m, z0.h, #1
+sve-shift	1f9c0d04	immediate 040d9c1f	invalid
+sve-shift	ff9c0d04	immediate 040d9cff	invalid
+sve-shift	1f9d0d04	immediate 040d9d1f	urshr z31.b, p7/m, z31.b, #8
+sve-shift	3f9d0d04	immediate 040d9d3f	urshr z31.b, p7/m, z31.b, #7
+sve-shift	ff9d0d04	immediate 040d9dff	urshr z31.b, p7/m, z31.b, #1
+sve-shift	1f9e0d04	immediate 040d9e1f	urshr z31.h, p7/m, z31.h, #16
+sve-shift	3f9e0d04	immediate 040d9e3f	urshr z31.h, p7/m, z31.h, #15
+sve-shift	1f9f0d04	immediate 040d9f1f	urshr z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0d04	immediate 040d9fff	urshr z31.h, p7/m, z31.h, #1
+sve-shift	00800e04	immediate 040e8000	invalid
+sve-shift	e0800e04	immediate 040e80e0	invalid
+sve-shift	00810e04	immediate 040e8100	invalid
+sve-shift	20810e04	immediate 040e8120	invalid
+sve-shift	e0810e04	immediate 040e81e0	invalid
+sve-shift	00820e04	immediate 040e8200	invalid
+sve-shift	20820e04	immediate 040e8220	invalid
+sve-shift	00830e04	immediate 040e8300	invalid
+sve-shift	e0830e04	immediate 040e83e0	invalid
+sve-shift	1f9c0e04	immediate 040e9c1f	invalid
+sve-shift	ff9c0e04	immediate 040e9cff	invalid
+sve-shift	1f9d0e04	immediate 040e9d1f	invalid
+sve-shift	3f9d0e04	immediate 040e9d3f	invalid
+sve-shift	ff9d0e04	immediate 040e9dff	invalid
+sve-shift	1f9e0e04	immediate 040e9e1f	invalid
+sve-shift	3f9e0e04	immediate 040e9e3f	invalid
+sve-shift	1f9f0e04	immediate 040e9f1f	invalid
+sve-shift	ff9f0e04	immediate 040e9fff	invalid
+sve-shift	00800f04	immediate 040f8000	invalid
+sve-shift	e0800f04	immediate 040f80e0	invalid
+sve-shift	00810f04	immediate 040f8100	sqshlu z0.b, p0/m, z0.b, #0
+sve-shift	20810f04	immediate 040f8120	sqshlu z0.b, p0/m, z0.b, #1
+sve-shift	e0810f04	immediate 040f81e0	sqshlu z0.b, p0/m, z0.b, #7
+sve-shift	00820f04	immediate 040f8200	sqshlu z0.h, p0/m, z0.h, #0
+sve-shift	20820f04	immediate 040f8220	sqshlu z0.h, p0/m, z0.h, #1
+sve-shift	00830f04	immediate 040f8300	sqshlu z0.h, p0/m, z0.h, #8
+sve-shift	e0830f04	immediate 040f83e0	sqshlu z0.h, p0/m, z0.h, #15
+sve-shift	1f9c0f04	immediate 040f9c1f	invalid
+sve-shift	ff9c0f04	immediate 040f9cff	invalid
+sve-shift	1f9d0f04	immediate 040f9d1f	sqshlu z31.b, p7/m, z31.b, #0
+sve-shift	3f9d0f04	immediate 040f9d3f	sqshlu z31.b, p7/m, z31.b, #1
+sve-shift	ff9d0f04	immediate 040f9dff	sqshlu z31.b, p7/m, z31.b, #7
+sve-shift	1f9e0f04	immediate 040f9e1f	sqshlu z31.h, p7/m, z31.h, #0
+sve-shift	3f9e0f04	immediate 040f9e3f	sqshlu z31.h, p7/m, z31.h, #1
+sve-shift	1f9f0f04	immediate 040f9f1f	sqshlu z31.h, p7/m, z31.h, #8
+sve-shift	ff9f0f04	immediate 040f9fff	sqshlu z31.h, p7/m, z31.h, #15
+sve-shift	00801004	predicated vector 04108000	asr z0.b, p0/m, z0.b, z0.b
+sve-shift	f9831004	predicated vector 041083f9	asr z25.b, p0/m, z25.b, z31.b
+sve-shift	079c1004	predicated vector 04109c07	asr z7.b, p7/m, z7.b, z0.b
+sve-shift	e09f1004	predicated vector 04109fe0	asr z0.b, p7/m, z0.b, z31.b
+sve-shift	00801104	predicated vector 04118000	lsr z0.b, p0/m, z0.b, z0.b
+sve-shift	f9831104	predicated vector 041183f9	lsr z25.b, p0/m, z25.b, z31.b
+sve-shift	079c1104	predicated vector 04119c07	lsr z7.b, p7/m, z7.b, z0.b
+sve-shift	e09f1104	predicated vector 04119fe0	lsr z0.b, p7/m, z0.b, z31.b
+sve-shift	00801204	predicated vector 04128000	invalid
+sve-shift	f9831204	predicated vector 041283f9	invalid
+sve-shift	079c1204	predicated vector 04129c07	invalid
+sve-shift	e09f1204	predicated vector 04129fe0	invalid
+sve-shift	00801304	predicated vector 04138000	lsl z0.b, p0/m, z0.b, z0.b
+sve-shift	f9831304	predicated vector 041383f9	lsl z25.b, p0/m, z25.b, z31.b
+sve-shift	079c1304	predicated vector 04139c07	lsl z7.b, p7/m, z7.b, z0.b
+sve-shift	e09f1304	predicated vector 04139fe0	lsl z0.b, p7/m, z0.b, z31.b
+sve-shift	00801404	predicated vector 04148000	asrr z0.b, p0/m, z0.b, z0.b
+sve-shift	f9831404	predicated vector 041483f9	asrr z25.b, p0/m, z25.b, z31.b
+sve-shift	079c1404	predicated vector 04149c07	asrr z7.b, p7/m, z7.b, z0.b
+sve-shift	e09f1404	predicated vector 04149fe0	asrr z0.b, p7/m, z0.b, z31.b
+sve-shift	00801504	predicated vector 04158000	lsrr z0.b, p0/m, z0.b, z0.b
+sve-shift	f9831504	predicated vector 041583f9	lsrr z25.b, p0/m, z25.b, z31.b
+sve-shift	079c1504	predicated vector 04159c07	lsrr z7.b, p7/m, z7.b, z0.b
+sve-shift	e09f1504	predicated vector 04159fe0	lsrr z0.b, p7/m, z0.b, z31.b
+sve-shift	00801604	predicated vector 04168000	invalid
+sve-shift	f9831604	predicated vector 041683f9	invalid
+sve-shift	079c1604	predicated vector 04169c07	invalid
+sve-shift	e09f1604	predicated vector 04169fe0	invalid
+sve-shift	00801704	predicated vector 04178000	lslr z0.b, p0/m, z0.b, z0.b
+sve-shift	f9831704	predicated vector 041783f9	lslr z25.b, p0/m, z25.b, z31.b
+sve-shift	079c1704	predicated vector 04179c07	lslr z7.b, p7/m, z7.b, z0.b
+sve-shift	e09f1704	predicated vector 04179fe0	lslr z0.b, p7/m, z0.b, z31.b
+sve-shift	00801804	predicated vector 04188000	asr z0.b, p0/m, z0.b, z0.d
+sve-shift	f9831804	predicated vector 041883f9	asr z25.b, p0/m, z25.b, z31.d
+sve-shift	079c1804	predicated vector 04189c07	asr z7.b, p7/m, z7.b, z0.d
+sve-shift	e09f1804	predicated vector 04189fe0	asr z0.b, p7/m, z0.b, z31.d
+sve-shift	00801904	predicated vector 04198000	lsr z0.b, p0/m, z0.b, z0.d
+sve-shift	f9831904	predicated vector 041983f9	lsr z25.b, p0/m, z25.b, z31.d
+sve-shift	079c1904	predicated vector 04199c07	lsr z7.b, p7/m, z7.b, z0.d
+sve-shift	e09f1904	predicated vector 04199fe0	lsr z0.b, p7/m, z0.b, z31.d
+sve-shift	00801a04	predicated vector 041a8000	invalid
+sve-shift	f9831a04	predicated vector 041a83f9	invalid
+sve-shift	079c1a04	predicated vector 041a9c07	invalid
+sve-shift	e09f1a04	predicated vector 041a9fe0	invalid
+sve-shift	00801b04	predicated vector 041b8000	lsl z0.b, p0/m, z0.b, z0.d
+sve-shift	f9831b04	predicated vector 041b83f9	lsl z25.b, p0/m, z25.b, z31.d
+sve-shift	079c1b04	predicated vector 041b9c07	lsl z7.b, p7/m, z7.b, z0.d
+sve-shift	e09f1b04	predicated vector 041b9fe0	lsl z0.b, p7/m, z0.b, z31.d
+sve-shift	00801c04	predicated vector 041c8000	invalid
+sve-shift	f9831c04	predicated vector 041c83f9	invalid
+sve-shift	079c1c04	predicated vector 041c9c07	invalid
+sve-shift	e09f1c04	predicated vector 041c9fe0	invalid
+sve-shift	00801d04	predicated vector 041d8000	invalid
+sve-shift	f9831d04	predicated vector 041d83f9	invalid
+sve-shift	079c1d04	predicated vector 041d9c07	invalid
+sve-shift	e09f1d04	predicated vector 041d9fe0	invalid
+sve-shift	00801e04	predicated vector 041e8000	invalid
+sve-shift	f9831e04	predicated vector 041e83f9	invalid
+sve-shift	079c1e04	predicated vector 041e9c07	invalid
+sve-shift	e09f1e04	predicated vector 041e9fe0	invalid
+sve-shift	00801f04	predicated vector 041f8000	invalid
+sve-shift	f9831f04	predicated vector 041f83f9	invalid
+sve-shift	079c1f04	predicated vector 041f9c07	invalid
+sve-shift	e09f1f04	predicated vector 041f9fe0	invalid
+sve-shift	00802004	unpredicated wide vector 04208000	asr z0.b, z0.b, z0.d
+sve-shift	ff832004	unpredicated wide vector 042083ff	asr z31.b, z31.b, z0.d
+sve-shift	00842004	unpredicated wide vector 04208400	lsr z0.b, z0.b, z0.d
+sve-shift	ff872004	unpredicated wide vector 042087ff	lsr z31.b, z31.b, z0.d
+sve-shift	00882004	unpredicated wide vector 04208800	invalid
+sve-shift	ff8b2004	unpredicated wide vector 04208bff	invalid
+sve-shift	008c2004	unpredicated wide vector 04208c00	lsl z0.b, z0.b, z0.d
+sve-shift	ff8f2004	unpredicated wide vector 04208fff	lsl z31.b, z31.b, z0.d
+sve-shift	1f902004	immediate 0420901f	invalid
+sve-shift	e0932004	immediate 042093e0	invalid
+sve-shift	1f942004	immediate 0420941f	invalid
+sve-shift	e0972004	immediate 042097e0	invalid
+sve-shift	1f982004	immediate 0420981f	invalid
+sve-shift	e09b2004	immediate 04209be0	invalid
+sve-shift	1f9c2004	immediate 04209c1f	invalid
+sve-shift	e09f2004	immediate 04209fe0	invalid
+sve-shift	1f902704	immediate 0427901f	invalid
+sve-shift	e0932704	immediate 042793e0	invalid
+sve-shift	1f942704	immediate 0427941f	invalid
+sve-shift	e0972704	immediate 042797e0	invalid
+sve-shift	1f982704	immediate 0427981f	invalid
+sve-shift	e09b2704	immediate 04279be0	invalid
+sve-shift	1f9c2704	immediate 04279c1f	invalid
+sve-shift	e09f2704	immediate 04279fe0	invalid
+sve-shift	1f902804	immediate 0428901f	asr z31.b, z0.b, #8
+sve-shift	e0932804	immediate 042893e0	asr z0.b, z31.b, #8
+sve-shift	1f942804	immediate 0428941f	lsr z31.b, z0.b, #8
+sve-shift	e0972804	immediate 042897e0	lsr z0.b, z31.b, #8
+sve-shift	1f982804	immediate 0428981f	invalid
+sve-shift	e09b2804	immediate 04289be0	invalid
+sve-shift	1f9c2804	immediate 04289c1f	lsl z31.b, z0.b, #0
+sve-shift	e09f2804	immediate 04289fe0	lsl z0.b, z31.b, #0
+sve-shift	1f902904	immediate 0429901f	asr z31.b, z0.b, #7
+sve-shift	e0932904	immediate 042993e0	asr z0.b, z31.b, #7
+sve-shift	1f942904	immediate 0429941f	lsr z31.b, z0.b, #7
+sve-shift	e0972904	immediate 042997e0	lsr z0.b, z31.b, #7
+sve-shift	1f982904	immediate 0429981f	invalid
+sve-shift	e09b2904	immediate 04299be0	invalid
+sve-shift	1f9c2904	immediate 04299c1f	lsl z31.b, z0.b, #1
+sve-shift	e09f2904	immediate 04299fe0	lsl z0.b, z31.b, #1
+sve-shift	1f902f04	immediate 042f901f	asr z31.b, z0.b, #1
+sve-shift	e0932f04	immediate 042f93e0	asr z0.b, z31.b, #1
+sve-shift	1f942f04	immediate 042f941f	lsr z31.b, z0.b, #1
+sve-shift	e0972f04	immediate 042f97e0	lsr z0.b, z31.b, #1
+sve-shift	1f982f04	immediate 042f981f	invalid
+sve-shift	e09b2f04	immediate 042f9be0	invalid
+sve-shift	1f9c2f04	immediate 042f9c1f	lsl z31.b, z0.b, #7
+sve-shift	e09f2f04	immediate 042f9fe0	lsl z0.b, z31.b, #7
+sve-shift	1f903004	immediate 0430901f	asr z31.h, z0.h, #16
+sve-shift	e0933004	immediate 043093e0	asr z0.h, z31.h, #16
+sve-shift	1f943004	immediate 0430941f	lsr z31.h, z0.h, #16
+sve-shift	e0973004	immediate 043097e0	lsr z0.h, z31.h, #16
+sve-shift	1f983004	immediate 0430981f	invalid
+sve-shift	e09b3004	immediate 04309be0	invalid
+sve-shift	1f9c3004	immediate 04309c1f	lsl z31.h, z0.h, #0
+sve-shift	e09f3004	immediate 04309fe0	lsl z0.h, z31.h, #0
+sve-shift	1f903104	immediate 0431901f	asr z31.h, z0.h, #15
+sve-shift	e0933104	immediate 043193e0	asr z0.h, z31.h, #15
+sve-shift	1f943104	immediate 0431941f	lsr z31.h, z0.h, #15
+sve-shift	e0973104	immediate 043197e0	lsr z0.h, z31.h, #15
+sve-shift	1f983104	immediate 0431981f	invalid
+sve-shift	e09b3104	immediate 04319be0	invalid
+sve-shift	1f9c3104	immediate 04319c1f	lsl z31.h, z0.h, #1
+sve-shift	e09f3104	immediate 04319fe0	lsl z0.h, z31.h, #1
+sve-shift	1f903804	immediate 0438901f	asr z31.h, z0.h, #8
+sve-shift	e0933804	immediate 043893e0	asr z0.h, z31.h, #8
+sve-shift	1f943804	immediate 0438941f	lsr z31.h, z0.h, #8
+sve-shift	e0973804	immediate 043897e0	lsr z0.h, z31.h, #8
+sve-shift	1f983804	immediate 0438981f	invalid
+sve-shift	e09b3804	immediate 04389be0	invalid
+sve-shift	1f9c3804	immediate 04389c1f	lsl z31.h, z0.h, #8
+sve-shift	e09f3804	immediate 04389fe0	lsl z0.h, z31.h, #8
+sve-shift	19803f04	unpredicated wide vector 043f8019	asr z25.b, z0.b, z31.d
+sve-shift	f8833f04	unpredicated wide vector 043f83f8	asr z24.b, z31.b, z31.d
+sve-shift	19843f04	unpredicated wide vector 043f8419	lsr z25.b, z0.b, z31.d
+sve-shift	f8873f04	unpredicated wide vector 043f87f8	lsr z24.b, z31.b, z31.d
+sve-shift	19883f04	unpredicated wide vector 043f8819	invalid
+sve-shift	f88b3f04	unpredicated wide vector 043f8bf8	invalid
+sve-shift	198c3f04	unpredicated wide vector 043f8c19	lsl z25.b, z0.b, z31.d
+sve-shift	f88f3f04	unpredicated wide vector 043f8ff8	lsl z24.b, z31.b, z31.d
+sve-shift	1f903f04	immediate 043f901f	asr z31.h, z0.h, #1
+sve-shift	e0933f04	immediate 043f93e0	asr z0.h, z31.h, #1
+sve-shift	1f943f04	immediate 043f941f	lsr z31.h, z0.h, #1
+sve-shift	e0973f04	immediate 043f97e0	lsr z0.h, z31.h, #1
+sve-shift	1f983f04	immediate 043f981f	invalid
+sve-shift	e09b3f04	immediate 043f9be0	invalid
+sve-shift	1f9c3f04	immediate 043f9c1f	lsl z31.h, z0.h, #15
+sve-shift	e09f3f04	immediate 043f9fe0	lsl z0.h, z31.h, #15
+sve-shift	00804004	immediate 04408000	asr z0.s, p0/m, z0.s, #32
+sve-shift	20804004	immediate 04408020	asr z0.s, p0/m, z0.s, #31
+sve-shift	00824004	immediate 04408200	asr z0.s, p0/m, z0.s, #16
+sve-shift	e0834004	immediate 044083e0	asr z0.s, p0/m, z0.s, #1
+sve-shift	1f9c4004	immediate 04409c1f	asr z31.s, p7/m, z31.s, #32
+sve-shift	3f9c4004	immediate 04409c3f	asr z31.s, p7/m, z31.s, #31
+sve-shift	1f9e4004	immediate 04409e1f	asr z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4004	immediate 04409fff	asr z31.s, p7/m, z31.s, #1
+sve-shift	00804104	immediate 04418000	lsr z0.s, p0/m, z0.s, #32
+sve-shift	20804104	immediate 04418020	lsr z0.s, p0/m, z0.s, #31
+sve-shift	00824104	immediate 04418200	lsr z0.s, p0/m, z0.s, #16
+sve-shift	e0834104	immediate 044183e0	lsr z0.s, p0/m, z0.s, #1
+sve-shift	1f9c4104	immediate 04419c1f	lsr z31.s, p7/m, z31.s, #32
+sve-shift	3f9c4104	immediate 04419c3f	lsr z31.s, p7/m, z31.s, #31
+sve-shift	1f9e4104	immediate 04419e1f	lsr z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4104	immediate 04419fff	lsr z31.s, p7/m, z31.s, #1
+sve-shift	00804204	immediate 04428000	invalid
+sve-shift	20804204	immediate 04428020	invalid
+sve-shift	00824204	immediate 04428200	invalid
+sve-shift	e0834204	immediate 044283e0	invalid
+sve-shift	1f9c4204	immediate 04429c1f	invalid
+sve-shift	3f9c4204	immediate 04429c3f	invalid
+sve-shift	1f9e4204	immediate 04429e1f	invalid
+sve-shift	ff9f4204	immediate 04429fff	invalid
+sve-shift	00804304	immediate 04438000	lsl z0.s, p0/m, z0.s, #0
+sve-shift	20804304	immediate 04438020	lsl z0.s, p0/m, z0.s, #1
+sve-shift	00824304	immediate 04438200	lsl z0.s, p0/m, z0.s, #16
+sve-shift	e0834304	immediate 044383e0	lsl z0.s, p0/m, z0.s, #31
+sve-shift	1f9c4304	immediate 04439c1f	lsl z31.s, p7/m, z31.s, #0
+sve-shift	3f9c4304	immediate 04439c3f	lsl z31.s, p7/m, z31.s, #1
+sve-shift	1f9e4304	immediate 04439e1f	lsl z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4304	immediate 04439fff	lsl z31.s, p7/m, z31.s, #31
+sve-shift	00804404	immediate 04448000	asrd z0.s, p0/m, z0.s, #32
+sve-shift	20804404	immediate 04448020	asrd z0.s, p0/m, z0.s, #31
+sve-shift	00824404	immediate 04448200	asrd z0.s, p0/m, z0.s, #16
+sve-shift	e0834404	immediate 044483e0	asrd z0.s, p0/m, z0.s, #1
+sve-shift	1f9c4404	immediate 04449c1f	asrd z31.s, p7/m, z31.s, #32
+sve-shift	3f9c4404	immediate 04449c3f	asrd z31.s, p7/m, z31.s, #31
+sve-shift	1f9e4404	immediate 04449e1f	asrd z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4404	immediate 04449fff	asrd z31.s, p7/m, z31.s, #1
+sve-shift	00804504	immediate 04458000	invalid
+sve-shift	20804504	immediate 04458020	invalid
+sve-shift	00824504	immediate 04458200	invalid
+sve-shift	e0834504	immediate 044583e0	invalid
+sve-shift	1f9c4504	immediate 04459c1f	invalid
+sve-shift	3f9c4504	immediate 04459c3f	invalid
+sve-shift	1f9e4504	immediate 04459e1f	invalid
+sve-shift	ff9f4504	immediate 04459fff	invalid
+sve-shift	00804604	immediate 04468000	sqshl z0.s, p0/m, z0.s, #0
+sve-shift	20804604	immediate 04468020	sqshl z0.s, p0/m, z0.s, #1
+sve-shift	00824604	immediate 04468200	sqshl z0.s, p0/m, z0.s, #16
+sve-shift	e0834604	immediate 044683e0	sqshl z0.s, p0/m, z0.s, #31
+sve-shift	1f9c4604	immediate 04469c1f	sqshl z31.s, p7/m, z31.s, #0
+sve-shift	3f9c4604	immediate 04469c3f	sqshl z31.s, p7/m, z31.s, #1
+sve-shift	1f9e4604	immediate 04469e1f	sqshl z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4604	immediate 04469fff	sqshl z31.s, p7/m, z31.s, #31
+sve-shift	00804704	immediate 04478000	uqshl z0.s, p0/m, z0.s, #0
+sve-shift	20804704	immediate 04478020	uqshl z0.s, p0/m, z0.s, #1
+sve-shift	00824704	immediate 04478200	uqshl z0.s, p0/m, z0.s, #16
+sve-shift	e0834704	immediate 044783e0	uqshl z0.s, p0/m, z0.s, #31
+sve-shift	1f9c4704	immediate 04479c1f	uqshl z31.s, p7/m, z31.s, #0
+sve-shift	3f9c4704	immediate 04479c3f	uqshl z31.s, p7/m, z31.s, #1
+sve-shift	1f9e4704	immediate 04479e1f	uqshl z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4704	immediate 04479fff	uqshl z31.s, p7/m, z31.s, #31
+sve-shift	00804804	immediate 04488000	invalid
+sve-shift	20804804	immediate 04488020	invalid
+sve-shift	00824804	immediate 04488200	invalid
+sve-shift	e0834804	immediate 044883e0	invalid
+sve-shift	1f9c4804	immediate 04489c1f	invalid
+sve-shift	3f9c4804	immediate 04489c3f	invalid
+sve-shift	1f9e4804	immediate 04489e1f	invalid
+sve-shift	ff9f4804	immediate 04489fff	invalid
+sve-shift	00804904	immediate 04498000	invalid
+sve-shift	20804904	immediate 04498020	invalid
+sve-shift	00824904	immediate 04498200	invalid
+sve-shift	e0834904	immediate 044983e0	invalid
+sve-shift	1f9c4904	immediate 04499c1f	invalid
+sve-shift	3f9c4904	immediate 04499c3f	invalid
+sve-shift	1f9e4904	immediate 04499e1f	invalid
+sve-shift	ff9f4904	immediate 04499fff	invalid
+sve-shift	00804a04	immediate 044a8000	invalid
+sve-shift	20804a04	immediate 044a8020	invalid
+sve-shift	00824a04	immediate 044a8200	invalid
+sve-shift	e0834a04	immediate 044a83e0	invalid
+sve-shift	1f9c4a04	immediate 044a9c1f	invalid
+sve-shift	3f9c4a04	immediate 044a9c3f	invalid
+sve-shift	1f9e4a04	immediate 044a9e1f	invalid
+sve-shift	ff9f4a04	immediate 044a9fff	invalid
+sve-shift	00804b04	immediate 044b8000	invalid
+sve-shift	20804b04	immediate 044b8020	invalid
+sve-shift	00824b04	immediate 044b8200	invalid
+sve-shift	e0834b04	immediate 044b83e0	invalid
+sve-shift	1f9c4b04	immediate 044b9c1f	invalid
+sve-shift	3f9c4b04	immediate 044b9c3f	invalid
+sve-shift	1f9e4b04	immediate 044b9e1f	invalid
+sve-shift	ff9f4b04	immediate 044b9fff	invalid
+sve-shift	00804c04	immediate 044c8000	srshr z0.s, p0/m, z0.s, #32
+sve-shift	20804c04	immediate 044c8020	srshr z0.s, p0/m, z0.s, #31
+sve-shift	00824c04	immediate 044c8200	srshr z0.s, p0/m, z0.s, #16
+sve-shift	e0834c04	immediate 044c83e0	srshr z0.s, p0/m, z0.s, #1
+sve-shift	1f9c4c04	immediate 044c9c1f	srshr z31.s, p7/m, z31.s, #32
+sve-shift	3f9c4c04	immediate 044c9c3f	srshr z31.s, p7/m, z31.s, #31
+sve-shift	1f9e4c04	immediate 044c9e1f	srshr z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4c04	immediate 044c9fff	srshr z31.s, p7/m, z31.s, #1
+sve-shift	00804d04	immediate 044d8000	urshr z0.s, p0/m, z0.s, #32
+sve-shift	20804d04	immediate 044d8020	urshr z0.s, p0/m, z0.s, #31
+sve-shift	00824d04	immediate 044d8200	urshr z0.s, p0/m, z0.s, #16
+sve-shift	e0834d04	immediate 044d83e0	urshr z0.s, p0/m, z0.s, #1
+sve-shift	1f9c4d04	immediate 044d9c1f	urshr z31.s, p7/m, z31.s, #32
+sve-shift	3f9c4d04	immediate 044d9c3f	urshr z31.s, p7/m, z31.s, #31
+sve-shift	1f9e4d04	immediate 044d9e1f	urshr z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4d04	immediate 044d9fff	urshr z31.s, p7/m, z31.s, #1
+sve-shift	00804e04	immediate 044e8000	invalid
+sve-shift	20804e04	immediate 044e8020	invalid
+sve-shift	00824e04	immediate 044e8200	invalid
+sve-shift	e0834e04	immediate 044e83e0	invalid
+sve-shift	1f9c4e04	immediate 044e9c1f	invalid
+sve-shift	3f9c4e04	immediate 044e9c3f	invalid
+sve-shift	1f9e4e04	immediate 044e9e1f	invalid
+sve-shift	ff9f4e04	immediate 044e9fff	invalid
+sve-shift	00804f04	immediate 044f8000	sqshlu z0.s, p0/m, z0.s, #0
+sve-shift	20804f04	immediate 044f8020	sqshlu z0.s, p0/m, z0.s, #1
+sve-shift	00824f04	immediate 044f8200	sqshlu z0.s, p0/m, z0.s, #16
+sve-shift	e0834f04	immediate 044f83e0	sqshlu z0.s, p0/m, z0.s, #31
+sve-shift	1f9c4f04	immediate 044f9c1f	sqshlu z31.s, p7/m, z31.s, #0
+sve-shift	3f9c4f04	immediate 044f9c3f	sqshlu z31.s, p7/m, z31.s, #1
+sve-shift	1f9e4f04	immediate 044f9e1f	sqshlu z31.s, p7/m, z31.s, #16
+sve-shift	ff9f4f04	immediate 044f9fff	sqshlu z31.s, p7/m, z31.s, #31
+sve-shift	00805004	predicated vector 04508000	asr z0.h, p0/m, z0.h, z0.h
+sve-shift	f9835004	predicated vector 045083f9	asr z25.h, p0/m, z25.h, z31.h
+sve-shift	079c5004	predicated vector 04509c07	asr z7.h, p7/m, z7.h, z0.h
+sve-shift	e09f5004	predicated vector 04509fe0	asr z0.h, p7/m, z0.h, z31.h
+sve-shift	00805104	predicated vector 04518000	lsr z0.h, p0/m, z0.h, z0.h
+sve-shift	f9835104	predicated vector 045183f9	lsr z25.h, p0/m, z25.h, z31.h
+sve-shift	079c5104	predicated vector 04519c07	lsr z7.h, p7/m, z7.h, z0.h
+sve-shift	e09f5104	predicated vector 04519fe0	lsr z0.h, p7/m, z0.h, z31.h
+sve-shift	00805204	predicated vector 04528000	invalid
+sve-shift	f9835204	predicated vector 045283f9	invalid
+sve-shift	079c5204	predicated vector 04529c07	invalid
+sve-shift	e09f5204	predicated vector 04529fe0	invalid
+sve-shift	00805304	predicated vector 04538000	lsl z0.h, p0/m, z0.h, z0.h
+sve-shift	f9835304	predicated vector 045383f9	lsl z25.h, p0/m, z25.h, z31.h
+sve-shift	079c5304	predicated vector 04539c07	lsl z7.h, p7/m, z7.h, z0.h
+sve-shift	e09f5304	predicated vector 04539fe0	lsl z0.h, p7/m, z0.h, z31.h
+sve-shift	00805404	predicated vector 04548000	asrr z0.h, p0/m, z0.h, z0.h
+sve-shift	f9835404	predicated vector 045483f9	asrr z25.h, p0/m, z25.h, z31.h
+sve-shift	079c5404	predicated vector 04549c07	asrr z7.h, p7/m, z7.h, z0.h
+sve-shift	e09f5404	predicated vector 04549fe0	asrr z0.h, p7/m, z0.h, z31.h
+sve-shift	00805504	predicated vector 04558000	lsrr z0.h, p0/m, z0.h, z0.h
+sve-shift	f9835504	predicated vector 045583f9	lsrr z25.h, p0/m, z25.h, z31.h
+sve-shift	079c5504	predicated vector 04559c07	lsrr z7.h, p7/m, z7.h, z0.h
+sve-shift	e09f5504	predicated vector 04559fe0	lsrr z0.h, p7/m, z0.h, z31.h
+sve-shift	00805604	predicated vector 04568000	invalid
+sve-shift	f9835604	predicated vector 045683f9	invalid
+sve-shift	079c5604	predicated vector 04569c07	invalid
+sve-shift	e09f5604	predicated vector 04569fe0	invalid
+sve-shift	00805704	predicated vector 04578000	lslr z0.h, p0/m, z0.h, z0.h
+sve-shift	f9835704	predicated vector 045783f9	lslr z25.h, p0/m, z25.h, z31.h
+sve-shift	079c5704	predicated vector 04579c07	lslr z7.h, p7/m, z7.h, z0.h
+sve-shift	e09f5704	predicated vector 04579fe0	lslr z0.h, p7/m, z0.h, z31.h
+sve-shift	00805804	predicated vector 04588000	asr z0.h, p0/m, z0.h, z0.d
+sve-shift	f9835804	predicated vector 045883f9	asr z25.h, p0/m, z25.h, z31.d
+sve-shift	079c5804	predicated vector 04589c07	asr z7.h, p7/m, z7.h, z0.d
+sve-shift	e09f5804	predicated vector 04589fe0	asr z0.h, p7/m, z0.h, z31.d
+sve-shift	00805904	predicated vector 04598000	lsr z0.h, p0/m, z0.h, z0.d
+sve-shift	f9835904	predicated vector 045983f9	lsr z25.h, p0/m, z25.h, z31.d
+sve-shift	079c5904	predicated vector 04599c07	lsr z7.h, p7/m, z7.h, z0.d
+sve-shift	e09f5904	predicated vector 04599fe0	lsr z0.h, p7/m, z0.h, z31.d
+sve-shift	00805a04	predicated vector 045a8000	invalid
+sve-shift	f9835a04	predicated vector 045a83f9	invalid
+sve-shift	079c5a04	predicated vector 045a9c07	invalid
+sve-shift	e09f5a04	predicated vector 045a9fe0	invalid
+sve-shift	00805b04	predicated vector 045b8000	lsl z0.h, p0/m, z0.h, z0.d
+sve-shift	f9835b04	predicated vector 045b83f9	lsl z25.h, p0/m, z25.h, z31.d
+sve-shift	079c5b04	predicated vector 045b9c07	lsl z7.h, p7/m, z7.h, z0.d
+sve-shift	e09f5b04	predicated vector 045b9fe0	lsl z0.h, p7/m, z0.h, z31.d
+sve-shift	00805c04	predicated vector 045c8000	invalid
+sve-shift	f9835c04	predicated vector 045c83f9	invalid
+sve-shift	079c5c04	predicated vector 045c9c07	invalid
+sve-shift	e09f5c04	predicated vector 045c9fe0	invalid
+sve-shift	00805d04	predicated vector 045d8000	invalid
+sve-shift	f9835d04	predicated vector 045d83f9	invalid
+sve-shift	079c5d04	predicated vector 045d9c07	invalid
+sve-shift	e09f5d04	predicated vector 045d9fe0	invalid
+sve-shift	00805e04	predicated vector 045e8000	invalid
+sve-shift	f9835e04	predicated vector 045e83f9	invalid
+sve-shift	079c5e04	predicated vector 045e9c07	invalid
+sve-shift	e09f5e04	predicated vector 045e9fe0	invalid
+sve-shift	00805f04	predicated vector 045f8000	invalid
+sve-shift	f9835f04	predicated vector 045f83f9	invalid
+sve-shift	079c5f04	predicated vector 045f9c07	invalid
+sve-shift	e09f5f04	predicated vector 045f9fe0	invalid
+sve-shift	00806004	unpredicated wide vector 04608000	asr z0.h, z0.h, z0.d
+sve-shift	ff836004	unpredicated wide vector 046083ff	asr z31.h, z31.h, z0.d
+sve-shift	00846004	unpredicated wide vector 04608400	lsr z0.h, z0.h, z0.d
+sve-shift	ff876004	unpredicated wide vector 046087ff	lsr z31.h, z31.h, z0.d
+sve-shift	00886004	unpredicated wide vector 04608800	invalid
+sve-shift	ff8b6004	unpredicated wide vector 04608bff	invalid
+sve-shift	008c6004	unpredicated wide vector 04608c00	lsl z0.h, z0.h, z0.d
+sve-shift	ff8f6004	unpredicated wide vector 04608fff	lsl z31.h, z31.h, z0.d
+sve-shift	1f906004	immediate 0460901f	asr z31.s, z0.s, #32
+sve-shift	e0936004	immediate 046093e0	asr z0.s, z31.s, #32
+sve-shift	1f946004	immediate 0460941f	lsr z31.s, z0.s, #32
+sve-shift	e0976004	immediate 046097e0	lsr z0.s, z31.s, #32
+sve-shift	1f986004	immediate 0460981f	invalid
+sve-shift	e09b6004	immediate 04609be0	invalid
+sve-shift	1f9c6004	immediate 04609c1f	lsl z31.s, z0.s, #0
+sve-shift	e09f6004	immediate 04609fe0	lsl z0.s, z31.s, #0
+sve-shift	1f906104	immediate 0461901f	asr z31.s, z0.s, #31
+sve-shift	e0936104	immediate 046193e0	asr z0.s, z31.s, #31
+sve-shift	1f946104	immediate 0461941f	lsr z31.s, z0.s, #31
+sve-shift	e0976104	immediate 046197e0	lsr z0.s, z31.s, #31
+sve-shift	1f986104	immediate 0461981f	invalid
+sve-shift	e09b6104	immediate 04619be0	invalid
+sve-shift	1f9c6104	immediate 04619c1f	lsl z31.s, z0.s, #1
+sve-shift	e09f6104	immediate 04619fe0	lsl z0.s, z31.s, #1
+sve-shift	1f907004	immediate 0470901f	asr z31.s, z0.s, #16
+sve-shift	e0937004	immediate 047093e0	asr z0.s, z31.s, #16
+sve-shift	1f947004	immediate 0470941f	lsr z31.s, z0.s, #16
+sve-shift	e0977004	immediate 047097e0	lsr z0.s, z31.s, #16
+sve-shift	1f987004	immediate 0470981f	invalid
+sve-shift	e09b7004	immediate 04709be0	invalid
+sve-shift	1f9c7004	immediate 04709c1f	lsl z31.s, z0.s, #16
+sve-shift	e09f7004	immediate 04709fe0	lsl z0.s, z31.s, #16
+sve-shift	19807f04	unpredicated wide vector 047f8019	asr z25.h, z0.h, z31.d
+sve-shift	f8837f04	unpredicated wide vector 047f83f8	asr z24.h, z31.h, z31.d
+sve-shift	19847f04	unpredicated wide vector 047f8419	lsr z25.h, z0.h, z31.d
+sve-shift	f8877f04	unpredicated wide vector 047f87f8	lsr z24.h, z31.h, z31.d
+sve-shift	19887f04	unpredicated wide vector 047f8819	invalid
+sve-shift	f88b7f04	unpredicated wide vector 047f8bf8	invalid
+sve-shift	198c7f04	unpredicated wide vector 047f8c19	lsl z25.h, z0.h, z31.d
+sve-shift	f88f7f04	unpredicated wide vector 047f8ff8	lsl z24.h, z31.h, z31.d
+sve-shift	1f907f04	immediate 047f901f	asr z31.s, z0.s, #1
+sve-shift	e0937f04	immediate 047f93e0	asr z0.s, z31.s, #1
+sve-shift	1f947f04	immediate 047f941f	lsr z31.s, z0.s, #1
+sve-shift	e0977f04	immediate 047f97e0	lsr z0.s, z31.s, #1
+sve-shift	1f987f04	immediate 047f981f	invalid
+sve-shift	e09b7f04	immediate 047f9be0	invalid
+sve-shift	1f9c7f04	immediate 047f9c1f	lsl z31.s, z0.s, #31
+sve-shift	e09f7f04	immediate 047f9fe0	lsl z0.s, z31.s, #31
+sve-shift	00808004	immediate 04808000	asr z0.d, p0/m, z0.d, #64
+sve-shift	20808004	immediate 04808020	asr z0.d, p0/m, z0.d, #63
+sve-shift	1f9c8004	immediate 04809c1f	asr z31.d, p7/m, z31.d, #64
+sve-shift	3f9c8004	immediate 04809c3f	asr z31.d, p7/m, z31.d, #63
+sve-shift	00808104	immediate 04818000	lsr z0.d, p0/m, z0.d, #64
+sve-shift	20808104	immediate 04818020	lsr z0.d, p0/m, z0.d, #63
+sve-shift	1f9c8104	immediate 04819c1f	lsr z31.d, p7/m, z31.d, #64
+sve-shift	3f9c8104	immediate 04819c3f	lsr z31.d, p7/m, z31.d, #63
+sve-shift	00808204	immediate 04828000	invalid
+sve-shift	20808204	immediate 04828020	invalid
+sve-shift	1f9c8204	immediate 04829c1f	invalid
+sve-shift	3f9c8204	immediate 04829c3f	invalid
+sve-shift	00808304	immediate 04838000	lsl z0.d, p0/m, z0.d, #0
+sve-shift	20808304	immediate 04838020	lsl z0.d, p0/m, z0.d, #1
+sve-shift	1f9c8304	immediate 04839c1f	lsl z31.d, p7/m, z31.d, #0
+sve-shift	3f9c8304	immediate 04839c3f	lsl z31.d, p7/m, z31.d, #1
+sve-shift	00808404	immediate 04848000	asrd z0.d, p0/m, z0.d, #64
+sve-shift	20808404	immediate 04848020	asrd z0.d, p0/m, z0.d, #63
+sve-shift	1f9c8404	immediate 04849c1f	asrd z31.d, p7/m, z31.d, #64
+sve-shift	3f9c8404	immediate 04849c3f	asrd z31.d, p7/m, z31.d, #63
+sve-shift	00808504	immediate 04858000	invalid
+sve-shift	20808504	immediate 04858020	invalid
+sve-shift	1f9c8504	immediate 04859c1f	invalid
+sve-shift	3f9c8504	immediate 04859c3f	invalid
+sve-shift	00808604	immediate 04868000	sqshl z0.d, p0/m, z0.d, #0
+sve-shift	20808604	immediate 04868020	sqshl z0.d, p0/m, z0.d, #1
+sve-shift	1f9c8604	immediate 04869c1f	sqshl z31.d, p7/m, z31.d, #0
+sve-shift	3f9c8604	immediate 04869c3f	sqshl z31.d, p7/m, z31.d, #1
+sve-shift	00808704	immediate 04878000	uqshl z0.d, p0/m, z0.d, #0
+sve-shift	20808704	immediate 04878020	uqshl z0.d, p0/m, z0.d, #1
+sve-shift	1f9c8704	immediate 04879c1f	uqshl z31.d, p7/m, z31.d, #0
+sve-shift	3f9c8704	immediate 04879c3f	uqshl z31.d, p7/m, z31.d, #1
+sve-shift	00808804	immediate 04888000	invalid
+sve-shift	20808804	immediate 04888020	invalid
+sve-shift	1f9c8804	immediate 04889c1f	invalid
+sve-shift	3f9c8804	immediate 04889c3f	invalid
+sve-shift	00808904	immediate 04898000	invalid
+sve-shift	20808904	immediate 04898020	invalid
+sve-shift	1f9c8904	immediate 04899c1f	invalid
+sve-shift	3f9c8904	immediate 04899c3f	invalid
+sve-shift	00808a04	immediate 048a8000	invalid
+sve-shift	20808a04	immediate 048a8020	invalid
+sve-shift	1f9c8a04	immediate 048a9c1f	invalid
+sve-shift	3f9c8a04	immediate 048a9c3f	invalid
+sve-shift	00808b04	immediate 048b8000	invalid
+sve-shift	20808b04	immediate 048b8020	invalid
+sve-shift	1f9c8b04	immediate 048b9c1f	invalid
+sve-shift	3f9c8b04	immediate 048b9c3f	invalid
+sve-shift	00808c04	immediate 048c8000	srshr z0.d, p0/m, z0.d, #64
+sve-shift	20808c04	immediate 048c8020	srshr z0.d, p0/m, z0.d, #63
+sve-shift	1f9c8c04	immediate 048c9c1f	srshr z31.d, p7/m, z31.d, #64
+sve-shift	3f9c8c04	immediate 048c9c3f	srshr z31.d, p7/m, z31.d, #63
+sve-shift	00808d04	immediate 048d8000	urshr z0.d, p0/m, z0.d, #64
+sve-shift	20808d04	immediate 048d8020	urshr z0.d, p0/m, z0.d, #63
+sve-shift	1f9c8d04	immediate 048d9c1f	urshr z31.d, p7/m, z31.d, #64
+sve-shift	3f9c8d04	immediate 048d9c3f	urshr z31.d, p7/m, z31.d, #63
+sve-shift	00808e04	immediate 048e8000	invalid
+sve-shift	20808e04	immediate 048e8020	invalid
+sve-shift	1f9c8e04	immediate 048e9c1f	invalid
+sve-shift	3f9c8e04	immediate 048e9c3f	invalid
+sve-shift	00808f04	immediate 048f8000	sqshlu z0.d, p0/m, z0.d, #0
+sve-shift	20808f04	immediate 048f8020	sqshlu z0.d, p0/m, z0.d, #1
+sve-shift	1f9c8f04	immediate 048f9c1f	sqshlu z31.d, p7/m, z31.d, #0
+sve-shift	3f9c8f04	immediate 048f9c3f	sqshlu z31.d, p7/m, z31.d, #1
+sve-shift	00809004	predicated vector 04908000	asr z0.s, p0/m, z0.s, z0.s
+sve-shift	f9839004	predicated vector 049083f9	asr z25.s, p0/m, z25.s, z31.s
+sve-shift	079c9004	predicated vector 04909c07	asr z7.s, p7/m, z7.s, z0.s
+sve-shift	e09f9004	predicated vector 04909fe0	asr z0.s, p7/m, z0.s, z31.s
+sve-shift	00809104	predicated vector 04918000	lsr z0.s, p0/m, z0.s, z0.s
+sve-shift	f9839104	predicated vector 049183f9	lsr z25.s, p0/m, z25.s, z31.s
+sve-shift	079c9104	predicated vector 04919c07	lsr z7.s, p7/m, z7.s, z0.s
+sve-shift	e09f9104	predicated vector 04919fe0	lsr z0.s, p7/m, z0.s, z31.s
+sve-shift	00809204	predicated vector 04928000	invalid
+sve-shift	f9839204	predicated vector 049283f9	invalid
+sve-shift	079c9204	predicated vector 04929c07	invalid
+sve-shift	e09f9204	predicated vector 04929fe0	invalid
+sve-shift	00809304	predicated vector 04938000	lsl z0.s, p0/m, z0.s, z0.s
+sve-shift	f9839304	predicated vector 049383f9	lsl z25.s, p0/m, z25.s, z31.s
+sve-shift	079c9304	predicated vector 04939c07	lsl z7.s, p7/m, z7.s, z0.s
+sve-shift	e09f9304	predicated vector 04939fe0	lsl z0.s, p7/m, z0.s, z31.s
+sve-shift	00809404	predicated vector 04948000	asrr z0.s, p0/m, z0.s, z0.s
+sve-shift	f9839404	predicated vector 049483f9	asrr z25.s, p0/m, z25.s, z31.s
+sve-shift	079c9404	predicated vector 04949c07	asrr z7.s, p7/m, z7.s, z0.s
+sve-shift	e09f9404	predicated vector 04949fe0	asrr z0.s, p7/m, z0.s, z31.s
+sve-shift	00809504	predicated vector 04958000	lsrr z0.s, p0/m, z0.s, z0.s
+sve-shift	f9839504	predicated vector 049583f9	lsrr z25.s, p0/m, z25.s, z31.s
+sve-shift	079c9504	predicated vector 04959c07	lsrr z7.s, p7/m, z7.s, z0.s
+sve-shift	e09f9504	predicated vector 04959fe0	lsrr z0.s, p7/m, z0.s, z31.s
+sve-shift	00809604	predicated vector 04968000	invalid
+sve-shift	f9839604	predicated vector 049683f9	invalid
+sve-shift	079c9604	predicated vector 04969c07	invalid
+sve-shift	e09f9604	predicated vector 04969fe0	invalid
+sve-shift	00809704	predicated vector 04978000	lslr z0.s, p0/m, z0.s, z0.s
+sve-shift	f9839704	predicated vector 049783f9	lslr z25.s, p0/m, z25.s, z31.s
+sve-shift	079c9704	predicated vector 04979c07	lslr z7.s, p7/m, z7.s, z0.s
+sve-shift	e09f9704	predicated vector 04979fe0	lslr z0.s, p7/m, z0.s, z31.s
+sve-shift	00809804	predicated vector 04988000	asr z0.s, p0/m, z0.s, z0.d
+sve-shift	f9839804	predicated vector 049883f9	asr z25.s, p0/m, z25.s, z31.d
+sve-shift	079c9804	predicated vector 04989c07	asr z7.s, p7/m, z7.s, z0.d
+sve-shift	e09f9804	predicated vector 04989fe0	asr z0.s, p7/m, z0.s, z31.d
+sve-shift	00809904	predicated vector 04998000	lsr z0.s, p0/m, z0.s, z0.d
+sve-shift	f9839904	predicated vector 049983f9	lsr z25.s, p0/m, z25.s, z31.d
+sve-shift	079c9904	predicated vector 04999c07	lsr z7.s, p7/m, z7.s, z0.d
+sve-shift	e09f9904	predicated vector 04999fe0	lsr z0.s, p7/m, z0.s, z31.d
+sve-shift	00809a04	predicated vector 049a8000	invalid
+sve-shift	f9839a04	predicated vector 049a83f9	invalid
+sve-shift	079c9a04	predicated vector 049a9c07	invalid
+sve-shift	e09f9a04	predicated vector 049a9fe0	invalid
+sve-shift	00809b04	predicated vector 049b8000	lsl z0.s, p0/m, z0.s, z0.d
+sve-shift	f9839b04	predicated vector 049b83f9	lsl z25.s, p0/m, z25.s, z31.d
+sve-shift	079c9b04	predicated vector 049b9c07	lsl z7.s, p7/m, z7.s, z0.d
+sve-shift	e09f9b04	predicated vector 049b9fe0	lsl z0.s, p7/m, z0.s, z31.d
+sve-shift	00809c04	predicated vector 049c8000	invalid
+sve-shift	f9839c04	predicated vector 049c83f9	invalid
+sve-shift	079c9c04	predicated vector 049c9c07	invalid
+sve-shift	e09f9c04	predicated vector 049c9fe0	invalid
+sve-shift	00809d04	predicated vector 049d8000	invalid
+sve-shift	f9839d04	predicated vector 049d83f9	invalid
+sve-shift	079c9d04	predicated vector 049d9c07	invalid
+sve-shift	e09f9d04	predicated vector 049d9fe0	invalid
+sve-shift	00809e04	predicated vector 049e8000	invalid
+sve-shift	f9839e04	predicated vector 049e83f9	invalid
+sve-shift	079c9e04	predicated vector 049e9c07	invalid
+sve-shift	e09f9e04	predicated vector 049e9fe0	invalid
+sve-shift	00809f04	predicated vector 049f8000	invalid
+sve-shift	f9839f04	predicated vector 049f83f9	invalid
+sve-shift	079c9f04	predicated vector 049f9c07	invalid
+sve-shift	e09f9f04	predicated vector 049f9fe0	invalid
+sve-shift	0080a004	unpredicated wide vector 04a08000	asr z0.s, z0.s, z0.d
+sve-shift	ff83a004	unpredicated wide vector 04a083ff	asr z31.s, z31.s, z0.d
+sve-shift	0084a004	unpredicated wide vector 04a08400	lsr z0.s, z0.s, z0.d
+sve-shift	ff87a004	unpredicated wide vector 04a087ff	lsr z31.s, z31.s, z0.d
+sve-shift	0088a004	unpredicated wide vector 04a08800	invalid
+sve-shift	ff8ba004	unpredicated wide vector 04a08bff	invalid
+sve-shift	008ca004	unpredicated wide vector 04a08c00	lsl z0.s, z0.s, z0.d
+sve-shift	ff8fa004	unpredicated wide vector 04a08fff	lsl z31.s, z31.s, z0.d
+sve-shift	1f90a004	immediate 04a0901f	asr z31.d, z0.d, #64
+sve-shift	e093a004	immediate 04a093e0	asr z0.d, z31.d, #64
+sve-shift	1f94a004	immediate 04a0941f	lsr z31.d, z0.d, #64
+sve-shift	e097a004	immediate 04a097e0	lsr z0.d, z31.d, #64
+sve-shift	1f98a004	immediate 04a0981f	invalid
+sve-shift	e09ba004	immediate 04a09be0	invalid
+sve-shift	1f9ca004	immediate 04a09c1f	lsl z31.d, z0.d, #0
+sve-shift	e09fa004	immediate 04a09fe0	lsl z0.d, z31.d, #0
+sve-shift	1f90a104	immediate 04a1901f	asr z31.d, z0.d, #63
+sve-shift	e093a104	immediate 04a193e0	asr z0.d, z31.d, #63
+sve-shift	1f94a104	immediate 04a1941f	lsr z31.d, z0.d, #63
+sve-shift	e097a104	immediate 04a197e0	lsr z0.d, z31.d, #63
+sve-shift	1f98a104	immediate 04a1981f	invalid
+sve-shift	e09ba104	immediate 04a19be0	invalid
+sve-shift	1f9ca104	immediate 04a19c1f	lsl z31.d, z0.d, #1
+sve-shift	e09fa104	immediate 04a19fe0	lsl z0.d, z31.d, #1
+sve-shift	1980bf04	unpredicated wide vector 04bf8019	asr z25.s, z0.s, z31.d
+sve-shift	f883bf04	unpredicated wide vector 04bf83f8	asr z24.s, z31.s, z31.d
+sve-shift	1984bf04	unpredicated wide vector 04bf8419	lsr z25.s, z0.s, z31.d
+sve-shift	f887bf04	unpredicated wide vector 04bf87f8	lsr z24.s, z31.s, z31.d
+sve-shift	1988bf04	unpredicated wide vector 04bf8819	invalid
+sve-shift	f88bbf04	unpredicated wide vector 04bf8bf8	invalid
+sve-shift	198cbf04	unpredicated wide vector 04bf8c19	lsl z25.s, z0.s, z31.d
+sve-shift	f88fbf04	unpredicated wide vector 04bf8ff8	lsl z24.s, z31.s, z31.d
+sve-shift	0080c004	immediate 04c08000	asr z0.d, p0/m, z0.d, #32
+sve-shift	e083c004	immediate 04c083e0	asr z0.d, p0/m, z0.d, #1
+sve-shift	1f9cc004	immediate 04c09c1f	asr z31.d, p7/m, z31.d, #32
+sve-shift	ff9fc004	immediate 04c09fff	asr z31.d, p7/m, z31.d, #1
+sve-shift	0080c104	immediate 04c18000	lsr z0.d, p0/m, z0.d, #32
+sve-shift	e083c104	immediate 04c183e0	lsr z0.d, p0/m, z0.d, #1
+sve-shift	1f9cc104	immediate 04c19c1f	lsr z31.d, p7/m, z31.d, #32
+sve-shift	ff9fc104	immediate 04c19fff	lsr z31.d, p7/m, z31.d, #1
+sve-shift	0080c204	immediate 04c28000	invalid
+sve-shift	e083c204	immediate 04c283e0	invalid
+sve-shift	1f9cc204	immediate 04c29c1f	invalid
+sve-shift	ff9fc204	immediate 04c29fff	invalid
+sve-shift	0080c304	immediate 04c38000	lsl z0.d, p0/m, z0.d, #32
+sve-shift	e083c304	immediate 04c383e0	lsl z0.d, p0/m, z0.d, #63
+sve-shift	1f9cc304	immediate 04c39c1f	lsl z31.d, p7/m, z31.d, #32
+sve-shift	ff9fc304	immediate 04c39fff	lsl z31.d, p7/m, z31.d, #63
+sve-shift	0080c404	immediate 04c48000	asrd z0.d, p0/m, z0.d, #32
+sve-shift	e083c404	immediate 04c483e0	asrd z0.d, p0/m, z0.d, #1
+sve-shift	1f9cc404	immediate 04c49c1f	asrd z31.d, p7/m, z31.d, #32
+sve-shift	ff9fc404	immediate 04c49fff	asrd z31.d, p7/m, z31.d, #1
+sve-shift	0080c504	immediate 04c58000	invalid
+sve-shift	e083c504	immediate 04c583e0	invalid
+sve-shift	1f9cc504	immediate 04c59c1f	invalid
+sve-shift	ff9fc504	immediate 04c59fff	invalid
+sve-shift	0080c604	immediate 04c68000	sqshl z0.d, p0/m, z0.d, #32
+sve-shift	e083c604	immediate 04c683e0	sqshl z0.d, p0/m, z0.d, #63
+sve-shift	1f9cc604	immediate 04c69c1f	sqshl z31.d, p7/m, z31.d, #32
+sve-shift	ff9fc604	immediate 04c69fff	sqshl z31.d, p7/m, z31.d, #63
+sve-shift	0080c704	immediate 04c78000	uqshl z0.d, p0/m, z0.d, #32
+sve-shift	e083c704	immediate 04c783e0	uqshl z0.d, p0/m, z0.d, #63
+sve-shift	1f9cc704	immediate 04c79c1f	uqshl z31.d, p7/m, z31.d, #32
+sve-shift	ff9fc704	immediate 04c79fff	uqshl z31.d, p7/m, z31.d, #63
+sve-shift	0080c804	immediate 04c88000	invalid
+sve-shift	e083c804	immediate 04c883e0	invalid
+sve-shift	1f9cc804	immediate 04c89c1f	invalid
+sve-shift	ff9fc804	immediate 04c89fff	invalid
+sve-shift	0080c904	immediate 04c98000	invalid
+sve-shift	e083c904	immediate 04c983e0	invalid
+sve-shift	1f9cc904	immediate 04c99c1f	invalid
+sve-shift	ff9fc904	immediate 04c99fff	invalid
+sve-shift	0080ca04	immediate 04ca8000	invalid
+sve-shift	e083ca04	immediate 04ca83e0	invalid
+sve-shift	1f9cca04	immediate 04ca9c1f	invalid
+sve-shift	ff9fca04	immediate 04ca9fff	invalid
+sve-shift	0080cb04	immediate 04cb8000	invalid
+sve-shift	e083cb04	immediate 04cb83e0	invalid
+sve-shift	1f9ccb04	immediate 04cb9c1f	invalid
+sve-shift	ff9fcb04	immediate 04cb9fff	invalid
+sve-shift	0080cc04	immediate 04cc8000	srshr z0.d, p0/m, z0.d, #32
+sve-shift	e083cc04	immediate 04cc83e0	srshr z0.d, p0/m, z0.d, #1
+sve-shift	1f9ccc04	immediate 04cc9c1f	srshr z31.d, p7/m, z31.d, #32
+sve-shift	ff9fcc04	immediate 04cc9fff	srshr z31.d, p7/m, z31.d, #1
+sve-shift	0080cd04	immediate 04cd8000	urshr z0.d, p0/m, z0.d, #32
+sve-shift	e083cd04	immediate 04cd83e0	urshr z0.d, p0/m, z0.d, #1
+sve-shift	1f9ccd04	immediate 04cd9c1f	urshr z31.d, p7/m, z31.d, #32
+sve-shift	ff9fcd04	immediate 04cd9fff	urshr z31.d, p7/m, z31.d, #1
+sve-shift	0080ce04	immediate 04ce8000	invalid
+sve-shift	e083ce04	immediate 04ce83e0	invalid
+sve-shift	1f9cce04	immediate 04ce9c1f	invalid
+sve-shift	ff9fce04	immediate 04ce9fff	invalid
+sve-shift	0080cf04	immediate 04cf8000	sqshlu z0.d, p0/m, z0.d, #32
+sve-shift	e083cf04	immediate 04cf83e0	sqshlu z0.d, p0/m, z0.d, #63
+sve-shift	1f9ccf04	immediate 04cf9c1f	sqshlu z31.d, p7/m, z31.d, #32
+sve-shift	ff9fcf04	immediate 04cf9fff	sqshlu z31.d, p7/m, z31.d, #63
+sve-shift	0080d004	predicated vector 04d08000	asr z0.d, p0/m, z0.d, z0.d
+sve-shift	f983d004	predicated vector 04d083f9	asr z25.d, p0/m, z25.d, z31.d
+sve-shift	079cd004	predicated vector 04d09c07	asr z7.d, p7/m, z7.d, z0.d
+sve-shift	e09fd004	predicated vector 04d09fe0	asr z0.d, p7/m, z0.d, z31.d
+sve-shift	0080d104	predicated vector 04d18000	lsr z0.d, p0/m, z0.d, z0.d
+sve-shift	f983d104	predicated vector 04d183f9	lsr z25.d, p0/m, z25.d, z31.d
+sve-shift	079cd104	predicated vector 04d19c07	lsr z7.d, p7/m, z7.d, z0.d
+sve-shift	e09fd104	predicated vector 04d19fe0	lsr z0.d, p7/m, z0.d, z31.d
+sve-shift	0080d204	predicated vector 04d28000	invalid
+sve-shift	f983d204	predicated vector 04d283f9	invalid
+sve-shift	079cd204	predicated vector 04d29c07	invalid
+sve-shift	e09fd204	predicated vector 04d29fe0	invalid
+sve-shift	0080d304	predicated vector 04d38000	lsl z0.d, p0/m, z0.d, z0.d
+sve-shift	f983d304	predicated vector 04d383f9	lsl z25.d, p0/m, z25.d, z31.d
+sve-shift	079cd304	predicated vector 04d39c07	lsl z7.d, p7/m, z7.d, z0.d
+sve-shift	e09fd304	predicated vector 04d39fe0	lsl z0.d, p7/m, z0.d, z31.d
+sve-shift	0080d404	predicated vector 04d48000	asrr z0.d, p0/m, z0.d, z0.d
+sve-shift	f983d404	predicated vector 04d483f9	asrr z25.d, p0/m, z25.d, z31.d
+sve-shift	079cd404	predicated vector 04d49c07	asrr z7.d, p7/m, z7.d, z0.d
+sve-shift	e09fd404	predicated vector 04d49fe0	asrr z0.d, p7/m, z0.d, z31.d
+sve-shift	0080d504	predicated vector 04d58000	lsrr z0.d, p0/m, z0.d, z0.d
+sve-shift	f983d504	predicated vector 04d583f9	lsrr z25.d, p0/m, z25.d, z31.d
+sve-shift	079cd504	predicated vector 04d59c07	lsrr z7.d, p7/m, z7.d, z0.d
+sve-shift	e09fd504	predicated vector 04d59fe0	lsrr z0.d, p7/m, z0.d, z31.d
+sve-shift	0080d604	predicated vector 04d68000	invalid
+sve-shift	f983d604	predicated vector 04d683f9	invalid
+sve-shift	079cd604	predicated vector 04d69c07	invalid
+sve-shift	e09fd604	predicated vector 04d69fe0	invalid
+sve-shift	0080d704	predicated vector 04d78000	lslr z0.d, p0/m, z0.d, z0.d
+sve-shift	f983d704	predicated vector 04d783f9	lslr z25.d, p0/m, z25.d, z31.d
+sve-shift	079cd704	predicated vector 04d79c07	lslr z7.d, p7/m, z7.d, z0.d
+sve-shift	e09fd704	predicated vector 04d79fe0	lslr z0.d, p7/m, z0.d, z31.d
+sve-shift	0080d804	predicated vector 04d88000	invalid
+sve-shift	f983d804	predicated vector 04d883f9	invalid
+sve-shift	079cd804	predicated vector 04d89c07	invalid
+sve-shift	e09fd804	predicated vector 04d89fe0	invalid
+sve-shift	0080d904	predicated vector 04d98000	invalid
+sve-shift	f983d904	predicated vector 04d983f9	invalid
+sve-shift	079cd904	predicated vector 04d99c07	invalid
+sve-shift	e09fd904	predicated vector 04d99fe0	invalid
+sve-shift	0080da04	predicated vector 04da8000	invalid
+sve-shift	f983da04	predicated vector 04da83f9	invalid
+sve-shift	079cda04	predicated vector 04da9c07	invalid
+sve-shift	e09fda04	predicated vector 04da9fe0	invalid
+sve-shift	0080db04	predicated vector 04db8000	invalid
+sve-shift	f983db04	predicated vector 04db83f9	invalid
+sve-shift	079cdb04	predicated vector 04db9c07	invalid
+sve-shift	e09fdb04	predicated vector 04db9fe0	invalid
+sve-shift	0080dc04	predicated vector 04dc8000	invalid
+sve-shift	f983dc04	predicated vector 04dc83f9	invalid
+sve-shift	079cdc04	predicated vector 04dc9c07	invalid
+sve-shift	e09fdc04	predicated vector 04dc9fe0	invalid
+sve-shift	0080dd04	predicated vector 04dd8000	invalid
+sve-shift	f983dd04	predicated vector 04dd83f9	invalid
+sve-shift	079cdd04	predicated vector 04dd9c07	invalid
+sve-shift	e09fdd04	predicated vector 04dd9fe0	invalid
+sve-shift	0080de04	predicated vector 04de8000	invalid
+sve-shift	f983de04	predicated vector 04de83f9	invalid
+sve-shift	079cde04	predicated vector 04de9c07	invalid
+sve-shift	e09fde04	predicated vector 04de9fe0	invalid
+sve-shift	0080df04	predicated vector 04df8000	invalid
+sve-shift	f983df04	predicated vector 04df83f9	invalid
+sve-shift	079cdf04	predicated vector 04df9c07	invalid
+sve-shift	e09fdf04	predicated vector 04df9fe0	invalid
+sve-shift	0080e004	unpredicated wide vector 04e08000	invalid
+sve-shift	ff83e004	unpredicated wide vector 04e083ff	invalid
+sve-shift	0084e004	unpredicated wide vector 04e08400	invalid
+sve-shift	ff87e004	unpredicated wide vector 04e087ff	invalid
+sve-shift	0088e004	unpredicated wide vector 04e08800	invalid
+sve-shift	ff8be004	unpredicated wide vector 04e08bff	invalid
+sve-shift	008ce004	unpredicated wide vector 04e08c00	invalid
+sve-shift	ff8fe004	unpredicated wide vector 04e08fff	invalid
+sve-shift	1f90e004	immediate 04e0901f	asr z31.d, z0.d, #32
+sve-shift	e093e004	immediate 04e093e0	asr z0.d, z31.d, #32
+sve-shift	1f94e004	immediate 04e0941f	lsr z31.d, z0.d, #32
+sve-shift	e097e004	immediate 04e097e0	lsr z0.d, z31.d, #32
+sve-shift	1f98e004	immediate 04e0981f	invalid
+sve-shift	e09be004	immediate 04e09be0	invalid
+sve-shift	1f9ce004	immediate 04e09c1f	lsl z31.d, z0.d, #32
+sve-shift	e09fe004	immediate 04e09fe0	lsl z0.d, z31.d, #32
+sve-shift	1980ff04	unpredicated wide vector 04ff8019	invalid
+sve-shift	f883ff04	unpredicated wide vector 04ff83f8	invalid
+sve-shift	1984ff04	unpredicated wide vector 04ff8419	invalid
+sve-shift	f887ff04	unpredicated wide vector 04ff87f8	invalid
+sve-shift	1988ff04	unpredicated wide vector 04ff8819	invalid
+sve-shift	f88bff04	unpredicated wide vector 04ff8bf8	invalid
+sve-shift	198cff04	unpredicated wide vector 04ff8c19	invalid
+sve-shift	f88fff04	unpredicated wide vector 04ff8ff8	invalid
+sve-shift	1f90ff04	immediate 04ff901f	asr z31.d, z0.d, #1
+sve-shift	e093ff04	immediate 04ff93e0	asr z0.d, z31.d, #1
+sve-shift	1f94ff04	immediate 04ff941f	lsr z31.d, z0.d, #1
+sve-shift	e097ff04	immediate 04ff97e0	lsr z0.d, z31.d, #1
+sve-shift	1f98ff04	immediate 04ff981f	invalid
+sve-shift	e09bff04	immediate 04ff9be0	invalid
+sve-shift	1f9cff04	immediate 04ff9c1f	lsl z31.d, z0.d, #63
+sve-shift	e09fff04	immediate 04ff9fe0	lsl z0.d, z31.d, #63

@@ -626,6 +626,30 @@ try {
     assert.deepEqual(await readFile(sveLogicalFixture), sveLogicalBytes);
     console.log("PASS: Chromium decoded SVE logical masks, register aliases, and vector addresses.");
 
+    const sveShiftFixture = join(directory, "sve-shift.bin");
+    const sveShiftBytes = Buffer.from("20906004208C2204008601041F9C8404078D0F041F9C9504E0831B0400800004", "hex");
+    await writeFile(sveShiftFixture, sveShiftBytes);
+    await selectFile("#file", sveShiftFixture);
+    await poll("the SVE shift fixture", async () =>
+        (await text("#filename")) === "sve-shift.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE shifts in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "asr z0.s, z1.s, #32",
+            "lsl z0.b, z1.b, z2.d",
+            "lsr z0.h, p1/m, z0.h, #16",
+            "asrd z31.d, p7/m, z31.d, #64",
+            "sqshlu z7.b, p3/m, z7.b, #0",
+            "lsrr z31.s, p7/m, z31.s, z0.s",
+            "lsl z0.b, p0/m, z0.b, z31.d",
+            "reserved SVE immediate shift element size",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveShiftFixture), sveShiftBytes);
+    console.log("PASS: Chromium decoded SVE shifts with immediate and vector counts.");
+
     const sveFloatFixture = join(directory, "sve-float.bin");
     const sveFloatBytes = Buffer.from("DF91026520945A65DFF15F6420825765DF314E6540941865", "hex");
     await writeFile(sveFloatFixture, sveFloatBytes);

@@ -30,6 +30,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-control.tsv").lines())
         .chain(include_str!("aarch64-sve-count.tsv").lines())
         .chain(include_str!("aarch64-sve-logical-address.tsv").lines())
+        .chain(include_str!("aarch64-sve-shift.tsv").lines())
         .chain(include_str!("aarch64-sve-data-movement.tsv").lines())
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
         .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
@@ -88,6 +89,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve-control"
                 | "sve-count"
                 | "sve-logical-address"
+                | "sve-shift"
                 | "sve-data-movement"
                 | "sve-contiguous"
                 | "sve-structure-replicate"

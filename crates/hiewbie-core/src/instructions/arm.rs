@@ -30,6 +30,7 @@ mod a64_sve_logical;
 mod a64_sve_memory;
 mod a64_sve_permute;
 mod a64_sve_predicate;
+mod a64_sve_shift;
 mod a64_system;
 mod arm_crc;
 mod arm_literal;
@@ -653,6 +654,7 @@ fn decode_aarch64_inner(
         .or_else(|| a64_sve_count::decode(word, render_text))
         .or_else(|| a64_sve_data_movement::decode(word, render_text))
         .or_else(|| a64_sve_logical::decode(word, render_text))
+        .or_else(|| a64_sve_shift::decode(word, render_text))
         .or_else(|| a64_sve_compare::decode(word, render_text))
         .or_else(|| a64_sve_float::decode(word, render_text))
     {

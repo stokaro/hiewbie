@@ -76,6 +76,7 @@ and architecture-revision filtering remain separate work.
 | SVE index generation and scalar transfers | All INDEX forms, scalar and indexed DUP, register and immediate CPY, floating-point immediate FDUP/FCPY, INSR, and LASTA/B and CLASTA/B extracts | The encoded lane index is independent of the runtime vector length |
 | SVE element and predicate count arithmetic | CNTB/H/W/D and scalar or vector INC/DEC, SQINC/SQDEC, and UQINC/UQDEC using element patterns or predicate registers | Runtime vector length and predicate contents determine the count |
 | SVE unpredicated logical operations and address generation | Immediate AND, EOR, ORR and DUPM, register AND, BIC, EOR and ORR, and all four vector ADR forms | Vector ADR depends on register contents |
+| SVE bitwise shifts | Predicated and unpredicated immediate and register forms, wide register counts, reversed same-width shifts, and SVE2 immediate rounding and saturation | Runtime register counts and predicate contents are outside static decoding |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
@@ -505,6 +506,28 @@ A 151,616-word sweep included every mask encoding under each opcode and
 the complete index, base-register, and shift fields of vector ADR.
 Recognition and operands agreed with LLVM MC after normalizing mask
 notation. The sweep included 100,416 unallocated encodings.
+
+## SVE bitwise shifts
+
+Unpredicated ASR, LSL and LSR accept immediate amounts or a doubleword
+count vector for narrower data elements. The merging predicated forms
+also accept same-width vector counts, including the reversed ASRR, LSLR
+and LSRR forms. The predicated immediate group includes ASRD and the
+SVE2 rounding and saturating shifts. Immediate left shifts cover zero
+through one less than the lane width. Immediate right shifts cover one
+through the full lane width.
+
+The [SVE shift fixture](../tests/fixtures/aarch64-sve-shift.tsv) checks
+528 allocated encodings and 472 unallocated controls, including
+reserved direction selectors, reversed wide forms, and invalid wide
+lane and immediate width fields. The shared corpus verifies file bytes,
+truncated endings, and the absence of static address metadata. A
+114,688-word sweep matched LLVM MC 23.1.6 with SVE2 and SME enabled.
+It varied all immediate and operation selectors, lane widths, and
+register and predicate fields and included 50,944 unallocated words.
+[Arm SVE immediate ASR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2231) ·
+[Arm SVE predicated wide ASR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2235) ·
+[Arm SVE reversed ASR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2241)
 
 ## SVE contiguous scalar-address memory
 
