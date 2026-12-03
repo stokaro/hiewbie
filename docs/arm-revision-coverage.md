@@ -65,6 +65,26 @@ nonzero masks with every initial condition in both storage orders. For valid
 Thumb-2 blocks they also check the condition at each slot and the end of the
 block. [Arm IT encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=391).
 
+## Thumb-2 modified immediates
+
+Decode and F6 check the allocated operation selectors and register operands
+before using the backend. A destination of PC selects TST, TEQ, CMN, or CMP
+only for the corresponding flag-setting encoding. A source of PC selects MOV
+or MVN only in the ORR or ORN encoding. Invalid PC operands and replicated
+zero-byte immediates keep the original four-byte span and create no target.
+ARMv6T2 supports the forms based on SP for ADD and SUB as well as comparison
+with SP. The other SP operands are available in unrestricted A-profile Decode.
+[Arm modified-immediate allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=229) ·
+[Arm immediate expansion](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=231)
+
+The [shared fixtures](../tests/fixtures/thumb-modified-immediate.tsv) check
+revision limits, invalid registers, and selector boundaries. The native and
+WASM replay check all 4,096 immediate encodings in both instruction byte orders.
+They also check IT context recovery and F6's exact source bytes for a branch
+after a rejected row. In an independent 14,496-word Armv8-A comparison, LLVM
+MC 23.1.6 decoded and reassembled 7,613 words to their original bytes.
+Hiewbie recognized the same words with matching mnemonics and operands.
+
 ## Thumb-2 plain binary immediates
 
 The allocation covers wide ADD, SUB, ADR, MOVW, MOVT, saturating operations, and

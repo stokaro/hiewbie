@@ -40,6 +40,51 @@ pub(super) fn special_data_problem(
     }
 }
 
+pub(super) fn modified_immediate_problem(
+    bytes: &[u8],
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    let (first, second) = halfwords(bytes)?;
+    if first & 0xfa00 != 0xf000 || second & 0x8000 != 0 {
+        return None;
+    }
+
+    // Arm DDI 0406C.d, A6.3.1 and A6.3.2. The second halfword's high bit
+    // separates this class from branches and miscellaneous control.
+    let opcode = (first >> 5) & 15;
+    let invalid = DecodeStatus::InvalidEncoding;
+    if !matches!(opcode, 0..=4 | 8 | 10 | 11 | 13 | 14) {
+        return Some((invalid, "unallocated Thumb modified immediate opcode"));
+    }
+    if first & 0x0400 == 0 && matches!(second >> 12, 1..=3) && second & 0xff == 0 {
+        return Some((invalid, "invalid zero byte in a Thumb replicated immediate"));
+    }
+
+    let rn = first & 15;
+    let rd = (second >> 8) & 15;
+    let sets_flags = first & 16 != 0;
+    let test_alias = sets_flags && matches!(opcode, 0 | 4 | 8 | 13);
+    let move_alias = matches!(opcode, 2 | 3);
+    if (rd == 15 && !test_alias) || (rn == 15 && !move_alias) {
+        return Some((invalid, "invalid PC operand in a Thumb modified immediate"));
+    }
+
+    // ADD/SUB with Rn = SP, including CMN/CMP, already allow SP in
+    // ARMv6T2. Other SP operands in this class require Armv8-A.
+    let later_sp = if matches!(opcode, 8 | 13) {
+        rd == 13 && rn != 13
+    } else {
+        rd == 13 || rn == 13
+    };
+    if later_sp && revision.is_some() {
+        return Some((
+            DecodeStatus::Unsupported,
+            "this Thumb modified immediate SP operand requires Armv8-A",
+        ));
+    }
+    None
+}
+
 pub(super) fn plain_immediate_problem(
     bytes: &[u8],
     revision: Option<ArmRevision>,
