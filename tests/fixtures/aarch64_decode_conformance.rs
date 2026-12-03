@@ -2,6 +2,7 @@
 
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, SearchProgress, ViewMode,
+    assembly::{AssemblyError, assemble},
     formats::{Endian, VirtualAddress},
     instructions::{AddressOperand, BranchTarget, DecodeMode, DecodeStatus, decode_one},
 };
@@ -148,6 +149,194 @@ pub fn check_versioned_corpus() -> usize {
         }
     }
     cases + check_reserved_pstate_selectors() + check_paired_system_reference_boundary()
+}
+
+pub fn check_register_offset_and_prefetch() -> usize {
+    let mode = DecodeMode::Aarch64;
+    let pc = VirtualAddress::new(0x1000);
+    let mut cases = 0;
+    // Cross-checked with LLVM objdump 23.1.6 for all 512 words. In each row,
+    // size selects the transfer width and opc selects the operation and register.
+    let integer_transfers = [
+        ["strb w3", "ldrb w3", "ldrsb x3", "ldrsb w3"],
+        ["strh w3", "ldrh w3", "ldrsh x3", "ldrsh w3"],
+        ["str w3", "ldr w3", "ldrsw x3", ""],
+        ["str x3", "ldr x3", "prfm pldl2strm", ""],
+    ];
+    let simd_transfers = [
+        ["str b3", "ldr b3", "str q3", "ldr q3"],
+        ["str h3", "ldr h3", "", ""],
+        ["str s3", "ldr s3", "", ""],
+        ["str d3", "ldr d3", "", ""],
+    ];
+    for (vector, transfers) in [(0, integer_transfers), (1, simd_transfers)] {
+        for (size, operations) in (0u32..).zip(transfers) {
+            for (opcode, operation) in (0u32..).zip(operations) {
+                for (option, extend) in (0..).zip(["", "", "uxtw", "lsl", "", "", "sxtw", "sxtx"]) {
+                    for scaled in 0..2 {
+                        let word = 0x3822_0be3u32
+                            | (size << 30)
+                            | (vector << 26)
+                            | (opcode << 22)
+                            | (option << 13)
+                            | (scaled << 12);
+                        let bytes = word.to_le_bytes();
+                        let row = decode_one(&bytes, pc, mode, Endian::Little).unwrap();
+                        assert_eq!(row.bytes(), bytes);
+                        assert_eq!(row.address_operand, None);
+                        assert!(row.direct_branch.is_none());
+                        if operation.is_empty() || extend.is_empty() {
+                            assert_ne!(row.status, DecodeStatus::Decoded, "{word:08x}");
+                        } else {
+                            let index = if option & 1 == 0 { "w2" } else { "x2" };
+                            let shift = if vector == 1 && opcode >= 2 { 4 } else { size };
+                            let operand = match (scaled, extend) {
+                                (1, _) => format!("[sp, {index}, {extend} #{shift}]"),
+                                (_, "lsl") => format!("[sp, {index}]"),
+                                _ => format!("[sp, {index}, {extend}]"),
+                            };
+                            assert_eq!(row.status, DecodeStatus::Decoded, "{word:08x}");
+                            assert_eq!(row.text, format!("{operation}, {operand}"), "{word:08x}");
+                        }
+                        cases += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // Arm DDI 0602's operation table is shared by the four addressing forms.
+    // The IR alias is limited to the unsigned immediate form. The full numeric
+    // hint range remains available in the literal form.
+    let named_hints = [
+        "pldl1keep",
+        "pldl1strm",
+        "pldl2keep",
+        "pldl2strm",
+        "pldl3keep",
+        "pldl3strm",
+        "pldslckeep",
+        "pldslcstrm",
+        "plil1keep",
+        "plil1strm",
+        "plil2keep",
+        "plil2strm",
+        "plil3keep",
+        "plil3strm",
+        "plislckeep",
+        "plislcstrm",
+        "pstl1keep",
+        "pstl1strm",
+        "pstl2keep",
+        "pstl2strm",
+        "pstl3keep",
+        "pstl3strm",
+        "pstslckeep",
+        "pstslcstrm",
+    ];
+    let target = VirtualAddress::new(0x1004);
+    for (selector, mnemonic, address) in [
+        (0xd800_0020u32, "prfm", "0x1004"),
+        (0xf980_07e0, "prfm", "[sp, #0x8]"),
+        (0xf880_13e0, "prfum", "[sp, #0x1]"),
+        (0xf8a2_4be0, "prfm", "[sp, w2, uxtw]"),
+    ] {
+        for hint in 0..32 {
+            let bytes = (selector | hint).to_le_bytes();
+            let row = decode_one(&bytes, pc, mode, Endian::Little).unwrap();
+            let name = match (selector, hint) {
+                (0xf980_07e0, 24) => "ir".to_owned(),
+                (0xf8a2_4be0, 24..=31) => {
+                    let operation = match hint & 7 {
+                        0 => "pldkeep".to_owned(),
+                        1 => "pstkeep".to_owned(),
+                        4 => "pldstrm".to_owned(),
+                        5 => "pststrm".to_owned(),
+                        numeric => format!("#{numeric}"),
+                    };
+                    assert_eq!(row.text, format!("rprfm {operation}, x2, [sp]"));
+                    String::new()
+                }
+                (_, 0..=23) => named_hints[hint as usize].to_owned(),
+                _ => format!("#{hint:#x}"),
+            };
+            assert_eq!(row.status, DecodeStatus::Decoded);
+            assert_eq!(row.bytes(), bytes);
+            assert!(row.direct_branch.is_none());
+            assert_eq!(
+                row.address_operand,
+                (selector == 0xd800_0020).then_some(AddressOperand::Memory(target))
+            );
+            if !name.is_empty() {
+                assert_eq!(row.text, format!("{mnemonic} {name}, {address}"));
+            }
+            if selector == 0xd800_0020 {
+                let encodings = assemble(&row.text, mode, Endian::Little, pc, |_| None).unwrap();
+                assert_eq!(encodings, [bytes]);
+                cases += 1;
+            }
+            for length in 1..4 {
+                let tail = decode_one(&bytes[..length], pc, mode, Endian::Little).unwrap();
+                assert_eq!(tail.bytes(), &bytes[..length]);
+                assert_eq!(tail.status, DecodeStatus::Truncated);
+                cases += 1;
+            }
+            cases += 1;
+        }
+    }
+    for source in ["prfm #-1, 0x1004", "prfm #32, 0x1004"] {
+        assert!(matches!(
+            assemble(source, mode, Endian::Little, pc, |_| None),
+            Err(AssemblyError::OutOfRange(_))
+        ));
+        cases += 1;
+    }
+    assert!(matches!(
+        assemble("prfm ir, 0x1004", mode, Endian::Little, pc, |_| None),
+        Err(AssemblyError::UnsupportedForm(_))
+    ));
+    cases + 1 + check_prefetch_references()
+}
+
+fn check_prefetch_references() -> usize {
+    // All five-bit hints refer to the same file byte. Aligned F6 uses the
+    // non-rendering decoder path and must find each original instruction.
+    let words: Vec<_> = (0..32)
+        .map(|hint| 0xd800_0000u32 | ((64 - hint) << 5) | hint)
+        .collect();
+    let mut bytes: Vec<_> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    bytes.resize(256, 0);
+    bytes.extend_from_slice(&0xd503_201fu32.to_le_bytes());
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(256)))
+        .unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: Some(false),
+        })
+        .unwrap();
+    let progress = (0..64)
+        .map(|_| editor.step_reference_list(64).unwrap())
+        .find(|progress| *progress != hiewbie_core::ReferenceListProgress::Scanning);
+    assert_eq!(
+        progress,
+        Some(hiewbie_core::ReferenceListProgress::Complete)
+    );
+    let hits = editor.reference_list().unwrap().hits();
+    assert_eq!(hits.len(), words.len());
+    for (index, (hit, word)) in hits.iter().zip(&words).enumerate() {
+        assert_eq!(hit.source.offset, FileOffset::new(index as u64 * 4));
+        assert_eq!(hit.bytes(), word.to_le_bytes());
+        assert_eq!(hit.kind, hiewbie_core::ReferenceKind::PcRelative);
+    }
+    words.len()
 }
 
 fn check_paired_system_reference_boundary() -> usize {

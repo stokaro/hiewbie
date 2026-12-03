@@ -20,3 +20,8 @@ fn aarch64_compare_branch_forms_and_checked_addresses() {
 fn aarch64_branch_follow_requires_a_complete_aligned_destination() {
     assert!(conformance::check_branch_destination_spans() > 0);
 }
+
+#[test]
+fn aarch64_register_offset_and_prefetch_operands_keep_encoded_fields() {
+    assert_eq!(conformance::check_register_offset_and_prefetch(), 1091);
+}

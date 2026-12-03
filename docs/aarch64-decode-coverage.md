@@ -58,6 +58,7 @@ and architecture-revision filtering remain separate work.
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
 | Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
+| Register-offset memory and prefetch hints | Integer and SIMD&FP loads and stores preserve W/X index widths, extensions, and the encoded scale, including byte forms with `#0`. PRFM and PRFUM recognize FEAT_PRFMSLC cache hints. Unsigned immediate PRFM also recognizes FEAT_PCDPHINT `ir` | Register-based addresses and prefetch execution behavior depend on processor state. Literal PRFM reports its checked PC-relative address |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, and four DSB nXS domains | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | PSTATE immediate, FlagM, and streaming-mode controls | All 1,024 selectors in the pinned allocation, including ALLINT, PM, the flag operations, and six SME aliases | The PSTATE selector table follows Arm DDI0602 2025-03. Execution availability depends on processor features |
 | FEAT_SYSREG128 | MRRS and MSRR, even register pairs through `x30, xzr`, 10 named register IDs, and numeric operands | Numeric IDs preserve encoding fields. Register availability and access permissions remain outside this coverage |
@@ -132,6 +133,24 @@ adapter accepted 20,380 words that LLVM left undecoded. The updated adapter
 accepted zero of those words and matched all sampled extended-arithmetic
 operand forms. The separate LSUI and FPRCVT sweeps below qualify their own
 encoding groups.
+
+## Register-offset loads, stores, and prefetch
+
+The register-offset formatter preserves the `S` bit even for byte transfers,
+where `#0` selects a distinct encoding. Unscaled signed extensions omit the
+amount. A 512-word LLVM objdump 23.1.6 matrix covers all size, operation,
+extend, and scale selectors with integer and SIMD&FP transfers.
+[Arm load/store addressing modes](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C1-The-A64-Instruction-Set/-C1-3-Address-generation/-C1-3-3-Load-store-addressing-modes)
+
+The prefetch matrix covers all 32 hint values in unsigned immediate,
+unscaled immediate, register-offset, and literal forms. FEAT_PCDPHINT `ir`
+applies to unsigned immediate PRFM. RPRFM retains its own register-offset
+allocation. Literal PRFM preserves its checked data address for every hint,
+round-trips through the literal assembler, and reports the original bytes
+in aligned F6 results.
+[Arm PRFM immediate and IR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=703) ·
+[Arm PRFM literal and numeric hints](https://developer.arm.com/documentation/ddi0602/2026-03/Base-Instructions/PRFM--literal---Prefetch-memory--literal--?lang=en) ·
+[Arm PRFUM SLC update](https://documentation-service.arm.com/static/685eb2963cb5b729562b96df#page=6).
 
 ## Scalar register operations, CSSC, and CPA
 

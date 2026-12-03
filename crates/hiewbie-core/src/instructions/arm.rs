@@ -913,12 +913,12 @@ fn decode_aarch64_inner(
     };
     let text = if render_text {
         let mut text = TextBuffer::new();
-        let suffix = a64_encoding::format_operand_suffix(word, &mut decoded);
+        let _ = a64_encoding::write_instruction(&mut text, word, &mut decoded);
         let overlap = a64_ordered_memory::overlap_note(a64_encoding::constrained_register_overlap(
             word,
             decoded.opcode,
         ));
-        let _ = write!(text, "{decoded}{suffix}{overlap}");
+        text.append(overlap);
         pc_relative_text(text.finish(), target)
     } else {
         String::new()
