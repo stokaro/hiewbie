@@ -1,0 +1,235 @@
+# family	little-endian bytes	LLVM MC source or reserved field	expected hiewbie text
+# LLVM MC and objdump 23.1.6, -triple=aarch64-none-elf -mattr=+sme2p1,+sme-lutv2.
+# Arm DDI0616 SME instructions, DDI0487 SME LUTI forms, and Arm FEAT_SME_LUTv2.
+sme-lookup	0000CCC0	luti2 z0.b, zt0, z0[0]	luti2 z0.b, zt0, z0[0]
+sme-lookup	FF43CCC0	luti2 z31.b, zt0, z31[1]	luti2 z31.b, zt0, z31[1]
+sme-lookup	0080CCC0	luti2 z0.b, zt0, z0[2]	luti2 z0.b, zt0, z0[2]
+sme-lookup	FFC3CCC0	luti2 z31.b, zt0, z31[3]	luti2 z31.b, zt0, z31[3]
+sme-lookup	0000CDC0	luti2 z0.b, zt0, z0[4]	luti2 z0.b, zt0, z0[4]
+sme-lookup	FF43CDC0	luti2 z31.b, zt0, z31[5]	luti2 z31.b, zt0, z31[5]
+sme-lookup	0080CDC0	luti2 z0.b, zt0, z0[6]	luti2 z0.b, zt0, z0[6]
+sme-lookup	FFC3CDC0	luti2 z31.b, zt0, z31[7]	luti2 z31.b, zt0, z31[7]
+sme-lookup	0000CEC0	luti2 z0.b, zt0, z0[8]	luti2 z0.b, zt0, z0[8]
+sme-lookup	FF43CEC0	luti2 z31.b, zt0, z31[9]	luti2 z31.b, zt0, z31[9]
+sme-lookup	0080CEC0	luti2 z0.b, zt0, z0[10]	luti2 z0.b, zt0, z0[10]
+sme-lookup	FFC3CEC0	luti2 z31.b, zt0, z31[11]	luti2 z31.b, zt0, z31[11]
+sme-lookup	0000CFC0	luti2 z0.b, zt0, z0[12]	luti2 z0.b, zt0, z0[12]
+sme-lookup	FF43CFC0	luti2 z31.b, zt0, z31[13]	luti2 z31.b, zt0, z31[13]
+sme-lookup	0080CFC0	luti2 z0.b, zt0, z0[14]	luti2 z0.b, zt0, z0[14]
+sme-lookup	FFC3CFC0	luti2 z31.b, zt0, z31[15]	luti2 z31.b, zt0, z31[15]
+sme-lookup	0010CCC0	luti2 z0.h, zt0, z0[0]	luti2 z0.h, zt0, z0[0]
+sme-lookup	FF53CCC0	luti2 z31.h, zt0, z31[1]	luti2 z31.h, zt0, z31[1]
+sme-lookup	0090CCC0	luti2 z0.h, zt0, z0[2]	luti2 z0.h, zt0, z0[2]
+sme-lookup	FFD3CCC0	luti2 z31.h, zt0, z31[3]	luti2 z31.h, zt0, z31[3]
+sme-lookup	0010CDC0	luti2 z0.h, zt0, z0[4]	luti2 z0.h, zt0, z0[4]
+sme-lookup	FF53CDC0	luti2 z31.h, zt0, z31[5]	luti2 z31.h, zt0, z31[5]
+sme-lookup	0090CDC0	luti2 z0.h, zt0, z0[6]	luti2 z0.h, zt0, z0[6]
+sme-lookup	FFD3CDC0	luti2 z31.h, zt0, z31[7]	luti2 z31.h, zt0, z31[7]
+sme-lookup	0010CEC0	luti2 z0.h, zt0, z0[8]	luti2 z0.h, zt0, z0[8]
+sme-lookup	FF53CEC0	luti2 z31.h, zt0, z31[9]	luti2 z31.h, zt0, z31[9]
+sme-lookup	0090CEC0	luti2 z0.h, zt0, z0[10]	luti2 z0.h, zt0, z0[10]
+sme-lookup	FFD3CEC0	luti2 z31.h, zt0, z31[11]	luti2 z31.h, zt0, z31[11]
+sme-lookup	0010CFC0	luti2 z0.h, zt0, z0[12]	luti2 z0.h, zt0, z0[12]
+sme-lookup	FF53CFC0	luti2 z31.h, zt0, z31[13]	luti2 z31.h, zt0, z31[13]
+sme-lookup	0090CFC0	luti2 z0.h, zt0, z0[14]	luti2 z0.h, zt0, z0[14]
+sme-lookup	FFD3CFC0	luti2 z31.h, zt0, z31[15]	luti2 z31.h, zt0, z31[15]
+sme-lookup	0020CCC0	luti2 z0.s, zt0, z0[0]	luti2 z0.s, zt0, z0[0]
+sme-lookup	FF63CCC0	luti2 z31.s, zt0, z31[1]	luti2 z31.s, zt0, z31[1]
+sme-lookup	00A0CCC0	luti2 z0.s, zt0, z0[2]	luti2 z0.s, zt0, z0[2]
+sme-lookup	FFE3CCC0	luti2 z31.s, zt0, z31[3]	luti2 z31.s, zt0, z31[3]
+sme-lookup	0020CDC0	luti2 z0.s, zt0, z0[4]	luti2 z0.s, zt0, z0[4]
+sme-lookup	FF63CDC0	luti2 z31.s, zt0, z31[5]	luti2 z31.s, zt0, z31[5]
+sme-lookup	00A0CDC0	luti2 z0.s, zt0, z0[6]	luti2 z0.s, zt0, z0[6]
+sme-lookup	FFE3CDC0	luti2 z31.s, zt0, z31[7]	luti2 z31.s, zt0, z31[7]
+sme-lookup	0020CEC0	luti2 z0.s, zt0, z0[8]	luti2 z0.s, zt0, z0[8]
+sme-lookup	FF63CEC0	luti2 z31.s, zt0, z31[9]	luti2 z31.s, zt0, z31[9]
+sme-lookup	00A0CEC0	luti2 z0.s, zt0, z0[10]	luti2 z0.s, zt0, z0[10]
+sme-lookup	FFE3CEC0	luti2 z31.s, zt0, z31[11]	luti2 z31.s, zt0, z31[11]
+sme-lookup	0020CFC0	luti2 z0.s, zt0, z0[12]	luti2 z0.s, zt0, z0[12]
+sme-lookup	FF63CFC0	luti2 z31.s, zt0, z31[13]	luti2 z31.s, zt0, z31[13]
+sme-lookup	00A0CFC0	luti2 z0.s, zt0, z0[14]	luti2 z0.s, zt0, z0[14]
+sme-lookup	FFE3CFC0	luti2 z31.s, zt0, z31[15]	luti2 z31.s, zt0, z31[15]
+sme-lookup	00408CC0	luti2 {z0.b, z1.b}, zt0, z0[0]	luti2 {z0.b, z1.b}, zt0, z0[0]
+sme-lookup	FEC38CC0	luti2 {z30.b, z31.b}, zt0, z31[1]	luti2 {z30.b, z31.b}, zt0, z31[1]
+sme-lookup	00408DC0	luti2 {z0.b, z1.b}, zt0, z0[2]	luti2 {z0.b, z1.b}, zt0, z0[2]
+sme-lookup	FEC38DC0	luti2 {z30.b, z31.b}, zt0, z31[3]	luti2 {z30.b, z31.b}, zt0, z31[3]
+sme-lookup	00408EC0	luti2 {z0.b, z1.b}, zt0, z0[4]	luti2 {z0.b, z1.b}, zt0, z0[4]
+sme-lookup	FEC38EC0	luti2 {z30.b, z31.b}, zt0, z31[5]	luti2 {z30.b, z31.b}, zt0, z31[5]
+sme-lookup	00408FC0	luti2 {z0.b, z1.b}, zt0, z0[6]	luti2 {z0.b, z1.b}, zt0, z0[6]
+sme-lookup	FEC38FC0	luti2 {z30.b, z31.b}, zt0, z31[7]	luti2 {z30.b, z31.b}, zt0, z31[7]
+sme-lookup	00508CC0	luti2 {z0.h, z1.h}, zt0, z0[0]	luti2 {z0.h, z1.h}, zt0, z0[0]
+sme-lookup	FED38CC0	luti2 {z30.h, z31.h}, zt0, z31[1]	luti2 {z30.h, z31.h}, zt0, z31[1]
+sme-lookup	00508DC0	luti2 {z0.h, z1.h}, zt0, z0[2]	luti2 {z0.h, z1.h}, zt0, z0[2]
+sme-lookup	FED38DC0	luti2 {z30.h, z31.h}, zt0, z31[3]	luti2 {z30.h, z31.h}, zt0, z31[3]
+sme-lookup	00508EC0	luti2 {z0.h, z1.h}, zt0, z0[4]	luti2 {z0.h, z1.h}, zt0, z0[4]
+sme-lookup	FED38EC0	luti2 {z30.h, z31.h}, zt0, z31[5]	luti2 {z30.h, z31.h}, zt0, z31[5]
+sme-lookup	00508FC0	luti2 {z0.h, z1.h}, zt0, z0[6]	luti2 {z0.h, z1.h}, zt0, z0[6]
+sme-lookup	FED38FC0	luti2 {z30.h, z31.h}, zt0, z31[7]	luti2 {z30.h, z31.h}, zt0, z31[7]
+sme-lookup	00608CC0	luti2 {z0.s, z1.s}, zt0, z0[0]	luti2 {z0.s, z1.s}, zt0, z0[0]
+sme-lookup	FEE38CC0	luti2 {z30.s, z31.s}, zt0, z31[1]	luti2 {z30.s, z31.s}, zt0, z31[1]
+sme-lookup	00608DC0	luti2 {z0.s, z1.s}, zt0, z0[2]	luti2 {z0.s, z1.s}, zt0, z0[2]
+sme-lookup	FEE38DC0	luti2 {z30.s, z31.s}, zt0, z31[3]	luti2 {z30.s, z31.s}, zt0, z31[3]
+sme-lookup	00608EC0	luti2 {z0.s, z1.s}, zt0, z0[4]	luti2 {z0.s, z1.s}, zt0, z0[4]
+sme-lookup	FEE38EC0	luti2 {z30.s, z31.s}, zt0, z31[5]	luti2 {z30.s, z31.s}, zt0, z31[5]
+sme-lookup	00608FC0	luti2 {z0.s, z1.s}, zt0, z0[6]	luti2 {z0.s, z1.s}, zt0, z0[6]
+sme-lookup	FEE38FC0	luti2 {z30.s, z31.s}, zt0, z31[7]	luti2 {z30.s, z31.s}, zt0, z31[7]
+sme-lookup	00808CC0	luti2 {z0.b, z1.b, z2.b, z3.b}, zt0, z0[0]	luti2 {z0.b - z3.b}, zt0, z0[0]
+sme-lookup	FC838DC0	luti2 {z28.b, z29.b, z30.b, z31.b}, zt0, z31[1]	luti2 {z28.b - z31.b}, zt0, z31[1]
+sme-lookup	00808EC0	luti2 {z0.b, z1.b, z2.b, z3.b}, zt0, z0[2]	luti2 {z0.b - z3.b}, zt0, z0[2]
+sme-lookup	FC838FC0	luti2 {z28.b, z29.b, z30.b, z31.b}, zt0, z31[3]	luti2 {z28.b - z31.b}, zt0, z31[3]
+sme-lookup	00908CC0	luti2 {z0.h, z1.h, z2.h, z3.h}, zt0, z0[0]	luti2 {z0.h - z3.h}, zt0, z0[0]
+sme-lookup	FC938DC0	luti2 {z28.h, z29.h, z30.h, z31.h}, zt0, z31[1]	luti2 {z28.h - z31.h}, zt0, z31[1]
+sme-lookup	00908EC0	luti2 {z0.h, z1.h, z2.h, z3.h}, zt0, z0[2]	luti2 {z0.h - z3.h}, zt0, z0[2]
+sme-lookup	FC938FC0	luti2 {z28.h, z29.h, z30.h, z31.h}, zt0, z31[3]	luti2 {z28.h - z31.h}, zt0, z31[3]
+sme-lookup	00A08CC0	luti2 {z0.s, z1.s, z2.s, z3.s}, zt0, z0[0]	luti2 {z0.s - z3.s}, zt0, z0[0]
+sme-lookup	FCA38DC0	luti2 {z28.s, z29.s, z30.s, z31.s}, zt0, z31[1]	luti2 {z28.s - z31.s}, zt0, z31[1]
+sme-lookup	00A08EC0	luti2 {z0.s, z1.s, z2.s, z3.s}, zt0, z0[2]	luti2 {z0.s - z3.s}, zt0, z0[2]
+sme-lookup	FCA38FC0	luti2 {z28.s, z29.s, z30.s, z31.s}, zt0, z31[3]	luti2 {z28.s - z31.s}, zt0, z31[3]
+sme-lookup	00409CC0	luti2 {z0.b, z8.b}, zt0, z0[0]	luti2 {z0.b, z8.b}, zt0, z0[0]
+sme-lookup	F7C39CC0	luti2 {z23.b, z31.b}, zt0, z31[1]	luti2 {z23.b, z31.b}, zt0, z31[1]
+sme-lookup	00409DC0	luti2 {z0.b, z8.b}, zt0, z0[2]	luti2 {z0.b, z8.b}, zt0, z0[2]
+sme-lookup	F7C39DC0	luti2 {z23.b, z31.b}, zt0, z31[3]	luti2 {z23.b, z31.b}, zt0, z31[3]
+sme-lookup	00409EC0	luti2 {z0.b, z8.b}, zt0, z0[4]	luti2 {z0.b, z8.b}, zt0, z0[4]
+sme-lookup	F7C39EC0	luti2 {z23.b, z31.b}, zt0, z31[5]	luti2 {z23.b, z31.b}, zt0, z31[5]
+sme-lookup	00409FC0	luti2 {z0.b, z8.b}, zt0, z0[6]	luti2 {z0.b, z8.b}, zt0, z0[6]
+sme-lookup	F7C39FC0	luti2 {z23.b, z31.b}, zt0, z31[7]	luti2 {z23.b, z31.b}, zt0, z31[7]
+sme-lookup	00509CC0	luti2 {z0.h, z8.h}, zt0, z0[0]	luti2 {z0.h, z8.h}, zt0, z0[0]
+sme-lookup	F7D39CC0	luti2 {z23.h, z31.h}, zt0, z31[1]	luti2 {z23.h, z31.h}, zt0, z31[1]
+sme-lookup	00509DC0	luti2 {z0.h, z8.h}, zt0, z0[2]	luti2 {z0.h, z8.h}, zt0, z0[2]
+sme-lookup	F7D39DC0	luti2 {z23.h, z31.h}, zt0, z31[3]	luti2 {z23.h, z31.h}, zt0, z31[3]
+sme-lookup	00509EC0	luti2 {z0.h, z8.h}, zt0, z0[4]	luti2 {z0.h, z8.h}, zt0, z0[4]
+sme-lookup	F7D39EC0	luti2 {z23.h, z31.h}, zt0, z31[5]	luti2 {z23.h, z31.h}, zt0, z31[5]
+sme-lookup	00509FC0	luti2 {z0.h, z8.h}, zt0, z0[6]	luti2 {z0.h, z8.h}, zt0, z0[6]
+sme-lookup	F7D39FC0	luti2 {z23.h, z31.h}, zt0, z31[7]	luti2 {z23.h, z31.h}, zt0, z31[7]
+sme-lookup	00809CC0	luti2 {z0.b, z4.b, z8.b, z12.b}, zt0, z0[0]	luti2 {z0.b, z4.b, z8.b, z12.b}, zt0, z0[0]
+sme-lookup	F3839DC0	luti2 {z19.b, z23.b, z27.b, z31.b}, zt0, z31[1]	luti2 {z19.b, z23.b, z27.b, z31.b}, zt0, z31[1]
+sme-lookup	00809EC0	luti2 {z0.b, z4.b, z8.b, z12.b}, zt0, z0[2]	luti2 {z0.b, z4.b, z8.b, z12.b}, zt0, z0[2]
+sme-lookup	F3839FC0	luti2 {z19.b, z23.b, z27.b, z31.b}, zt0, z31[3]	luti2 {z19.b, z23.b, z27.b, z31.b}, zt0, z31[3]
+sme-lookup	00909CC0	luti2 {z0.h, z4.h, z8.h, z12.h}, zt0, z0[0]	luti2 {z0.h, z4.h, z8.h, z12.h}, zt0, z0[0]
+sme-lookup	F3939DC0	luti2 {z19.h, z23.h, z27.h, z31.h}, zt0, z31[1]	luti2 {z19.h, z23.h, z27.h, z31.h}, zt0, z31[1]
+sme-lookup	00909EC0	luti2 {z0.h, z4.h, z8.h, z12.h}, zt0, z0[2]	luti2 {z0.h, z4.h, z8.h, z12.h}, zt0, z0[2]
+sme-lookup	F3939FC0	luti2 {z19.h, z23.h, z27.h, z31.h}, zt0, z31[3]	luti2 {z19.h, z23.h, z27.h, z31.h}, zt0, z31[3]
+sme-lookup	0000CAC0	luti4 z0.b, zt0, z0[0]	luti4 z0.b, zt0, z0[0]
+sme-lookup	FF43CAC0	luti4 z31.b, zt0, z31[1]	luti4 z31.b, zt0, z31[1]
+sme-lookup	0080CAC0	luti4 z0.b, zt0, z0[2]	luti4 z0.b, zt0, z0[2]
+sme-lookup	FFC3CAC0	luti4 z31.b, zt0, z31[3]	luti4 z31.b, zt0, z31[3]
+sme-lookup	0000CBC0	luti4 z0.b, zt0, z0[4]	luti4 z0.b, zt0, z0[4]
+sme-lookup	FF43CBC0	luti4 z31.b, zt0, z31[5]	luti4 z31.b, zt0, z31[5]
+sme-lookup	0080CBC0	luti4 z0.b, zt0, z0[6]	luti4 z0.b, zt0, z0[6]
+sme-lookup	FFC3CBC0	luti4 z31.b, zt0, z31[7]	luti4 z31.b, zt0, z31[7]
+sme-lookup	0010CAC0	luti4 z0.h, zt0, z0[0]	luti4 z0.h, zt0, z0[0]
+sme-lookup	FF53CAC0	luti4 z31.h, zt0, z31[1]	luti4 z31.h, zt0, z31[1]
+sme-lookup	0090CAC0	luti4 z0.h, zt0, z0[2]	luti4 z0.h, zt0, z0[2]
+sme-lookup	FFD3CAC0	luti4 z31.h, zt0, z31[3]	luti4 z31.h, zt0, z31[3]
+sme-lookup	0010CBC0	luti4 z0.h, zt0, z0[4]	luti4 z0.h, zt0, z0[4]
+sme-lookup	FF53CBC0	luti4 z31.h, zt0, z31[5]	luti4 z31.h, zt0, z31[5]
+sme-lookup	0090CBC0	luti4 z0.h, zt0, z0[6]	luti4 z0.h, zt0, z0[6]
+sme-lookup	FFD3CBC0	luti4 z31.h, zt0, z31[7]	luti4 z31.h, zt0, z31[7]
+sme-lookup	0020CAC0	luti4 z0.s, zt0, z0[0]	luti4 z0.s, zt0, z0[0]
+sme-lookup	FF63CAC0	luti4 z31.s, zt0, z31[1]	luti4 z31.s, zt0, z31[1]
+sme-lookup	00A0CAC0	luti4 z0.s, zt0, z0[2]	luti4 z0.s, zt0, z0[2]
+sme-lookup	FFE3CAC0	luti4 z31.s, zt0, z31[3]	luti4 z31.s, zt0, z31[3]
+sme-lookup	0020CBC0	luti4 z0.s, zt0, z0[4]	luti4 z0.s, zt0, z0[4]
+sme-lookup	FF63CBC0	luti4 z31.s, zt0, z31[5]	luti4 z31.s, zt0, z31[5]
+sme-lookup	00A0CBC0	luti4 z0.s, zt0, z0[6]	luti4 z0.s, zt0, z0[6]
+sme-lookup	FFE3CBC0	luti4 z31.s, zt0, z31[7]	luti4 z31.s, zt0, z31[7]
+sme-lookup	00408AC0	luti4 {z0.b, z1.b}, zt0, z0[0]	luti4 {z0.b, z1.b}, zt0, z0[0]
+sme-lookup	FEC38AC0	luti4 {z30.b, z31.b}, zt0, z31[1]	luti4 {z30.b, z31.b}, zt0, z31[1]
+sme-lookup	00408BC0	luti4 {z0.b, z1.b}, zt0, z0[2]	luti4 {z0.b, z1.b}, zt0, z0[2]
+sme-lookup	FEC38BC0	luti4 {z30.b, z31.b}, zt0, z31[3]	luti4 {z30.b, z31.b}, zt0, z31[3]
+sme-lookup	00508AC0	luti4 {z0.h, z1.h}, zt0, z0[0]	luti4 {z0.h, z1.h}, zt0, z0[0]
+sme-lookup	FED38AC0	luti4 {z30.h, z31.h}, zt0, z31[1]	luti4 {z30.h, z31.h}, zt0, z31[1]
+sme-lookup	00508BC0	luti4 {z0.h, z1.h}, zt0, z0[2]	luti4 {z0.h, z1.h}, zt0, z0[2]
+sme-lookup	FED38BC0	luti4 {z30.h, z31.h}, zt0, z31[3]	luti4 {z30.h, z31.h}, zt0, z31[3]
+sme-lookup	00608AC0	luti4 {z0.s, z1.s}, zt0, z0[0]	luti4 {z0.s, z1.s}, zt0, z0[0]
+sme-lookup	FEE38AC0	luti4 {z30.s, z31.s}, zt0, z31[1]	luti4 {z30.s, z31.s}, zt0, z31[1]
+sme-lookup	00608BC0	luti4 {z0.s, z1.s}, zt0, z0[2]	luti4 {z0.s, z1.s}, zt0, z0[2]
+sme-lookup	FEE38BC0	luti4 {z30.s, z31.s}, zt0, z31[3]	luti4 {z30.s, z31.s}, zt0, z31[3]
+sme-lookup	00908AC0	luti4 {z0.h, z1.h, z2.h, z3.h}, zt0, z0[0]	luti4 {z0.h - z3.h}, zt0, z0[0]
+sme-lookup	FC938BC0	luti4 {z28.h, z29.h, z30.h, z31.h}, zt0, z31[1]	luti4 {z28.h - z31.h}, zt0, z31[1]
+sme-lookup	00A08AC0	luti4 {z0.s, z1.s, z2.s, z3.s}, zt0, z0[0]	luti4 {z0.s - z3.s}, zt0, z0[0]
+sme-lookup	FCA38BC0	luti4 {z28.s, z29.s, z30.s, z31.s}, zt0, z31[1]	luti4 {z28.s - z31.s}, zt0, z31[1]
+sme-lookup	00409AC0	luti4 {z0.b, z8.b}, zt0, z0[0]	luti4 {z0.b, z8.b}, zt0, z0[0]
+sme-lookup	F7C39AC0	luti4 {z23.b, z31.b}, zt0, z31[1]	luti4 {z23.b, z31.b}, zt0, z31[1]
+sme-lookup	00409BC0	luti4 {z0.b, z8.b}, zt0, z0[2]	luti4 {z0.b, z8.b}, zt0, z0[2]
+sme-lookup	F7C39BC0	luti4 {z23.b, z31.b}, zt0, z31[3]	luti4 {z23.b, z31.b}, zt0, z31[3]
+sme-lookup	00509AC0	luti4 {z0.h, z8.h}, zt0, z0[0]	luti4 {z0.h, z8.h}, zt0, z0[0]
+sme-lookup	F7D39AC0	luti4 {z23.h, z31.h}, zt0, z31[1]	luti4 {z23.h, z31.h}, zt0, z31[1]
+sme-lookup	00509BC0	luti4 {z0.h, z8.h}, zt0, z0[2]	luti4 {z0.h, z8.h}, zt0, z0[2]
+sme-lookup	F7D39BC0	luti4 {z23.h, z31.h}, zt0, z31[3]	luti4 {z23.h, z31.h}, zt0, z31[3]
+sme-lookup	00909AC0	luti4 {z0.h, z4.h, z8.h, z12.h}, zt0, z0[0]	luti4 {z0.h, z4.h, z8.h, z12.h}, zt0, z0[0]
+sme-lookup	F3939BC0	luti4 {z19.h, z23.h, z27.h, z31.h}, zt0, z31[1]	luti4 {z19.h, z23.h, z27.h, z31.h}, zt0, z31[1]
+sme-lookup	00008BC0	luti4 {z0.b, z1.b, z2.b, z3.b}, zt0, {z0, z1}	luti4 {z0.b - z3.b}, zt0, {z0, z1}
+sme-lookup	C0018BC0	luti4 {z0.b, z1.b, z2.b, z3.b}, zt0, {z14, z15}	luti4 {z0.b - z3.b}, zt0, {z14, z15}
+sme-lookup	C0038BC0	luti4 {z0.b, z1.b, z2.b, z3.b}, zt0, {z30, z31}	luti4 {z0.b - z3.b}, zt0, {z30, z31}
+sme-lookup	1C008BC0	luti4 {z28.b, z29.b, z30.b, z31.b}, zt0, {z0, z1}	luti4 {z28.b - z31.b}, zt0, {z0, z1}
+sme-lookup	DC018BC0	luti4 {z28.b, z29.b, z30.b, z31.b}, zt0, {z14, z15}	luti4 {z28.b - z31.b}, zt0, {z14, z15}
+sme-lookup	DC038BC0	luti4 {z28.b, z29.b, z30.b, z31.b}, zt0, {z30, z31}	luti4 {z28.b - z31.b}, zt0, {z30, z31}
+sme-lookup	03009BC0	luti4 {z3.b, z7.b, z11.b, z15.b}, zt0, {z0, z1}	luti4 {z3.b, z7.b, z11.b, z15.b}, zt0, {z0, z1}
+sme-lookup	C3019BC0	luti4 {z3.b, z7.b, z11.b, z15.b}, zt0, {z14, z15}	luti4 {z3.b, z7.b, z11.b, z15.b}, zt0, {z14, z15}
+sme-lookup	C3039BC0	luti4 {z3.b, z7.b, z11.b, z15.b}, zt0, {z30, z31}	luti4 {z3.b, z7.b, z11.b, z15.b}, zt0, {z30, z31}
+sme-lookup	13009BC0	luti4 {z19.b, z23.b, z27.b, z31.b}, zt0, {z0, z1}	luti4 {z19.b, z23.b, z27.b, z31.b}, zt0, {z0, z1}
+sme-lookup	D3019BC0	luti4 {z19.b, z23.b, z27.b, z31.b}, zt0, {z14, z15}	luti4 {z19.b, z23.b, z27.b, z31.b}, zt0, {z14, z15}
+sme-lookup	D3039BC0	luti4 {z19.b, z23.b, z27.b, z31.b}, zt0, {z30, z31}	luti4 {z19.b, z23.b, z27.b, z31.b}, zt0, {z30, z31}
+sme-lookup	00801FE1	ldr zt0, [x0]	ldr zt0, [x0]
+sme-lookup	E0811FE1	ldr zt0, [x15]	ldr zt0, [x15]
+sme-lookup	00821FE1	ldr zt0, [x16]	ldr zt0, [x16]
+sme-lookup	C0831FE1	ldr zt0, [x30]	ldr zt0, [x30]
+sme-lookup	E0831FE1	ldr zt0, [sp]	ldr zt0, [sp]
+sme-lookup	00803FE1	str zt0, [x0]	str zt0, [x0]
+sme-lookup	E0813FE1	str zt0, [x15]	str zt0, [x15]
+sme-lookup	00823FE1	str zt0, [x16]	str zt0, [x16]
+sme-lookup	C0833FE1	str zt0, [x30]	str zt0, [x30]
+sme-lookup	E0833FE1	str zt0, [sp]	str zt0, [sp]
+sme-lookup	E0034CC0	movt x0, zt0[0]	movt x0, zt0[0]
+sme-lookup	E0034EC0	movt zt0[0], x0	movt zt0[0], x0
+sme-lookup	E1134CC0	movt x1, zt0[8]	movt x1, zt0[8]
+sme-lookup	E1134EC0	movt zt0[8], x1	movt zt0[8], x1
+sme-lookup	EF234CC0	movt x15, zt0[16]	movt x15, zt0[16]
+sme-lookup	EF234EC0	movt zt0[16], x15	movt zt0[16], x15
+sme-lookup	F0334CC0	movt x16, zt0[24]	movt x16, zt0[24]
+sme-lookup	F0334EC0	movt zt0[24], x16	movt zt0[24], x16
+sme-lookup	F3434CC0	movt x19, zt0[32]	movt x19, zt0[32]
+sme-lookup	F3434EC0	movt zt0[32], x19	movt zt0[32], x19
+sme-lookup	FB534CC0	movt x27, zt0[40]	movt x27, zt0[40]
+sme-lookup	FB534EC0	movt zt0[40], x27	movt zt0[40], x27
+sme-lookup	FE634CC0	movt x30, zt0[48]	movt x30, zt0[48]
+sme-lookup	FE634EC0	movt zt0[48], x30	movt zt0[48], x30
+sme-lookup	FF734CC0	movt xzr, zt0[56]	movt xzr, zt0[56]
+sme-lookup	FF734EC0	movt zt0[56], xzr	movt zt0[56], xzr
+sme-lookup	E0034FC0	movt zt0, z0	movt zt0, z0
+sme-lookup	EF034FC0	movt zt0, z15	movt zt0, z15
+sme-lookup	F0034FC0	movt zt0, z16	movt zt0, z16
+sme-lookup	FF034FC0	movt zt0, z31	movt zt0, z31
+sme-lookup	E0134FC0	movt zt0[1, mul vl], z0	movt zt0[1, mul vl], z0
+sme-lookup	EF134FC0	movt zt0[1, mul vl], z15	movt zt0[1, mul vl], z15
+sme-lookup	F0134FC0	movt zt0[1, mul vl], z16	movt zt0[1, mul vl], z16
+sme-lookup	FF134FC0	movt zt0[1, mul vl], z31	movt zt0[1, mul vl], z31
+sme-lookup	E0234FC0	movt zt0[2, mul vl], z0	movt zt0[2, mul vl], z0
+sme-lookup	EF234FC0	movt zt0[2, mul vl], z15	movt zt0[2, mul vl], z15
+sme-lookup	F0234FC0	movt zt0[2, mul vl], z16	movt zt0[2, mul vl], z16
+sme-lookup	FF234FC0	movt zt0[2, mul vl], z31	movt zt0[2, mul vl], z31
+sme-lookup	E0334FC0	movt zt0[3, mul vl], z0	movt zt0[3, mul vl], z0
+sme-lookup	EF334FC0	movt zt0[3, mul vl], z15	movt zt0[3, mul vl], z15
+sme-lookup	F0334FC0	movt zt0[3, mul vl], z16	movt zt0[3, mul vl], z16
+sme-lookup	FF334FC0	movt zt0[3, mul vl], z31	movt zt0[3, mul vl], z31
+sme-lookup	010048C0	zero {zt0}	zero {zt0}
+sme-lookup	0030CCC0	single destination size selector 3	-
+sme-lookup	0004CAC0	single destination fixed bit 10	-
+sme-lookup	01408CC0	consecutive odd pair destination	-
+sme-lookup	02808CC0	consecutive unaligned quad destination	-
+sme-lookup	08409CC0	strided pair begins outside the first half of a bank	-
+sme-lookup	14809CC0	strided quad begins outside the first quarter of the high bank	-
+sme-lookup	00609CC0	strided word pair	-
+sme-lookup	00A09AC0	strided word quad	-
+sme-lookup	00808AC0	LUTI4 byte quad needs the LUTv2 opcode and source pair	-
+sme-lookup	20008BC0	LUTv2 odd source pair	-
+sme-lookup	00108BC0	LUTv2 reserved size bit	-
+sme-lookup	04009BC0	LUTv2 strided destination outside the first quarter	-
+sme-lookup	01801FE1	load table register must be ZT0	-
+sme-lookup	01803FE1	store table register must be ZT0	-
+sme-lookup	C0034CC0	MOVT scalar fixed bit 5	-
+sme-lookup	E00B4EC0	MOVT table fixed bit 11	-
+sme-lookup	E00B4FC0	LUTv2 vector MOVT fixed bit 11	-
+sme-lookup	E0434FC0	LUTv2 vector MOVT fixed bit 14	-
+sme-lookup	020048C0	reserved table selector for zero	-

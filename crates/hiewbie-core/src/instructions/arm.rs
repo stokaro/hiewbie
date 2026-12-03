@@ -19,6 +19,7 @@ mod a64_ordered_memory;
 mod a64_pair;
 mod a64_scalar;
 mod a64_sme;
+mod a64_sme_lookup;
 mod a64_sve2_integer;
 mod a64_sve_compare;
 mod a64_sve_control;
@@ -751,7 +752,9 @@ fn decode_aarch64_inner(
         };
         return instruction(bytes, address, text, status, None);
     }
-    if let Some(text) = a64_mte::decode(word, render_text) {
+    if let Some(text) =
+        a64_mte::decode(word, render_text).or_else(|| a64_sme_lookup::decode(word, render_text))
+    {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     if let Some(text) = a64_system::decode(word, render_text)

@@ -787,7 +787,8 @@ try {
 
     const smeFixture = join(directory, "sme-matrix.bin");
     const smeBytes = Buffer.from(
-        "E3DF9E80F7DFFEA0FFE3C3C0EFFFDEE1EF6320E1AA0008C01F5CBF04",
+        "E3DF9E80F7DFFEA0FFE3C3C0EFFFDEE1EF6320E1AA0008C01F5CBF04"
+        + "E0831FE1F3839FC0D3039BC0FF334FC0010048C0",
         "hex",
     );
     await writeFile(smeFixture, smeBytes);
@@ -795,7 +796,7 @@ try {
     await poll("the SME fixture", async () => (await text("#filename")) === "sme-matrix.bin");
     await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
     await mode("Decode");
-    await poll("SME matrix instructions in WASM", async () => {
+    await poll("SME matrix and ZT0 instructions in WASM", async () => {
         const viewport = await text("#viewport");
         return [
             "fmopa za3.s, p7/m, p6/m, z31.s, z30.s",
@@ -805,10 +806,15 @@ try {
             "str za[w15, 15], [sp, #15, mul vl]",
             "zero {za1.h}",
             "rdsvl xzr, #-32",
+            "ldr zt0, [sp]",
+            "luti2 {z19.b, z23.b, z27.b, z31.b}, zt0, z31[3]",
+            "luti4 {z19.b, z23.b, z27.b, z31.b}, zt0, {z30, z31}",
+            "movt zt0[3, mul vl], z31",
+            "zero {zt0}",
         ].every((instruction) => viewport.includes(instruction));
     });
     assert.deepEqual(await readFile(smeFixture), smeBytes);
-    console.log("PASS: Chromium decoded AArch64 matrix and streaming-length instructions.");
+    console.log("PASS: Chromium decoded AArch64 matrix, streaming-length, and ZT0 lookup instructions.");
 
     const orderedFixture = join(directory, "aarch64-ordered-memory.bin");
     const orderedBytes = Buffer.from("FE33F319FE0B5FD9FE0B1FD9FFFBCF1DFF87414D5F102119", "hex");

@@ -93,7 +93,8 @@ and architecture-revision filtering remain separate work.
 | SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
 | SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms remain open |
 | SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
-| SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, lookup tables, quarter-tile products, and sparse forms remain open |
+| SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, quarter-tile products, and sparse forms remain open |
+| SME2, SME2.1, and SME_LUTv2 lookup tables | `LUTI2` and `LUTI4` using ZT0, including consecutive and strided destinations, plus `LDR`, `STR`, `MOVT`, and `ZERO` for ZT0 | `FEAT_LUT` forms using scalable Z registers as tables need separate qualification. Execution depends on streaming, ZA, and debug state |
 
 Unknown/reserved words preserve bytes and advance by four. When the backend
 reports an unimplemented encoding class, the status is `Unsupported`
@@ -876,6 +877,27 @@ decoded operands, and truncation at each short length. A sweep of 107,456
 words through the native CLI matched 21,938 in-scope instructions against
 LLVM objdump with the same flags. It covers all ZERO masks and varies
 tile numbers, reserved selectors, predicates, sizes, and register indices.
+
+### ZT0 lookup and transfers
+
+`LUTI2` and `LUTI4` retain the encoded segment index and one-, two-, or
+four-vector destination. The SME2.1 strided forms enumerate registers at
+intervals of eight for a pair or four for a quad and preserve the encoded
+bank. SME_LUTv2 adds four byte destinations with an aligned source pair and
+`MOVT` from a vector register with a vector-length-scaled segment. `LDR` and
+`STR` retain the X or SP base. The two debug-only scalar `MOVT` forms retain
+the byte offset and XZR.
+These instructions do not yield static memory or branch targets.
+[Arm SME instruction descriptions](https://documentation-service.arm.com/static/6526e1bd9e189a266cef8412#page=301) ·
+[Arm SME2.1 strided groups](https://learn.arm.com/learning-paths/mobile-graphics-and-gaming/luti/08_additional_luti_features/) ·
+[Arm FEAT_SME_LUTv2](https://documentation-service.arm.com/static/668bf39069e89f01e39c46dd#page=136).
+
+The [lookup fixture](../tests/fixtures/aarch64-sme-lookup.tsv) includes 213
+LLVM MC 23.1.6 encodings and 19 reserved words confirmed by LLVM objdump.
+It checks exact instruction text, preserved bytes, absence of false address
+metadata, and truncation at each short length in native and WASM replay.
+A 48,140-word sweep varied the operand and reserved fields and matched all
+18,112 in-scope LLVM lookup and transfer rows.
 
 ## Memory tagging
 

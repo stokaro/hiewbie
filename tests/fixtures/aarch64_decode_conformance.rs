@@ -46,6 +46,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
         .chain(include_str!("aarch64-sme.tsv").lines())
+        .chain(include_str!("aarch64-sme-lookup.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
         .chain(include_str!("aarch64-mte.tsv").lines())
         .chain(include_str!("aarch64-crypto.tsv").lines())
@@ -103,6 +104,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve2-bitwise"
                 | "sve2-widening"
                 | "sme-matrix"
+                | "sme-lookup"
                 | "pauth-boundaries"
                 | "a64-mte"
                 | "lse"
