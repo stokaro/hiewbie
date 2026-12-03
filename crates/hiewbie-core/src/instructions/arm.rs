@@ -766,6 +766,7 @@ fn decode_aarch64_inner(
         .or_else(|| a64_sve_compare::decode(word, render_text))
         .or_else(|| a64_sve_float::decode(word, render_text))
         .or_else(|| a64_vector_lookup::decode(word, render_text))
+        .or_else(|| a64_system::decode(word, render_text))
     {
         let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),
@@ -778,8 +779,7 @@ fn decode_aarch64_inner(
     {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
-    if let Some(text) = a64_system::decode(word, render_text)
-        .or_else(|| a64_scalar::decode(word, render_text))
+    if let Some(text) = a64_scalar::decode(word, render_text)
         .or_else(|| a64_pair::decode_unprivileged(word, render_text))
         .or_else(|| a64_advsimd::decode(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())

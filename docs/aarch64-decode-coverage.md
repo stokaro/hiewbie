@@ -58,7 +58,9 @@ and architecture-revision filtering remain separate work.
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
 | Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
-| System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, four DSB nXS domains, and selected PSTATE and flag controls | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
+| System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, and four DSB nXS domains | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
+| PSTATE immediate, FlagM, and streaming-mode controls | All 1,024 selectors in the pinned allocation, including ALLINT, PM, the flag operations, and six SME aliases | The PSTATE selector table follows Arm DDI0602 2025-03. Execution availability depends on processor features |
+| FEAT_SYSREG128 | MRRS and MSRR, even register pairs through `x30, xzr`, 10 named register IDs, and numeric operands | Numeric IDs preserve encoding fields. Register availability, access permissions, and the separate FEAT_SYSINSTR128 aliases remain outside this coverage |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
 | Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. The three-same, three-different, two-register miscellaneous, indexed-element, modified-immediate, and immediate-shift groups have arrangement and operand checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
 | FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT, vector BFCVTN and BFCVTN2, and scalar and vector FRINT32Z/X and FRINT64Z/X in S and D precision | The instruction text does not imply the execution feature is available |
@@ -327,12 +329,32 @@ targets, and the 128,000 register branch probes matched LLVM's classification
 and operand text after normalizing immediate radix.
 [Arm branch encoding index](https://support.arm.com/documentation/ddi0602/2023-12/Index-by-Encoding)
 
-System-register transfers preserve all five bits of the general-purpose register
-field in both directions. Register 31 renders as `xzr`. The decoder names
-selected common system registers and uses the architectural
+Single-register transfers preserve all five bits of the general-purpose
+register field in both directions. Register 31 renders as `xzr`. The decoder
+names selected common system registers and uses the architectural
 `s<op0>_<op1>_c<CRn>_c<CRm>_<op2>` form for unnamed encodings and raw writes
-to read-only named registers. It also names the baseline immediate PSTATE
-selectors `SPSel`, `DAIFSet`, and `DAIFClr`.
+to read-only named registers.
+
+The [PSTATE fixture](../tests/fixtures/aarch64-pstate.tsv) covers all 186
+allocated words. The shared regression also checks the other 838 selectors
+against the reserved classifications in Arm DDI0602. LLVM objdump 23.1.6
+confirms the allocated mnemonics and operands and uses generic `MSR S0` text
+for the reserved selectors. The fixture varies the ignored `CRm` bits on
+CFINV, XAFLAG, and AXFLAG, the immediate on eight PSTATE fields, and the
+selectors for ALLINT, PM, and the six SMSTART and SMSTOP aliases.
+[Arm MSR immediate](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=662) ·
+[Arm CFINV](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=151)
+
+The [paired-transfer fixture](../tests/fixtures/aarch64-sysreg128.tsv) covers
+88 complete MRRS and MSRR transfers and 32 odd-first-register controls in
+both directions. LLVM MC 23.1.6 assembled the valid words using
+`+v9.7a,+d128,+the`. The second register follows the first numerically,
+including `xzr` after `x30`. Unknown register names use the numeric operand
+form. Both the allocated PSTATE words and the paired-transfer fixture cover
+all one- to three-byte truncations and have no static reference operand.
+[Arm MRRS](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=657) ·
+[Arm MSRR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=665) ·
+[Arm numeric system register syntax](https://support.arm.com/documentation/101754/0624/armclang-Reference/armclang-inline-assembler/Access-CPU-specific-System-registers-using-instructions-that-support-the-numeric-syntax)
 
 Optional `RPRFM` occupies a neighboring scalar `PRFM` register encoding space.
 The decoder distinguishes the two and reconstructs the six-bit operation from

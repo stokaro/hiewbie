@@ -27,6 +27,8 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-lsui-pairs.tsv").lines())
         .chain(include_str!("aarch64-lsui-atomics.tsv").lines())
         .chain(include_str!("aarch64-system.tsv").lines())
+        .chain(include_str!("aarch64-pstate.tsv").lines())
+        .chain(include_str!("aarch64-sysreg128.tsv").lines())
         .chain(include_str!("aarch64-control-fields.tsv").lines())
         .chain(include_str!("aarch64-sve-control.tsv").lines())
         .chain(include_str!("aarch64-sve-count.tsv").lines())
@@ -89,6 +91,8 @@ pub fn check_versioned_corpus() -> usize {
         if matches!(
             family,
             "a64-system"
+                | "a64-pstate"
+                | "a64-sysreg128"
                 | "sve-predicated"
                 | "sve-control"
                 | "sve-count"
@@ -141,7 +145,45 @@ pub fn check_versioned_corpus() -> usize {
             }
         }
     }
-    cases
+    cases + check_reserved_pstate_selectors()
+}
+
+fn check_reserved_pstate_selectors() -> usize {
+    let mut allocated = [false; 1024];
+    for row in include_str!("aarch64-pstate.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let word = u32::from_le_bytes(word_bytes(row.split('\t').nth(1).unwrap()));
+        let selector = (((word >> 16) & 7) << 7) | ((word >> 5) & 127);
+        assert!(
+            !allocated[selector as usize],
+            "duplicate selector {word:08x}"
+        );
+        allocated[selector as usize] = true;
+    }
+    let mut reserved = 0;
+    for (selector, allocated) in (0u32..).zip(allocated) {
+        if allocated {
+            continue;
+        }
+        let word = 0xd500_401f | ((selector >> 7) << 16) | ((selector & 127) << 5);
+        let bytes = word.to_le_bytes();
+        let decoded = decode_one(
+            &bytes,
+            VirtualAddress::new(0x1000),
+            DecodeMode::Aarch64,
+            Endian::Little,
+        )
+        .unwrap();
+        assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{word:08x}");
+        assert_eq!(decoded.bytes(), bytes);
+        assert_eq!(decoded.direct_branch, None);
+        assert_eq!(decoded.address_operand, None);
+        reserved += 1;
+    }
+    assert_eq!(reserved, 838);
+    reserved
 }
 
 pub fn check_pc_relative_corpus() -> usize {
