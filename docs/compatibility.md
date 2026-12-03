@@ -243,6 +243,9 @@ table does not imply that a selected backend implements every extension.
   In mapped images, require each byte of a reference source to have a contiguous,
   unambiguous file-to-virtual mapping in both directions. Allow continuation across
   adjacent mappings that satisfy this condition within the scan's scope.
+  For A32, Thumb, and AArch64 direct branches, apply the same destination
+  span checks as branch navigation. Literal loads into PC and statically
+  addressed x86 near call/jump slots require the whole stored pointer.
   Keep instruction and relocation hits with distinct source offsets even when
   their byte ranges overlap.
 - **ISA-014**: Re-decode edited spans and invalidate dependent branch/reference information.

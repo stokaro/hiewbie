@@ -451,7 +451,11 @@ span and reads up to 14 additional bytes to complete a candidate. The lookahead
 may cross adjacent mappings when the file offsets and virtual addresses remain
 contiguous and unique. A virtual overlap, including a zero-fill alias, splits
 the scan even inside a single physical mapping. Lookahead stays within the
-query, NE segment, and ARM mapping-symbol boundaries. The continuation stores
+query, NE segment, and ARM mapping-symbol boundaries. A direct A32, Thumb,
+or AArch64 branch hit shares the follow command's destination validation.
+A scan caches that result by destination mode. Mapped x86 near-indirect
+slots and ARM/Thumb literal branch slots use the checked pointer extent at
+the query address. The continuation stores
 separate positions for the next instruction and data
 candidate, along with the document generation and reference context revision.
 Changing the interpretation invalidates active scans, results, and page

@@ -78,9 +78,9 @@ pub fn check() -> usize {
         bytes[FILE + 8..FILE + 10].copy_from_slice(&[0xeb, 0xfc]); // JMP back to FILE+6.
         let mut expected = Vec::new();
         if first {
-            expected.push((FILE, &[0xeb, 4][..]));
+            expected.push((FILE, &[0xeb, 4][..], ReferenceKind::Branch));
         }
-        expected.push((FILE + 8, &[0xeb, 0xfc][..]));
+        expected.push((FILE + 8, &[0xeb, 0xfc][..], ReferenceKind::Branch));
         cases += check_reference_list(&bytes, DecodeMode::X86_64, FILE + 6, &expected, name);
     }
 
@@ -92,11 +92,17 @@ pub fn check() -> usize {
         &a64,
         DecodeMode::Aarch64,
         FILE + 8,
-        &[(FILE, &[2, 0, 0, 0x14])],
+        &[(FILE, &[2, 0, 0, 0x14], ReferenceKind::Branch)],
         "split A64 branch",
     );
 
-    for (mask, expected) in [(0x08, &[(FILE + 2, &[1, 0xe0][..])][..]), (0x04, &[][..])] {
+    for (mask, expected) in [
+        (
+            0x08,
+            &[(FILE + 2, &[1, 0xe0][..], ReferenceKind::Branch)][..],
+        ),
+        (0x04, &[][..]),
+    ] {
         let mut thumb = image(62, &[(0x100, VA, 2, 2), (0x102, VA + 2, 14, 14)]);
         // IT EQ or ITT EQ, B to FILE+8, then three NOPs.
         thumb[FILE..FILE + 10].copy_from_slice(&[mask, 0xbf, 1, 0xe0, 0, 0xbf, 0, 0xbf, 0, 0xbf]);
@@ -109,6 +115,70 @@ pub fn check() -> usize {
             "split Thumb IT",
         );
     }
+    let a64_branch = 0x1400_0002_u32.to_le_bytes(); // b #8
+    let a64_address = 0x1000_0020_u32.to_le_bytes(); // adr x0, #4
+    for (name, backed, expected) in [("complete", 12, true), ("partly zero-filled", 9, false)] {
+        let mut bytes = image(183, &[(FILE as u64, VA, backed, 12)]);
+        bytes[FILE..FILE + 4].copy_from_slice(&a64_branch);
+        bytes[FILE + 4..FILE + 8].copy_from_slice(&a64_address);
+        bytes[FILE + 8..FILE + 12].copy_from_slice(&0xd65f_03c0_u32.to_le_bytes());
+        let mut hits = Vec::new();
+        if expected {
+            hits.push((FILE, a64_branch.as_slice(), ReferenceKind::Branch));
+        }
+        hits.push((FILE + 4, a64_address.as_slice(), ReferenceKind::PcRelative));
+        cases += check_reference_list(&bytes, DecodeMode::Aarch64, FILE + 8, &hits, name);
+    }
+    for (name, backed, expected) in [
+        ("wide Thumb target", 8, true),
+        ("half a Thumb target", 6, false),
+    ] {
+        let mut bytes = image(62, &[(FILE as u64, VA, backed, 8)]);
+        // B to a wide instruction at FILE+4.
+        bytes[FILE..FILE + 8].copy_from_slice(&[0, 0xe0, 0xc0, 0x46, 0, 0xf0, 0, 0xf8]);
+        let hits = [(FILE, &[0, 0xe0][..], ReferenceKind::Branch)];
+        cases += check_reference_list(
+            &bytes,
+            DecodeMode::Thumb,
+            FILE + 4,
+            if expected { &hits } else { &[] },
+            name,
+        );
+    }
+
+    let arm_literal = 0xe59f_f000_u32.to_le_bytes(); // ldr pc, [pc, #0]
+    for (name, backed, expected) in [
+        ("complete ARM pointer", 12, true),
+        ("partial ARM pointer", 9, false),
+    ] {
+        let mut bytes = image(62, &[(FILE as u64, VA, backed, 12)]);
+        bytes[FILE..FILE + 4].copy_from_slice(&arm_literal);
+        let hits = [(FILE, arm_literal.as_slice(), ReferenceKind::PcRelative)];
+        cases += check_reference_list(
+            &bytes,
+            DecodeMode::Arm,
+            FILE + 8,
+            if expected { &hits } else { &[] },
+            name,
+        );
+    }
+
+    let x86_jmp = [0xff, 0x25, 0x0a, 0, 0, 0]; // JMP [RIP + 10] to the slot at FILE+16.
+    let x86_mov = [0x8b, 0x05, 0x04, 0, 0, 0]; // MOV EAX, [RIP + 4] to the same address.
+    for (name, backed, expected) in [
+        ("complete x86 pointer", 24, true),
+        ("partial x86 pointer", 17, false),
+    ] {
+        let mut bytes = image(62, &[(FILE as u64, VA, backed, 24)]);
+        bytes[FILE..FILE + 6].copy_from_slice(&x86_jmp);
+        bytes[FILE + 6..FILE + 12].copy_from_slice(&x86_mov);
+        let mut hits = Vec::new();
+        if expected {
+            hits.push((FILE, x86_jmp.as_slice(), ReferenceKind::PcRelative));
+        }
+        hits.push((FILE + 6, x86_mov.as_slice(), ReferenceKind::PcRelative));
+        cases += check_reference_list(&bytes, DecodeMode::X86_64, FILE + 16, &hits, name);
+    }
     cases
 }
 
@@ -116,7 +186,7 @@ fn check_reference_list(
     bytes: &[u8],
     mode: DecodeMode,
     target: usize,
-    expected: &[(usize, &[u8])],
+    expected: &[(usize, &[u8], ReferenceKind)],
     name: &str,
 ) -> usize {
     let offset = |offset: usize| FileOffset::new(offset as u64);
@@ -149,9 +219,8 @@ fn check_reference_list(
             .hits()
             .iter()
             .map(|hit| {
-                assert_eq!(hit.kind, ReferenceKind::Branch, "{name}");
                 assert_eq!(hit.instruction_mode, Some(mode), "{name}");
-                (hit.source.offset.get() as usize, hit.bytes())
+                (hit.source.offset.get() as usize, hit.bytes(), hit.kind)
             })
             .collect();
         assert_eq!(

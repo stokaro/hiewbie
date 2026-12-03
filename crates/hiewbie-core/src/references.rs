@@ -5,9 +5,9 @@ use crate::formats::{
     VirtualAddress, u32_at, u64_at,
 };
 use crate::instructions::{
-    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
-    X86ReferenceOperands, decode_reference_candidate, scan_dos_references, scan_ne_references,
-    scan_references,
+    AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, InstructionProfile,
+    MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands, decode_reference_candidate,
+    scan_dos_references, scan_ne_references, scan_references,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::ArmMappingKind;
@@ -262,6 +262,8 @@ pub(crate) struct ReferenceScan {
     bytewise: bool,
     pub(crate) raw_pointers: bool,
     x86_operands: X86ReferenceOperands,
+    arm_slot_is_backed: bool,
+    arm_code_targets: [Option<bool>; 3],
     dos_segment: Option<u16>,
     thumb_context: Option<(ArmMappingWindow, VirtualAddress)>,
     thumb_it: Option<ThumbItState>,
@@ -371,10 +373,20 @@ impl ReferenceScan {
             ),
             (None, _) => (FileOffset::new(0), len),
         };
+        let pointer_span_is_backed = |width| {
+            analysis
+                .branch_pointer_span(target, width, mode, len)
+                .is_ok()
+        };
         let x86_operands = if analysis.interpretation.dos_com || dos_segment.is_some() || ne {
             X86ReferenceOperands::Branches
         } else if analysis.executable.is_some() {
-            X86ReferenceOperands::Mapped
+            X86ReferenceOperands::Mapped {
+                slot_bytes_available: [8, 4, 2]
+                    .into_iter()
+                    .find(|&width| pointer_span_is_backed(width))
+                    .unwrap_or(0),
+            }
         } else if analysis.interpretation.base.is_some()
             && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
         {
@@ -413,6 +425,9 @@ impl ReferenceScan {
             bytewise,
             raw_pointers: false,
             x86_operands,
+            arm_slot_is_backed: matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+                && pointer_span_is_backed(4),
+            arm_code_targets: [None; 3],
             dos_segment,
             thumb_context: None,
             thumb_it: None,
@@ -491,7 +506,7 @@ impl ReferenceScan {
                 X86ReferenceOperands::IndirectSlots { .. }
             ),
             thumb_state_relocations: self.thumb_state_relocations,
-            mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped),
+            mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped { .. }),
         }
     }
 
@@ -690,8 +705,14 @@ impl ReferenceScan {
                         mapping,
                     )?;
                 }
-                let (advanced, hit) =
-                    self.scan_arm(&bytes[code..], stop - code, address, profile, thumb);
+                let (advanced, hit) = self.scan_arm(
+                    &bytes[code..],
+                    stop - code,
+                    address,
+                    profile,
+                    thumb,
+                    (analysis, document),
+                )?;
                 self.thumb_context = if thumb {
                     address
                         .get()
@@ -820,12 +841,13 @@ impl ReferenceScan {
         address: VirtualAddress,
         profile: InstructionProfile,
         thumb: bool,
-    ) -> (usize, Option<InstructionReference>) {
+        (analysis, document): (&Analysis, &mut Document<impl ByteSource>),
+    ) -> Result<(usize, Option<InstructionReference>), Error> {
         let alignment = profile.mode.alignment() as u64;
         let mut at = 0;
         while at < limit {
             let Some(ip) = address.get().checked_add(at as u64) else {
-                return (limit, None);
+                return Ok((limit, None));
             };
             let misalignment = ip % alignment;
             if !self.bytewise && misalignment != 0 {
@@ -847,21 +869,28 @@ impl ReferenceScan {
                 at + decoded.length.max(1)
             };
             if decoded.status == DecodeStatus::Decoded {
-                let kind = if decoded
+                let branch_matches = if let Some(branch) = decoded
                     .direct_branch
-                    .is_some_and(|branch| branch.address == self.target)
+                    .filter(|branch| branch.address == self.target)
                 {
-                    Some(ReferenceKind::Branch)
-                } else if decoded
-                    .address_operand
-                    .is_some_and(|operand| operand.address() == self.target)
-                {
-                    Some(ReferenceKind::PcRelative)
+                    self.checked_arm_code_target(analysis, document, branch)?
                 } else {
-                    None
+                    false
+                };
+                let kind = if branch_matches {
+                    Some(ReferenceKind::Branch)
+                } else {
+                    decoded
+                        .address_operand
+                        .filter(|operand| operand.address() == self.target)
+                        .filter(|operand| {
+                            !matches!(operand, AddressOperand::Indirect { .. })
+                                || self.arm_slot_is_backed
+                        })
+                        .map(|_| ReferenceKind::PcRelative)
                 };
                 if let Some(kind) = kind {
-                    return (
+                    return Ok((
                         next,
                         Some(InstructionReference {
                             start: at,
@@ -869,14 +898,40 @@ impl ReferenceScan {
                             kind,
                             thumb_it: thumb_it.map(|state| (VirtualAddress::new(ip), state)),
                         }),
-                    );
+                    ));
                 }
             } else {
                 self.thumb_it = None;
             }
             at = next;
         }
-        (at.min(bytes.len()), None)
+        Ok((at.min(bytes.len()), None))
+    }
+
+    fn checked_arm_code_target(
+        &mut self,
+        analysis: &Analysis,
+        document: &mut Document<impl ByteSource>,
+        branch: BranchTarget,
+    ) -> Result<bool, Error> {
+        let index = match branch.mode {
+            DecodeMode::Arm => 0,
+            DecodeMode::Thumb => 1,
+            DecodeMode::Aarch64 => 2,
+            _ => return Ok(false),
+        };
+        if let Some(valid) = self.arm_code_targets[index] {
+            return Ok(valid);
+        }
+        // Every matching branch uses the same destination address. Cache the
+        // result per mode so a Thumb halfword is read at most once per scan.
+        let valid = match analysis.branch_offset(document, branch) {
+            Ok(_) => true,
+            Err(error @ Error::Io(_)) => return Err(error),
+            Err(_) => false,
+        };
+        self.arm_code_targets[index] = Some(valid);
+        Ok(valid)
     }
 }
 

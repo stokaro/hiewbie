@@ -1407,9 +1407,12 @@ try {
         await waitPosition("0000000000000000");
         await runNamed("navigate.goto", '{"offset":4}');
         await waitPosition("0000000000000004");
+        await key("F6");
+        await waitStatus("Target not found");
+        await waitPosition("0000000000000004");
         assert.deepEqual(await readFile(partialThumb), partialThumbBytes);
     }
-    console.log("PASS: Chromium rejected partial 32-bit Thumb branch targets in both byte orders.");
+    console.log("PASS: Chromium rejected partial 32-bit Thumb targets in branch follow and F6 in both byte orders.");
 
     const thumbPcFixture = join(directory, "thumb-pc-writes.bin");
     // ITT EQ with POP {pc} in its first slot, then IT EQ with a final TBB.

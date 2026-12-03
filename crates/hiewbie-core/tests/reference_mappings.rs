@@ -3,7 +3,7 @@ mod conformance;
 
 #[test]
 fn references_require_complete_unambiguous_mappings() {
-    assert_eq!(conformance::check(), 34);
+    assert_eq!(conformance::check(), 64);
 }
 
 #[test]

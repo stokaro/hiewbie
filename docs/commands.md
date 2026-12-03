@@ -1779,11 +1779,13 @@ operands in raw files. An explicit flat x86-32 or x86-64 raw base also enables
 references to complete, file-backed near indirect jump and call slots.
 Search from the slot address to find the instruction that reads it.
 In mapped images the scan also matches RIP/EIP-relative and fixed-address
-memory operands and full-width address-like immediates. For
-A32, Thumb, and AArch64, it matches direct branches and selected PC-relative
-operands. These include A32 and Thumb ADR and word LDR literals with register
-destinations including the slot of a literal load into PC, and AArch64 ADR,
-ADRP, LDR, LDRSW, and PRFM literals.
+memory operands and full-width address-like immediates. A near indirect x86
+call or jump must have a complete, unambiguously mapped slot to appear as a
+slot reference. For A32, Thumb, and AArch64, direct branch references require
+a complete backed destination instruction in the branch's destination mode.
+A32 and Thumb literal loads into PC require a complete backed word to appear
+as slot references. Other PC-relative data hits include A32 and Thumb ADR
+and LDR literals and AArch64 ADR, ADRP, LDR, LDRSW, and PRFM literals.
 ADRP matches the page address it encodes. The instruction-aligned Thumb scan
 carries known IT state between chunks and into Decode when opening a hit.
 Byte-by-byte scanning does not establish IT state. Automatic ARM ELF interpretation uses

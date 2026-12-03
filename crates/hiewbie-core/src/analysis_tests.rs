@@ -2766,37 +2766,44 @@ fn thumb_reference_navigation_uses_the_it_state_proven_during_the_scan() {
 
 #[test]
 fn elf_reference_scan_loads_arm_mapping_symbols_from_hex() {
-    let mut bytes = arm_elf_with_mapping_symbols(2);
-    // ADR r0 to 0x10024, a Thumb B to the same address, and a branch-shaped
-    // A32 word inside the data span. The last address is common to both ISAs.
-    bytes[0x100..0x104].copy_from_slice(&0xe28f_001cu32.to_le_bytes());
-    bytes[0x110..0x112].copy_from_slice(&0xe008u16.to_le_bytes());
-    bytes[0x120..0x124].copy_from_slice(&0xeaff_ffffu32.to_le_bytes());
-    let mut editor = editor(bytes);
-    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
-    editor
-        .dispatch(Command::Goto(FileOffset::new(0x124)))
-        .unwrap();
-    editor.dispatch(Command::FindReferences).unwrap();
-    assert_eq!(
-        complete_reference_search(&mut editor, 1),
-        SearchProgress::Found(FileOffset::new(0x100))
-    );
-    assert_eq!(editor.mode(), ViewMode::Code);
-    editor.dispatch(Command::NextReference).unwrap();
-    assert_eq!(
-        complete_reference_search(&mut editor, 1),
-        SearchProgress::Found(FileOffset::new(0x110))
-    );
-    assert_eq!(
-        editor.code_rows(1).unwrap()[0].mode,
-        Some(DecodeMode::Thumb)
-    );
-    editor.dispatch(Command::NextReference).unwrap();
-    assert_eq!(
-        complete_reference_search(&mut editor, 1),
-        SearchProgress::NotFound
-    );
+    for (target, adr, branch, inline_data, thumb_destination) in [
+        (0x118, 0xe28f_0010, 0xe002, 0xe24f_0010, true),
+        (0x124, 0xe28f_001c, 0xe008, 0xe24f_0004, false),
+    ] {
+        let mut bytes = arm_elf_with_mapping_symbols(2);
+        // An A32 ADR and a Thumb B encode the same address. Only the first
+        // target is Thumb code. A second apparent ADR lives in the data span.
+        put32(&mut bytes, 0x100, adr);
+        put16(&mut bytes, 0x110, branch);
+        put32(&mut bytes, 0x120, inline_data);
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(target)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::Found(FileOffset::new(0x100))
+        );
+        assert_eq!(editor.mode(), ViewMode::Code);
+        editor.dispatch(Command::NextReference).unwrap();
+        if thumb_destination {
+            assert_eq!(
+                complete_reference_search(&mut editor, 1),
+                SearchProgress::Found(FileOffset::new(0x110))
+            );
+            assert_eq!(
+                editor.code_rows(1).unwrap()[0].mode,
+                Some(DecodeMode::Thumb)
+            );
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::NotFound
+        );
+    }
 }
 
 #[test]

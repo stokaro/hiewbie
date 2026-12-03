@@ -404,7 +404,7 @@ fn data_reference(instruction: &Instruction, target: VirtualAddress) -> Option<R
 pub(crate) enum X86ReferenceOperands {
     Branches,
     IndirectSlots { bytes_available: u64 },
-    Mapped,
+    Mapped { slot_bytes_available: usize },
 }
 
 /// Scan instruction starts within `limit`, using any remaining bytes as lookahead.
@@ -430,7 +430,11 @@ pub(crate) fn scan_references(
             }
             match operands {
                 X86ReferenceOperands::Branches => None,
-                X86ReferenceOperands::Mapped => data_reference(inst, target),
+                X86ReferenceOperands::Mapped {
+                    slot_bytes_available,
+                } => data_reference(inst, target).filter(|_| {
+                    indirect_memory_width(inst).is_none_or(|width| width <= slot_bytes_available)
+                }),
                 X86ReferenceOperands::IndirectSlots { bytes_available } => {
                     indirect_memory_width(inst)
                         .filter(|&width| {
