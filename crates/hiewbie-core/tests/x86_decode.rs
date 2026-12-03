@@ -107,6 +107,11 @@ fn hiew_sha_rows_preserve_observed_boundaries_and_portable_shapes() {
 }
 
 #[test]
+fn hiew_scalar_shifts_preserve_selectors_and_aligned_references() {
+    assert_eq!(conformance::check_hiew_group_two_rows(), 522);
+}
+
+#[test]
 fn hiew_packed_shift_boundaries_are_preserved() {
     assert!(conformance::check_hiew_packed_shift_boundaries() > 0);
 }

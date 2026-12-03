@@ -6145,6 +6145,13 @@ fn decode_sha_rows_match_observed_instruction_cells() {
 }
 
 #[test]
+fn decode_group_two_rows_preserve_aliases_and_memory_operands() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-group-two-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
 fn decode_packed_shift_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-packed-shifts-hiew-8.63.tsv"

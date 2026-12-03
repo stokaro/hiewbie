@@ -438,7 +438,10 @@ fn instruction_spans(
     };
     let qualify_memory = x87_memory_size(name, &mut operands).unwrap_or_else(|| {
         long_mode
-            || name == "pop"
+            || matches!(
+                name,
+                "pop" | "rol" | "ror" | "rcl" | "rcr" | "shl" | "sal" | "shr" | "sar"
+            )
             || immediate.is_some()
             || !lock.is_empty()
             || (matches!(name, "jmp" | "call")

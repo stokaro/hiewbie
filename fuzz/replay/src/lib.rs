@@ -107,6 +107,7 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_legacy_simd_map()
             + x86_decode_conformance::check_hiew_extension_boundaries()
             + x86_decode_conformance::check_hiew_sha_boundaries()
+            + x86_decode_conformance::check_hiew_group_two_rows()
             + x86_decode_conformance::check_hiew_packed_shift_boundaries()
             + x86_decode_conformance::check_hiew_sse42_string_boundaries()
             + x86_decode_conformance::check_hiew_bit_manipulation_boundaries()

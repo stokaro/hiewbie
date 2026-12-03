@@ -1640,6 +1640,27 @@ try {
     assert.deepEqual(await readFile(packedShiftFixture), packedShiftBytes);
     console.log("PASS: Chromium decoded HIEW packed shift boundaries and followed aligned F6.");
 
+    const groupTwoFixture = join(directory, "x86-scalar-shifts.bin");
+    const groupTwoBytes = Buffer.alloc(0x16, 0x90);
+    Buffer.from("C173EB11D1E0D1F0EB0B", "hex").copy(groupTwoBytes);
+    groupTwoBytes[0x15] = 0xc3;
+    await writeFile(groupTwoFixture, groupTwoBytes);
+    await selectFile("#file", groupTwoFixture);
+    await poll("the x86 scalar shift fixture", async () =>
+        (await text("#filename")) === "x86-scalar-shifts.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Decode");
+    await poll("HIEW scalar shift names and byte spans", async () => {
+        const viewport = await text("#viewport");
+        return ["C173EB11", "sal dword ptr [ebx-0x15],0x11", "shl eax,0x1", "sal eax,0x1"]
+            .every((part) => viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":21}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000008");
+    assert.deepEqual(await readFile(groupTwoFixture), groupTwoBytes);
+    console.log("PASS: Chromium preserved scalar shift aliases and skipped their operands in aligned F6.");
+
     const avxControlFixture = join(directory, "x86-avx-control.bin");
     const avxControlBytes = Buffer.alloc(0x49, 0x90);
     Buffer.from("C5F8AEEB43909090EB3E", "hex").copy(avxControlBytes);

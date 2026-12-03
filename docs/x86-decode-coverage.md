@@ -35,6 +35,7 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | Family | Representative fixture | Adapter modes exercised | HIEW 8.63 observations |
 | --- | --- | --- | --- |
 | Integer and addressing | `mov`, segment overrides, scaled index, RIP/EIP-relative memory | 16/32/64 | Decoded in all three modes on the applicable samples. |
+| Scalar shifts and rotates | Group 2 register and memory forms with implicit one, CL, and immediate counts | 16/32/64 | `/4` shows `shl`, `/6` shows `sal`, and memory forms retain their encoded widths and segment prefixes. |
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
@@ -145,6 +146,27 @@ F6. Rejected rows do not emit branch or operand references. The regression
 XBEGIN. Paired Windows terminal captures matched all 117 sampled byte
 boundaries and all 106 rejection texts. The corpus stores sanitized row
 addresses, bytes, and observed text.
+
+### Scalar shift and rotate selectors
+
+The [Group 2 corpus](../tests/fixtures/x86-group-two-hiew-8.63.tsv) contains
+504 rows from licensed HIEW 8.63 in a 100×120 Windows Server Core console.
+It covers C0, C1, and D0–D3 with every selector, both register and memory
+operands, and representative operand-size, address-size, REX, LOCK, REP,
+and segment prefixes. `/4` renders `shl` and `/6` renders `sal`. Scalar
+memory operands display a `b,`, `w,`, `d,`, or `q,` size marker. All six
+explicit segment names remain visible, including the default `ss` or `ds`
+when explicitly encoded and the overrides ignored in long mode. The portable profile uses iced-x86's `shl` spelling for both selectors.
+[Intel shift instruction reference](https://cdrdv2-public.intel.com/874240/325462-090-sdm-vol-1-2abcd-3abcd-4.pdf#page=1888).
+
+The initial Windows comparison found 253 instruction-text differences and
+no differences in the consumed bytes. The updated build matched all 504
+rows in opcode span, instruction text, and nonblank instruction colors.
+Shared native and WASM replay check the opcode spans and profile-specific
+names. For an `EB` inside a shift's
+displacement, aligned F6 finds the later jump to the same target. Bytewise
+F6 can also start inside the displacement. Native terminal tests check the
+reference's operand text and opcode spans.
 
 ### Transactional instructions
 

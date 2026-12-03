@@ -644,6 +644,45 @@ pub fn check_hiew_sha_boundaries() -> usize {
     })
 }
 
+pub fn check_hiew_group_two_rows() -> usize {
+    let mut cases = check_hiew_boundaries(&[include_str!("x86-group-two-hiew-8.63.tsv")]);
+    let modes = [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64];
+    for (mode, register) in modes.into_iter().zip(["ax", "eax", "eax"]) {
+        // EB in the shift displacement and the JMP at offset 8 would
+        // both target 0x15 if treated as instruction starts.
+        let mut bytes = vec![0x90; 0x16];
+        bytes[..10].copy_from_slice(&[0xc1, 0x73, 0xeb, 0x11, 0xd1, 0xe0, 0xd1, 0xf0, 0xeb, 0x0b]);
+        bytes[0x15] = 0xc3;
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[0].instruction.bytes(), &[0xc1, 0x73, 0xeb, 0x11]);
+        assert!(rows[0].instruction.text.starts_with("sal "));
+        assert_eq!(rows[1].instruction.text, format!("shl {register},0x1"));
+        assert_eq!(rows[2].instruction.text, format!("sal {register},0x1"));
+        let portable = decode(&[0xd1, 0xf0], mode, 0);
+        assert_eq!(portable.text, format!("shl {register},0x1"));
+        assert_eq!(portable.bytes(), &[0xd1, 0xf0]);
+        cases += 4;
+
+        for offset in [8, 2] {
+            editor
+                .dispatch(Command::Goto(FileOffset::new(0x15)))
+                .unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(offset)))
+            );
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_hiew_packed_shift_boundaries() -> usize {
     check_hiew_and_portable(
         include_str!("x86-packed-shifts-hiew-8.63.tsv"),

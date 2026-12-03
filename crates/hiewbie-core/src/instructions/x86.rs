@@ -2,8 +2,8 @@ use std::convert::Infallible;
 
 use crate::references::{InstructionReference, ReferenceKind};
 use iced_x86::{
-    Decoder, DecoderError, DecoderOptions, Formatter, FormatterOutput, FormatterTextKind,
-    Instruction, IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
+    Decoder, DecoderError, DecoderOptions, FormatMnemonicOptions, Formatter, FormatterOutput,
+    FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
 };
 
 use super::{
@@ -94,16 +94,31 @@ pub(super) fn decode(
         formatter.options_mut().set_use_pseudo_ops(false);
     }
     let mut displayed = hiew::display_instruction(decoded, profile, bytes);
-    if profile.hiew_x86
-        && mode == DecodeMode::X86_64
-        && displayed.segment_prefix() == Register::CS
-        && hiew::shows_legacy_simd_cs(bytes, mode)
-    {
-        // This reference display preserves CS even when long-mode hardware
-        // ignores it for these memory operands.
-        formatter
-            .options_mut()
-            .set_always_show_segment_register(true);
+    if profile.hiew_x86 {
+        let prefix = displayed.segment_prefix();
+        let legacy_simd_cs = mode == DecodeMode::X86_64
+            && prefix == Register::CS
+            && hiew::shows_legacy_simd_cs(bytes, mode);
+        let scalar_shift_segment = prefix != Register::None
+            && displayed.op0_kind() == OpKind::Memory
+            && matches!(
+                displayed.mnemonic(),
+                Mnemonic::Rol
+                    | Mnemonic::Ror
+                    | Mnemonic::Rcl
+                    | Mnemonic::Rcr
+                    | Mnemonic::Shl
+                    | Mnemonic::Shr
+                    | Mnemonic::Sal
+                    | Mnemonic::Sar
+            );
+        if legacy_simd_cs || scalar_shift_segment {
+            // Preserve explicit segment names on the observed memory rows,
+            // including explicit defaults and overrides ignored in long mode.
+            formatter
+                .options_mut()
+                .set_always_show_segment_register(true);
+        }
     }
     if let Some(waiting_code) = prefix.waiting_code {
         displayed.set_code(waiting_code);
@@ -141,6 +156,19 @@ pub(super) fn decode(
         text.append(formatter.format_register(destination));
         text.append(",");
         let _ = formatter.format_operand(&displayed, &mut text, 1);
+    } else if profile.hiew_x86 && displayed.mnemonic() == Mnemonic::Sal {
+        // The decoder distinguishes Group 2 /6 from /4. Its Intel formatter
+        // uses SHL for both, while the HIEW profile preserves the selector name.
+        formatter.format_mnemonic_options(
+            &displayed,
+            &mut text,
+            FormatMnemonicOptions::NO_MNEMONIC,
+        );
+        if !text.text.is_empty() {
+            text.append(" ");
+        }
+        text.append("sal ");
+        formatter.format_all_operands(&displayed, &mut text);
     } else {
         formatter.format(&displayed, &mut text);
     }
