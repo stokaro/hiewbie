@@ -4,6 +4,7 @@ use hiewbie_core::strings::{
 };
 use hiewbie_core::{ByteSource, Command, Effect, FileOffset, ViewMode};
 use ratatui::Frame;
+use ratatui::crossterm::event::MouseEvent;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Color;
 use ratatui::text::Line;
@@ -11,9 +12,11 @@ use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{FOCUSED_ROW, HEADER, PANEL, dialog_surface, row};
+use super::mouse::{ListGesture, ListPointer};
+use super::render::{FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout, row};
 use super::{
-    Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, escaped_text, is_control_char,
+    Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, escaped_text,
+    is_control_char,
 };
 
 pub(super) const STEP_BYTES: usize = 32 * 1024;
@@ -62,6 +65,8 @@ pub(super) struct StringBrowser {
     offsets: bool,
     error: Option<String>,
     pub(super) help: Option<Help>,
+    pointer: ListPointer,
+    pointer_page: Option<u64>,
 }
 
 pub(super) struct StringReturn {
@@ -110,6 +115,8 @@ impl<S: ByteSource> Ui<S> {
                     offsets: true,
                     error: None,
                     help: None,
+                    pointer: ListPointer::default(),
+                    pointer_page: None,
                 })));
             }
             Err(error) => self.notice(error.to_string()),
@@ -140,6 +147,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn report_strings_error(&mut self, error: impl std::fmt::Display) {
         self.editor.cancel_strings();
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+            browser.clear_pointer();
             browser.error = Some(escaped_text(&error.to_string()));
         }
     }
@@ -170,6 +178,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn strings_key(&mut self, mut browser: Box<StringBrowser>, key: KeyEvent) {
+        browser.clear_pointer();
         let Some(key) = Help::route_key(&mut browser.help, key) else {
             self.dialog = Some(Dialog::Strings(browser));
             return;
@@ -296,6 +305,59 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::Strings(browser));
     }
 
+    pub(super) fn strings_mouse(
+        &mut self,
+        event: MouseEvent,
+        now: std::time::Instant,
+    ) -> Option<UiAction> {
+        let Some(Dialog::Strings(browser)) = &mut self.dialog else {
+            return None;
+        };
+        if matches!(&browser.pane, Pane::Filter(input) if input.browsing_history()) {
+            browser.clear_pointer();
+            return None;
+        }
+        let gesture = browser.pointer.gesture(event, now)?;
+        if matches!(browser.pane, Pane::List)
+            && !matches!(gesture, ListGesture::Close)
+            && self
+                .editor
+                .strings()
+                .is_none_or(|scan| Some(scan.page()) != browser.pointer_page)
+        {
+            browser.clear_pointer();
+            return None;
+        }
+        let code = match gesture {
+            ListGesture::Select(row) | ListGesture::Activate(row) => {
+                match &mut browser.pane {
+                    Pane::List => {
+                        self.editor.strings()?.hits().get(row)?;
+                        browser.selected = row;
+                    }
+                    Pane::Type(draft) => {
+                        let encodings = StringEncoding::ALL;
+                        draft.encoding = encodings
+                            .iter()
+                            .chain(browser.text_encoding.iter())
+                            .nth(row)?
+                            .clone();
+                        browser.error = None;
+                    }
+                    Pane::Filter(_) => return None,
+                }
+                if matches!(gesture, ListGesture::Select(_)) {
+                    return Some(UiAction::Continue);
+                }
+                KeyCode::Enter
+            }
+            ListGesture::Scroll(true) => KeyCode::Down,
+            ListGesture::Scroll(false) => KeyCode::Up,
+            ListGesture::Close => KeyCode::Esc,
+        };
+        Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
+    }
+
     fn refresh_strings(&mut self, browser: &mut StringBrowser, request: StringRequest) {
         match self.editor.start_strings(&request) {
             Ok(()) => {
@@ -314,6 +376,11 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl StringBrowser {
+    pub(super) fn clear_pointer(&mut self) {
+        self.pointer = ListPointer::default();
+        self.pointer_page = None;
+    }
+
     pub(super) fn has_caret(&self) -> bool {
         matches!(&self.pane, Pane::Filter(input) if !input.browsing_history())
             && self.help.is_none()
@@ -327,6 +394,7 @@ impl StringBrowser {
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        self.clear_pointer();
         if self.has_caret()
             && let Pane::Filter(input) = &mut self.pane
         {
@@ -405,7 +473,14 @@ impl StringBrowser {
     ) {
         match &self.pane {
             Pane::Filter(input) => {
-                let content = dialog_surface(frame, area, 72, 6, " Filter ", PANEL);
+                let surface = dialog_surface_layout(frame, area, 72, 6, " Filter ", PANEL);
+                let content = surface.content;
+                let close = if input.browsing_history() {
+                    Rect::default()
+                } else {
+                    surface.close
+                };
+                self.pointer.frame(Rect::default(), 0, 0, close);
                 if content.height != 0 {
                     input.render(frame, row(content, 0), self.help.is_none(), true);
                 }
@@ -414,13 +489,18 @@ impl StringBrowser {
                 }
                 input.render_history(frame, area, history);
             }
-            Pane::Type(draft) => self.render_type(frame, area, draft),
+            Pane::Type(_) => self.render_type(frame, area),
             Pane::List => self.render_list(frame, area, scan),
         }
     }
 
-    fn render_type(&self, frame: &mut Frame<'_>, area: Rect, draft: &StringRequest) {
-        let content = dialog_surface(frame, area, 55, 13, Line::from(" Type ").centered(), HEADER);
+    fn render_type(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let Pane::Type(draft) = &self.pane else {
+            return;
+        };
+        let surface =
+            dialog_surface_layout(frame, area, 55, 13, Line::from(" Type ").centered(), HEADER);
+        let content = surface.content;
         let scope_line = format!(
             "S scope  {}     P policy  {}",
             scope_name(draft.scope),
@@ -435,6 +515,8 @@ impl StringBrowser {
             .position(|encoding| *encoding == draft.encoding)
             .unwrap_or_default();
         let first = (highlighted + 1).saturating_sub(count);
+        self.pointer
+            .frame(content, first, choice_count, surface.close);
         for (i, mode) in choices.skip(first).take(count).enumerate() {
             let style = if *mode == draft.encoding {
                 FOCUSED_ROW
@@ -463,20 +545,24 @@ impl StringBrowser {
     }
 
     fn render_list(&mut self, frame: &mut Frame<'_>, area: Rect, scan: Option<&StringScan>) {
-        let content = dialog_surface(
+        let surface = dialog_surface_layout(
             frame,
             area,
             area.width.saturating_sub(2),
             area.height.saturating_sub(4),
             Line::from(" Strings ").centered(),
             HEADER,
-        )
-        .inner(Margin::new(1, 0));
+        );
+        let content = surface.content.inner(Margin::new(1, 0));
         if content.height == 0 {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            self.pointer_page = None;
             return;
         }
         self.rows = usize::from(content.height.saturating_sub(1)).max(1);
         let Some(scan) = scan else {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            self.pointer_page = None;
             frame.render_widget(
                 Paragraph::new(self.error.as_deref().unwrap_or("Reread strings")).style(HEADER),
                 row(content, 0),
@@ -511,6 +597,13 @@ impl StringBrowser {
         self.first = self
             .first
             .clamp(self.selected.saturating_sub(self.rows - 1), self.selected);
+        self.pointer.frame(
+            Rect::new(content.x, content.y + 1, content.width, content.height - 1),
+            self.first,
+            count,
+            surface.close,
+        );
+        self.pointer_page = Some(scan.page());
         for (index, hit) in scan
             .hits()
             .iter()

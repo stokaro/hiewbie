@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "strings_mouse_tests.rs"]
+mod mouse;
+
 fn open(ui: &mut Ui<MemorySource>) {
     control(ui, KeyCode::Char('w'));
     assert!(matches!(ui.dialog, Some(Dialog::Strings(_))));

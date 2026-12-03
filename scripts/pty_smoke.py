@@ -4040,6 +4040,65 @@ def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def strings_mouse(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
+    directory.mkdir()
+    path = directory / "strings-mouse.bin"
+    original = b"\x00alpha-entry\x00bravo-name\x00needle-target\x00tail-end\x00"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Strings mouse selection, modal isolation, and exact navigation",
+                    record=record) as session:
+        session.send(b"\x17", "Collect strings", expect_output=b"needle-target")
+        session.send(mouse_click(35, 6) * 2, "Double-click the second string to follow its bytes",
+                     expect_output=b"PutBlk")
+        session.send(BACKSPACE, "Return to the same Strings selection", expect_output=b" Strings ")
+        session.send(b"\x1b[<65;36;7M", "Move to the next string with the wheel")
+        session.send(b"\r", "Follow the wheel-selected string", expect_output=b"PutBlk")
+        session.send(BACKSPACE, "Restore the list after wheel navigation", expect_output=b" Strings ")
+
+        session.send(F6, "Open the Strings Type chooser", expect_output=b" Type ")
+        session.send(mouse_click(30, 10), "Stage CP866 with a single click")
+        session.send(mouse_click(65, 6), "Cancel the staged type using its close control",
+                     expect_output=b"ASCII  File")
+        session.send(F6, "Reopen Type", expect_output=b" Type ")
+        session.send(mouse_click(30, 9) * 2, "Apply CP437 with two complete clicks",
+                     expect_output=b"CP437  File")
+
+        session.send(F9 + b"needle-*\r", "Apply a filter before testing nested modal input",
+                     expect_output=b"needle-target")
+        session.send(F9, "Open a new filter draft", expect_output=b" Filter ")
+        session.send(F1, "Open Help above the filter", expect_output=b"[StringEdit]")
+        session.send(mouse_click(74, 6), "Close only the topmost Help", expect_output=b" Filter ")
+        session.send(PAGE_DOWN, "Open accepted filter history", expect_output=b"History")
+        session.send(mouse_click(74, 9), "Ignore the covered filter close control",
+                     require_output=False)
+        session.send(ESC, "Dismiss history while keeping the filter draft")
+        session.send(mouse_click(74, 9), "Cancel the draft using its close control",
+                     expect_output=b"needle-target")
+
+        session.send(b"\x1b[<0;78;3M", "Press the list close control before resizing",
+                     require_output=False)
+        session.resize(40, 10)
+        session.send(b"\x1b[<0;78;3m", "Ignore the release at stale pre-resize coordinates",
+                     require_output=False)
+        session.resize(WIDTH, HEIGHT)
+        session.send(mouse_click(77, 2), "Close Strings using the resized frame",
+                     expect_output=b"PutBlk")
+        session.expect_file(original, mtime_ns=mtime_ns)
+
+        session.send(b"\x17", "Collect the unfiltered strings again", expect_output=b"needle-target")
+        session.send(mouse_click(35, 6), "Select bravo-name with one click")
+        session.send(b"\x1b[<65;36;7M", "Wheel to needle-target")
+        session.send(b"\r", "Follow the selected source span", expect_output=b"PutBlk")
+        session.save_hex_patch(b"A5", "Save a marker at the mouse-selected string", path)
+        expected = bytearray(original)
+        expected[original.index(b"needle-target")] = 0xA5
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit and restore terminal modes", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def read_only(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "read-only refusal", read_only=True) as session:
@@ -5000,6 +5059,7 @@ def main() -> int:
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
     parser.add_argument("--record-display-base", type=Path, help="record Base and displayed Goto")
     parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
+    parser.add_argument("--record-strings-mouse", type=Path, help="record Strings mouse navigation and modal cancellation")
     options = parser.parse_args()
     if os.name != "posix":
         parser.error("Unix PTYs are required; Windows ConPTY needs a separate harness")
@@ -5125,6 +5185,8 @@ def main() -> int:
             print("PASS: Ctrl+F5 Base, anchored reset, displayed Goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
+            strings_mouse_events = strings_mouse(binary, root / "strings-mouse", record=options.record_strings_mouse is not None)
+            print("PASS: Strings mouse selection, Type, nested Help/history, resize, and exact byte navigation")
             encoded_text_strings(binary, root / "encoded-strings")
             print("PASS: Strings inherits Text encoding and absolute alignment with exact source navigation")
             encoded_block_export(binary, root / "encoded-block-export")
@@ -5435,6 +5497,14 @@ def main() -> int:
                 filename="strings.bin",
             )
             print(f"Strings recording: {options.record_strings}")
+        if options.record_strings_mouse is not None:
+            write_recording(
+                options.record_strings_mouse,
+                strings_mouse_events,
+                title="hiewbie Strings mouse: selection, type, nested dialogs, resize, and exact save",
+                filename="strings-mouse.bin",
+            )
+            print(f"Strings mouse recording: {options.record_strings_mouse}")
         print("PASS: exact termios and alternate-screen/paste/cursor restoration in all sessions")
         return 0
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
