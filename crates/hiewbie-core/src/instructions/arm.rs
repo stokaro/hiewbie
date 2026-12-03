@@ -682,7 +682,9 @@ fn decode_aarch64_inner(
         Err(_) => return fallback(bytes, address, mode, DecodeStatus::Unknown),
     };
 
+    // The backend checks only some of the fixed bits in UDF's upper halfword.
     if decoded.opcode == a64::Opcode::Invalid
+        || (decoded.opcode == a64::Opcode::UDF && word >> 16 != 0)
         || !a64_crypto::valid_advsimd_encoding(word, decoded.opcode)
     {
         return fallback(bytes, address, mode, DecodeStatus::Unknown);

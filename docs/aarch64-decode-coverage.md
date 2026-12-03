@@ -3,7 +3,10 @@
 AArch64 is a first-class hiewbie extension. The same portable core serves Code
 view and `--disassemble` independently of the host CPU. The primary decoder is
 yaxpeax-arm 0.5.0, with in-tree decoding for the explicitly listed supplemental
-forms. See [#73](https://github.com/stokaro/hiewbie/issues/73).
+forms. Arm's A64 guide describes the architecture's instruction and operand
+conventions. The sections below link the encoding references for each subset.
+[Arm A64 Instruction Set Architecture Guide, revision 1.4](https://support.arm.com/documentation/102374/0104?lang=en) ·
+[Coverage issue #73](https://github.com/stokaro/hiewbie/issues/73).
 
 ## Instruction and data byte order
 
@@ -270,7 +273,7 @@ that LLVM displayed despite their fixed `Rt2` field. The sweep also kept
 ## System registers and scalar range prefetch
 
 The [system-control fixture](../tests/fixtures/aarch64-control-fields.tsv)
-checks 210 complete encodings and every one- to three-byte truncation.
+checks 242 complete encodings and every one- to three-byte truncation.
 LLVM MC and objdump 23.1.6 used `+v9.7a,+pauth-lr,+gcs,+spe,+trbe,+ssbs,+mte`.
 HINT uses the entire seven-bit selector. For example, `HINT #0x40` keeps
 its immediate instead of being mistaken for `NOP`, which uses selector zero.
@@ -281,6 +284,16 @@ classified as an indirect return.
 [Arm HINT](https://support.arm.com/documentation/111108/2026-09/Base-Instructions/HINT--Hint-instruction-?lang=en) ·
 [Arm DSB](https://support.arm.com/documentation/ddi0602/2022-06/Base-Instructions/DSB--Data-Synchronization-Barrier-) ·
 [Arm debug state](https://support.arm.com/documentation/102196/0100/Debug-state)
+
+The exception-generation controls cover `SVC`, `HVC`, `SMC`, `BRK`,
+`HLT` and `DCPS1`–`DCPS3`. A 256-word comparison against LLVM MC 23.1.6
+varied their operation and low five bits, with matching allocation and
+mnemonics for the Armv8-A baseline. `UDF` preserves its unsigned immediate.
+Its upper halfword must be zero. The 21 tested neighbors with nonzero fixed
+bits retain the four raw bytes and an unknown status. None of these
+instructions produces a static branch or data target.
+[Arm A64 UDF](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1059) ·
+[Arm exception generation](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Armv8-A%20Instruction%20Set%20Architecture.pdf?revision=818c7869-3849-4e5d-bde2-710e69defb57#page=36).
 
 The [PC-relative fixture](../tests/fixtures/aarch64-pc-relative.tsv) includes
 32 additional branch cases for BC.cond, BL, CBZ/CBNZ, and TBZ/TBNZ. It exercises

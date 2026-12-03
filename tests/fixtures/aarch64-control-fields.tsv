@@ -211,3 +211,36 @@ a64-control-system	5F4003D5	msr dit, #0	msr dit, #0
 a64-control-system	5F4103D5	msr dit, #1	msr dit, #1
 a64-control-system	9F4003D5	msr tco, #0	msr tco, #0
 a64-control-system	9F4103D5	msr tco, #1	msr tco, #1
+# Arm exception instructions and UDF fixed-bit neighbors checked with LLVM MC 23.1.6.
+a64-control-exception	00000000	udf #0x0	udf #0x0
+a64-control-exception	34120000	udf #0x1234	udf #0x1234
+a64-control-exception	FFFF0000	udf #0xffff	udf #0xffff
+a64-control-exception	00000001	nonzero UDF fixed bits	-
+a64-control-exception	34120001	nonzero UDF fixed bits	-
+a64-control-exception	FFFF0001	nonzero UDF fixed bits	-
+a64-control-exception	00000020	nonzero UDF fixed bits	-
+a64-control-exception	34120020	nonzero UDF fixed bits	-
+a64-control-exception	FFFF0020	nonzero UDF fixed bits	-
+a64-control-exception	00000021	nonzero UDF fixed bits	-
+a64-control-exception	34120021	nonzero UDF fixed bits	-
+a64-control-exception	FFFF0021	nonzero UDF fixed bits	-
+a64-control-exception	00000040	nonzero UDF fixed bits	-
+a64-control-exception	34120040	nonzero UDF fixed bits	-
+a64-control-exception	FFFF0040	nonzero UDF fixed bits	-
+a64-control-exception	00000041	nonzero UDF fixed bits	-
+a64-control-exception	34120041	nonzero UDF fixed bits	-
+a64-control-exception	FFFF0041	nonzero UDF fixed bits	-
+a64-control-exception	00000060	nonzero UDF fixed bits	-
+a64-control-exception	34120060	nonzero UDF fixed bits	-
+a64-control-exception	FFFF0060	nonzero UDF fixed bits	-
+a64-control-exception	00000061	nonzero UDF fixed bits	-
+a64-control-exception	34120061	nonzero UDF fixed bits	-
+a64-control-exception	FFFF0061	nonzero UDF fixed bits	-
+a64-control-exception	814602D4	svc #0x1234	svc #0x1234
+a64-control-exception	824602D4	hvc #0x1234	hvc #0x1234
+a64-control-exception	834602D4	smc #0x1234	smc #0x1234
+a64-control-exception	804622D4	brk #0x1234	brk #0x1234
+a64-control-exception	804642D4	hlt #0x1234	hlt #0x1234
+a64-control-exception	8146A2D4	dcps1 #0x1234	dcps1 #0x1234
+a64-control-exception	8246A2D4	dcps2 #0x1234	dcps2 #0x1234
+a64-control-exception	8346A2D4	dcps3 #0x1234	dcps3 #0x1234
