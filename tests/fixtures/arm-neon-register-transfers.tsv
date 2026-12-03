@@ -1,0 +1,1234 @@
+# LLVM MC 23.1.6, armv8.6a-none-eabi, +neon,+fullfp16.
+# A32 LE bytes, T32 LE bytes, shared text or invalid. Arm operand constraints supplement LLVM.
+10da40ec	40ec10da	vmov s0, s1, sp, r0
+18da40ec	40ec18da	vmov s16, s17, sp, r0
+33da40ec	40ec33da	vmov s7, s8, sp, r0
+3fda40ec	40ec3fda	invalid
+10db40ec	40ec10db	vmov d0, sp, r0
+17db40ec	40ec17db	vmov d7, sp, r0
+30db40ec	40ec30db	vmov d16, sp, r0
+3fdb40ec	40ec3fdb	vmov d31, sp, r0
+103a43ec	43ec103a	vmov s0, s1, r3, r3
+183a43ec	43ec183a	vmov s16, s17, r3, r3
+333a43ec	43ec333a	vmov s7, s8, r3, r3
+3f3a43ec	43ec3f3a	invalid
+103b43ec	43ec103b	vmov d0, r3, r3
+173b43ec	43ec173b	vmov d7, r3, r3
+303b43ec	43ec303b	vmov d16, r3, r3
+3f3b43ec	43ec3f3b	vmov d31, r3, r3
+10fa45ec	45ec10fa	invalid
+18fa45ec	45ec18fa	invalid
+33fa45ec	45ec33fa	invalid
+3ffa45ec	45ec3ffa	invalid
+10fb45ec	45ec10fb	invalid
+17fb45ec	45ec17fb	invalid
+30fb45ec	45ec30fb	invalid
+3ffb45ec	45ec3ffb	invalid
+10ca4dec	4dec10ca	vmov s0, s1, r12, sp
+18ca4dec	4dec18ca	vmov s16, s17, r12, sp
+33ca4dec	4dec33ca	vmov s7, s8, r12, sp
+3fca4dec	4dec3fca	invalid
+10cb4dec	4dec10cb	vmov d0, r12, sp
+17cb4dec	4dec17cb	vmov d7, r12, sp
+30cb4dec	4dec30cb	vmov d16, r12, sp
+3fcb4dec	4dec3fcb	vmov d31, r12, sp
+100a4eec	4eec100a	vmov s0, s1, r0, lr
+180a4eec	4eec180a	vmov s16, s17, r0, lr
+330a4eec	4eec330a	vmov s7, s8, r0, lr
+3f0a4eec	4eec3f0a	invalid
+100b4eec	4eec100b	vmov d0, r0, lr
+170b4eec	4eec170b	vmov d7, r0, lr
+300b4eec	4eec300b	vmov d16, r0, lr
+3f0b4eec	4eec3f0b	vmov d31, r0, lr
+105a4fec	4fec105a	invalid
+185a4fec	4fec185a	invalid
+335a4fec	4fec335a	invalid
+3f5a4fec	4fec3f5a	invalid
+105b4fec	4fec105b	invalid
+175b4fec	4fec175b	invalid
+305b4fec	4fec305b	invalid
+3f5b4fec	4fec3f5b	invalid
+10da50ec	50ec10da	vmov sp, r0, s0, s1
+18da50ec	50ec18da	vmov sp, r0, s16, s17
+33da50ec	50ec33da	vmov sp, r0, s7, s8
+3fda50ec	50ec3fda	invalid
+10db50ec	50ec10db	vmov sp, r0, d0
+17db50ec	50ec17db	vmov sp, r0, d7
+30db50ec	50ec30db	vmov sp, r0, d16
+3fdb50ec	50ec3fdb	vmov sp, r0, d31
+103a53ec	53ec103a	invalid
+183a53ec	53ec183a	invalid
+333a53ec	53ec333a	invalid
+3f3a53ec	53ec3f3a	invalid
+103b53ec	53ec103b	invalid
+173b53ec	53ec173b	invalid
+303b53ec	53ec303b	invalid
+3f3b53ec	53ec3f3b	invalid
+10fa55ec	55ec10fa	invalid
+18fa55ec	55ec18fa	invalid
+33fa55ec	55ec33fa	invalid
+3ffa55ec	55ec3ffa	invalid
+10fb55ec	55ec10fb	invalid
+17fb55ec	55ec17fb	invalid
+30fb55ec	55ec30fb	invalid
+3ffb55ec	55ec3ffb	invalid
+10ca5dec	5dec10ca	vmov r12, sp, s0, s1
+18ca5dec	5dec18ca	vmov r12, sp, s16, s17
+33ca5dec	5dec33ca	vmov r12, sp, s7, s8
+3fca5dec	5dec3fca	invalid
+10cb5dec	5dec10cb	vmov r12, sp, d0
+17cb5dec	5dec17cb	vmov r12, sp, d7
+30cb5dec	5dec30cb	vmov r12, sp, d16
+3fcb5dec	5dec3fcb	vmov r12, sp, d31
+100a5eec	5eec100a	vmov r0, lr, s0, s1
+180a5eec	5eec180a	vmov r0, lr, s16, s17
+330a5eec	5eec330a	vmov r0, lr, s7, s8
+3f0a5eec	5eec3f0a	invalid
+100b5eec	5eec100b	vmov r0, lr, d0
+170b5eec	5eec170b	vmov r0, lr, d7
+300b5eec	5eec300b	vmov r0, lr, d16
+3f0b5eec	5eec3f0b	vmov r0, lr, d31
+105a5fec	5fec105a	invalid
+185a5fec	5fec185a	invalid
+335a5fec	5fec335a	invalid
+3f5a5fec	5fec3f5a	invalid
+105b5fec	5fec105b	invalid
+175b5fec	5fec175b	invalid
+305b5fec	5fec305b	invalid
+3f5b5fec	5fec3f5b	invalid
+100900ee	00ee1009	vmov.f16 s0, r0
+100a00ee	00ee100a	vmov s0, r0
+100b00ee	00ee100b	vmov.32 d0[0], r0
+300b00ee	00ee300b	vmov.16 d0[0], r0
+500b00ee	00ee500b	invalid
+700b00ee	00ee700b	vmov.16 d0[1], r0
+900b00ee	00ee900b	vmov.32 d16[0], r0
+b00b00ee	00eeb00b	vmov.16 d16[0], r0
+d00b00ee	00eed00b	invalid
+f00b00ee	00eef00b	vmov.16 d16[1], r0
+10d900ee	00ee10d9	vmov.f16 s0, sp
+10da00ee	00ee10da	vmov s0, sp
+10db00ee	00ee10db	vmov.32 d0[0], sp
+30db00ee	00ee30db	vmov.16 d0[0], sp
+50db00ee	00ee50db	invalid
+70db00ee	00ee70db	vmov.16 d0[1], sp
+90db00ee	00ee90db	vmov.32 d16[0], sp
+b0db00ee	00eeb0db	vmov.16 d16[0], sp
+d0db00ee	00eed0db	invalid
+f0db00ee	00eef0db	vmov.16 d16[1], sp
+10e900ee	00ee10e9	vmov.f16 s0, lr
+10ea00ee	00ee10ea	vmov s0, lr
+10eb00ee	00ee10eb	vmov.32 d0[0], lr
+30eb00ee	00ee30eb	vmov.16 d0[0], lr
+50eb00ee	00ee50eb	invalid
+70eb00ee	00ee70eb	vmov.16 d0[1], lr
+90eb00ee	00ee90eb	vmov.32 d16[0], lr
+b0eb00ee	00eeb0eb	vmov.16 d16[0], lr
+d0eb00ee	00eed0eb	invalid
+f0eb00ee	00eef0eb	vmov.16 d16[1], lr
+10f900ee	00ee10f9	invalid
+10fa00ee	00ee10fa	invalid
+10fb00ee	00ee10fb	invalid
+30fb00ee	00ee30fb	invalid
+50fb00ee	00ee50fb	invalid
+70fb00ee	00ee70fb	invalid
+90fb00ee	00ee90fb	invalid
+b0fb00ee	00eeb0fb	invalid
+d0fb00ee	00eed0fb	invalid
+f0fb00ee	00eef0fb	invalid
+900903ee	03ee9009	vmov.f16 s7, r0
+900a03ee	03ee900a	vmov s7, r0
+90d903ee	03ee90d9	vmov.f16 s7, sp
+90da03ee	03ee90da	vmov s7, sp
+90e903ee	03ee90e9	vmov.f16 s7, lr
+90ea03ee	03ee90ea	vmov s7, lr
+90f903ee	03ee90f9	invalid
+90fa03ee	03ee90fa	invalid
+100b07ee	07ee100b	vmov.32 d7[0], r0
+300b07ee	07ee300b	vmov.16 d7[0], r0
+500b07ee	07ee500b	invalid
+700b07ee	07ee700b	vmov.16 d7[1], r0
+10db07ee	07ee10db	vmov.32 d7[0], sp
+30db07ee	07ee30db	vmov.16 d7[0], sp
+50db07ee	07ee50db	invalid
+70db07ee	07ee70db	vmov.16 d7[1], sp
+10eb07ee	07ee10eb	vmov.32 d7[0], lr
+30eb07ee	07ee30eb	vmov.16 d7[0], lr
+50eb07ee	07ee50eb	invalid
+70eb07ee	07ee70eb	vmov.16 d7[1], lr
+10fb07ee	07ee10fb	invalid
+30fb07ee	07ee30fb	invalid
+50fb07ee	07ee50fb	invalid
+70fb07ee	07ee70fb	invalid
+100908ee	08ee1009	vmov.f16 s16, r0
+100a08ee	08ee100a	vmov s16, r0
+10d908ee	08ee10d9	vmov.f16 s16, sp
+10da08ee	08ee10da	vmov s16, sp
+10e908ee	08ee10e9	vmov.f16 s16, lr
+10ea08ee	08ee10ea	vmov s16, lr
+10f908ee	08ee10f9	invalid
+10fa08ee	08ee10fa	invalid
+90090fee	0fee9009	vmov.f16 s31, r0
+900a0fee	0fee900a	vmov s31, r0
+900b0fee	0fee900b	vmov.32 d31[0], r0
+b00b0fee	0feeb00b	vmov.16 d31[0], r0
+d00b0fee	0feed00b	invalid
+f00b0fee	0feef00b	vmov.16 d31[1], r0
+90d90fee	0fee90d9	vmov.f16 s31, sp
+90da0fee	0fee90da	vmov s31, sp
+90db0fee	0fee90db	vmov.32 d31[0], sp
+b0db0fee	0feeb0db	vmov.16 d31[0], sp
+d0db0fee	0feed0db	invalid
+f0db0fee	0feef0db	vmov.16 d31[1], sp
+90e90fee	0fee90e9	vmov.f16 s31, lr
+90ea0fee	0fee90ea	vmov s31, lr
+90eb0fee	0fee90eb	vmov.32 d31[0], lr
+b0eb0fee	0feeb0eb	vmov.16 d31[0], lr
+d0eb0fee	0feed0eb	invalid
+f0eb0fee	0feef0eb	vmov.16 d31[1], lr
+90f90fee	0fee90f9	invalid
+90fa0fee	0fee90fa	invalid
+90fb0fee	0fee90fb	invalid
+b0fb0fee	0feeb0fb	invalid
+d0fb0fee	0feed0fb	invalid
+f0fb0fee	0feef0fb	invalid
+100910ee	10ee1009	vmov.f16 r0, s0
+100a10ee	10ee100a	vmov r0, s0
+100b10ee	10ee100b	vmov.32 r0, d0[0]
+300b10ee	10ee300b	vmov.s16 r0, d0[0]
+500b10ee	10ee500b	invalid
+700b10ee	10ee700b	vmov.s16 r0, d0[1]
+900b10ee	10ee900b	vmov.32 r0, d16[0]
+b00b10ee	10eeb00b	vmov.s16 r0, d16[0]
+d00b10ee	10eed00b	invalid
+f00b10ee	10eef00b	vmov.s16 r0, d16[1]
+10d910ee	10ee10d9	vmov.f16 sp, s0
+10da10ee	10ee10da	vmov sp, s0
+10db10ee	10ee10db	vmov.32 sp, d0[0]
+30db10ee	10ee30db	vmov.s16 sp, d0[0]
+50db10ee	10ee50db	invalid
+70db10ee	10ee70db	vmov.s16 sp, d0[1]
+90db10ee	10ee90db	vmov.32 sp, d16[0]
+b0db10ee	10eeb0db	vmov.s16 sp, d16[0]
+d0db10ee	10eed0db	invalid
+f0db10ee	10eef0db	vmov.s16 sp, d16[1]
+10e910ee	10ee10e9	vmov.f16 lr, s0
+10ea10ee	10ee10ea	vmov lr, s0
+10eb10ee	10ee10eb	vmov.32 lr, d0[0]
+30eb10ee	10ee30eb	vmov.s16 lr, d0[0]
+50eb10ee	10ee50eb	invalid
+70eb10ee	10ee70eb	vmov.s16 lr, d0[1]
+90eb10ee	10ee90eb	vmov.32 lr, d16[0]
+b0eb10ee	10eeb0eb	vmov.s16 lr, d16[0]
+d0eb10ee	10eed0eb	invalid
+f0eb10ee	10eef0eb	vmov.s16 lr, d16[1]
+10f910ee	10ee10f9	invalid
+10fa10ee	10ee10fa	invalid
+10fb10ee	10ee10fb	invalid
+30fb10ee	10ee30fb	invalid
+50fb10ee	10ee50fb	invalid
+70fb10ee	10ee70fb	invalid
+90fb10ee	10ee90fb	invalid
+b0fb10ee	10eeb0fb	invalid
+d0fb10ee	10eed0fb	invalid
+f0fb10ee	10eef0fb	invalid
+900913ee	13ee9009	vmov.f16 r0, s7
+900a13ee	13ee900a	vmov r0, s7
+90d913ee	13ee90d9	vmov.f16 sp, s7
+90da13ee	13ee90da	vmov sp, s7
+90e913ee	13ee90e9	vmov.f16 lr, s7
+90ea13ee	13ee90ea	vmov lr, s7
+90f913ee	13ee90f9	invalid
+90fa13ee	13ee90fa	invalid
+100b17ee	17ee100b	vmov.32 r0, d7[0]
+300b17ee	17ee300b	vmov.s16 r0, d7[0]
+500b17ee	17ee500b	invalid
+700b17ee	17ee700b	vmov.s16 r0, d7[1]
+10db17ee	17ee10db	vmov.32 sp, d7[0]
+30db17ee	17ee30db	vmov.s16 sp, d7[0]
+50db17ee	17ee50db	invalid
+70db17ee	17ee70db	vmov.s16 sp, d7[1]
+10eb17ee	17ee10eb	vmov.32 lr, d7[0]
+30eb17ee	17ee30eb	vmov.s16 lr, d7[0]
+50eb17ee	17ee50eb	invalid
+70eb17ee	17ee70eb	vmov.s16 lr, d7[1]
+10fb17ee	17ee10fb	invalid
+30fb17ee	17ee30fb	invalid
+50fb17ee	17ee50fb	invalid
+70fb17ee	17ee70fb	invalid
+100918ee	18ee1009	vmov.f16 r0, s16
+100a18ee	18ee100a	vmov r0, s16
+10d918ee	18ee10d9	vmov.f16 sp, s16
+10da18ee	18ee10da	vmov sp, s16
+10e918ee	18ee10e9	vmov.f16 lr, s16
+10ea18ee	18ee10ea	vmov lr, s16
+10f918ee	18ee10f9	invalid
+10fa18ee	18ee10fa	invalid
+90091fee	1fee9009	vmov.f16 r0, s31
+900a1fee	1fee900a	vmov r0, s31
+900b1fee	1fee900b	vmov.32 r0, d31[0]
+b00b1fee	1feeb00b	vmov.s16 r0, d31[0]
+d00b1fee	1feed00b	invalid
+f00b1fee	1feef00b	vmov.s16 r0, d31[1]
+90d91fee	1fee90d9	vmov.f16 sp, s31
+90da1fee	1fee90da	vmov sp, s31
+90db1fee	1fee90db	vmov.32 sp, d31[0]
+b0db1fee	1feeb0db	vmov.s16 sp, d31[0]
+d0db1fee	1feed0db	invalid
+f0db1fee	1feef0db	vmov.s16 sp, d31[1]
+90e91fee	1fee90e9	vmov.f16 lr, s31
+90ea1fee	1fee90ea	vmov lr, s31
+90eb1fee	1fee90eb	vmov.32 lr, d31[0]
+b0eb1fee	1feeb0eb	vmov.s16 lr, d31[0]
+d0eb1fee	1feed0eb	invalid
+f0eb1fee	1feef0eb	vmov.s16 lr, d31[1]
+90f91fee	1fee90f9	invalid
+90fa1fee	1fee90fa	invalid
+90fb1fee	1fee90fb	invalid
+b0fb1fee	1feeb0fb	invalid
+d0fb1fee	1feed0fb	invalid
+f0fb1fee	1feef0fb	invalid
+100b20ee	20ee100b	vmov.32 d0[1], r0
+300b20ee	20ee300b	vmov.16 d0[2], r0
+500b20ee	20ee500b	invalid
+700b20ee	20ee700b	vmov.16 d0[3], r0
+900b20ee	20ee900b	vmov.32 d16[1], r0
+b00b20ee	20eeb00b	vmov.16 d16[2], r0
+d00b20ee	20eed00b	invalid
+f00b20ee	20eef00b	vmov.16 d16[3], r0
+10db20ee	20ee10db	vmov.32 d0[1], sp
+30db20ee	20ee30db	vmov.16 d0[2], sp
+50db20ee	20ee50db	invalid
+70db20ee	20ee70db	vmov.16 d0[3], sp
+90db20ee	20ee90db	vmov.32 d16[1], sp
+b0db20ee	20eeb0db	vmov.16 d16[2], sp
+d0db20ee	20eed0db	invalid
+f0db20ee	20eef0db	vmov.16 d16[3], sp
+10eb20ee	20ee10eb	vmov.32 d0[1], lr
+30eb20ee	20ee30eb	vmov.16 d0[2], lr
+50eb20ee	20ee50eb	invalid
+70eb20ee	20ee70eb	vmov.16 d0[3], lr
+90eb20ee	20ee90eb	vmov.32 d16[1], lr
+b0eb20ee	20eeb0eb	vmov.16 d16[2], lr
+d0eb20ee	20eed0eb	invalid
+f0eb20ee	20eef0eb	vmov.16 d16[3], lr
+10fb20ee	20ee10fb	invalid
+30fb20ee	20ee30fb	invalid
+50fb20ee	20ee50fb	invalid
+70fb20ee	20ee70fb	invalid
+90fb20ee	20ee90fb	invalid
+b0fb20ee	20eeb0fb	invalid
+d0fb20ee	20eed0fb	invalid
+f0fb20ee	20eef0fb	invalid
+100b27ee	27ee100b	vmov.32 d7[1], r0
+300b27ee	27ee300b	vmov.16 d7[2], r0
+500b27ee	27ee500b	invalid
+700b27ee	27ee700b	vmov.16 d7[3], r0
+10db27ee	27ee10db	vmov.32 d7[1], sp
+30db27ee	27ee30db	vmov.16 d7[2], sp
+50db27ee	27ee50db	invalid
+70db27ee	27ee70db	vmov.16 d7[3], sp
+10eb27ee	27ee10eb	vmov.32 d7[1], lr
+30eb27ee	27ee30eb	vmov.16 d7[2], lr
+50eb27ee	27ee50eb	invalid
+70eb27ee	27ee70eb	vmov.16 d7[3], lr
+10fb27ee	27ee10fb	invalid
+30fb27ee	27ee30fb	invalid
+50fb27ee	27ee50fb	invalid
+70fb27ee	27ee70fb	invalid
+900b2fee	2fee900b	vmov.32 d31[1], r0
+b00b2fee	2feeb00b	vmov.16 d31[2], r0
+d00b2fee	2feed00b	invalid
+f00b2fee	2feef00b	vmov.16 d31[3], r0
+90db2fee	2fee90db	vmov.32 d31[1], sp
+b0db2fee	2feeb0db	vmov.16 d31[2], sp
+d0db2fee	2feed0db	invalid
+f0db2fee	2feef0db	vmov.16 d31[3], sp
+90eb2fee	2fee90eb	vmov.32 d31[1], lr
+b0eb2fee	2feeb0eb	vmov.16 d31[2], lr
+d0eb2fee	2feed0eb	invalid
+f0eb2fee	2feef0eb	vmov.16 d31[3], lr
+90fb2fee	2fee90fb	invalid
+b0fb2fee	2feeb0fb	invalid
+d0fb2fee	2feed0fb	invalid
+f0fb2fee	2feef0fb	invalid
+100b30ee	30ee100b	vmov.32 r0, d0[1]
+300b30ee	30ee300b	vmov.s16 r0, d0[2]
+500b30ee	30ee500b	invalid
+700b30ee	30ee700b	vmov.s16 r0, d0[3]
+900b30ee	30ee900b	vmov.32 r0, d16[1]
+b00b30ee	30eeb00b	vmov.s16 r0, d16[2]
+d00b30ee	30eed00b	invalid
+f00b30ee	30eef00b	vmov.s16 r0, d16[3]
+10db30ee	30ee10db	vmov.32 sp, d0[1]
+30db30ee	30ee30db	vmov.s16 sp, d0[2]
+50db30ee	30ee50db	invalid
+70db30ee	30ee70db	vmov.s16 sp, d0[3]
+90db30ee	30ee90db	vmov.32 sp, d16[1]
+b0db30ee	30eeb0db	vmov.s16 sp, d16[2]
+d0db30ee	30eed0db	invalid
+f0db30ee	30eef0db	vmov.s16 sp, d16[3]
+10eb30ee	30ee10eb	vmov.32 lr, d0[1]
+30eb30ee	30ee30eb	vmov.s16 lr, d0[2]
+50eb30ee	30ee50eb	invalid
+70eb30ee	30ee70eb	vmov.s16 lr, d0[3]
+90eb30ee	30ee90eb	vmov.32 lr, d16[1]
+b0eb30ee	30eeb0eb	vmov.s16 lr, d16[2]
+d0eb30ee	30eed0eb	invalid
+f0eb30ee	30eef0eb	vmov.s16 lr, d16[3]
+10fb30ee	30ee10fb	invalid
+30fb30ee	30ee30fb	invalid
+50fb30ee	30ee50fb	invalid
+70fb30ee	30ee70fb	invalid
+90fb30ee	30ee90fb	invalid
+b0fb30ee	30eeb0fb	invalid
+d0fb30ee	30eed0fb	invalid
+f0fb30ee	30eef0fb	invalid
+100b37ee	37ee100b	vmov.32 r0, d7[1]
+300b37ee	37ee300b	vmov.s16 r0, d7[2]
+500b37ee	37ee500b	invalid
+700b37ee	37ee700b	vmov.s16 r0, d7[3]
+10db37ee	37ee10db	vmov.32 sp, d7[1]
+30db37ee	37ee30db	vmov.s16 sp, d7[2]
+50db37ee	37ee50db	invalid
+70db37ee	37ee70db	vmov.s16 sp, d7[3]
+10eb37ee	37ee10eb	vmov.32 lr, d7[1]
+30eb37ee	37ee30eb	vmov.s16 lr, d7[2]
+50eb37ee	37ee50eb	invalid
+70eb37ee	37ee70eb	vmov.s16 lr, d7[3]
+10fb37ee	37ee10fb	invalid
+30fb37ee	37ee30fb	invalid
+50fb37ee	37ee50fb	invalid
+70fb37ee	37ee70fb	invalid
+900b3fee	3fee900b	vmov.32 r0, d31[1]
+b00b3fee	3feeb00b	vmov.s16 r0, d31[2]
+d00b3fee	3feed00b	invalid
+f00b3fee	3feef00b	vmov.s16 r0, d31[3]
+90db3fee	3fee90db	vmov.32 sp, d31[1]
+b0db3fee	3feeb0db	vmov.s16 sp, d31[2]
+d0db3fee	3feed0db	invalid
+f0db3fee	3feef0db	vmov.s16 sp, d31[3]
+90eb3fee	3fee90eb	vmov.32 lr, d31[1]
+b0eb3fee	3feeb0eb	vmov.s16 lr, d31[2]
+d0eb3fee	3feed0eb	invalid
+f0eb3fee	3feef0eb	vmov.s16 lr, d31[3]
+90fb3fee	3fee90fb	invalid
+b0fb3fee	3feeb0fb	invalid
+d0fb3fee	3feed0fb	invalid
+f0fb3fee	3feef0fb	invalid
+100b40ee	40ee100b	vmov.8 d0[0], r0
+300b40ee	40ee300b	vmov.8 d0[1], r0
+500b40ee	40ee500b	vmov.8 d0[2], r0
+700b40ee	40ee700b	vmov.8 d0[3], r0
+900b40ee	40ee900b	vmov.8 d16[0], r0
+b00b40ee	40eeb00b	vmov.8 d16[1], r0
+d00b40ee	40eed00b	vmov.8 d16[2], r0
+f00b40ee	40eef00b	vmov.8 d16[3], r0
+10db40ee	40ee10db	vmov.8 d0[0], sp
+30db40ee	40ee30db	vmov.8 d0[1], sp
+50db40ee	40ee50db	vmov.8 d0[2], sp
+70db40ee	40ee70db	vmov.8 d0[3], sp
+90db40ee	40ee90db	vmov.8 d16[0], sp
+b0db40ee	40eeb0db	vmov.8 d16[1], sp
+d0db40ee	40eed0db	vmov.8 d16[2], sp
+f0db40ee	40eef0db	vmov.8 d16[3], sp
+10eb40ee	40ee10eb	vmov.8 d0[0], lr
+30eb40ee	40ee30eb	vmov.8 d0[1], lr
+50eb40ee	40ee50eb	vmov.8 d0[2], lr
+70eb40ee	40ee70eb	vmov.8 d0[3], lr
+90eb40ee	40ee90eb	vmov.8 d16[0], lr
+b0eb40ee	40eeb0eb	vmov.8 d16[1], lr
+d0eb40ee	40eed0eb	vmov.8 d16[2], lr
+f0eb40ee	40eef0eb	vmov.8 d16[3], lr
+10fb40ee	40ee10fb	invalid
+30fb40ee	40ee30fb	invalid
+50fb40ee	40ee50fb	invalid
+70fb40ee	40ee70fb	invalid
+90fb40ee	40ee90fb	invalid
+b0fb40ee	40eeb0fb	invalid
+d0fb40ee	40eed0fb	invalid
+f0fb40ee	40eef0fb	invalid
+100b47ee	47ee100b	vmov.8 d7[0], r0
+300b47ee	47ee300b	vmov.8 d7[1], r0
+500b47ee	47ee500b	vmov.8 d7[2], r0
+700b47ee	47ee700b	vmov.8 d7[3], r0
+10db47ee	47ee10db	vmov.8 d7[0], sp
+30db47ee	47ee30db	vmov.8 d7[1], sp
+50db47ee	47ee50db	vmov.8 d7[2], sp
+70db47ee	47ee70db	vmov.8 d7[3], sp
+10eb47ee	47ee10eb	vmov.8 d7[0], lr
+30eb47ee	47ee30eb	vmov.8 d7[1], lr
+50eb47ee	47ee50eb	vmov.8 d7[2], lr
+70eb47ee	47ee70eb	vmov.8 d7[3], lr
+10fb47ee	47ee10fb	invalid
+30fb47ee	47ee30fb	invalid
+50fb47ee	47ee50fb	invalid
+70fb47ee	47ee70fb	invalid
+900b4fee	4fee900b	vmov.8 d31[0], r0
+b00b4fee	4feeb00b	vmov.8 d31[1], r0
+d00b4fee	4feed00b	vmov.8 d31[2], r0
+f00b4fee	4feef00b	vmov.8 d31[3], r0
+90db4fee	4fee90db	vmov.8 d31[0], sp
+b0db4fee	4feeb0db	vmov.8 d31[1], sp
+d0db4fee	4feed0db	vmov.8 d31[2], sp
+f0db4fee	4feef0db	vmov.8 d31[3], sp
+90eb4fee	4fee90eb	vmov.8 d31[0], lr
+b0eb4fee	4feeb0eb	vmov.8 d31[1], lr
+d0eb4fee	4feed0eb	vmov.8 d31[2], lr
+f0eb4fee	4feef0eb	vmov.8 d31[3], lr
+90fb4fee	4fee90fb	invalid
+b0fb4fee	4feeb0fb	invalid
+d0fb4fee	4feed0fb	invalid
+f0fb4fee	4feef0fb	invalid
+100b50ee	50ee100b	vmov.s8 r0, d0[0]
+300b50ee	50ee300b	vmov.s8 r0, d0[1]
+500b50ee	50ee500b	vmov.s8 r0, d0[2]
+700b50ee	50ee700b	vmov.s8 r0, d0[3]
+900b50ee	50ee900b	vmov.s8 r0, d16[0]
+b00b50ee	50eeb00b	vmov.s8 r0, d16[1]
+d00b50ee	50eed00b	vmov.s8 r0, d16[2]
+f00b50ee	50eef00b	vmov.s8 r0, d16[3]
+10db50ee	50ee10db	vmov.s8 sp, d0[0]
+30db50ee	50ee30db	vmov.s8 sp, d0[1]
+50db50ee	50ee50db	vmov.s8 sp, d0[2]
+70db50ee	50ee70db	vmov.s8 sp, d0[3]
+90db50ee	50ee90db	vmov.s8 sp, d16[0]
+b0db50ee	50eeb0db	vmov.s8 sp, d16[1]
+d0db50ee	50eed0db	vmov.s8 sp, d16[2]
+f0db50ee	50eef0db	vmov.s8 sp, d16[3]
+10eb50ee	50ee10eb	vmov.s8 lr, d0[0]
+30eb50ee	50ee30eb	vmov.s8 lr, d0[1]
+50eb50ee	50ee50eb	vmov.s8 lr, d0[2]
+70eb50ee	50ee70eb	vmov.s8 lr, d0[3]
+90eb50ee	50ee90eb	vmov.s8 lr, d16[0]
+b0eb50ee	50eeb0eb	vmov.s8 lr, d16[1]
+d0eb50ee	50eed0eb	vmov.s8 lr, d16[2]
+f0eb50ee	50eef0eb	vmov.s8 lr, d16[3]
+10fb50ee	50ee10fb	invalid
+30fb50ee	50ee30fb	invalid
+50fb50ee	50ee50fb	invalid
+70fb50ee	50ee70fb	invalid
+90fb50ee	50ee90fb	invalid
+b0fb50ee	50eeb0fb	invalid
+d0fb50ee	50eed0fb	invalid
+f0fb50ee	50eef0fb	invalid
+100b57ee	57ee100b	vmov.s8 r0, d7[0]
+300b57ee	57ee300b	vmov.s8 r0, d7[1]
+500b57ee	57ee500b	vmov.s8 r0, d7[2]
+700b57ee	57ee700b	vmov.s8 r0, d7[3]
+10db57ee	57ee10db	vmov.s8 sp, d7[0]
+30db57ee	57ee30db	vmov.s8 sp, d7[1]
+50db57ee	57ee50db	vmov.s8 sp, d7[2]
+70db57ee	57ee70db	vmov.s8 sp, d7[3]
+10eb57ee	57ee10eb	vmov.s8 lr, d7[0]
+30eb57ee	57ee30eb	vmov.s8 lr, d7[1]
+50eb57ee	57ee50eb	vmov.s8 lr, d7[2]
+70eb57ee	57ee70eb	vmov.s8 lr, d7[3]
+10fb57ee	57ee10fb	invalid
+30fb57ee	57ee30fb	invalid
+50fb57ee	57ee50fb	invalid
+70fb57ee	57ee70fb	invalid
+900b5fee	5fee900b	vmov.s8 r0, d31[0]
+b00b5fee	5feeb00b	vmov.s8 r0, d31[1]
+d00b5fee	5feed00b	vmov.s8 r0, d31[2]
+f00b5fee	5feef00b	vmov.s8 r0, d31[3]
+90db5fee	5fee90db	vmov.s8 sp, d31[0]
+b0db5fee	5feeb0db	vmov.s8 sp, d31[1]
+d0db5fee	5feed0db	vmov.s8 sp, d31[2]
+f0db5fee	5feef0db	vmov.s8 sp, d31[3]
+90eb5fee	5fee90eb	vmov.s8 lr, d31[0]
+b0eb5fee	5feeb0eb	vmov.s8 lr, d31[1]
+d0eb5fee	5feed0eb	vmov.s8 lr, d31[2]
+f0eb5fee	5feef0eb	vmov.s8 lr, d31[3]
+90fb5fee	5fee90fb	invalid
+b0fb5fee	5feeb0fb	invalid
+d0fb5fee	5feed0fb	invalid
+f0fb5fee	5feef0fb	invalid
+100b60ee	60ee100b	vmov.8 d0[4], r0
+300b60ee	60ee300b	vmov.8 d0[5], r0
+500b60ee	60ee500b	vmov.8 d0[6], r0
+700b60ee	60ee700b	vmov.8 d0[7], r0
+900b60ee	60ee900b	vmov.8 d16[4], r0
+b00b60ee	60eeb00b	vmov.8 d16[5], r0
+d00b60ee	60eed00b	vmov.8 d16[6], r0
+f00b60ee	60eef00b	vmov.8 d16[7], r0
+10db60ee	60ee10db	vmov.8 d0[4], sp
+30db60ee	60ee30db	vmov.8 d0[5], sp
+50db60ee	60ee50db	vmov.8 d0[6], sp
+70db60ee	60ee70db	vmov.8 d0[7], sp
+90db60ee	60ee90db	vmov.8 d16[4], sp
+b0db60ee	60eeb0db	vmov.8 d16[5], sp
+d0db60ee	60eed0db	vmov.8 d16[6], sp
+f0db60ee	60eef0db	vmov.8 d16[7], sp
+10eb60ee	60ee10eb	vmov.8 d0[4], lr
+30eb60ee	60ee30eb	vmov.8 d0[5], lr
+50eb60ee	60ee50eb	vmov.8 d0[6], lr
+70eb60ee	60ee70eb	vmov.8 d0[7], lr
+90eb60ee	60ee90eb	vmov.8 d16[4], lr
+b0eb60ee	60eeb0eb	vmov.8 d16[5], lr
+d0eb60ee	60eed0eb	vmov.8 d16[6], lr
+f0eb60ee	60eef0eb	vmov.8 d16[7], lr
+10fb60ee	60ee10fb	invalid
+30fb60ee	60ee30fb	invalid
+50fb60ee	60ee50fb	invalid
+70fb60ee	60ee70fb	invalid
+90fb60ee	60ee90fb	invalid
+b0fb60ee	60eeb0fb	invalid
+d0fb60ee	60eed0fb	invalid
+f0fb60ee	60eef0fb	invalid
+100b67ee	67ee100b	vmov.8 d7[4], r0
+300b67ee	67ee300b	vmov.8 d7[5], r0
+500b67ee	67ee500b	vmov.8 d7[6], r0
+700b67ee	67ee700b	vmov.8 d7[7], r0
+10db67ee	67ee10db	vmov.8 d7[4], sp
+30db67ee	67ee30db	vmov.8 d7[5], sp
+50db67ee	67ee50db	vmov.8 d7[6], sp
+70db67ee	67ee70db	vmov.8 d7[7], sp
+10eb67ee	67ee10eb	vmov.8 d7[4], lr
+30eb67ee	67ee30eb	vmov.8 d7[5], lr
+50eb67ee	67ee50eb	vmov.8 d7[6], lr
+70eb67ee	67ee70eb	vmov.8 d7[7], lr
+10fb67ee	67ee10fb	invalid
+30fb67ee	67ee30fb	invalid
+50fb67ee	67ee50fb	invalid
+70fb67ee	67ee70fb	invalid
+900b6fee	6fee900b	vmov.8 d31[4], r0
+b00b6fee	6feeb00b	vmov.8 d31[5], r0
+d00b6fee	6feed00b	vmov.8 d31[6], r0
+f00b6fee	6feef00b	vmov.8 d31[7], r0
+90db6fee	6fee90db	vmov.8 d31[4], sp
+b0db6fee	6feeb0db	vmov.8 d31[5], sp
+d0db6fee	6feed0db	vmov.8 d31[6], sp
+f0db6fee	6feef0db	vmov.8 d31[7], sp
+90eb6fee	6fee90eb	vmov.8 d31[4], lr
+b0eb6fee	6feeb0eb	vmov.8 d31[5], lr
+d0eb6fee	6feed0eb	vmov.8 d31[6], lr
+f0eb6fee	6feef0eb	vmov.8 d31[7], lr
+90fb6fee	6fee90fb	invalid
+b0fb6fee	6feeb0fb	invalid
+d0fb6fee	6feed0fb	invalid
+f0fb6fee	6feef0fb	invalid
+100b70ee	70ee100b	vmov.s8 r0, d0[4]
+300b70ee	70ee300b	vmov.s8 r0, d0[5]
+500b70ee	70ee500b	vmov.s8 r0, d0[6]
+700b70ee	70ee700b	vmov.s8 r0, d0[7]
+900b70ee	70ee900b	vmov.s8 r0, d16[4]
+b00b70ee	70eeb00b	vmov.s8 r0, d16[5]
+d00b70ee	70eed00b	vmov.s8 r0, d16[6]
+f00b70ee	70eef00b	vmov.s8 r0, d16[7]
+10db70ee	70ee10db	vmov.s8 sp, d0[4]
+30db70ee	70ee30db	vmov.s8 sp, d0[5]
+50db70ee	70ee50db	vmov.s8 sp, d0[6]
+70db70ee	70ee70db	vmov.s8 sp, d0[7]
+90db70ee	70ee90db	vmov.s8 sp, d16[4]
+b0db70ee	70eeb0db	vmov.s8 sp, d16[5]
+d0db70ee	70eed0db	vmov.s8 sp, d16[6]
+f0db70ee	70eef0db	vmov.s8 sp, d16[7]
+10eb70ee	70ee10eb	vmov.s8 lr, d0[4]
+30eb70ee	70ee30eb	vmov.s8 lr, d0[5]
+50eb70ee	70ee50eb	vmov.s8 lr, d0[6]
+70eb70ee	70ee70eb	vmov.s8 lr, d0[7]
+90eb70ee	70ee90eb	vmov.s8 lr, d16[4]
+b0eb70ee	70eeb0eb	vmov.s8 lr, d16[5]
+d0eb70ee	70eed0eb	vmov.s8 lr, d16[6]
+f0eb70ee	70eef0eb	vmov.s8 lr, d16[7]
+10fb70ee	70ee10fb	invalid
+30fb70ee	70ee30fb	invalid
+50fb70ee	70ee50fb	invalid
+70fb70ee	70ee70fb	invalid
+90fb70ee	70ee90fb	invalid
+b0fb70ee	70eeb0fb	invalid
+d0fb70ee	70eed0fb	invalid
+f0fb70ee	70eef0fb	invalid
+100b77ee	77ee100b	vmov.s8 r0, d7[4]
+300b77ee	77ee300b	vmov.s8 r0, d7[5]
+500b77ee	77ee500b	vmov.s8 r0, d7[6]
+700b77ee	77ee700b	vmov.s8 r0, d7[7]
+10db77ee	77ee10db	vmov.s8 sp, d7[4]
+30db77ee	77ee30db	vmov.s8 sp, d7[5]
+50db77ee	77ee50db	vmov.s8 sp, d7[6]
+70db77ee	77ee70db	vmov.s8 sp, d7[7]
+10eb77ee	77ee10eb	vmov.s8 lr, d7[4]
+30eb77ee	77ee30eb	vmov.s8 lr, d7[5]
+50eb77ee	77ee50eb	vmov.s8 lr, d7[6]
+70eb77ee	77ee70eb	vmov.s8 lr, d7[7]
+10fb77ee	77ee10fb	invalid
+30fb77ee	77ee30fb	invalid
+50fb77ee	77ee50fb	invalid
+70fb77ee	77ee70fb	invalid
+900b7fee	7fee900b	vmov.s8 r0, d31[4]
+b00b7fee	7feeb00b	vmov.s8 r0, d31[5]
+d00b7fee	7feed00b	vmov.s8 r0, d31[6]
+f00b7fee	7feef00b	vmov.s8 r0, d31[7]
+90db7fee	7fee90db	vmov.s8 sp, d31[4]
+b0db7fee	7feeb0db	vmov.s8 sp, d31[5]
+d0db7fee	7feed0db	vmov.s8 sp, d31[6]
+f0db7fee	7feef0db	vmov.s8 sp, d31[7]
+90eb7fee	7fee90eb	vmov.s8 lr, d31[4]
+b0eb7fee	7feeb0eb	vmov.s8 lr, d31[5]
+d0eb7fee	7feed0eb	vmov.s8 lr, d31[6]
+f0eb7fee	7feef0eb	vmov.s8 lr, d31[7]
+90fb7fee	7fee90fb	invalid
+b0fb7fee	7feeb0fb	invalid
+d0fb7fee	7feed0fb	invalid
+f0fb7fee	7feef0fb	invalid
+100b80ee	80ee100b	vdup.32 d0, r0
+300b80ee	80ee300b	vdup.16 d0, r0
+500b80ee	80ee500b	invalid
+700b80ee	80ee700b	invalid
+900b80ee	80ee900b	vdup.32 d16, r0
+b00b80ee	80eeb00b	vdup.16 d16, r0
+d00b80ee	80eed00b	invalid
+f00b80ee	80eef00b	invalid
+10db80ee	80ee10db	vdup.32 d0, sp
+30db80ee	80ee30db	vdup.16 d0, sp
+50db80ee	80ee50db	invalid
+70db80ee	80ee70db	invalid
+90db80ee	80ee90db	vdup.32 d16, sp
+b0db80ee	80eeb0db	vdup.16 d16, sp
+d0db80ee	80eed0db	invalid
+f0db80ee	80eef0db	invalid
+10eb80ee	80ee10eb	vdup.32 d0, lr
+30eb80ee	80ee30eb	vdup.16 d0, lr
+50eb80ee	80ee50eb	invalid
+70eb80ee	80ee70eb	invalid
+90eb80ee	80ee90eb	vdup.32 d16, lr
+b0eb80ee	80eeb0eb	vdup.16 d16, lr
+d0eb80ee	80eed0eb	invalid
+f0eb80ee	80eef0eb	invalid
+10fb80ee	80ee10fb	invalid
+30fb80ee	80ee30fb	invalid
+50fb80ee	80ee50fb	invalid
+70fb80ee	80ee70fb	invalid
+90fb80ee	80ee90fb	invalid
+b0fb80ee	80eeb0fb	invalid
+d0fb80ee	80eed0fb	invalid
+f0fb80ee	80eef0fb	invalid
+100b87ee	87ee100b	vdup.32 d7, r0
+300b87ee	87ee300b	vdup.16 d7, r0
+500b87ee	87ee500b	invalid
+700b87ee	87ee700b	invalid
+10db87ee	87ee10db	vdup.32 d7, sp
+30db87ee	87ee30db	vdup.16 d7, sp
+50db87ee	87ee50db	invalid
+70db87ee	87ee70db	invalid
+10eb87ee	87ee10eb	vdup.32 d7, lr
+30eb87ee	87ee30eb	vdup.16 d7, lr
+50eb87ee	87ee50eb	invalid
+70eb87ee	87ee70eb	invalid
+10fb87ee	87ee10fb	invalid
+30fb87ee	87ee30fb	invalid
+50fb87ee	87ee50fb	invalid
+70fb87ee	87ee70fb	invalid
+900b8fee	8fee900b	vdup.32 d31, r0
+b00b8fee	8feeb00b	vdup.16 d31, r0
+d00b8fee	8feed00b	invalid
+f00b8fee	8feef00b	invalid
+90db8fee	8fee90db	vdup.32 d31, sp
+b0db8fee	8feeb0db	vdup.16 d31, sp
+d0db8fee	8feed0db	invalid
+f0db8fee	8feef0db	invalid
+90eb8fee	8fee90eb	vdup.32 d31, lr
+b0eb8fee	8feeb0eb	vdup.16 d31, lr
+d0eb8fee	8feed0eb	invalid
+f0eb8fee	8feef0eb	invalid
+90fb8fee	8fee90fb	invalid
+b0fb8fee	8feeb0fb	invalid
+d0fb8fee	8feed0fb	invalid
+f0fb8fee	8feef0fb	invalid
+100b90ee	90ee100b	invalid
+300b90ee	90ee300b	vmov.u16 r0, d0[0]
+500b90ee	90ee500b	invalid
+700b90ee	90ee700b	vmov.u16 r0, d0[1]
+900b90ee	90ee900b	invalid
+b00b90ee	90eeb00b	vmov.u16 r0, d16[0]
+d00b90ee	90eed00b	invalid
+f00b90ee	90eef00b	vmov.u16 r0, d16[1]
+10db90ee	90ee10db	invalid
+30db90ee	90ee30db	vmov.u16 sp, d0[0]
+50db90ee	90ee50db	invalid
+70db90ee	90ee70db	vmov.u16 sp, d0[1]
+90db90ee	90ee90db	invalid
+b0db90ee	90eeb0db	vmov.u16 sp, d16[0]
+d0db90ee	90eed0db	invalid
+f0db90ee	90eef0db	vmov.u16 sp, d16[1]
+10eb90ee	90ee10eb	invalid
+30eb90ee	90ee30eb	vmov.u16 lr, d0[0]
+50eb90ee	90ee50eb	invalid
+70eb90ee	90ee70eb	vmov.u16 lr, d0[1]
+90eb90ee	90ee90eb	invalid
+b0eb90ee	90eeb0eb	vmov.u16 lr, d16[0]
+d0eb90ee	90eed0eb	invalid
+f0eb90ee	90eef0eb	vmov.u16 lr, d16[1]
+10fb90ee	90ee10fb	invalid
+30fb90ee	90ee30fb	invalid
+50fb90ee	90ee50fb	invalid
+70fb90ee	90ee70fb	invalid
+90fb90ee	90ee90fb	invalid
+b0fb90ee	90eeb0fb	invalid
+d0fb90ee	90eed0fb	invalid
+f0fb90ee	90eef0fb	invalid
+100b97ee	97ee100b	invalid
+300b97ee	97ee300b	vmov.u16 r0, d7[0]
+500b97ee	97ee500b	invalid
+700b97ee	97ee700b	vmov.u16 r0, d7[1]
+10db97ee	97ee10db	invalid
+30db97ee	97ee30db	vmov.u16 sp, d7[0]
+50db97ee	97ee50db	invalid
+70db97ee	97ee70db	vmov.u16 sp, d7[1]
+10eb97ee	97ee10eb	invalid
+30eb97ee	97ee30eb	vmov.u16 lr, d7[0]
+50eb97ee	97ee50eb	invalid
+70eb97ee	97ee70eb	vmov.u16 lr, d7[1]
+10fb97ee	97ee10fb	invalid
+30fb97ee	97ee30fb	invalid
+50fb97ee	97ee50fb	invalid
+70fb97ee	97ee70fb	invalid
+900b9fee	9fee900b	invalid
+b00b9fee	9feeb00b	vmov.u16 r0, d31[0]
+d00b9fee	9feed00b	invalid
+f00b9fee	9feef00b	vmov.u16 r0, d31[1]
+90db9fee	9fee90db	invalid
+b0db9fee	9feeb0db	vmov.u16 sp, d31[0]
+d0db9fee	9feed0db	invalid
+f0db9fee	9feef0db	vmov.u16 sp, d31[1]
+90eb9fee	9fee90eb	invalid
+b0eb9fee	9feeb0eb	vmov.u16 lr, d31[0]
+d0eb9fee	9feed0eb	invalid
+f0eb9fee	9feef0eb	vmov.u16 lr, d31[1]
+90fb9fee	9fee90fb	invalid
+b0fb9fee	9feeb0fb	invalid
+d0fb9fee	9feed0fb	invalid
+f0fb9fee	9feef0fb	invalid
+100ba0ee	a0ee100b	vdup.32 q0, r0
+300ba0ee	a0ee300b	vdup.16 q0, r0
+500ba0ee	a0ee500b	invalid
+700ba0ee	a0ee700b	invalid
+900ba0ee	a0ee900b	vdup.32 q8, r0
+b00ba0ee	a0eeb00b	vdup.16 q8, r0
+d00ba0ee	a0eed00b	invalid
+f00ba0ee	a0eef00b	invalid
+10dba0ee	a0ee10db	vdup.32 q0, sp
+30dba0ee	a0ee30db	vdup.16 q0, sp
+50dba0ee	a0ee50db	invalid
+70dba0ee	a0ee70db	invalid
+90dba0ee	a0ee90db	vdup.32 q8, sp
+b0dba0ee	a0eeb0db	vdup.16 q8, sp
+d0dba0ee	a0eed0db	invalid
+f0dba0ee	a0eef0db	invalid
+10eba0ee	a0ee10eb	vdup.32 q0, lr
+30eba0ee	a0ee30eb	vdup.16 q0, lr
+50eba0ee	a0ee50eb	invalid
+70eba0ee	a0ee70eb	invalid
+90eba0ee	a0ee90eb	vdup.32 q8, lr
+b0eba0ee	a0eeb0eb	vdup.16 q8, lr
+d0eba0ee	a0eed0eb	invalid
+f0eba0ee	a0eef0eb	invalid
+10fba0ee	a0ee10fb	invalid
+30fba0ee	a0ee30fb	invalid
+50fba0ee	a0ee50fb	invalid
+70fba0ee	a0ee70fb	invalid
+90fba0ee	a0ee90fb	invalid
+b0fba0ee	a0eeb0fb	invalid
+d0fba0ee	a0eed0fb	invalid
+f0fba0ee	a0eef0fb	invalid
+100ba7ee	a7ee100b	invalid
+300ba7ee	a7ee300b	invalid
+500ba7ee	a7ee500b	invalid
+700ba7ee	a7ee700b	invalid
+10dba7ee	a7ee10db	invalid
+30dba7ee	a7ee30db	invalid
+50dba7ee	a7ee50db	invalid
+70dba7ee	a7ee70db	invalid
+10eba7ee	a7ee10eb	invalid
+30eba7ee	a7ee30eb	invalid
+50eba7ee	a7ee50eb	invalid
+70eba7ee	a7ee70eb	invalid
+10fba7ee	a7ee10fb	invalid
+30fba7ee	a7ee30fb	invalid
+50fba7ee	a7ee50fb	invalid
+70fba7ee	a7ee70fb	invalid
+900bafee	afee900b	invalid
+b00bafee	afeeb00b	invalid
+d00bafee	afeed00b	invalid
+f00bafee	afeef00b	invalid
+90dbafee	afee90db	invalid
+b0dbafee	afeeb0db	invalid
+d0dbafee	afeed0db	invalid
+f0dbafee	afeef0db	invalid
+90ebafee	afee90eb	invalid
+b0ebafee	afeeb0eb	invalid
+d0ebafee	afeed0eb	invalid
+f0ebafee	afeef0eb	invalid
+90fbafee	afee90fb	invalid
+b0fbafee	afeeb0fb	invalid
+d0fbafee	afeed0fb	invalid
+f0fbafee	afeef0fb	invalid
+100bb0ee	b0ee100b	invalid
+300bb0ee	b0ee300b	vmov.u16 r0, d0[2]
+500bb0ee	b0ee500b	invalid
+700bb0ee	b0ee700b	vmov.u16 r0, d0[3]
+900bb0ee	b0ee900b	invalid
+b00bb0ee	b0eeb00b	vmov.u16 r0, d16[2]
+d00bb0ee	b0eed00b	invalid
+f00bb0ee	b0eef00b	vmov.u16 r0, d16[3]
+10dbb0ee	b0ee10db	invalid
+30dbb0ee	b0ee30db	vmov.u16 sp, d0[2]
+50dbb0ee	b0ee50db	invalid
+70dbb0ee	b0ee70db	vmov.u16 sp, d0[3]
+90dbb0ee	b0ee90db	invalid
+b0dbb0ee	b0eeb0db	vmov.u16 sp, d16[2]
+d0dbb0ee	b0eed0db	invalid
+f0dbb0ee	b0eef0db	vmov.u16 sp, d16[3]
+10ebb0ee	b0ee10eb	invalid
+30ebb0ee	b0ee30eb	vmov.u16 lr, d0[2]
+50ebb0ee	b0ee50eb	invalid
+70ebb0ee	b0ee70eb	vmov.u16 lr, d0[3]
+90ebb0ee	b0ee90eb	invalid
+b0ebb0ee	b0eeb0eb	vmov.u16 lr, d16[2]
+d0ebb0ee	b0eed0eb	invalid
+f0ebb0ee	b0eef0eb	vmov.u16 lr, d16[3]
+10fbb0ee	b0ee10fb	invalid
+30fbb0ee	b0ee30fb	invalid
+50fbb0ee	b0ee50fb	invalid
+70fbb0ee	b0ee70fb	invalid
+90fbb0ee	b0ee90fb	invalid
+b0fbb0ee	b0eeb0fb	invalid
+d0fbb0ee	b0eed0fb	invalid
+f0fbb0ee	b0eef0fb	invalid
+100bb7ee	b7ee100b	invalid
+300bb7ee	b7ee300b	vmov.u16 r0, d7[2]
+500bb7ee	b7ee500b	invalid
+700bb7ee	b7ee700b	vmov.u16 r0, d7[3]
+10dbb7ee	b7ee10db	invalid
+30dbb7ee	b7ee30db	vmov.u16 sp, d7[2]
+50dbb7ee	b7ee50db	invalid
+70dbb7ee	b7ee70db	vmov.u16 sp, d7[3]
+10ebb7ee	b7ee10eb	invalid
+30ebb7ee	b7ee30eb	vmov.u16 lr, d7[2]
+50ebb7ee	b7ee50eb	invalid
+70ebb7ee	b7ee70eb	vmov.u16 lr, d7[3]
+10fbb7ee	b7ee10fb	invalid
+30fbb7ee	b7ee30fb	invalid
+50fbb7ee	b7ee50fb	invalid
+70fbb7ee	b7ee70fb	invalid
+900bbfee	bfee900b	invalid
+b00bbfee	bfeeb00b	vmov.u16 r0, d31[2]
+d00bbfee	bfeed00b	invalid
+f00bbfee	bfeef00b	vmov.u16 r0, d31[3]
+90dbbfee	bfee90db	invalid
+b0dbbfee	bfeeb0db	vmov.u16 sp, d31[2]
+d0dbbfee	bfeed0db	invalid
+f0dbbfee	bfeef0db	vmov.u16 sp, d31[3]
+90ebbfee	bfee90eb	invalid
+b0ebbfee	bfeeb0eb	vmov.u16 lr, d31[2]
+d0ebbfee	bfeed0eb	invalid
+f0ebbfee	bfeef0eb	vmov.u16 lr, d31[3]
+90fbbfee	bfee90fb	invalid
+b0fbbfee	bfeeb0fb	invalid
+d0fbbfee	bfeed0fb	invalid
+f0fbbfee	bfeef0fb	invalid
+100bc0ee	c0ee100b	vdup.8 d0, r0
+300bc0ee	c0ee300b	invalid
+500bc0ee	c0ee500b	invalid
+700bc0ee	c0ee700b	invalid
+900bc0ee	c0ee900b	vdup.8 d16, r0
+b00bc0ee	c0eeb00b	invalid
+d00bc0ee	c0eed00b	invalid
+f00bc0ee	c0eef00b	invalid
+10dbc0ee	c0ee10db	vdup.8 d0, sp
+30dbc0ee	c0ee30db	invalid
+50dbc0ee	c0ee50db	invalid
+70dbc0ee	c0ee70db	invalid
+90dbc0ee	c0ee90db	vdup.8 d16, sp
+b0dbc0ee	c0eeb0db	invalid
+d0dbc0ee	c0eed0db	invalid
+f0dbc0ee	c0eef0db	invalid
+10ebc0ee	c0ee10eb	vdup.8 d0, lr
+30ebc0ee	c0ee30eb	invalid
+50ebc0ee	c0ee50eb	invalid
+70ebc0ee	c0ee70eb	invalid
+90ebc0ee	c0ee90eb	vdup.8 d16, lr
+b0ebc0ee	c0eeb0eb	invalid
+d0ebc0ee	c0eed0eb	invalid
+f0ebc0ee	c0eef0eb	invalid
+10fbc0ee	c0ee10fb	invalid
+30fbc0ee	c0ee30fb	invalid
+50fbc0ee	c0ee50fb	invalid
+70fbc0ee	c0ee70fb	invalid
+90fbc0ee	c0ee90fb	invalid
+b0fbc0ee	c0eeb0fb	invalid
+d0fbc0ee	c0eed0fb	invalid
+f0fbc0ee	c0eef0fb	invalid
+100bc7ee	c7ee100b	vdup.8 d7, r0
+300bc7ee	c7ee300b	invalid
+500bc7ee	c7ee500b	invalid
+700bc7ee	c7ee700b	invalid
+10dbc7ee	c7ee10db	vdup.8 d7, sp
+30dbc7ee	c7ee30db	invalid
+50dbc7ee	c7ee50db	invalid
+70dbc7ee	c7ee70db	invalid
+10ebc7ee	c7ee10eb	vdup.8 d7, lr
+30ebc7ee	c7ee30eb	invalid
+50ebc7ee	c7ee50eb	invalid
+70ebc7ee	c7ee70eb	invalid
+10fbc7ee	c7ee10fb	invalid
+30fbc7ee	c7ee30fb	invalid
+50fbc7ee	c7ee50fb	invalid
+70fbc7ee	c7ee70fb	invalid
+900bcfee	cfee900b	vdup.8 d31, r0
+b00bcfee	cfeeb00b	invalid
+d00bcfee	cfeed00b	invalid
+f00bcfee	cfeef00b	invalid
+90dbcfee	cfee90db	vdup.8 d31, sp
+b0dbcfee	cfeeb0db	invalid
+d0dbcfee	cfeed0db	invalid
+f0dbcfee	cfeef0db	invalid
+90ebcfee	cfee90eb	vdup.8 d31, lr
+b0ebcfee	cfeeb0eb	invalid
+d0ebcfee	cfeed0eb	invalid
+f0ebcfee	cfeef0eb	invalid
+90fbcfee	cfee90fb	invalid
+b0fbcfee	cfeeb0fb	invalid
+d0fbcfee	cfeed0fb	invalid
+f0fbcfee	cfeef0fb	invalid
+100bd0ee	d0ee100b	vmov.u8 r0, d0[0]
+300bd0ee	d0ee300b	vmov.u8 r0, d0[1]
+500bd0ee	d0ee500b	vmov.u8 r0, d0[2]
+700bd0ee	d0ee700b	vmov.u8 r0, d0[3]
+900bd0ee	d0ee900b	vmov.u8 r0, d16[0]
+b00bd0ee	d0eeb00b	vmov.u8 r0, d16[1]
+d00bd0ee	d0eed00b	vmov.u8 r0, d16[2]
+f00bd0ee	d0eef00b	vmov.u8 r0, d16[3]
+10dbd0ee	d0ee10db	vmov.u8 sp, d0[0]
+30dbd0ee	d0ee30db	vmov.u8 sp, d0[1]
+50dbd0ee	d0ee50db	vmov.u8 sp, d0[2]
+70dbd0ee	d0ee70db	vmov.u8 sp, d0[3]
+90dbd0ee	d0ee90db	vmov.u8 sp, d16[0]
+b0dbd0ee	d0eeb0db	vmov.u8 sp, d16[1]
+d0dbd0ee	d0eed0db	vmov.u8 sp, d16[2]
+f0dbd0ee	d0eef0db	vmov.u8 sp, d16[3]
+10ebd0ee	d0ee10eb	vmov.u8 lr, d0[0]
+30ebd0ee	d0ee30eb	vmov.u8 lr, d0[1]
+50ebd0ee	d0ee50eb	vmov.u8 lr, d0[2]
+70ebd0ee	d0ee70eb	vmov.u8 lr, d0[3]
+90ebd0ee	d0ee90eb	vmov.u8 lr, d16[0]
+b0ebd0ee	d0eeb0eb	vmov.u8 lr, d16[1]
+d0ebd0ee	d0eed0eb	vmov.u8 lr, d16[2]
+f0ebd0ee	d0eef0eb	vmov.u8 lr, d16[3]
+10fbd0ee	d0ee10fb	invalid
+30fbd0ee	d0ee30fb	invalid
+50fbd0ee	d0ee50fb	invalid
+70fbd0ee	d0ee70fb	invalid
+90fbd0ee	d0ee90fb	invalid
+b0fbd0ee	d0eeb0fb	invalid
+d0fbd0ee	d0eed0fb	invalid
+f0fbd0ee	d0eef0fb	invalid
+100bd7ee	d7ee100b	vmov.u8 r0, d7[0]
+300bd7ee	d7ee300b	vmov.u8 r0, d7[1]
+500bd7ee	d7ee500b	vmov.u8 r0, d7[2]
+700bd7ee	d7ee700b	vmov.u8 r0, d7[3]
+10dbd7ee	d7ee10db	vmov.u8 sp, d7[0]
+30dbd7ee	d7ee30db	vmov.u8 sp, d7[1]
+50dbd7ee	d7ee50db	vmov.u8 sp, d7[2]
+70dbd7ee	d7ee70db	vmov.u8 sp, d7[3]
+10ebd7ee	d7ee10eb	vmov.u8 lr, d7[0]
+30ebd7ee	d7ee30eb	vmov.u8 lr, d7[1]
+50ebd7ee	d7ee50eb	vmov.u8 lr, d7[2]
+70ebd7ee	d7ee70eb	vmov.u8 lr, d7[3]
+10fbd7ee	d7ee10fb	invalid
+30fbd7ee	d7ee30fb	invalid
+50fbd7ee	d7ee50fb	invalid
+70fbd7ee	d7ee70fb	invalid
+900bdfee	dfee900b	vmov.u8 r0, d31[0]
+b00bdfee	dfeeb00b	vmov.u8 r0, d31[1]
+d00bdfee	dfeed00b	vmov.u8 r0, d31[2]
+f00bdfee	dfeef00b	vmov.u8 r0, d31[3]
+90dbdfee	dfee90db	vmov.u8 sp, d31[0]
+b0dbdfee	dfeeb0db	vmov.u8 sp, d31[1]
+d0dbdfee	dfeed0db	vmov.u8 sp, d31[2]
+f0dbdfee	dfeef0db	vmov.u8 sp, d31[3]
+90ebdfee	dfee90eb	vmov.u8 lr, d31[0]
+b0ebdfee	dfeeb0eb	vmov.u8 lr, d31[1]
+d0ebdfee	dfeed0eb	vmov.u8 lr, d31[2]
+f0ebdfee	dfeef0eb	vmov.u8 lr, d31[3]
+90fbdfee	dfee90fb	invalid
+b0fbdfee	dfeeb0fb	invalid
+d0fbdfee	dfeed0fb	invalid
+f0fbdfee	dfeef0fb	invalid
+100be0ee	e0ee100b	vdup.8 q0, r0
+300be0ee	e0ee300b	invalid
+500be0ee	e0ee500b	invalid
+700be0ee	e0ee700b	invalid
+900be0ee	e0ee900b	vdup.8 q8, r0
+b00be0ee	e0eeb00b	invalid
+d00be0ee	e0eed00b	invalid
+f00be0ee	e0eef00b	invalid
+10dbe0ee	e0ee10db	vdup.8 q0, sp
+30dbe0ee	e0ee30db	invalid
+50dbe0ee	e0ee50db	invalid
+70dbe0ee	e0ee70db	invalid
+90dbe0ee	e0ee90db	vdup.8 q8, sp
+b0dbe0ee	e0eeb0db	invalid
+d0dbe0ee	e0eed0db	invalid
+f0dbe0ee	e0eef0db	invalid
+10ebe0ee	e0ee10eb	vdup.8 q0, lr
+30ebe0ee	e0ee30eb	invalid
+50ebe0ee	e0ee50eb	invalid
+70ebe0ee	e0ee70eb	invalid
+90ebe0ee	e0ee90eb	vdup.8 q8, lr
+b0ebe0ee	e0eeb0eb	invalid
+d0ebe0ee	e0eed0eb	invalid
+f0ebe0ee	e0eef0eb	invalid
+10fbe0ee	e0ee10fb	invalid
+30fbe0ee	e0ee30fb	invalid
+50fbe0ee	e0ee50fb	invalid
+70fbe0ee	e0ee70fb	invalid
+90fbe0ee	e0ee90fb	invalid
+b0fbe0ee	e0eeb0fb	invalid
+d0fbe0ee	e0eed0fb	invalid
+f0fbe0ee	e0eef0fb	invalid
+100ae1ee	e1ee100a	vmsr fpscr, r0
+10dae1ee	e1ee10da	vmsr fpscr, sp
+10eae1ee	e1ee10ea	vmsr fpscr, lr
+10fae1ee	e1ee10fa	invalid
+100be7ee	e7ee100b	invalid
+300be7ee	e7ee300b	invalid
+500be7ee	e7ee500b	invalid
+700be7ee	e7ee700b	invalid
+10dbe7ee	e7ee10db	invalid
+30dbe7ee	e7ee30db	invalid
+50dbe7ee	e7ee50db	invalid
+70dbe7ee	e7ee70db	invalid
+10ebe7ee	e7ee10eb	invalid
+30ebe7ee	e7ee30eb	invalid
+50ebe7ee	e7ee50eb	invalid
+70ebe7ee	e7ee70eb	invalid
+10fbe7ee	e7ee10fb	invalid
+30fbe7ee	e7ee30fb	invalid
+50fbe7ee	e7ee50fb	invalid
+70fbe7ee	e7ee70fb	invalid
+100ae8ee	e8ee100a	vmsr fpexc, r0
+10dae8ee	e8ee10da	vmsr fpexc, sp
+10eae8ee	e8ee10ea	vmsr fpexc, lr
+10fae8ee	e8ee10fa	invalid
+100ae9ee	e9ee100a	vmsr fpinst, r0
+10dae9ee	e9ee10da	vmsr fpinst, sp
+10eae9ee	e9ee10ea	vmsr fpinst, lr
+10fae9ee	e9ee10fa	invalid
+100aeaee	eaee100a	vmsr fpinst2, r0
+10daeaee	eaee10da	vmsr fpinst2, sp
+10eaeaee	eaee10ea	vmsr fpinst2, lr
+10faeaee	eaee10fa	invalid
+900befee	efee900b	invalid
+b00befee	efeeb00b	invalid
+d00befee	efeed00b	invalid
+f00befee	efeef00b	invalid
+90dbefee	efee90db	invalid
+b0dbefee	efeeb0db	invalid
+d0dbefee	efeed0db	invalid
+f0dbefee	efeef0db	invalid
+90ebefee	efee90eb	invalid
+b0ebefee	efeeb0eb	invalid
+d0ebefee	efeed0eb	invalid
+f0ebefee	efeef0eb	invalid
+90fbefee	efee90fb	invalid
+b0fbefee	efeeb0fb	invalid
+d0fbefee	efeed0fb	invalid
+f0fbefee	efeef0fb	invalid
+100af0ee	f0ee100a	vmrs r0, fpsid
+100bf0ee	f0ee100b	vmov.u8 r0, d0[4]
+300bf0ee	f0ee300b	vmov.u8 r0, d0[5]
+500bf0ee	f0ee500b	vmov.u8 r0, d0[6]
+700bf0ee	f0ee700b	vmov.u8 r0, d0[7]
+900bf0ee	f0ee900b	vmov.u8 r0, d16[4]
+b00bf0ee	f0eeb00b	vmov.u8 r0, d16[5]
+d00bf0ee	f0eed00b	vmov.u8 r0, d16[6]
+f00bf0ee	f0eef00b	vmov.u8 r0, d16[7]
+10daf0ee	f0ee10da	vmrs sp, fpsid
+10dbf0ee	f0ee10db	vmov.u8 sp, d0[4]
+30dbf0ee	f0ee30db	vmov.u8 sp, d0[5]
+50dbf0ee	f0ee50db	vmov.u8 sp, d0[6]
+70dbf0ee	f0ee70db	vmov.u8 sp, d0[7]
+90dbf0ee	f0ee90db	vmov.u8 sp, d16[4]
+b0dbf0ee	f0eeb0db	vmov.u8 sp, d16[5]
+d0dbf0ee	f0eed0db	vmov.u8 sp, d16[6]
+f0dbf0ee	f0eef0db	vmov.u8 sp, d16[7]
+10eaf0ee	f0ee10ea	vmrs lr, fpsid
+10ebf0ee	f0ee10eb	vmov.u8 lr, d0[4]
+30ebf0ee	f0ee30eb	vmov.u8 lr, d0[5]
+50ebf0ee	f0ee50eb	vmov.u8 lr, d0[6]
+70ebf0ee	f0ee70eb	vmov.u8 lr, d0[7]
+90ebf0ee	f0ee90eb	vmov.u8 lr, d16[4]
+b0ebf0ee	f0eeb0eb	vmov.u8 lr, d16[5]
+d0ebf0ee	f0eed0eb	vmov.u8 lr, d16[6]
+f0ebf0ee	f0eef0eb	vmov.u8 lr, d16[7]
+10faf0ee	f0ee10fa	invalid
+10fbf0ee	f0ee10fb	invalid
+30fbf0ee	f0ee30fb	invalid
+50fbf0ee	f0ee50fb	invalid
+70fbf0ee	f0ee70fb	invalid
+90fbf0ee	f0ee90fb	invalid
+b0fbf0ee	f0eeb0fb	invalid
+d0fbf0ee	f0eed0fb	invalid
+f0fbf0ee	f0eef0fb	invalid
+100af1ee	f1ee100a	vmrs r0, fpscr
+10daf1ee	f1ee10da	vmrs sp, fpscr
+10eaf1ee	f1ee10ea	vmrs lr, fpscr
+10faf1ee	f1ee10fa	vmrs apsr_nzcv, fpscr
+100af5ee	f5ee100a	vmrs r0, mvfr2
+10daf5ee	f5ee10da	vmrs sp, mvfr2
+10eaf5ee	f5ee10ea	vmrs lr, mvfr2
+10faf5ee	f5ee10fa	invalid
+100af6ee	f6ee100a	vmrs r0, mvfr1
+10daf6ee	f6ee10da	vmrs sp, mvfr1
+10eaf6ee	f6ee10ea	vmrs lr, mvfr1
+10faf6ee	f6ee10fa	invalid
+100af7ee	f7ee100a	vmrs r0, mvfr0
+100bf7ee	f7ee100b	vmov.u8 r0, d7[4]
+300bf7ee	f7ee300b	vmov.u8 r0, d7[5]
+500bf7ee	f7ee500b	vmov.u8 r0, d7[6]
+700bf7ee	f7ee700b	vmov.u8 r0, d7[7]
+10daf7ee	f7ee10da	vmrs sp, mvfr0
+10dbf7ee	f7ee10db	vmov.u8 sp, d7[4]
+30dbf7ee	f7ee30db	vmov.u8 sp, d7[5]
+50dbf7ee	f7ee50db	vmov.u8 sp, d7[6]
+70dbf7ee	f7ee70db	vmov.u8 sp, d7[7]
+10eaf7ee	f7ee10ea	vmrs lr, mvfr0
+10ebf7ee	f7ee10eb	vmov.u8 lr, d7[4]
+30ebf7ee	f7ee30eb	vmov.u8 lr, d7[5]
+50ebf7ee	f7ee50eb	vmov.u8 lr, d7[6]
+70ebf7ee	f7ee70eb	vmov.u8 lr, d7[7]
+10faf7ee	f7ee10fa	invalid
+10fbf7ee	f7ee10fb	invalid
+30fbf7ee	f7ee30fb	invalid
+50fbf7ee	f7ee50fb	invalid
+70fbf7ee	f7ee70fb	invalid
+100af8ee	f8ee100a	vmrs r0, fpexc
+10daf8ee	f8ee10da	vmrs sp, fpexc
+10eaf8ee	f8ee10ea	vmrs lr, fpexc
+10faf8ee	f8ee10fa	invalid
+100af9ee	f9ee100a	vmrs r0, fpinst
+10daf9ee	f9ee10da	vmrs sp, fpinst
+10eaf9ee	f9ee10ea	vmrs lr, fpinst
+10faf9ee	f9ee10fa	invalid
+100afaee	faee100a	vmrs r0, fpinst2
+10dafaee	faee10da	vmrs sp, fpinst2
+10eafaee	faee10ea	vmrs lr, fpinst2
+10fafaee	faee10fa	invalid
+900bffee	ffee900b	vmov.u8 r0, d31[4]
+b00bffee	ffeeb00b	vmov.u8 r0, d31[5]
+d00bffee	ffeed00b	vmov.u8 r0, d31[6]
+f00bffee	ffeef00b	vmov.u8 r0, d31[7]
+90dbffee	ffee90db	vmov.u8 sp, d31[4]
+b0dbffee	ffeeb0db	vmov.u8 sp, d31[5]
+d0dbffee	ffeed0db	vmov.u8 sp, d31[6]
+f0dbffee	ffeef0db	vmov.u8 sp, d31[7]
+90ebffee	ffee90eb	vmov.u8 lr, d31[4]
+b0ebffee	ffeeb0eb	vmov.u8 lr, d31[5]
+d0ebffee	ffeed0eb	vmov.u8 lr, d31[6]
+f0ebffee	ffeef0eb	vmov.u8 lr, d31[7]
+90fbffee	ffee90fb	invalid
+b0fbffee	ffeeb0fb	invalid
+d0fbffee	ffeed0fb	invalid
+f0fbffee	ffeef0fb	invalid

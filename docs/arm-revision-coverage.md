@@ -21,6 +21,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Miscellaneous two-register Advanced SIMD operations | Outside profile | Outside profile |
 | Advanced SIMD modified immediates and shifts by immediate | Outside profile | Outside profile |
 | Advanced SIMD element and structure loads and stores | Outside profile | Outside profile |
+| SIMD and VFP transfers between core and extension registers | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
 need a complete revision-aware decoder, coprocessor and optional extension
@@ -176,8 +177,43 @@ all 1,024 allocation and operand-field combinations in each mode. LLVM MC
 decoded and reassembled 510 allocated combinations per mode. Additional
 cases check register-list boundaries, alignment, and writeback. The native
 and WASM replay check both storage orders, the integer profiles, and the
-conditions of T32 lane and replicate transfers inside IT. Optional extension
-and SIMD register-transfer coverage remain incomplete.
+conditions of T32 lane and replicate transfers inside IT.
+
+## Core-register transfers for Advanced SIMD and VFP
+
+Unrestricted A32 and T32 Decode show VMOV lane insertions and signed,
+unsigned, and word extractions, and VDUP broadcasts from a core register
+into D or Q vectors. VFP moves cover one S register, a pair of consecutive
+S registers, or one D register. Moving an FP16 value to or from a core
+register requires the optional FP16 extension. VMRS and VMSR name FPSCR and selected system
+registers. Reading FPSCR flags into APSR is distinct from a PC write.
+Runtime access controls and processor-specific system registers remain
+outside the decoder's scope.
+
+The decoder retains encoded A32 conditions and permitted Thumb IT
+conditions. Conditional A32 FP16 moves and FP16 moves inside Thumb IT
+carry a diagnostic. Armv8-A operand constraints cover PC operands,
+repeated core destinations in a pair, out-of-bank S pairs, and reserved
+lane and duplicate selectors. The
+qualified integer profiles retain valid transfer bytes with a profile
+diagnostic because the profiles cover integer instructions.
+
+The [register-transfer matrix](../tests/fixtures/arm-neon-register-transfers.tsv)
+checks 668 allocated words and 564 boundary cases in each mode in both
+storage orders. All allocated rows reassembled to their original bytes
+with LLVM MC 23.1.6 targeting Armv8.6-A. A 135,552-word sweep varied the
+opcode, lane, vector and core-register fields across both modes and
+agreed with LLVM MC and the Arm operand constraints. It included 33,820
+rejected words. Aligned reference search skips the complete T32
+transfer and finds the following branch.
+
+On the licensed Windows HIEW 8.63 console, the sampled A32 transfers
+appeared as generic coprocessor operations. Its 16-bit decoder reported
+the T32 leading halfwords as undefined and displayed the second
+halfwords separately. Hiewbie uses the Arm architectural names and
+keeps four-byte T32 spans.
+[Arm SIMD and VFP register transfers](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=276) ·
+[Arm A32 transfer allocations and FP16](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_AArch32_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/a32_encindex.html)
 
 ## System instruction revision boundaries
 

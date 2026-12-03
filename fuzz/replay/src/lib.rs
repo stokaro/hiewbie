@@ -118,6 +118,7 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_miscellaneous()
             + arm_neon_conformance::check_immediates()
             + arm_neon_conformance::check_mixed_and_permute()
+            + arm_neon_conformance::check_register_transfers()
             + arm_pc_write_conformance::check()
             + dos_near_slot_conformance::check()
             + ne_far_slot_conformance::check()

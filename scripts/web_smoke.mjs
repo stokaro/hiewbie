@@ -1235,6 +1235,45 @@ try {
     assert.deepEqual(await readFile(mixedThumb), mixedThumbBytes);
     console.log("PASS: Chromium decoded mixed-width NEON, vector lanes and register tables, and checked Thumb IT.");
 
+    const armRegisterTransfer = join(directory, "arm-register-transfer.bin");
+    const armRegisterBytes = Buffer.from("F0CB6F1E3F2B43EC10FAF1EE", "hex");
+    await writeFile(armRegisterTransfer, armRegisterBytes);
+    await selectFile("#file", armRegisterTransfer);
+    await poll("A32 core-register transfer fixture", async () =>
+        (await text("#filename")) === "arm-register-transfer.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 conditional lane, pair, and flag transfers", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vmovne.8 d31[7], r12",
+            "vmov d31, r2, r3",
+            "vmrs apsr_nzcv, fpscr",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(armRegisterTransfer), armRegisterBytes);
+
+    const thumbRegisterTransfer = join(directory, "thumb-register-transfer-be32.bin");
+    const thumbRegisterBytes = Buffer.from("BF0CEE6FCBF0EE8FCBB0BF08EE0009102009", "hex");
+    await writeFile(thumbRegisterTransfer, thumbRegisterBytes);
+    await selectFile("#file", thumbRegisterTransfer);
+    await poll("T32 core-register transfer fixture", async () =>
+        (await text("#filename")) === "thumb-register-transfer-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 register moves with permitted and forbidden IT conditions", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vmoveq.8 d31[7], r12",
+            "vdupne.16 d31, r12",
+            "not permitted in a Thumb IT block",
+            "movs r0, 0x9",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(thumbRegisterTransfer), thumbRegisterBytes);
+    console.log("PASS: Chromium decoded ARM register transfers and preserved Thumb IT boundaries.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.

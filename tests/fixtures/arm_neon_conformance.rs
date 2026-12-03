@@ -2,7 +2,10 @@
 
 use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus, decode_one};
-use hiewbie_core::{Command, Document, Editor, MemorySource, ViewMode};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
+    ViewMode,
+};
 
 pub fn check() -> usize {
     check_matrix(include_str!("arm-neon-three-same.tsv"))
@@ -70,10 +73,72 @@ pub fn check_mixed_and_permute() -> usize {
         )
 }
 
+pub fn check_register_transfers() -> usize {
+    let source = [0xf0, 0xcb, 0x6f, 0x1e]; // vmovne.8 d31[7], r12
+    let row = decode_one(
+        &source,
+        VirtualAddress::new(0),
+        DecodeMode::Arm,
+        Endian::Little,
+    )
+    .unwrap();
+    assert_eq!(row.status, DecodeStatus::Decoded);
+    assert_eq!(row.bytes(), source);
+    assert_eq!(row.text, "vmovne.8 d31[7], r12");
+
+    1 + check_matrix(include_str!("arm-neon-register-transfers.tsv"))
+        + check_thumb_it(
+            // ite eq; vmoveq.8 d31[7],r12; vdupne.16 d31,r12; movs r0,#9.
+            [
+                0x0c, 0xbf, 0x6f, 0xee, 0xf0, 0xcb, 0x8f, 0xee, 0xb0, 0xcb, 9, 0x20,
+            ],
+            "vmoveq.8 d31[7], r12",
+            "vdupne.16 d31, r12",
+        )
+        + check_register_transfer_reference_boundary()
+}
+
+fn check_register_transfer_reference_boundary() -> usize {
+    let source = [0x6f, 0xee, 0xf0, 0xcb, 0x00, 0xe0, 0x00, 0xbf, 0x09, 0x20];
+    for endian in [Endian::Little, Endian::Big] {
+        let mut bytes = source;
+        if endian == Endian::Big {
+            for halfword in bytes.chunks_exact_mut(2) {
+                halfword.reverse();
+            }
+        }
+        let mut editor = code_editor(&bytes, DecodeMode::Thumb, endian);
+        let target = FileOffset::new(8);
+        let branch = FileOffset::new(4);
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: Some(false),
+            })
+            .unwrap();
+        let progress = (0..bytes.len())
+            .map(|_| editor.step_reference_list(1).unwrap())
+            .find(|progress| *progress != ReferenceListProgress::Scanning);
+        assert_eq!(progress, Some(ReferenceListProgress::Complete));
+        let hits = editor.reference_list().unwrap().hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].kind, ReferenceKind::Branch);
+        assert_eq!(hits[0].source.offset, branch);
+        assert_eq!(hits[0].bytes(), &bytes[4..6]);
+        editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+        assert_eq!(editor.cursor(), branch);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+    }
+    2
+}
+
 fn check_forbidden_it_forms() -> usize {
     let mut cases = 0;
     for instruction in [
         [0xb0, 0xff, 0x02, 0x03], // aese.8 q0, q1
+        [0x00, 0xee, 0x10, 0x09], // vmov.f16 s0, r0
         [0xba, 0xff, 0x42, 0x04], // vrintn.f32 q0, q1
         [0xbb, 0xff, 0x42, 0x00], // vcvta.s32.f32 q0, q1
         [0x02, 0xff, 0x44, 0x0c], // sha256h.32 q0, q1, q2
