@@ -821,6 +821,18 @@ impl Executable {
         self.va_to_file_with(address, |region| region.memory_size)
     }
 
+    /// A typed destination must identify one backing byte in both directions.
+    pub(crate) fn unique_va_to_file(
+        &self,
+        address: VirtualAddress,
+    ) -> Result<FileOffset, AddressError> {
+        let offset = self.va_to_file(address)?;
+        if self.file_to_va(offset)? != address {
+            return Err(AddressError::Ambiguous);
+        }
+        Ok(offset)
+    }
+
     fn va_to_file_with(
         &self,
         address: VirtualAddress,

@@ -172,9 +172,9 @@ or out-of-document destinations fail before cursor and decoder-context changes.
 
 Successful navigation clears any previous symbol-derived decoder hint and moves
 to the chosen span. It does not edit bytes, apply relocations, repair headers,
-load an image, or save the document. Entry navigation retains its separate
-checked VA translation; an unbacked declared entry remains visible as metadata
-without acquiring a file destination.
+load an image, or save the document. Entry navigation checks the address
+mapping in both directions. An unbacked or ambiguous entry can remain visible
+as declared metadata. Its navigation leaves the cursor and history in place.
 
 ## ELF32 and ELF64
 
@@ -895,7 +895,7 @@ and [universal header layouts](https://github.com/apple-oss-distributions/xnu/bl
 | Structure | Implemented inspection | Explicit limits |
 | --- | --- | --- |
 | Every load command | Original type, size, and complete bounded raw command range | Unknown commands remain unsupported, including commands marked required by dyld; inspection does not establish loadability |
-| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Complete section descriptors with invalid file or virtual extents remain raw. Linked images retain their checked segment mappings. Relocatable objects retain independent section mappings and checked physical records. |
+| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Invalid segment extents retain the raw command and its numeric and name fields. Checked mappings disjoint from the invalid claims remain available. |
 | `SG_HIGHVM` | Zero-fill prefix and file-backed suffix | The prefix has no file target |
 | `MH_OBJECT` sections | Section-specific file/VA mappings and relocation value locations | Compact object sections need not share the aggregate segment displacement |
 | `LC_MAIN` | `EntryOffset` and `StackSize` fields and a checked entry within the stored `__TEXT` bytes | Nonzero `__TEXT` file offsets, ambiguous mappings, and unavailable entries retain raw command bytes and an explanation. |
@@ -921,6 +921,14 @@ follow the verified data ranges. Raw interpretation can decode the same bytes
 directly. A malformed entry leaves independent verified ranges available.
 [Apple load-command layout](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h)
 and [LLVM link-time offsets](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/MachO/SyntheticSections.cpp#L1011-L1024).
+
+An invalid file or virtual extent in a complete segment descriptor leaves the
+command and its stored fields available. Its sections remain part of the raw
+command. The range map reports incomplete coverage, and a valid mapping
+overlapping the damaged segment's declared file or virtual range is omitted.
+A damaged `__TEXT` declaration prevents `LC_MAIN` from selecting a different
+`__TEXT` segment. Entry and thread targets require a unique mapping in both
+directions. The declared thread PC remains visible.
 
 A bounded `MH_OBJECT` section table whose count disagrees with its command
 size remains available as a raw record. Later commands can still expose

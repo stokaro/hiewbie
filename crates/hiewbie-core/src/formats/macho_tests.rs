@@ -794,7 +794,175 @@ fn empty_high_vm_backing_and_invalid_segment_extent_are_distinguished() {
     assert_eq!(record(&image, "Command[1] LC_UNIXTHREAD").target, None);
     let mut bytes = unix_thread(cpu, false, false);
     segment_mapping(&mut bytes, cpu, false, 0x1000, 0x100, 0x400, 0x101, 1);
-    assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    let image = analyze(bytes).unwrap();
+    let segment = record(&image, "Command[0] LC_SEGMENT_64");
+    assert_eq!(segment.status, StructureStatus::Unsupported);
+    assert_eq!(segment.target, None);
+    assert!(image.regions.is_empty());
+    assert_eq!(record(&image, "Command[1] LC_UNIXTHREAD").target, None);
+}
+
+#[test]
+fn malformed_segment_retains_checked_fields_and_independent_mappings() {
+    for cpu in [7, 0x0100_0007] {
+        let kind = if cpu == 7 {
+            "LC_SEGMENT"
+        } else {
+            "LC_SEGMENT_64"
+        };
+        let narrow = cpu == 7;
+        let address_limit = if narrow {
+            u64::from(u32::MAX)
+        } else {
+            u64::MAX
+        };
+        let file_size_field = if narrow { 36 } else { 48 };
+        for big in [false, true] {
+            for (address, offset, stored, damaged_text, keep_text_mapping) in [
+                (0x3000, 0x900, 0x101, false, true),
+                (0x1500, 0x900, 0x101, false, false),
+                (0x3000, ENTRY as u64, 0x101, false, false),
+                (0x3000, 0x900, 0x101, true, true),
+                (0x3000, 0xb00, 0x100, false, true),
+                (address_limit - 0x7f, 0x900, 0x100, false, true),
+            ] {
+                let (mut bytes, damaged) =
+                    fixtures::malformed_segment_with_main(cpu, big, address, offset);
+                if damaged_text {
+                    bytes[damaged + 8..damaged + 14].copy_from_slice(b"__TEXT");
+                }
+                if narrow {
+                    put32(&mut bytes, damaged + file_size_field, stored as u32, big);
+                } else {
+                    put64(&mut bytes, damaged + file_size_field, stored, big);
+                }
+                let mut editor = crate::Editor::new(Document::new(MemorySource::new(bytes)), false);
+                editor.refresh_analysis();
+                let image = editor.executable().expect("bounded invalid segment");
+                let name = format!("Command[2] {kind}");
+                let row = record(image, &name);
+                assert_eq!(row.status, StructureStatus::Unsupported);
+                assert_eq!(row.record.offset.get(), damaged as u64);
+                assert_eq!(row.record.len, segment_size(cpu) as u64);
+                assert_eq!(row.target, None);
+                let width = if narrow { 4 } else { 8 };
+                let file_size = image
+                    .fields
+                    .iter()
+                    .find(|f| f.name == "Segment[2].FileSize")
+                    .unwrap();
+                assert_eq!(
+                    file_size.range.offset.get(),
+                    (damaged + file_size_field) as u64
+                );
+                assert_eq!(file_size.range.len, width);
+                assert_eq!(file_size.value, stored);
+                assert_eq!(
+                    image.entry.map(VirtualAddress::get),
+                    (keep_text_mapping && !damaged_text).then_some(0x1500)
+                );
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1500)),
+                    if keep_text_mapping {
+                        Ok(FileOffset::new(ENTRY as u64))
+                    } else {
+                        Err(AddressError::Unmapped)
+                    }
+                );
+                let layout = image.file_layout().unwrap();
+                assert!(layout.inventory_incomplete());
+                assert!(!layout.ranges().iter().any(|row| matches!(
+                    row,
+                    ImageRange::File {
+                        kind: FileRangeKind::UnclaimedTail,
+                        ..
+                    }
+                )));
+                let selection = image
+                    .structure_ref(
+                        image
+                            .records
+                            .iter()
+                            .position(|row| row.name == name)
+                            .unwrap(),
+                    )
+                    .unwrap();
+                editor
+                    .dispatch(crate::Command::Goto(FileOffset::new(11)))
+                    .unwrap();
+                let history = editor.navigation_order();
+                assert!(
+                    editor
+                        .dispatch(crate::Command::GotoStructure(selection))
+                        .is_err()
+                );
+                assert_eq!(editor.cursor(), FileOffset::new(11));
+                assert_eq!(editor.navigation_order(), history);
+                editor
+                    .dispatch(crate::Command::GotoStructureRecord(selection))
+                    .unwrap();
+                assert_eq!(editor.cursor().get(), damaged as u64);
+                assert!(!editor.document().is_dirty());
+            }
+        }
+    }
+}
+
+#[test]
+fn macho_entry_and_thread_targets_require_a_unique_file_mapping() {
+    for cpu in [7, 0x0100_0007] {
+        let kind = if cpu == 7 {
+            "LC_SEGMENT"
+        } else {
+            "LC_SEGMENT_64"
+        };
+        for big in [false, true] {
+            let (mut main, second) =
+                fixtures::malformed_segment_with_main(cpu, big, 0x3000, ENTRY as u64);
+            // Correct the size. Its valid file range aliases __TEXT under another VA.
+            if cpu == 7 {
+                put32(&mut main, second + 36, 0x100, big);
+            } else {
+                put64(&mut main, second + 48, 0x100, big);
+            }
+            let mut thread = unix_thread(cpu, big, false);
+            fixtures::append_command(
+                &mut thread,
+                cpu,
+                big,
+                &main[second..second + segment_size(cpu)],
+            );
+            for (bytes, entry_command, expected_entry) in [
+                (main, "Command[1] LC_MAIN", None),
+                (thread, "Command[1] LC_UNIXTHREAD", Some(0x1500)),
+            ] {
+                let mut editor = crate::Editor::new(Document::new(MemorySource::new(bytes)), false);
+                editor.refresh_analysis();
+                let image = editor.executable().unwrap();
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1500)),
+                    Ok(FileOffset::new(ENTRY as u64))
+                );
+                assert_eq!(
+                    image.file_to_va(FileOffset::new(ENTRY as u64)),
+                    Err(AddressError::Ambiguous)
+                );
+                assert_eq!(image.entry.map(VirtualAddress::get), expected_entry);
+                assert_eq!(record(image, entry_command).target, None);
+                assert_eq!(
+                    record(image, &format!("Command[2] {kind}")).status,
+                    StructureStatus::Interpreted
+                );
+                editor
+                    .dispatch(crate::Command::Goto(FileOffset::new(13)))
+                    .unwrap();
+                let history = editor.navigation_order();
+                assert!(editor.dispatch(crate::Command::GotoEntry).is_err());
+                assert_eq!(editor.cursor(), FileOffset::new(13));
+                assert_eq!(editor.navigation_order(), history);
+            }
+        }
+    }
 }
 
 #[test]

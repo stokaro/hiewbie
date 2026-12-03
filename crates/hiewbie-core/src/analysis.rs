@@ -1339,7 +1339,8 @@ impl Analysis {
             // is not a byte to skip, nor a rule for user-entered arbitrary VAs.
             entry = VirtualAddress::new(entry.get() & !1);
         }
-        self.virtual_offset(entry, len)
+        let offset = image.unique_va_to_file(entry).map_err(analysis_error)?;
+        check_target_offset(offset, len)
     }
 
     pub fn select_slice<S: ByteSource>(

@@ -612,6 +612,38 @@ fn elf_overlaps_preserve_inspection_and_reject_ambiguous_translation() {
 }
 
 #[test]
+fn entry_navigation_rejects_physical_aliases_in_pe_and_elf() {
+    let endian = Endian::Little;
+    let mut pe = pe_fixture(32);
+    put16(&mut pe, 0x86, 2, endian);
+    pe.copy_within(0xf8..0xf8 + 40, 0xf8 + 40);
+    put32(&mut pe, 0xf8 + 40 + 12, 0x800, endian);
+
+    let mut elf = elf_fixture(64, endian);
+    put16(&mut elf, 56, 2, endian);
+    elf.copy_within(64..120, 120);
+    put64(&mut elf, 120 + 16, 0x50_0000, endian);
+    for bytes in [pe, elf] {
+        let mut editor = crate::Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let offset = image.va_to_file(image.entry.unwrap()).unwrap();
+        assert_eq!(image.file_to_va(offset), Err(AddressError::Ambiguous));
+        let cursor = FileOffset::new(12);
+        editor.dispatch(crate::Command::Goto(cursor)).unwrap();
+        let history = editor.navigation_order();
+        let failure = editor.dispatch(crate::Command::GotoEntry).unwrap_err();
+        assert!(
+            failure.to_string().contains("overlapping mappings"),
+            "{failure}"
+        );
+        assert_eq!(editor.cursor(), cursor);
+        assert_eq!(editor.navigation_order(), history);
+        assert!(editor.dispatch(crate::Command::Goto(offset)).is_ok());
+    }
+}
+
+#[test]
 fn macho_widths_and_endianness_resolve_entry_and_zero_fill() {
     for bits in [32, 64] {
         for endian in [Endian::Little, Endian::Big] {
@@ -660,21 +692,30 @@ fn macho_widths_and_endianness_resolve_entry_and_zero_fill() {
 
 #[test]
 fn macho_command_bounds_counts_and_segment_ranges_are_checked() {
-    let mut mutations = Vec::new();
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put32(&mut bytes, 36, 0, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put32(&mut bytes, 20, 88, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put64(&mut bytes, 32 + 40, u64::MAX - 16, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put64(&mut bytes, 32 + 24, u64::MAX - 16, Endian::Little);
-    mutations.push(bytes);
-    for bytes in mutations {
+    for (field, value) in [(36, 0), (20, 88)] {
+        let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
+        put32(&mut bytes, field, value, Endian::Little);
         assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    }
+    for (field, name) in [(32 + 40, "FileOffset"), (32 + 24, "VirtualAddress")] {
+        let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
+        put64(&mut bytes, field, u64::MAX - 16, Endian::Little);
+        let image = analyze(bytes).unwrap().unwrap();
+        assert!(image.regions.is_empty());
+        assert_eq!(image.entry, None);
+        let record = &image.records[0];
+        assert_eq!(record.status, StructureStatus::Unsupported);
+        assert_eq!(record.record.offset, FileOffset::new(32));
+        assert_eq!(record.record.len, 72);
+        assert_eq!(record.target, None);
+        let value = image
+            .fields
+            .iter()
+            .find(|f| f.name == format!("Segment[0].{name}"))
+            .unwrap();
+        assert_eq!(value.range.offset.get(), field as u64);
+        assert_eq!(value.value, u64::MAX - 16);
+        assert!(image.file_layout().unwrap().inventory_incomplete());
     }
 }
 
