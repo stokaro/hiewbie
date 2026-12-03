@@ -2180,6 +2180,90 @@ fn arm_te_highlow_interworks_and_keeps_stripped_file_coordinates() {
 }
 
 #[test]
+fn x86_coff_indirect_branches_check_base_writes_before_following() {
+    use crate::pe_directory_fixture::{dword, sample, word};
+    const SOURCE: FileOffset = FileOffset::new(0x200);
+    const SLOT: FileOffset = FileOffset::new(0x230);
+    const TARGET: FileOffset = FileOffset::new(0x250);
+
+    for (machine, wide) in [(0x14c, false), (0x8664, true)] {
+        for (extra, expected) in [
+            (0, None),
+            (0x2032, Some("checked full-width base relocation")),
+            (
+                0x2000,
+                Some("base relocation overlaps the branch instruction"),
+            ),
+            (0xf030, Some("base relocation metadata is incomplete")),
+        ] {
+            let mut bytes = sample(machine);
+            let table = 0x98 + if wide { 112 } else { 96 };
+            bytes[table..table + 17 * 8].fill(0);
+            bytes[0x200..].fill(0);
+            dword(&mut bytes, table + 5 * 8, 0x1200);
+            dword(&mut bytes, table + 5 * 8 + 4, 16);
+            dword(&mut bytes, 0x400, 0x1000);
+            dword(&mut bytes, 0x404, 16);
+            bytes[0x200..0x202].copy_from_slice(&[0xff, 0x15]);
+            if wide {
+                dword(&mut bytes, 0x202, 0x2a); // RIP-relative call through RVA 1030h.
+                put64(&mut bytes, 0x230, 0x401050);
+                put64(&mut bytes, 0x240, 0x401050);
+                word(&mut bytes, 0x40a, 0xa030);
+                word(&mut bytes, 0x40c, 0xa040);
+            } else {
+                dword(&mut bytes, 0x202, 0x401030); // Absolute call through RVA 1030h.
+                dword(&mut bytes, 0x230, 0x401050);
+                dword(&mut bytes, 0x240, 0x401050);
+                word(&mut bytes, 0x408, 0x3002); // Linker rebase of the call's address operand.
+                word(&mut bytes, 0x40a, 0x3030);
+                word(&mut bytes, 0x40c, 0x3040);
+            }
+            bytes[0x250] = 0xc3;
+            word(&mut bytes, 0x40e, extra);
+
+            let mut editor = editor(bytes);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor.dispatch(Command::Goto(SOURCE)).unwrap();
+            editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+            assert_eq!(editor.cursor(), SLOT);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            let order = editor.navigation_order();
+            let result = editor.dispatch(Command::FollowBranch(1));
+            if let Some(expected) = expected {
+                let error = result.unwrap_err();
+                assert!(error.to_string().contains(expected), "{error}");
+                assert_eq!(editor.cursor(), SOURCE);
+                assert_eq!(editor.navigation_order(), order);
+            } else {
+                assert!(result.is_ok(), "{result:?}");
+                assert_eq!(editor.cursor(), TARGET);
+            }
+            if extra == 0x2032 {
+                editor.dispatch(Command::Goto(TARGET)).unwrap();
+                editor.dispatch(Command::FindReferences).unwrap();
+                assert_eq!(
+                    complete_reference_search(&mut editor, 3),
+                    SearchProgress::Found(FileOffset::new(0x240))
+                );
+                assert_eq!(
+                    editor.reference_relocation().unwrap().record.offset,
+                    FileOffset::new(0x40c)
+                );
+                editor.dispatch(Command::NextReference).unwrap();
+                loop {
+                    match editor.step_search(3) {
+                        Ok(Some(SearchProgress::Pending { .. })) => continue,
+                        Err(Error::ReferenceScanIncomplete) => break,
+                        other => panic!("expected a partial relocation inventory, got {other:?}"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn pe_relocation_reference_repeats_between_code_hits_and_hex_slots() {
     use crate::pe_directory_fixture::{dword, sample, word};
     let mut image = sample(0x14c);
@@ -2187,6 +2271,8 @@ fn pe_relocation_reference_repeats_between_code_hits_and_hex_slots() {
     image[0x200..0x2b0].fill(0x90);
     image[0x210] = 0xe9;
     dword(&mut image, 0x211, 0x2a0 - 0x215);
+    word(&mut image, 0x40e, 0);
+    word(&mut image, 0x410, 0);
     word(&mut image, 0x414, 0x3330);
     image[0x534..0x555].fill(0x90);
     image[0x550] = 0xe8;
@@ -2303,8 +2389,10 @@ fn repeat_f6_preserves_an_instruction_starting_inside_the_relocation_hit() {
 
 #[test]
 fn a_ready_relocation_reference_cannot_publish_after_its_slot_is_edited() {
-    use crate::pe_directory_fixture::{dword, sample};
+    use crate::pe_directory_fixture::{dword, sample, word};
     let mut image = sample(0x14c);
+    word(&mut image, 0x40e, 0);
+    word(&mut image, 0x410, 0);
     dword(&mut image, 0x510, 0x4010a0);
     let mut editor = editor(image);
     let target = FileOffset::new(0x2a0);
@@ -2333,6 +2421,8 @@ fn pe_relocation_reference_excludes_ambiguous_and_incomplete_tables() {
     for trailing_size in [None, Some(7)] {
         let mut bytes = sample(0x14c);
         dword(&mut bytes, 0x510, 0x4010a0);
+        word(&mut bytes, 0x40e, 0);
+        word(&mut bytes, 0x410, 0);
         if let Some(size) = trailing_size {
             let directory = 0x98 + 96 + 5 * 8;
             dword(&mut bytes, directory + 4, 32);
@@ -2365,8 +2455,9 @@ fn pe_relocation_reference_excludes_ambiguous_and_incomplete_tables() {
 
 #[test]
 fn te_relocation_reference_reports_preferred_va_and_stripped_file_offset() {
-    use crate::te_fixtures::{ENTRY, RELOCATION_TARGET, RELOCATIONS, te32, te64};
-    for (image, width) in [(te32(), 4), (te64(), 8)] {
+    use crate::te_fixtures::{ENTRY, RELOCATION_TARGET, RELOCATIONS, put16, te32, te64};
+    for (mut image, width) in [(te32(), 4), (te64(), 8)] {
+        put16(&mut image, RELOCATIONS + 10, 0);
         let mut editor = editor(image);
         editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
         editor

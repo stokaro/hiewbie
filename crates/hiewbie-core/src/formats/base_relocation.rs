@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use super::{AddressError, BinaryFormat, Executable, FileRange, Machine};
+use super::{AddressError, BinaryFormat, Executable, FileRange, Machine, RelocatedValue};
 
 /// Loader write spans in the image's RVA domain, including unbacked bytes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -17,30 +17,44 @@ impl Executable {
             && matches!(self.machine, Machine::Arm | Machine::Thumb)
     }
 
-    pub(crate) fn arm_base_relocations_available(&self) -> bool {
-        !self.arm_base_relocations.incomplete
+    pub(crate) fn uses_coff_base_relocations(&self) -> bool {
+        matches!(
+            self.format,
+            BinaryFormat::Pe32 | BinaryFormat::Pe64 | BinaryFormat::Te32 | BinaryFormat::Te64
+        )
     }
 
-    pub(crate) fn arm_base_relocation_overlaps(
-        &self,
-        source: FileRange,
-    ) -> Result<bool, AddressError> {
+    pub(crate) fn base_relocations_available(&self) -> bool {
+        !self.base_relocations.incomplete
+    }
+
+    pub(crate) fn base_relocation_overlaps(&self, source: FileRange) -> Result<bool, AddressError> {
         Ok(intersects(
-            &self.arm_base_relocations.writes,
+            &self.base_relocations.writes,
             self.base_relocation_rva(source)?,
         ))
     }
 
     pub(crate) fn pe_relocations_stripped(&self) -> bool {
-        self.format == BinaryFormat::Pe32
+        matches!(self.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
             && self
                 .fields
                 .iter()
                 .any(|field| field.name == "COFF.Characteristics" && field.value & 1 != 0)
     }
 
-    pub(crate) fn has_arm_base_relocation_writes(&self) -> bool {
-        !self.arm_base_relocations.writes.is_empty()
+    pub(crate) fn has_base_relocation_writes(&self) -> bool {
+        !self.base_relocations.writes.is_empty()
+    }
+
+    pub(crate) fn checked_coff_pointer(&self, source: FileRange) -> Option<RelocatedValue> {
+        let index = self
+            .pointer_relocations
+            .partition_point(|entry| entry.source.offset < source.offset);
+        self.pointer_relocations
+            .get(index)
+            .filter(|entry| entry.source == source)
+            .map(|entry| entry.value)
     }
 
     fn base_relocation_rva(&self, source: FileRange) -> Result<Range<u64>, AddressError> {
@@ -60,16 +74,19 @@ fn intersects(writes: &[Range<u64>], range: Range<u64>) -> bool {
         .is_some_and(|entry| entry.start < range.end)
 }
 
-pub(super) fn finish_arm_relocations(image: &mut Executable) {
-    if !image.is_arm_coff_image() {
+pub(super) fn finish_relocations(image: &mut Executable) {
+    if !image.uses_coff_base_relocations() {
         return;
     }
-    if image.arm_base_relocations.incomplete {
+    if image.pe_relocations_stripped() && image.has_base_relocation_writes() {
+        image.base_relocations.incomplete = true;
+    }
+    if image.base_relocations.incomplete {
         image.pointer_relocations.clear();
         image.pointer_relocations_incomplete = true;
         return;
     }
-    let mut writes = std::mem::take(&mut image.arm_base_relocations.writes);
+    let mut writes = std::mem::take(&mut image.base_relocations.writes);
     writes.sort_unstable_by_key(|range| (range.start, range.end));
     let mut disjoint = Vec::new();
     let mut conflicts = Vec::new();
@@ -87,7 +104,7 @@ pub(super) fn finish_arm_relocations(image: &mut Executable) {
         }
         disjoint.push(group);
     }
-    image.arm_base_relocations.writes = disjoint;
+    image.base_relocations.writes = disjoint;
     let mut pointers = std::mem::take(&mut image.pointer_relocations);
     let count = pointers.len();
     pointers.retain(|entry| {
@@ -122,14 +139,14 @@ pub(super) fn pointer_relocation(
     record: FileRange,
     source: Option<FileRange>,
 ) {
-    if image.is_arm_coff_image() && width != Some(0) {
+    if image.uses_coff_base_relocations() && width != Some(0) {
         if let Some(end) = width
             .and_then(|width| rva.checked_add(width))
             .filter(|end| *end <= 1_u64 << 32)
         {
-            image.arm_base_relocations.writes.push(rva..end);
+            image.base_relocations.writes.push(rva..end);
         } else {
-            image.arm_base_relocations.incomplete = true;
+            image.base_relocations.incomplete = true;
         }
     }
     if matches!((image.bitness, kind), (32, 3) | (64, 10))

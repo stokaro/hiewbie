@@ -108,21 +108,19 @@ pub(super) fn parse<S: ByteSource>(
         section(reader, &mut result, index, bias, table_end)?;
     }
     header_regions(reader, &mut result, bias, headers_len)?;
+    let mut base_relocation_table = None;
     for (index, label) in ["BaseRelocation", "Debug"].into_iter().enumerate() {
         let at = 24 + index as u64 * 8;
         let rva = u64::from(u32_at(&header, at as usize, Endian::Little));
         let size = u64::from(u32_at(&header, at as usize + 4, Endian::Little));
         reader.field(&mut result, format!("TE.{label}.RVA"), rva, at, 4)?;
         reader.field(&mut result, format!("TE.{label}.Size"), size, at + 4, 4)?;
-        if size != 0 && rva == 0 {
-            return Err(reader.invalid("TE directory has a size but no RVA", at));
-        }
-        let target = if size == 0 {
-            None
-        } else {
-            Some(rva_range(reader, &result, rva, size, at)?)
+        let target = match (rva, size) {
+            (_, 0) => Ok(None),
+            (0, _) => Err(reader.invalid("TE directory has a size but no RVA", at)),
+            _ => rva_range(reader, &result, rva, size, at).map(Some),
         };
-        let detail = if index == 0 && rva != 0 && size == 0 {
+        let mut detail = if index == 0 && rva != 0 && size == 0 {
             reader.note(
                 &mut result,
                 "Position-independent TE image: relocation RVA is nonzero and its size is zero.",
@@ -131,6 +129,18 @@ pub(super) fn parse<S: ByteSource>(
         } else {
             format!("RVA 0x{rva:X}; size 0x{size:X}")
         };
+        let (target, status) = match target {
+            Ok(target) => (target, StructureStatus::Interpreted),
+            Err(error @ (FormatError::Invalid { .. } | FormatError::Limit { .. }))
+                if index == 0 =>
+            {
+                result.base_relocations.incomplete = true;
+                detail.push_str(&format!("; {error}"));
+                (None, StructureStatus::Unsupported)
+            }
+            Err(error) => return Err(error),
+        };
+        let row = result.records.len();
         reader.record(
             &mut result,
             StructureRecord {
@@ -142,16 +152,29 @@ pub(super) fn parse<S: ByteSource>(
                 },
                 record: reader.range(at, 8)?,
                 target,
-                status: StructureStatus::Interpreted,
+                status,
                 detail,
             },
         )?;
         if let Some(target) = target {
             if index == 0 {
-                relocations(reader, &mut result, target, rva, raw_machine)?;
+                base_relocation_table = Some((row, rva, target));
             } else {
                 debug_directory(reader, &mut result, target, bias)?;
             }
+        }
+    }
+    // Both directory descriptors and independent debug records stay available
+    // if the optional relocation table exhausts the remaining parser budget.
+    if let Some((row, rva, target)) = base_relocation_table {
+        match relocations(reader, &mut result, target, rva, raw_machine) {
+            Ok(()) => {}
+            Err(error @ (FormatError::Invalid { .. } | FormatError::Limit { .. })) => {
+                result.base_relocations.incomplete = true;
+                result.records[row].status = StructureStatus::Unsupported;
+                result.records[row].detail.push_str(&format!("; {error}"));
+            }
+            Err(error) => return Err(error),
         }
     }
     Ok(result)
@@ -443,10 +466,17 @@ fn relocations<S: ByteSource>(
                 );
             }
             let mut detail = format!("type {kind}; {label}; target RVA 0x{rva:X}");
-            let target = match width {
-                Some(0) => None,
-                Some(width) => Some(rva_range(reader, image, rva, width, entry_at)?),
-                None => None,
+            let (target, status) = match width {
+                Some(0) => (None, StructureStatus::Interpreted),
+                Some(width) => match rva_range(reader, image, rva, width, entry_at) {
+                    Ok(target) => (Some(target), StructureStatus::Interpreted),
+                    Err(error @ (FormatError::Invalid { .. } | FormatError::Limit { .. })) => {
+                        detail.push_str(&format!("; {error}"));
+                        (None, StructureStatus::Unsupported)
+                    }
+                    Err(error) => return Err(error),
+                },
+                None => (None, StructureStatus::Unsupported),
             };
             if kind == 4 {
                 let low = u16_at(&reader.read::<2>(entry_at + 2)?, 0, Endian::Little);
@@ -475,11 +505,7 @@ fn relocations<S: ByteSource>(
                     kind: StructureKind::Relocation,
                     record,
                     target,
-                    status: if width.is_some() {
-                        StructureStatus::Interpreted
-                    } else {
-                        StructureStatus::Unsupported
-                    },
+                    status,
                     detail,
                 },
             )?;

@@ -1603,11 +1603,14 @@ dyld rebase streams can end at the declared length after a complete opcode.
 [Apple rebase reader](https://github.com/apple-oss-distributions/dyld/blob/main/common/MachOAnalyzer.cpp#L3700) ·
 [Arm interworking addresses](https://support.arm.com/documentation/ddi0406/b/System-Level-Architecture/The-System-Level-Programmers--Model/ARM-processor-modes-and-core-registers/ARM-core-registers)
 
-In ARM PE32 and TE32, a complete `HIGHLOW` relocation can identify the
-stored preferred target. A fixed PE with stripped relocations can use its
-stored pointer. Conflicting base writes, imports, and missing metadata
-can leave the code destination unresolved while the backed slot stays
-available. Windows Thumb code pointers must carry the Thumb state bit.
+In PE and TE, an exact `HIGHLOW` or `DIR64` relocation can identify the
+stored preferred target. x86 can also use an unchanged pointer slot.
+An x86-32 absolute `CALL` or `JMP` may have a separate `HIGHLOW` relocation
+on the encoded slot address. ARM literal branches require `HIGHLOW` or
+a fixed PE with stripped relocations. Conflicting base writes, imports,
+and unavailable metadata can leave the code destination unresolved while
+the backed slot stays available. Windows Thumb code pointers must carry
+the Thumb state bit.
 [PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types) ·
 [Windows on ARM calling conventions](https://learn.microsoft.com/en-us/cpp/build/overview-of-arm-abi-conventions#instruction-set).
 
@@ -1800,9 +1803,10 @@ relocation-backed words with the Thumb state bit set. The query keeps the aligne
 address, and the result preserves the original pointer bytes and record.
 Thumb-only PE32 and TE32 use the state bit for this code match. Hex queries
 use the exact numeric address. PE import slots are excluded from preferred
-relocation hits. For ARM PE32 and TE32, overlapping base writes suppress
-affected candidates, and unreadable write metadata makes the relocation
-scan incomplete.
+relocation hits. In PE and TE, overlapping base writes suppress affected
+candidates and the scan retains independent checked hits. An unreadable
+relocation table or unknown write width prevents reporting a complete
+relocation scan.
 [Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)
 
 On-demand ELF loader coverage includes DT_REL, DT_RELA, and DT_RELR in

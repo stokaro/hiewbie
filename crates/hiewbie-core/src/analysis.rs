@@ -787,7 +787,7 @@ impl Analysis {
         slot: VirtualAddress,
         width: usize,
         mode: DecodeMode,
-        source: FileRange,
+        source: (&DecodedInstruction, FileOffset),
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if self.has_macho_loader_pointers() {
             self.branch_pointer_span(slot, width, mode, document.len())?;
@@ -810,11 +810,16 @@ impl Analysis {
         width: usize,
         mode: DecodeMode,
         resolve_loader: bool,
-        source: FileRange,
+        source: (&DecodedInstruction, FileOffset),
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if !matches!(width, 2 | 4 | 8) {
             return Err(analysis_error("unsupported indirect pointer width"));
         }
+        let (instruction, instruction_offset) = source;
+        let source = FileRange {
+            offset: instruction_offset,
+            len: instruction.length as u64,
+        };
         let len = document.len();
         let start = self.branch_pointer_span(slot, width, mode, len)?;
         if let Some(image) = &self.executable
@@ -838,7 +843,7 @@ impl Analysis {
                     "PE import slot destination requires runtime loader state",
                 ));
             }
-            if image.is_arm_coff_image() && pe_import_overlaps(spans, image.slice.offset, source) {
+            if pe_import_overlaps(spans, image.slice.offset, source) {
                 return Err(analysis_error(
                     "PE import slot overlaps the branch instruction",
                 ));
@@ -858,6 +863,27 @@ impl Analysis {
             && image.elf_dynamic.is_some()
         {
             elf_branch_pointer_value(document, image, slot, width, resolve_loader)?
+        } else if let Some(image) = &self.executable
+            && image.uses_coff_base_relocations()
+            && mode.is_x86()
+        {
+            let address_field = (mode == DecodeMode::X86_32
+                && instruction.x86_displacement_bytes == 4
+                && instruction.x86_immediate_bytes == 0)
+                .then(|| source.end().ok()?.get().checked_sub(4).map(FileOffset::new))
+                .flatten()
+                .filter(|offset| *offset > source.offset)
+                .map(|offset| FileRange { offset, len: 4 });
+            coff_branch_pointer(
+                image,
+                source,
+                address_field,
+                FileRange {
+                    offset: start,
+                    len: width as u64,
+                },
+                true,
+            )?
         } else {
             RelocatedValue::Stored
         };
@@ -921,7 +947,16 @@ impl Analysis {
                 (BinaryFormat::MachO32, Machine::Arm) if image.mach_o_dyld.pointer_fixups => {
                     self.macho_branch_pointer(image, start, 4)?
                 }
-                _ if image.is_arm_coff_image() => arm_coff_branch_pointer(image, source, start)?,
+                _ if image.is_arm_coff_image() => coff_branch_pointer(
+                    image,
+                    source,
+                    None,
+                    FileRange {
+                        offset: start,
+                        len: 4,
+                    },
+                    false,
+                )?,
                 _ => {
                     return Err(analysis_error(
                         "ARM literal pointer requires a resolved loader value",
@@ -1516,10 +1551,7 @@ impl Analysis {
                             width,
                             mode,
                             false,
-                            FileRange {
-                                offset,
-                                len: instruction.length as u64,
-                            },
+                            (&instruction, offset),
                         )
                         .ok()
                         .map(|(target, _)| target),
@@ -1641,43 +1673,52 @@ fn pe_import_overlaps(spans: &[(u64, u64)], image_start: FileOffset, source: Fil
         .is_some_and(|&(first, _)| first.saturating_sub(start) < source.len)
 }
 
-fn arm_coff_branch_pointer(
+fn coff_branch_pointer(
     image: &Executable,
-    instruction: FileRange,
-    slot: FileOffset,
+    mut instruction: FileRange,
+    address_field: Option<FileRange>,
+    slot: FileRange,
+    allow_unchanged_slot: bool,
 ) -> Result<RelocatedValue, Error> {
-    if !image.arm_base_relocations_available() {
+    if !image.base_relocations_available() {
         return Err(analysis_error(
-            "ARM COFF base relocation metadata is incomplete",
+            "COFF base relocation metadata is incomplete",
         ));
     }
+    // A flat x86-32 near call or jump may rebase its trailing absolute
+    // address field. The checked full-width write cannot change its opcode.
+    if let Some(field) = address_field.filter(|field| image.checked_coff_pointer(*field).is_some())
+    {
+        instruction.len = field.offset.get() - instruction.offset.get();
+    }
     if image
-        .arm_base_relocation_overlaps(instruction)
+        .base_relocation_overlaps(instruction)
         .map_err(analysis_error)?
     {
         return Err(analysis_error(
-            "ARM COFF base relocation overlaps the branch instruction",
+            "COFF base relocation overlaps the branch instruction",
         ));
     }
     if image.pe_relocations_stripped() {
-        if image.has_arm_base_relocation_writes() {
-            return Err(analysis_error(
-                "PE marks base relocations as stripped but declares loader writes",
-            ));
-        }
         return Ok(RelocatedValue::Stored);
     }
-    let index = image
-        .pointer_relocations
-        .partition_point(|entry| entry.source.offset < slot);
-    image
-        .pointer_relocations
-        .get(index)
-        .filter(|entry| entry.source.offset == slot && entry.source.len == 4)
-        .map(|entry| entry.value)
-        .ok_or_else(|| {
-            analysis_error("ARM COFF literal pointer lacks a checked HIGHLOW relocation")
-        })
+    if let Some(value) = image.checked_coff_pointer(slot) {
+        return Ok(value);
+    }
+    if !allow_unchanged_slot {
+        return Err(analysis_error(
+            "ARM COFF literal pointer lacks a checked HIGHLOW relocation",
+        ));
+    }
+    if image
+        .base_relocation_overlaps(slot)
+        .map_err(analysis_error)?
+    {
+        return Err(analysis_error(
+            "COFF branch slot lacks a checked full-width base relocation",
+        ));
+    }
+    Ok(RelocatedValue::Stored)
 }
 
 fn elf_branch_pointer_value<S: ByteSource>(

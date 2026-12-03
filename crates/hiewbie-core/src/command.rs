@@ -2405,16 +2405,12 @@ impl<S: ByteSource> Editor<S> {
             if let Some(problem) = row.branch_problem {
                 return Err(analysis_error(problem));
             }
-            let source = FileRange {
-                offset: row.offset,
-                len: row.instruction.length as u64,
-            };
             let (target, offset) = self.analysis.follow_indirect_destination(
                 &mut self.document,
                 slot,
                 width,
                 mode,
-                source,
+                (&row.instruction, row.offset),
             )?;
             (offset, Some(target.mode))
         } else if let Some(operand) = row.operand {

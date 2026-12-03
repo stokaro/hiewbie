@@ -2002,6 +2002,42 @@ try {
     assert.deepEqual(await readFile(armPeFixture), armPeBytes);
     console.log("PASS: Chromium followed an ARM PE literal branch and found its Thumb pointer relocation.");
 
+    const conflictingPeFixture = join(directory, "pe-conflicting-base-writes.exe");
+    const conflictingPeBytes = Buffer.from(peImportBytes);
+    conflictingPeBytes.fill(0, 0x200);
+    for (const [offset, value] of [
+        [iatDirectory, 0], [iatDirectory + 4, 0],
+        [relocationDirectory, 0x1180], [relocationDirectory + 4, 16],
+        [0x202, 0x401030], [0x230, 0x401050], [0x240, 0x401050],
+        [0x380, 0x1000], [0x384, 16],
+    ]) {
+        conflictingPeBytes.writeUInt32LE(value, offset);
+    }
+    conflictingPeBytes.set([0xff, 0x15], 0x200); // call dword ptr [0x401030]
+    conflictingPeBytes[0x250] = 0xc3;
+    for (const [offset, value] of [[0x388, 0x3002], [0x38a, 0x3030], [0x38c, 0x3040], [0x38e, 0x2032]]) {
+        conflictingPeBytes.writeUInt16LE(value, offset);
+    }
+    await writeFile(conflictingPeFixture, conflictingPeBytes);
+    await selectFile("#file", conflictingPeFixture);
+    await poll("the PE base-write conflict fixture", async () => (await text("#filename")) === "pe-conflicting-base-writes.exe");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":512}');
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitStatus("COFF branch slot lacks a checked full-width base relocation");
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000230");
+    await key("Backspace");
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.goto", '{"offset":592}');
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · Incomplete relocation metadata");
+    assert.match(await text(referenceRows), /0000000000000240.*50104000/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(conflictingPeFixture), conflictingPeBytes);
+    console.log("PASS: Chromium skipped an overlapping PE relocation and kept the disjoint reference and raw slot.");
+
     const relocationOverlap = join(directory, "pe-overlapping-reference.exe");
     const relocationBytes = Buffer.from(peImportBytes);
     relocationBytes.fill(0x90, 0x200);

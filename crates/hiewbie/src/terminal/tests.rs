@@ -3105,6 +3105,10 @@ fn reference_browser_preserves_the_relocation_overlapping_the_last_instruction()
 #[test]
 fn relocation_references_render_hex_slots_and_allow_repeat_from_hex() {
     let mut image = pe_checksum_fixture::sample(0x14c);
+    // This workflow exercises a complete x86 table, so use padding in the ARM slots.
+    for record in [0x40e, 0x410] {
+        pe_checksum_fixture::word(&mut image, record, 0);
+    }
     pe_checksum_fixture::word(&mut image, 0x414, 0x3330);
     for slot in [0x510, 0x530] {
         pe_checksum_fixture::dword(&mut image, slot, 0x4010a0);
