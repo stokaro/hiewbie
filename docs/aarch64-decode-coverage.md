@@ -78,7 +78,7 @@ and architecture-revision filtering remain separate work.
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and predicated `FABS` and `FNEG`. SVE2.2 coverage includes zeroing rounding, conversion, and sign operations | Other floating-point groups, including FP8 conversion, remain separate |
-| SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
+| SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, SVE2 `MATCH`, `NMATCH`, `HISTCNT`, and `HISTSEG`, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
 | SVE predicate partitions and first-fault register | `BRKA`, `BRKB`, `BRKN`, `BRKPA`, `BRKPB` and their flag-setting variants. `SETFFR`, `WRFFR`, `RDFFR`, and `RDFFRS` | Runtime predicates, first-fault state, and feature availability remain processor-dependent |
 | SVE2.1 and SME predicate selection and iteration | `PSEL` with SME or SVE2.1. Predicate pairs and predicate-as-counter `WHILE`, `PTRUE`, `CNTP`, and `PEXT` with SME2 or SVE2.1 | Runtime vector length, scalar values, and predicate contents determine the results |
 | SVE move prefixes and SVE/SME vector lengths | Unpredicated, zeroing, and merging MOVPRFX. ADDVL, ADDPL, RDVL and streaming ADDSVL, ADDSPL, RDSVL | Pair compatibility and runtime vector length are outside stateless decoding |
@@ -94,7 +94,8 @@ and architecture-revision filtering remain separate work.
 | SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms remain open |
 | SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
 | SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, quarter-tile products, and sparse forms remain open |
-| SME2, SME2.1, and SME_LUTv2 lookup tables | `LUTI2` and `LUTI4` using ZT0, including consecutive and strided destinations, plus `LDR`, `STR`, `MOVT`, and `ZERO` for ZT0 | `FEAT_LUT` forms using scalable Z registers as tables need separate qualification. Execution depends on streaming, ZA, and debug state |
+| SME2, SME2.1, and SME_LUTv2 lookup tables | `LUTI2` and `LUTI4` using ZT0, including consecutive and strided destinations, plus `LDR`, `STR`, `MOVT`, and `ZERO` for ZT0 | Execution depends on streaming, ZA, and debug state |
+| FEAT_LUT vector lookup tables | Advanced SIMD and SVE `LUTI2` and `LUTI4` using one or two vector table registers | SVE availability depends on the processor feature set and selected execution mode. The halfword `LUTI4` single-table form additionally needs a vector length of at least 256 bits |
 
 Unknown/reserved words preserve bytes and advance by four. When the backend
 reports an unimplemented encoding class, the status is `Unsupported`
@@ -898,6 +899,33 @@ It checks exact instruction text, preserved bytes, absence of false address
 metadata, and truncation at each short length in native and WASM replay.
 A 48,140-word sweep varied the operand and reserved fields and matched all
 18,112 in-scope LLVM lookup and transfer rows.
+
+### Vector tables, matches, and histograms
+
+The FEAT_LUT forms name their SIMD or SVE table registers and the encoded
+segment of the index vector. A two-register halfword table starts at any
+register and wraps from 31 to 0. The SVE single-table halfword `LUTI4` has a
+distinct encoding and requires a vector length of at least 256 bits at runtime.
+[Arm Advanced SIMD LUTI2](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1637) ·
+[Arm Advanced SIMD LUTI4](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1639) ·
+[Arm SVE LUTI2](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3132) ·
+[Arm SVE LUTI4](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3134).
+
+The neighboring SVE2 families retain distinct operand shapes. `MATCH` and
+`NMATCH` take byte or halfword vectors and write a predicate. `HISTCNT`
+writes a predicated word or doubleword vector. `HISTSEG` writes an
+unpredicated byte vector. The decoder diagnoses reserved selectors only
+inside the confirmed instruction families.
+[Arm SVE2 match encodings](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3197) ·
+[Arm SVE2 histogram encodings](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2746).
+
+The [vector table and match fixture](../tests/fixtures/aarch64-vector-lookup-and-match.tsv)
+contains 256 LLVM MC 23.1.6 encodings across the lookup, match, and histogram
+forms and one adjacent `SDOT`, plus 17 LLVM objdump-verified reserved words.
+The shared tests check bytes, text, truncation, and the absence of static
+reference metadata. A 61,823-word sweep matched all 10,152 in-scope LLVM
+instructions. It also checked 5,860 newly identified reserved encodings and
+45,811 unchanged neighbors.
 
 ## Memory tagging
 

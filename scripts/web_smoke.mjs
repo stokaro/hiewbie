@@ -816,6 +816,35 @@ try {
     assert.deepEqual(await readFile(smeFixture), smeBytes);
     console.log("PASS: Chromium decoded AArch64 matrix, streaming-length, and ZT0 lookup instructions.");
 
+    const lookupFixture = join(directory, "aarch64-vector-lookup.bin");
+    const lookupBytes = Buffer.from(
+        "FF735F4EFFB7FF45FFBFFF45FFBBFF4540A024451FDFE745409C24451F9F67454094844E0000404E",
+        "hex",
+    );
+    await writeFile(lookupFixture, lookupBytes);
+    await selectFile("#file", lookupFixture);
+    await poll("the AArch64 vector lookup fixture", async () =>
+        (await text("#filename")) === "aarch64-vector-lookup.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 vector lookup, match, and histogram instructions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "luti4 v31.8h, {v31.8h, v0.8h}, v31[3]",
+            "luti4 z31.h, {z31.h, z0.h}, z31[3]",
+            "luti4 z31.h, {z31.h}, z31[3]",
+            "luti2 z31.h, {z31.h}, z31[7]",
+            "histseg z0.b, z2.b, z4.b",
+            "histcnt z31.d, p7/z, z24.d, z7.d",
+            "match p0.b, p7/z, z2.b, z4.b",
+            "nmatch p15.h, p7/z, z24.h, z7.h",
+            "sdot v0.4s, v2.16b, v4.16b",
+            "reserved Advanced SIMD LUTI4 segment selector",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(lookupFixture), lookupBytes);
+    console.log("PASS: Chromium decoded Advanced SIMD and SVE vector tables and adjacent SVE2 instructions.");
+
     const orderedFixture = join(directory, "aarch64-ordered-memory.bin");
     const orderedBytes = Buffer.from("FE33F319FE0B5FD9FE0B1FD9FFFBCF1DFF87414D5F102119", "hex");
     await writeFile(orderedFixture, orderedBytes);

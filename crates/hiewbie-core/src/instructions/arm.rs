@@ -34,6 +34,7 @@ mod a64_sve_predicate;
 mod a64_sve_predicate_flow;
 mod a64_sve_shift;
 mod a64_system;
+mod a64_vector_lookup;
 mod arm_crc;
 mod arm_literal;
 mod arm_neon;
@@ -745,6 +746,7 @@ fn decode_aarch64_inner(
         .or_else(|| a64_sve_shift::decode(word, render_text))
         .or_else(|| a64_sve_compare::decode(word, render_text))
         .or_else(|| a64_sve_float::decode(word, render_text))
+        .or_else(|| a64_vector_lookup::decode(word, render_text))
     {
         let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),

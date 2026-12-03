@@ -3,6 +3,7 @@
 const ELEMENTS: [char; 4] = ['b', 'h', 's', 'd'];
 const RESERVED_COMPARE: &str = "reserved AArch64 SVE comparison encoding";
 const RESERVED_REDUCTION: &str = "reserved AArch64 SVE reduction encoding";
+const RESERVED_HISTOGRAM: &str = "reserved AArch64 SVE2 histogram element width";
 
 enum CompareOperand {
     Vector(char),
@@ -13,6 +14,7 @@ enum CompareOperand {
 pub(super) fn decode(word: u32, render: bool) -> Option<Result<String, &'static str>> {
     match word >> 24 {
         0x24 | 0x25 => compare(word, render),
+        0x45 => compare(word, render).or_else(|| histogram(word, render)),
         0x65 => compare(word, render).or_else(|| reduce(word, render)),
         0x04 => reduce(word, render),
         _ => None,
@@ -66,6 +68,12 @@ fn compare(word: u32, render: bool) -> Option<Result<String, &'static str>> {
             let immediate = super::sign_extend((word >> 16) & 31, 5);
             (pair(names), CompareOperand::Immediate(immediate))
         }
+        0x4520_0000 if operation == 4 => {
+            if size > 1 {
+                return Some(Err(RESERVED_COMPARE));
+            }
+            (pair(["match", "nmatch"]), CompareOperand::Vector(element))
+        }
         _ if word & 0xff20_4000 == 0x6500_4000 => {
             let mnemonic = match (operation, condition) {
                 (2, _) => pair(["fcmge", "fcmgt"]),
@@ -110,6 +118,38 @@ fn compare(word: u32, render: bool) -> Option<Result<String, &'static str>> {
     Some(Ok(format!(
         "{mnemonic} p{pd}.{element}, p{pg}/z, z{zn}.{element}, {tail}"
     )))
+}
+
+fn histogram(word: u32, render: bool) -> Option<Result<String, &'static str>> {
+    let size = ((word >> 22) & 3) as usize;
+    let predicated = if word & 0xff20_e000 == 0x4520_c000 {
+        if size < 2 {
+            return Some(Err(RESERVED_HISTOGRAM));
+        }
+        true
+    } else if word & 0xff20_fc00 == 0x4520_a000 {
+        if size != 0 {
+            return Some(Err(RESERVED_HISTOGRAM));
+        }
+        false
+    } else {
+        return None;
+    };
+    if !render {
+        return Some(Ok(String::new()));
+    }
+
+    let element = ELEMENTS[size];
+    let zd = word & 31;
+    let zn = (word >> 5) & 31;
+    let zm = (word >> 16) & 31;
+    let text = if predicated {
+        let pg = (word >> 10) & 7;
+        format!("histcnt z{zd}.{element}, p{pg}/z, z{zn}.{element}, z{zm}.{element}")
+    } else {
+        format!("histseg z{zd}.b, z{zn}.b, z{zm}.b")
+    };
+    Some(Ok(text))
 }
 
 fn reduce(word: u32, render: bool) -> Option<Result<String, &'static str>> {
