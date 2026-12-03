@@ -13,6 +13,7 @@ mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
 mod a64_extensions;
+mod a64_fp8_conversion;
 mod a64_lsui_atomic;
 mod a64_mops;
 mod a64_mte;
@@ -905,6 +906,7 @@ fn decode_aarch64_inner(
     if let Some(supplement) = a64_ordered_memory::decode(word, render_text)
         .or_else(|| a64_lsui_atomic::decode(word, render_text))
         .or_else(|| a64_mops::decode(word, render_text))
+        .or_else(|| a64_fp8_conversion::decode(word, render_text))
         .or_else(|| a64_sve_control::decode(word, render_text))
         .or_else(|| a64_sve_count::decode(word, render_text))
         .or_else(|| a64_sve_data_movement::decode(word, render_text))

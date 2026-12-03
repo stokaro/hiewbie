@@ -88,7 +88,8 @@ and architecture-revision filtering remain separate work.
 | FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, compare-and-swap, swap, atomic add/clear/set and store aliases, and exclusive register loads and stores | Addresses, memory effects and exclusive-monitor results depend on runtime state |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
-| SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and predicated `FABS` and `FNEG`. SVE2.2 coverage includes zeroing rounding, conversion, and sign operations | Other floating-point groups, including FP8 conversion, remain separate |
+| SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and predicated `FABS` and `FNEG`. SVE2.2 coverage includes zeroing rounding, conversion, and sign operations | Other floating-point operations remain separate |
+| FEAT_FP8 conversions | All 36 Advanced SIMD, SVE2, and SME2 forms in Arm DDI0602 2025-03. Decode retains SIMD lane widths, selected halves, and aligned groups of two or four scalable vectors | FPMR state, execution requirements, and FP8 compute extensions are tracked independently |
 | SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, SVE2 `MATCH`, `NMATCH`, `HISTCNT`, and `HISTSEG`, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
 | SVE predicate partitions and first-fault register | `BRKA`, `BRKB`, `BRKN`, `BRKPA`, `BRKPB` and their flag-setting variants. `SETFFR`, `WRFFR`, `RDFFR`, and `RDFFRS` | Runtime predicates, first-fault state, and feature availability remain processor-dependent |
 | SVE2.1 and SME predicate selection and iteration | `PSEL` with SME or SVE2.1. Predicate pairs and predicate-as-counter `WHILE`, `PTRUE`, `CNTP`, and `PEXT` with SME2 or SVE2.1 | Runtime vector length, scalar values, and predicate contents determine the results |
@@ -864,6 +865,28 @@ A 19,328-word sweep varied vector registers, governing predicates, element
 sizes, operation selectors, and fixed-bit fields. The baseline lacked 8,352
 allocated decodings. The revised decoder agreed with LLVM objdump 23.1.6 on
 recognition and operands for all swept words.
+
+## FP8 conversions
+
+Advanced SIMD widening selects the low or high half of a byte vector.
+Narrowing from FP32 selects the low or high destination half, while
+narrowing from FP16 selects either an 8-byte or 16-byte result. SVE2 narrowing
+uses an even-aligned source pair. SME2 widening names an even-aligned
+destination pair and distinguishes in-order and deinterleaved results.
+SME2 narrowing takes an aligned pair of halfword vectors or an aligned
+group of four single-precision vectors. Decode preserves the encoded register
+groups and supplies no static references for these operands.
+
+The [FP8 conversion corpus](../tests/fixtures/aarch64-fp8-conversions.tsv)
+adds 108 assembled encodings and 16 reserved controls. LLVM MC and objdump
+23.1.6 use `aarch64-unknown-linux-gnu` with `+fp8,+sve2,+sme2`.
+An exhaustive sweep of the conversion encoding fields and the adjacent
+unallocated SVE selector matched LLVM across 293,888 words, including 138,752
+reserved words. The shared tests verify exact bytes, all short tails, and
+the following branch's boundary in Decode and both reference scan modes.
+[Arm Advanced SIMD encoding table](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5129) ·
+[Arm SVE2 encoding table](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5061) ·
+[Arm SME2 encoding table](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=4997)
 
 ## SVE vector and predicate permutations
 

@@ -1,0 +1,127 @@
+# FEAT_FP8 conversions in Arm DDI0602 2025-03.
+# LLVM MC and objdump 23.1.6, -triple=aarch64-unknown-linux-gnu -mattr=+fp8,+sve2,+sme2.
+# family	file-order bytes	LLVM MC source	expected hiewbie text or status
+a64-fp8-simd-up	0078212E	f1cvtl v0.8h, v0.8b	f1cvtl v0.8h, v0.8b
+a64-fp8-simd-up	0078216E	f1cvtl2 v0.8h, v0.16b	f1cvtl2 v0.8h, v0.16b
+a64-fp8-sve-up	00300865	f1cvt z0.h, z0.b	f1cvt z0.h, z0.b
+a64-fp8-sve-up	00300965	f1cvtlt z0.h, z0.b	f1cvtlt z0.h, z0.b
+a64-fp8-sme-up	00E026C1	f1cvt { z0.h, z1.h }, z0.b	f1cvt { z0.h, z1.h }, z0.b
+a64-fp8-sme-up	01E026C1	f1cvtl { z0.h, z1.h }, z0.b	f1cvtl { z0.h, z1.h }, z0.b
+a64-fp8-simd-up	0078612E	f2cvtl v0.8h, v0.8b	f2cvtl v0.8h, v0.8b
+a64-fp8-simd-up	0078616E	f2cvtl2 v0.8h, v0.16b	f2cvtl2 v0.8h, v0.16b
+a64-fp8-sve-up	00340865	f2cvt z0.h, z0.b	f2cvt z0.h, z0.b
+a64-fp8-sve-up	00340965	f2cvtlt z0.h, z0.b	f2cvtlt z0.h, z0.b
+a64-fp8-sme-up	00E0A6C1	f2cvt { z0.h, z1.h }, z0.b	f2cvt { z0.h, z1.h }, z0.b
+a64-fp8-sme-up	01E0A6C1	f2cvtl { z0.h, z1.h }, z0.b	f2cvtl { z0.h, z1.h }, z0.b
+a64-fp8-simd-up	0078A12E	bf1cvtl v0.8h, v0.8b	bf1cvtl v0.8h, v0.8b
+a64-fp8-simd-up	0078A16E	bf1cvtl2 v0.8h, v0.16b	bf1cvtl2 v0.8h, v0.16b
+a64-fp8-sve-up	00380865	bf1cvt z0.h, z0.b	bf1cvt z0.h, z0.b
+a64-fp8-sve-up	00380965	bf1cvtlt z0.h, z0.b	bf1cvtlt z0.h, z0.b
+a64-fp8-sme-up	00E066C1	bf1cvt { z0.h, z1.h }, z0.b	bf1cvt { z0.h, z1.h }, z0.b
+a64-fp8-sme-up	01E066C1	bf1cvtl { z0.h, z1.h }, z0.b	bf1cvtl { z0.h, z1.h }, z0.b
+a64-fp8-simd-up	0078E12E	bf2cvtl v0.8h, v0.8b	bf2cvtl v0.8h, v0.8b
+a64-fp8-simd-up	0078E16E	bf2cvtl2 v0.8h, v0.16b	bf2cvtl2 v0.8h, v0.16b
+a64-fp8-sve-up	003C0865	bf2cvt z0.h, z0.b	bf2cvt z0.h, z0.b
+a64-fp8-sve-up	003C0965	bf2cvtlt z0.h, z0.b	bf2cvtlt z0.h, z0.b
+a64-fp8-sme-up	00E0E6C1	bf2cvt { z0.h, z1.h }, z0.b	bf2cvt { z0.h, z1.h }, z0.b
+a64-fp8-sme-up	01E0E6C1	bf2cvtl { z0.h, z1.h }, z0.b	bf2cvtl { z0.h, z1.h }, z0.b
+a64-fp8-simd-down	00F4400E	fcvtn v0.8b, v0.4h, v0.4h	fcvtn v0.8b, v0.4h, v0.4h
+a64-fp8-simd-down	00F4404E	fcvtn v0.16b, v0.8h, v0.8h	fcvtn v0.16b, v0.8h, v0.8h
+a64-fp8-simd-down	00F4000E	fcvtn v0.8b, v0.4s, v0.4s	fcvtn v0.8b, v0.4s, v0.4s
+a64-fp8-simd-down	00F4004E	fcvtn2 v0.16b, v0.4s, v0.4s	fcvtn2 v0.16b, v0.4s, v0.4s
+a64-fp8-sve-down	00300A65	fcvtn z0.b, { z0.h, z1.h }	fcvtn z0.b, { z0.h, z1.h }
+a64-fp8-sve-down	00380A65	bfcvtn z0.b, { z0.h, z1.h }	bfcvtn z0.b, { z0.h, z1.h }
+a64-fp8-sve-down	00340A65	fcvtnb z0.b, { z0.s, z1.s }	fcvtnb z0.b, { z0.s, z1.s }
+a64-fp8-sve-down	003C0A65	fcvtnt z0.b, { z0.s, z1.s }	fcvtnt z0.b, { z0.s, z1.s }
+a64-fp8-sme-down	00E024C1	fcvt z0.b, { z0.h, z1.h }	fcvt z0.b, { z0.h, z1.h }
+a64-fp8-sme-down	00E064C1	bfcvt z0.b, { z0.h, z1.h }	bfcvt z0.b, { z0.h, z1.h }
+a64-fp8-sme-down	00E034C1	fcvt z0.b, { z0.s - z3.s }	fcvt z0.b, { z0.s - z3.s }
+a64-fp8-sme-down	20E034C1	fcvtn z0.b, { z0.s - z3.s }	fcvtn z0.b, { z0.s - z3.s }
+a64-fp8-simd-up	2D7A212E	f1cvtl v13.8h, v17.8b	f1cvtl v13.8h, v17.8b
+a64-fp8-simd-up	2D7A216E	f1cvtl2 v13.8h, v17.16b	f1cvtl2 v13.8h, v17.16b
+a64-fp8-sve-up	2D320865	f1cvt z13.h, z17.b	f1cvt z13.h, z17.b
+a64-fp8-sve-up	2D320965	f1cvtlt z13.h, z17.b	f1cvtlt z13.h, z17.b
+a64-fp8-sme-up	2CE226C1	f1cvt { z12.h, z13.h }, z17.b	f1cvt { z12.h, z13.h }, z17.b
+a64-fp8-sme-up	2DE226C1	f1cvtl { z12.h, z13.h }, z17.b	f1cvtl { z12.h, z13.h }, z17.b
+a64-fp8-simd-up	2D7A612E	f2cvtl v13.8h, v17.8b	f2cvtl v13.8h, v17.8b
+a64-fp8-simd-up	2D7A616E	f2cvtl2 v13.8h, v17.16b	f2cvtl2 v13.8h, v17.16b
+a64-fp8-sve-up	2D360865	f2cvt z13.h, z17.b	f2cvt z13.h, z17.b
+a64-fp8-sve-up	2D360965	f2cvtlt z13.h, z17.b	f2cvtlt z13.h, z17.b
+a64-fp8-sme-up	2CE2A6C1	f2cvt { z12.h, z13.h }, z17.b	f2cvt { z12.h, z13.h }, z17.b
+a64-fp8-sme-up	2DE2A6C1	f2cvtl { z12.h, z13.h }, z17.b	f2cvtl { z12.h, z13.h }, z17.b
+a64-fp8-simd-up	2D7AA12E	bf1cvtl v13.8h, v17.8b	bf1cvtl v13.8h, v17.8b
+a64-fp8-simd-up	2D7AA16E	bf1cvtl2 v13.8h, v17.16b	bf1cvtl2 v13.8h, v17.16b
+a64-fp8-sve-up	2D3A0865	bf1cvt z13.h, z17.b	bf1cvt z13.h, z17.b
+a64-fp8-sve-up	2D3A0965	bf1cvtlt z13.h, z17.b	bf1cvtlt z13.h, z17.b
+a64-fp8-sme-up	2CE266C1	bf1cvt { z12.h, z13.h }, z17.b	bf1cvt { z12.h, z13.h }, z17.b
+a64-fp8-sme-up	2DE266C1	bf1cvtl { z12.h, z13.h }, z17.b	bf1cvtl { z12.h, z13.h }, z17.b
+a64-fp8-simd-up	2D7AE12E	bf2cvtl v13.8h, v17.8b	bf2cvtl v13.8h, v17.8b
+a64-fp8-simd-up	2D7AE16E	bf2cvtl2 v13.8h, v17.16b	bf2cvtl2 v13.8h, v17.16b
+a64-fp8-sve-up	2D3E0865	bf2cvt z13.h, z17.b	bf2cvt z13.h, z17.b
+a64-fp8-sve-up	2D3E0965	bf2cvtlt z13.h, z17.b	bf2cvtlt z13.h, z17.b
+a64-fp8-sme-up	2CE2E6C1	bf2cvt { z12.h, z13.h }, z17.b	bf2cvt { z12.h, z13.h }, z17.b
+a64-fp8-sme-up	2DE2E6C1	bf2cvtl { z12.h, z13.h }, z17.b	bf2cvtl { z12.h, z13.h }, z17.b
+a64-fp8-simd-down	2DF65A0E	fcvtn v13.8b, v17.4h, v26.4h	fcvtn v13.8b, v17.4h, v26.4h
+a64-fp8-simd-down	2DF65A4E	fcvtn v13.16b, v17.8h, v26.8h	fcvtn v13.16b, v17.8h, v26.8h
+a64-fp8-simd-down	2DF61A0E	fcvtn v13.8b, v17.4s, v26.4s	fcvtn v13.8b, v17.4s, v26.4s
+a64-fp8-simd-down	2DF61A4E	fcvtn2 v13.16b, v17.4s, v26.4s	fcvtn2 v13.16b, v17.4s, v26.4s
+a64-fp8-sve-down	8D310A65	fcvtn z13.b, { z12.h, z13.h }	fcvtn z13.b, { z12.h, z13.h }
+a64-fp8-sve-down	8D390A65	bfcvtn z13.b, { z12.h, z13.h }	bfcvtn z13.b, { z12.h, z13.h }
+a64-fp8-sve-down	8D350A65	fcvtnb z13.b, { z12.s, z13.s }	fcvtnb z13.b, { z12.s, z13.s }
+a64-fp8-sve-down	8D3D0A65	fcvtnt z13.b, { z12.s, z13.s }	fcvtnt z13.b, { z12.s, z13.s }
+a64-fp8-sme-down	8DE124C1	fcvt z13.b, { z12.h, z13.h }	fcvt z13.b, { z12.h, z13.h }
+a64-fp8-sme-down	8DE164C1	bfcvt z13.b, { z12.h, z13.h }	bfcvt z13.b, { z12.h, z13.h }
+a64-fp8-sme-down	8DE134C1	fcvt z13.b, { z12.s - z15.s }	fcvt z13.b, { z12.s - z15.s }
+a64-fp8-sme-down	ADE134C1	fcvtn z13.b, { z12.s - z15.s }	fcvtn z13.b, { z12.s - z15.s }
+a64-fp8-simd-up	FF7B212E	f1cvtl v31.8h, v31.8b	f1cvtl v31.8h, v31.8b
+a64-fp8-simd-up	FF7B216E	f1cvtl2 v31.8h, v31.16b	f1cvtl2 v31.8h, v31.16b
+a64-fp8-sve-up	FF330865	f1cvt z31.h, z31.b	f1cvt z31.h, z31.b
+a64-fp8-sve-up	FF330965	f1cvtlt z31.h, z31.b	f1cvtlt z31.h, z31.b
+a64-fp8-sme-up	FEE326C1	f1cvt { z30.h, z31.h }, z31.b	f1cvt { z30.h, z31.h }, z31.b
+a64-fp8-sme-up	FFE326C1	f1cvtl { z30.h, z31.h }, z31.b	f1cvtl { z30.h, z31.h }, z31.b
+a64-fp8-simd-up	FF7B612E	f2cvtl v31.8h, v31.8b	f2cvtl v31.8h, v31.8b
+a64-fp8-simd-up	FF7B616E	f2cvtl2 v31.8h, v31.16b	f2cvtl2 v31.8h, v31.16b
+a64-fp8-sve-up	FF370865	f2cvt z31.h, z31.b	f2cvt z31.h, z31.b
+a64-fp8-sve-up	FF370965	f2cvtlt z31.h, z31.b	f2cvtlt z31.h, z31.b
+a64-fp8-sme-up	FEE3A6C1	f2cvt { z30.h, z31.h }, z31.b	f2cvt { z30.h, z31.h }, z31.b
+a64-fp8-sme-up	FFE3A6C1	f2cvtl { z30.h, z31.h }, z31.b	f2cvtl { z30.h, z31.h }, z31.b
+a64-fp8-simd-up	FF7BA12E	bf1cvtl v31.8h, v31.8b	bf1cvtl v31.8h, v31.8b
+a64-fp8-simd-up	FF7BA16E	bf1cvtl2 v31.8h, v31.16b	bf1cvtl2 v31.8h, v31.16b
+a64-fp8-sve-up	FF3B0865	bf1cvt z31.h, z31.b	bf1cvt z31.h, z31.b
+a64-fp8-sve-up	FF3B0965	bf1cvtlt z31.h, z31.b	bf1cvtlt z31.h, z31.b
+a64-fp8-sme-up	FEE366C1	bf1cvt { z30.h, z31.h }, z31.b	bf1cvt { z30.h, z31.h }, z31.b
+a64-fp8-sme-up	FFE366C1	bf1cvtl { z30.h, z31.h }, z31.b	bf1cvtl { z30.h, z31.h }, z31.b
+a64-fp8-simd-up	FF7BE12E	bf2cvtl v31.8h, v31.8b	bf2cvtl v31.8h, v31.8b
+a64-fp8-simd-up	FF7BE16E	bf2cvtl2 v31.8h, v31.16b	bf2cvtl2 v31.8h, v31.16b
+a64-fp8-sve-up	FF3F0865	bf2cvt z31.h, z31.b	bf2cvt z31.h, z31.b
+a64-fp8-sve-up	FF3F0965	bf2cvtlt z31.h, z31.b	bf2cvtlt z31.h, z31.b
+a64-fp8-sme-up	FEE3E6C1	bf2cvt { z30.h, z31.h }, z31.b	bf2cvt { z30.h, z31.h }, z31.b
+a64-fp8-sme-up	FFE3E6C1	bf2cvtl { z30.h, z31.h }, z31.b	bf2cvtl { z30.h, z31.h }, z31.b
+a64-fp8-simd-down	FFF75E0E	fcvtn v31.8b, v31.4h, v30.4h	fcvtn v31.8b, v31.4h, v30.4h
+a64-fp8-simd-down	FFF75E4E	fcvtn v31.16b, v31.8h, v30.8h	fcvtn v31.16b, v31.8h, v30.8h
+a64-fp8-simd-down	FFF71E0E	fcvtn v31.8b, v31.4s, v30.4s	fcvtn v31.8b, v31.4s, v30.4s
+a64-fp8-simd-down	FFF71E4E	fcvtn2 v31.16b, v31.4s, v30.4s	fcvtn2 v31.16b, v31.4s, v30.4s
+a64-fp8-sve-down	DF330A65	fcvtn z31.b, { z30.h, z31.h }	fcvtn z31.b, { z30.h, z31.h }
+a64-fp8-sve-down	DF3B0A65	bfcvtn z31.b, { z30.h, z31.h }	bfcvtn z31.b, { z30.h, z31.h }
+a64-fp8-sve-down	DF370A65	fcvtnb z31.b, { z30.s, z31.s }	fcvtnb z31.b, { z30.s, z31.s }
+a64-fp8-sve-down	DF3F0A65	fcvtnt z31.b, { z30.s, z31.s }	fcvtnt z31.b, { z30.s, z31.s }
+a64-fp8-sme-down	DFE324C1	fcvt z31.b, { z30.h, z31.h }	fcvt z31.b, { z30.h, z31.h }
+a64-fp8-sme-down	DFE364C1	bfcvt z31.b, { z30.h, z31.h }	bfcvt z31.b, { z30.h, z31.h }
+a64-fp8-sme-down	9FE334C1	fcvt z31.b, { z28.s - z31.s }	fcvt z31.b, { z28.s - z31.s }
+a64-fp8-sme-down	BFE334C1	fcvtn z31.b, { z28.s - z31.s }	fcvtn z31.b, { z28.s - z31.s }
+a64-fp8-simd-down	00F4800E	.inst 0x0e80f400	invalid
+a64-fp8-simd-down	FFF7C04E	.inst 0x4ec0f7ff	invalid
+a64-fp8-sve-down	20300A65	.inst 0x650a3020	invalid
+a64-fp8-sve-down	FF330A65	.inst 0x650a33ff	invalid
+a64-fp8-sve-down	20340A65	.inst 0x650a3420	invalid
+a64-fp8-sve-down	FF370A65	.inst 0x650a37ff	invalid
+a64-fp8-sve-down	20380A65	.inst 0x650a3820	invalid
+a64-fp8-sve-down	FF3B0A65	.inst 0x650a3bff	invalid
+a64-fp8-sve-down	203C0A65	.inst 0x650a3c20	invalid
+a64-fp8-sve-down	FF3F0A65	.inst 0x650a3fff	invalid
+a64-fp8-sve-down	00300B65	.inst 0x650b3000	invalid
+a64-fp8-sve-down	FF3F0B65	.inst 0x650b3fff	invalid
+a64-fp8-sme-down	20E024C1	.inst 0xc124e020	invalid
+a64-fp8-sme-down	FFE364C1	.inst 0xc164e3ff	invalid
+a64-fp8-sme-down	40E034C1	.inst 0xc134e040	invalid
+a64-fp8-sme-down	FFE334C1	.inst 0xc134e3ff	invalid

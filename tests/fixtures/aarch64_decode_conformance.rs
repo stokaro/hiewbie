@@ -46,6 +46,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-predicate-flow.tsv").lines())
         .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
         .chain(include_str!("aarch64-sve-float.tsv").lines())
+        .chain(include_str!("aarch64-fp8-conversions.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
@@ -127,6 +128,7 @@ pub fn check_versioned_corpus() -> usize {
             || family.starts_with("a64-baseline-")
             || family.starts_with("a64-register-")
             || family.starts_with("a64-fp-")
+            || family.starts_with("a64-fp8-")
             || family.starts_with("a64-advsimd-arrangement-")
             || family.starts_with("a64-advsimd-immediate-")
             || family.starts_with("a64-advsimd-multiply-")
@@ -148,7 +150,65 @@ pub fn check_versioned_corpus() -> usize {
             }
         }
     }
-    cases + check_reserved_pstate_selectors() + check_system_reference_boundary()
+    cases
+        + check_reserved_pstate_selectors()
+        + check_system_reference_boundary()
+        + check_fp8_reference_boundary()
+}
+
+fn check_fp8_reference_boundary() -> usize {
+    use hiewbie_core::{ReferenceKind, ReferenceListProgress};
+
+    let mut bytes: Vec<u8> = include_str!("aarch64-fp8-conversions.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+        .flat_map(|row| word_bytes(row.split('\t').nth(1).unwrap()))
+        .collect();
+    let branch = FileOffset::new(bytes.len() as u64);
+    bytes.extend(
+        [0x1400_0002u32, 0xd503_201f, 0xd503_201f]
+            .into_iter()
+            .flat_map(u32::to_le_bytes),
+    );
+    for (bytewise, budget) in [(false, 1), (false, 17), (true, 13)] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetRaw(true)).unwrap();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
+            .unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let rows = editor.code_rows((branch.get() / 4 + 1) as usize).unwrap();
+        assert_eq!(rows.last().unwrap().offset, branch);
+        assert!(rows[..rows.len() - 1].iter().all(|row| {
+            row.instruction.length == 4 && row.branch_target().is_none() && row.operand.is_none()
+        }));
+        if bytewise {
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        }
+        let target = FileOffset::new(branch.get() + 8);
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: None,
+            })
+            .unwrap();
+        for _ in 0..=bytes.len() {
+            if editor.step_reference_list(budget).unwrap() == ReferenceListProgress::Complete {
+                break;
+            }
+        }
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.progress(), ReferenceListProgress::Complete);
+        let [hit] = list.hits() else {
+            panic!("expected only the branch after FP8 conversions");
+        };
+        assert_eq!(hit.kind, ReferenceKind::Branch);
+        assert_eq!(hit.source.offset, branch);
+        assert_eq!(hit.bytes(), 0x1400_0002u32.to_le_bytes());
+        assert_eq!(editor.cursor(), target);
+    }
+    3
 }
 
 pub fn check_register_offset_and_prefetch() -> usize {
