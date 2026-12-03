@@ -918,12 +918,13 @@ fn arm32_pc_wrapping_is_separate_from_64_bit_file_positions() {
 #[test]
 fn strict_arm_mode_rejects_upstream_permissive_panic_fixture() {
     // Independently generated word 0x4120ffd2 asks for a paired r15/r16 operand.
-    // yaxpeax-arm's permissive setting panics constructing r16; strict operand
-    // validation must return a nondecoded row without hiding backend panics.
+    // yaxpeax-arm's permissive setting panics constructing r16. Reject the
+    // register pair before delegating to the backend.
     let decoded = decode(&[0xd2, 0xff, 0x20, 0x41], DecodeMode::Arm, 0);
-    assert_eq!(decoded.status, DecodeStatus::Unknown);
+    assert_eq!(decoded.status, DecodeStatus::InvalidEncoding);
     assert_eq!(decoded.bytes(), &[0xd2, 0xff, 0x20, 0x41]);
     assert!(decoded.direct_branch.is_none());
+    assert_eq!(decoded.address_operand, None);
 }
 
 #[test]

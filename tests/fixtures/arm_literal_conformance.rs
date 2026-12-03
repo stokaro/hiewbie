@@ -358,6 +358,196 @@ pub fn check_a32_single_transfers() -> usize {
     cases
 }
 
+pub fn check_a32_extra_transfers() -> usize {
+    // LLVM MC 23.1.6, armv6-none-eabi and armv6t2-none-eabi.
+    let armv6 = [
+        (0xe1d1_0fbf, "ldrh r0, [r1, 0xff]", None),
+        (0xe165_3fbf, "strh r3, [r5, -0xff]!", None),
+        (0x1112_50d7, "ldrsbne r5, [r2, -r7]", None),
+        (0xe092_10f3, "ldrsh r1, [r2], r3", None),
+        (0xe1a2_10b2, "strh r1, [r2, r2]!", None),
+        (0xe184_00d5, "ldrd r0, r1, [r4, r5]", None),
+        (0xe043_c0d4, "ldrd ip, sp, [r3], -0x4", None),
+        (0xe1c7_6fff, "strd r6, r7, [r7, 0xff]", None),
+        (0xe184_00f1, "strd r0, r1, [r4, r1]", None),
+        (0xe15f_14b5, "ldrh r1, [pc, -0x45]", memory(0x0fc3)),
+        (0xe1df_25d6, "ldrsb r2, [pc, 0x56]", memory(0x105e)),
+        (0xe15f_33f4, "ldrsh r3, [pc, -0x34]", memory(0x0fd4)),
+        (0xe1cf_42d4, "ldrd r4, r5, [pc, 0x24]", memory(0x102c)),
+        (0xe1cf_12b4, "strh r1, [pc, 0x24]", memory(0x102c)),
+        (0xe14f_42f4, "strd r4, r5, [pc, -0x24]", memory(0x0fe4)),
+        (0xe000_0291, "mul r0, r1, r2", None),
+        (0xe102_0091, "swp r0, r1, [r2]", None),
+        (0xe191_0f9f, "ldrex r0, [r1]", None),
+        (0xe651_0f92, "uadd8 r0, r1, r2", None),
+        (0xf5df_f000, "pld [pc]", None),
+    ];
+    let later = [
+        (0x10f1_34b2, "ldrhtne r3, [r1], 0x42", None),
+        (0xe024_20b5, "strht r2, [r4], -r5", None),
+        (0xe074_31d2, "ldrsbt r3, [r4], -0x12", None),
+        (0xe0b4_50f5, "ldrsht r5, [r4], r5", None),
+    ];
+    let rejected = [
+        0xe1d0_f0b0, // LDRH into PC.
+        0xe1c0_f0b0, // STRH from PC.
+        0xe1d0_f0d0, // LDRSB into PC.
+        0xe1d0_f0f0, // LDRSH into PC.
+        0xe190_10ff, // LDRSH with PC offset.
+        0xe180_10bf, // STRH with PC offset.
+        0xe190_11b1, // LDRH register with nonzero fixed field.
+        0xe0d1_10b4, // LDRH base/destination collision.
+        0xe161_10b4, // STRH base/source collision.
+        0xe07f_10b4, // LDRHT with PC base.
+        0xe0b1_10d4, // LDRSBT base/destination collision.
+        0xe0a4_20bf, // STRHT with PC offset.
+        0xe1c1_10d0, // LDRD odd first destination.
+        0xe1c0_e0d0, // LDRD pair includes PC.
+        0xe1c1_10f0, // STRD odd first source.
+        0xe1c0_e0f0, // STRD pair includes PC.
+        0xe184_00d0, // LDRD offset overlaps first destination.
+        0xe184_00d1, // LDRD offset overlaps second destination.
+        0xe184_00df, // LDRD with PC offset.
+        0xe0e4_00d4, // Unallocated dual load with P=0/W=1.
+        0xe0e4_00f4, // Unallocated dual store with P=0/W=1.
+        0xe1e1_00d4, // LDRD writeback overlaps second destination.
+        0xe0c1_00f4, // STRD writeback overlaps second source.
+        0xe1ef_01b0, // STRH with PC writeback.
+        0xe06f_40d4, // LDRD literal with P=0/W=1.
+        0xe0df_10b4, // LDRH literal uses post-indexing.
+        0xe1ff_20d4, // LDRSB literal with PC writeback.
+    ];
+    let mode = DecodeMode::Arm;
+    let address = VirtualAddress::new(0x1000);
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let accepted = armv6
+            .into_iter()
+            .map(|case| (case, false))
+            .chain(later.into_iter().map(|case| (case, true)));
+        for ((word, text, operand), requires_thumb2) in accepted {
+            let bytes = storage(u32::to_le_bytes(word), mode, endian);
+            let row = decode_one(&bytes, address, mode, endian).unwrap();
+            assert_eq!(row.status, DecodeStatus::Decoded, "{word:08x}");
+            assert_eq!(row.text, text);
+            assert_eq!(row.address_operand, operand, "{text}");
+            assert_eq!(row.bytes(), bytes);
+            assert!(row.direct_branch.is_none());
+            for cut in 1..4 {
+                let tail = decode_one(&bytes[..cut], address, mode, endian).unwrap();
+                assert_eq!(tail.status, DecodeStatus::Truncated);
+                assert_eq!(tail.bytes(), &bytes[..cut]);
+                cases += 1;
+            }
+            for revision in [ArmRevision::V6, ArmRevision::V6T2] {
+                let mut editor = code_editor(bytes.to_vec(), mode, endian, revision);
+                editor.dispatch(Command::SetRawBase(address)).unwrap();
+                let row = &editor.code_rows(1).unwrap()[0].instruction;
+                if requires_thumb2 && revision == ArmRevision::V6 {
+                    assert_eq!(row.status, DecodeStatus::Unsupported, "{text}");
+                } else {
+                    assert_eq!(row.status, DecodeStatus::Decoded, "{text} in {revision}");
+                    assert_eq!(row.text, text);
+                    assert_eq!(row.address_operand, operand, "{text}");
+                }
+                assert_eq!(row.bytes(), bytes);
+                cases += 1;
+            }
+            cases += 1;
+        }
+        for word in rejected {
+            let bytes = storage(u32::to_le_bytes(word), mode, endian);
+            let row = decode_one(&bytes, address, mode, endian).unwrap();
+            assert_eq!(
+                row.status,
+                DecodeStatus::InvalidEncoding,
+                "{word:08x}: {}",
+                row.text
+            );
+            assert_eq!(row.bytes(), bytes);
+            assert_eq!(row.address_operand, None);
+            assert!(row.direct_branch.is_none());
+            for revision in [ArmRevision::V6, ArmRevision::V6T2] {
+                let mut editor = code_editor(bytes.to_vec(), mode, endian, revision);
+                let row = &editor.code_rows(1).unwrap()[0];
+                assert_eq!(
+                    row.instruction.status,
+                    DecodeStatus::InvalidEncoding,
+                    "{word:08x} in {revision}"
+                );
+                assert_eq!(row.instruction.bytes(), bytes);
+                assert_eq!(row.branch_number, None);
+                cases += 1;
+            }
+            cases += 1;
+        }
+        for (word, ip, operand) in [
+            (0xe1cf_12b4, 0xffff_fffc, memory(0x28)),
+            (0xe14f_42f4, 0, memory(0xffff_ffe4)),
+            (0xe14f_42f4, 0x1001, None),
+        ] {
+            let bytes = storage(u32::to_le_bytes(word), mode, endian);
+            let row = decode_one(&bytes, VirtualAddress::new(ip), mode, endian).unwrap();
+            assert_eq!(row.status, DecodeStatus::Decoded);
+            assert_eq!(row.address_operand, operand);
+            cases += 1;
+        }
+        check_a32_extra_transfer_references(endian);
+        cases += 1;
+    }
+    cases
+}
+
+fn check_a32_extra_transfer_references(endian: Endian) {
+    let mode = DecodeMode::Arm;
+    let words = [
+        0xe1ef_01b0, // Rejected STRH with PC writeback.
+        0xe1cf_00bc, // STRH from 0x04 to 0x18.
+        0xe1df_20b8, // LDRH from 0x08 to 0x18.
+        0xe1cf_40f4, // STRD from 0x0c to 0x18.
+        0xe1cf_60d0, // LDRD from 0x10 to 0x18.
+        0xe14f_80f4, // STRD from 0x14 to 0x18.
+        0xe1a0_0000,
+        0xe1a0_0000,
+    ];
+    let bytes = words
+        .into_iter()
+        .flat_map(|word| storage(u32::to_le_bytes(word), mode, endian))
+        .collect();
+    let mut editor = code_editor(bytes, mode, endian, ArmRevision::V6);
+    let rows = editor.code_rows(6).unwrap();
+    assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+    assert_eq!(rows[0].branch_number, None);
+    for (index, row) in rows.iter().enumerate().skip(1) {
+        assert_eq!(row.offset, FileOffset::new(index as u64 * 4));
+        assert_eq!(row.instruction.address_operand, memory(0x18));
+    }
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x18)))
+        .unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: Some(false),
+        })
+        .unwrap();
+    let progress = (0..32)
+        .map(|_| editor.step_reference_list(64).unwrap())
+        .find(|progress| *progress != ReferenceListProgress::Scanning);
+    assert_eq!(progress, Some(ReferenceListProgress::Complete));
+    let hits = editor.reference_list().unwrap().hits();
+    assert_eq!(hits.len(), 5);
+    for (index, (hit, word)) in hits.iter().zip(&words[1..6]).enumerate() {
+        assert_eq!(hit.source.offset, FileOffset::new((index as u64 + 1) * 4));
+        assert_eq!(hit.kind, ReferenceKind::PcRelative);
+        assert_eq!(hit.bytes(), storage(word.to_le_bytes(), mode, endian));
+    }
+    editor.dispatch(Command::FollowReferenceHit(4)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(20));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x18));
+}
+
 fn memory(address: u64) -> Option<AddressOperand> {
     Some(AddressOperand::Memory(VirtualAddress::new(address)))
 }

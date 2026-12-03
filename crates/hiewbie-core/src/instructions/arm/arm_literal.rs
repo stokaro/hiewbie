@@ -2,7 +2,7 @@
 
 use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode, Operand, Reg};
 
-use super::{AddressOperand, VirtualAddress, condition_from_bits};
+use super::{AddressOperand, VirtualAddress, a32_split_offset, condition_from_bits};
 
 pub(super) struct LiteralLoad {
     pub instruction: Instruction,
@@ -34,22 +34,13 @@ pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<LiteralLoad, &'
     }
     let register = ((word >> 12) & 15) as u8;
     let add = word & 0x0080_0000 != 0;
-    let extra_offset = ((word >> 4) & 0xf0 | word & 0xf) as u16;
-    // PC-relative LDRD cannot use post-indexing or writeback.
-    if word & 0x0e5f_00f0 == 0x004f_00d0 && word & 0x0120_0000 != 0x0100_0000 {
-        return Some(Err("invalid ARM dual literal load addressing mode"));
-    }
+    let extra_offset = a32_split_offset(word) as u16;
     let (opcode, second, immediate) = match word & 0x0f7f_00f0 {
         value if value & 0x0f7f_0000 == 0x055f_0000 => (Opcode::LDRB, None, (word & 0xfff) as u16),
         0x015f_00b0 => (Opcode::LDRH, None, extra_offset),
         0x015f_00d0 => (Opcode::LDRSB, None, extra_offset),
         0x015f_00f0 => (Opcode::LDRSH, None, extra_offset),
-        0x014f_00d0 => {
-            if register & 1 != 0 || register >= 14 {
-                return Some(Err("invalid ARM dual literal load register pair"));
-            }
-            (Opcode::LDRD, Some(register + 1), extra_offset)
-        }
+        0x014f_00d0 => (Opcode::LDRD, Some(register + 1), extra_offset),
         _ => return None,
     };
     Some(make_load(

@@ -495,6 +495,39 @@ bytes, exact reference offsets, and navigation in both storage orders.
 [Arm LDRT](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=467) ·
 [Arm STR immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=675).
 
+## A32 halfword, signed, and dual-register transfers
+
+Halfword and signed transfers check the transfer register, the fixed bits and
+register used for a register offset, and the base used with writeback. Dual
+transfers require an even first register with a second register below PC. Dual
+loads also reject an offset register that overlaps either destination. Valid
+unprivileged `LDRHT`, `STRHT`, `LDRSBT`, and `LDRSHT` require ARMv6T2.
+The checks leave multiply, SWP, and exclusive transfers in their own allocations.
+[Arm extra load/store encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=201) ·
+[Arm unprivileged instruction allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=202) ·
+[Arm LDRD register constraints](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=431).
+
+Aligned, immediate `STRH` and `STRD` with PC as the base and no writeback
+expose their wrapped 32-bit memory address in Decode and aligned F6. The
+[shared fixture](../tests/fixtures/arm_literal_conformance.rs) checks
+instruction boundaries, both storage orders, and the exact source bytes for
+each load or store referencing a shared address.
+[Arm STRD immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=687) ·
+[Arm STRH immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=701).
+
+A separate check against the Arm operand rules covered 884,736 words across
+all addressing selectors and all base, transfer, and offset registers. It
+varied four immediate displacements, a reserved register-offset bit, and the
+AL and NE condition codes. The sweep compared recognition,
+four-byte row spans, and static memory operands.
+
+The licensed HIEW 8.63 Decode view on Windows x64 ConPTY retained the same
+four-byte row boundaries across 16 generated ARM ELF32 instructions. It
+displayed mnemonics for four malformed words with a PC data register, a
+load/offset register overlap, a PC offset, or a PC base with writeback.
+Hiewbie keeps the same spans and reports the Arm operand diagnostics. Valid
+dual transfers show both data registers.
+
 ## Literal-pool loads and references
 
 ARMv6 Decode recognizes A32 `LDRB`, `LDRH`, `LDRSB`, `LDRSH`, and `LDRD`

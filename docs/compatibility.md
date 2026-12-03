@@ -237,6 +237,8 @@ table does not imply that a selected backend implements every extension.
   Thumb-2 modified immediate and shifted register rows share their allocation
   and register checks between Decode and aligned reference search. Rejected rows
   keep all four bytes.
+  A32 load/store rows rejected by architectural operand checks keep all four
+  bytes in both Decode and aligned reference search.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
   In mapped images, check the source, complete pointer slot, and destination

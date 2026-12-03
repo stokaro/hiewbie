@@ -510,6 +510,9 @@ fn arm32_operand_problem(
         if word & 0x0e00_0000 == 0x0400_0000 || word & 0x0e00_0010 == 0x0600_0000 {
             return a32_single_transfer_problem(word).map(|reason| (4, reason));
         }
+        if let Some(reason) = a32_extra_transfer_problem(word) {
+            return Some((4, reason));
+        }
         if word & 0x0e00_0000 != 0x0800_0000 {
             return None;
         }
@@ -595,6 +598,49 @@ fn a32_single_transfer_problem(word: u32) -> Option<&'static str> {
     None
 }
 
+fn a32_extra_transfer_problem(word: u32) -> Option<&'static str> {
+    let kind = (word >> 5) & 3;
+    // Arm DDI 0406C.d, A5.2.8–9. Kind zero belongs to adjacent encodings
+    // such as multiply, SWP, and exclusive transfers.
+    if word & 0x0e00_0090 != 0x0000_0090 || kind == 0 {
+        return None;
+    }
+    let pre_index = word & 0x0100_0000 != 0;
+    let immediate = word & 0x0040_0000 != 0;
+    let writeback_bit = word & 0x0020_0000 != 0;
+    let dual = word & 0x0010_0000 == 0 && kind != 1;
+    let base = (word >> 16) & 15;
+    let transfer = (word >> 12) & 15;
+    if dual && !pre_index && writeback_bit {
+        return Some("unallocated A32 dual transfer addressing mode");
+    }
+    if dual && (transfer & 1 != 0 || transfer >= 14) {
+        return Some("invalid A32 dual transfer register pair");
+    }
+    if !dual && transfer == 15 {
+        return Some("PC is invalid as the A32 halfword or signed transfer register");
+    }
+    if (!pre_index || writeback_bit)
+        && (base == 15 || base == transfer || dual && base == transfer + 1)
+    {
+        return Some("invalid A32 extra transfer base register with writeback");
+    }
+    if !immediate {
+        let offset = word & 15;
+        if word & 0xf00 != 0 || offset == 15 {
+            return Some("invalid A32 extra transfer offset register or fixed bits");
+        }
+        if dual && kind == 2 && (offset == transfer || offset == transfer + 1) {
+            return Some("A32 dual load offset overlaps a destination register");
+        }
+    }
+    None
+}
+
+fn a32_split_offset(word: u32) -> u32 {
+    ((word >> 4) & 0xf0) | (word & 15)
+}
+
 fn valid_thumb_table_branch(input: &[u8]) -> bool {
     let [a, b, c, d] = input else {
         return false;
@@ -636,6 +682,17 @@ fn arm32_address_operand(
                 }
                 0x050f_0000 | 0x054f_0000 if ip.is_multiple_of(4) => {
                     (pc, (word & 0xfff).wrapping_neg(), true, false)
+                }
+                _ if ip.is_multiple_of(4)
+                    && matches!(word & 0x0f7f_00f0, 0x014f_00b0 | 0x014f_00f0) =>
+                {
+                    let offset = a32_split_offset(word);
+                    let offset = if word & 0x0080_0000 == 0 {
+                        offset.wrapping_neg()
+                    } else {
+                        offset
+                    };
+                    (pc, offset, true, false)
                 }
                 _ => return None,
             }

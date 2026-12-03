@@ -134,6 +134,7 @@ pub fn replay(target: Target) -> usize {
             + reference_mapping_conformance::check_branch_navigation()
             + arm_literal_conformance::check()
             + arm_literal_conformance::check_a32_single_transfers()
+            + arm_literal_conformance::check_a32_extra_transfers()
             + arm_system_conformance::check()
             + arm_system_conformance::check_exception_returns()
             + thumb_integer_conformance::check()
