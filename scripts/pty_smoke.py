@@ -71,6 +71,7 @@ DOWN = b"\x1b[B"
 LEFT = b"\x1b[D"
 RIGHT = b"\x1b[C"
 HOME = b"\x1b[H"
+END = b"\x1b[F"
 PAGE_UP = b"\x1b[5~"
 PAGE_DOWN = b"\x1b[6~"
 BACKSPACE = b"\x7f"
@@ -4491,8 +4492,10 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         session.save_hex_patch(b"54", "Rename first section byte without changing TE translation fields", path)
         expected[40] = 0x54
         session.expect_file(bytes(expected))
-        session.send(F8 + b"t" + DOWN * 5, "Select unsupported relocation type15")
+        session.send(F8 + b"t", "Open TE structure records", expect_output=b"28+28")
+        session.send(END, "Select the final, unsupported relocation", expect_output=b"type 15")
         session.send(b"\r", "Enter leaves the unknown relocation selected", require_output=False)
+        session.expect_file(bytes(expected))
         session.send(b"r", "R still follows raw relocation record 1F12")
         session.save_hex_patch(b"31", "Save one metadata byte without applying relocations", path)
         expected[0x1F12] = 0x31
