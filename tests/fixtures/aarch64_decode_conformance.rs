@@ -511,6 +511,166 @@ pub fn check_compare_branch_corpus() -> usize {
     cases
 }
 
+pub fn check_address_domain() -> usize {
+    use hiewbie_core::{ReferenceKind, ReferenceListProgress};
+
+    let mode = DecodeMode::Aarch64;
+    let last_start = u64::MAX - 3;
+    let base = VirtualAddress::new(u64::MAX - 15);
+    let target = FileOffset::new(8);
+    // LLVM MC 23.1.6, aarch64-none-elf: B #-4, LDR X3, #-4,
+    // ADR X0, #-6, and NOP. The final three starts cannot hold a word.
+    let mut cases = 0;
+    for word in [0x17ff_ffffu32, 0x58ff_ffe3, 0x50ff_ffc0, 0xd503_201f] {
+        let bytes = word.to_le_bytes();
+        for start in last_start - 1..=u64::MAX {
+            for len in 1..=bytes.len() {
+                let row = decode_one(
+                    &bytes[..len],
+                    VirtualAddress::new(start),
+                    mode,
+                    Endian::Little,
+                )
+                .unwrap();
+                let expected = if len < 4 {
+                    DecodeStatus::Truncated
+                } else if start > last_start {
+                    DecodeStatus::Unsupported
+                } else {
+                    DecodeStatus::Decoded
+                };
+                assert_eq!(row.status, expected, "{word:08x} at {start:x}, {len} bytes");
+                assert_eq!(row.bytes(), &bytes[..len]);
+                if expected != DecodeStatus::Decoded {
+                    assert!(row.direct_branch.is_none());
+                    assert!(row.address_operand.is_none());
+                }
+                cases += 1;
+            }
+        }
+    }
+
+    let mut bytes = vec![0; 24];
+    let branch = 0x17ff_ffffu32.to_le_bytes();
+    bytes[12..16].copy_from_slice(&branch);
+    let mut editor = raw_address_editor(bytes.clone(), mode, base);
+    let source = FileOffset::new(12);
+    editor.dispatch(Command::Goto(source)).unwrap();
+    let rows = editor.code_viewport(source, 3).unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].instruction.bytes(), branch);
+    assert_eq!(rows[0].branch_number, Some(1));
+    for row in &rows[1..] {
+        assert!(!row.mapped);
+        assert_eq!(row.mode, None);
+        assert_eq!(row.instruction.status, DecodeStatus::Data);
+        assert!(
+            row.instruction
+                .text
+                .contains("raw base plus file offset overflows")
+        );
+        assert_eq!(row.instruction.address.get(), row.offset.get());
+        assert_eq!(row.instruction.bytes(), [0; 4]);
+        assert!(row.branch_number.is_none());
+    }
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), target);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), source);
+    cases += 3;
+
+    // Only the ADR before the boundary can be a reference source. The
+    // second ADR is visible as four bytes at an unaligned file position.
+    let adr = 0x1000_0020u32.to_le_bytes(); // ADR X0, #4
+    let crossing = 0x50ff_ffc0u32.to_le_bytes();
+    bytes[4..8].copy_from_slice(&adr);
+    bytes[12..14].fill(0);
+    bytes[14..18].copy_from_slice(&crossing);
+    let mut editor = raw_address_editor(bytes, mode, base);
+    let source = FileOffset::new(14);
+    editor.dispatch(Command::Goto(source)).unwrap();
+    let rows = editor.code_viewport(source, 3).unwrap();
+    assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
+    assert_eq!(rows[0].instruction.bytes(), crossing);
+    assert!(rows[0].operand.is_none());
+    assert!(rows[0].branch_number.is_none());
+    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    assert_eq!(editor.cursor(), source);
+    cases += 1;
+
+    for (toggle_alignment, budget) in [(false, 1), (true, 1), (false, 64)] {
+        if toggle_alignment {
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        }
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: Some(false),
+            })
+            .unwrap();
+        let completion = (0..32)
+            .map(|_| editor.step_reference_list(budget).unwrap())
+            .find(|progress| *progress != ReferenceListProgress::Scanning);
+        assert_eq!(completion, Some(ReferenceListProgress::Complete));
+        let hits = editor.reference_list().unwrap().hits();
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].source.offset, FileOffset::new(4));
+        assert_eq!(hits[0].kind, ReferenceKind::PcRelative);
+        assert_eq!(hits[0].bytes(), adr);
+        assert_eq!(editor.cursor(), target);
+        cases += 1;
+    }
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0)))
+        .unwrap();
+    assert!(editor.reference_list().is_none());
+
+    // The identical pointer pattern crosses the selected address domain at
+    // offset 13, despite all its bytes being present in the raw file.
+    let mut bytes = vec![0; 24];
+    let needle = (base.get() + target.get()).to_le_bytes();
+    bytes[..8].copy_from_slice(&needle);
+    bytes[13..21].copy_from_slice(&needle);
+    let mut editor = raw_address_editor(bytes, mode, base);
+    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: Some(true),
+        })
+        .unwrap();
+    let completion = (0..32)
+        .map(|_| editor.step_reference_list(64).unwrap())
+        .find(|progress| *progress != ReferenceListProgress::Scanning);
+    assert_eq!(completion, Some(ReferenceListProgress::Complete));
+    let hits = editor.reference_list().unwrap().hits();
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].source.offset, FileOffset::new(0));
+    assert_eq!(hits[0].kind, ReferenceKind::RawPointer);
+    assert_eq!(hits[0].bytes(), needle);
+    assert_eq!(editor.cursor(), target);
+    cases + 1
+}
+
+fn raw_address_editor(
+    bytes: Vec<u8>,
+    mode: DecodeMode,
+    base: VirtualAddress,
+) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    for command in [
+        Command::SetRaw(true),
+        Command::SetDecodeMode(Some(mode)),
+        Command::SetRawBase(base),
+        Command::SetMode(ViewMode::Code),
+    ] {
+        editor.dispatch(command).unwrap();
+    }
+    editor
+}
+
 pub fn check_branch_destination_spans() -> usize {
     use aarch64_images::{ARM64_BASE, ARM64_CODE_OFFSET, arm64_elf};
 

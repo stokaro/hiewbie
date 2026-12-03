@@ -25,3 +25,8 @@ fn aarch64_branch_follow_requires_a_complete_aligned_destination() {
 fn aarch64_register_offset_and_prefetch_operands_keep_encoded_fields() {
     assert_eq!(conformance::check_register_offset_and_prefetch(), 1091);
 }
+
+#[test]
+fn aarch64_instruction_and_reference_sources_fit_the_raw_address_domain() {
+    assert!(conformance::check_address_domain() > 0);
+}

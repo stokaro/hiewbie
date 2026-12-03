@@ -21,6 +21,7 @@ mod thumb_it;
 pub const MAX_CODE_ROWS: usize = 256;
 /// Maximum retained positions in each navigation history.
 pub const MAX_NAVIGATION_HISTORY: usize = 256;
+const RAW_ADDRESS_OVERFLOW: &str = "raw base plus file offset overflows a virtual address";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CodeWindow {
@@ -52,7 +53,7 @@ pub struct CodeRow {
     /// Effective mode of this row. ELF data rows have no instruction mode.
     pub mode: Option<DecodeMode>,
     /// True when the instruction address is a mapped or explicitly based VA.
-    /// False marks raw file-offset interpretation of an unmapped image region.
+    /// False marks a row displayed at its file offset without a mapped VA.
     pub mapped: bool,
     pub branch_number: Option<usize>,
     /// Configured key for that destination in this viewport.
@@ -560,6 +561,11 @@ impl Analysis {
         }
     }
 
+    /// Exclusive file-offset bound for addresses representable with a raw base.
+    pub(crate) fn raw_addressable_end(&self) -> u64 {
+        (u64::MAX - self.interpretation.base.unwrap_or_default().get()).saturating_add(1)
+    }
+
     pub fn address_at(&self, offset: FileOffset) -> Result<(VirtualAddress, bool), Error> {
         self.address_at_with(offset, Executable::file_to_va)
     }
@@ -581,9 +587,7 @@ impl Analysis {
             .unwrap_or_default()
             .get()
             .checked_add(offset.get())
-            .ok_or(Error::Unavailable(
-                "raw base plus file offset overflows a virtual address",
-            ))?;
+            .ok_or(Error::Unavailable(RAW_ADDRESS_OVERFLOW))?;
         Ok((VirtualAddress::new(address), true))
     }
 
@@ -1402,6 +1406,10 @@ impl Analysis {
         } else {
             Executable::unique_file_to_va
         };
+        let raw_end = self
+            .executable
+            .is_none()
+            .then(|| self.raw_addressable_end());
         let mut previous_mapping = None;
         let mut thumb_state = None;
         let mut next_thumb_address = None;
@@ -1410,7 +1418,11 @@ impl Analysis {
             let mapping = self.instruction_window(offset);
             let mode = mapping.mode.unwrap_or(default_mode);
             let profile = self.instruction_profile(mode);
-            let data = mapping.data.is_some();
+            let raw_overflow = raw_end.is_some_and(|end| offset.get() >= end);
+            let data_reason = mapping
+                .data
+                .or(raw_overflow.then_some(RAW_ADDRESS_OVERFLOW));
+            let data = data_reason.is_some();
             let thumb =
                 !data && mode == DecodeMode::Thumb && profile.arm_revision != Some(ArmRevision::V6);
             if previous_mapping != Some(mapping) {
@@ -1423,7 +1435,11 @@ impl Analysis {
                 reported_unknown_thumb_it = false;
                 previous_mapping = Some(mapping);
             }
-            let (address, mapped) = self.address_at_with(offset, map_address)?;
+            let (address, mapped) = if raw_overflow {
+                (VirtualAddress::new(offset.get()), false)
+            } else {
+                self.address_at_with(offset, map_address)?
+            };
             let mut ambiguous_source = false;
             let mut ambiguous_continuation = false;
             let mut buffer = [0u8; 15];
@@ -1495,7 +1511,7 @@ impl Analysis {
                 thumb_state = Some(state);
             }
             let state_at_row = thumb_state;
-            let mut instruction = if let Some(reason) = mapping.data {
+            let mut instruction = if let Some(reason) = data_reason {
                 mapped_data(&buffer[..count], address, reason)
             } else if thumb_boundary {
                 decode_thumb_with_it(

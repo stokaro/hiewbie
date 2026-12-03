@@ -883,6 +883,14 @@ fn decode_aarch64_inner(
     let Ok(encoding) = bytes.try_into() else {
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
+    if address.get().checked_add(3).is_none() {
+        return fallback_with_reason(
+            bytes,
+            address,
+            DecodeStatus::Unsupported,
+            "instruction crosses the 64-bit address space",
+        );
+    }
     let word = u32::from_le_bytes(encoding);
     if let Some(row) = a64_compare_branch(word, bytes, address, render_text) {
         return row;

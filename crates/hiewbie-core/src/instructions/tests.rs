@@ -1325,7 +1325,7 @@ fn aarch64_scalar_and_direct_branches_use_current_pc() {
 
 #[test]
 fn aarch64_branch_address_overflow_does_not_wrap_to_file_bytes() {
-    let high = decode(&[1, 0, 0, 0x14], DecodeMode::Aarch64, u64::MAX - 1);
+    let high = decode(&[1, 0, 0, 0x14], DecodeMode::Aarch64, u64::MAX - 3);
     let low = decode(&[0xff, 0xff, 0xff, 0x17], DecodeMode::Aarch64, 0);
     for decoded in [high, low] {
         assert_eq!(decoded.status, DecodeStatus::Decoded);

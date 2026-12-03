@@ -42,10 +42,15 @@ The result retains a checked virtual address for valid arithmetic, including
 targets in zero-fill regions. A direct branch requires a four-byte-aligned
 destination with all four bytes mapped contiguously and unambiguously to the
 file. The same byte count applies to raw files. Data operand navigation opens
-the backed target byte in Hex. An address
-outside the 64-bit domain is rendered as `<address out of range>`. Returning
-from Hex restores the Code location. Re-decoding after edits uses the logical
-bytes. Unaligned resynchronization remains available for inspection.
+the backed target byte in Hex. A computed target outside the 64-bit domain is
+rendered as `<address out of range>`. A complete source word crossing the top
+of that domain keeps its four file bytes and supplies no target. Bytes whose
+raw base and file offset have no representable virtual address remain visible
+at their file offsets as data. Aligned and bytewise F6 scans check only source
+spans within the raw address domain, including opt-in raw pointer candidates.
+Returning from Hex restores the Code location. Re-decoding after edits uses
+the logical bytes. Unaligned resynchronization within the address domain
+remains available for inspection.
 [Arm ISA overview](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf) ·
 [Arm instruction fetch alignment](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_Overview.pdf#page=26)
 

@@ -244,12 +244,17 @@ table does not imply that a selected backend implements every extension.
   metadata.
   An x86 instruction crossing the top of the selected flat 32- or 64-bit
   address space keeps its stored bytes and supplies no typed targets.
+  An A64 source word crossing the top of the 64-bit address space keeps its
+  four stored bytes and supplies no target. Raw bytes without a representable
+  address remain visible as data at their file offsets.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
   In mapped images, check the source, complete pointer slot, and destination
   in both directions before changing navigation state.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
   Report candidate starts, decoder profile, and reference classes.
+  With an explicit raw base, check instruction and heuristic pointer sources
+  only inside the representable 64-bit address range.
   In mapped images, require each byte of a reference source to have a contiguous,
   unambiguous file-to-virtual mapping in both directions. Allow continuation across
   adjacent mappings that satisfy this condition within the scan's scope.

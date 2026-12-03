@@ -593,7 +593,16 @@ impl ReferenceScan {
         let image = analysis.executable.as_ref();
         let (address, span_end) = match image {
             Some(image) => mapping_run(image, start, scope_end),
-            None => (Some(analysis.address_at(self.next)?.0), scope_end),
+            None => {
+                let span_end = scope_end.min(analysis.raw_addressable_end());
+                // The rest of the file has no address under this raw base.
+                // Preserve hits already found before reaching that suffix.
+                if start >= span_end {
+                    self.next = FileOffset::new(self.end);
+                    return finish(analysis);
+                }
+                (Some(analysis.address_at(self.next)?.0), span_end)
+            }
         };
         let profile = mapping
             .mode

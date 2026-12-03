@@ -2155,6 +2155,33 @@ try {
     assert.deepEqual(await readFile(thumbSingleTransfer), thumbSingleBytes);
     console.log("PASS: Chromium found only the Thumb literal prefetches supported by the selected revision.");
 
+    const a64Boundary = join(directory, "aarch64-source-boundary.bin");
+    const a64BoundaryBytes = Buffer.alloc(24);
+    Buffer.from("20000010", "hex").copy(a64BoundaryBytes, 4); // ADR X0, #4
+    Buffer.from("C0FFFF50", "hex").copy(a64BoundaryBytes, 14); // ADR X0, #-6
+    await writeFile(a64Boundary, a64BoundaryBytes);
+    await selectFile("#file", a64Boundary);
+    await poll("the AArch64 address boundary fixture", async () =>
+        (await text("#filename")) === "aarch64-source-boundary.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await runNamed("analysis.set-raw-base", '{"address":"0xfffffffffffffff0"}');
+    await mode("Decode");
+    await goto("E");
+    await poll("the crossing word and raw suffix", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("instruction crosses the 64-bit address space") &&
+            viewport.includes("raw base plus file offset overflows");
+    });
+    await goto("8");
+    await runNamed("analysis.toggle-reference-alignment");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000004.*20000010/);
+    await referenceButton("Close");
+    await runNamed("analysis.toggle-reference-alignment");
+    assert.deepEqual(await readFile(a64Boundary), a64BoundaryBytes);
+    console.log("PASS: Chromium preserved AArch64 bytes at the address limit and retained only the valid F6 source.");
+
     const comFixture = join(directory, "stub.com");
     const comBytes = Buffer.alloc(32, 0x90);
     comBytes.set(Buffer.from("EB02CCCCB83412C30090909001020304", "hex"));
