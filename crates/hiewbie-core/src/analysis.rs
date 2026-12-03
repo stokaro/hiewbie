@@ -187,6 +187,7 @@ pub(crate) struct Analysis {
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
     elf_reference_load: Option<Box<symbols::ElfReferenceLoad>>,
+    macho_reference_load: Option<Box<symbols::MachReferenceLoad>>,
     elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
     pe_import_load: Option<Box<symbols::PeImportLoad>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
@@ -320,15 +321,10 @@ impl Analysis {
         if self.loader_relocations_loaded {
             return Ok(());
         }
+        self.macho_reference_load = None;
         if let Some(image) = &mut self.executable {
             match symbols::inspect_loader_relocations(document, image) {
-                Ok((mut pointers, incomplete)) => {
-                    let sort_required = !pointers.is_empty();
-                    image.pointer_relocations.append(&mut pointers);
-                    let overlaps = sort_required
-                        && formats::finalize_pointer_relocations(&mut image.pointer_relocations);
-                    image.pointer_relocations_incomplete |= incomplete || overlaps;
-                }
+                Ok((pointers, incomplete)) => add_loaded_relocations(image, pointers, incomplete),
                 Err(formats::FormatError::Document(error)) => return Err(error),
                 Err(_) => {
                     image.pointer_relocations_incomplete = true;
@@ -355,6 +351,7 @@ impl Analysis {
 
     pub(crate) fn cancel_reference_preparation(&mut self) {
         self.elf_reference_load = None;
+        self.macho_reference_load = None;
         self.pe_import_load = None;
     }
 
@@ -401,6 +398,32 @@ impl Analysis {
             image.pointer_relocations_incomplete |= metadata.incomplete;
             self.elf_branch_pointers =
                 Some(metadata.branch_pointers.map_err(|error| error.to_string()));
+            self.loader_relocations_loaded = true;
+            return Ok(Some(remaining));
+        }
+        if !self.loader_relocations_loaded
+            && let Some(image) = self.executable.as_mut()
+            && matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
+        {
+            let mut load = self
+                .macho_reference_load
+                .take()
+                .unwrap_or_else(|| Box::new(symbols::MachReferenceLoad::new(image)));
+            let mut remaining = budget;
+            match load.step(document, image, &mut remaining) {
+                Ok(Some((pointers, incomplete))) => {
+                    add_loaded_relocations(image, pointers, incomplete)
+                }
+                Ok(None) => {
+                    self.macho_reference_load = Some(load);
+                    return Ok(None);
+                }
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(_) => {
+                    image.pointer_relocations_incomplete = true;
+                    remaining = 0;
+                }
+            }
             self.loader_relocations_loaded = true;
             return Ok(Some(remaining));
         }
@@ -1902,6 +1925,18 @@ fn elf_file_type(image: &Executable) -> Option<u64> {
         .iter()
         .find(|field| field.name == "ELF.Type")
         .map(|field| field.value)
+}
+
+fn add_loaded_relocations(
+    image: &mut Executable,
+    mut pointers: Vec<formats::PointerRelocation>,
+    incomplete: bool,
+) {
+    let sort_required = !pointers.is_empty();
+    image.pointer_relocations.append(&mut pointers);
+    let overlaps =
+        sort_required && formats::finalize_pointer_relocations(&mut image.pointer_relocations);
+    image.pointer_relocations_incomplete |= incomplete || overlaps;
 }
 
 fn incomplete_pe_imports(error: formats::FormatError) -> String {

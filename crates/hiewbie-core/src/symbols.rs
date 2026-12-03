@@ -249,7 +249,9 @@ fn netware_symbols(image: &Executable) -> Result<SymbolTable, FormatError> {
     Ok(table)
 }
 
-/// Load candidate pointer slots from loader metadata on the reference worker.
+pub(crate) use macho::MachReferenceLoad;
+
+/// Load candidate pointer slots for explicit navigation or unpaged metadata.
 /// Format inspection already owns the PE, TE, and ELF section records.
 pub(crate) fn inspect_loader_relocations<S: ByteSource>(
     document: &mut Document<S>,
@@ -258,13 +260,16 @@ pub(crate) fn inspect_loader_relocations<S: ByteSource>(
     if image.ne.is_some() {
         return Ok(image.ne_reference_relocations());
     }
-    let mut reader = relocation_reader(document, image)?;
-    match image.format {
-        BinaryFormat::MachO32 | BinaryFormat::MachO64 => {
-            macho::relocation_references(&mut reader, image)
+    if matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64) {
+        let mut load = MachReferenceLoad::new(image);
+        loop {
+            let mut budget = MAX_READ_BYTES;
+            if let Some(result) = load.step(document, image, &mut budget)? {
+                return Ok(result);
+            }
         }
-        _ => Ok((Vec::new(), false)),
     }
+    Ok((Vec::new(), false))
 }
 
 pub(crate) fn start_elf_reference_load<S: ByteSource>(

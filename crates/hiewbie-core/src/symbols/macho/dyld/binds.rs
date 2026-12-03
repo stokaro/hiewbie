@@ -3,9 +3,11 @@ use crate::ByteSource;
 use crate::formats::{Executable, FormatError};
 use crate::symbols::macho::Metadata;
 use crate::symbols::{MAX_SYMBOLS, Reader, SymbolKind, SymbolTable, SymbolTarget};
+use std::ops::Range;
 
-struct State<'a> {
-    name: Option<&'a [u8]>,
+#[derive(Debug)]
+struct State {
+    name: Option<Range<usize>>,
     ordinal: i64,
     flags: u8,
     segment: Option<usize>,
@@ -14,7 +16,7 @@ struct State<'a> {
     pointer_type: u8,
 }
 
-impl State<'_> {
+impl State {
     fn new(kind: Kind) -> Self {
         Self {
             name: None,
@@ -55,36 +57,105 @@ pub(super) fn parse<S: ByteSource>(
     data: Data<'_>,
     output: &mut SymbolTable,
 ) -> Result<(), FormatError> {
-    let stream = Stream {
-        image,
-        metadata,
-        data,
-    };
-    let mut cursor = data.cursor(0);
-    let pointer_width = u64::from(image.bitness / 8);
-    let mut state = State::new(kind);
-    let mut done = false;
-    while cursor.pos < data.bytes.len() {
+    let mut load = BindLoad::new(kind);
+    while !load.step(reader, image, metadata, data, output)? {}
+    Ok(())
+}
+
+#[derive(Debug)]
+struct Run {
+    left: u64,
+    stride: u64,
+    at: u64,
+    length: u64,
+}
+
+#[derive(Debug)]
+pub(super) struct BindLoad {
+    cursor: usize,
+    kind: Kind,
+    state: State,
+    done: bool,
+    padding: Option<u64>,
+    run: Option<Run>,
+}
+
+impl BindLoad {
+    pub(super) fn new(kind: Kind) -> Self {
+        Self {
+            cursor: 0,
+            kind,
+            state: State::new(kind),
+            done: false,
+            padding: None,
+            run: None,
+        }
+    }
+
+    pub(super) fn step<S: ByteSource>(
+        &mut self,
+        reader: &mut Reader<'_, S>,
+        image: &Executable,
+        metadata: &Metadata,
+        data: Data<'_>,
+        output: &mut SymbolTable,
+    ) -> Result<bool, FormatError> {
+        let stream = Stream {
+            image,
+            metadata,
+            data,
+        };
+        for _ in 0..128 {
+            if let Some(run) = &mut self.run {
+                stream.bind(reader, &self.state, run.at, run.length, output)?;
+                self.state.advance(run.stride, reader, run.at)?;
+                run.left -= 1;
+                if run.left == 0 {
+                    self.run = None;
+                }
+            } else if self.cursor == data.bytes.len() {
+                if self.done || self.padding.is_some() {
+                    return Ok(true);
+                }
+                return Err(reader.invalid("unterminated Mach-O bind stream", data.at(self.cursor)));
+            } else if let Some(at) = self.padding {
+                let end = (self.cursor + 128).min(data.bytes.len());
+                if data.bytes[self.cursor..end].iter().any(|byte| *byte != 0) {
+                    return Err(reader.invalid("nonzero bytes after Mach-O bind DONE", at));
+                }
+                self.cursor = end;
+            } else {
+                self.opcode(reader, &stream, output.entries.len())?;
+            }
+        }
+        Ok(false)
+    }
+
+    fn opcode<S: ByteSource>(
+        &mut self,
+        reader: &Reader<'_, S>,
+        stream: &Stream<'_>,
+        entries: usize,
+    ) -> Result<(), FormatError> {
+        let metadata = stream.metadata;
+        let mut cursor = stream.data.cursor(self.cursor);
         let at = cursor.at();
+        let pointer_width = u64::from(stream.image.bitness / 8);
         let opcode = cursor.byte(reader)?;
         let immediate = opcode & 0xf;
-        done = false;
-        let (count, skip) = match opcode & 0xf0 {
+        self.done = false;
+        let run = match opcode & 0xf0 {
             0 if immediate == 0 => {
-                if kind != Kind::LazyBind {
-                    if data.bytes[cursor.pos..].iter().any(|byte| *byte != 0) {
-                        return Err(
-                            reader.invalid("nonzero bytes after Mach-O bind DONE", cursor.at())
-                        );
-                    }
-                    return Ok(());
+                if self.kind != Kind::LazyBind {
+                    self.padding = Some(cursor.at());
+                } else {
+                    self.state = State::new(self.kind);
+                    self.done = true;
                 }
-                state = State::new(kind);
-                done = true;
-                continue;
+                None
             }
             0x10 | 0x20 | 0x30 => {
-                state.ordinal = match opcode & 0xf0 {
+                self.state.ordinal = match opcode & 0xf0 {
                     0x10 => i64::from(immediate),
                     0x20 => i64::try_from(cursor.uleb(reader)?)
                         .map_err(|_| reader.invalid("Mach-O bind library ordinal overflows", at))?,
@@ -93,28 +164,28 @@ pub(super) fn parse<S: ByteSource>(
                 if opcode & 0xf0 == 0x30 && (1..=7).contains(&immediate) {
                     return Err(reader.invalid("Mach-O special bind ordinal is reserved", at));
                 }
-                library(reader, metadata, state.ordinal, at)?;
-                continue;
+                library(reader, metadata, self.state.ordinal, at)?;
+                None
             }
             0x40 => {
-                let name = cursor.name(reader)?;
-                if name.is_empty() {
+                let start = cursor.pos;
+                if cursor.name(reader)?.is_empty() {
                     return Err(reader.invalid("empty Mach-O bind symbol name", at));
                 }
-                state.name = Some(name);
-                state.flags = immediate;
-                continue;
+                self.state.name = Some(start..cursor.pos - 1);
+                self.state.flags = immediate;
+                None
             }
             0x50 => {
                 if !matches!(immediate, 1..=3) {
                     return Err(reader.invalid("unsupported Mach-O bind pointer type", at));
                 }
-                state.pointer_type = immediate;
-                continue;
+                self.state.pointer_type = immediate;
+                None
             }
             0x60 => {
-                state.addend = cursor.sleb(reader)?;
-                continue;
+                self.state.addend = cursor.sleb(reader)?;
+                None
             }
             0x70 => {
                 let offset = cursor.uleb(reader)?;
@@ -126,55 +197,61 @@ pub(super) fn parse<S: ByteSource>(
                 if offset > segment.memory_size {
                     return Err(reader.invalid("Mach-O bind offset is outside its segment", at));
                 }
-                state.segment = Some(index);
-                state.offset = offset;
-                continue;
+                self.state.segment = Some(index);
+                self.state.offset = offset;
+                None
             }
             0x80 => {
-                if state.segment.is_none() {
+                if self.state.segment.is_none() {
                     return Err(reader.invalid("Mach-O bind address change has no segment", at));
                 }
-                state.advance(cursor.uleb(reader)?, reader, at)?;
-                continue;
+                self.state.advance(cursor.uleb(reader)?, reader, at)?;
+                None
             }
-            0x90 => (1, 0),
-            0xa0 => (1, cursor.uleb(reader)?),
-            0xb0 => (1, u64::from(immediate) * pointer_width),
-            0xc0 => (cursor.uleb(reader)?, cursor.uleb(reader)?),
+            0x90 => Some((1, 0)),
+            0xa0 => Some((1, cursor.uleb(reader)?)),
+            0xb0 => Some((1, u64::from(immediate) * pointer_width)),
+            0xc0 => Some((cursor.uleb(reader)?, cursor.uleb(reader)?)),
             0xd0 => return Err(reader.invalid("unsupported Mach-O threaded bind encoding", at)),
             _ => return Err(reader.invalid("invalid Mach-O bind opcode", at)),
         };
-        if count > MAX_SYMBOLS.saturating_sub(output.entries.len()) as u64 {
-            return Err(FormatError::Limit {
-                resource: "Mach-O bind records",
-                limit: MAX_SYMBOLS,
-            });
+        self.cursor = cursor.pos;
+        if let Some((count, skip)) = run {
+            if count > MAX_SYMBOLS.saturating_sub(entries) as u64 {
+                return Err(FormatError::Limit {
+                    resource: "Mach-O bind records",
+                    limit: MAX_SYMBOLS,
+                });
+            }
+            let stride = pointer_width
+                .checked_add(skip)
+                .ok_or_else(|| reader.invalid("Mach-O bind stride overflows", at))?;
+            if count != 0 {
+                self.run = Some(Run {
+                    left: count,
+                    stride,
+                    at,
+                    length: cursor.at() - at,
+                });
+            }
         }
-        let stride = pointer_width
-            .checked_add(skip)
-            .ok_or_else(|| reader.invalid("Mach-O bind stride overflows", at))?;
-        for _ in 0..count {
-            stream.bind(reader, &state, at, cursor.at() - at, output)?;
-            state.advance(stride, reader, at)?;
-        }
+        Ok(())
     }
-    if !done {
-        return Err(reader.invalid("unterminated Mach-O bind stream", cursor.at()));
-    }
-    Ok(())
 }
 
 impl Stream<'_> {
     fn bind<S: ByteSource>(
         &self,
         reader: &mut Reader<'_, S>,
-        state: &State<'_>,
+        state: &State,
         at: u64,
         length: u64,
         output: &mut SymbolTable,
     ) -> Result<(), FormatError> {
         let name = state
             .name
+            .clone()
+            .map(|name| &self.data.bytes[name])
             .ok_or_else(|| reader.invalid("Mach-O bind lacks a symbol name", at))?;
         let index = state
             .segment

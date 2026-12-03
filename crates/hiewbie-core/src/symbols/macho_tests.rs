@@ -948,6 +948,140 @@ fn relocation_search<S: ByteSource>(
 }
 
 #[test]
+fn macho_classic_rebase_preparation_reads_partial_records_and_restarts() {
+    use crate::{ReferenceKind, ReferenceListProgress, SearchProgress, ViewMode};
+    use dyld_fixture as f;
+    use std::{cell::RefCell, rc::Rc};
+
+    type Reads = Rc<RefCell<Vec<(u64, usize)>>>;
+
+    struct Counted {
+        source: MemorySource,
+        reads: Reads,
+    }
+
+    impl ByteSource for Counted {
+        fn len(&self) -> u64 {
+            self.source.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, bytes: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.source.read_at(offset, bytes)?;
+            self.reads.borrow_mut().push((offset.get(), count));
+            Ok(count)
+        }
+    }
+
+    let mut bytes = f::classic();
+    let mut command = 32;
+    while command < 32 + u32_at(&bytes, 20, Endian::Little) as usize {
+        let kind = u32_at(&bytes, command, Endian::Little);
+        let size = u32_at(&bytes, command + 4, Endian::Little) as usize;
+        if kind == 0x8000_0022 {
+            bytes[command + 16..command + 40].fill(0);
+        }
+        if kind == 0xb {
+            f::put32(&mut bytes, command, 0x100); // No indirect symbols in this fixture.
+        }
+        command += size;
+    }
+    // A repeat opcode emits three adjacent pointers from the same provenance.
+    bytes[f::REBASE + 4] = 0x53;
+    for slot in [f::SLOT + 24, f::SLOT + 32, f::SLOT + 40] {
+        f::put64(&mut bytes, slot, f::BASE + f::CODE as u64);
+    }
+    let reads = Reads::default();
+    let mut editor = Editor::new(
+        Document::new(Counted {
+            source: MemorySource::new(bytes),
+            reads: reads.clone(),
+        }),
+        false,
+    );
+    let target = FileOffset::new(f::CODE as u64);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    reads.borrow_mut().clear();
+    assert!(matches!(
+        editor.scan_search(0).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    assert!(reads.borrow().is_empty());
+    assert!(matches!(
+        editor.scan_search(1).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    assert_eq!(&*reads.borrow(), &[(0, 1)]);
+    editor.cancel_search();
+
+    let open = Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    };
+    editor.dispatch(open).unwrap();
+    for at in 0..28 {
+        reads.borrow_mut().clear();
+        assert_eq!(
+            editor.step_reference_list(1).unwrap(),
+            ReferenceListProgress::Scanning
+        );
+        assert_eq!(&*reads.borrow(), &[(at, 1)]);
+        assert!(editor.reference_list().unwrap().hits().is_empty());
+    }
+    editor.dispatch(Command::CloseReferenceList).unwrap();
+    editor.dispatch(open).unwrap();
+    reads.borrow_mut().clear();
+    editor.step_reference_list(1).unwrap();
+    assert_eq!(&*reads.borrow(), &[(0, 1)]);
+
+    let last_slot_byte = (f::SLOT + 47) as u64;
+    let mut slots_read = Vec::new();
+    for _ in 0..2048 {
+        reads.borrow_mut().clear();
+        assert_eq!(
+            editor.step_reference_list(1).unwrap(),
+            ReferenceListProgress::Scanning
+        );
+        assert_eq!(
+            reads.borrow().iter().map(|(_, count)| count).sum::<usize>(),
+            1
+        );
+        let (offset, _) = reads.borrow()[0];
+        if ((f::SLOT + 24) as u64..=last_slot_byte).contains(&offset) {
+            slots_read.push(offset);
+        }
+        assert!(editor.reference_list().unwrap().hits().is_empty());
+        if offset == last_slot_byte {
+            break;
+        }
+    }
+    assert_eq!(
+        slots_read,
+        ((f::SLOT + 24) as u64..=last_slot_byte).collect::<Vec<_>>()
+    );
+
+    for _ in 0..128 {
+        if editor.step_reference_list(128).unwrap() == ReferenceListProgress::Complete {
+            break;
+        }
+    }
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.progress(), ReferenceListProgress::Complete);
+    let hits = list.hits();
+    assert_eq!(hits.len(), 3);
+    for (hit, slot) in hits.iter().zip([f::SLOT + 24, f::SLOT + 32, f::SLOT + 40]) {
+        assert_eq!(hit.source.offset, FileOffset::new(slot as u64));
+        let ReferenceKind::Relocation { record } = hit.kind else {
+            panic!("expected classic rebase provenance");
+        };
+        assert_eq!(record.offset.get(), (f::REBASE + 4) as u64);
+        assert_eq!(hit.bytes(), (f::BASE + f::CODE as u64).to_le_bytes());
+    }
+    assert_eq!(editor.cursor(), target);
+}
+
+#[test]
 fn macho_relocation_references_distinguish_slots_records_and_encoded_targets() {
     use dyld_fixture as f;
     for (bytes, slot, record, width, destination) in [
