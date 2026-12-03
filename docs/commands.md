@@ -1764,7 +1764,8 @@ operands. These include A32 and Thumb ADR and word LDR literals with register
 destinations including the slot of a literal load into PC, and AArch64 ADR,
 ADRP, LDR, LDRSW, and PRFM literals.
 ADRP matches the page address it encodes. The instruction-aligned Thumb scan
-carries known IT state between chunks. Automatic ARM ELF interpretation uses
+carries known IT state between chunks and into Decode when opening a hit.
+Byte-by-byte scanning does not establish IT state. Automatic ARM ELF interpretation uses
 the mapping symbols to select A32 and Thumb ranges and skip marked data.
 Unmapped and ambiguous bytes are skipped. An instruction can span adjacent
 load mappings when every byte maps in both directions and the file and virtual

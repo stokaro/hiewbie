@@ -2323,6 +2323,86 @@ fn thumb_reference_scan_preserves_it_state_across_work_chunks() {
 }
 
 #[test]
+fn thumb_reference_navigation_uses_the_it_state_proven_during_the_scan() {
+    let mut bytes = [0, 0xbf].repeat(32);
+    // At 0x40, ITT EQ predicates the B at 0x44, whose destination is 0x48.
+    // This block lies beyond the viewport's bounded lookbehind from byte zero.
+    bytes.extend([4, 0xbf, 0, 0xbf, 0, 0xe0, 0, 0xbf, 0, 0xbf]);
+    let source = FileOffset::new(0x44);
+    let target = FileOffset::new(0x48);
+    for (list, bytewise) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut editor = raw(bytes.clone(), DecodeMode::Thumb);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        if bytewise {
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        }
+        if list {
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: None,
+                })
+                .unwrap();
+            let mut progress = ReferenceListProgress::Scanning;
+            for _ in 0..bytes.len() {
+                progress = editor.step_reference_list(1).unwrap();
+                if progress != ReferenceListProgress::Scanning {
+                    break;
+                }
+            }
+            assert_eq!(progress, ReferenceListProgress::Complete);
+            let hits = editor.reference_list().unwrap().hits();
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].source.offset, source);
+            assert_eq!(hits[0].bytes(), &[0, 0xe0]);
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+        } else {
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                complete_reference_search(&mut editor, 1),
+                SearchProgress::Found(source),
+            );
+        }
+        assert_eq!(editor.cursor(), source);
+        let text = if bytewise { "b 0x48" } else { "beq 0x48" };
+        let rows = editor.code_viewport(FileOffset::new(0x42), 2).unwrap();
+        assert_eq!(rows[1].offset, source);
+        assert_eq!(rows[1].instruction.text, text);
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.thumb_it_unknown, bytewise);
+        assert_eq!(row.instruction.text, text);
+        if list {
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), target);
+            assert_eq!(
+                editor.reference_list().unwrap().hits()[0].source.offset,
+                source
+            );
+            editor
+                .document_mut()
+                .overwrite(FileOffset::new(0x40), &[0x1c])
+                .unwrap();
+            assert!(editor.reference_list().is_none());
+            editor.dispatch(Command::Goto(source)).unwrap();
+            assert!(editor.code_rows(1).unwrap()[0].thumb_it_unknown);
+            editor.dispatch(Command::Goto(target)).unwrap();
+            if bytewise {
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            }
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                complete_reference_search(&mut editor, 1),
+                SearchProgress::Found(source),
+            );
+            let edited = &editor.code_rows(1).unwrap()[0];
+            assert_eq!(edited.instruction.text, "bne 0x48");
+            assert!(!edited.thumb_it_unknown);
+        }
+    }
+}
+
+#[test]
 fn elf_reference_scan_loads_arm_mapping_symbols_from_hex() {
     let mut bytes = arm_elf_with_mapping_symbols(2);
     // ADR r0 to 0x10024, a Thumb B to the same address, and a branch-shaped

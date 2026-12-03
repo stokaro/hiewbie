@@ -1133,6 +1133,9 @@ impl<S: ByteSource> Editor<S> {
             self.references.resume = Some(scan);
             if let SearchProgress::Found(offset) = progress {
                 self.analysis.walk.clear();
+                if let Some(hit) = scan.hit {
+                    self.analysis.anchor_thumb_reference(hit);
+                }
                 if scan.hit.and_then(ReferenceHit::relocation).is_some() {
                     let position = NavigationPosition {
                         kind: NavigationKind::Analysis,
@@ -1298,6 +1301,7 @@ impl<S: ByteSource> Editor<S> {
             ..self.navigation_position()
         };
         self.analysis.walk.clear();
+        self.analysis.anchor_thumb_reference(hit);
         self.set_mode(if hit.kind.is_data() {
             ViewMode::Hex
         } else {

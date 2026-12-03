@@ -581,6 +581,7 @@ fn scan_reference_candidates<E>(
                     start,
                     len: length,
                     kind: kind?,
+                    thumb_it: None,
                 }),
             ));
         }

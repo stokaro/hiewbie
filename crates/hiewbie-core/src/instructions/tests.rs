@@ -232,6 +232,7 @@ fn aligned_x86_references_skip_the_opcode_of_a_rejected_locked_branch() {
                     start: 1,
                     len: 5,
                     kind: crate::ReferenceKind::Branch,
+                    thumb_it: None,
                 }),
             ),
         ),
@@ -517,6 +518,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
                     } else {
                         crate::ReferenceKind::PcRelative
                     },
+                    thumb_it: None,
                 })
             ),
         );
@@ -588,6 +590,7 @@ fn hiew_64_legacy_mode_rejections_stop_at_the_opcode() {
                 start: 3,
                 len: 2,
                 kind: crate::ReferenceKind::Branch,
+                thumb_it: None,
             })
         ),
     );

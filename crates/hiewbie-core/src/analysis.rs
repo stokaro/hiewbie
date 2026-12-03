@@ -1192,6 +1192,13 @@ impl Analysis {
             if !thumb_boundary || next_thumb_address.is_some_and(|next| next != address.get()) {
                 thumb_state = None;
             }
+            if thumb_boundary
+                && thumb_state.is_none()
+                && let Some(&(cached_address, state)) = self.thumb_boundaries.get(&offset)
+                && cached_address == address
+            {
+                thumb_state = Some(state);
+            }
             let state_at_row = thumb_state;
             let mut instruction = if data {
                 mapped_arm_data(&buffer[..count], address)

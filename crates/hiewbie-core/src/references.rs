@@ -155,6 +155,7 @@ pub struct ReferenceHit {
     pub kind: ReferenceKind,
     pub destination: VirtualAddress,
     pub instruction_mode: Option<DecodeMode>,
+    pub(crate) thumb_it: Option<(VirtualAddress, ThumbItState)>,
     bytes: [u8; MAX_INSTRUCTION_BYTES],
 }
 
@@ -165,6 +166,7 @@ impl ReferenceHit {
         kind: ReferenceKind,
         destination: VirtualAddress,
         instruction_mode: Option<DecodeMode>,
+        thumb_it: Option<(VirtualAddress, ThumbItState)>,
     ) -> Self {
         let mut backing = [0; MAX_INSTRUCTION_BYTES];
         let length = bytes.len().min(backing.len());
@@ -177,6 +179,7 @@ impl ReferenceHit {
             kind,
             destination,
             instruction_mode,
+            thumb_it,
             bytes: backing,
         }
     }
@@ -207,6 +210,7 @@ pub(crate) struct InstructionReference {
     pub start: usize,
     pub len: usize,
     pub kind: ReferenceKind,
+    pub thumb_it: Option<(VirtualAddress, ThumbItState)>,
 }
 
 /// A reference from relocation-backed logical bytes to a preferred image VA.
@@ -738,6 +742,7 @@ impl ReferenceScan {
                     hit.kind,
                     self.target,
                     Some(profile.mode),
+                    hit.thumb_it,
                 ));
                 return Ok(SearchProgress::Found(offset));
             }
@@ -795,6 +800,7 @@ impl ReferenceScan {
                     ReferenceKind::RawPointer,
                     self.target,
                     None,
+                    None,
                 ));
             }
         }
@@ -821,6 +827,7 @@ impl ReferenceScan {
                 self.thumb_it = None;
                 continue;
             }
+            let thumb_it = self.thumb_it.filter(|_| thumb);
             let decoded = decode_reference_candidate(
                 &bytes[at..],
                 VirtualAddress::new(ip),
@@ -854,6 +861,7 @@ impl ReferenceScan {
                             start: at,
                             len: decoded.length,
                             kind,
+                            thumb_it: thumb_it.map(|state| (VirtualAddress::new(ip), state)),
                         }),
                     );
                 }
@@ -916,6 +924,7 @@ fn relocation_match(
                     record: entry.record,
                 },
                 target,
+                None,
                 None,
             ));
         }

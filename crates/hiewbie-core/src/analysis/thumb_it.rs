@@ -1,6 +1,6 @@
 use crate::formats::{AddressError, Endian, EntryMode, Executable, Machine, VirtualAddress};
 use crate::instructions::{DecodeMode, DecodeStatus, ThumbItState, decode_thumb_with_it};
-use crate::{ByteSource, Document, Error, FileOffset};
+use crate::{ByteSource, Document, Error, FileOffset, ReferenceHit};
 
 use super::{Analysis, ArmMappingKind, ArmMappingWindow, MAX_CODE_ROWS};
 
@@ -102,6 +102,12 @@ impl Analysis {
             && mapping.thumb_aligned(offset, address, mapped)
         {
             self.remember_thumb_it(offset, address, ThumbItState::default());
+        }
+    }
+
+    pub(crate) fn anchor_thumb_reference(&mut self, hit: ReferenceHit) {
+        if let Some((address, state)) = hit.thumb_it {
+            self.remember_thumb_it(hit.source.offset, address, state);
         }
     }
 

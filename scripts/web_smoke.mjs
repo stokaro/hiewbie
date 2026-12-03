@@ -1715,6 +1715,37 @@ try {
     await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
 
+    const thumbReference = join(directory, "thumb-reference.bin");
+    const thumbReferenceBytes = Buffer.alloc(0x48);
+    for (let offset = 0; offset < 0x40; offset += 2) {
+        thumbReferenceBytes.writeUInt16LE(0xbf00, offset);
+    }
+    Buffer.from("08BF00E000BF00BF", "hex").copy(thumbReferenceBytes, 0x40);
+    await writeFile(thumbReference, thumbReferenceBytes);
+    await selectFile("#file", thumbReference);
+    await poll("the Thumb reference fixture", async () => (await text("#filename")) === "thumb-reference.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await mode("Hex");
+    await goto("46");
+    await clickLabel("F6 DatRef");
+    await waitPosition("0000000000000042");
+    await poll("the Thumb condition after F6", async () => (await text("#viewport")).includes("beq"));
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await mode("Hex");
+    await goto("46");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000042.*Branch.*00E0/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000042");
+    await poll("the Thumb condition after following a reference row", async () => (await text("#viewport")).includes("beq"));
+    await key("Backspace");
+    await waitPosition("0000000000000046");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    console.log("PASS: Chromium retained Thumb IT conditions through F6 and reference-list navigation.");
+
     const comFixture = join(directory, "stub.com");
     const comBytes = Buffer.from("EB02CCCCB83412C30090909001020304", "hex");
     await writeFile(comFixture, comBytes);
