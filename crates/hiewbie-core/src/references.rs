@@ -389,10 +389,11 @@ impl ReferenceScan {
         let thumb_state_relocations = target_is_code
             && target.get().is_multiple_of(2)
             && analysis.executable.as_ref().is_some_and(|image| {
-                image.machine == Machine::Arm
-                    && (image.format == BinaryFormat::Elf32
-                        || image.format == BinaryFormat::MachO32
-                            && image.mach_o_dyld.pointer_fixups)
+                (image.is_arm_coff_image()
+                    || image.machine == Machine::Arm
+                        && (image.format == BinaryFormat::Elf32
+                            || image.format == BinaryFormat::MachO32
+                                && image.mach_o_dyld.pointer_fixups))
                     && image
                         .regions
                         .iter()
@@ -919,7 +920,11 @@ fn relocation_match(
             }),
             RelocatedValue::RuntimeDependent => continue,
         };
-        if value == target
+        let thumb_pointer_required = thumb_state_relocations
+            && length == 4
+            && image.is_arm_coff_image()
+            && image.machine == Machine::Thumb;
+        if (value == target && !thumb_pointer_required)
             || (thumb_state_relocations && length == 4 && value.get() == (target.get() | 1))
         {
             return Some(ReferenceHit::new(

@@ -411,6 +411,7 @@ pub struct Executable {
     pub records: Vec<StructureRecord>,
     pub(crate) pointer_relocations: Vec<PointerRelocation>,
     pub(crate) pointer_relocations_incomplete: bool,
+    arm_base_relocations: base_relocation::BaseRelocations,
     pub notes: Vec<String>,
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
@@ -504,6 +505,7 @@ impl Executable {
             records: Vec::new(),
             pointer_relocations: Vec::new(),
             pointer_relocations_incomplete: false,
+            arm_base_relocations: base_relocation::BaseRelocations::default(),
             notes: Vec::new(),
             signature: None,
             pe_image_end: None,
@@ -886,6 +888,7 @@ pub fn inspect<S: ByteSource>(
     }
     let mut image = parse_image(&mut reader, magic, generation)?;
     if let Some(image) = &mut image {
+        base_relocation::finish_arm_relocations(image);
         image.pointer_relocations_incomplete |=
             finalize_pointer_relocations(&mut image.pointer_relocations);
     }

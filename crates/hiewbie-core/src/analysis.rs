@@ -303,7 +303,45 @@ impl Analysis {
                 }
             }
         }
+        if self.executable.as_ref().is_some_and(|image| {
+            image.pe_imports.present() && !image.pointer_relocations.is_empty()
+        }) {
+            self.load_pe_import_spans(document)?;
+            if let (Some(image), Some(spans)) = (&mut self.executable, &self.pe_import_spans) {
+                match spans {
+                    Ok(spans) => {
+                        let start = image.slice.offset;
+                        image
+                            .pointer_relocations
+                            .retain(|entry| !pe_import_overlaps(spans, start, entry.source));
+                    }
+                    Err(_) => {
+                        image.pointer_relocations.clear();
+                        image.pointer_relocations_incomplete = true;
+                    }
+                }
+            }
+        }
         self.loader_relocations_loaded = true;
+        Ok(())
+    }
+
+    fn load_pe_import_spans<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        if self.pe_import_spans.is_none()
+            && let Some(image) = &self.executable
+            && image.pe_imports.present()
+        {
+            self.pe_import_spans = Some(match symbols::inspect_pe_import_spans(document, image) {
+                Ok(spans) => Ok(spans),
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(error) => Err(format!(
+                    "cannot resolve PE pointer with incomplete import metadata: {error}"
+                )),
+            });
+        }
         Ok(())
     }
 
@@ -749,26 +787,20 @@ impl Analysis {
         slot: VirtualAddress,
         width: usize,
         mode: DecodeMode,
+        source: FileRange,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if self.has_macho_loader_pointers() {
             self.branch_pointer_span(slot, width, mode, document.len())?;
             self.load_reference_relocations(document)?;
         }
         if self.pe_import_spans.is_none()
-            && mode.is_x86()
             && let Some(image) = &self.executable
             && image.pe_imports.present()
         {
             self.branch_pointer_span(slot, width, mode, document.len())?;
-            self.pe_import_spans = Some(match symbols::inspect_pe_import_spans(document, image) {
-                Ok(spans) => Ok(spans),
-                Err(formats::FormatError::Document(error)) => return Err(error),
-                Err(error) => Err(format!(
-                    "cannot resolve PE pointer with incomplete import metadata: {error}"
-                )),
-            });
+            self.load_pe_import_spans(document)?;
         }
-        self.indirect_destination(document, slot, width, mode, true)
+        self.indirect_destination(document, slot, width, mode, true, source)
     }
 
     fn indirect_destination<S: ByteSource>(
@@ -778,18 +810,13 @@ impl Analysis {
         width: usize,
         mode: DecodeMode,
         resolve_loader: bool,
+        source: FileRange,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if !matches!(width, 2 | 4 | 8) {
             return Err(analysis_error("unsupported indirect pointer width"));
         }
         let len = document.len();
         let start = self.branch_pointer_span(slot, width, mode, len)?;
-        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
-            if width != 4 {
-                return Err(analysis_error("an ARM literal pointer requires one word"));
-            }
-            return self.arm_literal_destination(document, slot, start, resolve_loader);
-        }
         if let Some(image) = &self.executable
             && image.pe_imports.present()
         {
@@ -799,16 +826,29 @@ impl Analysis {
                 .ok_or_else(|| analysis_error("PE import slots are checked on follow"))?
                 .as_ref()
                 .map_err(analysis_error)?;
-            let at = start.get() - image.slice.offset.get();
-            let index = spans.partition_point(|&(_, end)| end <= at);
-            if spans
-                .get(index)
-                .is_some_and(|&(first, _)| first < at + width as u64)
-            {
+            if pe_import_overlaps(
+                spans,
+                image.slice.offset,
+                FileRange {
+                    offset: start,
+                    len: width as u64,
+                },
+            ) {
                 return Err(analysis_error(
                     "PE import slot destination requires runtime loader state",
                 ));
             }
+            if image.is_arm_coff_image() && pe_import_overlaps(spans, image.slice.offset, source) {
+                return Err(analysis_error(
+                    "PE import slot overlaps the branch instruction",
+                ));
+            }
+        }
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+            if width != 4 {
+                return Err(analysis_error("an ARM literal pointer requires one word"));
+            }
+            return self.arm_literal_destination(document, slot, start, resolve_loader, source);
         }
         let value = if let Some(image) = &self.executable
             && image.mach_o_dyld.pointer_fixups
@@ -856,6 +896,7 @@ impl Analysis {
         slot: VirtualAddress,
         start: FileOffset,
         resolve_loader: bool,
+        source: FileRange,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if !slot.get().is_multiple_of(4) {
             return Err(analysis_error(
@@ -880,6 +921,7 @@ impl Analysis {
                 (BinaryFormat::MachO32, Machine::Arm) if image.mach_o_dyld.pointer_fixups => {
                     self.macho_branch_pointer(image, start, 4)?
                 }
+                _ if image.is_arm_coff_image() => arm_coff_branch_pointer(image, source, start)?,
                 _ => {
                     return Err(analysis_error(
                         "ARM literal pointer requires a resolved loader value",
@@ -909,6 +951,16 @@ impl Analysis {
                 ));
             }
         };
+        if pointer & 1 == 0
+            && self
+                .executable
+                .as_ref()
+                .is_some_and(|image| image.is_arm_coff_image() && image.machine == Machine::Thumb)
+        {
+            return Err(analysis_error(
+                "the ARM COFF code pointer lacks its required Thumb state bit",
+            ));
+        }
         let (mode, address) = match pointer & 3 {
             0 => (DecodeMode::Arm, pointer),
             1 | 3 => (DecodeMode::Thumb, pointer & !1),
@@ -920,6 +972,17 @@ impl Analysis {
         };
         let address = VirtualAddress::new(u64::from(address));
         let offset = self.arm_code_offset(document, address, mode)?;
+        if self.executable.as_ref().is_some_and(|image| {
+            image.is_arm_coff_image()
+                && !image
+                    .regions
+                    .iter()
+                    .any(|region| region.executable && region.file.contains(offset))
+        }) {
+            return Err(analysis_error(
+                "ARM COFF literal pointer has a non-executable target",
+            ));
+        }
         Ok((BranchTarget { address, mode }, offset))
     }
 
@@ -1447,7 +1510,17 @@ impl Analysis {
             let resolved_indirect =
                 ne_indirect.or_else(|| match (numbered, operand, dos_target, branch_problem) {
                     (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
-                        .indirect_destination(document, slot, width, mode, false)
+                        .indirect_destination(
+                            document,
+                            slot,
+                            width,
+                            mode,
+                            false,
+                            FileRange {
+                                offset,
+                                len: instruction.length as u64,
+                            },
+                        )
                         .ok()
                         .map(|(target, _)| target),
                     _ => None,
@@ -1556,6 +1629,55 @@ fn elf_file_type(image: &Executable) -> Option<u64> {
         .iter()
         .find(|field| field.name == "ELF.Type")
         .map(|field| field.value)
+}
+
+fn pe_import_overlaps(spans: &[(u64, u64)], image_start: FileOffset, source: FileRange) -> bool {
+    let Some(start) = source.offset.get().checked_sub(image_start.get()) else {
+        return true;
+    };
+    let index = spans.partition_point(|&(_, end)| end <= start);
+    spans
+        .get(index)
+        .is_some_and(|&(first, _)| first.saturating_sub(start) < source.len)
+}
+
+fn arm_coff_branch_pointer(
+    image: &Executable,
+    instruction: FileRange,
+    slot: FileOffset,
+) -> Result<RelocatedValue, Error> {
+    if !image.arm_base_relocations_available() {
+        return Err(analysis_error(
+            "ARM COFF base relocation metadata is incomplete",
+        ));
+    }
+    if image
+        .arm_base_relocation_overlaps(instruction)
+        .map_err(analysis_error)?
+    {
+        return Err(analysis_error(
+            "ARM COFF base relocation overlaps the branch instruction",
+        ));
+    }
+    if image.pe_relocations_stripped() {
+        if image.has_arm_base_relocation_writes() {
+            return Err(analysis_error(
+                "PE marks base relocations as stripped but declares loader writes",
+            ));
+        }
+        return Ok(RelocatedValue::Stored);
+    }
+    let index = image
+        .pointer_relocations
+        .partition_point(|entry| entry.source.offset < slot);
+    image
+        .pointer_relocations
+        .get(index)
+        .filter(|entry| entry.source.offset == slot && entry.source.len == 4)
+        .map(|entry| entry.value)
+        .ok_or_else(|| {
+            analysis_error("ARM COFF literal pointer lacks a checked HIGHLOW relocation")
+        })
 }
 
 fn elf_branch_pointer_value<S: ByteSource>(

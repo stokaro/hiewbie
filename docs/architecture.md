@@ -425,6 +425,15 @@ proves that loader writes leave the slot alone. This analysis also supports
 explicitly interpreted raw files and static ARM ELF32 executables.
 Loader-dependent values, including ARM FDPIC segment-relative values,
 remain unresolved while the checked slot stays available for inspection.
+ARM PE32 and TE32 use a unique `HIGHLOW` base relocation as evidence for
+a preferred literal pointer. A PE with stripped relocations can use a
+fixed stored pointer when the image declares no competing writes. Base
+relocation overlaps are checked in the RVA domain, including writes that
+extend beyond file backing. A patch affecting the branch instruction or
+an IAT write prevents follow. Thumb-only images require the state bit,
+and the mapped destination must be executable. The import spans used to
+reject runtime branch values also exclude those slots from PE reference
+results.
 The ARM/Thumb decoder classifies PC writes through register operations,
 multiple loads, table branches, and exception returns as control flow. The
 same classification limits those instructions to the final Thumb IT slot

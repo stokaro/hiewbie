@@ -1967,9 +1967,43 @@ try {
     assert.deepEqual(await readFile(peImportFixture), peImportBytes);
     console.log("PASS: Chromium refused a PE import's stored code address and opened the slot in Hex.");
 
+    const relocationDirectory = optional + 96 + 5 * 8;
+    const armPeFixture = join(directory, "pe-arm-thumb-branch.exe");
+    const armPeBytes = Buffer.from(peImportBytes);
+    armPeBytes.fill(0, 0x200);
+    armPeBytes.writeUInt16LE(0x1c4, 0x84);
+    for (const [offset, value] of [
+        [optional + 16, 0x1001], [iatDirectory, 0], [iatDirectory + 4, 0],
+        [relocationDirectory, 0x1180], [relocationDirectory + 4, 12],
+        [0x204, 0x401009], [0x380, 0x1000], [0x384, 12],
+    ]) {
+        armPeBytes.writeUInt32LE(value, offset);
+    }
+    Buffer.from("DFF800F0", "hex").copy(armPeBytes, 0x200); // ldr.w pc, [pc, #0]
+    armPeBytes.writeUInt16LE(0x4770, 0x208); // bx lr
+    armPeBytes.writeUInt16LE(0x3004, 0x388); // HIGHLOW at the word used by LDR.W.
+    await writeFile(armPeFixture, armPeBytes);
+    await selectFile("#file", armPeFixture);
+    await poll("the ARM PE literal branch fixture", async () => (await text("#filename")) === "pe-arm-thumb-branch.exe");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":512}');
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000204");
+    await key("Backspace");
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitPosition("0000000000000208");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000204.*09104000/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000204");
+    await poll("the ARM PE relocation source in Hex", async () => (await text("#position")).includes(" Hex "));
+    assert.deepEqual(await readFile(armPeFixture), armPeBytes);
+    console.log("PASS: Chromium followed an ARM PE literal branch and found its Thumb pointer relocation.");
+
     const relocationOverlap = join(directory, "pe-overlapping-reference.exe");
     const relocationBytes = Buffer.from(peImportBytes);
-    const relocationDirectory = optional + 96 + 5 * 8;
     relocationBytes.fill(0x90, 0x200);
     relocationBytes.fill(0, 0x380, 0x38c);
     for (const [offset, value] of [

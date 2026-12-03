@@ -105,6 +105,7 @@ pub(super) fn inspect<S: ByteSource>(
             Err(reason) => {
                 if index == 5 {
                     image.pointer_relocations_incomplete = true;
+                    image.arm_base_relocations.incomplete = true;
                 }
                 if index == 6 {
                     image.file_inventory.incomplete = true;
@@ -153,6 +154,7 @@ pub(super) fn inspect<S: ByteSource>(
                 if index == 5 {
                     image.pointer_relocations.clear();
                     image.pointer_relocations_incomplete = true;
+                    image.arm_base_relocations.incomplete = true;
                 }
                 if index == 6 {
                     image.file_inventory.incomplete = true;
@@ -311,7 +313,7 @@ fn relocations<S: ByteSource>(
                     detail,
                 },
             )?;
-            pointer_relocation(image, kind, record, target);
+            pointer_relocation(image, kind, rva, width, record, target);
             slot += slots_used;
         }
         position += size;

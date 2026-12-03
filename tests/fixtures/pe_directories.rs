@@ -8,6 +8,24 @@ pub fn dword(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
 
+#[allow(dead_code, reason = "Shared by native and portable verification")]
+pub fn arm_literal_branch() -> Vec<u8> {
+    let mut bytes = sample(0x1c4);
+    let table = 0x98 + 96;
+    bytes[table..table + 17 * 8].fill(0);
+    bytes[0x200..].fill(0);
+    dword(&mut bytes, 0x98 + 16, 0x1001);
+    dword(&mut bytes, table + 5 * 8, 0x1200);
+    dword(&mut bytes, table + 5 * 8 + 4, 12);
+    bytes[0x200..0x204].copy_from_slice(&[0xdf, 0xf8, 0, 0xf0]); // ldr.w pc, [pc, #0]
+    dword(&mut bytes, 0x204, 0x401009);
+    bytes[0x208..0x20a].copy_from_slice(&[0x70, 0x47]); // bx lr
+    dword(&mut bytes, 0x400, 0x1000);
+    dword(&mut bytes, 0x404, 12);
+    word(&mut bytes, 0x408, 0x3004); // HIGHLOW at the word used by LDR.W.
+    bytes
+}
+
 pub fn sample(machine: u16) -> Vec<u8> {
     let mut bytes = vec![0; 0x800];
     bytes[..2].copy_from_slice(b"MZ");

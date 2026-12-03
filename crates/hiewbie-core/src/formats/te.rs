@@ -483,7 +483,7 @@ fn relocations<S: ByteSource>(
                     detail,
                 },
             )?;
-            pointer_relocation(image, kind, record, target);
+            pointer_relocation(image, kind, rva, width, record, target);
             slot += entry_len;
         }
         consumed += size;
