@@ -419,6 +419,119 @@ fn check_reserved_pstate_selectors() -> usize {
     reserved
 }
 
+pub fn check_mops() -> usize {
+    let mode = DecodeMode::Aarch64;
+    let pc = VirtualAddress::new(0x1000);
+    let mut allocated = [false; 128];
+    let mut cases = 0;
+    for row in include_str!("aarch64-mops.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let (storage, source) = row.split_once('\t').unwrap();
+        let bytes = word_bytes(storage);
+        let word = u32::from_le_bytes(bytes);
+        let selector = (((word >> 26) & 1) << 6) | (((word >> 22) & 3) << 4) | ((word >> 12) & 15);
+        assert!(!allocated[selector as usize], "{source}");
+        allocated[selector as usize] = true;
+        let decoded = decode_one(&bytes, pc, mode, Endian::Little).unwrap();
+        assert_eq!(decoded.status, DecodeStatus::Decoded, "{source}");
+        assert_eq!(decoded.text, source);
+        assert_eq!(decoded.bytes(), bytes);
+        assert!(decoded.address_operand.is_none() && decoded.direct_branch.is_none());
+        cases += 1;
+        for len in 1..4 {
+            let tail = decode_one(&bytes[..len], pc, mode, Endian::Little).unwrap();
+            assert_eq!(tail.status, DecodeStatus::Truncated);
+            assert_eq!(tail.bytes(), &bytes[..len]);
+            cases += 1;
+        }
+
+        let mnemonic = source.split_once(' ').unwrap().0;
+        let copy = mnemonic.starts_with("cpy");
+        let register_mask = (31 << 16) | (31 << 5) | 31;
+        for (destination, count, input, overlap, r31_copy, r31_set) in [
+            (24, 30, 17, false, false, false),
+            (31, 2, 1, false, true, true),
+            (0, 31, 1, false, true, true),
+            (0, 2, 31, false, true, false),
+            (0, 0, 1, true, false, false),
+            (0, 2, 0, true, false, false),
+            (0, 2, 2, true, false, false),
+            (31, 31, 31, true, true, true),
+        ] {
+            let raw = ((word & !register_mask) | (input << 16) | (count << 5) | destination)
+                .to_le_bytes();
+            let x = |number| {
+                if number == 31 {
+                    "xzr".to_owned()
+                } else {
+                    format!("x{number}")
+                }
+            };
+            let (destination, count, input) = (x(destination), x(count), x(input));
+            let mut expected = if copy {
+                format!("{mnemonic} [{destination}]!, [{input}]!, {count}!")
+            } else {
+                format!("{mnemonic} [{destination}]!, {count}!, {input}")
+            };
+            if overlap {
+                expected.push_str(" ; constrained-unpredictable register overlap");
+            }
+            if if copy { r31_copy } else { r31_set } {
+                expected.push_str(" ; constrained-unpredictable register 31");
+            }
+            let decoded = decode_one(&raw, pc, mode, Endian::Little).unwrap();
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{expected}");
+            assert_eq!(decoded.text, expected);
+            assert_eq!(decoded.bytes(), raw);
+            assert!(decoded.address_operand.is_none() && decoded.direct_branch.is_none());
+            cases += 1;
+        }
+    }
+    assert_eq!(allocated.iter().filter(|&&valid| valid).count(), 120);
+    for (selector, valid) in (0u32..).zip(allocated) {
+        for size in 0..4 {
+            let word = 0x1901_0440
+                | (size << 30)
+                | ((selector >> 6) << 26)
+                | (((selector >> 4) & 3) << 22)
+                | ((selector & 15) << 12);
+            let raw = word.to_le_bytes();
+            let decoded = decode_one(&raw, pc, mode, Endian::Little).unwrap();
+            let expected = if size == 0 && valid {
+                DecodeStatus::Decoded
+            } else {
+                DecodeStatus::InvalidEncoding
+            };
+            assert_eq!(decoded.status, expected, "{word:08x}");
+            assert_eq!(decoded.bytes(), raw);
+            assert!(decoded.address_operand.is_none() && decoded.direct_branch.is_none());
+            cases += 1;
+        }
+    }
+
+    // CPYFP, SETP, a reserved SET option, an adjacent LSUI atomic, and B #8.
+    let words = [
+        0x1901_0440u32,
+        0x19c2_0420,
+        0x19c2_c420,
+        0x1935_07a3,
+        0x1400_0002,
+        0xd503_201f,
+        0xd503_201f,
+    ];
+    let bytes = words.into_iter().flat_map(u32::to_le_bytes).collect();
+    let mut editor = raw_address_editor(bytes, mode, pc);
+    editor.dispatch(Command::Goto(FileOffset::new(24))).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(16)))
+    );
+    cases + 1
+}
+
 pub fn check_pc_relative_corpus() -> usize {
     let mut cases = 0;
     for row in include_str!("aarch64-pc-relative.tsv").lines() {

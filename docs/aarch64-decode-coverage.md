@@ -78,6 +78,7 @@ and architecture-revision filtering remain separate work.
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
 | FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
 | LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
+| FEAT_MOPS memory copy and set | All 120 CPY, CPYF, SET, and tagged SETG variants in Arm DDI0602 2025-03, including the prologue, main and epilogue forms | Execution state, grouping and processor feature checks remain outside static Decode. |
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
@@ -461,6 +462,26 @@ addresses. The corpus checks 42 of these words and six unallocated neighbors,
 with truncated tails for each boundary word. Reassemble the positive source
 column with LLVM MC 23.1.6 using `-triple=aarch64 -mattr=+neon -show-encoding`.
 [Arm LD2 encoding and arrangements](https://support.arm.com/documentation/ddi0602/2021-12/SIMD-FP-Instructions/LD2--multiple-structures---Load-multiple-2-element-structures-to-two-registers-)
+
+## Memory copy and set
+
+Decode reads the CPY/CPYF and SET/SETG phase, privilege and non-temporal
+fields, and the encoded X register operands and writeback markers. The copy
+source is a writeback address. The set source supplies the fill value and
+can be XZR. Overlapping operands and restricted uses of register 31 retain
+their names with a constrained-unpredictable note. Reserved sizes and set
+selectors retain their four bytes with an invalid-encoding diagnostic.
+
+The [MOPS fixture](../tests/fixtures/aarch64-mops.tsv) covers all 120 variants
+from the pinned Arm table using LLVM MC 23.1.6 with `+mops,+mte,-mops-go`.
+The shared test covers 512 allocation combinations, written register fields,
+truncation, and an adjacent LSUI atomic. F6 preserves alignment across both
+valid and reserved MOPS words. Their register operands produce no static
+file targets. Decode interprets each word independently. Properties of the
+instruction group and the granule-only extension are outside this coverage.
+[Arm MOPS opcode allocation](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5163) ·
+[Arm copy register constraints](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5498) ·
+[Arm set register constraints](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5499)
 
 ## Ordered memory and atomics
 

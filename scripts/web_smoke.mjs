@@ -788,6 +788,30 @@ try {
     assert.deepEqual(await readFile(sysAliasFixture), sysAliasBytes);
     console.log("PASS: Chromium decoded AArch64 SYS aliases and kept their fields out of F6 results.");
 
+    const mopsFixture = join(directory, "aarch64-mops.bin");
+    const mopsBytes = Buffer.from(
+        "4004011940F441194004811D2004DF1920B4C21D0004011920C4C219020000141F2003D51F2003D5",
+        "hex",
+    );
+    await writeFile(mopsFixture, mopsBytes);
+    await selectFile("#file", mopsFixture);
+    await poll("the AArch64 MOPS fixture", async () => (await text("#filename")) === "aarch64-mops.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 MOPS operands and reserved selector", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "cpyfp [x0]!, [x1]!, x2!", "cpyfmtn [x0]!, [x1]!, x2!", "cpye [x0]!, [x1]!, x2!",
+            "setp [x0]!, x1!, xzr", "setgetn [x0]!, x1!, x2", "constrained-unpredictable register overlap",
+            "unallocated AArch64 MOPS set option",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":36}');
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000001C");
+    assert.deepEqual(await readFile(mopsFixture), mopsBytes);
+    console.log("PASS: Chromium decoded AArch64 MOPS forms and retained F6 alignment across a reserved selector.");
+
     const controlFixture = join(directory, "aarch64-control-fields.bin");
     const controlBytes = Buffer.from("1F2803D51E1003D53F3A03D551000054E003BFD61F2003D5", "hex");
     await writeFile(controlFixture, controlBytes);

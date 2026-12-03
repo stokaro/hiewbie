@@ -35,3 +35,8 @@ fn aarch64_instruction_and_reference_sources_fit_the_raw_address_domain() {
 fn aarch64_system_aliases_preserve_operands_and_other_selectors() {
     assert!(conformance::check_sys_aliases() > 0);
 }
+
+#[test]
+fn aarch64_mops_reports_all_copy_and_set_forms_and_operand_constraints() {
+    assert_eq!(conformance::check_mops(), 1953);
+}
