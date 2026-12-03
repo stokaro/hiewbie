@@ -1368,6 +1368,45 @@ fn pe_structural_edits_relocate_checked_records_without_remapping_overlay_bytes(
 }
 
 #[test]
+fn elf_headless_last_header_page_keeps_the_final_retained_section_field() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("many-sections.elf");
+    // Two program-header records precede the section records.
+    let index = formats::MAX_FORMAT_RECORDS - 3;
+    for (bits, big) in [(32, true), (64, false)] {
+        let bytes = elf::many_sections(bits, big, 5000);
+        fs::write(&path, &bytes).unwrap();
+        let first = text(invoke(&path, &["--headers"]));
+        let fields: usize = first
+            .lines()
+            .find_map(|line| line.strip_prefix("Fields (")?.strip_suffix("):"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let page = ((fields - 1) / 64).to_string();
+        let last = text(invoke(&path, &["--headers", "--header-page", &page]));
+        let width = if bits == 64 { 8 } else { 4 };
+        let offset = elf::section_header(bits, index) + if bits == 64 { 56 } else { 36 };
+        assert!(
+            last.contains(&format!(
+                "Section[{index}].EntrySize = 0x20; FO {offset:016X}+{width}"
+            )),
+            "{last}"
+        );
+        assert!(!last.contains("Next: --headers"));
+        let raw = text(invoke(
+            &path,
+            &["--dump", "--offset", &format!("{offset:X}")],
+        ));
+        let prefix = if big { "00 00 00 20" } else { "20 00 00 00" };
+        assert!(
+            raw.starts_with(&format!("{offset:016X}  {prefix}")),
+            "{raw}"
+        );
+    }
+}
+
+#[test]
 fn pe_headless_last_header_page_keeps_exact_section_fields() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("many-sections.exe");

@@ -1678,7 +1678,7 @@ fn edited_relocations_rebuild_interpretation_at_new_generation() {
 }
 
 #[test]
-fn fat_container_fields_cannot_exceed_the_shared_field_budget() {
+fn fat_container_fields_do_not_displace_a_complete_thin_inventory() {
     let count = 3275_u32;
     let commands = 72 + count * 80;
     let length = 32 + commands as usize;
@@ -1715,11 +1715,37 @@ fn fat_container_fields_cannot_exceed_the_shared_field_budget() {
         put32(&mut fat, at, value, true);
     }
     fat[0x1000..].copy_from_slice(&thin);
-    assert!(matches!(
-        analyze(fat),
-        Err(FormatError::Limit {
-            resource: "header fields",
-            limit: MAX_FORMAT_FIELDS
-        })
-    ));
+    let universal = analyze(fat).unwrap();
+    assert_eq!(universal.selected_slice, Some(0));
+    assert_eq!(
+        universal.header_field_count(),
+        image.header_field_count() + 7
+    );
+    let mut member_fields = universal
+        .header_fields()
+        .filter(|field| !field.name.starts_with("Fat.") && !field.name.starts_with("Fat["));
+    for field in image.header_fields() {
+        let stored = member_fields.next().unwrap();
+        assert_eq!(stored.name, field.name);
+        assert_eq!(stored.value, field.value);
+        assert_eq!(
+            stored.range,
+            FileRange {
+                offset: FileOffset::new(field.range.offset.get() + 0x1000),
+                len: field.range.len,
+            }
+        );
+    }
+    assert!(member_fields.next().is_none());
+    let magic = universal
+        .header_fields()
+        .find(|field| field.name == "Fat.Magic")
+        .unwrap();
+    assert_eq!(
+        magic.range,
+        FileRange {
+            offset: FileOffset::new(0),
+            len: 4,
+        }
+    );
 }

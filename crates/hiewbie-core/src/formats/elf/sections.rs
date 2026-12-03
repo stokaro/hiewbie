@@ -4,8 +4,8 @@ use super::Layout;
 use crate::formats::compressed::{CompressedSection, Compression};
 use crate::formats::{
     Endian, Executable, FormatError, MAX_ELF_STRUCTURE_READ_BYTES, MAX_FORMAT_ENTRIES,
-    MAX_FORMAT_FIELDS, MAX_FORMAT_NOTES, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS,
-    MAX_FORMAT_TEXT_BYTES, Reader, StructureKind, StructureRecord, StructureStatus, u32_at, u64_at,
+    MAX_FORMAT_NOTES, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, MAX_FORMAT_TEXT_BYTES, Reader,
+    Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, u32_at, u64_at,
 };
 use crate::{ByteSource, MAX_READ_BYTES};
 
@@ -99,24 +99,6 @@ pub(super) fn push<S: ByteSource>(
     record.detail = clipped(record.detail);
     reader.record(image, record)?;
     Ok(true)
-}
-
-pub(super) fn field<S: ByteSource>(
-    reader: &Reader<'_, S>,
-    image: &mut Executable,
-    name: String,
-    value: u64,
-    at: u64,
-    width: u64,
-) -> Result<(), FormatError> {
-    if image.fields.len() == MAX_FORMAT_FIELDS {
-        return note(
-            reader,
-            image,
-            "ELF numeric header-field limit reached; retained structure details still describe their fields.",
-        );
-    }
-    reader.field(image, name, value, at, width)
 }
 
 pub(super) fn inspect<S: ByteSource>(
@@ -480,8 +462,7 @@ fn describe_section<S: ByteSource>(
             scalar,
         ),
     ] {
-        field(
-            reader,
+        reader.field(
             image,
             format!("{label}.{name}"),
             value,
@@ -755,62 +736,97 @@ pub(super) fn program<S: ByteSource>(
             word(bytes, 28, bits, endian),
         )
     };
-    if kind != 0 && kind != 1 && file_size != 0 {
+    if kind == 1 {
+        if file_size > memory_size {
+            return Err(reader.invalid("ELF load segment has more file bytes than memory", at));
+        }
+        if alignment > 1
+            && (!alignment.is_power_of_two() || address % alignment != offset % alignment)
+        {
+            return Err(reader.invalid("ELF load segment has invalid alignment", at));
+        }
+        if bits == 32 && memory_size > (1_u64 << 32) - address {
+            return Err(reader.invalid("ELF32 virtual range exceeds 32 bits", at));
+        }
+        reader.region(
+            image,
+            Region {
+                name: format!("LOAD[{index}]"),
+                file: reader.range(offset, file_size)?,
+                address: VirtualAddress::new(address),
+                memory_size,
+                readable: flags & 4 != 0,
+                writable: flags & 2 != 0,
+                executable: flags & 1 != 0,
+                header: reader.range(at, bytes.len() as u64)?,
+            },
+        )?;
+    } else if kind != 0 && file_size != 0 {
         image.file_inventory.claim(reader.range(offset, file_size));
     }
-    if !room(reader, image, 1)? {
+    let keep_record = room(reader, image, 1)?;
+    if keep_record {
+        let name = match kind {
+            0 => "NULL",
+            1 => "LOAD",
+            2 => "DYNAMIC",
+            3 => "INTERP",
+            4 => "NOTE",
+            5 => "SHLIB",
+            6 => "PHDR",
+            7 => "TLS",
+            0x6474_e550 => "GNU_EH_FRAME",
+            0x6474_e551 => "GNU_STACK",
+            0x6474_e552 => "GNU_RELRO",
+            _ => "unknown",
+        };
+        let mapped = if kind == 0 || file_size == 0 {
+            Ok(None)
+        } else {
+            reader.range(offset, file_size).map(Some)
+        };
+        let mut detail = format!(
+            "type={name} (0x{kind:X}); flags=0x{flags:X}; file=0x{offset:X}; VA=0x{address:X}; physical=0x{physical:X}; file size=0x{file_size:X}; memory size=0x{memory_size:X}; align=0x{alignment:X}; target is stored segment bytes"
+        );
+        let (target, status) = match mapped {
+            Ok(span) => (
+                span,
+                if name == "unknown" {
+                    StructureStatus::Unsupported
+                } else {
+                    StructureStatus::Interpreted
+                },
+            ),
+            Err(error) => {
+                detail.push_str(&format!("; {error}"));
+                (None, StructureStatus::Unsupported)
+            }
+        };
+        push(
+            reader,
+            image,
+            StructureRecord {
+                name: format!("Program[{index}]"),
+                kind: StructureKind::Segment,
+                record: reader.range(at, bytes.len() as u64)?,
+                target,
+                status,
+                detail,
+            },
+        )?;
+    } else if kind != 1 {
         return Ok(());
     }
-    let name = match kind {
-        0 => "NULL",
-        1 => "LOAD",
-        2 => "DYNAMIC",
-        3 => "INTERP",
-        4 => "NOTE",
-        5 => "SHLIB",
-        6 => "PHDR",
-        7 => "TLS",
-        0x6474_e550 => "GNU_EH_FRAME",
-        0x6474_e551 => "GNU_STACK",
-        0x6474_e552 => "GNU_RELRO",
-        _ => "unknown",
-    };
-    let mapped = if kind == 0 || file_size == 0 {
-        Ok(None)
-    } else {
-        reader.range(offset, file_size).map(Some)
-    };
-    let mut detail = format!(
-        "type={name} (0x{kind:X}); flags=0x{flags:X}; file=0x{offset:X}; VA=0x{address:X}; physical=0x{physical:X}; file size=0x{file_size:X}; memory size=0x{memory_size:X}; align=0x{alignment:X}; target is stored segment bytes"
-    );
-    let (target, status) = match mapped {
-        Ok(span) => (
-            span,
-            if name == "unknown" {
-                StructureStatus::Unsupported
-            } else {
-                StructureStatus::Interpreted
-            },
-        ),
-        Err(error) => {
-            detail.push_str(&format!("; {error}"));
-            (None, StructureStatus::Unsupported)
-        }
-    };
-    push(
-        reader,
+
+    reader.field(
         image,
-        StructureRecord {
-            name: format!("Program[{index}]"),
-            kind: StructureKind::Segment,
-            record: reader.range(at, bytes.len() as u64)?,
-            target,
-            status,
-            detail,
-        },
+        format!("Program[{index}].Type"),
+        u64::from(kind),
+        at,
+        4,
     )?;
     let scalar = u64::from(bits / 8);
-    let fields = [
+    let mut fields = [
         ("Offset", offset, if bits == 64 { 8 } else { 4 }),
         ("VirtualAddress", address, if bits == 64 { 16 } else { 8 }),
         (
@@ -822,20 +838,20 @@ pub(super) fn program<S: ByteSource>(
         ("MemorySize", memory_size, if bits == 64 { 40 } else { 20 }),
         ("Alignment", alignment, if bits == 64 { 48 } else { 28 }),
     ];
-    for (label, value, relative) in fields {
-        if kind != 1 || label == "PhysicalAddress" {
-            field(
-                reader,
-                image,
-                format!("Program[{index}].{label}"),
-                value,
-                at + relative,
-                scalar,
-            )?;
-        }
+    if kind == 1 {
+        // Keep the existing PT_LOAD order with PhysicalAddress last.
+        fields[2..].rotate_left(1);
     }
-    field(
-        reader,
+    for (label, value, relative) in fields {
+        reader.field(
+            image,
+            format!("Program[{index}].{label}"),
+            value,
+            at + relative,
+            scalar,
+        )?;
+    }
+    reader.field(
         image,
         format!("Program[{index}].Flags"),
         u64::from(flags),

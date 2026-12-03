@@ -154,7 +154,7 @@ of terminal layout.
 | --- | --- |
 | Bytes read during one format inspection | 1 MiB by default; ELF program tables above 4,096 entries have an 8 MiB phase limit, with a 16 MiB cumulative ceiling for extended program/section inspection |
 | Entries in a format table | 4,096 by default, ELF header geometry up to 131,072 entries per table |
-| Recorded numeric header fields | 32,768 by default, 41,014 for PE |
+| Recorded numeric header fields | 32,768 by default, 41,014 for PE, up to 73,751 for ELF, and up to 386 universal directory fields in addition to the Mach-O member's limit |
 | Recorded Mach-O name fields | 12,288 in a separate budget, derived from the command and section limits |
 | Structure records / inspection notes | 4,096 / 256 |
 | Record name, detail, or note text | 1,024 UTF-8 bytes per string |
@@ -178,8 +178,10 @@ unused `PT_NULL` entries consume read and entry budgets without creating
 individual display rows. Extended section tables use the same batching policy;
 inactive SHT_NULL entries preserve the high-index allowance without consuming
 one display record each. Retained records and relocation scanning/RELR expansion
-have independent limits and explicit omission notes. Load-region and
-header-field limits still apply.
+have independent limits and explicit omission notes. The numeric field budget
+covers up to ten fields per retained record, plus the eight fields of a
+validated PT_LOAD kept independently of the records. The load-region limit
+bounds these additional headers.
 
 These are application limits, not assertions about the largest valid executable
 or every backend's complete internal implementation. Exceeding a reader limit

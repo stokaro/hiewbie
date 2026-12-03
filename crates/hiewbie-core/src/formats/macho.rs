@@ -1,6 +1,6 @@
 use super::{
-    Endian, Executable, FatSlice, FileRange, FormatError, HeaderField, MAX_FAT_SLICES,
-    MAX_FORMAT_FIELDS, Machine, Reader, parse_image, u32_at, u64_at,
+    Endian, Executable, FatSlice, FileRange, FormatError, HeaderField, MAX_FAT_SLICES, Machine,
+    Reader, parse_image, u32_at, u64_at,
 };
 use crate::ByteSource;
 
@@ -198,17 +198,8 @@ pub(super) fn parse_fat<S: ByteSource>(
     result.selected_slice = Some(index);
     result.slices = slices;
     result.fat_container = Some(container);
-    if result
-        .fields
-        .len()
-        .checked_add(fields.len())
-        .is_none_or(|count| count > MAX_FORMAT_FIELDS)
-    {
-        return Err(FormatError::Limit {
-            resource: "header fields",
-            limit: MAX_FORMAT_FIELDS,
-        });
-    }
+    // The thin reader bounded its own fields. The already checked universal
+    // directory adds at most six fields per slice plus its magic and count.
     result.fields.extend(fields);
     Ok(result)
 }
