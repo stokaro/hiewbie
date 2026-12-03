@@ -75,6 +75,7 @@ and architecture-revision filtering remain separate work.
 | SVE move prefixes and SVE/SME vector lengths | Unpredicated, zeroing, and merging MOVPRFX. ADDVL, ADDPL, RDVL and streaming ADDSVL, ADDSPL, RDSVL | Pair compatibility and runtime vector length are outside stateless decoding |
 | SVE index generation and scalar transfers | All INDEX forms, scalar and indexed DUP, register and immediate CPY, floating-point immediate FDUP/FCPY, INSR, and LASTA/B and CLASTA/B extracts | The encoded lane index is independent of the runtime vector length |
 | SVE element and predicate count arithmetic | CNTB/H/W/D and scalar or vector INC/DEC, SQINC/SQDEC, and UQINC/UQDEC using element patterns or predicate registers | Runtime vector length and predicate contents determine the count |
+| SVE unpredicated logical operations and address generation | Immediate AND, EOR, ORR and DUPM, register AND, BIC, EOR and ORR, and all four vector ADR forms | Vector ADR depends on register contents |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
@@ -479,6 +480,31 @@ and predicate-count syntax for each variant.
 Recognition and operands agreed with LLVM MC 23.1.6 across a 69,632-word
 sweep of both instruction groups. The sweep included 36,960 unallocated
 words and varied every pattern, multiplier, predicate, and opcode selector.
+
+## SVE logical masks and vector address generation
+
+The [SVE logical and address corpus](../tests/fixtures/aarch64-sve-logical-address.tsv)
+checks 1,036 allocated encodings and 88 unallocated controls against
+LLVM MC 23.1.6. Logical immediates display the rotated bit pattern in the
+encoded byte, halfword, word, or doubleword arrangement. Masks with a
+two-bit or four-bit period are expanded to the displayed byte. DUPM
+uses the preferred MOV alias when the same mask has no signed-byte DUP
+immediate spelling, including the shifted form. The renderer uses
+hexadecimal for all logical masks, including MOV aliases. Register ORR
+with equal sources also uses MOV.
+
+Vector ADR supports packed S and D offsets and both signed and unsigned
+extension of unpacked 32-bit offsets. All forms show the encoded shift
+where required. They carry no static operand address because both inputs
+are vector registers. Shared tests preserve the four input bytes, cover
+each truncated tail, and check the absence of static navigation metadata.
+[Arm DUPM and its alias](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2437) ·
+[Arm SVE vector ADR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2199)
+
+A 151,616-word sweep included every mask encoding under each opcode and
+the complete index, base-register, and shift fields of vector ADR.
+Recognition and operands agreed with LLVM MC after normalizing mask
+notation. The sweep included 100,416 unallocated encodings.
 
 ## SVE contiguous scalar-address memory
 

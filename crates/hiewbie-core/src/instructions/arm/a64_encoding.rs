@@ -6,17 +6,21 @@ fn is_addsub_extended(word: u32) -> bool {
     word & 0x1fe0_0000 == 0x0b20_0000
 }
 
+pub(super) fn logical_mask_width(n: u32, imms: u32) -> Option<u32> {
+    // The highest set bit of N:NOT(imms) selects the repeated field width.
+    let marker = (n << 6) | (imms ^ 63);
+    (marker >= 2).then(|| 1 << marker.ilog2())
+}
+
 pub(super) fn problem(word: u32) -> Option<&'static str> {
     let wide = word >> 31 != 0;
     if word & 0x1f80_0000 == 0x1200_0000 {
         let n = (word >> 22) & 1;
         let imms = (word >> 10) & 63;
-        // The highest set bit of N:NOT(imms) selects the repeated element size.
-        let size_marker = (n << 6) | (imms ^ 63);
-        if (!wide && n != 0) || size_marker < 2 {
+        let Some(width) = logical_mask_width(n, imms).filter(|width| wide || *width <= 32) else {
             return Some("reserved AArch64 logical immediate element size");
-        }
-        let levels = (1 << size_marker.ilog2()) - 1;
+        };
+        let levels = width - 1;
         if imms & levels == levels {
             return Some("reserved all-ones AArch64 logical immediate element");
         }

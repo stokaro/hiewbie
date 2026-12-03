@@ -1,0 +1,1126 @@
+# LLVM MC 23.1.6, aarch64, +sve,+sme. Bitmask immediates use hexadecimal consistently.
+# Family, stored little-endian bytes, encoding description, expected text or status.
+sve-logical-address	00202004	register logical operation 04202000	invalid
+sve-logical-address	00242004	register logical operation 04202400	invalid
+sve-logical-address	00282004	register logical operation 04202800	invalid
+sve-logical-address	002c2004	register logical operation 04202c00	invalid
+sve-logical-address	ff332004	register logical operation 042033ff	and z31.d, z31.d, z0.d
+sve-logical-address	ffa32004	vector address 0420a3ff	adr z31.d, [z31.d, z0.d, sxtw]
+sve-logical-address	ffa72004	vector address 0420a7ff	adr z31.d, [z31.d, z0.d, sxtw #1]
+sve-logical-address	ffab2004	vector address 0420abff	adr z31.d, [z31.d, z0.d, sxtw #2]
+sve-logical-address	ffaf2004	vector address 0420afff	adr z31.d, [z31.d, z0.d, sxtw #3]
+sve-logical-address	f1302904	register logical operation 042930f1	and z17.d, z7.d, z9.d
+sve-logical-address	f1a02904	vector address 0429a0f1	adr z17.d, [z7.d, z9.d, sxtw]
+sve-logical-address	f1a42904	vector address 0429a4f1	adr z17.d, [z7.d, z9.d, sxtw #1]
+sve-logical-address	f1a82904	vector address 0429a8f1	adr z17.d, [z7.d, z9.d, sxtw #2]
+sve-logical-address	f1ac2904	vector address 0429acf1	adr z17.d, [z7.d, z9.d, sxtw #3]
+sve-logical-address	1f303e04	register logical operation 043e301f	and z31.d, z0.d, z30.d
+sve-logical-address	1fa03e04	vector address 043ea01f	adr z31.d, [z0.d, z30.d, sxtw]
+sve-logical-address	1fa43e04	vector address 043ea41f	adr z31.d, [z0.d, z30.d, sxtw #1]
+sve-logical-address	1fa83e04	vector address 043ea81f	adr z31.d, [z0.d, z30.d, sxtw #2]
+sve-logical-address	1fac3e04	vector address 043eac1f	adr z31.d, [z0.d, z30.d, sxtw #3]
+sve-logical-address	e0333f04	register logical operation 043f33e0	and z0.d, z31.d, z31.d
+sve-logical-address	e0a33f04	vector address 043fa3e0	adr z0.d, [z31.d, z31.d, sxtw]
+sve-logical-address	e0a73f04	vector address 043fa7e0	adr z0.d, [z31.d, z31.d, sxtw #1]
+sve-logical-address	e0ab3f04	vector address 043fabe0	adr z0.d, [z31.d, z31.d, sxtw #2]
+sve-logical-address	e0af3f04	vector address 043fafe0	adr z0.d, [z31.d, z31.d, sxtw #3]
+sve-logical-address	00206004	register logical operation 04602000	invalid
+sve-logical-address	00246004	register logical operation 04602400	invalid
+sve-logical-address	00286004	register logical operation 04602800	invalid
+sve-logical-address	002c6004	register logical operation 04602c00	invalid
+sve-logical-address	ff336004	register logical operation 046033ff	orr z31.d, z31.d, z0.d
+sve-logical-address	ffa36004	vector address 0460a3ff	adr z31.d, [z31.d, z0.d, uxtw]
+sve-logical-address	ffa76004	vector address 0460a7ff	adr z31.d, [z31.d, z0.d, uxtw #1]
+sve-logical-address	ffab6004	vector address 0460abff	adr z31.d, [z31.d, z0.d, uxtw #2]
+sve-logical-address	ffaf6004	vector address 0460afff	adr z31.d, [z31.d, z0.d, uxtw #3]
+sve-logical-address	f1306904	register logical operation 046930f1	orr z17.d, z7.d, z9.d
+sve-logical-address	f1a06904	vector address 0469a0f1	adr z17.d, [z7.d, z9.d, uxtw]
+sve-logical-address	f1a46904	vector address 0469a4f1	adr z17.d, [z7.d, z9.d, uxtw #1]
+sve-logical-address	f1a86904	vector address 0469a8f1	adr z17.d, [z7.d, z9.d, uxtw #2]
+sve-logical-address	f1ac6904	vector address 0469acf1	adr z17.d, [z7.d, z9.d, uxtw #3]
+sve-logical-address	1f307e04	register logical operation 047e301f	orr z31.d, z0.d, z30.d
+sve-logical-address	1fa07e04	vector address 047ea01f	adr z31.d, [z0.d, z30.d, uxtw]
+sve-logical-address	1fa47e04	vector address 047ea41f	adr z31.d, [z0.d, z30.d, uxtw #1]
+sve-logical-address	1fa87e04	vector address 047ea81f	adr z31.d, [z0.d, z30.d, uxtw #2]
+sve-logical-address	1fac7e04	vector address 047eac1f	adr z31.d, [z0.d, z30.d, uxtw #3]
+sve-logical-address	e0337f04	register logical operation 047f33e0	mov z0.d, z31.d
+sve-logical-address	e0a37f04	vector address 047fa3e0	adr z0.d, [z31.d, z31.d, uxtw]
+sve-logical-address	e0a77f04	vector address 047fa7e0	adr z0.d, [z31.d, z31.d, uxtw #1]
+sve-logical-address	e0ab7f04	vector address 047fabe0	adr z0.d, [z31.d, z31.d, uxtw #2]
+sve-logical-address	e0af7f04	vector address 047fafe0	adr z0.d, [z31.d, z31.d, uxtw #3]
+sve-logical-address	0020a004	register logical operation 04a02000	invalid
+sve-logical-address	0024a004	register logical operation 04a02400	invalid
+sve-logical-address	0028a004	register logical operation 04a02800	invalid
+sve-logical-address	002ca004	register logical operation 04a02c00	invalid
+sve-logical-address	ff33a004	register logical operation 04a033ff	eor z31.d, z31.d, z0.d
+sve-logical-address	ffa3a004	vector address 04a0a3ff	adr z31.s, [z31.s, z0.s]
+sve-logical-address	ffa7a004	vector address 04a0a7ff	adr z31.s, [z31.s, z0.s, lsl #1]
+sve-logical-address	ffaba004	vector address 04a0abff	adr z31.s, [z31.s, z0.s, lsl #2]
+sve-logical-address	ffafa004	vector address 04a0afff	adr z31.s, [z31.s, z0.s, lsl #3]
+sve-logical-address	f130a904	register logical operation 04a930f1	eor z17.d, z7.d, z9.d
+sve-logical-address	f1a0a904	vector address 04a9a0f1	adr z17.s, [z7.s, z9.s]
+sve-logical-address	f1a4a904	vector address 04a9a4f1	adr z17.s, [z7.s, z9.s, lsl #1]
+sve-logical-address	f1a8a904	vector address 04a9a8f1	adr z17.s, [z7.s, z9.s, lsl #2]
+sve-logical-address	f1aca904	vector address 04a9acf1	adr z17.s, [z7.s, z9.s, lsl #3]
+sve-logical-address	1f30be04	register logical operation 04be301f	eor z31.d, z0.d, z30.d
+sve-logical-address	1fa0be04	vector address 04bea01f	adr z31.s, [z0.s, z30.s]
+sve-logical-address	1fa4be04	vector address 04bea41f	adr z31.s, [z0.s, z30.s, lsl #1]
+sve-logical-address	1fa8be04	vector address 04bea81f	adr z31.s, [z0.s, z30.s, lsl #2]
+sve-logical-address	1facbe04	vector address 04beac1f	adr z31.s, [z0.s, z30.s, lsl #3]
+sve-logical-address	e033bf04	register logical operation 04bf33e0	eor z0.d, z31.d, z31.d
+sve-logical-address	e0a3bf04	vector address 04bfa3e0	adr z0.s, [z31.s, z31.s]
+sve-logical-address	e0a7bf04	vector address 04bfa7e0	adr z0.s, [z31.s, z31.s, lsl #1]
+sve-logical-address	e0abbf04	vector address 04bfabe0	adr z0.s, [z31.s, z31.s, lsl #2]
+sve-logical-address	e0afbf04	vector address 04bfafe0	adr z0.s, [z31.s, z31.s, lsl #3]
+sve-logical-address	0020e004	register logical operation 04e02000	invalid
+sve-logical-address	0024e004	register logical operation 04e02400	invalid
+sve-logical-address	0028e004	register logical operation 04e02800	invalid
+sve-logical-address	002ce004	register logical operation 04e02c00	invalid
+sve-logical-address	ff33e004	register logical operation 04e033ff	bic z31.d, z31.d, z0.d
+sve-logical-address	ffa3e004	vector address 04e0a3ff	adr z31.d, [z31.d, z0.d]
+sve-logical-address	ffa7e004	vector address 04e0a7ff	adr z31.d, [z31.d, z0.d, lsl #1]
+sve-logical-address	ffabe004	vector address 04e0abff	adr z31.d, [z31.d, z0.d, lsl #2]
+sve-logical-address	ffafe004	vector address 04e0afff	adr z31.d, [z31.d, z0.d, lsl #3]
+sve-logical-address	f130e904	register logical operation 04e930f1	bic z17.d, z7.d, z9.d
+sve-logical-address	f1a0e904	vector address 04e9a0f1	adr z17.d, [z7.d, z9.d]
+sve-logical-address	f1a4e904	vector address 04e9a4f1	adr z17.d, [z7.d, z9.d, lsl #1]
+sve-logical-address	f1a8e904	vector address 04e9a8f1	adr z17.d, [z7.d, z9.d, lsl #2]
+sve-logical-address	f1ace904	vector address 04e9acf1	adr z17.d, [z7.d, z9.d, lsl #3]
+sve-logical-address	1f30fe04	register logical operation 04fe301f	bic z31.d, z0.d, z30.d
+sve-logical-address	1fa0fe04	vector address 04fea01f	adr z31.d, [z0.d, z30.d]
+sve-logical-address	1fa4fe04	vector address 04fea41f	adr z31.d, [z0.d, z30.d, lsl #1]
+sve-logical-address	1fa8fe04	vector address 04fea81f	adr z31.d, [z0.d, z30.d, lsl #2]
+sve-logical-address	1facfe04	vector address 04feac1f	adr z31.d, [z0.d, z30.d, lsl #3]
+sve-logical-address	e033ff04	register logical operation 04ff33e0	bic z0.d, z31.d, z31.d
+sve-logical-address	e0a3ff04	vector address 04ffa3e0	adr z0.d, [z31.d, z31.d]
+sve-logical-address	e0a7ff04	vector address 04ffa7e0	adr z0.d, [z31.d, z31.d, lsl #1]
+sve-logical-address	e0abff04	vector address 04ffabe0	adr z0.d, [z31.d, z31.d, lsl #2]
+sve-logical-address	e0afff04	vector address 04ffafe0	adr z0.d, [z31.d, z31.d, lsl #3]
+sve-logical-address	00000005	logical mask 05000000	orr z0.s, z0.s, #0x1
+sve-logical-address	00080005	logical mask 05000800	orr z0.s, z0.s, #0x80000000
+sve-logical-address	27080005	logical mask 05000827	orr z7.s, z7.s, #0x80000001
+sve-logical-address	51080005	logical mask 05000851	orr z17.s, z17.s, #0x80000003
+sve-logical-address	7f080005	logical mask 0500087f	orr z31.s, z31.s, #0x80000007
+sve-logical-address	80080005	logical mask 05000880	orr z0.s, z0.s, #0x8000000f
+sve-logical-address	a7080005	logical mask 050008a7	orr z7.s, z7.s, #0x8000001f
+sve-logical-address	d1080005	logical mask 050008d1	orr z17.s, z17.s, #0x8000003f
+sve-logical-address	ff080005	logical mask 050008ff	orr z31.s, z31.s, #0x8000007f
+sve-logical-address	00090005	logical mask 05000900	orr z0.s, z0.s, #0x800000ff
+sve-logical-address	27090005	logical mask 05000927	orr z7.s, z7.s, #0x800001ff
+sve-logical-address	51090005	logical mask 05000951	orr z17.s, z17.s, #0x800003ff
+sve-logical-address	7f090005	logical mask 0500097f	orr z31.s, z31.s, #0x800007ff
+sve-logical-address	80090005	logical mask 05000980	orr z0.s, z0.s, #0x80000fff
+sve-logical-address	a7090005	logical mask 050009a7	orr z7.s, z7.s, #0x80001fff
+sve-logical-address	d1090005	logical mask 050009d1	orr z17.s, z17.s, #0x80003fff
+sve-logical-address	ff090005	logical mask 050009ff	orr z31.s, z31.s, #0x80007fff
+sve-logical-address	000a0005	logical mask 05000a00	orr z0.s, z0.s, #0x8000ffff
+sve-logical-address	270a0005	logical mask 05000a27	orr z7.s, z7.s, #0x8001ffff
+sve-logical-address	510a0005	logical mask 05000a51	orr z17.s, z17.s, #0x8003ffff
+sve-logical-address	7f0a0005	logical mask 05000a7f	orr z31.s, z31.s, #0x8007ffff
+sve-logical-address	800a0005	logical mask 05000a80	orr z0.s, z0.s, #0x800fffff
+sve-logical-address	a70a0005	logical mask 05000aa7	orr z7.s, z7.s, #0x801fffff
+sve-logical-address	d10a0005	logical mask 05000ad1	orr z17.s, z17.s, #0x803fffff
+sve-logical-address	ff0a0005	logical mask 05000aff	orr z31.s, z31.s, #0x807fffff
+sve-logical-address	000b0005	logical mask 05000b00	orr z0.s, z0.s, #0x80ffffff
+sve-logical-address	270b0005	logical mask 05000b27	orr z7.s, z7.s, #0x81ffffff
+sve-logical-address	510b0005	logical mask 05000b51	orr z17.s, z17.s, #0x83ffffff
+sve-logical-address	7f0b0005	logical mask 05000b7f	orr z31.s, z31.s, #0x87ffffff
+sve-logical-address	800b0005	logical mask 05000b80	orr z0.s, z0.s, #0x8fffffff
+sve-logical-address	a70b0005	logical mask 05000ba7	orr z7.s, z7.s, #0x9fffffff
+sve-logical-address	d10b0005	logical mask 05000bd1	orr z17.s, z17.s, #0xbfffffff
+sve-logical-address	ff0b0005	logical mask 05000bff	invalid
+sve-logical-address	000c0005	logical mask 05000c00	orr z0.h, z0.h, #0x8000
+sve-logical-address	270c0005	logical mask 05000c27	orr z7.h, z7.h, #0x8001
+sve-logical-address	510c0005	logical mask 05000c51	orr z17.h, z17.h, #0x8003
+sve-logical-address	7f0c0005	logical mask 05000c7f	orr z31.h, z31.h, #0x8007
+sve-logical-address	800c0005	logical mask 05000c80	orr z0.h, z0.h, #0x800f
+sve-logical-address	a70c0005	logical mask 05000ca7	orr z7.h, z7.h, #0x801f
+sve-logical-address	d10c0005	logical mask 05000cd1	orr z17.h, z17.h, #0x803f
+sve-logical-address	ff0c0005	logical mask 05000cff	orr z31.h, z31.h, #0x807f
+sve-logical-address	000d0005	logical mask 05000d00	orr z0.h, z0.h, #0x80ff
+sve-logical-address	270d0005	logical mask 05000d27	orr z7.h, z7.h, #0x81ff
+sve-logical-address	510d0005	logical mask 05000d51	orr z17.h, z17.h, #0x83ff
+sve-logical-address	7f0d0005	logical mask 05000d7f	orr z31.h, z31.h, #0x87ff
+sve-logical-address	800d0005	logical mask 05000d80	orr z0.h, z0.h, #0x8fff
+sve-logical-address	a70d0005	logical mask 05000da7	orr z7.h, z7.h, #0x9fff
+sve-logical-address	d10d0005	logical mask 05000dd1	orr z17.h, z17.h, #0xbfff
+sve-logical-address	ff0d0005	logical mask 05000dff	invalid
+sve-logical-address	000e0005	logical mask 05000e00	orr z0.b, z0.b, #0x80
+sve-logical-address	270e0005	logical mask 05000e27	orr z7.b, z7.b, #0x81
+sve-logical-address	510e0005	logical mask 05000e51	orr z17.b, z17.b, #0x83
+sve-logical-address	7f0e0005	logical mask 05000e7f	orr z31.b, z31.b, #0x87
+sve-logical-address	800e0005	logical mask 05000e80	orr z0.b, z0.b, #0x8f
+sve-logical-address	a70e0005	logical mask 05000ea7	orr z7.b, z7.b, #0x9f
+sve-logical-address	d10e0005	logical mask 05000ed1	orr z17.b, z17.b, #0xbf
+sve-logical-address	ff0e0005	logical mask 05000eff	invalid
+sve-logical-address	000f0005	logical mask 05000f00	orr z0.b, z0.b, #0x88
+sve-logical-address	270f0005	logical mask 05000f27	orr z7.b, z7.b, #0x99
+sve-logical-address	510f0005	logical mask 05000f51	orr z17.b, z17.b, #0xbb
+sve-logical-address	7f0f0005	logical mask 05000f7f	invalid
+sve-logical-address	800f0005	logical mask 05000f80	orr z0.b, z0.b, #0xaa
+sve-logical-address	a70f0005	logical mask 05000fa7	invalid
+sve-logical-address	d10f0005	logical mask 05000fd1	invalid
+sve-logical-address	ff0f0005	logical mask 05000fff	invalid
+sve-logical-address	d1150005	logical mask 050015d1	orr z17.h, z17.h, #0xdfff
+sve-logical-address	a71c0005	logical mask 05001ca7	orr z7.h, z7.h, #0xe007
+sve-logical-address	80230005	logical mask 05002380	orr z0.s, z0.s, #0xf1ffffff
+sve-logical-address	7f2a0005	logical mask 05002a7f	orr z31.s, z31.s, #0xf8007fff
+sve-logical-address	51310005	logical mask 05003151	orr z17.s, z17.s, #0xfc00001f
+sve-logical-address	27380005	logical mask 05003827	orr z7.s, z7.s, #0x6000000
+sve-logical-address	00470005	logical mask 05004700	orr z0.b, z0.b, #0x11
+sve-logical-address	ff4d0005	logical mask 05004dff	invalid
+sve-logical-address	d1540005	logical mask 050054d1	orr z17.h, z17.h, #0x1fc0
+sve-logical-address	a75b0005	logical mask 05005ba7	orr z7.s, z7.s, #0xffe7ffff
+sve-logical-address	80620005	logical mask 05006280	orr z0.s, z0.s, #0xfff001ff
+sve-logical-address	7f690005	logical mask 0500697f	orr z31.s, z31.s, #0x7ff80000
+sve-logical-address	51700005	logical mask 05007051	orr z17.s, z17.s, #0x1c0000
+sve-logical-address	277f0005	logical mask 05007f27	orr z7.b, z7.b, #0x66
+sve-logical-address	00860005	logical mask 05008600	orr z0.b, z0.b, #0x1
+sve-logical-address	ff8c0005	logical mask 05008cff	orr z31.h, z31.h, #0x807f
+sve-logical-address	d1930005	logical mask 050093d1	orr z17.s, z17.s, #0xffffdfff
+sve-logical-address	a79a0005	logical mask 05009aa7	orr z7.s, z7.s, #0xffffe007
+sve-logical-address	80a10005	logical mask 0500a180	orr z0.s, z0.s, #0x1fff000
+sve-logical-address	7fa80005	logical mask 0500a87f	orr z31.s, z31.s, #0x7800
+sve-logical-address	51b70005	logical mask 0500b751	orr z17.b, z17.b, #0xdd
+sve-logical-address	27be0005	logical mask 0500be27	orr z7.b, z7.b, #0x6
+sve-logical-address	00c50005	logical mask 0500c500	orr z0.h, z0.h, #0xff01
+sve-logical-address	ffcb0005	logical mask 0500cbff	invalid
+sve-logical-address	d1d20005	logical mask 0500d2d1	orr z17.s, z17.s, #0x1fffffc0
+sve-logical-address	a7d90005	logical mask 0500d9a7	orr z7.s, z7.s, #0x7ffe0
+sve-logical-address	80e00005	logical mask 0500e080	orr z0.s, z0.s, #0x1f0
+sve-logical-address	7fef0005	logical mask 0500ef7f	invalid
+sve-logical-address	51f60005	logical mask 0500f651	orr z17.b, z17.b, #0x1c
+sve-logical-address	27fd0005	logical mask 0500fd27	orr z7.h, z7.h, #0x7fe
+sve-logical-address	00040105	logical mask 05010400	orr z0.h, z0.h, #0x1
+sve-logical-address	ff0a0105	logical mask 05010aff	orr z31.s, z31.s, #0x807fffff
+sve-logical-address	d1110105	logical mask 050111d1	orr z17.s, z17.s, #0xc0001fff
+sve-logical-address	a7180105	logical mask 050118a7	orr z7.s, z7.s, #0xe0000007
+sve-logical-address	80270105	logical mask 05012780	orr z0.b, z0.b, #0x55
+sve-logical-address	7f2e0105	logical mask 05012e7f	orr z31.b, z31.b, #0x78
+sve-logical-address	51350105	logical mask 05013551	orr z17.h, z17.h, #0xfc1f
+sve-logical-address	273c0105	logical mask 05013c27	orr z7.h, z7.h, #0x600
+sve-logical-address	00430105	logical mask 05014300	orr z0.s, z0.s, #0xff01ffff
+sve-logical-address	ff490105	logical mask 050149ff	orr z31.s, z31.s, #0xff80007f
+sve-logical-address	d1500105	logical mask 050150d1	orr z17.s, z17.s, #0x1fc00000
+sve-logical-address	a75f0105	logical mask 05015fa7	invalid
+sve-logical-address	80660105	logical mask 05016680	orr z0.b, z0.b, #0xf1
+sve-logical-address	7f6d0105	logical mask 05016d7f	orr z31.h, z31.h, #0x7ff8
+sve-logical-address	51740105	logical mask 05017451	orr z17.h, z17.h, #0x1c
+sve-logical-address	277b0105	logical mask 05017b27	orr z7.s, z7.s, #0xfffe07ff
+sve-logical-address	00820105	logical mask 05018200	orr z0.s, z0.s, #0xffff0001
+sve-logical-address	ff880105	logical mask 050188ff	orr z31.s, z31.s, #0x7f8000
+sve-logical-address	d1970105	logical mask 050197d1	invalid
+sve-logical-address	a79e0105	logical mask 05019ea7	orr z7.b, z7.b, #0xe7
+sve-logical-address	80a50105	logical mask 0501a580	orr z0.h, z0.h, #0xf1ff
+sve-logical-address	7fac0105	logical mask 0501ac7f	orr z31.h, z31.h, #0x7800
+sve-logical-address	51b30105	logical mask 0501b351	orr z17.s, z17.s, #0xfffffc1f
+sve-logical-address	27ba0105	logical mask 0501ba27	orr z7.s, z7.s, #0x7fffe00
+sve-logical-address	00c10105	logical mask 0501c100	orr z0.s, z0.s, #0x1ff00
+sve-logical-address	ffcf0105	logical mask 0501cfff	invalid
+sve-logical-address	d1d60105	logical mask 0501d6d1	orr z17.b, z17.b, #0xdf
+sve-logical-address	a7dd0105	logical mask 0501dda7	orr z7.h, z7.h, #0xffe7
+sve-logical-address	80e40105	logical mask 0501e480	orr z0.h, z0.h, #0x1f0
+sve-logical-address	7feb0105	logical mask 0501eb7f	orr z31.s, z31.s, #0x7ffffff8
+sve-logical-address	51f20105	logical mask 0501f251	orr z17.s, z17.s, #0x1ffffc
+sve-logical-address	27f90105	logical mask 0501f927	orr z7.s, z7.s, #0x7fe
+sve-logical-address	00000205	logical mask 05020000	orr z0.d, z0.d, #0x1
+sve-logical-address	00080205	logical mask 05020800	orr z0.d, z0.d, #0x8000000000000000
+sve-logical-address	27080205	logical mask 05020827	orr z7.d, z7.d, #0x8000000000000001
+sve-logical-address	51080205	logical mask 05020851	orr z17.d, z17.d, #0x8000000000000003
+sve-logical-address	7f080205	logical mask 0502087f	orr z31.d, z31.d, #0x8000000000000007
+sve-logical-address	80080205	logical mask 05020880	orr z0.d, z0.d, #0x800000000000000f
+sve-logical-address	a7080205	logical mask 050208a7	orr z7.d, z7.d, #0x800000000000001f
+sve-logical-address	d1080205	logical mask 050208d1	orr z17.d, z17.d, #0x800000000000003f
+sve-logical-address	ff080205	logical mask 050208ff	orr z31.d, z31.d, #0x800000000000007f
+sve-logical-address	00090205	logical mask 05020900	orr z0.d, z0.d, #0x80000000000000ff
+sve-logical-address	27090205	logical mask 05020927	orr z7.d, z7.d, #0x80000000000001ff
+sve-logical-address	51090205	logical mask 05020951	orr z17.d, z17.d, #0x80000000000003ff
+sve-logical-address	7f090205	logical mask 0502097f	orr z31.d, z31.d, #0x80000000000007ff
+sve-logical-address	80090205	logical mask 05020980	orr z0.d, z0.d, #0x8000000000000fff
+sve-logical-address	a7090205	logical mask 050209a7	orr z7.d, z7.d, #0x8000000000001fff
+sve-logical-address	d1090205	logical mask 050209d1	orr z17.d, z17.d, #0x8000000000003fff
+sve-logical-address	ff090205	logical mask 050209ff	orr z31.d, z31.d, #0x8000000000007fff
+sve-logical-address	000a0205	logical mask 05020a00	orr z0.d, z0.d, #0x800000000000ffff
+sve-logical-address	270a0205	logical mask 05020a27	orr z7.d, z7.d, #0x800000000001ffff
+sve-logical-address	510a0205	logical mask 05020a51	orr z17.d, z17.d, #0x800000000003ffff
+sve-logical-address	7f0a0205	logical mask 05020a7f	orr z31.d, z31.d, #0x800000000007ffff
+sve-logical-address	800a0205	logical mask 05020a80	orr z0.d, z0.d, #0x80000000000fffff
+sve-logical-address	a70a0205	logical mask 05020aa7	orr z7.d, z7.d, #0x80000000001fffff
+sve-logical-address	d10a0205	logical mask 05020ad1	orr z17.d, z17.d, #0x80000000003fffff
+sve-logical-address	ff0a0205	logical mask 05020aff	orr z31.d, z31.d, #0x80000000007fffff
+sve-logical-address	000b0205	logical mask 05020b00	orr z0.d, z0.d, #0x8000000000ffffff
+sve-logical-address	270b0205	logical mask 05020b27	orr z7.d, z7.d, #0x8000000001ffffff
+sve-logical-address	510b0205	logical mask 05020b51	orr z17.d, z17.d, #0x8000000003ffffff
+sve-logical-address	7f0b0205	logical mask 05020b7f	orr z31.d, z31.d, #0x8000000007ffffff
+sve-logical-address	800b0205	logical mask 05020b80	orr z0.d, z0.d, #0x800000000fffffff
+sve-logical-address	a70b0205	logical mask 05020ba7	orr z7.d, z7.d, #0x800000001fffffff
+sve-logical-address	d10b0205	logical mask 05020bd1	orr z17.d, z17.d, #0x800000003fffffff
+sve-logical-address	ff0b0205	logical mask 05020bff	orr z31.d, z31.d, #0x800000007fffffff
+sve-logical-address	000c0205	logical mask 05020c00	orr z0.d, z0.d, #0x80000000ffffffff
+sve-logical-address	270c0205	logical mask 05020c27	orr z7.d, z7.d, #0x80000001ffffffff
+sve-logical-address	510c0205	logical mask 05020c51	orr z17.d, z17.d, #0x80000003ffffffff
+sve-logical-address	7f0c0205	logical mask 05020c7f	orr z31.d, z31.d, #0x80000007ffffffff
+sve-logical-address	800c0205	logical mask 05020c80	orr z0.d, z0.d, #0x8000000fffffffff
+sve-logical-address	a70c0205	logical mask 05020ca7	orr z7.d, z7.d, #0x8000001fffffffff
+sve-logical-address	d10c0205	logical mask 05020cd1	orr z17.d, z17.d, #0x8000003fffffffff
+sve-logical-address	ff0c0205	logical mask 05020cff	orr z31.d, z31.d, #0x8000007fffffffff
+sve-logical-address	000d0205	logical mask 05020d00	orr z0.d, z0.d, #0x800000ffffffffff
+sve-logical-address	270d0205	logical mask 05020d27	orr z7.d, z7.d, #0x800001ffffffffff
+sve-logical-address	510d0205	logical mask 05020d51	orr z17.d, z17.d, #0x800003ffffffffff
+sve-logical-address	7f0d0205	logical mask 05020d7f	orr z31.d, z31.d, #0x800007ffffffffff
+sve-logical-address	800d0205	logical mask 05020d80	orr z0.d, z0.d, #0x80000fffffffffff
+sve-logical-address	a70d0205	logical mask 05020da7	orr z7.d, z7.d, #0x80001fffffffffff
+sve-logical-address	d10d0205	logical mask 05020dd1	orr z17.d, z17.d, #0x80003fffffffffff
+sve-logical-address	ff0d0205	logical mask 05020dff	orr z31.d, z31.d, #0x80007fffffffffff
+sve-logical-address	000e0205	logical mask 05020e00	orr z0.d, z0.d, #0x8000ffffffffffff
+sve-logical-address	270e0205	logical mask 05020e27	orr z7.d, z7.d, #0x8001ffffffffffff
+sve-logical-address	510e0205	logical mask 05020e51	orr z17.d, z17.d, #0x8003ffffffffffff
+sve-logical-address	7f0e0205	logical mask 05020e7f	orr z31.d, z31.d, #0x8007ffffffffffff
+sve-logical-address	800e0205	logical mask 05020e80	orr z0.d, z0.d, #0x800fffffffffffff
+sve-logical-address	a70e0205	logical mask 05020ea7	orr z7.d, z7.d, #0x801fffffffffffff
+sve-logical-address	d10e0205	logical mask 05020ed1	orr z17.d, z17.d, #0x803fffffffffffff
+sve-logical-address	ff0e0205	logical mask 05020eff	orr z31.d, z31.d, #0x807fffffffffffff
+sve-logical-address	000f0205	logical mask 05020f00	orr z0.d, z0.d, #0x80ffffffffffffff
+sve-logical-address	270f0205	logical mask 05020f27	orr z7.d, z7.d, #0x81ffffffffffffff
+sve-logical-address	510f0205	logical mask 05020f51	orr z17.d, z17.d, #0x83ffffffffffffff
+sve-logical-address	7f0f0205	logical mask 05020f7f	orr z31.d, z31.d, #0x87ffffffffffffff
+sve-logical-address	800f0205	logical mask 05020f80	orr z0.d, z0.d, #0x8fffffffffffffff
+sve-logical-address	a70f0205	logical mask 05020fa7	orr z7.d, z7.d, #0x9fffffffffffffff
+sve-logical-address	d10f0205	logical mask 05020fd1	orr z17.d, z17.d, #0xbfffffffffffffff
+sve-logical-address	ff0f0205	logical mask 05020fff	invalid
+sve-logical-address	d1150205	logical mask 050215d1	orr z17.d, z17.d, #0xc0001fffffffffff
+sve-logical-address	a71c0205	logical mask 05021ca7	orr z7.d, z7.d, #0xe0000007ffffffff
+sve-logical-address	80230205	logical mask 05022380	orr z0.d, z0.d, #0xf000000001ffffff
+sve-logical-address	7f2a0205	logical mask 05022a7f	orr z31.d, z31.d, #0xf800000000007fff
+sve-logical-address	51310205	logical mask 05023151	orr z17.d, z17.d, #0xfc0000000000001f
+sve-logical-address	27380205	logical mask 05023827	orr z7.d, z7.d, #0x600000000000000
+sve-logical-address	00470205	logical mask 05024700	orr z0.d, z0.d, #0xff01ffffffffffff
+sve-logical-address	ff4d0205	logical mask 05024dff	orr z31.d, z31.d, #0xff80007fffffffff
+sve-logical-address	d1540205	logical mask 050254d1	orr z17.d, z17.d, #0xffc000001fffffff
+sve-logical-address	a75b0205	logical mask 05025ba7	orr z7.d, z7.d, #0xffe000000007ffff
+sve-logical-address	80620205	logical mask 05026280	orr z0.d, z0.d, #0xfff00000000001ff
+sve-logical-address	7f690205	logical mask 0502697f	orr z31.d, z31.d, #0x7ff8000000000000
+sve-logical-address	51700205	logical mask 05027051	orr z17.d, z17.d, #0x1c000000000000
+sve-logical-address	277f0205	logical mask 05027f27	orr z7.d, z7.d, #0xfffe07ffffffffff
+sve-logical-address	00860205	logical mask 05028600	orr z0.d, z0.d, #0xffff0001ffffffff
+sve-logical-address	ff8c0205	logical mask 05028cff	orr z31.d, z31.d, #0xffff8000007fffff
+sve-logical-address	d1930205	logical mask 050293d1	orr z17.d, z17.d, #0xffffc00000001fff
+sve-logical-address	a79a0205	logical mask 05029aa7	orr z7.d, z7.d, #0xffffe00000000007
+sve-logical-address	80a10205	logical mask 0502a180	orr z0.d, z0.d, #0x1fff00000000000
+sve-logical-address	7fa80205	logical mask 0502a87f	orr z31.d, z31.d, #0x780000000000
+sve-logical-address	51b70205	logical mask 0502b751	orr z17.d, z17.d, #0xfffffc1fffffffff
+sve-logical-address	27be0205	logical mask 0502be27	orr z7.d, z7.d, #0xfffffe0007ffffff
+sve-logical-address	00c50205	logical mask 0502c500	orr z0.d, z0.d, #0xffffff000001ffff
+sve-logical-address	ffcb0205	logical mask 0502cbff	orr z31.d, z31.d, #0xffffff800000007f
+sve-logical-address	d1d20205	logical mask 0502d2d1	orr z17.d, z17.d, #0x1fffffc000000000
+sve-logical-address	a7d90205	logical mask 0502d9a7	orr z7.d, z7.d, #0x7ffe000000000
+sve-logical-address	80e00205	logical mask 0502e080	orr z0.d, z0.d, #0x1f000000000
+sve-logical-address	7fef0205	logical mask 0502ef7f	orr z31.d, z31.d, #0xfffffff87fffffff
+sve-logical-address	51f60205	logical mask 0502f651	orr z17.d, z17.d, #0xfffffffc001fffff
+sve-logical-address	27fd0205	logical mask 0502fd27	orr z7.d, z7.d, #0xfffffffe000007ff
+sve-logical-address	00040305	logical mask 05030400	orr z0.d, z0.d, #0xffffffff00000001
+sve-logical-address	ff0a0305	logical mask 05030aff	orr z31.d, z31.d, #0x7fffff80000000
+sve-logical-address	d1110305	logical mask 050311d1	orr z17.d, z17.d, #0x1fffc0000000
+sve-logical-address	a7180305	logical mask 050318a7	orr z7.d, z7.d, #0x7e0000000
+sve-logical-address	80270305	logical mask 05032780	orr z0.d, z0.d, #0xfffffffff1ffffff
+sve-logical-address	7f2e0305	logical mask 05032e7f	orr z31.d, z31.d, #0xfffffffff8007fff
+sve-logical-address	51350305	logical mask 05033551	orr z17.d, z17.d, #0xfffffffffc00001f
+sve-logical-address	273c0305	logical mask 05033c27	orr z7.d, z7.d, #0x7fffffffe000000
+sve-logical-address	00430305	logical mask 05034300	orr z0.d, z0.d, #0x1ffffff000000
+sve-logical-address	ff490305	logical mask 050349ff	orr z31.d, z31.d, #0x7fff800000
+sve-logical-address	d1500305	logical mask 050350d1	orr z17.d, z17.d, #0x1fc00000
+sve-logical-address	a75f0305	logical mask 05035fa7	orr z7.d, z7.d, #0xffffffffffe7ffff
+sve-logical-address	80660305	logical mask 05036680	orr z0.d, z0.d, #0xfffffffffff001ff
+sve-logical-address	7f6d0305	logical mask 05036d7f	orr z31.d, z31.d, #0x7ffffffffff80000
+sve-logical-address	51740305	logical mask 05037451	orr z17.d, z17.d, #0x1ffffffffc0000
+sve-logical-address	277b0305	logical mask 05037b27	orr z7.d, z7.d, #0x7fffffe0000
+sve-logical-address	00820305	logical mask 05038200	orr z0.d, z0.d, #0x1ffff0000
+sve-logical-address	ff880305	logical mask 050388ff	orr z31.d, z31.d, #0x7f8000
+sve-logical-address	d1970305	logical mask 050397d1	orr z17.d, z17.d, #0xffffffffffffdfff
+sve-logical-address	a79e0305	logical mask 05039ea7	orr z7.d, z7.d, #0xffffffffffffe007
+sve-logical-address	80a50305	logical mask 0503a580	orr z0.d, z0.d, #0x1fffffffffff000
+sve-logical-address	7fac0305	logical mask 0503ac7f	orr z31.d, z31.d, #0x7ffffffff800
+sve-logical-address	51b30305	logical mask 0503b351	orr z17.d, z17.d, #0x1ffffffc00
+sve-logical-address	27ba0305	logical mask 0503ba27	orr z7.d, z7.d, #0x7fffe00
+sve-logical-address	00c10305	logical mask 0503c100	orr z0.d, z0.d, #0x1ff00
+sve-logical-address	ffcf0305	logical mask 0503cfff	invalid
+sve-logical-address	d1d60305	logical mask 0503d6d1	orr z17.d, z17.d, #0x1fffffffffffffc0
+sve-logical-address	a7dd0305	logical mask 0503dda7	orr z7.d, z7.d, #0x7ffffffffffe0
+sve-logical-address	80e40305	logical mask 0503e480	orr z0.d, z0.d, #0x1fffffffff0
+sve-logical-address	7feb0305	logical mask 0503eb7f	orr z31.d, z31.d, #0x7ffffff8
+sve-logical-address	51f20305	logical mask 0503f251	orr z17.d, z17.d, #0x1ffffc
+sve-logical-address	27f90305	logical mask 0503f927	orr z7.d, z7.d, #0x7fe
+sve-logical-address	00000405	logical mask 05040000	invalid
+sve-logical-address	00000805	logical mask 05080000	invalid
+sve-logical-address	00000c05	logical mask 050c0000	invalid
+sve-logical-address	00004005	logical mask 05400000	eor z0.s, z0.s, #0x1
+sve-logical-address	00084005	logical mask 05400800	eor z0.s, z0.s, #0x80000000
+sve-logical-address	27084005	logical mask 05400827	eor z7.s, z7.s, #0x80000001
+sve-logical-address	51084005	logical mask 05400851	eor z17.s, z17.s, #0x80000003
+sve-logical-address	7f084005	logical mask 0540087f	eor z31.s, z31.s, #0x80000007
+sve-logical-address	80084005	logical mask 05400880	eor z0.s, z0.s, #0x8000000f
+sve-logical-address	a7084005	logical mask 054008a7	eor z7.s, z7.s, #0x8000001f
+sve-logical-address	d1084005	logical mask 054008d1	eor z17.s, z17.s, #0x8000003f
+sve-logical-address	ff084005	logical mask 054008ff	eor z31.s, z31.s, #0x8000007f
+sve-logical-address	00094005	logical mask 05400900	eor z0.s, z0.s, #0x800000ff
+sve-logical-address	27094005	logical mask 05400927	eor z7.s, z7.s, #0x800001ff
+sve-logical-address	51094005	logical mask 05400951	eor z17.s, z17.s, #0x800003ff
+sve-logical-address	7f094005	logical mask 0540097f	eor z31.s, z31.s, #0x800007ff
+sve-logical-address	80094005	logical mask 05400980	eor z0.s, z0.s, #0x80000fff
+sve-logical-address	a7094005	logical mask 054009a7	eor z7.s, z7.s, #0x80001fff
+sve-logical-address	d1094005	logical mask 054009d1	eor z17.s, z17.s, #0x80003fff
+sve-logical-address	ff094005	logical mask 054009ff	eor z31.s, z31.s, #0x80007fff
+sve-logical-address	000a4005	logical mask 05400a00	eor z0.s, z0.s, #0x8000ffff
+sve-logical-address	270a4005	logical mask 05400a27	eor z7.s, z7.s, #0x8001ffff
+sve-logical-address	510a4005	logical mask 05400a51	eor z17.s, z17.s, #0x8003ffff
+sve-logical-address	7f0a4005	logical mask 05400a7f	eor z31.s, z31.s, #0x8007ffff
+sve-logical-address	800a4005	logical mask 05400a80	eor z0.s, z0.s, #0x800fffff
+sve-logical-address	a70a4005	logical mask 05400aa7	eor z7.s, z7.s, #0x801fffff
+sve-logical-address	d10a4005	logical mask 05400ad1	eor z17.s, z17.s, #0x803fffff
+sve-logical-address	ff0a4005	logical mask 05400aff	eor z31.s, z31.s, #0x807fffff
+sve-logical-address	000b4005	logical mask 05400b00	eor z0.s, z0.s, #0x80ffffff
+sve-logical-address	270b4005	logical mask 05400b27	eor z7.s, z7.s, #0x81ffffff
+sve-logical-address	510b4005	logical mask 05400b51	eor z17.s, z17.s, #0x83ffffff
+sve-logical-address	7f0b4005	logical mask 05400b7f	eor z31.s, z31.s, #0x87ffffff
+sve-logical-address	800b4005	logical mask 05400b80	eor z0.s, z0.s, #0x8fffffff
+sve-logical-address	a70b4005	logical mask 05400ba7	eor z7.s, z7.s, #0x9fffffff
+sve-logical-address	d10b4005	logical mask 05400bd1	eor z17.s, z17.s, #0xbfffffff
+sve-logical-address	ff0b4005	logical mask 05400bff	invalid
+sve-logical-address	000c4005	logical mask 05400c00	eor z0.h, z0.h, #0x8000
+sve-logical-address	270c4005	logical mask 05400c27	eor z7.h, z7.h, #0x8001
+sve-logical-address	510c4005	logical mask 05400c51	eor z17.h, z17.h, #0x8003
+sve-logical-address	7f0c4005	logical mask 05400c7f	eor z31.h, z31.h, #0x8007
+sve-logical-address	800c4005	logical mask 05400c80	eor z0.h, z0.h, #0x800f
+sve-logical-address	a70c4005	logical mask 05400ca7	eor z7.h, z7.h, #0x801f
+sve-logical-address	d10c4005	logical mask 05400cd1	eor z17.h, z17.h, #0x803f
+sve-logical-address	ff0c4005	logical mask 05400cff	eor z31.h, z31.h, #0x807f
+sve-logical-address	000d4005	logical mask 05400d00	eor z0.h, z0.h, #0x80ff
+sve-logical-address	270d4005	logical mask 05400d27	eor z7.h, z7.h, #0x81ff
+sve-logical-address	510d4005	logical mask 05400d51	eor z17.h, z17.h, #0x83ff
+sve-logical-address	7f0d4005	logical mask 05400d7f	eor z31.h, z31.h, #0x87ff
+sve-logical-address	800d4005	logical mask 05400d80	eor z0.h, z0.h, #0x8fff
+sve-logical-address	a70d4005	logical mask 05400da7	eor z7.h, z7.h, #0x9fff
+sve-logical-address	d10d4005	logical mask 05400dd1	eor z17.h, z17.h, #0xbfff
+sve-logical-address	ff0d4005	logical mask 05400dff	invalid
+sve-logical-address	000e4005	logical mask 05400e00	eor z0.b, z0.b, #0x80
+sve-logical-address	270e4005	logical mask 05400e27	eor z7.b, z7.b, #0x81
+sve-logical-address	510e4005	logical mask 05400e51	eor z17.b, z17.b, #0x83
+sve-logical-address	7f0e4005	logical mask 05400e7f	eor z31.b, z31.b, #0x87
+sve-logical-address	800e4005	logical mask 05400e80	eor z0.b, z0.b, #0x8f
+sve-logical-address	a70e4005	logical mask 05400ea7	eor z7.b, z7.b, #0x9f
+sve-logical-address	d10e4005	logical mask 05400ed1	eor z17.b, z17.b, #0xbf
+sve-logical-address	ff0e4005	logical mask 05400eff	invalid
+sve-logical-address	000f4005	logical mask 05400f00	eor z0.b, z0.b, #0x88
+sve-logical-address	270f4005	logical mask 05400f27	eor z7.b, z7.b, #0x99
+sve-logical-address	510f4005	logical mask 05400f51	eor z17.b, z17.b, #0xbb
+sve-logical-address	7f0f4005	logical mask 05400f7f	invalid
+sve-logical-address	800f4005	logical mask 05400f80	eor z0.b, z0.b, #0xaa
+sve-logical-address	a70f4005	logical mask 05400fa7	invalid
+sve-logical-address	d10f4005	logical mask 05400fd1	invalid
+sve-logical-address	ff0f4005	logical mask 05400fff	invalid
+sve-logical-address	d1154005	logical mask 054015d1	eor z17.h, z17.h, #0xdfff
+sve-logical-address	a71c4005	logical mask 05401ca7	eor z7.h, z7.h, #0xe007
+sve-logical-address	80234005	logical mask 05402380	eor z0.s, z0.s, #0xf1ffffff
+sve-logical-address	7f2a4005	logical mask 05402a7f	eor z31.s, z31.s, #0xf8007fff
+sve-logical-address	51314005	logical mask 05403151	eor z17.s, z17.s, #0xfc00001f
+sve-logical-address	27384005	logical mask 05403827	eor z7.s, z7.s, #0x6000000
+sve-logical-address	00474005	logical mask 05404700	eor z0.b, z0.b, #0x11
+sve-logical-address	ff4d4005	logical mask 05404dff	invalid
+sve-logical-address	d1544005	logical mask 054054d1	eor z17.h, z17.h, #0x1fc0
+sve-logical-address	a75b4005	logical mask 05405ba7	eor z7.s, z7.s, #0xffe7ffff
+sve-logical-address	80624005	logical mask 05406280	eor z0.s, z0.s, #0xfff001ff
+sve-logical-address	7f694005	logical mask 0540697f	eor z31.s, z31.s, #0x7ff80000
+sve-logical-address	51704005	logical mask 05407051	eor z17.s, z17.s, #0x1c0000
+sve-logical-address	277f4005	logical mask 05407f27	eor z7.b, z7.b, #0x66
+sve-logical-address	00864005	logical mask 05408600	eor z0.b, z0.b, #0x1
+sve-logical-address	ff8c4005	logical mask 05408cff	eor z31.h, z31.h, #0x807f
+sve-logical-address	d1934005	logical mask 054093d1	eor z17.s, z17.s, #0xffffdfff
+sve-logical-address	a79a4005	logical mask 05409aa7	eor z7.s, z7.s, #0xffffe007
+sve-logical-address	80a14005	logical mask 0540a180	eor z0.s, z0.s, #0x1fff000
+sve-logical-address	7fa84005	logical mask 0540a87f	eor z31.s, z31.s, #0x7800
+sve-logical-address	51b74005	logical mask 0540b751	eor z17.b, z17.b, #0xdd
+sve-logical-address	27be4005	logical mask 0540be27	eor z7.b, z7.b, #0x6
+sve-logical-address	00c54005	logical mask 0540c500	eor z0.h, z0.h, #0xff01
+sve-logical-address	ffcb4005	logical mask 0540cbff	invalid
+sve-logical-address	d1d24005	logical mask 0540d2d1	eor z17.s, z17.s, #0x1fffffc0
+sve-logical-address	a7d94005	logical mask 0540d9a7	eor z7.s, z7.s, #0x7ffe0
+sve-logical-address	80e04005	logical mask 0540e080	eor z0.s, z0.s, #0x1f0
+sve-logical-address	7fef4005	logical mask 0540ef7f	invalid
+sve-logical-address	51f64005	logical mask 0540f651	eor z17.b, z17.b, #0x1c
+sve-logical-address	27fd4005	logical mask 0540fd27	eor z7.h, z7.h, #0x7fe
+sve-logical-address	00044105	logical mask 05410400	eor z0.h, z0.h, #0x1
+sve-logical-address	ff0a4105	logical mask 05410aff	eor z31.s, z31.s, #0x807fffff
+sve-logical-address	d1114105	logical mask 054111d1	eor z17.s, z17.s, #0xc0001fff
+sve-logical-address	a7184105	logical mask 054118a7	eor z7.s, z7.s, #0xe0000007
+sve-logical-address	80274105	logical mask 05412780	eor z0.b, z0.b, #0x55
+sve-logical-address	7f2e4105	logical mask 05412e7f	eor z31.b, z31.b, #0x78
+sve-logical-address	51354105	logical mask 05413551	eor z17.h, z17.h, #0xfc1f
+sve-logical-address	273c4105	logical mask 05413c27	eor z7.h, z7.h, #0x600
+sve-logical-address	00434105	logical mask 05414300	eor z0.s, z0.s, #0xff01ffff
+sve-logical-address	ff494105	logical mask 054149ff	eor z31.s, z31.s, #0xff80007f
+sve-logical-address	d1504105	logical mask 054150d1	eor z17.s, z17.s, #0x1fc00000
+sve-logical-address	a75f4105	logical mask 05415fa7	invalid
+sve-logical-address	80664105	logical mask 05416680	eor z0.b, z0.b, #0xf1
+sve-logical-address	7f6d4105	logical mask 05416d7f	eor z31.h, z31.h, #0x7ff8
+sve-logical-address	51744105	logical mask 05417451	eor z17.h, z17.h, #0x1c
+sve-logical-address	277b4105	logical mask 05417b27	eor z7.s, z7.s, #0xfffe07ff
+sve-logical-address	00824105	logical mask 05418200	eor z0.s, z0.s, #0xffff0001
+sve-logical-address	ff884105	logical mask 054188ff	eor z31.s, z31.s, #0x7f8000
+sve-logical-address	d1974105	logical mask 054197d1	invalid
+sve-logical-address	a79e4105	logical mask 05419ea7	eor z7.b, z7.b, #0xe7
+sve-logical-address	80a54105	logical mask 0541a580	eor z0.h, z0.h, #0xf1ff
+sve-logical-address	7fac4105	logical mask 0541ac7f	eor z31.h, z31.h, #0x7800
+sve-logical-address	51b34105	logical mask 0541b351	eor z17.s, z17.s, #0xfffffc1f
+sve-logical-address	27ba4105	logical mask 0541ba27	eor z7.s, z7.s, #0x7fffe00
+sve-logical-address	00c14105	logical mask 0541c100	eor z0.s, z0.s, #0x1ff00
+sve-logical-address	ffcf4105	logical mask 0541cfff	invalid
+sve-logical-address	d1d64105	logical mask 0541d6d1	eor z17.b, z17.b, #0xdf
+sve-logical-address	a7dd4105	logical mask 0541dda7	eor z7.h, z7.h, #0xffe7
+sve-logical-address	80e44105	logical mask 0541e480	eor z0.h, z0.h, #0x1f0
+sve-logical-address	7feb4105	logical mask 0541eb7f	eor z31.s, z31.s, #0x7ffffff8
+sve-logical-address	51f24105	logical mask 0541f251	eor z17.s, z17.s, #0x1ffffc
+sve-logical-address	27f94105	logical mask 0541f927	eor z7.s, z7.s, #0x7fe
+sve-logical-address	00004205	logical mask 05420000	eor z0.d, z0.d, #0x1
+sve-logical-address	00084205	logical mask 05420800	eor z0.d, z0.d, #0x8000000000000000
+sve-logical-address	27084205	logical mask 05420827	eor z7.d, z7.d, #0x8000000000000001
+sve-logical-address	51084205	logical mask 05420851	eor z17.d, z17.d, #0x8000000000000003
+sve-logical-address	7f084205	logical mask 0542087f	eor z31.d, z31.d, #0x8000000000000007
+sve-logical-address	80084205	logical mask 05420880	eor z0.d, z0.d, #0x800000000000000f
+sve-logical-address	a7084205	logical mask 054208a7	eor z7.d, z7.d, #0x800000000000001f
+sve-logical-address	d1084205	logical mask 054208d1	eor z17.d, z17.d, #0x800000000000003f
+sve-logical-address	ff084205	logical mask 054208ff	eor z31.d, z31.d, #0x800000000000007f
+sve-logical-address	00094205	logical mask 05420900	eor z0.d, z0.d, #0x80000000000000ff
+sve-logical-address	27094205	logical mask 05420927	eor z7.d, z7.d, #0x80000000000001ff
+sve-logical-address	51094205	logical mask 05420951	eor z17.d, z17.d, #0x80000000000003ff
+sve-logical-address	7f094205	logical mask 0542097f	eor z31.d, z31.d, #0x80000000000007ff
+sve-logical-address	80094205	logical mask 05420980	eor z0.d, z0.d, #0x8000000000000fff
+sve-logical-address	a7094205	logical mask 054209a7	eor z7.d, z7.d, #0x8000000000001fff
+sve-logical-address	d1094205	logical mask 054209d1	eor z17.d, z17.d, #0x8000000000003fff
+sve-logical-address	ff094205	logical mask 054209ff	eor z31.d, z31.d, #0x8000000000007fff
+sve-logical-address	000a4205	logical mask 05420a00	eor z0.d, z0.d, #0x800000000000ffff
+sve-logical-address	270a4205	logical mask 05420a27	eor z7.d, z7.d, #0x800000000001ffff
+sve-logical-address	510a4205	logical mask 05420a51	eor z17.d, z17.d, #0x800000000003ffff
+sve-logical-address	7f0a4205	logical mask 05420a7f	eor z31.d, z31.d, #0x800000000007ffff
+sve-logical-address	800a4205	logical mask 05420a80	eor z0.d, z0.d, #0x80000000000fffff
+sve-logical-address	a70a4205	logical mask 05420aa7	eor z7.d, z7.d, #0x80000000001fffff
+sve-logical-address	d10a4205	logical mask 05420ad1	eor z17.d, z17.d, #0x80000000003fffff
+sve-logical-address	ff0a4205	logical mask 05420aff	eor z31.d, z31.d, #0x80000000007fffff
+sve-logical-address	000b4205	logical mask 05420b00	eor z0.d, z0.d, #0x8000000000ffffff
+sve-logical-address	270b4205	logical mask 05420b27	eor z7.d, z7.d, #0x8000000001ffffff
+sve-logical-address	510b4205	logical mask 05420b51	eor z17.d, z17.d, #0x8000000003ffffff
+sve-logical-address	7f0b4205	logical mask 05420b7f	eor z31.d, z31.d, #0x8000000007ffffff
+sve-logical-address	800b4205	logical mask 05420b80	eor z0.d, z0.d, #0x800000000fffffff
+sve-logical-address	a70b4205	logical mask 05420ba7	eor z7.d, z7.d, #0x800000001fffffff
+sve-logical-address	d10b4205	logical mask 05420bd1	eor z17.d, z17.d, #0x800000003fffffff
+sve-logical-address	ff0b4205	logical mask 05420bff	eor z31.d, z31.d, #0x800000007fffffff
+sve-logical-address	000c4205	logical mask 05420c00	eor z0.d, z0.d, #0x80000000ffffffff
+sve-logical-address	270c4205	logical mask 05420c27	eor z7.d, z7.d, #0x80000001ffffffff
+sve-logical-address	510c4205	logical mask 05420c51	eor z17.d, z17.d, #0x80000003ffffffff
+sve-logical-address	7f0c4205	logical mask 05420c7f	eor z31.d, z31.d, #0x80000007ffffffff
+sve-logical-address	800c4205	logical mask 05420c80	eor z0.d, z0.d, #0x8000000fffffffff
+sve-logical-address	a70c4205	logical mask 05420ca7	eor z7.d, z7.d, #0x8000001fffffffff
+sve-logical-address	d10c4205	logical mask 05420cd1	eor z17.d, z17.d, #0x8000003fffffffff
+sve-logical-address	ff0c4205	logical mask 05420cff	eor z31.d, z31.d, #0x8000007fffffffff
+sve-logical-address	000d4205	logical mask 05420d00	eor z0.d, z0.d, #0x800000ffffffffff
+sve-logical-address	270d4205	logical mask 05420d27	eor z7.d, z7.d, #0x800001ffffffffff
+sve-logical-address	510d4205	logical mask 05420d51	eor z17.d, z17.d, #0x800003ffffffffff
+sve-logical-address	7f0d4205	logical mask 05420d7f	eor z31.d, z31.d, #0x800007ffffffffff
+sve-logical-address	800d4205	logical mask 05420d80	eor z0.d, z0.d, #0x80000fffffffffff
+sve-logical-address	a70d4205	logical mask 05420da7	eor z7.d, z7.d, #0x80001fffffffffff
+sve-logical-address	d10d4205	logical mask 05420dd1	eor z17.d, z17.d, #0x80003fffffffffff
+sve-logical-address	ff0d4205	logical mask 05420dff	eor z31.d, z31.d, #0x80007fffffffffff
+sve-logical-address	000e4205	logical mask 05420e00	eor z0.d, z0.d, #0x8000ffffffffffff
+sve-logical-address	270e4205	logical mask 05420e27	eor z7.d, z7.d, #0x8001ffffffffffff
+sve-logical-address	510e4205	logical mask 05420e51	eor z17.d, z17.d, #0x8003ffffffffffff
+sve-logical-address	7f0e4205	logical mask 05420e7f	eor z31.d, z31.d, #0x8007ffffffffffff
+sve-logical-address	800e4205	logical mask 05420e80	eor z0.d, z0.d, #0x800fffffffffffff
+sve-logical-address	a70e4205	logical mask 05420ea7	eor z7.d, z7.d, #0x801fffffffffffff
+sve-logical-address	d10e4205	logical mask 05420ed1	eor z17.d, z17.d, #0x803fffffffffffff
+sve-logical-address	ff0e4205	logical mask 05420eff	eor z31.d, z31.d, #0x807fffffffffffff
+sve-logical-address	000f4205	logical mask 05420f00	eor z0.d, z0.d, #0x80ffffffffffffff
+sve-logical-address	270f4205	logical mask 05420f27	eor z7.d, z7.d, #0x81ffffffffffffff
+sve-logical-address	510f4205	logical mask 05420f51	eor z17.d, z17.d, #0x83ffffffffffffff
+sve-logical-address	7f0f4205	logical mask 05420f7f	eor z31.d, z31.d, #0x87ffffffffffffff
+sve-logical-address	800f4205	logical mask 05420f80	eor z0.d, z0.d, #0x8fffffffffffffff
+sve-logical-address	a70f4205	logical mask 05420fa7	eor z7.d, z7.d, #0x9fffffffffffffff
+sve-logical-address	d10f4205	logical mask 05420fd1	eor z17.d, z17.d, #0xbfffffffffffffff
+sve-logical-address	ff0f4205	logical mask 05420fff	invalid
+sve-logical-address	d1154205	logical mask 054215d1	eor z17.d, z17.d, #0xc0001fffffffffff
+sve-logical-address	a71c4205	logical mask 05421ca7	eor z7.d, z7.d, #0xe0000007ffffffff
+sve-logical-address	80234205	logical mask 05422380	eor z0.d, z0.d, #0xf000000001ffffff
+sve-logical-address	7f2a4205	logical mask 05422a7f	eor z31.d, z31.d, #0xf800000000007fff
+sve-logical-address	51314205	logical mask 05423151	eor z17.d, z17.d, #0xfc0000000000001f
+sve-logical-address	27384205	logical mask 05423827	eor z7.d, z7.d, #0x600000000000000
+sve-logical-address	00474205	logical mask 05424700	eor z0.d, z0.d, #0xff01ffffffffffff
+sve-logical-address	ff4d4205	logical mask 05424dff	eor z31.d, z31.d, #0xff80007fffffffff
+sve-logical-address	d1544205	logical mask 054254d1	eor z17.d, z17.d, #0xffc000001fffffff
+sve-logical-address	a75b4205	logical mask 05425ba7	eor z7.d, z7.d, #0xffe000000007ffff
+sve-logical-address	80624205	logical mask 05426280	eor z0.d, z0.d, #0xfff00000000001ff
+sve-logical-address	7f694205	logical mask 0542697f	eor z31.d, z31.d, #0x7ff8000000000000
+sve-logical-address	51704205	logical mask 05427051	eor z17.d, z17.d, #0x1c000000000000
+sve-logical-address	277f4205	logical mask 05427f27	eor z7.d, z7.d, #0xfffe07ffffffffff
+sve-logical-address	00864205	logical mask 05428600	eor z0.d, z0.d, #0xffff0001ffffffff
+sve-logical-address	ff8c4205	logical mask 05428cff	eor z31.d, z31.d, #0xffff8000007fffff
+sve-logical-address	d1934205	logical mask 054293d1	eor z17.d, z17.d, #0xffffc00000001fff
+sve-logical-address	a79a4205	logical mask 05429aa7	eor z7.d, z7.d, #0xffffe00000000007
+sve-logical-address	80a14205	logical mask 0542a180	eor z0.d, z0.d, #0x1fff00000000000
+sve-logical-address	7fa84205	logical mask 0542a87f	eor z31.d, z31.d, #0x780000000000
+sve-logical-address	51b74205	logical mask 0542b751	eor z17.d, z17.d, #0xfffffc1fffffffff
+sve-logical-address	27be4205	logical mask 0542be27	eor z7.d, z7.d, #0xfffffe0007ffffff
+sve-logical-address	00c54205	logical mask 0542c500	eor z0.d, z0.d, #0xffffff000001ffff
+sve-logical-address	ffcb4205	logical mask 0542cbff	eor z31.d, z31.d, #0xffffff800000007f
+sve-logical-address	d1d24205	logical mask 0542d2d1	eor z17.d, z17.d, #0x1fffffc000000000
+sve-logical-address	a7d94205	logical mask 0542d9a7	eor z7.d, z7.d, #0x7ffe000000000
+sve-logical-address	80e04205	logical mask 0542e080	eor z0.d, z0.d, #0x1f000000000
+sve-logical-address	7fef4205	logical mask 0542ef7f	eor z31.d, z31.d, #0xfffffff87fffffff
+sve-logical-address	51f64205	logical mask 0542f651	eor z17.d, z17.d, #0xfffffffc001fffff
+sve-logical-address	27fd4205	logical mask 0542fd27	eor z7.d, z7.d, #0xfffffffe000007ff
+sve-logical-address	00044305	logical mask 05430400	eor z0.d, z0.d, #0xffffffff00000001
+sve-logical-address	ff0a4305	logical mask 05430aff	eor z31.d, z31.d, #0x7fffff80000000
+sve-logical-address	d1114305	logical mask 054311d1	eor z17.d, z17.d, #0x1fffc0000000
+sve-logical-address	a7184305	logical mask 054318a7	eor z7.d, z7.d, #0x7e0000000
+sve-logical-address	80274305	logical mask 05432780	eor z0.d, z0.d, #0xfffffffff1ffffff
+sve-logical-address	7f2e4305	logical mask 05432e7f	eor z31.d, z31.d, #0xfffffffff8007fff
+sve-logical-address	51354305	logical mask 05433551	eor z17.d, z17.d, #0xfffffffffc00001f
+sve-logical-address	273c4305	logical mask 05433c27	eor z7.d, z7.d, #0x7fffffffe000000
+sve-logical-address	00434305	logical mask 05434300	eor z0.d, z0.d, #0x1ffffff000000
+sve-logical-address	ff494305	logical mask 054349ff	eor z31.d, z31.d, #0x7fff800000
+sve-logical-address	d1504305	logical mask 054350d1	eor z17.d, z17.d, #0x1fc00000
+sve-logical-address	a75f4305	logical mask 05435fa7	eor z7.d, z7.d, #0xffffffffffe7ffff
+sve-logical-address	80664305	logical mask 05436680	eor z0.d, z0.d, #0xfffffffffff001ff
+sve-logical-address	7f6d4305	logical mask 05436d7f	eor z31.d, z31.d, #0x7ffffffffff80000
+sve-logical-address	51744305	logical mask 05437451	eor z17.d, z17.d, #0x1ffffffffc0000
+sve-logical-address	277b4305	logical mask 05437b27	eor z7.d, z7.d, #0x7fffffe0000
+sve-logical-address	00824305	logical mask 05438200	eor z0.d, z0.d, #0x1ffff0000
+sve-logical-address	ff884305	logical mask 054388ff	eor z31.d, z31.d, #0x7f8000
+sve-logical-address	d1974305	logical mask 054397d1	eor z17.d, z17.d, #0xffffffffffffdfff
+sve-logical-address	a79e4305	logical mask 05439ea7	eor z7.d, z7.d, #0xffffffffffffe007
+sve-logical-address	80a54305	logical mask 0543a580	eor z0.d, z0.d, #0x1fffffffffff000
+sve-logical-address	7fac4305	logical mask 0543ac7f	eor z31.d, z31.d, #0x7ffffffff800
+sve-logical-address	51b34305	logical mask 0543b351	eor z17.d, z17.d, #0x1ffffffc00
+sve-logical-address	27ba4305	logical mask 0543ba27	eor z7.d, z7.d, #0x7fffe00
+sve-logical-address	00c14305	logical mask 0543c100	eor z0.d, z0.d, #0x1ff00
+sve-logical-address	ffcf4305	logical mask 0543cfff	invalid
+sve-logical-address	d1d64305	logical mask 0543d6d1	eor z17.d, z17.d, #0x1fffffffffffffc0
+sve-logical-address	a7dd4305	logical mask 0543dda7	eor z7.d, z7.d, #0x7ffffffffffe0
+sve-logical-address	80e44305	logical mask 0543e480	eor z0.d, z0.d, #0x1fffffffff0
+sve-logical-address	7feb4305	logical mask 0543eb7f	eor z31.d, z31.d, #0x7ffffff8
+sve-logical-address	51f24305	logical mask 0543f251	eor z17.d, z17.d, #0x1ffffc
+sve-logical-address	27f94305	logical mask 0543f927	eor z7.d, z7.d, #0x7fe
+sve-logical-address	00004405	logical mask 05440000	invalid
+sve-logical-address	00004805	logical mask 05480000	invalid
+sve-logical-address	00004c05	logical mask 054c0000	invalid
+sve-logical-address	00008005	logical mask 05800000	and z0.s, z0.s, #0x1
+sve-logical-address	00088005	logical mask 05800800	and z0.s, z0.s, #0x80000000
+sve-logical-address	27088005	logical mask 05800827	and z7.s, z7.s, #0x80000001
+sve-logical-address	51088005	logical mask 05800851	and z17.s, z17.s, #0x80000003
+sve-logical-address	7f088005	logical mask 0580087f	and z31.s, z31.s, #0x80000007
+sve-logical-address	80088005	logical mask 05800880	and z0.s, z0.s, #0x8000000f
+sve-logical-address	a7088005	logical mask 058008a7	and z7.s, z7.s, #0x8000001f
+sve-logical-address	d1088005	logical mask 058008d1	and z17.s, z17.s, #0x8000003f
+sve-logical-address	ff088005	logical mask 058008ff	and z31.s, z31.s, #0x8000007f
+sve-logical-address	00098005	logical mask 05800900	and z0.s, z0.s, #0x800000ff
+sve-logical-address	27098005	logical mask 05800927	and z7.s, z7.s, #0x800001ff
+sve-logical-address	51098005	logical mask 05800951	and z17.s, z17.s, #0x800003ff
+sve-logical-address	7f098005	logical mask 0580097f	and z31.s, z31.s, #0x800007ff
+sve-logical-address	80098005	logical mask 05800980	and z0.s, z0.s, #0x80000fff
+sve-logical-address	a7098005	logical mask 058009a7	and z7.s, z7.s, #0x80001fff
+sve-logical-address	d1098005	logical mask 058009d1	and z17.s, z17.s, #0x80003fff
+sve-logical-address	ff098005	logical mask 058009ff	and z31.s, z31.s, #0x80007fff
+sve-logical-address	000a8005	logical mask 05800a00	and z0.s, z0.s, #0x8000ffff
+sve-logical-address	270a8005	logical mask 05800a27	and z7.s, z7.s, #0x8001ffff
+sve-logical-address	510a8005	logical mask 05800a51	and z17.s, z17.s, #0x8003ffff
+sve-logical-address	7f0a8005	logical mask 05800a7f	and z31.s, z31.s, #0x8007ffff
+sve-logical-address	800a8005	logical mask 05800a80	and z0.s, z0.s, #0x800fffff
+sve-logical-address	a70a8005	logical mask 05800aa7	and z7.s, z7.s, #0x801fffff
+sve-logical-address	d10a8005	logical mask 05800ad1	and z17.s, z17.s, #0x803fffff
+sve-logical-address	ff0a8005	logical mask 05800aff	and z31.s, z31.s, #0x807fffff
+sve-logical-address	000b8005	logical mask 05800b00	and z0.s, z0.s, #0x80ffffff
+sve-logical-address	270b8005	logical mask 05800b27	and z7.s, z7.s, #0x81ffffff
+sve-logical-address	510b8005	logical mask 05800b51	and z17.s, z17.s, #0x83ffffff
+sve-logical-address	7f0b8005	logical mask 05800b7f	and z31.s, z31.s, #0x87ffffff
+sve-logical-address	800b8005	logical mask 05800b80	and z0.s, z0.s, #0x8fffffff
+sve-logical-address	a70b8005	logical mask 05800ba7	and z7.s, z7.s, #0x9fffffff
+sve-logical-address	d10b8005	logical mask 05800bd1	and z17.s, z17.s, #0xbfffffff
+sve-logical-address	ff0b8005	logical mask 05800bff	invalid
+sve-logical-address	000c8005	logical mask 05800c00	and z0.h, z0.h, #0x8000
+sve-logical-address	270c8005	logical mask 05800c27	and z7.h, z7.h, #0x8001
+sve-logical-address	510c8005	logical mask 05800c51	and z17.h, z17.h, #0x8003
+sve-logical-address	7f0c8005	logical mask 05800c7f	and z31.h, z31.h, #0x8007
+sve-logical-address	800c8005	logical mask 05800c80	and z0.h, z0.h, #0x800f
+sve-logical-address	a70c8005	logical mask 05800ca7	and z7.h, z7.h, #0x801f
+sve-logical-address	d10c8005	logical mask 05800cd1	and z17.h, z17.h, #0x803f
+sve-logical-address	ff0c8005	logical mask 05800cff	and z31.h, z31.h, #0x807f
+sve-logical-address	000d8005	logical mask 05800d00	and z0.h, z0.h, #0x80ff
+sve-logical-address	270d8005	logical mask 05800d27	and z7.h, z7.h, #0x81ff
+sve-logical-address	510d8005	logical mask 05800d51	and z17.h, z17.h, #0x83ff
+sve-logical-address	7f0d8005	logical mask 05800d7f	and z31.h, z31.h, #0x87ff
+sve-logical-address	800d8005	logical mask 05800d80	and z0.h, z0.h, #0x8fff
+sve-logical-address	a70d8005	logical mask 05800da7	and z7.h, z7.h, #0x9fff
+sve-logical-address	d10d8005	logical mask 05800dd1	and z17.h, z17.h, #0xbfff
+sve-logical-address	ff0d8005	logical mask 05800dff	invalid
+sve-logical-address	000e8005	logical mask 05800e00	and z0.b, z0.b, #0x80
+sve-logical-address	270e8005	logical mask 05800e27	and z7.b, z7.b, #0x81
+sve-logical-address	510e8005	logical mask 05800e51	and z17.b, z17.b, #0x83
+sve-logical-address	7f0e8005	logical mask 05800e7f	and z31.b, z31.b, #0x87
+sve-logical-address	800e8005	logical mask 05800e80	and z0.b, z0.b, #0x8f
+sve-logical-address	a70e8005	logical mask 05800ea7	and z7.b, z7.b, #0x9f
+sve-logical-address	d10e8005	logical mask 05800ed1	and z17.b, z17.b, #0xbf
+sve-logical-address	ff0e8005	logical mask 05800eff	invalid
+sve-logical-address	000f8005	logical mask 05800f00	and z0.b, z0.b, #0x88
+sve-logical-address	270f8005	logical mask 05800f27	and z7.b, z7.b, #0x99
+sve-logical-address	510f8005	logical mask 05800f51	and z17.b, z17.b, #0xbb
+sve-logical-address	7f0f8005	logical mask 05800f7f	invalid
+sve-logical-address	800f8005	logical mask 05800f80	and z0.b, z0.b, #0xaa
+sve-logical-address	a70f8005	logical mask 05800fa7	invalid
+sve-logical-address	d10f8005	logical mask 05800fd1	invalid
+sve-logical-address	ff0f8005	logical mask 05800fff	invalid
+sve-logical-address	d1158005	logical mask 058015d1	and z17.h, z17.h, #0xdfff
+sve-logical-address	a71c8005	logical mask 05801ca7	and z7.h, z7.h, #0xe007
+sve-logical-address	80238005	logical mask 05802380	and z0.s, z0.s, #0xf1ffffff
+sve-logical-address	7f2a8005	logical mask 05802a7f	and z31.s, z31.s, #0xf8007fff
+sve-logical-address	51318005	logical mask 05803151	and z17.s, z17.s, #0xfc00001f
+sve-logical-address	27388005	logical mask 05803827	and z7.s, z7.s, #0x6000000
+sve-logical-address	00478005	logical mask 05804700	and z0.b, z0.b, #0x11
+sve-logical-address	ff4d8005	logical mask 05804dff	invalid
+sve-logical-address	d1548005	logical mask 058054d1	and z17.h, z17.h, #0x1fc0
+sve-logical-address	a75b8005	logical mask 05805ba7	and z7.s, z7.s, #0xffe7ffff
+sve-logical-address	80628005	logical mask 05806280	and z0.s, z0.s, #0xfff001ff
+sve-logical-address	7f698005	logical mask 0580697f	and z31.s, z31.s, #0x7ff80000
+sve-logical-address	51708005	logical mask 05807051	and z17.s, z17.s, #0x1c0000
+sve-logical-address	277f8005	logical mask 05807f27	and z7.b, z7.b, #0x66
+sve-logical-address	00868005	logical mask 05808600	and z0.b, z0.b, #0x1
+sve-logical-address	ff8c8005	logical mask 05808cff	and z31.h, z31.h, #0x807f
+sve-logical-address	d1938005	logical mask 058093d1	and z17.s, z17.s, #0xffffdfff
+sve-logical-address	a79a8005	logical mask 05809aa7	and z7.s, z7.s, #0xffffe007
+sve-logical-address	80a18005	logical mask 0580a180	and z0.s, z0.s, #0x1fff000
+sve-logical-address	7fa88005	logical mask 0580a87f	and z31.s, z31.s, #0x7800
+sve-logical-address	51b78005	logical mask 0580b751	and z17.b, z17.b, #0xdd
+sve-logical-address	27be8005	logical mask 0580be27	and z7.b, z7.b, #0x6
+sve-logical-address	00c58005	logical mask 0580c500	and z0.h, z0.h, #0xff01
+sve-logical-address	ffcb8005	logical mask 0580cbff	invalid
+sve-logical-address	d1d28005	logical mask 0580d2d1	and z17.s, z17.s, #0x1fffffc0
+sve-logical-address	a7d98005	logical mask 0580d9a7	and z7.s, z7.s, #0x7ffe0
+sve-logical-address	80e08005	logical mask 0580e080	and z0.s, z0.s, #0x1f0
+sve-logical-address	7fef8005	logical mask 0580ef7f	invalid
+sve-logical-address	51f68005	logical mask 0580f651	and z17.b, z17.b, #0x1c
+sve-logical-address	27fd8005	logical mask 0580fd27	and z7.h, z7.h, #0x7fe
+sve-logical-address	00048105	logical mask 05810400	and z0.h, z0.h, #0x1
+sve-logical-address	ff0a8105	logical mask 05810aff	and z31.s, z31.s, #0x807fffff
+sve-logical-address	d1118105	logical mask 058111d1	and z17.s, z17.s, #0xc0001fff
+sve-logical-address	a7188105	logical mask 058118a7	and z7.s, z7.s, #0xe0000007
+sve-logical-address	80278105	logical mask 05812780	and z0.b, z0.b, #0x55
+sve-logical-address	7f2e8105	logical mask 05812e7f	and z31.b, z31.b, #0x78
+sve-logical-address	51358105	logical mask 05813551	and z17.h, z17.h, #0xfc1f
+sve-logical-address	273c8105	logical mask 05813c27	and z7.h, z7.h, #0x600
+sve-logical-address	00438105	logical mask 05814300	and z0.s, z0.s, #0xff01ffff
+sve-logical-address	ff498105	logical mask 058149ff	and z31.s, z31.s, #0xff80007f
+sve-logical-address	d1508105	logical mask 058150d1	and z17.s, z17.s, #0x1fc00000
+sve-logical-address	a75f8105	logical mask 05815fa7	invalid
+sve-logical-address	80668105	logical mask 05816680	and z0.b, z0.b, #0xf1
+sve-logical-address	7f6d8105	logical mask 05816d7f	and z31.h, z31.h, #0x7ff8
+sve-logical-address	51748105	logical mask 05817451	and z17.h, z17.h, #0x1c
+sve-logical-address	277b8105	logical mask 05817b27	and z7.s, z7.s, #0xfffe07ff
+sve-logical-address	00828105	logical mask 05818200	and z0.s, z0.s, #0xffff0001
+sve-logical-address	ff888105	logical mask 058188ff	and z31.s, z31.s, #0x7f8000
+sve-logical-address	d1978105	logical mask 058197d1	invalid
+sve-logical-address	a79e8105	logical mask 05819ea7	and z7.b, z7.b, #0xe7
+sve-logical-address	80a58105	logical mask 0581a580	and z0.h, z0.h, #0xf1ff
+sve-logical-address	7fac8105	logical mask 0581ac7f	and z31.h, z31.h, #0x7800
+sve-logical-address	51b38105	logical mask 0581b351	and z17.s, z17.s, #0xfffffc1f
+sve-logical-address	27ba8105	logical mask 0581ba27	and z7.s, z7.s, #0x7fffe00
+sve-logical-address	00c18105	logical mask 0581c100	and z0.s, z0.s, #0x1ff00
+sve-logical-address	ffcf8105	logical mask 0581cfff	invalid
+sve-logical-address	d1d68105	logical mask 0581d6d1	and z17.b, z17.b, #0xdf
+sve-logical-address	a7dd8105	logical mask 0581dda7	and z7.h, z7.h, #0xffe7
+sve-logical-address	80e48105	logical mask 0581e480	and z0.h, z0.h, #0x1f0
+sve-logical-address	7feb8105	logical mask 0581eb7f	and z31.s, z31.s, #0x7ffffff8
+sve-logical-address	51f28105	logical mask 0581f251	and z17.s, z17.s, #0x1ffffc
+sve-logical-address	27f98105	logical mask 0581f927	and z7.s, z7.s, #0x7fe
+sve-logical-address	00008205	logical mask 05820000	and z0.d, z0.d, #0x1
+sve-logical-address	00088205	logical mask 05820800	and z0.d, z0.d, #0x8000000000000000
+sve-logical-address	27088205	logical mask 05820827	and z7.d, z7.d, #0x8000000000000001
+sve-logical-address	51088205	logical mask 05820851	and z17.d, z17.d, #0x8000000000000003
+sve-logical-address	7f088205	logical mask 0582087f	and z31.d, z31.d, #0x8000000000000007
+sve-logical-address	80088205	logical mask 05820880	and z0.d, z0.d, #0x800000000000000f
+sve-logical-address	a7088205	logical mask 058208a7	and z7.d, z7.d, #0x800000000000001f
+sve-logical-address	d1088205	logical mask 058208d1	and z17.d, z17.d, #0x800000000000003f
+sve-logical-address	ff088205	logical mask 058208ff	and z31.d, z31.d, #0x800000000000007f
+sve-logical-address	00098205	logical mask 05820900	and z0.d, z0.d, #0x80000000000000ff
+sve-logical-address	27098205	logical mask 05820927	and z7.d, z7.d, #0x80000000000001ff
+sve-logical-address	51098205	logical mask 05820951	and z17.d, z17.d, #0x80000000000003ff
+sve-logical-address	7f098205	logical mask 0582097f	and z31.d, z31.d, #0x80000000000007ff
+sve-logical-address	80098205	logical mask 05820980	and z0.d, z0.d, #0x8000000000000fff
+sve-logical-address	a7098205	logical mask 058209a7	and z7.d, z7.d, #0x8000000000001fff
+sve-logical-address	d1098205	logical mask 058209d1	and z17.d, z17.d, #0x8000000000003fff
+sve-logical-address	ff098205	logical mask 058209ff	and z31.d, z31.d, #0x8000000000007fff
+sve-logical-address	000a8205	logical mask 05820a00	and z0.d, z0.d, #0x800000000000ffff
+sve-logical-address	270a8205	logical mask 05820a27	and z7.d, z7.d, #0x800000000001ffff
+sve-logical-address	510a8205	logical mask 05820a51	and z17.d, z17.d, #0x800000000003ffff
+sve-logical-address	7f0a8205	logical mask 05820a7f	and z31.d, z31.d, #0x800000000007ffff
+sve-logical-address	800a8205	logical mask 05820a80	and z0.d, z0.d, #0x80000000000fffff
+sve-logical-address	a70a8205	logical mask 05820aa7	and z7.d, z7.d, #0x80000000001fffff
+sve-logical-address	d10a8205	logical mask 05820ad1	and z17.d, z17.d, #0x80000000003fffff
+sve-logical-address	ff0a8205	logical mask 05820aff	and z31.d, z31.d, #0x80000000007fffff
+sve-logical-address	000b8205	logical mask 05820b00	and z0.d, z0.d, #0x8000000000ffffff
+sve-logical-address	270b8205	logical mask 05820b27	and z7.d, z7.d, #0x8000000001ffffff
+sve-logical-address	510b8205	logical mask 05820b51	and z17.d, z17.d, #0x8000000003ffffff
+sve-logical-address	7f0b8205	logical mask 05820b7f	and z31.d, z31.d, #0x8000000007ffffff
+sve-logical-address	800b8205	logical mask 05820b80	and z0.d, z0.d, #0x800000000fffffff
+sve-logical-address	a70b8205	logical mask 05820ba7	and z7.d, z7.d, #0x800000001fffffff
+sve-logical-address	d10b8205	logical mask 05820bd1	and z17.d, z17.d, #0x800000003fffffff
+sve-logical-address	ff0b8205	logical mask 05820bff	and z31.d, z31.d, #0x800000007fffffff
+sve-logical-address	000c8205	logical mask 05820c00	and z0.d, z0.d, #0x80000000ffffffff
+sve-logical-address	270c8205	logical mask 05820c27	and z7.d, z7.d, #0x80000001ffffffff
+sve-logical-address	510c8205	logical mask 05820c51	and z17.d, z17.d, #0x80000003ffffffff
+sve-logical-address	7f0c8205	logical mask 05820c7f	and z31.d, z31.d, #0x80000007ffffffff
+sve-logical-address	800c8205	logical mask 05820c80	and z0.d, z0.d, #0x8000000fffffffff
+sve-logical-address	a70c8205	logical mask 05820ca7	and z7.d, z7.d, #0x8000001fffffffff
+sve-logical-address	d10c8205	logical mask 05820cd1	and z17.d, z17.d, #0x8000003fffffffff
+sve-logical-address	ff0c8205	logical mask 05820cff	and z31.d, z31.d, #0x8000007fffffffff
+sve-logical-address	000d8205	logical mask 05820d00	and z0.d, z0.d, #0x800000ffffffffff
+sve-logical-address	270d8205	logical mask 05820d27	and z7.d, z7.d, #0x800001ffffffffff
+sve-logical-address	510d8205	logical mask 05820d51	and z17.d, z17.d, #0x800003ffffffffff
+sve-logical-address	7f0d8205	logical mask 05820d7f	and z31.d, z31.d, #0x800007ffffffffff
+sve-logical-address	800d8205	logical mask 05820d80	and z0.d, z0.d, #0x80000fffffffffff
+sve-logical-address	a70d8205	logical mask 05820da7	and z7.d, z7.d, #0x80001fffffffffff
+sve-logical-address	d10d8205	logical mask 05820dd1	and z17.d, z17.d, #0x80003fffffffffff
+sve-logical-address	ff0d8205	logical mask 05820dff	and z31.d, z31.d, #0x80007fffffffffff
+sve-logical-address	000e8205	logical mask 05820e00	and z0.d, z0.d, #0x8000ffffffffffff
+sve-logical-address	270e8205	logical mask 05820e27	and z7.d, z7.d, #0x8001ffffffffffff
+sve-logical-address	510e8205	logical mask 05820e51	and z17.d, z17.d, #0x8003ffffffffffff
+sve-logical-address	7f0e8205	logical mask 05820e7f	and z31.d, z31.d, #0x8007ffffffffffff
+sve-logical-address	800e8205	logical mask 05820e80	and z0.d, z0.d, #0x800fffffffffffff
+sve-logical-address	a70e8205	logical mask 05820ea7	and z7.d, z7.d, #0x801fffffffffffff
+sve-logical-address	d10e8205	logical mask 05820ed1	and z17.d, z17.d, #0x803fffffffffffff
+sve-logical-address	ff0e8205	logical mask 05820eff	and z31.d, z31.d, #0x807fffffffffffff
+sve-logical-address	000f8205	logical mask 05820f00	and z0.d, z0.d, #0x80ffffffffffffff
+sve-logical-address	270f8205	logical mask 05820f27	and z7.d, z7.d, #0x81ffffffffffffff
+sve-logical-address	510f8205	logical mask 05820f51	and z17.d, z17.d, #0x83ffffffffffffff
+sve-logical-address	7f0f8205	logical mask 05820f7f	and z31.d, z31.d, #0x87ffffffffffffff
+sve-logical-address	800f8205	logical mask 05820f80	and z0.d, z0.d, #0x8fffffffffffffff
+sve-logical-address	a70f8205	logical mask 05820fa7	and z7.d, z7.d, #0x9fffffffffffffff
+sve-logical-address	d10f8205	logical mask 05820fd1	and z17.d, z17.d, #0xbfffffffffffffff
+sve-logical-address	ff0f8205	logical mask 05820fff	invalid
+sve-logical-address	d1158205	logical mask 058215d1	and z17.d, z17.d, #0xc0001fffffffffff
+sve-logical-address	a71c8205	logical mask 05821ca7	and z7.d, z7.d, #0xe0000007ffffffff
+sve-logical-address	80238205	logical mask 05822380	and z0.d, z0.d, #0xf000000001ffffff
+sve-logical-address	7f2a8205	logical mask 05822a7f	and z31.d, z31.d, #0xf800000000007fff
+sve-logical-address	51318205	logical mask 05823151	and z17.d, z17.d, #0xfc0000000000001f
+sve-logical-address	27388205	logical mask 05823827	and z7.d, z7.d, #0x600000000000000
+sve-logical-address	00478205	logical mask 05824700	and z0.d, z0.d, #0xff01ffffffffffff
+sve-logical-address	ff4d8205	logical mask 05824dff	and z31.d, z31.d, #0xff80007fffffffff
+sve-logical-address	d1548205	logical mask 058254d1	and z17.d, z17.d, #0xffc000001fffffff
+sve-logical-address	a75b8205	logical mask 05825ba7	and z7.d, z7.d, #0xffe000000007ffff
+sve-logical-address	80628205	logical mask 05826280	and z0.d, z0.d, #0xfff00000000001ff
+sve-logical-address	7f698205	logical mask 0582697f	and z31.d, z31.d, #0x7ff8000000000000
+sve-logical-address	51708205	logical mask 05827051	and z17.d, z17.d, #0x1c000000000000
+sve-logical-address	277f8205	logical mask 05827f27	and z7.d, z7.d, #0xfffe07ffffffffff
+sve-logical-address	00868205	logical mask 05828600	and z0.d, z0.d, #0xffff0001ffffffff
+sve-logical-address	ff8c8205	logical mask 05828cff	and z31.d, z31.d, #0xffff8000007fffff
+sve-logical-address	d1938205	logical mask 058293d1	and z17.d, z17.d, #0xffffc00000001fff
+sve-logical-address	a79a8205	logical mask 05829aa7	and z7.d, z7.d, #0xffffe00000000007
+sve-logical-address	80a18205	logical mask 0582a180	and z0.d, z0.d, #0x1fff00000000000
+sve-logical-address	7fa88205	logical mask 0582a87f	and z31.d, z31.d, #0x780000000000
+sve-logical-address	51b78205	logical mask 0582b751	and z17.d, z17.d, #0xfffffc1fffffffff
+sve-logical-address	27be8205	logical mask 0582be27	and z7.d, z7.d, #0xfffffe0007ffffff
+sve-logical-address	00c58205	logical mask 0582c500	and z0.d, z0.d, #0xffffff000001ffff
+sve-logical-address	ffcb8205	logical mask 0582cbff	and z31.d, z31.d, #0xffffff800000007f
+sve-logical-address	d1d28205	logical mask 0582d2d1	and z17.d, z17.d, #0x1fffffc000000000
+sve-logical-address	a7d98205	logical mask 0582d9a7	and z7.d, z7.d, #0x7ffe000000000
+sve-logical-address	80e08205	logical mask 0582e080	and z0.d, z0.d, #0x1f000000000
+sve-logical-address	7fef8205	logical mask 0582ef7f	and z31.d, z31.d, #0xfffffff87fffffff
+sve-logical-address	51f68205	logical mask 0582f651	and z17.d, z17.d, #0xfffffffc001fffff
+sve-logical-address	27fd8205	logical mask 0582fd27	and z7.d, z7.d, #0xfffffffe000007ff
+sve-logical-address	00048305	logical mask 05830400	and z0.d, z0.d, #0xffffffff00000001
+sve-logical-address	ff0a8305	logical mask 05830aff	and z31.d, z31.d, #0x7fffff80000000
+sve-logical-address	d1118305	logical mask 058311d1	and z17.d, z17.d, #0x1fffc0000000
+sve-logical-address	a7188305	logical mask 058318a7	and z7.d, z7.d, #0x7e0000000
+sve-logical-address	80278305	logical mask 05832780	and z0.d, z0.d, #0xfffffffff1ffffff
+sve-logical-address	7f2e8305	logical mask 05832e7f	and z31.d, z31.d, #0xfffffffff8007fff
+sve-logical-address	51358305	logical mask 05833551	and z17.d, z17.d, #0xfffffffffc00001f
+sve-logical-address	273c8305	logical mask 05833c27	and z7.d, z7.d, #0x7fffffffe000000
+sve-logical-address	00438305	logical mask 05834300	and z0.d, z0.d, #0x1ffffff000000
+sve-logical-address	ff498305	logical mask 058349ff	and z31.d, z31.d, #0x7fff800000
+sve-logical-address	d1508305	logical mask 058350d1	and z17.d, z17.d, #0x1fc00000
+sve-logical-address	a75f8305	logical mask 05835fa7	and z7.d, z7.d, #0xffffffffffe7ffff
+sve-logical-address	80668305	logical mask 05836680	and z0.d, z0.d, #0xfffffffffff001ff
+sve-logical-address	7f6d8305	logical mask 05836d7f	and z31.d, z31.d, #0x7ffffffffff80000
+sve-logical-address	51748305	logical mask 05837451	and z17.d, z17.d, #0x1ffffffffc0000
+sve-logical-address	277b8305	logical mask 05837b27	and z7.d, z7.d, #0x7fffffe0000
+sve-logical-address	00828305	logical mask 05838200	and z0.d, z0.d, #0x1ffff0000
+sve-logical-address	ff888305	logical mask 058388ff	and z31.d, z31.d, #0x7f8000
+sve-logical-address	d1978305	logical mask 058397d1	and z17.d, z17.d, #0xffffffffffffdfff
+sve-logical-address	a79e8305	logical mask 05839ea7	and z7.d, z7.d, #0xffffffffffffe007
+sve-logical-address	80a58305	logical mask 0583a580	and z0.d, z0.d, #0x1fffffffffff000
+sve-logical-address	7fac8305	logical mask 0583ac7f	and z31.d, z31.d, #0x7ffffffff800
+sve-logical-address	51b38305	logical mask 0583b351	and z17.d, z17.d, #0x1ffffffc00
+sve-logical-address	27ba8305	logical mask 0583ba27	and z7.d, z7.d, #0x7fffe00
+sve-logical-address	00c18305	logical mask 0583c100	and z0.d, z0.d, #0x1ff00
+sve-logical-address	ffcf8305	logical mask 0583cfff	invalid
+sve-logical-address	d1d68305	logical mask 0583d6d1	and z17.d, z17.d, #0x1fffffffffffffc0
+sve-logical-address	a7dd8305	logical mask 0583dda7	and z7.d, z7.d, #0x7ffffffffffe0
+sve-logical-address	80e48305	logical mask 0583e480	and z0.d, z0.d, #0x1fffffffff0
+sve-logical-address	7feb8305	logical mask 0583eb7f	and z31.d, z31.d, #0x7ffffff8
+sve-logical-address	51f28305	logical mask 0583f251	and z17.d, z17.d, #0x1ffffc
+sve-logical-address	27f98305	logical mask 0583f927	and z7.d, z7.d, #0x7fe
+sve-logical-address	00008405	logical mask 05840000	invalid
+sve-logical-address	00008805	logical mask 05880000	invalid
+sve-logical-address	00008c05	logical mask 058c0000	invalid
+sve-logical-address	0000c005	logical mask 05c00000	dupm z0.s, #0x1
+sve-logical-address	0008c005	logical mask 05c00800	mov z0.s, #0x80000000
+sve-logical-address	2708c005	logical mask 05c00827	mov z7.s, #0x80000001
+sve-logical-address	5108c005	logical mask 05c00851	mov z17.s, #0x80000003
+sve-logical-address	7f08c005	logical mask 05c0087f	mov z31.s, #0x80000007
+sve-logical-address	8008c005	logical mask 05c00880	mov z0.s, #0x8000000f
+sve-logical-address	a708c005	logical mask 05c008a7	mov z7.s, #0x8000001f
+sve-logical-address	d108c005	logical mask 05c008d1	mov z17.s, #0x8000003f
+sve-logical-address	ff08c005	logical mask 05c008ff	mov z31.s, #0x8000007f
+sve-logical-address	0009c005	logical mask 05c00900	mov z0.s, #0x800000ff
+sve-logical-address	2709c005	logical mask 05c00927	mov z7.s, #0x800001ff
+sve-logical-address	5109c005	logical mask 05c00951	mov z17.s, #0x800003ff
+sve-logical-address	7f09c005	logical mask 05c0097f	mov z31.s, #0x800007ff
+sve-logical-address	8009c005	logical mask 05c00980	mov z0.s, #0x80000fff
+sve-logical-address	a709c005	logical mask 05c009a7	mov z7.s, #0x80001fff
+sve-logical-address	d109c005	logical mask 05c009d1	mov z17.s, #0x80003fff
+sve-logical-address	ff09c005	logical mask 05c009ff	mov z31.s, #0x80007fff
+sve-logical-address	000ac005	logical mask 05c00a00	mov z0.s, #0x8000ffff
+sve-logical-address	270ac005	logical mask 05c00a27	mov z7.s, #0x8001ffff
+sve-logical-address	510ac005	logical mask 05c00a51	mov z17.s, #0x8003ffff
+sve-logical-address	7f0ac005	logical mask 05c00a7f	mov z31.s, #0x8007ffff
+sve-logical-address	800ac005	logical mask 05c00a80	mov z0.s, #0x800fffff
+sve-logical-address	a70ac005	logical mask 05c00aa7	mov z7.s, #0x801fffff
+sve-logical-address	d10ac005	logical mask 05c00ad1	mov z17.s, #0x803fffff
+sve-logical-address	ff0ac005	logical mask 05c00aff	mov z31.s, #0x807fffff
+sve-logical-address	000bc005	logical mask 05c00b00	mov z0.s, #0x80ffffff
+sve-logical-address	270bc005	logical mask 05c00b27	mov z7.s, #0x81ffffff
+sve-logical-address	510bc005	logical mask 05c00b51	mov z17.s, #0x83ffffff
+sve-logical-address	7f0bc005	logical mask 05c00b7f	mov z31.s, #0x87ffffff
+sve-logical-address	800bc005	logical mask 05c00b80	mov z0.s, #0x8fffffff
+sve-logical-address	a70bc005	logical mask 05c00ba7	mov z7.s, #0x9fffffff
+sve-logical-address	d10bc005	logical mask 05c00bd1	mov z17.s, #0xbfffffff
+sve-logical-address	ff0bc005	logical mask 05c00bff	invalid
+sve-logical-address	000cc005	logical mask 05c00c00	dupm z0.h, #0x8000
+sve-logical-address	270cc005	logical mask 05c00c27	mov z7.h, #0x8001
+sve-logical-address	510cc005	logical mask 05c00c51	mov z17.h, #0x8003
+sve-logical-address	7f0cc005	logical mask 05c00c7f	mov z31.h, #0x8007
+sve-logical-address	800cc005	logical mask 05c00c80	mov z0.h, #0x800f
+sve-logical-address	a70cc005	logical mask 05c00ca7	mov z7.h, #0x801f
+sve-logical-address	d10cc005	logical mask 05c00cd1	mov z17.h, #0x803f
+sve-logical-address	ff0cc005	logical mask 05c00cff	mov z31.h, #0x807f
+sve-logical-address	000dc005	logical mask 05c00d00	mov z0.h, #0x80ff
+sve-logical-address	270dc005	logical mask 05c00d27	mov z7.h, #0x81ff
+sve-logical-address	510dc005	logical mask 05c00d51	mov z17.h, #0x83ff
+sve-logical-address	7f0dc005	logical mask 05c00d7f	mov z31.h, #0x87ff
+sve-logical-address	800dc005	logical mask 05c00d80	mov z0.h, #0x8fff
+sve-logical-address	a70dc005	logical mask 05c00da7	mov z7.h, #0x9fff
+sve-logical-address	d10dc005	logical mask 05c00dd1	mov z17.h, #0xbfff
+sve-logical-address	ff0dc005	logical mask 05c00dff	invalid
+sve-logical-address	000ec005	logical mask 05c00e00	dupm z0.b, #0x80
+sve-logical-address	270ec005	logical mask 05c00e27	dupm z7.b, #0x81
+sve-logical-address	510ec005	logical mask 05c00e51	dupm z17.b, #0x83
+sve-logical-address	7f0ec005	logical mask 05c00e7f	dupm z31.b, #0x87
+sve-logical-address	800ec005	logical mask 05c00e80	dupm z0.b, #0x8f
+sve-logical-address	a70ec005	logical mask 05c00ea7	dupm z7.b, #0x9f
+sve-logical-address	d10ec005	logical mask 05c00ed1	dupm z17.b, #0xbf
+sve-logical-address	ff0ec005	logical mask 05c00eff	invalid
+sve-logical-address	000fc005	logical mask 05c00f00	dupm z0.b, #0x88
+sve-logical-address	270fc005	logical mask 05c00f27	dupm z7.b, #0x99
+sve-logical-address	510fc005	logical mask 05c00f51	dupm z17.b, #0xbb
+sve-logical-address	7f0fc005	logical mask 05c00f7f	invalid
+sve-logical-address	800fc005	logical mask 05c00f80	dupm z0.b, #0xaa
+sve-logical-address	a70fc005	logical mask 05c00fa7	invalid
+sve-logical-address	d10fc005	logical mask 05c00fd1	invalid
+sve-logical-address	ff0fc005	logical mask 05c00fff	invalid
+sve-logical-address	d115c005	logical mask 05c015d1	mov z17.h, #0xdfff
+sve-logical-address	a71cc005	logical mask 05c01ca7	mov z7.h, #0xe007
+sve-logical-address	8023c005	logical mask 05c02380	mov z0.s, #0xf1ffffff
+sve-logical-address	7f2ac005	logical mask 05c02a7f	mov z31.s, #0xf8007fff
+sve-logical-address	5131c005	logical mask 05c03151	mov z17.s, #0xfc00001f
+sve-logical-address	2738c005	logical mask 05c03827	mov z7.s, #0x6000000
+sve-logical-address	0047c005	logical mask 05c04700	dupm z0.b, #0x11
+sve-logical-address	ff4dc005	logical mask 05c04dff	invalid
+sve-logical-address	d154c005	logical mask 05c054d1	mov z17.h, #0x1fc0
+sve-logical-address	a75bc005	logical mask 05c05ba7	mov z7.s, #0xffe7ffff
+sve-logical-address	8062c005	logical mask 05c06280	mov z0.s, #0xfff001ff
+sve-logical-address	7f69c005	logical mask 05c0697f	mov z31.s, #0x7ff80000
+sve-logical-address	5170c005	logical mask 05c07051	mov z17.s, #0x1c0000
+sve-logical-address	277fc005	logical mask 05c07f27	dupm z7.b, #0x66
+sve-logical-address	0086c005	logical mask 05c08600	dupm z0.b, #0x1
+sve-logical-address	ff8cc005	logical mask 05c08cff	mov z31.h, #0x807f
+sve-logical-address	d193c005	logical mask 05c093d1	mov z17.s, #0xffffdfff
+sve-logical-address	a79ac005	logical mask 05c09aa7	mov z7.s, #0xffffe007
+sve-logical-address	80a1c005	logical mask 05c0a180	mov z0.s, #0x1fff000
+sve-logical-address	7fa8c005	logical mask 05c0a87f	dupm z31.s, #0x7800
+sve-logical-address	51b7c005	logical mask 05c0b751	dupm z17.b, #0xdd
+sve-logical-address	27bec005	logical mask 05c0be27	dupm z7.b, #0x6
+sve-logical-address	00c5c005	logical mask 05c0c500	mov z0.h, #0xff01
+sve-logical-address	ffcbc005	logical mask 05c0cbff	invalid
+sve-logical-address	d1d2c005	logical mask 05c0d2d1	mov z17.s, #0x1fffffc0
+sve-logical-address	a7d9c005	logical mask 05c0d9a7	mov z7.s, #0x7ffe0
+sve-logical-address	80e0c005	logical mask 05c0e080	mov z0.s, #0x1f0
+sve-logical-address	7fefc005	logical mask 05c0ef7f	invalid
+sve-logical-address	51f6c005	logical mask 05c0f651	dupm z17.b, #0x1c
+sve-logical-address	27fdc005	logical mask 05c0fd27	mov z7.h, #0x7fe
+sve-logical-address	0004c105	logical mask 05c10400	dupm z0.h, #0x1
+sve-logical-address	ff0ac105	logical mask 05c10aff	mov z31.s, #0x807fffff
+sve-logical-address	d111c105	logical mask 05c111d1	mov z17.s, #0xc0001fff
+sve-logical-address	a718c105	logical mask 05c118a7	mov z7.s, #0xe0000007
+sve-logical-address	8027c105	logical mask 05c12780	dupm z0.b, #0x55
+sve-logical-address	7f2ec105	logical mask 05c12e7f	dupm z31.b, #0x78
+sve-logical-address	5135c105	logical mask 05c13551	mov z17.h, #0xfc1f
+sve-logical-address	273cc105	logical mask 05c13c27	dupm z7.h, #0x600
+sve-logical-address	0043c105	logical mask 05c14300	mov z0.s, #0xff01ffff
+sve-logical-address	ff49c105	logical mask 05c149ff	mov z31.s, #0xff80007f
+sve-logical-address	d150c105	logical mask 05c150d1	mov z17.s, #0x1fc00000
+sve-logical-address	a75fc105	logical mask 05c15fa7	invalid
+sve-logical-address	8066c105	logical mask 05c16680	dupm z0.b, #0xf1
+sve-logical-address	7f6dc105	logical mask 05c16d7f	mov z31.h, #0x7ff8
+sve-logical-address	5174c105	logical mask 05c17451	dupm z17.h, #0x1c
+sve-logical-address	277bc105	logical mask 05c17b27	mov z7.s, #0xfffe07ff
+sve-logical-address	0082c105	logical mask 05c18200	mov z0.s, #0xffff0001
+sve-logical-address	ff88c105	logical mask 05c188ff	mov z31.s, #0x7f8000
+sve-logical-address	d197c105	logical mask 05c197d1	invalid
+sve-logical-address	a79ec105	logical mask 05c19ea7	dupm z7.b, #0xe7
+sve-logical-address	80a5c105	logical mask 05c1a580	mov z0.h, #0xf1ff
+sve-logical-address	7facc105	logical mask 05c1ac7f	dupm z31.h, #0x7800
+sve-logical-address	51b3c105	logical mask 05c1b351	mov z17.s, #0xfffffc1f
+sve-logical-address	27bac105	logical mask 05c1ba27	mov z7.s, #0x7fffe00
+sve-logical-address	00c1c105	logical mask 05c1c100	mov z0.s, #0x1ff00
+sve-logical-address	ffcfc105	logical mask 05c1cfff	invalid
+sve-logical-address	d1d6c105	logical mask 05c1d6d1	dupm z17.b, #0xdf
+sve-logical-address	a7ddc105	logical mask 05c1dda7	dupm z7.h, #0xffe7
+sve-logical-address	80e4c105	logical mask 05c1e480	mov z0.h, #0x1f0
+sve-logical-address	7febc105	logical mask 05c1eb7f	mov z31.s, #0x7ffffff8
+sve-logical-address	51f2c105	logical mask 05c1f251	mov z17.s, #0x1ffffc
+sve-logical-address	27f9c105	logical mask 05c1f927	mov z7.s, #0x7fe
+sve-logical-address	0000c205	logical mask 05c20000	dupm z0.d, #0x1
+sve-logical-address	0008c205	logical mask 05c20800	mov z0.d, #0x8000000000000000
+sve-logical-address	2708c205	logical mask 05c20827	mov z7.d, #0x8000000000000001
+sve-logical-address	5108c205	logical mask 05c20851	mov z17.d, #0x8000000000000003
+sve-logical-address	7f08c205	logical mask 05c2087f	mov z31.d, #0x8000000000000007
+sve-logical-address	8008c205	logical mask 05c20880	mov z0.d, #0x800000000000000f
+sve-logical-address	a708c205	logical mask 05c208a7	mov z7.d, #0x800000000000001f
+sve-logical-address	d108c205	logical mask 05c208d1	mov z17.d, #0x800000000000003f
+sve-logical-address	ff08c205	logical mask 05c208ff	mov z31.d, #0x800000000000007f
+sve-logical-address	0009c205	logical mask 05c20900	mov z0.d, #0x80000000000000ff
+sve-logical-address	2709c205	logical mask 05c20927	mov z7.d, #0x80000000000001ff
+sve-logical-address	5109c205	logical mask 05c20951	mov z17.d, #0x80000000000003ff
+sve-logical-address	7f09c205	logical mask 05c2097f	mov z31.d, #0x80000000000007ff
+sve-logical-address	8009c205	logical mask 05c20980	mov z0.d, #0x8000000000000fff
+sve-logical-address	a709c205	logical mask 05c209a7	mov z7.d, #0x8000000000001fff
+sve-logical-address	d109c205	logical mask 05c209d1	mov z17.d, #0x8000000000003fff
+sve-logical-address	ff09c205	logical mask 05c209ff	mov z31.d, #0x8000000000007fff
+sve-logical-address	000ac205	logical mask 05c20a00	mov z0.d, #0x800000000000ffff
+sve-logical-address	270ac205	logical mask 05c20a27	mov z7.d, #0x800000000001ffff
+sve-logical-address	510ac205	logical mask 05c20a51	mov z17.d, #0x800000000003ffff
+sve-logical-address	7f0ac205	logical mask 05c20a7f	mov z31.d, #0x800000000007ffff
+sve-logical-address	800ac205	logical mask 05c20a80	mov z0.d, #0x80000000000fffff
+sve-logical-address	a70ac205	logical mask 05c20aa7	mov z7.d, #0x80000000001fffff
+sve-logical-address	d10ac205	logical mask 05c20ad1	mov z17.d, #0x80000000003fffff
+sve-logical-address	ff0ac205	logical mask 05c20aff	mov z31.d, #0x80000000007fffff
+sve-logical-address	000bc205	logical mask 05c20b00	mov z0.d, #0x8000000000ffffff
+sve-logical-address	270bc205	logical mask 05c20b27	mov z7.d, #0x8000000001ffffff
+sve-logical-address	510bc205	logical mask 05c20b51	mov z17.d, #0x8000000003ffffff
+sve-logical-address	7f0bc205	logical mask 05c20b7f	mov z31.d, #0x8000000007ffffff
+sve-logical-address	800bc205	logical mask 05c20b80	mov z0.d, #0x800000000fffffff
+sve-logical-address	a70bc205	logical mask 05c20ba7	mov z7.d, #0x800000001fffffff
+sve-logical-address	d10bc205	logical mask 05c20bd1	mov z17.d, #0x800000003fffffff
+sve-logical-address	ff0bc205	logical mask 05c20bff	mov z31.d, #0x800000007fffffff
+sve-logical-address	000cc205	logical mask 05c20c00	mov z0.d, #0x80000000ffffffff
+sve-logical-address	270cc205	logical mask 05c20c27	mov z7.d, #0x80000001ffffffff
+sve-logical-address	510cc205	logical mask 05c20c51	mov z17.d, #0x80000003ffffffff
+sve-logical-address	7f0cc205	logical mask 05c20c7f	mov z31.d, #0x80000007ffffffff
+sve-logical-address	800cc205	logical mask 05c20c80	mov z0.d, #0x8000000fffffffff
+sve-logical-address	a70cc205	logical mask 05c20ca7	mov z7.d, #0x8000001fffffffff
+sve-logical-address	d10cc205	logical mask 05c20cd1	mov z17.d, #0x8000003fffffffff
+sve-logical-address	ff0cc205	logical mask 05c20cff	mov z31.d, #0x8000007fffffffff
+sve-logical-address	000dc205	logical mask 05c20d00	mov z0.d, #0x800000ffffffffff
+sve-logical-address	270dc205	logical mask 05c20d27	mov z7.d, #0x800001ffffffffff
+sve-logical-address	510dc205	logical mask 05c20d51	mov z17.d, #0x800003ffffffffff
+sve-logical-address	7f0dc205	logical mask 05c20d7f	mov z31.d, #0x800007ffffffffff
+sve-logical-address	800dc205	logical mask 05c20d80	mov z0.d, #0x80000fffffffffff
+sve-logical-address	a70dc205	logical mask 05c20da7	mov z7.d, #0x80001fffffffffff
+sve-logical-address	d10dc205	logical mask 05c20dd1	mov z17.d, #0x80003fffffffffff
+sve-logical-address	ff0dc205	logical mask 05c20dff	mov z31.d, #0x80007fffffffffff
+sve-logical-address	000ec205	logical mask 05c20e00	mov z0.d, #0x8000ffffffffffff
+sve-logical-address	270ec205	logical mask 05c20e27	mov z7.d, #0x8001ffffffffffff
+sve-logical-address	510ec205	logical mask 05c20e51	mov z17.d, #0x8003ffffffffffff
+sve-logical-address	7f0ec205	logical mask 05c20e7f	mov z31.d, #0x8007ffffffffffff
+sve-logical-address	800ec205	logical mask 05c20e80	mov z0.d, #0x800fffffffffffff
+sve-logical-address	a70ec205	logical mask 05c20ea7	mov z7.d, #0x801fffffffffffff
+sve-logical-address	d10ec205	logical mask 05c20ed1	mov z17.d, #0x803fffffffffffff
+sve-logical-address	ff0ec205	logical mask 05c20eff	mov z31.d, #0x807fffffffffffff
+sve-logical-address	000fc205	logical mask 05c20f00	mov z0.d, #0x80ffffffffffffff
+sve-logical-address	270fc205	logical mask 05c20f27	mov z7.d, #0x81ffffffffffffff
+sve-logical-address	510fc205	logical mask 05c20f51	mov z17.d, #0x83ffffffffffffff
+sve-logical-address	7f0fc205	logical mask 05c20f7f	mov z31.d, #0x87ffffffffffffff
+sve-logical-address	800fc205	logical mask 05c20f80	mov z0.d, #0x8fffffffffffffff
+sve-logical-address	a70fc205	logical mask 05c20fa7	mov z7.d, #0x9fffffffffffffff
+sve-logical-address	d10fc205	logical mask 05c20fd1	mov z17.d, #0xbfffffffffffffff
+sve-logical-address	ff0fc205	logical mask 05c20fff	invalid
+sve-logical-address	d115c205	logical mask 05c215d1	mov z17.d, #0xc0001fffffffffff
+sve-logical-address	a71cc205	logical mask 05c21ca7	mov z7.d, #0xe0000007ffffffff
+sve-logical-address	8023c205	logical mask 05c22380	mov z0.d, #0xf000000001ffffff
+sve-logical-address	7f2ac205	logical mask 05c22a7f	mov z31.d, #0xf800000000007fff
+sve-logical-address	5131c205	logical mask 05c23151	mov z17.d, #0xfc0000000000001f
+sve-logical-address	2738c205	logical mask 05c23827	mov z7.d, #0x600000000000000
+sve-logical-address	0047c205	logical mask 05c24700	mov z0.d, #0xff01ffffffffffff
+sve-logical-address	ff4dc205	logical mask 05c24dff	mov z31.d, #0xff80007fffffffff
+sve-logical-address	d154c205	logical mask 05c254d1	mov z17.d, #0xffc000001fffffff
+sve-logical-address	a75bc205	logical mask 05c25ba7	mov z7.d, #0xffe000000007ffff
+sve-logical-address	8062c205	logical mask 05c26280	mov z0.d, #0xfff00000000001ff
+sve-logical-address	7f69c205	logical mask 05c2697f	mov z31.d, #0x7ff8000000000000
+sve-logical-address	5170c205	logical mask 05c27051	mov z17.d, #0x1c000000000000
+sve-logical-address	277fc205	logical mask 05c27f27	mov z7.d, #0xfffe07ffffffffff
+sve-logical-address	0086c205	logical mask 05c28600	mov z0.d, #0xffff0001ffffffff
+sve-logical-address	ff8cc205	logical mask 05c28cff	mov z31.d, #0xffff8000007fffff
+sve-logical-address	d193c205	logical mask 05c293d1	mov z17.d, #0xffffc00000001fff
+sve-logical-address	a79ac205	logical mask 05c29aa7	mov z7.d, #0xffffe00000000007
+sve-logical-address	80a1c205	logical mask 05c2a180	mov z0.d, #0x1fff00000000000
+sve-logical-address	7fa8c205	logical mask 05c2a87f	mov z31.d, #0x780000000000
+sve-logical-address	51b7c205	logical mask 05c2b751	mov z17.d, #0xfffffc1fffffffff
+sve-logical-address	27bec205	logical mask 05c2be27	mov z7.d, #0xfffffe0007ffffff
+sve-logical-address	00c5c205	logical mask 05c2c500	mov z0.d, #0xffffff000001ffff
+sve-logical-address	ffcbc205	logical mask 05c2cbff	mov z31.d, #0xffffff800000007f
+sve-logical-address	d1d2c205	logical mask 05c2d2d1	mov z17.d, #0x1fffffc000000000
+sve-logical-address	a7d9c205	logical mask 05c2d9a7	mov z7.d, #0x7ffe000000000
+sve-logical-address	80e0c205	logical mask 05c2e080	mov z0.d, #0x1f000000000
+sve-logical-address	7fefc205	logical mask 05c2ef7f	mov z31.d, #0xfffffff87fffffff
+sve-logical-address	51f6c205	logical mask 05c2f651	mov z17.d, #0xfffffffc001fffff
+sve-logical-address	27fdc205	logical mask 05c2fd27	mov z7.d, #0xfffffffe000007ff
+sve-logical-address	0004c305	logical mask 05c30400	mov z0.d, #0xffffffff00000001
+sve-logical-address	ff0ac305	logical mask 05c30aff	mov z31.d, #0x7fffff80000000
+sve-logical-address	d111c305	logical mask 05c311d1	mov z17.d, #0x1fffc0000000
+sve-logical-address	a718c305	logical mask 05c318a7	mov z7.d, #0x7e0000000
+sve-logical-address	8027c305	logical mask 05c32780	mov z0.d, #0xfffffffff1ffffff
+sve-logical-address	7f2ec305	logical mask 05c32e7f	mov z31.d, #0xfffffffff8007fff
+sve-logical-address	5135c305	logical mask 05c33551	mov z17.d, #0xfffffffffc00001f
+sve-logical-address	273cc305	logical mask 05c33c27	mov z7.d, #0x7fffffffe000000
+sve-logical-address	0043c305	logical mask 05c34300	mov z0.d, #0x1ffffff000000
+sve-logical-address	ff49c305	logical mask 05c349ff	mov z31.d, #0x7fff800000
+sve-logical-address	d150c305	logical mask 05c350d1	mov z17.d, #0x1fc00000
+sve-logical-address	a75fc305	logical mask 05c35fa7	mov z7.d, #0xffffffffffe7ffff
+sve-logical-address	8066c305	logical mask 05c36680	mov z0.d, #0xfffffffffff001ff
+sve-logical-address	7f6dc305	logical mask 05c36d7f	mov z31.d, #0x7ffffffffff80000
+sve-logical-address	5174c305	logical mask 05c37451	mov z17.d, #0x1ffffffffc0000
+sve-logical-address	277bc305	logical mask 05c37b27	mov z7.d, #0x7fffffe0000
+sve-logical-address	0082c305	logical mask 05c38200	mov z0.d, #0x1ffff0000
+sve-logical-address	ff88c305	logical mask 05c388ff	mov z31.d, #0x7f8000
+sve-logical-address	d197c305	logical mask 05c397d1	mov z17.d, #0xffffffffffffdfff
+sve-logical-address	a79ec305	logical mask 05c39ea7	mov z7.d, #0xffffffffffffe007
+sve-logical-address	80a5c305	logical mask 05c3a580	mov z0.d, #0x1fffffffffff000
+sve-logical-address	7facc305	logical mask 05c3ac7f	mov z31.d, #0x7ffffffff800
+sve-logical-address	51b3c305	logical mask 05c3b351	mov z17.d, #0x1ffffffc00
+sve-logical-address	27bac305	logical mask 05c3ba27	mov z7.d, #0x7fffe00
+sve-logical-address	00c1c305	logical mask 05c3c100	mov z0.d, #0x1ff00
+sve-logical-address	ffcfc305	logical mask 05c3cfff	invalid
+sve-logical-address	d1d6c305	logical mask 05c3d6d1	mov z17.d, #0x1fffffffffffffc0
+sve-logical-address	a7ddc305	logical mask 05c3dda7	mov z7.d, #0x7ffffffffffe0
+sve-logical-address	80e4c305	logical mask 05c3e480	mov z0.d, #0x1fffffffff0
+sve-logical-address	7febc305	logical mask 05c3eb7f	mov z31.d, #0x7ffffff8
+sve-logical-address	51f2c305	logical mask 05c3f251	mov z17.d, #0x1ffffc
+sve-logical-address	27f9c305	logical mask 05c3f927	mov z7.d, #0x7fe
+sve-logical-address	0000c405	logical mask 05c40000	invalid
+sve-logical-address	0000c805	logical mask 05c80000	invalid
+sve-logical-address	0000cc05	logical mask 05cc0000	invalid

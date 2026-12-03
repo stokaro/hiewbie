@@ -601,6 +601,31 @@ try {
     assert.deepEqual(await readFile(sveCountFixture), sveCountBytes);
     console.log("PASS: Chromium decoded SVE element counts and predicate-count adjustments.");
 
+    const sveLogicalFixture = join(directory, "sve-logical-address.bin");
+    const sveLogicalBytes = Buffer.from("C0068005E2040005F1C0C005FF44C005E0337F04E3A77E04E2A33E04E4A3BE0400000405", "hex");
+    await writeFile(sveLogicalFixture, sveLogicalBytes);
+    await selectFile("#file", sveLogicalFixture);
+    await poll("the SVE logical and address fixture", async () =>
+        (await text("#filename")) === "sve-logical-address.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE logical masks and vector addresses in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "and z0.b, z0.b, #0x7f",
+            "orr z2.h, z2.h, #0xff",
+            "mov z17.s, #0xff00",
+            "dupm z31.h, #0xff00",
+            "mov z0.d, z31.d",
+            "adr z3.d, [z31.d, z30.d, uxtw #1]",
+            "adr z2.d, [z31.d, z30.d, sxtw]",
+            "adr z4.s, [z31.s, z30.s]",
+            "reserved SVE logical immediate opcode",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(sveLogicalFixture), sveLogicalBytes);
+    console.log("PASS: Chromium decoded SVE logical masks, register aliases, and vector addresses.");
+
     const sveFloatFixture = join(directory, "sve-float.bin");
     const sveFloatBytes = Buffer.from("DF91026520945A65DFF15F6420825765DF314E6540941865", "hex");
     await writeFile(sveFloatFixture, sveFloatBytes);
