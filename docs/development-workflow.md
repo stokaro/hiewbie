@@ -195,6 +195,11 @@ return, and bitness switching.
 the configured return key, and keeping the table across files.
 `--record-navigation-return PATH` captures nested Goto and Search return,
 including the previous viewport after a view switch and a canceled prompt.
+`--record-strings-mouse PATH` captures result selection, double-click navigation,
+wheel movement, Type staging and cancellation, nested Help and filter history,
+and a stale close release after resize. It checks unchanged source bytes and
+mtime before an explicit one-byte save at the mouse-selected string. The same
+scenario runs in the full native Unix PTY suite without recording.
 The full PTY suite runs in the existing native Unix CI jobs even without
 The full PTY suite runs in the existing native Unix CI jobs even without
 recording options. The fixtures are generated. The terminal recordings cover

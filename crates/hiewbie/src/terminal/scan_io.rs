@@ -95,6 +95,11 @@ impl Scan {
             }
             None => background.insert(terminal.draw(|frame| ui.render(frame))?.buffer.clone()),
         };
+        if matches!(self, Self::Strings) {
+            // A wait overlay or a resize consumed by the worker can cover the
+            // last list frame. A later release must not complete its press.
+            ui.clear_dialog_pointer();
+        }
         let section_job = match &mut ui.dialog {
             Some(super::Dialog::LogicalSection(section)) => section.decode_job(),
             _ => None,

@@ -255,7 +255,7 @@ impl<S: ByteSource> Ui<S> {
             return None;
         }
         if self.dialog.is_some() {
-            return self.dialog_mouse(event, std::time::Instant::now());
+            return self.dialog_mouse(event, now);
         }
         if !event.modifiers.is_empty() || !self.held_modifiers.is_empty() {
             return None;
@@ -312,6 +312,9 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::TextEncoding(picker)) = &mut self.dialog {
             picker.clear_pointer();
         }
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+            browser.clear_pointer();
+        }
         if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {
             dialog.pointer = ListPointer::default();
         }
@@ -356,6 +359,9 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(self.dialog, Some(Dialog::TextEncoding(_))) {
             return self.text_encoding_mouse(event, now);
+        }
+        if matches!(self.dialog, Some(Dialog::Strings(_))) {
+            return self.strings_mouse(event, now);
         }
         if matches!(self.dialog, Some(Dialog::BlockWrite(_))) {
             return self.block_write_mouse(event, now);
