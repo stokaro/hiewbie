@@ -535,7 +535,7 @@ pub(crate) fn scan_dos_references(
                 return None;
             }
             image
-                .verify_dos_relocation_span(source, length, selector_byte)
+                .verify_dos_branch_span(source, length, selector_byte)
                 .ok()?;
             Some(Ok(ReferenceKind::Branch))
         },

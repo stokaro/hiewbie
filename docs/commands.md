@@ -1870,6 +1870,15 @@ ends at the segment or stored load-module boundary, whichever comes first.
 A selected block must be within those bounds. A missing or capped part of
 the relocation table produces an incomplete result.
 
+With explicit DOS COM interpretation in x86-16, F6 scans the backed
+program bytes from segment offset 0100h through at most FFFFh. It finds
+direct near branches, absolute CS-relative pointer accesses, and checked
+destinations of near indirect CALL and JMP. JumpTable follows the checked
+near destination, and `navigate.open-branch-slot` opens the complete
+pointer independently. Far destinations require a runtime segment value.
+The reference view labels addresses as `DOS COM 0000:offset`. JSON reference
+output uses domain `com`. [DOS COM mapping](format-records.md#headerless-dos-com)
+
 For NE, the target address names a segment-table ordinal and an offset. In
 x86-16, F6 finds near branches within the same backed code segment, far
 immediates with checked internal fixups, and CS-relative near and far

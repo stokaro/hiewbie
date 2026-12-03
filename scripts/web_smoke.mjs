@@ -2131,7 +2131,11 @@ try {
     console.log("PASS: Chromium listed Thumb ADR sources with their selected revision and rejected a PC destination.");
 
     const comFixture = join(directory, "stub.com");
-    const comBytes = Buffer.from("EB02CCCCB83412C30090909001020304", "hex");
+    const comBytes = Buffer.alloc(32, 0x90);
+    comBytes.set(Buffer.from("EB02CCCCB83412C30090909001020304", "hex"));
+    comBytes.set(Buffer.from("2EFF261801", "hex"), 0x12);
+    comBytes.writeUInt16LE(0x11e, 0x18);
+    comBytes[0x1e] = 0xc3;
     await writeFile(comFixture, comBytes);
     await selectFile("#file", comFixture);
     await poll("DOS COM fixture", async () => (await text("#filename")) === "stub.com");
@@ -2146,12 +2150,31 @@ try {
     await waitReferencePage("Page 1 · 1 hit · End of results");
     assert.match(await text(referenceRows), /0000000000000000.*EB02/);
     await referenceButton("Close");
+    await goto("12");
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitPosition("000000000000001E");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text("#dialog-title"), /DOS COM 0000:011E/);
+    assert.match(await text(referenceRows), /0000000000000012.*Branch.*2EFF261801/);
+    await referenceButton("Close");
+    await key("Backspace");
+    await waitPosition("0000000000000012");
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000018");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text("#dialog-form"), /CS-relative near and far slots/);
+    assert.match(await text(referenceRows), /0000000000000012.*Absolute memory.*2EFF261801/);
+    await referenceButton("Close");
+    await key("Backspace");
+    await waitPosition("0000000000000012");
     await runNamed("navigate.dos", '{"segment":0,"offset":256}');
     await waitPosition("0000000000000000");
     await runNamed("analysis.set-dos-com", '{"enabled":false}');
     await poll("return to raw x86-32", async () => (await text("#viewport")).includes("jmp short 0x00000004"));
     assert.deepEqual(await readFile(comFixture), comBytes);
-    console.log("PASS: Chromium interpreted DOS COM at 0100h, followed its branch and reference, and restored raw Decode.");
+    console.log("PASS: Chromium followed DOS COM's direct branch, CS-relative pointer and slot, found their sources, and restored raw Decode.");
 
     await mode("Hex");
     await runNamed("block.select-file-range", '{"offset":4,"length":3}');

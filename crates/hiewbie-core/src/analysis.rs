@@ -699,7 +699,11 @@ impl Analysis {
     }
 
     pub(crate) fn active_dos_code_segment(&self, generation: u64) -> Option<u16> {
-        let dos = self.executable.as_ref()?.dos?;
+        let image = self.executable.as_ref()?;
+        if image.format == BinaryFormat::Com {
+            return Some(0);
+        }
+        let dos = image.dos?;
         Some(
             self.interpretation
                 .dos_code_segment
@@ -719,7 +723,7 @@ impl Analysis {
             .executable
             .as_ref()
             .ok_or("far branch requires a known segment mapping")?;
-        image.verify_dos_relocation_span(start, length, Some(branch.segment_byte))?;
+        image.verify_dos_branch_span(start, length, Some(branch.segment_byte))?;
         self.checked_dos_target(branch.segment, branch.offset, len)
     }
 
@@ -735,7 +739,7 @@ impl Analysis {
             .executable
             .as_ref()
             .ok_or("indirect branch requires a known DOS segment mapping")?;
-        image.verify_dos_relocation_span(instruction_offset, instruction_length, None)?;
+        image.verify_dos_branch_span(instruction_offset, instruction_length, None)?;
         let width = slot.offset_width + if slot.far { 2 } else { 0 };
         if slot
             .offset
@@ -753,7 +757,7 @@ impl Analysis {
             .contiguous_virtual_span(address, width, document.len())
             .map_err(|_| "DOS branch pointer is not fully backed by the load module")?;
         let target = image
-            .verify_dos_relocation_span(location, width, slot.far.then_some(slot.offset_width))
+            .verify_dos_branch_span(location, width, slot.far.then_some(slot.offset_width))
             .map_err(Error::Unavailable)
             .and_then(|()| {
                 let mut bytes = [0; 6];
@@ -1450,10 +1454,11 @@ impl Analysis {
                     }
                 }
             }
-            let segmented = self
-                .executable
-                .as_ref()
-                .filter(|image| image.dos.is_some() || image.ne.is_some());
+            let segmented = self.executable.as_ref().filter(|image| {
+                image.dos.is_some()
+                    || image.ne.is_some()
+                    || image.format == BinaryFormat::Com && mode == DecodeMode::X86_16
+            });
             let dos_segment = self.active_dos_code_segment(document.generation());
             let segment_ip = segmented
                 .filter(|_| mapped && mode == DecodeMode::X86_16)
@@ -1546,7 +1551,7 @@ impl Analysis {
             } else if !mapped {
                 instruction.direct_branch = None;
             }
-            if self.interpretation.dos_com && mode.is_x86() {
+            if self.interpretation.dos_com && mode.is_x86() && segmented.is_none() {
                 // The program segment supplies an instruction address.
                 // Other segment registers may depend on executed code.
                 instruction.address_operand = None;

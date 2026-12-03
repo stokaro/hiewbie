@@ -555,18 +555,41 @@ fn read_relocations<S: ByteSource>(
 }
 
 impl Executable {
+    pub(crate) fn com_program_range(&self) -> Option<FileRange> {
+        if self.format == BinaryFormat::Com {
+            return self.regions.first().map(|region| region.file);
+        }
+        None
+    }
+
     pub(crate) fn dos_relocations_complete(&self) -> bool {
         self.dos.is_some_and(|dos| {
             self.dos_relocation_targets.len() == usize::from(dos.relocation_count)
         })
     }
 
-    pub(crate) fn verify_dos_relocation_span(
+    pub(crate) fn verify_dos_branch_span(
         &self,
         start: FileOffset,
         length: usize,
         segment_byte: Option<usize>,
     ) -> Result<(), &'static str> {
+        if self.format == BinaryFormat::Com {
+            let program = self
+                .com_program_range()
+                .ok_or("DOS COM program has no stored bytes")?;
+            let last = length
+                .checked_sub(1)
+                .and_then(|last| start.get().checked_add(last as u64))
+                .map(FileOffset::new);
+            if !program.contains(start) || !last.is_some_and(|last| program.contains(last)) {
+                return Err("DOS COM branch reference exceeds the stored program");
+            }
+            if segment_byte.is_some() {
+                return Err("DOS COM far branch requires a runtime segment value");
+            }
+            return Ok(());
+        }
         let dos = self
             .dos
             .ok_or("far branch requires a known segment mapping")?;

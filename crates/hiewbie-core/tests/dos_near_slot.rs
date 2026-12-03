@@ -7,3 +7,8 @@ mod dos_fixture;
 fn dos_near_pointer_navigation_and_reference_search_share_checked_cs() {
     assert_eq!(conformance::check(), 20);
 }
+
+#[test]
+fn com_pointer_navigation_and_reference_search_use_stored_segment() {
+    assert_eq!(conformance::check_com(), 38);
+}

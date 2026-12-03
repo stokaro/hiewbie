@@ -139,7 +139,11 @@ fn explicit_com_maps_entry_segment_branches_and_reference_sources() {
         references.progress(),
         crate::ReferenceListProgress::Complete
     );
-    assert_eq!(references.query().classes(), "Branch");
+    assert_eq!(references.query().domain, crate::ReferenceDomain::Com);
+    assert_eq!(
+        references.query().classes(),
+        "Near branch, CS-relative near and far slots"
+    );
     assert_eq!(references.query().destination.get(), 0x104);
     assert_eq!(references.hits().len(), 1);
     assert_eq!(references.hits()[0].source.offset, offset(0));

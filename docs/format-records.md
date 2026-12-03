@@ -383,10 +383,11 @@ relative to the program segment prefix. The synthetic segment number is
 0000. Only its stored program bytes map to addresses, up to 0FFFFh. The
 PSP, stack, and bytes beyond the segment have no mapped file backing.
 The load region can be followed, and a nonempty file has entry 0000:0100.
-There are no stored header or relocation records. Near branch navigation and
-branch reference scans use the mapped bytes and checked instruction
-boundaries. Indirect destinations that need runtime segments remain
-unresolved. Bytes past the mapped prefix remain accessible by file offset.
+There are no stored header or relocation records. In x86-16, absolute
+CS-relative CALL and JMP open a complete backed pointer in Hex. A near
+pointer can also resolve to a stored byte in the same segment. F6 finds both
+the pointer access and the checked near destination. A far selector requires
+runtime state. Bytes past the mapped prefix remain accessible by file offset.
 
 The registered HIEW 8.63 run opened the generated `.com` as ordinary raw
 bytes. Base `100` shifted displayed addresses and Goto but kept the active

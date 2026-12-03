@@ -379,10 +379,14 @@ PE remains the primary internal format for PE files.
 
 Explicit DOS COM interpretation synthesizes one backed program region at
 PSP-relative offset 0100h while keeping the original document unchanged.
-The 16-bit address limit bounds the region. Near code addresses and branch
-scans use that region, and bytes beyond it remain in the physical-file
-domain. A COM override participates in the interpretation state and
-invalidates earlier branch and reference results.
+The 16-bit address limit bounds the region. In x86-16, Decode and F6 share
+the DOS branch slot resolver for absolute CS-relative calls and jumps.
+A near pointer supplies a stored 16- or 32-bit offset that fits in the same
+16-bit segment. The full instruction and slot and the destination byte
+must have file backing. A complete far slot remains available in Hex and
+as a reference target. Following it requires a runtime segment value.
+Bytes beyond the mapped region remain in the physical-file domain. A COM
+override invalidates earlier branch and reference results.
 
 NE direct branch analysis and reference scans keep the file offset and NE
 segment-table ordinal distinct. A near branch retains the ordinal and wraps

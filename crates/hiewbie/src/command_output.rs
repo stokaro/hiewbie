@@ -104,6 +104,7 @@ impl<'a> ReferenceReport<'a> {
                 ReferenceDomain::Raw => "raw",
                 ReferenceDomain::Preferred => "preferred",
                 ReferenceDomain::Dos => "dos",
+                ReferenceDomain::Com => "com",
                 ReferenceDomain::Ne => "ne",
             },
             profile: query.mode.to_string(),

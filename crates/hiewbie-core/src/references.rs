@@ -49,6 +49,8 @@ pub enum ReferenceDomain {
     Preferred,
     /// The destination is a linear address relative to the DOS load module.
     Dos,
+    /// The destination is an offset in the DOS COM program segment.
+    Com,
     /// The destination is an NE segment-table ordinal and offset.
     Ne,
 }
@@ -77,6 +79,7 @@ impl ReferenceQuery {
             ReferenceDomain::Raw => format!("raw VA {:X}", self.destination.get()),
             ReferenceDomain::Preferred => format!("preferred VA {:X}", self.destination.get()),
             ReferenceDomain::Dos => format!("DOS load+{:X}", self.destination.get()),
+            ReferenceDomain::Com => format!("DOS COM 0000:{:04X}", self.destination.get()),
             ReferenceDomain::Ne => NeAddress::from_packed(self.destination).map_or_else(
                 || "invalid NE address".to_owned(),
                 |address| format!("NE {address}"),
@@ -94,8 +97,11 @@ impl ReferenceQuery {
             (ReferenceDomain::Raw, false) => "ISA-aligned starts from scope start",
             (ReferenceDomain::Preferred, true) => "Decode from scope and file-backed bounds",
             (ReferenceDomain::Preferred, false) => "ISA alignment at scope and mapped bounds",
-            (ReferenceDomain::Dos, _) => {
+            (ReferenceDomain::Dos | ReferenceDomain::Com, true) => {
                 "Decode from scope start within the active DOS code segment"
+            }
+            (ReferenceDomain::Com | ReferenceDomain::Dos, false) => {
+                "ISA alignment at scope and mapped bounds"
             }
             (ReferenceDomain::Ne, _) => "Decode from scope and backed 16-bit code segment bounds",
         }
@@ -121,6 +127,11 @@ impl ReferenceQuery {
             (_, ReferenceDomain::Dos, _) => {
                 "Near branch, relocated far branch, CS-relative near and far slots"
             }
+            (true, ReferenceDomain::Com, _) if matches!(self.mode, DecodeMode::X86_16) => {
+                "Near branch, CS-relative near and far slots"
+            }
+            (true, ReferenceDomain::Com, _) => "Branch",
+            (false, ReferenceDomain::Com, _) => "Branch, PC-relative",
             (_, ReferenceDomain::Ne, _) => {
                 "Same-segment branch, internal far branch, CS-relative near and far slots, relocation"
             }
@@ -318,7 +329,13 @@ impl ReferenceScan {
             .executable
             .as_ref()
             .is_some_and(|image| image.ne.is_some());
-        let dos_segment = analysis.active_dos_code_segment(document.generation());
+        let com_program = analysis
+            .executable
+            .as_ref()
+            .and_then(Executable::com_program_range);
+        let dos_segment = analysis
+            .active_dos_code_segment(document.generation())
+            .filter(|_| com_program.is_none() || mode == DecodeMode::X86_16);
         if dos_segment.is_some() && mode != DecodeMode::X86_16 {
             return Err(Error::Unavailable(
                 "DOS MZ reference search requires x86-16 Decode",
@@ -356,8 +373,18 @@ impl ReferenceScan {
                 "the current location has no reference address",
             ));
         }
-        let (next, end) = match (&analysis.executable, dos_segment) {
-            (Some(image), Some(segment)) => {
+        let (next, end) = match (&analysis.executable, dos_segment, com_program) {
+            (_, _, Some(program)) => (
+                program.offset,
+                program
+                    .end()
+                    .map_err(|_| {
+                        Error::Unavailable("DOS COM program exceeds the file offset range")
+                    })?
+                    .get()
+                    .min(len),
+            ),
+            (Some(image), Some(segment), None) => {
                 let dos = image
                     .dos
                     .ok_or(Error::Unavailable("Missing DOS load module"))?;
@@ -376,7 +403,7 @@ impl ReferenceScan {
                     .min(len);
                 (FileOffset::new(start + base), end)
             }
-            (Some(image), None) => (
+            (Some(image), None, None) => (
                 image.slice.offset,
                 image
                     .slice
@@ -387,7 +414,7 @@ impl ReferenceScan {
                     .get()
                     .min(len),
             ),
-            (None, _) => (FileOffset::new(0), len),
+            (None, _, None) => (FileOffset::new(0), len),
         };
         let pointer_span_is_backed = |width| {
             analysis
