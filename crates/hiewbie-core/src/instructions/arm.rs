@@ -261,6 +261,7 @@ fn decode_arm_inner(
     if thumb
         && let Some((status, reason)) = thumb_integer::modified_immediate_problem(input, revision)
             .or_else(|| thumb_integer::plain_immediate_problem(input, revision))
+            .or_else(|| thumb_integer::shifted_register_problem(input, revision))
     {
         return fallback_with_reason(bytes, address, status, reason);
     }

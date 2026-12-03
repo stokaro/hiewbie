@@ -1,0 +1,91 @@
+# LLVM MC 23.1.6 with unified syntax and thumbv8-none-eabi.
+# Unmarked positive rows also assemble identically with thumbv6t2-none-eabi.
+# Rejected fields follow Arm DDI 0406C.d A6.3.11 and DDI 0597 T32 allocation.
+and.w r2,r3,r4,lsl #1	03ea4402	and.w r2, r3, r4, lsl 1
+ands.w r2,r3,r4,lsr #32	13ea1402	ands.w r2, r3, r4, lsr 32
+bic.w r2,r3,r4,asr #32	23ea2402	bic.w r2, r3, r4, asr 32
+bics.w r2,r3,r4,ror #31	33eaf472	bics.w r2, r3, r4, ror 31
+orr.w r2,r3,r4,rrx	43ea3402	orr.w r2, r3, r4, rrx
+orrs.w lr,r3,r4,lsl #7	53eac41e	orrs.w lr, r3, r4, lsl 7
+orn r2,r3,r4,asr #17	63ea6442	orn r2, r3, r4, asr 17
+orns r2,r3,r4,rrx	73ea3402	orns r2, r3, r4, rrx
+eor.w r2,r3,r4,lsr #17	83ea5442	eor.w r2, r3, r4, lsr 17
+eors.w r2,r3,r4,ror #5	93ea7412	eors.w r2, r3, r4, ror 5
+pkhbt r2,r3,r4	c3ea0402	pkhbt.w r2, r3, r4
+pkhbt r2,r3,r4,lsl #31	c3eac472	pkhbt.w r2, r3, r4, lsl 31
+pkhtb r2,r3,r4,asr #32	c3ea2402	pkhtb.w r2, r3, r4, asr 32
+pkhtb r2,r3,r4,asr #7	c3eae412	pkhtb.w r2, r3, r4, asr 7
+add.w r2,r3,r4,lsr #9	03eb5422	add.w r2, r3, r4, lsr 9
+adds.w r2,r3,r4,rrx	13eb3402	adds.w r2, r3, r4, rrx
+adc.w r2,r3,r4,lsl #3	43ebc402	adc.w r2, r3, r4, lsl 3
+adcs.w r2,r3,r4,ror #9	53eb7422	adcs.w r2, r3, r4, ror 9
+sbc.w r2,r3,r4,lsr #16	63eb1442	sbc.w r2, r3, r4, lsr 16
+sbcs.w r2,r3,r4,asr #9	73eb6422	sbcs.w r2, r3, r4, asr 9
+sub.w r2,r3,r4,ror #19	a3ebf442	sub.w r2, r3, r4, ror 19
+subs.w r2,r3,r4,lsr #32	b3eb1402	subs.w r2, r3, r4, lsr 32
+rsb.w r2,r3,r4,lsl #8	c3eb0422	rsb r2, r3, r4, lsl 8
+rsbs.w r2,r3,r4,rrx	d3eb3402	rsbs r2, r3, r4, rrx
+tst.w r3,r4,lsl #4	13ea041f	tst.w r3, r4, lsl 4
+teq r3,r4,asr #9	93ea642f	teq.w r3, r4, asr 9
+cmn.w sp,r4,rrx	1deb340f	cmn.w sp, r4, rrx
+cmp.w sp,r4,lsr #7	bdebd41f	cmp.w sp, r4, lsr 7
+mov.w r2,r4	4fea0402	mov.w r2, r4
+movs.w r2,r4	5fea0402	movs.w r2, r4
+mov.w sp,r4	4fea040d	mov.w sp, r4
+mov.w r2,sp	4fea0d02	mov.w r2, sp
+lsl.w r2,r4,#31	4feac472	lsl.w r2, r4, 0x1f
+lsrs.w r2,r4,#32	5fea1402	lsrs.w r2, r4, 0x20
+asrs.w r2,r4,#32	5fea2402	asrs.w r2, r4, 0x20
+rrxs r2,r4	5fea3402	rrxs r2, r4
+ror.w r2,r4,#13	4fea7432	ror r2, r4, 0xd
+mvn.w r2,r4,lsl #2	6fea8402	mvn.w r2, r4, lsl 2
+mvns.w r2,r4,rrx	7fea3402	mvns.w r2, r4, rrx
+add.w sp,sp,r4,lsl #3	0debc40d	add.w sp, sp, r4, lsl 3
+adds.w sp,sp,r4,lsl #3	1debc40d	adds.w sp, sp, r4, lsl 3
+sub.w sp,sp,r4,lsl #3	adebc40d	sub.w sp, sp, r4, lsl 3
+subs.w sp,sp,r4,lsl #3	bdebc40d	subs.w sp, sp, r4, lsl 3
+add.w r2,sp,r4,ror #5	0deb7412	add.w r2, sp, r4, ror 5
+sub.w r2,sp,r4,lsr #32	adeb1402	sub.w r2, sp, r4, lsr 32
+and.w r2,r3,sp,lsl #1	03ea4d02	and.w r2, r3, sp, lsl 1	unsupported
+bics.w sp,r3,r4,ror #13	33ea743d	bics.w sp, r3, r4, ror 13	unsupported
+orr.w r2,sp,r4,rrx	4dea3402	orr.w r2, sp, r4, rrx	unsupported
+pkhtb r2,r3,sp,asr #32	c3ea2d02	pkhtb.w r2, r3, sp, asr 32	unsupported
+pkhbt sp,sp,r4,lsl #2	cdea840d	pkhbt.w sp, sp, r4, lsl 2	unsupported
+adc.w r2,sp,r4,lsl #3	4debc402	adc.w r2, sp, r4, lsl 3	unsupported
+cmp.w sp,sp,lsl #2	bdeb8d0f	cmp.w sp, sp, lsl 2	unsupported
+teq sp,r4,lsl #6	9dea841f	teq.w sp, r4, lsl 6	unsupported
+movs.w sp,r4	5fea040d	movs.w sp, r4	unsupported
+mov.w sp,sp	4fea0d0d	mov.w sp, sp	unsupported
+lsr.w r2,sp,#32	4fea1d02	lsr.w r2, sp, 0x20	unsupported
+rrx sp,r4	4fea340d	rrx sp, r4	unsupported
+mvns.w sp,r4,rrx	7fea340d	mvns.w sp, r4, rrx	unsupported
+add.w sp,sp,r4,lsl #4	0deb041d	add.w sp, sp, r4, lsl 4	unsupported
+adds.w sp,sp,r4,lsr #32	1deb140d	adds.w sp, sp, r4, lsr 32	unsupported
+sub.w sp,sp,r4,asr #7	adebe41d	sub.w sp, sp, r4, asr 7	unsupported
+subs.w sp,sp,r4,rrx	bdeb340d	subs.w sp, sp, r4, rrx	unsupported
+sub.w r2,sp,sp,lsl #3	adebcd02	sub.w r2, sp, sp, lsl 3	unsupported
+# DDI 0597 ADD (register) T3 permits this destination. LLVM MC rejects the syntax.
+ADD with SP destination and an ordinary base	02ebc40d	add.w sp, r2, r4, lsl 3	unsupported
+AND writes PC with S clear	03ea440f	invalid
+AND reads PC as Rn	0fea0402	invalid
+AND reads PC as Rm	03ea0f02	invalid
+TST reads PC	13ea0f0f	invalid
+BICS has no TST alias for PC	33ea040f	invalid
+Shifted MOV writes PC	4fea440f	invalid
+Unshifted MOVS writes PC	5fea040f	invalid
+MVN reads PC	6fea0f02	invalid
+PKH reserves S	d3ea0402	invalid
+PKHBT reserves T	c3ea1402	invalid
+PKHTB reserves T	c3ea3402	invalid
+PKH writes PC	c3ea040f	invalid
+PKH reads PC	cfea0402	invalid
+ADD reads PC	0feb0402	invalid
+ADC reads PC	43eb0f02	invalid
+SUB writes PC with S clear	a3eb040f	invalid
+RSBS has no compare alias for PC	d3eb040f	invalid
+Unallocated selector 5	a3ea0402	invalid
+Unallocated selector 7	e3ea0402	invalid
+Unallocated selector 9	23eb0402	invalid
+Unallocated selector 12	83eb0402	invalid
+Unallocated selector 15	e3eb0402	invalid
+Second-halfword high bit must be clear	03ea0482	invalid

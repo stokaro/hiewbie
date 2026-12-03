@@ -13,6 +13,7 @@ pub fn check() -> usize {
     for row in include_str!("thumb-integer.tsv")
         .lines()
         .chain(include_str!("thumb-modified-immediate.tsv").lines())
+        .chain(include_str!("thumb-shifted-register.tsv").lines())
         .chain(include_str!("thumb-multiply.tsv").lines())
         .chain(include_str!("thumb-register.tsv").lines())
     {
@@ -91,7 +92,8 @@ pub fn check() -> usize {
         + check_it_and_references()
         + check_wide_adr_references()
         + check_modified_immediate_expansion()
-        + check_modified_immediate_flow()
+        + check_wide_data_processing_flow([0x03, 0xf0, 0x7f, 0x02], "andeq r2, r3, 0x7f")
+        + check_wide_data_processing_flow([0x03, 0xea, 0x44, 0x02], "andeq.w r2, r3, r4, lsl 1")
 }
 
 fn check_modified_immediate_expansion() -> usize {
@@ -134,15 +136,16 @@ fn check_modified_immediate_expansion() -> usize {
     cases
 }
 
-fn check_modified_immediate_flow() -> usize {
+fn check_wide_data_processing_flow(encoded_and: [u8; 4], text: &str) -> usize {
     let mut cases = 0;
     for endian in [Endian::Little, Endian::Big] {
         let revision = Some(ArmRevision::V6T2);
         // ITE EQ, AND in the then slot, MOV in the else slot.
-        let mut stream = [0x0c, 0xbf, 0x03, 0xf0, 0x7f, 0x02, 0x01, 0x20];
+        let mut stream = [0x0c, 0xbf, 0, 0, 0, 0, 0x01, 0x20];
+        stream[2..6].copy_from_slice(&encoded_and);
         let mut editor = code_editor(storage(&stream, endian), endian, revision);
         let rows = editor.code_rows(3).unwrap();
-        assert_eq!(rows[1].instruction.text, "andeq r2, r3, 0x7f");
+        assert_eq!(rows[1].instruction.text, text);
         assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
         stream[5] = 0x0f;
         let mut editor = code_editor(storage(&stream, endian), endian, revision);
@@ -154,8 +157,10 @@ fn check_modified_immediate_flow() -> usize {
 
         // AND PC is invalid. The following B names file offset 0x20 from
         // its true start at byte 4. F6 must retain that exact source span.
+        let invalid_and = &stream[2..6];
         let mut stream = [0; 0x24];
-        stream[..6].copy_from_slice(&[0x00, 0xf0, 0x01, 0x0f, 0x0c, 0xe0]);
+        stream[..4].copy_from_slice(invalid_and);
+        stream[4..6].copy_from_slice(&[0x0c, 0xe0]);
         let mut editor = code_editor(storage(&stream, endian), endian, revision);
         let rows = editor.code_rows(2).unwrap();
         assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
@@ -314,6 +319,7 @@ fn check_it_and_references() -> usize {
             ([0xb0, 0xff, 0x80, 0xe1], DecodeStatus::Unknown),
             ([0xff, 0xff, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
             ([0x03, 0xfa, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
+            ([0x03, 0xea, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
             ([0x80, 0xff, 0x80, 0xe1], DecodeStatus::Unsupported),
         ] {
             let mut stream = [0; 0x308];

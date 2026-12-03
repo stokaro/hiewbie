@@ -140,6 +140,55 @@ pub(super) fn plain_immediate_problem(
     }
 }
 
+pub(super) fn shifted_register_problem(
+    bytes: &[u8],
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    let (first, second) = halfwords(bytes)?;
+    if first & 0xfe00 != 0xea00 {
+        return None;
+    }
+
+    // Arm DDI 0406C.d, A6.3.11. PKH reserves both S and the low shift bit.
+    let opcode = (first >> 5) & 15;
+    let sets_flags = first & 16 != 0;
+    let invalid = DecodeStatus::InvalidEncoding;
+    if second & 0x8000 != 0
+        || !matches!(opcode, 0..=4 | 6 | 8 | 10 | 11 | 13 | 14)
+        || (opcode == 6 && (sets_flags || second & 16 != 0))
+    {
+        return Some((invalid, "unallocated Thumb shifted register encoding"));
+    }
+
+    let rn = first & 15;
+    let rd = (second >> 8) & 15;
+    let rm = second & 15;
+    let test_alias = sets_flags && matches!(opcode, 0 | 4 | 8 | 13);
+    let move_alias = matches!(opcode, 2 | 3);
+    if rm == 15 || (rd == 15 && !test_alias) || (rn == 15 && !move_alias) {
+        return Some((
+            invalid,
+            "invalid PC operand in a Thumb shifted register instruction",
+        ));
+    }
+
+    // ARMv6T2 permits SP-based ADD/SUB and CMN/CMP, with at most LSL #3
+    // when ADD/SUB also writes SP. Unshifted MOV without flags can use a
+    // single SP operand. Armv8-A lifted the other R13 restrictions here.
+    let later_sp = match opcode {
+        8 | 13 if rn == 13 => rm == 13 || (rd == 13 && second & 0x7030 != 0),
+        2 if rn == 15 && !sets_flags && second & 0x70f0 == 0 => rd == 13 && rm == 13,
+        _ => [rd, rn, rm].contains(&13),
+    };
+    if later_sp && revision.is_some() {
+        return Some((
+            DecodeStatus::Unsupported,
+            "this Thumb shifted register SP operand requires Armv8-A",
+        ));
+    }
+    None
+}
+
 pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
     let (first, second) = multiply_halfwords(bytes)?;
     let opcode = (first >> 4) & 15;
