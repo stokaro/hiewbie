@@ -741,6 +741,10 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Profiles);
     Command::ViewControl(ViewControl::Bitness) => "analysis.cycle-x86-width", "Cycle x86 decoding width", Frontend,
         [] => Command::ViewControl(ViewControl::Bitness);
+    Command::ViewControl(ViewControl::NarrowOpcodeColumn) => "analysis.narrow-opcode-column", "Shorten the Decode opcode column", Frontend,
+        [] => Command::ViewControl(ViewControl::NarrowOpcodeColumn);
+    Command::ViewControl(ViewControl::WidenOpcodeColumn) => "analysis.widen-opcode-column", "Widen the Decode opcode column", Frontend,
+        [] => Command::ViewControl(ViewControl::WidenOpcodeColumn);
     Command::ViewControl(ViewControl::Insert) => "edit.open-insert", "Insert bytes at the cursor", Frontend,
         [] => Command::ViewControl(ViewControl::Insert);
     Command::ViewControl(ViewControl::Quit) => "view.quit", "Exit while keeping the modification time", Frontend,

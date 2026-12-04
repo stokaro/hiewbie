@@ -598,6 +598,8 @@ impl<S: ByteSource> Ui<S> {
             Header => self.open_analysis(AnalysisPage::Overview),
             Profiles => self.open_analysis(AnalysisPage::Profiles),
             Bitness => return self.cycle_bitness(),
+            NarrowOpcodeColumn => self.step_opcode_column(false),
+            WidenOpcodeColumn => self.step_opcode_column(true),
             Insert => self.open_prompt(PromptKind::Insert),
             Quit => return self.request_exit(UiAction::ExitKeepTimestamp),
             TextWrap => return self.toggle_text_wrap(),

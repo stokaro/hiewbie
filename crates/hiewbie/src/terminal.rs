@@ -1155,6 +1155,7 @@ struct Ui<S: ByteSource> {
     visible_rows: usize,
     viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
+    code_opcode_bytes: usize,
     code_colors: crate::hiew_ini::CodeColors,
     text: text_view::TextView,
     entry_column: EntryColumn,
@@ -1234,6 +1235,7 @@ impl<S: ByteSource> Ui<S> {
             visible_rows: 21,
             viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
+            code_opcode_bytes: hiewbie_core::instructions::MAX_INSTRUCTION_BYTES,
             code_colors: crate::hiew_ini::CodeColors::default(),
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
@@ -2651,6 +2653,17 @@ impl<S: ByteSource> Ui<S> {
             match self.editor.mode() {
                 ViewMode::Hex => return self.shift_hex_view(key.code),
                 ViewMode::Text if self.text_navigation() => return self.shift_text_view(key.code),
+                ViewMode::Code if matches!(key.code, KeyCode::Left | KeyCode::Right) => {
+                    if self.editor.is_editing() {
+                        return UiAction::Continue;
+                    }
+                    let control = if key.code == KeyCode::Left {
+                        ViewControl::NarrowOpcodeColumn
+                    } else {
+                        ViewControl::WidenOpcodeColumn
+                    };
+                    return self.dispatch(Command::ViewControl(control));
+                }
                 _ => {}
             }
         }

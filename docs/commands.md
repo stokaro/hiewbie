@@ -69,6 +69,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.close-reference-list` | None | Close the results and cancel the scan |
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
+| `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
 | `navigate.open-branch-slot` | One-based position in the JumpTable destination sequence | Open the complete file-backed pointer slot in Hex and retain the origin for return |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
@@ -1838,6 +1839,18 @@ fixture](../tests/fixtures/arm-mapping.s) assembles with LLVM MC 23.1.6 and
 `-triple=armebv7-none-eabi -filetype=obj`. Link with LLD `-m armelfb --be8`
 and one executable `PT_LOAD` at `0x10000` to check the linked route. The
 assembler's `.o` exercises the section-relative route.
+
+### Resize the Decode opcode column
+
+In the native Decode view, Ctrl+Left shortens the opcode column and Ctrl+Right
+widens it. Each step adds or removes space for one byte. Its width cycles from
+zero to 15 bytes. Short rows stay aligned, and longer instructions show only
+the bytes that fit. The selected file byte, decoded instruction span, and
+branch targets stay in place. The command catalog also provides both controls.
+
+F3 opens editing with the full byte column. Ctrl+Left and Ctrl+Right leave
+that width in place during editing. On return to view, the previous width
+applies again. The native session retains the setting across views and files.
 
 ### Configure Decode keys
 

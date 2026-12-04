@@ -267,6 +267,8 @@ pub enum ViewControl {
     Header,
     Profiles,
     Bitness,
+    NarrowOpcodeColumn,
+    WidenOpcodeColumn,
     Insert,
     Quit,
     TextWrap,
@@ -591,6 +593,11 @@ impl<S: ByteSource> Editor<S> {
                 if self.is_editing() =>
             {
                 Some("Finish the edit transaction first")
+            }
+            NarrowOpcodeColumn | WidenOpcodeColumn
+                if self.mode != ViewMode::Code || self.is_editing() =>
+            {
+                Some("Available in Decode view")
             }
             Bitness if self.mode != ViewMode::Code => Some("Available in Code view"),
             Bitness if !self.decode_context().mode.is_some_and(DecodeMode::is_x86) => {

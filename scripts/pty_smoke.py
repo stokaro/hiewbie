@@ -2011,6 +2011,35 @@ def semantic_instruction_search(binary: Path, directory: Path) -> None:
             raise SmokeFailure("semantic search changed the source bytes")
 
 
+def decode_opcode_column(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "opcode.bin"
+    data = bytes.fromhex("8D 80 78 56 34 12 74 01 CC C3")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode opcode column",
+                    editor_options=("--mode", "code", "--arch", "x86-32", "--raw")) as session:
+        def expect_row(name: str, marker: bytes) -> None:
+            capture = directory / name
+            session.send(b"\x1bp", "Capture the Decode viewport")
+            session.send(name.encode() + b"\r", "Save the captured rows", commit_path=capture)
+            row = capture.read_bytes().split(b"\n", 1)[0]
+            if marker not in row:
+                session.fail(f"wrong opcode column in {name}: {row!r}")
+
+        session.send(b"\x1b[1;5C", "Wrap the opcode column to zero bytes")
+        expect_row("zero.txt", b"00000000:  lea")
+        session.send(b"\x1b[1;5C", "Display the first instruction byte")
+        expect_row("one.txt", b"00000000: 8D lea")
+        session.send(F3, "Open Decode edit with the full opcode column")
+        expect_row("edit.txt", b"8D8078563412" + b" " * 19 + b"lea")
+        session.send(ESC, "Leave editing and restore the view column")
+        expect_row("return.txt", b"00000000: 8D lea")
+        session.send(F10, "Exit without changing the file", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
+
 def held_shift_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "repeat search using held Shift", kitty_keyboard=True, record=record) as session:
@@ -5217,6 +5246,8 @@ def main() -> int:
             print("PASS: Search assembler appends to Hex and finds the assembled instruction range")
             semantic_instruction_search(binary, root / "semantic-search")
             print("PASS: relative instruction sequence, repeat, cancellation, and history in a native PTY")
+            decode_opcode_column(binary, root / "decode-opcode-column")
+            print("PASS: Decode opcode columns cycle and editing restores the full byte row")
             held_shift_search(binary, root / "held-shift-search")
             print("PASS: Shift flags and standalone Shift edges each repeat the exact search")
             encoded_text_search(binary, root / "encoded-search")

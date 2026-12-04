@@ -61,6 +61,9 @@ pub(crate) fn support(id: &str) -> Support {
         "analysis.open-header" | "analysis.choose-profile" | "analysis.cycle-x86-width" => {
             Unsupported("This command needs the native analysis controls.")
         }
+        "analysis.narrow-opcode-column" | "analysis.widen-opcode-column" => {
+            Unsupported("The browser uses its own Decode presentation.")
+        }
         "edit.open-insert" => Unsupported("Browser editing supports fixed-length overwrites only."),
         "view.quit" => Unsupported("Close the browser tab to leave this session."),
         "text.toggle-wrap"

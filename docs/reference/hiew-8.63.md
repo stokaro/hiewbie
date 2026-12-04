@@ -891,6 +891,19 @@ x86 profiles. Page Down advanced by the visible rows, including grouped NOPs.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-decode.json)
 
+In registered HIEW 8.63 on Windows x64, generated raw x86-32 rows at 80×25
+and 100×35 showed a default 15-byte opcode column. Ctrl+Left removed one
+byte of space and Ctrl+Right added one. The width wrapped between zero and
+15 bytes. A six-byte LEA retained its mnemonic and operands as its displayed
+bytes were clipped, and a following two-byte branch kept its file offset.
+At a one-byte view width, F3 opened the full byte column for editing, both
+modified arrows left it full, and Escape restored the one-byte view. The
+fixture bytes and modification time stayed unchanged in the view replay.
+Hiewbie's [native regression](../crates/hiewbie/src/terminal/tests.rs) and
+[Windows console replay](../scripts/windows_prompt_smoke.ps1) check the same
+width transitions. The native regression also checks branch-label placement
+and the edit caret on a byte hidden in view.
+
 A registered raw x86-32 replay checked Decode near EOF with 1,800 NOP bytes,
 1,800 bytes of repeated `CD 21`, and a 1,799-byte mixture of one-, two-, and
 three-byte instructions. At 80×25, `/Oc=END` put the NOP file's last byte

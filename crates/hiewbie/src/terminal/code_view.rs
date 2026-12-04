@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
-use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
+use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus, MAX_INSTRUCTION_BYTES};
 use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -26,6 +26,15 @@ pub(super) struct CodeViewport {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn step_opcode_column(&mut self, wider: bool) {
+        self.code_opcode_bytes = match (self.code_opcode_bytes, wider) {
+            (MAX_INSTRUCTION_BYTES, true) => 0,
+            (0, false) => MAX_INSTRUCTION_BYTES,
+            (width, true) => width + 1,
+            (width, false) => width - 1,
+        };
+    }
+
     pub(super) fn place_code_context(&mut self, preceding: usize) {
         if let Ok(Some(origin)) = self.editor.code_context_origin(preceding) {
             self.top = origin.get();
@@ -105,6 +114,11 @@ impl<S: ByteSource> Ui<S> {
         }
         let context = self.editor.decode_context();
         let editing = self.editor.is_editing();
+        let opcode_bytes = if editing {
+            MAX_INSTRUCTION_BYTES
+        } else {
+            self.code_opcode_bytes
+        };
         let base = self.editor.display_base();
         let based = base.delta() != 0;
         let file_offsets = !editing && self.editor.shows_file_offsets();
@@ -138,6 +152,7 @@ impl<S: ByteSource> Ui<S> {
                     .iter()
                     .any(|row| wide_display_address(base.apply(position(row)))));
         let op_column = if wide { 21 } else { 12 };
+        let mnemonic_column = op_column + 2 * opcode_bytes + 1;
         let block = self
             .editor
             .block_selection()
@@ -156,7 +171,8 @@ impl<S: ByteSource> Ui<S> {
             let marker = if mapped { '.' } else { ' ' };
             let address = display_address(base.apply(position(row)), marker, wide);
             let mut spans = vec![Span::raw(format!(" {address}: "))];
-            for (byte_index, byte) in row.instruction.bytes().iter().copied().enumerate() {
+            let shown_bytes = &row.instruction.bytes()[..opcode_bytes.min(row.instruction.length)];
+            for (byte_index, byte) in shown_bytes.iter().copied().enumerate() {
                 let position = FileOffset::new(offset + byte_index as u64);
                 let current = cursor == position;
                 let pending = self.pending_nibble.filter(|_| current);
@@ -190,8 +206,9 @@ impl<S: ByteSource> Ui<S> {
                     caret = Some((op_column + 2 * byte_index + nibble, row_index));
                 }
             }
-            let used = row.instruction.length * 2;
-            spans.push(Span::raw(" ".repeat(30 - used)));
+            spans.push(Span::raw(
+                " ".repeat(2 * (opcode_bytes - shown_bytes.len())),
+            ));
             let mut labels = rows.iter().filter_map(|source| {
                 (edit_image.is_none()
                     && destination_address(source) == Some(row.instruction.address))
@@ -214,7 +231,6 @@ impl<S: ByteSource> Ui<S> {
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
-            let mnemonic_column = op_column + 31;
             let end = mnemonic_column + instruction.iter().map(Span::width).sum::<usize>();
             self.mouse_map
                 .add(row_index, mnemonic_column..end, row.offset, None);

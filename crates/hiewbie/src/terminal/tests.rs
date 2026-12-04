@@ -6629,6 +6629,57 @@ fn x64_code_preserves_observed_invalid_row_boundaries() {
 }
 
 #[test]
+fn decode_opcode_column_wraps_and_restores_after_editing() {
+    let original = [0x8d, 0x80, 0x78, 0x56, 0x34, 0x12, 0x74, 0x01, 0xcc, 0xc3];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.top = 0;
+    let assert_column = |ui: &mut Ui<MemorySource>, width, column, visible: &str| {
+        let output = screen(ui, width, 25);
+        let row: Vec<_> = output.lines().nth(1).unwrap().chars().collect();
+        assert_eq!(
+            row[12..column - 1].iter().collect::<String>().trim_end(),
+            visible
+        );
+        assert_eq!(row[column..column + 3].iter().collect::<String>(), "lea");
+        assert_eq!(
+            output.lines().nth(4).unwrap().chars().nth(column - 1),
+            Some('1')
+        );
+        assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+        assert_eq!(ui.top, 0);
+    };
+    assert_column(&mut ui, 80, 43, "8D8078563412");
+    ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+    assert_column(&mut ui, 80, 41, "8D8078563412");
+    index_command(&mut ui, "analysis.widen-opcode-column");
+    assert_column(&mut ui, 80, 43, "8D8078563412");
+
+    let generation = ui.editor.document().revision().unwrap();
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
+    assert_column(&mut ui, 100, 13, "");
+    ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+    assert_column(&mut ui, 100, 43, "8D8078563412");
+    index_command(&mut ui, "analysis.widen-opcode-column");
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
+    assert_column(&mut ui, 80, 15, "8D");
+    assert!(generation.matches(ui.editor.document()));
+
+    key(&mut ui, KeyCode::F(3));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((14, 1));
+    assert!(screen(&mut ui, 80, 25).contains("8D8078563412"));
+    ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+    key(&mut ui, KeyCode::Esc);
+    assert_column(&mut ui, 80, 15, "8D");
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn pe64_decode_matches_compact_and_wide_windows_instruction_cells() {
     let mut image = pe_fixture();
     let instructions = [
