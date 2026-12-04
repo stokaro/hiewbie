@@ -893,6 +893,42 @@ try {
     assert.deepEqual(await readFile(matrixFixture), matrixBytes);
     console.log("PASS: Chromium decoded ten AArch64 matrix forms and kept F6 aligned past the reserved word.");
 
+    const vectorMultiplyFixture = join(directory, "aarch64-sve-vector-multiply.bin");
+    const vectorMultiplyBytes = Buffer.from(
+        "2B6724042B77E4042B7784442B03C4442BCB04442B7B84442B8364642B1FC444"
+        + "2B2744442B3BC4442B83E4642BA7E46400800064020000141F2003D51F2003D5",
+        "hex",
+    );
+    await writeFile(vectorMultiplyFixture, vectorMultiplyBytes);
+    await selectFile("#file", vectorMultiplyFixture);
+    await poll("the AArch64 vector multiply fixture", async () =>
+        (await text("#filename")) === "aarch64-sve-vector-multiply.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE vector arithmetic and the unallocated neighbor in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "pmul z11.b, z25.b, z4.b",
+            "sqrdmulh z11.d, z25.d, z4.d",
+            "sqrdmlsh z11.s, z25.s, z4.s",
+            "sdot z11.d, z25.h, z4.h",
+            "sdot z11.s, z25.h, z4.h",
+            "usdot z11.s, z25.b, z4.b",
+            "bfdot z11.s, z25.h, z4.h",
+            "cdot z11.d, z25.h, z4.h, #270",
+            "cmla z11.h, z25.h, z4.h, #90",
+            "sqrdcmlah z11.d, z25.d, z4.d, #180",
+            "bfmlalb z11.s, z25.h, z4.h",
+            "bfmlslt z11.s, z25.h, z4.h",
+            "db 0x00, 0x80, 0x00, 0x64",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":60}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000034");
+    assert.deepEqual(await readFile(vectorMultiplyFixture), vectorMultiplyBytes);
+    console.log("PASS: Chromium decoded SVE vector multiply and dot products and found the following branch.");
+
     const lookupFixture = join(directory, "aarch64-vector-lookup.bin");
     const lookupBytes = Buffer.from(
         "FF735F4EFFB7FF45FFBFFF45FFBBFF4540A024451FDFE745409C24451F9F67454094844E0000404E",

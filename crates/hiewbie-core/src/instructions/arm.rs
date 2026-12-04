@@ -36,6 +36,7 @@ mod a64_sve_permute;
 mod a64_sve_predicate;
 mod a64_sve_predicate_flow;
 mod a64_sve_shift;
+mod a64_sve_vector_multiply;
 mod a64_system;
 mod a64_vector_lookup;
 mod arm_crc;
@@ -934,6 +935,7 @@ fn decode_aarch64_inner(
         .or_else(|| a64_pair::decode_unprivileged(word, render_text))
         .or_else(|| a64_advsimd::decode(word, render_text))
         .or_else(|| a64_matrix_multiply::decode(word, render_text))
+        .or_else(|| a64_sve_vector_multiply::decode(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
     {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);

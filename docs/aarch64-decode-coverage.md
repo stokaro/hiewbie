@@ -98,6 +98,7 @@ and architecture-revision filtering remain separate work.
 | SVE element and predicate count arithmetic | CNTB/H/W/D and scalar or vector INC/DEC, SQINC/SQDEC, and UQINC/UQDEC using element patterns or predicate registers | Runtime vector length and predicate contents determine the count |
 | SVE unpredicated logical operations and address generation | Immediate AND, EOR, ORR and DUPM, register AND, BIC, EOR and ORR, and all four vector ADR forms | Vector ADR depends on register contents |
 | SVE bitwise shifts | Predicated and unpredicated immediate and register forms, wide register counts, reversed same-width shifts, and SVE2 immediate rounding and saturation | Runtime register counts and predicate contents are outside static decoding |
+| SVE vector multiply and dot products | Unpredicated integer and polynomial multiply, complex multiply and dot products, two- and four-way integer dot products, mixed-signed I8MM dot products, and BF16 dot and widening accumulate forms | Indexed and predicated forms are tracked separately. Static Decode does not detect a processor's execution features. |
 | F32MM and F64MM | Single- and double-precision SVE `FMMLA`, plus `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` for F64MM | Double-precision matrix multiply requires an effective SVE vector length of at least 256 bits |
 | I8MM and BF16 matrix multiply-accumulate | SVE and Advanced SIMD `SMMLA`, `UMMLA`, `USMMLA`, and `BFMMLA` with their integer or BF16 source arrangements | Processor features, streaming mode, and floating-point state are outside static Decode |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
@@ -973,6 +974,31 @@ fields in the two major groups and used three pairs of vector registers.
 The shared portable replay exercises the fixture and the browser viewport
 checks representative floating-point, complex, widening, BF16, and dot
 product instructions.
+
+## SVE unpredicated vector multiply and dot products
+
+Integer multiply and multiply-high instructions retain the element width.
+`PMUL` uses byte elements. `CMLA`, `CDOT`, and `SQRDCMLAH` display the
+encoded rotation. Four-way integer dot products use byte inputs with
+word accumulators or halfword inputs with doubleword accumulators.
+Two-way integer and BF16 dot products use halfword inputs and word
+accumulators. `USDOT` takes unsigned and signed byte inputs. The BF16
+widening multiply-add and multiply-subtract forms distinguish the bottom
+and top elements. These instructions carry no static address operands.
+[Arm PMUL](https://www.scs.stanford.edu/~zyedidia/arm64/pmul_z_zz.html) ·
+[Arm CMLA](https://www.scs.stanford.edu/~zyedidia/arm64/cmla_z_zzz.html) ·
+[Arm CDOT](https://www.scs.stanford.edu/~zyedidia/arm64/cdot_z_zzz.html) ·
+[Arm SVE instruction index](https://www.scs.stanford.edu/~zyedidia/arm64/sveindex.html)
+
+The [vector arithmetic fixture](../tests/fixtures/aarch64-sve-vector-multiply.tsv)
+checks 243 LLVM MC 23.1.6 encodings across 81 opcode, width, and rotation
+combinations and 12 unallocated neighbors. The native and WASM replay
+checks exact instruction text, one- to three-byte truncation, and aligned
+and bytewise reference scanning past the arithmetic instructions. The
+fixture header records the LLVM feature flags. LLVM objdump matched all
+2,654,208 register tuples across those combinations. A separate 4,608-word
+selector sweep confirmed that adjacent words retain their previous Decode
+output.
 
 ## SVE and Advanced SIMD matrix multiply-accumulate
 
