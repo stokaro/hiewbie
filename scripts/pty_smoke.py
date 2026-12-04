@@ -5084,6 +5084,53 @@ def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def ne_ordinal_names(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "ordinal.exe"
+    table = directory / "hiew7.ord"
+    image = bytearray(0x230)
+    image[:2] = b"MZ"
+    image[0x80:0x82] = b"NE"
+    image[0xb6] = 2
+    for at, word in [
+        (2, 0x30), (4, 2), (8, 4), (0x3c, 0x80),
+        (0x94, 4), (0x96, 1), (0x9c, 1), (0x9e, 1), (0xa2, 0x40),
+        (0xa8, 0x48), (0xaa, 0x4a), (0xb2, 4),
+        (0xc0, 0x20), (0xc2, 0x20), (0xc4, 0x100), (0xc6, 0x20),
+    ]:
+        image[at:at + 2] = word.to_bytes(2, "little")
+    image[0xca:0xce] = b"\x03GDI"
+    image[0x204:0x209] = b"\x9a\xff\xff\0\0"
+    image[0x220:0x22a] = bytes([1, 0, 3, 1, 5, 0, 1, 0, 7, 0])
+    path.write_bytes(image)
+    mtime = path.stat().st_mtime_ns
+    options = ("--mode", "decode", "--entry")
+    alt_f5 = b"\x1b[15;3~"
+    with PtySession(binary, path, "NE external ordinal display", editor_options=options) as session:
+        if b"GDI.7" not in session.output:
+            session.fail("the mapped far call did not show its unresolved module and ordinal")
+        table.write_bytes(b"[Invalid]\n")
+        session.send(alt_f5, "Report an invalid table", expect_output=b"invalid hiew7.ord")
+        table.write_bytes(b"[HiewOrd 5.30]\r\n[gdi]\r\n7 ProbeOrdinalOne\r\n")
+        session.send(alt_f5, "Load the corrected table", expect_output=b"ProbeOrdinalOne")
+        session.send(alt_f5, "Hide the names", expect_output=b"GDI.7")
+        table.unlink()
+        session.send(alt_f5, "Show the loaded names again", expect_output=b"ProbeOrdinalOne")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(image), mtime_ns=mtime)
+
+    table.write_bytes(b"[HiewOrd 5.30]\n[GDI]\n7 AutoloadedOrdinal\n")
+    (directory / "hiew8.ini").write_bytes(b"[HiewIni 5.03]\nAutoloadOrdinals = On\n")
+    with PtySession(binary, path, "NE ordinal autoload", editor_options=options) as session:
+        if b"AutoloadedOrdinal" not in session.output:
+            session.fail("the enabled ordinal table did not load at the first mapped Decode view")
+        session.send(alt_f5, "Hide the automatically loaded names", expect_output=b"GDI.7")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(image), mtime_ns=mtime)
+
+
 def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "fixture.lan"
@@ -5444,6 +5491,8 @@ def main() -> int:
             print("PASS: Decode selects ARMv6 or ARMv6T2 and displays its active revision")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
+            ne_ordinal_names(binary, root / "ne-ordinals")
+            print("PASS: NE external ordinal labels, recovery from a malformed table, and autoload")
             netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)
             print("PASS: NetWare LAN entry/exit, x86-32 branch, Ctrl-F10 data, and exact byte save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)

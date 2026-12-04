@@ -948,8 +948,15 @@ HIEW 8.63 substituted the function name and a DLL stem plus ordinal in mapped
 Decode. It also named a memory load from the named slot. Alt+F11 switched the
 view to numeric memory operands. Edits and navigation to a runtime-resolved
 DLL destination are separate from symbol presentation. Alt+F5 is a separate
-ordinal-name loader and display command. The shipped INI describes external
-ordinal-name files for New Executable images. That loader remains open.
+ordinal-name display command for New Executable images.
+
+In registered HIEW 8.63 at 120×30, a generated NE file had a 16-bit far call
+whose non-additive fixup referred to GDI ordinal 7. Decode initially displayed
+`callf GDI.7`. With a generated `hiew7.ord` in the working directory,
+four successive Alt+F5 presses alternated between its supplied name and
+`GDI.7`. The source bytes and modification time stayed unchanged. Hiewbie
+uses the same toggle for checked immediate far operands. No runtime address
+is inferred from the ordinal name.
 
 On generated raw x86 files at 100×25, HIEW 8.63 placed the followed branch
 destination on the first Decode row, including when it was already visible.

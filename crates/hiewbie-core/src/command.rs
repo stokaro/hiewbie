@@ -270,6 +270,7 @@ pub enum ViewControl {
     NarrowOpcodeColumn,
     WidenOpcodeColumn,
     ToggleCodeImportNames,
+    ToggleNeOrdinalNames,
     Insert,
     Quit,
     TextWrap,
@@ -611,10 +612,21 @@ impl<S: ByteSource> Editor<S> {
             {
                 Some("Finish the edit transaction first")
             }
-            NarrowOpcodeColumn | WidenOpcodeColumn | ToggleCodeImportNames
+            NarrowOpcodeColumn
+            | WidenOpcodeColumn
+            | ToggleCodeImportNames
+            | ToggleNeOrdinalNames
                 if self.mode != ViewMode::Code || self.is_editing() =>
             {
                 Some("Available in Decode view")
+            }
+            ToggleNeOrdinalNames
+                if self
+                    .executable()
+                    .is_none_or(|image| image.format != BinaryFormat::Ne)
+                    || self.decode_context().raw =>
+            {
+                Some("Available for mapped NE images")
             }
             Bitness if self.mode != ViewMode::Code => Some("Available in Code view"),
             Bitness if !self.decode_context().mode.is_some_and(DecodeMode::is_x86) => {
@@ -2558,7 +2570,10 @@ impl<S: ByteSource> Editor<S> {
                 ViewMode::Code => ViewMode::Text,
             }),
             Command::ViewControl(control) => {
-                if control == ViewControl::Bitness {
+                if matches!(
+                    control,
+                    ViewControl::Bitness | ViewControl::ToggleNeOrdinalNames
+                ) {
                     self.refresh_analysis();
                 }
                 if let Some(reason) = self.view_control_unavailable(control) {

@@ -33,6 +33,7 @@ mod mode_view;
 mod mouse;
 mod ne_header;
 mod netware_header;
+mod ordinal_names;
 mod patches;
 mod pe_checksum;
 mod pe_header;
@@ -268,6 +269,7 @@ fn run_session(
     };
     ui.editor.set_jump_table(settings.jump_table);
     ui.code_colors = settings.code_colors;
+    ui.ne_ordinals.autoload = settings.autoload_ordinals;
     ui.text.encoding.set_tables(text_tables);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
@@ -1157,6 +1159,7 @@ struct Ui<S: ByteSource> {
     code_viewport: code_view::CodeViewport,
     code_opcode_bytes: usize,
     code_import_names: bool,
+    ne_ordinals: ordinal_names::OrdinalView,
     code_colors: crate::hiew_ini::CodeColors,
     text: text_view::TextView,
     entry_column: EntryColumn,
@@ -1238,6 +1241,7 @@ impl<S: ByteSource> Ui<S> {
             code_viewport: code_view::CodeViewport::default(),
             code_opcode_bytes: hiewbie_core::instructions::MAX_INSTRUCTION_BYTES,
             code_import_names: true,
+            ne_ordinals: ordinal_names::OrdinalView::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,

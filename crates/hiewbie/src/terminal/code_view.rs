@@ -123,7 +123,17 @@ impl<S: ByteSource> Ui<S> {
         let base = self.editor.display_base();
         let based = base.delta() != 0;
         let file_offsets = !editing && self.editor.shows_file_offsets();
-        let import_names = self.code_import_names && !editing && !file_offsets && !based;
+        let mapped_names = !editing && !file_offsets && !based && !context.raw;
+        if mapped_names
+            && self
+                .editor
+                .executable()
+                .is_some_and(|image| image.format == BinaryFormat::Ne)
+            && let Err(error) = self.ne_ordinals.autoload()
+        {
+            self.notice_view_error(error);
+        }
+        let import_names = self.code_import_names && mapped_names;
         if import_names {
             self.editor.prepare_code_imports(&rows);
         }
@@ -242,8 +252,30 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 None
             };
-            let mut instruction =
-                instruction_spans(row, mapped, wide, base, self.code_colors, offsets, import);
+            let ne_label = if mapped_names && mapped {
+                image
+                    .and_then(|image| row.ne_ordinal_import(image))
+                    .map(|(module, ordinal)| {
+                        self.ne_ordinals.name(module, ordinal).map_or_else(
+                            || format!("{}.{ordinal}", escaped_text(module)),
+                            escaped_text,
+                        )
+                    })
+            } else {
+                None
+            };
+            let operand_label = ne_label
+                .map(OperandLabel::Ne)
+                .or_else(|| import.map(OperandLabel::Pe));
+            let mut instruction = instruction_spans(
+                row,
+                mapped,
+                wide,
+                base,
+                self.code_colors,
+                offsets,
+                operand_label,
+            );
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
@@ -325,6 +357,11 @@ impl CodeOffsets<'_> {
     }
 }
 
+enum OperandLabel<'a> {
+    Pe(&'a Symbol),
+    Ne(String),
+}
+
 fn instruction_spans(
     row: &CodeRow,
     mapped: bool,
@@ -332,7 +369,7 @@ fn instruction_spans(
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
-    import: Option<&Symbol>,
+    operand_label: Option<OperandLabel<'_>>,
 ) -> Vec<Span<'static>> {
     let mode = row.mode;
     let instruction = &row.instruction;
@@ -383,6 +420,21 @@ fn instruction_spans(
         "vpcmpestrm64" => "vpcmpestrm",
         "vpcmpestri64" => "vpcmpestri",
         _ => name,
+    };
+    let import = match operand_label {
+        Some(OperandLabel::Ne(label)) => {
+            let name = match name {
+                "call" => "callf",
+                "jmp" => "jmpf",
+                _ => name,
+            };
+            return vec![
+                Span::styled(format!("{name:<13}"), BYTE_BODY),
+                Span::styled(label, dos_style(colors.name)),
+            ];
+        }
+        Some(OperandLabel::Pe(symbol)) => Some(symbol),
+        None => None,
     };
     let long_mode = mode == Some(DecodeMode::X86_64);
     if matches!(name, "rep" | "repe" | "repne")

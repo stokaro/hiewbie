@@ -393,6 +393,11 @@ impl Fixups<'_> {
                 let fixup_target = match (bytes[0], flags, target.range) {
                     (3 | 11, 0, Some(range)) => Some(NeFixupTarget::Far(range.offset)),
                     (5 | 13, 0, Some(range)) => Some(NeFixupTarget::Offset(range.offset)),
+                    // The module and ordinal have already passed target validation.
+                    (3 | 11, 1, None) => Some(NeFixupTarget::ImportOrdinal {
+                        module: word(&bytes, 4),
+                        ordinal: word(&bytes, 6),
+                    }),
                     _ => None,
                 };
                 self.sites.push(NeFixupSite {

@@ -38,6 +38,7 @@ pub(super) struct NeFixupSite {
 enum NeFixupTarget {
     Far(FileOffset),
     Offset(FileOffset),
+    ImportOrdinal { module: u16, ordinal: u16 },
 }
 
 impl Executable {
@@ -102,11 +103,39 @@ impl Executable {
         segment_byte: usize,
         width: usize,
     ) -> Option<VirtualAddress> {
+        let write = self.ne_immediate_far_fixup(segment, start, length, segment_byte, width)?;
+        self.ne_far_fixup_target(write)
+    }
+
+    pub(crate) fn ne_immediate_far_ordinal(
+        &self,
+        segment: u16,
+        start: FileOffset,
+        length: usize,
+        segment_byte: usize,
+        width: usize,
+    ) -> Option<(&str, u16)> {
+        let write = self.ne_immediate_far_fixup(segment, start, length, segment_byte, width)?;
+        let NeFixupTarget::ImportOrdinal { module, ordinal } = write.target? else {
+            return None;
+        };
+        let module = self.ne_modules().get(usize::from(module.checked_sub(1)?))?;
+        Some((module.as_str(), ordinal))
+    }
+
+    fn ne_immediate_far_fixup(
+        &self,
+        segment: u16,
+        start: FileOffset,
+        length: usize,
+        segment_byte: usize,
+        width: usize,
+    ) -> Option<&NeFixupSite> {
         if !matches!(width, 2 | 4) || segment_byte.checked_add(2)? != length {
             return None;
         }
         let pointer = segment_byte.checked_sub(width)?;
-        self.ne_internal_far_target(
+        self.ne_unique_far_fixup(
             segment,
             FileRange {
                 offset: start,
@@ -199,14 +228,25 @@ impl Executable {
         instruction: FileRange,
         operand: FileRange,
     ) -> Option<VirtualAddress> {
+        let write = self.ne_unique_far_fixup(segment, instruction, operand)?;
+        self.ne_far_fixup_target(write)
+    }
+
+    fn ne_unique_far_fixup(
+        &self,
+        segment: u16,
+        instruction: FileRange,
+        operand: FileRange,
+    ) -> Option<&NeFixupSite> {
         if !self.ne_code_segment(segment) {
             return None;
         }
         let mut writes = self.ne_fixup_writes(segment, instruction)?;
         let write = writes.next()?;
-        if write.source != operand || writes.next().is_some() {
-            return None;
-        }
+        (write.source == operand && writes.next().is_none()).then_some(write)
+    }
+
+    fn ne_far_fixup_target(&self, write: &NeFixupSite) -> Option<VirtualAddress> {
         let NeFixupTarget::Far(target) = write.target? else {
             return None;
         };
@@ -244,6 +284,7 @@ impl Executable {
                 };
                 let target = match fixup {
                     NeFixupTarget::Far(target) | NeFixupTarget::Offset(target) => target,
+                    NeFixupTarget::ImportOrdinal { .. } => continue,
                 };
                 if (site.source.offset.get()..end.get()).any(|byte| {
                     self.ne_backed_address(FileOffset::new(byte))

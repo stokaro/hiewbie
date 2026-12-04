@@ -71,6 +71,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
 | `analysis.toggle-import-names` | None | Show or hide checked PE import names in native Decode view |
+| `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
 | `navigate.open-branch-slot` | One-based position in the JumpTable destination sequence | Open the complete file-backed pointer slot in Hex and retain the origin for return |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
@@ -1890,6 +1891,21 @@ unrelated entries and limits the file to 64 KiB.
 `ColorCodeMemory` and `ColorCodeNumber` set the DOS attributes for memory
 and numeric operands. `ColorCodeName` sets the attribute of split x86
 immediates beginning with A–F. Each accepts a byte, such as `0x1E`.
+
+#### NE ordinal names
+
+In mapped NE Decode, Alt+F5 loads `hiew7.ord` from the working directory or
+from beside the executable. The table starts with `[HiewOrd 5.30]`, then
+uses case-insensitive module sections such as `[GDI]` and rows containing a
+decimal ordinal and a display name. Semicolons start comments. The file is
+limited to 512 KiB and 16,384 names. No ordinal-name table is bundled.
+
+Alt+F5 subsequently switches between the loaded names and the numeric
+`module.ordinal` labels. Set `AutoloadOrdinals = On` in the INI to load on
+the first mapped NE Decode view. It defaults to Off. A missing or malformed
+table leaves the numeric labels available and Alt+F5 can retry the load.
+Textual labels only decorate checked far call and jump operands. Their
+external targets stay unresolved for branch navigation and reference search.
 
 #### Reference search
 

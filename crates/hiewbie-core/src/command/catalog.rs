@@ -747,6 +747,8 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::WidenOpcodeColumn);
     Command::ViewControl(ViewControl::ToggleCodeImportNames) => "analysis.toggle-import-names", "Show or hide PE import names in Decode", Frontend,
         [] => Command::ViewControl(ViewControl::ToggleCodeImportNames);
+    Command::ViewControl(ViewControl::ToggleNeOrdinalNames) => "analysis.toggle-ne-ordinals", "Load or show NE ordinal names in Decode", Frontend,
+        [] => Command::ViewControl(ViewControl::ToggleNeOrdinalNames);
     Command::ViewControl(ViewControl::Insert) => "edit.open-insert", "Insert bytes at the cursor", Frontend,
         [] => Command::ViewControl(ViewControl::Insert);
     Command::ViewControl(ViewControl::Quit) => "view.quit", "Exit while keeping the modification time", Frontend,

@@ -289,6 +289,19 @@ pub fn with_internal_far_fixups() -> Vec<u8> {
     bytes
 }
 
+/// Non-additive ordinal imports in 16:16 and 16:32 immediate far operands.
+#[allow(dead_code)] // Only consumers that test external operands need this fixture.
+pub fn with_ordinal_imports() -> Vec<u8> {
+    let mut bytes = with_internal_far_fixups();
+    bytes[CODE + 0x22 + 1] = 1;
+    put16(&mut bytes, CODE + 0x22 + 4, 1);
+    put16(&mut bytes, CODE + 0x22 + 6, 7);
+    bytes[CODE + 0x2a + 1] = 1;
+    put16(&mut bytes, CODE + 0x2a + 4, 2);
+    put16(&mut bytes, CODE + 0x2a + 6, 9);
+    bytes
+}
+
 #[allow(dead_code)] // Only consumers that test indirect far navigation need this fixture.
 pub fn with_indirect_far_fixups() -> Vec<u8> {
     let mut bytes = with_internal_far_fixups();

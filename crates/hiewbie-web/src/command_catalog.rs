@@ -63,7 +63,8 @@ pub(crate) fn support(id: &str) -> Support {
         }
         "analysis.narrow-opcode-column"
         | "analysis.widen-opcode-column"
-        | "analysis.toggle-import-names" => {
+        | "analysis.toggle-import-names"
+        | "analysis.toggle-ne-ordinals" => {
             Unsupported("The browser uses its own Decode presentation.")
         }
         "edit.open-insert" => Unsupported("Browser editing supports fixed-length overwrites only."),

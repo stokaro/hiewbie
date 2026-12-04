@@ -1079,6 +1079,47 @@ fn ne_decode_follows_internal_far_fixups_and_revalidates_edited_records() {
 }
 
 #[test]
+fn ne_decode_names_only_complete_and_unambiguous_external_far_operands() {
+    let bytes = fixtures::with_ordinal_imports();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    let lookup = |editor: &mut Editor<MemorySource>| {
+        let row = editor.code_rows(1).unwrap().remove(0);
+        assert!(row.branch_target().is_none());
+        assert!(row.branch_number.is_none());
+        assert!(row.operand.is_none());
+        row.ne_ordinal_import(editor.executable().unwrap())
+            .map(|(module, ordinal)| (module.to_owned(), ordinal))
+    };
+    for (start, name, ordinal) in [(ENTRY, "GDI", 7), (CODE + 0x10, "IO", 9)] {
+        editor.dispatch(Command::Goto(offset(start))).unwrap();
+        assert_eq!(lookup(&mut editor), Some((name.into(), ordinal)));
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    }
+
+    editor.dispatch(Command::Goto(offset(ENTRY))).unwrap();
+    for (at, replacement) in [
+        (CODE + 0x23, [5, 5]), // The target has a stored addend.
+        (CODE + 0x24, [4, 0]), // The source is not aligned with the operand.
+        (CODE + 0x26, [0, 0]), // Invalid one-based module ordinal.
+        (CODE + 0x28, [0, 0]), // Invalid procedure ordinal.
+        (CODE + 0x2c, [5, 0]), // A second record touches the first operand.
+    ] {
+        editor
+            .document_mut()
+            .overwrite(offset(at), &replacement)
+            .unwrap();
+        assert_eq!(lookup(&mut editor), None, "edited file offset {at:X}");
+        assert!(editor.document_mut().undo().unwrap());
+        assert_eq!(lookup(&mut editor), Some(("GDI".into(), 7)));
+    }
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn ne_references_distinguish_segment_ordinals_and_relocation_sources() {
     use crate::{ReferenceDomain, ReferenceKind, ReferenceListProgress, SearchProgress, ViewMode};
 

@@ -928,7 +928,7 @@ const CODE: &[Entry] = &[
     GLOBAL,
     FILL,
     RELOAD,
-    function("Alt-F5", "Ord___", "Load or show ordinal names (planned)"),
+    function("Alt-F5", "Ord", "Load or show NE ordinal names"),
     STRINGS,
     DIRECTION,
     TABLE,

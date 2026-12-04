@@ -496,6 +496,11 @@ record when it remains visible. Enter follows a checked file-backed entry in
 Decode. T shows the complete record list. `--headers`,
 `--structures`, and `--disassemble --entry` share the same metadata.
 
+An external ordinal fixup qualifies for a Decode label when one non-additive
+16:16 or 16:32 source site covers the complete immediate far operand and no
+other fixup touches the instruction. The label carries the module and ordinal.
+Reference search and Follow cannot resolve it to file-backed code.
+
 Enter in the segment table follows an iterated segment's packed bytes. In
 Hex, F5 Entry follows the stored position when the entry offset fits both
 the packed and expanded extents. The Hex row labels show the segment ordinal

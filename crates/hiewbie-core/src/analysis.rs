@@ -70,6 +70,24 @@ pub struct CodeRow {
 }
 
 impl CodeRow {
+    /// External NE ordinal written to the complete operand of a mapped immediate far branch.
+    #[must_use]
+    pub fn ne_ordinal_import<'a>(&self, image: &'a Executable) -> Option<(&'a str, u16)> {
+        if !self.mapped || self.mode != Some(DecodeMode::X86_16) || image.format != BinaryFormat::Ne
+        {
+            return None;
+        }
+        let far = self.instruction.x86_far_branch?;
+        let source = NeAddress::from_packed(image.file_to_va(self.offset).ok()?)?;
+        image.ne_immediate_far_ordinal(
+            source.segment,
+            self.offset,
+            self.instruction.length,
+            far.segment_byte,
+            self.instruction.x86_immediate_bytes,
+        )
+    }
+
     /// A branch destination resolved in the selected file interpretation.
     #[must_use]
     pub fn branch_target(&self) -> Option<BranchTarget> {
