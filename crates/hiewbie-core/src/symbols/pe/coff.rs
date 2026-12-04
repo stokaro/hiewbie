@@ -92,10 +92,10 @@ pub(super) fn parse<S: ByteSource>(
                     .detail
                     .push_str(&format!("; section {section} + 0x{value:X}"));
                 let owner = image
-                    .regions
-                    .get(section as usize)
-                    .ok_or_else(|| reader.invalid("PE COFF symbol section is missing", at + 12))?;
-                if value < owner.memory_size.min(owner.file.len)
+                    .pe_section_region_index(section as usize - 1)
+                    .and_then(|index| image.regions.get(index));
+                if let Some(owner) = owner
+                    && value < owner.memory_size.min(owner.file.len)
                     && matches!(storage, 2 | 3 | 6)
                     && let Some(address) = owner
                         .address

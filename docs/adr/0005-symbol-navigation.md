@@ -105,9 +105,12 @@ bytes. Bound addresses do not supply symbol names or runtime destinations.
 
 The on-demand COFF reader validates 18-byte symbols, auxiliary counts, the
 separate string-table extent, and section-relative values. Named local and
-external definitions follow uniquely backed bytes. Undefined, common, absolute,
-debug-only and unsupported storage classes remain inspectable records.
-Auxiliary payloads remain raw.
+external definitions follow uniquely backed bytes. A symbol's section number
+refers to the stored PE section order. If a damaged section lacks a mapping, its
+symbols retain their metadata without acquiring a destination. Symbols in
+independent valid sections still follow their own stored bytes. Undefined,
+common, absolute, debug-only and unsupported storage classes remain
+inspectable records. Auxiliary payloads remain raw.
 
 Structures retains the CodeView directory entry and its checked payload. RSDS
 exposes GUID, age and the external PDB path. NB10 exposes the offset, timestamp

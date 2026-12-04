@@ -598,6 +598,58 @@ fn delay_imports_bound_dependencies_and_coff_definitions_keep_their_provenance()
 }
 
 #[test]
+fn coff_definitions_keep_original_section_ordinals_after_an_unrelated_mapping_is_omitted() {
+    use loader_fixture as f;
+    for bits in [32, 64] {
+        let mut bytes = f::image(bits, false);
+        bytes.resize(0xc00, 0);
+        let first = OPTIONAL + if bits == 64 { 240 } else { 224 };
+        let second = first + 40;
+        put16(&mut bytes, 0x86, 2);
+        put32(&mut bytes, OPTIONAL + 56, 0x3000);
+        put32(&mut bytes, first + 20, 0x2000);
+        bytes[second..second + 6].copy_from_slice(b".data2");
+        for (field, value) in [
+            (8, 0x200),
+            (12, 0x2000),
+            (16, 0x200),
+            (20, 0xa00),
+            (36, 0xc000_0040),
+        ] {
+            put32(&mut bytes, second + field, value);
+        }
+        let external = f::COFF + 54;
+        put32(&mut bytes, external + 8, 0x20);
+        put16(&mut bytes, external + 12, 2);
+        let (mut document, image) = loaded(bytes);
+        assert!(image.pe_section_region_index(0).is_none());
+        assert!(image.pe_section_region_index(1).is_some());
+        let table = crate::symbols::inspect(&mut document, &image).unwrap();
+        let symbol = |name| {
+            table
+                .entries
+                .iter()
+                .find(|row| row.name == name)
+                .unwrap_or_else(|| panic!("{bits}: {name} disappeared: {:?}", table.notes))
+        };
+        let unavailable = symbol("local");
+        assert_eq!(unavailable.record.offset.get(), f::COFF as u64);
+        assert_eq!(unavailable.target, SymbolTarget::Unavailable);
+        let independent = symbol("external");
+        assert_eq!(independent.record.offset.get(), external as u64);
+        assert_eq!(
+            independent.target.file_offset(&image),
+            Ok(FileOffset::new(0xa20))
+        );
+        assert_eq!(
+            symbol("absolute_long_symbol").target,
+            SymbolTarget::Unavailable
+        );
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
 fn codeview_refs_keep_the_debug_directory_and_payload_ranges_separate() {
     use loader_fixture as f;
     let (_, image) = loaded(f::image(64, false));
