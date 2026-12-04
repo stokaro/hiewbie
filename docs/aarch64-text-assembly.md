@@ -59,6 +59,7 @@ uses the same core for review and application.
 | Scalar FP | FMOV from a matching H/S/D register or an encodable decimal constant, FABS/FNEG/FSQRT, FRINTN/P/M/Z/A/X/I, FADD/FSUB/FMUL/FDIV/FMAX/FMIN/FMAXNM/FMINNM/FNMUL, FMADD/FMSUB/FNMADD/FNMSUB, FCMP/FCMPE, FCCMP/FCCMPE, FCSEL, and FCVT between distinct H/S/D widths |
 | Scalar FP and integer conversion | SCVTF/UCVTF, FCVTNS/NU/PS/PU/MS/MU/AS/AU/ZS/ZU, scaled SCVTF/UCVTF/FCVTZS/FCVTZU, FEAT_JSCVT FJCVTZS, and bitwise FMOV transfers between general and FP registers or an upper D lane |
 | Advanced SIMD integer arithmetic | Same-width integer register arithmetic, register shifts, signed and unsigned comparisons and comparison with zero, saturation, doubling multiply high, polynomial byte multiply, pairwise add/min/max, widening pairwise add and accumulate, and reductions across lanes |
+| Advanced SIMD integer width changes and immediate shifts | ADDL/ADDW, SUBL/SUBW, ABAL/ABDL, widening multiply and accumulate, PMULL, ADDHN/SUBHN and rounding variants, XTN and saturating narrows, signed/unsigned widening shift and extend aliases, narrowing right shifts, and same-width immediate shifts and inserts |
 | Advanced SIMD transfers and permutes | DUP, INS, UMOV, SMOV, and MOV aliases, vector AND/BIC/ORR/ORN/EOR/BSL/BIT/BIF/NOT/MVN, byte CNT and RBIT, EXT, TBL/TBX, ZIP1/2, UZP1/2, TRN1/2, REV16/32/64, and selected AES and SHA256 operations |
 | Atomic memory operations | FEAT_LSE CAS, CASP, SWP and all eight load/update and store-only operations, FEAT_LSE128 LDCLRP/LDSETP/SWPP, and the FEAT_LSUI unprivileged compare-and-swap, swap, add/clear/set and exclusive operations |
 | Armv8 and later extensions | Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
@@ -129,6 +130,22 @@ accept B and H vectors and `.4S`. Pairwise widening preserves the vector
 width, halves the lane count, and doubles the element width, including
 `.2S` to `.1D`.
 [Arm SIMD instruction index](https://support.arm.com/documentation/ddi0602/2021-06/SIMD-FP-Instructions)
+
+Widening operations produce elements of twice the source width. The
+suffix `2` selects the upper source half for long operations and the upper
+destination half for narrowing operations. ADDW/SUBW take one input
+already at the result width. Saturating scalar multiply-long takes H or S
+sources. PMULL takes byte vectors or D elements. The D forms use a
+`.1Q` result and require the PMULL feature.
+[Arm long polynomial multiply](https://support.arm.com/documentation/ddi0596/2020-12/SIMD-FP-Instructions/PMULL--PMULL2--Polynomial-Multiply-Long-?lang=en)
+
+A left shift accepts zero through one less than the lane width. A right
+shift accepts one through the lane width. Widening left shifts use the
+source width and narrowing right shifts use the destination width.
+SHLL/SHLL2 shift by exactly one source element width. SXTL/SXTL2 and
+UXTL/UXTL2 are zero-shift aliases of SSHLL/SSHLL2 and USHLL/USHLL2.
+[Arm narrowing right shifts](https://www.scs.stanford.edu/~zyedidia/arm64/shrn_advsimd.html)
+[Arm widening left shifts](https://www.scs.stanford.edu/~zyedidia/arm64/sshll_advsimd.html)
 
 Scale follows the memory element width. For example, LDPSW takes two X
 destinations but scales its displacement by four. LDTR/STTR use a signed

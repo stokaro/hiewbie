@@ -215,6 +215,9 @@ fn aarch64_advanced_simd_assembly_seeds_round_trip_from_decode() {
         ([0x20, 0xaa, 0xe0, 0x5e], "cmlt d0, d17, #0x0"),
         ([0x20, 0x3a, 0xb0, 0x4e], "saddlv d0, v17.4s"),
         ([0x20, 0x2a, 0xa0, 0x0e], "saddlp v0.1d, v17.2s"),
+        ([0x20, 0xe2, 0xff, 0x4e], "pmull2 v0.1q, v17.2d, v31.2d"),
+        ([0x20, 0x9e, 0x20, 0x4f], "sqrshrn2 v0.4s, v17.2d, #0x20"),
+        ([0x20, 0x06, 0x40, 0x5f], "sshr d0, d17, #0x40"),
     ] {
         let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
         editor.dispatch(Command::BeginEdit).unwrap();
@@ -249,6 +252,7 @@ fn aarch64_simd_integer_patch_applies_and_undoes_one_word() {
         )
     };
     assert!(preview(&mut editor, "addv s0, v17.2s").is_err());
+    assert!(preview(&mut editor, "sshr d0, d17, #65t").is_err());
     let patch = preview(&mut editor, "saddlp v0.1d, v17.2s").unwrap();
     assert_eq!(patch.original(), &original[..4]);
     assert_eq!(patch.replacement(), [0x20, 0x2a, 0xa0, 0x0e]);

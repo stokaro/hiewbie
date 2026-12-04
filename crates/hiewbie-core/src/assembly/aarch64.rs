@@ -127,6 +127,18 @@ pub(super) fn encode(
         {
             vector::advsimd::integer::encode(&mnemonic, args, &mut resolve)
         }
+        "smull" | "umull"
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand)) =>
+        {
+            vector::advsimd::width::encode(&mnemonic, args, &mut resolve)
+                .unwrap_or_else(operand_count)
+        }
+        "sqshl" | "uqshl" if args.get(2).is_some_and(|operand| operand.starts_with('#')) => {
+            vector::advsimd::width::encode(&mnemonic, args, &mut resolve)
+                .unwrap_or_else(operand_count)
+        }
         "shadd" | "uhadd" | "sqadd" | "uqadd" | "srhadd" | "urhadd" | "shsub" | "uhsub"
         | "sqsub" | "uqsub" | "cmgt" | "cmhi" | "cmge" | "cmhs" | "cmle" | "cmlt" | "cmls"
         | "cmlo" | "sshl" | "ushl" | "sqshl" | "uqshl" | "srshl" | "urshl" | "sqrshl"
@@ -148,9 +160,9 @@ pub(super) fn encode(
             scalar::encode(&mnemonic, args, &mut resolve)
         }
         name if system::is_hint_alias(name) => system::hint_alias(name, args),
-        _ => {
-            atomic::encode(&mnemonic, args).unwrap_or(Err(AssemblyError::UnknownMnemonic(mnemonic)))
-        }
+        _ => vector::advsimd::width::encode(&mnemonic, args, &mut resolve)
+            .or_else(|| atomic::encode(&mnemonic, args))
+            .unwrap_or(Err(AssemblyError::UnknownMnemonic(mnemonic))),
     }
 }
 

@@ -119,6 +119,37 @@ fn aarch64_assembly_checks_simd_integer_scalar_and_vector_forms() {
 }
 
 #[test]
+fn aarch64_assembly_checks_simd_widening_narrowing_and_immediate_bounds() {
+    for (source, reason) in [
+        ("smull v0.2d, v17.4s, v31.4s", "selected source half"),
+        ("saddw2 v0.4s, v17.2s, v31.8h", "arrangements must match"),
+        (
+            "sqdmlal v0.8h, v17.8b, v31.8b",
+            "requires H or S source elements",
+        ),
+        ("sqdmlsl d0, h17, h31", "double-width result"),
+        (
+            "pmull2 v0.1q, v17.1d, v31.2d",
+            "Unexpected AArch64 vector arrangement",
+        ),
+        ("addhn2 v0.2s, v17.2d, v31.2d", "selected result half"),
+        ("sqxtn b0, s17", "source elements twice the result width"),
+        ("sshll2 v0.2d, v17.4s, #32t", "left shift must be less"),
+        ("shll v0.8h, v17.8b, #7", "SHLL shift must equal"),
+        ("shrn2 v0.4s, v17.2d, #33t", "right shift must be from one"),
+        ("sqshrn b0, h17, #9", "right shift must be from one"),
+        ("sshr d0, d17, #0", "right shift must be from one"),
+        ("sshr d0, d17, #65t", "right shift must be from one"),
+        ("shl b0, b17, #1", "D for non-saturating forms"),
+        ("sqshl b0, b17, #8", "left shift must be less"),
+        ("sli v0.4s, v17.2s, #1", "arrangements must match"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_reproduces_named_system_operation_fixtures() {
     let single = include_str!("../../../../tests/fixtures/aarch64-sys.tsv");
     for row in single.lines().filter(|row| !row.starts_with('#')) {
