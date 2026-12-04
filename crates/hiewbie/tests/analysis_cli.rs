@@ -47,6 +47,13 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             ("ldr x3, 140002018", &["--entry"], "C3 00 00 58\n"),
             ("adrp x1, 140004234", &["--entry"], "01 00 00 D0\n"),
             ("cset x4, vs", &["--entry"], "E4 77 9F 9A\n"),
+            ("ldxrb w1, [x2]", &["--entry"], "41 7C 5F 08\n"),
+            (
+                "stlxp wzr, x0, x1, [sp]",
+                &["--offset", ".140002004"],
+                "E0 87 3F C8\n",
+            ),
+            ("clrex #0", &["--entry"], "5F 30 03 D5\n"),
         ] {
             let mut args = vec!["--read-only", "--assemble", source];
             args.extend_from_slice(position);
@@ -64,6 +71,10 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             (
                 &["--assemble", "cset x4, nv", "--entry"],
                 "cannot invert AL or NV",
+            ),
+            (
+                &["--assemble", "stlxr w1, x1, [sp]", "--entry"],
+                "status overlaps a source or base register",
             ),
             (
                 &["--assemble", "nop", "--entry", "--endian", "big"],

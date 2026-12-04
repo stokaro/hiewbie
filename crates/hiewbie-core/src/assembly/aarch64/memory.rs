@@ -310,6 +310,94 @@ fn check_writeback(mode: IndexMode, base: Gpr, reg: Transfer) -> Result<(), Asse
     Ok(())
 }
 
+pub(super) fn synchronization(
+    mnemonic: &str,
+    operands: &[&str],
+    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+) -> Result<u32, AssemblyError> {
+    const NON_EXCLUSIVE: u32 = 1 << 23;
+    const LOAD: u32 = 1 << 22;
+    const PAIR: u32 = 1 << 21;
+    const ACQUIRE_RELEASE: u32 = 1 << 15;
+
+    let (mnemonic, fixed_size) = if let Some(stem) = mnemonic.strip_suffix('b') {
+        (stem, Some(0))
+    } else if let Some(stem) = mnemonic.strip_suffix('h') {
+        (stem, Some(1))
+    } else {
+        (mnemonic, None)
+    };
+    let (flags, pair, has_status) = match mnemonic {
+        "ldar" => (NON_EXCLUSIVE | LOAD | ACQUIRE_RELEASE, false, false),
+        "stlr" => (NON_EXCLUSIVE | ACQUIRE_RELEASE, false, false),
+        "ldxr" => (LOAD, false, false),
+        "ldaxr" => (LOAD | ACQUIRE_RELEASE, false, false),
+        "stxr" => (0, false, true),
+        "stlxr" => (ACQUIRE_RELEASE, false, true),
+        "ldxp" => (LOAD | PAIR, true, false),
+        "ldaxp" => (LOAD | PAIR | ACQUIRE_RELEASE, true, false),
+        "stxp" => (PAIR, true, true),
+        "stlxp" => (PAIR | ACQUIRE_RELEASE, true, true),
+        _ => return Err(AssemblyError::UnknownMnemonic(mnemonic.into())),
+    };
+    let (status, first, second, memory) = match (pair, has_status, operands) {
+        (false, false, [first, memory]) => (None, *first, None, *memory),
+        (false, true, [status, first, memory]) => (Some(*status), *first, None, *memory),
+        (true, false, [first, second, memory]) => (None, *first, Some(*second), *memory),
+        (true, true, [status, first, second, memory]) => {
+            (Some(*status), *first, Some(*second), *memory)
+        }
+        _ => return operand_count(),
+    };
+    let first = gpr(first)?.plain()?;
+    if fixed_size.is_some() && first.wide {
+        return Err(AssemblyError::UnsupportedForm(
+            "Byte and halfword transfers require a W register",
+        ));
+    }
+    let size = fixed_size.unwrap_or(2 + u32::from(first.wide));
+    let second_index = second.map_or(Ok(31), |second| first.matching_data_index(second))?;
+    if pair && !has_status && first.index == second_index {
+        return Err(AssemblyError::UnsupportedForm(
+            "Exclusive pair loads require distinct destination registers",
+        ));
+    }
+
+    let (base, offset) = address(memory, None, size, resolve)?;
+    if !matches!(offset, Offset::Immediate(0, IndexMode::Offset)) {
+        return Err(AssemblyError::UnsupportedForm(
+            "Exclusive and ordered transfers require a base register with no displacement or writeback",
+        ));
+    }
+    let status_index = if let Some(status) = status {
+        let status = gpr(status)?.plain()?;
+        if status.wide {
+            return Err(AssemblyError::UnsupportedForm(
+                "Exclusive store status requires a W register",
+            ));
+        }
+        // A W status register and an X input still overlap at the same index.
+        if status.index == first.index
+            || (pair && status.index == second_index)
+            || (!base.stack && status.index == base.index)
+        {
+            return Err(AssemblyError::UnsupportedForm(
+                "Exclusive store status overlaps a source or base register",
+            ));
+        }
+        status.index
+    } else {
+        31
+    };
+    Ok(0x0800_0000
+        | (size << 30)
+        | flags
+        | (status_index << 16)
+        | (second_index << 10)
+        | (base.index << 5)
+        | first.index)
+}
+
 pub(super) fn atomic(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
     let [source, dest, address] = operands else {
         return operand_count();

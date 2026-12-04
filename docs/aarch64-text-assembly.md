@@ -51,6 +51,7 @@ uses the same core for review and application.
 | Carry and conditional operations | ADC/ADCS, SBC/SBCS, NGC/NGCS, conditional selects CSEL/CSINC/CSINV/CSNEG, aliases CINC/CINV/CNEG/CSET/CSETM, and CCMP/CCMN with a register or five-bit immediate and a four-bit NZCV immediate |
 | Bitfields and extract | BFM/SBFM/UBFM, BFC/BFI/BFXIL, SBFIZ/UBFIZ/SBFX/UBFX, sign and zero extension aliases SXTB/SXTH/SXTW and UXTB/UXTH/UXTW, and EXTR |
 | A64 integer and FP/Advanced SIMD memory | LDR/STR with W/X/S/D/Q, LDRB/H and STRB/H, LDRSW, the corresponding LDUR/STUR forms, LDP/STP. Supported forms enforce the appropriate scale, register width, and writeback constraints |
+| Armv8-A synchronization | LDAR/STLR, LDXR/LDAXR, and STXR/STLXR in byte, halfword, word, and doubleword widths. LDXP/LDAXP and STXP/STLXP for pairs of words or doublewords. CLREX, WFE, WFI, SEV, SEVL, and YIELD |
 | A64 system | NOP, BRK, SVC, DMB/DSB/ISB. MRS/MSR support TPIDR_EL0, FPCR, FPSR, and NZCV. TPIDRRO_EL0, CNTFRQ_EL0, and CNTVCT_EL0 are read-only |
 | FP and Advanced SIMD | Register FADD/FSUB/FMUL/FDIV with matching H/S/D sizes, register vector ADD/SUB on integer arrangements, selected AES and SHA256 operations |
 | Armv8 and later extensions | CRC32X/CRC32CX, W/X LSE LDADD variants, Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
@@ -64,6 +65,16 @@ Bitfield aliases require a nonempty field wholly within the register width.
 Extension aliases accept the canonical W source and the destination width
 specified for the instruction. These aliases emit one word. See the
 [Arm A64 general instruction reference](https://support.arm.com/documentation/100076/0100/A64-Instruction-Set-Reference/A64-General-Instructions?lang=en).
+
+Exclusive and ordered transfers accept an X register or SP as the address,
+with an optional explicit `#0` offset. Byte and halfword transfers use W
+registers. Store-exclusive status is a W register whose register number
+must differ from each data register and any numbered base register. Exclusive
+pair loads require distinct destinations of the same width. Register 31
+can denote WZR for the status and SP for the address in the same instruction.
+CLREX defaults to `#0xf` and accepts a four-bit immediate. See
+[Arm synchronization and semaphores](https://support.arm.com/documentation/ddi0487/maa/-Part-B-The-AArch64-Application-Level-Architecture/-Chapter-B2-The-AArch64-Application-Level-Memory-Model/-B2-12-Synchronization-and-semaphores)
+and the [A64 instruction index](https://support.arm.com/documentation/111108/2025-12/Base-Instructions?lang=en).
 
 Extended system register ranges, other processor extensions, full SVE/SVE2
 and SME matrix instruction coverage, relocations, and program-level assembly

@@ -67,6 +67,36 @@ fn aarch64_names_resolve_at_distinct_addresses_and_decode_back() {
 }
 
 #[test]
+fn aarch64_synchronization_rejects_unencodable_or_unpredictable_operands() {
+    for (source, reason) in [
+        ("ldaxrb x0, [x1]", "require a W register"),
+        ("stlrh x0, [x1]", "require a W register"),
+        ("ldxp x0, w1, [x2]", "widths must match"),
+        ("ldaxp w1, w1, [x0]", "distinct destination registers"),
+        ("ldxp xzr, xzr, [sp]", "distinct destination registers"),
+        ("stxr x0, x1, [x2]", "status requires a W register"),
+        ("stlxr w1, x1, [sp]", "status overlaps"),
+        ("stxr wzr, xzr, [sp]", "status overlaps"),
+        ("stxr w1, w2, [x1]", "status overlaps"),
+        ("stlxp w9, x8, x10, [x9]", "status overlaps"),
+        ("stxp w3, w1, w3, [sp]", "status overlaps"),
+        ("ldar x0, [x1, #1]", "no displacement or writeback"),
+        ("stlr x0, [x1, #0]!", "no displacement or writeback"),
+        ("ldxr x0, [x1, x2]", "no displacement or writeback"),
+        ("ldar sp, [x0]", "data register, not SP"),
+        ("ldxr w0, [w1]", "64-bit address register or SP"),
+        ("ldxr x0, [xzr]", "64-bit address register or SP"),
+        ("stxr w0, x1, [x2], #0", "Wrong number"),
+        ("clrex #0x10", "immediate is out of range"),
+        ("clrex #-1", "immediate is out of range"),
+        ("wfi #0", "Wrong number"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_diagnoses_address_register_and_shape_boundaries() {
     for (source, pc) in [
         ("adr x0, 201000", 0x1000), // no ADRP+ADD expansion

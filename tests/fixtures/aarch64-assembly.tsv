@@ -321,3 +321,45 @@
 1000	EE7D40D3	uxtw x14, w15	uxtw x14, w15
 1000	277D9F13	extr w7, w9, wzr, #0x1f	extr w7, w9, wzr, #0x1f
 1000	48FDC993	extr x8, x10, x9, #0x3f	extr x8, x10, x9, #0x3f
+# Armv8-A exclusive, ordered, and wait/event instructions, assembled at the baseline triple.
+1000	417C5F08	ldxrb w1, [x2]	ldxrb w1, [x2]
+1004	FF7F5F48	ldxrh wzr, [sp, #0]	ldxrh wzr, [sp, #0]
+1008	DE7F5F88	ldxr w30, [x30]	ldxr w30, [x30]
+100C	BF7F5FC8	ldxr xzr, [fp]	ldxr xzr, [x29]
+1010	41FC5F08	ldaxrb w1, [x2]	ldaxrb w1, [x2]
+1014	FFFF5F48	ldaxrh wzr, [sp, #0]	ldaxrh wzr, [sp, #0]
+1018	DEFF5F88	ldaxr w30, [x30]	ldaxr w30, [x30]
+101C	BFFF5FC8	ldaxr xzr, [fp]	ldaxr xzr, [x29]
+1020	41FCDF08	ldarb w1, [x2]	ldarb w1, [x2]
+1024	FFFFDF48	ldarh wzr, [sp, #0]	ldarh wzr, [sp, #0]
+1028	DEFFDF88	ldar w30, [x30]	ldar w30, [x30]
+102C	BFFFDFC8	ldar xzr, [fp]	ldar xzr, [x29]
+1030	41FC9F08	stlrb w1, [x2]	stlrb w1, [x2]
+1034	FFFF9F48	stlrh wzr, [sp, #0]	stlrh wzr, [sp, #0]
+1038	DEFF9F88	stlr w30, [x30]	stlr w30, [x30]
+103C	BFFF9FC8	stlr xzr, [fp]	stlr xzr, [x29]
+1040	E47F0308	stxrb w3, w4, [sp]	stxrb w3, w4, [sp]
+1044	5F7C0148	stxrh w1, wzr, [x2, #0]	stxrh w1, wzr, [x2, #0]
+1048	E77F1FC8	stxr wzr, x7, [sp]	stxr wzr, x7, [sp]
+104C	E4FF0308	stlxrb w3, w4, [sp]	stlxrb w3, w4, [sp]
+1050	5FFC0148	stlxrh w1, wzr, [x2, #0]	stlxrh w1, wzr, [x2, #0]
+1054	E7FF1FC8	stlxr wzr, x7, [sp]	stlxr wzr, x7, [sp]
+1058	9E7F1D88	stxr w29, w30, [x28]	stxr w29, w30, [x28]
+105C	9EFF1D88	stlxr w29, w30, [x28]	stlxr w29, w30, [x28]
+1060	A10C7F88	ldxp w1, w3, [x5]	ldxp w1, w3, [x5]
+1064	E07F7FC8	ldxp x0, xzr, [sp, #0]	ldxp x0, xzr, [sp, #0]
+1068	A18C7F88	ldaxp w1, w3, [x5]	ldaxp w1, w3, [x5]
+106C	E0FF7FC8	ldaxp x0, xzr, [sp, #0]	ldaxp x0, xzr, [sp, #0]
+1070	E5172388	stxp w3, w5, w5, [sp]	stxp w3, w5, w5, [sp]
+1074	E0073FC8	stxp wzr, x0, x1, [sp, #0]	stxp wzr, x0, x1, [sp, #0]
+1078	E5972388	stlxp w3, w5, w5, [sp]	stlxp w3, w5, w5, [sp]
+107C	E0873FC8	stlxp wzr, x0, x1, [sp, #0]	stlxp wzr, x0, x1, [sp, #0]
+1080	5F3F03D5	clrex	clrex
+1084	5F3003D5	clrex #0	clrex #0
+1088	5F3F03D5	clrex #0xf	clrex #0xf
+108C	5F2003D5	wfe	wfe
+1090	7F2003D5	wfi	wfi
+1094	9F2003D5	sev	sev
+1098	BF2003D5	sevl	sevl
+109C	3F2003D5	yield	yield
+10A0	E1FF5FC8	  LDAXR  X1, [SP, #0] ; owned test	ldaxr x1, [sp]

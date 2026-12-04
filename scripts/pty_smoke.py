@@ -4473,6 +4473,13 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original))
         session.send(ESC, "Cancel the conditional-select preview")
         session.send(
+            b"\x15stlxp wzr, x0, x1, [sp]\x10",
+            "Review a store-release exclusive pair",
+            expect_output=b"After   E0 87 3F C8",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the exclusive-pair preview")
+        session.send(
             b"\x15b 14000100C\x10",
             "Review the branch to the checked virtual address",
             expect_output=b"After   03 00 00 14",

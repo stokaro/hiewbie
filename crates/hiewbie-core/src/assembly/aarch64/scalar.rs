@@ -23,6 +23,14 @@ pub(super) fn encode(
             };
             Ok(base | ((unsigned(imm, 16, resolve)? as u32) << 5))
         }
+        "clrex" => {
+            let option = match operands {
+                [] => 15,
+                [option] => unsigned(option, 4, resolve)? as u32,
+                _ => return operand_count(),
+            };
+            Ok(0xd503_305f | (option << 8))
+        }
         "br" | "blr" | "ret" => {
             let rn = match operands {
                 [rn] => xreg(rn)?,
@@ -91,12 +99,18 @@ pub(super) fn encode(
             };
             Ok(base | (xreg(rm)? << 16) | (rn.index << 5) | rd.index)
         }
-        "nop" | "paciasp" | "pacibsp" | "autiasp" | "autibsp" | "retaa" | "retab" => {
+        "nop" | "yield" | "wfe" | "wfi" | "sev" | "sevl" | "paciasp" | "pacibsp" | "autiasp"
+        | "autibsp" | "retaa" | "retab" => {
             if !operands.is_empty() {
                 return operand_count();
             }
             Ok(match mnemonic {
                 "nop" => 0xd503_201f,
+                "yield" => 0xd503_203f,
+                "wfe" => 0xd503_205f,
+                "wfi" => 0xd503_207f,
+                "sev" => 0xd503_209f,
+                "sevl" => 0xd503_20bf,
                 "paciasp" => 0xd503_233f,
                 "pacibsp" => 0xd503_237f,
                 "autiasp" => 0xd503_23bf,

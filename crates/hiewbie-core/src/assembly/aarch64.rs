@@ -54,6 +54,11 @@ pub(super) fn encode(
         | "strb" | "strh" | "stur" | "sturb" | "sturh" | "ldp" | "stp" => {
             memory::encode(&mnemonic, args, &mut resolve)
         }
+        "ldar" | "ldarb" | "ldarh" | "stlr" | "stlrb" | "stlrh" | "ldxr" | "ldxrb" | "ldxrh"
+        | "ldaxr" | "ldaxrb" | "ldaxrh" | "stxr" | "stxrb" | "stxrh" | "stlxr" | "stlxrb"
+        | "stlxrh" | "ldxp" | "ldaxp" | "stxp" | "stlxp" => {
+            memory::synchronization(&mnemonic, args, &mut resolve)
+        }
         "ldadd" | "ldadda" | "ldaddl" | "ldaddal" => memory::atomic(&mnemonic, args),
         "ldraa" | "ldrab" | "stg" => memory::authenticated_or_tag(&mnemonic, args, &mut resolve),
         "dmb" | "dsb" | "isb" | "mrs" | "msr" | "irg" => scalar::system(&mnemonic, args),
@@ -82,9 +87,8 @@ pub(super) fn encode(
         | "adds" | "sub" | "subs" | "cmp" | "cmn" | "and" | "ands" | "orr" | "eor" | "tst"
         | "lsl" | "lsr" | "asr" | "ror" | "mul" | "madd" | "msub" | "sdiv" | "udiv" | "paciasp"
         | "pacibsp" | "autiasp" | "autibsp" | "retaa" | "retab" | "braa" | "brab" | "blraa"
-        | "blrab" | "bti" | "smstart" | "smstop" | "crc32x" | "crc32cx" => {
-            scalar::encode(&mnemonic, args, &mut resolve)
-        }
+        | "blrab" | "bti" | "smstart" | "smstop" | "crc32x" | "crc32cx" | "clrex" | "wfe"
+        | "wfi" | "sev" | "sevl" | "yield" => scalar::encode(&mnemonic, args, &mut resolve),
         _ => Err(AssemblyError::UnknownMnemonic(mnemonic)),
     }
 }

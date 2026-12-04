@@ -597,6 +597,13 @@ try {
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
+    await submit("stlxr w1, x1, [sp]");
+    await poll("rejection of the overlapping exclusive store status", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("status overlaps a source or base register"));
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    await clickLabel("F2 Asm");
     await submit("b 8");
     await poll("AArch64 branch preview", async () => (await text(".assembly-comparison")).includes("02 00 00 14"));
     await setAssemblySpan(7);
@@ -609,15 +616,20 @@ try {
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickFormButton("Apply");
     await waitPosition("0000000000000008");
+    await clickLabel("F2 Asm");
+    await submit("stlxp wzr, x0, x1, [sp]");
+    await poll("the exclusive-pair store preview", async () =>
+        (await text(".assembly-comparison")) === "Before\nE0 03 1F AA\nAfter\nE0 87 3F C8");
+    await clickFormButton("Apply");
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     assert.deepEqual(await downloadBytes("arm64-asm-review.bin.patched", aarch64Original.length),
-        Buffer.from("020000141F2003D5E0031FAA", "hex"));
+        Buffer.from("020000141F2003D5E0873FC8", "hex"));
     assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
     await key("Escape");
     await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium rejected unaligned AArch64 padding and downloaded an exact branch and NOP patch.");
+    console.log("PASS: Chromium rejected an overlapping AArch64 status register and unaligned padding, then downloaded the exact branch, NOP, and exclusive-pair store.");
 
     const semanticFixture = join(directory, "semantic-search.bin");
     const semanticBytes = Buffer.alloc(0x3f, 0x90);
