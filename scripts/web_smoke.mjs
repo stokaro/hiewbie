@@ -2703,6 +2703,76 @@ try {
     assert.deepEqual(await readFile(mixedArmFixture), mixedArmElfBytes);
     console.log("PASS: Chromium reported mixed ARM ELF reference profiles and excluded marked data.");
 
+    const mappedA64ElfBytes = Buffer.alloc(0x340);
+    const a64Symbols = Buffer.from("\0$x\0$d.literal\0$x.resume\0");
+    const a64Base = 0x10000;
+    Buffer.from("7f454c46020201", "hex").copy(mappedA64ElfBytes);
+    for (const [at, value, width] of [
+        [16, 2, 2], [18, 183, 2], [20, 1, 4], [24, a64Base, 8],
+        [32, 64, 8], [40, 0x200, 8], [52, 64, 2], [54, 56, 2],
+        [56, 1, 2], [58, 64, 2], [60, 5, 2],
+        [64, 1, 4], [68, 5, 4], [72, 0x100, 8], [80, a64Base, 8],
+        [88, a64Base, 8], [96, 0x40, 8], [104, 0x40, 8], [112, 1, 8],
+    ]) {
+        if (width === 8) mappedA64ElfBytes.writeBigUInt64BE(BigInt(value), at);
+        else mappedA64ElfBytes.writeUIntBE(value, at, width);
+    }
+    const a64FieldLayout = [[4, 4], [8, 8], [16, 8], [24, 8], [32, 8], [40, 4], [44, 4], [48, 8], [56, 8]];
+    for (const [index, fields] of [
+        [1, [1, 6, a64Base, 0x100, 0x1c, 0, 0, 4, 0]],
+        [2, [2, 0, 0, 0x160, 96, 3, 4, 8, 24]],
+        [3, [3, 0, 0, 0x1c0, a64Symbols.length, 0, 0, 1, 0]],
+        [4, [4, 0, 0, 0x1e0, 24, 2, 0, 8, 24]],
+    ]) {
+        fields.forEach((value, field) => {
+            const [offset, width] = a64FieldLayout[field];
+            const at = 0x200 + index * 64 + offset;
+            if (width === 8) mappedA64ElfBytes.writeBigUInt64BE(BigInt(value), at);
+            else mappedA64ElfBytes.writeUInt32BE(value, at);
+        });
+    }
+    for (const [index, [symbol, offset]] of [[1, 0], [4, 4], [15, 16]].entries()) {
+        const at = 0x178 + index * 24;
+        mappedA64ElfBytes.writeUInt32BE(symbol, at);
+        mappedA64ElfBytes.writeUInt16BE(1, at + 6);
+        mappedA64ElfBytes.writeBigUInt64BE(BigInt(a64Base + offset), at + 8);
+    }
+    a64Symbols.copy(mappedA64ElfBytes, 0x1c0);
+    for (const [at, value] of [[0x1e0, a64Base + 8], [0x1e8, 1027], [0x1f0, a64Base + 20]]) {
+        mappedA64ElfBytes.writeBigUInt64BE(BigInt(value), at);
+    }
+    // A64 instruction bytes are little-endian even in this big-endian ELF.
+    Buffer.from("05000014040000140000000000000000FDFFFF17C0035FD660FFFF10", "hex")
+        .copy(mappedA64ElfBytes, 0x100);
+    const mappedA64Elf = join(directory, "aarch64-elf-mapping-symbols.elf");
+    await writeFile(mappedA64Elf, mappedA64ElfBytes);
+    await selectFile("#file", mappedA64Elf);
+    await poll("the mixed AArch64 ELF fixture", async () =>
+        (await text("#filename")) === "aarch64-elf-mapping-symbols.elf");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":260}');
+    await poll("the inline ARM64 data row in Decode", async () =>
+        (await text("#viewport")).includes("ELF $d mapping"));
+    await runNamed("navigate.goto", '{"offset":276}');
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text("#dialog-form"), /Region 100\.\.140 · aarch64 .*skip marked data/);
+    assert.match(await text(referenceRows), /0100.*Branch.*05000014/);
+    assert.match(await text(referenceRows), /0108.*Relocated pointer/);
+    assert.doesNotMatch(await text(referenceRows), /0104.*Branch/);
+    await referenceButton("Close");
+    await runNamed("block.select-file-range", '{"offset":260,"length":12}');
+    await runNamed("navigate.goto", '{"offset":276}');
+    await runNamed("analysis.toggle-reference-alignment");
+    await runNamed("analysis.reference-list", '{"scope":"selection"}');
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text("#dialog-form"), /Selection 104\.\.110 · data only .*no instruction starts/);
+    assert.match(await text(referenceRows), /0108.*Relocated pointer/);
+    await referenceButton("Close");
+    await runNamed("analysis.toggle-reference-alignment");
+    assert.deepEqual(await readFile(mappedA64Elf), mappedA64ElfBytes);
+    console.log("PASS: Chromium excluded marked AArch64 ELF data from instruction scans and kept its relocation.");
+
     const damagedArmElf = join(directory, "arm-elf-unavailable-mapping-symbols.elf");
     const damagedArmElfBytes = Buffer.from(mixedArmElfBytes);
     damagedArmElfBytes.writeUInt32LE(8, 0x250 + 36); // Invalid SHT_SYMTAB entry width.

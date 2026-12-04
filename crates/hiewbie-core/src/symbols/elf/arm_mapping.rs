@@ -1,9 +1,9 @@
-//! ARM ELF32 section-relative code and data boundaries.
+//! ARM and AArch64 ELF section-relative code and data boundaries.
 
 use super::{
     ArmMapping, ArmMappingKind, Entry, Executable, FileRange, Reader, SymbolTarget, TargetSections,
 };
-use crate::formats::VirtualAddress;
+use crate::formats::{Machine, VirtualAddress};
 use crate::{ByteSource, FileOffset};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -14,30 +14,35 @@ pub(super) struct Marker {
 }
 
 impl Marker {
+    pub(super) fn kind(machine: Machine, name: &str) -> Option<ArmMappingKind> {
+        match (machine, name.split('.').next()?) {
+            (Machine::Arm, "$a") => Some(ArmMappingKind::Arm),
+            (Machine::Arm, "$t") => Some(ArmMappingKind::Thumb),
+            (Machine::Aarch64, "$x") => Some(ArmMappingKind::Aarch64),
+            (_, "$d") => Some(ArmMappingKind::Data),
+            _ => None,
+        }
+    }
+
     pub(super) fn new(
         image: &Executable,
         section: usize,
         entry: Entry,
-        name: &str,
+        kind: ArmMappingKind,
         target: SymbolTarget,
-    ) -> Option<Self> {
-        let (kind, alignment) = match name.split('.').next()? {
-            "$a" => (ArmMappingKind::Arm, 4),
-            "$t" => (ArmMappingKind::Thumb, 2),
-            "$d" => (ArmMappingKind::Data, 1),
-            _ => return None,
-        };
+    ) -> Self {
+        let alignment = kind.mode().map_or(1, |mode| mode.alignment() as u64);
         // Keep a rejected marker in its section group. Dropping it would
         // let the preceding interval extend across an unverified transition.
         let valid = entry.binding == 0
             && entry.kind == 0
             && entry.size == 0
             && entry.value.is_multiple_of(alignment);
-        Some(Self {
+        Self {
             section,
             offset: valid.then(|| target.file_offset(image).ok()).flatten(),
             kind,
-        })
+        }
     }
 }
 

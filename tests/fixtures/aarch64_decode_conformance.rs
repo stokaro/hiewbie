@@ -10,6 +10,13 @@ use hiewbie_core::{
 #[path = "aarch64_images.rs"]
 mod aarch64_images;
 
+#[path = "aarch64_elf_mapping_conformance.rs"]
+mod elf_mappings;
+
+pub fn check_elf_mapping_symbols() -> usize {
+    elf_mappings::check_mapping_symbols() + elf_mappings::check_mapping_changes()
+}
+
 fn word_bytes(text: &str) -> [u8; 4] {
     u32::from_str_radix(text, 16).unwrap().to_be_bytes()
 }

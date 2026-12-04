@@ -65,7 +65,11 @@ impl ReferenceList {
     pub fn incomplete_reason(&self) -> Option<&'static str> {
         (self.progress == ReferenceListProgress::Incomplete).then_some(
             if self.query.arm_mappings_incomplete {
-                "Incomplete ARM ELF mapping symbols"
+                if matches!(self.query.mode, crate::instructions::DecodeMode::Aarch64) {
+                    "Incomplete AArch64 ELF mapping symbols"
+                } else {
+                    "Incomplete ARM ELF mapping symbols"
+                }
             } else {
                 "Incomplete relocation metadata"
             },
@@ -142,9 +146,11 @@ impl ReferenceList {
             Ok(SearchProgress::NotFound | SearchProgress::DifferentByteMiss { .. }) => {
                 self.progress = ReferenceListProgress::Complete;
             }
-            Err(Error::ReferenceScanIncomplete | Error::ReferenceArmMappingsIncomplete) => {
-                self.progress = ReferenceListProgress::Incomplete
-            }
+            Err(
+                Error::ReferenceScanIncomplete
+                | Error::ReferenceArmMappingsIncomplete
+                | Error::ReferenceAarch64MappingsIncomplete,
+            ) => self.progress = ReferenceListProgress::Incomplete,
             Err(error) => return Err(error),
         }
         Ok(self.progress)

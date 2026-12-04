@@ -145,7 +145,7 @@ pub(super) fn parse<S: ByteSource>(
     }
     let file_type = layout.file_type;
     let mut result = SymbolTable::new(image);
-    let has_arm_mappings = image.format == BinaryFormat::Elf32 && image.machine == Machine::Arm;
+    let has_arm_mappings = ArmMapping::applies_to(image);
     let has_loader = matches!(file_type, 2 | 3) && image.elf_dynamic.is_some();
     let sections = if let Some(error) = layout.section_problem.take() {
         Err(error)
@@ -650,15 +650,22 @@ fn parse_table<S: ByteSource>(
         }
         let (target, interpretation) =
             target(reader, image, targets, section_index, entry, file_type)?;
-        if image.format == BinaryFormat::Elf32
-            && image.machine == Machine::Arm
-            && section.kind == SHT_SYMTAB
-            && let Some(section_index) = section_index
-            && sections[section_index].kind != SHT_NOBITS
-            && (file_type == 1 || sections[section_index].flags & SHF_ALLOC != 0)
-            && let Some(marker) = Marker::new(image, section_index, entry, &name, target)
+        if section.kind == SHT_SYMTAB
+            && ArmMapping::applies_to(image)
+            && let Some(marker_kind) = Marker::kind(image.machine, &name)
         {
-            targets.arm_markers.push(marker);
+            let section_index = section_index
+                .ok_or_else(|| reader.invalid("ELF mapping symbol does not name a section", at))?;
+            let mapped = &sections[section_index];
+            if mapped.kind != SHT_NOBITS && (file_type == 1 || mapped.flags & SHF_ALLOC != 0) {
+                targets.arm_markers.push(Marker::new(
+                    image,
+                    section_index,
+                    entry,
+                    marker_kind,
+                    target,
+                ));
+            }
         }
         let table_name = if section.kind == SHT_DYNSYM {
             "dynsym"

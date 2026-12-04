@@ -81,7 +81,12 @@ pub struct ReferenceQuery {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ReferenceBoundaries {
     Default,
-    ArmElf { arm: bool, thumb: bool, data: bool },
+    ArmElf {
+        arm: bool,
+        thumb: bool,
+        aarch64: bool,
+        data: bool,
+    },
 }
 
 impl ReferenceBoundaries {
@@ -103,7 +108,7 @@ impl ReferenceBoundaries {
             return Self::Default;
         }
 
-        let (mut arm, mut thumb, mut data) = (false, false, false);
+        let (mut arm, mut thumb, mut aarch64, mut data) = (false, false, false, false);
         let mut uses_fallback = false;
         let mut boundary = start;
         for span in spans {
@@ -115,16 +120,23 @@ impl ReferenceBoundaries {
             match span.kind {
                 ArmMappingKind::Arm => arm = true,
                 ArmMappingKind::Thumb => thumb = true,
+                ArmMappingKind::Aarch64 => aarch64 = true,
                 ArmMappingKind::Data => data = true,
             }
-            if arm && thumb && data {
+            if data && (aarch64 || arm && thumb) {
                 break;
             }
         }
         uses_fallback |= boundary < end;
         arm |= uses_fallback && fallback == Some(DecodeMode::Arm);
         thumb |= uses_fallback && fallback == Some(DecodeMode::Thumb);
-        Self::ArmElf { arm, thumb, data }
+        aarch64 |= uses_fallback && fallback == Some(DecodeMode::Aarch64);
+        Self::ArmElf {
+            arm,
+            thumb,
+            aarch64,
+            data,
+        }
     }
 }
 
@@ -146,6 +158,7 @@ impl ReferenceQuery {
     pub fn source_modes(&self) -> &[DecodeMode] {
         match self.boundaries {
             ReferenceBoundaries::Default => std::slice::from_ref(&self.mode),
+            ReferenceBoundaries::ArmElf { aarch64: true, .. } => &[DecodeMode::Aarch64],
             ReferenceBoundaries::ArmElf { arm, thumb, .. } => match (arm, thumb) {
                 (true, true) => &[DecodeMode::Arm, DecodeMode::Thumb],
                 (true, false) => &[DecodeMode::Arm],
@@ -167,14 +180,25 @@ impl ReferenceQuery {
     /// Assumptions used to choose candidate instruction starts.
     pub const fn instruction_starts(self) -> &'static str {
         if self.arm_mappings_incomplete {
-            return if self.bytewise {
-                "Byte starts within checked ARM ELF code ranges only"
-            } else {
-                "ISA alignment within checked ARM ELF code ranges only"
+            return match (self.mode, self.bytewise) {
+                (DecodeMode::Aarch64, true) => {
+                    "Byte starts within checked AArch64 ELF code ranges only"
+                }
+                (DecodeMode::Aarch64, false) => {
+                    "ISA alignment within checked AArch64 ELF code ranges only"
+                }
+                (_, true) => "Byte starts within checked ARM ELF code ranges only",
+                (_, false) => "ISA alignment within checked ARM ELF code ranges only",
             };
         }
-        if let ReferenceBoundaries::ArmElf { arm, thumb, data } = self.boundaries {
-            if !arm && !thumb {
+        if let ReferenceBoundaries::ArmElf {
+            arm,
+            thumb,
+            aarch64,
+            data,
+        } = self.boundaries
+        {
+            if !arm && !thumb && !aarch64 {
                 return "ELF-marked data (no instruction starts)";
             }
             return match (self.bytewise, data) {
@@ -216,6 +240,7 @@ impl ReferenceQuery {
             ReferenceBoundaries::ArmElf {
                 arm: false,
                 thumb: false,
+                aarch64: false,
                 ..
             }
         ) {
@@ -1178,7 +1203,11 @@ impl ReferenceScan {
 
     fn finish(&self, analysis: &Analysis) -> Result<SearchProgress, Error> {
         if self.arm_mappings_incomplete {
-            return Err(Error::ReferenceArmMappingsIncomplete);
+            return Err(if self.profile.mode == DecodeMode::Aarch64 {
+                Error::ReferenceAarch64MappingsIncomplete
+            } else {
+                Error::ReferenceArmMappingsIncomplete
+            });
         }
         if analysis.executable.as_ref().is_some_and(|image| {
             image.pointer_relocations_incomplete

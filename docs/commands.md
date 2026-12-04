@@ -1665,7 +1665,12 @@ Headless `--disassemble` uses the portable decoder's instruction interpretation.
 In Code view outside edit mode, the displayed labels follow destinations in the
 current window. The default keys are 1–9 and A–Z. Direct branches keep Code open.
 An AArch64 branch requires an aligned destination with all four instruction
-bytes backed by a contiguous file span. In a mapped x86 image,
+bytes backed by a contiguous file span. In automatic AArch64 ELF Decode,
+`$x` markers start instruction ranges and `$d` markers display inline data as
+raw bytes. The entire destination instruction must fit within its range.
+Branches into marked data or unverified ranges after a mapping failure
+have no follow label. A PC-relative data operand can still open the backed
+bytes in Hex. In a mapped x86 image,
 fixed-address and PC-relative memory operands and address-like MOV literals
 open Hex at the target byte. A numbered near indirect CALL or JMP reads the
 complete file-backed pointer and opens Code at its checked destination. The
@@ -1830,8 +1835,9 @@ ADRP matches the page address it encodes. The instruction-aligned Thumb scan
 carries known IT state between chunks and into Decode when opening a hit.
 The Code return key restores that state when cycling through visited hits
 from the current document generation and interpretation.
-Byte-by-byte scanning does not establish IT state. Automatic ARM ELF interpretation uses
-the mapping symbols to select A32 and Thumb ranges and skip marked data.
+Byte-by-byte scanning does not establish IT state. Automatic ELF interpretation
+uses mapping symbols to select A32, Thumb, or AArch64 ranges. Both scan
+strides skip marked data as an instruction source.
 Unmapped and ambiguous bytes are skipped. An instruction can span adjacent
 load mappings when every byte maps in both directions and the file and virtual
 addresses remain contiguous. Source bytes shared by multiple virtual mappings,
@@ -1928,12 +1934,13 @@ reported as incomplete when the scan ends.
 
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search
-exhausts its scope. If automatic ARM ELF mapping symbols are damaged or exceed
+exhausts its scope. If automatic ARM or AArch64 ELF mapping symbols are damaged or exceed
 inspection limits, F6 and the result list scan only verified code ranges and
 backed relocations. They report the missing mapping metadata at the end of the
 scan. A stripped image or an explicitly selected Decode profile can use its own
 default instruction boundaries.
-[Arm ELF mapping symbols](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#mapping-symbols)
+[Arm ELF32 mapping symbols](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#mapping-symbols) ·
+[AArch64 ELF mapping symbols](https://github.com/ARM-software/abi-aa/blob/2025Q1/aaelf64/aaelf64.rst#565-mapping-symbols)
 
 Choose `analysis.reference-list` in the F1 command catalog to browse results.
 Leave the argument field empty to scan the selected image or the entire raw
@@ -1974,13 +1981,13 @@ Headless replays include the current page in the `references` report. Its scope,
 instruction-start policy, profile, backend version, byte order, reference
 classes, and scan position describe the analysis. Each instruction row also
 reports its effective mode, including hits in mixed ARM and Thumb code.
-In automatic ARM ELF interpretation, the terminal and browser list the source
+In automatic ARM and AArch64 ELF interpretation, the terminal and browser list the source
 profiles in the selected range and show that ELF boundaries limit instruction
 starts. Both strides skip ELF-marked data as instruction sources. A range
 containing only marked data can still return relocation hits. JSON preserves
 the default `profile` and adds `source_profiles`, which is empty when there
 are no checked instruction sources. On incomplete scans it also reports
-`incomplete_reason`. An explicit Decode profile disables the ARM ELF annotations.
+`incomplete_reason`. An explicit Decode profile bypasses ELF mapping annotations.
 
 [Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types),
 the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html),

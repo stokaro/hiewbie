@@ -533,9 +533,7 @@ impl Analysis {
 
     fn uses_arm_instruction_mappings(&self) -> bool {
         self.interpretation.mode.is_none()
-            && self.executable.as_ref().is_some_and(|image| {
-                image.format == BinaryFormat::Elf32 && image.machine == Machine::Arm
-            })
+            && self.executable.as_ref().is_some_and(ArmMapping::applies_to)
     }
 
     pub fn is_current(&self, document: &Document<impl ByteSource>) -> bool {
@@ -785,15 +783,8 @@ impl Analysis {
             let offset = self
                 .contiguous_virtual_span(address, width, len)
                 .map_err(|error| analysis_error(format!("AArch64 code destination: {error}")))?;
-            let window = self.instruction_window(offset);
-            if window.data.is_some()
-                || window
-                    .end
-                    .is_some_and(|end| end.get() - offset.get() < width as u64)
-            {
-                return Err(analysis_error(
-                    "AArch64 code destination intersects marked data",
-                ));
+            if let Some(problem) = self.aarch64_destination_problem(offset) {
+                return Err(analysis_error(problem));
             }
             return Ok(offset);
         }
@@ -806,6 +797,21 @@ impl Analysis {
             return self.virtual_offset(address, len);
         }
         check_target_offset(FileOffset::new(address.get()), len)
+    }
+
+    fn aarch64_destination_problem(&self, offset: FileOffset) -> Option<&'static str> {
+        let window = self.instruction_window(offset);
+        if window.data.is_some()
+            || window.end.is_some_and(|end| {
+                end.get() - offset.get() < DecodeMode::Aarch64.alignment() as u64
+            })
+        {
+            return Some("AArch64 code destination intersects marked data");
+        }
+        if window.mode.is_none() && self.arm_instruction_mappings_incomplete() {
+            return Some("AArch64 code destination has no verified ELF instruction mapping");
+        }
+        None
     }
 
     fn reject_marked_code_destination(&self, offset: FileOffset) -> Result<(), Error> {
@@ -1815,12 +1821,24 @@ impl Analysis {
                 };
                 (None, problem)
             };
+            let elf_branch_problem = if mode == DecodeMode::Aarch64
+                && self.uses_arm_instruction_mappings()
+                && let Some(branch) = instruction.direct_branch
+                && let Ok(target) = self.operand_offset(branch.address, document.len())
+            {
+                self.aarch64_destination_problem(target)
+            } else {
+                None
+            };
+            if elf_branch_problem.is_some() {
+                instruction.direct_branch = None;
+            }
             let branch_problem = if ambiguous_source
                 || ambiguous_continuation && instruction.status == DecodeStatus::Truncated
             {
                 Some("instruction source belongs to overlapping mappings")
             } else {
-                branch_problem
+                elf_branch_problem.or(branch_problem)
             };
             let branch = dos_target
                 .map(dos_branch_target)

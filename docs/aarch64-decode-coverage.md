@@ -54,6 +54,24 @@ remains available for inspection.
 [Arm ISA overview](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf) ·
 [Arm instruction fetch alignment](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_Overview.pdf#page=26)
 
+## ELF code and data boundaries
+
+Automatic AArch64 ELF Decode uses local `$x` and `$d` mapping symbols,
+including suffixed names, to keep instructions and embedded data in separate
+ranges. It keeps A64 instruction bytes little-endian for either ELF data
+order. Numbered branches require a complete instruction destination outside
+marked data. A PC-relative data operand can still follow its checked file
+offset in Hex.
+
+Both F6 scan strides exclude marked data as an instruction source. A valid
+relocation in that data remains a separate hit. Image, region, and selection
+queries report the source profile and the mapping limits for their scope.
+If mapping metadata is damaged, a scan uses verified instruction ranges and
+backed relocations and reports incomplete coverage. Stripped images use
+default instruction boundaries. An explicit Decode profile bypasses the
+mapping annotations.
+[AAELF64 mapping symbols](https://github.com/ARM-software/abi-aa/blob/2025Q1/aaelf64/aaelf64.rst#565-mapping-symbols).
+
 ## Versioned coverage
 
 The corpus qualifies concrete forms and operand variations. Expanded
