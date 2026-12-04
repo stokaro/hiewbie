@@ -76,6 +76,12 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             ("scvtf s31, d4", &["--entry"], "9F 00 3C 9E\n"),
             ("tlbip vae1is, x30, xzr", &["--entry"], "3E 83 48 D5\n"),
             ("msr daifset, #15t", &["--entry"], "DF 4F 03 D5\n"),
+            ("ldclrpal x30, x19, [sp]", &["--entry"], "FE 13 F3 19\n"),
+            (
+                "caspalt x28, x29, x30, xzr, [sp]",
+                &["--entry"],
+                "FE FF DC 49\n",
+            ),
         ] {
             let mut args = vec!["--read-only", "--assemble", source];
             args.extend_from_slice(position);
@@ -117,6 +123,10 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             (
                 &["--assemble", "msrr ttbr0_el1, x1, x2", "--entry"],
                 "even X register",
+            ),
+            (
+                &["--assemble", "caspt x1, x2, x30, xzr, [sp]", "--entry"],
+                "even register and its successor",
             ),
             (
                 &["--assemble", "nop", "--entry", "--endian", "big"],

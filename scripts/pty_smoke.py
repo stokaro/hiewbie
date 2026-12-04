@@ -4515,6 +4515,13 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original))
         session.send(ESC, "Cancel the PSTATE preview")
         session.send(
+            b"\x15caspalt x28, x29, x30, xzr, [sp]\x10",
+            "Review an unprivileged compare-and-swap pair",
+            expect_output=b"After   FE FF DC 49",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the compare-and-swap preview")
+        session.send(
             b"\x15b 14000100C\x10",
             "Review the branch to the checked virtual address",
             expect_output=b"After   03 00 00 14",

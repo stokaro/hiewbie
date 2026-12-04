@@ -163,6 +163,24 @@ fn aarch64_assembly_seed_preserves_decimal_operands_and_original_bytes() {
 }
 
 #[test]
+fn aarch64_assembly_seed_preserves_atomic_ordering_and_operands() {
+    for (bytes, source) in [
+        ([0xff, 0x03, 0xff, 0xf8], "ldaddal xzr, xzr, [sp]"),
+        ([0xfe, 0x13, 0xf3, 0x19], "ldclrpal x30, x19, [sp]"),
+        ([0xfe, 0xff, 0xdc, 0x49], "caspalt x28, x29, x30, xzr, [sp]"),
+        ([0xff, 0x07, 0x7e, 0x59], "sttaddl x30, [sp]"),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        assert_eq!(editor.assemble_at_cursor(&seeded.text).unwrap(), [bytes]);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
 fn aarch64_scalar_float_assembly_seeds_round_trip_from_decode() {
     for (bytes, source) in [
         ([0x1a, 0xf4, 0xff, 0x1e], "fccmpe h0, h31, #0xa, nv"),

@@ -59,7 +59,8 @@ uses the same core for review and application.
 | Scalar FP | FMOV from a matching H/S/D register or an encodable decimal constant, FABS/FNEG/FSQRT, FRINTN/P/M/Z/A/X/I, FADD/FSUB/FMUL/FDIV/FMAX/FMIN/FMAXNM/FMINNM/FNMUL, FMADD/FMSUB/FNMADD/FNMSUB, FCMP/FCMPE, FCCMP/FCCMPE, FCSEL, and FCVT between distinct H/S/D widths |
 | Scalar FP and integer conversion | SCVTF/UCVTF, FCVTNS/NU/PS/PU/MS/MU/AS/AU/ZS/ZU, scaled SCVTF/UCVTF/FCVTZS/FCVTZU, FEAT_JSCVT FJCVTZS, and bitwise FMOV transfers between general and FP registers or an upper D lane |
 | Advanced SIMD | Register vector ADD/SUB on integer arrangements and selected AES and SHA256 operations |
-| Armv8 and later extensions | W/X LSE LDADD variants, Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
+| Atomic memory operations | FEAT_LSE CAS, CASP, SWP and all eight load/update and store-only operations, FEAT_LSE128 LDCLRP/LDSETP/SWPP, and the FEAT_LSUI unprivileged compare-and-swap, swap, add/clear/set and exclusive operations |
+| Armv8 and later extensions | Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
 | SVE | PTRUE, WHILELO/WHILELT, unpredicated vector ADD/SUB, and same-size single-register contiguous LD1B/H/W/D and ST1B/H/W/D with signed MUL VL offsets |
 | SVE2 and SME | EOR3, SQXTNB/SQXTNT, SMSTART/SMSTOP with optional SM or ZA selector |
 
@@ -128,6 +129,17 @@ CLREX defaults to `#0xf` and accepts a four-bit immediate. See
 [Arm synchronization and semaphores](https://support.arm.com/documentation/ddi0487/maa/-Part-B-The-AArch64-Application-Level-Architecture/-Chapter-B2-The-AArch64-Application-Level-Memory-Model/-B2-12-Synchronization-and-semaphores)
 and the [A64 instruction index](https://support.arm.com/documentation/111108/2025-12/Base-Instructions?lang=en).
 
+LSE read-modify-write instructions take a base register or SP without
+displacement or writeback. The ordering suffix is empty, A, L, or AL
+and precedes a B or H size suffix. Store-only aliases accept relaxed
+or release ordering. CASP and unprivileged CASPT require two consecutive
+register pairs with even first registers. Quadword LDCLRP, LDSETP, and
+SWPP require two distinct numbered X registers. Unprivileged CAST and
+CASPT use X register operands. The unprivileged exclusive store status
+uses the same overlap checks as the base exclusive store.
+[Arm FEAT_LSE](https://support.arm.com/documentation/ddi0487/mc/-Part-A-Arm-Architecture-Introduction-and-Overview/-Chapter-A2-A-profile-Architecture-Extensions/-A2-2-Armv8-A-architecture-extensions/-A2-2-2-The-Armv8-1-architecture-extension?lang=en) ·
+[Arm atomic instructions](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-2-Loads-and-stores/-C3-2-17-Atomic-instructions?lang=en)
+
 System-register operands accept the names in the [shared register table](../crates/hiewbie-core/src/aarch64_system.rs) or
 `S<op0>_<op1>_C<CRn>_C<CRm>_<op2>` with `op0` equal to 2 or 3.
 Read-only named registers such as MIDR_EL1 and CNTVCT_EL0 reject named writes.
@@ -160,7 +172,10 @@ in-tree Rust compiled with the same core on native and WASM targets.
 
 The [corpus test](../crates/hiewbie-core/src/assembly/aarch64_tests.rs) checks
 exact bytes, explicit rejections, and resolving the same symbol from distinct
-instruction addresses. The [editor tests](../crates/hiewbie-core/src/analysis_tests.rs)
+instruction addresses. The [LSE corpus](../tests/fixtures/aarch64-ordered-memory.tsv)
+and [LSUI corpus](../tests/fixtures/aarch64-lsui-atomics.tsv) supply additional
+LLVM-assembled atomic operands and their expected Decode spellings.
+The [editor tests](../crates/hiewbie-core/src/analysis_tests.rs)
 exercise mapped and raw addresses, both ELF data byte orders, and preservation
 of edit state. The [headless assembly tests](../crates/hiewbie/tests/analysis_cli.rs)
 verify exact branch, literal, page-relative, and conditional encodings.

@@ -476,10 +476,10 @@ pub(super) fn synchronization(
     let (flags, pair, has_status) = match mnemonic {
         "ldar" => (NON_EXCLUSIVE | LOAD | ACQUIRE_RELEASE, false, false),
         "stlr" => (NON_EXCLUSIVE | ACQUIRE_RELEASE, false, false),
-        "ldxr" => (LOAD, false, false),
-        "ldaxr" => (LOAD | ACQUIRE_RELEASE, false, false),
-        "stxr" => (0, false, true),
-        "stlxr" => (ACQUIRE_RELEASE, false, true),
+        "ldxr" | "ldtxr" => (LOAD, false, false),
+        "ldaxr" | "ldatxr" => (LOAD | ACQUIRE_RELEASE, false, false),
+        "stxr" | "sttxr" => (0, false, true),
+        "stlxr" | "stltxr" => (ACQUIRE_RELEASE, false, true),
         "ldxp" => (LOAD | PAIR, true, false),
         "ldaxp" => (LOAD | PAIR | ACQUIRE_RELEASE, true, false),
         "stxp" => (PAIR, true, true),
@@ -501,6 +501,7 @@ pub(super) fn synchronization(
             "Byte and halfword transfers require a W register",
         ));
     }
+    let unprivileged = matches!(mnemonic, "ldtxr" | "ldatxr" | "sttxr" | "stltxr");
     let size = fixed_size.unwrap_or(2 + u32::from(first.wide));
     let second_index = second.map_or(Ok(31), |second| first.matching_data_index(second))?;
     if pair && !has_status && first.index == second_index {
@@ -535,38 +536,17 @@ pub(super) fn synchronization(
     } else {
         31
     };
-    Ok(0x0800_0000
-        | (size << 30)
+    let opcode = if unprivileged {
+        0x8900_0000 | (u32::from(first.wide) << 30)
+    } else {
+        0x0800_0000 | (size << 30)
+    };
+    Ok(opcode
         | flags
         | (status_index << 16)
         | (second_index << 10)
         | (base.index << 5)
         | first.index)
-}
-
-pub(super) fn atomic(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
-    let [source, dest, address] = operands else {
-        return operand_count();
-    };
-    let source = gpr(source)?.plain()?;
-    let dest = gpr(dest)?.plain()?;
-    source.same_width(dest)?;
-    let base = address
-        .strip_prefix('[')
-        .and_then(|s| s.strip_suffix(']'))
-        .ok_or(AssemblyError::Syntax(
-            "Expected an atomic memory base register",
-        ))?;
-    let base = gpr(base.trim())?.address()?;
-    let acquire = matches!(mnemonic, "ldadda" | "ldaddal");
-    let release = matches!(mnemonic, "ldaddl" | "ldaddal");
-    Ok(0xb820_0000
-        | (u32::from(source.wide) << 30)
-        | (u32::from(acquire) << 23)
-        | (u32::from(release) << 22)
-        | (source.index << 16)
-        | (base.index << 5)
-        | dest.index)
 }
 
 pub(super) fn authenticated_or_tag(

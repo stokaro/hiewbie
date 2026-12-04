@@ -53,6 +53,80 @@ fn aarch64_assembly_reproduces_named_system_operation_fixtures() {
 }
 
 #[test]
+fn aarch64_assembly_reproduces_lse_and_lsui_fixtures() {
+    for fixture in [
+        include_str!("../../../../tests/fixtures/aarch64-ordered-memory.tsv"),
+        include_str!("../../../../tests/fixtures/aarch64-lsui-atomics.tsv"),
+    ] {
+        for row in fixture.lines().filter(|row| !row.starts_with('#')) {
+            let [family, bytes, source, expected]: [&str; 4] =
+                row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+            if !matches!(
+                family,
+                "lse" | "lse128" | "a64-lsui-cas" | "a64-lsui-rmw" | "a64-lsui-exclusive"
+            ) || source.starts_with(".inst")
+                || matches!(expected, "unknown" | "invalid" | "-")
+                || expected.contains(';')
+            {
+                continue;
+            }
+            let bytes = u32::from_str_radix(bytes, 16).unwrap().to_be_bytes();
+            assert_eq!(encoded(source, 0x1000), Ok(vec![bytes.to_vec()]), "{row}");
+            assert_eq!(encoded(expected, 0x1000), Ok(vec![bytes.to_vec()]), "{row}");
+        }
+    }
+}
+
+#[test]
+fn aarch64_assembly_checks_atomic_operands_and_register_pairs() {
+    for (source, reason) in [
+        ("ldaddb x1, x2, [x3]", "require W registers"),
+        ("swpalh w1, x2, [x3]", "widths must match"),
+        ("ldclral x1, x2, [x3, #0]", "no displacement or writeback"),
+        ("ldclral x1, x2, [x3]!", "no displacement or writeback"),
+        ("staddl w1, [xzr]", "64-bit address register or SP"),
+        ("ldsetal sp, x0, [x1]", "data register, not SP"),
+        ("ldeorala x0, x1, [x2]", "Illegal instruction"),
+        ("stuminab w0, [x2]", "Illegal instruction"),
+        ("swpph w1, w2, [sp]", "Illegal instruction"),
+        ("caspb w0, w1, w2, w3, [sp]", "Illegal instruction"),
+        (
+            "caspt x1, x2, x30, xzr, [sp]",
+            "even register and its successor",
+        ),
+        (
+            "casp x2, x3, x30, x0, [sp]",
+            "even register and its successor",
+        ),
+        ("casp x2, w3, x30, xzr, [sp]", "widths must match"),
+        ("casp x2, x3, x30, [sp]", "Wrong number"),
+        ("casalt w0, w1, [sp]", "requires X registers"),
+        ("ldclrpal x0, x0, [sp]", "requires distinct data registers"),
+        ("ldsetp xzr, x0, [sp]", "requires numbered X registers"),
+        ("swpp w0, w1, [sp]", "requires numbered X registers"),
+        ("ldteor x0, x1, [sp]", "Illegal instruction"),
+        ("sttadda x0, [sp]", "Illegal instruction"),
+        ("ldtxr x1, [sp, #1]", "no displacement or writeback"),
+        (
+            "stltxr w3, x3, [sp]",
+            "status overlaps a source or base register",
+        ),
+        (
+            "sttxr w29, w3, [x29]",
+            "status overlaps a source or base register",
+        ),
+        (
+            "stltxr wzr, xzr, [sp]",
+            "status overlaps a source or base register",
+        ),
+        ("sttxr x9, x3, [sp]", "status requires a W register"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_system_assembly_checks_operand_widths_and_roles() {
     for (source, reason) in [
         ("sys #8, c1, c2, #0", "immediate is out of range"),

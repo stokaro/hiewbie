@@ -2,6 +2,7 @@ use super::AssemblyError;
 use super::syntax::expression;
 use crate::formats::VirtualAddress;
 
+mod atomic;
 mod bitfield;
 mod flags;
 mod float;
@@ -62,10 +63,8 @@ pub(super) fn encode(
         "rprfm" => memory::range_prefetch(args),
         "ldar" | "ldarb" | "ldarh" | "stlr" | "stlrb" | "stlrh" | "ldxr" | "ldxrb" | "ldxrh"
         | "ldaxr" | "ldaxrb" | "ldaxrh" | "stxr" | "stxrb" | "stxrh" | "stlxr" | "stlxrb"
-        | "stlxrh" | "ldxp" | "ldaxp" | "stxp" | "stlxp" => {
-            memory::synchronization(&mnemonic, args, &mut resolve)
-        }
-        "ldadd" | "ldadda" | "ldaddl" | "ldaddal" => memory::atomic(&mnemonic, args),
+        | "stlxrh" | "ldxp" | "ldaxp" | "stxp" | "stlxp" | "ldtxr" | "ldatxr" | "sttxr"
+        | "stltxr" => memory::synchronization(&mnemonic, args, &mut resolve),
         "ldraa" | "ldrab" | "stg" => memory::authenticated_or_tag(&mnemonic, args, &mut resolve),
         "mrs" | "msr" | "mrrs" | "msrr" | "sys" | "sysl" | "sysp" | "tlbi" | "tlbip" | "at"
         | "dc" | "ic" | "brb" | "cfp" | "cpp" | "cosp" | "dvp" | "apas" | "trcit" | "gcspushx"
@@ -110,7 +109,9 @@ pub(super) fn encode(
             scalar::encode(&mnemonic, args, &mut resolve)
         }
         name if system::is_hint_alias(name) => system::hint_alias(name, args),
-        _ => Err(AssemblyError::UnknownMnemonic(mnemonic)),
+        _ => {
+            atomic::encode(&mnemonic, args).unwrap_or(Err(AssemblyError::UnknownMnemonic(mnemonic)))
+        }
     }
 }
 
