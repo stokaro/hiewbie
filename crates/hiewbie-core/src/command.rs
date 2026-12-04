@@ -22,7 +22,8 @@ use crate::references::{
     ReferenceSearch,
 };
 use crate::search::{
-    CompiledInstructionSearchPart, InstructionPatternPlan, InstructionSearchMapping, SearchSession,
+    CompiledInstructionSearchPart, InstructionPatternPlan, InstructionSearchContext,
+    InstructionSearchMapping, InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
@@ -744,6 +745,7 @@ impl<S: ByteSource> Editor<S> {
     /// Static encodings compare directly. PC-relative encodings are regenerated
     /// at each checked file-backed instruction address, so a branch or literal
     /// reference does not silently become a stale displacement-byte query.
+    /// Recompile the request after editing the document or changing interpretation.
     pub fn instruction_search_request(
         &mut self,
         parts: &[InstructionSearchPart],
@@ -870,10 +872,13 @@ impl<S: ByteSource> Editor<S> {
         Ok((
             InstructionPatternPlan {
                 parts: compiled_parts,
+                revision: InstructionSearchRevision {
+                    document: self.document.revision()?,
+                    context: self.instruction_search_context(),
+                },
                 mode,
                 endian: context.endian,
                 arm_revision: context.arm_revision,
-                hiew_x86: self.analysis.hiew_x86,
                 mappings,
                 raw_base,
                 step,
@@ -1146,13 +1151,22 @@ impl<S: ByteSource> Editor<S> {
     /// Byte range of the last accepted match in the current document generation.
     #[must_use]
     pub fn last_search_match(&self) -> Option<FileRange> {
-        self.search.last_hit(self.document.generation())
+        self.search
+            .last_hit(&self.document, self.instruction_search_context())
     }
 
     /// Most recent pattern range if the current view should highlight it.
     #[must_use]
     pub fn highlighted_search_match(&self) -> Option<FileRange> {
-        self.search.highlighted_hit(self.document.generation())
+        self.search
+            .highlighted_hit(&self.document, self.instruction_search_context())
+    }
+
+    fn instruction_search_context(&self) -> InstructionSearchContext {
+        InstructionSearchContext {
+            interpretation_revision: self.analysis.reference_revision,
+            hiew_x86: self.analysis.hiew_x86,
+        }
     }
 
     pub fn start_search(&mut self, request: SearchRequest) {
@@ -1167,8 +1181,8 @@ impl<S: ByteSource> Editor<S> {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
         self.navigation.different_byte_origin = None;
-        self.search
-            .repeat(self.cursor, self.document.generation(), self.document.len())
+        let context = self.instruction_search_context();
+        self.search.repeat(self.cursor, &self.document, context)
     }
 
     #[must_use]
@@ -1179,14 +1193,15 @@ impl<S: ByteSource> Editor<S> {
     /// Whether the active or saved query uses marked block scope.
     #[must_use]
     pub fn search_uses_block(&self) -> bool {
-        self.search.uses_block()
+        self.search
+            .uses_block(&self.document, self.instruction_search_context())
     }
 
     /// Last reachable byte in the direction of an accepted miss for this revision.
     #[must_use]
     pub fn search_miss_boundary(&self) -> Option<FileOffset> {
         self.search
-            .miss_boundary(self.document.generation(), self.document.len())
+            .miss_boundary(&self.document, self.instruction_search_context())
     }
 
     pub fn reverse_search_direction(&mut self) -> SearchDirection {
@@ -1351,7 +1366,8 @@ impl<S: ByteSource> Editor<S> {
             }
             return Ok(Some(progress));
         }
-        self.search.scan(&mut self.document, budget)
+        let context = self.instruction_search_context();
+        self.search.scan(&mut self.document, context, budget)
     }
 
     /// Publish the completed scan on its unchanged document and interpretation.
@@ -1398,7 +1414,8 @@ impl<S: ByteSource> Editor<S> {
             }
             return Ok(Some(progress));
         }
-        let progress = self.search.accept(&self.document);
+        let context = self.instruction_search_context();
+        let progress = self.search.accept(&self.document, context);
         if !matches!(progress, Ok(None)) {
             let different_byte_origin = self.navigation.different_byte_origin.take();
             let target = match progress {

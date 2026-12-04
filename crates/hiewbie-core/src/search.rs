@@ -142,7 +142,7 @@ impl SearchFold {
     }
 }
 
-/// A validated byte query with optional length-preserving case folding.
+/// A validated byte or instruction query.
 #[derive(Clone, Debug)]
 pub struct SearchRequest {
     pattern: SearchPattern,
@@ -177,13 +177,50 @@ impl SearchPattern {
 #[derive(Clone, Debug)]
 pub(crate) struct InstructionPatternPlan {
     pub parts: Vec<CompiledInstructionSearchPart>,
+    pub revision: InstructionSearchRevision,
     pub mode: DecodeMode,
     pub endian: Endian,
     pub arm_revision: Option<ArmRevision>,
-    pub hiew_x86: bool,
     pub mappings: Vec<InstructionSearchMapping>,
     pub raw_base: Option<VirtualAddress>,
     pub step: InstructionSearchStep,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct InstructionSearchContext {
+    pub interpretation_revision: u64,
+    pub hiew_x86: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct InstructionSearchRevision {
+    pub document: DocumentRevision,
+    pub context: InstructionSearchContext,
+}
+
+impl InstructionSearchRevision {
+    fn matches_context(&self, context: InstructionSearchContext) -> bool {
+        self.context == context && context.interpretation_revision != u64::MAX
+    }
+
+    fn check_context(&self, context: InstructionSearchContext) -> Result<(), Error> {
+        if self.matches_context(context) {
+            Ok(())
+        } else {
+            Err(Error::Analysis(
+                "Decode profile or executable mapping changed after compiling the instruction search"
+                    .into(),
+            ))
+        }
+    }
+
+    fn matches<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> bool {
+        self.document.matches(document) && self.matches_context(context)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -204,6 +241,7 @@ pub(crate) struct InstructionSearchMapping {
 #[derive(Clone, Debug)]
 struct InstructionPattern {
     parts: Vec<CompiledPatternPart>,
+    revision: InstructionSearchRevision,
     profile: InstructionProfile,
     endian: Endian,
     mappings: Vec<InstructionSearchMapping>,
@@ -297,9 +335,10 @@ impl SearchRequest {
                 parts,
                 profile: InstructionProfile {
                     mode: plan.mode,
-                    hiew_x86: plan.hiew_x86,
+                    hiew_x86: plan.revision.context.hiew_x86,
                     arm_revision: plan.arm_revision,
                 },
+                revision: plan.revision,
                 endian: plan.endian,
                 mappings: plan.mappings,
                 raw_base: plan.raw_base,
@@ -355,6 +394,22 @@ impl SearchRequest {
 
     fn is_different_byte(&self) -> bool {
         matches!(self.pattern, SearchPattern::DifferentByte(_))
+    }
+
+    fn instruction_revision(&self) -> Option<&InstructionSearchRevision> {
+        match &self.pattern {
+            SearchPattern::Instructions(pattern) => Some(&pattern.revision),
+            _ => None,
+        }
+    }
+
+    fn is_current<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> bool {
+        self.instruction_revision()
+            .is_none_or(|revision| revision.matches(document, context))
     }
 
     fn new(pattern: Vec<u8>, fold: SearchFold) -> Result<Self, Error> {
@@ -803,6 +858,9 @@ impl Search {
                 actual: document.generation(),
             });
         }
+        if let SearchMatcher::Instructions(matcher) = &self.matcher {
+            check_search_revision(&matcher.pattern.revision.document, document)?;
+        }
         if let Some(result) = self.result {
             return Ok(result);
         }
@@ -922,6 +980,25 @@ fn prefix_match(pattern: &[u8], prefixes: &[usize], mut matched: usize, byte: u8
     matched + usize::from(byte == pattern[matched])
 }
 
+fn check_search_revision<S: ByteSource>(
+    revision: &DocumentRevision,
+    document: &Document<S>,
+) -> Result<(), Error> {
+    let generation = document.generation();
+    if revision.generation() != generation {
+        return Err(Error::StaleSearch {
+            expected: revision.generation(),
+            actual: generation,
+        });
+    }
+    if !revision.matches(document) {
+        return Err(Error::Analysis(
+            "document was replaced during search".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Completed query and pending scan owned by the document editor. A canceled
 /// or failed scan leaves the previously completed query and its resume point.
 #[derive(Debug, Default)]
@@ -929,9 +1006,16 @@ pub(crate) struct SearchSession {
     completed: Option<CompletedSearch>,
     pending: Option<(SearchRequest, Search, bool)>,
     ready: Option<(SearchRequest, SearchProgress, DocumentRevision, bool)>,
-    last_hit: Option<(FileRange, u64)>,
+    last_hit: Option<SearchHit>,
     hide_match_highlight: bool,
     direction: SearchDirection,
+}
+
+#[derive(Debug)]
+struct SearchHit {
+    range: FileRange,
+    generation: u64,
+    instruction_revision: Option<InstructionSearchRevision>,
 }
 
 #[derive(Debug)]
@@ -950,17 +1034,32 @@ enum SearchResume {
 }
 
 impl SearchSession {
-    pub(crate) fn last_hit(&self, generation: u64) -> Option<FileRange> {
+    pub(crate) fn last_hit<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileRange> {
         self.last_hit
-            .filter(|(_, hit_generation)| *hit_generation == generation)
-            .map(|(range, _)| range)
+            .as_ref()
+            .filter(|hit| {
+                hit.generation == document.generation()
+                    && hit
+                        .instruction_revision
+                        .as_ref()
+                        .is_none_or(|revision| revision.matches(document, context))
+            })
+            .map(|hit| hit.range)
     }
 
-    pub(crate) fn highlighted_hit(&self, generation: u64) -> Option<FileRange> {
+    pub(crate) fn highlighted_hit<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileRange> {
         if self.hide_match_highlight {
             None
         } else {
-            self.last_hit(generation)
+            self.last_hit(document, context)
         }
     }
 
@@ -986,21 +1085,38 @@ impl SearchSession {
         self.direction
     }
 
-    pub(crate) fn uses_block(&self) -> bool {
+    pub(crate) fn uses_block<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> bool {
         self.pending
             .as_ref()
             .map(|(request, ..)| request)
             .or_else(|| self.ready.as_ref().map(|(request, ..)| request))
-            .filter(|request| !request.is_different_byte())
-            .or_else(|| self.completed.as_ref().map(|search| &search.request))
+            .filter(|request| !request.is_different_byte() && request.is_current(document, context))
+            .or_else(|| {
+                self.completed
+                    .as_ref()
+                    .map(|search| &search.request)
+                    .filter(|request| request.is_current(document, context))
+            })
             .is_some_and(|request| request.scope.is_some())
     }
 
-    pub(crate) fn miss_boundary(&self, generation: u64, len: u64) -> Option<FileOffset> {
+    pub(crate) fn miss_boundary<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileOffset> {
         let search = self.completed.as_ref()?;
-        if search.generation != generation || !matches!(search.resume, SearchResume::Exhausted(_)) {
+        if search.generation != document.generation()
+            || !search.request.is_current(document, context)
+            || !matches!(search.resume, SearchResume::Exhausted(_))
+        {
             return None;
         }
+        let len = document.len();
         let (first, end) = search.request.scope.as_ref().map_or((0, len), |range| {
             (range.start.get(), range.end.get().min(len))
         });
@@ -1069,10 +1185,21 @@ impl SearchSession {
         self.ready = None;
     }
 
-    pub(crate) fn repeat(&mut self, cursor: FileOffset, generation: u64, len: u64) -> SearchRepeat {
+    pub(crate) fn repeat<S: ByteSource>(
+        &mut self,
+        cursor: FileOffset,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> SearchRepeat {
         let Some(completed) = &self.completed else {
             return SearchRepeat::NoQuery;
         };
+        if !completed.request.is_current(document, context) {
+            self.completed = None;
+            return SearchRepeat::NoQuery;
+        }
+        let generation = document.generation();
+        let len = document.len();
         let next_start = if completed.generation == generation {
             match completed.resume {
                 SearchResume::At(start) => Some(start),
@@ -1107,14 +1234,25 @@ impl SearchSession {
     pub(crate) fn scan<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
+        context: InstructionSearchContext,
         budget: usize,
     ) -> Result<Option<SearchProgress>, Error> {
-        if let Some((_, progress, ..)) = &self.ready {
+        if let Some((request, progress, ..)) = &self.ready {
+            if let Some(revision) = request.instruction_revision()
+                && let Err(error) = check_search_revision(&revision.document, document)
+                    .and_then(|()| revision.check_context(context))
+            {
+                self.ready = None;
+                return Err(error);
+            }
             return Ok(Some(*progress));
         }
         let Some((request, mut search, repeat)) = self.pending.take() else {
             return Ok(None);
         };
+        if let Some(revision) = request.instruction_revision() {
+            revision.check_context(context)?;
+        }
         let progress = search.step(document, budget)?;
         match progress {
             SearchProgress::Pending { .. } => self.pending = Some((request, search, repeat)),
@@ -1130,21 +1268,15 @@ impl SearchSession {
     pub(crate) fn accept<S: ByteSource>(
         &mut self,
         document: &Document<S>,
+        context: InstructionSearchContext,
     ) -> Result<Option<SearchProgress>, Error> {
         let Some((request, progress, revision, repeat)) = self.ready.take() else {
             return Ok(None);
         };
         let generation = document.generation();
-        if revision.generation() != generation {
-            return Err(Error::StaleSearch {
-                expected: revision.generation(),
-                actual: generation,
-            });
-        }
-        if !revision.matches(document) {
-            return Err(Error::Analysis(
-                "document was replaced during search".into(),
-            ));
+        check_search_revision(&revision, document)?;
+        if let Some(revision) = request.instruction_revision() {
+            revision.check_context(context)?;
         }
         if let SearchPattern::DifferentByte(byte) = &request.pattern {
             if progress == SearchProgress::NotFound {
@@ -1161,13 +1293,14 @@ impl SearchSession {
             return Ok(Some(progress));
         }
         if let SearchProgress::Found(hit) = progress {
-            self.last_hit = Some((
-                FileRange {
+            self.last_hit = Some(SearchHit {
+                range: FileRange {
                     offset: hit,
                     len: request.pattern.width() as u64,
                 },
                 generation,
-            ));
+                instruction_revision: request.instruction_revision().cloned(),
+            });
             self.show_match_highlight();
         }
         let resume = if let SearchProgress::Found(hit) = progress {

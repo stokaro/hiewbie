@@ -1251,6 +1251,58 @@ fn raw_address_overflow_is_reported_without_wrapping_file_offsets() {
 }
 
 #[test]
+fn instruction_search_ready_result_rejects_switching_fat_members() {
+    let image = arm64_macho();
+    let mut bytes = vec![0; 0x2000 + image.len()];
+    bytes[..4].copy_from_slice(&0xcafebabeu32.to_be_bytes());
+    bytes[4..8].copy_from_slice(&2u32.to_be_bytes());
+    for (index, start) in [0x1000u32, 0x2000].into_iter().enumerate() {
+        let header = 8 + index * 20;
+        for (field, value) in [0x0100000c, 0, start, image.len() as u32, 12]
+            .into_iter()
+            .enumerate()
+        {
+            let at = header + field * 4;
+            bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
+        }
+        let start = start as usize;
+        bytes[start..start + image.len()].copy_from_slice(&image);
+    }
+    let mut editor = editor(bytes);
+    editor.dispatch(Command::SelectSlice(0)).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    let part = [InstructionSearchPart {
+        source: "nop".into(),
+        candidate: 0,
+    }];
+    let request = editor
+        .instruction_search_request(&part, DecodeMode::Aarch64, InstructionSearchStep::Command)
+        .unwrap();
+    editor.start_search(request);
+    assert_eq!(
+        editor.scan_search(8).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(0x1204)))
+    );
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    assert!(matches!(
+        editor.accept_search_result(),
+        Err(Error::Analysis(_))
+    ));
+    assert_eq!(editor.cursor(), FileOffset::new(0x2000));
+    assert_eq!(editor.last_search_hit(), None);
+    editor.dispatch(Command::GotoEntry).unwrap();
+    let request = editor
+        .instruction_search_request(&part, DecodeMode::Aarch64, InstructionSearchStep::Command)
+        .unwrap();
+    editor.start_search(request);
+    assert_eq!(
+        editor.step_search(8).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(0x2204)))
+    );
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn selecting_a_fat_slice_clears_the_previous_raw_base() {
     let image = arm64_macho();
     let mut bytes = vec![0; 0x1000 + image.len()];
