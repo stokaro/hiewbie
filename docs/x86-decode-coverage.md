@@ -523,6 +523,26 @@ In the 16-bit view, MOVBE defaults to a 32-bit register and switches to a 16-bit
 register with an operand-size prefix. These display rules preserve the
 architectural operand and address information in the portable decoder.
 
+### AVX broadcasts and masked memory operations
+
+The [AVX memory fixture](../tests/fixtures/x86-avx-memory-hiew-8.63.tsv)
+records 489 licensed Windows HIEW 8.63 rows at 100×120 across the 16-, 32-,
+and 64-bit Decode modes. It exercises the three floating-point broadcasts,
+both widths of masked loads and stores, displacement and index forms, and
+nearby VEX map 2 opcodes. LLVM MC 23.1.6 provides the legal encodings, and
+explicit byte mutations exercise rejected and conflicting field values.
+The [Intel AVX instruction tables](https://cdrdv2-public.intel.com/843827/253665-sdm-vol-1-dec-24.pdf#page=354)
+describe the architectural memory operands.
+
+The observed profile checks the mandatory prefix, reserved broadcast
+VEX.vvvv, W, L, and the memory form in that order where each field applies.
+A rejection in these rows stops at the opcode, so aligned F6 can find an
+instruction starting at the unconsumed ModR/M byte. Valid RIP-relative masked
+stores retain the whole memory operand and its data reference. HIEW also
+accepts VPMOVZXBW with a noncanonical unused VEX.vvvv field in the 128-bit
+form. The portable decoder keeps its architectural validation and decodes
+the legal AVX2 register broadcasts and wide integer memory forms.
+
 ### AVX lane controls and test instructions
 
 The [lane-control corpus](../tests/fixtures/x86-avx-lanes-hiew-8.63.tsv)

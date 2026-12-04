@@ -386,6 +386,15 @@ fn vex_decoder_override(opcode: &[u8], long: bool) -> Option<(usize, u8)> {
         {
             Some((2, flags & 0x7f))
         }
+        // HIEW ignores VEX.vvvv on the 128-bit VPMOVZXBW.
+        [0xc4, map, flags, 0x30, ..]
+            if (long || map & 0xc0 == 0xc0)
+                && map & 0x1f == 2
+                && flags & 0x87 == 1
+                && flags & 0x78 != 0x78 =>
+        {
+            Some((2, flags | 0x78))
+        }
         // The reference ignores VEX.vvvv on the 128-bit VAESKEYGENASSIST.
         [0xc4, map, flags, 0xdf, ..]
             if (long || map & 0xc0 == 0xc0)
@@ -729,9 +738,12 @@ fn vex_rejection(
     // unavailable forms below stop at the opcode, before the ModR/M byte.
     let reason = match (map, operation, mandatory) {
         (1, 0x71..=0x73, 0 | 2 | 3) => Some("#UD"),
-        (2, 0x18 | 0x19, 1) if matches!(opcode.get(header + 1), Some(0xc0..=0xff)) => {
-            Some("#UD(mod)")
+        (2, 0x18..=0x1a | 0x2a | 0x2c..=0x2f, _) => {
+            vex_memory_rejection(operation, flags, opcode.get(header + 1))
         }
+        (2, 0x1b, _) | (2, 0x30, 0 | 2 | 3) => Some("#UD"),
+        (2, 0x30, 1) if vex_w => Some("#UD(vex.W)"),
+        (2, 0x30, 1) if wide_vector => Some("#UD(vex.L)"),
         (2, 0x0c..=0x0f | 0x17, 0 | 2 | 3) | (3, 0x04..=0x06 | 0x18 | 0x19, 0 | 2 | 3) => {
             Some("#UD")
         }
@@ -764,6 +776,28 @@ fn vex_rejection(
             }),
     }?;
     Some((header + 1, reason))
+}
+
+fn vex_memory_rejection(operation: u8, flags: u8, modrm: Option<&u8>) -> Option<&'static str> {
+    // The HIEW AVX profile checks the VEX fields before the memory form.
+    // Register-source broadcasts added by AVX2 reach the portable decoder.
+    if flags & 3 != 1 {
+        return Some("#UD");
+    }
+    if matches!(operation, 0x18..=0x1a | 0x2a) && flags & 0x78 != 0x78 {
+        return Some("#UD(vex.vvvv)");
+    }
+    if operation != 0x2a && flags & 0x80 != 0 {
+        return Some("#UD(vex.W)");
+    }
+    let wide_vector = flags & 4 != 0;
+    if matches!(
+        (operation, wide_vector),
+        (0x19 | 0x1a, false) | (0x2a, true)
+    ) {
+        return Some("#UD(vex.L)");
+    }
+    matches!(modrm, Some(0xc0..=0xff)).then_some("#UD(mod)")
 }
 
 fn vex_control_rejection(

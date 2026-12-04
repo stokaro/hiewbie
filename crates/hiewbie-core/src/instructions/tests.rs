@@ -1746,6 +1746,31 @@ fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
 }
 
 #[test]
+fn mapped_hiew_avx_store_keeps_the_rip_relative_reference() {
+    let bytes = [0xc4, 0xe2, 0x65, 0x2f, 0x15, 0x17, 0, 0, 0];
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let (next, found) = scan_references(
+        &bytes,
+        bytes.len(),
+        VirtualAddress::new(0x1000),
+        profile,
+        VirtualAddress::new(0x1020),
+        MAPPED,
+        false,
+    );
+    assert_eq!(next, bytes.len());
+    let hit = found.unwrap();
+    assert_eq!(
+        (hit.start, hit.len, hit.kind),
+        (0, bytes.len(), crate::ReferenceKind::PcRelative)
+    );
+}
+
+#[test]
 fn aligned_reference_scan_uses_the_sha_rejection_boundary_in_each_x86_mode() {
     let address = VirtualAddress::new(0);
     let target = VirtualAddress::new(7);

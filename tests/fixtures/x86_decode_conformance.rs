@@ -270,6 +270,70 @@ pub fn check_hiew_avx_control_boundaries() -> usize {
     cases
 }
 
+pub fn check_hiew_avx_memory_boundaries() -> usize {
+    let rows = check_hiew_and_portable(
+        include_str!("x86-avx-memory-hiew-8.63.tsv"),
+        |bits, family| {
+            matches!(
+                (bits, family),
+                ("32" | "64", "assembled") | ("64", "assembled-long")
+            )
+        },
+    );
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let wide_integer_loads = [
+            ([0xc4, 0xe2, 0x7d, 0x2a, 0x14, 0x88], "vmovntdqa"),
+            ([0xc4, 0xe2, 0x7d, 0x30, 0x14, 0x88], "vpmovzxbw"),
+        ];
+        for (bytes, mnemonic) in wide_integer_loads {
+            let portable = decode(&bytes, mode, 0);
+            assert_eq!(portable.status, DecodeStatus::Decoded);
+            assert_eq!(portable.bytes(), bytes);
+            assert_eq!(portable.text.split_whitespace().next(), Some(mnemonic));
+            assert!(portable.text.contains("ymm2,"));
+        }
+        let reserved = [0xc4, 0xe2, 0x71, 0x30, 0x14, 0x88];
+        let portable = decode(&reserved, mode, 0);
+        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.bytes(), &reserved[..1]);
+
+        // The rejected VMASKMOVPS stops at the opcode, so the ModR/M
+        // byte starts a short jump in HIEW's aligned reference scan.
+        let target = FileOffset::new(0x20);
+        let mut bytes = vec![0x90; 0x21];
+        bytes[..6].copy_from_slice(&[0xc4, 0xe2, 0x65, 0x2c, 0xeb, 0x1a]);
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(4)))
+        );
+    }
+
+    // A valid RIP-relative masked store retains the whole address operand.
+    let bytes = [0xc4, 0xe2, 0x65, 0x2f, 0x15, 0x17, 0, 0, 0];
+    let mut editor =
+        Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false).with_hiew_x86_decode();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let code_rows = editor.code_rows(1).unwrap();
+    let instruction = &code_rows[0].instruction;
+    assert_eq!(instruction.bytes(), bytes);
+    assert_eq!(
+        instruction.address_operand,
+        Some(hiewbie_core::instructions::AddressOperand::Memory(
+            VirtualAddress::new(0x20)
+        ))
+    );
+    rows + 9
+}
+
 pub fn check_hiew_avx_arithmetic_boundaries() -> usize {
     let count = check_hiew_and_portable(
         include_str!("x86-avx-arithmetic-hiew-8.63.tsv"),

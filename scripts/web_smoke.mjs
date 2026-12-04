@@ -1671,6 +1671,25 @@ try {
     assert.deepEqual(await readFile(avxMoveFixture), avxMoveBytes);
     console.log("PASS: Chromium matched HIEW AVX move boundaries and aligned references.");
 
+    const avxMemoryFixture = join(directory, "x86-avx-memory-boundary.bin");
+    const avxMemoryBytes = Buffer.from("C4E2652CEB029090C3C4E2791800C4E2652F10", "hex");
+    await writeFile(avxMemoryFixture, avxMemoryBytes);
+    await selectFile("#file", avxMemoryFixture);
+    await poll("the AVX memory fixture", async () =>
+        (await text("#filename")) === "x86-avx-memory-boundary.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await poll("HIEW AVX memory boundaries in WASM", async () => {
+        const viewport = await text("#viewport");
+        return ["C4E2652C", "#UD(mod)", "vbroadcastss", "vmaskmovpd"].every((part) =>
+            viewport.includes(part));
+    });
+    await runNamed("navigate.goto", '{"offset":8}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000004");
+    assert.deepEqual(await readFile(avxMemoryFixture), avxMemoryBytes);
+    console.log("PASS: Chromium found the branch after a rejected AVX masked load in aligned F6.");
+
     const avxArithmeticFixture = join(directory, "x86-avx-arithmetic.bin");
     const avxArithmeticBytes = Buffer.from("C4E26DDCEB029090C3C4E371DFCA1BC5E9FCCB", "hex");
     await writeFile(avxArithmeticFixture, avxArithmeticBytes);
