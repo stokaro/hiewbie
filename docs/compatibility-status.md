@@ -338,6 +338,10 @@ branch displacements, cancels an active scan, and repeats the prior accepted
 search. It verifies that history recall assembles the source at the current
 address, excludes the canceled scan, and preserves the generated file's bytes
 and modification time. This run covers the Unix PTY path for `UX-CODE-02`.
+The [Chromium replay][Web test] finds the same x86-32 sequence, repeats through
+Shift+F7, cancels a different instruction scan, and resumes the accepted query
+with the Search dialog's repeat button. Both controls use the core's saved
+query and continuation position.
 
 [C]: ../crates/hiewbie-core/src/tests.rs
 [Integer tests]: ../crates/hiewbie-core/src/command/integer_edit.rs

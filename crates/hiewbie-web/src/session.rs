@@ -6,7 +6,7 @@ use hiewbie_core::{
     CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern, InstructionSearchPart,
     InstructionSearchStep, MAX_READ_BYTES, ReferenceDomain, ReferenceKind, ReferenceList,
     ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
-    SearchProgress, SearchRequest, ViewMode, resolve_command,
+    SearchProgress, SearchRepeat, SearchRequest, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -66,6 +66,7 @@ pub(crate) enum Request {
         #[serde(default)]
         backward: bool,
     },
+    SearchRepeat,
     SearchStep,
     ReferenceStep,
     SearchCancel,
@@ -606,6 +607,17 @@ impl<S: ByteSource> Session<S> {
                 }
                 self.editor.start_search(request);
                 self.status = "Searching instructions · Esc cancels".into();
+                return Ok(());
+            }
+            Request::SearchRepeat => {
+                if !self.editor.is_editing() && !self.editor.is_searching() {
+                    self.status = match self.editor.repeat_search() {
+                        SearchRepeat::Started => "Searching · Esc cancels",
+                        SearchRepeat::NoQuery => "No previous search",
+                        SearchRepeat::Exhausted => "No further match; search does not wrap",
+                    }
+                    .into();
+                }
                 return Ok(());
             }
             Request::SearchStep => {
@@ -1387,10 +1399,14 @@ mod tests {
         request(&mut session, r#"{"action":"search_step"}"#);
         assert_eq!(session.frame().cursor, "0000000000000000");
         assert_eq!(session.frame().status, "Match at 0000000000000000");
-        assert_eq!(
-            session.editor.repeat_search(),
-            hiewbie_core::SearchRepeat::Started
+        request(
+            &mut session,
+            r#"{"action":"instruction_search","input":"int3"}"#,
         );
+        request(&mut session, r#"{"action":"search_cancel"}"#);
+        assert_eq!(session.frame().status, "Search canceled");
+        request(&mut session, r#"{"action":"search_repeat"}"#);
+        assert!(session.frame().searching);
         request(&mut session, r#"{"action":"search_step"}"#);
         assert_eq!(session.frame().cursor, "0000000000000008");
         assert_eq!(session.frame().status, "Match at 0000000000000008");

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -138,9 +138,9 @@ try {
     const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
-    const key = (key, ctrlKey = false, altKey = false) => evaluate(
+    const key = (key, ctrlKey = false, altKey = false, shiftKey = false) => evaluate(
         `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({
-            key, ctrlKey, altKey, bubbles: true, cancelable: true,
+            key, ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true,
         })}))`,
     );
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -447,6 +447,44 @@ try {
     assert.deepEqual(await readFile(fixture), original);
     await key("Escape");
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
+
+    const semanticFixture = join(directory, "semantic-search.bin");
+    const semanticBytes = Buffer.alloc(0x3f, 0x90);
+    Buffer.from("e96a000000c3", "hex").copy(semanticBytes, 0x11);
+    Buffer.from("e956000000c3", "hex").copy(semanticBytes, 0x25);
+    Buffer.from("e942000000c3", "hex").copy(semanticBytes, 0x39);
+    await writeFile(semanticFixture, semanticBytes);
+    await truncate(semanticFixture, 128 * 1024 * 1024);
+    await selectFile("#file", semanticFixture);
+    await poll("the semantic search fixture", async () => (await text("#filename")) === "semantic-search.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Hex");
+    await key("r", true);
+    await waitStatus("No previous search");
+    const searchInstructions = async (input) => {
+        await clickLabel("F7 Search");
+        await evaluate(`[...document.querySelectorAll("#dialog-form label")]
+            .find((label) => label.textContent === "Instructions (/ separated)").click()`);
+        await submit(input);
+    };
+    await searchInstructions("jmp 80 / ret");
+    await waitStatus("Match at 0000000000000011");
+    await waitPosition("0000000000000011");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000025");
+    await waitPosition("0000000000000025");
+    await searchInstructions("int3");
+    await waitStatus("Searching instructions");
+    await key("Escape");
+    await waitStatus("Search canceled");
+    assert((await text("#position")).includes("0000000000000025"));
+    await clickLabel("F7 Search");
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Repeat previous search").click()`);
+    await waitStatus("Match at 0000000000000039");
+    await waitPosition("0000000000000039");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium repeated the relative instruction sequence by shortcut and dialog after canceling a scan.");
 
     const sveFixture = join(directory, "sve-memory.bin");
     const sveBytes = Buffer.from(

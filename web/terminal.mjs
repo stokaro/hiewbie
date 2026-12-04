@@ -365,6 +365,14 @@ function search() {
         }
     }, [hex, instructions, byByte, backward], (text) =>
         instructions.field.checked || !hex.field.checked || /^[0-9a-f? ]*$/i.test(text));
+    dialogForm.append(button("Repeat previous search", () => {
+        closePanel();
+        repeatSearch();
+    }));
+}
+
+function repeatSearch() {
+    if (frame && !frame.editing && !frame.searching) send("search_repeat");
 }
 
 function assemble() {
@@ -570,7 +578,8 @@ function showHelp() {
         "F4 Mode · Text, Hex, Decode",
         "F5 Goto · File offset, relative offset or mapped address",
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
-        "F7 Search · Text or hexadecimal bytes",
+        "F7 Search · Text, hexadecimal bytes, or instructions",
+        "Shift+F7 or Ctrl+R repeats the previous search. The Search dialog also offers Repeat previous search.",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F3 Edit · F9 prepares a download · Esc discards",
         "In Hex edit, Tab switches byte entry columns.",
@@ -690,6 +699,10 @@ terminal.addEventListener("keydown", (event) => {
         action = chooseFile;
     } else if (event.ctrlKey && key.toLowerCase() === "s" && frame?.editing && !exporting) {
         action = startExport;
+    } else if (frame && !frame.editing && !frame.searching && !frame.replaying && !exporting
+        && ((event.shiftKey && !event.ctrlKey && key === "F7")
+            || (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "r"))) {
+        action = repeatSearch;
     } else if (!event.ctrlKey && key === "F11" && frame && !frame.editing && !frame.searching && !exporting) {
         action = showExtensions;
     } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)
