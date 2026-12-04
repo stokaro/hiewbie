@@ -278,6 +278,34 @@ pub fn seeds() -> Vec<Seed> {
                     elf_fixture::elf(bits, big, file_type),
                 );
             }
+            if bits == 64 {
+                // LLVM MC CALL26 with an implicit addend of -4. The unchanged
+                // little-endian A64 word also exercises big-endian ELF metadata.
+                let mut call = elf_fixture::elf(bits, big, 1);
+                elf_fixture::put16(&mut call, 18, 183, big);
+                elf_fixture::section_u32(&mut call, bits, big, 3, 4, 4, 9);
+                elf_fixture::section_word(&mut call, bits, big, 3, 20, 32, 16);
+                elf_fixture::section_word(&mut call, bits, big, 3, 36, 56, 16);
+                elf_fixture::put64(
+                    &mut call,
+                    elf_fixture::RELOCATIONS + 8,
+                    (1 << 32) | 283,
+                    big,
+                );
+                elf_fixture::put32(&mut call, elf_fixture::TEXT + 8, 0x97ff_ffff, false);
+                let mut wrong_opcode = call.clone();
+                elf_fixture::put32(&mut wrong_opcode, elf_fixture::TEXT + 8, 0x17ff_ffff, false);
+                add(
+                    Target::FormatsSymbols,
+                    &format!("elf-a64-rel-call-big-{big}"),
+                    call,
+                );
+                add(
+                    Target::FormatsSymbols,
+                    &format!("elf-a64-rel-call-wrong-opcode-big-{big}"),
+                    wrong_opcode,
+                );
+            }
             add(
                 Target::FormatsSymbols,
                 &format!("elf-compressed-{bits}-big-{big}"),

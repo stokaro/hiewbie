@@ -891,10 +891,14 @@ fn arm32_pc_wrapping_is_separate_from_64_bit_file_positions() {
     branch(
         &[0, 0xf0, 0, 0xe8],
         DecodeMode::Thumb,
-        0xffff_fffe,
+        0xffff_fffc,
         0,
         DecodeMode::Arm,
     );
+    let crossing_blx = decode(&[0, 0xf0, 0, 0xe8], DecodeMode::Thumb, 0xffff_fffe);
+    assert_eq!(crossing_blx.status, DecodeStatus::Unsupported);
+    assert_eq!(crossing_blx.bytes(), &[0, 0xf0, 0, 0xe8]);
+    assert_eq!(crossing_blx.direct_branch, None);
     branch(
         &[0x1f, 0xff, 0x2f, 0xe1],
         DecodeMode::Arm,
@@ -918,12 +922,13 @@ fn arm32_pc_wrapping_is_separate_from_64_bit_file_positions() {
 #[test]
 fn strict_arm_mode_rejects_upstream_permissive_panic_fixture() {
     // Independently generated word 0x4120ffd2 asks for a paired r15/r16 operand.
-    // yaxpeax-arm's permissive setting panics constructing r16; strict operand
-    // validation must return a nondecoded row without hiding backend panics.
+    // yaxpeax-arm's permissive setting panics constructing r16. Reject the
+    // register pair before delegating to the backend.
     let decoded = decode(&[0xd2, 0xff, 0x20, 0x41], DecodeMode::Arm, 0);
-    assert_eq!(decoded.status, DecodeStatus::Unknown);
+    assert_eq!(decoded.status, DecodeStatus::InvalidEncoding);
     assert_eq!(decoded.bytes(), &[0xd2, 0xff, 0x20, 0x41]);
     assert!(decoded.direct_branch.is_none());
+    assert_eq!(decoded.address_operand, None);
 }
 
 #[test]
@@ -1320,7 +1325,7 @@ fn aarch64_scalar_and_direct_branches_use_current_pc() {
 
 #[test]
 fn aarch64_branch_address_overflow_does_not_wrap_to_file_bytes() {
-    let high = decode(&[1, 0, 0, 0x14], DecodeMode::Aarch64, u64::MAX - 1);
+    let high = decode(&[1, 0, 0, 0x14], DecodeMode::Aarch64, u64::MAX - 3);
     let low = decode(&[0xff, 0xff, 0xff, 0x17], DecodeMode::Aarch64, 0);
     for decoded in [high, low] {
         assert_eq!(decoded.status, DecodeStatus::Decoded);
@@ -1737,6 +1742,31 @@ fn hiew_group_nine_keeps_branch_and_rip_relative_reference_positions() {
     assert_eq!(
         scan_references(&fs, fs.len(), address, profile, target, MAPPED, false),
         (fs.len(), None)
+    );
+}
+
+#[test]
+fn mapped_hiew_avx_store_keeps_the_rip_relative_reference() {
+    let bytes = [0xc4, 0xe2, 0x65, 0x2f, 0x15, 0x17, 0, 0, 0];
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let (next, found) = scan_references(
+        &bytes,
+        bytes.len(),
+        VirtualAddress::new(0x1000),
+        profile,
+        VirtualAddress::new(0x1020),
+        MAPPED,
+        false,
+    );
+    assert_eq!(next, bytes.len());
+    let hit = found.unwrap();
+    assert_eq!(
+        (hit.start, hit.len, hit.kind),
+        (0, bytes.len(), crate::ReferenceKind::PcRelative)
     );
 }
 

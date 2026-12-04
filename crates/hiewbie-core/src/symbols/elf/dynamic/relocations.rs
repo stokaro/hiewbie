@@ -44,11 +44,22 @@ impl Relocation {
     }
 }
 
-pub(super) fn read<S: ByteSource>(
+mod load;
+pub(crate) use load::{ElfReferenceLoad, ElfReferenceMetadata};
+
+#[derive(Clone, Copy, Debug)]
+struct Table {
+    offset: u64,
+    size: u64,
+    width: usize,
+}
+
+fn tables<S: ByteSource>(
     loader: &Loader<'_>,
-    reader: &mut Reader<'_, S>,
-) -> Result<Vec<Relocation>, FormatError> {
-    let mut tables = Vec::new();
+    reader: &Reader<'_, S>,
+) -> Result<Vec<Table>, FormatError> {
+    let mut tables: Vec<Table> = Vec::new();
+    let mut remaining = MAX_RELOCATIONS as u64;
     for (address, size, entry, layout) in [
         (DT_RELA, DT_RELASZ, DT_RELAENT, DT_RELA),
         (DT_REL, DT_RELSZ, DT_RELENT, DT_REL),
@@ -72,113 +83,78 @@ pub(super) fn read<S: ByteSource>(
         }
         if size != 0 {
             let at = loader.table_at(reader, address, size)?;
-            if tables.iter().any(|&(other, length, stride)| {
-                at < other + length
-                    && other < at + size
-                    && (width != stride || !at.abs_diff(other).is_multiple_of(width))
+            if tables.iter().any(|other| {
+                at < other.offset + other.size
+                    && other.offset < at + size
+                    && (width as usize != other.width
+                        || !at.abs_diff(other.offset).is_multiple_of(width))
             }) {
                 return Err(reader.invalid(
                     "ELF dynamic relocation tables overlap with incompatible entry boundaries",
                     at,
                 ));
             }
-            tables.push((at, size, width));
+            remaining = remaining
+                .checked_sub(size / width)
+                .ok_or(FormatError::Limit {
+                    resource: "ELF dynamic relocation records",
+                    limit: MAX_RELOCATIONS,
+                })?;
+            tables.push(Table {
+                offset: at,
+                size,
+                width: width as usize,
+            });
         }
     }
+    Ok(tables)
+}
+
+pub(super) fn read<S: ByteSource>(
+    loader: &Loader<'_>,
+    reader: &mut Reader<'_, S>,
+) -> Result<Vec<Relocation>, FormatError> {
     let mut records = Vec::new();
     let mut seen = BTreeSet::new();
-    let mut remaining = MAX_RELOCATIONS;
-    let endian = loader.image.endian;
-    let word = u64::from(loader.image.bitness / 8);
-    for (at, size, width) in tables {
-        let count = size / width;
-        if count > remaining as u64 {
-            return Err(FormatError::Limit {
-                resource: "ELF dynamic relocation records",
-                limit: MAX_RELOCATIONS,
-            });
-        }
-        remaining -= count as usize;
-        let bytes = reader.bytes(at, size as usize)?;
-        for (index, bytes) in bytes.chunks_exact(width as usize).enumerate() {
-            let record = at + index as u64 * width;
-            if !seen.insert(record) {
-                continue;
+    for table in tables(loader, reader)? {
+        let bytes = reader.bytes(table.offset, table.size as usize)?;
+        for (index, bytes) in bytes.chunks_exact(table.width).enumerate() {
+            let at = table.offset + (index * table.width) as u64;
+            if seen.insert(at) {
+                records.push(relocation(loader, reader, at, bytes)?);
             }
-            let (address, symbol, kind) = if word == 8 {
-                let info = u64_at(bytes, 8, endian);
-                (u64_at(bytes, 0, endian), (info >> 32) as usize, info as u32)
-            } else {
-                let info = u32_at(bytes, 4, endian);
-                (
-                    u64::from(u32_at(bytes, 0, endian)),
-                    (info >> 8) as usize,
-                    info & 0xff,
-                )
-            };
-            records.push(Relocation {
-                symbol,
-                address,
-                kind,
-                record: reader.range(record, width)?,
-                addend: (width == 3 * word)
-                    .then(|| VirtualAddress::new(value(&bytes[(2 * word) as usize..], endian))),
-            });
         }
     }
     Ok(records)
 }
 
-pub(super) fn pointers<S: ByteSource>(
+fn relocation<S: ByteSource>(
     loader: &Loader<'_>,
-    reader: &mut Reader<'_, S>,
-) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
-    if packed_aliases_other_table(loader) {
-        return Ok((Vec::new(), true));
-    }
-    let records = match read(loader, reader) {
-        Ok(records) => records,
-        Err(error @ FormatError::Document(_)) => return Err(error),
-        // A missing binding table prevents ruling out a conflicting relocation.
-        Err(_) => return Ok((Vec::new(), true)),
+    reader: &Reader<'_, S>,
+    offset: u64,
+    bytes: &[u8],
+) -> Result<Relocation, FormatError> {
+    let endian = loader.image.endian;
+    let word = usize::from(loader.image.bitness / 8);
+    let (address, symbol, kind) = if word == 8 {
+        let info = u64_at(bytes, 8, endian);
+        (u64_at(bytes, 0, endian), (info >> 32) as usize, info as u32)
+    } else {
+        let info = u32_at(bytes, 4, endian);
+        (
+            u64::from(u32_at(bytes, 0, endian)),
+            (info >> 8) as usize,
+            info & 0xff,
+        )
     };
-    let machine = loader.image.machine;
-    let bits = loader.image.bitness;
-    let width = u64::from(bits / 8);
-    let remaining = MAX_RELOCATIONS - records.len();
-    let mut pointers = PointerSources {
-        loader,
-        pointers: loader.image.pointer_relocations.clone(),
-        blocking_writes: Vec::new(),
-        incomplete: false,
-    };
-    for record in records {
-        let Some(size) = write_width(machine, bits, record.kind) else {
-            // An unknown write can affect any slot ending after its address.
-            pointers.blocking_writes.push((record.address, u64::MAX));
-            pointers.incomplete = true;
-            continue;
-        };
-        let eligible_alignment = !matches!(machine, Machine::Arm | Machine::Aarch64)
-            || record.address.is_multiple_of(width);
-        let value = record.pointer_value(machine, bits);
-        if eligible_alignment && size == width && value != RelocatedValue::RuntimeDependent {
-            pointers.add(reader, record.address, width, record.record, value)?;
-        } else if size != 0 {
-            pointers.block(record.address, size);
-        }
-    }
-
-    if let Err(error) = for_each_packed(loader, reader, remaining, |reader, address, record| {
-        pointers.add(reader, address, width, record, RelocatedValue::Stored)
-    }) {
-        if matches!(error, FormatError::Document(_)) {
-            return Err(error);
-        }
-        // An unreadable packed table can contain writes anywhere in the image.
-        return Ok((Vec::new(), true));
-    }
-    pointers.finish()
+    Ok(Relocation {
+        symbol,
+        address,
+        kind,
+        record: reader.range(offset, bytes.len() as u64)?,
+        addend: (bytes.len() == 3 * word)
+            .then(|| VirtualAddress::new(value(&bytes[2 * word..], endian))),
+    })
 }
 
 #[derive(Debug)]
@@ -242,69 +218,99 @@ impl ElfBranchPointers {
     }
 }
 
+fn supports_branch_pointers(image: &crate::formats::Executable) -> bool {
+    matches!(
+        (image.machine, image.bitness, image.endian),
+        (Machine::X86, 32, Endian::Little)
+            | (Machine::X86_64, 32 | 64, Endian::Little)
+            | (Machine::Arm, 32, _)
+    )
+}
+
+const UNSUPPORTED_BRANCH_MACHINE: &str = "ELF branch pointer relocation machine";
+
 pub(super) fn branch_pointers<S: ByteSource>(
     loader: &Loader<'_>,
     reader: &mut Reader<'_, S>,
 ) -> Result<ElfBranchPointers, FormatError> {
-    let machine = loader.image.machine;
-    let bits = loader.image.bitness;
-    if !matches!(
-        (machine, bits, loader.image.endian),
-        (Machine::X86, 32, Endian::Little)
-            | (Machine::X86_64, 32 | 64, Endian::Little)
-            | (Machine::Arm, 32, _)
-    ) {
-        return Err(FormatError::Unsupported(
-            "ELF branch pointer relocation machine",
-        ));
+    if !supports_branch_pointers(loader.image) {
+        return Err(FormatError::Unsupported(UNSUPPORTED_BRANCH_MACHINE));
     }
     if packed_aliases_other_table(loader) {
         return Err(reader.invalid("ELF packed relocations alias another table", 0));
     }
     let records = read(loader, reader)?;
     let remaining = MAX_RELOCATIONS - records.len();
-    let mut unknown_start = None::<u64>;
-    let mut writes = Vec::with_capacity(records.len());
+    let mut branch = BranchWrites::default();
     for record in records {
+        branch.add(loader.image, record);
+    }
+    if let Some(table) = packed_table(loader, reader)? {
+        let mut packed = PackedDecoder::new(table, remaining)?;
+        let bytes = reader.bytes(table.offset, table.size as usize)?;
+        for (index, word) in bytes.chunks_exact(table.width).enumerate() {
+            let at = table.offset + (index * table.width) as u64;
+            for address in packed.decode(loader, reader, at, word)? {
+                branch.packed(address, table.width as u64);
+            }
+        }
+    }
+    Ok(branch.finish())
+}
+
+#[derive(Debug, Default)]
+struct BranchWrites {
+    writes: Vec<BranchWrite>,
+    unknown_start: Option<u64>,
+}
+
+impl BranchWrites {
+    fn add(&mut self, image: &crate::formats::Executable, record: Relocation) {
+        let machine = image.machine;
+        let bits = image.bitness;
         match write_width(machine, bits, record.kind) {
             Some(0) => {}
-            Some(size) => writes.push(BranchWrite {
+            Some(size) => self.writes.push(BranchWrite {
                 start: record.address,
                 end: record.address.saturating_add(size),
                 value: record.pointer_value(machine, bits),
             }),
             None => {
-                unknown_start =
-                    Some(unknown_start.map_or(record.address, |first| first.min(record.address)));
+                self.unknown_start = Some(
+                    self.unknown_start
+                        .map_or(record.address, |first| first.min(record.address)),
+                );
             }
         }
     }
-    let packed_width = u64::from(bits / 8);
-    for_each_packed(loader, reader, remaining, |_, address, _| {
-        writes.push(BranchWrite {
+
+    fn packed(&mut self, address: u64, width: u64) {
+        self.writes.push(BranchWrite {
             start: address,
-            end: address + packed_width,
+            end: address + width,
             value: RelocatedValue::Stored,
         });
-        Ok(())
-    })?;
-    writes.sort_unstable_by_key(|write| write.start);
-    let mut end_prefixes: Vec<(usize, u64)> = Vec::with_capacity(writes.len());
-    for (index, write) in writes.iter().enumerate() {
-        let prefix = match end_prefixes.last().copied() {
-            Some((longest, second_end)) if writes[longest].end >= write.end => {
-                (longest, write.end.max(second_end))
-            }
-            Some((longest, _)) => (index, writes[longest].end),
-            None => (index, 0),
-        };
-        end_prefixes.push(prefix);
     }
-    Ok(ElfBranchPointers {
-        writes,
-        end_prefixes,
-        unknown_start,
-    })
+
+    fn finish(mut self) -> ElfBranchPointers {
+        self.writes.sort_unstable_by_key(|write| write.start);
+        let mut end_prefixes: Vec<(usize, u64)> = Vec::with_capacity(self.writes.len());
+        for (index, write) in self.writes.iter().enumerate() {
+            let prefix = match end_prefixes.last().copied() {
+                Some((longest, second_end)) if self.writes[longest].end >= write.end => {
+                    (longest, write.end.max(second_end))
+                }
+                Some((longest, _)) => (index, self.writes[longest].end),
+                None => (index, 0),
+            };
+            end_prefixes.push(prefix);
+        }
+        ElfBranchPointers {
+            writes: self.writes,
+            end_prefixes,
+            unknown_start: self.unknown_start,
+        }
+    }
 }
 
 fn write_width(machine: Machine, bits: u8, kind: u32) -> Option<u64> {
@@ -329,23 +335,58 @@ fn packed_aliases_other_table(loader: &Loader<'_>) -> bool {
     })
 }
 
-struct PointerSources<'a> {
-    loader: &'a Loader<'a>,
+#[derive(Debug)]
+struct PointerSources {
     pointers: Vec<PointerRelocation>,
     blocking_writes: Vec<(u64, u64)>,
     incomplete: bool,
 }
 
-impl PointerSources<'_> {
+impl PointerSources {
+    fn new(image: &crate::formats::Executable) -> Self {
+        Self {
+            pointers: image.pointer_relocations.clone(),
+            blocking_writes: Vec::new(),
+            incomplete: false,
+        }
+    }
+
+    fn add_record<S: ByteSource>(
+        &mut self,
+        loader: &Loader<'_>,
+        reader: &Reader<'_, S>,
+        record: Relocation,
+    ) -> Result<(), FormatError> {
+        let machine = loader.image.machine;
+        let bits = loader.image.bitness;
+        let width = u64::from(bits / 8);
+        let Some(size) = write_width(machine, bits, record.kind) else {
+            // An unknown write can affect any slot ending after its address.
+            self.blocking_writes.push((record.address, u64::MAX));
+            self.incomplete = true;
+            return Ok(());
+        };
+        let eligible_alignment = !matches!(machine, Machine::Arm | Machine::Aarch64)
+            || record.address.is_multiple_of(width);
+        let value = record.pointer_value(machine, bits);
+        if eligible_alignment && size == width && value != RelocatedValue::RuntimeDependent {
+            self.add(loader, reader, record.address, width, record.record, value)?;
+        } else if size != 0 {
+            self.block(record.address, size);
+        }
+        Ok(())
+    }
+
     fn add<S: ByteSource>(
         &mut self,
+        loader: &Loader<'_>,
         reader: &Reader<'_, S>,
         address: u64,
         width: u64,
         record: FileRange,
         value: RelocatedValue,
     ) -> Result<(), FormatError> {
-        let at = match self.loader.mapped(reader, address, width) {
+        let at = match loader.mapped(reader, address, width) {
             Ok(at) => at,
             Err(error @ FormatError::Limit { .. }) => return Err(error),
             Err(_) => {
@@ -366,14 +407,17 @@ impl PointerSources<'_> {
             .push((address, address.saturating_add(size)));
     }
 
-    fn finish(mut self) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    fn finish(
+        mut self,
+        loader: &Loader<'_>,
+    ) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
         self.incomplete |= crate::formats::finalize_pointer_relocations(&mut self.pointers);
         if !self.blocking_writes.is_empty() {
-            self.loader.charge_mappings(self.pointers.len())?;
+            loader.charge_mappings(self.pointers.len())?;
             let writes = merged_spans(self.blocking_writes);
             let prior = self.pointers.len();
             self.pointers.retain(|entry| {
-                let Ok(start) = self.loader.image.file_to_va(entry.source.offset) else {
+                let Ok(start) = loader.image.file_to_va(entry.source.offset) else {
                     return false;
                 };
                 let Some(end) = start.get().checked_add(entry.source.len) else {
@@ -388,19 +432,17 @@ impl PointerSources<'_> {
     }
 }
 
-fn for_each_packed<S: ByteSource>(
+fn packed_table<S: ByteSource>(
     loader: &Loader<'_>,
-    reader: &mut Reader<'_, S>,
-    mut remaining: usize,
-    mut visit: impl FnMut(&Reader<'_, S>, u64, FileRange) -> Result<(), FormatError>,
-) -> Result<(), FormatError> {
+    reader: &Reader<'_, S>,
+) -> Result<Option<Table>, FormatError> {
     let width = u64::from(loader.image.bitness / 8);
     let (address, size) = match (
         loader.get(DT_RELR),
         loader.get(DT_RELRSZ),
         loader.get(DT_RELRENT),
     ) {
-        (None, None, None) => return Ok(()),
+        (None, None, None) => return Ok(None),
         (Some(address), Some(size), Some(entry))
             if entry == width && size.is_multiple_of(width) =>
         {
@@ -409,45 +451,78 @@ fn for_each_packed<S: ByteSource>(
         _ => return Err(reader.invalid("invalid ELF dynamic RELR table geometry", 0)),
     };
     if size == 0 {
-        return Ok(());
+        return Ok(None);
     }
-    let limit = || FormatError::Limit {
+    if size / width > MAX_RELOCATIONS as u64 {
+        return Err(packed_limit());
+    }
+    Ok(Some(Table {
+        offset: loader.table_at(reader, address, size)?,
+        size,
+        width: width as usize,
+    }))
+}
+
+fn packed_limit() -> FormatError {
+    FormatError::Limit {
         resource: "ELF dynamic pointer relocation records",
         limit: MAX_RELOCATIONS,
-    };
-    if size / width > remaining as u64 {
-        return Err(limit());
     }
-    let at = loader.table_at(reader, address, size)?;
-    let bytes = reader.bytes(at, size as usize)?;
-    let mut next = None;
-    for (index, word) in bytes.chunks_exact(width as usize).enumerate() {
-        let at = at + index as u64 * width;
-        let record = reader.range(at, width)?;
-        let word = value(word, loader.image.endian);
-        let overflow = || reader.invalid("ELF dynamic RELR offset overflows", at);
+}
+
+#[derive(Debug)]
+struct PackedDecoder {
+    next: Option<u64>,
+    remaining: usize,
+}
+
+impl PackedDecoder {
+    fn new(table: Table, remaining: usize) -> Result<Self, FormatError> {
+        if table.size / table.width as u64 > remaining as u64 {
+            return Err(packed_limit());
+        }
+        Ok(Self {
+            next: None,
+            remaining,
+        })
+    }
+
+    fn decode<S: ByteSource>(
+        &mut self,
+        loader: &Loader<'_>,
+        reader: &Reader<'_, S>,
+        at: u64,
+        bytes: &[u8],
+    ) -> Result<impl Iterator<Item = u64> + use<S>, FormatError> {
+        let width = bytes.len() as u64;
+        let word = value(bytes, loader.image.endian);
         let (base, mut bits, advance) = if word & 1 == 0 {
             (word, 1, width)
         } else {
-            let base =
-                next.ok_or_else(|| reader.invalid("ELF dynamic RELR bitmap has no base", at))?;
+            let base = self
+                .next
+                .ok_or_else(|| reader.invalid("ELF dynamic RELR bitmap has no base", at))?;
             (base, word >> 1, (width * 8 - 1) * width)
         };
+        let overflow = || reader.invalid("ELF dynamic RELR offset overflows", at);
         let span_end = base.checked_add(advance).ok_or_else(overflow)?;
         if width == 4 && span_end > (1_u64 << 32) {
             return Err(overflow());
         }
-        next = Some(span_end);
-        remaining = remaining
+        self.next = Some(span_end);
+        self.remaining = self
+            .remaining
             .checked_sub(bits.count_ones() as usize)
-            .ok_or_else(limit)?;
-        while bits != 0 {
-            let offset = u64::from(bits.trailing_zeros()) * width;
-            visit(reader, base + offset, record)?;
+            .ok_or_else(packed_limit)?;
+        Ok(std::iter::from_fn(move || {
+            if bits == 0 {
+                return None;
+            }
+            let address = base + u64::from(bits.trailing_zeros()) * width;
             bits &= bits - 1;
-        }
+            Some(address)
+        }))
     }
-    Ok(())
 }
 
 fn value(bytes: &[u8], endian: Endian) -> u64 {

@@ -5,6 +5,9 @@ mod chains;
 mod exports;
 mod indirect;
 mod rebase;
+mod reference_load;
+
+pub(crate) use reference_load::MachReferenceLoad;
 
 use super::Metadata;
 use crate::ByteSource;
@@ -16,6 +19,7 @@ use crate::symbols::{
 
 const MAX_PAYLOAD_BYTES: usize = 512 * 1024;
 
+#[derive(Debug)]
 pub(super) struct Segment {
     pub(super) address: u64,
     pub(super) memory_size: u64,
@@ -62,13 +66,9 @@ pub(super) fn parse<S: ByteSource>(
     metadata: &Metadata,
     result: &mut SymbolTable,
 ) -> Result<(), FormatError> {
-    let references_only = result.dyld_reference_sources.is_some();
     for payload in &image.mach_o_dyld.payloads {
-        if references_only && payload.kind == Kind::Exports {
-            continue;
-        }
         let label = payload.name();
-        let complete = preserve_independent(reader, result, &label, |reader, output| {
+        preserve_independent(reader, result, &label, |reader, output| {
             let length = payload.length as usize;
             if length > MAX_PAYLOAD_BYTES {
                 return Err(FormatError::Limit {
@@ -82,36 +82,86 @@ pub(super) fn parse<S: ByteSource>(
                 offset: payload.offset,
                 label: &label,
             };
-            match payload.kind {
-                Kind::Rebase => rebase::parse(reader, image, metadata, data, output),
-                Kind::Exports => exports::parse(reader, image, metadata, data, output),
-                Kind::Bind | Kind::LazyBind | Kind::WeakBind => {
-                    binds::parse(reader, image, metadata, payload.kind, data, output)
-                }
-                Kind::Chains => chains::parse(reader, image, metadata, data, output),
-            }
+            parse_payload(reader, image, metadata, payload.kind, data, output)
         })?;
-        if !complete && let Some(sources) = &mut result.dyld_reference_sources {
-            sources.incomplete = true;
-            sources.classic_bindings_incomplete |=
-                matches!(payload.kind, Kind::Bind | Kind::WeakBind | Kind::LazyBind);
-        }
     }
+    parse_indirect(reader, image, metadata, result)
+}
+
+fn parse_payload<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    metadata: &Metadata,
+    kind: Kind,
+    data: Data<'_>,
+    output: &mut SymbolTable,
+) -> Result<(), FormatError> {
+    match kind {
+        Kind::Rebase => rebase::parse(reader, image, metadata, data, output),
+        Kind::Exports => exports::parse(reader, image, metadata, data, output),
+        Kind::Bind | Kind::LazyBind | Kind::WeakBind => {
+            binds::parse(reader, image, metadata, kind, data, output)
+        }
+        Kind::Chains => chains::parse(reader, image, metadata, data, output),
+    }
+}
+
+fn parse_indirect<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    metadata: &Metadata,
+    result: &mut SymbolTable,
+) -> Result<(), FormatError> {
     if let Some((offset, count)) = metadata.indirect {
-        let complete = preserve_independent(
+        preserve_independent(
             reader,
             result,
             "LC_DYSYMTAB indirect symbols",
             |reader, output| indirect::parse(reader, image, metadata, offset, count, output),
         )?;
-        if !complete && let Some(sources) = &mut result.dyld_reference_sources {
-            // The import table could claim any candidate slot. An incomplete
-            // scan must not publish those rebases as established pointers.
-            sources.pointers.clear();
-            sources.incomplete = true;
-        }
     }
     Ok(())
+}
+
+#[derive(Debug)]
+struct Checkpoint {
+    entries: usize,
+    notes: usize,
+    text: usize,
+    pointers: usize,
+}
+
+impl Checkpoint {
+    fn new<S: ByteSource>(reader: &Reader<'_, S>, output: &SymbolTable) -> Self {
+        Self {
+            entries: output.entries.len(),
+            notes: output.notes.len(),
+            text: reader.text_bytes,
+            pointers: output
+                .dyld_reference_sources
+                .as_ref()
+                .map_or(0, |sources| sources.pointers.len()),
+        }
+    }
+
+    fn fail<S: ByteSource>(
+        self,
+        reader: &mut Reader<'_, S>,
+        output: &mut SymbolTable,
+        label: &str,
+        error: FormatError,
+    ) -> Result<(), FormatError> {
+        if let Some(sources) = &mut output.dyld_reference_sources {
+            if matches!(error, FormatError::Document(_)) {
+                return Err(error);
+            }
+            sources.pointers.truncate(self.pointers);
+        }
+        output.entries.truncate(self.entries);
+        output.notes.truncate(self.notes);
+        reader.text_bytes = self.text;
+        reader.note(output, &format!("{label}: {error}"))
+    }
 }
 
 fn preserve_independent<S: ByteSource>(
@@ -120,24 +170,9 @@ fn preserve_independent<S: ByteSource>(
     label: &str,
     parse: impl FnOnce(&mut Reader<'_, S>, &mut SymbolTable) -> Result<(), FormatError>,
 ) -> Result<bool, FormatError> {
-    let entries = output.entries.len();
-    let notes = output.notes.len();
-    let text = reader.text_bytes;
-    let pointers = output
-        .dyld_reference_sources
-        .as_ref()
-        .map_or(0, |sources| sources.pointers.len());
+    let checkpoint = Checkpoint::new(reader, output);
     if let Err(error) = parse(reader, output) {
-        if let Some(sources) = &mut output.dyld_reference_sources {
-            if matches!(error, FormatError::Document(_)) {
-                return Err(error);
-            }
-            sources.pointers.truncate(pointers);
-        }
-        output.entries.truncate(entries);
-        output.notes.truncate(notes);
-        reader.text_bytes = text;
-        reader.note(output, &format!("{label}: {error}"))?;
+        checkpoint.fail(reader, output, label, error)?;
         return Ok(false);
     }
     Ok(true)
@@ -295,6 +330,29 @@ fn row(
         size: None,
         detail,
     })
+}
+
+fn read_part<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    at: u64,
+    bytes: &mut [u8],
+    filled: &mut usize,
+    budget: &mut usize,
+) -> Result<bool, FormatError> {
+    let count = (bytes.len() - *filled).min(*budget);
+    if count == 0 {
+        return Ok(false);
+    }
+    let end = *filled + count;
+    reader.read_into(at + *filled as u64, &mut bytes[*filled..end])?;
+    *budget -= count;
+    if end == bytes.len() {
+        *filled = 0;
+        Ok(true)
+    } else {
+        *filled = end;
+        Ok(false)
+    }
 }
 
 fn signed_bits(value: u64, width: u32) -> i64 {

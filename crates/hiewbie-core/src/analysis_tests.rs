@@ -1227,7 +1227,24 @@ fn raw_address_overflow_is_reported_without_wrapping_file_offsets() {
     editor
         .dispatch(Command::SetRawBase(VirtualAddress::new(u64::MAX - 1)))
         .unwrap();
-    assert!(editor.code_rows(3).is_err());
+    let rows = editor.code_rows(3).unwrap();
+    assert_eq!(rows.len(), 3);
+    for (row, address) in rows[..2].iter().zip([u64::MAX - 1, u64::MAX]) {
+        assert!(row.mapped);
+        assert_eq!(row.instruction.status, DecodeStatus::Decoded);
+        assert_eq!(row.instruction.address.get(), address);
+    }
+    let data = &rows[2];
+    assert!(!data.mapped);
+    assert_eq!(data.instruction.address.get(), 2);
+    assert_eq!(data.instruction.status, DecodeStatus::Data);
+    assert_eq!(data.instruction.bytes(), [0x90]);
+    assert!(
+        data.instruction
+            .text
+            .contains("raw base plus file offset overflows")
+    );
+    assert!(data.branch_number.is_none());
     assert_eq!(editor.cursor().get(), 0);
     assert!(editor.goto_expression(".0").is_err());
     assert_eq!(editor.cursor().get(), 0);
@@ -2497,7 +2514,7 @@ fn pe_relocation_reference_excludes_ambiguous_and_incomplete_tables() {
         };
         assert_eq!(
             error.to_string(),
-            "Reference scan incomplete: relocation metadata unavailable"
+            "Reference scan incomplete: analysis metadata unavailable"
         );
         assert!(editor.reference_relocation().is_none());
     }

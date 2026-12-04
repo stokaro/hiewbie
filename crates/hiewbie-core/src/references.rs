@@ -1,4 +1,4 @@
-use crate::analysis::{Analysis, ArmMappingWindow, BranchInstruction, Interpretation};
+use crate::analysis::{Analysis, BranchInstruction, InstructionWindow, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress, RelocatedValue,
@@ -10,7 +10,6 @@ use crate::instructions::{
     scan_dos_references, scan_ne_references, scan_references,
 };
 use crate::navigation::NavigationPosition;
-use crate::symbols::ArmMappingKind;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgress};
 
 const LOOKAHEAD_BYTES: usize = MAX_INSTRUCTION_BYTES - 1;
@@ -50,6 +49,8 @@ pub enum ReferenceDomain {
     Preferred,
     /// The destination is a linear address relative to the DOS load module.
     Dos,
+    /// The destination is an offset in the DOS COM program segment.
+    Com,
     /// The destination is an NE segment-table ordinal and offset.
     Ne,
 }
@@ -78,6 +79,7 @@ impl ReferenceQuery {
             ReferenceDomain::Raw => format!("raw VA {:X}", self.destination.get()),
             ReferenceDomain::Preferred => format!("preferred VA {:X}", self.destination.get()),
             ReferenceDomain::Dos => format!("DOS load+{:X}", self.destination.get()),
+            ReferenceDomain::Com => format!("DOS COM 0000:{:04X}", self.destination.get()),
             ReferenceDomain::Ne => NeAddress::from_packed(self.destination).map_or_else(
                 || "invalid NE address".to_owned(),
                 |address| format!("NE {address}"),
@@ -95,8 +97,11 @@ impl ReferenceQuery {
             (ReferenceDomain::Raw, false) => "ISA-aligned starts from scope start",
             (ReferenceDomain::Preferred, true) => "Decode from scope and file-backed bounds",
             (ReferenceDomain::Preferred, false) => "ISA alignment at scope and mapped bounds",
-            (ReferenceDomain::Dos, _) => {
+            (ReferenceDomain::Dos | ReferenceDomain::Com, true) => {
                 "Decode from scope start within the active DOS code segment"
+            }
+            (ReferenceDomain::Com | ReferenceDomain::Dos, false) => {
+                "ISA alignment at scope and mapped bounds"
             }
             (ReferenceDomain::Ne, _) => "Decode from scope and backed 16-bit code segment bounds",
         }
@@ -122,6 +127,11 @@ impl ReferenceQuery {
             (_, ReferenceDomain::Dos, _) => {
                 "Near branch, relocated far branch, CS-relative near and far slots"
             }
+            (true, ReferenceDomain::Com, _) if matches!(self.mode, DecodeMode::X86_16) => {
+                "Near branch, CS-relative near and far slots"
+            }
+            (true, ReferenceDomain::Com, _) => "Branch",
+            (false, ReferenceDomain::Com, _) => "Branch, PC-relative",
             (_, ReferenceDomain::Ne, _) => {
                 "Same-segment branch, internal far branch, CS-relative near and far slots, relocation"
             }
@@ -282,7 +292,7 @@ pub(crate) struct ReferenceScan {
     arm_slot_is_backed: bool,
     arm_code_targets: [Option<bool>; 3],
     dos_segment: Option<u16>,
-    thumb_context: Option<(ArmMappingWindow, VirtualAddress)>,
+    thumb_context: Option<(InstructionWindow, VirtualAddress)>,
     thumb_it: Option<ThumbItState>,
     // A data hit can precede the next instruction start. Preserve that start
     // and its decoder state while the result is being inspected.
@@ -319,7 +329,13 @@ impl ReferenceScan {
             .executable
             .as_ref()
             .is_some_and(|image| image.ne.is_some());
-        let dos_segment = analysis.active_dos_code_segment(document.generation());
+        let com_program = analysis
+            .executable
+            .as_ref()
+            .and_then(Executable::com_program_range);
+        let dos_segment = analysis
+            .active_dos_code_segment(document.generation())
+            .filter(|_| com_program.is_none() || mode == DecodeMode::X86_16);
         if dos_segment.is_some() && mode != DecodeMode::X86_16 {
             return Err(Error::Unavailable(
                 "DOS MZ reference search requires x86-16 Decode",
@@ -357,8 +373,18 @@ impl ReferenceScan {
                 "the current location has no reference address",
             ));
         }
-        let (next, end) = match (&analysis.executable, dos_segment) {
-            (Some(image), Some(segment)) => {
+        let (next, end) = match (&analysis.executable, dos_segment, com_program) {
+            (_, _, Some(program)) => (
+                program.offset,
+                program
+                    .end()
+                    .map_err(|_| {
+                        Error::Unavailable("DOS COM program exceeds the file offset range")
+                    })?
+                    .get()
+                    .min(len),
+            ),
+            (Some(image), Some(segment), None) => {
                 let dos = image
                     .dos
                     .ok_or(Error::Unavailable("Missing DOS load module"))?;
@@ -377,7 +403,7 @@ impl ReferenceScan {
                     .min(len);
                 (FileOffset::new(start + base), end)
             }
-            (Some(image), None) => (
+            (Some(image), None, None) => (
                 image.slice.offset,
                 image
                     .slice
@@ -388,7 +414,7 @@ impl ReferenceScan {
                     .get()
                     .min(len),
             ),
-            (None, _) => (FileOffset::new(0), len),
+            (None, _, None) => (FileOffset::new(0), len),
         };
         let pointer_span_is_backed = |width| {
             analysis
@@ -561,17 +587,25 @@ impl ReferenceScan {
             return Ok(SearchProgress::Pending { next: self.next });
         }
         let mut probes = PointerProbeBudget::new();
-        let mapping = analysis.arm_mapping_window(self.next);
+        let mapping = analysis.instruction_window(self.next);
         let scope_end = mapping.end.map_or(self.end, |end| self.end.min(end.get()));
         let start = self.next.get();
         let image = analysis.executable.as_ref();
         let (address, span_end) = match image {
             Some(image) => mapping_run(image, start, scope_end),
-            None => (Some(analysis.address_at(self.next)?.0), scope_end),
+            None => {
+                let span_end = scope_end.min(analysis.raw_addressable_end());
+                // The rest of the file has no address under this raw base.
+                // Preserve hits already found before reaching that suffix.
+                if start >= span_end {
+                    self.next = FileOffset::new(self.end);
+                    return finish(analysis);
+                }
+                (Some(analysis.address_at(self.next)?.0), span_end)
+            }
         };
         let profile = mapping
-            .kind
-            .and_then(ArmMappingKind::mode)
+            .mode
             .map_or(self.profile, |mode| analysis.instruction_profile(mode));
         let thumb = profile.mode == DecodeMode::Thumb
             && profile.arm_revision != Some(ArmRevision::V6)
@@ -580,7 +614,7 @@ impl ReferenceScan {
             let limit = (span_end - start).min(budget.min(MAX_STEP_BYTES) as u64) as usize;
             let requested_end = start
                 .saturating_add((limit + LOOKAHEAD_BYTES) as u64)
-                .min(scope_end);
+                .min(self.end);
             let read_end = if let Some(image) = image
                 && requested_end > span_end
                 && image.ne.is_none()
@@ -594,6 +628,9 @@ impl ReferenceScan {
             let count = document.read_at(self.next, &mut buffer[..read_len])?;
             let limit = limit.min(count);
             let bytes = &buffer[..count];
+            // A code boundary limits decoding. A relocation describes its own
+            // stored bytes and may extend across the boundary.
+            let instructions = &bytes[..(scope_end - start).min(count as u64) as usize];
             let slot = if let Some(image) = &analysis.executable {
                 relocation_match(
                     image,
@@ -619,7 +656,7 @@ impl ReferenceScan {
                 .get()
                 .checked_add(code as u64)
                 .map(VirtualAddress::new);
-            let (advanced, hit) = if mapping.kind == Some(ArmMappingKind::Data) || code >= stop {
+            let (advanced, hit) = if mapping.data.is_some() || code >= stop {
                 (code.max(stop), None)
             } else if let (Some(segment), Some(image)) = (self.dos_segment, &analysis.executable) {
                 let segment_base = DosAddress { segment, offset: 0 }.linear().get();
@@ -630,7 +667,7 @@ impl ReferenceScan {
                         "Reference start is outside the DOS code segment",
                     ))?;
                 let (advanced, hit) = scan_dos_references(
-                    &bytes[code..],
+                    &instructions[code..],
                     stop - code,
                     (
                         FileOffset::new(start + code as u64),
@@ -667,7 +704,7 @@ impl ReferenceScan {
                     && let Some(target) = NeAddress::from_packed(self.target)
                 {
                     let (advanced, hit) = scan_ne_references(
-                        &bytes[code..],
+                        &instructions[code..],
                         stop - code,
                         (FileOffset::new(start + code as u64), source),
                         profile,
@@ -696,7 +733,7 @@ impl ReferenceScan {
                 }
             } else if profile.mode.is_x86() {
                 let (advanced, hit) = scan_references(
-                    &bytes[code..],
+                    &instructions[code..],
                     stop - code,
                     (
                         code_address.ok_or(Error::Unavailable("reference address overflows"))?,
@@ -742,7 +779,7 @@ impl ReferenceScan {
                     )?;
                 }
                 let (advanced, hit) = self.scan_arm(
-                    &bytes[code..],
+                    &instructions[code..],
                     stop - code,
                     address,
                     profile,
@@ -1002,6 +1039,7 @@ impl ReferenceScan {
 fn finish(analysis: &Analysis) -> Result<SearchProgress, Error> {
     if analysis.executable.as_ref().is_some_and(|image| {
         image.pointer_relocations_incomplete
+            || image.macho_code_data_incomplete
             || (image.dos.is_some() && !image.dos_relocations_complete())
     }) {
         return Err(Error::ReferenceScanIncomplete);

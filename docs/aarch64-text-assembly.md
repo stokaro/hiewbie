@@ -46,7 +46,7 @@ uses the same core for review and application.
 
 | Family | Encoded forms |
 | --- | --- |
-| A64 control flow and literal addresses | B, BL, B.cond, CBZ/CBNZ, TBZ/TBNZ, BR/BLR/RET, ADR/ADRP, literal LDR to W/X/S/D/Q, literal LDRSW, literal PRFM with a named operation |
+| A64 control flow and literal addresses | B, BL, B.cond, CBZ/CBNZ, TBZ/TBNZ, BR/BLR/RET, ADR/ADRP, literal LDR to W/X/S/D/Q, literal LDRSW, literal PRFM with a named cache operation or a five-bit `#` immediate |
 | A64 integer arithmetic | MOV and MOVZ/MOVN/MOVK, ADD/SUB and their flag-setting forms, CMP/CMN, AND/ANDS/ORR/EOR/TST, LSL/LSR/ASR/ROR, MUL/MADD/MSUB, SDIV/UDIV |
 | A64 integer and FP/Advanced SIMD memory | LDR/STR with W/X/S/D/Q, LDRB/H and STRB/H, LDRSW, the corresponding LDUR/STUR forms, LDP/STP. Supported forms enforce the appropriate scale, register width, and writeback constraints |
 | A64 system | NOP, BRK, SVC, DMB/DSB/ISB. MRS/MSR support TPIDR_EL0, FPCR, FPSR, and NZCV. TPIDRRO_EL0, CNTFRQ_EL0, and CNTVCT_EL0 are read-only |

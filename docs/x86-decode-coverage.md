@@ -12,6 +12,15 @@ assert the complete operand text,
 opcode length, preserved bytes, absence of direct branch metadata, and
 one-byte recovery when the final byte of a multi-byte encoding is missing.
 Separate branch tests check architectural PC wrap and file-offset validation.
+Flat 32- and 64-bit sources require each byte of a complete instruction to
+fit in the selected address space. A source that crosses the limit keeps
+its stored bytes with a diagnostic. Its branch and operand addresses are
+unavailable to Decode navigation and F6. A complete instruction may end at
+the last address and still use wrapped next-IP arithmetic. In x86-32,
+physical file positions above 4 GiB retain decoded text without typed
+targets. DOS and NE check the active segment's extent independently.
+[Intel SDM, vol. 1, §3.5](https://cdrdv2-public.intel.com/843827/253665-sdm-vol-1-dec-24.pdf#page=80)
+and [vol. 3, §5.3](https://cdrdv2-public.intel.com/812391/325384-sdm-vol-3abcd.pdf#page=169).
 
 The reference observations came from the licensed HIEW 8.63 executable on
 an x64 Windows Server Core console in a Hyper-V VM. All inspected files were
@@ -513,6 +522,26 @@ and shuffle controls use the width and sign of the immediate byte. Long AVX mnem
 In the 16-bit view, MOVBE defaults to a 32-bit register and switches to a 16-bit
 register with an operand-size prefix. These display rules preserve the
 architectural operand and address information in the portable decoder.
+
+### AVX broadcasts and masked memory operations
+
+The [AVX memory fixture](../tests/fixtures/x86-avx-memory-hiew-8.63.tsv)
+records 489 licensed Windows HIEW 8.63 rows at 100×120 across the 16-, 32-,
+and 64-bit Decode modes. It exercises the three floating-point broadcasts,
+both widths of masked loads and stores, displacement and index forms, and
+nearby VEX map 2 opcodes. LLVM MC 23.1.6 provides the legal encodings, and
+explicit byte mutations exercise rejected and conflicting field values.
+The [Intel AVX instruction tables](https://cdrdv2-public.intel.com/843827/253665-sdm-vol-1-dec-24.pdf#page=354)
+describe the architectural memory operands.
+
+The observed profile checks the mandatory prefix, reserved broadcast
+VEX.vvvv, W, L, and the memory form in that order where each field applies.
+A rejection in these rows stops at the opcode, so aligned F6 can find an
+instruction starting at the unconsumed ModR/M byte. Valid RIP-relative masked
+stores retain the whole memory operand and its data reference. HIEW also
+accepts VPMOVZXBW with a noncanonical unused VEX.vvvv field in the 128-bit
+form. The portable decoder keeps its architectural validation and decodes
+the legal AVX2 register broadcasts and wide integer memory forms.
 
 ### AVX lane controls and test instructions
 

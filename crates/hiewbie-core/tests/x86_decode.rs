@@ -32,6 +32,11 @@ fn hiew_avx_control_rows_preserve_boundaries_and_aligned_references() {
 }
 
 #[test]
+fn hiew_avx_memory_rows_preserve_boundaries_and_aligned_references() {
+    assert!(conformance::check_hiew_avx_memory_boundaries() > 0);
+}
+
+#[test]
 fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
     assert_eq!(conformance::check_hiew_system_boundaries(), 673);
 }
@@ -54,6 +59,11 @@ fn complete_legacy_only_opcodes_are_distinct_from_unknown_in_long_mode() {
 #[test]
 fn x86_near_branches_retain_architectural_address_width() {
     assert!(conformance::check_branch_widths() > 0);
+}
+
+#[test]
+fn x86_flat_branch_sources_require_the_complete_instruction_span() {
+    assert_eq!(conformance::check_flat_branch_sources(), 22);
 }
 
 #[test]

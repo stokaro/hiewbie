@@ -13,7 +13,9 @@ mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
 mod a64_extensions;
+mod a64_fp8_conversion;
 mod a64_lsui_atomic;
+mod a64_mops;
 mod a64_mte;
 mod a64_ordered_memory;
 mod a64_pair;
@@ -42,6 +44,7 @@ mod armv6_media;
 mod armv6_system;
 mod revision;
 mod thumb_integer;
+mod thumb_transfer;
 
 fn condition_from_bits(bits: u8) -> armv7::ConditionCode {
     use armv7::ConditionCode::*;
@@ -139,6 +142,13 @@ pub(crate) fn thumb_encoded_width(first: u16, revision: Option<ArmRevision>) -> 
     if wide { 4 } else { 2 }
 }
 
+pub(crate) fn arm32_span_fits(start: VirtualAddress, width: usize) -> bool {
+    width
+        .checked_sub(1)
+        .and_then(|last_byte| start.get().checked_add(last_byte as u64))
+        .is_some_and(|last| u32::try_from(last).is_ok())
+}
+
 fn decode_arm_inner(
     bytes: &[u8],
     address: VirtualAddress,
@@ -163,8 +173,30 @@ fn decode_arm_inner(
             normalized
         }
     };
+    let thumb = mode == DecodeMode::Thumb;
+    let width = if thumb {
+        input.first_chunk().map_or(2, |&halfword| {
+            thumb_encoded_width(u16::from_le_bytes(halfword), revision)
+        })
+    } else {
+        4
+    };
+    // DDI 0406C.d A3.1.1 permits wrapping PC arithmetic. A single
+    // instruction fetch cannot straddle the top of the address space.
+    // File offsets beyond that space can still be inspected as raw bytes.
+    if input.len() >= width
+        && u32::try_from(address.get()).is_ok()
+        && !arm32_span_fits(address, width)
+    {
+        return fallback_with_reason(
+            &bytes[..width],
+            address,
+            DecodeStatus::Unsupported,
+            "instruction crosses the 32-bit address space",
+        );
+    }
     if let Some(revision) = revision
-        && revision::later_barrier(mode == DecodeMode::Thumb, input)
+        && revision::later_barrier(thumb, input)
     {
         return revision_rejected(bytes, address, revision);
     }
@@ -183,7 +215,6 @@ fn decode_arm_inner(
         };
         return instruction(bytes, address, text, status, None);
     }
-    let thumb = mode == DecodeMode::Thumb;
     // The IT condition and mask are checked even at a detached byte offset.
     if thumb
         && let [it, 0xbf, ..] = input
@@ -202,11 +233,7 @@ fn decode_arm_inner(
     }
     // Thumb-2 reserves whole 32-bit slots even when the backend cannot decode
     // them. Thumb-1 has different rules for these first halfwords.
-    let thumb2_prefix = thumb
-        && revision != Some(ArmRevision::V6)
-        && input.first_chunk().is_some_and(|&halfword| {
-            thumb_encoded_width(u16::from_le_bytes(halfword), revision) == 4
-        });
+    let thumb2_prefix = thumb && revision != Some(ArmRevision::V6) && width == 4;
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
@@ -310,6 +337,17 @@ fn decode_arm_inner(
             None,
         );
     }
+    let single_transfer = if thumb2_prefix {
+        match thumb_transfer::check(input, revision) {
+            Some(Ok(transfer)) => Some(transfer),
+            Some(Err((status, reason))) => {
+                return fallback_with_reason(bytes, address, status, reason);
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
@@ -329,9 +367,10 @@ fn decode_arm_inner(
         }
         None => None,
     };
-    let supplement = literal
-        .as_ref()
-        .map(|literal| Ok(literal.instruction))
+    let supplement = single_transfer
+        .and_then(thumb_transfer::SingleTransfer::nop)
+        .map(Ok)
+        .or_else(|| literal.as_ref().map(|literal| Ok(literal.instruction)))
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
@@ -418,7 +457,9 @@ fn decode_arm_inner(
     };
     let operand = match &literal {
         Some(literal) => literal.address_operand(address),
-        None => arm32_address_operand(&input[..length], address, mode),
+        None => single_transfer
+            .and_then(|transfer| transfer.address_operand(address))
+            .or_else(|| arm32_address_operand(&input[..length], address, mode)),
     };
     let indirect = branch.is_none() && arm32_writes_pc(&decoded);
     if let Some(state) = thumb_it
@@ -444,6 +485,9 @@ fn decode_arm_inner(
         let mut text = text.finish();
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
+            if let Some(transfer) = single_transfer {
+                transfer.correct_display(&decoded, &mut text);
+            }
         } else if matches!(
             decoded.opcode,
             armv7::Opcode::LDM(_, _, _, true) | armv7::Opcode::STM(_, _, _, true)
@@ -503,7 +547,17 @@ fn arm32_operand_problem(
             return (word & 0xffff != 0x0a00 || (word >> 16) & 15 == 15)
                 .then_some((4, "invalid A32 RFE base register or fixed bits"));
         }
-        if word >> 28 == 15 || word & 0x0e00_0000 != 0x0800_0000 {
+        if word >> 28 == 15 {
+            return None;
+        }
+        // Bit 4 separates register-offset transfers from the A32 media space.
+        if word & 0x0e00_0000 == 0x0400_0000 || word & 0x0e00_0010 == 0x0600_0000 {
+            return a32_single_transfer_problem(word).map(|reason| (4, reason));
+        }
+        if let Some(reason) = a32_extra_transfer_problem(word) {
+            return Some((4, reason));
+        }
+        if word & 0x0e00_0000 != 0x0800_0000 {
             return None;
         }
         if word & 0xffff == 0 || (word >> 16) & 15 == 15 {
@@ -569,6 +623,68 @@ fn arm32_operand_problem(
     None
 }
 
+fn a32_single_transfer_problem(word: u32) -> Option<&'static str> {
+    let pre_index = word & 0x0100_0000 != 0;
+    let writeback_bit = word & 0x0020_0000 != 0;
+    let byte = word & 0x0040_0000 != 0;
+    let load = word & 0x0010_0000 != 0;
+    let base = (word >> 16) & 15;
+    let transfer = (word >> 12) & 15;
+    if word & 0x0200_0000 != 0 && word & 15 == 15 {
+        return Some("PC is invalid as an A32 transfer offset register");
+    }
+    if transfer == 15 && (byte || (load && !pre_index && writeback_bit)) {
+        return Some("PC is invalid as the A32 transfer register for this encoding");
+    }
+    if (!pre_index || writeback_bit) && (base == 15 || base == transfer) {
+        return Some("invalid A32 transfer base register with writeback");
+    }
+    None
+}
+
+fn a32_extra_transfer_problem(word: u32) -> Option<&'static str> {
+    let kind = (word >> 5) & 3;
+    // Arm DDI 0406C.d, A5.2.8–9. Kind zero belongs to adjacent encodings
+    // such as multiply, SWP, and exclusive transfers.
+    if word & 0x0e00_0090 != 0x0000_0090 || kind == 0 {
+        return None;
+    }
+    let pre_index = word & 0x0100_0000 != 0;
+    let immediate = word & 0x0040_0000 != 0;
+    let writeback_bit = word & 0x0020_0000 != 0;
+    let dual = word & 0x0010_0000 == 0 && kind != 1;
+    let base = (word >> 16) & 15;
+    let transfer = (word >> 12) & 15;
+    if dual && !pre_index && writeback_bit {
+        return Some("unallocated A32 dual transfer addressing mode");
+    }
+    if dual && (transfer & 1 != 0 || transfer >= 14) {
+        return Some("invalid A32 dual transfer register pair");
+    }
+    if !dual && transfer == 15 {
+        return Some("PC is invalid as the A32 halfword or signed transfer register");
+    }
+    if (!pre_index || writeback_bit)
+        && (base == 15 || base == transfer || dual && base == transfer + 1)
+    {
+        return Some("invalid A32 extra transfer base register with writeback");
+    }
+    if !immediate {
+        let offset = word & 15;
+        if word & 0xf00 != 0 || offset == 15 {
+            return Some("invalid A32 extra transfer offset register or fixed bits");
+        }
+        if dual && kind == 2 && (offset == transfer || offset == transfer + 1) {
+            return Some("A32 dual load offset overlaps a destination register");
+        }
+    }
+    None
+}
+
+fn a32_split_offset(word: u32) -> u32 {
+    ((word >> 4) & 0xf0) | (word & 15)
+}
+
 fn valid_thumb_table_branch(input: &[u8]) -> bool {
     let [a, b, c, d] = input else {
         return false;
@@ -583,8 +699,8 @@ fn valid_thumb_table_branch(input: &[u8]) -> bool {
         && !matches!(second & 15, 13 | 15)
 }
 
-// ARM DDI 0406C.d, ADR and LDR (literal). The PC is aligned before applying
-// the offset. A word load into PC names a slot, without resolving its value.
+// Arm DDI 0406C.d, ADR, literal loads, and immediate stores with PC as base.
+// A word load into PC names a slot without resolving its value.
 fn arm32_address_operand(
     bytes: &[u8],
     address: VirtualAddress,
@@ -605,6 +721,23 @@ fn arm32_address_operand(
                 0x024f_0000 if !pc_destination => (pc, immediate.wrapping_neg(), false, false),
                 0x059f_0000 => (pc, word & 0xfff, true, pc_destination),
                 0x051f_0000 => (pc, (word & 0xfff).wrapping_neg(), true, pc_destination),
+                0x058f_0000 | 0x05cf_0000 if ip.is_multiple_of(4) => {
+                    (pc, word & 0xfff, true, false)
+                }
+                0x050f_0000 | 0x054f_0000 if ip.is_multiple_of(4) => {
+                    (pc, (word & 0xfff).wrapping_neg(), true, false)
+                }
+                _ if ip.is_multiple_of(4)
+                    && matches!(word & 0x0f7f_00f0, 0x014f_00b0 | 0x014f_00f0) =>
+                {
+                    let offset = a32_split_offset(word);
+                    let offset = if word & 0x0080_0000 == 0 {
+                        offset.wrapping_neg()
+                    } else {
+                        offset
+                    };
+                    (pc, offset, true, false)
+                }
                 _ => return None,
             }
         }
@@ -752,6 +885,14 @@ fn decode_aarch64_inner(
     let Ok(encoding) = bytes.try_into() else {
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
+    if address.get().checked_add(3).is_none() {
+        return fallback_with_reason(
+            bytes,
+            address,
+            DecodeStatus::Unsupported,
+            "instruction crosses the 64-bit address space",
+        );
+    }
     let word = u32::from_le_bytes(encoding);
     if let Some(row) = a64_compare_branch(word, bytes, address, render_text) {
         return row;
@@ -764,6 +905,8 @@ fn decode_aarch64_inner(
     }
     if let Some(supplement) = a64_ordered_memory::decode(word, render_text)
         .or_else(|| a64_lsui_atomic::decode(word, render_text))
+        .or_else(|| a64_mops::decode(word, render_text))
+        .or_else(|| a64_fp8_conversion::decode(word, render_text))
         .or_else(|| a64_sve_control::decode(word, render_text))
         .or_else(|| a64_sve_count::decode(word, render_text))
         .or_else(|| a64_sve_data_movement::decode(word, render_text))
@@ -881,12 +1024,12 @@ fn decode_aarch64_inner(
     };
     let text = if render_text {
         let mut text = TextBuffer::new();
-        let suffix = a64_encoding::format_operand_suffix(word, &mut decoded);
+        let _ = a64_encoding::write_instruction(&mut text, word, &mut decoded);
         let overlap = a64_ordered_memory::overlap_note(a64_encoding::constrained_register_overlap(
             word,
             decoded.opcode,
         ));
-        let _ = write!(text, "{decoded}{suffix}{overlap}");
+        text.append(overlap);
         pc_relative_text(text.finish(), target)
     } else {
         String::new()

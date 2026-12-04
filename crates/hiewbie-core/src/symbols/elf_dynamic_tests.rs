@@ -29,6 +29,128 @@ fn reference_search<S: ByteSource>(
 }
 
 #[test]
+fn elf_reference_preparation_reads_partial_records_and_is_cancellable() {
+    use crate::{Command, Editor, FileOffset, ReferenceListProgress, SearchProgress};
+
+    struct Counted<'a> {
+        source: MemorySource,
+        read: &'a Cell<usize>,
+        fail_at: &'a Cell<Option<FileOffset>>,
+    }
+
+    impl ByteSource for Counted<'_> {
+        fn len(&self) -> u64 {
+            self.source.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> std::io::Result<usize> {
+            if self.fail_at.get() == Some(offset) {
+                return Err(std::io::Error::other("fixture relocation read failed"));
+            }
+            let count = self.source.read_at(offset, output)?;
+            self.read.set(self.read.get() + count);
+            Ok(count)
+        }
+    }
+
+    let mut file = fixture(64, Endian::Little, true, false);
+    file.strip_sections();
+    file.relocate(REL, 0, 8, address(SLOT)); // R_X86_64_RELATIVE.
+    file.word(REL + 16, address(TEXT));
+    file.relocate(JMPREL, 0, 0, address(SLOT)); // R_X86_64_NONE.
+    file.word(SLOT, address(TEXT));
+    let read = Cell::new(0);
+    let fail_at = Cell::new(None);
+    let mut editor = Editor::new(
+        Document::new(Counted {
+            source: MemorySource::new(file.bytes),
+            read: &read,
+            fail_at: &fail_at,
+        }),
+        false,
+    );
+    let target = FileOffset::new(TEXT as u64);
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    read.set(0);
+    assert!(matches!(
+        editor.scan_search(0).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    assert_eq!(read.get(), 0);
+    assert!(matches!(
+        editor.scan_search(1).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    assert_eq!(read.get(), 1);
+    assert_eq!(editor.cursor(), target);
+    assert!(editor.reference_relocation().is_none());
+    editor.cancel_search();
+    assert!(!editor.is_searching());
+    assert_eq!(editor.cursor(), target);
+
+    let open = || Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    };
+    editor.dispatch(open()).unwrap();
+    for _ in 0..15 {
+        read.set(0);
+        assert_eq!(
+            editor.step_reference_list(3).unwrap(),
+            ReferenceListProgress::Scanning
+        );
+        assert_eq!(read.get(), 3);
+        assert!(editor.reference_list().unwrap().hits().is_empty());
+    }
+    editor.dispatch(Command::CloseReferenceList).unwrap();
+    editor.dispatch(open()).unwrap();
+    read.set(0);
+    editor.step_reference_list(3).unwrap();
+    assert_eq!(read.get(), 3);
+    assert_eq!(editor.reference_list().unwrap().position().get(), 0);
+    fail_at.set(Some(FileOffset::new((REL + 3) as u64)));
+    assert!(matches!(
+        editor.step_reference_list(3),
+        Err(crate::Error::Io(_))
+    ));
+    assert!(editor.reference_list().unwrap().hits().is_empty());
+    fail_at.set(None);
+    read.set(0);
+    editor.step_reference_list(3).unwrap();
+    assert_eq!(read.get(), 3);
+    editor
+        .document_mut()
+        .overwrite(
+            FileOffset::new((REL + 16) as u64),
+            &address(TEXT + 4).to_le_bytes(),
+        )
+        .unwrap();
+    assert!(editor.reference_list().is_none());
+    assert!(editor.step_reference_list(3).is_err());
+    editor.document_mut().discard();
+    editor.dispatch(open()).unwrap();
+    for _ in 0..1024 {
+        if editor.step_reference_list(13).unwrap() == ReferenceListProgress::Complete {
+            break;
+        }
+    }
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.progress(), ReferenceListProgress::Complete);
+    let [hit] = list.hits() else {
+        panic!("one checked relocation should reach the target");
+    };
+    assert_eq!(hit.source.offset, FileOffset::new(SLOT as u64));
+    let crate::ReferenceKind::Relocation { record } = hit.kind else {
+        panic!("expected the relocation record");
+    };
+    assert_eq!(record.offset, FileOffset::new(REL as u64));
+    assert_eq!(hit.bytes(), address(TEXT).to_le_bytes());
+    assert_eq!(editor.cursor(), target);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn sectionless_elf_relative_reference_search_uses_dynamic_tags() {
     use crate::{Command, Editor, FileOffset, SearchProgress, ViewMode};
 

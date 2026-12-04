@@ -172,9 +172,9 @@ or out-of-document destinations fail before cursor and decoder-context changes.
 
 Successful navigation clears any previous symbol-derived decoder hint and moves
 to the chosen span. It does not edit bytes, apply relocations, repair headers,
-load an image, or save the document. Entry navigation retains its separate
-checked VA translation; an unbacked declared entry remains visible as metadata
-without acquiring a file destination.
+load an image, or save the document. Entry navigation checks the address
+mapping in both directions. An unbacked or ambiguous entry can remain visible
+as declared metadata. Its navigation leaves the cursor and history in place.
 
 ## ELF32 and ELF64
 
@@ -383,10 +383,11 @@ relative to the program segment prefix. The synthetic segment number is
 0000. Only its stored program bytes map to addresses, up to 0FFFFh. The
 PSP, stack, and bytes beyond the segment have no mapped file backing.
 The load region can be followed, and a nonempty file has entry 0000:0100.
-There are no stored header or relocation records. Near branch navigation and
-branch reference scans use the mapped bytes and checked instruction
-boundaries. Indirect destinations that need runtime segments remain
-unresolved. Bytes past the mapped prefix remain accessible by file offset.
+There are no stored header or relocation records. In x86-16, absolute
+CS-relative CALL and JMP open a complete backed pointer in Hex. A near
+pointer can also resolve to a stored byte in the same segment. F6 finds both
+the pointer access and the checked near destination. A far selector requires
+runtime state. Bytes past the mapped prefix remain accessible by file offset.
 
 The registered HIEW 8.63 run opened the generated `.com` as ordinary raw
 bytes. Base `100` shifted displayed addresses and Goto but kept the active
@@ -865,6 +866,12 @@ order and width. AArch64 instruction fetches remain little-endian in either
 container data order, independently of the format records.
 Fat32/fat64 descriptors retain explicit member selection and global file ranges;
 the host CPU does not choose a different member or thread-state layout.
+After validating the entire directory, automatic selection uses the first
+inspectable thin member in directory order. Coverage notes identify malformed
+or unsupported members skipped before the selection, within the inspection
+note limit. Explicit selection reports the requested member's error and keeps
+the current selection and navigation history. All selection attempts share one
+inspection budget, and read failures or exhausted limits stop inspection.
 
 | Group | Common fields and raw limits |
 | --- | --- |
@@ -894,7 +901,7 @@ and [universal header layouts](https://github.com/apple-oss-distributions/xnu/bl
 | Structure | Implemented inspection | Explicit limits |
 | --- | --- | --- |
 | Every load command | Original type, size, and complete bounded raw command range | Unknown commands remain unsupported, including commands marked required by dyld; inspection does not establish loadability |
-| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Complete section descriptors with invalid file or virtual extents remain raw. Linked images retain their checked segment mappings. Relocatable objects retain independent section mappings and checked physical records. |
+| `LC_SEGMENT`, `LC_SEGMENT_64` | Segment fields, protection, flags, full section headers, known section types and instruction flags | Invalid segment extents retain the raw command and its numeric and name fields. Checked mappings disjoint from the invalid claims remain available. |
 | `SG_HIGHVM` | Zero-fill prefix and file-backed suffix | The prefix has no file target |
 | `MH_OBJECT` sections | Section-specific file/VA mappings and relocation value locations | Compact object sections need not share the aggregate segment displacement |
 | `LC_MAIN` | `EntryOffset` and `StackSize` fields and a checked entry within the stored `__TEXT` bytes | Nonzero `__TEXT` file offsets, ambiguous mappings, and unavailable entries retain raw command bytes and an explanation. |
@@ -908,7 +915,26 @@ and [universal header layouts](https://github.com/apple-oss-distributions/xnu/bl
 | `LC_LOAD_DYLIB`, `LC_ID_DYLIB`, `LC_LOAD_WEAK_DYLIB`, `LC_LAZY_LOAD_DYLIB`, `LC_REEXPORT_DYLIB`, `LC_LOAD_UPWARD_DYLIB` | String offset, timestamp, current and compatibility versions, and the exact install-name span. Alternate dylib-use descriptors expose the marker and flags. | The name and flags describe the stored dependency. Resolution and binding are separate. |
 | `LC_UUID`, `LC_SOURCE_VERSION`, `LC_VERSION_MIN_*` | Exact raw UUID, packed source version, and minimum OS and SDK values | UUID byte order is independent of the command's integer order. |
 | `LC_BUILD_VERSION` | Platform, minimum OS, SDK, and tool count, with a checked tool array. The first 16 entries expose numeric tool and version fields. | Unknown identifiers retain their numeric values. The complete checked tool span remains followable when the preview is capped. With no tools the target is the fixed metadata payload. |
-| `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DATA_IN_CODE`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+| `LC_DATA_IN_CODE` | Table offset and byte count. Each entry shows its stored offset, length, kind, exact metadata bytes, and checked inline data range. | Entries with unknown kinds, invalid backing, or overlapping claims remain available as raw records. Duplicate commands and exhausted budgets leave the reference inventory incomplete. |
+| `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+
+Linked data-in-code offsets are relative to the virtual address of the
+selected member's Mach-O header. Object-file entries use the sections'
+virtual addresses. Each range must lie within one stored instruction section
+and map unambiguously to the same bytes in both directions. The row can open
+the data in Hex or follow the table entry itself. The Decode and F6 boundaries
+follow the verified data ranges. Raw interpretation can decode the same bytes
+directly. A malformed entry leaves independent verified ranges available.
+[Apple load-command layout](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h)
+and [LLVM link-time offsets](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/MachO/SyntheticSections.cpp#L1011-L1024).
+
+An invalid file or virtual extent in a complete segment descriptor leaves the
+command and its stored fields available. Its sections remain part of the raw
+command. The range map reports incomplete coverage, and a valid mapping
+overlapping the damaged segment's declared file or virtual range is omitted.
+A damaged `__TEXT` declaration prevents `LC_MAIN` from selecting a different
+`__TEXT` segment. Entry and thread targets require a unique mapping in both
+directions. The declared thread PC remains visible.
 
 A bounded `MH_OBJECT` section table whose count disagrees with its command
 size remains available as a raw record. Later commands can still expose

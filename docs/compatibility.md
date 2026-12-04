@@ -234,21 +234,37 @@ table does not imply that a selected backend implements every extension.
   boundaries between Decode and aligned reference search.
   AVX vector-zeroing and MXCSR rejection rows use the same observed
   opcode and ModR/M boundaries in Decode and aligned reference search.
-  Thumb-2 modified immediate and shifted register rows share their allocation
-  and register checks between Decode and aligned reference search. Rejected rows
-  keep all four bytes.
+  AVX broadcast and masked memory rejection rows stop at the opcode
+  for the observed field and operand errors in both Decode and aligned
+  reference search.
+  Thumb-2 modified immediate, shifted register, and single-item transfer rows
+  share their allocation and register checks between Decode and aligned
+  reference search. Rejected rows keep all four bytes.
+  A32 load/store rows rejected by architectural operand checks keep all four
+  bytes in both Decode and aligned reference search.
+  An A32 or Thumb instruction spanning the top of the 32-bit address space
+  keeps its stored bytes with a diagnostic and supplies no branch or operand
+  metadata.
+  An x86 instruction crossing the top of the selected flat 32- or 64-bit
+  address space keeps its stored bytes and supplies no typed targets.
+  An A64 source word crossing the top of the 64-bit address space keeps its
+  four stored bytes and supplies no target. Raw bytes without a representable
+  address remain visible as data at their file offsets.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
   In mapped images, check the source, complete pointer slot, and destination
   in both directions before changing navigation state.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
   Report candidate starts, decoder profile, and reference classes.
+  With an explicit raw base, check instruction and heuristic pointer sources
+  only inside the representable 64-bit address range.
   In mapped images, require each byte of a reference source to have a contiguous,
   unambiguous file-to-virtual mapping in both directions. Allow continuation across
   adjacent mappings that satisfy this condition within the scan's scope.
   For A32, Thumb, and AArch64 direct branches, apply the same destination
   span checks as branch navigation. Literal loads into PC and statically
   addressed x86 near call/jump slots require the whole stored pointer.
+  An A32 or Thumb pointer slot must also fit within the 32-bit address space.
   Keep instruction and relocation hits with distinct source offsets even when
   their byte ranges overlap.
 - **ISA-014**: Re-decode edited spans and invalidate dependent branch/reference information.

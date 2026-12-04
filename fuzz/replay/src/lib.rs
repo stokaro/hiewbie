@@ -23,6 +23,8 @@ mod arm_system_conformance;
 mod dos_fixture;
 #[path = "../../../tests/fixtures/dos_near_slot_conformance.rs"]
 mod dos_near_slot_conformance;
+#[path = "../../../tests/fixtures/macho_data_conformance.rs"]
+mod macho_data_conformance;
 #[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
@@ -96,6 +98,7 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_fma3_boundaries()
             + x86_decode_conformance::check_hiew_avx_lane_boundaries()
             + x86_decode_conformance::check_hiew_avx_control_boundaries()
+            + x86_decode_conformance::check_hiew_avx_memory_boundaries()
             + x86_decode_conformance::check_hiew_avx_move_and_conversion_boundaries()
             + x86_decode_conformance::check_hiew_avx_arithmetic_boundaries()
             + x86_decode_conformance::check_hiew_lane_operand_boundaries()
@@ -114,10 +117,15 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_bit_manipulation_boundaries()
             + x86_decode_conformance::check_legacy_mode_diagnostics()
             + x86_decode_conformance::check_branch_widths()
+            + x86_decode_conformance::check_flat_branch_sources()
             + aarch64_decode_conformance::check_versioned_corpus()
+            + aarch64_decode_conformance::check_sys_aliases()
+            + aarch64_decode_conformance::check_mops()
             + aarch64_decode_conformance::check_pc_relative_corpus()
             + aarch64_decode_conformance::check_compare_branch_corpus()
             + aarch64_decode_conformance::check_branch_destination_spans()
+            + aarch64_decode_conformance::check_address_domain()
+            + aarch64_decode_conformance::check_register_offset_and_prefetch()
             + arm_neon_conformance::check()
             + arm_neon_conformance::check_structure_transfers()
             + arm_neon_conformance::check_miscellaneous()
@@ -126,15 +134,27 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_register_transfers()
             + arm_pc_write_conformance::check()
             + dos_near_slot_conformance::check()
+            + dos_near_slot_conformance::check_com()
             + ne_far_slot_conformance::check()
             + ne_far_slot_conformance::check_near()
             + reference_mapping_conformance::check()
             + reference_mapping_conformance::check_hiew_hint_references()
             + reference_mapping_conformance::check_branch_navigation()
+            + macho_data_conformance::check_mapped_inline_data()
+            + macho_data_conformance::check_malformed_inline_data()
+            + macho_data_conformance::check_member_selection_and_edits()
+            + macho_data_conformance::check_x86_boundary()
+            + macho_data_conformance::check_marked_branch_destination()
             + arm_literal_conformance::check()
+            + arm_literal_conformance::check_a32_single_transfers()
+            + arm_literal_conformance::check_a32_extra_transfers()
+            + arm_literal_conformance::check_raw_arm_data_navigation()
+            + arm_literal_conformance::check_arm_branch_slot_address_limit()
             + arm_system_conformance::check()
             + arm_system_conformance::check_exception_returns()
             + thumb_integer_conformance::check()
+            + thumb_integer_conformance::check_thumb_fetch_address_limit()
+            + thumb_integer_conformance::check_a32_fetch_address_limit()
     } else {
         0
     };

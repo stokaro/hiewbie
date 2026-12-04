@@ -42,10 +42,15 @@ The result retains a checked virtual address for valid arithmetic, including
 targets in zero-fill regions. A direct branch requires a four-byte-aligned
 destination with all four bytes mapped contiguously and unambiguously to the
 file. The same byte count applies to raw files. Data operand navigation opens
-the backed target byte in Hex. An address
-outside the 64-bit domain is rendered as `<address out of range>`. Returning
-from Hex restores the Code location. Re-decoding after edits uses the logical
-bytes. Unaligned resynchronization remains available for inspection.
+the backed target byte in Hex. A computed target outside the 64-bit domain is
+rendered as `<address out of range>`. A complete source word crossing the top
+of that domain keeps its four file bytes and supplies no target. Bytes whose
+raw base and file offset have no representable virtual address remain visible
+at their file offsets as data. Aligned and bytewise F6 scans check only source
+spans within the raw address domain, including opt-in raw pointer candidates.
+Returning from Hex restores the Code location. Re-decoding after edits uses
+the logical bytes. Unaligned resynchronization within the address domain
+remains available for inspection.
 [Arm ISA overview](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf) ·
 [Arm instruction fetch alignment](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_Overview.pdf#page=26)
 
@@ -58,8 +63,10 @@ and architecture-revision filtering remain separate work.
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
 | Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
+| Register-offset memory and prefetch hints | Integer and SIMD&FP loads and stores preserve W/X index widths, extensions, and the encoded scale, including byte forms with `#0`. PRFM and PRFUM recognize FEAT_PRFMSLC cache hints. Unsigned immediate PRFM also recognizes FEAT_PCDPHINT `ir` | Register-based addresses and prefetch execution behavior depend on processor state. Literal PRFM reports its checked PC-relative address |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, and four DSB nXS domains | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | PSTATE immediate, FlagM, and streaming-mode controls | All 1,024 selectors in the pinned allocation, including ALLINT, PM, the flag operations, and six SME aliases | The PSTATE selector table follows Arm DDI0602 2025-03. Execution availability depends on processor features |
+| Single-register system instructions | All 237 named SYS selectors in Arm DDI0602 2025-03, including cache operations, address translation, TLB invalidation and nXS forms, and BRB, GCS, prediction, APAS, and TRCIT aliases | Numeric SYS retains unlisted selectors and non-default registers in forms with no register operand. Newer TLBID register operands stay numeric. |
 | FEAT_SYSREG128 | MRRS and MSRR, even register pairs through `x30, xzr`, 10 named register IDs, and numeric operands | Numeric IDs preserve encoding fields. Register availability and access permissions remain outside this coverage |
 | FEAT_SYSINSTR128 | SYSP and all 120 TLBIP aliases in Arm DDI0602 2025-03, including nXS. Numeric SYSP retains unlisted selectors | Decode does not qualify execution, access permissions, or target feature availability |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
@@ -71,6 +78,7 @@ and architecture-revision filtering remain separate work.
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
 | FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
 | LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
+| FEAT_MOPS memory copy and set | All 120 CPY, CPYF, SET, and tagged SETG variants in Arm DDI0602 2025-03, including the prologue, main and epilogue forms | Execution state, grouping and processor feature checks remain outside static Decode. |
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
@@ -80,7 +88,8 @@ and architecture-revision filtering remain separate work.
 | FEAT_LSUI | GPR and SIMD&FP unprivileged pairs, compare-and-swap, swap, atomic add/clear/set and store aliases, and exclusive register loads and stores | Addresses, memory effects and exclusive-monitor results depend on runtime state |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
-| SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and predicated `FABS` and `FNEG`. SVE2.2 coverage includes zeroing rounding, conversion, and sign operations | Other floating-point groups, including FP8 conversion, remain separate |
+| SVE floating-point arithmetic and conversions | Unpredicated and merging arithmetic, immediate constants, reciprocal estimates, trigonometric coefficients, rounding, precision and integer conversions, BF16 arithmetic and conversions, and predicated `FABS` and `FNEG`. SVE2.2 coverage includes zeroing rounding, conversion, and sign operations | Other floating-point operations remain separate |
+| FEAT_FP8 conversions | All 36 Advanced SIMD, SVE2, and SME2 forms in Arm DDI0602 2025-03. Decode retains SIMD lane widths, selected halves, and aligned groups of two or four scalable vectors | FPMR state, execution requirements, and FP8 compute extensions are tracked independently |
 | SVE comparisons and reductions | Integer vector and immediate comparisons, floating-point vector and zero comparisons, scalar integer and floating-point reductions, SVE2 `MATCH`, `NMATCH`, `HISTCNT`, and `HISTSEG`, and the SVE2.1/SME2.1 integer quadword reductions | The instruction text does not establish hardware feature availability or predicate state |
 | SVE predicate partitions and first-fault register | `BRKA`, `BRKB`, `BRKN`, `BRKPA`, `BRKPB` and their flag-setting variants. `SETFFR`, `WRFFR`, `RDFFR`, and `RDFFRS` | Runtime predicates, first-fault state, and feature availability remain processor-dependent |
 | SVE2.1 and SME predicate selection and iteration | `PSEL` with SME or SVE2.1. Predicate pairs and predicate-as-counter `WHILE`, `PTRUE`, `CNTP`, and `PEXT` with SME2 or SVE2.1 | Runtime vector length, scalar values, and predicate contents determine the results |
@@ -132,6 +141,24 @@ adapter accepted 20,380 words that LLVM left undecoded. The updated adapter
 accepted zero of those words and matched all sampled extended-arithmetic
 operand forms. The separate LSUI and FPRCVT sweeps below qualify their own
 encoding groups.
+
+## Register-offset loads, stores, and prefetch
+
+The register-offset formatter preserves the `S` bit even for byte transfers,
+where `#0` selects a distinct encoding. Unscaled signed extensions omit the
+amount. A 512-word LLVM objdump 23.1.6 matrix covers all size, operation,
+extend, and scale selectors with integer and SIMD&FP transfers.
+[Arm load/store addressing modes](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C1-The-A64-Instruction-Set/-C1-3-Address-generation/-C1-3-3-Load-store-addressing-modes)
+
+The prefetch matrix covers all 32 hint values in unsigned immediate,
+unscaled immediate, register-offset, and literal forms. FEAT_PCDPHINT `ir`
+applies to unsigned immediate PRFM. RPRFM retains its own register-offset
+allocation. Literal PRFM preserves its checked data address for every hint,
+round-trips through the literal assembler, and reports the original bytes
+in aligned F6 results.
+[Arm PRFM immediate and IR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=703) ·
+[Arm PRFM literal and numeric hints](https://developer.arm.com/documentation/ddi0602/2026-03/Base-Instructions/PRFM--literal---Prefetch-memory--literal--?lang=en) ·
+[Arm PRFUM SLC update](https://documentation-service.arm.com/static/685eb2963cb5b729562b96df#page=6).
 
 ## Scalar register operations, CSSC, and CPA
 
@@ -357,6 +384,21 @@ all one- to three-byte truncations and have no static reference operand.
 [Arm MSRR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=665) ·
 [Arm numeric system register syntax](https://support.arm.com/documentation/101754/0624/armclang-Reference/armclang-inline-assembler/Access-CPU-specific-System-registers-using-instructions-that-support-the-numeric-syntax)
 
+The [SYS fixture](../tests/fixtures/aarch64-sys.tsv) records all 237 aliases in
+Arm DDI0602 2025-03. LLVM MC 23.1.6 confirms each selector with X0, X17, and
+XZR using `+v9.7a,+rme,+mec,+mte,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid`.
+The shared fixture checks all 32 register values and every one- to three-byte
+truncation. A non-default Rt on an alias with no register operand keeps its
+numeric SYS spelling, including the encoded register. SYSL stays a separate
+instruction. Four physical-address TLB operations have no nXS selector in
+this revision. Neither named nor numeric SYS supplies a static reference.
+The F6 fixture finds the branch after both single and paired system operations.
+[Arm SYS](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1028) ·
+[Arm AT](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=56) ·
+[Arm DC](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=390) ·
+[Arm IC](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=434) ·
+[Arm TLBI](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1036)
+
 The [paired-instruction fixture](../tests/fixtures/aarch64-sysinstr128.tsv)
 checks the 120 TLBIP selectors against Arm DDI0602 2025-03 and LLVM MC 23.1.6.
 It also checks generic numeric SYSP, adjacent MRRS and MSRR encodings, the
@@ -421,6 +463,26 @@ addresses. The corpus checks 42 of these words and six unallocated neighbors,
 with truncated tails for each boundary word. Reassemble the positive source
 column with LLVM MC 23.1.6 using `-triple=aarch64 -mattr=+neon -show-encoding`.
 [Arm LD2 encoding and arrangements](https://support.arm.com/documentation/ddi0602/2021-12/SIMD-FP-Instructions/LD2--multiple-structures---Load-multiple-2-element-structures-to-two-registers-)
+
+## Memory copy and set
+
+Decode reads the CPY/CPYF and SET/SETG phase, privilege and non-temporal
+fields, and the encoded X register operands and writeback markers. The copy
+source is a writeback address. The set source supplies the fill value and
+can be XZR. Overlapping operands and restricted uses of register 31 retain
+their names with a constrained-unpredictable note. Reserved sizes and set
+selectors retain their four bytes with an invalid-encoding diagnostic.
+
+The [MOPS fixture](../tests/fixtures/aarch64-mops.tsv) covers all 120 variants
+from the pinned Arm table using LLVM MC 23.1.6 with `+mops,+mte,-mops-go`.
+The shared test covers 512 allocation combinations, written register fields,
+truncation, and an adjacent LSUI atomic. F6 preserves alignment across both
+valid and reserved MOPS words. Their register operands produce no static
+file targets. Decode interprets each word independently. Properties of the
+instruction group and the granule-only extension are outside this coverage.
+[Arm MOPS opcode allocation](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5163) ·
+[Arm copy register constraints](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5498) ·
+[Arm set register constraints](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5499)
 
 ## Ordered memory and atomics
 
@@ -803,6 +865,28 @@ A 19,328-word sweep varied vector registers, governing predicates, element
 sizes, operation selectors, and fixed-bit fields. The baseline lacked 8,352
 allocated decodings. The revised decoder agreed with LLVM objdump 23.1.6 on
 recognition and operands for all swept words.
+
+## FP8 conversions
+
+Advanced SIMD widening selects the low or high half of a byte vector.
+Narrowing from FP32 selects the low or high destination half, while
+narrowing from FP16 selects either an 8-byte or 16-byte result. SVE2 narrowing
+uses an even-aligned source pair. SME2 widening names an even-aligned
+destination pair and distinguishes in-order and deinterleaved results.
+SME2 narrowing takes an aligned pair of halfword vectors or an aligned
+group of four single-precision vectors. Decode preserves the encoded register
+groups and supplies no static references for these operands.
+
+The [FP8 conversion corpus](../tests/fixtures/aarch64-fp8-conversions.tsv)
+adds 108 assembled encodings and 16 reserved controls. LLVM MC and objdump
+23.1.6 use `aarch64-unknown-linux-gnu` with `+fp8,+sve2,+sme2`.
+An exhaustive sweep of the conversion encoding fields and the adjacent
+unallocated SVE selector matched LLVM across 293,888 words, including 138,752
+reserved words. The shared tests verify exact bytes, all short tails, and
+the following branch's boundary in Decode and both reference scan modes.
+[Arm Advanced SIMD encoding table](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5129) ·
+[Arm SVE2 encoding table](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=5061) ·
+[Arm SME2 encoding table](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=4997)
 
 ## SVE vector and predicate permutations
 

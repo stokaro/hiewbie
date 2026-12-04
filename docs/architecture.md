@@ -379,10 +379,14 @@ PE remains the primary internal format for PE files.
 
 Explicit DOS COM interpretation synthesizes one backed program region at
 PSP-relative offset 0100h while keeping the original document unchanged.
-The 16-bit address limit bounds the region. Near code addresses and branch
-scans use that region, and bytes beyond it remain in the physical-file
-domain. A COM override participates in the interpretation state and
-invalidates earlier branch and reference results.
+The 16-bit address limit bounds the region. In x86-16, Decode and F6 share
+the DOS branch slot resolver for absolute CS-relative calls and jumps.
+A near pointer supplies a stored 16- or 32-bit offset that fits in the same
+16-bit segment. The full instruction and slot and the destination byte
+must have file backing. A complete far slot remains available in Hex and
+as a reference target. Following it requires a runtime segment value.
+Bytes beyond the mapped region remain in the physical-file domain. A COM
+override invalidates earlier branch and reference results.
 
 NE direct branch analysis and reference scans keep the file offset and NE
 segment-table ordinal distinct. A near branch retains the ordinal and wraps
@@ -436,7 +440,10 @@ Flat x86-32 permits an exact `HIGHLOW` on its absolute slot address in the
 instruction. Other loader writes affecting the branch bytes prevent follow.
 Thumb-only images require the state bit and a mapped executable destination.
 The import spans used to reject runtime branch values also exclude those
-slots from PE reference results. A malformed TE base relocation directory
+slots from PE reference results. F6 and the reference list read ordinary and
+delay import metadata within the scan's byte budget, resuming partial
+descriptors and thunks at the next byte. Only a complete, validated slot
+inventory is cached. A malformed TE base relocation directory
 retains its descriptor, validated raw span when available, and independent
 image mappings and debug records.
 The ARM/Thumb decoder classifies PC writes through register operations,
@@ -451,15 +458,29 @@ span and reads up to 14 additional bytes to complete a candidate. The lookahead
 may cross adjacent mappings when the file offsets and virtual addresses remain
 contiguous and unique. A virtual overlap, including a zero-fill alias, splits
 the scan even inside a single physical mapping. Lookahead stays within the
-query, NE segment, and ARM mapping-symbol boundaries. A direct A32, Thumb,
+query, NE segment, and ARM mapping-symbol boundaries. Raw reference scans
+also bound reads by the last address represented by the raw base. Any
+remaining file bytes stay available for inspection in Code as data and in Hex. A direct A32, Thumb,
 or AArch64 branch hit shares the follow command's destination validation.
 A scan caches that result by destination mode. Mapped x86 near-indirect
 slots and ARM/Thumb literal branch slots use the checked pointer extent at
 the query address. A search for the final destination shares the checked
 branch pointer resolver. ELF dynamic writes use a sorted, bounded index
-cached by logical image. A lookup checks both largest end offsets in the
+cached by logical image. F6 and the result list share a preparation phase
+that reads ELF loader records under the requested scan budget and limits
+record work per step. It retains partial records and RELR bitmap state
+between steps. Offset provenance and conflict checks are complete before
+the scan can publish an affected slot or reuse the branch index. The final
+sort and conflict pass use the existing inventory limits.
+A lookup checks both largest end offsets in the
 prefix of writes starting before the slot ends. This identifies overlaps
 without revisiting the relocation table for each instruction.
+Mach-O preparation shares the Symbols parser for load commands, classic
+rebase and bind streams, chained fixups, and indirect symbols. A bounded step
+can stop inside a command, a stored pointer, a repeated opcode, or a symbol
+name. Chain validation retains the page's visit history across steps and
+discards a failed segment's partial results. The completed inventory is
+published after checking the selected member's binding slots.
 Each scan step probes at most 256 indirect branch candidates. It yields at
 the next instruction start when the probe budget is spent, and holds back
 a later data hit until the code scan reaches its offset.
@@ -568,7 +589,10 @@ it starts a scan or opens an instruction. The results list uses the same
 incremental reference scanner as F6. Each page retains at most 64 typed hits,
 one lookahead hit, and 32 previous-page checkpoints. The query captures the
 document generation, address domain, profile, and scan range. Frontends
-advance it in background steps. Headless replay advances it within its
+advance it in background steps. During ELF, PE, and Mach-O loader preparation,
+the terminal and browser display the byte count from the shared reader and
+leave the document position steady. They display the scan offset once
+preparation completes. Headless replay advances the same steps within its
 shared 256-step background-work budget and returns the visible page.
 Strings opened from Text snapshot the active encoding, including XLT output
 mapping, UTF-16 file alignment, and any display code page. The shared scanner

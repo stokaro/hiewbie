@@ -355,6 +355,43 @@ fn elf_tls_absolute_and_common_definitions_keep_exact_symbol_records_without_run
 }
 
 #[test]
+fn aarch64_relocation_navigation_rechecks_the_instruction_after_edits() {
+    for big in [false, true] {
+        let mut bytes = fixtures::elf(64, big, 1);
+        fixtures::put16(&mut bytes, 18, 183, big);
+        fixtures::put64(&mut bytes, fixtures::RELOCATIONS + 8, (1 << 32) | 283, big);
+        fixtures::put32(&mut bytes, 0x208, 0x9400_0000, false);
+        let mut editor = editor(bytes);
+        let old = selection(&mut editor, "Relocation[3:0]");
+        editor.dispatch(Command::GotoStructureRecord(old)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x300));
+        editor.dispatch(Command::GotoStructure(old)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x208));
+        assert!(!editor.document().is_dirty());
+
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(0x208), &0xd503_201f_u32.to_le_bytes())
+            .unwrap();
+        assert!(editor.dispatch(Command::GotoStructure(old)).is_err());
+        let fresh = selection(&mut editor, "Relocation[3:0]");
+        editor
+            .dispatch(Command::GotoStructureRecord(fresh))
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x300));
+        assert!(editor.dispatch(Command::GotoStructure(fresh)).is_err());
+        assert_eq!(editor.cursor(), FileOffset::new(0x300));
+
+        editor.dispatch(Command::Undo).unwrap();
+        let restored = selection(&mut editor, "Relocation[3:0]");
+        editor.dispatch(Command::GotoStructure(restored)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x208));
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn elf_relocation_selection_is_stale_after_patch_undo_redo_and_discard() {
     let original = fixtures::elf(64, false, 1);
     let mut editor = editor(original.clone());

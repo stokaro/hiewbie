@@ -1,14 +1,13 @@
 //! Delayed and bound imports are independent PE directories.
 
 use super::{
-    Directory, ImportOutput, ImportSource, LE, MAX_SYMBOLS, RVA_END, Reader, Symbol, SymbolKind,
-    SymbolTable, SymbolTarget, Thunks, directory_offset, map, name, parse_thunks, thunk, u16_at,
-    u32_at,
+    Directory, ImportSource, LE, MAX_SYMBOLS, RVA_END, Reader, Symbol, SymbolKind, SymbolTable,
+    SymbolTarget, Thunks, directory_offset, map, name, parse_thunks, thunk, u16_at, u32_at,
 };
 use crate::ByteSource;
 use crate::formats::{BinaryFormat, Executable, FormatError};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) enum AddressDomain {
     Rva,
     Va32,
@@ -40,28 +39,25 @@ impl AddressDomain {
     }
 }
 
-pub(super) fn delay<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    image: &Executable,
-    output: &mut ImportOutput<'_>,
-    directory: Directory,
-    width: u64,
-) -> Result<(), FormatError> {
-    let start = directory_offset(reader, image, directory, 32)?;
-    for index in 0..=MAX_SYMBOLS {
-        let delta = index as u64 * 32;
-        let at = start + delta;
-        if directory.size.saturating_sub(delta) < 32 {
-            return Err(reader.invalid("unterminated PE delay import directory", at));
-        }
-        let words = reader.read::<32>(at)?;
-        if words.iter().all(|byte| *byte == 0) {
-            return Ok(());
-        }
-        if index == MAX_SYMBOLS {
-            break;
-        }
-        let domain = match u32_at(&words, 0, LE) {
+#[derive(Clone, Copy, Debug)]
+pub(super) struct DelayImport {
+    pub(super) lookup: u64,
+    pub(super) iat: u64,
+    domain: AddressDomain,
+    library: u64,
+    bound: u64,
+    unload: u64,
+}
+
+impl DelayImport {
+    pub(super) fn decode<S: ByteSource>(
+        reader: &Reader<'_, S>,
+        image: &Executable,
+        words: &[u8],
+        at: u64,
+        width: u64,
+    ) -> Result<Self, FormatError> {
+        let domain = match u32_at(words, 0, LE) {
             1 => AddressDomain::Rva,
             0 if image.format == BinaryFormat::Pe32 => AddressDomain::Va32,
             0 => return Err(reader.invalid("legacy VA-form delay descriptor in PE32+", at)),
@@ -73,7 +69,7 @@ pub(super) fn delay<S: ByteSource>(
             domain.rva(
                 reader,
                 image,
-                u64::from(u32_at(&words, field, LE)),
+                u64::from(u32_at(words, field, LE)),
                 at + field as u64,
             )
         };
@@ -97,14 +93,85 @@ pub(super) fn delay<S: ByteSource>(
                 );
             }
         }
-        let library = match output {
-            ImportOutput::Symbols(_) => name(reader, image, library, RVA_END)?,
-            ImportOutput::Slots { .. } => String::new(),
-        };
+        Ok(Self {
+            lookup,
+            iat,
+            domain,
+            library,
+            bound,
+            unload,
+        })
+    }
+
+    pub(super) fn optional_terminators<S: ByteSource>(
+        self,
+        reader: &Reader<'_, S>,
+        image: &Executable,
+        width: u64,
+        entries: u64,
+        descriptors: std::ops::Range<u64>,
+    ) -> Result<[Option<u64>; 2], FormatError> {
+        let size = (entries + 1) * width;
+        let mut spans = [None; 4];
+        for (index, rva) in [self.lookup, self.iat, self.bound, self.unload]
+            .into_iter()
+            .enumerate()
+        {
+            if rva == 0 {
+                continue;
+            }
+            let at = map(reader, image, rva, size)?;
+            if at < descriptors.end && descriptors.start < at + size {
+                return Err(reader.invalid("PE delay thunk table overlaps its descriptors", at));
+            }
+            if spans[..index]
+                .iter()
+                .flatten()
+                .any(|other| at < *other + size && *other < at + size)
+            {
+                return Err(reader.invalid("overlapping PE delay thunk tables", at));
+            }
+            spans[index] = Some(at);
+        }
+        Ok([spans[2], spans[3]].map(|offset| offset.map(|at| at + entries * width)))
+    }
+}
+
+pub(super) fn delay<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    table: &mut SymbolTable,
+    directory: Directory,
+    width: u64,
+) -> Result<(), FormatError> {
+    let start = directory_offset(reader, image, directory, 32)?;
+    for index in 0..=MAX_SYMBOLS {
+        let delta = index as u64 * 32;
+        let at = start + delta;
+        if directory.size.saturating_sub(delta) < 32 {
+            return Err(reader.invalid("unterminated PE delay import directory", at));
+        }
+        let words = reader.read::<32>(at)?;
+        if words.iter().all(|byte| *byte == 0) {
+            return Ok(());
+        }
+        if index == MAX_SYMBOLS {
+            break;
+        }
+        let imports = DelayImport::decode(reader, image, &words, at, width)?;
+        let DelayImport {
+            lookup,
+            iat,
+            domain,
+            library,
+            bound,
+            unload,
+        } = imports;
+        let library = name(reader, image, library, RVA_END)?;
         let entries = parse_thunks(
             reader,
             image,
-            output,
+            table,
             Thunks {
                 lookup,
                 iat,
@@ -113,71 +180,31 @@ pub(super) fn delay<S: ByteSource>(
                 source: ImportSource::Delay { domain },
             },
         )?;
-        validate_delay_tables(
-            reader,
-            image,
-            &[
-                (lookup, "INT"),
-                (iat, "IAT"),
-                (bound, "bound IAT"),
-                (unload, "unload IAT"),
-            ],
-            width,
-            entries,
-            start..start + directory.size,
-        )?;
-        if let ImportOutput::Symbols(table) = output {
-            let timestamp = u32_at(&words, 28, LE);
-            dependency(
-                reader,
-                table,
-                at,
-                32,
-                library,
-                format!(
-                    "delay-load DLL descriptor; INT RVA 0x{lookup:X}; IAT RVA 0x{iat:X}; optional bound/unload IAT RVAs 0x{bound:X}/0x{unload:X}; timestamp 0x{timestamp:08X}"
-                ),
-            )?;
+        for at in imports
+            .optional_terminators(reader, image, width, entries, start..start + directory.size)?
+            .into_iter()
+            .flatten()
+        {
+            if thunk(reader, at, width)? != 0 {
+                return Err(reader.invalid("PE optional delay IAT lacks a terminator", at));
+            }
         }
+        let timestamp = u32_at(&words, 28, LE);
+        dependency(
+            reader,
+            table,
+            at,
+            32,
+            library,
+            format!(
+                "delay-load DLL descriptor; INT RVA 0x{lookup:X}; IAT RVA 0x{iat:X}; optional bound/unload IAT RVAs 0x{bound:X}/0x{unload:X}; timestamp 0x{timestamp:08X}"
+            ),
+        )?;
     }
     Err(FormatError::Limit {
         resource: "PE delay descriptors",
         limit: MAX_SYMBOLS,
     })
-}
-
-fn validate_delay_tables<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    image: &Executable,
-    tables: &[(u64, &'static str); 4],
-    width: u64,
-    entries: u64,
-    descriptors: std::ops::Range<u64>,
-) -> Result<(), FormatError> {
-    let size = (entries + 1) * width;
-    let mut spans = Vec::with_capacity(tables.len());
-    for &(rva, label) in tables.iter().filter(|(rva, _)| *rva != 0) {
-        let at = map(reader, image, rva, size)?;
-        if at < descriptors.end && descriptors.start < at + size {
-            return Err(reader.invalid("PE delay thunk table overlaps its descriptors", at));
-        }
-        if spans
-            .iter()
-            .any(|other| at < *other + size && *other < at + size)
-        {
-            return Err(reader.invalid("overlapping PE delay thunk tables", at));
-        }
-        spans.push(at);
-        if matches!(label, "bound IAT" | "unload IAT")
-            && thunk(reader, at + entries * width, width)? != 0
-        {
-            return Err(reader.invalid(
-                "PE optional delay IAT lacks a terminator",
-                at + entries * width,
-            ));
-        }
-    }
-    Ok(())
 }
 
 struct BoundRecord {

@@ -87,10 +87,9 @@ records. Values are independent of display order or filtering of named symbols.
 
 The detail retains `r_offset`, raw `r_info`, qualified type, raw symbol index,
 affected width and addend interpretation. RELA has an explicit signed addend.
-REL reads the stored field only after the complete affected span is checked;
-it retains the raw bits and the applicable scalar interpretation. ARM PREL31
-uses its 31-bit signed field. Dynamic types whose formulas ignore or fix the
-addend say so. A relocation with no write, such as NONE, has no affected-byte
+REL reads the stored field after checking the complete affected span and
+retains its raw bits and signed interpretation. ARM PREL31 uses its 31-bit
+signed field. Dynamic types report addends that are ignored or fixed. A relocation with no write, such as NONE, has no affected-byte
 target but may retain its raw symbol dependency.
 
 ABS, COMMON, undefined and TLS symbols remain distinguishable in the detail.
@@ -167,10 +166,10 @@ can still find instruction references and reports incomplete metadata.
 
 ### Qualified scalar types
 
-The implementation qualifies the following data-field families. Type numbers
-outside this set remain exact raw records with an unsupported explanation.
-Instruction relocation sequences, COPY's symbol-sized writes, TLS descriptors
-and other loader-specific effects are not guessed from a pointer width.
+The following table covers scalar data-field relocations. Unqualified types
+retain their raw records and report the unsupported interpretation. COPY's
+symbol-sized writes, TLS descriptors, and other loader-specific effects require
+their own width and address checks.
 
 | Machine | Scalar families |
 | --- | --- |
@@ -181,12 +180,32 @@ and other loader-specific effects are not guessed from a pointer width.
 
 The exact table is in
 [`relocations.rs`](../crates/hiewbie-core/src/formats/elf/relocations.rs).
+
 For x32 (ELF32 with EM_X86_64), dynamic wordclass fields use four bytes,
 R_X86_64_64 still uses eight, and the LP64-only R_X86_64_PC64 is unsupported.
 Data byte order follows EI_DATA. Qualifying a scalar field does not establish
 instruction decoding for every class/order combination. Unknown machine
 layouts retain raw `r_info` rather than inventing a symbol index; MIPS64's
 special encoding is not treated as the generic ELF64 layout.
+
+### AArch64 instruction relocations
+
+The ELF64 structure list recognizes `LD_PREL_LO19`, `ADR_PREL_LO21`,
+`ADR_PREL_PG_HI21`, `ADR_PREL_PG_HI21_NC`, `TSTBR14`, `CONDBR19`, `JUMP26`, and
+`CALL26`. Each row checks the aligned four-byte place and the instruction
+family. Enter follows the validated instruction and **R** follows the exact
+relocation entry. The symbol dependency remains separately selectable. A
+mismatched opcode, truncated place, or ambiguous mapping leaves the raw
+entry available and reports why instruction navigation is unavailable.
+
+ELF fields and explicit RELA addends follow the file's declared byte order.
+Instructions are read as little-endian in either order. REL derives the
+signed addend from the encoded immediate and applies its scale where required.
+For ADRP, the 21-bit field remains unscaled, as specified by AAELF64. These
+records expose link-time patch locations in relocatable objects and in linked
+images with retained relocation sections. Symbol resolution, veneers, and loader
+writes belong to separate analysis.
+[Arm ELF64 relocation and addend rules](https://github.com/ARM-software/abi-aa/blob/2025Q1/aaelf64/aaelf64.rst#572-addends-and-pc-bias)
 
 ### RELR
 

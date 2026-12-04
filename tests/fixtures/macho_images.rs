@@ -284,6 +284,24 @@ pub fn main_entry(cpu: u32, big: bool) -> Vec<u8> {
 }
 
 #[allow(dead_code, reason = "Shared by format and frontend tests")]
+pub fn malformed_segment_with_main(
+    cpu: u32,
+    big: bool,
+    address: u64,
+    offset: u64,
+) -> (Vec<u8>, usize) {
+    let mut bytes = main_entry(cpu, big);
+    bytes.resize(0xb00, 0x5a);
+    let at = header_size(cpu);
+    let mut command = vec![0; at + segment_size(cpu)];
+    segment(&mut command, cpu, big, 0);
+    command[at + 8..at + 14].copy_from_slice(b"__DATA");
+    segment_mapping(&mut command, cpu, big, address, 0x100, offset, 0x101, 0);
+    let damaged = append_command(&mut bytes, cpu, big, &command[at..]);
+    (bytes, damaged)
+}
+
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
 pub fn linked_sections(cpu: u32, big: bool) -> Vec<u8> {
     let mut bytes = main_entry(cpu, big);
     let wide = cpu & 0x0100_0000 != 0;

@@ -1,4 +1,5 @@
 use super::{AssemblyError, gpr, operand_count, sized_field, unsigned};
+use crate::aarch64_prefetch::CACHE_HINTS;
 use crate::formats::VirtualAddress;
 
 pub(super) fn encode(
@@ -83,53 +84,16 @@ fn displacement(pc: u64, target: u64) -> i128 {
 
 fn literal_form(mnemonic: &str, rt: &str) -> Result<(u32, u32), AssemblyError> {
     if mnemonic == "prfm" {
-        let lower = rt.to_ascii_lowercase();
-        let names = [
-            (
-                0,
-                [
-                    "pldl1keep",
-                    "pldl1strm",
-                    "pldl2keep",
-                    "pldl2strm",
-                    "pldl3keep",
-                    "pldl3strm",
-                ],
-            ),
-            (
-                8,
-                [
-                    "plil1keep",
-                    "plil1strm",
-                    "plil2keep",
-                    "plil2strm",
-                    "plil3keep",
-                    "plil3strm",
-                ],
-            ),
-            (
-                16,
-                [
-                    "pstl1keep",
-                    "pstl1strm",
-                    "pstl2keep",
-                    "pstl2strm",
-                    "pstl3keep",
-                    "pstl3strm",
-                ],
-            ),
-        ];
-        let field = names
-            .into_iter()
-            .find_map(|(base, names)| {
-                names
-                    .iter()
-                    .position(|name| *name == lower)
-                    .map(|index| base + index as u32)
-            })
-            .ok_or(AssemblyError::UnsupportedForm(
-                "Unknown literal prefetch operation",
-            ))?;
+        let field = if rt.starts_with('#') {
+            unsigned(rt, 5, &mut |_| None)? as u32
+        } else {
+            CACHE_HINTS
+                .iter()
+                .position(|name| name.eq_ignore_ascii_case(rt))
+                .ok_or(AssemblyError::UnsupportedForm(
+                    "Unknown literal prefetch operation",
+                ))? as u32
+        };
         return Ok((0xd800_0000, field));
     }
     if mnemonic == "ldrsw" {

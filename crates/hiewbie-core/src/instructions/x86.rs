@@ -6,7 +6,8 @@ use iced_x86::{
 
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, TextBuffer, X86CsBranchSlot, X86FarBranch, fallback, instruction,
+    MAX_INSTRUCTION_BYTES, TextBuffer, X86CsBranchSlot, X86FarBranch, fallback,
+    fallback_with_reason, instruction,
 };
 use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
 use crate::{Error, FileOffset};
@@ -62,6 +63,15 @@ pub(super) fn decode(
     } else {
         length
     };
+    let source_fits = instruction_span_fits(mode, address, length);
+    if !source_fits && (mode == DecodeMode::X86_64 || u32::try_from(address.get()).is_ok()) {
+        let reason = if mode == DecodeMode::X86_64 {
+            "instruction crosses the 64-bit address space"
+        } else {
+            "instruction crosses the 32-bit address space"
+        };
+        return fallback_with_reason(&bytes[..length], address, DecodeStatus::Unsupported, reason);
+    }
     let mut formatter = IntelFormatter::new();
     formatter.options_mut().set_hex_prefix("0x");
     formatter.options_mut().set_hex_suffix("");
@@ -178,7 +188,9 @@ pub(super) fn decode(
     } else {
         (
             DecodeStatus::Decoded,
-            near_branch(&decoded).map(|address| BranchTarget { address, mode }),
+            near_branch(&decoded)
+                .filter(|_| source_fits)
+                .map(|address| BranchTarget { address, mode }),
         )
     };
     let mut result = instruction(
@@ -192,7 +204,7 @@ pub(super) fn decode(
         || decoder.get_constant_offsets(&decoded),
         |(_, offsets)| offsets,
     );
-    if status == DecodeStatus::Decoded {
+    if status == DecodeStatus::Decoded && source_fits {
         result.address_operand = address_operand(&decoded);
         let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
         let near_indirect = decoded.is_call_near_indirect() || decoded.is_jmp_near_indirect();
@@ -279,6 +291,12 @@ pub(crate) fn x86_flat_span_fits(mode: DecodeMode, start: VirtualAddress, width:
             DecodeMode::X86_64 => true,
             _ => false,
         })
+}
+
+fn instruction_span_fits(mode: DecodeMode, start: VirtualAddress, width: usize) -> bool {
+    // The 16-bit decoder's operand width does not specify a segment limit.
+    // DOS and NE validate their segmented sources against the active range.
+    mode == DecodeMode::X86_16 || x86_flat_span_fits(mode, start, width)
 }
 
 fn address_operand(instruction: &Instruction) -> Option<AddressOperand> {
@@ -427,7 +445,6 @@ pub(crate) fn scan_references(
                 return Some(Ok(ReferenceKind::Branch));
             }
             let length = inst.len() + ignored;
-            let source = VirtualAddress::new(address.get() + start as u64);
             let width = indirect_memory_width(inst);
             let data = match operands {
                 X86ReferenceOperands::Branches => return None,
@@ -439,7 +456,6 @@ pub(crate) fn scan_references(
                     .filter(|&width| {
                         width as u64 <= bytes_available
                             && x86_flat_span_fits(profile.mode, target, width)
-                            && x86_flat_span_fits(profile.mode, source, length)
                     })
                     .and_then(|_| data_reference(inst, target)),
             };
@@ -447,9 +463,7 @@ pub(crate) fn scan_references(
                 return Some(Ok(kind));
             }
             // Segmented near slots use the DOS and NE paths above this scanner.
-            if profile.mode == DecodeMode::X86_16
-                || !x86_flat_span_fits(profile.mode, source, length)
-            {
+            if profile.mode == DecodeMode::X86_16 {
                 return None;
             }
             let width = width.filter(|&width| matches!(width, 2 | 4 | 8))?;
@@ -521,7 +535,7 @@ pub(crate) fn scan_dos_references(
                 return None;
             }
             image
-                .verify_dos_relocation_span(source, length, selector_byte)
+                .verify_dos_branch_span(source, length, selector_byte)
                 .ok()?;
             Some(Ok(ReferenceKind::Branch))
         },
@@ -627,6 +641,7 @@ fn scan_reference_candidates<E>(
         if valid
             && prefix.rejection.is_none()
             && !prefix.display_only_lock
+            && instruction_span_fits(profile.mode, VirtualAddress::new(ip), length)
             && let Some(kind) = classify(start, &instruction, &decoder, prefix.ignored, probes)
         {
             return Ok((

@@ -14,7 +14,7 @@ use crate::instructions::DecodeMode;
 use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 mod elf;
-pub(crate) use elf::ElfBranchPointers;
+pub(crate) use elf::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
 mod macho;
 mod pe;
 
@@ -144,7 +144,7 @@ pub(crate) struct ArmMapping {
 struct DyldReferenceSources {
     pointers: Vec<PointerRelocation>,
     incomplete: bool,
-    classic_bindings_incomplete: bool,
+    stored_bindings_incomplete: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -249,7 +249,9 @@ fn netware_symbols(image: &Executable) -> Result<SymbolTable, FormatError> {
     Ok(table)
 }
 
-/// Load candidate pointer slots from loader metadata on the reference worker.
+pub(crate) use macho::MachReferenceLoad;
+
+/// Load candidate pointer slots for explicit navigation or unpaged metadata.
 /// Format inspection already owns the PE, TE, and ELF section records.
 pub(crate) fn inspect_loader_relocations<S: ByteSource>(
     document: &mut Document<S>,
@@ -258,15 +260,27 @@ pub(crate) fn inspect_loader_relocations<S: ByteSource>(
     if image.ne.is_some() {
         return Ok(image.ne_reference_relocations());
     }
-    let mut reader = relocation_reader(document, image)?;
-    match image.format {
-        BinaryFormat::MachO32 | BinaryFormat::MachO64 => {
-            macho::relocation_references(&mut reader, image)
+    if matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64) {
+        let mut load = MachReferenceLoad::new(image);
+        loop {
+            let mut budget = MAX_READ_BYTES;
+            if let Some(result) = load.step(document, image, &mut budget)? {
+                return Ok(result);
+            }
         }
-        BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::relocation_references(&mut reader, image),
-        _ => Ok((Vec::new(), false)),
     }
+    Ok((Vec::new(), false))
 }
+
+pub(crate) fn start_elf_reference_load<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<(ElfReferenceLoad, usize), FormatError> {
+    let mut reader = relocation_reader(document, image)?;
+    let load = elf::start_reference_load(&mut reader, image)?;
+    Ok((load, reader.read_bytes))
+}
+
 pub(crate) fn inspect_elf_branch_pointers<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,
@@ -274,11 +288,18 @@ pub(crate) fn inspect_elf_branch_pointers<S: ByteSource>(
     elf::branch_pointers(&mut relocation_reader(document, image)?, image)
 }
 
+pub(crate) use pe::PeImportLoad;
+
 pub(crate) fn inspect_pe_import_spans<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,
 ) -> Result<Vec<(u64, u64)>, FormatError> {
-    pe::branch_import_spans(&mut relocation_reader(document, image)?, image)
+    let mut load = PeImportLoad::new(document, image)?;
+    loop {
+        if let Some((spans, _)) = load.step(document, image, MAX_READ_BYTES)? {
+            return Ok(spans);
+        }
+    }
 }
 
 fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {

@@ -1,6 +1,9 @@
 //! Architectural operand constraints for A64 classes that the backend accepts too broadly.
 
-use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, ShiftStyle};
+use std::fmt::{self, Write};
+use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, ShiftStyle, SizeCode};
+
+use crate::aarch64_prefetch::CACHE_HINTS;
 
 fn is_addsub_extended(word: u32) -> bool {
     word & 0x1fe0_0000 == 0x0b20_0000
@@ -56,7 +59,50 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
     }
 }
 
-pub(super) fn format_operand_suffix(word: u32, decoded: &mut Instruction) -> &'static str {
+pub(super) fn write_instruction(
+    out: &mut impl Write,
+    word: u32,
+    decoded: &mut Instruction,
+) -> fmt::Result {
+    let [data, address, ..] = decoded.operands;
+    let register_offset = match address {
+        Operand::RegRegOffset(base, index, width, extend, amount)
+            if word & 0x3b20_0c00 == 0x3820_0800 =>
+        {
+            Some((base, index, width, extend, amount))
+        }
+        _ => None,
+    };
+    if register_offset.is_none() && !matches!(data, Operand::PrefetchOp(_)) {
+        let suffix = format_operand_suffix(word, decoded);
+        return write!(out, "{decoded}{suffix}");
+    }
+
+    write!(out, "{} ", decoded.opcode)?;
+    match data {
+        Operand::PrefetchOp(24) if word & 0xffc0_0000 == 0xf980_0000 => out.write_str("ir")?,
+        Operand::PrefetchOp(hint) => match CACHE_HINTS.get(usize::from(hint)) {
+            Some(name) => out.write_str(name)?,
+            None => write!(out, "#{hint:#x}")?,
+        },
+        _ => write!(out, "{data}")?,
+    }
+    let Some((base, index, width, extend, amount)) = register_offset else {
+        return write!(out, ", {address}");
+    };
+    let base = Operand::RegisterOrSP(SizeCode::X, base);
+    let index = Operand::Register(width, index);
+    write!(out, ", [{base}, {index}")?;
+    // The backend's shift amount cannot distinguish the two byte forms.
+    if word & 0x1000 != 0 {
+        write!(out, ", {extend} #{amount}")?;
+    } else if extend != ShiftStyle::LSL {
+        write!(out, ", {extend}")?;
+    }
+    out.write_char(']')
+}
+
+fn format_operand_suffix(word: u32, decoded: &mut Instruction) -> &'static str {
     if matches!(word & 0x1f20_0000, 0x0a00_0000 | 0x0a20_0000 | 0x0b00_0000)
         && word & 0x00c0_0000 != 0
         && word & 0x0000_fc00 == 0

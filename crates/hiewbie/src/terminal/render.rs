@@ -310,22 +310,23 @@ pub(super) fn render_write_notice(
     frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
 }
 
-fn render_processing(frame: &mut Frame<'_>, area: Rect) {
+fn render_processing(frame: &mut Frame<'_>, area: Rect, metadata_bytes: Option<usize>) {
+    let (title, message) = metadata_bytes.map_or_else(
+        || (Line::default(), "Processing...".into()),
+        |bytes| (Line::raw(" Reference metadata "), format!("{bytes} B read")),
+    );
     let content = draw_dialog(
         frame,
         Rect::new(area.x, area.y, area.width, area.height.saturating_sub(6)),
         29,
         5,
-        Line::default(),
+        title,
         PANEL,
         DialogFrame::WithoutClose,
     )
     .content;
     if content.height != 0 {
-        frame.render_widget(
-            Paragraph::new("Processing...").centered().style(PANEL),
-            content,
-        );
+        frame.render_widget(Paragraph::new(message).centered().style(PANEL), content);
     }
 }
 
@@ -369,10 +370,17 @@ impl<S: ByteSource> Ui<S> {
                 self.editor.strings(),
                 &self.string_filter_history,
             );
+        } else if let Some(Dialog::References(browser)) = &mut self.dialog {
+            browser.render(
+                frame,
+                area,
+                self.editor.reference_list(),
+                self.editor.reference_preparation_bytes_read(),
+            );
         } else if let Some(Dialog::LogicalSection(section)) = &self.dialog {
             self.render_logical_section(frame, area, section);
         } else {
-            render_processing(frame, area);
+            render_processing(frame, area, self.editor.reference_preparation_bytes_read());
         }
     }
 
@@ -417,7 +425,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::OtherMiss(boundary)) => boundary.map(FileOffset::get),
             _ => None,
         };
-        let show_progress = self.editor.is_searching() || reference_scan || boundary.is_some();
+        let show_progress = (self.editor.is_searching() || reference_scan || boundary.is_some())
+            && self.editor.reference_preparation_bytes_read().is_none();
         let next = boundary
             .or(self.scan_position)
             .unwrap_or(self.editor.cursor())
@@ -656,10 +665,15 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if self.editor.is_searching() {
-            render_processing(frame, area);
+            render_processing(frame, area, self.editor.reference_preparation_bytes_read());
         }
         if let Some(Dialog::References(browser)) = &mut self.dialog {
-            browser.render(frame, area, self.editor.reference_list());
+            browser.render(
+                frame,
+                area,
+                self.editor.reference_list(),
+                self.editor.reference_preparation_bytes_read(),
+            );
             return;
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {

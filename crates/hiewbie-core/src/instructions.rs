@@ -12,7 +12,8 @@ use crate::formats::{Endian, VirtualAddress};
 
 mod arm;
 pub(crate) use arm::{
-    ThumbItState, decode_reference_candidate, decode_thumb_with_it, thumb_encoded_width,
+    ThumbItState, arm32_span_fits, decode_reference_candidate, decode_thumb_with_it,
+    thumb_encoded_width,
 };
 mod x86;
 
@@ -307,8 +308,12 @@ fn instruction(
     }
 }
 
-pub(crate) fn mapped_arm_data(bytes: &[u8], address: VirtualAddress) -> DecodedInstruction {
-    fallback(bytes, address, DecodeMode::Arm, DecodeStatus::Data)
+pub(crate) fn mapped_data(
+    bytes: &[u8],
+    address: VirtualAddress,
+    reason: &str,
+) -> DecodedInstruction {
+    fallback_with_reason(bytes, address, DecodeStatus::Data, reason)
 }
 
 fn fallback(

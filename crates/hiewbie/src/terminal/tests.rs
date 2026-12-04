@@ -26,6 +26,9 @@ mod structures;
 #[path = "symbol_tests.rs"]
 mod symbols;
 
+#[path = "../../../../tests/fixtures/macho_dyld.rs"]
+mod dyld;
+
 fn ui(bytes: &[u8]) -> Ui<MemorySource> {
     Ui::new(
         Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false),
@@ -3213,6 +3216,58 @@ fn x86_reference_hits_outside_decode_viewport_show_the_hit_rows() {
     key(&mut ui, KeyCode::Char('0'));
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
     assert!(screen(&mut ui, 100, 25).contains("00000020: E9DB020000"));
+}
+
+#[test]
+fn reference_preparation_updates_the_native_search_and_list_frames() {
+    let image = dyld::modern(6);
+    let mut ui = ui(&image);
+    let target = FileOffset::new(dyld::CODE as u64);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(target));
+
+    key(&mut ui, KeyCode::F(6));
+    ui.editor.scan_search(1).unwrap();
+    let first = screen(&mut ui, 80, 25);
+    assert!(first.contains("Reference metadata"), "{first}");
+    assert!(first.contains("1 B read"), "{first}");
+    ui.editor.scan_search(7).unwrap();
+    let second = screen(&mut ui, 80, 25);
+    assert!(second.contains("8 B read"), "{second}");
+    assert_eq!(ui.editor.cursor(), target);
+    key(&mut ui, KeyCode::Esc);
+    assert!(!screen(&mut ui, 80, 25).contains("B read"));
+    key(&mut ui, KeyCode::Esc);
+
+    ui.dispatch(Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    });
+    let mut terminal = ratatui::Terminal::new(TestBackend::new(80, 25)).unwrap();
+    let background = terminal
+        .draw(|frame| ui.render(frame))
+        .unwrap()
+        .buffer
+        .clone();
+    ui.editor.step_reference_list(3).unwrap();
+    let frame = terminal
+        .draw(|frame| ui.render_scan_frame(frame, &background))
+        .unwrap();
+    let displayed: String = frame
+        .buffer
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(
+        displayed.contains("Preparing metadata  3 B read"),
+        "{displayed}"
+    );
+    assert!(ui.editor.reference_list().unwrap().hits().is_empty());
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.reference_list().is_none());
+    assert_eq!(ui.editor.cursor(), target);
+    assert_eq!(bytes(&mut ui), image);
 }
 
 #[test]

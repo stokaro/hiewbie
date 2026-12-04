@@ -881,6 +881,74 @@ fn pe_delay_import_branch_uses_edited_metadata_without_replacing_slot_contents()
 }
 
 #[test]
+fn pe_reference_preparation_reads_partial_import_records_and_restarts() {
+    use crate::{Command, Editor, ReferenceListProgress};
+
+    struct ReadLog {
+        source: MemorySource,
+        reads: Vec<(u64, usize)>,
+    }
+
+    impl ByteSource for ReadLog {
+        fn len(&self) -> u64 {
+            self.source.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, bytes: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.source.read_at(offset, bytes)?;
+            self.reads.push((offset.get(), count));
+            Ok(count)
+        }
+    }
+
+    let open = Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    };
+    for (bytes, descriptor, length) in [
+        (fixture(32), 0x400, 20),
+        (
+            loader_fixture::image(32, true),
+            loader_fixture::DELAY as u64,
+            32,
+        ),
+    ] {
+        let mut editor = Editor::new(
+            Document::new(ReadLog {
+                source: MemorySource::new(bytes),
+                reads: Vec::new(),
+            }),
+            true,
+        );
+        editor.dispatch(open).unwrap();
+        let initial = editor.document().source().reads.len();
+        editor.step_reference_list(0).unwrap();
+        assert_eq!(editor.document().source().reads.len(), initial);
+
+        for index in 0..length - 1 {
+            let before = editor.document().source().reads.len();
+            assert_eq!(
+                editor.step_reference_list(1).unwrap(),
+                ReferenceListProgress::Scanning
+            );
+            assert_eq!(
+                &editor.document().source().reads[before..],
+                &[(descriptor + index, 1)]
+            );
+        }
+
+        editor.dispatch(Command::CloseReferenceList).unwrap();
+        editor.dispatch(open).unwrap();
+        let before = editor.document().source().reads.len();
+        editor.step_reference_list(1).unwrap();
+        assert_eq!(
+            &editor.document().source().reads[before..],
+            &[(descriptor, 1)]
+        );
+    }
+}
+
+#[test]
 fn pe_delay_slot_supports_bounded_code_reference_search() {
     use crate::{Command, Editor, SearchProgress, ViewMode};
     use loader_fixture as f;

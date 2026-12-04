@@ -9,9 +9,7 @@ use crate::formats::elf::dynamic::{
     DT_GNU_HASH, DT_HASH, DT_JMPREL, DT_NEEDED, DT_REL, DT_RELA, DT_RELR, DT_STRSZ, DT_STRTAB,
     DT_SYMENT, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, DynamicTable, DynamicTag, name,
 };
-use crate::formats::{
-    Executable, FileRange, FormatError, Machine, PointerRelocation, VirtualAddress,
-};
+use crate::formats::{Executable, FileRange, FormatError, Machine, VirtualAddress};
 use crate::symbols::{
     MAX_SYMBOLS, Reader, Symbol, SymbolDependency, SymbolKind, SymbolTable, SymbolTarget, u16_at,
     u32_at, u64_at,
@@ -19,7 +17,7 @@ use crate::symbols::{
 
 mod hash;
 mod relocations;
-pub(crate) use relocations::ElfBranchPointers;
+pub(crate) use relocations::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
 mod versions;
 
 const MAX_MAPPING_CHECKS: usize = 2 * 1024 * 1024;
@@ -168,16 +166,6 @@ fn recover<S: ByteSource, T>(
             Ok(None)
         }
     }
-}
-
-pub(super) fn relocation_references<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    image: &Executable,
-    table: &DynamicTable,
-    compressed: &[(u64, u64)],
-) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
-    let loader = relocation_loader(reader, image, table, compressed)?;
-    relocations::pointers(&loader, reader)
 }
 
 pub(super) fn branch_pointers<S: ByteSource>(

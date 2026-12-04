@@ -328,6 +328,36 @@ fn unknown_macho_commands_are_complete_across_pages_and_fat_offsets_are_global()
 }
 
 #[test]
+fn universal_macho_reports_skipped_member_and_keeps_raw_bytes_available() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("universal.macho");
+    let mut bytes = macho::fat_records();
+    bytes[0x100..0x104].copy_from_slice(&0xcafe_babe_u32.to_be_bytes());
+    fs::write(&path, &bytes).unwrap();
+
+    let headers = text(invoke(&path, &["--headers"]));
+    for expected in [
+        "Selected slice: 1 of 2 (zero-based)",
+        "Fat[0].Offset",
+        "Fat[1].Offset",
+        "Coverage: universal Mach-O member 0 skipped:",
+    ] {
+        assert!(
+            headers.contains(expected),
+            "{expected:?} missing in {headers}"
+        );
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("Record: FO 000000000000021C+8"));
+    let rejected = invoke(&path, &["--headers", "--slice=0"]);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("nested-fat"));
+    let raw = text(invoke(&path, &["--dump", "--offset=0x100"]));
+    assert!(raw.contains("0000000000000100  CA FE BA BE"), "{raw}");
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tail.macho");
@@ -804,6 +834,36 @@ fn malformed_macho_thread_preserves_the_checked_entry_and_viewable_raw_record() 
         let decode = text(invoke(&path, &["--disassemble", "--entry"]));
         assert!(decode.contains("0000000000000500"), "{decode}");
         assert_eq!(fs::read(path).unwrap(), original);
+    }
+}
+
+#[test]
+fn malformed_macho_segment_keeps_headers_safe_entry_and_physical_ranges() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("bad-segment.macho");
+    for (cpu, big, command) in [
+        (7, false, "LC_SEGMENT"),
+        (0x0100_0007, true, "LC_SEGMENT_64"),
+    ] {
+        let (original, at) = macho_images::malformed_segment_with_main(cpu, big, 0x3000, 0x900);
+        fs::write(&path, &original).unwrap();
+        let size = macho_images::segment_size(cpu);
+        let structures = text(invoke(&path, &["--structures"]));
+        assert!(structures.contains(&format!(
+            "load command | unsupported | Command[2] {command}\n    Record: FO {at:016X}+{size:X}\n    Target: unavailable"
+        )), "{structures}");
+        assert!(structures.contains("more file bytes than memory"));
+        assert!(structures.contains("Target: FO 0000000000000500+1"));
+        let headers = text(invoke(&path, &["--headers"]));
+        assert!(headers.contains("Segment[2].FileSize"), "{headers}");
+        let decode = text(invoke(&path, &["--disassemble", "--entry"]));
+        assert!(decode.contains("FO 0000000000000500"));
+        let ranges = text(invoke(&path, &["--ranges"]));
+        assert!(ranges.contains("File range inventory incomplete"));
+        assert!(!ranges.contains("Unclaimed image tail"));
+        let raw = range_row(&ranges, "Outside load map");
+        assert_eq!(range_bytes(&path, raw, &[]), original[0x800..]);
+        assert_eq!(fs::read(&path).unwrap(), original);
     }
 }
 

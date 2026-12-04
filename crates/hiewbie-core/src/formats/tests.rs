@@ -612,6 +612,38 @@ fn elf_overlaps_preserve_inspection_and_reject_ambiguous_translation() {
 }
 
 #[test]
+fn entry_navigation_rejects_physical_aliases_in_pe_and_elf() {
+    let endian = Endian::Little;
+    let mut pe = pe_fixture(32);
+    put16(&mut pe, 0x86, 2, endian);
+    pe.copy_within(0xf8..0xf8 + 40, 0xf8 + 40);
+    put32(&mut pe, 0xf8 + 40 + 12, 0x800, endian);
+
+    let mut elf = elf_fixture(64, endian);
+    put16(&mut elf, 56, 2, endian);
+    elf.copy_within(64..120, 120);
+    put64(&mut elf, 120 + 16, 0x50_0000, endian);
+    for bytes in [pe, elf] {
+        let mut editor = crate::Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let offset = image.va_to_file(image.entry.unwrap()).unwrap();
+        assert_eq!(image.file_to_va(offset), Err(AddressError::Ambiguous));
+        let cursor = FileOffset::new(12);
+        editor.dispatch(crate::Command::Goto(cursor)).unwrap();
+        let history = editor.navigation_order();
+        let failure = editor.dispatch(crate::Command::GotoEntry).unwrap_err();
+        assert!(
+            failure.to_string().contains("overlapping mappings"),
+            "{failure}"
+        );
+        assert_eq!(editor.cursor(), cursor);
+        assert_eq!(editor.navigation_order(), history);
+        assert!(editor.dispatch(crate::Command::Goto(offset)).is_ok());
+    }
+}
+
+#[test]
 fn macho_widths_and_endianness_resolve_entry_and_zero_fill() {
     for bits in [32, 64] {
         for endian in [Endian::Little, Endian::Big] {
@@ -660,21 +692,30 @@ fn macho_widths_and_endianness_resolve_entry_and_zero_fill() {
 
 #[test]
 fn macho_command_bounds_counts_and_segment_ranges_are_checked() {
-    let mut mutations = Vec::new();
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put32(&mut bytes, 36, 0, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put32(&mut bytes, 20, 88, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put64(&mut bytes, 32 + 40, u64::MAX - 16, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
-    put64(&mut bytes, 32 + 24, u64::MAX - 16, Endian::Little);
-    mutations.push(bytes);
-    for bytes in mutations {
+    for (field, value) in [(36, 0), (20, 88)] {
+        let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
+        put32(&mut bytes, field, value, Endian::Little);
         assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    }
+    for (field, name) in [(32 + 40, "FileOffset"), (32 + 24, "VirtualAddress")] {
+        let mut bytes = macho_fixture(64, Endian::Little, 0x0100_000c);
+        put64(&mut bytes, field, u64::MAX - 16, Endian::Little);
+        let image = analyze(bytes).unwrap().unwrap();
+        assert!(image.regions.is_empty());
+        assert_eq!(image.entry, None);
+        let record = &image.records[0];
+        assert_eq!(record.status, StructureStatus::Unsupported);
+        assert_eq!(record.record.offset, FileOffset::new(32));
+        assert_eq!(record.record.len, 72);
+        assert_eq!(record.target, None);
+        let value = image
+            .fields
+            .iter()
+            .find(|f| f.name == format!("Segment[0].{name}"))
+            .unwrap();
+        assert_eq!(value.range.offset.get(), field as u64);
+        assert_eq!(value.value, u64::MAX - 16);
+        assert!(image.file_layout().unwrap().inventory_incomplete());
     }
 }
 
@@ -912,7 +953,7 @@ fn universal_layout_keeps_directory_order_and_physical_order_independent() {
 }
 
 #[test]
-fn fat_overlap_alignment_cpu_mismatch_and_slice_bounds_are_checked() {
+fn fat_overlap_alignment_and_slice_bounds_are_checked() {
     let mut mutations = Vec::new();
     let mut bytes = fat_fixture(true, Endian::Big);
     put64(&mut bytes, 40 + 8, 0x200, Endian::Big);
@@ -923,11 +964,58 @@ fn fat_overlap_alignment_cpu_mismatch_and_slice_bounds_are_checked() {
     let mut bytes = fat_fixture(true, Endian::Big);
     put64(&mut bytes, 8 + 16, u64::MAX, Endian::Big);
     mutations.push(bytes);
-    let mut bytes = fat_fixture(true, Endian::Big);
-    put32(&mut bytes, 8, 0x0100_000c, Endian::Big);
-    mutations.push(bytes);
     for bytes in mutations {
         assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+    }
+}
+
+#[test]
+fn universal_default_recovers_usable_members_without_hiding_rejected_slices() {
+    use crate::{Command, Editor};
+
+    for fat64 in [false, true] {
+        for endian in [Endian::Little, Endian::Big] {
+            for (offset, value, field_endian, diagnostic) in [
+                (0x200, 0xcafe_babe, Endian::Big, "nested-fat"),
+                (0x200 + 20, u32::MAX, Endian::Little, "truncated"),
+                (8, 0x0100_000c, endian, "CPU metadata differs"),
+            ] {
+                let mut bytes = fat_fixture(fat64, endian);
+                put32(&mut bytes, offset, value, field_endian);
+                let mut document = Document::new(MemorySource::new(bytes.clone()));
+                let second = inspect(&mut document, None).unwrap().unwrap();
+                assert_eq!(second.selected_slice, Some(1));
+                assert_eq!(second.slices.len(), 2);
+                assert_eq!(second.machine, Machine::Aarch64);
+                assert_eq!(
+                    second.file_to_va(FileOffset::new(0x200)),
+                    Err(AddressError::Unmapped)
+                );
+                assert_eq!(
+                    second.va_to_file(second.entry.unwrap()),
+                    Ok(FileOffset::new(0x500))
+                );
+                assert!(second.fields.iter().any(|field| {
+                    field.name == "Fat[0].Offset" && field.range.offset == FileOffset::new(16)
+                }));
+                let note = second.notes.last().unwrap();
+                assert!(note.starts_with("universal Mach-O member 0 skipped:"));
+                assert!(note.contains(diagnostic), "{note}");
+                let error = inspect(&mut document, Some(0)).unwrap_err();
+                assert!(error.to_string().contains(diagnostic), "{error}");
+
+                let mut editor = Editor::new(document, false);
+                editor.dispatch(Command::GotoEntry).unwrap();
+                assert_eq!(editor.cursor(), FileOffset::new(0x500));
+                assert!(editor.dispatch(Command::SelectSlice(0)).is_err());
+                assert_eq!(editor.cursor(), FileOffset::new(0x500));
+                assert_eq!(editor.executable().unwrap().selected_slice, Some(1));
+                editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(editor.cursor(), FileOffset::new(0));
+                assert_eq!(editor.document().source().as_slice(), &bytes);
+                assert!(!editor.document().is_dirty());
+            }
+        }
     }
 }
 
@@ -935,6 +1023,7 @@ fn fat_overlap_alignment_cpu_mismatch_and_slice_bounds_are_checked() {
 fn nested_fat_and_non_container_slice_requests_are_explicit_errors() {
     let mut bytes = fat_fixture(false, Endian::Big);
     bytes[0x200..0x204].copy_from_slice(&[0xca, 0xfe, 0xba, 0xbe]);
+    bytes[0x400..0x404].fill(0);
     assert!(matches!(analyze(bytes), Err(FormatError::Unsupported(_))));
     assert!(matches!(
         inspect(
@@ -946,6 +1035,27 @@ fn nested_fat_and_non_container_slice_requests_are_explicit_errors() {
             count: 0
         })
     ));
+}
+
+#[test]
+fn universal_default_stops_on_inspection_limit_even_with_a_usable_sibling() {
+    let mut bytes = fat_fixture(false, Endian::Big);
+    put32(&mut bytes, 0x210, u32::MAX, Endian::Little);
+    let mut document = Document::new(MemorySource::new(bytes));
+    assert!(matches!(
+        inspect(&mut document, None),
+        Err(FormatError::Limit {
+            resource: "load commands",
+            ..
+        })
+    ));
+    assert_eq!(
+        inspect(&mut document, Some(1))
+            .unwrap()
+            .unwrap()
+            .selected_slice,
+        Some(1)
+    );
 }
 
 #[test]

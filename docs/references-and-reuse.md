@@ -71,6 +71,9 @@ specifications, exact source commits, feature choices, and known limitations.
 The independently written, on-demand symbol readers and their separate resource
 budgets are documented in [ADR 0005](adr/0005-symbol-navigation.md). They add no
 parser dependency or bundled upstream implementation.
+Mach-O inline data uses the published Apple record layout and the linked and
+object-file offset conventions checked with LLVM MC 23.1.6 and LLD 22.1.8.
+[Mach-O data records](format-records.md#mach-o32-mach-o64-and-universal-members)
 The [capability contract](capabilities.md) records a finite evaluation of optional
 ISAs and formats with exact candidate versions, license constraints and deferred
 experiments. It does not promote an upstream architecture list into product

@@ -1086,6 +1086,7 @@ impl<S: ByteSource> Editor<S> {
         self.navigation.different_byte_origin = None;
         self.search.cancel();
         self.references.cancel();
+        self.analysis.cancel_reference_preparation();
     }
 
     #[must_use]
@@ -1125,6 +1126,22 @@ impl<S: ByteSource> Editor<S> {
             .map(|scan| self.clamp(scan.position().get()))
     }
 
+    /// Bytes read by the current loader-metadata preparation, before scanning
+    /// code or publishing a reference hit. The final metadata size may be unknown.
+    #[must_use]
+    pub fn reference_preparation_bytes_read(&self) -> Option<usize> {
+        let bytes = self.analysis.reference_preparation_bytes_read()?;
+        let searching = self
+            .references
+            .pending
+            .as_ref()
+            .is_some_and(|scan| scan.is_current(&self.analysis, &self.document));
+        let collecting = self
+            .reference_list()
+            .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning);
+        (searching || collecting).then_some(bytes)
+    }
+
     pub fn step_search(&mut self, budget: usize) -> Result<Option<SearchProgress>, Error> {
         match self.scan_search(budget)? {
             Some(SearchProgress::Found(_) | SearchProgress::NotFound) => {
@@ -1154,11 +1171,17 @@ impl<S: ByteSource> Editor<S> {
                     "document or decode profile changed during reference search",
                 ));
             }
-            if budget != 0 {
-                self.analysis
-                    .load_reference_metadata(&mut self.document)
-                    .inspect_err(|_| self.references.cancel())?;
-            }
+            let Some(budget) = self
+                .analysis
+                .prepare_reference_metadata(&mut self.document, budget)
+                .inspect_err(|_| self.references.cancel())?
+            else {
+                let progress = SearchProgress::Pending {
+                    next: scan.position(),
+                };
+                self.references.pending = Some(scan);
+                return Ok(Some(progress));
+            };
             let progress = scan
                 .step(&self.analysis, &mut self.document, budget)
                 .inspect_err(|_| self.references.cancel())?;
@@ -1297,6 +1320,7 @@ impl<S: ByteSource> Editor<S> {
         let domain = match self.executable() {
             Some(image) if image.ne.is_some() => ReferenceDomain::Ne,
             Some(image) if image.dos.is_some() => ReferenceDomain::Dos,
+            Some(image) if image.format == BinaryFormat::Com => ReferenceDomain::Com,
             Some(_) => ReferenceDomain::Preferred,
             None => ReferenceDomain::Raw,
         };
@@ -1327,16 +1351,17 @@ impl<S: ByteSource> Editor<S> {
                 "The reference list is unavailable or stale",
             ));
         }
-        if budget != 0
-            && self
-                .reference_list()
-                .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning)
-        {
-            self.analysis.load_reference_metadata(&mut self.document)?;
-        }
         let list = self.reference_list.as_mut().ok_or(Error::Unavailable(
             "The reference list is unavailable or stale",
         ))?;
+        let Some(budget) = (if list.progress() == ReferenceListProgress::Scanning {
+            self.analysis
+                .prepare_reference_metadata(&mut self.document, budget)?
+        } else {
+            Some(budget)
+        }) else {
+            return Ok(ReferenceListProgress::Scanning);
+        };
         list.step(&self.analysis, &mut self.document, budget)
     }
 
@@ -2181,7 +2206,10 @@ impl<S: ByteSource> Editor<S> {
                 }
             }
             Command::FollowReferenceHit(index) => return self.follow_reference_hit(index),
-            Command::CloseReferenceList => self.reference_list = None,
+            Command::CloseReferenceList => {
+                self.reference_list = None;
+                self.analysis.cancel_reference_preparation();
+            }
             Command::FindReferences => self.start_references(false, None)?,
             Command::NextReference => self.start_references(true, None)?,
             Command::ToggleReferenceAlignment
@@ -2190,6 +2218,7 @@ impl<S: ByteSource> Editor<S> {
                 self.references.bytewise = !self.references.bytewise;
                 self.reference_list = None;
                 self.references.cancel();
+                self.analysis.cancel_reference_preparation();
                 self.references.resume = None;
             }
             Command::ToggleReferenceAlignment => {

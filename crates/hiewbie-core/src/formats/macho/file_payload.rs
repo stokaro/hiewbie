@@ -16,7 +16,6 @@ pub(super) fn describe<S: ByteSource>(
         0x1e => ("LC_SEGMENT_SPLIT_INFO", 16, 1),
         0x21 => ("LC_ENCRYPTION_INFO", 20, 1),
         0x26 => ("LC_FUNCTION_STARTS", 16, 1),
-        0x29 => ("LC_DATA_IN_CODE", 16, 1),
         0x2b => ("LC_DYLIB_CODE_SIGN_DRS", 16, 1),
         0x2c => ("LC_ENCRYPTION_INFO_64", 24, 1),
         0x2e => ("LC_LINKER_OPTIMIZATION_HINT", 16, 1),

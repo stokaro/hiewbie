@@ -235,7 +235,9 @@ function renderReferencePanel(page) {
     panel.page = page.page;
     panel.scope.textContent = `${page.scope} · ${page.classes}`;
     const state = {
-        scanning: `Scanning ${page.position}`,
+        scanning: page.metadata_bytes_read == null
+            ? `Scanning ${page.position}`
+            : `Preparing metadata · ${page.metadata_bytes_read} B read`,
         more: "More results",
         complete: page.rows.length ? "End of results" : "No references",
         incomplete: "Incomplete relocation metadata",

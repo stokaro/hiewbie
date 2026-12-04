@@ -1,7 +1,8 @@
 //! Run shared-core decoder checks in native Cargo tests and WASM replay.
 
 use hiewbie_core::{
-    Command, Document, Editor, FileOffset, MemorySource, SearchProgress, ViewMode,
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
+    SearchProgress, ViewMode,
     formats::{Endian, VirtualAddress},
     instructions::{BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, decode_one},
 };
@@ -267,6 +268,70 @@ pub fn check_hiew_avx_control_boundaries() -> usize {
         }
     }
     cases
+}
+
+pub fn check_hiew_avx_memory_boundaries() -> usize {
+    let rows = check_hiew_and_portable(
+        include_str!("x86-avx-memory-hiew-8.63.tsv"),
+        |bits, family| {
+            matches!(
+                (bits, family),
+                ("32" | "64", "assembled") | ("64", "assembled-long")
+            )
+        },
+    );
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let wide_integer_loads = [
+            ([0xc4, 0xe2, 0x7d, 0x2a, 0x14, 0x88], "vmovntdqa"),
+            ([0xc4, 0xe2, 0x7d, 0x30, 0x14, 0x88], "vpmovzxbw"),
+        ];
+        for (bytes, mnemonic) in wide_integer_loads {
+            let portable = decode(&bytes, mode, 0);
+            assert_eq!(portable.status, DecodeStatus::Decoded);
+            assert_eq!(portable.bytes(), bytes);
+            assert_eq!(portable.text.split_whitespace().next(), Some(mnemonic));
+            assert!(portable.text.contains("ymm2,"));
+        }
+        let reserved = [0xc4, 0xe2, 0x71, 0x30, 0x14, 0x88];
+        let portable = decode(&reserved, mode, 0);
+        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.bytes(), &reserved[..1]);
+
+        // The rejected VMASKMOVPS stops at the opcode, so the ModR/M
+        // byte starts a short jump in HIEW's aligned reference scan.
+        let target = FileOffset::new(0x20);
+        let mut bytes = vec![0x90; 0x21];
+        bytes[..6].copy_from_slice(&[0xc4, 0xe2, 0x65, 0x2c, 0xeb, 0x1a]);
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(4)))
+        );
+    }
+
+    // A valid RIP-relative masked store retains the whole address operand.
+    let bytes = [0xc4, 0xe2, 0x65, 0x2f, 0x15, 0x17, 0, 0, 0];
+    let mut editor =
+        Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false).with_hiew_x86_decode();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let code_rows = editor.code_rows(1).unwrap();
+    let instruction = &code_rows[0].instruction;
+    assert_eq!(instruction.bytes(), bytes);
+    assert_eq!(
+        instruction.address_operand,
+        Some(hiewbie_core::instructions::AddressOperand::Memory(
+            VirtualAddress::new(0x20)
+        ))
+    );
+    rows + 9
 }
 
 pub fn check_hiew_avx_arithmetic_boundaries() -> usize {
@@ -1039,11 +1104,11 @@ pub fn check_branch_widths() -> usize {
     // displacement to the next IP at the architectural operand width.
     let cases = [
         (&[0xeb, 0][..], X86_16, 0xffff, 1),
-        (&[0xeb, 0][..], X86_32, 0xffff_ffff, 1),
+        (&[0xeb, 0][..], X86_32, 0xffff_fffe, 0),
         (&[0xeb, 0][..], X86_64, u64::MAX - 1, 0),
         (&[0x66, 0xe9, 0, 0, 0, 0][..], X86_16, 0xfffc, 0x10002),
         (&[0x66, 0xe9, 0, 0][..], X86_32, 0x1_fffe, 2),
-        (&[0x66, 0xe9, 0, 0, 0, 0][..], X86_64, u64::MAX - 4, 1),
+        (&[0x66, 0xe9, 0, 0, 0, 0][..], X86_64, u64::MAX - 5, 0),
     ];
     for (bytes, mode, start, destination) in cases {
         let row = decode(bytes, mode, start);
@@ -1060,4 +1125,113 @@ pub fn check_branch_widths() -> usize {
         );
     }
     cases.len()
+}
+
+pub fn check_flat_branch_sources() -> usize {
+    let mode = DecodeMode::X86_32;
+    let base = VirtualAddress::new(0xffff_fff0);
+    let target = FileOffset::new(8);
+    let mut cases = 0;
+    for (start, opcode, displacement, fits, diagnostic) in [
+        (11, &[0xe9][..], &[0xf8, 0xff, 0xff, 0xff][..], true, false),
+        (14, &[0xe9], &[0xf5, 0xff, 0xff, 0xff], false, true),
+        (16, &[0xe9], &[0xf3, 0xff, 0xff, 0xff], false, false),
+        (13, &[0x2e, 0xeb], &[0xf8], true, false),
+        (14, &[0x2e, 0xeb], &[0xf7], false, true),
+    ] {
+        let source = FileOffset::new(start as u64);
+        let instruction = [opcode, displacement].concat();
+        let mut bytes = vec![0x90; 24];
+        bytes[start..start + instruction.len()].copy_from_slice(&instruction);
+        for hiew in [false, true] {
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+            if hiew {
+                editor = editor.with_hiew_x86_decode();
+            }
+            for command in [
+                Command::SetDecodeMode(Some(mode)),
+                Command::SetRawBase(base),
+                Command::SetMode(ViewMode::Code),
+                Command::Goto(source),
+            ] {
+                editor.dispatch(command).unwrap();
+            }
+            let row = &editor.code_viewport(source, 1).unwrap()[0];
+            assert_eq!(row.instruction.bytes(), instruction);
+            assert_eq!(
+                row.branch_number,
+                fits.then_some(1),
+                "offset {start:x}, HIEW {hiew}"
+            );
+            assert_eq!(
+                row.instruction.status,
+                if diagnostic {
+                    DecodeStatus::Unsupported
+                } else {
+                    DecodeStatus::Decoded
+                }
+            );
+            if diagnostic {
+                assert!(row.instruction.text.contains("32-bit address space"));
+            }
+            let history = editor.navigation_order();
+            let follow = editor.dispatch(Command::FollowBranch(1));
+            if fits {
+                follow.unwrap();
+                assert_eq!(editor.cursor(), target);
+                editor.dispatch(Command::ReturnBranch).unwrap();
+            } else {
+                assert!(follow.is_err());
+                assert_eq!(editor.navigation_order(), history);
+            }
+            assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+            for bytewise in [false, true] {
+                if bytewise {
+                    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                }
+                editor.dispatch(Command::Goto(target)).unwrap();
+                editor
+                    .dispatch(Command::OpenReferenceList {
+                        scope: None,
+                        raw_pointers: Some(false),
+                    })
+                    .unwrap();
+                let progress = (0..32)
+                    .map(|_| editor.step_reference_list(64).unwrap())
+                    .find(|&progress| progress != ReferenceListProgress::Scanning);
+                assert_eq!(progress, Some(ReferenceListProgress::Complete));
+                let hit = editor
+                    .reference_list()
+                    .unwrap()
+                    .hits()
+                    .iter()
+                    .find(|hit| hit.source.offset == source);
+                assert_eq!(hit.is_some(), fits);
+                if let Some(hit) = hit {
+                    assert_eq!(hit.kind, ReferenceKind::Branch);
+                    assert_eq!(hit.bytes(), instruction);
+                }
+                cases += 1;
+            }
+        }
+    }
+
+    for (instruction, mode, start, bitness) in [
+        (&[0xff, 0x25, 4, 0, 0, 0][..], mode, 0xffff_fffb, "32-bit"),
+        (
+            &[0x66, 0xe9, 0, 0, 0, 0],
+            DecodeMode::X86_64,
+            u64::MAX - 4,
+            "64-bit",
+        ),
+    ] {
+        let row = decode(instruction, mode, start);
+        assert_eq!(row.status, DecodeStatus::Unsupported);
+        assert!(row.text.contains(bitness));
+        assert_eq!(row.bytes(), instruction);
+        assert_eq!(row.direct_branch, None);
+        assert_eq!(row.address_operand, None);
+        cases += 1;
+    }
+    cases
 }

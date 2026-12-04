@@ -5,6 +5,7 @@
 //! persistence. Editing is overwrite-only; interpretation always reads the same
 //! logical bytes and never executes inspected code.
 
+mod aarch64_prefetch;
 mod analysis;
 pub mod assembly;
 mod block;

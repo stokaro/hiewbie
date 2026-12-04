@@ -52,12 +52,12 @@ a64-baseline-addsub	E3D335CB	sub x3, sp, w21, sxtw #4	sub x3, sp, w21, sxtw #4
 a64-baseline-addsub	E3F335EB	subs x3, sp, x21, sxtx #4	subs x3, sp, x21, sxtx #4
 a64-baseline-addsub	FF5335EB	cmp sp, w21, uxtw #4	cmp sp, w21, uxtw #4
 a64-baseline-addsub	FFD3352B	cmn wsp, w21, sxtw #4	cmn wsp, w21, sxtw #4
-a64-baseline-simd-offset	FF5B7E3C	ldr b31, [sp, w30, uxtw #0]	ldr b31, [sp, w30, uxtw]
-a64-baseline-simd-offset	FF7B7E3C	ldr b31, [sp, x30, lsl #0]	ldr b31, [sp, x30]
+a64-baseline-simd-offset	FF5B7E3C	ldr b31, [sp, w30, uxtw #0]	ldr b31, [sp, w30, uxtw #0]
+a64-baseline-simd-offset	FF7B7E3C	ldr b31, [sp, x30, lsl #0]	ldr b31, [sp, x30, lsl #0]
 a64-baseline-simd-offset	FFDB7E3C	ldr b31, [sp, w30, sxtw #0]	ldr b31, [sp, w30, sxtw #0]
 a64-baseline-simd-offset	FFFB7E3C	ldr b31, [sp, x30, sxtx #0]	ldr b31, [sp, x30, sxtx #0]
-a64-baseline-simd-offset	FF5B3E3C	str b31, [sp, w30, uxtw #0]	str b31, [sp, w30, uxtw]
-a64-baseline-simd-offset	FF7B3E3C	str b31, [sp, x30, lsl #0]	str b31, [sp, x30]
+a64-baseline-simd-offset	FF5B3E3C	str b31, [sp, w30, uxtw #0]	str b31, [sp, w30, uxtw #0]
+a64-baseline-simd-offset	FF7B3E3C	str b31, [sp, x30, lsl #0]	str b31, [sp, x30, lsl #0]
 a64-baseline-simd-offset	FFDB3E3C	str b31, [sp, w30, sxtw #0]	str b31, [sp, w30, sxtw #0]
 a64-baseline-simd-offset	FFFB3E3C	str b31, [sp, x30, sxtx #0]	str b31, [sp, x30, sxtx #0]
 a64-baseline-simd-offset	FF5B7E7C	ldr h31, [sp, w30, uxtw #1]	ldr h31, [sp, w30, uxtw #1]
@@ -102,7 +102,7 @@ a64-baseline-memory	FFFB0F78	sttrh wzr, [sp, #255]	sttrh wzr, [sp, #0xff]
 a64-baseline-memory	E00390F8	prfum pldl1keep, [sp, #-256]	prfum pldl1keep, [sp, #-0x100]
 a64-baseline-memory	FF7BBEB8	ldrsw xzr, [sp, x30, lsl #2]	ldrsw xzr, [sp, x30, lsl #2]
 a64-baseline-memory	FF7BA0AD	stp q31, q30, [sp, #-1024]!	stp q31, q30, [sp, #-0x400]!
-a64-baseline-memory	20C87E38	ldrb w0, [x1, w30, sxtw]	ldrb w0, [x1, w30, sxtw #0]
+a64-baseline-memory	20C87E38	ldrb w0, [x1, w30, sxtw]	ldrb w0, [x1, w30, sxtw]
 a64-baseline-fixed	1FFC021E	scvtf s31, w0, #1	scvtf s31, w0, #0x1
 a64-baseline-fixed	E083031E	ucvtf s0, wzr, #32	ucvtf s0, wzr, #0x20
 a64-baseline-fixed	E083181E	fcvtzs w0, s31, #32	fcvtzs w0, s31, #0x20

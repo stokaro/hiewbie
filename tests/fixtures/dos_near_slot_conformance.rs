@@ -194,6 +194,235 @@ pub fn check() -> usize {
     cases
 }
 
+pub fn check_com() -> usize {
+    let entry = FileOffset::new(0);
+    let slot = FileOffset::new(8);
+    let target = FileOffset::new(16);
+    let viewport = BookmarkViewport {
+        top: entry,
+        column: 0,
+    };
+    let mut cases = 0;
+    for hiew in [false, true] {
+        for (opcode, wide) in [(0x16, false), (0x26, false), (0x16, true), (0x26, true)] {
+            let bytes = com_slot(opcode, wide);
+            let mut editor = com_editor(bytes.clone(), hiew);
+            editor.set_navigation_viewport(viewport);
+            let row = &editor.code_viewport(entry, 1).unwrap()[0];
+            assert_eq!(row.branch_number, Some(1));
+            assert_eq!(row.branch_target().unwrap().address.get(), 0x110);
+            assert_eq!(
+                row.operand,
+                Some(AddressOperand::Indirect {
+                    slot: VirtualAddress::new(0x108),
+                    width: if wide { 4 } else { 2 },
+                })
+            );
+            assert_eq!(
+                editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
+                Effect::PositionViewport(slot)
+            );
+            assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Hex, slot));
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Code, entry));
+            assert_eq!(
+                editor.dispatch(Command::FollowBranch(1)).unwrap(),
+                Effect::PositionViewport(target)
+            );
+            assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Code, target));
+            assert_eq!(
+                editor.dispatch(Command::ReturnBranch).unwrap(),
+                Effect::RestoreNavigation(viewport)
+            );
+            assert_eq!(editor.cursor(), entry);
+            assert!(!editor.document().is_dirty());
+            cases += 1;
+
+            for (destination, kind, budget) in [
+                (slot, ReferenceKind::AbsoluteMemory, 1),
+                (target, ReferenceKind::Branch, 7),
+            ] {
+                for bytewise in [false, true] {
+                    editor.dispatch(Command::Goto(destination)).unwrap();
+                    if bytewise {
+                        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                    }
+                    assert_eq!(
+                        find_reference(&mut editor, budget),
+                        SearchProgress::Found(entry),
+                        "opcode={opcode:02x} wide={wide} hiew={hiew} bytewise={bytewise} {kind:?}"
+                    );
+                    let hit = editor.reference_hit().unwrap();
+                    assert_eq!(hit.kind, kind);
+                    assert_eq!(hit.source.offset, entry);
+                    assert_eq!(hit.destination.get(), destination.get() + 0x100);
+                    assert_eq!(hit.bytes(), &bytes[..if wide { 6 } else { 5 }]);
+                }
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                cases += 1;
+            }
+        }
+    }
+
+    for (failure, slot_available) in [
+        ("other segment", false),
+        ("indexed", false),
+        ("PSP slot", false),
+        ("truncated slot", false),
+        ("PSP target", true),
+        ("unbacked target", true),
+        ("oversized IP", true),
+        ("far word", true),
+        ("far dword", true),
+    ] {
+        let wide = matches!(failure, "oversized IP" | "far dword");
+        let opcode = if failure.starts_with("far") {
+            0x2e
+        } else {
+            0x26
+        };
+        let mut bytes = com_slot(opcode, wide);
+        match failure {
+            "other segment" => bytes[0] = 0x3e,
+            "indexed" => bytes[2] = 0x60,
+            "PSP slot" => put16(&mut bytes, 3, 0x80),
+            "truncated slot" => put16(&mut bytes, 3, 0x117),
+            "PSP target" => put16(&mut bytes, 8, 0x80),
+            "unbacked target" => put16(&mut bytes, 8, 0x118),
+            "oversized IP" => put32(&mut bytes, 8, 0x1_0110),
+            "far word" | "far dword" => {}
+            _ => unreachable!(),
+        }
+        let mut editor = com_editor(bytes, false);
+        let row = &editor.code_viewport(entry, 1).unwrap()[0];
+        assert_eq!(row.operand.is_some(), slot_available, "{failure}");
+        assert!(row.branch_target().is_none(), "{failure}");
+        let history = editor.navigation_order();
+        let problem = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        if failure.starts_with("far") {
+            assert!(problem.to_string().contains("runtime segment"), "{problem}");
+        }
+        assert_eq!((editor.cursor(), editor.mode()), (entry, ViewMode::Code));
+        assert_eq!(editor.navigation_order(), history);
+        if slot_available {
+            assert_eq!(
+                editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
+                Effect::PositionViewport(slot),
+                "{failure}"
+            );
+            editor.dispatch(Command::ReturnBranch).unwrap();
+        }
+        editor.dispatch(Command::Goto(target)).unwrap();
+        assert_eq!(
+            find_reference(&mut editor, 3),
+            SearchProgress::NotFound,
+            "{failure}"
+        );
+        editor.dispatch(Command::Goto(slot)).unwrap();
+        assert_eq!(
+            find_reference(&mut editor, 3),
+            if slot_available {
+                SearchProgress::Found(entry)
+            } else {
+                SearchProgress::NotFound
+            },
+            "{failure}"
+        );
+        cases += 1;
+    }
+
+    // Only the bytes that load from 0100h to FFFFh are addressable.
+    for slot_ip in [0xfffe, 0xffff] {
+        let mut bytes = com_slot(0x26, false);
+        put16(&mut bytes, 3, slot_ip);
+        bytes.resize(0xff04, 0x90);
+        put16(&mut bytes, usize::from(slot_ip) - 0x100, 0x110);
+        let mut editor = com_editor(bytes, false);
+        let expected = slot_ip == 0xfffe;
+        let row = &editor.code_viewport(entry, 1).unwrap()[0];
+        assert_eq!(row.operand.is_some(), expected);
+        assert_eq!(row.branch_target().is_some(), expected);
+        editor.dispatch(Command::Goto(target)).unwrap();
+        assert_eq!(
+            find_reference(&mut editor, 65536),
+            if expected {
+                SearchProgress::Found(entry)
+            } else {
+                SearchProgress::NotFound
+            }
+        );
+        cases += 1;
+    }
+
+    for (source, expected) in [(0xfefb, true), (0xfefc, false)] {
+        let template = com_slot(0x26, false);
+        let mut bytes = vec![0x90; 0xff04];
+        bytes[8..24].copy_from_slice(&template[8..]);
+        bytes[source..source + 5].copy_from_slice(&template[..5]);
+        let mut editor = com_editor(bytes, true);
+        let source = FileOffset::new(source as u64);
+        let row = &editor.code_viewport(source, 1).unwrap()[0];
+        assert_eq!(row.operand.is_some(), expected);
+        assert_eq!(row.branch_target().is_some(), expected);
+        editor.dispatch(Command::Goto(target)).unwrap();
+        assert_eq!(
+            find_reference(&mut editor, 65536),
+            if expected {
+                SearchProgress::Found(source)
+            } else {
+                SearchProgress::NotFound
+            }
+        );
+        cases += 1;
+    }
+
+    let mut editor = com_editor(com_slot(0x26, false), true);
+    let changed = FileOffset::new(20);
+    editor.dispatch(Command::Goto(target)).unwrap();
+    assert_eq!(find_reference(&mut editor, 5), SearchProgress::Found(entry));
+    editor
+        .document_mut()
+        .overwrite(slot, &0x114_u16.to_le_bytes())
+        .unwrap();
+    assert!(editor.dispatch(Command::NextReference).is_err());
+    editor.dispatch(Command::Goto(entry)).unwrap();
+    assert_eq!(
+        editor.dispatch(Command::FollowBranch(1)).unwrap(),
+        Effect::PositionViewport(changed)
+    );
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert!(editor.document_mut().undo().unwrap());
+    assert_eq!(
+        editor.dispatch(Command::FollowBranch(1)).unwrap(),
+        Effect::PositionViewport(target)
+    );
+    cases + 1
+}
+
+fn com_slot(opcode: u8, wide: bool) -> Vec<u8> {
+    let mut bytes = vec![0x90; 24];
+    let mut source = vec![0x2e];
+    if wide {
+        source.push(0x66);
+    }
+    source.extend([0xff, opcode, 0x08, 0x01]);
+    bytes[..source.len()].copy_from_slice(&source);
+    put32(&mut bytes, 8, 0x110);
+    bytes[16] = 0xc3;
+    bytes[20] = 0xc3;
+    bytes
+}
+
+fn com_editor(bytes: Vec<u8>, hiew: bool) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    if hiew {
+        editor = editor.with_hiew_x86_decode();
+    }
+    editor.dispatch(Command::SetDosCom(true)).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+}
+
 fn code_editor(bytes: Vec<u8>) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
     editor.dispatch(Command::GotoEntry).unwrap();

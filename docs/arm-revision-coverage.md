@@ -477,6 +477,80 @@ branch exchange forms, empty CPS masks, or IT conditions.
 [Arm Thumb LDM encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=397) ·
 [Arm A32 user registers and exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1972).
 
+## A32 single-register transfers
+
+A32 word and byte transfers check the operand roles for immediate and shifted
+register offsets, including pre-indexed, post-indexed, and unprivileged forms.
+PC is invalid as the offset register, as the transfer register for byte
+operations and `LDRT`, and as the base with writeback. Writeback also rejects a
+base equal to the transfer register. Rejected rows keep their four source bytes
+in Decode and aligned F6. The checks leave the adjacent media and unconditional
+preload encodings available.
+
+Aligned, immediate `STR` and `STRB` using PC as the base and no writeback
+expose their wrapped 32-bit memory address in Decode and F6. The
+[shared fixture](../tests/fixtures/arm_literal_conformance.rs) checks the source
+bytes, exact reference offsets, and navigation in both storage orders.
+[Arm LDR register](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=415) ·
+[Arm LDRT](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=467) ·
+[Arm STR immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=675).
+
+## A32 halfword, signed, and dual-register transfers
+
+Halfword and signed transfers check the transfer register, the fixed bits and
+register used for a register offset, and the base used with writeback. Dual
+transfers require an even first register with a second register below PC. Dual
+loads also reject an offset register that overlaps either destination. Valid
+unprivileged `LDRHT`, `STRHT`, `LDRSBT`, and `LDRSHT` require ARMv6T2.
+The checks leave multiply, SWP, and exclusive transfers in their own allocations.
+[Arm extra load/store encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=201) ·
+[Arm unprivileged instruction allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=202) ·
+[Arm LDRD register constraints](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=431).
+
+Aligned, immediate `STRH` and `STRD` with PC as the base and no writeback
+expose their wrapped 32-bit memory address in Decode and aligned F6. The
+[shared fixture](../tests/fixtures/arm_literal_conformance.rs) checks
+instruction boundaries, both storage orders, and the exact source bytes for
+each load or store referencing a shared address.
+[Arm STRD immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=687) ·
+[Arm STRH immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=701).
+
+A separate check against the Arm operand rules covered 884,736 words across
+all addressing selectors and all base, transfer, and offset registers. It
+varied four immediate displacements, a reserved register-offset bit, and the
+AL and NE condition codes. The sweep compared recognition,
+four-byte row spans, and static memory operands.
+
+The licensed HIEW 8.63 Decode view on Windows x64 ConPTY retained the same
+four-byte row boundaries across 16 generated ARM ELF32 instructions. It
+displayed mnemonics for four malformed words with a PC data register, a
+load/offset register overlap, a PC offset, or a PC base with writeback.
+Hiewbie keeps the same spans and reports the Arm operand diagnostics. Valid
+dual transfers show both data registers.
+
+## Thumb-2 single-item transfers
+
+Wide byte, halfword, signed, and word transfers validate register offsets,
+immediate forms, pre- and post-indexing, unprivileged aliases, and literal
+addresses. Rejected rows keep all four bytes and supply no operand or branch
+metadata. Register-offset PC, a store with a PC base, and writeback that
+overlaps the transfer register are rejected in both profiles. Some SP data
+and offset register forms require unrestricted Armv8-A Decode.
+
+The memory-hint slots distinguish PLD, PLDW, PLI, and reserved hints with NOP
+behavior. ARMv6T2 treats the later PLDW slots as NOP and reports PLI as an
+ARMv7 instruction. PC-relative PLD and PLI provide their checked address to
+Decode and F6. Reserved hints provide no reference. LDR PC retains its
+indirect target and may occur only in the last slot of a known IT block.
+Display keeps the sign of a negative zero offset.
+
+The [fixture](../tests/fixtures/thumb-single-transfer.tsv) uses LLVM MC 23.1.6
+and hand-encoded boundary cases derived from Arm's allocation and operand
+rules. Shared tests cover both instruction orders, exact rejected spans,
+truncation, IT, PC wrapping, and the original source bytes in F6.
+[Armv7 load and store allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=237) ·
+[Armv8-A T32 single transfers](https://documentation-service.arm.com/static/61c04ba12183326f217711e0#page=1384).
+
 ## Literal-pool loads and references
 
 ARMv6 Decode recognizes A32 `LDRB`, `LDRH`, `LDRSB`, `LDRSH`, and `LDRD`

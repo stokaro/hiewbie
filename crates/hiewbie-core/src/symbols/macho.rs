@@ -3,10 +3,9 @@
 
 use super::{Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at, u64_at};
 use crate::formats::{
-    Executable, FormatError, MAX_FORMAT_ENTRIES, Machine, PointerRelocation, RelocatedValue,
-    VirtualAddress,
+    Executable, FormatError, Machine, PointerRelocation, RelocatedValue, VirtualAddress,
 };
-use crate::{ByteSource, FileOffset};
+use crate::{ByteSource, FileOffset, MAX_READ_BYTES};
 
 const LC_SEGMENT: u32 = 0x1;
 const LC_SYMTAB: u32 = 0x2;
@@ -29,9 +28,14 @@ const N_PBUD: u8 = 0xc;
 const N_SECT: u8 = 0xe;
 
 mod dyld;
+mod load_commands;
+
+pub(crate) use dyld::MachReferenceLoad;
+use load_commands::LoadCommands;
 
 use dyld::Segment;
 
+#[derive(Debug)]
 struct Symtab {
     offset: u64,
     count: u64,
@@ -39,6 +43,7 @@ struct Symtab {
     strings_size: u64,
 }
 
+#[derive(Debug)]
 struct Section {
     address: u64,
     size: u64,
@@ -58,7 +63,7 @@ impl Section {
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Metadata {
     symtab: Option<Symtab>,
     sections: Vec<Section>,
@@ -98,27 +103,10 @@ pub(super) fn parse<S: ByteSource>(
     Ok(result)
 }
 
-pub(super) fn relocation_references<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
+fn finish_relocation_references(
     image: &Executable,
-) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
-    use crate::formats::macho::dyld::Kind;
-
-    if image.mach_o_dyld.rebase_descriptors_incomplete {
-        return Ok((Vec::new(), true));
-    }
-    if !image
-        .mach_o_dyld
-        .payloads
-        .iter()
-        .any(|payload| matches!(payload.kind, Kind::Rebase | Kind::Chains))
-    {
-        return Ok((Vec::new(), false));
-    }
-    let metadata = load_commands(reader, image)?;
-    let mut result = SymbolTable::new(image);
-    result.dyld_reference_sources = Some(Default::default());
-    dyld::parse(reader, image, &metadata, &mut result)?;
+    result: SymbolTable,
+) -> (Vec<PointerRelocation>, bool) {
     let mut sources = result.dyld_reference_sources.unwrap_or_default();
     let imports: std::collections::BTreeSet<_> = result
         .entries
@@ -144,13 +132,13 @@ pub(super) fn relocation_references<S: ByteSource>(
         });
         sources.incomplete |= overlaps_bind;
         !overlaps_bind
-            && (!sources.classic_bindings_incomplete
+            && (!sources.stored_bindings_incomplete
                 || matches!(
                     entry.value,
                     RelocatedValue::Preferred(_) | RelocatedValue::AuthenticatedPreferred(_)
                 ))
     });
-    Ok((sources.pointers, sources.incomplete))
+    (sources.pointers, sources.incomplete)
 }
 
 fn nlist<S: ByteSource>(
@@ -330,249 +318,13 @@ fn load_commands<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
 ) -> Result<Metadata, FormatError> {
-    let header = reader.read::<28>(0)?;
-    let endian = image.endian;
-    let header_size = if image.bitness == 64 { 32 } else { 28 };
-    let magic = if image.bitness == 64 {
-        0xfeed_facf
-    } else {
-        0xfeed_face
-    };
-    if u32_at(&header, 0, endian) != magic {
-        return Err(reader.invalid("Mach-O symbol metadata does not match the image header", 0));
-    }
-    let count = u32_at(&header, 16, endian);
-    if u64::from(count) > MAX_FORMAT_ENTRIES as u64 {
-        return Err(FormatError::Limit {
-            resource: "Mach-O symbol load commands",
-            limit: MAX_FORMAT_ENTRIES,
-        });
-    }
-    let commands_size = u64::from(u32_at(&header, 20, endian));
-    reader.range(header_size, commands_size)?;
-    let end = header_size + commands_size;
-    let mut at = header_size;
-    let mut metadata = Metadata {
-        two_level: u32_at(&header, 24, endian) & 0x80 != 0,
-        file_type: u32_at(&header, 12, endian),
-        ..Metadata::default()
-    };
-    for _ in 0..count {
-        if end - at < 8 {
-            return Err(reader.invalid("Mach-O symbol load-command header is truncated", at));
+    let mut load = LoadCommands::default();
+    loop {
+        let mut budget = MAX_READ_BYTES;
+        if let Some(metadata) = load.step(reader, image, &mut budget)? {
+            return Ok(metadata);
         }
-        let command = reader.read::<8>(at)?;
-        let kind = u32_at(&command, 0, endian);
-        let size = u64::from(u32_at(&command, 4, endian));
-        let alignment = if image.bitness == 64 { 8 } else { 4 };
-        if size < 8 || size % alignment != 0 || size > end - at {
-            return Err(reader.invalid(
-                "Mach-O symbol load command has invalid size or alignment",
-                at,
-            ));
-        }
-        match kind {
-            LC_SYMTAB => {
-                if size != 24 || metadata.symtab.is_some() {
-                    return Err(
-                        reader.invalid("Mach-O LC_SYMTAB is duplicated or has the wrong size", at)
-                    );
-                }
-                let fields = reader.read::<24>(at)?;
-                metadata.symtab = Some(Symtab {
-                    offset: u64::from(u32_at(&fields, 8, endian)),
-                    count: u64::from(u32_at(&fields, 12, endian)),
-                    strings: u64::from(u32_at(&fields, 16, endian)),
-                    strings_size: u64::from(u32_at(&fields, 20, endian)),
-                });
-            }
-            LC_SEGMENT | LC_SEGMENT_64 => {
-                if (kind == LC_SEGMENT_64) != (image.bitness == 64) {
-                    return Err(reader.invalid("Mach-O segment and symbol widths disagree", at));
-                }
-                let segment = sections(
-                    reader,
-                    image,
-                    at,
-                    size,
-                    (metadata.file_type == 1).then_some(end),
-                    &mut metadata.sections,
-                )?;
-                metadata.segments.push(segment);
-            }
-            LC_LOAD_DYLIB | LC_LOAD_WEAK_DYLIB | LC_REEXPORT_DYLIB | LC_LAZY_LOAD_DYLIB
-            | LC_LOAD_UPWARD_DYLIB => {
-                if size < 24 {
-                    return Err(reader.invalid("Mach-O dylib command is too short", at));
-                }
-                let fields = reader.read::<24>(at)?;
-                let name_offset = u64::from(u32_at(&fields, 8, endian));
-                if name_offset < 24 || name_offset >= size {
-                    return Err(
-                        reader.invalid("Mach-O dylib name is outside its load command", at + 8)
-                    );
-                }
-                let library = reader.c_string(at + name_offset, at + size)?;
-                if library.is_empty() {
-                    return Err(reader.invalid("Mach-O dylib name is empty", at + name_offset));
-                }
-                // These names remain live while nlist entries clone their owners.
-                reader.retain_text(library.len())?;
-                metadata.libraries.push(library);
-            }
-            LC_DYSYMTAB => {
-                if size != 80 {
-                    return Err(reader.invalid("Mach-O LC_DYSYMTAB has the wrong size", at));
-                }
-                if metadata.indirect.is_some() {
-                    return Err(reader.invalid("duplicate Mach-O LC_DYSYMTAB", at));
-                }
-                let fields = reader.read::<80>(at)?;
-                metadata.indirect = Some((
-                    u64::from(u32_at(&fields, 56, endian)),
-                    u64::from(u32_at(&fields, 60, endian)),
-                ));
-            }
-            _ => {}
-        }
-        at += size;
     }
-    if at != end {
-        return Err(reader.invalid(
-            "Mach-O command count does not consume the symbol load-command table",
-            at,
-        ));
-    }
-    Ok(metadata)
-}
-
-fn sections<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    image: &Executable,
-    at: u64,
-    size: u64,
-    object_headers_end: Option<u64>,
-    result: &mut Vec<Section>,
-) -> Result<Segment, FormatError> {
-    let endian = image.endian;
-    let wide = image.bitness == 64;
-    let (segment_size, section_size) = if wide { (72, 80) } else { (56, 68) };
-    if size < segment_size {
-        return Err(reader.invalid(
-            "Mach-O segment command is too short for symbol sections",
-            at,
-        ));
-    }
-    let mut fields = [0; 72];
-    if wide {
-        fields = reader.read::<72>(at)?;
-    } else {
-        fields[..56].copy_from_slice(&reader.read::<56>(at)?);
-    }
-    let (address, memory_size, file, file_size, count) = if wide {
-        (
-            u64_at(&fields, 24, endian),
-            u64_at(&fields, 32, endian),
-            u64_at(&fields, 40, endian),
-            u64_at(&fields, 48, endian),
-            u32_at(&fields, 64, endian),
-        )
-    } else {
-        (
-            u64::from(u32_at(&fields, 24, endian)),
-            u64::from(u32_at(&fields, 28, endian)),
-            u64::from(u32_at(&fields, 32, endian)),
-            u64::from(u32_at(&fields, 36, endian)),
-            u32_at(&fields, 48, endian),
-        )
-    };
-    if u64::from(count) > MAX_FORMAT_ENTRIES.saturating_sub(result.len()) as u64 {
-        return Err(FormatError::Limit {
-            resource: "Mach-O symbol sections",
-            limit: MAX_FORMAT_ENTRIES,
-        });
-    }
-    if size != segment_size + u64::from(count) * section_size {
-        return Err(reader.invalid(
-            "Mach-O symbol section count does not match the segment command",
-            at,
-        ));
-    }
-    let memory_end = address
-        .checked_add(memory_size)
-        .ok_or_else(|| reader.invalid("Mach-O segment address overflows", at))?;
-    reader.range(file, file_size)?;
-    let file_end = file + file_size;
-    for index in 0..u64::from(count) {
-        let section_at = at + segment_size + index * section_size;
-        let mut fields = [0; 80];
-        if wide {
-            fields = reader.read::<80>(section_at)?;
-        } else {
-            fields[..68].copy_from_slice(&reader.read::<68>(section_at)?);
-        }
-        let section = if wide {
-            Section {
-                address: u64_at(&fields, 32, endian),
-                size: u64_at(&fields, 40, endian),
-                file: u64::from(u32_at(&fields, 48, endian)),
-                kind: u32_at(&fields, 64, endian) as u8,
-                indirect_start: u32_at(&fields, 68, endian),
-                stub_size: u32_at(&fields, 72, endian),
-            }
-        } else {
-            Section {
-                address: u64::from(u32_at(&fields, 32, endian)),
-                size: u64::from(u32_at(&fields, 36, endian)),
-                file: u64::from(u32_at(&fields, 40, endian)),
-                kind: u32_at(&fields, 56, endian) as u8,
-                indirect_start: u32_at(&fields, 60, endian),
-                stub_size: u32_at(&fields, 64, endian),
-            }
-        };
-        let section_end = section
-            .address
-            .checked_add(section.size)
-            .ok_or_else(|| reader.invalid("Mach-O section address overflows", section_at))?;
-        if section.address < address || section_end > memory_end {
-            return Err(reader.invalid(
-                "Mach-O symbol section is outside its segment memory",
-                section_at,
-            ));
-        }
-        if !section.zero_fill() && section.size != 0 {
-            if object_headers_end.is_some_and(|end| section.file < end) {
-                return Err(reader.invalid(
-                    "Mach-O object section overlaps its header or load commands",
-                    section_at,
-                ));
-            }
-            if section.file < file
-                || section.file > file_end
-                || section.size > file_end - section.file
-            {
-                return Err(reader.invalid(
-                    "Mach-O symbol section is outside its segment file bytes",
-                    section_at,
-                ));
-            }
-            reader.range(section.file, section.size)?;
-        }
-        result.push(section);
-    }
-    let flags = u32_at(&fields, if wide { 68 } else { 52 }, endian);
-    let backing = if flags & 1 != 0 {
-        memory_size.saturating_sub(file_size)
-    } else {
-        0
-    };
-    Ok(Segment {
-        address,
-        memory_size,
-        file,
-        file_size,
-        backing,
-    })
 }
 
 fn import_library<S: ByteSource>(

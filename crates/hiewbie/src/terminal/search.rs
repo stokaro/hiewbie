@@ -1071,6 +1071,12 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         match progress {
+            Ok(Some(SearchProgress::Pending { .. }))
+                if references && self.editor.reference_preparation_bytes_read().is_some() =>
+            {
+                self.scan_position = None;
+                self.hint("Preparing references; Esc cancels");
+            }
             Ok(Some(SearchProgress::Pending { next })) => {
                 self.scan_position = Some(next);
                 self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
