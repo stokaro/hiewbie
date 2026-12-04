@@ -48,14 +48,11 @@ pub(super) fn parse(
     text: &str,
     mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<Source, AssemblyError> {
-    if !text
-        .bytes()
-        .all(|byte| byte == b'\t' || (b' '..=b'~').contains(&byte))
-    {
+    let instruction = &text[..outside_quotes(text, b";").next().unwrap_or(text.len())];
+    if !instruction.is_ascii() || text.chars().any(|ch| ch != '\t' && ch.is_control()) {
         return Err(AssemblyError::Syntax("Enter one ASCII instruction"));
     }
-    let text = &text[..outside_quotes(text, b";").next().unwrap_or(text.len())];
-    let (word, rest) = word(text.trim());
+    let (word, rest) = word(instruction.trim());
     let (prefix, name, rest) = match word.to_ascii_lowercase().as_str() {
         "lock" => prefixed(Prefix::Lock, rest),
         "rep" | "repe" | "repz" => prefixed(Prefix::Rep, rest),

@@ -14,7 +14,7 @@ and the file cursor. The edit dialog and patch transactions belong to #78.
 
 | Element | Accepted forms |
 | --- | --- |
-| Source | One ASCII instruction, up to 256 bytes. Mnemonics, registers, and size qualifiers are case-insensitive. A semicolon outside quoted text begins a comment. |
+| Source | One ASCII instruction, up to 256 bytes. Mnemonics, registers, and size qualifiers are case-insensitive. A semicolon outside quoted text begins a comment. Comments accept printable Unicode, including the displayed character annotations in HIEW Decode. |
 | Numbers | Default hexadecimal, hexadecimal `0x` prefix or `h` suffix, decimal `t` suffix. A backtick can divide a hexadecimal address into high and low 32-bit words. |
 | Constants | Signed terms, addition and subtraction, and quoted ASCII immediates up to eight bytes packed in little-endian order. |
 | Registers | General-purpose, segment, control, debug, x87 `st(n)`, MMX, XMM, and YMM where the selected opcode accepts them. |
@@ -62,7 +62,13 @@ short `cmp` by default. See the [Intel NOP reference](https://cdrdv2-public.inte
 
 Each candidate contains the entire instruction and is valid for the
 request's mode and address. The API orders distinct candidates by encoded
-length and then by bytes. The observed `nop` sequence exposes one candidate
+length and then by bytes. Applicable VEX forms offer both two- and three-byte
+prefixes. For instructions whose W field is ignored in all modes, the
+three-byte encoding offers both W values. Each IP-relative candidate uses its
+own encoded length to evaluate the operand at the request address. The
+assembler continues to use the canonical L field for length-ignored forms.
+
+The observed `nop` sequence exposes one candidate
 in x86-16 and nine in x86-32/64. No candidate writes to a document.
 
 ## Instruction families
@@ -79,10 +85,11 @@ family policy. The golden tests exercise the stated representative forms.
 | x87, MMX, SSE through SSE4.2 | Typed registers, sized memory, and supported immediates in allowed legacy opcode forms | `fadd st(0),st(1)`, `paddb mm1,mm2`, `addps xmm1,xmm2` |
 | AES, PCLMULQDQ and selected system extensions | Legacy forms selected by the explicit CPUID-family filter and supported operands | Legacy vector forms and integer/system forms with supported operands |
 | Baseline AVX | VEX instructions tagged AVX by iced-x86 with supported XMM/YMM, memory and immediate operands in x86-32/64 | `vaddps`, `vblendps` |
+| VEX.128 AES and carry-less multiply | XMM or 128-bit memory forms in x86-32/64 with AES and AVX, or PCLMULQDQ and AVX | `vaesenc`, `vaeskeygenassist`, `vpclmulqdq` |
 | FMA3 | VEX instructions tagged FMA by iced-x86 in x86-32/64, including XMM/YMM registers and sized memory | `vfmadd132ps`, `vfmsub213sd`, `vfnmadd231pd` |
 
-The family filter omits AVX2, FMA4, EVEX/AVX-512, XOP, MVEX, and other unqualified
-extensions. Remaining grammar work includes wider HIEW alias coverage,
+The family filter omits AVX2, FMA4, VEX.256 VAES and VPCLMULQDQ,
+EVEX/AVX-512, XOP, MVEX, and other unqualified extensions. Remaining grammar work includes wider HIEW alias coverage,
 expression operators beyond addition and subtraction, and exact choice
 order for instructions beyond the measured cases. Macros, directives, and
 multi-instruction source are outside the single-instruction API.
@@ -102,4 +109,11 @@ from LLVM MC 23.1.6. It assembles the displayed HIEW 8.63 source for 396 of thos
 inputs. For the six remaining operands, the HIEW Decode column records the
 resolved address and the LLVM input provides the relative displacement.
 [FMA3 test inputs and expected bytes](../tests/fixtures/x86-fma3-hiew-8.63.tsv)
+The AVX regressions cover VEX.128 AES and carry-less multiply, OEM glyphs in
+lane-immediate comments, and both VEX prefix lengths at ordinary and high
+addresses. The mapped Code patch preview can reproduce the original
+three-byte VEX prefix and preserve the encoded RIP displacement.
+[Arithmetic fixture](../tests/fixtures/x86-avx-arithmetic-hiew-8.63.tsv) ·
+[Lane fixture](../tests/fixtures/x86-avx-lanes-hiew-8.63.tsv) ·
+[Intel instruction reference](https://cdrdv2-public.intel.com/843847/253666-sdm-vol-2a-dec-24.pdf)
 [Core regressions](../crates/hiewbie-core/src/assembly/tests.rs)

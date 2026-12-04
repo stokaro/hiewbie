@@ -105,6 +105,41 @@ fn mapped_x86_ip_relative_assembly_preserves_the_operand_and_edit_boundary() {
 }
 
 #[test]
+fn mapped_vex_reassembly_can_retain_the_original_prefix_and_rip_displacement() {
+    let mut image = crate::symbol_fixtures::pe64();
+    let original = [0xc4, 0xe1, 0xe8, 0x58, 0x0d, 0xf8, 0xff, 0xff, 0xff];
+    image[0x200..0x209].copy_from_slice(&original);
+    let source = MemorySource::new(image.clone());
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x200)))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+
+    let (mode, decoded) = editor.assembly_site().unwrap();
+    assert_eq!(mode, DecodeMode::X86_64);
+    assert_eq!(decoded.address, VirtualAddress::new(0x140001000));
+    let encodings = editor.assemble_at_cursor(&decoded.text).unwrap();
+    let original_index = encodings
+        .iter()
+        .position(|candidate| candidate == &original)
+        .unwrap();
+    let patch = editor
+        .preview_assembly_patch(
+            &decoded.text,
+            original_index,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), original);
+    assert_eq!(patch.replacement(), original);
+    assert_eq!(logical(&mut editor), image);
+    assert_eq!(editor.document().generation(), 0);
+}
+
+#[test]
 fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
     let original = [0x90, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc];
     let mut editor = raw(&original, DecodeMode::X86_32, false);

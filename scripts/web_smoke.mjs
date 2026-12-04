@@ -513,7 +513,7 @@ try {
     console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
 
     const relativeFixture = join(directory, "asm-rip.bin");
-    const relativeOriginal = Buffer.from("8B05FCFFFFFF900F1F00CC", "hex");
+    const relativeOriginal = Buffer.from("8B05FCFFFFFFC4E1E8580DF8FFFFFF900F1F00CC", "hex");
     await writeFile(relativeFixture, relativeOriginal);
     await selectFile("#file", relativeFixture);
     await poll("the relative assembly fixture", async () => (await text("#filename")) === "asm-rip.bin");
@@ -530,10 +530,32 @@ try {
     await clickFormButton("Apply");
     await waitPosition("0000000000000006");
     assert(!(await text("#position")).includes("EDITMODE *"));
+
+    await key("Tab");
+    await poll("the relative VEX source", () => evaluate(
+        'document.querySelector("#dialog-form input")?.value === "vaddps xmm1,xmm2,[rip-0x8]"'));
+    await submit("vaddps xmm1,xmm2,[rip-8] ; 'ü'");
+    const originalVex = "C4 E1 E8 58 0D F8 FF FF FF";
+    await poll("both VEX prefix lengths in the encoding chooser", () => evaluate(`
+        (() => {
+            const choices = [...(document.querySelector("#dialog-form select")?.options ?? [])];
+            return choices.some((item) => item.text === "C5 E8 58 0D F8 FF FF FF") &&
+                choices.some((item) => item.text === "${originalVex}");
+        })()`));
+    await evaluate(`(() => {
+        const select = document.querySelector("#dialog-form select");
+        select.value = [...select.options].find((item) => item.text === "${originalVex}").value;
+        select.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the original VEX encoding", async () =>
+        (await text(".assembly-comparison")) === `Before\n${originalVex}\nAfter\n${originalVex}`);
+    await clickFormButton("Apply");
+    await waitPosition("000000000000000F");
+    assert(!(await text("#position")).includes("EDITMODE *"));
     await key("Escape");
     await poll("relative edit closed", async () => !(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(relativeFixture), relativeOriginal);
-    console.log("PASS: Chromium opened the assembler with Tab and preserved the RIP-relative bytes on confirmation.");
+    console.log("PASS: Chromium opened the assembler with Tab and preserved a RIP-relative VEX encoding after accepting a Unicode comment.");
 
     const recordedFixture = join(directory, "asm-replay.bin");
     const assemblyMacro = join(directory, "assembly.json");
