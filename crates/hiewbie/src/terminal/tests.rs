@@ -3016,6 +3016,76 @@ fn search_assembler_keeps_relative_instruction_semantics_and_exposes_byte_step()
 }
 
 #[test]
+fn search_assembler_history_reassembles_a_slash_sequence_after_raw_base_changes() {
+    // Both branches target 10h. Only the first does so with a zero base;
+    // the second reaches the same target after the raw base moves to 20h.
+    let original = [
+        0xe9, 0x0b, 0, 0, 0, 0xc3, 0xcc, 0xcc, 0xe9, 0xe3, 0xff, 0xff, 0xff, 0xc3,
+    ];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(6));
+    type_text(&mut ui, "jmp 10 / ret");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: E9 0B 00 00 00 C3"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0)));
+
+    ui.dispatch(Command::SetRawBase(
+        hiewbie_core::formats::VirtualAddress::new(0x20),
+    ));
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("Hex: E9 EB FF FF FF C3"));
+    type_text(&mut ui, "CC");
+    key(&mut ui, KeyCode::PageDown);
+    let history = screen(&mut ui, 80, 25);
+    assert!(history.contains("ByByte] jmp"), "{history}");
+    assert!(
+        ui.search_history
+            .latest()
+            .unwrap()
+            .display()
+            .contains("ByByte] jmp 10 / ret")
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: E9 EB FF FF FF C3"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(8)));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_assembler_appends_a_sequence_at_the_address_after_the_existing_prefix() {
+    let original = [0x90, 0xe9, 0x0a, 0, 0, 0, 0xc3];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "nop");
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "jmp 10 / ret");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    let preview = screen(&mut ui, 80, 25);
+    assert!(preview.contains("Hex: 90 E9 0A 00 00 00 C3"), "{preview}");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(
+        ui.editor.last_search_match().unwrap().len,
+        original.len() as u64
+    );
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0)));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn search_assembler_byte_step_can_match_inside_an_instruction() {
     let source = [0xB8, 0x90, 0, 0, 0, 0x90];
     let mut ui = ui(&source);

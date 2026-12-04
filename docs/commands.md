@@ -1163,8 +1163,11 @@ uses aligned instruction addresses. Reverse searches can start inside a
 short tail and still find an earlier sequence that fits in the selected range.
 Editing the document or changing its decode profile, raw base, or selected
 image expires the compiled instruction query and its highlight. Open Search
-to submit the instruction source again. A byte query retains its usual repeat
-behavior because it does not depend on instruction addresses.
+to submit the instruction source again. History keeps the source, selected
+encodings, and stepping mode. Reopening or recalling a query assembles its
+preview at the current address. Appended commands follow the bytes already in
+the instruction sequence. A byte query retains its usual repeat behavior
+because it does not depend on instruction addresses.
 Hex compares raw bytes. The field displays one space after each byte and
 Left and Right skip these spaces. A lone final hex digit supplies the high digit
 of a byte whose low digit is zero. For example, `4` previews and searches for `40`.

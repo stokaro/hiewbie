@@ -740,6 +740,24 @@ impl<S: ByteSource> Editor<S> {
         self.assemble_at_offset(source, self.cursor, false, Some(mode))
     }
 
+    /// Enumerate encodings at the address after the selected search prefix.
+    pub fn assemble_search_instruction_after(
+        &mut self,
+        prefix: &[InstructionSearchPart],
+        source: &str,
+        mode: DecodeMode,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        if prefix.is_empty() {
+            return self.assemble_search_instruction(source, mode);
+        }
+        let (plan, _, address) =
+            self.compile_instruction_search(prefix, mode, InstructionSearchStep::Command)?;
+        assembly::assemble(source, mode, plan.endian, address, |name| {
+            self.resolve_assembly_symbol(name)
+        })
+        .map_err(Error::Assembly)
+    }
+
     /// Compile a forced-assembly search that keeps instruction semantics.
     ///
     /// Static encodings compare directly. PC-relative encodings are regenerated
@@ -752,7 +770,7 @@ impl<S: ByteSource> Editor<S> {
         mode: DecodeMode,
         step: InstructionSearchStep,
     ) -> Result<SearchRequest, Error> {
-        let (plan, _) = self.compile_instruction_search(parts, mode, step)?;
+        let (plan, _, _) = self.compile_instruction_search(parts, mode, step)?;
         SearchRequest::instructions(plan)
     }
 
@@ -765,7 +783,7 @@ impl<S: ByteSource> Editor<S> {
         mode: DecodeMode,
     ) -> Result<Vec<u8>, Error> {
         self.compile_instruction_search(parts, mode, InstructionSearchStep::Command)
-            .map(|(_, bytes)| bytes)
+            .map(|(_, bytes, _)| bytes)
     }
 
     fn compile_instruction_search(
@@ -773,7 +791,7 @@ impl<S: ByteSource> Editor<S> {
         parts: &[InstructionSearchPart],
         mode: DecodeMode,
         step: InstructionSearchStep,
-    ) -> Result<(InstructionPatternPlan, Vec<u8>), Error> {
+    ) -> Result<(InstructionPatternPlan, Vec<u8>, VirtualAddress), Error> {
         self.refresh_flat_assembly()?;
         if !mode.is_x86() && mode != DecodeMode::Aarch64 {
             return Err(Error::Assembly(AssemblyError::UnsupportedProfile));
@@ -884,6 +902,7 @@ impl<S: ByteSource> Editor<S> {
                 step,
             },
             preview,
+            address,
         ))
     }
 
