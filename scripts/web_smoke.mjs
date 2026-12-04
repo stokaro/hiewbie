@@ -581,7 +581,7 @@ try {
     console.log("PASS: Chromium rejected changed bytes and replayed the recorded encoding as one undoable overwrite.");
 
     const aarch64PatchFixture = join(directory, "arm64-asm-review.bin");
-    const aarch64Original = Buffer.from("C0035FD6C0035FD6E0031FAA1F2003D5", "hex");
+    const aarch64Original = Buffer.from("83FCC111C0035FD6E0031FAA1F2003D5", "hex");
     await writeFile(aarch64PatchFixture, aarch64Original);
     await selectFile("#file", aarch64PatchFixture);
     await poll("the AArch64 instruction patch fixture", async () => (await text("#filename")) === "arm64-asm-review.bin");
@@ -590,9 +590,18 @@ try {
     await key("F3");
     await poll("the AArch64 edit transaction", async () => (await text("#position")).includes("EDITMODE"));
     await clickLabel("F2 Asm");
+    await poll("the decimal CSSC immediate in the assembly seed", () =>
+        evaluate('document.querySelector("#dialog-form input")?.value === "smax w3, w4, #127t"'));
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the original CSSC instruction bytes in the preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n83 FC C1 11");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
     await submit("cset x4, vs");
     await poll("the AArch64 conditional select alias", async () =>
-        (await text(".assembly-comparison")) === "Before\nC0 03 5F D6\nAfter\nE4 77 9F 9A");
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nE4 77 9F 9A");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
@@ -612,7 +621,7 @@ try {
         (await text('#dialog-form [role="alert"]')).includes("four-byte-aligned"));
     await setAssemblySpan(8);
     await poll("the aligned AArch64 padding preview", async () =>
-        (await text(".assembly-comparison")) === "Before\nC0 03 5F D6 C0 03 5F D6\nAfter\n02 00 00 14 1F 20 03 D5");
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11 C0 03 5F D6\nAfter\n02 00 00 14 1F 20 03 D5");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickFormButton("Apply");
     await waitPosition("0000000000000008");
@@ -635,7 +644,7 @@ try {
     assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
     await key("Escape");
     await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium rejected an overlapping AArch64 status register and unaligned padding, then downloaded the exact branch, NOP, exclusive store pair, and sign-extending load pair.");
+    console.log("PASS: Chromium round-tripped the CSSC assembly seed, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
 
     const semanticFixture = join(directory, "semantic-search.bin");
     const semanticBytes = Buffer.alloc(0x3f, 0x90);

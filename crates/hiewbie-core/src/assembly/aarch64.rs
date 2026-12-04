@@ -88,11 +88,16 @@ pub(super) fn encode(
             vector::encode(&mnemonic, args, &mut resolve)
         }
         "br" | "blr" | "ret" | "brk" | "svc" | "nop" | "mov" | "movk" | "movn" | "movz" | "add"
-        | "adds" | "sub" | "subs" | "cmp" | "cmn" | "and" | "ands" | "orr" | "eor" | "tst"
-        | "lsl" | "lsr" | "asr" | "ror" | "mul" | "madd" | "msub" | "sdiv" | "udiv" | "paciasp"
+        | "adds" | "sub" | "subs" | "cmp" | "cmn" | "neg" | "negs" | "mvn" | "and" | "ands"
+        | "orr" | "eor" | "tst" | "bic" | "bics" | "orn" | "eon" | "lsl" | "lsr" | "asr"
+        | "ror" | "lslv" | "lsrv" | "asrv" | "rorv" | "rbit" | "rev" | "rev16" | "rev32"
+        | "rev64" | "clz" | "cls" | "ctz" | "cnt" | "abs" | "smax" | "umax" | "smin" | "umin"
+        | "mul" | "madd" | "msub" | "mneg" | "sdiv" | "udiv" | "smaddl" | "smsubl" | "umaddl"
+        | "umsubl" | "smull" | "umull" | "smnegl" | "umnegl" | "smulh" | "umulh" | "paciasp"
         | "pacibsp" | "autiasp" | "autibsp" | "retaa" | "retab" | "braa" | "brab" | "blraa"
-        | "blrab" | "bti" | "smstart" | "smstop" | "crc32x" | "crc32cx" | "clrex" | "wfe"
-        | "wfi" | "sev" | "sevl" | "yield" => scalar::encode(&mnemonic, args, &mut resolve),
+        | "blrab" | "bti" | "smstart" | "smstop" | "crc32b" | "crc32h" | "crc32w" | "crc32x"
+        | "crc32cb" | "crc32ch" | "crc32cw" | "crc32cx" | "clrex" | "wfe" | "wfi" | "sev"
+        | "sevl" | "yield" => scalar::encode(&mnemonic, args, &mut resolve),
         _ => Err(AssemblyError::UnknownMnemonic(mnemonic)),
     }
 }

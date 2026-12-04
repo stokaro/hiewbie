@@ -412,15 +412,24 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
     if instruction.status != DecodeStatus::Decoded || !instruction.text.is_ascii() {
         return String::new();
     }
-    if mode == DecodeMode::Aarch64
-        && let Some((hint, operands)) = instruction
+    if mode == DecodeMode::Aarch64 {
+        // These rendered operands use decimal, while assembly defaults to hexadecimal.
+        if let Some((hint, operands)) = instruction
             .text
             .strip_prefix("rprfm #")
             .and_then(|text| text.split_once(','))
-        && hint.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        // Decode prints the six-bit operation as decimal. Assembly defaults to hexadecimal.
-        return format!("rprfm #{hint}t,{operands}");
+            && hint.parse::<u8>().is_ok()
+        {
+            return format!("rprfm #{hint}t,{operands}");
+        }
+        if matches!(
+            instruction.text.split_ascii_whitespace().next(),
+            Some("smax" | "smin" | "umax" | "umin")
+        ) && let Some((registers, immediate)) = instruction.text.rsplit_once(", #")
+            && immediate.parse::<i16>().is_ok()
+        {
+            return format!("{registers}, #{immediate}t");
+        }
     }
     if mode == DecodeMode::X86_64
         && let Some(source) = relative_memory_source(instruction)

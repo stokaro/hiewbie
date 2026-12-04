@@ -47,7 +47,9 @@ uses the same core for review and application.
 | Family | Encoded forms |
 | --- | --- |
 | A64 control flow and literal addresses | B, BL, B.cond, CBZ/CBNZ, TBZ/TBNZ, BR/BLR/RET, ADR/ADRP, literal LDR to W/X/S/D/Q, literal LDRSW, literal PRFM with a named cache operation or a five-bit `#` immediate |
-| A64 integer arithmetic | MOV and MOVZ/MOVN/MOVK, ADD/SUB and their flag-setting forms, CMP/CMN, AND/ANDS/ORR/EOR/TST, LSL/LSR/ASR/ROR, MUL/MADD/MSUB, SDIV/UDIV |
+| A64 integer arithmetic | MOV and MOVZ/MOVN/MOVK, ADD/SUB and their flag-setting forms, CMP/CMN, NEG/NEGS, MUL/MADD/MSUB/MNEG, SDIV/UDIV, and signed and unsigned long and high multiply |
+| A64 bit operations | AND/ANDS/ORR/EOR/TST, BIC/BICS/ORN/EON/MVN, immediate and register LSL/LSR/ASR/ROR, explicit LSLV/LSRV/ASRV/RORV, RBIT, REV/REV16/REV32/REV64, CLZ, and CLS |
+| Integer extensions | FEAT_CRC32 CRC32 and CRC32C with B/H/W/X inputs. FEAT_CSSC ABS, CTZ, CNT, and SMAX/SMIN/UMAX/UMIN with register or immediate operands |
 | Carry and conditional operations | ADC/ADCS, SBC/SBCS, NGC/NGCS, conditional selects CSEL/CSINC/CSINV/CSNEG, aliases CINC/CINV/CNEG/CSET/CSETM, and CCMP/CCMN with a register or five-bit immediate and a four-bit NZCV immediate |
 | Bitfields and extract | BFM/SBFM/UBFM, BFC/BFI/BFXIL, SBFIZ/UBFIZ/SBFX/UBFX, sign and zero extension aliases SXTB/SXTH/SXTW and UXTB/UXTH/UXTW, and EXTR |
 | A64 integer and FP/Advanced SIMD memory | LDR/STR with W/X/S/D/Q, byte and halfword transfers, LDRSB/SH/SW and corresponding LDUR/STUR forms, unprivileged LDTR/STTR including byte and halfword transfers and LDTRSB/SH/SW, LDP/STP, LDPSW, and LDNP/STNP |
@@ -55,7 +57,7 @@ uses the same core for review and application.
 | Armv8-A synchronization | LDAR/STLR, LDXR/LDAXR, and STXR/STLXR in byte, halfword, word, and doubleword widths. LDXP/LDAXP and STXP/STLXP for pairs of words or doublewords. CLREX, WFE, WFI, SEV, SEVL, and YIELD |
 | A64 system | NOP, BRK, SVC, DMB/DSB/ISB. MRS/MSR support TPIDR_EL0, FPCR, FPSR, and NZCV. TPIDRRO_EL0, CNTFRQ_EL0, and CNTVCT_EL0 are read-only |
 | FP and Advanced SIMD | Register FADD/FSUB/FMUL/FDIV with matching H/S/D sizes, register vector ADD/SUB on integer arrangements, selected AES and SHA256 operations |
-| Armv8 and later extensions | CRC32X/CRC32CX, W/X LSE LDADD variants, Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
+| Armv8 and later extensions | W/X LSE LDADD variants, Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
 | SVE | PTRUE, WHILELO/WHILELT, unpredicated vector ADD/SUB, and same-size single-register contiguous LD1B/H/W/D and ST1B/H/W/D with signed MUL VL offsets |
 | SVE2 and SME | EOR3, SQXTNB/SQXTNT, SMSTART/SMSTOP with optional SM or ZA selector |
 
@@ -66,6 +68,16 @@ Bitfield aliases require a nonempty field wholly within the register width.
 Extension aliases accept the canonical W source and the destination width
 specified for the instruction. These aliases emit one word. See the
 [Arm A64 general instruction reference](https://support.arm.com/documentation/100076/0100/A64-Instruction-Set-Reference/A64-General-Instructions?lang=en).
+
+Long multiplies take W inputs and an X result and accumulator. High
+multiplies take X inputs. CRC variants use W for the result and accumulator
+and select the last register width from the mnemonic suffix. Explicit
+variable shifts take a register as the shift amount. BIC, BICS, ORN, and EON
+accept either a shifted register or an immediate whose complement encodes as
+a logical bitmask. For CSSC immediate minimum and maximum, signed operands
+use the range −128 to 127 and unsigned operands use 0 to 255. See the [A64
+register data-processing encodings](https://support.arm.com/documentation/ddi0602/2025-09/Index-by-Encoding/Data-Processing----Register)
+and [Arm CSSC immediate bounds](https://support.arm.com/documentation/ddi0487/maa/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-5-Data-processing---immediate/-C3-5-2-Integer-minimum-and-maximum--immediate-).
 
 Scale follows the memory element width. For example, LDPSW takes two X
 destinations but scales its displacement by four. LDTR/STTR use a signed

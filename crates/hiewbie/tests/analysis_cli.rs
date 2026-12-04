@@ -61,6 +61,13 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
                 "FF FB 8F B8\n",
             ),
             ("rprfm #63t, xzr, [sp]", &["--entry"], "FF FB BF F8\n"),
+            ("smaddl x1, w2, w3, x4", &["--entry"], "41 10 23 9B\n"),
+            (
+                "smax w3, w4, #127t",
+                &["--offset", ".140002004"],
+                "83 FC C1 11\n",
+            ),
+            ("crc32ch w1, w2, w3", &["--entry"], "41 54 C3 1A\n"),
         ] {
             let mut args = vec!["--read-only", "--assemble", source];
             args.extend_from_slice(position);
@@ -86,6 +93,10 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             (
                 &["--assemble", "prfm #24t, [x1, x2]", "--entry"],
                 "use the RPRFM encoding",
+            ),
+            (
+                &["--assemble", "smaddl x1, x2, w3, x4", "--entry"],
+                "Expected a W register",
             ),
             (
                 &["--assemble", "nop", "--entry", "--endian", "big"],

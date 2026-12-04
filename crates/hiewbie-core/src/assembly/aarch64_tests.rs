@@ -164,6 +164,51 @@ fn aarch64_memory_assembly_checks_registers_offsets_and_prefetch_allocation() {
 }
 
 #[test]
+fn aarch64_integer_assembly_checks_register_classes_and_immediate_ranges() {
+    for (source, reason) in [
+        ("neg sp, x1", "data register, not SP"),
+        ("negs x1, x2, ror #1", "Unsupported shift"),
+        ("mvn w1, w2, lsl #32t", "Shift exceeds"),
+        ("mvn x1, #0", "Expected an X or W register"),
+        (
+            "orn w1, w2, #0x100000000",
+            "Immediate exceeds the selected register width",
+        ),
+        (
+            "bic x0, x1, #0xffffffffffffffff",
+            "not an AArch64 logical bitmask",
+        ),
+        ("eon x1, x2, w3", "register widths must match"),
+        ("lslv x1, x2, #1", "Variable shifts require a register"),
+        ("asrv x1, x2, w3", "register widths must match"),
+        ("rev32 w1, w2", "REV32 and REV64 require X registers"),
+        ("rev64 w1, w2", "REV32 and REV64 require X registers"),
+        ("rbit w1, x2", "register widths must match"),
+        ("smulh x1, w2, x3", "Expected an X register"),
+        ("smaddl x1, x2, w3, x4", "Expected a W register"),
+        ("umsubl x1, w2, w3, w4", "Expected an X register"),
+        ("umull x1, w2, w3, x4", "Wrong number"),
+        ("crc32b w1, w2, x3", "Expected a W register"),
+        ("crc32cx x1, w2, x3", "Expected a W register"),
+        ("crc32x w1, w2, w3", "Expected an X register"),
+        ("smax w1, w2, #128t", "signed displacement is out of range"),
+        ("smin x1, x2, #-129t", "signed displacement is out of range"),
+        ("umax w1, w2, #256t", "immediate is out of range"),
+        ("umin w1, w2, #-1", "immediate is out of range"),
+        ("umin w1, w2, x3", "register widths must match"),
+        ("add w0, w1, x2, uxtx", "extension or shift does not match"),
+        (
+            "add w0, w1, w2, sxtx #5",
+            "extension or shift does not match",
+        ),
+        ("add x0, x1, w2, uxtx", "extension or shift does not match"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_diagnoses_address_register_and_shape_boundaries() {
     for (source, pc) in [
         ("adr x0, 201000", 0x1000), // no ADRP+ADD expansion

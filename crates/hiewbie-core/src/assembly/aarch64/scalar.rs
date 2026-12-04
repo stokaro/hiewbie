@@ -1,4 +1,4 @@
-use super::{AssemblyError, Gpr, bitfield, gpr, number, operand_count, unsigned};
+use super::{AssemblyError, Gpr, bitfield, gpr, number, operand_count, signed_field, unsigned};
 use crate::formats::VirtualAddress;
 
 pub(super) fn encode(
@@ -9,9 +9,22 @@ pub(super) fn encode(
     match mnemonic {
         "add" | "adds" | "sub" | "subs" | "cmp" | "cmn" => add_sub(mnemonic, operands, resolve),
         "mov" | "movn" | "movz" | "movk" => move_value(mnemonic, operands, resolve),
-        "and" | "ands" | "orr" | "eor" | "tst" => logical(mnemonic, operands, resolve),
-        "lsl" | "lsr" | "asr" | "ror" => shift(mnemonic, operands, resolve),
-        "mul" | "madd" | "msub" | "sdiv" | "udiv" => multiply_divide(mnemonic, operands),
+        "neg" | "negs" | "mvn" => negate(mnemonic, operands, resolve),
+        "and" | "ands" | "orr" | "eor" | "tst" | "bic" | "bics" | "orn" | "eon" => {
+            logical(mnemonic, operands, resolve)
+        }
+        "lsl" | "lsr" | "asr" | "ror" | "lslv" | "lsrv" | "asrv" | "rorv" => {
+            shift(mnemonic, operands, resolve)
+        }
+        "rbit" | "rev" | "rev16" | "rev32" | "rev64" | "clz" | "cls" | "ctz" | "cnt" | "abs" => {
+            unary_integer(mnemonic, operands)
+        }
+        "smax" | "umax" | "smin" | "umin" => min_max(mnemonic, operands, resolve),
+        "mul" | "madd" | "msub" | "mneg" | "sdiv" | "udiv" => multiply_divide(mnemonic, operands),
+        "smaddl" | "smsubl" | "umaddl" | "umsubl" | "smull" | "umull" | "smnegl" | "umnegl"
+        | "smulh" | "umulh" => long_multiply(mnemonic, operands),
+        "crc32b" | "crc32h" | "crc32w" | "crc32x" | "crc32cb" | "crc32ch" | "crc32cw"
+        | "crc32cx" => crc(mnemonic, operands),
         "brk" | "svc" => {
             let [imm] = operands else {
                 return operand_count();
@@ -81,24 +94,6 @@ pub(super) fn encode(
             };
             Ok(0xd503_407f | (selection << 9) | (u32::from(mnemonic == "smstart") << 8))
         }
-        "crc32x" | "crc32cx" => {
-            let [rd, rn, rm] = operands else {
-                return operand_count();
-            };
-            let rd = gpr(rd)?.plain()?;
-            let rn = gpr(rn)?.plain()?;
-            if rd.wide || rn.wide {
-                return Err(AssemblyError::UnsupportedForm(
-                    "CRC32X uses W for the result and accumulator",
-                ));
-            }
-            let base = if mnemonic == "crc32cx" {
-                0x9ac0_5c00
-            } else {
-                0x9ac0_4c00
-            };
-            Ok(base | (xreg(rm)? << 16) | (rn.index << 5) | rd.index)
-        }
         "nop" | "yield" | "wfe" | "wfi" | "sev" | "sevl" | "paciasp" | "pacibsp" | "autiasp"
         | "autibsp" | "retaa" | "retab" => {
             if !operands.is_empty() {
@@ -130,6 +125,15 @@ fn xreg(text: &str) -> Result<u32, AssemblyError> {
         Ok(register.index)
     } else {
         Err(AssemblyError::UnsupportedForm("Expected an X register"))
+    }
+}
+
+fn wreg(text: &str) -> Result<u32, AssemblyError> {
+    let register = gpr(text)?.plain()?;
+    if register.wide {
+        Err(AssemblyError::UnsupportedForm("Expected a W register"))
+    } else {
+        Ok(register.index)
     }
 }
 
@@ -222,7 +226,8 @@ fn add_sub(
                 ));
             }
         };
-        if shift > 4 || rm.wide != matches!(option, 3 | 7) || (rm.wide && !rn.wide) {
+        let wide_source = rn.wide && matches!(option, 3 | 7);
+        if shift > 4 || rm.wide != wide_source {
             return Err(AssemblyError::UnsupportedForm(
                 "ADD/SUB register extension or shift does not match the widths",
             ));
@@ -294,6 +299,30 @@ fn move_value(
     Ok(base | dest.sf() | (shift << 21) | (imm << 5) | dest.index)
 }
 
+fn negate(
+    mnemonic: &str,
+    operands: &[&str],
+    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+) -> Result<u32, AssemblyError> {
+    let ([rd, rm] | [rd, rm, _]) = operands else {
+        return operand_count();
+    };
+    let rd = gpr(rd)?.plain()?;
+    let rm = rd.matching_data_index(rm)?;
+    let opcode = match mnemonic {
+        "neg" => 0x4b00_03e0,
+        "negs" => 0x6b00_03e0,
+        _ => 0x2a20_03e0,
+    };
+    let field = shifted_source(
+        operands.get(2).copied(),
+        rd.width(),
+        mnemonic == "mvn",
+        resolve,
+    )?;
+    Ok(opcode | rd.sf() | (rm << 16) | field | rd.index)
+}
+
 fn logical(
     mnemonic: &str,
     operands: &[&str],
@@ -316,11 +345,12 @@ fn logical(
     };
     rd.same_width(rn)?;
     let op = match mnemonic {
-        "and" => 0,
-        "orr" => 1,
-        "eor" => 2,
+        "and" | "bic" => 0,
+        "orr" | "orn" => 1,
+        "eor" | "eon" => 2,
         _ => 3,
     };
+    let inverted = matches!(mnemonic, "bic" | "bics" | "orn" | "eon");
     let common = rd.sf() | (op << 29) | (rn.index << 5) | rd.index;
     let right = operands[len - 1];
     if right.starts_with('#') {
@@ -333,18 +363,30 @@ fn logical(
             ));
         }
         let value = width_value(right, rn.width(), resolve)?;
+        let value = if inverted {
+            value ^ width_mask(rn.width())
+        } else {
+            value
+        };
         return Ok(0x1200_0000 | common | logical_mask(value, rn.width())?);
     }
     rd.plain()?;
-    let rm = gpr(right)?.plain()?;
-    rn.same_width(rm)?;
-    let field = if let Some(modifier) = operands.get(len) {
-        let (operation, amount) = modifier_parts(modifier, resolve)?;
-        shift_field(&operation, amount, rn.width(), true)?
-    } else {
-        0
+    let rm = rn.matching_data_index(right)?;
+    let field = shifted_source(operands.get(len).copied(), rn.width(), true, resolve)?;
+    Ok(0x0a00_0000 | common | (u32::from(inverted) << 21) | (rm << 16) | field)
+}
+
+fn shifted_source(
+    modifier: Option<&str>,
+    width: u32,
+    allow_ror: bool,
+    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+) -> Result<u32, AssemblyError> {
+    let Some(modifier) = modifier else {
+        return Ok(0);
     };
-    Ok(0x0a00_0000 | common | (rm.index << 16) | field)
+    let (operation, amount) = modifier_parts(modifier, resolve)?;
+    shift_field(&operation, amount, width, allow_ror)
 }
 
 fn move_immediate(dest: Gpr, value: u64) -> Result<u32, AssemblyError> {
@@ -433,6 +475,8 @@ fn shift(
     let rn = gpr(rn)?.plain()?;
     rd.same_width(rn)?;
     let regs = rd.sf() | (rn.index << 5) | rd.index;
+    let variable_only = mnemonic.strip_suffix('v');
+    let mnemonic = variable_only.unwrap_or(mnemonic);
     if !amount.starts_with('#') {
         let rm = gpr(amount)?.plain()?;
         rd.same_width(rm)?;
@@ -443,6 +487,11 @@ fn shift(
             _ => 3,
         };
         return Ok(0x1ac0_2000 | regs | (rm.index << 16) | (op << 10));
+    }
+    if variable_only.is_some() {
+        return Err(AssemblyError::UnsupportedForm(
+            "Variable shifts require a register for the shift amount",
+        ));
     }
     let amount = unsigned(amount, 6, resolve)? as u32;
     let width = rd.width();
@@ -465,6 +514,62 @@ fn shift(
         0x5300_0000
     };
     Ok(bitfield::word(base, rd, rn.index, immr, imms))
+}
+
+fn unary_integer(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
+    let [rd, rn] = operands else {
+        return operand_count();
+    };
+    let rd = gpr(rd)?.plain()?;
+    let rn = rd.matching_data_index(rn)?;
+    let operation = match mnemonic {
+        "rbit" => 0,
+        "rev16" => 1,
+        "rev" => 2 + u32::from(rd.wide),
+        "rev32" if rd.wide => 2,
+        "rev64" if rd.wide => 3,
+        "rev32" | "rev64" => {
+            return Err(AssemblyError::UnsupportedForm(
+                "REV32 and REV64 require X registers",
+            ));
+        }
+        "clz" => 4,
+        "cls" => 5,
+        "ctz" => 6,
+        "cnt" => 7,
+        _ => 8, // ABS
+    };
+    Ok(0x5ac0_0000 | rd.sf() | (operation << 10) | (rn << 5) | rd.index)
+}
+
+fn min_max(
+    mnemonic: &str,
+    operands: &[&str],
+    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+) -> Result<u32, AssemblyError> {
+    let [rd, rn, other] = operands else {
+        return operand_count();
+    };
+    let rd = gpr(rd)?.plain()?;
+    let rn = rd.matching_data_index(rn)?;
+    let op = match mnemonic {
+        "smax" => 0,
+        "umax" => 1,
+        "smin" => 2,
+        _ => 3,
+    };
+    let fields = rd.sf() | (rn << 5) | rd.index;
+    if other.starts_with('#') {
+        let field = if op & 1 == 0 {
+            signed_field(number(other, resolve)?, 8)?
+        } else {
+            unsigned(other, 8, resolve)? as u32
+        };
+        Ok(0x11c0_0000 | fields | (op << 18) | (field << 10))
+    } else {
+        let rm = rd.matching_data_index(other)?;
+        Ok(0x1ac0_6000 | fields | (rm << 16) | (op << 10))
+    }
 }
 
 fn multiply_divide(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
@@ -491,7 +596,47 @@ fn multiply_divide(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyErr
     } else {
         31
     };
-    Ok(0x1b00_0000 | fields | (u32::from(mnemonic == "msub") << 15) | (addend << 10))
+    let subtract = matches!(mnemonic, "msub" | "mneg");
+    Ok(0x1b00_0000 | fields | (u32::from(subtract) << 15) | (addend << 10))
+}
+
+fn long_multiply(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
+    let ([rd, rn, rm] | [rd, rn, rm, _]) = operands else {
+        return operand_count();
+    };
+    let accumulates = matches!(mnemonic, "smaddl" | "smsubl" | "umaddl" | "umsubl");
+    if (operands.len() == 4) != accumulates {
+        return operand_count();
+    }
+    let rd = xreg(rd)?;
+    let (opcode, rn, rm) = if mnemonic.ends_with("mulh") {
+        (0x9b40_0000, xreg(rn)?, xreg(rm)?)
+    } else {
+        (0x9b20_0000, wreg(rn)?, wreg(rm)?)
+    };
+    let addend = operands.get(3).map_or(Ok(31), |register| xreg(register))?;
+    let unsigned = u32::from(mnemonic.starts_with('u')) << 23;
+    let subtract = u32::from(mnemonic.ends_with("subl") || mnemonic.ends_with("negl")) << 15;
+    Ok(opcode | unsigned | (rm << 16) | subtract | (addend << 10) | (rn << 5) | rd)
+}
+
+fn crc(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
+    let [rd, rn, rm] = operands else {
+        return operand_count();
+    };
+    let size = match mnemonic.as_bytes().last() {
+        Some(b'b') => 0,
+        Some(b'h') => 1,
+        Some(b'w') => 2,
+        _ => 3,
+    };
+    let (width, rm) = if size == 3 {
+        (1 << 31, xreg(rm)?)
+    } else {
+        (0, wreg(rm)?)
+    };
+    let castagnoli = u32::from(mnemonic.starts_with("crc32c")) << 12;
+    Ok(0x1ac0_4000 | width | (rm << 16) | castagnoli | (size << 10) | (wreg(rn)? << 5) | wreg(rd)?)
 }
 
 fn modifier_parts(

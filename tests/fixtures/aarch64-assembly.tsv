@@ -1,5 +1,5 @@
 # LLVM MC 23.1.6, aarch64-unknown-linux-gnu
-# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc
+# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc
 # hexadecimal PC, bytes in file order, Hiewbie input, LLVM source with offsets
 140001FF8	0C000014	b 140002028	b #48
 140001FF8	F6FFFF97	bl 140001FD0	bl #-40
@@ -470,3 +470,125 @@
 219C	9D48A3F8	rprfm pststrm, x3, [x4]	rprfm pststrm, x3, [x4]
 21A0	FFFBBFF8	rprfm #63t, xzr, [sp]	rprfm #63, xzr, [sp]
 21A4	B858A4F8	rprfm #8t, x4, [x5]	rprfm #8, x4, [x5]
+# Integer register operations, logical aliases, FEAT_CSSC, and FEAT_CRC32.
+3000	6302C05A	rbit w3, w19	rbit w3, w19
+3004	FF03C05A	rbit wzr, wzr	rbit wzr, wzr
+3008	6306C05A	rev16 w3, w19	rev16 w3, w19
+300C	FF07C05A	rev16 wzr, wzr	rev16 wzr, wzr
+3010	630AC05A	rev w3, w19	rev w3, w19
+3014	FF0BC05A	rev wzr, wzr	rev wzr, wzr
+3018	6312C05A	clz w3, w19	clz w3, w19
+301C	FF13C05A	clz wzr, wzr	clz wzr, wzr
+3020	6316C05A	cls w3, w19	cls w3, w19
+3024	FF17C05A	cls wzr, wzr	cls wzr, wzr
+3028	631AC05A	ctz w3, w19	ctz w3, w19
+302C	FF1BC05A	ctz wzr, wzr	ctz wzr, wzr
+3030	631EC05A	cnt w3, w19	cnt w3, w19
+3034	FF1FC05A	cnt wzr, wzr	cnt wzr, wzr
+3038	6322C05A	abs w3, w19	abs w3, w19
+303C	FF23C05A	abs wzr, wzr	abs wzr, wzr
+3040	E303134B	neg w3, w19	neg w3, w19
+3044	FF7F9F4B	neg wzr, wzr, asr #31t	neg wzr, wzr, asr #31
+3048	E303136B	negs w3, w19	negs w3, w19
+304C	FF7F9F6B	negs wzr, wzr, asr #31t	negs wzr, wzr, asr #31
+3050	E303332A	mvn w3, w19	mvn w3, w19
+3054	FF7FFF2A	mvn wzr, wzr, ror #31t	mvn wzr, wzr, ror #31
+3058	417CE30A	bic w1, w2, w3, ror #31t	bic w1, w2, w3, ror #31
+305C	416C1C12	bic w1, w2, #0xf	bic w1, w2, #0xf
+3060	417CE36A	bics w1, w2, w3, ror #31t	bics w1, w2, w3, ror #31
+3064	416C1C72	bics w1, w2, #0xf	bics w1, w2, #0xf
+3068	417CE32A	orn w1, w2, w3, ror #31t	orn w1, w2, w3, ror #31
+306C	416C1C32	orn w1, w2, #0xf	orn w1, w2, #0xf
+3070	417CE34A	eon w1, w2, w3, ror #31t	eon w1, w2, w3, ror #31
+3074	416C1C52	eon w1, w2, #0xf	eon w1, w2, #0xf
+3078	BF23DE1A	lslv wzr, w29, w30	lslv wzr, w29, w30
+307C	BF27DE1A	lsrv wzr, w29, w30	lsrv wzr, w29, w30
+3080	BF2BDE1A	asrv wzr, w29, w30	asrv wzr, w29, w30
+3084	BF2FDE1A	rorv wzr, w29, w30	rorv wzr, w29, w30
+3088	BFFF1E1B	mneg wzr, w29, w30	mneg wzr, w29, w30
+308C	6160C51A	smax w1, w3, w5	smax w1, w3, w5
+3090	FF03C211	smax wzr, wzr, #-128t	smax wzr, wzr, #-128
+3094	83FCC111	smax w3, w4, #127t	smax w3, w4, #127
+3098	6164C51A	umax w1, w3, w5	umax w1, w3, w5
+309C	FF03C411	umax wzr, wzr, #0t	umax wzr, wzr, #0
+30A0	83FCC711	umax w3, w4, #255t	umax w3, w4, #255
+30A4	6168C51A	smin w1, w3, w5	smin w1, w3, w5
+30A8	FF03CA11	smin wzr, wzr, #-128t	smin wzr, wzr, #-128
+30AC	83FCC911	smin w3, w4, #127t	smin w3, w4, #127
+30B0	616CC51A	umin w1, w3, w5	umin w1, w3, w5
+30B4	FF03CC11	umin wzr, wzr, #0t	umin wzr, wzr, #0
+30B8	83FCCF11	umin w3, w4, #255t	umin w3, w4, #255
+30BC	6302C0DA	rbit x3, x19	rbit x3, x19
+30C0	FF03C0DA	rbit xzr, xzr	rbit xzr, xzr
+30C4	6306C0DA	rev16 x3, x19	rev16 x3, x19
+30C8	FF07C0DA	rev16 xzr, xzr	rev16 xzr, xzr
+30CC	630EC0DA	rev x3, x19	rev x3, x19
+30D0	FF0FC0DA	rev xzr, xzr	rev xzr, xzr
+30D4	6312C0DA	clz x3, x19	clz x3, x19
+30D8	FF13C0DA	clz xzr, xzr	clz xzr, xzr
+30DC	6316C0DA	cls x3, x19	cls x3, x19
+30E0	FF17C0DA	cls xzr, xzr	cls xzr, xzr
+30E4	631AC0DA	ctz x3, x19	ctz x3, x19
+30E8	FF1BC0DA	ctz xzr, xzr	ctz xzr, xzr
+30EC	631EC0DA	cnt x3, x19	cnt x3, x19
+30F0	FF1FC0DA	cnt xzr, xzr	cnt xzr, xzr
+30F4	6322C0DA	abs x3, x19	abs x3, x19
+30F8	FF23C0DA	abs xzr, xzr	abs xzr, xzr
+30FC	E30313CB	neg x3, x19	neg x3, x19
+3100	FFFF9FCB	neg xzr, xzr, asr #63t	neg xzr, xzr, asr #63
+3104	E30313EB	negs x3, x19	negs x3, x19
+3108	FFFF9FEB	negs xzr, xzr, asr #63t	negs xzr, xzr, asr #63
+310C	E30333AA	mvn x3, x19	mvn x3, x19
+3110	FFFFFFAA	mvn xzr, xzr, ror #63t	mvn xzr, xzr, ror #63
+3114	41FCE38A	bic x1, x2, x3, ror #63t	bic x1, x2, x3, ror #63
+3118	41EC7C92	bic x1, x2, #0xf	bic x1, x2, #0xf
+311C	41FCE3EA	bics x1, x2, x3, ror #63t	bics x1, x2, x3, ror #63
+3120	41EC7CF2	bics x1, x2, #0xf	bics x1, x2, #0xf
+3124	41FCE3AA	orn x1, x2, x3, ror #63t	orn x1, x2, x3, ror #63
+3128	41EC7CB2	orn x1, x2, #0xf	orn x1, x2, #0xf
+312C	41FCE3CA	eon x1, x2, x3, ror #63t	eon x1, x2, x3, ror #63
+3130	41EC7CD2	eon x1, x2, #0xf	eon x1, x2, #0xf
+3134	BF23DE9A	lslv xzr, x29, x30	lslv xzr, x29, x30
+3138	BF27DE9A	lsrv xzr, x29, x30	lsrv xzr, x29, x30
+313C	BF2BDE9A	asrv xzr, x29, x30	asrv xzr, x29, x30
+3140	BF2FDE9A	rorv xzr, x29, x30	rorv xzr, x29, x30
+3144	BFFF1E9B	mneg xzr, x29, x30	mneg xzr, x29, x30
+3148	6160C59A	smax x1, x3, x5	smax x1, x3, x5
+314C	FF03C291	smax xzr, xzr, #-128t	smax xzr, xzr, #-128
+3150	83FCC191	smax x3, x4, #127t	smax x3, x4, #127
+3154	6164C59A	umax x1, x3, x5	umax x1, x3, x5
+3158	FF03C491	umax xzr, xzr, #0t	umax xzr, xzr, #0
+315C	83FCC791	umax x3, x4, #255t	umax x3, x4, #255
+3160	6168C59A	smin x1, x3, x5	smin x1, x3, x5
+3164	FF03CA91	smin xzr, xzr, #-128t	smin xzr, xzr, #-128
+3168	83FCC991	smin x3, x4, #127t	smin x3, x4, #127
+316C	616CC59A	umin x1, x3, x5	umin x1, x3, x5
+3170	FF03CC91	umin xzr, xzr, #0t	umin xzr, xzr, #0
+3174	83FCCF91	umin x3, x4, #255t	umin x3, x4, #255
+3178	4108C0DA	rev32 x1, x2	rev32 x1, x2
+317C	410CC0DA	rev64 x1, x2	rev64 x1, x2
+3180	3FEC7C92	bic sp, x1, #0xf	bic sp, x1, #0xf
+3184	3F6C1C72	bics wzr, w1, #0xf	bics wzr, w1, #0xf
+3188	2070220B	add w0, w1, w2, uxtx #4t	add w0, w1, w2, uxtx #4
+318C	20E0220B	add w0, w1, w2, sxtx	add w0, w1, w2, sxtx
+3190	3FE43F6B	cmp w1, wzr, sxtx #1t	cmp w1, wzr, sxtx #1
+3194	FF6F246B	subs wzr, wsp, w4, uxtx #3t	subs wzr, wsp, w4, uxtx #3
+3198	2060228B	add x0, x1, x2, uxtx	add x0, x1, x2, uxtx
+319C	4110239B	smaddl x1, w2, w3, x4	smaddl x1, w2, w3, x4
+31A0	4190239B	smsubl x1, w2, w3, x4	smsubl x1, w2, w3, x4
+31A4	4110A39B	umaddl x1, w2, w3, x4	umaddl x1, w2, w3, x4
+31A8	4190A39B	umsubl x1, w2, w3, x4	umsubl x1, w2, w3, x4
+31AC	3F7C3F9B	smull xzr, w1, wzr	smull xzr, w1, wzr
+31B0	3FFC3F9B	smnegl xzr, w1, wzr	smnegl xzr, w1, wzr
+31B4	3F7CBF9B	umull xzr, w1, wzr	umull xzr, w1, wzr
+31B8	3FFCBF9B	umnegl xzr, w1, wzr	umnegl xzr, w1, wzr
+31BC	417C439B	smulh x1, x2, x3	smulh x1, x2, x3
+31C0	BF7FDE9B	umulh xzr, x29, x30	umulh xzr, x29, x30
+31C4	4140C31A	crc32b w1, w2, w3	crc32b w1, w2, w3
+31C8	4144C31A	crc32h w1, w2, w3	crc32h w1, w2, w3
+31CC	4148C31A	crc32w w1, w2, w3	crc32w w1, w2, w3
+31D0	414CC39A	crc32x w1, w2, x3	crc32x w1, w2, x3
+31D4	4150C31A	crc32cb w1, w2, w3	crc32cb w1, w2, w3
+31D8	4154C31A	crc32ch w1, w2, w3	crc32ch w1, w2, w3
+31DC	4158C31A	crc32cw w1, w2, w3	crc32cw w1, w2, w3
+31E0	415CC39A	crc32cx w1, w2, x3	crc32cx w1, w2, x3

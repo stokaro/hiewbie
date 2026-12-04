@@ -142,10 +142,13 @@ fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
 }
 
 #[test]
-fn aarch64_range_prefetch_seed_preserves_decimal_hints_and_original_bytes() {
+fn aarch64_assembly_seed_preserves_decimal_operands_and_original_bytes() {
     for (bytes, source) in [
         ([0xff, 0xfb, 0xbf, 0xf8], "rprfm #63t, xzr, [sp]"),
         ([0x18, 0x68, 0xa2, 0xf8], "rprfm #16t, x2, [x0]"),
+        ([0x83, 0xfc, 0xc1, 0x11], "smax w3, w4, #127t"),
+        ([0xff, 0x03, 0xc2, 0x91], "smax xzr, xzr, #-128t"),
+        ([0x41, 0xfc, 0xcf, 0x11], "umin w1, w2, #255t"),
     ] {
         let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
         editor.dispatch(Command::BeginEdit).unwrap();
