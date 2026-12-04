@@ -1,5 +1,3 @@
-use std::ops::Range;
-
 use super::{
     AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, ImageSignature,
     MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Machine, Reader, Region, Rva, StructureKind,
@@ -427,43 +425,36 @@ fn exclude_damaged_sections<S: ByteSource>(
     memory_size: u64,
 ) {
     let sections = &mut image.pe_sections;
-    let mut pending: Vec<_> = (0..sections.len())
+    let unavailable: Vec<_> = (0..sections.len())
         .filter(|&index| sections[index].unavailable.is_some())
         .collect();
-    if pending.is_empty() {
+    if unavailable.is_empty() {
         return;
     }
 
     // Include the header mapping in both address domains as the last graph node.
     let headers = sections.len();
-    let mut neighbors = vec![Vec::new(); headers + 1];
-    let mut spans = Vec::with_capacity(headers + 1);
-    spans.push((0..headers_size, headers));
-    spans.extend(sections.iter().enumerate().map(|(index, section)| {
-        let start = section.raw_offset.get();
-        (
-            start..(start + section.raw_size).min(reader.slice.len),
-            index,
-        )
-    }));
-    connect_overlapping_spans(&mut spans, &mut neighbors);
-    spans.clear();
-    spans.push((0..headers_size, headers));
-    spans.extend(sections.iter().enumerate().map(|(index, section)| {
-        let start = section.rva.get();
-        let size = section.virtual_size.max(section.raw_size);
-        (start..(start + size).min(memory_size), index)
-    }));
-    connect_overlapping_spans(&mut spans, &mut neighbors);
-
-    // Removing a bad mapping must not make another mapping claiming the same
-    // bytes appear unique. Keep all mappings connected to the damage excluded.
-    let mut excluded = vec![false; headers + 1];
-    while let Some(index) = pending.pop() {
-        if !std::mem::replace(&mut excluded[index], true) {
-            pending.extend(neighbors[index].iter().copied());
-        }
-    }
+    let file_ranges = sections
+        .iter()
+        .map(|section| {
+            let start = section.raw_offset.get();
+            start..(start + section.raw_size).min(reader.slice.len)
+        })
+        .chain(std::iter::once(0..headers_size));
+    let virtual_ranges = sections
+        .iter()
+        .map(|section| {
+            let start = section.rva.get();
+            let size = section.virtual_size.max(section.raw_size);
+            start..(start + size).min(memory_size)
+        })
+        .chain(std::iter::once(0..headers_size));
+    let excluded = super::mapping_conflicts::connected_to_invalid(
+        headers + 1,
+        file_ranges,
+        virtual_ranges,
+        unavailable,
+    );
     image.regions.retain(|region| {
         let index = sections
             .binary_search_by_key(&region.header.offset, |section| section.header.offset)
@@ -483,22 +474,6 @@ fn exclude_damaged_sections<S: ByteSource>(
     }
     if excluded[headers] {
         image.file_inventory.claim(reader.range(0, headers_size));
-    }
-}
-
-fn connect_overlapping_spans(spans: &mut [(Range<u64>, usize)], neighbors: &mut [Vec<usize>]) {
-    spans.sort_unstable_by_key(|(span, _)| span.start);
-    // The span with the farthest end represents the active overlap chain.
-    // One edge per span preserves connectivity without enumerating all pairs.
-    let (mut end, mut tail) = (0, 0);
-    for (span, index) in spans.iter().filter(|(span, _)| !span.is_empty()) {
-        if span.start < end {
-            neighbors[*index].push(tail);
-            neighbors[tail].push(*index);
-        }
-        if span.end > end {
-            (end, tail) = (span.end, *index);
-        }
     }
 }
 

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::Layout;
 use crate::formats::compressed::{CompressedSection, Compression};
 use crate::formats::{
-    Endian, Executable, FormatError, MAX_ELF_STRUCTURE_READ_BYTES, MAX_FORMAT_ENTRIES,
+    Endian, Executable, FileRange, FormatError, MAX_ELF_STRUCTURE_READ_BYTES, MAX_FORMAT_ENTRIES,
     MAX_FORMAT_NOTES, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, MAX_FORMAT_TEXT_BYTES, Machine,
     Reader, Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, u32_at,
     u64_at,
@@ -742,6 +742,77 @@ fn flag_names(flags: u64) -> String {
     .join("|")
 }
 
+pub(super) struct DamagedLoad {
+    file: FileRange,
+    virtual_span: std::ops::Range<u64>,
+}
+
+pub(super) fn exclude_damaged_loads<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    damaged: &[DamagedLoad],
+) -> Result<(), FormatError> {
+    if damaged.is_empty() {
+        return Ok(());
+    }
+
+    let count = image.regions.len();
+    let mapping_count = count + damaged.len();
+    let file_ranges = image
+        .regions
+        .iter()
+        .map(|region| region.file)
+        .chain(damaged.iter().map(|load| load.file))
+        .map(|file| file.offset.get()..file.offset.get() + file.len);
+    let virtual_ranges = image
+        .regions
+        .iter()
+        .map(|region| {
+            let start = region.address.get();
+            start..start + region.memory_size
+        })
+        .chain(damaged.iter().map(|load| load.virtual_span.clone()));
+    let excluded = crate::formats::mapping_conflicts::connected_to_invalid(
+        mapping_count,
+        file_ranges,
+        virtual_ranges,
+        (count..mapping_count).collect(),
+    );
+
+    let mut unavailable_headers = Vec::new();
+    let mut excluded = excluded.into_iter();
+    image.regions.retain(|region| {
+        if excluded.next() == Some(true) {
+            unavailable_headers.push(region.header.offset);
+            image.file_inventory.claim(Ok(region.file));
+            return false;
+        }
+        true
+    });
+    unavailable_headers.sort_unstable();
+    for record in &mut image.records {
+        if unavailable_headers
+            .binary_search(&record.record.offset)
+            .is_ok()
+        {
+            record
+                .detail
+                .push_str("; mapping overlaps an unavailable ELF load segment");
+            record.status = StructureStatus::Unsupported;
+            record.target = None;
+        }
+    }
+    note(
+        reader,
+        image,
+        format!(
+            "ELF load map incomplete: {} invalid load descriptors and {} overlapping mappings omitted. Stored fields remain available.",
+            damaged.len(),
+            unavailable_headers.len(),
+        ),
+    )
+}
+
 pub(super) fn program<S: ByteSource>(
     reader: &Reader<'_, S>,
     image: &mut Executable,
@@ -749,6 +820,7 @@ pub(super) fn program<S: ByteSource>(
     index: usize,
     kind: u32,
     at: u64,
+    damaged: &mut Vec<DamagedLoad>,
 ) -> Result<(), FormatError> {
     let bits = image.bitness;
     let endian = image.endian;
@@ -773,34 +845,66 @@ pub(super) fn program<S: ByteSource>(
             word(bytes, 28, bits, endian),
         )
     };
-    if kind == 1 {
-        if file_size > memory_size {
-            return Err(reader.invalid("ELF load segment has more file bytes than memory", at));
+    let header = reader.range(at, bytes.len() as u64)?;
+    let mapped = if kind == 1 {
+        let virtual_limit = if bits == 32 { 1_u64 << 32 } else { u64::MAX };
+        let backing = (|| {
+            if file_size > memory_size {
+                return Err(reader.invalid("ELF load segment has more file bytes than memory", at));
+            }
+            if alignment > 1
+                && (!alignment.is_power_of_two() || address % alignment != offset % alignment)
+            {
+                return Err(reader.invalid("ELF load segment has invalid alignment", at));
+            }
+            let end = address
+                .checked_add(memory_size)
+                .ok_or_else(|| reader.invalid("ELF virtual range overflow", at))?;
+            if end > virtual_limit {
+                return Err(reader.invalid("ELF32 virtual range exceeds 32 bits", at));
+            }
+            reader.range(offset, file_size)
+        })();
+        match backing {
+            Ok(file) => {
+                reader.region(
+                    image,
+                    Region {
+                        name: format!("LOAD[{index}]"),
+                        file,
+                        address: VirtualAddress::new(address),
+                        memory_size,
+                        readable: flags & 4 != 0,
+                        writable: flags & 2 != 0,
+                        executable: flags & 1 != 0,
+                        header,
+                    },
+                )?;
+                Ok((file.len != 0).then_some(file))
+            }
+            Err(error) => {
+                // Keep any stored bytes as raw data and use both declared
+                // extents to exclude conflicting mappings after the table.
+                let start = offset.min(reader.slice.len);
+                let stored = file_size.min(reader.slice.len - start);
+                let file = reader.range(start, stored)?;
+                damaged.push(DamagedLoad {
+                    file,
+                    virtual_span: address..address.saturating_add(memory_size).min(virtual_limit),
+                });
+                image.file_inventory.claim(Ok(file));
+                image.file_inventory.incomplete = true;
+                image.pointer_relocations_incomplete = true;
+                Err(error)
+            }
         }
-        if alignment > 1
-            && (!alignment.is_power_of_two() || address % alignment != offset % alignment)
-        {
-            return Err(reader.invalid("ELF load segment has invalid alignment", at));
-        }
-        if bits == 32 && memory_size > (1_u64 << 32) - address {
-            return Err(reader.invalid("ELF32 virtual range exceeds 32 bits", at));
-        }
-        reader.region(
-            image,
-            Region {
-                name: format!("LOAD[{index}]"),
-                file: reader.range(offset, file_size)?,
-                address: VirtualAddress::new(address),
-                memory_size,
-                readable: flags & 4 != 0,
-                writable: flags & 2 != 0,
-                executable: flags & 1 != 0,
-                header: reader.range(at, bytes.len() as u64)?,
-            },
-        )?;
-    } else if kind != 0 && file_size != 0 {
+    } else if kind == 0 || file_size == 0 {
+        Ok(None)
+    } else {
         image.file_inventory.claim(reader.range(offset, file_size));
-    }
+        reader.range(offset, file_size).map(Some)
+    };
+    let available_load = kind == 1 && mapped.is_ok();
     let keep_record = room(reader, image, 1)?;
     if keep_record {
         let name = match kind {
@@ -816,11 +920,6 @@ pub(super) fn program<S: ByteSource>(
             0x6474_e551 => "GNU_STACK",
             0x6474_e552 => "GNU_RELRO",
             _ => "unknown",
-        };
-        let mapped = if kind == 0 || file_size == 0 {
-            Ok(None)
-        } else {
-            reader.range(offset, file_size).map(Some)
         };
         let mut detail = format!(
             "type={name} (0x{kind:X}); flags=0x{flags:X}; file=0x{offset:X}; VA=0x{address:X}; physical=0x{physical:X}; file size=0x{file_size:X}; memory size=0x{memory_size:X}; align=0x{alignment:X}; target is stored segment bytes"
@@ -845,13 +944,13 @@ pub(super) fn program<S: ByteSource>(
             StructureRecord {
                 name: format!("Program[{index}]"),
                 kind: StructureKind::Segment,
-                record: reader.range(at, bytes.len() as u64)?,
+                record: header,
                 target,
                 status,
                 detail,
             },
         )?;
-    } else if kind != 1 {
+    } else if !available_load {
         return Ok(());
     }
 

@@ -41,7 +41,8 @@ The native F4 Fields list and paged `--headers` output share these values and
 file spans. The field budget covers every retained program and section record.
 All eight fields of a checked PT_LOAD remain available even if the structure
 list fills before that program header. At the record limit, omitted non-load
-headers remain in the raw table and the inspection reports incomplete coverage.
+headers and damaged load headers remain in the raw table. The inspection
+reports incomplete coverage.
 [System V ELF header layout](https://gabi.xinuos.com/v42/elf/02-eheader.html) ·
 [Program header layout](https://gabi.xinuos.com/elf/07-pheader.html#program-header-entry) ·
 [Section header layout](https://gabi.xinuos.com/elf/03-sheader.html).
@@ -56,8 +57,18 @@ program numbering, section zero must be readable and valid because it supplies
 the program count.
 
 Program records retain their type, flags, addresses, sizes and exact header
-range. PT_LOAD remains the authority for linked virtual-address translation;
-other program-header payloads are raw stored ranges, not extra load mappings.
+range. PT_LOAD supplies linked virtual-address translation. Other types
+expose checked stored payloads in the file address domain.
+
+A damaged PT_LOAD retains its header record and stored fields within the
+record budget. File or virtual claims connected to the damage through
+overlapping load ranges cannot supply a VA translation or a structure
+destination. The raw header remains reachable with **R**. Any declared bytes
+still inside the file appear as declared file data in the range map unless
+another checked claim gives them a more specific classification. Independent
+entry, load, section, and dynamic records remain inspectable. A reference scan
+can return checked hits and report that the image coverage is incomplete.
+
 Section records retain names, numeric type and flags, address, offset, size,
 link, info, alignment and entry size. Link and info meanings depend on section
 type. Names have their own bound and malformed optional names/links produce

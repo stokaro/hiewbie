@@ -175,6 +175,7 @@ pub(super) fn parse<S: ByteSource>(
     let mut buffer = vec![0; batch * width];
     let mut dynamic_segment = None;
     let mut multiple_dynamic_segments = false;
+    let mut damaged_loads = Vec::new();
     for first in (0..table.count()).step_by(batch) {
         let count = batch.min(table.count() - first);
         let at = table.offset + first as u64 * table.stride as u64;
@@ -192,9 +193,18 @@ pub(super) fn parse<S: ByteSource>(
                     .replace(dynamic::Segment::read(bytes, at, &layout))
                     .is_some();
             }
-            sections::program(reader, &mut result, bytes, first + relative, kind, at)?;
+            sections::program(
+                reader,
+                &mut result,
+                bytes,
+                first + relative,
+                kind,
+                at,
+                &mut damaged_loads,
+            )?;
         }
     }
+    sections::exclude_damaged_loads(reader, &mut result, &damaged_loads)?;
     if let Some(segment) = dynamic_segment {
         result.elf_dynamic = Some(dynamic::inspect(
             reader,

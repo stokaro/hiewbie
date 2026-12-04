@@ -95,6 +95,9 @@ unclassified bytes raw and displays an incomplete-inventory notice. Each
 parser retains up to 16,384 claims. Thin Mach-O file offsets remain inside the
 selected universal member. [ELF file layout](https://gabi.xinuos.com/v42/elf/03-sheader.html)
 and [Apple Mach-O load commands](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h).
+A damaged ELF load and any connected conflicting mapping leave their checked
+stored bytes available for physical export. The affected program headers
+explain the missing address mapping. Disjoint load segments remain navigable.
 
 For universal Mach-O, the selected image rows are followed by physical rows
 for the container directory, gaps before and between members, and any
