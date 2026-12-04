@@ -1,8 +1,12 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::assembly::CompiledInstruction;
 use crate::document::DocumentRevision;
-use crate::formats::{Endian, FileRange};
+use crate::formats::{Endian, FileRange, VirtualAddress};
+use crate::instructions::{
+    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, decode_in_profile,
+};
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
 mod hex;
@@ -35,6 +39,24 @@ pub enum SearchCase {
     #[default]
     Exact,
     AsciiInsensitive,
+}
+
+/// One forced-assembly item in an instruction-pattern query.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstructionSearchPart {
+    pub source: String,
+    pub candidate: usize,
+}
+
+/// Candidate progression for an instruction-pattern query.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum InstructionSearchStep {
+    /// Decode one instruction at a time. Unknown bytes still make bounded
+    /// progress by the selected architecture's minimum alignment.
+    #[default]
+    Command,
+    /// Try every file byte, including positions inside decoded instructions.
+    Byte,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -121,7 +143,7 @@ impl SearchFold {
 }
 
 /// A validated byte query with optional length-preserving case folding.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct SearchRequest {
     pattern: SearchPattern,
     fold: SearchFold,
@@ -133,11 +155,12 @@ pub struct SearchRequest {
     pub even: bool,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 enum SearchPattern {
     Literal(Vec<u8>),
     Masked(HexSearchPattern),
     DifferentByte(u8),
+    Instructions(InstructionPattern),
 }
 
 impl SearchPattern {
@@ -146,8 +169,54 @@ impl SearchPattern {
             Self::Literal(pattern) => pattern.len(),
             Self::Masked(pattern) => pattern.width(),
             Self::DifferentByte(_) => 1,
+            Self::Instructions(pattern) => pattern.width,
         }
     }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct InstructionPatternPlan {
+    pub parts: Vec<CompiledInstructionSearchPart>,
+    pub mode: DecodeMode,
+    pub endian: Endian,
+    pub arm_revision: Option<ArmRevision>,
+    pub hiew_x86: bool,
+    pub mappings: Vec<InstructionSearchMapping>,
+    pub raw_base: Option<VirtualAddress>,
+    pub step: InstructionSearchStep,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct CompiledInstructionSearchPart {
+    pub instruction: CompiledInstruction,
+    pub candidate: usize,
+    pub bytes: Vec<u8>,
+    pub address_sensitive: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct InstructionSearchMapping {
+    pub file: FileRange,
+    pub address: VirtualAddress,
+}
+
+#[derive(Clone, Debug)]
+struct InstructionPattern {
+    parts: Vec<CompiledPatternPart>,
+    profile: InstructionProfile,
+    endian: Endian,
+    mappings: Vec<InstructionSearchMapping>,
+    raw_base: Option<VirtualAddress>,
+    step: InstructionSearchStep,
+    width: usize,
+}
+
+#[derive(Clone, Debug)]
+struct CompiledPatternPart {
+    instruction: CompiledInstruction,
+    candidate: usize,
+    bytes: Vec<u8>,
+    address_sensitive: bool,
 }
 
 impl SearchRequest {
@@ -195,6 +264,50 @@ impl SearchRequest {
     /// Search a parsed Hex query without case folding.
     pub fn hex(pattern: &HexSearchPattern) -> Self {
         Self::with_hex(pattern, SearchFold::Exact)
+    }
+
+    pub(crate) fn instructions(plan: InstructionPatternPlan) -> Result<Self, Error> {
+        if plan.parts.is_empty() {
+            return Err(Error::InvalidPattern("the instruction pattern is empty"));
+        }
+        let mut width = 0usize;
+        let mut parts = Vec::with_capacity(plan.parts.len());
+        for part in plan.parts {
+            if part.bytes.is_empty() {
+                return Err(Error::InvalidPattern(
+                    "an instruction pattern has an empty encoding",
+                ));
+            }
+            width = width
+                .checked_add(part.bytes.len())
+                .ok_or_else(pattern_limit)?;
+            if width > MAX_SEARCH_PATTERN_BYTES {
+                return Err(pattern_limit());
+            }
+            parts.push(CompiledPatternPart {
+                instruction: part.instruction,
+                candidate: part.candidate,
+                bytes: part.bytes,
+                address_sensitive: part.address_sensitive,
+            });
+        }
+        Ok(Self::with_pattern(
+            SearchPattern::Instructions(InstructionPattern {
+                parts,
+                profile: InstructionProfile {
+                    mode: plan.mode,
+                    hiew_x86: plan.hiew_x86,
+                    arm_revision: plan.arm_revision,
+                },
+                endian: plan.endian,
+                mappings: plan.mappings,
+                raw_base: plan.raw_base,
+                step: plan.step,
+                width,
+            }),
+            SearchFold::Exact,
+        )
+        .with_non_overlapping_forward_repeat())
     }
 
     /// Resume a forward repeat after the entire match. Backward repeat still
@@ -303,6 +416,7 @@ enum SearchMatcher {
     },
     Masked(MaskedMatcher),
     DifferentByte(u8),
+    Instructions(InstructionMatcher),
 }
 
 impl SearchMatcher {
@@ -340,7 +454,223 @@ impl SearchMatcher {
             }
             Self::Masked(matcher) => matcher.advance(byte),
             Self::DifferentByte(origin) => byte != *origin,
+            Self::Instructions(_) => false,
         }
+    }
+}
+
+#[derive(Debug)]
+struct InstructionMatcher {
+    pattern: InstructionPattern,
+}
+
+impl InstructionPattern {
+    fn address_at(&self, offset: u64) -> Option<VirtualAddress> {
+        if let Some(base) = self.raw_base {
+            return base.get().checked_add(offset).map(VirtualAddress::new);
+        }
+        let mut address = None;
+        for mapping in &self.mappings {
+            let start = mapping.file.offset.get();
+            let end = start.checked_add(mapping.file.len)?;
+            if (start..end).contains(&offset) {
+                let candidate = mapping
+                    .address
+                    .get()
+                    .checked_add(offset.checked_sub(start)?)?;
+                if address.replace(candidate).is_some() {
+                    return None;
+                }
+            }
+        }
+        let address = address?;
+        let mut reverse = None;
+        for mapping in &self.mappings {
+            let delta = address.checked_sub(mapping.address.get());
+            if let Some(delta) = delta.filter(|delta| *delta < mapping.file.len) {
+                let candidate = mapping.file.offset.get().checked_add(delta)?;
+                if reverse.replace(candidate).is_some() {
+                    return None;
+                }
+            }
+        }
+        (reverse == Some(offset)).then(|| VirtualAddress::new(address))
+    }
+
+    fn contiguous_address(&self, offset: u64, len: usize) -> Option<VirtualAddress> {
+        let address = self.address_at(offset)?;
+        let last = offset.checked_add(len.checked_sub(1)? as u64)?;
+        let expected = address.get().checked_add(len as u64 - 1)?;
+        (self.address_at(last)?.get() == expected).then_some(address)
+    }
+
+    fn match_at<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        offset: u64,
+        end: u64,
+    ) -> Result<bool, Error> {
+        let Some(stop) = offset.checked_add(self.width as u64) else {
+            return Ok(false);
+        };
+        if stop > end || stop > document.len() {
+            return Ok(false);
+        }
+        let mut position = offset;
+        for part in &self.parts {
+            let width = part.bytes.len();
+            let Some(address) = self.contiguous_address(position, width) else {
+                return Ok(false);
+            };
+            let regenerated;
+            let expected = if part.address_sensitive {
+                let Ok(encodings) = part.instruction.encodings_at(address) else {
+                    return Ok(false);
+                };
+                let Some(bytes) = encodings.into_iter().nth(part.candidate) else {
+                    return Ok(false);
+                };
+                if bytes.len() != width {
+                    return Ok(false);
+                }
+                regenerated = bytes;
+                regenerated.as_slice()
+            } else {
+                part.bytes.as_slice()
+            };
+            let mut actual = vec![0; width];
+            if document.read_at(FileOffset::new(position), &mut actual)? != width
+                || actual != expected
+            {
+                return Ok(false);
+            }
+            let Some(decoded) = decode_in_profile(&actual, address, self.profile, self.endian)
+            else {
+                return Ok(false);
+            };
+            if decoded.status != DecodeStatus::Decoded || decoded.length != width {
+                return Ok(false);
+            }
+            position += width as u64;
+        }
+        Ok(true)
+    }
+
+    fn forward_step<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        offset: u64,
+        end: u64,
+    ) -> Result<u64, Error> {
+        if self.step == InstructionSearchStep::Byte {
+            return Ok(offset.saturating_add(1).min(end));
+        }
+        let Some(address) = self.address_at(offset) else {
+            return Ok(offset.saturating_add(1).min(end));
+        };
+        let count = self
+            .profile
+            .mode
+            .max_instruction_len()
+            .min(end.saturating_sub(offset) as usize);
+        if count == 0 {
+            return Ok(end);
+        }
+        let mut bytes = vec![0; count];
+        document.read_at(FileOffset::new(offset), &mut bytes)?;
+        let length = decode_in_profile(&bytes, address, self.profile, self.endian)
+            .map_or(self.profile.mode.alignment(), |instruction| {
+                instruction.length
+            })
+            .max(1);
+        Ok(offset.saturating_add(length as u64).min(end))
+    }
+
+    fn backward_step<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        offset: u64,
+        first: u64,
+    ) -> Result<u64, Error> {
+        if self.step == InstructionSearchStep::Byte || offset == first {
+            return Ok(offset.saturating_sub(1).max(first));
+        }
+        if !self.profile.mode.is_x86() {
+            return Ok(offset
+                .saturating_sub(self.profile.mode.alignment() as u64)
+                .max(first));
+        }
+
+        // Variable-width x86 has no unique reverse decode. Mirror the Code
+        // viewport's deterministic look-behind: decode forward from two
+        // maximum-width instructions earlier and retain the last complete row.
+        let mut position = offset
+            .saturating_sub((self.profile.mode.max_instruction_len() * 2) as u64)
+            .max(first);
+        let mut previous = position;
+        while position < offset {
+            previous = position;
+            let next = self.forward_step(document, position, offset)?;
+            if next <= position {
+                break;
+            }
+            position = next;
+        }
+        Ok(previous)
+    }
+}
+
+impl InstructionMatcher {
+    #[allow(clippy::too_many_arguments)]
+    fn step<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        budget: usize,
+        direction: SearchDirection,
+        start: FileOffset,
+        saved_next: Option<u64>,
+        first: u64,
+        end: u64,
+    ) -> Result<(SearchProgress, Option<u64>), Error> {
+        let forward = direction == SearchDirection::Forward;
+        let mut next = saved_next.unwrap_or_else(|| start.get().clamp(first, end));
+        if budget == 0 {
+            return Ok((
+                SearchProgress::Pending {
+                    next: FileOffset::new(next),
+                },
+                Some(next),
+            ));
+        }
+        for _ in 0..budget.min(MAX_READ_BYTES) {
+            let candidate_fits = next
+                .checked_add(self.pattern.width as u64)
+                .is_some_and(|stop| stop <= end);
+            if next < first || next >= end || !candidate_fits {
+                return Ok((SearchProgress::NotFound, Some(next)));
+            }
+            if self.pattern.match_at(document, next, end)? {
+                return Ok((SearchProgress::Found(FileOffset::new(next)), Some(next)));
+            }
+            let advanced = if forward {
+                self.pattern.forward_step(document, next, end)?
+            } else {
+                if next == first {
+                    return Ok((SearchProgress::NotFound, Some(next)));
+                }
+                self.pattern.backward_step(document, next, first)?
+            };
+            if advanced == next {
+                return Ok((SearchProgress::NotFound, Some(next)));
+            }
+            next = advanced;
+        }
+        Ok((
+            SearchProgress::Pending {
+                next: FileOffset::new(next),
+            },
+            Some(next),
+        ))
     }
 }
 
@@ -368,6 +698,11 @@ impl Search {
                 }))
             }
             SearchPattern::DifferentByte(byte) => SearchMatcher::DifferentByte(*byte),
+            SearchPattern::Instructions(pattern) => {
+                SearchMatcher::Instructions(InstructionMatcher {
+                    pattern: pattern.clone(),
+                })
+            }
         };
         Self {
             matcher,
@@ -417,6 +752,23 @@ impl Search {
             }
         }
 
+        if let SearchMatcher::Instructions(matcher) = &self.matcher {
+            let (progress, next) = matcher.step(
+                document,
+                budget,
+                self.direction,
+                self.start,
+                self.next,
+                first,
+                end,
+            )?;
+            self.next = next;
+            return Ok(match progress {
+                SearchProgress::Pending { .. } => progress,
+                _ => self.finish(progress),
+            });
+        }
+
         let width = self.width;
         let forward = self.direction == SearchDirection::Forward;
         // Backward scanning consumes bytes in reverse order, starting after
@@ -438,6 +790,7 @@ impl Search {
                 if self.next.is_none() { width } else { 1 },
                 matcher.byte_budget(),
             ),
+            SearchMatcher::Instructions(_) => unreachable!(),
         };
         if remaining < needed {
             return Ok(self.finish(SearchProgress::NotFound));

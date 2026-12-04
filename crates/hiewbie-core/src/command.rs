@@ -1,7 +1,7 @@
 use std::{collections::VecDeque, fmt, sync::Arc};
 
 use crate::analysis::{Analysis, CodeWindow, Location, LocationKind, analysis_error};
-use crate::assembly::{self, AssemblyError};
+use crate::assembly::{self, AssemblyError, CompiledInstruction};
 use crate::block::{
     BlockBoundary, BlockMark, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
 };
@@ -21,12 +21,15 @@ use crate::references::{
     ReferenceDomain, ReferenceHit, ReferenceRelocation, ReferenceScan, ReferenceScope,
     ReferenceSearch,
 };
-use crate::search::SearchSession;
+use crate::search::{
+    CompiledInstructionSearchPart, InstructionPatternPlan, InstructionSearchMapping, SearchSession,
+};
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{
     ByteSource, DisplayBase, DisplayBaseRequest, Document, DocumentRevision, Error, FileOffset,
-    JumpTable, SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
+    InstructionSearchPart, InstructionSearchStep, JumpTable, SearchDirection, SearchProgress,
+    SearchRepeat, SearchRequest,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
@@ -734,6 +737,139 @@ impl<S: ByteSource> Editor<S> {
         mode: DecodeMode,
     ) -> Result<Vec<Vec<u8>>, Error> {
         self.assemble_at_offset(source, self.cursor, false, Some(mode))
+    }
+
+    /// Compile a forced-assembly search that keeps instruction semantics.
+    ///
+    /// Static encodings compare directly. PC-relative encodings are regenerated
+    /// at each checked file-backed instruction address, so a branch or literal
+    /// reference does not silently become a stale displacement-byte query.
+    pub fn instruction_search_request(
+        &mut self,
+        parts: &[InstructionSearchPart],
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+    ) -> Result<SearchRequest, Error> {
+        let (plan, _) = self.compile_instruction_search(parts, mode, step)?;
+        SearchRequest::instructions(plan)
+    }
+
+    /// Assemble the selected instruction sequence at the current address for
+    /// a search-dialog preview. This performs the same validation and candidate
+    /// selection as [`Self::instruction_search_request`].
+    pub fn instruction_search_preview(
+        &mut self,
+        parts: &[InstructionSearchPart],
+        mode: DecodeMode,
+    ) -> Result<Vec<u8>, Error> {
+        self.compile_instruction_search(parts, mode, InstructionSearchStep::Command)
+            .map(|(_, bytes)| bytes)
+    }
+
+    fn compile_instruction_search(
+        &mut self,
+        parts: &[InstructionSearchPart],
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+    ) -> Result<(InstructionPatternPlan, Vec<u8>), Error> {
+        self.refresh_flat_assembly()?;
+        if !mode.is_x86() && mode != DecodeMode::Aarch64 {
+            return Err(Error::Assembly(AssemblyError::UnsupportedProfile));
+        }
+        if parts.is_empty() {
+            return Err(Error::InvalidPattern("the instruction pattern is empty"));
+        }
+
+        let context = self.decode_context();
+        let (mut address, mapped) = self.analysis.address_at(self.cursor)?;
+        if !mapped || self.cursor.get() >= self.document.len() {
+            return Err(analysis_error(
+                "Current offset has no file-backed instruction address",
+            ));
+        }
+        if self.analysis.executable.is_some()
+            && self.analysis.operand_offset(address, self.document.len())? != self.cursor
+        {
+            return Err(analysis_error(
+                "Instruction address does not map back to the current offset",
+            ));
+        }
+
+        let mut compiled_parts = Vec::with_capacity(parts.len());
+        let mut preview = Vec::new();
+        for part in parts {
+            let (instruction, candidates) = CompiledInstruction::new(
+                part.source.trim(),
+                mode,
+                context.endian,
+                address,
+                |name| self.resolve_assembly_symbol(name),
+            )
+            .map_err(Error::Assembly)?;
+            let bytes = candidates
+                .get(part.candidate)
+                .cloned()
+                .ok_or_else(|| analysis_error("No such assembly candidate"))?;
+            let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
+            let address_sensitive = probe.is_none_or(|probe| {
+                instruction
+                    .encodings_at(probe)
+                    .ok()
+                    .and_then(|encodings| encodings.get(part.candidate).cloned())
+                    .is_none_or(|probe_bytes| probe_bytes != bytes)
+            });
+            address = address
+                .get()
+                .checked_add(bytes.len() as u64)
+                .map(VirtualAddress::new)
+                .ok_or(Error::Assembly(AssemblyError::OutOfRange(
+                    "Instruction pattern address overflows",
+                )))?;
+            preview.extend_from_slice(&bytes);
+            compiled_parts.push(CompiledInstructionSearchPart {
+                instruction,
+                candidate: part.candidate,
+                bytes,
+                address_sensitive,
+            });
+        }
+
+        let (mappings, raw_base) = if let Some(image) = self.executable() {
+            let document_len = self.document.len();
+            let mappings = image
+                .regions
+                .iter()
+                .filter(|region| region.executable)
+                .filter_map(|region| {
+                    let available = document_len.saturating_sub(region.file.offset.get());
+                    let len = region.file.len.min(region.memory_size).min(available);
+                    (len != 0).then_some(InstructionSearchMapping {
+                        file: FileRange {
+                            offset: region.file.offset,
+                            len,
+                        },
+                        address: region.address,
+                    })
+                })
+                .collect();
+            (mappings, None)
+        } else {
+            (Vec::new(), Some(context.base))
+        };
+
+        Ok((
+            InstructionPatternPlan {
+                parts: compiled_parts,
+                mode,
+                endian: context.endian,
+                arm_revision: context.arm_revision,
+                hiew_x86: self.analysis.hiew_x86,
+                mappings,
+                raw_base,
+                step,
+            },
+            preview,
+        ))
     }
 
     fn assemble_at_offset(

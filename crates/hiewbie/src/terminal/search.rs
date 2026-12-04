@@ -8,8 +8,9 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
-    ByteSource, Command, HexSearchPattern, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection,
-    SearchProgress, SearchRepeat, SearchRequest, ViewMode,
+    ByteSource, Command, Editor, HexSearchPattern, InstructionSearchPart, InstructionSearchStep,
+    MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
+    SearchRequest, ViewMode,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -39,6 +40,9 @@ pub(super) struct SearchDialog {
     pub(super) help: Option<super::Help>,
     pub(super) history: Option<HistoryMenu>,
     pub(super) assembly: Option<SearchAssembly>,
+    instruction_parts: Vec<InstructionSearchPart>,
+    instruction_mode: Option<DecodeMode>,
+    instruction_step: InstructionSearchStep,
 }
 
 pub(super) struct SearchAssembly {
@@ -46,6 +50,7 @@ pub(super) struct SearchAssembly {
     pub(super) mode: DecodeMode,
     pub(super) select: bool,
     pub(super) choices: Option<Choices>,
+    pub(super) step: InstructionSearchStep,
 }
 
 impl SearchAssembly {
@@ -68,6 +73,15 @@ impl SearchAssembly {
                 ),
             Binding::new(4, "Select", SelectEncoding)
                 .documented("Choose from the available instruction encodings"),
+            Binding::new(
+                6,
+                match self.step {
+                    InstructionSearchStep::Command => "ByCmd",
+                    InstructionSearchStep::Byte => "ByByte",
+                },
+                InstructionStep,
+            )
+            .documented("Switch between instruction-boundary and byte progression"),
         ]
     }
 }
@@ -184,6 +198,12 @@ enum SearchQuery {
         bytes: Vec<Option<u8>>,
         table: Arc<TranslationTable>,
     },
+    Instructions {
+        parts: Vec<InstructionSearchPart>,
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+        pattern: HexSearchPattern,
+    },
 }
 
 #[derive(Eq, PartialEq)]
@@ -204,6 +224,26 @@ impl SearchHistoryEntry {
             SearchQuery::Hex(pattern) => (format!("Hex    {pattern}"), false, false),
             SearchQuery::Mapped { bytes, .. } => {
                 (format!("Table  {}", format_hex(bytes)), false, false)
+            }
+            SearchQuery::Instructions {
+                parts, mode, step, ..
+            } => {
+                let source = parts
+                    .iter()
+                    .map(|part| part.source.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" / ");
+                (
+                    format!(
+                        "Asm    [{mode} {}] {source}",
+                        match step {
+                            InstructionSearchStep::Command => "ByCmd",
+                            InstructionSearchStep::Byte => "ByByte",
+                        }
+                    ),
+                    false,
+                    false,
+                )
             }
         };
         let mut label = String::new();
@@ -233,6 +273,7 @@ pub(super) enum SearchFunction {
     Assembly,
     OperandSize,
     SelectEncoding,
+    InstructionStep,
 }
 
 impl SearchDialog {
@@ -315,21 +356,36 @@ impl SearchDialog {
         }
     }
 
-    fn request(
+    fn request<S: ByteSource>(
         &self,
+        editor: &mut Editor<S>,
         scope: Option<FileRange>,
     ) -> Result<(SearchRequest, SearchHistoryEntry), String> {
-        let query = match (self.field, &self.translated) {
-            (SearchField::Text, Some(input)) => SearchQuery::Mapped {
-                bytes: input.bytes.values().to_vec(),
-                table: Arc::clone(&input.table),
-            },
-            (SearchField::Text, None) => {
-                SearchQuery::Text(self.input.values().to_vec(), self.text_profile)
+        let query = if let Some(mode) = self
+            .instruction_mode
+            .filter(|_| !self.instruction_parts.is_empty() && self.field == SearchField::Hex)
+        {
+            SearchQuery::Instructions {
+                parts: self.instruction_parts.clone(),
+                mode,
+                step: self.instruction_step,
+                pattern: HexSearchPattern::parse(&self.hex_input())
+                    .map_err(|error| error.to_string())?,
             }
-            (SearchField::Hex, _) => SearchQuery::Hex(
-                HexSearchPattern::parse(&self.hex_input()).map_err(|error| error.to_string())?,
-            ),
+        } else {
+            match (self.field, &self.translated) {
+                (SearchField::Text, Some(input)) => SearchQuery::Mapped {
+                    bytes: input.bytes.values().to_vec(),
+                    table: Arc::clone(&input.table),
+                },
+                (SearchField::Text, None) => {
+                    SearchQuery::Text(self.input.values().to_vec(), self.text_profile)
+                }
+                (SearchField::Hex, _) => SearchQuery::Hex(
+                    HexSearchPattern::parse(&self.hex_input())
+                        .map_err(|error| error.to_string())?,
+                ),
+            }
         };
         let mut request = match &query {
             SearchQuery::Text(text, profile) => profile.request(text)?,
@@ -338,6 +394,11 @@ impl SearchDialog {
                 SearchRequest::byte_units(bytes, Some(table.search_case()))
                     .map_err(|error| error.to_string())?
             }
+            SearchQuery::Instructions {
+                parts, mode, step, ..
+            } => editor
+                .instruction_search_request(parts, *mode, *step)
+                .map_err(|error| error.to_string())?,
         }
         .with_non_overlapping_forward_repeat();
         request.direction = self.direction;
@@ -471,6 +532,7 @@ impl SearchDialog {
                 self.field = SearchField::Text;
             }
         }
+        self.clear_instructions();
         Ok(())
     }
 
@@ -514,6 +576,7 @@ impl SearchDialog {
         if entry.scope.is_some() && entry.scope != current_block {
             return Err("Mark the same block to recall this scoped query");
         }
+        self.clear_instructions();
         match &entry.query {
             SearchQuery::Text(value, profile) => {
                 if self.translated.is_some() || self.text_profile.encoding != profile.encoding {
@@ -540,6 +603,21 @@ impl SearchDialog {
                 self.input.reset(Vec::new(), 0);
                 self.field = SearchField::Text;
             }
+            SearchQuery::Instructions {
+                parts,
+                mode,
+                step,
+                pattern,
+            } => {
+                if self.legacy_unicode {
+                    return Err("Open Search in Hex to recall this instruction query");
+                }
+                self.input.set(hex_field_units(&pattern.to_string()));
+                self.field = SearchField::Hex;
+                self.instruction_parts.clone_from(parts);
+                self.instruction_mode = Some(*mode);
+                self.instruction_step = *step;
+            }
         }
         self.direction = entry.direction;
         self.block_area = entry.scope.is_some();
@@ -547,14 +625,18 @@ impl SearchDialog {
     }
 
     fn edits(&mut self, key: KeyEvent) -> bool {
-        match (self.field, &mut self.translated) {
+        let changed = match (self.field, &mut self.translated) {
             (SearchField::Text, Some(input)) => input.bytes.edits(key),
             _ => self.input.edits(key),
+        };
+        if changed {
+            self.clear_instructions();
         }
+        changed
     }
 
     fn put(&mut self, text: &str) -> Result<(), &'static str> {
-        match (self.field, &mut self.translated) {
+        let result = match (self.field, &mut self.translated) {
             (SearchField::Text, Some(input)) => {
                 let bytes = text
                     .chars()
@@ -584,14 +666,18 @@ impl SearchDialog {
                         ch.map_or(1, char::len_utf8)
                     })
             }
+        };
+        if result.is_ok() {
+            self.clear_instructions();
         }
+        result
     }
 
     fn put_wildcard(&mut self) -> Result<(), &'static str> {
         if self.legacy_unicode {
             return Err("Open Search in Hex to enter a byte wildcard");
         }
-        match (self.field, &mut self.translated) {
+        let result = match (self.field, &mut self.translated) {
             (SearchField::Hex, _) => self.put("??"),
             (SearchField::Text, Some(input)) => {
                 input.bytes.put(vec![None], MAX_SEARCH_PATTERN_BYTES, |_| 1)
@@ -602,7 +688,17 @@ impl SearchDialog {
                     self.text_profile.byte_width(ch)
                 })
             }
+        };
+        if result.is_ok() {
+            self.clear_instructions();
         }
+        result
+    }
+
+    fn clear_instructions(&mut self) {
+        self.instruction_parts.clear();
+        self.instruction_mode = None;
+        self.instruction_step = InstructionSearchStep::Command;
     }
 
     pub(super) fn paste_limit(&self) -> usize {
@@ -738,6 +834,9 @@ impl<S: ByteSource> Ui<S> {
             help: None,
             history: None,
             assembly: None,
+            instruction_parts: Vec::new(),
+            instruction_mode: None,
+            instruction_step: InstructionSearchStep::Command,
         };
         if let Some(entry) = self.search_history.latest() {
             let block = self
@@ -817,13 +916,18 @@ impl<S: ByteSource> Ui<S> {
                             .mode
                             .map(|mode| SearchAssembly {
                                 source: AssemblyField::new(""),
-                                mode,
+                                mode: dialog.instruction_mode.unwrap_or(mode),
                                 select: false,
                                 choices: None,
+                                step: dialog.instruction_step,
                             });
                     dialog.error = None;
                 }
-                Ok(SearchFunction::OperandSize | SearchFunction::SelectEncoding) => {}
+                Ok(
+                    SearchFunction::OperandSize
+                    | SearchFunction::SelectEncoding
+                    | SearchFunction::InstructionStep,
+                ) => {}
 
                 Err(_)
                     if matches!(key.code, KeyCode::F(5 | 6))
@@ -837,9 +941,10 @@ impl<S: ByteSource> Ui<S> {
                     self.dialog = Some(Dialog::SearchNotice("Block not marked"));
                     return;
                 }
-                (KeyCode::Enter, KeyModifiers::NONE) => match dialog
-                    .request(block.filter(|_| dialog.block_area).map(|block| block.range))
-                {
+                (KeyCode::Enter, KeyModifiers::NONE) => match dialog.request(
+                    &mut self.editor,
+                    block.filter(|_| dialog.block_area).map(|block| block.range),
+                ) {
                     Ok((request, entry)) => {
                         self.pending_search_history = Some(entry);
                         self.editor.start_search(request);
@@ -902,6 +1007,9 @@ impl<S: ByteSource> Ui<S> {
                     dialog,
                     &mut input.source,
                     &choices.bytes[choices.selected],
+                    choices.selected,
+                    input.mode,
+                    input.step,
                 );
                 input.choices = None;
             } else if key.modifiers.is_empty() {
@@ -944,25 +1052,74 @@ impl<S: ByteSource> Ui<S> {
                 input.select = !input.select;
                 dialog.error = None;
             }
+            Some(Ok(SearchFunction::InstructionStep)) => {
+                input.step = match input.step {
+                    InstructionSearchStep::Command => InstructionSearchStep::Byte,
+                    InstructionSearchStep::Byte => InstructionSearchStep::Command,
+                };
+                dialog.error = None;
+            }
             Some(Err(error)) => dialog.error = Some(error.into()),
             None if confirm => {
-                match self
-                    .editor
-                    .assemble_search_instruction(&input.source.text(), input.mode)
-                {
-                    Ok(bytes) if input.select && bytes.len() > 1 => {
-                        input.choices = Some(Choices { bytes, selected: 0 });
-                        dialog.error = None;
-                    }
-                    Ok(bytes) => {
-                        if let Some(first) = bytes.first() {
-                            self.append_search_encoding(dialog, &mut input.source, first);
+                let source = input.source.text();
+                let sequence = source
+                    .split('/')
+                    .map(str::trim)
+                    .map(|source| {
+                        (!source.is_empty()).then(|| InstructionSearchPart {
+                            source: source.into(),
+                            candidate: 0,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>();
+                if source.contains('/') {
+                    if input.select {
+                        dialog.error = Some(
+                            "Select each encoding before adding it to a slash sequence".into(),
+                        );
+                    } else if let Some(parts) = sequence {
+                        match self.editor.instruction_search_preview(&parts, input.mode) {
+                            Ok(bytes) => self.append_search_parts(
+                                dialog,
+                                &mut input.source,
+                                parts,
+                                &bytes,
+                                input.mode,
+                                input.step,
+                            ),
+                            Err(hiewbie_core::Error::Assembly(
+                                hiewbie_core::assembly::AssemblyError::UnknownMnemonic(_),
+                            )) => dialog.error = Some("Illegal instruction".into()),
+                            Err(error) => {
+                                dialog.error = Some(escaped_text(&error.to_string()));
+                            }
                         }
+                    } else {
+                        dialog.error = Some("A slash sequence contains an empty command".into());
                     }
-                    Err(hiewbie_core::Error::Assembly(
-                        hiewbie_core::assembly::AssemblyError::UnknownMnemonic(_),
-                    )) => dialog.error = Some("Illegal instruction".into()),
-                    Err(error) => dialog.error = Some(escaped_text(&error.to_string())),
+                } else {
+                    match self.editor.assemble_search_instruction(&source, input.mode) {
+                        Ok(bytes) if input.select && bytes.len() > 1 => {
+                            input.choices = Some(Choices { bytes, selected: 0 });
+                            dialog.error = None;
+                        }
+                        Ok(bytes) => {
+                            if let Some(first) = bytes.first() {
+                                self.append_search_encoding(
+                                    dialog,
+                                    &mut input.source,
+                                    first,
+                                    0,
+                                    input.mode,
+                                    input.step,
+                                );
+                            }
+                        }
+                        Err(hiewbie_core::Error::Assembly(
+                            hiewbie_core::assembly::AssemblyError::UnknownMnemonic(_),
+                        )) => dialog.error = Some("Illegal instruction".into()),
+                        Err(error) => dialog.error = Some(escaped_text(&error.to_string())),
+                    }
                 }
             }
             None => {
@@ -982,10 +1139,49 @@ impl<S: ByteSource> Ui<S> {
         dialog: &mut SearchDialog,
         source: &mut AssemblyField,
         bytes: &[u8],
+        candidate: usize,
+        mode: DecodeMode,
+        step: InstructionSearchStep,
     ) {
+        self.append_search_parts(
+            dialog,
+            source,
+            vec![InstructionSearchPart {
+                source: source.text(),
+                candidate,
+            }],
+            bytes,
+            mode,
+            step,
+        );
+    }
+
+    fn append_search_parts(
+        &mut self,
+        dialog: &mut SearchDialog,
+        source: &mut AssemblyField,
+        parts: Vec<InstructionSearchPart>,
+        bytes: &[u8],
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+    ) {
+        if dialog
+            .instruction_mode
+            .is_some_and(|existing| existing != mode)
+        {
+            dialog.error = Some("Use one instruction mode per search pattern".into());
+            return;
+        }
+        let text = source.text();
+        let semantic = !dialog.instruction_parts.is_empty() || dialog.hex_input().is_empty();
         match dialog.append_instruction(bytes) {
             Ok(()) => {
-                self.search_assembly_history.remember(source.text());
+                self.search_assembly_history.remember(text.clone());
+                if semantic {
+                    dialog.instruction_parts.extend(parts);
+                    dialog.instruction_mode = Some(mode);
+                    dialog.instruction_step = step;
+                }
                 source.clear();
                 dialog.error = None;
             }

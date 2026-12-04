@@ -348,10 +348,23 @@ function goto() {
 function search() {
     if (!frame || frame.searching || frame.editing) return;
     const hex = option("Hex bytes (? masks)", frame.mode !== "Text");
+    const instructions = option("Instructions (/ separated)");
+    const byByte = option("Instruction search by byte");
     const backward = option("Backward");
-    inputPanel("Search", "Find", "", (input) => send("search", {
-        input, hex: hex.field.checked, backward: backward.field.checked,
-    }), [hex, backward], (text) => !hex.field.checked || /^[0-9a-f? ]*$/i.test(text));
+    inputPanel("Search", "Find", "", (input) => {
+        if (instructions.field.checked) {
+            send("instruction_search", {
+                input,
+                by_byte: byByte.field.checked,
+                backward: backward.field.checked,
+            });
+        } else {
+            send("search", {
+                input, hex: hex.field.checked, backward: backward.field.checked,
+            });
+        }
+    }, [hex, instructions, byByte, backward], (text) =>
+        instructions.field.checked || !hex.field.checked || /^[0-9a-f? ]*$/i.test(text));
 }
 
 function assemble() {
