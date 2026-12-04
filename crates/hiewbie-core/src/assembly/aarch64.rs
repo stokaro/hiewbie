@@ -82,9 +82,9 @@ pub(super) fn encode(
         "fmov" | "fabs" | "fneg" | "fsqrt" | "frintn" | "frintp" | "frintm" | "frintz"
         | "frinta" | "frintx" | "frinti" | "fadd" | "fsub" | "fmul" | "fdiv" | "fmax" | "fmin"
         | "fmaxnm" | "fminnm" | "fnmul" | "fmadd" | "fmsub" | "fnmadd" | "fnmsub" | "fcmp"
-        | "fcmpe" | "fccmp" | "fccmpe" | "fcsel" | "fcvt" => {
-            float::encode(&mnemonic, args, &mut resolve)
-        }
+        | "fcmpe" | "fccmp" | "fccmpe" | "fcsel" | "fcvt" | "scvtf" | "ucvtf" | "fcvtns"
+        | "fcvtnu" | "fcvtps" | "fcvtpu" | "fcvtms" | "fcvtmu" | "fcvtzs" | "fcvtzu" | "fcvtas"
+        | "fcvtau" | "fjcvtzs" => float::encode(&mnemonic, args, &mut resolve),
         "add" | "sub"
             if args.first().is_some_and(|s| {
                 s.contains('.') && matches!(s.as_bytes().first(), Some(b'v' | b'V' | b'z' | b'Z'))

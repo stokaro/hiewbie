@@ -236,6 +236,38 @@ fn aarch64_scalar_float_assembly_rejects_unencodable_operands() {
 }
 
 #[test]
+fn aarch64_scalar_conversions_validate_register_roles_and_fixed_point_scales() {
+    for (source, reason) in [
+        ("fcvtns sp, d0", "data register, not SP"),
+        ("ucvtf h0, wsp", "data register, not SP"),
+        ("scvtf h0, h1, #17t", "scale must be 1 through"),
+        ("fcvtzs w0, d0, #33t", "scale must be 1 through"),
+        ("fcvtzu x0, h0, #65t", "scale must be 1 through"),
+        ("scvtf d0, x9, #0", "scale must be 1 through"),
+        ("scvtf d0, x9, #64", "scale must be 1 through"),
+        ("ucvtf d0, d1, 4", "Expected a #fixed-point scale"),
+        ("fcvtps d0, h1, #1", "Only SCVTF, UCVTF, FCVTZS and FCVTZU"),
+        (
+            "fcvtzs s0, d1, #1",
+            "requires matching scalar register widths",
+        ),
+        ("fcvtms h31, s1", "requires an S or D integer register"),
+        ("ucvtf d0, h31", "requires an S or D integer register"),
+        ("fcvtns x31, s0", "register number is out of range"),
+        ("fmov w0, d0", "requires W with S"),
+        ("fmov d0, w0", "requires W with S"),
+        ("fmov v31.d[0], x30", "requires Vn.D[1] and X"),
+        ("fmov w0, v2.d[1]", "requires Vn.D[1] and X"),
+        ("fmov sp, v0.d[1]", "data register, not SP"),
+        ("fjcvtzs x0, d0", "requires a W destination and D source"),
+        ("fjcvtzs w0, s0", "requires a W destination and D source"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_diagnoses_address_register_and_shape_boundaries() {
     for (source, pc) in [
         ("adr x0, 201000", 0x1000), // no ADRP+ADD expansion

@@ -71,6 +71,9 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             ("fmadd h19, h0, h31, h11", &["--entry"], "13 2C DF 1F\n"),
             ("fccmpe h0, h31, #10t, nv", &["--entry"], "1A F4 FF 1E\n"),
             ("fmov h31, #0.125", &["--entry"], "1F 10 E8 1E\n"),
+            ("fcvtzu x11, h19, #64t", &["--entry"], "6B 02 D9 9E\n"),
+            ("ucvtf d5, d31, #64t", &["--entry"], "E5 E7 40 7F\n"),
+            ("scvtf s31, d4", &["--entry"], "9F 00 3C 9E\n"),
         ] {
             let mut args = vec!["--read-only", "--assemble", source];
             args.extend_from_slice(position);
@@ -104,6 +107,10 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             (
                 &["--assemble", "fmadd s0, s1, s2, h3", "--entry"],
                 "matching H, S or D",
+            ),
+            (
+                &["--assemble", "fcvtzs w9, h5, #33t", "--entry"],
+                "scale must be 1 through",
             ),
             (
                 &["--assemble", "nop", "--entry", "--endian", "big"],

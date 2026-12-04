@@ -57,6 +57,7 @@ uses the same core for review and application.
 | Armv8-A synchronization | LDAR/STLR, LDXR/LDAXR, and STXR/STLXR in byte, halfword, word, and doubleword widths. LDXP/LDAXP and STXP/STLXP for pairs of words or doublewords. CLREX, WFE, WFI, SEV, SEVL, and YIELD |
 | A64 system | NOP, BRK, SVC, DMB/DSB/ISB. MRS/MSR support TPIDR_EL0, FPCR, FPSR, and NZCV. TPIDRRO_EL0, CNTFRQ_EL0, and CNTVCT_EL0 are read-only |
 | Scalar FP | FMOV from a matching H/S/D register or an encodable decimal constant, FABS/FNEG/FSQRT, FRINTN/P/M/Z/A/X/I, FADD/FSUB/FMUL/FDIV/FMAX/FMIN/FMAXNM/FMINNM/FNMUL, FMADD/FMSUB/FNMADD/FNMSUB, FCMP/FCMPE, FCCMP/FCCMPE, FCSEL, and FCVT between distinct H/S/D widths |
+| Scalar FP and integer conversion | SCVTF/UCVTF, FCVTNS/NU/PS/PU/MS/MU/AS/AU/ZS/ZU, scaled SCVTF/UCVTF/FCVTZS/FCVTZU, FEAT_JSCVT FJCVTZS, and bitwise FMOV transfers between general and FP registers or an upper D lane |
 | Advanced SIMD | Register vector ADD/SUB on integer arrangements and selected AES and SHA256 operations |
 | Armv8 and later extensions | W/X LSE LDADD variants, Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
 | SVE | PTRUE, WHILELO/WHILELT, unpredicated vector ADD/SUB, and same-size single-register contiguous LD1B/H/W/D and ST1B/H/W/D with signed MUL VL offsets |
@@ -88,6 +89,19 @@ accept a four-bit NZCV immediate and a condition. FMOV's modified immediate
 accepts decimal floating-point values such as `#0.125` and `#-31.0` when
 they fit the encoded exponent and four fraction bits.
 [Arm scalar FP instructions](https://support.arm.com/documentation/ddi0602/2021-06/SIMD-FP-Instructions)
+
+Scalar integer/FP conversions accept W/X and H/S/D with the integer and FP
+operands in the order defined by the mnemonic. They also accept two scalar
+SIMD&FP registers of matching width. FEAT_FPRCVT adds unscaled conversions
+with different widths and an S or D integer operand. Half-precision forms
+follow their documented feature requirements. The optional fixed-point
+`#fbits` operand is available for SCVTF, UCVTF, FCVTZS, and FCVTZU and
+must be between one and the integer operand width, inclusive. For example,
+`fcvtzu x11, h19, #64t` encodes 64 fractional bits. FJCVTZS takes W and D.
+Bitwise FMOV accepts W with S, X with D, W or X with H, and X with
+`Vn.D[1]`, in either direction.
+[Arm fixed-point conversion syntax](https://support.arm.com/documentation/dui0801/l/A64-Floating-point-Instructions/SCVTF--scalar--fixed-point---A64-) ·
+[Arm FEAT_FPRCVT](https://support.arm.com/documentation/ddi0487/maa/-Part-A-Arm-Architecture-Introduction-and-Overview/-Chapter-A2-A-profile-Architecture-Extensions/-A2-3-Armv9-A-architecture-extensions/-A2-3-7-The-Armv9-6-architecture-extension)
 
 Scale follows the memory element width. For example, LDPSW takes two X
 destinations but scales its displacement by four. LDTR/STTR use a signed

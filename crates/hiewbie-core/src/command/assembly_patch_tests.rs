@@ -167,6 +167,10 @@ fn aarch64_scalar_float_assembly_seeds_round_trip_from_decode() {
         ([0x1f, 0x10, 0xe8, 0x1e], "fmov h31, #0.125"),
         ([0xf8, 0x23, 0xe0, 0x1e], "fcmpe h31, #0.0"),
         ([0x13, 0x2c, 0xdf, 0x1f], "fmadd h19, h0, h31, h11"),
+        ([0x73, 0x81, 0xc2, 0x1e], "scvtf h19, w11, #0x20"),
+        ([0x9f, 0x00, 0x3c, 0x9e], "scvtf s31, d4"),
+        ([0xdf, 0x03, 0xaf, 0x9e], "fmov v31.d[1], x30"),
+        ([0xff, 0x03, 0x7e, 0x1e], "fjcvtzs wzr, d31"),
     ] {
         let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
         editor.dispatch(Command::BeginEdit).unwrap();

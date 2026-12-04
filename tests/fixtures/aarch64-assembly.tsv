@@ -1,5 +1,5 @@
 # LLVM MC 23.1.6, aarch64-unknown-linux-gnu
-# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc
+# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt
 # hexadecimal PC, bytes in file order, Hiewbie input, LLVM source with offsets
 140001FF8	0C000014	b 140002028	b #48
 140001FF8	F6FFFF97	bl 140001FD0	bl #-40
@@ -701,3 +701,243 @@
 41A4	FFC0E21E	fcvt d31, h7	fcvt d31, h7
 41A8	FFC0231E	fcvt h31, s7	fcvt h31, s7
 41AC	FFC0631E	fcvt h31, d7	fcvt h31, d7
+# A64 scalar integer/FP and fixed-point conversions, including FEAT_FPRCVT
+4200	FF03E01E	fcvtns wzr, h31	fcvtns wzr, h31
+4204	FF03E11E	fcvtnu wzr, h31	fcvtnu wzr, h31
+4208	FF03E81E	fcvtps wzr, h31	fcvtps wzr, h31
+420C	FF03E91E	fcvtpu wzr, h31	fcvtpu wzr, h31
+4210	FF03F01E	fcvtms wzr, h31	fcvtms wzr, h31
+4214	FF03F11E	fcvtmu wzr, h31	fcvtmu wzr, h31
+4218	FF03F81E	fcvtzs wzr, h31	fcvtzs wzr, h31
+421C	FF03F91E	fcvtzu wzr, h31	fcvtzu wzr, h31
+4220	FF03E41E	fcvtas wzr, h31	fcvtas wzr, h31
+4224	FF03E51E	fcvtau wzr, h31	fcvtau wzr, h31
+4228	FF03E21E	scvtf h31, wzr	scvtf h31, wzr
+422C	FF03E31E	ucvtf h31, wzr	ucvtf h31, wzr
+4230	73FDC21E	scvtf h19, w11, #1t	scvtf h19, w11, #1
+4234	7381C21E	scvtf h19, w11, #32t	scvtf h19, w11, #32
+4238	73FDC31E	ucvtf h19, w11, #1t	ucvtf h19, w11, #1
+423C	7381C31E	ucvtf h19, w11, #32t	ucvtf h19, w11, #32
+4240	6BFED81E	fcvtzs w11, h19, #1t	fcvtzs w11, h19, #1
+4244	6B82D81E	fcvtzs w11, h19, #32t	fcvtzs w11, h19, #32
+4248	6BFED91E	fcvtzu w11, h19, #1t	fcvtzu w11, h19, #1
+424C	6B82D91E	fcvtzu w11, h19, #32t	fcvtzu w11, h19, #32
+4250	FF03E09E	fcvtns xzr, h31	fcvtns xzr, h31
+4254	FF03E19E	fcvtnu xzr, h31	fcvtnu xzr, h31
+4258	FF03E89E	fcvtps xzr, h31	fcvtps xzr, h31
+425C	FF03E99E	fcvtpu xzr, h31	fcvtpu xzr, h31
+4260	FF03F09E	fcvtms xzr, h31	fcvtms xzr, h31
+4264	FF03F19E	fcvtmu xzr, h31	fcvtmu xzr, h31
+4268	FF03F89E	fcvtzs xzr, h31	fcvtzs xzr, h31
+426C	FF03F99E	fcvtzu xzr, h31	fcvtzu xzr, h31
+4270	FF03E49E	fcvtas xzr, h31	fcvtas xzr, h31
+4274	FF03E59E	fcvtau xzr, h31	fcvtau xzr, h31
+4278	FF03E29E	scvtf h31, xzr	scvtf h31, xzr
+427C	FF03E39E	ucvtf h31, xzr	ucvtf h31, xzr
+4280	73FDC29E	scvtf h19, x11, #1t	scvtf h19, x11, #1
+4284	7301C29E	scvtf h19, x11, #64t	scvtf h19, x11, #64
+4288	73FDC39E	ucvtf h19, x11, #1t	ucvtf h19, x11, #1
+428C	7301C39E	ucvtf h19, x11, #64t	ucvtf h19, x11, #64
+4290	6BFED89E	fcvtzs x11, h19, #1t	fcvtzs x11, h19, #1
+4294	6B02D89E	fcvtzs x11, h19, #64t	fcvtzs x11, h19, #64
+4298	6BFED99E	fcvtzu x11, h19, #1t	fcvtzu x11, h19, #1
+429C	6B02D99E	fcvtzu x11, h19, #64t	fcvtzu x11, h19, #64
+42A0	FF03201E	fcvtns wzr, s31	fcvtns wzr, s31
+42A4	FF03211E	fcvtnu wzr, s31	fcvtnu wzr, s31
+42A8	FF03281E	fcvtps wzr, s31	fcvtps wzr, s31
+42AC	FF03291E	fcvtpu wzr, s31	fcvtpu wzr, s31
+42B0	FF03301E	fcvtms wzr, s31	fcvtms wzr, s31
+42B4	FF03311E	fcvtmu wzr, s31	fcvtmu wzr, s31
+42B8	FF03381E	fcvtzs wzr, s31	fcvtzs wzr, s31
+42BC	FF03391E	fcvtzu wzr, s31	fcvtzu wzr, s31
+42C0	FF03241E	fcvtas wzr, s31	fcvtas wzr, s31
+42C4	FF03251E	fcvtau wzr, s31	fcvtau wzr, s31
+42C8	FF03221E	scvtf s31, wzr	scvtf s31, wzr
+42CC	FF03231E	ucvtf s31, wzr	ucvtf s31, wzr
+42D0	73FD021E	scvtf s19, w11, #1t	scvtf s19, w11, #1
+42D4	7381021E	scvtf s19, w11, #32t	scvtf s19, w11, #32
+42D8	73FD031E	ucvtf s19, w11, #1t	ucvtf s19, w11, #1
+42DC	7381031E	ucvtf s19, w11, #32t	ucvtf s19, w11, #32
+42E0	6BFE181E	fcvtzs w11, s19, #1t	fcvtzs w11, s19, #1
+42E4	6B82181E	fcvtzs w11, s19, #32t	fcvtzs w11, s19, #32
+42E8	6BFE191E	fcvtzu w11, s19, #1t	fcvtzu w11, s19, #1
+42EC	6B82191E	fcvtzu w11, s19, #32t	fcvtzu w11, s19, #32
+42F0	FF03209E	fcvtns xzr, s31	fcvtns xzr, s31
+42F4	FF03219E	fcvtnu xzr, s31	fcvtnu xzr, s31
+42F8	FF03289E	fcvtps xzr, s31	fcvtps xzr, s31
+42FC	FF03299E	fcvtpu xzr, s31	fcvtpu xzr, s31
+4300	FF03309E	fcvtms xzr, s31	fcvtms xzr, s31
+4304	FF03319E	fcvtmu xzr, s31	fcvtmu xzr, s31
+4308	FF03389E	fcvtzs xzr, s31	fcvtzs xzr, s31
+430C	FF03399E	fcvtzu xzr, s31	fcvtzu xzr, s31
+4310	FF03249E	fcvtas xzr, s31	fcvtas xzr, s31
+4314	FF03259E	fcvtau xzr, s31	fcvtau xzr, s31
+4318	FF03229E	scvtf s31, xzr	scvtf s31, xzr
+431C	FF03239E	ucvtf s31, xzr	ucvtf s31, xzr
+4320	73FD029E	scvtf s19, x11, #1t	scvtf s19, x11, #1
+4324	7301029E	scvtf s19, x11, #64t	scvtf s19, x11, #64
+4328	73FD039E	ucvtf s19, x11, #1t	ucvtf s19, x11, #1
+432C	7301039E	ucvtf s19, x11, #64t	ucvtf s19, x11, #64
+4330	6BFE189E	fcvtzs x11, s19, #1t	fcvtzs x11, s19, #1
+4334	6B02189E	fcvtzs x11, s19, #64t	fcvtzs x11, s19, #64
+4338	6BFE199E	fcvtzu x11, s19, #1t	fcvtzu x11, s19, #1
+433C	6B02199E	fcvtzu x11, s19, #64t	fcvtzu x11, s19, #64
+4340	FF03601E	fcvtns wzr, d31	fcvtns wzr, d31
+4344	FF03611E	fcvtnu wzr, d31	fcvtnu wzr, d31
+4348	FF03681E	fcvtps wzr, d31	fcvtps wzr, d31
+434C	FF03691E	fcvtpu wzr, d31	fcvtpu wzr, d31
+4350	FF03701E	fcvtms wzr, d31	fcvtms wzr, d31
+4354	FF03711E	fcvtmu wzr, d31	fcvtmu wzr, d31
+4358	FF03781E	fcvtzs wzr, d31	fcvtzs wzr, d31
+435C	FF03791E	fcvtzu wzr, d31	fcvtzu wzr, d31
+4360	FF03641E	fcvtas wzr, d31	fcvtas wzr, d31
+4364	FF03651E	fcvtau wzr, d31	fcvtau wzr, d31
+4368	FF03621E	scvtf d31, wzr	scvtf d31, wzr
+436C	FF03631E	ucvtf d31, wzr	ucvtf d31, wzr
+4370	73FD421E	scvtf d19, w11, #1t	scvtf d19, w11, #1
+4374	7381421E	scvtf d19, w11, #32t	scvtf d19, w11, #32
+4378	73FD431E	ucvtf d19, w11, #1t	ucvtf d19, w11, #1
+437C	7381431E	ucvtf d19, w11, #32t	ucvtf d19, w11, #32
+4380	6BFE581E	fcvtzs w11, d19, #1t	fcvtzs w11, d19, #1
+4384	6B82581E	fcvtzs w11, d19, #32t	fcvtzs w11, d19, #32
+4388	6BFE591E	fcvtzu w11, d19, #1t	fcvtzu w11, d19, #1
+438C	6B82591E	fcvtzu w11, d19, #32t	fcvtzu w11, d19, #32
+4390	FF03609E	fcvtns xzr, d31	fcvtns xzr, d31
+4394	FF03619E	fcvtnu xzr, d31	fcvtnu xzr, d31
+4398	FF03689E	fcvtps xzr, d31	fcvtps xzr, d31
+439C	FF03699E	fcvtpu xzr, d31	fcvtpu xzr, d31
+43A0	FF03709E	fcvtms xzr, d31	fcvtms xzr, d31
+43A4	FF03719E	fcvtmu xzr, d31	fcvtmu xzr, d31
+43A8	FF03789E	fcvtzs xzr, d31	fcvtzs xzr, d31
+43AC	FF03799E	fcvtzu xzr, d31	fcvtzu xzr, d31
+43B0	FF03649E	fcvtas xzr, d31	fcvtas xzr, d31
+43B4	FF03659E	fcvtau xzr, d31	fcvtau xzr, d31
+43B8	FF03629E	scvtf d31, xzr	scvtf d31, xzr
+43BC	FF03639E	ucvtf d31, xzr	ucvtf d31, xzr
+43C0	73FD429E	scvtf d19, x11, #1t	scvtf d19, x11, #1
+43C4	7301429E	scvtf d19, x11, #64t	scvtf d19, x11, #64
+43C8	73FD439E	ucvtf d19, x11, #1t	ucvtf d19, x11, #1
+43CC	7301439E	ucvtf d19, x11, #64t	ucvtf d19, x11, #64
+43D0	6BFE589E	fcvtzs x11, d19, #1t	fcvtzs x11, d19, #1
+43D4	6B02589E	fcvtzs x11, d19, #64t	fcvtzs x11, d19, #64
+43D8	6BFE599E	fcvtzu x11, d19, #1t	fcvtzu x11, d19, #1
+43DC	6B02599E	fcvtzu x11, d19, #64t	fcvtzu x11, d19, #64
+43E0	3FAA795E	fcvtns h31, h17	fcvtns h31, h17
+43E4	3FAA797E	fcvtnu h31, h17	fcvtnu h31, h17
+43E8	3FAAF95E	fcvtps h31, h17	fcvtps h31, h17
+43EC	3FAAF97E	fcvtpu h31, h17	fcvtpu h31, h17
+43F0	3FBA795E	fcvtms h31, h17	fcvtms h31, h17
+43F4	3FBA797E	fcvtmu h31, h17	fcvtmu h31, h17
+43F8	3FBAF95E	fcvtzs h31, h17	fcvtzs h31, h17
+43FC	3FBAF97E	fcvtzu h31, h17	fcvtzu h31, h17
+4400	3FCA795E	fcvtas h31, h17	fcvtas h31, h17
+4404	3FCA797E	fcvtau h31, h17	fcvtau h31, h17
+4408	F1DB795E	scvtf h17, h31	scvtf h17, h31
+440C	F1DB797E	ucvtf h17, h31	ucvtf h17, h31
+4410	E5E71F5F	scvtf h5, h31, #1t	scvtf h5, h31, #1
+4414	E5E7105F	scvtf h5, h31, #16t	scvtf h5, h31, #16
+4418	E5E71F7F	ucvtf h5, h31, #1t	ucvtf h5, h31, #1
+441C	E5E7107F	ucvtf h5, h31, #16t	ucvtf h5, h31, #16
+4420	BFFC1F5F	fcvtzs h31, h5, #1t	fcvtzs h31, h5, #1
+4424	BFFC105F	fcvtzs h31, h5, #16t	fcvtzs h31, h5, #16
+4428	BFFC1F7F	fcvtzu h31, h5, #1t	fcvtzu h31, h5, #1
+442C	BFFC107F	fcvtzu h31, h5, #16t	fcvtzu h31, h5, #16
+4430	3FAA215E	fcvtns s31, s17	fcvtns s31, s17
+4434	3FAA217E	fcvtnu s31, s17	fcvtnu s31, s17
+4438	3FAAA15E	fcvtps s31, s17	fcvtps s31, s17
+443C	3FAAA17E	fcvtpu s31, s17	fcvtpu s31, s17
+4440	3FBA215E	fcvtms s31, s17	fcvtms s31, s17
+4444	3FBA217E	fcvtmu s31, s17	fcvtmu s31, s17
+4448	3FBAA15E	fcvtzs s31, s17	fcvtzs s31, s17
+444C	3FBAA17E	fcvtzu s31, s17	fcvtzu s31, s17
+4450	3FCA215E	fcvtas s31, s17	fcvtas s31, s17
+4454	3FCA217E	fcvtau s31, s17	fcvtau s31, s17
+4458	F1DB215E	scvtf s17, s31	scvtf s17, s31
+445C	F1DB217E	ucvtf s17, s31	ucvtf s17, s31
+4460	E5E73F5F	scvtf s5, s31, #1t	scvtf s5, s31, #1
+4464	E5E7205F	scvtf s5, s31, #32t	scvtf s5, s31, #32
+4468	E5E73F7F	ucvtf s5, s31, #1t	ucvtf s5, s31, #1
+446C	E5E7207F	ucvtf s5, s31, #32t	ucvtf s5, s31, #32
+4470	BFFC3F5F	fcvtzs s31, s5, #1t	fcvtzs s31, s5, #1
+4474	BFFC205F	fcvtzs s31, s5, #32t	fcvtzs s31, s5, #32
+4478	BFFC3F7F	fcvtzu s31, s5, #1t	fcvtzu s31, s5, #1
+447C	BFFC207F	fcvtzu s31, s5, #32t	fcvtzu s31, s5, #32
+4480	3FAA615E	fcvtns d31, d17	fcvtns d31, d17
+4484	3FAA617E	fcvtnu d31, d17	fcvtnu d31, d17
+4488	3FAAE15E	fcvtps d31, d17	fcvtps d31, d17
+448C	3FAAE17E	fcvtpu d31, d17	fcvtpu d31, d17
+4490	3FBA615E	fcvtms d31, d17	fcvtms d31, d17
+4494	3FBA617E	fcvtmu d31, d17	fcvtmu d31, d17
+4498	3FBAE15E	fcvtzs d31, d17	fcvtzs d31, d17
+449C	3FBAE17E	fcvtzu d31, d17	fcvtzu d31, d17
+44A0	3FCA615E	fcvtas d31, d17	fcvtas d31, d17
+44A4	3FCA617E	fcvtau d31, d17	fcvtau d31, d17
+44A8	F1DB615E	scvtf d17, d31	scvtf d17, d31
+44AC	F1DB617E	ucvtf d17, d31	ucvtf d17, d31
+44B0	E5E77F5F	scvtf d5, d31, #1t	scvtf d5, d31, #1
+44B4	E5E7405F	scvtf d5, d31, #64t	scvtf d5, d31, #64
+44B8	E5E77F7F	ucvtf d5, d31, #1t	ucvtf d5, d31, #1
+44BC	E5E7407F	ucvtf d5, d31, #64t	ucvtf d5, d31, #64
+44C0	BFFC7F5F	fcvtzs d31, d5, #1t	fcvtzs d31, d5, #1
+44C4	BFFC405F	fcvtzs d31, d5, #64t	fcvtzs d31, d5, #64
+44C8	BFFC7F7F	fcvtzu d31, d5, #1t	fcvtzu d31, d5, #1
+44CC	BFFC407F	fcvtzu d31, d5, #64t	fcvtzu d31, d5, #64
+44D0	E403EA1E	fcvtns s4, h31	fcvtns s4, h31
+44D4	E403EB1E	fcvtnu s4, h31	fcvtnu s4, h31
+44D8	E403F21E	fcvtps s4, h31	fcvtps s4, h31
+44DC	E403F31E	fcvtpu s4, h31	fcvtpu s4, h31
+44E0	E403F41E	fcvtms s4, h31	fcvtms s4, h31
+44E4	E403F51E	fcvtmu s4, h31	fcvtmu s4, h31
+44E8	E403F61E	fcvtzs s4, h31	fcvtzs s4, h31
+44EC	E403F71E	fcvtzu s4, h31	fcvtzu s4, h31
+44F0	E403FA1E	fcvtas s4, h31	fcvtas s4, h31
+44F4	E403FB1E	fcvtau s4, h31	fcvtau s4, h31
+44F8	9F00FC1E	scvtf h31, s4	scvtf h31, s4
+44FC	9F00FD1E	ucvtf h31, s4	ucvtf h31, s4
+4500	E403EA9E	fcvtns d4, h31	fcvtns d4, h31
+4504	E403EB9E	fcvtnu d4, h31	fcvtnu d4, h31
+4508	E403F29E	fcvtps d4, h31	fcvtps d4, h31
+450C	E403F39E	fcvtpu d4, h31	fcvtpu d4, h31
+4510	E403F49E	fcvtms d4, h31	fcvtms d4, h31
+4514	E403F59E	fcvtmu d4, h31	fcvtmu d4, h31
+4518	E403F69E	fcvtzs d4, h31	fcvtzs d4, h31
+451C	E403F79E	fcvtzu d4, h31	fcvtzu d4, h31
+4520	E403FA9E	fcvtas d4, h31	fcvtas d4, h31
+4524	E403FB9E	fcvtau d4, h31	fcvtau d4, h31
+4528	9F00FC9E	scvtf h31, d4	scvtf h31, d4
+452C	9F00FD9E	ucvtf h31, d4	ucvtf h31, d4
+4530	E4036A1E	fcvtns s4, d31	fcvtns s4, d31
+4534	E4036B1E	fcvtnu s4, d31	fcvtnu s4, d31
+4538	E403721E	fcvtps s4, d31	fcvtps s4, d31
+453C	E403731E	fcvtpu s4, d31	fcvtpu s4, d31
+4540	E403741E	fcvtms s4, d31	fcvtms s4, d31
+4544	E403751E	fcvtmu s4, d31	fcvtmu s4, d31
+4548	E403761E	fcvtzs s4, d31	fcvtzs s4, d31
+454C	E403771E	fcvtzu s4, d31	fcvtzu s4, d31
+4550	E4037A1E	fcvtas s4, d31	fcvtas s4, d31
+4554	E4037B1E	fcvtau s4, d31	fcvtau s4, d31
+4558	9F007C1E	scvtf d31, s4	scvtf d31, s4
+455C	9F007D1E	ucvtf d31, s4	ucvtf d31, s4
+4560	E4032A9E	fcvtns d4, s31	fcvtns d4, s31
+4564	E4032B9E	fcvtnu d4, s31	fcvtnu d4, s31
+4568	E403329E	fcvtps d4, s31	fcvtps d4, s31
+456C	E403339E	fcvtpu d4, s31	fcvtpu d4, s31
+4570	E403349E	fcvtms d4, s31	fcvtms d4, s31
+4574	E403359E	fcvtmu d4, s31	fcvtmu d4, s31
+4578	E403369E	fcvtzs d4, s31	fcvtzs d4, s31
+457C	E403379E	fcvtzu d4, s31	fcvtzu d4, s31
+4580	E4033A9E	fcvtas d4, s31	fcvtas d4, s31
+4584	E4033B9E	fcvtau d4, s31	fcvtau d4, s31
+4588	9F003C9E	scvtf s31, d4	scvtf s31, d4
+458C	9F003D9E	ucvtf s31, d4	ucvtf s31, d4
+4590	FF03E71E	fmov h31, wzr	fmov h31, wzr
+4594	FF03E61E	fmov wzr, h31	fmov wzr, h31
+4598	E003E79E	fmov h0, xzr	fmov h0, xzr
+459C	1F00E69E	fmov xzr, h0	fmov xzr, h0
+45A0	3F01271E	fmov s31, w9	fmov s31, w9
+45A4	E903261E	fmov w9, s31	fmov w9, s31
+45A8	0F00679E	fmov d15, x0	fmov d15, x0
+45AC	E001669E	fmov x0, d15	fmov x0, d15
+45B0	DF03AF9E	fmov v31.d[1], x30	fmov v31.d[1], x30
+45B4	FE03AE9E	fmov x30, v31.d[1]	fmov x30, v31.d[1]
+45B8	FF037E1E	fjcvtzs wzr, d31	fjcvtzs wzr, d31

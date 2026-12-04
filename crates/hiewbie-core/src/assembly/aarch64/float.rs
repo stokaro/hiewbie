@@ -1,5 +1,7 @@
-use super::{AssemblyError, condition, operand_count, reg_index, unsigned};
+use super::{AssemblyError, condition, reg_index, unsigned};
 use crate::formats::VirtualAddress;
+
+mod conversion;
 
 const SCALAR_FP: u32 = 0x1e20_0000;
 
@@ -13,6 +15,11 @@ pub(super) fn encode(
             let rd = FloatRegister::parse(rd)?;
             let immediate = modified_immediate(&immediate[1..])?;
             Ok(SCALAR_FP | rd.type_field() | (immediate << 13) | 0x1000 | rd.index)
+        }
+        ("fmov", [rd, rn])
+            if conversion::is_general_register(rd) || conversion::is_general_register(rn) =>
+        {
+            conversion::move_bits(rd, rn)
         }
         (
             "fmov" | "fabs" | "fneg" | "fsqrt" | "frintn" | "frintp" | "frintm" | "frintz"
@@ -136,25 +143,32 @@ pub(super) fn encode(
             Ok(SCALAR_FP
                 | rn.type_field()
                 | 0x0002_4000
-                | (rd.format << 15)
+                | ((rd.format as u32) << 15)
                 | (rn.index << 5)
                 | rd.index)
         }
-        _ => operand_count(),
+        _ => conversion::encode(mnemonic, operands, resolve),
     }
 }
 
 struct FloatRegister {
     index: u32,
-    format: u32,
+    format: FloatFormat,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FloatFormat {
+    Single = 0,
+    Double = 1,
+    Half = 3,
 }
 
 impl FloatRegister {
     fn parse(text: &str) -> Result<Self, AssemblyError> {
         let format = match text.as_bytes().first().map(u8::to_ascii_lowercase) {
-            Some(b's') => 0,
-            Some(b'd') => 1,
-            Some(b'h') => 3,
+            Some(b's') => FloatFormat::Single,
+            Some(b'd') => FloatFormat::Double,
+            Some(b'h') => FloatFormat::Half,
             _ => {
                 return Err(AssemblyError::UnsupportedForm(
                     "Expected an H, S or D floating-point register",
@@ -168,7 +182,7 @@ impl FloatRegister {
     }
 
     fn type_field(&self) -> u32 {
-        self.format << 22
+        (self.format as u32) << 22
     }
 
     fn matching_index(&self, operand: &str) -> Result<u32, AssemblyError> {
