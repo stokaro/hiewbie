@@ -4,6 +4,9 @@ use std::process::{Command, Output};
 
 #[path = "../../../tests/fixtures/aarch64_images.rs"]
 mod aarch64_images;
+#[allow(dead_code)]
+#[path = "../../../tests/fixtures/symbol_images.rs"]
+mod symbol_images;
 
 fn search(path: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
@@ -168,6 +171,50 @@ fn instruction_search_cli_keeps_aarch64_virtual_targets_and_validates_input() {
             "{args:?}: {stderr}"
         );
     }
+}
+
+#[test]
+fn instruction_search_cli_keeps_entry_branch_width_across_mapped_sections() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("mapped-near-search.exe");
+    let mut image = symbol_images::pe64();
+    // Two executable sections with a raw gap. Their preferred addresses
+    // differ by 1000h, independently of their 200h file-offset difference.
+    image[0x86..0x88].copy_from_slice(&2_u16.to_le_bytes());
+    image[0xd0..0xd4].copy_from_slice(&0x3000_u32.to_le_bytes());
+    image[0x108..0x188].fill(0);
+    image[0x190..0x194].copy_from_slice(&0x100_u32.to_le_bytes());
+    image[0x198..0x19c].copy_from_slice(&0x100_u32.to_le_bytes());
+    image[0x1b0..0x1b6].copy_from_slice(b".more\0");
+    for (offset, value) in [
+        (0x1b8, 0x100_u32),
+        (0x1bc, 0x2000),
+        (0x1c0, 0x100),
+        (0x1c4, 0x400),
+        (0x1d4, 0x6000_0020),
+    ] {
+        image[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    image[0x200..0x500].fill(0xcc);
+    image[0x210..0x217].copy_from_slice(&[0x0f, 0x84, 0xfa, 0x0f, 0, 0, 0xc3]);
+    image[0x320..0x327].copy_from_slice(&[0x0f, 0x84, 0xea, 0x0e, 0, 0, 0xc3]);
+    image[0x408..0x40f].copy_from_slice(&[0x0f, 0x84, 2, 0, 0, 0, 0xc3]);
+    image[0x421..0x424].copy_from_slice(&[0x74, 0xed, 0xc3]);
+    fs::write(&file, &image).unwrap();
+    assert_eq!(
+        matches(
+            &file,
+            &[
+                "--search-instructions",
+                "jz 140002010 / ret",
+                "--entry",
+                "--search-limit",
+                "4",
+            ]
+        ),
+        "Match FO 0000000000000210+7\nMatch FO 0000000000000408+7\n"
+    );
+    assert_eq!(fs::read(&file).unwrap(), image);
 }
 
 #[test]

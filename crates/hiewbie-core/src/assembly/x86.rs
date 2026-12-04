@@ -13,6 +13,68 @@ enum BindError {
     Range(&'static str),
 }
 
+/// A selected near opcode keeps its displacement field and width when another
+/// form of the same mnemonic falls out of range.
+#[derive(Clone, Debug)]
+pub(super) struct BranchDisplacement {
+    offset: usize,
+    width: usize,
+    target: u64,
+}
+
+impl BranchDisplacement {
+    pub(super) fn from_encoding(
+        source: &Source,
+        mode: DecodeMode,
+        address: VirtualAddress,
+        bytes: &[u8],
+    ) -> Result<Option<Self>, AssemblyError> {
+        let [Operand::Number(target)] = source.operands.as_slice() else {
+            return Ok(None);
+        };
+        let mut decoder =
+            Decoder::with_ip(mode.bitness(), bytes, address.get(), DecoderOptions::NONE);
+        let decoded = decoder.decode();
+        if !matches!(
+            decoded.op0_kind(),
+            OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64
+        ) {
+            return Ok(None);
+        }
+        let offsets = decoder.get_constant_offsets(&decoded);
+        let offset = offsets.immediate_offset();
+        let width = offsets.immediate_size();
+        if !matches!(width, 1 | 2 | 4) || offset + width > bytes.len() {
+            return Err(AssemblyError::UnsupportedForm(
+                "Invalid relative branch displacement field",
+            ));
+        }
+        let target = u64::try_from(*target).map_err(|_| {
+            AssemblyError::OutOfRange("Branch target is outside the virtual address space")
+        })?;
+        Ok(Some(Self {
+            offset,
+            width,
+            target,
+        }))
+    }
+
+    pub(super) fn matches(&self, address: VirtualAddress, template: &[u8], actual: &[u8]) -> bool {
+        if actual.len() != template.len() {
+            return false;
+        }
+        let Some(end) = address.get().checked_add(template.len() as u64) else {
+            return false;
+        };
+        let displacement = i128::from(self.target) - i128::from(end);
+        let field_end = self.offset + self.width;
+        fits_signed(displacement, (self.width * 8) as u32)
+            && actual[..self.offset] == template[..self.offset]
+            && actual[field_end..] == template[field_end..]
+            && actual[self.offset..field_end] == displacement.to_le_bytes()[..self.width]
+    }
+}
+
 pub(super) fn encode(
     source: &Source,
     mode: DecodeMode,

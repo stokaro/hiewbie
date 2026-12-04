@@ -22,8 +22,8 @@ use crate::references::{
     ReferenceSearch,
 };
 use crate::search::{
-    CompiledInstructionSearchPart, InstructionPatternPlan, InstructionSearchContext,
-    InstructionSearchMapping, InstructionSearchRevision, SearchSession,
+    InstructionPatternPlan, InstructionSearchContext, InstructionSearchMapping,
+    InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
@@ -841,36 +841,26 @@ impl<S: ByteSource> Editor<S> {
             )
             .map_err(Error::Assembly)?;
             let bytes = candidates
-                .get(part.candidate)
-                .cloned()
+                .into_iter()
+                .nth(part.candidate)
                 .ok_or_else(|| analysis_error("No such assembly candidate"))?;
             if bytes.len() > MAX_SEARCH_PATTERN_BYTES - preview.len() {
                 return Err(Error::InvalidPattern(
                     "instruction search pattern is too large",
                 ));
             }
-            let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
-            let address_sensitive = probe.is_none_or(|probe| {
-                instruction
-                    .encodings_at(probe)
-                    .ok()
-                    .and_then(|encodings| encodings.get(part.candidate).cloned())
-                    .is_none_or(|probe_bytes| probe_bytes != bytes)
-            });
+            let encoding = instruction
+                .select_encoding(address, bytes)
+                .map_err(Error::Assembly)?;
             address = address
                 .get()
-                .checked_add(bytes.len() as u64)
+                .checked_add(encoding.bytes().len() as u64)
                 .map(VirtualAddress::new)
                 .ok_or(Error::Assembly(AssemblyError::OutOfRange(
                     "Instruction pattern address overflows",
                 )))?;
-            preview.extend_from_slice(&bytes);
-            compiled_parts.push(CompiledInstructionSearchPart {
-                instruction,
-                candidate: part.candidate,
-                bytes,
-                address_sensitive,
-            });
+            preview.extend_from_slice(encoding.bytes());
+            compiled_parts.push(encoding);
         }
 
         let (mappings, raw_base) = if let Some(image) = self.executable() {

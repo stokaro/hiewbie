@@ -664,6 +664,39 @@ try {
         Expect-Screen '00000025' 'ASCII:'
     } -HexOptions '--arch x86-32 --raw --read-only' -LogicalLength 128MB
 
+    # The farthest hit is outside short JZ range. The short form at 20h
+    # reaches the same target but must not replace the selected near form.
+    $branchBytes = [byte[]](0..0x10a | ForEach-Object { 0xcc })
+    ([byte[]](0x0f,0x84,2,0,0,0,0xc3)).CopyTo($branchBytes, 8)
+    ([byte[]](0x74,0xee,0xc3)).CopyTo($branchBytes, 0x20)
+    ([byte[]](0x0f,0x84,7,0xff,0xff,0xff,0xc3)).CopyTo($branchBytes, 0x103)
+    Exercise 'asm-near.bin' $branchBytes {
+        Send-Key F7; Send-Key F7; Send-Key F4
+        Expect-Screen 'CommandSelect: On'
+        [PromptConsole]::Clipboard('jz 10')
+        Send-Key V 22 $control
+        Expect-Screen 'jz 10'
+        Send-Key Enter 13
+        Expect-Screen 'Select command'
+        Send-Key DownArrow; Send-Key Enter 13
+        Expect-Screen 'Hex: 0F 84 0A 00 00 00'
+        [PromptConsole]::Clipboard('ret')
+        Send-Key V 22 $control
+        Expect-Screen 'ret'
+        Send-Key Enter 13
+        Expect-Screen 'Hex: 0F 84 0A 00 00 00 C3'
+        Send-Key Escape 27
+        Expect-Screen 'Hex: 0F 84 0A 00 00 00 C3' 'CommandSelect:'
+        Send-Key Enter 13
+        Expect-Screen '00000008' 'ASCII:'
+        Send-Key F7 0 $shift
+        Expect-Screen '00000103' 'ASCII:'
+        Send-Key F7 0 $alt
+        Expect-Screen ([string][char]0x2191 + 'FRO')
+        Send-Key F7 0 $shift
+        Expect-Screen '00000008' 'ASCII:'
+    } -HexOptions '--arch x86-32 --raw --read-only'
+
     Exercise 'catalog.bin' ([byte[]](65,66,67,68)) {
         # Include the border so the catalog's PgDn History hint cannot match.
         $historyCaption = ' History ' + [char]0x2550

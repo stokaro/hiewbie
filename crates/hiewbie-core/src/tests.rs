@@ -1747,6 +1747,61 @@ fn instruction_search_reassembles_x86_relative_targets_at_each_candidate_address
 }
 
 #[test]
+fn instruction_search_keeps_the_selected_near_branch_past_short_range() {
+    use instructions::DecodeMode;
+
+    // Both near JZ encodings target VA 1010h. The short JZ targets the same
+    // address and is followed by RET, so changing the chosen form is observable.
+    let mut bytes = vec![0xcc; 0x10b];
+    bytes[8..15].copy_from_slice(&[0x0f, 0x84, 2, 0, 0, 0, 0xc3]);
+    bytes[0x20..0x23].copy_from_slice(&[0x74, 0xee, 0xc3]);
+    bytes[0x100..0x107].copy_from_slice(&[0x0f, 0x84, 0x0a, 0xff, 0xff, 0xff, 0xc3]);
+    let near_then_ret = [
+        InstructionSearchPart {
+            source: "jz 1010".into(),
+            candidate: 1,
+        },
+        InstructionSearchPart {
+            source: "ret".into(),
+            candidate: 0,
+        },
+    ];
+    let finish = |editor: &mut Editor<MemorySource>| {
+        for _ in 0..512 {
+            let progress = editor.step_search(1024).unwrap();
+            if !matches!(progress, Some(SearchProgress::Pending { .. })) {
+                return progress;
+            }
+        }
+        panic!("instruction search did not settle");
+    };
+    for (direction, start, hits) in [
+        (SearchDirection::Forward, 0, [8, 0x100]),
+        (SearchDirection::Backward, 0x10a, [0x100, 8]),
+    ] {
+        for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+            let mut editor = raw_code_editor(&bytes, DecodeMode::X86_32);
+            let mut request = editor
+                .instruction_search_request(&near_then_ret, DecodeMode::X86_32, step)
+                .unwrap();
+            request.direction = direction;
+            editor.dispatch(Command::Goto(offset(start))).unwrap();
+            editor.start_search(request);
+            for hit in hits {
+                assert_eq!(
+                    finish(&mut editor),
+                    Some(SearchProgress::Found(offset(hit))),
+                    "{direction:?} {step:?}"
+                );
+                assert_eq!(editor.last_search_match().unwrap().len, 7);
+                assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+            }
+            assert_eq!(finish(&mut editor), Some(SearchProgress::NotFound));
+        }
+    }
+}
+
+#[test]
 fn instruction_search_distinguishes_command_and_byte_progression() {
     use instructions::DecodeMode;
 
@@ -1871,8 +1926,8 @@ fn instruction_search_backward_command_repeat_avoids_the_previous_immediate() {
 fn instruction_search_respects_complete_mapped_instruction_spans() {
     use crate::assembly::CompiledInstruction;
     use crate::search::{
-        CompiledInstructionSearchPart, InstructionPatternPlan, InstructionSearchContext,
-        InstructionSearchMapping, InstructionSearchRevision,
+        InstructionPatternPlan, InstructionSearchContext, InstructionSearchMapping,
+        InstructionSearchRevision,
     };
     use formats::{Endian, FileRange, VirtualAddress};
     use instructions::DecodeMode;
@@ -1897,12 +1952,9 @@ fn instruction_search_respects_complete_mapped_instruction_spans() {
                     |_| None,
                 )
                 .unwrap();
-                CompiledInstructionSearchPart {
-                    instruction,
-                    candidate: 0,
-                    bytes: candidates.remove(0),
-                    address_sensitive: false,
-                }
+                instruction
+                    .select_encoding(VirtualAddress::new(0x1000), candidates.remove(0))
+                    .unwrap()
             })
             .collect();
         let mut document = memory(bytes);

@@ -73,6 +73,37 @@ enum CompiledSource {
     },
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct SelectedInstructionEncoding {
+    bytes: Vec<u8>,
+    address: EncodingAddress,
+}
+
+#[derive(Clone, Debug)]
+enum EncodingAddress {
+    Fixed,
+    X86Branch(x86::BranchDisplacement),
+    Aarch64(CompiledInstruction),
+}
+
+impl SelectedInstructionEncoding {
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub(crate) fn matches(&self, address: VirtualAddress, actual: &[u8]) -> bool {
+        match &self.address {
+            EncodingAddress::Fixed => actual == self.bytes,
+            EncodingAddress::X86Branch(branch) => branch.matches(address, &self.bytes, actual),
+            EncodingAddress::Aarch64(instruction) => {
+                instruction.encodings_at(address).is_ok_and(|encodings| {
+                    encodings.first().is_some_and(|expected| actual == expected)
+                })
+            }
+        }
+    }
+}
+
 impl CompiledInstruction {
     pub(crate) fn new(
         source: &str,
@@ -118,10 +149,36 @@ impl CompiledInstruction {
         Ok((compiled, encodings))
     }
 
-    pub(crate) fn encodings_at(
-        &self,
+    pub(crate) fn select_encoding(
+        self,
         address: VirtualAddress,
-    ) -> Result<Vec<Vec<u8>>, AssemblyError> {
+        bytes: Vec<u8>,
+    ) -> Result<SelectedInstructionEncoding, AssemblyError> {
+        let binding = match &self.source {
+            CompiledSource::X86(source) => {
+                x86::BranchDisplacement::from_encoding(source, self.mode, address, &bytes)?
+                    .map_or(EncodingAddress::Fixed, EncodingAddress::X86Branch)
+            }
+            CompiledSource::Aarch64 { .. } => {
+                let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
+                if probe.is_none_or(|probe| {
+                    self.encodings_at(probe)
+                        .ok()
+                        .is_none_or(|encodings| encodings.first() != Some(&bytes))
+                }) {
+                    EncodingAddress::Aarch64(self)
+                } else {
+                    EncodingAddress::Fixed
+                }
+            }
+        };
+        Ok(SelectedInstructionEncoding {
+            bytes,
+            address: binding,
+        })
+    }
+
+    fn encodings_at(&self, address: VirtualAddress) -> Result<Vec<Vec<u8>>, AssemblyError> {
         match &self.source {
             CompiledSource::X86(source) => x86::encode(source, self.mode, address),
             CompiledSource::Aarch64 { text, symbols } => {

@@ -1171,6 +1171,9 @@ Escape returns to Search and keeps any bytes already appended.
 In hiewbie, a query built entirely with Asm can search a slash-separated
 instruction sequence. Manually entered Hex combined with Asm stays an exact
 byte query. F6 selects `ByCmd` (instruction starts) or `ByByte` (every byte).
+An active x86 search keeps the chosen near or short branch form. It recomputes
+that form's displacement at each address, including where a shorter form is
+out of range. A branch of a different width does not satisfy the query.
 For executable images, every byte in a semantic match must have a unique
 file-backed instruction address, and addresses must be consecutive across the
 entire sequence. Reverse `ByCmd` repeats step back from the previous match's
@@ -1183,7 +1186,8 @@ image expires the compiled instruction query and its highlight. Open Search
 to submit the instruction source again. History keeps the source, selected
 encodings, and stepping mode. Reopening or recalling a query assembles its
 preview at the current address. Appended commands follow the bytes already in
-the instruction sequence. A byte query retains its usual repeat behavior
+the instruction sequence. The preview still restores alternatives by their
+position in the new candidate list. A byte query retains its usual repeat behavior
 because it does not depend on instruction addresses.
 Hex compares raw bytes. The field displays one space after each byte and
 Left and Right skip these spaces. A lone final hex digit supplies the high digit

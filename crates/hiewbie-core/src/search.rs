@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::assembly::CompiledInstruction;
+use crate::assembly::SelectedInstructionEncoding;
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
@@ -203,7 +203,7 @@ impl SearchPattern {
 
 #[derive(Clone, Debug)]
 pub(crate) struct InstructionPatternPlan {
-    pub parts: Vec<CompiledInstructionSearchPart>,
+    pub parts: Vec<SelectedInstructionEncoding>,
     pub revision: InstructionSearchRevision,
     pub mode: DecodeMode,
     pub endian: Endian,
@@ -250,14 +250,6 @@ impl InstructionSearchRevision {
     }
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct CompiledInstructionSearchPart {
-    pub instruction: CompiledInstruction,
-    pub candidate: usize,
-    pub bytes: Vec<u8>,
-    pub address_sensitive: bool,
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct InstructionSearchMapping {
     pub file: FileRange,
@@ -267,7 +259,7 @@ pub(crate) struct InstructionSearchMapping {
 
 #[derive(Clone, Debug)]
 struct InstructionPattern {
-    parts: Vec<CompiledPatternPart>,
+    parts: Vec<SelectedInstructionEncoding>,
     revision: InstructionSearchRevision,
     profile: InstructionProfile,
     endian: Endian,
@@ -275,14 +267,6 @@ struct InstructionPattern {
     raw_base: Option<VirtualAddress>,
     step: InstructionSearchStep,
     width: usize,
-}
-
-#[derive(Clone, Debug)]
-struct CompiledPatternPart {
-    instruction: CompiledInstruction,
-    candidate: usize,
-    bytes: Vec<u8>,
-    address_sensitive: bool,
 }
 
 impl SearchRequest {
@@ -337,34 +321,27 @@ impl SearchRequest {
             return Err(Error::InvalidPattern("the instruction pattern is empty"));
         }
         let mut width = 0usize;
-        let mut parts = Vec::with_capacity(plan.parts.len());
-        for part in plan.parts {
-            if part.bytes.is_empty() {
+        for part in &plan.parts {
+            if part.bytes().is_empty() {
                 return Err(Error::InvalidPattern(
                     "an instruction pattern has an empty encoding",
                 ));
             }
-            if part.bytes.len() > plan.mode.max_instruction_len() {
+            if part.bytes().len() > plan.mode.max_instruction_len() {
                 return Err(Error::InvalidPattern(
                     "instruction search encoding is too long",
                 ));
             }
             width = width
-                .checked_add(part.bytes.len())
+                .checked_add(part.bytes().len())
                 .ok_or_else(pattern_limit)?;
             if width > MAX_SEARCH_PATTERN_BYTES {
                 return Err(pattern_limit());
             }
-            parts.push(CompiledPatternPart {
-                instruction: part.instruction,
-                candidate: part.candidate,
-                bytes: part.bytes,
-                address_sensitive: part.address_sensitive,
-            });
         }
         Ok(Self::with_pattern(
             SearchPattern::Instructions(InstructionPattern {
-                parts,
+                parts: plan.parts,
                 profile: InstructionProfile {
                     mode: plan.mode,
                     hiew_x86: plan.revision.context.hiew_x86,
@@ -679,7 +656,7 @@ impl InstructionPattern {
         reader: &mut InstructionRead<'_, S>,
         candidate: u64,
         offset: u64,
-        part: &CompiledPatternPart,
+        part: &SelectedInstructionEncoding,
     ) -> Result<Option<bool>, Error> {
         let Some(start_address) = self.address_at(candidate) else {
             return Ok(Some(false));
@@ -690,7 +667,7 @@ impl InstructionPattern {
         {
             return Ok(Some(false));
         }
-        let width = part.bytes.len();
+        let width = part.bytes().len();
         let Some(address) = start_address
             .get()
             .checked_add(offset - candidate)
@@ -706,20 +683,7 @@ impl InstructionPattern {
         let Some(actual) = reader.read(offset, width)? else {
             return Ok(None);
         };
-        let regenerated;
-        let expected = if part.address_sensitive {
-            let Ok(encodings) = part.instruction.encodings_at(address) else {
-                return Ok(Some(false));
-            };
-            let Some(bytes) = encodings.into_iter().nth(part.candidate) else {
-                return Ok(Some(false));
-            };
-            regenerated = bytes;
-            regenerated.as_slice()
-        } else {
-            part.bytes.as_slice()
-        };
-        if actual != expected {
+        if !part.matches(address, actual) {
             return Ok(Some(false));
         }
         Ok(Some(
@@ -854,7 +818,7 @@ impl InstructionMatcher {
                         Some(true) => {
                             position.phase = InstructionPhase::Match {
                                 part: part + 1,
-                                offset: offset + compiled.bytes.len() as u64,
+                                offset: offset + compiled.bytes().len() as u64,
                             };
                         }
                         Some(false) => {
