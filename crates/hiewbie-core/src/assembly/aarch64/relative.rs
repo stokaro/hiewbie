@@ -1,5 +1,6 @@
-use super::{AssemblyError, condition, gpr, operand_count, sized_field, unsigned};
-use crate::aarch64_prefetch::CACHE_HINTS;
+use super::{
+    AssemblyError, condition, gpr, memory::prefetch_hint, operand_count, sized_field, unsigned,
+};
 use crate::formats::VirtualAddress;
 
 pub(super) fn encode(
@@ -84,17 +85,7 @@ fn displacement(pc: u64, target: u64) -> i128 {
 
 fn literal_form(mnemonic: &str, rt: &str) -> Result<(u32, u32), AssemblyError> {
     if mnemonic == "prfm" {
-        let field = if rt.starts_with('#') {
-            unsigned(rt, 5, &mut |_| None)? as u32
-        } else {
-            CACHE_HINTS
-                .iter()
-                .position(|name| name.eq_ignore_ascii_case(rt))
-                .ok_or(AssemblyError::UnsupportedForm(
-                    "Unknown literal prefetch operation",
-                ))? as u32
-        };
-        return Ok((0xd800_0000, field));
+        return Ok((0xd800_0000, prefetch_hint(rt)?));
     }
     if mnemonic == "ldrsw" {
         let rt = gpr(rt)?.plain()?;

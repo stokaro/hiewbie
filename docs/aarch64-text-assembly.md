@@ -50,7 +50,8 @@ uses the same core for review and application.
 | A64 integer arithmetic | MOV and MOVZ/MOVN/MOVK, ADD/SUB and their flag-setting forms, CMP/CMN, AND/ANDS/ORR/EOR/TST, LSL/LSR/ASR/ROR, MUL/MADD/MSUB, SDIV/UDIV |
 | Carry and conditional operations | ADC/ADCS, SBC/SBCS, NGC/NGCS, conditional selects CSEL/CSINC/CSINV/CSNEG, aliases CINC/CINV/CNEG/CSET/CSETM, and CCMP/CCMN with a register or five-bit immediate and a four-bit NZCV immediate |
 | Bitfields and extract | BFM/SBFM/UBFM, BFC/BFI/BFXIL, SBFIZ/UBFIZ/SBFX/UBFX, sign and zero extension aliases SXTB/SXTH/SXTW and UXTB/UXTH/UXTW, and EXTR |
-| A64 integer and FP/Advanced SIMD memory | LDR/STR with W/X/S/D/Q, LDRB/H and STRB/H, LDRSW, the corresponding LDUR/STUR forms, LDP/STP. Supported forms enforce the appropriate scale, register width, and writeback constraints |
+| A64 integer and FP/Advanced SIMD memory | LDR/STR with W/X/S/D/Q, byte and halfword transfers, LDRSB/SH/SW and corresponding LDUR/STUR forms, unprivileged LDTR/STTR including byte and halfword transfers and LDTRSB/SH/SW, LDP/STP, LDPSW, and LDNP/STNP |
+| Address-based prefetch | PRFM with a scaled immediate or register offset, PRFUM with a signed byte displacement, and FEAT_RPRFM RPRFM with an X range register and a base register |
 | Armv8-A synchronization | LDAR/STLR, LDXR/LDAXR, and STXR/STLXR in byte, halfword, word, and doubleword widths. LDXP/LDAXP and STXP/STLXP for pairs of words or doublewords. CLREX, WFE, WFI, SEV, SEVL, and YIELD |
 | A64 system | NOP, BRK, SVC, DMB/DSB/ISB. MRS/MSR support TPIDR_EL0, FPCR, FPSR, and NZCV. TPIDRRO_EL0, CNTFRQ_EL0, and CNTVCT_EL0 are read-only |
 | FP and Advanced SIMD | Register FADD/FSUB/FMUL/FDIV with matching H/S/D sizes, register vector ADD/SUB on integer arrangements, selected AES and SHA256 operations |
@@ -65,6 +66,21 @@ Bitfield aliases require a nonempty field wholly within the register width.
 Extension aliases accept the canonical W source and the destination width
 specified for the instruction. These aliases emit one word. See the
 [Arm A64 general instruction reference](https://support.arm.com/documentation/100076/0100/A64-Instruction-Set-Reference/A64-General-Instructions?lang=en).
+
+Scale follows the memory element width. For example, LDPSW takes two X
+destinations but scales its displacement by four. LDTR/STTR use a signed
+unscaled byte displacement. LDNP/STNP use a signed scaled displacement.
+Those forms use offset addressing without writeback. Sign-extending byte
+and halfword loads accept W or X destinations, while sign-extending word
+loads require X. [Arm A64 data transfer instructions](https://support.arm.com/documentation/100076/0100/A64-Instruction-Set-Reference/A64-Data-Transfer-Instructions?lang=en)
+
+Address-based PRFM and PRFUM accept cache-hint names and five-bit numeric
+hints. An immediate PRFM operand outside the scaled form can use the
+unscaled PRFUM encoding when it fits. The name IR selects hint 24 in
+unsigned immediate PRFM. RPRFM occupies register-offset PRFM selectors
+24 through 31 and has its own six-bit operation field. Use the RPRFM
+mnemonic for those encodings. [Arm PRFM and IR](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=703) ·
+[Arm FEAT_RPRFM](https://documentation-service.arm.com/static/668bf39069e89f01e39c46dd#page=104)
 
 Exclusive and ordered transfers accept an X register or SP as the address,
 with an optional explicit `#0` offset. Byte and halfword transfers use W

@@ -54,6 +54,13 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
                 "E0 87 3F C8\n",
             ),
             ("clrex #0", &["--entry"], "5F 30 03 D5\n"),
+            ("ldpsw x3, x5, [sp], #-4", &["--entry"], "E3 97 FF 68\n"),
+            (
+                "ldtrsw xzr, [sp, #255t]",
+                &["--offset", ".140002004"],
+                "FF FB 8F B8\n",
+            ),
+            ("rprfm #63t, xzr, [sp]", &["--entry"], "FF FB BF F8\n"),
         ] {
             let mut args = vec!["--read-only", "--assemble", source];
             args.extend_from_slice(position);
@@ -75,6 +82,10 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             (
                 &["--assemble", "stlxr w1, x1, [sp]", "--entry"],
                 "status overlaps a source or base register",
+            ),
+            (
+                &["--assemble", "prfm #24t, [x1, x2]", "--entry"],
+                "use the RPRFM encoding",
             ),
             (
                 &["--assemble", "nop", "--entry", "--endian", "big"],

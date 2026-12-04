@@ -50,10 +50,14 @@ pub(super) fn encode(
         "ldr" | "ldrsw" | "prfm" if args.get(1).is_some_and(|s| !s.starts_with('[')) => {
             relative::encode(&mnemonic, args, address.get(), &mut resolve)
         }
-        "ldr" | "ldrb" | "ldrh" | "ldrsw" | "ldur" | "ldurb" | "ldurh" | "ldursw" | "str"
-        | "strb" | "strh" | "stur" | "sturb" | "sturh" | "ldp" | "stp" => {
+        "ldr" | "ldrb" | "ldrh" | "ldrsb" | "ldrsh" | "ldrsw" | "ldur" | "ldurb" | "ldurh"
+        | "ldursb" | "ldursh" | "ldursw" | "ldtr" | "ldtrb" | "ldtrh" | "ldtrsb" | "ldtrsh"
+        | "ldtrsw" | "str" | "strb" | "strh" | "stur" | "sturb" | "sturh" | "sttr" | "sttrb"
+        | "sttrh" | "ldp" | "ldpsw" | "stp" | "ldnp" | "stnp" => {
             memory::encode(&mnemonic, args, &mut resolve)
         }
+        "prfm" | "prfum" => memory::prefetch(&mnemonic, args, &mut resolve),
+        "rprfm" => memory::range_prefetch(args),
         "ldar" | "ldarb" | "ldarh" | "stlr" | "stlrb" | "stlrh" | "ldxr" | "ldxrb" | "ldxrh"
         | "ldaxr" | "ldaxrb" | "ldaxrh" | "stxr" | "stxrb" | "stxrh" | "stlxr" | "stlxrb"
         | "stlxrh" | "ldxp" | "ldaxp" | "stxp" | "stlxp" => {

@@ -142,6 +142,22 @@ fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
 }
 
 #[test]
+fn aarch64_range_prefetch_seed_preserves_decimal_hints_and_original_bytes() {
+    for (bytes, source) in [
+        ([0xff, 0xfb, 0xbf, 0xf8], "rprfm #63t, xzr, [sp]"),
+        ([0x18, 0x68, 0xa2, 0xf8], "rprfm #16t, x2, [x0]"),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        assert_eq!(editor.assemble_at_cursor(&seeded.text).unwrap(), [bytes]);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
 fn arm64_patch_uses_fixed_width_nops_and_refuses_an_unmapped_span() {
     use aarch64_images::{ARM64_BASE, ARM64_CODE_OFFSET, arm64_elf};
 

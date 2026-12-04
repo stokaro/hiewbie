@@ -581,7 +581,7 @@ try {
     console.log("PASS: Chromium rejected changed bytes and replayed the recorded encoding as one undoable overwrite.");
 
     const aarch64PatchFixture = join(directory, "arm64-asm-review.bin");
-    const aarch64Original = Buffer.from("C0035FD6C0035FD6E0031FAA", "hex");
+    const aarch64Original = Buffer.from("C0035FD6C0035FD6E0031FAA1F2003D5", "hex");
     await writeFile(aarch64PatchFixture, aarch64Original);
     await selectFile("#file", aarch64PatchFixture);
     await poll("the AArch64 instruction patch fixture", async () => (await text("#filename")) === "arm64-asm-review.bin");
@@ -621,15 +621,21 @@ try {
     await poll("the exclusive-pair store preview", async () =>
         (await text(".assembly-comparison")) === "Before\nE0 03 1F AA\nAfter\nE0 87 3F C8");
     await clickFormButton("Apply");
+    await waitPosition("000000000000000C");
+    await clickLabel("F2 Asm");
+    await submit("ldpsw x3, x5, [sp], #-4");
+    await poll("the sign-extending pair load preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n1F 20 03 D5\nAfter\nE3 97 FF 68");
+    await clickFormButton("Apply");
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     assert.deepEqual(await downloadBytes("arm64-asm-review.bin.patched", aarch64Original.length),
-        Buffer.from("020000141F2003D5E0873FC8", "hex"));
+        Buffer.from("020000141F2003D5E0873FC8E397FF68", "hex"));
     assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
     await key("Escape");
     await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium rejected an overlapping AArch64 status register and unaligned padding, then downloaded the exact branch, NOP, and exclusive-pair store.");
+    console.log("PASS: Chromium rejected an overlapping AArch64 status register and unaligned padding, then downloaded the exact branch, NOP, exclusive store pair, and sign-extending load pair.");
 
     const semanticFixture = join(directory, "semantic-search.bin");
     const semanticBytes = Buffer.alloc(0x3f, 0x90);

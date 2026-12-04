@@ -97,6 +97,73 @@ fn aarch64_synchronization_rejects_unencodable_or_unpredictable_operands() {
 }
 
 #[test]
+fn aarch64_memory_assembly_checks_registers_offsets_and_prefetch_allocation() {
+    for (source, reason) in [
+        ("ldrsb s1, [x2]", "require a W or X register"),
+        ("ldrsh w1, [x1, #2]!", "Writeback address overlaps"),
+        ("ldrsh w1, [x2, w3, sxtw #2]", "Address shift must match"),
+        (
+            "ldursb w1, [x2], #1",
+            "Unscaled mnemonics do not allow writeback",
+        ),
+        ("ldtrsw w1, [sp]", "require an X register"),
+        (
+            "ldtr d0, [sp]",
+            "Unprivileged transfers require a W or X register",
+        ),
+        ("ldtr w1, [x2, x3]", "require a signed immediate"),
+        (
+            "sttrb w0, [sp, #1]!",
+            "Unprivileged mnemonics do not allow writeback",
+        ),
+        ("sttrh x0, [x1]", "require a W register"),
+        (
+            "ldtr w1, [sp, #256t]",
+            "signed displacement is out of range",
+        ),
+        (
+            "ldtrsh w1, [sp, #-257t]",
+            "signed displacement is out of range",
+        ),
+        ("ldpsw w1, w2, [x0]", "LDPSW requires two X registers"),
+        ("ldpsw x1, x1, [sp]", "distinct load destinations"),
+        ("ldpsw x1, x2, [x2, #4]!", "Writeback address overlaps"),
+        (
+            "ldpsw x1, x2, [sp, #256t]",
+            "signed displacement is out of range",
+        ),
+        ("ldnp s1, s1, [sp]", "distinct load destinations"),
+        ("ldnp q1, d2, [sp]", "matching widths"),
+        (
+            "ldnp w1, w2, [sp, #4]!",
+            "Non-temporal pairs do not allow writeback",
+        ),
+        (
+            "stnp x1, x2, [sp], #8",
+            "Non-temporal pairs do not allow writeback",
+        ),
+        ("stnp q1, q2, [sp, #4]", "displacement is unaligned"),
+        ("prfm #24t, [x1, x2]", "use the RPRFM encoding"),
+        ("prfm ir, [sp, #7]", "Unknown AArch64 prefetch operation"),
+        ("prfum ir, [sp]", "Unknown AArch64 prefetch operation"),
+        (
+            "prfum pldl1keep, [sp, x0]",
+            "Prefetch requires a valid offset",
+        ),
+        (
+            "prfm pldl1keep, [sp, #4]!",
+            "Prefetch requires a valid offset",
+        ),
+        ("rprfm #64t, x1, [sp]", "immediate is out of range"),
+        ("rprfm pstkeep, w0, [sp]", "requires an X range register"),
+        ("rprfm pstkeep, x1, [xzr]", "64-bit address register or SP"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_diagnoses_address_register_and_shape_boundaries() {
     for (source, pc) in [
         ("adr x0, 201000", 0x1000), // no ADRP+ADD expansion

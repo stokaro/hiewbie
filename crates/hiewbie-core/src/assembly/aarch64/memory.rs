@@ -2,7 +2,7 @@ use super::{
     AssemblyError, Gpr, gpr, number, operand_count, reg_index, signed_field, sized_field,
     split_operands, unsigned,
 };
-use crate::formats::VirtualAddress;
+use crate::{aarch64_prefetch::CACHE_HINTS, formats::VirtualAddress};
 
 #[derive(Clone, Copy, PartialEq)]
 enum IndexMode {
@@ -54,7 +54,7 @@ pub(super) fn encode(
     operands: &[&str],
     resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<u32, AssemblyError> {
-    if matches!(mnemonic, "ldp" | "stp") {
+    if matches!(mnemonic, "ldp" | "ldpsw" | "stp" | "ldnp" | "stnp") {
         return pair(mnemonic, operands, resolve);
     }
     let ([rt, memory] | [rt, memory, _]) = operands else {
@@ -63,13 +63,30 @@ pub(super) fn encode(
     let rt = register(rt)?;
     let load = mnemonic.starts_with('l');
     let unscaled = mnemonic.starts_with("ldur") || mnemonic.starts_with("stur");
-    let (opcode, shift) = if mnemonic.ends_with("sw") {
-        if rt.class != Class::X {
+    let unprivileged = mnemonic.starts_with("ldtr") || mnemonic.starts_with("sttr");
+    if unprivileged && !rt.class.general() {
+        return Err(AssemblyError::UnsupportedForm(
+            "Unprivileged transfers require a W or X register",
+        ));
+    }
+    let signed_size = ["sb", "sh", "sw"]
+        .iter()
+        .position(|suffix| mnemonic.ends_with(suffix));
+    let (opcode, shift) = if let Some(size) = signed_size {
+        if size == 2 && rt.class != Class::X {
             return Err(AssemblyError::UnsupportedForm(
-                "LDRSW requires an X register",
+                "Sign-extending word loads require an X register",
             ));
         }
-        (0xb980_0000, 2)
+        if !rt.class.general() {
+            return Err(AssemblyError::UnsupportedForm(
+                "Sign-extending loads require a W or X register",
+            ));
+        }
+        // The size is the memory element width. The opc field selects W or X.
+        let size = size as u32;
+        let word_result = u32::from(rt.class == Class::W) << 22;
+        (0x3980_0000 | (size << 30) | word_result, size)
     } else if mnemonic.ends_with('b') || mnemonic.ends_with('h') {
         if rt.class != Class::W {
             return Err(AssemblyError::UnsupportedForm(
@@ -99,25 +116,33 @@ pub(super) fn encode(
             index,
             option,
             scaled,
-        } if !unscaled => Ok(unscaled_opcode
+        } if !unscaled && !unprivileged => Ok(unscaled_opcode
             | 0x0020_0800
             | (index << 16)
             | (option << 13)
             | (u32::from(scaled) << 12)
             | registers),
-        Offset::Register { .. } => Err(AssemblyError::UnsupportedForm(
-            "Unscaled memory operands require a signed immediate",
-        )),
+        Offset::Register { .. } => Err(AssemblyError::UnsupportedForm(if unprivileged {
+            "Unprivileged memory operands require a signed immediate"
+        } else {
+            "Unscaled memory operands require a signed immediate"
+        })),
         Offset::Immediate(displacement, mode) => {
             if unscaled && mode != IndexMode::Offset {
                 return Err(AssemblyError::UnsupportedForm(
                     "Unscaled mnemonics do not allow writeback",
                 ));
             }
+            if unprivileged && mode != IndexMode::Offset {
+                return Err(AssemblyError::UnsupportedForm(
+                    "Unprivileged mnemonics do not allow writeback",
+                ));
+            }
             check_writeback(mode, base, rt)?;
             let scale = 1_i128 << shift;
             if mode == IndexMode::Offset
                 && !unscaled
+                && !unprivileged
                 && displacement % scale == 0
                 && (0..4096).contains(&(displacement / scale))
             {
@@ -125,6 +150,7 @@ pub(super) fn encode(
             }
             let field = signed_field(displacement, 9)?;
             let mode = match mode {
+                IndexMode::Offset if unprivileged => 2,
                 IndexMode::Offset => 0,
                 IndexMode::Pre => 3,
                 IndexMode::Post => 1,
@@ -144,39 +170,159 @@ fn pair(
     };
     let first = register(first)?;
     let second = register(second)?;
-    if first.class != second.class || (mnemonic == "ldp" && first.index == second.index) {
+    let load = mnemonic.starts_with('l');
+    let signed = mnemonic == "ldpsw";
+    let non_temporal = matches!(mnemonic, "ldnp" | "stnp");
+    if first.class != second.class || (load && first.index == second.index) {
         return Err(AssemblyError::UnsupportedForm(
             "Register pair requires matching widths and distinct load destinations",
         ));
     }
-    let shift = first.class.shift();
+    if signed && first.class != Class::X {
+        return Err(AssemblyError::UnsupportedForm(
+            "LDPSW requires two X registers",
+        ));
+    }
+    let shift = if signed { 2 } else { first.class.shift() };
     let (base, offset) = address(memory, operands.get(3).copied(), shift, resolve)?;
     let Offset::Immediate(displacement, mode) = offset else {
         return Err(AssemblyError::UnsupportedForm(
             "Register pairs require an immediate offset",
         ));
     };
+    if non_temporal && mode != IndexMode::Offset {
+        return Err(AssemblyError::UnsupportedForm(
+            "Non-temporal pairs do not allow writeback",
+        ));
+    }
     check_writeback(mode, base, first)?;
     check_writeback(mode, base, second)?;
     let field = sized_field(displacement, 7, 1 << shift)?;
     let opcode = match first.class {
         Class::W => 0x2900_0000,
+        Class::X if signed => 0x6900_0000,
         Class::X => 0xa900_0000,
         Class::S => 0x2d00_0000,
         Class::D => 0x6d00_0000,
         Class::Q => 0xad00_0000,
     };
     let opcode = match mode {
+        IndexMode::Offset if non_temporal => opcode & !0x0100_0000,
         IndexMode::Offset => opcode,
         IndexMode::Pre => opcode | 0x0080_0000,
         IndexMode::Post => (opcode & !0x0100_0000) | 0x0080_0000,
     };
     Ok(opcode
-        | (u32::from(mnemonic == "ldp") << 22)
+        | (u32::from(load) << 22)
         | (field << 15)
         | (second.index << 10)
         | (base.index << 5)
         | first.index)
+}
+
+pub(super) fn prefetch_hint(hint: &str) -> Result<u32, AssemblyError> {
+    if hint.starts_with('#') {
+        return Ok(unsigned(hint, 5, &mut |_| None)? as u32);
+    }
+    CACHE_HINTS
+        .iter()
+        .position(|name| name.eq_ignore_ascii_case(hint))
+        .map(|field| field as u32)
+        .ok_or(AssemblyError::UnsupportedForm(
+            "Unknown AArch64 prefetch operation",
+        ))
+}
+
+pub(super) fn prefetch(
+    mnemonic: &str,
+    operands: &[&str],
+    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+) -> Result<u32, AssemblyError> {
+    let [hint, memory] = operands else {
+        return operand_count();
+    };
+    let (base, offset) = address(memory, None, 3, resolve)?;
+    let rn = base.index << 5;
+    match offset {
+        Offset::Register {
+            index,
+            option,
+            scaled,
+        } if mnemonic == "prfm" => {
+            let hint = prefetch_hint(hint)?;
+            if hint >= 24 {
+                return Err(AssemblyError::UnsupportedForm(
+                    "Register-offset hint values 24 to 31 use the RPRFM encoding",
+                ));
+            }
+            Ok(
+                0xf8a0_0800
+                    | (index << 16)
+                    | (option << 13)
+                    | (u32::from(scaled) << 12)
+                    | rn
+                    | hint,
+            )
+        }
+        Offset::Immediate(bytes, IndexMode::Offset)
+            if mnemonic == "prfm" && (0..32768).contains(&bytes) && bytes % 8 == 0 =>
+        {
+            // IR has an architectural name only in the unsigned immediate form.
+            let hint = if hint.eq_ignore_ascii_case("ir") {
+                24
+            } else {
+                prefetch_hint(hint)?
+            };
+            Ok(0xf980_0000 | ((bytes as u32 / 8) << 10) | rn | hint)
+        }
+        Offset::Immediate(bytes, IndexMode::Offset) => {
+            let field = signed_field(bytes, 9)?;
+            Ok(0xf880_0000 | (field << 12) | rn | prefetch_hint(hint)?)
+        }
+        _ => Err(AssemblyError::UnsupportedForm(
+            "Prefetch requires a valid offset without writeback",
+        )),
+    }
+}
+
+pub(super) fn range_prefetch(operands: &[&str]) -> Result<u32, AssemblyError> {
+    let [hint, range, base] = operands else {
+        return operand_count();
+    };
+    let op = if hint.starts_with('#') {
+        unsigned(hint, 6, &mut |_| None)? as u32
+    } else {
+        match hint.to_ascii_lowercase().as_str() {
+            "pldkeep" => 0,
+            "pstkeep" => 1,
+            "pldstrm" => 4,
+            "pststrm" => 5,
+            _ => {
+                return Err(AssemblyError::UnsupportedForm(
+                    "Unknown AArch64 range prefetch operation",
+                ));
+            }
+        }
+    };
+    let range = gpr(range)?.plain()?;
+    if !range.wide {
+        return Err(AssemblyError::UnsupportedForm(
+            "RPRFM requires an X range register",
+        ));
+    }
+    let base = base
+        .strip_prefix('[')
+        .and_then(|base| base.strip_suffix(']'))
+        .ok_or(AssemblyError::Syntax(
+            "Expected a bracketed RPRFM base register",
+        ))?;
+    let base = gpr(base.trim())?.address()?;
+    Ok(0xf8a0_4818
+        | ((op & 32) << 10)
+        | ((op & 24) << 9)
+        | (op & 7)
+        | (range.index << 16)
+        | (base.index << 5))
 }
 
 fn address(
