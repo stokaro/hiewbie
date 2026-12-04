@@ -191,9 +191,13 @@ special encoding is not treated as the generic ELF64 layout.
 ### AArch64 instruction relocations
 
 The ELF64 structure list recognizes `LD_PREL_LO19`, `ADR_PREL_LO21`,
-`ADR_PREL_PG_HI21`, `ADR_PREL_PG_HI21_NC`, `TSTBR14`, `CONDBR19`, `JUMP26`, and
-`CALL26`. Each row checks the aligned four-byte place and the instruction
-family. Enter follows the validated instruction and **R** follows the exact
+`ADR_PREL_PG_HI21`, `ADR_PREL_PG_HI21_NC`, `TSTBR14`, `CONDBR19`,
+`JUMP26`, and `CALL26`. It also recognizes the low-12 relocations for
+ADD and 8-, 16-, 32-, 64-, and 128-bit loads and stores, plus the GOT
+page and 64-bit GOT load relocations. Each row checks the aligned
+four-byte place and the instruction family. Load and store checks use
+the memory operand width, including sign-extending integer loads and
+SIMD transfers. Enter follows the validated instruction and **R** follows the exact
 relocation entry. The symbol dependency remains separately selectable. A
 mismatched opcode, truncated place, or ambiguous mapping leaves the raw
 entry available and reports why instruction navigation is unavailable.

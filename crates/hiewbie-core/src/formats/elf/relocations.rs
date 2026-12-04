@@ -40,6 +40,9 @@ enum Aarch64Instruction {
     LoadLiteral,
     Adr,
     Adrp,
+    AddLow12,
+    LoadStoreLow12 { width: u8 },
+    GotLoadLow12,
     TestBranch,
     ConditionalBranch,
     Jump,
@@ -57,6 +60,13 @@ impl Aarch64Instruction {
             Self::Adr if word & 0x9f00_0000 == 0x1000_0000 => (adr_field(word), 21, 1),
             // AAELF64 uses the unscaled field of ADRP as the REL addend.
             Self::Adrp if word & 0x9f00_0000 == 0x9000_0000 => (adr_field(word), 21, 1),
+            Self::AddLow12 if word & 0x7fc0_0000 == 0x1100_0000 => ((word >> 10) & 0xfff, 12, 1),
+            Self::LoadStoreLow12 { width } if unsigned_memory_width(word) == Some(width) => {
+                ((word >> 10) & 0xfff, 12, i64::from(width))
+            }
+            Self::GotLoadLow12 if word & 0xffc0_0000 == 0xf940_0000 => {
+                ((word >> 10) & 0xfff, 12, 8)
+            }
             Self::TestBranch if word & 0x7e00_0000 == 0x3600_0000 => ((word >> 5) & 0x3fff, 14, 4),
             Self::ConditionalBranch
                 if word & 0xff00_0000 == 0x5400_0000 || word & 0x7e00_0000 == 0x3400_0000 =>
@@ -73,6 +83,21 @@ impl Aarch64Instruction {
 
 fn adr_field(word: u32) -> u32 {
     (((word >> 5) & 0x7ffff) << 2) | ((word >> 29) & 3)
+}
+
+fn unsigned_memory_width(word: u32) -> Option<u8> {
+    if word & 0x3b00_0000 != 0x3900_0000 {
+        return None;
+    }
+    let size = word >> 30;
+    let vector = word & 0x0400_0000 != 0;
+    let opcode = (word >> 22) & 3;
+    match (vector, size, opcode) {
+        (_, _, 0 | 1) | (false, 0..=2, 2) | (false, 0 | 1, 3) => Some(1 << size),
+        (true, 0, 2 | 3) => Some(16),
+        // The size=3, opc=2 integer form is PRFM. The other fields here are reserved.
+        _ => None,
+    }
 }
 
 impl Type {
@@ -1153,16 +1178,30 @@ pub(crate) fn relocation_width(machine: u16, bits: u8, kind: u32) -> Option<u64>
 // Instruction relocations describe a place in the section inventory. Keep
 // these types separate from the dynamic pointer write-width catalog.
 fn aarch64_instruction_relocation(kind: u32) -> Option<Type> {
-    use Aarch64Instruction::{Adr, Adrp, Call, ConditionalBranch, Jump, LoadLiteral, TestBranch};
+    use Aarch64Instruction::{
+        AddLow12, Adr, Adrp, Call, ConditionalBranch, GotLoadLow12, Jump, LoadLiteral,
+        LoadStoreLow12, TestBranch,
+    };
     let (name, instruction) = match kind {
         273 => ("R_AARCH64_LD_PREL_LO19", LoadLiteral),
         274 => ("R_AARCH64_ADR_PREL_LO21", Adr),
         275 => ("R_AARCH64_ADR_PREL_PG_HI21", Adrp),
         276 => ("R_AARCH64_ADR_PREL_PG_HI21_NC", Adrp),
+        277 => ("R_AARCH64_ADD_ABS_LO12_NC", AddLow12),
+        278 => ("R_AARCH64_LDST8_ABS_LO12_NC", LoadStoreLow12 { width: 1 }),
         279 => ("R_AARCH64_TSTBR14", TestBranch),
         280 => ("R_AARCH64_CONDBR19", ConditionalBranch),
         282 => ("R_AARCH64_JUMP26", Jump),
         283 => ("R_AARCH64_CALL26", Call),
+        284 => ("R_AARCH64_LDST16_ABS_LO12_NC", LoadStoreLow12 { width: 2 }),
+        285 => ("R_AARCH64_LDST32_ABS_LO12_NC", LoadStoreLow12 { width: 4 }),
+        286 => ("R_AARCH64_LDST64_ABS_LO12_NC", LoadStoreLow12 { width: 8 }),
+        299 => (
+            "R_AARCH64_LDST128_ABS_LO12_NC",
+            LoadStoreLow12 { width: 16 },
+        ),
+        311 => ("R_AARCH64_ADR_GOT_PAGE", Adrp),
+        312 => ("R_AARCH64_LD64_GOT_LO12_NC", GotLoadLow12),
         _ => return None,
     };
     Some(Type {

@@ -297,7 +297,7 @@ fn scalar_type_matrix_has_independent_patch_widths_in_both_orders_and_table_kind
 }
 
 #[test]
-fn aarch64_pc_relative_relocations_check_instruction_bytes_and_addends() {
+fn aarch64_instruction_relocations_check_instruction_bytes_and_addends() {
     // Words independently assembled with LLVM MC 23.1.6. ADRP uses the signed
     // immediate before scaling, so its -12288-byte displacement has addend -3.
     let cases = [
@@ -317,6 +317,15 @@ fn aarch64_pc_relative_relocations_check_instruction_bytes_and_addends() {
         (280, "CONDBR19", 0x547f_ffe0, 1048572),
         (282, "JUMP26", 0x1600_0000, -134217728),
         (283, "CALL26", 0x95ff_ffff, 134217724),
+        (277, "ADD_ABS_LO12_NC", 0x913f_e0a3, -8),
+        (277, "ADD_ABS_LO12_NC", 0x1100_a3eb, 40),
+        (278, "LDST8_ABS_LO12_NC", 0x397f_fc02, -1),
+        (284, "LDST16_ABS_LO12_NC", 0x793f_fc03, -2),
+        (285, "LDST32_ABS_LO12_NC", 0xb9bf_fc04, -4),
+        (286, "LDST64_ABS_LO12_NC", 0xfd3f_fc05, -8),
+        (299, "LDST128_ABS_LO12_NC", 0x3dff_fc06, -16),
+        (311, "ADR_GOT_PAGE", 0xf0ff_ffe7, -1),
+        (312, "LD64_GOT_LO12_NC", 0xf97f_fce7, -8),
     ];
     for big in [false, true] {
         for file_type in [1, 2, 3] {
@@ -360,6 +369,17 @@ fn aarch64_pc_relative_relocations_check_instruction_bytes_and_addends() {
             (274, 0x9000_0000, 8, "expected AArch64 instruction"),
             (275, 0x1000_0000, 8, "expected AArch64 instruction"),
             (280, 0x3600_0000, 8, "expected AArch64 instruction"),
+            (277, 0xd100_20a3, 8, "expected AArch64 instruction"), // SUB
+            (277, 0x9140_20a3, 8, "expected AArch64 instruction"), // shifted ADD
+            (278, 0x3861_6802, 8, "expected AArch64 instruction"), // register offset
+            (284, 0x7840_2003, 8, "expected AArch64 instruction"), // unscaled offset
+            (285, 0xf940_0404, 8, "expected AArch64 instruction"), // 64-bit LDR
+            (286, 0xf9bf_fc00, 8, "expected AArch64 instruction"), // PRFM
+            (299, 0x7dff_fc06, 8, "expected AArch64 instruction"), // reserved SIMD size
+            (311, 0x1000_0007, 8, "expected AArch64 instruction"), // ADR
+            (312, 0xf93f_fce7, 8, "expected AArch64 instruction"), // STR to GOT
+            (312, 0xf97f_fce7, 9, "misaligned"),
+            (312, 0xf97f_fce7, 64, "exceeds"),
             (283, 0x9400_0000, 9, "misaligned"),
             (283, 0x9400_0000, 64, "exceeds"),
         ] {
