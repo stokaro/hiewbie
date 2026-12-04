@@ -1,6 +1,8 @@
 pub(in crate::assembly::aarch64) mod conversion;
 pub(in crate::assembly::aarch64) mod floating;
+pub(in crate::assembly::aarch64) mod indexed;
 pub(in crate::assembly::aarch64) mod integer;
+pub(in crate::assembly::aarch64) mod modified;
 pub(in crate::assembly::aarch64) mod structure;
 pub(in crate::assembly::aarch64) mod width;
 
@@ -173,17 +175,22 @@ struct Lane {
     index: u32,
 }
 
+fn lane_parts(text: &str) -> Result<(u32, &str, &str), AssemblyError> {
+    let (register, lane) = shaped(text, 'v', 31)?;
+    let (element, index) = lane
+        .strip_suffix(']')
+        .and_then(|lane| lane.split_once('['))
+        .ok_or(AssemblyError::Syntax(
+            "Expected an Advanced SIMD lane index",
+        ))?;
+    Ok((register, element, index.trim()))
+}
+
 impl Lane {
     fn parse(text: &str) -> Result<Self, AssemblyError> {
-        let (register, lane) = shaped(text, 'v', 31)?;
-        let (size, index) = lane
-            .strip_suffix(']')
-            .and_then(|lane| lane.split_once('['))
-            .ok_or(AssemblyError::Syntax(
-                "Expected an Advanced SIMD lane index",
-            ))?;
+        let (register, size, index) = lane_parts(text)?;
         let size = element(size)?;
-        let index = reg_index(index.trim(), (16 >> size) - 1)
+        let index = reg_index(index, (16 >> size) - 1)
             .map_err(|_| AssemblyError::OutOfRange("Invalid Advanced SIMD lane index"))?;
         Ok(Self {
             register,

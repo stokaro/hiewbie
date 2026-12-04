@@ -43,6 +43,10 @@ pub(super) fn encode(
     let mnemonic = mnemonic.to_ascii_lowercase();
     let operands = split_operands(operands)?;
     let args = operands.as_slice();
+    if let Some(result) = vector::advsimd::indexed::encode(&mnemonic, args, &mut resolve) {
+        return result;
+    }
+
     match mnemonic.as_str() {
         "b" | "bl" | "cbz" | "cbnz" | "tbz" | "tbnz" | "adr" | "adrp" => {
             relative::encode(&mnemonic, args, address.get(), &mut resolve)
@@ -99,6 +103,15 @@ pub(super) fn encode(
                     .is_some_and(|operand| is_simd_register(operand) && operand.contains('[')) =>
         {
             vector::advsimd::encode(&mnemonic, args, &mut resolve)
+        }
+        "movi" | "mvni" => vector::advsimd::modified::encode(&mnemonic, args, &mut resolve),
+        "orr" | "bic"
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand))
+                && args.get(1).is_some_and(|operand| operand.starts_with('#')) =>
+        {
+            vector::advsimd::modified::encode(&mnemonic, args, &mut resolve)
         }
         "and" | "bic" | "orr" | "orn" | "eor" | "mvn" | "rbit" | "cnt" | "rev16" | "rev32"
         | "rev64"

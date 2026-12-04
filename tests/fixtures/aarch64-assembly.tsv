@@ -1,5 +1,5 @@
 # LLVM MC 23.1.6, aarch64-unknown-linux-gnu
-# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt,+d128,+the,+rme,+mec,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid,+spe,+xs,+trbe,+ssbs,+sb,+wfxt,+faminmax,+bf16,+fp8
+# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt,+d128,+the,+rme,+mec,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid,+spe,+xs,+trbe,+ssbs,+sb,+wfxt,+faminmax,+bf16,+fp8,+dotprod,+i8mm,+rdm,+fp16fml,+complxnum,+f8f16mm,+f8f32mm,+fp8dot2,+fp8dot4,+fp8fma,+f16f32dot
 # hexadecimal PC, bytes in file order, Hiewbie input, LLVM source with offsets
 140001FF8	0C000014	b 140002028	b #48
 140001FF8	F6FFFF97	bl 140001FD0	bl #-40
@@ -1977,3 +1977,329 @@
 5A3C	20FE406F	fcvtzu v0.2d, v17.2d, #64t	fcvtzu v0.2d, v17.2d, #64
 5A40	20CA614E	fcvtas v0.2d, v17.2d	fcvtas v0.2d, v17.2d
 5A44	20CA616E	fcvtau v0.2d, v17.2d	fcvtau v0.2d, v17.2d
+# Advanced SIMD modified immediate and indexed element
+5B00	0014002F	bic v0.2s, #0x0	bic v0.2s, #0x0
+5B04	0054002F	bic v0.2s, #0x0, lsl #16	bic v0.2s, #0x0, lsl #16
+5B08	0074002F	bic v0.2s, #0x0, lsl #24	bic v0.2s, #0x0, lsl #24
+5B0C	0034002F	bic v0.2s, #0x0, lsl #8	bic v0.2s, #0x0, lsl #8
+5B10	0014042F	bic v0.2s, #0x80	bic v0.2s, #0x80
+5B14	0054042F	bic v0.2s, #0x80, lsl #16	bic v0.2s, #0x80, lsl #16
+5B18	0074042F	bic v0.2s, #0x80, lsl #24	bic v0.2s, #0x80, lsl #24
+5B1C	0034042F	bic v0.2s, #0x80, lsl #8	bic v0.2s, #0x80, lsl #8
+5B20	E017072F	bic v0.2s, #0xff	bic v0.2s, #0xff
+5B24	E057072F	bic v0.2s, #0xff, lsl #16	bic v0.2s, #0xff, lsl #16
+5B28	E077072F	bic v0.2s, #0xff, lsl #24	bic v0.2s, #0xff, lsl #24
+5B2C	E037072F	bic v0.2s, #0xff, lsl #8	bic v0.2s, #0xff, lsl #8
+5B30	0094002F	bic v0.4h, #0x0	bic v0.4h, #0x0
+5B34	00B4002F	bic v0.4h, #0x0, lsl #8	bic v0.4h, #0x0, lsl #8
+5B38	0094042F	bic v0.4h, #0x80	bic v0.4h, #0x80
+5B3C	00B4042F	bic v0.4h, #0x80, lsl #8	bic v0.4h, #0x80, lsl #8
+5B40	E097072F	bic v0.4h, #0xff	bic v0.4h, #0xff
+5B44	E0B7072F	bic v0.4h, #0xff, lsl #8	bic v0.4h, #0xff, lsl #8
+5B48	0014006F	bic v0.4s, #0x0	bic v0.4s, #0x0
+5B4C	0054006F	bic v0.4s, #0x0, lsl #16	bic v0.4s, #0x0, lsl #16
+5B50	0074006F	bic v0.4s, #0x0, lsl #24	bic v0.4s, #0x0, lsl #24
+5B54	0034006F	bic v0.4s, #0x0, lsl #8	bic v0.4s, #0x0, lsl #8
+5B58	0014046F	bic v0.4s, #0x80	bic v0.4s, #0x80
+5B5C	0054046F	bic v0.4s, #0x80, lsl #16	bic v0.4s, #0x80, lsl #16
+5B60	0074046F	bic v0.4s, #0x80, lsl #24	bic v0.4s, #0x80, lsl #24
+5B64	0034046F	bic v0.4s, #0x80, lsl #8	bic v0.4s, #0x80, lsl #8
+5B68	E017076F	bic v0.4s, #0xff	bic v0.4s, #0xff
+5B6C	E057076F	bic v0.4s, #0xff, lsl #16	bic v0.4s, #0xff, lsl #16
+5B70	E077076F	bic v0.4s, #0xff, lsl #24	bic v0.4s, #0xff, lsl #24
+5B74	E037076F	bic v0.4s, #0xff, lsl #8	bic v0.4s, #0xff, lsl #8
+5B78	0094006F	bic v0.8h, #0x0	bic v0.8h, #0x0
+5B7C	00B4006F	bic v0.8h, #0x0, lsl #8	bic v0.8h, #0x0, lsl #8
+5B80	0094046F	bic v0.8h, #0x80	bic v0.8h, #0x80
+5B84	00B4046F	bic v0.8h, #0x80, lsl #8	bic v0.8h, #0x80, lsl #8
+5B88	E097076F	bic v0.8h, #0xff	bic v0.8h, #0xff
+5B8C	E0B7076F	bic v0.8h, #0xff, lsl #8	bic v0.8h, #0xff, lsl #8
+5B90	00E4002F	movi d0, #0x0	movi d0, #0x0
+5B94	20E4002F	movi d0, #0xff	movi d0, #0xff
+5B98	20E4042F	movi d0, #0xff000000000000ff	movi d0, #0xff000000000000ff
+5B9C	00E4004F	movi v0.16b, #0x0	movi v0.16b, #0x0
+5BA0	00E4044F	movi v0.16b, #0x80	movi v0.16b, #0x80
+5BA4	E0E7074F	movi v0.16b, #0xff	movi v0.16b, #0xff
+5BA8	00E4006F	movi v0.2d, #0x0	movi v0.2d, #0x0
+5BAC	20E4006F	movi v0.2d, #0xff	movi v0.2d, #0xff
+5BB0	20E4046F	movi v0.2d, #0xff000000000000ff	movi v0.2d, #0xff000000000000ff
+5BB4	0004000F	movi v0.2s, #0x0	movi v0.2s, #0x0
+5BB8	0044000F	movi v0.2s, #0x0, lsl #16	movi v0.2s, #0x0, lsl #16
+5BBC	0064000F	movi v0.2s, #0x0, lsl #24	movi v0.2s, #0x0, lsl #24
+5BC0	0024000F	movi v0.2s, #0x0, lsl #8	movi v0.2s, #0x0, lsl #8
+5BC4	00D4000F	movi v0.2s, #0x0, msl #16	movi v0.2s, #0x0, msl #16
+5BC8	00C4000F	movi v0.2s, #0x0, msl #8	movi v0.2s, #0x0, msl #8
+5BCC	0004040F	movi v0.2s, #0x80	movi v0.2s, #0x80
+5BD0	0044040F	movi v0.2s, #0x80, lsl #16	movi v0.2s, #0x80, lsl #16
+5BD4	0064040F	movi v0.2s, #0x80, lsl #24	movi v0.2s, #0x80, lsl #24
+5BD8	0024040F	movi v0.2s, #0x80, lsl #8	movi v0.2s, #0x80, lsl #8
+5BDC	00D4040F	movi v0.2s, #0x80, msl #16	movi v0.2s, #0x80, msl #16
+5BE0	00C4040F	movi v0.2s, #0x80, msl #8	movi v0.2s, #0x80, msl #8
+5BE4	E007070F	movi v0.2s, #0xff	movi v0.2s, #0xff
+5BE8	E047070F	movi v0.2s, #0xff, lsl #16	movi v0.2s, #0xff, lsl #16
+5BEC	E067070F	movi v0.2s, #0xff, lsl #24	movi v0.2s, #0xff, lsl #24
+5BF0	E027070F	movi v0.2s, #0xff, lsl #8	movi v0.2s, #0xff, lsl #8
+5BF4	E0D7070F	movi v0.2s, #0xff, msl #16	movi v0.2s, #0xff, msl #16
+5BF8	E0C7070F	movi v0.2s, #0xff, msl #8	movi v0.2s, #0xff, msl #8
+5BFC	0084000F	movi v0.4h, #0x0	movi v0.4h, #0x0
+5C00	00A4000F	movi v0.4h, #0x0, lsl #8	movi v0.4h, #0x0, lsl #8
+5C04	0084040F	movi v0.4h, #0x80	movi v0.4h, #0x80
+5C08	00A4040F	movi v0.4h, #0x80, lsl #8	movi v0.4h, #0x80, lsl #8
+5C0C	E087070F	movi v0.4h, #0xff	movi v0.4h, #0xff
+5C10	E0A7070F	movi v0.4h, #0xff, lsl #8	movi v0.4h, #0xff, lsl #8
+5C14	0004004F	movi v0.4s, #0x0	movi v0.4s, #0x0
+5C18	0044004F	movi v0.4s, #0x0, lsl #16	movi v0.4s, #0x0, lsl #16
+5C1C	0064004F	movi v0.4s, #0x0, lsl #24	movi v0.4s, #0x0, lsl #24
+5C20	0024004F	movi v0.4s, #0x0, lsl #8	movi v0.4s, #0x0, lsl #8
+5C24	00D4004F	movi v0.4s, #0x0, msl #16	movi v0.4s, #0x0, msl #16
+5C28	00C4004F	movi v0.4s, #0x0, msl #8	movi v0.4s, #0x0, msl #8
+5C2C	0004044F	movi v0.4s, #0x80	movi v0.4s, #0x80
+5C30	0044044F	movi v0.4s, #0x80, lsl #16	movi v0.4s, #0x80, lsl #16
+5C34	0064044F	movi v0.4s, #0x80, lsl #24	movi v0.4s, #0x80, lsl #24
+5C38	0024044F	movi v0.4s, #0x80, lsl #8	movi v0.4s, #0x80, lsl #8
+5C3C	00D4044F	movi v0.4s, #0x80, msl #16	movi v0.4s, #0x80, msl #16
+5C40	00C4044F	movi v0.4s, #0x80, msl #8	movi v0.4s, #0x80, msl #8
+5C44	E007074F	movi v0.4s, #0xff	movi v0.4s, #0xff
+5C48	E047074F	movi v0.4s, #0xff, lsl #16	movi v0.4s, #0xff, lsl #16
+5C4C	E067074F	movi v0.4s, #0xff, lsl #24	movi v0.4s, #0xff, lsl #24
+5C50	E027074F	movi v0.4s, #0xff, lsl #8	movi v0.4s, #0xff, lsl #8
+5C54	E0D7074F	movi v0.4s, #0xff, msl #16	movi v0.4s, #0xff, msl #16
+5C58	E0C7074F	movi v0.4s, #0xff, msl #8	movi v0.4s, #0xff, msl #8
+5C5C	00E4000F	movi v0.8b, #0x0	movi v0.8b, #0x0
+5C60	00E4040F	movi v0.8b, #0x80	movi v0.8b, #0x80
+5C64	E0E7070F	movi v0.8b, #0xff	movi v0.8b, #0xff
+5C68	0084004F	movi v0.8h, #0x0	movi v0.8h, #0x0
+5C6C	00A4004F	movi v0.8h, #0x0, lsl #8	movi v0.8h, #0x0, lsl #8
+5C70	0084044F	movi v0.8h, #0x80	movi v0.8h, #0x80
+5C74	00A4044F	movi v0.8h, #0x80, lsl #8	movi v0.8h, #0x80, lsl #8
+5C78	E087074F	movi v0.8h, #0xff	movi v0.8h, #0xff
+5C7C	E0A7074F	movi v0.8h, #0xff, lsl #8	movi v0.8h, #0xff, lsl #8
+5C80	0004002F	mvni v0.2s, #0x0	mvni v0.2s, #0x0
+5C84	0044002F	mvni v0.2s, #0x0, lsl #16	mvni v0.2s, #0x0, lsl #16
+5C88	0064002F	mvni v0.2s, #0x0, lsl #24	mvni v0.2s, #0x0, lsl #24
+5C8C	0024002F	mvni v0.2s, #0x0, lsl #8	mvni v0.2s, #0x0, lsl #8
+5C90	00D4002F	mvni v0.2s, #0x0, msl #16	mvni v0.2s, #0x0, msl #16
+5C94	00C4002F	mvni v0.2s, #0x0, msl #8	mvni v0.2s, #0x0, msl #8
+5C98	0004042F	mvni v0.2s, #0x80	mvni v0.2s, #0x80
+5C9C	0044042F	mvni v0.2s, #0x80, lsl #16	mvni v0.2s, #0x80, lsl #16
+5CA0	0064042F	mvni v0.2s, #0x80, lsl #24	mvni v0.2s, #0x80, lsl #24
+5CA4	0024042F	mvni v0.2s, #0x80, lsl #8	mvni v0.2s, #0x80, lsl #8
+5CA8	00D4042F	mvni v0.2s, #0x80, msl #16	mvni v0.2s, #0x80, msl #16
+5CAC	00C4042F	mvni v0.2s, #0x80, msl #8	mvni v0.2s, #0x80, msl #8
+5CB0	E007072F	mvni v0.2s, #0xff	mvni v0.2s, #0xff
+5CB4	E047072F	mvni v0.2s, #0xff, lsl #16	mvni v0.2s, #0xff, lsl #16
+5CB8	E067072F	mvni v0.2s, #0xff, lsl #24	mvni v0.2s, #0xff, lsl #24
+5CBC	E027072F	mvni v0.2s, #0xff, lsl #8	mvni v0.2s, #0xff, lsl #8
+5CC0	E0D7072F	mvni v0.2s, #0xff, msl #16	mvni v0.2s, #0xff, msl #16
+5CC4	E0C7072F	mvni v0.2s, #0xff, msl #8	mvni v0.2s, #0xff, msl #8
+5CC8	0084002F	mvni v0.4h, #0x0	mvni v0.4h, #0x0
+5CCC	00A4002F	mvni v0.4h, #0x0, lsl #8	mvni v0.4h, #0x0, lsl #8
+5CD0	0084042F	mvni v0.4h, #0x80	mvni v0.4h, #0x80
+5CD4	00A4042F	mvni v0.4h, #0x80, lsl #8	mvni v0.4h, #0x80, lsl #8
+5CD8	E087072F	mvni v0.4h, #0xff	mvni v0.4h, #0xff
+5CDC	E0A7072F	mvni v0.4h, #0xff, lsl #8	mvni v0.4h, #0xff, lsl #8
+5CE0	0004006F	mvni v0.4s, #0x0	mvni v0.4s, #0x0
+5CE4	0044006F	mvni v0.4s, #0x0, lsl #16	mvni v0.4s, #0x0, lsl #16
+5CE8	0064006F	mvni v0.4s, #0x0, lsl #24	mvni v0.4s, #0x0, lsl #24
+5CEC	0024006F	mvni v0.4s, #0x0, lsl #8	mvni v0.4s, #0x0, lsl #8
+5CF0	00D4006F	mvni v0.4s, #0x0, msl #16	mvni v0.4s, #0x0, msl #16
+5CF4	00C4006F	mvni v0.4s, #0x0, msl #8	mvni v0.4s, #0x0, msl #8
+5CF8	0004046F	mvni v0.4s, #0x80	mvni v0.4s, #0x80
+5CFC	0044046F	mvni v0.4s, #0x80, lsl #16	mvni v0.4s, #0x80, lsl #16
+5D00	0064046F	mvni v0.4s, #0x80, lsl #24	mvni v0.4s, #0x80, lsl #24
+5D04	0024046F	mvni v0.4s, #0x80, lsl #8	mvni v0.4s, #0x80, lsl #8
+5D08	00D4046F	mvni v0.4s, #0x80, msl #16	mvni v0.4s, #0x80, msl #16
+5D0C	00C4046F	mvni v0.4s, #0x80, msl #8	mvni v0.4s, #0x80, msl #8
+5D10	E007076F	mvni v0.4s, #0xff	mvni v0.4s, #0xff
+5D14	E047076F	mvni v0.4s, #0xff, lsl #16	mvni v0.4s, #0xff, lsl #16
+5D18	E067076F	mvni v0.4s, #0xff, lsl #24	mvni v0.4s, #0xff, lsl #24
+5D1C	E027076F	mvni v0.4s, #0xff, lsl #8	mvni v0.4s, #0xff, lsl #8
+5D20	E0D7076F	mvni v0.4s, #0xff, msl #16	mvni v0.4s, #0xff, msl #16
+5D24	E0C7076F	mvni v0.4s, #0xff, msl #8	mvni v0.4s, #0xff, msl #8
+5D28	0084006F	mvni v0.8h, #0x0	mvni v0.8h, #0x0
+5D2C	00A4006F	mvni v0.8h, #0x0, lsl #8	mvni v0.8h, #0x0, lsl #8
+5D30	0084046F	mvni v0.8h, #0x80	mvni v0.8h, #0x80
+5D34	00A4046F	mvni v0.8h, #0x80, lsl #8	mvni v0.8h, #0x80, lsl #8
+5D38	E087076F	mvni v0.8h, #0xff	mvni v0.8h, #0xff
+5D3C	E0A7076F	mvni v0.8h, #0xff, lsl #8	mvni v0.8h, #0xff, lsl #8
+5D40	0014000F	orr v0.2s, #0x0	orr v0.2s, #0x0
+5D44	0054000F	orr v0.2s, #0x0, lsl #16	orr v0.2s, #0x0, lsl #16
+5D48	0074000F	orr v0.2s, #0x0, lsl #24	orr v0.2s, #0x0, lsl #24
+5D4C	0034000F	orr v0.2s, #0x0, lsl #8	orr v0.2s, #0x0, lsl #8
+5D50	0014040F	orr v0.2s, #0x80	orr v0.2s, #0x80
+5D54	0054040F	orr v0.2s, #0x80, lsl #16	orr v0.2s, #0x80, lsl #16
+5D58	0074040F	orr v0.2s, #0x80, lsl #24	orr v0.2s, #0x80, lsl #24
+5D5C	0034040F	orr v0.2s, #0x80, lsl #8	orr v0.2s, #0x80, lsl #8
+5D60	E017070F	orr v0.2s, #0xff	orr v0.2s, #0xff
+5D64	E057070F	orr v0.2s, #0xff, lsl #16	orr v0.2s, #0xff, lsl #16
+5D68	E077070F	orr v0.2s, #0xff, lsl #24	orr v0.2s, #0xff, lsl #24
+5D6C	E037070F	orr v0.2s, #0xff, lsl #8	orr v0.2s, #0xff, lsl #8
+5D70	0094000F	orr v0.4h, #0x0	orr v0.4h, #0x0
+5D74	00B4000F	orr v0.4h, #0x0, lsl #8	orr v0.4h, #0x0, lsl #8
+5D78	0094040F	orr v0.4h, #0x80	orr v0.4h, #0x80
+5D7C	00B4040F	orr v0.4h, #0x80, lsl #8	orr v0.4h, #0x80, lsl #8
+5D80	E097070F	orr v0.4h, #0xff	orr v0.4h, #0xff
+5D84	E0B7070F	orr v0.4h, #0xff, lsl #8	orr v0.4h, #0xff, lsl #8
+5D88	0014004F	orr v0.4s, #0x0	orr v0.4s, #0x0
+5D8C	0054004F	orr v0.4s, #0x0, lsl #16	orr v0.4s, #0x0, lsl #16
+5D90	0074004F	orr v0.4s, #0x0, lsl #24	orr v0.4s, #0x0, lsl #24
+5D94	0034004F	orr v0.4s, #0x0, lsl #8	orr v0.4s, #0x0, lsl #8
+5D98	0014044F	orr v0.4s, #0x80	orr v0.4s, #0x80
+5D9C	0054044F	orr v0.4s, #0x80, lsl #16	orr v0.4s, #0x80, lsl #16
+5DA0	0074044F	orr v0.4s, #0x80, lsl #24	orr v0.4s, #0x80, lsl #24
+5DA4	0034044F	orr v0.4s, #0x80, lsl #8	orr v0.4s, #0x80, lsl #8
+5DA8	E017074F	orr v0.4s, #0xff	orr v0.4s, #0xff
+5DAC	E057074F	orr v0.4s, #0xff, lsl #16	orr v0.4s, #0xff, lsl #16
+5DB0	E077074F	orr v0.4s, #0xff, lsl #24	orr v0.4s, #0xff, lsl #24
+5DB4	E037074F	orr v0.4s, #0xff, lsl #8	orr v0.4s, #0xff, lsl #8
+5DB8	0094004F	orr v0.8h, #0x0	orr v0.8h, #0x0
+5DBC	00B4004F	orr v0.8h, #0x0, lsl #8	orr v0.8h, #0x0, lsl #8
+5DC0	0094044F	orr v0.8h, #0x80	orr v0.8h, #0x80
+5DC4	00B4044F	orr v0.8h, #0x80, lsl #8	orr v0.8h, #0x80, lsl #8
+5DC8	E097074F	orr v0.8h, #0xff	orr v0.8h, #0xff
+5DCC	E0B7074F	orr v0.8h, #0xff, lsl #8	orr v0.8h, #0xff, lsl #8
+5DD0	A30B290F	fdot v3.2s, v29.8b, v9.4b[3]	fdot v3.2s, v29.8b, v9.4b[3]
+5DD4	A31B390F	fmla v3.4h, v29.4h, v9.h[7]	fmla v3.4h, v29.4h, v9.h[7]
+5DD8	A35B390F	fmls v3.4h, v29.4h, v9.h[7]	fmls v3.4h, v29.4h, v9.h[7]
+5DDC	A39B390F	fmul v3.4h, v29.4h, v9.h[7]	fmul v3.4h, v29.4h, v9.h[7]
+5DE0	A3FB290F	sudot v3.2s, v29.8b, v9.4b[3]	sudot v3.2s, v29.8b, v9.4b[3]
+5DE4	A30B790F	fdot v3.4h, v29.8b, v9.2b[7]	fdot v3.4h, v29.8b, v9.2b[7]
+5DE8	A32B790F	smlal v3.4s, v29.4h, v9.h[7]	smlal v3.4s, v29.4h, v9.h[7]
+5DEC	A33B790F	sqdmlal v3.4s, v29.4h, v9.h[7]	sqdmlal v3.4s, v29.4h, v9.h[7]
+5DF0	A36B790F	smlsl v3.4s, v29.4h, v9.h[7]	smlsl v3.4s, v29.4h, v9.h[7]
+5DF4	A37B790F	sqdmlsl v3.4s, v29.4h, v9.h[7]	sqdmlsl v3.4s, v29.4h, v9.h[7]
+5DF8	A38B790F	mul v3.4h, v29.4h, v9.h[7]	mul v3.4h, v29.4h, v9.h[7]
+5DFC	A39B690F	fdot v3.2s, v29.4h, v9.2h[3]	fdot v3.2s, v29.4h, v9.2h[3]
+5E00	A3AB790F	smull v3.4s, v29.4h, v9.h[7]	smull v3.4s, v29.4h, v9.h[7]
+5E04	A3BB790F	sqdmull v3.4s, v29.4h, v9.h[7]	sqdmull v3.4s, v29.4h, v9.h[7]
+5E08	A3CB790F	sqdmulh v3.4h, v29.4h, v9.h[7]	sqdmulh v3.4h, v29.4h, v9.h[7]
+5E0C	A3DB790F	sqrdmulh v3.4h, v29.4h, v9.h[7]	sqrdmulh v3.4h, v29.4h, v9.h[7]
+5E10	A3FB690F	bfdot v3.2s, v29.4h, v9.2h[3]	bfdot v3.2s, v29.4h, v9.2h[3]
+5E14	A30BB90F	fmlal v3.2s, v29.2h, v9.h[7]	fmlal v3.2s, v29.2h, v9.h[7]
+5E18	A31BA90F	fmla v3.2s, v29.2s, v9.s[3]	fmla v3.2s, v29.2s, v9.s[3]
+5E1C	A32BA90F	smlal v3.2d, v29.2s, v9.s[3]	smlal v3.2d, v29.2s, v9.s[3]
+5E20	A33BA90F	sqdmlal v3.2d, v29.2s, v9.s[3]	sqdmlal v3.2d, v29.2s, v9.s[3]
+5E24	A34BB90F	fmlsl v3.2s, v29.2h, v9.h[7]	fmlsl v3.2s, v29.2h, v9.h[7]
+5E28	A35BA90F	fmls v3.2s, v29.2s, v9.s[3]	fmls v3.2s, v29.2s, v9.s[3]
+5E2C	A36BA90F	smlsl v3.2d, v29.2s, v9.s[3]	smlsl v3.2d, v29.2s, v9.s[3]
+5E30	A37BA90F	sqdmlsl v3.2d, v29.2s, v9.s[3]	sqdmlsl v3.2d, v29.2s, v9.s[3]
+5E34	A38BA90F	mul v3.2s, v29.2s, v9.s[3]	mul v3.2s, v29.2s, v9.s[3]
+5E38	A39BA90F	fmul v3.2s, v29.2s, v9.s[3]	fmul v3.2s, v29.2s, v9.s[3]
+5E3C	A3ABA90F	smull v3.2d, v29.2s, v9.s[3]	smull v3.2d, v29.2s, v9.s[3]
+5E40	A3BBA90F	sqdmull v3.2d, v29.2s, v9.s[3]	sqdmull v3.2d, v29.2s, v9.s[3]
+5E44	A3CBA90F	sqdmulh v3.2s, v29.2s, v9.s[3]	sqdmulh v3.2s, v29.2s, v9.s[3]
+5E48	A3DBA90F	sqrdmulh v3.2s, v29.2s, v9.s[3]	sqrdmulh v3.2s, v29.2s, v9.s[3]
+5E4C	A3EBA90F	sdot v3.2s, v29.8b, v9.4b[3]	sdot v3.2s, v29.8b, v9.4b[3]
+5E50	A3FBA90F	usdot v3.2s, v29.8b, v9.4b[3]	usdot v3.2s, v29.8b, v9.4b[3]
+5E54	A30BF90F	fmlalb v3.8h, v29.16b, v1.b[15]	fmlalb v3.8h, v29.16b, v1.b[15]
+5E58	A3FBF90F	bfmlalb v3.4s, v29.8h, v9.h[7]	bfmlalb v3.4s, v29.8h, v9.h[7]
+5E5C	A38B392F	fmlallbb v3.4s, v29.16b, v1.b[15]	fmlallbb v3.4s, v29.16b, v1.b[15]
+5E60	A39B392F	fmulx v3.4h, v29.4h, v9.h[7]	fmulx v3.4h, v29.4h, v9.h[7]
+5E64	A30B792F	mla v3.4h, v29.4h, v9.h[7]	mla v3.4h, v29.4h, v9.h[7]
+5E68	A313692F	fcmla v3.4h, v29.4h, v9.h[1], #0x0	fcmla v3.4h, v29.4h, v9.h[1], #0
+5E6C	A32B792F	umlal v3.4s, v29.4h, v9.h[7]	umlal v3.4s, v29.4h, v9.h[7]
+5E70	A34B792F	mls v3.4h, v29.4h, v9.h[7]	mls v3.4h, v29.4h, v9.h[7]
+5E74	A36B792F	umlsl v3.4s, v29.4h, v9.h[7]	umlsl v3.4s, v29.4h, v9.h[7]
+5E78	A38B792F	fmlallbt v3.4s, v29.16b, v1.b[15]	fmlallbt v3.4s, v29.16b, v1.b[15]
+5E7C	A3AB792F	umull v3.4s, v29.4h, v9.h[7]	umull v3.4s, v29.4h, v9.h[7]
+5E80	A3DB792F	sqrdmlah v3.4h, v29.4h, v9.h[7]	sqrdmlah v3.4h, v29.4h, v9.h[7]
+5E84	A3FB792F	sqrdmlsh v3.4h, v29.4h, v9.h[7]	sqrdmlsh v3.4h, v29.4h, v9.h[7]
+5E88	A30BA92F	mla v3.2s, v29.2s, v9.s[3]	mla v3.2s, v29.2s, v9.s[3]
+5E8C	A32BA92F	umlal v3.2d, v29.2s, v9.s[3]	umlal v3.2d, v29.2s, v9.s[3]
+5E90	A34BA92F	mls v3.2s, v29.2s, v9.s[3]	mls v3.2s, v29.2s, v9.s[3]
+5E94	A36BA92F	umlsl v3.2d, v29.2s, v9.s[3]	umlsl v3.2d, v29.2s, v9.s[3]
+5E98	A38BB92F	fmlal2 v3.2s, v29.2h, v9.h[7]	fmlal2 v3.2s, v29.2h, v9.h[7]
+5E9C	A39BA92F	fmulx v3.2s, v29.2s, v9.s[3]	fmulx v3.2s, v29.2s, v9.s[3]
+5EA0	A3ABA92F	umull v3.2d, v29.2s, v9.s[3]	umull v3.2d, v29.2s, v9.s[3]
+5EA4	A3CBB92F	fmlsl2 v3.2s, v29.2h, v9.h[7]	fmlsl2 v3.2s, v29.2h, v9.h[7]
+5EA8	A3DBA92F	sqrdmlah v3.2s, v29.2s, v9.s[3]	sqrdmlah v3.2s, v29.2s, v9.s[3]
+5EAC	A3EBA92F	udot v3.2s, v29.8b, v9.4b[3]	udot v3.2s, v29.8b, v9.4b[3]
+5EB0	A3FBA92F	sqrdmlsh v3.2s, v29.2s, v9.s[3]	sqrdmlsh v3.2s, v29.2s, v9.s[3]
+5EB4	A30B294F	fdot v3.4s, v29.16b, v9.4b[3]	fdot v3.4s, v29.16b, v9.4b[3]
+5EB8	A31B394F	fmla v3.8h, v29.8h, v9.h[7]	fmla v3.8h, v29.8h, v9.h[7]
+5EBC	A35B394F	fmls v3.8h, v29.8h, v9.h[7]	fmls v3.8h, v29.8h, v9.h[7]
+5EC0	A39B394F	fmul v3.8h, v29.8h, v9.h[7]	fmul v3.8h, v29.8h, v9.h[7]
+5EC4	A3FB294F	sudot v3.4s, v29.16b, v9.4b[3]	sudot v3.4s, v29.16b, v9.4b[3]
+5EC8	A30B794F	fdot v3.8h, v29.16b, v9.2b[7]	fdot v3.8h, v29.16b, v9.2b[7]
+5ECC	A32B794F	smlal2 v3.4s, v29.8h, v9.h[7]	smlal2 v3.4s, v29.8h, v9.h[7]
+5ED0	A33B794F	sqdmlal2 v3.4s, v29.8h, v9.h[7]	sqdmlal2 v3.4s, v29.8h, v9.h[7]
+5ED4	A36B794F	smlsl2 v3.4s, v29.8h, v9.h[7]	smlsl2 v3.4s, v29.8h, v9.h[7]
+5ED8	A37B794F	sqdmlsl2 v3.4s, v29.8h, v9.h[7]	sqdmlsl2 v3.4s, v29.8h, v9.h[7]
+5EDC	A38B794F	mul v3.8h, v29.8h, v9.h[7]	mul v3.8h, v29.8h, v9.h[7]
+5EE0	A39B694F	fdot v3.4s, v29.8h, v9.2h[3]	fdot v3.4s, v29.8h, v9.2h[3]
+5EE4	A3AB794F	smull2 v3.4s, v29.8h, v9.h[7]	smull2 v3.4s, v29.8h, v9.h[7]
+5EE8	A3BB794F	sqdmull2 v3.4s, v29.8h, v9.h[7]	sqdmull2 v3.4s, v29.8h, v9.h[7]
+5EEC	A3CB794F	sqdmulh v3.8h, v29.8h, v9.h[7]	sqdmulh v3.8h, v29.8h, v9.h[7]
+5EF0	A3DB794F	sqrdmulh v3.8h, v29.8h, v9.h[7]	sqrdmulh v3.8h, v29.8h, v9.h[7]
+5EF4	A3FB694F	bfdot v3.4s, v29.8h, v9.2h[3]	bfdot v3.4s, v29.8h, v9.2h[3]
+5EF8	A30BB94F	fmlal v3.4s, v29.4h, v9.h[7]	fmlal v3.4s, v29.4h, v9.h[7]
+5EFC	A31BA94F	fmla v3.4s, v29.4s, v9.s[3]	fmla v3.4s, v29.4s, v9.s[3]
+5F00	A32BA94F	smlal2 v3.2d, v29.4s, v9.s[3]	smlal2 v3.2d, v29.4s, v9.s[3]
+5F04	A33BA94F	sqdmlal2 v3.2d, v29.4s, v9.s[3]	sqdmlal2 v3.2d, v29.4s, v9.s[3]
+5F08	A34BB94F	fmlsl v3.4s, v29.4h, v9.h[7]	fmlsl v3.4s, v29.4h, v9.h[7]
+5F0C	A35BA94F	fmls v3.4s, v29.4s, v9.s[3]	fmls v3.4s, v29.4s, v9.s[3]
+5F10	A36BA94F	smlsl2 v3.2d, v29.4s, v9.s[3]	smlsl2 v3.2d, v29.4s, v9.s[3]
+5F14	A37BA94F	sqdmlsl2 v3.2d, v29.4s, v9.s[3]	sqdmlsl2 v3.2d, v29.4s, v9.s[3]
+5F18	A38BA94F	mul v3.4s, v29.4s, v9.s[3]	mul v3.4s, v29.4s, v9.s[3]
+5F1C	A39BA94F	fmul v3.4s, v29.4s, v9.s[3]	fmul v3.4s, v29.4s, v9.s[3]
+5F20	A3ABA94F	smull2 v3.2d, v29.4s, v9.s[3]	smull2 v3.2d, v29.4s, v9.s[3]
+5F24	A3BBA94F	sqdmull2 v3.2d, v29.4s, v9.s[3]	sqdmull2 v3.2d, v29.4s, v9.s[3]
+5F28	A3CBA94F	sqdmulh v3.4s, v29.4s, v9.s[3]	sqdmulh v3.4s, v29.4s, v9.s[3]
+5F2C	A3DBA94F	sqrdmulh v3.4s, v29.4s, v9.s[3]	sqrdmulh v3.4s, v29.4s, v9.s[3]
+5F30	A3EBA94F	sdot v3.4s, v29.16b, v9.4b[3]	sdot v3.4s, v29.16b, v9.4b[3]
+5F34	A3FBA94F	usdot v3.4s, v29.16b, v9.4b[3]	usdot v3.4s, v29.16b, v9.4b[3]
+5F38	A30BF94F	fmlalt v3.8h, v29.16b, v1.b[15]	fmlalt v3.8h, v29.16b, v1.b[15]
+5F3C	A31BC94F	fmla v3.2d, v29.2d, v9.d[1]	fmla v3.2d, v29.2d, v9.d[1]
+5F40	A35BC94F	fmls v3.2d, v29.2d, v9.d[1]	fmls v3.2d, v29.2d, v9.d[1]
+5F44	A39BC94F	fmul v3.2d, v29.2d, v9.d[1]	fmul v3.2d, v29.2d, v9.d[1]
+5F48	A3FBF94F	bfmlalt v3.4s, v29.8h, v9.h[7]	bfmlalt v3.4s, v29.8h, v9.h[7]
+5F4C	A38B396F	fmlalltb v3.4s, v29.16b, v1.b[15]	fmlalltb v3.4s, v29.16b, v1.b[15]
+5F50	A39B396F	fmulx v3.8h, v29.8h, v9.h[7]	fmulx v3.8h, v29.8h, v9.h[7]
+5F54	A30B796F	mla v3.8h, v29.8h, v9.h[7]	mla v3.8h, v29.8h, v9.h[7]
+5F58	A31B696F	fcmla v3.8h, v29.8h, v9.h[3], #0x0	fcmla v3.8h, v29.8h, v9.h[3], #0
+5F5C	A32B796F	umlal2 v3.4s, v29.8h, v9.h[7]	umlal2 v3.4s, v29.8h, v9.h[7]
+5F60	A34B796F	mls v3.8h, v29.8h, v9.h[7]	mls v3.8h, v29.8h, v9.h[7]
+5F64	A36B796F	umlsl2 v3.4s, v29.8h, v9.h[7]	umlsl2 v3.4s, v29.8h, v9.h[7]
+5F68	A38B796F	fmlalltt v3.4s, v29.16b, v1.b[15]	fmlalltt v3.4s, v29.16b, v1.b[15]
+5F6C	A3AB796F	umull2 v3.4s, v29.8h, v9.h[7]	umull2 v3.4s, v29.8h, v9.h[7]
+5F70	A3DB796F	sqrdmlah v3.8h, v29.8h, v9.h[7]	sqrdmlah v3.8h, v29.8h, v9.h[7]
+5F74	A3FB796F	sqrdmlsh v3.8h, v29.8h, v9.h[7]	sqrdmlsh v3.8h, v29.8h, v9.h[7]
+5F78	A30BA96F	mla v3.4s, v29.4s, v9.s[3]	mla v3.4s, v29.4s, v9.s[3]
+5F7C	A31B896F	fcmla v3.4s, v29.4s, v9.s[1], #0x0	fcmla v3.4s, v29.4s, v9.s[1], #0
+5F80	A32BA96F	umlal2 v3.2d, v29.4s, v9.s[3]	umlal2 v3.2d, v29.4s, v9.s[3]
+5F84	A34BA96F	mls v3.4s, v29.4s, v9.s[3]	mls v3.4s, v29.4s, v9.s[3]
+5F88	A36BA96F	umlsl2 v3.2d, v29.4s, v9.s[3]	umlsl2 v3.2d, v29.4s, v9.s[3]
+5F8C	A38BB96F	fmlal2 v3.4s, v29.4h, v9.h[7]	fmlal2 v3.4s, v29.4h, v9.h[7]
+5F90	A39BA96F	fmulx v3.4s, v29.4s, v9.s[3]	fmulx v3.4s, v29.4s, v9.s[3]
+5F94	A3ABA96F	umull2 v3.2d, v29.4s, v9.s[3]	umull2 v3.2d, v29.4s, v9.s[3]
+5F98	A3CBB96F	fmlsl2 v3.4s, v29.4h, v9.h[7]	fmlsl2 v3.4s, v29.4h, v9.h[7]
+5F9C	A3DBA96F	sqrdmlah v3.4s, v29.4s, v9.s[3]	sqrdmlah v3.4s, v29.4s, v9.s[3]
+5FA0	A3EBA96F	udot v3.4s, v29.16b, v9.4b[3]	udot v3.4s, v29.16b, v9.4b[3]
+5FA4	A3FBA96F	sqrdmlsh v3.4s, v29.4s, v9.s[3]	sqrdmlsh v3.4s, v29.4s, v9.s[3]
+5FA8	A39BC96F	fmulx v3.2d, v29.2d, v9.d[1]	fmulx v3.2d, v29.2d, v9.d[1]
+5FAC	A31B395F	fmla h3, h29, v9.h[7]	fmla h3, h29, v9.h[7]
+5FB0	A35B395F	fmls h3, h29, v9.h[7]	fmls h3, h29, v9.h[7]
+5FB4	A39B395F	fmul h3, h29, v9.h[7]	fmul h3, h29, v9.h[7]
+5FB8	A33B795F	sqdmlal s3, h29, v9.h[7]	sqdmlal s3, h29, v9.h[7]
+5FBC	A37B795F	sqdmlsl s3, h29, v9.h[7]	sqdmlsl s3, h29, v9.h[7]
+5FC0	A3BB795F	sqdmull s3, h29, v9.h[7]	sqdmull s3, h29, v9.h[7]
+5FC4	A3CB795F	sqdmulh h3, h29, v9.h[7]	sqdmulh h3, h29, v9.h[7]
+5FC8	A3DB795F	sqrdmulh h3, h29, v9.h[7]	sqrdmulh h3, h29, v9.h[7]
+5FCC	A31BA95F	fmla s3, s29, v9.s[3]	fmla s3, s29, v9.s[3]
+5FD0	A33BA95F	sqdmlal d3, s29, v9.s[3]	sqdmlal d3, s29, v9.s[3]
+5FD4	A35BA95F	fmls s3, s29, v9.s[3]	fmls s3, s29, v9.s[3]
+5FD8	A37BA95F	sqdmlsl d3, s29, v9.s[3]	sqdmlsl d3, s29, v9.s[3]
+5FDC	A39BA95F	fmul s3, s29, v9.s[3]	fmul s3, s29, v9.s[3]
+5FE0	A3BBA95F	sqdmull d3, s29, v9.s[3]	sqdmull d3, s29, v9.s[3]
+5FE4	A3CBA95F	sqdmulh s3, s29, v9.s[3]	sqdmulh s3, s29, v9.s[3]
+5FE8	A3DBA95F	sqrdmulh s3, s29, v9.s[3]	sqrdmulh s3, s29, v9.s[3]
+5FEC	A31BC95F	fmla d3, d29, v9.d[1]	fmla d3, d29, v9.d[1]
+5FF0	A35BC95F	fmls d3, d29, v9.d[1]	fmls d3, d29, v9.d[1]
+5FF4	A39BC95F	fmul d3, d29, v9.d[1]	fmul d3, d29, v9.d[1]
+5FF8	A39B397F	fmulx h3, h29, v9.h[7]	fmulx h3, h29, v9.h[7]
+5FFC	A3DB797F	sqrdmlah h3, h29, v9.h[7]	sqrdmlah h3, h29, v9.h[7]
+6000	A3FB797F	sqrdmlsh h3, h29, v9.h[7]	sqrdmlsh h3, h29, v9.h[7]
+6004	A39BA97F	fmulx s3, s29, v9.s[3]	fmulx s3, s29, v9.s[3]
+6008	A3DBA97F	sqrdmlah s3, s29, v9.s[3]	sqrdmlah s3, s29, v9.s[3]
+600C	A3FBA97F	sqrdmlsh s3, s29, v9.s[3]	sqrdmlsh s3, s29, v9.s[3]
+6010	A39BC97F	fmulx d3, d29, v9.d[1]	fmulx d3, d29, v9.d[1]

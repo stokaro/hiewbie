@@ -61,6 +61,8 @@ uses the same core for review and application.
 | Advanced SIMD integer arithmetic | Same-width integer register arithmetic, register shifts, signed and unsigned comparisons and comparison with zero, saturation, doubling multiply high, polynomial byte multiply, pairwise add/min/max, widening pairwise add and accumulate, and reductions across lanes |
 | Advanced SIMD floating-point | FP16, FP32, and FP64 same-width arithmetic, fused multiply-add/subtract, reciprocal and square-root operations, comparisons with a register or zero, rounding, pairwise add/min/max, min/max across lanes, and vector FMOV immediates. Includes the H/S/D scalar SIMD forms and the S/D FEAT_FRINTTS forms listed in the fixtures, and vector FEAT_FAMINMAX |
 | Advanced SIMD conversions | FCVTN/FCVTN2 and FCVTL/FCVTL2 between FP16/FP32 or FP32/FP64, FCVTXN and FCVTXN2 from FP64 to FP32, FEAT_BF16 BFCVT and BFCVTN/BFCVTN2, H/S/D vector integer conversions with the scalar rounding choices, and the Advanced SIMD FEAT_FP8 widening and narrowing forms |
+| Advanced SIMD integer modified immediates | MOVI, MVNI, ORR, and BIC with allowed byte values, lane shifts, and D/2D MOVI byte masks |
+| Advanced SIMD indexed arithmetic | Integer multiply, widening and saturating multiply/accumulate, scalar and vector floating-point multiply/accumulate, FP16 widening, complex FCMLA, and indexed integer, BF16, and FP8 dot and multiply-accumulate forms |
 | Advanced SIMD integer width changes and immediate shifts | ADDL/ADDW, SUBL/SUBW, ABAL/ABDL, widening multiply and accumulate, PMULL, ADDHN/SUBHN and rounding variants, XTN and saturating narrows, signed/unsigned widening shift and extend aliases, narrowing right shifts, and same-width immediate shifts and inserts |
 | Advanced SIMD transfers and permutes | DUP, INS, UMOV, SMOV, and MOV aliases, vector AND/BIC/ORR/ORN/EOR/BSL/BIT/BIF/NOT/MVN, byte CNT and RBIT, EXT, TBL/TBX, ZIP1/2, UZP1/2, TRN1/2, REV16/32/64, and selected AES and SHA256 operations |
 | Advanced SIMD structure memory | LD1–LD4 and ST1–ST4 for full vectors and individual lanes, and LD1R–LD4R replicate loads |
@@ -135,6 +137,24 @@ write an 8B or 16B destination with FCVTN, and the FP32 forms use FCVTN for
 the lower or upper mnemonic and produces an 8H destination.
 [Arm fixed-point conversion](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=1413) ·
 [Arm A64 SIMD and floating-point instructions](https://support.arm.com/documentation/ddi0602/2021-06/SIMD-FP-Instructions)
+
+MOVI, MVNI, ORR, and BIC take an eight-bit modified immediate where the
+arrangement permits it. MOVI accepts byte arrangements and 64-bit masks in
+D or 2D with each byte equal to 0x00 or 0xff. Halfword and word forms accept
+LSL by an allowed byte multiple. Word MOVI and MVNI also accept MSL by 8 or
+16. Bare LSL and MSL counts in this instruction class are decimal, matching
+Decode output. An explicit radix is also accepted.
+[Arm MOVI encoding](https://documentation-service.arm.com/static/5f3fa899428f7a6b3328fd44#page=935)
+
+Indexed forms accept a decimal lane index, as in `fmla h3, h29, v9.h[7]`,
+or a group for the applicable dot product, as in
+`fdot v3.2s, v29.4h, v9.2h[3]`. Some encodings use part of the source
+register field for the lane. For example, FP16 FMLA indices address V0
+through V15, while FP32 FMLA can use all 32 vector registers. Indexed
+FCMLA uses the index of a complex pair and accepts rotations of 0, 90, 180,
+or 270 degrees. Other indexed forms use the arrangement, field widths,
+and source half required by the instruction.
+[Arm FMUL by element](https://www.scs.stanford.edu/~zyedidia/arm64/fmul_advsimd_elt.html)
 
 Advanced SIMD integer arithmetic requires matching register arrangements for
 same-width operands. Scalar forms take B, H, S, or D where the operation

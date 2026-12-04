@@ -307,5 +307,5 @@ fn immediate(rd: &str, value: &str) -> Result<u32, AssemblyError> {
         }
     };
     let bits = modified_immediate(value)?;
-    Ok(0x0f00_f400 | rd.q() | format | ((bits & 0xe0) << 11) | ((bits & 0x1f) << 5) | rd.register)
+    Ok(0x0f00_f400 | rd.q() | format | super::modified::immediate_bits(bits) | rd.register)
 }

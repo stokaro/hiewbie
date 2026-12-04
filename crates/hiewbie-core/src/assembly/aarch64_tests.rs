@@ -25,6 +25,46 @@ fn aarch64_assembly_reproduces_independent_llvm_words() {
 }
 
 #[test]
+fn aarch64_assembly_checks_simd_constants_and_indexed_elements() {
+    for (source, reason) in [
+        (
+            "movi v0.2d, #0x0100000000000000",
+            "each byte to be 0x00 or 0xff",
+        ),
+        ("movi v0.4h, #0x100", "immediate is out of range"),
+        ("movi v0.4h, #1, lsl #16", "Invalid SIMD immediate shift"),
+        ("bic v0.4s, #1, msl #8", "Invalid SIMD immediate shift"),
+        ("mvni v0.8b, #1", "Unsupported arrangement or shift"),
+        (
+            "fmla v0.4h, v1.4h, v16.h[0]",
+            "source register is out of range",
+        ),
+        ("fmla v0.2s, v1.2s, v31.s[4]", "lane is out of range"),
+        (
+            "fmla v0.2s, v1.2s, v31.h[3]",
+            "element or group does not match",
+        ),
+        ("sqdmlal2 v0.4s, v1.4h, v2.h[0]", "selected source half"),
+        (
+            "sdot v0.4s, v1.8b, v2.4b[0]",
+            "equal vector register widths",
+        ),
+        (
+            "fcmla v0.4h, v1.4h, v31.h[2], #0x5a",
+            "lane is out of range",
+        ),
+        ("fcmla v0.4s, v1.4s, v31.s[1], #1", "rotation must be"),
+        (
+            "fmlalltt v0.4s, v1.16b, v8.b[15]",
+            "source register is out of range",
+        ),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_checks_simd_conversion_operands() {
     for (source, reason) in [
         ("fcvtn v0.8h, v17.4s", "selected narrow half"),

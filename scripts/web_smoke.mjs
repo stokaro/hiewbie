@@ -683,6 +683,20 @@ try {
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
+    await submit("movi v0.2s, #0x80, msl #16");
+    await poll("the SIMD constant preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n00 D4 04 0F");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("fmlalltt v3.4s, v29.16b, v1.b[15]");
+    await poll("the indexed FP8 widening multiply-accumulate preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nA3 8B 79 6F");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
     await submit("stlxr w1, x1, [sp]");
     await poll("rejection of the overlapping exclusive store status", async () =>
         (await text('#dialog-form [role="alert"]')).includes("status overlaps a source or base register"));

@@ -4564,6 +4564,20 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original))
         session.send(ESC, "Cancel the SIMD precision-conversion preview")
         session.send(
+            b"\x15movi v0.2s, #0x80, msl #16\x10",
+            "Review a SIMD constant with a shifting-ones modifier",
+            expect_output=b"After   00 D4 04 0F",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD constant preview")
+        session.send(
+            b"\x15sqdmlal2 v3.4s, v29.8h, v9.h[7]\x10",
+            "Review an indexed SIMD multiply-accumulate",
+            expect_output=b"After   A3 3B 79 4F",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the indexed SIMD preview")
+        session.send(
             b"\x15b 14000100C\x10",
             "Review the branch to the checked virtual address",
             expect_output=b"After   03 00 00 14",
