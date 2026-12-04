@@ -3139,6 +3139,8 @@ try {
         browser.kill();
         await Promise.race([once(browser, "exit"), delay(3000)]);
     }
+    // Chromium subprocesses can hold the inherited diagnostic pipe open.
+    browser?.stderr?.destroy();
     server.close();
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
