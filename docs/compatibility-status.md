@@ -332,6 +332,13 @@ The generated [PTY scenario][P] cancels a named bit editor and completes
 the pending Hex byte before saving.
 General block/device behavior and paired original-runtime evidence remain open.
 
+For `ASM-004`, `ASM-005`, `EDIT-008`, and `EDIT-009`, the [Chromium replay][Web test]
+checks that reviewing an encoding leaves the edit clean, oversized encodings
+require a wider span, and padding is explicit. It confirms one undoable x86
+overwrite and an aligned AArch64 branch and NOP, then checks the exact downloaded
+bytes and the unchanged source file. The browser session tests reject a reviewed
+patch after the cursor moves.
+
 For `SEARCH-001` and `SEARCH-002`, the [native instruction-search replay][P]
 assembles an x86-32 slash sequence, checks three hits with different stored
 branch displacements, cancels an active scan, and repeats the prior accepted

@@ -509,8 +509,9 @@ complete overwrite. Alt+F2 in Code edit fills the current instruction with NOPs
 when there is no block. F2 in view opens block export.
 
 The [x86 grammar](x86-text-assembly.md) and [AArch64 grammar](aarch64-text-assembly.md)
-list the supported ISA and instruction forms. The terminal and future adapters
-share `Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`.
+list the supported ISA and instruction forms. The terminal and browser share
+`Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`. In the
+[browser editor](../web/README.md), choose **Apply** after reviewing the bytes.
 The default Enter route retains immediate application for a fitting
 instruction. Explicit widening and the Ctrl+P preview are hiewbie controls.
 See the [terminal recording](evidence/native-assembly.cast).

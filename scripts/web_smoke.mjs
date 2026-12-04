@@ -144,6 +144,8 @@ try {
         })}))`,
     );
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const clickFormButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
     const clickLabel = (label) => click(`#keys [aria-label="${label}"]`);
     const submit = (value) => evaluate(`
         document.querySelector("#dialog-form input").value = ${JSON.stringify(value)};
@@ -285,6 +287,10 @@ try {
     await poll("Code edit transaction", async () => (await text("#position")).includes("EDITMODE"));
     await clickLabel("F2 Asm");
     await submit("nop");
+    await poll("default instruction preview preserves the original tail", async () =>
+        (await text(".assembly-comparison")) === "Before\nEB 03\nAfter\n90 03");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickFormButton("Apply");
     await poll("portable assembler changed the file", async () => (await text("#position")).includes("EDITMODE *"));
     await key("Escape");
     await poll("discarded assembly", async () => !(await text("#position")).includes("EDITMODE"));
@@ -447,6 +453,96 @@ try {
     assert.deepEqual(await readFile(fixture), original);
     await key("Escape");
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
+
+    const assemblyFixture = join(directory, "asm-review.bin");
+    const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);
+    await writeFile(assemblyFixture, assemblyOriginal);
+    await selectFile("#file", assemblyFixture);
+    await poll("the instruction patch fixture", async () => (await text("#filename")) === "asm-review.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the patch edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    const setAssemblySpan = (length) => evaluate(`(() => {
+        const span = document.querySelector('#dialog-form input[type="number"]');
+        span.value = ${JSON.stringify(String(length))};
+        span.dispatchEvent(new Event("input"));
+        span.dispatchEvent(new Event("change"));
+    })()`);
+    const preparePaddedPatch = async () => {
+        await clickLabel("F2 Asm");
+        await submit("nop");
+        await poll("the alternate encoding list", () => evaluate('document.querySelector("#dialog-form select")?.options.length > 2'));
+        await evaluate(`(() => {
+            const select = document.querySelector("#dialog-form select");
+            select.value = [...select.options].find((item) => item.text === "0F 1F 00").value;
+            select.dispatchEvent(new Event("change"));
+        })()`);
+        await poll("rejection before widening", async () =>
+            (await text('#dialog-form [role="alert"]')).includes("Encoding needs 3 bytes"));
+        assert(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Apply").disabled`));
+        await setAssemblySpan(4);
+        await poll("the explicitly widened preview", async () =>
+            (await text(".assembly-comparison")) === "Before\nEB 03 CC C3\nAfter\n0F 1F 00 C3");
+        await click('#dialog-form input[type="checkbox"]');
+        await poll("the widened and padded preview", async () =>
+            (await text(".assembly-comparison")) === "Before\nEB 03 CC C3\nAfter\n0F 1F 00 90");
+        assert(!(await text("#position")).includes("EDITMODE *"));
+    };
+    await preparePaddedPatch();
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(await evaluate('document.querySelector("#popup").hidden'));
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await preparePaddedPatch();
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000004");
+    await key("z", true);
+    await poll("one undo clears the reviewed patch", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo restores the reviewed patch", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("asm-review.bin.patched", assemblyOriginal.length),
+        Buffer.from([0x0f, 0x1f, 0x00, 0x90, 0x90, 0xc3]));
+    assert.deepEqual(await readFile(assemblyFixture), assemblyOriginal);
+    await key("Escape");
+    await poll("discarded reviewed patch", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
+
+    const aarch64PatchFixture = join(directory, "arm64-asm-review.bin");
+    const aarch64Original = Buffer.from("C0035FD6C0035FD6E0031FAA", "hex");
+    await writeFile(aarch64PatchFixture, aarch64Original);
+    await selectFile("#file", aarch64PatchFixture);
+    await poll("the AArch64 instruction patch fixture", async () => (await text("#filename")) === "arm64-asm-review.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the AArch64 edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await clickLabel("F2 Asm");
+    await submit("b 8");
+    await poll("AArch64 branch preview", async () => (await text(".assembly-comparison")).includes("02 00 00 14"));
+    await setAssemblySpan(7);
+    await click('#dialog-form input[type="checkbox"]');
+    await poll("rejection of unaligned AArch64 padding", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("four-byte-aligned"));
+    await setAssemblySpan(8);
+    await poll("the aligned AArch64 padding preview", async () =>
+        (await text(".assembly-comparison")) === "Before\nC0 03 5F D6 C0 03 5F D6\nAfter\n02 00 00 14 1F 20 03 D5");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000008");
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("arm64-asm-review.bin.patched", aarch64Original.length),
+        Buffer.from("020000141F2003D5E0031FAA", "hex"));
+    assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
+    await key("Escape");
+    await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium rejected unaligned AArch64 padding and downloaded an exact branch and NOP patch.");
 
     const semanticFixture = join(directory, "semantic-search.bin");
     const semanticBytes = Buffer.alloc(0x3f, 0x90);

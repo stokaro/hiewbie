@@ -42,7 +42,7 @@ function invalidateDownload() {
 
 function send(action, args = {}) {
     if (!frame || exporting || (frame.replaying && action !== "resize")) return;
-    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "discard", "begin", "run_extension"].includes(action)) {
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "discard", "begin", "run_extension"].includes(action)) {
         invalidateDownload();
     }
     worker.postMessage({ kind: "command", command: { action, ...args } });
@@ -65,6 +65,8 @@ function chooseFile() {
 }
 
 let referencePanel = null;
+let assemblyPanel = null;
+let assemblyTicket = 0;
 
 function renderFrame(next, name, id) {
     if (downloadKind === "patch" && frame && next.generation !== frame.generation) {
@@ -89,6 +91,7 @@ function renderFrame(next, name, id) {
     });
     viewport.replaceChildren(...rows);
     renderReferencePanel(frame.reference_page);
+    renderAssemblyReview(frame.assembly_review);
     if (!exporting && (download.hidden || downloadKind === "screen")) status.textContent = frame.status;
     updateKeys();
 }
@@ -179,6 +182,7 @@ function button(text, onClick, type = "button") {
 }
 
 function openPanel(title, controls, mode = false) {
+    closeAssemblyReview();
     dialogTitle.textContent = title;
     dialogForm.replaceChildren(...controls);
     popup.classList.toggle("mode", mode);
@@ -191,6 +195,7 @@ function openPanel(title, controls, mode = false) {
 }
 
 function closePanel() {
+    closeAssemblyReview();
     popup.hidden = true;
     dialogForm.onsubmit = null;
     modes = [];
@@ -377,8 +382,87 @@ function repeatSearch() {
 
 function assemble() {
     if (frame?.editing && frame.mode === "Decode") {
-        inputPanel("Assembler", "Instruction", "", (input) => send("assembly", { input }));
+        assemblySource("");
     }
+}
+
+function assemblySource(source) {
+    inputPanel("Assembler", "Instruction", source, openAssemblyReview);
+}
+
+function openAssemblyReview(source) {
+    const candidate = document.createElement("select");
+    const encoding = document.createElement("label");
+    encoding.append("Encoding", candidate);
+    const span = input("Span (bytes)");
+    span.field.type = "number";
+    span.field.min = "1";
+    span.field.max = "65536";
+    const pad = option("Pad with NOPs");
+    const address = document.createElement("div");
+    const comparison = document.createElement("pre");
+    comparison.className = "assembly-comparison";
+    const error = document.createElement("div");
+    error.setAttribute("role", "alert");
+    const apply = button("Apply", () => {
+        apply.disabled = true;
+        send("assembly_apply", { ticket: panel.ticket });
+    });
+    const panel = { ticket: null, candidate, span: span.field, address, comparison, error, apply };
+    function invalidate() {
+        panel.ticket = null;
+        comparison.hidden = true;
+        apply.disabled = true;
+        error.hidden = true;
+    }
+    function preview() {
+        invalidate();
+        if (!span.field.reportValidity()) return;
+        panel.ticket = ++assemblyTicket;
+        send("assembly_review", {
+            ticket: panel.ticket,
+            input: source,
+            candidate: Number(candidate.value),
+            span: span.field.value === "" ? null : span.field.valueAsNumber,
+            pad: pad.field.checked,
+        });
+    }
+    openPanel("Review instruction", [address, encoding, span.wrapper, pad.wrapper, comparison, error,
+        button("Review", null, "submit"), apply, button("Edit instruction", () => assemblySource(source)),
+        button("Cancel", closePanel)]);
+    assemblyPanel = panel;
+    span.field.addEventListener("input", invalidate);
+    for (const field of [candidate, span.field, pad.field]) field.addEventListener("change", preview);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        preview();
+    };
+    preview();
+}
+
+function renderAssemblyReview(review) {
+    if (!assemblyPanel || !review || assemblyPanel.ticket !== review.ticket) return;
+    if (review.applied) {
+        closePanel();
+        return;
+    }
+    const { candidate, span, address, comparison, error, apply } = assemblyPanel;
+    if (!candidate.length && review.candidates.length) {
+        candidate.replaceChildren(...review.candidates.map((bytes, index) => new Option(bytes, index)));
+    }
+    span.placeholder = review.length ? `Current: ${review.length}` : "";
+    address.textContent = review.address;
+    comparison.textContent = review.comparison ?? "";
+    comparison.hidden = !review.comparison;
+    error.textContent = review.error ?? "";
+    error.hidden = !review.error;
+    apply.disabled = !review.comparison;
+}
+
+function closeAssemblyReview() {
+    if (!assemblyPanel) return;
+    assemblyPanel = null;
+    send("assembly_cancel");
 }
 
 function showExtensions() {

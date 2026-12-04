@@ -266,8 +266,9 @@ document overwrite limit. Short encodings preserve the remaining bytes.
 Explicit NOP padding uses single-byte x86 NOPs or aligned four-byte A64 NOPs.
 Before one atomic overwrite, the core rechecks the session, cursor, profile,
 generation, mapping, and original bytes in the reviewed span. The native
-[Decode assembler](commands.md#decode-assembler) owns presentation and key
-bindings and uses the same preview and apply APIs.
+[Decode assembler](commands.md#decode-assembler) owns its presentation and key
+bindings. The browser holds the reviewed patch in its worker and applies it
+only when the confirmation identifies the current preview.
 
 A fixed-width integer edit identifies its file offset, byte width, byte order,
 and value bits. Reading a field requires its full span to fit. The native bit

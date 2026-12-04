@@ -2,11 +2,11 @@ use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::extensions::Catalog;
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
-    AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command,
-    CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern, InstructionSearchPart,
-    InstructionSearchStep, MAX_READ_BYTES, ReferenceDomain, ReferenceKind, ReferenceList,
-    ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
-    SearchProgress, SearchRepeat, SearchRequest, ViewMode, resolve_command,
+    AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource,
+    Command, CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern,
+    InstructionSearchPart, InstructionSearchStep, MAX_READ_BYTES, ReferenceDomain, ReferenceKind,
+    ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase,
+    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -54,6 +54,17 @@ pub(crate) enum Request {
     Assembly {
         input: String,
     },
+    AssemblyReview {
+        ticket: u32,
+        input: String,
+        candidate: usize,
+        span: Option<usize>,
+        pad: bool,
+    },
+    AssemblyApply {
+        ticket: u32,
+    },
+    AssemblyCancel,
     Search {
         input: String,
         hex: bool,
@@ -209,6 +220,35 @@ impl ReferencePage {
     }
 }
 
+#[derive(Clone, Debug, Default, Serialize)]
+struct AssemblyReviewFrame {
+    ticket: u32,
+    address: String,
+    length: usize,
+    candidates: Vec<String>,
+    comparison: Option<String>,
+    error: Option<String>,
+    applied: bool,
+}
+
+struct AssemblyReview {
+    view: AssemblyReviewFrame,
+    patch: Option<AssemblyPatch>,
+}
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+
+    let mut text = String::new();
+    for (index, byte) in bytes.iter().enumerate() {
+        if index != 0 {
+            text.push(if index.is_multiple_of(16) { '\n' } else { ' ' });
+        }
+        let _ = write!(text, "{byte:02X}");
+    }
+    text
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct Frame {
     mode: &'static str,
@@ -221,6 +261,7 @@ pub(crate) struct Frame {
     searching: bool,
     replaying: bool,
     reference_page: Option<ReferencePage>,
+    assembly_review: Option<AssemblyReviewFrame>,
     status: String,
     extensions: Vec<String>,
     block_marked: bool,
@@ -251,6 +292,7 @@ pub(crate) struct Session<S: ByteSource> {
     reference_visible: bool,
     reference_return: Option<(FileOffset, ViewMode)>,
     reference_selected: usize,
+    assembly_review: Option<AssemblyReview>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -268,6 +310,7 @@ impl<S: ByteSource> Session<S> {
             reference_visible: false,
             reference_return: None,
             reference_selected: 0,
+            assembly_review: None,
         }
     }
 
@@ -549,6 +592,50 @@ impl<S: ByteSource> Session<S> {
                 self.editor.apply_assembly_patch(&patch)?;
                 return Ok(());
             }
+            Request::AssemblyReview {
+                ticket,
+                input,
+                candidate,
+                span,
+                pad,
+            } => {
+                let mut view = AssemblyReviewFrame {
+                    ticket,
+                    ..AssemblyReviewFrame::default()
+                };
+                let patch =
+                    match self.prepare_assembly_review(&mut view, &input, candidate, span, pad) {
+                        Ok(patch) => Some(patch),
+                        Err(error) => {
+                            view.error = Some(error.to_string());
+                            None
+                        }
+                    };
+                self.assembly_review = Some(AssemblyReview { view, patch });
+                return Ok(());
+            }
+            Request::AssemblyApply { ticket } => {
+                let review = self
+                    .assembly_review
+                    .as_mut()
+                    .filter(|review| review.view.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Preview the instruction again",
+                    ))?;
+                let patch = review.patch.take().ok_or(hiewbie_core::Error::Unavailable(
+                    "Preview the instruction again",
+                ))?;
+                review.view.comparison = None;
+                match self.editor.apply_assembly_patch(&patch) {
+                    Ok(()) => review.view.applied = true,
+                    Err(error) => review.view.error = Some(error.to_string()),
+                }
+                return Ok(());
+            }
+            Request::AssemblyCancel => {
+                self.assembly_review = None;
+                return Ok(());
+            }
             Request::Search {
                 input,
                 hex,
@@ -656,6 +743,49 @@ impl<S: ByteSource> Session<S> {
             }
         };
         self.dispatch(command)
+    }
+
+    fn prepare_assembly_review(
+        &mut self,
+        view: &mut AssemblyReviewFrame,
+        input: &str,
+        candidate: usize,
+        span: Option<usize>,
+        pad: bool,
+    ) -> Result<AssemblyPatch, hiewbie_core::Error> {
+        let (mode, instruction) = self.editor.assembly_site()?;
+        view.address = format!(
+            "{mode} · FO {:016X} · Address {:016X}",
+            self.editor.cursor().get(),
+            instruction.address.get()
+        );
+        view.length = instruction.length;
+        view.candidates = self
+            .editor
+            .assemble_at_cursor(input)?
+            .iter()
+            .map(|bytes| hex_bytes(bytes))
+            .collect();
+        let padding = if pad {
+            AssemblyPadding::Nop
+        } else {
+            AssemblyPadding::Preserve
+        };
+        let patch = self.editor.preview_assembly_patch(
+            input,
+            candidate,
+            span.map_or(AssemblySpan::CurrentInstruction, AssemblySpan::Explicit),
+            padding,
+        )?;
+        let before = patch.original();
+        let mut after = before.to_vec();
+        after[..patch.replacement().len()].copy_from_slice(patch.replacement());
+        view.comparison = Some(format!(
+            "Before\n{}\nAfter\n{}",
+            hex_bytes(before),
+            hex_bytes(&after)
+        ));
+        Ok(patch)
     }
 
     fn capture_viewport(&mut self) {
@@ -802,6 +932,10 @@ impl<S: ByteSource> Session<S> {
                         self.editor.reference_preparation_bytes_read(),
                     )
                 }),
+            assembly_review: self
+                .assembly_review
+                .as_ref()
+                .map(|review| review.view.clone()),
             status: self.status.clone(),
             extensions: (0..self.extensions.len())
                 .filter_map(|index| self.extensions.entry(index))
@@ -1345,6 +1479,144 @@ mod tests {
         assert_eq!(bytes, [0x90, 0x03, 0x90, 0x90, 0x90, 0xc3]);
         request(&mut session, r#"{"action":"undo"}"#);
         assert!(!session.frame().dirty);
+    }
+
+    #[test]
+    fn browser_reviews_exact_bytes_before_one_confirmed_overwrite() {
+        let original = [0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3];
+        let mut session = Session::new(MemorySource::new(original.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"assembly_review","ticket":1,"input":"nop","candidate":0,"pad":false}"#,
+        );
+        let frame = session.frame();
+        assert_eq!(
+            frame.assembly_review.unwrap().comparison.as_deref(),
+            Some("Before\nEB 03\nAfter\n90 03")
+        );
+        assert!(!frame.dirty);
+        request(&mut session, r#"{"action":"assembly_cancel"}"#);
+        request(&mut session, r#"{"action":"assembly_apply","ticket":1}"#);
+        assert!(!session.frame().dirty);
+
+        request(
+            &mut session,
+            r#"{"action":"assembly_review","ticket":2,"input":"nop","candidate":2,"pad":false}"#,
+        );
+        let frame = session.frame();
+        assert!(!frame.dirty);
+        let review = frame.assembly_review.unwrap();
+        assert!(review.comparison.is_none());
+        assert!(review.error.unwrap().contains("Encoding needs 3 bytes"));
+        request(
+            &mut session,
+            r#"{"action":"assembly_review","ticket":3,"input":"nop","candidate":2,"span":4,"pad":true}"#,
+        );
+        let frame = session.frame();
+        assert_eq!(
+            frame.assembly_review.unwrap().comparison.as_deref(),
+            Some("Before\nEB 03 CC C3\nAfter\n0F 1F 00 90")
+        );
+        assert!(!frame.dirty);
+        request(&mut session, r#"{"action":"assembly_apply","ticket":2}"#);
+        assert!(!session.frame().dirty);
+        request(&mut session, r#"{"action":"assembly_apply","ticket":3}"#);
+        let frame = session.frame();
+        assert!(frame.assembly_review.unwrap().applied);
+        assert_eq!(frame.cursor, "0000000000000004");
+
+        let read = |session: &mut Session<MemorySource>| {
+            let mut bytes = [0; 6];
+            session
+                .editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut bytes)
+                .unwrap();
+            bytes
+        };
+        assert_eq!(read(&mut session), [0x0f, 0x1f, 0, 0x90, 0x90, 0xc3]);
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert_eq!(read(&mut session), original);
+        assert!(!session.frame().dirty);
+        request(&mut session, r#"{"action":"redo"}"#);
+        assert_eq!(read(&mut session), [0x0f, 0x1f, 0, 0x90, 0x90, 0xc3]);
+    }
+
+    #[test]
+    fn browser_rejects_an_assembly_review_after_the_cursor_moves() {
+        let mut session = Session::new(MemorySource::new(vec![0x90, 0x90, 0xc3]));
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"assembly_review","ticket":1,"input":"ret","candidate":0,"pad":false}"#,
+        );
+        assert!(
+            session
+                .frame()
+                .assembly_review
+                .unwrap()
+                .comparison
+                .is_some()
+        );
+        request(&mut session, r#"{"action":"goto","input":"1"}"#);
+        assert_eq!(session.frame().cursor, "0000000000000001");
+        request(&mut session, r#"{"action":"assembly_apply","ticket":1}"#);
+        let frame = session.frame();
+        assert!(!frame.dirty);
+        assert!(
+            frame
+                .assembly_review
+                .unwrap()
+                .error
+                .unwrap()
+                .contains("stale")
+        );
+    }
+
+    #[test]
+    fn browser_reviews_only_aligned_aarch64_nop_padding() {
+        let original = [
+            0xc0, 3, 0x5f, 0xd6, 0xc0, 3, 0x5f, 0xd6, 0xe0, 3, 0x1f, 0xaa,
+        ];
+        let mut session = Session::new(MemorySource::new(original.to_vec()));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"aarch64"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"assembly_review","ticket":1,"input":"b 8","candidate":0,"span":7,"pad":true}"#,
+        );
+        let view = session.frame().assembly_review.unwrap();
+        assert!(view.comparison.is_none());
+        assert!(view.error.unwrap().contains("four-byte-aligned"));
+
+        request(
+            &mut session,
+            r#"{"action":"assembly_review","ticket":2,"input":"b 8","candidate":0,"span":8,"pad":true}"#,
+        );
+        let frame = session.frame();
+        assert_eq!(
+            frame.assembly_review.unwrap().comparison.as_deref(),
+            Some("Before\nC0 03 5F D6 C0 03 5F D6\nAfter\n02 00 00 14 1F 20 03 D5")
+        );
+        assert!(!frame.dirty);
+        request(&mut session, r#"{"action":"assembly_apply","ticket":2}"#);
+        let mut bytes = [0; 12];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(
+            bytes,
+            [2, 0, 0, 0x14, 0x1f, 0x20, 3, 0xd5, 0xe0, 3, 0x1f, 0xaa]
+        );
     }
 
     #[test]
