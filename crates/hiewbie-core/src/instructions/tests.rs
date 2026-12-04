@@ -1085,7 +1085,17 @@ fn arm_revision_profiles_distinguish_integer_and_later_instruction_forms() {
                     endian,
                 )
                 .unwrap();
-                assert_eq!(row.bytes(), bytes, "{arm_revision} {expected} {row:?}");
+                let length =
+                    if mode == DecodeMode::Thumb && arm_revision == ArmRevision::V6 && !accepted {
+                        2
+                    } else {
+                        bytes.len()
+                    };
+                assert_eq!(
+                    row.bytes(),
+                    &bytes[..length],
+                    "{arm_revision} {expected} {row:?}"
+                );
                 if accepted {
                     assert_eq!(
                         row.status,

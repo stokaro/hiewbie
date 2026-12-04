@@ -302,12 +302,13 @@ containing a CP15 write and a wide no-op hint.
 
 Decode names the permanently undefined `UDF` encodings and shows their
 unsigned immediate. A32 `UDF` is unconditional. Narrow Thumb `UDF` works in
-both profiles. Wide `UDF.W` requires ARMv6T2 and keeps its complete four-byte
-span when the ARMv6 profile reports it as unsupported. Inside a Thumb IT
-block, either width inherits the slot condition and consumes one slot. Arm
-deprecates this use. The system fixture checks both storage orders, immediate
-limits, nearby opcodes, and truncated input. Aligned F6 skips the interior
-of the wide form even if its second halfword resembles a narrow reference.
+both profiles. Wide `UDF.W` occupies four bytes in ARMv6T2 and unrestricted
+Thumb. ARMv6 treats its prefix as an unmatched halfword and inspects the
+following halfword independently. Inside a Thumb IT block, either width
+inherits the slot condition and consumes one slot. Arm deprecates this use.
+The system fixture checks both storage orders, immediate limits, nearby
+opcodes, and truncated input. In ARMv6T2 aligned F6 skips the interior of the
+wide form even if its second halfword resembles a narrow reference.
 [Arm UDF encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=759).
 
 A paired Windows x64 console run opened generated ARM ELF32 files with code
@@ -349,7 +350,7 @@ bit-field insert, clear and extract, `USAD8` and `USADA8`, immediate `LSR` and
 `ASR`, and both `SRS` address forms. `BFI` and `BFC` show the field width,
 and `SRS` shows all five bits of its destination mode. The LLVM-assembled
 examples run in unrestricted and qualified profile checks. The qualified
-ARMv6 profile reports the complete Thumb-2 forms as outside its revision.
+ARMv6 profile reads those same inputs using classic halfword boundaries.
 The tests also cover mutated fixed bits and invalid registers or ranges,
 truncated rows, the condition on `USADA8` in an IT block, and both
 little-endian and BE32 storage.
@@ -443,6 +444,23 @@ minimum instruction span and any automatic mapping-symbol boundary before
 recording history. Return restores the source interpretation.
 [Arm BX with PC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=351)
 
+Thumb `MOV PC, PC` uses source VA + 4, wraps at 32 bits, and remains in
+Thumb state. Its branch label and F6 reference use the same checked target.
+The final IT slot retains the condition in the instruction text. Earlier
+slots reject the write without a source reference.
+[Arm Thumb MOV](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=487).
+
+In ARMv6 Thumb, a classic immediate call spans four bytes only for a valid
+prefix and matching `BL` or `BLX` suffix. An unmatched prefix consumes two
+bytes, and a detached suffix explains the missing runtime link register.
+The reserved low bit of a classic `BLX` suffix is invalid. The rest of the
+stream remains independently decodable, so F6 can find the following
+narrow branch. A prefix at a truncated input boundary reports truncation.
+`BL` stays in Thumb and `BLX` aligns the PC base to a word and enters ARM.
+The [shared replay](../tests/fixtures/thumb_integer_conformance.rs) checks
+LLVM MC 23.1.6 encodings in both instruction byte orders, Follow and Return,
+exact F6 source bytes, and the 32-bit PC wrap.
+[Arm classic Thumb calls](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2490).
 
 Changing the explicit architecture, ARM revision, instruction byte order,
 raw mode, or raw base invalidates the branch labels, reference results, and

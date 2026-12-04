@@ -247,6 +247,8 @@ table does not imply that a selected backend implements every extension.
   bytes in both Decode and aligned reference search.
   A32 data-processing rows with invalid fixed fields or register-shifted PC
   operands also keep all four bytes and supply no control-flow metadata.
+  In classic ARMv6 Thumb, unmatched link prefixes and detached suffixes
+  preserve one stored halfword. Valid paired calls retain all four bytes.
   An A32 or Thumb instruction spanning the top of the 32-bit address space
   keeps its stored bytes with a diagnostic and supplies no branch or operand
   metadata.

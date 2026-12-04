@@ -100,16 +100,16 @@ pub fn check() -> usize {
                 let mut editor = code_editor(bytes.to_vec(), mode, endian, revision);
                 let row = &editor.code_rows(1).unwrap()[0].instruction;
                 let supported = mode == arm || revision == ArmRevision::V6T2;
-                assert_eq!(
-                    row.status,
-                    if supported {
-                        DecodeStatus::Decoded
-                    } else {
-                        DecodeStatus::Unsupported
-                    },
-                    "{text} in {revision}"
-                );
-                assert_eq!(row.bytes(), &bytes);
+                let first = u16::from_le_bytes([little[0], little[1]]);
+                let (length, status) = if supported {
+                    (4, DecodeStatus::Decoded)
+                } else if first & 0xf801 == 0xe801 {
+                    (2, DecodeStatus::InvalidEncoding)
+                } else {
+                    (2, DecodeStatus::Unsupported)
+                };
+                assert_eq!(row.status, status, "{text} in {revision}");
+                assert_eq!(row.bytes(), &bytes[..length]);
                 assert_eq!(row.address_operand.is_some(), supported);
                 cases += 1;
             }

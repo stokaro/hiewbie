@@ -30,7 +30,7 @@ pub fn check() -> usize {
                 let mut editor = code_editor(stored.clone(), mode, endian, revision);
                 let rows = editor.code_rows(1).unwrap();
                 let instruction = &rows[0].instruction;
-                let span = if expected == "unknown-halfword" {
+                let span = if expected.ends_with("-halfword") {
                     &stored[..2]
                 } else {
                     &stored
@@ -39,9 +39,9 @@ pub fn check() -> usize {
                 assert!(rows[0].branch_target().is_none(), "{row}");
                 assert!(rows[0].operand.is_none(), "{row}");
                 let status = match expected {
-                    "unsupported" => DecodeStatus::Unsupported,
-                    "invalid" => DecodeStatus::InvalidEncoding,
-                    "unknown" | "unknown-halfword" => DecodeStatus::Unknown,
+                    "unsupported" | "unsupported-halfword" => DecodeStatus::Unsupported,
+                    "invalid" | "invalid-halfword" => DecodeStatus::InvalidEncoding,
+                    "unknown" => DecodeStatus::Unknown,
                     _ => DecodeStatus::Decoded,
                 };
                 assert_eq!(instruction.status, status, "{row}, {endian:?} {revision:?}");
@@ -125,18 +125,19 @@ pub fn check() -> usize {
         }
 
         // The second halfword of UDF.W also encodes a narrow ADR to 0xd4.
-        // Aligned search skips it. The next instruction branches to 0xd4.
+        // ARMv6 sees the ADR separately. ARMv6T2 first finds the next branch.
         let mut stream = vec![0; 0xd6];
         stream[..6].copy_from_slice(&[0xf1, 0xf7, 0x34, 0xa2, 0x66, 0xe0]);
-        for revision in [Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
-            let mut editor = code_editor(storage(&stream, mode, endian), mode, endian, revision);
+        for (revision, hit) in [(ArmRevision::V6, 2), (ArmRevision::V6T2, 4)] {
+            let mut editor =
+                code_editor(storage(&stream, mode, endian), mode, endian, Some(revision));
             editor
                 .dispatch(Command::Goto(FileOffset::new(0xd4)))
                 .unwrap();
             editor.dispatch(Command::FindReferences).unwrap();
             assert_eq!(
                 editor.step_search(1024).unwrap(),
-                Some(SearchProgress::Found(FileOffset::new(4))),
+                Some(SearchProgress::Found(FileOffset::new(hit))),
                 "{endian:?} {revision:?}"
             );
             cases += 1;
@@ -168,7 +169,8 @@ pub fn check_exception_returns() -> usize {
                 if invalid && thumb_v6 {
                     continue;
                 }
-                let status = if invalid {
+                let first = u16::from_le_bytes([bytes[0], bytes[1]]);
+                let status = if invalid || thumb_v6 && first & 0xf801 == 0xe801 {
                     DecodeStatus::InvalidEncoding
                 } else if thumb_v6 || (*class == "eret" && revision.is_some()) {
                     DecodeStatus::Unsupported
@@ -181,7 +183,7 @@ pub fn check_exception_returns() -> usize {
                 assert_eq!(instruction.status, status, "{row}, {endian:?} {revision:?}");
                 assert_eq!(
                     instruction.bytes(),
-                    stored,
+                    &stored[..if thumb_v6 { 2 } else { stored.len() }],
                     "{row}, {endian:?} {revision:?}"
                 );
                 assert!(rows[0].branch_target().is_none(), "{row}");

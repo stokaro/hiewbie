@@ -222,14 +222,23 @@ fn check_matrix(corpus: &str) -> usize {
                                 .dispatch(Command::SetArmRevision(Some(revision)))
                                 .unwrap();
                             let rows = editor.code_rows(1).unwrap();
-                            assert_eq!(
-                                rows[0].instruction.status,
-                                DecodeStatus::Unsupported,
-                                "{row}"
-                            );
-                            assert_eq!(rows[0].instruction.bytes(), stored, "{row}");
+                            let legacy_thumb =
+                                mode == DecodeMode::Thumb && revision == ArmRevision::V6;
+                            let (length, status, reason) = if legacy_thumb {
+                                let first = u16::from_le_bytes([bytes[0], bytes[1]]);
+                                let status = if first & 0xf801 == 0xe801 {
+                                    DecodeStatus::InvalidEncoding
+                                } else {
+                                    DecodeStatus::Unsupported
+                                };
+                                (2, status, "armv6")
+                            } else {
+                                (4, DecodeStatus::Unsupported, "integer profile")
+                            };
+                            assert_eq!(rows[0].instruction.status, status, "{row}");
+                            assert_eq!(rows[0].instruction.bytes(), &stored[..length], "{row}");
                             assert_eq!(rows[0].branch_number, None, "{row}");
-                            assert!(rows[0].instruction.text.contains("integer profile"));
+                            assert!(rows[0].instruction.text.contains(reason), "{row}");
                             cases += 1;
                         }
                         for length in 1..stored.len() {

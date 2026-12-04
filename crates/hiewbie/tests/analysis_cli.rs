@@ -265,7 +265,10 @@ fn cli_reports_the_active_arm_revision_and_preserves_rejected_opcode_bytes() {
     ));
     assert!(v6.contains("ARM revision: armv6 (qualified integer forms)"));
     assert!(v6.contains("08BA  rev r0, r1"));
-    assert!(v6.contains("41F23420  encoding outside the qualified armv6 integer profile"));
+    assert!(v6.contains(
+        "41F2  db 0x41, 0xf2 ; armv6 Thumb link prefix has no matching BL or BLX suffix"
+    ));
+    assert!(v6.contains("VA 0000000000000004  3420  movs r0, 0x34"));
     assert!(v6.contains("7047  bx lr"));
     let thumb2 = text(&invoke(
         &path,

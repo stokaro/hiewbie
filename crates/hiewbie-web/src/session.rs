@@ -1202,7 +1202,12 @@ mod tests {
         assert!(
             frame.lines[1]
                 .iter()
-                .any(|cell| cell.text.contains("outside the qualified armv6"))
+                .any(|cell| cell.text.contains("armv6 Thumb link prefix"))
+        );
+        assert!(
+            frame.lines[2]
+                .iter()
+                .any(|cell| cell.text.contains("movs r0, 0x34"))
         );
         assert!(frame.lines[2].iter().all(|cell| !cell.text.contains("IT?")));
         assert!(!frame.dirty);

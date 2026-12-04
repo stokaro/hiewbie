@@ -3291,8 +3291,10 @@ fn changing_arm_revision_discards_it_context_and_stale_branch_destinations() {
     assert!(rows.iter().all(|row| !row.thumb_it_unknown));
     assert_eq!(rows[1].instruction.text, "adds r0, r0, 0x1");
     assert_eq!(rows[2].instruction.status, DecodeStatus::Unsupported);
-    assert_eq!(rows[2].instruction.bytes(), &[0x4f, 0xf0, 0x80, 0x01]);
+    assert_eq!(rows[2].instruction.bytes(), &[0x4f, 0xf0]);
     assert!(rows[2].branch_target().is_none());
+    assert_eq!(rows[3].offset, FileOffset::new(0x116));
+    assert_eq!(rows[3].instruction.bytes(), &[0x80, 0x01]);
     editor.dispatch(Command::Goto(thumb_inside)).unwrap();
     assert_eq!(
         editor.code_rows(1).unwrap()[0].instruction.text,

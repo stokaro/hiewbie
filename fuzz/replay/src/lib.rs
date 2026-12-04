@@ -166,6 +166,7 @@ pub fn replay(target: Target) -> usize {
             + arm_system_conformance::check_exception_returns()
             + thumb_integer_conformance::check()
             + thumb_integer_conformance::check_thumb_fetch_address_limit()
+            + thumb_integer_conformance::check_thumb_link_and_pc_move()
             + thumb_integer_conformance::check_a32_fetch_address_limit()
     } else {
         0

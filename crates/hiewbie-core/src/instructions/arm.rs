@@ -180,7 +180,16 @@ fn decode_arm_inner(
     let thumb = mode == DecodeMode::Thumb;
     let width = if thumb {
         input.first_chunk().map_or(2, |&halfword| {
-            thumb_encoded_width(u16::from_le_bytes(halfword), revision)
+            let width = thumb_encoded_width(u16::from_le_bytes(halfword), revision);
+            if width == 4
+                && revision == Some(ArmRevision::V6)
+                && input.first_chunk::<4>().is_some_and(|bytes| {
+                    legacy_thumb_link_suffix(u16::from_le_bytes([bytes[2], bytes[3]])).is_none()
+                })
+            {
+                return 2;
+            }
+            width
         })
     } else {
         4
@@ -198,6 +207,12 @@ fn decode_arm_inner(
             DecodeStatus::Unsupported,
             "instruction crosses the 32-bit address space",
         );
+    }
+    if thumb
+        && revision == Some(ArmRevision::V6)
+        && let Some(row) = decode_legacy_thumb_link(bytes, input, address, render_text)
+    {
+        return row;
     }
     if let Some(revision) = revision
         && revision::later_barrier(thumb, input)
@@ -1180,6 +1195,80 @@ fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {
     None
 }
 
+/// Decode the classic two-halfword form before trying Thumb-2 operand rules.
+/// Arm DDI 0406C.d, D12.2 describes the prefix and both suffix encodings.
+fn decode_legacy_thumb_link(
+    bytes: &[u8],
+    input: &[u8],
+    address: VirtualAddress,
+    render_text: bool,
+) -> Option<DecodedInstruction> {
+    let first = u16::from_le_bytes(*input.first_chunk()?);
+    match first & 0xf800 {
+        0xe800 | 0xf800 => {
+            let (status, reason) = if first & 0xf801 == 0xe801 {
+                (
+                    DecodeStatus::InvalidEncoding,
+                    "invalid armv6 Thumb BLX suffix fixed bit",
+                )
+            } else {
+                (
+                    DecodeStatus::Unsupported,
+                    "armv6 Thumb link suffix requires its preceding prefix or runtime LR",
+                )
+            };
+            return Some(fallback_with_reason(&bytes[..2], address, status, reason));
+        }
+        0xf000 => {}
+        _ => return None,
+    }
+    let Some(input) = input.first_chunk::<4>() else {
+        return Some(fallback_span(bytes, address, DecodeStatus::Truncated));
+    };
+    let second = u16::from_le_bytes([input[2], input[3]]);
+    let Some(mode) = legacy_thumb_link_suffix(second) else {
+        return Some(fallback_with_reason(
+            &bytes[..2],
+            address,
+            DecodeStatus::Unsupported,
+            "armv6 Thumb link prefix has no matching BL or BLX suffix",
+        ));
+    };
+    let (mnemonic, bias) = if mode == DecodeMode::Arm {
+        ("blx", 4 - (address.get() & 3) as i64)
+    } else {
+        ("bl", 4)
+    };
+    let high = sign_extend(u32::from(first & 0x7ff), 11) * 4096;
+    let low = i64::from(second & 0x7ff) * 2;
+    let target = relative_arm32_target(address, bias + high + low, mode);
+    let text = if render_text {
+        pc_relative_text(
+            format!("{mnemonic} $"),
+            Some(target.map(|target| target.address)),
+        )
+    } else {
+        String::new()
+    };
+    Some(instruction(
+        bytes,
+        address,
+        text,
+        DecodeStatus::Decoded,
+        target,
+    ))
+}
+
+fn legacy_thumb_link_suffix(halfword: u16) -> Option<DecodeMode> {
+    if halfword & 0xf800 == 0xf800 {
+        Some(DecodeMode::Thumb)
+    } else if halfword & 0xf801 == 0xe800 {
+        Some(DecodeMode::Arm)
+    } else {
+        None
+    }
+}
+
 /// Use architectural PC biases from the original encoding. A register branch
 /// is resolved here only when its input is the architectural PC.
 fn arm_branch(
@@ -1228,6 +1317,10 @@ fn thumb_branch(
         // The narrow BX PC uses PC+4 without silently aligning it down.
         // Special-data validation has already checked the address.
         return Some(relative_arm32_target(address, 4, DecodeMode::Arm));
+    }
+    if decoded.opcode == armv7::Opcode::MOV && bytes.starts_with(&[0xff, 0x46]) {
+        // MOV PC, PC reads the architectural PC and stays in Thumb state.
+        return Some(relative_arm32_target(address, 4, DecodeMode::Thumb));
     }
     if !matches!(
         decoded.opcode,

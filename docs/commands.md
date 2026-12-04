@@ -1602,7 +1602,9 @@ constant operand. ARMv6 and ARMv6T2 apply ARM-state word alignment. Without a
 selected revision, the result must be word-aligned to resolve to the same
 destination across revisions. Missing register, carry, or saved processor
 state leaves the cursor in place and gives a reason. The checked source
-remains available to F6 when the code destination is resolved.
+remains available to F6 when the code destination is resolved. Thumb
+`MOV PC, PC` follows a checked Thumb destination at source VA + 4, including
+from the final slot of an IT block.
 [Arm ALUWritePC rules](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=48).
 
 A32 and Thumb-2 `LDR PC` literal rows support both
@@ -1718,8 +1720,10 @@ branch exchanges ARM and Thumb states. Changing it resets cached decode state
 and retires analysis-derived navigation history.
 
 The revision profiles qualify integer instruction families. ARMv6 includes
-classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. ARMv6T2
-adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
+classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. A
+complete classic call occupies four bytes. An unmatched prefix or suffix
+occupies one halfword and leaves the next row available to Decode and F6.
+ARMv6T2 adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
 `SEV`. Known encodings outside the selected profile are reported with their
 original bytes and without derived targets. Generic coprocessor and other
 unqualified extensions need unrestricted Decode. Unknown and truncated inputs
