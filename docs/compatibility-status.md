@@ -174,7 +174,7 @@ Other Windows OEM settings remain unmeasured.
 | ASM-004 | Implemented | [Patch preview] and [Assembly UI] reject larger candidates until the user explicitly widens the contiguous file-backed span. Rejected actions preserve bytes and undo state. |
 | ASM-005 | Partial | [Patch preview] and [Assembly UI]: explicit x86 or aligned A64 NOP padding and Alt+F2 without a marked block. [Block fill observation] covers the separate marked-block dialog and nested assembler entry. Full original nested assembler controls remain open. |
 | ASM-006 | Partial | [Assembly] and [AArch64 Assembly]: syntax, range and missing names preserve bytes, cursor, generation and undo/redo in the core adapter. [Assembly UI] exercises the nested alert and cancellation. Broader grammar and original diagnostics remain open. |
-| ASM-007 | Partial | [Assembly] and [AArch64 Assembly]: published mode, syntax, labels and implemented families, including AArch64 carry, conditional select and compare, and bitfield forms. Complete HIEW grammar and wider extension support remain open. |
+| ASM-007 | Partial | [Assembly] and [AArch64 Assembly]: published mode, syntax, labels and implemented families. x86 accepts grouped HIEW memory operands and x86-32/64 FMA3. AArch64 includes carry, conditional select and compare, and bitfield forms. Complete HIEW grammar and wider extension support remain open. |
 | ASM-008 | Partial | [Assembly] and [AArch64 Assembly]: range, address, mode, symbol and byte-order regressions plus independent A64 words. [Assembly replay] and [Windows prompt replay] exercise the interactive routes on Unix PTY and Windows x64 ConPTY. Full platform qualification remains open. |
 
 ## FMT

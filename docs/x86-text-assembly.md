@@ -18,7 +18,7 @@ and the file cursor. The edit dialog and patch transactions belong to #78.
 | Numbers | Default hexadecimal, hexadecimal `0x` prefix or `h` suffix, decimal `t` suffix. A backtick can divide a hexadecimal address into high and low 32-bit words. |
 | Constants | Signed terms, addition and subtraction, and quoted ASCII immediates up to eight bytes packed in little-endian order. |
 | Registers | General-purpose, segment, control, debug, x87 `st(n)`, MMX, XMM, and YMM where the selected opcode accepts them. |
-| Memory | Brackets with an absolute address or a base, optional index, scale of 1, 2, 4 or 8, and displacement. 16-bit index forms use scale 1. The signed displacement in `[rip - 4]` is relative to the end of the instruction. |
+| Memory | Brackets with an absolute address or a base, optional index, scale of 1, 2, 4 or 8, and displacement. The base, index and displacement can also use HIEW-style groups, as in `[rdi][rcx]*2[053]` or `[bp][si][-8]`. The external scale applies to a single register. 16-bit index forms use scale 1. |
 | Memory width | Short and long qualifiers including `b`/`byte`, `w`/`word`, `d`/`dword`, `fword`, `q`/`qword`, `tbyte`, `oword`/`xmmword`, and `yword`/`ymmword`. HIEW also writes a separate size before the bracket, as in `lock add w,[bx],1`. Optional `ptr` suffix and segment before the bracket. An ambiguous width requires a qualifier. |
 | Names | Case-sensitive names resolved by the caller. Use `@name` to force lookup of names that also parse as hexadecimal or a register. The editor resolves mapped definitions, section-relative file targets, and import slots. |
 | Prefixes | `lock` on a supported memory destination, and `rep`, `repe` or `repne` on compatible string instructions. |
@@ -32,6 +32,12 @@ changes the respective displacements to `0A` and `0D`. Relative encodings
 check signed displacement against the next instruction in the full linear
 address space, including when the 16- or 32-bit architectural IP uses the
 low bits of a higher raw base.
+
+In x86-64, `[rip - 4]` and `[eip - 4]` use a signed 32-bit displacement
+from the end of the instruction. EIP-relative addressing emits the
+address-size prefix and truncates the effective address to 32 bits. The
+native assembler prompt prefills the encoded register and displacement.
+See section 2.2.1.6 of the [Intel instruction reference](https://cdrdv2-public.intel.com/789575/253666-sdm-vol-2a.pdf#page=50).
 
 A plain direct `jmp` selects the mode's near width, and `jmps` selects
 the one-byte displacement. Conditional branches can expose both matching
@@ -63,8 +69,9 @@ family policy. The golden tests exercise the stated representative forms.
 | x87, MMX, SSE through SSE4.2 | Typed registers, sized memory, and supported immediates in allowed legacy opcode forms | `fadd st(0),st(1)`, `paddb mm1,mm2`, `addps xmm1,xmm2` |
 | AES, PCLMULQDQ and selected system extensions | Legacy forms selected by the explicit CPUID-family filter and supported operands | Legacy vector forms and integer/system forms with supported operands |
 | Baseline AVX | VEX instructions tagged AVX by iced-x86 with supported XMM/YMM, memory and immediate operands in x86-32/64 | `vaddps`, `vblendps` |
+| FMA3 | VEX instructions tagged FMA by iced-x86 in x86-32/64, including XMM/YMM registers and sized memory | `vfmadd132ps`, `vfmsub213sd`, `vfnmadd231pd` |
 
-The family filter omits AVX2, EVEX/AVX-512, XOP, MVEX, and other unqualified
+The family filter omits AVX2, FMA4, EVEX/AVX-512, XOP, MVEX, and other unqualified
 extensions. Remaining grammar work includes wider HIEW alias coverage,
 expression operators beyond addition and subtraction, and exact choice
 order for instructions beyond the measured cases. Macros, directives, and
@@ -80,4 +87,9 @@ overflows, invalid syntax, missing names and unchanged editor state.
 Native HIEW 8.63 Windows observations cover `jmp` versus `jmps`,
 two `vaddps` widths, representative scalar encodings in all three modes,
 and `nop` choices. [Reference evidence](evidence/hiew-8.63-windows-x86-assembly.json)
+The FMA3 regression assembles 402 register and memory inputs with exact bytes
+from LLVM MC 23.1.6. It assembles the displayed HIEW 8.63 source for 396 of those
+inputs. For the six remaining operands, the HIEW Decode column records the
+resolved address and the LLVM input provides the relative displacement.
+[FMA3 test inputs and expected bytes](../tests/fixtures/x86-fma3-hiew-8.63.tsv)
 [Core regressions](../crates/hiewbie-core/src/assembly/tests.rs)

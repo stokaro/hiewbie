@@ -50,11 +50,16 @@ pub(super) fn encode(
                 continue;
             }
         };
-        let rip_displacement = instruction
+        let eip_relative = instruction.memory_base() == Register::EIP;
+        let ip_displacement = instruction
             .is_ip_rel_memory_operand()
-            .then(|| instruction.memory_displacement64() as i64);
-        if rip_displacement.is_some() {
-            instruction.set_memory_displacement64(ip);
+            .then(|| instruction.memory_displacement64() as i32);
+        if ip_displacement.is_some() {
+            instruction.set_memory_displacement64(if eip_relative {
+                u64::from(ip as u32)
+            } else {
+                ip
+            });
         }
         let mut encoder = Encoder::new(bitness);
         let Ok(length) = encoder.encode(&instruction, ip) else {
@@ -68,14 +73,20 @@ pub(super) fn encode(
             continue;
         };
         let mut bytes = encoder.take_buffer();
-        if let Some(displacement) = rip_displacement {
-            let Ok(target) = u64::try_from(i128::from(end) + i128::from(displacement)) else {
+        if let Some(displacement) = ip_displacement {
+            let target = if eip_relative {
+                Some(u64::from((end as u32).wrapping_add_signed(displacement)))
+            } else {
+                end.checked_add_signed(i64::from(displacement))
+            };
+            let Some(target) = target else {
                 range_error = Some("RIP-relative address exceeds the virtual address space");
                 continue;
             };
             instruction.set_memory_displacement64(target);
             if !matches!(encoder.encode(&instruction, ip), Ok(size) if size == length) {
-                range_error = Some("RIP-relative displacement could not be encoded");
+                range_error =
+                    Some("Instruction-pointer-relative displacement could not be encoded");
                 continue;
             }
             bytes = encoder.take_buffer();
@@ -191,7 +202,7 @@ fn supported_family(code: Code, info: &OpCodeInfo, bitness: u32) -> bool {
                     | XSAVEOPT
             )
         }),
-        EncodingKind::VEX => bitness != 16 && features == [AVX],
+        EncodingKind::VEX => bitness != 16 && matches!(features, [AVX] | [FMA]),
         _ => false,
     }
 }
@@ -390,19 +401,19 @@ fn set_memory(
     {
         return Err(BindError::Mismatch);
     }
-    if memory.base == Register::RIP {
+    if matches!(memory.base, Register::RIP | Register::EIP) {
         if bitness != 64 || kind == mem_offs || memory.index != Register::None {
             return Err(BindError::Mismatch);
         }
         if !fits_signed(memory.displacement, 32) {
             return Err(BindError::Range(
-                "RIP-relative displacement does not fit 32 bits",
+                "Instruction-pointer-relative displacement does not fit 32 bits",
             ));
         }
         instruction.set_op_kind(index, OpKind::Memory);
-        instruction.set_memory_base(Register::RIP);
+        instruction.set_memory_base(memory.base);
         instruction.set_segment_prefix(memory.segment);
-        instruction.set_memory_displ_size(8);
+        instruction.set_memory_displ_size(memory.base.size() as u32);
         instruction.set_memory_displacement64(memory.displacement as u64);
         return Ok(());
     }

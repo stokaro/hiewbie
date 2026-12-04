@@ -78,6 +78,110 @@ fn distinct_legacy_encodings_are_stable() {
 }
 
 #[test]
+fn hiew_memory_groups_match_independent_intel_encodings() {
+    // Corresponding Intel memory expressions were assembled by LLVM MC 23.1.6.
+    for (mode, source, expected) in [
+        (X86_16, "mov bx,[bp][si][-8]", "8B 5A F8"),
+        (X86_32, "mov eax, fs:[ebx][ecx]*4[053]", "64 8B 44 8B 53"),
+        (X86_64, "and [rdi][rcx]*2[053],al", "20 44 4F 53"),
+        (X86_64, "and gs:[rdx][075],dh", "65 20 72 75"),
+        (X86_64, "lea rax,[rbx][rcx*4][-8]", "48 8D 44 8B F8"),
+        (X86_64, "lea rax,[rcx]*8[012]", "48 8D 04 CD 12 00 00 00"),
+    ] {
+        assert_eq!(
+            at(source, mode, 0x401000).unwrap()[0],
+            bytes(expected),
+            "{source}"
+        );
+    }
+    for source in [
+        "mov eax,[rax][rcx]*3[4]",
+        "mov eax,[rcx]*2+4",
+        "mov eax,[rcx+4]*2",
+        "mov eax,[rax][]",
+        "mov eax,[rax[rcx]]",
+        "mov eax,[rax]12[4]",
+        "mov eax,[rax][4",
+    ] {
+        assert!(
+            matches!(at(source, X86_64, 0), Err(AssemblyError::Syntax(_))),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn instruction_pointer_relative_memory_keeps_its_address_size_and_displacement() {
+    // LLVM MC 23.1.6 for the four Intel expressions below.
+    for (source, expected, target) in [
+        ("mov eax,[rip-4]", "8B 05 FC FF FF FF", 0x1_0000_0002),
+        ("mov eax,[rip][+4]", "8B 05 04 00 00 00", 0x1_0000_000A),
+        ("mov eax,[eip-8]", "67 8B 05 F8 FF FF FF", 0xFFFF_FFFF),
+        ("mov eax,[eip+4]", "67 8B 05 04 00 00 00", 0xB),
+    ] {
+        let address = 0x1_0000_0000;
+        let candidates = at(source, X86_64, address).unwrap();
+        assert_eq!(candidates, [bytes(expected)], "{source}");
+        let decoded = Decoder::with_ip(64, &candidates[0], address, DecoderOptions::NONE).decode();
+        assert_eq!(decoded.ip_rel_memory_address(), target, "{source}");
+    }
+    assert!(matches!(
+        at("mov eax,[eip-80000001]", X86_64, 0),
+        Err(AssemblyError::OutOfRange(_))
+    ));
+    assert!(at("mov eax,[eip+4]", X86_32, 0).is_err());
+    assert!(at("mov eax,[eip+ecx]", X86_64, 0).is_err());
+}
+
+#[test]
+fn fma3_encodes_the_witnessed_register_and_memory_forms() {
+    let fixture = include_str!("../../../../tests/fixtures/x86-fma3-hiew-8.63.tsv");
+    let mut cases = 0;
+    let mut display_cases = 0;
+    for line in fixture.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let (mode, address) = match fields[0] {
+            "32" => (X86_32, 0x401000),
+            "64" => (X86_64, 0x140001000),
+            _ => continue,
+        };
+        if !matches!(fields[1], "register" | "memory" | "x64") || fields[4] != fields[5] {
+            continue;
+        }
+        // The reference lists a resolved address for these six RIP operands.
+        // Use the independent LLVM expression with an explicit decimal suffix.
+        let relative;
+        let source = if fields[3].contains("[rip ") {
+            relative = fields[3].replace(" 32]", " 32t]");
+            &relative
+        } else {
+            display_cases += 1;
+            fields[6]
+        };
+        let expected = (0..fields[4].len())
+            .step_by(2)
+            .map(|start| u8::from_str_radix(&fields[4][start..start + 2], 16).unwrap())
+            .collect::<Vec<_>>();
+        let candidates =
+            at(source, mode, address).unwrap_or_else(|error| panic!("{line}: {error}"));
+        assert!(candidates.contains(&expected), "{line}: {candidates:02X?}");
+        cases += 1;
+    }
+    assert_eq!(cases, 402);
+    assert_eq!(display_cases, 396);
+    for (mode, source) in [
+        (X86_16, "vfmadd132ps xmm1,xmm2,xmm3"),
+        (X86_64, "vfmadd132ps zmm1,zmm2,zmm3"),
+        (X86_64, "vfmaddps ymm1,ymm2,ymm3,ymm4"),
+    ] {
+        assert!(matches!(
+            at(source, mode, 0),
+            Err(AssemblyError::UnsupportedForm(_))
+        ));
+    }
+}
+
+#[test]
 fn near_and_short_branches_use_the_actual_address_in_every_mode() {
     for (mode, near, condition) in [
         (X86_16, "E9 0D 00", "0F 84 0C 00"),

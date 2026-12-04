@@ -404,7 +404,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little"],
         limitations: &[
             "Portable single-instruction encoding with checked patch review and overwrite.",
-            "The supported legacy forms and baseline AVX are documented in the x86 assembly contract.",
+            "The x86 assembly contract documents the supported legacy, baseline AVX, and FMA3 forms.",
         ],
         evidence: X86_ASSEMBLY_EVIDENCE,
     },
@@ -417,7 +417,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little"],
         limitations: &[
             "Portable single-instruction encoding with checked patch review and overwrite.",
-            "The supported legacy forms and baseline AVX are documented in the x86 assembly contract.",
+            "The x86 assembly contract documents the supported legacy, baseline AVX, and FMA3 forms.",
         ],
         evidence: X86_ASSEMBLY_EVIDENCE,
     },

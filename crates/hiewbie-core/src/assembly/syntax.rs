@@ -222,9 +222,14 @@ fn parse_memory(
         "yword" | "ymmword" => Some(32),
         _ => return Err(AssemblyError::Syntax("Invalid memory operand size")),
     };
-    let body = body
-        .strip_suffix(']')
-        .ok_or(AssemblyError::Syntax("Missing closing bracket"))?;
+    let grouped;
+    let body = match outside_quotes(body, b"[]").next() {
+        Some(end) if end + 1 == body.len() && body.as_bytes()[end] == b']' => &body[..end],
+        _ => {
+            grouped = join_memory_groups(body)?;
+            &grouped
+        }
+    };
     let mut memory = Memory {
         base: Register::None,
         index: Register::None,
@@ -242,15 +247,9 @@ fn parse_memory(
             memory.index = register(index.trim())
                 .filter(|register| register.is_gpr())
                 .ok_or(AssemblyError::Syntax("Invalid index register"))?;
-            memory.scale = match scale.trim() {
-                "1" => 1,
-                "2" => 2,
-                "4" => 4,
-                "8" => 8,
-                _ => return Err(AssemblyError::Syntax("Index scale must be 1, 2, 4, or 8")),
-            };
+            memory.scale = index_scale(scale.trim())?;
         } else if let Some(reg) = register(term) {
-            if subtract || !(reg.is_gpr() || reg == Register::RIP) {
+            if subtract || !(reg.is_gpr() || matches!(reg, Register::RIP | Register::EIP)) {
                 return Err(AssemblyError::Syntax("Invalid address register"));
             }
             if memory.base == Register::None {
@@ -265,6 +264,55 @@ fn parse_memory(
         }
     }
     Ok(memory)
+}
+
+// HIEW separates the base, index, and displacement into adjacent brackets.
+fn join_memory_groups(mut body: &str) -> Result<String, AssemblyError> {
+    let mut expression = String::with_capacity(body.len());
+    loop {
+        let end = outside_quotes(body, b"[]")
+            .next()
+            .filter(|&end| body.as_bytes()[end] == b']')
+            .ok_or(AssemblyError::Syntax("Expected a closing memory bracket"))?;
+        let group = body[..end].trim();
+        if group.is_empty() {
+            return Err(AssemblyError::Syntax("Empty memory bracket"));
+        }
+        if !expression.is_empty() && !group.starts_with(['+', '-']) {
+            expression.push('+');
+        }
+        expression.push_str(group);
+        let mut rest = body[end + 1..].trim_start();
+        if let Some(after_star) = rest.strip_prefix('*') {
+            if !register(group).is_some_and(|register| register.is_gpr()) {
+                return Err(AssemblyError::Syntax(
+                    "An index scale requires one register",
+                ));
+            }
+            let end = after_star.find('[').unwrap_or(after_star.len());
+            let scale = after_star[..end].trim();
+            index_scale(scale)?;
+            expression.push('*');
+            expression.push_str(scale);
+            rest = &after_star[end..];
+        }
+        if rest.is_empty() {
+            return Ok(expression);
+        }
+        body = rest.strip_prefix('[').ok_or(AssemblyError::Syntax(
+            "Expected another memory bracket or the end of the operand",
+        ))?;
+    }
+}
+
+fn index_scale(text: &str) -> Result<u32, AssemblyError> {
+    match text {
+        "1" => Ok(1),
+        "2" => Ok(2),
+        "4" => Ok(4),
+        "8" => Ok(8),
+        _ => Err(AssemblyError::Syntax("Index scale must be 1, 2, 4, or 8")),
+    }
 }
 
 pub(super) fn expression(

@@ -7,7 +7,9 @@ use crate::analysis::{DecodeContext, Interpretation, analysis_error};
 use crate::assembly::AssemblyError;
 use crate::document::MAX_EDIT_BYTES;
 use crate::formats::Endian;
-use crate::instructions::{DecodeMode, DecodedInstruction, MAX_INSTRUCTION_BYTES};
+use crate::instructions::{
+    DecodeMode, DecodedInstruction, MAX_INSTRUCTION_BYTES, relative_memory_source,
+};
 
 /// The maximum replacement span selected by the caller.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -153,7 +155,7 @@ impl<S: ByteSource> Editor<S> {
         Ok(mode)
     }
 
-    /// Decode the current file-backed instruction without altering the viewport.
+    /// Decode the current file-backed instruction for assembly input without altering the viewport.
     pub fn assembly_site(&mut self) -> Result<(DecodeMode, DecodedInstruction), Error> {
         self.require_code_edit()?;
         self.refresh_analysis();
@@ -166,7 +168,13 @@ impl<S: ByteSource> Editor<S> {
             .ok_or(Error::Unavailable(
                 "Current instruction has no file-backed address",
             ))?;
-        Ok((mode, row.instruction))
+        let mut instruction = row.instruction;
+        if mode == DecodeMode::X86_64
+            && let Some(source) = relative_memory_source(&instruction)
+        {
+            instruction.text = source;
+        }
+        Ok((mode, instruction))
     }
 
     /// Review one candidate at the current Code cursor without editing bytes.

@@ -20,6 +20,36 @@ impl FormatterOutput for TextBuffer {
     }
 }
 
+fn intel_formatter() -> IntelFormatter {
+    let mut formatter = IntelFormatter::new();
+    let options = formatter.options_mut();
+    options.set_hex_prefix("0x");
+    options.set_hex_suffix("");
+    options.set_uppercase_hex(false);
+    options.set_small_hex_numbers_in_decimal(false);
+    formatter
+}
+
+/// Prefill a relative operand with the encoded base and displacement. The
+/// Decode listing can show the resolved address for reference navigation.
+pub(crate) fn relative_memory_source(instruction: &DecodedInstruction) -> Option<String> {
+    if instruction.status != DecodeStatus::Decoded {
+        return None;
+    }
+    let bytes = instruction.bytes();
+    let decoded =
+        Decoder::with_ip(64, bytes, instruction.address.get(), DecoderOptions::NONE).decode();
+    if decoded.len() != bytes.len() || !decoded.is_ip_rel_memory_operand() {
+        return None;
+    }
+    let mut formatter = intel_formatter();
+    formatter.options_mut().set_rip_relative_addresses(true);
+    formatter.options_mut().set_use_pseudo_ops(false);
+    let mut text = TextBuffer::new();
+    formatter.format(&decoded, &mut text);
+    Some(text.finish())
+}
+
 pub(super) fn decode(
     bytes: &[u8],
     address: VirtualAddress,
@@ -72,13 +102,7 @@ pub(super) fn decode(
         };
         return fallback_with_reason(&bytes[..length], address, DecodeStatus::Unsupported, reason);
     }
-    let mut formatter = IntelFormatter::new();
-    formatter.options_mut().set_hex_prefix("0x");
-    formatter.options_mut().set_hex_suffix("");
-    formatter.options_mut().set_uppercase_hex(false);
-    formatter
-        .options_mut()
-        .set_small_hex_numbers_in_decimal(false);
+    let mut formatter = intel_formatter();
     if profile.hiew_x86 && mode == DecodeMode::X86_32 && decoded.mnemonic() == Mnemonic::Bound {
         formatter
             .options_mut()

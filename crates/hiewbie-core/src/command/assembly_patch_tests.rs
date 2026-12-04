@@ -64,6 +64,47 @@ fn x86_short_patch_writes_only_its_prefix_and_has_one_undo_boundary() {
 }
 
 #[test]
+fn mapped_x86_ip_relative_assembly_preserves_the_operand_and_edit_boundary() {
+    let mut image = crate::symbol_fixtures::pe64();
+    let original = [0x8b, 5, 0xfc, 0xff, 0xff, 0xff];
+    image[0x200..0x206].copy_from_slice(&original);
+    let source = MemorySource::new(image.clone());
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x200)))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+
+    let (mode, decoded) = editor.assembly_site().unwrap();
+    assert_eq!(mode, DecodeMode::X86_64);
+    assert_eq!(decoded.address, VirtualAddress::new(0x140001000));
+    assert_eq!(
+        editor.assemble_at_cursor(&decoded.text).unwrap(),
+        [original]
+    );
+
+    let patch = editor
+        .preview_assembly_patch(
+            "mov eax,[rip][+4]",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), original);
+    assert_eq!(patch.replacement(), [0x8b, 5, 4, 0, 0, 0]);
+    assert_eq!(logical(&mut editor), image);
+    editor.apply_assembly_patch(&patch).unwrap();
+    let mut changed = image.clone();
+    changed[0x200..0x206].copy_from_slice(patch.replacement());
+    assert_eq!(logical(&mut editor), changed);
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), image);
+    assert!(!editor.document_mut().undo().unwrap());
+}
+
+#[test]
 fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
     let original = [0x90, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc];
     let mut editor = raw(&original, DecodeMode::X86_32, false);
