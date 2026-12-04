@@ -355,6 +355,22 @@ impl Analysis {
         self.pe_import_load = None;
     }
 
+    pub(crate) fn reference_preparation_bytes_read(&self) -> Option<usize> {
+        self.elf_reference_load
+            .as_deref()
+            .map(symbols::ElfReferenceLoad::bytes_read)
+            .or_else(|| {
+                self.macho_reference_load
+                    .as_deref()
+                    .map(symbols::MachReferenceLoad::bytes_read)
+            })
+            .or_else(|| {
+                self.pe_import_load
+                    .as_deref()
+                    .map(symbols::PeImportLoad::bytes_read)
+            })
+    }
+
     /// Return the search budget left after preparing the reference metadata.
     /// Pending preparation never publishes a partial relocation inventory.
     pub(crate) fn prepare_reference_metadata<S: ByteSource>(

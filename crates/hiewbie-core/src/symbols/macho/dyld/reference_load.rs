@@ -46,6 +46,10 @@ pub(crate) struct MachReferenceLoad {
 }
 
 impl MachReferenceLoad {
+    pub(crate) const fn bytes_read(&self) -> usize {
+        self.read_bytes
+    }
+
     pub(crate) fn new(image: &Executable) -> Self {
         let mut output = SymbolTable::new(image);
         output.dyld_reference_sources = Some(Default::default());

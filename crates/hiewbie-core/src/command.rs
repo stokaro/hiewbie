@@ -1126,6 +1126,22 @@ impl<S: ByteSource> Editor<S> {
             .map(|scan| self.clamp(scan.position().get()))
     }
 
+    /// Bytes read by the current loader-metadata preparation, before scanning
+    /// code or publishing a reference hit. The final metadata size may be unknown.
+    #[must_use]
+    pub fn reference_preparation_bytes_read(&self) -> Option<usize> {
+        let bytes = self.analysis.reference_preparation_bytes_read()?;
+        let searching = self
+            .references
+            .pending
+            .as_ref()
+            .is_some_and(|scan| scan.is_current(&self.analysis, &self.document));
+        let collecting = self
+            .reference_list()
+            .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning);
+        (searching || collecting).then_some(bytes)
+    }
+
     pub fn step_search(&mut self, budget: usize) -> Result<Option<SearchProgress>, Error> {
         match self.scan_search(budget)? {
             Some(SearchProgress::Found(_) | SearchProgress::NotFound) => {

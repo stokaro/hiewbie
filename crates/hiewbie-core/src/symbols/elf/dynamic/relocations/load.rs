@@ -40,6 +40,10 @@ pub(crate) struct ElfReferenceLoad {
 }
 
 impl ElfReferenceLoad {
+    pub(crate) const fn bytes_read(&self) -> usize {
+        self.read_bytes
+    }
+
     pub(in crate::symbols) fn new<S: ByteSource>(
         reader: &mut Reader<'_, S>,
         image: &Executable,

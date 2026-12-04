@@ -116,9 +116,6 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     assert_eq!(bytes(&mut ui), broken);
 }
 
-#[path = "../../../../tests/fixtures/macho_dyld.rs"]
-mod dyld;
-
 #[test]
 fn macho_dyld_lists_slots_and_export_records_in_the_existing_header_dialogs() {
     let original = dyld::modern(6);

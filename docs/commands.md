@@ -1945,8 +1945,13 @@ Backspace returns to the query's file position and viewport under the new
 interpretation. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
 The list exposes scan progress and distinguishes no matches from incomplete
-relocation metadata. F6 and the result list bind their results to the document
-revision captured when the scan starts. Replacing the document, editing its
+relocation metadata. In the native terminal and browser, F6 and the list show
+the number of metadata bytes read while loader preparation is pending. The
+counter includes the records read to validate relocation and import claims.
+The scan position appears once the instruction and data scan starts. Escape
+cancels the active phase. The metadata counter is a hiewbie extension.
+F6 and the result list bind their results to the document revision captured
+when the scan starts. Replacing the document, editing its
 bytes, or changing the analysis context invalidates the search and results.
 Returning to a previous slice, architecture, byte order, or base requires a
 fresh scan. Mach-O queries load dyld pointer records for the selected member.

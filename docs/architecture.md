@@ -589,7 +589,10 @@ it starts a scan or opens an instruction. The results list uses the same
 incremental reference scanner as F6. Each page retains at most 64 typed hits,
 one lookahead hit, and 32 previous-page checkpoints. The query captures the
 document generation, address domain, profile, and scan range. Frontends
-advance it in background steps. Headless replay advances it within its
+advance it in background steps. During ELF, PE, and Mach-O loader preparation,
+the terminal and browser display the byte count from the shared reader and
+leave the document position steady. They display the scan offset once
+preparation completes. Headless replay advances the same steps within its
 shared 256-step background-work budget and returns the visible page.
 Strings opened from Text snapshot the active encoding, including XLT output
 mapping, UTF-16 file alignment, and any display code page. The shared scanner

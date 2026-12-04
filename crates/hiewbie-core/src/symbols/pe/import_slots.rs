@@ -90,6 +90,10 @@ pub(crate) struct PeImportLoad {
 }
 
 impl PeImportLoad {
+    pub(crate) const fn bytes_read(&self) -> usize {
+        self.read_bytes
+    }
+
     pub(crate) fn new<S: ByteSource>(
         document: &mut Document<S>,
         image: &Executable,

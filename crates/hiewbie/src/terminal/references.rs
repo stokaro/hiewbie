@@ -113,6 +113,7 @@ impl ReferenceBrowser {
         frame: &mut Frame<'_>,
         area: Rect,
         list: Option<&ReferenceList>,
+        metadata_bytes: Option<usize>,
     ) {
         let content = dialog_surface(
             frame,
@@ -162,7 +163,10 @@ impl ReferenceBrowser {
         let boundary = query.instruction_starts();
         let kinds = query.classes();
         let progress = match list.progress() {
-            ReferenceListProgress::Scanning => format!("Scanning {:X}", list.position().get()),
+            ReferenceListProgress::Scanning => metadata_bytes.map_or_else(
+                || format!("Scanning {:X}", list.position().get()),
+                |bytes| format!("Preparing metadata  {bytes} B read"),
+            ),
             ReferenceListProgress::More => format!("{} hits  PgDn more", list.hits().len()),
             ReferenceListProgress::Complete if list.hits().is_empty() => "No references".to_owned(),
             ReferenceListProgress::Complete => format!("{} hits  end", list.hits().len()),

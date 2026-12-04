@@ -113,12 +113,14 @@ struct ReferencePage {
     page: String,
     state: &'static str,
     position: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metadata_bytes_read: Option<usize>,
     has_previous: bool,
     rows: Vec<ReferenceRow>,
 }
 
 impl ReferencePage {
-    fn new(list: &ReferenceList, selected: usize) -> Self {
+    fn new(list: &ReferenceList, selected: usize, metadata_bytes_read: Option<usize>) -> Self {
         let query = list.query();
         let scope = match query.scope {
             ReferenceScope::Image if query.domain == ReferenceDomain::Raw => "File",
@@ -159,6 +161,8 @@ impl ReferencePage {
                 ReferenceListProgress::Incomplete => "incomplete",
             },
             position: format!("{:X}", list.position().get()),
+            metadata_bytes_read: metadata_bytes_read
+                .filter(|_| list.progress() == ReferenceListProgress::Scanning),
             has_previous: list.has_previous_page(),
             rows: list
                 .hits()
@@ -545,9 +549,14 @@ impl<S: ByteSource> Session<S> {
             Request::SearchStep => {
                 let references = self.editor.is_searching_references();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
-                    Some(SearchProgress::Pending { next }) => {
-                        format!("Searching {:016X} · Esc cancels", next.get())
-                    }
+                    Some(SearchProgress::Pending { next }) => self
+                        .editor
+                        .reference_preparation_bytes_read()
+                        .filter(|_| references)
+                        .map_or_else(
+                            || format!("Searching {:016X} · Esc cancels", next.get()),
+                            |bytes| format!("Preparing references · {bytes} B read · Esc cancels"),
+                        ),
                     Some(SearchProgress::Found(hit)) => {
                         if references && let Some(relocation) = self.editor.reference_relocation() {
                             format!(
@@ -727,7 +736,13 @@ impl<S: ByteSource> Session<S> {
                 .editor
                 .reference_list()
                 .filter(|_| self.reference_visible)
-                .map(|list| ReferencePage::new(list, self.reference_selected)),
+                .map(|list| {
+                    ReferencePage::new(
+                        list,
+                        self.reference_selected,
+                        self.editor.reference_preparation_bytes_read(),
+                    )
+                }),
             status: self.status.clone(),
             extensions: (0..self.extensions.len())
                 .filter_map(|index| self.extensions.entry(index))
@@ -902,6 +917,10 @@ impl<S: ByteSource> Session<S> {
             .collect())
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/fixtures/macho_dyld.rs"]
+mod reference_fixture;
 
 #[cfg(test)]
 mod tests {
@@ -1183,6 +1202,67 @@ mod tests {
         assert_eq!(frame.profile, "thumb armv6t2");
         assert!(frame.lines[1].iter().any(|cell| cell.text.contains("mov")));
         assert!(!frame.dirty);
+    }
+
+    #[test]
+    fn browser_reference_progress_reports_metadata_before_scanning_and_clears_on_cancel() {
+        let mut session = Session::new(MemorySource::new(reference_fixture::modern(6)));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        session
+            .dispatch(Command::GotoFileTarget(FileOffset::new(
+                reference_fixture::CODE as u64,
+            )))
+            .unwrap();
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.find-references"}"#,
+        );
+        request(&mut session, r#"{"action":"search_step"}"#);
+        let frame = session.frame();
+        assert!(frame.searching);
+        assert!(
+            frame.status.starts_with("Preparing references · "),
+            "{}",
+            frame.status
+        );
+        assert!(frame.status.ends_with("B read · Esc cancels"));
+        request(&mut session, r#"{"action":"search_cancel"}"#);
+        let frame = session.frame();
+        assert!(!frame.searching);
+        assert_eq!(frame.cursor, "0000000000000400");
+        assert_eq!(frame.status, "Search canceled");
+
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.reference-list"}"#,
+        );
+        request(&mut session, r#"{"action":"reference_step"}"#);
+        let first = session.frame().reference_page.unwrap();
+        assert_eq!(first.state, "scanning");
+        let first_bytes = first.metadata_bytes_read.unwrap();
+        assert!(first_bytes > 0);
+        assert!(first.rows.is_empty());
+        request(&mut session, r#"{"action":"reference_step"}"#);
+        let next = session.frame().reference_page.unwrap();
+        assert!(next.metadata_bytes_read.unwrap() > first_bytes);
+        assert!(next.rows.is_empty());
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.close-reference-list"}"#,
+        );
+        assert!(session.frame().reference_page.is_none());
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.reference-list"}"#,
+        );
+        assert!(
+            session
+                .frame()
+                .reference_page
+                .unwrap()
+                .metadata_bytes_read
+                .is_none()
+        );
     }
 
     #[test]
