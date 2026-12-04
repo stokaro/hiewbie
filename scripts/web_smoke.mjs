@@ -567,6 +567,13 @@ try {
     await key("F3");
     await poll("the AArch64 edit transaction", async () => (await text("#position")).includes("EDITMODE"));
     await clickLabel("F2 Asm");
+    await submit("cset x4, vs");
+    await poll("the AArch64 conditional select alias", async () =>
+        (await text(".assembly-comparison")) === "Before\nC0 03 5F D6\nAfter\nE4 77 9F 9A");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
     await submit("b 8");
     await poll("AArch64 branch preview", async () => (await text(".assembly-comparison")).includes("02 00 00 14"));
     await setAssemblySpan(7);

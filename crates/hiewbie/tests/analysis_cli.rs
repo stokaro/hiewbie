@@ -33,6 +33,90 @@ fn text(output: &Output) -> String {
     String::from_utf8(output.stdout.clone()).unwrap()
 }
 
+#[test]
+fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("mapped.elf");
+    for big_endian in [false, true] {
+        let image = aarch64_images::arm64_elf(big_endian);
+        fs::write(&path, &image).unwrap();
+        let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+        for (source, position, expected) in [
+            ("b 140002018", &["--entry"][..], "06 00 00 14\n"),
+            ("b 140002018", &["--offset", ".140002004"], "05 00 00 14\n"),
+            ("ldr x3, 140002018", &["--entry"], "C3 00 00 58\n"),
+            ("adrp x1, 140004234", &["--entry"], "01 00 00 D0\n"),
+            ("cset x4, vs", &["--entry"], "E4 77 9F 9A\n"),
+        ] {
+            let mut args = vec!["--read-only", "--assemble", source];
+            args.extend_from_slice(position);
+            assert_eq!(text(&invoke(&path, &args)), expected);
+        }
+        for (args, reason) in [
+            (
+                &["--assemble", "b 140002018", "--offset", ".140002040"][..],
+                "zero-fill memory",
+            ),
+            (
+                &["--assemble", "b 140002018", "--offset", "101"],
+                "four-byte aligned",
+            ),
+            (
+                &["--assemble", "cset x4, nv", "--entry"],
+                "cannot invert AL or NV",
+            ),
+            (
+                &["--assemble", "nop", "--entry", "--endian", "big"],
+                "little-endian assembly profile",
+            ),
+        ] {
+            let output = invoke(&path, args);
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert!(error.contains(reason), "{error}");
+        }
+        assert_eq!(fs::read(&path).unwrap(), image);
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+    }
+}
+
+#[test]
+fn assemble_prints_alternatives_and_respects_the_raw_base() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("raw.bin");
+    fs::write(&path, [0x90; 32]).unwrap();
+    let encodings = text(&invoke(
+        &path,
+        &["--assemble", "nop", "--arch", "x86-32", "--raw"],
+    ));
+    let encodings: Vec<_> = encodings.lines().collect();
+    assert_eq!(encodings.len(), 9);
+    assert_eq!(&encodings[..3], ["90", "66 90", "0F 1F 00"]);
+    for (offset, expected) in [("0", "01 00 00 F0\n"), ("C", "01 00 00 D0\n")] {
+        assert_eq!(
+            text(&invoke(
+                &path,
+                &[
+                    "--assemble",
+                    "adrp x1, 140004234",
+                    "--arch",
+                    "aarch64",
+                    "--base",
+                    "140001FF8",
+                    "--offset",
+                    offset,
+                ],
+            )),
+            expected,
+        );
+    }
+    let conflict = invoke(&path, &["--assemble", "nop", "--disassemble"]);
+    assert!(!conflict.status.success());
+    assert!(String::from_utf8_lossy(&conflict.stderr).contains("mutually exclusive"));
+    assert_eq!(fs::read(&path).unwrap(), [0x90; 32]);
+}
+
 fn put16(bytes: &mut [u8], at: usize, value: u16) {
     bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
 }

@@ -300,6 +300,43 @@ fn recording_replays_only_the_committed_encoding_and_checks_the_reviewed_tail() 
 }
 
 #[test]
+fn invalid_aarch64_bitfield_keeps_pending_assembly_and_undo_state() {
+    let original = [0xc0, 3, 0x5f, 0xd6, 0xc0, 3, 0x5f, 0xd6];
+    let mut editor = raw(&original, DecodeMode::Aarch64, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let patch = editor
+        .preview_assembly_patch(
+            "cset x4, vs",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    editor.apply_assembly_patch(&patch).unwrap();
+    let pending = [0xe4, 0x77, 0x9f, 0x9a, 0xc0, 3, 0x5f, 0xd6];
+    assert_eq!(logical(&mut editor), pending);
+    let generation = editor.document().generation();
+    assert!(matches!(
+        editor.preview_assembly_patch(
+            "ubfx w0, w1, #0x1f, #2",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        ),
+        Err(Error::Assembly(crate::assembly::AssemblyError::OutOfRange(
+            _
+        )))
+    ));
+    assert!(editor.is_editing());
+    assert_eq!(editor.cursor(), FileOffset::new(4));
+    assert_eq!(editor.document().generation(), generation);
+    assert_eq!(logical(&mut editor), pending);
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), original);
+    assert!(!editor.document_mut().undo().unwrap());
+}
+
+#[test]
 fn direct_nop_records_only_its_outer_command() {
     let mut editor = raw(&[0x89, 0xc3, 0xcc], DecodeMode::X86_32, false);
     editor.begin_recording().unwrap();

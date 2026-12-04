@@ -524,6 +524,13 @@ The default Enter route retains immediate application for a fitting
 instruction. Explicit widening and the Ctrl+P preview are hiewbie controls.
 See the [terminal recording](evidence/native-assembly.cast).
 
+Use `hiewbie --assemble "adrp x0, 140004234" --entry image.elf` to print
+the candidate bytes without entering edit mode. The normal `--offset`,
+`--entry`, raw base, architecture, endianness, and slice options select the
+same checked address and profile as the editor. Output contains one candidate
+per line, in the same order as the assembler dialog. The command leaves the
+file untouched.
+
 ### Text Goto
 
 F5 in Text opens the requested row with preceding context. A request on a line

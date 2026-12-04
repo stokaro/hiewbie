@@ -174,7 +174,7 @@ Other Windows OEM settings remain unmeasured.
 | ASM-004 | Implemented | [Patch preview] and [Assembly UI] reject larger candidates until the user explicitly widens the contiguous file-backed span. Rejected actions preserve bytes and undo state. |
 | ASM-005 | Partial | [Patch preview] and [Assembly UI]: explicit x86 or aligned A64 NOP padding and Alt+F2 without a marked block. [Block fill observation] covers the separate marked-block dialog and nested assembler entry. Full original nested assembler controls remain open. |
 | ASM-006 | Partial | [Assembly] and [AArch64 Assembly]: syntax, range and missing names preserve bytes, cursor, generation and undo/redo in the core adapter. [Assembly UI] exercises the nested alert and cancellation. Broader grammar and original diagnostics remain open. |
-| ASM-007 | Partial | [Assembly] and [AArch64 Assembly]: published mode, syntax, labels and implemented families. Complete HIEW grammar and wider extension support remain open. |
+| ASM-007 | Partial | [Assembly] and [AArch64 Assembly]: published mode, syntax, labels and implemented families, including AArch64 carry, conditional select and compare, and bitfield forms. Complete HIEW grammar and wider extension support remain open. |
 | ASM-008 | Partial | [Assembly] and [AArch64 Assembly]: range, address, mode, symbol and byte-order regressions plus independent A64 words. [Assembly replay] and [Windows prompt replay] exercise the interactive routes on Unix PTY and Windows x64 ConPTY. Full platform qualification remains open. |
 
 ## FMT
@@ -339,6 +339,14 @@ require a wider span, and padding is explicit. It confirms one undoable x86
 overwrite and an aligned AArch64 branch and NOP, then checks the exact downloaded
 bytes and the unchanged source file. The browser session tests reject a reviewed
 patch after the cursor moves.
+
+For `ASM-001`, `ASM-002`, `ASM-006`, and `ASM-008`, the [CLI tests][ACLI]
+exercise read-only encoding with `--assemble`. They compare AArch64 branch,
+literal and page-relative output across checked raw and mapped addresses,
+including ELF files of both data byte orders. The [AArch64 Assembly] corpus
+compares carry, conditional, and bitfield forms with independent LLVM words.
+The [native PTY replay][P] and [Chromium replay][Web test] check the same
+conditional-select alias and cancel the preview before applying a different word.
 
 For `KEY-005`, `KEY-006`, `ASM-003` through `ASM-005`, and `EDIT-009`,
 the [Windows prompt replay] sends native key records to an x64 MSVC build in

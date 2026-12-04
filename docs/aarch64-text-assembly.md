@@ -48,6 +48,8 @@ uses the same core for review and application.
 | --- | --- |
 | A64 control flow and literal addresses | B, BL, B.cond, CBZ/CBNZ, TBZ/TBNZ, BR/BLR/RET, ADR/ADRP, literal LDR to W/X/S/D/Q, literal LDRSW, literal PRFM with a named cache operation or a five-bit `#` immediate |
 | A64 integer arithmetic | MOV and MOVZ/MOVN/MOVK, ADD/SUB and their flag-setting forms, CMP/CMN, AND/ANDS/ORR/EOR/TST, LSL/LSR/ASR/ROR, MUL/MADD/MSUB, SDIV/UDIV |
+| Carry and conditional operations | ADC/ADCS, SBC/SBCS, NGC/NGCS, conditional selects CSEL/CSINC/CSINV/CSNEG, aliases CINC/CINV/CNEG/CSET/CSETM, and CCMP/CCMN with a register or five-bit immediate and a four-bit NZCV immediate |
+| Bitfields and extract | BFM/SBFM/UBFM, BFC/BFI/BFXIL, SBFIZ/UBFIZ/SBFX/UBFX, sign and zero extension aliases SXTB/SXTH/SXTW and UXTB/UXTH/UXTW, and EXTR |
 | A64 integer and FP/Advanced SIMD memory | LDR/STR with W/X/S/D/Q, LDRB/H and STRB/H, LDRSW, the corresponding LDUR/STUR forms, LDP/STP. Supported forms enforce the appropriate scale, register width, and writeback constraints |
 | A64 system | NOP, BRK, SVC, DMB/DSB/ISB. MRS/MSR support TPIDR_EL0, FPCR, FPSR, and NZCV. TPIDRRO_EL0, CNTFRQ_EL0, and CNTVCT_EL0 are read-only |
 | FP and Advanced SIMD | Register FADD/FSUB/FMUL/FDIV with matching H/S/D sizes, register vector ADD/SUB on integer arrangements, selected AES and SHA256 operations |
@@ -57,6 +59,12 @@ uses the same core for review and application.
 
 The forms above have fixed explicit operands. MOV chooses one legal
 MOVZ, MOVN, or ORR immediate form. An address too far for ADR returns an error.
+Conditional-select aliases invert the supplied condition and reject AL and NV.
+Bitfield aliases require a nonempty field wholly within the register width.
+Extension aliases accept the canonical W source and the destination width
+specified for the instruction. These aliases emit one word. See the
+[Arm A64 general instruction reference](https://support.arm.com/documentation/100076/0100/A64-Instruction-Set-Reference/A64-General-Instructions?lang=en).
+
 Extended system register ranges, other processor extensions, full SVE/SVE2
 and SME matrix instruction coverage, relocations, and program-level assembly
 remain outside the current scope. Availability of a candidate does not
@@ -76,5 +84,7 @@ The [corpus test](../crates/hiewbie-core/src/assembly/aarch64_tests.rs) checks
 exact bytes, explicit rejections, and resolving the same symbol from distinct
 instruction addresses. The [editor tests](../crates/hiewbie-core/src/analysis_tests.rs)
 exercise mapped and raw addresses, both ELF data byte orders, and preservation
-of edit state. [ADR 0006](adr/0006-text-assembler-selection.md) records the
+of edit state. The [headless assembly tests](../crates/hiewbie/tests/analysis_cli.rs)
+verify exact branch, literal, page-relative, and conditional encodings.
+[ADR 0006](adr/0006-text-assembler-selection.md) records the
 evaluation and the production encoder decision.

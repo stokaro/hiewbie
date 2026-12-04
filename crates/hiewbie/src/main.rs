@@ -52,6 +52,7 @@ Options:
       --ne-segment N  Inspect a read-only decoded NE segment (one-based decimal)
       --section-page N  Select a zero-based page of decoded bytes (decimal)
       --disassemble   Print at most 32 code rows without requiring a terminal
+      --assemble INSTRUCTION  Print encoding candidates at the selected address
       --search-instructions PATTERN  Find a slash-separated assembly sequence
       --search-backward  Search instructions from right to left
       --search-by-byte   Try each byte instead of decoded instruction starts
@@ -103,6 +104,7 @@ Examples:
   hiewbie --disassemble --entry program.exe
   hiewbie --disassemble --raw --arch x86-64 --base 0x400000 code.bin
   hiewbie --disassemble --slice 1 --entry universal-macho
+  hiewbie --assemble \"adrp x0, 4000\" --arch aarch64 --base 0x1000 code.bin
   hiewbie --search-instructions \"jmp 80 / ret\" --raw --arch x86-32 code.bin
 
 Start without a file to open the file browser.
@@ -149,6 +151,7 @@ enum OutputMode {
     PeChecksum,
     Logical(logical_output::Kind, usize),
     Disassemble,
+    Assemble(String),
     SearchInstructions(Box<search_output::Query>),
     Symbols,
     Imports,
@@ -297,6 +300,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--read-only" | "-r") => {
                     read_only = true;
+                    continue;
+                }
+                Some("--assemble") => {
+                    let source = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .filter(|value| !value.trim().is_empty())
+                        .ok_or("--assemble requires an instruction")?;
+                    if output.replace(OutputMode::Assemble(source)).is_some() {
+                        return Err("noninteractive output modes are mutually exclusive".into());
+                    }
                     continue;
                 }
                 Some("--search-instructions") => {
@@ -941,6 +955,7 @@ fn run(options: Options) -> Result<(), String> {
             }
             OutputMode::PeChecksum => write_pe_checksum(&mut editor, &mut output),
             OutputMode::Disassemble => write_disassembly(&mut editor, &mut output),
+            OutputMode::Assemble(source) => write_assembly(&mut editor, &source, &mut output),
             OutputMode::SearchInstructions(query) => search_output::write(
                 &mut editor,
                 *query,
@@ -985,7 +1000,7 @@ fn run_terminal(
     startup_macro: Option<hiewbie_core::CommandScript>,
 ) -> Result<(), String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
+        return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --assemble, --symbols, --imports, or --exports for noninteractive inspection".into());
     }
     let settings = hiew_ini::load_settings(ini)?;
     terminal::run(
@@ -1307,6 +1322,26 @@ fn omitted(output: &mut impl Write, category: &str, count: usize) -> io::Result<
             "  ... {} additional {category} omitted",
             count - MAX_HEADER_ITEMS
         )?;
+    }
+    Ok(())
+}
+
+fn write_assembly<S: ByteSource>(
+    editor: &mut Editor<S>,
+    source: &str,
+    output: &mut impl Write,
+) -> io::Result<()> {
+    let candidates = editor
+        .assemble_at_cursor(source)
+        .map_err(io::Error::other)?;
+    for candidate in candidates {
+        for (index, byte) in candidate.iter().enumerate() {
+            if index != 0 {
+                write!(output, " ")?;
+            }
+            write!(output, "{byte:02X}")?;
+        }
+        writeln!(output)?;
     }
     Ok(())
 }

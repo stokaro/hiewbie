@@ -4437,6 +4437,13 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.send(F3, "Begin ARM64 edit")
         session.send(b"\r", "Open the assembly prompt with Enter")
         session.send(
+            b"\x15cset x4, vs\x10",
+            "Review the conditional-select alias",
+            expect_output=b"After   E4 77 9F 9A",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the conditional-select preview")
+        session.send(
             b"\x15b 14000100C\x10",
             "Review the branch to the checked virtual address",
             expect_output=b"After   03 00 00 14",

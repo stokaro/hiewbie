@@ -279,3 +279,45 @@
 1000	E650085E	sha256h2 q6, q7, v8.4s	sha256h2 q6, q7, v8.4s
 1000	28852A0E	add v8.8b, v9.8b, v10.8b	add v8.8b, v9.8b, v10.8b
 1000	8B85ED6E	sub v11.2d, v12.2d, v13.2d	sub v11.2d, v12.2d, v13.2d
+1000	2000021A	adc w0, w1, w2	adc w0, w1, w2
+1000	5F001DBA	adcs xzr, x2, x29	adcs xzr, x2, x29
+1000	A40006DA	sbc x4, x5, x6	sbc x4, x5, x6
+1000	9F00057A	sbcs wzr, w4, w5	sbcs wzr, w4, w5
+1000	E003015A	ngc w0, w1	ngc w0, w1
+1000	E9031FFA	ngcs x9, xzr	ngcs x9, xzr
+1000	2000821A	csel w0, w1, w2, eq	csel w0, w1, w2, eq
+1000	7FF09F9A	csel xzr, x3, xzr, nv	csel xzr, x3, xzr, nv
+1000	2015839A	csinc x0, x9, x3, ne	csinc x0, x9, x3, ne
+1000	E9239E5A	csinv w9, wzr, w30, hs	csinv w9, wzr, w30, hs
+1000	5D3581DA	csneg x29, x10, x1, lo	csneg x29, x10, x1, lo
+1000	E4779F9A	cset x4, vs	cset x4, vs
+1000	E6A39F5A	csetm w6, lt	csetm w6, lt
+1000	07C5881A	cinc w7, w8, le	cinc w7, w8, le
+1000	A65085DA	cinv x6, x5, mi	cinv x6, x5, mi
+1000	83B484DA	cneg x3, x4, ge	cneg x3, x4, ge
+1000	6F104EFA	ccmp x3, x14, #0xf, ne	ccmp x3, x14, #0xf, ne
+1000	E0EB5FFA	ccmp xzr, #0x1f, #0, al	ccmp xzr, #0x1f, #0, al
+1000	8998403A	ccmn w4, #0, #9, ls	ccmn w4, #0, #9, ls
+1000	A6305F3A	ccmn w5, wzr, #6, cc	ccmn w5, wzr, #6, cc
+1000	C37C1F13	sbfm w3, w6, #0x1f, #0x1f	sbfm w3, w6, #0x1f, #0x1f
+1000	E4FC7F93	sbfm x4, x7, #0x3f, #0x3f	sbfm x4, x7, #0x3f, #0x3f
+1000	FF7C0053	ubfm wzr, w7, #0, #0x1f	ubfm wzr, w7, #0, #0x1f
+1000	FF037FD3	ubfm xzr, xzr, #0x3f, #0	ubfm xzr, xzr, #0x3f, #0
+1000	E94D68B3	bfm x9, x15, #0x28, #0x13	bfm x9, x15, #0x28, #0x13
+1000	E80341B3	bfc x8, #0x3f, #1	bfc x8, #0x3f, #1
+1000	E94F70B3	bfi x9, xzr, #0x10, #0x14	bfi x9, xzr, #0x10, #0x14
+1000	091D0333	bfxil w9, w8, #3, #5	bfxil w9, w8, #3, #5
+1000	6A110513	sbfiz w10, w11, #0x1b, #5	sbfiz w10, w11, #0x1b, #5
+1000	AC3D50D3	ubfiz x12, x13, #0x30, #0x10	ubfiz x12, x13, #0x30, #0x10
+1000	EEFD4093	sbfx x14, x15, #0, #0x40	sbfx x14, x15, #0, #0x40
+1000	307E1F53	ubfx w16, w17, #0x1f, #1	ubfx w16, w17, #0x1f, #1
+1000	411C4093	sxtb x1, w2	sxtb x1, w2
+1000	411C0013	sxtb w1, w2	sxtb w1, w2
+1000	833C4093	sxth x3, w4	sxth x3, w4
+1000	833C0013	sxth w3, w4	sxth w3, w4
+1000	E57F4093	sxtw x5, wzr	sxtw x5, wzr
+1000	6A1D0053	uxtb w10, w11	uxtb w10, w11
+1000	EC3F0053	uxth w12, wzr	uxth w12, wzr
+1000	EE7D40D3	uxtw x14, w15	uxtw x14, w15
+1000	277D9F13	extr w7, w9, wzr, #0x1f	extr w7, w9, wzr, #0x1f
+1000	48FDC993	extr x8, x10, x9, #0x3f	extr x8, x10, x9, #0x3f

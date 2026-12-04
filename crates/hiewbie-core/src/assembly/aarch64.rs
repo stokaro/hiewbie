@@ -2,6 +2,8 @@ use super::AssemblyError;
 use super::syntax::expression;
 use crate::formats::VirtualAddress;
 
+mod bitfield;
+mod flags;
 mod memory;
 mod relative;
 mod scalar;
@@ -55,6 +57,15 @@ pub(super) fn encode(
         "ldadd" | "ldadda" | "ldaddl" | "ldaddal" => memory::atomic(&mnemonic, args),
         "ldraa" | "ldrab" | "stg" => memory::authenticated_or_tag(&mnemonic, args, &mut resolve),
         "dmb" | "dsb" | "isb" | "mrs" | "msr" | "irg" => scalar::system(&mnemonic, args),
+        "adc" | "adcs" | "sbc" | "sbcs" | "ngc" | "ngcs" => flags::carry(&mnemonic, args),
+        "csel" | "csinc" | "csinv" | "csneg" | "cset" | "csetm" | "cinc" | "cinv" | "cneg" => {
+            flags::select(&mnemonic, args)
+        }
+        "ccmp" | "ccmn" => flags::compare(&mnemonic, args, &mut resolve),
+        "bfm" | "sbfm" | "ubfm" | "bfc" | "bfi" | "bfxil" | "sbfiz" | "ubfiz" | "sbfx" | "ubfx"
+        | "sxtb" | "sxth" | "sxtw" | "uxtb" | "uxth" | "uxtw" | "extr" => {
+            bitfield::encode(&mnemonic, args, &mut resolve)
+        }
         "ptrue" | "whilelt" | "whilelo" | "eor3" | "sqxtnb" | "sqxtnt" | "ld1b" | "ld1h"
         | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d" | "aese" | "aesd" | "aesmc"
         | "aesimc" | "sha256h" | "sha256h2" | "fadd" | "fsub" | "fmul" | "fdiv" => {
@@ -153,6 +164,34 @@ impl Gpr {
                 "AArch64 register widths must match",
             ))
         }
+    }
+
+    fn matching_data_index(self, operand: &str) -> Result<u32, AssemblyError> {
+        let other = gpr(operand)?.plain()?;
+        self.same_width(other)?;
+        Ok(other.index)
+    }
+}
+
+fn condition(text: &str) -> Option<u32> {
+    match text.to_ascii_lowercase().as_str() {
+        "eq" => Some(0),
+        "ne" => Some(1),
+        "hs" | "cs" => Some(2),
+        "lo" | "cc" => Some(3),
+        "mi" => Some(4),
+        "pl" => Some(5),
+        "vs" => Some(6),
+        "vc" => Some(7),
+        "hi" => Some(8),
+        "ls" => Some(9),
+        "ge" => Some(10),
+        "lt" => Some(11),
+        "gt" => Some(12),
+        "le" => Some(13),
+        "al" => Some(14),
+        "nv" => Some(15),
+        _ => None,
     }
 }
 

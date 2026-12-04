@@ -1,4 +1,4 @@
-use super::{AssemblyError, Gpr, gpr, number, operand_count, unsigned};
+use super::{AssemblyError, Gpr, bitfield, gpr, number, operand_count, unsigned};
 use crate::formats::VirtualAddress;
 
 pub(super) fn encode(
@@ -437,9 +437,8 @@ fn shift(
             "Shift exceeds the selected register width",
         ));
     }
-    let n = u32::from(rd.wide) << 22;
     if mnemonic == "ror" {
-        return Ok(0x1380_0000 | regs | n | (rn.index << 16) | (amount << 10));
+        return Ok(bitfield::extract_word(rd, rn.index, rn.index, amount));
     }
     let (immr, imms) = if mnemonic == "lsl" {
         ((width - amount) % width, width - 1 - amount)
@@ -451,7 +450,7 @@ fn shift(
     } else {
         0x5300_0000
     };
-    Ok(base | regs | n | (immr << 16) | (imms << 10))
+    Ok(bitfield::word(base, rd, rn.index, immr, imms))
 }
 
 fn multiply_divide(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
