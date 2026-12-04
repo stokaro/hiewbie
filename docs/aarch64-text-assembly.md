@@ -61,6 +61,7 @@ uses the same core for review and application.
 | Advanced SIMD integer arithmetic | Same-width integer register arithmetic, register shifts, signed and unsigned comparisons and comparison with zero, saturation, doubling multiply high, polynomial byte multiply, pairwise add/min/max, widening pairwise add and accumulate, and reductions across lanes |
 | Advanced SIMD integer width changes and immediate shifts | ADDL/ADDW, SUBL/SUBW, ABAL/ABDL, widening multiply and accumulate, PMULL, ADDHN/SUBHN and rounding variants, XTN and saturating narrows, signed/unsigned widening shift and extend aliases, narrowing right shifts, and same-width immediate shifts and inserts |
 | Advanced SIMD transfers and permutes | DUP, INS, UMOV, SMOV, and MOV aliases, vector AND/BIC/ORR/ORN/EOR/BSL/BIT/BIF/NOT/MVN, byte CNT and RBIT, EXT, TBL/TBX, ZIP1/2, UZP1/2, TRN1/2, REV16/32/64, and selected AES and SHA256 operations |
+| Advanced SIMD structure memory | LD1–LD4 and ST1–ST4 for full vectors and individual lanes, and LD1R–LD4R replicate loads |
 | Atomic memory operations | FEAT_LSE CAS, CASP, SWP and all eight load/update and store-only operations, FEAT_LSE128 LDCLRP/LDSETP/SWPP, and the FEAT_LSUI unprivileged compare-and-swap, swap, add/clear/set and exclusive operations |
 | Armv8 and later extensions | Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
 | SVE | PTRUE, WHILELO/WHILELT, unpredicated vector ADD/SUB, and same-size single-register contiguous LD1B/H/W/D and ST1B/H/W/D with signed MUL VL offsets |
@@ -146,6 +147,16 @@ SHLL/SHLL2 shift by exactly one source element width. SXTL/SXTL2 and
 UXTL/UXTL2 are zero-shift aliases of SSHLL/SSHLL2 and USHLL/USHLL2.
 [Arm narrowing right shifts](https://www.scs.stanford.edu/~zyedidia/arm64/shrn_advsimd.html)
 [Arm widening left shifts](https://www.scs.stanford.edu/~zyedidia/arm64/sshll_advsimd.html)
+
+A structure transfer accepts a braced list or range of consecutive V
+registers. Lists wrap from V31 to V0 and all registers use the same
+element suffix. A decimal lane index follows the braces for single-lane
+forms, as in `ld3 {v30.b-v0.b}[15], [sp], #3`. Use a bracketed X or SP
+base, optionally followed by an X register or the exact post-index byte
+count. For full-vector forms the count covers all vector bytes. For
+single-lane and replicate transfers it covers one element per register.
+[Arm multiple-structure loads](https://www.scs.stanford.edu/~zyedidia/arm64/ld1_advsimd_mult.html)
+[Arm single-lane loads](https://www.scs.stanford.edu/~zyedidia/arm64/ld2_advsimd_sngl.html)
 
 Scale follows the memory element width. For example, LDPSW takes two X
 destinations but scales its displacement by four. LDTR/STTR use a signed

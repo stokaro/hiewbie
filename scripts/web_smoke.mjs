@@ -662,6 +662,13 @@ try {
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
+    await submit("ld4r {v31.1d-v2.1d}, [x24], #32t");
+    await poll("the SIMD structure replicate-load preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n1F EF FF 0D");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
     await submit("stlxr w1, x1, [sp]");
     await poll("rejection of the overlapping exclusive store status", async () =>
         (await text('#dialog-form [role="alert"]')).includes("status overlaps a source or base register"));

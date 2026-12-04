@@ -1372,3 +1372,89 @@
 4EE4	20A6206F	uxtl2 v0.2d, v17.4s	uxtl2 v0.2d, v17.4s
 4EE8	20567F4F	shl v0.2d, v17.2d, #63t	shl v0.2d, v17.2d, #63
 4EEC	2006405F	sshr d0, d17, #64t	sshr d0, d17, #64
+# Armv8-A Advanced SIMD structure loads, stores, and replicate loads.
+5000	1F27404C	ld1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]	ld1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]
+5004	1F27DF4C	ld1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #64t	ld1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #64
+5008	1F27D14C	ld1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17	ld1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17
+500C	1F67404C	ld1 {v31.8h, v0.8h, v1.8h}, [x24]	ld1 {v31.8h, v0.8h, v1.8h}, [x24]
+5010	1F67DF4C	ld1 {v31.8h, v0.8h, v1.8h}, [x24], #48t	ld1 {v31.8h, v0.8h, v1.8h}, [x24], #48
+5014	1F67D14C	ld1 {v31.8h, v0.8h, v1.8h}, [x24], x17	ld1 {v31.8h, v0.8h, v1.8h}, [x24], x17
+5018	1FA7404C	ld1 {v31.8h, v0.8h}, [x24]	ld1 {v31.8h, v0.8h}, [x24]
+501C	1FA7DF4C	ld1 {v31.8h, v0.8h}, [x24], #32t	ld1 {v31.8h, v0.8h}, [x24], #32
+5020	1FA7D14C	ld1 {v31.8h, v0.8h}, [x24], x17	ld1 {v31.8h, v0.8h}, [x24], x17
+5024	1F77404C	ld1 {v31.8h}, [x24]	ld1 {v31.8h}, [x24]
+5028	1F77DF4C	ld1 {v31.8h}, [x24], #16t	ld1 {v31.8h}, [x24], #16
+502C	1F77D14C	ld1 {v31.8h}, [x24], x17	ld1 {v31.8h}, [x24], x17
+5030	1F93404D	ld1 {v31.s}[3], [x24]	ld1 {v31.s}[3], [x24]
+5034	1F93DF4D	ld1 {v31.s}[3], [x24], #4	ld1 {v31.s}[3], [x24], #4
+5038	1F93D14D	ld1 {v31.s}[3], [x24], x17	ld1 {v31.s}[3], [x24], x17
+503C	1FC7404D	ld1r {v31.8h}, [x24]	ld1r {v31.8h}, [x24]
+5040	1FC7DF4D	ld1r {v31.8h}, [x24], #2	ld1r {v31.8h}, [x24], #2
+5044	1FC7D14D	ld1r {v31.8h}, [x24], x17	ld1r {v31.8h}, [x24], x17
+5048	1F87404C	ld2 {v31.8h, v0.8h}, [x24]	ld2 {v31.8h, v0.8h}, [x24]
+504C	1F87DF4C	ld2 {v31.8h, v0.8h}, [x24], #32t	ld2 {v31.8h, v0.8h}, [x24], #32
+5050	1F87D14C	ld2 {v31.8h, v0.8h}, [x24], x17	ld2 {v31.8h, v0.8h}, [x24], x17
+5054	1F93604D	ld2 {v31.s, v0.s}[3], [x24]	ld2 {v31.s, v0.s}[3], [x24]
+5058	1F93FF4D	ld2 {v31.s, v0.s}[3], [x24], #8	ld2 {v31.s, v0.s}[3], [x24], #8
+505C	1F93F14D	ld2 {v31.s, v0.s}[3], [x24], x17	ld2 {v31.s, v0.s}[3], [x24], x17
+5060	1FC7604D	ld2r {v31.8h, v0.8h}, [x24]	ld2r {v31.8h, v0.8h}, [x24]
+5064	1FC7FF4D	ld2r {v31.8h, v0.8h}, [x24], #4	ld2r {v31.8h, v0.8h}, [x24], #4
+5068	1FC7F14D	ld2r {v31.8h, v0.8h}, [x24], x17	ld2r {v31.8h, v0.8h}, [x24], x17
+506C	1F47404C	ld3 {v31.8h, v0.8h, v1.8h}, [x24]	ld3 {v31.8h, v0.8h, v1.8h}, [x24]
+5070	1F47DF4C	ld3 {v31.8h, v0.8h, v1.8h}, [x24], #48t	ld3 {v31.8h, v0.8h, v1.8h}, [x24], #48
+5074	1F47D14C	ld3 {v31.8h, v0.8h, v1.8h}, [x24], x17	ld3 {v31.8h, v0.8h, v1.8h}, [x24], x17
+5078	1FB3404D	ld3 {v31.s, v0.s, v1.s}[3], [x24]	ld3 {v31.s, v0.s, v1.s}[3], [x24]
+507C	1FB3DF4D	ld3 {v31.s, v0.s, v1.s}[3], [x24], #12t	ld3 {v31.s, v0.s, v1.s}[3], [x24], #12
+5080	1FB3D14D	ld3 {v31.s, v0.s, v1.s}[3], [x24], x17	ld3 {v31.s, v0.s, v1.s}[3], [x24], x17
+5084	1FE7404D	ld3r {v31.8h, v0.8h, v1.8h}, [x24]	ld3r {v31.8h, v0.8h, v1.8h}, [x24]
+5088	1FE7DF4D	ld3r {v31.8h, v0.8h, v1.8h}, [x24], #6	ld3r {v31.8h, v0.8h, v1.8h}, [x24], #6
+508C	1FE7D14D	ld3r {v31.8h, v0.8h, v1.8h}, [x24], x17	ld3r {v31.8h, v0.8h, v1.8h}, [x24], x17
+5090	1F07404C	ld4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]	ld4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]
+5094	1F07DF4C	ld4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #64t	ld4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #64
+5098	1F07D14C	ld4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17	ld4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17
+509C	1FB3604D	ld4 {v31.s, v0.s, v1.s, v2.s}[3], [x24]	ld4 {v31.s, v0.s, v1.s, v2.s}[3], [x24]
+50A0	1FB3FF4D	ld4 {v31.s, v0.s, v1.s, v2.s}[3], [x24], #16t	ld4 {v31.s, v0.s, v1.s, v2.s}[3], [x24], #16
+50A4	1FB3F14D	ld4 {v31.s, v0.s, v1.s, v2.s}[3], [x24], x17	ld4 {v31.s, v0.s, v1.s, v2.s}[3], [x24], x17
+50A8	1FE7604D	ld4r {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]	ld4r {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]
+50AC	1FE7FF4D	ld4r {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #8	ld4r {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #8
+50B0	1FE7F14D	ld4r {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17	ld4r {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17
+50B4	1F27004C	st1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]	st1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]
+50B8	1F279F4C	st1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #64t	st1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #64
+50BC	1F27914C	st1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17	st1 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17
+50C0	1F67004C	st1 {v31.8h, v0.8h, v1.8h}, [x24]	st1 {v31.8h, v0.8h, v1.8h}, [x24]
+50C4	1F679F4C	st1 {v31.8h, v0.8h, v1.8h}, [x24], #48t	st1 {v31.8h, v0.8h, v1.8h}, [x24], #48
+50C8	1F67914C	st1 {v31.8h, v0.8h, v1.8h}, [x24], x17	st1 {v31.8h, v0.8h, v1.8h}, [x24], x17
+50CC	1FA7004C	st1 {v31.8h, v0.8h}, [x24]	st1 {v31.8h, v0.8h}, [x24]
+50D0	1FA79F4C	st1 {v31.8h, v0.8h}, [x24], #32t	st1 {v31.8h, v0.8h}, [x24], #32
+50D4	1FA7914C	st1 {v31.8h, v0.8h}, [x24], x17	st1 {v31.8h, v0.8h}, [x24], x17
+50D8	1F77004C	st1 {v31.8h}, [x24]	st1 {v31.8h}, [x24]
+50DC	1F779F4C	st1 {v31.8h}, [x24], #16t	st1 {v31.8h}, [x24], #16
+50E0	1F77914C	st1 {v31.8h}, [x24], x17	st1 {v31.8h}, [x24], x17
+50E4	1F93004D	st1 {v31.s}[3], [x24]	st1 {v31.s}[3], [x24]
+50E8	1F939F4D	st1 {v31.s}[3], [x24], #4	st1 {v31.s}[3], [x24], #4
+50EC	1F93914D	st1 {v31.s}[3], [x24], x17	st1 {v31.s}[3], [x24], x17
+50F0	1F87004C	st2 {v31.8h, v0.8h}, [x24]	st2 {v31.8h, v0.8h}, [x24]
+50F4	1F879F4C	st2 {v31.8h, v0.8h}, [x24], #32t	st2 {v31.8h, v0.8h}, [x24], #32
+50F8	1F87914C	st2 {v31.8h, v0.8h}, [x24], x17	st2 {v31.8h, v0.8h}, [x24], x17
+50FC	1F93204D	st2 {v31.s, v0.s}[3], [x24]	st2 {v31.s, v0.s}[3], [x24]
+5100	1F93BF4D	st2 {v31.s, v0.s}[3], [x24], #8	st2 {v31.s, v0.s}[3], [x24], #8
+5104	1F93B14D	st2 {v31.s, v0.s}[3], [x24], x17	st2 {v31.s, v0.s}[3], [x24], x17
+5108	1F47004C	st3 {v31.8h, v0.8h, v1.8h}, [x24]	st3 {v31.8h, v0.8h, v1.8h}, [x24]
+510C	1F479F4C	st3 {v31.8h, v0.8h, v1.8h}, [x24], #48t	st3 {v31.8h, v0.8h, v1.8h}, [x24], #48
+5110	1F47914C	st3 {v31.8h, v0.8h, v1.8h}, [x24], x17	st3 {v31.8h, v0.8h, v1.8h}, [x24], x17
+5114	1FB3004D	st3 {v31.s, v0.s, v1.s}[3], [x24]	st3 {v31.s, v0.s, v1.s}[3], [x24]
+5118	1FB39F4D	st3 {v31.s, v0.s, v1.s}[3], [x24], #12t	st3 {v31.s, v0.s, v1.s}[3], [x24], #12
+511C	1FB3914D	st3 {v31.s, v0.s, v1.s}[3], [x24], x17	st3 {v31.s, v0.s, v1.s}[3], [x24], x17
+5120	1F07004C	st4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]	st4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24]
+5124	1F079F4C	st4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #64t	st4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], #64
+5128	1F07914C	st4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17	st4 {v31.8h, v0.8h, v1.8h, v2.8h}, [x24], x17
+512C	1FB3204D	st4 {v31.s, v0.s, v1.s, v2.s}[3], [x24]	st4 {v31.s, v0.s, v1.s, v2.s}[3], [x24]
+5130	1FB3BF4D	st4 {v31.s, v0.s, v1.s, v2.s}[3], [x24], #16t	st4 {v31.s, v0.s, v1.s, v2.s}[3], [x24], #16
+5134	1FB3B14D	st4 {v31.s, v0.s, v1.s, v2.s}[3], [x24], x17	st4 {v31.s, v0.s, v1.s, v2.s}[3], [x24], x17
+5138	FF2FDF4C	ld1 {v31.2d-v2.2d}, [sp], #64t	ld1 {v31.2d-v2.2d}, [sp], #64
+513C	FE3FDF4D	ld3 {v30.b-v0.b}[15], [sp], #3	ld3 {v30.b-v0.b}[15], [sp], #3
+5140	FE23DE0D	ld3 {v30.b-v0.b}[0], [sp], x30	ld3 {v30.b-v0.b}[0], [sp], x30
+5144	0070DF0C	ld1 {v0.8b}, [x0], 8	ld1 {v0.8b}, [x0], 8
+5148	1F8F9F4C	st2 {v31.2d, v0.2d}, [x24], #32t	st2 {v31.2d, v0.2d}, [x24], #32
+514C	1FEFFF0D	ld4r {v31.1d-v2.1d}, [x24], #32t	ld4r {v31.1d-v2.1d}, [x24], #32
+5150	1F8FD84C	ld2 {v31.2d, v0.2d}, [x24], x24	ld2 {v31.2d, v0.2d}, [x24], x24

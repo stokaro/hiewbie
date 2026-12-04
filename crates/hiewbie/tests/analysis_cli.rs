@@ -81,6 +81,16 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             ("saddlp v0.1d, v17.2s", &["--entry"], "20 2A A0 0E\n"),
             ("sshr d0, d17, #64t", &["--entry"], "20 06 40 5F\n"),
             (
+                "ld3 {v30.b-v0.b}[15], [sp], #3",
+                &["--entry"],
+                "FE 3F DF 4D\n",
+            ),
+            (
+                "ld4r {v31.1d-v2.1d}, [x24], #32t",
+                &["--offset", ".140002004"],
+                "1F EF FF 0D\n",
+            ),
+            (
                 "pmull2 v0.1q, v17.2d, v31.2d",
                 &["--offset", ".140002004"],
                 "20 E2 FF 4E\n",

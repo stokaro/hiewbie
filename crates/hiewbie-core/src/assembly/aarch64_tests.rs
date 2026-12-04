@@ -150,6 +150,68 @@ fn aarch64_assembly_checks_simd_widening_narrowing_and_immediate_bounds() {
 }
 
 #[test]
+fn aarch64_assembly_checks_simd_structure_lists_lanes_and_post_index() {
+    for (source, reason) in [
+        ("ld1 v0.8b, [x3]", "registers in braces"),
+        ("ld1 {v0.8b, v2.8b}, [x3]", "consecutive registers"),
+        ("ld1 {v31.8b, v0.16b}, [x3]", "matching arrangements"),
+        ("ld1 {v1.8b-v1.8b}, [x3]", "consecutive registers"),
+        ("ld1 {v30.8b-v2.8b}, [x3]", "consecutive registers"),
+        ("st2 {v31.1d, v0.1d}, [x3]", "1D is reserved"),
+        ("st3 {v31.8b, v0.8b}, [x3]", "count must match"),
+        ("ld2 {v31.b}[0], [x3]", "lane count must match"),
+        (
+            "ld2 {v31.b, v0.b}[16], [x3]",
+            "Invalid SIMD structure lane index",
+        ),
+        ("st1 {v31.d}[2], [x3]", "Invalid SIMD structure lane index"),
+        (
+            "ld1r {v31.b}[0], [x3]",
+            "replicate loads require one arranged vector",
+        ),
+        (
+            "ld4r {v31.1d-v1.1d}, [x3]",
+            "replicate loads require one arranged vector",
+        ),
+        (
+            "ld1 {v31.8b}, [x3, #0]",
+            "bracketed SIMD structure base register",
+        ),
+        (
+            "ld1 {v31.8b}, [x3]!",
+            "bracketed SIMD structure base register",
+        ),
+        (
+            "ld1 {v31.8b}, [xzr]",
+            "Expected a 64-bit address register or SP",
+        ),
+        (
+            "ld1 {v31.8b}, [x3], w4",
+            "post-index requires a numbered X register",
+        ),
+        (
+            "st1 {v31.8b}, [x3], xzr",
+            "post-index requires a numbered X register",
+        ),
+        (
+            "ld1 {v31.2d-v2.2d}, [sp], #32t",
+            "must equal the bytes transferred",
+        ),
+        (
+            "ld3 {v30.b-v0.b}[15], [sp], #24t",
+            "must equal the bytes transferred",
+        ),
+        (
+            "ld4r {v31.1d-v2.1d}, [x24], #64t",
+            "must equal the bytes transferred",
+        ),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_reproduces_named_system_operation_fixtures() {
     let single = include_str!("../../../../tests/fixtures/aarch64-sys.tsv");
     for row in single.lines().filter(|row| !row.starts_with('#')) {

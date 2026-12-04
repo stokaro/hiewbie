@@ -84,6 +84,8 @@ pub(super) fn encode(
         "ptrue" | "whilelt" | "whilelo" | "eor3" | "sqxtnb" | "sqxtnt" | "ld1b" | "ld1h"
         | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d" | "aese" | "aesd" | "aesmc"
         | "aesimc" | "sha256h" | "sha256h2" => vector::encode(&mnemonic, args, &mut resolve),
+        "ld1" | "ld2" | "ld3" | "ld4" | "st1" | "st2" | "st3" | "st4" | "ld1r" | "ld2r"
+        | "ld3r" | "ld4r" => vector::advsimd::structure::encode(&mnemonic, args, &mut resolve),
         "dup" | "ins" | "umov" | "smov" | "not" | "bsl" | "bit" | "bif" | "ext" | "tbl" | "tbx"
         | "zip1" | "zip2" | "uzp1" | "uzp2" | "trn1" | "trn2" => {
             vector::advsimd::encode(&mnemonic, args, &mut resolve)

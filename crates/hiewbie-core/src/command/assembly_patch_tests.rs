@@ -218,6 +218,22 @@ fn aarch64_advanced_simd_assembly_seeds_round_trip_from_decode() {
         ([0x20, 0xe2, 0xff, 0x4e], "pmull2 v0.1q, v17.2d, v31.2d"),
         ([0x20, 0x9e, 0x20, 0x4f], "sqrshrn2 v0.4s, v17.2d, #0x20"),
         ([0x20, 0x06, 0x40, 0x5f], "sshr d0, d17, #0x40"),
+        (
+            [0xff, 0x2f, 0xdf, 0x4c],
+            "ld1 {v31.2d, v0.2d, v1.2d, v2.2d}, [sp], #0x40",
+        ),
+        (
+            [0xfe, 0x3f, 0xdf, 0x4d],
+            "ld3 {v30.b, v31.b, v0.b}[15], [sp], #0x3",
+        ),
+        (
+            [0x1f, 0x8f, 0x9f, 0x4c],
+            "st2 {v31.2d, v0.2d}, [x24], #0x20",
+        ),
+        (
+            [0x1f, 0xef, 0xff, 0x0d],
+            "ld4r {v31.1d, v0.1d, v1.1d, v2.1d}, [x24], #0x20",
+        ),
     ] {
         let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
         editor.dispatch(Command::BeginEdit).unwrap();

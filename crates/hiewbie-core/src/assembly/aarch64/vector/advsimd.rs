@@ -1,4 +1,5 @@
 pub(in crate::assembly::aarch64) mod integer;
+pub(in crate::assembly::aarch64) mod structure;
 pub(in crate::assembly::aarch64) mod width;
 
 use super::{element, shaped, shaped_as, standalone, vector};
