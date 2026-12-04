@@ -12,8 +12,8 @@ pub const LAZY: usize = 0x0c40;
 pub const WEAK: usize = 0x0c80;
 pub const REBASE: usize = 0x0cc0;
 pub const INDIRECT: usize = 0x0d40;
-const NLIST: usize = 0x0d00;
-const STRINGS: usize = 0x0d20;
+pub const NLIST: usize = 0x0d00;
+pub const STRINGS: usize = 0x0d20;
 
 pub fn modern(pointer_format: u16) -> Vec<u8> {
     let mut bytes = image(

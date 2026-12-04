@@ -113,18 +113,12 @@ fn parse_indirect<S: ByteSource>(
     result: &mut SymbolTable,
 ) -> Result<(), FormatError> {
     if let Some((offset, count)) = metadata.indirect {
-        let complete = preserve_independent(
+        preserve_independent(
             reader,
             result,
             "LC_DYSYMTAB indirect symbols",
             |reader, output| indirect::parse(reader, image, metadata, offset, count, output),
         )?;
-        if !complete && let Some(sources) = &mut result.dyld_reference_sources {
-            // The import table could claim any candidate slot. An incomplete
-            // scan must not publish those rebases as established pointers.
-            sources.pointers.clear();
-            sources.incomplete = true;
-        }
     }
     Ok(())
 }
@@ -336,6 +330,29 @@ fn row(
         size: None,
         detail,
     })
+}
+
+fn read_part<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    at: u64,
+    bytes: &mut [u8],
+    filled: &mut usize,
+    budget: &mut usize,
+) -> Result<bool, FormatError> {
+    let count = (bytes.len() - *filled).min(*budget);
+    if count == 0 {
+        return Ok(false);
+    }
+    let end = *filled + count;
+    reader.read_into(at + *filled as u64, &mut bytes[*filled..end])?;
+    *budget -= count;
+    if end == bytes.len() {
+        *filled = 0;
+        Ok(true)
+    } else {
+        *filled = end;
+        Ok(false)
+    }
 }
 
 fn signed_bits(value: u64, width: u32) -> i64 {

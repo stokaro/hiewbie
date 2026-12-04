@@ -1082,6 +1082,144 @@ fn macho_classic_rebase_preparation_reads_partial_records_and_restarts() {
 }
 
 #[test]
+fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
+    use dyld_fixture as f;
+    use std::{cell::RefCell, rc::Rc};
+
+    #[derive(Default)]
+    struct Reads {
+        bytes: usize,
+        offsets: Vec<u64>,
+    }
+
+    struct Counted {
+        source: MemorySource,
+        reads: Rc<RefCell<Reads>>,
+    }
+
+    impl ByteSource for Counted {
+        fn len(&self) -> u64 {
+            self.source.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.source.read_at(offset, out)?;
+            let mut reads = self.reads.borrow_mut();
+            reads.bytes += count;
+            reads
+                .offsets
+                .extend(offset.get()..offset.get() + count as u64);
+            Ok(count)
+        }
+    }
+
+    for (bytes, ranges, slot, record) in [
+        (
+            f::modern(6),
+            &[(f::SLOT, f::SLOT + 16)][..],
+            f::SLOT + 8,
+            f::SLOT + 8,
+        ),
+        (
+            f::classic(),
+            &[
+                (f::INDIRECT, f::INDIRECT + 8),
+                (f::NLIST, f::NLIST + 8),
+                (f::STRINGS + 1, f::STRINGS + 7),
+            ][..],
+            f::SLOT + 24,
+            f::REBASE + 4,
+        ),
+    ] {
+        let reads = Rc::new(RefCell::new(Reads::default()));
+        let mut document = Document::new(Counted {
+            source: MemorySource::new(bytes),
+            reads: reads.clone(),
+        });
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        let mut load = MachReferenceLoad::new(&image);
+        reads.borrow_mut().offsets.clear();
+        let mut prepared = None;
+        for _ in 0..2048 {
+            reads.borrow_mut().bytes = 0;
+            let mut budget = 1;
+            let step = load.step(&mut document, &image, &mut budget).unwrap();
+            assert_eq!(
+                reads.borrow().bytes,
+                1 - budget,
+                "the preparation step must charge every byte"
+            );
+            if step.is_some() {
+                prepared = step;
+                break;
+            }
+        }
+        let (pointers, incomplete) = prepared.expect("the bounded walk must complete");
+        assert!(!incomplete);
+        assert_eq!(pointers.len(), 1);
+        assert_eq!(pointers[0].source.offset, FileOffset::new(slot as u64));
+        assert_eq!(pointers[0].record.offset, FileOffset::new(record as u64));
+        for &(start, end) in ranges {
+            let expected: Vec<_> = (start as u64..end as u64).collect();
+            let seen: Vec<_> = reads
+                .borrow()
+                .offsets
+                .iter()
+                .copied()
+                .filter(|offset| expected.contains(offset))
+                .collect();
+            assert_eq!(seen, expected, "resume without rereading completed bytes");
+        }
+    }
+}
+
+#[test]
+fn macho_multistart_chain_discards_completed_words_when_a_later_start_overlaps() {
+    use dyld_fixture as f;
+
+    let mut bytes = f::modern(6);
+    let command = 32 + 72 + 48 + 16;
+    assert_eq!(
+        u32_at(&bytes, command, Endian::Little),
+        LC_DYLD_CHAINED_FIXUPS
+    );
+    f::put32(&mut bytes, command + 12, 84);
+    bytes.copy_within(f::CHAIN + 64..f::CHAIN + 76, f::CHAIN + 72);
+    f::put32(&mut bytes, f::CHAIN + 8, 72);
+    f::put32(&mut bytes, f::CHAIN + 12, 76);
+    f::put32(&mut bytes, f::CHAIN + 40, 28);
+    f::put16(&mut bytes, f::CHAIN + 62, 0x8001);
+    f::put16(&mut bytes, f::CHAIN + 64, f::SLOT as u16);
+    f::put64(&mut bytes, f::SLOT, f::CODE as u64);
+
+    for second in [f::SLOT + 8, f::SLOT] {
+        let mut bytes = bytes.clone();
+        f::put16(&mut bytes, f::CHAIN + 66, 0x8000 | second as u16);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        let mut load = MachReferenceLoad::new(&image);
+        let (pointers, incomplete) = (0..1024)
+            .find_map(|_| {
+                let mut budget = 1;
+                load.step(&mut document, &image, &mut budget).unwrap()
+            })
+            .expect("two short chains complete");
+        if second == f::SLOT {
+            assert!(incomplete);
+            assert!(
+                pointers.is_empty(),
+                "the rejected segment must roll back its first chain"
+            );
+        } else {
+            assert!(!incomplete);
+            assert_eq!(pointers.len(), 2);
+            assert_eq!(pointers[0].record.offset, FileOffset::new(f::SLOT as u64));
+            assert_eq!(pointers[1].record.offset, FileOffset::new(second as u64));
+        }
+    }
+}
+
+#[test]
 fn macho_relocation_references_distinguish_slots_records_and_encoded_targets() {
     use dyld_fixture as f;
     for (bytes, slot, record, width, destination) in [

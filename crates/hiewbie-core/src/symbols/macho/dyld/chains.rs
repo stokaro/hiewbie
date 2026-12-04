@@ -1,5 +1,4 @@
-use super::{Data, Segment, library, preferred_base, row, signed_bits};
-use crate::ByteSource;
+use super::{Checkpoint, Data, Segment, library, preferred_base, read_part, row, signed_bits};
 use crate::formats::{
     Endian, Executable, FormatError, Machine, PointerRelocation, RelocatedValue, VirtualAddress,
 };
@@ -7,6 +6,7 @@ use crate::symbols::macho::Metadata;
 use crate::symbols::{
     MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at, u64_at,
 };
+use crate::{ByteSource, MAX_READ_BYTES};
 use std::collections::BTreeMap;
 
 const COMMON_HEADER_SIZE: usize = 28;
@@ -19,75 +19,66 @@ pub(super) fn parse<S: ByteSource>(
     data: Data<'_>,
     output: &mut SymbolTable,
 ) -> Result<(), FormatError> {
-    let mut cursor = data.cursor(0);
-    let header = cursor.take(COMMON_HEADER_SIZE, reader)?;
-    let endian = image.endian;
-    let field = |offset| u32_at(header, offset, endian);
-    if field(0) != 0 {
-        return Err(reader.invalid("unsupported Mach-O chained fixups version", data.offset));
+    let mut load = ChainLoad::default();
+    loop {
+        let mut budget = MAX_READ_BYTES;
+        if load.step(reader, image, metadata, data, output, &mut budget)? {
+            return Ok(());
+        }
     }
-    let starts = field(4) as usize;
-    let imports_offset = field(8) as usize;
-    let symbols_offset = field(12) as usize;
-    let count = field(16) as usize;
-    if starts < COMMON_HEADER_SIZE
-        || starts >= data.bytes.len()
-        || [imports_offset, symbols_offset]
-            .iter()
-            .any(|offset| *offset != 0 && (*offset < starts || *offset > data.bytes.len()))
-        || (imports_offset != 0 && symbols_offset != 0 && imports_offset > symbols_offset)
-    {
-        return Err(reader.invalid(
-            "invalid Mach-O chained fixups table offsets",
-            data.offset + 4,
-        ));
-    }
-    let starts_end = [imports_offset, symbols_offset]
-        .into_iter()
-        .filter(|offset| *offset != 0)
-        .min()
-        .unwrap_or(data.bytes.len());
-    let starts_data = Data {
-        bytes: &data.bytes[..starts_end],
-        ..data
-    };
-    let imports = imports(
-        reader,
-        endian,
-        metadata,
-        data,
-        ImportTable {
+}
+
+impl Plan {
+    fn read<S: ByteSource>(
+        reader: &Reader<'_, S>,
+        endian: Endian,
+        data: Data<'_>,
+    ) -> Result<Self, FormatError> {
+        let mut cursor = data.cursor(0);
+        let header = cursor.take(COMMON_HEADER_SIZE, reader)?;
+        let field = |offset| u32_at(header, offset, endian);
+        if field(0) != 0 {
+            return Err(reader.invalid("unsupported Mach-O chained fixups version", data.offset));
+        }
+        let starts = field(4) as usize;
+        let imports_offset = field(8) as usize;
+        let symbols_offset = field(12) as usize;
+        let count = field(16) as usize;
+        if starts < COMMON_HEADER_SIZE
+            || starts >= data.bytes.len()
+            || [imports_offset, symbols_offset]
+                .iter()
+                .any(|offset| *offset != 0 && (*offset < starts || *offset > data.bytes.len()))
+            || (imports_offset != 0 && symbols_offset != 0 && imports_offset > symbols_offset)
+        {
+            return Err(reader.invalid(
+                "invalid Mach-O chained fixups table offsets",
+                data.offset + 4,
+            ));
+        }
+        let starts_end = [imports_offset, symbols_offset]
+            .into_iter()
+            .filter(|offset| *offset != 0)
+            .min()
+            .unwrap_or(data.bytes.len());
+        let imports = ImportTable {
             offset: imports_offset,
             strings: symbols_offset,
             count,
             format: field(20),
             symbols_format: field(24),
-        },
-    )?;
-    let layout = Layout {
-        image,
-        metadata,
-        imports: &imports,
-    };
-    parse_starts(reader, &layout, starts_data, starts, output)?;
-    for (index, import) in imports.iter().enumerate() {
-        let mut entry = row(
-            reader,
-            SymbolKind::Import,
-            import.name.clone(),
-            import.record,
-            import.width,
-            format!(
-                "{}; import table entry {index}; addend {}; runtime value unavailable",
-                data.label, import.addend
-            ),
-        )?;
-        import.describe(&mut entry);
-        reader.push(output, entry)?;
+        };
+        let import_width = imports.width(reader, data)?;
+        Ok(Self {
+            starts,
+            starts_end,
+            imports,
+            import_width,
+        })
     }
-    Ok(())
 }
 
+#[derive(Debug)]
 struct Import {
     name: String,
     library: String,
@@ -108,6 +99,7 @@ impl Import {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
 struct ImportTable {
     offset: usize,
     strings: usize,
@@ -116,109 +108,107 @@ struct ImportTable {
     symbols_format: u32,
 }
 
-fn imports(
-    reader: &Reader<'_, impl ByteSource>,
+impl ImportTable {
+    fn width<S: ByteSource>(
+        self,
+        reader: &Reader<'_, S>,
+        data: Data<'_>,
+    ) -> Result<usize, FormatError> {
+        if self.count == 0 {
+            return Ok(0);
+        }
+        if self.count > MAX_SYMBOLS {
+            return Err(FormatError::Limit {
+                resource: "Mach-O chained imports",
+                limit: MAX_SYMBOLS,
+            });
+        }
+        let width = match self.format {
+            1 => 4,
+            2 => 8,
+            3 => 16,
+            _ => {
+                return Err(
+                    reader.invalid("unsupported Mach-O chained import format", data.offset + 20)
+                );
+            }
+        };
+        if self.symbols_format != 0 {
+            return Err(reader.invalid(
+                "unsupported Mach-O chained symbol pool encoding",
+                data.offset + 24,
+            ));
+        }
+        let end = self.offset + self.count * width;
+        if self.offset < COMMON_HEADER_SIZE || end > self.strings {
+            return Err(reader.invalid(
+                "Mach-O chained imports overlap another table",
+                data.at(self.offset),
+            ));
+        }
+        Ok(width)
+    }
+}
+
+fn read_import<S: ByteSource>(
+    reader: &Reader<'_, S>,
     endian: Endian,
     metadata: &Metadata,
     data: Data<'_>,
-    table: ImportTable,
-) -> Result<Vec<Import>, FormatError> {
-    if table.count == 0 {
-        return Ok(Vec::new());
-    }
-    if table.count > MAX_SYMBOLS {
-        return Err(FormatError::Limit {
-            resource: "Mach-O chained imports",
-            limit: MAX_SYMBOLS,
-        });
-    }
-    let width = match table.format {
-        1 => 4,
-        2 => 8,
-        3 => 16,
-        _ => {
-            return Err(
-                reader.invalid("unsupported Mach-O chained import format", data.offset + 20)
-            );
+    plan: Plan,
+    index: usize,
+) -> Result<Import, FormatError> {
+    let table = plan.imports;
+    let width = plan.import_width;
+    let mut cursor = data.cursor(table.offset + index * width);
+    let record = cursor.at();
+    let bytes = cursor.take(width, reader)?;
+    let (bits, weak, offset, addend, ordinal_width) = if width == 16 {
+        let word = u64_at(bytes, 0, endian);
+        if (word >> 17) & 0x7fff != 0 {
+            return Err(reader.invalid("reserved Mach-O chained import bits are nonzero", record));
         }
+        (
+            word & 0xffff,
+            word & 0x1_0000 != 0,
+            word >> 32,
+            u64_at(bytes, 8, endian) as i64,
+            16,
+        )
+    } else {
+        let word = u64::from(u32_at(bytes, 0, endian));
+        let addend = if width == 8 {
+            i64::from(u32_at(bytes, 4, endian) as i32)
+        } else {
+            0
+        };
+        (word & 0xff, word & 0x100 != 0, word >> 9, addend, 8)
     };
-    if table.symbols_format != 0 {
-        return Err(reader.invalid(
-            "unsupported Mach-O chained symbol pool encoding",
-            data.offset + 24,
-        ));
+    let raw_ordinal = if bits >= (1 << ordinal_width) - 15 {
+        signed_bits(bits, ordinal_width)
+    } else {
+        bits as i64
+    };
+    let (library, ordinal) = library(reader, metadata, raw_ordinal, record)?;
+    let offset = usize::try_from(offset)
+        .ok()
+        .and_then(|offset| table.strings.checked_add(offset))
+        .filter(|offset| *offset < data.bytes.len())
+        .ok_or_else(|| reader.invalid("Mach-O chained import name index is invalid", record))?;
+    let name = data.cursor(offset).name(reader)?;
+    if name.is_empty() {
+        return Err(reader.invalid("empty Mach-O chained import name", data.at(offset)));
     }
-    let end = table.offset + table.count * width;
-    if table.offset < COMMON_HEADER_SIZE || end > table.strings {
-        return Err(reader.invalid(
-            "Mach-O chained imports overlap another table",
-            data.at(table.offset),
-        ));
-    }
-    let mut cursor = data.cursor(table.offset);
-    let mut names = Vec::with_capacity(table.count);
-    let mut text_bytes = 0;
-    for _ in 0..table.count {
-        let record = cursor.at();
-        let bytes = cursor.take(width, reader)?;
-        let (bits, weak, offset, addend, ordinal_width) = if width == 16 {
-            let word = u64_at(bytes, 0, endian);
-            if (word >> 17) & 0x7fff != 0 {
-                return Err(
-                    reader.invalid("reserved Mach-O chained import bits are nonzero", record)
-                );
-            }
-            (
-                word & 0xffff,
-                word & 0x1_0000 != 0,
-                word >> 32,
-                u64_at(bytes, 8, endian) as i64,
-                16,
-            )
-        } else {
-            let word = u64::from(u32_at(bytes, 0, endian));
-            let addend = if width == 8 {
-                i64::from(u32_at(bytes, 4, endian) as i32)
-            } else {
-                0
-            };
-            (word & 0xff, word & 0x100 != 0, word >> 9, addend, 8)
-        };
-        let raw_ordinal = if bits >= (1 << ordinal_width) - 15 {
-            signed_bits(bits, ordinal_width)
-        } else {
-            bits as i64
-        };
-        let (library, ordinal) = library(reader, metadata, raw_ordinal, record)?;
-        let offset = usize::try_from(offset)
-            .ok()
-            .and_then(|offset| table.strings.checked_add(offset))
-            .filter(|offset| *offset < data.bytes.len())
-            .ok_or_else(|| reader.invalid("Mach-O chained import name index is invalid", record))?;
-        let name = data.cursor(offset).name(reader)?;
-        if name.is_empty() {
-            return Err(reader.invalid("empty Mach-O chained import name", data.at(offset)));
-        }
-        let name = String::from_utf8_lossy(name).into_owned();
-        // Repeated name offsets can otherwise amplify the bounded pool.
-        text_bytes += name.len() + library.len();
-        if text_bytes > super::MAX_PAYLOAD_BYTES {
-            return Err(FormatError::Limit {
-                resource: "Mach-O chained import name text",
-                limit: super::MAX_PAYLOAD_BYTES,
-            });
-        }
-        names.push(Import {
-            name,
-            library: library.to_owned(),
-            ordinal,
-            weak,
-            addend,
-            record,
-            width: width as u64,
-        });
-    }
-    Ok(names)
+    let name = String::from_utf8_lossy(name).into_owned();
+    Ok(Import {
+        name,
+        library: library.to_owned(),
+        ordinal,
+        weak,
+        addend,
+        record,
+        width: width as u64,
+    })
 }
 
 struct Layout<'a> {
@@ -227,70 +217,490 @@ struct Layout<'a> {
     imports: &'a [Import],
 }
 
-fn parse_starts<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    layout: &Layout<'_>,
-    data: Data<'_>,
+#[derive(Debug, Default)]
+pub(super) struct ChainLoad {
+    plan: Option<Plan>,
+    imports: Vec<Import>,
+    import_text: usize,
+    starts: Option<Starts>,
+    spans: BTreeMap<usize, usize>,
+    segment: usize,
+    active: Option<ActiveSegment>,
+    emitted_imports: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Plan {
     starts: usize,
-    output: &mut SymbolTable,
-) -> Result<(), FormatError> {
-    let endian = layout.image.endian;
-    let mut cursor = data.cursor(starts);
-    let count = u32_at(cursor.take(4, reader)?, 0, endian) as usize;
-    if count > layout.metadata.segments.len() {
-        return Err(reader.invalid(
-            "Mach-O chained starts segment count is invalid",
-            data.at(starts),
-        ));
-    }
-    let index = cursor.take(count * 4, reader)?;
-    let index_end = cursor.pos;
-    let mut spans = BTreeMap::new();
-    for (number, segment) in layout.metadata.segments[..count].iter().enumerate() {
-        let relative = u32_at(index, number * 4, endian) as usize;
-        if relative == 0 {
-            continue;
-        }
-        let offset = starts
-            .checked_add(relative)
-            .filter(|offset| *offset >= index_end)
-            .ok_or_else(|| {
-                reader.invalid(
-                    "invalid Mach-O chained segment-info offset",
-                    data.at(starts + 4 + number * 4),
-                )
-            })?;
-        let mut cursor = data.cursor(offset);
-        let size = u32_at(cursor.take(4, reader)?, 0, endian) as usize;
-        if size < STARTS_HEADER_SIZE || !size.is_multiple_of(2) {
-            return Err(reader.invalid("invalid Mach-O chained segment-info size", data.at(offset)));
-        }
-        cursor.take(size - 4, reader)?;
-        let end = cursor.pos;
-        if spans
-            .range(..=offset)
-            .next_back()
-            .is_some_and(|(_, previous_end)| *previous_end > offset)
-            || spans.range(offset..end).next().is_some()
-        {
-            return Err(
-                reader.invalid("overlapping Mach-O chained segment starts", data.at(offset))
-            );
-        }
-        spans.insert(offset, end);
-        let info = Data {
-            bytes: &data.bytes[offset..end],
-            offset: data.at(offset),
-            label: data.label,
+    starts_end: usize,
+    imports: ImportTable,
+    import_width: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Starts {
+    index_end: usize,
+    count: usize,
+}
+
+#[derive(Debug)]
+struct ActiveSegment {
+    range: std::ops::Range<usize>,
+    checkpoint: Checkpoint,
+    load: SegmentLoad,
+}
+
+impl ChainLoad {
+    pub(super) fn step<S: ByteSource>(
+        &mut self,
+        reader: &mut Reader<'_, S>,
+        image: &Executable,
+        metadata: &Metadata,
+        data: Data<'_>,
+        output: &mut SymbolTable,
+        budget: &mut usize,
+    ) -> Result<bool, FormatError> {
+        let plan = match self.plan {
+            Some(plan) => plan,
+            None => {
+                let plan = Plan::read(reader, image.endian, data)?;
+                self.plan = Some(plan);
+                plan
+            }
         };
-        super::preserve_independent(
-            reader,
-            output,
-            &format!("{} segment {number}", data.label),
-            |reader, output| parse_segment(reader, layout, segment, info, output),
-        )?;
+        for _ in 0..128 {
+            if self.imports.len() < plan.imports.count {
+                let index = self.imports.len();
+                let import = read_import(reader, image.endian, metadata, data, plan, index)?;
+                self.import_text += import.name.len() + import.library.len();
+                if self.import_text > super::MAX_PAYLOAD_BYTES {
+                    return Err(FormatError::Limit {
+                        resource: "Mach-O chained import name text",
+                        limit: super::MAX_PAYLOAD_BYTES,
+                    });
+                }
+                self.imports.push(import);
+                continue;
+            }
+            let starts_data = Data {
+                bytes: &data.bytes[..plan.starts_end],
+                ..data
+            };
+            let starts = match self.starts {
+                Some(starts) => starts,
+                None => {
+                    let mut cursor = starts_data.cursor(plan.starts);
+                    let count = u32_at(cursor.take(4, reader)?, 0, image.endian) as usize;
+                    if count > metadata.segments.len() {
+                        return Err(reader.invalid(
+                            "Mach-O chained starts segment count is invalid",
+                            data.at(plan.starts),
+                        ));
+                    }
+                    cursor.take(count * 4, reader)?;
+                    let starts = Starts {
+                        index_end: cursor.pos,
+                        count,
+                    };
+                    self.starts = Some(starts);
+                    starts
+                }
+            };
+            let layout = Layout {
+                image,
+                metadata,
+                imports: &self.imports,
+            };
+            if let Some(active) = &mut self.active {
+                let info = Data {
+                    bytes: &data.bytes[active.range.clone()],
+                    offset: data.at(active.range.start),
+                    ..data
+                };
+                match active
+                    .load
+                    .advance(reader, &layout, self.segment, info, output, budget)
+                {
+                    Ok(false) if *budget == 0 => return Ok(false),
+                    Ok(false) => {}
+                    Ok(true) => {
+                        self.active = None;
+                        self.segment += 1;
+                    }
+                    Err(error) => {
+                        if let Some(active) = self.active.take() {
+                            segment_failed(
+                                reader,
+                                output,
+                                data.label,
+                                self.segment,
+                                active.checkpoint,
+                                error,
+                            )?;
+                        }
+                        self.segment += 1;
+                    }
+                }
+            } else if self.segment < starts.count {
+                let Some(range) = segment_span(
+                    reader,
+                    image.endian,
+                    starts_data,
+                    plan.starts,
+                    starts,
+                    self.segment,
+                    &mut self.spans,
+                )?
+                else {
+                    self.segment += 1;
+                    continue;
+                };
+                let info = Data {
+                    bytes: &data.bytes[range.clone()],
+                    offset: data.at(range.start),
+                    ..data
+                };
+                let checkpoint = Checkpoint::new(reader, output);
+                match SegmentLoad::new(reader, &layout, self.segment, info, output) {
+                    Ok(Some(load)) => {
+                        self.active = Some(ActiveSegment {
+                            range,
+                            checkpoint,
+                            load,
+                        })
+                    }
+                    Ok(None) => self.segment += 1,
+                    Err(error) => {
+                        segment_failed(
+                            reader,
+                            output,
+                            data.label,
+                            self.segment,
+                            checkpoint,
+                            error,
+                        )?;
+                        self.segment += 1;
+                    }
+                }
+            } else if let Some(import) = self.imports.get(self.emitted_imports) {
+                let index = self.emitted_imports;
+                let mut entry = row(
+                    reader,
+                    SymbolKind::Import,
+                    import.name.clone(),
+                    import.record,
+                    import.width,
+                    format!(
+                        "{}; import table entry {index}; addend {}; runtime value unavailable",
+                        data.label, import.addend
+                    ),
+                )?;
+                import.describe(&mut entry);
+                reader.push(output, entry)?;
+                self.emitted_imports += 1;
+            } else {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+fn segment_failed<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    output: &mut SymbolTable,
+    label: &str,
+    segment: usize,
+    checkpoint: Checkpoint,
+    error: FormatError,
+) -> Result<(), FormatError> {
+    checkpoint.fail(reader, output, &format!("{label} segment {segment}"), error)?;
+    if let Some(sources) = &mut output.dyld_reference_sources {
+        sources.incomplete = true;
+        sources.stored_bindings_incomplete = true;
     }
     Ok(())
+}
+
+fn segment_span<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    endian: Endian,
+    data: Data<'_>,
+    base: usize,
+    starts: Starts,
+    number: usize,
+    spans: &mut BTreeMap<usize, usize>,
+) -> Result<Option<std::ops::Range<usize>>, FormatError> {
+    let index = base + 4 + number * 4;
+    let relative = u32_at(data.bytes, index, endian) as usize;
+    if relative == 0 {
+        return Ok(None);
+    }
+    let offset = base
+        .checked_add(relative)
+        .filter(|offset| *offset >= starts.index_end)
+        .ok_or_else(|| {
+            reader.invalid("invalid Mach-O chained segment-info offset", data.at(index))
+        })?;
+    let mut cursor = data.cursor(offset);
+    let size = u32_at(cursor.take(4, reader)?, 0, endian) as usize;
+    if size < STARTS_HEADER_SIZE || !size.is_multiple_of(2) {
+        return Err(reader.invalid("invalid Mach-O chained segment-info size", data.at(offset)));
+    }
+    cursor.take(size - 4, reader)?;
+    let end = cursor.pos;
+    if spans
+        .range(..=offset)
+        .next_back()
+        .is_some_and(|(_, previous_end)| *previous_end > offset)
+        || spans.range(offset..end).next().is_some()
+    {
+        return Err(reader.invalid("overlapping Mach-O chained segment starts", data.at(offset)));
+    }
+    spans.insert(offset, end);
+    Ok(Some(offset..end))
+}
+
+#[derive(Debug)]
+struct SegmentLoad {
+    format: u16,
+    size: u64,
+    base: u64,
+    max_valid_pointer: u64,
+    page_count: usize,
+    page: usize,
+    overflow: Option<usize>,
+    overflow_used: std::collections::BTreeSet<usize>,
+    visited: BTreeMap<u64, u64>,
+    walk: Option<Walk>,
+}
+
+#[derive(Debug)]
+struct Walk {
+    in_page: u64,
+    origin: u64,
+    // Preserve the checked mapping and visit marker while a word is partial.
+    location: Option<(VirtualAddress, u64)>,
+    bytes: [u8; 8],
+    filled: usize,
+}
+
+impl SegmentLoad {
+    fn new<S: ByteSource>(
+        reader: &mut Reader<'_, S>,
+        layout: &Layout<'_>,
+        number: usize,
+        info: Data<'_>,
+        output: &mut SymbolTable,
+    ) -> Result<Option<Self>, FormatError> {
+        let endian = layout.image.endian;
+        let segment = &layout.metadata.segments[number];
+        let bytes = info.bytes;
+        let size = u64::from(u16_at(bytes, 4, endian));
+        let format = u16_at(bytes, 6, endian);
+        let base = preferred_base(reader, layout.metadata, info.offset)?;
+        let segment_offset = u64_at(bytes, 8, endian);
+        let max_valid_pointer = u64::from(u32_at(bytes, 16, endian));
+        let page_count = usize::from(u16_at(bytes, 20, endian));
+        let entries = (bytes.len() - STARTS_HEADER_SIZE) / 2;
+        if !matches!(size, 0x1000 | 0x4000)
+            || page_count > entries
+            || base.checked_add(segment_offset) != Some(segment.address)
+            || page_count as u64 > segment.memory_size.div_ceil(size)
+        {
+            return Err(reader.invalid(
+                "invalid Mach-O chained segment page geometry",
+                info.offset + 4,
+            ));
+        }
+        if !matches!(format, 1 | 2 | 3 | 6 | 9 | 12)
+            || (format == 3) != (layout.image.bitness == 32)
+            || endian != Endian::Little
+        {
+            if let Some(sources) = &mut output.dyld_reference_sources {
+                sources.incomplete = true;
+                sources.stored_bindings_incomplete = true;
+            }
+            let mut entry = row(
+                reader,
+                SymbolKind::Fixup,
+                format!("Pointer format {format}"),
+                info.offset,
+                bytes.len() as u64,
+                format!(
+                    "{}; unsupported pointer encoding or image byte order/width; no inferred slots",
+                    info.label
+                ),
+            )?;
+            entry.detail.push_str(&format!("; {page_count} pages"));
+            reader.push(output, entry)?;
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            format,
+            size,
+            base,
+            max_valid_pointer,
+            page_count,
+            page: 0,
+            overflow: None,
+            overflow_used: Default::default(),
+            visited: Default::default(),
+            walk: None,
+        }))
+    }
+
+    fn advance<S: ByteSource>(
+        &mut self,
+        reader: &mut Reader<'_, S>,
+        layout: &Layout<'_>,
+        number: usize,
+        info: Data<'_>,
+        output: &mut SymbolTable,
+        budget: &mut usize,
+    ) -> Result<bool, FormatError> {
+        if self.page == self.page_count {
+            return Ok(true);
+        }
+        if let Some(walk) = &mut self.walk {
+            let pages = Pages {
+                layout,
+                segment: &layout.metadata.segments[number],
+                info,
+                format: self.format,
+                size: self.size,
+                base: self.base,
+                max_valid_pointer: self.max_valid_pointer,
+            };
+            let page_offset = self.page as u64 * self.size;
+            if walk.advance(
+                reader,
+                &pages,
+                page_offset,
+                &mut self.visited,
+                output,
+                budget,
+            )? {
+                self.walk = None;
+                if self.overflow.is_none() {
+                    self.next_page();
+                }
+            }
+        } else {
+            let values = &info.bytes[STARTS_HEADER_SIZE..];
+            let endian = layout.image.endian;
+            let index = if let Some(overflow) = self.overflow {
+                if overflow < self.page_count
+                    || overflow >= values.len() / 2
+                    || !self.overflow_used.insert(overflow)
+                {
+                    return Err(reader.invalid(
+                        "invalid or repeated Mach-O chained overflow start",
+                        info.at(STARTS_HEADER_SIZE + self.page * 2),
+                    ));
+                }
+                overflow
+            } else {
+                self.page
+            };
+            let value = u16_at(values, index * 2, endian);
+            if self.overflow.is_some() {
+                self.overflow = (value & 0x8000 == 0).then_some(index + 1);
+            } else if value == 0xffff {
+                self.next_page();
+                return Ok(false);
+            } else if value & 0x8000 != 0 {
+                self.overflow = Some(usize::from(value & 0x7fff));
+                return Ok(false);
+            }
+            self.walk = Some(Walk {
+                in_page: u64::from(value & 0x7fff),
+                origin: info.at(STARTS_HEADER_SIZE + index * 2),
+                location: None,
+                bytes: [0; 8],
+                filled: 0,
+            });
+        }
+        Ok(false)
+    }
+
+    fn next_page(&mut self) {
+        self.page += 1;
+        self.visited.clear();
+    }
+}
+
+impl Walk {
+    fn advance<S: ByteSource>(
+        &mut self,
+        reader: &mut Reader<'_, S>,
+        pages: &Pages<'_>,
+        page_offset: u64,
+        visited: &mut BTreeMap<u64, u64>,
+        output: &mut SymbolTable,
+        budget: &mut usize,
+    ) -> Result<bool, FormatError> {
+        let width = if pages.format == 3 { 4 } else { 8 };
+        let stride = if matches!(pages.format, 1 | 9 | 12) {
+            8
+        } else {
+            4
+        };
+        let (slot, file) = if let Some(location) = self.location {
+            location
+        } else {
+            let in_page = self.in_page;
+            if !in_page.is_multiple_of(stride) || in_page > pages.size - width {
+                return Err(reader.invalid(
+                    "Mach-O chained pointer is unaligned or crosses its page",
+                    self.origin,
+                ));
+            }
+            if visited
+                .range(..in_page + width)
+                .next_back()
+                .is_some_and(|(_, end)| *end > in_page)
+            {
+                return Err(reader.invalid(
+                    "overlapping or repeated Mach-O chained pointer",
+                    self.origin,
+                ));
+            }
+            let location = pages.segment.pointer(
+                pages.layout.image,
+                reader,
+                page_offset + in_page,
+                width,
+                self.origin,
+            )?;
+            visited.insert(in_page, in_page + width);
+            self.location = Some(location);
+            location
+        };
+        if !read_part(
+            reader,
+            file,
+            &mut self.bytes[..width as usize],
+            &mut self.filled,
+            budget,
+        )? {
+            return Ok(false);
+        }
+        let word = if width == 4 {
+            u64::from(u32_at(&self.bytes, 0, Endian::Little))
+        } else {
+            u64::from_le_bytes(self.bytes)
+        };
+        let pointer = decode(reader, pages.format, word, file)?;
+        pages.emit(reader, word, pointer, (slot, file, width), output)?;
+        if pointer.next == 0 {
+            return Ok(true);
+        }
+        self.in_page += u64::from(pointer.next) * stride;
+        self.origin = file;
+        self.location = None;
+        Ok(false)
+    }
 }
 
 struct Pages<'a> {
@@ -303,158 +713,7 @@ struct Pages<'a> {
     max_valid_pointer: u64,
 }
 
-fn parse_segment<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    layout: &Layout<'_>,
-    segment: &Segment,
-    info: Data<'_>,
-    output: &mut SymbolTable,
-) -> Result<(), FormatError> {
-    let endian = layout.image.endian;
-    let bytes = info.bytes;
-    let size = u64::from(u16_at(bytes, 4, endian));
-    let format = u16_at(bytes, 6, endian);
-    let base = preferred_base(reader, layout.metadata, info.offset)?;
-    let segment_offset = u64_at(bytes, 8, endian);
-    let max_valid_pointer = u64::from(u32_at(bytes, 16, endian));
-    let page_count = usize::from(u16_at(bytes, 20, endian));
-    let values = &bytes[STARTS_HEADER_SIZE..];
-    let entries = values.len() / 2;
-    if !matches!(size, 0x1000 | 0x4000)
-        || page_count > entries
-        || base.checked_add(segment_offset) != Some(segment.address)
-        || page_count as u64 > segment.memory_size.div_ceil(size)
-    {
-        return Err(reader.invalid(
-            "invalid Mach-O chained segment page geometry",
-            info.offset + 4,
-        ));
-    }
-    if !matches!(format, 1 | 2 | 3 | 6 | 9 | 12)
-        || (format == 3) != (layout.image.bitness == 32)
-        || endian != Endian::Little
-    {
-        if let Some(sources) = &mut output.dyld_reference_sources {
-            sources.incomplete = true;
-        }
-        let mut entry = row(
-            reader,
-            SymbolKind::Fixup,
-            format!("Pointer format {format}"),
-            info.offset,
-            bytes.len() as u64,
-            format!(
-                "{}; unsupported pointer encoding or image byte order/width; no inferred slots",
-                info.label
-            ),
-        )?;
-        entry.detail.push_str(&format!("; {page_count} pages"));
-        return reader.push(output, entry);
-    }
-    let pages = Pages {
-        layout,
-        segment,
-        info,
-        format,
-        size,
-        base,
-        max_valid_pointer,
-    };
-    let mut overflow_used = vec![false; entries];
-    for page in 0..page_count {
-        let value = u16_at(values, page * 2, endian);
-        if value == 0xffff {
-            continue;
-        }
-        let mut visited = BTreeMap::new();
-        let page_offset = page as u64 * size;
-        if value & 0x8000 == 0 {
-            pages.walk(reader, (page_offset, value, page), &mut visited, output)?;
-            continue;
-        }
-        let mut index = usize::from(value & 0x7fff);
-        loop {
-            if index < page_count
-                || index >= entries
-                || std::mem::replace(&mut overflow_used[index], true)
-            {
-                return Err(reader.invalid(
-                    "invalid or repeated Mach-O chained overflow start",
-                    info.at(STARTS_HEADER_SIZE + page * 2),
-                ));
-            }
-            let entry = u16_at(values, index * 2, endian);
-            pages.walk(
-                reader,
-                (page_offset, entry & 0x7fff, index),
-                &mut visited,
-                output,
-            )?;
-            if entry & 0x8000 != 0 {
-                break;
-            }
-            index += 1;
-        }
-    }
-    Ok(())
-}
-
 impl Pages<'_> {
-    fn walk<S: ByteSource>(
-        &self,
-        reader: &mut Reader<'_, S>,
-        start: (u64, u16, usize),
-        visited: &mut BTreeMap<u64, u64>,
-        output: &mut SymbolTable,
-    ) -> Result<(), FormatError> {
-        let (page_offset, start, index) = start;
-        let mut in_page = u64::from(start);
-        let width = if self.format == 3 { 4 } else { 8 };
-        let stride = if matches!(self.format, 1 | 9 | 12) {
-            8
-        } else {
-            4
-        };
-        let mut origin = self.info.at(STARTS_HEADER_SIZE + index * 2);
-        loop {
-            if in_page % stride != 0 || in_page > self.size - width {
-                return Err(reader.invalid(
-                    "Mach-O chained pointer is unaligned or crosses its page",
-                    origin,
-                ));
-            }
-            if visited
-                .range(..in_page + width)
-                .next_back()
-                .is_some_and(|(_, end)| *end > in_page)
-            {
-                return Err(
-                    reader.invalid("overlapping or repeated Mach-O chained pointer", origin)
-                );
-            }
-            visited.insert(in_page, in_page + width);
-            let (slot, file) = self.segment.pointer(
-                self.layout.image,
-                reader,
-                page_offset + in_page,
-                width,
-                origin,
-            )?;
-            let word = if width == 4 {
-                u64::from(u32::from_le_bytes(reader.read::<4>(file)?))
-            } else {
-                u64::from_le_bytes(reader.read::<8>(file)?)
-            };
-            let pointer = decode(reader, self.format, word, file)?;
-            self.emit(reader, word, pointer, (slot, file, width), output)?;
-            if pointer.next == 0 {
-                return Ok(());
-            }
-            in_page += u64::from(pointer.next) * stride;
-            origin = file;
-        }
-    }
-
     fn emit<S: ByteSource>(
         &self,
         reader: &mut Reader<'_, S>,

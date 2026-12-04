@@ -144,7 +144,7 @@ pub(crate) struct ArmMapping {
 struct DyldReferenceSources {
     pointers: Vec<PointerRelocation>,
     incomplete: bool,
-    classic_bindings_incomplete: bool,
+    stored_bindings_incomplete: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

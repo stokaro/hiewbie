@@ -1871,12 +1871,13 @@ with an unambiguous file mapping. Its relocation hit opens the encoded eight-byt
 slot in Hex. The encoded slot supplies no signed runtime branch value.
 The record offset is the emitting opcode for classic rebases and the encoded
 word for chained rebases. F6 and the result list read load-command records,
-classic dyld streams, and classic pointer slots within the scan's byte budget.
-They retain partial records between steps and discard unfinished metadata on
-cancellation. Binding conflicts are checked before the prepared pointers
-become available to the scan. Chained pointer walks and indirect symbol
-records still run as separate synchronous phases. Unresolved binds, runtime
-resolvers, and general pointer tables are outside the search's scope.
+classic dyld streams, classic and chained pointer slots, and indirect symbols
+within the scan's byte budget. They retain partial records between steps and
+discard unfinished metadata on cancellation. Binding conflicts are checked
+before the prepared pointers become available to the scan. An invalid chain
+discards that segment's partial results. Unreadable indirect symbols can
+invalidate all candidate slots. Unresolved binds, runtime resolvers, and
+general pointer tables are outside the search's scope.
 [Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
 
 For DOS MZ in x86-16, F6 scans the stored bytes of the active code segment.

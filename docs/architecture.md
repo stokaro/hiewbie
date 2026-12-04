@@ -475,11 +475,12 @@ sort and conflict pass use the existing inventory limits.
 A lookup checks both largest end offsets in the
 prefix of writes starting before the slot ends. This identifies overlaps
 without revisiting the relocation table for each instruction.
-Mach-O preparation shares the Symbols parser for checked load commands and
-classic rebase and bind streams. A bounded step can stop inside a command,
-a stored pointer, or a repeated opcode. The completed inventory is published
-after checking the selected member's binding slots. Chained pointer and
-indirect symbol walks still complete synchronously within this preparation.
+Mach-O preparation shares the Symbols parser for load commands, classic
+rebase and bind streams, chained fixups, and indirect symbols. A bounded step
+can stop inside a command, a stored pointer, a repeated opcode, or a symbol
+name. Chain validation retains the page's visit history across steps and
+discards a failed segment's partial results. The completed inventory is
+published after checking the selected member's binding slots.
 Each scan step probes at most 256 indirect branch candidates. It yields at
 the next instruction start when the probe budget is spent, and holds back
 a later data hit until the code scan reaches its offset.

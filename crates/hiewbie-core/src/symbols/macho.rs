@@ -132,7 +132,7 @@ fn finish_relocation_references(
         });
         sources.incomplete |= overlaps_bind;
         !overlaps_bind
-            && (!sources.classic_bindings_incomplete
+            && (!sources.stored_bindings_incomplete
                 || matches!(
                     entry.value,
                     RelocatedValue::Preferred(_) | RelocatedValue::AuthenticatedPreferred(_)

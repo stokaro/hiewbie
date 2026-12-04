@@ -1,6 +1,8 @@
 use super::binds::BindLoad;
+use super::chains::ChainLoad;
+use super::indirect::IndirectLoad;
 use super::rebase::RebaseLoad;
-use super::{Checkpoint, Data, Kind, MAX_PAYLOAD_BYTES, parse_indirect, parse_payload};
+use super::{Checkpoint, Data, Kind, MAX_PAYLOAD_BYTES};
 use crate::formats::macho::dyld::Payload;
 use crate::formats::{Executable, FormatError, PointerRelocation};
 use crate::symbols::macho::{LoadCommands, Metadata, finish_relocation_references};
@@ -13,7 +15,7 @@ type References = (Vec<PointerRelocation>, bool);
 enum PayloadParser {
     Rebase(RebaseLoad),
     Bind(BindLoad),
-    Chains,
+    Chains(Box<ChainLoad>),
 }
 
 #[derive(Debug)]
@@ -38,6 +40,7 @@ pub(crate) struct MachReferenceLoad {
     output: SymbolTable,
     payload_index: usize,
     payload_load: Option<PayloadLoad>,
+    indirect_load: Option<(Checkpoint, IndirectLoad)>,
     read_bytes: usize,
     text_bytes: usize,
 }
@@ -51,6 +54,7 @@ impl MachReferenceLoad {
             output,
             payload_index: 0,
             payload_load: None,
+            indirect_load: None,
             read_bytes: 0,
             text_bytes: 0,
         }
@@ -111,7 +115,7 @@ impl MachReferenceLoad {
                 checkpoint: Checkpoint::new(reader, &self.output),
                 parser: match payload.kind {
                     Kind::Rebase => PayloadParser::Rebase(RebaseLoad::default()),
-                    Kind::Chains => PayloadParser::Chains,
+                    Kind::Chains => PayloadParser::Chains(Box::default()),
                     kind => PayloadParser::Bind(BindLoad::new(kind)),
                 },
             });
@@ -123,19 +127,51 @@ impl MachReferenceLoad {
                         .fail(reader, &mut self.output, &load.label, error)?;
                     if let Some(sources) = &mut self.output.dyld_reference_sources {
                         sources.incomplete = true;
-                        sources.classic_bindings_incomplete |=
-                            matches!(payload.kind, Kind::Bind | Kind::WeakBind | Kind::LazyBind);
+                        sources.stored_bindings_incomplete |= matches!(
+                            payload.kind,
+                            Kind::Bind | Kind::WeakBind | Kind::LazyBind | Kind::Chains
+                        );
                     }
                     self.payload_index += 1;
                 }
             }
             return Ok(None);
         }
-        // This walk still runs as one phase. Its import claims must be checked
-        // before any rebases become visible to the reference scanner.
-        let started = reader.read_bytes;
-        parse_indirect(reader, image, metadata, &mut self.output)?;
-        *budget = budget.saturating_sub(reader.read_bytes - started);
+        if let Some((offset, count)) = metadata.indirect {
+            let (checkpoint, load) = match self.indirect_load.take() {
+                Some((checkpoint, load)) => (checkpoint, Ok(Some(load))),
+                None => (
+                    Checkpoint::new(reader, &self.output),
+                    IndirectLoad::new(reader, image, metadata, offset, count, &self.output),
+                ),
+            };
+            let complete = match load {
+                Ok(Some(mut load)) => {
+                    match load.step(reader, image, metadata, &mut self.output, budget) {
+                        Ok(false) => {
+                            self.indirect_load = Some((checkpoint, load));
+                            return Ok(None);
+                        }
+                        result => result,
+                    }
+                }
+                Ok(None) => Ok(true),
+                Err(error) => Err(error),
+            };
+            if let Err(error) = complete {
+                checkpoint.fail(
+                    reader,
+                    &mut self.output,
+                    "LC_DYSYMTAB indirect symbols",
+                    error,
+                )?;
+                if let Some(sources) = &mut self.output.dyld_reference_sources {
+                    // Unknown import claims can intersect any candidate slot.
+                    sources.pointers.clear();
+                    sources.incomplete = true;
+                }
+            }
+        }
         let output = std::mem::replace(&mut self.output, SymbolTable::new(image));
         Ok(Some(finish_relocation_references(image, output)))
     }
@@ -179,13 +215,7 @@ impl PayloadLoad {
         match &mut self.parser {
             PayloadParser::Rebase(load) => load.step(reader, image, metadata, data, output, budget),
             PayloadParser::Bind(load) => load.step(reader, image, metadata, data, output),
-            PayloadParser::Chains if *budget == 0 => Ok(false),
-            PayloadParser::Chains => {
-                let started = reader.read_bytes;
-                parse_payload(reader, image, metadata, payload.kind, data, output)?;
-                *budget = budget.saturating_sub(reader.read_bytes - started);
-                Ok(true)
-            }
+            PayloadParser::Chains(load) => load.step(reader, image, metadata, data, output, budget),
         }
     }
 }
