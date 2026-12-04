@@ -1762,6 +1762,199 @@ fn instruction_search_distinguishes_command_and_byte_progression() {
 }
 
 #[test]
+fn instruction_search_backward_skips_a_short_tail_and_repeats_on_aarch64() {
+    use instructions::DecodeMode;
+
+    // Two NOP/RET pairs followed by a short tail. The active block ends
+    // inside that tail and the initial cursor lies outside the block.
+    let bytes = [
+        0x1f, 0x20, 0x03, 0xd5, 0xc0, 0x03, 0x5f, 0xd6, 0x1f, 0x20, 0x03, 0xd5, 0xc0, 0x03, 0x5f,
+        0xd6, 0xcc, 0xcc, 0xcc,
+    ];
+    for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+        let mut editor = raw_code_editor(&bytes, DecodeMode::Aarch64);
+        let mut request = editor
+            .instruction_search_request(
+                &[
+                    InstructionSearchPart {
+                        source: "nop".into(),
+                        candidate: 0,
+                    },
+                    InstructionSearchPart {
+                        source: "ret".into(),
+                        candidate: 0,
+                    },
+                ],
+                DecodeMode::Aarch64,
+                step,
+            )
+            .unwrap();
+        request.direction = SearchDirection::Backward;
+        request.scope = Some(offset(0)..offset(18));
+        editor.dispatch(Command::Goto(offset(18))).unwrap();
+        editor.start_search(request);
+        assert!(matches!(
+            editor.step_search(0).unwrap(),
+            Some(SearchProgress::Pending { .. })
+        ));
+        let mut scan = || {
+            for _ in 0..20 {
+                let progress = editor.step_search(1).unwrap().unwrap();
+                if !matches!(progress, SearchProgress::Pending { .. }) {
+                    return progress;
+                }
+            }
+            panic!("backward scan did not finish in 20 steps");
+        };
+        assert_eq!(scan(), SearchProgress::Found(offset(8)), "{step:?}");
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(16).unwrap(),
+            Some(SearchProgress::Found(offset(0))),
+            "{step:?}"
+        );
+        assert_eq!(editor.repeat_search(), SearchRepeat::Exhausted);
+    }
+}
+
+#[test]
+fn instruction_search_backward_command_repeat_avoids_the_previous_immediate() {
+    use instructions::DecodeMode;
+
+    // MOV EAX,0x90000000; NOP. The final immediate byte resembles a NOP.
+    let bytes = [0xB8, 0, 0, 0, 0x90, 0x90];
+    for (step, expected) in [
+        (InstructionSearchStep::Command, SearchProgress::NotFound),
+        (
+            InstructionSearchStep::Byte,
+            SearchProgress::Found(offset(4)),
+        ),
+    ] {
+        let mut editor = raw_code_editor(&bytes, DecodeMode::X86_32);
+        let request = editor
+            .instruction_search_request(
+                &[InstructionSearchPart {
+                    source: "nop".into(),
+                    candidate: 0,
+                }],
+                DecodeMode::X86_32,
+                step,
+            )
+            .unwrap();
+        editor.dispatch(Command::Goto(offset(5))).unwrap();
+        editor.start_search(request);
+        assert_eq!(
+            editor.step_search(8).unwrap(),
+            Some(SearchProgress::Found(offset(5)))
+        );
+        assert_eq!(editor.reverse_search_direction(), SearchDirection::Backward);
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(editor.step_search(8).unwrap(), Some(expected), "{step:?}");
+    }
+}
+
+#[test]
+fn instruction_search_respects_complete_mapped_instruction_spans() {
+    use crate::assembly::CompiledInstruction;
+    use crate::search::{
+        CompiledInstructionSearchPart, InstructionPatternPlan, InstructionSearchMapping,
+    };
+    use formats::{Endian, FileRange, VirtualAddress};
+    use instructions::DecodeMode;
+
+    let mapping = |start, len, address| InstructionSearchMapping {
+        file: FileRange {
+            offset: offset(start),
+            len,
+        },
+        address: VirtualAddress::new(address),
+        executable: true,
+    };
+    let run = |sources: &[&str], mappings, bytes: &[u8]| {
+        let parts = sources
+            .iter()
+            .map(|source| {
+                let (instruction, mut candidates) = CompiledInstruction::new(
+                    source,
+                    DecodeMode::X86_32,
+                    Endian::Little,
+                    VirtualAddress::new(0x1000),
+                    |_| None,
+                )
+                .unwrap();
+                CompiledInstructionSearchPart {
+                    instruction,
+                    candidate: 0,
+                    bytes: candidates.remove(0),
+                    address_sensitive: false,
+                }
+            })
+            .collect();
+        let request = SearchRequest::instructions(InstructionPatternPlan {
+            parts,
+            mode: DecodeMode::X86_32,
+            endian: Endian::Little,
+            arm_revision: None,
+            hiew_x86: false,
+            mappings,
+            raw_base: None,
+            step: InstructionSearchStep::Command,
+        })
+        .unwrap();
+        let mut document = memory(bytes);
+        let mut search = Search::from_request(&request, offset(0), document.generation());
+        search.step(&mut document, 16).unwrap()
+    };
+    assert_eq!(
+        run(
+            &["nop", "nop"],
+            vec![mapping(0, 1, 0x1000), mapping(1, 1, 0x1001)],
+            &[0x90, 0x90]
+        ),
+        SearchProgress::Found(offset(0))
+    );
+    assert_eq!(
+        run(
+            &["nop", "nop"],
+            vec![mapping(0, 1, 0x1000), mapping(1, 1, 0x2000)],
+            &[0x90, 0x90]
+        ),
+        SearchProgress::NotFound
+    );
+    // The MOV endpoints are mapped, but the middle is absent or doubly mapped.
+    for mappings in [
+        vec![mapping(0, 1, 0x1000), mapping(4, 1, 0x1004)],
+        vec![mapping(0, 5, 0x1000), mapping(2, 1, 0x2000)],
+        vec![mapping(0, 5, 0x1000), mapping(5, 1, 0x1002)],
+        vec![
+            mapping(0, 5, 0x1000),
+            InstructionSearchMapping {
+                executable: false,
+                ..mapping(5, 1, 0x1002)
+            },
+        ],
+    ] {
+        assert_eq!(
+            run(
+                &["mov eax,012345678"],
+                mappings,
+                &[0xb8, 0x78, 0x56, 0x34, 0x12, 0xcc]
+            ),
+            SearchProgress::NotFound
+        );
+    }
+    // The one-byte first region must not consume the next region as a MOV immediate.
+    assert_eq!(
+        run(
+            &["nop"],
+            vec![mapping(0, 1, 0x1000), mapping(1, 5, 0x2000)],
+            &[0xb8, 0x90, 0, 0, 0, 0xcc]
+        ),
+        SearchProgress::Found(offset(1))
+    );
+}
+
+#[test]
 fn instruction_search_reassembles_aarch64_and_preserves_a_canceled_query() {
     use instructions::DecodeMode;
 

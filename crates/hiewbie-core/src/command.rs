@@ -28,8 +28,8 @@ use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{
     ByteSource, DisplayBase, DisplayBaseRequest, Document, DocumentRevision, Error, FileOffset,
-    InstructionSearchPart, InstructionSearchStep, JumpTable, SearchDirection, SearchProgress,
-    SearchRepeat, SearchRequest,
+    InstructionSearchPart, InstructionSearchStep, JumpTable, MAX_SEARCH_PATTERN_BYTES,
+    SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
@@ -779,6 +779,11 @@ impl<S: ByteSource> Editor<S> {
         if parts.is_empty() {
             return Err(Error::InvalidPattern("the instruction pattern is empty"));
         }
+        if parts.len() > MAX_SEARCH_PATTERN_BYTES {
+            return Err(Error::InvalidPattern(
+                "instruction search pattern is too large",
+            ));
+        }
 
         let context = self.decode_context();
         let (mut address, mapped) = self.analysis.address_at(self.cursor)?;
@@ -810,6 +815,11 @@ impl<S: ByteSource> Editor<S> {
                 .get(part.candidate)
                 .cloned()
                 .ok_or_else(|| analysis_error("No such assembly candidate"))?;
+            if bytes.len() > MAX_SEARCH_PATTERN_BYTES - preview.len() {
+                return Err(Error::InvalidPattern(
+                    "instruction search pattern is too large",
+                ));
+            }
             let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
             let address_sensitive = probe.is_none_or(|probe| {
                 instruction
@@ -839,7 +849,6 @@ impl<S: ByteSource> Editor<S> {
             let mappings = image
                 .regions
                 .iter()
-                .filter(|region| region.executable)
                 .filter_map(|region| {
                     let available = document_len.saturating_sub(region.file.offset.get());
                     let len = region.file.len.min(region.memory_size).min(available);
@@ -849,6 +858,7 @@ impl<S: ByteSource> Editor<S> {
                             len,
                         },
                         address: region.address,
+                        executable: region.executable,
                     })
                 })
                 .collect();

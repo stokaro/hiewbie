@@ -1151,6 +1151,16 @@ decode profile has an assembler. F2 OpSize cycles x86 instruction size and F4 Se
 encoding chooser. Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
 Escape returns to Search and keeps any bytes already appended.
+In hiewbie, a query built entirely with Asm can search a slash-separated
+instruction sequence. Manually entered Hex combined with Asm stays an exact
+byte query. F6 selects `ByCmd` (instruction starts) or `ByByte` (every byte).
+For executable images, every byte in a semantic match must have a unique
+file-backed instruction address, and addresses must be consecutive across the
+entire sequence. Reverse `ByCmd` repeats step back from the previous match's
+first instruction. For variable-width x86 this uses bounded decode look-behind,
+so it cannot prove the original instruction boundaries. AArch64 `ByCmd`
+uses aligned instruction addresses. Reverse searches can start inside a
+short tail and still find an earlier sequence that fits in the selected range.
 Hex compares raw bytes. The field displays one space after each byte and
 Left and Right skip these spaces. A lone final hex digit supplies the high digit
 of a byte whose low digit is zero. For example, `4` previews and searches for `40`.

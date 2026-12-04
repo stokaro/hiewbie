@@ -198,6 +198,7 @@ pub(crate) struct CompiledInstructionSearchPart {
 pub(crate) struct InstructionSearchMapping {
     pub file: FileRange,
     pub address: VirtualAddress,
+    pub executable: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -324,9 +325,20 @@ impl SearchRequest {
                 hit.get().checked_add(self.pattern.width() as u64)
             }
             SearchDirection::Forward => hit.get().checked_add(1),
+            SearchDirection::Backward if self.repeats_before_instruction() => {
+                (hit.get() != 0).then_some(hit.get())
+            }
             SearchDirection::Backward => hit.get().checked_sub(1),
         }
         .map(FileOffset::new)
+    }
+
+    fn repeats_before_instruction(&self) -> bool {
+        self.direction == SearchDirection::Backward
+            && matches!(
+                &self.pattern,
+                SearchPattern::Instructions(pattern) if pattern.step == InstructionSearchStep::Command
+            )
     }
 
     fn with_hex(pattern: &HexSearchPattern, fold: SearchFold) -> Self {
@@ -462,6 +474,7 @@ impl SearchMatcher {
 #[derive(Debug)]
 struct InstructionMatcher {
     pattern: InstructionPattern,
+    exclude_start: bool,
 }
 
 impl InstructionPattern {
@@ -474,6 +487,9 @@ impl InstructionPattern {
             let start = mapping.file.offset.get();
             let end = start.checked_add(mapping.file.len)?;
             if (start..end).contains(&offset) {
+                if !mapping.executable {
+                    return None;
+                }
                 let candidate = mapping
                     .address
                     .get()
@@ -497,11 +513,24 @@ impl InstructionPattern {
         (reverse == Some(offset)).then(|| VirtualAddress::new(address))
     }
 
-    fn contiguous_address(&self, offset: u64, len: usize) -> Option<VirtualAddress> {
-        let address = self.address_at(offset)?;
-        let last = offset.checked_add(len.checked_sub(1)? as u64)?;
-        let expected = address.get().checked_add(len as u64 - 1)?;
-        (self.address_at(last)?.get() == expected).then_some(address)
+    /// Return the prefix with a unique, consecutive mapping in both address
+    /// domains. Checking endpoints alone can miss an interior gap or alias.
+    fn contiguous_len(&self, offset: u64, address: VirtualAddress, limit: usize) -> usize {
+        if self.raw_base.is_some() {
+            return (u64::MAX - address.get())
+                .saturating_add(1)
+                .min(limit as u64) as usize;
+        }
+        for index in 1..limit {
+            let actual = offset
+                .checked_add(index as u64)
+                .and_then(|next| self.address_at(next))
+                .map(VirtualAddress::get);
+            if actual.is_none() || actual != address.get().checked_add(index as u64) {
+                return index;
+            }
+        }
+        limit
     }
 
     fn match_at<S: ByteSource>(
@@ -516,12 +545,30 @@ impl InstructionPattern {
         if stop > end || stop > document.len() {
             return Ok(false);
         }
+        let Some(start_address) = self.address_at(offset) else {
+            return Ok(false);
+        };
+        let alignment = self.profile.mode.alignment() as u64;
+        if self.step == InstructionSearchStep::Command
+            && !start_address.get().is_multiple_of(alignment)
+        {
+            return Ok(false);
+        }
         let mut position = offset;
         for part in &self.parts {
             let width = part.bytes.len();
-            let Some(address) = self.contiguous_address(position, width) else {
+            let Some(address) = start_address
+                .get()
+                .checked_add(position - offset)
+                .map(VirtualAddress::new)
+            else {
                 return Ok(false);
             };
+            if (position != offset && self.address_at(position) != Some(address))
+                || self.contiguous_len(position, address, width) != width
+            {
+                return Ok(false);
+            }
             let regenerated;
             let expected = if part.address_sensitive {
                 let Ok(encodings) = part.instruction.encodings_at(address) else {
@@ -568,22 +615,26 @@ impl InstructionPattern {
         let Some(address) = self.address_at(offset) else {
             return Ok(offset.saturating_add(1).min(end));
         };
-        let count = self
-            .profile
-            .mode
-            .max_instruction_len()
-            .min(end.saturating_sub(offset) as usize);
+        let limit = end
+            .saturating_sub(offset)
+            .min(self.profile.mode.max_instruction_len() as u64) as usize;
+        let count = self.contiguous_len(offset, address, limit);
         if count == 0 {
             return Ok(end);
         }
+        let alignment = self.profile.mode.alignment() as u64;
+        let misalignment = address.get() % alignment;
+        if misalignment != 0 {
+            return Ok(offset + (alignment - misalignment).min(count as u64));
+        }
         let mut bytes = vec![0; count];
-        document.read_at(FileOffset::new(offset), &mut bytes)?;
-        let length = decode_in_profile(&bytes, address, self.profile, self.endian)
+        let count = document.read_at(FileOffset::new(offset), &mut bytes)?;
+        let length = decode_in_profile(&bytes[..count], address, self.profile, self.endian)
             .map_or(self.profile.mode.alignment(), |instruction| {
                 instruction.length
             })
             .max(1);
-        Ok(offset.saturating_add(length as u64).min(end))
+        Ok(offset + length.min(bytes.len()) as u64)
     }
 
     fn backward_step<S: ByteSource>(
@@ -596,9 +647,16 @@ impl InstructionPattern {
             return Ok(offset.saturating_sub(1).max(first));
         }
         if !self.profile.mode.is_x86() {
-            return Ok(offset
-                .saturating_sub(self.profile.mode.alignment() as u64)
-                .max(first));
+            let alignment = self.profile.mode.alignment() as u64;
+            let distance = self.address_at(offset).map_or(1, |address| {
+                let misalignment = address.get() % alignment;
+                if misalignment == 0 {
+                    alignment
+                } else {
+                    misalignment
+                }
+            });
+            return Ok(offset.saturating_sub(distance).max(first));
         }
 
         // Variable-width x86 has no unique reverse decode. Mirror the Code
@@ -633,23 +691,35 @@ impl InstructionMatcher {
         end: u64,
     ) -> Result<(SearchProgress, Option<u64>), Error> {
         let forward = direction == SearchDirection::Forward;
-        let mut next = saved_next.unwrap_or_else(|| start.get().clamp(first, end));
+        let mut next = saved_next.unwrap_or_else(|| {
+            if forward {
+                start.get().clamp(first, end)
+            } else {
+                start.get().min(end)
+            }
+        });
         if budget == 0 {
             return Ok((
                 SearchProgress::Pending {
                     next: FileOffset::new(next),
                 },
-                Some(next),
+                saved_next,
             ));
+        }
+        if saved_next.is_none() && self.exclude_start && start.get() <= end {
+            if next <= first {
+                return Ok((SearchProgress::NotFound, Some(next)));
+            }
+            next = self.pattern.backward_step(document, next, first)?;
         }
         for _ in 0..budget.min(MAX_READ_BYTES) {
             let candidate_fits = next
                 .checked_add(self.pattern.width as u64)
                 .is_some_and(|stop| stop <= end);
-            if next < first || next >= end || !candidate_fits {
+            if next < first || (forward && !candidate_fits) {
                 return Ok((SearchProgress::NotFound, Some(next)));
             }
-            if self.pattern.match_at(document, next, end)? {
+            if candidate_fits && self.pattern.match_at(document, next, end)? {
                 return Ok((SearchProgress::Found(FileOffset::new(next)), Some(next)));
             }
             let advanced = if forward {
@@ -701,6 +771,7 @@ impl Search {
             SearchPattern::Instructions(pattern) => {
                 SearchMatcher::Instructions(InstructionMatcher {
                     pattern: pattern.clone(),
+                    exclude_start: false,
                 })
             }
         };
@@ -979,11 +1050,21 @@ impl SearchSession {
     }
 
     pub(crate) fn start(&mut self, request: SearchRequest, cursor: FileOffset, generation: u64) {
-        self.begin(request, cursor, generation, false);
+        self.begin(request, cursor, generation, false, false);
     }
 
-    fn begin(&mut self, request: SearchRequest, cursor: FileOffset, generation: u64, repeat: bool) {
-        let search = Search::from_request(&request, cursor, generation);
+    fn begin(
+        &mut self,
+        request: SearchRequest,
+        cursor: FileOffset,
+        generation: u64,
+        repeat: bool,
+        exclude_start: bool,
+    ) {
+        let mut search = Search::from_request(&request, cursor, generation);
+        if let SearchMatcher::Instructions(matcher) = &mut search.matcher {
+            matcher.exclude_start = exclude_start;
+        }
         self.pending = Some((request, search, repeat));
         self.ready = None;
     }
@@ -1010,7 +1091,16 @@ impl SearchSession {
         let Some(start) = next_start.filter(|offset| offset.get() < len) else {
             return SearchRepeat::Exhausted;
         };
-        self.begin(completed.request.clone(), start, generation, true);
+        let exclude_start = completed.generation == generation
+            && matches!(completed.resume, SearchResume::After(_))
+            && completed.request.repeats_before_instruction();
+        self.begin(
+            completed.request.clone(),
+            start,
+            generation,
+            true,
+            exclude_start,
+        );
         SearchRepeat::Started
     }
 
