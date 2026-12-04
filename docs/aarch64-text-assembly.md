@@ -58,7 +58,7 @@ uses the same core for review and application.
 | A64 system and exception | Named and numeric MRS/MSR and MRRS/MSRR, immediate MSR and PSTATE aliases, numeric SYS/SYSL/SYSP, the pinned SYS and TLBIP aliases, HINT and its named forms, WFET/WFIT, DMB/DSB/ISB, DSB nXS, SB/SSBB/PSSBB, BRK/SVC/HVC/SMC/HLT, DCPS1/2/3, UDF, ERET, and DRPS |
 | Scalar FP | FMOV from a matching H/S/D register or an encodable decimal constant, FABS/FNEG/FSQRT, FRINTN/P/M/Z/A/X/I, FADD/FSUB/FMUL/FDIV/FMAX/FMIN/FMAXNM/FMINNM/FNMUL, FMADD/FMSUB/FNMADD/FNMSUB, FCMP/FCMPE, FCCMP/FCCMPE, FCSEL, and FCVT between distinct H/S/D widths |
 | Scalar FP and integer conversion | SCVTF/UCVTF, FCVTNS/NU/PS/PU/MS/MU/AS/AU/ZS/ZU, scaled SCVTF/UCVTF/FCVTZS/FCVTZU, FEAT_JSCVT FJCVTZS, and bitwise FMOV transfers between general and FP registers or an upper D lane |
-| Advanced SIMD | Register vector ADD/SUB on integer arrangements and selected AES and SHA256 operations |
+| Advanced SIMD | Register vector ADD/SUB, DUP, INS, UMOV, SMOV, and MOV aliases, vector AND/BIC/ORR/ORN/EOR/BSL/BIT/BIF/NOT/MVN, byte CNT and RBIT, EXT, TBL/TBX, ZIP1/2, UZP1/2, TRN1/2, REV16/32/64, and selected AES and SHA256 operations |
 | Atomic memory operations | FEAT_LSE CAS, CASP, SWP and all eight load/update and store-only operations, FEAT_LSE128 LDCLRP/LDSETP/SWPP, and the FEAT_LSUI unprivileged compare-and-swap, swap, add/clear/set and exclusive operations |
 | Armv8 and later extensions | Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
 | SVE | PTRUE, WHILELO/WHILELT, unpredicated vector ADD/SUB, and same-size single-register contiguous LD1B/H/W/D and ST1B/H/W/D with signed MUL VL offsets |
@@ -103,6 +103,19 @@ Bitwise FMOV accepts W with S, X with D, W or X with H, and X with
 `Vn.D[1]`, in either direction.
 [Arm fixed-point conversion syntax](https://support.arm.com/documentation/dui0801/l/A64-Floating-point-Instructions/SCVTF--scalar--fixed-point---A64-) ·
 [Arm FEAT_FPRCVT](https://support.arm.com/documentation/ddi0487/maa/-Part-A-Arm-Architecture-Introduction-and-Overview/-Chapter-A2-A-profile-Architecture-Extensions/-A2-3-Armv9-A-architecture-extensions/-A2-3-7-The-Armv9-6-architecture-extension)
+
+Advanced SIMD transfers use register arrangements such as `V0.8H` and
+zero-based decimal lane selectors such as `V1.B[15]`. DUP broadcasts a
+general register or selected element. INS replaces one selected lane.
+General inputs use W for B/H/S elements and X for D. UMOV reads a lane
+without sign extension. SMOV requires a wider general destination. The
+vector MOV alias copies the whole 64-bit or 128-bit register arrangement.
+An EXT index follows the normal integer immediate syntax. TBL and TBX
+accept one to four consecutive `.16B` table registers, as a braced list or
+range, with V0 following V31. The bitwise forms, CNT, RBIT, and EXT take
+matching byte arrangements. Reverse groups must contain at least two
+elements.
+[Arm Advanced SIMD and floating-point instruction descriptions](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C7-A64-Advanced-SIMD-and-Floating-point-Instruction-Descriptions)
 
 Scale follows the memory element width. For example, LDPSW takes two X
 destinations but scales its displacement by four. LDTR/STTR use a signed

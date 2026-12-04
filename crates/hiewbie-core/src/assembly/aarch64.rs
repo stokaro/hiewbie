@@ -84,6 +84,28 @@ pub(super) fn encode(
         "ptrue" | "whilelt" | "whilelo" | "eor3" | "sqxtnb" | "sqxtnt" | "ld1b" | "ld1h"
         | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d" | "aese" | "aesd" | "aesmc"
         | "aesimc" | "sha256h" | "sha256h2" => vector::encode(&mnemonic, args, &mut resolve),
+        "dup" | "ins" | "umov" | "smov" | "not" | "bsl" | "bit" | "bif" | "ext" | "tbl" | "tbx"
+        | "zip1" | "zip2" | "uzp1" | "uzp2" | "trn1" | "trn2" => {
+            vector::advsimd::encode(&mnemonic, args, &mut resolve)
+        }
+        "mov"
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand))
+                || args
+                    .get(1)
+                    .is_some_and(|operand| is_simd_register(operand) && operand.contains('[')) =>
+        {
+            vector::advsimd::encode(&mnemonic, args, &mut resolve)
+        }
+        "and" | "bic" | "orr" | "orn" | "eor" | "mvn" | "rbit" | "cnt" | "rev16" | "rev32"
+        | "rev64"
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand)) =>
+        {
+            vector::advsimd::encode(&mnemonic, args, &mut resolve)
+        }
         "fmov" | "fabs" | "fneg" | "fsqrt" | "frintn" | "frintp" | "frintm" | "frintz"
         | "frinta" | "frintx" | "frinti" | "fadd" | "fsub" | "fmul" | "fdiv" | "fmax" | "fmin"
         | "fmaxnm" | "fminnm" | "fnmul" | "fmadd" | "fmsub" | "fnmadd" | "fnmsub" | "fcmp"
@@ -113,6 +135,14 @@ pub(super) fn encode(
             atomic::encode(&mnemonic, args).unwrap_or(Err(AssemblyError::UnknownMnemonic(mnemonic)))
         }
     }
+}
+
+fn is_simd_register(operand: &str) -> bool {
+    operand.split_once('.').is_some_and(|(register, _)| {
+        register.strip_prefix(['v', 'V']).is_some_and(|index| {
+            !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    })
 }
 
 /// Split top-level operands and retain memory and vector-list punctuation

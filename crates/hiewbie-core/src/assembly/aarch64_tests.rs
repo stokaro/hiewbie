@@ -25,6 +25,59 @@ fn aarch64_assembly_reproduces_independent_llvm_words() {
 }
 
 #[test]
+fn aarch64_assembly_checks_advanced_simd_arrangements_and_lanes() {
+    for (source, reason) in [
+        ("dup v0.2d, w1", "requires W for B/H/S or X for D"),
+        ("dup v0.8b, wsp", "data register, not SP"),
+        ("dup v0.16b, v1.b[16]", "Invalid Advanced SIMD lane index"),
+        ("dup d0, v1.s[2]", "element sizes must match"),
+        (
+            "dup v0.1d, v1.d[1]",
+            "Unsupported Advanced SIMD arrangement",
+        ),
+        ("ins v0.d[1], v1.s[0]", "element sizes must match"),
+        ("ins v0.b[15], v1.b[-1]", "Invalid Advanced SIMD lane index"),
+        ("ins v1.d[2], x0", "Invalid Advanced SIMD lane index"),
+        ("umov x0, v1.s[3]", "destination width does not match"),
+        ("smov w0, v1.s[3]", "destination width does not match"),
+        ("smov x0, v1.d[1]", "destination width does not match"),
+        ("mov w0, v1.b[15]", "destination width does not match"),
+        (
+            "mov v0.16b, v1.b[2]",
+            "Expected a B, H, S or D element width",
+        ),
+        ("mov v0.8h, v1.16b", "arrangements must match"),
+        (
+            "and v0.4s, v1.4s, v2.4s",
+            "requires an 8B or 16B arrangement",
+        ),
+        ("cnt v0.8b, v1.16b", "arrangements must match"),
+        ("rev32 v0.4s, v1.4s", "at least two elements"),
+        ("ext v0.8b, v1.8b, v2.8b, #8", "immediate is out of range"),
+        (
+            "ext v0.16b, v1.16b, v2.16b, #16t",
+            "immediate is out of range",
+        ),
+        (
+            "tbl v0.8b, {v31.16b, v1.16b}, v1.8b",
+            "consecutive 16B registers",
+        ),
+        (
+            "tbx v0.8b, {v31.16b-v3.16b}, v2.8b",
+            "consecutive 16B registers",
+        ),
+        (
+            "tbl v0.8b, {v0.8b}, v1.8b",
+            "Unexpected AArch64 vector arrangement",
+        ),
+        ("zip2 v0.2s, v1.2s, v2.4h", "arrangements must match"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_reproduces_named_system_operation_fixtures() {
     let single = include_str!("../../../../tests/fixtures/aarch64-sys.tsv");
     for row in single.lines().filter(|row| !row.starts_with('#')) {

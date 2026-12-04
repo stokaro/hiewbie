@@ -1,3 +1,5 @@
+pub(super) mod advsimd;
+
 use super::{
     AssemblyError, gpr, number, operand_count, reg_index, signed_field, split_operands, unsigned,
 };

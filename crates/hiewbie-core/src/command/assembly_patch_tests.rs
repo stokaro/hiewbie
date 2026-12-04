@@ -203,6 +203,35 @@ fn aarch64_scalar_float_assembly_seeds_round_trip_from_decode() {
 }
 
 #[test]
+fn aarch64_advanced_simd_assembly_seeds_round_trip_from_decode() {
+    for (bytes, source) in [
+        ([0x3d, 0x07, 0x15, 0x4e], "dup v29.16b, v25.b[10]"),
+        ([0xdf, 0x1f, 0x18, 0x4e], "mov v31.d[1], x30"),
+        (
+            [0xc0, 0x63, 0x01, 0x4e],
+            "tbl v0.16b, {v30.16b, v31.16b, v0.16b, v1.16b}, v1.16b",
+        ),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        let patch = editor
+            .preview_assembly_patch(
+                &seeded.text,
+                0,
+                AssemblySpan::CurrentInstruction,
+                AssemblyPadding::Preserve,
+            )
+            .unwrap();
+        assert_eq!(patch.original(), bytes);
+        assert_eq!(patch.replacement(), bytes);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
 fn arm64_patch_uses_fixed_width_nops_and_refuses_an_unmapped_span() {
     use aarch64_images::{ARM64_BASE, ARM64_CODE_OFFSET, arm64_elf};
 
