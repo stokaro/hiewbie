@@ -3,9 +3,9 @@
 use std::ops::Range;
 
 use super::super::{
-    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, Machine, Reader,
-    Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u32_at,
-    u64_at,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES,
+    MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus,
+    VirtualAddress, image, name, u32_at, u64_at,
 };
 use super::{machine, relocations, threads};
 use crate::ByteSource;
@@ -192,6 +192,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut symbols = None;
     let mut symtab_record: Option<usize> = None;
     let mut dynamic = Vec::new();
+    let mut dysymtab_tables = Vec::new();
     let mut dysymtab_record: Option<usize> = None;
     let mut main = None;
     let mut main_record: Option<usize> = None;
@@ -361,7 +362,10 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 }
                 symbols = Some(table);
             }
-            0xb if record.status == StructureStatus::Unsupported => dynamic.clear(),
+            0xb if record.status == StructureStatus::Unsupported => {
+                dynamic.clear();
+                dysymtab_tables.clear();
+            }
             0xb => {
                 let bytes = reader.read::<80>(at)?;
                 for (word, label) in [
@@ -396,32 +400,72 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                         4,
                     )?;
                 }
-                for (label, relative) in [("External", 64), ("Local", 72)] {
-                    let offset = u64::from(u32_at(&bytes, relative, endian));
-                    let count = u32_at(&bytes, relative + 4, endian) as usize;
-                    dynamic.push(DynamicRelocations {
-                        name: label,
-                        offset,
-                        count,
-                        record_index: result.records.len(),
-                    });
-                }
-                for (relative, width) in [
-                    (32, 8),
-                    (40, if bitness == 64 { 56 } else { 52 }),
-                    (48, 4),
-                    (56, 4),
+                record.status = StructureStatus::Unsupported;
+                record.detail = "Stored table descriptors and checked raw ranges. Dynamic relocation bases require loader state. Open Symbols for indirect bindings.".into();
+                for (relative, label, width, relocation) in [
+                    (32, "TableOfContents", 8, None),
+                    (40, "Modules", if bitness == 64 { 56 } else { 52 }, None),
+                    (48, "ExternalReferences", 4, None),
+                    (56, "IndirectSymbols", 4, None),
+                    (64, "ExternalRelocations", 8, Some("External")),
+                    (72, "LocalRelocations", 8, Some("Local")),
                 ] {
                     let offset = u64::from(u32_at(&bytes, relative, endian));
                     let count = u64::from(u32_at(&bytes, relative + 4, endian));
-                    if count != 0 {
-                        result
-                            .file_inventory
-                            .claim(reader.range(offset, count * width));
+                    if count == 0 {
+                        continue;
                     }
+                    let descriptor = at + relative as u64;
+                    let raw_span = if offset < commands_end {
+                        Err(reader.invalid(
+                            "table overlaps the Mach-O header or load commands",
+                            descriptor,
+                        ))
+                    } else {
+                        reader.range(offset, count * width)
+                    };
+                    let (target, detail) = match raw_span {
+                        Ok(span) => {
+                            result.file_inventory.claim(Ok(span));
+                            if let Some(name) = relocation {
+                                dynamic.push(DynamicRelocations {
+                                    name,
+                                    offset,
+                                    count: count as usize,
+                                    record_index: result.records.len(),
+                                });
+                            }
+                            (
+                                Some(span),
+                                format!("{count} entries of {width} bytes. Checked raw file span."),
+                            )
+                        }
+                        Err(error) => {
+                            result.file_inventory.incomplete = true;
+                            let table = relocation.map_or_else(
+                                || format!("{label} table"),
+                                |name| format!("{name} relocation table"),
+                            );
+                            record
+                                .detail
+                                .push_str(&format!(" Dysymtab.{table} unavailable: {error}."));
+                            (
+                                None,
+                                format!(
+                                    "{count} entries of {width} bytes. Table unavailable: {error}."
+                                ),
+                            )
+                        }
+                    };
+                    dysymtab_tables.push(StructureRecord {
+                        name: format!("Dysymtab.{label}"),
+                        kind: StructureKind::DataDirectory,
+                        record: reader.range(descriptor, 8)?,
+                        target,
+                        status: StructureStatus::Unsupported,
+                        detail,
+                    });
                 }
-                record.status = StructureStatus::Unsupported;
-                record.detail = "Descriptor fields and relocation records are decoded; loader-specific dynamic relocation bases and module/TOC tables remain raw; open Symbols for indirect bindings".into();
             }
             4 => {
                 record.name = format!("Command[{index}] LC_THREAD");
@@ -554,6 +598,18 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         {
             result.records[index].target = Some(FileRange { offset, len: 1 });
         }
+    }
+    let available = MAX_FORMAT_RECORDS - result.records.len();
+    let omitted = dysymtab_tables.len().saturating_sub(available);
+    if omitted != 0
+        && let Some(index) = dysymtab_record
+    {
+        result.records[index].detail.push_str(&format!(
+            " The structure limit omitted {omitted} raw table rows. Their offset and count fields remain available."
+        ));
+    }
+    for record in dysymtab_tables.into_iter().take(available) {
+        reader.record(&mut result, record)?;
     }
     relocations::parse(reader, &mut result, &sections, symbols.as_ref(), &dynamic)?;
     super::data_in_code::inspect(

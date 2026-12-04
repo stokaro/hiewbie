@@ -2046,9 +2046,12 @@ impl<S: ByteSource> Editor<S> {
                 let range = if matches!(command, Command::GotoStructureRecord(_)) {
                     record.record
                 } else {
-                    record.target.ok_or_else(|| analysis_error(
-                        "this structure has no file-backed target; inspect its metadata record instead",
-                    ))?
+                    record.target.ok_or_else(|| {
+                        analysis_error(format!(
+                            "This structure has no file-backed target. {}",
+                            record.detail
+                        ))
+                    })?
                 };
                 if range.len == 0
                     || range.end().map_err(analysis_error)?.get() > self.document.len()

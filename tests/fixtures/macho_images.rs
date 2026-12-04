@@ -85,6 +85,32 @@ pub fn file_tail_sample(cpu: u32, big: bool) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code, reason = "Shared by format and headless tests")]
+pub fn dysymtab_sample(cpu: u32, big: bool) -> (Vec<u8>, usize) {
+    let mut bytes = object(cpu, big, &[]);
+    let mut command = [0; 80];
+    put32(&mut bytes, 12, 6, big); // MH_DYLIB.
+    put32(&mut command, 0, 0xb, big);
+    put32(&mut command, 4, 80, big);
+    for (index, (offset, width)) in [
+        (0x768, 8),
+        (0x778, if cpu & 0x0100_0000 == 0 { 52 } else { 56 }),
+        (0x7b4, 4),
+        (0x7c4, 4),
+        (0x7d0, 8),
+        (0x7e0, 8),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        put32(&mut command, 32 + index * 8, offset as u32, big);
+        put32(&mut command, 36 + index * 8, 1, big);
+        bytes[offset..offset + width].fill(0xa0 + index as u8);
+    }
+    let at = append_command(&mut bytes, cpu, big, &command);
+    (bytes, at)
+}
+
 #[allow(dead_code, reason = "Shared by format and headless paging tests")]
 pub fn many_sections(cpu: u32, big: bool, sections: u32, build_commands: u32) -> Vec<u8> {
     let wide = cpu & 0x0100_0000 != 0;

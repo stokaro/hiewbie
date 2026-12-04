@@ -358,6 +358,53 @@ fn universal_macho_reports_skipped_member_and_keeps_raw_bytes_available() {
 }
 
 #[test]
+fn dysymtab_table_navigation_and_export_preserve_selected_member_offsets() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("universal-dysymtab.macho");
+    let (member, descriptor) = macho_images::dysymtab_sample(0x0100_000c, false);
+    let mut bytes = macho_images::fat_objects(true, true);
+    bytes[0x2000..0x2800].copy_from_slice(&member);
+    fs::write(&path, &bytes).unwrap();
+    let record = 0x2000 + descriptor + 40;
+    let structures = text(invoke(&path, &["--structures", "--slice=1"]));
+    assert!(
+        structures.contains(&format!(
+            "Dysymtab.Modules\n    Record: FO {record:016X}+8\n    Target: FO 0000000000002778+38"
+        )),
+        "{structures}"
+    );
+    let first = text(invoke(&path, &["--structures", "--slice=0"]));
+    assert!(!first.contains("Dysymtab.Modules"));
+    let ranges = text(invoke(&path, &["--ranges", "--slice=1"]));
+    let index = range_row(&ranges, "FO 0000000000002778+38  Declared file data");
+    assert_eq!(
+        range_bytes(&path, index, &["--slice=1"]),
+        member[0x778..0x7b0]
+    );
+
+    let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), true);
+    editor.dispatch(EditCommand::SelectSlice(1)).unwrap();
+    let image = editor.executable().unwrap();
+    let index = image
+        .records
+        .iter()
+        .position(|row| row.name == "Dysymtab.Modules")
+        .unwrap();
+    let selected = image.structure_ref(index).unwrap();
+    editor
+        .dispatch(EditCommand::GotoStructure(selected))
+        .unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x2778));
+    editor
+        .dispatch(EditCommand::GotoStructureRecord(selected))
+        .unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(record as u64));
+    editor.dispatch(EditCommand::SelectSlice(0)).unwrap();
+    assert_stale_structure(&mut editor, selected);
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tail.macho");

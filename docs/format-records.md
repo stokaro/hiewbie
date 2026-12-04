@@ -29,9 +29,9 @@ runtime observation.
 | Esc | Close the dialog |
 
 Names, status, source range, optional target range, and details remain separate.
-An unsupported payload still has a raw metadata record. A record with no target
-explains that limitation; Enter fails without moving the cursor, while R can
-still follow its record. The same distinction applies to zero-fill memory,
+An unsupported payload still has a raw metadata record. Enter on a record
+without a target displays the stored diagnostic and leaves the cursor in
+place. R can still follow its metadata bytes. The same distinction applies to zero-fill memory,
 unresolved references, padding relocations, and uninterpreted loader metadata.
 
 Headless output prints complete details for at most 64 records per page:
@@ -926,7 +926,7 @@ and [universal header layouts](https://github.com/apple-oss-distributions/xnu/bl
 | `LC_UNIXTHREAD` | Supported PC state selects the entry when `LC_MAIN` is absent | Unknown flavors and malformed state tables retain raw command bytes. Duplicate declarations leave the process entry unavailable. |
 | `LC_THREAD` | Supported PC/state fields and checked PC target for thread context | A malformed state table retains the raw command and preserves independent records and mappings. |
 | `LC_SYMTAB` | Descriptor and checked table ranges, referenced nlist metadata | Wrong-size and duplicate descriptors retain raw command bytes. Malformed table ranges remain a local diagnostic. Other image mappings remain available. |
-| `LC_DYSYMTAB` | Descriptor fields and external/local relocation words. Symbols exposes indirect indices and checked slot/stub targets | Wrong-size and duplicate descriptors retain raw command bytes. Loader-dependent dynamic patch bases and module/TOC tables remain raw. |
+| `LC_DYSYMTAB` | Descriptor fields, six checked raw table ranges, and external and local relocation words. Symbols exposes indirect indices and checked slot/stub targets. | Wrong-size and duplicate declarations retain raw command bytes. Module, table-of-contents, and external-reference contents remain raw. Dynamic relocation bases require loader state. |
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
 | `LC_CODE_SIGNATURE` | Checked signature blob and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
 | `LC_RPATH`, `LC_LOAD_DYLINKER`, `LC_ID_DYLINKER`, `LC_DYLD_ENVIRONMENT`, `LC_SUB_FRAMEWORK`, `LC_SUB_UMBRELLA`, `LC_SUB_CLIENT`, `LC_SUB_LIBRARY` | Command-relative string offset and exact NUL-terminated string span | Values are displayed as stored metadata. The inspector does not expand paths, open libraries, or apply environment settings. |
@@ -935,6 +935,31 @@ and [universal header layouts](https://github.com/apple-oss-distributions/xnu/bl
 | `LC_BUILD_VERSION` | Platform, minimum OS, SDK, and tool count, with a checked tool array. The first 16 entries expose numeric tool and version fields. | Unknown identifiers retain their numeric values. The complete checked tool span remains followable when the preview is capped. With no tools the target is the fixed metadata payload. |
 | `LC_DATA_IN_CODE` | Table offset and byte count. Each entry shows its stored offset, length, kind, exact metadata bytes, and checked inline data range. | Entries with unknown kinds, invalid backing, or overlapping claims remain available as raw records. Duplicate commands and exhausted budgets leave the reference inventory incomplete. |
 | `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+
+Each nonempty dynamic symbol table has a row for its checked physical extent.
+Enter follows the whole table's start, and R follows its exact eight-byte
+offset/count descriptor. The Fields list also retains `LocalSymbolIndex` and
+`LocalSymbolCount`, `ExternalSymbolIndex` and `ExternalSymbolCount`, and
+`UndefinedSymbolIndex` and `UndefinedSymbolCount`. These index groups
+describe entries in `LC_SYMTAB`.
+
+| Raw table row | Stored descriptor fields | Entry size in bytes |
+| --- | --- | --- |
+| `Dysymtab.TableOfContents` | `TocOffset`, `TocCount` | 8 |
+| `Dysymtab.Modules` | `ModuleOffset`, `ModuleCount` | 52 in Mach-O32, 56 in Mach-O64 |
+| `Dysymtab.ExternalReferences` | `ExternalReferenceOffset`, `ExternalReferenceCount` | 4 |
+| `Dysymtab.IndirectSymbols` | `IndirectSymbolOffset`, `IndirectSymbolCount` | 4 |
+| `Dysymtab.ExternalRelocations` | `ExternalRelocationOffset`, `ExternalRelocationCount` | 8 |
+| `Dysymtab.LocalRelocations` | `LocalRelocationOffset`, `LocalRelocationCount` | 8 |
+
+A span over the Mach-O headers or past the selected member's end
+keeps its descriptor and an explanation. Other tables and load mappings
+remain available. The file range view can export the stored bytes without
+giving them virtual addresses. Whole-table rows remain available when the
+per-relocation record budget prevents decoding individual entries, subject
+to the overall structure record limit. The command carries an omission note
+if that limit is reached.
+[Apple dynamic symbol table layout](https://raw.githubusercontent.com/apple-oss-distributions/xnu/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h#L863).
 
 Linked data-in-code offsets are relative to the virtual address of the
 selected member's Mach-O header. Object-file entries use the sections'
@@ -1074,7 +1099,11 @@ Regression sources are:
   unavailable while preserving the mappings. Linked section recovery is
   checked in both widths and byte orders. A mismatched section count tests
   exact raw payload ranges, earlier and later mappings, and relocation
-  references with available and unavailable section ordinals. Fixtures are constructed in
+  references with available and unavailable section ordinals. Dynamic symbol
+  table tests cover the six distinct ranges, independent recovery when one
+  table fails, and retention of checked file ranges under record pressure.
+  CLI tests navigate the module descriptor and export its exact bytes in a
+  selected universal member. Fixtures are constructed in
   [macho_images.rs](../tests/fixtures/macho_images.rs)
   and [macho_records.rs](../tests/fixtures/macho_records.rs).
 - [Sparse universal tests](../crates/hiewbie-core/src/formats/tests.rs) use a

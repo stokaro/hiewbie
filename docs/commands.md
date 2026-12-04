@@ -1509,8 +1509,10 @@ external PDB path is shown as metadata.
 
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.
-Enter follows the target; R follows the source record. Unsupported or zero-fill
-targets leave the cursor and bytes unchanged; source records remain browsable.
+Enter follows the target and R follows the source record. A missing target
+displays the row's diagnostic and leaves the cursor in place. Mach-O
+`LC_DYSYMTAB` rows distinguish each checked raw table from its offset and
+count fields.
 Up/Down, Page Up/Page Down and Home/End select every bounded record. Left/Right
 scroll detail text. `--structures --structure-page N` provides the complete
 headless equivalent in zero-based pages of 64 records, including all notes.
