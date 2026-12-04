@@ -1,5 +1,5 @@
 # LLVM MC 23.1.6, aarch64-unknown-linux-gnu
-# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt
+# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt,+d128,+the,+rme,+mec,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid,+spe,+xs,+trbe,+ssbs,+sb,+wfxt
 # hexadecimal PC, bytes in file order, Hiewbie input, LLVM source with offsets
 140001FF8	0C000014	b 140002028	b #48
 140001FF8	F6FFFF97	bl 140001FD0	bl #-40
@@ -941,3 +941,68 @@
 45B0	DF03AF9E	fmov v31.d[1], x30	fmov v31.d[1], x30
 45B4	FE03AE9E	fmov x30, v31.d[1]	fmov x30, v31.d[1]
 45B8	FF037E1E	fjcvtzs wzr, d31	fjcvtzs wzr, d31
+# A64 numeric system fields, aliases, PSTATE, barriers and exception instructions
+4600	FFFE0FD5	sys #7, c15, c14, #7	sys #7, c15, c14, #7
+4604	3D740BD5	sys #3, c7, c4, #1, x29	sys #3, c7, c4, #1, x29
+4608	097508D5	sys #0, c7, c5, #0, x9	sys #0, c7, c5, #0, x9
+460C	FF0F2ED5	sysl xzr, #6, c0, c15, #7	sysl xzr, #6, c0, c15, #7
+4610	FFFE4FD5	sysp #7, c15, c14, #7	sysp #7, c15, c14, #7
+4614	DE7348D5	sysp #0, c7, c3, #6, x30, xzr	sysp #0, c7, c3, #6, x30, xzr
+4618	FFFF37D5	mrs xzr, s2_7_c15_c15_7	mrs xzr, s2_7_c15_c15_7
+461C	1E0018D5	msr s3_0_c0_c0_0, x30	msr s3_0_c0_c0_0, x30
+4620	110038D5	mrs x17, midr_el1	mrs x17, midr_el1
+4624	5D4238D5	mrs x29, currentel	mrs x29, currentel
+4628	7FD01BD5	msr tpidrro_el0, xzr	msr tpidrro_el0, xzr
+462C	17E01BD5	msr cntfrq_el0, x23	msr cntfrq_el0, x23
+4630	592018D5	msr tcr_el1, x25	msr tcr_el1, x25
+4634	FEFF77D5	mrrs x30, xzr, s2_7_c15_c15_7	mrrs x30, xzr, s2_7_c15_c15_7
+4638	DED058D5	msrr rcwmask_el1, x30, xzr	msrr rcwmask_el1, x30, xzr
+463C	00207DD5	mrrs x0, x1, ttbr0_el12	mrrs x0, x1, ttbr0_el12
+4640	1F8308D5	tlbi vmalle1is	tlbi vmalle1is
+4644	3E8348D5	tlbip vae1is, x30, xzr	tlbip vae1is, x30, xzr
+4648	3F9348D5	tlbip vae1isnxs, xzr, xzr	tlbip vae1isnxs, xzr, xzr
+464C	17780CD5	at s1e2r, x23	at s1e2r, x23
+4650	1F7108D5	ic ialluis	ic ialluis
+4654	3D740BD5	dc zva, x29	dc zva, x29
+4658	FF2F03D5	hint #127t	hint #127
+465C	3F2203D5	psb csync	psb csync
+4660	5F2203D5	tsb csync	tsb csync
+4664	7F2203D5	gcsb dsync	gcsb dsync
+4668	1F2603D5	stshh keep	stshh keep
+466C	3F2603D5	stshh strm	stshh strm
+4670	7F2603D5	shuh ph	shuh ph
+4674	9F2603D5	stcph	stcph
+4678	FF2003D5	xpaclri	xpaclri
+467C	1F2103D5	pacia1716	pacia1716
+4680	FF2403D5	pacm	pacm
+4684	1F2503D5	chkfeat x16	chkfeat x16
+4688	1F4000D5	cfinv	cfinv
+468C	5F4000D5	axflag	axflag
+4690	3F4000D5	xaflag	xaflag
+4694	DF4F03D5	msr daifset, #15t	msr daifset, #15
+4698	7F4A00D5	msr uao, #10t	msr uao, #10
+469C	9F4F00D5	msr pan, #15t	msr pan, #15
+46A0	1F4101D5	msr allint, #1	msr allint, #1
+46A4	1F4301D5	msr pm, #1	msr pm, #1
+46A8	7F4303D5	msr svcrsm, #1	msr svcrsm, #1
+46AC	7F4403D5	msr svcrza, #0	msr svcrza, #0
+46B0	7F4703D5	msr svcrsmza, #1	msr svcrsmza, #1
+46B4	1E1003D5	wfet x30	wfet x30
+46B8	3F1003D5	wfit xzr	wfit xzr
+46BC	BF3003D5	dmb #0	dmb #0
+46C0	9F3403D5	dsb #4	dsb #4
+46C4	DF3703D5	isb #7	isb #7
+46C8	3F3203D5	dsb oshnxs	dsb oshnxs
+46CC	3F3E03D5	dsb synxs	dsb synxs
+46D0	FF3003D5	sb	sb
+46D4	9F3003D5	ssbb	ssbb
+46D8	9F3403D5	pssbb	pssbb
+46DC	E2FF1FD4	hvc #65535t	hvc #65535
+46E0	E3FF1FD4	smc #65535t	smc #65535
+46E4	E0FF5FD4	hlt #65535t	hlt #65535
+46E8	0100A0D4	dcps1	dcps1
+46EC	E2FFBFD4	dcps2 #65535t	dcps2 #65535
+46F0	2300A0D4	dcps3 #1	dcps3 #1
+46F4	FFFF0000	udf #65535t	udf #65535
+46F8	E0039FD6	eret	eret
+46FC	E003BFD6	drps	drps

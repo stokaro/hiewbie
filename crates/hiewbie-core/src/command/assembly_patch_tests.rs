@@ -149,6 +149,8 @@ fn aarch64_assembly_seed_preserves_decimal_operands_and_original_bytes() {
         ([0x83, 0xfc, 0xc1, 0x11], "smax w3, w4, #127t"),
         ([0xff, 0x03, 0xc2, 0x91], "smax xzr, xzr, #-128t"),
         ([0x41, 0xfc, 0xcf, 0x11], "umin w1, w2, #255t"),
+        ([0xdf, 0x4f, 0x03, 0xd5], "msr daifset, #15t"),
+        ([0x7f, 0x4a, 0x00, 0xd5], "msr uao, #10t"),
     ] {
         let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
         editor.dispatch(Command::BeginEdit).unwrap();

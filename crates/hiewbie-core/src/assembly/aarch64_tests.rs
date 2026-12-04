@@ -25,6 +25,77 @@ fn aarch64_assembly_reproduces_independent_llvm_words() {
 }
 
 #[test]
+fn aarch64_assembly_reproduces_named_system_operation_fixtures() {
+    let single = include_str!("../../../../tests/fixtures/aarch64-sys.tsv");
+    for row in single.lines().filter(|row| !row.starts_with('#')) {
+        let [bytes, _, text]: [&str; 3] = row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let expected = u32::from_str_radix(bytes, 16).unwrap().to_be_bytes();
+        assert_eq!(encoded(text, 0x1000), Ok(vec![expected.to_vec()]), "{row}");
+    }
+
+    for fixture in [
+        include_str!("../../../../tests/fixtures/aarch64-sysinstr128.tsv"),
+        include_str!("../../../../tests/fixtures/aarch64-sysreg128.tsv"),
+    ] {
+        for row in fixture.lines().filter(|row| !row.starts_with('#')) {
+            let [_, bytes, _, text]: [&str; 4] =
+                row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+            if !matches!(
+                text.split_ascii_whitespace().next(),
+                Some("tlbip" | "sysp" | "mrrs" | "msrr")
+            ) {
+                continue;
+            }
+            let expected = u32::from_str_radix(bytes, 16).unwrap().to_be_bytes();
+            assert_eq!(encoded(text, 0x1000), Ok(vec![expected.to_vec()]), "{row}");
+        }
+    }
+}
+
+#[test]
+fn aarch64_system_assembly_checks_operand_widths_and_roles() {
+    for (source, reason) in [
+        ("sys #8, c1, c2, #0", "immediate is out of range"),
+        ("sys #0, c1, c2, #-1", "immediate is out of range"),
+        (
+            "sysl x0, #0, c16, c0, #0",
+            "register number is out of range",
+        ),
+        ("sys #0, c1, x2, #0", "control register C0 through C15"),
+        ("sys #0, c1, c2, #0, w7", "Expected an X register"),
+        ("mrs sp, fpcr", "data register, not SP"),
+        ("msr currentel, x0", "read-only"),
+        ("msr midr_el1, x0", "read-only"),
+        ("msr cntpct_el0, x0", "read-only"),
+        ("mrs x0, s1_0_c0_c0_0", "op0 must be 2 or 3"),
+        ("mrs x0, s3_0_c0_c0_8", "register number is out of range"),
+        ("mrrs xzr, xzr, ttbr0_el1", "even X register"),
+        ("mrrs x30, x0, ttbr0_el1", "and its successor"),
+        ("msrr ttbr0_el1, x1, x2", "even X register"),
+        ("msrr fpcr, x0, x1", "Unqualified AArch64 system register"),
+        ("sysp #0, c1, c2, #0, x2", "Wrong number"),
+        ("sysp #0, c1, c2, #0, xzr, x0", "or xzr, xzr"),
+        ("tlbip vae1is, x0, x2", "and its successor"),
+        ("tlbip vmalle1is, x0, x1", "Unqualified AArch64 TLBIP"),
+        ("tlbi paallnxs", "Unqualified AArch64 system operation"),
+        ("tlbi vae1is", "Register operand does not match"),
+        ("ic ialluis, xzr", "Register operand does not match"),
+        ("gcsss1", "Register operand does not match"),
+        ("msr allint, #2", "immediate is out of range"),
+        ("msr daifset, #16t", "immediate is out of range"),
+        ("msr nzcv, #0", "Unqualified AArch64 PSTATE"),
+        ("hint #128t", "immediate is out of range"),
+        ("chkfeat x0", "Invalid AArch64 HINT alias operands"),
+        ("isb ish", "ISB requires SY"),
+        ("dmb synxs", "Unknown AArch64 barrier option"),
+        ("udf #65536t", "immediate is out of range"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_names_resolve_at_distinct_addresses_and_decode_back() {
     let target = VirtualAddress::new(0x0001_4000_4234);
     let code = |source, pc| {

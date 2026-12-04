@@ -424,7 +424,7 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
         }
         if matches!(
             instruction.text.split_ascii_whitespace().next(),
-            Some("smax" | "smin" | "umax" | "umin")
+            Some("smax" | "smin" | "umax" | "umin" | "msr")
         ) && let Some((registers, immediate)) = instruction.text.rsplit_once(", #")
             && immediate.parse::<i16>().is_ok()
         {

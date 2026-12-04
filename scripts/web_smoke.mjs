@@ -627,6 +627,13 @@ try {
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
+    await submit("tlbip vae1is, x30, xzr");
+    await poll("the paired system-instruction preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n3E 83 48 D5");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
     await submit("stlxr w1, x1, [sp]");
     await poll("rejection of the overlapping exclusive store status", async () =>
         (await text('#dialog-form [role="alert"]')).includes("status overlaps a source or base register"));
@@ -665,7 +672,7 @@ try {
     assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
     await key("Escape");
     await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium round-tripped the CSSC seed, previewed and canceled FP patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
+    console.log("PASS: Chromium round-tripped the CSSC seed, previewed and canceled FP and system patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
 
     const semanticFixture = join(directory, "semantic-search.bin");
     const semanticBytes = Buffer.alloc(0x3f, 0x90);

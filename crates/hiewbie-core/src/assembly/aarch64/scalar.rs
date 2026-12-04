@@ -25,17 +25,6 @@ pub(super) fn encode(
         | "smulh" | "umulh" => long_multiply(mnemonic, operands),
         "crc32b" | "crc32h" | "crc32w" | "crc32x" | "crc32cb" | "crc32ch" | "crc32cw"
         | "crc32cx" => crc(mnemonic, operands),
-        "brk" | "svc" => {
-            let [imm] = operands else {
-                return operand_count();
-            };
-            let base = if mnemonic == "brk" {
-                0xd420_0000
-            } else {
-                0xd400_0001
-            };
-            Ok(base | ((unsigned(imm, 16, resolve)? as u32) << 5))
-        }
         "clrex" => {
             let option = match operands {
                 [] => 15,
@@ -69,57 +58,17 @@ pub(super) fn encode(
                 | (xreg(rn)? << 5)
                 | gpr(rm)?.address()?.index)
         }
-        "bti" => {
-            let operation = match operands {
-                [] => 0,
-                [kind] => match kind.to_ascii_lowercase().as_str() {
-                    "c" => 1,
-                    "j" => 2,
-                    "jc" => 3,
-                    _ => return Err(AssemblyError::Syntax("Expected BTI C, J, or JC")),
-                },
-                _ => return operand_count(),
-            };
-            Ok(0xd503_241f | (operation << 6))
-        }
-        "smstart" | "smstop" => {
-            let selection = match operands {
-                [] => 3,
-                [kind] => match kind.to_ascii_lowercase().as_str() {
-                    "sm" => 1,
-                    "za" => 2,
-                    _ => return Err(AssemblyError::Syntax("Expected an SME SM or ZA selector")),
-                },
-                _ => return operand_count(),
-            };
-            Ok(0xd503_407f | (selection << 9) | (u32::from(mnemonic == "smstart") << 8))
-        }
-        "nop" | "yield" | "wfe" | "wfi" | "sev" | "sevl" | "paciasp" | "pacibsp" | "autiasp"
-        | "autibsp" | "retaa" | "retab" => {
-            if !operands.is_empty() {
-                return operand_count();
-            }
-            Ok(match mnemonic {
-                "nop" => 0xd503_201f,
-                "yield" => 0xd503_203f,
-                "wfe" => 0xd503_205f,
-                "wfi" => 0xd503_207f,
-                "sev" => 0xd503_209f,
-                "sevl" => 0xd503_20bf,
-                "paciasp" => 0xd503_233f,
-                "pacibsp" => 0xd503_237f,
-                "autiasp" => 0xd503_23bf,
-                "autibsp" => 0xd503_23ff,
-                "retaa" => 0xd65f_0bff,
-                "retab" => 0xd65f_0fff,
-                _ => unreachable!(),
-            })
-        }
+        "retaa" | "retab" if operands.is_empty() => Ok(if mnemonic == "retaa" {
+            0xd65f_0bff
+        } else {
+            0xd65f_0fff
+        }),
+        "retaa" | "retab" => operand_count(),
         _ => Err(AssemblyError::UnknownMnemonic(mnemonic.into())),
     }
 }
 
-fn xreg(text: &str) -> Result<u32, AssemblyError> {
+pub(super) fn xreg(text: &str) -> Result<u32, AssemblyError> {
     let register = gpr(text)?.plain()?;
     if register.wide {
         Ok(register.index)
@@ -686,65 +635,4 @@ fn shift_field(
         ));
     }
     Ok((operation << 22) | (amount << 10))
-}
-
-pub(super) fn system(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
-    match (mnemonic, operands) {
-        ("dmb" | "dsb" | "isb", [option]) => {
-            let option = match option.to_ascii_lowercase().as_str() {
-                "oshld" => 1,
-                "oshst" => 2,
-                "osh" => 3,
-                "nshld" => 5,
-                "nshst" => 6,
-                "nsh" => 7,
-                "ishld" => 9,
-                "ishst" => 10,
-                "ish" => 11,
-                "ld" => 13,
-                "st" => 14,
-                "sy" => 15,
-                _ => return Err(AssemblyError::Syntax("Unknown AArch64 barrier option")),
-            };
-            let base = match mnemonic {
-                "dmb" => 0xd503_30bf,
-                "dsb" => 0xd503_309f,
-                "isb" if option == 15 => 0xd503_30df,
-                _ => return Err(AssemblyError::UnsupportedForm("ISB requires SY")),
-            };
-            Ok(base | (option << 8))
-        }
-        ("isb", []) => Ok(0xd503_3fdf),
-        ("mrs" | "msr", [left, right]) => {
-            let read = mnemonic == "mrs";
-            let (system, transfer) = if read { (right, left) } else { (left, right) };
-            let (opcode, writable) = match system.to_ascii_lowercase().as_str() {
-                "tpidr_el0" => (0xd53b_d040, true),
-                "tpidrro_el0" => (0xd53b_d060, false),
-                "cntfrq_el0" => (0xd53b_e000, false),
-                "cntvct_el0" => (0xd53b_e040, false),
-                "fpcr" => (0xd53b_4400, true),
-                "fpsr" => (0xd53b_4420, true),
-                "nzcv" => (0xd53b_4200, true),
-                _ => {
-                    return Err(AssemblyError::UnsupportedForm(
-                        "Unqualified AArch64 system register",
-                    ));
-                }
-            };
-            if !read && !writable {
-                return Err(AssemblyError::UnsupportedForm(
-                    "This system register is read-only",
-                ));
-            }
-            Ok((opcode & !(u32::from(!read) << 21)) | xreg(transfer)?)
-        }
-        ("irg", [rd, rn] | [rd, rn, _]) => {
-            let rd = gpr(rd)?.address()?.index;
-            let rn = gpr(rn)?.address()?.index;
-            let rm = operands.get(2).map_or(Ok(31), |register| xreg(register))?;
-            Ok(0x9ac0_1000 | (rm << 16) | (rn << 5) | rd)
-        }
-        _ => operand_count(),
-    }
 }

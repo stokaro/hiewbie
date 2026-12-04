@@ -55,7 +55,7 @@ uses the same core for review and application.
 | A64 integer and FP/Advanced SIMD memory | LDR/STR with W/X/S/D/Q, byte and halfword transfers, LDRSB/SH/SW and corresponding LDUR/STUR forms, unprivileged LDTR/STTR including byte and halfword transfers and LDTRSB/SH/SW, LDP/STP, LDPSW, and LDNP/STNP |
 | Address-based prefetch | PRFM with a scaled immediate or register offset, PRFUM with a signed byte displacement, and FEAT_RPRFM RPRFM with an X range register and a base register |
 | Armv8-A synchronization | LDAR/STLR, LDXR/LDAXR, and STXR/STLXR in byte, halfword, word, and doubleword widths. LDXP/LDAXP and STXP/STLXP for pairs of words or doublewords. CLREX, WFE, WFI, SEV, SEVL, and YIELD |
-| A64 system | NOP, BRK, SVC, DMB/DSB/ISB. MRS/MSR support TPIDR_EL0, FPCR, FPSR, and NZCV. TPIDRRO_EL0, CNTFRQ_EL0, and CNTVCT_EL0 are read-only |
+| A64 system and exception | Named and numeric MRS/MSR and MRRS/MSRR, immediate MSR and PSTATE aliases, numeric SYS/SYSL/SYSP, the pinned SYS and TLBIP aliases, HINT and its named forms, WFET/WFIT, DMB/DSB/ISB, DSB nXS, SB/SSBB/PSSBB, BRK/SVC/HVC/SMC/HLT, DCPS1/2/3, UDF, ERET, and DRPS |
 | Scalar FP | FMOV from a matching H/S/D register or an encodable decimal constant, FABS/FNEG/FSQRT, FRINTN/P/M/Z/A/X/I, FADD/FSUB/FMUL/FDIV/FMAX/FMIN/FMAXNM/FMINNM/FNMUL, FMADD/FMSUB/FNMADD/FNMSUB, FCMP/FCMPE, FCCMP/FCCMPE, FCSEL, and FCVT between distinct H/S/D widths |
 | Scalar FP and integer conversion | SCVTF/UCVTF, FCVTNS/NU/PS/PU/MS/MU/AS/AU/ZS/ZU, scaled SCVTF/UCVTF/FCVTZS/FCVTZU, FEAT_JSCVT FJCVTZS, and bitwise FMOV transfers between general and FP registers or an upper D lane |
 | Advanced SIMD | Register vector ADD/SUB on integer arrangements and selected AES and SHA256 operations |
@@ -128,7 +128,22 @@ CLREX defaults to `#0xf` and accepts a four-bit immediate. See
 [Arm synchronization and semaphores](https://support.arm.com/documentation/ddi0487/maa/-Part-B-The-AArch64-Application-Level-Architecture/-Chapter-B2-The-AArch64-Application-Level-Memory-Model/-B2-12-Synchronization-and-semaphores)
 and the [A64 instruction index](https://support.arm.com/documentation/111108/2025-12/Base-Instructions?lang=en).
 
-Extended system register ranges, other processor extensions, full SVE/SVE2
+System-register operands accept the names in the [shared register table](../crates/hiewbie-core/src/aarch64_system.rs) or
+`S<op0>_<op1>_C<CRn>_C<CRm>_<op2>` with `op0` equal to 2 or 3.
+Read-only named registers such as MIDR_EL1 and CNTVCT_EL0 reject named writes.
+CNTFRQ_EL0 and TPIDRRO_EL0 accept architecturally encoded privileged writes.
+Numeric register operands preserve explicit field values. MRRS and MSRR
+require an even X register and its successor. SYSP and TLBIP also accept
+`xzr, xzr`. Numeric SYSP defaults to that zero pair when the pair is
+omitted. SYS, SYSL, and SYSP use decimal C-register numbers and bounded
+op1 and op2 fields. Assembly shares the 237 SYS aliases and 120 TLBIP
+selectors with Decode. Named PSTATE and HINT aliases produce their
+canonical words. Use the numeric SYS spelling to preserve an explicit
+non-default register field in a registerless alias.
+[Arm numeric system register syntax](https://support.arm.com/documentation/101754/0624/armclang-Reference/armclang-inline-assembler/Access-CPU-specific-System-registers-using-instructions-that-support-the-numeric-syntax) ·
+[Arm SYS and aliases](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1028)
+
+Additional named system registers, other processor extensions, full SVE/SVE2
 and SME matrix instruction coverage, relocations, and program-level assembly
 remain outside the current scope. Availability of a candidate does not
 establish that a particular physical CPU implements the selected extension.

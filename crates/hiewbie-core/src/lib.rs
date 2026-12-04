@@ -6,6 +6,7 @@
 //! logical bytes and never executes inspected code.
 
 mod aarch64_prefetch;
+mod aarch64_system;
 mod analysis;
 pub mod assembly;
 mod block;
