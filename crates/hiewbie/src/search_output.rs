@@ -18,6 +18,12 @@ pub(super) struct Options {
     pub(super) limit: Option<usize>,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+pub(super) struct Query {
+    pub(super) pattern: String,
+    pub(super) options: Options,
+}
+
 pub(super) fn parse_range(input: &str) -> Result<Range<FileOffset>, String> {
     let invalid = || "--search-range requires increasing file offsets START:END".to_owned();
     let (start, end) = input.split_once(':').ok_or_else(invalid)?;
@@ -38,12 +44,12 @@ pub(super) fn parse_range(input: &str) -> Result<Range<FileOffset>, String> {
 
 pub(super) fn write<S: ByteSource>(
     editor: &mut Editor<S>,
-    pattern: &str,
-    options: Options,
+    query: Query,
     default_position: bool,
     output: &mut impl Write,
 ) -> io::Result<()> {
-    let parts = InstructionSearchPart::parse_sequence(pattern).map_err(io::Error::other)?;
+    let Query { pattern, options } = query;
+    let parts = InstructionSearchPart::parse_sequence(&pattern).map_err(io::Error::other)?;
     let len = editor.document().len();
     let start = options.range.as_ref().map_or(0, |range| range.start.get());
     let end = options.range.as_ref().map_or(len, |range| range.end.get());

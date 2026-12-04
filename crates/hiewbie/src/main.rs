@@ -149,7 +149,7 @@ enum OutputMode {
     PeChecksum,
     Logical(logical_output::Kind, usize),
     Disassemble,
-    SearchInstructions(String),
+    SearchInstructions(Box<search_output::Query>),
     Symbols,
     Imports,
     Exports,
@@ -166,7 +166,6 @@ struct Options {
     header_page: usize,
     range_page: usize,
     section_page: usize,
-    search: search_output::Options,
     ini: Option<PathBuf>,
     startup_macro: Option<PathBuf>,
 }
@@ -306,8 +305,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         .and_then(|value| value.into_string().ok())
                         .filter(|value| !value.trim().is_empty())
                         .ok_or("--search-instructions requires an assembly pattern")?;
+                    let query = Box::new(search_output::Query {
+                        pattern,
+                        options: search_output::Options::default(),
+                    });
                     if output
-                        .replace(OutputMode::SearchInstructions(pattern))
+                        .replace(OutputMode::SearchInstructions(query))
                         .is_some()
                     {
                         return Err("noninteractive output modes are mutually exclusive".into());
@@ -624,9 +627,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         paths.push(PathBuf::from(arg));
     }
 
-    if search != search_output::Options::default()
-        && !matches!(output, Some(OutputMode::SearchInstructions(_)))
-    {
+    if let Some(OutputMode::SearchInstructions(query)) = &mut output {
+        query.options = search;
+    } else if search != search_output::Options::default() {
         return Err("instruction search modifiers require --search-instructions".into());
     }
     let mode_requested = mode.is_some() || legacy_start.is_some();
@@ -817,7 +820,6 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         header_page: header_page.unwrap_or(0),
         range_page: range_page.unwrap_or(0),
         section_page: section_page.unwrap_or(0),
-        search,
         ini,
         startup_macro,
     }))
@@ -939,10 +941,9 @@ fn run(options: Options) -> Result<(), String> {
             }
             OutputMode::PeChecksum => write_pe_checksum(&mut editor, &mut output),
             OutputMode::Disassemble => write_disassembly(&mut editor, &mut output),
-            OutputMode::SearchInstructions(pattern) => search_output::write(
+            OutputMode::SearchInstructions(query) => search_output::write(
                 &mut editor,
-                &pattern,
-                options.search,
+                *query,
                 options.startup.position == InitialPosition::Default,
                 &mut output,
             ),
@@ -1588,7 +1589,6 @@ mod tests {
                 header_page: 0,
                 range_page: 0,
                 section_page: 0,
-                search: search_output::Options::default(),
                 ini: None,
                 startup_macro: None,
             })
