@@ -78,6 +78,47 @@ fn aarch64_assembly_checks_advanced_simd_arrangements_and_lanes() {
 }
 
 #[test]
+fn aarch64_assembly_checks_simd_integer_scalar_and_vector_forms() {
+    for (source, reason) in [
+        (
+            "mul v0.2d, v1.2d, v2.2d",
+            "Unsupported Advanced SIMD element width",
+        ),
+        ("cmgt s0, s1, s2", "Unsupported Advanced SIMD element width"),
+        (
+            "pmul v0.8h, v1.8h, v2.8h",
+            "Unsupported Advanced SIMD element width",
+        ),
+        (
+            "sqrdmulh b0, b1, b2",
+            "Unsupported Advanced SIMD element width",
+        ),
+        ("abs h0, h1", "Unsupported Advanced SIMD element width"),
+        ("sqadd d0, v1.2d, v2.2d", "arrangements must match"),
+        ("sqrshl v0.4h, v1.8h, v2.4h", "arrangements must match"),
+        ("cmle v0.2d, v1.2d, #1", "immediate is out of range"),
+        (
+            "addv s0, v1.2s",
+            "Invalid source arrangement or scalar result width",
+        ),
+        (
+            "uaddlv s0, v1.4s",
+            "Invalid source arrangement or scalar result width",
+        ),
+        (
+            "saddlv d0, v1.2d",
+            "Invalid source arrangement or scalar result width",
+        ),
+        ("addp d0, v1.4s", "requires a D destination and a 2D source"),
+        ("saddlp v0.2d, v1.2s", "half as many result elements"),
+        ("uadalp v0.8h, v1.8b", "half as many result elements"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_reproduces_named_system_operation_fixtures() {
     let single = include_str!("../../../../tests/fixtures/aarch64-sys.tsv");
     for row in single.lines().filter(|row| !row.starts_with('#')) {

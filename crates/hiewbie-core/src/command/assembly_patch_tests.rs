@@ -211,6 +211,10 @@ fn aarch64_advanced_simd_assembly_seeds_round_trip_from_decode() {
             [0xc0, 0x63, 0x01, 0x4e],
             "tbl v0.16b, {v30.16b, v31.16b, v0.16b, v1.16b}, v1.16b",
         ),
+        ([0xe0, 0x37, 0xf1, 0x4e], "cmgt v0.2d, v31.2d, v17.2d"),
+        ([0x20, 0xaa, 0xe0, 0x5e], "cmlt d0, d17, #0x0"),
+        ([0x20, 0x3a, 0xb0, 0x4e], "saddlv d0, v17.4s"),
+        ([0x20, 0x2a, 0xa0, 0x0e], "saddlp v0.1d, v17.2s"),
     ] {
         let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
         editor.dispatch(Command::BeginEdit).unwrap();
@@ -229,6 +233,35 @@ fn aarch64_advanced_simd_assembly_seeds_round_trip_from_decode() {
         assert_eq!(logical(&mut editor), bytes);
         assert_eq!(editor.document().generation(), 0);
     }
+}
+
+#[test]
+fn aarch64_simd_integer_patch_applies_and_undoes_one_word() {
+    let original = [0x1f, 0x20, 0x03, 0xd5, 0xc0, 0x03, 0x5f, 0xd6];
+    let mut editor = raw(&original, DecodeMode::Aarch64, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let preview = |editor: &mut Editor<MemorySource>, text| {
+        editor.preview_assembly_patch(
+            text,
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+    };
+    assert!(preview(&mut editor, "addv s0, v17.2s").is_err());
+    let patch = preview(&mut editor, "saddlp v0.1d, v17.2s").unwrap();
+    assert_eq!(patch.original(), &original[..4]);
+    assert_eq!(patch.replacement(), [0x20, 0x2a, 0xa0, 0x0e]);
+    assert_eq!(logical(&mut editor), original);
+    assert_eq!(editor.document().generation(), 0);
+    editor.apply_assembly_patch(&patch).unwrap();
+    assert_eq!(
+        logical(&mut editor),
+        [0x20, 0x2a, 0xa0, 0x0e, 0xc0, 0x03, 0x5f, 0xd6],
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), original);
+    assert!(!editor.document_mut().undo().unwrap());
 }
 
 #[test]

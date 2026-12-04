@@ -4529,6 +4529,13 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original))
         session.send(ESC, "Cancel the SIMD insertion preview")
         session.send(
+            b"\x15saddlv d0, v17.4s\x10",
+            "Review a signed widening sum across SIMD lanes",
+            expect_output=b"After   20 3A B0 4E",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD reduction preview")
+        session.send(
             b"\x15b 14000100C\x10",
             "Review the branch to the checked virtual address",
             expect_output=b"After   03 00 00 14",

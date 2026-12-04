@@ -1,3 +1,5 @@
+pub(in crate::assembly::aarch64) mod integer;
+
 use super::{element, shaped, shaped_as, standalone, vector};
 use crate::assembly::aarch64::{
     AssemblyError, gpr, operand_count, reg_index, split_operands, unsigned,
@@ -120,7 +122,7 @@ impl Arrangement {
         })
     }
 
-    fn for_move(text: &str) -> Result<Self, AssemblyError> {
+    fn with_single_doubleword(text: &str) -> Result<Self, AssemblyError> {
         let (register, arrangement) = shaped(text, 'v', 31)?;
         if arrangement.eq_ignore_ascii_case("1d") {
             return Ok(Self {
@@ -214,8 +216,8 @@ fn move_register(rd: &str, rn: &str) -> Result<u32, AssemblyError> {
         }
         return duplicate_scalar(rd, Lane::parse(rn)?);
     }
-    let rd = Arrangement::for_move(rd)?;
-    let rn = rd.same_shape(Arrangement::for_move(rn)?)?;
+    let rd = Arrangement::with_single_doubleword(rd)?;
+    let rn = rd.same_shape(Arrangement::with_single_doubleword(rn)?)?;
     Ok(0x0ea0_1c00 | rd.q() | (rn << 16) | (rn << 5) | rd.register)
 }
 
@@ -239,12 +241,18 @@ fn duplicate(rd: &str, rn: &str) -> Result<u32, AssemblyError> {
 }
 
 fn duplicate_scalar(rd: &str, lane: Lane) -> Result<u32, AssemblyError> {
-    let (kind, _) = rd
+    let (register, size) = scalar_register(rd)?;
+    lane.match_size(size)?;
+    Ok(0x5e00_0400 | (lane.selector() << 16) | (lane.register << 5) | register)
+}
+
+fn scalar_register(text: &str) -> Result<(u32, u32), AssemblyError> {
+    let (kind, _) = text
         .split_at_checked(1)
         .ok_or(AssemblyError::Syntax("Expected a scalar SIMD&FP register"))?;
-    lane.match_size(element(kind)?)?;
-    let rd = standalone(rd, kind.as_bytes()[0].to_ascii_lowercase() as char, 31)?;
-    Ok(0x5e00_0400 | (lane.selector() << 16) | (lane.register << 5) | rd)
+    let size = element(kind)?;
+    let register = standalone(text, kind.as_bytes()[0].to_ascii_lowercase() as char, 31)?;
+    Ok((register, size))
 }
 
 fn insert(rd: &str, rn: &str) -> Result<u32, AssemblyError> {

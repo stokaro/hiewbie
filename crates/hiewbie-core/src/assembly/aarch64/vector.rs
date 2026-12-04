@@ -66,13 +66,7 @@ pub(super) fn encode(
                 ));
             }
             let sub = u32::from(mnemonic == "sub");
-            let base = if sve {
-                0x0420_0000 | (sub << 10)
-            } else {
-                let quad = u32::from(count << size == 16);
-                0x0e20_8400 | (quad << 30) | (sub << 29)
-            };
-            Ok(base | (size << 22) | (rm << 16) | (rn << 5) | rd)
+            Ok(0x0420_0000 | (size << 22) | (rm << 16) | (sub << 10) | (rn << 5) | rd)
         }
         ("eor3", [rd, first, rm, rk]) => {
             let rd = shaped_as(rd, 'z', "d")?;

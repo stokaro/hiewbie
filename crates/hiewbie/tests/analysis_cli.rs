@@ -78,6 +78,12 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             ("msr daifset, #15t", &["--entry"], "DF 4F 03 D5\n"),
             ("ldclrpal x30, x19, [sp]", &["--entry"], "FE 13 F3 19\n"),
             ("dup v29.16b, v25.b[10]", &["--entry"], "3D 07 15 4E\n"),
+            ("saddlp v0.1d, v17.2s", &["--entry"], "20 2A A0 0E\n"),
+            (
+                "cmlt v0.2d, v17.2d, v31.2d",
+                &["--offset", ".140002004"],
+                "E0 37 F1 4E\n",
+            ),
             (
                 "tbl v0.16b, {v30.16b-v1.16b}, v1.16b",
                 &["--offset", ".140002004"],

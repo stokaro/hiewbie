@@ -1073,3 +1073,113 @@
 48FC	5F18200E	rev16 v31.8b, v2.8b	rev16 v31.8b, v2.8b
 4900	515A606E	rbit v17.16b, v18.16b	rbit v17.16b, v18.16b
 4904	3559200E	cnt v21.8b, v9.8b	cnt v21.8b, v9.8b
+# Armv8-A Advanced SIMD integer arithmetic, comparison, and reduction.
+4A00	2006BF4E	shadd v0.4s, v17.4s, v31.4s	shadd v0.4s, v17.4s, v31.4s
+4A04	2006BF6E	uhadd v0.4s, v17.4s, v31.4s	uhadd v0.4s, v17.4s, v31.4s
+4A08	200EFF4E	sqadd v0.2d, v17.2d, v31.2d	sqadd v0.2d, v17.2d, v31.2d
+4A0C	200EFF6E	uqadd v0.2d, v17.2d, v31.2d	uqadd v0.2d, v17.2d, v31.2d
+4A10	2016BF4E	srhadd v0.4s, v17.4s, v31.4s	srhadd v0.4s, v17.4s, v31.4s
+4A14	2016BF6E	urhadd v0.4s, v17.4s, v31.4s	urhadd v0.4s, v17.4s, v31.4s
+4A18	2026BF4E	shsub v0.4s, v17.4s, v31.4s	shsub v0.4s, v17.4s, v31.4s
+4A1C	2026BF6E	uhsub v0.4s, v17.4s, v31.4s	uhsub v0.4s, v17.4s, v31.4s
+4A20	202EFF4E	sqsub v0.2d, v17.2d, v31.2d	sqsub v0.2d, v17.2d, v31.2d
+4A24	202EFF6E	uqsub v0.2d, v17.2d, v31.2d	uqsub v0.2d, v17.2d, v31.2d
+4A28	2036FF4E	cmgt v0.2d, v17.2d, v31.2d	cmgt v0.2d, v17.2d, v31.2d
+4A2C	2036FF6E	cmhi v0.2d, v17.2d, v31.2d	cmhi v0.2d, v17.2d, v31.2d
+4A30	203EFF4E	cmge v0.2d, v17.2d, v31.2d	cmge v0.2d, v17.2d, v31.2d
+4A34	203EFF6E	cmhs v0.2d, v17.2d, v31.2d	cmhs v0.2d, v17.2d, v31.2d
+4A38	E03FF14E	cmle v0.2d, v17.2d, v31.2d	cmle v0.2d, v17.2d, v31.2d
+4A3C	E037F14E	cmlt v0.2d, v17.2d, v31.2d	cmlt v0.2d, v17.2d, v31.2d
+4A40	E03FF16E	cmls v0.2d, v17.2d, v31.2d	cmls v0.2d, v17.2d, v31.2d
+4A44	E037F16E	cmlo v0.2d, v17.2d, v31.2d	cmlo v0.2d, v17.2d, v31.2d
+4A48	2046FF4E	sshl v0.2d, v17.2d, v31.2d	sshl v0.2d, v17.2d, v31.2d
+4A4C	2046FF6E	ushl v0.2d, v17.2d, v31.2d	ushl v0.2d, v17.2d, v31.2d
+4A50	204EFF4E	sqshl v0.2d, v17.2d, v31.2d	sqshl v0.2d, v17.2d, v31.2d
+4A54	204EFF6E	uqshl v0.2d, v17.2d, v31.2d	uqshl v0.2d, v17.2d, v31.2d
+4A58	2056FF4E	srshl v0.2d, v17.2d, v31.2d	srshl v0.2d, v17.2d, v31.2d
+4A5C	2056FF6E	urshl v0.2d, v17.2d, v31.2d	urshl v0.2d, v17.2d, v31.2d
+4A60	205EFF4E	sqrshl v0.2d, v17.2d, v31.2d	sqrshl v0.2d, v17.2d, v31.2d
+4A64	205EFF6E	uqrshl v0.2d, v17.2d, v31.2d	uqrshl v0.2d, v17.2d, v31.2d
+4A68	2066BF4E	smax v0.4s, v17.4s, v31.4s	smax v0.4s, v17.4s, v31.4s
+4A6C	2066BF6E	umax v0.4s, v17.4s, v31.4s	umax v0.4s, v17.4s, v31.4s
+4A70	206EBF4E	smin v0.4s, v17.4s, v31.4s	smin v0.4s, v17.4s, v31.4s
+4A74	206EBF6E	umin v0.4s, v17.4s, v31.4s	umin v0.4s, v17.4s, v31.4s
+4A78	2076BF4E	sabd v0.4s, v17.4s, v31.4s	sabd v0.4s, v17.4s, v31.4s
+4A7C	2076BF6E	uabd v0.4s, v17.4s, v31.4s	uabd v0.4s, v17.4s, v31.4s
+4A80	207EBF4E	saba v0.4s, v17.4s, v31.4s	saba v0.4s, v17.4s, v31.4s
+4A84	207EBF6E	uaba v0.4s, v17.4s, v31.4s	uaba v0.4s, v17.4s, v31.4s
+4A88	2086FF4E	add v0.2d, v17.2d, v31.2d	add v0.2d, v17.2d, v31.2d
+4A8C	2086FF6E	sub v0.2d, v17.2d, v31.2d	sub v0.2d, v17.2d, v31.2d
+4A90	208EFF4E	cmtst v0.2d, v17.2d, v31.2d	cmtst v0.2d, v17.2d, v31.2d
+4A94	208EFF6E	cmeq v0.2d, v17.2d, v31.2d	cmeq v0.2d, v17.2d, v31.2d
+4A98	2096BF4E	mla v0.4s, v17.4s, v31.4s	mla v0.4s, v17.4s, v31.4s
+4A9C	2096BF6E	mls v0.4s, v17.4s, v31.4s	mls v0.4s, v17.4s, v31.4s
+4AA0	209EBF4E	mul v0.4s, v17.4s, v31.4s	mul v0.4s, v17.4s, v31.4s
+4AA4	209E3F6E	pmul v0.16b, v17.16b, v31.16b	pmul v0.16b, v17.16b, v31.16b
+4AA8	20A6BF4E	smaxp v0.4s, v17.4s, v31.4s	smaxp v0.4s, v17.4s, v31.4s
+4AAC	20A6BF6E	umaxp v0.4s, v17.4s, v31.4s	umaxp v0.4s, v17.4s, v31.4s
+4AB0	20AEBF4E	sminp v0.4s, v17.4s, v31.4s	sminp v0.4s, v17.4s, v31.4s
+4AB4	20AEBF6E	uminp v0.4s, v17.4s, v31.4s	uminp v0.4s, v17.4s, v31.4s
+4AB8	20BAF15E	addp d0, v17.2d	addp d0, v17.2d
+4ABC	20BAE04E	abs v0.2d, v17.2d	abs v0.2d, v17.2d
+4AC0	20BAE06E	neg v0.2d, v17.2d	neg v0.2d, v17.2d
+4AC4	207AE04E	sqabs v0.2d, v17.2d	sqabs v0.2d, v17.2d
+4AC8	207AE06E	sqneg v0.2d, v17.2d	sqneg v0.2d, v17.2d
+4ACC	204AA04E	cls v0.4s, v17.4s	cls v0.4s, v17.4s
+4AD0	204AA06E	clz v0.4s, v17.4s	clz v0.4s, v17.4s
+4AD4	203AE04E	suqadd v0.2d, v17.2d	suqadd v0.2d, v17.2d
+4AD8	203AE06E	usqadd v0.2d, v17.2d	usqadd v0.2d, v17.2d
+4ADC	209AE05E	cmeq d0, d17, #0	cmeq d0, d17, #0
+4AE0	208AE05E	cmgt d0, d17, #0	cmgt d0, d17, #0
+4AE4	208AE07E	cmge d0, d17, #0	cmge d0, d17, #0
+4AE8	20AAE05E	cmlt d0, d17, #0	cmlt d0, d17, #0
+4AEC	209AE07E	cmle d0, d17, #0	cmle d0, d17, #0
+4AF0	20B6BF4E	sqdmulh v0.4s, v17.4s, v31.4s	sqdmulh v0.4s, v17.4s, v31.4s
+4AF4	20B6BF6E	sqrdmulh v0.4s, v17.4s, v31.4s	sqrdmulh v0.4s, v17.4s, v31.4s
+4AF8	200EFF5E	sqadd d0, d17, d31	sqadd d0, d17, d31
+4AFC	200EFF7E	uqadd d0, d17, d31	uqadd d0, d17, d31
+4B00	202EFF5E	sqsub d0, d17, d31	sqsub d0, d17, d31
+4B04	202EFF7E	uqsub d0, d17, d31	uqsub d0, d17, d31
+4B08	204EFF5E	sqshl d0, d17, d31	sqshl d0, d17, d31
+4B0C	204EFF7E	uqshl d0, d17, d31	uqshl d0, d17, d31
+4B10	205EFF5E	sqrshl d0, d17, d31	sqrshl d0, d17, d31
+4B14	205EFF7E	uqrshl d0, d17, d31	uqrshl d0, d17, d31
+4B18	207AE05E	sqabs d0, d17	sqabs d0, d17
+4B1C	207AE07E	sqneg d0, d17	sqneg d0, d17
+4B20	203AE05E	suqadd d0, d17	suqadd d0, d17
+4B24	203AE07E	usqadd d0, d17	usqadd d0, d17
+4B28	20B6BF5E	sqdmulh s0, s17, s31	sqdmulh s0, s17, s31
+4B2C	20B6BF7E	sqrdmulh s0, s17, s31	sqrdmulh s0, s17, s31
+4B30	2036FF5E	cmgt d0, d17, d31	cmgt d0, d17, d31
+4B34	2036FF7E	cmhi d0, d17, d31	cmhi d0, d17, d31
+4B38	203EFF5E	cmge d0, d17, d31	cmge d0, d17, d31
+4B3C	203EFF7E	cmhs d0, d17, d31	cmhs d0, d17, d31
+4B40	E03FF15E	cmle d0, d17, d31	cmle d0, d17, d31
+4B44	E037F15E	cmlt d0, d17, d31	cmlt d0, d17, d31
+4B48	E03FF17E	cmls d0, d17, d31	cmls d0, d17, d31
+4B4C	E037F17E	cmlo d0, d17, d31	cmlo d0, d17, d31
+4B50	2046FF5E	sshl d0, d17, d31	sshl d0, d17, d31
+4B54	2046FF7E	ushl d0, d17, d31	ushl d0, d17, d31
+4B58	2056FF5E	srshl d0, d17, d31	srshl d0, d17, d31
+4B5C	2056FF7E	urshl d0, d17, d31	urshl d0, d17, d31
+4B60	2086FF5E	add d0, d17, d31	add d0, d17, d31
+4B64	2086FF7E	sub d0, d17, d31	sub d0, d17, d31
+4B68	208EFF5E	cmtst d0, d17, d31	cmtst d0, d17, d31
+4B6C	208EFF7E	cmeq d0, d17, d31	cmeq d0, d17, d31
+4B70	20BAE05E	abs d0, d17	abs d0, d17
+4B74	20BAE07E	neg d0, d17	neg d0, d17
+4B78	20BAB14E	addv s0, v17.4s	addv s0, v17.4s
+4B7C	20AAB04E	smaxv s0, v17.4s	smaxv s0, v17.4s
+4B80	20AAB06E	umaxv s0, v17.4s	umaxv s0, v17.4s
+4B84	20AAB14E	sminv s0, v17.4s	sminv s0, v17.4s
+4B88	20AAB16E	uminv s0, v17.4s	uminv s0, v17.4s
+4B8C	203AB04E	saddlv d0, v17.4s	saddlv d0, v17.4s
+4B90	203AB06E	uaddlv d0, v17.4s	uaddlv d0, v17.4s
+4B94	202AA04E	saddlp v0.2d, v17.4s	saddlp v0.2d, v17.4s
+4B98	202AA06E	uaddlp v0.2d, v17.4s	uaddlp v0.2d, v17.4s
+4B9C	206AA04E	sadalp v0.2d, v17.4s	sadalp v0.2d, v17.4s
+4BA0	206AA06E	uadalp v0.2d, v17.4s	uadalp v0.2d, v17.4s
+4BA4	20BEFF4E	addp v0.2d, v17.2d, v31.2d	addp v0.2d, v17.2d, v31.2d
+4BA8	200E3F5E	sqadd b0, b17, b31	sqadd b0, b17, b31
+4BAC	202AA00E	saddlp v0.1d, v17.2s	saddlp v0.1d, v17.2s
+4BB0	206AA00E	sadalp v0.1d, v17.2s	sadalp v0.1d, v17.2s

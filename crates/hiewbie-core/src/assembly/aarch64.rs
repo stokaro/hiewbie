@@ -113,11 +113,28 @@ pub(super) fn encode(
         | "fcvtnu" | "fcvtps" | "fcvtpu" | "fcvtms" | "fcvtmu" | "fcvtzs" | "fcvtzu" | "fcvtas"
         | "fcvtau" | "fjcvtzs" => float::encode(&mnemonic, args, &mut resolve),
         "add" | "sub"
-            if args.first().is_some_and(|s| {
-                s.contains('.') && matches!(s.as_bytes().first(), Some(b'v' | b'V' | b'z' | b'Z'))
-            }) =>
+            if args
+                .first()
+                .is_some_and(|s| s.starts_with(['z', 'Z']) && s.contains('.')) =>
         {
             vector::encode(&mnemonic, args, &mut resolve)
+        }
+        "add" | "sub" | "mul" | "smax" | "umax" | "smin" | "umin" | "abs" | "neg" | "cls"
+        | "clz"
+            if args
+                .first()
+                .is_some_and(|r| is_simd_register(r) || is_scalar_simd_register(r)) =>
+        {
+            vector::advsimd::integer::encode(&mnemonic, args, &mut resolve)
+        }
+        "shadd" | "uhadd" | "sqadd" | "uqadd" | "srhadd" | "urhadd" | "shsub" | "uhsub"
+        | "sqsub" | "uqsub" | "cmgt" | "cmhi" | "cmge" | "cmhs" | "cmle" | "cmlt" | "cmls"
+        | "cmlo" | "sshl" | "ushl" | "sqshl" | "uqshl" | "srshl" | "urshl" | "sqrshl"
+        | "uqrshl" | "sabd" | "uabd" | "saba" | "uaba" | "cmtst" | "cmeq" | "mla" | "mls"
+        | "pmul" | "smaxp" | "umaxp" | "sminp" | "uminp" | "sqdmulh" | "sqrdmulh" | "addp"
+        | "sqabs" | "sqneg" | "suqadd" | "usqadd" | "addv" | "saddlv" | "uaddlv" | "smaxv"
+        | "sminv" | "umaxv" | "uminv" | "saddlp" | "uaddlp" | "sadalp" | "uadalp" => {
+            vector::advsimd::integer::encode(&mnemonic, args, &mut resolve)
         }
         "br" | "blr" | "ret" | "mov" | "movk" | "movn" | "movz" | "add" | "adds" | "sub"
         | "subs" | "cmp" | "cmn" | "neg" | "negs" | "mvn" | "and" | "ands" | "orr" | "eor"
@@ -143,6 +160,12 @@ fn is_simd_register(operand: &str) -> bool {
             !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())
         })
     })
+}
+
+fn is_scalar_simd_register(operand: &str) -> bool {
+    operand
+        .strip_prefix(['b', 'B', 'h', 'H', 's', 'S', 'd', 'D'])
+        .is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// Split top-level operands and retain memory and vector-list punctuation
