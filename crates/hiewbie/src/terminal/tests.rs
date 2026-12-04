@@ -2964,6 +2964,75 @@ fn search_assembler_uses_the_selected_encoding_and_keeps_appending() {
 }
 
 #[test]
+fn search_assembler_keeps_relative_instruction_semantics_and_exposes_byte_step() {
+    let encode = |address| {
+        hiewbie_core::assembly::assemble(
+            "jmp 10",
+            DecodeMode::X86_32,
+            Endian::Little,
+            hiewbie_core::formats::VirtualAddress::new(address),
+            |_| None,
+        )
+        .unwrap()
+        .remove(0)
+    };
+    let first = encode(0);
+    let second = encode(8);
+    assert_ne!(first, second);
+    let mut source = first;
+    source.resize(8, 0x90);
+    source.extend(second);
+
+    let mut ui = ui(&source);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .last()
+            .unwrap()
+            .contains("6ByCmd")
+    );
+    key(&mut ui, KeyCode::F(6));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .last()
+            .unwrap()
+            .contains("6ByByte")
+    );
+    key(&mut ui, KeyCode::F(6));
+    type_text(&mut ui, "jmp 10");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_assembler_byte_step_can_match_inside_an_instruction() {
+    let source = [0xB8, 0x90, 0, 0, 0, 0x90];
+    let mut ui = ui(&source);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(6));
+    type_text(&mut ui, "nop");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn search_highlights_exact_match_cells_in_all_three_views() {
     let fixture = b"zzABCy";
     let mut ui = ui(fixture);

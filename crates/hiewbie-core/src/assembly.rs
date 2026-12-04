@@ -1,5 +1,6 @@
 //! Pure textual assembly for an explicitly selected inspected address and mode.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::formats::{Endian, VirtualAddress};
@@ -50,6 +51,86 @@ impl fmt::Display for AssemblyError {
 }
 
 impl std::error::Error for AssemblyError {}
+
+/// One parsed instruction retained for address-aware instruction search.
+///
+/// x86 operands are parsed once, including resolved symbol values. AArch64
+/// retains the bounded source and the exact symbol values consulted during
+/// validation so later candidate addresses cannot resolve against different
+/// document state.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct CompiledInstruction {
+    mode: DecodeMode,
+    source: CompiledSource,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum CompiledSource {
+    X86(syntax::Source),
+    Aarch64 {
+        text: String,
+        symbols: BTreeMap<String, VirtualAddress>,
+    },
+}
+
+impl CompiledInstruction {
+    pub(crate) fn new(
+        source: &str,
+        mode: DecodeMode,
+        endian: Endian,
+        address: VirtualAddress,
+        mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    ) -> Result<(Self, Vec<Vec<u8>>), AssemblyError> {
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(AssemblyError::SourceLimit);
+        }
+        if endian != Endian::Little {
+            return Err(AssemblyError::UnsupportedProfile);
+        }
+        let compiled = if mode == DecodeMode::Aarch64 {
+            let mut symbols = BTreeMap::new();
+            let mut tracked = |name: &str| {
+                let address = resolve(name);
+                if let Some(address) = address {
+                    symbols.insert(name.to_owned(), address);
+                }
+                address
+            };
+            let word = aarch64::encode(source, address, &mut tracked)?;
+            let compiled = Self {
+                mode,
+                source: CompiledSource::Aarch64 {
+                    text: source.to_owned(),
+                    symbols,
+                },
+            };
+            return Ok((compiled, vec![word.to_le_bytes().to_vec()]));
+        } else if mode.is_x86() {
+            CompiledSource::X86(syntax::parse(source, resolve)?)
+        } else {
+            return Err(AssemblyError::UnsupportedProfile);
+        };
+        let compiled = Self {
+            mode,
+            source: compiled,
+        };
+        let encodings = compiled.encodings_at(address)?;
+        Ok((compiled, encodings))
+    }
+
+    pub(crate) fn encodings_at(
+        &self,
+        address: VirtualAddress,
+    ) -> Result<Vec<Vec<u8>>, AssemblyError> {
+        match &self.source {
+            CompiledSource::X86(source) => x86::encode(source, self.mode, address),
+            CompiledSource::Aarch64 { text, symbols } => {
+                aarch64::encode(text, address, |name| symbols.get(name).copied())
+                    .map(|word| vec![word.to_le_bytes().to_vec()])
+            }
+        }
+    }
+}
 
 /// Assemble one instruction at the inspected address. The resolver maps
 /// case-sensitive symbol names to absolute virtual addresses.

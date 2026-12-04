@@ -3,7 +3,7 @@ use iced_x86::{Mnemonic, Register};
 use super::AssemblyError;
 use crate::formats::VirtualAddress;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Operand {
     Register(Register),
     Number(i128),
@@ -11,7 +11,7 @@ pub(super) enum Operand {
     Far { selector: i128, offset: i128 },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Memory {
     pub base: Register,
     pub index: Register,
@@ -21,14 +21,14 @@ pub(super) struct Memory {
     pub segment: Register,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum BranchForm {
     Any,
     Short,
     FarMemory,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Prefix {
     None,
     Lock,
@@ -36,6 +36,7 @@ pub(super) enum Prefix {
     Repne,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Source {
     pub mnemonic: Mnemonic,
     pub branch_form: BranchForm,

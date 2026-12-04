@@ -1675,6 +1675,132 @@ fn search_resume_survives_canceled_replacement_and_resets_after_edit() {
     assert!(editor.document().is_dirty());
 }
 
+fn assembled(source: &str, mode: instructions::DecodeMode, address: u64) -> Vec<u8> {
+    assembly::assemble(
+        source,
+        mode,
+        formats::Endian::Little,
+        formats::VirtualAddress::new(address),
+        |_| None,
+    )
+    .unwrap()
+    .remove(0)
+}
+
+fn raw_code_editor(bytes: &[u8], mode: instructions::DecodeMode) -> Editor<MemorySource> {
+    let mut editor = Editor::new(memory(bytes), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::SetRawBase(formats::VirtualAddress::new(0x1000)))
+        .unwrap();
+    editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+    editor.refresh_analysis();
+    editor
+}
+
+#[test]
+fn instruction_search_reassembles_x86_relative_targets_at_each_candidate_address() {
+    use instructions::DecodeMode;
+
+    let first = assembled("jmp 1010", DecodeMode::X86_32, 0x1000);
+    let second = assembled("jmp 1010", DecodeMode::X86_32, 0x1008);
+    assert_ne!(first, second);
+    let mut bytes = first.clone();
+    bytes.resize(8, 0x90);
+    bytes.extend_from_slice(&second);
+    let mut editor = raw_code_editor(&bytes, DecodeMode::X86_32);
+    let request = editor
+        .instruction_search_request(
+            &[InstructionSearchPart {
+                source: "jmp 1010".into(),
+                candidate: 0,
+            }],
+            DecodeMode::X86_32,
+            InstructionSearchStep::Command,
+        )
+        .unwrap();
+    editor.start_search(request);
+    assert_eq!(
+        editor.step_search(1).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(8).unwrap(),
+        Some(SearchProgress::Found(offset(8)))
+    );
+    assert_eq!(editor.last_search_match().unwrap().len, second.len() as u64);
+}
+
+#[test]
+fn instruction_search_distinguishes_command_and_byte_progression() {
+    use instructions::DecodeMode;
+
+    // The immediate contains 90h, but the next instruction is also a NOP.
+    let bytes = [0xB8, 0x90, 0, 0, 0, 0x90];
+    for (step, expected) in [
+        (InstructionSearchStep::Command, 5),
+        (InstructionSearchStep::Byte, 1),
+    ] {
+        let mut editor = raw_code_editor(&bytes, DecodeMode::X86_32);
+        let request = editor
+            .instruction_search_request(
+                &[InstructionSearchPart {
+                    source: "nop".into(),
+                    candidate: 0,
+                }],
+                DecodeMode::X86_32,
+                step,
+            )
+            .unwrap();
+        editor.start_search(request);
+        assert_eq!(
+            editor.step_search(8).unwrap(),
+            Some(SearchProgress::Found(offset(expected)))
+        );
+    }
+}
+
+#[test]
+fn instruction_search_reassembles_aarch64_and_preserves_a_canceled_query() {
+    use instructions::DecodeMode;
+
+    let first = assembled("b 1010", DecodeMode::Aarch64, 0x1000);
+    let second = assembled("b 1010", DecodeMode::Aarch64, 0x1008);
+    assert_ne!(first, second);
+    let mut bytes = first;
+    bytes.extend_from_slice(&assembled("nop", DecodeMode::Aarch64, 0x1004));
+    bytes.extend_from_slice(&second);
+    let mut editor = raw_code_editor(&bytes, DecodeMode::Aarch64);
+    let part = InstructionSearchPart {
+        source: "b 1010".into(),
+        candidate: 0,
+    };
+    let request = editor
+        .instruction_search_request(
+            std::slice::from_ref(&part),
+            DecodeMode::Aarch64,
+            InstructionSearchStep::Command,
+        )
+        .unwrap();
+    editor.start_search(request);
+    assert_eq!(
+        editor.step_search(1).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert!(matches!(
+        editor.step_search(1).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    editor.cancel_search();
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(4).unwrap(),
+        Some(SearchProgress::Found(offset(8)))
+    );
+}
+
 #[test]
 fn reversing_search_keeps_scope_and_overlaps_after_a_boundary_miss() {
     let mut editor = Editor::new(memory(b"aaaaaa"), false);

@@ -3,10 +3,10 @@ use hiewbie_core::extensions::Catalog;
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
     AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command,
-    CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern, MAX_READ_BYTES,
-    ReferenceDomain, ReferenceKind, ReferenceList, ReferenceListProgress, ReferenceScope,
-    ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRequest,
-    ViewMode, resolve_command,
+    CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern, InstructionSearchPart,
+    InstructionSearchStep, MAX_READ_BYTES, ReferenceDomain, ReferenceKind, ReferenceList,
+    ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
+    SearchProgress, SearchRequest, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -57,6 +57,13 @@ pub(crate) enum Request {
     Search {
         input: String,
         hex: bool,
+        backward: bool,
+    },
+    InstructionSearch {
+        input: String,
+        #[serde(default)]
+        by_byte: bool,
+        #[serde(default)]
         backward: bool,
     },
     SearchStep,
@@ -556,6 +563,49 @@ impl<S: ByteSource> Session<S> {
                 }
                 self.editor.start_search(request);
                 self.status = "Searching · Esc cancels".into();
+                return Ok(());
+            }
+            Request::InstructionSearch {
+                input,
+                by_byte,
+                backward,
+            } => {
+                self.editor.refresh_analysis();
+                let mode = self.editor.decode_context().mode.ok_or_else(|| {
+                    hiewbie_core::Error::Analysis(
+                        "Select an x86 or AArch64 decode profile first".into(),
+                    )
+                })?;
+                let parts = input
+                    .split('/')
+                    .map(str::trim)
+                    .map(|source| {
+                        if source.is_empty() {
+                            Err(hiewbie_core::Error::InvalidPattern(
+                                "instruction sequences cannot contain an empty item",
+                            ))
+                        } else {
+                            Ok(InstructionSearchPart {
+                                source: source.into(),
+                                candidate: 0,
+                            })
+                        }
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let mut request = self.editor.instruction_search_request(
+                    &parts,
+                    mode,
+                    if by_byte {
+                        InstructionSearchStep::Byte
+                    } else {
+                        InstructionSearchStep::Command
+                    },
+                )?;
+                if backward {
+                    request.direction = SearchDirection::Backward;
+                }
+                self.editor.start_search(request);
+                self.status = "Searching instructions · Esc cancels".into();
                 return Ok(());
             }
             Request::SearchStep => {
@@ -1297,6 +1347,53 @@ mod tests {
             .unwrap();
         assert_eq!(bytes, [0x90, 0x03, 0x90, 0x90, 0x90, 0xc3]);
         request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.frame().dirty);
+    }
+
+    #[test]
+    fn browser_instruction_search_keeps_slash_sequence_and_relative_semantics() {
+        use hiewbie_core::formats::{Endian, VirtualAddress};
+        use hiewbie_core::instructions::DecodeMode;
+
+        let branch = |address| {
+            hiewbie_core::assembly::assemble(
+                "jmp 10",
+                DecodeMode::X86_32,
+                Endian::Little,
+                VirtualAddress::new(address),
+                |_| None,
+            )
+            .unwrap()
+            .remove(0)
+        };
+        let first = branch(0);
+        let second = branch(8);
+        assert_ne!(first, second);
+        let mut bytes = first;
+        bytes.push(0x90);
+        bytes.resize(8, 0x90);
+        bytes.extend(second);
+        bytes.push(0x90);
+        let mut session = Session::new(MemorySource::new(bytes));
+
+        request(
+            &mut session,
+            r#"{"action":"instruction_search","input":"jmp 10 / nop"}"#,
+        );
+        assert_eq!(
+            session.frame().status,
+            "Searching instructions · Esc cancels"
+        );
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().cursor, "0000000000000000");
+        assert_eq!(session.frame().status, "Match at 0000000000000000");
+        assert_eq!(
+            session.editor.repeat_search(),
+            hiewbie_core::SearchRepeat::Started
+        );
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().cursor, "0000000000000008");
+        assert_eq!(session.frame().status, "Match at 0000000000000008");
         assert!(!session.frame().dirty);
     }
 }
