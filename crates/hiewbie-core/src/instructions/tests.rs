@@ -3,6 +3,7 @@ use super::*;
 
 const MAPPED: X86ReferenceOperands = X86ReferenceOperands::Mapped {
     slot_bytes_available: 8,
+    target_is_marked_data: false,
 };
 
 fn scan_references(

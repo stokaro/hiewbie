@@ -780,15 +780,20 @@ impl Analysis {
         }
         if let Some(image) = &self.executable {
             let offset = image.file_view_offset(address).map_err(analysis_error)?;
-            if self.instruction_window(offset).data.is_some() {
-                return Err(analysis_error("Code destination points into marked data"));
-            }
+            self.reject_marked_code_destination(offset)?;
             return check_target_offset(offset, len);
         }
         if !self.automatic_raw() {
             return self.virtual_offset(address, len);
         }
         check_target_offset(FileOffset::new(address.get()), len)
+    }
+
+    fn reject_marked_code_destination(&self, offset: FileOffset) -> Result<(), Error> {
+        if self.instruction_window(offset).data.is_some() {
+            return Err(analysis_error("Code destination points into marked data"));
+        }
+        Ok(())
     }
 
     pub fn operand_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
@@ -1150,6 +1155,7 @@ impl Analysis {
             }
         };
         let offset = self.operand_offset(address, len)?;
+        self.reject_marked_code_destination(offset)?;
         Ok((BranchTarget { address, mode }, offset))
     }
 

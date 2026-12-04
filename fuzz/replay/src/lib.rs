@@ -146,6 +146,8 @@ pub fn replay(target: Target) -> usize {
             + macho_data_conformance::check_member_selection_and_edits()
             + macho_data_conformance::check_x86_boundary()
             + macho_data_conformance::check_marked_branch_destination()
+            + macho_data_conformance::check_x86_marked_branch_navigation()
+            + macho_data_conformance::check_x86_marked_branch_references()
             + arm_literal_conformance::check()
             + arm_literal_conformance::check_a32_single_transfers()
             + arm_literal_conformance::check_a32_extra_transfers()

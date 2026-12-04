@@ -4,7 +4,7 @@ use hiewbie_core::formats::{FileRange, StructureStatus, VirtualAddress};
 use hiewbie_core::instructions::{DecodeMode, DecodeStatus};
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceHit, ReferenceKind,
-    ReferenceListProgress, ViewMode,
+    ReferenceListProgress, SearchProgress, ViewMode,
 };
 
 const CODE: u64 = 0x200;
@@ -422,6 +422,165 @@ pub fn check_marked_branch_destination() -> usize {
     assert_eq!(editor.navigation_order(), history);
     assert!(references(&mut editor, data, ReferenceListProgress::Complete).is_empty());
     1
+}
+
+fn x86_inline_targets(object: bool) -> Vec<u8> {
+    let address = if object {
+        OBJECT_CODE_VA
+    } else {
+        LINKED_CODE_VA
+    };
+    let mark = if object { address } else { address - HEADER_VA };
+    let mut bytes = image(
+        false,
+        object,
+        &[((mark + 0x18) as u32, 4, 1), ((mark + 0x20) as u32, 16, 1)],
+    );
+    word(&mut bytes, 4, 0x0100_0007, false); // x86-64.
+    let code = CODE as usize;
+    bytes[code..code + 0x20].fill(0x90);
+    // LLVM MC verifies the two branches and the RIP-relative LEA to
+    // the marked data at +18h, plus the two branches to RET at +1Ch.
+    bytes[code..code + 23].copy_from_slice(&[
+        0xff, 0x25, 0x1a, 0, 0, 0, 0xeb, 0x10, 0x48, 0x8d, 0x05, 0x09, 0, 0, 0, 0xeb, 0x0b, 0xff,
+        0x25, 0x11, 0, 0, 0,
+    ]);
+    bytes[code + 0x1c] = 0xc3;
+    offset(&mut bytes, code + 0x20, address + 0x18, false);
+    offset(&mut bytes, code + 0x28, address + 0x1c, false);
+    bytes
+}
+
+pub fn check_x86_marked_branch_navigation() -> usize {
+    for object in [false, true] {
+        let bytes = x86_inline_targets(object);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        let origin = FileOffset::new(CODE);
+        let code = FileOffset::new(CODE + 0x1c);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let rows = editor.code_rows(6).unwrap();
+        assert_eq!(rows[0].branch_number, Some(1));
+        assert_eq!(rows[1].branch_number, Some(2));
+        let history = editor.navigation_order();
+        let profile = editor.decode_context();
+        for label in [1, 2] {
+            let error = editor.dispatch(Command::FollowBranch(label)).unwrap_err();
+            assert!(error.to_string().contains("marked data"), "{error}");
+            assert_eq!(editor.cursor(), origin);
+            assert_eq!(editor.mode(), ViewMode::Code);
+            assert_eq!(editor.decode_context(), profile);
+            assert_eq!(editor.navigation_order(), history);
+        }
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(CODE + 0x20));
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        for label in [4, 5] {
+            editor.dispatch(Command::FollowBranch(label)).unwrap();
+            assert_eq!(editor.cursor(), code);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), origin);
+        }
+        assert!(editor.code_rows(1).unwrap()[0].indirect_target.is_none());
+    }
+    2
+}
+
+pub fn check_x86_marked_branch_references() -> usize {
+    for object in [false, true] {
+        let bytes = x86_inline_targets(object);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let data = FileOffset::new(CODE + 0x18);
+        let lea = FileOffset::new(CODE + 8);
+        editor.dispatch(Command::Goto(data)).unwrap();
+        for (command, expected) in [
+            (Command::FindReferences, SearchProgress::Found(lea)),
+            (Command::NextReference, SearchProgress::NotFound),
+        ] {
+            editor.dispatch(command).unwrap();
+            let result = (0..1024)
+                .filter_map(|_| editor.step_search(64).unwrap())
+                .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+            assert_eq!(result, Some(expected));
+            assert_eq!(editor.cursor(), lea);
+        }
+        let hits = references(&mut editor, data, ReferenceListProgress::Complete);
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].source.offset, lea);
+        assert_eq!(hits[0].kind, ReferenceKind::PcRelative);
+        assert_eq!(hits[0].bytes(), &[0x48, 0x8d, 5, 9, 0, 0, 0]);
+        assert!(
+            !editor
+                .reference_list()
+                .unwrap()
+                .query()
+                .classes()
+                .contains("Branch")
+        );
+
+        let hits = references(
+            &mut editor,
+            FileOffset::new(CODE + 0x20),
+            ReferenceListProgress::Complete,
+        );
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].source.offset, FileOffset::new(CODE));
+        assert_eq!(hits[0].kind, ReferenceKind::PcRelative);
+        assert_eq!(hits[0].bytes(), &[0xff, 0x25, 0x1a, 0, 0, 0]);
+
+        let hits = references(
+            &mut editor,
+            FileOffset::new(CODE + 0x1c),
+            ReferenceListProgress::Complete,
+        );
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        assert_eq!(hits[0].source.offset, FileOffset::new(CODE + 15));
+        assert_eq!(hits[1].source.offset, FileOffset::new(CODE + 17));
+        assert!(hits.iter().all(|hit| hit.kind == ReferenceKind::Branch));
+
+        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        let hits = references(&mut editor, data, ReferenceListProgress::Complete);
+        assert!(hits.iter().any(|hit| hit.source.offset == lea));
+        assert!(hits.iter().all(|hit| hit.kind != ReferenceKind::Branch));
+        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        references(&mut editor, data, ReferenceListProgress::Complete);
+
+        // Move the marker four bytes forward. The same pointer and direct
+        // displacement now identify code, while the old result list is stale.
+        let mark = if object {
+            OBJECT_CODE_VA
+        } else {
+            LINKED_CODE_VA - HEADER_VA
+        };
+        editor
+            .document_mut()
+            .overwrite(
+                FileOffset::new(TABLE),
+                &((mark + 0x1c) as u32).to_le_bytes(),
+            )
+            .unwrap();
+        assert!(editor.reference_list().is_none());
+        let hits = references(&mut editor, data, ReferenceListProgress::Complete);
+        assert_eq!(hits.len(), 3, "{hits:?}");
+        assert_eq!(hits[0].source.offset, FileOffset::new(CODE));
+        assert_eq!(hits[1].source.offset, FileOffset::new(CODE + 6));
+        assert!(
+            hits[..2]
+                .iter()
+                .all(|hit| hit.kind == ReferenceKind::Branch)
+        );
+        assert!(editor.document_mut().undo().unwrap());
+        assert!(editor.reference_list().is_none());
+        assert_eq!(
+            references(&mut editor, data, ReferenceListProgress::Complete).len(),
+            1
+        );
+    }
+    2
 }
 
 fn references(

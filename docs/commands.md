@@ -1864,7 +1864,10 @@ offsets. Unknown write extents limit the usable range, and unreadable loader
 tables can leave the entire ELF relocation inventory unavailable.
 For Mach-O images and objects, Decode displays checked `LC_DATA_IN_CODE`
 ranges as stored data. Aligned and byte-by-byte F6 scans skip those bytes as
-instruction starts. An incomplete table leaves verified ranges in effect
+instruction starts. Direct and statically addressed indirect x86 branches
+cannot open such a destination in Decode. F6 omits branch hits to that
+destination and still finds data operands referencing those bytes or the
+checked pointer slot. An incomplete table leaves verified ranges in effect
 and prevents a complete reference report. Use raw interpretation to inspect
 the same bytes as instructions. [Mach-O data records](format-records.md#mach-o32-mach-o64-and-universal-members)
 

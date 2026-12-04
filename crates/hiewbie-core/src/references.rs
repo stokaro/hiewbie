@@ -71,6 +71,7 @@ pub struct ReferenceQuery {
     pub raw_indirect_slots: bool,
     pub thumb_state_relocations: bool,
     mapped_x86_operands: bool,
+    marked_x86_data_target: bool,
 }
 
 impl ReferenceQuery {
@@ -119,6 +120,9 @@ impl ReferenceQuery {
             (true, ReferenceDomain::Raw, false) => "Branch",
             (true, ReferenceDomain::Raw, true) => "Branch, raw pointer candidate",
             (true, ReferenceDomain::Preferred, _) if !self.mapped_x86_operands => "Branch",
+            (true, ReferenceDomain::Preferred, _) if self.marked_x86_data_target => {
+                "PC-relative, absolute, literal candidate, relocation"
+            }
             (false, ReferenceDomain::Raw, false) => "Branch, PC-relative",
             (false, ReferenceDomain::Raw, true) => "Branch, PC-relative, raw pointer candidate",
             (true, ReferenceDomain::Preferred, _) => {
@@ -429,6 +433,7 @@ impl ReferenceScan {
                     .into_iter()
                     .find(|&width| pointer_span_is_backed(width))
                     .unwrap_or(0),
+                target_is_marked_data: analysis.instruction_window(cursor).data.is_some(),
             }
         } else if analysis.interpretation.base.is_some()
             && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
@@ -550,6 +555,13 @@ impl ReferenceScan {
             ),
             thumb_state_relocations: self.thumb_state_relocations,
             mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped { .. }),
+            marked_x86_data_target: matches!(
+                self.x86_operands,
+                X86ReferenceOperands::Mapped {
+                    target_is_marked_data: true,
+                    ..
+                }
+            ),
         }
     }
 
