@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
-use super::{ByteSource, Editor, Error, FileRange, ViewMode, VirtualAddress};
+use sha2::{Digest, Sha256};
+
+use super::{ByteSource, Command, Editor, Error, FileRange, ViewMode, VirtualAddress};
 use crate::analysis::{DecodeContext, Interpretation, analysis_error};
 use crate::assembly::AssemblyError;
 use crate::document::MAX_EDIT_BYTES;
 use crate::formats::Endian;
-use crate::instructions::{DecodeMode, DecodedInstruction};
+use crate::instructions::{DecodeMode, DecodedInstruction, MAX_INSTRUCTION_BYTES};
 
 /// The maximum replacement span selected by the caller.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -20,6 +22,72 @@ pub enum AssemblyPadding {
     Nop,
 }
 
+/// A selected instruction encoding and the preconditions of its reviewed overwrite.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AssemblyReplay {
+    pub(super) address: VirtualAddress,
+    pub(super) offset: super::FileOffset,
+    pub(super) span: u32,
+    pub(super) mode: DecodeMode,
+    pub(super) padding: AssemblyPadding,
+    pub(super) expected: [u8; 32],
+    encoding: [u8; MAX_INSTRUCTION_BYTES],
+    encoding_len: u8,
+}
+
+impl AssemblyReplay {
+    pub(crate) fn new(
+        range: FileRange,
+        address: VirtualAddress,
+        mode: DecodeMode,
+        encoding: &[u8],
+        padding: AssemblyPadding,
+        expected: [u8; 32],
+    ) -> Option<Self> {
+        let span = u32::try_from(range.len).ok()?;
+        if encoding.is_empty()
+            || encoding.len() > MAX_INSTRUCTION_BYTES
+            || range.len < encoding.len() as u64
+            || range.len > MAX_EDIT_BYTES as u64
+            || range.end().is_err()
+            || address.get().checked_add(range.len - 1).is_none()
+        {
+            return None;
+        }
+        if !mode.is_x86()
+            && (mode != DecodeMode::Aarch64
+                || encoding.len() != 4
+                || !address.get().is_multiple_of(4)
+                || (padding == AssemblyPadding::Nop && !span.is_multiple_of(4)))
+        {
+            return None;
+        }
+        let mut bytes = [0; MAX_INSTRUCTION_BYTES];
+        bytes[..encoding.len()].copy_from_slice(encoding);
+        Some(Self {
+            address,
+            offset: range.offset,
+            span,
+            mode,
+            padding,
+            expected,
+            encoding: bytes,
+            encoding_len: encoding.len() as u8,
+        })
+    }
+
+    pub(super) fn encoding(&self) -> &[u8] {
+        &self.encoding[..usize::from(self.encoding_len)]
+    }
+
+    fn range(&self) -> FileRange {
+        FileRange {
+            offset: self.offset,
+            len: u64::from(self.span),
+        }
+    }
+}
+
 /// Reviewed bytes bound to one edit session, position, profile, and generation.
 #[derive(Debug)]
 pub struct AssemblyPatch {
@@ -31,6 +99,8 @@ pub struct AssemblyPatch {
     range: FileRange,
     original: Vec<u8>,
     replacement: Vec<u8>,
+    encoding_len: u8,
+    padding: AssemblyPadding,
 }
 
 impl AssemblyPatch {
@@ -143,29 +213,10 @@ impl<S: ByteSource> Editor<S> {
             len: span as u64,
         };
         let address = instruction.address;
-        self.check_assembly_range(range, address)?;
-        let mut original = vec![0; span];
-        let read = self.document.read_at(range.offset, &mut original)?;
-        if read != span {
-            return Err(analysis_error("Assembly span extends beyond the file"));
-        }
-        let mut replacement = bytes;
-        if padding == AssemblyPadding::Nop {
-            match mode {
-                mode if mode.is_x86() => replacement.resize(span, 0x90),
-                DecodeMode::Aarch64 if span.is_multiple_of(4) => {
-                    while replacement.len() < span {
-                        replacement.extend_from_slice(&[0x1f, 0x20, 0x03, 0xd5]);
-                    }
-                }
-                DecodeMode::Aarch64 => {
-                    return Err(analysis_error(
-                        "AArch64 NOP padding requires a four-byte-aligned span",
-                    ));
-                }
-                _ => return Err(analysis_error("NOP padding is unavailable in this profile")),
-            }
-        }
+        let original = self.read_assembly_span(range, address)?;
+        let encoding_len = u8::try_from(bytes.len())
+            .map_err(|_| analysis_error("Assembly candidate exceeds the instruction byte limit"))?;
+        let replacement = assembly_replacement(bytes, mode, span, padding)?;
         Ok(AssemblyPatch {
             session: Arc::clone(self.edit_session.as_ref().ok_or(Error::NotEditing)?),
             generation: self.document.generation(),
@@ -175,6 +226,8 @@ impl<S: ByteSource> Editor<S> {
             range,
             original,
             replacement,
+            encoding_len,
+            padding,
         })
     }
 
@@ -192,17 +245,83 @@ impl<S: ByteSource> Editor<S> {
         {
             return Err(analysis_error("Assembly preview is stale. Assemble again."));
         }
-        self.check_assembly_range(patch.range, patch.address)?;
-        let mut current = vec![0; patch.original.len()];
-        if self.document.read_at(patch.range.offset, &mut current)? != current.len()
-            || current != patch.original
-        {
+        let current = self.read_assembly_span(patch.range, patch.address)?;
+        if current != patch.original {
             return Err(analysis_error("Assembly preview is stale. Assemble again."));
         }
-        self.document
-            .overwrite(patch.range.offset, &patch.replacement)?;
-        self.cursor = self.clamp(patch.range.offset.get() + patch.replacement.len() as u64);
-        self.interrupt_recording("An assembled patch has no portable command");
+        let recorded = if self.is_recording() {
+            let mode = patch
+                .context
+                .mode
+                .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
+            let replay = AssemblyReplay::new(
+                patch.range,
+                patch.address,
+                mode,
+                &patch.replacement[..usize::from(patch.encoding_len)],
+                patch.padding,
+                Sha256::digest(&current).into(),
+            )
+            .ok_or_else(|| analysis_error("The reviewed span cannot be recorded"))?;
+            Some(Command::ReplayAssembly(replay))
+        } else {
+            None
+        };
+        self.overwrite_assembly_patch(patch.range, &patch.replacement)?;
+        if let Some(command) = recorded {
+            self.record_completed(command);
+        }
+        Ok(())
+    }
+
+    pub(super) fn replay_assembly_patch(&mut self, patch: AssemblyReplay) -> Result<(), Error> {
+        let (mode, instruction) = self.assembly_site()?;
+        if self.cursor != patch.offset || mode != patch.mode || instruction.address != patch.address
+        {
+            return Err(analysis_error(
+                "Recorded assembly requires the reviewed offset, address, and decode mode",
+            ));
+        }
+        if u64::from(patch.span) < instruction.length as u64 {
+            return Err(analysis_error(
+                "Recorded assembly span is smaller than the current instruction",
+            ));
+        }
+        let range = patch.range();
+        let current = self.read_assembly_span(range, patch.address)?;
+        let actual: [u8; 32] = Sha256::digest(&current).into();
+        if actual != patch.expected {
+            return Err(analysis_error("Recorded assembly span bytes have changed"));
+        }
+        let replacement = assembly_replacement(
+            patch.encoding().to_vec(),
+            mode,
+            current.len(),
+            patch.padding,
+        )?;
+        self.overwrite_assembly_patch(range, &replacement)
+    }
+
+    fn read_assembly_span(
+        &mut self,
+        range: FileRange,
+        address: VirtualAddress,
+    ) -> Result<Vec<u8>, Error> {
+        self.check_assembly_range(range, address)?;
+        let mut original = vec![0; range.len as usize];
+        if self.document.read_at(range.offset, &mut original)? != original.len() {
+            return Err(analysis_error("Assembly span extends beyond the file"));
+        }
+        Ok(original)
+    }
+
+    fn overwrite_assembly_patch(
+        &mut self,
+        range: FileRange,
+        replacement: &[u8],
+    ) -> Result<(), Error> {
+        self.document.overwrite(range.offset, replacement)?;
+        self.cursor = self.clamp(range.offset.get() + replacement.len() as u64);
         Ok(())
     }
 
@@ -283,6 +402,31 @@ impl<S: ByteSource> Editor<S> {
         }
         Ok(())
     }
+}
+
+fn assembly_replacement(
+    mut bytes: Vec<u8>,
+    mode: DecodeMode,
+    span: usize,
+    padding: AssemblyPadding,
+) -> Result<Vec<u8>, Error> {
+    if padding == AssemblyPadding::Nop {
+        match mode {
+            mode if mode.is_x86() => bytes.resize(span, 0x90),
+            DecodeMode::Aarch64 if span.is_multiple_of(4) => {
+                while bytes.len() < span {
+                    bytes.extend_from_slice(&[0x1f, 0x20, 0x03, 0xd5]);
+                }
+            }
+            DecodeMode::Aarch64 => {
+                return Err(analysis_error(
+                    "AArch64 NOP padding requires a four-byte-aligned span",
+                ));
+            }
+            _ => return Err(analysis_error("NOP padding is unavailable in this profile")),
+        }
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]

@@ -104,7 +104,7 @@ mod script;
 use block_fill::BlockFill;
 use block_transfer::PendingTransfer;
 
-pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
+pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan};
 pub use block_import::BlockImportPlan;
 pub use catalog::{
     ArgumentInfo, COMMAND_SCHEMA_VERSION, COMMANDS, CommandExecution, CommandInfo, CommandRequest,
@@ -189,6 +189,7 @@ pub enum Command {
         value: u64,
     },
     OpenAssembly,
+    ReplayAssembly(AssemblyReplay),
     NopInstruction,
     OpenStrings,
     OpenExtensions,
@@ -1820,6 +1821,7 @@ impl<S: ByteSource> Editor<S> {
                 self.assembly_site()?;
                 return Ok(Effect::OpenAssembly);
             }
+            Command::ReplayAssembly(patch) => self.replay_assembly_patch(patch)?,
             Command::NopInstruction => {
                 self.check_nop_block()?;
                 let patch = self.preview_assembly_patch(

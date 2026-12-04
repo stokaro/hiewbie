@@ -1,8 +1,8 @@
 use crate::formats::{Endian, VirtualAddress};
 use crate::instructions::DecodeMode;
 use crate::{
-    AssemblyPadding, AssemblySpan, Command, Document, Editor, Error, FileOffset, MemorySource,
-    ViewMode,
+    AssemblyPadding, AssemblySpan, Command, CommandScript, Document, Editor, Error, FileOffset,
+    MemorySource, ViewMode,
 };
 
 use crate::aarch64_images;
@@ -235,6 +235,81 @@ fn encoding_selection_previews_each_candidate_before_commit() {
     assert!(editor.apply_assembly_patch(&first).is_err());
     editor.dispatch(Command::Undo).unwrap();
     assert_eq!(logical(&mut editor), original);
+}
+
+#[test]
+fn recording_replays_only_the_committed_encoding_and_checks_the_reviewed_tail() {
+    let original = [0xcc; 8];
+    let mut editor = raw(&original, DecodeMode::X86_32, false);
+    editor.begin_recording().unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let _canceled = editor
+        .preview_assembly_patch("nop", 0, AssemblySpan::Explicit(5), AssemblyPadding::Nop)
+        .unwrap();
+    let accepted = editor
+        .preview_assembly_patch(
+            "nop",
+            2,
+            AssemblySpan::Explicit(5),
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    editor.apply_assembly_patch(&accepted).unwrap();
+    let recording = editor.finish_recording().unwrap();
+    let script = CommandScript::decode(&serde_json::to_vec(&recording).unwrap()).unwrap();
+    let [begin, replay]: [_; 2] = script.prepare().unwrap().try_into().unwrap();
+    assert_eq!(begin, Command::BeginEdit);
+    assert_eq!(replay.id(), "edit.replay-assembly");
+
+    let mut copy = raw(&original, DecodeMode::X86_32, false);
+    copy.dispatch(begin).unwrap();
+    copy.dispatch(replay).unwrap();
+    let patched = [0x0f, 0x1f, 0, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc];
+    assert_eq!(logical(&mut copy), patched);
+    assert_eq!(copy.cursor().get(), 3);
+    copy.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut copy), original);
+    assert!(!copy.document_mut().undo().unwrap());
+    copy.dispatch(Command::Redo).unwrap();
+    assert_eq!(logical(&mut copy), patched);
+
+    let mut changed_tail = original;
+    changed_tail[4] = 0xff;
+    for (bytes, mode, base, cursor) in [
+        (changed_tail, DecodeMode::X86_32, 0x1000, 0),
+        (original, DecodeMode::X86_64, 0x1000, 0),
+        (original, DecodeMode::X86_32, 0x2000, 0),
+        (original, DecodeMode::X86_32, 0x1000, 1),
+    ] {
+        let mut copy = raw(&bytes, mode, false);
+        copy.dispatch(Command::SetRawBase(VirtualAddress::new(base)))
+            .unwrap();
+        copy.dispatch(Command::Goto(FileOffset::new(cursor)))
+            .unwrap();
+        copy.dispatch(begin).unwrap();
+        assert!(copy.dispatch(replay).is_err());
+        assert_eq!(copy.cursor().get(), cursor);
+        assert_eq!(copy.document().generation(), 0);
+        assert_eq!(logical(&mut copy), bytes);
+        assert!(copy.is_editing());
+        assert!(!copy.document_mut().undo().unwrap());
+    }
+
+    let mut read_only = raw(&original, DecodeMode::X86_32, true);
+    assert!(matches!(read_only.dispatch(replay), Err(Error::ReadOnly)));
+}
+
+#[test]
+fn direct_nop_records_only_its_outer_command() {
+    let mut editor = raw(&[0x89, 0xc3, 0xcc], DecodeMode::X86_32, false);
+    editor.begin_recording().unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::NopInstruction).unwrap();
+    assert_eq!(
+        editor.finish_recording().unwrap().prepare().unwrap(),
+        [Command::BeginEdit, Command::NopInstruction]
+    );
+    assert_eq!(logical(&mut editor), [0x90, 0x90, 0xcc]);
 }
 
 #[test]

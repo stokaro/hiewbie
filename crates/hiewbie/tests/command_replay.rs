@@ -1,6 +1,10 @@
 use std::fs;
 use std::process::{Command, Output};
 
+use hiewbie_core::{
+    AssemblyPadding, AssemblySpan, Command as EditCommand, Document, Editor, FileOffset,
+    MemorySource, ViewMode, instructions::DecodeMode,
+};
 use serde_json::{Value, json};
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
@@ -8,6 +12,70 @@ mod dos_images;
 
 fn hiewbie() -> Command {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
+}
+
+#[test]
+fn replay_checks_recorded_aarch64_patch_beyond_the_initial_fingerprint() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("code.bin");
+    let script_path = directory.path().join("patch.json");
+    let mut original = vec![0x55; 144];
+    original[128..132].copy_from_slice(&0xd65f_03c0_u32.to_le_bytes());
+    let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), false);
+    editor.begin_recording().unwrap();
+    for command in [
+        EditCommand::SetMode(ViewMode::Code),
+        EditCommand::SetDecodeMode(Some(DecodeMode::Aarch64)),
+        EditCommand::Goto(FileOffset::new(128)),
+        EditCommand::BeginEdit,
+    ] {
+        editor.dispatch(command).unwrap();
+    }
+    let patch = editor
+        .preview_assembly_patch("b 88", 0, AssemblySpan::Explicit(8), AssemblyPadding::Nop)
+        .unwrap();
+    editor.apply_assembly_patch(&patch).unwrap();
+    let mut script = editor.finish_recording().unwrap();
+    for command in [EditCommand::Undo, EditCommand::Redo] {
+        script.commands.push(command.request().unwrap());
+    }
+    let mut script = serde_json::to_value(script).unwrap();
+    script["inspect"] = json!({"offset": 127, "length": 10});
+    fs::write(&source, &original).unwrap();
+    fs::write(&script_path, serde_json::to_vec(&script).unwrap()).unwrap();
+    let replay = || {
+        hiewbie()
+            .arg("--replay-commands")
+            .arg(&script_path)
+            .arg(&source)
+            .output()
+            .unwrap()
+    };
+    let output = replay();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        report["bytes"],
+        json!([0x55, 2, 0, 0, 0x14, 0x1f, 0x20, 3, 0xd5, 0x55])
+    );
+    assert_eq!(report["cursor"], "136");
+    assert_eq!(report["commands_run"], 7);
+    assert_eq!(fs::read(&source).unwrap(), original);
+
+    original[135] = 0x99;
+    fs::write(&source, &original).unwrap();
+    let stale = replay();
+    assert!(!stale.status.success());
+    let error = String::from_utf8_lossy(&stale.stderr);
+    assert!(
+        error.contains("Recorded assembly span bytes have changed"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&source).unwrap(), original);
 }
 
 #[test]

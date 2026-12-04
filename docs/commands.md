@@ -266,6 +266,14 @@ command. Canceling a draft or typing only one Hex digit adds no command.
 Completed block fills and transfers record their accepted arguments. Finish the
 recording before saving the binary or switching files.
 
+Accepting an assembler preview records the selected opcode bytes, reviewed span,
+and explicit NOP padding choice as one `edit.replay-assembly` command. Playback
+requires Code edit at the same file offset, virtual address, and little-endian
+decode mode. It checks a SHA-256 digest of the entire reviewed span, including
+bytes that a shorter encoding preserves. A mismatch leaves the failed step
+unapplied. Apply decoding overrides before replay or record the commands that
+select them. The resulting overwrite has one undo step.
+
 Open the manager with Ctrl+Minus or F1 then `-`. Use R to start or stop, I to
 inspect commands and arguments, N to rename, or P to play. In the step list,
 use the arrow keys to select a step, U or D to move it, and X or Delete to
@@ -310,8 +318,8 @@ a separate patched download. Escape stops after the completed steps.
 
 Portable recordings use hiewbie JSON. Loading a file with the observed
 [legacy HIEW macro signature](reference/hiew-8.63.md#h24-macro-files)
-reports a format error before playback. Recording committed assembly, checksum
-repair, file import, and byte searches remains open.
+reports a format error before playback. Recording checksum repair, file import,
+and byte searches remains open.
 
 ### Modification time on exit
 

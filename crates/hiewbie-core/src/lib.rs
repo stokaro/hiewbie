@@ -38,7 +38,7 @@ pub use block::{
 };
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
-    ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan,
+    ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan, BlockImportPlan,
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
     CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
     EncodedCharacter, FileLayoutSnapshot, FileNavigation, IntegerEditor, IntegerTarget,

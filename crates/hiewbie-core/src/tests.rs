@@ -912,6 +912,20 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ExportPatch,
         Command::OpenCalculator,
         Command::OpenAssembly,
+        Command::ReplayAssembly(
+            crate::AssemblyReplay::new(
+                crate::formats::FileRange {
+                    offset: offset(0),
+                    len: 1,
+                },
+                crate::formats::VirtualAddress::new(0),
+                crate::instructions::DecodeMode::X86_32,
+                &[0x90],
+                crate::AssemblyPadding::Preserve,
+                [0; 32],
+            )
+            .unwrap(),
+        ),
         Command::NopInstruction,
         Command::OpenStrings,
         Command::GotoString(0),

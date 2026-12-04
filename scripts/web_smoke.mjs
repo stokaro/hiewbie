@@ -512,6 +512,51 @@ try {
     await poll("discarded reviewed patch", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
 
+    const recordedFixture = join(directory, "asm-replay.bin");
+    const assemblyMacro = join(directory, "assembly.json");
+    const staleAssemblyFixture = join(directory, "asm-replay-stale.bin");
+    const assemblySteps = [
+        { id: "view.set-mode", arguments: { mode: "code" } },
+        { id: "analysis.set-architecture", arguments: { mode: "x86-32" } },
+        { id: "edit.begin" },
+        { id: "edit.replay-assembly", arguments: { patch: {
+            offset: "0", address: "0", span: "4", mode: "x86-32",
+            encoding: [0x0f, 0x1f, 0x00], padding: "nop",
+            original_sha256: [...createHash("sha256").update(assemblyOriginal.subarray(0, 4)).digest()],
+        } } },
+    ];
+    await writeFile(assemblyMacro, JSON.stringify({ schema_version: 1, commands: assemblySteps }));
+    const staleAssembly = Buffer.from(assemblyOriginal);
+    staleAssembly[3] = 0xcc;
+    await writeFile(staleAssemblyFixture, staleAssembly);
+    await selectFile("#file", staleAssemblyFixture);
+    await poll("the changed assembly fixture", async () => (await text("#filename")) === "asm-replay-stale.bin");
+    await playMacro(assemblyMacro);
+    await waitStatus("Recorded assembly span bytes have changed");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await key("Escape");
+    await poll("discarded failed assembly playback", async () => !(await text("#position")).includes("EDITMODE"));
+
+    await writeFile(recordedFixture, assemblyOriginal);
+    await selectFile("#file", recordedFixture);
+    await poll("the unchanged assembly fixture", async () => (await text("#filename")) === "asm-replay.bin");
+    await playMacro(assemblyMacro);
+    await waitPosition("0000000000000004");
+    await key("z", true);
+    await poll("one undo clears the recorded patch", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo restores the recorded patch", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("asm-replay.bin.patched", assemblyOriginal.length),
+        Buffer.from([0x0f, 0x1f, 0x00, 0x90, 0x90, 0xc3]));
+    assert.deepEqual(await readFile(recordedFixture), assemblyOriginal);
+    await key("Escape");
+    await poll("discarded the recorded patch", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium rejected changed bytes and replayed the recorded encoding as one undoable overwrite.");
+
     const aarch64PatchFixture = join(directory, "arm64-asm-review.bin");
     const aarch64Original = Buffer.from("C0035FD6C0035FD6E0031FAA", "hex");
     await writeFile(aarch64PatchFixture, aarch64Original);

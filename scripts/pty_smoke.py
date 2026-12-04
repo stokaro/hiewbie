@@ -4349,6 +4349,7 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
     original[0x200:0x210] = bytes.fromhex("B8 01 02 03 04 CC CC CC CC CC CC CC CC CC CC CC")
     path.write_bytes(original)
     mtime_ns = path.stat().st_mtime_ns
+    macro = directory / "assembly.json"
 
     def open_code(session: PtySession) -> None:
         session.send(F8, "Inspect the executable")
@@ -4366,6 +4367,7 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
                     session.fail(f"missing assembler output {check!r} after {label}")
 
         open_code(session)
+        session.send(F1 + b".", "Start recording at the mapped instruction", expect_output=b"Recording commands")
         session.send(F3, "Enter Decode edit mode")
         step(F2, "Open the HIEW-style assembler with the current instruction", b"CommandSelect: Off")
         step(b"\x15badopcode\r", "Reject an invalid instruction in a nested alert", b"Illegal instruction")
@@ -4381,6 +4383,9 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
         session.send(b"\x1a", "Undo the entire selected encoding")
         session.send(b"\x19", "Redo the same encoding")
         session.expect_file(bytes(original), mtime_ns=mtime_ns)
+        session.send(F1 + b".", "Stop recording", expect_output=b"Recorded")
+        session.send(F1 + b"-sassembly.json\r", "Save the recorded edit", commit_path=macro)
+        session.send(ESC, "Close the macro manager")
         session.send(F9, "Save the reviewed patch", commit_path=path)
         expected = bytearray(original)
         expected[0x200:0x203] = bytes.fromhex("0F 1F 00")
@@ -4388,6 +4393,21 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
         session.send(ESC, "Exit Decode view", expect_exit=True)
         session.finish()
         events = sanitized_events(session.events, str(path.parent.resolve()))
+
+    script = json.loads(macro.read_text())
+    ids = [step["id"] for step in script["commands"]]
+    if ids != ["edit.begin", "edit.replay-assembly", "edit.undo", "edit.redo"]:
+        raise SmokeFailure(f"unexpected assembly recording commands: {ids!r}")
+    script["inspect"] = {"offset": 0x200, "length": 6}
+    macro.write_text(json.dumps(script))
+    copy = directory / "independent.exe"
+    copy.write_bytes(original)
+    result = subprocess.run(
+        [binary, "--replay-commands", macro, copy],
+        capture_output=True, check=True, timeout=10,
+    )
+    if json.loads(result.stdout)["bytes"] != list(expected[0x200:0x206]) or copy.read_bytes() != original:
+        raise SmokeFailure("headless replay differs from the recorded assembly or changed the source")
 
     with PtySession(binary, path, "reopen x86 instruction patch") as session:
         open_code(session)
