@@ -1969,6 +1969,12 @@ Headless replays include the current page in the `references` report. Its scope,
 instruction-start policy, profile, backend version, byte order, reference
 classes, and scan position describe the analysis. Each instruction row also
 reports its effective mode, including hits in mixed ARM and Thumb code.
+In automatic ARM ELF interpretation, the terminal and browser list the source
+profiles in the selected range and show that ELF boundaries limit instruction
+starts. Both strides skip ELF-marked data as instruction sources. A range
+containing only marked data can still return relocation hits. JSON preserves
+the default `profile` and adds `source_profiles`, which is empty for such a
+data-only range. An explicit Decode profile disables the ARM ELF annotations.
 
 [Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types),
 the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html),

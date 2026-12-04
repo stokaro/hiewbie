@@ -223,6 +223,7 @@ fn replay_reference_list_reports_the_selected_page_and_exact_source() {
     let references = &report["references"];
     assert_eq!(references["scope"], "file");
     assert_eq!(references["profile"], "x86-32");
+    assert_eq!(references["source_profiles"], json!(["x86-32"]));
     assert_eq!(references["decoder_backend"], "iced-x86 1.22.0");
     assert_eq!(references["endian"], "little");
     assert_eq!(

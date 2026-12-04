@@ -2545,6 +2545,63 @@ try {
     assert.deepEqual(await readFile(armPeFixture), armPeBytes);
     console.log("PASS: Chromium found an ARM PE instruction and its independent Thumb pointer relocation.");
 
+    const mixedArmElfBytes = Buffer.alloc(0x2a0);
+    // Linked ELF32 with one PT_LOAD and local $a, $t and $d annotations.
+    Buffer.from("7f454c46010101", "hex").copy(mixedArmElfBytes);
+    for (const [at, word] of [[16, 2], [18, 40], [40, 52], [42, 32], [44, 1], [46, 40], [48, 4]]) {
+        mixedArmElfBytes.writeUInt16LE(word, at);
+    }
+    const armSymbols = Buffer.from("\0$a\0$t\0$d\0");
+    for (const [at, word] of [
+        [20, 1], [24, 0x1000], [28, 52], [32, 0x200], [36, 0x05000200],
+        [52, 1], [56, 0x100], [60, 0x1000], [64, 0x1000], [68, 0x14],
+        [72, 0x14], [76, 5], [80, 0x100],
+    ]) {
+        mixedArmElfBytes.writeUInt32LE(word, at);
+    }
+    for (const [index, fields] of [
+        [1, [1, 6, 0x1000, 0x100, 0x14, 0, 0, 4, 0]],
+        [2, [2, 0, 0, 0x130, 64, 3, 4, 4, 16]],
+        [3, [3, 0, 0, 0x180, armSymbols.length, 0, 0, 1, 0]],
+    ]) {
+        fields.forEach((value, field) => mixedArmElfBytes.writeUInt32LE(
+            value, 0x200 + index * 40 + (field + 1) * 4,
+        ));
+    }
+    for (const [index, [symbol, address]] of [[1, 0x1000], [4, 0x1008], [7, 0x1010]].entries()) {
+        const at = 0x140 + index * 16;
+        mixedArmElfBytes.writeUInt32LE(symbol, at);
+        mixedArmElfBytes.writeUInt32LE(address, at + 4);
+        mixedArmElfBytes.writeUInt16LE(1, at + 14);
+    }
+    armSymbols.copy(mixedArmElfBytes, 0x180);
+    mixedArmElfBytes.writeUInt32LE(0xe28f0004, 0x100); // A32 ADR to 0x100c.
+    mixedArmElfBytes.writeUInt16LE(0xe000, 0x108); // Thumb B to 0x100c.
+    mixedArmElfBytes.writeUInt16LE(0x4770, 0x10c); // Thumb BX LR.
+    mixedArmElfBytes.writeUInt32LE(0xe24f000c, 0x110); // Same ADR target, but marked as data.
+    const mixedArmFixture = join(directory, "arm-elf-reference-scopes.elf");
+    await writeFile(mixedArmFixture, mixedArmElfBytes);
+    await selectFile("#file", mixedArmFixture);
+    await poll("the mixed ARM ELF fixture", async () =>
+        (await text("#filename")) === "arm-elf-reference-scopes.elf");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":268}');
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text("#dialog-form"), /Region 100\.\.114 · arm\/thumb .*Cmd.*skip marked data/);
+    assert.match(await text(referenceRows), /0100.*PC-relative \(arm\).*04008FE2/);
+    assert.match(await text(referenceRows), /0108.*Branch \(thumb\).*00E0/);
+    await referenceButton("Close");
+    await runNamed("block.select-file-range", '{"offset":272,"length":4}');
+    await runNamed("navigate.goto", '{"offset":268}');
+    await runNamed("analysis.toggle-reference-alignment");
+    await runNamed("analysis.reference-list", '{"scope":"selection"}');
+    await waitReferencePage("Page 1 · 0 hits · No references");
+    assert.match(await text("#dialog-form"), /Selection 110\.\.114 · data only .*1b.*no instruction starts/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(mixedArmFixture), mixedArmElfBytes);
+    console.log("PASS: Chromium reported mixed ARM ELF reference profiles and excluded marked data.");
+
     const conflictingPeFixture = join(directory, "pe-conflicting-base-writes.exe");
     const conflictingPeBytes = Buffer.from(peImportBytes);
     conflictingPeBytes.fill(0, 0x200);

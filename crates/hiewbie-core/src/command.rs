@@ -1332,7 +1332,7 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
         scan.raw_pointers = raw_pointers;
-        let query = scan.query(scope, domain);
+        let query = scan.query(&self.analysis, scope, domain);
         self.cancel_search();
         self.reference_list = Some(ReferenceList::new(query, scan));
         Ok(())

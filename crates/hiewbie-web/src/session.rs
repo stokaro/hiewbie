@@ -135,9 +135,13 @@ impl ReferencePage {
         } else {
             "BE"
         };
-        let revision = query
+        let mut profile = query.source_profile_label();
+        if let Some(revision) = query
             .arm_revision
-            .map_or(String::new(), |revision| format!(" {revision}"));
+            .filter(|_| !query.source_modes().is_empty())
+        {
+            profile.push_str(&format!(" {revision}"));
+        }
         let end = query.range.offset.get() + query.range.len;
         let policy = if query.mode.is_x86() && query.hiew_x86 {
             " HIEW"
@@ -147,9 +151,8 @@ impl ReferencePage {
         Self {
             title: format!("References to {}", query.destination_label()),
             scope: format!(
-                "{scope} {:X}..{end:X} · {}{revision}{policy} {endian} · {stride} · {starts}",
+                "{scope} {:X}..{end:X} · {profile}{policy} {endian} · {stride} · {starts}",
                 query.range.offset.get(),
-                query.mode
             ),
             classes: query.classes(),
             selected,
@@ -168,12 +171,18 @@ impl ReferencePage {
                 .hits()
                 .iter()
                 .map(|hit| {
-                    let kind = match hit.kind {
+                    let mut kind = match hit.kind {
                         ReferenceKind::Relocation { record } => {
                             format!("{} ({:X})", hit.kind, record.offset.get())
                         }
                         _ => hit.kind.to_string(),
                     };
+                    if let Some(mode) = hit
+                        .instruction_mode
+                        .filter(|_| query.source_modes().len() > 1)
+                    {
+                        kind.push_str(&format!(" ({mode})"));
+                    }
                     ReferenceRow {
                         offset: format!("{:016X}", hit.source.offset.get()),
                         kind,

@@ -57,6 +57,7 @@ struct ReferenceReport<'a> {
     target: String,
     domain: &'static str,
     profile: String,
+    source_profiles: Vec<String>,
     decoder_backend: &'static str,
     endian: &'static str,
     arm_revision: Option<String>,
@@ -108,6 +109,11 @@ impl<'a> ReferenceReport<'a> {
                 ReferenceDomain::Ne => "ne",
             },
             profile: query.mode.to_string(),
+            source_profiles: query
+                .source_modes()
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             decoder_backend: query.mode.backend(),
             endian: match query.endian {
                 Endian::Little => "little",

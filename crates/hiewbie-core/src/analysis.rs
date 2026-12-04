@@ -12,7 +12,7 @@ use crate::instructions::{
     decode_in_profile, decode_thumb_with_it, mapped_data, thumb_encoded_width, x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
-use crate::symbols::{self, ArmMappingKind, SymbolTable};
+use crate::symbols::{self, ArmMapping, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable};
 
 mod thumb_it;
@@ -561,6 +561,13 @@ impl Analysis {
         }
     }
 
+    pub(crate) fn arm_instruction_mappings(&self) -> &[ArmMapping] {
+        self.symbols
+            .as_ref()
+            .filter(|_| self.interpretation.mode.is_none())
+            .map_or(&[], |symbols| symbols.arm_mappings.as_slice())
+    }
+
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
         if let Some(image) = &self.executable
             && !image.macho_code_data.is_empty()
@@ -585,11 +592,7 @@ impl Analysis {
                 data: None,
             };
         }
-        let spans = self
-            .symbols
-            .as_ref()
-            .filter(|_| self.interpretation.mode.is_none())
-            .map_or(&[][..], |symbols| symbols.arm_mappings.as_slice());
+        let spans = self.arm_instruction_mappings();
         let index = spans.partition_point(|span| span.range.offset <= offset);
         let previous = index.checked_sub(1).map(|i| spans[i]);
         if let Some(span) = previous.filter(|span| span.range.contains(offset)) {

@@ -259,6 +259,9 @@ table does not imply that a selected backend implements every extension.
   in both directions before changing navigation state.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
   Report candidate starts, decoder profile, and reference classes.
+  For ARM ELF, report the source profiles and mapping-symbol bounds relevant to
+  the chosen scope. Aligned and byte-by-byte scans exclude marked data as an
+  instruction source while retaining backed relocation candidates.
   With an explicit raw base, check instruction and heuristic pointer sources
   only inside the representable 64-bit address range.
   In mapped images, require each byte of a reference source to have a contiguous,

@@ -10,6 +10,7 @@ use crate::instructions::{
     scan_dos_references, scan_ne_references, scan_references,
 };
 use crate::navigation::NavigationPosition;
+use crate::symbols::{ArmMapping, ArmMappingKind};
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgress};
 
 const LOOKAHEAD_BYTES: usize = MAX_INSTRUCTION_BYTES - 1;
@@ -62,6 +63,7 @@ pub struct ReferenceQuery {
     pub range: FileRange,
     pub destination: VirtualAddress,
     pub domain: ReferenceDomain,
+    /// The fallback profile outside annotated instruction ranges.
     pub mode: DecodeMode,
     pub arm_revision: Option<ArmRevision>,
     pub hiew_x86: bool,
@@ -72,6 +74,57 @@ pub struct ReferenceQuery {
     pub thumb_state_relocations: bool,
     mapped_x86_operands: bool,
     marked_x86_data_target: bool,
+    boundaries: ReferenceBoundaries,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ReferenceBoundaries {
+    Default,
+    ArmElf { arm: bool, thumb: bool, data: bool },
+}
+
+impl ReferenceBoundaries {
+    fn from_arm_mappings(
+        mappings: &[ArmMapping],
+        start: FileOffset,
+        end: FileOffset,
+        fallback: DecodeMode,
+    ) -> Self {
+        // The parser supplies sorted, disjoint, checked ranges. A selection
+        // inside a range still uses its annotation.
+        let first = mappings
+            .partition_point(|span| span.range.offset < start && !span.range.contains(start));
+        let mut spans = mappings[first..]
+            .iter()
+            .take_while(|span| span.range.offset < end)
+            .peekable();
+        if spans.peek().is_none() {
+            return Self::Default;
+        }
+
+        let (mut arm, mut thumb, mut data) = (false, false, false);
+        let mut uses_fallback = false;
+        let mut boundary = start;
+        for span in spans {
+            let Ok(span_end) = span.range.end() else {
+                continue;
+            };
+            uses_fallback |= boundary < span.range.offset;
+            boundary = span_end;
+            match span.kind {
+                ArmMappingKind::Arm => arm = true,
+                ArmMappingKind::Thumb => thumb = true,
+                ArmMappingKind::Data => data = true,
+            }
+            if arm && thumb && data {
+                break;
+            }
+        }
+        uses_fallback |= boundary < end;
+        arm |= uses_fallback && fallback == DecodeMode::Arm;
+        thumb |= uses_fallback && fallback == DecodeMode::Thumb;
+        Self::ArmElf { arm, thumb, data }
+    }
 }
 
 impl ReferenceQuery {
@@ -88,10 +141,50 @@ impl ReferenceQuery {
         }
     }
 
+    /// Instruction profiles considered for sources in the selected range.
+    pub fn source_modes(&self) -> &[DecodeMode] {
+        match self.boundaries {
+            ReferenceBoundaries::Default => std::slice::from_ref(&self.mode),
+            ReferenceBoundaries::ArmElf { arm, thumb, .. } => match (arm, thumb) {
+                (true, true) => &[DecodeMode::Arm, DecodeMode::Thumb],
+                (true, false) => &[DecodeMode::Arm],
+                (false, true) => &[DecodeMode::Thumb],
+                (false, false) => &[],
+            },
+        }
+    }
+
+    pub fn source_profile_label(&self) -> String {
+        match self.source_modes() {
+            [] => "data only".to_owned(),
+            [mode] => mode.to_string(),
+            [first, second, ..] => format!("{first}/{second}"),
+        }
+    }
+
     /// Assumptions used to choose candidate instruction starts.
     pub const fn instruction_starts(self) -> &'static str {
+        if let ReferenceBoundaries::ArmElf { arm, thumb, data } = self.boundaries {
+            if !arm && !thumb {
+                return "ELF-marked data (no instruction starts)";
+            }
+            return match (self.bytewise, data) {
+                (true, true) => {
+                    "Byte starts within mapped and ELF symbol bounds (skip marked data)"
+                }
+                (true, false) => "Byte starts within mapped and ELF symbol bounds",
+                (false, true) => {
+                    "ISA alignment at scope, mapped and ELF symbol bounds (skip marked data)"
+                }
+                (false, false) => "ISA alignment at scope, mapped and ELF symbol bounds",
+            };
+        }
         if self.bytewise {
-            return "Every byte is a candidate";
+            return if matches!(self.domain, ReferenceDomain::Preferred) {
+                "Mapped byte starts outside marked data"
+            } else {
+                "Every addressable byte is a candidate"
+            };
         }
         match (self.domain, self.mode.is_x86()) {
             (ReferenceDomain::Raw, true) => "Decode forward from scope start",
@@ -109,6 +202,20 @@ impl ReferenceQuery {
     }
 
     pub const fn classes(self) -> &'static str {
+        if matches!(
+            self.boundaries,
+            ReferenceBoundaries::ArmElf {
+                arm: false,
+                thumb: false,
+                ..
+            }
+        ) {
+            return if self.thumb_state_relocations {
+                "Relocation (including Thumb state)"
+            } else {
+                "Relocation"
+            };
+        }
         if self.raw_indirect_slots {
             return if self.raw_pointers {
                 "Branch, indirect slot, raw pointer candidate"
@@ -530,8 +637,9 @@ impl ReferenceScan {
         Ok(())
     }
 
-    pub(crate) const fn query(
+    pub(crate) fn query(
         &self,
+        analysis: &Analysis,
         scope: ReferenceScope,
         domain: ReferenceDomain,
     ) -> ReferenceQuery {
@@ -554,6 +662,12 @@ impl ReferenceScan {
                 X86ReferenceOperands::IndirectSlots { .. }
             ),
             thumb_state_relocations: self.thumb_state_relocations,
+            boundaries: ReferenceBoundaries::from_arm_mappings(
+                analysis.arm_instruction_mappings(),
+                self.next,
+                FileOffset::new(self.end),
+                self.profile.mode,
+            ),
             mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped { .. }),
             marked_x86_data_target: matches!(
                 self.x86_operands,

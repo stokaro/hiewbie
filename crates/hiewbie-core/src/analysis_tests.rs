@@ -2832,6 +2832,110 @@ fn elf_reference_scan_loads_arm_mapping_symbols_from_hex() {
 }
 
 #[test]
+fn arm_elf_reference_list_reports_the_selected_mapping_boundaries() {
+    let mut bytes = arm_elf_with_mapping_symbols(2);
+    // Two code references to 0x118 and a matching ADR encoding in inline data.
+    put32(&mut bytes, 0x100, 0xe28f_0010);
+    put16(&mut bytes, 0x110, 0xe002);
+    put32(&mut bytes, 0x120, 0xe24f_0010);
+    let mut editor = editor(bytes);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x118)))
+        .unwrap();
+
+    let scan = |editor: &mut Editor<MemorySource>, scope| {
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: Some(scope),
+                raw_pointers: None,
+            })
+            .unwrap();
+        let progress = (0..256)
+            .map(|_| editor.step_reference_list(3).unwrap())
+            .find(|progress| *progress != ReferenceListProgress::Scanning);
+        assert_eq!(progress, Some(ReferenceListProgress::Complete));
+        let list = editor.reference_list().unwrap();
+        (list.query(), list.hits().to_vec())
+    };
+    for scope in [ReferenceScope::Image, ReferenceScope::Region] {
+        let (query, hits) = scan(&mut editor, scope);
+        assert_eq!(query.scope, scope);
+        assert_eq!(query.source_modes(), &[DecodeMode::Arm, DecodeMode::Thumb]);
+        assert_eq!(query.source_profile_label(), "arm/thumb");
+        assert_eq!(
+            hits.iter()
+                .map(|hit| (hit.source.offset.get(), hit.instruction_mode, hit.kind))
+                .collect::<Vec<_>>(),
+            [
+                (0x100, Some(DecodeMode::Arm), ReferenceKind::PcRelative),
+                (0x110, Some(DecodeMode::Thumb), ReferenceKind::Branch),
+            ],
+        );
+        assert_eq!(
+            query.instruction_starts(),
+            "ISA alignment at scope, mapped and ELF symbol bounds (skip marked data)",
+        );
+    }
+
+    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    let (query, hits) = scan(&mut editor, ReferenceScope::Region);
+    assert!(query.bytewise);
+    assert_eq!(
+        query.instruction_starts(),
+        "Byte starts within mapped and ELF symbol bounds (skip marked data)",
+    );
+    assert!(hits.iter().any(|hit| hit.source.offset.get() == 0x110));
+    assert!(
+        hits.iter()
+            .all(|hit| !(0x120..0x124).contains(&hit.source.offset.get()))
+    );
+    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+
+    for (offset, len, source_mode, label, boundary) in [
+        (0x110, 0x10, Some(DecodeMode::Thumb), "thumb", true),
+        (0x112, 0x0e, Some(DecodeMode::Thumb), "thumb", true),
+        (0x121, 3, None, "data only", true),
+        (0x124, 4, Some(DecodeMode::Arm), "arm", true),
+        (0x128, 4, Some(DecodeMode::Arm), "arm", false),
+    ] {
+        let range = crate::formats::FileRange {
+            offset: FileOffset::new(offset),
+            len,
+        };
+        editor.dispatch(Command::SelectFileBlock(range)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x118)))
+            .unwrap();
+        let (query, hits) = scan(&mut editor, ReferenceScope::Selection);
+        assert_eq!(query.range, range);
+        assert_eq!(query.source_modes(), source_mode.as_slice());
+        assert_eq!(query.source_profile_label(), label);
+        assert_eq!(query.instruction_starts().contains("ELF"), boundary);
+        if source_mode.is_none() {
+            assert_eq!(
+                query.instruction_starts(),
+                "ELF-marked data (no instruction starts)"
+            );
+            assert!(!query.classes().contains("Branch"));
+            assert!(query.classes().starts_with("Relocation"));
+            assert!(hits.is_empty());
+        }
+    }
+
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)))
+        .unwrap();
+    let (query, hits) = scan(&mut editor, ReferenceScope::Region);
+    assert_eq!(query.source_modes(), &[DecodeMode::Arm]);
+    assert_eq!(
+        query.instruction_starts(),
+        "ISA alignment at scope and mapped bounds"
+    );
+    assert!(hits.iter().any(|hit| hit.source.offset.get() == 0x120));
+}
+
+#[test]
 fn arm_elf_mapping_symbols_select_rows_and_never_decode_inline_data() {
     for file_type in [1, 2] {
         let specimen = arm_elf_with_mapping_symbols(file_type);
