@@ -10,7 +10,7 @@ use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
     ByteSource, Command, Editor, HexSearchPattern, InstructionSearchPart, InstructionSearchStep,
     MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
-    SearchRequest, ViewMode,
+    SearchRequest, SelectedInstructionSearchPart, ViewMode,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -40,7 +40,7 @@ pub(super) struct SearchDialog {
     pub(super) help: Option<super::Help>,
     pub(super) history: Option<HistoryMenu>,
     pub(super) assembly: Option<SearchAssembly>,
-    instruction_parts: Vec<InstructionSearchPart>,
+    instruction_parts: Vec<SelectedInstructionSearchPart>,
     instruction_mode: Option<DecodeMode>,
     instruction_step: InstructionSearchStep,
 }
@@ -199,7 +199,7 @@ enum SearchQuery {
         table: Arc<TranslationTable>,
     },
     Instructions {
-        parts: Vec<InstructionSearchPart>,
+        parts: Vec<SelectedInstructionSearchPart>,
         mode: DecodeMode,
         step: InstructionSearchStep,
     },
@@ -227,7 +227,7 @@ impl SearchHistoryEntry {
             SearchQuery::Instructions { parts, mode, step } => {
                 let source = parts
                     .iter()
-                    .map(|part| part.source.as_str())
+                    .map(SelectedInstructionSearchPart::source)
                     .collect::<Vec<_>>()
                     .join(" / ");
                 (
@@ -390,7 +390,7 @@ impl SearchDialog {
                     .map_err(|error| error.to_string())?
             }
             SearchQuery::Instructions { parts, mode, step } => editor
-                .instruction_search_request(parts, *mode, *step)
+                .selected_instruction_search_request(parts, *mode, *step)
                 .map_err(|error| error.to_string())?,
         }
         .with_non_overlapping_forward_repeat();
@@ -605,10 +605,11 @@ impl SearchDialog {
                 if self.legacy_unicode {
                     return Err("Open Search in Hex to recall this instruction query".into());
                 }
+                let mut parts = parts.clone();
                 let preview = editor
-                    .instruction_search_preview(parts, *mode)
+                    .preview_selected_instruction_search(&mut parts, *mode)
                     .map_err(search_assembly_error)?;
-                self.set_instruction_preview(parts.clone(), *mode, *step, &preview);
+                self.set_instruction_preview(parts, *mode, *step, &preview);
             }
         }
         if !matches!(&entry.query, SearchQuery::Instructions { .. }) {
@@ -711,7 +712,7 @@ impl SearchDialog {
         }
     }
 
-    fn append_instruction(&mut self, bytes: &[u8]) -> Result<(), String> {
+    fn append_instruction(&mut self, bytes: &[Option<u8>]) -> Result<(), String> {
         let mut query = if self.field == SearchField::Hex {
             self.hex_input()
         } else {
@@ -720,9 +721,7 @@ impl SearchDialog {
         if !query.is_empty() {
             query.push(' ');
         }
-        query.push_str(&format_hex(
-            &bytes.iter().copied().map(Some).collect::<Vec<_>>(),
-        ));
+        query.push_str(&format_hex(bytes));
         HexSearchPattern::parse(&query).map_err(|error| error.to_string())?;
         self.input.set(hex_field_units(&query));
         self.field = SearchField::Hex;
@@ -731,12 +730,12 @@ impl SearchDialog {
 
     fn set_instruction_preview(
         &mut self,
-        parts: Vec<InstructionSearchPart>,
+        parts: Vec<SelectedInstructionSearchPart>,
         mode: DecodeMode,
         step: InstructionSearchStep,
-        bytes: &[u8],
+        bytes: &[Option<u8>],
     ) {
-        let hex = format_hex(&bytes.iter().copied().map(Some).collect::<Vec<_>>());
+        let hex = format_hex(bytes);
         self.input.set(hex_field_units(&hex));
         self.field = SearchField::Hex;
         self.instruction_parts = parts;
@@ -1094,7 +1093,7 @@ impl<S: ByteSource> Ui<S> {
                         }
                     }
                 } else if input.select {
-                    match self.editor.assemble_search_instruction_after(
+                    match self.editor.assemble_search_instruction_after_selected(
                         &dialog.instruction_parts,
                         &source,
                         input.mode,
@@ -1148,8 +1147,14 @@ impl<S: ByteSource> Ui<S> {
         };
         let semantic = !dialog.instruction_parts.is_empty() || empty;
         let mut parts = dialog.instruction_parts.clone();
-        parts.extend(new_parts);
-        let computed = self.editor.instruction_search_preview(&parts, input.mode);
+        parts.extend(
+            new_parts
+                .into_iter()
+                .map(SelectedInstructionSearchPart::from),
+        );
+        let computed = self
+            .editor
+            .preview_selected_instruction_search(&mut parts, input.mode);
         match computed {
             Ok(bytes) => {
                 if semantic {

@@ -691,6 +691,14 @@ try {
         Expect-Screen '00000008' 'ASCII:'
         Send-Key F7 0 $shift
         Expect-Screen '00000103' 'ASCII:'
+        Send-Key F7
+        Expect-Screen 'Hex: 0F 84 07 FF FF FF C3'
+        Send-Key D9 57; Send-Key D0 48; Send-Key PageDown
+        Expect-Screen 'ByCmd] jz 10'
+        Send-Key Enter 13
+        Expect-Screen 'Hex: 0F 84 07 FF FF FF C3' 'History'
+        Send-Key Escape 27
+        Expect-Screen '00000103' 'ASCII:'
         Send-Key F7 0 $alt
         Expect-Screen ([string][char]0x2191 + 'FRO')
         Send-Key F7 0 $shift

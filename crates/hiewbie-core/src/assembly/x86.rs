@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use iced_x86::{
     Code, CpuidFeature, Decoder, DecoderOptions, Encoder, EncodingKind, Instruction, Mnemonic,
     OpCodeInfo, OpCodeOperandKind as Kind, OpKind, Register,
@@ -17,9 +19,34 @@ enum BindError {
 /// form of the same mnemonic falls out of range.
 #[derive(Clone, Debug)]
 pub(super) struct BranchDisplacement {
-    offset: usize,
-    width: usize,
+    field: Range<usize>,
     target: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct X86BranchTemplate {
+    mode: DecodeMode,
+    bytes: Vec<u8>,
+    field: Range<usize>,
+}
+
+impl X86BranchTemplate {
+    pub(super) fn bind(
+        &self,
+        source: &Source,
+        mode: DecodeMode,
+    ) -> Result<(Vec<u8>, BranchDisplacement), AssemblyError> {
+        if self.mode != mode {
+            return Err(AssemblyError::UnsupportedProfile);
+        }
+        let [Operand::Number(target)] = source.operands.as_slice() else {
+            return Err(AssemblyError::UnsupportedForm(
+                "Expected a relative branch target",
+            ));
+        };
+        let displacement = BranchDisplacement::new(self.field.clone(), *target)?;
+        Ok((self.bytes.clone(), displacement))
+    }
 }
 
 impl BranchDisplacement {
@@ -49,29 +76,60 @@ impl BranchDisplacement {
                 "Invalid relative branch displacement field",
             ));
         }
-        let target = u64::try_from(*target).map_err(|_| {
+        Self::new(offset..offset + width, *target).map(Some)
+    }
+
+    fn new(field: Range<usize>, target: i128) -> Result<Self, AssemblyError> {
+        let target = u64::try_from(target).map_err(|_| {
             AssemblyError::OutOfRange("Branch target is outside the virtual address space")
         })?;
-        Ok(Some(Self {
-            offset,
-            width,
-            target,
-        }))
+        Ok(Self { field, target })
+    }
+
+    pub(super) fn template(&self, mode: DecodeMode, bytes: &[u8]) -> X86BranchTemplate {
+        let mut bytes = bytes.to_vec();
+        bytes[self.field.clone()].fill(0);
+        X86BranchTemplate {
+            mode,
+            bytes,
+            field: self.field.clone(),
+        }
+    }
+
+    fn displacement(&self, address: VirtualAddress, len: usize) -> Option<[u8; 16]> {
+        let end = address.get().checked_add(len as u64)?;
+        let displacement = i128::from(self.target) - i128::from(end);
+        fits_signed(displacement, (self.field.len() * 8) as u32).then(|| displacement.to_le_bytes())
+    }
+
+    pub(super) fn append_preview(
+        &self,
+        address: VirtualAddress,
+        template: &[u8],
+        output: &mut Vec<Option<u8>>,
+    ) {
+        let start = output.len();
+        output.extend(template.iter().copied().map(Some));
+        let field = &mut output[start + self.field.start..start + self.field.end];
+        match self.displacement(address, template.len()) {
+            Some(displacement) => {
+                for (cell, byte) in field.iter_mut().zip(displacement) {
+                    *cell = Some(byte);
+                }
+            }
+            None => field.fill(None),
+        }
     }
 
     pub(super) fn matches(&self, address: VirtualAddress, template: &[u8], actual: &[u8]) -> bool {
-        if actual.len() != template.len() {
-            return false;
-        }
-        let Some(end) = address.get().checked_add(template.len() as u64) else {
-            return false;
-        };
-        let displacement = i128::from(self.target) - i128::from(end);
-        let field_end = self.offset + self.width;
-        fits_signed(displacement, (self.width * 8) as u32)
-            && actual[..self.offset] == template[..self.offset]
-            && actual[field_end..] == template[field_end..]
-            && actual[self.offset..field_end] == displacement.to_le_bytes()[..self.width]
+        actual.len() == template.len()
+            && self
+                .displacement(address, template.len())
+                .is_some_and(|displacement| {
+                    actual[..self.field.start] == template[..self.field.start]
+                        && actual[self.field.end..] == template[self.field.end..]
+                        && actual[self.field.clone()] == displacement[..self.field.len()]
+                })
     }
 }
 

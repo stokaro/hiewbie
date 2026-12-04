@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::assembly::SelectedInstructionEncoding;
+use crate::assembly::{SelectedInstructionEncoding, X86BranchTemplate};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
@@ -72,6 +72,29 @@ impl InstructionSearchPart {
                 })
             })
             .collect()
+    }
+}
+
+/// A search item whose selected x86 branch form can be retained across addresses.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SelectedInstructionSearchPart {
+    pub(crate) part: InstructionSearchPart,
+    pub(crate) branch: Option<X86BranchTemplate>,
+}
+
+impl SelectedInstructionSearchPart {
+    pub fn source(&self) -> &str {
+        &self.part.source
+    }
+
+    pub(crate) fn selection(&self) -> (&InstructionSearchPart, Option<&X86BranchTemplate>) {
+        (&self.part, self.branch.as_ref())
+    }
+}
+
+impl From<InstructionSearchPart> for SelectedInstructionSearchPart {
+    fn from(part: InstructionSearchPart) -> Self {
+        Self { part, branch: None }
     }
 }
 

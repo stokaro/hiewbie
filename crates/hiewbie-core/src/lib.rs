@@ -64,6 +64,7 @@ pub use references::{
 pub use search::{
     HexSearchPattern, InstructionSearchPart, InstructionSearchStep, MAX_SEARCH_PATTERN_BYTES,
     Search, SearchCase, SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
+    SelectedInstructionSearchPart,
 };
 
 #[cfg(test)]

@@ -10,6 +10,8 @@ mod aarch64;
 mod syntax;
 mod x86;
 
+pub(crate) use x86::X86BranchTemplate;
+
 #[cfg(test)]
 mod aarch64_tests;
 #[cfg(test)]
@@ -89,6 +91,41 @@ enum EncodingAddress {
 impl SelectedInstructionEncoding {
     pub(crate) fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    pub(crate) fn branch_template(&self, mode: DecodeMode) -> Option<X86BranchTemplate> {
+        match &self.address {
+            EncodingAddress::X86Branch(branch) => Some(branch.template(mode, &self.bytes)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn append_branch_preview(
+        &self,
+        address: VirtualAddress,
+        output: &mut Vec<Option<u8>>,
+    ) {
+        if let EncodingAddress::X86Branch(branch) = &self.address {
+            branch.append_preview(address, &self.bytes, output);
+        }
+    }
+
+    pub(crate) fn bind_x86_branch(
+        source: &str,
+        mode: DecodeMode,
+        endian: Endian,
+        template: &X86BranchTemplate,
+        resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    ) -> Result<Self, AssemblyError> {
+        if endian != Endian::Little {
+            return Err(AssemblyError::UnsupportedProfile);
+        }
+        let source = syntax::parse(source, resolve)?;
+        let (bytes, branch) = template.bind(&source, mode)?;
+        Ok(Self {
+            bytes,
+            address: EncodingAddress::X86Branch(branch),
+        })
     }
 
     pub(crate) fn matches(&self, address: VirtualAddress, actual: &[u8]) -> bool {

@@ -3061,6 +3061,64 @@ fn search_assembler_history_reassembles_a_slash_sequence_after_raw_base_changes(
 }
 
 #[test]
+fn search_assembler_history_preserves_branch_forms_across_displacement_ranges() {
+    let mut source = vec![0xcc; 0x10a];
+    source[..7].copy_from_slice(&[0x0f, 0x84, 0x0a, 0, 0, 0, 0xc3]);
+    source[0x20..0x23].copy_from_slice(&[0x74, 0xee, 0xc3]);
+    // The preview's placeholder must not match this branch to a different target.
+    source[0x40..0x43].copy_from_slice(&[0x74, 0, 0xc3]);
+    source[0x103..].copy_from_slice(&[0x0f, 0x84, 0x07, 0xff, 0xff, 0xff, 0xc3]);
+
+    for (choose_near, preview, expected_hit, len) in [
+        (true, "0F 84 07 FF FF FF C3", 0x103, 7),
+        (false, "74 ?? C3", 0x20, 3),
+    ] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(4));
+        type_text(&mut ui, "jz 10");
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 80, 25).contains("Select command"));
+        if choose_near {
+            key(&mut ui, KeyCode::Down);
+        }
+        key(&mut ui, KeyCode::Enter);
+        type_text(&mut ui, "ret");
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(
+            ui.editor.last_search_hit(),
+            Some(FileOffset::new(if choose_near { 0 } else { 0x20 }))
+        );
+
+        ui.dispatch(Command::Goto(FileOffset::new(0x103)));
+        key(&mut ui, KeyCode::F(7));
+        let frame = screen(&mut ui, 80, 25);
+        assert!(frame.contains(&format!("Hex: {preview}")), "{frame}");
+        type_text(&mut ui, "CC");
+        key(&mut ui, KeyCode::PageDown);
+        assert!(screen(&mut ui, 80, 25).contains("ByCmd] jz"));
+        key(&mut ui, KeyCode::Enter);
+        let frame = screen(&mut ui, 80, 25);
+        assert!(frame.contains(&format!("Hex: {preview}")), "{frame}");
+
+        if !choose_near {
+            key(&mut ui, KeyCode::F(2));
+        }
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        let hit = ui.editor.last_search_match().unwrap();
+        assert_eq!((hit.offset, hit.len), (FileOffset::new(expected_hit), len));
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn search_assembler_appends_a_sequence_at_the_address_after_the_existing_prefix() {
     let original = [0x90, 0xe9, 0x0a, 0, 0, 0, 0xc3];
     let mut ui = ui(&original);

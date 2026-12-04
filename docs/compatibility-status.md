@@ -375,7 +375,12 @@ address, excludes the canceled scan, and preserves the generated file's bytes
 and modification time. This run covers the Unix PTY path for `UX-CODE-02`.
 The [Windows ConPTY prompt suite](../scripts/windows_prompt_smoke.ps1) checks
 the same x86-32 fixture at 80×25, including Escape during a running scan,
-history recall, and reverse continuation through Alt+F7 and Shift+F7.
+history recall, and reverse continuation through Alt+F7 and Shift+F7. Terminal
+regressions recover the selected near and short x86 forms when reopening Search
+or recalling history at an address outside short-branch range. They verify the
+recomputed near displacement, the short displacement placeholder, and identical
+search targets before and after recall. The Windows suite also reopens and
+recalls the near query after moving to its farthest hit.
 The [Chromium replay][Web test] finds the same x86-32 sequence, repeats through
 Shift+F7, cancels a different instruction scan, and resumes the accepted query
 with the Search dialog's repeat button. Both controls use the core's saved

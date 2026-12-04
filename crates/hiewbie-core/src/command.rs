@@ -30,7 +30,7 @@ use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{
     ByteSource, DisplayBase, DisplayBaseRequest, Document, DocumentRevision, Error, FileOffset,
     InstructionSearchPart, InstructionSearchStep, JumpTable, MAX_SEARCH_PATTERN_BYTES,
-    SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
+    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, SelectedInstructionSearchPart,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
@@ -748,7 +748,35 @@ impl<S: ByteSource> Editor<S> {
         source: &str,
         mode: DecodeMode,
     ) -> Result<Vec<Vec<u8>>, Error> {
-        if prefix.is_empty() {
+        self.assemble_search_after(prefix.iter().map(|part| (part, None)), source, mode)
+    }
+
+    /// Enumerate encodings after a search prefix with retained branch forms.
+    pub fn assemble_search_instruction_after_selected(
+        &mut self,
+        prefix: &[SelectedInstructionSearchPart],
+        source: &str,
+        mode: DecodeMode,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        self.assemble_search_after(
+            prefix.iter().map(SelectedInstructionSearchPart::selection),
+            source,
+            mode,
+        )
+    }
+
+    fn assemble_search_after<'a>(
+        &mut self,
+        prefix: impl ExactSizeIterator<
+            Item = (
+                &'a InstructionSearchPart,
+                Option<&'a assembly::X86BranchTemplate>,
+            ),
+        >,
+        source: &str,
+        mode: DecodeMode,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        if prefix.len() == 0 {
             return self.assemble_search_instruction(source, mode);
         }
         let (plan, _, address) =
@@ -771,7 +799,28 @@ impl<S: ByteSource> Editor<S> {
         mode: DecodeMode,
         step: InstructionSearchStep,
     ) -> Result<SearchRequest, Error> {
-        let (plan, _, _) = self.compile_instruction_search(parts, mode, step, true)?;
+        let (plan, _, _) = self.compile_instruction_search(
+            parts.iter().map(|part| (part, None)),
+            mode,
+            step,
+            true,
+        )?;
+        SearchRequest::instructions(plan)
+    }
+
+    /// Compile a search using branch forms retained by the dialog preview.
+    pub fn selected_instruction_search_request(
+        &mut self,
+        parts: &[SelectedInstructionSearchPart],
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+    ) -> Result<SearchRequest, Error> {
+        let (plan, _, _) = self.compile_instruction_search(
+            parts.iter().map(SelectedInstructionSearchPart::selection),
+            mode,
+            step,
+            true,
+        )?;
         SearchRequest::instructions(plan)
     }
 
@@ -783,22 +832,58 @@ impl<S: ByteSource> Editor<S> {
         parts: &[InstructionSearchPart],
         mode: DecodeMode,
     ) -> Result<Vec<u8>, Error> {
-        self.compile_instruction_search(parts, mode, InstructionSearchStep::Command, false)
-            .map(|(_, bytes, _)| bytes)
+        let (plan, _, _) = self.compile_instruction_search(
+            parts.iter().map(|part| (part, None)),
+            mode,
+            InstructionSearchStep::Command,
+            false,
+        )?;
+        Ok(plan
+            .parts
+            .iter()
+            .flat_map(|part| part.bytes())
+            .copied()
+            .collect())
     }
 
-    fn compile_instruction_search(
+    /// Preview and retain the selected x86 branch forms. An unavailable
+    /// displacement at the current address is represented by missing bytes.
+    pub fn preview_selected_instruction_search(
         &mut self,
-        parts: &[InstructionSearchPart],
+        parts: &mut [SelectedInstructionSearchPart],
+        mode: DecodeMode,
+    ) -> Result<Vec<Option<u8>>, Error> {
+        let (plan, preview, _) = self.compile_instruction_search(
+            parts.iter().map(SelectedInstructionSearchPart::selection),
+            mode,
+            InstructionSearchStep::Command,
+            false,
+        )?;
+        for (part, encoding) in parts.iter_mut().zip(plan.parts) {
+            if part.branch.is_none() {
+                part.branch = encoding.branch_template(mode);
+            }
+        }
+        Ok(preview)
+    }
+
+    fn compile_instruction_search<'a>(
+        &mut self,
+        parts: impl ExactSizeIterator<
+            Item = (
+                &'a InstructionSearchPart,
+                Option<&'a assembly::X86BranchTemplate>,
+            ),
+        >,
         mode: DecodeMode,
         step: InstructionSearchStep,
         align_aarch64_template: bool,
-    ) -> Result<(InstructionPatternPlan, Vec<u8>, VirtualAddress), Error> {
+    ) -> Result<(InstructionPatternPlan, Vec<Option<u8>>, VirtualAddress), Error> {
         self.refresh_flat_assembly()?;
         if !mode.is_x86() && mode != DecodeMode::Aarch64 {
             return Err(Error::Assembly(AssemblyError::UnsupportedProfile));
         }
-        if parts.is_empty() {
+        if parts.len() == 0 {
             return Err(Error::InvalidPattern("the instruction pattern is empty"));
         }
         if parts.len() > MAX_SEARCH_PATTERN_BYTES {
@@ -831,35 +916,46 @@ impl<S: ByteSource> Editor<S> {
         };
         let mut compiled_parts = Vec::with_capacity(parts.len());
         let mut preview = Vec::new();
-        for part in parts {
-            let (instruction, candidates) = CompiledInstruction::new(
-                part.source.trim(),
-                mode,
-                context.endian,
-                address,
-                |name| self.resolve_assembly_symbol(name),
-            )
+        for (part, branch) in parts {
+            let source = part.source.trim();
+            let mut resolve = |name: &str| self.resolve_assembly_symbol(name);
+            let encoding = if let Some(template) = branch {
+                assembly::SelectedInstructionEncoding::bind_x86_branch(
+                    source,
+                    mode,
+                    context.endian,
+                    template,
+                    &mut resolve,
+                )
+            } else {
+                let (instruction, candidates) =
+                    CompiledInstruction::new(source, mode, context.endian, address, &mut resolve)
+                        .map_err(Error::Assembly)?;
+                let bytes = candidates
+                    .into_iter()
+                    .nth(part.candidate)
+                    .ok_or_else(|| analysis_error("No such assembly candidate"))?;
+                instruction.select_encoding(address, bytes)
+            }
             .map_err(Error::Assembly)?;
-            let bytes = candidates
-                .into_iter()
-                .nth(part.candidate)
-                .ok_or_else(|| analysis_error("No such assembly candidate"))?;
-            if bytes.len() > MAX_SEARCH_PATTERN_BYTES - preview.len() {
+            let len = encoding.bytes().len();
+            if len > MAX_SEARCH_PATTERN_BYTES - preview.len() {
                 return Err(Error::InvalidPattern(
                     "instruction search pattern is too large",
                 ));
             }
-            let encoding = instruction
-                .select_encoding(address, bytes)
-                .map_err(Error::Assembly)?;
+            if branch.is_some() {
+                encoding.append_branch_preview(address, &mut preview);
+            } else {
+                preview.extend(encoding.bytes().iter().copied().map(Some));
+            }
             address = address
                 .get()
-                .checked_add(encoding.bytes().len() as u64)
+                .checked_add(len as u64)
                 .map(VirtualAddress::new)
                 .ok_or(Error::Assembly(AssemblyError::OutOfRange(
                     "Instruction pattern address overflows",
                 )))?;
-            preview.extend_from_slice(encoding.bytes());
             compiled_parts.push(encoding);
         }
 

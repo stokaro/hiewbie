@@ -1185,10 +1185,13 @@ Editing the document or changing its decode profile, raw base, or selected
 image expires the compiled instruction query and its highlight. Open Search
 to submit the instruction source again. History keeps the source, selected
 encodings, and stepping mode. Reopening or recalling a query assembles its
-preview at the current address. Appended commands follow the bytes already in
-the instruction sequence. The preview still restores alternatives by their
-position in the new candidate list. A byte query retains its usual repeat behavior
-because it does not depend on instruction addresses.
+preview at the current address and resolve symbols again. The selected x86
+branch opcode and displacement width stay fixed. If that form cannot reach
+the target from the current address, the preview shows `??` in its displacement
+cells. A semantic search still matches the selected form with the exact target
+where it can be encoded. Appended instructions follow the selected encoded
+lengths. Editing or converting the preview uses the shown Hex bytes and masks
+as a byte query. Byte queries retain their usual repeat behavior.
 Hex compares raw bytes. The field displays one space after each byte and
 Left and Right skip these spaces. A lone final hex digit supplies the high digit
 of a byte whose low digit is zero. For example, `4` previews and searches for `40`.
