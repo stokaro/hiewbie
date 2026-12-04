@@ -210,13 +210,24 @@ function Assert-Bytes([byte[]] $Expected) {
         [Convert]::ToBase64String($Expected)) { throw 'Unexpected fixture bytes.' }
 }
 function Assert-Unchanged {
-    Assert-Bytes $Bytes
+    if ($LogicalLength) {
+        if ((Get-FileHash -LiteralPath $file).Hash -ne $sourceHash) {
+            throw 'Unexpected bytes in the zero-extended fixture.'
+        }
+    } else {
+        Assert-Bytes $Bytes
+    }
     if ([IO.File]::GetLastWriteTimeUtc($file) -ne $stamp) { throw 'Fixture timestamp changed.' }
 }
 function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null,
-        [switch] $DefaultStartup) {
+        [switch] $DefaultStartup, [string] $HexOptions = '', [long] $LogicalLength = 0) {
     $file = Join-Path $root $Name
     [IO.File]::WriteAllBytes($file, $Bytes)
+    if ($LogicalLength) {
+        $stream = [IO.File]::OpenWrite($file)
+        try { $stream.SetLength($LogicalLength) } finally { $stream.Dispose() }
+        $sourceHash = (Get-FileHash -LiteralPath $file).Hash
+    }
     $stamp = [IO.File]::GetLastWriteTimeUtc($file)
     $inheritedInputMode = [PromptConsole]::InputMode()
     $primary = 'HIEWBIE PROMPT TEST CONSOLE'
@@ -224,7 +235,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     if (![PromptConsole]::Screen().Contains($primary)) { throw 'Unable to mark primary console.' }
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Binary
-    $start.Arguments = if ($DefaultStartup) { $Name } else { "--mode hex $Name" }
+    $start.Arguments = if ($DefaultStartup) { $Name } else { "--mode hex $HexOptions $Name" }
     $start.WorkingDirectory = $root
     $start.UseShellExecute = $false
     $editor = [Diagnostics.Process]::Start($start)
@@ -407,6 +418,56 @@ try {
         Send-Key Escape 27
         Assert-Unchanged
     }
+
+    # All three branches reach 80h with different stored displacements.
+    $semanticBytes = [byte[]](0..62 | ForEach-Object { 0x90 })
+    ([byte[]](0xe9,0x6a,0,0,0,0xc3)).CopyTo($semanticBytes, 0x11)
+    ([byte[]](0xe9,0x56,0,0,0,0xc3)).CopyTo($semanticBytes, 0x25)
+    ([byte[]](0xe9,0x42,0,0,0,0xc3)).CopyTo($semanticBytes, 0x39)
+    Exercise 'asm-search.bin' $semanticBytes {
+        Send-Key F7; Send-Key F7
+        Expect-Screen 'ByCmd'
+        [PromptConsole]::Clipboard('jmp 80 / ret')
+        Send-Key V 22 $control
+        Expect-Screen 'jmp 80 / ret'
+        Send-Key Enter 13
+        Expect-Screen 'Hex: E9 7B 00 00 00 C3'
+        Send-Key Escape 27
+        Expect-Screen 'Hex: E9 7B 00 00 00 C3' 'CommandSelect:'
+        Send-Key Enter 13
+        Expect-Screen '00000011' 'ASCII:'
+        Send-Key F7 0 $shift
+        Expect-Screen '00000025' 'ASCII:'
+
+        Send-Key F7; Send-Key U 21 $control; Send-Key F7
+        Expect-Screen 'ByCmd'
+        [PromptConsole]::Clipboard('int3')
+        Send-Key V 22 $control
+        Expect-Screen 'int3'
+        Send-Key Enter 13
+        Expect-Screen 'Hex: CC'
+        Send-Key Escape 27
+        Expect-Screen 'Hex: CC' 'CommandSelect:'
+        Send-Key Enter 13
+        Expect-Screen 'Processing...'
+        Send-Key Escape 27
+        Expect-Screen 'Aborted by hacker'
+        Send-Key Escape 27
+        Expect-Screen '00000025' 'Aborted by hacker'
+        Send-Key F7 0 $shift
+        Expect-Screen '00000039' 'ASCII:'
+
+        Send-Key F7; Send-Key D9 57; Send-Key D0 48; Send-Key PageDown
+        Expect-Screen 'ByCmd] jmp 80' 'int3'
+        Send-Key Enter 13
+        Expect-Screen 'Hex: E9 42 00 00 00 C3' 'History'
+        Send-Key Escape 27
+        Expect-Screen '00000039' 'ASCII:'
+        Send-Key F7 0 $alt
+        Expect-Screen ([string][char]0x2191 + 'FRO')
+        Send-Key F7 0 $shift
+        Expect-Screen '00000025' 'ASCII:'
+    } -HexOptions '--arch x86-32 --raw --read-only' -LogicalLength 128MB
 
     Exercise 'catalog.bin' ([byte[]](65,66,67,68)) {
         # Include the border so the catalog's PgDn History hint cannot match.

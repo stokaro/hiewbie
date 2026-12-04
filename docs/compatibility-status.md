@@ -338,6 +338,9 @@ branch displacements, cancels an active scan, and repeats the prior accepted
 search. It verifies that history recall assembles the source at the current
 address, excludes the canceled scan, and preserves the generated file's bytes
 and modification time. This run covers the Unix PTY path for `UX-CODE-02`.
+The [Windows ConPTY prompt suite](../scripts/windows_prompt_smoke.ps1) checks
+the same x86-32 fixture at 80×25, including Escape during a running scan,
+history recall, and reverse continuation through Alt+F7 and Shift+F7.
 The [Chromium replay][Web test] finds the same x86-32 sequence, repeats through
 Shift+F7, cancels a different instruction scan, and resumes the accepted query
 with the Search dialog's repeat button. Both controls use the core's saved

@@ -303,6 +303,13 @@ scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
 input flags. The Windows MSVC jobs record their own results.
 
+The prompt suite also replays x86-32 instruction search at 80×25. It enters a
+slash sequence, repeats through branches with different relative displacements,
+cancels a scan of a 128 MiB generated file, and checks that repeat and history
+retain the accepted query. It reverses direction through Alt+F7 and checks the
+exact displayed offset after Shift+F7. The runner verifies the input mode,
+primary screen buffer, fixture bytes, and modification time after exit.
+
 The host opens an 80 by 25 ConPTY, reads output continuously, and starts the test
 with the active console devices as its standard streams. See Microsoft's
 [ConPTY session setup](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session)
