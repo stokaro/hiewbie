@@ -1005,6 +1005,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ViewControl(ViewControl::Bitness),
         Command::ViewControl(ViewControl::NarrowOpcodeColumn),
         Command::ViewControl(ViewControl::WidenOpcodeColumn),
+        Command::ViewControl(ViewControl::ToggleCodeImportNames),
         Command::ViewControl(ViewControl::Insert),
         Command::ViewControl(ViewControl::Quit),
         Command::ViewControl(ViewControl::TextWrap),

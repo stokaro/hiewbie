@@ -486,6 +486,9 @@ impl<S: ByteSource> Ui<S> {
                 Binding::command("Cmd/1b", Command::ToggleReferenceAlignment)
             }
             (Alt, 10) => Binding::command("Leave", Command::FileNavigation(FileNavigation::Close)),
+            (Alt, 11) if self.code_navigation() => {
+                self.view_binding("Naked", ViewControl::ToggleCodeImportNames)
+            }
             _ => return None,
         };
         binding.unavailable = binding.unavailable.or(match binding.action {
@@ -600,6 +603,7 @@ impl<S: ByteSource> Ui<S> {
             Bitness => return self.cycle_bitness(),
             NarrowOpcodeColumn => self.step_opcode_column(false),
             WidenOpcodeColumn => self.step_opcode_column(true),
+            ToggleCodeImportNames => self.code_import_names = !self.code_import_names,
             Insert => self.open_prompt(PromptKind::Insert),
             Quit => return self.request_exit(UiAction::ExitKeepTimestamp),
             TextWrap => return self.toggle_text_wrap(),

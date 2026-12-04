@@ -318,6 +318,13 @@ pub(crate) fn inspect_pe_import_spans<S: ByteSource>(
     }
 }
 
+pub(crate) fn inspect_pe_code_imports<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<BTreeMap<VirtualAddress, Option<Symbol>>, FormatError> {
+    pe::code_imports(&mut relocation_reader(document, image)?, image)
+}
+
 fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
     spans.sort_unstable();
     let mut merged: Vec<(u64, u64)> = Vec::new();

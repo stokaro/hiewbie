@@ -7,6 +7,8 @@ mod loader;
 
 pub(crate) use import_slots::PeImportLoad;
 
+use std::collections::BTreeMap;
+
 use super::{
     MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, merged_spans, u16_at,
     u32_at, u64_at,
@@ -109,6 +111,45 @@ pub(super) fn parse<S: ByteSource>(
         "PE debug/PDB references are in Structures; external symbol files are not loaded.",
     )?;
     Ok(table)
+}
+
+/// Checked import labels for Code without reading exports, COFF, or external DLLs.
+pub(super) fn code_imports<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+) -> Result<BTreeMap<VirtualAddress, Option<Symbol>>, FormatError> {
+    let directories = image.pe_imports;
+    if directories.incomplete {
+        return Err(FormatError::Unsupported(
+            "incomplete PE import directory metadata",
+        ));
+    }
+    let width = match image.format {
+        BinaryFormat::Pe32 => 4,
+        BinaryFormat::Pe64 => 8,
+        _ => return Err(FormatError::Unsupported("non-PE symbol image")),
+    };
+    let mut table = SymbolTable::new(image);
+    if directories.ordinary.present() {
+        parse_imports(reader, image, &mut table, directories.ordinary, width)?;
+    }
+    if directories.delay.present() {
+        loader::delay(reader, image, &mut table, directories.delay, width)?;
+    }
+    let mut slots = BTreeMap::new();
+    for symbol in table.entries {
+        if let SymbolTarget::ImportSlot(slot) = symbol.target {
+            match slots.entry(slot) {
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(Some(symbol));
+                }
+                std::collections::btree_map::Entry::Occupied(mut entry) => {
+                    entry.insert(None);
+                }
+            }
+        }
+    }
+    Ok(slots)
 }
 
 /// Each optional family is atomic. Its failed read work remains charged.

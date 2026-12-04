@@ -197,6 +197,7 @@ pub(crate) struct Analysis {
     elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
     pe_import_load: Option<Box<symbols::PeImportLoad>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
+    pub(crate) pe_code_imports: Option<BTreeMap<VirtualAddress, Option<symbols::Symbol>>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
@@ -248,6 +249,7 @@ impl Analysis {
         self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
+        self.pe_code_imports = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -270,6 +272,7 @@ impl Analysis {
         self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
+        self.pe_code_imports = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -319,6 +322,44 @@ impl Analysis {
         match symbols::inspect(document, image) {
             Ok(symbols) => self.symbols = Some(symbols),
             Err(error) => self.symbol_problem = Some(error.to_string()),
+        }
+    }
+
+    pub(crate) fn prepare_code_imports<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        rows: &[CodeRow],
+    ) {
+        if self.pe_code_imports.is_some() || !self.is_current(document) {
+            return;
+        }
+        let Some(image) = &self.executable else {
+            return;
+        };
+        let imports = image.pe_imports;
+        if !(imports.ordinary.present() || imports.delay.present()) {
+            return;
+        }
+        let candidate = rows.iter().filter_map(|row| {
+            if !row.mapped || !row.mode.is_some_and(DecodeMode::is_x86) {
+                return None;
+            }
+            match row.operand? {
+                AddressOperand::Memory(address)
+                | AddressOperand::Indirect { slot: address, .. } => image.va_to_rva(address).ok(),
+                AddressOperand::Literal(_) => None,
+            }
+        });
+        if candidate.into_iter().any(|rva| {
+            imports.delay.present()
+                || !imports.iat.present()
+                || rva
+                    .get()
+                    .checked_sub(imports.iat.rva)
+                    .is_some_and(|position| position < imports.iat.size)
+        }) {
+            self.pe_code_imports =
+                Some(symbols::inspect_pe_code_imports(document, image).unwrap_or_default());
         }
     }
 

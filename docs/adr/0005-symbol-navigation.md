@@ -21,8 +21,11 @@ libraries nor executes inspected code. The implementation and fixtures are
 independently written Rust; no parser dependency, upstream source, or bundled
 executable sample is added.
 
-`Editor::refresh_symbols` explicitly requests the tables. The existing header
-and Code paths retain their own budgets and do not call the symbol reader.
+`Editor::refresh_symbols` explicitly requests the complete tables. Native PE
+Decode loads only ordinary and delay import tables when visible mapped x86
+operands can reference an IAT. The cached names share the symbol reader's
+limits, exclude ambiguous slots, and have the same document invalidation
+rules. PE rendering leaves exports, COFF symbols, and external files alone.
 `Analysis` caches either a table or a separate `symbol_problem` for the current
 image. Repainting the same view does not repeat a failed parse. Byte edits,
 undo/discard, raw interpretation changes, and slice selection invalidate the

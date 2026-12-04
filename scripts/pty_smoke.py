@@ -4591,6 +4591,42 @@ def symbol_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def decode_import_names(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "import-names.exe"
+    data = bytearray(symbol_fixture_bytes())
+    data[0x200:0x202] = b"\xff\x15"
+    struct.pack_into("<I", data, 0x202, 0x360 - 0x206)
+    data[0x206:0x208] = b"\xff\x25"
+    struct.pack_into("<I", data, 0x208, 0x368 - 0x20C)
+    data[0x20C] = 0xC3
+    for table in (0x340, 0x360):
+        struct.pack_into("<Q", data, table + 8, (1 << 63) | 17)
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "mapped Decode import operands", read_only=True,
+                    editor_options=("--mode", "code", "--entry")) as session:
+        def capture(name: str) -> bytes:
+            session.send(b"\x1bp", "Capture the Decode viewport")
+            target = directory / name
+            session.send(name.encode() + b"\r", "Save the captured rows", commit_path=target)
+            return target.read_bytes()
+
+        named = capture("named.txt")
+        if b"external" not in named or b"demo.17" not in named:
+            session.fail("Decode did not render the checked named and ordinal imports")
+        session.send(b"\x1b[23;3~", "Switch to numeric operands")
+        numeric = capture("numeric.txt")
+        if b"40001160" not in numeric or b"external" in numeric or b"demo.17" in numeric:
+            session.fail("Alt+F11 did not restore just the numeric import operands")
+        session.send(b"\x1b[23;3~", "Restore import names")
+        if capture("restored.txt") != named:
+            session.fail("Restoring import names changed the Decode viewport")
+        session.send(F10, "Exit without changing the file", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(data), mtime_ns=mtime)
+
+
 def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "symbols.exe"
@@ -5248,6 +5284,8 @@ def main() -> int:
             print("PASS: relative instruction sequence, repeat, cancellation, and history in a native PTY")
             decode_opcode_column(binary, root / "decode-opcode-column")
             print("PASS: Decode opcode columns cycle and editing restores the full byte row")
+            decode_import_names(binary, root / "decode-import-names")
+            print("PASS: Alt+F11 toggles checked PE import labels and preserves the Decode viewport")
             held_shift_search(binary, root / "held-shift-search")
             print("PASS: Shift flags and standalone Shift edges each repeat the exact search")
             encoded_text_search(binary, root / "encoded-search")

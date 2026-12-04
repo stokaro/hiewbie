@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus, MAX_INSTRUCTION_BYTES};
+use hiewbie_core::symbols::Symbol;
 use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -122,6 +123,10 @@ impl<S: ByteSource> Ui<S> {
         let base = self.editor.display_base();
         let based = base.delta() != 0;
         let file_offsets = !editing && self.editor.shows_file_offsets();
+        let import_names = self.code_import_names && !editing && !file_offsets && !based;
+        if import_names {
+            self.editor.prepare_code_imports(&rows);
+        }
         let position = |row: &CodeRow| {
             if editing || file_offsets || based {
                 row.offset.get()
@@ -226,8 +231,19 @@ impl<S: ByteSource> Ui<S> {
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
             ));
+            let import = if import_names && mapped && row.mode.is_some_and(DecodeMode::is_x86) {
+                match row.operand {
+                    Some(
+                        AddressOperand::Memory(address)
+                        | AddressOperand::Indirect { slot: address, .. },
+                    ) => self.editor.code_import_name(address),
+                    _ => None,
+                }
+            } else {
+                None
+            };
             let mut instruction =
-                instruction_spans(row, row.mode, mapped, wide, base, self.code_colors, offsets);
+                instruction_spans(row, mapped, wide, base, self.code_colors, offsets, import);
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
@@ -311,13 +327,14 @@ impl CodeOffsets<'_> {
 
 fn instruction_spans(
     row: &CodeRow,
-    mode: Option<DecodeMode>,
     mapped: bool,
     wide: bool,
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
+    import: Option<&Symbol>,
 ) -> Vec<Span<'static>> {
+    let mode = row.mode;
     let instruction = &row.instruction;
     let invalid_with_operands = instruction.status == DecodeStatus::InvalidEncoding
         && (instruction.text.starts_with("lock ") || instruction.text.starts_with("#3D "));
@@ -528,6 +545,18 @@ fn instruction_spans(
             (wide && file_target.is_none()) || wide_display_address(value),
         );
         spans.push(Span::styled(address, dos_style(colors.number)));
+    } else if let Some((symbol, before, after)) = import.and_then(|symbol| {
+        let open = operands.find('[')?;
+        let close = operands.find(']')? + 1;
+        let start = operands[..open].rfind(',').map_or(0, |comma| comma + 1);
+        let after = operands[close..]
+            .find(',')
+            .map_or("", |comma| &operands[close + comma..]);
+        Some((symbol, &operands[..start], after))
+    }) {
+        spans.extend(operand_spans(before, name, mode, 0, None, colors));
+        spans.push(Span::styled(import_label(symbol), dos_style(colors.name)));
+        spans.extend(operand_spans(after, name, mode, 0, immediate, colors));
     } else if name == "extrq"
         && width == 1
         && let Some(immediates) = bytes.last_chunk::<2>()
@@ -570,6 +599,18 @@ fn instruction_spans(
         append_branch_indicator(&mut spans, row);
     }
     spans
+}
+
+fn import_label(symbol: &Symbol) -> String {
+    if let (Some(ordinal), Some(library)) = (symbol.ordinal, &symbol.library) {
+        let stem = library
+            .rsplit_once('.')
+            .filter(|(_, suffix)| suffix.eq_ignore_ascii_case("dll"))
+            .map_or(library.as_str(), |(stem, _)| stem);
+        format!("{}.{ordinal}", escaped_text(stem))
+    } else {
+        escaped_text(&symbol.name)
+    }
 }
 
 fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {

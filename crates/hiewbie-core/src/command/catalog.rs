@@ -745,6 +745,8 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::NarrowOpcodeColumn);
     Command::ViewControl(ViewControl::WidenOpcodeColumn) => "analysis.widen-opcode-column", "Widen the Decode opcode column", Frontend,
         [] => Command::ViewControl(ViewControl::WidenOpcodeColumn);
+    Command::ViewControl(ViewControl::ToggleCodeImportNames) => "analysis.toggle-import-names", "Show or hide PE import names in Decode", Frontend,
+        [] => Command::ViewControl(ViewControl::ToggleCodeImportNames);
     Command::ViewControl(ViewControl::Insert) => "edit.open-insert", "Insert bytes at the cursor", Frontend,
         [] => Command::ViewControl(ViewControl::Insert);
     Command::ViewControl(ViewControl::Quit) => "view.quit", "Exit while keeping the modification time", Frontend,

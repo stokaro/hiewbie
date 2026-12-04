@@ -70,6 +70,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
+| `analysis.toggle-import-names` | None | Show or hide checked PE import names in native Decode view |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
 | `navigate.open-branch-slot` | One-based position in the JumpTable destination sequence | Open the complete file-backed pointer slot in Hex and retain the origin for return |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
@@ -1851,6 +1852,16 @@ branch targets stay in place. The command catalog also provides both controls.
 F3 opens editing with the full byte column. Ctrl+Left and Ctrl+Right leave
 that width in place during editing. On return to view, the previous width
 applies again. The native session retains the setting across views and files.
+
+### Show PE import names in Decode
+
+For mapped PE32 and PE32+ x86 view rows, Decode shows named import slots by
+name and ordinal imports as `library.ordinal`. Alt+F11 switches between these
+labels and numeric operands. The command catalog provides the same control.
+Editing, file-offset display, and raw interpretation use numeric operands.
+A matching import name identifies a checked file-backed slot. Following the
+slot still cannot establish the loaded code destination. Duplicate claims,
+malformed import metadata, and unresolved slots retain numeric operands.
 
 ### Configure Decode keys
 

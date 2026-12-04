@@ -943,6 +943,14 @@ labels. Zero and Backspace returned from the data view to Decode.
 
 [Paired Windows operand observations](../evidence/hiew-8.63-windows-x86-operands.json)
 
+On a linked PE32+ fixture with one named and one ordinal import, registered
+HIEW 8.63 substituted the function name and a DLL stem plus ordinal in mapped
+Decode. It also named a memory load from the named slot. Alt+F11 switched the
+view to numeric memory operands. Edits and navigation to a runtime-resolved
+DLL destination are separate from symbol presentation. Alt+F5 is a separate
+ordinal-name loader and display command. The shipped INI describes external
+ordinal-name files for New Executable images. That loader remains open.
+
 On generated raw x86 files at 100×25, HIEW 8.63 placed the followed branch
 destination on the first Decode row, including when it was already visible.
 This held for forward branches in x86-16 and x86-64, a backward branch in

@@ -269,6 +269,7 @@ pub enum ViewControl {
     Bitness,
     NarrowOpcodeColumn,
     WidenOpcodeColumn,
+    ToggleCodeImportNames,
     Insert,
     Quit,
     TextWrap,
@@ -525,6 +526,22 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.refresh_symbols(&mut self.document);
     }
 
+    /// Prepare names for checked PE import operands in the visible Code rows.
+    pub fn prepare_code_imports(&mut self, rows: &[CodeRow]) {
+        self.analysis.prepare_code_imports(&mut self.document, rows);
+    }
+
+    /// Look up the current image's unique import slot without resolving its target.
+    #[must_use]
+    pub fn code_import_name(&self, address: VirtualAddress) -> Option<&crate::symbols::Symbol> {
+        self.analysis
+            .pe_code_imports
+            .as_ref()
+            .filter(|_| self.analysis.is_current(&self.document))?
+            .get(&address)?
+            .as_ref()
+    }
+
     #[must_use]
     pub fn symbols(&self) -> Option<&SymbolTable> {
         self.analysis
@@ -594,7 +611,7 @@ impl<S: ByteSource> Editor<S> {
             {
                 Some("Finish the edit transaction first")
             }
-            NarrowOpcodeColumn | WidenOpcodeColumn
+            NarrowOpcodeColumn | WidenOpcodeColumn | ToggleCodeImportNames
                 if self.mode != ViewMode::Code || self.is_editing() =>
             {
                 Some("Available in Decode view")
