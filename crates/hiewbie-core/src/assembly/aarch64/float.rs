@@ -196,7 +196,7 @@ impl FloatRegister {
     }
 }
 
-fn modified_immediate(text: &str) -> Result<u32, AssemblyError> {
+pub(super) fn modified_immediate(text: &str) -> Result<u32, AssemblyError> {
     let bits = text
         .parse::<f64>()
         .map_err(|_| AssemblyError::Syntax("Expected a decimal floating-point immediate"))?

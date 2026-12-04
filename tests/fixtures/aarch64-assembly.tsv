@@ -1,5 +1,5 @@
 # LLVM MC 23.1.6, aarch64-unknown-linux-gnu
-# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt,+d128,+the,+rme,+mec,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid,+spe,+xs,+trbe,+ssbs,+sb,+wfxt
+# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt,+d128,+the,+rme,+mec,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid,+spe,+xs,+trbe,+ssbs,+sb,+wfxt,+faminmax
 # hexadecimal PC, bytes in file order, Hiewbie input, LLVM source with offsets
 140001FF8	0C000014	b 140002028	b #48
 140001FF8	F6FFFF97	bl 140001FD0	bl #-40
@@ -1458,3 +1458,375 @@
 5148	1F8F9F4C	st2 {v31.2d, v0.2d}, [x24], #32t	st2 {v31.2d, v0.2d}, [x24], #32
 514C	1FEFFF0D	ld4r {v31.1d-v2.1d}, [x24], #32t	ld4r {v31.1d-v2.1d}, [x24], #32
 5150	1F8FD84C	ld2 {v31.2d, v0.2d}, [x24], x24	ld2 {v31.2d, v0.2d}, [x24], x24
+# Floating-point Advanced SIMD and FRINTTS
+5200	20DA305E	faddp h0, v17.2h	faddp h0, v17.2h
+5204	20FA305E	fmaxp h0, v17.2h	fmaxp h0, v17.2h
+5208	20FAB05E	fminp h0, v17.2h	fminp h0, v17.2h
+520C	20CA305E	fmaxnmp h0, v17.2h	fmaxnmp h0, v17.2h
+5210	20CAB05E	fminnmp h0, v17.2h	fminnmp h0, v17.2h
+5214	20165F0E	fadd v0.4h, v17.4h, v31.4h	fadd v0.4h, v17.4h, v31.4h
+5218	2016DF0E	fsub v0.4h, v17.4h, v31.4h	fsub v0.4h, v17.4h, v31.4h
+521C	201E5F2E	fmul v0.4h, v17.4h, v31.4h	fmul v0.4h, v17.4h, v31.4h
+5220	203E5F2E	fdiv v0.4h, v17.4h, v31.4h	fdiv v0.4h, v17.4h, v31.4h
+5224	20365F0E	fmax v0.4h, v17.4h, v31.4h	fmax v0.4h, v17.4h, v31.4h
+5228	2036DF0E	fmin v0.4h, v17.4h, v31.4h	fmin v0.4h, v17.4h, v31.4h
+522C	20065F0E	fmaxnm v0.4h, v17.4h, v31.4h	fmaxnm v0.4h, v17.4h, v31.4h
+5230	2006DF0E	fminnm v0.4h, v17.4h, v31.4h	fminnm v0.4h, v17.4h, v31.4h
+5234	201EDF0E	famax v0.4h, v17.4h, v31.4h	famax v0.4h, v17.4h, v31.4h
+5238	201EDF2E	famin v0.4h, v17.4h, v31.4h	famin v0.4h, v17.4h, v31.4h
+523C	200E5F0E	fmla v0.4h, v17.4h, v31.4h	fmla v0.4h, v17.4h, v31.4h
+5240	200EDF0E	fmls v0.4h, v17.4h, v31.4h	fmls v0.4h, v17.4h, v31.4h
+5244	201E5F0E	fmulx v0.4h, v17.4h, v31.4h	fmulx v0.4h, v17.4h, v31.4h
+5248	2016DF2E	fabd v0.4h, v17.4h, v31.4h	fabd v0.4h, v17.4h, v31.4h
+524C	203E5F0E	frecps v0.4h, v17.4h, v31.4h	frecps v0.4h, v17.4h, v31.4h
+5250	203EDF0E	frsqrts v0.4h, v17.4h, v31.4h	frsqrts v0.4h, v17.4h, v31.4h
+5254	20265F0E	fcmeq v0.4h, v17.4h, v31.4h	fcmeq v0.4h, v17.4h, v31.4h
+5258	2026DF2E	fcmgt v0.4h, v17.4h, v31.4h	fcmgt v0.4h, v17.4h, v31.4h
+525C	20265F2E	fcmge v0.4h, v17.4h, v31.4h	fcmge v0.4h, v17.4h, v31.4h
+5260	E027D12E	fcmlt v0.4h, v17.4h, v31.4h	fcmlt v0.4h, v17.4h, v31.4h
+5264	E027512E	fcmle v0.4h, v17.4h, v31.4h	fcmle v0.4h, v17.4h, v31.4h
+5268	202EDF2E	facgt v0.4h, v17.4h, v31.4h	facgt v0.4h, v17.4h, v31.4h
+526C	202E5F2E	facge v0.4h, v17.4h, v31.4h	facge v0.4h, v17.4h, v31.4h
+5270	E02FD12E	faclt v0.4h, v17.4h, v31.4h	faclt v0.4h, v17.4h, v31.4h
+5274	E02F512E	facle v0.4h, v17.4h, v31.4h	facle v0.4h, v17.4h, v31.4h
+5278	20165F2E	faddp v0.4h, v17.4h, v31.4h	faddp v0.4h, v17.4h, v31.4h
+527C	20365F2E	fmaxp v0.4h, v17.4h, v31.4h	fmaxp v0.4h, v17.4h, v31.4h
+5280	2036DF2E	fminp v0.4h, v17.4h, v31.4h	fminp v0.4h, v17.4h, v31.4h
+5284	20065F2E	fmaxnmp v0.4h, v17.4h, v31.4h	fmaxnmp v0.4h, v17.4h, v31.4h
+5288	2006DF2E	fminnmp v0.4h, v17.4h, v31.4h	fminnmp v0.4h, v17.4h, v31.4h
+528C	20FAF80E	fabs v0.4h, v17.4h	fabs v0.4h, v17.4h
+5290	20FAF82E	fneg v0.4h, v17.4h	fneg v0.4h, v17.4h
+5294	20FAF92E	fsqrt v0.4h, v17.4h	fsqrt v0.4h, v17.4h
+5298	20DAF90E	frecpe v0.4h, v17.4h	frecpe v0.4h, v17.4h
+529C	20DAF92E	frsqrte v0.4h, v17.4h	frsqrte v0.4h, v17.4h
+52A0	208A790E	frintn v0.4h, v17.4h	frintn v0.4h, v17.4h
+52A4	208AF90E	frintp v0.4h, v17.4h	frintp v0.4h, v17.4h
+52A8	209A790E	frintm v0.4h, v17.4h	frintm v0.4h, v17.4h
+52AC	209AF90E	frintz v0.4h, v17.4h	frintz v0.4h, v17.4h
+52B0	208A792E	frinta v0.4h, v17.4h	frinta v0.4h, v17.4h
+52B4	209A792E	frintx v0.4h, v17.4h	frintx v0.4h, v17.4h
+52B8	209AF92E	frinti v0.4h, v17.4h	frinti v0.4h, v17.4h
+52BC	20DAF80E	fcmeq v0.4h, v17.4h, #0.0	fcmeq v0.4h, v17.4h, #0.0
+52C0	20CAF80E	fcmgt v0.4h, v17.4h, #0.0	fcmgt v0.4h, v17.4h, #0.0
+52C4	20CAF82E	fcmge v0.4h, v17.4h, #0.0	fcmge v0.4h, v17.4h, #0.0
+52C8	20EAF80E	fcmlt v0.4h, v17.4h, #0.0	fcmlt v0.4h, v17.4h, #0.0
+52CC	20DAF82E	fcmle v0.4h, v17.4h, #0.0	fcmle v0.4h, v17.4h, #0.0
+52D0	20FA300E	fmaxv h0, v17.4h	fmaxv h0, v17.4h
+52D4	20FAB00E	fminv h0, v17.4h	fminv h0, v17.4h
+52D8	20CA300E	fmaxnmv h0, v17.4h	fmaxnmv h0, v17.4h
+52DC	20CAB00E	fminnmv h0, v17.4h	fminnmv h0, v17.4h
+52E0	20165F4E	fadd v0.8h, v17.8h, v31.8h	fadd v0.8h, v17.8h, v31.8h
+52E4	2016DF4E	fsub v0.8h, v17.8h, v31.8h	fsub v0.8h, v17.8h, v31.8h
+52E8	201E5F6E	fmul v0.8h, v17.8h, v31.8h	fmul v0.8h, v17.8h, v31.8h
+52EC	203E5F6E	fdiv v0.8h, v17.8h, v31.8h	fdiv v0.8h, v17.8h, v31.8h
+52F0	20365F4E	fmax v0.8h, v17.8h, v31.8h	fmax v0.8h, v17.8h, v31.8h
+52F4	2036DF4E	fmin v0.8h, v17.8h, v31.8h	fmin v0.8h, v17.8h, v31.8h
+52F8	20065F4E	fmaxnm v0.8h, v17.8h, v31.8h	fmaxnm v0.8h, v17.8h, v31.8h
+52FC	2006DF4E	fminnm v0.8h, v17.8h, v31.8h	fminnm v0.8h, v17.8h, v31.8h
+5300	201EDF4E	famax v0.8h, v17.8h, v31.8h	famax v0.8h, v17.8h, v31.8h
+5304	201EDF6E	famin v0.8h, v17.8h, v31.8h	famin v0.8h, v17.8h, v31.8h
+5308	200E5F4E	fmla v0.8h, v17.8h, v31.8h	fmla v0.8h, v17.8h, v31.8h
+530C	200EDF4E	fmls v0.8h, v17.8h, v31.8h	fmls v0.8h, v17.8h, v31.8h
+5310	201E5F4E	fmulx v0.8h, v17.8h, v31.8h	fmulx v0.8h, v17.8h, v31.8h
+5314	2016DF6E	fabd v0.8h, v17.8h, v31.8h	fabd v0.8h, v17.8h, v31.8h
+5318	203E5F4E	frecps v0.8h, v17.8h, v31.8h	frecps v0.8h, v17.8h, v31.8h
+531C	203EDF4E	frsqrts v0.8h, v17.8h, v31.8h	frsqrts v0.8h, v17.8h, v31.8h
+5320	20265F4E	fcmeq v0.8h, v17.8h, v31.8h	fcmeq v0.8h, v17.8h, v31.8h
+5324	2026DF6E	fcmgt v0.8h, v17.8h, v31.8h	fcmgt v0.8h, v17.8h, v31.8h
+5328	20265F6E	fcmge v0.8h, v17.8h, v31.8h	fcmge v0.8h, v17.8h, v31.8h
+532C	E027D16E	fcmlt v0.8h, v17.8h, v31.8h	fcmlt v0.8h, v17.8h, v31.8h
+5330	E027516E	fcmle v0.8h, v17.8h, v31.8h	fcmle v0.8h, v17.8h, v31.8h
+5334	202EDF6E	facgt v0.8h, v17.8h, v31.8h	facgt v0.8h, v17.8h, v31.8h
+5338	202E5F6E	facge v0.8h, v17.8h, v31.8h	facge v0.8h, v17.8h, v31.8h
+533C	E02FD16E	faclt v0.8h, v17.8h, v31.8h	faclt v0.8h, v17.8h, v31.8h
+5340	E02F516E	facle v0.8h, v17.8h, v31.8h	facle v0.8h, v17.8h, v31.8h
+5344	20165F6E	faddp v0.8h, v17.8h, v31.8h	faddp v0.8h, v17.8h, v31.8h
+5348	20365F6E	fmaxp v0.8h, v17.8h, v31.8h	fmaxp v0.8h, v17.8h, v31.8h
+534C	2036DF6E	fminp v0.8h, v17.8h, v31.8h	fminp v0.8h, v17.8h, v31.8h
+5350	20065F6E	fmaxnmp v0.8h, v17.8h, v31.8h	fmaxnmp v0.8h, v17.8h, v31.8h
+5354	2006DF6E	fminnmp v0.8h, v17.8h, v31.8h	fminnmp v0.8h, v17.8h, v31.8h
+5358	20FAF84E	fabs v0.8h, v17.8h	fabs v0.8h, v17.8h
+535C	20FAF86E	fneg v0.8h, v17.8h	fneg v0.8h, v17.8h
+5360	20FAF96E	fsqrt v0.8h, v17.8h	fsqrt v0.8h, v17.8h
+5364	20DAF94E	frecpe v0.8h, v17.8h	frecpe v0.8h, v17.8h
+5368	20DAF96E	frsqrte v0.8h, v17.8h	frsqrte v0.8h, v17.8h
+536C	208A794E	frintn v0.8h, v17.8h	frintn v0.8h, v17.8h
+5370	208AF94E	frintp v0.8h, v17.8h	frintp v0.8h, v17.8h
+5374	209A794E	frintm v0.8h, v17.8h	frintm v0.8h, v17.8h
+5378	209AF94E	frintz v0.8h, v17.8h	frintz v0.8h, v17.8h
+537C	208A796E	frinta v0.8h, v17.8h	frinta v0.8h, v17.8h
+5380	209A796E	frintx v0.8h, v17.8h	frintx v0.8h, v17.8h
+5384	209AF96E	frinti v0.8h, v17.8h	frinti v0.8h, v17.8h
+5388	20DAF84E	fcmeq v0.8h, v17.8h, #0.0	fcmeq v0.8h, v17.8h, #0.0
+538C	20CAF84E	fcmgt v0.8h, v17.8h, #0.0	fcmgt v0.8h, v17.8h, #0.0
+5390	20CAF86E	fcmge v0.8h, v17.8h, #0.0	fcmge v0.8h, v17.8h, #0.0
+5394	20EAF84E	fcmlt v0.8h, v17.8h, #0.0	fcmlt v0.8h, v17.8h, #0.0
+5398	20DAF86E	fcmle v0.8h, v17.8h, #0.0	fcmle v0.8h, v17.8h, #0.0
+539C	20FA304E	fmaxv h0, v17.8h	fmaxv h0, v17.8h
+53A0	20FAB04E	fminv h0, v17.8h	fminv h0, v17.8h
+53A4	20CA304E	fmaxnmv h0, v17.8h	fmaxnmv h0, v17.8h
+53A8	20CAB04E	fminnmv h0, v17.8h	fminnmv h0, v17.8h
+53AC	20D63F0E	fadd v0.2s, v17.2s, v31.2s	fadd v0.2s, v17.2s, v31.2s
+53B0	20D6BF0E	fsub v0.2s, v17.2s, v31.2s	fsub v0.2s, v17.2s, v31.2s
+53B4	20DE3F2E	fmul v0.2s, v17.2s, v31.2s	fmul v0.2s, v17.2s, v31.2s
+53B8	20FE3F2E	fdiv v0.2s, v17.2s, v31.2s	fdiv v0.2s, v17.2s, v31.2s
+53BC	20F63F0E	fmax v0.2s, v17.2s, v31.2s	fmax v0.2s, v17.2s, v31.2s
+53C0	20F6BF0E	fmin v0.2s, v17.2s, v31.2s	fmin v0.2s, v17.2s, v31.2s
+53C4	20C63F0E	fmaxnm v0.2s, v17.2s, v31.2s	fmaxnm v0.2s, v17.2s, v31.2s
+53C8	20C6BF0E	fminnm v0.2s, v17.2s, v31.2s	fminnm v0.2s, v17.2s, v31.2s
+53CC	20DEBF0E	famax v0.2s, v17.2s, v31.2s	famax v0.2s, v17.2s, v31.2s
+53D0	20DEBF2E	famin v0.2s, v17.2s, v31.2s	famin v0.2s, v17.2s, v31.2s
+53D4	20CE3F0E	fmla v0.2s, v17.2s, v31.2s	fmla v0.2s, v17.2s, v31.2s
+53D8	20CEBF0E	fmls v0.2s, v17.2s, v31.2s	fmls v0.2s, v17.2s, v31.2s
+53DC	20DE3F0E	fmulx v0.2s, v17.2s, v31.2s	fmulx v0.2s, v17.2s, v31.2s
+53E0	20D6BF2E	fabd v0.2s, v17.2s, v31.2s	fabd v0.2s, v17.2s, v31.2s
+53E4	20FE3F0E	frecps v0.2s, v17.2s, v31.2s	frecps v0.2s, v17.2s, v31.2s
+53E8	20FEBF0E	frsqrts v0.2s, v17.2s, v31.2s	frsqrts v0.2s, v17.2s, v31.2s
+53EC	20E63F0E	fcmeq v0.2s, v17.2s, v31.2s	fcmeq v0.2s, v17.2s, v31.2s
+53F0	20E6BF2E	fcmgt v0.2s, v17.2s, v31.2s	fcmgt v0.2s, v17.2s, v31.2s
+53F4	20E63F2E	fcmge v0.2s, v17.2s, v31.2s	fcmge v0.2s, v17.2s, v31.2s
+53F8	E0E7B12E	fcmlt v0.2s, v17.2s, v31.2s	fcmlt v0.2s, v17.2s, v31.2s
+53FC	E0E7312E	fcmle v0.2s, v17.2s, v31.2s	fcmle v0.2s, v17.2s, v31.2s
+5400	20EEBF2E	facgt v0.2s, v17.2s, v31.2s	facgt v0.2s, v17.2s, v31.2s
+5404	20EE3F2E	facge v0.2s, v17.2s, v31.2s	facge v0.2s, v17.2s, v31.2s
+5408	E0EFB12E	faclt v0.2s, v17.2s, v31.2s	faclt v0.2s, v17.2s, v31.2s
+540C	E0EF312E	facle v0.2s, v17.2s, v31.2s	facle v0.2s, v17.2s, v31.2s
+5410	20D63F2E	faddp v0.2s, v17.2s, v31.2s	faddp v0.2s, v17.2s, v31.2s
+5414	20F63F2E	fmaxp v0.2s, v17.2s, v31.2s	fmaxp v0.2s, v17.2s, v31.2s
+5418	20F6BF2E	fminp v0.2s, v17.2s, v31.2s	fminp v0.2s, v17.2s, v31.2s
+541C	20C63F2E	fmaxnmp v0.2s, v17.2s, v31.2s	fmaxnmp v0.2s, v17.2s, v31.2s
+5420	20C6BF2E	fminnmp v0.2s, v17.2s, v31.2s	fminnmp v0.2s, v17.2s, v31.2s
+5424	20FAA00E	fabs v0.2s, v17.2s	fabs v0.2s, v17.2s
+5428	20FAA02E	fneg v0.2s, v17.2s	fneg v0.2s, v17.2s
+542C	20FAA12E	fsqrt v0.2s, v17.2s	fsqrt v0.2s, v17.2s
+5430	20DAA10E	frecpe v0.2s, v17.2s	frecpe v0.2s, v17.2s
+5434	20DAA12E	frsqrte v0.2s, v17.2s	frsqrte v0.2s, v17.2s
+5438	208A210E	frintn v0.2s, v17.2s	frintn v0.2s, v17.2s
+543C	208AA10E	frintp v0.2s, v17.2s	frintp v0.2s, v17.2s
+5440	209A210E	frintm v0.2s, v17.2s	frintm v0.2s, v17.2s
+5444	209AA10E	frintz v0.2s, v17.2s	frintz v0.2s, v17.2s
+5448	208A212E	frinta v0.2s, v17.2s	frinta v0.2s, v17.2s
+544C	209A212E	frintx v0.2s, v17.2s	frintx v0.2s, v17.2s
+5450	209AA12E	frinti v0.2s, v17.2s	frinti v0.2s, v17.2s
+5454	20EA212E	frint32x v0.2s, v17.2s	frint32x v0.2s, v17.2s
+5458	20EA210E	frint32z v0.2s, v17.2s	frint32z v0.2s, v17.2s
+545C	20FA212E	frint64x v0.2s, v17.2s	frint64x v0.2s, v17.2s
+5460	20FA210E	frint64z v0.2s, v17.2s	frint64z v0.2s, v17.2s
+5464	20DAA00E	fcmeq v0.2s, v17.2s, #0.0	fcmeq v0.2s, v17.2s, #0.0
+5468	20CAA00E	fcmgt v0.2s, v17.2s, #0.0	fcmgt v0.2s, v17.2s, #0.0
+546C	20CAA02E	fcmge v0.2s, v17.2s, #0.0	fcmge v0.2s, v17.2s, #0.0
+5470	20EAA00E	fcmlt v0.2s, v17.2s, #0.0	fcmlt v0.2s, v17.2s, #0.0
+5474	20DAA02E	fcmle v0.2s, v17.2s, #0.0	fcmle v0.2s, v17.2s, #0.0
+5478	20DA307E	faddp s0, v17.2s	faddp s0, v17.2s
+547C	20FA307E	fmaxp s0, v17.2s	fmaxp s0, v17.2s
+5480	20FAB07E	fminp s0, v17.2s	fminp s0, v17.2s
+5484	20CA307E	fmaxnmp s0, v17.2s	fmaxnmp s0, v17.2s
+5488	20CAB07E	fminnmp s0, v17.2s	fminnmp s0, v17.2s
+548C	20D63F4E	fadd v0.4s, v17.4s, v31.4s	fadd v0.4s, v17.4s, v31.4s
+5490	20D6BF4E	fsub v0.4s, v17.4s, v31.4s	fsub v0.4s, v17.4s, v31.4s
+5494	20DE3F6E	fmul v0.4s, v17.4s, v31.4s	fmul v0.4s, v17.4s, v31.4s
+5498	20FE3F6E	fdiv v0.4s, v17.4s, v31.4s	fdiv v0.4s, v17.4s, v31.4s
+549C	20F63F4E	fmax v0.4s, v17.4s, v31.4s	fmax v0.4s, v17.4s, v31.4s
+54A0	20F6BF4E	fmin v0.4s, v17.4s, v31.4s	fmin v0.4s, v17.4s, v31.4s
+54A4	20C63F4E	fmaxnm v0.4s, v17.4s, v31.4s	fmaxnm v0.4s, v17.4s, v31.4s
+54A8	20C6BF4E	fminnm v0.4s, v17.4s, v31.4s	fminnm v0.4s, v17.4s, v31.4s
+54AC	20DEBF4E	famax v0.4s, v17.4s, v31.4s	famax v0.4s, v17.4s, v31.4s
+54B0	20DEBF6E	famin v0.4s, v17.4s, v31.4s	famin v0.4s, v17.4s, v31.4s
+54B4	20CE3F4E	fmla v0.4s, v17.4s, v31.4s	fmla v0.4s, v17.4s, v31.4s
+54B8	20CEBF4E	fmls v0.4s, v17.4s, v31.4s	fmls v0.4s, v17.4s, v31.4s
+54BC	20DE3F4E	fmulx v0.4s, v17.4s, v31.4s	fmulx v0.4s, v17.4s, v31.4s
+54C0	20D6BF6E	fabd v0.4s, v17.4s, v31.4s	fabd v0.4s, v17.4s, v31.4s
+54C4	20FE3F4E	frecps v0.4s, v17.4s, v31.4s	frecps v0.4s, v17.4s, v31.4s
+54C8	20FEBF4E	frsqrts v0.4s, v17.4s, v31.4s	frsqrts v0.4s, v17.4s, v31.4s
+54CC	20E63F4E	fcmeq v0.4s, v17.4s, v31.4s	fcmeq v0.4s, v17.4s, v31.4s
+54D0	20E6BF6E	fcmgt v0.4s, v17.4s, v31.4s	fcmgt v0.4s, v17.4s, v31.4s
+54D4	20E63F6E	fcmge v0.4s, v17.4s, v31.4s	fcmge v0.4s, v17.4s, v31.4s
+54D8	E0E7B16E	fcmlt v0.4s, v17.4s, v31.4s	fcmlt v0.4s, v17.4s, v31.4s
+54DC	E0E7316E	fcmle v0.4s, v17.4s, v31.4s	fcmle v0.4s, v17.4s, v31.4s
+54E0	20EEBF6E	facgt v0.4s, v17.4s, v31.4s	facgt v0.4s, v17.4s, v31.4s
+54E4	20EE3F6E	facge v0.4s, v17.4s, v31.4s	facge v0.4s, v17.4s, v31.4s
+54E8	E0EFB16E	faclt v0.4s, v17.4s, v31.4s	faclt v0.4s, v17.4s, v31.4s
+54EC	E0EF316E	facle v0.4s, v17.4s, v31.4s	facle v0.4s, v17.4s, v31.4s
+54F0	20D63F6E	faddp v0.4s, v17.4s, v31.4s	faddp v0.4s, v17.4s, v31.4s
+54F4	20F63F6E	fmaxp v0.4s, v17.4s, v31.4s	fmaxp v0.4s, v17.4s, v31.4s
+54F8	20F6BF6E	fminp v0.4s, v17.4s, v31.4s	fminp v0.4s, v17.4s, v31.4s
+54FC	20C63F6E	fmaxnmp v0.4s, v17.4s, v31.4s	fmaxnmp v0.4s, v17.4s, v31.4s
+5500	20C6BF6E	fminnmp v0.4s, v17.4s, v31.4s	fminnmp v0.4s, v17.4s, v31.4s
+5504	20FAA04E	fabs v0.4s, v17.4s	fabs v0.4s, v17.4s
+5508	20FAA06E	fneg v0.4s, v17.4s	fneg v0.4s, v17.4s
+550C	20FAA16E	fsqrt v0.4s, v17.4s	fsqrt v0.4s, v17.4s
+5510	20DAA14E	frecpe v0.4s, v17.4s	frecpe v0.4s, v17.4s
+5514	20DAA16E	frsqrte v0.4s, v17.4s	frsqrte v0.4s, v17.4s
+5518	208A214E	frintn v0.4s, v17.4s	frintn v0.4s, v17.4s
+551C	208AA14E	frintp v0.4s, v17.4s	frintp v0.4s, v17.4s
+5520	209A214E	frintm v0.4s, v17.4s	frintm v0.4s, v17.4s
+5524	209AA14E	frintz v0.4s, v17.4s	frintz v0.4s, v17.4s
+5528	208A216E	frinta v0.4s, v17.4s	frinta v0.4s, v17.4s
+552C	209A216E	frintx v0.4s, v17.4s	frintx v0.4s, v17.4s
+5530	209AA16E	frinti v0.4s, v17.4s	frinti v0.4s, v17.4s
+5534	20EA216E	frint32x v0.4s, v17.4s	frint32x v0.4s, v17.4s
+5538	20EA214E	frint32z v0.4s, v17.4s	frint32z v0.4s, v17.4s
+553C	20FA216E	frint64x v0.4s, v17.4s	frint64x v0.4s, v17.4s
+5540	20FA214E	frint64z v0.4s, v17.4s	frint64z v0.4s, v17.4s
+5544	20DAA04E	fcmeq v0.4s, v17.4s, #0.0	fcmeq v0.4s, v17.4s, #0.0
+5548	20CAA04E	fcmgt v0.4s, v17.4s, #0.0	fcmgt v0.4s, v17.4s, #0.0
+554C	20CAA06E	fcmge v0.4s, v17.4s, #0.0	fcmge v0.4s, v17.4s, #0.0
+5550	20EAA04E	fcmlt v0.4s, v17.4s, #0.0	fcmlt v0.4s, v17.4s, #0.0
+5554	20DAA06E	fcmle v0.4s, v17.4s, #0.0	fcmle v0.4s, v17.4s, #0.0
+5558	20FA306E	fmaxv s0, v17.4s	fmaxv s0, v17.4s
+555C	20FAB06E	fminv s0, v17.4s	fminv s0, v17.4s
+5560	20CA306E	fmaxnmv s0, v17.4s	fmaxnmv s0, v17.4s
+5564	20CAB06E	fminnmv s0, v17.4s	fminnmv s0, v17.4s
+5568	20D67F4E	fadd v0.2d, v17.2d, v31.2d	fadd v0.2d, v17.2d, v31.2d
+556C	20D6FF4E	fsub v0.2d, v17.2d, v31.2d	fsub v0.2d, v17.2d, v31.2d
+5570	20DE7F6E	fmul v0.2d, v17.2d, v31.2d	fmul v0.2d, v17.2d, v31.2d
+5574	20FE7F6E	fdiv v0.2d, v17.2d, v31.2d	fdiv v0.2d, v17.2d, v31.2d
+5578	20F67F4E	fmax v0.2d, v17.2d, v31.2d	fmax v0.2d, v17.2d, v31.2d
+557C	20F6FF4E	fmin v0.2d, v17.2d, v31.2d	fmin v0.2d, v17.2d, v31.2d
+5580	20C67F4E	fmaxnm v0.2d, v17.2d, v31.2d	fmaxnm v0.2d, v17.2d, v31.2d
+5584	20C6FF4E	fminnm v0.2d, v17.2d, v31.2d	fminnm v0.2d, v17.2d, v31.2d
+5588	20DEFF4E	famax v0.2d, v17.2d, v31.2d	famax v0.2d, v17.2d, v31.2d
+558C	20DEFF6E	famin v0.2d, v17.2d, v31.2d	famin v0.2d, v17.2d, v31.2d
+5590	20CE7F4E	fmla v0.2d, v17.2d, v31.2d	fmla v0.2d, v17.2d, v31.2d
+5594	20CEFF4E	fmls v0.2d, v17.2d, v31.2d	fmls v0.2d, v17.2d, v31.2d
+5598	20DE7F4E	fmulx v0.2d, v17.2d, v31.2d	fmulx v0.2d, v17.2d, v31.2d
+559C	20D6FF6E	fabd v0.2d, v17.2d, v31.2d	fabd v0.2d, v17.2d, v31.2d
+55A0	20FE7F4E	frecps v0.2d, v17.2d, v31.2d	frecps v0.2d, v17.2d, v31.2d
+55A4	20FEFF4E	frsqrts v0.2d, v17.2d, v31.2d	frsqrts v0.2d, v17.2d, v31.2d
+55A8	20E67F4E	fcmeq v0.2d, v17.2d, v31.2d	fcmeq v0.2d, v17.2d, v31.2d
+55AC	20E6FF6E	fcmgt v0.2d, v17.2d, v31.2d	fcmgt v0.2d, v17.2d, v31.2d
+55B0	20E67F6E	fcmge v0.2d, v17.2d, v31.2d	fcmge v0.2d, v17.2d, v31.2d
+55B4	E0E7F16E	fcmlt v0.2d, v17.2d, v31.2d	fcmlt v0.2d, v17.2d, v31.2d
+55B8	E0E7716E	fcmle v0.2d, v17.2d, v31.2d	fcmle v0.2d, v17.2d, v31.2d
+55BC	20EEFF6E	facgt v0.2d, v17.2d, v31.2d	facgt v0.2d, v17.2d, v31.2d
+55C0	20EE7F6E	facge v0.2d, v17.2d, v31.2d	facge v0.2d, v17.2d, v31.2d
+55C4	E0EFF16E	faclt v0.2d, v17.2d, v31.2d	faclt v0.2d, v17.2d, v31.2d
+55C8	E0EF716E	facle v0.2d, v17.2d, v31.2d	facle v0.2d, v17.2d, v31.2d
+55CC	20D67F6E	faddp v0.2d, v17.2d, v31.2d	faddp v0.2d, v17.2d, v31.2d
+55D0	20F67F6E	fmaxp v0.2d, v17.2d, v31.2d	fmaxp v0.2d, v17.2d, v31.2d
+55D4	20F6FF6E	fminp v0.2d, v17.2d, v31.2d	fminp v0.2d, v17.2d, v31.2d
+55D8	20C67F6E	fmaxnmp v0.2d, v17.2d, v31.2d	fmaxnmp v0.2d, v17.2d, v31.2d
+55DC	20C6FF6E	fminnmp v0.2d, v17.2d, v31.2d	fminnmp v0.2d, v17.2d, v31.2d
+55E0	20FAE04E	fabs v0.2d, v17.2d	fabs v0.2d, v17.2d
+55E4	20FAE06E	fneg v0.2d, v17.2d	fneg v0.2d, v17.2d
+55E8	20FAE16E	fsqrt v0.2d, v17.2d	fsqrt v0.2d, v17.2d
+55EC	20DAE14E	frecpe v0.2d, v17.2d	frecpe v0.2d, v17.2d
+55F0	20DAE16E	frsqrte v0.2d, v17.2d	frsqrte v0.2d, v17.2d
+55F4	208A614E	frintn v0.2d, v17.2d	frintn v0.2d, v17.2d
+55F8	208AE14E	frintp v0.2d, v17.2d	frintp v0.2d, v17.2d
+55FC	209A614E	frintm v0.2d, v17.2d	frintm v0.2d, v17.2d
+5600	209AE14E	frintz v0.2d, v17.2d	frintz v0.2d, v17.2d
+5604	208A616E	frinta v0.2d, v17.2d	frinta v0.2d, v17.2d
+5608	209A616E	frintx v0.2d, v17.2d	frintx v0.2d, v17.2d
+560C	209AE16E	frinti v0.2d, v17.2d	frinti v0.2d, v17.2d
+5610	20EA616E	frint32x v0.2d, v17.2d	frint32x v0.2d, v17.2d
+5614	20EA614E	frint32z v0.2d, v17.2d	frint32z v0.2d, v17.2d
+5618	20FA616E	frint64x v0.2d, v17.2d	frint64x v0.2d, v17.2d
+561C	20FA614E	frint64z v0.2d, v17.2d	frint64z v0.2d, v17.2d
+5620	20DAE04E	fcmeq v0.2d, v17.2d, #0.0	fcmeq v0.2d, v17.2d, #0.0
+5624	20CAE04E	fcmgt v0.2d, v17.2d, #0.0	fcmgt v0.2d, v17.2d, #0.0
+5628	20CAE06E	fcmge v0.2d, v17.2d, #0.0	fcmge v0.2d, v17.2d, #0.0
+562C	20EAE04E	fcmlt v0.2d, v17.2d, #0.0	fcmlt v0.2d, v17.2d, #0.0
+5630	20DAE06E	fcmle v0.2d, v17.2d, #0.0	fcmle v0.2d, v17.2d, #0.0
+5634	20DA707E	faddp d0, v17.2d	faddp d0, v17.2d
+5638	20FA707E	fmaxp d0, v17.2d	fmaxp d0, v17.2d
+563C	20FAF07E	fminp d0, v17.2d	fminp d0, v17.2d
+5640	20CA707E	fmaxnmp d0, v17.2d	fmaxnmp d0, v17.2d
+5644	20CAF07E	fminnmp d0, v17.2d	fminnmp d0, v17.2d
+5648	20D6FF7E	fabd d0, d17, d31	fabd d0, d17, d31
+564C	2016DF7E	fabd h0, h17, h31	fabd h0, h17, h31
+5650	20D6BF7E	fabd s0, s17, s31	fabd s0, s17, s31
+5654	20EE7F7E	facge d0, d17, d31	facge d0, d17, d31
+5658	202E5F7E	facge h0, h17, h31	facge h0, h17, h31
+565C	20EE3F7E	facge s0, s17, s31	facge s0, s17, s31
+5660	20EEFF7E	facgt d0, d17, d31	facgt d0, d17, d31
+5664	202EDF7E	facgt h0, h17, h31	facgt h0, h17, h31
+5668	20EEBF7E	facgt s0, s17, s31	facgt s0, s17, s31
+566C	E0EF717E	facle d0, d17, d31	facle d0, d17, d31
+5670	E0EF317E	facle s0, s17, s31	facle s0, s17, s31
+5674	E0EFF17E	faclt d0, d17, d31	faclt d0, d17, d31
+5678	E0EFB17E	faclt s0, s17, s31	faclt s0, s17, s31
+567C	20DAE05E	fcmeq d0, d17, #0.0	fcmeq d0, d17, #0.0
+5680	20E67F5E	fcmeq d0, d17, d31	fcmeq d0, d17, d31
+5684	20DAF85E	fcmeq h0, h17, #0.0	fcmeq h0, h17, #0.0
+5688	20265F5E	fcmeq h0, h17, h31	fcmeq h0, h17, h31
+568C	20DAA05E	fcmeq s0, s17, #0.0	fcmeq s0, s17, #0.0
+5690	20E63F5E	fcmeq s0, s17, s31	fcmeq s0, s17, s31
+5694	20CAE07E	fcmge d0, d17, #0.0	fcmge d0, d17, #0.0
+5698	20E67F7E	fcmge d0, d17, d31	fcmge d0, d17, d31
+569C	20CAF87E	fcmge h0, h17, #0.0	fcmge h0, h17, #0.0
+56A0	20265F7E	fcmge h0, h17, h31	fcmge h0, h17, h31
+56A4	20CAA07E	fcmge s0, s17, #0.0	fcmge s0, s17, #0.0
+56A8	20E63F7E	fcmge s0, s17, s31	fcmge s0, s17, s31
+56AC	20CAE05E	fcmgt d0, d17, #0.0	fcmgt d0, d17, #0.0
+56B0	20E6FF7E	fcmgt d0, d17, d31	fcmgt d0, d17, d31
+56B4	20CAF85E	fcmgt h0, h17, #0.0	fcmgt h0, h17, #0.0
+56B8	2026DF7E	fcmgt h0, h17, h31	fcmgt h0, h17, h31
+56BC	20CAA05E	fcmgt s0, s17, #0.0	fcmgt s0, s17, #0.0
+56C0	20E6BF7E	fcmgt s0, s17, s31	fcmgt s0, s17, s31
+56C4	20DAE07E	fcmle d0, d17, #0.0	fcmle d0, d17, #0.0
+56C8	E0E7717E	fcmle d0, d17, d31	fcmle d0, d17, d31
+56CC	20DAF87E	fcmle h0, h17, #0.0	fcmle h0, h17, #0.0
+56D0	20DAA07E	fcmle s0, s17, #0.0	fcmle s0, s17, #0.0
+56D4	E0E7317E	fcmle s0, s17, s31	fcmle s0, s17, s31
+56D8	20EAE05E	fcmlt d0, d17, #0.0	fcmlt d0, d17, #0.0
+56DC	E0E7F17E	fcmlt d0, d17, d31	fcmlt d0, d17, d31
+56E0	20EAF85E	fcmlt h0, h17, #0.0	fcmlt h0, h17, #0.0
+56E4	20EAA05E	fcmlt s0, s17, #0.0	fcmlt s0, s17, #0.0
+56E8	E0E7B17E	fcmlt s0, s17, s31	fcmlt s0, s17, s31
+56EC	E0F7056F	fmov v0.2d, #-31.0	fmov v0.2d, #-31.0
+56F0	00F4026F	fmov v0.2d, #0.125	fmov v0.2d, #0.125
+56F4	00F6036F	fmov v0.2d, #1.0	fmov v0.2d, #1.0
+56F8	E0F7050F	fmov v0.2s, #-31.0	fmov v0.2s, #-31.0
+56FC	00F4020F	fmov v0.2s, #0.125	fmov v0.2s, #0.125
+5700	00F6030F	fmov v0.2s, #1.0	fmov v0.2s, #1.0
+5704	E0FF050F	fmov v0.4h, #-31.0	fmov v0.4h, #-31.0
+5708	00FC020F	fmov v0.4h, #0.125	fmov v0.4h, #0.125
+570C	00FE030F	fmov v0.4h, #1.0	fmov v0.4h, #1.0
+5710	E0F7054F	fmov v0.4s, #-31.0	fmov v0.4s, #-31.0
+5714	00F4024F	fmov v0.4s, #0.125	fmov v0.4s, #0.125
+5718	00F6034F	fmov v0.4s, #1.0	fmov v0.4s, #1.0
+571C	E0FF054F	fmov v0.8h, #-31.0	fmov v0.8h, #-31.0
+5720	00FC024F	fmov v0.8h, #0.125	fmov v0.8h, #0.125
+5724	00FE034F	fmov v0.8h, #1.0	fmov v0.8h, #1.0
+5728	FFF7056F	fmov v31.2d, #-31.0	fmov v31.2d, #-31.0
+572C	1FF4026F	fmov v31.2d, #0.125	fmov v31.2d, #0.125
+5730	1FF6036F	fmov v31.2d, #1.0	fmov v31.2d, #1.0
+5734	FFF7050F	fmov v31.2s, #-31.0	fmov v31.2s, #-31.0
+5738	1FF4020F	fmov v31.2s, #0.125	fmov v31.2s, #0.125
+573C	1FF6030F	fmov v31.2s, #1.0	fmov v31.2s, #1.0
+5740	FFFF050F	fmov v31.4h, #-31.0	fmov v31.4h, #-31.0
+5744	1FFC020F	fmov v31.4h, #0.125	fmov v31.4h, #0.125
+5748	1FFE030F	fmov v31.4h, #1.0	fmov v31.4h, #1.0
+574C	FFF7054F	fmov v31.4s, #-31.0	fmov v31.4s, #-31.0
+5750	1FF4024F	fmov v31.4s, #0.125	fmov v31.4s, #0.125
+5754	1FF6034F	fmov v31.4s, #1.0	fmov v31.4s, #1.0
+5758	FFFF054F	fmov v31.8h, #-31.0	fmov v31.8h, #-31.0
+575C	1FFC024F	fmov v31.8h, #0.125	fmov v31.8h, #0.125
+5760	1FFE034F	fmov v31.8h, #1.0	fmov v31.8h, #1.0
+5764	20DE7F5E	fmulx d0, d17, d31	fmulx d0, d17, d31
+5768	201E5F5E	fmulx h0, h17, h31	fmulx h0, h17, h31
+576C	20DE3F5E	fmulx s0, s17, s31	fmulx s0, s17, s31
+5770	20DAE15E	frecpe d0, d17	frecpe d0, d17
+5774	20DAF95E	frecpe h0, h17	frecpe h0, h17
+5778	20DAA15E	frecpe s0, s17	frecpe s0, s17
+577C	20FE7F5E	frecps d0, d17, d31	frecps d0, d17, d31
+5780	203E5F5E	frecps h0, h17, h31	frecps h0, h17, h31
+5784	20FE3F5E	frecps s0, s17, s31	frecps s0, s17, s31
+5788	20FAE15E	frecpx d0, d17	frecpx d0, d17
+578C	20FAF95E	frecpx h0, h17	frecpx h0, h17
+5790	20FAA15E	frecpx s0, s17	frecpx s0, s17
+5794	20C2681E	frint32x d0, d17	frint32x d0, d17
+5798	20C2281E	frint32x s0, s17	frint32x s0, s17
+579C	2042681E	frint32z d0, d17	frint32z d0, d17
+57A0	2042281E	frint32z s0, s17	frint32z s0, s17
+57A4	20C2691E	frint64x d0, d17	frint64x d0, d17
+57A8	20C2291E	frint64x s0, s17	frint64x s0, s17
+57AC	2042691E	frint64z d0, d17	frint64z d0, d17
+57B0	2042291E	frint64z s0, s17	frint64z s0, s17
+57B4	20DAE17E	frsqrte d0, d17	frsqrte d0, d17
+57B8	20DAF97E	frsqrte h0, h17	frsqrte h0, h17
+57BC	20DAA17E	frsqrte s0, s17	frsqrte s0, s17
+57C0	20FEFF5E	frsqrts d0, d17, d31	frsqrts d0, d17, d31
+57C4	203EDF5E	frsqrts h0, h17, h31	frsqrts h0, h17, h31
+57C8	20FEBF5E	frsqrts s0, s17, s31	frsqrts s0, s17, s31

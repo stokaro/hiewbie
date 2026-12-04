@@ -1,3 +1,4 @@
+pub(in crate::assembly::aarch64) mod floating;
 pub(in crate::assembly::aarch64) mod integer;
 pub(in crate::assembly::aarch64) mod structure;
 pub(in crate::assembly::aarch64) mod width;

@@ -25,6 +25,41 @@ fn aarch64_assembly_reproduces_independent_llvm_words() {
 }
 
 #[test]
+fn aarch64_assembly_checks_floating_point_simd_operands() {
+    for (source, reason) in [
+        ("fadd v0.4h, v1.8h, v2.4h", "arrangements must match"),
+        ("fsub v0.8b, v1.8b, v2.8b", "floating-point element size"),
+        (
+            "fmul v0.1d, v1.1d, v2.1d",
+            "Unsupported Advanced SIMD arrangement",
+        ),
+        (
+            "fmulx s0, s1, d2",
+            "matching floating-point register widths",
+        ),
+        (
+            "famin d0, d1, d2",
+            "supported vector floating-point arrangement",
+        ),
+        (
+            "fcmle h0, h1, h2",
+            "supported vector floating-point arrangement",
+        ),
+        ("fcmlt h0, h1, #-0.0", "requires a register or #0.0"),
+        ("fcmeq v0.4h, v1.4h, #0.25", "requires a register or #0.0"),
+        ("faddp h0, v1.4h", "Unexpected AArch64 vector arrangement"),
+        ("fmaxv s0, v1.2s", "Expected H with 4H/8H or S with 4S"),
+        ("frint32x v0.4h, v1.4h", "floating-point element size"),
+        ("frint64z h0, h1", "floating-point element size"),
+        ("frecpx v0.4s, v1.4s", "Unsupported scalar or vector"),
+        ("fmov v0.2d, #0.0", "not encodable as an FMOV immediate"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_checks_advanced_simd_arrangements_and_lanes() {
     for (source, reason) in [
         ("dup v0.2d, w1", "requires W for B/H/S or X for D"),

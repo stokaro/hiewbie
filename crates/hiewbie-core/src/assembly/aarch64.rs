@@ -113,7 +113,16 @@ pub(super) fn encode(
         | "fmaxnm" | "fminnm" | "fnmul" | "fmadd" | "fmsub" | "fnmadd" | "fnmsub" | "fcmp"
         | "fcmpe" | "fccmp" | "fccmpe" | "fcsel" | "fcvt" | "scvtf" | "ucvtf" | "fcvtns"
         | "fcvtnu" | "fcvtps" | "fcvtpu" | "fcvtms" | "fcvtmu" | "fcvtzs" | "fcvtzu" | "fcvtas"
-        | "fcvtau" | "fjcvtzs" => float::encode(&mnemonic, args, &mut resolve),
+        | "fcvtau" | "fjcvtzs" => {
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand))
+                && let Some(result) = vector::advsimd::floating::encode(&mnemonic, args)
+            {
+                return result;
+            }
+            float::encode(&mnemonic, args, &mut resolve)
+        }
         "add" | "sub"
             if args
                 .first()
@@ -162,7 +171,8 @@ pub(super) fn encode(
             scalar::encode(&mnemonic, args, &mut resolve)
         }
         name if system::is_hint_alias(name) => system::hint_alias(name, args),
-        _ => vector::advsimd::width::encode(&mnemonic, args, &mut resolve)
+        _ => vector::advsimd::floating::encode(&mnemonic, args)
+            .or_else(|| vector::advsimd::width::encode(&mnemonic, args, &mut resolve))
             .or_else(|| atomic::encode(&mnemonic, args))
             .unwrap_or(Err(AssemblyError::UnknownMnemonic(mnemonic))),
     }
