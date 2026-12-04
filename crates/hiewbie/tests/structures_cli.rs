@@ -1644,6 +1644,33 @@ fn headless_range_export_streams_multiple_chunks_and_rejects_virtual_rows() {
 }
 
 #[test]
+fn pe_headless_retains_damaged_section_and_exports_its_raw_tail() {
+    let dir = tempfile::tempdir().unwrap();
+    for machine in [0x14c, 0x8664] {
+        let path = dir.path().join(format!("{machine:x}.exe"));
+        let (bytes, damaged) = pe_directories::damaged_section_sample(machine);
+        fs::write(&path, &bytes).unwrap();
+        let records = text(invoke(&path, &["--structures"]));
+        assert!(records.contains(&format!(
+            "section | unsupported | PE.Section[1] .broken\n    Record: FO {damaged:016X}+28\n    Target: unavailable"
+        )), "{records}");
+        let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+        assert!(entry.contains("FO 0000000000000200"), "{entry}");
+        let valid = text(invoke(&path, &["--dump", "--offset=.402000"]));
+        assert!(valid.contains("0000000000000420  A5 A5 A5 A5"), "{valid}");
+        let rejected = invoke(&path, &["--dump", "--offset=.403000"]);
+        assert!(!rejected.status.success());
+        assert!(rejected.stdout.is_empty());
+        let ranges = text(invoke(&path, &["--ranges"]));
+        assert!(ranges.contains("File range inventory incomplete"));
+        assert!(!ranges.contains("PE overlay (unclaimed)"));
+        let line = range_row(&ranges, "FO 0000000000000440+40  Outside load map");
+        assert_eq!(range_bytes(&path, line, &[]), bytes[0x440..]);
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn pe_headless_keeps_sections_and_symbols_after_directory_count_damage() {
     let dir = tempfile::tempdir().unwrap();
     for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {

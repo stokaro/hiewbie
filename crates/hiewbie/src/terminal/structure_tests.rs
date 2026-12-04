@@ -189,6 +189,35 @@ fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
 }
 
 #[test]
+fn pe_object_table_preserves_damaged_section_ordinals_and_checked_navigation() {
+    let (original, _) = pe::damaged_section_sample(0x8664);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x20);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Down);
+    let output = screen(&mut ui, 100, 25);
+    assert!(output.contains("!.broken"), "{output}");
+    assert!(
+        output.lines().any(|line| line.contains("3 .last")),
+        "{output}"
+    );
+    let history = ui.editor.navigation_order();
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(ui.editor.navigation_order(), history);
+    assert!(ui.message.contains("outside the file"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn pe_range_browser_marks_coff_section_payload_for_export() {
     let original = pe::section_coff_sample(0x14c);
     let mut ui = ui(&original);

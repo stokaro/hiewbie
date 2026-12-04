@@ -357,9 +357,6 @@ fn malformed_pe_required_ranges_and_machine_width_are_rejected() {
     put64(&mut bytes, 0x98 + 24, u64::MAX - 0x100, Endian::Little);
     mutations.push(bytes);
     let mut bytes = pe_fixture(32);
-    put32(&mut bytes, 0xf8 + 20, 0xffff_ff00, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = pe_fixture(32);
     put16(&mut bytes, 0x84, 0x8664, Endian::Little);
     mutations.push(bytes);
     let mut bytes = pe_fixture(32);

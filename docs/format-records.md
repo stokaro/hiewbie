@@ -216,6 +216,24 @@ section, up to 4,095 sections within the load-region limit.
 use their distinct data directory. Extra optional-header bytes outside the
 declared directory list remain available as raw header bytes.
 
+When a complete section descriptor declares a span outside the file or
+declared image, the PE Object table keeps its original row number, name, and
+stored values. An exclamation mark identifies the unavailable mapping. Enter
+explains the problem and leaves the cursor and navigation history in place.
+The header fields and the structure record retain the checked header bytes.
+R in the structure list goes to that record. Mappings that overlap the
+damaged section in file or virtual addresses, directly or through another
+overlapping mapping, are unavailable. Independent mappings and raw file
+access remain available. The file range view marks the inventory incomplete
+and lets you export the remaining physical bytes.
+
+On Windows x64 at 100×25, registered HIEW 8.63 and hiewbie showed the same
+section numbers and stored values and followed the same destination in the
+complete generated PE32 and PE32+ cases. For the matching truncated files,
+HIEW followed the section start while hiewbie reported the incomplete raw
+span and stayed in the Object table. The surviving bytes remain available
+through direct file offsets.
+
 In the PE header overview, F10 opens the directory inventory, F11 goes to the
 first stored TLS callback when it has checked file backing, and F12 lists
 resource data entries. An absent or unmappable first callback leaves the
@@ -1086,6 +1104,9 @@ Regression sources are:
   entry, malformed fallback, and unknown-machine overrides.
   The last header page of a 4,095-section PE32 or PE32+ image keeps the name
   and COFF relocation and line-number descriptors with exact file spans.
+  Damaged-section fixtures verify the original row numbers, checked header
+  navigation, independent entry and section addresses, and export of the exact
+  raw tail in PE32 and PE32+.
   Raw range output covers section padding, PE metadata and overlays, and Mach-O
   container gaps and tails in either selected member. It checks multi-chunk
   output and empty stdout for rejected virtual and missing rows. The

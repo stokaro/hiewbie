@@ -646,10 +646,8 @@ impl<S: ByteSource> Ui<S> {
                 .netware
                 .as_ref()
                 .map_or(0, |module| module.libraries.len()),
-            AnalysisPage::Regions => executable
-                .regions
-                .len()
-                .saturating_sub(usize::from(pe_header::is_pe(executable))),
+            AnalysisPage::Regions if pe_header::is_pe(executable) => executable.pe_sections().len(),
+            AnalysisPage::Regions => executable.regions.len(),
             AnalysisPage::FileLayout => dialog
                 .layout
                 .as_ref()
@@ -1414,9 +1412,25 @@ impl<S: ByteSource> Ui<S> {
                         close = self.analysis_dispatch(Command::SetMode(ViewMode::Code), "Code view; '/' resyncs, displayed labels follow destinations, Backspace returns");
                     }
                 }
+                AnalysisPage::Regions if count > 0 && is_pe => {
+                    if let Some(image) = self.editor.executable() {
+                        if let Some(region) = image.pe_section_region_index(dialog.selected) {
+                            close = self.analysis_dispatch(
+                                Command::GotoRegion(region),
+                                "Moved to the selected section's file bytes",
+                            );
+                        } else if let Some(reason) = image
+                            .pe_sections()
+                            .get(dialog.selected)
+                            .and_then(|section| section.unavailable)
+                        {
+                            self.notice(reason);
+                        }
+                    }
+                }
                 AnalysisPage::Regions if count > 0 => {
                     close = self.analysis_dispatch(
-                        Command::GotoRegion(dialog.selected + usize::from(is_pe)),
+                        Command::GotoRegion(dialog.selected),
                         "Moved to the selected region's file bytes",
                     );
                 }

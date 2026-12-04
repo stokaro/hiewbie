@@ -263,6 +263,35 @@ pub fn many_sections_sample(machine: u16, count: u16) -> (Vec<u8>, usize) {
     (bytes, last)
 }
 
+#[allow(
+    dead_code,
+    reason = "Also included by independent PE fixture consumers"
+)]
+pub fn damaged_section_sample(machine: u16) -> (Vec<u8>, usize) {
+    let (mut bytes, last) = many_sections_sample(machine, 3);
+    bytes.resize(0x480, 0);
+    dword(&mut bytes, 0x98 + 56, 0x4000);
+    let damaged = last - 40;
+    for (at, label, rva, file, size) in [
+        (last - 80, b".keep\0\0\0", 0x2000, 0x420, 0x20),
+        (damaged, b".broken\0", 0x3000, 0x460, 0x80),
+    ] {
+        bytes[at..at + 8].copy_from_slice(label);
+        for (field, value) in [
+            (8, size),
+            (12, rva),
+            (16, size),
+            (20, file),
+            (36, 0x4000_0040),
+        ] {
+            dword(&mut bytes, at + field, value);
+        }
+    }
+    bytes[0x420..0x440].fill(0xa5);
+    bytes[0x460..].fill(0xbd);
+    (bytes, damaged)
+}
+
 /// 64 MOV references. The last immediate also has a file-backed HIGHLOW record.
 #[allow(
     dead_code,

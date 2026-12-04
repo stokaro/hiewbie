@@ -25,6 +25,170 @@ fn range(offset: u64, len: u64) -> FileRange {
 }
 
 #[test]
+fn malformed_pe_section_span_keeps_other_mappings_and_exact_header_bytes() {
+    for machine in [0x14c, 0x8664] {
+        let (bytes, damaged) = fixture::damaged_section_sample(machine);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let row = record(image, "PE.Section[1]");
+        assert_eq!(row.record, range(damaged as u64, 40));
+        assert_eq!(row.status, StructureStatus::Unsupported);
+        assert_eq!(row.target, None);
+        assert!(row.detail.contains("outside the file"));
+        assert_eq!(image.pe_sections().len(), 3);
+        assert_eq!(image.pe_section_region_index(0), Some(1));
+        assert_eq!(image.pe_section_region_index(1), None);
+        assert_eq!(image.pe_section_region_index(2), Some(2));
+        assert_eq!(
+            image.va_to_file(VirtualAddress::new(0x403000)),
+            Err(AddressError::Unmapped)
+        );
+        assert_eq!(
+            image.va_to_file(VirtualAddress::new(0x402000)),
+            Ok(FileOffset::new(0x420))
+        );
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(0x200))
+        );
+        assert!(image.file_layout().unwrap().inventory_incomplete());
+        assert!(
+            image
+                .file_layout()
+                .unwrap()
+                .ranges()
+                .contains(&ImageRange::File {
+                    range: range(0x440, 0x40),
+                    kind: FileRangeKind::OutsideLoadMap,
+                })
+        );
+        let section = image
+            .records
+            .iter()
+            .position(|row| row.record == range(damaged as u64, 40))
+            .unwrap();
+        let reference = image.structure_ref(section).unwrap();
+        let origin = FileOffset::new(0x20);
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let history = editor.navigation_order();
+        assert!(editor.dispatch(Command::GotoStructure(reference)).is_err());
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.navigation_order(), history);
+        editor
+            .dispatch(Command::GotoStructureRecord(reference))
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(damaged as u64));
+    }
+}
+
+#[test]
+fn malformed_pe_section_claims_suppress_mappings_in_either_address_domain() {
+    for machine in [0x14c, 0x8664] {
+        for (field, value) in [(12, 0x2008), (20, 0x430)] {
+            let (mut bytes, damaged) = fixture::damaged_section_sample(machine);
+            fixture::dword(&mut bytes, damaged + field, value);
+            let image = parse(bytes);
+            assert_eq!(image.pe_section_region_index(0), None);
+            assert_eq!(image.pe_section_region_index(1), None);
+            assert_eq!(image.pe_section_region_index(2), Some(1));
+            let sibling = record(&image, "PE.Section[0]");
+            assert_eq!(sibling.record, range(damaged as u64 - 40, 40));
+            assert!(sibling.detail.contains("overlaps an unavailable section"));
+            assert_eq!(sibling.target, None);
+            assert_eq!(
+                image.file_view_va(FileOffset::new(0x420)),
+                Err(AddressError::Unmapped)
+            );
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x402000)),
+                Err(AddressError::Unmapped)
+            );
+            assert_eq!(
+                image.va_to_file(image.entry.unwrap()),
+                Ok(FileOffset::new(0x200))
+            );
+            assert!(
+                image
+                    .file_layout()
+                    .unwrap()
+                    .ranges()
+                    .contains(&ImageRange::File {
+                        range: range(0x420, 0x20),
+                        kind: FileRangeKind::DeclaredFileData,
+                    })
+            );
+        }
+        let (mut bytes, damaged) = fixture::damaged_section_sample(machine);
+        fixture::dword(&mut bytes, damaged + 20, 0x430);
+        fixture::dword(&mut bytes, damaged + 40 + 12, 0x2018);
+        let image = parse(bytes);
+        assert_eq!(image.pe_section_region_index(2), None);
+        assert_eq!(
+            image.file_view_va(FileOffset::new(0x200)),
+            Err(AddressError::Unmapped)
+        );
+        assert_eq!(
+            image.file_view_va(FileOffset::new(0x20)),
+            Ok(VirtualAddress::new(0x400020))
+        );
+
+        let (mut bytes, damaged) = fixture::damaged_section_sample(machine);
+        fixture::dword(&mut bytes, damaged + 12, 0x5000);
+        fixture::dword(&mut bytes, damaged + 16, 0x20);
+        let image = parse(bytes);
+        let row = record(&image, "PE.Section[1]");
+        assert!(row.detail.contains("exceeds the declared image size"));
+        assert_eq!(row.target, None);
+        assert_eq!(
+            image.file_to_va(FileOffset::new(0x460)),
+            Err(AddressError::Unmapped)
+        );
+        assert!(
+            image
+                .file_layout()
+                .unwrap()
+                .ranges()
+                .contains(&ImageRange::File {
+                    range: range(0x460, 0x20),
+                    kind: FileRangeKind::DeclaredFileData,
+                })
+        );
+    }
+}
+
+#[test]
+fn malformed_pe_section_diagnostics_do_not_use_up_independent_coff_records() {
+    let count = MAX_FORMAT_ENTRIES - 1;
+    let (mut bytes, last) = fixture::many_sections_sample(0x8664, count as u16);
+    let first = last - (count - 1) * 40;
+    let past_eof = bytes.len() as u32 + 4;
+    for section in (first..last).step_by(40) {
+        fixture::dword(&mut bytes, section + 12, u32::MAX);
+        fixture::dword(&mut bytes, section + 16, 0x20);
+        fixture::dword(&mut bytes, section + 20, past_eof);
+    }
+    let coff_payload = bytes.len() as u32 - 16;
+    fixture::dword(&mut bytes, first + 24, coff_payload);
+    fixture::word(&mut bytes, first + 32, 1);
+    let image = parse(bytes);
+    assert_eq!(image.pe_sections().len(), count);
+    assert_eq!(image.pe_section_region_index(count - 1), Some(1));
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    let prefix = format!("PE.Section[{}].COFF.LineNumbers", count - 1);
+    assert_eq!(
+        record(&image, &prefix).target,
+        Some(range(u64::from(coff_payload) + 10, 6))
+    );
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("1 structure records omitted"))
+    );
+}
+
+#[test]
 fn overstated_pe_directory_count_keeps_checked_descriptors_and_mappings() {
     for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
         let mut bytes = fixture::file_tail_sample(machine);
