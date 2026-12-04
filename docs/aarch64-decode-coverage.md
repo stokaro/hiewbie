@@ -98,6 +98,9 @@ and architecture-revision filtering remain separate work.
 | SVE element and predicate count arithmetic | CNTB/H/W/D and scalar or vector INC/DEC, SQINC/SQDEC, and UQINC/UQDEC using element patterns or predicate registers | Runtime vector length and predicate contents determine the count |
 | SVE unpredicated logical operations and address generation | Immediate AND, EOR, ORR and DUPM, register AND, BIC, EOR and ORR, and all four vector ADR forms | Vector ADR depends on register contents |
 | SVE bitwise shifts | Predicated and unpredicated immediate and register forms, wide register counts, reversed same-width shifts, and SVE2 immediate rounding and saturation | Runtime register counts and predicate contents are outside static decoding |
+| SVE immediate arithmetic and SVE2 complex add | Unpredicated ADD, SUB, SUBR, signed and unsigned saturating add and subtract, min/max, multiply, and CADD and SQCADD | Shifted byte arithmetic encodings are reserved. Complex addition depends on the processor feature and runtime operand values. |
+| SVE2 and SVE2.1 FP16 vector arithmetic | Widening FMLALB/T and FMLSLB/T plus two-way FDOT with half-precision inputs | FDOT requires SVE2.1 or SME2. The widening multiply forms require SVE2 or SME. |
+| SVE2 and streaming SVE FP8 dot and multiply-add | Two- and four-way FDOT, half-precision FMLALB/T, and all four single-precision FMLALL vector forms | Decode preserves operand arrangements. FPMR and the corresponding FP8DOT2, FP8DOT4, FP8FMA or streaming-only feature control execution. |
 | SVE vector multiply and dot products | Unpredicated integer and polynomial multiply, complex multiply and dot products, two- and four-way integer dot products, mixed-signed I8MM dot products, and BF16 dot and widening accumulate forms | Indexed and predicated forms are tracked separately. Static Decode does not detect a processor's execution features. |
 | F32MM and F64MM | Single- and double-precision SVE `FMMLA`, plus `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` for F64MM | Double-precision matrix multiply requires an effective SVE vector length of at least 256 bits |
 | I8MM and BF16 matrix multiply-accumulate | SVE and Advanced SIMD `SMMLA`, `UMMLA`, `USMMLA`, and `BFMMLA` with their integer or BF16 source arrangements | Processor features, streaming mode, and floating-point state are outside static Decode |
@@ -975,6 +978,28 @@ The shared portable replay exercises the fixture and the browser viewport
 checks representative floating-point, complex, widening, BF16, and dot
 product instructions.
 
+## SVE immediate arithmetic and complex addition
+
+ADD, SUB, SUBR, and saturating add and subtract use an unsigned byte and
+allow a shift by eight for halfword and wider elements. A shifted immediate
+of zero keeps the explicit `lsl #8` so it can be reassembled to the same
+word. The shift is reserved for byte elements. MUL, SMAX, and SMIN sign
+extend the immediate. UMAX and UMIN retain the unsigned value. CADD and
+SQCADD repeat the destination register as the first source and display
+either a 90- or 270-degree rotation.
+[Arm ADD immediate](https://www.scs.stanford.edu/~zyedidia/arm64/add_z_zi.html) ·
+[Arm MUL immediate](https://www.scs.stanford.edu/~zyedidia/arm64/mul_z_zi.html) ·
+[Arm CADD](https://www.scs.stanford.edu/~zyedidia/arm64/cadd_z_zz.html) ·
+[Arm SQCADD](https://www.scs.stanford.edu/~zyedidia/arm64/sqcadd_z_zz.html)
+
+The [immediate fixture](../tests/fixtures/aarch64-sve-immediate-arithmetic.tsv)
+checks 552 LLVM MC 23.1.6 encodings and 54 reserved selectors. The
+[complex addition fixture](../tests/fixtures/aarch64-sve-complex-add.tsv)
+checks 48 encodings and 41 neighboring words. Native and WASM replay check
+truncation and the aligned and bytewise reference boundaries. LLVM objdump
+agrees on all 565,248 immediate operand combinations and 16,384 complex-add
+register and rotation combinations after normalizing number spelling.
+
 ## SVE unpredicated vector multiply and dot products
 
 Integer multiply and multiply-high instructions retain the element width.
@@ -999,6 +1024,16 @@ fixture header records the LLVM feature flags. LLVM objdump matched all
 2,654,208 register tuples across those combinations. A separate 4,608-word
 selector sweep confirmed that adjacent words retain their previous Decode
 output.
+
+The [floating-point vector fixture](../tests/fixtures/aarch64-sve-fp-vector-multiply.tsv)
+adds 39 FP16 and FP8 encodings and 21 unallocated neighbors. It checks the
+half- and single-precision FDOT accumulators, the even and odd source elements
+for FMLALB/T and FMLSLB/T, and all four element selections for FMLALL.
+LLVM objdump agrees on all 425,984 register combinations. These forms
+preserve the encoded operands independently of execution mode.
+[Arm FP16 FDOT](https://www.scs.stanford.edu/~zyedidia/arm64/fdot_z_zzz.html) ·
+[Arm FP8 FDOT](https://www.scs.stanford.edu/~zyedidia/arm64/fdot_z_zz8z8.html) ·
+[Arm FP8 FMLALLBB](https://www.scs.stanford.edu/~zyedidia/arm64/fmlallbb_z32_z8z8z8.html)
 
 ## SVE and Advanced SIMD matrix multiply-accumulate
 

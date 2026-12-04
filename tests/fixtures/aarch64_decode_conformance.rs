@@ -49,6 +49,9 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-fp8-conversions.tsv").lines())
         .chain(include_str!("aarch64-matrix-multiply.tsv").lines())
         .chain(include_str!("aarch64-sve-vector-multiply.tsv").lines())
+        .chain(include_str!("aarch64-sve-immediate-arithmetic.tsv").lines())
+        .chain(include_str!("aarch64-sve-fp-vector-multiply.tsv").lines())
+        .chain(include_str!("aarch64-sve-complex-add.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
@@ -133,6 +136,9 @@ pub fn check_versioned_corpus() -> usize {
             || family.starts_with("a64-fp8-")
             || family.starts_with("a64-matrix-")
             || family.starts_with("a64-sve-vector-multiply-")
+            || family == "a64-sve-immediate-arithmetic"
+            || family == "a64-sve-fp-vector-multiply"
+            || family == "a64-sve-complex-add"
             || family.starts_with("a64-advsimd-arrangement-")
             || family.starts_with("a64-advsimd-immediate-")
             || family.starts_with("a64-advsimd-multiply-")
@@ -162,16 +168,28 @@ pub fn check_versioned_corpus() -> usize {
             include_str!("aarch64-matrix-multiply.tsv")
         ))
         + check_extension_reference_boundary(include_str!("aarch64-sve-vector-multiply.tsv"))
+        + check_extension_reference_boundary(include_str!("aarch64-sve-immediate-arithmetic.tsv"))
+        + check_extension_reference_boundary(include_str!("aarch64-sve-fp-vector-multiply.tsv"))
+        + check_extension_reference_boundary(include_str!("aarch64-sve-complex-add.tsv"))
 }
 
 fn check_extension_reference_boundary(fixture: &str) -> usize {
-    use hiewbie_core::{ReferenceKind, ReferenceListProgress};
-
-    let mut bytes: Vec<u8> = fixture
+    let bytes: Vec<u8> = fixture
         .lines()
         .filter(|row| !row.starts_with('#'))
         .flat_map(|row| word_bytes(row.split('\t').nth(1).unwrap()))
         .collect();
+    // Leave room for the following branch in each bounded Decode viewport.
+    bytes
+        .chunks(4 * (hiewbie_core::MAX_CODE_ROWS - 1))
+        .map(check_extension_reference_bytes)
+        .sum()
+}
+
+fn check_extension_reference_bytes(source: &[u8]) -> usize {
+    use hiewbie_core::{ReferenceKind, ReferenceListProgress};
+
+    let mut bytes = source.to_vec();
     let branch = FileOffset::new(bytes.len() as u64);
     bytes.extend(
         [0x1400_0002u32, 0xd503_201f, 0xd503_201f]

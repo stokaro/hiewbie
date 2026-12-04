@@ -929,6 +929,42 @@ try {
     assert.deepEqual(await readFile(vectorMultiplyFixture), vectorMultiplyBytes);
     console.log("PASS: Chromium decoded SVE vector multiply and dot products and found the following branch.");
 
+    const sveArithmeticFixture = join(directory, "aarch64-sve-arithmetic.bin");
+    const sveArithmeticBytes = Buffer.from(
+        "FFFFE0251FE063251FF064251FD0A825FFDFA9251FD030258BD840458BDC8145"
+        + "2B8324642B8724642B8BA4642B9B24641FE02025020000141F2003D51F2003D5",
+        "hex",
+    );
+    await writeFile(sveArithmeticFixture, sveArithmeticBytes);
+    await selectFile("#file", sveArithmeticFixture);
+    await poll("the AArch64 SVE arithmetic fixture", async () =>
+        (await text("#filename")) === "aarch64-sve-arithmetic.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE integer and floating-point arithmetic and the reserved shift in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "add z31.d, z31.d, #65280",
+            "subr z31.h, z31.h, #0, lsl #8",
+            "sqadd z31.h, z31.h, #32768",
+            "smax z31.s, z31.s, #-128",
+            "umax z31.s, z31.s, #255",
+            "mul z31.b, z31.b, #-128",
+            "cadd z11.h, z11.h, z4.h, #90",
+            "sqcadd z11.s, z11.s, z4.s, #270",
+            "fdot z11.s, z25.h, z4.h",
+            "fdot z11.h, z25.b, z4.b",
+            "fmlalb z11.h, z25.b, z4.b",
+            "fmlallbt z11.s, z25.b, z4.b",
+            "reserved shift for SVE byte arithmetic",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":60}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000034");
+    assert.deepEqual(await readFile(sveArithmeticFixture), sveArithmeticBytes);
+    console.log("PASS: Chromium decoded SVE immediate, complex, and FP8 arithmetic and kept F6 aligned.");
+
     const lookupFixture = join(directory, "aarch64-vector-lookup.bin");
     const lookupBytes = Buffer.from(
         "FF735F4EFFB7FF45FFBFFF45FFBBFF4540A024451FDFE745409C24451F9F67454094844E0000404E",

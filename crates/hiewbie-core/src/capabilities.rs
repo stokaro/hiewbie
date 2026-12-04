@@ -431,7 +431,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "In-tree decoding covers BTI, selected SVE arithmetic, SVE memory and prefetch, SVE2 non-temporal transfers and selected arithmetic, and SME mode forms.",
             "Versioned LSE, LSE128, and RCpc memory fixtures cover baseline atomics, ordered pairs, writeback, and SIMD operands. Static Decode does not infer a CPU's execution features.",
-            "Unpredicated SVE vector arithmetic includes integer and polynomial multiply, complex multiply, signed and unsigned dot products, and BF16 widening forms.",
+            "Unpredicated SVE arithmetic includes immediate and complex integer operations, polynomial multiply, integer dot products, and BF16, FP16, and FP8 vector widening and dot products.",
             "Matrix multiply-accumulate tests distinguish SVE F32MM and F64MM operands and the SVE and Advanced SIMD I8MM and BF16 arrangements.",
             "PAuth_LR signing addresses are checked display operands. Authenticated returns require runtime state.",
             "A64 instruction bytes are always little-endian, including in big-endian images.",

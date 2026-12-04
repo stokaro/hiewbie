@@ -1,0 +1,608 @@
+# LLVM MC 23.1.6 --triple=aarch64-none-elf -mattr=+sve2p2 -show-encoding
+# Family	Bytes in file order	LLVM MC source	Expected text or status
+a64-sve-immediate-arithmetic	00C02025	add z0.b, z0.b, #0x0	add z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02025	add z31.b, z31.b, #0x0	add z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2025	add z0.b, z0.b, #0x7f	add z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2025	add z31.b, z31.b, #0x7f	add z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02025	add z0.b, z0.b, #0x80	add z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02025	add z31.b, z31.b, #0x80	add z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2025	add z0.b, z0.b, #0xff	add z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2025	add z31.b, z31.b, #0xff	add z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02025	.inst 0x2520e01f	invalid
+a64-sve-immediate-arithmetic	1FF02025	.inst 0x2520f01f	invalid
+a64-sve-immediate-arithmetic	00C02125	sub z0.b, z0.b, #0x0	sub z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02125	sub z31.b, z31.b, #0x0	sub z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2125	sub z0.b, z0.b, #0x7f	sub z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2125	sub z31.b, z31.b, #0x7f	sub z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02125	sub z0.b, z0.b, #0x80	sub z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02125	sub z31.b, z31.b, #0x80	sub z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2125	sub z0.b, z0.b, #0xff	sub z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2125	sub z31.b, z31.b, #0xff	sub z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02125	.inst 0x2521e01f	invalid
+a64-sve-immediate-arithmetic	1FF02125	.inst 0x2521f01f	invalid
+a64-sve-immediate-arithmetic	00C02325	subr z0.b, z0.b, #0x0	subr z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02325	subr z31.b, z31.b, #0x0	subr z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2325	subr z0.b, z0.b, #0x7f	subr z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2325	subr z31.b, z31.b, #0x7f	subr z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02325	subr z0.b, z0.b, #0x80	subr z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02325	subr z31.b, z31.b, #0x80	subr z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2325	subr z0.b, z0.b, #0xff	subr z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2325	subr z31.b, z31.b, #0xff	subr z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02325	.inst 0x2523e01f	invalid
+a64-sve-immediate-arithmetic	1FF02325	.inst 0x2523f01f	invalid
+a64-sve-immediate-arithmetic	00C02425	sqadd z0.b, z0.b, #0x0	sqadd z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02425	sqadd z31.b, z31.b, #0x0	sqadd z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2425	sqadd z0.b, z0.b, #0x7f	sqadd z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2425	sqadd z31.b, z31.b, #0x7f	sqadd z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02425	sqadd z0.b, z0.b, #0x80	sqadd z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02425	sqadd z31.b, z31.b, #0x80	sqadd z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2425	sqadd z0.b, z0.b, #0xff	sqadd z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2425	sqadd z31.b, z31.b, #0xff	sqadd z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02425	.inst 0x2524e01f	invalid
+a64-sve-immediate-arithmetic	1FF02425	.inst 0x2524f01f	invalid
+a64-sve-immediate-arithmetic	00C02525	uqadd z0.b, z0.b, #0x0	uqadd z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02525	uqadd z31.b, z31.b, #0x0	uqadd z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2525	uqadd z0.b, z0.b, #0x7f	uqadd z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2525	uqadd z31.b, z31.b, #0x7f	uqadd z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02525	uqadd z0.b, z0.b, #0x80	uqadd z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02525	uqadd z31.b, z31.b, #0x80	uqadd z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2525	uqadd z0.b, z0.b, #0xff	uqadd z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2525	uqadd z31.b, z31.b, #0xff	uqadd z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02525	.inst 0x2525e01f	invalid
+a64-sve-immediate-arithmetic	1FF02525	.inst 0x2525f01f	invalid
+a64-sve-immediate-arithmetic	00C02625	sqsub z0.b, z0.b, #0x0	sqsub z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02625	sqsub z31.b, z31.b, #0x0	sqsub z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2625	sqsub z0.b, z0.b, #0x7f	sqsub z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2625	sqsub z31.b, z31.b, #0x7f	sqsub z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02625	sqsub z0.b, z0.b, #0x80	sqsub z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02625	sqsub z31.b, z31.b, #0x80	sqsub z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2625	sqsub z0.b, z0.b, #0xff	sqsub z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2625	sqsub z31.b, z31.b, #0xff	sqsub z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02625	.inst 0x2526e01f	invalid
+a64-sve-immediate-arithmetic	1FF02625	.inst 0x2526f01f	invalid
+a64-sve-immediate-arithmetic	00C02725	uqsub z0.b, z0.b, #0x0	uqsub z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02725	uqsub z31.b, z31.b, #0x0	uqsub z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2725	uqsub z0.b, z0.b, #0x7f	uqsub z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2725	uqsub z31.b, z31.b, #0x7f	uqsub z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02725	uqsub z0.b, z0.b, #0x80	uqsub z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02725	uqsub z31.b, z31.b, #0x80	uqsub z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2725	uqsub z0.b, z0.b, #0xff	uqsub z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2725	uqsub z31.b, z31.b, #0xff	uqsub z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02725	.inst 0x2527e01f	invalid
+a64-sve-immediate-arithmetic	1FF02725	.inst 0x2527f01f	invalid
+a64-sve-immediate-arithmetic	00C02825	smax z0.b, z0.b, #0x0	smax z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02825	smax z31.b, z31.b, #0x0	smax z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2825	smax z0.b, z0.b, #0x7f	smax z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2825	smax z31.b, z31.b, #0x7f	smax z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02825	smax z0.b, z0.b, #-0x80	smax z0.b, z0.b, #-128
+a64-sve-immediate-arithmetic	1FD02825	smax z31.b, z31.b, #-0x80	smax z31.b, z31.b, #-128
+a64-sve-immediate-arithmetic	E0DF2825	smax z0.b, z0.b, #-0x1	smax z0.b, z0.b, #-1
+a64-sve-immediate-arithmetic	FFDF2825	smax z31.b, z31.b, #-0x1	smax z31.b, z31.b, #-1
+a64-sve-immediate-arithmetic	1FE02825	.inst 0x2528e01f	-
+a64-sve-immediate-arithmetic	1FF02825	.inst 0x2528f01f	-
+a64-sve-immediate-arithmetic	00C02925	umax z0.b, z0.b, #0x0	umax z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02925	umax z31.b, z31.b, #0x0	umax z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2925	umax z0.b, z0.b, #0x7f	umax z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2925	umax z31.b, z31.b, #0x7f	umax z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02925	umax z0.b, z0.b, #0x80	umax z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02925	umax z31.b, z31.b, #0x80	umax z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2925	umax z0.b, z0.b, #0xff	umax z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2925	umax z31.b, z31.b, #0xff	umax z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02925	.inst 0x2529e01f	-
+a64-sve-immediate-arithmetic	1FF02925	.inst 0x2529f01f	-
+a64-sve-immediate-arithmetic	00C02A25	smin z0.b, z0.b, #0x0	smin z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02A25	smin z31.b, z31.b, #0x0	smin z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2A25	smin z0.b, z0.b, #0x7f	smin z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2A25	smin z31.b, z31.b, #0x7f	smin z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02A25	smin z0.b, z0.b, #-0x80	smin z0.b, z0.b, #-128
+a64-sve-immediate-arithmetic	1FD02A25	smin z31.b, z31.b, #-0x80	smin z31.b, z31.b, #-128
+a64-sve-immediate-arithmetic	E0DF2A25	smin z0.b, z0.b, #-0x1	smin z0.b, z0.b, #-1
+a64-sve-immediate-arithmetic	FFDF2A25	smin z31.b, z31.b, #-0x1	smin z31.b, z31.b, #-1
+a64-sve-immediate-arithmetic	1FE02A25	.inst 0x252ae01f	-
+a64-sve-immediate-arithmetic	1FF02A25	.inst 0x252af01f	-
+a64-sve-immediate-arithmetic	00C02B25	umin z0.b, z0.b, #0x0	umin z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC02B25	umin z31.b, z31.b, #0x0	umin z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF2B25	umin z0.b, z0.b, #0x7f	umin z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF2B25	umin z31.b, z31.b, #0x7f	umin z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D02B25	umin z0.b, z0.b, #0x80	umin z0.b, z0.b, #128
+a64-sve-immediate-arithmetic	1FD02B25	umin z31.b, z31.b, #0x80	umin z31.b, z31.b, #128
+a64-sve-immediate-arithmetic	E0DF2B25	umin z0.b, z0.b, #0xff	umin z0.b, z0.b, #255
+a64-sve-immediate-arithmetic	FFDF2B25	umin z31.b, z31.b, #0xff	umin z31.b, z31.b, #255
+a64-sve-immediate-arithmetic	1FE02B25	.inst 0x252be01f	-
+a64-sve-immediate-arithmetic	1FF02B25	.inst 0x252bf01f	-
+a64-sve-immediate-arithmetic	00C03025	mul z0.b, z0.b, #0x0	mul z0.b, z0.b, #0
+a64-sve-immediate-arithmetic	1FC03025	mul z31.b, z31.b, #0x0	mul z31.b, z31.b, #0
+a64-sve-immediate-arithmetic	E0CF3025	mul z0.b, z0.b, #0x7f	mul z0.b, z0.b, #127
+a64-sve-immediate-arithmetic	FFCF3025	mul z31.b, z31.b, #0x7f	mul z31.b, z31.b, #127
+a64-sve-immediate-arithmetic	00D03025	mul z0.b, z0.b, #-0x80	mul z0.b, z0.b, #-128
+a64-sve-immediate-arithmetic	1FD03025	mul z31.b, z31.b, #-0x80	mul z31.b, z31.b, #-128
+a64-sve-immediate-arithmetic	E0DF3025	mul z0.b, z0.b, #-0x1	mul z0.b, z0.b, #-1
+a64-sve-immediate-arithmetic	FFDF3025	mul z31.b, z31.b, #-0x1	mul z31.b, z31.b, #-1
+a64-sve-immediate-arithmetic	1FE03025	.inst 0x2530e01f	-
+a64-sve-immediate-arithmetic	1FF03025	.inst 0x2530f01f	-
+a64-sve-immediate-arithmetic	00C06025	add z0.h, z0.h, #0x0	add z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06025	add z31.h, z31.h, #0x0	add z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6025	add z0.h, z0.h, #0x7f	add z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6025	add z31.h, z31.h, #0x7f	add z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06025	add z0.h, z0.h, #0x80	add z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06025	add z31.h, z31.h, #0x80	add z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6025	add z0.h, z0.h, #0xff	add z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6025	add z31.h, z31.h, #0xff	add z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	00E06025	add z0.h, z0.h, #0x0, lsl #8	add z0.h, z0.h, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE06025	add z31.h, z31.h, #0x0, lsl #8	add z31.h, z31.h, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EF6025	add z0.h, z0.h, #0x7f00	add z0.h, z0.h, #32512
+a64-sve-immediate-arithmetic	FFEF6025	add z31.h, z31.h, #0x7f00	add z31.h, z31.h, #32512
+a64-sve-immediate-arithmetic	00F06025	add z0.h, z0.h, #0x8000	add z0.h, z0.h, #32768
+a64-sve-immediate-arithmetic	1FF06025	add z31.h, z31.h, #0x8000	add z31.h, z31.h, #32768
+a64-sve-immediate-arithmetic	E0FF6025	add z0.h, z0.h, #0xff00	add z0.h, z0.h, #65280
+a64-sve-immediate-arithmetic	FFFF6025	add z31.h, z31.h, #0xff00	add z31.h, z31.h, #65280
+a64-sve-immediate-arithmetic	00C06125	sub z0.h, z0.h, #0x0	sub z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06125	sub z31.h, z31.h, #0x0	sub z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6125	sub z0.h, z0.h, #0x7f	sub z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6125	sub z31.h, z31.h, #0x7f	sub z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06125	sub z0.h, z0.h, #0x80	sub z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06125	sub z31.h, z31.h, #0x80	sub z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6125	sub z0.h, z0.h, #0xff	sub z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6125	sub z31.h, z31.h, #0xff	sub z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	00E06125	sub z0.h, z0.h, #0x0, lsl #8	sub z0.h, z0.h, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE06125	sub z31.h, z31.h, #0x0, lsl #8	sub z31.h, z31.h, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EF6125	sub z0.h, z0.h, #0x7f00	sub z0.h, z0.h, #32512
+a64-sve-immediate-arithmetic	FFEF6125	sub z31.h, z31.h, #0x7f00	sub z31.h, z31.h, #32512
+a64-sve-immediate-arithmetic	00F06125	sub z0.h, z0.h, #0x8000	sub z0.h, z0.h, #32768
+a64-sve-immediate-arithmetic	1FF06125	sub z31.h, z31.h, #0x8000	sub z31.h, z31.h, #32768
+a64-sve-immediate-arithmetic	E0FF6125	sub z0.h, z0.h, #0xff00	sub z0.h, z0.h, #65280
+a64-sve-immediate-arithmetic	FFFF6125	sub z31.h, z31.h, #0xff00	sub z31.h, z31.h, #65280
+a64-sve-immediate-arithmetic	00C06325	subr z0.h, z0.h, #0x0	subr z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06325	subr z31.h, z31.h, #0x0	subr z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6325	subr z0.h, z0.h, #0x7f	subr z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6325	subr z31.h, z31.h, #0x7f	subr z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06325	subr z0.h, z0.h, #0x80	subr z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06325	subr z31.h, z31.h, #0x80	subr z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6325	subr z0.h, z0.h, #0xff	subr z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6325	subr z31.h, z31.h, #0xff	subr z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	00E06325	subr z0.h, z0.h, #0x0, lsl #8	subr z0.h, z0.h, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE06325	subr z31.h, z31.h, #0x0, lsl #8	subr z31.h, z31.h, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EF6325	subr z0.h, z0.h, #0x7f00	subr z0.h, z0.h, #32512
+a64-sve-immediate-arithmetic	FFEF6325	subr z31.h, z31.h, #0x7f00	subr z31.h, z31.h, #32512
+a64-sve-immediate-arithmetic	00F06325	subr z0.h, z0.h, #0x8000	subr z0.h, z0.h, #32768
+a64-sve-immediate-arithmetic	1FF06325	subr z31.h, z31.h, #0x8000	subr z31.h, z31.h, #32768
+a64-sve-immediate-arithmetic	E0FF6325	subr z0.h, z0.h, #0xff00	subr z0.h, z0.h, #65280
+a64-sve-immediate-arithmetic	FFFF6325	subr z31.h, z31.h, #0xff00	subr z31.h, z31.h, #65280
+a64-sve-immediate-arithmetic	00C06425	sqadd z0.h, z0.h, #0x0	sqadd z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06425	sqadd z31.h, z31.h, #0x0	sqadd z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6425	sqadd z0.h, z0.h, #0x7f	sqadd z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6425	sqadd z31.h, z31.h, #0x7f	sqadd z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06425	sqadd z0.h, z0.h, #0x80	sqadd z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06425	sqadd z31.h, z31.h, #0x80	sqadd z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6425	sqadd z0.h, z0.h, #0xff	sqadd z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6425	sqadd z31.h, z31.h, #0xff	sqadd z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	00E06425	sqadd z0.h, z0.h, #0x0, lsl #8	sqadd z0.h, z0.h, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE06425	sqadd z31.h, z31.h, #0x0, lsl #8	sqadd z31.h, z31.h, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EF6425	sqadd z0.h, z0.h, #0x7f00	sqadd z0.h, z0.h, #32512
+a64-sve-immediate-arithmetic	FFEF6425	sqadd z31.h, z31.h, #0x7f00	sqadd z31.h, z31.h, #32512
+a64-sve-immediate-arithmetic	00F06425	sqadd z0.h, z0.h, #0x8000	sqadd z0.h, z0.h, #32768
+a64-sve-immediate-arithmetic	1FF06425	sqadd z31.h, z31.h, #0x8000	sqadd z31.h, z31.h, #32768
+a64-sve-immediate-arithmetic	E0FF6425	sqadd z0.h, z0.h, #0xff00	sqadd z0.h, z0.h, #65280
+a64-sve-immediate-arithmetic	FFFF6425	sqadd z31.h, z31.h, #0xff00	sqadd z31.h, z31.h, #65280
+a64-sve-immediate-arithmetic	00C06525	uqadd z0.h, z0.h, #0x0	uqadd z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06525	uqadd z31.h, z31.h, #0x0	uqadd z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6525	uqadd z0.h, z0.h, #0x7f	uqadd z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6525	uqadd z31.h, z31.h, #0x7f	uqadd z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06525	uqadd z0.h, z0.h, #0x80	uqadd z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06525	uqadd z31.h, z31.h, #0x80	uqadd z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6525	uqadd z0.h, z0.h, #0xff	uqadd z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6525	uqadd z31.h, z31.h, #0xff	uqadd z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	00E06525	uqadd z0.h, z0.h, #0x0, lsl #8	uqadd z0.h, z0.h, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE06525	uqadd z31.h, z31.h, #0x0, lsl #8	uqadd z31.h, z31.h, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EF6525	uqadd z0.h, z0.h, #0x7f00	uqadd z0.h, z0.h, #32512
+a64-sve-immediate-arithmetic	FFEF6525	uqadd z31.h, z31.h, #0x7f00	uqadd z31.h, z31.h, #32512
+a64-sve-immediate-arithmetic	00F06525	uqadd z0.h, z0.h, #0x8000	uqadd z0.h, z0.h, #32768
+a64-sve-immediate-arithmetic	1FF06525	uqadd z31.h, z31.h, #0x8000	uqadd z31.h, z31.h, #32768
+a64-sve-immediate-arithmetic	E0FF6525	uqadd z0.h, z0.h, #0xff00	uqadd z0.h, z0.h, #65280
+a64-sve-immediate-arithmetic	FFFF6525	uqadd z31.h, z31.h, #0xff00	uqadd z31.h, z31.h, #65280
+a64-sve-immediate-arithmetic	00C06625	sqsub z0.h, z0.h, #0x0	sqsub z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06625	sqsub z31.h, z31.h, #0x0	sqsub z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6625	sqsub z0.h, z0.h, #0x7f	sqsub z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6625	sqsub z31.h, z31.h, #0x7f	sqsub z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06625	sqsub z0.h, z0.h, #0x80	sqsub z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06625	sqsub z31.h, z31.h, #0x80	sqsub z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6625	sqsub z0.h, z0.h, #0xff	sqsub z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6625	sqsub z31.h, z31.h, #0xff	sqsub z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	00E06625	sqsub z0.h, z0.h, #0x0, lsl #8	sqsub z0.h, z0.h, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE06625	sqsub z31.h, z31.h, #0x0, lsl #8	sqsub z31.h, z31.h, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EF6625	sqsub z0.h, z0.h, #0x7f00	sqsub z0.h, z0.h, #32512
+a64-sve-immediate-arithmetic	FFEF6625	sqsub z31.h, z31.h, #0x7f00	sqsub z31.h, z31.h, #32512
+a64-sve-immediate-arithmetic	00F06625	sqsub z0.h, z0.h, #0x8000	sqsub z0.h, z0.h, #32768
+a64-sve-immediate-arithmetic	1FF06625	sqsub z31.h, z31.h, #0x8000	sqsub z31.h, z31.h, #32768
+a64-sve-immediate-arithmetic	E0FF6625	sqsub z0.h, z0.h, #0xff00	sqsub z0.h, z0.h, #65280
+a64-sve-immediate-arithmetic	FFFF6625	sqsub z31.h, z31.h, #0xff00	sqsub z31.h, z31.h, #65280
+a64-sve-immediate-arithmetic	00C06725	uqsub z0.h, z0.h, #0x0	uqsub z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06725	uqsub z31.h, z31.h, #0x0	uqsub z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6725	uqsub z0.h, z0.h, #0x7f	uqsub z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6725	uqsub z31.h, z31.h, #0x7f	uqsub z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06725	uqsub z0.h, z0.h, #0x80	uqsub z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06725	uqsub z31.h, z31.h, #0x80	uqsub z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6725	uqsub z0.h, z0.h, #0xff	uqsub z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6725	uqsub z31.h, z31.h, #0xff	uqsub z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	00E06725	uqsub z0.h, z0.h, #0x0, lsl #8	uqsub z0.h, z0.h, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE06725	uqsub z31.h, z31.h, #0x0, lsl #8	uqsub z31.h, z31.h, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EF6725	uqsub z0.h, z0.h, #0x7f00	uqsub z0.h, z0.h, #32512
+a64-sve-immediate-arithmetic	FFEF6725	uqsub z31.h, z31.h, #0x7f00	uqsub z31.h, z31.h, #32512
+a64-sve-immediate-arithmetic	00F06725	uqsub z0.h, z0.h, #0x8000	uqsub z0.h, z0.h, #32768
+a64-sve-immediate-arithmetic	1FF06725	uqsub z31.h, z31.h, #0x8000	uqsub z31.h, z31.h, #32768
+a64-sve-immediate-arithmetic	E0FF6725	uqsub z0.h, z0.h, #0xff00	uqsub z0.h, z0.h, #65280
+a64-sve-immediate-arithmetic	FFFF6725	uqsub z31.h, z31.h, #0xff00	uqsub z31.h, z31.h, #65280
+a64-sve-immediate-arithmetic	00C06825	smax z0.h, z0.h, #0x0	smax z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06825	smax z31.h, z31.h, #0x0	smax z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6825	smax z0.h, z0.h, #0x7f	smax z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6825	smax z31.h, z31.h, #0x7f	smax z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06825	smax z0.h, z0.h, #-0x80	smax z0.h, z0.h, #-128
+a64-sve-immediate-arithmetic	1FD06825	smax z31.h, z31.h, #-0x80	smax z31.h, z31.h, #-128
+a64-sve-immediate-arithmetic	E0DF6825	smax z0.h, z0.h, #-0x1	smax z0.h, z0.h, #-1
+a64-sve-immediate-arithmetic	FFDF6825	smax z31.h, z31.h, #-0x1	smax z31.h, z31.h, #-1
+a64-sve-immediate-arithmetic	1FE06825	.inst 0x2568e01f	-
+a64-sve-immediate-arithmetic	1FF06825	.inst 0x2568f01f	-
+a64-sve-immediate-arithmetic	00C06925	umax z0.h, z0.h, #0x0	umax z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06925	umax z31.h, z31.h, #0x0	umax z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6925	umax z0.h, z0.h, #0x7f	umax z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6925	umax z31.h, z31.h, #0x7f	umax z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06925	umax z0.h, z0.h, #0x80	umax z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06925	umax z31.h, z31.h, #0x80	umax z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6925	umax z0.h, z0.h, #0xff	umax z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6925	umax z31.h, z31.h, #0xff	umax z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	1FE06925	.inst 0x2569e01f	-
+a64-sve-immediate-arithmetic	1FF06925	.inst 0x2569f01f	-
+a64-sve-immediate-arithmetic	00C06A25	smin z0.h, z0.h, #0x0	smin z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06A25	smin z31.h, z31.h, #0x0	smin z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6A25	smin z0.h, z0.h, #0x7f	smin z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6A25	smin z31.h, z31.h, #0x7f	smin z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06A25	smin z0.h, z0.h, #-0x80	smin z0.h, z0.h, #-128
+a64-sve-immediate-arithmetic	1FD06A25	smin z31.h, z31.h, #-0x80	smin z31.h, z31.h, #-128
+a64-sve-immediate-arithmetic	E0DF6A25	smin z0.h, z0.h, #-0x1	smin z0.h, z0.h, #-1
+a64-sve-immediate-arithmetic	FFDF6A25	smin z31.h, z31.h, #-0x1	smin z31.h, z31.h, #-1
+a64-sve-immediate-arithmetic	1FE06A25	.inst 0x256ae01f	-
+a64-sve-immediate-arithmetic	1FF06A25	.inst 0x256af01f	-
+a64-sve-immediate-arithmetic	00C06B25	umin z0.h, z0.h, #0x0	umin z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC06B25	umin z31.h, z31.h, #0x0	umin z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF6B25	umin z0.h, z0.h, #0x7f	umin z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF6B25	umin z31.h, z31.h, #0x7f	umin z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D06B25	umin z0.h, z0.h, #0x80	umin z0.h, z0.h, #128
+a64-sve-immediate-arithmetic	1FD06B25	umin z31.h, z31.h, #0x80	umin z31.h, z31.h, #128
+a64-sve-immediate-arithmetic	E0DF6B25	umin z0.h, z0.h, #0xff	umin z0.h, z0.h, #255
+a64-sve-immediate-arithmetic	FFDF6B25	umin z31.h, z31.h, #0xff	umin z31.h, z31.h, #255
+a64-sve-immediate-arithmetic	1FE06B25	.inst 0x256be01f	-
+a64-sve-immediate-arithmetic	1FF06B25	.inst 0x256bf01f	-
+a64-sve-immediate-arithmetic	00C07025	mul z0.h, z0.h, #0x0	mul z0.h, z0.h, #0
+a64-sve-immediate-arithmetic	1FC07025	mul z31.h, z31.h, #0x0	mul z31.h, z31.h, #0
+a64-sve-immediate-arithmetic	E0CF7025	mul z0.h, z0.h, #0x7f	mul z0.h, z0.h, #127
+a64-sve-immediate-arithmetic	FFCF7025	mul z31.h, z31.h, #0x7f	mul z31.h, z31.h, #127
+a64-sve-immediate-arithmetic	00D07025	mul z0.h, z0.h, #-0x80	mul z0.h, z0.h, #-128
+a64-sve-immediate-arithmetic	1FD07025	mul z31.h, z31.h, #-0x80	mul z31.h, z31.h, #-128
+a64-sve-immediate-arithmetic	E0DF7025	mul z0.h, z0.h, #-0x1	mul z0.h, z0.h, #-1
+a64-sve-immediate-arithmetic	FFDF7025	mul z31.h, z31.h, #-0x1	mul z31.h, z31.h, #-1
+a64-sve-immediate-arithmetic	1FE07025	.inst 0x2570e01f	-
+a64-sve-immediate-arithmetic	1FF07025	.inst 0x2570f01f	-
+a64-sve-immediate-arithmetic	00C0A025	add z0.s, z0.s, #0x0	add z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A025	add z31.s, z31.s, #0x0	add z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA025	add z0.s, z0.s, #0x7f	add z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA025	add z31.s, z31.s, #0x7f	add z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A025	add z0.s, z0.s, #0x80	add z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0A025	add z31.s, z31.s, #0x80	add z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFA025	add z0.s, z0.s, #0xff	add z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFA025	add z31.s, z31.s, #0xff	add z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	00E0A025	add z0.s, z0.s, #0x0, lsl #8	add z0.s, z0.s, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0A025	add z31.s, z31.s, #0x0, lsl #8	add z31.s, z31.s, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFA025	add z0.s, z0.s, #0x7f00	add z0.s, z0.s, #32512
+a64-sve-immediate-arithmetic	FFEFA025	add z31.s, z31.s, #0x7f00	add z31.s, z31.s, #32512
+a64-sve-immediate-arithmetic	00F0A025	add z0.s, z0.s, #0x8000	add z0.s, z0.s, #32768
+a64-sve-immediate-arithmetic	1FF0A025	add z31.s, z31.s, #0x8000	add z31.s, z31.s, #32768
+a64-sve-immediate-arithmetic	E0FFA025	add z0.s, z0.s, #0xff00	add z0.s, z0.s, #65280
+a64-sve-immediate-arithmetic	FFFFA025	add z31.s, z31.s, #0xff00	add z31.s, z31.s, #65280
+a64-sve-immediate-arithmetic	00C0A125	sub z0.s, z0.s, #0x0	sub z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A125	sub z31.s, z31.s, #0x0	sub z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA125	sub z0.s, z0.s, #0x7f	sub z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA125	sub z31.s, z31.s, #0x7f	sub z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A125	sub z0.s, z0.s, #0x80	sub z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0A125	sub z31.s, z31.s, #0x80	sub z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFA125	sub z0.s, z0.s, #0xff	sub z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFA125	sub z31.s, z31.s, #0xff	sub z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	00E0A125	sub z0.s, z0.s, #0x0, lsl #8	sub z0.s, z0.s, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0A125	sub z31.s, z31.s, #0x0, lsl #8	sub z31.s, z31.s, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFA125	sub z0.s, z0.s, #0x7f00	sub z0.s, z0.s, #32512
+a64-sve-immediate-arithmetic	FFEFA125	sub z31.s, z31.s, #0x7f00	sub z31.s, z31.s, #32512
+a64-sve-immediate-arithmetic	00F0A125	sub z0.s, z0.s, #0x8000	sub z0.s, z0.s, #32768
+a64-sve-immediate-arithmetic	1FF0A125	sub z31.s, z31.s, #0x8000	sub z31.s, z31.s, #32768
+a64-sve-immediate-arithmetic	E0FFA125	sub z0.s, z0.s, #0xff00	sub z0.s, z0.s, #65280
+a64-sve-immediate-arithmetic	FFFFA125	sub z31.s, z31.s, #0xff00	sub z31.s, z31.s, #65280
+a64-sve-immediate-arithmetic	00C0A325	subr z0.s, z0.s, #0x0	subr z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A325	subr z31.s, z31.s, #0x0	subr z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA325	subr z0.s, z0.s, #0x7f	subr z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA325	subr z31.s, z31.s, #0x7f	subr z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A325	subr z0.s, z0.s, #0x80	subr z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0A325	subr z31.s, z31.s, #0x80	subr z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFA325	subr z0.s, z0.s, #0xff	subr z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFA325	subr z31.s, z31.s, #0xff	subr z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	00E0A325	subr z0.s, z0.s, #0x0, lsl #8	subr z0.s, z0.s, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0A325	subr z31.s, z31.s, #0x0, lsl #8	subr z31.s, z31.s, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFA325	subr z0.s, z0.s, #0x7f00	subr z0.s, z0.s, #32512
+a64-sve-immediate-arithmetic	FFEFA325	subr z31.s, z31.s, #0x7f00	subr z31.s, z31.s, #32512
+a64-sve-immediate-arithmetic	00F0A325	subr z0.s, z0.s, #0x8000	subr z0.s, z0.s, #32768
+a64-sve-immediate-arithmetic	1FF0A325	subr z31.s, z31.s, #0x8000	subr z31.s, z31.s, #32768
+a64-sve-immediate-arithmetic	E0FFA325	subr z0.s, z0.s, #0xff00	subr z0.s, z0.s, #65280
+a64-sve-immediate-arithmetic	FFFFA325	subr z31.s, z31.s, #0xff00	subr z31.s, z31.s, #65280
+a64-sve-immediate-arithmetic	00C0A425	sqadd z0.s, z0.s, #0x0	sqadd z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A425	sqadd z31.s, z31.s, #0x0	sqadd z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA425	sqadd z0.s, z0.s, #0x7f	sqadd z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA425	sqadd z31.s, z31.s, #0x7f	sqadd z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A425	sqadd z0.s, z0.s, #0x80	sqadd z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0A425	sqadd z31.s, z31.s, #0x80	sqadd z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFA425	sqadd z0.s, z0.s, #0xff	sqadd z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFA425	sqadd z31.s, z31.s, #0xff	sqadd z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	00E0A425	sqadd z0.s, z0.s, #0x0, lsl #8	sqadd z0.s, z0.s, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0A425	sqadd z31.s, z31.s, #0x0, lsl #8	sqadd z31.s, z31.s, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFA425	sqadd z0.s, z0.s, #0x7f00	sqadd z0.s, z0.s, #32512
+a64-sve-immediate-arithmetic	FFEFA425	sqadd z31.s, z31.s, #0x7f00	sqadd z31.s, z31.s, #32512
+a64-sve-immediate-arithmetic	00F0A425	sqadd z0.s, z0.s, #0x8000	sqadd z0.s, z0.s, #32768
+a64-sve-immediate-arithmetic	1FF0A425	sqadd z31.s, z31.s, #0x8000	sqadd z31.s, z31.s, #32768
+a64-sve-immediate-arithmetic	E0FFA425	sqadd z0.s, z0.s, #0xff00	sqadd z0.s, z0.s, #65280
+a64-sve-immediate-arithmetic	FFFFA425	sqadd z31.s, z31.s, #0xff00	sqadd z31.s, z31.s, #65280
+a64-sve-immediate-arithmetic	00C0A525	uqadd z0.s, z0.s, #0x0	uqadd z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A525	uqadd z31.s, z31.s, #0x0	uqadd z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA525	uqadd z0.s, z0.s, #0x7f	uqadd z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA525	uqadd z31.s, z31.s, #0x7f	uqadd z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A525	uqadd z0.s, z0.s, #0x80	uqadd z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0A525	uqadd z31.s, z31.s, #0x80	uqadd z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFA525	uqadd z0.s, z0.s, #0xff	uqadd z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFA525	uqadd z31.s, z31.s, #0xff	uqadd z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	00E0A525	uqadd z0.s, z0.s, #0x0, lsl #8	uqadd z0.s, z0.s, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0A525	uqadd z31.s, z31.s, #0x0, lsl #8	uqadd z31.s, z31.s, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFA525	uqadd z0.s, z0.s, #0x7f00	uqadd z0.s, z0.s, #32512
+a64-sve-immediate-arithmetic	FFEFA525	uqadd z31.s, z31.s, #0x7f00	uqadd z31.s, z31.s, #32512
+a64-sve-immediate-arithmetic	00F0A525	uqadd z0.s, z0.s, #0x8000	uqadd z0.s, z0.s, #32768
+a64-sve-immediate-arithmetic	1FF0A525	uqadd z31.s, z31.s, #0x8000	uqadd z31.s, z31.s, #32768
+a64-sve-immediate-arithmetic	E0FFA525	uqadd z0.s, z0.s, #0xff00	uqadd z0.s, z0.s, #65280
+a64-sve-immediate-arithmetic	FFFFA525	uqadd z31.s, z31.s, #0xff00	uqadd z31.s, z31.s, #65280
+a64-sve-immediate-arithmetic	00C0A625	sqsub z0.s, z0.s, #0x0	sqsub z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A625	sqsub z31.s, z31.s, #0x0	sqsub z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA625	sqsub z0.s, z0.s, #0x7f	sqsub z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA625	sqsub z31.s, z31.s, #0x7f	sqsub z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A625	sqsub z0.s, z0.s, #0x80	sqsub z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0A625	sqsub z31.s, z31.s, #0x80	sqsub z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFA625	sqsub z0.s, z0.s, #0xff	sqsub z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFA625	sqsub z31.s, z31.s, #0xff	sqsub z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	00E0A625	sqsub z0.s, z0.s, #0x0, lsl #8	sqsub z0.s, z0.s, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0A625	sqsub z31.s, z31.s, #0x0, lsl #8	sqsub z31.s, z31.s, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFA625	sqsub z0.s, z0.s, #0x7f00	sqsub z0.s, z0.s, #32512
+a64-sve-immediate-arithmetic	FFEFA625	sqsub z31.s, z31.s, #0x7f00	sqsub z31.s, z31.s, #32512
+a64-sve-immediate-arithmetic	00F0A625	sqsub z0.s, z0.s, #0x8000	sqsub z0.s, z0.s, #32768
+a64-sve-immediate-arithmetic	1FF0A625	sqsub z31.s, z31.s, #0x8000	sqsub z31.s, z31.s, #32768
+a64-sve-immediate-arithmetic	E0FFA625	sqsub z0.s, z0.s, #0xff00	sqsub z0.s, z0.s, #65280
+a64-sve-immediate-arithmetic	FFFFA625	sqsub z31.s, z31.s, #0xff00	sqsub z31.s, z31.s, #65280
+a64-sve-immediate-arithmetic	00C0A725	uqsub z0.s, z0.s, #0x0	uqsub z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A725	uqsub z31.s, z31.s, #0x0	uqsub z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA725	uqsub z0.s, z0.s, #0x7f	uqsub z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA725	uqsub z31.s, z31.s, #0x7f	uqsub z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A725	uqsub z0.s, z0.s, #0x80	uqsub z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0A725	uqsub z31.s, z31.s, #0x80	uqsub z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFA725	uqsub z0.s, z0.s, #0xff	uqsub z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFA725	uqsub z31.s, z31.s, #0xff	uqsub z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	00E0A725	uqsub z0.s, z0.s, #0x0, lsl #8	uqsub z0.s, z0.s, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0A725	uqsub z31.s, z31.s, #0x0, lsl #8	uqsub z31.s, z31.s, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFA725	uqsub z0.s, z0.s, #0x7f00	uqsub z0.s, z0.s, #32512
+a64-sve-immediate-arithmetic	FFEFA725	uqsub z31.s, z31.s, #0x7f00	uqsub z31.s, z31.s, #32512
+a64-sve-immediate-arithmetic	00F0A725	uqsub z0.s, z0.s, #0x8000	uqsub z0.s, z0.s, #32768
+a64-sve-immediate-arithmetic	1FF0A725	uqsub z31.s, z31.s, #0x8000	uqsub z31.s, z31.s, #32768
+a64-sve-immediate-arithmetic	E0FFA725	uqsub z0.s, z0.s, #0xff00	uqsub z0.s, z0.s, #65280
+a64-sve-immediate-arithmetic	FFFFA725	uqsub z31.s, z31.s, #0xff00	uqsub z31.s, z31.s, #65280
+a64-sve-immediate-arithmetic	00C0A825	smax z0.s, z0.s, #0x0	smax z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A825	smax z31.s, z31.s, #0x0	smax z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA825	smax z0.s, z0.s, #0x7f	smax z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA825	smax z31.s, z31.s, #0x7f	smax z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A825	smax z0.s, z0.s, #-0x80	smax z0.s, z0.s, #-128
+a64-sve-immediate-arithmetic	1FD0A825	smax z31.s, z31.s, #-0x80	smax z31.s, z31.s, #-128
+a64-sve-immediate-arithmetic	E0DFA825	smax z0.s, z0.s, #-0x1	smax z0.s, z0.s, #-1
+a64-sve-immediate-arithmetic	FFDFA825	smax z31.s, z31.s, #-0x1	smax z31.s, z31.s, #-1
+a64-sve-immediate-arithmetic	1FE0A825	.inst 0x25a8e01f	-
+a64-sve-immediate-arithmetic	1FF0A825	.inst 0x25a8f01f	-
+a64-sve-immediate-arithmetic	00C0A925	umax z0.s, z0.s, #0x0	umax z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0A925	umax z31.s, z31.s, #0x0	umax z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFA925	umax z0.s, z0.s, #0x7f	umax z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFA925	umax z31.s, z31.s, #0x7f	umax z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0A925	umax z0.s, z0.s, #0x80	umax z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0A925	umax z31.s, z31.s, #0x80	umax z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFA925	umax z0.s, z0.s, #0xff	umax z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFA925	umax z31.s, z31.s, #0xff	umax z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	1FE0A925	.inst 0x25a9e01f	-
+a64-sve-immediate-arithmetic	1FF0A925	.inst 0x25a9f01f	-
+a64-sve-immediate-arithmetic	00C0AA25	smin z0.s, z0.s, #0x0	smin z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0AA25	smin z31.s, z31.s, #0x0	smin z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFAA25	smin z0.s, z0.s, #0x7f	smin z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFAA25	smin z31.s, z31.s, #0x7f	smin z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0AA25	smin z0.s, z0.s, #-0x80	smin z0.s, z0.s, #-128
+a64-sve-immediate-arithmetic	1FD0AA25	smin z31.s, z31.s, #-0x80	smin z31.s, z31.s, #-128
+a64-sve-immediate-arithmetic	E0DFAA25	smin z0.s, z0.s, #-0x1	smin z0.s, z0.s, #-1
+a64-sve-immediate-arithmetic	FFDFAA25	smin z31.s, z31.s, #-0x1	smin z31.s, z31.s, #-1
+a64-sve-immediate-arithmetic	1FE0AA25	.inst 0x25aae01f	-
+a64-sve-immediate-arithmetic	1FF0AA25	.inst 0x25aaf01f	-
+a64-sve-immediate-arithmetic	00C0AB25	umin z0.s, z0.s, #0x0	umin z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0AB25	umin z31.s, z31.s, #0x0	umin z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFAB25	umin z0.s, z0.s, #0x7f	umin z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFAB25	umin z31.s, z31.s, #0x7f	umin z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0AB25	umin z0.s, z0.s, #0x80	umin z0.s, z0.s, #128
+a64-sve-immediate-arithmetic	1FD0AB25	umin z31.s, z31.s, #0x80	umin z31.s, z31.s, #128
+a64-sve-immediate-arithmetic	E0DFAB25	umin z0.s, z0.s, #0xff	umin z0.s, z0.s, #255
+a64-sve-immediate-arithmetic	FFDFAB25	umin z31.s, z31.s, #0xff	umin z31.s, z31.s, #255
+a64-sve-immediate-arithmetic	1FE0AB25	.inst 0x25abe01f	-
+a64-sve-immediate-arithmetic	1FF0AB25	.inst 0x25abf01f	-
+a64-sve-immediate-arithmetic	00C0B025	mul z0.s, z0.s, #0x0	mul z0.s, z0.s, #0
+a64-sve-immediate-arithmetic	1FC0B025	mul z31.s, z31.s, #0x0	mul z31.s, z31.s, #0
+a64-sve-immediate-arithmetic	E0CFB025	mul z0.s, z0.s, #0x7f	mul z0.s, z0.s, #127
+a64-sve-immediate-arithmetic	FFCFB025	mul z31.s, z31.s, #0x7f	mul z31.s, z31.s, #127
+a64-sve-immediate-arithmetic	00D0B025	mul z0.s, z0.s, #-0x80	mul z0.s, z0.s, #-128
+a64-sve-immediate-arithmetic	1FD0B025	mul z31.s, z31.s, #-0x80	mul z31.s, z31.s, #-128
+a64-sve-immediate-arithmetic	E0DFB025	mul z0.s, z0.s, #-0x1	mul z0.s, z0.s, #-1
+a64-sve-immediate-arithmetic	FFDFB025	mul z31.s, z31.s, #-0x1	mul z31.s, z31.s, #-1
+a64-sve-immediate-arithmetic	1FE0B025	.inst 0x25b0e01f	-
+a64-sve-immediate-arithmetic	1FF0B025	.inst 0x25b0f01f	-
+a64-sve-immediate-arithmetic	00C0E025	add z0.d, z0.d, #0x0	add z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E025	add z31.d, z31.d, #0x0	add z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE025	add z0.d, z0.d, #0x7f	add z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE025	add z31.d, z31.d, #0x7f	add z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E025	add z0.d, z0.d, #0x80	add z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0E025	add z31.d, z31.d, #0x80	add z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFE025	add z0.d, z0.d, #0xff	add z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFE025	add z31.d, z31.d, #0xff	add z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	00E0E025	add z0.d, z0.d, #0x0, lsl #8	add z0.d, z0.d, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0E025	add z31.d, z31.d, #0x0, lsl #8	add z31.d, z31.d, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFE025	add z0.d, z0.d, #0x7f00	add z0.d, z0.d, #32512
+a64-sve-immediate-arithmetic	FFEFE025	add z31.d, z31.d, #0x7f00	add z31.d, z31.d, #32512
+a64-sve-immediate-arithmetic	00F0E025	add z0.d, z0.d, #0x8000	add z0.d, z0.d, #32768
+a64-sve-immediate-arithmetic	1FF0E025	add z31.d, z31.d, #0x8000	add z31.d, z31.d, #32768
+a64-sve-immediate-arithmetic	E0FFE025	add z0.d, z0.d, #0xff00	add z0.d, z0.d, #65280
+a64-sve-immediate-arithmetic	FFFFE025	add z31.d, z31.d, #0xff00	add z31.d, z31.d, #65280
+a64-sve-immediate-arithmetic	00C0E125	sub z0.d, z0.d, #0x0	sub z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E125	sub z31.d, z31.d, #0x0	sub z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE125	sub z0.d, z0.d, #0x7f	sub z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE125	sub z31.d, z31.d, #0x7f	sub z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E125	sub z0.d, z0.d, #0x80	sub z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0E125	sub z31.d, z31.d, #0x80	sub z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFE125	sub z0.d, z0.d, #0xff	sub z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFE125	sub z31.d, z31.d, #0xff	sub z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	00E0E125	sub z0.d, z0.d, #0x0, lsl #8	sub z0.d, z0.d, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0E125	sub z31.d, z31.d, #0x0, lsl #8	sub z31.d, z31.d, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFE125	sub z0.d, z0.d, #0x7f00	sub z0.d, z0.d, #32512
+a64-sve-immediate-arithmetic	FFEFE125	sub z31.d, z31.d, #0x7f00	sub z31.d, z31.d, #32512
+a64-sve-immediate-arithmetic	00F0E125	sub z0.d, z0.d, #0x8000	sub z0.d, z0.d, #32768
+a64-sve-immediate-arithmetic	1FF0E125	sub z31.d, z31.d, #0x8000	sub z31.d, z31.d, #32768
+a64-sve-immediate-arithmetic	E0FFE125	sub z0.d, z0.d, #0xff00	sub z0.d, z0.d, #65280
+a64-sve-immediate-arithmetic	FFFFE125	sub z31.d, z31.d, #0xff00	sub z31.d, z31.d, #65280
+a64-sve-immediate-arithmetic	00C0E325	subr z0.d, z0.d, #0x0	subr z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E325	subr z31.d, z31.d, #0x0	subr z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE325	subr z0.d, z0.d, #0x7f	subr z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE325	subr z31.d, z31.d, #0x7f	subr z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E325	subr z0.d, z0.d, #0x80	subr z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0E325	subr z31.d, z31.d, #0x80	subr z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFE325	subr z0.d, z0.d, #0xff	subr z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFE325	subr z31.d, z31.d, #0xff	subr z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	00E0E325	subr z0.d, z0.d, #0x0, lsl #8	subr z0.d, z0.d, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0E325	subr z31.d, z31.d, #0x0, lsl #8	subr z31.d, z31.d, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFE325	subr z0.d, z0.d, #0x7f00	subr z0.d, z0.d, #32512
+a64-sve-immediate-arithmetic	FFEFE325	subr z31.d, z31.d, #0x7f00	subr z31.d, z31.d, #32512
+a64-sve-immediate-arithmetic	00F0E325	subr z0.d, z0.d, #0x8000	subr z0.d, z0.d, #32768
+a64-sve-immediate-arithmetic	1FF0E325	subr z31.d, z31.d, #0x8000	subr z31.d, z31.d, #32768
+a64-sve-immediate-arithmetic	E0FFE325	subr z0.d, z0.d, #0xff00	subr z0.d, z0.d, #65280
+a64-sve-immediate-arithmetic	FFFFE325	subr z31.d, z31.d, #0xff00	subr z31.d, z31.d, #65280
+a64-sve-immediate-arithmetic	00C0E425	sqadd z0.d, z0.d, #0x0	sqadd z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E425	sqadd z31.d, z31.d, #0x0	sqadd z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE425	sqadd z0.d, z0.d, #0x7f	sqadd z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE425	sqadd z31.d, z31.d, #0x7f	sqadd z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E425	sqadd z0.d, z0.d, #0x80	sqadd z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0E425	sqadd z31.d, z31.d, #0x80	sqadd z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFE425	sqadd z0.d, z0.d, #0xff	sqadd z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFE425	sqadd z31.d, z31.d, #0xff	sqadd z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	00E0E425	sqadd z0.d, z0.d, #0x0, lsl #8	sqadd z0.d, z0.d, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0E425	sqadd z31.d, z31.d, #0x0, lsl #8	sqadd z31.d, z31.d, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFE425	sqadd z0.d, z0.d, #0x7f00	sqadd z0.d, z0.d, #32512
+a64-sve-immediate-arithmetic	FFEFE425	sqadd z31.d, z31.d, #0x7f00	sqadd z31.d, z31.d, #32512
+a64-sve-immediate-arithmetic	00F0E425	sqadd z0.d, z0.d, #0x8000	sqadd z0.d, z0.d, #32768
+a64-sve-immediate-arithmetic	1FF0E425	sqadd z31.d, z31.d, #0x8000	sqadd z31.d, z31.d, #32768
+a64-sve-immediate-arithmetic	E0FFE425	sqadd z0.d, z0.d, #0xff00	sqadd z0.d, z0.d, #65280
+a64-sve-immediate-arithmetic	FFFFE425	sqadd z31.d, z31.d, #0xff00	sqadd z31.d, z31.d, #65280
+a64-sve-immediate-arithmetic	00C0E525	uqadd z0.d, z0.d, #0x0	uqadd z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E525	uqadd z31.d, z31.d, #0x0	uqadd z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE525	uqadd z0.d, z0.d, #0x7f	uqadd z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE525	uqadd z31.d, z31.d, #0x7f	uqadd z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E525	uqadd z0.d, z0.d, #0x80	uqadd z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0E525	uqadd z31.d, z31.d, #0x80	uqadd z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFE525	uqadd z0.d, z0.d, #0xff	uqadd z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFE525	uqadd z31.d, z31.d, #0xff	uqadd z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	00E0E525	uqadd z0.d, z0.d, #0x0, lsl #8	uqadd z0.d, z0.d, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0E525	uqadd z31.d, z31.d, #0x0, lsl #8	uqadd z31.d, z31.d, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFE525	uqadd z0.d, z0.d, #0x7f00	uqadd z0.d, z0.d, #32512
+a64-sve-immediate-arithmetic	FFEFE525	uqadd z31.d, z31.d, #0x7f00	uqadd z31.d, z31.d, #32512
+a64-sve-immediate-arithmetic	00F0E525	uqadd z0.d, z0.d, #0x8000	uqadd z0.d, z0.d, #32768
+a64-sve-immediate-arithmetic	1FF0E525	uqadd z31.d, z31.d, #0x8000	uqadd z31.d, z31.d, #32768
+a64-sve-immediate-arithmetic	E0FFE525	uqadd z0.d, z0.d, #0xff00	uqadd z0.d, z0.d, #65280
+a64-sve-immediate-arithmetic	FFFFE525	uqadd z31.d, z31.d, #0xff00	uqadd z31.d, z31.d, #65280
+a64-sve-immediate-arithmetic	00C0E625	sqsub z0.d, z0.d, #0x0	sqsub z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E625	sqsub z31.d, z31.d, #0x0	sqsub z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE625	sqsub z0.d, z0.d, #0x7f	sqsub z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE625	sqsub z31.d, z31.d, #0x7f	sqsub z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E625	sqsub z0.d, z0.d, #0x80	sqsub z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0E625	sqsub z31.d, z31.d, #0x80	sqsub z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFE625	sqsub z0.d, z0.d, #0xff	sqsub z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFE625	sqsub z31.d, z31.d, #0xff	sqsub z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	00E0E625	sqsub z0.d, z0.d, #0x0, lsl #8	sqsub z0.d, z0.d, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0E625	sqsub z31.d, z31.d, #0x0, lsl #8	sqsub z31.d, z31.d, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFE625	sqsub z0.d, z0.d, #0x7f00	sqsub z0.d, z0.d, #32512
+a64-sve-immediate-arithmetic	FFEFE625	sqsub z31.d, z31.d, #0x7f00	sqsub z31.d, z31.d, #32512
+a64-sve-immediate-arithmetic	00F0E625	sqsub z0.d, z0.d, #0x8000	sqsub z0.d, z0.d, #32768
+a64-sve-immediate-arithmetic	1FF0E625	sqsub z31.d, z31.d, #0x8000	sqsub z31.d, z31.d, #32768
+a64-sve-immediate-arithmetic	E0FFE625	sqsub z0.d, z0.d, #0xff00	sqsub z0.d, z0.d, #65280
+a64-sve-immediate-arithmetic	FFFFE625	sqsub z31.d, z31.d, #0xff00	sqsub z31.d, z31.d, #65280
+a64-sve-immediate-arithmetic	00C0E725	uqsub z0.d, z0.d, #0x0	uqsub z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E725	uqsub z31.d, z31.d, #0x0	uqsub z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE725	uqsub z0.d, z0.d, #0x7f	uqsub z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE725	uqsub z31.d, z31.d, #0x7f	uqsub z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E725	uqsub z0.d, z0.d, #0x80	uqsub z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0E725	uqsub z31.d, z31.d, #0x80	uqsub z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFE725	uqsub z0.d, z0.d, #0xff	uqsub z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFE725	uqsub z31.d, z31.d, #0xff	uqsub z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	00E0E725	uqsub z0.d, z0.d, #0x0, lsl #8	uqsub z0.d, z0.d, #0, lsl #8
+a64-sve-immediate-arithmetic	1FE0E725	uqsub z31.d, z31.d, #0x0, lsl #8	uqsub z31.d, z31.d, #0, lsl #8
+a64-sve-immediate-arithmetic	E0EFE725	uqsub z0.d, z0.d, #0x7f00	uqsub z0.d, z0.d, #32512
+a64-sve-immediate-arithmetic	FFEFE725	uqsub z31.d, z31.d, #0x7f00	uqsub z31.d, z31.d, #32512
+a64-sve-immediate-arithmetic	00F0E725	uqsub z0.d, z0.d, #0x8000	uqsub z0.d, z0.d, #32768
+a64-sve-immediate-arithmetic	1FF0E725	uqsub z31.d, z31.d, #0x8000	uqsub z31.d, z31.d, #32768
+a64-sve-immediate-arithmetic	E0FFE725	uqsub z0.d, z0.d, #0xff00	uqsub z0.d, z0.d, #65280
+a64-sve-immediate-arithmetic	FFFFE725	uqsub z31.d, z31.d, #0xff00	uqsub z31.d, z31.d, #65280
+a64-sve-immediate-arithmetic	00C0E825	smax z0.d, z0.d, #0x0	smax z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E825	smax z31.d, z31.d, #0x0	smax z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE825	smax z0.d, z0.d, #0x7f	smax z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE825	smax z31.d, z31.d, #0x7f	smax z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E825	smax z0.d, z0.d, #-0x80	smax z0.d, z0.d, #-128
+a64-sve-immediate-arithmetic	1FD0E825	smax z31.d, z31.d, #-0x80	smax z31.d, z31.d, #-128
+a64-sve-immediate-arithmetic	E0DFE825	smax z0.d, z0.d, #-0x1	smax z0.d, z0.d, #-1
+a64-sve-immediate-arithmetic	FFDFE825	smax z31.d, z31.d, #-0x1	smax z31.d, z31.d, #-1
+a64-sve-immediate-arithmetic	1FE0E825	.inst 0x25e8e01f	-
+a64-sve-immediate-arithmetic	1FF0E825	.inst 0x25e8f01f	-
+a64-sve-immediate-arithmetic	00C0E925	umax z0.d, z0.d, #0x0	umax z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0E925	umax z31.d, z31.d, #0x0	umax z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFE925	umax z0.d, z0.d, #0x7f	umax z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFE925	umax z31.d, z31.d, #0x7f	umax z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0E925	umax z0.d, z0.d, #0x80	umax z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0E925	umax z31.d, z31.d, #0x80	umax z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFE925	umax z0.d, z0.d, #0xff	umax z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFE925	umax z31.d, z31.d, #0xff	umax z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	1FE0E925	.inst 0x25e9e01f	-
+a64-sve-immediate-arithmetic	1FF0E925	.inst 0x25e9f01f	-
+a64-sve-immediate-arithmetic	00C0EA25	smin z0.d, z0.d, #0x0	smin z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0EA25	smin z31.d, z31.d, #0x0	smin z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFEA25	smin z0.d, z0.d, #0x7f	smin z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFEA25	smin z31.d, z31.d, #0x7f	smin z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0EA25	smin z0.d, z0.d, #-0x80	smin z0.d, z0.d, #-128
+a64-sve-immediate-arithmetic	1FD0EA25	smin z31.d, z31.d, #-0x80	smin z31.d, z31.d, #-128
+a64-sve-immediate-arithmetic	E0DFEA25	smin z0.d, z0.d, #-0x1	smin z0.d, z0.d, #-1
+a64-sve-immediate-arithmetic	FFDFEA25	smin z31.d, z31.d, #-0x1	smin z31.d, z31.d, #-1
+a64-sve-immediate-arithmetic	1FE0EA25	.inst 0x25eae01f	-
+a64-sve-immediate-arithmetic	1FF0EA25	.inst 0x25eaf01f	-
+a64-sve-immediate-arithmetic	00C0EB25	umin z0.d, z0.d, #0x0	umin z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0EB25	umin z31.d, z31.d, #0x0	umin z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFEB25	umin z0.d, z0.d, #0x7f	umin z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFEB25	umin z31.d, z31.d, #0x7f	umin z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0EB25	umin z0.d, z0.d, #0x80	umin z0.d, z0.d, #128
+a64-sve-immediate-arithmetic	1FD0EB25	umin z31.d, z31.d, #0x80	umin z31.d, z31.d, #128
+a64-sve-immediate-arithmetic	E0DFEB25	umin z0.d, z0.d, #0xff	umin z0.d, z0.d, #255
+a64-sve-immediate-arithmetic	FFDFEB25	umin z31.d, z31.d, #0xff	umin z31.d, z31.d, #255
+a64-sve-immediate-arithmetic	1FE0EB25	.inst 0x25ebe01f	-
+a64-sve-immediate-arithmetic	1FF0EB25	.inst 0x25ebf01f	-
+a64-sve-immediate-arithmetic	00C0F025	mul z0.d, z0.d, #0x0	mul z0.d, z0.d, #0
+a64-sve-immediate-arithmetic	1FC0F025	mul z31.d, z31.d, #0x0	mul z31.d, z31.d, #0
+a64-sve-immediate-arithmetic	E0CFF025	mul z0.d, z0.d, #0x7f	mul z0.d, z0.d, #127
+a64-sve-immediate-arithmetic	FFCFF025	mul z31.d, z31.d, #0x7f	mul z31.d, z31.d, #127
+a64-sve-immediate-arithmetic	00D0F025	mul z0.d, z0.d, #-0x80	mul z0.d, z0.d, #-128
+a64-sve-immediate-arithmetic	1FD0F025	mul z31.d, z31.d, #-0x80	mul z31.d, z31.d, #-128
+a64-sve-immediate-arithmetic	E0DFF025	mul z0.d, z0.d, #-0x1	mul z0.d, z0.d, #-1
+a64-sve-immediate-arithmetic	FFDFF025	mul z31.d, z31.d, #-0x1	mul z31.d, z31.d, #-1
+a64-sve-immediate-arithmetic	1FE0F025	.inst 0x25f0e01f	-
+a64-sve-immediate-arithmetic	1FF0F025	.inst 0x25f0f01f	-

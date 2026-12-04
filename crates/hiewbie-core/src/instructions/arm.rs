@@ -24,6 +24,7 @@ mod a64_scalar;
 mod a64_sme;
 mod a64_sme_lookup;
 mod a64_sve2_integer;
+mod a64_sve_arithmetic;
 mod a64_sve_compare;
 mod a64_sve_control;
 mod a64_sve_count;
@@ -911,6 +912,7 @@ fn decode_aarch64_inner(
         .or_else(|| a64_fp8_conversion::decode(word, render_text))
         .or_else(|| a64_sve_control::decode(word, render_text))
         .or_else(|| a64_sve_count::decode(word, render_text))
+        .or_else(|| a64_sve_arithmetic::decode(word, render_text))
         .or_else(|| a64_sve_data_movement::decode(word, render_text))
         .or_else(|| a64_sve_predicate_flow::decode(word, render_text))
         .or_else(|| a64_sve_logical::decode(word, render_text))

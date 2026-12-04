@@ -25,12 +25,10 @@ pub(super) fn decode(word: u32, render: bool) -> Option<String> {
         0x4400_c800 if size == 0 => ("sdot", 's', 'h', false),
         0x4400_cc00 if size == 0 => ("udot", 's', 'h', false),
         0x4400_7800 if size == 2 => ("usdot", 's', 'b', false),
-        0x6420_8000 if size == 1 => ("bfdot", 's', 'h', false),
-        0x6420_8000 if size == 3 => ("bfmlalb", 's', 'h', false),
-        0x6420_8400 if size == 3 => ("bfmlalt", 's', 'h', false),
-        0x6420_a000 if size == 3 => ("bfmlslb", 's', 'h', false),
-        0x6420_a400 if size == 3 => ("bfmlslt", 's', 'h', false),
-        _ => return None,
+        _ => {
+            let (mnemonic, destination, source) = float_encoding(word)?;
+            (mnemonic, destination, source, false)
+        }
     };
     if !render {
         return Some(String::new());
@@ -47,4 +45,29 @@ pub(super) fn decode(word: u32, render: bool) -> Option<String> {
         let _ = write!(text, ", #{rotation}");
     }
     Some(text)
+}
+
+fn float_encoding(word: u32) -> Option<(&'static str, char, char)> {
+    // All floating-point forms have fixed layouts rather than a size field.
+    Some(match word & 0xffe0_fc00 {
+        0x6420_8000 => ("fdot", 's', 'h'),
+        0x6420_8400 => ("fdot", 'h', 'b'),
+        0x6460_8400 => ("fdot", 's', 'b'),
+        0x6460_8000 => ("bfdot", 's', 'h'),
+        0x64a0_8000 => ("fmlalb", 's', 'h'),
+        0x64a0_8400 => ("fmlalt", 's', 'h'),
+        0x64a0_a000 => ("fmlslb", 's', 'h'),
+        0x64a0_a400 => ("fmlslt", 's', 'h'),
+        0x64e0_8000 => ("bfmlalb", 's', 'h'),
+        0x64e0_8400 => ("bfmlalt", 's', 'h'),
+        0x64e0_a000 => ("bfmlslb", 's', 'h'),
+        0x64e0_a400 => ("bfmlslt", 's', 'h'),
+        0x64a0_8800 => ("fmlalb", 'h', 'b'),
+        0x64a0_9800 => ("fmlalt", 'h', 'b'),
+        0x6420_8800 => ("fmlallbb", 's', 'b'),
+        0x6420_9800 => ("fmlallbt", 's', 'b'),
+        0x6420_a800 => ("fmlalltb", 's', 'b'),
+        0x6420_b800 => ("fmlalltt", 's', 'b'),
+        _ => return None,
+    })
 }
