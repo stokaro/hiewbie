@@ -3,7 +3,7 @@ use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus};
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
-    ViewMode,
+    SearchProgress, ViewMode,
 };
 
 const ARM_ENTRY: usize = 0x100;
@@ -85,6 +85,79 @@ pub fn check() -> usize {
             assert_eq!(editor.cursor(), origin);
             assert_eq!(editor.decode_context(), context);
             assert_eq!(editor.decode_mode_override(), None);
+            assert!(!editor.document().is_dirty());
+            cases += 1;
+        }
+    }
+    cases
+}
+
+pub fn check_thumb_reference_history() -> usize {
+    let target = FileOffset::new(0x58);
+    let first = FileOffset::new(0x44);
+    let second = FileOffset::new(0x4c);
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let mut bytes = word16(0xbf00, endian).repeat(32);
+        // LLVM MC Armv7 Thumb, ITT EQ and ITT NE, each ending in a B to
+        // 0x58. Both IT starts are outside Decode's entry lookbehind.
+        for halfword in [
+            0xbf04, 0xbf00, 0xe008, 0xbf00, 0xbf1c, 0xbf00, 0xe004, 0xbf00, 0xbf00, 0xbf00, 0xbf00,
+            0xbf00, 0xbf00,
+        ] {
+            bytes.extend_from_slice(&word16(halfword, endian));
+        }
+        for bytewise in [false, true] {
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor
+                .dispatch(Command::SetDecodeMode(Some(DecodeMode::Thumb)))
+                .unwrap();
+            editor.dispatch(Command::SetEndian(Some(endian))).unwrap();
+            editor.dispatch(Command::Goto(target)).unwrap();
+            if bytewise {
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            }
+            let expect_row = |editor: &mut Editor<MemorySource>, offset: FileOffset, text: &str| {
+                let start = offset.get() as usize;
+                let row = &editor.code_rows(1).unwrap()[0];
+                assert_eq!(row.offset, offset);
+                assert_eq!(row.instruction.bytes(), &bytes[start..start + 2]);
+                let expected = if bytewise { "b 0x58" } else { text };
+                assert_eq!(row.instruction.text, expected, "{endian:?} at {offset:?}");
+                assert_eq!(row.thumb_it_unknown, bytewise);
+            };
+            for (command, offset, text) in [
+                (Command::FindReferences, first, "beq 0x58"),
+                (Command::NextReference, second, "bne 0x58"),
+            ] {
+                editor.dispatch(command).unwrap();
+                let result = (0..bytes.len())
+                    .map(|_| editor.step_search(1).unwrap().unwrap())
+                    .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+                assert_eq!(result, Some(SearchProgress::Found(offset)));
+                assert_eq!(editor.reference_hit().unwrap().source.offset, offset);
+                expect_row(&mut editor, offset, text);
+            }
+            for (offset, text) in [
+                (second, "bne 0x58"),
+                (first, "beq 0x58"),
+                (second, "bne 0x58"),
+            ] {
+                editor.dispatch(Command::ReturnBranch).unwrap();
+                expect_row(&mut editor, offset, text);
+            }
+            let generation = editor.document().generation();
+            editor
+                .document_mut()
+                .overwrite(FileOffset::new(0x48), &word16(0xbf04, endian))
+                .unwrap();
+            assert_ne!(editor.document().generation(), generation);
+            assert!(editor.dispatch(Command::ReturnBranch).is_err());
+            assert_eq!(editor.cursor(), second);
+            assert!(editor.code_rows(1).unwrap()[0].thumb_it_unknown);
+            assert!(editor.document_mut().undo().unwrap());
+            assert!(editor.dispatch(Command::ReturnBranch).is_err());
             assert!(!editor.document().is_dirty());
             cases += 1;
         }

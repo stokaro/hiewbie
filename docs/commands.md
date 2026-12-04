@@ -1828,6 +1828,8 @@ supported A32 PC-relative stores, and AArch64 ADR, ADRP, LDR, LDRSW, and PRFM
 literals.
 ADRP matches the page address it encodes. The instruction-aligned Thumb scan
 carries known IT state between chunks and into Decode when opening a hit.
+The Code return key restores that state when cycling through visited hits
+from the current document generation and interpretation.
 Byte-by-byte scanning does not establish IT state. Automatic ARM ELF interpretation uses
 the mapping symbols to select A32 and Thumb ranges and skip marked data.
 Unmapped and ambiguous bytes are skipped. An instruction can span adjacent

@@ -9,6 +9,11 @@ fn thumb_branch_mode_survives_the_end_of_an_elf_mapping_section() {
 }
 
 #[test]
+fn returning_to_thumb_reference_hits_keeps_scanned_it_state() {
+    assert_eq!(mode_navigation::check_thumb_reference_history(), 4);
+}
+
+#[test]
 fn arm_literal_loads_share_decode_and_reference_addresses() {
     assert_eq!(conformance::check(), 126);
 }

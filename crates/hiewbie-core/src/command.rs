@@ -1230,7 +1230,9 @@ impl<S: ByteSource> Editor<S> {
                     {
                         self.remember_navigation(origin);
                     }
-                    self.remember_code_location(LocationKind::ReferenceHit);
+                    self.remember_code_location(LocationKind::ReferenceHit {
+                        thumb_it: hit.and_then(|hit| hit.thumb_it),
+                    });
                     if let Some(origin) =
                         origin.filter(|origin| origin.kind != NavigationKind::HexReference)
                     {
@@ -2639,7 +2641,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn remember_code_location(&mut self, kind: LocationKind) {
-        let order = if matches!(kind, LocationKind::ReferenceHit) {
+        let order = if matches!(kind, LocationKind::ReferenceHit { .. }) {
             self.navigation.next_order()
         } else {
             let mut position = NavigationPosition {
@@ -2769,7 +2771,7 @@ impl<S: ByteSource> Editor<S> {
         });
         if self.mode == ViewMode::Code
             && let Some(index) = self.analysis.history.iter().rposition(|location| {
-                matches!(location.kind, LocationKind::ReferenceHit)
+                matches!(location.kind, LocationKind::ReferenceHit { .. })
                     && location.order > order.max(local_references_through)
                     && current(location.generation)
                     && location.interpretation.slice == self.analysis.interpretation.slice
@@ -2801,7 +2803,7 @@ impl<S: ByteSource> Editor<S> {
         // The configured branch key may still return to a physical origin.
         // A reference hit describes decoded bytes from a specific revision.
         self.analysis.history.retain(|location| {
-            !matches!(location.kind, LocationKind::ReferenceHit)
+            !matches!(location.kind, LocationKind::ReferenceHit { .. })
                 || (generation != u64::MAX && location.generation == generation)
         });
         self.restore_code_location(self.analysis.history.len().saturating_sub(1))
@@ -2827,6 +2829,13 @@ impl<S: ByteSource> Editor<S> {
             && self.analysis.is_current(&self.document)
         {
             self.analysis.symbol_mode = location.symbol_mode;
+            if let LocationKind::ReferenceHit {
+                thumb_it: Some((address, state)),
+            } = location.kind
+            {
+                self.analysis
+                    .remember_thumb_it(location.offset, address, state);
+            }
         }
         self.analysis.history.remove(index);
         self.cursor = location.offset;
@@ -2839,7 +2848,7 @@ impl<S: ByteSource> Editor<S> {
             self.set_navigation_viewport(viewport);
             return Ok(Effect::RestoreNavigation(viewport));
         }
-        if matches!(location.kind, LocationKind::ReferenceHit) {
+        if matches!(location.kind, LocationKind::ReferenceHit { .. }) {
             // HIEW cycles through reference hits, starting with the most recent hit.
             self.analysis.history.push_front(location);
         }

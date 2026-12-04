@@ -148,8 +148,12 @@ pub(crate) struct Location {
 pub(crate) enum LocationKind {
     Branch,
     CodeViewportBranch(crate::BookmarkViewport),
-    ReferenceHit,
-    DataOperand { top: FileOffset },
+    ReferenceHit {
+        thumb_it: Option<(VirtualAddress, ThumbItState)>,
+    },
+    DataOperand {
+        top: FileOffset,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
