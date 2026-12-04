@@ -104,23 +104,6 @@ pub(super) fn encode(
         ("ld1b" | "ld1h" | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d", [zt, pg, m]) => {
             transfer(mnemonic, zt, pg, m, resolve)
         }
-        ("fadd" | "fsub" | "fmul" | "fdiv", [rd, rn, rm]) => {
-            let (rd, format) = float(rd)?;
-            let (rn, first) = float(rn)?;
-            let (rm, second) = float(rm)?;
-            if format != first || format != second {
-                return Err(AssemblyError::UnsupportedForm(
-                    "Floating-point arithmetic requires matching scalar registers",
-                ));
-            }
-            let op = match mnemonic {
-                "fadd" => 0x2800,
-                "fsub" => 0x3800,
-                "fmul" => 0x0800,
-                _ => 0x1800,
-            };
-            Ok(0x1e20_0000 | (format << 22) | (rm << 16) | op | (rn << 5) | rd)
-        }
         ("aese" | "aesd" | "aesmc" | "aesimc", [rd, rn]) => {
             let rd = shaped_as(rd, 'v', "16b")?;
             let rn = shaped_as(rn, 'v', "16b")?;
@@ -211,24 +194,6 @@ fn vector(text: &str) -> Result<(u32, u32, u32, bool), AssemblyError> {
         }
     };
     Ok((register, count, size, false))
-}
-
-fn float(text: &str) -> Result<(u32, u32), AssemblyError> {
-    let class = match text
-        .as_bytes()
-        .first()
-        .map(|byte| byte.to_ascii_lowercase())
-    {
-        Some(b's') => 0,
-        Some(b'd') => 1,
-        Some(b'h') => 3,
-        _ => {
-            return Err(AssemblyError::UnsupportedForm(
-                "Expected an H, S or D floating-point register",
-            ));
-        }
-    };
-    Ok((reg_index(&text[1..], 31)?, class))
 }
 
 fn transfer(

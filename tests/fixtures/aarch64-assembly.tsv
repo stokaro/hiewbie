@@ -592,3 +592,112 @@
 31D8	4154C31A	crc32ch w1, w2, w3	crc32ch w1, w2, w3
 31DC	4158C31A	crc32cw w1, w2, w3	crc32cw w1, w2, w3
 31E0	415CC39A	crc32cx w1, w2, x3	crc32cx w1, w2, x3
+# A64 scalar floating-point arithmetic, comparison, and conversion
+4000	3F41201E	fmov s31, s9	fmov s31, s9
+4004	3FC1201E	fabs s31, s9	fabs s31, s9
+4008	3F41211E	fneg s31, s9	fneg s31, s9
+400C	3FC1211E	fsqrt s31, s9	fsqrt s31, s9
+4010	3F41241E	frintn s31, s9	frintn s31, s9
+4014	3FC1241E	frintp s31, s9	frintp s31, s9
+4018	3F41251E	frintm s31, s9	frintm s31, s9
+401C	3FC1251E	frintz s31, s9	frintz s31, s9
+4020	3F41261E	frinta s31, s9	frinta s31, s9
+4024	3F41271E	frintx s31, s9	frintx s31, s9
+4028	3FC1271E	frinti s31, s9	frinti s31, s9
+402C	C5493F1E	fmax s5, s14, s31	fmax s5, s14, s31
+4030	C5593F1E	fmin s5, s14, s31	fmin s5, s14, s31
+4034	C5693F1E	fmaxnm s5, s14, s31	fmaxnm s5, s14, s31
+4038	C5793F1E	fminnm s5, s14, s31	fminnm s5, s14, s31
+403C	C5893F1E	fnmul s5, s14, s31	fnmul s5, s14, s31
+4040	132C1F1F	fmadd s19, s0, s31, s11	fmadd s19, s0, s31, s11
+4044	13AC1F1F	fmsub s19, s0, s31, s11	fmsub s19, s0, s31, s11
+4048	132C3F1F	fnmadd s19, s0, s31, s11	fnmadd s19, s0, s31, s11
+404C	13AC3F1F	fnmsub s19, s0, s31, s11	fnmsub s19, s0, s31, s11
+4050	E023261E	fcmp s31, s6	fcmp s31, s6
+4054	E823201E	fcmp s31, #0.0	fcmp s31, #0.0
+4058	F023261E	fcmpe s31, s6	fcmpe s31, s6
+405C	F823201E	fcmpe s31, #0.0	fcmpe s31, #0.0
+4060	AF07201E	fccmp s29, s0, #15t, eq	fccmp s29, s0, #15, eq
+4064	1AF43F1E	fccmpe s0, s31, #10t, nv	fccmpe s0, s31, #10, nv
+4068	3F2D201E	fcsel s31, s9, s0, hs	fcsel s31, s9, s0, hs
+406C	E0EF331E	fcsel s0, s31, s19, al	fcsel s0, s31, s19, al
+4070	1F10281E	fmov s31, #0.125	fmov s31, #0.125
+4074	1FF02D1E	fmov s31, #0.96875	fmov s31, #0.96875
+4078	1F102E1E	fmov s31, #1.0	fmov s31, #1.0
+407C	1F10201E	fmov s31, #2.0	fmov s31, #2.0
+4080	1FF03F1E	fmov s31, #-1.9375	fmov s31, #-1.9375
+4084	1FF0371E	fmov s31, #-31.0	fmov s31, #-31.0
+4088	3F41601E	fmov d31, d9	fmov d31, d9
+408C	3FC1601E	fabs d31, d9	fabs d31, d9
+4090	3F41611E	fneg d31, d9	fneg d31, d9
+4094	3FC1611E	fsqrt d31, d9	fsqrt d31, d9
+4098	3F41641E	frintn d31, d9	frintn d31, d9
+409C	3FC1641E	frintp d31, d9	frintp d31, d9
+40A0	3F41651E	frintm d31, d9	frintm d31, d9
+40A4	3FC1651E	frintz d31, d9	frintz d31, d9
+40A8	3F41661E	frinta d31, d9	frinta d31, d9
+40AC	3F41671E	frintx d31, d9	frintx d31, d9
+40B0	3FC1671E	frinti d31, d9	frinti d31, d9
+40B4	C5497F1E	fmax d5, d14, d31	fmax d5, d14, d31
+40B8	C5597F1E	fmin d5, d14, d31	fmin d5, d14, d31
+40BC	C5697F1E	fmaxnm d5, d14, d31	fmaxnm d5, d14, d31
+40C0	C5797F1E	fminnm d5, d14, d31	fminnm d5, d14, d31
+40C4	C5897F1E	fnmul d5, d14, d31	fnmul d5, d14, d31
+40C8	132C5F1F	fmadd d19, d0, d31, d11	fmadd d19, d0, d31, d11
+40CC	13AC5F1F	fmsub d19, d0, d31, d11	fmsub d19, d0, d31, d11
+40D0	132C7F1F	fnmadd d19, d0, d31, d11	fnmadd d19, d0, d31, d11
+40D4	13AC7F1F	fnmsub d19, d0, d31, d11	fnmsub d19, d0, d31, d11
+40D8	E023661E	fcmp d31, d6	fcmp d31, d6
+40DC	E823601E	fcmp d31, #0.0	fcmp d31, #0.0
+40E0	F023661E	fcmpe d31, d6	fcmpe d31, d6
+40E4	F823601E	fcmpe d31, #0.0	fcmpe d31, #0.0
+40E8	AF07601E	fccmp d29, d0, #15t, eq	fccmp d29, d0, #15, eq
+40EC	1AF47F1E	fccmpe d0, d31, #10t, nv	fccmpe d0, d31, #10, nv
+40F0	3F2D601E	fcsel d31, d9, d0, hs	fcsel d31, d9, d0, hs
+40F4	E0EF731E	fcsel d0, d31, d19, al	fcsel d0, d31, d19, al
+40F8	1F10681E	fmov d31, #0.125	fmov d31, #0.125
+40FC	1FF06D1E	fmov d31, #0.96875	fmov d31, #0.96875
+4100	1F106E1E	fmov d31, #1.0	fmov d31, #1.0
+4104	1F10601E	fmov d31, #2.0	fmov d31, #2.0
+4108	1FF07F1E	fmov d31, #-1.9375	fmov d31, #-1.9375
+410C	1FF0771E	fmov d31, #-31.0	fmov d31, #-31.0
+4110	3F41E01E	fmov h31, h9	fmov h31, h9
+4114	3FC1E01E	fabs h31, h9	fabs h31, h9
+4118	3F41E11E	fneg h31, h9	fneg h31, h9
+411C	3FC1E11E	fsqrt h31, h9	fsqrt h31, h9
+4120	3F41E41E	frintn h31, h9	frintn h31, h9
+4124	3FC1E41E	frintp h31, h9	frintp h31, h9
+4128	3F41E51E	frintm h31, h9	frintm h31, h9
+412C	3FC1E51E	frintz h31, h9	frintz h31, h9
+4130	3F41E61E	frinta h31, h9	frinta h31, h9
+4134	3F41E71E	frintx h31, h9	frintx h31, h9
+4138	3FC1E71E	frinti h31, h9	frinti h31, h9
+413C	C549FF1E	fmax h5, h14, h31	fmax h5, h14, h31
+4140	C559FF1E	fmin h5, h14, h31	fmin h5, h14, h31
+4144	C569FF1E	fmaxnm h5, h14, h31	fmaxnm h5, h14, h31
+4148	C579FF1E	fminnm h5, h14, h31	fminnm h5, h14, h31
+414C	C589FF1E	fnmul h5, h14, h31	fnmul h5, h14, h31
+4150	132CDF1F	fmadd h19, h0, h31, h11	fmadd h19, h0, h31, h11
+4154	13ACDF1F	fmsub h19, h0, h31, h11	fmsub h19, h0, h31, h11
+4158	132CFF1F	fnmadd h19, h0, h31, h11	fnmadd h19, h0, h31, h11
+415C	13ACFF1F	fnmsub h19, h0, h31, h11	fnmsub h19, h0, h31, h11
+4160	E023E61E	fcmp h31, h6	fcmp h31, h6
+4164	E823E01E	fcmp h31, #0.0	fcmp h31, #0.0
+4168	F023E61E	fcmpe h31, h6	fcmpe h31, h6
+416C	F823E01E	fcmpe h31, #0.0	fcmpe h31, #0.0
+4170	AF07E01E	fccmp h29, h0, #15t, eq	fccmp h29, h0, #15, eq
+4174	1AF4FF1E	fccmpe h0, h31, #10t, nv	fccmpe h0, h31, #10, nv
+4178	3F2DE01E	fcsel h31, h9, h0, hs	fcsel h31, h9, h0, hs
+417C	E0EFF31E	fcsel h0, h31, h19, al	fcsel h0, h31, h19, al
+4180	1F10E81E	fmov h31, #0.125	fmov h31, #0.125
+4184	1FF0ED1E	fmov h31, #0.96875	fmov h31, #0.96875
+4188	1F10EE1E	fmov h31, #1.0	fmov h31, #1.0
+418C	1F10E01E	fmov h31, #2.0	fmov h31, #2.0
+4190	1FF0FF1E	fmov h31, #-1.9375	fmov h31, #-1.9375
+4194	1FF0F71E	fmov h31, #-31.0	fmov h31, #-31.0
+4198	FF40621E	fcvt s31, d7	fcvt s31, d7
+419C	FF40E21E	fcvt s31, h7	fcvt s31, h7
+41A0	FFC0221E	fcvt d31, s7	fcvt d31, s7
+41A4	FFC0E21E	fcvt d31, h7	fcvt d31, h7
+41A8	FFC0231E	fcvt h31, s7	fcvt h31, s7
+41AC	FFC0631E	fcvt h31, d7	fcvt h31, d7

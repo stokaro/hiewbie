@@ -209,6 +209,33 @@ fn aarch64_integer_assembly_checks_register_classes_and_immediate_ranges() {
 }
 
 #[test]
+fn aarch64_scalar_float_assembly_rejects_unencodable_operands() {
+    for (source, reason) in [
+        ("fneg s0, d0", "matching H, S or D"),
+        ("frintn q0, q1", "Expected an H, S or D"),
+        ("fminnm d0, d1, d32", "register number is out of range"),
+        ("fnmadd h0, h1, h2, s3", "matching H, S or D"),
+        ("fmadd s0, s1, s2", "Wrong number"),
+        ("fcmp s0, #1.0", "or #0.0"),
+        ("fcmpe d0, #-0.0", "or #0.0"),
+        ("fccmp d0, d1, #16t, ne", "immediate is out of range"),
+        ("fccmpe h0, h1, #-1, eq", "immediate is out of range"),
+        ("fcsel d0, d1, d2, zz", "Invalid AArch64 condition"),
+        ("fcvt d0, d1", "requires different scalar"),
+        ("fmov x0, #1.0", "Expected an H, S or D"),
+        ("fmov s0, #0.0", "not encodable"),
+        ("fmov h0, #0.123", "not encodable"),
+        ("fmov d0, #32.0", "not encodable"),
+        ("fmov d0, #1.0001", "not encodable"),
+        ("fmov d0, #nan", "not encodable"),
+        ("fmov d0, #0x1", "Expected a decimal"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_diagnoses_address_register_and_shape_boundaries() {
     for (source, pc) in [
         ("adr x0, 201000", 0x1000), // no ADRP+ADD expansion

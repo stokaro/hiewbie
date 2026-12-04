@@ -4,6 +4,7 @@ use crate::formats::VirtualAddress;
 
 mod bitfield;
 mod flags;
+mod float;
 mod memory;
 mod relative;
 mod scalar;
@@ -77,8 +78,12 @@ pub(super) fn encode(
         }
         "ptrue" | "whilelt" | "whilelo" | "eor3" | "sqxtnb" | "sqxtnt" | "ld1b" | "ld1h"
         | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d" | "aese" | "aesd" | "aesmc"
-        | "aesimc" | "sha256h" | "sha256h2" | "fadd" | "fsub" | "fmul" | "fdiv" => {
-            vector::encode(&mnemonic, args, &mut resolve)
+        | "aesimc" | "sha256h" | "sha256h2" => vector::encode(&mnemonic, args, &mut resolve),
+        "fmov" | "fabs" | "fneg" | "fsqrt" | "frintn" | "frintp" | "frintm" | "frintz"
+        | "frinta" | "frintx" | "frinti" | "fadd" | "fsub" | "fmul" | "fdiv" | "fmax" | "fmin"
+        | "fmaxnm" | "fminnm" | "fnmul" | "fmadd" | "fmsub" | "fnmadd" | "fnmsub" | "fcmp"
+        | "fcmpe" | "fccmp" | "fccmpe" | "fcsel" | "fcvt" => {
+            float::encode(&mnemonic, args, &mut resolve)
         }
         "add" | "sub"
             if args.first().is_some_and(|s| {

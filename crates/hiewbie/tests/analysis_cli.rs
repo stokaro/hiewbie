@@ -68,6 +68,9 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
                 "83 FC C1 11\n",
             ),
             ("crc32ch w1, w2, w3", &["--entry"], "41 54 C3 1A\n"),
+            ("fmadd h19, h0, h31, h11", &["--entry"], "13 2C DF 1F\n"),
+            ("fccmpe h0, h31, #10t, nv", &["--entry"], "1A F4 FF 1E\n"),
+            ("fmov h31, #0.125", &["--entry"], "1F 10 E8 1E\n"),
         ] {
             let mut args = vec!["--read-only", "--assemble", source];
             args.extend_from_slice(position);
@@ -97,6 +100,10 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             (
                 &["--assemble", "smaddl x1, x2, w3, x4", "--entry"],
                 "Expected a W register",
+            ),
+            (
+                &["--assemble", "fmadd s0, s1, s2, h3", "--entry"],
+                "matching H, S or D",
             ),
             (
                 &["--assemble", "nop", "--entry", "--endian", "big"],

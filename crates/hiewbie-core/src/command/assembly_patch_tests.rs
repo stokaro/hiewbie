@@ -161,6 +161,24 @@ fn aarch64_assembly_seed_preserves_decimal_operands_and_original_bytes() {
 }
 
 #[test]
+fn aarch64_scalar_float_assembly_seeds_round_trip_from_decode() {
+    for (bytes, source) in [
+        ([0x1a, 0xf4, 0xff, 0x1e], "fccmpe h0, h31, #0xa, nv"),
+        ([0x1f, 0x10, 0xe8, 0x1e], "fmov h31, #0.125"),
+        ([0xf8, 0x23, 0xe0, 0x1e], "fcmpe h31, #0.0"),
+        ([0x13, 0x2c, 0xdf, 0x1f], "fmadd h19, h0, h31, h11"),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        assert_eq!(editor.assemble_at_cursor(&seeded.text).unwrap(), [bytes]);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
 fn arm64_patch_uses_fixed_width_nops_and_refuses_an_unmapped_span() {
     use aarch64_images::{ARM64_BASE, ARM64_CODE_OFFSET, arm64_elf};
 

@@ -4494,6 +4494,13 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original))
         session.send(ESC, "Cancel the long multiply-add preview")
         session.send(
+            b"\x15fmadd h19, h0, h31, h11\x10",
+            "Review a half-precision fused multiply-add",
+            expect_output=b"After   13 2C DF 1F",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the floating-point preview")
+        session.send(
             b"\x15b 14000100C\x10",
             "Review the branch to the checked virtual address",
             expect_output=b"After   03 00 00 14",

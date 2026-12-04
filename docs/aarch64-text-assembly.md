@@ -56,7 +56,8 @@ uses the same core for review and application.
 | Address-based prefetch | PRFM with a scaled immediate or register offset, PRFUM with a signed byte displacement, and FEAT_RPRFM RPRFM with an X range register and a base register |
 | Armv8-A synchronization | LDAR/STLR, LDXR/LDAXR, and STXR/STLXR in byte, halfword, word, and doubleword widths. LDXP/LDAXP and STXP/STLXP for pairs of words or doublewords. CLREX, WFE, WFI, SEV, SEVL, and YIELD |
 | A64 system | NOP, BRK, SVC, DMB/DSB/ISB. MRS/MSR support TPIDR_EL0, FPCR, FPSR, and NZCV. TPIDRRO_EL0, CNTFRQ_EL0, and CNTVCT_EL0 are read-only |
-| FP and Advanced SIMD | Register FADD/FSUB/FMUL/FDIV with matching H/S/D sizes, register vector ADD/SUB on integer arrangements, selected AES and SHA256 operations |
+| Scalar FP | FMOV from a matching H/S/D register or an encodable decimal constant, FABS/FNEG/FSQRT, FRINTN/P/M/Z/A/X/I, FADD/FSUB/FMUL/FDIV/FMAX/FMIN/FMAXNM/FMINNM/FNMUL, FMADD/FMSUB/FNMADD/FNMSUB, FCMP/FCMPE, FCCMP/FCCMPE, FCSEL, and FCVT between distinct H/S/D widths |
+| Advanced SIMD | Register vector ADD/SUB on integer arrangements and selected AES and SHA256 operations |
 | Armv8 and later extensions | W/X LSE LDADD variants, Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
 | SVE | PTRUE, WHILELO/WHILELT, unpredicated vector ADD/SUB, and same-size single-register contiguous LD1B/H/W/D and ST1B/H/W/D with signed MUL VL offsets |
 | SVE2 and SME | EOR3, SQXTNB/SQXTNT, SMSTART/SMSTOP with optional SM or ZA selector |
@@ -78,6 +79,15 @@ a logical bitmask. For CSSC immediate minimum and maximum, signed operands
 use the range −128 to 127 and unsigned operands use 0 to 255. See the [A64
 register data-processing encodings](https://support.arm.com/documentation/ddi0602/2025-09/Index-by-Encoding/Data-Processing----Register)
 and [Arm CSSC immediate bounds](https://support.arm.com/documentation/ddi0487/maa/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-5-Data-processing---immediate/-C3-5-2-Integer-minimum-and-maximum--immediate-).
+
+Scalar floating-point arithmetic takes matching H, S, or D registers.
+Half-precision arithmetic requires FEAT_FP16. FCVT supports all six
+cross-precision pairs, including the base half-precision conversion forms.
+FCMP and FCMPE accept a matching register or `#0.0`. FCCMP and FCCMPE
+accept a four-bit NZCV immediate and a condition. FMOV's modified immediate
+accepts decimal floating-point values such as `#0.125` and `#-31.0` when
+they fit the encoded exponent and four fraction bits.
+[Arm scalar FP instructions](https://support.arm.com/documentation/ddi0602/2021-06/SIMD-FP-Instructions)
 
 Scale follows the memory element width. For example, LDPSW takes two X
 destinations but scales its displacement by four. LDTR/STTR use a signed
