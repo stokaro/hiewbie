@@ -1,0 +1,204 @@
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+
+#[path = "../../../tests/fixtures/aarch64_images.rs"]
+mod aarch64_images;
+
+fn search(path: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_hiewbie"))
+        .args(args)
+        .arg(path)
+        .output()
+        .unwrap()
+}
+
+fn matches(path: &Path, args: &[&str]) -> String {
+    let output = search(path, args);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn instruction_search_cli_repeats_relative_sequences_in_both_directions() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("semantic-search.bin");
+    let mut bytes = vec![0x90; 0x3f];
+    bytes[0x11..0x17].copy_from_slice(&[0xe9, 0x6a, 0, 0, 0, 0xc3]);
+    bytes[0x25..0x2b].copy_from_slice(&[0xe9, 0x56, 0, 0, 0, 0xc3]);
+    bytes[0x39..0x3f].copy_from_slice(&[0xe9, 0x42, 0, 0, 0, 0xc3]);
+    fs::write(&source, &bytes).unwrap();
+    let original_mtime = fs::metadata(&source).unwrap().modified().unwrap();
+    let mut args = vec![
+        "--raw",
+        "--arch",
+        "x86-32",
+        "--search-instructions",
+        "jmp 80 / ret",
+    ];
+
+    assert_eq!(matches(&source, &args), "Match FO 0000000000000011+6\n");
+    args.extend(["--search-limit", "8"]);
+    assert_eq!(
+        matches(&source, &args),
+        "Match FO 0000000000000011+6\nMatch FO 0000000000000025+6\nMatch FO 0000000000000039+6\n"
+    );
+    args.push("--search-backward");
+    assert_eq!(
+        matches(&source, &args),
+        "Match FO 0000000000000039+6\nMatch FO 0000000000000025+6\nMatch FO 0000000000000011+6\n"
+    );
+    args.extend(["--search-range", "11:2A"]);
+    assert_eq!(matches(&source, &args), "Match FO 0000000000000011+6\n");
+    assert_eq!(fs::read(&source).unwrap(), bytes);
+    assert_eq!(
+        fs::metadata(&source).unwrap().modified().unwrap(),
+        original_mtime
+    );
+}
+
+#[test]
+fn instruction_search_cli_distinguishes_command_starts_and_byte_steps() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("embedded-opcode.bin");
+    fs::write(&source, [0xb8, 0xc3, 0, 0, 0, 0x90, 0xc3]).unwrap();
+    let mut args = vec![
+        "--raw",
+        "--arch",
+        "x86-32",
+        "--search-instructions",
+        "ret",
+        "--search-limit",
+        "4",
+    ];
+    assert_eq!(matches(&source, &args), "Match FO 0000000000000006+1\n");
+    args.push("--search-by-byte");
+    assert_eq!(
+        matches(&source, &args),
+        "Match FO 0000000000000001+1\nMatch FO 0000000000000006+1\n"
+    );
+    args.extend(["--offset", "2", "--search-range", "2:6"]);
+    assert_eq!(matches(&source, &args), "No match\n");
+}
+
+#[test]
+fn instruction_search_cli_keeps_aarch64_virtual_targets_and_validates_input() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("arm64-branches.bin");
+    let bytes = [0x1400_0008u32, 0xd65f_03c0, 0x1400_0006, 0xd65f_03c0]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect::<Vec<_>>();
+    fs::write(&source, bytes).unwrap();
+    assert_eq!(
+        matches(
+            &source,
+            &[
+                "--arch",
+                "aarch64",
+                "--base",
+                "400000",
+                "--search-instructions",
+                "b 400020 / ret",
+                "--search-limit",
+                "2",
+            ]
+        ),
+        "Match FO 0000000000000000+8\nMatch FO 0000000000000008+8\n"
+    );
+    assert_eq!(
+        matches(
+            &source,
+            &[
+                "--arch",
+                "aarch64",
+                "--base",
+                "400000",
+                "--search-instructions",
+                "b 400020 / ret",
+                "--search-backward",
+                "--search-limit",
+                "2",
+            ]
+        ),
+        "Match FO 0000000000000008+8\nMatch FO 0000000000000000+8\n"
+    );
+
+    for (args, reason) in [
+        (&["--search-by-byte"][..], "require --search-instructions"),
+        (
+            &["--search-instructions", "ret", "--search-limit", "65"],
+            "from 1 to 64",
+        ),
+        (
+            &["--search-instructions", "ret", "--search-range", ".0:10"],
+            "file offsets",
+        ),
+        (
+            &["--search-instructions", "ret", "--search-range", "0:11"],
+            "beyond EOF",
+        ),
+        (
+            &[
+                "--search-instructions",
+                "ret//ret",
+                "--raw",
+                "--arch",
+                "x86-32",
+            ],
+            "empty item",
+        ),
+        (
+            &["--search-instructions", "ret", "--raw", "--arch", "thumb"],
+            "supported little-endian assembly profile",
+        ),
+    ] {
+        let output = search(&source, args);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            stderr
+                .to_lowercase()
+                .contains(reason.to_lowercase().as_str()),
+            "{args:?}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn instruction_search_cli_reports_checked_mappings_and_matches_over_a_read_step() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("mapped-aarch64.elf");
+    let target = format!("b {:X} / nop", aarch64_images::ARM64_BASE + 0x18);
+    for big_endian in [false, true] {
+        fs::write(&file, aarch64_images::arm64_elf(big_endian)).unwrap();
+        assert_eq!(
+            matches(&file, &["--search-instructions", &target, "--entry"]),
+            "Match FO 0000000000000110+8\n"
+        );
+    }
+
+    let file = directory.path().join("instruction-across-step.bin");
+    let offset = hiewbie_core::MAX_READ_BYTES - 3;
+    let mut bytes = vec![0x90; offset + 6];
+    bytes[offset..].copy_from_slice(&[0xe9, 0x7e, 0, 0, 0, 0xc3]);
+    fs::write(&file, bytes).unwrap();
+    assert_eq!(
+        matches(
+            &file,
+            &[
+                "--raw",
+                "--arch",
+                "x86-32",
+                "--search-instructions",
+                "jmp 10080 / ret"
+            ]
+        ),
+        format!("Match FO {offset:016X}+6\n")
+    );
+}

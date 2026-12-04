@@ -342,6 +342,10 @@ The [Chromium replay][Web test] finds the same x86-32 sequence, repeats through
 Shift+F7, cancels a different instruction scan, and resumes the accepted query
 with the Search dialog's repeat button. Both controls use the core's saved
 query and continuation position.
+The headless instruction-search CLI uses the same bounded matcher and reports
+the physical offset and exact length of each match. Its regressions cover
+forward and backward repeat, byte stepping, half-open ranges, a sequence
+crossing a read step, and an AArch64 branch in both ELF data byte orders.
 
 [C]: ../crates/hiewbie-core/src/tests.rs
 [Integer tests]: ../crates/hiewbie-core/src/command/integer_edit.rs

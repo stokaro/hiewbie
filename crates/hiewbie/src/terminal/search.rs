@@ -1083,24 +1083,15 @@ impl<S: ByteSource> Ui<S> {
                 {
                     dialog.error = Some("Use one instruction mode per search pattern".into());
                 } else if source.contains('/') {
-                    let sequence = source
-                        .split('/')
-                        .map(str::trim)
-                        .map(|source| {
-                            (!source.is_empty()).then(|| InstructionSearchPart {
-                                source: source.into(),
-                                candidate: 0,
-                            })
-                        })
-                        .collect::<Option<Vec<_>>>();
                     if input.select {
                         dialog.error = Some(
                             "Select each encoding before adding it to a slash sequence".into(),
                         );
-                    } else if let Some(parts) = sequence {
-                        self.append_search_parts(dialog, &mut input, parts);
                     } else {
-                        dialog.error = Some("A slash sequence contains an empty command".into());
+                        match InstructionSearchPart::parse_sequence(&source) {
+                            Ok(parts) => self.append_search_parts(dialog, &mut input, parts),
+                            Err(error) => dialog.error = Some(search_assembly_error(error)),
+                        }
                     }
                 } else if input.select {
                     match self.editor.assemble_search_instruction_after(

@@ -49,6 +49,32 @@ pub struct InstructionSearchPart {
     pub candidate: usize,
 }
 
+impl InstructionSearchPart {
+    /// Parse slash-separated assembly source using the first encoding of each item.
+    pub fn parse_sequence(input: &str) -> Result<Vec<Self>, Error> {
+        if input.len() > MAX_SEARCH_PATTERN_BYTES {
+            return Err(Error::InvalidPattern(
+                "instruction search source is too large",
+            ));
+        }
+        input
+            .split('/')
+            .map(str::trim)
+            .map(|source| {
+                if source.is_empty() {
+                    return Err(Error::InvalidPattern(
+                        "instruction sequences cannot contain an empty item",
+                    ));
+                }
+                Ok(Self {
+                    source: source.into(),
+                    candidate: 0,
+                })
+            })
+            .collect()
+    }
+}
+
 /// Candidate progression for an instruction-pattern query.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum InstructionSearchStep {

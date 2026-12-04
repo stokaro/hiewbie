@@ -1263,6 +1263,22 @@ cancellation between steps.
 The full HIEW 8.63 comparison remains in the
 [reference comparison](reference/hiew-8.63.md#search-fields-direction-and-continuation).
 
+For headless instruction search, run `hiewbie --search-instructions "jmp 80 / ret"
+--raw --arch x86-32 code.bin`. The command prints each match as `Match FO
+<hex file offset>+<decimal byte length>` or `No match` if the scan completes
+without one. It leaves the file unchanged. It uses the active x86-16/32/64 or
+AArch64 assembly profile and the first encoding of each slash-separated item.
+For a mapped file, `--entry` or `--offset` can set a file-backed starting address.
+
+`--search-by-byte` tries every byte. `--search-backward` reverses direction.
+`--search-range START:END` restricts the scan to a half-open range of physical
+file offsets, written in hexadecimal or with `t` for decimal. By default the
+search starts at the first byte in scope, or the last byte for a backward search.
+`--offset`, `--entry`, and `--end` select an explicit starting point.
+`--search-limit N` accepts a decimal count from 1 to 64 and uses the same repeat
+rules as the editor. The default is one match. Interrupt the command with
+Ctrl+C to stop a long scan.
+
 ### Blocks
 
 In Hex and Code view, `*` starts a mark at the cursor. Movement tracks the

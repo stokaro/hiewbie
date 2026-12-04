@@ -751,7 +751,7 @@ impl<S: ByteSource> Editor<S> {
             return self.assemble_search_instruction(source, mode);
         }
         let (plan, _, address) =
-            self.compile_instruction_search(prefix, mode, InstructionSearchStep::Command)?;
+            self.compile_instruction_search(prefix, mode, InstructionSearchStep::Command, false)?;
         assembly::assemble(source, mode, plan.endian, address, |name| {
             self.resolve_assembly_symbol(name)
         })
@@ -770,7 +770,7 @@ impl<S: ByteSource> Editor<S> {
         mode: DecodeMode,
         step: InstructionSearchStep,
     ) -> Result<SearchRequest, Error> {
-        let (plan, _, _) = self.compile_instruction_search(parts, mode, step)?;
+        let (plan, _, _) = self.compile_instruction_search(parts, mode, step, true)?;
         SearchRequest::instructions(plan)
     }
 
@@ -782,7 +782,7 @@ impl<S: ByteSource> Editor<S> {
         parts: &[InstructionSearchPart],
         mode: DecodeMode,
     ) -> Result<Vec<u8>, Error> {
-        self.compile_instruction_search(parts, mode, InstructionSearchStep::Command)
+        self.compile_instruction_search(parts, mode, InstructionSearchStep::Command, false)
             .map(|(_, bytes, _)| bytes)
     }
 
@@ -791,6 +791,7 @@ impl<S: ByteSource> Editor<S> {
         parts: &[InstructionSearchPart],
         mode: DecodeMode,
         step: InstructionSearchStep,
+        align_aarch64_template: bool,
     ) -> Result<(InstructionPatternPlan, Vec<u8>, VirtualAddress), Error> {
         self.refresh_flat_assembly()?;
         if !mode.is_x86() && mode != DecodeMode::Aarch64 {
@@ -806,7 +807,7 @@ impl<S: ByteSource> Editor<S> {
         }
 
         let context = self.decode_context();
-        let (mut address, mapped) = self.analysis.address_at(self.cursor)?;
+        let (address, mapped) = self.analysis.address_at(self.cursor)?;
         if !mapped || self.cursor.get() >= self.document.len() {
             return Err(analysis_error(
                 "Current offset has no file-backed instruction address",
@@ -820,6 +821,13 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
 
+        // Search can start at any byte, including the final byte of a word in
+        // reverse. Only the assembly template needs an aligned address.
+        let mut address = if align_aarch64_template && mode == DecodeMode::Aarch64 {
+            VirtualAddress::new(address.get() & !3)
+        } else {
+            address
+        };
         let mut compiled_parts = Vec::with_capacity(parts.len());
         let mut preview = Vec::new();
         for part in parts {

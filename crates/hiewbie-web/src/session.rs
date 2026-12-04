@@ -577,22 +577,7 @@ impl<S: ByteSource> Session<S> {
                         "Select an x86 or AArch64 decode profile first".into(),
                     )
                 })?;
-                let parts = input
-                    .split('/')
-                    .map(str::trim)
-                    .map(|source| {
-                        if source.is_empty() {
-                            Err(hiewbie_core::Error::InvalidPattern(
-                                "instruction sequences cannot contain an empty item",
-                            ))
-                        } else {
-                            Ok(InstructionSearchPart {
-                                source: source.into(),
-                                candidate: 0,
-                            })
-                        }
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                let parts = InstructionSearchPart::parse_sequence(&input)?;
                 let mut request = self.editor.instruction_search_request(
                     &parts,
                     mode,
