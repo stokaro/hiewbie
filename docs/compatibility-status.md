@@ -332,6 +332,13 @@ The generated [PTY scenario][P] cancels a named bit editor and completes
 the pending Hex byte before saving.
 General block/device behavior and paired original-runtime evidence remain open.
 
+For `SEARCH-001` and `SEARCH-002`, the [native instruction-search replay][P]
+assembles an x86-32 slash sequence, checks three hits with different stored
+branch displacements, cancels an active scan, and repeats the prior accepted
+search. It verifies that history recall assembles the source at the current
+address, excludes the canceled scan, and preserves the generated file's bytes
+and modification time. This run covers the Unix PTY path for `UX-CODE-02`.
+
 [C]: ../crates/hiewbie-core/src/tests.rs
 [Integer tests]: ../crates/hiewbie-core/src/command/integer_edit.rs
 [Integer replay]: evidence/integer-edit.cast

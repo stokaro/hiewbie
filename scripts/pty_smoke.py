@@ -1942,6 +1942,75 @@ def search_assembly_workflow(binary: Path, directory: Path) -> None:
         session.expect_file(original[:3] + b"\x77" + original[4:])
 
 
+def semantic_instruction_search(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "semantic-search.bin"
+    size = 128 * 1024 * 1024
+    # Each near jump reaches 80h, but its stored displacement depends on its offset.
+    first, second, third = 0x11, 0x25, 0x39
+    prefix = bytearray(b"\x90" * (third + 6))
+    prefix[first:first + 6] = b"\xe9\x6a\x00\x00\x00\xc3"
+    prefix[second:second + 6] = b"\xe9\x56\x00\x00\x00\xc3"
+    prefix[third:third + 6] = b"\xe9\x42\x00\x00\x00\xc3"
+    with path.open("wb") as source:
+        source.write(prefix)
+        source.truncate(size)
+    original = path.stat()
+    with PtySession(binary, path, "semantic instruction search", read_only=True,
+                    editor_options=("--mode", "hex", "--arch", "x86-32", "--raw")) as session:
+        def expect_hit(offset: int, width: int) -> None:
+            start = len(session.output)
+            session.resize(width, HEIGHT)
+            if f"{offset:08X}".encode() not in session.output[start:]:
+                session.fail(f"expected the semantic search hit at {offset:X}")
+
+        session.send(F7 + F7, "Open the 32-bit search assembler", expect_output=b"ByCmd")
+        session.send(b"jmp 80 / ret\r", "Preview the slash sequence at offset zero",
+                     expect_output=b"E9 7B 00 00 00 C3")
+        session.send(ESC, "Close the assembler and keep the sequence")
+        session.send(b"\r", "Search for the sequence using its target address")
+        expect_hit(first, WIDTH + 1)
+        session.send(SHIFT_F7, "Repeat with a different stored displacement")
+        expect_hit(second, WIDTH)
+
+        session.send(F7 + CTRL_U + F7, "Clear the completed query and open the assembler")
+        session.send(b"int3\r", "Preview an instruction absent from the source", expect_output=b"CC")
+        session.send(ESC, "Close the assembler and keep the new instruction")
+        session.send(b"\r", "Start a semantic scan of the sparse tail", expect_output=b"Processing...")
+        session.send(ESC, "Cancel the active instruction search", expect_output=b"Aborted by hacker")
+        session.send(ESC, "Dismiss the cancellation notice")
+        expect_hit(second, WIDTH + 1)
+        session.send(SHIFT_F7, "Resume the previous completed sequence after cancellation")
+        expect_hit(third, WIDTH)
+
+        session.send(F7 + b"90", "Replace the prefilled sequence in the draft")
+        start = len(session.output)
+        session.send(PAGE_DOWN, "Open completed search history", expect_output=b"ByCmd] jmp")
+        if b"int3" in session.output[start:]:
+            session.fail("a canceled instruction scan appeared in completed search history")
+        session.send(b"\r", "Recall the completed source at the current address")
+        start = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"E9 42 00 00 00 C3" not in session.output[start:]:
+            session.fail("history recall did not reassemble the full sequence at the current address")
+        session.send(ESC, "Dismiss the recalled draft without running it")
+        session.send(F10, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+    current = path.stat()
+    if (
+        not os.path.samestat(original, current)
+        or current.st_size != size
+        or current.st_mtime_ns != original.st_mtime_ns
+    ):
+        raise SmokeFailure("semantic search changed the source file identity, size, or mtime")
+    with path.open("rb") as source:
+        if source.read(len(prefix)) != prefix or any(
+            chunk.strip(b"\x00") for chunk in iter(lambda: source.read(1024 * 1024), b"")
+        ):
+            raise SmokeFailure("semantic search changed the source bytes")
+
+
 def held_shift_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "repeat search using held Shift", kitty_keyboard=True, record=record) as session:
@@ -5119,6 +5188,8 @@ def main() -> int:
             print("PASS: Text search keeps visible context and centers offscreen results")
             search_assembly_workflow(binary, root / "search-assembly")
             print("PASS: Search assembler appends to Hex and finds the assembled instruction range")
+            semantic_instruction_search(binary, root / "semantic-search")
+            print("PASS: relative instruction sequence, repeat, cancellation, and history in a native PTY")
             held_shift_search(binary, root / "held-shift-search")
             print("PASS: Shift flags and standalone Shift edges each repeat the exact search")
             encoded_text_search(binary, root / "encoded-search")
