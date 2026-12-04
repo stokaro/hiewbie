@@ -112,6 +112,12 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             ),
             ("faddp h0, v17.2h", &["--entry"], "20 DA 30 5E\n"),
             ("fmov v31.4h, #0.125", &["--entry"], "1F FC 02 0F\n"),
+            ("fmmla z31.d, z0.d, z16.d", &["--entry"], "1F E4 F0 64\n"),
+            (
+                "sm3tt2b v31.4s, v0.4s, v16.s[0]",
+                &["--entry"],
+                "1F 8C 50 CE\n",
+            ),
             ("movi v0.2s, #0x80, msl #16", &["--entry"], "00 D4 04 0F\n"),
             (
                 "fdot v3.2s, v29.4h, v9.2h[3]",

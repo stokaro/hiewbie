@@ -1,4 +1,5 @@
 pub(super) mod advsimd;
+pub(super) mod crypto;
 
 use super::{
     AssemblyError, gpr, number, operand_count, reg_index, signed_field, split_operands, unsigned,
@@ -68,19 +69,7 @@ pub(super) fn encode(
             let sub = u32::from(mnemonic == "sub");
             Ok(0x0420_0000 | (size << 22) | (rm << 16) | (sub << 10) | (rn << 5) | rd)
         }
-        ("eor3", [rd, first, rm, rk]) => {
-            let rd = shaped_as(rd, 'z', "d")?;
-            let first = shaped_as(first, 'z', "d")?;
-            let rm = shaped_as(rm, 'z', "d")?;
-            let rk = shaped_as(rk, 'z', "d")?;
-            if rd != first {
-                return Err(AssemblyError::UnsupportedForm(
-                    "EOR3 destination and first source must be the same Z register",
-                ));
-            }
-            Ok(0x0420_3800 | (rm << 16) | (rk << 5) | rd)
-        }
-        ("sqxtnb" | "sqxtnt", [rd, rn]) => {
+        ("sqxtnb" | "sqxtnt" | "uqxtnb" | "uqxtnt" | "sqxtunb" | "sqxtunt", [rd, rn]) => {
             let (rd, dest) = shaped(rd, 'z', 31)?;
             let (rn, source) = shaped(rn, 'z', 31)?;
             let (dest, source) = (element(dest)?, element(source)?);
@@ -94,36 +83,60 @@ pub(super) fn encode(
                     ));
                 }
             };
-            let top = u32::from(mnemonic == "sqxtnt") << 10;
-            Ok(0x4520_4000 | size | top | (rn << 5) | rd)
+            let kind = match mnemonic {
+                "uqxtnb" | "uqxtnt" => 0x0800,
+                "sqxtunb" | "sqxtunt" => 0x1000,
+                _ => 0,
+            };
+            let top = u32::from(mnemonic.ends_with('t')) << 10;
+            Ok(0x4520_4000 | kind | size | top | (rn << 5) | rd)
         }
         ("ld1b" | "ld1h" | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d", [zt, pg, m]) => {
             transfer(mnemonic, zt, pg, m, resolve)
         }
-        ("aese" | "aesd" | "aesmc" | "aesimc", [rd, rn]) => {
-            let rd = shaped_as(rd, 'v', "16b")?;
-            let rn = shaped_as(rn, 'v', "16b")?;
-            let op = match mnemonic {
-                "aese" => 0x4800,
-                "aesd" => 0x5800,
-                "aesmc" => 0x6800,
-                _ => 0x7800,
-            };
-            Ok(0x4e28_0000 | op | (rn << 5) | rd)
-        }
-        ("sha256h" | "sha256h2", [rd, rn, rm]) => {
-            let rd = standalone(rd, 'q', 31)?;
-            let rn = standalone(rn, 'q', 31)?;
-            let rm = shaped_as(rm, 'v', "4s")?;
-            let op = if mnemonic == "sha256h" {
-                0x4000
-            } else {
-                0x5000
-            };
-            Ok(0x5e00_0000 | (rm << 16) | op | (rn << 5) | rd)
-        }
         _ => operand_count(),
     }
+}
+
+pub(super) fn matrix(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
+    let [rd, rn, rm] = operands else {
+        return operand_count();
+    };
+    let (prefix, destination) = if rd.starts_with(['z', 'Z']) {
+        ('z', "s")
+    } else {
+        ('v', "4s")
+    };
+    let (opcode, destination, input) = match (mnemonic, prefix) {
+        ("fmmla", 'z') if rd.ends_with(['d', 'D']) => (0x64e0_e400, "d", "d"),
+        ("fmmla", 'z') => (0x64a0_e400, "s", "s"),
+        ("smmla", 'z') => (0x4500_9800, destination, "b"),
+        ("usmmla", 'z') => (0x4580_9800, destination, "b"),
+        ("ummla", 'z') => (0x45c0_9800, destination, "b"),
+        ("bfmmla", 'z') => (0x6460_e400, destination, "h"),
+        ("smmla", 'v') => (0x4e80_a400, destination, "16b"),
+        ("usmmla", 'v') => (0x4e80_ac00, destination, "16b"),
+        ("ummla", 'v') => (0x6e80_a400, destination, "16b"),
+        ("bfmmla", 'v') => (0x6e40_ec00, destination, "8h"),
+        _ => {
+            return Err(AssemblyError::UnsupportedForm(
+                "Unsupported matrix multiply register layout",
+            ));
+        }
+    };
+    let rd = shaped_as(rd, prefix, destination)?;
+    let rn = shaped_as(rn, prefix, input)?;
+    let rm = shaped_as(rm, prefix, input)?;
+    Ok(opcode | (rm << 16) | (rn << 5) | rd)
+}
+
+fn indexed_register(text: &str, prefix: char) -> Result<(u32, &str, &str), AssemblyError> {
+    let (register, lane) = shaped(text, prefix, 31)?;
+    let (layout, index) = lane
+        .strip_suffix(']')
+        .and_then(|lane| lane.split_once('['))
+        .ok_or(AssemblyError::Syntax("Expected a vector lane index"))?;
+    Ok((register, layout, index.trim()))
 }
 
 fn standalone(text: &str, prefix: char, maximum: u32) -> Result<u32, AssemblyError> {

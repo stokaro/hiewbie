@@ -58,18 +58,31 @@ uses the same core for review and application.
 | A64 system and exception | Named and numeric MRS/MSR and MRRS/MSRR, immediate MSR and PSTATE aliases, numeric SYS/SYSL/SYSP, the pinned SYS and TLBIP aliases, HINT and its named forms, WFET/WFIT, DMB/DSB/ISB, DSB nXS, SB/SSBB/PSSBB, BRK/SVC/HVC/SMC/HLT, DCPS1/2/3, UDF, ERET, and DRPS |
 | Scalar FP | FMOV from a matching H/S/D register or an encodable decimal constant, FABS/FNEG/FSQRT, FRINTN/P/M/Z/A/X/I, FADD/FSUB/FMUL/FDIV/FMAX/FMIN/FMAXNM/FMINNM/FNMUL, FMADD/FMSUB/FNMADD/FNMSUB, FCMP/FCMPE, FCCMP/FCCMPE, FCSEL, and FCVT between distinct H/S/D widths |
 | Scalar FP and integer conversion | SCVTF/UCVTF, FCVTNS/NU/PS/PU/MS/MU/AS/AU/ZS/ZU, scaled SCVTF/UCVTF/FCVTZS/FCVTZU, FEAT_JSCVT FJCVTZS, and bitwise FMOV transfers between general and FP registers or an upper D lane |
-| Advanced SIMD integer arithmetic | Same-width integer register arithmetic, register shifts, signed and unsigned comparisons and comparison with zero, saturation, doubling multiply high, polynomial byte multiply, pairwise add/min/max, widening pairwise add and accumulate, and reductions across lanes |
+| Advanced SIMD integer arithmetic | Same-width integer register arithmetic, register shifts, signed and unsigned comparisons and comparison with zero, saturation, doubling multiply high, polynomial byte multiply, pairwise add/min/max, widening pairwise add and accumulate, reductions across lanes, and the 2S/4S URECPE and URSQRTE estimates |
 | Advanced SIMD floating-point | FP16, FP32, and FP64 same-width arithmetic, fused multiply-add/subtract, reciprocal and square-root operations, comparisons with a register or zero, rounding, pairwise add/min/max, min/max across lanes, and vector FMOV immediates. Includes the H/S/D scalar SIMD forms and the S/D FEAT_FRINTTS forms listed in the fixtures, and vector FEAT_FAMINMAX |
 | Advanced SIMD conversions | FCVTN/FCVTN2 and FCVTL/FCVTL2 between FP16/FP32 or FP32/FP64, FCVTXN and FCVTXN2 from FP64 to FP32, FEAT_BF16 BFCVT and BFCVTN/BFCVTN2, H/S/D vector integer conversions with the scalar rounding choices, and the Advanced SIMD FEAT_FP8 widening and narrowing forms |
 | Advanced SIMD integer modified immediates | MOVI, MVNI, ORR, and BIC with allowed byte values, lane shifts, and D/2D MOVI byte masks |
 | Advanced SIMD indexed arithmetic | Integer multiply, widening and saturating multiply/accumulate, scalar and vector floating-point multiply/accumulate, FP16 widening, complex FCMLA, and indexed integer, BF16, and FP8 dot and multiply-accumulate forms |
 | Advanced SIMD integer width changes and immediate shifts | ADDL/ADDW, SUBL/SUBW, ABAL/ABDL, widening multiply and accumulate, PMULL, ADDHN/SUBHN and rounding variants, XTN and saturating narrows, signed/unsigned widening shift and extend aliases, narrowing right shifts, and same-width immediate shifts and inserts |
-| Advanced SIMD transfers and permutes | DUP, INS, UMOV, SMOV, and MOV aliases, vector AND/BIC/ORR/ORN/EOR/BSL/BIT/BIF/NOT/MVN, byte CNT and RBIT, EXT, TBL/TBX, ZIP1/2, UZP1/2, TRN1/2, REV16/32/64, and selected AES and SHA256 operations |
+| Advanced SIMD transfers and permutes | DUP, INS, UMOV, SMOV, and MOV aliases, vector AND/BIC/ORR/ORN/EOR/BSL/BIT/BIF/NOT/MVN, byte CNT and RBIT, EXT, TBL/TBX, ZIP1/2, UZP1/2, TRN1/2, and REV16/32/64 |
 | Advanced SIMD structure memory | LD1–LD4 and ST1–ST4 for full vectors and individual lanes, and LD1R–LD4R replicate loads |
 | Atomic memory operations | FEAT_LSE CAS, CASP, SWP and all eight load/update and store-only operations, FEAT_LSE128 LDCLRP/LDSETP/SWPP, and the FEAT_LSUI unprivileged compare-and-swap, swap, add/clear/set and exclusive operations |
 | Armv8 and later extensions | Pointer Authentication stack hints and authenticated branch/return/load forms, BTI, MTE IRG/STG, and HBC BC.cond |
 | SVE | PTRUE, WHILELO/WHILELT, unpredicated vector ADD/SUB, and same-size single-register contiguous LD1B/H/W/D and ST1B/H/W/D with signed MUL VL offsets |
-| SVE2 and SME | EOR3, SQXTNB/SQXTNT, SMSTART/SMSTOP with optional SM or ZA selector |
+| Cryptographic and polynomial operations | Advanced SIMD AES, SHA-1, SHA-256, SHA-512, SHA-3, SM3 and SM4. SVE AES and SM4, RAX1, PMUL, PMULLB/PMULLT, and FEAT_SVE_AES2 grouped AES and PMULL/PMLAL |
+| Matrix multiply-accumulate | Advanced SIMD and SVE SMMLA, UMMLA, USMMLA and BFMMLA, plus SVE FMMLA for .S and .D |
+| SVE2 bitwise and narrowing | EOR3, BCAX, BSL, BSL1N, BSL2N, NBSL, XAR, EORBT/EORTB, BEXT/BDEP/BGRP, and signed, unsigned and signed-to-unsigned SQXTN/UQXTN/SQXTUN bottom and top forms |
+| SME | SMSTART/SMSTOP with optional SM or ZA selector |
+
+The SVE AES and SM4 destructive forms require the destination as the first
+source. FEAT_SVE_AES2 grouped AES accepts a braced list or range of two or
+four consecutive Z registers aligned to its group size. The first source
+must be the same group, and the key uses a Q lane index from 0 to 3. SVE
+multi-vector PMULL and PMLAL use an aligned pair of Q destinations and
+two D sources. SVE XAR uses matching element widths and the same register
+as destination and first source. Its bare rotation count is decimal, from
+one through the element width, as shown in Decode.
+[Arm cryptographic instructions](https://support.arm.com/documentation/100076/0100/A64-Instruction-Set-Reference/A64-Cryptographic-Algorithms/A64-Cryptographic-instructions)
 
 The forms above have fixed explicit operands. MOV chooses one legal
 MOVZ, MOVN, or ORR immediate form. An address too far for ADR returns an error.

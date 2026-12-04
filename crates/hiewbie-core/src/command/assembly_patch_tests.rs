@@ -221,6 +221,13 @@ fn aarch64_advanced_simd_assembly_seeds_round_trip_from_decode() {
         ([0x20, 0x6a, 0x21, 0x4e], "fcvtn2 v0.8h, v17.4s"),
         ([0x20, 0x42, 0x63, 0x1e], "bfcvt h0, s17"),
         ([0x00, 0xd4, 0x04, 0x0f], "movi v0.2s, #0x80, msl #16"),
+        ([0x1f, 0x8c, 0x50, 0xce], "sm3tt2b v31.4s, v0.4s, v16.s[0]"),
+        (
+            [0x1c, 0xee, 0x37, 0x45],
+            "aesdimc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]",
+        ),
+        ([0x1f, 0xe4, 0xf0, 0x64], "fmmla z31.d, z0.d, z16.d"),
+        ([0xe0, 0x37, 0xa0, 0x04], "xar z0.d, z0.d, z31.d, #64"),
         ([0xa3, 0x3b, 0x79, 0x4f], "sqdmlal2 v3.4s, v29.8h, v9.h[7]"),
         ([0xa3, 0x9b, 0x69, 0x0f], "fdot v3.2s, v29.4h, v9.2h[3]"),
         (

@@ -4578,6 +4578,13 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original))
         session.send(ESC, "Cancel the indexed SIMD preview")
         session.send(
+            b"\x15aesdimc {z28.b-z31.b}, {z28.b-z31.b}, z16.q[2]\x10",
+            "Review a grouped SVE AES instruction",
+            expect_output=b"After   1C EE 37 45",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the grouped SVE AES preview")
+        session.send(
             b"\x15b 14000100C\x10",
             "Review the branch to the checked virtual address",
             expect_output=b"After   03 00 00 14",

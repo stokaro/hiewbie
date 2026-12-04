@@ -6,7 +6,7 @@ pub(in crate::assembly::aarch64) mod modified;
 pub(in crate::assembly::aarch64) mod structure;
 pub(in crate::assembly::aarch64) mod width;
 
-use super::{element, shaped, shaped_as, standalone, vector};
+use super::{element, indexed_register, shaped, shaped_as, standalone, vector};
 use crate::assembly::aarch64::{
     AssemblyError, gpr, operand_count, reg_index, split_operands, unsigned,
 };
@@ -47,6 +47,17 @@ pub(in crate::assembly::aarch64) fn encode(
                 _ => 0x2e20_5800,
             };
             Ok(opcode | rd.q() | (rn << 5) | rd.register)
+        }
+        ("urecpe" | "ursqrte", [rd, rn]) => {
+            let rd = Arrangement::parse(rd)?;
+            if rd.size != 2 {
+                return Err(AssemblyError::UnsupportedForm(
+                    "Unsigned reciprocal estimates require a 2S or 4S arrangement",
+                ));
+            }
+            let rn = rd.matching(rn)?;
+            let sqrt = u32::from(mnemonic == "ursqrte") << 29;
+            Ok(0x0ea1_c800 | rd.q() | sqrt | (rn << 5) | rd.register)
         }
         ("rev16" | "rev32" | "rev64", [rd, rn]) => {
             let rd = Arrangement::parse(rd)?;
@@ -176,14 +187,7 @@ struct Lane {
 }
 
 fn lane_parts(text: &str) -> Result<(u32, &str, &str), AssemblyError> {
-    let (register, lane) = shaped(text, 'v', 31)?;
-    let (element, index) = lane
-        .strip_suffix(']')
-        .and_then(|lane| lane.split_once('['))
-        .ok_or(AssemblyError::Syntax(
-            "Expected an Advanced SIMD lane index",
-        ))?;
-    Ok((register, element, index.trim()))
+    indexed_register(text, 'v')
 }
 
 impl Lane {

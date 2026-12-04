@@ -85,9 +85,32 @@ pub(super) fn encode(
         | "sxtb" | "sxth" | "sxtw" | "uxtb" | "uxth" | "uxtw" | "extr" => {
             bitfield::encode(&mnemonic, args, &mut resolve)
         }
-        "ptrue" | "whilelt" | "whilelo" | "eor3" | "sqxtnb" | "sqxtnt" | "ld1b" | "ld1h"
-        | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d" | "aese" | "aesd" | "aesmc"
-        | "aesimc" | "sha256h" | "sha256h2" => vector::encode(&mnemonic, args, &mut resolve),
+        "ptrue" | "whilelt" | "whilelo" | "sqxtnb" | "sqxtnt" | "uqxtnb" | "uqxtnt" | "sqxtunb"
+        | "sqxtunt" | "ld1b" | "ld1h" | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d" => {
+            vector::encode(&mnemonic, args, &mut resolve)
+        }
+        "aese" | "aesd" | "aesmc" | "aesimc" | "aesemc" | "aesdimc" | "sha1c" | "sha1h"
+        | "sha1m" | "sha1p" | "sha1su0" | "sha1su1" | "sha256h" | "sha256h2" | "sha256su0"
+        | "sha256su1" | "sha512h" | "sha512h2" | "sha512su0" | "sha512su1" | "eor3" | "bcax"
+        | "rax1" | "xar" | "sm3ss1" | "sm3tt1a" | "sm3tt1b" | "sm3tt2a" | "sm3tt2b"
+        | "sm3partw1" | "sm3partw2" | "sm4e" | "sm4ekey" | "pmullb" | "pmullt" | "pmlal" => {
+            vector::crypto::encode(&mnemonic, args, &mut resolve)
+        }
+        "pmull" if args.first().is_some_and(|operand| operand.starts_with('{')) => {
+            vector::crypto::encode(&mnemonic, args, &mut resolve)
+        }
+        "pmul" | "bsl"
+            if args
+                .first()
+                .is_some_and(|operand| operand.starts_with(['z', 'Z'])) =>
+        {
+            vector::crypto::encode(&mnemonic, args, &mut resolve)
+        }
+        "bsl1n" | "bsl2n" | "nbsl" | "eorbt" | "eortb" | "bext" | "bdep" | "bgrp" => {
+            vector::crypto::encode(&mnemonic, args, &mut resolve)
+        }
+        "fmmla" | "smmla" | "usmmla" | "ummla" | "bfmmla" => vector::matrix(&mnemonic, args),
+        "urecpe" | "ursqrte" => vector::advsimd::encode(&mnemonic, args, &mut resolve),
         "ld1" | "ld2" | "ld3" | "ld4" | "st1" | "st2" | "st3" | "st4" | "ld1r" | "ld2r"
         | "ld3r" | "ld4r" => vector::advsimd::structure::encode(&mnemonic, args, &mut resolve),
         "dup" | "ins" | "umov" | "smov" | "not" | "bsl" | "bit" | "bif" | "ext" | "tbl" | "tbx"

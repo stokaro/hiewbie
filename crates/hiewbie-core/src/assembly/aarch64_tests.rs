@@ -25,6 +25,69 @@ fn aarch64_assembly_reproduces_independent_llvm_words() {
 }
 
 #[test]
+fn aarch64_assembly_checks_crypto_and_matrix_operands() {
+    for (source, reason) in [
+        (
+            "sha1c q0, q1, v2.4s",
+            "Unexpected AArch64 vector or predicate register class",
+        ),
+        (
+            "sha512h q0, q1, v2.4s",
+            "Unexpected AArch64 vector arrangement",
+        ),
+        (
+            "sm3tt2b v0.4s, v1.4s, v31.h[3]",
+            "requires an indexed S element",
+        ),
+        ("sm3tt2b v0.4s, v1.4s, v31.s[4]", "lane must be 0 through 3"),
+        (
+            "xar v0.2d, v1.2d, v31.2d, #0x40",
+            "immediate is out of range",
+        ),
+        ("xar z0.d, z0.d, z31.d, #0", "rotation must be 1 through"),
+        ("xar z0.h, z0.h, z31.h, #17", "rotation must be 1 through"),
+        ("xar z0.d, z1.d, z31.d, #64", "must be the same Z register"),
+        (
+            "aese {z2.b-z5.b}, {z2.b-z5.b}, z31.q[0]",
+            "aligned to its size",
+        ),
+        (
+            "aesdimc {z0.b-z3.b}, {z4.b-z7.b}, z16.q[2]",
+            "must be the same register group",
+        ),
+        (
+            "aese {z0.b,z2.b}, {z0.b,z2.b}, z31.q[0]",
+            "must be consecutive",
+        ),
+        (
+            "aese {z30.b,z31.b}, {z30.b,z31.b}, z0.q[4]",
+            "lane must be 0 through 3",
+        ),
+        (
+            "pmlal {z0.q-z3.q}, z1.d, z2.d",
+            "requires two destination registers",
+        ),
+        ("pmullb z0.s, z1.h, z2.h", "requires H, D or Q destinations"),
+        (
+            "bfmmla z0.s, z1.b, z2.h",
+            "Unexpected AArch64 vector arrangement",
+        ),
+        (
+            "smmla v0.4s, v1.16b, z2.b",
+            "Unexpected AArch64 vector or predicate register class",
+        ),
+        (
+            "fmmla v0.2d, v1.2d, v2.2d",
+            "Unsupported matrix multiply register layout",
+        ),
+        ("ursqrte v0.8h, v1.8h", "require a 2S or 4S arrangement"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_checks_simd_constants_and_indexed_elements() {
     for (source, reason) in [
         (
