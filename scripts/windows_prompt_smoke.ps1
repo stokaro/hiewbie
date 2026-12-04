@@ -419,6 +419,174 @@ try {
         Assert-Unchanged
     }
 
+    # F2 belongs to block export in view and to the assembler in Code edit.
+    $assemblyBytes = [byte[]](0xb8,1,2,3,4,0xcc,0xc3,0x5a)
+    Exercise 'asm-x86.bin' $assemblyBytes {
+        Send-Key Enter 13
+        Expect-Screen 'B801020304'
+        Send-Key F2
+        Expect-Screen 'before exporting' 'CommandSelect:'
+        Send-Key F3
+        Expect-Screen 'EDITMODE'
+        Send-Key F2
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key F4
+        Send-Key U 21 $control
+        [PromptConsole]::Clipboard('nop')
+        Send-Key V 22 $control
+        Expect-Screen 'CommandSelect: On'
+        Send-Key Enter 13
+        Expect-Screen 'Select command'
+        Send-Key DownArrow; Send-Key DownArrow
+        Send-Key P 16 $control
+        Expect-Screen 'After   0F 1F 00 03 04'
+        Send-Key Escape 27
+        Expect-Screen 'CommandSelect: On' 'Patch preview'
+        Assert-Unchanged
+        Send-Key Enter 13
+        Expect-Screen 'Select command'
+        Send-Key DownArrow; Send-Key DownArrow
+        Send-Key Enter 13
+        Expect-Screen 'CommandSelect: On' 'Select command'
+        Send-Key Escape 27
+        Expect-Screen '0F1F00' 'CommandSelect:'
+        Assert-Unchanged
+        Send-Key Z 26 $control
+        Expect-Screen 'B801020304' '0F1F00'
+        Send-Key Y 25 $control
+        Expect-Screen '0F1F00' 'B801020304'
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+        Assert-Bytes ([byte[]](0x0f,0x1f,0,3,4,0xcc,0xc3,0x5a))
+        Send-Key F4 0 $alt       # ReLoad in Code view.
+        Send-Key F5; Send-Key D0 48; Send-Key Enter 13
+        Expect-Screen '0F1F00'
+        Send-Key F3; Send-Key F2
+        Expect-Screen 'CommandSelect: Off'
+        Expect-Screen 'nop [eax]'
+        Send-Key Escape 27; Send-Key Escape 27
+        Expect-Screen '0F1F00' 'EDITMODE'
+    } ([byte[]](0x0f,0x1f,0,3,4,0xcc,0xc3,0x5a)) -HexOptions '--arch x86-32 --raw'
+
+    Exercise 'asm-nop.bin' ([byte[]](0xcc,0x89,0xc3,0xcc,0xcc,0xcc,0x66,0x90,0x5a,0xc3)) {
+        Send-Key Enter 13; Send-Key F3
+        Expect-Screen 'EDITMODE'
+        Send-Key Enter 13
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key U 21 $control
+        [PromptConsole]::Clipboard('jmp 9')
+        Send-Key V 22 $control
+        Send-Key P 16 $control
+        Expect-Screen 'Encoding needs 5 bytes. The selected span allows 1.'
+        Send-Key Enter 13
+        Expect-Screen 'Encoding needs 5 bytes. The selected span allows 1.'
+        Assert-Unchanged
+        Send-Key W 119
+        Expect-Screen 'After   E9 04 00 00 00'
+        Send-Key OemPlus 43 $shift
+        Expect-Screen 'After   E9 04 00 00 00 CC'
+        Send-Key P 112
+        Expect-Screen 'After   E9 04 00 00 00 90'
+        Send-Key Enter 13
+        Expect-Screen 'CommandSelect: Off' 'Patch preview'
+        Send-Key Escape 27
+        Expect-Screen 'E904000000' 'CommandSelect:'
+        Send-Key Z 26 $control
+        Expect-Screen '89C3' 'E904000000'
+        Send-Key Y 25 $control
+        Expect-Screen 'E904000000' '89C3'
+        Send-Key F2 0 $alt
+        Expect-Screen '00000008' '6690'
+        Assert-Unchanged
+        Send-Key Z 26 $control
+        Expect-Screen '6690'
+        Send-Key Y 25 $control
+        Expect-Screen 'E904000000' '6690'
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](0xe9,4,0,0,0,0x90,0x90,0x90,0x5a,0xc3)) -HexOptions '--arch x86-32 --raw'
+
+    $armAssemblyBytes = [byte[]](0xc0,3,0x5f,0xd6,0xc0,3,0x5f,0xd6,0xc0,3,0x5f,0xd6,0x5a)
+    Exercise 'asm-arm.bin' $armAssemblyBytes {
+        Send-Key Enter 13; Send-Key F3; Send-Key Enter 13
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key U 21 $control
+        [PromptConsole]::Clipboard('b C')
+        Send-Key V 22 $control
+        Send-Key P 16 $control
+        Expect-Screen 'After   03 00 00 14'
+        Send-Key OemPlus 43 $shift
+        Send-Key P 112
+        Expect-Screen 'After   03 00 00 14 1F 20 03 D5'
+        Send-Key Enter 13
+        Expect-Screen 'CommandSelect: Off' 'Patch preview'
+        Send-Key Escape 27
+        Expect-Screen '03000014' 'CommandSelect:'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](3,0,0,0x14,0x1f,0x20,3,0xd5,0xc0,3,0x5f,0xd6,0x5a)) -HexOptions '--arch aarch64 --raw'
+
+    Exercise 'asm-drop.bin' $assemblyBytes {
+        Send-Key Enter 13
+        Expect-Screen 'B801020304'
+        Send-Key F1; Send-Key OemPeriod 46
+        Expect-Screen 'Recording commands'
+        Send-Key F3; Send-Key Enter 13
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key U 21 $control
+        [PromptConsole]::Clipboard('nop')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key Escape 27
+        Expect-Screen 'RECORD' 'B801020304'
+        Send-Key F1; Send-Key OemPeriod 46
+        Expect-Screen 'Recorded 2 commands'
+        Send-Key F1; Send-Key OemMinus 45
+        Expect-Screen '2 commands ready'
+        Send-Key S 115
+        [PromptConsole]::Clipboard('asm-record.json')
+        Send-Key V 22 $control
+        Expect-Screen 'asm-record.json'
+        Send-Key Enter 13
+        Expect-Screen '2 commands ready' 'asm-record.json'
+        Send-Key Escape 27
+        Send-Key Escape 27
+        Expect-Screen 'B801020304' 'EDITMODE'
+        Assert-Unchanged
+    } -HexOptions '--arch x86-32 --raw'
+
+    $assemblyMacro = Join-Path $root 'asm-record.json'
+    $macroSource = Join-Path $root 'asm-drop.bin'
+    $assemblyScript = [IO.File]::ReadAllText($assemblyMacro) | ConvertFrom-Json
+    if (($assemblyScript.commands.id -join ' ') -ne 'edit.begin edit.replay-assembly') {
+        throw 'Windows assembly recording did not contain exactly the accepted patch.'
+    }
+    $assemblyScript | Add-Member -NotePropertyName inspect -NotePropertyValue @{
+        offset = 0
+        length = $assemblyBytes.Length
+    }
+    [IO.File]::WriteAllText($assemblyMacro, ($assemblyScript | ConvertTo-Json -Depth 10))
+    $assemblyReport = & $Binary --replay-commands $assemblyMacro $macroSource
+    if ($LASTEXITCODE -ne 0) { throw 'Windows headless assembly replay failed.' }
+    $replayedBytes = [byte[]]((($assemblyReport -join $newline) | ConvertFrom-Json).bytes)
+    $shortPatch = [byte[]](0x90,1,2,3,4,0xcc,0xc3,0x5a)
+    if (($replayedBytes -join ',') -ne ($shortPatch -join ',') -or
+            (([IO.File]::ReadAllBytes($macroSource)) -join ',') -ne ($assemblyBytes -join ',')) {
+        throw 'Windows headless assembly replay returned unexpected bytes or changed the source.'
+    }
+
+    Exercise 'asm-ro.bin' $assemblyBytes {
+        Send-Key Enter 13
+        Expect-Screen 'B801020304'
+        Send-Key F3
+        Expect-Screen 'open read-only' 'EDITMODE'
+        Send-Key F2
+        Expect-Screen 'before exporting' 'CommandSelect:'
+        Assert-Unchanged
+    } -HexOptions '--arch x86-32 --raw --read-only'
+
     # All three branches reach 80h with different stored displacements.
     $semanticBytes = [byte[]](0..62 | ForEach-Object { 0x90 })
     ([byte[]](0xe9,0x6a,0,0,0,0xc3)).CopyTo($semanticBytes, 0x11)

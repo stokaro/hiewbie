@@ -175,7 +175,7 @@ Other Windows OEM settings remain unmeasured.
 | ASM-005 | Partial | [Patch preview] and [Assembly UI]: explicit x86 or aligned A64 NOP padding and Alt+F2 without a marked block. [Block fill observation] covers the separate marked-block dialog and nested assembler entry. Full original nested assembler controls remain open. |
 | ASM-006 | Partial | [Assembly] and [AArch64 Assembly]: syntax, range and missing names preserve bytes, cursor, generation and undo/redo in the core adapter. [Assembly UI] exercises the nested alert and cancellation. Broader grammar and original diagnostics remain open. |
 | ASM-007 | Partial | [Assembly] and [AArch64 Assembly]: published mode, syntax, labels and implemented families. Complete HIEW grammar and wider extension support remain open. |
-| ASM-008 | Partial | [Assembly] and [AArch64 Assembly]: range, address, mode, symbol and byte-order regressions plus independent A64 words. [Assembly replay] exercises the interactive routes on Unix PTY. Full platform qualification remains open. |
+| ASM-008 | Partial | [Assembly] and [AArch64 Assembly]: range, address, mode, symbol and byte-order regressions plus independent A64 words. [Assembly replay] and [Windows prompt replay] exercise the interactive routes on Unix PTY and Windows x64 ConPTY. Full platform qualification remains open. |
 
 ## FMT
 
@@ -320,6 +320,7 @@ the shipped editor, command discovery, and full extension points.
 [Registered history observation]: evidence/hiew-8.63-windows-navigation-history.json
 [Navigation return tests]: ../crates/hiewbie-core/src/navigation_tests.rs
 [Navigation return replay]: evidence/native-navigation-return.cast
+[Windows prompt replay]: ../scripts/windows_prompt_smoke.ps1
 
 ## Evidence index
 
@@ -339,9 +340,21 @@ overwrite and an aligned AArch64 branch and NOP, then checks the exact downloade
 bytes and the unchanged source file. The browser session tests reject a reviewed
 patch after the cursor moves.
 
+For `KEY-005`, `KEY-006`, `ASM-003` through `ASM-005`, and `EDIT-009`,
+the [Windows prompt replay] sends native key records to an x64 MSVC build in
+80×25 ConPTY on Windows Server Core LTSC 2022. Generated x86-32 and AArch64
+inputs cover contextual F2 and Enter, canceled alternative review, explicit
+span widening and padding, Alt+F2 NOP fill, Undo and Redo, and exact F9
+persistence. The x86 replay verifies the assembler seed after ReLoad,
+read-only refusal, and discarding a staged patch with unchanged source bytes
+and timestamp. The harness also verifies restoration of the primary screen
+and inherited input mode.
+
 For `KEY-008` and `MACRO-002`, the [native PTY replay][P] records the
 accepted x86 encoding at a mapped address, including Undo and Redo, and checks
-exact headless playback and explicit persistence. The [CLI replay][ACLI]
+exact headless playback and explicit persistence. The [Windows prompt replay]
+records a short x86 overwrite in the terminal and checks exact headless bytes
+after discarding the original transaction. The [CLI replay][ACLI]
 checks a recorded AArch64 branch and NOP, and rejects a changed byte in the
 reviewed span outside the initial sample. Chromium replays a reviewed x86
 overwrite, checks exact download and one-step undo, and rejects changed bytes.
