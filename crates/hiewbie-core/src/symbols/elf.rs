@@ -15,6 +15,7 @@ use crate::formats::{FileRange, MAX_FORMAT_ENTRIES, Machine};
 use crate::{ByteSource, FileOffset};
 
 mod arm_mapping;
+pub(crate) use arm_mapping::{ArmMappingInventory, ElfMappingLoad};
 mod dynamic;
 pub(crate) use dynamic::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
 
@@ -124,7 +125,7 @@ impl TargetSections<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Entry {
     name: u32,
     value: u64,
@@ -321,7 +322,13 @@ pub(super) fn parse<S: ByteSource>(
             "ELF symbol tables contain no available named records.",
         )?;
     }
-    let (mappings, incomplete) = arm_mapping::ranges(reader, image, &mut targets, file_type);
+    let (mappings, incomplete) = arm_mapping::ranges(
+        reader,
+        image,
+        targets.sections,
+        &mut targets.arm_markers,
+        file_type,
+    );
     result.arm_mappings = mappings;
     result.arm_mappings_incomplete |= incomplete;
     Ok(result)
@@ -573,31 +580,8 @@ fn parse_table<S: ByteSource>(
         let extended_index = indices
             .as_deref()
             .map_or(0, |bytes| u32_at(bytes, index as usize * 4, image.endian));
-        let section_index = match entry.section {
-            SHN_XINDEX
-                if extended_index >= u32::from(SHN_LORESERVE)
-                    && (extended_index as usize) < sections.len() =>
-            {
-                Some(extended_index as usize)
-            }
-            SHN_XINDEX => {
-                return Err(
-                    reader.invalid("missing or invalid ELF extended symbol section index", at)
-                );
-            }
-            _ if extended_index != 0 => {
-                return Err(
-                    reader.invalid("ELF index table has a value for a non-extended symbol", at)
-                );
-            }
-            1..SHN_LORESERVE if usize::from(entry.section) < sections.len() => {
-                Some(usize::from(entry.section))
-            }
-            1..SHN_LORESERVE => {
-                return Err(reader.invalid("ELF symbol section index is out of range", at));
-            }
-            _ => None,
-        };
+        let section_index = symbol_section_index(entry.section, extended_index, sections.len())
+            .map_err(|message| reader.invalid(message, at))?;
         if index == 0 {
             if entry.name != 0
                 || entry.value != 0
@@ -721,6 +705,26 @@ fn parse_table<S: ByteSource>(
         )?;
     }
     Ok(())
+}
+
+// Resolve the standard and extended encodings before interpreting the symbol.
+fn symbol_section_index(
+    stored: u16,
+    extended: u32,
+    section_count: usize,
+) -> Result<Option<usize>, &'static str> {
+    match stored {
+        SHN_XINDEX
+            if extended >= u32::from(SHN_LORESERVE) && (extended as usize) < section_count =>
+        {
+            Ok(Some(extended as usize))
+        }
+        SHN_XINDEX => Err("missing or invalid ELF extended symbol section index"),
+        _ if extended != 0 => Err("ELF index table has a value for a non-extended symbol"),
+        1..SHN_LORESERVE if usize::from(stored) < section_count => Ok(Some(usize::from(stored))),
+        1..SHN_LORESERVE => Err("ELF symbol section index is out of range"),
+        _ => Ok(None),
+    }
 }
 
 fn read_entry<S: ByteSource>(

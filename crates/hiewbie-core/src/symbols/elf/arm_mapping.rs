@@ -1,10 +1,14 @@
 //! ARM and AArch64 ELF section-relative code and data boundaries.
 
 use super::{
-    ArmMapping, ArmMappingKind, Entry, Executable, FileRange, Reader, SymbolTarget, TargetSections,
+    ArmMapping, ArmMappingKind, Entry, Executable, FileRange, Reader, Section, SymbolTarget,
 };
 use crate::formats::{Machine, VirtualAddress};
 use crate::{ByteSource, FileOffset};
+
+mod load;
+mod scan;
+pub(crate) use load::{ArmMappingInventory, ElfMappingLoad};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Marker {
@@ -49,15 +53,15 @@ impl Marker {
 pub(super) fn ranges<S: ByteSource>(
     reader: &Reader<'_, S>,
     image: &Executable,
-    targets: &mut TargetSections<'_>,
+    section_headers: &[Section],
+    markers: &mut [Marker],
     file_type: u16,
 ) -> (Vec<ArmMapping>, bool) {
-    let markers = &mut targets.arm_markers;
     markers.sort_unstable_by_key(|marker| (marker.section, marker.offset));
     let mut sections = Vec::new();
     let mut incomplete = false;
     for group in markers.chunk_by(|a, b| a.section == b.section) {
-        let section = targets.sections[group[0].section];
+        let section = section_headers[group[0].section];
         let Ok(backing) = reader.range(section.offset, section.size) else {
             incomplete = true;
             continue;

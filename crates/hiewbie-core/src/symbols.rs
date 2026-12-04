@@ -14,7 +14,9 @@ use crate::instructions::DecodeMode;
 use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 mod elf;
-pub(crate) use elf::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
+pub(crate) use elf::{
+    ArmMappingInventory, ElfBranchPointers, ElfMappingLoad, ElfReferenceLoad, ElfReferenceMetadata,
+};
 mod macho;
 mod pe;
 

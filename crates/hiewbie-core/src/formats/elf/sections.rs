@@ -1,11 +1,14 @@
 //! Bounded ELF section inventory. Stored bytes and linked addresses stay distinct.
 
+use std::sync::Arc;
+
 use super::Layout;
 use crate::formats::compressed::{CompressedSection, Compression};
 use crate::formats::{
     Endian, Executable, FormatError, MAX_ELF_STRUCTURE_READ_BYTES, MAX_FORMAT_ENTRIES,
-    MAX_FORMAT_NOTES, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, MAX_FORMAT_TEXT_BYTES, Reader,
-    Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, u32_at, u64_at,
+    MAX_FORMAT_NOTES, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, MAX_FORMAT_TEXT_BYTES, Machine,
+    Reader, Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, u32_at,
+    u64_at,
 };
 use crate::{ByteSource, MAX_READ_BYTES};
 
@@ -21,7 +24,7 @@ pub(super) const SHF_TLS: u64 = 0x400;
 pub(super) const SHF_COMPRESSED: u64 = 0x800;
 const MAX_NAME_BYTES: usize = 256;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Section {
     pub index: usize,
     pub name: u32,
@@ -35,6 +38,16 @@ pub(crate) struct Section {
     pub alignment: u64,
     pub entry_size: u64,
     pub header: u64,
+}
+
+/// Geometry retained from the current image inspection so opening a reference
+/// scan does not read the section directory a second time.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ArmSections {
+    pub(crate) file_type: u16,
+    pub(crate) headers: Arc<[Section]>,
+    // None means section-name inspection did not establish its encoding.
+    pub(crate) compressed: Vec<Option<bool>>,
 }
 
 pub(super) fn read<const N: usize, S: ByteSource>(
@@ -164,6 +177,18 @@ pub(super) fn inspect<S: ByteSource>(
         }
         None => None,
     };
+    let mut arm_storage = matches!(image.machine, Machine::Arm | Machine::Aarch64).then(|| {
+        sections
+            .iter()
+            .map(|section| {
+                if section.flags & SHF_COMPRESSED != 0 {
+                    Some(true)
+                } else {
+                    (section.name == 0).then_some(false)
+                }
+            })
+            .collect::<Vec<_>>()
+    });
     for section in &sections {
         // Extended numbering frequently introduces many inactive entries. Their
         // count remains visible without consuming the retained-record budget.
@@ -173,7 +198,7 @@ pub(super) fn inspect<S: ByteSource>(
         if !room(reader, image, 1)? {
             break;
         }
-        describe_section(
+        let compressed = describe_section(
             reader,
             image,
             layout,
@@ -182,6 +207,9 @@ pub(super) fn inspect<S: ByteSource>(
             limit,
             decoded_names.as_ref(),
         )?;
+        if let Some(storage) = arm_storage.as_mut() {
+            storage[section.index] = compressed;
+        }
     }
     super::relocations::inspect(
         reader,
@@ -191,7 +219,15 @@ pub(super) fn inspect<S: ByteSource>(
         limit,
         metadata,
         decoded_names,
-    )
+    )?;
+    if let Some(compressed) = arm_storage {
+        image.elf_arm_sections = Some(ArmSections {
+            file_type: layout.file_type,
+            headers: sections.into(),
+            compressed,
+        });
+    }
+    Ok(())
 }
 
 fn headers<S: ByteSource>(
@@ -334,7 +370,7 @@ fn describe_section<S: ByteSource>(
     section: &Section,
     limit: usize,
     decoded_names: Option<&super::metadata::Contents>,
-) -> Result<(), FormatError> {
+) -> Result<Option<bool>, FormatError> {
     let label = format!("Section[{}]", section.index);
     let mut errors = Vec::new();
     let name = if section.name == 0 {
@@ -363,6 +399,7 @@ fn describe_section<S: ByteSource>(
         errors.push("section has no usable section-name string table".into());
         String::new()
     };
+    let name_checked = errors.is_empty();
     let kind = section_name(section.kind);
     if kind.is_none() {
         errors.push("unknown section type; only its declared raw extent is available".into());
@@ -473,7 +510,7 @@ fn describe_section<S: ByteSource>(
     if compressed && section.kind != SHT_NOBITS {
         compressed_header(reader, image, layout, section, limit, legacy)?;
     }
-    Ok(())
+    Ok((compressed || name_checked).then_some(compressed))
 }
 
 fn compressed_header<S: ByteSource>(

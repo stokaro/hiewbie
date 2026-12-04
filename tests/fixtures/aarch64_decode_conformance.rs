@@ -14,7 +14,10 @@ mod aarch64_images;
 mod elf_mappings;
 
 pub fn check_elf_mapping_symbols() -> usize {
-    elf_mappings::check_mapping_symbols() + elf_mappings::check_mapping_changes()
+    elf_mappings::check_mapping_symbols()
+        + elf_mappings::check_mapping_changes()
+        + elf_mappings::check_bounded_preparation()
+        + elf_mappings::check_bounded_compressed_preparation()
 }
 
 fn word_bytes(text: &str) -> [u8; 4] {

@@ -191,6 +191,8 @@ pub(crate) struct Analysis {
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
     elf_reference_load: Option<Box<symbols::ElfReferenceLoad>>,
+    elf_mapping_load: Option<Box<symbols::ElfMappingLoad>>,
+    elf_reference_mappings: Option<symbols::ArmMappingInventory>,
     macho_reference_load: Option<Box<symbols::MachReferenceLoad>>,
     elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
     pe_import_load: Option<Box<symbols::PeImportLoad>>,
@@ -242,6 +244,7 @@ impl Analysis {
         self.revision = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_reference_mappings = None;
         self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
@@ -263,6 +266,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_reference_mappings = None;
         self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
@@ -355,14 +359,20 @@ impl Analysis {
 
     pub(crate) fn cancel_reference_preparation(&mut self) {
         self.elf_reference_load = None;
+        self.elf_mapping_load = None;
         self.macho_reference_load = None;
         self.pe_import_load = None;
     }
 
     pub(crate) fn reference_preparation_bytes_read(&self) -> Option<usize> {
-        self.elf_reference_load
+        self.elf_mapping_load
             .as_deref()
-            .map(symbols::ElfReferenceLoad::bytes_read)
+            .map(symbols::ElfMappingLoad::bytes_read)
+            .or_else(|| {
+                self.elf_reference_load
+                    .as_deref()
+                    .map(symbols::ElfReferenceLoad::bytes_read)
+            })
             .or_else(|| {
                 self.macho_reference_load
                     .as_deref()
@@ -380,8 +390,36 @@ impl Analysis {
     pub(crate) fn prepare_reference_metadata<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
-        budget: usize,
+        mut budget: usize,
     ) -> Result<Option<usize>, Error> {
+        if self.arm_reference_mappings_needed() {
+            self.start_arm_reference_metadata(document)?;
+            if budget == 0 && self.elf_mapping_load.is_some() {
+                return Ok(None);
+            }
+            if let Some(mut load) = self.elf_mapping_load.take()
+                && let Some(image) = self.executable.as_ref()
+            {
+                match load.step(document, image, budget) {
+                    Ok(Some((inventory, remaining))) => {
+                        self.elf_reference_mappings = Some(inventory);
+                        budget = remaining;
+                    }
+                    Ok(None) => {
+                        self.elf_mapping_load = Some(load);
+                        return Ok(None);
+                    }
+                    Err(formats::FormatError::Document(error)) => return Err(error),
+                    Err(_) => {
+                        self.elf_reference_mappings = Some(symbols::ArmMappingInventory {
+                            incomplete: true,
+                            ..symbols::ArmMappingInventory::default()
+                        });
+                        budget = 0;
+                    }
+                }
+            }
+        }
         if budget == 0 {
             return Ok(Some(0));
         }
@@ -526,9 +564,37 @@ impl Analysis {
 
     pub fn refresh_code<S: ByteSource>(&mut self, document: &mut Document<S>) {
         self.refresh(document);
-        if self.uses_arm_instruction_mappings() {
+        if self.arm_reference_mappings_needed() && self.elf_mapping_load.is_none() {
             self.refresh_symbols(document);
         }
+    }
+
+    pub(crate) fn arm_reference_mappings_needed(&self) -> bool {
+        self.uses_arm_instruction_mappings()
+            && self.elf_reference_mappings.is_none()
+            && !self.symbols_loaded
+    }
+
+    pub(crate) fn start_arm_reference_metadata<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        if self.arm_reference_mappings_needed()
+            && self.elf_mapping_load.is_none()
+            && let Some(image) = self.executable.as_ref()
+        {
+            match symbols::ElfMappingLoad::new(document, image) {
+                Ok(load) => self.elf_mapping_load = Some(Box::new(load)),
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(_) => {
+                    self.elf_reference_mappings = Some(symbols::ArmMappingInventory {
+                        incomplete: true,
+                        ..symbols::ArmMappingInventory::default()
+                    })
+                }
+            }
+        }
+        Ok(())
     }
 
     fn uses_arm_instruction_mappings(&self) -> bool {
@@ -566,19 +632,29 @@ impl Analysis {
     }
 
     pub(crate) fn arm_instruction_mappings(&self) -> &[ArmMapping] {
+        if !self.uses_arm_instruction_mappings() {
+            return &[];
+        }
+        if let Some(inventory) = &self.elf_reference_mappings {
+            return &inventory.ranges;
+        }
         self.symbols
             .as_ref()
-            .filter(|_| self.uses_arm_instruction_mappings())
             .map_or(&[], |symbols| symbols.arm_mappings.as_slice())
     }
 
     pub(crate) fn arm_instruction_mappings_incomplete(&self) -> bool {
         self.uses_arm_instruction_mappings()
-            && (self.symbol_problem.is_some()
-                || self
-                    .symbols
-                    .as_ref()
-                    .is_some_and(|symbols| symbols.arm_mappings_incomplete))
+            && self.elf_reference_mappings.as_ref().map_or_else(
+                || {
+                    self.symbol_problem.is_some()
+                        || self
+                            .symbols
+                            .as_ref()
+                            .is_some_and(|symbols| symbols.arm_mappings_incomplete)
+                },
+                |inventory| inventory.incomplete,
+            )
     }
 
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
@@ -1375,7 +1451,7 @@ impl Analysis {
         Ok(start)
     }
 
-    fn arm_code_span(
+    pub(crate) fn arm_code_span(
         &self,
         address: VirtualAddress,
         mode: DecodeMode,

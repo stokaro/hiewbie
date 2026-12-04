@@ -128,6 +128,18 @@ impl ReferenceList {
         if self.progress != ReferenceListProgress::Scanning {
             return Ok(self.progress);
         }
+        let budget = if self.scan.arm_target_pending() {
+            let Some(budget) = self.scan.prepare_arm_target(analysis, document, budget)? else {
+                return Ok(ReferenceListProgress::Scanning);
+            };
+            self.query = self
+                .scan
+                .query(analysis, self.query.scope, self.query.domain);
+            self.start = self.scan.clone();
+            budget
+        } else {
+            budget
+        };
         let checkpoint = self.scan.clone();
         match self.scan.step(analysis, document, budget) {
             Ok(SearchProgress::Found(_)) => {

@@ -1868,7 +1868,13 @@ reference-list scan reads those tables in steps using the scan's byte budget.
 A partial record resumes at the next byte. Cancellation drops unfinished
 preparation, and a document or interpretation change invalidates it.
 The completed inventory and branch write index are cached for the logical
-image. A write that intersects any byte of an ELF pointer slot suppresses
+image. Automatic ARM and AArch64 ELF searches also prepare mapping symbols in
+budgeted steps before checking instruction sources. The initial query marks
+that preparation as pending. The completed code and data boundaries are
+cached independently of the ordinary symbol list. Compressed mapping tables
+use the same input budget and bounded decompression work. Canceling a scan
+releases its unfinished mapping preparation.
+A write that intersects any byte of an ELF pointer slot suppresses
 the conflicting result. Unaffected slots retain their exact bytes and record
 offsets. Unknown write extents limit the usable range, and unreadable loader
 tables can leave the entire ELF relocation inventory unavailable.

@@ -1164,7 +1164,7 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
         if let Some(mut scan) = self.references.pending.take() {
-            self.refresh_analysis();
+            self.analysis.refresh(&mut self.document);
             if !scan.is_current(&self.analysis, &self.document) {
                 self.references.cancel();
                 return Err(analysis_error(
@@ -1174,6 +1174,16 @@ impl<S: ByteSource> Editor<S> {
             let Some(budget) = self
                 .analysis
                 .prepare_reference_metadata(&mut self.document, budget)
+                .inspect_err(|_| self.references.cancel())?
+            else {
+                let progress = SearchProgress::Pending {
+                    next: scan.position(),
+                };
+                self.references.pending = Some(scan);
+                return Ok(Some(progress));
+            };
+            let Some(budget) = scan
+                .prepare_arm_target(&self.analysis, &mut self.document, budget)
                 .inspect_err(|_| self.references.cancel())?
             else {
                 let progress = SearchProgress::Pending {
@@ -1288,7 +1298,7 @@ impl<S: ByteSource> Editor<S> {
         raw_pointers: bool,
     ) -> Result<(), Error> {
         self.check_reference_view(false, None)?;
-        self.analysis.refresh_code(&mut self.document);
+        self.analysis.refresh(&mut self.document);
         let mut scan = self.prepare_reference_scan(false, None)?;
         scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         match scope {
@@ -1334,6 +1344,8 @@ impl<S: ByteSource> Editor<S> {
         scan.raw_pointers = raw_pointers;
         let query = scan.query(&self.analysis, scope, domain);
         self.cancel_search();
+        self.analysis
+            .start_arm_reference_metadata(&mut self.document)?;
         self.reference_list = Some(ReferenceList::new(query, scan));
         Ok(())
     }
@@ -2617,12 +2629,14 @@ impl<S: ByteSource> Editor<S> {
 
     fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
         self.check_reference_view(resume, target)?;
-        self.analysis.refresh_code(&mut self.document);
+        self.analysis.refresh(&mut self.document);
         let mut scan = self.prepare_reference_scan(resume, target)?;
         if !resume {
             scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         }
         self.cancel_search();
+        self.analysis
+            .start_arm_reference_metadata(&mut self.document)?;
         // In Decode, Backspace and the JumpTable key both cycle through hits.
         // Save the Hex view separately so it can be recovered from Hex.
         self.references.origin = (target.is_none() && self.mode == ViewMode::Hex).then(|| {
