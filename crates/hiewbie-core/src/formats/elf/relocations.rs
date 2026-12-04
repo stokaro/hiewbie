@@ -562,7 +562,12 @@ fn ordinary<S: ByteSource>(
         if section.entry_size > size {
             detail.push_str("; extended entry stride, trailing bytes uninterpreted");
         }
-        if explicit && layout.raw_machine == 183 && kind == 1026 {
+        if explicit
+            && matches!(
+                (layout.raw_machine, layout.bitness, kind),
+                (183, 32, 182) | (183, 64, 1026)
+            )
+        {
             detail.push_str("; JUMP_SLOT explicit-addend use is platform-defined");
         }
         if layout.file_type == 1 {
@@ -1282,6 +1287,8 @@ fn relocation_type(machine: u16, bits: u8, kind: u32) -> Option<Type> {
         (40, 32, 22) => ("R_ARM_JUMP_SLOT", 4, Zero, true),
         (40, 32, 23) => ("R_ARM_RELATIVE", 4, Scalar, true),
         (40, 32, 42) => ("R_ARM_PREL31", 4, Prel31, false),
+        (183, 32, 181) => ("R_AARCH64_P32_GLOB_DAT", 4, Scalar, true),
+        (183, 32, 182) => ("R_AARCH64_P32_JUMP_SLOT", 4, Zero, true),
         (183, 64, 0 | 256) => ("R_AARCH64_NONE", 0, Unused, false),
         (183, 64, 257) => ("R_AARCH64_ABS64", 8, Scalar, false),
         (183, 64, 258) => ("R_AARCH64_ABS32", 4, Scalar, false),

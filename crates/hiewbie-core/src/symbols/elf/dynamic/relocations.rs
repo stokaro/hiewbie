@@ -589,10 +589,12 @@ fn slot_kind(machine: Machine, width: u64, kind: u32) -> Option<&'static str> {
         (Machine::X86, 4, 6)
         | (Machine::X86_64, 8, 6)
         | (Machine::Arm, 4, 21)
+        | (Machine::Aarch64, 4, 181)
         | (Machine::Aarch64, 8, 1025) => Some("GLOB_DAT"),
         (Machine::X86, 4, 7)
         | (Machine::X86_64, 8, 7)
         | (Machine::Arm, 4, 22)
+        | (Machine::Aarch64, 4, 182)
         | (Machine::Aarch64, 8, 1026)
         | (Machine::Other(243), 4 | 8, 5) => Some("JUMP_SLOT"),
         _ => None,

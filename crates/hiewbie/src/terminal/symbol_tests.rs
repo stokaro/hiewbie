@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "../../../../tests/fixtures/symbol_images.rs"]
 mod fixtures;
+#[path = "../../../../tests/fixtures/aarch64_ilp32_imports.rs"]
+mod ilp32;
 
 #[test]
 fn header_import_export_and_metadata_keys_follow_exact_bytes() {
@@ -114,6 +116,26 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x238);
     assert_eq!(bytes(&mut ui), broken);
+}
+
+#[test]
+fn sectionless_aarch64_ilp32_dialog_follows_the_last_four_file_bytes() {
+    for big in [false, true] {
+        let original = ilp32::sectionless(big);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        let output = screen(&mut ui, 100, 25);
+        assert!(output.contains("slot VA 400300 core_call"), "{output}");
+        assert!(output.contains("Record FO 1D0+10"));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 0x300);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), 0x1d0);
+        assert_eq!(bytes(&mut ui), original);
+    }
 }
 
 #[test]

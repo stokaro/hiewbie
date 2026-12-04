@@ -8,6 +8,8 @@ use std::{
 
 #[path = "../../../tests/fixtures/symbol_images.rs"]
 mod fixtures;
+#[path = "../../../tests/fixtures/aarch64_ilp32_imports.rs"]
+mod ilp32;
 
 fn invoke(path: &Path, argument: &str) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
@@ -137,4 +139,35 @@ fn sectionless_elf_cli_exposes_dependency_slot_and_raw_provenance() {
     assert!(imports.contains("No validated ELF hash establishes the dynamic symbol extent"));
     assert!(imports.contains("libfixture.so"));
     assert!(text(invoke(&path, "--headers")).contains("Format: ELF64"));
+}
+
+#[test]
+fn sectionless_aarch64_ilp32_imports_report_slot_symbol_and_relocation_offsets() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("aarch64-ilp32.elf");
+    for big in [false, true] {
+        let original = ilp32::sectionless(big);
+        fs::write(&path, &original).unwrap();
+        let imports = text(invoke(&path, "--imports"));
+        assert!(imports.contains("Parsed imports (2)"), "{imports}");
+        assert!(imports.contains("libfixture.so"));
+        assert!(imports.contains("import core_call"));
+        assert!(
+            imports.contains(
+                "slot VA 0000000000400300 (not resolved external code); file FO 0000000000000300"
+            ),
+            "{imports}"
+        );
+        assert!(imports.contains("Record: FO 00000000000001D0+10"));
+        assert!(
+            imports.contains("JUMP_SLOT pointer slot; relocation record FO 00000000000002B0+C")
+        );
+        assert!(imports.contains("import core_data"));
+        assert!(imports.contains(
+            "slot VA 00000000004002FC (not resolved external code); file FO 00000000000002FC"
+        ));
+        assert!(imports.contains("Record: FO 00000000000001E0+10"));
+        assert!(imports.contains("GLOB_DAT pointer slot; relocation record FO 00000000000002A0+C"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
 }
