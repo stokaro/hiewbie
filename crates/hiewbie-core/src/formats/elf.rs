@@ -203,6 +203,7 @@ pub(super) fn parse<S: ByteSource>(
             multiple_dynamic_segments,
         )?);
     }
+    result.elf_sectionless = layout.section_problem.is_none() && layout.sections.count() == 0;
     if let Some(error) = &layout.section_problem {
         result.file_inventory.incomplete = true;
         report_section_problem(

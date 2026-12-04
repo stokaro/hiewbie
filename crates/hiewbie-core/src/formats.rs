@@ -483,6 +483,7 @@ pub struct Executable {
     /// ARM ELF code uses little-endian instructions when a linked image declares BE8.
     pub(crate) arm_be8: bool,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
+    pub(crate) elf_sectionless: bool,
     pub(crate) mach_o_dyld: macho::dyld::Metadata,
     pub(crate) macho_code_data: Vec<FileRange>,
     pub(crate) macho_code_data_incomplete: bool,
@@ -600,6 +601,7 @@ impl Executable {
             pe_imports: pe::ImportDirectories::default(),
             arm_be8: false,
             elf_dynamic: None,
+            elf_sectionless: false,
             mach_o_dyld: macho::dyld::Metadata::default(),
             macho_code_data: Vec::new(),
             macho_code_data_incomplete: false,

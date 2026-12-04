@@ -533,7 +533,10 @@ impl Analysis {
 
     fn uses_arm_instruction_mappings(&self) -> bool {
         self.interpretation.mode.is_none()
-            && self.executable.as_ref().is_some_and(ArmMapping::applies_to)
+            && self
+                .executable
+                .as_ref()
+                .is_some_and(|image| !image.elf_sectionless && ArmMapping::applies_to(image))
     }
 
     pub fn is_current(&self, document: &Document<impl ByteSource>) -> bool {

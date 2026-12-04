@@ -379,6 +379,7 @@ pub(super) fn check_mapping_changes() -> usize {
             DESTINATION,
             ReferenceListProgress::Complete,
         );
+        assert!(editor.symbols().is_none());
         let list = editor.reference_list().unwrap();
         assert_eq!(list.query().source_modes(), &[DecodeMode::Aarch64]);
         assert!(
@@ -386,7 +387,23 @@ pub(super) fn check_mapping_changes() -> usize {
                 .iter()
                 .any(|hit| hit.source.offset.get() == DATA)
         );
-        cases += 2;
+        let mut malformed = file(big, 2);
+        malformed[60..62].fill(0); // Keep e_shoff and declare an invalid extended count.
+        let mut editor = self::editor(malformed);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        scan(
+            &mut editor,
+            ReferenceScope::Image,
+            DESTINATION,
+            ReferenceListProgress::Incomplete,
+        );
+        let list = editor.reference_list().unwrap();
+        assert_eq!(
+            list.incomplete_reason(),
+            Some("Incomplete AArch64 ELF mapping symbols")
+        );
+        assert!(list.query().source_modes().is_empty());
+        cases += 3;
     }
     cases
 }
