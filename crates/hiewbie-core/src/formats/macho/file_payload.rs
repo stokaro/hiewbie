@@ -9,6 +9,7 @@ pub(super) fn describe<S: ByteSource>(
     record: &mut StructureRecord,
     at: u64,
     kind: u32,
+    index: usize,
 ) -> Result<(), FormatError> {
     let (name, width, multiplier) = match kind {
         0x3 => ("LC_SYMSEG", 16, 1),
@@ -40,14 +41,48 @@ pub(super) fn describe<S: ByteSource>(
     let mut bytes = [0; 40];
     reader.read_into(at, &mut bytes[..width as usize])?;
     let endian = image.endian;
-    let (offset, length) = if kind == 0x31 {
-        (u64_at(&bytes, 24, endian), u64_at(&bytes, 32, endian))
+    let prefix = format!("Command[{index}]");
+    let (offset, count, field_start, field_width) = if kind == 0x31 {
+        let mut owner = [0; 16];
+        owner.copy_from_slice(&bytes[8..24]);
+        reader.raw_header_field(image, format!("{prefix}.DataOwner"), owner, at + 8)?;
+        (
+            u64_at(&bytes, 24, endian),
+            u64_at(&bytes, 32, endian),
+            24,
+            8,
+        )
     } else {
         (
             u64::from(u32_at(&bytes, 8, endian)),
-            u64::from(u32_at(&bytes, 12, endian)) * multiplier,
+            u64::from(u32_at(&bytes, 12, endian)),
+            8,
+            4,
         )
     };
+    let size_name = if kind == 0x16 {
+        "HintCount"
+    } else {
+        "FileSize"
+    };
+    let mut field = |name, value, relative, width| {
+        reader.field(
+            image,
+            format!("{prefix}.{name}"),
+            value,
+            at + relative,
+            width,
+        )
+    };
+    field("FileOffset", offset, field_start, field_width)?;
+    field(size_name, count, field_start + field_width, field_width)?;
+    if matches!(kind, 0x21 | 0x2c) {
+        field("EncryptionId", u64::from(u32_at(&bytes, 16, endian)), 16, 4)?;
+    }
+    if kind == 0x2c {
+        field("Padding", u64::from(u32_at(&bytes, 20, endian)), 20, 4)?;
+    }
+    let length = count * multiplier;
     record.detail =
         format!("Declared file offset 0x{offset:X} and length 0x{length:X}. Payload remains raw.");
     if length != 0 {

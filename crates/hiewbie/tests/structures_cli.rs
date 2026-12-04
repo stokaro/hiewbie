@@ -423,11 +423,26 @@ fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
     assert_eq!(fs::read(&path).unwrap(), data);
 
     let note = 32 + 72 + 2 * 80 + 24;
+    data[note + 8..note + 24].copy_from_slice(b"owner\0\xffpadding!!");
     macho_images::put64(&mut data, note + 24, u64::MAX, true);
     fs::write(&path, &data).unwrap();
     let ranges = text(invoke(&path, &["--ranges"]));
     assert!(ranges.contains("File range inventory incomplete. Unclassified bytes stay raw."));
     assert!(!ranges.contains("Unclaimed image tail"));
+    let fields = text(invoke(&path, &["--headers"]));
+    for (name, value, offset, width) in [
+        (
+            "DataOwner",
+            "6F776E657200FF70616464696E672121",
+            note + 8,
+            16,
+        ),
+        ("FileOffset", "FFFFFFFFFFFFFFFF", note + 24, 8),
+        ("FileSize", "20", note + 32, 8),
+    ] {
+        let expected = format!("Command[2].{name} = 0x{value}; FO {offset:016X}+{width}");
+        assert!(fields.contains(&expected), "{expected} missing in {fields}");
+    }
 }
 
 #[test]

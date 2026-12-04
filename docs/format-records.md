@@ -928,13 +928,22 @@ and [universal header layouts](https://github.com/apple-oss-distributions/xnu/bl
 | `LC_SYMTAB` | Descriptor and checked table ranges, referenced nlist metadata | Wrong-size and duplicate descriptors retain raw command bytes. Malformed table ranges remain a local diagnostic. Other image mappings remain available. |
 | `LC_DYSYMTAB` | Descriptor fields, six checked raw table ranges, and external and local relocation words. Symbols exposes indirect indices and checked slot/stub targets. | Wrong-size and duplicate declarations retain raw command bytes. Module, table-of-contents, and external-reference contents remain raw. Dynamic relocation bases require loader state. |
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
-| `LC_CODE_SIGNATURE` | Checked signature blob and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
+| `LC_CODE_SIGNATURE` | Stored file offset and size, checked signature blob, and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
 | `LC_RPATH`, `LC_LOAD_DYLINKER`, `LC_ID_DYLINKER`, `LC_DYLD_ENVIRONMENT`, `LC_SUB_FRAMEWORK`, `LC_SUB_UMBRELLA`, `LC_SUB_CLIENT`, `LC_SUB_LIBRARY` | Command-relative string offset and exact NUL-terminated string span | Values are displayed as stored metadata. The inspector does not expand paths, open libraries, or apply environment settings. |
 | `LC_LOAD_DYLIB`, `LC_ID_DYLIB`, `LC_LOAD_WEAK_DYLIB`, `LC_LAZY_LOAD_DYLIB`, `LC_REEXPORT_DYLIB`, `LC_LOAD_UPWARD_DYLIB` | String offset, timestamp, current and compatibility versions, and the exact install-name span. Alternate dylib-use descriptors expose the marker and flags. | The name and flags describe the stored dependency. Resolution and binding are separate. |
 | `LC_UUID`, `LC_SOURCE_VERSION`, `LC_VERSION_MIN_*` | Exact raw UUID, packed source version, and minimum OS and SDK values | UUID byte order is independent of the command's integer order. |
 | `LC_BUILD_VERSION` | Platform, minimum OS, SDK, and tool count, with a checked tool array. The first 16 entries expose numeric tool and version fields. | Unknown identifiers retain their numeric values. The complete checked tool span remains followable when the preview is capped. With no tools the target is the fixed metadata payload. |
 | `LC_DATA_IN_CODE` | Table offset and byte count. Each entry shows its stored offset, length, kind, exact metadata bytes, and checked inline data range. | Entries with unknown kinds, invalid backing, or overlapping claims remain available as raw records. Duplicate commands and exhausted budgets leave the reference inventory incomplete. |
-| `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Checked raw file payload spans and exact load-command provenance | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+| `LC_NOTE`, `LC_SYMSEG`, `LC_TWOLEVEL_HINTS`, `LC_SEGMENT_SPLIT_INFO`, `LC_ENCRYPTION_INFO(_64)`, `LC_FUNCTION_STARTS`, `LC_DYLIB_CODE_SIGN_DRS`, `LC_LINKER_OPTIMIZATION_HINT` | Stored descriptor fields and checked raw file payload spans | Payload interpretation is unsupported. `LC_FILESET_ENTRY` retains raw command bytes, and the range inventory is marked incomplete. |
+
+The signature and raw payload descriptors expose their stored file offsets and
+sizes in Fields and `--headers`. `LC_TWOLEVEL_HINTS` shows the stored `HintCount` and
+uses four bytes per hint for its target range. `LC_NOTE` uses 64-bit offset and
+size fields in either image width and retains all 16 owner bytes. The encryption
+descriptors also expose `EncryptionId` and the 64-bit command's `Padding` word.
+A readable descriptor remains browsable when its declared target is unavailable.
+Offsets in the descriptor values are relative to the selected member. Field
+locations and checked target spans use global file offsets.
 
 Each nonempty dynamic symbol table has a row for its checked physical extent.
 Enter follows the whole table's start, and R follows its exact eight-byte
@@ -1062,7 +1071,7 @@ The common format request enforces these independent limits:
 | Table entries per applicable bounded traversal | 4,096 |
 | Retained load regions across the image | 4,096 |
 | Retained numeric header fields | 32,768 by default, 41,014 for PE, up to 73,751 for ELF, up to 82,450 per thin Mach-O including up to 32,768 inline preview fields, plus up to 386 universal directory fields |
-| Retained Mach-O name fields | 12,288. At most one per command and two per section |
+| Retained Mach-O name and owner fields | 12,288. At most one per command and two per section |
 | Retained structure records across all kinds | 4,096 |
 | Inspection notes | 256 |
 | Each structure name, detail, or note | 1,024 UTF-8 bytes |

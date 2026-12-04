@@ -484,7 +484,14 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             }
             0x1d => {
                 record.name = format!("Command[{index}] LC_CODE_SIGNATURE");
-                super::signature::inspect(reader, &mut result, at, commands_end, &mut record)?;
+                super::signature::inspect(
+                    reader,
+                    &mut result,
+                    at,
+                    commands_end,
+                    &mut record,
+                    index,
+                )?;
                 if let Some(target) = record.target {
                     result.file_inventory.claim(Ok(target));
                 } else {
@@ -523,7 +530,14 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 {
                     inline_commands.push(inline);
                 } else {
-                    super::file_payload::describe(reader, &mut result, &mut record, at, kind)?;
+                    super::file_payload::describe(
+                        reader,
+                        &mut result,
+                        &mut record,
+                        at,
+                        kind,
+                        index,
+                    )?;
                 }
             }
         }

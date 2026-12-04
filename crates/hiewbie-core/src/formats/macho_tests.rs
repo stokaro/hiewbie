@@ -1292,6 +1292,103 @@ fn dysymtab_keeps_each_checked_table_and_diagnoses_malformed_siblings() {
 }
 
 #[test]
+fn macho_payload_fields_preserve_descriptors_and_checked_ranges() {
+    let owner = *b"owner\0\xffpadding!!";
+    for (cpu, encryption, encryption_size) in [(7, 0x21, 20), (0x0100_0007, 0x2c, 24)] {
+        for big in [false, true] {
+            let mut bytes = object(cpu, big, &[]);
+            for (index, (kind, size, name)) in [
+                (0x3, 16, "LC_SYMSEG"),
+                (0x16, 16, "LC_TWOLEVEL_HINTS"),
+                (0x1e, 16, "LC_SEGMENT_SPLIT_INFO"),
+                (encryption, encryption_size, "encryption"),
+                (0x26, 16, "LC_FUNCTION_STARTS"),
+                (0x2b, 16, "LC_DYLIB_CODE_SIGN_DRS"),
+                (0x2e, 16, "LC_LINKER_OPTIMIZATION_HINT"),
+                (0x31, 40, "LC_NOTE"),
+                (0x1d, 16, "LC_CODE_SIGNATURE"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let offset = 0x750 + 16 * index as u32;
+                let count = if kind == 0x16 { 3 } else { 12 };
+                let mut command = vec![0; size as usize];
+                put32(&mut command, 0, kind, big);
+                put32(&mut command, 4, size, big);
+                if kind == 0x31 {
+                    command[8..24].copy_from_slice(&owner);
+                    put64(&mut command, 24, u64::MAX, big);
+                    put64(&mut command, 32, u64::from(count), big);
+                } else {
+                    put32(&mut command, 8, offset, big);
+                    put32(&mut command, 12, count, big);
+                }
+                if kind == encryption {
+                    put32(&mut command, 16, 17, big);
+                    if size == 24 {
+                        put32(&mut command, 20, 0xa5a5_a5a5, big);
+                    }
+                }
+                let at = fixtures::append_command(&mut bytes, cpu, big, &command) as u64;
+                let image = analyze(bytes.clone()).unwrap();
+                let ordinal = index + 2;
+                let prefix = format!("Command[{ordinal}]");
+                let check = |label: &str, value, relative, len| {
+                    let name = format!("{prefix}.{label}");
+                    let field = image
+                        .header_fields()
+                        .find(|field| field.name == name)
+                        .unwrap_or_else(|| panic!("missing {name} ({kind:X})"));
+                    assert_eq!(field.value, value, "{name}");
+                    assert_eq!(field.range.offset, FileOffset::new(at + relative));
+                    assert_eq!(field.range.len, len);
+                };
+                let number = HeaderFieldValue::Number;
+                let row = image
+                    .records
+                    .iter()
+                    .find(|row| row.name.starts_with(&prefix))
+                    .unwrap();
+                if kind == 0x31 {
+                    check("DataOwner", HeaderFieldValue::Bytes(&owner), 8, 16);
+                    check("FileOffset", number(u64::MAX), 24, 8);
+                    check("FileSize", number(12), 32, 8);
+                    assert!(row.target.is_none());
+                    assert!(row.detail.contains("Payload unavailable"));
+                    assert!(image.file_layout().unwrap().inventory_incomplete());
+                } else {
+                    check("FileOffset", number(u64::from(offset)), 8, 4);
+                    let label = if kind == 0x16 {
+                        "HintCount"
+                    } else {
+                        "FileSize"
+                    };
+                    check(label, number(u64::from(count)), 12, 4);
+                    assert_eq!(
+                        row.target.unwrap().offset,
+                        FileOffset::new(u64::from(offset))
+                    );
+                    assert_eq!(row.target.unwrap().len, 12);
+                }
+                if kind == encryption {
+                    check("EncryptionId", number(17), 16, 4);
+                    if size == 24 {
+                        check("Padding", number(0xa5a5_a5a5), 20, 4);
+                    }
+                } else {
+                    assert!(row.name.ends_with(name), "{}", row.name);
+                }
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x1004)),
+                    Ok(FileOffset::new(CONTENT as u64 + 4))
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn macho_file_inventory_tracks_commands_payloads_and_raw_tail() {
     for (cpu, big) in [
         (7, false),
