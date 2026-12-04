@@ -47,6 +47,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
         .chain(include_str!("aarch64-sve-float.tsv").lines())
         .chain(include_str!("aarch64-fp8-conversions.tsv").lines())
+        .chain(include_str!("aarch64-matrix-multiply.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
@@ -129,6 +130,7 @@ pub fn check_versioned_corpus() -> usize {
             || family.starts_with("a64-register-")
             || family.starts_with("a64-fp-")
             || family.starts_with("a64-fp8-")
+            || family.starts_with("a64-matrix-")
             || family.starts_with("a64-advsimd-arrangement-")
             || family.starts_with("a64-advsimd-immediate-")
             || family.starts_with("a64-advsimd-multiply-")
@@ -153,14 +155,15 @@ pub fn check_versioned_corpus() -> usize {
     cases
         + check_reserved_pstate_selectors()
         + check_system_reference_boundary()
-        + check_fp8_reference_boundary()
+        + check_extension_reference_boundary()
 }
 
-fn check_fp8_reference_boundary() -> usize {
+fn check_extension_reference_boundary() -> usize {
     use hiewbie_core::{ReferenceKind, ReferenceListProgress};
 
     let mut bytes: Vec<u8> = include_str!("aarch64-fp8-conversions.tsv")
         .lines()
+        .chain(include_str!("aarch64-matrix-multiply.tsv").lines())
         .filter(|row| !row.starts_with('#'))
         .flat_map(|row| word_bytes(row.split('\t').nth(1).unwrap()))
         .collect();
@@ -201,7 +204,7 @@ fn check_fp8_reference_boundary() -> usize {
         let list = editor.reference_list().unwrap();
         assert_eq!(list.progress(), ReferenceListProgress::Complete);
         let [hit] = list.hits() else {
-            panic!("expected only the branch after FP8 conversions");
+            panic!("expected only the branch after the extension instructions");
         };
         assert_eq!(hit.kind, ReferenceKind::Branch);
         assert_eq!(hit.source.offset, branch);

@@ -864,6 +864,35 @@ try {
     assert.deepEqual(await readFile(smeFixture), smeBytes);
     console.log("PASS: Chromium decoded AArch64 matrix, streaming-length, and ZT0 lookup instructions.");
 
+    const matrixFixture = join(directory, "aarch64-matrix-multiply.bin");
+    const matrixBytes = Buffer.from(
+        "20E4A26483E4E564E69808454999CB45AC998E450FE6716472A6944ED5A6976E38AF9A4E9BEF5D6E"
+        + "00E4C064020000141F2003D51F2003D5",
+        "hex",
+    );
+    await writeFile(matrixFixture, matrixBytes);
+    await selectFile("#file", matrixFixture);
+    await poll("the AArch64 matrix multiply fixture", async () =>
+        (await text("#filename")) === "aarch64-matrix-multiply.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("the ten matrix forms and the unallocated neighbor in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "fmmla z0.s, z1.s, z2.s", "fmmla z3.d, z4.d, z5.d",
+            "smmla z6.s, z7.b, z8.b", "ummla z9.s, z10.b, z11.b",
+            "usmmla z12.s, z13.b, z14.b", "bfmmla z15.s, z16.h, z17.h",
+            "smmla v18.4s, v19.16b, v20.16b", "ummla v21.4s, v22.16b, v23.16b",
+            "usmmla v24.4s, v25.16b, v26.16b", "bfmmla v27.4s, v28.8h, v29.8h",
+            "db 0x00, 0xe4, 0xc0, 0x64",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":52}');
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000002C");
+    assert.deepEqual(await readFile(matrixFixture), matrixBytes);
+    console.log("PASS: Chromium decoded ten AArch64 matrix forms and kept F6 aligned past the reserved word.");
+
     const lookupFixture = join(directory, "aarch64-vector-lookup.bin");
     const lookupBytes = Buffer.from(
         "FF735F4EFFB7FF45FFBFFF45FFBBFF4540A024451FDFE745409C24451F9F67454094844E0000404E",

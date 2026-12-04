@@ -98,7 +98,8 @@ and architecture-revision filtering remain separate work.
 | SVE element and predicate count arithmetic | CNTB/H/W/D and scalar or vector INC/DEC, SQINC/SQDEC, and UQINC/UQDEC using element patterns or predicate registers | Runtime vector length and predicate contents determine the count |
 | SVE unpredicated logical operations and address generation | Immediate AND, EOR, ORR and DUPM, register AND, BIC, EOR and ORR, and all four vector ADR forms | Vector ADR depends on register contents |
 | SVE bitwise shifts | Predicated and unpredicated immediate and register forms, wide register counts, reversed same-width shifts, and SVE2 immediate rounding and saturation | Runtime register counts and predicate contents are outside static decoding |
-| F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
+| F32MM and F64MM | Single- and double-precision SVE `FMMLA`, plus `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` for F64MM | Double-precision matrix multiply requires an effective SVE vector length of at least 256 bits |
+| I8MM and BF16 matrix multiply-accumulate | SVE and Advanced SIMD `SMMLA`, `UMMLA`, `USMMLA`, and `BFMMLA` with their integer or BF16 source arrangements | Processor features, streaming mode, and floating-point state are outside static Decode |
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
 | SVE BitPerm and PMULL128 | BDEP, BEXT, and BGRP across all element widths, plus PMULLB and PMULLT with quadword destinations | These forms have separate hardware feature requirements |
@@ -972,6 +973,27 @@ fields in the two major groups and used three pairs of vector registers.
 The shared portable replay exercises the fixture and the browser viewport
 checks representative floating-point, complex, widening, BF16, and dot
 product instructions.
+
+## SVE and Advanced SIMD matrix multiply-accumulate
+
+`FMMLA` uses identical source and destination element sizes in the two SVE
+forms. The integer matrix instructions widen byte inputs to 32-bit results.
+`BFMMLA` takes BF16 sources and accumulates into 32-bit floating-point
+elements. SVE uses scalable Z registers. The Advanced SIMD encodings use
+128-bit V registers with fixed arrangements. None of these instructions
+has a static branch or address operand.
+[Arm FMMLA](https://support.arm.com/documentation/ddi0596/2021-03/SVE-Instructions/FMMLA--Floating-point-matrix-multiply-accumulate-) ·
+[Arm A-profile architecture feature names](https://documentation-service.arm.com/static/68da532186b96e39e38c318c#page=43)
+
+The [matrix fixture](../tests/fixtures/aarch64-matrix-multiply.tsv) checks 50
+LLVM MC 23.1.6 encodings across the ten forms and 22 neighboring words that
+LLVM objdump does not recognize. Assemble the source column with
+`-triple=aarch64-none-elf -mattr=+sve,+f32mm,+f64mm,+i8mm,+bf16 -show-encoding`.
+The shared native and WASM replay checks exact text, each one- to three-byte
+truncation, and F6 alignment past valid and undecoded extension words.
+An independent LLVM objdump comparison checked all 327,680 register tuples.
+A separate sweep varied the surrounding selector bits over 24,576 words
+and matched LLVM on matrix instruction recognition and exact operand text.
 
 ## SME matrix and streaming-length instructions
 

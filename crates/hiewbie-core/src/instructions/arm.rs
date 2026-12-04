@@ -15,6 +15,7 @@ mod a64_encoding;
 mod a64_extensions;
 mod a64_fp8_conversion;
 mod a64_lsui_atomic;
+mod a64_matrix_multiply;
 mod a64_mops;
 mod a64_mte;
 mod a64_ordered_memory;
@@ -932,6 +933,7 @@ fn decode_aarch64_inner(
     if let Some(text) = a64_scalar::decode(word, render_text)
         .or_else(|| a64_pair::decode_unprivileged(word, render_text))
         .or_else(|| a64_advsimd::decode(word, render_text))
+        .or_else(|| a64_matrix_multiply::decode(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
     {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
