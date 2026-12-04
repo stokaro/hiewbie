@@ -2504,7 +2504,11 @@ impl<S: ByteSource> Editor<S> {
             return Err(analysis_error("the selected row has no destination"));
         };
         let origin_mode = self.decode_context().mode;
-        let exchanged_mode = target_mode.filter(|mode| Some(*mode) != origin_mode);
+        let destination_mode = self.analysis.context_at(&self.document, offset).mode;
+        // A mapping symbol can select the origin's mode without establishing
+        // it at a destination outside the mapped section.
+        let followed_mode =
+            target_mode.filter(|&mode| Some(mode) != origin_mode || Some(mode) != destination_mode);
         let interworking = row
             .mode
             .zip(target_mode)
@@ -2516,7 +2520,7 @@ impl<S: ByteSource> Editor<S> {
                 .is_some_and(|slot| slot.far))
             && self.executable().is_some_and(|image| image.ne.is_some());
         let changes_context =
-            row.dos_target.is_some() || ne_far || exchanged_mode.is_some() || interworking;
+            row.dos_target.is_some() || ne_far || followed_mode.is_some() || interworking;
         let indirect = matches!(row.operand, Some(AddressOperand::Indirect { .. }));
         let arm_literal =
             indirect && matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
@@ -2535,7 +2539,7 @@ impl<S: ByteSource> Editor<S> {
                 Some((target.segment, self.document.generation()));
             self.analysis.reset_code_window();
         }
-        if let Some(target_mode) = exchanged_mode {
+        if let Some(target_mode) = followed_mode {
             if self.analysis.interpretation.mode.is_some() {
                 self.analysis.interpretation.mode = Some(target_mode);
                 self.analysis.symbol_mode = None;

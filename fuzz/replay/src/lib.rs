@@ -13,6 +13,8 @@ mod source;
 mod aarch64_decode_conformance;
 #[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
 mod arm_literal_conformance;
+#[path = "../../../tests/fixtures/arm_mode_navigation_conformance.rs"]
+mod arm_mode_navigation_conformance;
 #[path = "../../../tests/fixtures/arm_neon_conformance.rs"]
 mod arm_neon_conformance;
 #[path = "../../../tests/fixtures/arm_pc_write_conformance.rs"]
@@ -134,6 +136,7 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_mixed_and_permute()
             + arm_neon_conformance::check_register_transfers()
             + arm_pc_write_conformance::check()
+            + arm_mode_navigation_conformance::check()
             + dos_near_slot_conformance::check()
             + dos_near_slot_conformance::check_com()
             + ne_far_slot_conformance::check()

@@ -1,5 +1,12 @@
 #[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
 mod conformance;
+#[path = "../../../tests/fixtures/arm_mode_navigation_conformance.rs"]
+mod mode_navigation;
+
+#[test]
+fn thumb_branch_mode_survives_the_end_of_an_elf_mapping_section() {
+    assert_eq!(mode_navigation::check(), 6);
+}
 
 #[test]
 fn arm_literal_loads_share_decode_and_reference_addresses() {
