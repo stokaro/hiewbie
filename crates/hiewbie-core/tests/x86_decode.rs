@@ -7,6 +7,11 @@ fn x86_extension_corpus_preserves_length_operands_and_bounded_truncation() {
 }
 
 #[test]
+fn x86_decode_and_references_refresh_after_edit_and_context_changes() {
+    assert_eq!(conformance::check_x86_decode_invalidation(), 25);
+}
+
+#[test]
 fn hiew_fp_comparisons_and_clmul_preserve_predicate_bytes() {
     assert_eq!(conformance::check_hiew_predicate_boundaries(), 1058);
 }

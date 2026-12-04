@@ -1675,9 +1675,10 @@ files, numbered ADR, literal loads into general-purpose registers, and supported
 PC-relative stores open the backed target byte in Hex. AArch64 ADR, ADRP, and
 literal memory operands also open Hex when the checked target has file backing.
 
-The configured return key (0 by default) returns from a branch or the Hex
-view opened by a data operand and cycles through reference hits. Returning
-from that Hex view restores the previous Decode window. The configured
+In the HIEW x86 profile, following a numbered code target starts Decode at
+the destination byte. The configured return key (0 by default) restores the
+previous Decode window after a branch or a data operand and cycles through
+reference hits. The configured
 branch key still follows a physical branch origin after an ordinary byte edit.
 Backspace uses the general history and cycles through current Decode references. Windows contain at most 256 rows.
 Code navigation and movement histories are bounded

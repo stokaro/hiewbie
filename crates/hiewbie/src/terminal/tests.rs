@@ -5963,8 +5963,24 @@ fn code_branch_follow_return_and_instruction_steps_use_shared_commands() {
     assert!(output.contains("--↓1"));
     key(&mut ui, KeyCode::Char('1'));
     assert_eq!(ui.editor.cursor().get(), 0x206);
+    let destination = screen(&mut ui, 100, 25);
+    assert!(
+        destination
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains(".00000001`40001006:")
+    );
     key(&mut ui, KeyCode::Backspace);
     assert_eq!(ui.editor.cursor().get(), 0x200);
+    let origin = screen(&mut ui, 100, 25);
+    assert!(
+        origin
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains(".00000001`40001000: EB04")
+    );
     key(&mut ui, KeyCode::Down);
     assert_eq!(ui.editor.cursor().get(), 0x202);
     key(&mut ui, KeyCode::Up);

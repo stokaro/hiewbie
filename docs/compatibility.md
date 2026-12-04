@@ -64,6 +64,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   in the last viewport selects the start of its final instruction and retains
   the viewport. Goto and byte-search results place the selected byte around
   the middle row without changing its physical offset.
+  Following a numbered code target in the HIEW x86 profile starts the
+  viewport at the destination. Branch return restores the originating
+  viewport and selected byte.
   When switching from Hex to Decode, keep the first Decode page if it contains
   the selected byte. Otherwise decode from the selected byte.
 - **UI-005**: Resolve commands by state: viewing, editing, selection, or active dialog.

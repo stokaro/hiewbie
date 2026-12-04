@@ -2517,9 +2517,12 @@ impl<S: ByteSource> Editor<S> {
         let indirect = matches!(row.operand, Some(AddressOperand::Indirect { .. }));
         let arm_literal =
             indirect && matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
-        let position_viewport = changes_context || arm_literal;
+        let hiew_code_branch = self.mode == ViewMode::Code
+            && self.analysis.hiew_x86
+            && row.mode.is_some_and(DecodeMode::is_x86);
+        let position_viewport = changes_context || arm_literal || hiew_code_branch;
         let kind = if position_viewport || indirect {
-            LocationKind::DecodeContextBranch(self.navigation_position().viewport)
+            LocationKind::CodeViewportBranch(self.navigation_position().viewport)
         } else {
             LocationKind::Branch
         };
@@ -2545,7 +2548,11 @@ impl<S: ByteSource> Editor<S> {
             self.analysis
                 .remember_thumb_it(offset, branch.address, Default::default());
         }
-        self.analysis.walk.clear();
+        if hiew_code_branch {
+            self.analysis.reset_code_window();
+        } else {
+            self.analysis.walk.clear();
+        }
         self.cursor = offset;
         Ok(if position_viewport {
             Effect::PositionViewport(offset)
@@ -2820,7 +2827,7 @@ impl<S: ByteSource> Editor<S> {
             self.set_mode(ViewMode::Code);
             return Ok(Effect::PositionViewport(top));
         }
-        if let LocationKind::DecodeContextBranch(viewport) = location.kind {
+        if let LocationKind::CodeViewportBranch(viewport) = location.kind {
             self.set_mode(ViewMode::Code);
             self.set_navigation_viewport(viewport);
             return Ok(Effect::RestoreNavigation(viewport));

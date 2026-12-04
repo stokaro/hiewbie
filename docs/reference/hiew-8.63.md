@@ -930,6 +930,14 @@ labels. Zero and Backspace returned from the data view to Decode.
 
 [Paired Windows operand observations](../evidence/hiew-8.63-windows-x86-operands.json)
 
+On generated raw x86 files at 100×25, HIEW 8.63 placed the followed branch
+destination on the first Decode row, including when it was already visible.
+This held for forward branches in x86-16 and x86-64, a backward branch in
+x86-32, and a short jump exposed by pressing `/` inside a MOV immediate.
+The same behavior applied to a direct jump and a checked indirect jump in
+a generated PE32+ image. Pressing `0` restored the previous selected byte
+and first row, including when the two differed.
+
 In the 16-bit view, the sampled register-only C4, C5, and 62 forms displayed
 `#UD(mod)`. The displayed row consumed the opcode and any legacy prefixes.
 The original resumed at the ModR/M byte. An aligned F6 scan found a branch

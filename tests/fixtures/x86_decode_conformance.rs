@@ -1,8 +1,8 @@
 //! Run shared-core decoder checks in native Cargo tests and WASM replay.
 
 use hiewbie_core::{
-    Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
-    SearchProgress, ViewMode,
+    BookmarkViewport, Command, Document, Editor, Effect, FileOffset, MemorySource, ReferenceKind,
+    ReferenceListProgress, SearchProgress, ViewMode,
     formats::{Endian, VirtualAddress},
     instructions::{BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, decode_one},
 };
@@ -56,6 +56,157 @@ pub fn check_portable_corpus() -> usize {
         }
     }
     cases + check_extension_profile_neighbors()
+}
+
+pub fn check_x86_decode_invalidation() -> usize {
+    let mut cases = 0;
+    for hiew in [false, true] {
+        let mut bytes = vec![0x90; 32];
+        bytes[..7].copy_from_slice(&[0xb8, 0xeb, 4, 0x90, 0x90, 0xeb, 3]);
+        bytes[11..16].copy_from_slice(&[0xe9, 3, 0, 0, 0]);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        if hiew {
+            editor = editor.with_hiew_x86_decode();
+        }
+        let source = FileOffset::new(1);
+        for command in [
+            Command::SetDecodeMode(Some(DecodeMode::X86_32)),
+            Command::SetRawBase(VirtualAddress::new(0x1000)),
+            Command::SetMode(ViewMode::Code),
+            Command::Goto(source),
+        ] {
+            editor.dispatch(command).unwrap();
+        }
+        let rows = editor.code_viewport(FileOffset::new(0), 2).unwrap();
+        // The unaligned JMP at offset 1 is inside the MOV immediate.
+        assert_eq!(rows[0].instruction.bytes(), [0xb8, 0xeb, 4, 0x90, 0x90]);
+        assert_eq!(rows[0].branch_number, None);
+        assert_eq!(rows[1].offset.get(), 5);
+        assert_eq!(rows[1].branch_number, Some(1));
+        assert_eq!(rows[1].branch_target().unwrap().address.get(), 0x100a);
+        editor.dispatch(Command::ResyncCode).unwrap();
+        let origin = BookmarkViewport {
+            top: source,
+            column: 0,
+        };
+        editor.set_navigation_viewport(origin);
+        // Follow immediately so a repaint cannot clear the old label for us.
+        assert_eq!(
+            editor.dispatch(Command::FollowBranch(1)).unwrap(),
+            if hiew {
+                Effect::PositionViewport(FileOffset::new(7))
+            } else {
+                Effect::None
+            }
+        );
+        assert_eq!(editor.cursor().get(), 7);
+        assert_eq!(
+            editor.dispatch(Command::ReturnBranch).unwrap(),
+            if hiew {
+                Effect::RestoreNavigation(origin)
+            } else {
+                Effect::None
+            }
+        );
+        assert_eq!(editor.cursor(), source);
+        cases += 1;
+
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+        editor.dispatch(Command::WriteByte(5)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let rewritten = &editor.code_rows(1).unwrap()[0].instruction;
+        assert_eq!(rewritten.bytes(), [0xeb, 5]);
+        assert_eq!(rewritten.direct_branch.unwrap().address.get(), 0x1008);
+        assert!(editor.document().is_dirty());
+        editor.dispatch(Command::Undo).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let restored = &editor.code_rows(1).unwrap()[0].instruction;
+        assert_eq!(restored.bytes(), [0xeb, 4]);
+        assert_eq!(restored.direct_branch.unwrap().address.get(), 0x1007);
+        assert!(!editor.document().is_dirty());
+        editor.dispatch(Command::WriteByte(0xb8)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let longer = &editor.code_rows(1).unwrap()[0].instruction;
+        assert_eq!(longer.bytes(), [0xb8, 4, 0x90, 0x90, 0xeb]);
+        assert!(longer.direct_branch.is_none());
+        editor.dispatch(Command::Undo).unwrap();
+        assert_eq!(
+            editor.code_rows(1).unwrap()[0].instruction.bytes(),
+            [0xeb, 4]
+        );
+        assert!(!editor.document().is_dirty());
+        editor.dispatch(Command::DiscardEdit).unwrap();
+        cases += 4;
+
+        editor.dispatch(Command::Goto(FileOffset::new(7))).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::NotFound)
+        );
+        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(source))
+        );
+        assert_eq!(editor.reference_hit().unwrap().destination.get(), 0x1007);
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(0x2000)))
+            .unwrap();
+        assert!(editor.reference_hit().is_none());
+        assert!(editor.dispatch(Command::NextReference).is_err());
+        assert_eq!(editor.cursor(), source);
+        let rebased = &editor.code_rows(1).unwrap()[0].instruction;
+        assert_eq!(rebased.address.get(), 0x2001);
+        assert_eq!(rebased.direct_branch.unwrap().address.get(), 0x2007);
+        cases += 2;
+
+        for (mode, len, destination) in [
+            (DecodeMode::X86_16, 3, 0x2011),
+            (DecodeMode::X86_32, 5, 0x2013),
+            (DecodeMode::X86_64, 5, 0x2013),
+        ] {
+            editor.dispatch(Command::Goto(FileOffset::new(11))).unwrap();
+            editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+            let rows = editor.code_viewport(FileOffset::new(11), 1).unwrap();
+            assert_eq!(rows[0].instruction.bytes().len(), len);
+            assert_eq!(rows[0].branch_target().unwrap().address.get(), destination);
+            if hiew {
+                let viewport = BookmarkViewport {
+                    top: FileOffset::new(11),
+                    column: 0,
+                };
+                let target = FileOffset::new(destination - 0x2000);
+                let selected = FileOffset::new(12);
+                editor.dispatch(Command::Goto(selected)).unwrap();
+                editor.set_navigation_viewport(viewport);
+                assert_eq!(
+                    editor.dispatch(Command::FollowBranch(1)).unwrap(),
+                    Effect::PositionViewport(target)
+                );
+                assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+                assert_eq!(editor.cursor(), target);
+                assert_eq!(
+                    editor.dispatch(Command::ReturnBranch).unwrap(),
+                    Effect::RestoreNavigation(viewport)
+                );
+                assert_eq!(editor.cursor(), selected);
+                editor.dispatch(Command::Goto(viewport.top)).unwrap();
+                editor.code_viewport(viewport.top, 1).unwrap();
+                cases += 1;
+            }
+            cases += 1;
+        }
+        editor.dispatch(Command::MoveCode(1)).unwrap();
+        assert_eq!(editor.cursor().get(), 16);
+        editor.dispatch(Command::ResyncCode).unwrap();
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), 15);
+        cases += 1;
+    }
+    cases
 }
 
 pub fn check_hiew_x87_boundaries() -> usize {
