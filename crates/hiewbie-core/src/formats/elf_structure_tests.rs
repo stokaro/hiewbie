@@ -582,7 +582,7 @@ fn unknown_type_and_machine_keep_raw_info_without_invented_destinations() {
     );
     assert_eq!(record(&image, "Relocation[3:1]").target, None);
     assert!(record(&image, "Relocation[3:1].Symbol").target.is_some());
-    for (machine, bits) in [(8, 64), (183, 32), (40, 64)] {
+    for (machine, bits) in [(8, 32), (8, 64), (40, 64)] {
         let image = analyze(single(bits, false, 2, machine, 1, true));
         let relocation = record(&image, "Relocation[3:0]");
         assert_eq!(relocation.target, None);
