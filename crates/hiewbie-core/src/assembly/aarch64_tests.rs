@@ -25,6 +25,43 @@ fn aarch64_assembly_reproduces_independent_llvm_words() {
 }
 
 #[test]
+fn aarch64_assembly_checks_simd_conversion_operands() {
+    for (source, reason) in [
+        ("fcvtn v0.8h, v17.4s", "selected narrow half"),
+        ("fcvtn2 v0.4h, v17.4s", "selected narrow half"),
+        ("fcvtl v0.2s, v17.4h", "full wide register"),
+        ("fcvtxn v0.4h, v17.4s", "precision conversion widths"),
+        (
+            "fcvtxn s0, s17",
+            "requires H from S for BFCVT or S from D for FCVTXN",
+        ),
+        ("bfcvtn2 v0.4s, v17.2d", "precision conversion widths"),
+        (
+            "fcvtn2 v0.16b, v17.8h, v31.8h",
+            "Unsupported FP8 narrowing arrangement",
+        ),
+        ("fcvtn v0.16b, v17.8h, v31.4h", "arrangements must match"),
+        (
+            "f2cvtl2 v0.8h, v17.8b",
+            "Unexpected AArch64 vector arrangement",
+        ),
+        (
+            "fcvtzs v0.16b, v17.16b",
+            "requires an H, S or D arrangement",
+        ),
+        ("scvtf v0.4h, v17.8h", "arrangements must match"),
+        ("fcvtps v0.4h, v17.4h, #1", "accept a fixed-point scale"),
+        ("scvtf v0.4h, v17.4h, #17t", "1 through the integer width"),
+        ("ucvtf v0.2s, v17.2s, #0", "1 through the integer width"),
+        ("fcvtzu v0.2d, v17.2d, #65t", "1 through the integer width"),
+        ("fcvtzs v0.2d, v17.2d, 40", "Expected a #fixed-point scale"),
+    ] {
+        let error = encoded(source, 0x1000).unwrap_err();
+        assert!(error.to_string().contains(reason), "{source}: {error}");
+    }
+}
+
+#[test]
 fn aarch64_assembly_checks_floating_point_simd_operands() {
     for (source, reason) in [
         ("fadd v0.4h, v1.8h, v2.4h", "arrangements must match"),

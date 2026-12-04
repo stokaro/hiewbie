@@ -1,5 +1,5 @@
 # LLVM MC 23.1.6, aarch64-unknown-linux-gnu
-# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt,+d128,+the,+rme,+mec,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid,+spe,+xs,+trbe,+ssbs,+sb,+wfxt,+faminmax
+# -mattr=+v8.8a,+fullfp16,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme,+hbc,+cssc,+fprcvt,+d128,+the,+rme,+mec,+brbe,+gcs,+ete,+occmo,+pops,+ite,+tlbiw,-tlbid,+spe,+xs,+trbe,+ssbs,+sb,+wfxt,+faminmax,+bf16,+fp8
 # hexadecimal PC, bytes in file order, Hiewbie input, LLVM source with offsets
 140001FF8	0C000014	b 140002028	b #48
 140001FF8	F6FFFF97	bl 140001FD0	bl #-40
@@ -1830,3 +1830,150 @@
 57C0	20FEFF5E	frsqrts d0, d17, d31	frsqrts d0, d17, d31
 57C4	203EDF5E	frsqrts h0, h17, h31	frsqrts h0, h17, h31
 57C8	20FEBF5E	frsqrts s0, s17, s31	frsqrts s0, s17, s31
+# Advanced SIMD floating-point conversions
+5800	206A210E	fcvtn v0.4h, v17.4s	fcvtn v0.4h, v17.4s
+5804	206A610E	fcvtn v0.2s, v17.2d	fcvtn v0.2s, v17.2d
+5808	206A214E	fcvtn2 v0.8h, v17.4s	fcvtn2 v0.8h, v17.4s
+580C	206A614E	fcvtn2 v0.4s, v17.2d	fcvtn2 v0.4s, v17.2d
+5810	207A210E	fcvtl v0.4s, v17.4h	fcvtl v0.4s, v17.4h
+5814	207A610E	fcvtl v0.2d, v17.2s	fcvtl v0.2d, v17.2s
+5818	207A214E	fcvtl2 v0.4s, v17.8h	fcvtl2 v0.4s, v17.8h
+581C	207A614E	fcvtl2 v0.2d, v17.4s	fcvtl2 v0.2d, v17.4s
+5820	206A612E	fcvtxn v0.2s, v17.2d	fcvtxn v0.2s, v17.2d
+5824	206A616E	fcvtxn2 v0.4s, v17.2d	fcvtxn2 v0.4s, v17.2d
+5828	206AA10E	bfcvtn v0.4h, v17.4s	bfcvtn v0.4h, v17.4s
+582C	206AA14E	bfcvtn2 v0.8h, v17.4s	bfcvtn2 v0.8h, v17.4s
+5830	206A617E	fcvtxn s0, d17	fcvtxn s0, d17
+5834	2042631E	bfcvt h0, s17	bfcvt h0, s17
+5838	207A212E	f1cvtl v0.8h, v17.8b	f1cvtl v0.8h, v17.8b
+583C	207A216E	f1cvtl2 v0.8h, v17.16b	f1cvtl2 v0.8h, v17.16b
+5840	207A612E	f2cvtl v0.8h, v17.8b	f2cvtl v0.8h, v17.8b
+5844	207A616E	f2cvtl2 v0.8h, v17.16b	f2cvtl2 v0.8h, v17.16b
+5848	207AA12E	bf1cvtl v0.8h, v17.8b	bf1cvtl v0.8h, v17.8b
+584C	207AA16E	bf1cvtl2 v0.8h, v17.16b	bf1cvtl2 v0.8h, v17.16b
+5850	207AE12E	bf2cvtl v0.8h, v17.8b	bf2cvtl v0.8h, v17.8b
+5854	207AE16E	bf2cvtl2 v0.8h, v17.16b	bf2cvtl2 v0.8h, v17.16b
+5858	20F65F0E	fcvtn v0.8b, v17.4h, v31.4h	fcvtn v0.8b, v17.4h, v31.4h
+585C	20F65F4E	fcvtn v0.16b, v17.8h, v31.8h	fcvtn v0.16b, v17.8h, v31.8h
+5860	20F61F0E	fcvtn v0.8b, v17.4s, v31.4s	fcvtn v0.8b, v17.4s, v31.4s
+5864	20F61F4E	fcvtn2 v0.16b, v17.4s, v31.4s	fcvtn2 v0.16b, v17.4s, v31.4s
+5868	20DA790E	scvtf v0.4h, v17.4h	scvtf v0.4h, v17.4h
+586C	20E61F0F	scvtf v0.4h, v17.4h, #1t	scvtf v0.4h, v17.4h, #1
+5870	20E6180F	scvtf v0.4h, v17.4h, #8t	scvtf v0.4h, v17.4h, #8
+5874	20E6100F	scvtf v0.4h, v17.4h, #16t	scvtf v0.4h, v17.4h, #16
+5878	20DA792E	ucvtf v0.4h, v17.4h	ucvtf v0.4h, v17.4h
+587C	20E61F2F	ucvtf v0.4h, v17.4h, #1t	ucvtf v0.4h, v17.4h, #1
+5880	20E6182F	ucvtf v0.4h, v17.4h, #8t	ucvtf v0.4h, v17.4h, #8
+5884	20E6102F	ucvtf v0.4h, v17.4h, #16t	ucvtf v0.4h, v17.4h, #16
+5888	20AA790E	fcvtns v0.4h, v17.4h	fcvtns v0.4h, v17.4h
+588C	20AA792E	fcvtnu v0.4h, v17.4h	fcvtnu v0.4h, v17.4h
+5890	20AAF90E	fcvtps v0.4h, v17.4h	fcvtps v0.4h, v17.4h
+5894	20AAF92E	fcvtpu v0.4h, v17.4h	fcvtpu v0.4h, v17.4h
+5898	20BA790E	fcvtms v0.4h, v17.4h	fcvtms v0.4h, v17.4h
+589C	20BA792E	fcvtmu v0.4h, v17.4h	fcvtmu v0.4h, v17.4h
+58A0	20BAF90E	fcvtzs v0.4h, v17.4h	fcvtzs v0.4h, v17.4h
+58A4	20FE1F0F	fcvtzs v0.4h, v17.4h, #1t	fcvtzs v0.4h, v17.4h, #1
+58A8	20FE180F	fcvtzs v0.4h, v17.4h, #8t	fcvtzs v0.4h, v17.4h, #8
+58AC	20FE100F	fcvtzs v0.4h, v17.4h, #16t	fcvtzs v0.4h, v17.4h, #16
+58B0	20BAF92E	fcvtzu v0.4h, v17.4h	fcvtzu v0.4h, v17.4h
+58B4	20FE1F2F	fcvtzu v0.4h, v17.4h, #1t	fcvtzu v0.4h, v17.4h, #1
+58B8	20FE182F	fcvtzu v0.4h, v17.4h, #8t	fcvtzu v0.4h, v17.4h, #8
+58BC	20FE102F	fcvtzu v0.4h, v17.4h, #16t	fcvtzu v0.4h, v17.4h, #16
+58C0	20CA790E	fcvtas v0.4h, v17.4h	fcvtas v0.4h, v17.4h
+58C4	20CA792E	fcvtau v0.4h, v17.4h	fcvtau v0.4h, v17.4h
+58C8	20DA794E	scvtf v0.8h, v17.8h	scvtf v0.8h, v17.8h
+58CC	20E61F4F	scvtf v0.8h, v17.8h, #1t	scvtf v0.8h, v17.8h, #1
+58D0	20E6184F	scvtf v0.8h, v17.8h, #8t	scvtf v0.8h, v17.8h, #8
+58D4	20E6104F	scvtf v0.8h, v17.8h, #16t	scvtf v0.8h, v17.8h, #16
+58D8	20DA796E	ucvtf v0.8h, v17.8h	ucvtf v0.8h, v17.8h
+58DC	20E61F6F	ucvtf v0.8h, v17.8h, #1t	ucvtf v0.8h, v17.8h, #1
+58E0	20E6186F	ucvtf v0.8h, v17.8h, #8t	ucvtf v0.8h, v17.8h, #8
+58E4	20E6106F	ucvtf v0.8h, v17.8h, #16t	ucvtf v0.8h, v17.8h, #16
+58E8	20AA794E	fcvtns v0.8h, v17.8h	fcvtns v0.8h, v17.8h
+58EC	20AA796E	fcvtnu v0.8h, v17.8h	fcvtnu v0.8h, v17.8h
+58F0	20AAF94E	fcvtps v0.8h, v17.8h	fcvtps v0.8h, v17.8h
+58F4	20AAF96E	fcvtpu v0.8h, v17.8h	fcvtpu v0.8h, v17.8h
+58F8	20BA794E	fcvtms v0.8h, v17.8h	fcvtms v0.8h, v17.8h
+58FC	20BA796E	fcvtmu v0.8h, v17.8h	fcvtmu v0.8h, v17.8h
+5900	20BAF94E	fcvtzs v0.8h, v17.8h	fcvtzs v0.8h, v17.8h
+5904	20FE1F4F	fcvtzs v0.8h, v17.8h, #1t	fcvtzs v0.8h, v17.8h, #1
+5908	20FE184F	fcvtzs v0.8h, v17.8h, #8t	fcvtzs v0.8h, v17.8h, #8
+590C	20FE104F	fcvtzs v0.8h, v17.8h, #16t	fcvtzs v0.8h, v17.8h, #16
+5910	20BAF96E	fcvtzu v0.8h, v17.8h	fcvtzu v0.8h, v17.8h
+5914	20FE1F6F	fcvtzu v0.8h, v17.8h, #1t	fcvtzu v0.8h, v17.8h, #1
+5918	20FE186F	fcvtzu v0.8h, v17.8h, #8t	fcvtzu v0.8h, v17.8h, #8
+591C	20FE106F	fcvtzu v0.8h, v17.8h, #16t	fcvtzu v0.8h, v17.8h, #16
+5920	20CA794E	fcvtas v0.8h, v17.8h	fcvtas v0.8h, v17.8h
+5924	20CA796E	fcvtau v0.8h, v17.8h	fcvtau v0.8h, v17.8h
+5928	20DA210E	scvtf v0.2s, v17.2s	scvtf v0.2s, v17.2s
+592C	20E63F0F	scvtf v0.2s, v17.2s, #1t	scvtf v0.2s, v17.2s, #1
+5930	20E6300F	scvtf v0.2s, v17.2s, #16t	scvtf v0.2s, v17.2s, #16
+5934	20E6200F	scvtf v0.2s, v17.2s, #32t	scvtf v0.2s, v17.2s, #32
+5938	20DA212E	ucvtf v0.2s, v17.2s	ucvtf v0.2s, v17.2s
+593C	20E63F2F	ucvtf v0.2s, v17.2s, #1t	ucvtf v0.2s, v17.2s, #1
+5940	20E6302F	ucvtf v0.2s, v17.2s, #16t	ucvtf v0.2s, v17.2s, #16
+5944	20E6202F	ucvtf v0.2s, v17.2s, #32t	ucvtf v0.2s, v17.2s, #32
+5948	20AA210E	fcvtns v0.2s, v17.2s	fcvtns v0.2s, v17.2s
+594C	20AA212E	fcvtnu v0.2s, v17.2s	fcvtnu v0.2s, v17.2s
+5950	20AAA10E	fcvtps v0.2s, v17.2s	fcvtps v0.2s, v17.2s
+5954	20AAA12E	fcvtpu v0.2s, v17.2s	fcvtpu v0.2s, v17.2s
+5958	20BA210E	fcvtms v0.2s, v17.2s	fcvtms v0.2s, v17.2s
+595C	20BA212E	fcvtmu v0.2s, v17.2s	fcvtmu v0.2s, v17.2s
+5960	20BAA10E	fcvtzs v0.2s, v17.2s	fcvtzs v0.2s, v17.2s
+5964	20FE3F0F	fcvtzs v0.2s, v17.2s, #1t	fcvtzs v0.2s, v17.2s, #1
+5968	20FE300F	fcvtzs v0.2s, v17.2s, #16t	fcvtzs v0.2s, v17.2s, #16
+596C	20FE200F	fcvtzs v0.2s, v17.2s, #32t	fcvtzs v0.2s, v17.2s, #32
+5970	20BAA12E	fcvtzu v0.2s, v17.2s	fcvtzu v0.2s, v17.2s
+5974	20FE3F2F	fcvtzu v0.2s, v17.2s, #1t	fcvtzu v0.2s, v17.2s, #1
+5978	20FE302F	fcvtzu v0.2s, v17.2s, #16t	fcvtzu v0.2s, v17.2s, #16
+597C	20FE202F	fcvtzu v0.2s, v17.2s, #32t	fcvtzu v0.2s, v17.2s, #32
+5980	20CA210E	fcvtas v0.2s, v17.2s	fcvtas v0.2s, v17.2s
+5984	20CA212E	fcvtau v0.2s, v17.2s	fcvtau v0.2s, v17.2s
+5988	20DA214E	scvtf v0.4s, v17.4s	scvtf v0.4s, v17.4s
+598C	20E63F4F	scvtf v0.4s, v17.4s, #1t	scvtf v0.4s, v17.4s, #1
+5990	20E6304F	scvtf v0.4s, v17.4s, #16t	scvtf v0.4s, v17.4s, #16
+5994	20E6204F	scvtf v0.4s, v17.4s, #32t	scvtf v0.4s, v17.4s, #32
+5998	20DA216E	ucvtf v0.4s, v17.4s	ucvtf v0.4s, v17.4s
+599C	20E63F6F	ucvtf v0.4s, v17.4s, #1t	ucvtf v0.4s, v17.4s, #1
+59A0	20E6306F	ucvtf v0.4s, v17.4s, #16t	ucvtf v0.4s, v17.4s, #16
+59A4	20E6206F	ucvtf v0.4s, v17.4s, #32t	ucvtf v0.4s, v17.4s, #32
+59A8	20AA214E	fcvtns v0.4s, v17.4s	fcvtns v0.4s, v17.4s
+59AC	20AA216E	fcvtnu v0.4s, v17.4s	fcvtnu v0.4s, v17.4s
+59B0	20AAA14E	fcvtps v0.4s, v17.4s	fcvtps v0.4s, v17.4s
+59B4	20AAA16E	fcvtpu v0.4s, v17.4s	fcvtpu v0.4s, v17.4s
+59B8	20BA214E	fcvtms v0.4s, v17.4s	fcvtms v0.4s, v17.4s
+59BC	20BA216E	fcvtmu v0.4s, v17.4s	fcvtmu v0.4s, v17.4s
+59C0	20BAA14E	fcvtzs v0.4s, v17.4s	fcvtzs v0.4s, v17.4s
+59C4	20FE3F4F	fcvtzs v0.4s, v17.4s, #1t	fcvtzs v0.4s, v17.4s, #1
+59C8	20FE304F	fcvtzs v0.4s, v17.4s, #16t	fcvtzs v0.4s, v17.4s, #16
+59CC	20FE204F	fcvtzs v0.4s, v17.4s, #32t	fcvtzs v0.4s, v17.4s, #32
+59D0	20BAA16E	fcvtzu v0.4s, v17.4s	fcvtzu v0.4s, v17.4s
+59D4	20FE3F6F	fcvtzu v0.4s, v17.4s, #1t	fcvtzu v0.4s, v17.4s, #1
+59D8	20FE306F	fcvtzu v0.4s, v17.4s, #16t	fcvtzu v0.4s, v17.4s, #16
+59DC	20FE206F	fcvtzu v0.4s, v17.4s, #32t	fcvtzu v0.4s, v17.4s, #32
+59E0	20CA214E	fcvtas v0.4s, v17.4s	fcvtas v0.4s, v17.4s
+59E4	20CA216E	fcvtau v0.4s, v17.4s	fcvtau v0.4s, v17.4s
+59E8	20DA614E	scvtf v0.2d, v17.2d	scvtf v0.2d, v17.2d
+59EC	20E67F4F	scvtf v0.2d, v17.2d, #1t	scvtf v0.2d, v17.2d, #1
+59F0	20E6604F	scvtf v0.2d, v17.2d, #32t	scvtf v0.2d, v17.2d, #32
+59F4	20E6404F	scvtf v0.2d, v17.2d, #64t	scvtf v0.2d, v17.2d, #64
+59F8	20DA616E	ucvtf v0.2d, v17.2d	ucvtf v0.2d, v17.2d
+59FC	20E67F6F	ucvtf v0.2d, v17.2d, #1t	ucvtf v0.2d, v17.2d, #1
+5A00	20E6606F	ucvtf v0.2d, v17.2d, #32t	ucvtf v0.2d, v17.2d, #32
+5A04	20E6406F	ucvtf v0.2d, v17.2d, #64t	ucvtf v0.2d, v17.2d, #64
+5A08	20AA614E	fcvtns v0.2d, v17.2d	fcvtns v0.2d, v17.2d
+5A0C	20AA616E	fcvtnu v0.2d, v17.2d	fcvtnu v0.2d, v17.2d
+5A10	20AAE14E	fcvtps v0.2d, v17.2d	fcvtps v0.2d, v17.2d
+5A14	20AAE16E	fcvtpu v0.2d, v17.2d	fcvtpu v0.2d, v17.2d
+5A18	20BA614E	fcvtms v0.2d, v17.2d	fcvtms v0.2d, v17.2d
+5A1C	20BA616E	fcvtmu v0.2d, v17.2d	fcvtmu v0.2d, v17.2d
+5A20	20BAE14E	fcvtzs v0.2d, v17.2d	fcvtzs v0.2d, v17.2d
+5A24	20FE7F4F	fcvtzs v0.2d, v17.2d, #1t	fcvtzs v0.2d, v17.2d, #1
+5A28	20FE604F	fcvtzs v0.2d, v17.2d, #32t	fcvtzs v0.2d, v17.2d, #32
+5A2C	20FE404F	fcvtzs v0.2d, v17.2d, #64t	fcvtzs v0.2d, v17.2d, #64
+5A30	20BAE16E	fcvtzu v0.2d, v17.2d	fcvtzu v0.2d, v17.2d
+5A34	20FE7F6F	fcvtzu v0.2d, v17.2d, #1t	fcvtzu v0.2d, v17.2d, #1
+5A38	20FE606F	fcvtzu v0.2d, v17.2d, #32t	fcvtzu v0.2d, v17.2d, #32
+5A3C	20FE406F	fcvtzu v0.2d, v17.2d, #64t	fcvtzu v0.2d, v17.2d, #64
+5A40	20CA614E	fcvtas v0.2d, v17.2d	fcvtas v0.2d, v17.2d
+5A44	20CA616E	fcvtau v0.2d, v17.2d	fcvtau v0.2d, v17.2d

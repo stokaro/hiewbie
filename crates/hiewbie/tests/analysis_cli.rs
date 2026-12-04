@@ -112,6 +112,12 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             ),
             ("faddp h0, v17.2h", &["--entry"], "20 DA 30 5E\n"),
             ("fmov v31.4h, #0.125", &["--entry"], "1F FC 02 0F\n"),
+            ("fcvtzs v0.2d, v17.2d, #64t", &["--entry"], "20 FE 40 4F\n"),
+            (
+                "fcvtn v0.16b, v17.8h, v31.8h",
+                &["--entry"],
+                "20 F6 5F 4E\n",
+            ),
         ] {
             let mut args = vec!["--read-only", "--assemble", source];
             args.extend_from_slice(position);

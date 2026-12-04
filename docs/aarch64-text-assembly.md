@@ -60,6 +60,7 @@ uses the same core for review and application.
 | Scalar FP and integer conversion | SCVTF/UCVTF, FCVTNS/NU/PS/PU/MS/MU/AS/AU/ZS/ZU, scaled SCVTF/UCVTF/FCVTZS/FCVTZU, FEAT_JSCVT FJCVTZS, and bitwise FMOV transfers between general and FP registers or an upper D lane |
 | Advanced SIMD integer arithmetic | Same-width integer register arithmetic, register shifts, signed and unsigned comparisons and comparison with zero, saturation, doubling multiply high, polynomial byte multiply, pairwise add/min/max, widening pairwise add and accumulate, and reductions across lanes |
 | Advanced SIMD floating-point | FP16, FP32, and FP64 same-width arithmetic, fused multiply-add/subtract, reciprocal and square-root operations, comparisons with a register or zero, rounding, pairwise add/min/max, min/max across lanes, and vector FMOV immediates. Includes the H/S/D scalar SIMD forms and the S/D FEAT_FRINTTS forms listed in the fixtures, and vector FEAT_FAMINMAX |
+| Advanced SIMD conversions | FCVTN/FCVTN2 and FCVTL/FCVTL2 between FP16/FP32 or FP32/FP64, FCVTXN and FCVTXN2 from FP64 to FP32, FEAT_BF16 BFCVT and BFCVTN/BFCVTN2, H/S/D vector integer conversions with the scalar rounding choices, and the Advanced SIMD FEAT_FP8 widening and narrowing forms |
 | Advanced SIMD integer width changes and immediate shifts | ADDL/ADDW, SUBL/SUBW, ABAL/ABDL, widening multiply and accumulate, PMULL, ADDHN/SUBHN and rounding variants, XTN and saturating narrows, signed/unsigned widening shift and extend aliases, narrowing right shifts, and same-width immediate shifts and inserts |
 | Advanced SIMD transfers and permutes | DUP, INS, UMOV, SMOV, and MOV aliases, vector AND/BIC/ORR/ORN/EOR/BSL/BIT/BIF/NOT/MVN, byte CNT and RBIT, EXT, TBL/TBX, ZIP1/2, UZP1/2, TRN1/2, REV16/32/64, and selected AES and SHA256 operations |
 | Advanced SIMD structure memory | LD1–LD4 and ST1–ST4 for full vectors and individual lanes, and LD1R–LD4R replicate loads |
@@ -120,6 +121,20 @@ range, with V0 following V31. The bitwise forms, CNT, RBIT, and EXT take
 matching byte arrangements. Reverse groups must contain at least two
 elements.
 [Arm Advanced SIMD and floating-point instruction descriptions](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C7-A64-Advanced-SIMD-and-Floating-point-Instruction-Descriptions)
+
+Precision-changing Advanced SIMD conversions require a full 128-bit wide
+register and the selected 64-bit half of the narrow register. For example,
+`fcvtl2 v0.4s, v17.8h` reads the upper four H lanes and
+`fcvtn2 v0.8h, v17.4s` writes the upper four H lanes. Scalar FCVTXN requires
+S from D, and scalar BFCVT requires H from S. The vector SCVTF, UCVTF, FCVTZS,
+and FCVTZU scaled forms take matching arrangements and one through the element
+width fractional bits, using the normal HIEW integer notation. Advanced SIMD
+FP8 narrowing consumes two matching source arrangements. The FP16 forms
+write an 8B or 16B destination with FCVTN, and the FP32 forms use FCVTN for
+8B and FCVTN2 for 16B. FP8 widening takes an 8B or 16B source according to
+the lower or upper mnemonic and produces an 8H destination.
+[Arm fixed-point conversion](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=1413) ·
+[Arm A64 SIMD and floating-point instructions](https://support.arm.com/documentation/ddi0602/2021-06/SIMD-FP-Instructions)
 
 Advanced SIMD integer arithmetic requires matching register arrangements for
 same-width operands. Scalar forms take B, H, S, or D where the operation

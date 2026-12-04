@@ -1,6 +1,6 @@
 use super::super::{AssemblyError, gpr, operand_count, reg_index, unsigned};
 use super::FloatFormat::{Double, Half, Single};
-use super::{FloatRegister, SCALAR_FP};
+use super::{FloatFormat, FloatRegister, SCALAR_FP};
 use crate::formats::VirtualAddress;
 
 pub(super) fn encode(
@@ -25,21 +25,12 @@ pub(super) fn encode(
         return Ok(0x1e7e_0000 | (rn.index << 5) | rd.index);
     }
 
-    let operation = match mnemonic {
-        "fcvtns" | "fcvtnu" => Conversion::Nearest,
-        "fcvtps" | "fcvtpu" => Conversion::PlusInfinity,
-        "fcvtms" | "fcvtmu" => Conversion::MinusInfinity,
-        "fcvtzs" | "fcvtzu" => Conversion::Zero,
-        "fcvtas" | "fcvtau" => Conversion::NearestAway,
-        "scvtf" | "ucvtf" => Conversion::ToFloat,
-        _ => return operand_count(),
+    let Some((operation, unsigned)) = Conversion::parse(mnemonic) else {
+        return operand_count();
     };
-    let unsigned = u32::from(mnemonic.ends_with('u') || mnemonic.starts_with('u'));
     let fraction = operands.get(2).copied();
-    if fraction.is_some() && !matches!(operation, Conversion::ToFloat | Conversion::Zero) {
-        return Err(AssemblyError::UnsupportedForm(
-            "Only SCVTF, UCVTF, FCVTZS and FCVTZU accept a fixed-point scale",
-        ));
+    if fraction.is_some() {
+        operation.fixed_base()?;
     }
 
     let to_float = matches!(operation, Conversion::ToFloat);
@@ -91,27 +82,12 @@ fn scalar_simd(
                 "Fixed-point SIMD conversion requires matching scalar register widths",
             ));
         }
-        let width = match float.format {
-            Single => 32,
-            Double => 64,
-            Half => 16,
-        };
-        let scale = 2 * width - fraction_bits(fraction, width, resolve)?;
-        let base = if matches!(operation, Conversion::ToFloat) {
-            0x5f00_e400
-        } else {
-            0x5f00_fc00
-        };
-        return Ok(base | (unsigned << 29) | (scale << 16));
+        let fixed = operation.simd_fixed(float.format, fraction, resolve)?;
+        return Ok(0x5000_0000 | (unsigned << 29) | fixed);
     }
 
     if float.format == integer.format {
-        let base = match float.format {
-            Single => 0x5e21_0000,
-            Double => 0x5e61_0000,
-            Half => 0x5e79_0000,
-        };
-        return Ok(base | (unsigned << 29) | operation.simd());
+        return Ok(0x5000_0000 | (unsigned << 29) | operation.simd_integer(float.format));
     }
 
     // FEAT_FPRCVT uses a scalar SIMD&FP register as the 32- or 64-bit integer operand.
@@ -192,7 +168,7 @@ fn fraction_bits(
 }
 
 #[derive(Clone, Copy)]
-enum Conversion {
+pub(in crate::assembly::aarch64) enum Conversion {
     Nearest,
     PlusInfinity,
     MinusInfinity,
@@ -202,6 +178,20 @@ enum Conversion {
 }
 
 impl Conversion {
+    pub(in crate::assembly::aarch64) fn parse(mnemonic: &str) -> Option<(Self, u32)> {
+        let operation = match mnemonic {
+            "fcvtns" | "fcvtnu" => Self::Nearest,
+            "fcvtps" | "fcvtpu" => Self::PlusInfinity,
+            "fcvtms" | "fcvtmu" => Self::MinusInfinity,
+            "fcvtzs" | "fcvtzu" => Self::Zero,
+            "fcvtas" | "fcvtau" => Self::NearestAway,
+            "scvtf" | "ucvtf" => Self::ToFloat,
+            _ => return None,
+        };
+        let unsigned = u32::from(mnemonic.ends_with('u') || mnemonic.starts_with('u'));
+        Some((operation, unsigned))
+    }
+
     fn general(self) -> u32 {
         match self {
             Self::Nearest => 0x00,
@@ -213,15 +203,43 @@ impl Conversion {
         }
     }
 
-    fn simd(self) -> u32 {
-        match self {
+    pub(in crate::assembly::aarch64) fn simd_integer(self, format: FloatFormat) -> u32 {
+        let base = match format {
+            Half => 0x0e79_0000,
+            Single => 0x0e21_0000,
+            Double => 0x0e61_0000,
+        };
+        let opcode = match self {
             Self::Nearest => 0x00_a800,
             Self::PlusInfinity => 0x80_a800,
             Self::MinusInfinity => 0x00_b800,
             Self::Zero => 0x80_b800,
             Self::NearestAway => 0x00_c800,
             Self::ToFloat => 0x00_d800,
+        };
+        base | opcode
+    }
+
+    fn fixed_base(self) -> Result<u32, AssemblyError> {
+        match self {
+            Self::ToFloat => Ok(0x0f00_e400),
+            Self::Zero => Ok(0x0f00_fc00),
+            _ => Err(AssemblyError::UnsupportedForm(
+                "Only SCVTF, UCVTF, FCVTZS and FCVTZU accept a fixed-point scale",
+            )),
         }
+    }
+
+    pub(in crate::assembly::aarch64) fn simd_fixed(
+        self,
+        format: FloatFormat,
+        fraction: &str,
+        resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    ) -> Result<u32, AssemblyError> {
+        let base = self.fixed_base()?;
+        let width = format.width();
+        let scale = 2 * width - fraction_bits(fraction, width, resolve)?;
+        Ok(base | (scale << 16))
     }
 
     fn mixed(self) -> u32 {

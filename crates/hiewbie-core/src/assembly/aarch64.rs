@@ -117,7 +117,9 @@ pub(super) fn encode(
             if args
                 .first()
                 .is_some_and(|operand| is_simd_register(operand))
-                && let Some(result) = vector::advsimd::floating::encode(&mnemonic, args)
+                && let Some(result) =
+                    vector::advsimd::conversion::encode(&mnemonic, args, &mut resolve)
+                        .or_else(|| vector::advsimd::floating::encode(&mnemonic, args))
             {
                 return result;
             }
@@ -171,7 +173,8 @@ pub(super) fn encode(
             scalar::encode(&mnemonic, args, &mut resolve)
         }
         name if system::is_hint_alias(name) => system::hint_alias(name, args),
-        _ => vector::advsimd::floating::encode(&mnemonic, args)
+        _ => vector::advsimd::conversion::encode(&mnemonic, args, &mut resolve)
+            .or_else(|| vector::advsimd::floating::encode(&mnemonic, args))
             .or_else(|| vector::advsimd::width::encode(&mnemonic, args, &mut resolve))
             .or_else(|| atomic::encode(&mnemonic, args))
             .unwrap_or(Err(AssemblyError::UnknownMnemonic(mnemonic))),

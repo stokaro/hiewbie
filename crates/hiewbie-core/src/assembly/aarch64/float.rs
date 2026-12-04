@@ -1,7 +1,7 @@
 use super::{AssemblyError, condition, reg_index, unsigned};
 use crate::formats::VirtualAddress;
 
-mod conversion;
+pub(super) mod conversion;
 
 const SCALAR_FP: u32 = 0x1e20_0000;
 
@@ -157,10 +157,20 @@ struct FloatRegister {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum FloatFormat {
+pub(super) enum FloatFormat {
     Single = 0,
     Double = 1,
     Half = 3,
+}
+
+impl FloatFormat {
+    fn width(self) -> u32 {
+        match self {
+            Self::Half => 16,
+            Self::Single => 32,
+            Self::Double => 64,
+        }
+    }
 }
 
 impl FloatRegister {
