@@ -477,6 +477,37 @@ branch exchange forms, empty CPS masks, or IT conditions.
 [Arm Thumb LDM encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=397) ·
 [Arm A32 user registers and exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1972).
 
+## A32 integer data processing and PC writes
+
+The immediate, immediate-shift and register-shifted forms of the 16
+classic data-processing operations share the instruction allocation and
+operand checks in Decode and aligned F6. Test and compare check their
+reserved destination field. Move and bitwise NOT check their reserved first
+operand field. Register-controlled shifts reject a PC operand in any
+applicable register field. Adjacent multiply, extra transfer, system,
+MOVW/MOVT, and unconditional encodings keep their own decoding paths.
+[Arm A32 data-processing allocation](https://support.arm.com/documentation/ddi0597/2023-06/A32-Instructions-by-Encoding/Data-processing-and-miscellaneous-instructions) ·
+[Arm A32 register-controlled ADD operands](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=312).
+
+A32 ADR displays the checked address produced by adding or subtracting a
+rotated immediate from the architectural PC. Flag-setting ADD and SUB retain
+their arithmetic spellings. When a data-processing instruction writes PC and
+the input comes solely from the instruction and its address, Decode and F6
+can identify a code destination. The ARMv6 and ARMv6T2 profiles preserve ARM
+state and align the result to four bytes. In the unrestricted profile, only
+a result whose two low bits are clear gives the same answer across revisions.
+Other results explain that the processor revision determines alignment or
+mode. Branches depending on registers, carry, or saved processor state remain
+unresolved. Wrapped 32-bit address arithmetic and checked file backing are
+independent. [Arm ADR](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=320) ·
+[Arm ALUWritePC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=48).
+
+The [shared fixture](../tests/fixtures/a32_data_processing_conformance.rs)
+checks both instruction byte orders, all 48 positive operation/form pairs
+assembled by LLVM MC 23.1.6 for ARMv6, and the neighboring operand failures.
+It also checks numerical branch targets, source bytes, address-space
+boundaries, reference hits, and return navigation.
+
 ## A32 single-register transfers
 
 A32 word and byte transfers check the operand roles for immediate and shifted

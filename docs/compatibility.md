@@ -245,6 +245,8 @@ table does not imply that a selected backend implements every extension.
   reference search. Rejected rows keep all four bytes.
   A32 load/store rows rejected by architectural operand checks keep all four
   bytes in both Decode and aligned reference search.
+  A32 data-processing rows with invalid fixed fields or register-shifted PC
+  operands also keep all four bytes and supply no control-flow metadata.
   An A32 or Thumb instruction spanning the top of the 32-bit address space
   keeps its stored bytes with a diagnostic and supplies no branch or operand
   metadata.

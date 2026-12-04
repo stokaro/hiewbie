@@ -1595,6 +1595,16 @@ changes and slice selection clear it; failure leaves the context unchanged.
 Branch return restores such a hint only when the logical generation is unchanged.
 This keeps mixed ARM/Thumb navigation separate from persistent user overrides.
 
+A32 data-processing instructions that write PC have a Decode label when
+their result is known from the original instruction and its address.
+Examples include a PC-relative branch formed by ADD or SUB and a MOV with a
+constant operand. ARMv6 and ARMv6T2 apply ARM-state word alignment. Without a
+selected revision, the result must be word-aligned to resolve to the same
+destination across revisions. Missing register, carry, or saved processor
+state leaves the cursor in place and gives a reason. The checked source
+remains available to F6 when the code destination is resolved.
+[Arm ALUWritePC rules](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=48).
+
 A32 and Thumb-2 `LDR PC` literal rows support both
 `navigate.open-branch-slot` to inspect the word in Hex and
 `navigate.follow-branch` to follow its checked ARM or Thumb destination.

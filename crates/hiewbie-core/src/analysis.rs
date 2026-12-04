@@ -1898,7 +1898,7 @@ impl Analysis {
                     }
                     (true, _, _) => Some("indirect branch requires runtime register state"),
                 };
-                (None, problem)
+                (None, instruction.branch_unavailable.or(problem))
             };
             let elf_branch_problem = if mode == DecodeMode::Aarch64
                 && self.uses_arm_instruction_mappings()

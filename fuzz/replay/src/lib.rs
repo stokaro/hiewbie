@@ -9,6 +9,8 @@ mod formats;
 mod search;
 mod source;
 
+#[path = "../../../tests/fixtures/a32_data_processing_conformance.rs"]
+mod a32_data_processing_conformance;
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod aarch64_decode_conformance;
 #[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
@@ -153,6 +155,8 @@ pub fn replay(target: Target) -> usize {
             + macho_data_conformance::check_marked_branch_destination()
             + macho_data_conformance::check_x86_marked_branch_navigation()
             + macho_data_conformance::check_x86_marked_branch_references()
+            + a32_data_processing_conformance::check_operands()
+            + a32_data_processing_conformance::check_pc_writes()
             + arm_literal_conformance::check()
             + arm_literal_conformance::check_a32_single_transfers()
             + arm_literal_conformance::check_a32_extra_transfers()

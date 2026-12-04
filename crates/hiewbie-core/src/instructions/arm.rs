@@ -9,6 +9,7 @@ use super::{
 };
 use crate::formats::{Endian, VirtualAddress};
 
+mod a32_data_processing;
 mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
@@ -240,6 +241,17 @@ fn decode_arm_inner(
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
+    let a32_data = if thumb {
+        None
+    } else {
+        input
+            .first_chunk()
+            .map(|&word| u32::from_le_bytes(word))
+            .and_then(a32_data_processing::DataProcessing::from_word)
+    };
+    if let Some(reason) = a32_data.and_then(a32_data_processing::DataProcessing::invalid_operand) {
+        return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
+    }
     if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix) {
         return fallback_with_reason(
             &bytes[..length],
@@ -453,8 +465,12 @@ fn decode_arm_inner(
             None,
         );
     }
+    let alu_pc_write = a32_data.and_then(|alu| alu.pc_write(address, revision));
     let branch = if mode == DecodeMode::Arm {
-        arm_branch(&decoded, input, address)
+        alu_pc_write
+            .and_then(Result::ok)
+            .map(Some)
+            .or_else(|| arm_branch(&decoded, input, address))
     } else {
         thumb_branch(&decoded, input, address)
     };
@@ -464,7 +480,7 @@ fn decode_arm_inner(
             .and_then(|transfer| transfer.address_operand(address))
             .or_else(|| arm32_address_operand(&input[..length], address, mode)),
     };
-    let indirect = branch.is_none() && arm32_writes_pc(&decoded);
+    let indirect = branch.is_none() && (alu_pc_write.is_some() || arm32_writes_pc(&decoded));
     if let Some(state) = thumb_it
         && let Err(reason) = apply_thumb_it(
             state,
@@ -483,9 +499,13 @@ fn decode_arm_inner(
         );
     }
     let text = if render_text {
-        let mut text = TextBuffer::new();
-        let _ = write!(text, "{decoded}");
-        let mut text = text.finish();
+        let mut text = a32_data
+            .and_then(|alu| alu.pc_relative_text(operand))
+            .unwrap_or_else(|| {
+                let mut text = TextBuffer::new();
+                let _ = write!(text, "{decoded}");
+                text.finish()
+            });
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
             if let Some(transfer) = single_transfer {
@@ -520,6 +540,7 @@ fn decode_arm_inner(
     );
     row.address_operand = operand;
     row.indirect_branch = indirect;
+    row.branch_unavailable = alu_pc_write.and_then(Result::err);
     row
 }
 
