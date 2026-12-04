@@ -4872,7 +4872,7 @@ def arm_revision_profile(binary: Path, directory: Path) -> None:
                     editor_options=("--mode", "code", "--arch", "thumb")) as session:
         session.resize(120, 27)
         for label, title, tokens in [
-            ("v6", b"THM v6", (b"08BA", b"41F23420", b"outside the qualified armv6", b"bx lr")),
+            ("v6", b"THM v6", (b"08BA", b"41F2", b"armv6 Thumb link prefix", b"3420", b"movs", b"bx lr")),
             ("v6t2", b"THM v6T2", (b"08BA", b"41F23420", b"mov", b"bx lr")),
         ]:
             session.send(b"\x01", "Open the Decode profile dialog")

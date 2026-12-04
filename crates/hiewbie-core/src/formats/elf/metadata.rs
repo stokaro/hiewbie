@@ -9,11 +9,11 @@ use crate::FileOffset;
 use crate::formats::compressed::{DecodeSection, DecodedSection, LogicalLocation, LogicalOffset};
 use crate::formats::{FileRange, FormatError};
 
-const MAX_METADATA_BYTES: u64 = 2 * 1024 * 1024;
-const MAX_METADATA_SECTIONS: usize = 16;
-const MAX_METADATA_STEPS: usize = 16_384;
+pub(crate) const MAX_METADATA_BYTES: u64 = 2 * 1024 * 1024;
+pub(crate) const MAX_METADATA_SECTIONS: usize = 16;
+pub(crate) const MAX_METADATA_STEPS: usize = 16_384;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) enum Contents {
     Stored { offset: u64, len: u64 },
     Logical(Arc<DecodedSection>),

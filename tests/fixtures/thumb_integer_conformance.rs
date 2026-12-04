@@ -60,12 +60,14 @@ pub fn check() -> usize {
             }
             let mut legacy = code_editor(data.clone(), endian, Some(ArmRevision::V6));
             let rows = legacy.code_rows(1).unwrap();
-            assert_eq!(
-                rows[0].instruction.status,
-                DecodeStatus::Unsupported,
-                "{row}"
-            );
-            assert_eq!(rows[0].instruction.bytes(), data, "{row}");
+            let first = u16::from_le_bytes([bytes[0], bytes[1]]);
+            let status = if first & 0xf801 == 0xe801 {
+                DecodeStatus::InvalidEncoding
+            } else {
+                DecodeStatus::Unsupported
+            };
+            assert_eq!(rows[0].instruction.status, status, "{row}");
+            assert_eq!(rows[0].instruction.bytes(), &data[..2], "{row}");
             cases += 1;
             for length in [2, 3] {
                 let mut stream = code_editor(data[..length].to_vec(), endian, None);
@@ -376,8 +378,19 @@ fn check_special_data() -> usize {
                 if status == DecodeStatus::Decoded {
                     assert_eq!(decoded.text, expected, "{row}, {endian:?}, {revision:?}");
                 }
-                if expected != "bx pc" {
-                    assert!(rows[0].branch_target().is_none(), "{row}, {endian:?}");
+                let target_mode = match expected {
+                    "bx pc" => Some(DecodeMode::Arm),
+                    "mov pc, pc" => Some(DecodeMode::Thumb),
+                    _ => None,
+                };
+                assert_eq!(
+                    rows[0]
+                        .branch_target()
+                        .map(|target| (target.address, target.mode)),
+                    target_mode.map(|mode| (VirtualAddress::new(4), mode)),
+                    "{row}, {endian:?}"
+                );
+                if target_mode.is_none() {
                     assert!(rows[0].branch_number.is_none(), "{row}, {endian:?}");
                 }
                 cases += 1;
@@ -523,6 +536,178 @@ fn check_wide_adr_references() -> usize {
         }
     }
     cases
+}
+
+pub fn check_thumb_link_and_pc_move() -> usize {
+    let v6 = Some(ArmRevision::V6);
+    let v6t2 = Some(ArmRevision::V6T2);
+    let base = VirtualAddress::new(0x1000);
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let encode = |words: &[u16]| {
+            words
+                .iter()
+                .flat_map(|word| match endian {
+                    Endian::Little => word.to_le_bytes(),
+                    Endian::Big => word.to_be_bytes(),
+                })
+                .collect::<Vec<_>>()
+        };
+        // H1 and H2, H1 and H3 at both source alignments, and MOV PC,PC
+        // in ARMv6 and with the two relevant Thumb-2 IT states.
+        for (words, source, target, target_mode, revision, text) in [
+            (
+                [0xf000, 0xf802, 0x2701, 0x2702, 0x2703, 0x2704],
+                0,
+                8,
+                DecodeMode::Thumb,
+                v6,
+                "bl 0x1008",
+            ),
+            (
+                [0xf000, 0xe802, 0x2701, 0x2702, 0x0000, 0xe1a0],
+                0,
+                8,
+                DecodeMode::Arm,
+                v6,
+                "blx 0x1008",
+            ),
+            (
+                [0x2701, 0xf000, 0xe802, 0x2702, 0x0000, 0xe1a0],
+                2,
+                8,
+                DecodeMode::Arm,
+                v6,
+                "blx 0x1008",
+            ),
+            (
+                [0x46ff, 0x2701, 0x2702, 0x2703, 0x2704, 0x2705],
+                0,
+                4,
+                DecodeMode::Thumb,
+                v6,
+                "mov pc, pc",
+            ),
+            (
+                [0x2701, 0x46ff, 0x2702, 0x2703, 0x2704, 0x2705],
+                2,
+                6,
+                DecodeMode::Thumb,
+                None,
+                "mov pc, pc",
+            ),
+            (
+                [0xbf08, 0x46ff, 0x2702, 0x2703, 0x2704, 0x2705],
+                2,
+                6,
+                DecodeMode::Thumb,
+                v6t2,
+                "moveq pc, pc",
+            ),
+        ] {
+            let bytes = encode(&words);
+            let mut editor = code_editor(bytes.clone(), endian, revision);
+            editor.dispatch(Command::SetRawBase(base)).unwrap();
+            let rows = editor.code_rows(3).unwrap();
+            let row = rows.iter().find(|row| row.offset.get() == source).unwrap();
+            let label = row.branch_number.unwrap();
+            let source_bytes = row.instruction.bytes();
+            let width = if text.starts_with("bl") { 4 } else { 2 };
+            assert_eq!(source_bytes, &bytes[source as usize..][..width]);
+            assert_eq!(row.instruction.text, text);
+            let branch = row.branch_target().unwrap();
+            assert_eq!(branch.address.get(), base.get() + target);
+            assert_eq!(branch.mode, target_mode);
+            editor.dispatch(Command::FollowBranch(label)).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(target));
+            assert_eq!(editor.decode_context().mode, Some(target_mode));
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0));
+            assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+            check_single_thumb_branch_reference(
+                &mut editor,
+                FileOffset::new(target),
+                FileOffset::new(source),
+                source_bytes,
+            );
+            cases += 1;
+        }
+
+        // Every unmatched legacy halfword leaves the independent B intact.
+        for (halfword, status) in [
+            (0xf000, DecodeStatus::Unsupported),
+            (0xf800, DecodeStatus::Unsupported),
+            (0xe800, DecodeStatus::Unsupported),
+            (0xe801, DecodeStatus::InvalidEncoding),
+        ] {
+            let words = [halfword, 0xe001, 0x2701, 0x2702, 0x2703];
+            let mut editor = code_editor(encode(&words), endian, v6);
+            let rows = editor.code_rows(3).unwrap();
+            assert_eq!(rows[0].instruction.bytes(), encode(&words[..1]));
+            assert_eq!(rows[0].instruction.status, status);
+            assert!(rows[0].branch_target().is_none());
+            assert_eq!(rows[1].offset.get(), 2);
+            assert_eq!(rows[1].branch_target().unwrap().address.get(), 8);
+            check_single_thumb_branch_reference(
+                &mut editor,
+                FileOffset::new(8),
+                FileOffset::new(2),
+                &encode(&[0xe001]),
+            );
+            cases += 1;
+        }
+
+        let mut editor = code_editor(encode(&[0xf000, 0xe801, 0x2701]), endian, v6);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
+        assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(rows[2].offset.get(), 4);
+        let mut editor = code_editor(encode(&[0xf000]), endian, v6);
+        assert_eq!(
+            editor.code_rows(1).unwrap()[0].instruction.status,
+            DecodeStatus::Truncated
+        );
+        let mut editor = code_editor(encode(&[0xbf04, 0x46ff, 0x2701]), endian, v6t2);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+        assert!(rows[1].branch_target().is_none());
+        let mut editor = code_editor(encode(&[0x46ff]), endian, v6);
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(0xffff_fffe)))
+            .unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.branch_target().unwrap().address.get(), 2);
+        let label = row.branch_number.unwrap();
+        assert!(editor.dispatch(Command::FollowBranch(label)).is_err());
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        cases += 4;
+    }
+    cases
+}
+
+fn check_single_thumb_branch_reference(
+    editor: &mut Editor<MemorySource>,
+    target: FileOffset,
+    source: FileOffset,
+    source_bytes: &[u8],
+) {
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: Some(false),
+        })
+        .unwrap();
+    let progress = (0..256)
+        .map(|_| editor.step_reference_list(3).unwrap())
+        .find(|&progress| progress != ReferenceListProgress::Scanning);
+    assert_eq!(progress, Some(ReferenceListProgress::Complete));
+    let hits = editor.reference_list().unwrap().hits();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].source.offset, source);
+    assert_eq!(hits[0].kind, ReferenceKind::Branch);
+    assert_eq!(hits[0].bytes(), source_bytes);
 }
 
 pub fn check_thumb_fetch_address_limit() -> usize {

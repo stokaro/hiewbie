@@ -40,3 +40,8 @@ fn aarch64_system_aliases_preserve_operands_and_other_selectors() {
 fn aarch64_mops_reports_all_copy_and_set_forms_and_operand_constraints() {
     assert_eq!(conformance::check_mops(), 1953);
 }
+
+#[test]
+fn aarch64_elf_mapping_symbols_bound_decode_navigation_and_references() {
+    assert_eq!(conformance::check_elf_mapping_symbols(), 32);
+}

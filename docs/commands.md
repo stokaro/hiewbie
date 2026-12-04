@@ -1509,8 +1509,10 @@ external PDB path is shown as metadata.
 
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.
-Enter follows the target; R follows the source record. Unsupported or zero-fill
-targets leave the cursor and bytes unchanged; source records remain browsable.
+Enter follows the target and R follows the source record. A missing target
+displays the row's diagnostic and leaves the cursor in place. Mach-O
+`LC_DYSYMTAB` rows distinguish each checked raw table from its offset and
+count fields.
 Up/Down, Page Up/Page Down and Home/End select every bounded record. Left/Right
 scroll detail text. `--structures --structure-page N` provides the complete
 headless equivalent in zero-based pages of 64 records, including all notes.
@@ -1593,6 +1595,18 @@ changes and slice selection clear it; failure leaves the context unchanged.
 Branch return restores such a hint only when the logical generation is unchanged.
 This keeps mixed ARM/Thumb navigation separate from persistent user overrides.
 
+A32 data-processing instructions that write PC have a Decode label when
+their result is known from the original instruction and its address.
+Examples include a PC-relative branch formed by ADD or SUB and a MOV with a
+constant operand. ARMv6 and ARMv6T2 apply ARM-state word alignment. Without a
+selected revision, the result must be word-aligned to resolve to the same
+destination across revisions. Missing register, carry, or saved processor
+state leaves the cursor in place and gives a reason. The checked source
+remains available to F6 when the code destination is resolved. Thumb
+`MOV PC, PC` follows a checked Thumb destination at source VA + 4, including
+from the final slot of an IT block.
+[Arm ALUWritePC rules](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=48).
+
 A32 and Thumb-2 `LDR PC` literal rows support both
 `navigate.open-branch-slot` to inspect the word in Hex and
 `navigate.follow-branch` to follow its checked ARM or Thumb destination.
@@ -1663,7 +1677,12 @@ Headless `--disassemble` uses the portable decoder's instruction interpretation.
 In Code view outside edit mode, the displayed labels follow destinations in the
 current window. The default keys are 1–9 and A–Z. Direct branches keep Code open.
 An AArch64 branch requires an aligned destination with all four instruction
-bytes backed by a contiguous file span. In a mapped x86 image,
+bytes backed by a contiguous file span. In automatic AArch64 ELF Decode,
+`$x` markers start instruction ranges and `$d` markers display inline data as
+raw bytes. The entire destination instruction must fit within its range.
+Branches into marked data or unverified ranges after a mapping failure
+have no follow label. A PC-relative data operand can still open the backed
+bytes in Hex. In a mapped x86 image,
 fixed-address and PC-relative memory operands and address-like MOV literals
 open Hex at the target byte. A numbered near indirect CALL or JMP reads the
 complete file-backed pointer and opens Code at its checked destination. The
@@ -1675,9 +1694,10 @@ files, numbered ADR, literal loads into general-purpose registers, and supported
 PC-relative stores open the backed target byte in Hex. AArch64 ADR, ADRP, and
 literal memory operands also open Hex when the checked target has file backing.
 
-The configured return key (0 by default) returns from a branch or the Hex
-view opened by a data operand and cycles through reference hits. Returning
-from that Hex view restores the previous Decode window. The configured
+In the HIEW x86 profile, following a numbered code target starts Decode at
+the destination byte. The configured return key (0 by default) restores the
+previous Decode window after a branch or a data operand and cycles through
+reference hits. The configured
 branch key still follows a physical branch origin after an ordinary byte edit.
 Backspace uses the general history and cycles through current Decode references. Windows contain at most 256 rows.
 Code navigation and movement histories are bounded
@@ -1700,8 +1720,10 @@ branch exchanges ARM and Thumb states. Changing it resets cached decode state
 and retires analysis-derived navigation history.
 
 The revision profiles qualify integer instruction families. ARMv6 includes
-classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. ARMv6T2
-adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
+classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. A
+complete classic call occupies four bytes. An unmatched prefix or suffix
+occupies one halfword and leaves the next row available to Decode and F6.
+ARMv6T2 adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
 `SEV`. Known encodings outside the selected profile are reported with their
 original bytes and without derived targets. Generic coprocessor and other
 unqualified extensions need unrestricted Decode. Unknown and truncated inputs
@@ -1729,6 +1751,8 @@ instructions, and `$d` displays raw `db` rows for inline data. A row is bounded
 by the next marker or the section end. The headless report names instruction
 modes that differ from its opening profile. Selecting an explicit architecture
 uses that mode throughout. Stripped files use entry and navigation hints.
+Following a checked branch beyond the section covered by mapping symbols
+keeps the branch's destination mode. Return restores the previous Decode context.
 In object files, following a tagged ELF32 function or a Mach-O Thumb
 definition selects the indicated mode and opens its file-backed section
 offset. Symbols shows these destinations as `ARM FO` or `Thumb FO`.
@@ -1823,8 +1847,11 @@ supported A32 PC-relative stores, and AArch64 ADR, ADRP, LDR, LDRSW, and PRFM
 literals.
 ADRP matches the page address it encodes. The instruction-aligned Thumb scan
 carries known IT state between chunks and into Decode when opening a hit.
-Byte-by-byte scanning does not establish IT state. Automatic ARM ELF interpretation uses
-the mapping symbols to select A32 and Thumb ranges and skip marked data.
+The Code return key restores that state when cycling through visited hits
+from the current document generation and interpretation.
+Byte-by-byte scanning does not establish IT state. Automatic ELF interpretation
+uses mapping symbols to select A32, Thumb, or AArch64 ranges. Both scan
+strides skip marked data as an instruction source.
 Unmapped and ambiguous bytes are skipped. An instruction can span adjacent
 load mappings when every byte maps in both directions and the file and virtual
 addresses remain contiguous. Source bytes shared by multiple virtual mappings,
@@ -1855,13 +1882,22 @@ reference-list scan reads those tables in steps using the scan's byte budget.
 A partial record resumes at the next byte. Cancellation drops unfinished
 preparation, and a document or interpretation change invalidates it.
 The completed inventory and branch write index are cached for the logical
-image. A write that intersects any byte of an ELF pointer slot suppresses
+image. Automatic ARM and AArch64 ELF searches also prepare mapping symbols in
+budgeted steps before checking instruction sources. The initial query marks
+that preparation as pending. The completed code and data boundaries are
+cached independently of the ordinary symbol list. Compressed mapping tables
+use the same input budget and bounded decompression work. Canceling a scan
+releases its unfinished mapping preparation.
+A write that intersects any byte of an ELF pointer slot suppresses
 the conflicting result. Unaffected slots retain their exact bytes and record
 offsets. Unknown write extents limit the usable range, and unreadable loader
 tables can leave the entire ELF relocation inventory unavailable.
 For Mach-O images and objects, Decode displays checked `LC_DATA_IN_CODE`
 ranges as stored data. Aligned and byte-by-byte F6 scans skip those bytes as
-instruction starts. An incomplete table leaves verified ranges in effect
+instruction starts. Direct and statically addressed indirect x86 branches
+cannot open such a destination in Decode. F6 omits branch hits to that
+destination and still finds data operands referencing those bytes or the
+checked pointer slot. An incomplete table leaves verified ranges in effect
 and prevents a complete reference report. Use raw interpretation to inspect
 the same bytes as instructions. [Mach-O data records](format-records.md#mach-o32-mach-o64-and-universal-members)
 
@@ -1918,7 +1954,13 @@ reported as incomplete when the scan ends.
 
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search
-exhausts its scope.
+exhausts its scope. If automatic ARM or AArch64 ELF mapping symbols are damaged or exceed
+inspection limits, F6 and the result list scan only verified code ranges and
+backed relocations. They report the missing mapping metadata at the end of the
+scan. A stripped image or an explicitly selected Decode profile can use its own
+default instruction boundaries.
+[Arm ELF32 mapping symbols](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#mapping-symbols) ·
+[AArch64 ELF mapping symbols](https://github.com/ARM-software/abi-aa/blob/2025Q1/aaelf64/aaelf64.rst#565-mapping-symbols)
 
 Choose `analysis.reference-list` in the F1 command catalog to browse results.
 Leave the argument field empty to scan the selected image or the entire raw
@@ -1959,6 +2001,13 @@ Headless replays include the current page in the `references` report. Its scope,
 instruction-start policy, profile, backend version, byte order, reference
 classes, and scan position describe the analysis. Each instruction row also
 reports its effective mode, including hits in mixed ARM and Thumb code.
+In automatic ARM and AArch64 ELF interpretation, the terminal and browser list the source
+profiles in the selected range and show that ELF boundaries limit instruction
+starts. Both strides skip ELF-marked data as instruction sources. A range
+containing only marked data can still return relocation hits. JSON preserves
+the default `profile` and adds `source_profiles`, which is empty when there
+are no checked instruction sources. On incomplete scans it also reports
+`incomplete_reason`. An explicit Decode profile bypasses ELF mapping annotations.
 
 [Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types),
 the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html),

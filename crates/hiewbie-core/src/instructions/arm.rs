@@ -9,12 +9,14 @@ use super::{
 };
 use crate::formats::{Endian, VirtualAddress};
 
+mod a32_data_processing;
 mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
 mod a64_extensions;
 mod a64_fp8_conversion;
 mod a64_lsui_atomic;
+mod a64_matrix_multiply;
 mod a64_mops;
 mod a64_mte;
 mod a64_ordered_memory;
@@ -23,6 +25,7 @@ mod a64_scalar;
 mod a64_sme;
 mod a64_sme_lookup;
 mod a64_sve2_integer;
+mod a64_sve_arithmetic;
 mod a64_sve_compare;
 mod a64_sve_control;
 mod a64_sve_count;
@@ -35,6 +38,7 @@ mod a64_sve_permute;
 mod a64_sve_predicate;
 mod a64_sve_predicate_flow;
 mod a64_sve_shift;
+mod a64_sve_vector_multiply;
 mod a64_system;
 mod a64_vector_lookup;
 mod arm_crc;
@@ -176,7 +180,16 @@ fn decode_arm_inner(
     let thumb = mode == DecodeMode::Thumb;
     let width = if thumb {
         input.first_chunk().map_or(2, |&halfword| {
-            thumb_encoded_width(u16::from_le_bytes(halfword), revision)
+            let width = thumb_encoded_width(u16::from_le_bytes(halfword), revision);
+            if width == 4
+                && revision == Some(ArmRevision::V6)
+                && input.first_chunk::<4>().is_some_and(|bytes| {
+                    legacy_thumb_link_suffix(u16::from_le_bytes([bytes[2], bytes[3]])).is_none()
+                })
+            {
+                return 2;
+            }
+            width
         })
     } else {
         4
@@ -194,6 +207,12 @@ fn decode_arm_inner(
             DecodeStatus::Unsupported,
             "instruction crosses the 32-bit address space",
         );
+    }
+    if thumb
+        && revision == Some(ArmRevision::V6)
+        && let Some(row) = decode_legacy_thumb_link(bytes, input, address, render_text)
+    {
+        return row;
     }
     if let Some(revision) = revision
         && revision::later_barrier(thumb, input)
@@ -236,6 +255,17 @@ fn decode_arm_inner(
     let thumb2_prefix = thumb && revision != Some(ArmRevision::V6) && width == 4;
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
+    }
+    let a32_data = if thumb {
+        None
+    } else {
+        input
+            .first_chunk()
+            .map(|&word| u32::from_le_bytes(word))
+            .and_then(a32_data_processing::DataProcessing::from_word)
+    };
+    if let Some(reason) = a32_data.and_then(a32_data_processing::DataProcessing::invalid_operand) {
+        return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
     if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix) {
         return fallback_with_reason(
@@ -450,8 +480,12 @@ fn decode_arm_inner(
             None,
         );
     }
+    let alu_pc_write = a32_data.and_then(|alu| alu.pc_write(address, revision));
     let branch = if mode == DecodeMode::Arm {
-        arm_branch(&decoded, input, address)
+        alu_pc_write
+            .and_then(Result::ok)
+            .map(Some)
+            .or_else(|| arm_branch(&decoded, input, address))
     } else {
         thumb_branch(&decoded, input, address)
     };
@@ -461,7 +495,7 @@ fn decode_arm_inner(
             .and_then(|transfer| transfer.address_operand(address))
             .or_else(|| arm32_address_operand(&input[..length], address, mode)),
     };
-    let indirect = branch.is_none() && arm32_writes_pc(&decoded);
+    let indirect = branch.is_none() && (alu_pc_write.is_some() || arm32_writes_pc(&decoded));
     if let Some(state) = thumb_it
         && let Err(reason) = apply_thumb_it(
             state,
@@ -480,9 +514,13 @@ fn decode_arm_inner(
         );
     }
     let text = if render_text {
-        let mut text = TextBuffer::new();
-        let _ = write!(text, "{decoded}");
-        let mut text = text.finish();
+        let mut text = a32_data
+            .and_then(|alu| alu.pc_relative_text(operand))
+            .unwrap_or_else(|| {
+                let mut text = TextBuffer::new();
+                let _ = write!(text, "{decoded}");
+                text.finish()
+            });
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
             if let Some(transfer) = single_transfer {
@@ -517,6 +555,7 @@ fn decode_arm_inner(
     );
     row.address_operand = operand;
     row.indirect_branch = indirect;
+    row.branch_unavailable = alu_pc_write.and_then(Result::err);
     row
 }
 
@@ -909,6 +948,7 @@ fn decode_aarch64_inner(
         .or_else(|| a64_fp8_conversion::decode(word, render_text))
         .or_else(|| a64_sve_control::decode(word, render_text))
         .or_else(|| a64_sve_count::decode(word, render_text))
+        .or_else(|| a64_sve_arithmetic::decode(word, render_text))
         .or_else(|| a64_sve_data_movement::decode(word, render_text))
         .or_else(|| a64_sve_predicate_flow::decode(word, render_text))
         .or_else(|| a64_sve_logical::decode(word, render_text))
@@ -932,6 +972,8 @@ fn decode_aarch64_inner(
     if let Some(text) = a64_scalar::decode(word, render_text)
         .or_else(|| a64_pair::decode_unprivileged(word, render_text))
         .or_else(|| a64_advsimd::decode(word, render_text))
+        .or_else(|| a64_matrix_multiply::decode(word, render_text))
+        .or_else(|| a64_sve_vector_multiply::decode(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
     {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
@@ -1153,6 +1195,80 @@ fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {
     None
 }
 
+/// Decode the classic two-halfword form before trying Thumb-2 operand rules.
+/// Arm DDI 0406C.d, D12.2 describes the prefix and both suffix encodings.
+fn decode_legacy_thumb_link(
+    bytes: &[u8],
+    input: &[u8],
+    address: VirtualAddress,
+    render_text: bool,
+) -> Option<DecodedInstruction> {
+    let first = u16::from_le_bytes(*input.first_chunk()?);
+    match first & 0xf800 {
+        0xe800 | 0xf800 => {
+            let (status, reason) = if first & 0xf801 == 0xe801 {
+                (
+                    DecodeStatus::InvalidEncoding,
+                    "invalid armv6 Thumb BLX suffix fixed bit",
+                )
+            } else {
+                (
+                    DecodeStatus::Unsupported,
+                    "armv6 Thumb link suffix requires its preceding prefix or runtime LR",
+                )
+            };
+            return Some(fallback_with_reason(&bytes[..2], address, status, reason));
+        }
+        0xf000 => {}
+        _ => return None,
+    }
+    let Some(input) = input.first_chunk::<4>() else {
+        return Some(fallback_span(bytes, address, DecodeStatus::Truncated));
+    };
+    let second = u16::from_le_bytes([input[2], input[3]]);
+    let Some(mode) = legacy_thumb_link_suffix(second) else {
+        return Some(fallback_with_reason(
+            &bytes[..2],
+            address,
+            DecodeStatus::Unsupported,
+            "armv6 Thumb link prefix has no matching BL or BLX suffix",
+        ));
+    };
+    let (mnemonic, bias) = if mode == DecodeMode::Arm {
+        ("blx", 4 - (address.get() & 3) as i64)
+    } else {
+        ("bl", 4)
+    };
+    let high = sign_extend(u32::from(first & 0x7ff), 11) * 4096;
+    let low = i64::from(second & 0x7ff) * 2;
+    let target = relative_arm32_target(address, bias + high + low, mode);
+    let text = if render_text {
+        pc_relative_text(
+            format!("{mnemonic} $"),
+            Some(target.map(|target| target.address)),
+        )
+    } else {
+        String::new()
+    };
+    Some(instruction(
+        bytes,
+        address,
+        text,
+        DecodeStatus::Decoded,
+        target,
+    ))
+}
+
+fn legacy_thumb_link_suffix(halfword: u16) -> Option<DecodeMode> {
+    if halfword & 0xf800 == 0xf800 {
+        Some(DecodeMode::Thumb)
+    } else if halfword & 0xf801 == 0xe800 {
+        Some(DecodeMode::Arm)
+    } else {
+        None
+    }
+}
+
 /// Use architectural PC biases from the original encoding. A register branch
 /// is resolved here only when its input is the architectural PC.
 fn arm_branch(
@@ -1201,6 +1317,10 @@ fn thumb_branch(
         // The narrow BX PC uses PC+4 without silently aligning it down.
         // Special-data validation has already checked the address.
         return Some(relative_arm32_target(address, 4, DecodeMode::Arm));
+    }
+    if decoded.opcode == armv7::Opcode::MOV && bytes.starts_with(&[0xff, 0x46]) {
+        // MOV PC, PC reads the architectural PC and stays in Thumb state.
+        return Some(relative_arm32_target(address, 4, DecodeMode::Thumb));
     }
     if !matches!(
         decoded.opcode,

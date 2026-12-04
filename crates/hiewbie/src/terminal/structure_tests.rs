@@ -67,6 +67,40 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
 }
 
 #[test]
+fn macho_field_list_follows_note_owner_after_the_payload_is_rejected() {
+    let cpu = 0x0100_000c;
+    let note = macho_images::header_size(cpu)
+        + macho_images::segment_size(cpu)
+        + 2 * macho_images::section_size(cpu)
+        + 24;
+    let mut member = macho_images::file_tail_sample(cpu, true);
+    member[note + 8..note + 24].copy_from_slice(b"owner\0\xffpadding!!");
+    macho_images::put64(&mut member, note + 24, u64::MAX, true);
+    let mut original = macho_images::fat_objects(true, true);
+    original[0x2000..0x2800].copy_from_slice(&member);
+    let mut ui = ui(&original);
+    ui.editor.dispatch(Command::SelectSlice(1)).unwrap();
+    let origin = ui.editor.cursor();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::End);
+    let output = screen(&mut ui, 100, 25);
+    assert!(
+        output.contains("Command[2].DataOwner = 6F776E657200FF70616464696E672121"),
+        "{output}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        ui.editor.cursor(),
+        FileOffset::new((0x2000 + note + 8) as u64)
+    );
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn pe_header_field_list_reaches_the_last_section_name_bytes_and_returns() {
     let count = hiewbie_core::formats::MAX_FORMAT_ENTRIES - 1;
     let (original, last) = pe::many_sections_sample(0x14c, count as u16);
@@ -186,6 +220,35 @@ fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
         );
         assert_eq!(bytes(&mut ui), original);
     }
+}
+
+#[test]
+fn pe_object_table_preserves_damaged_section_ordinals_and_checked_navigation() {
+    let (original, _) = pe::damaged_section_sample(0x8664);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(0x20);
+    ui.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Down);
+    let output = screen(&mut ui, 100, 25);
+    assert!(output.contains("!.broken"), "{output}");
+    assert!(
+        output.lines().any(|line| line.contains("3 .last")),
+        "{output}"
+    );
+    let history = ui.editor.navigation_order();
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(ui.editor.navigation_order(), history);
+    assert!(ui.message.contains("outside the file"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), origin);
+    assert_eq!(bytes(&mut ui), original);
 }
 
 #[test]

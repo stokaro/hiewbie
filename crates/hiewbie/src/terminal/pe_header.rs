@@ -254,8 +254,7 @@ pub(super) fn render_sections(
     image: &Executable,
     selected: usize,
 ) {
-    // Region zero covers the image headers. Object table rows are section records only.
-    let sections = image.regions.get(1..).unwrap_or_default();
+    let sections = image.pe_sections();
     let height = (sections.len() + 5).clamp(7, 21) as u16;
     let body = dialog_surface(frame, area, PANEL_WIDTH, height, " Object table ", PANEL);
     if body.height == 0 {
@@ -272,34 +271,24 @@ pub(super) fn render_sections(
     );
     let visible = usize::from(body.height - 1);
     let start = selected.saturating_sub(visible.saturating_sub(1));
-    let base = image.image_base.map_or(0, |base| base.get());
-    let flags = image
-        .fields
-        .iter()
-        .filter(|field| {
-            field.name.starts_with("Section[") && field.name.ends_with(".Characteristics")
-        })
-        .skip(start);
-    for (row, (section, flags)) in sections
-        .iter()
-        .skip(start)
-        .zip(flags)
-        .take(visible)
-        .enumerate()
-    {
+    for (row, section) in sections.iter().skip(start).take(visible).enumerate() {
         let index = start + row;
         let cells = [
             format!("{}", index + 1),
-            escaped_text(&section.name),
-            format!("{:08X}", section.memory_size),
-            section
-                .address
-                .get()
-                .checked_sub(base)
-                .map_or_else(|| "-".to_owned(), |rva| format!("{rva:08X}")),
-            format!("{:08X}", section.file.len),
-            format!("{:08X}", section.file.offset.get()),
-            format!("{:08X}", flags.value),
+            format!(
+                "{}{}",
+                if section.unavailable.is_some() {
+                    "!"
+                } else {
+                    ""
+                },
+                escaped_text(&section.name)
+            ),
+            format!("{:08X}", section.virtual_size),
+            format!("{:08X}", section.rva.get()),
+            format!("{:08X}", section.raw_size),
+            format!("{:08X}", section.raw_offset.get()),
+            format!("{:08X}", section.characteristics),
         ];
         let style = if index == selected {
             FOCUSED_ROW

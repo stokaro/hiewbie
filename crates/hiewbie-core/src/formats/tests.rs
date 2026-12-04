@@ -357,9 +357,6 @@ fn malformed_pe_required_ranges_and_machine_width_are_rejected() {
     put64(&mut bytes, 0x98 + 24, u64::MAX - 0x100, Endian::Little);
     mutations.push(bytes);
     let mut bytes = pe_fixture(32);
-    put32(&mut bytes, 0xf8 + 20, 0xffff_ff00, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = pe_fixture(32);
     put16(&mut bytes, 0x84, 0x8664, Endian::Little);
     mutations.push(bytes);
     let mut bytes = pe_fixture(32);
@@ -470,14 +467,24 @@ fn elf_alignment_virtual_overflow_and_table_extents_are_checked() {
     put32(&mut bytes, 52 + 28, 1, Endian::Little);
     mutations.push(bytes);
     let mut bytes = elf_fixture(64, Endian::Little);
-    put64(&mut bytes, 32, u64::MAX - 8, Endian::Little);
-    mutations.push(bytes);
-    let mut bytes = elf_fixture(64, Endian::Little);
     put64(&mut bytes, 64 + 32, 0x500, Endian::Little);
     mutations.push(bytes);
     for bytes in mutations {
-        assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
+        let image = analyze(bytes).unwrap().unwrap();
+        assert!(image.regions.is_empty());
+        assert_eq!(image.records[0].status, StructureStatus::Unsupported);
+        assert!(image.records[0].target.is_none());
+        assert!(image.file_layout().unwrap().inventory_incomplete());
+        assert!(
+            image
+                .fields
+                .iter()
+                .any(|field| field.name == "Program[0].Alignment")
+        );
     }
+    let mut bytes = elf_fixture(64, Endian::Little);
+    put64(&mut bytes, 32, u64::MAX - 8, Endian::Little);
+    assert!(matches!(analyze(bytes), Err(FormatError::Invalid { .. })));
 }
 
 #[test]
@@ -573,6 +580,52 @@ fn elf_extended_program_counts_reach_the_last_load_and_keep_count_provenance() {
             ));
         }
     }
+}
+
+#[test]
+fn elf_damaged_loads_cannot_consume_the_late_load_field_budget() {
+    let endian = Endian::Little;
+    let count = 0xffff;
+    let header = 64;
+    let stride = 56;
+    let mut bytes = elf_fixture(64, endian);
+    let programs = bytes.len();
+    let sections = programs + count * stride;
+    bytes.resize(sections + 64, 0);
+    bytes.copy_within(header..header + stride, sections - stride);
+    put64(&mut bytes, 32, programs as u64, endian);
+    put64(&mut bytes, 40, sections as u64, endian);
+    put16(&mut bytes, 56, count as u16, endian);
+    put16(&mut bytes, 58, 64, endian);
+    put16(&mut bytes, 60, 1, endian);
+    put32(&mut bytes, sections + 44, count as u32, endian);
+    for index in 0..10_000 {
+        let at = programs + index * stride;
+        put32(&mut bytes, at, 1, endian);
+        put64(&mut bytes, at + 48, 3, endian);
+    }
+
+    let image = analyze(bytes).unwrap().unwrap();
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    assert_eq!(image.regions.len(), 1);
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(0x40_0100)),
+        Ok(FileOffset::new(0x100))
+    );
+    let name = format!("Program[{}].Alignment", count - 1);
+    let field = image
+        .fields
+        .iter()
+        .find(|field| field.name == name)
+        .unwrap();
+    assert_eq!(field.range.offset, FileOffset::new((sections - 8) as u64));
+    assert_eq!(field.value, 0x1000);
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("10000 invalid load descriptors"))
+    );
 }
 
 #[test]

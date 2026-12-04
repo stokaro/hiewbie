@@ -419,8 +419,13 @@ fn data_reference(instruction: &Instruction, target: VirtualAddress) -> Option<R
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum X86ReferenceOperands {
     Branches,
-    IndirectSlots { bytes_available: u64 },
-    Mapped { slot_bytes_available: usize },
+    IndirectSlots {
+        bytes_available: u64,
+    },
+    Mapped {
+        slot_bytes_available: usize,
+        target_is_marked_data: bool,
+    },
 }
 
 /// Scan instruction starts within `limit`, using any remaining bytes as lookahead.
@@ -434,6 +439,13 @@ pub(crate) fn scan_references(
     strategy: (bool, &mut PointerProbeBudget),
     mut matches_indirect: impl FnMut(usize, usize, AddressOperand, bool) -> Result<bool, Error>,
 ) -> Result<(usize, Option<InstructionReference>), Error> {
+    let target_can_be_code = !matches!(
+        operands,
+        X86ReferenceOperands::Mapped {
+            target_is_marked_data: true,
+            ..
+        }
+    );
     scan_reference_candidates(
         bytes,
         limit,
@@ -441,7 +453,7 @@ pub(crate) fn scan_references(
         profile,
         strategy,
         |start, inst, decoder, ignored, probes| {
-            if near_branch(inst) == Some(target) {
+            if target_can_be_code && near_branch(inst) == Some(target) {
                 return Some(Ok(ReferenceKind::Branch));
             }
             let length = inst.len() + ignored;
@@ -450,6 +462,7 @@ pub(crate) fn scan_references(
                 X86ReferenceOperands::Branches => return None,
                 X86ReferenceOperands::Mapped {
                     slot_bytes_available,
+                    ..
                 } => data_reference(inst, target)
                     .filter(|_| width.is_none_or(|width| width <= slot_bytes_available)),
                 X86ReferenceOperands::IndirectSlots { bytes_available } => width
@@ -463,7 +476,7 @@ pub(crate) fn scan_references(
                 return Some(Ok(kind));
             }
             // Segmented near slots use the DOS and NE paths above this scanner.
-            if profile.mode == DecodeMode::X86_16 {
+            if !target_can_be_code || profile.mode == DecodeMode::X86_16 {
                 return None;
             }
             let width = width.filter(|&width| matches!(width, 2 | 4 | 8))?;

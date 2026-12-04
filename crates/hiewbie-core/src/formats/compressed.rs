@@ -300,12 +300,23 @@ impl DecodeSection {
         &mut self,
         read: impl FnMut(u64, &mut [u8]) -> Result<(), FormatError>,
     ) -> Result<Option<DecodedSection>, FormatError> {
+        self.advance_with_budget(MAX_READ_BYTES, read)
+    }
+
+    pub(crate) fn advance_with_budget(
+        &mut self,
+        budget: usize,
+        read: impl FnMut(u64, &mut [u8]) -> Result<(), FormatError>,
+    ) -> Result<Option<DecodedSection>, FormatError> {
         if self.done {
             return Err(FormatError::Unsupported(
                 "compressed byte decode already finished",
             ));
         }
-        let result = self.advance_active(read);
+        if budget == 0 {
+            return Ok(None);
+        }
+        let result = self.advance_active(budget.min(MAX_READ_BYTES), read);
         if !matches!(result, Ok(None)) {
             self.done = true;
             self.codec = None;
@@ -317,6 +328,7 @@ impl DecodeSection {
 
     fn advance_active(
         &mut self,
+        input_budget: usize,
         mut read: impl FnMut(u64, &mut [u8]) -> Result<(), FormatError>,
     ) -> Result<Option<DecodedSection>, FormatError> {
         if self.steps == MAX_DECODE_STEPS {
@@ -325,11 +337,10 @@ impl DecodeSection {
                 limit: MAX_DECODE_STEPS,
             });
         }
-        self.steps += 1;
         let expected_input = self.source.payload.len as usize;
         if self.input.len() < expected_input {
             let at = self.input.len();
-            let end = expected_input.min(at + MAX_READ_BYTES);
+            let end = expected_input.min(at + input_budget);
             let relative = self.source.payload.offset.get() - self.slice.offset.get();
             self.input.resize(end, 0);
             if let Err(error) = read(relative + at as u64, &mut self.input[at..]) {
@@ -338,6 +349,7 @@ impl DecodeSection {
             }
             return Ok(None);
         }
+        self.steps += 1;
         if self.source.encoding == Compression::NeIterated || self.source.encoding.is_linear_page()
         {
             let bytes = if self.source.encoding == Compression::NeIterated {

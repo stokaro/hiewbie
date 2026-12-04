@@ -864,6 +864,107 @@ try {
     assert.deepEqual(await readFile(smeFixture), smeBytes);
     console.log("PASS: Chromium decoded AArch64 matrix, streaming-length, and ZT0 lookup instructions.");
 
+    const matrixFixture = join(directory, "aarch64-matrix-multiply.bin");
+    const matrixBytes = Buffer.from(
+        "20E4A26483E4E564E69808454999CB45AC998E450FE6716472A6944ED5A6976E38AF9A4E9BEF5D6E"
+        + "00E4C064020000141F2003D51F2003D5",
+        "hex",
+    );
+    await writeFile(matrixFixture, matrixBytes);
+    await selectFile("#file", matrixFixture);
+    await poll("the AArch64 matrix multiply fixture", async () =>
+        (await text("#filename")) === "aarch64-matrix-multiply.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("the ten matrix forms and the unallocated neighbor in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "fmmla z0.s, z1.s, z2.s", "fmmla z3.d, z4.d, z5.d",
+            "smmla z6.s, z7.b, z8.b", "ummla z9.s, z10.b, z11.b",
+            "usmmla z12.s, z13.b, z14.b", "bfmmla z15.s, z16.h, z17.h",
+            "smmla v18.4s, v19.16b, v20.16b", "ummla v21.4s, v22.16b, v23.16b",
+            "usmmla v24.4s, v25.16b, v26.16b", "bfmmla v27.4s, v28.8h, v29.8h",
+            "db 0x00, 0xe4, 0xc0, 0x64",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":52}');
+    await runNamed("analysis.find-references");
+    await waitPosition("000000000000002C");
+    assert.deepEqual(await readFile(matrixFixture), matrixBytes);
+    console.log("PASS: Chromium decoded ten AArch64 matrix forms and kept F6 aligned past the reserved word.");
+
+    const vectorMultiplyFixture = join(directory, "aarch64-sve-vector-multiply.bin");
+    const vectorMultiplyBytes = Buffer.from(
+        "2B6724042B77E4042B7784442B03C4442BCB04442B7B84442B8364642B1FC444"
+        + "2B2744442B3BC4442B83E4642BA7E46400800064020000141F2003D51F2003D5",
+        "hex",
+    );
+    await writeFile(vectorMultiplyFixture, vectorMultiplyBytes);
+    await selectFile("#file", vectorMultiplyFixture);
+    await poll("the AArch64 vector multiply fixture", async () =>
+        (await text("#filename")) === "aarch64-sve-vector-multiply.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE vector arithmetic and the unallocated neighbor in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "pmul z11.b, z25.b, z4.b",
+            "sqrdmulh z11.d, z25.d, z4.d",
+            "sqrdmlsh z11.s, z25.s, z4.s",
+            "sdot z11.d, z25.h, z4.h",
+            "sdot z11.s, z25.h, z4.h",
+            "usdot z11.s, z25.b, z4.b",
+            "bfdot z11.s, z25.h, z4.h",
+            "cdot z11.d, z25.h, z4.h, #270",
+            "cmla z11.h, z25.h, z4.h, #90",
+            "sqrdcmlah z11.d, z25.d, z4.d, #180",
+            "bfmlalb z11.s, z25.h, z4.h",
+            "bfmlslt z11.s, z25.h, z4.h",
+            "db 0x00, 0x80, 0x00, 0x64",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":60}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000034");
+    assert.deepEqual(await readFile(vectorMultiplyFixture), vectorMultiplyBytes);
+    console.log("PASS: Chromium decoded SVE vector multiply and dot products and found the following branch.");
+
+    const sveArithmeticFixture = join(directory, "aarch64-sve-arithmetic.bin");
+    const sveArithmeticBytes = Buffer.from(
+        "FFFFE0251FE063251FF064251FD0A825FFDFA9251FD030258BD840458BDC8145"
+        + "2B8324642B8724642B8BA4642B9B24641FE02025020000141F2003D51F2003D5",
+        "hex",
+    );
+    await writeFile(sveArithmeticFixture, sveArithmeticBytes);
+    await selectFile("#file", sveArithmeticFixture);
+    await poll("the AArch64 SVE arithmetic fixture", async () =>
+        (await text("#filename")) === "aarch64-sve-arithmetic.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE integer and floating-point arithmetic and the reserved shift in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "add z31.d, z31.d, #65280",
+            "subr z31.h, z31.h, #0, lsl #8",
+            "sqadd z31.h, z31.h, #32768",
+            "smax z31.s, z31.s, #-128",
+            "umax z31.s, z31.s, #255",
+            "mul z31.b, z31.b, #-128",
+            "cadd z11.h, z11.h, z4.h, #90",
+            "sqcadd z11.s, z11.s, z4.s, #270",
+            "fdot z11.s, z25.h, z4.h",
+            "fdot z11.h, z25.b, z4.b",
+            "fmlalb z11.h, z25.b, z4.b",
+            "fmlallbt z11.s, z25.b, z4.b",
+            "reserved shift for SVE byte arithmetic",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":60}');
+    await runNamed("analysis.find-references");
+    await waitPosition("0000000000000034");
+    assert.deepEqual(await readFile(sveArithmeticFixture), sveArithmeticBytes);
+    console.log("PASS: Chromium decoded SVE immediate, complex, and FP8 arithmetic and kept F6 aligned.");
+
     const lookupFixture = join(directory, "aarch64-vector-lookup.bin");
     const lookupBytes = Buffer.from(
         "FF735F4EFFB7FF45FFBFFF45FFBBFF4540A024451FDFE745409C24451F9F67454094844E0000404E",
@@ -2544,6 +2645,157 @@ try {
     await poll("the ARM PE relocation source in Hex", async () => (await text("#position")).includes(" Hex "));
     assert.deepEqual(await readFile(armPeFixture), armPeBytes);
     console.log("PASS: Chromium found an ARM PE instruction and its independent Thumb pointer relocation.");
+
+    const mixedArmElfBytes = Buffer.alloc(0x2a0);
+    // Linked ELF32 with one PT_LOAD and local $a, $t and $d annotations.
+    Buffer.from("7f454c46010101", "hex").copy(mixedArmElfBytes);
+    for (const [at, word] of [[16, 2], [18, 40], [40, 52], [42, 32], [44, 1], [46, 40], [48, 4]]) {
+        mixedArmElfBytes.writeUInt16LE(word, at);
+    }
+    const armSymbols = Buffer.from("\0$a\0$t\0$d\0");
+    for (const [at, word] of [
+        [20, 1], [24, 0x1000], [28, 52], [32, 0x200], [36, 0x05000200],
+        [52, 1], [56, 0x100], [60, 0x1000], [64, 0x1000], [68, 0x14],
+        [72, 0x14], [76, 5], [80, 0x100],
+    ]) {
+        mixedArmElfBytes.writeUInt32LE(word, at);
+    }
+    for (const [index, fields] of [
+        [1, [1, 6, 0x1000, 0x100, 0x14, 0, 0, 4, 0]],
+        [2, [2, 0, 0, 0x130, 64, 3, 4, 4, 16]],
+        [3, [3, 0, 0, 0x180, armSymbols.length, 0, 0, 1, 0]],
+    ]) {
+        fields.forEach((value, field) => mixedArmElfBytes.writeUInt32LE(
+            value, 0x200 + index * 40 + (field + 1) * 4,
+        ));
+    }
+    for (const [index, [symbol, address]] of [[1, 0x1000], [4, 0x1008], [7, 0x1010]].entries()) {
+        const at = 0x140 + index * 16;
+        mixedArmElfBytes.writeUInt32LE(symbol, at);
+        mixedArmElfBytes.writeUInt32LE(address, at + 4);
+        mixedArmElfBytes.writeUInt16LE(1, at + 14);
+    }
+    armSymbols.copy(mixedArmElfBytes, 0x180);
+    mixedArmElfBytes.writeUInt32LE(0xe28f0004, 0x100); // A32 ADR to 0x100c.
+    mixedArmElfBytes.writeUInt16LE(0xe000, 0x108); // Thumb B to 0x100c.
+    mixedArmElfBytes.writeUInt16LE(0x4770, 0x10c); // Thumb BX LR.
+    mixedArmElfBytes.writeUInt32LE(0xe24f000c, 0x110); // Same ADR target, but marked as data.
+    const mixedArmFixture = join(directory, "arm-elf-reference-scopes.elf");
+    await writeFile(mixedArmFixture, mixedArmElfBytes);
+    await selectFile("#file", mixedArmFixture);
+    await poll("the mixed ARM ELF fixture", async () =>
+        (await text("#filename")) === "arm-elf-reference-scopes.elf");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":268}');
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text("#dialog-form"), /Region 100\.\.114 · arm\/thumb .*Cmd.*skip marked data/);
+    assert.match(await text(referenceRows), /0100.*PC-relative \(arm\).*04008FE2/);
+    assert.match(await text(referenceRows), /0108.*Branch \(thumb\).*00E0/);
+    await referenceButton("Close");
+    await runNamed("block.select-file-range", '{"offset":272,"length":4}');
+    await runNamed("navigate.goto", '{"offset":268}');
+    await runNamed("analysis.toggle-reference-alignment");
+    await runNamed("analysis.reference-list", '{"scope":"selection"}');
+    await waitReferencePage("Page 1 · 0 hits · No references");
+    assert.match(await text("#dialog-form"), /Selection 110\.\.114 · data only .*1b.*no instruction starts/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(mixedArmFixture), mixedArmElfBytes);
+    console.log("PASS: Chromium reported mixed ARM ELF reference profiles and excluded marked data.");
+
+    const mappedA64ElfBytes = Buffer.alloc(0x340);
+    const a64Symbols = Buffer.from("\0$x\0$d.literal\0$x.resume\0");
+    const a64Base = 0x10000;
+    Buffer.from("7f454c46020201", "hex").copy(mappedA64ElfBytes);
+    for (const [at, value, width] of [
+        [16, 2, 2], [18, 183, 2], [20, 1, 4], [24, a64Base, 8],
+        [32, 64, 8], [40, 0x200, 8], [52, 64, 2], [54, 56, 2],
+        [56, 1, 2], [58, 64, 2], [60, 5, 2],
+        [64, 1, 4], [68, 5, 4], [72, 0x100, 8], [80, a64Base, 8],
+        [88, a64Base, 8], [96, 0x40, 8], [104, 0x40, 8], [112, 1, 8],
+    ]) {
+        if (width === 8) mappedA64ElfBytes.writeBigUInt64BE(BigInt(value), at);
+        else mappedA64ElfBytes.writeUIntBE(value, at, width);
+    }
+    const a64FieldLayout = [[4, 4], [8, 8], [16, 8], [24, 8], [32, 8], [40, 4], [44, 4], [48, 8], [56, 8]];
+    for (const [index, fields] of [
+        [1, [1, 6, a64Base, 0x100, 0x1c, 0, 0, 4, 0]],
+        [2, [2, 0, 0, 0x160, 96, 3, 4, 8, 24]],
+        [3, [3, 0, 0, 0x1c0, a64Symbols.length, 0, 0, 1, 0]],
+        [4, [4, 0, 0, 0x1e0, 24, 2, 0, 8, 24]],
+    ]) {
+        fields.forEach((value, field) => {
+            const [offset, width] = a64FieldLayout[field];
+            const at = 0x200 + index * 64 + offset;
+            if (width === 8) mappedA64ElfBytes.writeBigUInt64BE(BigInt(value), at);
+            else mappedA64ElfBytes.writeUInt32BE(value, at);
+        });
+    }
+    for (const [index, [symbol, offset]] of [[1, 0], [4, 4], [15, 16]].entries()) {
+        const at = 0x178 + index * 24;
+        mappedA64ElfBytes.writeUInt32BE(symbol, at);
+        mappedA64ElfBytes.writeUInt16BE(1, at + 6);
+        mappedA64ElfBytes.writeBigUInt64BE(BigInt(a64Base + offset), at + 8);
+    }
+    a64Symbols.copy(mappedA64ElfBytes, 0x1c0);
+    for (const [at, value] of [[0x1e0, a64Base + 8], [0x1e8, 1027], [0x1f0, a64Base + 20]]) {
+        mappedA64ElfBytes.writeBigUInt64BE(BigInt(value), at);
+    }
+    // A64 instruction bytes are little-endian even in this big-endian ELF.
+    Buffer.from("05000014040000140000000000000000FDFFFF17C0035FD660FFFF10", "hex")
+        .copy(mappedA64ElfBytes, 0x100);
+    const mappedA64Elf = join(directory, "aarch64-elf-mapping-symbols.elf");
+    await writeFile(mappedA64Elf, mappedA64ElfBytes);
+    await selectFile("#file", mappedA64Elf);
+    await poll("the mixed AArch64 ELF fixture", async () =>
+        (await text("#filename")) === "aarch64-elf-mapping-symbols.elf");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":260}');
+    await poll("the inline ARM64 data row in Decode", async () =>
+        (await text("#viewport")).includes("ELF $d mapping"));
+    await runNamed("navigate.goto", '{"offset":276}');
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text("#dialog-form"), /Region 100\.\.140 · aarch64 .*skip marked data/);
+    assert.match(await text(referenceRows), /0100.*Branch.*05000014/);
+    assert.match(await text(referenceRows), /0108.*Relocated pointer/);
+    assert.doesNotMatch(await text(referenceRows), /0104.*Branch/);
+    await referenceButton("Close");
+    await runNamed("block.select-file-range", '{"offset":260,"length":12}');
+    await runNamed("navigate.goto", '{"offset":276}');
+    await runNamed("analysis.toggle-reference-alignment");
+    await runNamed("analysis.reference-list", '{"scope":"selection"}');
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text("#dialog-form"), /Selection 104\.\.110 · data only .*no instruction starts/);
+    assert.match(await text(referenceRows), /0108.*Relocated pointer/);
+    await referenceButton("Close");
+    await runNamed("analysis.toggle-reference-alignment");
+    assert.deepEqual(await readFile(mappedA64Elf), mappedA64ElfBytes);
+    console.log("PASS: Chromium excluded marked AArch64 ELF data from instruction scans and kept its relocation.");
+
+    const damagedArmElf = join(directory, "arm-elf-unavailable-mapping-symbols.elf");
+    const damagedArmElfBytes = Buffer.from(mixedArmElfBytes);
+    damagedArmElfBytes.writeUInt32LE(8, 0x250 + 36); // Invalid SHT_SYMTAB entry width.
+    await writeFile(damagedArmElf, damagedArmElfBytes);
+    await selectFile("#file", damagedArmElf);
+    await poll("the ARM ELF with invalid mapping symbols", async () =>
+        (await text("#filename")) === "arm-elf-unavailable-mapping-symbols.elf");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":268}');
+    await key("F6");
+    await waitStatus("Reference scan incomplete: ARM ELF mapping symbols unavailable");
+    await waitPosition("000000000000010C");
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 0 hits · Incomplete ARM ELF mapping symbols");
+    assert.match(await text("#dialog-form"), /Region 100\.\.114 · no checked code/);
+    await referenceButton("Close");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0110.*PC-relative.*0C004FE2/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(damagedArmElf), damagedArmElfBytes);
+    console.log("PASS: Chromium distinguished incomplete ARM ELF metadata from an explicit profile.");
 
     const conflictingPeFixture = join(directory, "pe-conflicting-base-writes.exe");
     const conflictingPeBytes = Buffer.from(peImportBytes);

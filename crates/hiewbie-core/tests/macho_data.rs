@@ -25,3 +25,13 @@ fn x86_decode_and_references_stop_at_macho_data() {
 fn a64_branch_navigation_and_f6_refuse_marked_data_as_code() {
     assert_eq!(conformance::check_marked_branch_destination(), 1);
 }
+
+#[test]
+fn x86_branch_navigation_refuses_marked_data_and_keeps_pointer_slots() {
+    assert_eq!(conformance::check_x86_marked_branch_navigation(), 2);
+}
+
+#[test]
+fn x86_f6_keeps_data_references_separate_from_branch_destinations() {
+    assert_eq!(conformance::check_x86_marked_branch_references(), 2);
+}

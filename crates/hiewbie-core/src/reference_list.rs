@@ -61,6 +61,21 @@ impl ReferenceList {
         self.progress
     }
 
+    /// Why an exhausted list could not prove complete coverage.
+    pub fn incomplete_reason(&self) -> Option<&'static str> {
+        (self.progress == ReferenceListProgress::Incomplete).then_some(
+            if self.query.arm_mappings_incomplete {
+                if matches!(self.query.mode, crate::instructions::DecodeMode::Aarch64) {
+                    "Incomplete AArch64 ELF mapping symbols"
+                } else {
+                    "Incomplete ARM ELF mapping symbols"
+                }
+            } else {
+                "Incomplete relocation metadata"
+            },
+        )
+    }
+
     pub fn has_previous_page(&self) -> bool {
         !self.history.is_empty()
     }
@@ -113,6 +128,18 @@ impl ReferenceList {
         if self.progress != ReferenceListProgress::Scanning {
             return Ok(self.progress);
         }
+        let budget = if self.scan.arm_target_pending() {
+            let Some(budget) = self.scan.prepare_arm_target(analysis, document, budget)? else {
+                return Ok(ReferenceListProgress::Scanning);
+            };
+            self.query = self
+                .scan
+                .query(analysis, self.query.scope, self.query.domain);
+            self.start = self.scan.clone();
+            budget
+        } else {
+            budget
+        };
         let checkpoint = self.scan.clone();
         match self.scan.step(analysis, document, budget) {
             Ok(SearchProgress::Found(_)) => {
@@ -131,9 +158,11 @@ impl ReferenceList {
             Ok(SearchProgress::NotFound | SearchProgress::DifferentByteMiss { .. }) => {
                 self.progress = ReferenceListProgress::Complete;
             }
-            Err(Error::ReferenceScanIncomplete) => {
-                self.progress = ReferenceListProgress::Incomplete
-            }
+            Err(
+                Error::ReferenceScanIncomplete
+                | Error::ReferenceArmMappingsIncomplete
+                | Error::ReferenceAarch64MappingsIncomplete,
+            ) => self.progress = ReferenceListProgress::Incomplete,
             Err(error) => return Err(error),
         }
         Ok(self.progress)

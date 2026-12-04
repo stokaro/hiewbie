@@ -146,10 +146,13 @@ impl ReferenceBrowser {
             hiewbie_core::formats::Endian::Little => "LE",
             hiewbie_core::formats::Endian::Big => "BE",
         };
-        let profile = query.arm_revision.map_or_else(
-            || query.mode.to_string(),
-            |revision| format!("{} {revision}", query.mode),
-        );
+        let mut profile = query.source_profile_label();
+        if let Some(revision) = query
+            .arm_revision
+            .filter(|_| !query.source_modes().is_empty())
+        {
+            profile.push_str(&format!(" {revision}"));
+        }
         let end = query.range.offset.get() + query.range.len;
         let policy = if query.mode.is_x86() && query.hiew_x86 {
             " HIEW"
@@ -170,9 +173,12 @@ impl ReferenceBrowser {
             ReferenceListProgress::More => format!("{} hits  PgDn more", list.hits().len()),
             ReferenceListProgress::Complete if list.hits().is_empty() => "No references".to_owned(),
             ReferenceListProgress::Complete => format!("{} hits  end", list.hits().len()),
-            ReferenceListProgress::Incomplete => {
-                format!("{} hits  incomplete relocation metadata", list.hits().len())
-            }
+            ReferenceListProgress::Incomplete => format!(
+                "{} hits  {}",
+                list.hits().len(),
+                list.incomplete_reason()
+                    .unwrap_or("Incomplete reference metadata"),
+            ),
         };
         let back = if list.has_previous_page() {
             "  PgUp back"
@@ -215,7 +221,10 @@ impl ReferenceBrowser {
                 }
                 _ => hit.kind.to_string(),
             };
-            if let Some(mode) = hit.instruction_mode.filter(|&mode| mode != query.mode) {
+            if let Some(mode) = hit
+                .instruction_mode
+                .filter(|_| query.source_modes().len() > 1)
+            {
                 kind.push_str(&format!(" ({mode})"));
             }
             let label = format!("{:016X}  {kind:<24}  {code}", hit.source.offset.get());

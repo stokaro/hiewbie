@@ -1,0 +1,91 @@
+# LLVM MC 23.1.6 --triple=aarch64-none-elf -mattr=+sve2p2,+i8mm,+bf16,+sve-b16b16,+fp8,+fp8dot2,+fp8dot4,+fp8fma,+ssve-fp8dot2,+ssve-fp8dot4,+ssve-fp8fma,+f16f32dot -show-encoding
+# Family	Bytes in file order	LLVM MC source	Expected text or status
+a64-sve-complex-add	00D80045	cadd z0.b, z0.b, z0.b, #90	cadd z0.b, z0.b, z0.b, #90
+a64-sve-complex-add	FFDB0045	cadd z31.b, z31.b, z31.b, #90	cadd z31.b, z31.b, z31.b, #90
+a64-sve-complex-add	8BD80045	cadd z11.b, z11.b, z4.b, #90	cadd z11.b, z11.b, z4.b, #90
+a64-sve-complex-add	00DC0045	cadd z0.b, z0.b, z0.b, #270	cadd z0.b, z0.b, z0.b, #270
+a64-sve-complex-add	FFDF0045	cadd z31.b, z31.b, z31.b, #270	cadd z31.b, z31.b, z31.b, #270
+a64-sve-complex-add	8BDC0045	cadd z11.b, z11.b, z4.b, #270	cadd z11.b, z11.b, z4.b, #270
+a64-sve-complex-add	00D84045	cadd z0.h, z0.h, z0.h, #90	cadd z0.h, z0.h, z0.h, #90
+a64-sve-complex-add	FFDB4045	cadd z31.h, z31.h, z31.h, #90	cadd z31.h, z31.h, z31.h, #90
+a64-sve-complex-add	8BD84045	cadd z11.h, z11.h, z4.h, #90	cadd z11.h, z11.h, z4.h, #90
+a64-sve-complex-add	00DC4045	cadd z0.h, z0.h, z0.h, #270	cadd z0.h, z0.h, z0.h, #270
+a64-sve-complex-add	FFDF4045	cadd z31.h, z31.h, z31.h, #270	cadd z31.h, z31.h, z31.h, #270
+a64-sve-complex-add	8BDC4045	cadd z11.h, z11.h, z4.h, #270	cadd z11.h, z11.h, z4.h, #270
+a64-sve-complex-add	00D88045	cadd z0.s, z0.s, z0.s, #90	cadd z0.s, z0.s, z0.s, #90
+a64-sve-complex-add	FFDB8045	cadd z31.s, z31.s, z31.s, #90	cadd z31.s, z31.s, z31.s, #90
+a64-sve-complex-add	8BD88045	cadd z11.s, z11.s, z4.s, #90	cadd z11.s, z11.s, z4.s, #90
+a64-sve-complex-add	00DC8045	cadd z0.s, z0.s, z0.s, #270	cadd z0.s, z0.s, z0.s, #270
+a64-sve-complex-add	FFDF8045	cadd z31.s, z31.s, z31.s, #270	cadd z31.s, z31.s, z31.s, #270
+a64-sve-complex-add	8BDC8045	cadd z11.s, z11.s, z4.s, #270	cadd z11.s, z11.s, z4.s, #270
+a64-sve-complex-add	00D8C045	cadd z0.d, z0.d, z0.d, #90	cadd z0.d, z0.d, z0.d, #90
+a64-sve-complex-add	FFDBC045	cadd z31.d, z31.d, z31.d, #90	cadd z31.d, z31.d, z31.d, #90
+a64-sve-complex-add	8BD8C045	cadd z11.d, z11.d, z4.d, #90	cadd z11.d, z11.d, z4.d, #90
+a64-sve-complex-add	00DCC045	cadd z0.d, z0.d, z0.d, #270	cadd z0.d, z0.d, z0.d, #270
+a64-sve-complex-add	FFDFC045	cadd z31.d, z31.d, z31.d, #270	cadd z31.d, z31.d, z31.d, #270
+a64-sve-complex-add	8BDCC045	cadd z11.d, z11.d, z4.d, #270	cadd z11.d, z11.d, z4.d, #270
+a64-sve-complex-add	00D80145	sqcadd z0.b, z0.b, z0.b, #90	sqcadd z0.b, z0.b, z0.b, #90
+a64-sve-complex-add	FFDB0145	sqcadd z31.b, z31.b, z31.b, #90	sqcadd z31.b, z31.b, z31.b, #90
+a64-sve-complex-add	8BD80145	sqcadd z11.b, z11.b, z4.b, #90	sqcadd z11.b, z11.b, z4.b, #90
+a64-sve-complex-add	00DC0145	sqcadd z0.b, z0.b, z0.b, #270	sqcadd z0.b, z0.b, z0.b, #270
+a64-sve-complex-add	FFDF0145	sqcadd z31.b, z31.b, z31.b, #270	sqcadd z31.b, z31.b, z31.b, #270
+a64-sve-complex-add	8BDC0145	sqcadd z11.b, z11.b, z4.b, #270	sqcadd z11.b, z11.b, z4.b, #270
+a64-sve-complex-add	00D84145	sqcadd z0.h, z0.h, z0.h, #90	sqcadd z0.h, z0.h, z0.h, #90
+a64-sve-complex-add	FFDB4145	sqcadd z31.h, z31.h, z31.h, #90	sqcadd z31.h, z31.h, z31.h, #90
+a64-sve-complex-add	8BD84145	sqcadd z11.h, z11.h, z4.h, #90	sqcadd z11.h, z11.h, z4.h, #90
+a64-sve-complex-add	00DC4145	sqcadd z0.h, z0.h, z0.h, #270	sqcadd z0.h, z0.h, z0.h, #270
+a64-sve-complex-add	FFDF4145	sqcadd z31.h, z31.h, z31.h, #270	sqcadd z31.h, z31.h, z31.h, #270
+a64-sve-complex-add	8BDC4145	sqcadd z11.h, z11.h, z4.h, #270	sqcadd z11.h, z11.h, z4.h, #270
+a64-sve-complex-add	00D88145	sqcadd z0.s, z0.s, z0.s, #90	sqcadd z0.s, z0.s, z0.s, #90
+a64-sve-complex-add	FFDB8145	sqcadd z31.s, z31.s, z31.s, #90	sqcadd z31.s, z31.s, z31.s, #90
+a64-sve-complex-add	8BD88145	sqcadd z11.s, z11.s, z4.s, #90	sqcadd z11.s, z11.s, z4.s, #90
+a64-sve-complex-add	00DC8145	sqcadd z0.s, z0.s, z0.s, #270	sqcadd z0.s, z0.s, z0.s, #270
+a64-sve-complex-add	FFDF8145	sqcadd z31.s, z31.s, z31.s, #270	sqcadd z31.s, z31.s, z31.s, #270
+a64-sve-complex-add	8BDC8145	sqcadd z11.s, z11.s, z4.s, #270	sqcadd z11.s, z11.s, z4.s, #270
+a64-sve-complex-add	00D8C145	sqcadd z0.d, z0.d, z0.d, #90	sqcadd z0.d, z0.d, z0.d, #90
+a64-sve-complex-add	FFDBC145	sqcadd z31.d, z31.d, z31.d, #90	sqcadd z31.d, z31.d, z31.d, #90
+a64-sve-complex-add	8BD8C145	sqcadd z11.d, z11.d, z4.d, #90	sqcadd z11.d, z11.d, z4.d, #90
+a64-sve-complex-add	00DCC145	sqcadd z0.d, z0.d, z0.d, #270	sqcadd z0.d, z0.d, z0.d, #270
+a64-sve-complex-add	FFDFC145	sqcadd z31.d, z31.d, z31.d, #270	sqcadd z31.d, z31.d, z31.d, #270
+a64-sve-complex-add	8BDCC145	sqcadd z11.d, z11.d, z4.d, #270	sqcadd z11.d, z11.d, z4.d, #270
+a64-sve-complex-add	00580045	.inst 0x45005800	-
+a64-sve-complex-add	009C0045	.inst 0x45009c00	-
+a64-sve-complex-add	00CC0045	.inst 0x4500cc00	-
+a64-sve-complex-add	005C0145	.inst 0x45015c00	-
+a64-sve-complex-add	00C80145	.inst 0x4501c800	-
+a64-sve-complex-add	00D80245	.inst 0x4502d800	-
+a64-sve-complex-add	00D80345	.inst 0x4503d800	-
+a64-sve-complex-add	00D80445	.inst 0x4504d800	-
+a64-sve-complex-add	00D80545	.inst 0x4505d800	-
+a64-sve-complex-add	00D80845	.inst 0x4508d800	-
+a64-sve-complex-add	00D80945	.inst 0x4509d800	-
+a64-sve-complex-add	00D81045	.inst 0x4510d800	-
+a64-sve-complex-add	00D81145	.inst 0x4511d800	-
+a64-sve-complex-add	00984045	.inst 0x45409800	-
+a64-sve-complex-add	00984145	.inst 0x45419800	-
+a64-sve-complex-add	00D84245	.inst 0x4542d800	-
+a64-sve-complex-add	00D84345	.inst 0x4543d800	-
+a64-sve-complex-add	00D84445	.inst 0x4544d800	-
+a64-sve-complex-add	00D84545	.inst 0x4545d800	-
+a64-sve-complex-add	00D84845	.inst 0x4548d800	-
+a64-sve-complex-add	00D84945	.inst 0x4549d800	-
+a64-sve-complex-add	00D85045	.inst 0x4550d800	-
+a64-sve-complex-add	00D85145	.inst 0x4551d800	-
+a64-sve-complex-add	009C8045	.inst 0x45809c00	-
+a64-sve-complex-add	00D88245	.inst 0x4582d800	-
+a64-sve-complex-add	00D88345	.inst 0x4583d800	-
+a64-sve-complex-add	00D88445	.inst 0x4584d800	-
+a64-sve-complex-add	00D88545	.inst 0x4585d800	-
+a64-sve-complex-add	00D88845	.inst 0x4588d800	-
+a64-sve-complex-add	00D88945	.inst 0x4589d800	-
+a64-sve-complex-add	00D89045	.inst 0x4590d800	-
+a64-sve-complex-add	00D89145	.inst 0x4591d800	-
+a64-sve-complex-add	009CC045	.inst 0x45c09c00	-
+a64-sve-complex-add	00D8C245	.inst 0x45c2d800	-
+a64-sve-complex-add	00D8C345	.inst 0x45c3d800	-
+a64-sve-complex-add	00D8C445	.inst 0x45c4d800	-
+a64-sve-complex-add	00D8C545	.inst 0x45c5d800	-
+a64-sve-complex-add	00D8C845	.inst 0x45c8d800	-
+a64-sve-complex-add	00D8C945	.inst 0x45c9d800	-
+a64-sve-complex-add	00D8D045	.inst 0x45d0d800	-
+a64-sve-complex-add	00D8D145	.inst 0x45d1d800	-

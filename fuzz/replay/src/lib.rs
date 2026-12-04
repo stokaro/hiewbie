@@ -9,10 +9,14 @@ mod formats;
 mod search;
 mod source;
 
+#[path = "../../../tests/fixtures/a32_data_processing_conformance.rs"]
+mod a32_data_processing_conformance;
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod aarch64_decode_conformance;
 #[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
 mod arm_literal_conformance;
+#[path = "../../../tests/fixtures/arm_mode_navigation_conformance.rs"]
+mod arm_mode_navigation_conformance;
 #[path = "../../../tests/fixtures/arm_neon_conformance.rs"]
 mod arm_neon_conformance;
 #[path = "../../../tests/fixtures/arm_pc_write_conformance.rs"]
@@ -23,8 +27,12 @@ mod arm_system_conformance;
 mod dos_fixture;
 #[path = "../../../tests/fixtures/dos_near_slot_conformance.rs"]
 mod dos_near_slot_conformance;
+#[path = "../../../tests/fixtures/elf_load_conformance.rs"]
+mod elf_load_conformance;
 #[path = "../../../tests/fixtures/macho_data_conformance.rs"]
 mod macho_data_conformance;
+#[path = "../../../tests/fixtures/macho_segment_conformance.rs"]
+mod macho_segment_conformance;
 #[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
@@ -91,6 +99,7 @@ impl Target {
 pub fn replay(target: Target) -> usize {
     let mut count = if target == Target::Decoder {
         x86_decode_conformance::check_portable_corpus()
+            + x86_decode_conformance::check_x86_decode_invalidation()
             + x86_decode_conformance::check_hiew_x87_boundaries()
             + x86_decode_conformance::check_hiew_3dnow_boundaries()
             + x86_decode_conformance::check_hiew_system_boundaries()
@@ -125,6 +134,7 @@ pub fn replay(target: Target) -> usize {
             + aarch64_decode_conformance::check_compare_branch_corpus()
             + aarch64_decode_conformance::check_branch_destination_spans()
             + aarch64_decode_conformance::check_address_domain()
+            + aarch64_decode_conformance::check_elf_mapping_symbols()
             + aarch64_decode_conformance::check_register_offset_and_prefetch()
             + arm_neon_conformance::check()
             + arm_neon_conformance::check_structure_transfers()
@@ -133,6 +143,8 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_mixed_and_permute()
             + arm_neon_conformance::check_register_transfers()
             + arm_pc_write_conformance::check()
+            + arm_mode_navigation_conformance::check()
+            + arm_mode_navigation_conformance::check_thumb_reference_history()
             + dos_near_slot_conformance::check()
             + dos_near_slot_conformance::check_com()
             + ne_far_slot_conformance::check()
@@ -140,11 +152,17 @@ pub fn replay(target: Target) -> usize {
             + reference_mapping_conformance::check()
             + reference_mapping_conformance::check_hiew_hint_references()
             + reference_mapping_conformance::check_branch_navigation()
+            + elf_load_conformance::check()
+            + macho_segment_conformance::check()
             + macho_data_conformance::check_mapped_inline_data()
             + macho_data_conformance::check_malformed_inline_data()
             + macho_data_conformance::check_member_selection_and_edits()
             + macho_data_conformance::check_x86_boundary()
             + macho_data_conformance::check_marked_branch_destination()
+            + macho_data_conformance::check_x86_marked_branch_navigation()
+            + macho_data_conformance::check_x86_marked_branch_references()
+            + a32_data_processing_conformance::check_operands()
+            + a32_data_processing_conformance::check_pc_writes()
             + arm_literal_conformance::check()
             + arm_literal_conformance::check_a32_single_transfers()
             + arm_literal_conformance::check_a32_extra_transfers()
@@ -154,6 +172,7 @@ pub fn replay(target: Target) -> usize {
             + arm_system_conformance::check_exception_returns()
             + thumb_integer_conformance::check()
             + thumb_integer_conformance::check_thumb_fetch_address_limit()
+            + thumb_integer_conformance::check_thumb_link_and_pc_move()
             + thumb_integer_conformance::check_a32_fetch_address_limit()
     } else {
         0

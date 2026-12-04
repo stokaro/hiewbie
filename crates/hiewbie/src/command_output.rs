@@ -51,12 +51,15 @@ pub(super) fn write_catalog(json: bool, output: &mut impl Write) -> io::Result<(
 struct ReferenceReport<'a> {
     page: u64,
     state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete_reason: Option<&'static str>,
     scope: &'static str,
     start: String,
     length: String,
     target: String,
     domain: &'static str,
     profile: String,
+    source_profiles: Vec<String>,
     decoder_backend: &'static str,
     endian: &'static str,
     arm_revision: Option<String>,
@@ -91,6 +94,7 @@ impl<'a> ReferenceReport<'a> {
                 ReferenceListProgress::Complete => "complete",
                 ReferenceListProgress::Incomplete => "incomplete",
             },
+            incomplete_reason: list.incomplete_reason(),
             scope: match query.scope {
                 ReferenceScope::Image if query.domain == ReferenceDomain::Raw => "file",
                 ReferenceScope::Image => "image",
@@ -108,6 +112,11 @@ impl<'a> ReferenceReport<'a> {
                 ReferenceDomain::Ne => "ne",
             },
             profile: query.mode.to_string(),
+            source_profiles: query
+                .source_modes()
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             decoder_backend: query.mode.backend(),
             endian: match query.endian {
                 Endian::Little => "little",

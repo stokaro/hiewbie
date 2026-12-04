@@ -10,6 +10,16 @@ use hiewbie_core::{
 #[path = "aarch64_images.rs"]
 mod aarch64_images;
 
+#[path = "aarch64_elf_mapping_conformance.rs"]
+mod elf_mappings;
+
+pub fn check_elf_mapping_symbols() -> usize {
+    elf_mappings::check_mapping_symbols()
+        + elf_mappings::check_mapping_changes()
+        + elf_mappings::check_bounded_preparation()
+        + elf_mappings::check_bounded_compressed_preparation()
+}
+
 fn word_bytes(text: &str) -> [u8; 4] {
     u32::from_str_radix(text, 16).unwrap().to_be_bytes()
 }
@@ -47,6 +57,11 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
         .chain(include_str!("aarch64-sve-float.tsv").lines())
         .chain(include_str!("aarch64-fp8-conversions.tsv").lines())
+        .chain(include_str!("aarch64-matrix-multiply.tsv").lines())
+        .chain(include_str!("aarch64-sve-vector-multiply.tsv").lines())
+        .chain(include_str!("aarch64-sve-immediate-arithmetic.tsv").lines())
+        .chain(include_str!("aarch64-sve-fp-vector-multiply.tsv").lines())
+        .chain(include_str!("aarch64-sve-complex-add.tsv").lines())
         .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sve2-bitwise.tsv").lines())
         .chain(include_str!("aarch64-sve2-widening.tsv").lines())
@@ -129,6 +144,11 @@ pub fn check_versioned_corpus() -> usize {
             || family.starts_with("a64-register-")
             || family.starts_with("a64-fp-")
             || family.starts_with("a64-fp8-")
+            || family.starts_with("a64-matrix-")
+            || family.starts_with("a64-sve-vector-multiply-")
+            || family == "a64-sve-immediate-arithmetic"
+            || family == "a64-sve-fp-vector-multiply"
+            || family == "a64-sve-complex-add"
             || family.starts_with("a64-advsimd-arrangement-")
             || family.starts_with("a64-advsimd-immediate-")
             || family.starts_with("a64-advsimd-multiply-")
@@ -153,17 +173,33 @@ pub fn check_versioned_corpus() -> usize {
     cases
         + check_reserved_pstate_selectors()
         + check_system_reference_boundary()
-        + check_fp8_reference_boundary()
+        + check_extension_reference_boundary(concat!(
+            include_str!("aarch64-fp8-conversions.tsv"),
+            include_str!("aarch64-matrix-multiply.tsv")
+        ))
+        + check_extension_reference_boundary(include_str!("aarch64-sve-vector-multiply.tsv"))
+        + check_extension_reference_boundary(include_str!("aarch64-sve-immediate-arithmetic.tsv"))
+        + check_extension_reference_boundary(include_str!("aarch64-sve-fp-vector-multiply.tsv"))
+        + check_extension_reference_boundary(include_str!("aarch64-sve-complex-add.tsv"))
 }
 
-fn check_fp8_reference_boundary() -> usize {
-    use hiewbie_core::{ReferenceKind, ReferenceListProgress};
-
-    let mut bytes: Vec<u8> = include_str!("aarch64-fp8-conversions.tsv")
+fn check_extension_reference_boundary(fixture: &str) -> usize {
+    let bytes: Vec<u8> = fixture
         .lines()
         .filter(|row| !row.starts_with('#'))
         .flat_map(|row| word_bytes(row.split('\t').nth(1).unwrap()))
         .collect();
+    // Leave room for the following branch in each bounded Decode viewport.
+    bytes
+        .chunks(4 * (hiewbie_core::MAX_CODE_ROWS - 1))
+        .map(check_extension_reference_bytes)
+        .sum()
+}
+
+fn check_extension_reference_bytes(source: &[u8]) -> usize {
+    use hiewbie_core::{ReferenceKind, ReferenceListProgress};
+
+    let mut bytes = source.to_vec();
     let branch = FileOffset::new(bytes.len() as u64);
     bytes.extend(
         [0x1400_0002u32, 0xd503_201f, 0xd503_201f]
@@ -201,7 +237,7 @@ fn check_fp8_reference_boundary() -> usize {
         let list = editor.reference_list().unwrap();
         assert_eq!(list.progress(), ReferenceListProgress::Complete);
         let [hit] = list.hits() else {
-            panic!("expected only the branch after FP8 conversions");
+            panic!("expected only the branch after the extension instructions");
         };
         assert_eq!(hit.kind, ReferenceKind::Branch);
         assert_eq!(hit.source.offset, branch);

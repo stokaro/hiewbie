@@ -15,15 +15,30 @@ pub(super) fn inspect<S: ByteSource>(
     at: u64,
     commands_end: u64,
     record: &mut StructureRecord,
+    index: usize,
 ) -> Result<(), FormatError> {
     let duplicate = image.signature.is_some();
     let mut blob = None;
     let mut coverage = None;
-    if !duplicate && record.record.len == 16 {
+    if record.record.len == 16 {
         let command = reader.read::<16>(at)?;
         let offset = u64::from(u32_at(&command, 8, image.endian));
         let size = u64::from(u32_at(&command, 12, image.endian));
-        if offset >= commands_end && size >= 12 {
+        reader.field(
+            image,
+            format!("Command[{index}].FileOffset"),
+            offset,
+            at + 8,
+            4,
+        )?;
+        reader.field(
+            image,
+            format!("Command[{index}].FileSize"),
+            size,
+            at + 12,
+            4,
+        )?;
+        if !duplicate && offset >= commands_end && size >= 12 {
             blob = reader.range(offset, size).ok();
             if blob.is_some()
                 && let Some(limit) = code_limit(reader, offset, size)?

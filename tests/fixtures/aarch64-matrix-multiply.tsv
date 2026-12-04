@@ -1,0 +1,75 @@
+# LLVM MC 23.1.6: -triple=aarch64-none-elf -mattr=+sve,+f32mm,+f64mm,+i8mm,+bf16 -show-encoding
+# Family	Bytes in file order	LLVM MC source	Expected text or status
+a64-matrix-f32mm	00E4A064	fmmla z0.s, z0.s, z0.s	fmmla z0.s, z0.s, z0.s
+a64-matrix-f32mm	FFE7BF64	fmmla z31.s, z31.s, z31.s	fmmla z31.s, z31.s, z31.s
+a64-matrix-f32mm	1FE4B064	fmmla z31.s, z0.s, z16.s	fmmla z31.s, z0.s, z16.s
+a64-matrix-f32mm	EFE7A164	fmmla z15.s, z31.s, z1.s	fmmla z15.s, z31.s, z1.s
+a64-matrix-f32mm	83E6A764	fmmla z3.s, z20.s, z7.s	fmmla z3.s, z20.s, z7.s
+a64-matrix-f64mm	00E4E064	fmmla z0.d, z0.d, z0.d	fmmla z0.d, z0.d, z0.d
+a64-matrix-f64mm	FFE7FF64	fmmla z31.d, z31.d, z31.d	fmmla z31.d, z31.d, z31.d
+a64-matrix-f64mm	1FE4F064	fmmla z31.d, z0.d, z16.d	fmmla z31.d, z0.d, z16.d
+a64-matrix-f64mm	EFE7E164	fmmla z15.d, z31.d, z1.d	fmmla z15.d, z31.d, z1.d
+a64-matrix-f64mm	83E6E764	fmmla z3.d, z20.d, z7.d	fmmla z3.d, z20.d, z7.d
+a64-matrix-sve-i8mm	00980045	smmla z0.s, z0.b, z0.b	smmla z0.s, z0.b, z0.b
+a64-matrix-sve-i8mm	FF9B1F45	smmla z31.s, z31.b, z31.b	smmla z31.s, z31.b, z31.b
+a64-matrix-sve-i8mm	1F981045	smmla z31.s, z0.b, z16.b	smmla z31.s, z0.b, z16.b
+a64-matrix-sve-i8mm	EF9B0145	smmla z15.s, z31.b, z1.b	smmla z15.s, z31.b, z1.b
+a64-matrix-sve-i8mm	839A0745	smmla z3.s, z20.b, z7.b	smmla z3.s, z20.b, z7.b
+a64-matrix-sve-i8mm	0098C045	ummla z0.s, z0.b, z0.b	ummla z0.s, z0.b, z0.b
+a64-matrix-sve-i8mm	FF9BDF45	ummla z31.s, z31.b, z31.b	ummla z31.s, z31.b, z31.b
+a64-matrix-sve-i8mm	1F98D045	ummla z31.s, z0.b, z16.b	ummla z31.s, z0.b, z16.b
+a64-matrix-sve-i8mm	EF9BC145	ummla z15.s, z31.b, z1.b	ummla z15.s, z31.b, z1.b
+a64-matrix-sve-i8mm	839AC745	ummla z3.s, z20.b, z7.b	ummla z3.s, z20.b, z7.b
+a64-matrix-sve-i8mm	00988045	usmmla z0.s, z0.b, z0.b	usmmla z0.s, z0.b, z0.b
+a64-matrix-sve-i8mm	FF9B9F45	usmmla z31.s, z31.b, z31.b	usmmla z31.s, z31.b, z31.b
+a64-matrix-sve-i8mm	1F989045	usmmla z31.s, z0.b, z16.b	usmmla z31.s, z0.b, z16.b
+a64-matrix-sve-i8mm	EF9B8145	usmmla z15.s, z31.b, z1.b	usmmla z15.s, z31.b, z1.b
+a64-matrix-sve-i8mm	839A8745	usmmla z3.s, z20.b, z7.b	usmmla z3.s, z20.b, z7.b
+a64-matrix-sve-bf16	00E46064	bfmmla z0.s, z0.h, z0.h	bfmmla z0.s, z0.h, z0.h
+a64-matrix-sve-bf16	FFE77F64	bfmmla z31.s, z31.h, z31.h	bfmmla z31.s, z31.h, z31.h
+a64-matrix-sve-bf16	1FE47064	bfmmla z31.s, z0.h, z16.h	bfmmla z31.s, z0.h, z16.h
+a64-matrix-sve-bf16	EFE76164	bfmmla z15.s, z31.h, z1.h	bfmmla z15.s, z31.h, z1.h
+a64-matrix-sve-bf16	83E66764	bfmmla z3.s, z20.h, z7.h	bfmmla z3.s, z20.h, z7.h
+a64-matrix-simd-i8mm	00A4804E	smmla v0.4s, v0.16b, v0.16b	smmla v0.4s, v0.16b, v0.16b
+a64-matrix-simd-i8mm	FFA79F4E	smmla v31.4s, v31.16b, v31.16b	smmla v31.4s, v31.16b, v31.16b
+a64-matrix-simd-i8mm	1FA4904E	smmla v31.4s, v0.16b, v16.16b	smmla v31.4s, v0.16b, v16.16b
+a64-matrix-simd-i8mm	EFA7814E	smmla v15.4s, v31.16b, v1.16b	smmla v15.4s, v31.16b, v1.16b
+a64-matrix-simd-i8mm	83A6874E	smmla v3.4s, v20.16b, v7.16b	smmla v3.4s, v20.16b, v7.16b
+a64-matrix-simd-i8mm	00A4806E	ummla v0.4s, v0.16b, v0.16b	ummla v0.4s, v0.16b, v0.16b
+a64-matrix-simd-i8mm	FFA79F6E	ummla v31.4s, v31.16b, v31.16b	ummla v31.4s, v31.16b, v31.16b
+a64-matrix-simd-i8mm	1FA4906E	ummla v31.4s, v0.16b, v16.16b	ummla v31.4s, v0.16b, v16.16b
+a64-matrix-simd-i8mm	EFA7816E	ummla v15.4s, v31.16b, v1.16b	ummla v15.4s, v31.16b, v1.16b
+a64-matrix-simd-i8mm	83A6876E	ummla v3.4s, v20.16b, v7.16b	ummla v3.4s, v20.16b, v7.16b
+a64-matrix-simd-i8mm	00AC804E	usmmla v0.4s, v0.16b, v0.16b	usmmla v0.4s, v0.16b, v0.16b
+a64-matrix-simd-i8mm	FFAF9F4E	usmmla v31.4s, v31.16b, v31.16b	usmmla v31.4s, v31.16b, v31.16b
+a64-matrix-simd-i8mm	1FAC904E	usmmla v31.4s, v0.16b, v16.16b	usmmla v31.4s, v0.16b, v16.16b
+a64-matrix-simd-i8mm	EFAF814E	usmmla v15.4s, v31.16b, v1.16b	usmmla v15.4s, v31.16b, v1.16b
+a64-matrix-simd-i8mm	83AE874E	usmmla v3.4s, v20.16b, v7.16b	usmmla v3.4s, v20.16b, v7.16b
+a64-matrix-simd-bf16	00EC406E	bfmmla v0.4s, v0.8h, v0.8h	bfmmla v0.4s, v0.8h, v0.8h
+a64-matrix-simd-bf16	FFEF5F6E	bfmmla v31.4s, v31.8h, v31.8h	bfmmla v31.4s, v31.8h, v31.8h
+a64-matrix-simd-bf16	1FEC506E	bfmmla v31.4s, v0.8h, v16.8h	bfmmla v31.4s, v0.8h, v16.8h
+a64-matrix-simd-bf16	EFEF416E	bfmmla v15.4s, v31.8h, v1.8h	bfmmla v15.4s, v31.8h, v1.8h
+a64-matrix-simd-bf16	83EE476E	bfmmla v3.4s, v20.8h, v7.8h	bfmmla v3.4s, v20.8h, v7.8h
+# Undecoded neighbors checked with LLVM objdump 23.1.6 using +sve2,+f32mm,+f64mm,+i8mm,+bf16,+fp8.
+a64-matrix-neighbor	009C0045	-	-
+a64-matrix-neighbor	00984045	-	-
+a64-matrix-neighbor	009C8045	-	-
+a64-matrix-neighbor	0098A045	-	invalid
+a64-matrix-neighbor	009CC045	-	-
+a64-matrix-neighbor	0098E045	-	invalid
+a64-matrix-neighbor	00E06064	-	-
+a64-matrix-neighbor	00E44064	-	-
+a64-matrix-neighbor	00E0A064	-	-
+a64-matrix-neighbor	00E48064	-	-
+a64-matrix-neighbor	00E0E064	-	-
+a64-matrix-neighbor	00E4C064	-	-
+a64-matrix-neighbor	00A0804E	-	-
+a64-matrix-neighbor	00A4800E	-	-
+a64-matrix-neighbor	00A8804E	-	-
+a64-matrix-neighbor	00AC800E	-	-
+a64-matrix-neighbor	00AC806E	-	-
+a64-matrix-neighbor	00A0806E	-	-
+a64-matrix-neighbor	00A4802E	-	-
+a64-matrix-neighbor	00E8406E	-	-
+a64-matrix-neighbor	00EC402E	-	-
+a64-matrix-neighbor	00EC006E	-	-

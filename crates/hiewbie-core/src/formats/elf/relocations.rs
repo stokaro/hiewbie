@@ -40,6 +40,10 @@ enum Aarch64Instruction {
     LoadLiteral,
     Adr,
     Adrp,
+    AddLow12,
+    LoadStoreLow12 { width: u8 },
+    GotLoad32Low12,
+    GotLoad64Low12,
     TestBranch,
     ConditionalBranch,
     Jump,
@@ -57,6 +61,16 @@ impl Aarch64Instruction {
             Self::Adr if word & 0x9f00_0000 == 0x1000_0000 => (adr_field(word), 21, 1),
             // AAELF64 uses the unscaled field of ADRP as the REL addend.
             Self::Adrp if word & 0x9f00_0000 == 0x9000_0000 => (adr_field(word), 21, 1),
+            Self::AddLow12 if word & 0x7fc0_0000 == 0x1100_0000 => ((word >> 10) & 0xfff, 12, 1),
+            Self::LoadStoreLow12 { width } if unsigned_memory_width(word) == Some(width) => {
+                ((word >> 10) & 0xfff, 12, i64::from(width))
+            }
+            Self::GotLoad32Low12 if word & 0xffc0_0000 == 0xb940_0000 => {
+                ((word >> 10) & 0xfff, 12, 4)
+            }
+            Self::GotLoad64Low12 if word & 0xffc0_0000 == 0xf940_0000 => {
+                ((word >> 10) & 0xfff, 12, 8)
+            }
             Self::TestBranch if word & 0x7e00_0000 == 0x3600_0000 => ((word >> 5) & 0x3fff, 14, 4),
             Self::ConditionalBranch
                 if word & 0xff00_0000 == 0x5400_0000 || word & 0x7e00_0000 == 0x3400_0000 =>
@@ -73,6 +87,21 @@ impl Aarch64Instruction {
 
 fn adr_field(word: u32) -> u32 {
     (((word >> 5) & 0x7ffff) << 2) | ((word >> 29) & 3)
+}
+
+fn unsigned_memory_width(word: u32) -> Option<u8> {
+    if word & 0x3b00_0000 != 0x3900_0000 {
+        return None;
+    }
+    let size = word >> 30;
+    let vector = word & 0x0400_0000 != 0;
+    let opcode = (word >> 22) & 3;
+    match (vector, size, opcode) {
+        (_, _, 0 | 1) | (false, 0..=2, 2) | (false, 0 | 1, 3) => Some(1 << size),
+        (true, 0, 2 | 3) => Some(16),
+        // The size=3, opc=2 integer form is PRFM. The other fields here are reserved.
+        _ => None,
+    }
 }
 
 impl Type {
@@ -425,15 +454,15 @@ fn ordinary<S: ByteSource>(
         let (record, logical_record) = contents.record(relative, size, reader.slice)?;
         let at = record.offset.get() - reader.slice.offset.get();
         let description = relocation_type(layout.raw_machine, layout.bitness, kind).or_else(|| {
-            if (layout.raw_machine, layout.bitness) == (183, 64) {
-                aarch64_instruction_relocation(kind)
+            if layout.raw_machine == 183 {
+                aarch64_instruction_relocation(layout.bitness, kind)
             } else {
                 None
             }
         });
         let supported_info = matches!(
             (layout.raw_machine, layout.bitness),
-            (3 | 40, 32) | (62, 32 | 64) | (183, 64)
+            (3 | 40, 32) | (62 | 183, 32 | 64)
         );
         let mut detail = format!(
             "{}; r_offset=0x{offset:X}; r_info=0x{info:X}",
@@ -1152,17 +1181,61 @@ pub(crate) fn relocation_width(machine: u16, bits: u8, kind: u32) -> Option<u64>
 
 // Instruction relocations describe a place in the section inventory. Keep
 // these types separate from the dynamic pointer write-width catalog.
-fn aarch64_instruction_relocation(kind: u32) -> Option<Type> {
-    use Aarch64Instruction::{Adr, Adrp, Call, ConditionalBranch, Jump, LoadLiteral, TestBranch};
-    let (name, instruction) = match kind {
-        273 => ("R_AARCH64_LD_PREL_LO19", LoadLiteral),
-        274 => ("R_AARCH64_ADR_PREL_LO21", Adr),
-        275 => ("R_AARCH64_ADR_PREL_PG_HI21", Adrp),
-        276 => ("R_AARCH64_ADR_PREL_PG_HI21_NC", Adrp),
-        279 => ("R_AARCH64_TSTBR14", TestBranch),
-        280 => ("R_AARCH64_CONDBR19", ConditionalBranch),
-        282 => ("R_AARCH64_JUMP26", Jump),
-        283 => ("R_AARCH64_CALL26", Call),
+fn aarch64_instruction_relocation(bits: u8, kind: u32) -> Option<Type> {
+    use Aarch64Instruction::{
+        AddLow12, Adr, Adrp, Call, ConditionalBranch, GotLoad32Low12, GotLoad64Low12, Jump,
+        LoadLiteral, LoadStoreLow12, TestBranch,
+    };
+    let (name, instruction) = match (bits, kind) {
+        (32, 9) => ("R_AARCH64_P32_LD_PREL_LO19", LoadLiteral),
+        (32, 10) => ("R_AARCH64_P32_ADR_PREL_LO21", Adr),
+        (32, 11) => ("R_AARCH64_P32_ADR_PREL_PG_HI21", Adrp),
+        (32, 12) => ("R_AARCH64_P32_ADD_ABS_LO12_NC", AddLow12),
+        (32, 13) => (
+            "R_AARCH64_P32_LDST8_ABS_LO12_NC",
+            LoadStoreLow12 { width: 1 },
+        ),
+        (32, 14) => (
+            "R_AARCH64_P32_LDST16_ABS_LO12_NC",
+            LoadStoreLow12 { width: 2 },
+        ),
+        (32, 15) => (
+            "R_AARCH64_P32_LDST32_ABS_LO12_NC",
+            LoadStoreLow12 { width: 4 },
+        ),
+        (32, 16) => (
+            "R_AARCH64_P32_LDST64_ABS_LO12_NC",
+            LoadStoreLow12 { width: 8 },
+        ),
+        (32, 17) => (
+            "R_AARCH64_P32_LDST128_ABS_LO12_NC",
+            LoadStoreLow12 { width: 16 },
+        ),
+        (32, 18) => ("R_AARCH64_P32_TSTBR14", TestBranch),
+        (32, 19) => ("R_AARCH64_P32_CONDBR19", ConditionalBranch),
+        (32, 20) => ("R_AARCH64_P32_JUMP26", Jump),
+        (32, 21) => ("R_AARCH64_P32_CALL26", Call),
+        (32, 26) => ("R_AARCH64_P32_ADR_GOT_PAGE", Adrp),
+        (32, 27) => ("R_AARCH64_P32_LD32_GOT_LO12_NC", GotLoad32Low12),
+        (64, 273) => ("R_AARCH64_LD_PREL_LO19", LoadLiteral),
+        (64, 274) => ("R_AARCH64_ADR_PREL_LO21", Adr),
+        (64, 275) => ("R_AARCH64_ADR_PREL_PG_HI21", Adrp),
+        (64, 276) => ("R_AARCH64_ADR_PREL_PG_HI21_NC", Adrp),
+        (64, 277) => ("R_AARCH64_ADD_ABS_LO12_NC", AddLow12),
+        (64, 278) => ("R_AARCH64_LDST8_ABS_LO12_NC", LoadStoreLow12 { width: 1 }),
+        (64, 279) => ("R_AARCH64_TSTBR14", TestBranch),
+        (64, 280) => ("R_AARCH64_CONDBR19", ConditionalBranch),
+        (64, 282) => ("R_AARCH64_JUMP26", Jump),
+        (64, 283) => ("R_AARCH64_CALL26", Call),
+        (64, 284) => ("R_AARCH64_LDST16_ABS_LO12_NC", LoadStoreLow12 { width: 2 }),
+        (64, 285) => ("R_AARCH64_LDST32_ABS_LO12_NC", LoadStoreLow12 { width: 4 }),
+        (64, 286) => ("R_AARCH64_LDST64_ABS_LO12_NC", LoadStoreLow12 { width: 8 }),
+        (64, 299) => (
+            "R_AARCH64_LDST128_ABS_LO12_NC",
+            LoadStoreLow12 { width: 16 },
+        ),
+        (64, 311) => ("R_AARCH64_ADR_GOT_PAGE", Adrp),
+        (64, 312) => ("R_AARCH64_LD64_GOT_LO12_NC", GotLoad64Low12),
         _ => return None,
     };
     Some(Type {

@@ -1,20 +1,22 @@
 //! On-demand, bounded symbol/import/export metadata over logical document bytes.
 //!
-//! Tables are loaded on demand, including for automatic ARM ELF Decode.
+//! Tables are loaded on demand, including for automatic ARM and AArch64 ELF Decode.
 //! Table failures leave the existing image mappings and raw-byte editing available.
 
 use crate::formats::compressed::LogicalLocation;
 use std::collections::BTreeMap;
 
 use crate::formats::{
-    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, PointerRelocation, Rva,
-    VirtualAddress,
+    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, Machine,
+    PointerRelocation, Rva, VirtualAddress,
 };
 use crate::instructions::DecodeMode;
 use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 mod elf;
-pub(crate) use elf::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
+pub(crate) use elf::{
+    ArmMappingInventory, ElfBranchPointers, ElfMappingLoad, ElfReferenceLoad, ElfReferenceMetadata,
+};
 mod macho;
 mod pe;
 
@@ -121,6 +123,7 @@ pub struct SymbolDependency {
 pub(crate) enum ArmMappingKind {
     Arm,
     Thumb,
+    Aarch64,
     Data,
 }
 
@@ -129,6 +132,7 @@ impl ArmMappingKind {
         match self {
             Self::Arm => Some(DecodeMode::Arm),
             Self::Thumb => Some(DecodeMode::Thumb),
+            Self::Aarch64 => Some(DecodeMode::Aarch64),
             Self::Data => None,
         }
     }
@@ -138,6 +142,16 @@ impl ArmMappingKind {
 pub(crate) struct ArmMapping {
     pub range: FileRange,
     pub kind: ArmMappingKind,
+}
+
+impl ArmMapping {
+    pub(crate) fn applies_to(image: &Executable) -> bool {
+        matches!(
+            (image.format, image.machine),
+            (BinaryFormat::Elf32, Machine::Arm)
+                | (BinaryFormat::Elf32 | BinaryFormat::Elf64, Machine::Aarch64)
+        )
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -156,6 +170,7 @@ pub struct SymbolTable {
     logical_records: BTreeMap<usize, LogicalLocation>,
     logical_targets: BTreeMap<usize, LogicalLocation>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
+    pub(crate) arm_mappings_incomplete: bool,
     dyld_reference_sources: Option<DyldReferenceSources>,
     /// Coverage limitations, including loader metadata that is not interpreted.
     pub notes: Vec<String>,
@@ -179,6 +194,7 @@ impl SymbolTable {
             logical_records: BTreeMap::new(),
             logical_targets: BTreeMap::new(),
             arm_mappings: Vec::new(),
+            arm_mappings_incomplete: false,
             dyld_reference_sources: None,
             notes: Vec::new(),
         }

@@ -240,7 +240,7 @@ function renderReferencePanel(page) {
             : `Preparing metadata · ${page.metadata_bytes_read} B read`,
         more: "More results",
         complete: page.rows.length ? "End of results" : "No references",
-        incomplete: "Incomplete relocation metadata",
+        incomplete: page.incomplete_reason ?? "Incomplete reference metadata",
     };
     const count = page.rows.length;
     const hits = count === 1 ? "1 hit" : `${count} hits`;

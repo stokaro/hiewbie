@@ -297,7 +297,92 @@ fn scalar_type_matrix_has_independent_patch_widths_in_both_orders_and_table_kind
 }
 
 #[test]
-fn aarch64_pc_relative_relocations_check_instruction_bytes_and_addends() {
+fn aarch64_ilp32_instruction_relocations_keep_elf32_provenance() {
+    // These P32 relocation numbers and instruction classes are emitted by LLVM MC.
+    let cases = [
+        (9, "LD_PREL_LO19", 0x58ff_ffa3, -12),
+        (10, "ADR_PREL_LO21", 0x1080_0001, -1048576),
+        (11, "ADR_PREL_PG_HI21", 0xb0ff_ffe2, -3),
+        (12, "ADD_ABS_LO12_NC", 0x1100_a3eb, 40),
+        (13, "LDST8_ABS_LO12_NC", 0x397f_fc02, -1),
+        (14, "LDST16_ABS_LO12_NC", 0x793f_fc03, -2),
+        (15, "LDST32_ABS_LO12_NC", 0xb9bf_fc04, -4),
+        (16, "LDST64_ABS_LO12_NC", 0xfd3f_fc05, -8),
+        (17, "LDST128_ABS_LO12_NC", 0x3dff_fc06, -16),
+        (18, "TSTBR14", 0x368c_0000, -32768),
+        (19, "CONDBR19", 0x54ff_ff91, -16),
+        (20, "JUMP26", 0x1600_0000, -134217728),
+        (21, "CALL26", 0x95ff_ffff, 134217724),
+        (26, "ADR_GOT_PAGE", 0xf0ff_ffe7, -1),
+        (27, "LD32_GOT_LO12_NC", 0xb97f_fce7, -4),
+    ];
+    let label = "Relocation[3:0]";
+    for big in [false, true] {
+        for file_type in [1, 2, 3] {
+            for (kind, name, word, addend) in cases {
+                for rela in [false, true] {
+                    let mut bytes = single(32, big, file_type, 183, kind, rela);
+                    put32(&mut bytes, 0x208, word, false);
+                    let image = analyze(bytes);
+                    let row = record(&image, label);
+                    assert_eq!(row.status, StructureStatus::Interpreted, "{}", row.detail);
+                    assert_eq!(
+                        row.record,
+                        range(RELOCATIONS as u64, if rela { 12 } else { 8 })
+                    );
+                    assert_eq!(row.target, Some(range(0x208, 4)));
+                    assert!(
+                        row.detail.contains(&format!("R_AARCH64_P32_{name};")),
+                        "{}",
+                        row.detail
+                    );
+                    let expected = if rela {
+                        "; explicit addend=-7;".into()
+                    } else {
+                        format!("; stored raw=0x{word:X}; implicit addend={addend};")
+                    };
+                    assert!(row.detail.contains(&expected), "{}", row.detail);
+                    assert_eq!(
+                        record(&image, "Relocation[3:0].Symbol").target,
+                        Some(range(SYMBOLS as u64 + 16, 16))
+                    );
+                    assert!(
+                        image
+                            .pointer_relocations
+                            .iter()
+                            .all(|relocation| relocation.source != range(0x208, 4))
+                    );
+                }
+            }
+        }
+        for (kind, word, offset, expected) in [
+            (27, 0xf97f_fce7, 8, "expected AArch64 instruction"), // LP64 GOT load
+            (27, 0xb93f_fce7, 8, "expected AArch64 instruction"), // STR
+            (27, 0xb97f_fce7, 9, "misaligned"),
+            (27, 0xb97f_fce7, 64, "exceeds"),
+            (0xfe, 0xb97f_fce7, 8, "type=254; symbol=1"),
+        ] {
+            for rela in [false, true] {
+                let mut bytes = single(32, big, 1, 183, kind, rela);
+                put32(&mut bytes, 0x208, word, false);
+                put32(&mut bytes, RELOCATIONS, offset, big);
+                let image = analyze(bytes);
+                let row = record(&image, label);
+                assert_eq!(row.status, StructureStatus::Unsupported);
+                assert_eq!(row.target, None);
+                assert!(row.detail.contains(expected), "{expected}: {}", row.detail);
+                assert_eq!(row.record.offset, FileOffset::new(RELOCATIONS as u64));
+                assert_eq!(
+                    record(&image, "Relocation[3:0].Symbol").target,
+                    Some(range(SYMBOLS as u64 + 16, 16))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn aarch64_instruction_relocations_check_instruction_bytes_and_addends() {
     // Words independently assembled with LLVM MC 23.1.6. ADRP uses the signed
     // immediate before scaling, so its -12288-byte displacement has addend -3.
     let cases = [
@@ -317,6 +402,15 @@ fn aarch64_pc_relative_relocations_check_instruction_bytes_and_addends() {
         (280, "CONDBR19", 0x547f_ffe0, 1048572),
         (282, "JUMP26", 0x1600_0000, -134217728),
         (283, "CALL26", 0x95ff_ffff, 134217724),
+        (277, "ADD_ABS_LO12_NC", 0x913f_e0a3, -8),
+        (277, "ADD_ABS_LO12_NC", 0x1100_a3eb, 40),
+        (278, "LDST8_ABS_LO12_NC", 0x397f_fc02, -1),
+        (284, "LDST16_ABS_LO12_NC", 0x793f_fc03, -2),
+        (285, "LDST32_ABS_LO12_NC", 0xb9bf_fc04, -4),
+        (286, "LDST64_ABS_LO12_NC", 0xfd3f_fc05, -8),
+        (299, "LDST128_ABS_LO12_NC", 0x3dff_fc06, -16),
+        (311, "ADR_GOT_PAGE", 0xf0ff_ffe7, -1),
+        (312, "LD64_GOT_LO12_NC", 0xf97f_fce7, -8),
     ];
     for big in [false, true] {
         for file_type in [1, 2, 3] {
@@ -360,6 +454,17 @@ fn aarch64_pc_relative_relocations_check_instruction_bytes_and_addends() {
             (274, 0x9000_0000, 8, "expected AArch64 instruction"),
             (275, 0x1000_0000, 8, "expected AArch64 instruction"),
             (280, 0x3600_0000, 8, "expected AArch64 instruction"),
+            (277, 0xd100_20a3, 8, "expected AArch64 instruction"), // SUB
+            (277, 0x9140_20a3, 8, "expected AArch64 instruction"), // shifted ADD
+            (278, 0x3861_6802, 8, "expected AArch64 instruction"), // register offset
+            (284, 0x7840_2003, 8, "expected AArch64 instruction"), // unscaled offset
+            (285, 0xf940_0404, 8, "expected AArch64 instruction"), // 64-bit LDR
+            (286, 0xf9bf_fc00, 8, "expected AArch64 instruction"), // PRFM
+            (299, 0x7dff_fc06, 8, "expected AArch64 instruction"), // reserved SIMD size
+            (311, 0x1000_0007, 8, "expected AArch64 instruction"), // ADR
+            (312, 0xf93f_fce7, 8, "expected AArch64 instruction"), // STR to GOT
+            (312, 0xf97f_fce7, 9, "misaligned"),
+            (312, 0xf97f_fce7, 64, "exceeds"),
             (283, 0x9400_0000, 9, "misaligned"),
             (283, 0x9400_0000, 64, "exceeds"),
         ] {
@@ -477,7 +582,7 @@ fn unknown_type_and_machine_keep_raw_info_without_invented_destinations() {
     );
     assert_eq!(record(&image, "Relocation[3:1]").target, None);
     assert!(record(&image, "Relocation[3:1].Symbol").target.is_some());
-    for (machine, bits) in [(8, 64), (183, 32), (40, 64)] {
+    for (machine, bits) in [(8, 32), (8, 64), (40, 64)] {
         let image = analyze(single(bits, false, 2, machine, 1, true));
         let relocation = record(&image, "Relocation[3:0]");
         assert_eq!(relocation.target, None);

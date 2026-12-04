@@ -1,15 +1,44 @@
 use super::{
-    AddressError, BinaryFormat, Endian, Executable, FormatError, ImageSignature,
-    MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind,
+    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, ImageSignature,
+    MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Machine, Reader, Region, Rva, StructureKind,
     StructureRecord, StructureStatus, VirtualAddress, image, name, u16_at, u32_at, u64_at,
 };
 use crate::{ByteSource, FileOffset};
 
 const SECTION_ALIGNMENT: &str = "Optional.SectionAlignment";
+const SECTION_HEADER_SIZE: u64 = 40;
 
 // Every accepted section has ten stored fields. One load region belongs to the
 // headers, so reserve the remaining space for the fixed image header fields.
 pub(super) const MAX_FIELDS: usize = 10 * (MAX_FORMAT_ENTRIES - 1) + 64;
+
+/// One stored PE section descriptor, in original section table order.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PeSection {
+    pub name: String,
+    pub rva: Rva,
+    pub virtual_size: u64,
+    pub raw_offset: FileOffset,
+    pub raw_size: u64,
+    pub characteristics: u32,
+    pub header: FileRange,
+    pub unavailable: Option<&'static str>,
+}
+
+impl Executable {
+    pub fn pe_sections(&self) -> &[PeSection] {
+        &self.pe_sections
+    }
+
+    /// Return the checked mapping corresponding to a stored section row.
+    pub fn pe_section_region_index(&self, index: usize) -> Option<usize> {
+        let header = self.pe_sections.get(index)?.header.offset;
+        // Mappings retain section-header order even when damaged rows are omitted.
+        self.regions
+            .binary_search_by_key(&header, |region| region.header.offset)
+            .ok()
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Directory {
@@ -92,7 +121,7 @@ pub(super) fn parse<S: ByteSource>(
     let directory_bytes = optional_size - minimum as u64;
     let stored_directories = declared_directories.min(directory_bytes / Directory::SIZE);
     let table = optional + optional_size;
-    reader.table(table, count, 40)?;
+    reader.table(table, count, SECTION_HEADER_SIZE)?;
     if count == MAX_FORMAT_ENTRIES {
         return Err(FormatError::Limit {
             resource: "load regions",
@@ -101,7 +130,7 @@ pub(super) fn parse<S: ByteSource>(
     }
     let headers_size = u64::from(u32_at(&bytes, 60, Endian::Little));
     let memory_size = u64::from(u32_at(&bytes, 56, Endian::Little));
-    if headers_size < table + count as u64 * 40 || headers_size > memory_size {
+    if headers_size < table + count as u64 * SECTION_HEADER_SIZE || headers_size > memory_size {
         return Err(reader.invalid(
             "PE header size does not contain the headers or exceeds image size",
             optional + 60,
@@ -213,8 +242,9 @@ pub(super) fn parse<S: ByteSource>(
         },
     )?;
     let mut section_coff = Vec::with_capacity(count);
+    result.pe_sections.reserve(count);
     for index in 0..count {
-        let at = table + index as u64 * 40;
+        let at = table + index as u64 * SECTION_HEADER_SIZE;
         let section = reader.read::<40>(at)?;
         let virtual_size = u64::from(u32_at(&section, 8, Endian::Little));
         let rva = u64::from(u32_at(&section, 12, Endian::Little));
@@ -227,22 +257,42 @@ pub(super) fn parse<S: ByteSource>(
             descriptors,
             extended_relocations: flags & 0x0100_0000 != 0,
         });
-        if rva > memory_size || virtual_size > memory_size - rva {
-            return Err(reader.invalid("PE section exceeds the declared image size", at + 8));
+        let file = reader.range(raw_offset, raw_size).ok();
+        let fits_image = rva <= memory_size && virtual_size <= memory_size - rva;
+        let unavailable = if file.is_none() {
+            Some("section raw span is outside the file")
+        } else if !fits_image {
+            Some("section virtual span exceeds the declared image size")
+        } else {
+            None
+        };
+        let section_name = name(&section[..8]);
+        let header = reader.range(at, SECTION_HEADER_SIZE)?;
+        if let Some(file) = file.filter(|_| fits_image) {
+            reader.region(
+                &mut result,
+                Region {
+                    name: section_name.clone(),
+                    file,
+                    address: VirtualAddress::new(base + rva),
+                    memory_size: virtual_size,
+                    readable: flags & 0x4000_0000 != 0,
+                    writable: flags & 0x8000_0000 != 0,
+                    executable: flags & 0x2000_0000 != 0,
+                    header,
+                },
+            )?;
         }
-        reader.region(
-            &mut result,
-            Region {
-                name: name(&section[..8]),
-                file: reader.range(raw_offset, raw_size)?,
-                address: VirtualAddress::new(base + rva),
-                memory_size: virtual_size,
-                readable: flags & 0x4000_0000 != 0,
-                writable: flags & 0x8000_0000 != 0,
-                executable: flags & 0x2000_0000 != 0,
-                header: reader.range(at, 40)?,
-            },
-        )?;
+        result.pe_sections.push(PeSection {
+            name: section_name,
+            rva: Rva::new(rva),
+            virtual_size,
+            raw_offset: FileOffset::new(raw_offset),
+            raw_size,
+            characteristics: flags,
+            header,
+            unavailable,
+        });
         for (label, offset, width, value) in [
             ("VirtualSize", 8, 4, virtual_size),
             ("VirtualAddress", 12, 4, rva),
@@ -284,6 +334,7 @@ pub(super) fn parse<S: ByteSource>(
             )?;
         }
     }
+    exclude_damaged_sections(reader, &mut result, headers_size, memory_size);
     if stored_directories < declared_directories {
         directories::mark_missing(
             reader,
@@ -313,7 +364,7 @@ pub(super) fn parse<S: ByteSource>(
     let symbol_offset = u64::from(u32_at(&header, 12, Endian::Little));
     let symbol_count = u64::from(u32_at(&header, 16, Endian::Little));
     let symbols = if symbol_offset != 0 || symbol_count != 0 {
-        let target = (symbol_offset >= table + count as u64 * 40
+        let target = (symbol_offset >= table + count as u64 * SECTION_HEADER_SIZE
             && symbol_count <= crate::symbols::MAX_SYMBOLS as u64
             && symbol_count != 0)
             .then(|| reader.range(symbol_offset, symbol_count * 18).ok())
@@ -360,15 +411,110 @@ pub(super) fn parse<S: ByteSource>(
         coff_strings(reader, &mut result, symbol_offset + symbols.len)?;
     }
     let reserve_directory_suffix = stored_directories > directories::STANDARD_COUNT as u64;
-    inspect_section_coff_tables(
-        reader,
-        &mut result,
-        table,
-        section_coff,
-        MAX_FORMAT_RECORDS - usize::from(reserve_directory_suffix),
-    )?;
+    let record_limit = MAX_FORMAT_RECORDS - usize::from(reserve_directory_suffix);
+    inspect_section_coff_tables(reader, &mut result, table, section_coff, record_limit)?;
+    inspect_unavailable_sections(reader, &mut result, record_limit)?;
     directories::inspect_unrecognized(reader, &mut result, directory_offset, stored_directories)?;
     Ok(result)
+}
+
+fn exclude_damaged_sections<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    headers_size: u64,
+    memory_size: u64,
+) {
+    let sections = &mut image.pe_sections;
+    let unavailable: Vec<_> = (0..sections.len())
+        .filter(|&index| sections[index].unavailable.is_some())
+        .collect();
+    if unavailable.is_empty() {
+        return;
+    }
+
+    // Include the header mapping in both address domains as the last graph node.
+    let headers = sections.len();
+    let file_ranges = sections
+        .iter()
+        .map(|section| {
+            let start = section.raw_offset.get();
+            start..(start + section.raw_size).min(reader.slice.len)
+        })
+        .chain(std::iter::once(0..headers_size));
+    let virtual_ranges = sections
+        .iter()
+        .map(|section| {
+            let start = section.rva.get();
+            let size = section.virtual_size.max(section.raw_size);
+            start..(start + size).min(memory_size)
+        })
+        .chain(std::iter::once(0..headers_size));
+    let excluded = super::mapping_conflicts::connected_to_invalid(
+        headers + 1,
+        file_ranges,
+        virtual_ranges,
+        unavailable,
+    );
+    image.regions.retain(|region| {
+        let index = sections
+            .binary_search_by_key(&region.header.offset, |section| section.header.offset)
+            .unwrap_or(headers);
+        !excluded[index]
+    });
+    image.file_inventory.incomplete = true;
+    for (index, section) in sections.iter_mut().enumerate() {
+        if excluded[index] {
+            section
+                .unavailable
+                .get_or_insert("section mapping overlaps an unavailable section");
+            image
+                .file_inventory
+                .claim(reader.range(section.raw_offset.get(), section.raw_size));
+        }
+    }
+    if excluded[headers] {
+        image.file_inventory.claim(reader.range(0, headers_size));
+    }
+}
+
+fn inspect_unavailable_sections<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    record_limit: usize,
+) -> Result<(), FormatError> {
+    let mut unavailable = 0;
+    let mut omitted = 0;
+    for index in 0..image.pe_sections.len() {
+        let section = &image.pe_sections[index];
+        let Some(reason) = section.unavailable else {
+            continue;
+        };
+        unavailable += 1;
+        if image.records.len() >= record_limit {
+            omitted += 1;
+            continue;
+        }
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("PE.Section[{index}] {}", section.name),
+                kind: StructureKind::Section,
+                record: section.header,
+                target: None,
+                status: StructureStatus::Unsupported,
+                detail: reason.into(),
+            },
+        )?;
+    }
+    if unavailable != 0 {
+        reader.note(
+            image,
+            format!(
+                "{unavailable} PE section mappings unavailable. All stored fields remain in the object table and header fields ({omitted} structure records omitted)."
+            ),
+        )?;
+    }
+    Ok(())
 }
 
 struct CoffSectionTables {
@@ -612,11 +758,11 @@ pub(super) fn local_offset(
     {
         return Ok(None);
     }
-    // The first PE region is the header mapping. The rest are section rows.
+    // The image header mapping uses its optional header as provenance.
     let section = image
         .regions
         .iter()
-        .skip(1)
+        .filter(|region| region.header.len == SECTION_HEADER_SIZE)
         .find(|region| {
             cursor
                 .get()

@@ -64,6 +64,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   in the last viewport selects the start of its final instruction and retains
   the viewport. Goto and byte-search results place the selected byte around
   the middle row without changing its physical offset.
+  Following a numbered code target in the HIEW x86 profile starts the
+  viewport at the destination. Branch return restores the originating
+  viewport and selected byte.
   When switching from Hex to Decode, keep the first Decode page if it contains
   the selected byte. Otherwise decode from the selected byte.
 - **UI-005**: Resolve commands by state: viewing, editing, selection, or active dialog.
@@ -242,6 +245,10 @@ table does not imply that a selected backend implements every extension.
   reference search. Rejected rows keep all four bytes.
   A32 load/store rows rejected by architectural operand checks keep all four
   bytes in both Decode and aligned reference search.
+  A32 data-processing rows with invalid fixed fields or register-shifted PC
+  operands also keep all four bytes and supply no control-flow metadata.
+  In classic ARMv6 Thumb, unmatched link prefixes and detached suffixes
+  preserve one stored halfword. Valid paired calls retain all four bytes.
   An A32 or Thumb instruction spanning the top of the 32-bit address space
   keeps its stored bytes with a diagnostic and supplies no branch or operand
   metadata.
@@ -256,6 +263,12 @@ table does not imply that a selected backend implements every extension.
   in both directions before changing navigation state.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
   Report candidate starts, decoder profile, and reference classes.
+  For ARM and AArch64 ELF, report the source profiles and mapping-symbol bounds
+  relevant to the chosen scope. Aligned and byte-by-byte scans exclude marked data as an
+  instruction source while retaining backed relocation candidates. If automatic
+  ARM or AArch64 ELF mapping symbols are damaged or unavailable because of inspection
+  limits, report incomplete coverage and consider instructions only in verified
+  code ranges. A stripped ELF still uses the default profile.
   With an explicit raw base, check instruction and heuristic pointer sources
   only inside the representable 64-bit address range.
   In mapped images, require each byte of a reference source to have a contiguous,

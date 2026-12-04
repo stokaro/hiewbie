@@ -7,9 +7,10 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, InstructionProfile,
     MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands, decode_reference_candidate,
-    scan_dos_references, scan_ne_references, scan_references,
+    scan_dos_references, scan_ne_references, scan_references, thumb_encoded_width,
 };
 use crate::navigation::NavigationPosition;
+use crate::symbols::{ArmMapping, ArmMappingKind};
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgress};
 
 const LOOKAHEAD_BYTES: usize = MAX_INSTRUCTION_BYTES - 1;
@@ -62,6 +63,7 @@ pub struct ReferenceQuery {
     pub range: FileRange,
     pub destination: VirtualAddress,
     pub domain: ReferenceDomain,
+    /// The fallback profile outside annotated instruction ranges.
     pub mode: DecodeMode,
     pub arm_revision: Option<ArmRevision>,
     pub hiew_x86: bool,
@@ -71,6 +73,72 @@ pub struct ReferenceQuery {
     pub raw_indirect_slots: bool,
     pub thumb_state_relocations: bool,
     mapped_x86_operands: bool,
+    marked_x86_data_target: bool,
+    boundaries: ReferenceBoundaries,
+    pub(crate) arm_mappings_incomplete: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ReferenceBoundaries {
+    Default,
+    ArmElfPending,
+    ArmElf {
+        arm: bool,
+        thumb: bool,
+        aarch64: bool,
+        data: bool,
+    },
+}
+
+impl ReferenceBoundaries {
+    fn from_arm_mappings(
+        mappings: &[ArmMapping],
+        start: FileOffset,
+        end: FileOffset,
+        fallback: Option<DecodeMode>,
+    ) -> Self {
+        // The parser supplies sorted, disjoint, checked ranges. A selection
+        // inside a range still uses its annotation.
+        let first = mappings
+            .partition_point(|span| span.range.offset < start && !span.range.contains(start));
+        let mut spans = mappings[first..]
+            .iter()
+            .take_while(|span| span.range.offset < end)
+            .peekable();
+        if spans.peek().is_none() && fallback.is_some() {
+            return Self::Default;
+        }
+
+        let (mut arm, mut thumb, mut aarch64, mut data) = (false, false, false, false);
+        let mut uses_fallback = false;
+        let mut boundary = start;
+        for span in spans {
+            let Ok(span_end) = span.range.end() else {
+                continue;
+            };
+            uses_fallback |= boundary < span.range.offset;
+            boundary = span_end;
+            match span.kind {
+                ArmMappingKind::Arm => arm = true,
+                ArmMappingKind::Thumb => thumb = true,
+                ArmMappingKind::Aarch64 => aarch64 = true,
+                ArmMappingKind::Data => data = true,
+            }
+            if data && (aarch64 || arm && thumb) {
+                break;
+            }
+        }
+        uses_fallback |= boundary < end;
+        arm |= uses_fallback && fallback == Some(DecodeMode::Arm);
+        thumb |= uses_fallback && fallback == Some(DecodeMode::Thumb);
+        aarch64 |= uses_fallback && fallback == Some(DecodeMode::Aarch64);
+        Self::ArmElf {
+            arm,
+            thumb,
+            aarch64,
+            data,
+        }
+    }
 }
 
 impl ReferenceQuery {
@@ -87,10 +155,77 @@ impl ReferenceQuery {
         }
     }
 
+    /// Instruction profiles considered for sources in the selected range.
+    pub fn source_modes(&self) -> &[DecodeMode] {
+        match self.boundaries {
+            ReferenceBoundaries::Default => std::slice::from_ref(&self.mode),
+            ReferenceBoundaries::ArmElfPending => &[],
+            ReferenceBoundaries::ArmElf { aarch64: true, .. } => &[DecodeMode::Aarch64],
+            ReferenceBoundaries::ArmElf { arm, thumb, .. } => match (arm, thumb) {
+                (true, true) => &[DecodeMode::Arm, DecodeMode::Thumb],
+                (true, false) => &[DecodeMode::Arm],
+                (false, true) => &[DecodeMode::Thumb],
+                (false, false) => &[],
+            },
+        }
+    }
+
+    pub fn source_profile_label(&self) -> String {
+        if self.boundaries == ReferenceBoundaries::ArmElfPending {
+            return "checking ELF mappings".to_owned();
+        }
+        match self.source_modes() {
+            [] if self.arm_mappings_incomplete => "no checked code".to_owned(),
+            [] => "data only".to_owned(),
+            [mode] => mode.to_string(),
+            [first, second, ..] => format!("{first}/{second}"),
+        }
+    }
+
     /// Assumptions used to choose candidate instruction starts.
     pub const fn instruction_starts(self) -> &'static str {
+        if matches!(self.boundaries, ReferenceBoundaries::ArmElfPending) {
+            return "Checking ARM ELF mapping symbols";
+        }
+        if self.arm_mappings_incomplete {
+            return match (self.mode, self.bytewise) {
+                (DecodeMode::Aarch64, true) => {
+                    "Byte starts within checked AArch64 ELF code ranges only"
+                }
+                (DecodeMode::Aarch64, false) => {
+                    "ISA alignment within checked AArch64 ELF code ranges only"
+                }
+                (_, true) => "Byte starts within checked ARM ELF code ranges only",
+                (_, false) => "ISA alignment within checked ARM ELF code ranges only",
+            };
+        }
+        if let ReferenceBoundaries::ArmElf {
+            arm,
+            thumb,
+            aarch64,
+            data,
+        } = self.boundaries
+        {
+            if !arm && !thumb && !aarch64 {
+                return "ELF-marked data (no instruction starts)";
+            }
+            return match (self.bytewise, data) {
+                (true, true) => {
+                    "Byte starts within mapped and ELF symbol bounds (skip marked data)"
+                }
+                (true, false) => "Byte starts within mapped and ELF symbol bounds",
+                (false, true) => {
+                    "ISA alignment at scope, mapped and ELF symbol bounds (skip marked data)"
+                }
+                (false, false) => "ISA alignment at scope, mapped and ELF symbol bounds",
+            };
+        }
         if self.bytewise {
-            return "Every byte is a candidate";
+            return if matches!(self.domain, ReferenceDomain::Preferred) {
+                "Mapped byte starts outside marked data"
+            } else {
+                "Every addressable byte is a candidate"
+            };
         }
         match (self.domain, self.mode.is_x86()) {
             (ReferenceDomain::Raw, true) => "Decode forward from scope start",
@@ -108,6 +243,21 @@ impl ReferenceQuery {
     }
 
     pub const fn classes(self) -> &'static str {
+        if matches!(
+            self.boundaries,
+            ReferenceBoundaries::ArmElf {
+                arm: false,
+                thumb: false,
+                aarch64: false,
+                ..
+            }
+        ) {
+            return if self.thumb_state_relocations {
+                "Relocation (including Thumb state)"
+            } else {
+                "Relocation"
+            };
+        }
         if self.raw_indirect_slots {
             return if self.raw_pointers {
                 "Branch, indirect slot, raw pointer candidate"
@@ -119,6 +269,9 @@ impl ReferenceQuery {
             (true, ReferenceDomain::Raw, false) => "Branch",
             (true, ReferenceDomain::Raw, true) => "Branch, raw pointer candidate",
             (true, ReferenceDomain::Preferred, _) if !self.mapped_x86_operands => "Branch",
+            (true, ReferenceDomain::Preferred, _) if self.marked_x86_data_target => {
+                "PC-relative, absolute, literal candidate, relocation"
+            }
             (false, ReferenceDomain::Raw, false) => "Branch, PC-relative",
             (false, ReferenceDomain::Raw, true) => "Branch, PC-relative, raw pointer candidate",
             (true, ReferenceDomain::Preferred, _) => {
@@ -273,6 +426,19 @@ impl ReferenceSearch {
     }
 }
 
+#[derive(Clone, Debug)]
+enum PendingArmTarget {
+    Mapping {
+        cursor: FileOffset,
+        code: bool,
+    },
+    Thumb {
+        offset: FileOffset,
+        bytes: [u8; 2],
+        filled: usize,
+    },
+}
+
 /// A linear scan over one document and interpretation. The resume position
 /// always points to the next candidate, including across read boundaries.
 #[derive(Clone, Debug)]
@@ -290,6 +456,8 @@ pub(crate) struct ReferenceScan {
     pub(crate) raw_pointers: bool,
     x86_operands: X86ReferenceOperands,
     arm_slot_is_backed: bool,
+    arm_mappings_incomplete: bool,
+    pending_arm_target: Option<PendingArmTarget>,
     arm_code_targets: [Option<bool>; 3],
     dos_segment: Option<u16>,
     thumb_context: Option<(InstructionWindow, VirtualAddress)>,
@@ -429,6 +597,7 @@ impl ReferenceScan {
                     .into_iter()
                     .find(|&width| pointer_span_is_backed(width))
                     .unwrap_or(0),
+                target_is_marked_data: analysis.instruction_window(cursor).data.is_some(),
             }
         } else if analysis.interpretation.base.is_some()
             && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
@@ -441,20 +610,15 @@ impl ReferenceScan {
         };
         // A Thumb code query can match the state bit in a relocated pointer.
         // Hex and explicit data targets keep their exact numeric address.
-        let thumb_state_relocations = target_is_code
-            && target.get().is_multiple_of(2)
-            && analysis.executable.as_ref().is_some_and(|image| {
-                (image.is_arm_coff_image()
-                    || image.machine == Machine::Arm
-                        && (image.format == BinaryFormat::Elf32
-                            || image.format == BinaryFormat::MachO32
-                                && image.mach_o_dyld.pointer_fixups))
-                    && image
-                        .regions
-                        .iter()
-                        .any(|region| region.executable && region.file.contains(cursor))
-            })
-            && analysis.context_at(document, cursor).mode == Some(DecodeMode::Thumb);
+        let pending_arm_target =
+            analysis
+                .arm_reference_mappings_needed()
+                .then_some(PendingArmTarget::Mapping {
+                    cursor,
+                    code: target_is_code,
+                });
+        let thumb_state_relocations = pending_arm_target.is_none()
+            && thumb_state_candidate(analysis, document, cursor, target, target_is_code);
         Ok(Self {
             target,
             thumb_state_relocations,
@@ -470,6 +634,8 @@ impl ReferenceScan {
             x86_operands,
             arm_slot_is_backed: matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
                 && pointer_span_is_backed(4),
+            arm_mappings_incomplete: analysis.arm_instruction_mappings_incomplete(),
+            pending_arm_target,
             arm_code_targets: [None; 3],
             dos_segment,
             thumb_context: None,
@@ -494,6 +660,65 @@ impl ReferenceScan {
                 };
         }
         Ok(())
+    }
+
+    pub(crate) fn arm_target_pending(&self) -> bool {
+        self.pending_arm_target.is_some()
+    }
+
+    pub(crate) fn prepare_arm_target<S: ByteSource>(
+        &mut self,
+        analysis: &Analysis,
+        document: &mut Document<S>,
+        mut budget: usize,
+    ) -> Result<Option<usize>, Error> {
+        if let Some(PendingArmTarget::Mapping { cursor, code }) = self.pending_arm_target.as_ref() {
+            let (cursor, code) = (*cursor, *code);
+            self.pending_arm_target = None;
+            self.arm_mappings_incomplete = analysis.arm_instruction_mappings_incomplete();
+            if thumb_state_candidate(analysis, document, cursor, self.target, code)
+                && let Ok(offset) =
+                    analysis.arm_code_span(self.target, DecodeMode::Thumb, 2, document.len())
+            {
+                self.pending_arm_target = Some(PendingArmTarget::Thumb {
+                    offset,
+                    bytes: [0; 2],
+                    filled: 0,
+                });
+            }
+        }
+        if let Some(PendingArmTarget::Thumb {
+            offset,
+            mut bytes,
+            mut filled,
+        }) = self.pending_arm_target.take()
+        {
+            let take = budget.min(bytes.len() - filled);
+            let at = FileOffset::new(offset.get() + filled as u64);
+            if take != 0 && document.read_at(at, &mut bytes[filled..filled + take])? != take {
+                return Ok(Some(0));
+            }
+            filled += take;
+            budget -= take;
+            if filled < bytes.len() {
+                self.pending_arm_target = Some(PendingArmTarget::Thumb {
+                    offset,
+                    bytes,
+                    filled,
+                });
+                return Ok(None);
+            }
+            let halfword = match self.endian {
+                Endian::Little => u16::from_le_bytes(bytes),
+                Endian::Big => u16::from_be_bytes(bytes),
+            };
+            let revision = analysis.instruction_profile(DecodeMode::Thumb).arm_revision;
+            let width = thumb_encoded_width(halfword, revision);
+            self.thumb_state_relocations = analysis
+                .arm_code_span(self.target, DecodeMode::Thumb, width, document.len())
+                .is_ok();
+        }
+        Ok(Some(budget))
     }
 
     pub(crate) fn restrict(
@@ -525,8 +750,9 @@ impl ReferenceScan {
         Ok(())
     }
 
-    pub(crate) const fn query(
+    pub(crate) fn query(
         &self,
+        analysis: &Analysis,
         scope: ReferenceScope,
         domain: ReferenceDomain,
     ) -> ReferenceQuery {
@@ -549,7 +775,28 @@ impl ReferenceScan {
                 X86ReferenceOperands::IndirectSlots { .. }
             ),
             thumb_state_relocations: self.thumb_state_relocations,
+            boundaries: if matches!(
+                self.pending_arm_target,
+                Some(PendingArmTarget::Mapping { .. })
+            ) {
+                ReferenceBoundaries::ArmElfPending
+            } else {
+                ReferenceBoundaries::from_arm_mappings(
+                    analysis.arm_instruction_mappings(),
+                    self.next,
+                    FileOffset::new(self.end),
+                    (!self.arm_mappings_incomplete).then_some(self.profile.mode),
+                )
+            },
+            arm_mappings_incomplete: self.arm_mappings_incomplete,
             mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped { .. }),
+            marked_x86_data_target: matches!(
+                self.x86_operands,
+                X86ReferenceOperands::Mapped {
+                    target_is_marked_data: true,
+                    ..
+                }
+            ),
         }
     }
 
@@ -581,7 +828,7 @@ impl ReferenceScan {
     ) -> Result<SearchProgress, Error> {
         self.hit = None;
         if self.next.get() >= self.end {
-            return finish(analysis);
+            return self.finish(analysis);
         }
         if budget == 0 {
             return Ok(SearchProgress::Pending { next: self.next });
@@ -599,7 +846,7 @@ impl ReferenceScan {
                 // Preserve hits already found before reaching that suffix.
                 if start >= span_end {
                     self.next = FileOffset::new(self.end);
-                    return finish(analysis);
+                    return self.finish(analysis);
                 }
                 (Some(analysis.address_at(self.next)?.0), span_end)
             }
@@ -656,7 +903,10 @@ impl ReferenceScan {
                 .get()
                 .checked_add(code as u64)
                 .map(VirtualAddress::new);
-            let (advanced, hit) = if mapping.data.is_some() || code >= stop {
+            let (advanced, hit) = if mapping.data.is_some()
+                || self.arm_mappings_incomplete && mapping.mode.is_none()
+                || code >= stop
+            {
                 (code.max(stop), None)
             } else if let (Some(segment), Some(image)) = (self.dos_segment, &analysis.executable) {
                 let segment_base = DosAddress { segment, offset: 0 }.linear().get();
@@ -862,7 +1112,7 @@ impl ReferenceScan {
             self.thumb_context = None;
         }
         if self.next.get() >= self.end {
-            finish(analysis)
+            self.finish(analysis)
         } else {
             Ok(SearchProgress::Pending { next: self.next })
         }
@@ -1034,17 +1284,48 @@ impl ReferenceScan {
         self.arm_code_targets[index] = Some(valid);
         Ok(valid)
     }
+
+    fn finish(&self, analysis: &Analysis) -> Result<SearchProgress, Error> {
+        if self.arm_mappings_incomplete {
+            return Err(if self.profile.mode == DecodeMode::Aarch64 {
+                Error::ReferenceAarch64MappingsIncomplete
+            } else {
+                Error::ReferenceArmMappingsIncomplete
+            });
+        }
+        if analysis.executable.as_ref().is_some_and(|image| {
+            image.pointer_relocations_incomplete
+                || image.macho_code_data_incomplete
+                || (image.dos.is_some() && !image.dos_relocations_complete())
+        }) {
+            return Err(Error::ReferenceScanIncomplete);
+        }
+        Ok(SearchProgress::NotFound)
+    }
 }
 
-fn finish(analysis: &Analysis) -> Result<SearchProgress, Error> {
-    if analysis.executable.as_ref().is_some_and(|image| {
-        image.pointer_relocations_incomplete
-            || image.macho_code_data_incomplete
-            || (image.dos.is_some() && !image.dos_relocations_complete())
-    }) {
-        return Err(Error::ReferenceScanIncomplete);
-    }
-    Ok(SearchProgress::NotFound)
+// A Thumb code query can match the state bit in a relocated pointer.
+// Hex and explicit data targets keep their exact numeric address.
+fn thumb_state_candidate(
+    analysis: &Analysis,
+    document: &Document<impl ByteSource>,
+    cursor: FileOffset,
+    target: VirtualAddress,
+    code: bool,
+) -> bool {
+    code && target.get().is_multiple_of(2)
+        && analysis.executable.as_ref().is_some_and(|image| {
+            (image.is_arm_coff_image()
+                || image.machine == Machine::Arm
+                    && (image.format == BinaryFormat::Elf32
+                        || image.format == BinaryFormat::MachO32
+                            && image.mach_o_dyld.pointer_fixups))
+                && image
+                    .regions
+                    .iter()
+                    .any(|region| region.executable && region.file.contains(cursor))
+        })
+        && analysis.context_at(document, cursor).mode == Some(DecodeMode::Thumb)
 }
 
 fn relocation_match(

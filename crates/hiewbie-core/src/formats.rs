@@ -13,6 +13,7 @@ pub use dos::{DosAddress, DosHeader, DosOverlay};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};
 pub use netware::{NetWareHeader, NetWareVersion};
 pub(crate) use pe::Directory as PeDirectory;
+pub use pe::PeSection;
 
 mod base_relocation;
 pub mod compressed;
@@ -21,6 +22,7 @@ pub(crate) mod elf;
 mod image_layout;
 mod linear;
 pub(crate) mod macho;
+mod mapping_conflicts;
 mod ne;
 mod netware;
 mod pe;
@@ -475,12 +477,15 @@ pub struct Executable {
     pub notes: Vec<String>,
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
+    pe_sections: Vec<PeSection>,
     pe_file_metadata: Vec<FileRange>,
     file_inventory: image_layout::FileInventory,
     pub(crate) pe_imports: pe::ImportDirectories,
     /// ARM ELF code uses little-endian instructions when a linked image declares BE8.
     pub(crate) arm_be8: bool,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
+    pub(crate) elf_sectionless: bool,
+    pub(crate) elf_arm_sections: Option<elf::sections::ArmSections>,
     pub(crate) mach_o_dyld: macho::dyld::Metadata,
     pub(crate) macho_code_data: Vec<FileRange>,
     pub(crate) macho_code_data_incomplete: bool,
@@ -592,11 +597,14 @@ impl Executable {
             notes: Vec::new(),
             signature: None,
             pe_image_end: None,
+            pe_sections: Vec::new(),
             pe_file_metadata: Vec::new(),
             file_inventory: image_layout::FileInventory::default(),
             pe_imports: pe::ImportDirectories::default(),
             arm_be8: false,
             elf_dynamic: None,
+            elf_sectionless: false,
+            elf_arm_sections: None,
             mach_o_dyld: macho::dyld::Metadata::default(),
             macho_code_data: Vec::new(),
             macho_code_data_incomplete: false,

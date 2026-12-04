@@ -48,6 +48,10 @@ pub enum Error {
         actual: u64,
     },
     ReferenceScanIncomplete,
+    /// Automatic ARM ELF code boundaries could not be fully established.
+    ReferenceArmMappingsIncomplete,
+    /// Automatic AArch64 ELF code boundaries could not be fully established.
+    ReferenceAarch64MappingsIncomplete,
     /// The generation counter cannot represent another changed document.
     GenerationExhausted,
 }
@@ -92,6 +96,10 @@ impl fmt::Display for Error {
             Self::ReferenceScanIncomplete => {
                 formatter.write_str("Reference scan incomplete: analysis metadata unavailable")
             }
+            Self::ReferenceArmMappingsIncomplete => formatter
+                .write_str("Reference scan incomplete: ARM ELF mapping symbols unavailable"),
+            Self::ReferenceAarch64MappingsIncomplete => formatter
+                .write_str("Reference scan incomplete: AArch64 ELF mapping symbols unavailable"),
             Self::GenerationExhausted => formatter.write_str("document generation is exhausted"),
         }
     }

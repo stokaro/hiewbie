@@ -302,12 +302,13 @@ containing a CP15 write and a wide no-op hint.
 
 Decode names the permanently undefined `UDF` encodings and shows their
 unsigned immediate. A32 `UDF` is unconditional. Narrow Thumb `UDF` works in
-both profiles. Wide `UDF.W` requires ARMv6T2 and keeps its complete four-byte
-span when the ARMv6 profile reports it as unsupported. Inside a Thumb IT
-block, either width inherits the slot condition and consumes one slot. Arm
-deprecates this use. The system fixture checks both storage orders, immediate
-limits, nearby opcodes, and truncated input. Aligned F6 skips the interior
-of the wide form even if its second halfword resembles a narrow reference.
+both profiles. Wide `UDF.W` occupies four bytes in ARMv6T2 and unrestricted
+Thumb. ARMv6 treats its prefix as an unmatched halfword and inspects the
+following halfword independently. Inside a Thumb IT block, either width
+inherits the slot condition and consumes one slot. Arm deprecates this use.
+The system fixture checks both storage orders, immediate limits, nearby
+opcodes, and truncated input. In ARMv6T2 aligned F6 skips the interior of the
+wide form even if its second halfword resembles a narrow reference.
 [Arm UDF encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=759).
 
 A paired Windows x64 console run opened generated ARM ELF32 files with code
@@ -349,7 +350,7 @@ bit-field insert, clear and extract, `USAD8` and `USADA8`, immediate `LSR` and
 `ASR`, and both `SRS` address forms. `BFI` and `BFC` show the field width,
 and `SRS` shows all five bits of its destination mode. The LLVM-assembled
 examples run in unrestricted and qualified profile checks. The qualified
-ARMv6 profile reports the complete Thumb-2 forms as outside its revision.
+ARMv6 profile reads those same inputs using classic halfword boundaries.
 The tests also cover mutated fixed bits and invalid registers or ranges,
 truncated rows, the condition on `USADA8` in an IT block, and both
 little-endian and BE32 storage.
@@ -443,6 +444,23 @@ minimum instruction span and any automatic mapping-symbol boundary before
 recording history. Return restores the source interpretation.
 [Arm BX with PC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=351)
 
+Thumb `MOV PC, PC` uses source VA + 4, wraps at 32 bits, and remains in
+Thumb state. Its branch label and F6 reference use the same checked target.
+The final IT slot retains the condition in the instruction text. Earlier
+slots reject the write without a source reference.
+[Arm Thumb MOV](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=487).
+
+In ARMv6 Thumb, a classic immediate call spans four bytes only for a valid
+prefix and matching `BL` or `BLX` suffix. An unmatched prefix consumes two
+bytes, and a detached suffix explains the missing runtime link register.
+The reserved low bit of a classic `BLX` suffix is invalid. The rest of the
+stream remains independently decodable, so F6 can find the following
+narrow branch. A prefix at a truncated input boundary reports truncation.
+`BL` stays in Thumb and `BLX` aligns the PC base to a word and enters ARM.
+The [shared replay](../tests/fixtures/thumb_integer_conformance.rs) checks
+LLVM MC 23.1.6 encodings in both instruction byte orders, Follow and Return,
+exact F6 source bytes, and the 32-bit PC wrap.
+[Arm classic Thumb calls](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2490).
 
 Changing the explicit architecture, ARM revision, instruction byte order,
 raw mode, or raw base invalidates the branch labels, reference results, and
@@ -476,6 +494,37 @@ branch exchange forms, empty CPS masks, or IT conditions.
 [Arm narrow miscellaneous encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=226) ·
 [Arm Thumb LDM encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=397) ·
 [Arm A32 user registers and exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1972).
+
+## A32 integer data processing and PC writes
+
+The immediate, immediate-shift and register-shifted forms of the 16
+classic data-processing operations share the instruction allocation and
+operand checks in Decode and aligned F6. Test and compare check their
+reserved destination field. Move and bitwise NOT check their reserved first
+operand field. Register-controlled shifts reject a PC operand in any
+applicable register field. Adjacent multiply, extra transfer, system,
+MOVW/MOVT, and unconditional encodings keep their own decoding paths.
+[Arm A32 data-processing allocation](https://support.arm.com/documentation/ddi0597/2023-06/A32-Instructions-by-Encoding/Data-processing-and-miscellaneous-instructions) ·
+[Arm A32 register-controlled ADD operands](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=312).
+
+A32 ADR displays the checked address produced by adding or subtracting a
+rotated immediate from the architectural PC. Flag-setting ADD and SUB retain
+their arithmetic spellings. When a data-processing instruction writes PC and
+the input comes solely from the instruction and its address, Decode and F6
+can identify a code destination. The ARMv6 and ARMv6T2 profiles preserve ARM
+state and align the result to four bytes. In the unrestricted profile, only
+a result whose two low bits are clear gives the same answer across revisions.
+Other results explain that the processor revision determines alignment or
+mode. Branches depending on registers, carry, or saved processor state remain
+unresolved. Wrapped 32-bit address arithmetic and checked file backing are
+independent. [Arm ADR](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=320) ·
+[Arm ALUWritePC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=48).
+
+The [shared fixture](../tests/fixtures/a32_data_processing_conformance.rs)
+checks both instruction byte orders, all 48 positive operation/form pairs
+assembled by LLVM MC 23.1.6 for ARMv6, and the neighboring operand failures.
+It also checks numerical branch targets, source bytes, address-space
+boundaries, reference hits, and return navigation.
 
 ## A32 single-register transfers
 
@@ -621,4 +670,6 @@ has the following coverage within the qualified instruction families.
 | IT state and manual resynchronization | The instruction tests cover every condition and nonzero mask in both storage orders. [Analysis tests](../crates/hiewbie-core/src/analysis_tests.rs) cover mixed-width rows, retained boundaries, bounded recovery, malformed blocks, and unknown state. The [CLI tests](../crates/hiewbie/tests/analysis_cli.rs) exercise invalid encodings at aligned and odd offsets. The [browser smoke test](../scripts/web_smoke.mjs) repeats the odd-offset case with both byte orders. |
 | Entry hints, overrides, and storage order | The [mixed ELF source](../tests/fixtures/arm-mapping.s), analysis tests, and CLI tests verify BE32, linked BE8, entry and mapping-symbol modes, explicit overrides, and retained raw bytes. |
 | Checked destinations and context changes | The analysis tests and [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs) check complete mapped destinations, source-mode restoration, and stale results after byte, mode, revision, or storage-order changes. |
+| Branches beyond an ELF mapping section | [Shared navigation replay](../tests/fixtures/arm_mode_navigation_conformance.rs) checks Thumb B and A32 BLX to the same unmarked executable bytes in linked little-endian, BE32, and BE8 ELF32. Follow keeps the statically determined Thumb mode. F6 finds the original stored branch bytes, and Return restores the selected row. |
+| Thumb reference history | The same replay cycles between two distant IT blocks. The aligned scan restores each condition in both storage orders. The bytewise scan leaves the context unknown, and editing or undoing retires the saved hits. |
 | Malformed input | The instruction tests retain the upstream strict-mode panic regression. The [portable corpus](fuzzing.md) verifies bounded progress for native and WASM decoding. |

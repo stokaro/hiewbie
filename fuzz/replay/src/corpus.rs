@@ -208,6 +208,14 @@ pub fn seeds() -> Vec<Seed> {
             "pe64-runtime-directories",
             pe_fixture::runtime_sample(0x8664),
         ),
+        (
+            "pe32-modern-load-config",
+            pe_fixture::modern_load_config_sample(0x14c),
+        ),
+        (
+            "pe64-modern-load-config",
+            pe_fixture::modern_load_config_sample(0x8664),
+        ),
         ("dos-mz-relocations", dos_fixture::mz()),
         ("dos-overlay-chain", dos_fixture::nested_overlays(false)),
         (

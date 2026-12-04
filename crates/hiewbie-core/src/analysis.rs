@@ -12,7 +12,7 @@ use crate::instructions::{
     decode_in_profile, decode_thumb_with_it, mapped_data, thumb_encoded_width, x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
-use crate::symbols::{self, ArmMappingKind, SymbolTable};
+use crate::symbols::{self, ArmMapping, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable};
 
 mod thumb_it;
@@ -147,9 +147,13 @@ pub(crate) struct Location {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LocationKind {
     Branch,
-    DecodeContextBranch(crate::BookmarkViewport),
-    ReferenceHit,
-    DataOperand { top: FileOffset },
+    CodeViewportBranch(crate::BookmarkViewport),
+    ReferenceHit {
+        thumb_it: Option<(VirtualAddress, ThumbItState)>,
+    },
+    DataOperand {
+        top: FileOffset,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,6 +191,8 @@ pub(crate) struct Analysis {
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
     elf_reference_load: Option<Box<symbols::ElfReferenceLoad>>,
+    elf_mapping_load: Option<Box<symbols::ElfMappingLoad>>,
+    elf_reference_mappings: Option<symbols::ArmMappingInventory>,
     macho_reference_load: Option<Box<symbols::MachReferenceLoad>>,
     elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
     pe_import_load: Option<Box<symbols::PeImportLoad>>,
@@ -238,6 +244,7 @@ impl Analysis {
         self.revision = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_reference_mappings = None;
         self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
@@ -259,6 +266,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.elf_reference_mappings = None;
         self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
@@ -351,14 +359,20 @@ impl Analysis {
 
     pub(crate) fn cancel_reference_preparation(&mut self) {
         self.elf_reference_load = None;
+        self.elf_mapping_load = None;
         self.macho_reference_load = None;
         self.pe_import_load = None;
     }
 
     pub(crate) fn reference_preparation_bytes_read(&self) -> Option<usize> {
-        self.elf_reference_load
+        self.elf_mapping_load
             .as_deref()
-            .map(symbols::ElfReferenceLoad::bytes_read)
+            .map(symbols::ElfMappingLoad::bytes_read)
+            .or_else(|| {
+                self.elf_reference_load
+                    .as_deref()
+                    .map(symbols::ElfReferenceLoad::bytes_read)
+            })
             .or_else(|| {
                 self.macho_reference_load
                     .as_deref()
@@ -376,8 +390,36 @@ impl Analysis {
     pub(crate) fn prepare_reference_metadata<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
-        budget: usize,
+        mut budget: usize,
     ) -> Result<Option<usize>, Error> {
+        if self.arm_reference_mappings_needed() {
+            self.start_arm_reference_metadata(document)?;
+            if budget == 0 && self.elf_mapping_load.is_some() {
+                return Ok(None);
+            }
+            if let Some(mut load) = self.elf_mapping_load.take()
+                && let Some(image) = self.executable.as_ref()
+            {
+                match load.step(document, image, budget) {
+                    Ok(Some((inventory, remaining))) => {
+                        self.elf_reference_mappings = Some(inventory);
+                        budget = remaining;
+                    }
+                    Ok(None) => {
+                        self.elf_mapping_load = Some(load);
+                        return Ok(None);
+                    }
+                    Err(formats::FormatError::Document(error)) => return Err(error),
+                    Err(_) => {
+                        self.elf_reference_mappings = Some(symbols::ArmMappingInventory {
+                            incomplete: true,
+                            ..symbols::ArmMappingInventory::default()
+                        });
+                        budget = 0;
+                    }
+                }
+            }
+        }
         if budget == 0 {
             return Ok(Some(0));
         }
@@ -522,13 +564,45 @@ impl Analysis {
 
     pub fn refresh_code<S: ByteSource>(&mut self, document: &mut Document<S>) {
         self.refresh(document);
-        if self.interpretation.mode.is_none()
-            && self.executable.as_ref().is_some_and(|image| {
-                image.format == BinaryFormat::Elf32 && image.machine == Machine::Arm
-            })
-        {
+        if self.arm_reference_mappings_needed() && self.elf_mapping_load.is_none() {
             self.refresh_symbols(document);
         }
+    }
+
+    pub(crate) fn arm_reference_mappings_needed(&self) -> bool {
+        self.uses_arm_instruction_mappings()
+            && self.elf_reference_mappings.is_none()
+            && !self.symbols_loaded
+    }
+
+    pub(crate) fn start_arm_reference_metadata<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        if self.arm_reference_mappings_needed()
+            && self.elf_mapping_load.is_none()
+            && let Some(image) = self.executable.as_ref()
+        {
+            match symbols::ElfMappingLoad::new(document, image) {
+                Ok(load) => self.elf_mapping_load = Some(Box::new(load)),
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(_) => {
+                    self.elf_reference_mappings = Some(symbols::ArmMappingInventory {
+                        incomplete: true,
+                        ..symbols::ArmMappingInventory::default()
+                    })
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn uses_arm_instruction_mappings(&self) -> bool {
+        self.interpretation.mode.is_none()
+            && self
+                .executable
+                .as_ref()
+                .is_some_and(|image| !image.elf_sectionless && ArmMapping::applies_to(image))
     }
 
     pub fn is_current(&self, document: &Document<impl ByteSource>) -> bool {
@@ -557,6 +631,32 @@ impl Analysis {
         }
     }
 
+    pub(crate) fn arm_instruction_mappings(&self) -> &[ArmMapping] {
+        if !self.uses_arm_instruction_mappings() {
+            return &[];
+        }
+        if let Some(inventory) = &self.elf_reference_mappings {
+            return &inventory.ranges;
+        }
+        self.symbols
+            .as_ref()
+            .map_or(&[], |symbols| symbols.arm_mappings.as_slice())
+    }
+
+    pub(crate) fn arm_instruction_mappings_incomplete(&self) -> bool {
+        self.uses_arm_instruction_mappings()
+            && self.elf_reference_mappings.as_ref().map_or_else(
+                || {
+                    self.symbol_problem.is_some()
+                        || self
+                            .symbols
+                            .as_ref()
+                            .is_some_and(|symbols| symbols.arm_mappings_incomplete)
+                },
+                |inventory| inventory.incomplete,
+            )
+    }
+
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
         if let Some(image) = &self.executable
             && !image.macho_code_data.is_empty()
@@ -581,11 +681,7 @@ impl Analysis {
                 data: None,
             };
         }
-        let spans = self
-            .symbols
-            .as_ref()
-            .filter(|_| self.interpretation.mode.is_none())
-            .map_or(&[][..], |symbols| symbols.arm_mappings.as_slice());
+        let spans = self.arm_instruction_mappings();
         let index = spans.partition_point(|span| span.range.offset <= offset);
         let previous = index.checked_sub(1).map(|i| spans[i]);
         if let Some(span) = previous.filter(|span| span.range.contains(offset)) {
@@ -766,29 +862,42 @@ impl Analysis {
             let offset = self
                 .contiguous_virtual_span(address, width, len)
                 .map_err(|error| analysis_error(format!("AArch64 code destination: {error}")))?;
-            let window = self.instruction_window(offset);
-            if window.data.is_some()
-                || window
-                    .end
-                    .is_some_and(|end| end.get() - offset.get() < width as u64)
-            {
-                return Err(analysis_error(
-                    "AArch64 code destination intersects marked data",
-                ));
+            if let Some(problem) = self.aarch64_destination_problem(offset) {
+                return Err(analysis_error(problem));
             }
             return Ok(offset);
         }
         if let Some(image) = &self.executable {
             let offset = image.file_view_offset(address).map_err(analysis_error)?;
-            if self.instruction_window(offset).data.is_some() {
-                return Err(analysis_error("Code destination points into marked data"));
-            }
+            self.reject_marked_code_destination(offset)?;
             return check_target_offset(offset, len);
         }
         if !self.automatic_raw() {
             return self.virtual_offset(address, len);
         }
         check_target_offset(FileOffset::new(address.get()), len)
+    }
+
+    fn aarch64_destination_problem(&self, offset: FileOffset) -> Option<&'static str> {
+        let window = self.instruction_window(offset);
+        if window.data.is_some()
+            || window.end.is_some_and(|end| {
+                end.get() - offset.get() < DecodeMode::Aarch64.alignment() as u64
+            })
+        {
+            return Some("AArch64 code destination intersects marked data");
+        }
+        if window.mode.is_none() && self.arm_instruction_mappings_incomplete() {
+            return Some("AArch64 code destination has no verified ELF instruction mapping");
+        }
+        None
+    }
+
+    fn reject_marked_code_destination(&self, offset: FileOffset) -> Result<(), Error> {
+        if self.instruction_window(offset).data.is_some() {
+            return Err(analysis_error("Code destination points into marked data"));
+        }
+        Ok(())
     }
 
     pub fn operand_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
@@ -1150,6 +1259,7 @@ impl Analysis {
             }
         };
         let offset = self.operand_offset(address, len)?;
+        self.reject_marked_code_destination(offset)?;
         Ok((BranchTarget { address, mode }, offset))
     }
 
@@ -1341,7 +1451,7 @@ impl Analysis {
         Ok(start)
     }
 
-    fn arm_code_span(
+    pub(crate) fn arm_code_span(
         &self,
         address: VirtualAddress,
         mode: DecodeMode,
@@ -1788,14 +1898,26 @@ impl Analysis {
                     }
                     (true, _, _) => Some("indirect branch requires runtime register state"),
                 };
-                (None, problem)
+                (None, instruction.branch_unavailable.or(problem))
             };
+            let elf_branch_problem = if mode == DecodeMode::Aarch64
+                && self.uses_arm_instruction_mappings()
+                && let Some(branch) = instruction.direct_branch
+                && let Ok(target) = self.operand_offset(branch.address, document.len())
+            {
+                self.aarch64_destination_problem(target)
+            } else {
+                None
+            };
+            if elf_branch_problem.is_some() {
+                instruction.direct_branch = None;
+            }
             let branch_problem = if ambiguous_source
                 || ambiguous_continuation && instruction.status == DecodeStatus::Truncated
             {
                 Some("instruction source belongs to overlapping mappings")
             } else {
-                branch_problem
+                elf_branch_problem.or(branch_problem)
             };
             let branch = dos_target
                 .map(dos_branch_target)

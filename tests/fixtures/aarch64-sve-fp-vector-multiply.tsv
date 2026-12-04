@@ -1,0 +1,62 @@
+# LLVM MC 23.1.6 --triple=aarch64-none-elf -mattr=+sve2p2,+i8mm,+bf16,+sve-b16b16,+fp8,+fp8dot2,+fp8dot4,+fp8fma,+ssve-fp8dot2,+ssve-fp8dot4,+ssve-fp8fma,+f16f32dot -show-encoding
+# Family	Bytes in file order	LLVM MC source	Expected text or status
+a64-sve-fp-vector-multiply	00802064	fdot z0.s, z0.h, z0.h	fdot z0.s, z0.h, z0.h
+a64-sve-fp-vector-multiply	FF833F64	fdot z31.s, z31.h, z31.h	fdot z31.s, z31.h, z31.h
+a64-sve-fp-vector-multiply	2B832464	fdot z11.s, z25.h, z4.h	fdot z11.s, z25.h, z4.h
+a64-sve-fp-vector-multiply	00842064	fdot z0.h, z0.b, z0.b	fdot z0.h, z0.b, z0.b
+a64-sve-fp-vector-multiply	FF873F64	fdot z31.h, z31.b, z31.b	fdot z31.h, z31.b, z31.b
+a64-sve-fp-vector-multiply	2B872464	fdot z11.h, z25.b, z4.b	fdot z11.h, z25.b, z4.b
+a64-sve-fp-vector-multiply	00846064	fdot z0.s, z0.b, z0.b	fdot z0.s, z0.b, z0.b
+a64-sve-fp-vector-multiply	FF877F64	fdot z31.s, z31.b, z31.b	fdot z31.s, z31.b, z31.b
+a64-sve-fp-vector-multiply	2B876464	fdot z11.s, z25.b, z4.b	fdot z11.s, z25.b, z4.b
+a64-sve-fp-vector-multiply	0080A064	fmlalb z0.s, z0.h, z0.h	fmlalb z0.s, z0.h, z0.h
+a64-sve-fp-vector-multiply	FF83BF64	fmlalb z31.s, z31.h, z31.h	fmlalb z31.s, z31.h, z31.h
+a64-sve-fp-vector-multiply	2B83A464	fmlalb z11.s, z25.h, z4.h	fmlalb z11.s, z25.h, z4.h
+a64-sve-fp-vector-multiply	0088A064	fmlalb z0.h, z0.b, z0.b	fmlalb z0.h, z0.b, z0.b
+a64-sve-fp-vector-multiply	FF8BBF64	fmlalb z31.h, z31.b, z31.b	fmlalb z31.h, z31.b, z31.b
+a64-sve-fp-vector-multiply	2B8BA464	fmlalb z11.h, z25.b, z4.b	fmlalb z11.h, z25.b, z4.b
+a64-sve-fp-vector-multiply	0084A064	fmlalt z0.s, z0.h, z0.h	fmlalt z0.s, z0.h, z0.h
+a64-sve-fp-vector-multiply	FF87BF64	fmlalt z31.s, z31.h, z31.h	fmlalt z31.s, z31.h, z31.h
+a64-sve-fp-vector-multiply	2B87A464	fmlalt z11.s, z25.h, z4.h	fmlalt z11.s, z25.h, z4.h
+a64-sve-fp-vector-multiply	0098A064	fmlalt z0.h, z0.b, z0.b	fmlalt z0.h, z0.b, z0.b
+a64-sve-fp-vector-multiply	FF9BBF64	fmlalt z31.h, z31.b, z31.b	fmlalt z31.h, z31.b, z31.b
+a64-sve-fp-vector-multiply	2B9BA464	fmlalt z11.h, z25.b, z4.b	fmlalt z11.h, z25.b, z4.b
+a64-sve-fp-vector-multiply	00A0A064	fmlslb z0.s, z0.h, z0.h	fmlslb z0.s, z0.h, z0.h
+a64-sve-fp-vector-multiply	FFA3BF64	fmlslb z31.s, z31.h, z31.h	fmlslb z31.s, z31.h, z31.h
+a64-sve-fp-vector-multiply	2BA3A464	fmlslb z11.s, z25.h, z4.h	fmlslb z11.s, z25.h, z4.h
+a64-sve-fp-vector-multiply	00A4A064	fmlslt z0.s, z0.h, z0.h	fmlslt z0.s, z0.h, z0.h
+a64-sve-fp-vector-multiply	FFA7BF64	fmlslt z31.s, z31.h, z31.h	fmlslt z31.s, z31.h, z31.h
+a64-sve-fp-vector-multiply	2BA7A464	fmlslt z11.s, z25.h, z4.h	fmlslt z11.s, z25.h, z4.h
+a64-sve-fp-vector-multiply	00882064	fmlallbb z0.s, z0.b, z0.b	fmlallbb z0.s, z0.b, z0.b
+a64-sve-fp-vector-multiply	FF8B3F64	fmlallbb z31.s, z31.b, z31.b	fmlallbb z31.s, z31.b, z31.b
+a64-sve-fp-vector-multiply	2B8B2464	fmlallbb z11.s, z25.b, z4.b	fmlallbb z11.s, z25.b, z4.b
+a64-sve-fp-vector-multiply	00982064	fmlallbt z0.s, z0.b, z0.b	fmlallbt z0.s, z0.b, z0.b
+a64-sve-fp-vector-multiply	FF9B3F64	fmlallbt z31.s, z31.b, z31.b	fmlallbt z31.s, z31.b, z31.b
+a64-sve-fp-vector-multiply	2B9B2464	fmlallbt z11.s, z25.b, z4.b	fmlallbt z11.s, z25.b, z4.b
+a64-sve-fp-vector-multiply	00A82064	fmlalltb z0.s, z0.b, z0.b	fmlalltb z0.s, z0.b, z0.b
+a64-sve-fp-vector-multiply	FFAB3F64	fmlalltb z31.s, z31.b, z31.b	fmlalltb z31.s, z31.b, z31.b
+a64-sve-fp-vector-multiply	2BAB2464	fmlalltb z11.s, z25.b, z4.b	fmlalltb z11.s, z25.b, z4.b
+a64-sve-fp-vector-multiply	00B82064	fmlalltt z0.s, z0.b, z0.b	fmlalltt z0.s, z0.b, z0.b
+a64-sve-fp-vector-multiply	FFBB3F64	fmlalltt z31.s, z31.b, z31.b	fmlalltt z31.s, z31.b, z31.b
+a64-sve-fp-vector-multiply	2BBB2464	fmlalltt z11.s, z25.b, z4.b	fmlalltt z11.s, z25.b, z4.b
+a64-sve-fp-vector-multiply	00800064	.inst 0x64008000	-
+a64-sve-fp-vector-multiply	00880064	.inst 0x64008800	-
+a64-sve-fp-vector-multiply	00A80064	.inst 0x6400a800	-
+a64-sve-fp-vector-multiply	00182064	.inst 0x64201800	-
+a64-sve-fp-vector-multiply	008C2064	.inst 0x64208c00	-
+a64-sve-fp-vector-multiply	00942064	.inst 0x64209400	-
+a64-sve-fp-vector-multiply	00A02064	.inst 0x6420a000	-
+a64-sve-fp-vector-multiply	00AC2064	.inst 0x6420ac00	-
+a64-sve-fp-vector-multiply	00BC2064	.inst 0x6420bc00	-
+a64-sve-fp-vector-multiply	00E82064	.inst 0x6420e800	-
+a64-sve-fp-vector-multiply	00886064	.inst 0x64608800	-
+a64-sve-fp-vector-multiply	00946064	.inst 0x64609400	-
+a64-sve-fp-vector-multiply	00A46064	.inst 0x6460a400	-
+a64-sve-fp-vector-multiply	00B86064	.inst 0x6460b800	-
+a64-sve-fp-vector-multiply	008CA064	.inst 0x64a08c00	-
+a64-sve-fp-vector-multiply	0094A064	.inst 0x64a09400	-
+a64-sve-fp-vector-multiply	00A8A064	.inst 0x64a0a800	-
+a64-sve-fp-vector-multiply	00B0A064	.inst 0x64a0b000	-
+a64-sve-fp-vector-multiply	00B8A064	.inst 0x64a0b800	-
+a64-sve-fp-vector-multiply	00E0A064	.inst 0x64a0e000	-
+a64-sve-fp-vector-multiply	0098E064	.inst 0x64e09800	-

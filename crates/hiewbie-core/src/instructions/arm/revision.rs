@@ -34,12 +34,6 @@ pub(super) fn qualifies_supplement(profile: ArmRevision, word: u32) -> bool {
 pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encoding: &[u8]) -> bool {
     use Opcode::*;
 
-    if instruction.thumb && profile == ArmRevision::V6 && encoding.len() == 4 {
-        // Pre-Thumb-2 BL and BLX have both high expansion bits set. The
-        // backend also recognizes wider Thumb-2 forms of these opcodes.
-        let tail = u16::from_le_bytes([encoding[2], encoding[3]]);
-        return matches!(instruction.opcode, BL | BLX) && tail & 0x2800 == 0x2800;
-    }
     if instruction.thumb && super::thumb_integer::uses_later_sp_operand(encoding) {
         // Armv8-A lifted the R13 restriction for these Thumb-2 forms.
         return false;

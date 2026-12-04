@@ -1164,7 +1164,7 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
         if let Some(mut scan) = self.references.pending.take() {
-            self.refresh_analysis();
+            self.analysis.refresh(&mut self.document);
             if !scan.is_current(&self.analysis, &self.document) {
                 self.references.cancel();
                 return Err(analysis_error(
@@ -1174,6 +1174,16 @@ impl<S: ByteSource> Editor<S> {
             let Some(budget) = self
                 .analysis
                 .prepare_reference_metadata(&mut self.document, budget)
+                .inspect_err(|_| self.references.cancel())?
+            else {
+                let progress = SearchProgress::Pending {
+                    next: scan.position(),
+                };
+                self.references.pending = Some(scan);
+                return Ok(Some(progress));
+            };
+            let Some(budget) = scan
+                .prepare_arm_target(&self.analysis, &mut self.document, budget)
                 .inspect_err(|_| self.references.cancel())?
             else {
                 let progress = SearchProgress::Pending {
@@ -1230,7 +1240,9 @@ impl<S: ByteSource> Editor<S> {
                     {
                         self.remember_navigation(origin);
                     }
-                    self.remember_code_location(LocationKind::ReferenceHit);
+                    self.remember_code_location(LocationKind::ReferenceHit {
+                        thumb_it: hit.and_then(|hit| hit.thumb_it),
+                    });
                     if let Some(origin) =
                         origin.filter(|origin| origin.kind != NavigationKind::HexReference)
                     {
@@ -1286,7 +1298,7 @@ impl<S: ByteSource> Editor<S> {
         raw_pointers: bool,
     ) -> Result<(), Error> {
         self.check_reference_view(false, None)?;
-        self.analysis.refresh_code(&mut self.document);
+        self.analysis.refresh(&mut self.document);
         let mut scan = self.prepare_reference_scan(false, None)?;
         scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         match scope {
@@ -1330,8 +1342,10 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
         scan.raw_pointers = raw_pointers;
-        let query = scan.query(scope, domain);
+        let query = scan.query(&self.analysis, scope, domain);
         self.cancel_search();
+        self.analysis
+            .start_arm_reference_metadata(&mut self.document)?;
         self.reference_list = Some(ReferenceList::new(query, scan));
         Ok(())
     }
@@ -2046,9 +2060,12 @@ impl<S: ByteSource> Editor<S> {
                 let range = if matches!(command, Command::GotoStructureRecord(_)) {
                     record.record
                 } else {
-                    record.target.ok_or_else(|| analysis_error(
-                        "this structure has no file-backed target; inspect its metadata record instead",
-                    ))?
+                    record.target.ok_or_else(|| {
+                        analysis_error(format!(
+                            "This structure has no file-backed target. {}",
+                            record.detail
+                        ))
+                    })?
                 };
                 if range.len == 0
                     || range.end().map_err(analysis_error)?.get() > self.document.len()
@@ -2501,7 +2518,11 @@ impl<S: ByteSource> Editor<S> {
             return Err(analysis_error("the selected row has no destination"));
         };
         let origin_mode = self.decode_context().mode;
-        let exchanged_mode = target_mode.filter(|mode| Some(*mode) != origin_mode);
+        let destination_mode = self.analysis.context_at(&self.document, offset).mode;
+        // A mapping symbol can select the origin's mode without establishing
+        // it at a destination outside the mapped section.
+        let followed_mode =
+            target_mode.filter(|&mode| Some(mode) != origin_mode || Some(mode) != destination_mode);
         let interworking = row
             .mode
             .zip(target_mode)
@@ -2513,13 +2534,16 @@ impl<S: ByteSource> Editor<S> {
                 .is_some_and(|slot| slot.far))
             && self.executable().is_some_and(|image| image.ne.is_some());
         let changes_context =
-            row.dos_target.is_some() || ne_far || exchanged_mode.is_some() || interworking;
+            row.dos_target.is_some() || ne_far || followed_mode.is_some() || interworking;
         let indirect = matches!(row.operand, Some(AddressOperand::Indirect { .. }));
         let arm_literal =
             indirect && matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
-        let position_viewport = changes_context || arm_literal;
+        let hiew_code_branch = self.mode == ViewMode::Code
+            && self.analysis.hiew_x86
+            && row.mode.is_some_and(DecodeMode::is_x86);
+        let position_viewport = changes_context || arm_literal || hiew_code_branch;
         let kind = if position_viewport || indirect {
-            LocationKind::DecodeContextBranch(self.navigation_position().viewport)
+            LocationKind::CodeViewportBranch(self.navigation_position().viewport)
         } else {
             LocationKind::Branch
         };
@@ -2529,7 +2553,7 @@ impl<S: ByteSource> Editor<S> {
                 Some((target.segment, self.document.generation()));
             self.analysis.reset_code_window();
         }
-        if let Some(target_mode) = exchanged_mode {
+        if let Some(target_mode) = followed_mode {
             if self.analysis.interpretation.mode.is_some() {
                 self.analysis.interpretation.mode = Some(target_mode);
                 self.analysis.symbol_mode = None;
@@ -2545,7 +2569,11 @@ impl<S: ByteSource> Editor<S> {
             self.analysis
                 .remember_thumb_it(offset, branch.address, Default::default());
         }
-        self.analysis.walk.clear();
+        if hiew_code_branch {
+            self.analysis.reset_code_window();
+        } else {
+            self.analysis.walk.clear();
+        }
         self.cursor = offset;
         Ok(if position_viewport {
             Effect::PositionViewport(offset)
@@ -2601,12 +2629,14 @@ impl<S: ByteSource> Editor<S> {
 
     fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
         self.check_reference_view(resume, target)?;
-        self.analysis.refresh_code(&mut self.document);
+        self.analysis.refresh(&mut self.document);
         let mut scan = self.prepare_reference_scan(resume, target)?;
         if !resume {
             scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         }
         self.cancel_search();
+        self.analysis
+            .start_arm_reference_metadata(&mut self.document)?;
         // In Decode, Backspace and the JumpTable key both cycle through hits.
         // Save the Hex view separately so it can be recovered from Hex.
         self.references.origin = (target.is_none() && self.mode == ViewMode::Hex).then(|| {
@@ -2625,7 +2655,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn remember_code_location(&mut self, kind: LocationKind) {
-        let order = if matches!(kind, LocationKind::ReferenceHit) {
+        let order = if matches!(kind, LocationKind::ReferenceHit { .. }) {
             self.navigation.next_order()
         } else {
             let mut position = NavigationPosition {
@@ -2755,7 +2785,7 @@ impl<S: ByteSource> Editor<S> {
         });
         if self.mode == ViewMode::Code
             && let Some(index) = self.analysis.history.iter().rposition(|location| {
-                matches!(location.kind, LocationKind::ReferenceHit)
+                matches!(location.kind, LocationKind::ReferenceHit { .. })
                     && location.order > order.max(local_references_through)
                     && current(location.generation)
                     && location.interpretation.slice == self.analysis.interpretation.slice
@@ -2787,7 +2817,7 @@ impl<S: ByteSource> Editor<S> {
         // The configured branch key may still return to a physical origin.
         // A reference hit describes decoded bytes from a specific revision.
         self.analysis.history.retain(|location| {
-            !matches!(location.kind, LocationKind::ReferenceHit)
+            !matches!(location.kind, LocationKind::ReferenceHit { .. })
                 || (generation != u64::MAX && location.generation == generation)
         });
         self.restore_code_location(self.analysis.history.len().saturating_sub(1))
@@ -2813,6 +2843,13 @@ impl<S: ByteSource> Editor<S> {
             && self.analysis.is_current(&self.document)
         {
             self.analysis.symbol_mode = location.symbol_mode;
+            if let LocationKind::ReferenceHit {
+                thumb_it: Some((address, state)),
+            } = location.kind
+            {
+                self.analysis
+                    .remember_thumb_it(location.offset, address, state);
+            }
         }
         self.analysis.history.remove(index);
         self.cursor = location.offset;
@@ -2820,12 +2857,12 @@ impl<S: ByteSource> Editor<S> {
             self.set_mode(ViewMode::Code);
             return Ok(Effect::PositionViewport(top));
         }
-        if let LocationKind::DecodeContextBranch(viewport) = location.kind {
+        if let LocationKind::CodeViewportBranch(viewport) = location.kind {
             self.set_mode(ViewMode::Code);
             self.set_navigation_viewport(viewport);
             return Ok(Effect::RestoreNavigation(viewport));
         }
-        if matches!(location.kind, LocationKind::ReferenceHit) {
+        if matches!(location.kind, LocationKind::ReferenceHit { .. }) {
             // HIEW cycles through reference hits, starting with the most recent hit.
             self.analysis.history.push_front(location);
         }

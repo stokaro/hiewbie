@@ -1,0 +1,257 @@
+# LLVM MC 23.1.6 --triple=aarch64-none-elf -mattr=+sve2p2,+i8mm,+bf16,+sve-b16b16,+fp8,+f32mm,+f64mm -show-encoding
+# Family	Bytes in file order	LLVM MC source	Expected text or status
+a64-sve-vector-multiply-mul	00602004	mul z0.b, z0.b, z0.b	mul z0.b, z0.b, z0.b
+a64-sve-vector-multiply-mul	FF633F04	mul z31.b, z31.b, z31.b	mul z31.b, z31.b, z31.b
+a64-sve-vector-multiply-mul	2B632404	mul z11.b, z25.b, z4.b	mul z11.b, z25.b, z4.b
+a64-sve-vector-multiply-pmul	00642004	pmul z0.b, z0.b, z0.b	pmul z0.b, z0.b, z0.b
+a64-sve-vector-multiply-pmul	FF673F04	pmul z31.b, z31.b, z31.b	pmul z31.b, z31.b, z31.b
+a64-sve-vector-multiply-pmul	2B672404	pmul z11.b, z25.b, z4.b	pmul z11.b, z25.b, z4.b
+a64-sve-vector-multiply-smulh	00682004	smulh z0.b, z0.b, z0.b	smulh z0.b, z0.b, z0.b
+a64-sve-vector-multiply-smulh	FF6B3F04	smulh z31.b, z31.b, z31.b	smulh z31.b, z31.b, z31.b
+a64-sve-vector-multiply-smulh	2B6B2404	smulh z11.b, z25.b, z4.b	smulh z11.b, z25.b, z4.b
+a64-sve-vector-multiply-umulh	006C2004	umulh z0.b, z0.b, z0.b	umulh z0.b, z0.b, z0.b
+a64-sve-vector-multiply-umulh	FF6F3F04	umulh z31.b, z31.b, z31.b	umulh z31.b, z31.b, z31.b
+a64-sve-vector-multiply-umulh	2B6F2404	umulh z11.b, z25.b, z4.b	umulh z11.b, z25.b, z4.b
+a64-sve-vector-multiply-sqdmulh	00702004	sqdmulh z0.b, z0.b, z0.b	sqdmulh z0.b, z0.b, z0.b
+a64-sve-vector-multiply-sqdmulh	FF733F04	sqdmulh z31.b, z31.b, z31.b	sqdmulh z31.b, z31.b, z31.b
+a64-sve-vector-multiply-sqdmulh	2B732404	sqdmulh z11.b, z25.b, z4.b	sqdmulh z11.b, z25.b, z4.b
+a64-sve-vector-multiply-sqrdmulh	00742004	sqrdmulh z0.b, z0.b, z0.b	sqrdmulh z0.b, z0.b, z0.b
+a64-sve-vector-multiply-sqrdmulh	FF773F04	sqrdmulh z31.b, z31.b, z31.b	sqrdmulh z31.b, z31.b, z31.b
+a64-sve-vector-multiply-sqrdmulh	2B772404	sqrdmulh z11.b, z25.b, z4.b	sqrdmulh z11.b, z25.b, z4.b
+a64-sve-vector-multiply-mul	00606004	mul z0.h, z0.h, z0.h	mul z0.h, z0.h, z0.h
+a64-sve-vector-multiply-mul	FF637F04	mul z31.h, z31.h, z31.h	mul z31.h, z31.h, z31.h
+a64-sve-vector-multiply-mul	2B636404	mul z11.h, z25.h, z4.h	mul z11.h, z25.h, z4.h
+a64-sve-vector-multiply-smulh	00686004	smulh z0.h, z0.h, z0.h	smulh z0.h, z0.h, z0.h
+a64-sve-vector-multiply-smulh	FF6B7F04	smulh z31.h, z31.h, z31.h	smulh z31.h, z31.h, z31.h
+a64-sve-vector-multiply-smulh	2B6B6404	smulh z11.h, z25.h, z4.h	smulh z11.h, z25.h, z4.h
+a64-sve-vector-multiply-umulh	006C6004	umulh z0.h, z0.h, z0.h	umulh z0.h, z0.h, z0.h
+a64-sve-vector-multiply-umulh	FF6F7F04	umulh z31.h, z31.h, z31.h	umulh z31.h, z31.h, z31.h
+a64-sve-vector-multiply-umulh	2B6F6404	umulh z11.h, z25.h, z4.h	umulh z11.h, z25.h, z4.h
+a64-sve-vector-multiply-sqdmulh	00706004	sqdmulh z0.h, z0.h, z0.h	sqdmulh z0.h, z0.h, z0.h
+a64-sve-vector-multiply-sqdmulh	FF737F04	sqdmulh z31.h, z31.h, z31.h	sqdmulh z31.h, z31.h, z31.h
+a64-sve-vector-multiply-sqdmulh	2B736404	sqdmulh z11.h, z25.h, z4.h	sqdmulh z11.h, z25.h, z4.h
+a64-sve-vector-multiply-sqrdmulh	00746004	sqrdmulh z0.h, z0.h, z0.h	sqrdmulh z0.h, z0.h, z0.h
+a64-sve-vector-multiply-sqrdmulh	FF777F04	sqrdmulh z31.h, z31.h, z31.h	sqrdmulh z31.h, z31.h, z31.h
+a64-sve-vector-multiply-sqrdmulh	2B776404	sqrdmulh z11.h, z25.h, z4.h	sqrdmulh z11.h, z25.h, z4.h
+a64-sve-vector-multiply-mul	0060A004	mul z0.s, z0.s, z0.s	mul z0.s, z0.s, z0.s
+a64-sve-vector-multiply-mul	FF63BF04	mul z31.s, z31.s, z31.s	mul z31.s, z31.s, z31.s
+a64-sve-vector-multiply-mul	2B63A404	mul z11.s, z25.s, z4.s	mul z11.s, z25.s, z4.s
+a64-sve-vector-multiply-smulh	0068A004	smulh z0.s, z0.s, z0.s	smulh z0.s, z0.s, z0.s
+a64-sve-vector-multiply-smulh	FF6BBF04	smulh z31.s, z31.s, z31.s	smulh z31.s, z31.s, z31.s
+a64-sve-vector-multiply-smulh	2B6BA404	smulh z11.s, z25.s, z4.s	smulh z11.s, z25.s, z4.s
+a64-sve-vector-multiply-umulh	006CA004	umulh z0.s, z0.s, z0.s	umulh z0.s, z0.s, z0.s
+a64-sve-vector-multiply-umulh	FF6FBF04	umulh z31.s, z31.s, z31.s	umulh z31.s, z31.s, z31.s
+a64-sve-vector-multiply-umulh	2B6FA404	umulh z11.s, z25.s, z4.s	umulh z11.s, z25.s, z4.s
+a64-sve-vector-multiply-sqdmulh	0070A004	sqdmulh z0.s, z0.s, z0.s	sqdmulh z0.s, z0.s, z0.s
+a64-sve-vector-multiply-sqdmulh	FF73BF04	sqdmulh z31.s, z31.s, z31.s	sqdmulh z31.s, z31.s, z31.s
+a64-sve-vector-multiply-sqdmulh	2B73A404	sqdmulh z11.s, z25.s, z4.s	sqdmulh z11.s, z25.s, z4.s
+a64-sve-vector-multiply-sqrdmulh	0074A004	sqrdmulh z0.s, z0.s, z0.s	sqrdmulh z0.s, z0.s, z0.s
+a64-sve-vector-multiply-sqrdmulh	FF77BF04	sqrdmulh z31.s, z31.s, z31.s	sqrdmulh z31.s, z31.s, z31.s
+a64-sve-vector-multiply-sqrdmulh	2B77A404	sqrdmulh z11.s, z25.s, z4.s	sqrdmulh z11.s, z25.s, z4.s
+a64-sve-vector-multiply-mul	0060E004	mul z0.d, z0.d, z0.d	mul z0.d, z0.d, z0.d
+a64-sve-vector-multiply-mul	FF63FF04	mul z31.d, z31.d, z31.d	mul z31.d, z31.d, z31.d
+a64-sve-vector-multiply-mul	2B63E404	mul z11.d, z25.d, z4.d	mul z11.d, z25.d, z4.d
+a64-sve-vector-multiply-smulh	0068E004	smulh z0.d, z0.d, z0.d	smulh z0.d, z0.d, z0.d
+a64-sve-vector-multiply-smulh	FF6BFF04	smulh z31.d, z31.d, z31.d	smulh z31.d, z31.d, z31.d
+a64-sve-vector-multiply-smulh	2B6BE404	smulh z11.d, z25.d, z4.d	smulh z11.d, z25.d, z4.d
+a64-sve-vector-multiply-umulh	006CE004	umulh z0.d, z0.d, z0.d	umulh z0.d, z0.d, z0.d
+a64-sve-vector-multiply-umulh	FF6FFF04	umulh z31.d, z31.d, z31.d	umulh z31.d, z31.d, z31.d
+a64-sve-vector-multiply-umulh	2B6FE404	umulh z11.d, z25.d, z4.d	umulh z11.d, z25.d, z4.d
+a64-sve-vector-multiply-sqdmulh	0070E004	sqdmulh z0.d, z0.d, z0.d	sqdmulh z0.d, z0.d, z0.d
+a64-sve-vector-multiply-sqdmulh	FF73FF04	sqdmulh z31.d, z31.d, z31.d	sqdmulh z31.d, z31.d, z31.d
+a64-sve-vector-multiply-sqdmulh	2B73E404	sqdmulh z11.d, z25.d, z4.d	sqdmulh z11.d, z25.d, z4.d
+a64-sve-vector-multiply-sqrdmulh	0074E004	sqrdmulh z0.d, z0.d, z0.d	sqrdmulh z0.d, z0.d, z0.d
+a64-sve-vector-multiply-sqrdmulh	FF77FF04	sqrdmulh z31.d, z31.d, z31.d	sqrdmulh z31.d, z31.d, z31.d
+a64-sve-vector-multiply-sqrdmulh	2B77E404	sqrdmulh z11.d, z25.d, z4.d	sqrdmulh z11.d, z25.d, z4.d
+a64-sve-vector-multiply-cmla	00200044	cmla z0.b, z0.b, z0.b, #0	cmla z0.b, z0.b, z0.b, #0
+a64-sve-vector-multiply-cmla	FF231F44	cmla z31.b, z31.b, z31.b, #0	cmla z31.b, z31.b, z31.b, #0
+a64-sve-vector-multiply-cmla	2B230444	cmla z11.b, z25.b, z4.b, #0	cmla z11.b, z25.b, z4.b, #0
+a64-sve-vector-multiply-cmla	00240044	cmla z0.b, z0.b, z0.b, #90	cmla z0.b, z0.b, z0.b, #90
+a64-sve-vector-multiply-cmla	FF271F44	cmla z31.b, z31.b, z31.b, #90	cmla z31.b, z31.b, z31.b, #90
+a64-sve-vector-multiply-cmla	2B270444	cmla z11.b, z25.b, z4.b, #90	cmla z11.b, z25.b, z4.b, #90
+a64-sve-vector-multiply-cmla	00280044	cmla z0.b, z0.b, z0.b, #180	cmla z0.b, z0.b, z0.b, #180
+a64-sve-vector-multiply-cmla	FF2B1F44	cmla z31.b, z31.b, z31.b, #180	cmla z31.b, z31.b, z31.b, #180
+a64-sve-vector-multiply-cmla	2B2B0444	cmla z11.b, z25.b, z4.b, #180	cmla z11.b, z25.b, z4.b, #180
+a64-sve-vector-multiply-cmla	002C0044	cmla z0.b, z0.b, z0.b, #270	cmla z0.b, z0.b, z0.b, #270
+a64-sve-vector-multiply-cmla	FF2F1F44	cmla z31.b, z31.b, z31.b, #270	cmla z31.b, z31.b, z31.b, #270
+a64-sve-vector-multiply-cmla	2B2F0444	cmla z11.b, z25.b, z4.b, #270	cmla z11.b, z25.b, z4.b, #270
+a64-sve-vector-multiply-sqrdcmlah	00300044	sqrdcmlah z0.b, z0.b, z0.b, #0	sqrdcmlah z0.b, z0.b, z0.b, #0
+a64-sve-vector-multiply-sqrdcmlah	FF331F44	sqrdcmlah z31.b, z31.b, z31.b, #0	sqrdcmlah z31.b, z31.b, z31.b, #0
+a64-sve-vector-multiply-sqrdcmlah	2B330444	sqrdcmlah z11.b, z25.b, z4.b, #0	sqrdcmlah z11.b, z25.b, z4.b, #0
+a64-sve-vector-multiply-sqrdcmlah	00340044	sqrdcmlah z0.b, z0.b, z0.b, #90	sqrdcmlah z0.b, z0.b, z0.b, #90
+a64-sve-vector-multiply-sqrdcmlah	FF371F44	sqrdcmlah z31.b, z31.b, z31.b, #90	sqrdcmlah z31.b, z31.b, z31.b, #90
+a64-sve-vector-multiply-sqrdcmlah	2B370444	sqrdcmlah z11.b, z25.b, z4.b, #90	sqrdcmlah z11.b, z25.b, z4.b, #90
+a64-sve-vector-multiply-sqrdcmlah	00380044	sqrdcmlah z0.b, z0.b, z0.b, #180	sqrdcmlah z0.b, z0.b, z0.b, #180
+a64-sve-vector-multiply-sqrdcmlah	FF3B1F44	sqrdcmlah z31.b, z31.b, z31.b, #180	sqrdcmlah z31.b, z31.b, z31.b, #180
+a64-sve-vector-multiply-sqrdcmlah	2B3B0444	sqrdcmlah z11.b, z25.b, z4.b, #180	sqrdcmlah z11.b, z25.b, z4.b, #180
+a64-sve-vector-multiply-sqrdcmlah	003C0044	sqrdcmlah z0.b, z0.b, z0.b, #270	sqrdcmlah z0.b, z0.b, z0.b, #270
+a64-sve-vector-multiply-sqrdcmlah	FF3F1F44	sqrdcmlah z31.b, z31.b, z31.b, #270	sqrdcmlah z31.b, z31.b, z31.b, #270
+a64-sve-vector-multiply-sqrdcmlah	2B3F0444	sqrdcmlah z11.b, z25.b, z4.b, #270	sqrdcmlah z11.b, z25.b, z4.b, #270
+a64-sve-vector-multiply-sqrdmlah	00700044	sqrdmlah z0.b, z0.b, z0.b	sqrdmlah z0.b, z0.b, z0.b
+a64-sve-vector-multiply-sqrdmlah	FF731F44	sqrdmlah z31.b, z31.b, z31.b	sqrdmlah z31.b, z31.b, z31.b
+a64-sve-vector-multiply-sqrdmlah	2B730444	sqrdmlah z11.b, z25.b, z4.b	sqrdmlah z11.b, z25.b, z4.b
+a64-sve-vector-multiply-sqrdmlsh	00740044	sqrdmlsh z0.b, z0.b, z0.b	sqrdmlsh z0.b, z0.b, z0.b
+a64-sve-vector-multiply-sqrdmlsh	FF771F44	sqrdmlsh z31.b, z31.b, z31.b	sqrdmlsh z31.b, z31.b, z31.b
+a64-sve-vector-multiply-sqrdmlsh	2B770444	sqrdmlsh z11.b, z25.b, z4.b	sqrdmlsh z11.b, z25.b, z4.b
+a64-sve-vector-multiply-sdot	00C80044	sdot z0.s, z0.h, z0.h	sdot z0.s, z0.h, z0.h
+a64-sve-vector-multiply-sdot	FFCB1F44	sdot z31.s, z31.h, z31.h	sdot z31.s, z31.h, z31.h
+a64-sve-vector-multiply-sdot	2BCB0444	sdot z11.s, z25.h, z4.h	sdot z11.s, z25.h, z4.h
+a64-sve-vector-multiply-udot	00CC0044	udot z0.s, z0.h, z0.h	udot z0.s, z0.h, z0.h
+a64-sve-vector-multiply-udot	FFCF1F44	udot z31.s, z31.h, z31.h	udot z31.s, z31.h, z31.h
+a64-sve-vector-multiply-udot	2BCF0444	udot z11.s, z25.h, z4.h	udot z11.s, z25.h, z4.h
+a64-sve-vector-multiply-cmla	00204044	cmla z0.h, z0.h, z0.h, #0	cmla z0.h, z0.h, z0.h, #0
+a64-sve-vector-multiply-cmla	FF235F44	cmla z31.h, z31.h, z31.h, #0	cmla z31.h, z31.h, z31.h, #0
+a64-sve-vector-multiply-cmla	2B234444	cmla z11.h, z25.h, z4.h, #0	cmla z11.h, z25.h, z4.h, #0
+a64-sve-vector-multiply-cmla	00244044	cmla z0.h, z0.h, z0.h, #90	cmla z0.h, z0.h, z0.h, #90
+a64-sve-vector-multiply-cmla	FF275F44	cmla z31.h, z31.h, z31.h, #90	cmla z31.h, z31.h, z31.h, #90
+a64-sve-vector-multiply-cmla	2B274444	cmla z11.h, z25.h, z4.h, #90	cmla z11.h, z25.h, z4.h, #90
+a64-sve-vector-multiply-cmla	00284044	cmla z0.h, z0.h, z0.h, #180	cmla z0.h, z0.h, z0.h, #180
+a64-sve-vector-multiply-cmla	FF2B5F44	cmla z31.h, z31.h, z31.h, #180	cmla z31.h, z31.h, z31.h, #180
+a64-sve-vector-multiply-cmla	2B2B4444	cmla z11.h, z25.h, z4.h, #180	cmla z11.h, z25.h, z4.h, #180
+a64-sve-vector-multiply-cmla	002C4044	cmla z0.h, z0.h, z0.h, #270	cmla z0.h, z0.h, z0.h, #270
+a64-sve-vector-multiply-cmla	FF2F5F44	cmla z31.h, z31.h, z31.h, #270	cmla z31.h, z31.h, z31.h, #270
+a64-sve-vector-multiply-cmla	2B2F4444	cmla z11.h, z25.h, z4.h, #270	cmla z11.h, z25.h, z4.h, #270
+a64-sve-vector-multiply-sqrdcmlah	00304044	sqrdcmlah z0.h, z0.h, z0.h, #0	sqrdcmlah z0.h, z0.h, z0.h, #0
+a64-sve-vector-multiply-sqrdcmlah	FF335F44	sqrdcmlah z31.h, z31.h, z31.h, #0	sqrdcmlah z31.h, z31.h, z31.h, #0
+a64-sve-vector-multiply-sqrdcmlah	2B334444	sqrdcmlah z11.h, z25.h, z4.h, #0	sqrdcmlah z11.h, z25.h, z4.h, #0
+a64-sve-vector-multiply-sqrdcmlah	00344044	sqrdcmlah z0.h, z0.h, z0.h, #90	sqrdcmlah z0.h, z0.h, z0.h, #90
+a64-sve-vector-multiply-sqrdcmlah	FF375F44	sqrdcmlah z31.h, z31.h, z31.h, #90	sqrdcmlah z31.h, z31.h, z31.h, #90
+a64-sve-vector-multiply-sqrdcmlah	2B374444	sqrdcmlah z11.h, z25.h, z4.h, #90	sqrdcmlah z11.h, z25.h, z4.h, #90
+a64-sve-vector-multiply-sqrdcmlah	00384044	sqrdcmlah z0.h, z0.h, z0.h, #180	sqrdcmlah z0.h, z0.h, z0.h, #180
+a64-sve-vector-multiply-sqrdcmlah	FF3B5F44	sqrdcmlah z31.h, z31.h, z31.h, #180	sqrdcmlah z31.h, z31.h, z31.h, #180
+a64-sve-vector-multiply-sqrdcmlah	2B3B4444	sqrdcmlah z11.h, z25.h, z4.h, #180	sqrdcmlah z11.h, z25.h, z4.h, #180
+a64-sve-vector-multiply-sqrdcmlah	003C4044	sqrdcmlah z0.h, z0.h, z0.h, #270	sqrdcmlah z0.h, z0.h, z0.h, #270
+a64-sve-vector-multiply-sqrdcmlah	FF3F5F44	sqrdcmlah z31.h, z31.h, z31.h, #270	sqrdcmlah z31.h, z31.h, z31.h, #270
+a64-sve-vector-multiply-sqrdcmlah	2B3F4444	sqrdcmlah z11.h, z25.h, z4.h, #270	sqrdcmlah z11.h, z25.h, z4.h, #270
+a64-sve-vector-multiply-sqrdmlah	00704044	sqrdmlah z0.h, z0.h, z0.h	sqrdmlah z0.h, z0.h, z0.h
+a64-sve-vector-multiply-sqrdmlah	FF735F44	sqrdmlah z31.h, z31.h, z31.h	sqrdmlah z31.h, z31.h, z31.h
+a64-sve-vector-multiply-sqrdmlah	2B734444	sqrdmlah z11.h, z25.h, z4.h	sqrdmlah z11.h, z25.h, z4.h
+a64-sve-vector-multiply-sqrdmlsh	00744044	sqrdmlsh z0.h, z0.h, z0.h	sqrdmlsh z0.h, z0.h, z0.h
+a64-sve-vector-multiply-sqrdmlsh	FF775F44	sqrdmlsh z31.h, z31.h, z31.h	sqrdmlsh z31.h, z31.h, z31.h
+a64-sve-vector-multiply-sqrdmlsh	2B774444	sqrdmlsh z11.h, z25.h, z4.h	sqrdmlsh z11.h, z25.h, z4.h
+a64-sve-vector-multiply-sdot	00008044	sdot z0.s, z0.b, z0.b	sdot z0.s, z0.b, z0.b
+a64-sve-vector-multiply-sdot	FF039F44	sdot z31.s, z31.b, z31.b	sdot z31.s, z31.b, z31.b
+a64-sve-vector-multiply-sdot	2B038444	sdot z11.s, z25.b, z4.b	sdot z11.s, z25.b, z4.b
+a64-sve-vector-multiply-udot	00048044	udot z0.s, z0.b, z0.b	udot z0.s, z0.b, z0.b
+a64-sve-vector-multiply-udot	FF079F44	udot z31.s, z31.b, z31.b	udot z31.s, z31.b, z31.b
+a64-sve-vector-multiply-udot	2B078444	udot z11.s, z25.b, z4.b	udot z11.s, z25.b, z4.b
+a64-sve-vector-multiply-cdot	00108044	cdot z0.s, z0.b, z0.b, #0	cdot z0.s, z0.b, z0.b, #0
+a64-sve-vector-multiply-cdot	FF139F44	cdot z31.s, z31.b, z31.b, #0	cdot z31.s, z31.b, z31.b, #0
+a64-sve-vector-multiply-cdot	2B138444	cdot z11.s, z25.b, z4.b, #0	cdot z11.s, z25.b, z4.b, #0
+a64-sve-vector-multiply-cdot	00148044	cdot z0.s, z0.b, z0.b, #90	cdot z0.s, z0.b, z0.b, #90
+a64-sve-vector-multiply-cdot	FF179F44	cdot z31.s, z31.b, z31.b, #90	cdot z31.s, z31.b, z31.b, #90
+a64-sve-vector-multiply-cdot	2B178444	cdot z11.s, z25.b, z4.b, #90	cdot z11.s, z25.b, z4.b, #90
+a64-sve-vector-multiply-cdot	00188044	cdot z0.s, z0.b, z0.b, #180	cdot z0.s, z0.b, z0.b, #180
+a64-sve-vector-multiply-cdot	FF1B9F44	cdot z31.s, z31.b, z31.b, #180	cdot z31.s, z31.b, z31.b, #180
+a64-sve-vector-multiply-cdot	2B1B8444	cdot z11.s, z25.b, z4.b, #180	cdot z11.s, z25.b, z4.b, #180
+a64-sve-vector-multiply-cdot	001C8044	cdot z0.s, z0.b, z0.b, #270	cdot z0.s, z0.b, z0.b, #270
+a64-sve-vector-multiply-cdot	FF1F9F44	cdot z31.s, z31.b, z31.b, #270	cdot z31.s, z31.b, z31.b, #270
+a64-sve-vector-multiply-cdot	2B1F8444	cdot z11.s, z25.b, z4.b, #270	cdot z11.s, z25.b, z4.b, #270
+a64-sve-vector-multiply-cmla	00208044	cmla z0.s, z0.s, z0.s, #0	cmla z0.s, z0.s, z0.s, #0
+a64-sve-vector-multiply-cmla	FF239F44	cmla z31.s, z31.s, z31.s, #0	cmla z31.s, z31.s, z31.s, #0
+a64-sve-vector-multiply-cmla	2B238444	cmla z11.s, z25.s, z4.s, #0	cmla z11.s, z25.s, z4.s, #0
+a64-sve-vector-multiply-cmla	00248044	cmla z0.s, z0.s, z0.s, #90	cmla z0.s, z0.s, z0.s, #90
+a64-sve-vector-multiply-cmla	FF279F44	cmla z31.s, z31.s, z31.s, #90	cmla z31.s, z31.s, z31.s, #90
+a64-sve-vector-multiply-cmla	2B278444	cmla z11.s, z25.s, z4.s, #90	cmla z11.s, z25.s, z4.s, #90
+a64-sve-vector-multiply-cmla	00288044	cmla z0.s, z0.s, z0.s, #180	cmla z0.s, z0.s, z0.s, #180
+a64-sve-vector-multiply-cmla	FF2B9F44	cmla z31.s, z31.s, z31.s, #180	cmla z31.s, z31.s, z31.s, #180
+a64-sve-vector-multiply-cmla	2B2B8444	cmla z11.s, z25.s, z4.s, #180	cmla z11.s, z25.s, z4.s, #180
+a64-sve-vector-multiply-cmla	002C8044	cmla z0.s, z0.s, z0.s, #270	cmla z0.s, z0.s, z0.s, #270
+a64-sve-vector-multiply-cmla	FF2F9F44	cmla z31.s, z31.s, z31.s, #270	cmla z31.s, z31.s, z31.s, #270
+a64-sve-vector-multiply-cmla	2B2F8444	cmla z11.s, z25.s, z4.s, #270	cmla z11.s, z25.s, z4.s, #270
+a64-sve-vector-multiply-sqrdcmlah	00308044	sqrdcmlah z0.s, z0.s, z0.s, #0	sqrdcmlah z0.s, z0.s, z0.s, #0
+a64-sve-vector-multiply-sqrdcmlah	FF339F44	sqrdcmlah z31.s, z31.s, z31.s, #0	sqrdcmlah z31.s, z31.s, z31.s, #0
+a64-sve-vector-multiply-sqrdcmlah	2B338444	sqrdcmlah z11.s, z25.s, z4.s, #0	sqrdcmlah z11.s, z25.s, z4.s, #0
+a64-sve-vector-multiply-sqrdcmlah	00348044	sqrdcmlah z0.s, z0.s, z0.s, #90	sqrdcmlah z0.s, z0.s, z0.s, #90
+a64-sve-vector-multiply-sqrdcmlah	FF379F44	sqrdcmlah z31.s, z31.s, z31.s, #90	sqrdcmlah z31.s, z31.s, z31.s, #90
+a64-sve-vector-multiply-sqrdcmlah	2B378444	sqrdcmlah z11.s, z25.s, z4.s, #90	sqrdcmlah z11.s, z25.s, z4.s, #90
+a64-sve-vector-multiply-sqrdcmlah	00388044	sqrdcmlah z0.s, z0.s, z0.s, #180	sqrdcmlah z0.s, z0.s, z0.s, #180
+a64-sve-vector-multiply-sqrdcmlah	FF3B9F44	sqrdcmlah z31.s, z31.s, z31.s, #180	sqrdcmlah z31.s, z31.s, z31.s, #180
+a64-sve-vector-multiply-sqrdcmlah	2B3B8444	sqrdcmlah z11.s, z25.s, z4.s, #180	sqrdcmlah z11.s, z25.s, z4.s, #180
+a64-sve-vector-multiply-sqrdcmlah	003C8044	sqrdcmlah z0.s, z0.s, z0.s, #270	sqrdcmlah z0.s, z0.s, z0.s, #270
+a64-sve-vector-multiply-sqrdcmlah	FF3F9F44	sqrdcmlah z31.s, z31.s, z31.s, #270	sqrdcmlah z31.s, z31.s, z31.s, #270
+a64-sve-vector-multiply-sqrdcmlah	2B3F8444	sqrdcmlah z11.s, z25.s, z4.s, #270	sqrdcmlah z11.s, z25.s, z4.s, #270
+a64-sve-vector-multiply-sqrdmlah	00708044	sqrdmlah z0.s, z0.s, z0.s	sqrdmlah z0.s, z0.s, z0.s
+a64-sve-vector-multiply-sqrdmlah	FF739F44	sqrdmlah z31.s, z31.s, z31.s	sqrdmlah z31.s, z31.s, z31.s
+a64-sve-vector-multiply-sqrdmlah	2B738444	sqrdmlah z11.s, z25.s, z4.s	sqrdmlah z11.s, z25.s, z4.s
+a64-sve-vector-multiply-sqrdmlsh	00748044	sqrdmlsh z0.s, z0.s, z0.s	sqrdmlsh z0.s, z0.s, z0.s
+a64-sve-vector-multiply-sqrdmlsh	FF779F44	sqrdmlsh z31.s, z31.s, z31.s	sqrdmlsh z31.s, z31.s, z31.s
+a64-sve-vector-multiply-sqrdmlsh	2B778444	sqrdmlsh z11.s, z25.s, z4.s	sqrdmlsh z11.s, z25.s, z4.s
+a64-sve-vector-multiply-usdot	00788044	usdot z0.s, z0.b, z0.b	usdot z0.s, z0.b, z0.b
+a64-sve-vector-multiply-usdot	FF7B9F44	usdot z31.s, z31.b, z31.b	usdot z31.s, z31.b, z31.b
+a64-sve-vector-multiply-usdot	2B7B8444	usdot z11.s, z25.b, z4.b	usdot z11.s, z25.b, z4.b
+a64-sve-vector-multiply-sdot	0000C044	sdot z0.d, z0.h, z0.h	sdot z0.d, z0.h, z0.h
+a64-sve-vector-multiply-sdot	FF03DF44	sdot z31.d, z31.h, z31.h	sdot z31.d, z31.h, z31.h
+a64-sve-vector-multiply-sdot	2B03C444	sdot z11.d, z25.h, z4.h	sdot z11.d, z25.h, z4.h
+a64-sve-vector-multiply-udot	0004C044	udot z0.d, z0.h, z0.h	udot z0.d, z0.h, z0.h
+a64-sve-vector-multiply-udot	FF07DF44	udot z31.d, z31.h, z31.h	udot z31.d, z31.h, z31.h
+a64-sve-vector-multiply-udot	2B07C444	udot z11.d, z25.h, z4.h	udot z11.d, z25.h, z4.h
+a64-sve-vector-multiply-cdot	0010C044	cdot z0.d, z0.h, z0.h, #0	cdot z0.d, z0.h, z0.h, #0
+a64-sve-vector-multiply-cdot	FF13DF44	cdot z31.d, z31.h, z31.h, #0	cdot z31.d, z31.h, z31.h, #0
+a64-sve-vector-multiply-cdot	2B13C444	cdot z11.d, z25.h, z4.h, #0	cdot z11.d, z25.h, z4.h, #0
+a64-sve-vector-multiply-cdot	0014C044	cdot z0.d, z0.h, z0.h, #90	cdot z0.d, z0.h, z0.h, #90
+a64-sve-vector-multiply-cdot	FF17DF44	cdot z31.d, z31.h, z31.h, #90	cdot z31.d, z31.h, z31.h, #90
+a64-sve-vector-multiply-cdot	2B17C444	cdot z11.d, z25.h, z4.h, #90	cdot z11.d, z25.h, z4.h, #90
+a64-sve-vector-multiply-cdot	0018C044	cdot z0.d, z0.h, z0.h, #180	cdot z0.d, z0.h, z0.h, #180
+a64-sve-vector-multiply-cdot	FF1BDF44	cdot z31.d, z31.h, z31.h, #180	cdot z31.d, z31.h, z31.h, #180
+a64-sve-vector-multiply-cdot	2B1BC444	cdot z11.d, z25.h, z4.h, #180	cdot z11.d, z25.h, z4.h, #180
+a64-sve-vector-multiply-cdot	001CC044	cdot z0.d, z0.h, z0.h, #270	cdot z0.d, z0.h, z0.h, #270
+a64-sve-vector-multiply-cdot	FF1FDF44	cdot z31.d, z31.h, z31.h, #270	cdot z31.d, z31.h, z31.h, #270
+a64-sve-vector-multiply-cdot	2B1FC444	cdot z11.d, z25.h, z4.h, #270	cdot z11.d, z25.h, z4.h, #270
+a64-sve-vector-multiply-cmla	0020C044	cmla z0.d, z0.d, z0.d, #0	cmla z0.d, z0.d, z0.d, #0
+a64-sve-vector-multiply-cmla	FF23DF44	cmla z31.d, z31.d, z31.d, #0	cmla z31.d, z31.d, z31.d, #0
+a64-sve-vector-multiply-cmla	2B23C444	cmla z11.d, z25.d, z4.d, #0	cmla z11.d, z25.d, z4.d, #0
+a64-sve-vector-multiply-cmla	0024C044	cmla z0.d, z0.d, z0.d, #90	cmla z0.d, z0.d, z0.d, #90
+a64-sve-vector-multiply-cmla	FF27DF44	cmla z31.d, z31.d, z31.d, #90	cmla z31.d, z31.d, z31.d, #90
+a64-sve-vector-multiply-cmla	2B27C444	cmla z11.d, z25.d, z4.d, #90	cmla z11.d, z25.d, z4.d, #90
+a64-sve-vector-multiply-cmla	0028C044	cmla z0.d, z0.d, z0.d, #180	cmla z0.d, z0.d, z0.d, #180
+a64-sve-vector-multiply-cmla	FF2BDF44	cmla z31.d, z31.d, z31.d, #180	cmla z31.d, z31.d, z31.d, #180
+a64-sve-vector-multiply-cmla	2B2BC444	cmla z11.d, z25.d, z4.d, #180	cmla z11.d, z25.d, z4.d, #180
+a64-sve-vector-multiply-cmla	002CC044	cmla z0.d, z0.d, z0.d, #270	cmla z0.d, z0.d, z0.d, #270
+a64-sve-vector-multiply-cmla	FF2FDF44	cmla z31.d, z31.d, z31.d, #270	cmla z31.d, z31.d, z31.d, #270
+a64-sve-vector-multiply-cmla	2B2FC444	cmla z11.d, z25.d, z4.d, #270	cmla z11.d, z25.d, z4.d, #270
+a64-sve-vector-multiply-sqrdcmlah	0030C044	sqrdcmlah z0.d, z0.d, z0.d, #0	sqrdcmlah z0.d, z0.d, z0.d, #0
+a64-sve-vector-multiply-sqrdcmlah	FF33DF44	sqrdcmlah z31.d, z31.d, z31.d, #0	sqrdcmlah z31.d, z31.d, z31.d, #0
+a64-sve-vector-multiply-sqrdcmlah	2B33C444	sqrdcmlah z11.d, z25.d, z4.d, #0	sqrdcmlah z11.d, z25.d, z4.d, #0
+a64-sve-vector-multiply-sqrdcmlah	0034C044	sqrdcmlah z0.d, z0.d, z0.d, #90	sqrdcmlah z0.d, z0.d, z0.d, #90
+a64-sve-vector-multiply-sqrdcmlah	FF37DF44	sqrdcmlah z31.d, z31.d, z31.d, #90	sqrdcmlah z31.d, z31.d, z31.d, #90
+a64-sve-vector-multiply-sqrdcmlah	2B37C444	sqrdcmlah z11.d, z25.d, z4.d, #90	sqrdcmlah z11.d, z25.d, z4.d, #90
+a64-sve-vector-multiply-sqrdcmlah	0038C044	sqrdcmlah z0.d, z0.d, z0.d, #180	sqrdcmlah z0.d, z0.d, z0.d, #180
+a64-sve-vector-multiply-sqrdcmlah	FF3BDF44	sqrdcmlah z31.d, z31.d, z31.d, #180	sqrdcmlah z31.d, z31.d, z31.d, #180
+a64-sve-vector-multiply-sqrdcmlah	2B3BC444	sqrdcmlah z11.d, z25.d, z4.d, #180	sqrdcmlah z11.d, z25.d, z4.d, #180
+a64-sve-vector-multiply-sqrdcmlah	003CC044	sqrdcmlah z0.d, z0.d, z0.d, #270	sqrdcmlah z0.d, z0.d, z0.d, #270
+a64-sve-vector-multiply-sqrdcmlah	FF3FDF44	sqrdcmlah z31.d, z31.d, z31.d, #270	sqrdcmlah z31.d, z31.d, z31.d, #270
+a64-sve-vector-multiply-sqrdcmlah	2B3FC444	sqrdcmlah z11.d, z25.d, z4.d, #270	sqrdcmlah z11.d, z25.d, z4.d, #270
+a64-sve-vector-multiply-sqrdmlah	0070C044	sqrdmlah z0.d, z0.d, z0.d	sqrdmlah z0.d, z0.d, z0.d
+a64-sve-vector-multiply-sqrdmlah	FF73DF44	sqrdmlah z31.d, z31.d, z31.d	sqrdmlah z31.d, z31.d, z31.d
+a64-sve-vector-multiply-sqrdmlah	2B73C444	sqrdmlah z11.d, z25.d, z4.d	sqrdmlah z11.d, z25.d, z4.d
+a64-sve-vector-multiply-sqrdmlsh	0074C044	sqrdmlsh z0.d, z0.d, z0.d	sqrdmlsh z0.d, z0.d, z0.d
+a64-sve-vector-multiply-sqrdmlsh	FF77DF44	sqrdmlsh z31.d, z31.d, z31.d	sqrdmlsh z31.d, z31.d, z31.d
+a64-sve-vector-multiply-sqrdmlsh	2B77C444	sqrdmlsh z11.d, z25.d, z4.d	sqrdmlsh z11.d, z25.d, z4.d
+a64-sve-vector-multiply-bfdot	00806064	bfdot z0.s, z0.h, z0.h	bfdot z0.s, z0.h, z0.h
+a64-sve-vector-multiply-bfdot	FF837F64	bfdot z31.s, z31.h, z31.h	bfdot z31.s, z31.h, z31.h
+a64-sve-vector-multiply-bfdot	2B836464	bfdot z11.s, z25.h, z4.h	bfdot z11.s, z25.h, z4.h
+a64-sve-vector-multiply-bfmlalb	0080E064	bfmlalb z0.s, z0.h, z0.h	bfmlalb z0.s, z0.h, z0.h
+a64-sve-vector-multiply-bfmlalb	FF83FF64	bfmlalb z31.s, z31.h, z31.h	bfmlalb z31.s, z31.h, z31.h
+a64-sve-vector-multiply-bfmlalb	2B83E464	bfmlalb z11.s, z25.h, z4.h	bfmlalb z11.s, z25.h, z4.h
+a64-sve-vector-multiply-bfmlalt	0084E064	bfmlalt z0.s, z0.h, z0.h	bfmlalt z0.s, z0.h, z0.h
+a64-sve-vector-multiply-bfmlalt	FF87FF64	bfmlalt z31.s, z31.h, z31.h	bfmlalt z31.s, z31.h, z31.h
+a64-sve-vector-multiply-bfmlalt	2B87E464	bfmlalt z11.s, z25.h, z4.h	bfmlalt z11.s, z25.h, z4.h
+a64-sve-vector-multiply-bfmlslb	00A0E064	bfmlslb z0.s, z0.h, z0.h	bfmlslb z0.s, z0.h, z0.h
+a64-sve-vector-multiply-bfmlslb	FFA3FF64	bfmlslb z31.s, z31.h, z31.h	bfmlslb z31.s, z31.h, z31.h
+a64-sve-vector-multiply-bfmlslb	2BA3E464	bfmlslb z11.s, z25.h, z4.h	bfmlslb z11.s, z25.h, z4.h
+a64-sve-vector-multiply-bfmlslt	00A4E064	bfmlslt z0.s, z0.h, z0.h	bfmlslt z0.s, z0.h, z0.h
+a64-sve-vector-multiply-bfmlslt	FFA7FF64	bfmlslt z31.s, z31.h, z31.h	bfmlslt z31.s, z31.h, z31.h
+a64-sve-vector-multiply-bfmlslt	2BA7E464	bfmlslt z11.s, z25.h, z4.h	bfmlslt z11.s, z25.h, z4.h
+a64-sve-vector-multiply-neighbor	00646004	.inst 0x04606400	-
+a64-sve-vector-multiply-neighbor	0064A004	.inst 0x04a06400	-
+a64-sve-vector-multiply-neighbor	0064E004	.inst 0x04e06400	-
+a64-sve-vector-multiply-neighbor	00782004	.inst 0x04207800	-
+a64-sve-vector-multiply-neighbor	00000044	.inst 0x44000000	-
+a64-sve-vector-multiply-neighbor	00044044	.inst 0x44400400	-
+a64-sve-vector-multiply-neighbor	00100044	.inst 0x44001000	-
+a64-sve-vector-multiply-neighbor	001C4044	.inst 0x44401c00	-
+a64-sve-vector-multiply-neighbor	00780044	.inst 0x44007800	-
+a64-sve-vector-multiply-neighbor	00784044	.inst 0x44407800	-
+a64-sve-vector-multiply-neighbor	0078C044	.inst 0x44c07800	-
+a64-sve-vector-multiply-neighbor	00800064	.inst 0x64008000	-

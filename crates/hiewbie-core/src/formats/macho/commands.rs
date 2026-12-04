@@ -2,10 +2,11 @@
 
 use std::ops::Range;
 
+use super::super::mapping_conflicts::connected_to_invalid;
 use super::super::{
-    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, Machine, Reader,
-    Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u32_at,
-    u64_at,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES,
+    MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus,
+    VirtualAddress, image, name, u32_at, u64_at,
 };
 use super::{machine, relocations, threads};
 use crate::ByteSource;
@@ -30,8 +31,7 @@ pub(super) struct SectionInventory {
     pub entries: Vec<Section>,
     first_unknown_ordinal: Option<usize>,
     pub uninspected_virtual_ranges: Vec<Range<u64>>,
-    damaged_virtual_ranges: Vec<Range<u64>>,
-    damaged_file_ranges: Vec<Range<u64>>,
+    damaged_segment_claims: Vec<(Range<u64>, Range<u64>)>,
     damaged_text_segment: bool,
 }
 
@@ -41,45 +41,53 @@ impl SectionInventory {
             .is_none_or(|first_unknown| ordinal < first_unknown)
     }
 
-    fn exclude_damaged_segment_mappings(&mut self, regions: &mut Vec<Region>) -> bool {
-        let virtual_overlap =
-            exclude_overlaps(regions, &mut self.damaged_virtual_ranges, virtual_extent);
-        let file_overlap = exclude_overlaps(regions, &mut self.damaged_file_ranges, |region| {
+    fn exclude_unavailable_mappings(&self, regions: &mut Vec<Region>, object_file: bool) -> bool {
+        let section_ranges = if object_file {
+            self.uninspected_virtual_ranges.as_slice()
+        } else {
+            &[]
+        };
+        let damaged_count = self.damaged_segment_claims.len() + section_ranges.len();
+        if damaged_count == 0 {
+            return false;
+        }
+
+        let original_len = regions.len();
+        let mapping_count = original_len + damaged_count;
+        let file_ranges = regions.iter().map(|region| {
             let start = region.file.offset.get();
             start..start + region.file.len.min(region.memory_size)
         });
-        virtual_overlap || file_overlap
+        let virtual_ranges = regions.iter().map(|region| {
+            let start = region.address.get();
+            start..start + region.memory_size
+        });
+        let excluded = connected_to_invalid(
+            mapping_count,
+            file_ranges
+                .chain(
+                    self.damaged_segment_claims
+                        .iter()
+                        .map(|(range, _)| range.clone()),
+                )
+                .chain(std::iter::repeat_n(0..0, section_ranges.len())),
+            virtual_ranges
+                .chain(
+                    self.damaged_segment_claims
+                        .iter()
+                        .map(|(_, range)| range.clone()),
+                )
+                .chain(section_ranges.iter().cloned()),
+            (original_len..mapping_count).collect(),
+        );
+        let mut keep = 0;
+        regions.retain(|_| {
+            let available = !excluded[keep];
+            keep += 1;
+            available
+        });
+        regions.len() != original_len
     }
-}
-
-fn virtual_extent(region: &Region) -> Range<u64> {
-    let start = region.address.get();
-    start..start + region.memory_size
-}
-
-fn exclude_overlaps(
-    regions: &mut Vec<Region>,
-    ranges: &mut [Range<u64>],
-    extent: impl Fn(&Region) -> Range<u64>,
-) -> bool {
-    if ranges.is_empty() {
-        return false;
-    }
-    ranges.sort_unstable_by_key(|range| range.start);
-    // Prefix maximum ends let each mapping check for an overlap in
-    // logarithmic time, including mutually overlapping invalid claims.
-    let mut max_end = 0;
-    for range in &mut *ranges {
-        max_end = max_end.max(range.end);
-        range.end = max_end;
-    }
-    let original_len = regions.len();
-    regions.retain(|region| {
-        let span = extent(region);
-        let after = ranges.partition_point(|range| range.start < span.end);
-        span.is_empty() || after == 0 || ranges[after - 1].end <= span.start
-    });
-    regions.len() != original_len
 }
 
 pub(super) struct Symtab {
@@ -192,6 +200,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut symbols = None;
     let mut symtab_record: Option<usize> = None;
     let mut dynamic = Vec::new();
+    let mut dysymtab_tables = Vec::new();
     let mut dysymtab_record: Option<usize> = None;
     let mut main = None;
     let mut main_record: Option<usize> = None;
@@ -361,7 +370,10 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 }
                 symbols = Some(table);
             }
-            0xb if record.status == StructureStatus::Unsupported => dynamic.clear(),
+            0xb if record.status == StructureStatus::Unsupported => {
+                dynamic.clear();
+                dysymtab_tables.clear();
+            }
             0xb => {
                 let bytes = reader.read::<80>(at)?;
                 for (word, label) in [
@@ -396,32 +408,72 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                         4,
                     )?;
                 }
-                for (label, relative) in [("External", 64), ("Local", 72)] {
-                    let offset = u64::from(u32_at(&bytes, relative, endian));
-                    let count = u32_at(&bytes, relative + 4, endian) as usize;
-                    dynamic.push(DynamicRelocations {
-                        name: label,
-                        offset,
-                        count,
-                        record_index: result.records.len(),
-                    });
-                }
-                for (relative, width) in [
-                    (32, 8),
-                    (40, if bitness == 64 { 56 } else { 52 }),
-                    (48, 4),
-                    (56, 4),
+                record.status = StructureStatus::Unsupported;
+                record.detail = "Stored table descriptors and checked raw ranges. Dynamic relocation bases require loader state. Open Symbols for indirect bindings.".into();
+                for (relative, label, width, relocation) in [
+                    (32, "TableOfContents", 8, None),
+                    (40, "Modules", if bitness == 64 { 56 } else { 52 }, None),
+                    (48, "ExternalReferences", 4, None),
+                    (56, "IndirectSymbols", 4, None),
+                    (64, "ExternalRelocations", 8, Some("External")),
+                    (72, "LocalRelocations", 8, Some("Local")),
                 ] {
                     let offset = u64::from(u32_at(&bytes, relative, endian));
                     let count = u64::from(u32_at(&bytes, relative + 4, endian));
-                    if count != 0 {
-                        result
-                            .file_inventory
-                            .claim(reader.range(offset, count * width));
+                    if count == 0 {
+                        continue;
                     }
+                    let descriptor = at + relative as u64;
+                    let raw_span = if offset < commands_end {
+                        Err(reader.invalid(
+                            "table overlaps the Mach-O header or load commands",
+                            descriptor,
+                        ))
+                    } else {
+                        reader.range(offset, count * width)
+                    };
+                    let (target, detail) = match raw_span {
+                        Ok(span) => {
+                            result.file_inventory.claim(Ok(span));
+                            if let Some(name) = relocation {
+                                dynamic.push(DynamicRelocations {
+                                    name,
+                                    offset,
+                                    count: count as usize,
+                                    record_index: result.records.len(),
+                                });
+                            }
+                            (
+                                Some(span),
+                                format!("{count} entries of {width} bytes. Checked raw file span."),
+                            )
+                        }
+                        Err(error) => {
+                            result.file_inventory.incomplete = true;
+                            let table = relocation.map_or_else(
+                                || format!("{label} table"),
+                                |name| format!("{name} relocation table"),
+                            );
+                            record
+                                .detail
+                                .push_str(&format!(" Dysymtab.{table} unavailable: {error}."));
+                            (
+                                None,
+                                format!(
+                                    "{count} entries of {width} bytes. Table unavailable: {error}."
+                                ),
+                            )
+                        }
+                    };
+                    dysymtab_tables.push(StructureRecord {
+                        name: format!("Dysymtab.{label}"),
+                        kind: StructureKind::DataDirectory,
+                        record: reader.range(descriptor, 8)?,
+                        target,
+                        status: StructureStatus::Unsupported,
+                        detail,
+                    });
                 }
-                record.status = StructureStatus::Unsupported;
-                record.detail = "Descriptor fields and relocation records are decoded; loader-specific dynamic relocation bases and module/TOC tables remain raw; open Symbols for indirect bindings".into();
             }
             4 => {
                 record.name = format!("Command[{index}] LC_THREAD");
@@ -440,7 +492,14 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             }
             0x1d => {
                 record.name = format!("Command[{index}] LC_CODE_SIGNATURE");
-                super::signature::inspect(reader, &mut result, at, commands_end, &mut record)?;
+                super::signature::inspect(
+                    reader,
+                    &mut result,
+                    at,
+                    commands_end,
+                    &mut record,
+                    index,
+                )?;
                 if let Some(target) = record.target {
                     result.file_inventory.claim(Ok(target));
                 } else {
@@ -479,7 +538,14 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 {
                     inline_commands.push(inline);
                 } else {
-                    super::file_payload::describe(reader, &mut result, &mut record, at, kind)?;
+                    super::file_payload::describe(
+                        reader,
+                        &mut result,
+                        &mut record,
+                        at,
+                        kind,
+                        index,
+                    )?;
                 }
             }
         }
@@ -492,22 +558,10 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             at,
         ));
     }
-    if sections.exclude_damaged_segment_mappings(&mut result.regions) {
+    if sections.exclude_unavailable_mappings(&mut result.regions, file_type == 1) {
         reader.note(
             &mut result,
-            "Mach-O mappings overlapping an unavailable segment are omitted; checked physical records remain available.",
-        )?;
-    }
-    if file_type == 1
-        && exclude_overlaps(
-            &mut result.regions,
-            &mut sections.uninspected_virtual_ranges,
-            virtual_extent,
-        )
-    {
-        reader.note(
-            &mut result,
-            "Mach-O object mappings overlapping an unavailable section are omitted; checked physical records remain available.",
+            "Mach-O mappings overlapping an unavailable section or segment, directly or through another mapping, are omitted. Checked physical records remain available.",
         )?;
     }
     if let Some((offset, index)) = main {
@@ -554,6 +608,18 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         {
             result.records[index].target = Some(FileRange { offset, len: 1 });
         }
+    }
+    let available = MAX_FORMAT_RECORDS - result.records.len();
+    let omitted = dysymtab_tables.len().saturating_sub(available);
+    if omitted != 0
+        && let Some(index) = dysymtab_record
+    {
+        result.records[index].detail.push_str(&format!(
+            " The structure limit omitted {omitted} raw table rows. Their offset and count fields remain available."
+        ));
+    }
+    for record in dysymtab_tables.into_iter().take(available) {
+        reader.record(&mut result, record)?;
     }
     relocations::parse(reader, &mut result, &sections, symbols.as_ref(), &dynamic)?;
     super::data_in_code::inspect(
@@ -615,21 +681,13 @@ fn segment<S: ByteSource>(
     sections: &mut SectionInventory,
     record: &mut StructureRecord,
 ) -> Result<Option<Segment>, FormatError> {
-    let wide = image.bitness == 64;
-    if (kind == 0x19) != wide {
-        return Err(reader.invalid("Mach-O segment and header widths disagree", at));
-    }
+    let wide = kind == 0x19;
+    let wrong_width = wide != (image.bitness == 64);
     let segment_size = if wide { 72 } else { 56 };
     let section_size = if wide { 80 } else { 68 };
-    if size < segment_size {
-        return Err(reader.invalid("Mach-O segment command is too short", at));
-    }
+    let available = size.min(segment_size) as usize;
     let mut bytes = [0; 72];
-    if wide {
-        bytes = reader.read::<72>(at)?;
-    } else {
-        bytes[..56].copy_from_slice(&reader.read::<56>(at)?);
-    }
+    reader.read_into(at, &mut bytes[..available])?;
     let e = image.endian;
     let (address, memory_size, offset, file_size, protection, count, flags) = if wide {
         (
@@ -652,7 +710,8 @@ fn segment<S: ByteSource>(
             u32_at(&bytes, 52, e),
         )
     };
-    let section_table_matches = size == segment_size + u64::from(count) * section_size;
+    let section_table_matches =
+        !wrong_width && size == segment_size + u64::from(count) * section_size;
     if section_table_matches
         && sections
             .entries
@@ -665,9 +724,11 @@ fn segment<S: ByteSource>(
             limit: MAX_FORMAT_ENTRIES,
         });
     }
-    let mut name_bytes = [0; 16];
-    name_bytes.copy_from_slice(&bytes[8..24]);
-    reader.raw_header_field(image, format!("Segment[{index}].Name"), name_bytes, at + 8)?;
+    let name_bytes = &bytes[8..available.min(24)];
+    let segment_name = name(name_bytes);
+    if let Ok(stored_name) = name_bytes.try_into() {
+        reader.raw_header_field(image, format!("Segment[{index}].Name"), stored_name, at + 8)?;
+    }
     let scalar = if wide { 8 } else { 4 };
     for (label, value, relative) in [
         ("VirtualAddress", address, 24),
@@ -675,13 +736,15 @@ fn segment<S: ByteSource>(
         ("FileOffset", offset, if wide { 40 } else { 32 }),
         ("FileSize", file_size, if wide { 48 } else { 36 }),
     ] {
-        reader.field(
-            image,
-            format!("Segment[{index}].{label}"),
-            value,
-            at + relative,
-            scalar,
-        )?;
+        if relative + scalar <= available as u64 {
+            reader.field(
+                image,
+                format!("Segment[{index}].{label}"),
+                value,
+                at + relative,
+                scalar,
+            )?;
+        }
     }
     for (label, relative) in [
         ("MaxProtection", if wide { 56 } else { 40 }),
@@ -689,16 +752,24 @@ fn segment<S: ByteSource>(
         ("SectionCount", if wide { 64 } else { 48 }),
         ("Flags", if wide { 68 } else { 52 }),
     ] {
-        reader.field(
-            image,
-            format!("Segment[{index}].{label}"),
-            u64::from(u32_at(&bytes, relative, e)),
-            at + relative as u64,
-            4,
-        )?;
+        if relative + 4 <= available {
+            reader.field(
+                image,
+                format!("Segment[{index}].{label}"),
+                u64::from(u32_at(&bytes, relative, e)),
+                at + relative as u64,
+                4,
+            )?;
+        }
     }
     let max_end = if wide { u64::MAX } else { 1_u64 << 32 };
     let geometry = (|| {
+        if wrong_width {
+            return Err(reader.invalid("Mach-O segment and header widths disagree", at));
+        }
+        if size < segment_size {
+            return Err(reader.invalid("Mach-O segment command is too short", at));
+        }
         if file_size > memory_size {
             return Err(reader.invalid("Mach-O segment has more file bytes than memory", at));
         }
@@ -719,28 +790,36 @@ fn segment<S: ByteSource>(
             );
             image.file_inventory.incomplete = true;
             image.pointer_relocations_incomplete = true;
-            sections.damaged_text_segment |= name(&name_bytes) == "__TEXT";
+            sections.damaged_text_segment |=
+                segment_name == "__TEXT" || (available < 24 && b"__TEXT".starts_with(name_bytes));
             if count != 0 || !section_table_matches {
                 sections
                     .first_unknown_ordinal
                     .get_or_insert(sections.entries.len() + 1);
             }
             let virtual_end = address.saturating_add(memory_size).min(max_end);
-            if address < virtual_end {
-                sections.damaged_virtual_ranges.push(address..virtual_end);
-            }
+            let virtual_claim = if available as u64 >= 24 + 2 * scalar && address < virtual_end {
+                address..virtual_end
+            } else {
+                0..0
+            };
             let stored = file_size.min(reader.slice.len.saturating_sub(offset));
-            if stored != 0 {
+            let file_claim = if available as u64 >= 24 + 4 * scalar && stored != 0 {
                 let claimed = reader.range(offset, stored)?;
+                claimed.offset.get()..claimed.offset.get() + claimed.len
+            } else {
+                0..0
+            };
+            if !file_claim.is_empty() || !virtual_claim.is_empty() {
                 sections
-                    .damaged_file_ranges
-                    .push(claimed.offset.get()..claimed.offset.get() + claimed.len);
+                    .damaged_segment_claims
+                    .push((file_claim, virtual_claim));
             }
             return Ok(None);
         }
     };
     let segment = Segment {
-        name: name(&name_bytes),
+        name: segment_name,
         address,
         memory_size,
         file,

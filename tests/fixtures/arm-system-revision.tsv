@@ -20,36 +20,36 @@ arm	02F02013	wfene	wfene	unsupported	nopne
 arm	03F020E3	wfi	wfi	unsupported	nop
 arm	04F020E3	sev	sev	unsupported	nop
 arm	F9F020E3	dbg #9	dbg 0x9	unsupported	nop
-thumb	07EE900F	mcr p15, #0, r0, c7, c0, #4	mcr p15, 0, r0, c7, c0, 4	unsupported	mcr p15, 0, r0, c7, c0, 4
-thumb	07EE95CF	mcr p15, #0, r12, c7, c5, #4	mcr p15, 0, ip, c7, c5, 4	unsupported	mcr p15, 0, ip, c7, c5, 4
-thumb	07EE9A1F	mcr p15, #0, r1, c7, c10, #4	mcr p15, 0, r1, c7, c10, 4	unsupported	mcr p15, 0, r1, c7, c10, 4
-thumb	07EEBAEF	mcr p15, #0, lr, c7, c10, #5	mcr p15, 0, lr, c7, c10, 5	unsupported	mcr p15, 0, lr, c7, c10, 5
-thumb	53E8FF2F	ldrex r2, [r3, #1020]	ldrex r2, [r3, 0x3fc]	unsupported	ldrex r2, [r3, 0x3fc]
-thumb	46E80354	strex r4, r5, [r6, #12]	strex r4, r5, [r6, 0xc]	unsupported	strex r4, r5, [r6, 0xc]
-thumb	BFF32F8F	clrex	clrex.w	unsupported	unsupported
-thumb	D3E84F2F	ldrexb r2, [r3]	ldrexb r2, [r3]	unsupported	unsupported
-thumb	D3E85F2F	ldrexh r2, [r3]	ldrexh r2, [r3]	unsupported	unsupported
-thumb	D4E87F23	ldrexd r2, r3, [r4]	ldrexd r2, r3, [r4]	unsupported	unsupported
-thumb	C6E8445F	strexb r4, r5, [r6]	strexb r4, r5, [r6]	unsupported	unsupported
-thumb	C6E8545F	strexh r4, r5, [r6]	strexh r4, r5, [r6]	unsupported	unsupported
-thumb	C6E87423	strexd r4, r2, r3, [r6]	strexd r4, r2, r3, [r6]	unsupported	unsupported
+thumb	07EE900F	mcr p15, #0, r0, c7, c0, #4	mcr p15, 0, r0, c7, c0, 4	invalid-halfword	mcr p15, 0, r0, c7, c0, 4
+thumb	07EE95CF	mcr p15, #0, r12, c7, c5, #4	mcr p15, 0, ip, c7, c5, 4	invalid-halfword	mcr p15, 0, ip, c7, c5, 4
+thumb	07EE9A1F	mcr p15, #0, r1, c7, c10, #4	mcr p15, 0, r1, c7, c10, 4	invalid-halfword	mcr p15, 0, r1, c7, c10, 4
+thumb	07EEBAEF	mcr p15, #0, lr, c7, c10, #5	mcr p15, 0, lr, c7, c10, 5	invalid-halfword	mcr p15, 0, lr, c7, c10, 5
+thumb	53E8FF2F	ldrex r2, [r3, #1020]	ldrex r2, [r3, 0x3fc]	invalid-halfword	ldrex r2, [r3, 0x3fc]
+thumb	46E80354	strex r4, r5, [r6, #12]	strex r4, r5, [r6, 0xc]	unsupported-halfword	strex r4, r5, [r6, 0xc]
+thumb	BFF32F8F	clrex	clrex.w	unsupported-halfword	unsupported
+thumb	D3E84F2F	ldrexb r2, [r3]	ldrexb r2, [r3]	invalid-halfword	unsupported
+thumb	D3E85F2F	ldrexh r2, [r3]	ldrexh r2, [r3]	invalid-halfword	unsupported
+thumb	D4E87F23	ldrexd r2, r3, [r4]	ldrexd r2, r3, [r4]	unsupported-halfword	unsupported
+thumb	C6E8445F	strexb r4, r5, [r6]	strexb r4, r5, [r6]	unsupported-halfword	unsupported
+thumb	C6E8545F	strexh r4, r5, [r6]	strexh r4, r5, [r6]	unsupported-halfword	unsupported
+thumb	C6E87423	strexd r4, r2, r3, [r6]	strexd r4, r2, r3, [r6]	unsupported-halfword	unsupported
 thumb	00BF	nop	nop	unsupported	nop
 thumb	10BF	yield	yield	unsupported	nop
 thumb	20BF	wfe	wfe	unsupported	nop
 thumb	30BF	wfi	wfi	unsupported	nop
 thumb	40BF	sev	sev	unsupported	nop
-thumb	AFF30080	nop.w	nop.w	unsupported	nop.w
-thumb	AFF30180	yield.w	yield.w	unsupported	nop.w
-thumb	AFF30280	wfe.w	wfe.w	unsupported	nop.w
-thumb	AFF30380	wfi.w	wfi.w	unsupported	nop.w
-thumb	AFF30480	sev.w	sev.w	unsupported	nop.w
-thumb	AFF3F980	dbg #9	dbg.w 0x9	unsupported	nop.w
+thumb	AFF30080	nop.w	nop.w	unsupported-halfword	nop.w
+thumb	AFF30180	yield.w	yield.w	unsupported-halfword	nop.w
+thumb	AFF30280	wfe.w	wfe.w	unsupported-halfword	nop.w
+thumb	AFF30380	wfi.w	wfi.w	unsupported-halfword	nop.w
+thumb	AFF30480	sev.w	sev.w	unsupported-halfword	nop.w
+thumb	AFF3F980	dbg #9	dbg.w 0x9	unsupported-halfword	nop.w
 arm	950F17EE	mrc p15, #0, r0, c7, c5, #4	mrc p15, 0, r0, c7, c5, 4	unsupported	unsupported
 arm	950E07EE	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	unsupported	unsupported
 arm	950F27EE	mcr p15, #1, r0, c7, c5, #4	mcr p15, 1, r0, c7, c5, 4	unsupported	unsupported
-thumb	07EE95DF	Thumb ISB with Rt=SP	invalid	invalid	invalid
-thumb	07EE95FF	Thumb ISB with Rt=PC	invalid	invalid	invalid
-thumb	07EE950E	Thumb ISB field with coprocessor 14	unknown	unknown-halfword	unknown
+thumb	07EE95DF	Thumb ISB with Rt=SP	invalid	invalid-halfword	invalid
+thumb	07EE95FF	Thumb ISB with Rt=PC	invalid	invalid-halfword	invalid
+thumb	07EE950E	Thumb ISB field with coprocessor 14	unknown	invalid-halfword	unknown
 # CRC forms assembled by LLVM MC 23.1.6 for armv8a-none-eabi with +crc.
 arm	442003e1	crc32b r2, r3, r4	crc32b r2, r3, r4	unsupported	unsupported
 arm	4ae02be1	crc32h lr, r11, r10	crc32h lr, r11, r10	unsupported	unsupported
@@ -57,15 +57,15 @@ arm	442043e1	crc32w r2, r3, r4	crc32w r2, r3, r4	unsupported	unsupported
 arm	460205e1	crc32cb r0, r5, r6	crc32cb r0, r5, r6	unsupported	unsupported
 arm	47c228e1	crc32ch r12, r8, r7	crc32ch r12, r8, r7	unsupported	unsupported
 arm	4ed246e1	crc32cw sp, r6, lr	crc32cw sp, r6, lr	unsupported	unsupported
-thumb	cbfa9afe	crc32h lr, r11, r10	crc32h lr, r11, r10	unsupported	unsupported
-thumb	d5fa86f0	crc32cb r0, r5, r6	crc32cb r0, r5, r6	unsupported	unsupported
-thumb	d8fa97fc	crc32ch r12, r8, r7	crc32ch r12, r8, r7	unsupported	unsupported
-thumb	d6faaefd	crc32cw sp, r6, lr	crc32cw sp, r6, lr	unsupported	unsupported
+thumb	cbfa9afe	crc32h lr, r11, r10	crc32h lr, r11, r10	unsupported-halfword	unsupported
+thumb	d5fa86f0	crc32cb r0, r5, r6	crc32cb r0, r5, r6	unsupported-halfword	unsupported
+thumb	d8fa97fc	crc32ch r12, r8, r7	crc32ch r12, r8, r7	unsupported-halfword	unsupported
+thumb	d6faaefd	crc32cw sp, r6, lr	crc32cw sp, r6, lr	unsupported-halfword	unsupported
 arm	44200311	non-AL condition	invalid	invalid	invalid
 arm	442063e1	reserved size field	invalid	invalid	invalid
 arm	44f003e1	PC output register	invalid	invalid	invalid
-thumb	c3fab4f2	reserved size field	invalid	invalid	invalid
-thumb	c3fa8ff2	PC data register	invalid	invalid	invalid
+thumb	c3fab4f2	reserved size field	invalid	unsupported-halfword	invalid
+thumb	c3fa8ff2	PC data register	invalid	unsupported-halfword	invalid
 # UDF controls also assembled for ARMv6, Thumb ARMv6, and Thumb ARMv6T2. Arm DDI 0406C.d, A8.8.248.
 arm	F000F0E7	udf #0	udf 0x0	udf 0x0	udf 0x0
 arm	F423F1E7	udf #0x1234	udf 0x1234	udf 0x1234	udf 0x1234
@@ -76,10 +76,10 @@ thumb	00DE	udf #0	udf 0x0	udf 0x0	udf 0x0
 thumb	34DE	udf #0x34	udf 0x34	udf 0x34	udf 0x34
 thumb	FFDE	udf #0xff	udf 0xff	udf 0xff	udf 0xff
 thumb	34DF	svc #0x34	svc 0x34	svc 0x34	svc 0x34
-thumb	F0F700A0	udf.w #0	udf.w 0x0	unsupported	udf.w 0x0
-thumb	F1F734A2	udf.w #0x1234	udf.w 0x1234	unsupported	udf.w 0x1234
-thumb	FFF7FFAF	udf.w #0xffff	udf.w 0xffff	unsupported	udf.w 0xffff
-thumb	E1F73482	hvc #0x1234	hvc.w 0x1234	unsupported	unsupported
+thumb	F0F700A0	udf.w #0	udf.w 0x0	unsupported-halfword	udf.w 0x0
+thumb	F1F734A2	udf.w #0x1234	udf.w 0x1234	unsupported-halfword	udf.w 0x1234
+thumb	FFF7FFAF	udf.w #0xffff	udf.w 0xffff	unsupported-halfword	udf.w 0xffff
+thumb	E1F73482	hvc #0x1234	hvc.w 0x1234	unsupported-halfword	unsupported
 # A32 multiple transfers and banked operands. LLVM MC armv6 and Arm DDI 0406C.d, B9.3.
 arm	1100B3E8	ldmia r3!, {r0, r4}	ldm r3!, {r0, r4}	ldm r3!, {r0, r4}	ldm r3!, {r0, r4}
 arm	110023E9	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}	stmdb r3!, {r0, r4}

@@ -162,9 +162,10 @@ pub(super) fn parse<S: ByteSource>(
     });
     let mut count = 0_usize;
     for candidate in section_tables.chain(dynamic_tables) {
-        if candidate.count != 0 {
+        if candidate.count != 0 && candidate.section.is_some() {
             // Physical ownership can be established even when row decoding
-            // is stopped by an entry or read budget.
+            // is stopped by an entry or read budget. Dynamic table claims
+            // were already checked with their whole-table records.
             image
                 .file_inventory
                 .claim(reader.range(candidate.offset, candidate.count as u64 * 8));
