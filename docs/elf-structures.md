@@ -202,6 +202,14 @@ relocation entry. The symbol dependency remains separately selectable. A
 mismatched opcode, truncated place, or ambiguous mapping leaves the raw
 entry available and reports why instruction navigation is unavailable.
 
+AArch64 ILP32 uses ELF32 and its separate `R_AARCH64_P32_*` type numbers.
+The structure list checks the PC-relative literal, address, and branch
+families, ADD and the five scaled low-12 storage widths, and the GOT page
+and 32-bit GOT load relocations. The latter requires an unsigned-offset
+`LDR W` instruction. Raw ELF32 relocation and symbol records keep their
+class-specific widths. Runtime ILP32 loader binding remains outside this
+instruction inventory.
+
 ELF fields and explicit RELA addends follow the file's declared byte order.
 Instructions are read as little-endian in either order. REL derives the
 signed addend from the encoded immediate and applies its scale where required.

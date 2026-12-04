@@ -42,7 +42,8 @@ enum Aarch64Instruction {
     Adrp,
     AddLow12,
     LoadStoreLow12 { width: u8 },
-    GotLoadLow12,
+    GotLoad32Low12,
+    GotLoad64Low12,
     TestBranch,
     ConditionalBranch,
     Jump,
@@ -64,7 +65,10 @@ impl Aarch64Instruction {
             Self::LoadStoreLow12 { width } if unsigned_memory_width(word) == Some(width) => {
                 ((word >> 10) & 0xfff, 12, i64::from(width))
             }
-            Self::GotLoadLow12 if word & 0xffc0_0000 == 0xf940_0000 => {
+            Self::GotLoad32Low12 if word & 0xffc0_0000 == 0xb940_0000 => {
+                ((word >> 10) & 0xfff, 12, 4)
+            }
+            Self::GotLoad64Low12 if word & 0xffc0_0000 == 0xf940_0000 => {
                 ((word >> 10) & 0xfff, 12, 8)
             }
             Self::TestBranch if word & 0x7e00_0000 == 0x3600_0000 => ((word >> 5) & 0x3fff, 14, 4),
@@ -450,15 +454,15 @@ fn ordinary<S: ByteSource>(
         let (record, logical_record) = contents.record(relative, size, reader.slice)?;
         let at = record.offset.get() - reader.slice.offset.get();
         let description = relocation_type(layout.raw_machine, layout.bitness, kind).or_else(|| {
-            if (layout.raw_machine, layout.bitness) == (183, 64) {
-                aarch64_instruction_relocation(kind)
+            if layout.raw_machine == 183 {
+                aarch64_instruction_relocation(layout.bitness, kind)
             } else {
                 None
             }
         });
         let supported_info = matches!(
             (layout.raw_machine, layout.bitness),
-            (3 | 40, 32) | (62, 32 | 64) | (183, 64)
+            (3 | 40, 32) | (62 | 183, 32 | 64)
         );
         let mut detail = format!(
             "{}; r_offset=0x{offset:X}; r_info=0x{info:X}",
@@ -1177,31 +1181,61 @@ pub(crate) fn relocation_width(machine: u16, bits: u8, kind: u32) -> Option<u64>
 
 // Instruction relocations describe a place in the section inventory. Keep
 // these types separate from the dynamic pointer write-width catalog.
-fn aarch64_instruction_relocation(kind: u32) -> Option<Type> {
+fn aarch64_instruction_relocation(bits: u8, kind: u32) -> Option<Type> {
     use Aarch64Instruction::{
-        AddLow12, Adr, Adrp, Call, ConditionalBranch, GotLoadLow12, Jump, LoadLiteral,
-        LoadStoreLow12, TestBranch,
+        AddLow12, Adr, Adrp, Call, ConditionalBranch, GotLoad32Low12, GotLoad64Low12, Jump,
+        LoadLiteral, LoadStoreLow12, TestBranch,
     };
-    let (name, instruction) = match kind {
-        273 => ("R_AARCH64_LD_PREL_LO19", LoadLiteral),
-        274 => ("R_AARCH64_ADR_PREL_LO21", Adr),
-        275 => ("R_AARCH64_ADR_PREL_PG_HI21", Adrp),
-        276 => ("R_AARCH64_ADR_PREL_PG_HI21_NC", Adrp),
-        277 => ("R_AARCH64_ADD_ABS_LO12_NC", AddLow12),
-        278 => ("R_AARCH64_LDST8_ABS_LO12_NC", LoadStoreLow12 { width: 1 }),
-        279 => ("R_AARCH64_TSTBR14", TestBranch),
-        280 => ("R_AARCH64_CONDBR19", ConditionalBranch),
-        282 => ("R_AARCH64_JUMP26", Jump),
-        283 => ("R_AARCH64_CALL26", Call),
-        284 => ("R_AARCH64_LDST16_ABS_LO12_NC", LoadStoreLow12 { width: 2 }),
-        285 => ("R_AARCH64_LDST32_ABS_LO12_NC", LoadStoreLow12 { width: 4 }),
-        286 => ("R_AARCH64_LDST64_ABS_LO12_NC", LoadStoreLow12 { width: 8 }),
-        299 => (
+    let (name, instruction) = match (bits, kind) {
+        (32, 9) => ("R_AARCH64_P32_LD_PREL_LO19", LoadLiteral),
+        (32, 10) => ("R_AARCH64_P32_ADR_PREL_LO21", Adr),
+        (32, 11) => ("R_AARCH64_P32_ADR_PREL_PG_HI21", Adrp),
+        (32, 12) => ("R_AARCH64_P32_ADD_ABS_LO12_NC", AddLow12),
+        (32, 13) => (
+            "R_AARCH64_P32_LDST8_ABS_LO12_NC",
+            LoadStoreLow12 { width: 1 },
+        ),
+        (32, 14) => (
+            "R_AARCH64_P32_LDST16_ABS_LO12_NC",
+            LoadStoreLow12 { width: 2 },
+        ),
+        (32, 15) => (
+            "R_AARCH64_P32_LDST32_ABS_LO12_NC",
+            LoadStoreLow12 { width: 4 },
+        ),
+        (32, 16) => (
+            "R_AARCH64_P32_LDST64_ABS_LO12_NC",
+            LoadStoreLow12 { width: 8 },
+        ),
+        (32, 17) => (
+            "R_AARCH64_P32_LDST128_ABS_LO12_NC",
+            LoadStoreLow12 { width: 16 },
+        ),
+        (32, 18) => ("R_AARCH64_P32_TSTBR14", TestBranch),
+        (32, 19) => ("R_AARCH64_P32_CONDBR19", ConditionalBranch),
+        (32, 20) => ("R_AARCH64_P32_JUMP26", Jump),
+        (32, 21) => ("R_AARCH64_P32_CALL26", Call),
+        (32, 26) => ("R_AARCH64_P32_ADR_GOT_PAGE", Adrp),
+        (32, 27) => ("R_AARCH64_P32_LD32_GOT_LO12_NC", GotLoad32Low12),
+        (64, 273) => ("R_AARCH64_LD_PREL_LO19", LoadLiteral),
+        (64, 274) => ("R_AARCH64_ADR_PREL_LO21", Adr),
+        (64, 275) => ("R_AARCH64_ADR_PREL_PG_HI21", Adrp),
+        (64, 276) => ("R_AARCH64_ADR_PREL_PG_HI21_NC", Adrp),
+        (64, 277) => ("R_AARCH64_ADD_ABS_LO12_NC", AddLow12),
+        (64, 278) => ("R_AARCH64_LDST8_ABS_LO12_NC", LoadStoreLow12 { width: 1 }),
+        (64, 279) => ("R_AARCH64_TSTBR14", TestBranch),
+        (64, 280) => ("R_AARCH64_CONDBR19", ConditionalBranch),
+        (64, 282) => ("R_AARCH64_JUMP26", Jump),
+        (64, 283) => ("R_AARCH64_CALL26", Call),
+        (64, 284) => ("R_AARCH64_LDST16_ABS_LO12_NC", LoadStoreLow12 { width: 2 }),
+        (64, 285) => ("R_AARCH64_LDST32_ABS_LO12_NC", LoadStoreLow12 { width: 4 }),
+        (64, 286) => ("R_AARCH64_LDST64_ABS_LO12_NC", LoadStoreLow12 { width: 8 }),
+        (64, 299) => (
             "R_AARCH64_LDST128_ABS_LO12_NC",
             LoadStoreLow12 { width: 16 },
         ),
-        311 => ("R_AARCH64_ADR_GOT_PAGE", Adrp),
-        312 => ("R_AARCH64_LD64_GOT_LO12_NC", GotLoadLow12),
+        (64, 311) => ("R_AARCH64_ADR_GOT_PAGE", Adrp),
+        (64, 312) => ("R_AARCH64_LD64_GOT_LO12_NC", GotLoad64Low12),
         _ => return None,
     };
     Some(Type {
