@@ -248,7 +248,7 @@ fn descriptor<S: ByteSource>(
                 }
                 3 => "raw range; runtime-function layout for this machine remains unsupported",
                 9 => "preferred VAs, template bytes, loader index, and stored callbacks",
-                10 => "versioned fields through GuardLongJumpTargetCount; later bytes are raw",
+                10 => "versioned SDK fields, checked storage, and RVA tables",
                 11 => "bound DLL and forwarder records in the Symbols view",
                 13 => "delay import thunks in Imports; DLL descriptors in Symbols",
                 _ => "raw range; payload layout not decoded",
@@ -309,7 +309,7 @@ fn rva_span<S: ByteSource>(
         .get();
     let end = address.checked_add(size).ok_or("RVA extent overflow")?;
     let mut target = None;
-    for region in &image.regions {
+    for (index, region) in image.regions.iter().enumerate() {
         let start = region.address.get();
         let region_end = start + region.memory_size;
         if address >= region_end || start >= end {
@@ -322,13 +322,22 @@ fn rva_span<S: ByteSource>(
         if delta >= region.file.len || size > region.file.len - delta {
             return Err("RVA extent contains zero-fill or unbacked memory");
         }
-        target = Some(
-            reader
-                .range(relative(reader, region.file) + delta, size)
-                .map_err(|_| "RVA extent exceeds the file")?,
-        );
+        let span = reader
+            .range(relative(reader, region.file) + delta, size)
+            .map_err(|_| "RVA extent exceeds the file")?;
+        target = Some((index, span));
     }
-    target.ok_or("RVA extent has no file-backed mapping")
+    let (index, span) = target.ok_or("RVA extent has no file-backed mapping")?;
+    let file_start = span.offset.get();
+    let file_end = file_start + span.len;
+    if image.regions.iter().enumerate().any(|(other, region)| {
+        let start = region.file.offset.get();
+        let backed = region.memory_size.min(region.file.len);
+        other != index && backed != 0 && start < file_end && file_start < start + backed
+    }) {
+        return Err("RVA extent has ambiguous physical backing");
+    }
+    Ok(span)
 }
 
 fn va_span(

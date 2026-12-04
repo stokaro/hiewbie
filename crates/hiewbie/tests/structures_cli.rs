@@ -1857,6 +1857,69 @@ fn pe_directory_cli_and_native_save_preserve_certificates_and_overlay() {
 }
 
 #[test]
+fn modern_pe_load_config_fields_are_paged_and_rechecked_after_save() {
+    let dir = tempfile::tempdir().unwrap();
+    for machine in [0x14c, 0x8664] {
+        let path = dir.path().join(format!("config-{machine:x}.exe"));
+        let mut expected = pe_directories::modern_load_config_sample(machine);
+        fs::write(&path, &expected).unwrap();
+        let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let page_for = |name| {
+            let at = image
+                .records
+                .iter()
+                .position(|row| row.name == name)
+                .unwrap();
+            (at / 64).to_string()
+        };
+        let modern_page = page_for("PE.LoadConfig.UmaFunctionPointers");
+        assert_ne!(modern_page, "0");
+        let later = text(invoke(
+            &path,
+            &["--structures", "--structure-page", &modern_page],
+        ));
+        assert!(later.contains("PE.LoadConfig.UmaFunctionPointers"));
+        assert!(later.contains("PE.LoadConfig.RawLayoutTail"));
+
+        let name = "PE.LoadConfig.GuardEHContinuation[0]";
+        let entry_page = page_for(name);
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == name)
+            .unwrap();
+        let entry = image.structure_ref(index).unwrap();
+        let output = || {
+            text(invoke(
+                &path,
+                &["--structures", "--structure-page", &entry_page],
+            ))
+        };
+        let targets = |rendered: &str, file_byte| {
+            let after_name = rendered.split_once(name).unwrap().1;
+            let block = after_name.lines().take(5).collect::<Vec<_>>().join("\n");
+            assert!(block.contains("Record: FO 0000000000000650+4"));
+            assert!(
+                block.contains(&format!("Target: FO {file_byte:016X}+1")),
+                "{block}"
+            );
+        };
+        targets(&output(), 0x210);
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(0x650), &0x1020_u32.to_le_bytes())
+            .unwrap();
+        assert_stale_structure(&mut editor, entry);
+        save_document(editor.document_mut()).unwrap();
+        pe_directories::dword(&mut expected, 0x650, 0x1020);
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        targets(&output(), 0x220);
+    }
+}
+
+#[test]
 fn ne_cli_reports_segment_domains_and_preserves_bytes_after_edit() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("segmented.exe");

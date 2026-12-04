@@ -941,7 +941,7 @@ fn load_configuration_keeps_preferred_va_cells_and_rva_records_distinct() {
         let len = if wide { 192 } else { 120 };
         let mut bytes = load_config_fixture(machine, len + 3, len + 5);
         for (pe32, pe64, value) in [
-            (44, 64, 0x1234),
+            (48, 64, 0x1234),
             (60, 88, 0x401410),
             (64, 96, if wide { 0 } else { 0x401440 }),
             (68, 104, u64::from(!wide)),
@@ -954,7 +954,7 @@ fn load_configuration_keeps_preferred_va_cells_and_rva_records_distinct() {
             let at = 0x4d0 + if wide { pe64 } else { pe32 };
             bytes[at..at + width].copy_from_slice(&value.to_le_bytes()[..width]);
         }
-        fixture::dword(&mut bytes, 0x4d0 + if wide { 72 } else { 48 }, 0xa5);
+        fixture::dword(&mut bytes, 0x4d0 + if wide { 72 } else { 44 }, 0xa5);
         fixture::dword(&mut bytes, 0x4d0 + if wide { 144 } else { 88 }, 0x1000_0500);
         fixture::dword(&mut bytes, 0x620, 0x1000);
         bytes[0x624] = 0x02;
@@ -1001,6 +1001,209 @@ fn load_configuration_keeps_preferred_va_cells_and_rva_records_distinct() {
         assert_eq!(
             record(&image, "PE.Certificate[0]").target,
             Some(range(0x788, 4))
+        );
+    }
+}
+
+#[test]
+fn modern_pe_load_configuration_keeps_widths_and_bounded_table_targets() {
+    for machine in [0x14c, 0x8664] {
+        let wide = machine == 0x8664;
+        let width = if wide { 8 } else { 4 };
+        let size = if wide { 328 } else { 196 };
+        let bytes = fixture::modern_load_config_sample(machine);
+        let image = parse(bytes.clone());
+        let field = |name| record(&image, &format!("PE.LoadConfig.{name}"));
+        for (name, narrow, wide_at, len) in [
+            ("ProcessHeapFlags", 44, 72, 4),
+            ("ProcessAffinityMask", 48, 64, width),
+            ("DynamicValueRelocTable", 120, 192, width),
+            ("CHPEMetadataPointer", 124, 200, width),
+            ("GuardRFFailureRoutine", 128, 208, width),
+            ("GuardRFFailureRoutineFunctionPointer", 132, 216, width),
+            ("DynamicValueRelocTableOffset", 136, 224, 4),
+            ("DynamicValueRelocTableSection", 140, 228, 2),
+            ("Reserved2", 142, 230, 2),
+            ("GuardRFVerifyStackPointerFunctionPointer", 144, 232, width),
+            ("HotPatchTableOffset", 148, 240, 4),
+            ("Reserved3", 152, 244, 4),
+            ("EnclaveConfigurationPointer", 156, 248, width),
+            ("VolatileMetadataPointer", 160, 256, width),
+            ("GuardEHContinuationTable", 164, 264, width),
+            ("GuardEHContinuationCount", 168, 272, width),
+            ("GuardXFGCheckFunctionPointer", 172, 280, width),
+            ("GuardXFGDispatchFunctionPointer", 176, 288, width),
+            ("GuardXFGTableDispatchFunctionPointer", 180, 296, width),
+            ("CastGuardOsDeterminedFailureMode", 184, 304, width),
+            ("GuardMemcpyFunctionPointer", 188, 312, width),
+            ("UmaFunctionPointers", 192, 320, width),
+        ] {
+            assert_eq!(
+                field(name).record,
+                range(0x4d0 + if wide { wide_at } else { narrow }, len),
+                "{name}"
+            );
+        }
+        assert_eq!(field("ProcessHeapFlags").detail, "0xA5");
+        assert_eq!(field("ProcessAffinityMask").detail, "0x1234");
+        assert_eq!(field("DynamicValueRelocTableSection").detail, "0x2");
+        assert_eq!(field("GuardRFFailureRoutine").target, Some(range(0x200, 1)));
+        assert_eq!(
+            field("GuardRFFailureRoutineFunctionPointer").target,
+            Some(range(0x670, width))
+        );
+        assert_eq!(
+            field("GuardXFGTableDispatchFunctionPointer").target,
+            Some(range(0x6f8, width))
+        );
+        assert_eq!(field("GuardMemcpyFunctionPointer").target, None);
+        assert!(
+            field("GuardMemcpyFunctionPointer")
+                .detail
+                .contains("zero-fill")
+        );
+        assert!(
+            field("UmaFunctionPointers")
+                .detail
+                .contains("payload layout")
+        );
+        assert!(
+            field("DynamicValueRelocTable")
+                .detail
+                .contains("preferred VA")
+        );
+        assert_eq!(field("DynamicValueRelocTable").target, None);
+
+        assert_eq!(
+            field("GuardLongJumpTargetTable").target,
+            Some(range(0x640, 15))
+        );
+        assert_eq!(field("GuardLongJumpTarget[0]").record, range(0x640, 5));
+        assert_eq!(
+            field("GuardLongJumpTarget[0]").target,
+            Some(range(0x200, 1))
+        );
+        assert_eq!(field("GuardLongJumpTarget[1]").record, range(0x645, 5));
+        assert_eq!(field("GuardLongJumpTarget[1]").target, None);
+        assert!(
+            field("GuardLongJumpTarget[1]")
+                .detail
+                .contains("reserved metadata")
+        );
+        assert!(field("GuardLongJumpTarget[2]").detail.contains("zero-fill"));
+        assert_eq!(
+            field("GuardEHContinuationTable").target,
+            Some(range(0x650, 8))
+        );
+        assert_eq!(field("GuardEHContinuation[0]").record, range(0x650, 4));
+        assert_eq!(
+            field("GuardEHContinuation[0]").target,
+            Some(range(0x210, 1))
+        );
+        assert_eq!(field("GuardEHContinuation[1]").target, None);
+        assert_eq!(field("RawLayoutTail").record, range(0x4d0 + size, 3));
+        assert_eq!(field("RawDirectoryTail").record, range(0x4d3 + size, 2));
+
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let selector = |name| {
+            let at = image
+                .records
+                .iter()
+                .position(|row| row.name == name)
+                .unwrap();
+            image.structure_ref(at).unwrap()
+        };
+        let good = selector("PE.LoadConfig.GuardEHContinuation[0]");
+        let bad = selector("PE.LoadConfig.GuardEHContinuation[1]");
+        let origin = FileOffset::new(0x20);
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let history = editor.navigation_order();
+        assert!(editor.dispatch(Command::GotoStructure(bad)).is_err());
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::GotoStructureRecord(bad)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x654));
+        editor.dispatch(Command::GotoStructure(good)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x210));
+    }
+}
+
+#[test]
+fn modern_pe_load_configuration_distinguishes_empty_and_partial_tables() {
+    for machine in [0x14c, 0x8664] {
+        let wide = machine == 0x8664;
+        let width = if wide { 8 } else { 4 };
+        let pointer = if wide { 264 } else { 164 };
+        let mut bytes = fixture::modern_load_config_sample(machine);
+        // Keep the entire pointer and only the first byte of the count.
+        fixture::dword(&mut bytes, 0x4d0, (pointer + width + 1) as u32);
+        let image = parse(bytes.clone());
+        let table = record(&image, "PE.LoadConfig.GuardEHContinuationTable");
+        assert_eq!(table.target, None);
+        assert!(table.detail.contains("table count is outside"));
+        assert_eq!(
+            record(&image, "PE.LoadConfig.RawLayoutTail").record,
+            range(0x4d0 + (pointer + width) as u64, 1)
+        );
+        assert_eq!(
+            record(&image, "PE.LoadConfig.GuardLongJumpTargetTable").target,
+            Some(range(0x640, 15))
+        );
+
+        fixture::dword(&mut bytes, 0x4d0, (pointer + 2 * width) as u32);
+        bytes[0x4d0 + pointer..0x4d0 + pointer + 2 * width].fill(0);
+        let image = parse(bytes.clone());
+        assert!(
+            record(&image, "PE.LoadConfig.GuardEHContinuationTable")
+                .detail
+                .contains("declared empty")
+        );
+        fixture::dword(&mut bytes, 0x4d0 + if wide { 144 } else { 88 }, 0x1001_0000);
+        let image = parse(bytes);
+        assert!(
+            record(&image, "PE.LoadConfig.GuardEHContinuationTable")
+                .detail
+                .contains("not declared")
+        );
+    }
+}
+
+#[test]
+fn modern_pe_load_configuration_keeps_aliased_table_bytes_out_of_navigation() {
+    for machine in [0x14c, 0x8664] {
+        let wide = machine == 0x8664;
+        let mut bytes = fixture::modern_load_config_sample(machine);
+        fixture::word(&mut bytes, 0x86, 2);
+        let section = 0x98 + if wide { 112 } else { 96 } + 17 * 8 + 40;
+        bytes[section..section + 6].copy_from_slice(b".alias");
+        for (offset, value) in [
+            (8, 4),
+            (12, 0x2000),
+            (16, 4),
+            (20, 0x654),
+            (36, 0x4000_0040),
+        ] {
+            fixture::dword(&mut bytes, section + offset, value);
+        }
+        let image = parse(bytes);
+        let table = record(&image, "PE.LoadConfig.GuardEHContinuationTable");
+        assert_eq!(table.target, None);
+        assert!(
+            table.detail.contains("ambiguous physical backing"),
+            "{}",
+            table.detail
+        );
+        assert!(
+            !image
+                .records
+                .iter()
+                .any(|row| row.name.starts_with("PE.LoadConfig.GuardEHContinuation["))
+        );
+        assert_eq!(
+            record(&image, "PE.LoadConfig.GuardLongJumpTargetTable").target,
+            Some(range(0x640, 15))
         );
     }
 }

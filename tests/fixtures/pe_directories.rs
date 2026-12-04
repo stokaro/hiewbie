@@ -123,6 +123,70 @@ pub fn sample(machine: u16) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code, reason = "Shared by native and portable verification")]
+pub fn modern_load_config_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = sample(machine);
+    let wide = machine == 0x8664;
+    let width = if wide { 8 } else { 4 };
+    let base: u64 = if wide { 0x1_4000_0000 } else { 0x40_0000 };
+    if wide {
+        bytes[0x98 + 24..0x98 + 32].copy_from_slice(&base.to_le_bytes());
+    } else {
+        dword(&mut bytes, 0x98 + 28, base as u32);
+    }
+    let table = 0x98 + if wide { 112 } else { 96 };
+    let directory = table + 10 * 8;
+    let size = if wide { 328 } else { 196 };
+    dword(&mut bytes, directory + 4, size + 5);
+    let start = 0x4d0;
+    bytes[start..start + size as usize + 5].fill(0);
+    dword(&mut bytes, start, size + 3);
+    dword(&mut bytes, start + if wide { 72 } else { 44 }, 0xa5);
+    bytes[start + if wide { 64 } else { 48 }..][..width]
+        .copy_from_slice(&0x1234_u64.to_le_bytes()[..width]);
+    dword(&mut bytes, start + if wide { 144 } else { 88 }, 0x1041_0000);
+    for (narrow, wide_offset, value) in [
+        (112, 176, base + 0x1440),
+        (116, 184, 3),
+        (120, 192, base + 0x1490),
+        (124, 200, base + 0x1498),
+        (128, 208, base + 0x1000),
+        (132, 216, base + 0x1470),
+        (144, 232, base + 0x1478),
+        (156, 248, base + 0x14a0),
+        (160, 256, base + 0x14a8),
+        (164, 264, base + 0x1450),
+        (168, 272, 2),
+        (172, 280, base + 0x1480),
+        (176, 288, base + 0x1488),
+        (180, 296, base + 0x14f8),
+        (184, 304, base + 0x14b0),
+        (188, 312, base + 0x1510),
+        (192, 320, base + 0x14b8),
+    ] {
+        let at = start + if wide { wide_offset } else { narrow };
+        bytes[at..at + width].copy_from_slice(&value.to_le_bytes()[..width]);
+    }
+    dword(&mut bytes, start + if wide { 224 } else { 136 }, 0x3456);
+    word(&mut bytes, start + if wide { 228 } else { 140 }, 2);
+    word(&mut bytes, start + if wide { 230 } else { 142 }, 0x6789);
+    dword(&mut bytes, start + if wide { 240 } else { 148 }, 0x1234);
+    dword(&mut bytes, start + if wide { 244 } else { 152 }, 0x9abc);
+    for (at, rva) in [
+        (0x640, 0x1000),
+        (0x645, 0x1010),
+        (0x64a, 0x1510),
+        (0x650, 0x1010),
+        (0x654, 0x1510),
+    ] {
+        dword(&mut bytes, at, rva);
+    }
+    bytes[0x649] = 0x55;
+    bytes[0x210] = 0x90;
+    bytes[start + size as usize..start + size as usize + 5].copy_from_slice(b"tail!");
+    bytes
+}
+
 pub fn runtime_sample(machine: u16) -> Vec<u8> {
     let mut bytes = sample(machine);
     let wide = machine == 0x8664;

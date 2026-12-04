@@ -273,7 +273,7 @@ omitted suffix, with a followable source row when one record slot is available.
 | COFF Symbol Table | Exact pointer/count descriptor, bounded symbol range, and separate size-prefixed string table record. Symbols shows short/long names and checked section-relative definitions |
 | TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
 | Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler/chained references. AArch64 packed entries, v0 xdata extents, checked handler RVAs, and direct pdata parent links. Other machine layouts, unwind operations, and language-specific data retain raw inspection |
-| Load Configuration | Size-versioned PE32 and PE32+ fields through GuardLongJumpTargetCount. Checked cookie and CFG pointer storage. Bounded x86 SafeSEH, Guard CF function, and address-taken IAT records |
+| Load Configuration | Size-versioned PE32 and PE32+ fields through `UmaFunctionPointers`. Checked storage and routine locations. Bounded x86 SafeSEH, Guard CF function, address-taken IAT, long-jump, and EH continuation records |
 | Remaining declared indices | Raw descriptor and checked bytes; payload interpretation is unavailable |
 
 Resource names and child offsets are relative to the resource root. Leaf
@@ -316,14 +316,35 @@ CodeView paths are bounded to 512 stored bytes and describe an external
 dependency. Enter opens the in-file debug payload and R opens its descriptor.
 The reported path is display data. Hiewbie does not open or download it.
 
-The Load Configuration view uses preferred image VAs for its pointer
-fields and RVAs for table entries. Cookie and CFG pointers lead to file-backed
-storage, never to inferred runtime contents. Guard CF and address-taken IAT
-entries preserve their declared stride including extra metadata bytes.
-Tables above 256 entries keep a checked raw target. Long-jump table contents,
-partial fields, later revisions, and bytes beyond the embedded size stay raw.
-[PE field layouts](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format),
-[Guard CF metadata](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata),
+The Load Configuration view follows the Windows SDK layouts through
+`UmaFunctionPointers` (196 bytes in PE32 and 328 bytes in PE32+). PE32 places
+`ProcessHeapFlags` at offset 44 and `ProcessAffinityMask` at 48. PE32+ places
+the eight-byte mask at 64 and the four-byte flags at 72. The field-specific
+SDK definition gives the PE32 order. Each field occupies its original span.
+Only complete fields within the embedded size are interpreted. A partial
+field, a later revision's bytes, and bytes beyond the embedded size remain
+independently browsable as raw data. [Windows SDK field layouts](https://github.com/microsoft/win32metadata/blob/d31cac6680cadbaf39045301128048baccec92d2/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h#L22057-L22161).
+
+| Later fields | Inspection and navigation |
+| --- | --- |
+| `DynamicValueRelocTable`, `CHPEMetadataPointer`, `EnclaveConfigurationPointer`, `VolatileMetadataPointer`, `CastGuardOsDeterminedFailureMode`, `UmaFunctionPointers` | Preferred-VA values and exact source ranges. Their payload layouts remain unavailable in this view |
+| `GuardRFFailureRoutine` | Preferred VA of a declared routine, with a target if the address identifies checked executable bytes |
+| `GuardRFFailureRoutineFunctionPointer`, `GuardRFVerifyStackPointerFunctionPointer`, `GuardXFGCheckFunctionPointer`, `GuardXFGDispatchFunctionPointer`, `GuardXFGTableDispatchFunctionPointer`, `GuardMemcpyFunctionPointer` | Preferred VAs of pointer storage. A complete, uniquely backed storage cell can be opened in Hex |
+| `DynamicValueRelocTableOffset`, `DynamicValueRelocTableSection`, `HotPatchTableOffset`, `Reserved2`, `Reserved3` | Stored scalar values with exact two- or four-byte sources |
+| `GuardLongJumpTargetTable`, `GuardLongJumpTargetCount`, `GuardEHContinuationTable`, `GuardEHContinuationCount` | Checked table spans, exact entry sources, and checked executable bytes for available entry RVAs |
+
+The directory uses preferred image VAs for its pointer fields and RVAs for
+table entries. Cookie and function pointers report file-backed storage. The
+loader's runtime values are unavailable. Guard CF, address-taken IAT, and
+long-jump entries preserve the declared GuardFlags stride. EH continuation
+records are four-byte RVAs. The view distinguishes a declared empty table
+from an absent declaration. Long-jump entries with nonzero reserved bytes and
+long-jump or EH continuation entries with unordered RVAs or unbacked
+destinations retain their raw records and diagnostic. Table spans with a
+physical alias are unavailable even when the overlapping section has a
+different RVA. Tables above 256 entries retain the checked raw extent.
+[Guard CF metadata](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata) ·
+[EH continuation metadata](https://learn.microsoft.com/en-us/cpp/build/reference/guard-enable-eh-continuation-metadata?view=msvc-170) ·
 [AArch64 unwind layout](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling).
 
 Certificate records describe a table's presence. Editing resource, relocation,

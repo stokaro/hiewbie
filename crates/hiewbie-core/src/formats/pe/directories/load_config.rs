@@ -9,7 +9,9 @@ use crate::formats::{
 
 const LE: Endian = Endian::Little;
 const MAX_TABLE_ENTRIES: u64 = 256;
-const MAX_PREFIX: usize = 192;
+const PE32_PREFIX: usize = 196;
+const PE32_PLUS_PREFIX: usize = 328;
+const MAX_TABLE_STRIDE: usize = 4 + 15;
 
 #[derive(Clone, Copy)]
 enum FieldType {
@@ -17,6 +19,8 @@ enum FieldType {
     Dword,
     PointerSized,
     PointerCell,
+    CodeAddress,
+    MetadataAddress,
     LockPrefixTable,
     Reserved,
     Integrity,
@@ -28,6 +32,8 @@ enum Table {
     SafeSeh,
     GuardFunctions,
     AddressTakenIat,
+    LongJumpTargets,
+    EhContinuations,
 }
 
 impl Table {
@@ -36,25 +42,35 @@ impl Table {
             Self::SafeSeh => "SafeSEH",
             Self::GuardFunctions => "GuardFunction",
             Self::AddressTakenIat => "AddressTakenIat",
+            Self::LongJumpTargets => "GuardLongJumpTarget",
+            Self::EhContinuations => "GuardEHContinuation",
         }
     }
 
-    fn stride(self, bytes: &[u8], wide: bool) -> Result<u64, &'static str> {
+    fn stride(self, guard_flags: Option<u64>) -> Result<u64, &'static str> {
         match self {
-            Self::SafeSeh => Ok(4),
-            Self::GuardFunctions | Self::AddressTakenIat => {
-                let at = if wide { 144 } else { 88 };
-                if bytes.len() < at + 4 {
-                    return Err("GuardFlags is outside the available prefix");
-                }
-                Ok(4 + (le32(bytes, at) >> 28))
+            Self::SafeSeh | Self::EhContinuations => Ok(4),
+            Self::GuardFunctions | Self::AddressTakenIat | Self::LongJumpTargets => {
+                let flags = guard_flags.ok_or("GuardFlags is outside the available prefix")?;
+                Ok(4 + (flags >> 28))
             }
+        }
+    }
+
+    fn presence_flag(self) -> Option<u64> {
+        match self {
+            Self::LongJumpTargets => Some(0x0001_0000),
+            Self::EhContinuations => Some(0x0040_0000),
+            _ => None,
         }
     }
 }
 
-use FieldType::{Dword, Integrity, LockPrefixTable, PointerCell, PointerSized, Reserved, Word};
-use Table::{AddressTakenIat, GuardFunctions, SafeSeh};
+use FieldType::{
+    CodeAddress, Dword, Integrity, LockPrefixTable, MetadataAddress, PointerCell, PointerSized,
+    Reserved, Word,
+};
+use Table::{AddressTakenIat, EhContinuations, GuardFunctions, LongJumpTargets, SafeSeh};
 
 // Name, PE32 offset, PE32+ offset, interpretation. Addresses that refer to
 // loader-written cells remain storage ranges. Their contents are not followed.
@@ -71,8 +87,8 @@ const FIELDS: &[(&str, usize, usize, FieldType)] = &[
     ("LockPrefixTable", 32, 40, LockPrefixTable),
     ("MaximumAllocationSize", 36, 48, PointerSized),
     ("VirtualMemoryThreshold", 40, 56, PointerSized),
-    ("ProcessAffinityMask", 44, 64, PointerSized),
-    ("ProcessHeapFlags", 48, 72, Dword),
+    ("ProcessAffinityMask", 48, 64, PointerSized),
+    ("ProcessHeapFlags", 44, 72, Dword),
     ("CSDVersion", 52, 76, Word),
     ("DependentLoadFlags", 54, 78, Word),
     ("EditList", 56, 80, Reserved),
@@ -97,8 +113,58 @@ const FIELDS: &[(&str, usize, usize, FieldType)] = &[
         FieldType::Table(AddressTakenIat),
     ),
     ("GuardAddressTakenIatEntryCount", 108, 168, PointerSized),
-    ("GuardLongJumpTargetTable", 112, 176, Reserved),
+    (
+        "GuardLongJumpTargetTable",
+        112,
+        176,
+        FieldType::Table(LongJumpTargets),
+    ),
     ("GuardLongJumpTargetCount", 116, 184, PointerSized),
+    ("DynamicValueRelocTable", 120, 192, MetadataAddress),
+    ("CHPEMetadataPointer", 124, 200, MetadataAddress),
+    ("GuardRFFailureRoutine", 128, 208, CodeAddress),
+    (
+        "GuardRFFailureRoutineFunctionPointer",
+        132,
+        216,
+        PointerCell,
+    ),
+    ("DynamicValueRelocTableOffset", 136, 224, Dword),
+    ("DynamicValueRelocTableSection", 140, 228, Word),
+    ("Reserved2", 142, 230, Word),
+    (
+        "GuardRFVerifyStackPointerFunctionPointer",
+        144,
+        232,
+        PointerCell,
+    ),
+    ("HotPatchTableOffset", 148, 240, Dword),
+    ("Reserved3", 152, 244, Dword),
+    ("EnclaveConfigurationPointer", 156, 248, MetadataAddress),
+    ("VolatileMetadataPointer", 160, 256, MetadataAddress),
+    (
+        "GuardEHContinuationTable",
+        164,
+        264,
+        FieldType::Table(EhContinuations),
+    ),
+    ("GuardEHContinuationCount", 168, 272, PointerSized),
+    ("GuardXFGCheckFunctionPointer", 172, 280, PointerCell),
+    ("GuardXFGDispatchFunctionPointer", 176, 288, PointerCell),
+    (
+        "GuardXFGTableDispatchFunctionPointer",
+        180,
+        296,
+        PointerCell,
+    ),
+    (
+        "CastGuardOsDeterminedFailureMode",
+        184,
+        304,
+        MetadataAddress,
+    ),
+    ("GuardMemcpyFunctionPointer", 188, 312, PointerCell),
+    ("UmaFunctionPointers", 192, 320, MetadataAddress),
 ];
 
 pub(super) fn inspect<S: ByteSource>(
@@ -116,10 +182,14 @@ pub(super) fn inspect<S: ByteSource>(
     }
     let wide = image.bitness == 64;
     let pointer_width = if wide { 8 } else { 4 };
-    let prefix_len = if wide { MAX_PREFIX } else { 120 };
-    let mut buffer = [0; MAX_PREFIX];
+    let prefix_len = if wide { PE32_PLUS_PREFIX } else { PE32_PREFIX };
+    let mut buffer = [0; PE32_PLUS_PREFIX];
     let bytes = &mut buffer[..prefix_len.min(declared as usize)];
     reader.read_into(start, bytes)?;
+    let flags_at = if wide { 144 } else { 88 };
+    let guard_flags = bytes
+        .get(flags_at..flags_at + 4)
+        .map(|field| le32(field, 0));
     let mut complete = 0;
     for &(name, pe32, pe64, kind) in FIELDS {
         let at = if wide { pe64 } else { pe32 };
@@ -129,12 +199,14 @@ pub(super) fn inspect<S: ByteSource>(
             Integrity => 12,
             _ => pointer_width,
         };
-        if at + width > bytes.len() {
-            break;
-        }
-        complete = at + width;
+        let end = at + width;
+        let Some(field) = bytes.get(at..end) else {
+            // The common field order follows PE32+. The two process fields
+            // appear in the opposite order in PE32.
+            continue;
+        };
+        complete = complete.max(end);
         let source = reader.range(start + at as u64, width as u64)?;
-        let field = &bytes[at..complete];
         let (value, mut detail) = if matches!(kind, Integrity) {
             let flags = u16_at(field, 0, LE);
             let catalog = u16_at(field, 2, LE);
@@ -160,12 +232,30 @@ pub(super) fn inspect<S: ByteSource>(
                     va_span(reader, image, value, pointer_width as u64).map(Some)
                 }
             }
+            CodeAddress if value != 0 => {
+                detail.push_str("; preferred VA of the declared routine");
+                va_span(reader, image, value, 1)
+                    .and_then(|span| code_target(image, span))
+                    .map(Some)
+            }
+            MetadataAddress if value != 0 => {
+                detail.push_str("; preferred VA");
+                Err("payload layout is retained as a raw field")
+            }
             FieldType::Table(table) => {
-                let count = bytes.get(complete..complete + pointer_width).map(integer);
+                let count = bytes.get(end..end + pointer_width).map(integer);
+                let empty = value == 0 && count == Some(0);
+                if let Some(flag) = table.presence_flag() {
+                    if guard_flags.is_some_and(|flags| flags & flag == 0) {
+                        detail.push_str("; table not declared by GuardFlags");
+                    } else if empty {
+                        detail.push_str("; declared empty table");
+                    }
+                }
                 let stride = if value == 0 && count.unwrap_or(0) == 0 {
                     Ok(4)
                 } else {
-                    table.stride(bytes, wide)
+                    table.stride(guard_flags)
                 };
                 stride.and_then(|stride| {
                     let span = table_span(reader, image, directory, value, count, stride, table)?;
@@ -266,24 +356,48 @@ fn table_entries<S: ByteSource>(
     let mut previous = None;
     for index in 0..table.len / stride {
         let at = start + index * stride;
-        let rva = le32(&reader.read::<4>(at)?, 0);
+        let mut bytes = [0; MAX_TABLE_STRIDE];
+        let entry = &mut bytes[..stride as usize];
+        reader.read_into(at, entry)?;
+        let rva = le32(entry, 0);
         let mut detail = format!("RVA 0x{rva:X}");
         match kind {
             AddressTakenIat => detail.push_str("; import address storage"),
             GuardFunctions => detail.push_str("; declared Guard CF target"),
             SafeSeh => detail.push_str("; declared SafeSEH handler"),
+            LongJumpTargets => detail.push_str("; declared long-jump target"),
+            EhContinuations => detail.push_str("; declared EH continuation"),
         }
         if stride > 4 {
-            detail.push_str(&format!("; {} unparsed metadata bytes", stride - 4));
+            let metadata = if matches!(kind, LongJumpTargets) {
+                "reserved"
+            } else {
+                "unparsed"
+            };
+            detail.push_str(&format!("; {} {metadata} metadata bytes", stride - 4));
         }
-        if previous.is_some_and(|value| rva <= value) {
+        let out_of_order = previous.is_some_and(|value| rva <= value);
+        if out_of_order {
             detail.push_str("; RVA is out of strictly ascending order");
         }
         previous = Some(rva);
+        let new_code_table = matches!(kind, LongJumpTargets | EhContinuations);
         let mapped = if rva == 0 {
             Err("table entry has a zero RVA")
+        } else if matches!(kind, LongJumpTargets) && entry[4..].iter().any(|&byte| byte != 0) {
+            Err("reserved metadata must be zero")
+        } else if new_code_table && out_of_order {
+            Err("target is unavailable for an unordered entry")
         } else {
-            rva_span(reader, image, rva, target_width).map(Some)
+            rva_span(reader, image, rva, target_width)
+                .and_then(|span| {
+                    if new_code_table {
+                        code_target(image, span)
+                    } else {
+                        Ok(span)
+                    }
+                })
+                .map(Some)
         };
         let (status, target) = describe_target(&mut detail, mapped);
         record(
@@ -297,6 +411,17 @@ fn table_entries<S: ByteSource>(
         )?;
     }
     Ok(())
+}
+
+fn code_target(image: &Executable, span: FileRange) -> Result<FileRange, &'static str> {
+    let executable = image.regions.iter().any(|region| {
+        region.executable
+            && region.file.contains(span.offset)
+            && span.offset.get() - region.file.offset.get() < region.memory_size
+    });
+    executable
+        .then_some(span)
+        .ok_or("target is outside executable regions")
 }
 
 fn record(
