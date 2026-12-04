@@ -526,13 +526,16 @@ impl Analysis {
 
     pub fn refresh_code<S: ByteSource>(&mut self, document: &mut Document<S>) {
         self.refresh(document);
-        if self.interpretation.mode.is_none()
+        if self.uses_arm_instruction_mappings() {
+            self.refresh_symbols(document);
+        }
+    }
+
+    fn uses_arm_instruction_mappings(&self) -> bool {
+        self.interpretation.mode.is_none()
             && self.executable.as_ref().is_some_and(|image| {
                 image.format == BinaryFormat::Elf32 && image.machine == Machine::Arm
             })
-        {
-            self.refresh_symbols(document);
-        }
     }
 
     pub fn is_current(&self, document: &Document<impl ByteSource>) -> bool {
@@ -564,8 +567,17 @@ impl Analysis {
     pub(crate) fn arm_instruction_mappings(&self) -> &[ArmMapping] {
         self.symbols
             .as_ref()
-            .filter(|_| self.interpretation.mode.is_none())
+            .filter(|_| self.uses_arm_instruction_mappings())
             .map_or(&[], |symbols| symbols.arm_mappings.as_slice())
+    }
+
+    pub(crate) fn arm_instruction_mappings_incomplete(&self) -> bool {
+        self.uses_arm_instruction_mappings()
+            && (self.symbol_problem.is_some()
+                || self
+                    .symbols
+                    .as_ref()
+                    .is_some_and(|symbols| symbols.arm_mappings_incomplete))
     }
 
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {

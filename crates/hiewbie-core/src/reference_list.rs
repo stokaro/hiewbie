@@ -61,6 +61,17 @@ impl ReferenceList {
         self.progress
     }
 
+    /// Why an exhausted list could not prove complete coverage.
+    pub fn incomplete_reason(&self) -> Option<&'static str> {
+        (self.progress == ReferenceListProgress::Incomplete).then_some(
+            if self.query.arm_mappings_incomplete {
+                "Incomplete ARM ELF mapping symbols"
+            } else {
+                "Incomplete relocation metadata"
+            },
+        )
+    }
+
     pub fn has_previous_page(&self) -> bool {
         !self.history.is_empty()
     }
@@ -131,7 +142,7 @@ impl ReferenceList {
             Ok(SearchProgress::NotFound | SearchProgress::DifferentByteMiss { .. }) => {
                 self.progress = ReferenceListProgress::Complete;
             }
-            Err(Error::ReferenceScanIncomplete) => {
+            Err(Error::ReferenceScanIncomplete | Error::ReferenceArmMappingsIncomplete) => {
                 self.progress = ReferenceListProgress::Incomplete
             }
             Err(error) => return Err(error),

@@ -2602,6 +2602,30 @@ try {
     assert.deepEqual(await readFile(mixedArmFixture), mixedArmElfBytes);
     console.log("PASS: Chromium reported mixed ARM ELF reference profiles and excluded marked data.");
 
+    const damagedArmElf = join(directory, "arm-elf-unavailable-mapping-symbols.elf");
+    const damagedArmElfBytes = Buffer.from(mixedArmElfBytes);
+    damagedArmElfBytes.writeUInt32LE(8, 0x250 + 36); // Invalid SHT_SYMTAB entry width.
+    await writeFile(damagedArmElf, damagedArmElfBytes);
+    await selectFile("#file", damagedArmElf);
+    await poll("the ARM ELF with invalid mapping symbols", async () =>
+        (await text("#filename")) === "arm-elf-unavailable-mapping-symbols.elf");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":268}');
+    await key("F6");
+    await waitStatus("Reference scan incomplete: ARM ELF mapping symbols unavailable");
+    await waitPosition("000000000000010C");
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 0 hits · Incomplete ARM ELF mapping symbols");
+    assert.match(await text("#dialog-form"), /Region 100\.\.114 · no checked code/);
+    await referenceButton("Close");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.reference-list", '{"scope":"region"}');
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0110.*PC-relative.*0C004FE2/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(damagedArmElf), damagedArmElfBytes);
+    console.log("PASS: Chromium distinguished incomplete ARM ELF metadata from an explicit profile.");
+
     const conflictingPeFixture = join(directory, "pe-conflicting-base-writes.exe");
     const conflictingPeBytes = Buffer.from(peImportBytes);
     conflictingPeBytes.fill(0, 0x200);

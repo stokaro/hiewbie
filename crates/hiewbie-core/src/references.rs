@@ -75,6 +75,7 @@ pub struct ReferenceQuery {
     mapped_x86_operands: bool,
     marked_x86_data_target: bool,
     boundaries: ReferenceBoundaries,
+    pub(crate) arm_mappings_incomplete: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -88,7 +89,7 @@ impl ReferenceBoundaries {
         mappings: &[ArmMapping],
         start: FileOffset,
         end: FileOffset,
-        fallback: DecodeMode,
+        fallback: Option<DecodeMode>,
     ) -> Self {
         // The parser supplies sorted, disjoint, checked ranges. A selection
         // inside a range still uses its annotation.
@@ -98,7 +99,7 @@ impl ReferenceBoundaries {
             .iter()
             .take_while(|span| span.range.offset < end)
             .peekable();
-        if spans.peek().is_none() {
+        if spans.peek().is_none() && fallback.is_some() {
             return Self::Default;
         }
 
@@ -121,8 +122,8 @@ impl ReferenceBoundaries {
             }
         }
         uses_fallback |= boundary < end;
-        arm |= uses_fallback && fallback == DecodeMode::Arm;
-        thumb |= uses_fallback && fallback == DecodeMode::Thumb;
+        arm |= uses_fallback && fallback == Some(DecodeMode::Arm);
+        thumb |= uses_fallback && fallback == Some(DecodeMode::Thumb);
         Self::ArmElf { arm, thumb, data }
     }
 }
@@ -156,6 +157,7 @@ impl ReferenceQuery {
 
     pub fn source_profile_label(&self) -> String {
         match self.source_modes() {
+            [] if self.arm_mappings_incomplete => "no checked code".to_owned(),
             [] => "data only".to_owned(),
             [mode] => mode.to_string(),
             [first, second, ..] => format!("{first}/{second}"),
@@ -164,6 +166,13 @@ impl ReferenceQuery {
 
     /// Assumptions used to choose candidate instruction starts.
     pub const fn instruction_starts(self) -> &'static str {
+        if self.arm_mappings_incomplete {
+            return if self.bytewise {
+                "Byte starts within checked ARM ELF code ranges only"
+            } else {
+                "ISA alignment within checked ARM ELF code ranges only"
+            };
+        }
         if let ReferenceBoundaries::ArmElf { arm, thumb, data } = self.boundaries {
             if !arm && !thumb {
                 return "ELF-marked data (no instruction starts)";
@@ -401,6 +410,7 @@ pub(crate) struct ReferenceScan {
     pub(crate) raw_pointers: bool,
     x86_operands: X86ReferenceOperands,
     arm_slot_is_backed: bool,
+    arm_mappings_incomplete: bool,
     arm_code_targets: [Option<bool>; 3],
     dos_segment: Option<u16>,
     thumb_context: Option<(InstructionWindow, VirtualAddress)>,
@@ -582,6 +592,7 @@ impl ReferenceScan {
             x86_operands,
             arm_slot_is_backed: matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
                 && pointer_span_is_backed(4),
+            arm_mappings_incomplete: analysis.arm_instruction_mappings_incomplete(),
             arm_code_targets: [None; 3],
             dos_segment,
             thumb_context: None,
@@ -666,8 +677,9 @@ impl ReferenceScan {
                 analysis.arm_instruction_mappings(),
                 self.next,
                 FileOffset::new(self.end),
-                self.profile.mode,
+                (!self.arm_mappings_incomplete).then_some(self.profile.mode),
             ),
+            arm_mappings_incomplete: self.arm_mappings_incomplete,
             mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped { .. }),
             marked_x86_data_target: matches!(
                 self.x86_operands,
@@ -707,7 +719,7 @@ impl ReferenceScan {
     ) -> Result<SearchProgress, Error> {
         self.hit = None;
         if self.next.get() >= self.end {
-            return finish(analysis);
+            return self.finish(analysis);
         }
         if budget == 0 {
             return Ok(SearchProgress::Pending { next: self.next });
@@ -725,7 +737,7 @@ impl ReferenceScan {
                 // Preserve hits already found before reaching that suffix.
                 if start >= span_end {
                     self.next = FileOffset::new(self.end);
-                    return finish(analysis);
+                    return self.finish(analysis);
                 }
                 (Some(analysis.address_at(self.next)?.0), span_end)
             }
@@ -782,7 +794,10 @@ impl ReferenceScan {
                 .get()
                 .checked_add(code as u64)
                 .map(VirtualAddress::new);
-            let (advanced, hit) = if mapping.data.is_some() || code >= stop {
+            let (advanced, hit) = if mapping.data.is_some()
+                || self.arm_mappings_incomplete && mapping.mode.is_none()
+                || code >= stop
+            {
                 (code.max(stop), None)
             } else if let (Some(segment), Some(image)) = (self.dos_segment, &analysis.executable) {
                 let segment_base = DosAddress { segment, offset: 0 }.linear().get();
@@ -988,7 +1003,7 @@ impl ReferenceScan {
             self.thumb_context = None;
         }
         if self.next.get() >= self.end {
-            finish(analysis)
+            self.finish(analysis)
         } else {
             Ok(SearchProgress::Pending { next: self.next })
         }
@@ -1160,17 +1175,20 @@ impl ReferenceScan {
         self.arm_code_targets[index] = Some(valid);
         Ok(valid)
     }
-}
 
-fn finish(analysis: &Analysis) -> Result<SearchProgress, Error> {
-    if analysis.executable.as_ref().is_some_and(|image| {
-        image.pointer_relocations_incomplete
-            || image.macho_code_data_incomplete
-            || (image.dos.is_some() && !image.dos_relocations_complete())
-    }) {
-        return Err(Error::ReferenceScanIncomplete);
+    fn finish(&self, analysis: &Analysis) -> Result<SearchProgress, Error> {
+        if self.arm_mappings_incomplete {
+            return Err(Error::ReferenceArmMappingsIncomplete);
+        }
+        if analysis.executable.as_ref().is_some_and(|image| {
+            image.pointer_relocations_incomplete
+                || image.macho_code_data_incomplete
+                || (image.dos.is_some() && !image.dos_relocations_complete())
+        }) {
+            return Err(Error::ReferenceScanIncomplete);
+        }
+        Ok(SearchProgress::NotFound)
     }
-    Ok(SearchProgress::NotFound)
 }
 
 fn relocation_match(

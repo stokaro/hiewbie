@@ -2936,6 +2936,179 @@ fn arm_elf_reference_list_reports_the_selected_mapping_boundaries() {
 }
 
 #[test]
+fn arm_elf_reference_scan_does_not_fall_back_after_mapping_metadata_failure() {
+    let target = FileOffset::new(0x118);
+    for (field, value) in [
+        (0x250 + 36, 8),          // Undersized symbol entries.
+        (0x250 + 20, 16385 * 16), // Symbol inventory above its explicit limit.
+        (0x154, 0x10011),         // Unaligned $t mapping.
+        (0x164, 0x10010),         // Conflicting $d and $t mappings.
+    ] {
+        let mut bytes = arm_elf_with_mapping_symbols(2);
+        // Checked by the intact mapping table: A32 ADR, Thumb B, then an
+        // apparent A32 ADR in data. Both ADR words point at the same target.
+        put32(&mut bytes, 0x100, 0xe28f_0010);
+        put16(&mut bytes, 0x110, 0xe002);
+        put32(&mut bytes, 0x120, 0xe24f_0010);
+        bytes[field..field + 4].copy_from_slice(&u32::to_be_bytes(value));
+
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        let initial_order = editor.navigation_order();
+        for bytewise in [false, true] {
+            if bytewise {
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            }
+            editor.dispatch(Command::FindReferences).unwrap();
+            let result = (0..256)
+                .map(|_| editor.step_search(3))
+                .find(|step| !matches!(step, Ok(Some(SearchProgress::Pending { .. }))));
+            assert!(
+                matches!(result, Some(Err(Error::ReferenceArmMappingsIncomplete))),
+                "{result:?}"
+            );
+            assert_eq!(editor.cursor(), target);
+            assert_eq!(editor.navigation_order(), initial_order);
+
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: Some(ReferenceScope::Region),
+                    raw_pointers: None,
+                })
+                .unwrap();
+            let progress = (0..256)
+                .map(|_| editor.step_reference_list(3).unwrap())
+                .find(|progress| *progress != ReferenceListProgress::Scanning);
+            assert_eq!(progress, Some(ReferenceListProgress::Incomplete));
+            let list = editor.reference_list().unwrap();
+            assert!(list.hits().is_empty());
+            assert!(list.query().source_modes().is_empty());
+            assert_eq!(list.query().source_profile_label(), "no checked code");
+            assert_eq!(
+                list.incomplete_reason(),
+                Some("Incomplete ARM ELF mapping symbols")
+            );
+        }
+
+        // An explicitly requested A32 scan can still inspect the same bytes.
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)))
+            .unwrap();
+        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut editor, 3),
+            SearchProgress::Found(FileOffset::new(0x100)),
+        );
+    }
+
+    // Stripping the section table is legitimate and leaves the default profile
+    // usable for reference searches.
+    let mut stripped = arm_elf_with_mapping_symbols(2);
+    stripped[32..36].fill(0);
+    stripped[48..50].fill(0);
+    put32(&mut stripped, 0x100, 0xe28f_0010);
+    let mut stripped = editor(stripped);
+    stripped.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    stripped.dispatch(Command::Goto(target)).unwrap();
+    stripped.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut stripped, 3),
+        SearchProgress::Found(FileOffset::new(0x100)),
+    );
+}
+
+#[test]
+fn arm_elf_reference_scan_preserves_verified_code_and_relocations_with_partial_symbols() {
+    let target = FileOffset::new(0x118);
+    let mut bytes = arm_elf_with_mapping_symbols(2);
+    put32(&mut bytes, 0x100, 0xe28f_0010);
+    put16(&mut bytes, 0x110, 0xe002);
+    put32(&mut bytes, 0x120, 0xe24f_0010);
+
+    // Keep the original symbol table, then add a second, malformed compressed one.
+    // Back a PT_DYNAMIC segment and a BE32 R_ARM_RELATIVE word independently.
+    bytes.resize(0x380, 0);
+    bytes[44..46].copy_from_slice(&3u16.to_be_bytes());
+    bytes[48..50].copy_from_slice(&5u16.to_be_bytes());
+    for (at, words) in [
+        (0x54, [1u32, 0x300, 0x11000, 0x11000, 0x80, 0x80, 6, 0x100]),
+        (0x74, [2, 0x310, 0x11010, 0x11010, 0x20, 0x20, 6, 4]),
+    ] {
+        for (index, word) in words.into_iter().enumerate() {
+            let at = at + index * 4;
+            bytes[at..at + 4].copy_from_slice(&word.to_be_bytes());
+        }
+    }
+    for (at, word) in [
+        (0x2a4, 2u32),
+        (0x2a8, 0x800),
+        (0x2b0, 0x1c0),
+        (0x2b4, 16),
+        (0x2b8, 3),
+        (0x2bc, 1),
+        (0x2c0, 4),
+        (0x2c4, 16),
+        (0x300, 0x10018),
+        (0x310, 17),
+        (0x314, 0x11040),
+        (0x318, 18),
+        (0x31c, 8),
+        (0x320, 19),
+        (0x324, 8),
+        (0x340, 0x11000),
+        (0x344, 23),
+    ] {
+        bytes[at..at + 4].copy_from_slice(&word.to_be_bytes());
+    }
+
+    let mut editor = editor(bytes);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    let progress = (0..512)
+        .map(|_| editor.step_reference_list(8).unwrap())
+        .find(|progress| *progress != ReferenceListProgress::Scanning);
+    assert_eq!(progress, Some(ReferenceListProgress::Incomplete));
+    let list = editor.reference_list().unwrap();
+    assert_eq!(
+        list.incomplete_reason(),
+        Some("Incomplete ARM ELF mapping symbols")
+    );
+    assert_eq!(
+        list.query().source_modes(),
+        &[DecodeMode::Arm, DecodeMode::Thumb]
+    );
+    assert_eq!(
+        list.hits()
+            .iter()
+            .map(|hit| hit.source.offset.get())
+            .collect::<Vec<_>>(),
+        [0x100, 0x110, 0x300],
+    );
+    let relocation = &list.hits()[2];
+    let ReferenceKind::Relocation { record } = relocation.kind else {
+        panic!("expected the checked data relocation");
+    };
+    assert_eq!(record.offset, FileOffset::new(0x340));
+    assert_eq!(relocation.bytes(), &[0, 1, 0, 0x18]);
+    editor.dispatch(Command::FollowReferenceHit(2)).unwrap();
+    assert_eq!(
+        (editor.mode(), editor.cursor()),
+        (ViewMode::Hex, FileOffset::new(0x300))
+    );
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn arm_elf_mapping_symbols_select_rows_and_never_decode_inline_data() {
     for file_type in [1, 2] {
         let specimen = arm_elf_with_mapping_symbols(file_type);

@@ -156,6 +156,7 @@ pub struct SymbolTable {
     logical_records: BTreeMap<usize, LogicalLocation>,
     logical_targets: BTreeMap<usize, LogicalLocation>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
+    pub(crate) arm_mappings_incomplete: bool,
     dyld_reference_sources: Option<DyldReferenceSources>,
     /// Coverage limitations, including loader metadata that is not interpreted.
     pub notes: Vec<String>,
@@ -179,6 +180,7 @@ impl SymbolTable {
             logical_records: BTreeMap::new(),
             logical_targets: BTreeMap::new(),
             arm_mappings: Vec::new(),
+            arm_mappings_incomplete: false,
             dyld_reference_sources: None,
             notes: Vec::new(),
         }

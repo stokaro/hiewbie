@@ -461,7 +461,10 @@ the scan even inside a single physical mapping. Lookahead stays within the
 query, NE segment, and ARM mapping-symbol boundaries. A result list derives the
 possible source profiles and exclusions from the existing ARM mapping ranges
 that intersect its final scope, without reading instruction bytes for the
-summary. Raw reference scans also bound reads by the last address represented
+summary. Missing or rejected ARM mapping metadata limits automatic searches to
+verified instruction spans and backed relocations. The scan reports this
+separately from exhaustion with complete coverage. Raw reference scans also
+bound reads by the last address represented
 by the raw base. Any
 remaining file bytes stay available for inspection in Code as data and in Hex. A direct A32, Thumb,
 or AArch64 branch hit shares the follow command's destination validation.

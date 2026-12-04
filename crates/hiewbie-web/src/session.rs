@@ -112,6 +112,8 @@ struct ReferencePage {
     selected: usize,
     page: String,
     state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete_reason: Option<&'static str>,
     position: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     metadata_bytes_read: Option<usize>,
@@ -163,6 +165,7 @@ impl ReferencePage {
                 ReferenceListProgress::Complete => "complete",
                 ReferenceListProgress::Incomplete => "incomplete",
             },
+            incomplete_reason: list.incomplete_reason(),
             position: format!("{:X}", list.position().get()),
             metadata_bytes_read: metadata_bytes_read
                 .filter(|_| list.progress() == ReferenceListProgress::Scanning),

@@ -9,7 +9,7 @@ use crate::{ByteSource, FileOffset};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Marker {
     section: usize,
-    offset: FileOffset,
+    offset: Option<FileOffset>,
     kind: ArmMappingKind,
 }
 
@@ -21,21 +21,21 @@ impl Marker {
         name: &str,
         target: SymbolTarget,
     ) -> Option<Self> {
-        if entry.binding != 0 || entry.kind != 0 || entry.size != 0 {
-            return None;
-        }
         let (kind, alignment) = match name.split('.').next()? {
             "$a" => (ArmMappingKind::Arm, 4),
             "$t" => (ArmMappingKind::Thumb, 2),
             "$d" => (ArmMappingKind::Data, 1),
             _ => return None,
         };
-        if !entry.value.is_multiple_of(alignment) {
-            return None;
-        }
+        // Keep a rejected marker in its section group. Dropping it would
+        // let the preceding interval extend across an unverified transition.
+        let valid = entry.binding == 0
+            && entry.kind == 0
+            && entry.size == 0
+            && entry.value.is_multiple_of(alignment);
         Some(Self {
             section,
-            offset: target.file_offset(image).ok()?,
+            offset: valid.then(|| target.file_offset(image).ok()).flatten(),
             kind,
         })
     }
@@ -46,17 +46,22 @@ pub(super) fn ranges<S: ByteSource>(
     image: &Executable,
     targets: &mut TargetSections<'_>,
     file_type: u16,
-) -> Vec<ArmMapping> {
+) -> (Vec<ArmMapping>, bool) {
     let markers = &mut targets.arm_markers;
     markers.sort_unstable_by_key(|marker| (marker.section, marker.offset));
     let mut sections = Vec::new();
+    let mut incomplete = false;
     for group in markers.chunk_by(|a, b| a.section == b.section) {
         let section = targets.sections[group[0].section];
         let Ok(backing) = reader.range(section.offset, section.size) else {
+            incomplete = true;
             continue;
         };
-        let Ok(end) = backing.end() else { continue };
-        if group[0].offset != backing.offset
+        let Ok(end) = backing.end() else {
+            incomplete = true;
+            continue;
+        };
+        if group[0].offset != Some(backing.offset)
             || group
                 .windows(2)
                 .any(|pair| pair[0].offset == pair[1].offset && pair[0].kind != pair[1].kind)
@@ -66,6 +71,7 @@ pub(super) fn ranges<S: ByteSource>(
                     .ok()
                     != Some(section.offset))
         {
+            incomplete = true;
             continue;
         }
         sections.push((backing.offset, end, group));
@@ -85,20 +91,24 @@ pub(super) fn ranges<S: ByteSource>(
         }
         // None of the intersecting sections establishes a unique annotation.
         if index != first + 1 {
+            incomplete = true;
             continue;
         }
         for (i, marker) in group.iter().enumerate() {
-            let stop = group.get(i + 1).map_or(end, |next| next.offset);
-            if stop > marker.offset {
+            let Some(offset) = marker.offset else {
+                continue;
+            };
+            let stop = group.get(i + 1).and_then(|next| next.offset).unwrap_or(end);
+            if stop > offset {
                 mappings.push(ArmMapping {
                     range: FileRange {
-                        offset: marker.offset,
-                        len: stop.get() - marker.offset.get(),
+                        offset,
+                        len: stop.get() - offset.get(),
                     },
                     kind: marker.kind,
                 });
             }
         }
     }
-    mappings
+    (mappings, incomplete)
 }

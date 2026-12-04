@@ -51,6 +51,8 @@ pub(super) fn write_catalog(json: bool, output: &mut impl Write) -> io::Result<(
 struct ReferenceReport<'a> {
     page: u64,
     state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete_reason: Option<&'static str>,
     scope: &'static str,
     start: String,
     length: String,
@@ -92,6 +94,7 @@ impl<'a> ReferenceReport<'a> {
                 ReferenceListProgress::Complete => "complete",
                 ReferenceListProgress::Incomplete => "incomplete",
             },
+            incomplete_reason: list.incomplete_reason(),
             scope: match query.scope {
                 ReferenceScope::Image if query.domain == ReferenceDomain::Raw => "file",
                 ReferenceScope::Image => "image",

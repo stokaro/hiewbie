@@ -1928,7 +1928,12 @@ reported as incomplete when the scan ends.
 
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search
-exhausts its scope.
+exhausts its scope. If automatic ARM ELF mapping symbols are damaged or exceed
+inspection limits, F6 and the result list scan only verified code ranges and
+backed relocations. They report the missing mapping metadata at the end of the
+scan. A stripped image or an explicitly selected Decode profile can use its own
+default instruction boundaries.
+[Arm ELF mapping symbols](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#mapping-symbols)
 
 Choose `analysis.reference-list` in the F1 command catalog to browse results.
 Leave the argument field empty to scan the selected image or the entire raw
@@ -1973,8 +1978,9 @@ In automatic ARM ELF interpretation, the terminal and browser list the source
 profiles in the selected range and show that ELF boundaries limit instruction
 starts. Both strides skip ELF-marked data as instruction sources. A range
 containing only marked data can still return relocation hits. JSON preserves
-the default `profile` and adds `source_profiles`, which is empty for such a
-data-only range. An explicit Decode profile disables the ARM ELF annotations.
+the default `profile` and adds `source_profiles`, which is empty when there
+are no checked instruction sources. On incomplete scans it also reports
+`incomplete_reason`. An explicit Decode profile disables the ARM ELF annotations.
 
 [Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types),
 the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html),

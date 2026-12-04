@@ -145,6 +145,7 @@ pub(super) fn parse<S: ByteSource>(
     }
     let file_type = layout.file_type;
     let mut result = SymbolTable::new(image);
+    let has_arm_mappings = image.format == BinaryFormat::Elf32 && image.machine == Machine::Arm;
     let has_loader = matches!(file_type, 2 | 3) && image.elf_dynamic.is_some();
     let sections = if let Some(error) = layout.section_problem.take() {
         Err(error)
@@ -157,6 +158,7 @@ pub(super) fn parse<S: ByteSource>(
         Ok(sections) => sections,
         Err(error @ FormatError::Document(_)) => return Err(error),
         Err(error) if has_loader => {
+            result.arm_mappings_incomplete = has_arm_mappings;
             reader.note(
                 &mut result,
                 &format!("ELF symbol sections unavailable: {error}"),
@@ -233,6 +235,8 @@ pub(super) fn parse<S: ByteSource>(
     let extended = match extended_index_tables(reader, &sections) {
         Ok(tables) => Some(tables),
         Err(error) if has_loader => {
+            result.arm_mappings_incomplete |=
+                has_arm_mappings && sections.iter().any(|section| section.kind == SHT_SYMTAB);
             reader.note(
                 &mut result,
                 &format!("ELF section-backed symbol indices unavailable: {error}"),
@@ -288,6 +292,8 @@ pub(super) fn parse<S: ByteSource>(
                 Ok(()) => {}
                 Err(error @ FormatError::Document(_)) => return Err(error),
                 Err(error) if has_loader || encoded => {
+                    result.arm_mappings_incomplete |=
+                        has_arm_mappings && section.kind == SHT_SYMTAB;
                     targets.arm_markers.truncate(markers_start);
                     result.entries.truncate(entries_start);
                     result.logical_records.retain(|&row, _| row < entries_start);
@@ -315,7 +321,9 @@ pub(super) fn parse<S: ByteSource>(
             "ELF symbol tables contain no available named records.",
         )?;
     }
-    result.arm_mappings = arm_mapping::ranges(reader, image, &mut targets, file_type);
+    let (mappings, incomplete) = arm_mapping::ranges(reader, image, &mut targets, file_type);
+    result.arm_mappings = mappings;
+    result.arm_mappings_incomplete |= incomplete;
     Ok(result)
 }
 
@@ -646,6 +654,8 @@ fn parse_table<S: ByteSource>(
             && image.machine == Machine::Arm
             && section.kind == SHT_SYMTAB
             && let Some(section_index) = section_index
+            && sections[section_index].kind != SHT_NOBITS
+            && (file_type == 1 || sections[section_index].flags & SHF_ALLOC != 0)
             && let Some(marker) = Marker::new(image, section_index, entry, &name, target)
         {
             targets.arm_markers.push(marker);

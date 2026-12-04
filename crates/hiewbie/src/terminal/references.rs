@@ -173,9 +173,12 @@ impl ReferenceBrowser {
             ReferenceListProgress::More => format!("{} hits  PgDn more", list.hits().len()),
             ReferenceListProgress::Complete if list.hits().is_empty() => "No references".to_owned(),
             ReferenceListProgress::Complete => format!("{} hits  end", list.hits().len()),
-            ReferenceListProgress::Incomplete => {
-                format!("{} hits  incomplete relocation metadata", list.hits().len())
-            }
+            ReferenceListProgress::Incomplete => format!(
+                "{} hits  {}",
+                list.hits().len(),
+                list.incomplete_reason()
+                    .unwrap_or("Incomplete reference metadata"),
+            ),
         };
         let back = if list.has_previous_page() {
             "  PgUp back"
