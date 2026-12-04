@@ -1004,13 +1004,17 @@ directly. A malformed entry leaves independent verified ranges available.
 [Apple load-command layout](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h)
 and [LLVM link-time offsets](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/MachO/SyntheticSections.cpp#L1011-L1024).
 
-An invalid file or virtual extent in a complete segment descriptor leaves the
-command and its stored fields available. Its sections remain part of the raw
-command. The range map reports incomplete coverage, and a valid mapping
-overlapping the damaged segment's declared file or virtual range is omitted.
-A damaged `__TEXT` declaration prevents `LC_MAIN` from selecting a different
-`__TEXT` segment. Entry and thread targets require a unique mapping in both
-directions. The declared thread PC remains visible.
+A bounded segment command with a short descriptor, conflicting width, or invalid
+file or virtual extent remains inspectable. Fields link to complete stored bytes
+within the command. Later commands still use their declared boundaries. The
+range map and reference scan mark coverage incomplete. A checked mapping is
+withheld if it overlaps a complete file or virtual claim from the damaged
+descriptor, including through other overlapping mappings. An independent
+mapping and its physical records remain available. A damaged descriptor that
+can name `__TEXT` prevents `LC_MAIN` from selecting another `__TEXT`.
+Entry and thread targets require a unique mapping in both directions. The
+declared thread PC remains visible. The separate symbol and loader parser can
+report unavailable metadata for a damaged segment table.
 
 A bounded `MH_OBJECT` section table whose count disagrees with its command
 size remains available as a raw record. Later commands can still expose
