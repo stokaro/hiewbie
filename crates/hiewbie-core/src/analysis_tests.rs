@@ -1280,7 +1280,7 @@ fn instruction_search_ready_result_rejects_switching_fat_members() {
         .unwrap();
     editor.start_search(request);
     assert_eq!(
-        editor.scan_search(8).unwrap(),
+        editor.scan_search(16).unwrap(),
         Some(SearchProgress::Found(FileOffset::new(0x1204)))
     );
     editor.dispatch(Command::SelectSlice(1)).unwrap();
@@ -1296,7 +1296,7 @@ fn instruction_search_ready_result_rejects_switching_fat_members() {
         .unwrap();
     editor.start_search(request);
     assert_eq!(
-        editor.step_search(8).unwrap(),
+        editor.step_search(16).unwrap(),
         Some(SearchProgress::Found(FileOffset::new(0x2204)))
     );
     assert!(!editor.document().is_dirty());

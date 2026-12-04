@@ -1721,12 +1721,12 @@ fn instruction_search_reassembles_x86_relative_targets_at_each_candidate_address
         .unwrap();
     editor.start_search(request);
     assert_eq!(
-        editor.step_search(1).unwrap(),
+        editor.step_search(first.len()).unwrap(),
         Some(SearchProgress::Found(offset(0)))
     );
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
     assert_eq!(
-        editor.step_search(8).unwrap(),
+        editor.step_search(64).unwrap(),
         Some(SearchProgress::Found(offset(8)))
     );
     assert_eq!(editor.last_search_match().unwrap().len, second.len() as u64);
@@ -1798,18 +1798,18 @@ fn instruction_search_backward_skips_a_short_tail_and_repeats_on_aarch64() {
             Some(SearchProgress::Pending { .. })
         ));
         let mut scan = || {
-            for _ in 0..20 {
+            for _ in 0..96 {
                 let progress = editor.step_search(1).unwrap().unwrap();
                 if !matches!(progress, SearchProgress::Pending { .. }) {
                     return progress;
                 }
             }
-            panic!("backward scan did not finish in 20 steps");
+            panic!("backward scan did not finish in 96 steps");
         };
         assert_eq!(scan(), SearchProgress::Found(offset(8)), "{step:?}");
         assert_eq!(editor.repeat_search(), SearchRepeat::Started);
         assert_eq!(
-            editor.step_search(16).unwrap(),
+            editor.step_search(128).unwrap(),
             Some(SearchProgress::Found(offset(0))),
             "{step:?}"
         );
@@ -2070,6 +2070,95 @@ fn instruction_search_repeat_and_highlight_expire_after_edits_or_replacement() {
 }
 
 #[test]
+fn instruction_search_obeys_read_budget_in_both_directions() {
+    use formats::VirtualAddress;
+    use instructions::DecodeMode;
+
+    struct Counted {
+        bytes: MemorySource,
+        read: usize,
+    }
+
+    impl ByteSource for Counted {
+        fn len(&self) -> u64 {
+            self.bytes.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            self.read += out.len();
+            self.bytes.read_at(offset, out)
+        }
+    }
+
+    // MOV EAX,12345678h; RET. The two-instruction match must cross
+    // several read steps even when its first instruction starts at the cursor.
+    let mut fixture = vec![0xcc; 70];
+    fixture[32..38].copy_from_slice(&[0xb8, 0x78, 0x56, 0x34, 0x12, 0xc3]);
+    let parts = [
+        InstructionSearchPart {
+            source: "mov eax,012345678".into(),
+            candidate: 0,
+        },
+        InstructionSearchPart {
+            source: "ret".into(),
+            candidate: 0,
+        },
+    ];
+    for (direction, start) in [
+        (SearchDirection::Forward, 32),
+        (SearchDirection::Backward, 69),
+    ] {
+        for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+            for budget in [1, 3] {
+                let mut editor = Editor::new(
+                    Document::new(Counted {
+                        bytes: MemorySource::new(fixture.clone()),
+                        read: 0,
+                    }),
+                    false,
+                );
+                editor
+                    .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+                    .unwrap();
+                editor
+                    .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+                    .unwrap();
+                editor.dispatch(Command::Goto(offset(start))).unwrap();
+                let mut request = editor
+                    .instruction_search_request(&parts, DecodeMode::X86_32, step)
+                    .unwrap();
+                request.direction = direction;
+                request.scope = Some(offset(8)..offset(70));
+                editor.start_search(request);
+                let initial = editor.document().source().read;
+                assert!(matches!(
+                    editor.step_search(0).unwrap(),
+                    Some(SearchProgress::Pending { .. })
+                ));
+                assert_eq!(editor.document().source().read, initial);
+                let result = (0..20_000).find_map(|_| {
+                    let before = editor.document().source().read;
+                    let progress = editor.step_search(budget).unwrap().unwrap();
+                    let read = editor.document().source().read - before;
+                    assert!(
+                        read <= budget,
+                        "{direction:?} {step:?} read {read} bytes with budget {budget}"
+                    );
+                    (!matches!(progress, SearchProgress::Pending { .. })).then_some(progress)
+                });
+                assert_eq!(
+                    result,
+                    Some(SearchProgress::Found(offset(32))),
+                    "{direction:?} {step:?} budget {budget}"
+                );
+                assert_eq!(editor.last_search_match().unwrap().len, 6);
+                assert!(!editor.document().is_dirty());
+            }
+        }
+    }
+}
+
+#[test]
 fn instruction_search_reassembles_aarch64_and_preserves_a_canceled_query() {
     use instructions::DecodeMode;
 
@@ -2093,7 +2182,7 @@ fn instruction_search_reassembles_aarch64_and_preserves_a_canceled_query() {
         .unwrap();
     editor.start_search(request);
     assert_eq!(
-        editor.step_search(1).unwrap(),
+        editor.step_search(4).unwrap(),
         Some(SearchProgress::Found(offset(0)))
     );
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
@@ -2104,7 +2193,7 @@ fn instruction_search_reassembles_aarch64_and_preserves_a_canceled_query() {
     editor.cancel_search();
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
     assert_eq!(
-        editor.step_search(4).unwrap(),
+        editor.step_search(16).unwrap(),
         Some(SearchProgress::Found(offset(8)))
     );
 }

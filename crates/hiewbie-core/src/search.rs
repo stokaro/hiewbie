@@ -5,7 +5,8 @@ use crate::assembly::CompiledInstruction;
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
-    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, decode_in_profile,
+    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES,
+    decode_in_profile,
 };
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
@@ -317,6 +318,11 @@ impl SearchRequest {
                     "an instruction pattern has an empty encoding",
                 ));
             }
+            if part.bytes.len() > plan.mode.max_instruction_len() {
+                return Err(Error::InvalidPattern(
+                    "instruction search encoding is too long",
+                ));
+            }
             width = width
                 .checked_add(part.bytes.len())
                 .ok_or_else(pattern_limit)?;
@@ -457,9 +463,9 @@ pub enum SearchProgress {
 
 /// Incremental search against one document generation.
 ///
-/// Both matchers retain partial hits across chunks in either direction.
-/// Literal queries use KMP. Masked queries bound both reads and state updates
-/// per step.
+/// Matchers retain partial progress across chunks in either direction.
+/// Literal queries use KMP. Masked and instruction queries bound both
+/// reads and state updates per step.
 #[derive(Debug)]
 pub struct Search {
     matcher: SearchMatcher,
@@ -530,6 +536,60 @@ impl SearchMatcher {
 struct InstructionMatcher {
     pattern: InstructionPattern,
     exclude_start: bool,
+    position: Option<InstructionPosition>,
+    buffer: InstructionBuffer,
+}
+
+#[derive(Debug)]
+struct InstructionPosition {
+    candidate: u64,
+    phase: InstructionPhase,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum InstructionPhase {
+    Match { part: usize, offset: u64 },
+    Advance { offset: u64 },
+}
+
+#[derive(Debug, Default)]
+struct InstructionBuffer {
+    bytes: [u8; MAX_INSTRUCTION_BYTES],
+    filled: usize,
+}
+
+struct InstructionRead<'a, S: ByteSource> {
+    document: &'a mut Document<S>,
+    buffer: &'a mut InstructionBuffer,
+    remaining: usize,
+}
+
+impl<S: ByteSource> InstructionRead<'_, S> {
+    /// Resume the current instruction read without consuming extra bytes or
+    /// discarding bytes collected before the previous step yielded.
+    fn read(&mut self, offset: u64, len: usize) -> Result<Option<&[u8]>, Error> {
+        let filled = self.buffer.filled;
+        let count = (len - filled).min(self.remaining);
+        if count != 0 {
+            let end = filled + count;
+            let start = FileOffset::new(offset + filled as u64);
+            if self
+                .document
+                .read_at(start, &mut self.buffer.bytes[filled..end])?
+                != count
+            {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+            }
+            self.remaining -= count;
+            self.buffer.filled = end;
+        }
+        if self.buffer.filled == len {
+            self.buffer.filled = 0;
+            Ok(Some(&self.buffer.bytes[..len]))
+        } else {
+            Ok(None)
+        }
+    }
 }
 
 impl InstructionPattern {
@@ -588,214 +648,237 @@ impl InstructionPattern {
         limit
     }
 
-    fn match_at<S: ByteSource>(
+    fn match_part<S: ByteSource>(
         &self,
-        document: &mut Document<S>,
+        reader: &mut InstructionRead<'_, S>,
+        candidate: u64,
         offset: u64,
-        end: u64,
-    ) -> Result<bool, Error> {
-        let Some(stop) = offset.checked_add(self.width as u64) else {
-            return Ok(false);
-        };
-        if stop > end || stop > document.len() {
-            return Ok(false);
-        }
-        let Some(start_address) = self.address_at(offset) else {
-            return Ok(false);
+        part: &CompiledPatternPart,
+    ) -> Result<Option<bool>, Error> {
+        let Some(start_address) = self.address_at(candidate) else {
+            return Ok(Some(false));
         };
         let alignment = self.profile.mode.alignment() as u64;
         if self.step == InstructionSearchStep::Command
             && !start_address.get().is_multiple_of(alignment)
         {
-            return Ok(false);
+            return Ok(Some(false));
         }
-        let mut position = offset;
-        for part in &self.parts {
-            let width = part.bytes.len();
-            let Some(address) = start_address
-                .get()
-                .checked_add(position - offset)
-                .map(VirtualAddress::new)
-            else {
-                return Ok(false);
-            };
-            if (position != offset && self.address_at(position) != Some(address))
-                || self.contiguous_len(position, address, width) != width
-            {
-                return Ok(false);
-            }
-            let regenerated;
-            let expected = if part.address_sensitive {
-                let Ok(encodings) = part.instruction.encodings_at(address) else {
-                    return Ok(false);
-                };
-                let Some(bytes) = encodings.into_iter().nth(part.candidate) else {
-                    return Ok(false);
-                };
-                if bytes.len() != width {
-                    return Ok(false);
-                }
-                regenerated = bytes;
-                regenerated.as_slice()
-            } else {
-                part.bytes.as_slice()
-            };
-            let mut actual = vec![0; width];
-            if document.read_at(FileOffset::new(position), &mut actual)? != width
-                || actual != expected
-            {
-                return Ok(false);
-            }
-            let Some(decoded) = decode_in_profile(&actual, address, self.profile, self.endian)
-            else {
-                return Ok(false);
-            };
-            if decoded.status != DecodeStatus::Decoded || decoded.length != width {
-                return Ok(false);
-            }
-            position += width as u64;
+        let width = part.bytes.len();
+        let Some(address) = start_address
+            .get()
+            .checked_add(offset - candidate)
+            .map(VirtualAddress::new)
+        else {
+            return Ok(Some(false));
+        };
+        if (offset != candidate && self.address_at(offset) != Some(address))
+            || self.contiguous_len(offset, address, width) != width
+        {
+            return Ok(Some(false));
         }
-        Ok(true)
+        let Some(actual) = reader.read(offset, width)? else {
+            return Ok(None);
+        };
+        let regenerated;
+        let expected = if part.address_sensitive {
+            let Ok(encodings) = part.instruction.encodings_at(address) else {
+                return Ok(Some(false));
+            };
+            let Some(bytes) = encodings.into_iter().nth(part.candidate) else {
+                return Ok(Some(false));
+            };
+            regenerated = bytes;
+            regenerated.as_slice()
+        } else {
+            part.bytes.as_slice()
+        };
+        if actual != expected {
+            return Ok(Some(false));
+        }
+        Ok(Some(
+            decode_in_profile(actual, address, self.profile, self.endian).is_some_and(|decoded| {
+                decoded.status == DecodeStatus::Decoded && decoded.length == width
+            }),
+        ))
     }
 
     fn forward_step<S: ByteSource>(
         &self,
-        document: &mut Document<S>,
+        reader: &mut InstructionRead<'_, S>,
         offset: u64,
         end: u64,
-    ) -> Result<u64, Error> {
+    ) -> Result<Option<u64>, Error> {
         if self.step == InstructionSearchStep::Byte {
-            return Ok(offset.saturating_add(1).min(end));
+            return Ok(Some(offset.saturating_add(1).min(end)));
         }
         let Some(address) = self.address_at(offset) else {
-            return Ok(offset.saturating_add(1).min(end));
+            return Ok(Some(offset.saturating_add(1).min(end)));
         };
         let limit = end
             .saturating_sub(offset)
             .min(self.profile.mode.max_instruction_len() as u64) as usize;
         let count = self.contiguous_len(offset, address, limit);
         if count == 0 {
-            return Ok(end);
+            return Ok(Some(end));
         }
         let alignment = self.profile.mode.alignment() as u64;
         let misalignment = address.get() % alignment;
         if misalignment != 0 {
-            return Ok(offset + (alignment - misalignment).min(count as u64));
+            return Ok(Some(offset + (alignment - misalignment).min(count as u64)));
         }
-        let mut bytes = vec![0; count];
-        let count = document.read_at(FileOffset::new(offset), &mut bytes)?;
-        let length = decode_in_profile(&bytes[..count], address, self.profile, self.endian)
+        let Some(bytes) = reader.read(offset, count)? else {
+            return Ok(None);
+        };
+        let length = decode_in_profile(bytes, address, self.profile, self.endian)
             .map_or(self.profile.mode.alignment(), |instruction| {
                 instruction.length
             })
             .max(1);
-        Ok(offset + length.min(bytes.len()) as u64)
+        Ok(Some(offset + length.min(bytes.len()) as u64))
     }
 
-    fn backward_step<S: ByteSource>(
-        &self,
-        document: &mut Document<S>,
-        offset: u64,
-        first: u64,
-    ) -> Result<u64, Error> {
-        if self.step == InstructionSearchStep::Byte || offset == first {
-            return Ok(offset.saturating_sub(1).max(first));
-        }
-        if !self.profile.mode.is_x86() {
-            let alignment = self.profile.mode.alignment() as u64;
-            let distance = self.address_at(offset).map_or(1, |address| {
-                let misalignment = address.get() % alignment;
-                if misalignment == 0 {
-                    alignment
-                } else {
-                    misalignment
-                }
-            });
-            return Ok(offset.saturating_sub(distance).max(first));
-        }
+    fn advance_phase(&self, candidate: u64, forward: bool, first: u64) -> InstructionPhase {
+        let offset = if !forward
+            && self.step == InstructionSearchStep::Command
+            && self.profile.mode.is_x86()
+        {
+            // Reverse x86 decoding uses the Code viewport's bounded forward
+            // look-behind. Each decoded row has its own resumable read.
+            candidate
+                .saturating_sub((self.profile.mode.max_instruction_len() * 2) as u64)
+                .max(first)
+        } else {
+            candidate
+        };
+        InstructionPhase::Advance { offset }
+    }
 
-        // Variable-width x86 has no unique reverse decode. Mirror the Code
-        // viewport's deterministic look-behind: decode forward from two
-        // maximum-width instructions earlier and retain the last complete row.
-        let mut position = offset
-            .saturating_sub((self.profile.mode.max_instruction_len() * 2) as u64)
-            .max(first);
-        let mut previous = position;
-        while position < offset {
-            previous = position;
-            let next = self.forward_step(document, position, offset)?;
-            if next <= position {
-                break;
-            }
-            position = next;
+    fn backward_distance(&self, offset: u64) -> u64 {
+        if self.step == InstructionSearchStep::Byte {
+            return 1;
         }
-        Ok(previous)
+        let alignment = self.profile.mode.alignment() as u64;
+        self.address_at(offset).map_or(1, |address| {
+            let misalignment = address.get() % alignment;
+            if misalignment == 0 {
+                alignment
+            } else {
+                misalignment
+            }
+        })
     }
 }
 
 impl InstructionMatcher {
-    #[allow(clippy::too_many_arguments)]
     fn step<S: ByteSource>(
-        &self,
+        &mut self,
         document: &mut Document<S>,
         budget: usize,
         direction: SearchDirection,
         start: FileOffset,
-        saved_next: Option<u64>,
-        first: u64,
-        end: u64,
-    ) -> Result<(SearchProgress, Option<u64>), Error> {
+        scope: Range<u64>,
+    ) -> Result<SearchProgress, Error> {
         let forward = direction == SearchDirection::Forward;
-        let mut next = saved_next.unwrap_or_else(|| {
-            if forward {
+        let Range { start: first, end } = scope;
+        let pattern = &self.pattern;
+        let position = self.position.get_or_insert_with(|| {
+            let candidate = if forward {
                 start.get().clamp(first, end)
             } else {
                 start.get().min(end)
-            }
-        });
-        if budget == 0 {
-            return Ok((
-                SearchProgress::Pending {
-                    next: FileOffset::new(next),
-                },
-                saved_next,
-            ));
-        }
-        if saved_next.is_none() && self.exclude_start && start.get() <= end {
-            if next <= first {
-                return Ok((SearchProgress::NotFound, Some(next)));
-            }
-            next = self.pattern.backward_step(document, next, first)?;
-        }
-        for _ in 0..budget.min(MAX_READ_BYTES) {
-            let candidate_fits = next
-                .checked_add(self.pattern.width as u64)
-                .is_some_and(|stop| stop <= end);
-            if next < first || (forward && !candidate_fits) {
-                return Ok((SearchProgress::NotFound, Some(next)));
-            }
-            if candidate_fits && self.pattern.match_at(document, next, end)? {
-                return Ok((SearchProgress::Found(FileOffset::new(next)), Some(next)));
-            }
-            let advanced = if forward {
-                self.pattern.forward_step(document, next, end)?
-            } else {
-                if next == first {
-                    return Ok((SearchProgress::NotFound, Some(next)));
-                }
-                self.pattern.backward_step(document, next, first)?
             };
-            if advanced == next {
-                return Ok((SearchProgress::NotFound, Some(next)));
+            let phase = if self.exclude_start && start.get() <= end {
+                pattern.advance_phase(candidate, forward, first)
+            } else {
+                InstructionPhase::Match {
+                    part: 0,
+                    offset: candidate,
+                }
+            };
+            InstructionPosition { candidate, phase }
+        });
+        let budget = budget.min(MAX_READ_BYTES);
+        let mut reader = InstructionRead {
+            document,
+            buffer: &mut self.buffer,
+            remaining: budget,
+        };
+        // A work unit is one checked pattern part or one decoder step. This
+        // also bounds work when a mapping gap needs no source read.
+        for _ in 0..budget {
+            let candidate = position.candidate;
+            let fits = candidate
+                .checked_add(pattern.width as u64)
+                .is_some_and(|stop| stop <= end);
+            if candidate < first || (forward && !fits) {
+                return Ok(SearchProgress::NotFound);
             }
-            next = advanced;
+            match position.phase {
+                InstructionPhase::Match { part, offset } => {
+                    if !fits {
+                        position.phase = pattern.advance_phase(candidate, forward, first);
+                        continue;
+                    }
+                    let compiled = &pattern.parts[part];
+                    match pattern.match_part(&mut reader, candidate, offset, compiled)? {
+                        Some(true) if part + 1 == pattern.parts.len() => {
+                            return Ok(SearchProgress::Found(FileOffset::new(candidate)));
+                        }
+                        Some(true) => {
+                            position.phase = InstructionPhase::Match {
+                                part: part + 1,
+                                offset: offset + compiled.bytes.len() as u64,
+                            };
+                        }
+                        Some(false) => {
+                            position.phase = pattern.advance_phase(candidate, forward, first)
+                        }
+                        None => break,
+                    }
+                }
+                InstructionPhase::Advance { offset } => {
+                    let next = if forward {
+                        let Some(next) = pattern.forward_step(&mut reader, candidate, end)? else {
+                            break;
+                        };
+                        next
+                    } else if candidate == first {
+                        return Ok(SearchProgress::NotFound);
+                    } else if pattern.step == InstructionSearchStep::Byte
+                        || !pattern.profile.mode.is_x86()
+                    {
+                        candidate
+                            .saturating_sub(pattern.backward_distance(candidate))
+                            .max(first)
+                    } else {
+                        let Some(decoded_next) =
+                            pattern.forward_step(&mut reader, offset, candidate)?
+                        else {
+                            break;
+                        };
+                        if offset < decoded_next && decoded_next < candidate {
+                            position.phase = InstructionPhase::Advance {
+                                offset: decoded_next,
+                            };
+                            continue;
+                        }
+                        offset
+                    };
+                    if next == candidate {
+                        return Ok(SearchProgress::NotFound);
+                    }
+                    position.candidate = next;
+                    position.phase = InstructionPhase::Match {
+                        part: 0,
+                        offset: next,
+                    };
+                }
+            }
         }
-        Ok((
-            SearchProgress::Pending {
-                next: FileOffset::new(next),
-            },
-            Some(next),
-        ))
+        Ok(SearchProgress::Pending {
+            next: FileOffset::new(position.candidate),
+        })
     }
 }
 
@@ -827,6 +910,8 @@ impl Search {
                 SearchMatcher::Instructions(InstructionMatcher {
                     pattern: pattern.clone(),
                     exclude_start: false,
+                    position: None,
+                    buffer: InstructionBuffer::default(),
                 })
             }
         };
@@ -881,17 +966,9 @@ impl Search {
             }
         }
 
-        if let SearchMatcher::Instructions(matcher) = &self.matcher {
-            let (progress, next) = matcher.step(
-                document,
-                budget,
-                self.direction,
-                self.start,
-                self.next,
-                first,
-                end,
-            )?;
-            self.next = next;
+        if let SearchMatcher::Instructions(matcher) = &mut self.matcher {
+            let progress =
+                matcher.step(document, budget, self.direction, self.start, first..end)?;
             return Ok(match progress {
                 SearchProgress::Pending { .. } => progress,
                 _ => self.finish(progress),

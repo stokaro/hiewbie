@@ -121,6 +121,9 @@ one overwrite or piece-table change per character.
   available. Frontends encode text entry and display progress. The core owns
   any immutable byte case map alongside the encoded query. Applying a
   case map to the pattern and each read preserves raw match offsets.
+  Instruction search caps logical reads and decoder work per step. It
+  resumes a partial instruction read, the next part of a candidate sequence,
+  or x86 reverse look-behind with one instruction-sized buffer.
 - String collection carries partial Unicode code units and the current run
   across bounded reads. A result records the full source span and a bounded
   preview. The editor holds one result page and a bounded set of preceding
