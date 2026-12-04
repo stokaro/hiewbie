@@ -8,7 +8,7 @@ use crate::assembly::AssemblyError;
 use crate::document::MAX_EDIT_BYTES;
 use crate::formats::Endian;
 use crate::instructions::{
-    DecodeMode, DecodedInstruction, MAX_INSTRUCTION_BYTES, relative_memory_source,
+    DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, relative_memory_source,
 };
 
 /// The maximum replacement span selected by the caller.
@@ -169,11 +169,7 @@ impl<S: ByteSource> Editor<S> {
                 "Current instruction has no file-backed address",
             ))?;
         let mut instruction = row.instruction;
-        if mode == DecodeMode::X86_64
-            && let Some(source) = relative_memory_source(&instruction)
-        {
-            instruction.text = source;
-        }
+        instruction.text = assembly_source(mode, &mut instruction);
         Ok((mode, instruction))
     }
 
@@ -410,6 +406,40 @@ impl<S: ByteSource> Editor<S> {
         }
         Ok(())
     }
+}
+
+fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> String {
+    if instruction.status != DecodeStatus::Decoded || !instruction.text.is_ascii() {
+        return String::new();
+    }
+    if mode == DecodeMode::X86_64
+        && let Some(source) = relative_memory_source(instruction)
+    {
+        instruction.text = source;
+    }
+    if mode.is_x86()
+        && let Some((mnemonic @ ("jmp" | "call"), operand)) = instruction.text.split_once(" far ")
+    {
+        for (intel, hiew) in [
+            ("dword ptr ", "d"),
+            ("fword ptr ", "f"),
+            ("tbyte ptr ", "t"),
+        ] {
+            if let Some(address) = operand.strip_prefix(intel) {
+                let mnemonic = if mnemonic == "jmp" { "jmpf" } else { "callf" };
+                return format!("{mnemonic:<13}{hiew},{address}");
+            }
+        }
+    }
+    if mode.is_x86()
+        && let Some(target) = instruction.direct_branch
+        && instruction.text.starts_with("jmp ")
+    {
+        let short = instruction.bytes().iter().rev().nth(1) == Some(&0xeb);
+        let mnemonic = if short { "jmps" } else { "jmp" };
+        return format!("{mnemonic} {:X}", target.address.get());
+    }
+    std::mem::take(&mut instruction.text)
 }
 
 fn assembly_replacement(

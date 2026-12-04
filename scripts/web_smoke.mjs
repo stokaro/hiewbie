@@ -512,6 +512,29 @@ try {
     await poll("discarded reviewed patch", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
 
+    const relativeFixture = join(directory, "asm-rip.bin");
+    const relativeOriginal = Buffer.from("8B05FCFFFFFF900F1F00CC", "hex");
+    await writeFile(relativeFixture, relativeOriginal);
+    await selectFile("#file", relativeFixture);
+    await poll("the relative assembly fixture", async () => (await text("#filename")) === "asm-rip.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await runNamed("analysis.set-raw-base", '{"address":"0x140001000"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the relative assembly edit", async () => (await text("#position")).includes("EDITMODE"));
+    await key("Tab");
+    await poll("the current relative input", () => evaluate('document.querySelector("#dialog-form input")?.value === "mov eax,[rip-0x4]"'));
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the unchanged relative encoding", async () =>
+        (await text(".assembly-comparison")) === "Before\n8B 05 FC FF FF FF\nAfter\n8B 05 FC FF FF FF");
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000006");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await key("Escape");
+    await poll("relative edit closed", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(relativeFixture), relativeOriginal);
+    console.log("PASS: Chromium opened the assembler with Tab and preserved the RIP-relative bytes on confirmation.");
+
     const recordedFixture = join(directory, "asm-replay.bin");
     const assemblyMacro = join(directory, "assembly.json");
     const staleAssemblyFixture = join(directory, "asm-replay-stale.bin");

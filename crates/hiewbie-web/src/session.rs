@@ -54,6 +54,9 @@ pub(crate) enum Request {
     Assembly {
         input: String,
     },
+    AssemblySeed {
+        ticket: u32,
+    },
     AssemblyReview {
         ticket: u32,
         input: String,
@@ -231,6 +234,12 @@ struct AssemblyReviewFrame {
     applied: bool,
 }
 
+#[derive(Debug, Serialize)]
+struct AssemblySeed {
+    ticket: u32,
+    source: String,
+}
+
 struct AssemblyReview {
     view: AssemblyReviewFrame,
     patch: Option<AssemblyPatch>,
@@ -261,6 +270,8 @@ pub(crate) struct Frame {
     searching: bool,
     replaying: bool,
     reference_page: Option<ReferencePage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReviewFrame>,
     status: String,
     extensions: Vec<String>,
@@ -292,6 +303,7 @@ pub(crate) struct Session<S: ByteSource> {
     reference_visible: bool,
     reference_return: Option<(FileOffset, ViewMode)>,
     reference_selected: usize,
+    assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReview>,
 }
 
@@ -310,6 +322,7 @@ impl<S: ByteSource> Session<S> {
             reference_visible: false,
             reference_return: None,
             reference_selected: 0,
+            assembly_seed: None,
             assembly_review: None,
         }
     }
@@ -355,6 +368,7 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request(&mut self, request: Request) {
+        self.assembly_seed = None;
         if self.replay.is_some()
             && !matches!(
                 request,
@@ -590,6 +604,14 @@ impl<S: ByteSource> Session<S> {
                     AssemblyPadding::Preserve,
                 )?;
                 self.editor.apply_assembly_patch(&patch)?;
+                return Ok(());
+            }
+            Request::AssemblySeed { ticket } => {
+                let (_, instruction) = self.editor.assembly_site()?;
+                self.assembly_seed = Some(AssemblySeed {
+                    ticket,
+                    source: instruction.text,
+                });
                 return Ok(());
             }
             Request::AssemblyReview {
@@ -932,6 +954,7 @@ impl<S: ByteSource> Session<S> {
                         self.editor.reference_preparation_bytes_read(),
                     )
                 }),
+            assembly_seed: self.assembly_seed.take(),
             assembly_review: self
                 .assembly_review
                 .as_ref()
@@ -1122,6 +1145,32 @@ mod tests {
 
     fn request(session: &mut Session<MemorySource>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
+    }
+
+    #[test]
+    fn assembly_seed_comes_from_the_current_edit_site_once() {
+        let bytes = [0x8b, 5, 0xfc, 0xff, 0xff, 0xff, 0x90];
+        let mut session = Session::new(MemorySource::new(bytes.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-64"}}"#,
+        );
+        request(&mut session, r#"{"action":"assembly_seed","ticket":6}"#);
+        assert!(session.frame().assembly_seed.is_none());
+        request(&mut session, r#"{"action":"begin"}"#);
+        let generation = session.editor.document().generation();
+        request(&mut session, r#"{"action":"assembly_seed","ticket":7}"#);
+        let frame = session.frame();
+        let seed = frame
+            .assembly_seed
+            .unwrap_or_else(|| panic!("{}", frame.status));
+        assert_eq!(seed.ticket, 7);
+        assert_eq!(seed.source, "mov eax,[rip-0x4]");
+        assert!(session.frame().assembly_seed.is_none());
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert_eq!(session.editor.document().generation(), generation);
+        assert!(!session.dirty());
     }
 
     #[test]

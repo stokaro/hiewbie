@@ -468,6 +468,33 @@ try {
         Expect-Screen '0F1F00' 'EDITMODE'
     } ([byte[]](0x0f,0x1f,0,3,4,0xcc,0xc3,0x5a)) -HexOptions '--arch x86-32 --raw'
 
+    Exercise 'asm-mem.bin' ([byte[]](0x0f,0x1f,0,0xcc,0xc3)) {
+        Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
+        Expect-Screen 'nop [eax]'
+        Send-Key Enter 13
+        Expect-Screen 'int3' 'Illegal instruction'
+        Expect-Screen 'CommandSelect: Off' 'nop [eax]'
+        Send-Key Escape 27
+        Expect-Screen 'EDITMODE' 'CommandSelect:'
+        Send-Key Escape 27
+        Expect-Screen '0F1F00' 'EDITMODE'
+    } -HexOptions '--arch x86-32 --raw'
+
+    Exercise 'asm-rip.bin' ([byte[]](0x8b,5,0xfc,0xff,0xff,0xff,0x90,0xcc)) {
+        Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
+        Expect-Screen 'mov eax,[rip-0x4]'
+        Send-Key U 21 $control
+        [PromptConsole]::Clipboard('mov eax,[rip][+4]')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen '8B0504000000' 'Illegal instruction'
+        Assert-Unchanged
+        Send-Key Escape 27
+        Expect-Screen 'EDITMODE' 'CommandSelect:'
+        Send-Key F9
+        Expect-Screen '8B0504000000' 'EDITMODE'
+    } ([byte[]](0x8b,5,4,0,0,0,0x90,0xcc)) -HexOptions '--arch x86-64 --base 0x140001000'
+
     Exercise 'asm-nop.bin' ([byte[]](0xcc,0x89,0xc3,0xcc,0xcc,0xcc,0x66,0x90,0x5a,0xc3)) {
         Send-Key Enter 13; Send-Key F3
         Expect-Screen 'EDITMODE'

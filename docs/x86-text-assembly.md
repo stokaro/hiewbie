@@ -36,7 +36,7 @@ low bits of a higher raw base.
 In x86-64, `[rip - 4]` and `[eip - 4]` use a signed 32-bit displacement
 from the end of the instruction. EIP-relative addressing emits the
 address-size prefix and truncates the effective address to 32 bits. The
-native assembler prompt prefills the encoded register and displacement.
+native and browser assembler prompts prefill the encoded register and displacement.
 See section 2.2.1.6 of the [Intel instruction reference](https://cdrdv2-public.intel.com/789575/253666-sdm-vol-2a.pdf#page=50).
 
 A plain direct `jmp` selects the mode's near width, and `jmps` selects
@@ -49,6 +49,16 @@ such as `fword`, supported by the same operand-width checks.
 Intel `jmp short target` is outside the
 accepted grammar. HIEW 8.63 rejected that spelling in the sampled x86-32
 session.
+
+An unsized near indirect `call` or `jmp` uses the mode's pointer width.
+An unsized memory `nop` uses a word in x86-16 and a dword in x86-32 and
+x86-64. An explicit width overrides these defaults where supported.
+The portable assembler emits the architectural `0F 1F /0` memory NOP form.
+A registered HIEW 8.63 Windows replay emitted `0F 19 44 00 00` when
+confirming the memory NOP in `66 0F 1F 44 00 00 90 CC`. It emitted
+`83 F8 FF` when confirming the prefilled `cmp` in `81 F8 FF FF FF FF 90 CC`.
+Both overwrites retained the following bytes. Hiewbie also selects the
+short `cmp` by default. See the [Intel NOP reference](https://cdrdv2-public.intel.com/858447/253667-088-sdm-vol-2b.pdf#page=168).
 
 Each candidate contains the entire instruction and is valid for the
 request's mode and address. The API orders distinct candidates by encoded

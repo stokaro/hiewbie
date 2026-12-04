@@ -111,6 +111,39 @@ fn hiew_memory_groups_match_independent_intel_encodings() {
 }
 
 #[test]
+fn memory_nops_and_near_indirect_branches_have_mode_default_widths() {
+    // Known answers from LLVM MC 23.1.6 using explicitly sized Intel operands.
+    for (mode, source, expected) in [
+        (X86_16, "nop [bx][si]", "0F 1F 00"),
+        (X86_16, "call [bx][si]", "FF 10"),
+        (X86_16, "jmp [bx][si]", "FF 20"),
+        (X86_32, "nop [eax]", "0F 1F 00"),
+        (X86_32, "nop w,[eax]", "66 0F 1F 00"),
+        (X86_32, "call [eax]", "FF 10"),
+        (X86_32, "call w,[eax]", "66 FF 10"),
+        (X86_32, "jmp [eax]", "FF 20"),
+        (X86_32, "jmp w,[eax]", "66 FF 20"),
+        (X86_64, "nop [rax]", "0F 1F 00"),
+        (X86_64, "nop [rip]", "0F 1F 05 00 00 00 00"),
+        (X86_64, "call [rax]", "FF 10"),
+        (X86_64, "jmp [rax]", "FF 20"),
+    ] {
+        let candidates = at(source, mode, 0x401000).unwrap();
+        assert_eq!(candidates[0], bytes(expected), "{mode}: {source}");
+    }
+    for source in ["callf [eax]", "jmpf [eax]", "cmp [eax],1"] {
+        assert_eq!(
+            at(source, X86_32, 0),
+            Err(AssemblyError::AmbiguousMemorySize)
+        );
+    }
+    assert!(matches!(
+        at("nop byte ptr [eax]", X86_32, 0),
+        Err(AssemblyError::UnsupportedForm(_))
+    ));
+}
+
+#[test]
 fn instruction_pointer_relative_memory_keeps_its_address_size_and_displacement() {
     // LLVM MC 23.1.6 for the four Intel expressions below.
     for (source, expected, target) in [

@@ -67,6 +67,7 @@ function chooseFile() {
 let referencePanel = null;
 let assemblyPanel = null;
 let assemblyTicket = 0;
+let pendingAssemblySeed = null;
 
 function renderFrame(next, name, id) {
     if (downloadKind === "patch" && frame && next.generation !== frame.generation) {
@@ -91,6 +92,7 @@ function renderFrame(next, name, id) {
     });
     viewport.replaceChildren(...rows);
     renderReferencePanel(frame.reference_page);
+    renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);
     if (!exporting && (download.hidden || downloadKind === "screen")) status.textContent = frame.status;
     updateKeys();
@@ -182,6 +184,7 @@ function button(text, onClick, type = "button") {
 }
 
 function openPanel(title, controls, mode = false) {
+    pendingAssemblySeed = null;
     closeAssemblyReview();
     dialogTitle.textContent = title;
     dialogForm.replaceChildren(...controls);
@@ -195,6 +198,7 @@ function openPanel(title, controls, mode = false) {
 }
 
 function closePanel() {
+    pendingAssemblySeed = null;
     closeAssemblyReview();
     popup.hidden = true;
     dialogForm.onsubmit = null;
@@ -341,6 +345,7 @@ function inputPanel(title, label, initial, action, options = [], validatePaste =
         closePanel();
         action(value);
     };
+    return entry.field;
 }
 
 function goto() {
@@ -382,12 +387,27 @@ function repeatSearch() {
 
 function assemble() {
     if (frame?.editing && frame.mode === "Decode") {
-        assemblySource("");
+        const field = assemblySource("");
+        const ticket = ++assemblyTicket;
+        pendingAssemblySeed = { ticket, field, documentVersion, frame };
+        field.addEventListener("input", () => { pendingAssemblySeed = null; }, { once: true });
+        send("assembly_seed", { ticket });
     }
 }
 
 function assemblySource(source) {
-    inputPanel("Assembler", "Instruction", source, openAssemblyReview);
+    return inputPanel("Assembler", "Instruction", source, openAssemblyReview);
+}
+
+function renderAssemblySeed(seed) {
+    const pending = pendingAssemblySeed;
+    if (!pending || seed?.ticket !== pending.ticket) return;
+    pendingAssemblySeed = null;
+    if (pending.documentVersion !== documentVersion || pending.frame.cursor !== frame.cursor ||
+        pending.frame.generation !== frame.generation || pending.frame.profile !== frame.profile ||
+        !frame.editing || frame.mode !== "Decode" || pending.field.value !== "") return;
+    pending.field.value = seed.source;
+    pending.field.select();
 }
 
 function openAssemblyReview(source) {
@@ -808,6 +828,7 @@ terminal.addEventListener("keydown", (event) => {
             action = () => send("move", { direction, row: ["ArrowUp", "ArrowDown"].includes(key), page: key.startsWith("Page") });
         } else if (!event.ctrlKey && frame.editing) {
             if (key === "Backspace") action = () => send("restore_previous");
+            else if (frame.mode === "Decode" && key === "Tab" && !event.shiftKey) action = assemble;
             else if (frame.mode === "Hex") {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });

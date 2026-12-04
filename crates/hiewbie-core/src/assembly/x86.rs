@@ -331,7 +331,20 @@ fn bind(
                 instruction.set_op_register(index, register);
             }
             Operand::Number(value) => immediate(instruction, index, kind, value)?,
-            Operand::Memory(memory) => set_memory(instruction, index, kind, info, memory, bitness)?,
+            Operand::Memory(mut memory) => {
+                if memory.size.is_none() {
+                    memory.size = match source.mnemonic {
+                        Mnemonic::Nop => Some(if bitness == 16 { 2 } else { 4 }),
+                        Mnemonic::Call | Mnemonic::Jmp
+                            if source.branch_form != BranchForm::FarMemory =>
+                        {
+                            Some((bitness / 8) as usize)
+                        }
+                        _ => Option::None,
+                    };
+                }
+                set_memory(instruction, index, kind, info, memory, bitness)?;
+            }
             Operand::Far { selector, offset } => {
                 if (kind == farbr2_2 && bitness != 16) || (kind == farbr4_2 && bitness != 32) {
                     return Err(BindError::Mismatch);

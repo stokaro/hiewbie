@@ -109,6 +109,20 @@ fn assembly_prefill_preserves_ip_relative_addressing() {
 }
 
 #[test]
+fn assembler_accepts_a_prefilled_memory_nop_without_a_size() {
+    let original = [0x0f, 0x1f, 0, 0x90];
+    let mut ui = code_editor(&original, DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Tab);
+    assert_eq!(segment(&screen(&mut ui, 100, 30), 15, 18, 9), "nop [eax]");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(segment(&screen(&mut ui, 100, 30), 15, 18, 3), "nop");
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn assembler_matches_observed_prompt_geometry_caret_and_candidate_rows() {
     use ratatui::backend::Backend;
     use ratatui::layout::Position;
