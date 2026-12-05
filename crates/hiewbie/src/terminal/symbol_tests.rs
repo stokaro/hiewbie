@@ -1,9 +1,52 @@
+use super::pe_loader_fixture::coff_auxiliary as coff;
 use super::*;
 
 #[path = "../../../../tests/fixtures/symbol_images.rs"]
 mod fixtures;
 #[path = "../../../../tests/fixtures/aarch64_ilp32_imports.rs"]
 mod ilp32;
+
+#[test]
+fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
+    for bits in [32, 64] {
+        let original = coff::image(bits, false);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('n'));
+        assert!(screen(&mut ui, 100, 25).contains("A COFF auxiliary"));
+        key(&mut ui, KeyCode::Char('a'));
+        let panel = screen(&mut ui, 100, 25);
+        assert!(panel.contains("3 auxiliary records for .file"), "{panel}");
+        assert!(panel.contains(coff::FILE_NAME), "{panel}");
+        key(&mut ui, KeyCode::End);
+        let panel = screen(&mut ui, 80, 25);
+        assert!(panel.contains("3  FO 936+12"), "{panel}");
+        assert!(panel.contains("File name continuation"), "{panel}");
+        key(&mut ui, KeyCode::Esc);
+        assert!(screen(&mut ui, 80, 25).contains("Record FO 900+12"));
+        key(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::End);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x936));
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), original);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('n'));
+        key(&mut ui, KeyCode::Char('a'));
+        let cursor = ui.editor.cursor();
+        let history = ui.editor.navigation_order();
+        ui.editor
+            .document_mut()
+            .overwrite(FileOffset::new(0x912), b"X")
+            .unwrap();
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.message.contains("stale"));
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.navigation_order(), history);
+        assert!(ui.dialog.is_some());
+    }
+}
 
 #[test]
 fn header_import_export_and_metadata_keys_follow_exact_bytes() {

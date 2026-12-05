@@ -1564,8 +1564,14 @@ applies it, and Esc keeps the previous mask. In the list, J jumps to the
 UTF-16 value bytes, R inspects the slot's length word, and Esc returns to the
 PE header. This list uses the resource tree. The file-wide Strings scan has
 its own command and scope.
-N also exposes embedded COFF symbol records. In T, CodeView targets are the in-file debug payloads. The
-external PDB path is shown as metadata.
+N also exposes embedded COFF symbols. On a symbol with auxiliary records,
+A opens their individual file spans and details. Up/Down, Page Up/Page Down
+and Home/End select a record. Left/Right scroll the selected record's details.
+Enter follows its raw bytes, and Esc returns to the selected primary symbol.
+Changes to the image invalidate the selection. `--symbols` prints auxiliary
+records below their owners, subject to the output limit. In T, CodeView
+targets are the in-file debug payloads. The external PDB path is shown as
+metadata.
 
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.

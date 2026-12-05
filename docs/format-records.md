@@ -273,7 +273,7 @@ omitted suffix, with a followable source row when one record slot is available.
 | Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
 | Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
 | Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal entries, file slots, and bound DLL dependencies. Symbols includes the delay and bound descriptors and forwarder records |
-| COFF Symbol Table | Exact pointer/count descriptor, bounded symbol range, and separate size-prefixed string table record. Symbols shows short/long names and checked section-relative definitions |
+| COFF Symbol Table | Exact pointer/count descriptor, bounded symbol range, and separate size-prefixed string table record. Symbols shows short/long names, checked section-relative definitions, and individual auxiliary records under their owners |
 | TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
 | Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler/chained references. AArch64 packed entries, v0 xdata extents, checked handler RVAs, and direct pdata parent links. Other machine layouts, unwind operations, and language-specific data retain raw inspection |
 | Load Configuration | Size-versioned PE32 and PE32+ fields through `UmaFunctionPointers`. Checked storage and routine locations. Bounded x86 SafeSEH, Guard CF function, address-taken IAT, long-jump, and EH continuation records |

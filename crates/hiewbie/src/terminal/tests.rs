@@ -21,6 +21,8 @@ mod pe_navigation;
 mod logical_sections;
 #[path = "pe_loader_tests.rs"]
 mod pe_loader;
+#[path = "../../../../tests/fixtures/pe_loader.rs"]
+mod pe_loader_fixture;
 #[path = "structure_tests.rs"]
 mod structures;
 #[path = "symbol_tests.rs"]

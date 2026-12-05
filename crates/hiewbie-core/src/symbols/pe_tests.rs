@@ -541,6 +541,74 @@ fn repeated_bound_descriptors_cannot_exceed_symbol_budgets() {
 mod loader_fixture;
 
 #[test]
+fn coff_auxiliary_records_keep_their_owners_and_exact_file_spans() {
+    use loader_fixture::coff_auxiliary as f;
+    for bits in [32, 64] {
+        let (mut document, image) = loaded(f::image(bits, false));
+        let table = crate::symbols::inspect(&mut document, &image).unwrap();
+        assert_eq!(
+            table
+                .entries
+                .iter()
+                .map(|symbol| symbol.name.as_str())
+                .collect::<Vec<_>>(),
+            [
+                ".file", ".text", "function", "weak", ".bf", "unknown", "later", "last"
+            ]
+        );
+        let cases = [
+            (0, 1, vec![format!("File name: {}", f::FILE_NAME),
+                "File name continuation".into(), "File name continuation".into()]),
+            (1, 5, vec!["Section definition: length 1536, relocations 3, lines 0, checksum 0x1234, associated section 0, selection 0".into()]),
+            (2, 7, vec!["Function definition: tag index 10, size 7, line-table FO 0x0, next function index 0".into()]),
+            (3, 9, vec!["Weak external: fallback symbol index 6, search flags 0x3".into()]),
+            (4, 11, vec![".bf: line 24, next function-begin index 0".into()]),
+            (5, 13, vec!["Raw auxiliary record".into()]),
+        ];
+        for (index, first, details) in cases {
+            let auxiliaries = table.coff_auxiliaries(index);
+            assert_eq!(auxiliaries.len(), details.len());
+            assert_eq!(
+                table.entries[index].record.offset,
+                FileOffset::new((f::TABLE + 18 * (first - 1)) as u64)
+            );
+            for (relative, (row, detail)) in auxiliaries.iter().zip(details).enumerate() {
+                assert_eq!(
+                    row.record.offset,
+                    FileOffset::new((f::TABLE + 18 * (first + relative)) as u64)
+                );
+                assert_eq!(row.record.len, 18);
+                assert_eq!(row.detail, detail);
+            }
+        }
+        assert_eq!(
+            table.entries[2].target.file_offset(&image),
+            Ok(FileOffset::new(0x240))
+        );
+        assert_eq!(table.entries[3].target, SymbolTarget::Unavailable);
+        assert!(table.coff_auxiliaries(6).is_empty());
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
+fn coff_auxiliary_overrun_keeps_the_preceding_symbols_and_stops_before_the_string_table() {
+    use loader_fixture::coff_auxiliary as f;
+    for bits in [32, 64] {
+        let table = inspect(f::image(bits, true)).unwrap();
+        assert_eq!(table.entries.len(), 7);
+        assert_eq!(table.entries.last().unwrap().name, "later");
+        assert_eq!(table.coff_auxiliaries(0).len(), 3);
+        assert!(table.coff_auxiliaries(7).is_empty());
+        assert!(table.notes.iter().any(|note| {
+            note.contains(
+                "symbol 15 at FO A0E declares 1 auxiliary records beyond the symbol table",
+            )
+        }));
+    }
+}
+
+#[test]
 fn delay_imports_bound_dependencies_and_coff_definitions_keep_their_provenance() {
     use loader_fixture as f;
     for (bits, va) in [(32, false), (32, true), (64, false)] {

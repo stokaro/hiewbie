@@ -10,6 +10,30 @@ use std::{
 mod fixtures;
 #[path = "../../../tests/fixtures/aarch64_ilp32_imports.rs"]
 mod ilp32;
+#[path = "../../../tests/fixtures/pe_loader.rs"]
+mod pe_loader;
+use pe_loader::coff_auxiliary as coff;
+
+#[test]
+fn coff_auxiliary_records_are_printed_under_the_primary_symbol() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("coff-aux.exe");
+    for bits in [32, 64] {
+        let original = coff::image(bits, false);
+        fs::write(&path, &original).unwrap();
+        let symbols = text(invoke(&path, "--symbols"));
+        assert!(symbols.contains("Parsed symbols (8)"));
+        let file = symbols.find("[0] symbol .file").unwrap();
+        let next = symbols.find("[1] symbol .text").unwrap();
+        let group = &symbols[file..next];
+        assert!(group.contains("Auxiliary [1] FO 0000000000000912+12"));
+        assert!(group.contains(coff::FILE_NAME));
+        assert!(group.contains("Auxiliary [3] FO 0000000000000936+12"));
+        assert!(symbols.contains("Auxiliary [1] FO 00000000000009EA+12; Raw auxiliary record"));
+        assert!(symbols.contains("VA 0000000000401040; file FO 0000000000000240"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
 
 fn invoke(path: &Path, argument: &str) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))

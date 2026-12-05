@@ -2,6 +2,9 @@
 
 #![allow(dead_code)]
 
+#[path = "pe_coff_auxiliary.rs"]
+pub mod coff_auxiliary;
+
 pub const BASE: u64 = 0x40_0000;
 pub const CODE: usize = 0x240;
 pub const DELAY: usize = 0x300;

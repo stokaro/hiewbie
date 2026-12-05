@@ -110,7 +110,14 @@ refers to the stored PE section order. If a damaged section lacks a mapping, its
 symbols retain their metadata without acquiring a destination. Symbols in
 independent valid sections still follow their own stored bytes. Undefined,
 common, absolute, debug-only and unsupported storage classes remain
-inspectable records. Auxiliary payloads remain raw.
+inspectable records. Each auxiliary entry has its own 18-byte span under its
+primary symbol. The reader interprets file names across all consecutive file
+records, function definitions, `.bf` and `.ef`, weak externals, and
+section definitions. It shows stored indices and numeric fields without
+following them as runtime destinations. An unknown layout remains a raw row.
+An auxiliary count beyond the table stops the COFF walk at that owner and
+reports the available prefix. The symbol reader does not guess an entry
+boundary beyond the error.
 
 Structures retains the CodeView directory entry and its checked payload. RSDS
 exposes GUID, age and the external PDB path. NB10 exposes the offset, timestamp

@@ -112,6 +112,13 @@ pub struct Symbol {
     pub detail: String,
 }
 
+/// The stored bytes and interpretation of one auxiliary record owned by a COFF symbol.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CoffAuxiliary {
+    pub record: FileRange,
+    pub detail: String,
+}
+
 /// A recorded dependency, in loader order, with its exact declaring bytes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolDependency {
@@ -169,6 +176,7 @@ pub struct SymbolTable {
     pub dependencies: Vec<SymbolDependency>,
     logical_records: BTreeMap<usize, LogicalLocation>,
     logical_targets: BTreeMap<usize, LogicalLocation>,
+    coff_auxiliaries: BTreeMap<usize, Vec<CoffAuxiliary>>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
     pub(crate) arm_mappings_incomplete: bool,
     dyld_reference_sources: Option<DyldReferenceSources>,
@@ -185,6 +193,11 @@ impl SymbolTable {
         self.logical_targets.get(&index).copied()
     }
 
+    /// Auxiliary records of the given primary symbol, in COFF table order.
+    pub fn coff_auxiliaries(&self, index: usize) -> &[CoffAuxiliary] {
+        self.coff_auxiliaries.get(&index).map_or(&[], Vec::as_slice)
+    }
+
     fn new(image: &Executable) -> Self {
         Self {
             generation: image.generation,
@@ -193,6 +206,7 @@ impl SymbolTable {
             dependencies: Vec::new(),
             logical_records: BTreeMap::new(),
             logical_targets: BTreeMap::new(),
+            coff_auxiliaries: BTreeMap::new(),
             arm_mappings: Vec::new(),
             arm_mappings_incomplete: false,
             dyld_reference_sources: None,

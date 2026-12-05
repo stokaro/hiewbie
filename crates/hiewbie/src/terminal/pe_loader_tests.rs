@@ -1,7 +1,4 @@
-use super::*;
-
-#[path = "../../../../tests/fixtures/pe_loader.rs"]
-mod fixture;
+use super::{pe_loader_fixture as fixture, *};
 
 #[test]
 fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {

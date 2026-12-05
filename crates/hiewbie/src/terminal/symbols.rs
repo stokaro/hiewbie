@@ -1,6 +1,6 @@
 //! Display parsed names without treating unresolved imports as executable targets.
 
-use hiewbie_core::symbols::SymbolTarget;
+use hiewbie_core::symbols::{CoffAuxiliary, SymbolTarget};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -29,6 +29,20 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) {
+        if let Some(selected) = dialog.coff_auxiliary
+            && let Some(table) = self.editor.symbols()
+            && let Some(index) = self.symbol_index(dialog.page, dialog.selected)
+        {
+            render_coff_auxiliaries(
+                frame,
+                area,
+                &table.entries[index].name,
+                table.coff_auxiliaries(index),
+                selected,
+                dialog.detail_scroll,
+            );
+            return;
+        }
         let title = match dialog.page {
             AnalysisPage::Imports => " Parsed imports ",
             AnalysisPage::Exports => " Parsed exports ",
@@ -97,6 +111,11 @@ impl<S: ByteSource> Ui<S> {
                     lines[1] =
                         Line::raw("D logical target / Shift+D logical source / R raw source");
                 }
+                if !table.coff_auxiliaries(index).is_empty() {
+                    lines[1] = Line::raw(
+                        "Enter target / R metadata record / A COFF auxiliary / Esc close",
+                    );
+                }
                 let symbol = &table.entries[index];
                 lines.push(Line::raw(format!(
                     "Record FO {:X}+{:X}; {}",
@@ -121,4 +140,48 @@ impl<S: ByteSource> Ui<S> {
         }
         frame.render_widget(Paragraph::new(lines).style(PANEL), content);
     }
+}
+
+fn render_coff_auxiliaries(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    name: &str,
+    rows: &[CoffAuxiliary],
+    selected: usize,
+    detail_scroll: usize,
+) {
+    let content = dialog_surface(frame, area, 110, 23, " COFF auxiliary records ", PANEL);
+    let mut lines = vec![
+        Line::raw("Enter raw record / Left, Right scroll details / Esc symbols"),
+        Line::raw(format!(
+            "{} auxiliary records for {}",
+            rows.len(),
+            escaped_text(name)
+        )),
+    ];
+    let visible = content.height.saturating_sub(3).max(1) as usize;
+    let start = selected.saturating_sub(visible.saturating_sub(1));
+    for (index, row) in rows.iter().enumerate().skip(start).take(visible) {
+        let style = if index == selected {
+            Style::new().fg(Color::Black).bg(Color::Yellow)
+        } else {
+            PANEL
+        };
+        lines.push(Line::styled(
+            format!(
+                "{}  FO {:X}+{:X}",
+                index + 1,
+                row.record.offset.get(),
+                row.record.len
+            ),
+            style,
+        ));
+    }
+    if let Some(row) = rows.get(selected) {
+        let detail = escaped_text(&row.detail);
+        lines.push(Line::raw(
+            detail.chars().skip(detail_scroll).collect::<String>(),
+        ));
+    }
+    frame.render_widget(Paragraph::new(lines).style(PANEL), content);
 }

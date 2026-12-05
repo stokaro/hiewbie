@@ -522,6 +522,7 @@ pub(super) struct AnalysisDialog {
     pub page: AnalysisPage,
     pub selected: usize,
     pub detail_scroll: usize,
+    pub(super) coff_auxiliary: Option<usize>,
     pub help: Option<Help>,
     timestamp_utc: bool,
     layout: Option<FileLayoutSnapshot>,
@@ -538,6 +539,7 @@ impl AnalysisDialog {
         self.page = page;
         self.selected = 0;
         self.detail_scroll = 0;
+        self.coff_auxiliary = None;
         self.rows_origin = image.filter(|_| page.has_image_rows()).map(Into::into);
     }
 
@@ -581,6 +583,7 @@ impl<S: ByteSource> Ui<S> {
             page,
             selected,
             detail_scroll: 0,
+            coff_auxiliary: None,
             help: None,
             timestamp_utc: false,
             layout: None,
@@ -1008,6 +1011,10 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         };
+        if let Some(selected) = dialog.coff_auxiliary {
+            self.coff_auxiliary_key(dialog, key, selected);
+            return;
+        }
         if let Some(mut input) = dialog.resource_filter_input.take() {
             if input.history_key(key, &dialog.resource_filter_history) {
                 dialog.resource_filter_input = Some(input);
@@ -1201,7 +1208,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(
             key.code,
-            KeyCode::Enter | KeyCode::Char('d' | 'D' | 'j' | 'J' | 'r' | 'R')
+            KeyCode::Enter | KeyCode::Char('a' | 'A' | 'd' | 'D' | 'j' | 'J' | 'r' | 'R')
         ) && dialog.rows_stale(self.editor.executable())
         {
             self.notice(STALE_IMAGE_ROWS);
@@ -1390,6 +1397,21 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
+            KeyCode::Char('a' | 'A') if dialog.page.is_symbols() => {
+                if self
+                    .symbol_index(dialog.page, dialog.selected)
+                    .is_some_and(|index| {
+                        self.editor
+                            .symbols()
+                            .is_some_and(|table| !table.coff_auxiliaries(index).is_empty())
+                    })
+                {
+                    dialog.coff_auxiliary = Some(0);
+                    dialog.detail_scroll = 0;
+                } else {
+                    self.notice("This symbol has no COFF auxiliary records");
+                }
+            }
             KeyCode::Char('r' | 'R') if dialog.page.is_symbols() => {
                 if let Some(index) = self.symbol_index(dialog.page, dialog.selected) {
                     close = self.analysis_dispatch(
@@ -1492,6 +1514,53 @@ impl<S: ByteSource> Ui<S> {
             }
             self.dialog = Some(Dialog::Analysis(dialog));
         }
+    }
+
+    fn coff_auxiliary_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent, selected: usize) {
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            dialog.coff_auxiliary = None;
+            dialog.detail_scroll = 0;
+        } else if dialog.rows_stale(self.editor.executable()) {
+            self.notice(STALE_IMAGE_ROWS);
+        } else if key.modifiers.is_empty()
+            && let Some(index) = self.symbol_index(dialog.page, dialog.selected)
+            && let Some(table) = self.editor.symbols()
+            && let Some(row) = table.coff_auxiliaries(index).get(selected)
+        {
+            let last = table.coff_auxiliaries(index).len() - 1;
+            let next = match key.code {
+                KeyCode::Up => selected.saturating_sub(1),
+                KeyCode::Down => (selected + 1).min(last),
+                KeyCode::PageUp => selected.saturating_sub(12),
+                KeyCode::PageDown => (selected + 12).min(last),
+                KeyCode::Home => 0,
+                KeyCode::End => last,
+                KeyCode::Left => {
+                    dialog.detail_scroll = dialog.detail_scroll.saturating_sub(24);
+                    selected
+                }
+                KeyCode::Right => {
+                    dialog.detail_scroll = (dialog.detail_scroll + 24)
+                        .min(escaped_text(&row.detail).chars().count().saturating_sub(1));
+                    selected
+                }
+                KeyCode::Enter => {
+                    if self.analysis_dispatch(
+                        Command::Goto(row.record.offset),
+                        "Moved to COFF auxiliary record bytes",
+                    ) {
+                        return;
+                    }
+                    selected
+                }
+                _ => selected,
+            };
+            if next != selected {
+                dialog.detail_scroll = 0;
+            }
+            dialog.coff_auxiliary = Some(next);
+        }
+        self.dialog = Some(Dialog::Analysis(dialog));
     }
 
     fn legacy_export_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {

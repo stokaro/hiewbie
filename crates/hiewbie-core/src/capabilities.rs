@@ -1026,7 +1026,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Ordinary and delay imports, exports, bound DLL/forwarder records, embedded COFF symbols, and offline CodeView references. Runtime bindings, external PDBs and other debug payloads are unavailable.",
+            "Ordinary and delay imports, exports, bound DLL/forwarder records, embedded COFF symbols and auxiliary record spans, and offline CodeView references. Runtime bindings, external PDBs and other debug payloads are unavailable.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",
