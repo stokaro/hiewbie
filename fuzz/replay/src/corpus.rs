@@ -286,6 +286,10 @@ pub fn seeds() -> Vec<Seed> {
         ("ne-link3-short", ne_fixture::with_link3(0x30)),
         ("ne-link3-aligned", ne_fixture::with_link3(0x34)),
         ("ne-link4-compact", ne_fixture::with_link4(0x34, true)),
+        (
+            "ne-link4-bad-module-reference",
+            ne_fixture::with_damaged_module_reference(),
+        ),
         ("ne-win16-os-fixups", ne_fixture::with_os_fixups()),
         ("ne-self-loader", ne_fixture::with_self_loader()),
         ("netware-nlm", netware_fixture::netware(0)),

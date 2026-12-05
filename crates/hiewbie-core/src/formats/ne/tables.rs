@@ -182,6 +182,7 @@ pub(super) fn inspect(
         || (early
             && modules
                 .iter()
+                .flatten()
                 .any(|name| name.eq_ignore_ascii_case("KERNEL")));
     let resources = if target_os == 1 && word(header, 0x34) != 0 {
         layout
@@ -231,7 +232,7 @@ pub(super) fn inspect(
         self_loader.as_mut(),
     );
     image.pointer_relocations_incomplete |= result.is_err();
-    image.ne_modules = modules;
+    image.ne_modules = modules.into_iter().flatten().collect();
     report_table(reader, image, "fixups", result)?;
     if let Some(loader) = self_loader {
         let result = loader.record_pointers(reader, image);
@@ -511,7 +512,7 @@ fn module_references(
     table: Table,
     imports: Table,
     count: usize,
-    modules: &mut Vec<String>,
+    modules: &mut Vec<Option<String>>,
 ) -> Result<(), FormatError> {
     reader.table(table.start, count, 2)?;
     let range = table.range(reader, table.start, (count * 2) as u64)?;
@@ -519,21 +520,44 @@ fn module_references(
     for index in 0..count {
         let at = table.start + (index * 2) as u64;
         let offset = u16::from_le_bytes(table.read(reader, at)?);
-        let (name, target) = imported_name(reader, imports, offset)?;
-        image.file_inventory.claim(Ok(target));
         let ordinal = index + 1;
+        let (label, module, target, status, detail) = match imported_name(reader, imports, offset) {
+            Ok((name, target)) => {
+                image.file_inventory.claim(Ok(target));
+                (
+                    format!("ModuleRef #{ordinal} {name}"),
+                    Some(name),
+                    Some(target),
+                    StructureStatus::Interpreted,
+                    format!("imported name table offset {offset:04X}"),
+                )
+            }
+            Err(error @ (FormatError::Document(_) | FormatError::Limit { .. })) => {
+                return Err(error);
+            }
+            Err(error) => {
+                image.file_inventory.incomplete = true;
+                (
+                    format!("ModuleRef #{ordinal}"),
+                    None,
+                    None,
+                    StructureStatus::Unsupported,
+                    error.to_string(),
+                )
+            }
+        };
         reader.record(
             image,
             StructureRecord {
-                name: format!("ModuleRef #{ordinal} {name}"),
+                name: label,
                 kind: StructureKind::Import,
                 record: table.range(reader, at, 2)?,
-                target: Some(target),
-                status: StructureStatus::Interpreted,
-                detail: format!("imported name table offset {offset:04X}"),
+                target,
+                status,
+                detail,
             },
         )?;
-        modules.push(name);
+        modules.push(module);
     }
     Ok(())
 }

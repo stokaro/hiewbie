@@ -74,6 +74,29 @@ fn linker4_ne_bounds_the_fixed_header_and_keeps_loader_tables() {
 }
 
 #[test]
+fn compact_ne_keeps_later_module_ordinals_and_qualified_resources() {
+    let image = inspect_bytes(fixtures::with_damaged_module_reference());
+    assert_eq!(image.ne_modules(), ["KERNEL"]);
+    assert!(image.file_layout().unwrap().inventory_incomplete());
+    let record = |name| image.records.iter().find(|row| row.name == name).unwrap();
+    let invalid = record("ModuleRef #1");
+    assert_eq!(invalid.record, range(0x134, 2));
+    assert_eq!(invalid.target, None);
+    assert_eq!(invalid.status, StructureStatus::Unsupported);
+    let kernel = record("ModuleRef #2 KERNEL");
+    assert_eq!(kernel.record, range(0x136, 2));
+    assert_eq!(kernel.target, Some(range(0x139, 7)));
+    assert_eq!(
+        record("Resource type #10 / id #3").target,
+        Some(range(0x380, 4))
+    );
+    assert_eq!(record("NE.Fixup[1:1]").status, StructureStatus::Unsupported);
+    let other = record("NE.Fixup[1:2]");
+    assert!(other.detail.contains("external KERNEL.#7"));
+    assert_eq!(other.target, None);
+}
+
+#[test]
 fn linker3_ne_uses_only_recorded_header_fields_to_map_segments() {
     for (table, header_len) in [(0x30, 0x30), (0x32, 0x30), (0x34, 0x34), (0x40, 0x40)] {
         let image = inspect_bytes(fixtures::with_link3(table));

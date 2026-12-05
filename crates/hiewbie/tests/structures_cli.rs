@@ -2433,6 +2433,38 @@ fn compact_ne_cli_preserves_segment_descriptors_on_save() {
 }
 
 #[test]
+fn compact_ne_cli_repairs_one_module_offset_without_renumbering_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("link4.exe");
+    let mut expected = ne::with_damaged_module_reference();
+    fs::write(&path, &expected).unwrap();
+    let before = text(invoke(&path, &["--structures"]));
+    for label in [
+        "ModuleRef #1",
+        "ModuleRef #2 KERNEL",
+        "external KERNEL.#7",
+        "Resource type #10 / id #3",
+    ] {
+        assert!(before.contains(label), "{before}");
+    }
+    assert!(!before.contains("ModuleRef #1 KERNEL"), "{before}");
+
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(0x134), &1u16.to_le_bytes())
+        .unwrap();
+    save_document(&mut document).unwrap();
+    ne::put16(&mut expected, 0x134, 1);
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    let after = text(invoke(&path, &["--structures"]));
+    assert!(after.contains("ModuleRef #1 KERNEL"), "{after}");
+    assert!(after.contains("ModuleRef #2 KERNEL"), "{after}");
+    // Each fixup has its own record and its decoded source-site row.
+    assert_eq!(after.matches("external KERNEL.#7").count(), 4, "{after}");
+    assert!(after.contains("Resource type #10 / id #3"), "{after}");
+}
+
+#[test]
 fn short_ne_cli_preserves_padding_and_segment_descriptors_on_save() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("link3.exe");

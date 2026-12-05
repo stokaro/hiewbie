@@ -18,7 +18,7 @@ pub(super) fn inspect(
     reader: &mut Reader<'_, impl ByteSource>,
     image: &mut Executable,
     entries: &Entries,
-    modules: &[String],
+    modules: &[Option<String>],
     import_names: Option<Table>,
     nonresident_names: Option<Table>,
     self_loader: Option<&mut SelfLoader>,
@@ -231,7 +231,7 @@ impl Source<'_> {
 
 struct Fixups<'a> {
     entries: &'a Entries,
-    modules: &'a [String],
+    modules: &'a [Option<String>],
     import_names: Option<Table>,
     name_records: BTreeSet<u64>,
     steps: usize,
@@ -537,6 +537,9 @@ impl Fixups<'_> {
             .checked_sub(1)
             .and_then(|index| self.modules.get(index))
             .ok_or_else(|| reader.invalid("invalid NE fixup module ordinal", at))?;
+        let module = module
+            .as_deref()
+            .ok_or_else(|| reader.invalid("NE fixup module name is unavailable", at))?;
         let import_name = if kind == 2 {
             let names = self
                 .import_names

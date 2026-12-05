@@ -562,6 +562,10 @@ A movable entry includes a checked `CD 3F` marker and a segment ordinal. Name
 records link the export ordinal to checked file bytes or a logical target
 in an iterated segment. The
 module-reference target contains the imported string's length byte and text.
+An invalid module-name offset keeps its two-byte source record and ordinal.
+Later entries keep their original ordinals for fixups and can still qualify
+the early Windows resource layout through a checked `KERNEL` entry. A fixup
+that names an unavailable module keeps its own raw record.
 Windows resource offsets and lengths use the resource table's alignment shift.
 OS/2 resource records use the backing span of each associated segment, with
 allocation-only and iterated segments identified separately. Invalid target
