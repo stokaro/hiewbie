@@ -123,15 +123,29 @@ pub fn check() -> usize {
 }
 
 pub fn check_a32_multiply_navigation() -> usize {
-    check_a32_integer_navigation(0xe00f_0593, 0xe002_0593, "mul r2, r3, r5")
+    check_a32_integer_navigation(
+        0xe00f_0593,
+        0xe002_0593,
+        "mul r2, r3, r5",
+        Some(ArmRevision::V6),
+    )
 }
 
 pub fn check_a32_media_navigation() -> usize {
-    check_a32_integer_navigation(0xe16e_1f13, 0xe16f_1f13, "clz r1, r3")
+    check_a32_integer_navigation(
+        0xe16e_1f13,
+        0xe16f_1f13,
+        "clz r1, r3",
+        Some(ArmRevision::V6),
+    )
 }
 
 pub fn check_a32_register_branch_navigation() -> usize {
-    check_a32_integer_navigation(0xe12e_ff1f, 0xe12f_ff1f, "bx pc")
+    check_a32_integer_navigation(0xe12e_ff1f, 0xe12f_ff1f, "bx pc", Some(ArmRevision::V6))
+}
+
+pub fn check_a32_monitor_call_navigation() -> usize {
+    check_a32_integer_navigation(0xe161_0071, 0xe160_0071, "smc 0x1", None)
 }
 
 pub fn check_a32_preload_navigation() -> usize {
@@ -415,7 +429,12 @@ fn pc_relative_references(
     }
 }
 
-fn check_a32_integer_navigation(invalid_word: u32, valid_word: u32, text: &str) -> usize {
+fn check_a32_integer_navigation(
+    invalid_word: u32,
+    valid_word: u32,
+    text: &str,
+    revision: Option<ArmRevision>,
+) -> usize {
     let origin = FileOffset::new(ARM_ENTRY as u64);
     let source = FileOffset::new(ARM_TAIL as u64);
     let target = FileOffset::new(DESTINATION as u64);
@@ -444,7 +463,7 @@ fn check_a32_integer_navigation(invalid_word: u32, valid_word: u32, text: &str) 
         let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
         for command in [
             Command::SetMode(ViewMode::Code),
-            Command::SetArmRevision(Some(ArmRevision::V6)),
+            Command::SetArmRevision(revision),
             Command::Goto(origin),
         ] {
             editor.dispatch(command).unwrap();

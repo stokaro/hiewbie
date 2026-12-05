@@ -463,6 +463,7 @@ fn decode_arm_inner(
         .or_else(|| coprocessor.map(Ok))
         .or_else(|| banked.map(Ok))
         .or_else(|| literal.as_ref().map(|literal| Ok(literal.instruction)))
+        .or_else(|| armv6_system::exception_call(input, thumb))
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
@@ -1021,7 +1022,7 @@ fn apply_thumb_it(
     };
     if matches!(
         decoded.opcode,
-        Opcode::CPS(..) | Opcode::CPS_modeonly | Opcode::SETEND
+        Opcode::CPS(..) | Opcode::CPS_modeonly | Opcode::SETEND | Opcode::HVC
     ) {
         return Err("instruction is not permitted in a Thumb IT block");
     }
@@ -1029,6 +1030,9 @@ fn apply_thumb_it(
         || matches!(decoded.opcode, Opcode::CBZ | Opcode::CBNZ)
     {
         return Err("explicitly conditional instruction inside Thumb IT block");
+    }
+    if decoded.opcode == Opcode::SMC && !active.last() {
+        return Err("SMC requires the final slot of a Thumb IT block");
     }
     if branch && !active.last() {
         return Err("branch before the final instruction of a Thumb IT block");

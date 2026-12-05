@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
-use super::{ArmRevision, DecodeStatus};
+use super::{ArmRevision, DecodeStatus, condition_from_bits};
 
 pub(super) const A32_CLREX: u32 = 0xf57f_f01f;
 
@@ -202,6 +202,70 @@ pub(super) fn normalize_a32(decoded: &mut Instruction, word: u32) {
         // yaxpeax 0.5.0 drops bit 4 of the A32 mode field.
         decoded.operands[1] = Operand::Imm32(word & 0x1f);
     }
+}
+
+// Arm DDI 0406C.d, B9.3.5 and B9.3.14. These encodings describe
+// exceptions whose destinations depend on processor state.
+pub(super) fn exception_call(
+    bytes: &[u8],
+    thumb: bool,
+) -> Option<Result<Instruction, &'static str>> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?);
+    let (opcode, immediate, condition) = if thumb {
+        let word = word.rotate_left(16);
+        match word & 0xfff0_f000 {
+            0xf7e0_8000 => (
+                Opcode::HVC,
+                ((word >> 4) & 0xf000) | (word & 0xfff),
+                condition_from_bits(14),
+            ),
+            0xf7f0_8000 => {
+                if word & 0xfff != 0 {
+                    return Some(Err("invalid Thumb SMC fixed bits"));
+                }
+                (Opcode::SMC, (word >> 16) & 15, condition_from_bits(14))
+            }
+            _ => return None,
+        }
+    } else {
+        let condition = (word >> 28) as u8;
+        if condition == 15 {
+            return None;
+        }
+        match word & 0x0ff0_00f0 {
+            0x0140_0070 => {
+                if condition != 14 {
+                    return Some(Err("A32 HVC requires the AL condition"));
+                }
+                (
+                    Opcode::HVC,
+                    ((word >> 4) & 0xfff0) | (word & 15),
+                    condition_from_bits(condition),
+                )
+            }
+            0x0160_0070 => {
+                if word & 0x000f_ff00 != 0 {
+                    return Some(Err("invalid A32 SMC fixed bits"));
+                }
+                (Opcode::SMC, word & 15, condition_from_bits(condition))
+            }
+            _ => return None,
+        }
+    };
+    Some(Ok(Instruction {
+        condition,
+        opcode,
+        operands: [
+            Operand::Imm32(immediate),
+            Operand::Nothing,
+            Operand::Nothing,
+            Operand::Nothing,
+        ],
+        wide: thumb,
+        thumb_w: thumb,
+        thumb,
+        ..Instruction::default()
+    }))
 }
 
 // Arm DDI 0406C.d, A8.8.248. The backend already handles narrow Thumb UDF.

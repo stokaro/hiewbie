@@ -242,3 +242,12 @@ thumb	C4E8C62F	stlexb r6, r2, [r4]	stlexb r6, r2, [r4]	unsupported-halfword	unsu
 thumb	C4E8D62F	stlexh r6, r2, [r4]	stlexh r6, r2, [r4]	unsupported-halfword	unsupported
 thumb	53E803DF	ldrex sp, [r3, #12]	ldrex sp, [r3, 0xc]	invalid-halfword	unsupported
 thumb	46E8035D	strex sp, r5, [r6, #12]	strex sp, r5, [r6, 0xc]	unsupported-halfword	unsupported
+# Monitor and hypervisor calls. Canonical controls from LLVM MC 23.1.6 with +trustzone,+virtualization.
+arm	700060E1	smc #0	smc 0x0	unsupported	unsupported
+arm	77006011	smcne #7	smcne 0x7	unsupported	unsupported
+arm	7F006001	smceq #15	smceq 0xf	unsupported	unsupported
+arm	710160E1	SMC with a nonzero fixed bit	invalid	invalid	invalid
+arm	742341E1	hvc #0x1234	hvc 0x1234	unsupported	unsupported
+arm	74234111	HVC with the NE condition	invalid	invalid	invalid
+thumb	F0F70080	smc #0	smc.w 0x0	unsupported-halfword	unsupported
+thumb	F5F70180	SMC with a nonzero fixed bit	invalid	unsupported-halfword	invalid

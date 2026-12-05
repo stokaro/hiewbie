@@ -10,6 +10,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | --- | --- | --- |
 | Integer data processing, shifts, branches, register exchange, load/store, stack, multiply, saturation, and media | Qualified legacy forms | Qualified legacy forms and Thumb-2 additions |
 | Permanently undefined trap encodings | A32 `UDF` and narrow Thumb `UDF` | A32 `UDF` and both Thumb widths |
+| Secure Monitor Call and Hypervisor Call | Optional extensions outside the profile | Optional extensions outside the profile |
 | Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
 | Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
 | Architectural hints and A32 wide move immediates | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. Qualified A32 wide immediates |
@@ -425,6 +426,41 @@ A32 `SWP` and `SWPB` reject PC operands and base-register overlap. Sharing
 the source and destination is valid. The generated system vectors verify
 these operands and retain all four bytes for rejected words.
 [Arm classic synchronization forms](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=136).
+
+### Secure Monitor Call and Hypervisor Call
+
+Unrestricted Decode accepts canonical A32 and T32 `SMC` and `HVC` with
+their four-bit and sixteen-bit immediates. A32 `SMC` uses its encoded
+condition. A32 `HVC` requires AL. Both encodings of `SMC` check their
+reserved bits before decoding. A32 `SMC` belongs to the Security
+Extensions, while the T32 encoding is outside ARMv6K. `HVC` requires
+the Armv7 Virtualization Extensions or later. Canonical words retain
+their full width with an unsupported diagnostic in the qualified integer
+profiles, subject to classic Thumb halfword rules in `armv6`.
+
+In Thumb, `SMC` is permitted in the final IT slot and inherits its
+condition. `HVC` is prohibited throughout an IT block. A rejected row
+keeps its bytes, clears the known IT condition, and emits no static target.
+A valid exception call also has no static destination. The runtime
+exception level and vector configuration determine where execution goes.
+[Arm SMC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1988) ·
+[Arm HVC](https://documentation-service.arm.com/static/5e7b6a6216d2907d594035c4#page=167).
+
+The shared [system replay](../tests/fixtures/arm_system_conformance.rs)
+checks the full A32 condition and `SMC` immediate matrix, representative
+`HVC` immediate boundaries, every reserved `SMC` bit, and Thumb IT
+recovery in both instruction byte orders. LLVM MC 23.1.6 with
+`+trustzone,+virtualization` assembled 249 A32 and 25 T32 controls.
+The native CLI matched the bytes and operands on all 274 instructions.
+The linked ELF32 tests verify
+the original source bytes of a branch after rejected A32 `SMC`, its F6 hit,
+Return, and an edit followed by Undo in LE, BE32, and BE8.
+[Linked ELF replay](../tests/fixtures/arm_mode_navigation_conformance.rs).
+
+At 80×25 and 100×30, licensed Windows HIEW 8.63 kept the sampled A32
+`SMC` and `HVC` words as four-byte `#UD` rows. It used A32 Decode for
+the generated Thumb ELF, so those rows provide evidence of its selected
+mode. Hiewbie selected Thumb from the ELF and enforced the IT rules above.
 
 ### Exclusive and acquire/release transfers
 

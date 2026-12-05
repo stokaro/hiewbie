@@ -11,7 +11,7 @@ fn arm_media_checks_a32_selectors_and_t32_scalar_profiles() {
 
 #[test]
 fn arm_system_forms_preserve_revision_condition_and_opcode_boundaries() {
-    assert_eq!(conformance::check(), 18262);
+    assert_eq!(conformance::check(), 18326);
 }
 
 #[test]
@@ -47,6 +47,12 @@ fn processor_state_changes_preserve_profiles_and_reject_invalid_fields() {
 #[test]
 fn breakpoints_and_wide_hints_preserve_instruction_boundaries_and_it() {
     assert_eq!(conformance::check_breakpoints_and_wide_hints(), 1068);
+}
+
+#[test]
+fn arm_monitor_calls_check_condition_immediates_and_thumb_it() {
+    assert_eq!(conformance::check_monitor_call_fields(), 848);
+    assert_eq!(conformance::check_thumb_monitor_call_it(), 10);
 }
 
 #[test]
