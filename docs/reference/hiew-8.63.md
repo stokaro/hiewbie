@@ -1596,11 +1596,13 @@ offset `80h` after dismissal. Hiewbie preserves the editor position on a miss.
 The bundled Help describes RefAny in connection with the name filter.
 Follow-up Windows runs used separate calls through ordinary and delay-load
 slots. F12 was inactive with the default mask, a single name match, or no
-name matches. With a name mask matching multiple imports, F12 jumped to the
-first indirect call, including when its import was hidden by the name or
-DLL mask. It searched from the beginning even when the editor was at a later
-call. An earlier ordinary load from the same slot was skipped. Ctrl+Enter
-found the next call through a different slot.
+name matches. A name mask matching multiple imports enabled F12. With name mask `*a*`
+and DLL mask `d*`, F12 found the earlier call through the hidden `alp.dll`
+slot. With `*l*`, it skipped the earlier ordinary load from that slot, and
+Ctrl+Enter found the next call through a different slot. A separate `*n*`
+run stopped at file offsets `200h` and `20Fh`, where the fixture has no
+import call. Hiewbie requires a checked indirect call or jump and selects
+`224h` and `240h` in that run.
 
 Hiewbie uses the same measured sorting and filtering keys and F11 slot
 reference lookup. Equal sort keys retain stored table order. Its checked
@@ -1609,7 +1611,8 @@ Enter navigation to the local pointer slot. The
 [paired import replays](../evidence/hiew-8.63-windows-pe-import-sort.json)
 record the checked outcomes for the selected slot. Hiewbie also supports
 F12 using a single checked x86 scan and both Ctrl+Enter and Ctrl+F6 for
-continuation.
+continuation. The [paired RefAny runs](../evidence/hiew-8.63-windows-pe-refany.json)
+record the checked outcomes and the navigation difference.
 
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
