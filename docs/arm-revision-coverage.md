@@ -82,7 +82,7 @@ scope of current verification for each family.
 | A32 multiply and multiply-accumulate | `a32_multiply`, `armv6_media`, and the backend cover scalar, long, halfword, DSP, and unsigned sum-of-differences forms. [LLVM controls](../tests/fixtures/a32-multiply.tsv) and the [shared replay](../tests/fixtures/a32_multiply_conformance.rs) check conditions, operands, reserved fields, revision limits, and raw bytes. |
 | A32 parallel arithmetic, extend, pack, saturate, reversal, selection, and count-leading-zero | The backend and `armv6_media` enforce the allocated selectors, fixed fields, and register constraints. The [shared media replay](../tests/fixtures/arm_media_conformance.rs) covers scalar `CLZ` and saturating arithmetic, every parallel and packing selector, the ARMv6T2 boundary for `RBIT`, and the corresponding scalar Thumb-2 forms. |
 | A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks the multiple-transfer base, list, and user-bank writeback. [Literal replay](../tests/fixtures/arm_literal_conformance.rs) and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, condition, and checked addresses. |
-| A32 swap and word exclusives | `a32_synchronization_problem` validates the fixed fields and register overlap rules of `SWP`, `SWPB`, `LDREX`, and `STREX`. The [system vectors](../tests/fixtures/arm-system-revision.tsv) check their bytes, conditions, accepted overlaps, and rejected encodings. ARMv6K adds the other exclusive widths and `CLREX`. |
+| A32 swap and A32/T32 exclusive transfers | `a32_swap_problem` validates `SWP` and `SWPB`. `arm_exclusive` validates size, fixed fields, register pairs, storage order, and revision before formatting `LDREX`, `STREX`, and the Armv8 acquire and release families. [System vectors](../tests/fixtures/arm-system-revision.tsv) check their exact bytes and operands. [Register matrix](../tests/fixtures/arm_system_conformance.rs) covers register overlaps and field mutations in A32 and T32. |
 | A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
 | A32 status registers, exception state, traps, and preload | `armv6_system`, `a32_preload`, the backend, and the revision filter handle `MRS`, `MSR`, `SRS`, `RFE`, `CPS`, `SETEND`, `PLD`, `BKPT`, `SVC`, and `UDF`. [System replay](../tests/fixtures/arm_system_conformance.rs) checks all A32 `MSR` immediates, `SRS` mode fields and fixed bits, and the preload encoding and profile boundaries. The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs) exercises Decode and F6 for literal preload. |
 | A32 generic coprocessor interface | `coprocessor` validates `CDP`, core-register transfers, and memory transfers, including CP14/CP15. [System vectors](../tests/fixtures/arm-system-revision.tsv) and the [reference replay](../tests/fixtures/arm_system_conformance.rs) verify operands, byte order, and F6. VFP, SIMD, and CPU-specific coprocessor operations have separate scope. |
@@ -422,11 +422,39 @@ raw bytes for a rejected mode, the unknown IT context after a rejected
 CPS, an unconditional breakpoint in IT, and the wide NOP hint.
 
 A32 `SWP` and `SWPB` reject PC operands and base-register overlap. Sharing
-the source and destination is valid. A32 word `LDREX` and `STREX` check
-the fixed fields and PC operands. `STREX` requires its status destination to
-differ from both its data register and its base. The generated system vectors
-verify the permitted overlaps and keep all four bytes for each rejection.
-[Arm classic synchronization forms](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=136)
+the source and destination is valid. The generated system vectors verify
+these operands and retain all four bytes for rejected words.
+[Arm classic synchronization forms](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=136).
+
+### Exclusive and acquire/release transfers
+
+A32 and T32 `LDREX` and `STREX` validate fixed bits, PC operands, data
+pairs, and store status overlaps. An A32 doubleword starts at an even
+register and takes the next register as its second operand. A T32 load
+requires two distinct destination registers. A T32 store may use the same
+source register twice. The status register must differ from the base and
+both sources. Valid T32 word transfers keep their scaled immediate and
+the IT condition. Rejected transfers retain four stored bytes and carry
+no static address or branch target.
+
+The byte, halfword, and doubleword forms require ARMv6K in A32 and ARMv7
+in T32. ARMv6 and ARMv6T2 report those forms as unsupported. T32 SP in a
+data or status field is available in unrestricted Decode under the
+Armv8-A register rules. SP as the base remains valid in older profiles.
+The adjacent Armv8 `LDA`/`STL` and `LDAEX`/`STLEX` families
+decode with their own operands in unrestricted mode and report their
+revision boundary in both qualified profiles. The adjacent `TBB` and
+`TBH` use their independent decoder.
+
+The [LLVM controls](../tests/fixtures/arm-system-revision.tsv) cover all
+allocated acquire/release variants, scaled offsets, and operand display.
+The shared portable register matrix checks the A32 and T32 word and
+doubleword register roles, adjacent selector and fixed-field cases, and
+IT recovery in both byte orders. The browser replay exercises both byte
+orders and the transition between ARMv6T2 and unrestricted Decode.
+[Arm A32 synchronization encodings](https://support.arm.com/documentation/ddi0597/2026-06/A32-Instructions-by-Encoding/Data-processing-and-miscellaneous-instructions) ·
+[Arm A32 and T32 base instructions](https://support.arm.com/documentation/ddi0597/2025-12/Base-Instructions).
+
 
 Baseline `MRS` and `MSR` enforce their fixed fields and reject PC
 as the transferred register. A zero `MSR` field mask is rejected for

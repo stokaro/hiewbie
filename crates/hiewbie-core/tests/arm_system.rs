@@ -11,7 +11,7 @@ fn arm_media_checks_a32_selectors_and_t32_scalar_profiles() {
 
 #[test]
 fn arm_system_forms_preserve_revision_condition_and_opcode_boundaries() {
-    assert_eq!(conformance::check(), 17918);
+    assert_eq!(conformance::check(), 18190);
 }
 
 #[test]
@@ -47,4 +47,9 @@ fn breakpoints_and_wide_hints_preserve_instruction_boundaries_and_it() {
 #[test]
 fn banked_register_transfers_use_the_a32_and_t32_selector_fields() {
     assert_eq!(conformance::check_banked_register_transfers(), 9250);
+}
+
+#[test]
+fn arm_exclusive_transfers_keep_checked_operands_and_complete_rows() {
+    assert_eq!(conformance::check_exclusive_transfers(), 34872);
 }

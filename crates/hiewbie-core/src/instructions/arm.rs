@@ -45,6 +45,7 @@ mod a64_system;
 mod a64_vector_lookup;
 mod arm_banked;
 mod arm_crc;
+mod arm_exclusive;
 mod arm_literal;
 mod arm_neon;
 mod armv6_media;
@@ -402,6 +403,17 @@ fn decode_arm_inner(
     } else {
         None
     };
+    let exclusive = if !thumb || thumb2_prefix {
+        match arm_exclusive::decode(input, thumb, revision) {
+            Some(Ok(exclusive)) => Some(exclusive),
+            Some(Err((status, reason))) => {
+                return fallback_with_reason(bytes, address, status, reason);
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
     let coprocessor = match coprocessor::decode(input, thumb, revision) {
         Some(Ok(decoded)) => Some(decoded),
         Some(Err((status, reason))) => return fallback_with_reason(bytes, address, status, reason),
@@ -434,6 +446,7 @@ fn decode_arm_inner(
     let supplement = single_transfer
         .and_then(thumb_transfer::SingleTransfer::nop)
         .map(Ok)
+        .or_else(|| exclusive.map(Ok))
         .or_else(|| coprocessor.map(Ok))
         .or_else(|| banked.map(Ok))
         .or_else(|| literal.as_ref().map(|literal| Ok(literal.instruction)))
@@ -637,7 +650,7 @@ fn arm32_operand_problem(
             return a32_single_transfer_problem(word).map(|reason| (4, reason));
         }
         if let Some(reason) = a32_extra_transfer_problem(word)
-            .or_else(|| a32_synchronization_problem(word))
+            .or_else(|| a32_swap_problem(word))
             .or_else(|| armv6_system::a32_status_register_problem(word))
             .or_else(|| a32_multiply::scalar_problem(word))
         {
@@ -774,7 +787,7 @@ fn a32_split_offset(word: u32) -> u32 {
     ((word >> 4) & 0xf0) | (word & 15)
 }
 
-fn a32_synchronization_problem(word: u32) -> Option<&'static str> {
+fn a32_swap_problem(word: u32) -> Option<&'static str> {
     // DDI 0100I A3.13 and A4.1.27. The backend accepts malformed
     // fixed fields and register combinations in these legacy encodings.
     let base = (word >> 16) & 15;
@@ -791,19 +804,6 @@ fn a32_synchronization_problem(word: u32) -> Option<&'static str> {
                 || base == result =>
         {
             Some("invalid A32 swap fixed bits or registers")
-        }
-        0x0190_0090 if fixed != 15 || source != 15 || base == 15 || result == 15 => {
-            Some("invalid A32 load-exclusive fixed bits or registers")
-        }
-        0x0180_0090
-            if fixed != 15
-                || base == 15
-                || result == 15
-                || source == 15
-                || result == base
-                || result == source =>
-        {
-            Some("invalid A32 store-exclusive fixed bits or registers")
         }
         _ => None,
     }

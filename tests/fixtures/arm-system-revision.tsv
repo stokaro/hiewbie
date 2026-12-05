@@ -197,3 +197,38 @@ thumb	81F30188	MSR with low fixed bit set	invalid	unsupported-halfword	invalid
 thumb	81F300A8	MSR with high fixed bit set	invalid	unsupported-halfword	invalid
 thumb	F0F33080	mrs r0, spsr_irq	mrs.w r0, spsr_irq	unsupported-halfword	unsupported
 thumb	90F33080	msr spsr_irq, r0	msr.w spsr_irq, r0	unsupported-halfword	unsupported
+# Exclusive and acquire/release controls from LLVM MC 23.1.6 for armv8a.
+arm	926FA4E1	strexd r6, r2, r3, [r4]	strexd r6, r2, r3, [r4]	unsupported	unsupported
+arm	9F2C93E1	lda r2, [r3]	lda r2, [r3]	unsupported	unsupported
+arm	9F2CD3E1	ldab r2, [r3]	ldab r2, [r3]	unsupported	unsupported
+arm	9F2CF3E1	ldah r2, [r3]	ldah r2, [r3]	unsupported	unsupported
+arm	9F2E93E1	ldaex r2, [r3]	ldaex r2, [r3]	unsupported	unsupported
+arm	9F2EB4E1	ldaexd r2, r3, [r4]	ldaexd r2, r3, [r4]	unsupported	unsupported
+arm	9F2ED3E1	ldaexb r2, [r3]	ldaexb r2, [r3]	unsupported	unsupported
+arm	9F2EF3E1	ldaexh r2, [r3]	ldaexh r2, [r3]	unsupported	unsupported
+arm	92FC83E1	stl r2, [r3]	stl r2, [r3]	unsupported	unsupported
+arm	92FCC3E1	stlb r2, [r3]	stlb r2, [r3]	unsupported	unsupported
+arm	92FCE3E1	stlh r2, [r3]	stlh r2, [r3]	unsupported	unsupported
+arm	926E84E1	stlex r6, r2, [r4]	stlex r6, r2, [r4]	unsupported	unsupported
+arm	926EA4E1	stlexd r6, r2, r3, [r4]	stlexd r6, r2, r3, [r4]	unsupported	unsupported
+arm	926EC4E1	stlexb r6, r2, [r4]	stlexb r6, r2, [r4]	unsupported	unsupported
+arm	926EE4E1	stlexh r6, r2, [r4]	stlexh r6, r2, [r4]	unsupported	unsupported
+arm	9F2EF311	ldaexhne r2, [r3]	ldaexhne r2, [r3]	unsupported	unsupported
+thumb	DDE87F32	ldrexd r3, r2, [sp]	ldrexd r3, r2, [sp]	invalid-halfword	unsupported
+thumb	CDE87633	strexd r6, r3, r3, [sp]	strexd r6, r3, r3, [sp]	invalid-halfword	unsupported
+thumb	D3E8AF2F	lda r2, [r3]	lda r2, [r3]	invalid-halfword	unsupported
+thumb	D3E88F2F	ldab r2, [r3]	ldab r2, [r3]	invalid-halfword	unsupported
+thumb	D3E89F2F	ldah r2, [r3]	ldah r2, [r3]	invalid-halfword	unsupported
+thumb	D3E8EF2F	ldaex r2, [r3]	ldaex r2, [r3]	invalid-halfword	unsupported
+thumb	D4E8FF23	ldaexd r2, r3, [r4]	ldaexd r2, r3, [r4]	unsupported-halfword	unsupported
+thumb	D3E8CF2F	ldaexb r2, [r3]	ldaexb r2, [r3]	invalid-halfword	unsupported
+thumb	D3E8DF2F	ldaexh r2, [r3]	ldaexh r2, [r3]	invalid-halfword	unsupported
+thumb	C3E8AF2F	stl r2, [r3]	stl r2, [r3]	invalid-halfword	unsupported
+thumb	C3E88F2F	stlb r2, [r3]	stlb r2, [r3]	invalid-halfword	unsupported
+thumb	C3E89F2F	stlh r2, [r3]	stlh r2, [r3]	invalid-halfword	unsupported
+thumb	C4E8E62F	stlex r6, r2, [r4]	stlex r6, r2, [r4]	unsupported-halfword	unsupported
+thumb	C4E8F623	stlexd r6, r2, r3, [r4]	stlexd r6, r2, r3, [r4]	unsupported-halfword	unsupported
+thumb	C4E8C62F	stlexb r6, r2, [r4]	stlexb r6, r2, [r4]	unsupported-halfword	unsupported
+thumb	C4E8D62F	stlexh r6, r2, [r4]	stlexh r6, r2, [r4]	unsupported-halfword	unsupported
+thumb	53E803DF	ldrex sp, [r3, #12]	ldrex sp, [r3, 0xc]	invalid-halfword	unsupported
+thumb	46E8035D	strex sp, r5, [r6, #12]	strex sp, r5, [r6, 0xc]	unsupported-halfword	unsupported

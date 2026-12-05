@@ -1056,6 +1056,152 @@ pub fn check_breakpoints_and_wide_hints() -> usize {
     cases
 }
 
+pub fn check_exclusive_transfers() -> usize {
+    let arm = DecodeMode::Arm;
+    let thumb = DecodeMode::Thumb;
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        // Arm DDI 0406C.d, LDREX(D) and STREX(D). A32 pairs are even and
+        // implicit. T32 lets the encoding select both data registers.
+        for pair in [false, true] {
+            for base in 0..16 {
+                for data in 0..16 {
+                    let arm_pair_ok = !pair || data % 2 == 0 && data != 14;
+                    let arm_load = if pair { 0xe1b0_0f9f } else { 0xe190_0f9f };
+                    let thumb_load = if pair { 0x077f_e8d0 } else { 0x0fff_e850 };
+                    assert_exclusive(
+                        arm_load | base << 16 | data << 12,
+                        arm,
+                        endian,
+                        arm_pair_ok && base != 15 && data != 15,
+                    );
+                    assert_exclusive(
+                        thumb_load | base | data << 28,
+                        thumb,
+                        endian,
+                        base != 15 && data != 15 && (!pair || data != 7),
+                    );
+                    cases += 2;
+
+                    for status in 0..16 {
+                        let valid = base != 15
+                            && data != 15
+                            && status != 15
+                            && status != base
+                            && status != data;
+                        let arm_store = if pair { 0xe1a0_0f90 } else { 0xe180_0f90 };
+                        let thumb_store = if pair {
+                            0x0770_e8c0 | status << 16
+                        } else {
+                            0x00ff_e840 | status << 24
+                        };
+                        assert_exclusive(
+                            arm_store | base << 16 | status << 12 | data,
+                            arm,
+                            endian,
+                            valid && arm_pair_ok && (!pair || status != data + 1),
+                        );
+                        assert_exclusive(
+                            thumb_store | base | data << 28,
+                            thumb,
+                            endian,
+                            valid && (!pair || status != 7),
+                        );
+                        cases += 2;
+                    }
+                }
+            }
+        }
+
+        for (word, mode) in [
+            (0xe1d3_2b9f, arm), // Missing fixed bit, not an ordered transfer.
+            (0xe1f3_279f, arm),
+            (0xe1d3_2f9e, arm), // Changed spare field in a load.
+            (0xe1c6_4b95, arm),
+            (0xe1e6_5f95, arm), // STREXH status overlaps its source.
+            (0xe193_2d9f, arm), // Unallocated order selector.
+            (0xe1b4_2c9f, arm), // No nonexclusive acquire doubleword.
+            (0xe183_ec92, arm), // Nonexclusive release must not have a status register.
+            (0xe193_2e9e, arm), // Ordered load with a changed spare field.
+            (0x2eff_e853, thumb),
+            (0x2f4e_e8d3, thumb),
+            (0x2e4f_e8d3, thumb),
+            (0x237e_e8d4, thumb),
+            (0x5e44_e8c6, thumb),
+            (0x2f6f_e8d3, thumb),
+            (0x2fbf_e8c3, thumb),
+            (0x2eaf_e8d3, thumb),
+            (0x2373_e8c6, thumb), // STREXD status overlaps its second source.
+            (0x22ff_e8d4, thumb), // LDAEXD with duplicate destinations.
+            (0x23f3_e8c6, thumb), // STLEXD status overlaps its second source.
+        ] {
+            assert_exclusive(word, mode, endian, false);
+            cases += 1;
+        }
+        for word in [0xf002_e8df_u32, 0xf012_e8d0] {
+            // TBB/TBH use the same upper halfword as extended loads.
+            let bytes = storage(&word.to_le_bytes(), thumb, endian);
+            for revision in [None, Some(ArmRevision::V6T2)] {
+                let mut editor = code_editor(bytes.clone(), thumb, endian, revision);
+                let row = &editor.code_rows(1).unwrap()[0].instruction;
+                assert_eq!(row.status, DecodeStatus::Decoded);
+                assert_eq!(row.bytes(), bytes);
+                assert!(row.text.starts_with(if word >> 16 & 0x10 == 0 {
+                    "tbb "
+                } else {
+                    "tbh "
+                }));
+                cases += 1;
+            }
+        }
+
+        // ITE EQ, an exclusive load in the first slot and a word store in
+        // the second. A rejected load retires IT state without splitting it.
+        for (field, expected) in [(0x2f, Some("ldrexeq r2, [r3, 0x3fc]")), (0x2e, None)] {
+            let input = [
+                0x0c, 0xbf, 0x53, 0xe8, 0xff, field, 0x46, 0xe8, 3, 0x54, 1, 0x20,
+            ];
+            let bytes = storage(&input, thumb, endian);
+            for revision in [None, Some(ArmRevision::V6T2)] {
+                let mut editor = code_editor(bytes.clone(), thumb, endian, revision);
+                let rows = editor.code_rows(4).unwrap();
+                assert_eq!(rows[1].instruction.bytes(), &bytes[2..6]);
+                assert_eq!(rows[2].instruction.bytes(), &bytes[6..10]);
+                assert_eq!(rows[3].instruction.bytes(), &bytes[10..]);
+                if let Some(text) = expected {
+                    assert_eq!(rows[1].instruction.text, text);
+                    assert_eq!(rows[2].instruction.text, "strexne r4, r5, [r6, 0xc]");
+                } else {
+                    assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+                    assert_eq!(rows[2].instruction.text, "strex r4, r5, [r6, 0xc]");
+                }
+                assert_eq!(rows[2].thumb_it_unknown, expected.is_none());
+                assert_eq!(rows[3].instruction.text, "movs r0, 0x1");
+                assert!(
+                    rows.iter()
+                        .all(|row| row.operand.is_none() && row.branch_target().is_none())
+                );
+                cases += 1;
+            }
+        }
+    }
+    cases
+}
+
+fn assert_exclusive(word: u32, mode: DecodeMode, endian: Endian, valid: bool) {
+    let bytes = storage(&word.to_le_bytes(), mode, endian);
+    let at = VirtualAddress::new(0);
+    let row = decode_one(&bytes, at, mode, endian).unwrap();
+    let expected = if valid {
+        DecodeStatus::Decoded
+    } else {
+        DecodeStatus::InvalidEncoding
+    };
+    assert_eq!(row.status, expected, "{mode:?} {word:08x}, {}", row.text);
+    assert_eq!(row.bytes(), bytes);
+    assert!(row.address_operand.is_none() && row.direct_branch.is_none());
+}
+
 fn storage(bytes: &[u8], mode: DecodeMode, endian: Endian) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     if endian == Endian::Big {

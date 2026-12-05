@@ -2099,6 +2099,36 @@ try {
     }
     console.log("PASS: Chromium checked Thumb CPS, BKPT, and wide hints in both storage orders.");
 
+    for (const order of ["little", "big"]) {
+        const name = `thumb-exclusive-${order}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.from("0CBF53E8FF2F46E8035408BF53E8FF2E0120D3E8CF2F", "hex");
+        if (order === "big") bytes.swap16();
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the ${order}-endian Thumb exclusive fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+        await mode("Decode");
+        await poll("exclusive register validation and preserved Thumb instruction boundaries", async () => {
+            const viewport = await text("#viewport");
+            return [
+                "ldrexeq r2, [r3, 0x3fc]",
+                "strexne r4, r5, [r6, 0xc]",
+                order === "little" ? "53E8FF2E" : "E8532EFF",
+                "invalid exclusive or ordered transfer fixed bits",
+                "IT? movs r0, 0x1",
+                "acquire/release transfers require ARMv8",
+            ].every((part) => viewport.includes(part));
+        });
+        await runNamed("analysis.set-arm-revision", '{"revision":null}');
+        await poll("exclusive acquire rendered with operands", async () =>
+            (await text("#viewport")).includes("ldaexb r2, [r3]"));
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium preserved Thumb exclusive instruction boundaries and distinguished acquire/release.");
+
     const thumbExceptionFixture = join(directory, "thumb-exception-return.bin");
     const thumbExceptionBytes = Buffer.from("DEF3008F30E800C030E801C0", "hex");
     await writeFile(thumbExceptionFixture, thumbExceptionBytes);
