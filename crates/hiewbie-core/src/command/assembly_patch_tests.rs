@@ -236,33 +236,78 @@ fn hiew_decode_seeds_avx_stores_in_architectural_operand_order() {
 }
 
 #[test]
-fn hiew_decode_seeds_avx_comparison_predicates_and_mask_destination_width() {
-    for (bytes, source) in [
-        ([0xc5, 0xe8, 0xc2, 0xcb, 0x1d], "vcmpps xmm1,xmm2,xmm3,0x1d"),
-        ([0xc4, 0xe1, 0x78, 0x50, 0xca], "vmovmskps ecx,xmm2"),
-        ([0xc4, 0xe1, 0xf8, 0x50, 0xca], "vmovmskps rcx,xmm2"),
-        ([0xc4, 0xe1, 0x7d, 0x50, 0xca], "vmovmskpd ecx,ymm2"),
-        ([0xc4, 0xe1, 0xfd, 0x50, 0xca], "vmovmskpd rcx,ymm2"),
-    ] {
-        let mut editor = raw(&bytes, DecodeMode::X86_64, false).with_hiew_x86_decode();
+fn hiew_decode_seeds_comparison_predicates_and_mask_destination_width() {
+    use DecodeMode::{X86_16, X86_32, X86_64};
+
+    let cases: &[(DecodeMode, &[u8], &str)] = &[
+        (X86_16, &[0x0f, 0xc2, 0xca, 0x05], "cmpnltps xmm1,xmm2"),
+        (X86_16, &[0x0f, 0xc2, 0xca, 0xfd], "cmpps xmm1,xmm2,0xfd"),
+        (
+            X86_32,
+            &[0xc5, 0xe8, 0xc2, 0xcb, 0x3d],
+            "vcmpps xmm1,xmm2,xmm3,0x3d",
+        ),
+        (
+            X86_64,
+            &[0xc5, 0xe8, 0xc2, 0xcb, 0x1d],
+            "vcmpge_oqps xmm1,xmm2,xmm3",
+        ),
+        (
+            X86_64,
+            &[0xc5, 0xeb, 0xc2, 0x0d, 0xfb, 0xff, 0xff, 0xff, 0x1f],
+            "vcmptrue_ussd xmm1,xmm2,[rip-0x5]",
+        ),
+        (
+            X86_64,
+            &[0xc5, 0xeb, 0xc2, 0x0d, 0xfb, 0xff, 0xff, 0xff, 0xbf],
+            "vcmpsd xmm1,xmm2,[rip-0x5],0xbf",
+        ),
+        (
+            X86_64,
+            &[0xc4, 0xe1, 0x78, 0x50, 0xca],
+            "vmovmskps ecx,xmm2",
+        ),
+        (
+            X86_64,
+            &[0xc4, 0xe1, 0xf8, 0x50, 0xca],
+            "vmovmskps rcx,xmm2",
+        ),
+        (
+            X86_64,
+            &[0xc4, 0xe1, 0x7d, 0x50, 0xca],
+            "vmovmskpd ecx,ymm2",
+        ),
+        (
+            X86_64,
+            &[0xc4, 0xe1, 0xfd, 0x50, 0xca],
+            "vmovmskpd rcx,ymm2",
+        ),
+    ];
+    for &(mode, bytes, source) in cases {
+        let mut original = bytes.to_vec();
+        original.extend_from_slice(&[0x90, 0xcc]);
+        let mut editor = raw(&original, mode, false).with_hiew_x86_decode();
         editor.dispatch(Command::BeginEdit).unwrap();
         let (_, seeded) = editor.assembly_site().unwrap();
         assert_eq!(seeded.text, source);
         let candidates = editor.assemble_at_cursor(&seeded.text).unwrap();
-        let original = candidates
+        let choice = candidates
             .iter()
-            .position(|candidate| candidate == &bytes)
+            .position(|candidate| candidate == bytes)
             .unwrap();
         let patch = editor
             .preview_assembly_patch(
                 &seeded.text,
-                original,
+                choice,
                 AssemblySpan::CurrentInstruction,
                 AssemblyPadding::Preserve,
             )
             .unwrap();
         assert_eq!(patch.replacement(), bytes);
-        assert_eq!(logical(&mut editor), bytes);
+        editor.apply_assembly_patch(&patch).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(bytes.len() as u64));
+        assert_eq!(logical(&mut editor), original);
+        assert!(!editor.document().is_dirty());
         assert_eq!(editor.document().generation(), 0);
     }
 }

@@ -31,8 +31,8 @@ fn intel_formatter() -> IntelFormatter {
     formatter
 }
 
-/// Prefill VEX instructions from their encoded operands and use encoded
-/// displacements for RIP- and EIP-relative memory operands.
+/// Prefill VEX instructions and SSE comparisons from their encoded operands.
+/// Use encoded displacements for RIP- and EIP-relative memory operands.
 pub(crate) fn x86_assembly_source(
     mode: DecodeMode,
     instruction: &DecodedInstruction,
@@ -45,15 +45,28 @@ pub(crate) fn x86_assembly_source(
         DecoderOptions::NONE,
     )
     .decode();
+    let encoding = decoded.encoding();
+    let comparison = matches!(
+        (encoding, decoded.mnemonic()),
+        (
+            EncodingKind::Legacy,
+            Mnemonic::Cmpps | Mnemonic::Cmppd | Mnemonic::Cmpss | Mnemonic::Cmpsd
+        ) | (
+            EncodingKind::VEX,
+            Mnemonic::Vcmpps | Mnemonic::Vcmppd | Mnemonic::Vcmpss | Mnemonic::Vcmpsd
+        )
+    );
     if decoded.is_invalid()
         || decoded.len() != bytes.len()
-        || (decoded.encoding() != EncodingKind::VEX && !decoded.is_ip_rel_memory_operand())
+        || (!comparison && encoding != EncodingKind::VEX && !decoded.is_ip_rel_memory_operand())
     {
         return None;
     }
     let mut formatter = intel_formatter();
     formatter.options_mut().set_rip_relative_addresses(true);
-    formatter.options_mut().set_use_pseudo_ops(false);
+    // IntelFormatter uses a comparison alias only when the full immediate has
+    // a name. The numeric fallback preserves any stored high predicate bits.
+    formatter.options_mut().set_use_pseudo_ops(comparison);
     let mut text = TextBuffer::new();
     let destination = decoded.op0_register();
     if destination.is_gpr64()
