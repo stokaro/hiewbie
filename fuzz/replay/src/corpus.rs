@@ -501,6 +501,13 @@ pub fn seeds() -> Vec<Seed> {
             dyld_fixture::cache_chains(format),
         );
     }
+    for (format, vm_offsets) in [(5, false), (6, false), (6, true), (7, true)] {
+        add(
+            Target::FormatsSymbols,
+            &format!("macho-firmware-chains-{format}-vm-{vm_offsets}"),
+            dyld_fixture::firmware_chains(format, vm_offsets, false),
+        );
+    }
     add(
         Target::FormatsSymbols,
         "macho-dyld-classic",

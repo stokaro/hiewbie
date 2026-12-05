@@ -14,7 +14,9 @@ use crate::{ByteSource, MAX_READ_BYTES};
 use flate2::{Decompress, FlushDecompress, Status};
 use std::collections::BTreeMap;
 
+mod firmware;
 mod threaded;
+pub(super) use firmware::{FirmwareLoad, parse_firmware};
 pub(super) use threaded::Threaded;
 
 const COMMON_HEADER_SIZE: usize = 28;
@@ -781,13 +783,15 @@ impl SegmentLoad {
         }
         if let Some(walk) = &mut self.walk {
             let pages = Pages {
-                layout,
+                chain: Chain {
+                    layout,
+                    label: info.label,
+                    format: self.format,
+                    base: self.base,
+                    max_valid_pointer: self.max_valid_pointer,
+                },
                 segment: &layout.metadata.segments[number],
-                label: info.label,
-                format: self.format,
                 size: self.size,
-                base: self.base,
-                max_valid_pointer: self.max_valid_pointer,
             };
             let page_offset = self.page as u64 * self.size;
             if walk.advance(
@@ -857,8 +861,12 @@ impl Walk {
         output: &mut SymbolTable,
         budget: &mut usize,
     ) -> Result<bool, FormatError> {
-        let width = if matches!(pages.format, 3..=5) { 4 } else { 8 };
-        let stride = match pages.format {
+        let width = if matches!(pages.chain.format, 3..=5) {
+            4
+        } else {
+            8
+        };
+        let stride = match pages.chain.format {
             1 | 9 | 12 | 13 => 8,
             11 => 1,
             _ => 4,
@@ -884,7 +892,7 @@ impl Walk {
                 ));
             }
             let location = pages.segment.pointer(
-                pages.layout.image,
+                pages.chain.layout.image,
                 reader,
                 page_offset + in_page,
                 width,
@@ -908,8 +916,10 @@ impl Walk {
         } else {
             u64::from_le_bytes(self.bytes)
         };
-        let pointer = decode(reader, pages.format, word, file)?;
-        pages.emit(reader, word, pointer, (slot, file, width), output)?;
+        let pointer = decode(reader, pages.chain.format, word, file)?;
+        pages
+            .chain
+            .emit(reader, word, pointer, (slot, file, width), output)?;
         if pointer.next == 0 {
             return Ok(true);
         }
@@ -921,16 +931,20 @@ impl Walk {
 }
 
 struct Pages<'a> {
-    layout: &'a Layout<'a>,
+    chain: Chain<'a>,
     segment: &'a Segment,
+    size: u64,
+}
+
+struct Chain<'a> {
+    layout: &'a Layout<'a>,
     label: &'a str,
     format: u16,
-    size: u64,
     base: u64,
     max_valid_pointer: u64,
 }
 
-impl Pages<'_> {
+impl Chain<'_> {
     fn preferred_rebase<S: ByteSource>(
         &self,
         reader: &Reader<'_, S>,

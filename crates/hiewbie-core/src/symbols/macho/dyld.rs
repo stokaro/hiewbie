@@ -104,6 +104,9 @@ fn parse_payload<S: ByteSource>(
             binds::parse(reader, image, metadata, payload, data, output)
         }
         Kind::Chains => chains::parse(reader, image, metadata, data, output),
+        Kind::FirmwareChains(starts) => {
+            chains::parse_firmware(reader, image, metadata, starts, data, output)
+        }
     }
 }
 

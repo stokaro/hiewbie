@@ -1,4 +1,4 @@
-use super::{Checkpoint, Import, Layout, Pages, Walk, preferred_base, segment_failed};
+use super::{Chain, Checkpoint, Import, Layout, Pages, Walk, preferred_base, segment_failed};
 use crate::ByteSource;
 use crate::formats::{Executable, FormatError};
 use crate::symbols::macho::Metadata;
@@ -122,13 +122,15 @@ impl Threaded {
         for _ in 0..128 {
             if let Some(active) = &mut self.active {
                 let pages = Pages {
-                    layout: &layout,
+                    chain: Chain {
+                        layout: &layout,
+                        label,
+                        format: 1,
+                        base: self.base,
+                        max_valid_pointer: 0,
+                    },
                     segment: &metadata.segments[active.segment],
-                    label,
-                    format: 1,
                     size: PAGE_SIZE,
-                    base: self.base,
-                    max_valid_pointer: 0,
                 };
                 match active.walk.advance(
                     reader,

@@ -1,5 +1,5 @@
 use super::binds::BindLoad;
-use super::chains::ChainLoad;
+use super::chains::{ChainLoad, FirmwareLoad};
 use super::indirect::IndirectLoad;
 use super::rebase::RebaseLoad;
 use super::{Checkpoint, Data, Kind, MAX_PAYLOAD_BYTES};
@@ -16,6 +16,7 @@ enum PayloadParser {
     Rebase(RebaseLoad),
     Bind(BindLoad),
     Chains(Box<ChainLoad>),
+    Firmware(FirmwareLoad),
 }
 
 #[derive(Debug)]
@@ -90,7 +91,10 @@ impl MachReferenceLoad {
             return Ok(Some((Vec::new(), true)));
         }
         if !dyld.payloads.iter().any(|payload| {
-            matches!(payload.kind, Kind::Rebase | Kind::Chains) || dyld.permits_threaded(*payload)
+            matches!(
+                payload.kind,
+                Kind::Rebase | Kind::Chains | Kind::FirmwareChains(_)
+            ) || dyld.permits_threaded(*payload)
         }) {
             return Ok(Some((Vec::new(), false)));
         }
@@ -118,6 +122,9 @@ impl MachReferenceLoad {
                 parser: match payload.kind {
                     Kind::Rebase => PayloadParser::Rebase(RebaseLoad::default()),
                     Kind::Chains => PayloadParser::Chains(Box::default()),
+                    Kind::FirmwareChains(starts) => {
+                        PayloadParser::Firmware(FirmwareLoad::new(starts))
+                    }
                     _ => PayloadParser::Bind(BindLoad::new(payload, image)),
                 },
             });
@@ -131,7 +138,11 @@ impl MachReferenceLoad {
                         sources.incomplete = true;
                         sources.stored_bindings_incomplete |= matches!(
                             payload.kind,
-                            Kind::Bind | Kind::WeakBind | Kind::LazyBind | Kind::Chains
+                            Kind::Bind
+                                | Kind::WeakBind
+                                | Kind::LazyBind
+                                | Kind::Chains
+                                | Kind::FirmwareChains(_)
                         );
                     }
                     self.payload_index += 1;
@@ -218,6 +229,9 @@ impl PayloadLoad {
             PayloadParser::Rebase(load) => load.step(reader, image, metadata, data, output, budget),
             PayloadParser::Bind(load) => load.step(reader, image, metadata, data, output, budget),
             PayloadParser::Chains(load) => load.step(reader, image, metadata, data, output, budget),
+            PayloadParser::Firmware(load) => {
+                load.step(reader, image, metadata, data, output, budget)
+            }
         }
     }
 }

@@ -27,3 +27,8 @@ fn four_byte_chain_strides_keep_firmware_and_kernel_slots_distinct() {
 fn cache_chains_keep_slot_records_without_local_targets() {
     assert_eq!(conformance::check_cache_chains(), 6);
 }
+
+#[test]
+fn firmware_sections_keep_file_and_virtual_chain_starts_distinct() {
+    assert_eq!(conformance::check_firmware_chains(), 8);
+}
