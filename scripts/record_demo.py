@@ -3,6 +3,7 @@
 
 import argparse
 from collections.abc import Iterator
+import os
 from pathlib import Path
 import re
 import shutil
@@ -14,7 +15,7 @@ import pyte
 from pyte.screens import Char
 
 from pty_smoke import (
-    BACKSPACE, ESC, F2, F3, F5, F6, F7, F8, F9, HEIGHT, RIGHT, WIDTH,
+    BACKSPACE, ESC, F2, F3, F4, F5, F6, F7, F8, F9, HEIGHT, RIGHT, UP, WIDTH,
     PtySession, sanitized_events,
 )
 
@@ -55,11 +56,17 @@ def color(value, default):
 
 def capture(directory, binary, freebsd) -> Iterator[Scene]:
     """Yield settled screens and timed captions while driving the real editor."""
-    mac = directory / "hiewbie-macos"
-    elf = directory / "hiewbie-freebsd"
+    builds = directory / "builds"
+    builds.mkdir()
+    mac = builds / "hiewbie-macos"
+    elf = builds / "hiewbie-freebsd"
     edit = directory / "hiewbie-patch"
     for source, target in [(binary, mac), (freebsd, elf), (binary, edit)]:
         shutil.copyfile(source, target)
+    # Files displays permissions and modification dates. Keep the two rows stable.
+    for build in (mac, elf):
+        os.chmod(build, 0o644)
+        os.utime(build, (0, 0))
     ini = directory / "demo.ini"
     ini.write_text("[HiewIni 5.03]\n", encoding="utf-8")
     strings = directory / "messages.bin"
@@ -86,6 +93,20 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
             if visible and not any(visible in row for row in rows):
                 session.fail(f"missing visible text {visible!r} in {rows!r}")
             cells = [[screen.buffer[y][x] for x in range(WIDTH)] for y in range(HEIGHT)]
+            # Files can clip the leading part of its absolute path before it
+            # reaches the PTY. Keep only the public directory name in the GIF.
+            if any(">UP---DIR<" in row for row in rows):
+                for index, row in enumerate(rows):
+                    path = re.search(r"╔([^═]*?/builds)(?=═)", row)
+                    if path:
+                        start, end = path.span(1)
+                        name = builds.name
+                        cells[index][start:end] = [
+                            cells[index][start]._replace(data=letter) for letter in name
+                        ] + [cells[index][end]] * (end - start - len(name))
+                        break
+                else:
+                    session.fail("could not redact the Files directory title")
             cursor = None if screen.cursor.hidden else (screen.cursor.x, screen.cursor.y)
             return Scene(title, detail, caption, milliseconds, cells, cursor, hint)
 
@@ -109,12 +130,21 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
         yield show("Open the ARM64 executable at its entry point", 2900, visible="stp")
         yield from press(F8, "F8  ·  Inspect the Mach-O header", ("F8", "Open headers"), 2700, visible="Mach")
         yield from press(F5, "F5  ·  Jump back to the entry point", ("F5", "Go to entry"), visible="stp")
-        close(session)
 
-    with viewer(elf, "--mode", "decode", "--entry") as session:
-        show, press = frames(session, "Follow x86-64 code in the FreeBSD build", ELF)
-        entry_frame = show("Open the FreeBSD executable at its ELF entry point", 2700)
-        yield entry_frame
+        _, press = frames(session, "Open and disassemble the FreeBSD build", ELF)
+        yield from press(F9, "F9  ·  Open Files from the macOS executable", ("F9", "Open Files"),
+                         visible=">UP---DIR<")
+        yield from press(UP, "Up  ·  Select the FreeBSD executable", ("↑", "Select FreeBSD"),
+                         visible=elf.name)
+        opened = yield from press(b"\r", "Enter  ·  Open the selected executable", ("Enter", "Open FreeBSD"))
+        if elf.name not in "".join(cell.data for cell in opened.cells[0]):
+            session.fail("the file picker did not open the FreeBSD executable")
+        yield from press(b"\r", "Enter  ·  Show the ELF magic bytes in Hex", ("Enter", "Switch to Hex"),
+                         visible="7F 45 4C 46")
+        yield from press(F8, "F8  ·  Inspect the ELF header", ("F8", "Open ELF headers"), visible="ELF64")
+        yield from press(F5, "F5  ·  Jump to the ELF entry point", ("F5", "Go to entry"))
+        entry_frame = yield from press(F4 + F3, "F4, F3  ·  Disassemble at the ELF entry point",
+                                       ("F4, F3", "Switch to Decode"), 2700, visible="call")
         rows = ["".join(cell.data for cell in row) for row in entry_frame.cells]
         call = re.search(r"\bcall +\.([0-9A-F]+) --[↑↓]([1-9A-Z])", "\n".join(rows))
         if not call:
@@ -170,7 +200,7 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
         _, press = frames(session, "Export a marked byte range", MACHO)
         yield from press(b"*", "*  ·  Start a block at the first header byte", ("*", "Start block"))
         yield from press(RIGHT * 15 + b"*", "Right ×15, *  ·  Mark the first 16 bytes", ("Right ×15, *", "Mark 16 bytes"))
-        output = directory / "header.bin"
+        output = mac.parent / "header.bin"
         yield from press(F2 + output.name.encode(), "F2  ·  Open Write Block and name the output",
                          ("F2", "Write block"), visible=output.name)
         yield from press(b"\r\r", "Enter twice  ·  Accept the name and offset zero",

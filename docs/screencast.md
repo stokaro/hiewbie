@@ -9,14 +9,14 @@ disposable copy and checks the saved bytes.
 | Chapter | Input | Recorded actions |
 | --- | --- | --- |
 | Disassemble hiewbie on macOS | ARM64 Mach-O | Open at entry, inspect executable headers with F8, and return to entry with F5. |
-| Follow x86-64 code in the FreeBSD build | x86-64 ELF | Open at entry, follow a labeled direct call, and return with Backspace. |
+| Open and disassemble the FreeBSD build | x86-64 ELF | Open Files with F9 from the macOS binary, select the FreeBSD binary, inspect its ELF header, and decode at entry. Follow a labeled direct call and return with Backspace. |
 | Inspect the Mach-O layout | ARM64 Mach-O | Open the executable index, list mapped regions with F6, and browse load commands with T. |
 | Switch views and find bytes | ARM64 Mach-O | Switch from Text to Hex and search for the bytes of the Mach-O segment name `__TEXT`. |
 | Filter and follow strings | Generated raw bytes | Collect printable strings with Alt+F6, filter with F9, and jump to a match. |
 | Export a marked byte range | ARM64 Mach-O | Mark the first 16 bytes with `*` and write the raw selection with F2. |
 | Assemble and review a patch | Writable copy of the Mach-O | Assemble and preview `nop`, review the pending patch, then save the copy. |
 
-These scenarios demonstrate subsets of `UI-001`, `FMT-004`, `FMT-005`,
+These scenarios demonstrate subsets of `UI-001`, `KEY-006`, `FMT-004`, `FMT-005`,
 `FMT-013`, `ISA-002`, `ISA-004`, `ISA-012`, `SEARCH-001`, `SEARCH-003`,
 `ASM-001`, `ASM-003`, `EDIT-006`, `EDIT-009`, and `EDIT-020` in the
 [compatibility ledger](compatibility-status.md).
@@ -75,4 +75,4 @@ short action appear centered on that screen for 1.05 seconds and fade over
 400 milliseconds. The GIF then shows the editor's response to the input
 unobstructed for at least 2.3 seconds. Review the GIF at README width for
 legibility and check the screens for local paths before committing a new
-recording.
+recording. The recorder displays the Files directory as `builds`.
