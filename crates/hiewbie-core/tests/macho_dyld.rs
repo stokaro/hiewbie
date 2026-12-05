@@ -9,6 +9,11 @@ fn unreadable_import_names_leave_checked_bindings_and_rebases() {
 }
 
 #[test]
+fn malformed_chained_imports_keep_other_imports_and_local_references() {
+    assert_eq!(conformance::check_malformed_chain_imports(), 3);
+}
+
+#[test]
 fn legacy_threaded_binds_keep_table_records_checked_slots_and_local_references() {
     assert_eq!(conformance::check_threaded_binds(), 9);
 }

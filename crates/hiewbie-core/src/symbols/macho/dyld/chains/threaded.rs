@@ -70,12 +70,13 @@ impl Threaded {
         self.imports.push(Import {
             name: Some(name),
             name_offset: 0,
-            library: library.to_owned(),
+            library: Some(library.to_owned()),
             ordinal,
             weak,
             addend,
             record,
             width: 1,
+            record_problem: None,
         });
         Ok(())
     }

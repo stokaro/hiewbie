@@ -1012,7 +1012,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "LC_SYMTAB/nlist, export tries, classic dyld rebase/bind streams, indirect symbols and selected chained pointer formats. Threaded binding, compressed chained name pools and runtime values remain unavailable.",
+            "LC_SYMTAB/nlist, export tries, classic dyld streams, legacy ARM64e threaded binds, indirect symbols, and checked chained fixups. Symbols can inspect bounded zlib name pools. Cache destinations require external bases, and runtime bindings are unresolved.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",

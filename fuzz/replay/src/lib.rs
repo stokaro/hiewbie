@@ -194,6 +194,7 @@ pub fn replay(target: Target) -> usize {
             + macho_data_conformance::check_x86_marked_branch_navigation()
             + macho_data_conformance::check_x86_marked_branch_references()
             + macho_dyld_conformance::check_independent_chains()
+            + macho_dyld_conformance::check_malformed_chain_imports()
             + macho_dyld_conformance::check_segmented_chains()
             + macho_dyld_conformance::check_four_byte_chains()
             + macho_dyld_conformance::check_cache_chains()

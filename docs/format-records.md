@@ -1216,6 +1216,16 @@ label. A bad stream or name index leaves those records and independent
 rebases available. The pinned Apple dyld rejects this marker in loader
 validation. [Compressed names policy](adr/0005-symbol-navigation.md#mach-o32-mach-o64-and-universal-members).
 
+Each fixed-width chained import record retains its original index and
+physical extent when a library ordinal is invalid or reserved bits are
+nonzero. Symbols shows the raw record and the checked bind slot separately
+with a diagnostic. The stored slot still claims an import for reference
+analysis. A different import and a local rebase in the same chain remain
+available. The shared replay checks import formats 1, 2, and 3, including
+Follow and F6 for the local rebase and raw slot access for the invalid import.
+[Fixture and replay](../tests/fixtures/macho_dyld_conformance.rs) ·
+[Pinned import layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L275-L304).
+
 Each nonempty dynamic symbol table has a row for its checked physical extent.
 Enter follows the whole table's start, and R follows its exact eight-byte
 offset/count descriptor. The Fields list also retains `LocalSymbolIndex` and
