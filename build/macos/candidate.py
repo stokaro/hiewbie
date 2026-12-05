@@ -247,7 +247,7 @@ def verify(target, out):
             raise ValueError("Packaged executable differs from notarized bytes")
         run(["codesign", "--verify", "--strict", "--verbose=2", binary], reports / "codesign.log")
         arch = "arm64" if target == "aarch64-apple-darwin" else "x86_64"
-        run(["lipo", "-verify_arch", arch, binary], reports / "architecture.log")
+        run(["lipo", binary, "-verify_arch", arch], reports / "architecture.log")
         run([binary, "--help"], reports / "help.log")
         run([binary, "--version"], reports / "version.log")
         run([binary, "--capabilities", "--json"], reports / "capabilities.json")
