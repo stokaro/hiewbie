@@ -1461,7 +1461,9 @@ impl<S: ByteSource> Ui<S> {
                     if (changed_mode && self.editor.is_editing())
                         || matches!(
                             command,
-                            Command::ResyncCode | Command::GotoStructureInCode(_)
+                            Command::ResyncCode
+                                | Command::GotoStructureInCode(_)
+                                | Command::SelectSlice(_)
                         )
                     {
                         self.top = cursor;

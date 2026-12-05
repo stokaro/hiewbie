@@ -431,7 +431,28 @@ impl<S: ByteSource> Ui<S> {
             &bookmarks
         };
         if area.width < 63 {
-            let title = format!(" {address} {scope}{access} {state} {context}");
+            let title = if self.editor.mode() == hiewbie_core::ViewMode::Code {
+                let context = if address.len() + context.len() + 2 > usize::from(area.width) {
+                    match context {
+                        "ARMv6" | "ARMv6T2" => "ARM",
+                        "THM v6" | "THM v6T2" => "THM",
+                        _ => context,
+                    }
+                } else {
+                    context
+                };
+                let dirty = if self.editor.document().is_dirty() {
+                    "*"
+                } else {
+                    ""
+                };
+                format!(
+                    " {context} {} {dirty}{scope}{access} {state}",
+                    address.trim_start()
+                )
+            } else {
+                format!(" {address} {scope}{access} {state} {context}")
+            };
             frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
         } else {
             const STATUS_WIDTH: u16 = 58;

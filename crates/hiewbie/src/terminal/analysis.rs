@@ -1900,12 +1900,15 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 AnalysisPage::Slices if count > 0 => {
-                    if self.analysis_dispatch(
-                        Command::SelectSlice(dialog.selected),
-                        "Container slice selected; mapping and decoder metadata refreshed",
-                    ) {
-                        dialog.page = AnalysisPage::Overview;
-                        dialog.selected = 0;
+                    match self.dispatch_checked(Command::SelectSlice(dialog.selected)) {
+                        Ok(_) => {
+                            self.notice(
+                                "Container slice selected; mapping and decoder metadata refreshed",
+                            );
+                            dialog.page = AnalysisPage::Overview;
+                            dialog.selected = 0;
+                        }
+                        Err(error) => self.notice(error.to_string()),
                     }
                 }
                 _ => {}

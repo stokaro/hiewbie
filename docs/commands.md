@@ -1917,9 +1917,17 @@ zero to 15 bytes. Short rows stay aligned, and longer instructions show only
 the bytes that fit. The selected file byte, decoded instruction span, and
 branch targets stay in place. The command catalog also provides both controls.
 
-F3 opens editing with the full byte column. Ctrl+Left and Ctrl+Right leave
-that width in place during editing. On return to view, the previous width
-applies again. The native session retains the setting across views and files.
+F3 opens editing with a 15-byte column where it fits. Ctrl+Left and Ctrl+Right
+leave the edit width in place. On return to view, the previous width applies
+again. The native session retains the setting across views and files.
+
+Below 63 columns, Decode compacts the byte column and mnemonic spacing and
+puts the architecture and complete cursor address first in the title. If the
+terminal clips the selected byte, the visible byte window follows it inside
+the instruction. At the smallest widths `…` marks abbreviated 64-bit row
+addresses. Widening the terminal restores the configured columns. Selecting a
+universal Mach-O member in the header panel starts Decode at that member's
+first byte with its inferred architecture or the current explicit override.
 
 ### Show PE import names in Decode
 

@@ -7278,6 +7278,45 @@ fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
 }
 
 #[test]
+fn code_at_minimum_size_keeps_profile_and_selected_opcode_visible() {
+    let original = [0x81, 0xc0, 0x11, 0x22, 0x33, 0x44, 0xcc];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    ui.dispatch(Command::SetRawBase(VirtualAddress::new(0x1_0000_0000)));
+    ui.dispatch(Command::Move(5));
+
+    let wide = screen(&mut ui, 100, 35);
+    assert!(wide.contains("81C011223344"), "{wide}");
+    let small = screen(&mut ui, 23, 5);
+    let mut lines = small.lines();
+    let title = lines.next().unwrap();
+    assert!(title.contains("32 .00000001`00000005"), "{small}");
+    assert!(
+        lines.next().unwrap().contains("…00000000: 44 add"),
+        "{small}"
+    );
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(screen(&mut ui, 100, 35), wide);
+
+    key(&mut ui, KeyCode::F(3));
+    let backend = TestBackend::new(23, 5);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap().x, 12);
+    assert_eq!(terminal.get_cursor_position().unwrap().y, 1);
+    key(&mut ui, KeyCode::Char('5'));
+    assert!(screen(&mut ui, 23, 5).contains("54 add"));
+    key(&mut ui, KeyCode::Right);
+    assert!(ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui)[5], 0x54);
+    assert!(screen(&mut ui, 23, 5).lines().next().unwrap().contains('*'));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn code_viewport_and_small_windows_keep_reads_and_allocations_bounded() {
     let largest = Rc::new(Cell::new(0));
     let source = LargeSource {

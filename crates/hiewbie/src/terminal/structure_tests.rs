@@ -23,6 +23,42 @@ mod netware;
 mod te;
 
 #[test]
+fn selecting_a_macho_member_reanchors_decode_at_its_first_byte() {
+    let original = macho_images::fat_objects(true, true);
+    let mut ui = ui(&original);
+    let boundary = FileOffset::new(0x2000);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x1ffc)));
+    ui.dispatch(Command::ResyncCode);
+    let before = screen(&mut ui, 100, 35);
+    assert!(before.lines().next().unwrap().contains("a64"), "{before}");
+    assert!(
+        before.lines().nth(1).unwrap().contains("00001FFC"),
+        "{before}"
+    );
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('s'));
+    assert!(screen(&mut ui, 100, 35).contains("Universal Mach-O slices"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    for (width, height) in [(80, 25), (100, 35), (23, 5)] {
+        let output = screen(&mut ui, width, height);
+        assert!(output.lines().next().unwrap().contains("A64"), "{output}");
+        assert!(
+            output.lines().nth(1).unwrap().contains("00002000"),
+            "{output}"
+        );
+        assert_eq!(ui.editor.cursor(), boundary);
+        assert_eq!(ui.top, boundary.get());
+    }
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     let cpu = 0x0100_000c;
     let name = FileOffset::new((0x2000 + macho_images::section_at(cpu, 1) + 16) as u64);
