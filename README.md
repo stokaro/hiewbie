@@ -1,7 +1,22 @@
-# hiewbie
+<h1 align="center">hiewbie</h1>
 
-An open-source HIEW-inspired terminal hex editor and disassembler in Rust.
-Native macOS use is a first-class goal.
+<p align="center"><strong>A keyboard-driven hex editor and disassembler for your terminal.</strong></p>
+
+<p align="center">
+  <a href="Cargo.toml"><img alt="Source version 0.1.0" src="https://img.shields.io/badge/source-v0.1.0-orange?style=plastic"></a>
+  <a href="https://github.com/stokaro/hiewbie/actions/workflows/rust.yml"><img alt="Rust CI" src="https://img.shields.io/github/actions/workflow/status/stokaro/hiewbie/rust.yml?branch=main&amp;label=CI&amp;logo=github&amp;style=plastic"></a>
+  <a href="#required-release-platforms"><img alt="Build targets: macOS, Linux, Windows, FreeBSD" src="https://img.shields.io/badge/build%20targets-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20FreeBSD-blue?style=plastic"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=plastic"></a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/hiewbie-demo.gif" alt="hiewbie disassembles its own macOS ARM64 and FreeBSD x86-64 builds, follows a call, searches for bytes, and previews, reviews, and saves an ARM64 patch on a temporary copy.">
+  <br>
+  <a href="docs/screencast.md">Reproduce this screencast</a>
+</p>
+
+hiewbie is open-source, written in Rust, and inspired by HIEW. Native macOS
+use is a first-class goal.
 
 **Status: native byte editing and initial executable analysis.** Text/Hex/Code,
 PE/ELF/Mach-O/TE/DOS MZ/NE/NetWare headers and load mappings, x86/ARM-family decoding,
