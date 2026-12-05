@@ -14,6 +14,7 @@ mod recovery;
 mod save;
 mod save_metadata;
 mod screen_export;
+mod transform;
 
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport};
@@ -22,6 +23,8 @@ pub use publication::{Publication, PublicationPhase};
 pub use recovery::{Recovery, RecoveryState, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
+
+pub use transform::{read_transform_program, write_new_transform_file};
 
 use std::{
     fmt,

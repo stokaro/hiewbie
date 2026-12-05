@@ -792,7 +792,11 @@ const HEX: &[Entry] = &[
     NAMES,
     GLOBAL,
     FILL,
-    function("Alt-F3", "CryBlk", "Transform a block (planned)"),
+    function(
+        "Alt-F3",
+        "CryBlk",
+        "Preview a transform over the marked block",
+    ),
     RELOAD,
     STRINGS,
     DIRECTION,
@@ -1000,14 +1004,14 @@ const VIEW_FALLBACKS: &[Entry] = &[
 
 const DISCARD: Entry = key("Escape", "Discard the pending edits");
 const RESTORE: Entry = function("F3", "Undo", "Restore this byte (Ctrl-Z/Y for undo/redo)");
-const CRYPT: Entry = function("F7", "Crypt", "Transform the edit range (planned)");
+const CRYPT: Entry = function("F7", "Crypt", "Preview a transform at the cursor");
 const UPDATE: Entry = function("F9", "Update", "Commit pending bytes (also Ctrl-S)");
 const SAVE_COPY: Entry = key("Alt-S", "Save a recovery copy to a new path");
 const TRUNCATE: Entry = function("F10", "Trunc", "Stage shortening the file at the cursor");
 const CRYPT_SETTINGS: Entry = function(
     "Ctrl-F7",
     "CrySet",
-    "Configure the transformation (planned)",
+    "Configure the Crypt program and parameters",
 );
 const RESTORE_PREVIOUS: Entry = key("Backspace", "Restore prior byte or cancel a pending digit");
 const PATCHES: Entry = key(

@@ -2,7 +2,7 @@
 
 Issue [#28](https://github.com/stokaro/hiewbie/issues/28) adds five bounded
 invariant handlers, deterministic corpus replay, and a separate libFuzzer
-campaign. The production core does not depend on libFuzzer, a nightly compiler,
+campaign. [Crypt](crypt.md) adds a sixth handler. The production core does not depend on libFuzzer, a nightly compiler,
 Python, Node, or a C++ runtime.
 
 The [replay crate](../fuzz/replay/src/lib.rs) supplies the same handlers to three
@@ -21,6 +21,7 @@ complete format or command compatibility.
 | `addresses` | File offsets, virtual addresses, image bases and slices; a separate `u128` interval model checks mapped, unmapped, zero-fill, ambiguous and overflowing translations; absolute/relative goto parsing remains within the document |
 | `search` | Byte and UTF-8 requests, ASCII case folding, forward/backward search, scopes and even-offset filtering; a separate brute-force matcher checks results; zero/nonzero step budgets, short reads, progress, completion, stale generations and rejected oversized patterns |
 | `edit_commands` | A bounded full-byte snapshot model checks the core's sparse overlay, cursor, edit/read-only state, mode, generation and undo/redo effects across command sequences; out-of-range/oversized edits and rejected commands preserve bytes and history; save completion, discard, undo and redo have explicit expected transitions |
+| `crypt` | Arbitrary and generated programs, settings round trips, budgeted execution, output length and completion, and an independent XOR round trip across all four widths and both traversals. |
 
 Each input is at most **4,096 bytes**. The edit model uses at most 64 document
 bytes and 128 commands; the address model uses at most eight regions. Parser and

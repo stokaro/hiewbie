@@ -578,6 +578,42 @@ The original wrote on Yes. Hiewbie stages the transfer in one undoable edit
 and uses F9 for persistence. Code uses the same transfer rules. Its original
 Code transfer screens remain unmeasured in this observation.
 
+### H14 Crypt programs
+
+**Documented:** The Crypt section in the HIEW 8.63 English manual describes
+byte, word, dword, and qword inputs and outputs through AL, AX, EAX, and RAX.
+It describes MOV, XOR, ADD, SUB, ROL, ROR, XCHG, NEG, AND, OR, MUL, DIV,
+and the line-addressed LOOP. Binary operands are registers of equal width or a
+register and an immediate, except that XCHG requires registers. NEG uses one
+register. MUL and DIV accept a register or immediate and operate on full RAX.
+DIV also returns a remainder in RDX. The documented language has no memory
+operands or general jumps. The [implemented grammar](../crypt.md) lists its
+register aliases, forms, input/output rules, and hiewbie limits.
+
+**Observed:** On 2026-12-05, the supplied HIEW 8.63 executable ran in a Windows
+Server 2022 console at 80×25 using original, generated 32-byte flat-file inputs
+with values 00 through 1F. View Alt+F3 with a completed block mark opened CryBlk.
+Edit Ctrl+F7 opened the settings panel. Edit F7 initially opened the editor
+when no program was ready. With a configured program, F7 ran at the cursor
+and advanced one unit. F2 offered all four sizes and F3 switched traversal
+direction. F9 wrote a text program headed `[HiewCrypt 7.40]` with the selected
+width and direction followed by source and CRLF line endings. F10 opened Load.
+
+The byte program `XOR AL,55` changed 00 to 55 without an explicit LOOP.
+`ADD BL,1`, `MOV AL,BL`, `LOOP 1` wrote 01, 02, and 03 across consecutive
+F7 commands at the start of the fixture. With `LOOP 2` the first invocation
+wrote 01 and the next kept 01, confirming continuation at the second instruction.
+`MOV RAX,1122334455667788`, `MOV EAX,0`, `ROR RAX,20`, `LOOP 1`
+wrote 44, confirming preservation of the upper half. The generated unsigned
+multiply/divide and exchange vector in the hiewbie tests also produced FF
+in the Windows run. These are byte-level observations on synthetic programs.
+
+**Implemented/tested:** hiewbie inserts bounded preview and explicit Apply ahead
+of the normal save, and offers cancellation and separate preview export. The
+reference exposes a one-instruction trace control and a register display.
+The required CryBlk/Crypt/CrySet workflows, including parameters, persistence,
+and range, are listed in [Crypt programs](../crypt.md).
+
 ### Insert and restore a byte in Hex
 
 The Windows console observation opened an eight-byte fixture in Hex and
@@ -1424,7 +1460,7 @@ I = `hiew8.ini`.
 | H11 | Store/restore/delete eight screen bookmarks per mode; test navigation return and slot rollover. | E 211-217; H `[Bookmark]` |
 | H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` |
 | H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 |
-| H14 | Copy/move/delete/fill/insert blocks; compare bytes, lengths, overlapping ranges and cancellation. | H 273, 290-294 |
+| H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 |
 | H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 |
 | H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 |
 | H17 | Change display base, including a current-position-relative base; verify bytes stay unchanged. | E 143-147; R 144-152 |

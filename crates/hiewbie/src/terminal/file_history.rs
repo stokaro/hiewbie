@@ -319,6 +319,7 @@ impl FileSession {
         next.assembly_history = std::mem::take(&mut ui.assembly_history);
         next.fill_assembly_history = std::mem::take(&mut ui.fill_assembly_history);
         next.fill_history = std::mem::take(&mut ui.fill_history);
+        next.crypt = std::mem::take(&mut ui.crypt);
         next.calculator.take_history_from(&mut ui.calculator);
         if let Some(index) = previous {
             let visit = &mut self.recent[index];

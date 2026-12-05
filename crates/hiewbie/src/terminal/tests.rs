@@ -2698,7 +2698,9 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
     key(&mut ui, KeyCode::Char('4'));
     ui.key(other);
     assert_eq!(ui.pending_nibble, Some(4));
-    assert!(ui.message.contains("Transformation settings"));
+    assert!(screen(&mut ui, 80, 25).contains("CrySet"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(4));
     ui.key(direct);
     assert!(ui.editor.is_editing());
     assert!(!ui.editor.is_searching());
