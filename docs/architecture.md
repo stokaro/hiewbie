@@ -760,10 +760,12 @@ browser controls.
 
 Prompts and file selection run on the main thread. Goto, decoding, branch
 return, search, overwrite, undo, and redo run against the worker's shared
-document. Search yields between bounded steps for cancellation. Export uses a
-sorted snapshot of pending differences from one worker transaction and combines
-those bytes with untouched Blob slices. The browser prepares a separate copy
-for download and keeps the original File and pending edit available. Devices
+document. The main thread reuses viewport rows and updates the text and style
+of changed cells from each worker frame. Resizing adjusts the row and cell
+counts in place. Search yields between bounded steps for cancellation. Export
+uses a sorted snapshot of pending differences from one worker transaction and
+combines those bytes with untouched Blob slices. The browser prepares a separate
+copy for download and keeps the original File and pending edit available. Devices
 and Windows DLL extensions require separate native integrations. [Browser workflow](../web/README.md)
 
 The [Wasm plugin experiment](adr/0008-wasm-plugin-runtime.md) keeps guest
