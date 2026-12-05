@@ -632,6 +632,9 @@ string's checked address. The scan inherits the existing raw and mapped
 reference rules. G always goes to the data bytes and R explicitly searches
 references. Backspace returns to the list with its previous selection and
 restores the viewport. Escape cancels an active collection without moving.
+Changing the Text encoding retires the previous collection. Backspace reports
+that a saved return to those results is stale. Use Alt+F6 to collect under the
+new encoding.
 
 The native Strings list also accepts mouse input. Click a rendered result to
 select it, use the wheel to move the highlight, or double-click the same cell
