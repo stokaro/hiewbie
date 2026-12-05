@@ -1426,6 +1426,7 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
 fn netware_sharelib_cli_reports_backed_ranges_and_unresolved_imports() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("sharelib-host.nlm");
+    let commands = directory.path().join("sharelib-references.json");
     for embedded in [true, false] {
         let (bytes, base) = netware::with_shared(0, embedded);
         fs::write(&path, &bytes).unwrap();
@@ -1442,6 +1443,33 @@ fn netware_sharelib_cli_reports_backed_ranges_and_unresolved_imports() {
         let exports = text(invoke(&path, &["--exports"]));
         assert!(exports.contains("export Child"));
         assert!(exports.contains(&format!("file FO {:016X}", base + netware::ENTRY)));
+        fs::write(
+            &commands,
+            serde_json::json!({
+                "schema_version": 1,
+                "read_only": true,
+                "commands": [
+                    {"id":"navigate.goto", "arguments":{"offset":base + netware::ENTRY}},
+                    {"id":"analysis.reference-list"},
+                    {"id":"navigate.reference-hit", "arguments":{"index":0}}
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let report: serde_json::Value = serde_json::from_str(&text(invoke(
+            &path,
+            &["--replay-commands", commands.to_str().unwrap()],
+        )))
+        .unwrap();
+        let references = &report["references"];
+        assert_eq!(report["cursor"], (base + netware::DATA + 4).to_string());
+        assert_eq!(references["domain"], "netware_file");
+        assert_eq!(references["target"], (base + netware::ENTRY).to_string());
+        assert_eq!(references["source_profiles"], serde_json::json!([]));
+        assert_eq!(references["state"], "complete");
+        assert_eq!(references["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(references["rows"][0]["record"], (base + 0x184).to_string());
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }
 }

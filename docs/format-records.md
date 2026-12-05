@@ -981,8 +981,16 @@ fixup inventory. Follow and F6 reject a stored branch when any checked
 loader write overlaps it. Incomplete host fixup or import tables leave
 affected targets unavailable. Overlapping writes with a known extent
 leave disjoint references available and mark the results incomplete.
-SHARELIB records remain available through Structures, and runtime imports
-and data-relative destinations are outside the F6 code query.
+F6 on backed host data or either backed SHARELIB payload queries the
+physical file offset. It finds local section-base fixups in the same
+module and opens the stored four-byte sites in Hex. The result list keeps
+the source word, loader record, and file destination distinct. File-offset
+queries read the checked fixup index in both stepping modes. The loader's
+runtime base and external import targets remain unresolved. Overlapping
+or partially backed writes withhold the affected sites. An incomplete
+fixup or import table withholds that module's local targets and preserves
+the other module's valid records. Malformed structures remain available
+through their checked raw records.
 [GNU i386 NLM layout](https://gnu.googlesource.com/binutils-gdb/+/37f7f684de0e53c8add5ff43d73082bf98985321/bfd/nlm32-i386.c#82).
 
 Open Watcom linked one near call, one code immediate, and one data word
@@ -1006,6 +1014,18 @@ entry workflow. On a regenerated host, WDump and `--structures` agree on
 shared code at `2D6h+Ah`, initialized data at `2E0h+4`, and the fixup record
 at `2E4h+4`. The embedded module starts at `173h`. Hiewbie follows the
 fixup site at `2D7h` and its checked destination at `2E0h`.
+In Windows x64 at 80×25 and 100×30, registered HIEW 8.63 reported
+`Target not found` after F6 from `2E0h`. Hiewbie opened the stored word at
+`2D7h`, identified its loader record at `2E4h`, and returned to `2E0h`
+with Backspace. The packaged Chromium fixture verifies both shared code
+and data targets, exact stored bytes, and Return to the reference list.
+The macOS PTY replay kept the linked file and its modification time intact.
+The headless replay identified the same four-byte source, loader record,
+and file target.
+The portable [SHARELIB replay](../tests/fixtures/netware_shared_conformance.rs)
+checks both embedded and headerless layouts, bytewise and aligned requests,
+unresolved external writes, raw record access, Find and Repeat, cancellation,
+and invalidation after edits and Undo.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64

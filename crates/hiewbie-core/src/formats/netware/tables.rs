@@ -16,6 +16,7 @@ struct Table {
     end: u64,
     sections: Sections,
     shared: bool,
+    unbacked_write: bool,
 }
 
 impl Table {
@@ -85,7 +86,7 @@ impl Table {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct Sections {
     pub(super) code: Option<FileRange>,
     pub(super) data: Option<FileRange>,
@@ -142,6 +143,14 @@ pub(super) struct Scope<'a> {
 pub(super) struct TableSpan {
     pub(super) consumed: Option<FileRange>,
     pub(super) complete: bool,
+    pub(super) unbacked_write: bool,
+}
+
+pub(super) fn fixup_status(spans: &[TableSpan; 5], fixups: u32, imports: u32) -> (bool, bool) {
+    (
+        (fixups == 0 || spans[1].complete) && (imports == 0 || spans[2].complete),
+        spans[1].unbacked_write || spans[2].unbacked_write,
+    )
 }
 
 pub(super) fn inspect(
@@ -168,6 +177,7 @@ pub(super) fn inspect(
             end: start,
             sections: scope.sections,
             shared: scope.shared,
+            unbacked_write: false,
         };
         let result = (|| {
             if start < scope.header_end
@@ -211,6 +221,7 @@ pub(super) fn inspect(
             image.file_inventory.claim_independent(Ok(consumed));
             spans[index].consumed = Some(consumed);
         }
+        spans[index].unbacked_write = table.unbacked_write;
         match result {
             Ok(()) => spans[index].complete = true,
             Err(error @ FormatError::Document(_)) => return Err(error),
@@ -418,9 +429,11 @@ fn fixup(
         let stored = u32::from_le_bytes(reader.read(site.offset.get())?);
         let base = Section::from_flag(word, CODE_TARGET);
         if let Some(destination) = base.target(table.sections, stored, 1) {
-            if matches!(base, Section::Code) {
-                value = RelocatedValue::Preferred(VirtualAddress::new(u64::from(stored)));
-            }
+            value = if !table.shared && matches!(base, Section::Code) {
+                RelocatedValue::Preferred(VirtualAddress::new(u64::from(stored)))
+            } else {
+                RelocatedValue::File(destination.offset)
+            };
             reader.record(
                 image,
                 StructureRecord {
@@ -435,23 +448,21 @@ fn fixup(
             )?;
         }
     }
-    if !table.shared {
-        image.pointer_relocations_incomplete |= target.is_none();
-        let known_write = target.or_else(|| {
-            let section = section.range(table.sections)?;
-            let relative = u64::from(relative);
-            (relative < section.len).then(|| FileRange {
-                offset: FileOffset::new(section.offset.get() + relative),
-                len: section.len - relative,
-            })
+    table.unbacked_write |= target.is_none();
+    let known_write = target.or_else(|| {
+        let section = section.range(table.sections)?;
+        let relative = u64::from(relative);
+        (relative < section.len).then(|| FileRange {
+            offset: FileOffset::new(section.offset.get() + relative),
+            len: section.len - relative,
+        })
+    });
+    if let Some(source) = known_write {
+        image.pointer_relocations.push(PointerRelocation {
+            source,
+            record,
+            value,
         });
-        if let Some(source) = known_write {
-            image.pointer_relocations.push(PointerRelocation {
-                source,
-                record,
-                value,
-            });
-        }
     }
     Ok(())
 }

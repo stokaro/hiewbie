@@ -59,6 +59,8 @@ pub enum ReferenceDomain {
     Ne,
     /// The destination is an offset in the NetWare host code payload.
     NetWareCode,
+    /// The destination is a backed file offset in NetWare data or SHARELIB.
+    NetWareFile,
 }
 
 /// All addresses are derived from the query's interpretation at invocation.
@@ -158,11 +160,15 @@ impl ReferenceQuery {
                 |address| format!("NE {address}"),
             ),
             ReferenceDomain::NetWareCode => format!("NetWare code+{:X}", self.destination.get()),
+            ReferenceDomain::NetWareFile => format!("NetWare file+{:X}", self.destination.get()),
         }
     }
 
     /// Instruction profiles considered for sources in the selected range.
     pub fn source_modes(&self) -> &[DecodeMode] {
+        if self.domain == ReferenceDomain::NetWareFile {
+            return &[];
+        }
         match self.boundaries {
             ReferenceBoundaries::Default => std::slice::from_ref(&self.mode),
             ReferenceBoundaries::ArmElfPending => &[],
@@ -226,7 +232,7 @@ impl ReferenceQuery {
                 (false, false) => "ISA alignment at scope, mapped and ELF symbol bounds",
             };
         }
-        if self.bytewise {
+        if self.bytewise && !matches!(self.domain, ReferenceDomain::NetWareFile) {
             if matches!(self.domain, ReferenceDomain::NetWareCode) {
                 return "Byte starts within the NetWare code payload";
             }
@@ -250,6 +256,9 @@ impl ReferenceQuery {
             (ReferenceDomain::Ne, _) => "Decode from scope and backed 16-bit code segment bounds",
             (ReferenceDomain::NetWareCode, _) => {
                 "Decode from scope within the NetWare code payload"
+            }
+            (ReferenceDomain::NetWareFile, _) => {
+                "No instruction starts in a NetWare file-offset query"
             }
         }
     }
@@ -301,6 +310,7 @@ impl ReferenceQuery {
                 "Same-segment branch, internal far branch, CS-relative near and far slots, relocation"
             }
             (_, ReferenceDomain::NetWareCode, _) => "Near branch, local code-base fixup",
+            (_, ReferenceDomain::NetWareFile, _) => "Local NetWare section-base fixup",
             (false, ReferenceDomain::Preferred, _) if self.thumb_state_relocations => {
                 "Branch, PC-relative, relocation (including Thumb state)"
             }
@@ -467,6 +477,7 @@ enum PendingArmTarget {
 #[derive(Clone, Debug)]
 pub(crate) struct ReferenceScan {
     target: VirtualAddress,
+    pub(crate) netware_file_target: Option<FileOffset>,
     pe_import_slots: Option<Arc<[VirtualAddress]>>,
     thumb_state_relocations: bool,
     profile: InstructionProfile,
@@ -512,10 +523,14 @@ impl ReferenceScan {
             .executable
             .as_ref()
             .is_some_and(|image| image.ne.is_some());
-        let netware = analysis
+        let netware_header = analysis
             .executable
             .as_ref()
-            .is_some_and(|image| image.netware.is_some());
+            .and_then(|image| image.netware.as_ref());
+        let netware = netware_header.is_some();
+        let netware_file_target = netware_header
+            .and_then(|module| module.file_reference_range(cursor))
+            .map(|_| cursor);
         if netware && mode != DecodeMode::X86_32 {
             return Err(Error::Unavailable(
                 "NetWare reference search requires x86-32 Decode",
@@ -553,18 +568,23 @@ impl ReferenceScan {
                 }
             }
         }
-        let (target, mapped) = analysis.address_at(cursor)?;
-        if !mapped
-            || cursor.get() >= len
-            || analysis
-                .executable
-                .as_ref()
-                .is_some_and(|image| image.va_to_file(target) != Ok(cursor))
-        {
-            return Err(Error::Unavailable(
-                "the current location has no reference address",
-            ));
-        }
+        let target = if let Some(target) = netware_file_target.filter(|target| target.get() < len) {
+            VirtualAddress::new(target.get())
+        } else {
+            let (target, mapped) = analysis.address_at(cursor)?;
+            if !mapped
+                || cursor.get() >= len
+                || analysis
+                    .executable
+                    .as_ref()
+                    .is_some_and(|image| image.va_to_file(target) != Ok(cursor))
+            {
+                return Err(Error::Unavailable(
+                    "the current location has no reference address",
+                ));
+            }
+            target
+        };
         let (next, end) = match (&analysis.executable, dos_segment, com_program) {
             (_, _, Some(program)) => (
                 program.offset,
@@ -646,6 +666,7 @@ impl ReferenceScan {
             && thumb_state_candidate(analysis, document, cursor, target, target_is_code);
         Ok(Self {
             target,
+            netware_file_target,
             pe_import_slots: None,
             thumb_state_relocations,
             profile: analysis.instruction_profile(mode),
@@ -866,6 +887,21 @@ impl ReferenceScan {
         }
         if budget == 0 {
             return Ok(SearchProgress::Pending { next: self.next });
+        }
+        if let Some(target) = self.netware_file_target
+            && let Some(image) = &analysis.executable
+        {
+            if let Some(hit) =
+                self.netware_relocation(image, document, self.end, RelocatedValue::File(target))?
+            {
+                self.hit = Some(hit);
+                return Ok(SearchProgress::Found(hit.source.offset));
+            }
+            return if self.next.get() >= self.end {
+                self.finish(analysis)
+            } else {
+                Ok(SearchProgress::Pending { next: self.next })
+            };
         }
         let mut probes = PointerProbeBudget::new();
         let mapping = analysis.instruction_window(self.next);
@@ -1221,7 +1257,12 @@ impl ReferenceScan {
         } else {
             self.thumb_context = None;
             if let Some(image) = image.filter(|image| image.netware.is_some()) {
-                if let Some(hit) = self.netware_data_relocation(image, document, span_end)? {
+                if let Some(hit) = self.netware_relocation(
+                    image,
+                    document,
+                    span_end,
+                    RelocatedValue::Preferred(self.target),
+                )? {
                     self.hit = Some(hit);
                     return Ok(SearchProgress::Found(hit.source.offset));
                 }
@@ -1236,12 +1277,13 @@ impl ReferenceScan {
         }
     }
 
-    // Initialized NetWare data has file offsets but no code-relative VA.
-    fn netware_data_relocation<S: ByteSource>(
+    // NetWare data and SHARELIB sites can lack a code-relative address.
+    fn netware_relocation<S: ByteSource>(
         &mut self,
         image: &Executable,
         document: &mut Document<S>,
         end: u64,
+        target: RelocatedValue,
     ) -> Result<Option<ReferenceHit>, Error> {
         let index = image
             .pointer_relocations
@@ -1255,7 +1297,7 @@ impl ReferenceScan {
             return Ok(None);
         };
         self.next = FileOffset::new(entry.source.offset.get() + 1);
-        if entry.value != RelocatedValue::Preferred(self.target)
+        if entry.value != target
             || entry.source.len != 4
             || !entry.source.end().is_ok_and(|limit| limit.get() <= end)
         {
@@ -1453,7 +1495,13 @@ impl ReferenceScan {
             });
         }
         if analysis.executable.as_ref().is_some_and(|image| {
-            image.pointer_relocations_incomplete
+            let relocations_incomplete = match (self.netware_file_target, &image.netware) {
+                (Some(target), Some(module)) => {
+                    module.file_references_incomplete(target, image.pointer_relocations_incomplete)
+                }
+                _ => image.pointer_relocations_incomplete,
+            };
+            relocations_incomplete
                 || image.macho_code_data_incomplete
                 || (image.dos.is_some() && !image.dos_relocations_complete())
         }) {
@@ -1516,7 +1564,7 @@ fn relocation_match(
                 4 => u64::from(u32_at(source, 0, image.endian)),
                 _ => u64_at(source, 0, image.endian),
             }),
-            RelocatedValue::RuntimeDependent => continue,
+            RelocatedValue::RuntimeDependent | RelocatedValue::File(_) => continue,
         };
         let thumb_pointer_required = thumb_state_relocations
             && length == 4

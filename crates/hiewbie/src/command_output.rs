@@ -111,6 +111,7 @@ impl<'a> ReferenceReport<'a> {
                 ReferenceDomain::Com => "com",
                 ReferenceDomain::Ne => "ne",
                 ReferenceDomain::NetWareCode => "netware_code",
+                ReferenceDomain::NetWareFile => "netware_file",
             },
             profile: query.mode.to_string(),
             source_profiles: query

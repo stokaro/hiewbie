@@ -41,6 +41,29 @@ pub struct NetWareHeader {
     pub bss_size: u32,
     fixup_tables_complete: bool,
     fixup_writes: Vec<Range<u64>>,
+    shared_sections: tables::Sections,
+    shared_fixups_incomplete: bool,
+}
+
+impl NetWareHeader {
+    pub(crate) fn file_reference_range(&self, cursor: FileOffset) -> Option<FileRange> {
+        [
+            self.data,
+            self.shared_sections.code,
+            self.shared_sections.data,
+        ]
+        .into_iter()
+        .flatten()
+        .find(|range| range.contains(cursor))
+    }
+
+    pub(crate) fn file_references_incomplete(&self, target: FileOffset, host: bool) -> bool {
+        if self.data.is_some_and(|range| range.contains(target)) {
+            host
+        } else {
+            self.shared_fixups_incomplete
+        }
+    }
 }
 
 impl Executable {
@@ -151,6 +174,8 @@ pub(super) fn parse<S: ByteSource>(
         bss_size,
         fixup_tables_complete: false,
         fixup_writes: Vec::new(),
+        shared_sections: tables::Sections::default(),
+        shared_fixups_incomplete: false,
     });
     result.entry = entry.map(|_| VirtualAddress::new(u64::from(start)));
     if let Some(code) = code {
@@ -316,10 +341,20 @@ pub(super) fn parse<S: ByteSource>(
             shared: false,
         },
     )?;
-    let fixup_tables_complete = [1, 2]
-        .into_iter()
-        .all(|index| directories[index].1 == 0 || table_spans[index].complete);
-    finish_host_fixups(&mut result, fixup_tables_complete);
+    let (complete, unbacked) =
+        tables::fixup_status(&table_spans, directories[1].1, directories[2].1);
+    let (writes, incomplete) = finish_fixups(
+        &mut result,
+        0,
+        tables::Sections { code, data },
+        complete,
+        unbacked,
+    );
+    if let Some(module) = &mut result.netware {
+        module.fixup_tables_complete = complete;
+        module.fixup_writes = writes;
+    }
+    result.pointer_relocations_incomplete = incomplete;
     if auxiliary.ambiguous_shared {
         result.file_inventory.incomplete = true;
         reader.note(
@@ -353,16 +388,18 @@ pub(super) fn parse<S: ByteSource>(
     Ok(result)
 }
 
-fn finish_host_fixups(image: &mut Executable, tables_complete: bool) {
-    let Some(module) = &mut image.netware else {
-        return;
-    };
-    module.fixup_tables_complete = tables_complete;
+fn finish_fixups(
+    image: &mut Executable,
+    first_relocation: usize,
+    sections: tables::Sections,
+    tables_complete: bool,
+    unbacked_write: bool,
+) -> (Vec<Range<u64>>, bool) {
+    let mut known_writes = Vec::new();
     let mut conflicts = Vec::new();
     if tables_complete {
         // Both the local and the import tables can write the same bytes.
-        let mut writes: Vec<_> = image
-            .pointer_relocations
+        let mut writes: Vec<_> = image.pointer_relocations[first_relocation..]
             .iter()
             .filter_map(|entry| {
                 let end = entry.source.end().ok()?;
@@ -380,12 +417,18 @@ fn finish_host_fixups(image: &mut Executable, tables_complete: bool) {
             if conflict {
                 conflicts.push(group.clone());
             }
-            module.fixup_writes.push(group);
+            known_writes.push(group);
         }
-        image.pointer_relocations_incomplete |= !conflicts.is_empty();
+        if !conflicts.is_empty() {
+            let mut index = 0;
+            image.pointer_relocations.retain(|entry| {
+                let keep = index < first_relocation || !overlaps(&conflicts, entry.source);
+                index += 1;
+                keep
+            });
+        }
     } else {
-        image.pointer_relocations.clear();
-        image.pointer_relocations_incomplete = true;
+        image.pointer_relocations.truncate(first_relocation);
     }
 
     // A destination row has its source in the payload. The separate table
@@ -393,7 +436,7 @@ fn finish_host_fixups(image: &mut Executable, tables_complete: bool) {
     for row in &mut image.records {
         if row.kind == StructureKind::Relocation
             && row.target.is_some()
-            && [module.code, module.data]
+            && [sections.code, sections.data]
                 .into_iter()
                 .flatten()
                 .any(|payload| payload.contains(row.record.offset))
@@ -408,6 +451,10 @@ fn finish_host_fixups(image: &mut Executable, tables_complete: bool) {
             });
         }
     }
+    (
+        known_writes,
+        unbacked_write || !tables_complete || !conflicts.is_empty(),
+    )
 }
 
 fn overlaps(writes: &[Range<u64>], source: FileRange) -> bool {

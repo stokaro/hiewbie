@@ -3256,6 +3256,40 @@ try {
     assert.deepEqual(await readFile(netwareFixture), netwareBytes);
     console.log("PASS: Chromium found a NetWare near branch and a checked fixup in file-only data.");
 
+    const netwareShared = join(directory, "shared-references.nlm");
+    const netwareSharedBytes = Buffer.alloc(0x230);
+    netwareBytes.copy(netwareSharedBytes, 0, 0, 0x95);
+    netwareSharedBytes.write("MeSsAgEs", 0x95, "ascii");
+    for (const [at, value] of [
+        [42, 0x120], [50, 0x140], [78, 0], [82, 0],
+        [0xbd, 0x1a0], [0xc1, 0x10], [0xc5, 0x1c0], [0xc9, 8],
+        [0xcd, 0x1d0], [0xd1, 2],
+        [0x1a8, 1], [0x1c0, 4], [0x1d0, 0x40000008], [0x1d4, 0x80000000],
+    ]) {
+        netwareSharedBytes.writeUInt32LE(value, at);
+    }
+    await writeFile(netwareShared, netwareSharedBytes);
+    await selectFile("#file", netwareShared);
+    await poll("NetWare SHARELIB reference fixture", async () =>
+        (await text("#filename")) === "shared-references.nlm");
+    await mode("Hex");
+    await goto("1A4");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text("#popup"), /References to NetWare file\+1A4/);
+    assert.match(await text(referenceRows), /00000000000001C0.*Relocated pointer.*04000000/);
+    await referenceButton("Go to source");
+    await waitPosition("00000000000001C0");
+    await key("Backspace");
+    await waitPosition("00000000000001A4");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    await goto("1C1");
+    await key("F6");
+    await waitPosition("00000000000001A8");
+    assert.deepEqual(await readFile(netwareShared), netwareSharedBytes);
+    console.log("PASS: Chromium searched checked SHARELIB data and code file offsets and restored the query on return.");
+
     for (const [kind, segment, offset, target, instruction] of [
         ["far", 1, 4, "0000000000000054", "2E66FF1E2000"],
         ["near", 3, 0x30, "00000000000000A0", "2E66FF162000"],

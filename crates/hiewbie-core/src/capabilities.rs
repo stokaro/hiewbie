@@ -260,10 +260,11 @@ const fn netware_v4(id: &'static str, modes: &'static [&'static str]) -> Capabil
         byte_orders: &["little"],
         limitations: &[
             "NetWare/x86 fixed header, code-relative procedures, checked payloads, autoload, public and debug names, external imports and local fixup sites.",
-            "Optional version, copyright, extended and vendor records retain their file spans. Packed modules and shared loader data remain outside the current reader. No loader or device operations.",
+            "Optional version, copyright, extended and vendor records retain their file spans. Checked SHARELIB loader tables and local fixup queries include file-only destinations. Packed modules and loader or device operations remain outside scope.",
         ],
         evidence: &[
             "tests/fixtures/netware_images.rs",
+            "tests/fixtures/netware_shared_conformance.rs",
             "crates/hiewbie-core/src/formats/netware_tests.rs",
             "docs/evidence/hiew-8.63-windows-netware-headers.json",
         ],

@@ -7,3 +7,8 @@ mod netware_fixture;
 fn sharelib_preserves_checked_byte_ranges_and_independent_host_metadata() {
     assert_eq!(conformance::check_shared(), 10);
 }
+
+#[test]
+fn netware_file_only_references_preserve_checked_local_fixups() {
+    assert_eq!(conformance::check_file_references(), 24);
+}
