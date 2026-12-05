@@ -264,6 +264,9 @@ table does not imply that a selected backend implements every extension.
   static target.
   Undefined CP15 memory, data-processing, and secondary-register transfer
   encodings retain their four bytes and supply no static target.
+  Primary Thumb-2 CP14 and CP15 register transfers accept the Armv8-A SP
+  operand in unrestricted Decode. Earlier ARMv6T2 operand rejection keeps
+  the four stored bytes and supplies no static target.
   In classic ARMv6 Thumb, unmatched link prefixes and detached suffixes
   preserve one stored halfword. Valid paired calls retain all four bytes.
   An A32 or Thumb instruction spanning the top of the 32-bit address space
@@ -274,6 +277,8 @@ table does not imply that a selected backend implements every extension.
   An A64 source word crossing the top of the 64-bit address space keeps its
   four stored bytes and supplies no target. Raw bytes without a representable
   address remain visible as data at their file offsets.
+  A64 Advanced SIMD copy width checks preserve the four bytes of rejected
+  encodings and keep Decode and aligned reference sources on word boundaries.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
   In mapped images, check the source, complete pointer slot, and destination
@@ -346,6 +351,12 @@ each capability requires independent fixtures and acceptance evidence.
   for repeat. In Text with Unicode OEM selected, use a single `Unic:` field,
   case control on Tab and Up/Down, and absolute alignment on F6. Arbitrary
   Unicode folding is a separate capability [S12].
+  Semantic instruction search respects checked mapped data boundaries. Exact
+  byte search can include those ranges.
+  Semantic scans skip unmapped and ambiguous intervals in both directions
+  without reading their bytes.
+  An unmapped origin can use a checked executable address as the assembly
+  template while retaining the physical scan origin and scope.
 - **SEARCH-002**: Support forward/backward, whole-file/selection, repeat, and cancellation.
   The block scope includes both selected endpoint bytes and accepts matches
   that fit entirely inside the range. F4 can select Block before a mark

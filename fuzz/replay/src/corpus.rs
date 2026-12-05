@@ -307,6 +307,18 @@ pub fn seeds() -> Vec<Seed> {
             "lx-bad-page",
             linear_fixture::with_bad_first_page(true, true),
         ),
+        (
+            "le-range-page-raw",
+            linear_fixture::compact_with_first_page_kind(false, 4),
+        ),
+        (
+            "le-unknown-packed-page-raw",
+            linear_fixture::compact_with_first_page_kind(false, 5),
+        ),
+        (
+            "lx-unused-page-raw",
+            linear_fixture::compact_with_first_page_kind(true, 4),
+        ),
         ("le-iterated-page", linear_fixture::le_iterated(true)),
         ("le-iterated-slot", linear_fixture::le_iterated_slot(true)),
         ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),
@@ -327,8 +339,10 @@ pub fn seeds() -> Vec<Seed> {
         ("ne-relocations", ne_fixture::with_fixups()),
         ("ne-iterated", ne_fixture::with_iterated(true)),
         ("ne-iterated-fixups", ne_fixture::with_iterated_fixups()),
-        ("ne-link3-short", ne_fixture::with_link3(0x30)),
-        ("ne-link3-aligned", ne_fixture::with_link3(0x34)),
+        ("ne-link1-short", ne_fixture::with_early_linker(1, 0x30)),
+        ("ne-link2-short", ne_fixture::with_early_linker(2, 0x32)),
+        ("ne-link3-short", ne_fixture::with_early_linker(3, 0x30)),
+        ("ne-link3-aligned", ne_fixture::with_early_linker(3, 0x34)),
         ("ne-link4-compact", ne_fixture::with_link4(0x34, true)),
         (
             "ne-link4-bad-module-reference",

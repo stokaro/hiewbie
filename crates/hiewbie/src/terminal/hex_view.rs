@@ -284,7 +284,14 @@ impl<S: ByteSource> Ui<S> {
         };
         let detail = match format {
             Some(BinaryFormat::Pe32) => pe32_title_detail("", &address),
-            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk | BinaryFormat::Ne) => {
+            Some(
+                BinaryFormat::Nlm
+                | BinaryFormat::Lan
+                | BinaryFormat::Dsk
+                | BinaryFormat::Ne
+                | BinaryFormat::Le
+                | BinaryFormat::Lx,
+            ) => {
                 let position = format!("{mode}{address}");
                 format!("{position:>26}")
             }
@@ -367,6 +374,10 @@ impl<S: ByteSource> Ui<S> {
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
             Some(BinaryFormat::Com) => format!("{context:>4}{:>4}{address:>18}", "COM"),
             Some(BinaryFormat::Ne) => format!("{context:>4}{:>4}{address:>18}", "NE"),
+            Some(format @ (BinaryFormat::Le | BinaryFormat::Lx)) => {
+                let position = format!("{format}{address}");
+                format!("{context:>4}{position:>22}")
+            }
             Some(BinaryFormat::Pe32) => pe32_title_detail(context, &address),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
             _ => format!("{context:>context_width$}{address:>address_width$}"),
@@ -420,7 +431,28 @@ impl<S: ByteSource> Ui<S> {
             &bookmarks
         };
         if area.width < 63 {
-            let title = format!(" {address} {scope}{access} {state} {context}");
+            let title = if self.editor.mode() == hiewbie_core::ViewMode::Code {
+                let context = if address.len() + context.len() + 2 > usize::from(area.width) {
+                    match context {
+                        "ARMv6" | "ARMv6T2" => "ARM",
+                        "THM v6" | "THM v6T2" => "THM",
+                        _ => context,
+                    }
+                } else {
+                    context
+                };
+                let dirty = if self.editor.document().is_dirty() {
+                    "*"
+                } else {
+                    ""
+                };
+                format!(
+                    " {context} {} {dirty}{scope}{access} {state}",
+                    address.trim_start()
+                )
+            } else {
+                format!(" {address} {scope}{access} {state} {context}")
+            };
             frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
         } else {
             const STATUS_WIDTH: u16 = 58;

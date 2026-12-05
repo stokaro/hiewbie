@@ -878,6 +878,98 @@ pub fn check_independent_chains() -> usize {
     cases
 }
 
+pub fn check_malformed_chain_imports() -> usize {
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    let records = f::CHAIN + 64;
+    let target = file(f::CODE);
+    let bind = file(f::SLOT);
+    let rebase = file(f::SLOT + 8);
+    let branch = f::CODE + 0x20;
+    let mut cases = 0;
+    for (format, width, bad_record, problem) in [
+        (1, 4, 9, "Mach-O dyld library ordinal is invalid"),
+        (2, 8, 0xfc, "Mach-O dyld special library ordinal is invalid"),
+        (
+            3,
+            16,
+            1 | (1 << 17),
+            "reserved Mach-O chained import bits are nonzero",
+        ),
+    ] {
+        let mut bytes = f::modern(6);
+        let pool = records + 2 * width;
+        bytes[records..pool + 8].fill(0);
+        f::put32(&mut bytes, f::CHAIN + 12, (pool - f::CHAIN) as u32);
+        f::put32(&mut bytes, f::CHAIN + 16, 2);
+        f::put32(&mut bytes, f::CHAIN + 20, format);
+        f::put32(
+            &mut bytes,
+            f::CHAIN_COMMAND + 12,
+            (pool + 8 - f::CHAIN) as u32,
+        );
+        f::put32(&mut bytes, records, bad_record);
+        f::put32(&mut bytes, records + width, 1);
+        bytes[pool..pool + 8].copy_from_slice(b"_target\0");
+        f::put64(&mut bytes, f::SLOT + 8, (2 << 51) | f::CODE as u64);
+        f::put64(&mut bytes, f::SLOT + 16, (1 << 63) | 1);
+        for (start, slot) in [(branch, f::SLOT + 8), (branch + 8, f::SLOT)] {
+            bytes[start..start + 2].copy_from_slice(&[0xff, 0x25]);
+            f::put32(&mut bytes, start + 2, (slot - start - 6) as u32);
+        }
+
+        let mut document = Document::new(MemorySource::new(bytes.clone()));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert!(table.notes.iter().any(|note| note.contains(problem)));
+        let at = |offset| {
+            table
+                .entries
+                .iter()
+                .find(|row| row.record.offset == offset)
+                .unwrap()
+        };
+        let malformed = at(file(records));
+        let binding = at(bind);
+        for row in [malformed, binding] {
+            assert_eq!(row.name, "Import #0");
+            assert!(row.library.is_none() && row.ordinal.is_none());
+            assert!(row.detail.contains(problem));
+        }
+        assert_eq!(malformed.record.len, width as u64);
+        assert_eq!(malformed.target, SymbolTarget::Unavailable);
+        assert_eq!(binding.record.len, 8);
+        assert_eq!(binding.target.file_offset(&image), Ok(bind));
+        assert_eq!(at(file(f::SLOT + 16)).name, "_target");
+        assert_eq!(at(rebase).target.file_offset(&image), Ok(target));
+
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(file(branch))).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), target);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), file(branch));
+        editor.dispatch(Command::Goto(file(branch + 8))).unwrap();
+        let history = editor.navigation_order();
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor(), file(branch + 8));
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!((editor.cursor(), editor.mode()), (bind, ViewMode::Hex));
+
+        editor.dispatch(Command::Goto(target)).unwrap();
+        assert_eq!(find_reference(&mut editor), SearchProgress::Found(rebase));
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!((hit.source.offset, hit.record.offset), (rebase, rebase));
+        assert_eq!(hit.bytes(), &bytes[f::SLOT + 8..f::SLOT + 16]);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+        assert!(!editor.document().is_dirty());
+        cases += 1;
+    }
+    cases
+}
+
 fn find_reference(editor: &mut Editor<MemorySource>) -> SearchProgress {
     editor.dispatch(Command::FindReferences).unwrap();
     (0..1024)

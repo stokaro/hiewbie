@@ -133,6 +133,56 @@ fn linker3_ne_uses_only_recorded_header_fields_to_map_segments() {
 }
 
 #[test]
+fn early_ne_replay_keeps_flag_cells_and_loader_records_independent() {
+    for (major, table, header_len) in [
+        (1, 0x30, 0x30),
+        (2, 0x32, 0x30),
+        (3, 0x30, 0x30),
+        (3, 0x32, 0x30),
+        (3, 0x34, 0x34),
+        (4, 0x34, 0x34),
+        (4, 0x36, 0x34),
+        (4, 0x40, 0x40),
+    ] {
+        let image = inspect_bytes(fixtures::with_early_linker(major, table));
+        let header = image.ne.unwrap();
+        assert_eq!(header.header, range(HEADER, header_len));
+        assert_eq!(header.segment_table, Some(range(HEADER + table, 32)));
+
+        let flags = image
+            .fields
+            .iter()
+            .find(|field| field.name == "NE.Flags")
+            .unwrap();
+        assert_eq!(flags.value, 0x0321);
+        assert_eq!(flags.range, range(HEADER + 0x0c, 2));
+        for absent in [
+            "NE.TargetOS",
+            "NE.AdditionalFlags",
+            "NE.ResourceCount",
+            "NE.ExpectedVersion",
+        ] {
+            assert_eq!(
+                image.fields.iter().any(|field| field.name == absent),
+                header_len == 0x40,
+                "linker {major}, table {table:02X}: {absent}"
+            );
+        }
+
+        let record = |name| image.records.iter().find(|row| row.name == name).unwrap();
+        let module = record("ModuleRef #1 KERNEL");
+        assert_eq!(module.record, range(0xf4, 2));
+        assert_eq!(module.target, Some(range(0xf9, 7)));
+        let entry = record("Entry #4");
+        assert_eq!(entry.record, range(0x109, 6));
+        let data = if header_len == 0x30 { 0x400 } else { DATA };
+        assert_eq!(entry.target, Some(range(data + 2, 1)));
+        assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+        assert_eq!(image.va_to_file(address(2, 0)), Ok(offset(data)));
+    }
+}
+
+#[test]
 fn short_ne_header_keeps_dos_fallback_when_segment_storage_is_invalid() {
     let mut bytes = fixtures::with_link3(0x30);
     put16(&mut bytes, HEADER + 0x30 + 8, 1);

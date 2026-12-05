@@ -1414,6 +1414,17 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     assert_eq!(fs::read(&path).unwrap(), original);
     assert!(text(invoke(&path, &["--dump", "--offset=130"])).contains("7F 00"));
 
+    netware::put32(&mut original, 24, 0x84);
+    netware::put32(&mut original, 42, 0x18800);
+    netware::put32(&mut original, 50, 0x19a31);
+    fs::write(&path, &original).unwrap();
+    let error = invoke(&path, &["--headers"]);
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("packed NetWare version 4"));
+    let dump = text(invoke(&path, &["--dump"]));
+    assert!(dump.contains("4E 65 74 57"));
+    assert!(dump.contains("84 00 00 00"));
+
     netware::put32(&mut original, 24, 5);
     fs::write(&path, original).unwrap();
     let error = invoke(&path, &["--headers"]);
@@ -2281,6 +2292,139 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
 }
 
 #[test]
+fn legacy_export_targets_follow_entry_edits_undo_and_exact_save() {
+    let directory = tempfile::tempdir().unwrap();
+    for (family, mut original, name, entry_record, target) in [
+        ("NE", ne::with_named_exports(), "Zebra", 0x102, ne::DATA + 2),
+        (
+            "LE",
+            linear::with_tables(false),
+            "Run",
+            linear::ENTRY_TABLE + 4,
+            linear::ENTRY,
+        ),
+        (
+            "LX",
+            linear::with_tables(true),
+            "Run",
+            linear::ENTRY_TABLE + 4,
+            linear::ENTRY,
+        ),
+    ] {
+        let path = directory.path().join(format!("{family}.exe"));
+        fs::write(&path, &original).unwrap();
+        let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
+        let export_record = if family == "NE" { 0xe7 } else { entry_record };
+        let select = |editor: &mut Editor<FileSource>, target: usize| {
+            editor.refresh_analysis();
+            let image = editor.executable().unwrap();
+            let index = if family == "NE" {
+                image
+                    .ne_exports()
+                    .iter()
+                    .find(|row| row.name == name)
+                    .unwrap()
+                    .record_index
+            } else {
+                image
+                    .linear_exports()
+                    .iter()
+                    .find(|row| row.name == name)
+                    .unwrap()
+                    .record_index
+            };
+            let record = &image.records[index];
+            assert_eq!(record.record.offset.get(), export_record as u64);
+            assert_eq!(record.target.unwrap().offset.get(), target as u64);
+            image.structure_ref(index).unwrap()
+        };
+        let follow = |editor: &mut Editor<FileSource>, reference, target: usize| {
+            editor
+                .dispatch(EditCommand::GotoStructureInCode(reference))
+                .unwrap();
+            assert_eq!(editor.mode(), ViewMode::Code);
+            assert_eq!(editor.cursor().get(), target as u64);
+        };
+
+        let before = select(&mut editor, target);
+        follow(&mut editor, before, target);
+        editor.dispatch(EditCommand::BeginEdit).unwrap();
+        let edit_offset = entry_record + 1;
+        let changed = original[edit_offset] + 1;
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(edit_offset as u64), &[changed])
+            .unwrap();
+        let history = editor.navigation_order();
+        assert_stale_structure(&mut editor, before);
+        assert_eq!(editor.navigation_order(), history);
+        let edited = select(&mut editor, target + 1);
+        editor
+            .dispatch(EditCommand::GotoStructureRecord(edited))
+            .unwrap();
+        assert_eq!(editor.cursor().get(), export_record as u64);
+        follow(&mut editor, edited, target + 1);
+
+        editor.dispatch(EditCommand::Undo).unwrap();
+        assert!(!editor.document().is_dirty());
+        assert_stale_structure(&mut editor, edited);
+        let undone = select(&mut editor, target);
+        follow(&mut editor, undone, target);
+        editor.dispatch(EditCommand::Redo).unwrap();
+        assert_stale_structure(&mut editor, undone);
+        let pending = select(&mut editor, target + 1);
+
+        assert_eq!(editor.dispatch(EditCommand::Save).unwrap(), Effect::Save);
+        let source = save_document(editor.document_mut()).unwrap();
+        editor.complete_save(source);
+        original[edit_offset] = changed;
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(!editor.document().is_dirty());
+        assert_stale_structure(&mut editor, pending);
+        let persisted = select(&mut editor, target + 1);
+        follow(&mut editor, persisted, target + 1);
+
+        let listing = text(invoke(&path, &["--structures"]));
+        let name_row = listing
+            .split_once(&format!("ResidentName {name}\n"))
+            .unwrap()
+            .1;
+        assert_eq!(
+            name_row.lines().nth(1).unwrap().trim(),
+            format!("Target: FO {:016X}+1", target + 1),
+        );
+    }
+}
+
+#[test]
+fn linear_cli_reports_source_spans_for_unbacked_and_forwarded_exports() {
+    let directory = tempfile::tempdir().unwrap();
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let path = directory.path().join(format!("{family}.exe"));
+        let original = linear::with_export_variants(lx);
+        fs::write(&path, &original).unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let output = text(invoke(&path, &["--structures"]));
+        for (ordinal, range, meaning) in [
+            (3, "000000000000028E+5", "object 1:1000"),
+            (5, "000000000000029C+7", "module 1, ordinal 22"),
+            (6, "00000000000002A3+7", "module 1, name offset 1"),
+        ] {
+            let mut record = output
+                .split_once(&format!("{family}.Entry[{ordinal}]\n"))
+                .unwrap()
+                .1
+                .lines();
+            assert_eq!(record.next().unwrap().trim(), format!("Record: FO {range}"));
+            assert!(record.next().unwrap().contains("Target: unavailable"));
+            assert!(record.next().unwrap().contains(meaning));
+        }
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+    }
+}
+
+#[test]
 fn malformed_linear_page_records_remain_inspectable_and_repairable_as_raw_bytes() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("bad-page.exe");
@@ -2554,10 +2698,14 @@ fn compact_ne_cli_repairs_one_module_offset_without_renumbering_records() {
 fn short_ne_cli_preserves_padding_and_segment_descriptors_on_save() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("link3.exe");
-    let mut original = ne::with_link3(0x32);
+    let mut original = ne::with_early_linker(2, 0x32);
     original[ne::HEADER + 0x30..ne::HEADER + 0x32].copy_from_slice(&[0x5a, 0xa5]);
     fs::write(&path, &original).unwrap();
     let headers = text(invoke(&path, &["--headers"]));
+    assert!(
+        headers.contains("NE.Flags = 0x321; FO 000000000000008C+2"),
+        "{headers}"
+    );
     for absent in ["SectorShift", "MovableEntryCount", "TargetOS"] {
         assert!(!headers.contains(absent), "{headers}");
     }
@@ -2571,10 +2719,19 @@ fn short_ne_cli_preserves_padding_and_segment_descriptors_on_save() {
     }
     let mut document = Document::new(FileSource::open(&path).unwrap());
     document.overwrite(FileOffset::new(0x400), &[0x7f]).unwrap();
+    document
+        .overwrite(FileOffset::new((ne::HEADER + 0x0c) as u64), &[0x25])
+        .unwrap();
     save_document(&mut document).unwrap();
     original[0x400] = 0x7f;
+    original[ne::HEADER + 0x0c] = 0x25;
     assert_eq!(fs::read(&path).unwrap(), original);
     assert_eq!(text(invoke(&path, &["--structures"])), structures);
+    let updated = text(invoke(&path, &["--headers"]));
+    assert!(updated.contains("NE.Flags = 0x325; FO 000000000000008C+2"));
+    for absent in ["SectorShift", "MovableEntryCount", "TargetOS"] {
+        assert!(!updated.contains(absent), "{updated}");
+    }
 }
 
 #[test]

@@ -2054,6 +2054,28 @@ def decode_opcode_column(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(data, mtime_ns=mtime)
 
+    with PtySession(
+        binary, path, "Decode opcode column at the minimum size",
+        editor_options=("--mode", "code", "--arch", "x86-32", "--base", "0x100000000",
+                        "--offset", "5"),
+    ) as session:
+        before = len(session.output)
+        session.resize(23, 5)
+        compact = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
+        if b"32 .00000001`00000005" not in compact or b"12 lea" not in compact:
+            session.fail("compact Decode lost the profile, selected byte, or mnemonic")
+        session.send(F3, "Edit the selected byte in the compact opcode column")
+        session.send(b"4", "Change its high nibble", expect_output=b"42")
+        session.send(ESC, "Discard the nibble")
+        before = len(session.output)
+        session.resize(100, 35)
+        wide = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
+        if b"8D8078563412" not in wide:
+            session.fail("widening Decode did not restore the full opcode column")
+        session.send(F10, "Exit without changing the file", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
 
 def held_shift_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     path, mtime_ns = fixture(directory)

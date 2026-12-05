@@ -93,12 +93,13 @@ impl Plan {
 struct Import {
     name: Option<String>,
     name_offset: u64,
-    library: String,
+    library: Option<String>,
     ordinal: Option<u64>,
     weak: bool,
     addend: i64,
     record: u64,
     width: u64,
+    record_problem: Option<FormatError>,
 }
 
 impl Import {
@@ -131,7 +132,11 @@ impl Import {
     }
 
     fn describe(&self, entry: &mut Symbol) {
-        entry.library = Some(self.library.clone());
+        if let Some(problem) = &self.record_problem {
+            entry.detail.push_str(&format!("; {problem}"));
+            return;
+        }
+        entry.library.clone_from(&self.library);
         entry.ordinal = self.ordinal;
         if self.weak {
             entry.detail.push_str("; weak import");
@@ -204,17 +209,15 @@ fn read_import<S: ByteSource>(
     let mut cursor = data.cursor(table.offset + index * width);
     let record = cursor.at();
     let bytes = cursor.take(width, reader)?;
-    let (bits, weak, name_offset, addend, ordinal_width) = if width == 16 {
+    let (bits, weak, name_offset, addend, ordinal_width, reserved) = if width == 16 {
         let word = u64_at(bytes, 0, endian);
-        if (word >> 17) & 0x7fff != 0 {
-            return Err(reader.invalid("reserved Mach-O chained import bits are nonzero", record));
-        }
         (
             word & 0xffff,
             word & 0x1_0000 != 0,
             word >> 32,
             u64_at(bytes, 8, endian) as i64,
             16,
+            (word >> 17) & 0x7fff != 0,
         )
     } else {
         let word = u64::from(u32_at(bytes, 0, endian));
@@ -223,23 +226,37 @@ fn read_import<S: ByteSource>(
         } else {
             0
         };
-        (word & 0xff, word & 0x100 != 0, word >> 9, addend, 8)
+        (word & 0xff, word & 0x100 != 0, word >> 9, addend, 8, false)
     };
     let raw_ordinal = if bits >= (1 << ordinal_width) - 15 {
         signed_bits(bits, ordinal_width)
     } else {
         bits as i64
     };
-    let (library, ordinal) = library(reader, metadata, raw_ordinal, record)?;
-    let name = match (table.symbols_format, expanded_names) {
-        (0, _) => Some(read_import_name(
+    // The table already established this record's width. Keep its index and
+    // span when the descriptor cannot identify a library or a trusted name.
+    let library = if reserved {
+        Err(reader.invalid("reserved Mach-O chained import bits are nonzero", record))
+    } else {
+        library(reader, metadata, raw_ordinal, record)
+    };
+    let (library, ordinal, record_problem) = match library {
+        Ok((library, ordinal)) => (Some(library.to_owned()), ordinal, None),
+        Err(problem) => (None, None, Some(problem)),
+    };
+    let name = match (
+        record_problem.is_none(),
+        table.symbols_format,
+        expanded_names,
+    ) {
+        (true, 0, _) => Some(read_import_name(
             reader,
             data,
             table.strings,
             name_offset,
             record,
         )),
-        (ZLIB_SYMBOLS_FORMAT, Some(pool)) => {
+        (true, ZLIB_SYMBOLS_FORMAT, Some(pool)) => {
             Some(expanded_import_name(reader, pool, name_offset, record))
         }
         _ => None,
@@ -253,12 +270,13 @@ fn read_import<S: ByteSource>(
         Import {
             name,
             name_offset,
-            library: library.to_owned(),
+            library,
             ordinal,
             weak,
             addend,
             record,
             width: width as u64,
+            record_problem,
         },
         name_problem,
     ))
@@ -324,6 +342,7 @@ pub(super) struct ChainLoad {
     import_text: usize,
     expanded_name_text: usize,
     reported_name_problem: bool,
+    reported_record_problem: bool,
     starts: Option<Starts>,
     spans: BTreeMap<usize, usize>,
     segment: usize,
@@ -386,7 +405,13 @@ impl ChainLoad {
                     self.expanded_names.as_deref(),
                 )?;
                 let name_len = import.name.as_ref().map_or(0, String::len);
-                self.import_text += import.library.len();
+                self.import_text += import.library.as_ref().map_or(0, String::len);
+                if !self.reported_record_problem
+                    && let Some(problem) = &import.record_problem
+                {
+                    reader.note(output, &format!("{}: {problem}", data.label))?;
+                    self.reported_record_problem = true;
+                }
                 if plan.imports.symbols_format == ZLIB_SYMBOLS_FORMAT {
                     if self.expanded_name_text + name_len > MAX_PAYLOAD_BYTES {
                         import.name = None;

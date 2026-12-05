@@ -582,6 +582,24 @@ SIMD and floating-point treatment.
 [Arm T32 coprocessor allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=249) ·
 [Arm ARMv7 CP15 rules](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1442)
 
+Unrestricted Decode follows the Armv8-A SP operand rule for primary T32
+CP14 and CP15 `MCR`, `MRC`, `MCRR`, and `MRRC`. The ARMv6T2 profile
+retains the earlier register restriction and keeps each rejected word as
+four raw bytes. The legacy generic and second-space register forms retain
+their SP restriction. The `MRC` flag destination and the distinct
+destinations of `MRRC` continue to follow their separate encoding rules.
+[Arm DDI 0487B.a, MCR and MCRR](https://cs140e.sergio.bz/docs/ARMv8-Reference-Manual.pdf#page=3249) ·
+[Arm DDI 0487B.a, MRC and MRRC](https://cs140e.sergio.bz/docs/ARMv8-Reference-Manual.pdf#page=3271)
+
+LLVM MC 23.1.6 targeting `thumbv8a-none-eabi` assembled CP14 and CP15
+controls for all four forms, including SP in either paired-register slot.
+The [system fixture](../tests/fixtures/arm-system-revision.tsv) checks
+classic Thumb boundaries, exact operands, truncation, and rejected field
+mutations. The [stateful replay](../tests/fixtures/arm_system_conformance.rs)
+changes the profile with a previous F6 hit, checks both IT slots, and
+verifies Follow, Return, and the original source bytes of the next branch
+in both instruction byte orders.
+
 Native and WASM replay check the assembled operands and reserved cases in
 little-endian and BE32 storage. Classic Thumb keeps its two-byte boundary
 for detached call suffixes. ARMv6T2 consumes four bytes and one IT slot
@@ -1202,3 +1220,14 @@ has the following coverage within the qualified instruction families.
 | Branches beyond an ELF mapping section | [Shared navigation replay](../tests/fixtures/arm_mode_navigation_conformance.rs) checks Thumb B and A32 BLX to the same unmarked executable bytes in linked little-endian, BE32, and BE8 ELF32. Follow keeps the statically determined Thumb mode. F6 finds the original stored branch bytes, and Return restores the selected row. |
 | Thumb reference history | The same replay cycles between two distant IT blocks. The aligned scan restores each condition in both storage orders. The bytewise scan leaves the context unknown, and editing or undoing retires the saved hits. |
 | Malformed input | The instruction tests retain the upstream strict-mode panic regression. The [portable corpus](fuzzing.md) verifies bounded progress for native and WASM decoding. |
+
+The consolidated ARMv6 acceptance in
+[#217](https://github.com/stokaro/hiewbie/issues/217) has no remaining mandatory
+baseline case. The family inventory above maps every ARMv6 A32 and classic
+Thumb allocation to its decoder path and fixture, while the extension table
+gives ARMv6K, Armv7, Armv8-A, optional coprocessor, VFP, and Advanced SIMD
+forms an explicit disposition. The shared fixtures run through native and
+WASM replay. Chromium additionally checks the changed system-transfer,
+revision, IT-state, reference, and stored-byte behavior. Exact tested revisions
+and platform runs remain attached to the finishing pull request and CI rather
+than being inferred from cross-compilation.

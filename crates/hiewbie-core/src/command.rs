@@ -22,8 +22,8 @@ use crate::references::{
     ReferenceSearch,
 };
 use crate::search::{
-    InstructionPatternPlan, InstructionSearchContext, InstructionSearchMapping,
-    InstructionSearchRevision, SearchSession,
+    InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
+    InstructionSearchMapping, InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolKind, SymbolTable, SymbolTarget};
@@ -732,7 +732,12 @@ impl<S: ByteSource> Editor<S> {
             self.mode == ViewMode::Code
                 || matches!(
                     image.format,
-                    BinaryFormat::Pe32 | BinaryFormat::Pe64 | BinaryFormat::Com | BinaryFormat::Ne
+                    BinaryFormat::Pe32
+                        | BinaryFormat::Pe64
+                        | BinaryFormat::Com
+                        | BinaryFormat::Ne
+                        | BinaryFormat::Le
+                        | BinaryFormat::Lx
                 )
         }) {
             return image
@@ -787,16 +792,23 @@ impl<S: ByteSource> Editor<S> {
     /// Assemble at the current checked mapped or raw address without creating an edit.
     /// Executable symbol tables are consulted on demand for names in the source.
     pub fn assemble_at_cursor(&mut self, source: &str) -> Result<Vec<Vec<u8>>, Error> {
-        self.assemble_at_offset(source, self.cursor, false, None)
+        self.assemble_at_offset(source, self.cursor, false)
     }
 
-    /// Assemble a search pattern at the current address with a local instruction mode.
+    /// Assemble a search pattern at its template address with a local instruction mode.
     pub fn assemble_search_instruction(
         &mut self,
         source: &str,
         mode: DecodeMode,
     ) -> Result<Vec<Vec<u8>>, Error> {
-        self.assemble_at_offset(source, self.cursor, false, Some(mode))
+        self.refresh_flat_assembly()?;
+        let context = self.decode_context();
+        let address =
+            self.search_template_address(mode, false, &self.instruction_search_mappings())?;
+        assembly::assemble(source, mode, context.endian, address, |name| {
+            self.resolve_assembly_symbol(name)
+        })
+        .map_err(Error::Assembly)
     }
 
     /// Enumerate encodings at the address after the selected search prefix.
@@ -882,7 +894,7 @@ impl<S: ByteSource> Editor<S> {
         SearchRequest::instructions(plan)
     }
 
-    /// Assemble the selected instruction sequence at the current address for
+    /// Assemble the selected instruction sequence at its template address for
     /// a search-dialog preview. This performs the same validation and candidate
     /// selection as [`Self::instruction_search_request`].
     pub fn instruction_search_preview(
@@ -905,7 +917,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// Preview and retain the selected x86 branch forms. An unavailable
-    /// displacement at the current address is represented by missing bytes.
+    /// displacement at the template address is represented by missing bytes.
     pub fn preview_selected_instruction_search(
         &mut self,
         parts: &mut [SelectedInstructionSearchPart],
@@ -951,27 +963,8 @@ impl<S: ByteSource> Editor<S> {
         }
 
         let context = self.decode_context();
-        let (address, mapped) = self.analysis.address_at(self.cursor)?;
-        if !mapped || self.cursor.get() >= self.document.len() {
-            return Err(analysis_error(
-                "Current offset has no file-backed instruction address",
-            ));
-        }
-        if self.analysis.executable.is_some()
-            && self.analysis.operand_offset(address, self.document.len())? != self.cursor
-        {
-            return Err(analysis_error(
-                "Instruction address does not map back to the current offset",
-            ));
-        }
-
-        // Search can start at any byte, including the final byte of a word in
-        // reverse. Only the assembly template needs an aligned address.
-        let mut address = if align_aarch64_template && mode == DecodeMode::Aarch64 {
-            VirtualAddress::new(address.get() & !3)
-        } else {
-            address
-        };
+        let mappings = self.instruction_search_mappings();
+        let mut address = self.search_template_address(mode, align_aarch64_template, &mappings)?;
         let mut compiled_parts = Vec::with_capacity(parts.len());
         let mut preview = Vec::new();
         for (part, branch) in parts {
@@ -1017,27 +1010,22 @@ impl<S: ByteSource> Editor<S> {
             compiled_parts.push(encoding);
         }
 
-        let (mappings, raw_base) = if let Some(image) = self.executable() {
-            let document_len = self.document.len();
-            let mappings = image
-                .regions
-                .iter()
-                .filter_map(|region| {
-                    let available = document_len.saturating_sub(region.file.offset.get());
-                    let len = region.file.len.min(region.memory_size).min(available);
-                    (len != 0).then_some(InstructionSearchMapping {
-                        file: FileRange {
-                            offset: region.file.offset,
-                            len,
-                        },
-                        address: region.address,
-                        executable: region.executable,
-                    })
-                })
-                .collect();
-            (mappings, None)
+        let (raw_base, data) = if let Some(image) = self.executable() {
+            let data =
+                if mode == DecodeMode::Aarch64 && self.analysis.uses_arm_instruction_mappings() {
+                    InstructionSearchData::ElfMappingsPending
+                } else {
+                    InstructionSearchData::checked(
+                        image.macho_code_data.clone(),
+                        image.macho_code_data_incomplete,
+                    )
+                };
+            (None, data)
         } else {
-            (Vec::new(), Some(context.base))
+            (
+                Some(context.base),
+                InstructionSearchData::checked(Vec::new(), false),
+            )
         };
 
         Ok((
@@ -1051,6 +1039,7 @@ impl<S: ByteSource> Editor<S> {
                 endian: context.endian,
                 arm_revision: context.arm_revision,
                 mappings,
+                data,
                 raw_base,
                 step,
             },
@@ -1059,24 +1048,67 @@ impl<S: ByteSource> Editor<S> {
         ))
     }
 
+    fn instruction_search_mappings(&self) -> Vec<InstructionSearchMapping> {
+        let document_len = self.document.len();
+        self.executable()
+            .into_iter()
+            .flat_map(|image| &image.regions)
+            .filter_map(|region| {
+                let available = document_len.saturating_sub(region.file.offset.get());
+                let len = region.file.len.min(region.memory_size).min(available);
+                (len != 0).then_some(InstructionSearchMapping {
+                    file: FileRange {
+                        offset: region.file.offset,
+                        len,
+                    },
+                    address: region.address,
+                    executable: region.executable,
+                })
+            })
+            .collect()
+    }
+
+    fn search_template_address(
+        &self,
+        mode: DecodeMode,
+        align_aarch64_template: bool,
+        mappings: &[InstructionSearchMapping],
+    ) -> Result<VirtualAddress, Error> {
+        let address = if let Some(image) = self.executable() {
+            image.unique_file_to_va(self.cursor).ok()
+        } else {
+            Some(self.analysis.address_at(self.cursor)?.0)
+        };
+        if self.cursor.get() < self.document.len()
+            && let Some(address) = address
+        {
+            // A reverse scan may start at the last byte of a word. Align the
+            // assembly template without changing that physical scan origin.
+            return Ok(if align_aarch64_template && mode == DecodeMode::Aarch64 {
+                VirtualAddress::new(address.get() & !3)
+            } else {
+                address
+            });
+        }
+        InstructionSearchMapping::first_template_address(mappings, mode.alignment()).ok_or_else(
+            || analysis_error("No checked file-backed instruction address for the search template"),
+        )
+    }
+
     fn assemble_at_offset(
         &mut self,
         source: &str,
         offset: FileOffset,
         block_pattern: bool,
-        mode_override: Option<DecodeMode>,
     ) -> Result<Vec<Vec<u8>>, Error> {
         self.refresh_flat_assembly()?;
         let context = self.decode_context();
-        let mode = mode_override
-            .or_else(|| {
-                if block_pattern {
-                    self.block_assembly_mode()
-                } else {
-                    context.mode
-                }
-            })
-            .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
+        let mode = if block_pattern {
+            self.block_assembly_mode()
+        } else {
+            context.mode
+        }
+        .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
         let (address, mapped) = self.analysis.address_at(offset)?;
         if !mapped || (offset.get() >= self.document.len() && !(block_pattern && context.raw)) {
             return Err(analysis_error(
@@ -1552,6 +1584,14 @@ impl<S: ByteSource> Editor<S> {
         (searching || collecting).then_some(bytes)
     }
 
+    /// Bytes read while the pending instruction search prepares ELF mapping symbols.
+    #[must_use]
+    pub fn instruction_search_preparation_bytes_read(&self) -> Option<usize> {
+        self.search
+            .pending_elf_mappings(&self.document, self.instruction_search_context())?;
+        self.analysis.arm_mapping_preparation_bytes_read()
+    }
+
     pub fn step_search(&mut self, budget: usize) -> Result<Option<SearchProgress>, Error> {
         match self.scan_search(budget)? {
             Some(SearchProgress::Found(_) | SearchProgress::NotFound) => {
@@ -1616,7 +1656,23 @@ impl<S: ByteSource> Editor<S> {
             return Ok(Some(progress));
         }
         let context = self.instruction_search_context();
-        self.search.scan(&mut self.document, context, budget)
+        let budget = if let Some(next) = self.search.pending_elf_mappings(&self.document, context) {
+            let Some((data, budget)) =
+                InstructionSearchData::prepare_elf(&mut self.analysis, &mut self.document, budget)
+                    .inspect_err(|_| self.cancel_search())?
+            else {
+                return Ok(Some(SearchProgress::Pending { next }));
+            };
+            self.search.set_instruction_data(data);
+            budget
+        } else {
+            budget
+        };
+        let progress = self.search.scan(&mut self.document, context, budget);
+        if progress.is_err() {
+            self.analysis.cancel_reference_preparation();
+        }
+        progress
     }
 
     /// Publish the completed scan on its unchanged document and interpretation.

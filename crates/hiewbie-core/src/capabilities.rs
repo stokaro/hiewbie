@@ -713,7 +713,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["le", "x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. Checked iterated maps and physical slots provide read-only logical bytes. Other LE packed encodings and full reference dialog parity remain open.",
+            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. Checked iterated maps and physical slots provide read-only logical bytes. Source-undefined LE range and packed kinds remain distinct raw descriptors; full reference dialog parity remains open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/linear_tests.rs",
@@ -728,7 +728,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["lx", "x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1, EXEPACK:2, and OS/4 SixPack provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Other packed encodings and full reference dialog parity remain open.",
+            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1, EXEPACK:2, and OS/4 SixPack provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Reserved LX kind 4 remains raw; full reference dialog parity remains open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/linear_tests.rs",
@@ -821,7 +821,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "NE header fields, segment navigation, and x86-16 near branches. Win16 and OS/2 expose entry bundles, export names, module references, resource ranges, and checked stored-segment fixups.",
             "Checked iterated segments have a read-only expanded view. Win16 version A0 self-loader records expose raw slots and relocation-backed local procedure targets.",
-            "Compact early NE headers retain the checked common tables and use the conventional 512-byte alignment when the field is absent. Six Win16 OS fixup subtypes expose their source sites. External and kernel-supplied destinations remain unresolved. Other header and OS fixup variants and private loader algorithms remain open.",
+            "Compact early NE headers retain exact common flag sources and independent entry, module, and segment records without reading absent fields from adjacent bytes. They use the conventional 512-byte alignment when the field is absent. Six Win16 OS fixup subtypes expose their source sites. External and kernel-supplied destinations remain unresolved. Other header and OS fixup variants and private loader algorithms remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/ne_tests.rs",
@@ -1013,7 +1013,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "LC_SYMTAB/nlist, export tries, classic dyld rebase/bind streams, indirect symbols and selected chained pointer formats. Threaded binding, compressed chained name pools and runtime values remain unavailable.",
+            "LC_SYMTAB/nlist, export tries, classic dyld streams, legacy ARM64e threaded binds, indirect symbols, and checked chained fixups. Symbols can inspect bounded zlib name pools. Cache destinations require external bases, and runtime bindings are unresolved.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",

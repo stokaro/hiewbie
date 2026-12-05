@@ -48,6 +48,9 @@ pub(super) fn decode(
     let rn = (word >> 16) as u8 & 15;
     let rm = word as u8 & 15;
     let read = word & 0x0010_0000 != 0;
+    // Armv8-A permits SP in primary T32 CP14/CP15 register transfers.
+    // Earlier Thumb encodings and legacy coprocessor spaces retain the restriction.
+    let forbid_thumb_sp = thumb && (revision.is_some() || second_space || cp < 14);
     let (opcode, operands) = if class == 14 {
         let opc2 = (word >> 5) as u8 & 7;
         if word & 0x10 == 0 {
@@ -57,7 +60,7 @@ pub(super) fn decode(
                 [creg(rt), creg(rn), creg(rm), Operand::Nothing],
             )
         } else {
-            if (!read && rt == 15) || (thumb && rt == 13) {
+            if (!read && rt == 15) || (forbid_thumb_sp && rt == 13) {
                 return Some(Err((
                     DecodeStatus::InvalidEncoding,
                     "invalid coprocessor transfer register",
@@ -76,7 +79,7 @@ pub(super) fn decode(
         // this for MCRR only. MRRC still requires two distinct outputs.
         if rt == 15
             || rn == 15
-            || (thumb && (rt == 13 || rn == 13))
+            || (forbid_thumb_sp && (rt == 13 || rn == 13))
             || (rt == rn && (read || revision.is_some()))
         {
             return Some(Err((

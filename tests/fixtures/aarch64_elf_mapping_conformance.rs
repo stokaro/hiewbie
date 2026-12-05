@@ -3,8 +3,9 @@
 use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::instructions::{DecodeMode, DecodeStatus};
 use hiewbie_core::{
-    ByteSource, Command, Document, Editor, FileOffset, MemorySource, ReferenceKind,
-    ReferenceListProgress, ReferenceScope, SearchProgress, ViewMode,
+    ByteSource, Command, Document, Editor, FileOffset, InstructionSearchPart,
+    InstructionSearchStep, MemorySource, ReferenceKind, ReferenceListProgress, ReferenceScope,
+    Search, SearchDirection, SearchProgress, SearchRequest, ViewMode,
 };
 
 use super::aarch64_images::{ARM64_BASE, ARM64_CODE_OFFSET, arm64_elf};
@@ -121,6 +122,67 @@ fn scan(
         .map(|_| editor.step_reference_list(3).unwrap())
         .find(|progress| *progress != ReferenceListProgress::Scanning);
     assert_eq!(progress, Some(expected));
+}
+
+pub(super) fn check_instruction_search_mapping_symbols() -> usize {
+    let mut cases = 0;
+    for big in [false, true] {
+        for file_type in [2, 3] {
+            let mut bytes = file(big, file_type);
+            for offset in [CODE, DATA, DESTINATION] {
+                put(&mut bytes, offset as usize, 0xd503_201f, 4, false); // nop
+            }
+            for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+                for direction in [SearchDirection::Forward, SearchDirection::Backward] {
+                    let mut editor = editor(bytes.clone());
+                    // Enter from Hex, before any Code rendering or F6 scan
+                    // could populate the mapping inventory.
+                    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+                    go(&mut editor, DATA);
+                    let mut request = editor
+                        .instruction_search_request(
+                            &[InstructionSearchPart {
+                                source: "nop".into(),
+                                candidate: 0,
+                            }],
+                            DecodeMode::Aarch64,
+                            step,
+                        )
+                        .unwrap();
+                    request.direction = direction;
+                    request.scope = Some(FileOffset::new(CODE)..FileOffset::new(DESTINATION + 4));
+                    let mut standalone = Search::from_request(
+                        &request,
+                        FileOffset::new(DATA),
+                        editor.document().generation(),
+                    );
+                    let standalone_result = (0..512)
+                        .map(|_| standalone.step(editor.document_mut(), 2).unwrap())
+                        .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+                    editor.start_search(request);
+                    let result = (0..512)
+                        .map(|_| editor.step_search(2).unwrap().unwrap())
+                        .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+                    let expected = match direction {
+                        SearchDirection::Forward => DESTINATION,
+                        SearchDirection::Backward => CODE,
+                    };
+                    assert_eq!(
+                        standalone_result,
+                        Some(SearchProgress::Found(FileOffset::new(expected)))
+                    );
+                    assert_eq!(
+                        result,
+                        Some(SearchProgress::Found(FileOffset::new(expected))),
+                        "ELF type={file_type}, big={big}, {step:?}, {direction:?}"
+                    );
+                    assert!(!editor.document().is_dirty());
+                    cases += 1;
+                }
+            }
+        }
+    }
+    cases
 }
 
 pub(super) fn check_mapping_symbols() -> usize {
@@ -459,6 +521,62 @@ impl ByteSource for CountedSource {
         self.read += count;
         Ok(count)
     }
+}
+
+pub(super) fn check_bounded_instruction_search_preparation() -> usize {
+    const BUDGET: usize = 3;
+    for big in [false, true] {
+        let document = Document::new(CountedSource {
+            source: MemorySource::new(with_ordinary_symbols(big)),
+            read: 0,
+        });
+        let mut editor = Editor::new(document, false);
+        let inline = FileOffset::new(DATA);
+        editor.dispatch(Command::Goto(inline)).unwrap();
+        editor.start_search(SearchRequest::bytes(vec![4, 0, 0, 0x14]).unwrap());
+        assert_eq!(
+            editor.step_search(8).unwrap(),
+            Some(SearchProgress::Found(inline))
+        );
+        editor.refresh_analysis();
+        let before = editor.document().source().read;
+        let request = editor
+            .instruction_search_request(
+                &[InstructionSearchPart {
+                    source: "ret".into(),
+                    candidate: 0,
+                }],
+                DecodeMode::Aarch64,
+                InstructionSearchStep::Command,
+            )
+            .unwrap();
+        editor.start_search(request.clone());
+        assert_eq!(editor.document().source().read, before);
+        assert_eq!(
+            editor.step_search(BUDGET).unwrap(),
+            Some(SearchProgress::Pending { next: inline })
+        );
+        assert!(editor.instruction_search_preparation_bytes_read().is_some());
+        assert!(editor.document().source().read - before <= BUDGET);
+        editor.cancel_search();
+        assert_eq!(editor.instruction_search_preparation_bytes_read(), None);
+        assert_eq!(editor.cursor(), inline);
+        assert_eq!(editor.last_search_hit(), Some(inline));
+
+        editor.start_search(request);
+        let result = (0..8192).find_map(|_| {
+            let before = editor.document().source().read;
+            let progress = editor.step_search(BUDGET).unwrap().unwrap();
+            assert!(editor.document().source().read - before <= BUDGET);
+            (!matches!(progress, SearchProgress::Pending { .. })).then_some(progress)
+        });
+        assert_eq!(
+            result,
+            Some(SearchProgress::Found(FileOffset::new(DESTINATION)))
+        );
+        assert!(!editor.document().is_dirty());
+    }
+    2
 }
 
 pub(super) fn check_bounded_preparation() -> usize {

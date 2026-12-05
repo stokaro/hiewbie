@@ -716,14 +716,24 @@ impl<S: ByteSource> Session<S> {
             Request::SearchStep => {
                 let references = self.editor.is_searching_references();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
-                    Some(SearchProgress::Pending { next }) => self
-                        .editor
-                        .reference_preparation_bytes_read()
-                        .filter(|_| references)
-                        .map_or_else(
-                            || format!("Searching {:016X} · Esc cancels", next.get()),
-                            |bytes| format!("Preparing references · {bytes} B read · Esc cancels"),
-                        ),
+                    Some(SearchProgress::Pending { next }) => {
+                        if let Some(bytes) = self.editor.instruction_search_preparation_bytes_read()
+                        {
+                            format!("Preparing instruction mapping · {bytes} B read · Esc cancels")
+                        } else {
+                            self.editor
+                                .reference_preparation_bytes_read()
+                                .filter(|_| references)
+                                .map_or_else(
+                                    || format!("Searching {:016X} · Esc cancels", next.get()),
+                                    |bytes| {
+                                        format!(
+                                            "Preparing references · {bytes} B read · Esc cancels"
+                                        )
+                                    },
+                                )
+                        }
+                    }
                     Some(SearchProgress::Found(hit)) => {
                         if references
                             && let Some(reference) = self.editor.reference_hit()

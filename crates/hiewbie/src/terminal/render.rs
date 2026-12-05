@@ -316,27 +316,36 @@ pub(super) fn render_write_notice(
     frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
 }
 
-fn render_processing(frame: &mut Frame<'_>, area: Rect, metadata_bytes: Option<usize>) {
-    let (title, message) = metadata_bytes.map_or_else(
-        || (Line::default(), "Processing...".into()),
-        |bytes| (Line::raw(" Reference metadata "), format!("{bytes} B read")),
-    );
-    let content = draw_dialog(
-        frame,
-        Rect::new(area.x, area.y, area.width, area.height.saturating_sub(6)),
-        29,
-        5,
-        title,
-        PANEL,
-        DialogFrame::WithoutClose,
-    )
-    .content;
-    if content.height != 0 {
-        frame.render_widget(Paragraph::new(message).centered().style(PANEL), content);
-    }
-}
-
 impl<S: ByteSource> Ui<S> {
+    fn render_processing(&self, frame: &mut Frame<'_>, area: Rect) {
+        let metadata = self
+            .editor
+            .reference_preparation_bytes_read()
+            .map(|bytes| (" Reference metadata ", bytes))
+            .or_else(|| {
+                self.editor
+                    .instruction_search_preparation_bytes_read()
+                    .map(|bytes| (" Instruction mapping ", bytes))
+            });
+        let (title, message) = metadata.map_or_else(
+            || (Line::default(), "Processing...".into()),
+            |(title, bytes)| (Line::raw(title), format!("{bytes} B read")),
+        );
+        let content = draw_dialog(
+            frame,
+            Rect::new(area.x, area.y, area.width, area.height.saturating_sub(6)),
+            29,
+            5,
+            title,
+            PANEL,
+            DialogFrame::WithoutClose,
+        )
+        .content;
+        if content.height != 0 {
+            frame.render_widget(Paragraph::new(message).centered().style(PANEL), content);
+        }
+    }
+
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         self.viewport_area = frame.area();
         self.mouse_map.begin(Rect::default());
@@ -396,7 +405,7 @@ impl<S: ByteSource> Ui<S> {
         } else if let Some(Dialog::LogicalSection(section)) = &self.dialog {
             self.render_logical_section(frame, area, section);
         } else {
-            render_processing(frame, area, self.editor.reference_preparation_bytes_read());
+            self.render_processing(frame, area);
         }
     }
 
@@ -442,7 +451,11 @@ impl<S: ByteSource> Ui<S> {
             _ => None,
         };
         let show_progress = (self.editor.is_searching() || reference_scan || boundary.is_some())
-            && self.editor.reference_preparation_bytes_read().is_none();
+            && self.editor.reference_preparation_bytes_read().is_none()
+            && self
+                .editor
+                .instruction_search_preparation_bytes_read()
+                .is_none();
         let next = boundary
             .or(self.scan_position)
             .unwrap_or(self.editor.cursor())
@@ -681,7 +694,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if self.editor.is_searching() {
-            render_processing(frame, area, self.editor.reference_preparation_bytes_read());
+            self.render_processing(frame, area);
         }
         if let Some(Dialog::References(browser)) = &mut self.dialog {
             browser.render(

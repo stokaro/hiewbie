@@ -1,6 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::analysis::Analysis;
 use crate::assembly::{SelectedInstructionEncoding, X86BranchTemplate};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
@@ -8,6 +9,7 @@ use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES,
     decode_in_profile,
 };
+use crate::symbols::ArmMappingKind;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
 mod hex;
@@ -232,6 +234,7 @@ pub(crate) struct InstructionPatternPlan {
     pub endian: Endian,
     pub arm_revision: Option<ArmRevision>,
     pub mappings: Vec<InstructionSearchMapping>,
+    pub data: InstructionSearchData,
     pub raw_base: Option<VirtualAddress>,
     pub step: InstructionSearchStep,
 }
@@ -280,13 +283,161 @@ pub(crate) struct InstructionSearchMapping {
     pub executable: bool,
 }
 
+impl InstructionSearchMapping {
+    /// Find a template address in file order. A valid byte needs exactly one
+    /// mapping in each domain, even where an overlap covers a region's start.
+    pub(crate) fn first_template_address(
+        mappings: &[Self],
+        alignment: usize,
+    ) -> Option<VirtualAddress> {
+        let alignment = alignment as u64;
+        checked_instruction_spans(mappings).iter().find_map(|span| {
+            let address = span.address.get();
+            let padding = (alignment - address % alignment) % alignment;
+            (padding < span.file.end - span.file.start)
+                .then(|| VirtualAddress::new(address + padding))
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
+struct InstructionSearchSpan {
+    file: Range<u64>,
+    address: VirtualAddress,
+}
+
+fn checked_instruction_spans(mappings: &[InstructionSearchMapping]) -> Vec<InstructionSearchSpan> {
+    let files = unique_search_spans(mappings, |mapping| mapping.file.offset.get());
+    let addresses = unique_search_spans(mappings, |mapping| mapping.address.get());
+    let mut spans = Vec::new();
+    for mapping in mappings.iter().filter(|mapping| mapping.executable) {
+        let file = u128::from(mapping.file.offset.get());
+        let Some(end) = mapping.file.offset.get().checked_add(mapping.file.len) else {
+            continue;
+        };
+        let address = u128::from(mapping.address.get());
+        for span in intersecting_search_spans(&files, file..u128::from(end)) {
+            let start = address + (span.start - file);
+            let end = address + (span.end - file);
+            for overlap in intersecting_search_spans(&addresses, start..end) {
+                // The intersection is bounded by the checked file range
+                // and by the representable virtual address space.
+                let start = (file + (overlap.start - address)) as u64;
+                let end = (file + (overlap.end - address)) as u64;
+                spans.push(InstructionSearchSpan {
+                    file: start..end,
+                    address: VirtualAddress::new(overlap.start as u64),
+                });
+            }
+        }
+    }
+    spans.sort_unstable_by_key(|span| span.file.start);
+    spans
+}
+
+fn unique_search_spans(
+    mappings: &[InstructionSearchMapping],
+    start: impl Fn(&InstructionSearchMapping) -> u64,
+) -> Vec<Range<u128>> {
+    // The exclusive end of a last-byte VA can be one past u64::MAX.
+    let address_end = u128::from(u64::MAX) + 1;
+    let mut edges = Vec::with_capacity(mappings.len() * 2);
+    for mapping in mappings {
+        let start = u128::from(start(mapping));
+        let end = (start + u128::from(mapping.file.len)).min(address_end);
+        if start < end {
+            edges.extend([(start, 1), (end, -1)]);
+        }
+    }
+    edges.sort_unstable_by_key(|edge| edge.0);
+    let mut active = 0;
+    let mut previous = 0;
+    let mut spans = Vec::new();
+    for edges in edges.chunk_by(|a, b| a.0 == b.0) {
+        let at = edges[0].0;
+        if active == 1 {
+            spans.push(previous..at);
+        }
+        active += edges.iter().map(|edge| edge.1).sum::<i32>();
+        previous = at;
+    }
+    spans
+}
+
+fn intersecting_search_spans(
+    spans: &[Range<u128>],
+    range: Range<u128>,
+) -> impl Iterator<Item = Range<u128>> + '_ {
+    let start = spans.partition_point(|span| span.end <= range.start);
+    spans[start..]
+        .iter()
+        .take_while(move |span| span.start < range.end)
+        .map(move |span| span.start.max(range.start)..span.end.min(range.end))
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum InstructionSearchData {
+    ElfMappingsPending,
+    Checked {
+        // The metadata readers supply sorted, disjoint stored ranges.
+        ranges: Arc<[FileRange]>,
+        incomplete: bool,
+    },
+}
+
+impl InstructionSearchData {
+    pub(crate) fn checked(ranges: Vec<FileRange>, incomplete: bool) -> Self {
+        Self::Checked {
+            ranges: ranges.into(),
+            incomplete,
+        }
+    }
+
+    fn containing(&self, offset: FileOffset) -> Option<FileRange> {
+        let Self::Checked { ranges, .. } = self else {
+            return None;
+        };
+        let index = ranges.partition_point(|range| range.offset <= offset);
+        index
+            .checked_sub(1)
+            .map(|index| ranges[index])
+            .filter(|range| range.contains(offset))
+    }
+
+    pub(crate) fn prepare_elf<S: ByteSource>(
+        analysis: &mut Analysis,
+        document: &mut Document<S>,
+        budget: usize,
+    ) -> Result<Option<(Self, usize)>, Error> {
+        if !analysis.uses_arm_instruction_mappings() {
+            return Err(Error::Analysis(
+                "ELF instruction mapping context is unavailable".into(),
+            ));
+        }
+        let Some(remaining) = analysis.prepare_arm_mapping_metadata(document, budget)? else {
+            return Ok(None);
+        };
+        let ranges = analysis
+            .arm_instruction_mappings()
+            .iter()
+            .filter(|mapping| mapping.kind == ArmMappingKind::Data)
+            .map(|mapping| mapping.range)
+            .collect();
+        Ok(Some((
+            Self::checked(ranges, analysis.arm_instruction_mappings_incomplete()),
+            remaining,
+        )))
+    }
+}
+
 #[derive(Clone, Debug)]
 struct InstructionPattern {
     parts: Vec<SelectedInstructionEncoding>,
     revision: InstructionSearchRevision,
     profile: InstructionProfile,
     endian: Endian,
-    mappings: Vec<InstructionSearchMapping>,
+    spans: Arc<[InstructionSearchSpan]>,
+    data: InstructionSearchData,
     raw_base: Option<VirtualAddress>,
     step: InstructionSearchStep,
     width: usize,
@@ -372,7 +523,8 @@ impl SearchRequest {
                 },
                 revision: plan.revision,
                 endian: plan.endian,
-                mappings: plan.mappings,
+                spans: checked_instruction_spans(&plan.mappings).into(),
+                data: plan.data,
                 raw_base: plan.raw_base,
                 step: plan.step,
                 width,
@@ -561,6 +713,7 @@ impl SearchMatcher {
 #[derive(Debug)]
 struct InstructionMatcher {
     pattern: InstructionPattern,
+    standalone_elf: Option<Box<Analysis>>,
     exclude_start: bool,
     position: Option<InstructionPosition>,
     buffer: InstructionBuffer,
@@ -619,39 +772,21 @@ impl<S: ByteSource> InstructionRead<'_, S> {
 }
 
 impl InstructionPattern {
+    fn span_index(&self, offset: u64) -> usize {
+        self.spans.partition_point(|span| span.file.start <= offset)
+    }
+
     fn address_at(&self, offset: u64) -> Option<VirtualAddress> {
+        if self.data.containing(FileOffset::new(offset)).is_some() {
+            return None;
+        }
         if let Some(base) = self.raw_base {
             return base.get().checked_add(offset).map(VirtualAddress::new);
         }
-        let mut address = None;
-        for mapping in &self.mappings {
-            let start = mapping.file.offset.get();
-            let end = start.checked_add(mapping.file.len)?;
-            if (start..end).contains(&offset) {
-                if !mapping.executable {
-                    return None;
-                }
-                let candidate = mapping
-                    .address
-                    .get()
-                    .checked_add(offset.checked_sub(start)?)?;
-                if address.replace(candidate).is_some() {
-                    return None;
-                }
-            }
-        }
-        let address = address?;
-        let mut reverse = None;
-        for mapping in &self.mappings {
-            let delta = address.checked_sub(mapping.address.get());
-            if let Some(delta) = delta.filter(|delta| *delta < mapping.file.len) {
-                let candidate = mapping.file.offset.get().checked_add(delta)?;
-                if reverse.replace(candidate).is_some() {
-                    return None;
-                }
-            }
-        }
-        (reverse == Some(offset)).then(|| VirtualAddress::new(address))
+        let span = &self.spans[self.span_index(offset).checked_sub(1)?];
+        span.file
+            .contains(&offset)
+            .then(|| VirtualAddress::new(span.address.get() + (offset - span.file.start)))
     }
 
     /// Return the prefix with a unique, consecutive mapping in both address
@@ -722,12 +857,19 @@ impl InstructionPattern {
         offset: u64,
         end: u64,
     ) -> Result<Option<u64>, Error> {
+        if let Some(data) = self.data.containing(FileOffset::new(offset)) {
+            return Ok(Some(data.offset.get().saturating_add(data.len).min(end)));
+        }
+        let Some(address) = self.address_at(offset) else {
+            let next = self
+                .spans
+                .get(self.span_index(offset))
+                .map_or(end, |span| span.file.start.min(end));
+            return Ok(Some(next));
+        };
         if self.step == InstructionSearchStep::Byte {
             return Ok(Some(offset.saturating_add(1).min(end)));
         }
-        let Some(address) = self.address_at(offset) else {
-            return Ok(Some(offset.saturating_add(1).min(end)));
-        };
         let limit = end
             .saturating_sub(offset)
             .min(self.profile.mode.max_instruction_len() as u64) as usize;
@@ -781,6 +923,19 @@ impl InstructionPattern {
             }
         })
     }
+
+    /// Return the left edge of an interval without a searchable start.
+    fn previous_search_boundary(&self, offset: u64) -> u64 {
+        if let Some(data) = self.data.containing(FileOffset::new(offset)) {
+            return data.offset.get();
+        }
+        if let Some(base) = self.raw_base {
+            return offset.min((u64::MAX - base.get()).saturating_add(1));
+        }
+        self.span_index(offset)
+            .checked_sub(1)
+            .map_or(0, |index| offset.min(self.spans[index].file.end))
+    }
 }
 
 impl InstructionMatcher {
@@ -817,8 +972,8 @@ impl InstructionMatcher {
             buffer: &mut self.buffer,
             remaining: budget,
         };
-        // A work unit is one checked pattern part or one decoder step. This
-        // also bounds work when a mapping gap needs no source read.
+        // A work unit is one checked pattern part, one decoder step, or a
+        // checked jump over an interval that cannot contain a match.
         for _ in 0..budget {
             let candidate = position.candidate;
             let fits = candidate
@@ -851,6 +1006,17 @@ impl InstructionMatcher {
                     }
                 }
                 InstructionPhase::Advance { offset } => {
+                    if !forward {
+                        let boundary = pattern.previous_search_boundary(candidate);
+                        if boundary < candidate {
+                            if boundary <= first {
+                                return Ok(SearchProgress::NotFound);
+                            }
+                            position.candidate = boundary;
+                            position.phase = pattern.advance_phase(boundary, false, first);
+                            continue;
+                        }
+                    }
                     let next = if forward {
                         let Some(next) = pattern.forward_step(&mut reader, candidate, end)? else {
                             break;
@@ -922,6 +1088,7 @@ impl Search {
             SearchPattern::Instructions(pattern) => {
                 SearchMatcher::Instructions(InstructionMatcher {
                     pattern: pattern.clone(),
+                    standalone_elf: None,
                     exclude_start: false,
                     position: None,
                     buffer: InstructionBuffer::default(),
@@ -980,8 +1147,42 @@ impl Search {
         }
 
         if let SearchMatcher::Instructions(matcher) = &mut self.matcher {
+            let budget = if matches!(
+                matcher.pattern.data,
+                InstructionSearchData::ElfMappingsPending
+            ) {
+                // Standalone Search does not have the Editor's cached analysis.
+                let analysis = matcher.standalone_elf.get_or_insert_with(|| {
+                    let mut analysis = Box::<Analysis>::default();
+                    analysis.refresh(document);
+                    analysis
+                });
+                let Some((data, remaining)) =
+                    InstructionSearchData::prepare_elf(analysis, document, budget)?
+                else {
+                    return Ok(SearchProgress::Pending { next: self.start });
+                };
+                matcher.pattern.data = data;
+                matcher.standalone_elf = None;
+                remaining
+            } else {
+                budget
+            };
             let progress =
                 matcher.step(document, budget, self.direction, self.start, first..end)?;
+            if progress == SearchProgress::NotFound
+                && matches!(
+                    matcher.pattern.data,
+                    InstructionSearchData::Checked {
+                        incomplete: true,
+                        ..
+                    }
+                )
+            {
+                return Err(Error::Analysis(
+                    "Incomplete instruction boundaries; use Hex search to find exact bytes".into(),
+                ));
+            }
             return Ok(match progress {
                 SearchProgress::Pending { .. } => progress,
                 _ => self.finish(progress),
@@ -1124,6 +1325,30 @@ enum SearchResume {
 }
 
 impl SearchSession {
+    pub(crate) fn pending_elf_mappings<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileOffset> {
+        let (request, search, _) = self.pending.as_ref()?;
+        let SearchPattern::Instructions(pattern) = &request.pattern else {
+            return None;
+        };
+        (matches!(pattern.data, InstructionSearchData::ElfMappingsPending)
+            && request.is_current(document, context))
+        .then_some(search.start)
+    }
+
+    pub(crate) fn set_instruction_data(&mut self, data: InstructionSearchData) {
+        if let Some((request, search, _)) = &mut self.pending
+            && let SearchPattern::Instructions(pattern) = &mut request.pattern
+            && let SearchMatcher::Instructions(matcher) = &mut search.matcher
+        {
+            pattern.data = data.clone();
+            matcher.pattern.data = data;
+        }
+    }
+
     pub(crate) fn last_hit<S: ByteSource>(
         &self,
         document: &Document<S>,

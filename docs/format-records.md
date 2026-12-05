@@ -13,6 +13,23 @@ The implementation is independent MIT-licensed Rust and adds no parser dependenc
 Primary specifications, inspected source revisions, and fixture provenance are
 listed in [References and source reuse](references-and-reuse.md#structure-record-format-references-and-provenance).
 
+## Executable-loader acceptance evidence
+
+The consolidated acceptance in [#214](https://github.com/stokaro/hiewbie/issues/214)
+uses generated or source-built fixtures and keeps unsupported optional variants
+raw. The table names the regression that owns each required boundary; the
+format-specific sections below record the exact primary-source revisions and
+the intentional differences from measured HIEW 8.63 behavior.
+
+| Acceptance row | Fixture and regression evidence | Accepted boundary |
+| --- | --- | --- |
+| Image range inventories | [Generated format images](../tests/fixtures) and `legacy_ranges_*`, `macho_range_output_*`, and `file_layout_rejects_virtual_only_rows_and_stale_file_selections` in the [headless](../crates/hiewbie/tests/structures_cli.rs) and [native](../crates/hiewbie/src/terminal/structure_tests.rs) suites | Exact exported bytes, overlap, padding, unclaimed tails, honest incomplete inventories, virtual-only refusal, and stale selection after edits, Undo, and member changes |
+| Mach-O dyld metadata | [Shared dyld fixture](../tests/fixtures/macho_dyld.rs), [portable conformance replay](../tests/fixtures/macho_dyld_conformance.rs), [core symbol regressions](../crates/hiewbie-core/src/symbols/macho_tests.rs), and [headless replay](../crates/hiewbie/tests/macho_dyld_cli.rs) | Thin and sparse fat64 provenance, threaded binds, bounded zlib names, every pinned pointer family, malformed and partial metadata, and independent raw records |
+| Compact early NE | [Generated LINK 1-4 images](../tests/fixtures/ne_images.rs), [core format regressions](../crates/hiewbie-core/src/formats/ne_tests.rs), and [headless save replay](../crates/hiewbie/tests/structures_cli.rs) | Checked flag, entry, segment, module, and loader records; absent fields remain absent; 512-byte-sector fallback; exact edited and untouched bytes |
+| LE/LX page variants | [Generated linear images](../tests/fixtures/linear_images.rs), [core page regressions](../crates/hiewbie-core/src/formats/linear_tests.rs), and [portable replay seeds](../fuzz/replay/src/corpus.rs) | Stored, expanded, zero-fill, malformed, and over-budget pages; source-undefined LE kinds 4 and 5 and reserved LX kind 4 stay distinct raw records without invented targets |
+| NetWare shared loader metadata | [Generated NetWare images](../tests/fixtures/netware_images.rs), [portable SHARELIB replay](../tests/fixtures/netware_shared_conformance.rs), [core format regressions](../crates/hiewbie-core/src/formats/netware_tests.rs), and [headless replay](../crates/hiewbie/tests/structures_cli.rs) | Linked NLM/LAN/DSK baseline, embedded and headerless SHARELIB layouts, exact table provenance, invalid and overlapping extents, opaque packed marker, and unresolved external targets |
+| Follow and F6 integration | The format regressions above plus [headless command replay](../crates/hiewbie/tests/command_replay.rs) and [native command regressions](../crates/hiewbie/src/terminal/tests.rs) | Distinct instruction, loader record, stored slot, and destination provenance; byte and instruction strides; cancel and repeat; edits and Undo; cursor and history preservation on refusal |
+
 ## Inspecting and following records
 
 Open executable headers in the native terminal, then press **T** to display
@@ -682,7 +699,15 @@ Hiewbie's 512-byte-sector fallback reached the generated code and data at
 `204h` and `400h`. On the two allocation-only probes, HIEW jumped to file
 offset zero. Hiewbie kept the selected segment, the prior file position, and
 the navigation history. The generated inputs and their modification times
-were unchanged. The low linker-major fixtures retain bundled entry tables.
+were unchanged. The portable replay repeats all eight header boundaries,
+keeps the common `0321h` flag word at its exact two-byte source, and checks
+the independent entry, module-reference, imported-name, and segment-table
+records. The compact layouts omit the target OS, resource count, expected
+version, and additional flags instead of reading those values from padding or
+the following segment descriptor. A headless edit changes one common flag
+byte and one segment byte, saves the exact result, and leaves the absent-field
+set and loader records unchanged. The low linker-major fixtures retain bundled
+entry tables.
 Period binaries with a different entry layout still require independent
 qualification. [Compact header navigation measurements](evidence/hiew-8.63-windows-ne-headers.json) · [Microsoft entry table description](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/).
 
@@ -784,19 +809,34 @@ F8 opens the two-column summary. F2 Flags reads the CPU and target OS,
 byte and word order, format level, version, checksums, and module flags.
 Enter or Esc returns to the summary. F6 opens the object table with page
 indices, sizes, bases, and flags. Enter follows the selected object's
-checked stored page. Esc returns to the summary. F7 Import lists the
+checked stored page. Decode starts at that page's first byte. Esc returns
+to the summary. F7 Import lists the
 referenced module names in import-table order. Enter or Esc closes the
 list, and R follows a module's original counted name. T still exposes the
 procedure names and relocation records. F9 Export lists one row per
 displayed ordinal and prefers the first resident name when aliases exist.
-It sorts and filters the list while retaining the selected record. Enter
-follows the checked entry or opens a packed page read-only. R follows the
-original entry-table row. An unresolved forwarder shows the observed
-encoded value in the address column. Its module and procedure remain
+It sorts and filters the list while retaining the selected record when visible.
+Escape cancels changes to the filter. Submitting an empty filter restores the
+`*` mask and the full list. Enter
+follows the checked entry or opens a packed page read-only. For a uniquely
+mapped named export, Decode displays the name in the row's address column.
+The Hex and Decode titles identify the format and show the numeric position.
+A dot marks a checked linear address at the cursor or the start of a row.
+Unmapped bytes use their physical offsets. Edit and file-offset views show
+physical offsets, and Base can apply a display displacement to those offsets.
+R follows the original entry-table row. An entry without checked backing
+preserves the position and return history when Enter cannot follow it.
+An unresolved ordinal forwarder shows the observed encoded value in the address
+column. Its module and procedure remain
 external metadata. T includes by-name forwarders and all name records.
-F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
-to the document. Image, Entry, and NewExe in the DOS panel follow checked
-file bytes without replacing the active LE/LX mapping. The
+F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary,
+and Esc returns to the document. Image, Entry, and NewExe in the DOS panel follow checked
+file bytes without replacing the active LE/LX mapping. In x86 LE/LX Decode,
+a checked DOS stub selects automatic 16-bit decoding from the MZ header up to
+the LE or LX signature, including any intervening gap. Instructions end at the
+signature boundary and use physical offsets throughout the prefix. From the
+signature onward, Decode uses the image's 32-bit default. An explicit
+instruction mode applies across the file. The
 [paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
 records the header panels at 80×25 and 100×35. Use F8 then T or
 `--structures` for all records. The preferred linear
@@ -846,12 +886,14 @@ metadata limit the checked input. The read-only view exposes the packed
 record span and expands at most one declared page. Malformed iteration
 records retain their page-table row, and packed bytes never supply a
 linear address mapping for the expanded page. LE kind 4 retains its raw
-descriptor. Open Watcom's shared LE/LX header names kind 4 as a range page
-and leaves its LE count and extent rules undefined. IBM's older LX revisions 8 and
-10 use the same name without defining a range layout. The later OS/2 Toolkit
-LX specification marks kind 4 unused. Both variants retain a raw descriptor
-without a file or logical target. LX kind 5 identifies EXEPACK2. The
-audited LE mapping leaves kind 5 uninterpreted. The DOS/32A SUNSYS
+descriptor. The pinned Open Watcom header names the shared kind 4 as a
+range page but provides no LE count or extent layout. IBM LX revision 10
+uses the same name without defining a range record, while the later OS/2
+Toolkit LX specification marks kind 4 unused. These sources establish a
+safe format boundary, not a decodable baseline: LE kind 4 and LX kind 4
+retain distinct diagnostics and neither acquires a file or logical target.
+LX kind 5 identifies EXEPACK2. LE kind 5 remains a separately diagnosed raw
+descriptor because no reviewed LE source defines its payload. The DOS/32A SUNSYS
 compressor converts LE or LX into a separate LC executable format.
 On the measured LE fixtures, HIEW followed the same physical bytes for kind 4, invalid,
 zero-filled, and other kinds. The LX range and EXEPACK:2 probes likewise
@@ -884,7 +926,8 @@ linked VxD fixture, the original's Export list exposes the device
 descriptor as ordinal 1. Hiewbie's structure records also verify the
 exported target and the control procedure's separate fixup.
 
-[IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
+[Source revisions and the intentional raw-only boundary](references-and-reuse.md)
+are recorded separately.
 [IBM LX revision 8](https://archive.decromancer.ca/bitsavers.org/pdf/ibm/pc/os2/OS2_OMF_and_LX_Object_Formats_Revision_8_199406.pdf#page=74).
 [IBM LX revision 10](https://openwatcom.org/ftp/devel/docs/lxomf.pdf#page=75).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
@@ -952,9 +995,17 @@ header can be opened as its own record. GNU `nlmconv` can omit the
 subordinate header when copying its payload. The same checked descriptors
 work in both layouts. Invalid extents, conflicting headers, overlapping
 ranges, and unsupported embedded versions withhold the affected
-destinations. Independent checked records stay available. Packed
-payloads and the remaining vendor payload layouts stay outside this
-inspection.
+destinations. An in-file shared payload that overlaps another extent still
+bounds loader tables. A table cannot start in or cross the rejected payload
+range. Independent checked records stay available. Packed payloads and the
+remaining vendor payload layouts stay outside this inspection. The observed
+packed version-4 container stores `84h` in the fixed version word while its
+ordinary payload offsets describe the expanded image past the stored file.
+Hiewbie identifies that exact marker, reports the payload as opaque, and keeps
+raw access instead of treating compressed bytes as code or loader tables. Other
+undocumented version values retain the generic unsupported-version diagnostic.
+[Novell NDK on NLMPACK](https://www.novell.com/documentation/developer/clib/pdfdoc/ndev_enu/ndev_enu.pdf#page=93) ·
+[Public packed NLM observation](https://github.com/NCommander/dos_rpl_boot/blob/3769d98a6869cc0313d896c0211e7bb5345e3116/nw312_patch/odi33g/server/33spec/41x/nbi.nlm) ·
 [Open Watcom SHARELIB writer](https://github.com/open-watcom/open-watcom-v2/blob/1092722bef724c5c55169e6bce55f18409c4eca7/bld/wl/c/loadnov.c#L319-L358) ·
 [GNU nlmconv SHARELIB writer](https://gnu.googlesource.com/binutils-gdb/+/0fda6bd286fe931a998c4d5322ad12a4ed610f87/binutils/nlmconv.c).
 
@@ -1200,6 +1251,16 @@ opens its table record or backed slot, using the decoded name only as a
 label. A bad stream or name index leaves those records and independent
 rebases available. The pinned Apple dyld rejects this marker in loader
 validation. [Compressed names policy](adr/0005-symbol-navigation.md#mach-o32-mach-o64-and-universal-members).
+
+Each fixed-width chained import record retains its original index and
+physical extent when a library ordinal is invalid or reserved bits are
+nonzero. Symbols shows the raw record and the checked bind slot separately
+with a diagnostic. The stored slot still claims an import for reference
+analysis. A different import and a local rebase in the same chain remain
+available. The shared replay checks import formats 1, 2, and 3, including
+Follow and F6 for the local rebase and raw slot access for the invalid import.
+[Fixture and replay](../tests/fixtures/macho_dyld_conformance.rs) ·
+[Pinned import layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L275-L304).
 
 Each nonempty dynamic symbol table has a row for its checked physical extent.
 Enter follows the whole table's start, and R follows its exact eight-byte

@@ -3,8 +3,9 @@
 use hiewbie_core::formats::{FileRange, StructureStatus, VirtualAddress};
 use hiewbie_core::instructions::{DecodeMode, DecodeStatus};
 use hiewbie_core::{
-    Command, Document, Editor, FileOffset, MemorySource, ReferenceHit, ReferenceKind,
-    ReferenceListProgress, SearchProgress, ViewMode,
+    Command, Document, Editor, FileOffset, InstructionSearchPart, InstructionSearchStep,
+    MemorySource, ReferenceHit, ReferenceKind, ReferenceListProgress, SearchDirection,
+    SearchProgress, SearchRequest, ViewMode,
 };
 
 const CODE: u64 = 0x200;
@@ -403,6 +404,63 @@ pub fn check_x86_boundary() -> usize {
     assert_eq!(hits[0].source.offset, FileOffset::new(CODE));
     assert_eq!(hits[0].bytes(), &[0xeb, 6]);
     1
+}
+
+pub fn check_instruction_search_data_boundaries() -> usize {
+    let mark = (LINKED_CODE_VA - HEADER_VA + 4) as u32;
+    let mut bytes = image(false, false, &[(mark, 4, 1)]);
+    word(&mut bytes, 4, 0x0100_0007, false);
+    // The apparent MOV overlaps the first byte of inline data. The two
+    // duplicate RET bytes in the data range precede a real RET.
+    bytes[CODE as usize..CODE as usize + 9]
+        .copy_from_slice(&[0xb8, 0x11, 0x22, 0x33, 0xc3, 0xc3, 0xcc, 0xcc, 0xc3]);
+    let start = FileOffset::new(CODE);
+    let ret = FileOffset::new(CODE + 8);
+    let mut cases = 0;
+    for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+        for direction in [SearchDirection::Forward, SearchDirection::Backward] {
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+            editor.dispatch(Command::Goto(start)).unwrap();
+            for (source, expected) in [
+                ("ret", SearchProgress::Found(ret)),
+                ("mov eax,0xc3332211", SearchProgress::NotFound),
+            ] {
+                let mut request = editor
+                    .instruction_search_request(
+                        &[InstructionSearchPart {
+                            source: source.into(),
+                            candidate: 0,
+                        }],
+                        DecodeMode::X86_64,
+                        step,
+                    )
+                    .unwrap();
+                request.scope = Some(start..FileOffset::new(CODE + 9));
+                request.direction = direction;
+                editor
+                    .dispatch(Command::Goto(match direction {
+                        SearchDirection::Forward => start,
+                        SearchDirection::Backward => ret,
+                    }))
+                    .unwrap();
+                editor.start_search(request);
+                let result = (0..256)
+                    .map(|_| editor.step_search(1).unwrap().unwrap())
+                    .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+                assert_eq!(result, Some(expected), "{step:?} {direction:?} {source}");
+                cases += 1;
+            }
+            editor.dispatch(Command::Goto(start)).unwrap();
+            editor.start_search(SearchRequest::bytes(vec![0xc3]).unwrap());
+            assert_eq!(
+                editor.step_search(32).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(CODE + 4)))
+            );
+            assert!(!editor.document().is_dirty());
+            cases += 1;
+        }
+    }
+    cases
 }
 
 pub fn check_marked_branch_destination() -> usize {

@@ -424,9 +424,7 @@ impl Analysis {
     }
 
     pub(crate) fn reference_preparation_bytes_read(&self) -> Option<usize> {
-        self.elf_mapping_load
-            .as_deref()
-            .map(symbols::ElfMappingLoad::bytes_read)
+        self.arm_mapping_preparation_bytes_read()
             .or_else(|| {
                 self.elf_reference_load
                     .as_deref()
@@ -444,9 +442,15 @@ impl Analysis {
             })
     }
 
-    /// Return the search budget left after preparing the reference metadata.
-    /// Pending preparation never publishes a partial relocation inventory.
-    pub(crate) fn prepare_reference_metadata<S: ByteSource>(
+    pub(crate) fn arm_mapping_preparation_bytes_read(&self) -> Option<usize> {
+        self.elf_mapping_load
+            .as_deref()
+            .map(symbols::ElfMappingLoad::bytes_read)
+    }
+
+    /// Return the remaining budget after preparing the ARM mapping symbols.
+    /// Pending preparation never publishes a partial mapping inventory.
+    pub(crate) fn prepare_arm_mapping_metadata<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
         mut budget: usize,
@@ -479,6 +483,19 @@ impl Analysis {
                 }
             }
         }
+        Ok(Some(budget))
+    }
+
+    /// Return the search budget left after preparing the reference metadata.
+    /// Pending preparation never publishes a partial relocation inventory.
+    pub(crate) fn prepare_reference_metadata<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        budget: usize,
+    ) -> Result<Option<usize>, Error> {
+        let Some(budget) = self.prepare_arm_mapping_metadata(document, budget)? else {
+            return Ok(None);
+        };
         if budget == 0 {
             return Ok(Some(0));
         }
@@ -656,7 +673,7 @@ impl Analysis {
         Ok(())
     }
 
-    fn uses_arm_instruction_mappings(&self) -> bool {
+    pub(crate) fn uses_arm_instruction_mappings(&self) -> bool {
         self.interpretation.mode.is_none()
             && self
                 .executable
@@ -717,6 +734,21 @@ impl Analysis {
     }
 
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
+        if self.interpretation.mode.is_none()
+            && let Some(image) = &self.executable
+            && image.is_linear_image()
+            && image.machine == Machine::X86
+            && let Some(end) = image.dos_stub.and_then(|stub| stub.newer_header)
+            && offset >= image.slice.offset
+            && offset < end
+        {
+            return InstructionWindow {
+                start: image.slice.offset,
+                end: Some(end),
+                mode: Some(DecodeMode::X86_16),
+                data: None,
+            };
+        }
         if let Some(image) = &self.executable
             && !image.macho_code_data.is_empty()
         {

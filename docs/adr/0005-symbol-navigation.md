@@ -366,6 +366,12 @@ loader validation. Reading format 1 in Symbols is an inspection feature.
 [Pinned loader validation](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L183-L209) ·
 [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950).
 
+Invalid fixed-width import records preserve their table indices, raw
+extents, and checked stored bind slots. The invalid library or reserved
+field is reported on the affected records. The chain can still qualify
+independent rebases and valid imports because the physical slot and next
+delta do not depend on resolving the import descriptor.
+
 An Apple Clang 21 ARM64 executable has a `_puts` slot at file offset
 `0x4000`, also reported by `dyld_info` at address `0x100004000`. Python's
 zlib decoder recovered the original twelve name-pool bytes from the

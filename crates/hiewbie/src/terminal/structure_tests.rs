@@ -23,6 +23,42 @@ mod netware;
 mod te;
 
 #[test]
+fn selecting_a_macho_member_reanchors_decode_at_its_first_byte() {
+    let original = macho_images::fat_objects(true, true);
+    let mut ui = ui(&original);
+    let boundary = FileOffset::new(0x2000);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x1ffc)));
+    ui.dispatch(Command::ResyncCode);
+    let before = screen(&mut ui, 100, 35);
+    assert!(before.lines().next().unwrap().contains("a64"), "{before}");
+    assert!(
+        before.lines().nth(1).unwrap().contains("00001FFC"),
+        "{before}"
+    );
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('s'));
+    assert!(screen(&mut ui, 100, 35).contains("Universal Mach-O slices"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    for (width, height) in [(80, 25), (100, 35), (23, 5)] {
+        let output = screen(&mut ui, width, height);
+        assert!(output.lines().next().unwrap().contains("A64"), "{output}");
+        assert!(
+            output.lines().nth(1).unwrap().contains("00002000"),
+            "{output}"
+        );
+        assert_eq!(ui.editor.cursor(), boundary);
+        assert_eq!(ui.top, boundary.get());
+    }
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     let cpu = 0x0100_000c;
     let name = FileOffset::new((0x2000 + macho_images::section_at(cpu, 1) + 16) as u64);
@@ -1599,22 +1635,54 @@ fn ne_flags_and_module_panels_return_to_the_summary() {
 }
 
 #[test]
+fn ne_header_keeps_entry_and_raw_module_record_when_one_name_is_damaged() {
+    let original = ne::with_damaged_module_reference();
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("║ KERNEL"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), ne::ENTRY as u64);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    let image = ui.editor.executable().unwrap();
+    let damaged = image
+        .records
+        .iter()
+        .position(|row| row.name == "ModuleRef #1")
+        .unwrap();
+    assert!(image.records[damaged].target.is_none());
+    for _ in 0..damaged {
+        key(&mut ui, KeyCode::Down);
+    }
+    let history = ui.editor.navigation_order();
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_some());
+    assert_eq!(ui.editor.cursor().get(), ne::ENTRY as u64);
+    assert_eq!(ui.editor.navigation_order(), history);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), 0x134);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document_mut().undo().unwrap());
+}
+
+#[test]
 fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
     for (width, height) in [(80, 25), (100, 35)] {
-        let mut link1 = ne::with_link3(0x30);
-        link1[ne::HEADER + 2] = 1;
-        let mut link2 = ne::with_link3(0x32);
-        link2[ne::HEADER + 2] = 2;
-        for (table, original) in [
-            (0x30, link1),
-            (0x32, link2),
-            (0x30, ne::with_link3(0x30)),
-            (0x32, ne::with_link3(0x32)),
-            (0x34, ne::with_link3(0x34)),
-            (0x34, ne::with_link4(0x34, false)),
-            (0x36, ne::with_link4(0x36, false)),
-            (0x40, ne::with_link4(0x40, false)),
+        for (major, table) in [
+            (1, 0x30),
+            (2, 0x32),
+            (3, 0x30),
+            (3, 0x32),
+            (3, 0x34),
+            (4, 0x34),
+            (4, 0x36),
+            (4, 0x40),
         ] {
+            let original = ne::with_early_linker(major, table);
             let mut ui = ui(&original);
             ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
             key(&mut ui, KeyCode::F(8));
@@ -1628,6 +1696,8 @@ fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
             assert!(summary.contains(target_os), "{summary}");
             assert_eq!(summary.contains("9 def."), table < 0x34);
             assert!(summary.contains("Segment alignment shift"), "{summary}");
+            assert!(summary.contains(&format!("{major}.00")), "{summary}");
+            assert!(summary.contains("21 03"), "{summary}");
             assert!(summary.contains(&format!("{table:04X}/{:08X}", ne::HEADER + table)));
             key(&mut ui, KeyCode::F(2));
             let flags = screen(&mut ui, width, height);
@@ -1637,6 +1707,13 @@ fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
                 "Other flags: 00"
             };
             assert!(flags.contains(other_flags), "{flags}");
+            assert!(flags.contains("Program flags: 21"), "{flags}");
+            assert!(flags.contains("Applications flags: 03"), "{flags}");
+            assert!(flags.contains("Instructions       (2): 80286"), "{flags}");
+            assert!(
+                flags.contains("Application type   (3): Uses P.M. API"),
+                "{flags}"
+            );
             assert_eq!(flags.contains("Gangload area"), !compact);
             key(&mut ui, KeyCode::Esc);
             assert_eq!(screen(&mut ui, width, height), summary);
@@ -2185,6 +2262,231 @@ fn linear_exports_sort_filter_and_follow_only_checked_entries() {
 }
 
 #[test]
+fn linear_export_filter_clear_keeps_the_selected_nonresident_entry() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        for lx in [false, true] {
+            let original = linear::with_export_variants(lx);
+            let mut ui = ui(&original);
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(9));
+            key(&mut ui, KeyCode::F(3));
+            let offset_order = screen(&mut ui, width, height);
+            let mut rows = offset_order.lines().skip(4);
+            assert!(rows.next().unwrap().contains("4n .00000410 Able"));
+            assert!(rows.next().unwrap().contains("1r .00001410 Run"));
+            assert!(rows.next().unwrap().contains("2  .00001420"));
+            assert!(rows.next().unwrap().contains("3   --------"));
+            assert!(rows.next().unwrap().contains("5  .00220001"));
+            assert!(!offset_order.contains("Extra"));
+
+            key(&mut ui, KeyCode::F(9));
+            type_text(&mut ui, "a*");
+            key(&mut ui, KeyCode::Enter);
+            let filtered = screen(&mut ui, width, height);
+            assert!(filtered.contains("4n .00000410 Able"));
+            assert!(!filtered.contains("1r .00001410 Run"));
+            key(&mut ui, KeyCode::F(9));
+            type_text(&mut ui, "r*");
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, width, height), filtered);
+            key(&mut ui, KeyCode::F(9));
+            key(&mut ui, KeyCode::Backspace);
+            key(&mut ui, KeyCode::Backspace);
+            key(&mut ui, KeyCode::Enter);
+            assert!(screen(&mut ui, width, height).contains("1r .00001410 Run"));
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            assert_eq!(ui.editor.cursor().get(), (linear::DATA + 0x10) as u64);
+            let named = screen(&mut ui, width, height);
+            assert!(named.lines().nth(1).unwrap().contains("Able:"), "{named}");
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+            assert_eq!(ui.editor.mode(), ViewMode::Hex);
+
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(9));
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            assert_eq!(
+                ui.editor.cursor().get(),
+                (linear::SECOND_PAGE + 0x20) as u64
+            );
+            let unnamed = screen(&mut ui, width, height);
+            assert!(
+                unnamed.lines().nth(1).unwrap().contains(".00010020: CC"),
+                "{unnamed}"
+            );
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn linear_export_refusal_keeps_history_and_leaves_the_raw_record_accessible() {
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let original = linear::with_export_variants(lx);
+        for (ordinal, record_offset) in [(3, 14), (5, 28), (6, 35)] {
+            let mut ui = ui(&original);
+            let cursor = FileOffset::new(0x40);
+            ui.editor.dispatch(Command::Goto(cursor)).unwrap();
+            key(&mut ui, KeyCode::F(8));
+            if ordinal < 6 {
+                key(&mut ui, KeyCode::F(9));
+                for _ in 1..ordinal {
+                    key(&mut ui, KeyCode::Down);
+                }
+            } else {
+                // The by-name forwarder remains in the full structures list.
+                key(&mut ui, KeyCode::Char('t'));
+                let image = ui.editor.executable().unwrap();
+                let index = image
+                    .records
+                    .iter()
+                    .position(|row| row.name == format!("{family}.Entry[{ordinal}]"))
+                    .unwrap();
+                assert!(image.records[index].detail.contains("name offset 1"));
+                for _ in 0..index {
+                    key(&mut ui, KeyCode::Down);
+                }
+            }
+            let history = ui.editor.navigation_order();
+            key(&mut ui, KeyCode::Enter);
+            assert!(
+                ui.message.contains("no file-backed target"),
+                "{}",
+                ui.message
+            );
+            assert!(ui.dialog.is_some());
+            assert_eq!(ui.editor.cursor(), cursor);
+            assert_eq!(ui.editor.mode(), ViewMode::Hex);
+            assert_eq!(ui.editor.navigation_order(), history);
+            key(&mut ui, KeyCode::Char('r'));
+            assert!(ui.dialog.is_none());
+            assert_eq!(
+                ui.editor.cursor().get(),
+                (linear::ENTRY_TABLE + record_offset) as u64
+            );
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor(), cursor);
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn malformed_linear_resident_names_leave_other_exports_navigable_after_reopen() {
+    for lx in [false, true] {
+        let original = linear::with_export_variants(lx);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(9));
+        assert!(screen(&mut ui, 80, 25).contains("1r .00001410 Run"));
+        ui.editor
+            .document_mut()
+            .overwrite(FileOffset::new(linear::RESIDENT as u64), &[0xff])
+            .unwrap();
+        let history = ui.editor.navigation_order();
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.message.contains("stale"));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert_eq!(ui.editor.navigation_order(), history);
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::F(9));
+        let exports = screen(&mut ui, 80, 25);
+        assert!(exports.contains("1n .00001410 Extra"));
+        assert!(exports.contains("4n .00000410 Able"));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), linear::ENTRY as u64);
+        assert!(
+            screen(&mut ui, 80, 25)
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains("Extra:")
+        );
+        assert!(ui.editor.document_mut().undo().unwrap());
+        let restored = screen(&mut ui, 80, 25);
+        assert!(restored.lines().nth(1).unwrap().contains("Run:"));
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+
+        let mut without_entries = original;
+        without_entries[linear::ENTRY_TABLE] = 0;
+        let mut empty = super::ui(&without_entries);
+        key(&mut empty, KeyCode::F(8));
+        let summary = screen(&mut empty, 80, 25);
+        key(&mut empty, KeyCode::F(9));
+        assert_eq!(screen(&mut empty, 80, 25), summary);
+    }
+}
+
+#[test]
+fn linear_export_name_labels_its_checked_decode_row() {
+    for lx in [false, true] {
+        let original = linear::with_tables(lx);
+        let mut ui = ui(&original);
+        let format = if lx { "LX" } else { "LE" };
+        let origin = screen(&mut ui, 80, 25);
+        assert!(
+            origin
+                .lines()
+                .next()
+                .unwrap()
+                .contains(&format!("{format} 00000000")),
+            "{origin}"
+        );
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(9));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(linear::ENTRY as u64));
+        for (width, height) in [(80, 25), (100, 30)] {
+            let output = screen(&mut ui, width, height);
+            let mut rows = output.lines();
+            assert!(
+                rows.next().unwrap().contains(&format!("{format}.00010010")),
+                "{output}"
+            );
+            let entry = rows.next().unwrap();
+            assert!(entry.contains("Run:"), "{entry}");
+            assert_eq!(entry.chars().skip(12).take(2).collect::<String>(), "C3");
+            assert!(rows.all(|row| !row.contains("Run:")));
+        }
+
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        let raw = screen(&mut ui, 80, 25);
+        assert!(raw.lines().nth(1).unwrap().contains("00001410:"), "{raw}");
+        assert!(
+            raw.lines()
+                .next()
+                .unwrap()
+                .contains(&format!("{format} 00001410")),
+            "{raw}"
+        );
+        assert!(!raw.contains("Run:"));
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+
+        let name = FileOffset::new((linear::RESIDENT + 7) as u64);
+        ui.editor.document_mut().overwrite(name, b"S").unwrap();
+        let renamed = screen(&mut ui, 80, 25);
+        assert!(
+            renamed.lines().nth(1).unwrap().contains("Sun:"),
+            "{renamed}"
+        );
+        assert!(!renamed.contains("Run:"));
+        assert!(ui.editor.document_mut().undo().unwrap());
+        let restored = screen(&mut ui, 80, 25);
+        assert!(
+            restored.lines().nth(1).unwrap().contains("Run:"),
+            "{restored}"
+        );
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
 fn linear_exports_open_packed_entries_read_only_and_restore_selection() {
     let original = linear::lx_packed(true);
     let mut ui = ui(&original);
@@ -2468,6 +2770,163 @@ fn linear_header_and_object_cells_match_registered_layout_at_both_widths() {
             key(&mut ui, KeyCode::F(5));
             assert_eq!(ui.editor.cursor(), FileOffset::new(linear::ENTRY as u64));
         }
+    }
+}
+
+#[test]
+fn linear_hex_title_and_rows_follow_checked_entry_addresses() {
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let original = linear::with_tables(lx);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(5));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(ui.editor.cursor().get(), linear::ENTRY as u64);
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mapped = screen(&mut ui, width, height);
+            let mut rows = mapped.lines();
+            assert!(
+                rows.next().unwrap().contains(&format!("{family}.00010010")),
+                "{mapped}"
+            );
+            assert!(rows.next().unwrap().contains(".00010010:  C3"), "{mapped}");
+        }
+
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        let raw = screen(&mut ui, 80, 25);
+        let mut rows = raw.lines();
+        assert!(
+            rows.next().unwrap().contains(&format!("{family} 00001410")),
+            "{raw}"
+        );
+        assert!(rows.next().unwrap().contains("00001410:  C3"), "{raw}");
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        key(&mut ui, KeyCode::F(3));
+        let editing = screen(&mut ui, 80, 25);
+        assert!(
+            editing
+                .lines()
+                .next()
+                .unwrap()
+                .contains(&format!("{family} 00001410")),
+            "{editing}"
+        );
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn linear_entry_refusal_keeps_mapped_origin_and_navigation_history_in_hex_and_code() {
+    for lx in [false, true] {
+        let mut original = linear::sample(lx);
+        linear::dword(&mut original, linear::HEADER + 0x1c, 0x1000);
+        for mode in [ViewMode::Hex, ViewMode::Code] {
+            let mut ui = ui(&original);
+            ui.editor.dispatch(Command::SetMode(mode)).unwrap();
+            ui.editor.dispatch(Command::GotoDotted(0x10010)).unwrap();
+            let history = ui.editor.navigation_order();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(5));
+            assert!(screen(&mut ui, 80, 25).contains("Object table count"));
+            assert!(ui.message.contains("entry point"), "{}", ui.message);
+            assert_eq!(ui.editor.cursor().get(), linear::ENTRY as u64);
+            assert_eq!(ui.editor.mode(), mode);
+            assert_eq!(ui.editor.navigation_order(), history);
+            key(&mut ui, KeyCode::Esc);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document_mut().undo().unwrap());
+        }
+    }
+}
+
+#[test]
+fn linear_object_jump_starts_decode_at_the_selected_object() {
+    let mut original = linear::sample(true);
+    let second = linear::SECOND_PAGE + 0x20;
+    linear::word(&mut original, linear::PAGES + 4, 0x20);
+    linear::dword(
+        &mut original,
+        linear::PAGES + 24,
+        ((second - linear::DATA) >> 4) as u32,
+    );
+    linear::word(&mut original, linear::PAGES + 28, 0x20);
+    linear::word(&mut original, linear::PAGES + 30, 0);
+    original[second] = 0xcc;
+
+    let mut ui = ui(&original);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    let entry = screen(&mut ui, 80, 25);
+    assert!(
+        entry.lines().nth(1).unwrap().contains(".00010010: C3"),
+        "{entry}"
+    );
+    assert!(entry.contains(".00030000: CC"), "{entry}");
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor().get(), second as u64);
+    let selected = screen(&mut ui, 80, 25);
+    assert!(
+        selected.lines().nth(1).unwrap().contains(".00030000: CC"),
+        "{selected}"
+    );
+
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), linear::ENTRY as u64);
+    let returned = screen(&mut ui, 80, 25);
+    assert!(
+        returned.lines().take(8).eq(entry.lines().take(8)),
+        "{returned}"
+    );
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn linear_header_jumps_track_the_automatic_decode_width() {
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let original = linear::sample(lx);
+        let mut ui = ui(&original);
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let title = |ui: &mut Ui<MemorySource>, width, height, address: &str, profile: &str| {
+            let output = screen(ui, width, height);
+            let row = output.lines().next().unwrap();
+            assert!(row.contains(address) && row.contains(profile), "{row}");
+        };
+        title(&mut ui, 80, 25, &format!("{family} 00000000"), "a16");
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(4));
+        assert_eq!(ui.editor.cursor().get(), linear::HEADER as u64);
+        title(&mut ui, 100, 35, &format!("{family} 00000140"), "a32");
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(4));
+        assert_eq!(ui.editor.cursor().get(), 0x40);
+        title(&mut ui, 100, 35, &format!("{family} 00000040"), "a16");
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), linear::ENTRY as u64);
+        title(&mut ui, 100, 35, &format!("{family}.00010010"), "a32");
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor().get(), 0x40);
+        title(&mut ui, 80, 25, &format!("{family} 00000040"), "a16");
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
     }
 }
 

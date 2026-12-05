@@ -7,6 +7,11 @@ fn aarch64_versioned_baseline_and_extension_vectors() {
 }
 
 #[test]
+fn aarch64_advsimd_copy_checks_lane_and_vector_width_encodings() {
+    assert_eq!(conformance::check_advsimd_copy_fields(), 6145);
+}
+
+#[test]
 fn aarch64_branch_and_pc_relative_data_use_checked_architectural_addresses() {
     assert!(conformance::check_pc_relative_corpus() > 0);
 }
@@ -44,4 +49,9 @@ fn aarch64_mops_reports_all_copy_and_set_forms_and_operand_constraints() {
 #[test]
 fn aarch64_elf_mapping_symbols_bound_decode_navigation_and_references() {
     assert_eq!(conformance::check_elf_mapping_symbols(), 32);
+}
+
+#[test]
+fn aarch64_instruction_search_skips_elf_mapping_symbol_data() {
+    assert_eq!(conformance::check_elf_mapping_instruction_search(), 18);
 }

@@ -2933,8 +2933,14 @@ try {
     await waitReferencePage("Page 1 · 1 hit · End of results");
     assert.match(await text(referenceRows), /0000000000000140.*Branch.*02000014/);
     await referenceButton("Close");
+    await goto("140");
+    await searchInstructions("b 100000148");
+    await waitStatus("Match at 0000000000000140");
+    await key("F7", false, false, true);
+    await waitStatus("Target not found");
+    await waitPosition("0000000000000140");
     assert.deepEqual(await readFile(inlineDataFixture), inlineData);
-    console.log("PASS: Chromium displayed Mach-O inline data and found only the real branch.");
+    console.log("PASS: Chromium skipped Mach-O inline data in reference and instruction searches.");
 
     const thumbReference = join(directory, "thumb-reference.bin");
     const thumbReferenceBytes = Buffer.alloc(0x48);
@@ -3021,6 +3027,39 @@ try {
     await runNamed("analysis.set-arm-revision", '{"revision":null}');
     assert.deepEqual(await readFile(thumbCoprocessor), thumbCoprocessorBytes);
     console.log("PASS: Chromium kept the signed zero on the Thumb literal and excluded the reserved CP15 word from F6.");
+
+    const thumbSystemSp = join(directory, "thumb-system-sp.bin");
+    const thumbSystemSpBytes = Buffer.from("0CBF0DEE50DF5DEC021F01E000BF00BF00BF", "hex");
+    await writeFile(thumbSystemSp, thumbSystemSpBytes);
+    await selectFile("#file", thumbSystemSp);
+    await poll("the Thumb system SP fixture", async () =>
+        (await text("#filename")) === "thumb-system-sp.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("the historical Thumb system register restriction", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("invalid coprocessor transfer register") &&
+            viewport.includes("invalid coprocessor transfer register pair");
+    });
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await poll("the Armv8-A Thumb system SP operands", async () => {
+        const viewport = await text("#viewport");
+        return /mcreq\s+p15, 0, sp, c13, c0, 2/.test(viewport) &&
+            /mrrcne\s+p15, 0, r1, sp, c2/.test(viewport);
+    });
+    await goto("10");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /000000000000000A.*01E0/);
+    await referenceButton("Go to source");
+    await waitPosition("000000000000000A");
+    await key("Backspace");
+    await waitPosition("0000000000000010");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(thumbSystemSp), thumbSystemSpBytes);
+    console.log("PASS: Chromium enforced historical T32 system-register limits and accepted Armv8-A SP operands without losing F6 state.");
 
     const armBitFields = join(directory, "arm-bit-fields.bin");
     const armBitFieldBytes = Buffer.from("132EDF17DCFE0FE35320FFE7000000EA0000A0E10000A0E1", "hex");
@@ -3670,6 +3709,13 @@ try {
     await selectFile("#file", mappedA64Elf);
     await poll("the mixed AArch64 ELF fixture", async () =>
         (await text("#filename")) === "aarch64-elf-mapping-symbols.elf");
+    await mode("Hex");
+    await goto("0");
+    await searchInstructions("b 10014");
+    await waitStatus("Match at 0000000000000100");
+    await key("F7", false, false, true);
+    await waitStatus("Target not found");
+    await waitPosition("0000000000000100");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":260}');
     await poll("the inline ARM64 data row in Decode", async () =>
@@ -3692,7 +3738,7 @@ try {
     await referenceButton("Close");
     await runNamed("analysis.toggle-reference-alignment");
     assert.deepEqual(await readFile(mappedA64Elf), mappedA64ElfBytes);
-    console.log("PASS: Chromium excluded marked AArch64 ELF data from instruction scans and kept its relocation.");
+    console.log("PASS: Chromium skipped AArch64 ELF marked data from Hex instruction search and F6, while keeping its relocation.");
 
     const damagedArmElf = join(directory, "arm-elf-unavailable-mapping-symbols.elf");
     const damagedArmElfBytes = Buffer.from(mixedArmElfBytes);

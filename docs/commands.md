@@ -536,6 +536,10 @@ same checked address and profile as the editor. Output contains one candidate
 per line, in the same order as the assembler dialog. The command leaves the
 file untouched.
 
+The [consolidated acceptance trace](evidence/code-assembly-search-acceptance.md)
+maps the native, headless, browser, Unix PTY, and Windows ConPTY assembly and
+patch scenarios to their exact regression owners and remaining boundaries.
+
 ### Text Goto
 
 F5 in Text opens the requested row with preceding context. A request on a line
@@ -1182,21 +1186,33 @@ forms and retain the selected opcode, register operands, and addressing
 bytes. A numeric predicate uses all eight stored bits. Manually entered Hex
 combined with Asm stays an exact byte query. F6 selects `ByCmd` (instruction
 starts) or `ByByte` (every byte).
+From an unmapped header, gap, or trailer, the assembler uses the first uniquely
+backed, aligned address in an executable mapping in file order as its template.
+The search still starts at the selected physical offset and keeps the selected
+direction and scope. Encoding choices use the same template, and a mixed Hex
+query uses the bytes shown in the preview.
 An active x86 search keeps the chosen near or short branch form. It recomputes
 that form's displacement at each address, including where a shorter form is
 out of range. A branch of a different width does not satisfy the query.
 For executable images, every byte in a semantic match must have a unique
 file-backed instruction address, and addresses must be consecutive across the
-entire sequence. Reverse `ByCmd` repeats step back from the previous match's
+entire sequence. Both directions skip unmapped and ambiguous intervals without
+reading their bytes, including large sparse gaps. Reverse `ByCmd` repeats step
+back from the previous match's
 first instruction. For variable-width x86 this uses bounded decode look-behind,
 so it cannot prove the original instruction boundaries. AArch64 `ByCmd`
 uses aligned instruction addresses. Reverse searches can start inside a
 short tail and still find an earlier sequence that fits in the selected range.
+Both strides skip Mach-O `LC_DATA_IN_CODE` ranges and `$d` ranges in linked
+AArch64 ELF with automatic interpretation. An instruction or sequence cannot
+cross an annotated data boundary. ELF mapping preparation shares the search
+read budget and can be canceled. A miss with incomplete boundary metadata
+reports the limitation. Hex search can still find the exact bytes in these ranges.
 Editing the document or changing its decode profile, raw base, or selected
 image expires the compiled instruction query and its highlight. Open Search
 to submit the instruction source again. History keeps the source, selected
 encodings, and stepping mode. Reopening or recalling a query assembles its
-preview at the current address and resolve symbols again. The selected x86
+preview at the current template address and resolves symbols again. The selected x86
 branch opcode and displacement width stay fixed. If that form cannot reach
 the target from the current address, the preview shows `??` in its displacement
 cells. A semantic search still matches the selected form with the exact target
@@ -1314,6 +1330,10 @@ search starts at the first byte in scope, or the last byte for a backward search
 `--search-limit N` accepts a decimal count from 1 to 64 and uses the same repeat
 rules as the editor. The default is one match. Interrupt the command with
 Ctrl+C to stop a long scan.
+
+The [consolidated acceptance trace](evidence/code-assembly-search-acceptance.md)
+records the H19 reference boundary and the shared native, headless, browser,
+Unix PTY, and Windows ConPTY search evidence.
 
 ### Blocks
 
@@ -1921,9 +1941,17 @@ zero to 15 bytes. Short rows stay aligned, and longer instructions show only
 the bytes that fit. The selected file byte, decoded instruction span, and
 branch targets stay in place. The command catalog also provides both controls.
 
-F3 opens editing with the full byte column. Ctrl+Left and Ctrl+Right leave
-that width in place during editing. On return to view, the previous width
-applies again. The native session retains the setting across views and files.
+F3 opens editing with a 15-byte column where it fits. Ctrl+Left and Ctrl+Right
+leave the edit width in place. On return to view, the previous width applies
+again. The native session retains the setting across views and files.
+
+Below 63 columns, Decode compacts the byte column and mnemonic spacing and
+puts the architecture and complete cursor address first in the title. If the
+terminal clips the selected byte, the visible byte window follows it inside
+the instruction. At the smallest widths `…` marks abbreviated 64-bit row
+addresses. Widening the terminal restores the configured columns. Selecting a
+universal Mach-O member in the header panel starts Decode at that member's
+first byte with its inferred architecture or the current explicit override.
 
 ### Show PE import names in Decode
 

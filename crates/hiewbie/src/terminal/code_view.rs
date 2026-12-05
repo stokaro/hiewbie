@@ -19,6 +19,12 @@ const SELECTED_BYTE: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const MODIFIED_BYTE: Style = BYTE_BODY.fg(Color::LightYellow);
 const BRANCH: Style = BYTE_BODY.fg(Color::Yellow);
 
+#[derive(Clone, Copy)]
+struct InstructionLayout {
+    wide_address: bool,
+    compact: bool,
+}
+
 #[derive(Default)]
 pub(super) struct CodeViewport {
     pub next_top: Option<FileOffset>,
@@ -115,7 +121,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let context = self.editor.decode_context();
         let editing = self.editor.is_editing();
-        let opcode_bytes = if editing {
+        let requested_opcode_bytes = if editing {
             MAX_INSTRUCTION_BYTES
         } else {
             self.code_opcode_bytes
@@ -166,7 +172,18 @@ impl<S: ByteSource> Ui<S> {
                 && rows
                     .iter()
                     .any(|row| wide_display_address(base.apply(position(row)))));
-        let op_column = if wide { 21 } else { 12 };
+        let layout = InstructionLayout {
+            wide_address: wide,
+            compact: body.width < 63,
+        };
+        let wide_row = wide && body.width >= 36;
+        let op_column = if wide_row { 21 } else { 12 };
+        let opcode_bytes = if layout.compact {
+            let space = usize::from(body.width).saturating_sub(op_column + 1 + 12);
+            requested_opcode_bytes.min((space / 2).max(1))
+        } else {
+            requested_opcode_bytes
+        };
         let mnemonic_column = op_column + 2 * opcode_bytes + 1;
         let block = self
             .editor
@@ -184,10 +201,44 @@ impl<S: ByteSource> Ui<S> {
                 && !based
                 && (!context.raw || context.base.get() != 0);
             let marker = if mapped { '.' } else { ' ' };
-            let address = display_address(base.apply(position(row)), marker, wide);
-            let mut spans = vec![Span::raw(format!(" {address}: "))];
-            let shown_bytes = &row.instruction.bytes()[..opcode_bytes.min(row.instruction.length)];
-            for (byte_index, byte) in shown_bytes.iter().copied().enumerate() {
+            let export = if mapped_names && mapped {
+                image.and_then(|image| image.linear_export_name_at(row.offset))
+            } else {
+                None
+            };
+            let address_field = if let Some(name) = export {
+                // Linear table names have already been normalized to printable ASCII.
+                let name = &name[..name.len().min(op_column - 3)];
+                let label = format!("{name}:");
+                format!(" {label:<width$}", width = op_column - 1)
+            } else {
+                let value = base.apply(position(row));
+                let address = if wide && !wide_row && wide_display_address(value) {
+                    if let Ok(magnitude) = u64::try_from(value.unsigned_abs()) {
+                        format!("…{:08X}", magnitude as u32)
+                    } else {
+                        display_address(value, marker, false)
+                    }
+                } else {
+                    display_address(value, marker, wide_row)
+                };
+                format!(" {address}: ")
+            };
+            let mut spans = vec![Span::raw(address_field)];
+            // If resizing shortened the column, keep the selected byte in the
+            // visible part of its instruction, including the edit caret.
+            let shown_start = if opcode_bytes != 0
+                && opcode_bytes < requested_opcode_bytes
+                && code_row_contains(row, cursor)
+            {
+                ((cursor.get() - offset) as usize).saturating_sub(opcode_bytes - 1)
+            } else {
+                0
+            };
+            let shown_end = (shown_start + opcode_bytes).min(row.instruction.length);
+            let shown_bytes = &row.instruction.bytes()[shown_start..shown_end];
+            for (column_index, byte) in shown_bytes.iter().copied().enumerate() {
+                let byte_index = shown_start + column_index;
                 let position = FileOffset::new(offset + byte_index as u64);
                 let current = cursor == position;
                 let pending = self.pending_nibble.filter(|_| current);
@@ -207,7 +258,7 @@ impl<S: ByteSource> Ui<S> {
                         BYTE_BODY
                     };
                 spans.push(Span::styled(format!("{shown:02X}"), style));
-                let column = op_column + 2 * byte_index;
+                let column = op_column + 2 * column_index;
                 self.mouse_map.add(
                     row_index,
                     column..column + 2,
@@ -218,7 +269,7 @@ impl<S: ByteSource> Ui<S> {
                     let nibble = usize::from(
                         self.entry_column == EntryColumn::Hex && self.hex_caret_on_low_digit(),
                     );
-                    caret = Some((op_column + 2 * byte_index + nibble, row_index));
+                    caret = Some((column + nibble, row_index));
                 }
             }
             spans.push(Span::raw(
@@ -270,7 +321,7 @@ impl<S: ByteSource> Ui<S> {
             let mut instruction = instruction_spans(
                 row,
                 mapped,
-                wide,
+                layout,
                 base,
                 self.code_colors,
                 offsets,
@@ -365,7 +416,7 @@ enum OperandLabel<'a> {
 fn instruction_spans(
     row: &CodeRow,
     mapped: bool,
-    wide: bool,
+    layout: InstructionLayout,
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
@@ -437,8 +488,9 @@ fn instruction_spans(
                 "jmp" => "jmpf",
                 _ => name,
             };
+            let width = if layout.compact { name.len() + 1 } else { 13 };
             return vec![
-                Span::styled(format!("{name:<13}"), BYTE_BODY),
+                Span::styled(format!("{name:<width$}"), BYTE_BODY),
                 Span::styled(label, dos_style(colors.name)),
             ];
         }
@@ -583,6 +635,8 @@ fn instruction_spans(
     let mut spans = vec![Span::styled(
         if operands.is_empty() {
             format!("{lock}{name}")
+        } else if layout.compact {
+            format!("{lock}{name} ")
         } else if mapped && instruction.direct_branch.is_some() {
             format!("{name:<12}")
         } else {
@@ -603,7 +657,7 @@ fn instruction_spans(
             } else {
                 '0'
             },
-            (wide && file_target.is_none()) || wide_display_address(value),
+            (layout.wide_address && file_target.is_none()) || wide_display_address(value),
         );
         spans.push(Span::styled(address, dos_style(colors.number)));
     } else if let Some((symbol, before, after)) = import.and_then(|symbol| {

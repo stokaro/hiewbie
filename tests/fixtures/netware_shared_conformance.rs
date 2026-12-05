@@ -2,7 +2,7 @@
 
 use super::netware_fixture as f;
 use hiewbie_core::formats::{
-    Executable, FileRange, StructureRecord, StructureStatus, VirtualAddress, inspect,
+    Executable, FileRange, FormatError, StructureRecord, StructureStatus, VirtualAddress, inspect,
 };
 use hiewbie_core::symbols::{self, SymbolTarget};
 use hiewbie_core::{
@@ -27,6 +27,25 @@ fn record<'a>(image: &'a Executable, name: &str) -> &'a StructureRecord {
         .iter()
         .find(|row| row.name == name)
         .unwrap_or_else(|| panic!("missing {name}: {:?}", image.notes))
+}
+
+pub fn check_packed() -> usize {
+    let mut bytes = f::netware(0);
+    f::put32(&mut bytes, 24, 0x84);
+    f::put32(&mut bytes, 42, 0x18800);
+    f::put32(&mut bytes, 50, 0x19a31);
+    let mut document = Document::new(MemorySource::new(bytes.clone()));
+    assert!(matches!(
+        inspect(&mut document, None),
+        Err(FormatError::Unsupported(
+            "packed NetWare version 4 payload is opaque"
+        ))
+    ));
+    let mut editor = Editor::new(document, false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    assert!(!editor.document().is_dirty());
+    1
 }
 
 pub fn check_shared() -> usize {
@@ -180,7 +199,60 @@ pub fn check_shared() -> usize {
     assert!(record(&image, "Shared import table").target.is_none());
     assert!(record(&image, "Shared public table").target.is_none());
     assert!(record(&image, "Shared debug table").target.is_some());
-    10
+
+    // The first two ranges start in vendor data and the longer one also
+    // claims shared code. The third starts before host data, and the public
+    // record crosses into its rejected shared extent.
+    for (data, length, table, checked_code) in [
+        (0x2f5, 0x10, 0x2fc, true),
+        (0x2f5, 0x40, 0x2fc, false),
+        (0x227, 0x0d, 0x221, true),
+    ] {
+        let (mut bytes, base) = f::with_shared(0, false);
+        f::put32(&mut bytes, f::SHARED_DESCRIPTOR + 8, data);
+        f::put32(&mut bytes, f::SHARED_DESCRIPTOR + 12, length);
+        f::put32(&mut bytes, f::SHARED_DESCRIPTOR + 32, table as u32);
+        f::put32(&mut bytes, f::SHARED_DESCRIPTOR + 36, 1);
+        bytes[table..table + 5].copy_from_slice(b"\x04Bait");
+        f::put32(&mut bytes, table + 5, 0x8000_0004);
+        let mut document = Document::new(MemorySource::new(bytes.clone()));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        assert_eq!(
+            record(&image, "Shared code").target,
+            checked_code.then(|| span(base + f::CODE, 0x20))
+        );
+        assert_eq!(record(&image, "Shared initialized data").target, None);
+        assert_eq!(record(&image, "Shared public table").target, None);
+        assert_eq!(
+            record(&image, "Shared debug table").target,
+            Some(span(base + 0x1e0, 19))
+        );
+        assert_eq!(
+            record(&image, "Entry").target,
+            Some(span(f::ENTRY + 0x100, 1))
+        );
+        let symbols = symbols::inspect(&mut document, &image).unwrap();
+        assert!(symbols.entries.iter().all(|symbol| symbol.name != "Bait"));
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "Shared public table")
+            .unwrap();
+        let reference = image.structure_ref(index).unwrap();
+        let mut editor = Editor::new(document, false);
+        editor
+            .dispatch(Command::Goto(file(f::ENTRY + 0x100)))
+            .unwrap();
+        assert!(editor.dispatch(Command::GotoStructure(reference)).is_err());
+        assert_eq!(editor.cursor(), file(f::ENTRY + 0x100));
+        editor
+            .dispatch(Command::GotoStructureRecord(reference))
+            .unwrap();
+        assert_eq!(editor.cursor(), file(f::SHARED_DESCRIPTOR + 32));
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+        assert!(!editor.document().is_dirty());
+    }
+    13
 }
 
 fn complete_reference_list(editor: &mut Editor<MemorySource>) -> ReferenceListProgress {

@@ -1103,5 +1103,82 @@
       "different": 122
     },
     "notes": "The differing cells mark unavailable header fields or file spans. HIEW uses segment descriptor bytes as the missing shift word at 30h and 32h. Hiewbie uses checked 512-byte sectors. Four candidate Escape actions restored the summary."
+  },
+  "linked_segment_and_export_navigation_replays": {
+    "candidate_source": "24d6cb4905f421f769525b5e18cab24d9f786d12",
+    "candidate_target": "x86_64-pc-windows-msvc, statically linked CRT",
+    "environment": "Registered HIEW 8.63 and candidate in the Windows Server Core 2022 x64 console",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "paired_replays": 12,
+    "generator": {
+      "tool": "Open Watcom 2.0 beta November 27, 2026, from the pinned asset in the linear header evidence",
+      "named_exports_assembly": [
+        ".286",
+        ".model small",
+        "extrn probe_import:far",
+        ".code",
+        "public probe_entry",
+        "probe_entry:",
+        "    call probe_import",
+        "    call probe_import",
+        "    retf",
+        ".data",
+        "probe_data db 012h, 034h, 056h, 078h",
+        "end probe_entry"
+      ],
+      "empty_tables_assembly": [
+        ".286",
+        ".model small",
+        ".code",
+        "public probe_entry",
+        "probe_entry:",
+        "    mov ax, 01234h",
+        "    retf",
+        ".data",
+        "probe_data db 012h, 034h, 056h, 078h",
+        "end probe_entry"
+      ],
+      "commands": [
+        "wasm -q -fo=probe.obj probe.asm",
+        "wasm -q -fo=empty.obj empty.asm",
+        "wlink format windows option nodefaultlibs,quiet file probe.obj name probe-windows.exe export Probe.4=probe_entry resident import probe_import PROBELIB.Foreign",
+        "wlink format os2 option nodefaultlibs,quiet file probe.obj name probe-os2.exe export Probe.4=probe_entry resident import probe_import PROBELIB.Foreign",
+        "wlink format windows option nodefaultlibs,quiet file empty.obj name empty-windows.exe",
+        "wlink format os2 option nodefaultlibs,quiet file empty.obj name empty-os2.exe",
+        "wdump -f <image>"
+      ]
+    },
+    "linked_coordinates": [
+      {
+        "format": "Win16",
+        "NE_header_file_offset": "0x70",
+        "segment_table_file_offset": "0xB0",
+        "entry_file_offset": "0x106",
+        "data_file_offset": "0x124"
+      },
+      {
+        "format": "OS/2",
+        "NE_header_file_offset": "0x70",
+        "segment_table_file_offset": "0xB0",
+        "entry_file_offset": "0x102",
+        "data_file_offset": "0x120"
+      }
+    ],
+    "navigation_states": [
+      "From Hex at the unmapped origin, F8 and F6 select the first segment. Enter reaches NE.00010000. Selecting the second row reaches NE.00020000, and F6 reopened there selects the second segment. The bytes at the selected positions agree with direct reads at the linker-reported offsets.",
+      "Esc from SegTbl restores the summary. F4 GoHdr shows physical offset 70h, and Ctrl+F2 from the summary shows the raw segment table at B0h. F5 Entry reaches NE.00010000 and selects the stored first opcode byte.",
+      "F7 ModRef shows PROBELIB. Esc restores the summary. F10 SelfLd on these ordinary linked images preserves the summary and cursor. The linked controls with empty module and export tables preserve the summary on F7, F9, and F10.",
+      "From GoHdr at physical 70h, F9 lists resident Probe at ordinal 4. In these states HIEW displays the packed address 00010000h and hiewbie displays the checked physical offset. Enter reaches NE.00010000 in automatic 16-bit Decode in both programs, with the expected first opcode byte.",
+      "Backspace after the export jump returns hiewbie to the Hex origin at physical 70h. In the reference, the measured Backspace leaves the cursor in Decode at the export."
+    ]
   }
 }

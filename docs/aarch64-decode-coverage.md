@@ -76,11 +76,15 @@ mapping annotations.
 
 The corpus qualifies concrete forms and operand variations. Expanded
 upstream feature tables, general references, loader-resolved addresses,
-and architecture-revision filtering remain separate work.
+and architecture-revision filtering remain separate work. The mandatory
+Armv8.0-A baseline is frozen by the class inventory below. Every optional
+extension admitted to the versioned profile has an explicit row in this
+table; any other backend or future encoding remains an additive portable
+form without a qualification claim.
 
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
-| Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
+| Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | The mandatory baseline classes are qualified by the frozen inventory below. Later system-register names remain optional and retain numeric operands until separately qualified. |
 | Register-offset memory and prefetch hints | Integer and SIMD&FP loads and stores preserve W/X index widths, extensions, and the encoded scale, including byte forms with `#0`. PRFM and PRFUM recognize FEAT_PRFMSLC cache hints. Unsigned immediate PRFM also recognizes FEAT_PCDPHINT `ir` | Register-based addresses and prefetch execution behavior depend on processor state. Literal PRFM reports its checked PC-relative address |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, and four DSB nXS domains | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | PSTATE immediate, FlagM, and streaming-mode controls | All 1,024 selectors in the pinned allocation, including ALLINT, PM, the flag operations, and six SME aliases | The PSTATE selector table follows Arm DDI0602 2025-03. Execution availability depends on processor features |
@@ -137,6 +141,29 @@ reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## Armv8.0-A baseline inventory
+
+The table follows the original A64 instruction encoding classes in Arm
+DDI 0487A.e C4.1. It maps the checked baseline families to their evidence.
+Feature-specific coverage follows the versioned table above.
+[Arm A64 main encoding table](https://kib.kiev.ua/x86docs/ARM/ARMARMv8/DDI0487A_e_armv8_arm.pdf#page=180).
+
+| Encoding class | Checked families and evidence | Acceptance disposition |
+| --- | --- | --- |
+| Immediate data processing | [Baseline fields](#baseline-operand-fields) cover add/subtract, logical immediates, move-wide, bitfields, and extract. [Checked addresses](#checked-addresses) cover ADR and ADRP. | Complete for the baseline. The 83,904-word independent comparison covers aliases, operand fields, and reserved neighbors. |
+| Register data processing | [Scalar register operations](#scalar-register-operations-cssc-and-cpa) cover shifted and extended arithmetic, logical register forms, carry, conditional compare and select, integer divide and multiply, and the one-source bit and byte operations in the register fixture. [CRC32 controls](#advanced-simd-and-sve-cryptographic-instructions) use their own feature scope. | Complete for the baseline. The scalar register corpus fixes widths and aliases; CRC and optional CSSC/CPA forms retain separate feature dispositions. |
+| Branch, exception, and system | [Checked addresses](#checked-addresses) and [system controls](#system-registers-and-scalar-range-prefetch) cover direct and register branches, returns, exception immediates, hints, barriers, PSTATE, and named system operands. | Complete for the baseline. Direction-specific register names, negative directions, Generic Timer, PMUv3, and GICv3 use frozen fixtures; later names stay numeric and optional. |
+| Loads and stores | [Baseline fields](#baseline-operand-fields), [register-offset forms](#register-offset-loads-stores-and-prefetch), [ordered memory](#ordered-memory-and-atomics), and [structure transfers](#advanced-simd-structure-transfers) cover immediate and register offsets, literals, pairs, exclusive and ordered memory, and SIMD structure operands. | Complete for the baseline. Immediate, literal, pair, exclusive, register-offset, and SIMD structure fixtures include allocation, alias, overlap, and truncation controls. |
+| Scalar FP and Advanced SIMD data processing | [Scalar FP](#scalar-floating-point-fields), [arrangements](#advanced-simd-data-processing-arrangements), [indexed and widening forms](#advanced-simd-widening-and-indexed-operands), and [copy and permutations](#advanced-simd-copy-and-permutations) cover arithmetic, conversion, immediate, indexed, copy, and permutation selectors. | Complete for the baseline. Optional crypto, BF16, FP8, matrix, SVE, and SME families remain separately versioned above. |
+| Unallocated words and truncated input | The [control fixture](../tests/fixtures/aarch64-control-fields.tsv) includes UDF and reserved neighbors. The native and WASM replay exercises complete words and one- to three-byte tails. | Complete for the baseline: rejected words preserve all four bytes and publish no references; one- to three-byte tails remain bounded and raw. |
+
+This inventory closes the mandatory AArch64 Decode scope of
+[#211](https://github.com/stokaro/hiewbie/issues/211). It does not turn the
+broader whole-ISA or every optional-extension row into a completeness claim.
+The same generated expectations run in native tests and the WebAssembly
+replay, while packaged Chromium checks Decode, Follow, F6, edit, and raw-byte
+preservation at the frontend boundary.
 
 ## Baseline operand fields
 
@@ -296,6 +323,30 @@ initial 17,280-word sample. The revised decoder agrees on recognition and
 normalized operands for those inputs and a 61,440-word sweep varying all
 encoded Rm, H, L, and M values in the indexed group and each Rm value in the
 three-different group.
+
+## Advanced SIMD copy and permutations
+
+The [copy replay](../tests/fixtures/aarch64_decode_conformance.rs) exercises
+all 3,072 Advanced SIMD copy selector combinations with two register
+assignments. It checks scalar and vector `DUP`, transfers to and from
+vector elements, and the preferred `MOV` aliases. The 738 allocated
+combinations per assignment preserve the source lane and destination
+width. The decoder keeps all four stored bytes when a narrow vector
+`INS` from a general register or one-lane doubleword `DUP` from an
+element uses a reserved width. Adjacent allocated rows decode at their
+original offsets. Follow and F6 reach the same neighboring branch and
+preserve its stored source bytes.
+[Arm INS from a general register](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1542) ·
+[Arm DUP from a vector element](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1165).
+
+The LLVM objdump 23.1.6 comparison matched allocation and operands across
+6,144 copy words, including 1,476 allocated words and 4,668 rejected words.
+A separate 768-word sweep covers `EXT`, `TBL`, `TBX`, `UZP1/2`,
+`TRN1/2`, and `ZIP1/2` and their reserved or extension neighbors.
+The Armv8-A target identifies 246 baseline forms. Enabling FEAT_LUT
+identifies 54 additional vector-lookup rows. The [assembly fixture](../tests/fixtures/aarch64-assembly.tsv)
+checks exact words for the permutation controls, including register
+lists across V31 and V0 and both vector widths.
 
 ## Unprivileged pair transfers
 

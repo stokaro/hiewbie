@@ -191,6 +191,19 @@ pub fn with_link3(segment_offset: usize) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Consumers select only the early linker cases they exercise.
+pub fn with_early_linker(major: u8, segment_offset: usize) -> Vec<u8> {
+    assert!((1..=4).contains(&major));
+    let mut bytes = if major == 4 {
+        with_link4(segment_offset, false)
+    } else {
+        with_link3(segment_offset)
+    };
+    bytes[HEADER + 2] = major;
+    put16(&mut bytes, HEADER + 0x0c, 0x0321);
+    bytes
+}
+
 #[allow(dead_code)] // Some fixture consumers only inspect valid module tables.
 pub fn with_damaged_module_reference() -> Vec<u8> {
     let mut bytes = with_link4(0x36, true);

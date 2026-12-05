@@ -16,7 +16,7 @@ fn a32_bit_fields_and_wide_moves_keep_operands_and_revision_boundaries() {
 
 #[test]
 fn arm_system_forms_preserve_revision_condition_and_opcode_boundaries() {
-    assert_eq!(conformance::check(), 18598);
+    assert_eq!(conformance::check(), 18708);
 }
 
 #[test]

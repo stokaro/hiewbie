@@ -1868,16 +1868,21 @@ impl<S: ByteSource> Ui<S> {
                             Command::GotoStructure(selection),
                             "Moved to the structure's checked target bytes",
                         );
-                        if close
-                            && matches!(
-                                dialog.page,
-                                AnalysisPage::NeSegments | AnalysisPage::LinearObjects
-                            )
-                            && self.editor.mode() == ViewMode::Hex
-                        {
-                            self.top = self.editor.cursor().get();
-                            self.hex_unaligned = false;
-                            self.show_hex_message = false;
+                        if close {
+                            match (dialog.page, self.editor.mode()) {
+                                (
+                                    AnalysisPage::NeSegments | AnalysisPage::LinearObjects,
+                                    ViewMode::Hex,
+                                ) => {
+                                    self.top = self.editor.cursor().get();
+                                    self.hex_unaligned = false;
+                                    self.show_hex_message = false;
+                                }
+                                (AnalysisPage::LinearObjects, ViewMode::Code) => {
+                                    self.top = self.editor.cursor().get();
+                                }
+                                _ => {}
+                            }
                         }
                     }
                 }
@@ -1895,12 +1900,15 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 AnalysisPage::Slices if count > 0 => {
-                    if self.analysis_dispatch(
-                        Command::SelectSlice(dialog.selected),
-                        "Container slice selected; mapping and decoder metadata refreshed",
-                    ) {
-                        dialog.page = AnalysisPage::Overview;
-                        dialog.selected = 0;
+                    match self.dispatch_checked(Command::SelectSlice(dialog.selected)) {
+                        Ok(_) => {
+                            self.notice(
+                                "Container slice selected; mapping and decoder metadata refreshed",
+                            );
+                            dialog.page = AnalysisPage::Overview;
+                            dialog.selected = 0;
+                        }
+                        Err(error) => self.notice(error.to_string()),
                     }
                 }
                 _ => {}

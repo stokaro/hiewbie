@@ -178,7 +178,62 @@ pub fn check() -> usize {
             cases += 1;
         }
     }
-    cases + check_coprocessor_references()
+    cases + check_coprocessor_references() + check_thumb_system_transfer_sp()
+}
+
+fn check_thumb_system_transfer_sp() -> usize {
+    let mode = DecodeMode::Thumb;
+    // ITE EQ, CP15 write in the first slot and a paired read in the second.
+    // The following branch targets the last NOP.
+    let stream = [
+        0x0c, 0xbf, 0x0d, 0xee, 0x50, 0xdf, 0x5d, 0xec, 0x02, 0x1f, 0x01, 0xe0, 0, 0xbf, 0, 0xbf,
+        0, 0xbf,
+    ];
+    let target = FileOffset::new(16);
+    let source = FileOffset::new(10);
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let stored = storage(&stream, mode, endian);
+        let mut editor = code_editor(stored.clone(), mode, endian, None);
+        for revision in [None, Some(ArmRevision::V6T2), None] {
+            editor.dispatch(Command::SetArmRevision(revision)).unwrap();
+            assert!(editor.reference_hit().is_none());
+            editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+            let rows = editor.code_rows(4).unwrap();
+            for (row, start, end, text) in [
+                (&rows[1], 2, 6, "mcreq p15, 0, sp, c13, c0, 2"),
+                (&rows[2], 6, 10, "mrrcne p15, 0, r1, sp, c2"),
+            ] {
+                assert_eq!(row.offset, FileOffset::new(start as u64));
+                assert_eq!(row.instruction.bytes(), &stored[start..end]);
+                assert!(row.operand.is_none() && row.branch_target().is_none());
+                if revision.is_none() {
+                    assert_eq!(row.instruction.status, DecodeStatus::Decoded);
+                    assert_eq!(row.instruction.text, text);
+                    assert!(!row.thumb_it_unknown);
+                } else {
+                    assert_eq!(row.instruction.status, DecodeStatus::InvalidEncoding);
+                }
+            }
+            assert_eq!(rows[3].branch_target().unwrap().address.get(), target.get());
+            assert_eq!(rows[3].thumb_it_unknown, revision.is_some());
+            editor
+                .dispatch(Command::FollowBranch(rows[3].branch_number.unwrap()))
+                .unwrap();
+            assert_eq!(editor.cursor(), target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0));
+            editor.dispatch(Command::Goto(target)).unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(source))
+            );
+            assert_eq!(editor.reference_hit().unwrap().bytes(), &stored[10..12]);
+            cases += 1;
+        }
+    }
+    cases
 }
 
 fn check_coprocessor_references() -> usize {
