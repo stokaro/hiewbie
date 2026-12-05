@@ -355,6 +355,17 @@ unchanged. Hiewbie's instruction search by name matches the architectural
 predicate at `10h` and `20h`. Its Hex search and numeric predicate input
 use the full immediate byte and reproduce the reference's exact match.
 
+At 80×25 and 100×35 on Windows Server Core 2022 x64, registered HIEW 8.63
+and hiewbie `ff82534c` accepted `nop` in F7 Asm from Hex at physical offset
+zero. The generated ELF64 x86-64 image has one executable load segment at
+physical `100h`, virtual `10000h`, with `40h` stored bytes. It stores `90`
+in the unmapped gap at `F0h` and again in the segment at `120h`. Both
+programs showed `90` in the preview and kept offset zero until submission.
+HIEW's byte query stopped at `F0h`. Hiewbie's instruction search selected
+`120h`, the first checked executable match. The mixed and exact Hex paths
+use the stored bytes. Native macOS PTY verified the same instruction search
+and preserved the source bytes and modification time.
+
 ### Search progress, mode chooser, and cursor
 
 On an 80×25 Windows console, a forward search for hex `FF` in a generated
