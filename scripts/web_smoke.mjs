@@ -2911,6 +2911,34 @@ try {
     assert.deepEqual(await readFile(thumbPlainImmediate), thumbPlainImmediateBytes);
     console.log("PASS: Chromium listed Thumb ADR sources with their selected revision and rejected a PC destination.");
 
+    const thumbCoprocessor = join(directory, "thumb-coprocessor.bin");
+    const thumbCoprocessorBytes = Buffer.from("9FED014F1FED004600BF00BF", "hex");
+    await writeFile(thumbCoprocessor, thumbCoprocessorBytes);
+    await selectFile("#file", thumbCoprocessor);
+    await poll("the Thumb coprocessor fixture", async () =>
+        (await text("#filename")) === "thumb-coprocessor.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("the reserved CP15 operation and negative-zero CP6 literal", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("undefined CP15 operation") &&
+            viewport.includes("ldc p6, c4, [pc, -0x0]");
+    });
+    await goto("8");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000004.*1FED0046/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000004");
+    await key("Backspace");
+    await waitPosition("0000000000000008");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    assert.deepEqual(await readFile(thumbCoprocessor), thumbCoprocessorBytes);
+    console.log("PASS: Chromium kept the signed zero on the Thumb literal and excluded the reserved CP15 word from F6.");
+
     const thumbSingleTransfer = join(directory, "thumb-single-transfer.bin");
     const thumbSingleBytes = Buffer.from("9FF80CF09FF908F0BFF904F0CFF8042000BF", "hex");
     await writeFile(thumbSingleTransfer, thumbSingleBytes);

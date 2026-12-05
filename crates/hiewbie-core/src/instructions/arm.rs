@@ -598,12 +598,10 @@ fn decode_arm_inner(
             if let Some(transfer) = single_transfer {
                 transfer.correct_display(&mut text);
             }
-            if single_transfer.is_some() || dual_transfer.is_some() {
-                thumb_transfer::show_negative_zero(&decoded, &mut text);
-            }
         } else {
             correct_a32_multiple_text(decoded.opcode, &mut text);
         }
+        show_preindexed_negative_zero(&decoded, &mut text);
         pc_relative_text(
             text,
             branch.map(|target| target.map(|branch| branch.address)),
@@ -622,6 +620,20 @@ fn decode_arm_inner(
     row.indirect_branch = indirect;
     row.branch_unavailable = alu_pc_write.and_then(Result::err);
     row
+}
+
+fn show_preindexed_negative_zero(decoded: &armv7::Instruction, text: &mut String) {
+    use armv7::Operand::RegDerefPreindexOffset;
+
+    // Pre-indexed subtraction of zero has its own encoding.
+    if decoded
+        .operands
+        .iter()
+        .any(|operand| matches!(operand, RegDerefPreindexOffset(_, 0, false, _)))
+        && let Some(close) = text.find(']')
+    {
+        text.insert_str(close, ", -0x0");
+    }
 }
 
 fn correct_a32_multiple_text(opcode: armv7::Opcode, text: &mut String) {

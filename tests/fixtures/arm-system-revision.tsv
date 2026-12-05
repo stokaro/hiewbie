@@ -142,6 +142,42 @@ thumb	44ECC3F5	MCRR with PC source	invalid	unsupported-halfword	invalid
 thumb	4DECC325	MCRR with SP source	invalid	invalid-halfword	invalid
 thumb	8FFC7F98	STC2 with PC base	invalid	unsupported-halfword	invalid
 thumb	9FFC0246	LDC2 with unindexed PC base	invalid	unsupported-halfword	invalid
+# CP15 whole-operation limits: DDI 0100I B3.2.1 and DDI 0406C.d B3.15.2.
+# LLVM MC supplies the words, including encodings it accepts in generic CP15 syntax.
+arm	83CFCAEE	cdp p15, #12, c12, c10, c3, #4	invalid	invalid	invalid
+arm	83CF2AFE	cdp2 p15, #2, c12, c10, c3, #4	invalid	invalid	invalid
+arm	B73F44FE	mcr2 p15, #2, r3, c4, c7, #5	invalid	invalid	invalid
+arm	B73F54FE	mrc2 p15, #2, r3, c4, c7, #5	invalid	invalid	invalid
+arm	C32F44FC	mcrr2 p15, #12, r2, r4, c3	invalid	invalid	invalid
+arm	C32F54FC	mrrc2 p15, #12, r2, r4, c3	invalid	invalid	invalid
+arm	044FBDED	ldc p15, c4, [sp, #16]!	invalid	invalid	invalid
+arm	044FFDED	ldcl p15, c4, [sp, #16]!	invalid	invalid	invalid
+arm	044FBDFD	ldc2 p15, c4, [sp, #16]!	invalid	invalid	invalid
+arm	044FFDFD	ldc2l p15, c4, [sp, #16]!	invalid	invalid	invalid
+arm	049F22EC	stc p15, c9, [r2], #-16	invalid	invalid	invalid
+arm	049F62EC	stcl p15, c9, [r2], #-16	invalid	invalid	invalid
+arm	7F9F82FC	stc2 p15, c9, [r2], {127}	invalid	invalid	invalid
+arm	7F9FC2FC	stc2l p15, c9, [r2], {127}	invalid	invalid	invalid
+arm	BA1F07EE	mcr p15, #0, r1, c7, c10, #5	mcr p15, 0, r1, c7, c10, 5	mcr p15, 0, r1, c7, c10, 5	mcr p15, 0, r1, c7, c10, 5
+arm	0E1F42EC	mcrr p15, #0, r1, r2, c14	mcrr p15, 0, r1, r2, c14	mcrr p15, 0, r1, r2, c14	mcrr p15, 0, r1, r2, c14
+arm	021F52EC	mrrc p15, #0, r1, r2, c2	mrrc p15, 0, r1, r2, c2	mrrc p15, 0, r1, r2, c2	mrrc p15, 0, r1, r2, c2
+thumb	CAEE83CF	cdp p15, #12, c12, c10, c3, #4	invalid	unsupported-halfword	invalid
+thumb	2AFE83CF	cdp2 p15, #2, c12, c10, c3, #4	invalid	unsupported-halfword	invalid
+thumb	44FEB73F	mcr2 p15, #2, r3, c4, c7, #5	invalid	unsupported-halfword	invalid
+thumb	54FEB73F	mrc2 p15, #2, r3, c4, c7, #5	invalid	unsupported-halfword	invalid
+thumb	44FCC32F	mcrr2 p15, #12, r2, r4, c3	invalid	unsupported-halfword	invalid
+thumb	54FCC32F	mrrc2 p15, #12, r2, r4, c3	invalid	unsupported-halfword	invalid
+thumb	BDED044F	ldc p15, c4, [sp, #16]!	invalid	invalid-halfword	invalid
+thumb	FDED044F	ldcl p15, c4, [sp, #16]!	invalid	invalid-halfword	invalid
+thumb	BDFD044F	ldc2 p15, c4, [sp, #16]!	invalid	unsupported-halfword	invalid
+thumb	FDFD044F	ldc2l p15, c4, [sp, #16]!	invalid	unsupported-halfword	invalid
+thumb	22EC049F	stc p15, c9, [r2], #-16	invalid	unsupported-halfword	invalid
+thumb	62EC049F	stcl p15, c9, [r2], #-16	invalid	unsupported-halfword	invalid
+thumb	82FC7F9F	stc2 p15, c9, [r2], {127}	invalid	unsupported-halfword	invalid
+thumb	C2FC7F9F	stc2l p15, c9, [r2], {127}	invalid	unsupported-halfword	invalid
+thumb	07EEBA1F	mcr p15, #0, r1, c7, c10, #5	mcr p15, 0, r1, c7, c10, 5	invalid-halfword	mcr p15, 0, r1, c7, c10, 5
+thumb	42EC0E1F	mcrr p15, #0, r1, r2, c14	mcrr p15, 0, r1, r2, c14	unsupported-halfword	mcrr p15, 0, r1, r2, c14
+thumb	52EC021F	mrrc p15, #0, r1, r2, c2	mrrc p15, 0, r1, r2, c2	unsupported-halfword	mrrc p15, 0, r1, r2, c2
 # A32 synchronization controls from LLVM MC 23.1.6 for armv6. Mutations use DDI 0100I.
 arm	911002E1	swp r1, r1, [r2]	swp r1, r1, [r2]	swp r1, r1, [r2]	swp r1, r1, [r2]
 arm	94304511	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]

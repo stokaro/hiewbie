@@ -1,6 +1,6 @@
 //! T32 single-item transfer allocation and operand checks.
 
-use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode, Operand};
+use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode};
 
 use super::{AddressOperand, ArmRevision, DecodeStatus, VirtualAddress};
 
@@ -53,18 +53,6 @@ impl SingleTransfer {
         Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
             target,
         ))))
-    }
-}
-
-pub(super) fn show_negative_zero(decoded: &Instruction, text: &mut String) {
-    // Pre-indexed subtraction of zero has its own encoding.
-    if decoded
-        .operands
-        .iter()
-        .any(|operand| matches!(operand, Operand::RegDerefPreindexOffset(_, 0, false, _)))
-        && let Some(close) = text.find(']')
-    {
-        text.insert_str(close, ", -0x0");
     }
 }
 

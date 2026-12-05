@@ -201,6 +201,138 @@ pub fn check() -> usize {
     cases
 }
 
+pub fn check_arm_transfer_zero_offsets() -> usize {
+    // LLVM MC 23.1.6, armv6-none-eabi and thumbv6t2-none-eabi.
+    let arm = DecodeMode::Arm;
+    let thumb = DecodeMode::Thumb;
+    let a32 = [
+        (0xe514_2000u32, "ldr r2, [r4, -0x0]", None),
+        (0xe534_2000, "ldr r2, [r4, -0x0]!", None),
+        (0xe414_2000, "ldr r2, [r4], -0x0", None),
+        (0xe594_2000, "ldr r2, [r4]", None),
+        (0xe504_2000, "str r2, [r4, -0x0]", None),
+        (0xe154_20b0, "ldrh r2, [r4, -0x0]", None),
+        (0xe174_20b0, "ldrh r2, [r4, -0x0]!", None),
+        (0xe054_20b0, "ldrh r2, [r4], -0x0", None),
+        (0xe144_20d0, "ldrd r2, r3, [r4, -0x0]", None),
+        (0xe144_20f0, "strd r2, r3, [r4, -0x0]", None),
+        (0xed34_4900, "ldc p9, c4, [r4, -0x0]!", None),
+        (0xec34_4900, "ldc p9, c4, [r4], -0x0", None),
+        (0xed1f_4900, "ldc p9, c4, [pc, -0x0]", memory(0x1008)),
+        (0xed24_4900, "stc p9, c4, [r4, -0x0]!", None),
+        (0xf55f_f000, "pld [pc, -0x0]", memory(0x1008)),
+        (0xe51f_0000, "ldr r0, [pc, -0x0]", memory(0x1008)),
+        (0xe15f_00b0, "ldrh r0, [pc, -0x0]", memory(0x1008)),
+    ];
+    let t32 = [
+        (
+            [0x1f, 0xed, 0x00, 0x49],
+            "ldc p9, c4, [pc, -0x0]",
+            memory(0x1004),
+        ),
+        ([0x34, 0xed, 0x00, 0x49], "ldc p9, c4, [r4, -0x0]!", None),
+        ([0x34, 0xec, 0x00, 0x49], "ldc p9, c4, [r4], -0x0", None),
+        ([0x94, 0xed, 0x00, 0x49], "ldc p9, c4, [r4]", None),
+        ([0x54, 0xe9, 0x00, 0x23], "ldrd r2, r3, [r4, -0x0]", None),
+    ];
+    let mut cases = 0;
+    for (mode, little, text, target) in a32
+        .map(|(word, text, target)| (arm, word.to_le_bytes(), text, target))
+        .into_iter()
+        .chain(t32.map(|(bytes, text, target)| (thumb, bytes, text, target)))
+    {
+        for endian in [Endian::Little, Endian::Big] {
+            let bytes = storage(little, mode, endian);
+            let address = if mode == arm { 0x1000 } else { 0x1002 };
+            let row = decode_one(&bytes, VirtualAddress::new(address), mode, endian).unwrap();
+            assert_eq!(row.status, DecodeStatus::Decoded, "{text}");
+            assert_eq!(row.text, text);
+            assert_eq!(row.bytes(), bytes);
+            assert_eq!(row.address_operand, target);
+            assert!(row.direct_branch.is_none());
+            for revision in [ArmRevision::V6, ArmRevision::V6T2] {
+                let mut editor = code_editor(bytes.to_vec(), mode, endian, revision);
+                let row = &editor.code_rows(1).unwrap()[0].instruction;
+                if mode == thumb && revision == ArmRevision::V6 {
+                    // Classic Thumb reads this prefix as a detached BLX suffix.
+                    let first = u16::from_le_bytes([little[0], little[1]]);
+                    let status = if first & 1 == 0 {
+                        DecodeStatus::Unsupported
+                    } else {
+                        DecodeStatus::InvalidEncoding
+                    };
+                    assert_eq!(row.status, status, "{text} in {revision}");
+                    assert_eq!(row.bytes(), &bytes[..2]);
+                    assert_eq!(row.address_operand, None);
+                } else {
+                    assert_eq!(row.status, DecodeStatus::Decoded, "{text} in {revision}");
+                    assert_eq!(row.text, text);
+                    assert_eq!(row.bytes(), bytes);
+                }
+                cases += 1;
+            }
+            cases += 1;
+        }
+    }
+    for endian in [Endian::Little, Endian::Big] {
+        // IT EQ, LDC with writeback, then unconditional NOP.
+        let input = [
+            storage([0x08, 0xbf, 0x34, 0xed], thumb, endian),
+            storage([0x00, 0x49, 0x00, 0xbf], thumb, endian),
+        ]
+        .concat();
+        let mut editor = code_editor(input, thumb, endian, ArmRevision::V6T2);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].offset, FileOffset::new(2));
+        assert_eq!(rows[1].instruction.text, "ldceq p9, c4, [r4, -0x0]!");
+        assert_eq!(rows[2].offset, FileOffset::new(6));
+        assert_eq!(rows[2].instruction.text, "nop");
+        cases += 1;
+    }
+    for (mode, little, target) in [
+        (arm, [0x00, 0x00, 0x5f, 0xe5], 8),
+        (thumb, [0x1f, 0xed, 0x00, 0x49], 4),
+    ] {
+        for endian in [Endian::Little, Endian::Big] {
+            let bytes = storage(little, mode, endian);
+            let mut input = bytes.to_vec();
+            input.resize(16, 0);
+            let mut editor = code_editor(input, mode, endian, ArmRevision::V6T2);
+            editor
+                .dispatch(Command::Goto(FileOffset::new(target)))
+                .unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: Some(false),
+                })
+                .unwrap();
+            let progress = (0..32)
+                .map(|_| editor.step_reference_list(64).unwrap())
+                .find(|progress| *progress != ReferenceListProgress::Scanning);
+            assert_eq!(progress, Some(ReferenceListProgress::Complete));
+            let [hit] = editor.reference_list().unwrap().hits() else {
+                panic!("expected one reference to the PC-relative zero displacement");
+            };
+            assert_eq!(hit.source.offset, FileOffset::new(0));
+            assert_eq!(hit.kind, ReferenceKind::PcRelative);
+            assert_eq!(hit.bytes(), bytes);
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0));
+            assert!(
+                editor.code_rows(1).unwrap()[0]
+                    .instruction
+                    .text
+                    .contains("-0x0")
+            );
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(target));
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_a32_single_transfers() -> usize {
     // LLVM MC 23.1.6, armv6-none-eabi, .syntax unified and .arm.
     let positives = [

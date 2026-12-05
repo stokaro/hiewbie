@@ -11,7 +11,7 @@ fn arm_media_checks_a32_selectors_and_t32_scalar_profiles() {
 
 #[test]
 fn arm_system_forms_preserve_revision_condition_and_opcode_boundaries() {
-    assert_eq!(conformance::check(), 18326);
+    assert_eq!(conformance::check(), 18598);
 }
 
 #[test]

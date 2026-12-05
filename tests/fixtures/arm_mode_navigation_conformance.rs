@@ -148,6 +148,95 @@ pub fn check_a32_monitor_call_navigation() -> usize {
     check_a32_integer_navigation(0xe161_0071, 0xe160_0071, "smc 0x1", None)
 }
 
+pub fn check_cp15_memory_navigation() -> usize {
+    let target = FileOffset::new(DESTINATION as u64);
+    let data_operand = AddressOperand::Memory(VirtualAddress::new(0x1010));
+    let mut cases = 0;
+    for (data_order, instruction_order) in [
+        (Endian::Little, Endian::Little),
+        (Endian::Big, Endian::Big),
+        (Endian::Big, Endian::Little),
+    ] {
+        for (mode, revision, start) in [
+            (DecodeMode::Arm, ArmRevision::V6, ARM_ENTRY),
+            (DecodeMode::Thumb, ArmRevision::V6T2, THUMB_START),
+        ] {
+            // LDC p6, c4, [pc, #8] at either source refers to VA 0x1010.
+            // The neighboring A32 LDR supplies a second hit at that address.
+            let source = FileOffset::new(start as u64);
+            let load = 0xe59f_0000;
+            let mut input = fixture(data_order, instruction_order, IMAGE_ADDRESS, load, [0; 2]);
+            let (stored, cp_byte) = if mode == DecodeMode::Arm {
+                (word32(0xed9f_4602, instruction_order), 1)
+            } else {
+                let [a, b] = word16(0xed9f, instruction_order);
+                let [c, d] = word16(0x4602, instruction_order);
+                ([a, b, c, d], 3)
+            };
+            let cp_byte = if instruction_order == Endian::Little {
+                cp_byte
+            } else {
+                2
+            };
+            input[start..start + 4].copy_from_slice(&stored);
+            let load_bytes = word32(load, instruction_order);
+            let mut editor = Editor::new(Document::new(MemorySource::new(input.clone())), false);
+            for command in [
+                Command::SetMode(ViewMode::Code),
+                Command::SetArmRevision(Some(revision)),
+                Command::Goto(source),
+            ] {
+                editor.dispatch(command).unwrap();
+            }
+            let row = &editor.code_rows(1).unwrap()[0];
+            assert_eq!(row.instruction.text, "ldc p6, c4, [pc, 0x8]");
+            assert_eq!(row.operand, Some(data_operand));
+            assert_eq!(row.instruction.bytes(), stored);
+            assert_eq!(editor.decode_context().endian, instruction_order);
+            assert_eq!(editor.executable().unwrap().endian, data_order);
+            pc_relative_references(&mut editor, target, Some((source, &stored)), &load_bytes);
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+            assert_eq!(editor.cursor(), source);
+            assert_eq!(editor.decode_context().mode, Some(mode));
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), target);
+
+            let mut reserved = stored;
+            reserved[cp_byte] = 0x4f; // Move the memory operation from CP6 to CP15.
+            editor
+                .dispatch(Command::Goto(FileOffset::new((start + cp_byte) as u64)))
+                .unwrap();
+            editor.dispatch(Command::BeginEdit).unwrap();
+            editor
+                .dispatch(Command::WriteByte(reserved[cp_byte]))
+                .unwrap();
+            assert!(editor.reference_list().is_none());
+            editor.dispatch(Command::Goto(source)).unwrap();
+            let rows = editor.code_rows(2).unwrap();
+            assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+            assert_eq!(rows[0].instruction.bytes(), reserved);
+            assert!(rows[0].operand.is_none());
+            assert!(rows[0].branch_number.is_none());
+            assert_eq!(rows[1].offset.get(), (start + 4) as u64);
+            editor.dispatch(Command::Undo).unwrap();
+            assert!(editor.reference_list().is_none());
+            editor.dispatch(Command::DiscardEdit).unwrap();
+            pc_relative_references(&mut editor, target, Some((source, &stored)), &load_bytes);
+            assert!(!editor.document().is_dirty());
+
+            input[start..start + 4].copy_from_slice(&reserved);
+            let mut editor = Editor::new(Document::new(MemorySource::new(input)), true);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor
+                .dispatch(Command::SetArmRevision(Some(revision)))
+                .unwrap();
+            pc_relative_references(&mut editor, target, None, &load_bytes);
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_a32_preload_navigation() -> usize {
     check_a32_preload(
         0xf5df_f000,

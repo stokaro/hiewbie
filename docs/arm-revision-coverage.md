@@ -102,6 +102,15 @@ unrestricted profile also recognizes selected later A-profile encodings.
 ARMv6K, Armv7 and the optional coprocessor extensions retain the dispositions
 recorded in the profile table and the per-family sections below.
 
+### Extension boundaries
+
+| Group | ARMv6 and ARMv6T2 | Unrestricted Decode |
+| --- | --- | --- |
+| ARMv6K synchronization | The A32 byte, halfword, and doubleword exclusive operations and `CLREX` remain outside both profiles. | [Exclusive replay](#exclusive-and-acquirerelease-transfers) covers these A32 encodings and distinguishes the later T32 forms. |
+| Armv7 and Armv8-A additions | Direct barrier encodings, the later T32 exclusive forms, and Armv8-A CRC and acquire/release forms remain outside both profiles. | [System vectors](../tests/fixtures/arm-system-revision.tsv), [CRC checks](#thumb-2-register-data-processing-and-crc), and the [exclusive replay](#exclusive-and-acquirerelease-transfers) document the verified classes. |
+| Optional coprocessors | Decode checks the generic instruction fields. The selected processor determines the presence and register-level behavior of optional units. | The generic interface retains the same CP15 whole-operation limits. Debug, system-register, and vendor-specific selector qualification is tracked separately from instruction family allocation. |
+| VFP and Advanced SIMD | The CP10 and CP11 extensions remain outside both integer profiles. | The sections below document the verified [extension-register transfers](#core-register-transfers-for-advanced-simd-and-vfp) and [Advanced SIMD operand families](#advanced-simd-with-three-registers-of-the-same-length). Whole-extension operand and revision coverage remains open. |
+
 ## Thumb-2 modified immediates
 
 Decode and F6 check the allocated operation selectors and register operands
@@ -561,12 +570,17 @@ with the encoded flag destination displays `apsr_nzcv` and supplies no branch
 target. The paired forms check register roles and report identical `MCRR`
 inputs as invalid in the qualified ARMv6 profiles. The memory forms check
 the reserved selector and PC writeback, and preserve the signed displacement,
-long spelling, and unscaled unindexed option. The decoded interface describes
-the instruction fields. Which registers and operations exist on a given
-coprocessor remains a property of the inspected CPU. The p10/p11 space
-retains its separate SIMD and floating-point treatment.
+long spelling, and unscaled unindexed option. CP15 retains the primary
+`MCR`, `MRC`, `MCRR`, and `MRRC` forms. CP15 memory operations, `CDP`, and
+second-space forms retain four bytes with an undefined-operation diagnostic
+and no address or target. This applies in A32 and wide T32. Individual system
+registers and operations, such as ARMv6 cache range transfers, have narrower
+revision and CPU availability. The p10/p11 space retains its separate
+SIMD and floating-point treatment.
 [Arm ARMv6 coprocessor instructions and addressing modes](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=138) ·
-[Arm T32 coprocessor allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=249)
+[Arm ARMv6 CP15 access rules](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=685) ·
+[Arm T32 coprocessor allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=249) ·
+[Arm ARMv7 CP15 rules](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1442)
 
 Native and WASM replay check the assembled operands and reserved cases in
 little-endian and BE32 storage. Classic Thumb keeps its two-byte boundary
@@ -576,7 +590,19 @@ contributes its first memory address to aligned F6. Generated cases assert
 A32 PC+8, aligned Thumb PC+4, 32-bit wrapping, exact stored source bytes,
 Follow and Return, and removal and restoration of the operand after an
 invalid edit and Undo. The coprocessor determines the transfer length at
-runtime.
+runtime. [Linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
+checks that changing the coprocessor field to CP15 suppresses the literal
+reference and keeps the following row available. Undo restores the original
+bytes and reference. The same replay checks LE, BE32, and BE8.
+
+On generated ELF32 input in Windows at 80×25 and 100×30, both viewers kept
+the 12 A32 instruction boundaries and decoded the four primary CP15 controls.
+HIEW 8.63 displayed generic mnemonics for five undefined CP15 words. Hiewbie
+kept those words as diagnostic rows and displayed the neighboring CP6 and CP9
+literals. HIEW interpreted the generated Thumb ELF32 rows as A32. Hiewbie
+decoded the T32 `MCR` with the preceding IT condition and kept each undefined
+T32 word as four bytes at both sizes. The Chromium replay checks the signed
+CP6 literal and the single valid aligned F6 source beside a CP15 word.
 
 Decode names the permanently undefined `UDF` encodings and shows their
 unsigned immediate. A32 `UDF` is unconditional. Narrow Thumb `UDF` works in
@@ -854,6 +880,21 @@ bytes, exact reference offsets, and navigation in both storage orders.
 [Arm LDR register](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=415) ·
 [Arm LDRT](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=467) ·
 [Arm STR immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=675).
+
+Decode preserves subtraction of zero as `-0x0` in A32 and T32 transfers,
+including pre-indexed writeback, PC-relative literals, and coprocessor
+memory operands. Positive zero in an ordinary offset can use the omitted
+offset spelling. The shared fixture uses LLVM MC 23.1.6 words and checks
+instruction bytes, ARMv6 and ARMv6T2 boundaries, and the same aligned F6
+destination in both storage orders. [Arm LDR literal subtraction zero](https://support.arm.com/documentation/ddi0597/2021-03/Base-Instructions/LDR--literal---Load-Register--literal--).
+
+On generated ELF32 input at 80×25 and 100×30, both Windows viewers kept
+the 12 A32 instruction boundaries. Licensed HIEW 8.63 omitted subtraction
+of zero in register-based operands and displayed the computed addresses of
+PC literals. Hiewbie shows the stored subtraction sign, including in the
+post-indexed control. HIEW decoded the generated Thumb ELF32 as A32. Hiewbie
+rendered the T32 transfers and carried the IT condition onto the single
+writeback row at both sizes.
 
 ## A32 halfword, signed, and dual-register transfers
 

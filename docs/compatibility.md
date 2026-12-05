@@ -258,6 +258,8 @@ table does not imply that a selected backend implements every extension.
   A32 and T32 status-register transfers, including ARMv7VE banked registers,
   keep all four bytes on operand or fixed-field rejection. They supply no
   static target.
+  Undefined CP15 memory, data-processing, and secondary-register transfer
+  encodings retain their four bytes and supply no static target.
   In classic ARMv6 Thumb, unmatched link prefixes and detached suffixes
   preserve one stored halfword. Valid paired calls retain all four bytes.
   An A32 or Thumb instruction spanning the top of the 32-bit address space
