@@ -52,7 +52,7 @@ uses the same core for review and application.
 | Integer extensions | FEAT_CRC32 CRC32 and CRC32C with B/H/W/X inputs. FEAT_CSSC ABS, CTZ, CNT, and SMAX/SMIN/UMAX/UMIN with register or immediate operands |
 | Carry and conditional operations | ADC/ADCS, SBC/SBCS, NGC/NGCS, conditional selects CSEL/CSINC/CSINV/CSNEG, aliases CINC/CINV/CNEG/CSET/CSETM, and CCMP/CCMN with a register or five-bit immediate and a four-bit NZCV immediate |
 | Bitfields and extract | BFM/SBFM/UBFM, BFC/BFI/BFXIL, SBFIZ/UBFIZ/SBFX/UBFX, sign and zero extension aliases SXTB/SXTH/SXTW and UXTB/UXTH/UXTW, and EXTR |
-| A64 integer and FP/Advanced SIMD memory | LDR/STR with W/X/S/D/Q, byte and halfword transfers, LDRSB/SH/SW and corresponding LDUR/STUR forms, unprivileged LDTR/STTR including byte and halfword transfers and LDTRSB/SH/SW, LDP/STP, LDPSW, and LDNP/STNP |
+| A64 integer and FP/Advanced SIMD memory | LDR/STR and LDUR/STUR with W/X and SIMD&FP B/H/S/D/Q, integer byte and halfword transfers, LDRSB/SH/SW and corresponding unscaled forms, unprivileged LDTR/STTR including byte and halfword transfers and LDTRSB/SH/SW, LDP/STP, LDPSW, and LDNP/STNP |
 | Address-based prefetch | PRFM with a scaled immediate or register offset, PRFUM with a signed byte displacement, and FEAT_RPRFM RPRFM with an X range register and a base register |
 | Armv8-A synchronization | LDAR/STLR, LDXR/LDAXR, and STXR/STLXR in byte, halfword, word, and doubleword widths. LDXP/LDAXP and STXP/STLXP for pairs of words or doublewords. CLREX, WFE, WFI, SEV, SEVL, and YIELD |
 | A64 system and exception | Named and numeric MRS/MSR and MRRS/MSRR, immediate MSR and PSTATE aliases, numeric SYS/SYSL/SYSP, the pinned SYS and TLBIP aliases, HINT and its named forms, WFET/WFIT, DMB/DSB/ISB, DSB nXS, SB/SSBB/PSSBB, BRK/SVC/HVC/SMC/HLT, DCPS1/2/3, UDF, ERET, and DRPS |
@@ -213,6 +213,16 @@ unscaled byte displacement. LDNP/STNP use a signed scaled displacement.
 Those forms use offset addressing without writeback. Sign-extending byte
 and halfword loads accept W or X destinations, while sign-extending word
 loads require X. [Arm A64 data transfer instructions](https://support.arm.com/documentation/100076/0100/A64-Instruction-Set-Reference/A64-Data-Transfer-Instructions?lang=en)
+
+Single-register LDR and STR support the B and H views of SIMD&FP
+registers in immediate and register-offset forms. An unsigned immediate
+uses a scale of one byte for B or two bytes for H. Signed unscaled,
+pre-indexed, and post-indexed displacements count bytes. In a B
+register-offset form, explicitly writing `#0` preserves the shift bit
+that is clear when the amount is omitted. For H, the scaled index uses
+`#1`. The SIMD&FP pair and literal forms use S, D, or Q registers.
+[Arm immediate SIMD&FP transfers](https://www.scs.stanford.edu/~zyedidia/arm64/ldr_imm_fpsimd.html)
+[Arm register-offset SIMD&FP transfers](https://www.scs.stanford.edu/~zyedidia/arm64/ldr_reg_fpsimd.html)
 
 Address-based PRFM and PRFUM accept cache-hint names and five-bit numeric
 hints. An immediate PRFM operand outside the scaled form can use the

@@ -632,6 +632,19 @@ fn aarch64_synchronization_rejects_unencodable_or_unpredictable_operands() {
 #[test]
 fn aarch64_memory_assembly_checks_registers_offsets_and_prefetch_allocation() {
     for (source, reason) in [
+        ("ldp b0, b1, [x2]", "require S, D, or Q"),
+        ("stnp h0, h1, [x2]", "require S, D, or Q"),
+        ("strb b0, [x1]", "require a W register"),
+        ("ldtr h0, [x1]", "require a W or X register"),
+        (
+            "str h0, [x1, #8192t]",
+            "signed displacement is out of range",
+        ),
+        ("ldr h0, [x1, x2, lsl #2]", "Address shift must match"),
+        ("ldr b0, [x1, w2, uxtw #1]", "Address shift must match"),
+        ("ldr b0, [x1, x2, uxtw]", "index width do not match"),
+        ("ldur b0, [x1, x2]", "require a signed immediate"),
+        ("stur h0, [x1, #2]!", "do not allow writeback"),
         ("ldrsb s1, [x2]", "require a W or X register"),
         ("ldrsh w1, [x1, #2]!", "Writeback address overlaps"),
         ("ldrsh w1, [x2, w3, sxtw #2]", "Address shift must match"),

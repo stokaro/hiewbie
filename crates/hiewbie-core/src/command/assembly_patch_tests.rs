@@ -371,6 +371,59 @@ fn aarch64_assembly_seed_preserves_decimal_operands_and_original_bytes() {
 }
 
 #[test]
+fn aarch64_simd_byte_and_halfword_assembly_seeds_round_trip_from_decode() {
+    let corpus = include_str!("../../../../tests/fixtures/aarch64-assembly.tsv");
+    let (_, transfers) = corpus
+        .split_once("# Single-register SIMD byte and halfword memory transfers.\n")
+        .unwrap();
+    for row in transfers.lines().take_while(|line| !line.starts_with('#')) {
+        let (_, columns) = row.split_once('\t').unwrap();
+        let (word, _) = columns.split_once('\t').unwrap();
+        let bytes = u32::from_str_radix(word, 16).unwrap().to_be_bytes();
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(
+            editor.assemble_at_cursor(&seeded.text).unwrap(),
+            [bytes],
+            "{row} seeded as {}",
+            seeded.text,
+        );
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
+fn aarch64_simd_halfword_patch_applies_and_undoes_one_word() {
+    let original = [0x08, 0x79, 0x69, 0x3c, 0xc0, 0x03, 0x5f, 0xd6];
+    let mut editor = raw(&original, DecodeMode::Aarch64, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let preview = |editor: &mut Editor<MemorySource>, text| {
+        editor.preview_assembly_patch(
+            text,
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+    };
+    assert!(preview(&mut editor, "str h31, [sp, x0, lsl #2]").is_err());
+    let patch = preview(&mut editor, "str h31, [sp], #-2").unwrap();
+    assert_eq!(patch.original(), &original[..4]);
+    assert_eq!(patch.replacement(), [0xff, 0xe7, 0x1f, 0x7c]);
+    assert_eq!(logical(&mut editor), original);
+    assert_eq!(editor.document().generation(), 0);
+    editor.apply_assembly_patch(&patch).unwrap();
+    assert_eq!(
+        logical(&mut editor),
+        [0xff, 0xe7, 0x1f, 0x7c, 0xc0, 0x03, 0x5f, 0xd6]
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), original);
+    assert!(!editor.document_mut().undo().unwrap());
+}
+
+#[test]
 fn aarch64_assembly_seed_preserves_atomic_ordering_and_operands() {
     for (bytes, source) in [
         ([0xff, 0x03, 0xff, 0xf8], "ldaddal xzr, xzr, [sp]"),

@@ -671,7 +671,7 @@ try {
     console.log("PASS: Chromium rejected changed bytes and replayed the recorded encoding as one undoable overwrite.");
 
     const aarch64PatchFixture = join(directory, "arm64-asm-review.bin");
-    const aarch64Original = Buffer.from("83FCC111C0035FD6E0031FAA1F2003D5", "hex");
+    const aarch64Original = Buffer.from("83FCC111C0035FD6E0031FAA1F2003D50879693C", "hex");
     await writeFile(aarch64PatchFixture, aarch64Original);
     await selectFile("#file", aarch64PatchFixture);
     await poll("the AArch64 instruction patch fixture", async () => (await text("#filename")) === "arm64-asm-review.bin");
@@ -824,15 +824,29 @@ try {
     await poll("the sign-extending pair load preview", async () =>
         (await text(".assembly-comparison")) === "Before\n1F 20 03 D5\nAfter\nE3 97 FF 68");
     await clickFormButton("Apply");
+    await waitPosition("0000000000000010");
+    await clickLabel("F2 Asm");
+    await poll("the explicit zero shift in the SIMD byte load seed", () =>
+        evaluate('document.querySelector("#dialog-form input")?.value === "ldr b8, [x8, x9, lsl #0]"'));
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the original SIMD byte load word in the preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\n08 79 69 3C");
+    await key("Escape");
+    await waitPosition("0000000000000010");
+    await clickLabel("F2 Asm");
+    await submit("str h31, [sp], #-2");
+    await poll("the post-indexed SIMD halfword store in the preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\nFF E7 1F 7C");
+    await clickFormButton("Apply");
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     assert.deepEqual(await downloadBytes("arm64-asm-review.bin.patched", aarch64Original.length),
-        Buffer.from("020000141F2003D5E0873FC8E397FF68", "hex"));
+        Buffer.from("020000141F2003D5E0873FC8E397FF68FFE71F7C", "hex"));
     assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
     await key("Escape");
     await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium round-tripped the CSSC seed, previewed and canceled FP, system, atomic, and SIMD patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
+    console.log("PASS: Chromium round-tripped CSSC and SIMD byte seeds, previewed and canceled FP, system, atomic, and SIMD patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
 
     const semanticFixture = join(directory, "semantic-search.bin");
     const semanticBytes = Buffer.alloc(0x60, 0x90);
