@@ -192,15 +192,17 @@ fn cli_symbol_output_is_bounded_and_escapes_names() {
 }
 
 #[test]
-fn malformed_symbol_tables_fail_explicitly_without_breaking_other_cli_views() {
+fn malformed_imports_report_checked_records_without_breaking_other_cli_views() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("malformed.exe");
     let mut bytes = fixtures::pe64();
     fixtures::put32(&mut bytes, 0x300, u32::MAX);
     fs::write(&path, &bytes).unwrap();
-    let symbols = invoke(&path, "--symbols");
-    assert!(!symbols.status.success());
-    assert!(!symbols.stderr.contains(&0x1b));
+    let symbols = text(invoke(&path, "--symbols"));
+    assert!(symbols.contains("dependency demo.dll"));
+    assert!(symbols.contains("Record: FO 0000000000000300+14"));
+    assert!(symbols.contains("export entry_symbol"));
+    assert!(symbols.contains("Coverage notes"));
     assert!(text(invoke(&path, "--headers")).contains("Format: PE32+"));
     assert!(text(invoke(&path, "--dump")).starts_with("0000000000000000"));
     fs::write(&path, b"raw").unwrap();
