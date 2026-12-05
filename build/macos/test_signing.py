@@ -42,6 +42,10 @@ class SigningTests(unittest.TestCase):
         self.signing_search_list = None
         self.notary_status = "Accepted"
         self.fail_import = False
+        self.fail_store = False
+        self.interrupt_store = False
+        self.staged_key = None
+        self.profile_keychain = None
         self.timeout_wait = False
         self.timeout_cleanup = False
         self.mutate_after_submission = False
@@ -52,14 +56,28 @@ class SigningTests(unittest.TestCase):
     def fake_command(self, args, **kwargs):
         self.calls.append(args)
         self.assertFalse(set(sign.SECRET_NAMES) & kwargs["env"].keys())
-        if args[:2] == ["xcrun", "notarytool"]:
-            self.assertEqual(args[args.index("--key") + 1], "/dev/stdin")
-            self.assertEqual(kwargs["input"], self.environment["APPLE_API_KEY"])
-            self.assertNotIn(self.environment["APPLE_API_KEY"], args)
-            self.assertEqual(list(self.root.rglob("*.p8")), [])
-        else:
-            self.assertIsNone(kwargs["input"])
+        self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
+        self.assertNotIn("input", kwargs)
         stdout, stderr, status = "", "", 0
+        if args[:2] == ["xcrun", "notarytool"]:
+            self.assertNotIn(self.environment["APPLE_API_KEY"], args)
+            if args[2] == "store-credentials":
+                self.staged_key = Path(args[args.index("--key") + 1])
+                self.assertEqual(self.staged_key.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(self.staged_key.parent.stat().st_mode & 0o777, 0o700)
+                self.assertEqual(self.staged_key.read_text(), self.environment["APPLE_API_KEY"])
+                self.assertEqual(args[3], sign.NOTARY_PROFILE)
+                self.profile_keychain = args[args.index("--keychain") + 1]
+                self.assertTrue(Path(self.profile_keychain).is_file())
+                if self.interrupt_store:
+                    raise KeyboardInterrupt("Signing was interrupted")
+                if self.fail_store:
+                    status, stderr = 1, "Credential validation failed: " + self.environment["APPLE_API_KEY"]
+            else:
+                self.assertNotIn("--key", args)
+                self.assertEqual(args[args.index("--keychain-profile") + 1], sign.NOTARY_PROFILE)
+                self.assertEqual(args[args.index("--keychain") + 1], self.profile_keychain)
+                self.assertEqual(list(self.root.rglob("*.p8")), [])
         if args[:4] == ["security", "list-keychains", "-d", "user"]:
             if len(args) == 4:
                 stdout = "\n".join(json.dumps(path) for path in self.search_list) + "\n"
@@ -125,16 +143,32 @@ class SigningTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assert_clean()
 
-    def test_api_private_key_is_never_written_to_disk(self):
-        original_write = Path.write_text
-        private_key = self.environment["APPLE_API_KEY"]
-
-        def guarded_write(path, data, *args, **kwargs):
-            self.assertNotIn(private_key, data)
-            return original_write(path, data, *args, **kwargs)
-
-        with mock.patch.object(Path, "write_text", new=guarded_write):
+    def test_api_key_staging_is_private_and_removed_before_profile_authentication(self):
+        with mock.patch.object(sign.os, "open", wraps=sign.os.open) as opened:
             sign.sign(self.binary, self.reports)
+        creations = [call for call in opened.call_args_list if str(call.args[0]).endswith("AuthKey.p8")]
+        self.assertEqual(len(creations), 1)
+        self.assertEqual(creations[0].args[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+        self.assertEqual(creations[0].args[2], 0o600)
+        self.assertIsNotNone(self.staged_key)
+        self.assertFalse(self.staged_key.exists())
+        self.assert_clean()
+
+    def test_credential_store_failure_removes_staged_key_and_preserves_no_profile_claim(self):
+        self.fail_store = True
+        with self.assertRaisesRegex(RuntimeError, "Credential validation failed: \\[redacted\\]") as failure:
+            sign.sign(self.binary, self.reports)
+        self.assertNotIn(self.environment["APPLE_API_KEY"], str(failure.exception))
+        self.assertFalse(self.staged_key.exists())
+        self.assertFalse(any(call[:2] == ["codesign", "--force"] for call in self.calls))
+        self.assertFalse((self.reports / "signing.json").exists())
+        self.assert_clean()
+
+    def test_interrupted_credential_store_removes_staged_key_and_restores_keychains(self):
+        self.interrupt_store = True
+        with self.assertRaises(KeyboardInterrupt):
+            sign.sign(self.binary, self.reports)
+        self.assertFalse(self.staged_key.exists())
         self.assert_clean()
 
     def test_signing_search_list_preserves_existing_keychains_then_restores_them(self):

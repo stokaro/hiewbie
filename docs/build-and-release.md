@@ -463,11 +463,18 @@ The helper adds its temporary keychain to the existing user search list so
 it, restores the original list, and deletes the private key files and keychain
 on success and failure; an `always()` step repeats cleanup after interruption.
 Secrets are scoped to the signing step and removed from child process
-environments. The API private key is piped directly to each `notarytool` process
-through `/dev/stdin`; no plaintext `.p8` file is written. The temporary `.p12`
-retains its password encryption. No private material is included in artifact
-paths. The helper uses subprocess argument arrays and does not print
-credential-bearing commands.
+environments. Apple's `notarytool` requires a regular API key file and rejects
+`/dev/stdin`. The helper creates the `.p8` staging file atomically with mode `0600`
+inside its private `0700` directory, imports it with `notarytool store-credentials`
+into the encrypted temporary keychain, and immediately unlinks it in a `finally`
+block. This bounded staging is the only plaintext file use. Submit, wait, and
+log operations use `--keychain-profile` with the explicit temporary keychain;
+no plaintext key remains while notarization waits. Import failure or SIGTERM
+also removes staging. Commands receive closed stdin so an unexpected credential
+prompt cannot hang the job. The temporary `.p12` retains its password encryption.
+No private material is included in artifact paths. The helper uses subprocess
+argument arrays and does not print credential-bearing commands. The staging
+remains visible to security review; no scanner exclusion or dismissal is applied.
 
 `xtask inspect` and `xtask package` consume the final signed executable. The
 archive and SHA-256 sidecar are created only after notarization. The workflow

@@ -23,6 +23,7 @@ SECRET_NAMES = (
     "APPLE_API_ISSUER_ID",
 )
 TEMP_PREFIX = "hiewbie-signing-"
+NOTARY_PROFILE = "hiewbie-notary"
 PRIVATE_VALUES = []
 
 
@@ -53,14 +54,14 @@ def credentials():
     return values
 
 
-def command(args, *, check=True, timeout=120, input_data=None):
+def command(args, *, check=True, timeout=120):
     # Never include the complete argv in an exception: security takes passwords
     # as command arguments. No shell is used and commands are never traced.
     environment = {name: value for name, value in os.environ.items() if name not in SECRET_NAMES}
     try:
         result = subprocess.run([str(arg) for arg in args], capture_output=True,
                                 text=True, timeout=timeout, check=False, env=environment,
-                                input=input_data)
+                                stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{args[0]} {args[1]} timed out") from None
     if check and result.returncode:
@@ -108,6 +109,22 @@ def cleanup(root):
             cleanup_directory(work)
 
 
+def store_notary_credentials(work, keychain, values):
+    # notarytool requires a regular key file; /dev/stdin and FIFOs fail on macOS.
+    # Restrict the plaintext lifetime to this supported import into the encrypted
+    # temporary keychain, and remove it before signing, upload, or waiting.
+    key = work / "AuthKey.p8"
+    try:
+        descriptor = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w") as key_file:
+            key_file.write(values["APPLE_API_KEY"])
+        command(["xcrun", "notarytool", "store-credentials", NOTARY_PROFILE,
+                 "--key", key, "--key-id", values["APPLE_API_KEY_ID"],
+                 "--issuer", values["APPLE_API_ISSUER_ID"], "--keychain", keychain])
+    finally:
+        key.unlink(missing_ok=True)
+
+
 def sign(binary, reports):
     if platform.system() != "Darwin":
         raise ValueError("Apple signing must run on macOS")
@@ -140,6 +157,7 @@ def sign(binary, reports):
                  "-T", "/usr/bin/codesign", "-T", "/usr/bin/security"])
         command(["security", "set-key-partition-list", "-S", "apple-tool:,apple:,codesign:",
                  "-s", "-k", password, keychain])
+        store_notary_credentials(work, keychain, values)
         command(["codesign", "--force", "--options", "runtime", "--timestamp",
                  "--keychain", keychain, "--sign", values["APPLE_SIGNING_IDENTITY"], binary])
         command(["codesign", "--verify", "--strict", "--verbose=2", binary])
@@ -155,14 +173,9 @@ def sign(binary, reports):
         before = digest(binary)
         archive = work / "notarization.zip"
         command(["ditto", "-c", "-k", "--keepParent", binary, archive])
-        # Send the unencrypted API key through a pipe, never a plaintext file.
-        # Each notarytool process gets its own stdin stream; the key is absent
-        # from argv and from every child environment.
-        auth = ["--key", "/dev/stdin", "--key-id", values["APPLE_API_KEY_ID"],
-                "--issuer", values["APPLE_API_ISSUER_ID"]]
+        auth = ["--keychain-profile", NOTARY_PROFILE, "--keychain", keychain]
         result = command(["xcrun", "notarytool", "submit", archive, *auth,
-                          "--output-format", "json"], check=False, timeout=10 * 60,
-                         input_data=values["APPLE_API_KEY"])
+                          "--output-format", "json"], check=False, timeout=10 * 60)
         (reports / "notary-submission.json").write_text(redact(result.stdout))
         (reports / "notary-submit-stderr.txt").write_text(redact(result.stderr))
         try:
@@ -177,11 +190,11 @@ def sign(binary, reports):
         (reports / "submission-id.txt").write_text(submission_id + "\n")
         result = command(["xcrun", "notarytool", "wait", submission_id, *auth,
                           "--timeout", "30m", "--output-format", "json"],
-                         check=False, timeout=31 * 60, input_data=values["APPLE_API_KEY"])
+                         check=False, timeout=31 * 60)
         (reports / "notary-result.json").write_text(redact(result.stdout))
         (reports / "notary-wait-stderr.txt").write_text(redact(result.stderr))
         command(["xcrun", "notarytool", "log", submission_id, *auth,
-                 reports / "notary-log.json"], check=False, input_data=values["APPLE_API_KEY"])
+                 reports / "notary-log.json"], check=False)
         try:
             completed = json.loads(result.stdout)
         except json.JSONDecodeError as error:
