@@ -834,10 +834,13 @@ try {
     console.log("PASS: Chromium round-tripped the CSSC seed, previewed and canceled FP, system, atomic, and SIMD patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
 
     const semanticFixture = join(directory, "semantic-search.bin");
-    const semanticBytes = Buffer.alloc(0x3f, 0x90);
+    const semanticBytes = Buffer.alloc(0x60, 0x90);
     Buffer.from("e96a000000c3", "hex").copy(semanticBytes, 0x11);
     Buffer.from("e956000000c3", "hex").copy(semanticBytes, 0x25);
     Buffer.from("e942000000c3", "hex").copy(semanticBytes, 0x39);
+    Buffer.from("C5E8C2CB0D", "hex").copy(semanticBytes, 0x40);
+    Buffer.from("C5E8C2CB1D", "hex").copy(semanticBytes, 0x48);
+    Buffer.from("C5E8C2CB1D", "hex").copy(semanticBytes, 0x54);
     await writeFile(semanticFixture, semanticBytes);
     await truncate(semanticFixture, 128 * 1024 * 1024);
     await selectFile("#file", semanticFixture);
@@ -870,6 +873,14 @@ try {
     await waitPosition("0000000000000039");
     assert(!(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium repeated the relative instruction sequence by shortcut and dialog after canceling a scan.");
+
+    await searchInstructions("vcmpge_oqps xmm1,xmm2,xmm3");
+    await waitStatus("Match at 0000000000000048");
+    await waitPosition("0000000000000048");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000054");
+    await waitPosition("0000000000000054");
+    console.log("PASS: Chromium searched for an AVX comparison alias and skipped the neighboring signaling predicate.");
 
     const sveFixture = join(directory, "sve-memory.bin");
     const sveBytes = Buffer.from(

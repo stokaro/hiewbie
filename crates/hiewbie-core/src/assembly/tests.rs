@@ -74,6 +74,86 @@ fn textual_forms_encode_independently_known_bytes() {
 }
 
 #[test]
+fn sse_and_avx_comparison_aliases_encode_their_predicates() {
+    // The four prefix values select PS, PD, SS, and SD. Format independently
+    // constructed instructions to exercise the names users see in Decode.
+    let mut formatter = iced_x86::IntelFormatter::new();
+    use iced_x86::Formatter;
+    for (mode, vex, predicates) in [
+        (X86_16, false, 8),
+        (X86_32, false, 8),
+        (X86_64, false, 8),
+        (X86_32, true, 32),
+        (X86_64, true, 32),
+    ] {
+        for (prefix, legacy) in [None, Some(0x66), Some(0xf3), Some(0xf2)]
+            .into_iter()
+            .enumerate()
+        {
+            for predicate in 0..predicates {
+                let mut expected = if vex {
+                    vec![0xc5, 0xe8 | prefix as u8, 0xc2, 0xcb]
+                } else {
+                    let mut bytes: Vec<_> = legacy.into_iter().collect();
+                    bytes.extend_from_slice(&[0x0f, 0xc2, 0xca]);
+                    bytes
+                };
+                expected.push(predicate);
+                let instruction =
+                    Decoder::new(mode.bitness(), &expected, DecoderOptions::NONE).decode();
+                let mut alias = String::new();
+                formatter.format(&instruction, &mut alias);
+                assert!(!instruction.is_invalid(), "{mode}: {expected:02X?}");
+                assert!(
+                    at(&alias, mode, 0x401000).unwrap().contains(&expected),
+                    "{mode}: {alias}, expected {expected:02X?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn comparison_aliases_support_checked_memory_and_reject_an_extra_predicate() {
+    // LLVM MC 23.1.6 verifies the opcode, register selection, and predicate.
+    for (source, expected) in [
+        (
+            "VCMPGE_OQPS xmm1,xmm2,[rip+10] ; égal",
+            "C5 E8 C2 0D 10 00 00 00 1D",
+        ),
+        (
+            "vcmpfalse_osss xmm15,xmm9,[r13][-20]",
+            "C4 41 32 C2 7D E0 1B",
+        ),
+        ("cmpunordpd xmm4,[r10+20]", "66 41 0F C2 62 20 03"),
+        ("vcmpeq_uspd ymm9,ymm3,[r11+38]", "C4 41 65 C2 4B 38 18"),
+    ] {
+        assert_eq!(
+            at(source, X86_64, 0x140001000).unwrap()[0],
+            bytes(expected),
+            "{source}"
+        );
+    }
+
+    for source in [
+        "cmpeqps xmm1,xmm2,1",
+        "vcmpge_oqps xmm1,xmm2",
+        "vcmpge_oqps xmm1,xmm2,xmm3,1d",
+    ] {
+        assert!(
+            matches!(at(source, X86_64, 0), Err(AssemblyError::Syntax(_))),
+            "{source}"
+        );
+    }
+    assert!(matches!(
+        at("cmpge_oqps xmm1,xmm2", X86_64, 0),
+        Err(AssemblyError::UnknownMnemonic(_))
+    ));
+    assert!(at("vcmpge_oqps xmm1,xmm2,xmm3", X86_16, 0).is_err());
+    assert!(at("lock vcmpge_oqps xmm1,xmm2,xmm3", X86_64, 0).is_err());
+}
+
+#[test]
 fn distinct_legacy_encodings_are_stable() {
     let expected = [
         bytes("83 F8 FF"),

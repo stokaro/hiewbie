@@ -23,6 +23,7 @@ and the file cursor. The edit dialog and patch transactions belong to #78.
 | Names | Case-sensitive names resolved by the caller. Use `@name` to force lookup of names that also parse as hexadecimal or a register. The editor resolves mapped definitions, section-relative file targets, and import slots. |
 | Prefixes | `lock` on a supported memory destination, and `rep`, `repe` or `repne` on compatible string instructions. |
 | Aliases | `jmps`, `jmpf`, `callf`, `jz`, `jnz`, `jc`, `jnc`, `sal`, and `retn`. |
+| Comparison aliases | Eight SSE predicate names and 32 AVX predicate names for each of the PS, PD, SS, and SD forms. The mnemonic supplies the immediate. |
 
 For example, `mov eax,"sign"` assembles to `B8 73 69 67 6E` and
 `mov ax,10t` to `B8 0A 00` in x86-16. For a target of hexadecimal 1010
@@ -50,6 +51,25 @@ Intel `jmp short target` is outside the
 accepted grammar. HIEW 8.63 rejected that spelling in the sampled x86-32
 session.
 
+Use `cmpnltps xmm1,xmm2` for `cmpps xmm1,xmm2,5` and
+`vcmpge_oqps xmm1,xmm2,xmm3` for `vcmpps xmm1,xmm2,xmm3,1d`.
+The aliases accept the same checked register and memory operands, including
+RIP-relative memory where available. The comparison name already provides
+the immediate, so the parser expects only the comparison operands.
+Instruction search uses the same predicate. It distinguishes `vcmpge_oqps`
+from the signaling predicate in `vcmpgeps`, even when the registers match.
+[Intel comparison pseudo-ops, Tables 3-11 and 3-12](https://cdrdv2-public.intel.com/843847/253666-sdm-vol-2a-dec-24.pdf#page=296)
+
+A registered HIEW 8.63 Windows console at 100×30 confirmed the comparison
+aliases below. F3 and F2 opened the prefilled source, Enter advanced by
+the instruction's original length, and Escape discarded the transaction.
+
+| Mode | Observed source | Bytes after Enter |
+| --- | --- | --- |
+| x86-16 | `cmpnltps xmm1,xmm2` | `0F C2 CA 05` |
+| x86-32 | `vcmpeq_uspd ymm1,ymm2,ymm3` | `C5 ED C2 CB 18` |
+| x86-64 | `vcmpfalse_osss xmm15,xmm9,[r13][-020]` | `C4 41 32 C2 7D E0 1B` |
+
 An unsized near indirect `call` or `jmp` uses the mode's pointer width.
 An unsized memory `nop` uses a word in x86-16 and a dword in x86-32 and
 x86-64. An explicit width overrides these defaults where supported.
@@ -67,6 +87,10 @@ prefixes. For instructions whose W field is ignored in all modes, the
 three-byte encoding offers both W values. Each IP-relative candidate uses its
 own encoded length to evaluate the operand at the request address. The
 assembler continues to use the canonical L field for length-ignored forms.
+The x86-32 candidates for VCVTSI2SS and VMOVMSKPS use W=0, matching the
+HIEW-compatible Decode profile. That profile reports `#UD(32)` for the
+sampled W=1 forms, even where Intel defines W as ignored in 32-bit mode.
+[Registered AVX move and conversion cases](../tests/fixtures/x86-avx-moves-hiew-8.63.tsv)
 
 The native and browser Code assembler prefill VEX instructions from their
 decoded operands. Masked stores use Intel's mask-then-data order. The

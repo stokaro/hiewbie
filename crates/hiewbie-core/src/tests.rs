@@ -1807,6 +1807,45 @@ fn instruction_search_keeps_the_selected_near_branch_past_short_range() {
 }
 
 #[test]
+fn instruction_search_matches_the_predicate_named_by_an_avx_comparison_alias() {
+    use instructions::DecodeMode;
+
+    // VCMPGE_OQPS, VCMPGEPS with a different signaling predicate, then VCMPGE_OQPS again.
+    let exact = [0xc5, 0xe8, 0xc2, 0xcb, 0x1d];
+    let mut bytes = exact.to_vec();
+    bytes.extend_from_slice(&[0xc5, 0xe8, 0xc2, 0xcb, 0x0d]);
+    bytes.extend_from_slice(&exact);
+    let mut editor = raw_code_editor(&bytes, DecodeMode::X86_64);
+    let query = [InstructionSearchPart {
+        source: "vcmpge_oqps xmm1,xmm2,xmm3".into(),
+        candidate: 0,
+    }];
+    assert_eq!(
+        editor
+            .instruction_search_preview(&query, DecodeMode::X86_64)
+            .unwrap(),
+        exact
+    );
+    let request = editor
+        .instruction_search_request(&query, DecodeMode::X86_64, InstructionSearchStep::Command)
+        .unwrap();
+    editor.start_search(request);
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(10)))
+    );
+    assert_eq!(editor.last_search_match().unwrap().len, 5);
+    assert_eq!(editor.repeat_search(), SearchRepeat::Exhausted);
+    assert_eq!(logical(editor.document_mut()), bytes);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn instruction_search_distinguishes_command_and_byte_progression() {
     use instructions::DecodeMode;
 

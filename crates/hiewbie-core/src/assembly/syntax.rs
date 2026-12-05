@@ -59,7 +59,8 @@ pub(super) fn parse(
         "repne" | "repnz" => prefixed(Prefix::Repne, rest),
         _ => (Prefix::None, word, rest),
     };
-    let (canonical, branch_form) = match name.to_ascii_lowercase().as_str() {
+    let spelling = name.to_ascii_lowercase();
+    let (canonical, branch_form) = match spelling.as_str() {
         "jmps" => ("jmp", BranchForm::Short),
         "jmpf" => ("jmp", BranchForm::FarMemory),
         "callf" => ("call", BranchForm::FarMemory),
@@ -74,10 +75,14 @@ pub(super) fn parse(
     if name.is_empty() {
         return Err(AssemblyError::Syntax("Enter an instruction mnemonic"));
     }
-    let mnemonic = Mnemonic::values()
-        .skip(1)
-        .find(|mnemonic| format!("{mnemonic:?}").eq_ignore_ascii_case(canonical))
-        .ok_or_else(|| AssemblyError::UnknownMnemonic(name.into()))?;
+    let comparison = comparison_alias(&spelling);
+    let mnemonic = match comparison {
+        Some((mnemonic, _, _)) => mnemonic,
+        None => Mnemonic::values()
+            .skip(1)
+            .find(|mnemonic| format!("{mnemonic:?}").eq_ignore_ascii_case(canonical))
+            .ok_or_else(|| AssemblyError::UnknownMnemonic(name.into()))?,
+    };
     let mut operands = Vec::new();
     if !rest.is_empty() {
         let mut start = 0;
@@ -116,6 +121,14 @@ pub(super) fn parse(
             }
         }
     }
+    if let Some((_, count, predicate)) = comparison {
+        if operands.len() != count {
+            return Err(AssemblyError::Syntax(
+                "Use the comparison operands without an explicit predicate",
+            ));
+        }
+        operands.push(Operand::Number(i128::from(predicate)));
+    }
     if branch_form == BranchForm::FarMemory
         && matches!(&operands[..], [Operand::Memory(Memory { size: None, .. })])
     {
@@ -127,6 +140,40 @@ pub(super) fn parse(
         prefix,
         operands,
     })
+}
+
+fn comparison_alias(name: &str) -> Option<(Mnemonic, usize, u8)> {
+    // Intel's CMP and VCMP pseudo-op suffixes in immediate order.
+    const PREDICATES: [&str; 32] = [
+        "eq", "lt", "le", "unord", "neq", "nlt", "nle", "ord", "eq_uq", "nge", "ngt", "false",
+        "neq_oq", "ge", "gt", "true", "eq_os", "lt_oq", "le_oq", "unord_s", "neq_us", "nlt_uq",
+        "nle_uq", "ord_s", "eq_us", "nge_uq", "ngt_uq", "false_os", "neq_os", "ge_oq", "gt_oq",
+        "true_us",
+    ];
+    let (vex, tail) = if let Some(tail) = name.strip_prefix("vcmp") {
+        (true, tail)
+    } else {
+        (false, name.strip_prefix("cmp")?)
+    };
+    let (predicate, suffix) = tail.split_at(tail.len().checked_sub(2)?);
+    let mnemonic = match (vex, suffix) {
+        (false, "ps") => Mnemonic::Cmpps,
+        (false, "pd") => Mnemonic::Cmppd,
+        (false, "ss") => Mnemonic::Cmpss,
+        (false, "sd") => Mnemonic::Cmpsd,
+        (true, "ps") => Mnemonic::Vcmpps,
+        (true, "pd") => Mnemonic::Vcmppd,
+        (true, "ss") => Mnemonic::Vcmpss,
+        (true, "sd") => Mnemonic::Vcmpsd,
+        _ => return None,
+    };
+    let predicates = if vex {
+        &PREDICATES[..]
+    } else {
+        &PREDICATES[..8]
+    };
+    let immediate = predicates.iter().position(|name| *name == predicate)?;
+    Some((mnemonic, if vex { 3 } else { 2 }, immediate as u8))
 }
 
 fn word(text: &str) -> (&str, &str) {
