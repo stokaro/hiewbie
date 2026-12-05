@@ -143,6 +143,26 @@ try {
             key, ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true,
         })}))`,
     );
+    async function requestScreenDownload(name, trigger) {
+        const previous = await evaluate('document.querySelector("#download").getAttribute("href")');
+        let retried = false;
+        await trigger();
+        await poll(`the new ${name} download`, async () => {
+            const result = await evaluate(`(() => {
+                const link = document.querySelector("#download");
+                const href = link.getAttribute("href");
+                if (!link.hidden && link.download === ${JSON.stringify(name)} &&
+                    href && href !== ${JSON.stringify(previous)}) return "ready";
+                return document.querySelector("#status").textContent;
+            })()`);
+            if (result === "ready") return true;
+            if (!retried && result === "The screen changed. Press Alt+P again.") {
+                retried = true;
+                await key("p", false, true);
+            }
+            return false;
+        });
+    }
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
     const clickFormButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
@@ -309,8 +329,7 @@ try {
             };
         })()
     `);
-    await key("p", false, true);
-    await waitStatus("Screen ready");
+    await requestScreenDownload("tiny.bin.screen.txt", () => key("p", false, true));
     await click("#download");
     const stride = screenDimensions.columns + 1;
     const body = Buffer.alloc(stride * screenDimensions.rows, 0x20);
@@ -372,11 +391,10 @@ try {
 
     const localRequestsBeforeExport = requests.length;
     await key("F1");
-    await evaluate(`
+    await requestScreenDownload("tiny.bin.screen.txt", () => evaluate(`
         [...document.querySelectorAll("#dialog-form button")]
             .find((button) => button.textContent === "Save screen").click()
-    `);
-    await waitStatus("Screen ready");
+    `));
     assert((await text("#position")).includes("EDITMODE *"));
     assert.equal(await evaluate('document.querySelector("#download").download'), "tiny.bin.screen.txt");
     await evaluate(`
