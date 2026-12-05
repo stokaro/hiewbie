@@ -33,8 +33,8 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Retain CI logs per commit; minimum OS and complete terminal scenarios remain to be validated.",
       "release_blockers": [
-        "Packaging and checksums are not implemented.",
-        "Minimum macOS release and universal CLI packaging are not validated."
+        "Minimum macOS 11 runtime remains unqualified; signed candidates are produced by macos-release.yml.",
+        "Full-matrix publication remains blocked on the release-wide verification gate."
       ],
       "runtime": {
         "id": "aarch64-apple-darwin-baseline-v1",
@@ -102,8 +102,8 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Do not substitute Apple Silicon cross-compilation or lipo inspection for Intel execution.",
       "release_blockers": [
-        "Packaging and checksums are not implemented.",
-        "Minimum macOS release and universal CLI packaging are not validated."
+        "Minimum macOS 11 runtime remains unqualified; signed candidates are produced by macos-release.yml.",
+        "Full-matrix publication remains blocked on the release-wide verification gate."
       ],
       "runtime": {
         "id": "x86_64-apple-darwin-baseline-v1",
@@ -723,7 +723,7 @@
         "aarch64-apple-darwin",
         "x86_64-apple-darwin"
       ],
-      "blocker": "Combine validated architecture-specific executables with lipo, inspect both slices, and package licenses/checksums. Both native runtime legs remain independently required.",
+      "blocker": "Signed universal candidates combine inspected inputs and are exercised on both native architectures by macos-release.yml. Both minimum macOS 11 runtimes and the full release gate remain unqualified.",
       "required_evidence": [
         "both-input-builds",
         "both-slice-inspections",

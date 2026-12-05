@@ -1,11 +1,12 @@
 # Build and release specification
 
-**Status: build and artifact-evidence foundation implemented; release distribution planned.** A pinned
+**Status: build, artifact evidence, and macOS signed candidates implemented; full release distribution planned.** A pinned
 Rust workspace, native editor, `xtask`, and matrix-derived CI are present.
 [build/targets.json](../build/targets.json) records each required target's
 configured strategy and remaining blockers. Actual verification belongs to the
-identified commit's CI results. No release archives or full-platform claims are
-made by this configuration.
+identified commit's CI results. Candidate archives are retained as Actions
+artifacts; this configuration does not publish releases or establish full-platform
+qualification.
 
 ## 1. Objective and reference baseline
 
@@ -308,7 +309,7 @@ artifact** and never calls `ldd`.
 | Artifact | Current inspection hook | Scope and limits |
 | --- | --- | --- |
 | GNU Linux / FreeBSD ELF64 | `readelf` or `llvm-readelf` | Machine/type/OSABI, interpreter, DT_NEEDED and GLIBC version requirements. Linux and FreeBSD cannot qualify each other merely because the CPU matches. Static, sectionless or other-libc cases without recoverable ABI evidence remain unsupported. |
-| Thin macOS Mach-O | `otool -l` | Executable kind, CPU, macOS platform/deployment commands and dylib dependencies. iOS/tvOS/watchOS, conflicting deployment commands, and a higher deployment floor cannot qualify. Universal slice combination remains #94. |
+| Thin macOS Mach-O | `otool -l` | Executable kind, CPU, macOS platform/deployment commands and dylib dependencies. iOS/tvOS/watchOS, conflicting deployment commands, and a higher deployment floor cannot qualify. The macOS candidate workflow combines inspected inputs with `lipo`; minimum-runtime universal qualification remains #94. |
 | Windows PE32+ | `llvm-readobj --file-headers --coff-imports` | Executable kind, machine, subsystem version and DLL imports. DLLs do not qualify as the CLI. PE metadata cannot itself prove MSVC provenance or minimum Windows API availability. |
 | WASM | Header recognition only | Feature/import inspection and a real browser producer remain #96; header recognition does not pass native inspection. |
 
@@ -420,8 +421,94 @@ runtime components. Document installation onto `PATH` and clean uninstallation.
 
 ArtCraft's DMGs, desktop launchers, GUI font bundles and application menus need not be
 copied into a terminal editor. Preserve OS/CPU coverage while adapting packaging to
-the actual application. Optional signing must report its real state; unsigned builds
-must remain buildable without credentials and must never be described as signed.
+the actual application. Signing must report its real state; unsigned local and
+pull-request builds remain buildable without credentials and must never be
+described as signed. macOS signing candidates require Developer ID signing and
+Accepted notarization. Missing secrets, the wrong team, rejected submissions,
+and changed signed bytes fail the job.
+
+### Signed macOS candidates
+
+The [macOS candidate workflow](../.github/workflows/macos-release.yml) runs for
+`v<workspace version>` tags and manual dispatch. The existing **Rust** workflow's
+`macos_signing` input also calls it from the selected branch, which permits testing
+the first signing change before the new workflow reaches `main`. With that input,
+the run builds macOS candidates only; ordinary Rust CI remains unchanged.
+Pull requests run the signing helper's offline regressions and receive no signing
+secrets. The signing jobs accept manual/tag events in `stokaro/hiewbie` only.
+
+Configure these organization or repository Actions secrets:
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_CERTIFICATE_BASE64` | Base64 of the Developer ID Application `.p12`, including its private key |
+| `APPLE_CERTIFICATE_PASSWORD` | Password protecting that `.p12` |
+| `APPLE_SIGNING_IDENTITY` | Full Developer ID Application identity or its certificate SHA-1 |
+| `APPLE_TEAM_ID` | Expected ten-character Apple team ID |
+| `APPLE_API_KEY` | Contents of the App Store Connect team API `.p8` key |
+| `APPLE_API_KEY_ID` | API key ID |
+| `APPLE_API_ISSUER_ID` | Team API key issuer UUID |
+
+Each architecture is compiled on its native runner, with the compiler and runner
+read from `build/targets.json`. The macOS helper records the source commit, Rust,
+Xcode, SDK identity, deployment target, and build log. A separate step imports the
+certificate into a temporary keychain, signs with Hardened Runtime and a secure
+timestamp, verifies the expected team, and submits a temporary ZIP to Apple.
+The job saves the submission ID before waiting up to 30 minutes. Only an
+`Accepted` response permits packaging. Slow submissions retain their ID and
+diagnostics for `notarytool info`/`log`; a timeout is an incomplete candidate.
+
+The helper adds its temporary keychain to the existing user search list so
+`codesign` can resolve the imported identity. It saves that list before changing
+it, restores the original list, and deletes the private key files and keychain
+on success and failure; an `always()` step repeats cleanup after interruption.
+Secrets are scoped to the signing step and removed from child process
+environments. Apple's `notarytool` requires a regular API key file and rejects
+`/dev/stdin`. The helper creates the `.p8` staging file atomically with mode `0600`
+inside its private `0700` directory, imports it with `notarytool store-credentials`
+into the encrypted temporary keychain, and immediately unlinks it in a `finally`
+block. This bounded staging is the only plaintext file use. Submit, wait, and
+log operations use `--keychain-profile` with the explicit temporary keychain;
+no plaintext key remains while notarization waits. Import failure or SIGTERM
+also removes staging. Commands receive closed stdin so an unexpected credential
+prompt cannot hang the job. The temporary `.p12` retains its password encryption.
+No private material is included in artifact paths. The helper uses subprocess
+argument arrays and does not print credential-bearing commands. The staging
+remains visible to security review; no scanner exclusion or dismissal is applied.
+
+`xtask inspect` and `xtask package` consume the final signed executable. The
+archive and SHA-256 sidecar are created only after notarization. The workflow
+extracts each archive, checks every packaged file against `package.json`, checks
+that its executable is exactly the notarized one, verifies its signature, and
+runs help/version/capability output and the existing Unix PTY suite natively.
+This evidence is recorded separately from macOS 11 minimum-runtime qualification.
+
+The universal job combines those two inputs with Apple's `lipo`, signs and
+notarizes the resulting universal executable, and writes the required universal
+archive. Its small platform packager keeps the union of both input notice sets,
+separate dependency inventories and inspection records, and a fresh file manifest.
+Both native runner architectures then extract and exercise that same universal
+archive. A successful ARM64 run cannot substitute for the Intel run.
+
+Apple does not support stapling a ticket to a bare CLI or ZIP. These candidates
+retain the Accepted submission and exact signed digest; the helper does not use
+`stapler` or an app-bundle-only Gatekeeper assessment. The first Gatekeeper ticket
+lookup can require a network connection. See Apple's
+[notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+and [manual code signing guidance](https://developer.apple.com/documentation/security/creating-distribution-signed-code-for-macos).
+
+Artifacts are named `hiewbie-macos-<triple>` and `hiewbie-universal-macos` in
+Actions; each contains the tarball, sidecar checksum, and evidence. The universal
+native checks produce separate `universal-runtime-<triple>` artifacts. The
+workflow has read-only repository permissions and **does not create or publish a
+GitHub Release**. Windows, Linux, FreeBSD, Web, macOS 11 minimum-runtime proof,
+and the full `verify-release` publication gate remain independent requirements.
+
+Run the signing regressions without Apple credentials or macOS:
+
+```sh
+python3 -m unittest discover -s build/macos -p 'test_*.py' -v
+```
 
 ## 9. WebAssembly deliverable
 
