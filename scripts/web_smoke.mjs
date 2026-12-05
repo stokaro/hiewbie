@@ -619,8 +619,12 @@ try {
             select.value = [...select.options].find((option) => option.text === "${original}").value;
             select.dispatchEvent(new Event("change"));
         })()`);
-        await poll(`the unchanged VEX preview ${original}`, async () =>
-            (await text(".assembly-comparison")) === `Before\n${original}\nAfter\n${original}`);
+        // A pending review hides the comparison but retains its previous text.
+        await poll(`the unchanged VEX preview ${original}`, () => evaluate(`(() => {
+            const comparison = document.querySelector(".assembly-comparison");
+            return comparison && !comparison.hidden && comparison.textContent ===
+                ${JSON.stringify(`Before\n${original}\nAfter\n${original}`)};
+        })()`));
         await clickFormButton("Apply");
         await waitPosition(next);
         assert(!(await text("#position")).includes("EDITMODE *"));
