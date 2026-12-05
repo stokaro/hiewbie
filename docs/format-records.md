@@ -801,7 +801,12 @@ encoded value in the address column. Its module and procedure remain
 external metadata. T includes by-name forwarders and all name records.
 F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
 to the document. Image, Entry, and NewExe in the DOS panel follow checked
-file bytes without replacing the active LE/LX mapping. The
+file bytes without replacing the active LE/LX mapping. In x86 LE/LX Decode,
+a checked DOS stub selects automatic 16-bit decoding from the MZ header up to
+the LE or LX signature, including any intervening gap. Instructions end at the
+signature boundary and use physical offsets throughout the prefix. From the
+signature onward, Decode uses the image's 32-bit default. An explicit
+instruction mode applies across the file. The
 [paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
 records the header panels at 80×25 and 100×35. Use F8 then T or
 `--structures` for all records. The preferred linear

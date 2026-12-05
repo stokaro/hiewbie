@@ -717,6 +717,21 @@ impl Analysis {
     }
 
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
+        if self.interpretation.mode.is_none()
+            && let Some(image) = &self.executable
+            && image.is_linear_image()
+            && image.machine == Machine::X86
+            && let Some(end) = image.dos_stub.and_then(|stub| stub.newer_header)
+            && offset >= image.slice.offset
+            && offset < end
+        {
+            return InstructionWindow {
+                start: image.slice.offset,
+                end: Some(end),
+                mode: Some(DecodeMode::X86_16),
+                data: None,
+            };
+        }
         if let Some(image) = &self.executable
             && !image.macho_code_data.is_empty()
         {

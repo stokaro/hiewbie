@@ -31,6 +31,74 @@ fn finish_reference_search(
 }
 
 #[test]
+fn linear_decode_switches_width_at_the_checked_new_header() {
+    use crate::instructions::{DecodeMode, DecodeStatus};
+
+    for lx in [false, true] {
+        let mut bytes = fixture::sample(lx);
+        fixture::word(&mut bytes, 2, 0x100);
+        // The DOS load ends before the new signature. The gap uses the same
+        // automatic mode, and an opcode at the boundary may not consume the signature.
+        bytes[0x110..0x115].copy_from_slice(&[0xb8, 0x34, 0x12, 0x90, 0x90]);
+        bytes[fixture::HEADER - 1] = 0xb8;
+        bytes[fixture::ENTRY..fixture::ENTRY + 5].copy_from_slice(&[0xb8, 0x78, 0x56, 0x34, 0x12]);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.refresh_analysis();
+        let stub = editor.executable().unwrap().dos_stub.unwrap();
+        assert_eq!(stub.load.end().unwrap(), offset(0x100));
+        assert_eq!(stub.newer_header, Some(offset(fixture::HEADER)));
+
+        for at in [0, 0x40, 0x100, 0x110, fixture::HEADER - 1] {
+            editor.dispatch(Command::Goto(offset(at))).unwrap();
+            assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_16));
+        }
+        let rows = editor.code_viewport(offset(0x110), 1).unwrap();
+        assert_eq!(rows[0].instruction.bytes(), &[0xb8, 0x34, 0x12]);
+        assert!(!rows[0].mapped);
+        let boundary = editor
+            .code_viewport(offset(fixture::HEADER - 1), 2)
+            .unwrap();
+        assert_eq!(boundary[0].instruction.bytes(), &[0xb8]);
+        assert_eq!(boundary[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(boundary[1].offset, offset(fixture::HEADER));
+        assert_eq!(boundary[1].mode, Some(DecodeMode::X86_32));
+        for at in [fixture::HEADER, fixture::ENTRY] {
+            editor.dispatch(Command::Goto(offset(at))).unwrap();
+            assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_32));
+        }
+        let entry = editor.code_rows(1).unwrap();
+        assert_eq!(
+            entry[0].instruction.bytes(),
+            &[0xb8, 0x78, 0x56, 0x34, 0x12]
+        );
+        assert!(entry[0].mapped);
+        assert_eq!(entry[0].instruction.address, va(0x10010));
+
+        editor.dispatch(Command::Goto(offset(0x110))).unwrap();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+            .unwrap();
+        let overridden = editor.code_rows(1).unwrap();
+        assert_eq!(
+            overridden[0].instruction.bytes(),
+            &[0xb8, 0x34, 0x12, 0x90, 0x90]
+        );
+        editor.dispatch(Command::SetDecodeMode(None)).unwrap();
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_16));
+
+        fixture::word(&mut bytes, 8, 0); // Invalid DOS header size, valid linear image.
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert!(image.is_linear_image());
+        assert!(image.dos_stub.is_none());
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_32));
+    }
+}
+
+#[test]
 fn linear_follow_and_f6_share_local_pointer_fixups_and_raw_provenance() {
     for lx in [false, true] {
         let bytes = fixture::with_local_pointer_fixups(lx);

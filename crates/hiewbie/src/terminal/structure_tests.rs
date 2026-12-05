@@ -2629,6 +2629,43 @@ fn linear_object_jump_starts_decode_at_the_selected_object() {
 }
 
 #[test]
+fn linear_header_jumps_track_the_automatic_decode_width() {
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let original = linear::sample(lx);
+        let mut ui = ui(&original);
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let title = |ui: &mut Ui<MemorySource>, width, height, address: &str, profile: &str| {
+            let output = screen(ui, width, height);
+            let row = output.lines().next().unwrap();
+            assert!(row.contains(address) && row.contains(profile), "{row}");
+        };
+        title(&mut ui, 80, 25, &format!("{family} 00000000"), "a16");
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(4));
+        assert_eq!(ui.editor.cursor().get(), linear::HEADER as u64);
+        title(&mut ui, 100, 35, &format!("{family} 00000140"), "a32");
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(4));
+        assert_eq!(ui.editor.cursor().get(), 0x40);
+        title(&mut ui, 100, 35, &format!("{family} 00000040"), "a16");
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), linear::ENTRY as u64);
+        title(&mut ui, 100, 35, &format!("{family}.00010010"), "a32");
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor().get(), 0x40);
+        title(&mut ui, 80, 25, &format!("{family} 00000040"), "a16");
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn linear_flags_and_dos_stub_match_the_observed_panel_workflow() {
     for (width, height) in [(80, 25), (100, 35)] {
         for lx in [false, true] {
