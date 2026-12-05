@@ -608,6 +608,167 @@ pub fn check_exception_returns() -> usize {
     cases
 }
 
+pub fn check_return_state_stores() -> usize {
+    // LLVM MC 23.1.6 for armv6t2-none-eabi and thumbv6t2-none-eabi.
+    // Words contain the assembly control mode 0x12. Mutations sweep all modes.
+    let vectors = [
+        (DecodeMode::Arm, 0xf84d_0512_u32, "srsda sp,"),
+        (DecodeMode::Arm, 0xf86d_0512, "srsda sp!,"),
+        (DecodeMode::Arm, 0xf94d_0512, "srsdb sp,"),
+        (DecodeMode::Arm, 0xf96d_0512, "srsdb sp!,"),
+        (DecodeMode::Arm, 0xf8cd_0512, "srsia sp,"),
+        (DecodeMode::Arm, 0xf8ed_0512, "srsia sp!,"),
+        (DecodeMode::Arm, 0xf9cd_0512, "srsib sp,"),
+        (DecodeMode::Arm, 0xf9ed_0512, "srsib sp!,"),
+        (DecodeMode::Thumb, 0xc012_e80d, "srsdb.w sp,"),
+        (DecodeMode::Thumb, 0xc012_e82d, "srsdb.w sp!,"),
+        (DecodeMode::Thumb, 0xc012_e98d, "srsia.w sp,"),
+        (DecodeMode::Thumb, 0xc012_e9ad, "srsia.w sp!,"),
+    ];
+    let mut cases = 0;
+    for (mode, control, text) in vectors {
+        let shift = if mode == DecodeMode::Thumb { 16 } else { 0 };
+        let fixed = if mode == DecodeMode::Thumb {
+            0xffe0_000f_u32
+        } else {
+            0x000f_ffe0
+        };
+        for endian in [Endian::Little, Endian::Big] {
+            for dest in 0..32_u32 {
+                let word = (control & !(31 << shift)) | dest << shift;
+                let bytes = storage(&word.to_le_bytes(), mode, endian);
+                for revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+                    if mode == DecodeMode::Thumb && revision == Some(ArmRevision::V6) {
+                        continue;
+                    }
+                    let mut editor = code_editor(bytes.clone(), mode, endian, revision);
+                    let rows = editor.code_rows(1).unwrap();
+                    let row = &rows[0];
+                    let status = match dest {
+                        16 | 17 | 18 | 19 | 23 | 27 | 31 => DecodeStatus::Decoded,
+                        22 if revision.is_none() => DecodeStatus::Decoded,
+                        22 => DecodeStatus::Unsupported,
+                        _ => DecodeStatus::InvalidEncoding,
+                    };
+                    assert_eq!(
+                        row.instruction.status, status,
+                        "{word:08x}, {mode:?}, {revision:?}"
+                    );
+                    assert_eq!(row.instruction.bytes(), bytes);
+                    assert!(row.branch_target().is_none() && row.operand.is_none());
+                    if status == DecodeStatus::Decoded {
+                        assert_eq!(row.instruction.text, format!("{text} 0x{dest:x}"));
+                    } else {
+                        assert!(row.instruction.text.starts_with("db "));
+                    }
+                    cases += 1;
+                }
+            }
+
+            for bit in 0..32 {
+                let flip = 1 << bit;
+                if fixed & flip == 0 {
+                    continue;
+                }
+                let bytes = storage(&(control ^ flip).to_le_bytes(), mode, endian);
+                let row = decode_one(&bytes, VirtualAddress::new(0), mode, endian).unwrap();
+                assert_eq!(row.status, DecodeStatus::InvalidEncoding, "{bytes:02x?}");
+                assert_eq!(row.bytes(), bytes);
+                assert!(row.address_operand.is_none() && row.direct_branch.is_none());
+                cases += 1;
+            }
+            let bytes = storage(&control.to_le_bytes(), mode, endian);
+            if mode == DecodeMode::Thumb {
+                let mut editor = code_editor(bytes.clone(), mode, endian, Some(ArmRevision::V6));
+                let rows = editor.code_rows(2).unwrap();
+                assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+                assert_eq!(rows[0].instruction.bytes(), &bytes[..2]);
+                assert_eq!(rows[1].instruction.status, DecodeStatus::Decoded);
+                assert_eq!(rows[1].instruction.bytes(), &bytes[2..]);
+                cases += 1;
+            }
+            for cut in 1..4 {
+                let row = decode_one(&bytes[..cut], VirtualAddress::new(0), mode, endian).unwrap();
+                assert_eq!(row.status, DecodeStatus::Truncated);
+                assert_eq!(row.bytes(), &bytes[..cut]);
+                cases += 1;
+            }
+        }
+    }
+
+    // Thumb IT carries the condition of a valid SRS. An invalid destination
+    // clears the block context and leaves the next row explicitly uncertain.
+    for endian in [Endian::Little, Endian::Big] {
+        for (dest, expected) in [(0x13, "srsdbeq.w sp!, 0x13"), (0x1a, "")] {
+            let mode = DecodeMode::Thumb;
+            let bytes = storage(
+                &[0x0c, 0xbf, 0x2d, 0xe8, dest, 0xc0, 0x01, 0x20],
+                mode,
+                endian,
+            );
+            let mut editor = code_editor(bytes.clone(), mode, endian, Some(ArmRevision::V6T2));
+            let rows = editor.code_rows(3).unwrap();
+            let invalid = expected.is_empty();
+            assert_eq!(rows[1].instruction.bytes(), &bytes[2..6]);
+            assert_eq!(rows[2].instruction.bytes(), &bytes[6..]);
+            if invalid {
+                assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+                assert_eq!(rows[2].instruction.text, "movs r0, 0x1");
+            } else {
+                assert_eq!(rows[1].instruction.text, expected);
+                assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
+            }
+            assert_eq!(rows[2].thumb_it_unknown, invalid);
+            cases += 1;
+        }
+    }
+    cases
+}
+
+pub fn check_a32_literal_preload() -> usize {
+    let mode = DecodeMode::Arm;
+    let address = VirtualAddress::new(0xffff_fffc);
+    let mut cases = 0;
+    // LLVM controls f5dff008 / f55ff008. The PC wraps to four.
+    for endian in [Endian::Little, Endian::Big] {
+        for offset in 0..=0xfff_u32 {
+            for (word, target) in [
+                (0xf5df_f000 | offset, 4_u32.wrapping_add(offset)),
+                (0xf55f_f000 | offset, 4_u32.wrapping_sub(offset)),
+            ] {
+                let bytes = storage(&word.to_le_bytes(), mode, endian);
+                let row = decode_one(&bytes, address, mode, endian).unwrap();
+                assert_eq!(row.status, DecodeStatus::Decoded);
+                assert_eq!(row.bytes(), bytes);
+                assert_eq!(
+                    row.address_operand,
+                    Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
+                        target
+                    ))))
+                );
+                assert!(row.direct_branch.is_none());
+                cases += 1;
+            }
+        }
+        for (word, at, status) in [
+            (0xf5df_f008_u32, 0x1001, DecodeStatus::Decoded), // Detached byte offset.
+            (0xf5df_f008, 0xffff_fffd, DecodeStatus::Unsupported),
+            (0xf5df_f008, 0x1_0000_0000, DecodeStatus::Decoded),
+            (0xf5d0_f008, 0x1000, DecodeStatus::Decoded), // Runtime base.
+            (0xf7df_f021, 0x1000, DecodeStatus::Decoded), // PC plus a runtime index.
+            (0xf7d0_f02f, 0x1000, DecodeStatus::InvalidEncoding), // PC index.
+        ] {
+            let bytes = storage(&word.to_le_bytes(), mode, endian);
+            let row = decode_one(&bytes, VirtualAddress::new(at), mode, endian).unwrap();
+            assert_eq!(row.status, status, "{bytes:02x?}");
+            assert_eq!(row.bytes(), bytes);
+            assert!(row.address_operand.is_none() && row.direct_branch.is_none());
+            cases += 1;
+        }
+    }
+    cases
+}
+
 fn storage(bytes: &[u8], mode: DecodeMode, endian: Endian) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     if endian == Endian::Big {

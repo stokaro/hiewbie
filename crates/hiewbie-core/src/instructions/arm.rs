@@ -232,7 +232,12 @@ fn decode_arm_inner(
             return revision_rejected(bytes, address, revision);
         }
         return match supplement {
-            Ok(text) => instruction(bytes, address, text, DecodeStatus::Decoded, None),
+            Ok(text) => {
+                let mut row = instruction(bytes, address, text, DecodeStatus::Decoded, None);
+                row.address_operand =
+                    armv6_system::a32_preload_operand(u32::from_le_bytes(word), address);
+                row
+            }
             Err(reason) => {
                 fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason)
             }
@@ -259,6 +264,11 @@ fn decode_arm_inner(
     let thumb2_prefix = thumb && revision != Some(ArmRevision::V6) && width == 4;
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
+    }
+    if (!thumb || thumb2_prefix)
+        && let Some((status, reason)) = armv6_system::srs_problem(input, thumb, revision)
+    {
+        return fallback_with_reason(bytes, address, status, reason);
     }
     let a32_data = if thumb {
         None

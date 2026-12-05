@@ -20,6 +20,16 @@ fn arm_exception_returns_preserve_width_and_revision() {
 }
 
 #[test]
+fn return_state_stores_validate_fixed_fields_and_destination_modes() {
+    assert_eq!(conformance::check_return_state_stores(), 2492);
+}
+
+#[test]
+fn a32_literal_preload_checks_displacements_and_address_boundaries() {
+    assert_eq!(conformance::check_a32_literal_preload(), 16396);
+}
+
+#[test]
 fn banked_register_transfers_use_the_a32_and_t32_selector_fields() {
     assert_eq!(conformance::check_banked_register_transfers(), 9250);
 }

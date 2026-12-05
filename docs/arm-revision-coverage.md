@@ -84,7 +84,7 @@ scope of current verification for each family.
 | A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks the multiple-transfer base, list, and user-bank writeback. [Literal replay](../tests/fixtures/arm_literal_conformance.rs) and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, condition, and checked addresses. |
 | A32 swap and word exclusives | `a32_synchronization_problem` validates the fixed fields and register overlap rules of `SWP`, `SWPB`, `LDREX`, and `STREX`. The [system vectors](../tests/fixtures/arm-system-revision.tsv) check their bytes, conditions, accepted overlaps, and rejected encodings. ARMv6K adds the other exclusive widths and `CLREX`. |
 | A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
-| A32 status registers, exception state, traps, and preload | `armv6_system`, the backend, and the revision filter handle `MRS`, `MSR`, `SRS`, `RFE`, `CPS`, `SETEND`, `PLD`, `BKPT`, `SVC`, and `UDF`. [System vectors](../tests/fixtures/arm-system-revision.tsv), [exception returns](../tests/fixtures/arm-exception-return.tsv), and [A32 media and preload](../tests/fixtures/armv6-a32.tsv) verify selected forms. Shared replay checks all A32 `MSR` immediate fields and reports rejected baseline PSR operands with the original word. Exception-state operand coverage remains incomplete. |
+| A32 status registers, exception state, traps, and preload | `armv6_system`, the backend, and the revision filter handle `MRS`, `MSR`, `SRS`, `RFE`, `CPS`, `SETEND`, `PLD`, `BKPT`, `SVC`, and `UDF`. [System replay](../tests/fixtures/arm_system_conformance.rs) checks all A32 `MSR` immediates, `SRS` mode fields and fixed bits, and literal `PLD` displacements. The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs) exercises Decode and F6 for literal preload. |
 | A32 generic coprocessor interface | `coprocessor` validates `CDP`, core-register transfers, and memory transfers, including CP14/CP15. [System vectors](../tests/fixtures/arm-system-revision.tsv) and the [reference replay](../tests/fixtures/arm_system_conformance.rs) verify operands, byte order, and F6. VFP, SIMD, and CPU-specific coprocessor operations have separate scope. |
 | Classic Thumb low-register ALU, shifts, immediate, SP and PC address forms | Backend and `arm32_address_operand` handle the encoded widths and relative operands. [ARM/Thumb instruction tests](../crates/hiewbie-core/src/instructions/tests.rs) and the [classic allocation replay](../tests/fixtures/thumb_integer_conformance.rs) cover valid and raw-only halfwords. |
 | Classic Thumb high registers and register exchange | `special_data_problem` applies the classic operand rules before backend decoding. [Special-register vectors](../tests/fixtures/thumb-special.tsv) check all 1,024 encodings, exact operands, and revision outcomes, including the legacy PC forms. |
@@ -824,10 +824,15 @@ both storage orders.
 [Arm ERET](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1968) ·
 [Arm SUBS exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1996).
 
-A32 SRS displays the full processor-mode operand in all four addressing
-forms. The A32 fixture checks writeback and exact mode numbers using
-ARMv6 encodings. T32 SRS retains the two Thumb-2 forms and may carry an
-IT condition.
+A32 SRS uses all four addressing forms, and T32 SRS uses two. Both check
+the fixed fields, retain the five-bit processor-mode operand, and reject
+unallocated destinations and the Hyp stack. Monitor requires the
+Security Extensions and remains outside the two qualified integer
+profiles. Unrestricted Decode can display the Monitor operand. Current
+privilege and security state depend on runtime context. Thumb SRS may
+carry an IT condition. The [system replay](../tests/fixtures/arm_system_conformance.rs)
+checks all 32 destination values, every fixed bit inside the allocated
+forms, writeback, truncation, and valid and damaged IT blocks.
 
 A32 and T32 BXJ display the source register while leaving the destination
 unset. Following the branch reports that runtime register state is required.
@@ -835,6 +840,19 @@ The shared branch tests check both storage orders, reserved operands, and
 the last-slot restriction in Thumb IT.
 [Arm SRS reference](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=342) ·
 [Arm BXJ reference](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=352).
+
+## A32 literal preload
+
+`PLD` with an immediate PC base provides the encoded address to Decode
+and aligned F6. The address uses the A32 PC bias of eight bytes and wraps
+at 32 bits. A detached unaligned row has no static operand. Register
+offsets and non-PC bases depend on runtime state. The [system replay](../tests/fixtures/arm_system_conformance.rs)
+checks all 4,096 displacements in both directions and storage orders.
+The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
+checks LE, BE32, and BE8, exact F6 source bytes, navigation and return,
+the mapping-symbol data boundary, a virtual-only destination, and edit
+invalidation and Undo.
+[Arm PLD literal encoding and operation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=527).
 
 ## Profile and navigation verification
 

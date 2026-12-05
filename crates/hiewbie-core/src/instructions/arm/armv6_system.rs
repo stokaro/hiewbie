@@ -4,9 +4,58 @@ use std::fmt::Write;
 
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
-use super::{ArmRevision, armv6_media::REGISTERS};
+use super::{AddressOperand, ArmRevision, DecodeStatus, VirtualAddress, armv6_media::REGISTERS};
 
 pub(super) const A32_CLREX: u32 = 0xf57f_f01f;
+
+// DDI 0406C.d, tables A5-23 and A6-16, and B9.3.15–16.
+pub(super) fn srs_problem(
+    bytes: &[u8],
+    thumb: bool,
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    let &[a, b, c, d] = bytes else { return None };
+    let mode = if thumb {
+        let first = u16::from_le_bytes([a, b]);
+        let second = u16::from_le_bytes([c, d]);
+        if !matches!(first & 0xffd0, 0xe800 | 0xe980) {
+            return None;
+        }
+        if first & 15 != 13 || second & 0xffe0 != 0xc000 {
+            return Some((
+                DecodeStatus::InvalidEncoding,
+                "invalid Thumb SRS fixed bits",
+            ));
+        }
+        (second & 31) as u8
+    } else {
+        let word = u32::from_le_bytes([a, b, c, d]);
+        if word & 0xfe50_0000 != 0xf840_0000 {
+            return None;
+        }
+        if word & 0x000f_ffe0 != 0x000d_0500 {
+            return Some((DecodeStatus::InvalidEncoding, "invalid A32 SRS fixed bits"));
+        }
+        (word & 31) as u8
+    };
+    // The destination is encoded. The current mode and security state are runtime values.
+    match mode {
+        0x10..=0x13 | 0x17 | 0x1b | 0x1f => None,
+        0x16 if revision.is_none() => None,
+        0x16 => Some((
+            DecodeStatus::Unsupported,
+            "SRS Monitor destination requires the Security Extensions",
+        )),
+        0x1a => Some((
+            DecodeStatus::InvalidEncoding,
+            "SRS cannot use the Hyp stack",
+        )),
+        _ => Some((
+            DecodeStatus::InvalidEncoding,
+            "invalid SRS destination mode",
+        )),
+    }
+}
 
 // DDI 0100I A4.1.38–39 and DDI 0406C.d B9.3.8, B9.3.11–12.
 pub(super) fn a32_status_register_problem(word: u32) -> Option<&'static str> {
@@ -179,7 +228,7 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
         .get(((word >> 16) & 0xf) as usize)
         .copied()
         .unwrap_or("pc");
-    if word & 0xff70_f000 == 0xf550_f000 {
+    if is_a32_pld_immediate(word) {
         let displacement = word & 0xfff;
         return Some(Ok(if displacement != 0 || negative {
             format!("pld [{base}, {sign}0x{displacement:x}]")
@@ -207,6 +256,28 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
     };
     text.push(']');
     Some(Ok(text))
+}
+
+fn is_a32_pld_immediate(word: u32) -> bool {
+    word & 0xff70_f000 == 0xf550_f000
+}
+
+pub(super) fn a32_preload_operand(word: u32, address: VirtualAddress) -> Option<AddressOperand> {
+    let ip = u32::try_from(address.get()).ok()?;
+    if !ip.is_multiple_of(4) || !is_a32_pld_immediate(word) || (word >> 16) & 15 != 15 {
+        return None;
+    }
+    // DDI 0406C.d, A8.8.128. The instruction PC is eight bytes ahead.
+    let pc = ip.wrapping_add(8);
+    let offset = word & 0xfff;
+    let target = if word & 0x0080_0000 == 0 {
+        pc.wrapping_sub(offset)
+    } else {
+        pc.wrapping_add(offset)
+    };
+    Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
+        target,
+    ))))
 }
 
 fn is_cps(word: u32) -> bool {

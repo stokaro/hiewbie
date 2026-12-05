@@ -222,7 +222,7 @@ pub fn check_a32_single_transfers() -> usize {
         (0xe59f_6004, "ldr r6, [pc, 0x4]", memory(0x100c)),
         (0xe5df_0000, "ldrb r0, [pc]", memory(0x1008)),
         (0xe651_0f92, "uadd8 r0, r1, r2", None),
-        (0xf5df_f000, "pld [pc]", None),
+        (0xf5df_f000, "pld [pc]", memory(0x1008)),
     ];
     let rejected = [
         0xe491_1004, // LDR post-indexed with a base/destination collision.
@@ -380,7 +380,7 @@ pub fn check_a32_extra_transfers() -> usize {
         (0xe102_0091, "swp r0, r1, [r2]", None),
         (0xe191_0f9f, "ldrex r0, [r1]", None),
         (0xe651_0f92, "uadd8 r0, r1, r2", None),
-        (0xf5df_f000, "pld [pc]", None),
+        (0xf5df_f000, "pld [pc]", memory(0x1008)),
     ];
     let later = [
         (0x10f1_34b2, "ldrhtne r3, [r1], 0x42", None),
