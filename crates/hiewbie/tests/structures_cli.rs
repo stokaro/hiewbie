@@ -2386,6 +2386,34 @@ fn legacy_export_targets_follow_entry_edits_undo_and_exact_save() {
 }
 
 #[test]
+fn linear_cli_reports_source_spans_for_unbacked_and_forwarded_exports() {
+    let directory = tempfile::tempdir().unwrap();
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let path = directory.path().join(format!("{family}.exe"));
+        let original = linear::with_export_variants(lx);
+        fs::write(&path, &original).unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let output = text(invoke(&path, &["--structures"]));
+        for (ordinal, range, meaning) in [
+            (3, "000000000000028E+5", "object 1:1000"),
+            (5, "000000000000029C+7", "module 1, ordinal 22"),
+            (6, "00000000000002A3+7", "module 1, name offset 1"),
+        ] {
+            let mut record = output
+                .split_once(&format!("{family}.Entry[{ordinal}]\n"))
+                .unwrap()
+                .1
+                .lines();
+            assert_eq!(record.next().unwrap().trim(), format!("Record: FO {range}"));
+            assert!(record.next().unwrap().contains("Target: unavailable"));
+            assert!(record.next().unwrap().contains(meaning));
+        }
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+    }
+}
+
+#[test]
 fn malformed_linear_page_records_remain_inspectable_and_repairable_as_raw_bytes() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("bad-page.exe");

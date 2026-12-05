@@ -980,5 +980,41 @@
       "crates/hiewbie-core/src/formats/linear_tests.rs::linear_decode_switches_width_at_the_checked_new_header verifies the actual opcode length, stops a truncated instruction at the signature, tests a manual override, and retains the 32-bit default if the DOS stub fails validation.",
       "crates/hiewbie/src/terminal/structure_tests.rs::linear_header_jumps_track_the_automatic_decode_width checks the title and cursor through GoHdr, OldHdr Image, Entry, and Backspace."
     ]
+  },
+  "extended_export_selection_replays": {
+    "candidate": {
+      "source_commit": "24d6cb4905f421f769525b5e18cab24d9f786d12",
+      "target": "x86_64-pc-windows-msvc, statically linked CRT"
+    },
+    "reference": "Registered HIEW 8.63 in the Windows Server Core 2022 x64 console",
+    "sizes": [[80, 25], [100, 35]],
+    "paired_list_and_filter_replays": 4,
+    "paired_refusal_replays": 8,
+    "fixture": "Generate LE and LX with with_export_variants in tests/fixtures/linear_images.rs. Read the stored page map and entry spans directly to identify the checked bytes in both files.",
+    "rows": [
+      { "ordinal": 1, "resident_name": "Run", "nonresident_alias": "Extra", "checked_file_offset": "0x1410", "reference_le_offset": "0x410", "reference_lx_offset": "0x1410" },
+      { "ordinal": 2, "checked_file_offset": "0x1420", "first_byte": "CC", "reference_le_offset": "0x420", "reference_lx_offset": "0x1420" },
+      { "ordinal": 3, "target": "Zero-filled page at linear address 0x11000", "raw_record_offset": "0x28E", "raw_record_size": 5, "reference_le_offset": "0x1400", "reference_lx_offset": "0x2400" },
+      { "ordinal": 4, "nonresident_name": "Able", "checked_file_offset": "0x410", "first_byte": "C3", "reference_le_offset": "0x2410", "reference_lx_offset": "0x3410" },
+      { "ordinal": 5, "target": "Module 1, ordinal 0x22", "raw_record_offset": "0x29C", "raw_record_size": 7 },
+      { "ordinal": 6, "target": "Module 1, procedure name at table offset 1", "raw_record_offset": "0x2A3", "raw_record_size": 7 }
+    ],
+    "list_and_filter_actions": [
+      "From Hex at physical offset 0, open F8. F10 EntDDB preserves the summary. F9 opens the export list. Both lists display ordinals 1 through 5, choose Run as the name for ordinal 1, and show the stored forwarder value 00220001 for ordinal 5. Hiewbie also exposes ordinal 6 and the Extra alias through T.",
+      "F4 sorts by name in order 2, 3, 5, 4, 1 in both programs. F3 sorts by address. Hiewbie follows the checked offsets in order 4, 1, 2, 3, 5. HIEW uses nominal offsets in order 1, 2, 3, 4, 5. F2 restores ordinal order in both.",
+      "F9, a*, Enter leaves Able selected. F9, r*, Escape keeps Able and the active a* mask. Erase the mask and press Enter. Hiewbie restores the wildcard and all five rows. HIEW shows only the three unnamed rows. Hiewbie uses the empty mask as a quick way to restore the full list.",
+      "After clearing the mask in hiewbie, Home, Down, Enter follows ordinal 2 and starts Decode at linear address 0x10020 with opcode CC at physical offset 0x1420."
+    ],
+    "refusal_actions": [
+      "From the unfiltered ordinal list at physical offset 0, select ordinal 3 or 5 and press Enter. Hiewbie keeps the selected record, the Hex mode, and the original physical cursor while reporting the unavailable target. R reaches 0x28E or 0x29C respectively in Hex. Backspace restores offset 0.",
+      "HIEW opens a modal at the original position for LE ordinal 3. For LE ordinal 5 and both LX rows it leaves the list and opens Decode at physical offset 0x1470, the end of the fixture. Hiewbie requires checked backing before opening Decode."
+    ],
+    "automated_regressions": [
+      "crates/hiewbie/src/terminal/structure_tests.rs::linear_export_filter_clear_keeps_the_selected_nonresident_entry checks address order, the selected row across filter changes, the Able Decode label, the unnamed entry opcode, and Backspace.",
+      "crates/hiewbie/src/terminal/structure_tests.rs::linear_export_refusal_keeps_history_and_leaves_the_raw_record_accessible checks the zero-filled entry and both forwarders, including the by-name record available through T.",
+      "crates/hiewbie/src/terminal/structure_tests.rs::linear_entry_refusal_keeps_mapped_origin_and_navigation_history_in_hex_and_code checks F5 from a mapped origin in both modes.",
+      "crates/hiewbie/src/terminal/structure_tests.rs::malformed_linear_resident_names_leave_other_exports_navigable_after_reopen checks stale selection, surviving nonresident names, Undo, and the empty export list.",
+      "crates/hiewbie/tests/structures_cli.rs::linear_cli_reports_source_spans_for_unbacked_and_forwarded_exports checks raw extents, unavailable targets, and file preservation."
+    ]
   }
 }

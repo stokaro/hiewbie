@@ -145,6 +145,33 @@ fn tables(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes
 }
 
+/// Local, unbacked, and forwarded exports with distinct sort orders.
+#[allow(dead_code)] // Some fixture consumers only inspect other loader tables.
+pub fn with_export_variants(lx: bool) -> Vec<u8> {
+    let mut bytes = with_tables(lx);
+    let name_table = bytes.len() - 9;
+    bytes.truncate(name_table);
+    let names = b"\x05Extra\x01\x00\x04Able\x04\x00\x00";
+    bytes.extend_from_slice(names);
+    dword(&mut bytes, HEADER + 0x8c, names.len() as u32);
+
+    let entries = [
+        4, 3, 1, 0, // four 32-bit entries in object 1
+        1, 0x10, 0x00, 0, 0, // ordinal 1, resident Run and nonresident Extra
+        1, 0x20, 0x00, 0, 0, // ordinal 2, unnamed stored entry
+        1, 0x00, 0x10, 0, 0, // ordinal 3, zero-filled page
+        1, 0x10, 0x20, 0, 0, // ordinal 4, nonresident Able on the reordered page
+        2, 4, 0, 0, // two external forwarders
+        1, 1, 0, 0x22, 0, 0, 0, // ordinal 5, forward by import ordinal
+        0, 1, 0, 0x01, 0, 0, 0, // ordinal 6, forward by imported name offset
+        0,
+    ];
+    bytes[ENTRY_TABLE..ENTRY_TABLE + entries.len()].copy_from_slice(&entries);
+    bytes[SECOND_PAGE + 0x20] = 0xcc;
+    bytes[DATA + 0x10] = 0xc3;
+    bytes
+}
+
 #[allow(dead_code)]
 pub const FIXUP_PAGES: usize = OBJECTS + 0xc0;
 #[allow(dead_code)]

@@ -1770,6 +1770,18 @@ colon and kept the opcode column aligned. Its checked LE jump reached
 The reference displayed `90` from the nominal slot at `410h`.
 [Paired export landing observations](../evidence/hiew-8.63-windows-linear-headers.json)
 
+Twelve further paired runs at 80×25 and 100×35 cover the F9 list, the
+three sort keys, filter cancellation and clearing, and Enter on zero-filled
+and externally forwarded entries. Both programs keep the active mask after
+Escape. With an empty mask, HIEW lists unnamed entries and hiewbie restores
+the full list. Hiewbie sorts by checked stored offsets and leaves the address
+blank for a zero-filled entry. HIEW sorts by its displayed nominal offsets.
+On the measured LE zero-filled entry, HIEW opens a modal at the original
+position. For the LE ordinal forwarder and both LX cases it opens Decode at
+the end of the fixture. Hiewbie preserves the selection and file cursor in
+all four cases. R follows the exact entry record and Backspace restores the
+origin. [Export list and refusal evidence](../evidence/hiew-8.63-windows-linear-headers.json)
+
 F7 Import opens a centered cyan list above the summary. Down moves the
 selection and Enter or Escape restores the summary. Files with no module
 imports retain the summary after F7. On separately linked LE and LX fixtures,
@@ -1826,6 +1838,10 @@ from GoHdr, HIEW showed the packed address and hiewbie showed the physical
 file offset. Both followed `Probe` to `NE.00010000`. Backspace returned
 hiewbie to the Hex origin at `70h`. HIEW remained at the export in Decode.
 [Linked NE navigation measurements](../evidence/hiew-8.63-windows-ne-headers.json)
+A native regression damages one counted module name and checks that F7 still
+shows the other module and F5 still reaches the entry. The damaged module
+remains available as a raw ordinal record through T and R.
+[NE damaged module regression](../../crates/hiewbie/src/terminal/structure_tests.rs)
 
 On the generated iterated-segment fixtures, Enter in SegTbl opened the
 packed stream at `NE.00040000`. F5 Entry from Hex selected the stored byte

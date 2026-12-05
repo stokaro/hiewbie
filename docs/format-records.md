@@ -790,17 +790,22 @@ referenced module names in import-table order. Enter or Esc closes the
 list, and R follows a module's original counted name. T still exposes the
 procedure names and relocation records. F9 Export lists one row per
 displayed ordinal and prefers the first resident name when aliases exist.
-It sorts and filters the list while retaining the selected record. Enter
+It sorts and filters the list while retaining the selected record when visible.
+Escape cancels changes to the filter. Submitting an empty filter restores the
+`*` mask and the full list. Enter
 follows the checked entry or opens a packed page read-only. For a uniquely
 mapped named export, Decode displays the name in the row's address column.
 The Hex and Decode titles identify the format and show the numeric position.
 A dot marks a checked linear address at the cursor or the start of a row.
 Unmapped bytes use their physical offsets. Edit and file-offset views show
-physical offsets, and Base can apply a display displacement to those offsets. R follows the original entry-table row. An unresolved forwarder shows the observed
-encoded value in the address column. Its module and procedure remain
+physical offsets, and Base can apply a display displacement to those offsets.
+R follows the original entry-table row. An entry without checked backing
+preserves the position and return history when Enter cannot follow it.
+An unresolved ordinal forwarder shows the observed encoded value in the address
+column. Its module and procedure remain
 external metadata. T includes by-name forwarders and all name records.
-F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns
-to the document. Image, Entry, and NewExe in the DOS panel follow checked
+F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary,
+and Esc returns to the document. Image, Entry, and NewExe in the DOS panel follow checked
 file bytes without replacing the active LE/LX mapping. In x86 LE/LX Decode,
 a checked DOS stub selects automatic 16-bit decoding from the MZ header up to
 the LE or LX signature, including any intervening gap. Instructions end at the
