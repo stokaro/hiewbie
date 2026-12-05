@@ -1562,6 +1562,17 @@ the native staged export path. The
 record sort order, selection, and the exact exported bytes. The two
 applications retain their own panel layouts.
 
+Eight registered Exports runs used the generated distinct-name fixture
+on both PE classes at 80×25 and 100×35. F2 restored ordinal order
+`1, 2, 3, 4`. F3 used the ascending stored target addresses, including
+the address of the forwarded export's string, giving `3, 1, 4, 2`.
+F4 put the unnamed forwarder first, then the named rows in alphabetical
+order `2, 3, 4, 1`. Repeating a sort kept the order and retained the
+selected ordinal 2. F9 opened the name mask field. Applying `a*` left
+only ordinal 3, `alpha`. Reopening and canceling the field retained the
+filter and selected row. These sort and mask controls remain open in
+hiewbie.
+
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
 [paired PE table record](../evidence/hiew-8.63-windows-pe-workflows.json)
