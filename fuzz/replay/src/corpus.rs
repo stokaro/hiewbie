@@ -18,7 +18,7 @@ mod macho_fixture;
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_fixture;
 #[path = "../../../tests/fixtures/symbol_images.rs"]
-mod symbol_fixture;
+pub(super) mod symbol_fixture;
 #[path = "../../../tests/fixtures/te_images.rs"]
 mod te_fixture;
 

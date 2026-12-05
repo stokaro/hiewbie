@@ -51,6 +51,7 @@ capability entries in the [compatibility ledger](compatibility-status.md).
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | Special-register transfers | Control, debug, and historical test registers, plus reserved `0F 25` | 16/32/64 | Register names, ignored ModR/M mode bits, and exact reserved and LOCK boundaries. |
+| Translation invalidation | INVEPT, INVVPID, and INVPCID with memory and register encodings | 16/32/64 | INVEPT and INVVPID require the `66` prefix and a memory descriptor. INVPCID displays an opcode-only rejection. |
 | MMX and 3DNow! | `paddb`, all 256 trailing 3DNow! selector bytes and representative memory/prefix forms | 16/32/64 | MMX and all 24 defined 3DNow! selectors decode. The other selectors show `#3D` with the full instruction bytes and operands. |
 | SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. Dedicated matrices cover SSSE3 and SSE4.1 immediate and register maps, PCMPGTQ, and the shared VMX and SSE4a opcodes. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, all six legacy AES-NI opcodes, and `pclmulqdq` | 16/32/64 | Legal sampled forms decode in all three modes. Prefix rejections for legacy AES and PCLMULQDQ stop before ModR/M. |
@@ -241,6 +242,32 @@ instruction cells and the shared corpus checks byte spans, diagnostics,
 and the absence of reference metadata on rejected rows. Paired x64 Windows
 console captures matched all 672 rows in opcode cells, instruction text, and
 nonblank cell styles.
+
+### Translation invalidation
+
+The [invalidation corpus](../tests/fixtures/x86-invalidation-hiew-8.63.tsv)
+covers 66 generated inputs and 198 Windows console rows in the three
+Decode modes. Twelve positive inputs come from LLVM MC 23.1.6 using
+`-triple=x86_64` and the recorded `.code16`, `.code32`, or `.code64`
+directive. The other inputs are explicit prefix and ModR/M controls.
+The input files use 24-byte NOP-padded slots. The paired Windows Server
+Core 2022 x64 console comparison at 100×120 matched bytes, instruction
+cells, and nonblank cell colors in all 198 rows. The baseline differed on
+87 rows.
+
+HIEW recognizes memory forms of INVEPT and INVVPID with a `66` prefix.
+An active LOCK prefix produces `#UD(lock)`. A repetition prefix or
+missing `66` produces `#UD`. Otherwise, a register ModR/M gives
+`#UD(mod)`. The rejected rows stop at the opcode, so the ModR/M byte can
+start the next instruction. INVPCID uses the same opcode boundary with
+`#UD` or `#UD(lock)` even for otherwise valid operands.
+The native viewport reproduces the signed spelling for the measured
+negative RIP- and EIP-relative descriptor addresses. The portable decoder
+accepts all three architectural memory forms and retains checked operand
+addresses. Shared native and WASM replay also verifies a direct branch after
+a rejected row, aligned F6, available PC-relative references, and portable
+truncation.
+[Intel instruction set reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)
 
 ### Special-register transfers
 

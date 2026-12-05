@@ -615,15 +615,17 @@ fn instruction_spans(
             .map_or("", |comma| &operands[close + comma..]);
         Some((symbol, &operands[..start], after))
     }) {
-        spans.extend(operand_spans(before, name, mode, 0, None, colors));
+        spans.extend(operand_spans(before, name, mode, 0, false, None, colors));
         spans.push(Span::styled(import_label(symbol), dos_style(colors.name)));
-        spans.extend(operand_spans(after, name, mode, 0, immediate, colors));
+        spans.extend(operand_spans(
+            after, name, mode, 0, false, immediate, colors,
+        ));
     } else if name == "extrq"
         && width == 1
         && let Some(immediates) = bytes.last_chunk::<2>()
         && let Some((register, _)) = operands.split_once(',')
     {
-        spans.extend(operand_spans(register, name, mode, 0, None, colors));
+        spans.extend(operand_spans(register, name, mode, 0, false, None, colors));
         for &byte in immediates {
             spans.push(Span::raw(","));
             append_encoded_number(&mut spans, &[byte], colors);
@@ -639,18 +641,25 @@ fn instruction_spans(
         if let Some(AddressOperand::Literal(address)) = row.operand
             && let Some((register, _)) = operands.split_once(',')
         {
-            spans.extend(operand_spans(register, name, mode, 0, None, colors));
+            spans.extend(operand_spans(register, name, mode, 0, false, None, colors));
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 absolute_operand(address.get(), mode == Some(DecodeMode::X86_16)),
                 dos_style(colors.number),
             ));
         } else {
+            let descriptor_uses_32_bit_address = matches!(name, "invept" | "invvpid")
+                && long_mode
+                && bytes
+                    .iter()
+                    .take_while(|&&byte| byte != 0x0f)
+                    .any(|&byte| byte == 0x67);
             spans.extend(operand_spans(
                 operands,
                 name,
                 mode,
                 instruction.x86_displacement_bytes,
+                descriptor_uses_32_bit_address,
                 immediate,
                 colors,
             ));
@@ -824,6 +833,7 @@ fn signed_memory_address(
     mnemonic: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
+    descriptor_uses_32_bit_address: bool,
 ) -> Option<String> {
     let signed_address = matches!(
         mnemonic,
@@ -836,12 +846,18 @@ fn signed_memory_address(
             | "vpcmpistrm"
             | "vpcmpistri"
             | "crc32"
+            | "invept"
+            | "invvpid"
     ) || is_packed_shift(mnemonic);
     if mode != Some(DecodeMode::X86_64) || displacement_bytes != 4 || !signed_address {
         return None;
     }
-    let value = u64::from_str_radix(operand.strip_prefix("0x")?, 16).ok()? as i64;
-    let value = i32::try_from(value).ok()?;
+    let value = u64::from_str_radix(operand.strip_prefix("0x")?, 16).ok()?;
+    let value = if descriptor_uses_32_bit_address {
+        u32::try_from(value).ok()? as i32
+    } else {
+        i32::try_from(value as i64).ok()?
+    };
     // The reference displays the negative address in signed form for these operands.
     (value < 0).then(|| format!("[-{:09X}]", value.unsigned_abs()))
 }
@@ -851,6 +867,7 @@ fn operand_spans(
     mnemonic: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
+    descriptor_uses_32_bit_address: bool,
     immediate: Option<&[u8]>,
     colors: CodeColors,
 ) -> Vec<Span<'static>> {
@@ -871,8 +888,14 @@ fn operand_spans(
             && let Some(end) = memory.find(']')
         {
             let operand = &memory[..end];
-            let address = signed_memory_address(operand, mnemonic, mode, displacement_bytes)
-                .unwrap_or_else(|| memory_operand(operand, mode, displacement_bytes));
+            let address = signed_memory_address(
+                operand,
+                mnemonic,
+                mode,
+                displacement_bytes,
+                descriptor_uses_32_bit_address,
+            )
+            .unwrap_or_else(|| memory_operand(operand, mode, displacement_bytes));
             spans.push(Span::styled(
                 format!("{segment}{address}"),
                 dos_style(colors.memory),

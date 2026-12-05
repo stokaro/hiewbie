@@ -710,7 +710,15 @@ fn legacy_extension_rejection(
             Some(0xf2 | 0xf3) => Some((2, "#UD")),
             _ => None,
         },
-        [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
+        [0x0f, 0x38, operation @ 0x80..=0x82, ..] => match group_one {
+            Some(0xf0) => Some((3, "#UD(lock)")),
+            // HIEW 8.63 supports INVEPT and INVVPID with 66 and a memory
+            // operand. INVPCID stays an opcode-only rejection in this profile.
+            Some(_) => Some((3, "#UD")),
+            None if *operation == 0x82 || !prefixes.contains(&0x66) => Some((3, "#UD")),
+            None if matches!(opcode.get(3), Some(0xc0..=0xff)) => Some((3, "#UD(mod)")),
+            None => None,
+        },
         [0x0f, 0x38, 0xf0 | 0xf1, ..] => match group_one {
             Some(0xf0) => Some((3, "#UD(lock)")),
             Some(0xf3) => Some((3, "#UD")),

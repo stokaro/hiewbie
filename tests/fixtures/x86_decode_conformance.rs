@@ -233,6 +233,84 @@ pub fn check_hiew_system_boundaries() -> usize {
     cases + 1
 }
 
+pub fn check_hiew_invalidation_boundaries(pe64: fn() -> Vec<u8>) -> usize {
+    let mut cases = check_hiew_boundaries(&[include_str!("x86-invalidation-hiew-8.63.tsv")]);
+
+    for (operation, name) in [(0x80, "invept"), (0x81, "invvpid"), (0x82, "invpcid")] {
+        let bytes = [0x66, 0x0f, 0x38, operation, 0x05, 0x10, 0, 0, 0];
+        let mode = DecodeMode::X86_64;
+        let portable = decode(&bytes, mode, 0);
+        assert_eq!(portable.status, DecodeStatus::Decoded);
+        assert_eq!(portable.text, format!("{name} rax,[0x19]"));
+        assert_eq!(portable.bytes(), bytes);
+        assert_eq!(portable.address_operand.unwrap().address().get(), 0x19);
+        assert!(portable.direct_branch.is_none());
+        for width in 1..bytes.len() {
+            assert_eq!(
+                decode(&bytes[..width], mode, 0).status,
+                DecodeStatus::Truncated
+            );
+            cases += 1;
+        }
+        let source = FileOffset::new(0x200);
+        let target = FileOffset::new(0x219);
+        let mut image = pe64();
+        image[0x108..0x118].fill(0);
+        image[0x200..].fill(0x90);
+        image[0x200..0x209].copy_from_slice(&bytes);
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(image)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        if operation == 0x82 {
+            assert_eq!(rows[0].instruction.bytes(), &bytes[..4]);
+            assert!(rows[0].operand.is_none());
+        } else {
+            assert_eq!(rows[0].instruction.bytes(), bytes);
+            assert_eq!(rows[0].operand.unwrap().address().get(), 0x1_4000_1019);
+        }
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        let progress = (0..32)
+            .map(|_| editor.step_search(4096).unwrap().unwrap())
+            .find(|step| !matches!(step, SearchProgress::Pending { .. }))
+            .expect("mapped invalidation reference scan stayed pending");
+        if operation == 0x82 {
+            assert_eq!(progress, SearchProgress::NotFound);
+        } else {
+            assert_eq!(progress, SearchProgress::Found(source));
+            assert_eq!(editor.reference_hit().unwrap().bytes(), bytes);
+        }
+        cases += 1;
+    }
+
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        for (opcode, text) in [(0x80, "#UD(mod)"), (0x81, "#UD(mod)"), (0x82, "#UD")] {
+            let bytes = [0x66, 0x0f, 0x38, opcode, 0xeb, 3, 0x90, 0x90, 0x90, 0x90];
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
+                .with_hiew_x86_decode();
+            editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let rows = editor.code_rows(2).unwrap();
+            assert_eq!(rows[0].instruction.bytes(), &bytes[..4]);
+            assert_eq!(rows[0].instruction.text, text);
+            assert!(rows[0].operand.is_none());
+            assert_eq!(rows[1].branch_target().unwrap().address.get(), 9);
+            editor.dispatch(Command::MoveCode(1)).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(4));
+            editor.dispatch(Command::Goto(FileOffset::new(9))).unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(4)))
+            );
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_hiew_special_register_moves() -> usize {
     let mut cases = 0;
     for row in include_str!("x86-special-registers-hiew-8.63.tsv")
