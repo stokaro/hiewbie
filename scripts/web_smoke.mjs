@@ -2673,6 +2673,43 @@ try {
     assert.deepEqual(await readFile(segmentedFixture), segmentedBytes);
     console.log("PASS: Chromium resolved both arm64e segmented rebase slots with a four-byte stride.");
 
+    const threadedFixture = join(directory, "arm64e-threaded.macho");
+    const threadedBytes = Buffer.alloc(0x1100);
+    authRebaseBytes.copy(threadedBytes);
+    const threadedBind = Buffer.from("d00130405f780051907100d100", "hex");
+    for (const [at, value] of [
+        [8, 2], [16, 3], [20, 192], [0x68, 0x80000022], [0x6c, 48],
+        [0x70, 0], [0x74, 0], [0x78, 0x380], [0x7c, threadedBind.length],
+        [0x98, 0x19], [0x9c, 72], [0xd0, 3], [0xd4, 3],
+    ]) {
+        threadedBytes.writeUInt32LE(value, at);
+    }
+    threadedBytes.write("__DATA", 0xa0);
+    threadedBytes.writeBigUInt64LE(0x100001000n, 0xb0);
+    threadedBytes.writeBigUInt64LE(0x100n, 0xb8);
+    threadedBytes.writeBigUInt64LE(0x1000n, 0xc0);
+    threadedBytes.writeBigUInt64LE(0x100n, 0xc8);
+    threadedBytes.writeBigUInt64LE(0x4008000000000000n, 0x1000);
+    threadedBytes.writeBigUInt64LE(0x8001123400000100n, 0x1008);
+    threadedBind.copy(threadedBytes, 0x380);
+    await writeFile(threadedFixture, threadedBytes);
+    await selectFile("#file", threadedFixture);
+    await poll("the arm64e threaded bind fixture", async () =>
+        (await text("#filename")) === "arm64e-threaded.macho");
+    await mode("Hex");
+    await goto("100");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000001008.*0001000034120180/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000001008");
+    await key("Backspace");
+    await waitPosition("0000000000000100");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(threadedFixture), threadedBytes);
+    console.log("PASS: Chromium followed a legacy arm64e threaded rebase and restored its reference list.");
+
     const inlineDataFixture = join(directory, "inline-data.macho");
     const inlineData = Buffer.alloc(0x300);
     for (const [at, value] of [

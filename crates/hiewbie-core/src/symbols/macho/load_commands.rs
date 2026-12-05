@@ -301,28 +301,31 @@ impl LoadCommands {
     ) -> Result<Option<Read>, FormatError> {
         let endian = image.endian;
         let word = |at| u32_at(&self.bytes, at, endian);
-        let (address, memory_size, file, file_size, count, flags, width) = if image.bitness == 64 {
-            let wide = |at| u64_at(&self.bytes, at, endian);
-            (
-                wide(16),
-                wide(24),
-                wide(32),
-                wide(40),
-                word(56),
-                word(60),
-                80,
-            )
-        } else {
-            (
-                u64::from(word(16)),
-                u64::from(word(20)),
-                u64::from(word(24)),
-                u64::from(word(28)),
-                word(40),
-                word(44),
-                68,
-            )
-        };
+        let (address, memory_size, file, file_size, initial_protection, count, flags, width) =
+            if image.bitness == 64 {
+                let wide = |at| u64_at(&self.bytes, at, endian);
+                (
+                    wide(16),
+                    wide(24),
+                    wide(32),
+                    wide(40),
+                    word(52),
+                    word(56),
+                    word(60),
+                    80,
+                )
+            } else {
+                (
+                    u64::from(word(16)),
+                    u64::from(word(20)),
+                    u64::from(word(24)),
+                    u64::from(word(28)),
+                    word(36),
+                    word(40),
+                    word(44),
+                    68,
+                )
+            };
         let at = self.command_start;
         if u64::from(count) > MAX_FORMAT_ENTRIES.saturating_sub(self.metadata.sections.len()) as u64
         {
@@ -347,6 +350,7 @@ impl LoadCommands {
             memory_size,
             file,
             file_size,
+            initial_protection,
             backing: if flags & 1 != 0 {
                 memory_size.saturating_sub(file_size)
             } else {

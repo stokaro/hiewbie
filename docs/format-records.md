@@ -997,6 +997,15 @@ A readable descriptor remains browsable when its declared target is unavailable.
 Offsets in the descriptor values are relative to the selected member. Field
 locations and checked target spans use global file offsets.
 
+For legacy ARM64e, Symbols lists the ordinary `LC_DYLD_INFO_ONLY` bind
+table and the checked stored format 1 slots it names. Use the record
+action to follow the exact opcode or slot bytes. F6 can find the stored
+rebase of a preferred local address, including an authenticated rebase.
+An unresolved import exposes its backed slot when available. External
+runtime destinations remain unavailable. In fat64 the selected member
+determines both the mapping and the file-global record positions.
+[Supported layouts and limits](adr/0005-symbol-navigation.md#mach-o32-mach-o64-and-universal-members).
+
 Each nonempty dynamic symbol table has a row for its checked physical extent.
 Enter follows the whole table's start, and R follows its exact eight-byte
 offset/count descriptor. The Fields list also retains `LocalSymbolIndex` and

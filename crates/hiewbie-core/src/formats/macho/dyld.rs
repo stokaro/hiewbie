@@ -50,6 +50,16 @@ pub(crate) struct Metadata {
     pub(crate) payloads: Vec<Payload>,
     pub(crate) pointer_fixups: bool,
     pub(crate) rebase_descriptors_incomplete: bool,
+    pub(crate) arm64e: bool,
+}
+
+impl Metadata {
+    pub(crate) fn permits_threaded(&self, payload: Payload) -> bool {
+        self.arm64e
+            && payload.kind == Kind::Bind
+            && payload.command == "LC_DYLD_INFO_ONLY"
+            && !self.payloads.iter().any(|entry| entry.kind == Kind::Chains)
+    }
 }
 
 pub(super) fn describe<S: ByteSource>(

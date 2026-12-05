@@ -9,6 +9,172 @@ use hiewbie_core::{
     ViewMode, symbols,
 };
 
+pub fn check_threaded_binds() -> usize {
+    let original = f::threaded();
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    let mut document = Document::new(MemorySource::new(original.clone()));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    let at = |offset| {
+        table
+            .entries
+            .iter()
+            .find(|row| row.record.offset == file(offset))
+            .unwrap_or_else(|| panic!("missing record at {offset:#x}: {:?}", table.notes))
+    };
+    let entry = at(f::THREADED_DO_BIND);
+    assert_eq!(entry.name, "_threaded");
+    assert_eq!(entry.record.len, 1);
+    assert_eq!(entry.target, SymbolTarget::Unavailable);
+    assert_eq!(entry.ordinal, Some(1));
+    assert!(
+        entry
+            .detail
+            .contains("addend -6; runtime value unavailable; weak import")
+    );
+    let binding = at(f::THREADED_SLOT);
+    assert_eq!(binding.record.len, 8);
+    assert_eq!(binding.name, entry.name);
+    assert_eq!(binding.library, entry.library);
+    assert_eq!(
+        binding.target,
+        SymbolTarget::ImportSlot(VirtualAddress::new(f::BASE + f::THREADED_SLOT as u64))
+    );
+    assert!(
+        binding
+            .detail
+            .contains("table addend -6; pointer addend -3")
+    );
+    assert_eq!(
+        at(f::THREADED_SLOT + 8).target.file_offset(&image),
+        Ok(file(f::CODE))
+    );
+    let auth = at(f::THREADED_SECOND_PAGE);
+    assert_eq!(auth.target, SymbolTarget::Unavailable);
+    assert!(
+        auth.detail
+            .contains("authenticated key 2, diversity 0x1234, address diversity true")
+    );
+    let auth_bind = at(f::THREADED_SECOND_PAGE + 8);
+    assert_eq!(auth_bind.name, "_threaded");
+    assert!(
+        auth_bind
+            .detail
+            .contains("authenticated key 1, diversity 0x8765")
+    );
+
+    let mut editor = Editor::new(document, false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    for (target, slot) in [
+        (f::CODE, f::THREADED_SLOT + 8),
+        (f::CODE + 4, f::THREADED_SECOND_PAGE),
+    ] {
+        editor.dispatch(Command::Goto(file(target))).unwrap();
+        assert_eq!(
+            find_reference(&mut editor),
+            SearchProgress::Found(file(slot))
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, file(slot));
+        assert_eq!(hit.record.offset, file(slot));
+        assert_eq!(hit.destination.get(), f::BASE + target as u64);
+        assert_eq!(hit.bytes(), &original[slot..slot + 8]);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), file(target));
+    }
+    let target = file(f::CODE + 4);
+    let slot = file(f::THREADED_SECOND_PAGE);
+    editor
+        .document_mut()
+        .overwrite(slot, &0x800d_1234_0000_2900u64.to_le_bytes())
+        .unwrap();
+    assert_eq!(find_reference(&mut editor), SearchProgress::NotFound);
+    assert_eq!(editor.cursor(), target);
+    assert!(editor.document_mut().undo().unwrap());
+    assert_eq!(find_reference(&mut editor), SearchProgress::Found(slot));
+    assert_eq!(
+        editor.reference_relocation().unwrap().bytes(),
+        &original[f::THREADED_SECOND_PAGE..f::THREADED_SECOND_PAGE + 8]
+    );
+
+    let mut cases = 1;
+    for (bad_word, reason) in [
+        (0x400f_fffd_0000_0001, "bind import ordinal is invalid"),
+        (
+            0x400f_fffd_0001_0000,
+            "reserved Mach-O chained pointer bits",
+        ),
+        (0x7ff8_0000_0000_0000, "crosses its page"),
+    ] {
+        let mut bytes = original.clone();
+        f::put64(&mut bytes, f::THREADED_SLOT, bad_word);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert!(
+            table.notes.iter().any(|note| note.contains(reason)),
+            "{:?}",
+            table.notes
+        );
+        assert!(
+            !table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::THREADED_SLOT))
+        );
+        assert!(
+            table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::THREADED_SECOND_PAGE))
+        );
+        assert!(table.entries.iter().any(|row| row.name == "_def"));
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(file(f::CODE + 4))).unwrap();
+        assert_eq!(
+            find_reference(&mut editor),
+            SearchProgress::Found(file(f::THREADED_SECOND_PAGE))
+        );
+        cases += 1;
+    }
+    for (offset, replacement, reason) in [
+        (8, 0, "unsupported Mach-O threaded bind encoding"),
+        (f::BIND + 1, 0, "target exceeds its table"),
+        (f::BIND + 14, 0x52, "explicit ordinal or pointer type"),
+        (
+            f::BIND + 24,
+            0x10,
+            "duplicate Mach-O threaded bind page start",
+        ),
+        (
+            f::THREADED_DATA + 60,
+            5,
+            "requires a writable non-executable segment",
+        ),
+    ] {
+        let mut bytes = original.clone();
+        bytes[offset] = replacement;
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert!(
+            table.notes.iter().any(|note| note.contains(reason)),
+            "{:?}",
+            table.notes
+        );
+        assert!(
+            !table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::THREADED_SLOT))
+        );
+        assert!(table.entries.iter().any(|row| row.name == "_def"));
+        cases += 1;
+    }
+    cases
+}
+
 pub fn check_segmented_chains() -> usize {
     let original = f::segmented();
     let file = |offset: usize| FileOffset::new(offset as u64);

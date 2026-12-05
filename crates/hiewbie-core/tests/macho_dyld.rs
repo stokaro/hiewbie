@@ -9,6 +9,11 @@ fn unreadable_import_names_leave_checked_bindings_and_rebases() {
 }
 
 #[test]
+fn legacy_threaded_binds_keep_table_records_checked_slots_and_local_references() {
+    assert_eq!(conformance::check_threaded_binds(), 9);
+}
+
+#[test]
 fn segmented_chains_keep_physical_slots_and_checked_preferred_targets() {
     assert_eq!(conformance::check_segmented_chains(), 7);
 }

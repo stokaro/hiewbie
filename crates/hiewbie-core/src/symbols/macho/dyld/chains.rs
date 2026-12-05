@@ -9,6 +9,9 @@ use crate::symbols::{
 use crate::{ByteSource, MAX_READ_BYTES};
 use std::collections::BTreeMap;
 
+mod threaded;
+pub(super) use threaded::Threaded;
+
 const COMMON_HEADER_SIZE: usize = 28;
 const STARTS_HEADER_SIZE: usize = 22;
 
@@ -91,6 +94,28 @@ struct Import {
 }
 
 impl Import {
+    fn emit<S: ByteSource>(
+        &self,
+        reader: &mut Reader<'_, S>,
+        output: &mut SymbolTable,
+        label: &str,
+        index: usize,
+    ) -> Result<(), FormatError> {
+        let mut entry = row(
+            reader,
+            SymbolKind::Import,
+            self.label(index),
+            self.record,
+            self.width,
+            format!(
+                "{label}; import table entry {index}; addend {}; runtime value unavailable",
+                self.addend
+            ),
+        )?;
+        self.describe(&mut entry);
+        reader.push(output, entry)
+    }
+
     fn label(&self, index: usize) -> String {
         self.name
             .clone()
@@ -423,20 +448,7 @@ impl ChainLoad {
                     }
                 }
             } else if let Some(import) = self.imports.get(self.emitted_imports) {
-                let index = self.emitted_imports;
-                let mut entry = row(
-                    reader,
-                    SymbolKind::Import,
-                    import.label(index),
-                    import.record,
-                    import.width,
-                    format!(
-                        "{}; import table entry {index}; addend {}; runtime value unavailable",
-                        data.label, import.addend
-                    ),
-                )?;
-                import.describe(&mut entry);
-                reader.push(output, entry)?;
+                import.emit(reader, output, data.label, self.emitted_imports)?;
                 self.emitted_imports += 1;
             } else {
                 return Ok(true);
@@ -638,7 +650,7 @@ impl SegmentLoad {
             let pages = Pages {
                 layout,
                 segment: &layout.metadata.segments[number],
-                info,
+                label: info.label,
                 format: self.format,
                 size: self.size,
                 base: self.base,
@@ -778,7 +790,7 @@ impl Walk {
 struct Pages<'a> {
     layout: &'a Layout<'a>,
     segment: &'a Segment,
-    info: Data<'a>,
+    label: &'a str,
     format: u16,
     size: u64,
     base: u64,
@@ -838,7 +850,7 @@ impl Pages<'_> {
         let (slot, at, width) = location;
         let mut detail = format!(
             "{}; format {}; slot 0x{:X}; encoded 0x{word:X}",
-            self.info.label,
+            self.label,
             self.format,
             slot.get()
         );

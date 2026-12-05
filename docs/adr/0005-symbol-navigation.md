@@ -255,8 +255,8 @@ uniquely. Zero-fill and addresses at the end of a segment retain their
 stored record without a file target. The test corpus verifies an
 authenticated F6 hit, a one-past-end address beside a mapped segment, and
 the exact slot offsets in a fat64 member above 4 GiB. Unsupported pointer
-layouts retain their segment descriptor without inferring slots. Old
-threaded bind opcodes, firmware and shared-cache pointer layouts remain raw.
+layouts retain their segment descriptor without inferring slots. Firmware
+and shared-cache pointer layouts remain raw.
 [Pinned segmented layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L177-L196) ·
 [Pinned stride and segment addressing](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L721-L758).
 
@@ -269,6 +269,23 @@ pinned bit layout. Hiewbie `3f4fe4dd` displayed both stored words.
 Native F6 withheld the first word while the indirect-symbol table
 still claimed that slot as an import. With the slot marked local,
 the native PTY found both words by F6 and repeat.
+
+For legacy little-endian ARM64e images, Symbols and F6 read the threaded
+ordinal table and the format 1 chain starts in the ordinary
+`LC_DYLD_INFO_ONLY` bind stream. The capacity field can exceed the number
+of emitted entries, as in historical ld64 output. Each `DO_BIND` table entry
+keeps its opcode span. Each slot keeps its own eight stored bytes and the
+library, weak flag, table addend, and pointer addend when applicable.
+Starts must be in writable, non-executable segments. The walker validates
+alignment, unique backing, ordinal bounds, and the historical 4 KiB page
+boundary. A malformed chain discards its partial rows and reports the
+failure while preserving independent valid pages. An authenticated rebase
+can identify a preferred file target for F6. Its runtime pointer remains
+unavailable. The generated corpus covers thin and sparse fat64 images and
+partial word reads under the reference scan's byte budget.
+[Pinned dyld validation and opcodes](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOAnalyzer.cpp#L1900-L2053) ·
+[Pinned page geometry](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOAnalyzer.cpp#L2971-L3016) ·
+[Historical ld64 output](https://github.com/apple-oss-distributions/ld64/blob/ld64-530/src/ld/LinkEdit.hpp#L743-L746).
 
 An opaque chained name pool has a coverage note and an exact stored
 range in Symbols. Checked table entries and bind slots use the encoded

@@ -89,11 +89,9 @@ impl MachReferenceLoad {
         if dyld.rebase_descriptors_incomplete {
             return Ok(Some((Vec::new(), true)));
         }
-        if !dyld
-            .payloads
-            .iter()
-            .any(|payload| matches!(payload.kind, Kind::Rebase | Kind::Chains))
-        {
+        if !dyld.payloads.iter().any(|payload| {
+            matches!(payload.kind, Kind::Rebase | Kind::Chains) || dyld.permits_threaded(*payload)
+        }) {
             return Ok(Some((Vec::new(), false)));
         }
         let metadata = match &mut self.commands {
@@ -120,7 +118,7 @@ impl MachReferenceLoad {
                 parser: match payload.kind {
                     Kind::Rebase => PayloadParser::Rebase(RebaseLoad::default()),
                     Kind::Chains => PayloadParser::Chains(Box::default()),
-                    kind => PayloadParser::Bind(BindLoad::new(kind)),
+                    _ => PayloadParser::Bind(BindLoad::new(payload, image)),
                 },
             });
             match load.advance(reader, image, metadata, payload, &mut self.output, budget) {
@@ -218,7 +216,7 @@ impl PayloadLoad {
         };
         match &mut self.parser {
             PayloadParser::Rebase(load) => load.step(reader, image, metadata, data, output, budget),
-            PayloadParser::Bind(load) => load.step(reader, image, metadata, data, output),
+            PayloadParser::Bind(load) => load.step(reader, image, metadata, data, output, budget),
             PayloadParser::Chains(load) => load.step(reader, image, metadata, data, output, budget),
         }
     }

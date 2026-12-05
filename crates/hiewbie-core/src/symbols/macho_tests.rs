@@ -1113,12 +1113,11 @@ fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
         }
     }
 
-    for (bytes, ranges, slot, record) in [
+    for (bytes, ranges, expected_pointers) in [
         (
             f::modern(6),
             &[(f::SLOT, f::SLOT + 16)][..],
-            f::SLOT + 8,
-            f::SLOT + 8,
+            &[(f::SLOT + 8, f::SLOT + 8)][..],
         ),
         (
             f::classic(),
@@ -1127,8 +1126,18 @@ fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
                 (f::NLIST, f::NLIST + 8),
                 (f::STRINGS + 1, f::STRINGS + 7),
             ][..],
-            f::SLOT + 24,
-            f::REBASE + 4,
+            &[(f::SLOT + 24, f::REBASE + 4)][..],
+        ),
+        (
+            f::threaded(),
+            &[
+                (f::THREADED_SLOT, f::THREADED_SLOT + 16),
+                (f::THREADED_SECOND_PAGE, f::THREADED_SECOND_PAGE + 16),
+            ][..],
+            &[
+                (f::THREADED_SLOT + 8, f::THREADED_SLOT + 8),
+                (f::THREADED_SECOND_PAGE, f::THREADED_SECOND_PAGE),
+            ][..],
         ),
     ] {
         let reads = Rc::new(RefCell::new(Reads::default()));
@@ -1156,9 +1165,11 @@ fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
         }
         let (pointers, incomplete) = prepared.expect("the bounded walk must complete");
         assert!(!incomplete);
-        assert_eq!(pointers.len(), 1);
-        assert_eq!(pointers[0].source.offset, FileOffset::new(slot as u64));
-        assert_eq!(pointers[0].record.offset, FileOffset::new(record as u64));
+        assert_eq!(pointers.len(), expected_pointers.len());
+        for (pointer, &(slot, record)) in pointers.iter().zip(expected_pointers) {
+            assert_eq!(pointer.source.offset, FileOffset::new(slot as u64));
+            assert_eq!(pointer.record.offset, FileOffset::new(record as u64));
+        }
         for &(start, end) in ranges {
             let expected: Vec<_> = (start as u64..end as u64).collect();
             let seen: Vec<_> = reads
@@ -1171,6 +1182,59 @@ fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
             assert_eq!(seen, expected, "resume without rereading completed bytes");
         }
     }
+}
+
+#[test]
+fn fat64_threaded_binds_preserve_member_offsets_in_symbols_and_f6() {
+    use dyld_fixture as f;
+
+    let member = f::threaded();
+    let start = (1_u64 << 32) + 0x1000;
+    let endian = Endian::Big;
+    let mut prefix = vec![0; 40];
+    put32(&mut prefix, 0, 0xcafe_babf, endian);
+    put32(&mut prefix, 4, 1, endian);
+    put32(&mut prefix, 8, 0x0100_000c, endian);
+    put32(&mut prefix, 12, 0x8000_0002, endian);
+    put64(&mut prefix, 16, start, endian);
+    put64(&mut prefix, 24, member.len() as u64, endian);
+    put32(&mut prefix, 32, 12, endian);
+    let offset = |relative| FileOffset::new(start + relative as u64);
+    let expected = member[f::THREADED_SECOND_PAGE..f::THREADED_SECOND_PAGE + 8].to_vec();
+    let mut editor = Editor::new(
+        Document::new(Sparse {
+            prefix,
+            member,
+            member_offset: start,
+            bytes_read: 0,
+        }),
+        false,
+    );
+    editor.refresh_symbols();
+    let table = editor.symbols().unwrap();
+    for (record, length) in [(f::THREADED_DO_BIND, 1), (f::THREADED_SLOT, 8)] {
+        assert!(table.entries.iter().any(|entry| {
+            entry.name == "_threaded"
+                && entry.record.offset == offset(record)
+                && entry.record.len == length
+        }));
+    }
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    let target = offset(f::CODE + 4);
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    let source = offset(f::THREADED_SECOND_PAGE);
+    assert_eq!(
+        relocation_search(&mut editor).unwrap(),
+        crate::SearchProgress::Found(source)
+    );
+    let hit = editor.reference_relocation().unwrap();
+    assert_eq!((hit.source.offset, hit.record.offset), (source, source));
+    assert_eq!(hit.bytes(), expected);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
 }
 
 #[test]

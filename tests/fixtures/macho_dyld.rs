@@ -19,6 +19,41 @@ pub const CHAIN_COMMAND: usize = 32 + 72 + 48 + 16;
 pub const TARGET_FILE: usize = 0x1000;
 pub const TARGET_VM: u64 = BASE + 0x9000;
 pub const NEXT_FILE: usize = 0x1100;
+pub const THREADED_SLOT: usize = 0x1800;
+pub const THREADED_SECOND_PAGE: usize = 0x2000;
+pub const THREADED_DATA: usize = 32 + 72 + 48 + 48;
+pub const THREADED_DO_BIND: usize = BIND + 17;
+
+pub fn threaded() -> Vec<u8> {
+    // Historical ld64 reserved one more table entry than it wrote. APPLY uses
+    // segment 1 and starts at offsets 0x800 and 0x1000 within that segment.
+    let bind = b"\xD0\x02\x11\x41_threaded\0\x51\x60\x7A\x90\x71\x80\x10\xD1\x71\x80\x20\xD1\0";
+    let mut info = command(0x8000_0022, 48);
+    put32(&mut info, 16, BIND as u32);
+    put32(&mut info, 20, bind.len() as u32);
+    put32(&mut info, 40, EXPORT as u32);
+    put32(&mut info, 44, 41);
+    let mut data = command(0x19, 72);
+    data[8..14].copy_from_slice(b"__DATA");
+    put64(&mut data, 24, BASE + 0x1000);
+    put64(&mut data, 32, 0x2000);
+    put64(&mut data, 40, 0x1000);
+    put64(&mut data, 48, 0x1800);
+    put32(&mut data, 56, 3);
+    put32(&mut data, 60, 3);
+    let mut bytes = image(0x0100_000c, &[info, data], false);
+    put32(&mut bytes, 8, 0x8000_0002);
+    bytes.resize(0x2800, 0);
+    bytes[BIND..BIND + bind.len()].copy_from_slice(bind);
+    exports(&mut bytes);
+    put32(&mut bytes, CODE, 0xd65f_03c0);
+    put32(&mut bytes, CODE + 4, 0xd65f_03c0);
+    put64(&mut bytes, THREADED_SLOT, 0x400f_fffd_0000_0000);
+    put64(&mut bytes, THREADED_SLOT + 8, BASE + CODE as u64);
+    put64(&mut bytes, THREADED_SECOND_PAGE, 0x800d_1234_0000_0404);
+    put64(&mut bytes, THREADED_SECOND_PAGE + 8, 0xc003_8765_0000_0000);
+    bytes
+}
 
 pub fn segmented() -> Vec<u8> {
     let segment = |name: &[u8], address, file| {

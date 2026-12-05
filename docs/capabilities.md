@@ -85,7 +85,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | TE/TE64 structures | hiewbie-core | Common header, machine width, stripped-header mapping, section/entry and relocation/debug records | Unknown types remain raw; no PE reconstruction, PDB loading or relocation application |
 | PE symbols | hiewbie-core | Ordinary and delay PE imports, exports, bound DLL and forwarder descriptors, and embedded COFF symbols with checked auxiliary record spans and documented layouts | Runtime bindings, external PDB loading, and interpretation of unknown COFF auxiliary layouts |
 | ELF symbols | hiewbie-core | Section-backed and sectionless dynamic symbols with versions and qualified slots | Runtime bindings and unsupported relocation families |
-| Mach-O symbols | hiewbie-core | Nlist, export tries, classic dyld streams, indirect symbols, and supported chained fixups | Unknown pointer formats, threaded binding, and compressed chained name pools |
+| Mach-O symbols | hiewbie-core | Nlist, export tries, classic dyld streams, legacy ARM64e threaded binding, indirect symbols, and supported chained fixups | Unknown pointer formats and compressed chained name pools |
 | Portable extensions | None | A descriptive registration contract exists | Loader, executable ABI, permissions, isolation and lifecycle in #82 |
 | Original Windows HEM binaries | None | Unavailable independently of the portable API | Compatibility investigation in #84 |
 | Raw devices | None | Unavailable | Shared contract #85 and OS adapters #86, #87, #88 and #90 |

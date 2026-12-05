@@ -1,19 +1,22 @@
+use super::chains::Threaded;
 use super::{Data, Kind, library, row, signed_bits};
-use crate::ByteSource;
+use crate::formats::macho::dyld::Payload;
 use crate::formats::{Executable, FormatError};
 use crate::symbols::macho::Metadata;
 use crate::symbols::{MAX_SYMBOLS, Reader, SymbolKind, SymbolTable, SymbolTarget};
+use crate::{ByteSource, MAX_READ_BYTES};
 use std::ops::Range;
 
 #[derive(Debug)]
 struct State {
     name: Option<Range<usize>>,
     ordinal: i64,
+    ordinal_set: bool,
     flags: u8,
     segment: Option<usize>,
     offset: u64,
     addend: i64,
-    pointer_type: u8,
+    pointer_type: Option<u8>,
 }
 
 impl State {
@@ -21,11 +24,12 @@ impl State {
         Self {
             name: None,
             ordinal: if kind == Kind::WeakBind { -3 } else { 0 },
+            ordinal_set: false,
             flags: 0,
             segment: None,
             offset: 0,
             addend: 0,
-            pointer_type: 1,
+            pointer_type: None,
         }
     }
 
@@ -53,13 +57,17 @@ pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
     metadata: &Metadata,
-    kind: Kind,
+    payload: Payload,
     data: Data<'_>,
     output: &mut SymbolTable,
 ) -> Result<(), FormatError> {
-    let mut load = BindLoad::new(kind);
-    while !load.step(reader, image, metadata, data, output)? {}
-    Ok(())
+    let mut load = BindLoad::new(payload, image);
+    loop {
+        let mut budget = MAX_READ_BYTES;
+        if load.step(reader, image, metadata, data, output, &mut budget)? {
+            return Ok(());
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -78,10 +86,14 @@ pub(super) struct BindLoad {
     done: bool,
     padding: Option<u64>,
     run: Option<Run>,
+    permits_threaded: bool,
+    has_classic_actions: bool,
+    threaded: Option<Box<Threaded>>,
 }
 
 impl BindLoad {
-    pub(super) fn new(kind: Kind) -> Self {
+    pub(super) fn new(payload: Payload, image: &Executable) -> Self {
+        let kind = payload.kind;
         Self {
             cursor: 0,
             kind,
@@ -89,6 +101,9 @@ impl BindLoad {
             done: false,
             padding: None,
             run: None,
+            permits_threaded: image.mach_o_dyld.permits_threaded(payload),
+            has_classic_actions: false,
+            threaded: None,
         }
     }
 
@@ -99,6 +114,7 @@ impl BindLoad {
         metadata: &Metadata,
         data: Data<'_>,
         output: &mut SymbolTable,
+        budget: &mut usize,
     ) -> Result<bool, FormatError> {
         let stream = Stream {
             image,
@@ -115,6 +131,9 @@ impl BindLoad {
                 }
             } else if self.cursor == data.bytes.len() {
                 if self.done || self.padding.is_some() {
+                    if let Some(threaded) = &mut self.threaded {
+                        return threaded.step(reader, image, metadata, data.label, output, budget);
+                    }
                     return Ok(true);
                 }
                 return Err(reader.invalid("unterminated Mach-O bind stream", data.at(self.cursor)));
@@ -144,7 +163,14 @@ impl BindLoad {
         let opcode = cursor.byte(reader)?;
         let immediate = opcode & 0xf;
         self.done = false;
-        let run = match opcode & 0xf0 {
+        let family = opcode & 0xf0;
+        if matches!(family, 0x80 | 0xa0..=0xc0) || (family == 0x90 && self.threaded.is_none()) {
+            if self.threaded.is_some() {
+                return Err(reader.invalid("classic action in Mach-O threaded bind stream", at));
+            }
+            self.has_classic_actions = true;
+        }
+        let run = match family {
             0 if immediate == 0 => {
                 if self.kind != Kind::LazyBind {
                     self.padding = Some(cursor.at());
@@ -165,6 +191,7 @@ impl BindLoad {
                     return Err(reader.invalid("Mach-O special bind ordinal is reserved", at));
                 }
                 library(reader, metadata, self.state.ordinal, at)?;
+                self.state.ordinal_set = true;
                 None
             }
             0x40 => {
@@ -180,7 +207,7 @@ impl BindLoad {
                 if !matches!(immediate, 1..=3) {
                     return Err(reader.invalid("unsupported Mach-O bind pointer type", at));
                 }
-                self.state.pointer_type = immediate;
+                self.state.pointer_type = Some(immediate);
                 None
             }
             0x60 => {
@@ -208,11 +235,57 @@ impl BindLoad {
                 self.state.advance(cursor.uleb(reader)?, reader, at)?;
                 None
             }
-            0x90 => Some((1, 0)),
+            0x90 => {
+                if let Some(threaded) = &mut self.threaded {
+                    if !self.state.ordinal_set || self.state.pointer_type != Some(1) {
+                        return Err(reader.invalid(
+                            "Mach-O threaded bind target lacks an explicit ordinal or pointer type",
+                            at,
+                        ));
+                    }
+                    let name = stream.name(reader, &self.state, at)?;
+                    let library = library(reader, metadata, self.state.ordinal, at)?;
+                    threaded.add_target(
+                        reader,
+                        name,
+                        library,
+                        self.state.flags & 1 != 0,
+                        self.state.addend,
+                        at,
+                    )?;
+                    None
+                } else {
+                    Some((1, 0))
+                }
+            }
             0xa0 => Some((1, cursor.uleb(reader)?)),
             0xb0 => Some((1, u64::from(immediate) * pointer_width)),
             0xc0 => Some((cursor.uleb(reader)?, cursor.uleb(reader)?)),
-            0xd0 => return Err(reader.invalid("unsupported Mach-O threaded bind encoding", at)),
+            0xd0 => {
+                if !self.permits_threaded || self.has_classic_actions {
+                    return Err(reader.invalid("unsupported Mach-O threaded bind encoding", at));
+                }
+                match (immediate, &mut self.threaded) {
+                    (0, slot @ None) => {
+                        let capacity = cursor.uleb(reader)?;
+                        if capacity > MAX_SYMBOLS as u64 {
+                            return Err(FormatError::Limit {
+                                resource: "Mach-O threaded bind targets",
+                                limit: MAX_SYMBOLS,
+                            });
+                        }
+                        *slot = Some(Box::new(Threaded::new(capacity as usize)));
+                    }
+                    (1, Some(threaded)) => {
+                        let segment = self.state.segment.ok_or_else(|| {
+                            reader.invalid("Mach-O threaded bind start lacks a segment", at)
+                        })?;
+                        threaded.add_start(reader, metadata, segment, self.state.offset, at)?;
+                    }
+                    _ => return Err(reader.invalid("invalid Mach-O threaded bind opcode", at)),
+                }
+                None
+            }
             _ => return Err(reader.invalid("invalid Mach-O bind opcode", at)),
         };
         self.cursor = cursor.pos;
@@ -239,7 +312,20 @@ impl BindLoad {
     }
 }
 
-impl Stream<'_> {
+impl<'a> Stream<'a> {
+    fn name<S: ByteSource>(
+        &self,
+        reader: &Reader<'_, S>,
+        state: &State,
+        at: u64,
+    ) -> Result<&'a [u8], FormatError> {
+        state
+            .name
+            .clone()
+            .map(|name| &self.data.bytes[name])
+            .ok_or_else(|| reader.invalid("Mach-O bind lacks a symbol name", at))
+    }
+
     fn bind<S: ByteSource>(
         &self,
         reader: &mut Reader<'_, S>,
@@ -248,16 +334,13 @@ impl Stream<'_> {
         length: u64,
         output: &mut SymbolTable,
     ) -> Result<(), FormatError> {
-        let name = state
-            .name
-            .clone()
-            .map(|name| &self.data.bytes[name])
-            .ok_or_else(|| reader.invalid("Mach-O bind lacks a symbol name", at))?;
+        let name = self.name(reader, state, at)?;
         let index = state
             .segment
             .ok_or_else(|| reader.invalid("Mach-O bind lacks a segment", at))?;
         let (library, ordinal) = library(reader, self.metadata, state.ordinal, at)?;
-        let (width, type_name) = match state.pointer_type {
+        let pointer_type = state.pointer_type.unwrap_or(1);
+        let (width, type_name) = match pointer_type {
             1 => (u64::from(self.image.bitness / 8), "pointer slot"),
             2 => (4, "text absolute32 field"),
             _ => (4, "text pcrel32 field"),
@@ -279,7 +362,7 @@ impl Stream<'_> {
         )?;
         entry.library = Some(library.to_owned());
         entry.ordinal = ordinal;
-        if state.pointer_type == 1 {
+        if pointer_type == 1 {
             entry.target = SymbolTarget::ImportSlot(address);
         }
         if state.flags & 1 != 0 {

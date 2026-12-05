@@ -65,4 +65,17 @@ fn dyld_records_list_checked_slots_and_separate_structure_payloads() {
     assert!(symbols.contains("authenticated key 2, diversity 0x1234, address diversity true"));
     assert!(symbols.contains("segment 1, offset 0x30; preferred rebase target 0x100009030"));
     assert_eq!(fs::read(&path).unwrap(), bytes);
+
+    let bytes = fixture::threaded();
+    fs::write(&path, &bytes).unwrap();
+    let imports = run(&["--imports"]);
+    assert_eq!(imports.matches("import _threaded").count(), 3);
+    assert!(imports.contains("Record: FO 0000000000000C11+1; LC_DYLD_INFO_ONLY"));
+    assert!(imports.contains("Record: FO 0000000000001800+8; LC_DYLD_INFO_ONLY"));
+    assert!(imports.contains("pointer slot VA 0000000100001800"));
+    assert!(imports.contains("table addend -6; pointer addend -3; runtime value unavailable"));
+    let symbols = run(&["--symbols"]);
+    assert!(symbols.contains("VA 0000000100000400; file FO 0000000000000400"));
+    assert!(symbols.contains("authenticated key 2, diversity 0x1234, address diversity true"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }

@@ -167,11 +167,14 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         BinaryFormat::MachO32
     };
     let mut result = image(reader, generation, format, machine(cpu), endian, bitness);
+    let cpu_subtype = u32_at(&header, 8, endian);
+    result.mach_o_dyld.arm64e =
+        cpu == 0x0100_000c && cpu_subtype & 0x00ff_ffff == 2 && endian == Endian::Little;
     result.file_inventory.claim(reader.range(0, commands_end));
     let file_type = u32_at(&header, 12, endian);
     for (label, value, offset) in [
         ("CpuType", cpu, 4),
-        ("CpuSubtype", u32_at(&header, 8, endian), 8),
+        ("CpuSubtype", cpu_subtype, 8),
         ("FileType", file_type, 12),
         ("CommandCount", count as u32, 16),
         ("CommandBytes", commands_size as u32, 20),
