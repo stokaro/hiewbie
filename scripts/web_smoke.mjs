@@ -2620,6 +2620,35 @@ try {
     await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
 
+    const opaquePoolFixture = join(directory, "opaque-chained-pool.macho");
+    const opaquePoolBytes = Buffer.from(authRebaseBytes);
+    for (const [offset, value] of [
+        [0x74, 84], [0x308, 64], [0x30c, 68], [0x310, 1], [0x314, 1], [0x318, 1],
+    ]) {
+        opaquePoolBytes.writeUInt32LE(value, offset);
+    }
+    opaquePoolBytes.writeUInt16LE(6, 0x32e);
+    opaquePoolBytes.writeBigUInt64LE(0x8010000000000000n, 0x200);
+    opaquePoolBytes.writeBigUInt64LE(0x100n, 0x208);
+    Buffer.from("789c8b2f492c4a4f2d6100000e5f02e7", "hex").copy(opaquePoolBytes, 0x344);
+    await writeFile(opaquePoolFixture, opaquePoolBytes);
+    await selectFile("#file", opaquePoolFixture);
+    await poll("the Mach-O opaque symbol pool", async () =>
+        (await text("#filename")) === "opaque-chained-pool.macho");
+    await mode("Hex");
+    await goto("100");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000208.*0001000000000000/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000208");
+    await key("Backspace");
+    await waitPosition("0000000000000100");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(opaquePoolFixture), opaquePoolBytes);
+    console.log("PASS: Chromium followed a checked Mach-O rebase next to a bind with an unreadable name.");
+
     const inlineDataFixture = join(directory, "inline-data.macho");
     const inlineData = Buffer.alloc(0x300);
     for (const [at, value] of [

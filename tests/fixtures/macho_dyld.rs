@@ -14,6 +14,20 @@ pub const REBASE: usize = 0x0cc0;
 pub const INDIRECT: usize = 0x0d40;
 pub const NLIST: usize = 0x0d00;
 pub const STRINGS: usize = 0x0d20;
+pub const POOL: usize = CHAIN + 68;
+pub const CHAIN_COMMAND: usize = 32 + 72 + 48 + 16;
+
+pub fn opaque_names(encoding: u32) -> Vec<u8> {
+    // zlib.compress(b"_target\0") generated independently with Python.
+    const ZLIB: [u8; 16] = [
+        0x78, 0x9c, 0x8b, 0x2f, 0x49, 0x2c, 0x4a, 0x4f, 0x2d, 0x61, 0, 0, 0x0e, 0x5f, 2, 0xe7,
+    ];
+    let mut bytes = modern(6);
+    put32(&mut bytes, CHAIN + 24, encoding);
+    put32(&mut bytes, CHAIN_COMMAND + 12, 68 + ZLIB.len() as u32);
+    bytes[POOL..POOL + ZLIB.len()].copy_from_slice(&ZLIB);
+    bytes
+}
 
 pub fn modern(pointer_format: u16) -> Vec<u8> {
     let mut bytes = image(

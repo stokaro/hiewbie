@@ -2061,8 +2061,10 @@ word for chained rebases. F6 and the result list read load-command records,
 classic dyld streams, classic and chained pointer slots, and indirect symbols
 within the scan's byte budget. They retain partial records between steps and
 discard unfinished metadata on cancellation. Binding conflicts are checked
-before the prepared pointers become available to the scan. An invalid chain
-discards that segment's partial results. Unreadable indirect symbols can
+before the prepared pointers become available to the scan. An unreadable
+chained import name leaves its checked bind slot and independent rebases
+available. An invalid chain discards that segment's partial results.
+Unreadable indirect symbols can
 invalidate all candidate slots. Unresolved binds, runtime resolvers, and
 general pointer tables are outside the search's scope.
 [Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)

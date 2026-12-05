@@ -490,7 +490,9 @@ rebase and bind streams, chained fixups, and indirect symbols. A bounded step
 can stop inside a command, a stored pointer, a repeated opcode, or a symbol
 name. Chain validation retains the page's visit history across steps and
 discards a failed segment's partial results. The completed inventory is
-published after checking the selected member's binding slots.
+published after checking the selected member's binding slots. A missing
+chained import name still leaves the encoded import index and a checked
+slot for the conflict check.
 Each scan step probes at most 256 indirect branch candidates. It yields at
 the next instruction start when the probe budget is spent, and holds back
 a later data hit until the code scan reaches its offset.

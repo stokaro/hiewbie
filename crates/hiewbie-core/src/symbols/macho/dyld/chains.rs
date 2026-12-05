@@ -80,7 +80,8 @@ impl Plan {
 
 #[derive(Debug)]
 struct Import {
-    name: String,
+    name: Option<String>,
+    name_offset: u64,
     library: String,
     ordinal: Option<u64>,
     weak: bool,
@@ -90,11 +91,23 @@ struct Import {
 }
 
 impl Import {
+    fn label(&self, index: usize) -> String {
+        self.name
+            .clone()
+            .unwrap_or_else(|| format!("Import #{index}"))
+    }
+
     fn describe(&self, entry: &mut Symbol) {
         entry.library = Some(self.library.clone());
         entry.ordinal = self.ordinal;
         if self.weak {
             entry.detail.push_str("; weak import");
+        }
+        if self.name.is_none() {
+            entry.detail.push_str(&format!(
+                "; name unavailable at symbol-pool index 0x{:X}",
+                self.name_offset
+            ));
         }
     }
 }
@@ -133,12 +146,6 @@ impl ImportTable {
                 );
             }
         };
-        if self.symbols_format != 0 {
-            return Err(reader.invalid(
-                "unsupported Mach-O chained symbol pool encoding",
-                data.offset + 24,
-            ));
-        }
         let end = self.offset + self.count * width;
         if self.offset < COMMON_HEADER_SIZE || end > self.strings {
             return Err(reader.invalid(
@@ -157,13 +164,13 @@ fn read_import<S: ByteSource>(
     data: Data<'_>,
     plan: Plan,
     index: usize,
-) -> Result<Import, FormatError> {
+) -> Result<(Import, Option<FormatError>), FormatError> {
     let table = plan.imports;
     let width = plan.import_width;
     let mut cursor = data.cursor(table.offset + index * width);
     let record = cursor.at();
     let bytes = cursor.take(width, reader)?;
-    let (bits, weak, offset, addend, ordinal_width) = if width == 16 {
+    let (bits, weak, name_offset, addend, ordinal_width) = if width == 16 {
         let word = u64_at(bytes, 0, endian);
         if (word >> 17) & 0x7fff != 0 {
             return Err(reader.invalid("reserved Mach-O chained import bits are nonzero", record));
@@ -190,25 +197,46 @@ fn read_import<S: ByteSource>(
         bits as i64
     };
     let (library, ordinal) = library(reader, metadata, raw_ordinal, record)?;
-    let offset = usize::try_from(offset)
+    let (name, name_problem) = if table.symbols_format == 0 {
+        match read_import_name(reader, data, table.strings, name_offset, record) {
+            Ok(name) => (Some(name), None),
+            Err(error) => (None, Some(error)),
+        }
+    } else {
+        (None, None)
+    };
+    Ok((
+        Import {
+            name,
+            name_offset,
+            library: library.to_owned(),
+            ordinal,
+            weak,
+            addend,
+            record,
+            width: width as u64,
+        },
+        name_problem,
+    ))
+}
+
+fn read_import_name<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    data: Data<'_>,
+    strings: usize,
+    name_offset: u64,
+    record: u64,
+) -> Result<String, FormatError> {
+    let offset = usize::try_from(name_offset)
         .ok()
-        .and_then(|offset| table.strings.checked_add(offset))
+        .and_then(|offset| strings.checked_add(offset))
         .filter(|offset| *offset < data.bytes.len())
         .ok_or_else(|| reader.invalid("Mach-O chained import name index is invalid", record))?;
     let name = data.cursor(offset).name(reader)?;
     if name.is_empty() {
         return Err(reader.invalid("empty Mach-O chained import name", data.at(offset)));
     }
-    let name = String::from_utf8_lossy(name).into_owned();
-    Ok(Import {
-        name,
-        library: library.to_owned(),
-        ordinal,
-        weak,
-        addend,
-        record,
-        width: width as u64,
-    })
+    Ok(String::from_utf8_lossy(name).into_owned())
 }
 
 struct Layout<'a> {
@@ -222,6 +250,7 @@ pub(super) struct ChainLoad {
     plan: Option<Plan>,
     imports: Vec<Import>,
     import_text: usize,
+    reported_name_problem: bool,
     starts: Option<Starts>,
     spans: BTreeMap<usize, usize>,
     segment: usize,
@@ -264,6 +293,9 @@ impl ChainLoad {
             Some(plan) => plan,
             None => {
                 let plan = Plan::read(reader, image.endian, data)?;
+                if plan.imports.symbols_format != 0 {
+                    preserve_opaque_pool(reader, data, plan.imports, output)?;
+                }
                 self.plan = Some(plan);
                 plan
             }
@@ -271,8 +303,16 @@ impl ChainLoad {
         for _ in 0..128 {
             if self.imports.len() < plan.imports.count {
                 let index = self.imports.len();
-                let import = read_import(reader, image.endian, metadata, data, plan, index)?;
-                self.import_text += import.name.len() + import.library.len();
+                let (import, name_problem) =
+                    read_import(reader, image.endian, metadata, data, plan, index)?;
+                if !self.reported_name_problem
+                    && let Some(problem) = name_problem
+                {
+                    reader.note(output, &format!("{}: {problem}", data.label))?;
+                    self.reported_name_problem = true;
+                }
+                self.import_text +=
+                    import.name.as_ref().map_or(0, String::len) + import.library.len();
                 if self.import_text > super::MAX_PAYLOAD_BYTES {
                     return Err(FormatError::Limit {
                         resource: "Mach-O chained import name text",
@@ -387,7 +427,7 @@ impl ChainLoad {
                 let mut entry = row(
                     reader,
                     SymbolKind::Import,
-                    import.name.clone(),
+                    import.label(index),
                     import.record,
                     import.width,
                     format!(
@@ -404,6 +444,37 @@ impl ChainLoad {
         }
         Ok(false)
     }
+}
+
+fn preserve_opaque_pool<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    data: Data<'_>,
+    table: ImportTable,
+    output: &mut SymbolTable,
+) -> Result<(), FormatError> {
+    let problem = reader.invalid(
+        "unsupported Mach-O chained symbol pool encoding",
+        data.at(24),
+    );
+    let encoding = table.symbols_format;
+    reader.note(output, &format!("{}: {problem} ({encoding})", data.label))?;
+    // The string representation is independent of the import records and
+    // chain words. A checked bind slot still blocks conflicting rebases.
+    if table.strings != 0 && table.strings < data.bytes.len() {
+        let entry = row(
+            reader,
+            SymbolKind::Fixup,
+            "Opaque chained symbol pool".into(),
+            data.at(table.strings),
+            (data.bytes.len() - table.strings) as u64,
+            format!(
+                "{}; symbol name encoding {encoding}; stored payload",
+                data.label
+            ),
+        )?;
+        reader.push(output, entry)?;
+    }
+    Ok(())
 }
 
 fn segment_failed<S: ByteSource>(
@@ -744,7 +815,7 @@ impl Pages<'_> {
                 let mut entry = row(
                     reader,
                     SymbolKind::Import,
-                    import.name.clone(),
+                    import.label(index),
                     at,
                     width,
                     detail,

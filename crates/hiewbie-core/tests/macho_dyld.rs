@@ -1,0 +1,7 @@
+#[path = "../../../tests/fixtures/macho_dyld_conformance.rs"]
+mod conformance;
+
+#[test]
+fn unreadable_import_names_leave_checked_bindings_and_rebases() {
+    assert_eq!(conformance::check_independent_chains(), 3);
+}

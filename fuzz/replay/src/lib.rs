@@ -35,6 +35,8 @@ mod dos_near_slot_conformance;
 mod elf_load_conformance;
 #[path = "../../../tests/fixtures/macho_data_conformance.rs"]
 mod macho_data_conformance;
+#[path = "../../../tests/fixtures/macho_dyld_conformance.rs"]
+mod macho_dyld_conformance;
 #[path = "../../../tests/fixtures/macho_segment_conformance.rs"]
 mod macho_segment_conformance;
 #[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
@@ -170,6 +172,7 @@ pub fn replay(target: Target) -> usize {
             + macho_data_conformance::check_marked_branch_destination()
             + macho_data_conformance::check_x86_marked_branch_navigation()
             + macho_data_conformance::check_x86_marked_branch_references()
+            + macho_dyld_conformance::check_independent_chains()
             + a32_data_processing_conformance::check_operands()
             + a32_data_processing_conformance::check_pc_writes()
             + a32_multiply_conformance::check()

@@ -1568,6 +1568,93 @@ fn arm64e_and_unknown_formats_keep_record_identity_and_no_guessed_addresses() {
 }
 
 #[test]
+fn fat64_chained_pool_and_slots_keep_their_selected_member_provenance() {
+    use dyld_fixture as f;
+
+    let first = f::modern(9);
+    let second = f::opaque_names(1);
+    let member_offset = (1_u64 << 32) + 0x2000;
+    let mut prefix = vec![0; 0x1000];
+    let endian = Endian::Big;
+    put32(&mut prefix, 0, 0xcafe_babf, endian);
+    put32(&mut prefix, 4, 2, endian);
+    for (index, offset, member) in [(0, 0x1000, &first), (1, member_offset, &second)] {
+        let at = 8 + index * 32;
+        put32(&mut prefix, at, u32_at(member, 4, Endian::Little), endian);
+        put32(
+            &mut prefix,
+            at + 4,
+            u32_at(member, 8, Endian::Little),
+            endian,
+        );
+        put64(&mut prefix, at + 8, offset, endian);
+        put64(&mut prefix, at + 16, member.len() as u64, endian);
+        put32(&mut prefix, at + 24, 12, endian);
+    }
+    prefix.extend(first);
+    let document = Document::new(Sparse {
+        prefix,
+        member: second.clone(),
+        member_offset,
+        bytes_read: 0,
+    });
+    let mut editor = Editor::new(document, false);
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    editor.refresh_symbols();
+    let image = editor.executable().unwrap();
+    let table = editor.symbols().unwrap();
+    let pool = named(table, "Opaque chained symbol pool");
+    assert_eq!(pool.record.offset.get(), member_offset + f::POOL as u64);
+    assert_eq!(pool.record.len, 16);
+    let slot = named(table, "Import #0");
+    assert_eq!(slot.record.offset.get(), member_offset + f::SLOT as u64);
+    assert_eq!(slot.target.file_offset(image), Ok(slot.record.offset));
+    let descriptor = image
+        .records
+        .iter()
+        .find(|row| row.name == "LC_DYLD_CHAINED_FIXUPS chained fixups")
+        .unwrap();
+    assert_eq!(
+        descriptor.record.offset.get(),
+        member_offset + f::CHAIN_COMMAND as u64 + 8
+    );
+    assert_eq!(descriptor.record.len, 8);
+    assert_eq!(
+        descriptor.target.unwrap().offset.get(),
+        member_offset + f::CHAIN as u64
+    );
+    let rebase = FileOffset::new(member_offset + f::SLOT as u64 + 8);
+    let base = FileOffset::new(member_offset + f::CODE as u64);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    editor.dispatch(Command::Goto(base)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        relocation_search(&mut editor).unwrap(),
+        crate::SearchProgress::Found(rebase)
+    );
+    let hit = editor.reference_relocation().unwrap();
+    assert_eq!((hit.source.offset, hit.record.offset), (rebase, rebase));
+    assert_eq!(hit.bytes(), &second[f::SLOT + 8..f::SLOT + 16]);
+    editor.dispatch(Command::SelectSlice(0)).unwrap();
+    assert!(editor.reference_hit().is_none());
+    editor.refresh_symbols();
+    let table = editor.symbols().unwrap();
+    assert_eq!(
+        named(table, "_target").record.offset.get(),
+        0x1000 + f::SLOT as u64
+    );
+    assert!(
+        !table
+            .entries
+            .iter()
+            .any(|row| row.name == "Opaque chained symbol pool")
+    );
+    assert!(editor.document().source().bytes_read < 24 * 1024);
+}
+
+#[test]
 fn malformed_loader_families_leave_independent_rows_and_raw_spans() {
     use dyld_fixture as f;
     for (at, value, expected) in [

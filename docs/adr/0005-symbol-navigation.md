@@ -247,9 +247,22 @@ Chained formats 1, 2, 3, 6, 9, and 12 decode supported plain and authenticated
 layouts in little-endian images of the correct width. Signed addends, top-byte
 tags, and authentication fields remain file facts. Authenticated or tagged
 rebases retain their preferred target in the detail without a navigable
-runtime value. Unsupported layouts retain their segment descriptor and no
-inferred slot. Compressed chained name pools, old threaded bind opcodes,
-firmware and shared-cache pointer layouts remain raw.
+runtime value. Unsupported pointer layouts retain their segment descriptor
+without inferring slots. Old threaded bind opcodes, firmware and
+shared-cache pointer layouts remain raw.
+
+An opaque chained name pool has a coverage note and an exact stored
+range in Symbols. Checked table entries and bind slots use the encoded
+import index when a name is unavailable. Their library, addends, and
+separate stored ranges remain visible. Malformed or oversized names in
+an uncompressed pool use the same fallback and report the first failing
+name. The chain walker still validates each word and follows checked
+rebases. An unnamed bind is still a bind for the slot conflict check.
+Apple's header describes the zlib marker, while the pinned dyld accepts
+only the uncompressed marker in its loader validation. The zlib payload
+remains available as stored bytes.
+[Pinned header](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L34-L50) ·
+[Pinned loader validation](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L183-L209).
 
 Header inspection reads descriptors and maps raw payload ranges without
 decoding streams. A malformed stream or chain segment reports its offset and
