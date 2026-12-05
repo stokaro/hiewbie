@@ -515,6 +515,27 @@ Run the signing regressions without Apple credentials or macOS:
 python3 -m unittest discover -s build/macos -p 'test_*.py' -v
 ```
 
+### Developer ID signed tests without notarization
+
+The explicit `sign.py sign-test` operation signs and verifies a test executable
+with Developer ID, Hardened Runtime and a secure timestamp. It requires only the
+four certificate/team/identity secrets. It does not import an API key, invoke
+`notarytool`, or create a submission. Its separate `test-signing.json` records
+`notarization_status: NotRequested`, `notarization_requested: false` and
+`release_qualified: false`; it never creates an Accepted signing record.
+
+The temporary [signed-test workflow](../.github/workflows/macos-signed-test.yml)
+runs only for pushes to `ci/macos-signed-test-delivery-20261205` in
+`stokaro/hiewbie`. It builds native ARM64 and Intel release executables, signs
+them, and uses `signed_test.py package` to inspect and package those exact bytes
+through the existing generic xtask packager, including all resolved dependency
+notices. The archive's `package.json.build_inputs` explicitly identifies a manual
+test and notarization that was not requested. Native extraction checks cover the
+signature, architecture and command behavior; they do not establish Gatekeeper
+approval or the minimum macOS 11 baseline. Actions artifacts are named
+`hiewbie-signed-test-<triple>` and are not published as GitHub Releases. Ordinary
+macOS candidate and universal packaging continue to require Accepted notarization.
+
 ## 9. WebAssembly deliverable
 
 Web support must produce a usable browser application, not merely a successful core

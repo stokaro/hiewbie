@@ -17,11 +17,11 @@ import subprocess
 import tempfile
 
 
-SECRET_NAMES = (
+CERTIFICATE_SECRET_NAMES = (
     "APPLE_CERTIFICATE_BASE64", "APPLE_CERTIFICATE_PASSWORD", "APPLE_TEAM_ID",
-    "APPLE_SIGNING_IDENTITY", "APPLE_API_KEY", "APPLE_API_KEY_ID",
-    "APPLE_API_ISSUER_ID",
+    "APPLE_SIGNING_IDENTITY",
 )
+SECRET_NAMES = CERTIFICATE_SECRET_NAMES + ("APPLE_API_KEY", "APPLE_API_KEY_ID", "APPLE_API_ISSUER_ID")
 TEMP_PREFIX = "hiewbie-signing-"
 NOTARY_PROFILE = "hiewbie-notary"
 PRIVATE_VALUES = []
@@ -34,23 +34,25 @@ def redact(text):
     return text
 
 
-def credentials():
-    missing = [name for name in SECRET_NAMES if not os.environ.get(name)]
+def credentials(*, test_only=False):
+    names = CERTIFICATE_SECRET_NAMES if test_only else SECRET_NAMES
+    missing = [name for name in names if not os.environ.get(name)]
     if missing:
         raise ValueError("Missing signing secrets: " + ", ".join(missing))
-    values = {name: os.environ[name] for name in SECRET_NAMES}
+    values = {name: os.environ[name] for name in names}
     if not re.fullmatch(r"[A-Z0-9]{10}", values["APPLE_TEAM_ID"]):
         raise ValueError("APPLE_TEAM_ID must be a ten-character Apple team ID")
-    if not re.fullmatch(r"[A-Za-z0-9]+", values["APPLE_API_KEY_ID"]):
-        raise ValueError("APPLE_API_KEY_ID has an invalid format")
-    if not re.fullmatch(r"[0-9a-fA-F-]{36}", values["APPLE_API_ISSUER_ID"]):
-        raise ValueError("APPLE_API_ISSUER_ID must be the team API key's issuer UUID")
     identity = values["APPLE_SIGNING_IDENTITY"]
     if not (identity.startswith("Developer ID Application: ") or
             re.fullmatch(r"[0-9a-fA-F]{40}", identity)):
         raise ValueError("APPLE_SIGNING_IDENTITY must select a Developer ID Application identity")
-    if "-----BEGIN PRIVATE KEY-----" not in values["APPLE_API_KEY"]:
-        raise ValueError("APPLE_API_KEY must contain the downloaded .p8 file contents")
+    if not test_only:
+        if not re.fullmatch(r"[A-Za-z0-9]+", values["APPLE_API_KEY_ID"]):
+            raise ValueError("APPLE_API_KEY_ID has an invalid format")
+        if not re.fullmatch(r"[0-9a-fA-F-]{36}", values["APPLE_API_ISSUER_ID"]):
+            raise ValueError("APPLE_API_ISSUER_ID must be the team API key's issuer UUID")
+        if "-----BEGIN PRIVATE KEY-----" not in values["APPLE_API_KEY"]:
+            raise ValueError("APPLE_API_KEY must contain the downloaded .p8 file contents")
     return values
 
 
@@ -125,12 +127,12 @@ def store_notary_credentials(work, keychain, values):
         key.unlink(missing_ok=True)
 
 
-def sign(binary, reports):
+def sign(binary, reports, *, test_only=False):
     if platform.system() != "Darwin":
         raise ValueError("Apple signing must run on macOS")
     if binary.is_symlink() or not binary.is_file():
         raise ValueError("Signing input must be a regular executable")
-    values = credentials()
+    values = credentials(test_only=test_only)
     reports.mkdir(parents=True, exist_ok=True)
     # Reports stay outside the private directory so an always() artifact upload
     # can retain Apple's diagnostics without any signing credentials.
@@ -157,7 +159,8 @@ def sign(binary, reports):
                  "-T", "/usr/bin/codesign", "-T", "/usr/bin/security"])
         command(["security", "set-key-partition-list", "-S", "apple-tool:,apple:,codesign:",
                  "-s", "-k", password, keychain])
-        store_notary_credentials(work, keychain, values)
+        if not test_only:
+            store_notary_credentials(work, keychain, values)
         command(["codesign", "--force", "--options", "runtime", "--timestamp",
                  "--keychain", keychain, "--sign", values["APPLE_SIGNING_IDENTITY"], binary])
         command(["codesign", "--verify", "--strict", "--verbose=2", binary])
@@ -171,6 +174,21 @@ def sign(binary, reports):
         if "runtime" not in signature or "Timestamp=" not in signature:
             raise RuntimeError("The signature lacks Hardened Runtime or a secure timestamp")
         before = digest(binary)
+        if test_only:
+            write_json(reports / "test-signing.json", {
+                "schema_version": 1,
+                "kind": "developer-id-signed-test",
+                "sha256": before,
+                "size": binary.stat().st_size,
+                "team_id": values["APPLE_TEAM_ID"],
+                "notarization_status": "NotRequested",
+                "notarization_requested": False,
+                "release_qualified": False,
+                "hardened_runtime": True,
+                "secure_timestamp": True,
+                "stapled": False,
+            })
+            return
         archive = work / "notarization.zip"
         command(["ditto", "-c", "-k", "--keepParent", binary, archive])
         auth = ["--keychain-profile", NOTARY_PROFILE, "--keychain", keychain]
@@ -240,16 +258,17 @@ def sign(binary, reports):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="operation", required=True)
-    signer = sub.add_parser("sign")
-    signer.add_argument("binary", type=Path)
-    signer.add_argument("reports", type=Path)
+    for operation in ("sign", "sign-test"):
+        signer = sub.add_parser(operation)
+        signer.add_argument("binary", type=Path)
+        signer.add_argument("reports", type=Path)
     cleaner = sub.add_parser("cleanup")
     cleaner.add_argument("root", type=Path)
     args = parser.parse_args()
     if args.operation == "cleanup":
         cleanup(args.root)
     else:
-        sign(args.binary.absolute(), args.reports.resolve())
+        sign(args.binary.absolute(), args.reports.resolve(), test_only=args.operation == "sign-test")
 
 
 if __name__ == "__main__":

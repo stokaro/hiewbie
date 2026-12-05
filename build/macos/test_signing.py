@@ -144,6 +144,38 @@ class SigningTests(unittest.TestCase):
         self.assertFalse(any("stapler" in call for call in self.calls))
         self.assert_clean()
 
+    def test_explicit_signed_test_needs_no_api_key_and_never_uses_notarytool(self):
+        self.reports = self.root / "signing"
+        for name in ("APPLE_API_KEY", "APPLE_API_KEY_ID", "APPLE_API_ISSUER_ID"):
+            del os.environ[name]
+        sign.sign(self.binary, self.reports, test_only=True)
+        result = json.loads((self.reports / "test-signing.json").read_text())
+        self.assertEqual(result["kind"], "developer-id-signed-test")
+        self.assertEqual(result["sha256"], sign.digest(self.binary))
+        self.assertEqual(result["size"], self.binary.stat().st_size)
+        self.assertEqual(result["notarization_status"], "NotRequested")
+        self.assertFalse(result["notarization_requested"])
+        self.assertFalse(result["release_qualified"])
+        self.assertTrue(result["hardened_runtime"])
+        self.assertTrue(result["secure_timestamp"])
+        self.assertFalse(any(call[:2] == ["xcrun", "notarytool"] for call in self.calls))
+        self.assertFalse(any(call[0] == "ditto" for call in self.calls))
+        self.assertFalse((self.reports / "signing.json").exists())
+        with self.assertRaises(FileNotFoundError):
+            candidate.signed_identity(self.root)
+        self.assertIsNone(self.staged_key)
+        self.assert_clean()
+
+    def test_signed_test_still_requires_the_expected_developer_id_team(self):
+        for name in ("APPLE_API_KEY", "APPLE_API_KEY_ID", "APPLE_API_ISSUER_ID"):
+            del os.environ[name]
+        os.environ["APPLE_TEAM_ID"] = "AAAAAAAAAA"
+        with self.assertRaisesRegex(RuntimeError, "different Apple team"):
+            sign.sign(self.binary, self.reports, test_only=True)
+        self.assertFalse((self.reports / "test-signing.json").exists())
+        self.assertFalse(any(call[:2] == ["xcrun", "notarytool"] for call in self.calls))
+        self.assert_clean()
+
     def test_missing_secret_fails_before_creating_a_keychain(self):
         del os.environ["APPLE_API_KEY"]
         with self.assertRaisesRegex(ValueError, "Missing signing secrets: APPLE_API_KEY"):
