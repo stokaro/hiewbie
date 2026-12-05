@@ -726,7 +726,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["lx", "x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1 and EXEPACK:2 provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Other packed encodings and full reference dialog parity remain open.",
+            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1, EXEPACK:2, and OS/4 SixPack provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Other packed encodings and full reference dialog parity remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/linear_tests.rs",

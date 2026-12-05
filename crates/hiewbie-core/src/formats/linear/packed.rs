@@ -1,5 +1,7 @@
 //! Bounded LE and LX page expansion. File and virtual mappings remain separate.
 
+mod sixpack;
+
 use crate::formats::compressed::{CompressedSection, Compression};
 
 pub(in crate::formats) fn expand(
@@ -10,6 +12,7 @@ pub(in crate::formats) fn expand(
         Compression::LeIterated(size) => iterated(input, size as usize, size as usize),
         Compression::LxIterated(size) => iterated(input, size as usize, size as usize / 2),
         Compression::LxExepack2(size) => exepack2(input, size as usize),
+        Compression::LxSixPack(size) => sixpack::expand(input, size as usize),
         _ => return Err("unsupported linear executable packed page encoding"),
     }?;
     bytes.truncate(source.decoded_len as usize);

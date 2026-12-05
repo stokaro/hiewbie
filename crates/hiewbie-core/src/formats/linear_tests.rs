@@ -1346,9 +1346,164 @@ fn lx_expands_packed_pages_without_giving_logical_targets_file_offsets() {
 }
 
 #[test]
+fn lx_sixpack_preserves_stored_provenance_and_invalidates_logical_views() {
+    use compressed::{Compression, LogicalOffset};
+
+    for compact in [false, true] {
+        let original = fixture::lx_sixpack_chain(compact);
+        let start = if compact {
+            fixture::DATA + 0x20
+        } else {
+            fixture::SECOND_PAGE
+        };
+        let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let page = image.compressed_sections()[0];
+        let reference = image.compressed_section_ref(1).unwrap();
+        assert_eq!(page.encoding, Compression::LxSixPack(4096));
+        assert_eq!(page.compression_header.offset, offset(fixture::PAGES));
+        assert_eq!(
+            page.payload,
+            FileRange {
+                offset: offset(start),
+                len: 20
+            }
+        );
+        assert_eq!(linear_row(image, "Page[1]").target, Some(page.payload));
+        assert_eq!(image.va_to_file(va(0x10010)), Err(AddressError::Unmapped));
+        assert_eq!(image.va_to_file(va(0x11000)), Err(AddressError::ZeroFill));
+        for (name, logical_offset) in [
+            ("Start", 0x10),
+            ("Entry[1]", 0x10),
+            ("Resource[0] type 9 ID 1", 0x50),
+            ("FixupPage[1].Record[0]", 0x10),
+        ] {
+            let index = image
+                .records
+                .iter()
+                .position(|row| row.name == format!("LX.{name}"))
+                .unwrap();
+            let target = image.logical_target(index).unwrap();
+            assert_eq!(target.section, 1);
+            assert_eq!(target.offset.get(), logical_offset);
+            assert!(image.records[index].target.is_none());
+        }
+
+        let mut job = editor.start_compressed_section(reference).unwrap();
+        assert!(editor.step_compressed_section(&mut job).unwrap().is_none());
+        let view = editor.step_compressed_section(&mut job).unwrap().unwrap();
+        assert_eq!(view.source(), page);
+        assert_eq!(view.read(LogicalOffset::new(0x10), 1), Some(&[0xc3][..]));
+        assert_eq!(
+            view.read(LogicalOffset::new(0x20), 4),
+            Some(&[0x30, 0, 0x80, 0x02][..])
+        );
+        assert_eq!(view.read(LogicalOffset::new(0x50), 16), Some(&[0; 16][..]));
+        assert_eq!(view.read(LogicalOffset::new(4095), 1), Some(&[0][..]));
+        assert!(!editor.document().is_dirty());
+        let mut raw = vec![0; original.len()];
+        editor.document_mut().read_at(offset(0), &mut raw).unwrap();
+        assert_eq!(raw, original);
+
+        editor
+            .document_mut()
+            .overwrite(offset(start), &[0])
+            .unwrap();
+        editor.refresh_analysis();
+        assert!(!view.is_current(editor.document().generation(), editor.executable().unwrap()));
+        assert!(editor.start_compressed_section(reference).is_err());
+        assert!(editor.document_mut().undo().unwrap());
+        editor.refresh_analysis();
+        assert!(editor.start_compressed_section(reference).is_err());
+        let fresh = editor
+            .executable()
+            .unwrap()
+            .compressed_section_ref(1)
+            .unwrap();
+        assert!(editor.start_compressed_section(fresh).is_ok());
+    }
+}
+
+#[test]
+fn lx_sixpack_resource_spans_zero_fill_and_stored_bytes() {
+    let mut bytes = fixture::lx_sixpack_chain(false);
+    // Use the writer fallback when the map field is omitted.
+    fixture::dword(&mut bytes, fixture::HEADER + 0x4c, 0);
+    fixture::dword(&mut bytes, fixture::PAGES, 0x100);
+    fixture::dword(&mut bytes, fixture::RESOURCE + 4, 0x100c);
+    fixture::dword(&mut bytes, fixture::RESOURCE + 10, 0xffc);
+    let tail = *b"storedLX";
+    bytes[fixture::DATA..fixture::DATA + tail.len()].copy_from_slice(&tail);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    let record = image
+        .records
+        .iter()
+        .position(|row| row.name == "LX.Resource[0] type 9 ID 1")
+        .unwrap();
+    let selected = image.linear_range_at_record(record, false).unwrap();
+    let mut job = editor.start_linear_range(selected).unwrap();
+    let view = (0..20)
+        .find_map(|_| editor.step_linear_range(&mut job).unwrap())
+        .unwrap();
+    assert_eq!(view.parts().len(), 3);
+    assert!(matches!(
+        view.parts()[0].backing,
+        LinearRangeBacking::Packed(source)
+            if source.payload == FileRange { offset: offset(fixture::SECOND_PAGE), len: 20 }
+    ));
+    assert!(matches!(
+        view.parts()[1].backing,
+        LinearRangeBacking::ZeroFill
+    ));
+    assert!(matches!(
+        view.parts()[2].backing,
+        LinearRangeBacking::Stored(span)
+            if span == FileRange { offset: offset(fixture::DATA), len: 8 }
+    ));
+    assert_eq!(view.read(0, 0x1004), Some(&[0; 0x1004][..]));
+    assert_eq!(view.read(0x1004, 8), Some(tail.as_slice()));
+}
+
+#[test]
+fn lx_sixpack_rejects_malformed_and_oversized_streams_with_raw_access() {
+    let mut bytes = fixture::lx_sixpack_chain(false);
+    fixture::word(&mut bytes, fixture::PAGES + 4, 16);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    let page = linear_row(image, "Page[1]");
+    assert_eq!(page.target.unwrap().len, 16);
+    let chain = linear_row(image, "FixupPage[1].Record[4]");
+    assert_eq!(chain.status, StructureStatus::Unsupported);
+    assert!(chain.detail.contains("truncated LX SixPack bitstream"));
+    assert!(image.records.iter().all(|row| !row.name.contains(".Link[")));
+    let reference = image.compressed_section_ref(1).unwrap();
+    let mut job = editor.start_compressed_section(reference).unwrap();
+    assert!(editor.step_compressed_section(&mut job).unwrap().is_none());
+    let error = editor.step_compressed_section(&mut job).unwrap_err();
+    assert!(error.to_string().contains("truncated LX SixPack bitstream"));
+
+    fixture::word(&mut bytes, fixture::PAGES + 4, 4097);
+    bytes.resize(fixture::SECOND_PAGE + 4097, 0);
+    let image = inspect_fixture(bytes);
+    let page = linear_row(&image, "Page[1]");
+    assert_eq!(page.status, StructureStatus::Unsupported);
+    assert_eq!(page.target.unwrap().len, 4097);
+    assert!(image.compressed_sections().is_empty());
+    assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+}
+
+#[test]
 fn lx_packed_fixup_chains_preserve_the_stream_and_both_logical_coordinates() {
-    for exepack2 in [false, true] {
-        let image = inspect_fixture(fixture::lx_with_packed_chain(exepack2, false));
+    for bytes in [
+        fixture::lx_with_packed_chain(false, false),
+        fixture::lx_with_packed_chain(true, false),
+        fixture::lx_sixpack_chain(false),
+    ] {
+        let image = inspect_fixture(bytes);
         let index = |name: &str| {
             image
                 .records

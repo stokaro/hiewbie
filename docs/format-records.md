@@ -722,8 +722,9 @@ encoded offset and navigate when the entire slot has contiguous backing or
 a checked logical location. A slot spanning a page boundary can be opened
 from either fixup row, including a negative source offset on the following
 page. For an internal chain in a stored page, each link shows its
-exact file word and checked local target. For an EXEPACK:1 or EXEPACK:2 page,
-the link has a page-relative source and an independent file or logical target.
+exact file word and checked local target. For an EXEPACK:1, EXEPACK:2, or
+OS/4 SixPack page, the link has a page-relative source and an independent
+file or logical target.
 R follows the packed span. D opens the logical target and Shift+D opens the
 logical source. Chains share one expansion per source page and a cumulative
 decoded-byte budget. Cycles, overlapping links, unsupported source types, and exceeded
@@ -773,8 +774,8 @@ records the header panels at 80×25 and 100×35. Use F8 then T or
 `--structures` for all records. The preferred linear
 addresses work with dotted Goto. `--headers` shows the exact header fields
 and `--disassemble --entry` follows a checked file-backed entry. On an
-iterated LE page or an EXEPACK:1 or EXEPACK:2 LX page, **D** opens a
-read-only logical view. The view separates object and page-map records,
+iterated LE page or an EXEPACK:1, EXEPACK:2, or OS/4 SixPack LX page,
+**D** opens a read-only logical view. The view separates object and page-map records,
 stored bytes, and decoded page-relative offsets. Use `--le-page N` or
 `--lx-page N` with a one-based image page number and optionally
 `--section-page P` with a zero-based output page index. For a resource or fixup source
@@ -829,6 +830,22 @@ zero-filled, and other kinds. The LX range and EXEPACK:2 probes likewise
 showed the original physical bytes. Those jumps establish the reference
 display on these fixtures. Hiewbie uses checked mappings and exposes the
 verified packed LX pages through the read-only logical view.
+
+OS/4 LX kind 8 uses SixPack. The shifted page displacement is relative to
+the iterated-data map. A zero map field uses the preload data base. The
+decoder reads the adaptive Huffman stream from little-endian 32-bit words,
+uses a bounded history for matches, and stops at the stream terminator. It
+zero-fills the remainder of the declared page. The stored extent and the
+object's logical range stay separate. Oversized, truncated, and malformed
+streams retain the available raw records. A format reader that only supports
+IBM's baseline page kinds can treat kind 8 as an extension.
+
+The [lxLite page mapping](https://github.com/bitwiseworks/lxlite/blob/6bd7943113a58567da7b10447030067ca797cb35/src/os2exe.pas#L1063-L1088)
+and [OS/4 bitstream implementation](https://github.com/bitwiseworks/lxlite/blob/6bd7943113a58567da7b10447030067ca797cb35/src/pack2.pas#L738-L795)
+document the consumed format. Fixtures use an independent [Gage SixPack encoder](https://github.com/70MM13/Step5Archive/blob/228a402b89742c677e4fd86280c6841edc805095/resources/sixpack/sixpack.c)
+with the OS/4 distance classes. Its generated bitstream is zero-padded and
+serialized as little-endian 32-bit words. The Rust decoder is original and
+neither reference program is shipped.
 
 The [registered Windows replay](evidence/hiew-8.63-windows-le-iterated.json)
 records the physical bytes HIEW displayed at the entry and first object in

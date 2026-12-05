@@ -268,6 +268,7 @@ pub fn seeds() -> Vec<Seed> {
         ("le-iterated-slot", linear_fixture::le_iterated_slot(true)),
         ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),
         ("lx-exepack2-page", linear_fixture::compact_lx_packed(true)),
+        ("lx-sixpack-page", linear_fixture::lx_sixpack_chain(true)),
         (
             "lx-cross-page-range",
             linear_fixture::compact_lx_cross_page_ranges(),
