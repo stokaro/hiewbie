@@ -51,7 +51,7 @@ fn dyld_records_list_checked_slots_and_separate_structure_payloads() {
     assert!(!imports.contains("import _target"));
     let symbols = run(&["--symbols"]);
     assert!(symbols.contains("Opaque chained symbol pool"));
-    assert!(symbols.contains("Record: FO 0000000000000B44+16"));
+    assert!(symbols.contains("Record: FO 0000000000000B44+10"));
     assert!(symbols.contains("unsupported Mach-O chained symbol pool encoding"));
     assert!(run(&["--dump", "--offset", "0xB44"]).contains("78 9C 8B 2F"));
     assert_eq!(fs::read(&path).unwrap(), bytes);

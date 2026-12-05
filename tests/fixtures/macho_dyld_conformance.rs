@@ -1,7 +1,6 @@
 //! Known-answer Mach-O loader records shared by native and WebAssembly replay.
 
-#[path = "macho_dyld.rs"]
-mod fixture;
+use super::dyld_fixture as f;
 
 use hiewbie_core::formats::{VirtualAddress, inspect};
 use hiewbie_core::symbols::{SymbolKind, SymbolTarget};
@@ -11,8 +10,6 @@ use hiewbie_core::{
 };
 
 pub fn check_independent_chains() -> usize {
-    use fixture as f;
-
     let mut cases = 0;
     for (bytes, problem, pool_length) in [
         (
@@ -164,8 +161,6 @@ pub fn check_independent_chains() -> usize {
 }
 
 fn overlong_name() -> Vec<u8> {
-    use fixture as f;
-
     let mut bytes = f::modern(6);
     let strings = f::POOL + 4;
     let second_name = symbols::MAX_SYMBOL_NAME_BYTES + 2;

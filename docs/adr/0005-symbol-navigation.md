@@ -264,6 +264,15 @@ remains available as stored bytes.
 [Pinned header](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L34-L50) ·
 [Pinned loader validation](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L183-L209).
 
+Apple Clang 21 generated an ARM64 fixture with one import slot and one
+local rebase. The unmodified fixture's stored slots at `0x4000` and
+`0x8000` match `dyld_info`, including the rebase to image offset
+`0x52C`. An independently generated zlib mutation retains these slots
+in hiewbie with an explicit name coverage diagnostic. `dyld_info`
+rejects the mutation's symbol format marker. Generated regressions
+also cover an overlong name alongside a valid name, and a selected fat64
+member whose pool and slots are beyond 4 GiB.
+
 Header inspection reads descriptors and maps raw payload ranges without
 decoding streams. A malformed stream or chain segment reports its offset and
 leaves independent data visible. Symbol records and navigation use the current

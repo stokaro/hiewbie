@@ -1,5 +1,7 @@
 #[path = "../../../tests/fixtures/macho_dyld_conformance.rs"]
 mod conformance;
+#[path = "../../../tests/fixtures/macho_dyld.rs"]
+mod dyld_fixture;
 
 #[test]
 fn unreadable_import_names_leave_checked_bindings_and_rebases() {

@@ -31,6 +31,8 @@ mod arm_system_conformance;
 mod dos_fixture;
 #[path = "../../../tests/fixtures/dos_near_slot_conformance.rs"]
 mod dos_near_slot_conformance;
+#[path = "../../../tests/fixtures/macho_dyld.rs"]
+mod dyld_fixture;
 #[path = "../../../tests/fixtures/elf_load_conformance.rs"]
 mod elf_load_conformance;
 #[path = "../../../tests/fixtures/macho_data_conformance.rs"]
