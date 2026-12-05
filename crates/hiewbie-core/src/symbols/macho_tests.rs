@@ -1719,6 +1719,75 @@ fn fat64_chained_pool_and_slots_keep_their_selected_member_provenance() {
 }
 
 #[test]
+fn fat64_arm64e_firmware_slots_keep_global_file_offsets() {
+    use dyld_fixture as f;
+
+    let member = f::four_byte_chains(10);
+    let start = (1_u64 << 32) + 0x1000;
+    let endian = Endian::Big;
+    let mut prefix = vec![0; 40];
+    put32(&mut prefix, 0, 0xcafe_babf, endian);
+    put32(&mut prefix, 4, 1, endian);
+    put32(&mut prefix, 8, 0x0100_000c, endian);
+    put32(&mut prefix, 12, 2, endian);
+    put64(&mut prefix, 16, start, endian);
+    put64(&mut prefix, 24, member.len() as u64, endian);
+    put32(&mut prefix, 32, 12, endian);
+    let offset = |relative| FileOffset::new(start + relative as u64);
+    let expected = member[f::SLOT + 28..f::SLOT + 36].to_vec();
+    let mut editor = Editor::new(
+        Document::new(Sparse {
+            prefix,
+            member,
+            member_offset: start,
+            bytes_read: 0,
+        }),
+        false,
+    );
+    editor.refresh_symbols();
+    let image = editor.executable().unwrap();
+    let command = image
+        .records
+        .iter()
+        .find(|row| row.name == "LC_DYLD_CHAINED_FIXUPS chained fixups")
+        .unwrap();
+    assert_eq!(command.record.offset, offset(f::CHAIN_COMMAND + 8));
+    assert_eq!(command.target.unwrap().offset, offset(f::CHAIN));
+    let table = editor.symbols().unwrap();
+    let row = table
+        .entries
+        .iter()
+        .find(|row| row.record.offset == offset(f::SLOT + 4))
+        .unwrap();
+    assert_eq!(row.record.len, 8);
+    assert_eq!(row.target.file_offset(image), Ok(offset(f::CODE)));
+    let bind = table
+        .entries
+        .iter()
+        .find(|row| row.record.offset == offset(f::SLOT + 16))
+        .unwrap();
+    assert_eq!(bind.target.file_offset(image), Ok(offset(f::SLOT + 16)));
+
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    let target = offset(f::CODE + 4);
+    let source = offset(f::SLOT + 28);
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        relocation_search(&mut editor).unwrap(),
+        crate::SearchProgress::Found(source)
+    );
+    let hit = editor.reference_relocation().unwrap();
+    assert_eq!((hit.source.offset, hit.record.offset), (source, source));
+    assert_eq!(hit.bytes(), expected);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
+    assert!(editor.document().source().bytes_read < 24 * 1024);
+}
+
+#[test]
 fn chained_zlib_names_keep_checked_slots_when_decoded_names_exceed_bounds() {
     use dyld_fixture as f;
     use flate2::{Compression, write::ZlibEncoder};

@@ -184,6 +184,38 @@ pub fn modern(pointer_format: u16) -> Vec<u8> {
     bytes
 }
 
+pub fn four_byte_chains(format: u16) -> Vec<u8> {
+    if format == 5 {
+        let mut bytes = modern(3);
+        put32(&mut bytes, 4, 12); // CPU_TYPE_ARM
+        put32(&mut bytes, 8, 9); // CPU_SUBTYPE_ARM_V7
+        put32(&mut bytes, CODE, 0xe320_f000);
+        put32(&mut bytes, CODE + 4, 0xe12f_ff1e);
+        put16(&mut bytes, CHAIN + 46, format);
+        put32(&mut bytes, CHAIN + 16, 0);
+        // A delta of 33 exercises the sixth delta bit in the rebase word.
+        put32(&mut bytes, SLOT, (33 << 26) | (0x1000 + CODE as u32));
+        put32(&mut bytes, SLOT + 132, 0x1000 + CODE as u32 + 4);
+        return bytes;
+    }
+
+    assert!(matches!(format, 7 | 10));
+    let mut bytes = modern(1);
+    put32(&mut bytes, 8, 2);
+    put32(&mut bytes, CODE, 0xd503_201f);
+    put32(&mut bytes, CODE + 4, 0xd65f_03c0);
+    put16(&mut bytes, CHAIN + 46, format);
+    put16(&mut bytes, CHAIN + 62, (SLOT + 4) as u16);
+    let absolute = if format == 10 { BASE } else { 0 };
+    // These are eight-byte words at four-byte aligned addresses. Each delta
+    // skips twelve bytes, so interpreting it in eight-byte units loses rows.
+    put64(&mut bytes, SLOT + 4, (3 << 51) | (absolute + CODE as u64));
+    put64(&mut bytes, SLOT + 16, 0x401f_fffd_0000_0000);
+    put64(&mut bytes, SLOT + 28, 0x801d_1234_0000_0404);
+    put64(&mut bytes, SLOT + 40, 0xc003_8765_0000_0000);
+    bytes
+}
+
 pub fn classic() -> Vec<u8> {
     let mut info = command(0x8000_0022, 48);
     for (field, offset, length) in [

@@ -487,6 +487,13 @@ pub fn seeds() -> Vec<Seed> {
             dyld_fixture::modern(format),
         );
     }
+    for format in [5, 7, 10] {
+        add(
+            Target::FormatsSymbols,
+            &format!("macho-dyld-four-byte-stride-{format}"),
+            dyld_fixture::four_byte_chains(format),
+        );
+    }
     add(
         Target::FormatsSymbols,
         "macho-dyld-classic",

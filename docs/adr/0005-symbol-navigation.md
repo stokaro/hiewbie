@@ -244,7 +244,22 @@ An import table entry, a bind opcode, and its file slot have distinct
 provenance. Classic repeated operations can share one emitting opcode span.
 
 Chained formats 1, 2, 3, 6, 9, and 12 decode supported plain and authenticated
-layouts in little-endian images of the correct width. Signed addends, top-byte
+layouts in little-endian images of the correct width. Format 5 uses a 32-bit
+firmware word with an absolute preferred address and a six-bit next delta in
+four-byte units. ARM64 formats 7 and 10 use an eight-byte slot with four-byte
+alignment and next-delta units. Unauthenticated format 7 rebases store a
+preferred-image offset and format 10 rebases store an absolute preferred
+address. Both authenticated forms store an image offset. Bind slots retain
+their imports, addends, and authentication fields. The shared corpus checks
+exact slot bytes and rejects overlapping or out-of-page links. The native
+macOS CLI reported record and target offsets for all three formats and a
+sparse fat64 member above 4 GiB. F6 and Return in the terminal preserved
+the checked bytes and modification time in all four cases.
+[Pinned pointer layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L84-L143) ·
+[Pinned arm64e semantics](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L589-L649) ·
+[Pinned 32-bit firmware semantics](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L1007-L1046).
+
+Signed addends, top-byte
 tags, and authentication fields remain file facts. Authenticated or tagged
 rebases retain their preferred target in the detail without a navigable
 runtime value. Format 14 decodes little-endian ARM64 segment-relative
@@ -255,8 +270,10 @@ uniquely. Zero-fill and addresses at the end of a segment retain their
 stored record without a file target. The test corpus verifies an
 authenticated F6 hit, a one-past-end address beside a mapped segment, and
 the exact slot offsets in a fat64 member above 4 GiB. Unsupported pointer
-layouts retain their segment descriptor without inferring slots. Firmware
-and shared-cache pointer layouts remain raw.
+layouts retain their segment descriptor. Shared-cache formats 4 and 13 and
+kernel-cache formats 8 and 11 require cache-specific addressing context.
+Firmware `__chain_starts` sections remain outside the
+`LC_DYLD_CHAINED_FIXUPS` page reader.
 [Pinned segmented layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L177-L196) ·
 [Pinned stride and segment addressing](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L721-L758).
 

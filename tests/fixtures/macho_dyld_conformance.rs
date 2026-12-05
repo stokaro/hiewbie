@@ -305,6 +305,166 @@ pub fn check_segmented_chains() -> usize {
     cases + 1
 }
 
+pub fn check_four_byte_chains() -> usize {
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    let mut cases = 0;
+    for format in [5, 7, 10] {
+        let bytes = f::four_byte_chains(format);
+        let mut document = Document::new(MemorySource::new(bytes.clone()));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        let at = |offset| {
+            table
+                .entries
+                .iter()
+                .find(|row| row.record.offset == file(offset))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing format {format} row at {offset:#x}: {:?}",
+                        table.notes
+                    )
+                })
+        };
+        let (width, base, first, second) = if format == 5 {
+            (4, 0x1000, f::SLOT, f::SLOT + 132)
+        } else {
+            (8, f::BASE, f::SLOT + 4, f::SLOT + 28)
+        };
+        let direct = at(first);
+        assert_eq!(direct.record.len, width);
+        assert_eq!(direct.kind, SymbolKind::Fixup);
+        assert_eq!(direct.target.file_offset(&image), Ok(file(f::CODE)));
+        let direct_delta = if format == 5 { 33 } else { 3 };
+        assert!(
+            direct
+                .detail
+                .contains(&format!("next delta units {direct_delta}"))
+        );
+        let following = at(second);
+        assert_eq!(following.record.len, width);
+        if format == 5 {
+            assert_eq!(following.target.file_offset(&image), Ok(file(f::CODE + 4)));
+        } else {
+            let bind = at(f::SLOT + 16);
+            assert_eq!(bind.kind, SymbolKind::Import);
+            assert_eq!(bind.name, "_target");
+            assert_eq!(bind.target.file_offset(&image), Ok(file(f::SLOT + 16)));
+            assert!(
+                bind.detail
+                    .contains("pointer addend -3; runtime value unavailable")
+            );
+            assert_eq!(following.target, SymbolTarget::Unavailable);
+            assert!(
+                following
+                    .detail
+                    .contains("authenticated key 2, diversity 0x1234, address diversity true")
+            );
+            let auth_bind = at(f::SLOT + 40);
+            assert_eq!(auth_bind.target.file_offset(&image), Ok(file(f::SLOT + 40)));
+            assert!(
+                auth_bind
+                    .detail
+                    .contains("authenticated key 1, diversity 0x8765")
+            );
+        }
+
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        for (target, stored) in [(f::CODE, first), (f::CODE + 4, second)] {
+            editor.dispatch(Command::Goto(file(target))).unwrap();
+            assert_eq!(
+                find_reference(&mut editor),
+                SearchProgress::Found(file(stored))
+            );
+            let hit = editor.reference_relocation().unwrap();
+            assert_eq!(hit.source.offset, file(stored));
+            assert_eq!(hit.record, hit.source);
+            assert_eq!(hit.destination.get(), base + target as u64);
+            assert_eq!(hit.bytes(), &bytes[stored..stored + width as usize]);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), file(target));
+        }
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+        assert!(!editor.document().is_dirty());
+        cases += 1;
+    }
+
+    for format in [7, 10] {
+        let original = f::four_byte_chains(format);
+        let first = f::SLOT + 4;
+        let target = if format == 10 { f::BASE } else { 0 } + f::CODE as u64;
+        for (word, reason) in [
+            (
+                (1 << 51) | target,
+                "overlapping or repeated Mach-O chained pointer",
+            ),
+            ((0x200 << 51) | target, "crosses its page"),
+        ] {
+            let mut bytes = original.clone();
+            f::put64(&mut bytes, first, word);
+            let mut document = Document::new(MemorySource::new(bytes));
+            let image = inspect(&mut document, None).unwrap().unwrap();
+            let table = symbols::inspect(&mut document, &image).unwrap();
+            assert!(
+                table.notes.iter().any(|note| note.contains(reason)),
+                "{:?}",
+                table.notes
+            );
+            assert!(
+                !table
+                    .entries
+                    .iter()
+                    .any(|row| row.record.offset == file(first))
+            );
+            assert!(table.entries.iter().any(|row| row.name == "_def"));
+            cases += 1;
+        }
+
+        // Swapping the two formats' untagged domains leaves the word visible
+        // without assigning a file target or an F6 hit to the wrong address.
+        let mut wrong_domain = original.clone();
+        let other_target = if format == 7 { f::BASE } else { 0 } + f::CODE as u64;
+        f::put64(&mut wrong_domain, first, (3 << 51) | other_target);
+        let mut document = Document::new(MemorySource::new(wrong_domain));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        let row = table
+            .entries
+            .iter()
+            .find(|row| row.record.offset == file(first))
+            .unwrap();
+        assert_eq!(row.target, SymbolTarget::Unavailable);
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(file(f::CODE))).unwrap();
+        assert_eq!(find_reference(&mut editor), SearchProgress::NotFound);
+        cases += 1;
+
+        let mut wrong_cpu = original;
+        f::put32(&mut wrong_cpu, 4, 0x0100_0007);
+        let mut document = Document::new(MemorySource::new(wrong_cpu));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        let descriptor_name = format!("Pointer format {format}");
+        let row = table
+            .entries
+            .iter()
+            .find(|row| row.name == descriptor_name)
+            .unwrap();
+        assert_eq!(row.record.offset, file(f::CHAIN + 40));
+        assert_eq!(row.record.len, 24);
+        assert_eq!(row.target, SymbolTarget::Unavailable);
+        assert!(
+            !table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(first))
+        );
+        cases += 1;
+    }
+    cases
+}
+
 pub fn check_independent_chains() -> usize {
     let mut cases = 0;
     let valid = f::chained_zlib_pool(1);

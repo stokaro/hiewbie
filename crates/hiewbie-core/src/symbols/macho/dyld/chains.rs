@@ -728,9 +728,9 @@ impl SegmentLoad {
                 info.offset + 4,
             ));
         }
-        if !matches!(format, 1 | 2 | 3 | 6 | 9 | 12 | 14)
-            || (format == 3) != (layout.image.bitness == 32)
-            || (format == 14 && layout.image.machine != Machine::Aarch64)
+        if !matches!(format, 1 | 2 | 3 | 5 | 6 | 7 | 9 | 10 | 12 | 14)
+            || matches!(format, 3 | 5) != (layout.image.bitness == 32)
+            || (matches!(format, 7 | 10 | 14) && layout.image.machine != Machine::Aarch64)
             || endian != Endian::Little
         {
             if let Some(sources) = &mut output.dyld_reference_sources {
@@ -856,7 +856,7 @@ impl Walk {
         output: &mut SymbolTable,
         budget: &mut usize,
     ) -> Result<bool, FormatError> {
-        let width = if pages.format == 3 { 4 } else { 8 };
+        let width = if matches!(pages.format, 3 | 5) { 4 } else { 8 };
         let stride = if matches!(pages.format, 1 | 9 | 12) {
             8
         } else {
@@ -1115,11 +1115,12 @@ fn decode(
     word: u64,
     at: u64,
 ) -> Result<Pointer, FormatError> {
-    let auth = (matches!(format, 1 | 9 | 12 | 14) && word >> 63 != 0).then_some(Authentication {
-        diversity: word >> 32 & 0xffff,
-        address_diversity: word >> 48 & 1 != 0,
-        key: word >> 49 & 3,
-    });
+    let auth =
+        (matches!(format, 1 | 7 | 9 | 10 | 12 | 14) && word >> 63 != 0).then_some(Authentication {
+            diversity: word >> 32 & 0xffff,
+            address_diversity: word >> 48 & 1 != 0,
+            key: word >> 49 & 3,
+        });
     let reserved = || reader.invalid("reserved Mach-O chained pointer bits are nonzero", at);
     let (next, value) = match format {
         3 => {
@@ -1137,6 +1138,14 @@ fn decode(
             };
             (word >> 26 & 0x1f, value)
         }
+        5 => (
+            word >> 26,
+            Value::Rebase {
+                target: word & 0x3ff_ffff,
+                base: RebaseBase::Absolute,
+                top: 0,
+            },
+        ),
         2 | 6 => {
             let value = if word >> 63 != 0 {
                 if word >> 32 & 0x7_ffff != 0 {
@@ -1199,7 +1208,7 @@ fn decode(
             } else {
                 Value::Rebase {
                     target: word & ((1 << 43) - 1),
-                    base: if format == 1 {
+                    base: if matches!(format, 1 | 10) {
                         RebaseBase::Absolute
                     } else {
                         RebaseBase::Image

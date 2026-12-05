@@ -17,3 +17,8 @@ fn legacy_threaded_binds_keep_table_records_checked_slots_and_local_references()
 fn segmented_chains_keep_physical_slots_and_checked_preferred_targets() {
     assert_eq!(conformance::check_segmented_chains(), 7);
 }
+
+#[test]
+fn four_byte_chain_strides_keep_firmware_and_kernel_slots_distinct() {
+    assert_eq!(conformance::check_four_byte_chains(), 11);
+}
