@@ -57,3 +57,13 @@ fn raw_arm_data_operands_open_hex_and_restore_decode() {
 fn arm_branch_slots_fit_in_the_32_bit_address_space() {
     assert_eq!(conformance::check_arm_branch_slot_address_limit(), 8);
 }
+
+#[test]
+fn thumb_dual_transfers_preserve_operands_and_complete_rows() {
+    assert_eq!(conformance::check_thumb_dual_transfers(), 99376);
+}
+
+#[test]
+fn thumb_dual_literal_keeps_mapping_and_refreshes_reference_hits() {
+    assert_eq!(mode_navigation::check_thumb_dual_navigation(), 3);
+}

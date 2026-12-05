@@ -52,6 +52,7 @@ mod armv6_media;
 mod armv6_system;
 mod coprocessor;
 mod revision;
+mod thumb_dual;
 mod thumb_integer;
 mod thumb_transfer;
 
@@ -403,6 +404,17 @@ fn decode_arm_inner(
     } else {
         None
     };
+    let dual_transfer = if thumb2_prefix {
+        match thumb_dual::decode(input, revision) {
+            Some(Ok(dual)) => Some(dual),
+            Some(Err((status, reason))) => {
+                return fallback_with_reason(bytes, address, status, reason);
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
     let exclusive = if !thumb || thumb2_prefix {
         match arm_exclusive::decode(input, thumb, revision) {
             Some(Ok(exclusive)) => Some(exclusive),
@@ -446,6 +458,7 @@ fn decode_arm_inner(
     let supplement = single_transfer
         .and_then(thumb_transfer::SingleTransfer::nop)
         .map(Ok)
+        .or_else(|| dual_transfer.as_ref().map(|dual| Ok(dual.instruction)))
         .or_else(|| exclusive.map(Ok))
         .or_else(|| coprocessor.map(Ok))
         .or_else(|| banked.map(Ok))
@@ -541,6 +554,7 @@ fn decode_arm_inner(
         Some(literal) => literal.address_operand(address),
         None => single_transfer
             .and_then(|transfer| transfer.address_operand(address))
+            .or_else(|| dual_transfer.as_ref()?.address_operand(address))
             .or_else(|| coprocessor::memory_operand(&decoded, address))
             .or_else(|| arm32_address_operand(&input[..length], address, mode)),
     };
@@ -579,7 +593,10 @@ fn decode_arm_inner(
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
             if let Some(transfer) = single_transfer {
-                transfer.correct_display(&decoded, &mut text);
+                transfer.correct_display(&mut text);
+            }
+            if single_transfer.is_some() || dual_transfer.is_some() {
+                thumb_transfer::show_negative_zero(&decoded, &mut text);
             }
         } else if matches!(
             decoded.opcode,

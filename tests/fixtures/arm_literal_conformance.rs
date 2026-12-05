@@ -548,6 +548,250 @@ fn check_a32_extra_transfer_references(endian: Endian) {
     assert_eq!(editor.cursor(), FileOffset::new(0x18));
 }
 
+pub fn check_thumb_dual_transfers() -> usize {
+    let mut cases = 0;
+    let mode = DecodeMode::Thumb;
+    for endian in [Endian::Little, Endian::Big] {
+        // Vary all register roles and P/U/W combinations that allocate a
+        // dual transfer. PC-based loads with writeback are illegal.
+        let address = VirtualAddress::new(0x1002);
+        for (index, writeback) in [(0x100, 0), (0x100, 0x20), (0, 0x20)] {
+            for (sign, target) in [(0, 0x1004 - 0x2cc), (0x80, 0x1004 + 0x2cc)] {
+                for load in [false, true] {
+                    for base in 0..16 {
+                        for rt in 0..16 {
+                            for rt2 in 0..16 {
+                                let first =
+                                    0xe840 | index | sign | writeback | u16::from(load) << 4 | base;
+                                let second = rt << 12 | rt2 << 8 | 0xb3;
+                                let bytes = thumb_word(first, second, endian);
+                                let row = decode_one(&bytes, address, mode, endian).unwrap();
+                                let literal = load && base == 15 && writeback == 0;
+                                let valid = rt != 15
+                                    && rt2 != 15
+                                    && !(load && rt == rt2)
+                                    && (base != 15 || literal)
+                                    && (writeback == 0 || (base != rt && base != rt2));
+                                let status = if valid {
+                                    DecodeStatus::Decoded
+                                } else {
+                                    DecodeStatus::InvalidEncoding
+                                };
+                                assert_eq!(row.status, status, "{first:04x} {second:04x}");
+                                assert_eq!(row.bytes(), bytes);
+                                assert_eq!(
+                                    row.address_operand,
+                                    if valid && literal {
+                                        memory(target)
+                                    } else {
+                                        None
+                                    },
+                                    "{first:04x} {second:04x}"
+                                );
+                                assert!(row.direct_branch.is_none());
+                                cases += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Every signed displacement around an aligned Thumb PC that has
+        // wrapped to zero. A fetch beginning at 0xfffffffc fits exactly.
+        for offset in 0..=255_u16 {
+            for (first, target) in [
+                (0xe95f, 0_u32.wrapping_sub(u32::from(offset) * 4)),
+                (0xe9df, u32::from(offset) * 4),
+            ] {
+                let bytes = thumb_word(first, 0x2300 | offset, endian);
+                let row =
+                    decode_one(&bytes, VirtualAddress::new(0xffff_fffc), mode, endian).unwrap();
+                assert_eq!(row.status, DecodeStatus::Decoded);
+                assert_eq!(row.address_operand, memory(u64::from(target)));
+                assert_eq!(row.bytes(), bytes);
+                cases += 1;
+            }
+        }
+
+        // LLVM MC 23.1.6 thumbv6t2 encodings. Also verify the accepted
+        // Armv8-A data-SP variant and an illegal writeback in ARMv6T2.
+        for (first, second, default, older) in [
+            (
+                0xe9d4,
+                0x2303,
+                "ldrd r2, r3, [r4, 0xc]",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe954,
+                0x2303,
+                "ldrd r2, r3, [r4, -0xc]",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe9f4,
+                0x2303,
+                "ldrd r2, r3, [r4, 0xc]!",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe8f4,
+                0x2303,
+                "ldrd r2, r3, [r4], 0xc",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe9ed,
+                0x2204,
+                "strd r2, r2, [sp, 0x10]!",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe954,
+                0x2300,
+                "ldrd r2, r3, [r4, -0x0]",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe974,
+                0x2300,
+                "ldrd r2, r3, [r4, -0x0]!",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe874,
+                0x2300,
+                "ldrd r2, r3, [r4], -0x0",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe944,
+                0x2300,
+                "strd r2, r3, [r4, -0x0]",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe964,
+                0x2300,
+                "strd r2, r3, [r4, -0x0]!",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe864,
+                0x2300,
+                "strd r2, r3, [r4], -0x0",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe95f,
+                0x2300,
+                "ldrd r2, r3, [pc, -0x0]",
+                DecodeStatus::Decoded,
+            ),
+            (
+                0xe9d4,
+                0xd303,
+                "ldrd sp, r3, [r4, 0xc]",
+                DecodeStatus::Unsupported,
+            ),
+            (
+                0xe9d4,
+                0x2d03,
+                "ldrd r2, sp, [r4, 0xc]",
+                DecodeStatus::Unsupported,
+            ),
+            (
+                0xe9c4,
+                0xd303,
+                "strd sp, r3, [r4, 0xc]",
+                DecodeStatus::Unsupported,
+            ),
+            (0xe9e3, 0x2303, "", DecodeStatus::InvalidEncoding),
+            (
+                0xe95f,
+                0xd303,
+                "ldrd sp, r3, [pc, -0xc]",
+                DecodeStatus::Unsupported,
+            ),
+        ] {
+            let bytes = thumb_word(first, second, endian);
+            let mut editor = code_editor(bytes.to_vec(), mode, endian, ArmRevision::V6T2);
+            let rows = editor.code_rows(1).unwrap();
+            let row = &rows[0].instruction;
+            assert_eq!(row.status, older);
+            assert_eq!(row.bytes(), bytes);
+            if older == DecodeStatus::Decoded {
+                assert_eq!(row.text, default);
+            } else {
+                assert!(row.address_operand.is_none());
+            }
+            if !default.is_empty() {
+                let row = decode_one(&bytes, address, mode, endian).unwrap();
+                assert_eq!(row.status, DecodeStatus::Decoded);
+                assert_eq!(row.text, default);
+            }
+            cases += 1;
+        }
+
+        let bytes = thumb_word(0xe9df, 0x2303, endian);
+        for size in 1..4 {
+            let partial = decode_one(&bytes[..size], address, mode, endian).unwrap();
+            assert_eq!(partial.status, DecodeStatus::Truncated);
+            assert_eq!(partial.bytes(), &bytes[..size]);
+            assert!(partial.address_operand.is_none());
+            cases += 1;
+        }
+        let row = decode_one(&bytes, VirtualAddress::new(0xffff_fffe), mode, endian).unwrap();
+        assert_eq!(row.status, DecodeStatus::Unsupported);
+        assert!(row.address_operand.is_none());
+        let row = decode_one(&bytes, VirtualAddress::new(0x1_0000_0000), mode, endian).unwrap();
+        assert_eq!(row.status, DecodeStatus::Decoded);
+        assert!(row.address_operand.is_none());
+        cases += 2;
+
+        // A valid dual transfer in IT preserves its condition. A rejected
+        // pair consumes four bytes and invalidates subsequent IT context.
+        for (pair, text) in [(0x2303, Some("ldrdeq r2, r3, [r4, 0xc]")), (0x2203, None)] {
+            let source = [
+                word16_thumb(0xbf0c, endian).as_slice(),
+                &thumb_word(0xe9d4, pair, endian),
+                &word16_thumb(0x2001, endian),
+            ]
+            .concat();
+            let mut editor = code_editor(source.clone(), mode, endian, ArmRevision::V6T2);
+            let rows = editor.code_rows(3).unwrap();
+            assert_eq!(rows[1].instruction.bytes(), &source[2..6]);
+            assert_eq!(rows[2].instruction.bytes(), &source[6..]);
+            if let Some(text) = text {
+                assert_eq!(rows[1].instruction.text, text);
+                assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
+            } else {
+                assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+                assert_eq!(rows[2].instruction.text, "movs r0, 0x1");
+            }
+            assert_eq!(rows[2].thumb_it_unknown, text.is_none());
+            cases += 1;
+        }
+    }
+    cases
+}
+
+fn thumb_word(first: u16, second: u16, endian: Endian) -> [u8; 4] {
+    storage(
+        (u32::from(first) | u32::from(second) << 16).to_le_bytes(),
+        DecodeMode::Thumb,
+        endian,
+    )
+}
+
+fn word16_thumb(word: u16, endian: Endian) -> [u8; 2] {
+    match endian {
+        Endian::Little => word.to_le_bytes(),
+        Endian::Big => word.to_be_bytes(),
+    }
+}
+
 pub fn check_raw_arm_data_navigation() -> usize {
     let arm = DecodeMode::Arm;
     let thumb = DecodeMode::Thumb;

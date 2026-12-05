@@ -2740,6 +2740,42 @@ try {
     assert.deepEqual(await readFile(thumbSingleTransfer), thumbSingleBytes);
     console.log("PASS: Chromium found only the Thumb literal prefetches supported by the selected revision.");
 
+    for (const order of ["little", "big"]) {
+        const name = `thumb-dual-${order}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.alloc(32);
+        Buffer.from("DFE90323DFE9022244E90023", "hex").copy(bytes);
+        if (order === "big") bytes.swap16();
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the ${order}-endian Thumb dual fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+        await mode("Decode");
+        await poll("valid, malformed and negative-zero Thumb dual transfers", async () => {
+            const viewport = await text("#viewport");
+            return [
+                "ldrd r2, r3, [pc, 0xc]",
+                "invalid Thumb dual transfer register pair",
+                "strd r2, r3, [r4, -0x0]",
+            ].every((part) => viewport.includes(part));
+        });
+        await goto("10");
+        await runNamed("analysis.reference-list");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        assert.match(await text(referenceRows),
+            order === "little" ? /0000000000000000.*DFE90323/ : /0000000000000000.*E9DF2303/);
+        await referenceButton("Go to source");
+        await waitPosition("0000000000000000");
+        await key("Backspace");
+        await waitPosition("0000000000000010");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        await referenceButton("Close");
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium preserved Thumb dual transfer spans and followed only the valid literal source.");
+
     const a32Preload = join(directory, "a32-preload.bin");
     const a32PreloadBytes = Buffer.alloc(24);
     Buffer.from("08F0DFF404009FE508F090F5", "hex").copy(a32PreloadBytes);

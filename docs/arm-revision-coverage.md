@@ -853,6 +853,34 @@ truncation, IT, PC wrapping, and the original source bytes in F6.
 [Armv7 load and store allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=237) ·
 [Armv8-A T32 single transfers](https://documentation-service.arm.com/static/61c04ba12183326f217711e0#page=1384).
 
+## Thumb-2 dual-register transfers
+
+T32 `LDRD` and `STRD` distinguish immediate offset, pre-indexed
+writeback, and post-indexed writeback. They preserve the encoded sign
+of zero, including the PC-relative load. Writeback rejects a base
+that overlaps either data register. `LDRD` requires distinct
+destinations. `STRD` can read the same source twice. A store cannot
+use PC as the base, and neither instruction can put PC in the data
+pair. Unrestricted Decode permits SP in the data pair under the
+Armv8-A rules. ARMv6T2 permits SP as the base and reports the later
+data-register use as unsupported. Rejected rows keep all four bytes
+and provide no static address or branch destination.
+
+The allocation leaves the adjacent exclusive, acquire/release, and
+table-branch forms with their own decoders. The [shared register
+matrix](../tests/fixtures/arm_literal_conformance.rs) covers every
+register combination, both signed offsets and storage orders, IT
+conditions, and every literal displacement. PC-relative loads use the
+same aligned and wrapped address in Decode and F6. [Linked ELF32
+replay](../tests/fixtures/arm_mode_navigation_conformance.rs) checks
+LE, BE32, and BE8, exact reference source bytes, Follow and return,
+edit and Undo, and retirement of the hit in classic ARMv6 Thumb.
+The browser checks that a damaged literal load producing the same
+encoded address adds no F6 hit.
+[Arm LDRD immediate](https://documentation-service.arm.com/static/668bf4af69e89f01e39c4cd2#page=182) ·
+[Arm LDRD literal](https://documentation-service.arm.com/static/668bf4af69e89f01e39c4cd2#page=185) ·
+[Arm A32 and T32 base instructions](https://support.arm.com/documentation/ddi0597/2025-12/Base-Instructions).
+
 ## Literal-pool loads and references
 
 ARMv6 Decode recognizes A32 `LDRB`, `LDRH`, `LDRSB`, `LDRSH`, and `LDRD`

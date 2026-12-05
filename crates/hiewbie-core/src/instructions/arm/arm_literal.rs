@@ -1,4 +1,4 @@
-//! A32 and T32 byte, halfword, signed, and dual-register literal loads.
+//! A32 literal loads and T32 byte, halfword, and signed literal loads.
 
 use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode, Operand, Reg};
 
@@ -12,13 +12,21 @@ pub(super) struct LiteralLoad {
 
 impl LiteralLoad {
     pub(super) fn address_operand(&self, address: VirtualAddress) -> Option<AddressOperand> {
-        let ip = u32::try_from(address.get()).ok()?;
-        let pc = ip.wrapping_add(if self.instruction.thumb { 4 } else { 8 }) & !3;
-        let target = pc.wrapping_add_signed(i32::from(self.offset));
-        Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
-            target,
-        ))))
+        pc_relative_operand(address, self.instruction.thumb, self.offset)
     }
+}
+
+pub(super) fn pc_relative_operand(
+    address: VirtualAddress,
+    thumb: bool,
+    offset: i16,
+) -> Option<AddressOperand> {
+    let ip = u32::try_from(address.get()).ok()?;
+    let pc = ip.wrapping_add(if thumb { 4 } else { 8 }) & !3;
+    let target = pc.wrapping_add_signed(i32::from(offset));
+    Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
+        target,
+    ))))
 }
 
 pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<LiteralLoad, &'static str>> {
@@ -56,29 +64,11 @@ fn decode_thumb(first: u16, second: u16) -> Option<Result<LiteralLoad, &'static 
     let register = (second >> 12) as u8;
     let add = first & 0x80 != 0;
     let immediate = second & 0xfff;
-    // P=0/W=0 belongs to neighboring encodings. With W=1, a literal
-    // LDRD would have to write back to PC.
-    if first & 0xfe7f == 0xe87f {
-        return Some(Err("invalid Thumb dual literal load writeback"));
-    }
     let opcode = match first & 0xff7f {
         0xf81f => Opcode::LDRB,
         0xf83f => Opcode::LDRH,
         0xf91f => Opcode::LDRSB,
         0xf93f => Opcode::LDRSH,
-        0xe95f => {
-            let other = ((second >> 8) & 15) as u8;
-            if register == other {
-                return Some(Err("invalid Thumb dual literal load register pair"));
-            }
-            return Some(make_load(
-                Opcode::LDRD,
-                (register, Some(other)),
-                (second & 0xff) * 4,
-                add,
-                None,
-            ));
-        }
         _ => return None,
     };
     // Rt=PC selects a separate prefetch or hint encoding in these groups.

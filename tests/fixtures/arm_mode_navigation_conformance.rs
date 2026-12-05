@@ -189,7 +189,7 @@ fn check_a32_preload(word: u32, mnemonic: &str, revisions: &[Option<ArmRevision>
             editor.dispatch(Command::ReturnBranch).unwrap();
             assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
 
-            preload_references(&mut editor, target, Some(&preload), &load);
+            pc_relative_references(&mut editor, target, Some((source, &preload)), &load);
             editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
             assert_eq!(editor.cursor(), source);
             editor.dispatch(Command::ReturnNavigation).unwrap();
@@ -216,7 +216,7 @@ fn check_a32_preload(word: u32, mnemonic: &str, revisions: &[Option<ArmRevision>
             editor.dispatch(Command::Undo).unwrap();
             assert!(!editor.document().is_dirty());
             editor.dispatch(Command::DiscardEdit).unwrap();
-            preload_references(&mut editor, target, Some(&preload), &load);
+            pc_relative_references(&mut editor, target, Some((source, &preload)), &load);
             assert!(!editor.document().is_dirty());
             cases += 1;
 
@@ -231,10 +231,10 @@ fn check_a32_preload(word: u32, mnemonic: &str, revisions: &[Option<ArmRevision>
                     assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
                     assert_eq!(rows[0].instruction.bytes(), preload);
                     assert!(rows[0].branch_number.is_none() && rows[0].operand.is_none());
-                    preload_references(&mut editor, target, None, &load);
+                    pc_relative_references(&mut editor, target, None, &load);
                     editor.dispatch(Command::SetArmRevision(None)).unwrap();
                     assert!(editor.reference_list().is_none());
-                    preload_references(&mut editor, target, Some(&preload), &load);
+                    pc_relative_references(&mut editor, target, Some((source, &preload)), &load);
                     cases += 1;
                 }
             }
@@ -246,7 +246,7 @@ fn check_a32_preload(word: u32, mnemonic: &str, revisions: &[Option<ArmRevision>
             .copy_from_slice(&word32((word & !0x000f_0000) | 8, instruction_order));
         let mut editor = Editor::new(Document::new(MemorySource::new(edited)), false);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
-        preload_references(&mut editor, target, None, &load);
+        pc_relative_references(&mut editor, target, None, &load);
         cases += 1;
 
         // Shrink the file-backed PT_LOAD while retaining a virtual-only tail.
@@ -265,10 +265,127 @@ fn check_a32_preload(word: u32, mnemonic: &str, revisions: &[Option<ArmRevision>
     cases
 }
 
-fn preload_references(
+pub fn check_thumb_dual_navigation() -> usize {
+    let source = FileOffset::new(THUMB_START as u64);
+    let target = FileOffset::new(DESTINATION as u64);
+    let operand = AddressOperand::Memory(VirtualAddress::new(0x1010));
+    let mut cases = 0;
+    for (data_order, instruction_order) in [
+        (Endian::Little, Endian::Little),
+        (Endian::Big, Endian::Big),
+        (Endian::Big, Endian::Little),
+    ] {
+        let arm = 0xe59f_0000; // A32 LDR at 0x1008 also refers to 0x1010.
+        let thumb = [0xe9df, 0x2302]; // LDRD r2, r3, [PC, #8] at 0x1004.
+        let mut bytes = fixture(data_order, instruction_order, IMAGE_ADDRESS, arm, thumb);
+        bytes[68..72].copy_from_slice(&word32(0x18, data_order));
+        bytes[72..76].copy_from_slice(&word32(0x18, data_order));
+        let source_bytes: &[u8; 4] = bytes[THUMB_START..ARM_TAIL].try_into().unwrap();
+        let arm_bytes = word32(arm, instruction_order);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        for command in [
+            Command::SetMode(ViewMode::Code),
+            Command::SetArmRevision(Some(ArmRevision::V6T2)),
+            Command::Goto(source),
+        ] {
+            editor.dispatch(command).unwrap();
+        }
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows[0].instruction.bytes(), source_bytes);
+        assert_eq!(rows[0].instruction.text, "ldrd r2, r3, [pc, 0x8]");
+        assert_eq!(rows[0].operand, Some(operand));
+        assert!(rows[0].branch_target().is_none());
+        assert_eq!(rows[1].offset.get(), ARM_TAIL as u64);
+        assert_eq!(editor.decode_context().endian, instruction_order);
+        assert_eq!(editor.executable().unwrap().endian, data_order);
+        editor
+            .dispatch(Command::FollowBranch(rows[0].branch_number.unwrap()))
+            .unwrap();
+        assert_eq!((editor.cursor(), editor.mode()), (target, ViewMode::Hex));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+
+        pc_relative_references(
+            &mut editor,
+            target,
+            Some((source, source_bytes)),
+            &arm_bytes,
+        );
+        editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+        assert_eq!(editor.cursor(), source);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+
+        let rt2_byte = if instruction_order == Endian::Little {
+            3
+        } else {
+            2
+        };
+        editor
+            .dispatch(Command::Goto(FileOffset::new(
+                (THUMB_START + rt2_byte) as u64,
+            )))
+            .unwrap();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor.dispatch(Command::WriteByte(0x22)).unwrap(); // Duplicate the destination.
+        assert!(editor.reference_list().is_none());
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(rows[0].instruction.bytes().len(), 4);
+        assert_eq!(rows[0].branch_number, None);
+        assert_eq!(rows[1].operand, Some(operand));
+        editor.dispatch(Command::Undo).unwrap();
+        assert!(editor.reference_list().is_none());
+        editor.dispatch(Command::DiscardEdit).unwrap();
+        pc_relative_references(
+            &mut editor,
+            target,
+            Some((source, source_bytes)),
+            &arm_bytes,
+        );
+
+        editor
+            .dispatch(Command::SetArmRevision(Some(ArmRevision::V6)))
+            .unwrap();
+        assert!(editor.reference_list().is_none());
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows[0].instruction.bytes(), &source_bytes[..2]);
+        assert_eq!(rows[0].operand, None);
+        assert_eq!(rows[1].instruction.bytes(), &source_bytes[2..]);
+        pc_relative_references(&mut editor, target, None, &arm_bytes);
+        editor
+            .dispatch(Command::SetArmRevision(Some(ArmRevision::V6T2)))
+            .unwrap();
+        assert!(editor.reference_list().is_none());
+        pc_relative_references(
+            &mut editor,
+            target,
+            Some((source, source_bytes)),
+            &arm_bytes,
+        );
+        assert!(!editor.document().is_dirty());
+
+        // Search the edited bytes through a separate read-only document.
+        // The interactive F6 command requires a completed edit transaction.
+        let mut edited = bytes.clone();
+        edited[THUMB_START + rt2_byte] = 0x22;
+        let mut editor = Editor::new(Document::new(MemorySource::new(edited)), true);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::SetArmRevision(Some(ArmRevision::V6T2)))
+            .unwrap();
+        pc_relative_references(&mut editor, target, None, &arm_bytes);
+        cases += 1;
+    }
+    cases
+}
+
+fn pc_relative_references(
     editor: &mut Editor<MemorySource>,
     target: FileOffset,
-    preload: Option<&[u8; 4]>,
+    first_source: Option<(FileOffset, &[u8; 4])>,
     load: &[u8; 4],
 ) {
     editor.dispatch(Command::Goto(target)).unwrap();
@@ -283,14 +400,14 @@ fn preload_references(
         .find(|progress| *progress != ReferenceListProgress::Scanning);
     assert_eq!(progress, Some(ReferenceListProgress::Complete));
     let hits = editor.reference_list().unwrap().hits();
-    assert_eq!(hits.len(), 1 + usize::from(preload.is_some()));
+    assert_eq!(hits.len(), 1 + usize::from(first_source.is_some()));
     assert!(hits.iter().all(|hit| hit.kind == ReferenceKind::PcRelative));
     let last = hits.last().unwrap();
     assert_eq!(last.source.offset, FileOffset::new(ARM_TAIL as u64));
     assert_eq!(last.bytes(), load);
-    if let Some(preload) = preload {
-        assert_eq!(hits[0].source.offset, FileOffset::new(ARM_ENTRY as u64));
-        assert_eq!(hits[0].bytes(), preload);
+    if let Some((source, bytes)) = first_source {
+        assert_eq!(hits[0].source.offset, source);
+        assert_eq!(hits[0].bytes(), bytes);
     }
 }
 
