@@ -1621,6 +1621,8 @@ the original at file offset `80h` on these inputs. Hiewbie routes Enter
 and F11 through the same bounded reference scan and keeps the original
 document position on a miss. J opens the checked slot and R opens the
 storage record. Runtime destinations remain unresolved.
+[Windows comparison](../evidence/hiew-8.63-windows-pe-import-enter.json) ·
+[Native PTY recording](../evidence/pe-import-reference.cast).
 
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
