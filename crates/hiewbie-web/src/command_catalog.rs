@@ -34,6 +34,9 @@ pub(crate) fn support(id: &str) -> Support {
         | "block.move"
         | "block.import" => Unsupported("Browser editing supports fixed-length overwrites only."),
         "block.fill" => Unsupported("Direct block fill is unavailable in the browser."),
+        "crypt.block" | "crypt.value" | "crypt.settings" => {
+            Unsupported("Crypt forms use the native terminal editor.")
+        }
         "navigate.string" | "analysis.string-references" | "tools.strings" => {
             Unsupported("The browser does not collect strings.")
         }
