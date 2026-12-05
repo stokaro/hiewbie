@@ -53,9 +53,8 @@ class SignedTestTests(unittest.TestCase):
                         signed_test.package(self.target, self.root)
                     run.assert_not_called()
 
-    def test_self_consistent_replaced_archive_payload_is_refused_before_execution(self):
+    def archive_with_payload(self, payload):
         archive = self.root / f"hiewbie-0.1.0-{self.target}.tar.gz"
-        payload = b"different executable with its own matching manifest"
         metadata = {
             "identity": {"target": self.target, "source_commit": self.commit,
                          "sha256": self.signing["sha256"], "size": self.signing["size"]},
@@ -71,6 +70,9 @@ class SignedTestTests(unittest.TestCase):
                 member.size, member.mode = len(data), mode
                 tar.addfile(member, io.BytesIO(data))
         candidate.checksum(archive)
+
+    def test_self_consistent_replaced_archive_payload_is_refused_before_execution(self):
+        self.archive_with_payload(b"different executable with its own matching manifest")
         with mock.patch.object(candidate, "require_native"), \
                 mock.patch.object(candidate, "commit", return_value=self.commit), \
                 mock.patch.object(candidate, "run") as run:
@@ -78,6 +80,36 @@ class SignedTestTests(unittest.TestCase):
                 signed_test.verify(self.target, self.root)
             run.assert_not_called()
         self.assertFalse((self.root / f"runtime-{self.target}").exists())
+
+    def test_lipo_input_precedes_its_variable_length_architecture_list(self):
+        self.archive_with_payload(self.binary.read_bytes())
+        saw_lipo = False
+
+        def native_command(args, log=None):
+            nonlocal saw_lipo
+            output = ""
+            if args[0] == "lipo":
+                # Xcode's lipo treats every token after -verify_arch as an
+                # architecture. Run 47514172300 rejected the executable path
+                # when it followed arm64, so it must precede that operation.
+                self.assertTrue(Path(args[1]).is_file())
+                self.assertEqual(args[2:], ["-verify_arch", "arm64"])
+                saw_lipo = True
+            if args[:2] == ["codesign", "--display"]:
+                output = ("Authority=Developer ID Application: Example (G663WAP3L2)\n"
+                          "TeamIdentifier=G663WAP3L2\nflags=0x10000(runtime)\nTimestamp=now\n")
+            if log is not None:
+                log.write_text(output)
+            return output
+
+        with mock.patch.object(candidate, "require_native"), \
+                mock.patch.object(candidate, "commit", return_value=self.commit), \
+                mock.patch.object(candidate, "run", side_effect=native_command):
+            signed_test.verify(self.target, self.root)
+        self.assertTrue(saw_lipo)
+        runtime = json.loads((self.root / f"runtime-{self.target}/runtime.json").read_text())
+        self.assertEqual(runtime["notarization_status"], "NotRequested")
+        self.assertFalse(runtime["minimum_runtime_tested"])
 
 
 if __name__ == "__main__":

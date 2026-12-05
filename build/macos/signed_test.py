@@ -120,7 +120,7 @@ def verify(target, out):
                 "runtime" not in identity or "Timestamp=" not in identity):
             raise ValueError("Packaged executable lacks the expected Developer ID signature")
         arch = "arm64" if target == "aarch64-apple-darwin" else "x86_64"
-        candidate.run(["lipo", "-verify_arch", arch, binary], reports / "architecture.log")
+        candidate.run(["lipo", binary, "-verify_arch", arch], reports / "architecture.log")
         candidate.run([binary, "--help"], reports / "help.log")
         candidate.run([binary, "--version"], reports / "version.log")
         candidate.run([binary, "--capabilities", "--json"], reports / "capabilities.json")
