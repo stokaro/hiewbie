@@ -598,18 +598,8 @@ fn decode_arm_inner(
             if single_transfer.is_some() || dual_transfer.is_some() {
                 thumb_transfer::show_negative_zero(&decoded, &mut text);
             }
-        } else if matches!(
-            decoded.opcode,
-            armv7::Opcode::LDM(_, _, _, true) | armv7::Opcode::STM(_, _, _, true)
-        ) {
-            // The A32 S bit selects the user register bank or an exception return.
-            if let Some((condition, registers)) = text
-                .strip_prefix("pop")
-                .and_then(|operands| operands.split_once(' '))
-            {
-                text = format!("ldm{condition} sp!, {registers}");
-            }
-            text.push('^');
+        } else {
+            correct_a32_multiple_text(decoded.opcode, &mut text);
         }
         pc_relative_text(
             text,
@@ -629,6 +619,34 @@ fn decode_arm_inner(
     row.indirect_branch = indirect;
     row.branch_unavailable = alu_pc_write.and_then(Result::err);
     row
+}
+
+fn correct_a32_multiple_text(opcode: armv7::Opcode, text: &mut String) {
+    use armv7::Opcode::{LDM, STM};
+
+    // The backend decodes the P and U fields but misnames the increment-before form.
+    let (correction, special_registers) = match opcode {
+        LDM(true, true, _, special) => (Some(("ldmia", "ldmib")), special),
+        STM(true, true, _, special) => (Some(("stmia", "stmib")), special),
+        LDM(_, _, _, special) | STM(_, _, _, special) => (None, special),
+        _ => return,
+    };
+    if let Some((old, new)) = correction
+        && text.starts_with(old)
+    {
+        text.replace_range(..old.len(), new);
+    }
+
+    if special_registers {
+        // The S bit selects the user register bank or an exception return.
+        if let Some((condition, registers)) = text
+            .strip_prefix("pop")
+            .and_then(|operands| operands.split_once(' '))
+        {
+            *text = format!("ldm{condition} sp!, {registers}");
+        }
+        text.push('^');
+    }
 }
 
 fn arm32_writes_pc(decoded: &armv7::Instruction) -> bool {
@@ -676,15 +694,25 @@ fn arm32_operand_problem(
         if word & 0x0e00_0000 != 0x0800_0000 {
             return None;
         }
-        if word & 0xffff == 0 || (word >> 16) & 15 == 15 {
+        let registers = word & 0xffff;
+        let base = (word >> 16) & 15;
+        if registers == 0 || base == 15 {
             return Some((
                 4,
                 "invalid A32 multiple transfer base or empty register list",
             ));
         }
-        let exception_return = word & 0x0010_8000 == 0x0010_8000;
-        if word & 0x0060_0000 == 0x0060_0000 && !exception_return {
+        let writeback = word & (1 << 21) != 0;
+        let special_registers = word & (1 << 22) != 0;
+        let load = word & (1 << 20) != 0;
+        let loads_pc = load && registers & 0x8000 != 0;
+        if writeback && special_registers && !loads_pc {
             return Some((4, "writeback is invalid in an A32 user-register transfer"));
+        }
+        // Before Armv7 this load leaves the written-back base value unknown.
+        // Armv7 and later constrain the encoding, also for exception returns.
+        if revision.is_none() && load && writeback && registers & (1 << base) != 0 {
+            return Some((4, "invalid A32 load-multiple writeback to a listed base"));
         }
         return None;
     }

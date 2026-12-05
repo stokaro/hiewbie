@@ -81,7 +81,7 @@ scope of current verification for each family.
 | A32 data processing, shifts, and address generation | Backend and `a32_data_processing` validate register roles and fixed fields. [Shared replay](../tests/fixtures/a32_data_processing_conformance.rs) covers all 16 ALU operations, immediate and register shifts, ADR, and PC writes. |
 | A32 multiply and multiply-accumulate | `a32_multiply`, `armv6_media`, and the backend cover scalar, long, halfword, DSP, and unsigned sum-of-differences forms. [LLVM controls](../tests/fixtures/a32-multiply.tsv) and the [shared replay](../tests/fixtures/a32_multiply_conformance.rs) check conditions, operands, reserved fields, revision limits, and raw bytes. |
 | A32 parallel arithmetic, extend, pack, saturate, reversal, selection, and count-leading-zero | The backend and `armv6_media` enforce the allocated selectors, fixed fields, and register constraints. The [shared media replay](../tests/fixtures/arm_media_conformance.rs) covers scalar `CLZ` and saturating arithmetic, every parallel and packing selector, the ARMv6T2 boundary for `RBIT`, and the corresponding scalar Thumb-2 forms. |
-| A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks the multiple-transfer base, list, and user-bank writeback. [Literal replay](../tests/fixtures/arm_literal_conformance.rs) and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, condition, and checked addresses. |
+| A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks multiple-transfer registers and writeback by revision. [Literal replay](../tests/fixtures/arm_literal_conformance.rs), [multiple-transfer replay](../tests/fixtures/arm_system_conformance.rs), and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, conditions, and checked addresses. |
 | A32 swap and A32/T32 exclusive transfers | `a32_swap_problem` validates `SWP` and `SWPB`. `arm_exclusive` validates size, fixed fields, register pairs, storage order, and revision before formatting `LDREX`, `STREX`, and the Armv8 acquire and release families. [System vectors](../tests/fixtures/arm-system-revision.tsv) check their exact bytes and operands. [Register matrix](../tests/fixtures/arm_system_conformance.rs) covers register overlaps and field mutations in A32 and T32. |
 | A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
 | A32 status registers, exception state, traps, and preload | `armv6_system`, `a32_preload`, the backend, and the revision filter handle `MRS`, `MSR`, `SRS`, `RFE`, `CPS`, `SETEND`, `PLD`, `BKPT`, `SVC`, and `UDF`. [System replay](../tests/fixtures/arm_system_conformance.rs) checks all A32 `MSR` immediates, `SRS` mode fields and fixed bits, and the preload encoding and profile boundaries. The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs) exercises Decode and F6 for literal preload. |
@@ -730,8 +730,17 @@ A32 and narrow Thumb multiple transfers require a nonempty register list.
 Wide Thumb transfers require at least two registers and validate the base,
 writeback, and reserved list bits. The wide forms reject simultaneous LR
 and PC loads. A valid PC load remains an indirect transfer. A32 user-bank
-transfers preserve the `^` suffix and reject a writeback bit. A32 exception
-returns preserve `^` and their permitted writeback field.
+transfers preserve the `^` suffix and reject a writeback bit. A32 displays
+increment-before as `LDMIB` or `STMIB`, including conditional user-bank
+forms and exception returns. Unrestricted Decode applies the Armv7 and
+later constraint against loading the listed base with writeback, including
+exception returns. ARMv6 and ARMv6T2 retain the encoding with an unknown
+base value after writeback. Ordinary A32 stores permit a listed base.
+With writeback, the stored base value is unknown when a lower register
+precedes it. Rejected rows keep all four bytes and provide no target.
+The [multiple-transfer replay](../tests/fixtures/arm_system_conformance.rs)
+checks all four addressing modes, valid and reserved lists, both
+instruction byte orders, and the three revision selections.
 
 Narrow Thumb `SETEND` and `CPS` check the fixed fields and the nonempty
 interrupt mask for `CPS`. In ARMv6T2, reserved narrow hints consume their IT
@@ -746,6 +755,8 @@ documented constraints on special register operations, profile-specific
 branch exchange forms, empty CPS masks, or IT conditions.
 [Arm narrow miscellaneous encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=226) ·
 [Arm Thumb LDM encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=397) ·
+[Arm A32 LDMIB](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=405) ·
+[Arm A32 STMIB](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=671) ·
 [Arm A32 user registers and exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1972).
 
 ## A32 integer data processing and PC writes

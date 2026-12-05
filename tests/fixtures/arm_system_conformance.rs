@@ -502,6 +502,86 @@ fn thumb_word([first, second]: [u16; 2]) -> [u8; 4] {
     [a, b, c, d]
 }
 
+pub fn check_a32_multiple_transfers() -> usize {
+    let address_modes = [
+        (0x0000_0000, "ldmda", "stmda"),
+        (0x0080_0000, "ldm", "stm"),
+        (0x0100_0000, "ldmdb", "stmdb"),
+        (0x0180_0000, "ldmib", "stmib"),
+    ];
+    let mut cases = 0;
+    for (mode_bits, load_name, store_name) in address_modes {
+        for control in 0..8 {
+            let load = control & 1 != 0;
+            let writeback = control & 2 != 0;
+            let user_bank = control & 4 != 0;
+            for base in 0..16 {
+                let base_bit = 1 << base;
+                let lists = [
+                    0,
+                    1,
+                    0x8000,
+                    0xffff,
+                    base_bit,
+                    1 << ((base + 1) % 16),
+                    base_bit | 1,
+                    base_bit | 0x2000,
+                    base_bit | 0x4000,
+                    base_bit | 0x8000,
+                ];
+                for registers in lists {
+                    // DDI 0406C.d A8.8.59–62, A8.8.200–203, B9.3.5–6, B9.3.17.
+                    let word = 0x1800_0000u32 | mode_bits | control << 20 | base << 16 | registers;
+                    let pc_load = load && registers & 0x8000 != 0;
+                    for endian in [Endian::Little, Endian::Big] {
+                        let stored = storage(&word.to_le_bytes(), DecodeMode::Arm, endian);
+                        for revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+                            let context = (word, endian, revision);
+                            let invalid = base == 15
+                                || registers == 0
+                                || writeback
+                                    && (user_bank && !pc_load
+                                        || revision.is_none() && load && registers & base_bit != 0);
+                            let mut editor =
+                                code_editor(stored.clone(), DecodeMode::Arm, endian, revision);
+                            let rows = editor.code_rows(1).unwrap();
+                            let row = &rows[0];
+                            let decoded = &row.instruction;
+                            assert_eq!(decoded.bytes(), stored, "{context:?}");
+                            assert!(row.branch_target().is_none(), "{context:?}");
+                            assert!(row.branch_number.is_none(), "{context:?}");
+                            assert!(row.operand.is_none(), "{context:?}");
+                            if invalid {
+                                assert_eq!(
+                                    decoded.status,
+                                    DecodeStatus::InvalidEncoding,
+                                    "{context:?}"
+                                );
+                            } else {
+                                assert_eq!(decoded.status, DecodeStatus::Decoded, "{context:?}");
+                                let mnemonic = match (load, base, writeback, user_bank, mode_bits) {
+                                    (true, 13, true, false, 0x0080_0000) => "pop",
+                                    (false, 13, true, false, 0x0100_0000) => "push",
+                                    (true, ..) => load_name,
+                                    (false, ..) => store_name,
+                                };
+                                assert!(
+                                    decoded.text.starts_with(&format!("{mnemonic}ne ")),
+                                    "{context:?} {}",
+                                    decoded.text
+                                );
+                                assert_eq!(decoded.text.ends_with('^'), user_bank, "{context:?}");
+                            }
+                            cases += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    cases
+}
+
 pub fn check_exception_returns() -> usize {
     let mut cases = 0;
     for row in include_str!("arm-exception-return.tsv").lines() {

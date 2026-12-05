@@ -92,6 +92,16 @@ arm	0000B3E8	LDM with empty register list	invalid	invalid	invalid
 arm	1100BFE8	LDM with PC base	invalid	invalid	invalid
 arm	0100F2E8	user LDM with writeback	invalid	invalid	invalid
 arm	0140E2E8	user STM with writeback	invalid	invalid	invalid
+# DDI 0406C.d A8.8.59–62, A8.8.200–203, B9.3.5–6 and B9.3.17.
+arm	1000B3E9	ldmib r3!, {r4}	ldmib r3!, {r4}	ldmib r3!, {r4}	ldmib r3!, {r4}
+arm	1080F319	ldmibne r3!, {r4, pc}^	ldmibne r3!, {r4, pc}^	ldmibne r3!, {r4, pc}^	ldmibne r3!, {r4, pc}^
+arm	1800D319	ldmibne r3, {r3, r4}^	ldmibne r3, {r3, r4}^	ldmibne r3, {r3, r4}^	ldmibne r3, {r3, r4}^
+arm	1800B3E9	writeback overlaps a load destination	invalid	ldmib r3!, {r3, r4}	ldmib r3!, {r3, r4}
+arm	1880F3E9	writeback overlaps the exception-return load list	invalid	ldmib r3!, {r3, r4, pc}^	ldmib r3!, {r3, r4, pc}^
+arm	08A0FDE8	SP writeback overlaps the exception-return load list	invalid	ldm sp!, {r3, sp, pc}^	ldm sp!, {r3, sp, pc}^
+arm	0C00A3E9	stmib r3!, {r2, r3}	stmib r3!, {r2, r3}	stmib r3!, {r2, r3}	stmib r3!, {r2, r3}
+arm	1800A319	stmibne r3!, {r3, r4}	stmibne r3!, {r3, r4}	stmibne r3!, {r3, r4}	stmibne r3!, {r3, r4}
+arm	1840C319	stmibne r3, {r3, r4, lr}^	stmibne r3, {r3, r4, lr}^	stmibne r3, {r3, r4, lr}^	stmibne r3, {r3, r4, lr}^
 # Generic coprocessor forms assembled with LLVM MC 23.1.6 for armv6 and thumbv6t2.
 # Mutations exercise DDI 0100I A3.15/A5.5 and DDI 0406C.d A5-22 to A5-24, A6-30.
 arm	83C5CA1E	cdpne p5, #12, c12, c10, c3, #4	cdpne p5, 12, c12, c10, c3, 4	cdpne p5, 12, c12, c10, c3, 4	cdpne p5, 12, c12, c10, c3, 4

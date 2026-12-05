@@ -2776,6 +2776,43 @@ try {
     }
     console.log("PASS: Chromium preserved Thumb dual transfer spans and followed only the valid literal source.");
 
+    const a32Multiple = join(directory, "a32-multiple.bin");
+    const a32MultipleBytes = Buffer.from(
+        "1000B3E91800B3E90C00A3E91880F3E9010000EA0000A0E10000A0E10000A0E1", "hex");
+    await writeFile(a32Multiple, a32MultipleBytes);
+    await selectFile("#file", a32Multiple);
+    await poll("the A32 multiple transfer fixture", async () =>
+        (await text("#filename")) === "a32-multiple.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.set-endian", '{"order":"little"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await mode("Decode");
+    await poll("A32 addressing modes and overlapping writeback diagnostics", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "ldmib r3!, {r4}",
+            "stmib r3!, {r2, r3}",
+            "invalid A32 load-multiple writeback",
+        ].every((part) => viewport.includes(part)) &&
+            ["1800B3E9", "1880F3E9"].every((bytes) => viewport.includes(bytes));
+    });
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6"}');
+    await poll("the ARMv6 load and exception return", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("ldmib r3!, {r3, r4}") &&
+            viewport.includes("ldmib r3!, {r3, r4, pc}^");
+    });
+    await goto("1C");
+    for (const revision of ["armv6", null]) {
+        await runNamed("analysis.set-arm-revision", JSON.stringify({ revision }));
+        await runNamed("analysis.reference-list");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        assert.match(await text(referenceRows), /0000000000000010.*Branch.*010000EA/);
+        await referenceButton("Close");
+    }
+    assert.deepEqual(await readFile(a32Multiple), a32MultipleBytes);
+    console.log("PASS: Chromium rendered A32 increment-before transfers and checked writeback by revision.");
+
     const a32Preload = join(directory, "a32-preload.bin");
     const a32PreloadBytes = Buffer.alloc(24);
     Buffer.from("08F0DFF404009FE508F090F5", "hex").copy(a32PreloadBytes);

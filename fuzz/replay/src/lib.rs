@@ -182,6 +182,7 @@ pub fn replay(target: Target) -> usize {
             + arm_media_conformance::check_a32()
             + arm_media_conformance::check_t32()
             + arm_system_conformance::check()
+            + arm_system_conformance::check_a32_multiple_transfers()
             + arm_system_conformance::check_exception_returns()
             + arm_system_conformance::check_return_state_stores()
             + arm_system_conformance::check_a32_literal_preload()

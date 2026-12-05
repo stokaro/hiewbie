@@ -11,7 +11,12 @@ fn arm_media_checks_a32_selectors_and_t32_scalar_profiles() {
 
 #[test]
 fn arm_system_forms_preserve_revision_condition_and_opcode_boundaries() {
-    assert_eq!(conformance::check(), 18190);
+    assert_eq!(conformance::check(), 18262);
+}
+
+#[test]
+fn a32_multiple_transfers_preserve_address_modes_and_revision_constraints() {
+    assert_eq!(conformance::check_a32_multiple_transfers(), 30720);
 }
 
 #[test]
