@@ -443,11 +443,12 @@ fn aarch64_assembly_seed_preserves_decimal_operands_and_original_bytes() {
 
 #[test]
 fn aarch64_simd_byte_and_halfword_assembly_seeds_round_trip_from_decode() {
-    let corpus = include_str!("../../../../tests/fixtures/aarch64-assembly.tsv");
-    let (_, transfers) = corpus
-        .split_once("# Single-register SIMD byte and halfword memory transfers.\n")
-        .unwrap();
-    for row in transfers.lines().take_while(|line| !line.starts_with('#')) {
+    let mut corpus = include_str!("../../../../tests/fixtures/aarch64-assembly.tsv").lines();
+    assert!(
+        corpus.any(|line| line == "# Single-register SIMD byte and halfword memory transfers.")
+    );
+    let mut count = 0;
+    for row in corpus.take_while(|line| !line.starts_with('#')) {
         let (_, columns) = row.split_once('\t').unwrap();
         let (word, _) = columns.split_once('\t').unwrap();
         let bytes = u32::from_str_radix(word, 16).unwrap().to_be_bytes();
@@ -462,7 +463,9 @@ fn aarch64_simd_byte_and_halfword_assembly_seeds_round_trip_from_decode() {
         );
         assert_eq!(logical(&mut editor), bytes);
         assert_eq!(editor.document().generation(), 0);
+        count += 1;
     }
+    assert_eq!(count, 76);
 }
 
 #[test]
