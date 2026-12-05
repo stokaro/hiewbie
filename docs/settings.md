@@ -11,7 +11,7 @@ offline. hiewbie leaves terminal and operating system settings alone.
 | `classic` | Existing blue and cyan palette, Text on ordinary startup, automatic executable detection, x86-32 for unrecognized bytes, automatic Text display settings, and typeahead preserved. |
 | `high-contrast` | Classic startup and key behavior, with an explicit high-contrast RGB palette. |
 | `monochrome` | Classic startup and key behavior, with a black and white palette. |
-| `hiew-8.63` | Reproduces the selected settings observed in the supplied HIEW 8.63 distribution: Text startup, x86-16 for unrecognized bytes, automatic Text layout, Decode numeric and memory colors, and keyboard flushing. |
+| `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, automatic Text layout, Decode numeric and memory colors, and keyboard flushing. |
 
 The accessibility profiles use the existing cell geometry, dialogs, bindings,
 and editing commands. They add bold or underlined roles for focus, selection,
@@ -128,13 +128,13 @@ An unrelated file, INI source, or selected state destination is refused.
 
 ## INI import and typeahead
 
-hiewbie imports the `[HiewIni 5.03]` header and these fields:
+hiewbie supports the following fields under the `[HiewIni 5.03]` header.
 
 - `StartMode`, `DefaultCodeSize`, `Wrap`, `Tab`, `LineFeed`, and `KbdFlush`.
 - `JumpTable`, `Mouse`, `AutoloadOrdinals`, `RestoreMtime`, and
   `ColorCodeNumber`, `ColorCodeMemory`, `ColorCodeName`.
 
-For example:
+To convert an INI file into a version 1 profile, run this command.
 
 ```sh
 hiewbie /INI=./hiew8.ini --write-config ./settings.json
