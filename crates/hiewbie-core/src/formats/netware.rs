@@ -7,6 +7,7 @@ use super::{
 use crate::{ByteSource, FileOffset};
 
 mod auxiliary;
+mod shared;
 mod tables;
 
 const SIGNATURE: [u8; 24] = *b"NetWare Loadable Module\x1a";
@@ -76,19 +77,13 @@ pub(super) fn parse<S: ByteSource>(
             ));
         }
     };
-    let name_len = usize::from(bytes[NAME_OFFSET]);
-    let name_start = NAME_OFFSET + 1;
-    if !(1..=12).contains(&name_len)
-        || bytes[name_start + name_len] != 0
-        || bytes[name_start..name_start + name_len].contains(&0)
-    {
-        return Err(reader.invalid(
+    let name = module_name(&bytes).ok_or_else(|| {
+        reader.invalid(
             "invalid NetWare module name length or terminator",
             NAME_OFFSET as u64,
-        ));
-    }
-    let module_name =
-        String::from_utf8_lossy(&bytes[name_start..name_start + name_len]).into_owned();
+        )
+    })?;
+    let module_name = String::from_utf8_lossy(name).into_owned();
     let (stack, description) = read_text(reader, HEADER_SIZE as u64, 127)?;
     let (thread, screen_name) = read_text(reader, stack + 13, 71)?;
     let (header_end, thread_name) = read_text(reader, thread, 71)?;
@@ -271,13 +266,55 @@ pub(super) fn parse<S: ByteSource>(
         .chain(ranges.iter().map(|range| range.offset.get()))
         .filter(|&offset| offset >= header_end)
         .fold(reader.slice.len, u64::min);
-    auxiliary::inspect(reader, &mut result, header_end, auxiliary_end)?;
-    tables::inspect(reader, &mut result, header_end, &ranges, directories)?;
+    let auxiliary = auxiliary::inspect(reader, &mut result, header_end, auxiliary_end)?;
+    let table_spans = tables::inspect(
+        reader,
+        &mut result,
+        tables::Scope {
+            header_end,
+            payloads: &ranges,
+            directories,
+            sections: tables::Sections { code, data },
+            shared: false,
+        },
+    )?;
+    if auxiliary.ambiguous_shared {
+        reader.note(
+            &mut result,
+            "NetWare duplicate shared-loader descriptors remain raw.",
+        )?;
+    } else if let Some(shared) = auxiliary.shared {
+        ranges.extend(auxiliary.payloads);
+        for ((start, count), table) in directories.into_iter().zip(table_spans) {
+            if count != 0
+                && let Some(boundary) = table
+                    .consumed
+                    .or_else(|| reader.range(u64::from(start), 1).ok())
+            {
+                ranges.push(boundary);
+            }
+        }
+        match shared.inspect(reader, &mut result, auxiliary.end, &ranges) {
+            Ok(()) => {}
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(error) => reader.note(&mut result, format!("NetWare shared loader: {error}"))?,
+        }
+    }
     reader.note(
         &mut result,
-        "Packed NetWare payloads and shared loader data are outside the current interpretation.",
+        "Packed NetWare payloads remain outside the checked loader layouts.",
     )?;
     Ok(result)
+}
+
+fn module_name(bytes: &[u8; HEADER_SIZE]) -> Option<&[u8]> {
+    let start = NAME_OFFSET + 1;
+    let len = usize::from(bytes[NAME_OFFSET]);
+    if !(1..=12).contains(&len) || bytes[start + len] != 0 {
+        return None;
+    }
+    let name = &bytes[start..start + len];
+    (!name.contains(&0)).then_some(name)
 }
 
 // The variable header uses counted, NUL-terminated strings. The stack size,

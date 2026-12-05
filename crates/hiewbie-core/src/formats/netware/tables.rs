@@ -14,6 +14,8 @@ const CODE_SITE: u32 = 1 << 30;
 struct Table {
     position: u64,
     end: u64,
+    sections: Sections,
+    shared: bool,
 }
 
 impl Table {
@@ -69,6 +71,24 @@ impl Table {
         }
         Ok(())
     }
+
+    fn label(self, host: &str, shared: &str) -> String {
+        if self.shared { shared } else { host }.to_owned()
+    }
+
+    fn describe(self, text: String) -> String {
+        if self.shared {
+            format!("Shared module: {text}")
+        } else {
+            text
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Sections {
+    pub(super) code: Option<FileRange>,
+    pub(super) data: Option<FileRange>,
 }
 
 #[derive(Clone, Copy)]
@@ -93,11 +113,10 @@ impl Section {
         }
     }
 
-    fn target(self, image: &Executable, offset: u32, len: u64) -> Option<FileRange> {
-        let module = image.netware.as_ref()?;
+    fn target(self, sections: Sections, offset: u32, len: u64) -> Option<FileRange> {
         let section = match self {
-            Self::Code => module.code,
-            Self::Data => module.data,
+            Self::Code => sections.code,
+            Self::Data => sections.data,
         }?;
         let relative = u64::from(offset);
         (relative + len <= section.len).then(|| FileRange {
@@ -107,14 +126,27 @@ impl Section {
     }
 }
 
+pub(super) struct Scope<'a> {
+    pub(super) header_end: u64,
+    pub(super) payloads: &'a [FileRange],
+    pub(super) directories: [(u32, u32); 5],
+    pub(super) sections: Sections,
+    pub(super) shared: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct TableSpan {
+    pub(super) consumed: Option<FileRange>,
+    pub(super) complete: bool,
+}
+
 pub(super) fn inspect(
     reader: &mut Reader<'_, impl ByteSource>,
     image: &mut Executable,
-    header_end: u64,
-    payloads: &[FileRange],
-    directories: [(u32, u32); 5],
-) -> Result<(), FormatError> {
-    for (index, (start, count)) in directories.into_iter().enumerate() {
+    scope: Scope<'_>,
+) -> Result<[TableSpan; 5], FormatError> {
+    let mut spans = [TableSpan::default(); 5];
+    for (index, (start, count)) in scope.directories.into_iter().enumerate() {
         if count == 0 {
             continue;
         }
@@ -127,13 +159,20 @@ pub(super) fn inspect(
             "debug symbols",
         ][index];
         let minimum = [2, 4, 6, 6, 7][index];
+        let mut table = Table {
+            position: start,
+            end: start,
+            sections: scope.sections,
+            shared: scope.shared,
+        };
         let result = (|| {
-            if start < header_end
+            if start < scope.header_end
                 || start >= reader.slice.len
-                || payloads.iter().any(|range| {
+                || scope.payloads.iter().any(|range| {
                     range.offset.get() <= start && start < range.offset.get() + range.len
                 })
-                || directories
+                || scope
+                    .directories
                     .iter()
                     .filter(|&&(offset, count)| u64::from(offset) == start && count > 0)
                     .count()
@@ -143,17 +182,14 @@ pub(super) fn inspect(
                     reader.invalid("invalid or overlapping NetWare loader table start", start)
                 );
             }
-            let end = directories
+            table.end = scope
+                .directories
                 .iter()
                 .filter(|&&(_, count)| count > 0)
                 .map(|&(offset, _)| u64::from(offset))
-                .chain(payloads.iter().map(|range| range.offset.get()))
+                .chain(scope.payloads.iter().map(|range| range.offset.get()))
                 .filter(|&offset| offset > start)
                 .fold(reader.slice.len, u64::min);
-            let mut table = Table {
-                position: start,
-                end,
-            };
             table.check_words(reader, count, minimum)?;
             for _ in 0..count {
                 match index {
@@ -166,13 +202,19 @@ pub(super) fn inspect(
             }
             Ok(())
         })();
+        if table.position > start {
+            spans[index].consumed = Some(reader.range(start, table.position - start)?);
+        }
         match result {
-            Ok(()) => {}
+            Ok(()) => spans[index].complete = true,
             Err(error @ FormatError::Document(_)) => return Err(error),
-            Err(error) => reader.note(image, format!("NetWare {label}: {error}"))?,
+            Err(error) => {
+                let context = if scope.shared { " shared" } else { "" };
+                reader.note(image, format!("NetWare{context} {label}: {error}"))?;
+            }
         }
     }
-    Ok(())
+    Ok(spans)
 }
 
 fn dependency(
@@ -228,14 +270,18 @@ fn symbol(
             value & !CODE_TARGET,
         )
     };
-    let target = section.and_then(|section| section.target(image, offset, 1));
+    let target = section.and_then(|section| section.target(table.sections, offset, 1));
     let domain = section.map_or("absolute", Section::name);
     let backing = if target.is_some() {
         ""
     } else {
         ", no backing byte"
     };
-    let label = if debug { "Debug" } else { "Public" };
+    let label = if debug {
+        table.label("Debug", "Shared debug")
+    } else {
+        table.label("Public", "Shared public")
+    };
     record_symbol(
         reader,
         image,
@@ -255,7 +301,7 @@ fn symbol(
             record: reader.range(at, table.position - at)?,
             target,
             status: StructureStatus::Interpreted,
-            detail: format!("{domain} {offset:08X}{backing}"),
+            detail: table.describe(format!("{domain} {offset:08X}{backing}")),
         },
     )
 }
@@ -269,18 +315,21 @@ fn import(
     let name = table.name(reader)?;
     let count = table.word(reader)?;
     table.check_words(reader, count, 4)?;
+    let label = table.label("Import", "Shared import");
     record_symbol(
         reader,
         image,
         &name,
         SymbolKind::Import,
         StructureRecord {
-            name: format!("Import {name}"),
+            name: format!("{label} {name}"),
             kind: StructureKind::Import,
             record: reader.range(at, table.position - at + u64::from(count) * 4)?,
             target: None,
             status: StructureStatus::Interpreted,
-            detail: format!("{count} references, external destination unresolved"),
+            detail: table.describe(format!(
+                "{count} references, external destination unresolved"
+            )),
         },
     )?;
     for _ in 0..count {
@@ -325,7 +374,7 @@ fn fixup(
     let word = table.word(reader)?;
     let section = Section::from_flag(word, CODE_SITE);
     let relative = word & !(CODE_TARGET | CODE_SITE);
-    let target = section.target(image, relative, 4);
+    let target = section.target(table.sections, relative, 4);
     let detail = match external {
         Some(_) if word & CODE_TARGET == 0 => "PC-relative external",
         Some(_) => "absolute external",
@@ -336,8 +385,13 @@ fn fixup(
         image,
         StructureRecord {
             name: external.map_or_else(
-                || "Local fixup".to_owned(),
-                |name| format!("Import site {name}"),
+                || table.label("Local fixup", "Shared local fixup"),
+                |name| {
+                    format!(
+                        "{} {name}",
+                        table.label("Import site", "Shared import site")
+                    )
+                },
             ),
             kind: StructureKind::Relocation,
             record: reader.range(at, 4)?,
@@ -347,23 +401,24 @@ fn fixup(
             } else {
                 StructureStatus::Unsupported
             },
-            detail: format!("{} {relative:08X}, {detail}", section.name()),
+            detail: table.describe(format!("{} {relative:08X}, {detail}", section.name())),
         },
     )?;
     if let (None, Some(site)) = (external, target) {
         // A local absolute fixup adds the selected section base to the stored word.
         let stored = u32::from_le_bytes(reader.read(site.offset.get())?);
         let base = Section::from_flag(word, CODE_TARGET);
-        if let Some(destination) = base.target(image, stored, 1) {
+        if let Some(destination) = base.target(table.sections, stored, 1) {
             reader.record(
                 image,
                 StructureRecord {
-                    name: "Local fixup destination".to_owned(),
+                    name: table.label("Local fixup destination", "Shared local fixup destination"),
                     kind: StructureKind::Relocation,
                     record: site,
                     target: Some(destination),
                     status: StructureStatus::Interpreted,
-                    detail: format!("stored offset {stored:08X} in {}", base.name()),
+                    detail: table
+                        .describe(format!("stored offset {stored:08X} in {}", base.name())),
                 },
             )?;
         }

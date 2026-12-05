@@ -45,6 +45,10 @@ mod macho_segment_conformance;
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
 mod ne_fixture;
+#[path = "../../../tests/fixtures/netware_images.rs"]
+mod netware_fixture;
+#[path = "../../../tests/fixtures/netware_shared_conformance.rs"]
+mod netware_shared_conformance;
 #[path = "../../../tests/fixtures/reference_mapping_conformance.rs"]
 mod reference_mapping_conformance;
 #[path = "../../../tests/fixtures/thumb_integer_conformance.rs"]
@@ -177,6 +181,7 @@ pub fn replay(target: Target) -> usize {
             + macho_dyld_conformance::check_independent_chains()
             + macho_dyld_conformance::check_segmented_chains()
             + macho_dyld_conformance::check_threaded_binds()
+            + netware_shared_conformance::check_shared()
             + a32_data_processing_conformance::check_operands()
             + a32_data_processing_conformance::check_pc_writes()
             + a32_multiply_conformance::check()

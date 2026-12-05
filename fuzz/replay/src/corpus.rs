@@ -1,7 +1,7 @@
 //! Original MIT-licensed generated fixtures. No executable samples are imported.
 //! The PE and sectionless ELF fixtures are shared with frontend symbol tests.
 
-use super::{dos_fixture, dyld_fixture};
+use super::{dos_fixture, dyld_fixture, netware_fixture};
 
 #[path = "../../../tests/fixtures/elf_compression.rs"]
 mod compression_fixture;
@@ -15,8 +15,6 @@ mod linear_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
-#[path = "../../../tests/fixtures/netware_images.rs"]
-mod netware_fixture;
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_fixture;
 #[path = "../../../tests/fixtures/pe_loader.rs"]
@@ -295,6 +293,14 @@ pub fn seeds() -> Vec<Seed> {
         ("netware-dsk", netware_fixture::netware(2)),
         ("netware-loader", netware_fixture::with_loader(0)),
         ("netware-auxiliary", netware_fixture::with_auxiliary(0)),
+        (
+            "netware-shared-embedded",
+            netware_fixture::with_shared(0, true).0,
+        ),
+        (
+            "netware-shared-headerless",
+            netware_fixture::with_shared(1, false).0,
+        ),
         ("elf64-symbols", elf()),
         ("macho64-symbols", macho()),
         ("fat-macho", fat_macho()),

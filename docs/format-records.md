@@ -815,8 +815,29 @@ copyright, extended, and vendor records. The first declared payload or
 counted loader table bounds the header area. An unknown marker stops
 inspection. A malformed record retains the checked marker span and a
 diagnostic while other tables remain available. Offset and count words
-in the extended and vendor records are visible as metadata. Their
-referenced loader data stays raw.
+in the extended and vendor records are visible as metadata.
+
+The `MeSsAgEs` SHARELIB descriptors provide file-absolute starts, byte
+lengths for code and initialized data, and entry counts for fixups,
+imports, publics, and debug symbols. The structure list follows each
+checked extent separately. The shared initialization and exit offsets
+are relative to shared code. Local fixups expose both the stored record
+and its affected bytes, with a separate target row when its stored
+offset identifies a backed destination. External references expose the
+stored name and backed sites. Shared symbols use file offsets, and F5
+continues to follow the host entry.
+
+Open Watcom appends the full subordinate file. In the 8 KiB preceding
+the first checked shared payload, a single matching embedded fixed
+header can be opened as its own record. GNU `nlmconv` can omit the
+subordinate header when copying its payload. The same checked descriptors
+work in both layouts. Invalid extents, conflicting headers, overlapping
+ranges, and unsupported embedded versions withhold the affected
+destinations. Independent checked records stay available. Packed
+payloads and the remaining vendor payload layouts stay outside this
+inspection.
+[Open Watcom SHARELIB writer](https://github.com/open-watcom/open-watcom-v2/blob/1092722bef724c5c55169e6bce55f18409c4eca7/bld/wl/c/loadnov.c#L319-L358) ·
+[GNU nlmconv SHARELIB writer](https://gnu.googlesource.com/binutils-gdb/+/0fda6bd286fe931a998c4d5322ad12a4ed610f87/binutils/nlmconv.c).
 
 F8 shows the optional Version row directly below Thread name when the
 whole version marker falls inside the first `C2h` bytes. The display
@@ -835,10 +856,10 @@ Changing only the fixed version word on linked examples produced
 raw views in registered HIEW for NLM versions 0, 2, 3, and 5, and for LAN
 and DSK version 3. The version 4 control opened the summary and followed
 the code entry. A linked `SHARELIB` host used the same reference header and
-entry workflow. Hiewbie exposes the stored `MeSsAgEs` offsets for the
-embedded shared image and the exact spans of their fields. The embedded
-module is available as raw file bytes. Packed modules and other module types remain
-outside the checked reader.
+entry workflow. On a regenerated host, WDump and `--structures` agree on
+shared code at `2D6h+Ah`, initialized data at `2E0h+4`, and the fixup record
+at `2E4h+4`. The embedded module starts at `173h`. Hiewbie follows the
+fixup site at `2D7h` and its checked destination at `2E0h`.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64

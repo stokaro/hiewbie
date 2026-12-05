@@ -1,7 +1,8 @@
 //! Optional NetWare/x86 metadata between the variable header and stored data.
 
+use super::shared::Shared;
 use super::{
-    ByteSource, Endian, Executable, FormatError, NetWareVersion, Reader, StructureKind,
+    ByteSource, Endian, Executable, FileRange, FormatError, NetWareVersion, Reader, StructureKind,
     StructureRecord, StructureStatus, u32_at,
 };
 
@@ -38,16 +39,29 @@ const EXTENDED_FIELDS: [&str; 29] = [
     "Reserved5",
 ];
 
+pub(super) struct Inspection {
+    pub(super) end: u64,
+    pub(super) shared: Option<Shared>,
+    pub(super) payloads: Vec<FileRange>,
+    pub(super) ambiguous_shared: bool,
+}
+
 pub(super) fn inspect(
     reader: &mut Reader<'_, impl ByteSource>,
     image: &mut Executable,
     mut at: u64,
     end: u64,
-) -> Result<(), FormatError> {
+) -> Result<Inspection, FormatError> {
+    let mut inspection = Inspection {
+        end: at,
+        shared: None,
+        payloads: Vec::new(),
+        ambiguous_shared: false,
+    };
     for _ in 0..MAX_HEADERS {
         let available = end - at;
         if available < 8 {
-            return Ok(());
+            return Ok(inspection);
         }
         let stamp = reader.read::<8>(at)?;
         let (name, stamp_size, parsed) = match &stamp {
@@ -55,9 +69,13 @@ pub(super) fn inspect(
             b"CoPyRiGh" if available >= 10 && reader.read::<2>(at + 8)? == *b"T=" => {
                 ("Copyright", 10, copyright(reader, image, at, available))
             }
-            b"MeSsAgEs" => ("Extended", 8, extended(reader, image, at, available)),
+            b"MeSsAgEs" => (
+                "Extended",
+                8,
+                extended(reader, image, at, available, &mut inspection),
+            ),
             b"CuStHeAd" => ("CustomHeader", 8, custom(reader, image, at, available)),
-            _ => return Ok(()),
+            _ => return Ok(inspection),
         };
         let (length, status, detail) = match parsed {
             Ok((length, detail)) => (length, StructureStatus::Interpreted, detail),
@@ -75,12 +93,14 @@ pub(super) fn inspect(
                 detail,
             },
         )?;
-        if status == StructureStatus::Unsupported {
-            return Ok(());
-        }
         at += length;
+        inspection.end = at;
+        if status == StructureStatus::Unsupported {
+            return Ok(inspection);
+        }
     }
-    reader.note(image, "NetWare auxiliary header count capped at 32.")
+    reader.note(image, "NetWare auxiliary header count capped at 32.")?;
+    Ok(inspection)
 }
 
 fn check_length(
@@ -170,18 +190,33 @@ fn extended(
     image: &mut Executable,
     at: u64,
     available: u64,
+    inspection: &mut Inspection,
 ) -> Result<(u64, String), FormatError> {
     const LENGTH: u64 = 8 + 4 * EXTENDED_FIELDS.len() as u64;
     check_length(reader, at, LENGTH, available)?;
     let fields = reader.read::<{ EXTENDED_FIELDS.len() * 4 }>(at + 8)?;
+    let word = |index: usize| u32_at(&fields, index * 4, Endian::Little);
     for (index, name) in EXTENDED_FIELDS.into_iter().enumerate() {
         reader.field(
             image,
             format!("NetWare.Extended.{name}"),
-            u64::from(u32_at(&fields, index * 4, Endian::Little)),
+            u64::from(word(index)),
             at + 8 + index as u64 * 4,
             4,
         )?;
+    }
+    if let Some(shared) = Shared::from_fields(at, word) {
+        inspection.ambiguous_shared |= inspection.shared.replace(shared).is_some();
+    }
+    for index in [1, 4, 6] {
+        let start = u64::from(word(index));
+        let length = u64::from(word(index + 1));
+        if length != 0
+            && start >= at + LENGTH
+            && let Ok(span) = reader.range(start, length)
+        {
+            inspection.payloads.push(span);
+        }
     }
     Ok((LENGTH, "Message and shared-loader metadata".into()))
 }

@@ -835,6 +835,31 @@ fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
 }
 
 #[test]
+fn netware_shared_exit_keeps_its_descriptor_and_file_target_separate() {
+    let (original, base) = netware::with_shared(0, true);
+    let mut ui = ui(&original);
+    for (action, expected) in [
+        (KeyCode::Char('r'), netware::SHARED_DESCRIPTOR + 52),
+        (KeyCode::Enter, base + netware::EXIT),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        key(&mut ui, KeyCode::End);
+        let output = screen(&mut ui, 100, 28);
+        assert!(output.contains("Shared exit"), "{output}");
+        assert!(output.contains("Record FO 13E+4"), "{output}");
+        assert!(output.contains("Target FO 420+1"), "{output}");
+        key(&mut ui, action);
+        assert_eq!(ui.editor.cursor().get(), expected as u64);
+    }
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), (netware::ENTRY + 0x100) as u64);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn netware_header_keys_follow_procedures_and_separate_payloads() {
     let original = netware::netware(1);
     let mut ui = ui(&original);
