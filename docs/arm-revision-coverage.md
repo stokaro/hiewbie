@@ -920,6 +920,23 @@ Ctrl+F6. Both left the source bytes and modification time intact and
 restored the terminal. The headless replay reports the two checked
 source offsets and their exact four-byte instructions.
 
+A separate licensed HIEW 8.63 and hiewbie `ccde5c81` replay used a
+generated 12-word ARM ELF32 fixture at 80×25 and 100×30. Both programs
+kept the same four-byte boundaries for all 12 words. HIEW decoded the
+literal `PLD` and final `MOV` controls and displayed `#UD` for the
+two `PLDW` forms, the four `PLI` forms, the reserved hint, and the
+three invalid encodings. Hiewbie rendered the six named ARMv7 forms
+and the reserved NOP slot according to the Arm tables. It kept the
+bad PC base, bad PC index, and damaged fixed field as four-byte
+diagnostic rows. The comparison measures Decode cells and widths at
+the two console sizes.
+
+Native macOS PTY replay of the same candidate revision opened a generated
+raw file at the shared target. F6 selected the literal `PLI` at file
+offset `0x40`, and Ctrl+F6 selected the adjacent load at `0x54`. F6
+selected the load directly under ARMv6 and ARMv6T2. All three runs
+preserved the input bytes and modification time and restored termios.
+
 ## Profile and navigation verification
 
 The [ARM/Thumb profile story](https://github.com/stokaro/hiewbie/issues/72)
