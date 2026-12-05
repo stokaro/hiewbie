@@ -25,6 +25,7 @@ MOCK_EDITOR = """
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import sys
 import termios
@@ -51,6 +52,17 @@ if command == b"v":
     time.sleep(0.4)
     os.write(1, b"Preview ready")
     command = os.read(0, 1)
+if command == b"r":
+    os.write(1, b"Processing...")
+    for step in range(150):
+        if select.select([0], [], [], 0.02)[0]:
+            command = os.read(0, 1)
+            break
+        os.write(1, b"Progress ")
+    if command == b"q":
+        os.write(1, b"Scan canceled")
+    else:
+        os.write(1, b"Scan completed")
 if command == b"p":
     temporary = Path("staged.bin")
     temporary.write_bytes(b"ABCDABCD")
@@ -193,6 +205,16 @@ class PtyLifecycleTests(unittest.TestCase):
             session.send(b"v", "wait for delayed preview", expect_output=b"Preview ready")
             self.assertIn(b"Input visiblePreview ready", session.output)
             session.send(b"q", "exit after preview", expect_exit=True)
+            session.finish()
+
+    def test_action_can_send_input_while_progress_keeps_redrawing(self) -> None:
+        with self.session() as session:
+            session.send(
+                b"r", "start a scan", expect_output=b"Processing...", wait_for_quiet=False
+            )
+            session.send(b"q", "cancel before the scan completes", expect_exit=True)
+            self.assertIn(b"Scan canceled", session.output)
+            self.assertNotIn(b"Scan completed", session.output)
             session.finish()
 
     def test_commit_waits_for_the_editor_redraw_after_inode_replacement(self) -> None:
