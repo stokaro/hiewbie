@@ -406,6 +406,21 @@ leave subsequent context unknown. [System replay](../tests/fixtures/arm_system_c
 [Arm A32 CPS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1966) ·
 [Arm BKPT](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=344).
 
+The licensed Windows HIEW 8.63 comparison used 80×25 and 100×30 consoles.
+The legal A32 controls agree on the `CPS` operands, breakpoint value, and
+`SETEND` byte order. HIEW prints `cps #0` for the reserved destination,
+displays the Monitor operand, and shows an unknown operand for the
+empty interrupt mask. It reports `#UD` for the fixed-field mutation and
+conditional breakpoint. Hiewbie `b359c53d` preserves the complete
+diagnostic rows and excludes Monitor from the selected ARMv6T2 profile.
+In the tested HIEW Thumb mode, each wide control is split into an
+undefined first halfword and a separately decoded second halfword.
+Both programs display the narrow `BKPT` control.
+
+Packaged Chromium replay checks both Thumb storage orders. It verifies
+raw bytes for a rejected mode, the unknown IT context after a rejected
+CPS, an unconditional breakpoint in IT, and the wide NOP hint.
+
 A32 `SWP` and `SWPB` reject PC operands and base-register overlap. Sharing
 the source and destination is valid. A32 word `LDREX` and `STREX` check
 the fixed fields and PC operands. `STREX` requires its status destination to

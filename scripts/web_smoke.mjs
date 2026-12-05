@@ -2068,6 +2068,37 @@ try {
     assert.deepEqual(await readFile(thumbMultipleFixture), thumbMultipleBytes);
     console.log("PASS: Chromium validated Thumb register lists and system fields and advanced IT over a reserved hint.");
 
+    for (const [order, encoded, rejected, hint] of [
+        ["little", "0CBF34BE01200CBFAFF353850120AFF32A80AFF30081", "AFF30081", "AFF32A80"],
+        ["big", "BF0CBE342001BF0CF3AF85532001F3AF802AF3AF8100", "F3AF8100", "F3AF802A"],
+    ]) {
+        const name = `thumb-cps-${order}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.from(encoded, "hex");
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the ${order}-endian Thumb system fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+        await mode("Decode");
+        await poll("Thumb CPS raw bytes, breakpoint, and wide historical hint", async () => {
+            const viewport = await text("#viewport");
+            return [
+                "bkpt 0x34",
+                "movne r0, 0x1",
+                "not permitted in a Thumb IT block",
+                "IT? movs r0, 0x1",
+                hint,
+                "nop.w",
+                rejected,
+                "invalid CPS destination mode",
+            ].every((part) => viewport.includes(part));
+        });
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium checked Thumb CPS, BKPT, and wide hints in both storage orders.");
+
     const thumbExceptionFixture = join(directory, "thumb-exception-return.bin");
     const thumbExceptionBytes = Buffer.from("DEF3008F30E800C030E801C0", "hex");
     await writeFile(thumbExceptionFixture, thumbExceptionBytes);
