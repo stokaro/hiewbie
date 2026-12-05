@@ -157,7 +157,7 @@ pub(crate) enum RelocatedValue {
     RelativePreferred(VirtualAddress),
     /// A local Mach-O fixup encodes the preferred target before pointer signing.
     AuthenticatedPreferred(VirtualAddress),
-    /// A binding or resolver can rewrite the slot with a runtime-only address.
+    /// A slot value depends on binding, a resolver, or an external loader cache.
     RuntimeDependent,
 }
 

@@ -494,6 +494,13 @@ pub fn seeds() -> Vec<Seed> {
             dyld_fixture::four_byte_chains(format),
         );
     }
+    for format in [4, 8, 11, 13] {
+        add(
+            Target::FormatsSymbols,
+            &format!("macho-dyld-cache-rebase-{format}"),
+            dyld_fixture::cache_chains(format),
+        );
+    }
     add(
         Target::FormatsSymbols,
         "macho-dyld-classic",

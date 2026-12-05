@@ -216,6 +216,53 @@ pub fn four_byte_chains(format: u16) -> Vec<u8> {
     bytes
 }
 
+pub fn cache_chains(format: u16) -> Vec<u8> {
+    let mut bytes = modern(match format {
+        4 => 3,
+        8 | 13 => 1,
+        11 => 6,
+        _ => unreachable!(),
+    });
+    put16(&mut bytes, CHAIN + 46, format);
+    put32(&mut bytes, CHAIN + 16, 0);
+    bytes[SLOT..SLOT + 0x20].fill(0);
+    match format {
+        4 => {
+            put32(&mut bytes, 4, 12);
+            put32(&mut bytes, 8, 9);
+            put32(&mut bytes, CODE, 0xe12f_ff1e);
+            put32(&mut bytes, SLOT, (3 << 30) | 0x400);
+            put32(&mut bytes, SLOT + 12, 0x1400);
+        }
+        8 => {
+            put32(&mut bytes, CODE, 0xd65f_03c0);
+            put16(&mut bytes, CHAIN + 62, (SLOT + 4) as u16);
+            put64(&mut bytes, SLOT + 4, (3 << 51) | (2 << 30) | 0x400);
+            put64(&mut bytes, SLOT + 16, 0x8003_1234_c000_0404);
+        }
+        11 => {
+            // The final encoded cache offset equals a local preferred VA.
+            put64(&mut bytes, 32 + 24, 0x1000);
+            put32(&mut bytes, CODE + 2, (SLOT + 16 - CODE - 6) as u32);
+            put16(&mut bytes, CHAIN + 62, (SLOT + 1) as u16);
+            put64(&mut bytes, SLOT + 1, (15 << 51) | (2 << 30) | 0x400);
+            put64(&mut bytes, SLOT + 16, 0x1400);
+        }
+        13 => {
+            put32(&mut bytes, CODE, 0xd65f_03c0);
+            put32(&mut bytes, 8, 2);
+            put64(&mut bytes, SLOT, (2 << 52) | (0xa5 << 34) | 0x2_0000_0400);
+            put64(
+                &mut bytes,
+                SLOT + 16,
+                (1 << 63) | (3 << 50) | (0x1234 << 34) | 0x3_0000_0404,
+            );
+        }
+        _ => unreachable!(),
+    }
+    bytes
+}
+
 pub fn classic() -> Vec<u8> {
     let mut info = command(0x8000_0022, 48);
     for (field, offset, length) in [

@@ -305,6 +305,129 @@ pub fn check_segmented_chains() -> usize {
     cases + 1
 }
 
+pub fn check_cache_chains() -> usize {
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    for (format, width, delta, slots) in [
+        (
+            4,
+            4,
+            3,
+            [
+                (f::SLOT, "shared-cache offset 0x400", ""),
+                (f::SLOT + 12, "shared-cache offset 0x1400", ""),
+            ],
+        ),
+        (
+            8,
+            8,
+            3,
+            [
+                (f::SLOT + 4, "kernel-cache level 2, offset 0x400", ""),
+                (
+                    f::SLOT + 16,
+                    "kernel-cache level 3, offset 0x404",
+                    "authenticated key 1, diversity 0x1234, address diversity true",
+                ),
+            ],
+        ),
+        (
+            11,
+            8,
+            15,
+            [
+                (f::SLOT + 1, "kernel-cache level 2, offset 0x400", ""),
+                (f::SLOT + 16, "kernel-cache level 0, offset 0x1400", ""),
+            ],
+        ),
+        (
+            13,
+            8,
+            2,
+            [
+                (f::SLOT, "shared-cache offset 0x200000400", "high byte 0xA5"),
+                (
+                    f::SLOT + 16,
+                    "shared-cache offset 0x300000404",
+                    "authenticated key 2, diversity 0x1234, address diversity true",
+                ),
+            ],
+        ),
+    ] {
+        let bytes = f::cache_chains(format);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.refresh_symbols();
+        for (index, (offset, address, detail)) in slots.into_iter().enumerate() {
+            let table = editor.symbols().unwrap();
+            let (symbol, row) = table
+                .entries
+                .iter()
+                .enumerate()
+                .find(|(_, row)| row.record.offset == file(offset))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing format {format} slot at {offset:#x}: {:?}",
+                        table.notes
+                    )
+                });
+            assert_eq!(row.kind, SymbolKind::Fixup);
+            assert_eq!(row.name, "Cache rebase");
+            assert_eq!(row.record.len, width);
+            assert_eq!(row.target, SymbolTarget::Unavailable);
+            assert!(row.detail.contains(address), "{}", row.detail);
+            if detail.is_empty() {
+                assert!(!row.detail.contains("authenticated key"));
+            } else {
+                assert!(row.detail.contains(detail), "{}", row.detail);
+            }
+            assert!(row.detail.contains("external cache base required"));
+            if index == 0 {
+                assert!(row.detail.contains(&format!("next delta units {delta}")));
+            }
+            let cursor = editor.cursor();
+            assert!(editor.dispatch(Command::GotoSymbol(symbol)).is_err());
+            assert_eq!(editor.cursor(), cursor);
+            editor.dispatch(Command::GotoSymbolRecord(symbol)).unwrap();
+            assert_eq!(editor.cursor(), file(offset));
+        }
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(file(f::CODE))).unwrap();
+        assert_eq!(find_reference(&mut editor), SearchProgress::NotFound);
+        assert!(editor.reference_hit().is_none());
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+        assert!(!editor.document().is_dirty());
+    }
+    let mut bytes = f::cache_chains(11);
+    f::put64(&mut bytes, f::SLOT + 1, (7 << 51) | 0x400);
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("overlapping or repeated Mach-O chained pointer"))
+    );
+    assert!(!table.entries.iter().any(|row| row.name == "Cache rebase"));
+
+    let mut bytes = f::segmented();
+    f::put16(&mut bytes, f::CHAIN + 72 + 6, 13);
+    f::put64(&mut bytes, f::NEXT_FILE, 0x9000);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor
+        .dispatch(Command::Goto(file(f::TARGET_FILE + 0x28)))
+        .unwrap();
+    assert_eq!(
+        find_reference(&mut editor),
+        SearchProgress::Found(file(f::SLOT))
+    );
+    assert_eq!(
+        editor.reference_relocation().unwrap().record.offset,
+        file(f::SLOT)
+    );
+    6
+}
+
 pub fn check_four_byte_chains() -> usize {
     let file = |offset: usize| FileOffset::new(offset as u64);
     let mut cases = 0;

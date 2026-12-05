@@ -22,3 +22,8 @@ fn segmented_chains_keep_physical_slots_and_checked_preferred_targets() {
 fn four_byte_chain_strides_keep_firmware_and_kernel_slots_distinct() {
     assert_eq!(conformance::check_four_byte_chains(), 11);
 }
+
+#[test]
+fn cache_chains_keep_slot_records_without_local_targets() {
+    assert_eq!(conformance::check_cache_chains(), 6);
+}
