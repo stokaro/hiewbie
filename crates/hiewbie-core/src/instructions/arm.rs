@@ -224,6 +224,13 @@ fn decode_arm_inner(
     }
     if mode == DecodeMode::Arm
         && let Ok(word) = <[u8; 4]>::try_from(input)
+        && let Some((status, reason)) =
+            armv6_system::a32_control_problem(u32::from_le_bytes(word), revision)
+    {
+        return fallback_with_reason(bytes, address, status, reason);
+    }
+    if mode == DecodeMode::Arm
+        && let Ok(word) = <[u8; 4]>::try_from(input)
         && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word), revision)
     {
         if let Some(revision) = revision
@@ -264,6 +271,11 @@ fn decode_arm_inner(
     let thumb2_prefix = thumb && revision != Some(ArmRevision::V6) && width == 4;
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
+    }
+    if thumb2_prefix
+        && let Some((status, reason)) = armv6_system::thumb_cps_problem(input, revision)
+    {
+        return fallback_with_reason(bytes, address, status, reason);
     }
     if (!thumb || thumb2_prefix)
         && let Some((status, reason)) = armv6_system::srs_problem(input, thumb, revision)

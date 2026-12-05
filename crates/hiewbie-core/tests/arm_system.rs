@@ -30,6 +30,16 @@ fn a32_literal_preload_checks_displacements_and_address_boundaries() {
 }
 
 #[test]
+fn processor_state_changes_preserve_profiles_and_reject_invalid_fields() {
+    assert_eq!(conformance::check_processor_state_changes(), 19500);
+}
+
+#[test]
+fn breakpoints_and_wide_hints_preserve_instruction_boundaries_and_it() {
+    assert_eq!(conformance::check_breakpoints_and_wide_hints(), 1068);
+}
+
+#[test]
 fn banked_register_transfers_use_the_a32_and_t32_selector_fields() {
     assert_eq!(conformance::check_banked_register_transfers(), 9250);
 }

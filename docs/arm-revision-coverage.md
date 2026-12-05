@@ -381,14 +381,30 @@ cases. Both programs decode the following `MOV`.
 
 The [system fixture](../tests/fixtures/arm-system-revision.tsv) uses LLVM MC
 23.1.6 encodings across ARM and Thumb, with a few field mutations. The
-unrestricted view retains named hints and decodes the allocated exclusive
-forms. ARMv6T2 renders its documented no-op hint encodings as `nop` or
-`nop.w`, retaining the condition and original bytes. The byte, halfword,
+unrestricted view retains supported named hints and decodes the allocated
+exclusive forms. ARMv6T2 renders the reserved narrow hints and the 256
+canonical wide hint encodings as `nop` or `nop.w`, retaining the
+condition and original bytes. The byte, halfword,
 and doubleword exclusive encodings and `CLREX` belong to ARMv6K in A32 and
 ARMv7 in T32. They remain outside the two qualified profiles.
 [A32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2497) ·
 [T32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2498) ·
 [Arm A32 and T32 hints](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1107)
+
+A32 and wide Thumb `CPS` check their fixed fields, interrupt masks, and
+encoded destination modes. The qualified profiles report Monitor and Hyp
+destinations as unsupported. Reserved modes and invalid mask or mode
+combinations keep their complete raw bytes. The shared tests cover the
+full field matrix, adjacent Thumb branches and hints, and both storage
+orders. The active processor mode remains runtime state.
+
+A32 `BKPT` requires the AL condition. Narrow Thumb `BKPT` keeps its
+original spelling in IT and consumes the slot. The next instruction
+retains its IT condition. Thumb `CPS` forms are invalid in IT and
+leave subsequent context unknown. [System replay](../tests/fixtures/arm_system_conformance.rs) ·
+[Arm Thumb CPS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1964) ·
+[Arm A32 CPS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1966) ·
+[Arm BKPT](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=344).
 
 A32 `SWP` and `SWPB` reject PC operands and base-register overlap. Sharing
 the source and destination is valid. A32 word `LDREX` and `STREX` check

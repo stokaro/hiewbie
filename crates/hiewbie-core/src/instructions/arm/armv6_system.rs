@@ -40,7 +40,7 @@ pub(super) fn srs_problem(
     };
     // The destination is encoded. The current mode and security state are runtime values.
     match mode {
-        0x10..=0x13 | 0x17 | 0x1b | 0x1f => None,
+        mode if baseline_mode(mode) => None,
         0x16 if revision.is_none() => None,
         0x16 => Some((
             DecodeStatus::Unsupported,
@@ -55,6 +55,96 @@ pub(super) fn srs_problem(
             "invalid SRS destination mode",
         )),
     }
+}
+
+fn baseline_mode(mode: u8) -> bool {
+    matches!(mode, 0x10..=0x13 | 0x17 | 0x1b | 0x1f)
+}
+
+// DDI 0406C.d, table A5-24 and B9.3.2. The CPS allocation includes
+// bits 15:9 that must be zero, and excludes the adjacent SETEND selector.
+pub(super) fn a32_control_problem(
+    word: u32,
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    if word >> 28 < 14 && word & 0x0ff0_00f0 == 0x0120_0070 {
+        // A8.8.24 requires AL for BKPT. The all-ones condition is a separate space.
+        return Some((
+            DecodeStatus::InvalidEncoding,
+            "A32 BKPT requires the AL condition",
+        ));
+    }
+    if !is_a32_cps(word) {
+        return None;
+    }
+    if word & 0xfe00 != 0 {
+        return Some((DecodeStatus::InvalidEncoding, "invalid A32 CPS fixed bits"));
+    }
+    cps_problem(
+        ((word >> 18) & 3) as u8,
+        word & 0x0002_0000 != 0,
+        ((word >> 6) & 7) as u8,
+        (word & 31) as u8,
+        revision,
+    )
+}
+
+pub(super) fn thumb_cps_problem(
+    bytes: &[u8],
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    let &[a, b, c, d] = bytes else { return None };
+    let first = u16::from_le_bytes([a, b]);
+    let second = u16::from_le_bytes([c, d]);
+    // DDI 0406C.d, A6-233/234. Bits 14 and 12 distinguish branches,
+    // while zero in bits 10:8 selects hints instead of CPS.
+    if first & 0xfff0 != 0xf3a0 || second & 0xd000 != 0x8000 || second & 0x0700 == 0 {
+        return None;
+    }
+    if first & 15 != 15 || second & 0x2800 != 0 {
+        return Some((
+            DecodeStatus::InvalidEncoding,
+            "invalid Thumb CPS fixed bits",
+        ));
+    }
+    cps_problem(
+        ((second >> 9) & 3) as u8,
+        second & 0x0100 != 0,
+        ((second >> 5) & 7) as u8,
+        (second & 31) as u8,
+        revision,
+    )
+}
+
+fn cps_problem(
+    effect: u8,
+    change_mode: bool,
+    flags: u8,
+    mode: u8,
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    if !matches!(
+        (effect, change_mode, flags),
+        (0, true, 0) | (2 | 3, _, 1..=7)
+    ) {
+        return Some((
+            DecodeStatus::InvalidEncoding,
+            "invalid CPS effect or interrupt mask",
+        ));
+    }
+    if !change_mode {
+        return (mode != 0).then_some((DecodeStatus::InvalidEncoding, "invalid CPS mode field"));
+    }
+    if matches!(mode, 0x16 | 0x1a) {
+        return revision.is_some().then_some((
+            DecodeStatus::Unsupported,
+            "CPS destination requires an optional processor extension",
+        ));
+    }
+    (!baseline_mode(mode)).then_some((
+        DecodeStatus::InvalidEncoding,
+        "invalid CPS destination mode",
+    ))
 }
 
 // DDI 0100I A4.1.38–39 and DDI 0406C.d B9.3.8, B9.3.11–12.
@@ -171,14 +261,21 @@ pub(super) fn thumb_v6t2_reserved_hint(
     bytes: &[u8],
     revision: Option<ArmRevision>,
 ) -> Option<Instruction> {
-    let [hint, 0xbf, ..] = bytes else { return None };
-    // Arm DDI 0406C.d, table A6-7. Reserved narrow hints have NOP behavior.
-    if revision != Some(ArmRevision::V6T2) || hint & 15 != 0 || *hint < 0x50 {
+    if revision != Some(ArmRevision::V6T2) {
         return None;
     }
+    // DDI 0406C.d, tables A6-7 and A6-14. Preserve the width of reserved
+    // hints and wide hints assigned semantics by later architectures.
+    let wide = match bytes {
+        [hint, 0xbf, ..] if hint & 15 == 0 && *hint >= 0x50 => false,
+        [0xaf, 0xf3, _, 0x80] => true,
+        _ => return None,
+    };
     Some(Instruction {
         opcode: Opcode::NOP,
+        wide,
         thumb: true,
+        thumb_w: wide,
         ..Instruction::default()
     })
 }
@@ -219,7 +316,7 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
             "setend be".to_owned()
         }));
     }
-    if is_cps(word) {
+    if is_a32_cps(word) {
         return Some(decode_cps(word));
     }
     let negative = word & 0x0080_0000 == 0;
@@ -280,13 +377,8 @@ pub(super) fn a32_preload_operand(word: u32, address: VirtualAddress) -> Option<
     ))))
 }
 
-fn is_cps(word: u32) -> bool {
-    word & 0xfff1_fe20 == 0xf100_0000
-}
-
-// Monitor and Hyp require optional extensions outside the integer profiles.
-pub(super) fn cps_optional_mode(word: u32) -> bool {
-    is_cps(word) && word & 0x0002_0000 != 0 && matches!(word & 0x1f, 0x16 | 0x1a)
+fn is_a32_cps(word: u32) -> bool {
+    word & 0xfff1_0020 == 0xf100_0000
 }
 
 fn decode_cps(word: u32) -> Result<String, &'static str> {
@@ -294,9 +386,6 @@ fn decode_cps(word: u32) -> Result<String, &'static str> {
     let mode = word & 0x1f;
     let flags = (word >> 6) & 7;
     let effect = (word >> 18) & 3;
-    if !change_mode && mode != 0 {
-        return Err("invalid ARM CPS mode field");
-    }
     let mut text = match (effect, flags) {
         (0, 0) if change_mode => return Ok(format!("cps 0x{mode:x}")),
         (2, 1..=7) => String::from("cpsie "),

@@ -769,6 +769,200 @@ pub fn check_a32_literal_preload() -> usize {
     cases
 }
 
+pub fn check_processor_state_changes() -> usize {
+    let mut cases = 0;
+    for mode in [DecodeMode::Arm, DecodeMode::Thumb] {
+        for endian in [Endian::Little, Endian::Big] {
+            for operation in 0..8 {
+                if operation == 0 && mode == DecodeMode::Thumb {
+                    // This entire selector belongs to wide hints.
+                    continue;
+                }
+                for flags in 0..8 {
+                    for target in 0..32 {
+                        let word = if mode == DecodeMode::Arm {
+                            0xf100_0000 | operation << 17 | flags << 6 | target
+                        } else {
+                            0x8000_f3af | operation << 24 | flags << 21 | target << 16
+                        };
+                        let bytes = storage(&u32::to_le_bytes(word), mode, endian);
+                        for revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+                            if mode == DecodeMode::Thumb && revision == Some(ArmRevision::V6) {
+                                continue;
+                            }
+                            let mut editor = code_editor(bytes.clone(), mode, endian, revision);
+                            let rows = editor.code_rows(1).unwrap();
+                            let row = &rows[0];
+                            let valid_mode = if operation % 2 == 0 {
+                                target == 0
+                            } else {
+                                [16, 17, 18, 19, 22, 23, 26, 27, 31].contains(&target)
+                            };
+                            let valid_mask = match operation {
+                                1 => flags == 0,
+                                4..=7 => flags != 0,
+                                _ => false,
+                            };
+                            let status = if !valid_mask || !valid_mode {
+                                DecodeStatus::InvalidEncoding
+                            } else if revision.is_some() && [22, 26].contains(&target) {
+                                DecodeStatus::Unsupported
+                            } else {
+                                DecodeStatus::Decoded
+                            };
+                            assert_eq!(row.instruction.status, status, "{word:08x}, {revision:?}");
+                            assert_eq!(row.instruction.bytes(), bytes);
+                            assert!(row.branch_target().is_none() && row.operand.is_none());
+                            if status == DecodeStatus::Decoded {
+                                let suffix = if mode == DecodeMode::Thumb { ".w" } else { "" };
+                                let expected = if operation == 1 {
+                                    format!("cps{suffix} 0x{target:x}")
+                                } else {
+                                    let name = if operation < 6 { "cpsie" } else { "cpsid" };
+                                    let mask = ["", "f", "i", "if", "a", "af", "ai", "aif"]
+                                        [flags as usize];
+                                    let mut expected = format!("{name}{suffix} {mask}");
+                                    if operation % 2 != 0 {
+                                        expected.push_str(&format!(", 0x{target:x}"));
+                                    }
+                                    expected
+                                };
+                                assert_eq!(row.instruction.text, expected, "{word:08x}");
+                            } else {
+                                assert!(row.instruction.text.starts_with("db "));
+                            }
+                            cases += 1;
+                        }
+                    }
+                }
+            }
+
+            // LLVM MC 23.1.6 for armv6t2-none-eabi and thumbv6t2-none-eabi.
+            let (control, fixed, expected) = if mode == DecodeMode::Arm {
+                (0xf10a_0093_u32, 0x0000_fe00, "cpsie i, 0x13")
+            } else {
+                (0x8553_f3af, 0x2800_000f, "cpsie.w i, 0x13")
+            };
+            let bytes = storage(&control.to_le_bytes(), mode, endian);
+            let address = VirtualAddress::new(0);
+            assert_eq!(
+                decode_one(&bytes, address, mode, endian).unwrap().text,
+                expected
+            );
+            cases += 1;
+            for bit in 0..32 {
+                let flip = 1 << bit;
+                if fixed & flip == 0 {
+                    continue;
+                }
+                let bytes = storage(&(control ^ flip).to_le_bytes(), mode, endian);
+                let row = decode_one(&bytes, address, mode, endian).unwrap();
+                assert_eq!(row.status, DecodeStatus::InvalidEncoding, "{bytes:02x?}");
+                assert_eq!(row.bytes(), bytes);
+                assert!(row.direct_branch.is_none() && row.address_operand.is_none());
+                cases += 1;
+            }
+            for cut in 1..4 {
+                let row = decode_one(&bytes[..cut], address, mode, endian).unwrap();
+                assert_eq!(row.status, DecodeStatus::Truncated);
+                assert_eq!(row.bytes(), &bytes[..cut]);
+                cases += 1;
+            }
+            if mode == DecodeMode::Thumb {
+                let mut editor = code_editor(bytes.clone(), mode, endian, Some(ArmRevision::V6));
+                let rows = editor.code_rows(2).unwrap();
+                assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
+                assert_eq!(rows[0].instruction.bytes(), &bytes[..2]);
+                assert_eq!(rows[1].instruction.bytes(), &bytes[2..]);
+                cases += 1;
+            }
+        }
+    }
+    cases
+}
+
+pub fn check_breakpoints_and_wide_hints() -> usize {
+    let address = VirtualAddress::new(0x1000);
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        for condition in 0..16 {
+            // LLVM MC BKPT #0x1234, with all possible condition-field values.
+            let word = (condition << 28) | 0x0121_2374;
+            let mode = DecodeMode::Arm;
+            let bytes = storage(&u32::to_le_bytes(word), mode, endian);
+            let row = decode_one(&bytes, address, mode, endian).unwrap();
+            assert_eq!(row.bytes(), bytes);
+            match condition {
+                14 => assert_eq!(row.text, "bkpt 0x1234"),
+                15 => assert!(!row.text.starts_with("bkpt")),
+                _ => {
+                    assert_eq!(row.status, DecodeStatus::InvalidEncoding);
+                    assert!(row.text.starts_with("db ") && row.text.contains("AL condition"));
+                }
+            }
+            assert!(row.direct_branch.is_none() && row.address_operand.is_none());
+            cases += 1;
+        }
+        let mode = DecodeMode::Thumb;
+        for value in 0..=u8::MAX {
+            let bytes = storage(&[value, 0xbe], mode, endian);
+            let row = decode_one(&bytes, address, mode, endian).unwrap();
+            assert_eq!(row.text, format!("bkpt 0x{value:x}"));
+            assert_eq!(row.bytes(), bytes);
+            assert_eq!(row.status, DecodeStatus::Decoded);
+            assert!(row.direct_branch.is_none() && row.address_operand.is_none());
+            cases += 1;
+
+            let bytes = storage(&[0xaf, 0xf3, value, 0x80], mode, endian);
+            let mut editor = code_editor(bytes.clone(), mode, endian, Some(ArmRevision::V6T2));
+            let rows = editor.code_rows(1).unwrap();
+            assert_eq!(rows[0].instruction.status, DecodeStatus::Decoded);
+            assert_eq!(rows[0].instruction.text, "nop.w");
+            assert_eq!(rows[0].instruction.bytes(), bytes);
+            assert!(rows[0].branch_target().is_none() && rows[0].operand.is_none());
+            cases += 1;
+        }
+
+        for upper in [0x95, 0xd5] {
+            // These share the first halfword of CPS but belong to B.W and BL.
+            let bytes = storage(&[0xaf, 0xf3, 0x53, upper], mode, endian);
+            let row = decode_one(&bytes, address, mode, endian).unwrap();
+            assert_eq!(row.status, DecodeStatus::Decoded);
+            assert_eq!(row.bytes(), bytes);
+            assert!(row.direct_branch.is_some());
+            cases += 1;
+        }
+        for (middle, expected, after) in [
+            (&[0x34, 0xbe][..], Some("bkpt 0x34"), "movne r0, 0x1"),
+            (&[0xaf, 0xf3, 0x14, 0x80], Some("nopeq.w"), "movne r0, 0x1"),
+            (&[0x62, 0xb6], None, "movs r0, 0x1"),
+            (&[0xaf, 0xf3, 0x53, 0x85], None, "movs r0, 0x1"),
+        ] {
+            let input = [&[0x0c, 0xbf][..], middle, &[1, 0x20]].concat();
+            let bytes = storage(&input, mode, endian);
+            let mut editor = code_editor(bytes.clone(), mode, endian, Some(ArmRevision::V6T2));
+            let rows = editor.code_rows(3).unwrap();
+            assert_eq!(rows[1].instruction.bytes(), &bytes[2..2 + middle.len()]);
+            if let Some(text) = expected {
+                assert_eq!(rows[1].instruction.status, DecodeStatus::Decoded);
+                assert_eq!(rows[1].instruction.text, text);
+            } else {
+                assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+                assert!(
+                    rows[1]
+                        .instruction
+                        .text
+                        .contains("not permitted in a Thumb IT block")
+                );
+            }
+            assert_eq!(rows[2].instruction.text, after);
+            assert_eq!(rows[2].thumb_it_unknown, expected.is_none());
+            cases += 1;
+        }
+    }
+    cases
+}
+
 fn storage(bytes: &[u8], mode: DecodeMode, endian: Endian) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     if endian == Endian::Big {

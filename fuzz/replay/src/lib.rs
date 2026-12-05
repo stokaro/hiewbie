@@ -182,6 +182,8 @@ pub fn replay(target: Target) -> usize {
             + arm_system_conformance::check_exception_returns()
             + arm_system_conformance::check_return_state_stores()
             + arm_system_conformance::check_a32_literal_preload()
+            + arm_system_conformance::check_processor_state_changes()
+            + arm_system_conformance::check_breakpoints_and_wide_hints()
             + arm_system_conformance::check_banked_register_transfers()
             + thumb_integer_conformance::check()
             + thumb_integer_conformance::check_thumb_fetch_address_limit()

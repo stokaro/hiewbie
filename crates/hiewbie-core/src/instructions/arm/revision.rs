@@ -31,7 +31,7 @@ pub(super) fn qualifies_supplement(profile: ArmRevision, word: u32) -> bool {
     if super::armv6_media::is_rbit(word) {
         return profile == ArmRevision::V6T2;
     }
-    word != super::armv6_system::A32_CLREX && !super::armv6_system::cps_optional_mode(word)
+    word != super::armv6_system::A32_CLREX
 }
 
 pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encoding: &[u8]) -> bool {
