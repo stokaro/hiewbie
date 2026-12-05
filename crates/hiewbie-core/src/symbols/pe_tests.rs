@@ -670,19 +670,50 @@ fn coff_damaged_owners_keep_raw_records_and_independent_definitions() {
 }
 
 #[test]
-fn coff_auxiliary_overrun_keeps_the_preceding_symbols_and_stops_before_the_string_table() {
+fn coff_auxiliary_overrun_keeps_the_owner_and_stops_before_the_string_table() {
     use loader_fixture::coff_auxiliary as f;
     for bits in [32, 64] {
-        let table = inspect(f::image(bits, true)).unwrap();
-        assert_eq!(table.entries.len(), 7);
-        assert_eq!(table.entries.last().unwrap().name, "later");
-        assert_eq!(table.coff_auxiliaries(0).len(), 3);
-        assert!(table.coff_auxiliaries(7).is_empty());
-        assert!(table.notes.iter().any(|note| {
-            note.contains(
-                "symbol 15 at FO A0E declares 1 auxiliary records beyond the symbol table",
-            )
-        }));
+        for (original, name, declared, available, target) in [
+            (f::image(bits, true), "last", 1, 0, 0x200),
+            (
+                f::with_partial_auxiliary_group(bits),
+                "long_final_symbol",
+                3,
+                2,
+                0x280,
+            ),
+        ] {
+            let (mut document, image) = loaded(original.clone());
+            let table = crate::symbols::inspect(&mut document, &image).unwrap();
+            assert_eq!(table.entries.len(), 8);
+            assert_eq!(table.entries[6].name, "later");
+            assert_eq!(table.coff_auxiliaries(0).len(), 3);
+            let owner = &table.entries[7];
+            assert_eq!(owner.name, name);
+            assert_eq!(owner.record.offset, FileOffset::new(0xa0e));
+            assert_eq!(owner.record.len, 18);
+            assert_eq!(
+                owner.target.file_offset(&image),
+                Ok(FileOffset::new(target))
+            );
+            let auxiliaries = table.coff_auxiliaries(7);
+            assert_eq!(auxiliaries.len(), available);
+            for (record, offset) in auxiliaries.iter().zip([0xa20, 0xa32]) {
+                assert_eq!(record.record.offset, FileOffset::new(offset));
+                assert_eq!(record.record.len, 18);
+                assert_eq!(record.detail, "Raw auxiliary record");
+                let mut bytes = [0; 18];
+                document.read_at(record.record.offset, &mut bytes).unwrap();
+                assert_eq!(bytes, original[offset as usize..offset as usize + 18]);
+            }
+            assert!(owner.detail.contains("Incomplete auxiliary group"));
+            assert!(table.notes.iter().any(|note| {
+                note.contains(&format!(
+                    "symbol 15 at FO A0E declares {declared} auxiliary records beyond the symbol table"
+                ))
+            }));
+            assert!(!document.is_dirty());
+        }
     }
 }
 

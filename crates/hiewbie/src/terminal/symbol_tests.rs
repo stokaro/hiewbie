@@ -49,6 +49,36 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
 }
 
 #[test]
+fn coff_truncated_auxiliary_group_can_follow_its_last_stored_record() {
+    for bits in [32, 64] {
+        let original = coff::with_partial_auxiliary_group(bits);
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = ui(&original);
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::Char('n'));
+            key(&mut ui, KeyCode::End);
+            let owner = screen(&mut ui, width, height);
+            assert!(owner.contains("long_final_symbol"), "{owner}");
+            assert!(owner.contains("Record FO A0E+12"), "{owner}");
+            key(&mut ui, KeyCode::Char('a'));
+            key(&mut ui, KeyCode::End);
+            let panel = screen(&mut ui, width, height);
+            assert!(
+                panel.contains("2 auxiliary records for long_final_symbol"),
+                "{panel}"
+            );
+            assert!(panel.contains("2  FO A32+12"), "{panel}");
+            assert!(panel.contains("Raw auxiliary record"), "{panel}");
+            assert!(!panel.contains("FO A44"), "{panel}");
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0xa32));
+            assert!(ui.dialog.is_none());
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
+}
+
+#[test]
 fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     let original = fixtures::pe64();
     let mut ui = ui(&original);

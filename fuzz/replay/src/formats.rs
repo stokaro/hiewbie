@@ -5,6 +5,46 @@ use hiewbie_core::{Document, FileOffset, formats, symbols};
 
 use crate::{source::Source, word};
 
+pub(crate) fn check_coff_auxiliary_overrun() -> usize {
+    use crate::pe_loader::coff_auxiliary as fixture;
+    use hiewbie_core::MemorySource;
+
+    let mut cases = 0;
+    for bits in [32, 64] {
+        for (original, name, target, offsets) in [
+            (fixture::image(bits, true), "last", 0x200, &[][..]),
+            (
+                fixture::with_partial_auxiliary_group(bits),
+                "long_final_symbol",
+                0x280,
+                &[0xa20, 0xa32][..],
+            ),
+        ] {
+            let mut document = Document::new(MemorySource::new(original));
+            let image = formats::inspect(&mut document, None).unwrap().unwrap();
+            let table = symbols::inspect(&mut document, &image).unwrap();
+            assert_eq!(table.entries.len(), 8);
+            let owner = &table.entries[7];
+            assert_eq!(owner.name, name);
+            assert_eq!(owner.record.offset, FileOffset::new(0xa0e));
+            assert_eq!(
+                owner.target.file_offset(&image),
+                Ok(FileOffset::new(target))
+            );
+            let auxiliaries = table.coff_auxiliaries(7);
+            assert_eq!(auxiliaries.len(), offsets.len());
+            for (record, &offset) in auxiliaries.iter().zip(offsets) {
+                assert_eq!(record.record.offset, FileOffset::new(offset));
+                assert_eq!(record.record.len, 18);
+                assert_eq!(record.detail, "Raw auxiliary record");
+            }
+            assert!(!document.is_dirty());
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub(crate) fn check(data: &[u8]) {
     let format_limit = if data.starts_with(b"\x7fELF") {
         formats::MAX_ELF_STRUCTURE_READ_BYTES

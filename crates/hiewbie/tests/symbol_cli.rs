@@ -37,6 +37,27 @@ fn coff_auxiliary_records_are_printed_under_the_primary_symbol() {
     }
 }
 
+#[test]
+fn cli_keeps_the_final_symbol_and_bounded_auxiliaries_after_an_overrun() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("coff-overrun.exe");
+    for bits in [32, 64] {
+        let original = coff::with_partial_auxiliary_group(bits);
+        fs::write(&path, &original).unwrap();
+        let symbols = text(invoke(&path, "--symbols"));
+        assert!(symbols.contains("Parsed symbols (8)"));
+        let owner = &symbols[symbols.find("[7] symbol long_final_symbol").unwrap()..];
+        assert!(owner.contains("file FO 0000000000000280"));
+        assert!(owner.contains("Record: FO 0000000000000A0E+12"));
+        assert!(owner.contains("Auxiliary [1] FO 0000000000000A20+12; Raw auxiliary record"));
+        assert!(owner.contains("Auxiliary [2] FO 0000000000000A32+12; Raw auxiliary record"));
+        assert!(owner.contains("Incomplete auxiliary group (2 stored)"));
+        assert!(!symbols.contains("fakeaux"));
+        assert!(!owner.contains("0000000000000A44"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
 fn invoke(path: &Path, argument: &str) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
         .arg(argument)

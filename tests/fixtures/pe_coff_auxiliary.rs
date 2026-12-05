@@ -70,3 +70,26 @@ pub fn with_damaged_owners(bits: u8) -> Vec<u8> {
     word(&mut bytes, TABLE + 18 * 14 + 12, 3);
     bytes
 }
+
+#[allow(
+    dead_code,
+    reason = "The shared fixture also serves CLI and terminal tests"
+)]
+pub fn with_partial_auxiliary_group(bits: u8) -> Vec<u8> {
+    let mut bytes = image(bits, false);
+    let owner = TABLE + 18 * 15;
+    let strings = TABLE + 18 * 18;
+    let name = "long_final_symbol";
+    bytes[owner..owner + 8].fill(0);
+    dword(&mut bytes, owner + 4, 4);
+    dword(&mut bytes, owner + 8, 0x80);
+    bytes[owner + 17] = 3;
+    // Two entries can be inspected before the declared string table. Give them
+    // names so that a reader skipping past the malformed owner is observable.
+    bytes[owner + 18..owner + 26].copy_from_slice(b"fakeaux1");
+    bytes[owner + 36..owner + 44].copy_from_slice(b"fakeaux2");
+    dword(&mut bytes, 0x90, 18);
+    dword(&mut bytes, strings, 5 + name.len() as u32);
+    bytes[strings + 4..strings + 4 + name.len()].copy_from_slice(name.as_bytes());
+    bytes
+}

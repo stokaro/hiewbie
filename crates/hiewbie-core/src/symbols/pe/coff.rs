@@ -41,17 +41,18 @@ pub(super) fn parse<S: ByteSource>(
     while index < layout.count {
         let at = layout.offset + index * RECORD_SIZE;
         let fields = reader.read::<18>(at)?;
-        let aux = usize::from(fields[17]);
-        if aux as u64 >= layout.count - index {
-            // The remaining records cannot be separated from this owner's auxiliaries.
+        let declared_aux = u64::from(fields[17]);
+        let available_aux = declared_aux.min(layout.count - index - 1);
+        let incomplete = available_aux < declared_aux;
+        let record = reader.range(at, RECORD_SIZE)?;
+        if incomplete {
             reader.note(
                 output,
                 &format!(
-                    "PE COFF symbol {index} at FO {:X} declares {aux} auxiliary records beyond the symbol table; remaining entries are unavailable.",
-                    reader.range(at, RECORD_SIZE)?.offset.get(),
+                    "PE COFF symbol {index} at FO {:X} declares {declared_aux} auxiliary records beyond the symbol table. {available_aux} stored.",
+                    record.offset.get(),
                 ),
             )?;
-            break;
         }
         let (name, mut defect) = match symbol_name(reader, at, &fields, strings, size) {
             Ok(name) => (name, None),
@@ -69,7 +70,6 @@ pub(super) fn parse<S: ByteSource>(
         }
         let storage = fields[16];
         let type_word = u16_at(&fields, 14, LE);
-        let record = reader.range(at, RECORD_SIZE)?;
         let mut entry = Symbol {
             name,
             kind: SymbolKind::Defined,
@@ -79,9 +79,14 @@ pub(super) fn parse<S: ByteSource>(
             record,
             size: None,
             detail: format!(
-                "COFF symbol {index}; class {storage}; type 0x{type_word:04X}; {aux} auxiliary records"
+                "COFF symbol {index}; class {storage}; type 0x{type_word:04X}; {declared_aux} auxiliary records"
             ),
         };
+        if incomplete {
+            entry.detail.push_str(&format!(
+                ". Incomplete auxiliary group ({available_aux} stored)"
+            ));
+        }
         match (section, &defect) {
             (_, Some(error)) => entry.detail.push_str(&format!("; {error}")),
             (0, None) => {
@@ -120,12 +125,12 @@ pub(super) fn parse<S: ByteSource>(
                 }
             }
         }
-        if aux != 0 {
+        if available_aux != 0 {
             let at = at + RECORD_SIZE;
-            let data = reader.bytes(at, aux * RECORD_SIZE as usize)?;
-            let mut rows = Vec::with_capacity(aux);
+            let data = reader.bytes(at, (available_aux * RECORD_SIZE) as usize)?;
+            let mut rows = Vec::with_capacity(available_aux as usize);
             for (position, bytes) in data.chunks_exact(RECORD_SIZE as usize).enumerate() {
-                let detail = if defect.is_some() {
+                let detail = if incomplete || defect.is_some() {
                     RAW_AUXILIARY.into()
                 } else {
                     auxiliary_detail(image, &entry.name, &fields, &data, position, bytes)
@@ -142,7 +147,7 @@ pub(super) fn parse<S: ByteSource>(
         if let Some(error) = defect {
             first_defect.get_or_insert(error);
         }
-        index += 1 + aux as u64;
+        index += 1 + available_aux;
     }
     if let Some(error) = first_defect {
         reader.note(

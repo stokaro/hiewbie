@@ -211,6 +211,14 @@ pub fn seeds() -> Vec<Seed> {
             pe_loader::coff_auxiliary::image(64, true),
         ),
         (
+            "pe32-coff-auxiliary-partial-overrun",
+            pe_loader::coff_auxiliary::with_partial_auxiliary_group(32),
+        ),
+        (
+            "pe64-coff-auxiliary-partial-overrun",
+            pe_loader::coff_auxiliary::with_partial_auxiliary_group(64),
+        ),
+        (
             "pe32-coff-auxiliary-damaged-owners",
             pe_loader::coff_auxiliary::with_damaged_owners(32),
         ),
@@ -806,7 +814,7 @@ mod tests {
             .filter(|seed| seed.name.starts_with("pe") && seed.name.contains("-coff-auxiliar"))
         {
             assert!(seed.bytes.len() <= crate::MAX_INPUT_BYTES);
-            let overrun = seed.name.ends_with("-overrun");
+            let partial_overrun = seed.name.ends_with("-partial-overrun");
             let damaged = seed.name.ends_with("-damaged-owners");
             let mut document = Document::new(MemorySource::new(seed.bytes));
             let image = formats::inspect(&mut document, None).unwrap().unwrap();
@@ -821,7 +829,15 @@ mod tests {
             );
             assert_eq!(records[2].record.offset.get(), 0x936);
             assert_eq!(table.entries[6].name, "later");
-            assert_eq!(table.entries.len(), if overrun { 7 } else { 8 });
+            assert_eq!(table.entries.len(), 8);
+            assert_eq!(
+                table.entries[7].name,
+                if partial_overrun {
+                    "long_final_symbol"
+                } else {
+                    "last"
+                }
+            );
             assert_eq!(
                 table.entries[2].name,
                 if damaged {

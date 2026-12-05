@@ -325,7 +325,15 @@ pointer/count descriptor and bounded symbol and string table ranges. Symbols
 shows checked section-relative definitions and individual auxiliary records
 under their primary owners. A malformed owner with a checked next-record
 boundary retains its own raw record and the auxiliary spans. Other symbols
-remain available with their checked definition targets.
+remain available with their checked definition targets. If the last owner
+declares more auxiliaries than fit, the list still shows its checked
+definition and marks the auxiliary group incomplete. Whole slots within
+the declared symbol table remain browsable as raw records. The following
+string table still resolves valid long names and never supplies auxiliary
+bytes. The [PE32 and PE32+ fixtures](../tests/fixtures/pe_coff_auxiliary.rs)
+cover zero and two stored auxiliaries. The latter case places the owner at
+`A0Eh`, the auxiliary records at `A20h` and `A32h`, the string table at
+`A44h`, and the definition at `280h`.
 
 Native Windows x64 checks of both widths at 80×25 and 100×35 used a
 malformed name in the primary record at file offset `96Ch`. Enter kept
