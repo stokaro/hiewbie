@@ -707,13 +707,13 @@ fn read_page<S: ByteSource>(
             let row = reader.read::<8>(at)?;
             let kind = word(&row, 6);
             let size = u64::from(word(&row, 4));
-            if !matches!(kind, 0 | 1 | 5) || size == 0 {
+            if !matches!(kind, 0 | 1 | 5 | 8) || size == 0 {
                 return Ok(Page {
                     kind,
                     raw: Ok(None),
                 });
             }
-            let start = if kind == 1 && header.get(0x4c) != 0 {
+            let start = if matches!(kind, 1 | 8) && header.get(0x4c) != 0 {
                 let iteration_base = header.get(0x4c);
                 if iteration_base < loader_end {
                     return Ok(Page {
@@ -821,6 +821,7 @@ fn populate_pages<S: ByteSource>(
                 (Layout::Le, 1) => Some(Compression::LeIterated(size as u32)),
                 (Layout::Lx, 1) => Some(Compression::LxIterated(size as u32)),
                 (Layout::Lx, 5) => Some(Compression::LxExepack2(size as u32)),
+                (Layout::Lx, 8) => Some(Compression::LxSixPack(size as u32)),
                 _ => None,
             };
             if let Some(raw) = raw
@@ -868,6 +869,10 @@ fn populate_pages<S: ByteSource>(
                 4 => "LE range page interpretation unavailable",
                 5 if expanded => "EXEPACK2 data; D opens the logical page",
                 5 if matches!(header.layout, Layout::Lx) => "EXEPACK2 data; no checked packed span",
+                8 if expanded => "OS/4 SixPack data; D opens the logical page",
+                8 if matches!(header.layout, Layout::Lx) => {
+                    "OS/4 SixPack data; no checked packed span"
+                }
                 _ => "unknown page attributes; no target",
             };
             let state = defect.as_deref().unwrap_or(state);

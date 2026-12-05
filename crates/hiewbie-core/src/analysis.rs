@@ -1942,9 +1942,19 @@ impl Analysis {
             }
             if netware {
                 instruction.address_operand = None;
-                instruction.direct_branch = instruction
-                    .direct_branch
-                    .filter(|target| self.operand_offset(target.address, document.len()).is_ok());
+                instruction.direct_branch = instruction.direct_branch.filter(|target| {
+                    self.executable.as_ref().is_some_and(|image| {
+                        image
+                            .netware_direct_target(
+                                FileRange {
+                                    offset,
+                                    len: instruction.length as u64,
+                                },
+                                target.address,
+                            )
+                            .is_some()
+                    })
+                });
             }
             let first = buffer[0];
             if group_padding

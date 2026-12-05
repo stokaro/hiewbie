@@ -125,6 +125,23 @@ pub(super) fn decode(
         };
         (opcode, [creg(rt), memory, option, Operand::Nothing])
     };
+    // DDI 0100I B3.2.1 and DDI 0406C.d B3.15.2 restrict CP15 to the
+    // primary register-transfer space. Individual registers and optional
+    // range operations may have narrower CPU-specific availability.
+    if cp == 15
+        && !matches!(
+            opcode,
+            Opcode::MCR(_, _, _, false)
+                | Opcode::MRC(_, _, _, false)
+                | Opcode::MCRR(_, _, false)
+                | Opcode::MRRC(_, _, false)
+        )
+    {
+        return Some(Err((
+            DecodeStatus::InvalidEncoding,
+            "undefined CP15 operation",
+        )));
+    }
     Some(Ok(Instruction {
         opcode,
         operands,

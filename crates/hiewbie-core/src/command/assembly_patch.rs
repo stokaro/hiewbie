@@ -9,6 +9,7 @@ use crate::document::MAX_EDIT_BYTES;
 use crate::formats::Endian;
 use crate::instructions::{
     DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, x86_assembly_source,
+    x86_stored_vex_length_variant,
 };
 
 /// The maximum replacement span selected by the caller.
@@ -173,8 +174,31 @@ impl<S: ByteSource> Editor<S> {
         Ok((mode, instruction))
     }
 
+    /// List Code patch candidates, including a qualified exact encoding of the unchanged prefill.
+    pub fn assemble_patch_candidates(&mut self, source: &str) -> Result<Vec<Vec<u8>>, Error> {
+        let (mode, instruction) = self.assembly_site()?;
+        self.patch_candidates_at_site(source, mode, &instruction)
+    }
+
+    fn patch_candidates_at_site(
+        &mut self,
+        source: &str,
+        mode: DecodeMode,
+        instruction: &DecodedInstruction,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        let mut candidates = self.assemble_at_cursor(source)?;
+        if mode.is_x86()
+            && instruction.status == DecodeStatus::Decoded
+            && source == instruction.text
+            && let Some(stored) = x86_stored_vex_length_variant(mode, instruction, &candidates)
+        {
+            candidates.push(stored);
+        }
+        Ok(candidates)
+    }
+
     /// Review one candidate at the current Code cursor without editing bytes.
-    /// The index uses the ordering returned by `assemble_at_cursor`.
+    /// The index uses the ordering returned by `assemble_patch_candidates`.
     pub fn preview_assembly_patch(
         &mut self,
         source: &str,
@@ -184,7 +208,7 @@ impl<S: ByteSource> Editor<S> {
     ) -> Result<AssemblyPatch, Error> {
         let (mode, instruction) = self.assembly_site()?;
         let bytes = self
-            .assemble_at_cursor(source)?
+            .patch_candidates_at_site(source, mode, &instruction)?
             .into_iter()
             .nth(candidate)
             .ok_or_else(|| analysis_error("No such assembly candidate"))?;

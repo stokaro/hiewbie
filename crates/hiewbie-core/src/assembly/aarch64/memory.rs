@@ -24,6 +24,8 @@ enum Offset {
 enum Class {
     W,
     X,
+    B,
+    H,
     S,
     D,
     Q,
@@ -36,6 +38,8 @@ impl Class {
 
     const fn shift(self) -> u32 {
         match self {
+            Self::B => 0,
+            Self::H => 1,
             Self::W | Self::S => 2,
             Self::X | Self::D => 3,
             Self::Q => 4,
@@ -102,6 +106,8 @@ pub(super) fn encode(
         let base = match rt.class {
             Class::W => 0xb900_0000,
             Class::X => 0xf900_0000,
+            Class::B => 0x3d00_0000,
+            Class::H => 0x7d00_0000,
             Class::S => 0xbd00_0000,
             Class::D => 0xfd00_0000,
             Class::Q => 0x3d80_0000,
@@ -183,6 +189,19 @@ fn pair(
             "LDPSW requires two X registers",
         ));
     }
+    let opcode = match first.class {
+        Class::W => 0x2900_0000,
+        Class::X if signed => 0x6900_0000,
+        Class::X => 0xa900_0000,
+        Class::B | Class::H => {
+            return Err(AssemblyError::UnsupportedForm(
+                "SIMD register pairs require S, D, or Q registers",
+            ));
+        }
+        Class::S => 0x2d00_0000,
+        Class::D => 0x6d00_0000,
+        Class::Q => 0xad00_0000,
+    };
     let shift = if signed { 2 } else { first.class.shift() };
     let (base, offset) = address(memory, operands.get(3).copied(), shift, resolve)?;
     let Offset::Immediate(displacement, mode) = offset else {
@@ -198,14 +217,6 @@ fn pair(
     check_writeback(mode, base, first)?;
     check_writeback(mode, base, second)?;
     let field = sized_field(displacement, 7, 1 << shift)?;
-    let opcode = match first.class {
-        Class::W => 0x2900_0000,
-        Class::X if signed => 0x6900_0000,
-        Class::X => 0xa900_0000,
-        Class::S => 0x2d00_0000,
-        Class::D => 0x6d00_0000,
-        Class::Q => 0xad00_0000,
-    };
     let opcode = match mode {
         IndexMode::Offset if non_temporal => opcode & !0x0100_0000,
         IndexMode::Offset => opcode,
@@ -429,6 +440,8 @@ fn register_offset(
 fn register(text: &str) -> Result<Transfer, AssemblyError> {
     let lower = text.to_ascii_lowercase();
     let class = match lower.as_bytes().first() {
+        Some(b'b') => Some(Class::B),
+        Some(b'h') => Some(Class::H),
         Some(b's') if lower != "sp" => Some(Class::S),
         Some(b'd') => Some(Class::D),
         Some(b'q') => Some(Class::Q),

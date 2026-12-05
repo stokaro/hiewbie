@@ -320,6 +320,30 @@ pub fn lx_with_packed_chain(exepack2: bool, compact: bool) -> Vec<u8> {
 }
 
 #[allow(dead_code)]
+pub const LX_SIXPACK_CHAIN: [u8; 20] = [
+    0xf1, 0x78, 0xfe, 0xa8, 0x80, 0x9e, 0x04, 0xc3, 0xc4, 0x13, 0x92, 0xf8, 0x7b, 0xa2, 0x7c, 0xbf,
+    0x00, 0x5e, 0x6b, 0x64,
+];
+
+/// The Gage test encoder generated this stream with the OS/4 distance classes.
+/// The decoded prefix contains the same two fixup words as the stored fixture.
+#[allow(dead_code)]
+pub fn lx_sixpack_chain(compact: bool) -> Vec<u8> {
+    let (mut bytes, start) = if compact {
+        (compact_with_fixups(true), DATA + 0x20)
+    } else {
+        (with_fixups(true), SECOND_PAGE)
+    };
+    // LX uses a shifted displacement from the explicit iteration map.
+    dword(&mut bytes, HEADER + 0x4c, (start - 0x20) as u32);
+    dword(&mut bytes, PAGES, 2);
+    word(&mut bytes, PAGES + 4, LX_SIXPACK_CHAIN.len() as u16);
+    word(&mut bytes, PAGES + 6, 8);
+    bytes[start..start + LX_SIXPACK_CHAIN.len()].copy_from_slice(&LX_SIXPACK_CHAIN);
+    bytes
+}
+
+#[allow(dead_code)]
 pub fn cross_page_ranges(lx: bool) -> Vec<u8> {
     let mut bytes = with_tables(lx);
     dword(&mut bytes, RESOURCE + 4, 0x100c);

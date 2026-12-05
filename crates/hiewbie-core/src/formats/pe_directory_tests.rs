@@ -356,31 +356,33 @@ fn pe_directory_diagnostic_is_browsable_and_invalidates_on_undo() {
 
 #[test]
 fn pe_directory_limit_keeps_known_payloads_and_exact_raw_suffix() {
-    let count = MAX_FORMAT_RECORDS + 10;
-    let section = 0x98 + 96 + count * 8;
-    let code = (section + 40).next_multiple_of(0x200);
-    let bytes = fixture::many_directory_entries_sample(count);
+    for (machine, minimum) in [(0x14c, 96), (0x8664, 112)] {
+        let count = MAX_FORMAT_RECORDS + 10;
+        let section = 0x98 + minimum + count * 8;
+        let code = (section + 40).next_multiple_of(0x200);
+        let bytes = fixture::many_directory_entries_sample(machine, count);
 
-    let image = parse(bytes);
-    assert_eq!(
-        image.va_to_file(image.entry.unwrap()),
-        Ok(FileOffset::new(code as u64))
-    );
-    assert_eq!(
-        record(&image, "PE.Certificate[1]").target,
-        Some(range(code as u64 + 0x598, 1))
-    );
-    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
-    let raw = image.records.last().unwrap();
-    assert_eq!(raw.name, "PE.DirectoryTable.RawSuffix");
-    assert_eq!(raw.status, StructureStatus::Unsupported);
-    assert_eq!(raw.target, None);
-    assert_eq!(
-        image.records[image.records.len() - 2].record.end().unwrap(),
-        raw.record.offset
-    );
-    assert_eq!(raw.record.end().unwrap(), FileOffset::new(section as u64));
-    assert!(image.file_layout().unwrap().inventory_incomplete());
+        let image = parse(bytes);
+        assert_eq!(
+            image.va_to_file(image.entry.unwrap()),
+            Ok(FileOffset::new(code as u64))
+        );
+        assert_eq!(
+            record(&image, "PE.Certificate[1]").target,
+            Some(range(code as u64 + 0x598, 1))
+        );
+        assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+        let raw = image.records.last().unwrap();
+        assert_eq!(raw.name, "PE.DirectoryTable.RawSuffix");
+        assert_eq!(raw.status, StructureStatus::Unsupported);
+        assert_eq!(raw.target, None);
+        assert_eq!(
+            image.records[image.records.len() - 2].record.end().unwrap(),
+            raw.record.offset
+        );
+        assert_eq!(raw.record.end().unwrap(), FileOffset::new(section as u64));
+        assert!(image.file_layout().unwrap().inventory_incomplete());
+    }
 }
 
 #[test]

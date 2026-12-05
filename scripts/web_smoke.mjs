@@ -143,6 +143,26 @@ try {
             key, ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true,
         })}))`,
     );
+    async function requestScreenDownload(name, trigger) {
+        const previous = await evaluate('document.querySelector("#download").getAttribute("href")');
+        let retried = false;
+        await trigger();
+        await poll(`the new ${name} download`, async () => {
+            const result = await evaluate(`(() => {
+                const link = document.querySelector("#download");
+                const href = link.getAttribute("href");
+                if (!link.hidden && link.download === ${JSON.stringify(name)} &&
+                    href && href !== ${JSON.stringify(previous)}) return "ready";
+                return document.querySelector("#status").textContent;
+            })()`);
+            if (result === "ready") return true;
+            if (!retried && result === "The screen changed. Press Alt+P again.") {
+                retried = true;
+                await key("p", false, true);
+            }
+            return false;
+        });
+    }
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
     const clickFormButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
@@ -309,8 +329,7 @@ try {
             };
         })()
     `);
-    await key("p", false, true);
-    await waitStatus("Screen ready");
+    await requestScreenDownload("tiny.bin.screen.txt", () => key("p", false, true));
     await click("#download");
     const stride = screenDimensions.columns + 1;
     const body = Buffer.alloc(stride * screenDimensions.rows, 0x20);
@@ -372,11 +391,10 @@ try {
 
     const localRequestsBeforeExport = requests.length;
     await key("F1");
-    await evaluate(`
+    await requestScreenDownload("tiny.bin.screen.txt", () => evaluate(`
         [...document.querySelectorAll("#dialog-form button")]
             .find((button) => button.textContent === "Save screen").click()
-    `);
-    await waitStatus("Screen ready");
+    `));
     assert((await text("#position")).includes("EDITMODE *"));
     assert.equal(await evaluate('document.querySelector("#download").download'), "tiny.bin.screen.txt");
     await evaluate(`
@@ -588,7 +606,7 @@ try {
     console.log("PASS: Chromium selected a full-width memory displacement, undid and redid the patch, and downloaded the exact bytes.");
 
     const vexSeedFixture = join(directory, "asm-vex-seed.bin");
-    const vexSeedOriginal = Buffer.from("C4E2652F548820C5E8C2CB1DC5E8C2CB3DC4E1F850CACC", "hex");
+    const vexSeedOriginal = Buffer.from("C4E2652F548820C5E8C2CB1DC5E8C2CB3DC4E1F850CAC4E2ED99CBCC", "hex");
     await writeFile(vexSeedFixture, vexSeedOriginal);
     await selectFile("#file", vexSeedFixture);
     await poll("the VEX assembly fixture", async () => (await text("#filename")) === "asm-vex-seed.bin");
@@ -596,11 +614,12 @@ try {
     await mode("Decode");
     await key("F3");
     await poll("the VEX assembly edit", async () => (await text("#position")).includes("EDITMODE"));
-    for (const [source, original, next] of [
+    for (const [source, original, next, defaultEncoding] of [
         ["vmaskmovpd [rax+rcx*4+0x20],ymm3,ymm2", "C4 E2 65 2F 54 88 20", "0000000000000007"],
         ["vcmpge_oqps xmm1,xmm2,xmm3", "C5 E8 C2 CB 1D", "000000000000000C"],
         ["vcmpps xmm1,xmm2,xmm3,0x3d", "C5 E8 C2 CB 3D", "0000000000000011"],
         ["vmovmskps rcx,xmm2", "C4 E1 F8 50 CA", "0000000000000016"],
+        ["vfmadd132sd xmm1,xmm2,xmm3", "C4 E2 ED 99 CB", "000000000000001B", "C4 E2 E9 99 CB"],
     ]) {
         await key("Tab");
         await poll(`architectural source for ${source}`, () => evaluate(
@@ -609,13 +628,21 @@ try {
         await poll(`the stored VEX encoding ${original}`, () => evaluate(`
             [...(document.querySelector("#dialog-form select")?.options ?? [])]
                 .some((option) => option.text === "${original}")`));
+        if (defaultEncoding) {
+            assert.equal(await evaluate('document.querySelector("#dialog-form select").selectedOptions[0].text'),
+                defaultEncoding);
+        }
         await evaluate(`(() => {
             const select = document.querySelector("#dialog-form select");
             select.value = [...select.options].find((option) => option.text === "${original}").value;
             select.dispatchEvent(new Event("change"));
         })()`);
-        await poll(`the unchanged VEX preview ${original}`, async () =>
-            (await text(".assembly-comparison")) === `Before\n${original}\nAfter\n${original}`);
+        // A pending review hides the comparison but retains its previous text.
+        await poll(`the unchanged VEX preview ${original}`, () => evaluate(`(() => {
+            const comparison = document.querySelector(".assembly-comparison");
+            return comparison && !comparison.hidden && comparison.textContent ===
+                ${JSON.stringify(`Before\n${original}\nAfter\n${original}`)};
+        })()`));
         await clickFormButton("Apply");
         await waitPosition(next);
         assert(!(await text("#position")).includes("EDITMODE *"));
@@ -671,7 +698,7 @@ try {
     console.log("PASS: Chromium rejected changed bytes and replayed the recorded encoding as one undoable overwrite.");
 
     const aarch64PatchFixture = join(directory, "arm64-asm-review.bin");
-    const aarch64Original = Buffer.from("83FCC111C0035FD6E0031FAA1F2003D5", "hex");
+    const aarch64Original = Buffer.from("83FCC111C0035FD6E0031FAA1F2003D50879693C", "hex");
     await writeFile(aarch64PatchFixture, aarch64Original);
     await selectFile("#file", aarch64PatchFixture);
     await poll("the AArch64 instruction patch fixture", async () => (await text("#filename")) === "arm64-asm-review.bin");
@@ -824,15 +851,29 @@ try {
     await poll("the sign-extending pair load preview", async () =>
         (await text(".assembly-comparison")) === "Before\n1F 20 03 D5\nAfter\nE3 97 FF 68");
     await clickFormButton("Apply");
+    await waitPosition("0000000000000010");
+    await clickLabel("F2 Asm");
+    await poll("the explicit zero shift in the SIMD byte load seed", () =>
+        evaluate('document.querySelector("#dialog-form input")?.value === "ldr b8, [x8, x9, lsl #0]"'));
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the original SIMD byte load word in the preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\n08 79 69 3C");
+    await key("Escape");
+    await waitPosition("0000000000000010");
+    await clickLabel("F2 Asm");
+    await submit("str h31, [sp], #-2");
+    await poll("the post-indexed SIMD halfword store in the preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\nFF E7 1F 7C");
+    await clickFormButton("Apply");
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     assert.deepEqual(await downloadBytes("arm64-asm-review.bin.patched", aarch64Original.length),
-        Buffer.from("020000141F2003D5E0873FC8E397FF68", "hex"));
+        Buffer.from("020000141F2003D5E0873FC8E397FF68FFE71F7C", "hex"));
     assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
     await key("Escape");
     await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium round-tripped the CSSC seed, previewed and canceled FP, system, atomic, and SIMD patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
+    console.log("PASS: Chromium round-tripped CSSC and SIMD byte seeds, previewed and canceled FP, system, atomic, and SIMD patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
 
     const semanticFixture = join(directory, "semantic-search.bin");
     const semanticBytes = Buffer.alloc(0x60, 0x90);
@@ -2888,6 +2929,34 @@ try {
     assert.deepEqual(await readFile(thumbPlainImmediate), thumbPlainImmediateBytes);
     console.log("PASS: Chromium listed Thumb ADR sources with their selected revision and rejected a PC destination.");
 
+    const thumbCoprocessor = join(directory, "thumb-coprocessor.bin");
+    const thumbCoprocessorBytes = Buffer.from("9FED014F1FED004600BF00BF", "hex");
+    await writeFile(thumbCoprocessor, thumbCoprocessorBytes);
+    await selectFile("#file", thumbCoprocessor);
+    await poll("the Thumb coprocessor fixture", async () =>
+        (await text("#filename")) === "thumb-coprocessor.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("the reserved CP15 operation and negative-zero CP6 literal", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("undefined CP15 operation") &&
+            viewport.includes("ldc p6, c4, [pc, -0x0]");
+    });
+    await goto("8");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000004.*1FED0046/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000004");
+    await key("Backspace");
+    await waitPosition("0000000000000008");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    assert.deepEqual(await readFile(thumbCoprocessor), thumbCoprocessorBytes);
+    console.log("PASS: Chromium kept the signed zero on the Thumb literal and excluded the reserved CP15 word from F6.");
+
     const thumbSingleTransfer = join(directory, "thumb-single-transfer.bin");
     const thumbSingleBytes = Buffer.from("9FF80CF09FF908F0BFF904F0CFF8042000BF", "hex");
     await writeFile(thumbSingleTransfer, thumbSingleBytes);
@@ -3123,6 +3192,40 @@ try {
     await waitPosition("0000000000000054");
     assert.deepEqual(await readFile(mzFixture), mzBytes);
     console.log("PASS: Chromium found a relocated DOS MZ far jump and a near jump in its established code segment.");
+
+    const netwareFixture = join(directory, "mapped-references.nlm");
+    const netwareBytes = Buffer.alloc(0xe0);
+    netwareBytes.write("NetWare Loadable Module\x1a", 0, "ascii");
+    netwareBytes[28] = 9;
+    netwareBytes.write("PROBE.NLM", 29, "ascii");
+    for (const [at, value] of [
+        [24, 4], [42, 0xa0], [46, 0x10], [50, 0xc0], [54, 4], [78, 0xd0], [82, 1],
+        [0xc0, 8], [0xd0, 0x80000000],
+    ]) {
+        netwareBytes.writeUInt32LE(value, at);
+    }
+    netwareBytes.fill(0x90, 0xa0, 0xb0);
+    netwareBytes.set(Buffer.from("E803000000", "hex"), 0xa0);
+    netwareBytes[0xa8] = 0xc3;
+    await writeFile(netwareFixture, netwareBytes);
+    await selectFile("#file", netwareFixture);
+    await poll("NetWare reference fixture", async () => (await text("#filename")) === "mapped-references.nlm");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":168}');
+    await key("F6");
+    await waitPosition("00000000000000A0");
+    await key("F6", true);
+    await waitPosition("00000000000000C0");
+    await poll("NetWare fixup opens in Hex", async () => (await text("#position")).includes(" Hex "));
+    await runNamed("navigate.goto", '{"offset":168}');
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text("#popup"), /References to NetWare code\+8/);
+    assert.match(await text(referenceRows), /00000000000000A0.*Branch.*E803000000/);
+    assert.match(await text(referenceRows), /00000000000000C0.*Relocated pointer.*08000000/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(netwareFixture), netwareBytes);
+    console.log("PASS: Chromium found a NetWare near branch and a checked fixup in file-only data.");
 
     for (const [kind, segment, offset, target, instruction] of [
         ["far", 1, 4, "0000000000000054", "2E66FF1E2000"],

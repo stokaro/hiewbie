@@ -46,12 +46,16 @@ pub enum Compression {
     LeIterated(u32),
     LxIterated(u32),
     LxExepack2(u32),
+    LxSixPack(u32),
     Unknown(u32),
 }
 
 impl Compression {
     pub const fn is_lx_page(self) -> bool {
-        matches!(self, Self::LxIterated(_) | Self::LxExepack2(_))
+        matches!(
+            self,
+            Self::LxIterated(_) | Self::LxExepack2(_) | Self::LxSixPack(_)
+        )
     }
 
     pub(crate) const fn is_linear_page(self) -> bool {
@@ -69,6 +73,7 @@ impl fmt::Display for Compression {
             Self::LeIterated(_) => f.write_str("LE iteration records"),
             Self::LxIterated(_) => f.write_str("EXEPACK:1"),
             Self::LxExepack2(_) => f.write_str("EXEPACK:2"),
+            Self::LxSixPack(_) => f.write_str("OS/4 SixPack"),
             Self::Unknown(code) => write!(f, "unknown ({code})"),
         }
     }
@@ -229,7 +234,8 @@ impl DecodeSection {
         }
         if let Compression::LeIterated(page_len)
         | Compression::LxIterated(page_len)
-        | Compression::LxExepack2(page_len) = source.encoding
+        | Compression::LxExepack2(page_len)
+        | Compression::LxSixPack(page_len) = source.encoding
         {
             let page_len = u64::from(page_len);
             if page_len == 0
@@ -410,6 +416,7 @@ impl DecodeSection {
                 | Compression::LeIterated(_)
                 | Compression::LxIterated(_)
                 | Compression::LxExepack2(_)
+                | Compression::LxSixPack(_)
                 | Compression::Unknown(_) => unreachable!("validated ELF compression type"),
             });
         }

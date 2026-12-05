@@ -1,5 +1,8 @@
 #[path = "../../../tests/fixtures/x86_decode_conformance.rs"]
 mod conformance;
+#[path = "../../../tests/fixtures/symbol_images.rs"]
+#[allow(dead_code, reason = "This test only uses the generated PE image")]
+mod symbol_fixture;
 
 #[test]
 fn x86_extension_corpus_preserves_length_operands_and_bounded_truncation() {
@@ -44,6 +47,19 @@ fn hiew_avx_memory_rows_preserve_boundaries_and_aligned_references() {
 #[test]
 fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
     assert_eq!(conformance::check_hiew_system_boundaries(), 673);
+}
+
+#[test]
+fn hiew_invalidation_rows_preserve_following_references_and_portable_shapes() {
+    assert_eq!(
+        conformance::check_hiew_invalidation_boundaries(symbol_fixture::pe64),
+        234
+    );
+}
+
+#[test]
+fn hiew_special_registers_preserve_operands_and_following_references() {
+    assert_eq!(conformance::check_hiew_special_register_moves(), 461);
 }
 
 #[test]

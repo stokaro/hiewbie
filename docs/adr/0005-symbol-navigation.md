@@ -54,6 +54,16 @@ unavailable. The separate bound-import directory remains visible in the
 unfiltered import view. A rejected optional delay table drops its descriptors
 together with its partial symbol rows.
 
+Ordinary import inspection can retain a complete DLL descriptor when its
+name or paired thunk tables are malformed. The descriptor owns one raw
+metadata row with an unavailable target and a diagnostic. Thunk rows from
+that descriptor are discarded. Later descriptors remain independently
+inspectable. A damaged directory extent limits the walk to the contiguous
+checked prefix of complete descriptors. Code operand labels continue to
+require complete import tables. Independent delay, bound, and COFF tables
+remain accessible if ordinary descriptor inspection reports a local error.
+[PE import directory layout](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-directory-table)
+
 PE export rows retain the exact stored RVA, name presence, and optional
 forwarder string. The PE export list uses this metadata to sort and filter
 its rows while keeping the shared symbol index for navigation. An ordinal
@@ -130,10 +140,14 @@ inspectable records. Each auxiliary entry has its own 18-byte span under its
 primary symbol. The reader interprets file names across all consecutive file
 records, function definitions, `.bf` and `.ef`, weak externals, and
 section definitions. It shows stored indices and numeric fields without
-following them as runtime destinations. An unknown layout remains a raw row.
-An auxiliary count beyond the table stops the COFF walk at that owner and
-reports the available prefix. The symbol reader does not guess an entry
-boundary beyond the error.
+following them as runtime destinations. Section definitions show the stored
+16-bit associated section number and the separate selection byte. An unknown
+layout remains a raw row. An invalid name or section ordinal leaves its owner
+and auxiliaries available as raw records when the auxiliary count establishes
+the next record boundary. Unrelated checked symbols still have their original
+targets. An auxiliary count beyond the table stops the COFF walk at that owner
+and reports the available prefix.
+[Microsoft PE/COFF auxiliary formats](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#auxiliary-symbol-records)
 
 Structures retains the CodeView directory entry and its checked payload. RSDS
 exposes GUID, age and the external PDB path. NB10 exposes the offset, timestamp
@@ -205,9 +219,11 @@ data preserves independently validated symbol rows.
 
 Undefined symbols can follow a unique, fully file-backed `JUMP_SLOT` or
 `GLOB_DAT` relocation slot. The symbol and its relocation have distinct
-source records. Multiple distinct file-backed slots leave the symbol target
-unavailable. The supported machine/class combinations and budgets are in the
-[ELF structure contract](../elf-structures.md#loader-metadata). No libraries
+source records. A symbol with multiple checked slots cannot follow a unique
+target. A slot claimed by distinct relocation symbols leaves those imports
+without a target. The symbol detail keeps the checked relocation source range
+for a rejected slot. The supported machine/class combinations and budgets
+are in the [ELF structure contract](../elf-structures.md#loader-metadata). No libraries
 or resolver code are loaded or executed. Runtime load bias, interposition,
 GNU IFUNC results, unsupported relocation families, and logical compressed
 payloads remain outside this inventory.

@@ -1,5 +1,8 @@
 use super::*;
-use crate::{Command, Editor, MemorySource, instructions::DecodeMode};
+use crate::references::{ReferenceDomain, ReferenceKind};
+use crate::{
+    Command, Editor, MemorySource, ReferenceListProgress, SearchProgress, instructions::DecodeMode,
+};
 
 #[path = "../../../../tests/fixtures/netware_images.rs"]
 mod fixture;
@@ -18,6 +21,19 @@ fn range(start: usize, len: u64) -> FileRange {
 
 fn inspect_bytes(bytes: Vec<u8>) -> Result<Option<Executable>, FormatError> {
     inspect(&mut Document::new(MemorySource::new(bytes)), None)
+}
+
+fn complete_reference_list(editor: &mut Editor<MemorySource>) -> ReferenceListProgress {
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    (0..256)
+        .map(|_| editor.step_reference_list(1).unwrap())
+        .find(|progress| *progress != ReferenceListProgress::Scanning)
+        .expect("NetWare reference list must finish")
 }
 
 #[test]
@@ -371,6 +387,168 @@ fn loader_records_keep_names_sites_and_destinations_distinct() {
         assert_eq!(current, bytes);
         assert!(!editor.document().is_dirty());
     }
+}
+
+#[test]
+fn netware_references_join_unmodified_branches_and_checked_local_fixups() {
+    for (module, bytewise) in [(0, false), (1, true), (2, false)] {
+        let file = fixture::with_code_references(module);
+        let mut editor = Editor::new(Document::new(MemorySource::new(file)), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Code))
+            .unwrap();
+        editor.dispatch(Command::Goto(offset(CODE + 0x1b))).unwrap();
+        assert!(editor.code_rows(1).unwrap()[0].branch_target().is_none());
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor(), offset(CODE + 0x1b));
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+
+        editor.dispatch(Command::Goto(offset(CODE + 0xc))).unwrap();
+        assert!(editor.code_rows(1).unwrap()[0].branch_target().is_some());
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), offset(ENTRY));
+        if bytewise {
+            editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        }
+        assert_eq!(
+            complete_reference_list(&mut editor),
+            ReferenceListProgress::Complete
+        );
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.query().domain, ReferenceDomain::NetWareCode);
+        assert_eq!(list.query().bytewise, bytewise);
+        assert_eq!(
+            list.hits()
+                .iter()
+                .map(|hit| (hit.source, hit.kind))
+                .collect::<Vec<_>>(),
+            [
+                (range(CODE + 0xc, 5), ReferenceKind::Branch),
+                (
+                    range(CODE + 0x14, 4),
+                    ReferenceKind::Relocation {
+                        record: range(0x180, 4)
+                    }
+                ),
+                (
+                    range(DATA + 4, 4),
+                    ReferenceKind::Relocation {
+                        record: range(0x184, 4)
+                    }
+                ),
+            ]
+        );
+        assert_eq!(list.hits()[2].bytes(), &[4, 0, 0, 0]);
+        assert_eq!(list.hits()[2].destination, VirtualAddress::new(4));
+        editor.dispatch(Command::FollowReferenceHit(2)).unwrap();
+        assert_eq!(editor.cursor(), offset(DATA + 4));
+        assert_eq!(editor.mode(), crate::ViewMode::Hex);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), offset(ENTRY));
+    }
+}
+
+#[test]
+fn netware_overlapping_and_truncated_fixups_cannot_produce_a_reference() {
+    for duplicate in [true, false] {
+        let mut file = fixture::with_code_references(0);
+        if duplicate {
+            // External absolute binding overlaps the code-base data fixup.
+            put32(&mut file, 0x1a7, 0x80000006);
+        } else {
+            // The import count exceeds the checked table extent.
+            put32(&mut file, 0x19f, 20);
+        }
+        let mut editor = Editor::new(Document::new(MemorySource::new(file)), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Hex))
+            .unwrap();
+        editor.dispatch(Command::Goto(offset(ENTRY))).unwrap();
+        assert_eq!(
+            complete_reference_list(&mut editor),
+            ReferenceListProgress::Incomplete
+        );
+        let list = editor.reference_list().unwrap();
+        let hit_offsets: Vec<_> = list.hits().iter().map(|hit| hit.source.offset).collect();
+        assert_eq!(
+            hit_offsets,
+            if duplicate {
+                vec![offset(CODE + 0xc), offset(CODE + 0x14)]
+            } else {
+                vec![]
+            }
+        );
+        let image = editor.executable().unwrap();
+        let conflicted = image
+            .records
+            .iter()
+            .find(|row| row.record == range(DATA + 4, 4))
+            .unwrap();
+        assert_eq!(conflicted.target, None);
+        let record = image
+            .records
+            .iter()
+            .find(|row| row.record == range(0x184, 4))
+            .unwrap();
+        assert_eq!(record.target, Some(range(DATA + 4, 4)));
+        assert_eq!(editor.cursor(), offset(ENTRY));
+    }
+}
+
+#[test]
+fn netware_references_cancel_repeat_and_refresh_after_an_edited_pointer() {
+    let file = fixture::with_code_references(0);
+    let mut editor = Editor::new(Document::new(MemorySource::new(file)), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor.dispatch(Command::Goto(offset(ENTRY))).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert!(matches!(
+        editor.step_search(1).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    editor.cancel_search();
+    assert_eq!(editor.cursor(), offset(ENTRY));
+    assert_eq!(editor.step_search(1).unwrap(), None);
+
+    editor.dispatch(Command::FindReferences).unwrap();
+    for (index, expected) in [CODE + 0xc, CODE + 0x14, DATA + 4].into_iter().enumerate() {
+        let result = (0..256)
+            .filter_map(|_| editor.step_search(1).unwrap())
+            .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+        assert_eq!(result, Some(SearchProgress::Found(offset(expected))));
+        if index < 2 {
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+    }
+
+    editor.dispatch(Command::Goto(offset(ENTRY))).unwrap();
+    assert_eq!(
+        complete_reference_list(&mut editor),
+        ReferenceListProgress::Complete
+    );
+    editor
+        .document_mut()
+        .overwrite(offset(DATA + 4), &[8])
+        .unwrap();
+    assert!(editor.dispatch(Command::FollowReferenceHit(2)).is_err());
+    assert_eq!(editor.cursor(), offset(ENTRY));
+    assert_eq!(
+        complete_reference_list(&mut editor),
+        ReferenceListProgress::Complete
+    );
+    assert_eq!(editor.reference_list().unwrap().hits().len(), 2);
+    assert!(editor.document_mut().undo().unwrap());
+    assert!(editor.reference_list().is_none());
+    assert_eq!(
+        complete_reference_list(&mut editor),
+        ReferenceListProgress::Complete
+    );
+    assert_eq!(
+        editor.reference_list().unwrap().hits()[2].bytes(),
+        &[4, 0, 0, 0]
+    );
 }
 
 #[test]

@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
-use super::{ArmRevision, DecodeStatus};
+use super::{ArmRevision, DecodeStatus, condition_from_bits};
 
 pub(super) const A32_CLREX: u32 = 0xf57f_f01f;
 
@@ -204,6 +204,70 @@ pub(super) fn normalize_a32(decoded: &mut Instruction, word: u32) {
     }
 }
 
+// Arm DDI 0406C.d, B9.3.5 and B9.3.14. These encodings describe
+// exceptions whose destinations depend on processor state.
+pub(super) fn exception_call(
+    bytes: &[u8],
+    thumb: bool,
+) -> Option<Result<Instruction, &'static str>> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?);
+    let (opcode, immediate, condition) = if thumb {
+        let word = word.rotate_left(16);
+        match word & 0xfff0_f000 {
+            0xf7e0_8000 => (
+                Opcode::HVC,
+                ((word >> 4) & 0xf000) | (word & 0xfff),
+                condition_from_bits(14),
+            ),
+            0xf7f0_8000 => {
+                if word & 0xfff != 0 {
+                    return Some(Err("invalid Thumb SMC fixed bits"));
+                }
+                (Opcode::SMC, (word >> 16) & 15, condition_from_bits(14))
+            }
+            _ => return None,
+        }
+    } else {
+        let condition = (word >> 28) as u8;
+        if condition == 15 {
+            return None;
+        }
+        match word & 0x0ff0_00f0 {
+            0x0140_0070 => {
+                if condition != 14 {
+                    return Some(Err("A32 HVC requires the AL condition"));
+                }
+                (
+                    Opcode::HVC,
+                    ((word >> 4) & 0xfff0) | (word & 15),
+                    condition_from_bits(condition),
+                )
+            }
+            0x0160_0070 => {
+                if word & 0x000f_ff00 != 0 {
+                    return Some(Err("invalid A32 SMC fixed bits"));
+                }
+                (Opcode::SMC, word & 15, condition_from_bits(condition))
+            }
+            _ => return None,
+        }
+    };
+    Some(Ok(Instruction {
+        condition,
+        opcode,
+        operands: [
+            Operand::Imm32(immediate),
+            Operand::Nothing,
+            Operand::Nothing,
+            Operand::Nothing,
+        ],
+        wide: thumb,
+        thumb_w: thumb,
+        thumb,
+        ..Instruction::default()
+    }))
+}
+
 // Arm DDI 0406C.d, A8.8.248. The backend already handles narrow Thumb UDF.
 pub(super) fn udf(bytes: &[u8], thumb: bool) -> Option<Instruction> {
     let word = u32::from_le_bytes(bytes.try_into().ok()?);
@@ -234,27 +298,36 @@ pub(super) fn udf(bytes: &[u8], thumb: bool) -> Option<Instruction> {
     })
 }
 
-pub(super) fn a32_bxj(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
+pub(super) fn a32_register_branch_problem(word: u32) -> Option<&'static str> {
+    // DDI 0406C.d A8.8.26–28. The caller has excluded the unconditional
+    // instruction space. Bits 19:8 must all be one in the allocated forms.
+    let selector = word & 0x0ff0_00f0;
+    if !matches!(selector, 0x0120_0010 | 0x0120_0020 | 0x0120_0030) {
+        return None;
+    }
+    if word & 0x000f_ff00 != 0x000f_ff00 {
+        return Some("invalid A32 register branch fixed bits");
+    }
+    (word & 15 == 15 && selector != 0x0120_0010).then_some("invalid A32 register branch PC operand")
+}
+
+pub(super) fn a32_bxj(bytes: &[u8]) -> Option<Instruction> {
     let word = u32::from_le_bytes(bytes.try_into().ok()?);
     let condition = (word >> 28) as u8;
     if condition == 15 || word & 0x0fff_fff0 != 0x012f_ff20 {
         return None;
     }
-    let register = (word & 15) as u8;
-    if register == 15 {
-        return Some(Err("invalid ARM BXJ register"));
-    }
-    Some(Ok(Instruction {
+    Some(Instruction {
         condition: super::condition_from_bits(condition),
         opcode: Opcode::BXJ,
         operands: [
-            Operand::Reg(Reg::from_u8(register)),
+            Operand::Reg(Reg::from_u8((word & 15) as u8)),
             Operand::Nothing,
             Operand::Nothing,
             Operand::Nothing,
         ],
         ..Instruction::default()
-    }))
+    })
 }
 
 pub(super) fn thumb_v6t2_reserved_hint(

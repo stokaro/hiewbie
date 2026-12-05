@@ -7,10 +7,32 @@ use iced_x86::{
 
 use super::{DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, opcode_start};
 
-pub(super) fn fixed_row(
-    bytes: &[u8],
-    profile: InstructionProfile,
-) -> Option<(usize, &'static str, DecodeStatus)> {
+pub(super) struct FixedRow {
+    pub length: usize,
+    pub status: DecodeStatus,
+    mnemonic: &'static str,
+    pub operands: Option<(&'static str, &'static str)>,
+}
+
+impl FixedRow {
+    fn literal(length: usize, mnemonic: &'static str, status: DecodeStatus) -> Self {
+        Self {
+            length,
+            status,
+            mnemonic,
+            operands: None,
+        }
+    }
+
+    pub(super) fn text(&self) -> String {
+        match self.operands {
+            Some((destination, source)) => format!("{} {destination},{source}", self.mnemonic),
+            None => self.mnemonic.to_owned(),
+        }
+    }
+}
+
+pub(super) fn fixed_row(bytes: &[u8], profile: InstructionProfile) -> Option<FixedRow> {
     if !profile.hiew_x86 {
         return None;
     }
@@ -34,7 +56,10 @@ pub(super) fn fixed_row(
             0xf3 => ("repe", DecodeStatus::Decoded),
             _ => ("#UD", DecodeStatus::InvalidEncoding),
         };
-        return Some((rex + 2, text, status));
+        return Some(FixedRow::literal(rex + 2, text, status));
+    }
+    if let [0x0f, operation @ 0x20..=0x26, tail @ ..] = opcode {
+        return special_register_move(prefixes, *operation, tail.first().copied(), long);
     }
     let &first = opcode.first()?;
     let legacy_mod_error = matches!(opcode, [0x62, 0xc0..=0xff, ..])
@@ -71,7 +96,106 @@ pub(super) fn fixed_row(
             })
             .or_else(|| lock_rejection(opcode, prefixes, profile.mode))?
     };
-    Some((start + length, reason, DecodeStatus::InvalidEncoding))
+    Some(FixedRow::literal(
+        start + length,
+        reason,
+        DecodeStatus::InvalidEncoding,
+    ))
+}
+
+fn special_register_move(
+    prefixes: &[u8],
+    operation: u8,
+    modrm: Option<u8>,
+    long: bool,
+) -> Option<FixedRow> {
+    const GPR32: [&str; 8] = ["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"];
+    const GPR64: [&str; 16] = [
+        "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12",
+        "r13", "r14", "r15",
+    ];
+    const CR: [&str; 8] = ["cr0", "CR1", "cr2", "cr3", "cr4", "CR5", "CR6", "CR7"];
+    const DR: [&str; 8] = ["dr0", "dr1", "dr2", "dr3", "DR4", "DR5", "DR6", "dr7"];
+    const TR: [&str; 8] = ["TR0", "TR1", "TR2", "TR3", "TR4", "TR5", "tr6", "tr7"];
+
+    let control = matches!(operation, 0x20 | 0x22);
+    let lock = active_lock(prefixes);
+    let extended_control = !long && control && lock;
+    let diagnostic = if lock && !extended_control {
+        Some("#UD(lock)")
+    } else {
+        (operation == 0x25).then_some("#UD")
+    };
+    if let Some(text) = diagnostic {
+        return Some(FixedRow::literal(
+            prefixes.len() + 2,
+            text,
+            DecodeStatus::InvalidEncoding,
+        ));
+    }
+
+    // The compatibility row always reads register operands. The ModR/M mode
+    // bits do not consume SIB or displacement bytes.
+    let modrm = modrm?;
+    let rex = prefixes
+        .last()
+        .copied()
+        .filter(|byte| matches!(byte, 0x40..=0x4f));
+    let rex = if long { rex.unwrap_or(0) } else { 0 };
+    let extend_special = rex & 4 != 0;
+    let selector = usize::from((modrm >> 3) & 7);
+    let general = modrm & 7;
+    let gpr = if long {
+        GPR64[usize::from(general | ((rex & 1) << 3))]
+    } else {
+        GPR32[usize::from(general)]
+    };
+    let (special, status) = match operation {
+        0x20 | 0x22 if extended_control || extend_special => {
+            if selector == 0 {
+                ("cr8", DecodeStatus::Decoded)
+            } else {
+                ("CR?", DecodeStatus::InvalidEncoding)
+            }
+        }
+        0x20 | 0x22 => (
+            CR[selector],
+            if matches!(selector, 0 | 2..=4) {
+                DecodeStatus::Decoded
+            } else {
+                DecodeStatus::InvalidEncoding
+            },
+        ),
+        0x21 | 0x23 => (
+            DR[selector],
+            if extend_special {
+                DecodeStatus::InvalidEncoding
+            } else {
+                DecodeStatus::Decoded
+            },
+        ),
+        _ => (
+            TR[selector],
+            if long {
+                DecodeStatus::InvalidForMode
+            } else if selector < 3 {
+                DecodeStatus::InvalidEncoding
+            } else {
+                DecodeStatus::Decoded
+            },
+        ),
+    };
+    let operands = if matches!(operation, 0x20 | 0x21 | 0x24) {
+        (gpr, special)
+    } else {
+        (special, gpr)
+    };
+    Some(FixedRow {
+        length: prefixes.len() + 3,
+        status,
+        mnemonic: "mov",
+        operands: Some(operands),
+    })
 }
 
 pub(super) fn reserved_3dnow(
@@ -586,7 +710,15 @@ fn legacy_extension_rejection(
             Some(0xf2 | 0xf3) => Some((2, "#UD")),
             _ => None,
         },
-        [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
+        [0x0f, 0x38, operation @ 0x80..=0x82, ..] => match group_one {
+            Some(0xf0) => Some((3, "#UD(lock)")),
+            // HIEW 8.63 supports INVEPT and INVVPID with 66 and a memory
+            // operand. INVPCID stays an opcode-only rejection in this profile.
+            Some(_) => Some((3, "#UD")),
+            None if *operation == 0x82 || !prefixes.contains(&0x66) => Some((3, "#UD")),
+            None if matches!(opcode.get(3), Some(0xc0..=0xff)) => Some((3, "#UD(mod)")),
+            None => None,
+        },
         [0x0f, 0x38, 0xf0 | 0xf1, ..] => match group_one {
             Some(0xf0) => Some((3, "#UD(lock)")),
             Some(0xf3) => Some((3, "#UD")),

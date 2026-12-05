@@ -1,7 +1,7 @@
 //! Original MIT-licensed generated fixtures. No executable samples are imported.
 //! The PE and sectionless ELF fixtures are shared with frontend symbol tests.
 
-use super::{dos_fixture, dyld_fixture, netware_fixture};
+use super::{dos_fixture, dyld_fixture, netware_fixture, pe_loader};
 
 #[path = "../../../tests/fixtures/elf_compression.rs"]
 mod compression_fixture;
@@ -9,7 +9,7 @@ mod compression_fixture;
 #[allow(dead_code)]
 mod elf_fixture;
 #[path = "../../../tests/fixtures/aarch64_ilp32_imports.rs"]
-mod ilp32_fixture;
+pub(super) mod ilp32_fixture;
 #[path = "../../../tests/fixtures/linear_images.rs"]
 mod linear_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
@@ -17,10 +17,8 @@ mod linear_fixture;
 mod macho_fixture;
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_fixture;
-#[path = "../../../tests/fixtures/pe_loader.rs"]
-mod pe_loader;
 #[path = "../../../tests/fixtures/symbol_images.rs"]
-mod symbol_fixture;
+pub(super) mod symbol_fixture;
 #[path = "../../../tests/fixtures/te_images.rs"]
 mod te_fixture;
 
@@ -197,6 +195,14 @@ pub fn seeds() -> Vec<Seed> {
             ilp32_fixture::sectionless(true),
         ),
         (
+            "elf32-aarch64-ilp32-shared-slot-le",
+            ilp32_fixture::with_shared_slot(false),
+        ),
+        (
+            "elf32-aarch64-ilp32-shared-slot-be",
+            ilp32_fixture::with_shared_slot(true),
+        ),
+        (
             "pe32-coff-auxiliaries",
             pe_loader::coff_auxiliary::image(32, false),
         ),
@@ -211,6 +217,22 @@ pub fn seeds() -> Vec<Seed> {
         (
             "pe64-coff-auxiliary-overrun",
             pe_loader::coff_auxiliary::image(64, true),
+        ),
+        (
+            "pe32-coff-auxiliary-partial-overrun",
+            pe_loader::coff_auxiliary::with_partial_auxiliary_group(32),
+        ),
+        (
+            "pe64-coff-auxiliary-partial-overrun",
+            pe_loader::coff_auxiliary::with_partial_auxiliary_group(64),
+        ),
+        (
+            "pe32-coff-auxiliary-damaged-owners",
+            pe_loader::coff_auxiliary::with_damaged_owners(32),
+        ),
+        (
+            "pe64-coff-auxiliary-damaged-owners",
+            pe_loader::coff_auxiliary::with_damaged_owners(64),
         ),
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
         (
@@ -268,6 +290,7 @@ pub fn seeds() -> Vec<Seed> {
         ("le-iterated-slot", linear_fixture::le_iterated_slot(true)),
         ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),
         ("lx-exepack2-page", linear_fixture::compact_lx_packed(true)),
+        ("lx-sixpack-page", linear_fixture::lx_sixpack_chain(true)),
         (
             "lx-cross-page-range",
             linear_fixture::compact_lx_cross_page_ranges(),
@@ -540,6 +563,29 @@ pub fn seeds() -> Vec<Seed> {
         "pe64-same-name-bound-and-delay",
         pe_loader::with_ordinary_import(64, false, true),
     );
+    for (bits, name, table) in [
+        (
+            32,
+            "pe32-empty-ordinary-dll-name",
+            "pe32-unterminated-ordinary-iat",
+        ),
+        (
+            64,
+            "pe64-empty-ordinary-dll-name",
+            "pe64-unterminated-ordinary-iat",
+        ),
+    ] {
+        add(
+            Target::FormatsSymbols,
+            name,
+            pe_loader::with_empty_ordinary_dll_name(bits),
+        );
+        add(
+            Target::FormatsSymbols,
+            table,
+            pe_loader::with_unterminated_ordinary_iat(bits),
+        );
+    }
     add(
         Target::FormatsSymbols,
         "pe32-ordinal-forwarder",
@@ -793,13 +839,14 @@ mod tests {
     }
 
     #[test]
-    fn pe_coff_seeds_keep_three_file_records_and_stop_at_an_overrun() {
+    fn pe_coff_seeds_distinguish_recoverable_owners_from_overruns() {
         for seed in super::seeds()
             .into_iter()
             .filter(|seed| seed.name.starts_with("pe") && seed.name.contains("-coff-auxiliar"))
         {
             assert!(seed.bytes.len() <= crate::MAX_INPUT_BYTES);
-            let overrun = seed.name.ends_with("-overrun");
+            let partial_overrun = seed.name.ends_with("-partial-overrun");
+            let damaged = seed.name.ends_with("-damaged-owners");
             let mut document = Document::new(MemorySource::new(seed.bytes));
             let image = formats::inspect(&mut document, None).unwrap().unwrap();
             let table = symbols::inspect(&mut document, &image).unwrap();
@@ -813,7 +860,32 @@ mod tests {
             );
             assert_eq!(records[2].record.offset.get(), 0x936);
             assert_eq!(table.entries[6].name, "later");
-            assert_eq!(table.entries.len(), if overrun { 7 } else { 8 });
+            assert_eq!(table.entries.len(), 8);
+            assert_eq!(
+                table.entries[7].name,
+                if partial_overrun {
+                    "long_final_symbol"
+                } else {
+                    "last"
+                }
+            );
+            assert_eq!(
+                table.entries[2].name,
+                if damaged {
+                    "<COFF symbol 6>"
+                } else {
+                    "function"
+                }
+            );
+            if damaged {
+                assert_eq!(table.entries[2].target, symbols::SymbolTarget::Unavailable);
+                assert_eq!(table.coff_auxiliaries(2)[0].detail, "Raw auxiliary record");
+                assert_eq!(table.entries[6].target, symbols::SymbolTarget::Unavailable);
+                assert_eq!(
+                    table.entries[7].target.file_offset(&image).unwrap().get(),
+                    0x200
+                );
+            }
         }
     }
 

@@ -236,6 +236,77 @@ fn hiew_decode_seeds_avx_stores_in_architectural_operand_order() {
 }
 
 #[test]
+fn x86_code_patch_can_retain_the_stored_ignored_vex_length_bit() {
+    let cases: &[(&[u8], &[u8], &str, &str)] = &[
+        (
+            &[0xc5, 0xee, 0x58, 0xcb],
+            &[0xc5, 0xea, 0x58, 0xcb],
+            "vaddss xmm1,xmm2,xmm3",
+            "vaddss xmm1,xmm2,xmm4",
+        ),
+        (
+            &[0xc4, 0xe1, 0x6e, 0x51, 0x4c, 0xb3, 0xe0],
+            &[0xc5, 0xea, 0x51, 0x4c, 0xb3, 0xe0],
+            "vsqrtss xmm1,xmm2,[{base}+{index}*4-0x20]",
+            "vsqrtss xmm1,xmm2,[{base}+{index}*4-0x21]",
+        ),
+        (
+            &[0xc4, 0xe2, 0xed, 0x99, 0xcb],
+            &[0xc4, 0xe2, 0xe9, 0x99, 0xcb],
+            "vfmadd132sd xmm1,xmm2,xmm3",
+            "vfmadd132sd xmm1,xmm2,xmm4",
+        ),
+    ];
+    for (mode, base, index) in [
+        (DecodeMode::X86_32, "ebx", "esi"),
+        (DecodeMode::X86_64, "rbx", "rsi"),
+    ] {
+        for &(stored, canonical, source, changed) in cases {
+            let source = source.replace("{base}", base).replace("{index}", index);
+            let changed = changed.replace("{base}", base).replace("{index}", index);
+            let mut original = stored.to_vec();
+            original.extend_from_slice(&[0x90, 0xcc]);
+            let mut editor = raw(&original, mode, false).with_hiew_x86_decode();
+            editor.dispatch(Command::BeginEdit).unwrap();
+            let (_, seeded) = editor.assembly_site().unwrap();
+            assert_eq!(seeded.text, source);
+
+            let ordinary = editor.assemble_at_cursor(&source).unwrap();
+            assert_eq!(ordinary[0], canonical);
+            assert!(!ordinary.iter().any(|candidate| candidate == stored));
+            assert_eq!(
+                editor.assemble_search_instruction(&source, mode).unwrap(),
+                ordinary
+            );
+            let patch_choices = editor.assemble_patch_candidates(&source).unwrap();
+            assert_eq!(&patch_choices[..ordinary.len()], ordinary);
+            assert_eq!(&patch_choices[ordinary.len()..], [stored]);
+            assert_eq!(
+                editor.assemble_patch_candidates(&changed).unwrap(),
+                editor.assemble_at_cursor(&changed).unwrap()
+            );
+
+            let patch = editor
+                .preview_assembly_patch(
+                    &source,
+                    ordinary.len(),
+                    AssemblySpan::CurrentInstruction,
+                    AssemblyPadding::Preserve,
+                )
+                .unwrap();
+            assert_eq!(patch.original(), stored);
+            assert_eq!(patch.replacement(), stored);
+            editor.apply_assembly_patch(&patch).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(stored.len() as u64));
+            assert_eq!(logical(&mut editor), original);
+            assert_eq!(editor.document().generation(), 0);
+            assert!(!editor.document().is_dirty());
+            assert!(!editor.document_mut().undo().unwrap());
+        }
+    }
+}
+
+#[test]
 fn hiew_decode_seeds_comparison_predicates_and_mask_destination_width() {
     use DecodeMode::{X86_16, X86_32, X86_64};
 
@@ -368,6 +439,62 @@ fn aarch64_assembly_seed_preserves_decimal_operands_and_original_bytes() {
         assert_eq!(logical(&mut editor), bytes);
         assert_eq!(editor.document().generation(), 0);
     }
+}
+
+#[test]
+fn aarch64_simd_byte_and_halfword_assembly_seeds_round_trip_from_decode() {
+    let mut corpus = include_str!("../../../../tests/fixtures/aarch64-assembly.tsv").lines();
+    assert!(
+        corpus.any(|line| line == "# Single-register SIMD byte and halfword memory transfers.")
+    );
+    let mut count = 0;
+    for row in corpus.take_while(|line| !line.starts_with('#')) {
+        let (_, columns) = row.split_once('\t').unwrap();
+        let (word, _) = columns.split_once('\t').unwrap();
+        let bytes = u32::from_str_radix(word, 16).unwrap().to_be_bytes();
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(
+            editor.assemble_at_cursor(&seeded.text).unwrap(),
+            [bytes],
+            "{row} seeded as {}",
+            seeded.text,
+        );
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+        count += 1;
+    }
+    assert_eq!(count, 76);
+}
+
+#[test]
+fn aarch64_simd_halfword_patch_applies_and_undoes_one_word() {
+    let original = [0x08, 0x79, 0x69, 0x3c, 0xc0, 0x03, 0x5f, 0xd6];
+    let mut editor = raw(&original, DecodeMode::Aarch64, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let preview = |editor: &mut Editor<MemorySource>, text| {
+        editor.preview_assembly_patch(
+            text,
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+    };
+    assert!(preview(&mut editor, "str h31, [sp, x0, lsl #2]").is_err());
+    let patch = preview(&mut editor, "str h31, [sp], #-2").unwrap();
+    assert_eq!(patch.original(), &original[..4]);
+    assert_eq!(patch.replacement(), [0xff, 0xe7, 0x1f, 0x7c]);
+    assert_eq!(logical(&mut editor), original);
+    assert_eq!(editor.document().generation(), 0);
+    editor.apply_assembly_patch(&patch).unwrap();
+    assert_eq!(
+        logical(&mut editor),
+        [0xff, 0xe7, 0x1f, 0x7c, 0xc0, 0x03, 0x5f, 0xd6]
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), original);
+    assert!(!editor.document_mut().undo().unwrap());
 }
 
 #[test]

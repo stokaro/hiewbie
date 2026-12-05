@@ -10,6 +10,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | --- | --- | --- |
 | Integer data processing, shifts, branches, register exchange, load/store, stack, multiply, saturation, and media | Qualified legacy forms | Qualified legacy forms and Thumb-2 additions |
 | Permanently undefined trap encodings | A32 `UDF` and narrow Thumb `UDF` | A32 `UDF` and both Thumb widths |
+| Secure Monitor Call and Hypervisor Call | Optional extensions outside the profile | Optional extensions outside the profile |
 | Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
 | Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
 | Architectural hints and A32 wide move immediates | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. Qualified A32 wide immediates |
@@ -83,7 +84,7 @@ scope of current verification for each family.
 | A32 parallel arithmetic, extend, pack, saturate, reversal, selection, and count-leading-zero | The backend and `armv6_media` enforce the allocated selectors, fixed fields, and register constraints. The [shared media replay](../tests/fixtures/arm_media_conformance.rs) covers scalar `CLZ` and saturating arithmetic, every parallel and packing selector, the ARMv6T2 boundary for `RBIT`, and the corresponding scalar Thumb-2 forms. |
 | A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks multiple-transfer registers and writeback by revision. [Literal replay](../tests/fixtures/arm_literal_conformance.rs), [multiple-transfer replay](../tests/fixtures/arm_system_conformance.rs), and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, conditions, and checked addresses. |
 | A32 swap and A32/T32 exclusive transfers | `a32_swap_problem` validates `SWP` and `SWPB`. `arm_exclusive` validates size, fixed fields, register pairs, storage order, and revision before formatting `LDREX`, `STREX`, and the Armv8 acquire and release families. [System vectors](../tests/fixtures/arm-system-revision.tsv) check their exact bytes and operands. [Register matrix](../tests/fixtures/arm_system_conformance.rs) covers register overlaps and field mutations in A32 and T32. |
-| A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
+| A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, immediate `BLX`, and `BX PC` destinations with A32 bias and wrap. `a32_register_branch_problem` checks the fixed bits and the PC operand of `BX`, register `BLX`, and `BXJ`. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, register constraints, and Follow and Return. |
 | A32 status registers, exception state, traps, and preload | `armv6_system`, `a32_preload`, the backend, and the revision filter handle `MRS`, `MSR`, `SRS`, `RFE`, `CPS`, `SETEND`, `PLD`, `BKPT`, `SVC`, and `UDF`. [System replay](../tests/fixtures/arm_system_conformance.rs) checks all A32 `MSR` immediates, `SRS` mode fields and fixed bits, and the preload encoding and profile boundaries. The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs) exercises Decode and F6 for literal preload. |
 | A32 generic coprocessor interface | `coprocessor` validates `CDP`, core-register transfers, and memory transfers, including CP14/CP15. [System vectors](../tests/fixtures/arm-system-revision.tsv) and the [reference replay](../tests/fixtures/arm_system_conformance.rs) verify operands, byte order, and F6. VFP, SIMD, and CPU-specific coprocessor operations have separate scope. |
 | Classic Thumb low-register ALU, shifts, immediate, SP and PC address forms | Backend and `arm32_address_operand` handle the encoded widths and relative operands. [ARM/Thumb instruction tests](../crates/hiewbie-core/src/instructions/tests.rs) and the [classic allocation replay](../tests/fixtures/thumb_integer_conformance.rs) cover valid and raw-only halfwords. |
@@ -100,6 +101,15 @@ pairs. ARMv6T2 admits IT, CBZ/CBNZ and the documented wide encodings. The
 unrestricted profile also recognizes selected later A-profile encodings.
 ARMv6K, Armv7 and the optional coprocessor extensions retain the dispositions
 recorded in the profile table and the per-family sections below.
+
+### Extension boundaries
+
+| Group | ARMv6 and ARMv6T2 | Unrestricted Decode |
+| --- | --- | --- |
+| ARMv6K synchronization | The A32 byte, halfword, and doubleword exclusive operations and `CLREX` remain outside both profiles. | [Exclusive replay](#exclusive-and-acquirerelease-transfers) covers these A32 encodings and distinguishes the later T32 forms. |
+| Armv7 and Armv8-A additions | Direct barrier encodings, the later T32 exclusive forms, and Armv8-A CRC and acquire/release forms remain outside both profiles. | [System vectors](../tests/fixtures/arm-system-revision.tsv), [CRC checks](#thumb-2-register-data-processing-and-crc), and the [exclusive replay](#exclusive-and-acquirerelease-transfers) document the verified classes. |
+| Optional coprocessors | Decode checks the generic instruction fields. The selected processor determines the presence and register-level behavior of optional units. | The generic interface retains the same CP15 whole-operation limits. Debug, system-register, and vendor-specific selector qualification is tracked separately from instruction family allocation. |
+| VFP and Advanced SIMD | The CP10 and CP11 extensions remain outside both integer profiles. | The sections below document the verified [extension-register transfers](#core-register-transfers-for-advanced-simd-and-vfp) and [Advanced SIMD operand families](#advanced-simd-with-three-registers-of-the-same-length). Whole-extension operand and revision coverage remains open. |
 
 ## Thumb-2 modified immediates
 
@@ -426,6 +436,41 @@ the source and destination is valid. The generated system vectors verify
 these operands and retain all four bytes for rejected words.
 [Arm classic synchronization forms](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=136).
 
+### Secure Monitor Call and Hypervisor Call
+
+Unrestricted Decode accepts canonical A32 and T32 `SMC` and `HVC` with
+their four-bit and sixteen-bit immediates. A32 `SMC` uses its encoded
+condition. A32 `HVC` requires AL. Both encodings of `SMC` check their
+reserved bits before decoding. A32 `SMC` belongs to the Security
+Extensions, while the T32 encoding is outside ARMv6K. `HVC` requires
+the Armv7 Virtualization Extensions or later. Canonical words retain
+their full width with an unsupported diagnostic in the qualified integer
+profiles, subject to classic Thumb halfword rules in `armv6`.
+
+In Thumb, `SMC` is permitted in the final IT slot and inherits its
+condition. `HVC` is prohibited throughout an IT block. A rejected row
+keeps its bytes, clears the known IT condition, and emits no static target.
+A valid exception call also has no static destination. The runtime
+exception level and vector configuration determine where execution goes.
+[Arm SMC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1988) ·
+[Arm HVC](https://documentation-service.arm.com/static/5e7b6a6216d2907d594035c4#page=167).
+
+The shared [system replay](../tests/fixtures/arm_system_conformance.rs)
+checks the full A32 condition and `SMC` immediate matrix, representative
+`HVC` immediate boundaries, every reserved `SMC` bit, and Thumb IT
+recovery in both instruction byte orders. LLVM MC 23.1.6 with
+`+trustzone,+virtualization` assembled 249 A32 and 25 T32 controls.
+The native CLI matched the bytes and operands on all 274 instructions.
+The linked ELF32 tests verify
+the original source bytes of a branch after rejected A32 `SMC`, its F6 hit,
+Return, and an edit followed by Undo in LE, BE32, and BE8.
+[Linked ELF replay](../tests/fixtures/arm_mode_navigation_conformance.rs).
+
+At 80×25 and 100×30, licensed Windows HIEW 8.63 kept the sampled A32
+`SMC` and `HVC` words as four-byte `#UD` rows. It used A32 Decode for
+the generated Thumb ELF, so those rows provide evidence of its selected
+mode. Hiewbie selected Thumb from the ELF and enforced the IT rules above.
+
 ### Exclusive and acquire/release transfers
 
 A32 and T32 `LDREX` and `STREX` validate fixed bits, PC operands, data
@@ -525,12 +570,17 @@ with the encoded flag destination displays `apsr_nzcv` and supplies no branch
 target. The paired forms check register roles and report identical `MCRR`
 inputs as invalid in the qualified ARMv6 profiles. The memory forms check
 the reserved selector and PC writeback, and preserve the signed displacement,
-long spelling, and unscaled unindexed option. The decoded interface describes
-the instruction fields. Which registers and operations exist on a given
-coprocessor remains a property of the inspected CPU. The p10/p11 space
-retains its separate SIMD and floating-point treatment.
+long spelling, and unscaled unindexed option. CP15 retains the primary
+`MCR`, `MRC`, `MCRR`, and `MRRC` forms. CP15 memory operations, `CDP`, and
+second-space forms retain four bytes with an undefined-operation diagnostic
+and no address or target. This applies in A32 and wide T32. Individual system
+registers and operations, such as ARMv6 cache range transfers, have narrower
+revision and CPU availability. The p10/p11 space retains its separate
+SIMD and floating-point treatment.
 [Arm ARMv6 coprocessor instructions and addressing modes](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=138) ·
-[Arm T32 coprocessor allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=249)
+[Arm ARMv6 CP15 access rules](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=685) ·
+[Arm T32 coprocessor allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=249) ·
+[Arm ARMv7 CP15 rules](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1442)
 
 Native and WASM replay check the assembled operands and reserved cases in
 little-endian and BE32 storage. Classic Thumb keeps its two-byte boundary
@@ -540,7 +590,19 @@ contributes its first memory address to aligned F6. Generated cases assert
 A32 PC+8, aligned Thumb PC+4, 32-bit wrapping, exact stored source bytes,
 Follow and Return, and removal and restoration of the operand after an
 invalid edit and Undo. The coprocessor determines the transfer length at
-runtime.
+runtime. [Linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
+checks that changing the coprocessor field to CP15 suppresses the literal
+reference and keeps the following row available. Undo restores the original
+bytes and reference. The same replay checks LE, BE32, and BE8.
+
+On generated ELF32 input in Windows at 80×25 and 100×30, both viewers kept
+the 12 A32 instruction boundaries and decoded the four primary CP15 controls.
+HIEW 8.63 displayed generic mnemonics for five undefined CP15 words. Hiewbie
+kept those words as diagnostic rows and displayed the neighboring CP6 and CP9
+literals. HIEW interpreted the generated Thumb ELF32 rows as A32. Hiewbie
+decoded the T32 `MCR` with the preceding IT condition and kept each undefined
+T32 word as four bytes at both sizes. The Chromium replay checks the signed
+CP6 literal and the single valid aligned F6 source beside a CP15 word.
 
 Decode names the permanently undefined `UDF` encodings and shows their
 unsigned immediate. A32 `UDF` is unconditional. Narrow Thumb `UDF` works in
@@ -819,6 +881,21 @@ bytes, exact reference offsets, and navigation in both storage orders.
 [Arm LDRT](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=467) ·
 [Arm STR immediate](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=675).
 
+Decode preserves subtraction of zero as `-0x0` in A32 and T32 transfers,
+including pre-indexed writeback, PC-relative literals, and coprocessor
+memory operands. Positive zero in an ordinary offset can use the omitted
+offset spelling. The shared fixture uses LLVM MC 23.1.6 words and checks
+instruction bytes, ARMv6 and ARMv6T2 boundaries, and the same aligned F6
+destination in both storage orders. [Arm LDR literal subtraction zero](https://support.arm.com/documentation/ddi0597/2021-03/Base-Instructions/LDR--literal---Load-Register--literal--).
+
+On generated ELF32 input at 80×25 and 100×30, both Windows viewers kept
+the 12 A32 instruction boundaries. Licensed HIEW 8.63 omitted subtraction
+of zero in register-based operands and displayed the computed addresses of
+PC literals. Hiewbie shows the stored subtraction sign, including in the
+post-indexed control. HIEW decoded the generated Thumb ELF32 as A32. Hiewbie
+rendered the T32 transfers and carried the IT condition onto the single
+writeback row at both sizes.
+
 ## A32 halfword, signed, and dual-register transfers
 
 Halfword and signed transfers check the transfer register, the fixed bits and
@@ -1043,6 +1120,37 @@ raw file at the shared target. F6 selected the literal `PLI` at file
 offset `0x40`, and Ctrl+F6 selected the adjacent load at `0x54`. F6
 selected the load directly under ARMv6 and ARMv6T2. All three runs
 preserved the input bytes and modification time and restored termios.
+
+## Register branch exchange
+
+A32 `BX`, register `BLX`, and `BXJ` require all twelve bits in their
+fixed field. In the conditional instruction space, `BX PC` can expose the
+aligned A32 PC+8 target. A32 `BLX PC` and `BXJ PC` keep their four source
+bytes with an invalid-operand diagnostic. Other register destinations
+require runtime state. Immediate `BLX` keeps its own unconditional
+encoding and checked Thumb destination.
+[Arm BLX register encoding](https://support.arm.com/documentation/ddi0406/c/Application-Level-Architecture/Instruction-Details/Alphabetical-list-of-instructions/BLX--register-) ·
+[Arm BX and BXJ encodings](https://cpen432.github.io/resources/arm_arch_ref.pdf#page=352).
+
+T32 `BXJ` qualifies in ARMv6T2 with an ordinary source register and can
+appear only outside IT or in the final slot. The unrestricted profile also
+accepts the Armv8-A SP operand. PC remains invalid. In classic ARMv6 Thumb,
+the same input retains its two independent halfwords and supplies no target
+for the unmatched link prefix.
+[Arm A-profile BXJ encoding](https://support.arm.com/documentation/ddi0597/2023-12/Base-Instructions/BXJ--Branch-and-Exchange--previously-Branch-and-Exchange-Jazelle-).
+
+The [register branch matrix](../tests/fixtures/arm_pc_write_conformance.rs)
+checks each malformed A32 fixed field and each condition and register
+combination in both storage orders. [Linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
+checks four-byte recovery, a following F6 hit, edit, and Undo in LE, BE32,
+and BE8. LLVM MC 23.1.6 independently assembled the conditional A32 controls
+and T32 BXJ with ordinary registers.
+
+On generated ELF32 input at 80×25 and 100×30, licensed HIEW 8.63 showed
+`#UD` for the three damaged A32 fixed fields. It displayed `BLX PC` and
+`BXJ PC` as instructions. Hiewbie rejects the PC operands according to
+the Arm encoding constraints. HIEW interpreted the generated Thumb ELF32
+rows as A32, so the Thumb results use Arm and LLVM evidence.
 
 ## Profile and navigation verification
 

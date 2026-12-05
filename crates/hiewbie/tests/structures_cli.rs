@@ -39,6 +39,47 @@ fn invoke(path: &Path, arguments: &[&str]) -> Output {
         .unwrap()
 }
 
+#[test]
+fn netware_replay_reports_the_loader_record_and_opens_its_stored_data() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("references.nlm");
+    let commands = directory.path().join("references.json");
+    let original = netware::with_code_references(0);
+    fs::write(&source, &original).unwrap();
+    fs::write(
+        &commands,
+        serde_json::json!({
+            "schema_version": 1,
+            "read_only": true,
+            "commands": [
+                {"id": "navigate.goto", "arguments": {"offset": netware::ENTRY}},
+                {"id": "analysis.reference-list"},
+                {"id": "navigate.reference-hit", "arguments": {"index": 2}}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let result = invoke(&source, &["--replay-commands", commands.to_str().unwrap()]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let refs = &report["references"];
+    assert_eq!(report["cursor"], (netware::DATA + 4).to_string());
+    assert_eq!(refs["state"], "complete");
+    assert_eq!(refs["domain"], "netware_code");
+    assert_eq!(refs["classes"], "Near branch, local code-base fixup");
+    assert_eq!(refs["target"], "4");
+    assert_eq!(refs["rows"].as_array().unwrap().len(), 3);
+    assert_eq!(refs["rows"][2]["kind"], "Relocated pointer");
+    assert_eq!(refs["rows"][2]["bytes"], serde_json::json!([4, 0, 0, 0]));
+    assert_eq!(refs["rows"][2]["record"], "388");
+    assert_eq!(fs::read(&source).unwrap(), original);
+}
+
 fn text(output: Output) -> String {
     assert!(
         output.status.success(),
@@ -1916,17 +1957,18 @@ fn pe_directory_paging_exposes_bounded_suffix_without_hiding_certificates() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("many-directories.exe");
     let count = formats::MAX_FORMAT_RECORDS + 10;
-    let bytes = pe_directories::many_directory_entries_sample(count);
-    fs::write(&path, &bytes).unwrap();
-    let first = text(invoke(&path, &["--structures"]));
-    assert!(first.contains("PE.Certificate[1]"));
-    assert!(first.contains("Next: --structures --structure-page 1"));
-    let page = ((formats::MAX_FORMAT_RECORDS - 1) / 64).to_string();
-    let last = text(invoke(&path, &["--structures", "--structure-page", &page]));
-    assert!(last.contains("PE.DirectoryTable.RawSuffix"));
-    assert!(last.contains(&format!("through {} retained as raw bytes", count - 1)));
-    assert!(!last.contains("Next:"));
-    assert_eq!(fs::read(path).unwrap(), bytes);
+    for machine in [0x14c, 0x8664] {
+        let bytes = pe_directories::many_directory_entries_sample(machine, count);
+        fs::write(&path, &bytes).unwrap();
+        let first = text(invoke(&path, &["--structures"]));
+        assert!(first.contains("PE.Certificate[1]"));
+        assert!(first.contains("Next: --structures --structure-page 1"));
+        let page = ((formats::MAX_FORMAT_RECORDS - 1) / 64).to_string();
+        let last = text(invoke(&path, &["--structures", "--structure-page", &page]));
+        assert!(last.contains("PE.DirectoryTable.RawSuffix"));
+        assert!(last.contains(&format!("through {} retained as raw bytes", count - 1)));
+        assert!(!last.contains("Next:"));
+    }
 }
 
 #[test]

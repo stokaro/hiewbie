@@ -338,6 +338,114 @@ fn check_status_immediates() -> usize {
     cases
 }
 
+pub fn check_monitor_call_fields() -> usize {
+    const CONDITIONS: [&str; 15] = [
+        "eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "",
+    ];
+    const HVC_IMMEDIATES: [u32; 9] = [0, 1, 15, 16, 0x1234, 0x7fff, 0x8000, 0xfffe, 0xffff];
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let mut check = |word: u32, mode, text: Option<String>| {
+            let bytes = storage(&word.to_le_bytes(), mode, endian);
+            let row = decode_one(&bytes, VirtualAddress::new(0x1000), mode, endian).unwrap();
+            assert_eq!(row.bytes(), bytes, "{word:08x} {mode:?} {endian:?}");
+            assert!(row.direct_branch.is_none() && row.address_operand.is_none());
+            if let Some(text) = text {
+                assert_eq!(row.status, DecodeStatus::Decoded, "{word:08x} {mode:?}");
+                assert_eq!(row.text, text, "{word:08x} {mode:?}");
+            } else {
+                assert_eq!(
+                    row.status,
+                    DecodeStatus::InvalidEncoding,
+                    "{word:08x} {mode:?}"
+                );
+            }
+            cases += 1;
+        };
+        for (condition, suffix) in CONDITIONS.iter().enumerate() {
+            let high = (condition as u32) << 28;
+            for immediate in 0..=15 {
+                check(
+                    high | 0x0160_0070 | immediate,
+                    DecodeMode::Arm,
+                    Some(format!("smc{suffix} 0x{immediate:x}")),
+                );
+            }
+            for immediate in HVC_IMMEDIATES {
+                check(
+                    high | 0x0140_0070 | (immediate & 0xfff0) << 4 | (immediate & 15),
+                    DecodeMode::Arm,
+                    (condition == 14).then(|| format!("hvc 0x{immediate:x}")),
+                );
+            }
+        }
+        for bit in 0..12 {
+            check(0xe160_007f | (1 << (bit + 8)), DecodeMode::Arm, None);
+            check(0x8000_f7ff | (1 << (bit + 16)), DecodeMode::Thumb, None);
+        }
+        for immediate in 0..=15 {
+            check(
+                0x8000_f7f0 | immediate,
+                DecodeMode::Thumb,
+                Some(format!("smc.w 0x{immediate:x}")),
+            );
+        }
+        for immediate in HVC_IMMEDIATES {
+            check(
+                0x8000_f7e0 | (immediate >> 12) | ((immediate & 0xfff) << 16),
+                DecodeMode::Thumb,
+                Some(format!("hvc.w 0x{immediate:x}")),
+            );
+        }
+    }
+    cases
+}
+
+pub fn check_thumb_monitor_call_it() -> usize {
+    let mode = DecodeMode::Thumb;
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        for (it, call, expected) in [
+            (0xbf08_u16, [0xf7f7_u16, 0x8000], Some("smceq.w 0x7")),
+            (0xbf04, [0xf7f7, 0x8000], None),
+            (0xbf08, [0xf7e1, 0x8234], None),
+            (0xbf04, [0xf7e1, 0x8234], None),
+            (0xbf08, [0xf7f7, 0x8001], None),
+        ] {
+            let [first, second] = call;
+            let source: Vec<_> = [it, first, second, 0x2001, 0xe000, 0xbf00, 0xbf00]
+                .into_iter()
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            let stored = storage(&source, mode, endian);
+            let mut editor = code_editor(stored.clone(), mode, endian, None);
+            let rows = editor.code_rows(5).unwrap();
+            let call = &rows[1];
+            assert_eq!(call.offset, FileOffset::new(2));
+            assert_eq!(call.instruction.bytes(), &stored[2..6]);
+            assert!(call.operand.is_none() && call.branch_target().is_none());
+            if let Some(expected) = expected {
+                assert_eq!(call.instruction.status, DecodeStatus::Decoded);
+                assert_eq!(call.instruction.text, expected);
+            } else {
+                assert_eq!(call.instruction.status, DecodeStatus::InvalidEncoding);
+            }
+            assert_eq!(rows[2].instruction.text, "movs r0, 0x1");
+            assert_eq!(rows[2].thumb_it_unknown, expected.is_none());
+            assert_eq!(rows[3].branch_target().unwrap().address.get(), 12);
+            editor.dispatch(Command::Goto(FileOffset::new(12))).unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(8))),
+            );
+            assert_eq!(editor.reference_hit().unwrap().bytes(), &stored[8..10]);
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_banked_register_transfers() -> usize {
     // Selector order from DDI 0406C.d, tables B9-1 and B9-2.
     const CORE: [&str; 32] = [

@@ -173,6 +173,49 @@ pub fn with_ordinary_import(bits: u8, legacy_va: bool, bound_only: bool) -> Vec<
     bytes
 }
 
+/// Three independently backed ordinary descriptors, with valid delay, bound, and COFF tables.
+pub fn with_three_ordinary_imports(bits: u8) -> Vec<u8> {
+    let mut bytes = image(bits, false);
+    let directory = 0x98 + if bits == 64 { 112 } else { 96 };
+    let width = usize::from(bits / 8);
+    dword(&mut bytes, directory + 8, rva(ORDINARY));
+    dword(&mut bytes, directory + 12, 80);
+    for (index, (library, symbol)) in [
+        ("alpha.dll", "alpha_fn"),
+        ("middle.dll", "middle_fn"),
+        ("omega.dll", "omega_fn"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = ORDINARY + index * 20;
+        let lookup = 0x660 + index * 0x18;
+        let iat = 0x750 + index * 0x18;
+        let name = 0x6a8 + index * 0x10;
+        let hint = 0x6d8 + index * 0x0c;
+        for (field, pointed_to) in [(0, lookup), (12, name), (16, iat)] {
+            dword(&mut bytes, at + field, rva(pointed_to));
+        }
+        thunk(&mut bytes, lookup, width, u64::from(rva(hint)));
+        thunk(&mut bytes, iat, width, u64::from(rva(hint)));
+        text(&mut bytes, name, library.as_bytes());
+        text(&mut bytes, hint + 2, symbol.as_bytes());
+    }
+    bytes
+}
+
+pub fn with_empty_ordinary_dll_name(bits: u8) -> Vec<u8> {
+    let mut bytes = with_three_ordinary_imports(bits);
+    bytes[0x6b8] = 0;
+    bytes
+}
+
+pub fn with_unterminated_ordinary_iat(bits: u8) -> Vec<u8> {
+    let mut bytes = with_three_ordinary_imports(bits);
+    dword(&mut bytes, 0x768 + usize::from(bits / 8), 1);
+    bytes
+}
+
 /// Give the ordinal, stored RVA, and name sorts three independent orders.
 pub fn add_export_order_case(bytes: &mut [u8], bits: u8, at: usize, named_forwarder: bool) {
     let directory = 0x98 + if bits == 64 { 112 } else { 96 };
@@ -214,6 +257,15 @@ pub fn add_export_order_case(bytes: &mut [u8], bits: u8, at: usize, named_forwar
 pub fn with_sorted_exports(bits: u8, named_forwarder: bool) -> Vec<u8> {
     let mut bytes = image(bits, false);
     add_export_order_case(&mut bytes, bits, 0x700, named_forwarder);
+    bytes
+}
+
+pub fn with_unterminated_forwarder(bits: u8) -> Vec<u8> {
+    let mut bytes = with_sorted_exports(bits, true);
+    // Ordinal two points to the last byte of the export directory. The next
+    // byte exists in the file but is outside both the directory and section.
+    dword(&mut bytes, 0x744, rva(0x7ff));
+    bytes[0x7ff] = b'A';
     bytes
 }
 

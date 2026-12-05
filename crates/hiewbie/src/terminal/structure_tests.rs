@@ -1342,43 +1342,47 @@ fn pe_f10_global_pointer_navigates_to_a_stored_address_without_a_payload() {
 
 #[test]
 fn pe_directory_list_keeps_raw_unknown_payloads_and_budget_suffixes_reachable() {
-    let original = pe_directories::sample(0x14c);
-    let mut ui = ui(&original);
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(10));
-    key(&mut ui, KeyCode::End);
-    assert!(screen(&mut ui, 100, 25).contains("RVA 000012E0    00000004"));
-    key(&mut ui, KeyCode::F(5));
-    assert_eq!(ui.editor.cursor().get(), 0x4e0);
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(10));
-    key(&mut ui, KeyCode::End);
-    key(&mut ui, KeyCode::Char('r'));
-    assert_eq!(ui.editor.cursor().get(), 0x178);
-    assert_eq!(bytes(&mut ui), original);
+    for (machine, descriptor) in [(0x14c, 0x178), (0x8664, 0x188)] {
+        let original = pe_directories::sample(machine);
+        let mut ui = super::ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(10));
+        key(&mut ui, KeyCode::End);
+        assert!(screen(&mut ui, 100, 25).contains("RVA 000012E0    00000004"));
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), 0x4e0);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(10));
+        key(&mut ui, KeyCode::End);
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), descriptor);
+        assert_eq!(bytes(&mut ui), original);
 
-    let original = pe_directories::many_directory_entries_sample(formats::MAX_FORMAT_RECORDS + 10);
-    let mut ui = super::ui(&original);
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(10));
-    key(&mut ui, KeyCode::End);
-    let panel = screen(&mut ui, 100, 25);
-    assert!(panel.contains("PE.DirectoryTable.RawSuffix"), "{panel}");
-    let raw = ui
-        .editor
-        .executable()
-        .unwrap()
-        .records
-        .last()
-        .unwrap()
-        .record;
-    key(&mut ui, KeyCode::F(5));
-    assert_eq!(ui.editor.cursor().get(), 0);
-    assert!(ui.dialog.is_some());
-    key(&mut ui, KeyCode::Char('r'));
-    assert_eq!(ui.editor.cursor(), raw.offset);
-    assert!(ui.dialog.is_none());
-    assert_eq!(bytes(&mut ui), original);
+        let original = pe_directories::many_directory_entries_sample(
+            machine,
+            formats::MAX_FORMAT_RECORDS + 10,
+        );
+        let mut ui = super::ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(10));
+        key(&mut ui, KeyCode::End);
+        let panel = screen(&mut ui, 100, 25);
+        assert!(panel.contains("PE.DirectoryTable.RawSuffix"), "{panel}");
+        let raw = ui
+            .editor
+            .executable()
+            .unwrap()
+            .records
+            .last()
+            .unwrap()
+            .record;
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), 0);
+        assert!(ui.dialog.is_some());
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor(), raw.offset);
+        assert!(ui.dialog.is_none());
+    }
 }
 
 #[test]
