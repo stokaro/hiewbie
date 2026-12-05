@@ -84,6 +84,7 @@ pub(super) fn inspect(
             .filter(|_| !descriptor.is_iterated() || decoded.is_some());
         let Some(file) = file else {
             image.pointer_relocations_incomplete = true;
+            image.file_inventory.incomplete = true;
             let description = if descriptor.is_iterated() {
                 "fixup stream without validated NE iteration data"
             } else {
@@ -262,6 +263,17 @@ impl Fixups<'_> {
         let extent = reader
             .table(records, count, ROW_SIZE)
             .and_then(|()| table.range(reader, records, (count as u64) * ROW_SIZE));
+        let count_word = table.range(reader, table.start, 2)?;
+        match &extent {
+            Ok(range) => image.file_inventory.claim_independent(Ok(FileRange {
+                offset: count_word.offset,
+                len: count_word.len + range.len,
+            })),
+            Err(_) => {
+                image.file_inventory.claim_independent(Ok(count_word));
+                image.file_inventory.incomplete = true;
+            }
+        }
         let (target, status, detail) = match &extent {
             Ok(range) => (
                 (count != 0).then_some(*range),
@@ -279,7 +291,7 @@ impl Fixups<'_> {
             StructureRecord {
                 name: format!("Segment {segment} fixups"),
                 kind: StructureKind::DataDirectory,
-                record: table.range(reader, table.start, 2)?,
+                record: count_word,
                 target,
                 status,
                 detail,
@@ -448,6 +460,7 @@ impl Fixups<'_> {
         }
         if let Some((name, record)) = new_name {
             self.name_records.insert(record.offset.get());
+            image.file_inventory.claim(Ok(record));
             reader.record(
                 image,
                 StructureRecord {

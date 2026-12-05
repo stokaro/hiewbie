@@ -203,12 +203,15 @@ pub(super) fn inspect(
             Ok(())
         })();
         if table.position > start {
-            spans[index].consumed = Some(reader.range(start, table.position - start)?);
+            let consumed = reader.range(start, table.position - start)?;
+            image.file_inventory.claim_independent(Ok(consumed));
+            spans[index].consumed = Some(consumed);
         }
         match result {
             Ok(()) => spans[index].complete = true,
             Err(error @ FormatError::Document(_)) => return Err(error),
             Err(error) => {
+                image.file_inventory.incomplete = true;
                 let context = if scope.shared { " shared" } else { "" };
                 reader.note(image, format!("NetWare{context} {label}: {error}"))?;
             }

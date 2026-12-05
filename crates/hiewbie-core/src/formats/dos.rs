@@ -177,13 +177,22 @@ pub(super) fn parse<S: ByteSource>(
                 if matches!(
                     new_header,
                     NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_)
-                ) && let Ok(layout) = layout
-                {
-                    result.dos_stub = Some(DosHeader {
-                        newer_header: Some(reader.range(offset, width)?.offset),
-                        ..header(&bytes, &layout)
-                    });
-                    read_fields(reader, &mut result, &bytes)?;
+                ) {
+                    if let Ok(layout) = layout {
+                        // Older DOS tools can round the stub's size past the active header.
+                        let stub_end =
+                            layout.load.offset.get() - reader.slice.offset.get() + layout.load.len;
+                        result
+                            .file_inventory
+                            .claim_independent(reader.range(0, stub_end.min(offset)));
+                        result.dos_stub = Some(DosHeader {
+                            newer_header: Some(reader.range(offset, width)?.offset),
+                            ..header(&bytes, &layout)
+                        });
+                        read_fields(reader, &mut result, &bytes)?;
+                    } else {
+                        result.file_inventory.incomplete = true;
+                    }
                 }
                 Ok(result)
             }
@@ -198,6 +207,7 @@ pub(super) fn parse<S: ByteSource>(
                         Err(dos @ FormatError::Document(_)) => return Err(dos),
                         Err(_) => return Err(error),
                     };
+                result.file_inventory.incomplete = true;
                 reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
                 if let Some(dos) = &mut result.dos {
                     dos.newer_header = Some(reader.range(offset, width)?.offset);
@@ -357,6 +367,13 @@ fn parse_dos<S: ByteSource>(
     );
     result.dos = Some(dos);
     result.entry = Some(dos.entry.linear());
+    result.file_inventory.claim_independent(Ok(ranges.header));
+    let minimum = u64::from(u16_at(bytes, 10, Endian::Little)) * 16;
+    if minimum != 0 {
+        result
+            .file_inventory
+            .dos_allocation(load.len.div_ceil(16) * 16, minimum);
+    }
     if load.len != 0 {
         reader.region(
             &mut result,

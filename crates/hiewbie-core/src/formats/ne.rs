@@ -458,8 +458,13 @@ pub(super) fn parse<S: ByteSource>(
         Endian::Little,
         16,
     );
+    let header = reader.range(offset, header_size as u64)?;
+    result.file_inventory.claim_independent(Ok(header));
+    if let Some(table) = segment_table {
+        result.file_inventory.claim_independent(Ok(table));
+    }
     result.ne = Some(NeHeader {
-        header: reader.range(offset, header_size as u64)?,
+        header,
         segment_table,
         entry,
         stack,
@@ -607,6 +612,7 @@ fn parse_segment<S: ByteSource>(
         let file = reader.range(file_start, 0)?;
         let decoded = reader.range(file_start, stored).and_then(|raw| {
             segment.stored = Some(raw);
+            result.file_inventory.claim_independent(Ok(raw));
             let input = read_iterated(reader, raw)?;
             let len = iterated::walk(&input, stored.max(allocation) as usize, |_, _| {})
                 .map_err(|message| reader.invalid(message, file_start))?;
@@ -626,6 +632,7 @@ fn parse_segment<S: ByteSource>(
             Ok(len) => format!("iterated data; raw stream and {len:X} logical bytes"),
             Err(error @ FormatError::Document(_)) => return Err(error),
             Err(error) => {
+                result.file_inventory.incomplete = true;
                 status = StructureStatus::Unsupported;
                 format!("iterated data; {error}")
             }

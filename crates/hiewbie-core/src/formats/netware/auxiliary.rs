@@ -46,6 +46,28 @@ pub(super) struct Inspection {
     pub(super) ambiguous_shared: bool,
 }
 
+impl Inspection {
+    fn claim_payload(
+        &mut self,
+        reader: &Reader<'_, impl ByteSource>,
+        image: &mut Executable,
+        start: u64,
+        length: u64,
+        header_end: u64,
+    ) {
+        if length == 0 {
+            return;
+        }
+        if start >= header_end
+            && let Ok(span) = reader.range(start, length)
+        {
+            self.payloads.push(span);
+        } else {
+            image.file_inventory.incomplete = true;
+        }
+    }
+}
+
 pub(super) fn inspect(
     reader: &mut Reader<'_, impl ByteSource>,
     image: &mut Executable,
@@ -74,7 +96,11 @@ pub(super) fn inspect(
                 8,
                 extended(reader, image, at, available, &mut inspection),
             ),
-            b"CuStHeAd" => ("CustomHeader", 8, custom(reader, image, at, available)),
+            b"CuStHeAd" => (
+                "CustomHeader",
+                8,
+                custom(reader, image, at, available, &mut inspection),
+            ),
             _ => return Ok(inspection),
         };
         let (length, status, detail) = match parsed {
@@ -96,9 +122,11 @@ pub(super) fn inspect(
         at += length;
         inspection.end = at;
         if status == StructureStatus::Unsupported {
+            image.file_inventory.incomplete = true;
             return Ok(inspection);
         }
     }
+    image.file_inventory.incomplete = true;
     reader.note(image, "NetWare auxiliary header count capped at 32.")?;
     Ok(inspection)
 }
@@ -209,14 +237,13 @@ fn extended(
         inspection.ambiguous_shared |= inspection.shared.replace(shared).is_some();
     }
     for index in [1, 4, 6] {
-        let start = u64::from(word(index));
-        let length = u64::from(word(index + 1));
-        if length != 0
-            && start >= at + LENGTH
-            && let Ok(span) = reader.range(start, length)
-        {
-            inspection.payloads.push(span);
-        }
+        inspection.claim_payload(
+            reader,
+            image,
+            u64::from(word(index)),
+            u64::from(word(index + 1)),
+            at + LENGTH,
+        );
     }
     Ok((LENGTH, "Message and shared-loader metadata".into()))
 }
@@ -226,16 +253,20 @@ fn custom(
     image: &mut Executable,
     at: u64,
     available: u64,
+    inspection: &mut Inspection,
 ) -> Result<(u64, String), FormatError> {
     check_length(reader, at, 12, available)?;
     let body = u64::from(u32::from_le_bytes(reader.read(at + 8)?));
     let length = 12 + body;
     check_length(reader, at, length, available)?;
     reader.field(image, "NetWare.CustomHeader.Length", body, at + 8, 4)?;
-    for (width, name) in [(4, "DataOffset"), (8, "DataLength")] {
+    let mut payload = [0; 2];
+    for (index, name) in ["DataOffset", "DataLength"].into_iter().enumerate() {
+        let width = (index as u64 + 1) * 4;
         if body >= width {
             let offset = at + 8 + width;
             let value = u64::from(u32::from_le_bytes(reader.read(offset)?));
+            payload[index] = value;
             reader.field(
                 image,
                 format!("NetWare.CustomHeader.{name}"),
@@ -245,6 +276,7 @@ fn custom(
             )?;
         }
     }
+    inspection.claim_payload(reader, image, payload[0], payload[1], at + length);
     let detail = if body >= 16 {
         let stamp = reader.read::<8>(at + 20)?;
         format!("Vendor data stamp {}", String::from_utf8_lossy(&stamp))

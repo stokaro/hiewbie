@@ -53,6 +53,14 @@ pub enum ImageRange {
         len: u64,
         region_index: usize,
     },
+    DosAllocation {
+        load_offset: u64,
+        len: u64,
+    },
+    NetWareUninitializedData {
+        data_offset: u64,
+        len: u64,
+    },
 }
 
 impl fmt::Display for ImageRange {
@@ -74,6 +82,14 @@ impl fmt::Display for ImageRange {
                 out,
                 "VA {:016X}+{len:X}  Zero-fill in region {region_index} (no file bytes)",
                 address.get()
+            ),
+            Self::DosAllocation { load_offset, len } => write!(
+                out,
+                "DOS load +{load_offset:04X}+{len:X}  Minimum allocation (no file bytes)"
+            ),
+            Self::NetWareUninitializedData { data_offset, len } => write!(
+                out,
+                "NetWare data +{data_offset:08X}+{len:X}  Uninitialized (no file bytes)"
             ),
         }
     }
@@ -110,32 +126,53 @@ impl FileLayout {
         match self.ranges.get(index) {
             Some(ImageRange::File { range, .. }) => Ok(*range),
             Some(ImageRange::ZeroFill { .. }) => Err(AddressError::ZeroFill),
+            Some(
+                ImageRange::DosAllocation { .. } | ImageRange::NetWareUninitializedData { .. },
+            ) => Err(AddressError::NoFileBytes),
             None => Err(AddressError::Unmapped),
         }
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SpanClass {
     Backed,
     Padding,
     DosOverlay,
     PeMetadata,
     DeclaredFileData,
+    IndependentFileData,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct FileInventory {
-    ranges: Vec<FileRange>,
+    ranges: Vec<(FileRange, SpanClass)>,
+    virtual_only: Option<ImageRange>,
     pub(super) incomplete: bool,
 }
 
 impl FileInventory {
     pub(super) fn claim(&mut self, range: Result<FileRange, FormatError>) {
+        self.add(range, SpanClass::DeclaredFileData);
+    }
+
+    pub(super) fn claim_independent(&mut self, range: Result<FileRange, FormatError>) {
+        self.add(range, SpanClass::IndependentFileData);
+    }
+
+    pub(super) fn dos_allocation(&mut self, load_offset: u64, len: u64) {
+        self.virtual_only = Some(ImageRange::DosAllocation { load_offset, len });
+    }
+
+    pub(super) fn netware_bss(&mut self, data_offset: u64, len: u64) {
+        self.virtual_only = Some(ImageRange::NetWareUninitializedData { data_offset, len });
+    }
+
+    fn add(&mut self, range: Result<FileRange, FormatError>, class: SpanClass) {
         const MAX_CLAIMS: usize = super::MAX_FORMAT_ENTRIES * 4;
         match range {
             Ok(range) if range.len == 0 => {}
-            Ok(range) if self.ranges.len() < MAX_CLAIMS => self.ranges.push(range),
+            Ok(range) if self.ranges.len() < MAX_CLAIMS => self.ranges.push((range, class)),
             _ => self.incomplete = true,
         }
     }
@@ -205,30 +242,32 @@ impl Executable {
                 add_span(range.offset.get(), range.len, SpanClass::PeMetadata)?;
             }
         }
-        for range in &inventory.ranges {
+        for &(range, class) in &inventory.ranges {
             stored_end = stored_end.max(range.end()?.get());
-            add_span(range.offset.get(), range.len, SpanClass::DeclaredFileData)?;
+            add_span(range.offset.get(), range.len, class)?;
         }
         events.sort_unstable_by_key(|event| event.0);
         let mut ranges: Vec<ImageRange> = Vec::new();
-        let mut active = [0i64; 5];
+        let mut active = [0i64; 6];
         let mut position = start;
         let mut merge_previous = false;
         // The zero-delta sentinel flushes any raw bytes after the last region.
         for (at, class, delta) in events.into_iter().chain([(end, 0, 0)]) {
             if at > position {
                 let kind = match active {
-                    [backed, padding, overlay, metadata, _]
-                        if backed + padding + overlay > 1
-                            || metadata > 0 && backed + padding + overlay != 0 =>
+                    [backed, padding, overlay, metadata, _, independent]
+                        if backed + padding + overlay + independent > 1
+                            || metadata > 0 && backed + padding + overlay + independent != 0 =>
                     {
                         FileRangeKind::Overlap
                     }
-                    [1, _, _, _, _] => FileRangeKind::Backed,
-                    [_, 1, _, _, _] => FileRangeKind::Padding,
-                    [_, _, 1, _, _] => FileRangeKind::Overlay,
-                    [_, _, _, metadata, _] if metadata > 0 => FileRangeKind::PeMetadata,
-                    [_, _, _, _, declared] if declared > 0 => FileRangeKind::DeclaredFileData,
+                    [1, _, _, _, _, _] => FileRangeKind::Backed,
+                    [_, 1, _, _, _, _] => FileRangeKind::Padding,
+                    [_, _, 1, _, _, _] => FileRangeKind::Overlay,
+                    [_, _, _, metadata, _, _] if metadata > 0 => FileRangeKind::PeMetadata,
+                    [_, _, _, _, declared, independent] if declared + independent > 0 => {
+                        FileRangeKind::DeclaredFileData
+                    }
                     _ if has_unclaimed_tail && is_pe && position >= stored_end => {
                         FileRangeKind::PeOverlay
                     }
@@ -263,6 +302,7 @@ impl Executable {
             active[class] += delta;
         }
         ranges.extend(zero_fill);
+        ranges.extend(inventory.virtual_only);
         self.append_universal_ranges(&mut ranges)?;
         Ok(FileLayout {
             generation: self.generation,

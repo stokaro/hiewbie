@@ -72,6 +72,7 @@ impl Shared {
             Ok(embedded) => embedded,
             Err(error @ FormatError::Document(_)) => return Err(error),
             Err(error) => {
+                image.file_inventory.incomplete = true;
                 reader.note(image, format!("NetWare shared header: {error}"))?;
                 trusted = [(0, 0); 6];
                 procedure_matches = [false; 2];
@@ -80,6 +81,7 @@ impl Shared {
         };
         if let Some(embedded) = embedded {
             let record = reader.range(embedded.at, HEADER_SIZE as u64)?;
+            image.file_inventory.claim_independent(Ok(record));
             let (version, module_type) = (embedded.word(24), embedded.word(MODULE_TYPE));
             let supported = version == 4 && module_type <= 2;
             let name = String::from_utf8_lossy(module_name(&embedded.fixed).unwrap_or_default());
@@ -121,6 +123,11 @@ impl Shared {
             }
             let at = u64::from(start);
             let range = reader.range(at, u64::from(length));
+            if let Ok(range) = range
+                && at >= header_end
+            {
+                image.file_inventory.claim_independent(Ok(range));
+            }
             if let Ok(range) = range
                 && at >= header_end
                 && !occupied.iter().any(|owner| overlaps(range, *owner))
@@ -217,6 +224,7 @@ impl Shared {
         index: usize,
         reason: &'static str,
     ) -> Result<(), FormatError> {
+        image.file_inventory.incomplete = true;
         let problem = reader.invalid(reason, self.descriptor(index));
         reader.note(image, format!("NetWare {}: {problem}", LABELS[index]))
     }

@@ -62,9 +62,10 @@ return point.
 From the native executable header overview, press **G** to open the image
 range map. Physical rows partition the selected image using complete-file
 offsets. They distinguish load-backed bytes, overlapping file claims, stored
-padding, a declared DOS overlay, and bytes outside the load map. The outside
-category can include headers, metadata, or unclaimed data. Declared zero-fill
-rows follow the physical rows and report a virtual address and region index.
+padding, declared file data, overlays, and bytes outside the load map. The
+outside category can include metadata whose extent is unknown. Rows for
+allocations with no stored bytes follow the physical rows. They use the
+address domain of the allocation.
 
 For PE32 and PE32+, the stored image extent reaches the end of the last
 file-backed header or section, including section padding. The map shows
@@ -99,6 +100,23 @@ A damaged ELF load and any connected conflicting mapping leave their checked
 stored bytes available for physical export. The affected program headers
 explain the missing address mapping. Disjoint load segments remain navigable.
 
+The legacy and firmware formats use these declarations:
+
+| Format | Checked storage | Allocation with no file bytes |
+| --- | --- | --- |
+| DOS MZ/ZM | Declared header, load module, and overlay | The minimum extra paragraph count begins at the load module size rounded up to a 16-byte boundary. The row uses a load-relative offset. [Microsoft MINALLOC description](https://www.betaarchive.com/wiki/index.php/Microsoft_KB_Archive/12262) |
+| NE | Validated DOS stub, actual compact or full NE header, segment table, checked load and iterated streams, entries, names, module references, resources, and fixup tables | Allocation-only segments and the zero-fill suffix of an ordinary stored segment use packed segment:offset addresses. Iterated streams retain their raw span and open separately in the logical view. |
+| LE/LX | Validated DOS stub, fixed header, declared loader and fixup sections, checked nonresident-name and debug extents, stored pages and page padding, and known iterated or compressed payload spans | Checked zero-fill pages, short-page suffixes, and implicit object tails use preferred linear addresses. Unsupported page kinds can make the storage inventory incomplete. |
+| NetWare NLM/LAN/DSK | Fixed and checked auxiliary headers, code, initialized data, checked custom and message/help/RPC payloads, and proven loader and shared-module spans. [GNU NLM file-offset and length fields](https://gnu.googlesource.com/binutils-gdb/+/ee3a7b7f0d021019dd51b6c86375aaa399f63f13/bfd/nlmcode.h) | The uninitialized-data size starts at the end of initialized data in the module's data-relative address domain. |
+| TE/TE64 | Retained header, translated file-backed sections, checked relocation and debug directories, and checked debug payloads | Section memory beyond stored bytes uses the original-RVA-derived virtual address. [UEFI PI TE layout](https://uefi.org/specs/PI/1.8A/V1_TE_Image.html) |
+
+Independent stored declarations that intersect show an **Overlapping file
+ranges** row for the intersection. Tables and payloads that annotate bytes
+already covered by a load region can retain the load-backed classification.
+The map uses **Unclaimed image tail** only when the checked inventory reaches
+a known end of stored data. A damaged optional descriptor can leave other
+checkable ranges available and suppress that tail classification.
+
 For universal Mach-O, the selected image rows are followed by physical rows
 for the container directory, gaps before and between members, and any
 unclaimed tail after the last member. The member descriptors are considered
@@ -119,9 +137,10 @@ open document. An explicit headless `--slice` request still requires that
 ordinal to exist.
 
 Select a physical row and press **Enter** to move to its first byte, or **B**
-to mark the entire range for the existing block export command. Zero-fill has
-no file destination. An edit or change of image interpretation invalidates
-the open map. Reopen it from the header overview to refresh the ranges.
+to mark the entire range for the existing block export command. The map
+refuses byte navigation and export for memory-only allocations. Edits, Undo,
+and changes of image interpretation invalidate an open map. Reopen it from
+the header overview to refresh the ranges.
 
 Headless headers, structures, and ranges use zero-based pages of 64 items.
 Headers page fields, regions, and member lists independently at the same page
@@ -131,8 +150,8 @@ the same member and record page.
 
 Use the printed row index with `--range-bytes N` to stream that physical span
 to standard output. Keep the same `--slice` or `--dos-com` selection used to
-list the ranges. An index on any page works directly. Zero-fill and missing
-rows produce a diagnostic and no output bytes. The native range dialog and
+list the ranges. An index on any page works directly. Memory-only allocations
+and missing rows produce a diagnostic and no output bytes. The native range dialog and
 the CLI resolve the row against the current document revision and image
 selection before using its file offset.
 

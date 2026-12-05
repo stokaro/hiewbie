@@ -213,6 +213,9 @@ pub(super) fn parse<S: ByteSource>(
         )?;
     }
     if bss_size != 0 {
+        result
+            .file_inventory
+            .netware_bss(u64::from(word(DATA + 4)), u64::from(bss_size));
         reader.record(
             &mut result,
             StructureRecord {
@@ -267,6 +270,16 @@ pub(super) fn parse<S: ByteSource>(
         .filter(|&offset| offset >= header_end)
         .fold(reader.slice.len, u64::min);
     let auxiliary = auxiliary::inspect(reader, &mut result, header_end, auxiliary_end)?;
+    result
+        .file_inventory
+        .claim_independent(reader.range(0, auxiliary.end));
+    for payload in [data, custom]
+        .into_iter()
+        .flatten()
+        .chain(auxiliary.payloads.iter().copied())
+    {
+        result.file_inventory.claim_independent(Ok(payload));
+    }
     let table_spans = tables::inspect(
         reader,
         &mut result,
@@ -279,6 +292,7 @@ pub(super) fn parse<S: ByteSource>(
         },
     )?;
     if auxiliary.ambiguous_shared {
+        result.file_inventory.incomplete = true;
         reader.note(
             &mut result,
             "NetWare duplicate shared-loader descriptors remain raw.",
@@ -297,7 +311,10 @@ pub(super) fn parse<S: ByteSource>(
         match shared.inspect(reader, &mut result, auxiliary.end, &ranges) {
             Ok(()) => {}
             Err(error @ FormatError::Document(_)) => return Err(error),
-            Err(error) => reader.note(&mut result, format!("NetWare shared loader: {error}"))?,
+            Err(error) => {
+                result.file_inventory.incomplete = true;
+                reader.note(&mut result, format!("NetWare shared loader: {error}"))?;
+            }
         }
     }
     reader.note(

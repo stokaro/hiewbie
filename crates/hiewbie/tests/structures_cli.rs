@@ -446,6 +446,120 @@ fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
 }
 
 #[test]
+fn legacy_ranges_export_checked_metadata_packed_pages_padding_and_tails() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("image");
+    let ne_packed = ne::with_iterated(false);
+    let mut lx_packed = linear::lx_packed(true);
+    lx_packed.extend_from_slice(b"trailer");
+    let mut le = linear::sample(false);
+    linear::dword(&mut le, linear::OBJECTS, 0x2020);
+    let mut te = te::te64();
+    let te_tail = te.len();
+    te::put32(&mut te, te::DEBUG + 28 + 20, 0);
+    te::put32(&mut te, te::DEBUG + 28 + 24, (te_tail + te::BIAS) as u32);
+    te.extend_from_slice(b"DBUGtrailer");
+    let mut netware = netware::with_auxiliary(0);
+    netware[0x2f5..0x2f9].copy_from_slice(b"VEND");
+    for (bytes, ranges) in [
+        (
+            ne_packed.as_slice(),
+            [
+                (0x320, 0xb, "Declared file data outside load map"),
+                (0x32b, 0xd5, "Unclaimed image tail"),
+            ],
+        ),
+        (
+            lx_packed.as_slice(),
+            [
+                (0x1400, 0xa, "Declared file data outside load map"),
+                (0x1469, 7, "Unclaimed image tail"),
+            ],
+        ),
+        (
+            le.as_slice(),
+            [
+                (0x420, 0xfe0, "Stored padding"),
+                (0x140, 0xb0, "Declared file data outside load map"),
+            ],
+        ),
+        (
+            te.as_slice(),
+            [
+                (te_tail, 4, "Declared file data outside load map"),
+                (te_tail + 4, 7, "Unclaimed image tail"),
+            ],
+        ),
+        (
+            netware.as_slice(),
+            [
+                (0x2f0, 3, "Overlapping file ranges"),
+                (0x2f5, 4, "Declared file data outside load map"),
+            ],
+        ),
+    ] {
+        fs::write(&path, bytes).unwrap();
+        let output = text(invoke(&path, &["--ranges"]));
+        assert!(!output.contains("incomplete"), "{output}");
+        for (start, len, kind) in ranges {
+            let label = format!("FO {start:016X}+{len:X}  {kind}");
+            assert!(output.contains(&label), "{label} missing in {output}");
+            let index = range_row(&output, &label);
+            assert_eq!(range_bytes(&path, index, &[]), bytes[start..start + len]);
+        }
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn legacy_ranges_keep_verified_neighbors_and_refuse_allocation_exports() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("image");
+    let mut ne = ne::with_iterated(false);
+    ne::put16(&mut ne, ne::HEADER + 0x26, 0x200);
+    let mut lx = linear::lx_packed(true);
+    linear::dword(&mut lx, linear::HEADER + 0x98, u32::MAX);
+    linear::dword(&mut lx, linear::HEADER + 0x9c, 0x40);
+    for (bytes, start, len) in [(ne, 0x320, 0xb), (lx, 0x1400, 0xa)] {
+        fs::write(&path, &bytes).unwrap();
+        let output = text(invoke(&path, &["--ranges"]));
+        assert!(
+            output.contains("File range inventory incomplete."),
+            "{output}"
+        );
+        assert!(!output.contains("Unclaimed image tail"), "{output}");
+        let label = format!("FO {start:016X}+{len:X}  Declared file data outside load map");
+        assert!(output.contains(&label), "{output}");
+        let index = range_row(&output, &label);
+        assert_eq!(range_bytes(&path, index, &[]), bytes[start..start + len]);
+    }
+    for (bytes, label) in [
+        (
+            dos::mz(),
+            "DOS load +0100+300  Minimum allocation (no file bytes)",
+        ),
+        (
+            netware::netware(0),
+            "NetWare data +00000010+30  Uninitialized (no file bytes)",
+        ),
+    ] {
+        fs::write(&path, &bytes).unwrap();
+        let output = text(invoke(&path, &["--ranges"]));
+        assert!(output.contains(label), "{output}");
+        let index = range_row(&output, label);
+        let export = invoke(&path, &["--range-bytes", index]);
+        assert!(!export.status.success());
+        assert!(export.stdout.is_empty());
+        let error = String::from_utf8_lossy(&export.stderr);
+        assert!(
+            error.contains("declared allocation has no file bytes"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn macho_inline_metadata_reports_global_spans_in_the_selected_member() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("inline-universal");

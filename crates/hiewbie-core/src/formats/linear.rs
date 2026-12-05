@@ -149,6 +149,14 @@ pub(super) fn parse<S: ByteSource>(
     );
     record_fields(reader, &mut result, &header)?;
     let (mut objects, loader_end) = objects(reader, &header)?;
+    result
+        .file_inventory
+        .claim_independent(reader.range(offset, HEADER_SIZE as u64));
+    if header.get(0x38) != 0 {
+        result
+            .file_inventory
+            .claim_independent(reader.range(header.relative(0x40), header.get(0x38)));
+    }
     populate_pages(reader, &mut result, &header, &mut objects, loader_end)?;
     let object_end = header.relative(0x40) + objects.len() as u64 * OBJECT_SIZE;
     let page_end = logical_page_count(&objects).map_or(object_end, |count| {
@@ -686,7 +694,10 @@ fn populate_pages<S: ByteSource>(
             let page = read_page(reader, header, at, loader_end, le_iterations.as_ref())?;
             let (kind, raw, defect) = match page.raw {
                 Ok(raw) => (page.kind, raw, None),
-                Err(error) => (INVALID, None, Some(error.to_string())),
+                Err(error) => {
+                    image.file_inventory.incomplete = true;
+                    (INVALID, None, Some(error.to_string()))
+                }
             };
             last_kind = kind;
             let memory = (object.size - i * size).min(size);
@@ -720,6 +731,11 @@ fn populate_pages<S: ByteSource>(
                 (Layout::Lx, 5) => Some(Compression::LxExepack2(size as u32)),
                 _ => None,
             };
+            if let Some(raw) = raw
+                && encoding.is_some()
+            {
+                image.file_inventory.claim_independent(Ok(raw));
+            }
             let packed = match (encoding, raw) {
                 (Some(encoding), Some(payload)) if payload.len <= size => Some(CompressedSection {
                     index: page_number as usize + 1,
@@ -734,6 +750,8 @@ fn populate_pages<S: ByteSource>(
             };
             if let Some(packed) = packed {
                 image.compressed_sections.push(packed);
+            } else if !matches!(kind, 0 | INVALID | ZEROED) {
+                image.file_inventory.incomplete = true;
             }
             let backing = match kind {
                 0 => Some(PageBacking::Stored(raw)),

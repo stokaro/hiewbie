@@ -508,6 +508,7 @@ pub struct Executable {
 pub enum AddressError {
     Unmapped,
     ZeroFill,
+    NoFileBytes,
     Ambiguous,
     Overflow,
     NoImageBase,
@@ -520,6 +521,7 @@ impl fmt::Display for AddressError {
         f.write_str(match self {
             Self::Unmapped => "address has no file-backed mapping",
             Self::ZeroFill => "address is zero-fill memory and has no file bytes",
+            Self::NoFileBytes => "declared allocation has no file bytes",
             Self::Ambiguous => "address belongs to overlapping mappings",
             Self::Overflow => "address arithmetic overflow",
             Self::NoImageBase => "this format declares no RVA image base",

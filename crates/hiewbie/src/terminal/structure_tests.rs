@@ -165,6 +165,11 @@ fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::End);
+    assert!(screen(&mut ui, 80, 25).contains("Minimum allocation (no file bytes)"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.message.contains("declared allocation has no file bytes"));
+    key(&mut ui, KeyCode::Up);
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("Image file ranges"));
     assert!(output.contains("FO 0000000000000140+10  DOS overlay"));
@@ -376,6 +381,10 @@ fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
     assert_eq!(ui.editor.navigation_order(), history);
     assert!(ui.editor.block_selection().is_none());
     assert!(ui.dialog.is_some());
+    assert!(ui.message.contains("stale"));
+    assert!(ui.editor.document_mut().undo().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), origin);
     assert!(ui.message.contains("stale"));
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::Enter);
