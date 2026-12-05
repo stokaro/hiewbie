@@ -881,6 +881,18 @@ encoded address adds no F6 hit.
 [Arm LDRD literal](https://documentation-service.arm.com/static/668bf4af69e89f01e39c4cd2#page=185) ·
 [Arm A32 and T32 base instructions](https://support.arm.com/documentation/ddi0597/2025-12/Base-Instructions).
 
+LLVM MC 23.1.6 produced matching bytes and operands for 7,168 legal
+load and store controls covering the displacement range in both
+instruction byte orders. A licensed Windows HIEW 8.63 comparison with
+hiewbie `ee28d0fd` used a generated fixture at 80×25 and 100×30. HIEW
+marked the first halfword of the ten wide controls undefined and
+processed the second as a separate instruction. Both editors retained
+the two narrow MOV controls. Hiewbie kept the full widths, checked the
+register pairs, and preserved negative zero. A macOS PTY on the same
+revision followed the checked literal at file offset `0x70`, found its
+source at `0x20` with F6, preserved the damaged row at `0x28`, and
+restored terminal settings with the fixture bytes and timestamp intact.
+
 ## Literal-pool loads and references
 
 ARMv6 Decode recognizes A32 `LDRB`, `LDRH`, `LDRSB`, `LDRSH`, and `LDRD`
