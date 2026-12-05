@@ -29,6 +29,8 @@ fn coff_auxiliary_records_are_printed_under_the_primary_symbol() {
         assert!(group.contains("Auxiliary [1] FO 0000000000000912+12"));
         assert!(group.contains(coff::FILE_NAME));
         assert!(group.contains("Auxiliary [3] FO 0000000000000936+12"));
+        assert!(symbols.contains("Auxiliary [1] FO 000000000000095A+12; Section definition:"));
+        assert!(symbols.contains("associated section 2, selection 5"));
         assert!(symbols.contains("Auxiliary [1] FO 00000000000009EA+12; Raw auxiliary record"));
         assert!(symbols.contains("VA 0000000000401040; file FO 0000000000000240"));
         assert_eq!(fs::read(&path).unwrap(), original);

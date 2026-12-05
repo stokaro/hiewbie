@@ -130,10 +130,14 @@ inspectable records. Each auxiliary entry has its own 18-byte span under its
 primary symbol. The reader interprets file names across all consecutive file
 records, function definitions, `.bf` and `.ef`, weak externals, and
 section definitions. It shows stored indices and numeric fields without
-following them as runtime destinations. An unknown layout remains a raw row.
-An auxiliary count beyond the table stops the COFF walk at that owner and
-reports the available prefix. The symbol reader does not guess an entry
-boundary beyond the error.
+following them as runtime destinations. Section definitions show the stored
+16-bit associated section number and the separate selection byte. An unknown
+layout remains a raw row. An invalid name or section ordinal leaves its owner
+and auxiliaries available as raw records when the auxiliary count establishes
+the next record boundary. Unrelated checked symbols still have their original
+targets. An auxiliary count beyond the table stops the COFF walk at that owner
+and reports the available prefix.
+[Microsoft PE/COFF auxiliary formats](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#auxiliary-symbol-records)
 
 Structures retains the CodeView directory entry and its checked payload. RSDS
 exposes GUID, age and the external PDB path. NB10 exposes the offset, timestamp

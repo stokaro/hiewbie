@@ -316,7 +316,10 @@ omitted suffix, with a followable source row when one record slot is available.
 The separate COFF symbol table is available in T and N. It exposes the checked
 pointer/count descriptor and bounded symbol and string table ranges. Symbols
 shows checked section-relative definitions and individual auxiliary records
-under their primary owners.
+under their primary owners. A malformed owner with a checked next-record
+boundary retains its own raw record and the auxiliary spans. Other symbols
+remain available with their checked definition targets.
+[Generated PE32 and PE32+ cases](../tests/fixtures/pe_coff_auxiliary.rs)
 
 Resource names and child offsets are relative to the resource root. Leaf
 payloads use the image RVA domain and may be outside the resource directory.

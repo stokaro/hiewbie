@@ -10,6 +10,14 @@ pub fn image(bits: u8, overrun: bool) -> Vec<u8> {
     bytes.resize(0xb00, 0);
     let directories = 0x98 + if bits == 64 { 112 } else { 96 };
     bytes[directories..directories + 16 * 8].fill(0);
+    // The .text auxiliary record retains the association metadata for .bss.
+    word(&mut bytes, 0x86, 2);
+    dword(&mut bytes, 0x98 + 56, 0x3000);
+    let bss = directories + 16 * 8 + 40;
+    bytes[bss..bss + 4].copy_from_slice(b".bss");
+    dword(&mut bytes, bss + 8, 0x40);
+    dword(&mut bytes, bss + 12, 0x2000);
+    dword(&mut bytes, bss + 36, 0xc000_0080);
     bytes[TABLE..].fill(0);
     dword(&mut bytes, 0x90, 16);
     for (index, name, section, class, aux) in [
@@ -34,6 +42,8 @@ pub fn image(bits: u8, overrun: bool) -> Vec<u8> {
     dword(&mut bytes, section, 0x600);
     word(&mut bytes, section + 4, 3);
     dword(&mut bytes, section + 8, 0x1234);
+    word(&mut bytes, section + 12, 2);
+    bytes[section + 14] = 5;
     let function = TABLE + 18 * 6;
     dword(&mut bytes, function + 8, 0x40);
     word(&mut bytes, function + 14, 0x20);
@@ -45,5 +55,18 @@ pub fn image(bits: u8, overrun: bool) -> Vec<u8> {
     word(&mut bytes, TABLE + 18 * 11 + 4, 24);
     bytes[TABLE + 18 * 13..TABLE + 18 * 14].fill(0xa5);
     dword(&mut bytes, TABLE + 18 * 16, 4);
+    bytes
+}
+
+#[allow(
+    dead_code,
+    reason = "The shared fixture also serves CLI and terminal tests"
+)]
+pub fn with_damaged_owners(bits: u8) -> Vec<u8> {
+    let mut bytes = image(bits, false);
+    let function = TABLE + 18 * 6;
+    dword(&mut bytes, function, 0);
+    dword(&mut bytes, function + 4, 1);
+    word(&mut bytes, TABLE + 18 * 14 + 12, 3);
     bytes
 }

@@ -598,7 +598,7 @@ fn coff_auxiliary_records_keep_their_owners_and_exact_file_spans() {
         let cases = [
             (0, 1, vec![format!("File name: {}", f::FILE_NAME),
                 "File name continuation".into(), "File name continuation".into()]),
-            (1, 5, vec!["Section definition: length 1536, relocations 3, lines 0, checksum 0x1234, associated section 0, selection 0".into()]),
+            (1, 5, vec!["Section definition: length 1536, relocations 3, lines 0, checksum 0x1234, associated section 2, selection 5".into()]),
             (2, 7, vec!["Function definition: tag index 10, size 7, line-table FO 0x0, next function index 0".into()]),
             (3, 9, vec!["Weak external: fallback symbol index 6, search flags 0x3".into()]),
             (4, 11, vec![".bf: line 24, next function-begin index 0".into()]),
@@ -626,6 +626,50 @@ fn coff_auxiliary_records_keep_their_owners_and_exact_file_spans() {
         );
         assert_eq!(table.entries[3].target, SymbolTarget::Unavailable);
         assert!(table.coff_auxiliaries(6).is_empty());
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
+fn coff_damaged_owners_keep_raw_records_and_independent_definitions() {
+    use loader_fixture::coff_auxiliary as f;
+    for bits in [32, 64] {
+        let original = f::with_damaged_owners(bits);
+        let (mut document, image) = loaded(original.clone());
+        let table = crate::symbols::inspect(&mut document, &image).unwrap();
+        assert_eq!(table.entries.len(), 8);
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("long name is outside its string table"))
+        );
+        assert_eq!(table.entries[0].name, ".file");
+        assert_eq!(table.coff_auxiliaries(0).len(), 3);
+        let function = &table.entries[2];
+        assert_eq!(function.name, "<COFF symbol 6>");
+        assert_eq!(function.record.offset.get(), (f::TABLE + 18 * 6) as u64);
+        assert_eq!(function.target, SymbolTarget::Unavailable);
+        assert!(
+            function
+                .detail
+                .contains("long name is outside its string table")
+        );
+        let auxiliary = &table.coff_auxiliaries(2)[0];
+        assert_eq!(auxiliary.record.offset.get(), (f::TABLE + 18 * 7) as u64);
+        assert_eq!(auxiliary.record.len, 18);
+        assert_eq!(auxiliary.detail, "Raw auxiliary record");
+
+        let later = &table.entries[6];
+        assert_eq!(later.name, "later");
+        assert_eq!(later.target, SymbolTarget::Unavailable);
+        assert!(later.detail.contains("section ordinal is invalid"));
+        let last = &table.entries[7];
+        assert_eq!(last.name, "last");
+        assert_eq!(last.target.file_offset(&image), Ok(FileOffset::new(0x200)));
+        let mut bytes = vec![0; original.len()];
+        document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+        assert_eq!(bytes, original);
         assert!(!document.is_dirty());
     }
 }
