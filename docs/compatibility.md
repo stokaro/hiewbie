@@ -277,6 +277,8 @@ table does not imply that a selected backend implements every extension.
   An A64 source word crossing the top of the 64-bit address space keeps its
   four stored bytes and supplies no target. Raw bytes without a representable
   address remain visible as data at their file offsets.
+  A64 Advanced SIMD copy width checks preserve the four bytes of rejected
+  encodings and keep Decode and aligned reference sources on word boundaries.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
   In mapped images, check the source, complete pointer slot, and destination

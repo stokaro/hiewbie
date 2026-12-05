@@ -1,6 +1,15 @@
 //! Advanced SIMD arrangements and supplementary floating-point instructions.
 
 pub(super) fn problem(word: u32) -> Option<&'static str> {
+    if word & 0xffe0_8400 == 0x0e00_0400 {
+        // Q=0 and op=0 select the narrow vector copy space. INS from a
+        // general register requires Q=1. DUP from a vector element has no
+        // one-lane 64-bit destination.
+        let operation = (word >> 11) & 15;
+        if operation == 3 || (operation == 0 && (word >> 16) & 15 == 8) {
+            return Some("reserved AArch64 Advanced SIMD copy width");
+        }
+    }
     let size = (word >> 22) & 3;
     let q = word & (1 << 30) != 0;
     let unsigned = word & (1 << 29) != 0;

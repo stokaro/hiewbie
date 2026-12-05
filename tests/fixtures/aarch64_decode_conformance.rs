@@ -29,6 +29,142 @@ fn word_bytes(text: &str) -> [u8; 4] {
     u32::from_str_radix(text, 16).unwrap().to_be_bytes()
 }
 
+pub fn check_advsimd_copy_fields() -> usize {
+    let mode = DecodeMode::Aarch64;
+    let address = VirtualAddress::new(0);
+    let mut cases = 0;
+    let mut allocated = 0;
+    // DDI 0487B.a C4.1 copy allocations and the instruction-specific imm5 rules.
+    // Cross both vector widths and scalar copy with every opcode and immediate.
+    for (base, scalar, wide) in [
+        (0x0e00_0400u32, false, false),
+        (0x4e00_0400, false, true),
+        (0x5e00_0400, true, true),
+    ] {
+        for op in 0..=1 {
+            for imm5 in 0..32u32 {
+                for imm4 in 0..16 {
+                    for (dst, src) in [(3, 31), (31, 17)] {
+                        let word = base | op << 29 | imm5 << 16 | imm4 << 11 | src << 5 | dst;
+                        let bytes = word.to_le_bytes();
+                        let row = decode_one(&bytes, address, mode, Endian::Little).unwrap();
+                        let width = imm5.trailing_zeros();
+                        let expected = ["b", "h", "s", "d"].get(width as usize).and_then(|kind| {
+                            let lane = imm5 >> (width + 1);
+                            let element = format!("v{src}.{kind}[{lane}]");
+                            let gpr = |register, use_x| {
+                                let prefix = if use_x { "x" } else { "w" };
+                                if register == 31 {
+                                    format!("{prefix}zr")
+                                } else {
+                                    format!("{prefix}{register}")
+                                }
+                            };
+                            let lanes = (if wide { 16 } else { 8 }) >> width;
+                            match (scalar, op, imm4) {
+                                (true, 0, 0) => Some(format!("mov {kind}{dst}, {element}")),
+                                (false, 0, 0) if lanes >= 2 => {
+                                    Some(format!("dup v{dst}.{lanes}{kind}, {element}"))
+                                }
+                                (false, 0, 1) if lanes >= 2 => Some(format!(
+                                    "dup v{dst}.{lanes}{kind}, {}",
+                                    gpr(src, width == 3)
+                                )),
+                                (false, 0, 3) if wide => Some(format!(
+                                    "mov v{dst}.{kind}[{lane}], {}",
+                                    gpr(src, width == 3)
+                                )),
+                                (false, 0, 5) if width < if wide { 3 } else { 2 } => {
+                                    Some(format!("smov {}, {element}", gpr(dst, wide)))
+                                }
+                                (false, 0, 7) if wide == (width == 3) => {
+                                    let mnemonic = if width >= 2 { "mov" } else { "umov" };
+                                    Some(format!("{mnemonic} {}, {element}", gpr(dst, wide)))
+                                }
+                                (false, 1, _) if wide => Some(format!(
+                                    "mov v{dst}.{kind}[{lane}], v{src}.{kind}[{}]",
+                                    imm4 >> width
+                                )),
+                                _ => None,
+                            }
+                        });
+                        assert_eq!(row.bytes(), bytes, "{word:08x}");
+                        assert!(row.direct_branch.is_none() && row.address_operand.is_none());
+                        if let Some(expected) = expected {
+                            assert_eq!(row.status, DecodeStatus::Decoded, "{word:08x}");
+                            assert_eq!(row.text, expected, "{word:08x}");
+                            allocated += 1;
+                        } else {
+                            assert_ne!(row.status, DecodeStatus::Decoded, "{word:08x}");
+                        }
+                        cases += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(allocated, 1476);
+    cases + check_advsimd_copy_reference_boundary()
+}
+
+fn check_advsimd_copy_reference_boundary() -> usize {
+    // Reserved one-lane DUP and narrow INS, then their wide controls,
+    // B to the final NOP, and a separate NOP between branch and target.
+    let words = [
+        0x0e08_07e3u32,
+        0x0e01_1fe3,
+        0x4e08_07e3,
+        0x4e01_1fe3,
+        0x1400_0002,
+        0xd503_201f,
+        0xd503_201f,
+    ];
+    let bytes = words.into_iter().flat_map(u32::to_le_bytes).collect();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_rows(5).unwrap();
+    assert_eq!(rows.len(), 5);
+    for (index, row) in rows[..4].iter().enumerate() {
+        assert_eq!(row.offset.get(), index as u64 * 4);
+        assert_eq!(row.instruction.bytes(), words[index].to_le_bytes());
+        assert_eq!(
+            row.instruction.status,
+            if index < 2 {
+                DecodeStatus::InvalidEncoding
+            } else {
+                DecodeStatus::Decoded
+            }
+        );
+        assert!(row.branch_target().is_none() && row.operand.is_none());
+    }
+    assert_eq!(rows[2].instruction.text, "dup v3.2d, v31.d[0]");
+    assert_eq!(rows[3].instruction.text, "mov v3.b[0], wzr");
+    let branch = FileOffset::new(0x10);
+    let target = FileOffset::new(0x18);
+    assert_eq!(rows[4].offset, branch);
+    editor
+        .dispatch(Command::FollowBranch(rows[4].branch_number.unwrap()))
+        .unwrap();
+    assert_eq!(editor.cursor(), target);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(branch))
+    );
+    assert_eq!(
+        editor.reference_hit().unwrap().bytes(),
+        words[4].to_le_bytes()
+    );
+    1
+}
+
 pub fn check_versioned_corpus() -> usize {
     let mut cases = 0;
     for row in include_str!("aarch64-decode.tsv")

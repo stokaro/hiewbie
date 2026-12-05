@@ -7,6 +7,11 @@ fn aarch64_versioned_baseline_and_extension_vectors() {
 }
 
 #[test]
+fn aarch64_advsimd_copy_checks_lane_and_vector_width_encodings() {
+    assert_eq!(conformance::check_advsimd_copy_fields(), 6145);
+}
+
+#[test]
 fn aarch64_branch_and_pc_relative_data_use_checked_architectural_addresses() {
     assert!(conformance::check_pc_relative_corpus() > 0);
 }

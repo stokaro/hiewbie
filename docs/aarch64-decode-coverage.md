@@ -138,6 +138,22 @@ with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
 
+## Armv8.0-A baseline inventory
+
+The table follows the original A64 instruction encoding classes in Arm
+DDI 0487A.e C4.1. It maps the checked baseline families to their evidence.
+Feature-specific coverage follows the versioned table above.
+[Arm A64 main encoding table](https://kib.kiev.ua/x86docs/ARM/ARMARMv8/DDI0487A_e_armv8_arm.pdf#page=180).
+
+| Encoding class | Checked families and evidence | Remaining qualification |
+| --- | --- | --- |
+| Immediate data processing | [Baseline fields](#baseline-operand-fields) cover add/subtract, logical immediates, move-wide, bitfields, and extract. [Checked addresses](#checked-addresses) cover ADR and ADRP. | Complete the canonical alias and reserved-neighbor inventory across all immediate subclasses. |
+| Register data processing | [Scalar register operations](#scalar-register-operations-cssc-and-cpa) cover shifted and extended arithmetic, logical register forms, carry, conditional compare and select, integer divide and multiply, and the one-source bit and byte operations in the register fixture. [CRC32 controls](#advanced-simd-and-sve-cryptographic-instructions) use their own feature scope. | Finish the per-opcode allocation audit across register subclasses and check the remaining width and alias boundaries. |
+| Branch, exception, and system | [Checked addresses](#checked-addresses) and [system controls](#system-registers-and-scalar-range-prefetch) cover direct and register branches, returns, exception immediates, hints, barriers, PSTATE, and named system operands. | Complete the direction-specific system-register inventory and separate baseline names from optional system and processor features. |
+| Loads and stores | [Baseline fields](#baseline-operand-fields), [register-offset forms](#register-offset-loads-stores-and-prefetch), [ordered memory](#ordered-memory-and-atomics), and [structure transfers](#advanced-simd-structure-transfers) cover immediate and register offsets, literals, pairs, exclusive and ordered memory, and SIMD structure operands. | Audit allocation, aliases, and truncation for all remaining immediate and register memory subclasses. |
+| Scalar FP and Advanced SIMD data processing | [Scalar FP](#scalar-floating-point-fields), [arrangements](#advanced-simd-data-processing-arrangements), [indexed and widening forms](#advanced-simd-widening-and-indexed-operands), and [copy and permutations](#advanced-simd-copy-and-permutations) cover representative arithmetic groups and the checked copy and permutation selectors. | Complete the remaining arithmetic and conversion selector matrices. [Crypto](#advanced-simd-and-sve-cryptographic-instructions) tracks its own feature families. |
+| Unallocated words and truncated input | The [control fixture](../tests/fixtures/aarch64-control-fields.tsv) includes UDF and reserved neighbors. The native and WASM replay exercises complete words and one- to three-byte tails. | Verify that unqualified allocation gaps preserve raw byte access without generating references. |
+
 ## Baseline operand fields
 
 The [operand-field fixture](../tests/fixtures/aarch64-baseline-fields.tsv)
@@ -296,6 +312,30 @@ initial 17,280-word sample. The revised decoder agrees on recognition and
 normalized operands for those inputs and a 61,440-word sweep varying all
 encoded Rm, H, L, and M values in the indexed group and each Rm value in the
 three-different group.
+
+## Advanced SIMD copy and permutations
+
+The [copy replay](../tests/fixtures/aarch64_decode_conformance.rs) exercises
+all 3,072 Advanced SIMD copy selector combinations with two register
+assignments. It checks scalar and vector `DUP`, transfers to and from
+vector elements, and the preferred `MOV` aliases. The 738 allocated
+combinations per assignment preserve the source lane and destination
+width. The decoder keeps all four stored bytes when a narrow vector
+`INS` from a general register or one-lane doubleword `DUP` from an
+element uses a reserved width. Adjacent allocated rows decode at their
+original offsets. Follow and F6 reach the same neighboring branch and
+preserve its stored source bytes.
+[Arm INS from a general register](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1542) ·
+[Arm DUP from a vector element](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=1165).
+
+The LLVM objdump 23.1.6 comparison matched allocation and operands across
+6,144 copy words, including 1,476 allocated words and 4,668 rejected words.
+A separate 768-word sweep covers `EXT`, `TBL`, `TBX`, `UZP1/2`,
+`TRN1/2`, and `ZIP1/2` and their reserved or extension neighbors.
+The Armv8-A target identifies 246 baseline forms. Enabling FEAT_LUT
+identifies 54 additional vector-lookup rows. The [assembly fixture](../tests/fixtures/aarch64-assembly.tsv)
+checks exact words for the permutation controls, including register
+lists across V31 and V0 and both vector widths.
 
 ## Unprivileged pair transfers
 
