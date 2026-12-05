@@ -390,22 +390,40 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
 }
 
 #[test]
-fn sectionless_aarch64_ilp32_dialog_follows_the_last_four_file_bytes() {
+fn sectionless_aarch64_ilp32_dialog_follows_checked_slots_and_rejects_conflicts() {
     for big in [false, true] {
         let original = ilp32::sectionless(big);
-        let mut ui = ui(&original);
-        key(&mut ui, KeyCode::F(8));
-        key(&mut ui, KeyCode::F(7));
-        let output = screen(&mut ui, 100, 25);
+        let mut viewer = ui(&original);
+        key(&mut viewer, KeyCode::F(8));
+        key(&mut viewer, KeyCode::F(7));
+        let output = screen(&mut viewer, 100, 25);
         assert!(output.contains("slot VA 400300 core_call"), "{output}");
         assert!(output.contains("Record FO 1D0+10"));
-        key(&mut ui, KeyCode::Enter);
-        assert_eq!(ui.editor.cursor().get(), 0x300);
-        key(&mut ui, KeyCode::F(8));
-        key(&mut ui, KeyCode::F(7));
-        key(&mut ui, KeyCode::Char('r'));
-        assert_eq!(ui.editor.cursor().get(), 0x1d0);
-        assert_eq!(bytes(&mut ui), original);
+        key(&mut viewer, KeyCode::Enter);
+        assert_eq!(viewer.editor.cursor().get(), 0x300);
+        key(&mut viewer, KeyCode::F(8));
+        key(&mut viewer, KeyCode::F(7));
+        key(&mut viewer, KeyCode::Char('r'));
+        assert_eq!(viewer.editor.cursor().get(), 0x1d0);
+        assert_eq!(bytes(&mut viewer), original);
+
+        let shared = ilp32::with_shared_slot(big);
+        let mut viewer = ui(&shared);
+        key(&mut viewer, KeyCode::F(8));
+        key(&mut viewer, KeyCode::F(7));
+        let history = viewer.editor.navigation_order();
+        for name in ["core_call", "core_data"] {
+            let frame = screen(&mut viewer, 100, 25);
+            assert!(frame.contains(&format!("no target {name}")), "{frame}");
+            key(&mut viewer, KeyCode::Enter);
+            assert!(viewer.message.contains("no file-backed target"));
+            assert_eq!(viewer.editor.cursor(), FileOffset::new(0));
+            assert_eq!(viewer.editor.navigation_order(), history);
+            key(&mut viewer, KeyCode::Down);
+        }
+        key(&mut viewer, KeyCode::Char('r'));
+        assert_eq!(viewer.editor.cursor(), FileOffset::new(0x1e0));
+        assert_eq!(bytes(&mut viewer), shared);
     }
 }
 

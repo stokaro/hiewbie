@@ -276,5 +276,16 @@ fn sectionless_aarch64_ilp32_imports_report_slot_symbol_and_relocation_offsets()
         assert!(imports.contains("Record: FO 00000000000001E0+10"));
         assert!(imports.contains("GLOB_DAT pointer slot; relocation record FO 00000000000002A0+C"));
         assert_eq!(fs::read(&path).unwrap(), original);
+
+        let shared = ilp32::with_shared_slot(big);
+        fs::write(&path, &shared).unwrap();
+        let imports = text(invoke(&path, "--imports"));
+        assert!(imports.contains("import core_call"));
+        assert!(imports.contains("import core_data"));
+        assert!(imports.contains("relocation record FO 00000000000002A0+C"));
+        assert!(imports.contains("relocation record FO 00000000000002B0+C"));
+        assert_eq!(imports.matches("Target: unavailable").count(), 2);
+        assert!(imports.contains("slot claimed by multiple symbols"));
+        assert_eq!(fs::read(&path).unwrap(), shared);
     }
 }

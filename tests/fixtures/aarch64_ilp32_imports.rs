@@ -81,3 +81,16 @@ pub fn sectionless(big: bool) -> Vec<u8> {
     word(&mut bytes, 0x300, BASE + 0x140);
     bytes
 }
+
+/// The GLOB_DAT for core_data and JUMP_SLOT for core_call name the same word.
+pub fn with_shared_slot(big: bool) -> Vec<u8> {
+    let mut bytes = sectionless(big);
+    let slot_address = 0x0040_0300_u32;
+    let stored = if big {
+        slot_address.to_be_bytes()
+    } else {
+        slot_address.to_le_bytes()
+    };
+    bytes[0x2a0..0x2a4].copy_from_slice(&stored);
+    bytes
+}

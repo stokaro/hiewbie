@@ -38,6 +38,33 @@ pub(crate) fn check_pe_ordinary_import_recovery() -> usize {
     cases
 }
 
+pub(crate) fn check_aarch64_ilp32_shared_slot() -> usize {
+    use crate::corpus::ilp32_fixture;
+    use hiewbie_core::MemorySource;
+
+    let mut cases = 0;
+    for big in [false, true] {
+        let mut document = Document::new(MemorySource::new(ilp32_fixture::with_shared_slot(big)));
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert_eq!(table.dependencies[0].name, "libfixture.so");
+        for (name, symbol, relocation) in [("core_call", 0x1d0, 0x2b0), ("core_data", 0x1e0, 0x2a0)]
+        {
+            let row = table.entries.iter().find(|row| row.name == name).unwrap();
+            assert_eq!(row.target, symbols::SymbolTarget::Unavailable);
+            assert_eq!(row.record.offset, FileOffset::new(symbol));
+            assert_eq!(row.record.len, 16);
+            assert!(
+                row.detail
+                    .contains(&format!("relocation record FO {relocation:016X}+C"))
+            );
+        }
+        assert!(!document.is_dirty());
+        cases += 1;
+    }
+    cases
+}
+
 pub(crate) fn check_coff_auxiliary_overrun() -> usize {
     use crate::pe_loader::coff_auxiliary as fixture;
     use hiewbie_core::MemorySource;

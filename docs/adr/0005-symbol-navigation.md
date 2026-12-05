@@ -219,9 +219,11 @@ data preserves independently validated symbol rows.
 
 Undefined symbols can follow a unique, fully file-backed `JUMP_SLOT` or
 `GLOB_DAT` relocation slot. The symbol and its relocation have distinct
-source records. Multiple distinct file-backed slots leave the symbol target
-unavailable. The supported machine/class combinations and budgets are in the
-[ELF structure contract](../elf-structures.md#loader-metadata). No libraries
+source records. A symbol with multiple checked slots cannot follow a unique
+target. A slot claimed by distinct relocation symbols leaves those imports
+without a target. The symbol detail keeps the checked relocation source range
+for a rejected slot. The supported machine/class combinations and budgets
+are in the [ELF structure contract](../elf-structures.md#loader-metadata). No libraries
 or resolver code are loaded or executed. Runtime load bias, interposition,
 GNU IFUNC results, unsupported relocation families, and logical compressed
 payloads remain outside this inventory.

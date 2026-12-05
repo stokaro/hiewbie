@@ -15,13 +15,19 @@ use crate::symbols::merged_spans;
 
 const MAX_RELOCATIONS: usize = 4 * MAX_SYMBOLS;
 
-pub(super) enum Slot {
-    Unique {
-        address: u64,
-        record: FileRange,
-        kind: &'static str,
-    },
-    Ambiguous,
+#[derive(Clone, Copy)]
+pub(super) struct Slot {
+    pub(super) target: SlotTarget,
+    pub(super) record: FileRange,
+    pub(super) kind: &'static str,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum SlotTarget {
+    Checked(u64),
+    Unbacked,
+    Multiple,
+    Shared,
 }
 
 #[derive(Clone, Copy)]
@@ -540,6 +546,7 @@ pub(super) fn slots<S: ByteSource>(
     symbols: usize,
 ) -> Result<BTreeMap<usize, Slot>, FormatError> {
     let mut slots = BTreeMap::new();
+    let mut claims = BTreeMap::new();
     let word = u64::from(loader.image.bitness / 8);
     for Relocation {
         symbol,
@@ -558,27 +565,40 @@ pub(super) fn slots<S: ByteSource>(
         let Some(kind) = slot_kind(loader.image.machine, word, kind).filter(|_| symbol != 0) else {
             continue;
         };
-        if !address.is_multiple_of(word) {
-            continue;
-        }
-        match loader.mapped(reader, address, word) {
-            Ok(_) => {}
-            Err(error @ FormatError::Limit { .. }) => return Err(error),
-            Err(_) => continue,
-        }
-        match slots.entry(symbol) {
-            std::collections::btree_map::Entry::Occupied(mut existing) => {
-                if matches!(existing.get(), Slot::Unique { address: old, .. } if *old != address) {
-                    existing.insert(Slot::Ambiguous);
+        let target = if address.is_multiple_of(word) {
+            match loader.mapped(reader, address, word) {
+                Ok(_) => {
+                    let owner = claims.entry(address).or_insert(Some(symbol));
+                    if *owner != Some(symbol) {
+                        *owner = None;
+                    }
+                    SlotTarget::Checked(address)
                 }
+                Err(error @ FormatError::Limit { .. }) => return Err(error),
+                Err(_) => SlotTarget::Unbacked,
             }
-            std::collections::btree_map::Entry::Vacant(existing) => {
-                existing.insert(Slot::Unique {
-                    address,
-                    record,
-                    kind,
-                });
+        } else {
+            SlotTarget::Unbacked
+        };
+        let candidate = Slot {
+            target,
+            record,
+            kind,
+        };
+        let slot = slots.entry(symbol).or_insert(candidate);
+        match (slot.target, target) {
+            (SlotTarget::Unbacked, SlotTarget::Checked(_)) => *slot = candidate,
+            (SlotTarget::Checked(first), SlotTarget::Checked(second)) if first != second => {
+                slot.target = SlotTarget::Multiple;
             }
+            _ => {}
+        }
+    }
+    for slot in slots.values_mut() {
+        if let SlotTarget::Checked(address) = slot.target
+            && claims.get(&address) == Some(&None)
+        {
+            slot.target = SlotTarget::Shared;
         }
     }
     Ok(slots)

@@ -9,7 +9,7 @@ mod compression_fixture;
 #[allow(dead_code)]
 mod elf_fixture;
 #[path = "../../../tests/fixtures/aarch64_ilp32_imports.rs"]
-mod ilp32_fixture;
+pub(super) mod ilp32_fixture;
 #[path = "../../../tests/fixtures/linear_images.rs"]
 mod linear_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
@@ -193,6 +193,14 @@ pub fn seeds() -> Vec<Seed> {
         (
             "elf32-aarch64-ilp32-imports-be",
             ilp32_fixture::sectionless(true),
+        ),
+        (
+            "elf32-aarch64-ilp32-shared-slot-le",
+            ilp32_fixture::with_shared_slot(false),
+        ),
+        (
+            "elf32-aarch64-ilp32-shared-slot-be",
+            ilp32_fixture::with_shared_slot(true),
         ),
         (
             "pe32-coff-auxiliaries",

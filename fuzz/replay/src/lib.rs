@@ -227,6 +227,7 @@ pub fn replay(target: Target) -> usize {
         pe_export_recovery::check()
             + formats::check_pe_ordinary_import_recovery()
             + formats::check_coff_auxiliary_overrun()
+            + formats::check_aarch64_ilp32_shared_slot()
     } else {
         0
     };
