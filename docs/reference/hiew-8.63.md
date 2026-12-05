@@ -1534,6 +1534,14 @@ the absent Exception directory kept the table open. F5 on Security opened
 the file-only certificate table at `1300h`. Within Imports, F7 opened a
 separate ordinary DLL list and F8 opened the delay DLL list.
 
+A Windows Server Core x64 follow-up checked F10 and F5 on directory 11
+in both PE32 and PE32+ at 80×25 and 100×35. HIEW labeled the row
+`Bound Import` and hiewbie labeled it `BoundImport`. The two programs
+displayed RVA `1350h` and size `60h`, then opened Hex at VA `401350h`
+with the same first bytes from file offset `550h`. The dependency and
+forwarder fields were still stored metadata.
+[Coverage fixture](../../tests/fixtures/pe_workflows.rs)
+
 Hiewbie's F10 now starts with the stored data-directory entries and uses F5
 or Enter to open checked payloads in Hex. F9 opens the checked forwarder
 string in Hex and keeps the table entry available through R. Both jumps place

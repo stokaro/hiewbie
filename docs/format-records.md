@@ -319,7 +319,17 @@ shows checked section-relative definitions and individual auxiliary records
 under their primary owners. A malformed owner with a checked next-record
 boundary retains its own raw record and the auxiliary spans. Other symbols
 remain available with their checked definition targets.
-[Generated PE32 and PE32+ cases](../tests/fixtures/pe_coff_auxiliary.rs)
+
+Native Windows x64 checks of both widths at 80×25 and 100×35 used a
+malformed name in the primary record at file offset `96Ch`. Enter kept
+the selected row and the document position. A opened the raw auxiliary
+entry at `97Eh` with its exact 18-byte span, and Enter followed its file
+offset. The generated inputs were unchanged. Native macOS PTY checks
+saved a one-byte change at `97Eh` in each width and compared the rest
+of the file byte for byte. Independently, LLVM recognized associated
+section 2 and selection 5 in the section record at `95Ah`.
+[Generated PE32 and PE32+ cases](../tests/fixtures/pe_coff_auxiliary.rs) ·
+[Core checks](../crates/hiewbie-core/src/symbols/pe_tests.rs)
 
 Resource names and child offsets are relative to the resource root. Leaf
 payloads use the image RVA domain and may be outside the resource directory.
