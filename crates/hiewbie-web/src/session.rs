@@ -4,9 +4,9 @@ use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource,
     Command, CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern,
-    InstructionSearchPart, InstructionSearchStep, MAX_READ_BYTES, ReferenceDomain, ReferenceKind,
-    ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase,
-    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, ViewMode, resolve_command,
+    InstructionSearchPart, InstructionSearchStep, MAX_READ_BYTES, ReferenceDomain, ReferenceList,
+    ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
+    SearchProgress, SearchRepeat, SearchRequest, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -196,11 +196,10 @@ impl ReferencePage {
                 .hits()
                 .iter()
                 .map(|hit| {
-                    let mut kind = match hit.kind {
-                        ReferenceKind::Relocation { record } => {
-                            format!("{} ({:X})", hit.kind, record.offset.get())
-                        }
-                        _ => hit.kind.to_string(),
+                    let mut kind = if let Some(record) = hit.kind.relocation_record() {
+                        format!("{} ({:X})", hit.kind, record.offset.get())
+                    } else {
+                        hit.kind.to_string()
                     };
                     if let Some(mode) = hit
                         .instruction_mode
@@ -726,11 +725,15 @@ impl<S: ByteSource> Session<S> {
                             |bytes| format!("Preparing references · {bytes} B read · Esc cancels"),
                         ),
                     Some(SearchProgress::Found(hit)) => {
-                        if references && let Some(relocation) = self.editor.reference_relocation() {
+                        if references
+                            && let Some(reference) = self.editor.reference_hit()
+                            && let Some(record) = reference.kind.relocation_record()
+                        {
                             format!(
-                                "Relocated pointer at {:016X} · record {:016X}",
+                                "{} at {:016X} · record {:016X}",
+                                reference.kind,
                                 hit.get(),
-                                relocation.record.offset.get(),
+                                record.offset.get(),
                             )
                         } else {
                             format!("Match at {:016X}", hit.get())

@@ -199,6 +199,15 @@ fn linear_f6_reports_stored_chain_word_and_parent_record() {
         editor.dispatch(Command::FindReferences).unwrap();
         assert_eq!(
             finish_reference_search(&mut editor).unwrap(),
+            Some(SearchProgress::Found(offset(fixture::DATA + 0x34)))
+        );
+        assert!(matches!(
+            editor.reference_hit().unwrap().kind,
+            ReferenceKind::RelativeFixup { .. }
+        ));
+        editor.dispatch(Command::NextReference).unwrap();
+        assert_eq!(
+            finish_reference_search(&mut editor).unwrap(),
             Some(SearchProgress::Found(offset(fixture::SECOND_PAGE + 0x28)))
         );
         let hit = editor.reference_hit().unwrap();
@@ -213,6 +222,108 @@ fn linear_f6_reports_stored_chain_word_and_parent_record() {
                 },
             }
         );
+    }
+}
+
+#[test]
+fn linear_rel32_follow_and_f6_use_local_fixups_for_single_and_split_fields() {
+    for lx in [false, true] {
+        for split in [false, true] {
+            let bytes = fixture::with_relative_fixups(lx, split);
+            let source = offset(if split {
+                fixture::SECOND_PAGE - 3
+            } else {
+                fixture::ENTRY
+            });
+            let field = FileOffset::new(source.get() + 1);
+            let target = offset(fixture::SECOND_PAGE + 0x40);
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor.dispatch(Command::Goto(source)).unwrap();
+            let rows = editor.code_viewport(source, 1).unwrap();
+            assert_eq!(rows[0].instruction.bytes(), &[0xe8, 0, 0, 0, 0]);
+            assert_eq!(rows[0].branch_number, Some(1));
+            editor.dispatch(Command::FollowBranch(1)).unwrap();
+            assert_eq!(editor.cursor(), target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor(), source);
+
+            for bytewise in [false, true] {
+                editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+                if bytewise {
+                    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                }
+                editor.dispatch(Command::Goto(target)).unwrap();
+                editor.dispatch(Command::FindReferences).unwrap();
+                assert_eq!(
+                    finish_reference_search(&mut editor).unwrap(),
+                    Some(SearchProgress::Found(source))
+                );
+                let hit = editor.reference_hit().unwrap();
+                assert_eq!(hit.kind, ReferenceKind::Branch);
+                assert_eq!(hit.bytes(), &[0xe8, 0, 0, 0, 0]);
+                assert_eq!(hit.destination, va(if split { 0x11040 } else { 0x10040 }));
+                editor.dispatch(Command::NextReference).unwrap();
+                assert_eq!(
+                    finish_reference_search(&mut editor).unwrap(),
+                    Some(SearchProgress::Found(field))
+                );
+                let hit = editor.reference_hit().unwrap();
+                assert_eq!(hit.bytes(), &[0; 4]);
+                assert_eq!(
+                    hit.kind,
+                    ReferenceKind::RelativeFixup {
+                        record: FileRange {
+                            offset: offset(fixture::FIXUP_RECORDS),
+                            len: 7,
+                        },
+                    }
+                );
+                editor.dispatch(Command::NextReference).unwrap();
+                assert_eq!(
+                    finish_reference_search(&mut editor).unwrap(),
+                    Some(SearchProgress::NotFound)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn linear_rel32_rejects_bad_geometry_and_rechecks_edits_and_undo() {
+    for lx in [false, true] {
+        let bytes = fixture::with_relative_fixups(lx, true);
+        let source = offset(fixture::SECOND_PAGE - 3);
+        let target = offset(fixture::SECOND_PAGE + 0x40);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        for (at, edit, incomplete) in [
+            // Different target in the continuation record.
+            (fixture::FIXUP_RECORDS + 12, &[0x41][..], true),
+            // Both page-table entries describe the same origin page.
+            (fixture::FIXUP_PAGES + 4, &[14, 0, 0, 0][..], true),
+            // Retire one half by moving it to an unrelated in-page slot.
+            (fixture::FIXUP_RECORDS + 9, &[0x58, 0][..], true),
+            // A data immediate of the same width must not become a branch.
+            (fixture::SECOND_PAGE - 3, &[0xb8][..], false),
+        ] {
+            editor.document_mut().overwrite(offset(at), edit).unwrap();
+            let rows = editor.code_viewport(source, 1).unwrap();
+            assert!(rows[0].branch_target().is_none());
+            let history = editor.navigation_order();
+            assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+            assert_eq!(editor.cursor(), source);
+            assert_eq!(editor.navigation_order(), history);
+            assert_eq!(
+                editor.executable().unwrap().pointer_relocations_incomplete,
+                incomplete
+            );
+            assert!(editor.document_mut().undo().unwrap());
+        }
+        editor.code_viewport(source, 1).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), target);
     }
 }
 
@@ -740,6 +851,21 @@ fn signed_fixup_source_offsets_follow_contiguous_cross_page_slots() {
     }
     bytes[fixture::FIXUP_RECORDS..fixture::FIXUP_RECORDS + records.len()].copy_from_slice(&records);
     let image = inspect_fixture(bytes.clone());
+    assert_eq!(
+        image.pointer_relocations,
+        vec![PointerRelocation {
+            source: FileRange {
+                offset: offset(fixture::SECOND_PAGE - 2),
+                len: 4,
+            },
+            record: FileRange {
+                offset: offset(fixture::FIXUP_RECORDS),
+                len: 7,
+            },
+            value: RelocatedValue::Preferred(va(0x10010)),
+        }]
+    );
+    assert!(!image.pointer_relocations_incomplete);
     for page in [1, 2] {
         let source = linear_row(&image, &format!("FixupPage[{page}].Record[0].Source[0]"));
         assert_eq!(

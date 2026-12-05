@@ -1,7 +1,8 @@
 use crate::references::{InstructionReference, PointerProbeBudget, ReferenceKind};
 use iced_x86::{
-    Decoder, DecoderError, DecoderOptions, FormatMnemonicOptions, Formatter, FormatterOutput,
-    FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
+    ConstantOffsets, Decoder, DecoderError, DecoderOptions, FormatMnemonicOptions, Formatter,
+    FormatterOutput, FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions, Mnemonic,
+    OpKind, Register,
 };
 
 use super::{
@@ -230,6 +231,8 @@ pub(super) fn decode(
     );
     if status == DecodeStatus::Decoded && source_fits {
         result.address_operand = address_operand(&decoded);
+        result.x86_trailing_rel32 =
+            mode == DecodeMode::X86_32 && trailing_rel32(&decoded, constants);
         let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
         let near_indirect = decoded.is_call_near_indirect() || decoded.is_jmp_near_indirect();
         result.indirect_branch = far_indirect || near_indirect;
@@ -416,6 +419,15 @@ fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {
         .then(|| VirtualAddress::new(instruction.near_branch_target()))
 }
 
+fn trailing_rel32(instruction: &Instruction, offsets: ConstantOffsets) -> bool {
+    offsets.immediate_size() == 4
+        && offsets.immediate_offset() + 4 == instruction.len()
+        && offsets.immediate_size2() == 0
+        && instruction
+            .op_kinds()
+            .any(|kind| kind == OpKind::NearBranch32)
+}
+
 fn data_reference(instruction: &Instruction, target: VirtualAddress) -> Option<ReferenceKind> {
     instruction
         .op_kinds()
@@ -562,13 +574,17 @@ pub(crate) fn scan_linear_references(
                 )
                 .transpose();
             }
-            if !image.linear_code_unchanged(instruction) {
-                return None;
+            if let Some(stored) = near_branch(inst) {
+                let relocatable = profile.mode == DecodeMode::X86_32
+                    && trailing_rel32(inst, decoder.get_constant_offsets(inst));
+                return (image.linear_direct_target(instruction, stored, relocatable)
+                    == Some(target))
+                .then_some(Ok(ReferenceKind::Branch));
             }
-            if near_branch(inst) == Some(target) {
-                return Some(Ok(ReferenceKind::Branch));
-            }
-            data_reference(inst, target).map(Ok)
+            image
+                .linear_code_unchanged(instruction)
+                .then(|| data_reference(inst, target).map(Ok))
+                .flatten()
         },
     )
 }

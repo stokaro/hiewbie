@@ -1265,12 +1265,15 @@ impl<S: ByteSource> Ui<S> {
                 {
                     origin.reference_order = self.editor.navigation_order();
                 }
-                if let Some(hit) = self.editor.reference_relocation() {
+                if let Some(hit) = self.editor.reference_hit()
+                    && let Some(record) = hit.kind.relocation_record()
+                {
                     self.center_hex_position(offset);
                     self.notice(format!(
-                        "Relocated pointer at {:X} (record {:X}). Ctrl+F6 finds the next",
+                        "{} at {:X} (record {:X}). Ctrl+F6 finds the next",
+                        hit.kind,
                         offset.get(),
-                        hit.record.offset.get()
+                        record.offset.get()
                     ));
                 } else {
                     if previous_mode == ViewMode::Hex {

@@ -224,6 +224,7 @@ pub struct DecodedInstruction {
     pub(crate) indirect_branch: bool,
     pub(crate) branch_unavailable: Option<&'static str>,
     pub(crate) x86_cs_branch_slot: Option<X86CsBranchSlot>,
+    pub(crate) x86_trailing_rel32: bool,
     pub address_operand: Option<AddressOperand>,
     /// Width in file bytes of the encoded x86 memory displacement, if any.
     pub x86_displacement_bytes: usize,
@@ -304,6 +305,7 @@ fn instruction(
         indirect_branch: false,
         branch_unavailable: None,
         x86_cs_branch_slot: None,
+        x86_trailing_rel32: false,
         address_operand: None,
         x86_displacement_bytes: 0,
         x86_immediate_bytes: 0,

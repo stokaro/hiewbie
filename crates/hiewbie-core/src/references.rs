@@ -310,11 +310,22 @@ pub enum ReferenceKind {
     Relocation {
         record: FileRange,
     },
+    RelativeFixup {
+        record: FileRange,
+    },
 }
 
 impl ReferenceKind {
     pub const fn is_data(self) -> bool {
-        matches!(self, Self::Relocation { .. } | Self::RawPointer)
+        matches!(self, Self::RawPointer) || self.relocation_record().is_some()
+    }
+
+    /// The physical loader record associated with this stored source.
+    pub const fn relocation_record(self) -> Option<FileRange> {
+        match self {
+            Self::Relocation { record } | Self::RelativeFixup { record } => Some(record),
+            _ => None,
+        }
     }
 }
 
@@ -327,6 +338,7 @@ impl std::fmt::Display for ReferenceKind {
             Self::AddressLiteral => "Literal candidate",
             Self::RawPointer => "Raw pointer candidate",
             Self::Relocation { .. } => "Relocated pointer",
+            Self::RelativeFixup { .. } => "Relative fixup",
         })
     }
 }
@@ -373,9 +385,7 @@ impl ReferenceHit {
     }
 
     pub(crate) fn relocation(self) -> Option<ReferenceRelocation> {
-        let ReferenceKind::Relocation { record } = self.kind else {
-            return None;
-        };
+        let record = self.kind.relocation_record()?;
         let mut bytes = [0; 8];
         let length = bytes.len().min(self.bytes().len());
         bytes[..length].copy_from_slice(&self.bytes()[..length]);
@@ -1422,6 +1432,7 @@ fn relocation_match(
         };
         let value = match entry.value {
             RelocatedValue::Preferred(address)
+            | RelocatedValue::RelativePreferred(address)
             | RelocatedValue::AuthenticatedPreferred(address) => address,
             RelocatedValue::Stored => VirtualAddress::new(match length {
                 4 => u64::from(u32_at(source, 0, image.endian)),
@@ -1439,8 +1450,14 @@ fn relocation_match(
             return Some(ReferenceHit::new(
                 entry.source.offset,
                 source,
-                ReferenceKind::Relocation {
-                    record: entry.record,
+                if matches!(entry.value, RelocatedValue::RelativePreferred(_)) {
+                    ReferenceKind::RelativeFixup {
+                        record: entry.record,
+                    }
+                } else {
+                    ReferenceKind::Relocation {
+                        record: entry.record,
+                    }
                 },
                 target,
                 None,

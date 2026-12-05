@@ -174,6 +174,38 @@ pub fn with_local_pointer_fixups(lx: bool) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // A parser fixture shared with command and terminal replays.
+pub fn with_relative_fixups(lx: bool, split: bool) -> Vec<u8> {
+    let mut bytes = with_tables(lx);
+    let mut records = vec![8, 0, 0x11, 0, 1, 0x40, 0];
+    let (source, offsets) = if split {
+        // Put logical pages 1 and 2 in adjacent file and virtual ranges.
+        if lx {
+            dword(&mut bytes, PAGES, 0);
+            word(&mut bytes, PAGES + 4, 0x1000);
+            dword(&mut bytes, PAGES + 8, 0x100);
+            word(&mut bytes, PAGES + 12, 0x60);
+            word(&mut bytes, PAGES + 14, 0);
+            bytes[PAGES + 16..PAGES + 24].copy_from_slice(&[0, 0, 0, 0, 0, 0, 3, 0]);
+        } else {
+            bytes[PAGES..PAGES + 12].copy_from_slice(&[0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 3]);
+        }
+        records.copy_from_slice(&[8, 0, 0xfe, 0x0f, 1, 0x40, 0x10]);
+        records.extend_from_slice(&[8, 0, 0xfe, 0xff, 1, 0x40, 0x10]);
+        (SECOND_PAGE - 3, [0, 7, 14, 14, 14])
+    } else {
+        (ENTRY, [0, 7, 7, 7, 7])
+    };
+    for (index, relative) in offsets.into_iter().enumerate() {
+        dword(&mut bytes, FIXUP_PAGES + index * 4, relative);
+    }
+    dword(&mut bytes, HEADER + 0x6c, (FIXUP_RECORDS - HEADER) as u32);
+    bytes[FIXUP_RECORDS..FIXUP_RECORDS + records.len()].copy_from_slice(&records);
+    bytes[source..source + 5].copy_from_slice(&[0xe8, 0, 0, 0, 0]);
+    bytes[SECOND_PAGE + 0x40] = 0xc3;
+    bytes
+}
+
 #[allow(dead_code)]
 pub fn compact_with_fixups(lx: bool) -> Vec<u8> {
     fixups(compact_with_tables(lx), DATA)

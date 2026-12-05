@@ -61,17 +61,53 @@ impl Executable {
                 .is_none_or(|entry| entry.start >= end.get())
     }
 
-    pub(crate) fn linear_pointer(&self, source: FileRange) -> Option<VirtualAddress> {
+    fn linear_fixup(&self, source: FileRange) -> Option<RelocatedValue> {
         if self.linear_fixups.incomplete || source.len != 4 {
             return None;
         }
         let pointers = &self.pointer_relocations;
         let index = pointers.partition_point(|entry| entry.source.offset < source.offset);
-        let pointer = pointers.get(index).filter(|entry| entry.source == source)?;
-        match pointer.value {
+        pointers
+            .get(index)
+            .filter(|entry| entry.source == source)
+            .map(|entry| entry.value)
+    }
+
+    pub(crate) fn linear_pointer(&self, source: FileRange) -> Option<VirtualAddress> {
+        match self.linear_fixup(source)? {
             RelocatedValue::Preferred(address) => Some(address),
             _ => None,
         }
+    }
+
+    pub(crate) fn linear_direct_target(
+        &self,
+        mut source: FileRange,
+        stored: VirtualAddress,
+        trailing_rel32: bool,
+    ) -> Option<VirtualAddress> {
+        if self.linear_code_unchanged(source) {
+            return Some(stored);
+        }
+        if !trailing_rel32 || source.len <= 4 {
+            return None;
+        }
+        let field = FileRange {
+            offset: crate::FileOffset::new(source.end().ok()?.get() - 4),
+            len: 4,
+        };
+        source.len -= 4;
+        if !self.linear_code_unchanged(source) {
+            return None;
+        }
+        let RelocatedValue::RelativePreferred(address) = self.linear_fixup(field)? else {
+            return None;
+        };
+        let offset = self.va_to_file(address).ok()?;
+        self.regions
+            .iter()
+            .any(|region| region.executable && region.file.contains(offset))
+            .then_some(address)
     }
 }
 

@@ -207,6 +207,59 @@ fn replay_reports_checked_linear_branch_and_pointer_provenance() {
 }
 
 #[test]
+fn replay_reports_the_split_linear_relative_operand_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("split.exe");
+    let script = directory.path().join("split.json");
+    let branch = linear_images::SECOND_PAGE - 3;
+    fs::write(
+        &script,
+        json!({
+            "schema_version": 1,
+            "read_only": true,
+            "commands": [
+                EditCommand::SetMode(ViewMode::Code).request().unwrap(),
+                EditCommand::Goto(FileOffset::new(branch as u64)).request().unwrap(),
+                EditCommand::FollowBranch(1).request().unwrap(),
+                {"id":"analysis.reference-list"}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    for lx in [false, true] {
+        let image = linear_images::with_relative_fixups(lx, true);
+        fs::write(&source, &image).unwrap();
+        let output = hiewbie()
+            .arg("--replay-commands")
+            .arg(&script)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            report["cursor"],
+            (linear_images::SECOND_PAGE + 0x40).to_string()
+        );
+        assert_eq!(report["references"]["state"], "complete");
+        assert_eq!(
+            report["references"]["rows"],
+            json!([
+                {"offset":branch.to_string(),"kind":"Branch","bytes":[0xe8,0,0,0,0],"record":null,"instruction_mode":"x86-32"},
+                {"offset":(branch+1).to_string(),"kind":"Relative fixup","bytes":[0,0,0,0],
+                 "record":linear_images::FIXUP_RECORDS.to_string(),"instruction_mode":null}
+            ])
+        );
+        assert_eq!(fs::read(&source).unwrap(), image);
+    }
+}
+
+#[test]
 fn replay_applies_shared_commands_in_memory_only() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("source.bin");

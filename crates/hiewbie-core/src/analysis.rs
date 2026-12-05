@@ -1383,6 +1383,11 @@ impl Analysis {
                     "Mach-O authenticated pointer only has a preferred file target",
                 ));
             }
+            RelocatedValue::RelativePreferred(_) => {
+                return Err(analysis_error(
+                    "a relative displacement does not encode a pointer",
+                ));
+            }
             RelocatedValue::RuntimeDependent => {
                 return Err(analysis_error(
                     "ELF pointer destination requires runtime loader state",
@@ -1469,7 +1474,9 @@ impl Analysis {
             }
             RelocatedValue::Preferred(address) => u32::try_from(address.get())
                 .map_err(|_| analysis_error("ARM literal pointer exceeds 32 bits"))?,
-            RelocatedValue::AuthenticatedPreferred(_) | RelocatedValue::RuntimeDependent => {
+            RelocatedValue::AuthenticatedPreferred(_)
+            | RelocatedValue::RelativePreferred(_)
+            | RelocatedValue::RuntimeDependent => {
                 return Err(analysis_error(
                     "ARM literal pointer destination requires runtime loader state",
                 ));
@@ -1973,9 +1980,18 @@ impl Analysis {
                 if let Some(raw @ AddressOperand::Indirect { .. }) = instruction.address_operand {
                     operand =
                         self.linear_indirect_operand(image, raw, mode, source, document.len());
-                } else if !image.linear_code_unchanged(source.range) {
-                    instruction.direct_branch = None;
-                    operand = None;
+                } else {
+                    instruction.direct_branch = instruction.direct_branch.and_then(|mut branch| {
+                        branch.address = image.linear_direct_target(
+                            source.range,
+                            branch.address,
+                            instruction.x86_trailing_rel32,
+                        )?;
+                        Some(branch)
+                    });
+                    if !image.linear_code_unchanged(source.range) {
+                        operand = None;
+                    }
                 }
             }
             let mut ne_indirect = None;

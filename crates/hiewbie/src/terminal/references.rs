@@ -1,6 +1,6 @@
 use hiewbie_core::{
-    ByteSource, Command, FileOffset, ReferenceDomain, ReferenceKind, ReferenceList,
-    ReferenceListProgress, ReferenceScope, ViewMode,
+    ByteSource, Command, FileOffset, ReferenceDomain, ReferenceList, ReferenceListProgress,
+    ReferenceScope, ViewMode,
 };
 use ratatui::{Frame, layout::Rect, text::Line, widgets::Paragraph};
 
@@ -215,11 +215,10 @@ impl ReferenceBrowser {
                 .iter()
                 .map(|byte| format!("{byte:02X}"))
                 .collect::<String>();
-            let mut kind = match hit.kind {
-                ReferenceKind::Relocation { record } => {
-                    format!("{} ({:X})", hit.kind, record.offset.get())
-                }
-                _ => hit.kind.to_string(),
+            let mut kind = if let Some(record) = hit.kind.relocation_record() {
+                format!("{} ({:X})", hit.kind, record.offset.get())
+            } else {
+                hit.kind.to_string()
             };
             if let Some(mode) = hit
                 .instruction_mode

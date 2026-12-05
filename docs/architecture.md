@@ -406,6 +406,15 @@ inspectable when the loader must resolve its contents. Decode and F6 use the
 same mapping and fixup checks. The reference worker retains the instruction,
 slot bytes, and physical relocation record at their independent offsets.
 
+LE/LX analysis keeps file write spans and loader provenance. A checked
+local 32-bit offset fixup can supply either an absolute indirect operand
+or its pointer value. A self-relative fixup can supply the destination of
+an exact trailing x86-32 rel32 operand when the instruction prefix is
+untouched. Decode and F6 share that validation. A valid cross-page pair
+retains both format records and publishes one source at the stored field
+with the origin record. Stored fragments of a partially backed fixup
+still block conflicting references.
+
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that

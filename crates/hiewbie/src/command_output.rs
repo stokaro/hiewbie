@@ -6,8 +6,8 @@ use std::path::Path;
 use hiewbie::file::FileSource;
 use hiewbie_core::{
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandInfo, CommandScript, Document, Editor,
-    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, ReferenceKind, ReferenceList,
-    ReferenceListProgress, ScriptPlayback, ScriptStep,
+    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, ReferenceList, ReferenceListProgress,
+    ScriptPlayback, ScriptStep,
 };
 use serde::Serialize;
 
@@ -135,12 +135,10 @@ impl<'a> ReferenceReport<'a> {
                     offset: hit.source.offset.get().to_string(),
                     kind: hit.kind.to_string(),
                     bytes: hit.bytes(),
-                    record: match hit.kind {
-                        ReferenceKind::Relocation { record } => {
-                            Some(record.offset.get().to_string())
-                        }
-                        _ => None,
-                    },
+                    record: hit
+                        .kind
+                        .relocation_record()
+                        .map(|record| record.offset.get().to_string()),
                     instruction_mode: hit.instruction_mode.map(|mode| mode.to_string()),
                 })
                 .collect(),
