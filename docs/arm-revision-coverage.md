@@ -346,7 +346,18 @@ still need qualification. For example, the backend labels both
 `e1000200` and `e1000300` as `mrs r0, sp_irq` despite their distinct selectors.
 [Arm ARMv6 MRS](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=224) ·
 [Arm ARMv6 MSR](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=226) ·
-[Arm A32 and T32 system instructions](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2010)
+[Arm A32 and T32 system instructions](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1976)
+
+The Windows x64 console comparison used licensed HIEW 8.63 and hiewbie
+`240e4a9c` at 80×25 and 100×30. A generated ARM ELF32 contained 12 A32 words
+at file offset `0x100`, including the current and saved PSR reads, register
+writes, rotated immediates, and four rejected operands. Both programs display
+the immediate values `0x80000000` and `0x02000000`. HIEW uses `cs`,
+`CPSR_f`, and `SPSR_cxsf` where hiewbie uses `hs`, `apsr_nzcvq`,
+and `spsr_fsxc`. HIEW displays mnemonics for the PC and zero-mask SPSR
+cases and marks the damaged fixed-field word `#UD`. Hiewbie displays
+the four stored bytes with an encoding diagnostic in all four cases.
+The T32 checks use the Arm encoding rules and shared replay.
 
 Generic coprocessor instructions retain the selected register numbers, both
 opcode fields where present, and the original instruction width. This covers
