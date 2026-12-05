@@ -672,6 +672,93 @@ fn delay_imports_bound_dependencies_and_coff_definitions_keep_their_provenance()
 }
 
 #[test]
+fn pe_dll_descriptors_own_only_their_ordinary_or_delay_rows() {
+    use crate::symbols::PeImportKind;
+    use loader_fixture as f;
+    for (bits, legacy_va) in [(32, false), (32, true), (64, false)] {
+        for bound_only in [false, true] {
+            let input = f::with_ordinary_import(bits, legacy_va, bound_only);
+            let (mut document, image) = loaded(input);
+            let table = crate::symbols::inspect(&mut document, &image).unwrap();
+            let [ordinary, delay] = table.pe_import_descriptors() else {
+                panic!("expected an ordinary descriptor and a delay descriptor");
+            };
+            assert_eq!(ordinary.name, "probe.dll");
+            assert_eq!(delay.name, ordinary.name);
+            assert_eq!(ordinary.kind, PeImportKind::Ordinary);
+            assert_eq!(delay.kind, PeImportKind::Delay);
+            assert_eq!(
+                (ordinary.record.offset.get(), ordinary.record.len),
+                (f::ORDINARY as u64, 20)
+            );
+            assert_eq!(
+                (delay.record.offset.get(), delay.record.len),
+                (f::DELAY as u64, 32)
+            );
+            assert_eq!(ordinary.symbols.end, delay.symbols.start);
+            let [ordinary_row] = &table.entries[ordinary.symbols.clone()] else {
+                panic!("expected one ordinary import row");
+            };
+            if bound_only {
+                assert_eq!(ordinary_row.kind, SymbolKind::Dependency);
+                assert_eq!(ordinary_row.record, ordinary.record);
+                assert_eq!(ordinary_row.target, SymbolTarget::Unavailable);
+            } else {
+                assert_eq!(ordinary_row.name, "ordinary_symbol");
+                assert_eq!(
+                    ordinary_row.target.file_offset(&image).unwrap().get(),
+                    f::ORDINARY_IAT as u64
+                );
+            }
+            let [named, ordinal] = &table.entries[delay.symbols.clone()] else {
+                panic!("expected two delay import rows");
+            };
+            assert_eq!(named.name, "named_symbol");
+            assert_eq!(ordinal.ordinal, Some(17));
+            assert_eq!(
+                named.target.file_offset(&image).unwrap().get(),
+                f::IAT as u64
+            );
+            assert!(
+                table.entries[delay.symbols.end..]
+                    .iter()
+                    .any(|row| row.name == "forward.dll")
+            );
+            assert!(!document.is_dirty());
+        }
+    }
+}
+
+#[test]
+fn pe_delay_descriptor_rolls_back_with_its_rows_after_a_malformed_tail() {
+    use crate::symbols::PeImportKind;
+    use loader_fixture as f;
+    for bits in [32, 64] {
+        let mut input = f::with_ordinary_import(bits, false, false);
+        f::dword(&mut input, f::DELAY + 32, 3);
+        let (mut document, image) = loaded(input);
+        let table = crate::symbols::inspect(&mut document, &image).unwrap();
+        let [ordinary] = table.pe_import_descriptors() else {
+            panic!("only the ordinary table should survive");
+        };
+        assert_eq!(ordinary.kind, PeImportKind::Ordinary);
+        assert_eq!(
+            table.entries[ordinary.symbols.start].name,
+            "ordinary_symbol"
+        );
+        assert!(!table.entries.iter().any(|row| row.name == "named_symbol"));
+        assert!(table.entries.iter().any(|row| row.name == "forward.dll"));
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("PE delay-load imports"))
+        );
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
 fn coff_definitions_keep_original_section_ordinals_after_an_unrelated_mapping_is_omitted() {
     use loader_fixture as f;
     for bits in [32, 64] {

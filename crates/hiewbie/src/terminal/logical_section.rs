@@ -92,7 +92,7 @@ impl<S: ByteSource> Ui<S> {
         let Some((reference, offset, kind)) = self.editor.executable().and_then(|image| {
             let kind = Kind::for_format(image.format)?;
             if origin.page.is_symbols() {
-                let index = self.symbol_index(origin.page, origin.selected)?;
+                let index = self.symbol_index(&origin)?;
                 let table = self.editor.symbols()?;
                 let location = if source {
                     table

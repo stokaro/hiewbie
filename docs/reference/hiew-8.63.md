@@ -1529,8 +1529,17 @@ or Enter to open checked payloads in Hex. F9 opens the checked forwarder
 string in Hex and keeps the table entry available through R. Both jumps place
 the destination on the first byte row. The
 [navigation replay](../evidence/hiew-8.63-windows-pe-hex-navigation.json)
-checks these transitions on both PE classes at both window sizes. The F7 DLL
-submenus and the remaining table layout differences are open.
+checks these transitions on both PE classes at both window sizes.
+
+A registered follow-up at 80×25 and 100×35 on both PE fixtures exercised
+Enter in the ordinary and delay pickers. Enter replaced the Imports rows
+with the selected descriptor's imports and kept the underlying editor
+position. Esc from the picker kept the previous list and selection. Esc
+after applying a filter returned to the PE header. Hiewbie implements the
+same selection flow in its checked-record view and adds F6 to restore all
+imports and R to open the DLL descriptor's file bytes. Enter on an import
+continues to use the checked pointer slot. The remaining table rendering
+and resource interactions are open.
 
 Generate the two fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The

@@ -46,6 +46,14 @@ controls, not a claim about original HIEW interaction.
 
 ## Records and targets are separate
 
+PE imports also retain typed ordinary and delay-load DLL descriptors, the
+exact descriptor file ranges, and the contiguous symbol rows parsed from each
+descriptor. Equal DLL names remain separate groups. A bound-only ordinary
+descriptor owns its dependency record because the on-disk lookup names are
+unavailable. The separate bound-import directory remains visible in the
+unfiltered import view. A rejected optional delay table drops its descriptors
+together with its partial symbol rows.
+
 Every displayed `Symbol` owns its name, kind, optional library/ordinal/size,
 detail, target, and a nonempty `FileRange` for the actual metadata record decoded.
 Records use global file offsets, including within a selected universal Mach-O

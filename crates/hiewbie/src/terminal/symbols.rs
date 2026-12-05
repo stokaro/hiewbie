@@ -1,6 +1,8 @@
 //! Display parsed names without treating unresolved imports as executable targets.
 
-use hiewbie_core::symbols::{CoffAuxiliary, SymbolTarget};
+use hiewbie_core::symbols::{
+    CoffAuxiliary, PeImportDescriptor, PeImportKind, Symbol, SymbolTable, SymbolTarget,
+};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -11,15 +13,50 @@ use super::analysis::{AnalysisDialog, AnalysisPage};
 use super::render::{PANEL, dialog_surface};
 use super::{ByteSource, Ui, escaped_text};
 
+#[derive(Clone, Copy)]
+pub(super) struct PeImportPicker {
+    pub kind: PeImportKind,
+    pub selected: usize,
+}
+
+impl PeImportPicker {
+    pub fn entries(
+        self,
+        table: &SymbolTable,
+    ) -> impl Iterator<Item = (usize, &PeImportDescriptor)> {
+        table
+            .pe_import_descriptors()
+            .iter()
+            .enumerate()
+            .filter(move |(_, entry)| entry.kind == self.kind)
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
-    pub(super) fn symbol_index(&self, page: AnalysisPage, selected: usize) -> Option<usize> {
-        self.editor
-            .symbols()?
+    pub(super) fn symbol_rows<'a>(
+        table: &'a SymbolTable,
+        dialog: &AnalysisDialog,
+    ) -> impl Iterator<Item = (usize, &'a Symbol)> {
+        let range = match dialog.pe_import_library {
+            Some(index) => table
+                .pe_import_descriptors()
+                .get(index)
+                .map_or(0..0, |descriptor| descriptor.symbols.clone()),
+            None => 0..table.entries.len(),
+        };
+        let kind = dialog.page.symbol_kind();
+        table
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, symbol)| symbol.kind.matches_view(page.symbol_kind()))
-            .nth(selected)
+            .take(range.end)
+            .skip(range.start)
+            .filter(move |(_, symbol)| symbol.kind.matches_view(kind))
+    }
+
+    pub(super) fn symbol_index(&self, dialog: &AnalysisDialog) -> Option<usize> {
+        Self::symbol_rows(self.editor.symbols()?, dialog)
+            .nth(dialog.selected)
             .map(|(index, _)| index)
     }
 
@@ -31,7 +68,7 @@ impl<S: ByteSource> Ui<S> {
     ) {
         if let Some(selected) = dialog.coff_auxiliary
             && let Some(table) = self.editor.symbols()
-            && let Some(index) = self.symbol_index(dialog.page, dialog.selected)
+            && let Some(index) = self.symbol_index(dialog)
         {
             render_coff_auxiliaries(
                 frame,
@@ -49,30 +86,42 @@ impl<S: ByteSource> Ui<S> {
             _ => " Parsed symbols ",
         };
         let content = dialog_surface(frame, area, 110, 23, title, PANEL);
+        let actions = if dialog.page == AnalysisPage::Imports
+            && self
+                .editor
+                .executable()
+                .is_some_and(super::pe_header::is_pe)
+        {
+            "F7 ordinary DLLs / F8 delay DLLs / F6 all imports / N symbols"
+        } else {
+            "F7 imports / F9 exports / N symbols / F8 headers"
+        };
         let mut lines = vec![
-            Line::raw("F7 imports / F9 exports / N symbols / F8 headers"),
+            Line::raw(actions),
             Line::raw("Enter target / R metadata record / Esc close"),
         ];
         if let Some(table) = self.editor.symbols() {
-            let count = table
-                .entries
-                .iter()
-                .filter(|symbol| symbol.kind.matches_view(dialog.page.symbol_kind()))
-                .count();
-            lines.push(Line::raw(format!(
-                "{count} parsed entries | {} coverage notes | generation {}",
-                table.notes.len(),
-                table.generation
-            )));
+            let count = Self::symbol_rows(table, dialog).count();
+            if let Some(descriptor) = dialog
+                .pe_import_library
+                .and_then(|index| table.pe_import_descriptors().get(index))
+            {
+                lines.push(Line::raw(format!(
+                    "{} | {count} entries",
+                    escaped_text(&descriptor.name)
+                )));
+            } else {
+                lines.push(Line::raw(format!(
+                    "{count} parsed entries | {} coverage notes | generation {}",
+                    table.notes.len(),
+                    table.generation
+                )));
+            }
             // Keep the selected name visible in a short terminal. Lower-priority
             // details/coverage lines may clip, but never the whole selectable list.
             let visible = content.height.saturating_sub(7).max(1) as usize;
             let start = dialog.selected.saturating_sub(visible.saturating_sub(1));
-            for (position, (index, symbol)) in table
-                .entries
-                .iter()
-                .enumerate()
-                .filter(|(_, symbol)| symbol.kind.matches_view(dialog.page.symbol_kind()))
+            for (position, (index, symbol)) in Self::symbol_rows(table, dialog)
                 .enumerate()
                 .skip(start)
                 .take(visible)
@@ -109,7 +158,7 @@ impl<S: ByteSource> Ui<S> {
             if count == 0 {
                 lines.push(Line::raw("<no entries in the parsed tables>"));
             }
-            if let Some(index) = self.symbol_index(dialog.page, dialog.selected) {
+            if let Some(index) = self.symbol_index(dialog) {
                 if table.logical_record(index).is_some() || table.logical_target(index).is_some() {
                     lines[1] =
                         Line::raw("D logical target / Shift+D logical source / R raw source");
@@ -147,7 +196,52 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         frame.render_widget(Paragraph::new(lines).style(PANEL), content);
+        if let Some(picker) = dialog.pe_import_picker {
+            render_pe_import_picker(frame, area, picker, self.editor.symbols());
+        }
     }
+}
+
+fn render_pe_import_picker(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    picker: PeImportPicker,
+    table: Option<&SymbolTable>,
+) {
+    let title = match picker.kind {
+        PeImportKind::Ordinary => " Import DLLs ",
+        PeImportKind::Delay => " Delay DLLs ",
+    };
+    let content = dialog_surface(frame, area, 68, 16, title, PANEL);
+    let mut lines = vec![Line::raw("Enter filter / R descriptor / Esc imports")];
+    let visible = usize::from(content.height.saturating_sub(1)).max(1);
+    let start = picker.selected.saturating_sub(visible.saturating_sub(1));
+    for (row, (_, descriptor)) in table
+        .into_iter()
+        .flat_map(|table| picker.entries(table))
+        .enumerate()
+        .skip(start)
+        .take(visible)
+    {
+        let style = if row == picker.selected {
+            Style::new().fg(Color::Black).bg(Color::Yellow)
+        } else {
+            PANEL
+        };
+        lines.push(Line::styled(
+            format!(
+                "{}  FO {:X}+{:X}",
+                escaped_text(&descriptor.name),
+                descriptor.record.offset.get(),
+                descriptor.record.len
+            ),
+            style,
+        ));
+    }
+    if lines.len() == 1 {
+        lines.push(Line::raw("No DLL descriptors available"));
+    }
+    frame.render_widget(Paragraph::new(lines).style(PANEL), content);
 }
 
 fn render_coff_auxiliaries(

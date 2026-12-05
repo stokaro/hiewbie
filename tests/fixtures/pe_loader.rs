@@ -16,6 +16,8 @@ pub const RSDS: usize = 0x820;
 pub const NB10: usize = 0x860;
 pub const UNKNOWN: usize = 0x8a0;
 pub const COFF: usize = 0x900;
+pub const ORDINARY: usize = 0x700;
+pub const ORDINARY_IAT: usize = 0x750;
 
 pub fn image(bits: u8, legacy_va: bool) -> Vec<u8> {
     let wide = bits == 64;
@@ -141,6 +143,33 @@ pub fn image(bits: u8, legacy_va: bool) -> Vec<u8> {
     let strings = COFF + 72;
     dword(&mut bytes, strings, 25);
     text(&mut bytes, strings + 4, b"absolute_long_symbol");
+    bytes
+}
+
+pub fn with_ordinary_import(bits: u8, legacy_va: bool, bound_only: bool) -> Vec<u8> {
+    let mut bytes = image(bits, legacy_va);
+    let directory = 0x98 + if bits == 64 { 112 } else { 96 };
+    let width = usize::from(bits / 8);
+    let lookup = 0x730;
+    let hint = 0x790;
+    dword(&mut bytes, directory + 8, rva(ORDINARY));
+    dword(&mut bytes, directory + 12, 40);
+    dword(&mut bytes, ORDINARY + 12, rva(0x380));
+    dword(&mut bytes, ORDINARY + 16, rva(ORDINARY_IAT));
+    if bound_only {
+        dword(&mut bytes, ORDINARY + 4, u32::MAX);
+        thunk(
+            &mut bytes,
+            ORDINARY_IAT,
+            width,
+            BASE + u64::from(rva(CODE + 6)),
+        );
+    } else {
+        dword(&mut bytes, ORDINARY, rva(lookup));
+        thunk(&mut bytes, lookup, width, u64::from(rva(hint)));
+        thunk(&mut bytes, ORDINARY_IAT, width, u64::from(rva(hint)));
+        text(&mut bytes, hint + 2, b"ordinary_symbol");
+    }
     bytes
 }
 

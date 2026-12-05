@@ -55,6 +55,24 @@ pub(crate) fn check(data: &[u8]) {
             if let Ok(table) = symbols::inspect(&mut document, &image) {
                 assert!(table.entries.len() <= symbols::MAX_SYMBOLS);
                 assert!(table.notes.len() <= symbols::MAX_SYMBOL_NOTES);
+                let descriptors = table.pe_import_descriptors();
+                assert!(descriptors.len() <= symbols::MAX_SYMBOLS);
+                let mut previous_end = 0;
+                for descriptor in descriptors {
+                    assert!(image.slice.contains(descriptor.record.offset));
+                    assert!(descriptor.record.end().unwrap() <= image.slice.end().unwrap());
+                    assert!(previous_end <= descriptor.symbols.start);
+                    for symbol in &table.entries[descriptor.symbols.clone()] {
+                        if symbol.kind == symbols::SymbolKind::Dependency {
+                            assert_eq!(descriptor.kind, symbols::PeImportKind::Ordinary);
+                            assert_eq!(symbol.record, descriptor.record);
+                            assert_eq!(symbol.name, descriptor.name);
+                        } else {
+                            assert_eq!(symbol.library.as_deref(), Some(descriptor.name.as_str()));
+                        }
+                    }
+                    previous_end = descriptor.symbols.end;
+                }
                 let text: usize = table
                     .entries
                     .iter()
@@ -64,6 +82,7 @@ pub(crate) fn check(data: &[u8]) {
                             + symbol.detail.len()
                     })
                     .chain(table.notes.iter().map(String::len))
+                    .chain(descriptors.iter().map(|descriptor| descriptor.name.len()))
                     .sum();
                 assert!(text <= symbols::MAX_SYMBOL_TEXT_BYTES);
                 for symbol in &table.entries {

@@ -1402,6 +1402,14 @@ tables appear in coverage notes; an empty parsed list does not establish the
 absence of runtime imports/exports. `--symbols`, `--imports` and `--exports`
 provide bounded headless equivalents and print every note.
 
+In PE Imports, F7 lists ordinary DLL descriptors and F8 lists delay-load
+descriptors. Enter filters the current import list to the selected descriptor.
+Esc from the picker preserves the prior list and selection. F6 restores all
+imports. The same DLL name can appear in both pickers, with separate rows for
+each descriptor. R in a picker follows the checked descriptor bytes. R in the
+filtered import list follows the selected import's own metadata. A bound-only
+ordinary import retains its dependency record when names are unavailable.
+
 For ELF32 and ELF64, F4 and `--headers` show the resolved extended program
 and section counts and section-name index. Escaped values link to their source
 fields in section header zero. A symbol using `SHN_XINDEX` can be followed

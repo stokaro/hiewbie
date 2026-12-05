@@ -7,7 +7,7 @@ use hiewbie_core::formats::{
 };
 use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::symbols::SymbolKind;
+use hiewbie_core::symbols::{PeImportKind, SymbolKind};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -16,6 +16,7 @@ use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
+use super::symbols::PeImportPicker;
 use super::wildcard_filter::ResourceMask;
 use super::{
     ByteSource, Command, Dialog, Effect, FileOffset, Help, HelpTopic, KeyCode, KeyEvent,
@@ -134,6 +135,8 @@ enum AnalysisAction {
     Tls,
     Timestamp,
     PeDirectoryTarget,
+    PeImportPicker(PeImportKind),
+    PeClearImportLibrary,
     ResourceFilter,
     SortLegacyExports(legacy_exports::Sort),
     FilterLegacyExports,
@@ -185,6 +188,29 @@ const PE_DIRECTORY_BINDINGS: &[Binding<AnalysisAction>] = &[
     Binding::new(5, "RVA", AnalysisAction::PeDirectoryTarget)
         .documented("Follow the selected directory's checked bytes in Hex"),
 ];
+
+fn pe_import_bindings(filtered: bool) -> [Binding<AnalysisAction>; 5] {
+    [
+        ANALYSIS_HELP,
+        Binding::new(6, "All", AnalysisAction::PeClearImportLibrary)
+            .documented("Show all parsed imports")
+            .disabled_if(!filtered, "All imports are already visible"),
+        Binding::new(
+            7,
+            "DLLs",
+            AnalysisAction::PeImportPicker(PeImportKind::Ordinary),
+        )
+        .documented("Choose an ordinary import DLL"),
+        Binding::new(
+            8,
+            "Delay",
+            AnalysisAction::PeImportPicker(PeImportKind::Delay),
+        )
+        .documented("Choose a delay-load DLL"),
+        Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::Exports))
+            .documented("Inspect export records"),
+    ]
+}
 
 const PE_RESOURCE_STRING_BINDINGS: &[Binding<AnalysisAction>] =
     &[Binding::new(9, "Filter", AnalysisAction::ResourceFilter)
@@ -534,6 +560,8 @@ pub(super) struct AnalysisDialog {
     pub selected: usize,
     pub detail_scroll: usize,
     pub(super) coff_auxiliary: Option<usize>,
+    pub(super) pe_import_library: Option<usize>,
+    pub(super) pe_import_picker: Option<PeImportPicker>,
     pub help: Option<Help>,
     timestamp_utc: bool,
     layout: Option<FileLayoutSnapshot>,
@@ -551,6 +579,8 @@ impl AnalysisDialog {
         self.selected = 0;
         self.detail_scroll = 0;
         self.coff_auxiliary = None;
+        self.pe_import_library = None;
+        self.pe_import_picker = None;
         self.rows_origin = image.filter(|_| page.has_image_rows()).map(Into::into);
     }
 
@@ -595,6 +625,8 @@ impl<S: ByteSource> Ui<S> {
             selected,
             detail_scroll: 0,
             coff_auxiliary: None,
+            pe_import_library: None,
+            pe_import_picker: None,
             help: None,
             timestamp_utc: false,
             layout: None,
@@ -633,13 +665,10 @@ impl<S: ByteSource> Ui<S> {
     fn analysis_count(&self, dialog: &AnalysisDialog) -> usize {
         let page = dialog.page;
         if page.is_symbols() {
-            return self.editor.symbols().map_or(0, |table| {
-                table
-                    .entries
-                    .iter()
-                    .filter(|symbol| symbol.kind.matches_view(page.symbol_kind()))
-                    .count()
-            });
+            return self
+                .editor
+                .symbols()
+                .map_or(0, |table| Self::symbol_rows(table, dialog).count());
         }
         if page == AnalysisPage::Profiles {
             return PROFILES.len();
@@ -766,6 +795,11 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::PeHeader,
                 )),
+                AnalysisPage::Imports => Some(use_bindings(
+                    &pe_import_bindings(dialog.pe_import_library.is_some()),
+                    Bar::TwelveSlots,
+                    HelpTopic::PeImports,
+                )),
                 _ => None,
             };
         }
@@ -878,10 +912,11 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) -> bool {
-        if dialog
-            .legacy_exports
-            .as_ref()
-            .is_some_and(|list| list.filter_open())
+        if dialog.pe_import_picker.is_some()
+            || dialog
+                .legacy_exports
+                .as_ref()
+                .is_some_and(|list| list.filter_open())
         {
             modal_keys::render::<AnalysisAction>(frame, area, &[], Bar::TwelveSlots);
             return true;
@@ -1027,6 +1062,32 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
+            AnalysisAction::PeImportPicker(kind) => {
+                if dialog.rows_stale(self.editor.executable()) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else {
+                    self.editor.refresh_symbols();
+                    let mut picker = PeImportPicker { kind, selected: 0 };
+                    if let Some(selected) = dialog.pe_import_library
+                        && let Some(table) = self.editor.symbols()
+                    {
+                        picker.selected = picker
+                            .entries(table)
+                            .position(|(index, _)| index == selected)
+                            .unwrap_or(0);
+                    }
+                    dialog.pe_import_picker = Some(picker);
+                }
+            }
+            AnalysisAction::PeClearImportLibrary => {
+                if dialog.rows_stale(self.editor.executable()) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else {
+                    dialog.pe_import_library = None;
+                    dialog.selected = 0;
+                    dialog.detail_scroll = 0;
+                }
+            }
             AnalysisAction::Timestamp => dialog.timestamp_utc = !dialog.timestamp_utc,
             AnalysisAction::Follow(command, notice) => {
                 return self.analysis_dispatch(command, notice);
@@ -1045,6 +1106,10 @@ impl<S: ByteSource> Ui<S> {
         };
         if let Some(selected) = dialog.coff_auxiliary {
             self.coff_auxiliary_key(dialog, key, selected);
+            return;
+        }
+        if let Some(picker) = dialog.pe_import_picker {
+            self.pe_import_picker_key(dialog, key, picker);
             return;
         }
         if let Some(mut input) = dialog.resource_filter_input.take() {
@@ -1115,9 +1180,7 @@ impl<S: ByteSource> Ui<S> {
                             | AnalysisPage::LinearImports
                     ))
             {
-                dialog.page = AnalysisPage::Overview;
-                dialog.selected = 0;
-                dialog.detail_scroll = 0;
+                dialog.show_page(AnalysisPage::Overview, self.editor.executable());
                 self.dialog = Some(Dialog::Analysis(dialog));
             } else {
                 self.hint("Dialog canceled");
@@ -1430,14 +1493,11 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             KeyCode::Char('a' | 'A') if dialog.page.is_symbols() => {
-                if self
-                    .symbol_index(dialog.page, dialog.selected)
-                    .is_some_and(|index| {
-                        self.editor
-                            .symbols()
-                            .is_some_and(|table| !table.coff_auxiliaries(index).is_empty())
-                    })
-                {
+                if self.symbol_index(&dialog).is_some_and(|index| {
+                    self.editor
+                        .symbols()
+                        .is_some_and(|table| !table.coff_auxiliaries(index).is_empty())
+                }) {
                     dialog.coff_auxiliary = Some(0);
                     dialog.detail_scroll = 0;
                 } else {
@@ -1445,7 +1505,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             KeyCode::Char('r' | 'R') if dialog.page.is_symbols() => {
-                if let Some(index) = self.symbol_index(dialog.page, dialog.selected) {
+                if let Some(index) = self.symbol_index(&dialog) {
                     close = self.analysis_dispatch(
                         Command::GotoSymbolRecord(index),
                         "Moved to symbol metadata bytes; no structural repair is performed",
@@ -1454,7 +1514,7 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Enter => match dialog.page {
                 page if page.is_symbols() => {
-                    if let Some(index) = self.symbol_index(page, dialog.selected) {
+                    if let Some(index) = self.symbol_index(&dialog) {
                         close = self
                             .analysis_dispatch(Command::GotoSymbol(index), "Moved to symbol bytes");
                     }
@@ -1553,6 +1613,64 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    fn pe_import_picker_key(
+        &mut self,
+        mut dialog: AnalysisDialog,
+        key: KeyEvent,
+        mut picker: PeImportPicker,
+    ) {
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            dialog.pe_import_picker = None;
+        } else if dialog.rows_stale(self.editor.executable()) {
+            self.notice(STALE_IMAGE_ROWS);
+        } else if let Some(table) = self.editor.symbols() {
+            let last = picker.entries(table).count().saturating_sub(1);
+            let selection = picker
+                .entries(table)
+                .nth(picker.selected)
+                .map(|(index, descriptor)| (index, descriptor.record.offset));
+            match (key.code, key.modifiers) {
+                (KeyCode::Up, KeyModifiers::NONE) => {
+                    picker.selected = picker.selected.saturating_sub(1)
+                }
+                (KeyCode::Down, KeyModifiers::NONE) => {
+                    picker.selected = (picker.selected + 1).min(last)
+                }
+                (KeyCode::PageUp, KeyModifiers::NONE) => {
+                    picker.selected = picker.selected.saturating_sub(12)
+                }
+                (KeyCode::PageDown, KeyModifiers::NONE) => {
+                    picker.selected = (picker.selected + 12).min(last)
+                }
+                (KeyCode::Home, KeyModifiers::NONE) => picker.selected = 0,
+                (KeyCode::End, KeyModifiers::NONE) => picker.selected = last,
+                (KeyCode::Enter, KeyModifiers::NONE) => {
+                    if let Some((index, _)) = selection {
+                        dialog.pe_import_library = Some(index);
+                        dialog.pe_import_picker = None;
+                        dialog.selected = 0;
+                        dialog.detail_scroll = 0;
+                    }
+                }
+                (KeyCode::Char('r' | 'R'), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
+                    if let Some((_, offset)) = selection
+                        && self.analysis_dispatch(
+                            Command::GotoFileTarget(offset),
+                            "Moved to the checked DLL descriptor",
+                        )
+                    {
+                        return;
+                    }
+                }
+                _ => {}
+            }
+            if dialog.pe_import_picker.is_some() {
+                dialog.pe_import_picker = Some(picker);
+            }
+        }
+        self.dialog = Some(Dialog::Analysis(dialog));
+    }
+
     fn coff_auxiliary_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent, selected: usize) {
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.coff_auxiliary = None;
@@ -1560,7 +1678,7 @@ impl<S: ByteSource> Ui<S> {
         } else if dialog.rows_stale(self.editor.executable()) {
             self.notice(STALE_IMAGE_ROWS);
         } else if key.modifiers.is_empty()
-            && let Some(index) = self.symbol_index(dialog.page, dialog.selected)
+            && let Some(index) = self.symbol_index(&dialog)
             && let Some(table) = self.editor.symbols()
             && let Some(row) = table.coff_auxiliaries(index).get(selected)
         {

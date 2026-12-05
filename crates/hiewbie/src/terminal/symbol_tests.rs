@@ -158,6 +158,9 @@ fn symbol_errors_do_not_disable_header_or_code_navigation() {
     key(&mut ui, KeyCode::F(7));
     assert!(screen(&mut ui, 80, 25).contains("symbol inspection unavailable"));
     key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("No DLL descriptors available"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(5));
     assert_eq!(ui.editor.cursor().get(), 0x200);
     assert!(ui.dialog.is_none());

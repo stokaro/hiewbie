@@ -73,6 +73,7 @@ pub(super) enum HelpTopic {
     FillAssembly,
     SearchAssembly,
     PeHeader,
+    PeImports,
     PeSections,
     PeResourceFilter,
     PeChecksum,
@@ -137,6 +138,7 @@ impl HelpTopic {
             Self::FillAssembly => "[Fill assembler]",
             Self::SearchAssembly => "[Search assembler]",
             Self::PeHeader => "[HeaderPE]",
+            Self::PeImports => "[PE imports]",
             Self::PeSections => "[PE Object]",
             Self::PeResourceFilter => "[Resource filter]",
             Self::PeChecksum => "[PE checksum review]",
@@ -204,6 +206,7 @@ impl HelpTopic {
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
+            Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
@@ -1412,6 +1415,19 @@ const PE_HEADER: &[Entry] = &[
     key("Escape", "Return to the document"),
     key("H", "Browse numeric fields and their source bytes"),
     key("C / Alt-K", "Preview and stage a PE checksum repair"),
+];
+
+const PE_IMPORTS: &[Entry] = &[
+    key(
+        "Enter",
+        "Follow a checked import slot, or apply the DLL selection in a picker",
+    ),
+    key(
+        "R",
+        "Go to the selected symbol or DLL descriptor's file bytes",
+    ),
+    key("N", "Show all parsed symbols"),
+    key("Escape", "Close the picker or return to the PE summary"),
 ];
 
 const PE_SECTIONS: &[Entry] = &[

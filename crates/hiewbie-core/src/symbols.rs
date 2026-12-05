@@ -170,6 +170,21 @@ struct DyldReferenceSources {
     stored_bindings_incomplete: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PeImportKind {
+    Ordinary,
+    Delay,
+}
+
+/// A checked DLL descriptor and the symbol rows it owns in this table.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PeImportDescriptor {
+    pub kind: PeImportKind,
+    pub name: String,
+    pub record: FileRange,
+    pub symbols: std::ops::Range<usize>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolTable {
     pub generation: u64,
@@ -179,6 +194,7 @@ pub struct SymbolTable {
     logical_records: BTreeMap<usize, LogicalLocation>,
     logical_targets: BTreeMap<usize, LogicalLocation>,
     coff_auxiliaries: BTreeMap<usize, Vec<CoffAuxiliary>>,
+    pe_import_descriptors: Vec<PeImportDescriptor>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
     pub(crate) arm_mappings_incomplete: bool,
     dyld_reference_sources: Option<DyldReferenceSources>,
@@ -200,6 +216,10 @@ impl SymbolTable {
         self.coff_auxiliaries.get(&index).map_or(&[], Vec::as_slice)
     }
 
+    pub fn pe_import_descriptors(&self) -> &[PeImportDescriptor] {
+        &self.pe_import_descriptors
+    }
+
     fn new(image: &Executable) -> Self {
         Self {
             generation: image.generation,
@@ -209,6 +229,7 @@ impl SymbolTable {
             logical_records: BTreeMap::new(),
             logical_targets: BTreeMap::new(),
             coff_auxiliaries: BTreeMap::new(),
+            pe_import_descriptors: Vec::new(),
             arm_mappings: Vec::new(),
             arm_mappings_incomplete: false,
             dyld_reference_sources: None,
@@ -615,6 +636,22 @@ impl<S: ByteSource> Reader<'_, S> {
         }
         self.retain_text(note.len())?;
         table.notes.push(note.to_owned());
+        Ok(())
+    }
+
+    fn push_pe_import_descriptor(
+        &mut self,
+        table: &mut SymbolTable,
+        descriptor: PeImportDescriptor,
+    ) -> Result<(), FormatError> {
+        if table.pe_import_descriptors.len() >= MAX_SYMBOLS {
+            return Err(FormatError::Limit {
+                resource: "PE DLL descriptors",
+                limit: MAX_SYMBOLS,
+            });
+        }
+        self.retain_text(descriptor.name.len())?;
+        table.pe_import_descriptors.push(descriptor);
         Ok(())
     }
 }

@@ -467,6 +467,16 @@ pub fn seeds() -> Vec<Seed> {
     ] {
         add(Target::FormatsSymbols, seed, pe_loader::image(bits, legacy));
     }
+    add(
+        Target::FormatsSymbols,
+        "pe32-same-name-ordinary-and-delay",
+        pe_loader::with_ordinary_import(32, true, false),
+    );
+    add(
+        Target::FormatsSymbols,
+        "pe64-same-name-bound-and-delay",
+        pe_loader::with_ordinary_import(64, false, true),
+    );
     let mut bad_bound_name = pe_loader::image(64, false);
     pe_loader::word(&mut bad_bound_name, pe_loader::BOUND + 4, 8);
     add(Target::FormatsSymbols, "pe-bound-overlap", bad_bound_name);

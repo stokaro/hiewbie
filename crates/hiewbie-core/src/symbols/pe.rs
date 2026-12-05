@@ -10,8 +10,8 @@ pub(crate) use import_slots::PeImportLoad;
 use std::collections::BTreeMap;
 
 use super::{
-    MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, merged_spans, u16_at,
-    u32_at, u64_at,
+    MAX_SYMBOLS, PeImportDescriptor, PeImportKind, Reader, Symbol, SymbolKind, SymbolTable,
+    SymbolTarget, merged_spans, u16_at, u32_at, u64_at,
 };
 use crate::ByteSource;
 use crate::formats::{
@@ -160,8 +160,10 @@ fn inspect_optional<S: ByteSource>(
     inspect: impl FnOnce(&mut Reader<'_, S>, &mut SymbolTable) -> Result<(), FormatError>,
 ) -> Result<(), FormatError> {
     let (entries, notes, text) = (table.entries.len(), table.notes.len(), reader.text_bytes);
+    let descriptors = table.pe_import_descriptors.len();
     if let Err(error) = inspect(reader, table) {
         table.entries.truncate(entries);
+        table.pe_import_descriptors.truncate(descriptors);
         table.notes.truncate(notes);
         reader.text_bytes = text;
         reader.note(table, &format!("{label}: {error}"))?;
@@ -499,6 +501,7 @@ fn parse_imports<S: ByteSource>(
         } = imports;
         let bound = timestamp != 0;
         let library = name(reader, image, library, RVA_END)?;
+        let first = table.entries.len();
         if bound || !matches!(forwarder, 0 | u32::MAX) {
             reader.note(table, "PE import binding/forwarder-chain metadata is not resolved; targets are IAT pointer slots.")?;
         }
@@ -509,26 +512,36 @@ fn parse_imports<S: ByteSource>(
                 table,
                 at,
                 20,
-                library,
+                library.clone(),
                 format!(
                     "ordinary bound DLL descriptor; timestamp 0x{timestamp:08X}; IAT RVA 0x{iat:X}; names unavailable"
                 ),
             )?;
-            continue;
+        } else {
+            if lookup == 0 {
+                reader.note(table, "PE imports without a lookup table use the validated unbound IAT as name/ordinal metadata.")?;
+            }
+            parse_thunks(
+                reader,
+                image,
+                table,
+                Thunks {
+                    lookup: imports.lookup_or_iat(reader, at)?,
+                    iat,
+                    width,
+                    library: &library,
+                    source: ImportSource::Ordinary,
+                },
+            )?;
         }
-        if lookup == 0 {
-            reader.note(table, "PE imports without a lookup table use the validated unbound IAT as name/ordinal metadata.")?;
-        }
-        parse_thunks(
-            reader,
-            image,
+        let symbols = first..table.entries.len();
+        reader.push_pe_import_descriptor(
             table,
-            Thunks {
-                lookup: imports.lookup_or_iat(reader, at)?,
-                iat,
-                width,
-                library: &library,
-                source: ImportSource::Ordinary,
+            PeImportDescriptor {
+                kind: PeImportKind::Ordinary,
+                name: library,
+                record: reader.range(at, 20)?,
+                symbols,
             },
         )?;
     }

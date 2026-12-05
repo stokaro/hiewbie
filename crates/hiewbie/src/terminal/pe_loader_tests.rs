@@ -21,6 +21,89 @@ fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {
 }
 
 #[test]
+fn pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position() {
+    for bits in [32, 64] {
+        let original = fixture::with_ordinary_import(bits, false, false);
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let origin = FileOffset::new(fixture::CODE as u64);
+        ui.dispatch(Command::Goto(origin));
+        let history = ui.editor.navigation_order();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        let all = screen(&mut ui, 100, 25);
+        assert!(all.contains("ordinary_symbol") && all.contains("named_symbol"));
+        key(&mut ui, KeyCode::F(7));
+        let ordinary = screen(&mut ui, 80, 25);
+        assert!(ordinary.contains("Import DLLs") && ordinary.contains("probe.dll  FO 700+14"));
+        key(&mut ui, KeyCode::Enter);
+        let filtered = screen(&mut ui, 80, 25);
+        assert!(filtered.contains("probe.dll | 1 entries") && filtered.contains("ordinary_symbol"));
+        assert!(!filtered.contains("named_symbol") && !filtered.contains("forward.dll"));
+
+        key(&mut ui, KeyCode::F(8));
+        let delay = screen(&mut ui, 100, 25);
+        assert!(delay.contains("Delay DLLs") && delay.contains("probe.dll  FO 300+20"));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 80, 25), filtered);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Enter);
+        let filtered = screen(&mut ui, 100, 25);
+        assert!(filtered.contains("probe.dll | 2 entries"));
+        assert!(filtered.contains("named_symbol") && filtered.contains("probe.dll!#17"));
+        assert!(!filtered.contains("ordinary_symbol") && !filtered.contains("forward.dll"));
+
+        key(&mut ui, KeyCode::F(6));
+        assert_eq!(screen(&mut ui, 100, 25), all);
+        key(&mut ui, KeyCode::Esc);
+        let header = screen(&mut ui, 100, 25);
+        assert!(header.contains("Import") && !header.contains("Parsed imports"));
+        assert_eq!(ui.editor.cursor(), origin);
+        assert_eq!(ui.editor.navigation_order(), history);
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('r'));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor().get(), fixture::DELAY as u64);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_dll_picker_handles_empty_and_stale_descriptors() {
+    let original = fixture::image(64, false);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("No DLL descriptors available"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Import DLLs"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(8));
+    let origin = ui.editor.cursor();
+    let history = ui.editor.navigation_order();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x380), b"X")
+        .unwrap();
+    for action in [KeyCode::Enter, KeyCode::Char('r')] {
+        ui.message.clear();
+        key(&mut ui, action);
+        assert!(ui.message.contains("stale"));
+        assert_eq!(ui.editor.cursor(), origin);
+        assert_eq!(ui.editor.navigation_order(), history);
+    }
+    let stale = screen(&mut ui, 80, 25);
+    assert!(stale.contains("Metadata selection is stale"), "{stale}");
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 100, 25).contains("Xrobe.dll  FO 300+20"));
+}
+
+#[test]
 fn bound_dependency_can_follow_its_record_with_no_runtime_target() {
     let mut original = fixture::image(32, true);
     let delay_descriptor = 0x98 + 96 + 13 * 8;
