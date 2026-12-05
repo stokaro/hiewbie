@@ -106,6 +106,21 @@ pub(crate) fn check(data: &[u8]) {
                         );
                     }
                 }
+                let auxiliary_text = table.entries.iter().enumerate().map(|(index, symbol)| {
+                    let records = table.coff_auxiliaries(index);
+                    let mut expected = symbol.record.end().unwrap();
+                    for record in records {
+                        assert_eq!(record.record.offset, expected);
+                        assert_eq!(record.record.len, 18);
+                        assert!(image.slice.contains(record.record.offset));
+                        expected = record.record.end().unwrap();
+                        assert!(expected <= image.slice.end().unwrap());
+                    }
+                    records
+                        .iter()
+                        .map(|record| record.detail.len())
+                        .sum::<usize>()
+                });
                 let text: usize = table
                     .entries
                     .iter()
@@ -115,6 +130,7 @@ pub(crate) fn check(data: &[u8]) {
                             + symbol.detail.len()
                     })
                     .chain(table.notes.iter().map(String::len))
+                    .chain(auxiliary_text)
                     .chain(descriptors.iter().map(|descriptor| descriptor.name.len()))
                     .chain(
                         exports

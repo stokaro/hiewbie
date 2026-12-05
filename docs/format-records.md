@@ -270,19 +270,30 @@ fit appear in the paged list. The coverage note gives the exact raw span for any
 omitted suffix, with a followable source row when one record slot is available.
 [Microsoft PE/COFF format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-image-only)
 
-| Directory | Interpretation |
-| --- | --- |
-| Resource | Type/name/language paths with ordinal or length-prefixed UTF-16 names, 16-byte leaf data entries, code pages, and checked RVA payloads |
-| Base relocation | Page and block size, exact TypeOffset words, HIGHADJ's paired word, padding, machine-specific widths, and validated affected bytes |
-| Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type; signing and signature validation remain separate |
-| Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
-| Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
-| Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal entries, file slots, and bound DLL dependencies. Symbols includes the delay and bound descriptors and forwarder records |
-| COFF Symbol Table | Exact pointer/count descriptor, bounded symbol range, and separate size-prefixed string table record. Symbols shows short/long names, checked section-relative definitions, and individual auxiliary records under their owners |
-| TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
-| Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler/chained references. AArch64 packed entries, v0 xdata extents, checked handler RVAs, and direct pdata parent links. Other machine layouts, unwind operations, and language-specific data retain raw inspection |
-| Load Configuration | Size-versioned PE32 and PE32+ fields through `UmaFunctionPointers`. Checked storage and routine locations. Bounded x86 SafeSEH, Guard CF function, address-taken IAT, long-jump, and EH continuation records |
-| Remaining declared indices | Raw descriptor and checked bytes; payload interpretation is unavailable |
+| Index | Directory | Interpretation |
+| --- | --- | --- |
+| 0 | Export | Checked raw directory range and parsed definitions, ordinal and name entries, and forwarder strings in Exports |
+| 1 | Import | Checked raw directory range and parsed ordinary imports and slots in Imports |
+| 2 | Resource | Type/name/language paths, ordinal or length-prefixed UTF-16 names, 16-byte leaf data entries, code pages, and checked RVA payloads |
+| 3 | Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler and chained references. AArch64 packed entries, v0 xdata, handler RVAs, and direct pdata parent links. Other layouts, unwind operations, and language-specific data retain raw inspection |
+| 4 | Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type. Signing and signature validation are separate |
+| 5 | Base relocation | Page and block size, exact TypeOffset words, HIGHADJ's paired word, padding, machine-specific widths, and validated affected bytes |
+| 6 | Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
+| 7 | Architecture | Raw descriptor and checked payload bytes |
+| 8 | Global Pointer | Checked address without a payload when the stored size is zero |
+| 9 | TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
+| 10 | Load Configuration | Size-versioned PE32 and PE32+ fields through `UmaFunctionPointers`, checked storage and routine locations, and bounded x86 SafeSEH, Guard CF function, address-taken IAT, long-jump, and EH continuation records |
+| 11 | Bound Import | Checked range, bound dependencies, descriptors, and forwarder records |
+| 12 | Import Address | Raw directory payload. Imports exposes individual slots proven through its import descriptors |
+| 13 | Delay Import | Checked range, delay-load name and ordinal entries, file slots, and raw descriptors |
+| 14 | CLR | Raw descriptor and checked payload bytes |
+| 15 | Reserved | Raw descriptor and checked payload bytes when present |
+| 16 onward | Additional declared indices | Raw descriptors and checked bytes within the record budget. An omitted suffix retains its exact file range |
+
+The separate COFF symbol table is available in T and N. It exposes the checked
+pointer/count descriptor and bounded symbol and string table ranges. Symbols
+shows checked section-relative definitions and individual auxiliary records
+under their primary owners.
 
 Resource names and child offsets are relative to the resource root. Leaf
 payloads use the image RVA domain and may be outside the resource directory.
