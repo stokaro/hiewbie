@@ -79,7 +79,7 @@ scope of current verification for each family.
 | Family | Decoder path and evidence |
 | --- | --- |
 | A32 data processing, shifts, and address generation | Backend and `a32_data_processing` validate register roles and fixed fields. [Shared replay](../tests/fixtures/a32_data_processing_conformance.rs) covers all 16 ALU operations, immediate and register shifts, ADR, and PC writes. |
-| A32 multiply, DSP, parallel arithmetic, extend, pack, saturate, byte reversal, selection, and count-leading-zero | Backend and `armv6_media` handle the allocated names, conditions, and media register constraints. [Known-answer vectors](../tests/fixtures/armv6-a32.tsv) cover the supplemental media and multiply forms. The remaining inherited backend operands still need generated boundary cases. |
+| A32 multiply, DSP, parallel arithmetic, extend, pack, saturate, byte reversal, selection, and count-leading-zero | Backend and `armv6_media` handle the allocated names, conditions, and media register constraints. [Known-answer vectors](../tests/fixtures/armv6-a32.tsv) cover the supplemental media and multiply forms. The inherited multiply path still accepts PC operands, a nonzero fixed field in `MUL`, and the same register for both long-multiply destinations. The remaining inherited backend operands need generated boundary cases. |
 | A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks the multiple-transfer base, list, and user-bank writeback. [Literal replay](../tests/fixtures/arm_literal_conformance.rs) and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, condition, and checked addresses. |
 | A32 swap and word exclusives | `a32_synchronization_problem` validates the fixed fields and register overlap rules of `SWP`, `SWPB`, `LDREX`, and `STREX`. The [system vectors](../tests/fixtures/arm-system-revision.tsv) check their bytes, conditions, accepted overlaps, and rejected encodings. ARMv6K adds the other exclusive widths and `CLREX`. |
 | A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
@@ -368,6 +368,15 @@ Aligned F6 steps over a wide banked row without generating a target.
 Execution-mode and privilege restrictions require runtime state.
 [Arm banked register allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1961) ·
 [Arm banked MRS and MSR encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1978)
+
+LLVM MC 23.1.6 independently assembled reads and writes for all 33 named
+banked registers in A32 and T32. Hiewbie `b1c55eb8` matched all 132
+encodings and operands in both storage orders. A paired Windows x64 console
+run at 80×25 and 100×30 used a generated ELF32 with eight allocated A32
+transfers, three invalid operands, and a following `mov`. Licensed HIEW
+8.63 showed `#UD` for all 11 transfer words. Hiewbie decoded the eight
+allocated transfers, kept each invalid word as four raw bytes with a
+diagnostic, and decoded the same following `mov`.
 
 Generic coprocessor instructions retain the selected register numbers, both
 opcode fields where present, and the original instruction width. This covers
