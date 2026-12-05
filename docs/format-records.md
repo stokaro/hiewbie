@@ -639,6 +639,21 @@ segment table and jumped to raw offsets `5h` and `6h`. Hiewbie displays
 the default alignment and maps the segment to checked 512-byte sectors.
 The paired run matched 7,734 of 7,856 measured glyph and color cells.
 
+A follow-up checked 11 pairs of Windows console runs at 80×25 and 100×35.
+The generated cases used linker-major values 1 through 4, nonzero program
+and application flag bytes, and a checked `KERNEL` import. Both applications
+showed the same two flag bytes and import name. With an alignment word
+present, both reached the entry at `0001:0004` and the stored data segment at
+`0002:0000`. In the four runs without that word, HIEW followed raw file
+offsets `5h` or `6h` for the entry and `2h` or `4h` for the data segment.
+Hiewbie's 512-byte-sector fallback reached the generated code and data at
+`204h` and `400h`. On the two allocation-only probes, HIEW jumped to file
+offset zero. Hiewbie kept the selected segment, the prior file position, and
+the navigation history. The generated inputs and their modification times
+were unchanged. The low linker-major fixtures retain bundled entry tables.
+Period binaries with a different entry layout still require independent
+qualification. [Compact header navigation measurements](evidence/hiew-8.63-windows-ne-headers.json) · [Microsoft entry table description](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/).
+
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·

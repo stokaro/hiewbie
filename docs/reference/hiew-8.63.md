@@ -1774,6 +1774,12 @@ For segment tables beginning at `30h` and `32h`, HIEW instead shows shift
 32 or 1 from the table and F5 follows raw offset `5h` or `6h`. Hiewbie
 uses the conventional default and reaches the checked entry for both of
 those files.
+The follow-up with changed program and application flags and a stored data
+segment confirmed the alignment difference below the `34h` boundary. With a
+recorded word, both programs reached the same entry and data-segment
+positions. When the third segment had a declared allocation and no stored
+bytes, HIEW followed file offset zero. Hiewbie left the segment list open
+and explained that the selected row had no file-backed target.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and

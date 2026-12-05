@@ -1544,7 +1544,13 @@ fn ne_flags_and_module_panels_return_to_the_summary() {
 #[test]
 fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
     for (width, height) in [(80, 25), (100, 35)] {
+        let mut link1 = ne::with_link3(0x30);
+        link1[ne::HEADER + 2] = 1;
+        let mut link2 = ne::with_link3(0x32);
+        link2[ne::HEADER + 2] = 2;
         for (table, original) in [
+            (0x30, link1),
+            (0x32, link2),
             (0x30, ne::with_link3(0x30)),
             (0x32, ne::with_link3(0x32)),
             (0x34, ne::with_link3(0x34)),
@@ -1587,6 +1593,16 @@ fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
             key(&mut ui, KeyCode::F(6));
             key(&mut ui, KeyCode::Enter);
             assert_eq!(ui.editor.cursor(), FileOffset::new(ne::CODE as u64));
+            let history = ui.editor.navigation_order();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(6));
+            key(&mut ui, KeyCode::Home);
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(ne::CODE as u64));
+            assert_eq!(ui.editor.navigation_order(), history);
+            assert!(screen(&mut ui, width, height).contains("no file-backed target"));
             assert_eq!(bytes(&mut ui), original);
             assert!(!ui.editor.document().is_dirty());
         }
