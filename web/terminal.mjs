@@ -69,28 +69,38 @@ let assemblyPanel = null;
 let assemblyTicket = 0;
 let pendingAssemblySeed = null;
 
+function renderViewport(lines, previousLines) {
+    for (const [y, cells] of lines.entries()) {
+        let row = viewport.children[y];
+        if (!row) {
+            row = document.createElement("div");
+            row.className = "row";
+            viewport.append(row);
+        }
+        const previous = previousLines[y];
+        for (const [x, cell] of cells.entries()) {
+            const before = previous?.[x];
+            if (cell.style === before?.style && cell.text === before?.text) continue;
+            const span = row.children[x] ?? row.appendChild(document.createElement("span"));
+            if (cell.style !== before?.style) span.className = cell.style;
+            if (cell.text !== before?.text) span.textContent = cell.text;
+        }
+        while (row.children.length > cells.length) row.lastElementChild.remove();
+    }
+    while (viewport.children.length > lines.length) viewport.lastElementChild.remove();
+}
+
 function renderFrame(next, name, id) {
     if (downloadKind === "patch" && frame && next.generation !== frame.generation) {
         invalidateDownload();
     }
+    renderViewport(next.lines, frame?.lines ?? []);
     frame = next;
     frameId = id;
     filename.textContent = name;
     const { mode, profile, cursor, editing, dirty, ascii_input: asciiInput } = frame;
     const access = editing ? (asciiInput && mode === "Hex" ? "ASCII" : "EDITMODE") : "--------";
     position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${dirty ? "*" : " "} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
-    const rows = frame.lines.map((cells) => {
-        const row = document.createElement("div");
-        row.className = "row";
-        for (const cell of cells) {
-            const span = document.createElement("span");
-            span.className = cell.style;
-            span.textContent = cell.text;
-            row.append(span);
-        }
-        return row;
-    });
-    viewport.replaceChildren(...rows);
     renderReferencePanel(frame.reference_page);
     renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);

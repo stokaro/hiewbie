@@ -224,6 +224,71 @@ try {
         'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
     ));
 
+    const viewportInput = Buffer.alloc(1024, 0x91);
+    const viewportFixture = join(directory, "viewport.bin");
+    await writeFile(viewportFixture, viewportInput);
+    await selectFile("#file", viewportFixture);
+    await poll("the viewport fixture", async () => (await text("#filename")) === "viewport.bin");
+    await mode("Hex");
+    await key("F3");
+    await poll("the Hex viewport edit", async () => (await text("#position")).includes("EDITMODE"));
+    const viewportRowCount = await evaluate(`(() => {
+        const viewport = document.querySelector("#viewport");
+        const rows = [...viewport.children];
+        const address = rows[0].children[1];
+        const observer = new MutationObserver(() => { viewportProbe.remounted = true; });
+        window.viewportProbe = { rows, address, observer, remounted: false };
+        observer.observe(viewport, { childList: true });
+        return rows.length;
+    })()`);
+    assert(viewportRowCount > 2);
+    const assertStableViewport = async () => {
+        assert(await evaluate(`(() => {
+            const viewport = document.querySelector("#viewport");
+            const { rows, address, remounted } = window.viewportProbe;
+            return !remounted && viewport.children.length === rows.length &&
+                rows.every((row, i) => row === viewport.children[i]) &&
+                address === rows[0].children[1] && address.textContent.trim() === "00000000:" &&
+                document.activeElement === document.querySelector("#terminal");
+        })()`), "Hex updates keep the viewport rows, address cell, and editor focus");
+    };
+    const changedHex = (value) => evaluate(`
+        document.querySelector("#viewport .row .changed")?.textContent === ${JSON.stringify(value)}
+    `);
+    await key("A");
+    await poll("the high-nibble preview", () => changedHex("A"));
+    await waitPosition("0000000000000000");
+    await assertStableViewport();
+    await key("5");
+    await waitPosition("0000000000000001");
+    assert(await changedHex("A5"));
+    await assertStableViewport();
+    await key("z", true);
+    await poll("undo removed the changed byte", async () => !(await text("#position")).includes("*"));
+    assert(!await changedHex("A5"));
+    await assertStableViewport();
+    await key("y", true);
+    await poll("redo restored the changed byte", () => changedHex("A5"));
+    await assertStableViewport();
+    await evaluate("window.viewportProbe.observer.disconnect(); delete window.viewportProbe");
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 680, height: 320, deviceScaleFactor: 1, mobile: false });
+    await poll("the smaller viewport", () =>
+        evaluate(`document.querySelector("#viewport").children.length < ${viewportRowCount}`));
+    assert(await changedHex("A5"));
+    await waitPosition("0000000000000001");
+    await cdp("Emulation.clearDeviceMetricsOverride");
+    await poll("the restored viewport", () =>
+        evaluate(`document.querySelector("#viewport").children.length === ${viewportRowCount}`));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const viewportExpected = Buffer.from(viewportInput);
+    viewportExpected[0] = 0xa5;
+    assert.deepEqual(await downloadBytes("viewport.bin.patched", viewportExpected.length), viewportExpected);
+    assert.deepEqual(await readFile(viewportFixture), viewportInput);
+    await key("Escape");
+    await poll("the viewport edit was discarded", async () => !(await text("#position")).includes("EDITMODE"));
+
     const macroInput = Buffer.from("ABCD");
     const macroFixture = join(directory, "macro.bin");
     const macroFile = join(directory, "portable.json");
@@ -3798,6 +3863,7 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
+    console.log("PASS: Chromium preserved Hex viewport rows and focus through nibble edits and undo/redo, and downloaded exact bytes after resize.");
     console.log("PASS: Chromium preflighted and replayed a portable macro, kept the source unchanged, and downloaded exact patched bytes.");
     console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact screen and patch bytes, ran a local extension with exact output, and replayed a named edit and download above 4 GiB.");
 } catch (error) {
