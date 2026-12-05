@@ -2452,30 +2452,38 @@ impl<S: ByteSource> Editor<S> {
                     .get(selection.index)
                     .ok_or_else(|| analysis_error("no such structure record"))?;
                 let range = if matches!(command, Command::GotoStructureRecord(_)) {
-                    record.record
+                    Some(record.record)
                 } else {
-                    record.target.ok_or_else(|| {
-                        analysis_error(format!(
-                            "This structure has no file-backed target. {}",
-                            record.detail
-                        ))
-                    })?
+                    record.target
                 };
-                if range.len == 0
-                    || range.end().map_err(analysis_error)?.get() > self.document.len()
-                {
-                    return Err(analysis_error(
-                        "structure span has no backing bytes in the document",
-                    ));
-                }
+                let offset = if let Some(range) = range {
+                    if range.len == 0
+                        || range.end().map_err(analysis_error)?.get() > self.document.len()
+                    {
+                        return Err(analysis_error(
+                            "structure span has no backing bytes in the document",
+                        ));
+                    }
+                    range.offset
+                } else {
+                    record
+                        .target_point()
+                        .filter(|offset| offset.get() < self.document.len())
+                        .ok_or_else(|| {
+                            analysis_error(format!(
+                                "This structure has no file-backed target. {}",
+                                record.detail
+                            ))
+                        })?
+                };
                 self.analysis.symbol_mode = None;
                 self.analysis.walk.clear();
-                self.cursor = range.offset;
+                self.cursor = offset;
                 match command {
                     Command::GotoStructureInCode(_) => self.set_mode(ViewMode::Code),
                     Command::GotoStructureInHex(_) => {
                         self.set_mode(ViewMode::Hex);
-                        return Ok(Effect::PositionViewport(range.offset));
+                        return Ok(Effect::PositionViewport(offset));
                     }
                     _ => {}
                 }

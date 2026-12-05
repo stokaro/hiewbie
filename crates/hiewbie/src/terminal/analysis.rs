@@ -1249,7 +1249,7 @@ impl<S: ByteSource> Ui<S> {
                 } else if let Some(selection) = self.structure_selection(dialog) {
                     return self.analysis_dispatch(
                         Command::GotoStructureInHex(selection),
-                        "Moved to the directory bytes in Hex",
+                        "Moved to the directory target in Hex",
                     );
                 }
             }

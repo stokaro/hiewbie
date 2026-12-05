@@ -77,6 +77,7 @@ impl<S: ByteSource> Ui<S> {
                             index,
                             address,
                             size,
+                            ..
                         },
                     ) => {
                         let name = record
@@ -122,6 +123,9 @@ impl<S: ByteSource> Ui<S> {
                 lines.push(Line::raw(
                     record.target.filter(|target| target.len > 0).map_or_else(
                         || {
+                            if let Some(point) = record.target_point() {
+                                return format!("Target FO {:X} (address only)", point.get());
+                            }
                             image.logical_target(index).map_or_else(
                                 || "Target unavailable; R still follows metadata bytes".to_owned(),
                                 |logical| if range {

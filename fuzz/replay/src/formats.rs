@@ -48,6 +48,23 @@ pub(crate) fn check(data: &[u8]) {
                     assert!(start >= image_start);
                     assert!(end <= image_start + u128::from(image.slice.len));
                 }
+                if let formats::StructureKind::PeDirectory {
+                    index: 8,
+                    address,
+                    size,
+                    point,
+                } = record.kind
+                {
+                    assert!(record.target.is_none());
+                    if let Some(point) = point {
+                        assert_ne!(address, 0);
+                        assert_eq!(size, 0);
+                        assert!(image.slice.contains(point));
+                        let va = image.rva_to_va(formats::Rva::new(address)).unwrap();
+                        assert_eq!(image.file_to_va(point), Ok(va));
+                        assert_eq!(image.va_to_file(va), Ok(point));
+                    }
+                }
             }
             let mut last_resource = None;
             for resource in image.pe_resources() {

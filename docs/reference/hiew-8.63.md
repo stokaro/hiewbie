@@ -1541,6 +1541,16 @@ the destination on the first byte row. The
 [navigation replay](../evidence/hiew-8.63-windows-pe-hex-navigation.json)
 checks these transitions on both PE classes at both window sizes.
 
+A registered HIEW 8.63 follow-up selected MIPS GP, directory index 8, after
+eight Down keys in F10. In generated PE32 and PE32+ files at 80×25 and 100×35, Enter
+opened the GlobalPtr RVA `1040h` in Hex at file offset `240h` with a declared
+size of zero. At 100×35 a zero-fill RVA `2010h` closed the dialogs and left
+the underlying position in Decode. The original followed `1040h` when the
+size was changed to four. Hiewbie leaves zero-fill and nonzero-size rows
+selected for raw descriptor inspection and follows uniquely backed pointers
+with the required size of zero.
+[Microsoft PE directory definitions](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-data-directories-image-only).
+
 A registered follow-up at 80×25 and 100×35 on both PE fixtures exercised
 Enter in the ordinary and delay pickers. Enter replaced the Imports rows
 with the selected descriptor's imports and kept the underlying editor

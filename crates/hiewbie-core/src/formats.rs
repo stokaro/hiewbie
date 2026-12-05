@@ -340,6 +340,8 @@ pub enum StructureKind {
         index: usize,
         address: u64,
         size: u64,
+        /// Checked GlobalPtr position when the directory declares no payload.
+        point: Option<FileOffset>,
     },
     Resource,
     ResourceData,
@@ -411,6 +413,17 @@ pub struct StructureRecord {
     pub target: Option<FileRange>,
     pub status: StructureStatus,
     pub detail: String,
+}
+
+impl StructureRecord {
+    /// A checked position for a record whose format declares an address only.
+    #[must_use]
+    pub const fn target_point(&self) -> Option<FileOffset> {
+        match self.kind {
+            StructureKind::PeDirectory { point, .. } => point,
+            _ => None,
+        }
+    }
 }
 
 /// A selection is valid only for the logical generation and container member

@@ -1288,6 +1288,59 @@ fn pe_directory_rva_and_enter_open_checked_bytes_in_hex() {
 }
 
 #[test]
+fn pe_f10_global_pointer_navigates_to_a_stored_address_without_a_payload() {
+    for (machine, field) in [(0x14c, 0x138), (0x8664, 0x148)] {
+        for (rva, size, blocked) in [
+            (0x1040, 0, None),
+            (0x1550, 0, Some("zero-fill")),
+            (0x1040, 4, Some("global pointer size must be zero")),
+        ] {
+            let mut original = pe_directories::sample(machine);
+            pe_directories::dword(&mut original, field, rva);
+            pe_directories::dword(&mut original, field + 4, size);
+            original[0x240..0x248].copy_from_slice(b"GP-POINT");
+            let mut ui = ui(&original);
+            ui.editor
+                .dispatch(Command::SetMode(ViewMode::Code))
+                .unwrap();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(10));
+            for _ in 0..8 {
+                key(&mut ui, KeyCode::Down);
+            }
+            let panel = screen(&mut ui, 80, 25);
+            assert!(panel.contains("GlobalPointer"));
+            if let Some(reason) = blocked {
+                let history = ui.editor.navigation_order();
+                key(&mut ui, KeyCode::F(5));
+                key(&mut ui, KeyCode::Enter);
+                assert!(ui.message.contains(reason), "{}", ui.message);
+                assert_eq!(ui.editor.cursor().get(), 0);
+                assert_eq!(ui.editor.mode(), ViewMode::Code);
+                assert_eq!(ui.editor.navigation_order(), history);
+                assert!(
+                    matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 8)
+                );
+                key(&mut ui, KeyCode::Char('r'));
+                assert_eq!(ui.editor.cursor().get(), field as u64);
+            } else {
+                assert!(panel.contains("Target FO 240 (address only)"), "{panel}");
+                key(&mut ui, KeyCode::Enter);
+                assert_eq!(ui.editor.cursor().get(), 0x240);
+                assert_eq!(ui.editor.mode(), ViewMode::Hex);
+                assert!(ui.dialog.is_none());
+                let hex = screen(&mut ui, 100, 35);
+                assert!(hex.lines().nth(1).unwrap().contains("GP-POINT"), "{hex}");
+                ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(ui.editor.cursor().get(), 0);
+                assert_eq!(ui.editor.mode(), ViewMode::Code);
+            }
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
+}
+
+#[test]
 fn pe_directory_list_keeps_raw_unknown_payloads_and_budget_suffixes_reachable() {
     let original = pe_directories::sample(0x14c);
     let mut ui = ui(&original);

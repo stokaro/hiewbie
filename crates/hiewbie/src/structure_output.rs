@@ -79,13 +79,16 @@ pub(crate) fn write<S: ByteSource>(
             record.record.offset.get(),
             record.record.len
         )?;
-        match record.target {
-            Some(target) if target.len > 0 => writeln!(
+        match (record.target, record.target_point()) {
+            (Some(target), _) if target.len > 0 => writeln!(
                 output,
                 "    Target: FO {:016X}+{:X}",
                 target.offset.get(),
                 target.len
             )?,
+            (_, Some(point)) => {
+                writeln!(output, "    Target: FO {:016X} (address only)", point.get())?
+            }
             _ if image.logical_target(index).is_none() => writeln!(
                 output,
                 "    Target: unavailable (metadata record remains inspectable)"

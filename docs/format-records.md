@@ -273,7 +273,11 @@ The optional header supplies a directory inventory. Each descriptor exposes its
 exact eight bytes and a complete checked destination, where available. Absent
 entries, unknown indices, conflicting or incomplete extents, and unparsed
 payloads receive distinct explanations. The Global Pointer entry can declare an
-RVA without a span.
+RVA without a span. Its descriptor size must be zero. A uniquely mapped,
+stored byte at that RVA establishes a checked navigation position. The record
+remains an address-only target and exposes no payload. Virtual zero-fill,
+unmapped bytes, overlapping mappings, and a nonzero size leave the descriptor
+available for raw inspection and disable the jump.
 
 If the directory count exceeds the space declared by the COFF optional-header
 size, the count field and any partial descriptor stay browsable as raw records.
@@ -299,7 +303,7 @@ omitted suffix, with a followable source row when one record slot is available.
 | 5 | Base relocation | Page and block size, exact TypeOffset words, HIGHADJ's paired word, padding, machine-specific widths, and validated affected bytes |
 | 6 | Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
 | 7 | Architecture | Raw descriptor and checked payload bytes |
-| 8 | Global Pointer | Checked address without a payload when the stored size is zero |
+| 8 | Global Pointer | Checked file position without a payload when the stored size is zero and the RVA has unique backing |
 | 9 | TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
 | 10 | Load Configuration | Size-versioned PE32 and PE32+ fields through `UmaFunctionPointers`, checked storage and routine locations, and bounded x86 SafeSEH, Guard CF function, address-taken IAT, long-jump, and EH continuation records |
 | 11 | Bound Import | Checked range, bound dependencies, descriptors, and forwarder records |

@@ -1609,8 +1609,10 @@ In F9 Exports, Enter on a forwarded export opens the stored forwarder string
 in Hex. R follows the export table entry. The external definition stays
 unresolved. `--exports` prints the string and table entry file ranges separately.
 F10 Dir shows stored directory addresses and sizes. F5 or Enter opens a checked
-payload in Hex, including a file-backed certificate, and R inspects the
-descriptor. Esc returns to the PE header.
+payload in Hex, including a file-backed certificate. A GlobalPtr row with zero
+size opens its checked file position and shows that it declares an address only.
+A malformed or unavailable target leaves the list and cursor in place.
+R inspects the descriptor. Esc returns to the PE header.
 Alt+F6 opens the PE resource-string list. F9 opens a case-insensitive mask
 over the complete string, so `b*` matches `Beta`. Inside the filter, F1 opens
 Help, Page Up clears the field, Page Down recalls an accepted mask, Enter

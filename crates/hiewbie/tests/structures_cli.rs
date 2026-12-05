@@ -1896,6 +1896,22 @@ fn pe_headless_keeps_sections_and_symbols_after_directory_count_damage() {
 }
 
 #[test]
+fn pe_headless_global_pointer_labels_the_checked_position_without_a_size() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("global-pointer.exe");
+    for (machine, record) in [(0x14c, 0x138), (0x8664, 0x148)] {
+        let original = pe_directories::sample(machine);
+        fs::write(&path, &original).unwrap();
+        let output = text(invoke(&path, &["--structures"]));
+        let point = format!(
+            "PE.Directory[8] GlobalPointer\n    Record: FO {record:016X}+8\n    Target: FO 0000000000000200 (address only)"
+        );
+        assert!(output.contains(&point), "{output}");
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
 fn pe_directory_paging_exposes_bounded_suffix_without_hiding_certificates() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("many-directories.exe");
