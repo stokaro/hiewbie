@@ -68,6 +68,28 @@ three-byte encoding offers both W values. Each IP-relative candidate uses its
 own encoded length to evaluate the operand at the request address. The
 assembler continues to use the canonical L field for length-ignored forms.
 
+For base-relative ModR/M operands, the encoding chooser offers the shortest
+form first and includes the longer legal displacement widths. For example,
+`mov eax,[ebx]` in x86-32 offers `8B 03`, `8B 43 00`, and
+`8B 83 00 00 00 00`. Select the six-byte form to preserve an existing
+instruction boundary when changing its displacement. The address size
+determines the full displacement width, even with an address-size override.
+RIP-relative, EIP-relative, and baseless indexed operands keep their required
+displacement widths. The core tests derive the x86-16 bytes from Intel's
+ModR/M table and cross-check 32- and 64-bit encodings with LLVM MC 23.1.6.
+[Intel SDM, Vol. 2A, §§2.1.4–2.1.5](https://cdrdv2-public.intel.com/789575/253666-sdm-vol-2a.pdf#page=42)
+
+In a registered HIEW 8.63 Windows console at 100×30, F3 entered Decode
+edit, F2 opened the prefilled instruction, and F4 enabled CommandSelect.
+Enter applied a shorter form immediately for each generated fixture.
+Escape discarded the edits. Each source file retained its original bytes.
+
+| Mode | Stored instruction | HIEW pending bytes after Enter | hiewbie encoding choices |
+| --- | --- | --- | --- |
+| x86-16 | `8B 80 00 00` | `8B 40 00` | `8B 00`, `8B 40 00`, `8B 80 00 00` |
+| x86-32 | `8B 83 00 00 00 00` | `8B 43 00` | `8B 03`, `8B 43 00`, `8B 83 00 00 00 00` |
+| x86-64 | `49 8B 85 00 00 00 00` | `49 8B 45 00` | `49 8B 45 00`, `49 8B 85 00 00 00 00` |
+
 The observed `nop` sequence exposes one candidate
 in x86-16 and nine in x86-32/64. No candidate writes to a document.
 

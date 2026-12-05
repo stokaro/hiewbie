@@ -513,7 +513,7 @@ try {
     console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
 
     const relativeFixture = join(directory, "asm-rip.bin");
-    const relativeOriginal = Buffer.from("8B05FCFFFFFFC4E1E8580DF8FFFFFF900F1F00CC", "hex");
+    const relativeOriginal = Buffer.from("8B05FCFFFFFFC4E1E8580DF8FFFFFF8B8300000000CC", "hex");
     await writeFile(relativeFixture, relativeOriginal);
     await selectFile("#file", relativeFixture);
     await poll("the relative assembly fixture", async () => (await text("#filename")) === "asm-rip.bin");
@@ -552,10 +552,40 @@ try {
     await clickFormButton("Apply");
     await waitPosition("000000000000000F");
     assert(!(await text("#position")).includes("EDITMODE *"));
-    await key("Escape");
-    await poll("relative edit closed", async () => !(await text("#position")).includes("EDITMODE"));
-    assert.deepEqual(await readFile(relativeFixture), relativeOriginal);
     console.log("PASS: Chromium opened the assembler with Tab and preserved a RIP-relative VEX encoding after accepting a Unicode comment.");
+
+    await key("Tab");
+    await submit("mov eax,[rbx-4]");
+    const fullDisplacement = "8B 83 FC FF FF FF";
+    await poll("both memory displacement widths", () => evaluate(`
+        (() => {
+            const choices = [...(document.querySelector("#dialog-form select")?.options ?? [])];
+            return choices.length === 2 && choices[0].text === "8B 43 FC" &&
+                choices[1].text === "${fullDisplacement}";
+        })()`));
+    await evaluate(`(() => {
+        const select = document.querySelector("#dialog-form select");
+        select.selectedIndex = 1;
+        select.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the same-width memory patch", async () =>
+        (await text(".assembly-comparison")) === `Before\n8B 83 00 00 00 00\nAfter\n${fullDisplacement}`);
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000015");
+    await key("z", true);
+    await poll("one undo clears the memory patch", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo restores the memory patch", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const updatedMemory = Buffer.from(relativeOriginal);
+    Buffer.from("8B83FCFFFFFF", "hex").copy(updatedMemory, 0x0F);
+    assert.deepEqual(await downloadBytes("asm-rip.bin.patched", updatedMemory.length), updatedMemory);
+    await key("Escape");
+    await poll("memory edit closed", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(relativeFixture), relativeOriginal);
+    console.log("PASS: Chromium selected a full-width memory displacement, undid and redid the patch, and downloaded the exact bytes.");
 
     const recordedFixture = join(directory, "asm-replay.bin");
     const assemblyMacro = join(directory, "assembly.json");

@@ -118,6 +118,68 @@ fn hiew_memory_groups_match_independent_intel_encodings() {
 }
 
 #[test]
+fn base_relative_displacement_widths_keep_the_shortest_encoding_first() {
+    // The address size determines the full displacement field width. The
+    // 32- and 64-bit rows were cross-checked with LLVM MC 23.1.6.
+    for (mode, source, expected) in [
+        (
+            X86_16,
+            "mov ax,[bx+si]",
+            &["8B 00", "8B 40 00", "8B 80 00 00"][..],
+        ),
+        (X86_16, "mov ax,[bp]", &["8B 46 00", "8B 86 00 00"]),
+        (
+            X86_32,
+            "mov eax,[ebx]",
+            &["8B 03", "8B 43 00", "8B 83 00 00 00 00"],
+        ),
+        (
+            X86_32,
+            "mov eax,[ebx-4]",
+            &["8B 43 FC", "8B 83 FC FF FF FF"],
+        ),
+        (X86_32, "mov eax,[ebx+80]", &["8B 83 80 00 00 00"]),
+        (X86_32, "mov eax,[esi*4]", &["8B 04 B5 00 00 00 00"]),
+        (
+            X86_64,
+            "mov rax,[r13]",
+            &["49 8B 45 00", "49 8B 85 00 00 00 00"],
+        ),
+        (
+            X86_64,
+            "mov eax,[ebx]",
+            &["67 8B 03", "67 8B 43 00", "67 8B 83 00 00 00 00"],
+        ),
+    ] {
+        let expected = expected
+            .iter()
+            .map(|value| bytes(value))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            at(source, mode, 0x401000).unwrap(),
+            expected,
+            "{mode}: {source}"
+        );
+    }
+
+    let candidates = at("vaddps xmm1,xmm2,[rbx]", X86_64, 0x140001000).unwrap();
+    assert_eq!(
+        candidates,
+        [
+            bytes("C5 E8 58 0B"),
+            bytes("C4 E1 68 58 0B"),
+            bytes("C4 E1 E8 58 0B"),
+            bytes("C5 E8 58 4B 00"),
+            bytes("C4 E1 68 58 4B 00"),
+            bytes("C4 E1 E8 58 4B 00"),
+            bytes("C5 E8 58 8B 00 00 00 00"),
+            bytes("C4 E1 68 58 8B 00 00 00 00"),
+            bytes("C4 E1 E8 58 8B 00 00 00 00"),
+        ]
+    );
+}
+
+#[test]
 fn memory_nops_and_near_indirect_branches_have_mode_default_widths() {
     // Known answers from LLVM MC 23.1.6 using explicitly sized Intel operands.
     for (mode, source, expected) in [

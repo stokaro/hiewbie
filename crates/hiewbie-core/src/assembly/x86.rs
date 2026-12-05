@@ -175,7 +175,23 @@ pub(super) fn encode(
             EncodingKind::VEX => &[(false, 0), (true, 0)],
             _ => &[(false, 0)],
         };
-        for &(prevent_vex2, ignored_w) in vex_prefixes {
+        let base = instruction.memory_base();
+        let displacement_size = instruction.memory_displ_size();
+        let has_short_base_relative_form = base.is_gpr() && displacement_size <= 1;
+        // Iced represents the full displacement with the address size, even
+        // though 64-bit addressing encodes that displacement in four bytes.
+        let displacement_sizes = [
+            Some(displacement_size),
+            (has_short_base_relative_form && displacement_size == 0).then_some(1),
+            has_short_base_relative_form.then_some(base.size() as u32),
+        ];
+        let variants = displacement_sizes
+            .into_iter()
+            .flatten()
+            .flat_map(|size| vex_prefixes.iter().map(move |&prefix| (size, prefix)));
+        for (size, (prevent_vex2, ignored_w)) in variants {
+            let mut instruction = instruction;
+            instruction.set_memory_displ_size(size);
             let mut encoder = Encoder::new(bitness);
             encoder.set_prevent_vex2(prevent_vex2);
             encoder.set_vex_wig(ignored_w);

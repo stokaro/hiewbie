@@ -140,6 +140,58 @@ fn mapped_vex_reassembly_can_retain_the_original_prefix_and_rip_displacement() {
 }
 
 #[test]
+fn mapped_x86_patch_can_keep_the_full_displacement_width() {
+    let mut image = crate::symbol_fixtures::pe64();
+    let original = [0x8b, 0x83, 0, 0, 0, 0];
+    image[0x200..0x206].copy_from_slice(&original);
+    let source = MemorySource::new(image.clone());
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x200)))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+
+    let (mode, decoded) = editor.assembly_site().unwrap();
+    assert_eq!(mode, DecodeMode::X86_64);
+    assert_eq!(decoded.address, VirtualAddress::new(0x140001000));
+    let encodings = editor.assemble_at_cursor(&decoded.text).unwrap();
+    assert_eq!(encodings[0], [0x8b, 0x03]);
+    assert!(encodings.contains(&original.to_vec()));
+
+    let source = "mov eax,[rbx-4]";
+    let updated = [0x8b, 0x83, 0xfc, 0xff, 0xff, 0xff];
+    let candidates = editor.assemble_at_cursor(source).unwrap();
+    let full_width = candidates
+        .iter()
+        .position(|bytes| bytes == &updated)
+        .unwrap();
+    let patch = editor
+        .preview_assembly_patch(
+            source,
+            full_width,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), original);
+    assert_eq!(patch.replacement(), updated);
+    assert_eq!(logical(&mut editor), image);
+    assert_eq!(editor.document().generation(), 0);
+
+    editor.apply_assembly_patch(&patch).unwrap();
+    let mut changed = image.clone();
+    changed[0x200..0x206].copy_from_slice(&updated);
+    assert_eq!(logical(&mut editor), changed);
+    assert_eq!(editor.cursor(), FileOffset::new(0x206));
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), image);
+    assert!(!editor.document_mut().undo().unwrap());
+    editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(logical(&mut editor), changed);
+}
+
+#[test]
 fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
     let original = [0x90, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc];
     let mut editor = raw(&original, DecodeMode::X86_32, false);
