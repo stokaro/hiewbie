@@ -438,12 +438,13 @@ the IT condition. Rejected transfers retain four stored bytes and carry
 no static address or branch target.
 
 The byte, halfword, and doubleword forms require ARMv6K in A32 and ARMv7
-in T32. ARMv6 and ARMv6T2 report those forms as unsupported. T32 SP in a
-data or status field is available in unrestricted Decode under the
+in T32. Both qualified A32 profiles and the ARMv6T2 Thumb profile mark
+those forms unsupported. Classic Thumb retains its halfword boundaries.
+Unrestricted Decode permits SP in a T32 data or status field under the
 Armv8-A register rules. SP as the base remains valid in older profiles.
 The adjacent Armv8 `LDA`/`STL` and `LDAEX`/`STLEX` families
-decode with their own operands in unrestricted mode and report their
-revision boundary in both qualified profiles. The adjacent `TBB` and
+decode with their own operands in unrestricted mode. The qualified A32
+profiles and ARMv6T2 Thumb report their revision boundary. The adjacent `TBB` and
 `TBH` use their independent decoder.
 
 The [LLVM controls](../tests/fixtures/arm-system-revision.tsv) cover all
@@ -455,6 +456,22 @@ orders and the transition between ARMv6T2 and unrestricted Decode.
 [Arm A32 synchronization encodings](https://support.arm.com/documentation/ddi0597/2026-06/A32-Instructions-by-Encoding/Data-processing-and-miscellaneous-instructions) ·
 [Arm A32 and T32 base instructions](https://support.arm.com/documentation/ddi0597/2025-12/Base-Instructions).
 
+The Windows x64 console comparison used licensed HIEW 8.63 and hiewbie
+`e98b09d7` at 80×25 and 100×30. Both programs display the A32 word
+`LDREX` and `STREX` controls with the same registers. HIEW uses
+`#UD` for the sampled A32 byte and doubleword exclusives and the
+Armv8 acquire and release forms. It also shows `#UD` for the damaged
+A32 encoding and the forbidden PC and status operands. The sampled
+wide Thumb forms appear as two halfwords in HIEW's Thumb view. Hiewbie
+preserves the full words in A32 and T32 and retains the Thumb IT
+conditions. The Thumb fixture includes a valid neighboring table branch.
+
+Native macOS PTY replay used the same candidate revision and generated
+Thumb bytes in unrestricted and ARMv6T2 Decode. The checked frames show
+the two IT conditions, all four stored bytes of the rejected word, and
+the following narrow instruction. Unrestricted Decode shows the
+`LDAEXB` operands. ARMv6T2 shows the revision diagnostic. Both runs
+preserved the input bytes and modification time and restored termios.
 
 Baseline `MRS` and `MSR` enforce their fixed fields and reject PC
 as the transferred register. A zero `MSR` field mask is rejected for
