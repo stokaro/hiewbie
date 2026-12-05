@@ -3028,6 +3028,39 @@ try {
     assert.deepEqual(await readFile(thumbCoprocessor), thumbCoprocessorBytes);
     console.log("PASS: Chromium kept the signed zero on the Thumb literal and excluded the reserved CP15 word from F6.");
 
+    const thumbSystemSp = join(directory, "thumb-system-sp.bin");
+    const thumbSystemSpBytes = Buffer.from("0CBF0DEE50DF5DEC021F01E000BF00BF00BF", "hex");
+    await writeFile(thumbSystemSp, thumbSystemSpBytes);
+    await selectFile("#file", thumbSystemSp);
+    await poll("the Thumb system SP fixture", async () =>
+        (await text("#filename")) === "thumb-system-sp.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("the historical Thumb system register restriction", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("invalid coprocessor transfer register") &&
+            viewport.includes("invalid coprocessor transfer register pair");
+    });
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await poll("the Armv8-A Thumb system SP operands", async () => {
+        const viewport = await text("#viewport");
+        return /mcreq\s+p15, 0, sp, c13, c0, 2/.test(viewport) &&
+            /mrrcne\s+p15, 0, r1, sp, c2/.test(viewport);
+    });
+    await goto("10");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /000000000000000A.*01E0/);
+    await referenceButton("Go to source");
+    await waitPosition("000000000000000A");
+    await key("Backspace");
+    await waitPosition("0000000000000010");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(thumbSystemSp), thumbSystemSpBytes);
+    console.log("PASS: Chromium enforced historical T32 system-register limits and accepted Armv8-A SP operands without losing F6 state.");
+
     const armBitFields = join(directory, "arm-bit-fields.bin");
     const armBitFieldBytes = Buffer.from("132EDF17DCFE0FE35320FFE7000000EA0000A0E10000A0E1", "hex");
     await writeFile(armBitFields, armBitFieldBytes);

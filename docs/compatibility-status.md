@@ -151,6 +151,11 @@ Other Windows OEM settings remain unmeasured.
 
 ## ISA
 
+The [#217 ARMv6 acceptance inventory](arm-revision-coverage.md#armv6-baseline-inventory)
+has no remaining mandatory baseline case. Optional extension families retain
+their explicit dispositions while the broader whole-ISA requirement remains
+partial.
+
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | ISA-001 | Partial | [D], [A], [ACLI]: iced-x86 1.22.0 decodes 16/32/64-bit modes with automatic raw x86-32, manual overrides, and a native Decode viewport [Decode observation]. [Assembly]: portable x86 text core is available. Dialog, preview and patch integration remain open. |

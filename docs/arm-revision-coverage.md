@@ -1220,3 +1220,14 @@ has the following coverage within the qualified instruction families.
 | Branches beyond an ELF mapping section | [Shared navigation replay](../tests/fixtures/arm_mode_navigation_conformance.rs) checks Thumb B and A32 BLX to the same unmarked executable bytes in linked little-endian, BE32, and BE8 ELF32. Follow keeps the statically determined Thumb mode. F6 finds the original stored branch bytes, and Return restores the selected row. |
 | Thumb reference history | The same replay cycles between two distant IT blocks. The aligned scan restores each condition in both storage orders. The bytewise scan leaves the context unknown, and editing or undoing retires the saved hits. |
 | Malformed input | The instruction tests retain the upstream strict-mode panic regression. The [portable corpus](fuzzing.md) verifies bounded progress for native and WASM decoding. |
+
+The consolidated ARMv6 acceptance in
+[#217](https://github.com/stokaro/hiewbie/issues/217) has no remaining mandatory
+baseline case. The family inventory above maps every ARMv6 A32 and classic
+Thumb allocation to its decoder path and fixture, while the extension table
+gives ARMv6K, Armv7, Armv8-A, optional coprocessor, VFP, and Advanced SIMD
+forms an explicit disposition. The shared fixtures run through native and
+WASM replay. Chromium additionally checks the changed system-transfer,
+revision, IT-state, reference, and stored-byte behavior. Exact tested revisions
+and platform runs remain attached to the finishing pull request and CI rather
+than being inferred from cross-compilation.
