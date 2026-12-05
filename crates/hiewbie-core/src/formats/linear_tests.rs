@@ -536,6 +536,79 @@ fn reserved_page_kinds_keep_records_without_linear_or_logical_targets() {
 }
 
 #[test]
+fn only_checked_terminal_pages_define_implicit_zero_fill() {
+    for (lx, kind, expected) in [
+        (false, 0, AddressError::ZeroFill),
+        (false, 3, AddressError::ZeroFill),
+        (false, 1, AddressError::Unmapped), // No usable iteration stream.
+        (false, 2, AddressError::Unmapped),
+        (false, 4, AddressError::Unmapped),
+        (false, 5, AddressError::Unmapped),
+        (true, 0, AddressError::ZeroFill),
+        (true, 3, AddressError::ZeroFill),
+        (true, 2, AddressError::Unmapped),
+        (true, 4, AddressError::Unmapped),
+        (true, 5, AddressError::Unmapped), // Missing packed payload.
+    ] {
+        let mut bytes = fixture::sample(lx);
+        fixture::dword(&mut bytes, fixture::OBJECTS, 0x3100);
+        let width = if lx { 8 } else { 4 };
+        let row = fixture::PAGES + 2 * width;
+        if lx {
+            fixture::word(&mut bytes, row + 6, kind);
+            if kind == 5 {
+                fixture::word(&mut bytes, row + 4, 0);
+            }
+        } else {
+            bytes[row + 3] = kind as u8;
+            if kind == 1 {
+                bytes[row + 2] = 0;
+            }
+        }
+        let image = inspect_fixture(bytes);
+        let tail = va(0x13000);
+        assert_eq!(
+            image.va_to_file(tail),
+            Err(expected),
+            "LX={lx}, kind={kind}",
+        );
+        let layout = image.file_layout().unwrap();
+        assert_eq!(
+            layout.ranges().iter().any(|range| matches!(
+                range,
+                ImageRange::ZeroFill { address, len: 0x100, .. } if *address == tail
+            )),
+            expected == AddressError::ZeroFill,
+            "LX={lx}, kind={kind}",
+        );
+        let descriptor = linear_row(&image, "Page[3]");
+        assert_eq!(
+            descriptor.record,
+            FileRange {
+                offset: offset(row),
+                len: width as u64,
+            }
+        );
+        if expected == AddressError::Unmapped {
+            assert_eq!(descriptor.status, StructureStatus::Unsupported);
+            assert_eq!(descriptor.target, None);
+            if kind != 2 {
+                assert!(layout.inventory_incomplete());
+            }
+        }
+        if kind == 5 {
+            assert!(descriptor.detail.contains(if lx {
+                "EXEPACK2 data"
+            } else {
+                "unknown page attributes"
+            }));
+        }
+        assert_eq!(image.entry, Some(va(0x10010)));
+        assert_eq!(image.va_to_file(va(0x10010)), Ok(offset(fixture::ENTRY)));
+    }
+}
+
+#[test]
 fn lx_keeps_encoded_page_bytes_out_of_the_linear_address_map() {
     for kind in [1, 5] {
         let mut bytes = fixture::sample(true);
@@ -968,7 +1041,9 @@ fn logical_ranges_preserve_zero_tail_and_reject_invalid_or_stale_pages() {
             .unwrap();
         image.linear_range_at_record(index, false)
     };
-    let selected = reference(editor.executable().unwrap()).unwrap();
+    let image = editor.executable().unwrap();
+    let selected = reference(image).unwrap();
+    assert_eq!(image.va_to_file(va(0x12000)), Err(AddressError::ZeroFill));
     let mut job = editor.start_linear_range(selected).unwrap();
     let view = (0..20)
         .find_map(|_| editor.step_linear_range(&mut job).unwrap())
@@ -982,23 +1057,33 @@ fn logical_ranges_preserve_zero_tail_and_reject_invalid_or_stale_pages() {
         LinearRangeBacking::ZeroFill
     ));
     assert_eq!(view.read(0x1004, 8), Some(&[0; 8][..]));
-    let mut stale = editor.start_linear_range(selected).unwrap();
-    editor
-        .document_mut()
-        .overwrite(offset(fixture::PAGES + 14), &[2])
-        .unwrap();
-    assert!(editor.step_linear_range(&mut stale).is_err());
-    editor.refresh_analysis();
-    assert!(!view.is_current(editor.document().generation(), editor.executable().unwrap()));
-    assert!(reference(editor.executable().unwrap()).is_none());
-    assert!(editor.start_linear_range(selected).is_err());
-    assert_eq!(editor.executable().unwrap().format, BinaryFormat::Lx);
-    assert_eq!(
-        linear_row(editor.executable().unwrap(), "Resource[0] type 9 ID 1")
-            .record
-            .offset,
-        offset(fixture::RESOURCE)
-    );
+    for kind in [2, 4] {
+        let current = reference(editor.executable().unwrap()).unwrap();
+        let mut stale = editor.start_linear_range(current).unwrap();
+        editor
+            .document_mut()
+            .overwrite(offset(fixture::PAGES + 14), &[kind])
+            .unwrap();
+        assert!(editor.step_linear_range(&mut stale).is_err());
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert!(!view.is_current(editor.document().generation(), image));
+        assert!(reference(image).is_none());
+        assert_eq!(image.format, BinaryFormat::Lx);
+        assert_eq!(image.va_to_file(va(0x12000)), Err(AddressError::Unmapped));
+        assert_eq!(
+            linear_row(image, "Resource[0] type 9 ID 1").record.offset,
+            offset(fixture::RESOURCE)
+        );
+        assert!(editor.start_linear_range(current).is_err());
+
+        assert!(editor.document_mut().undo().unwrap());
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(image.va_to_file(va(0x12000)), Err(AddressError::ZeroFill));
+        assert!(reference(image).is_some());
+        assert!(editor.start_linear_range(current).is_err());
+    }
 }
 
 #[test]

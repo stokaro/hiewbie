@@ -697,7 +697,10 @@ checked pages, entry points, and loader table records remain available.
 R follows the raw descriptor even when the target is unavailable. Invalid
 shared header or table geometry can still reject the newer header. Object
 records identify their first backed page and retain the independent
-object-table source range.
+object-table source range. A checked final page descriptor can establish an
+implicit zero-filled object tail. Invalid, reserved, and unsupported final
+descriptors, including packed descriptors with no checked payload span, leave
+the remaining addresses unmapped and out of the zero-fill inventory.
 
 The entry field follows a checked executable file byte or exposes its
 logical location in a packed page. A resource range must fit within one
@@ -814,8 +817,10 @@ descriptor. Open Watcom's shared LE/LX header names kind 4 as a range page
 and leaves its LE count and extent rules undefined. IBM's older LX revisions 8 and
 10 use the same name without defining a range layout. The later OS/2 Toolkit
 LX specification marks kind 4 unused. Both variants retain a raw descriptor
-without a file or logical target. On the measured
-LE fixtures, HIEW followed the same physical bytes for kind 4, invalid,
+without a file or logical target. LX kind 5 identifies EXEPACK2. The
+audited LE mapping leaves kind 5 uninterpreted. The DOS/32A SUNSYS
+compressor converts LE or LX into a separate LC executable format.
+On the measured LE fixtures, HIEW followed the same physical bytes for kind 4, invalid,
 zero-filled, and other kinds. The LX range and EXEPACK:2 probes likewise
 showed the original physical bytes. Those jumps establish the reference
 display on these fixtures. Hiewbie uses checked mappings and exposes the
@@ -835,6 +840,7 @@ exported target and the control procedure's separate fixup.
 [IBM LX revision 10](https://openwatcom.org/ftp/devel/docs/lxomf.pdf#page=75).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
 [Open Watcom LE page mapping](https://github.com/open-watcom/open-watcom-v2/blob/master/bld/exedump/c/os2exe.c).
+[DOS/32A source release notes](https://github.com/amindlost/dos32a/blob/main/readme.txt).
 
 ## NetWare/x86 NLM, LAN, and DSK
 

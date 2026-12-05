@@ -779,7 +779,7 @@ fn populate_pages<S: ByteSource>(
         let mut first_target = None;
         let first_region = image.regions.len();
         let size = header.get(0x28);
-        let mut last_kind = ZEROED;
+        let mut tail_is_zero_filled = object.pages == 0;
         for i in 0..object.pages {
             let page_number = object.first_page + i;
             let at = map + page_number * stride;
@@ -792,7 +792,6 @@ fn populate_pages<S: ByteSource>(
                     (INVALID, None, Some(error.to_string()))
                 }
             };
-            last_kind = kind;
             let memory = (object.size - i * size).min(size);
             let address = object.address + i * size;
             if matches!(kind, 0 | ZEROED) {
@@ -851,6 +850,7 @@ fn populate_pages<S: ByteSource>(
                 ZEROED => Some(PageBacking::Stored(None)),
                 _ => packed.map(PageBacking::Packed),
             };
+            tail_is_zero_filled = backing.is_some();
             image.linear_pages.pages[page_number as usize] = backing.map(|backing| MappedPage {
                 record,
                 object: index,
@@ -867,7 +867,7 @@ fn populate_pages<S: ByteSource>(
                 4 if matches!(header.layout, Layout::Lx) => "unused LX page kind; no target",
                 4 => "LE range page interpretation unavailable",
                 5 if expanded => "EXEPACK2 data; D opens the logical page",
-                5 => "compressed data; no checked packed span",
+                5 if matches!(header.layout, Layout::Lx) => "EXEPACK2 data; no checked packed span",
                 _ => "unknown page attributes; no target",
             };
             let state = defect.as_deref().unwrap_or(state);
@@ -907,7 +907,7 @@ fn populate_pages<S: ByteSource>(
             }
         }
         let end = object.pages * size;
-        if end < object.size && last_kind != INVALID {
+        if end < object.size && tail_is_zero_filled {
             add_region(
                 reader,
                 image,
