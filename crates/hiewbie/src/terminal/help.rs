@@ -74,6 +74,7 @@ pub(super) enum HelpTopic {
     SearchAssembly,
     PeHeader,
     PeImports,
+    PeExports,
     PeSections,
     PeResources,
     PeResourceFilter,
@@ -140,6 +141,7 @@ impl HelpTopic {
             Self::SearchAssembly => "[Search assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeImports => "[PE imports]",
+            Self::PeExports => "[PE exports]",
             Self::PeSections => "[PE Object]",
             Self::PeResources => "[PE resources]",
             Self::PeResourceFilter => "[Resource filter]",
@@ -209,6 +211,7 @@ impl HelpTopic {
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
+            Self::PeExports => [PE_EXPORTS, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeResources => [PE_RESOURCES, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
@@ -1431,6 +1434,15 @@ const PE_IMPORTS: &[Entry] = &[
     ),
     key("N", "Show all parsed symbols"),
     key("Escape", "Close the picker or return to the PE summary"),
+];
+
+const PE_EXPORTS: &[Entry] = &[
+    key(
+        "Enter",
+        "Follow a checked definition or a stored forwarder string",
+    ),
+    key("R", "Go to the export address-table entry"),
+    key("Escape", "Close the name mask or return to the PE summary"),
 ];
 
 const PE_RESOURCES: &[Entry] = &[

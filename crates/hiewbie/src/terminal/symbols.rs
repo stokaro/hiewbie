@@ -35,7 +35,7 @@ impl PeImportPicker {
 impl<S: ByteSource> Ui<S> {
     pub(super) fn symbol_rows<'a>(
         table: &'a SymbolTable,
-        dialog: &AnalysisDialog,
+        dialog: &'a AnalysisDialog,
     ) -> impl Iterator<Item = (usize, &'a Symbol)> {
         let range = match dialog.pe_import_library {
             Some(index) => table
@@ -45,13 +45,19 @@ impl<S: ByteSource> Ui<S> {
             None => 0..table.entries.len(),
         };
         let kind = dialog.page.symbol_kind();
-        table
-            .entries
-            .iter()
-            .enumerate()
-            .take(range.end)
-            .skip(range.start)
-            .filter(move |(_, symbol)| symbol.kind.matches_view(kind))
+        let ordinary = dialog.pe_exports.is_none().then(|| {
+            table
+                .entries
+                .iter()
+                .enumerate()
+                .take(range.end)
+                .skip(range.start)
+                .filter(move |(_, symbol)| symbol.kind.matches_view(kind))
+        });
+        ordinary
+            .into_iter()
+            .flatten()
+            .chain(dialog.pe_exports.iter().flat_map(|list| list.rows(table)))
     }
 
     pub(super) fn symbol_index(&self, dialog: &AnalysisDialog) -> Option<usize> {
@@ -93,6 +99,8 @@ impl<S: ByteSource> Ui<S> {
                 .is_some_and(super::pe_header::is_pe)
         {
             "F7 ordinary DLLs / F8 delay DLLs / F6 all imports / N symbols"
+        } else if dialog.pe_exports.is_some() {
+            "F2 ordinal / F3 address / F4 name / F9 filter"
         } else {
             "F7 imports / F9 exports / N symbols / F8 headers"
         };
@@ -109,6 +117,11 @@ impl<S: ByteSource> Ui<S> {
                 lines.push(Line::raw(format!(
                     "{} | {count} entries",
                     escaped_text(&descriptor.name)
+                )));
+            } else if let Some(list) = &dialog.pe_exports {
+                lines.push(Line::raw(format!(
+                    "{count} parsed entries | Mask {}",
+                    escaped_text(list.mask()),
                 )));
             } else {
                 lines.push(Line::raw(format!(
@@ -143,11 +156,29 @@ impl<S: ByteSource> Ui<S> {
                     .library
                     .as_ref()
                     .map_or_else(String::new, |library| format!("{}!", escaped_text(library)));
-                let text = format!(
-                    "{index:>4} {} {target} {library}{}",
-                    symbol.kind,
-                    escaped_text(&symbol.name)
-                );
+                let text = if dialog.pe_exports.is_some()
+                    && let Ok(position) = table
+                        .pe_exports()
+                        .binary_search_by_key(&index, |entry| entry.symbol_index)
+                {
+                    let entry = &table.pe_exports()[position];
+                    let ordinal = symbol.ordinal.unwrap_or_default();
+                    let name = escaped_text(&symbol.name);
+                    if let Some(forwarder) = &entry.forwarder {
+                        format!(
+                            "  {ordinal:>5}  {target}  {name} = {}",
+                            escaped_text(forwarder)
+                        )
+                    } else {
+                        format!("  {ordinal:>5}  {target}  {name}")
+                    }
+                } else {
+                    format!(
+                        "{index:>4} {} {target} {library}{}",
+                        symbol.kind,
+                        escaped_text(&symbol.name),
+                    )
+                };
                 let style = if position == dialog.selected {
                     Style::new().fg(Color::Black).bg(Color::Yellow)
                 } else {
@@ -156,7 +187,16 @@ impl<S: ByteSource> Ui<S> {
                 lines.push(Line::styled(text, style));
             }
             if count == 0 {
-                lines.push(Line::raw("<no entries in the parsed tables>"));
+                let message = if dialog
+                    .pe_exports
+                    .as_ref()
+                    .is_some_and(|list| list.mask() != "*")
+                {
+                    "<no export matches>"
+                } else {
+                    "<no entries in the parsed tables>"
+                };
+                lines.push(Line::raw(message));
             }
             if let Some(index) = self.symbol_index(dialog) {
                 if table.logical_record(index).is_some() || table.logical_target(index).is_some() {
@@ -198,6 +238,9 @@ impl<S: ByteSource> Ui<S> {
         frame.render_widget(Paragraph::new(lines).style(PANEL), content);
         if let Some(picker) = dialog.pe_import_picker {
             render_pe_import_picker(frame, area, picker, self.editor.symbols());
+        }
+        if let Some(list) = &dialog.pe_exports {
+            list.render_filter(frame, area, dialog.help.is_none());
         }
     }
 }

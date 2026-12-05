@@ -10,8 +10,8 @@ pub(crate) use import_slots::PeImportLoad;
 use std::collections::BTreeMap;
 
 use super::{
-    MAX_SYMBOLS, PeImportDescriptor, PeImportKind, Reader, Symbol, SymbolKind, SymbolTable,
-    SymbolTarget, merged_spans, u16_at, u32_at, u64_at,
+    MAX_SYMBOLS, PeExportEntry, PeImportDescriptor, PeImportKind, Reader, Symbol, SymbolKind,
+    SymbolTable, SymbolTarget, merged_spans, u16_at, u32_at, u64_at,
 };
 use crate::ByteSource;
 use crate::formats::{
@@ -363,18 +363,18 @@ fn parse_exports<S: ByteSource>(
             RVA_END,
         )?;
         named[ordinal_index] = true;
-        push_export(reader, image, table, &exports, ordinal_index, export_name)?;
+        push_export(
+            reader,
+            image,
+            table,
+            &exports,
+            ordinal_index,
+            Some(export_name),
+        )?;
     }
     for (index, has_name) in named.into_iter().enumerate() {
         if !has_name && u32_at(&addresses, index * 4, LE) != 0 {
-            push_export(
-                reader,
-                image,
-                table,
-                &exports,
-                index,
-                format!("#{}", u64::from(base) + index as u64),
-            )?;
+            push_export(reader, image, table, &exports, index, None)?;
         }
     }
     Ok(())
@@ -386,26 +386,32 @@ fn push_export<S: ByteSource>(
     table: &mut SymbolTable,
     exports: &ExportTable<'_>,
     index: usize,
-    export_name: String,
+    export_name: Option<String>,
 ) -> Result<(), FormatError> {
     let rva = u64::from(u32_at(exports.addresses, index * 4, LE));
     let directory = exports.directory;
     let directory_end = directory.rva + directory.size; // validated by `map`
-    let (target, detail) = if rva == 0 {
+    let (target, detail, forwarder) = if rva == 0 {
         reader.note(
             table,
             "PE named exports with an empty address-table entry have no target.",
         )?;
-        (SymbolTarget::Unavailable, "empty export address".to_owned())
+        (
+            SymbolTarget::Unavailable,
+            "empty export address".to_owned(),
+            None,
+        )
     } else if (directory.rva..directory_end).contains(&rva) {
         let bytes = name_bytes(reader, image, rva, directory_end)?;
         let length = bytes.len() as u64 + 1; // Include the stored terminator.
         let offset = map(reader, image, rva, length)?;
         let source = reader.range(offset, length)?;
-        let forwarder = String::from_utf8_lossy(&bytes);
+        let forwarder = String::from_utf8_lossy(&bytes).into_owned();
+        reader.retain_text(forwarder.len())?;
         (
             SymbolTarget::PeExportForwarder(source),
             format!("forwarder to {forwarder}; external target unresolved"),
+            Some(forwarder),
         )
     } else {
         // Virtual targets may legitimately be zero-fill. Navigation separately
@@ -413,22 +419,32 @@ fn push_export<S: ByteSource>(
         (
             SymbolTarget::Virtual(address(reader, image, rva)?),
             "export RVA".to_owned(),
+            None,
         )
     };
     let record = reader.range(exports.records + index as u64 * 4, 4)?;
+    let ordinal = u64::from(exports.ordinal_base) + index as u64;
+    let metadata = PeExportEntry {
+        symbol_index: table.entries.len(),
+        rva: Rva::new(rva),
+        has_name: export_name.is_some(),
+        forwarder,
+    };
     reader.push(
         table,
         Symbol {
-            name: export_name,
+            name: export_name.unwrap_or_else(|| format!("#{ordinal}")),
             kind: SymbolKind::Export,
             library: exports.library.clone(),
-            ordinal: Some(u64::from(exports.ordinal_base) + index as u64),
+            ordinal: Some(ordinal),
             target,
             record,
             size: None,
             detail,
         },
-    )
+    )?;
+    table.pe_exports.push(metadata);
+    Ok(())
 }
 
 struct OrdinaryImport {

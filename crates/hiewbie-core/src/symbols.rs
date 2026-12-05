@@ -185,6 +185,18 @@ pub struct PeImportDescriptor {
     pub symbols: std::ops::Range<usize>,
 }
 
+/// Stored identity for a PE export address-table entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PeExportEntry {
+    pub symbol_index: usize,
+    /// The stored address, including a forwarder string's RVA or an empty entry's zero.
+    pub rva: Rva,
+    /// Whether the export has a name in the file, including for ordinal aliases.
+    pub has_name: bool,
+    /// The local forwarder string. The referenced definition remains unresolved.
+    pub forwarder: Option<String>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolTable {
     pub generation: u64,
@@ -195,6 +207,7 @@ pub struct SymbolTable {
     logical_targets: BTreeMap<usize, LogicalLocation>,
     coff_auxiliaries: BTreeMap<usize, Vec<CoffAuxiliary>>,
     pe_import_descriptors: Vec<PeImportDescriptor>,
+    pe_exports: Vec<PeExportEntry>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
     pub(crate) arm_mappings_incomplete: bool,
     dyld_reference_sources: Option<DyldReferenceSources>,
@@ -220,6 +233,10 @@ impl SymbolTable {
         &self.pe_import_descriptors
     }
 
+    pub fn pe_exports(&self) -> &[PeExportEntry] {
+        &self.pe_exports
+    }
+
     fn new(image: &Executable) -> Self {
         Self {
             generation: image.generation,
@@ -230,6 +247,7 @@ impl SymbolTable {
             logical_targets: BTreeMap::new(),
             coff_auxiliaries: BTreeMap::new(),
             pe_import_descriptors: Vec::new(),
+            pe_exports: Vec::new(),
             arm_mappings: Vec::new(),
             arm_mappings_incomplete: false,
             dyld_reference_sources: None,

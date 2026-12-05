@@ -1410,6 +1410,13 @@ each descriptor. R in a picker follows the checked descriptor bytes. R in the
 filtered import list follows the selected import's own metadata. A bound-only
 ordinary import retains its dependency record when names are unavailable.
 
+In PE Exports, F2 sorts by ordinal, F3 by the stored address, and F4 by
+the stored name. The address sort uses a forwarder's stored string RVA.
+The name sort lists unnamed entries before named entries. F9 opens the
+case-insensitive wildcard mask for a stored name or forwarder string.
+An empty mask restores all rows. Cancel retains the applied mask, and
+sorting keeps the selected record, including its exact alias.
+
 PE header F12 opens the resource list with type, stored size, language, and
 name. F2 sorts by type, F3 by ascending payload file offset, and F4 by
 descending payload size. Sorting keeps the selected record, and records

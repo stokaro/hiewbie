@@ -85,6 +85,27 @@ pub(crate) fn check(data: &[u8]) {
                     }
                     previous_end = descriptor.symbols.end;
                 }
+                let exports = table.pe_exports();
+                assert!(exports.len() <= table.entries.len());
+                for pair in exports.windows(2) {
+                    assert!(pair[0].symbol_index < pair[1].symbol_index);
+                }
+                for export in exports {
+                    let row = &table.entries[export.symbol_index];
+                    assert_eq!(row.kind, symbols::SymbolKind::Export);
+                    if let Some(forwarder) = &export.forwarder {
+                        assert!(!forwarder.is_empty());
+                        let symbols::SymbolTarget::PeExportForwarder(source) = row.target else {
+                            panic!("PE forwarder must keep its local source");
+                        };
+                        assert_eq!(
+                            image
+                                .rva_to_va(export.rva)
+                                .and_then(|address| image.va_to_file(address)),
+                            Ok(source.offset)
+                        );
+                    }
+                }
                 let text: usize = table
                     .entries
                     .iter()
@@ -95,6 +116,12 @@ pub(crate) fn check(data: &[u8]) {
                     })
                     .chain(table.notes.iter().map(String::len))
                     .chain(descriptors.iter().map(|descriptor| descriptor.name.len()))
+                    .chain(
+                        exports
+                            .iter()
+                            .filter_map(|export| export.forwarder.as_ref())
+                            .map(String::len),
+                    )
                     .sum();
                 assert!(text <= symbols::MAX_SYMBOL_TEXT_BYTES);
                 for symbol in &table.entries {

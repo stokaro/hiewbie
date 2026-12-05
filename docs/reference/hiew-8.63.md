@@ -1570,8 +1570,12 @@ F4 put the unnamed forwarder first, then the named rows in alphabetical
 order `2, 3, 4, 1`. Repeating a sort kept the order and retained the
 selected ordinal 2. F9 opened the name mask field. Applying `a*` left
 only ordinal 3, `alpha`. Reopening and canceling the field retained the
-filter and selected row. These sort and mask controls remain open in
-hiewbie.
+filter and selected row. At 80 columns, `A*` also matched `alpha`, while
+`#2` returned an empty list. `*forward*` matched the local forwarder string
+for the unnamed entry and for the named export `route`. The latter also
+matched `r*`. Hiewbie uses the same keys, matches names and strings from the
+shared symbol table, and keeps raw table and forwarder-string navigation
+available after sorting or filtering.
 
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The

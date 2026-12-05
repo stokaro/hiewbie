@@ -173,6 +173,50 @@ pub fn with_ordinary_import(bits: u8, legacy_va: bool, bound_only: bool) -> Vec<
     bytes
 }
 
+/// Give the ordinal, stored RVA, and name sorts three independent orders.
+pub fn add_export_order_case(bytes: &mut [u8], bits: u8, at: usize, named_forwarder: bool) {
+    let directory = 0x98 + if bits == 64 { 112 } else { 96 };
+    dword(bytes, directory, rva(at));
+    dword(bytes, directory + 4, 0x100);
+    for (field, value) in [
+        (0xc, rva(at + 0x80)),
+        (0x10, 1),
+        (0x14, 4),
+        (0x18, if named_forwarder { 4 } else { 3 }),
+        (0x1c, rva(at + 0x40)),
+        (0x20, rva(at + 0x50)),
+        (0x24, rva(at + 0x60)),
+    ] {
+        dword(bytes, at + field, value);
+    }
+    for (index, target) in [0x240, at + 0x90, 0x230, 0x248].into_iter().enumerate() {
+        dword(bytes, at + 0x40 + index * 4, rva(target));
+    }
+    let names = [
+        (0x68, 2, &b"alpha"[..]),
+        (0x70, 3, &b"delta"[..]),
+        (0x9f, 1, &b"route"[..]),
+        (0x78, 0, &b"zulu"[..]),
+    ];
+    for (index, (offset, ordinal, name)) in names
+        .into_iter()
+        .filter(|&(_, ordinal, _)| named_forwarder || ordinal != 1)
+        .enumerate()
+    {
+        dword(bytes, at + 0x50 + index * 4, rva(at + offset));
+        word(bytes, at + 0x60 + index * 2, ordinal);
+        text(bytes, at + offset, name);
+    }
+    text(bytes, at + 0x80, b"sample");
+    text(bytes, at + 0x90, b"other.forward");
+}
+
+pub fn with_sorted_exports(bits: u8, named_forwarder: bool) -> Vec<u8> {
+    let mut bytes = image(bits, false);
+    add_export_order_case(&mut bytes, bits, 0x700, named_forwarder);
+    bytes
+}
+
 pub fn rva(at: usize) -> u32 {
     (at + 0xe00) as u32
 }

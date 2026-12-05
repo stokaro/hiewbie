@@ -191,6 +191,14 @@ fn pe32_and_pe64_keep_aliases_ordinals_forwarders_and_iat_slots_distinct() {
             Err(AddressError::Unmapped)
         );
         assert_eq!(table.entries[4].ordinal, Some(8));
+        let exports = table.pe_exports();
+        assert_eq!(exports.len(), 5);
+        assert_eq!(exports[0].rva, exports[1].rva);
+        assert!(exports[0].has_name && exports[1].has_name);
+        assert_eq!(exports[2].symbol_index, 2);
+        assert_eq!(exports[2].forwarder.as_deref(), Some("other.#12"));
+        assert!(!exports[4].has_name);
+        assert!(exports[4].forwarder.is_none());
         let imported = &table.entries[5];
         assert_eq!(imported.kind, SymbolKind::Import);
         assert_eq!(imported.library.as_deref(), Some("KERNEL32.dll"));
@@ -545,6 +553,31 @@ fn repeated_bound_descriptors_cannot_exceed_symbol_budgets() {
 
 #[path = "../../../../tests/fixtures/pe_loader.rs"]
 mod loader_fixture;
+
+#[test]
+fn pe_export_metadata_keeps_the_stored_forwarder_rva_and_optional_name() {
+    for bits in [32, 64] {
+        for named in [false, true] {
+            let (mut document, image) = loaded(loader_fixture::with_sorted_exports(bits, named));
+            let table = super::super::inspect(&mut document, &image).unwrap();
+            let forwarder = table
+                .pe_exports()
+                .iter()
+                .find(|entry| entry.forwarder.is_some())
+                .unwrap();
+            let row = &table.entries[forwarder.symbol_index];
+            assert_eq!(row.ordinal, Some(2));
+            assert_eq!(row.name, if named { "route" } else { "#2" });
+            assert_eq!(forwarder.has_name, named);
+            assert_eq!(forwarder.rva.get(), u64::from(loader_fixture::rva(0x790)));
+            assert_eq!(forwarder.forwarder.as_deref(), Some("other.forward"));
+            assert!(
+                matches!(row.target, SymbolTarget::PeExportForwarder(range) if range.offset.get() == 0x790)
+            );
+            assert_eq!(row.target.file_offset(&image), Err(AddressError::Unmapped));
+        }
+    }
+}
 
 #[test]
 fn coff_auxiliary_records_keep_their_owners_and_exact_file_spans() {

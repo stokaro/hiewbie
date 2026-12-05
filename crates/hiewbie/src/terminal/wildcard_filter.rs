@@ -42,6 +42,10 @@ impl FilterInput {
         self.menu.is_none()
     }
 
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.has_caret().then_some(MAX_PATTERN)
+    }
+
     pub(super) fn edit(&mut self, key: KeyEvent, history: &History<String>) {
         if self.menu.is_some() {
             if let Some(value) = history.pick(&mut self.menu, key) {
@@ -65,7 +69,7 @@ impl FilterInput {
     pub(super) fn clipboard_key(&mut self, key: KeyEvent) -> bool {
         use crate::terminal::clipboard;
 
-        let limit = self.has_caret().then_some(MAX_PATTERN);
+        let limit = self.paste_limit();
         let Some(result) = clipboard::request(key, limit, clipboard::read) else {
             return false;
         };

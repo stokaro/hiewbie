@@ -68,32 +68,9 @@ fn fixture(bits: u8, machine: u16) -> Vec<u8> {
     bytes
 }
 
-fn exports_sort_sample(bits: u8, machine: u16) -> Vec<u8> {
+fn exports_sort_sample(bits: u8, machine: u16, named_forwarder: bool) -> Vec<u8> {
     let mut bytes = fixture(bits, machine);
-    for (field, value) in [
-        (0xb14, 4),
-        (0xb18, 3),
-        (0xb20, rva(0xb50)),
-        (0xb24, rva(0xb60)),
-    ] {
-        dword(&mut bytes, field, value);
-    }
-    for (index, target) in [0x240, 0xb90, 0x230, 0x248].into_iter().enumerate() {
-        dword(&mut bytes, 0xb40 + index * 4, rva(target));
-    }
-    for (index, (at, ordinal, name)) in [
-        (0xb68, 2, &b"alpha"[..]),
-        (0xb70, 3, &b"delta"[..]),
-        (0xb78, 0, &b"zulu"[..]),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        dword(&mut bytes, 0xb50 + index * 4, rva(at));
-        word(&mut bytes, 0xb60 + index * 2, ordinal);
-        bytes[at..at + name.len()].copy_from_slice(name);
-        bytes[at + name.len()] = 0;
-    }
+    loader::add_export_order_case(&mut bytes, bits, 0xb00, named_forwarder);
     bytes
 }
 
@@ -114,7 +91,11 @@ fn main() -> std::io::Result<()> {
         )?;
         std::fs::write(
             output.join(format!("exports-sort-{bits}.exe")),
-            exports_sort_sample(bits, machine),
+            exports_sort_sample(bits, machine, false),
+        )?;
+        std::fs::write(
+            output.join(format!("exports-named-{bits}.exe")),
+            exports_sort_sample(bits, machine, true),
         )?;
     }
     Ok(())

@@ -54,6 +54,12 @@ unavailable. The separate bound-import directory remains visible in the
 unfiltered import view. A rejected optional delay table drops its descriptors
 together with its partial symbol rows.
 
+PE export rows retain the exact stored RVA, name presence, and optional
+forwarder string. The PE export list uses this metadata to sort and filter
+its rows while keeping the shared symbol index for navigation. An ordinal
+placeholder remains a display label. Forwarder strings describe external
+destinations and have independent local byte ranges.
+
 Every displayed `Symbol` owns its name, kind, optional library/ordinal/size,
 detail, target, and a nonempty `FileRange` for the actual metadata record decoded.
 Records use global file offsets, including within a selected universal Mach-O
