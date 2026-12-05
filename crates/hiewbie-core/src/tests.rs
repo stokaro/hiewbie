@@ -1807,42 +1807,92 @@ fn instruction_search_keeps_the_selected_near_branch_past_short_range() {
 }
 
 #[test]
-fn instruction_search_matches_the_predicate_named_by_an_avx_comparison_alias() {
+fn instruction_search_uses_only_the_predicate_bits_for_named_comparisons() {
     use instructions::DecodeMode;
 
-    // VCMPGE_OQPS, VCMPGEPS with a different signaling predicate, then VCMPGE_OQPS again.
-    let exact = [0xc5, 0xe8, 0xc2, 0xcb, 0x1d];
-    let mut bytes = exact.to_vec();
-    bytes.extend_from_slice(&[0xc5, 0xe8, 0xc2, 0xcb, 0x0d]);
-    bytes.extend_from_slice(&exact);
-    let mut editor = raw_code_editor(&bytes, DecodeMode::X86_64);
-    let query = [InstructionSearchPart {
-        source: "vcmpge_oqps xmm1,xmm2,xmm3".into(),
-        candidate: 0,
-    }];
-    assert_eq!(
-        editor
-            .instruction_search_preview(&query, DecodeMode::X86_64)
-            .unwrap(),
-        exact
-    );
-    let request = editor
-        .instruction_search_request(&query, DecodeMode::X86_64, InstructionSearchStep::Command)
-        .unwrap();
-    editor.start_search(request);
-    assert_eq!(
-        editor.step_search(32).unwrap(),
-        Some(SearchProgress::Found(offset(0)))
-    );
-    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
-    assert_eq!(
-        editor.step_search(32).unwrap(),
-        Some(SearchProgress::Found(offset(10)))
-    );
-    assert_eq!(editor.last_search_match().unwrap().len, 5);
-    assert_eq!(editor.repeat_search(), SearchRepeat::Exhausted);
-    assert_eq!(logical(editor.document_mut()), bytes);
-    assert!(!editor.document().is_dirty());
+    // Each case has a canonical match, a different predicate, a different
+    // register, and a match with nonzero ignored bits in its immediate.
+    let cases = [
+        (
+            DecodeMode::X86_16,
+            "cmpnltps xmm1,xmm2",
+            "cmpps xmm1,xmm2,5",
+            [
+                &[0x0f, 0xc2, 0xca, 0x05][..],
+                &[0x0f, 0xc2, 0xca, 0xfc],
+                &[0x0f, 0xc2, 0xc9, 0xfd],
+                &[0x0f, 0xc2, 0xca, 0xfd],
+            ],
+        ),
+        (
+            DecodeMode::X86_64,
+            "vcmpge_oqps xmm1,xmm2,xmm3",
+            "vcmpps xmm1,xmm2,xmm3,1d",
+            [
+                &[0xc5, 0xe8, 0xc2, 0xcb, 0x1d][..],
+                &[0xc5, 0xe8, 0xc2, 0xcb, 0x2d],
+                &[0xc5, 0xe8, 0xc2, 0xca, 0x3d],
+                &[0xc5, 0xe8, 0xc2, 0xcb, 0x3d],
+            ],
+        ),
+    ];
+    for (mode, named, numeric, rows) in cases {
+        let bytes = rows.concat();
+        let width = rows[0].len() as u64;
+        let mut editor = raw_code_editor(&bytes, mode);
+        let query = |source: &str| {
+            [InstructionSearchPart {
+                source: source.into(),
+                candidate: 0,
+            }]
+        };
+        assert_eq!(
+            editor
+                .instruction_search_preview(&query(named), mode)
+                .unwrap(),
+            rows[0]
+        );
+
+        for (source, step, expected) in [
+            (named, InstructionSearchStep::Command, &[0, 3 * width][..]),
+            (named, InstructionSearchStep::Byte, &[0, 3 * width][..]),
+            (numeric, InstructionSearchStep::Command, &[0][..]),
+        ] {
+            editor.dispatch(Command::Goto(offset(0))).unwrap();
+            let request = editor
+                .instruction_search_request(&query(source), mode, step)
+                .unwrap();
+            editor.start_search(request);
+            for (index, hit) in expected.iter().enumerate() {
+                if index != 0 {
+                    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+                }
+                assert_eq!(
+                    editor.step_search(128).unwrap(),
+                    Some(SearchProgress::Found(offset(*hit)))
+                );
+                assert_eq!(editor.last_search_match().unwrap().len as u64, width);
+            }
+            if source == numeric {
+                assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+                assert_eq!(
+                    editor.step_search(128).unwrap(),
+                    Some(SearchProgress::NotFound)
+                );
+            } else {
+                assert_eq!(editor.repeat_search(), SearchRepeat::Exhausted);
+            }
+        }
+
+        editor.dispatch(Command::Goto(offset(0))).unwrap();
+        editor.start_search(SearchRequest::bytes(rows[3].to_vec()).unwrap());
+        assert_eq!(
+            editor.step_search(128).unwrap(),
+            Some(SearchProgress::Found(offset(3 * width)))
+        );
+        assert_eq!(logical(editor.document_mut()), bytes);
+        assert!(!editor.document().is_dirty());
+    }
 }
 
 #[test]

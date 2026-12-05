@@ -345,6 +345,16 @@ appended `90` when the first row was confirmed. The paired Text run also
 matched the first visible line and match color and row before and after a
 repeat at 140 by 35. Other instruction families still need paired checks.
 
+A registered HIEW 8.63 Windows console at 100×30 used x86-32 Decode and
+three generated comparison rows. F7 Asm assembled `vcmpge_oqps xmm1,xmm2,xmm3`
+into the Hex draft `C5 E8 C2 CB 1D`. Search selected file offset `20h`
+and Shift+F7 reported no further match. The instruction at `10h` had the
+same registers and predicate with stored immediate `3D`, while `30h` had
+the signaling predicate with immediate `2D`. The original bytes remained
+unchanged. Hiewbie's instruction search by name matches the architectural
+predicate at `10h` and `20h`. Its Hex search and numeric predicate input
+use the full immediate byte and reproduce the reference's exact match.
+
 ### Search progress, mode chooser, and cursor
 
 On an 80×25 Windows console, a forward search for hex `FF` in a generated

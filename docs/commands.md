@@ -1173,8 +1173,10 @@ encoding chooser. Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
 Escape returns to Search and keeps any bytes already appended.
 In hiewbie, a query built entirely with Asm can search a slash-separated
-instruction sequence. Named SSE and AVX comparisons use the predicate of
-the mnemonic, including its quiet or signaling form. Manually entered Hex
+instruction sequence. Named SSE and AVX comparisons use the low three or
+five predicate bits, respectively. They distinguish quiet and signaling
+forms and retain the selected opcode, register operands, and addressing
+bytes. A numeric predicate uses all eight stored bits. Manually entered Hex
 combined with Asm stays an exact byte query. F6 selects `ByCmd` (instruction
 starts) or `ByByte` (every byte).
 An active x86 search keeps the chosen near or short branch form. It recomputes

@@ -78,13 +78,14 @@ enum CompiledSource {
 #[derive(Clone, Debug)]
 pub(crate) struct SelectedInstructionEncoding {
     bytes: Vec<u8>,
-    address: EncodingAddress,
+    matching: EncodingMatch,
 }
 
 #[derive(Clone, Debug)]
-enum EncodingAddress {
-    Fixed,
+enum EncodingMatch {
+    Exact,
     X86Branch(x86::BranchDisplacement),
+    X86Comparison(u8),
     Aarch64(CompiledInstruction),
 }
 
@@ -94,8 +95,8 @@ impl SelectedInstructionEncoding {
     }
 
     pub(crate) fn branch_template(&self, mode: DecodeMode) -> Option<X86BranchTemplate> {
-        match &self.address {
-            EncodingAddress::X86Branch(branch) => Some(branch.template(mode, &self.bytes)),
+        match &self.matching {
+            EncodingMatch::X86Branch(branch) => Some(branch.template(mode, &self.bytes)),
             _ => None,
         }
     }
@@ -105,7 +106,7 @@ impl SelectedInstructionEncoding {
         address: VirtualAddress,
         output: &mut Vec<Option<u8>>,
     ) {
-        if let EncodingAddress::X86Branch(branch) = &self.address {
+        if let EncodingMatch::X86Branch(branch) = &self.matching {
             branch.append_preview(address, &self.bytes, output);
         }
     }
@@ -124,15 +125,22 @@ impl SelectedInstructionEncoding {
         let (bytes, branch) = template.bind(&source, mode)?;
         Ok(Self {
             bytes,
-            address: EncodingAddress::X86Branch(branch),
+            matching: EncodingMatch::X86Branch(branch),
         })
     }
 
     pub(crate) fn matches(&self, address: VirtualAddress, actual: &[u8]) -> bool {
-        match &self.address {
-            EncodingAddress::Fixed => actual == self.bytes,
-            EncodingAddress::X86Branch(branch) => branch.matches(address, &self.bytes, actual),
-            EncodingAddress::Aarch64(instruction) => {
+        match &self.matching {
+            EncodingMatch::Exact => actual == self.bytes,
+            EncodingMatch::X86Branch(branch) => branch.matches(address, &self.bytes, actual),
+            EncodingMatch::X86Comparison(mask) => self
+                .bytes
+                .split_last()
+                .zip(actual.split_last())
+                .is_some_and(|((expected, expected_opcode), (actual, actual_opcode))| {
+                    expected_opcode == actual_opcode && expected & mask == actual & mask
+                }),
+            EncodingMatch::Aarch64(instruction) => {
                 instruction.encodings_at(address).is_ok_and(|encodings| {
                     encodings.first().is_some_and(|expected| actual == expected)
                 })
@@ -193,8 +201,12 @@ impl CompiledInstruction {
     ) -> Result<SelectedInstructionEncoding, AssemblyError> {
         let binding = match &self.source {
             CompiledSource::X86(source) => {
-                x86::BranchDisplacement::from_encoding(source, self.mode, address, &bytes)?
-                    .map_or(EncodingAddress::Fixed, EncodingAddress::X86Branch)
+                if let Some(mask) = source.comparison_predicate_mask {
+                    EncodingMatch::X86Comparison(mask)
+                } else {
+                    x86::BranchDisplacement::from_encoding(source, self.mode, address, &bytes)?
+                        .map_or(EncodingMatch::Exact, EncodingMatch::X86Branch)
+                }
             }
             CompiledSource::Aarch64 { .. } => {
                 let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
@@ -203,15 +215,15 @@ impl CompiledInstruction {
                         .ok()
                         .is_none_or(|encodings| encodings.first() != Some(&bytes))
                 }) {
-                    EncodingAddress::Aarch64(self)
+                    EncodingMatch::Aarch64(self)
                 } else {
-                    EncodingAddress::Fixed
+                    EncodingMatch::Exact
                 }
             }
         };
         Ok(SelectedInstructionEncoding {
             bytes,
-            address: binding,
+            matching: binding,
         })
     }
 

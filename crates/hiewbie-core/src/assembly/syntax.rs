@@ -42,6 +42,15 @@ pub(super) struct Source {
     pub branch_form: BranchForm,
     pub prefix: Prefix,
     pub operands: Vec<Operand>,
+    pub comparison_predicate_mask: Option<u8>,
+}
+
+#[derive(Clone, Copy)]
+struct ComparisonAlias {
+    mnemonic: Mnemonic,
+    explicit_operands: usize,
+    predicate: u8,
+    predicate_mask: u8,
 }
 
 pub(super) fn parse(
@@ -77,7 +86,7 @@ pub(super) fn parse(
     }
     let comparison = comparison_alias(&spelling);
     let mnemonic = match comparison {
-        Some((mnemonic, _, _)) => mnemonic,
+        Some(alias) => alias.mnemonic,
         None => Mnemonic::values()
             .skip(1)
             .find(|mnemonic| format!("{mnemonic:?}").eq_ignore_ascii_case(canonical))
@@ -121,13 +130,13 @@ pub(super) fn parse(
             }
         }
     }
-    if let Some((_, count, predicate)) = comparison {
-        if operands.len() != count {
+    if let Some(alias) = comparison {
+        if operands.len() != alias.explicit_operands {
             return Err(AssemblyError::Syntax(
                 "Use the comparison operands without an explicit predicate",
             ));
         }
-        operands.push(Operand::Number(i128::from(predicate)));
+        operands.push(Operand::Number(i128::from(alias.predicate)));
     }
     if branch_form == BranchForm::FarMemory
         && matches!(&operands[..], [Operand::Memory(Memory { size: None, .. })])
@@ -139,10 +148,11 @@ pub(super) fn parse(
         branch_form,
         prefix,
         operands,
+        comparison_predicate_mask: comparison.map(|alias| alias.predicate_mask),
     })
 }
 
-fn comparison_alias(name: &str) -> Option<(Mnemonic, usize, u8)> {
+fn comparison_alias(name: &str) -> Option<ComparisonAlias> {
     // Intel's CMP and VCMP pseudo-op suffixes in immediate order.
     const PREDICATES: [&str; 32] = [
         "eq", "lt", "le", "unord", "neq", "nlt", "nle", "ord", "eq_uq", "nge", "ngt", "false",
@@ -172,8 +182,13 @@ fn comparison_alias(name: &str) -> Option<(Mnemonic, usize, u8)> {
     } else {
         &PREDICATES[..8]
     };
-    let immediate = predicates.iter().position(|name| *name == predicate)?;
-    Some((mnemonic, if vex { 3 } else { 2 }, immediate as u8))
+    let predicate = predicates.iter().position(|name| *name == predicate)?;
+    Some(ComparisonAlias {
+        mnemonic,
+        explicit_operands: if vex { 3 } else { 2 },
+        predicate: predicate as u8,
+        predicate_mask: if vex { 0x1f } else { 0x07 },
+    })
 }
 
 fn word(text: &str) -> (&str, &str) {

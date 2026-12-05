@@ -56,9 +56,11 @@ Use `cmpnltps xmm1,xmm2` for `cmpps xmm1,xmm2,5` and
 The aliases accept the same checked register and memory operands, including
 RIP-relative memory where available. The comparison name already provides
 the immediate, so the parser expects only the comparison operands.
-Instruction search uses the same predicate. It distinguishes `vcmpge_oqps`
-from the signaling predicate in `vcmpgeps`, even when the registers match.
-[Intel comparison pseudo-ops, Tables 3-11 and 3-12](https://cdrdv2-public.intel.com/843847/253666-sdm-vol-2a-dec-24.pdf#page=296)
+Instruction search by comparison name uses the architectural predicate bits.
+For `vcmpge_oqps`, both `1D` and `3D` match with the selected encoding.
+The signaling predicate in `vcmpgeps` remains distinct even when the
+registers match. An explicit numeric predicate or Hex query checks the full
+byte. [Intel comparison predicate fields and pseudo-ops](https://cdrdv2-public.intel.com/843847/253666-sdm-vol-2a-dec-24.pdf#page=295)
 
 A registered HIEW 8.63 Windows console at 100×30 confirmed the comparison
 aliases below. F3 and F2 opened the prefilled source, Enter advanced by
