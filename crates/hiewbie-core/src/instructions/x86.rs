@@ -1,8 +1,8 @@
 use crate::references::{InstructionReference, PointerProbeBudget, ReferenceKind};
 use iced_x86::{
-    ConstantOffsets, Decoder, DecoderError, DecoderOptions, FormatMnemonicOptions, Formatter,
-    FormatterOutput, FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions, Mnemonic,
-    OpKind, Register,
+    ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind, FormatMnemonicOptions,
+    Formatter, FormatterOutput, FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions,
+    Mnemonic, OpKind, Register,
 };
 
 use super::{
@@ -31,24 +31,57 @@ fn intel_formatter() -> IntelFormatter {
     formatter
 }
 
-/// Prefill a relative operand with the encoded base and displacement. The
-/// Decode listing can show the resolved address for reference navigation.
-pub(crate) fn relative_memory_source(instruction: &DecodedInstruction) -> Option<String> {
-    if instruction.status != DecodeStatus::Decoded {
-        return None;
-    }
+/// Prefill VEX instructions from their encoded operands and use encoded
+/// displacements for RIP- and EIP-relative memory operands.
+pub(crate) fn x86_assembly_source(
+    mode: DecodeMode,
+    instruction: &DecodedInstruction,
+) -> Option<String> {
     let bytes = instruction.bytes();
-    let decoded =
-        Decoder::with_ip(64, bytes, instruction.address.get(), DecoderOptions::NONE).decode();
-    if decoded.len() != bytes.len() || !decoded.is_ip_rel_memory_operand() {
+    let decoded = Decoder::with_ip(
+        mode.bitness(),
+        bytes,
+        instruction.address.get(),
+        DecoderOptions::NONE,
+    )
+    .decode();
+    if decoded.is_invalid()
+        || decoded.len() != bytes.len()
+        || (decoded.encoding() != EncodingKind::VEX && !decoded.is_ip_rel_memory_operand())
+    {
         return None;
     }
     let mut formatter = intel_formatter();
     formatter.options_mut().set_rip_relative_addresses(true);
     formatter.options_mut().set_use_pseudo_ops(false);
     let mut text = TextBuffer::new();
-    formatter.format(&decoded, &mut text);
+    let destination = decoded.op0_register();
+    if destination.is_gpr64()
+        && matches!(
+            decoded.mnemonic(),
+            Mnemonic::Vmovmskps | Mnemonic::Vmovmskpd
+        )
+    {
+        // IntelFormatter uses the 32-bit spelling even for the encoded W=1
+        // form. The assembler uses the register width to select that form.
+        format_register_destination(&mut formatter, &decoded, destination, &mut text);
+    } else {
+        formatter.format(&decoded, &mut text);
+    }
     Some(text.finish())
+}
+
+fn format_register_destination(
+    formatter: &mut IntelFormatter,
+    instruction: &Instruction,
+    destination: Register,
+    text: &mut TextBuffer,
+) {
+    formatter.format_mnemonic(instruction, text);
+    text.append(" ");
+    text.append(formatter.format_register(destination));
+    text.append(",");
+    let _ = formatter.format_operand(instruction, text, 1);
 }
 
 pub(super) fn decode(
@@ -188,11 +221,7 @@ pub(super) fn decode(
     } else if let Some(destination) =
         hiew::wide_mask_destination(&bytes[..length], &decoded, profile)
     {
-        formatter.format_mnemonic(&displayed, &mut text);
-        text.append(" ");
-        text.append(formatter.format_register(destination));
-        text.append(",");
-        let _ = formatter.format_operand(&displayed, &mut text, 1);
+        format_register_destination(&mut formatter, &displayed, destination, &mut text);
     } else if let Some(mnemonic) = mnemonic {
         formatter.format_mnemonic_options(
             &displayed,

@@ -192,6 +192,82 @@ fn mapped_x86_patch_can_keep_the_full_displacement_width() {
 }
 
 #[test]
+fn hiew_decode_seeds_avx_stores_in_architectural_operand_order() {
+    // These are LLVM-assembled store variants in the registered HIEW AVX memory fixture.
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let address = if mode == DecodeMode::X86_32 {
+            "[eax+ecx*4+0x20]"
+        } else {
+            "[rax+rcx*4+0x20]"
+        };
+        for (opcode, vex, mnemonic, data, mask) in [
+            (0x2e, 0x61, "vmaskmovps", "xmm2", "xmm3"),
+            (0x2e, 0x65, "vmaskmovps", "ymm2", "ymm3"),
+            (0x2f, 0x61, "vmaskmovpd", "xmm2", "xmm3"),
+            (0x2f, 0x65, "vmaskmovpd", "ymm2", "ymm3"),
+        ] {
+            let original = [0xc4, 0xe2, vex, opcode, 0x54, 0x88, 0x20, 0xcc];
+            let mut editor = raw(&original, mode, false).with_hiew_x86_decode();
+            editor.dispatch(Command::BeginEdit).unwrap();
+            let rows = editor.code_rows(1).unwrap();
+            assert_eq!(
+                rows[0].instruction.text,
+                format!("{mnemonic} {address},{data},{mask}")
+            );
+            let (_, seeded) = editor.assembly_site().unwrap();
+            assert_eq!(seeded.text, format!("{mnemonic} {address},{mask},{data}"));
+            let patch = editor
+                .preview_assembly_patch(
+                    &seeded.text,
+                    0,
+                    AssemblySpan::CurrentInstruction,
+                    AssemblyPadding::Preserve,
+                )
+                .unwrap();
+            assert_eq!(patch.original(), &original[..7]);
+            assert_eq!(patch.replacement(), &original[..7]);
+            editor.apply_assembly_patch(&patch).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(7));
+            assert_eq!(logical(&mut editor), original);
+            assert!(!editor.document().is_dirty());
+            assert!(!editor.document_mut().undo().unwrap());
+        }
+    }
+}
+
+#[test]
+fn hiew_decode_seeds_avx_comparison_predicates_and_mask_destination_width() {
+    for (bytes, source) in [
+        ([0xc5, 0xe8, 0xc2, 0xcb, 0x1d], "vcmpps xmm1,xmm2,xmm3,0x1d"),
+        ([0xc4, 0xe1, 0x78, 0x50, 0xca], "vmovmskps ecx,xmm2"),
+        ([0xc4, 0xe1, 0xf8, 0x50, 0xca], "vmovmskps rcx,xmm2"),
+        ([0xc4, 0xe1, 0x7d, 0x50, 0xca], "vmovmskpd ecx,ymm2"),
+        ([0xc4, 0xe1, 0xfd, 0x50, 0xca], "vmovmskpd rcx,ymm2"),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::X86_64, false).with_hiew_x86_decode();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        let candidates = editor.assemble_at_cursor(&seeded.text).unwrap();
+        let original = candidates
+            .iter()
+            .position(|candidate| candidate == &bytes)
+            .unwrap();
+        let patch = editor
+            .preview_assembly_patch(
+                &seeded.text,
+                original,
+                AssemblySpan::CurrentInstruction,
+                AssemblyPadding::Preserve,
+            )
+            .unwrap();
+        assert_eq!(patch.replacement(), bytes);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
 fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
     let original = [0x90, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc];
     let mut editor = raw(&original, DecodeMode::X86_32, false);

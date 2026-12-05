@@ -68,6 +68,22 @@ three-byte encoding offers both W values. Each IP-relative candidate uses its
 own encoded length to evaluate the operand at the request address. The
 assembler continues to use the canonical L field for length-ignored forms.
 
+The native and browser Code assembler prefill VEX instructions from their
+decoded operands. Masked stores use Intel's mask-then-data order. The
+prefill exposes comparison predicate immediates and the register width
+needed to reproduce the VEX.W bit of VMOVMSKPS and VMOVMSKPD in x86-64.
+The Decode listing retains its HIEW-compatible display. Choose the exact
+original VEX prefix if retaining the instruction's original length matters.
+[Intel VMOVMSK reference](https://cdrdv2-public.intel.com/782151/253667-sdm-vol-2b.pdf#page=92) ·
+[Registered AVX memory observations](../tests/fixtures/x86-avx-memory-hiew-8.63.tsv)
+
+A registered HIEW 8.63 replay at 100×30 used F3, F2, and Enter on four
+generated inputs. The x86-32 VMASKMOVPS and x86-64 VMASKMOVPD stores
+prefilled data before mask. The x86-64 VCMPPS used its predicate alias,
+and VMOVMSKPS with W=1 showed `rcx`. Enter advanced by 7, 7, 5, and 5 bytes
+respectively and retained each original encoding. The hiewbie regression
+exercises the same four encodings through its Intel-style assembly input.
+
 For base-relative ModR/M operands, the encoding chooser offers the shortest
 form first and includes the longer legal displacement widths. For example,
 `mov eax,[ebx]` in x86-32 offers `8B 03`, `8B 43 00`, and

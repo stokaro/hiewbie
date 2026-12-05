@@ -8,7 +8,7 @@ use crate::assembly::AssemblyError;
 use crate::document::MAX_EDIT_BYTES;
 use crate::formats::Endian;
 use crate::instructions::{
-    DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, relative_memory_source,
+    DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, x86_assembly_source,
 };
 
 /// The maximum replacement span selected by the caller.
@@ -431,8 +431,8 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
             return format!("{registers}, #{immediate}t");
         }
     }
-    if mode == DecodeMode::X86_64
-        && let Some(source) = relative_memory_source(instruction)
+    if mode.is_x86()
+        && let Some(source) = x86_assembly_source(mode, instruction)
     {
         instruction.text = source;
     }
