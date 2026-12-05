@@ -19,6 +19,11 @@ fn rejected_a32_media_word_preserves_linked_elf_navigation_and_undo() {
 }
 
 #[test]
+fn a32_bit_fields_and_wide_moves_preserve_linked_elf_navigation_and_undo() {
+    assert_eq!(mode_navigation::check_a32_bit_field_navigation(), 6);
+}
+
+#[test]
 fn rejected_a32_register_branch_keeps_linked_elf_references_framed() {
     assert_eq!(mode_navigation::check_a32_register_branch_navigation(), 3);
 }

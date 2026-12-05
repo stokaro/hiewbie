@@ -252,6 +252,8 @@ table does not imply that a selected backend implements every extension.
   operands also keep all four bytes and supply no control-flow metadata.
   A32 integer multiply checks fixed fields, register operands, and distinct
   long-result destinations. Rejected words keep their four stored bytes.
+  A32 bit-field and wide-move instructions check ranges and PC operands.
+  Rejected words keep their four stored bytes and supply no static target.
   A32 register branch exchange checks fixed fields and rejects PC in
   `BLX` and `BXJ`. T32 `BXJ` distinguishes the ARMv6T2 and Armv8-A SP
   operand rules and shares the normal Thumb IT and reference checks.

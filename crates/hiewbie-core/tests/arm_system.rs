@@ -10,6 +10,11 @@ fn arm_media_checks_a32_selectors_and_t32_scalar_profiles() {
 }
 
 #[test]
+fn a32_bit_fields_and_wide_moves_keep_operands_and_revision_boundaries() {
+    assert_eq!(media::check_a32_bit_fields_and_wide_moves(), 8280);
+}
+
+#[test]
 fn arm_system_forms_preserve_revision_condition_and_opcode_boundaries() {
     assert_eq!(conformance::check(), 18598);
 }

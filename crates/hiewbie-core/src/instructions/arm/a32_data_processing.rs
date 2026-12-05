@@ -4,6 +4,29 @@ use super::{armv6_media::REGISTERS, condition_from_bits};
 use crate::formats::VirtualAddress;
 use crate::instructions::{AddressOperand, ArmRevision, BranchTarget, DecodeMode};
 
+// DDI 0406C.d, MOV (immediate) A2 and MOVT A1. Neither writes PC.
+pub(super) fn wide_move_mnemonic(word: u32) -> Option<&'static str> {
+    match word & 0x0ff0_0000 {
+        0x0300_0000 => Some("movw"),
+        0x0340_0000 => Some("movt"),
+        _ => None,
+    }
+}
+
+pub(super) fn decode_wide_move(word: u32) -> Option<Result<String, &'static str>> {
+    let condition = (word >> 28) as u8;
+    if condition == 15 {
+        return None;
+    }
+    let mnemonic = wide_move_mnemonic(word)?;
+    let condition = condition_from_bits(condition);
+    let immediate = ((word >> 4) & 0xf000) | (word & 0xfff);
+    let destination = REGISTERS
+        .get(((word >> 12) & 15) as usize)
+        .ok_or("PC is invalid as the A32 wide move destination");
+    Some(destination.map(|rd| format!("{mnemonic}{condition} {rd}, 0x{immediate:x}")))
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct DataProcessing(u32);
 

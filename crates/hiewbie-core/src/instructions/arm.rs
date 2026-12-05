@@ -1009,7 +1009,9 @@ fn decode_a32_supplement(
         };
         return Some(Ok(text));
     }
-    armv6_media::decode(word).or_else(|| armv6_system::decode(word))
+    a32_data_processing::decode_wide_move(word)
+        .or_else(|| armv6_media::decode(word))
+        .or_else(|| armv6_system::decode(word))
 }
 
 fn apply_thumb_it(

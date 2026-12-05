@@ -140,6 +140,20 @@ pub fn check_a32_media_navigation() -> usize {
     )
 }
 
+pub fn check_a32_bit_field_navigation() -> usize {
+    check_a32_integer_navigation(
+        0x17df_fe13,
+        0x17df_2e13,
+        "bfine r2, r3, 0x1c, 0x4",
+        Some(ArmRevision::V6T2),
+    ) + check_a32_integer_navigation(
+        0xe30f_fedc,
+        0xe30f_3edc,
+        "movw r3, 0xfedc",
+        Some(ArmRevision::V6T2),
+    )
+}
+
 pub fn check_a32_register_branch_navigation() -> usize {
     check_a32_integer_navigation(0xe12e_ff1f, 0xe12f_ff1f, "bx pc", Some(ArmRevision::V6))
 }
@@ -595,11 +609,9 @@ fn check_a32_integer_navigation(
         editor.dispatch(Command::ReturnNavigation).unwrap();
         assert_eq!(editor.cursor(), target);
 
-        let register_byte = if instruction_order == Endian::Little {
-            2
-        } else {
-            1
-        };
+        let register_byte = (0..invalid.len())
+            .find(|&index| invalid[index] != valid[index])
+            .unwrap();
         editor
             .dispatch(Command::Goto(FileOffset::new(
                 (ARM_ENTRY + register_byte) as u64,

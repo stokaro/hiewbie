@@ -105,6 +105,73 @@ pub fn check_a32() -> usize {
     cases
 }
 
+pub fn check_a32_bit_fields_and_wide_moves() -> usize {
+    let controls = [
+        (0xe7df_201f, "bfc r2, 0x0, 0x20"),
+        (0x17df_2e13, "bfine r2, r3, 0x1c, 0x4"),
+        (0xe7a0_2fd3, "sbfx r2, r3, 0x1f, 0x1"),
+        (0xe7ff_2053, "ubfx r2, r3, 0x0, 0x20"),
+        (0xe30f_3edc, "movw r3, 0xfedc"),
+        (0x1341_e234, "movtne lr, 0x1234"),
+    ];
+    let mut cases = 0;
+    for endian in ORDERS {
+        for (word, text) in controls {
+            let bytes = storage(word, endian);
+            check_word(word, endian, DecodeStatus::Decoded, Some(text));
+            for (revision, status) in [
+                (ArmRevision::V6, DecodeStatus::Unsupported),
+                (ArmRevision::V6T2, DecodeStatus::Decoded),
+            ] {
+                let mut editor = code_editor(&bytes, DecodeMode::Arm, endian, Some(revision));
+                let rows = editor.code_rows(1).unwrap();
+                assert_row(&rows[0].instruction, &bytes, status, Some(text));
+            }
+            for cut in 1..4 {
+                let row = decode_one(&bytes[..cut], ADDRESS, DecodeMode::Arm, endian).unwrap();
+                assert_row(&row, &bytes[..cut], DecodeStatus::Truncated, None);
+            }
+            check_word(
+                word & !0xf000 | 0xf000,
+                endian,
+                DecodeStatus::InvalidEncoding,
+                None,
+            );
+            cases += 7;
+        }
+
+        for (base, mnemonic, operands, extract) in [
+            (0xe7c0_201f, "bfc", "r2", false),
+            (0xe7c0_2013, "bfi", "r2, r3", false),
+            (0xe7a0_2053, "sbfx", "r2, r3", true),
+            (0xe7e0_2053, "ubfx", "r2, r3", true),
+        ] {
+            for low in 0..32_u32 {
+                for field in 0..32_u32 {
+                    let word = base | field << 16 | low << 7;
+                    let width = if extract {
+                        (low + field < 32).then_some(field + 1)
+                    } else {
+                        field.checked_sub(low).map(|delta| delta + 1)
+                    };
+                    if let Some(width) = width {
+                        let text = format!("{mnemonic} {operands}, 0x{low:x}, 0x{width:x}");
+                        check_word(word, endian, DecodeStatus::Decoded, Some(&text));
+                    } else {
+                        check_word(word, endian, DecodeStatus::InvalidEncoding, None);
+                    }
+                    cases += 1;
+                }
+            }
+            if extract {
+                check_word(base | 15, endian, DecodeStatus::InvalidEncoding, None);
+                cases += 1;
+            }
+        }
+    }
+    cases
+}
+
 fn check_selectors(endian: Endian) -> usize {
     let mut cases = 0;
     let groups = ["", "s", "q", "sh", "", "u", "uq", "uh"];

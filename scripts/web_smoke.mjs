@@ -2957,6 +2957,35 @@ try {
     assert.deepEqual(await readFile(thumbCoprocessor), thumbCoprocessorBytes);
     console.log("PASS: Chromium kept the signed zero on the Thumb literal and excluded the reserved CP15 word from F6.");
 
+    const armBitFields = join(directory, "arm-bit-fields.bin");
+    const armBitFieldBytes = Buffer.from("132EDF17DCFE0FE35320FFE7000000EA0000A0E10000A0E1", "hex");
+    await writeFile(armBitFields, armBitFieldBytes);
+    await selectFile("#file", armBitFields);
+    await poll("the A32 bit-field fixture", async () =>
+        (await text("#filename")) === "arm-bit-fields.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await mode("Decode");
+    await poll("the A32 bit fields and rejected wide move", async () => {
+        const viewport = await text("#viewport");
+        return /bfine\s+r2, r3, 0x1c, 0x4/.test(viewport) &&
+            viewport.includes("PC is invalid as the A32 wide move destination") &&
+            /ubfx\s+r2, r3, 0x0, 0x20/.test(viewport);
+    });
+    await goto("14");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /000000000000000C.*000000EA/);
+    await referenceButton("Go to source");
+    await waitPosition("000000000000000C");
+    await key("Backspace");
+    await waitPosition("0000000000000014");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    assert.deepEqual(await readFile(armBitFields), armBitFieldBytes);
+    console.log("PASS: Chromium decoded ARMv6T2 bit fields and followed the exact branch after a rejected A32 wide move.");
+
     const thumbSingleTransfer = join(directory, "thumb-single-transfer.bin");
     const thumbSingleBytes = Buffer.from("9FF80CF09FF908F0BFF904F0CFF8042000BF", "hex");
     await writeFile(thumbSingleTransfer, thumbSingleBytes);

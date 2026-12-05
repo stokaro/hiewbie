@@ -13,7 +13,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Secure Monitor Call and Hypervisor Call | Optional extensions outside the profile | Optional extensions outside the profile |
 | Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
 | Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
-| Architectural hints and A32 wide move immediates | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. Qualified A32 wide immediates |
+| Architectural hints, A32 wide move immediates, and A32 bit fields | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. A32 `MOVW`/`MOVT` and `BFC`/`BFI`/`SBFX`/`UBFX` |
 | Multiple transfers and narrow system instructions | A32 and narrow Thumb register-list constraints, Thumb SETEND and CPS masks | Same checks plus wide Thumb register lists and reserved narrow hint NOP behavior |
 | Word exclusive accesses | A32 `LDREX` and `STREX` | A32 and T32 `LDREX` and `STREX` |
 | Generic coprocessor operations, register transfers, and memory transfers | A32 `CDP`, `MCR`/`MRC`, `MCRR`/`MRRC`, `LDC`/`STC`, and their second-space variants | Same A32 forms and their T32 encodings |
@@ -862,6 +862,42 @@ checks both instruction byte orders, all 48 positive operation/form pairs
 assembled by LLVM MC 23.1.6 for ARMv6, and the neighboring operand failures.
 It also checks numerical branch targets, source bytes, address-space
 boundaries, reference hits, and return navigation.
+
+### A32 bit fields and wide moves
+
+ARMv6T2 and unrestricted Decode recognize `BFC`, `BFI`, `SBFX`, and `UBFX`.
+The insert encoding with source field 15 selects `BFC`. Insert and clear
+require `msb >= lsb`. Signed and unsigned extraction require `lsb + width`
+to fit in 32 bits. `MOVW` distinguishes the wide encoding from the classic
+modified immediate `MOV`. The wide move forms preserve the condition and
+the full 16-bit immediate. Bit fields and wide moves reject PC as the
+destination. Extract also rejects PC as a source. Rejected rows keep all
+four bytes and supply no control-flow or memory operand. ARMv6 reports
+these instruction families as outside its selected profile.
+[Arm BFC and BFI](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=334) ·
+[Arm SBFX](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=599) ·
+[Arm UBFX](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=757) ·
+[Arm MOV immediate and MOVT](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=485)
+
+The [shared replay](../tests/fixtures/arm_media_conformance.rs) checks
+every pair of five-bit range fields for each bit-field operation in both
+instruction byte orders. LLVM MC 23.1.6 assembled the six controls with
+`-triple=armv6t2-none-eabi` and independently matched 2,472 words across
+all valid bit-field ranges, the fifteen conditions, and wide-move
+immediates and destinations. Mutations cover PC operands and truncation.
+The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
+checks rejected `BFI` and `MOVW` words beside marked data and a real
+branch. It verifies the exact F6 source, Follow, Return, edit, and Undo in
+LE, BE32, and BE8.
+
+On the same generated ARM ELF32, licensed Windows HIEW 8.63 and hiewbie
+kept all 12 row boundaries at 80×25 and 100×30. HIEW displayed `#UD` for
+the four valid bit-field controls and rendered valid wide moves as
+`TST` or `CMP`. Hiewbie displays the instructions and operands specified
+by Arm, including `MOVW` into SP. The invalid destination and range words
+retain their four stored bytes with diagnostics. Both viewers display the
+following classic `MOV`. Packaged Chromium also checks the exact F6
+source after a rejected wide move and Return to the destination.
 
 ## A32 single-register transfers
 
