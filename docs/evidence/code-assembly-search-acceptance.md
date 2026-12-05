@@ -1,0 +1,58 @@
+# Code, assembly, patch, and instruction-search acceptance
+
+This evidence closes the finite acceptance scope of
+[#210](https://github.com/stokaro/hiewbie/issues/210). It does not promote the
+broader compatibility rows to complete: exhaustive decoder profiles, the full
+HIEW assembly grammar, wider AArch64 extension coverage, and remaining dialog
+and release matrices retain their own recorded gaps.
+
+All inspected executable fixtures are generated or source-built. Licensed
+HIEW observations are retained only as sanitized behavior and cell evidence;
+they are not production fixtures. AArch64 assembly and semantic matching are
+hiewbie features, not claims about HIEW 8.63.
+
+Traceability: `UI-003`, `UI-008`, `UI-011`, `ASM-001` through `ASM-008`,
+`EDIT-005`, `EDIT-008`, `EDIT-009`, `EDIT-011`, `KEY-005`, `KEY-006`,
+`SEARCH-001`, `SEARCH-002`, `TEST-004`, and `TEST-005`.
+
+## Acceptance trace
+
+| Acceptance area | Regression and contract evidence | Closed boundary |
+| --- | --- | --- |
+| Code viewport and executable dialogs | [Decode commands](../commands.md#resize-the-decode-opcode-column), [reference viewport](../reference/hiew-8.63.md#x86-decode-viewport), native `decode_*`, `code_*`, `universal_slice_picker_updates_the_actual_image_and_file_cursor`, `structure_list_reaches_last_command_and_handles_tiny_screens_and_detail_scroll`, and `native_filename_labels_preserve_undecodable_units_and_escape_controls` regressions in [terminal tests](../../crates/hiewbie/src/terminal/tests.rs) and [structure tests](../../crates/hiewbie/src/terminal/structure_tests.rs), plus [headless analysis](../../crates/hiewbie/tests/analysis_cli.rs) | Raw, mapped, overridden, and universal-member views; title/access/dirty/selection/target states; opcode sizing; PE import and NE ordinal labels; contextual bars and checked structure navigation; EOF, mixed code/data, invalid rows, explicit resynchronization, bounded backward uncertainty, escaped fields, and x86-16/32/64, Thumb, and AArch64 at 23x5, 80x25, and wider/taller sizes |
+| x86 text assembly | [Published grammar](../x86-text-assembly.md), independent fixture rows in [`tests/fixtures`](../../tests/fixtures), `textual_forms_encode_independently_known_bytes`, `near_and_short_branches_use_the_actual_address_in_every_mode`, `malformed_and_unsupported_sources_return_specific_errors`, and the AVX/FMA candidate regressions in [core assembly tests](../../crates/hiewbie-core/src/assembly/tests.rs), with mapped/raw adapter tests in [analysis](../../crates/hiewbie-core/src/analysis_tests.rs) and [symbol navigation](../../crates/hiewbie-core/src/symbol_navigation_tests.rs) | Documented number, symbol, width, near/far, branch-size, prefix, alternate-encoding, AVX, and unsupported-form rules in all three x86 modes; independently expected bytes at raw and mapped addresses; range and ambiguity errors leave document and transaction state unchanged; third-party revision and license are explicit |
+| AArch64 text assembly | [Published grammar and profile](../aarch64-text-assembly.md), LLVM-derived [assembly fixture](../../tests/fixtures/aarch64-assembly.tsv), all [AArch64 assembly corpus tests](../../crates/hiewbie-core/src/assembly/aarch64_tests.rs), mapped/raw and both-container-endian tests in [analysis](../../crates/hiewbie-core/src/analysis_tests.rs), [headless assembly](../../crates/hiewbie/tests/analysis_cli.rs), and `browser_assembly_uses_the_shared_instruction_span` in the [browser session tests](../../crates/hiewbie-web/src/session.rs) | One checked little-endian A64 word, documented aliases and pseudo-instructions, baseline and named extensions, branch/literal/page-relative addresses, range/alignment/register errors, instruction order independent of ELF data order, and equivalent native, headless, and browser bytes and failure invariants |
+| Reversible instruction patching | [Decode assembler workflow](../commands.md#decode-assembler), all [shared patch tests](../../crates/hiewbie-core/src/command/assembly_patch_tests.rs), native [assembler tests](../../crates/hiewbie/src/terminal/assembly_tests.rs), browser `browser_reviews_exact_bytes_before_one_confirmed_overwrite` and related session tests, [Unix PTY replay](../../scripts/pty_smoke.py), and [Windows ConPTY replay](../../scripts/windows_prompt_smoke.ps1) | Seeded F2/Enter/Tab input, alternate preview and cancellation, explicit widening, unchanged short remainder, opt-in x86/A64 NOP fill, one undo boundary, exact undo/redo/discard, stale-review and read-only rejection, exact save/reopen with unrelated bytes preserved, contextual F2/F9 and Alt+F2, and shared headless/browser/macro replay |
+| Semantic instruction search | [Search grammar and behavior](../commands.md#search), `instruction_search_*` tests in [core document tests](../../crates/hiewbie-core/src/tests.rs), mapped profile/data-boundary tests in [analysis](../../crates/hiewbie-core/src/analysis_tests.rs), [headless search tests](../../crates/hiewbie/tests/instruction_search_cli.rs), native `search_assembler_*` and highlight/history tests in [terminal tests](../../crates/hiewbie/src/terminal/tests.rs), browser `browser_instruction_search_keeps_slash_sequence_and_relative_semantics`, [Unix PTY replay](../../scripts/pty_smoke.py), and [Windows ConPTY replay](../../scripts/windows_prompt_smoke.ps1) | H19 source grammar, forced assembly, selected encodings, mixed Hex plus Asm, ByCmd/ByByte, exact sequence ranges, relative operands, both directions, inclusive block scope, bounded chunking, gaps/overlaps and mapped data, history/cancel/repeat/no-hit, invalidation after edits/profile/base/member changes, and native/headless/browser behavior for x86-16/32/64 and AArch64; unsupported assembly profiles stay explicit |
+
+## Reference boundary
+
+The independent interface uses the behavior captured in the
+[HIEW 8.63 scenario inventory](../reference/hiew-8.63.md#differential-scenario-inventory)
+without copying proprietary implementation or text.
+
+| Scenario | Retained observation | Unobserved or intentional difference |
+| --- | --- | --- |
+| H18 | Checked direct/indirect branch labels, navigation return, import slots, and configured jump keys | Runtime register and loader-resolved destinations stay unavailable; hiewbie keeps target, stored slot, and metadata record as separate provenance |
+| H19 | Licensed Search panel, nested assembler, slash source, encoding selection, and command/byte stepping | HIEW searched an unmapped ELF byte in the paired case; hiewbie semantic search intentionally skips unmapped and ambiguous bytes and selects the checked executable instruction. A mixed or explicit Hex query remains byte-exact |
+| H20 | Seeded assembler, encoding choice, immediate confirmation, NOP action, Escape cancellation, and saved bytes | Explicit widening and before/after review are additive safety controls. Hiewbie preserves a short replacement's remainder by default and requires an explicit padding choice |
+| H21 | Generated PE, ELF, Mach-O, and legacy header/table navigation, including malformed records | Unsupported optional records remain raw and navigable. Structure-specific screens retain documented partial rows outside #210 |
+| H25 | Compact, 80-column, wide, tall, EOF, malformed, sparse, and bounded-read cases | PTY and ConPTY evidence establishes terminal cells and behavior, not font rendering or graphical caret shape |
+
+Original field history, trim, and paste behavior inside every assembler prompt
+remains unobserved. Those input conveniences are not required to reproduce the
+accepted instruction bytes or transactions. No other mandatory #210 criterion
+remains; the wider limitations named above stay visible in the capability and
+compatibility ledgers.
+
+## Finishing revision gates
+
+The finishing pull request records the exact source revision and actual result
+for each command. These checks are distinct evidence and are not interchangeable.
+
+| Evidence | Finishing command or workflow |
+| --- | --- |
+| Repository gate | `cargo +1.90.0 xtask check` |
+| Native Unix terminal | `python3 scripts/pty_smoke.py --binary target/debug/hiewbie` |
+| Windows x64 terminal | `.github/workflows/rust.yml` Windows ConPTY job invoking `scripts/windows_prompt_smoke.ps1` through `scripts/run_conpty.ps1` |
+| Browser | Pack the web editor, then `node scripts/web_smoke.mjs dist/hiewbie-web.zip google-chrome` |

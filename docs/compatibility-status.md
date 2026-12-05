@@ -32,6 +32,12 @@ their requirement rows; their optional decoders and assemblers remain
 unavailable. [Fuzzing][Fuzz] adds deterministic native/WASM corpus replay and
 separate bounded coverage-guided campaigns, not a format-conformance claim.
 
+The [#210 acceptance trace](evidence/code-assembly-search-acceptance.md) closes
+its finite Code viewport, x86/AArch64 assembly, reversible patch, and semantic
+instruction-search criteria. UI, ASM, SEARCH, and ISA rows below retain their
+broader partial status where they name additional dialogs, the complete HIEW
+grammar, wider instruction extensions, or cross-platform release qualification.
+
 ## UI
 
 | Requirement | Status | Evidence and remaining difference |

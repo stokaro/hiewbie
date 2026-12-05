@@ -536,6 +536,10 @@ same checked address and profile as the editor. Output contains one candidate
 per line, in the same order as the assembler dialog. The command leaves the
 file untouched.
 
+The [consolidated acceptance trace](evidence/code-assembly-search-acceptance.md)
+maps the native, headless, browser, Unix PTY, and Windows ConPTY assembly and
+patch scenarios to their exact regression owners and remaining boundaries.
+
 ### Text Goto
 
 F5 in Text opens the requested row with preceding context. A request on a line
@@ -1325,6 +1329,10 @@ search starts at the first byte in scope, or the last byte for a backward search
 `--search-limit N` accepts a decimal count from 1 to 64 and uses the same repeat
 rules as the editor. The default is one match. Interrupt the command with
 Ctrl+C to stop a long scan.
+
+The [consolidated acceptance trace](evidence/code-assembly-search-acceptance.md)
+records the H19 reference boundary and the shared native, headless, browser,
+Unix PTY, and Windows ConPTY search evidence.
 
 ### Blocks
 

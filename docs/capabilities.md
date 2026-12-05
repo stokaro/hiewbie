@@ -93,6 +93,10 @@ additional IDs and fields while rejecting unknown required schema versions.
 
 [PE/COFF and ELF loader inspection evidence](evidence/pe-elf-loader-acceptance.md)
 records checked navigation, backing bytes, and replay coverage.
+The [Code, assembly, patch, and instruction-search acceptance](evidence/code-assembly-search-acceptance.md)
+records the finite #210 boundary across native, headless, browser, PTY, and
+ConPTY adapters. The separate missing-work column above remains authoritative
+for wider grammar and ISA coverage.
 
 The authoritative per-build entries are the report; this table explains their
 separation. Backend names/versions are checked against the actual decoder API.
