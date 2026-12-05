@@ -386,6 +386,19 @@ names selected common system registers and uses the architectural
 `s<op0>_<op1>_c<CRn>_c<CRm>_<op2>` form for unnamed encodings and raw writes
 to read-only named registers.
 
+The Generic Timer cases cover 18 Armv8-A registers. The physical and virtual
+EL1 timers, the non-secure EL2 physical timer, and the EL3 physical timer
+each have control, comparator, and timer-value entries. The remaining cases
+cover the frequency, physical and virtual counters, the virtual offset, and
+the EL1 and EL2 timer controls. LLVM MC and LLVM objdump 23.1.6 agree with the
+36 words in the [system fixture](../tests/fixtures/aarch64-system.tsv) using
+`+v8a`. Native macOS Decode displayed each expected row. The CLI decoded and
+reassembled all 36 words without changing the source file. Native tests and
+WebAssembly replay consume the same fixture. Raw writes to `CNTPCT_EL0` and `CNTVCT_EL0` keep their numeric
+names. Exception-level and security-state access checks belong to the CPU.
+Later VHE and ECV timer aliases are outside this baseline.
+[Arm Generic Timer programmer's guide](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Generic%20Timer.pdf?revision=c710e7a7-9f52-4901-8c9d-91b19f44f9c7#page=8).
+
 The [PSTATE fixture](../tests/fixtures/aarch64-pstate.tsv) covers all 186
 allocated words. The shared regression also checks the other 838 selectors
 against the reserved classifications in Arm DDI0602. LLVM objdump 23.1.6

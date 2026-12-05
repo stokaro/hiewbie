@@ -374,3 +374,40 @@ a64-system	F57BBFF8	prfm pstl3strm, [sp, xzr, lsl #3]	prfm pstl3strm, [sp, xzr, 
 a64-system	FEFF0FD5	sys #7, c15, c15, #7, x30	sys #0x7, c15, c15, #0x7, x30
 a64-system	FFFF2FD5	sysl xzr, #7, c15, c15, #7	sysl xzr, #0x7, c15, c15, #0x7
 a64-system	FF2F03D5	hint #127	hint #0x7f
+# Armv8-A Generic Timer registers. Raw selectors keep writes to the two read-only counters numeric.
+a64-system	11E138D5	mrs x17, cntkctl_el1	mrs x17, cntkctl_el1
+a64-system	1FE118D5	msr cntkctl_el1, xzr	msr cntkctl_el1, xzr
+a64-system	71E03CD5	mrs x17, cntvoff_el2	mrs x17, cntvoff_el2
+a64-system	7FE01CD5	msr cntvoff_el2, xzr	msr cntvoff_el2, xzr
+a64-system	11E13CD5	mrs x17, cnthctl_el2	mrs x17, cnthctl_el2
+a64-system	1FE11CD5	msr cnthctl_el2, xzr	msr cnthctl_el2, xzr
+a64-system	11E03BD5	mrs x17, cntfrq_el0	mrs x17, cntfrq_el0
+a64-system	1FE01BD5	msr cntfrq_el0, xzr	msr cntfrq_el0, xzr
+a64-system	31E03BD5	mrs x17, cntpct_el0	mrs x17, cntpct_el0
+a64-system	3FE01BD5	msr s3_3_c14_c0_1, xzr	msr s3_3_c14_c0_1, xzr
+a64-system	51E03BD5	mrs x17, cntvct_el0	mrs x17, cntvct_el0
+a64-system	5FE01BD5	msr s3_3_c14_c0_2, xzr	msr s3_3_c14_c0_2, xzr
+a64-system	11E23BD5	mrs x17, cntp_tval_el0	mrs x17, cntp_tval_el0
+a64-system	1FE21BD5	msr cntp_tval_el0, xzr	msr cntp_tval_el0, xzr
+a64-system	31E23BD5	mrs x17, cntp_ctl_el0	mrs x17, cntp_ctl_el0
+a64-system	3FE21BD5	msr cntp_ctl_el0, xzr	msr cntp_ctl_el0, xzr
+a64-system	51E23BD5	mrs x17, cntp_cval_el0	mrs x17, cntp_cval_el0
+a64-system	5FE21BD5	msr cntp_cval_el0, xzr	msr cntp_cval_el0, xzr
+a64-system	11E33BD5	mrs x17, cntv_tval_el0	mrs x17, cntv_tval_el0
+a64-system	1FE31BD5	msr cntv_tval_el0, xzr	msr cntv_tval_el0, xzr
+a64-system	31E33BD5	mrs x17, cntv_ctl_el0	mrs x17, cntv_ctl_el0
+a64-system	3FE31BD5	msr cntv_ctl_el0, xzr	msr cntv_ctl_el0, xzr
+a64-system	51E33BD5	mrs x17, cntv_cval_el0	mrs x17, cntv_cval_el0
+a64-system	5FE31BD5	msr cntv_cval_el0, xzr	msr cntv_cval_el0, xzr
+a64-system	11E23CD5	mrs x17, cnthp_tval_el2	mrs x17, cnthp_tval_el2
+a64-system	1FE21CD5	msr cnthp_tval_el2, xzr	msr cnthp_tval_el2, xzr
+a64-system	31E23CD5	mrs x17, cnthp_ctl_el2	mrs x17, cnthp_ctl_el2
+a64-system	3FE21CD5	msr cnthp_ctl_el2, xzr	msr cnthp_ctl_el2, xzr
+a64-system	51E23CD5	mrs x17, cnthp_cval_el2	mrs x17, cnthp_cval_el2
+a64-system	5FE21CD5	msr cnthp_cval_el2, xzr	msr cnthp_cval_el2, xzr
+a64-system	11E23FD5	mrs x17, cntps_tval_el1	mrs x17, cntps_tval_el1
+a64-system	1FE21FD5	msr cntps_tval_el1, xzr	msr cntps_tval_el1, xzr
+a64-system	31E23FD5	mrs x17, cntps_ctl_el1	mrs x17, cntps_ctl_el1
+a64-system	3FE21FD5	msr cntps_ctl_el1, xzr	msr cntps_ctl_el1, xzr
+a64-system	51E23FD5	mrs x17, cntps_cval_el1	mrs x17, cntps_cval_el1
+a64-system	5FE21FD5	msr cntps_cval_el1, xzr	msr cntps_cval_el1, xzr

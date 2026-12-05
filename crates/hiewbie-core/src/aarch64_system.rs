@@ -310,6 +310,7 @@ const REGISTERS: &[(u32, &str, bool)] = &[
     (0xc290, "esr_el1", true),
     (0xc300, "far_el1", true),
     (0xc600, "vbar_el1", true),
+    (0xc708, "cntkctl_el1", true),
     (0xd801, "ctr_el0", false),
     (0xd807, "dczid_el0", false),
     (0xda10, "nzcv", true),
@@ -321,6 +322,20 @@ const REGISTERS: &[(u32, &str, bool)] = &[
     (0xdf00, "cntfrq_el0", true),
     (0xdf01, "cntpct_el0", false),
     (0xdf02, "cntvct_el0", false),
+    (0xdf10, "cntp_tval_el0", true),
+    (0xdf11, "cntp_ctl_el0", true),
+    (0xdf12, "cntp_cval_el0", true),
+    (0xdf18, "cntv_tval_el0", true),
+    (0xdf19, "cntv_ctl_el0", true),
+    (0xdf1a, "cntv_cval_el0", true),
+    (0xe703, "cntvoff_el2", true),
+    (0xe708, "cnthctl_el2", true),
+    (0xe710, "cnthp_tval_el2", true),
+    (0xe711, "cnthp_ctl_el2", true),
+    (0xe712, "cnthp_cval_el2", true),
+    (0xff10, "cntps_tval_el1", true),
+    (0xff11, "cntps_ctl_el1", true),
+    (0xff12, "cntps_cval_el1", true),
 ];
 
 const PAIRED_REGISTERS: &[(u32, &str, bool)] = &[
