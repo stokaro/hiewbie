@@ -1672,20 +1672,17 @@ fn ne_header_keeps_entry_and_raw_module_record_when_one_name_is_damaged() {
 #[test]
 fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
     for (width, height) in [(80, 25), (100, 35)] {
-        let mut link1 = ne::with_link3(0x30);
-        link1[ne::HEADER + 2] = 1;
-        let mut link2 = ne::with_link3(0x32);
-        link2[ne::HEADER + 2] = 2;
-        for (table, original) in [
-            (0x30, link1),
-            (0x32, link2),
-            (0x30, ne::with_link3(0x30)),
-            (0x32, ne::with_link3(0x32)),
-            (0x34, ne::with_link3(0x34)),
-            (0x34, ne::with_link4(0x34, false)),
-            (0x36, ne::with_link4(0x36, false)),
-            (0x40, ne::with_link4(0x40, false)),
+        for (major, table) in [
+            (1, 0x30),
+            (2, 0x32),
+            (3, 0x30),
+            (3, 0x32),
+            (3, 0x34),
+            (4, 0x34),
+            (4, 0x36),
+            (4, 0x40),
         ] {
+            let original = ne::with_early_linker(major, table);
             let mut ui = ui(&original);
             ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
             key(&mut ui, KeyCode::F(8));
@@ -1699,6 +1696,8 @@ fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
             assert!(summary.contains(target_os), "{summary}");
             assert_eq!(summary.contains("9 def."), table < 0x34);
             assert!(summary.contains("Segment alignment shift"), "{summary}");
+            assert!(summary.contains(&format!("{major}.00")), "{summary}");
+            assert!(summary.contains("21 03"), "{summary}");
             assert!(summary.contains(&format!("{table:04X}/{:08X}", ne::HEADER + table)));
             key(&mut ui, KeyCode::F(2));
             let flags = screen(&mut ui, width, height);
@@ -1708,6 +1707,13 @@ fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
                 "Other flags: 00"
             };
             assert!(flags.contains(other_flags), "{flags}");
+            assert!(flags.contains("Program flags: 21"), "{flags}");
+            assert!(flags.contains("Applications flags: 03"), "{flags}");
+            assert!(flags.contains("Instructions       (2): 80286"), "{flags}");
+            assert!(
+                flags.contains("Application type   (3): Uses P.M. API"),
+                "{flags}"
+            );
             assert_eq!(flags.contains("Gangload area"), !compact);
             key(&mut ui, KeyCode::Esc);
             assert_eq!(screen(&mut ui, width, height), summary);

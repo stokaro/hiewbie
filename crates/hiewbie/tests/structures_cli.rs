@@ -2698,10 +2698,14 @@ fn compact_ne_cli_repairs_one_module_offset_without_renumbering_records() {
 fn short_ne_cli_preserves_padding_and_segment_descriptors_on_save() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("link3.exe");
-    let mut original = ne::with_link3(0x32);
+    let mut original = ne::with_early_linker(2, 0x32);
     original[ne::HEADER + 0x30..ne::HEADER + 0x32].copy_from_slice(&[0x5a, 0xa5]);
     fs::write(&path, &original).unwrap();
     let headers = text(invoke(&path, &["--headers"]));
+    assert!(
+        headers.contains("NE.Flags = 0x321; FO 000000000000008C+2"),
+        "{headers}"
+    );
     for absent in ["SectorShift", "MovableEntryCount", "TargetOS"] {
         assert!(!headers.contains(absent), "{headers}");
     }
@@ -2715,10 +2719,19 @@ fn short_ne_cli_preserves_padding_and_segment_descriptors_on_save() {
     }
     let mut document = Document::new(FileSource::open(&path).unwrap());
     document.overwrite(FileOffset::new(0x400), &[0x7f]).unwrap();
+    document
+        .overwrite(FileOffset::new((ne::HEADER + 0x0c) as u64), &[0x25])
+        .unwrap();
     save_document(&mut document).unwrap();
     original[0x400] = 0x7f;
+    original[ne::HEADER + 0x0c] = 0x25;
     assert_eq!(fs::read(&path).unwrap(), original);
     assert_eq!(text(invoke(&path, &["--structures"])), structures);
+    let updated = text(invoke(&path, &["--headers"]));
+    assert!(updated.contains("NE.Flags = 0x325; FO 000000000000008C+2"));
+    for absent in ["SectorShift", "MovableEntryCount", "TargetOS"] {
+        assert!(!updated.contains(absent), "{updated}");
+    }
 }
 
 #[test]

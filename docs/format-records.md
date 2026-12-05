@@ -682,7 +682,15 @@ Hiewbie's 512-byte-sector fallback reached the generated code and data at
 `204h` and `400h`. On the two allocation-only probes, HIEW jumped to file
 offset zero. Hiewbie kept the selected segment, the prior file position, and
 the navigation history. The generated inputs and their modification times
-were unchanged. The low linker-major fixtures retain bundled entry tables.
+were unchanged. The portable replay repeats all eight header boundaries,
+keeps the common `0321h` flag word at its exact two-byte source, and checks
+the independent entry, module-reference, imported-name, and segment-table
+records. The compact layouts omit the target OS, resource count, expected
+version, and additional flags instead of reading those values from padding or
+the following segment descriptor. A headless edit changes one common flag
+byte and one segment byte, saves the exact result, and leaves the absent-field
+set and loader records unchanged. The low linker-major fixtures retain bundled
+entry tables.
 Period binaries with a different entry layout still require independent
 qualification. [Compact header navigation measurements](evidence/hiew-8.63-windows-ne-headers.json) · [Microsoft entry table description](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/).
 

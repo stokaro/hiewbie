@@ -306,8 +306,10 @@ pub fn seeds() -> Vec<Seed> {
         ("ne-relocations", ne_fixture::with_fixups()),
         ("ne-iterated", ne_fixture::with_iterated(true)),
         ("ne-iterated-fixups", ne_fixture::with_iterated_fixups()),
-        ("ne-link3-short", ne_fixture::with_link3(0x30)),
-        ("ne-link3-aligned", ne_fixture::with_link3(0x34)),
+        ("ne-link1-short", ne_fixture::with_early_linker(1, 0x30)),
+        ("ne-link2-short", ne_fixture::with_early_linker(2, 0x32)),
+        ("ne-link3-short", ne_fixture::with_early_linker(3, 0x30)),
+        ("ne-link3-aligned", ne_fixture::with_early_linker(3, 0x34)),
         ("ne-link4-compact", ne_fixture::with_link4(0x34, true)),
         (
             "ne-link4-bad-module-reference",
