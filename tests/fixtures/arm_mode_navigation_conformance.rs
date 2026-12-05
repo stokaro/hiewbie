@@ -130,6 +130,10 @@ pub fn check_a32_media_navigation() -> usize {
     check_a32_integer_navigation(0xe16e_1f13, 0xe16f_1f13, "clz r1, r3")
 }
 
+pub fn check_a32_register_branch_navigation() -> usize {
+    check_a32_integer_navigation(0xe12e_ff1f, 0xe12f_ff1f, "bx pc")
+}
+
 pub fn check_a32_preload_navigation() -> usize {
     check_a32_preload(
         0xf5df_f000,
