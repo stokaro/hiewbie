@@ -47,7 +47,7 @@ thumb	AFF3F980	dbg #9	dbg.w 0x9	unsupported-halfword	nop.w
 arm	950F17EE	mrc p15, #0, r0, c7, c5, #4	mrc p15, 0, r0, c7, c5, 4	mrc p15, 0, r0, c7, c5, 4	mrc p15, 0, r0, c7, c5, 4
 arm	950E07EE	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	mcr p14, 0, r0, c7, c5, 4	mcr p14, 0, r0, c7, c5, 4
 arm	950F27EE	mcr p15, #1, r0, c7, c5, #4	mcr p15, 1, r0, c7, c5, 4	mcr p15, 1, r0, c7, c5, 4	mcr p15, 1, r0, c7, c5, 4
-thumb	07EE95DF	Thumb ISB with Rt=SP	invalid	invalid-halfword	invalid
+thumb	07EE95DF	CP15 ISB with Rt=SP	mcr p15, 0, sp, c7, c5, 4	invalid-halfword	invalid
 thumb	07EE95FF	Thumb ISB with Rt=PC	invalid	invalid-halfword	invalid
 thumb	07EE950E	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	invalid-halfword	mcr p14, 0, r0, c7, c5, 4
 # CRC forms assembled by LLVM MC 23.1.6 for armv8a-none-eabi with +crc.
@@ -178,6 +178,21 @@ thumb	C2FC7F9F	stc2l p15, c9, [r2], {127}	invalid	unsupported-halfword	invalid
 thumb	07EEBA1F	mcr p15, #0, r1, c7, c10, #5	mcr p15, 0, r1, c7, c10, 5	invalid-halfword	mcr p15, 0, r1, c7, c10, 5
 thumb	42EC0E1F	mcrr p15, #0, r1, r2, c14	mcrr p15, 0, r1, r2, c14	unsupported-halfword	mcrr p15, 0, r1, r2, c14
 thumb	52EC021F	mrrc p15, #0, r1, r2, c2	mrrc p15, 0, r1, r2, c2	unsupported-halfword	mrrc p15, 0, r1, r2, c2
+# Thumb Armv8-A core-register controls from LLVM MC 23.1.6 for thumbv8a-none-eabi.
+thumb	00EE15DE	mcr p14, #0, sp, c0, c5, #0	mcr p14, 0, sp, c0, c5, 0	unsupported-halfword	invalid
+thumb	10EE10DE	mrc p14, #0, sp, c0, c0, #0	mrc p14, 0, sp, c0, c0, 0	unsupported-halfword	invalid
+thumb	0DEE50DF	mcr p15, #0, sp, c13, c0, #2	mcr p15, 0, sp, c13, c0, 2	invalid-halfword	invalid
+thumb	1DEE50DF	mrc p15, #0, sp, c13, c0, #2	mrc p15, 0, sp, c13, c0, 2	invalid-halfword	invalid
+thumb	42EC01DE	mcrr p14, #0, sp, r2, c1	mcrr p14, 0, sp, r2, c1	unsupported-halfword	invalid
+thumb	4DEC021F	mcrr p15, #0, r1, sp, c2	mcrr p15, 0, r1, sp, c2	invalid-halfword	invalid
+thumb	5DEC011E	mrrc p14, #0, r1, sp, c1	mrrc p14, 0, r1, sp, c1	invalid-halfword	invalid
+thumb	52EC02DF	mrrc p15, #0, sp, r2, c2	mrrc p15, 0, sp, r2, c2	unsupported-halfword	invalid
+thumb	17EE7EFF	mrc p15, #0, apsr_nzcv, c7, c14, #3	mrc p15, 0, apsr_nzcv, c7, c14, 3	invalid-halfword	mrc p15, 0, apsr_nzcv, c7, c14, 3
+# Field mutations retain the legacy and remaining Armv8-A operand constraints.
+thumb	0DEE50FF	MCR with PC source	invalid	invalid-halfword	invalid
+thumb	5DEC02DF	MRRC with identical SP destinations	invalid	invalid-halfword	invalid
+thumb	0DEE50D5	Generic MCR with SP source	invalid	invalid-halfword	invalid
+thumb	10FE10DE	MRC2 with SP destination	invalid	unsupported-halfword	invalid
 # A32 synchronization controls from LLVM MC 23.1.6 for armv6. Mutations use DDI 0100I.
 arm	911002E1	swp r1, r1, [r2]	swp r1, r1, [r2]	swp r1, r1, [r2]	swp r1, r1, [r2]
 arm	94304511	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]

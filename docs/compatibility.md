@@ -262,6 +262,9 @@ table does not imply that a selected backend implements every extension.
   static target.
   Undefined CP15 memory, data-processing, and secondary-register transfer
   encodings retain their four bytes and supply no static target.
+  Primary Thumb-2 CP14 and CP15 register transfers accept the Armv8-A SP
+  operand in unrestricted Decode. Earlier ARMv6T2 operand rejection keeps
+  the four stored bytes and supplies no static target.
   In classic ARMv6 Thumb, unmatched link prefixes and detached suffixes
   preserve one stored halfword. Valid paired calls retain all four bytes.
   An A32 or Thumb instruction spanning the top of the 32-bit address space

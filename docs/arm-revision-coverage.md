@@ -582,6 +582,24 @@ SIMD and floating-point treatment.
 [Arm T32 coprocessor allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=249) ·
 [Arm ARMv7 CP15 rules](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1442)
 
+Unrestricted Decode follows the Armv8-A SP operand rule for primary T32
+CP14 and CP15 `MCR`, `MRC`, `MCRR`, and `MRRC`. The ARMv6T2 profile
+retains the earlier register restriction and keeps each rejected word as
+four raw bytes. The legacy generic and second-space register forms retain
+their SP restriction. The `MRC` flag destination and the distinct
+destinations of `MRRC` continue to follow their separate encoding rules.
+[Arm DDI 0487B.a, MCR and MCRR](https://cs140e.sergio.bz/docs/ARMv8-Reference-Manual.pdf#page=3249) ·
+[Arm DDI 0487B.a, MRC and MRRC](https://cs140e.sergio.bz/docs/ARMv8-Reference-Manual.pdf#page=3271)
+
+LLVM MC 23.1.6 targeting `thumbv8a-none-eabi` assembled CP14 and CP15
+controls for all four forms, including SP in either paired-register slot.
+The [system fixture](../tests/fixtures/arm-system-revision.tsv) checks
+classic Thumb boundaries, exact operands, truncation, and rejected field
+mutations. The [stateful replay](../tests/fixtures/arm_system_conformance.rs)
+changes the profile with a previous F6 hit, checks both IT slots, and
+verifies Follow, Return, and the original source bytes of the next branch
+in both instruction byte orders.
+
 Native and WASM replay check the assembled operands and reserved cases in
 little-endian and BE32 storage. Classic Thumb keeps its two-byte boundary
 for detached call suffixes. ARMv6T2 consumes four bytes and one IT slot
