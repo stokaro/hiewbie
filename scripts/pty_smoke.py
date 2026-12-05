@@ -837,7 +837,7 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expect_input(F9, "Switch from Files to History", b"00000200")
         session.send(ESC, "Close the file overlays")
         session.send(F1 + b"\t" + RIGHT, "Open the Ctrl function menu without a modified key")
-        session.send(DOWN * 6, "Select the previous command-line file", expect_output=b"F11 PrvFil")
+        session.send(DOWN * 7, "Select the previous command-line file", expect_output=b"F11 PrvFil")
         expect_input(b"\r", "Wrap backward through the command menu", b"third")
         expect_input(b"\x1b[24;5~", "Reopen the first argument with the shortcut", FIXTURE_NAME.encode())
         session.send(F1, "Check that the reopened argument starts in Text", expect_output=b"[Text]")
