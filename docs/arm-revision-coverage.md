@@ -834,6 +834,14 @@ carry an IT condition. The [system replay](../tests/fixtures/arm_system_conforma
 checks all 32 destination values, every fixed bit inside the allocated
 forms, writeback, truncation, and valid and damaged IT blocks.
 
+On the licensed Windows HIEW 8.63 reference at 80×25 and 100×30, the
+four sampled valid A32 forms show `#UD`, while the word with a reserved
+destination of zero shows `srsdb`. In the reference's Thumb mode, the
+sampled wide instructions show an undefined first halfword and a
+separately decoded second halfword. Hiewbie `8e56d54` uses the Arm
+instruction forms and retains all four stored bytes in the rejected
+SRS rows.
+
 A32 and T32 BXJ display the source register while leaving the destination
 unset. Following the branch reports that runtime register state is required.
 The shared branch tests check both storage orders, reserved operands, and
@@ -853,6 +861,20 @@ checks LE, BE32, and BE8, exact F6 source bytes, navigation and return,
 the mapping-symbol data boundary, a virtual-only destination, and edit
 invalidation and Undo.
 [Arm PLD literal encoding and operation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=527).
+
+The same paired Windows console replay displays the three literal
+preloads in both programs. HIEW prints their computed addresses and
+reuses the destination number for two instructions that address the
+same byte. Hiewbie prints the relative operand, including negative
+zero, and gives each row a number. The arrow for the instruction that
+addresses its own byte also differs. Both show a register operand for
+the sampled PC-plus-register form.
+
+On the linked ELF32 control, native macOS PTY runs with the ARMv6 and
+ARMv6T2 profiles selected the preload with F6 and the next load with
+Ctrl+F6. Both left the source bytes and modification time intact and
+restored the terminal. The headless replay reports the two checked
+source offsets and their exact four-byte instructions.
 
 ## Profile and navigation verification
 
