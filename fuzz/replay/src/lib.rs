@@ -115,6 +115,7 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_x87_boundaries()
             + x86_decode_conformance::check_hiew_3dnow_boundaries()
             + x86_decode_conformance::check_hiew_system_boundaries()
+            + x86_decode_conformance::check_hiew_special_register_moves()
             + x86_decode_conformance::check_hiew_predicate_boundaries()
             + x86_decode_conformance::check_hiew_fma3_boundaries()
             + x86_decode_conformance::check_hiew_avx_lane_boundaries()

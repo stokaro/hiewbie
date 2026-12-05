@@ -47,6 +47,11 @@ fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
 }
 
 #[test]
+fn hiew_special_registers_preserve_operands_and_following_references() {
+    assert_eq!(conformance::check_hiew_special_register_moves(), 461);
+}
+
+#[test]
 fn hiew_3dnow_rows_preserve_full_selectors_and_truncation() {
     assert!(conformance::check_hiew_3dnow_boundaries() > 0);
 }

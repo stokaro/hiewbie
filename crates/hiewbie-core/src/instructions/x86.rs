@@ -102,10 +102,17 @@ pub(super) fn decode(
     address: VirtualAddress,
     profile: InstructionProfile,
 ) -> DecodedInstruction {
-    if let Some((length, text, status)) = hiew::fixed_row(bytes, profile) {
-        return instruction(&bytes[..length], address, text.to_owned(), status, None);
-    }
     let mode = profile.mode;
+    if let Some(row) = hiew::fixed_row(bytes, profile) {
+        let bytes = &bytes[..row.length];
+        if row.operands.is_some()
+            && !instruction_span_fits(mode, address, row.length)
+            && let Some(reason) = address_span_diagnostic(mode, address)
+        {
+            return fallback_with_reason(bytes, address, DecodeStatus::Unsupported, reason);
+        }
+        return instruction(bytes, address, row.text(), row.status, None);
+    }
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
     let (mut decoder, prefix) = decoder_at(bytes, address.get(), profile, &mut scratch);
     let decoded = decoder.decode();
@@ -141,12 +148,7 @@ pub(super) fn decode(
         length
     };
     let source_fits = instruction_span_fits(mode, address, length);
-    if !source_fits && (mode == DecodeMode::X86_64 || u32::try_from(address.get()).is_ok()) {
-        let reason = if mode == DecodeMode::X86_64 {
-            "instruction crosses the 64-bit address space"
-        } else {
-            "instruction crosses the 32-bit address space"
-        };
+    if !source_fits && let Some(reason) = address_span_diagnostic(mode, address) {
         return fallback_with_reason(&bytes[..length], address, DecodeStatus::Unsupported, reason);
     }
     let mut formatter = intel_formatter();
@@ -366,6 +368,16 @@ fn instruction_span_fits(mode: DecodeMode, start: VirtualAddress, width: usize) 
     // The 16-bit decoder's operand width does not specify a segment limit.
     // DOS and NE validate their segmented sources against the active range.
     mode == DecodeMode::X86_16 || x86_flat_span_fits(mode, start, width)
+}
+
+fn address_span_diagnostic(mode: DecodeMode, address: VirtualAddress) -> Option<&'static str> {
+    if mode == DecodeMode::X86_64 {
+        Some("instruction crosses the 64-bit address space")
+    } else if u32::try_from(address.get()).is_ok() {
+        Some("instruction crosses the 32-bit address space")
+    } else {
+        None
+    }
 }
 
 fn address_operand(instruction: &Instruction) -> Option<AddressOperand> {
@@ -795,8 +807,8 @@ fn scan_reference_candidates<E>(
         let Some(ip) = address.get().checked_add(start as u64) else {
             break;
         };
-        if let Some((length, _, _)) = hiew::fixed_row(&bytes[start..], profile) {
-            start += if bytewise { 1 } else { length };
+        if let Some(row) = hiew::fixed_row(&bytes[start..], profile) {
+            start += if bytewise { 1 } else { row.length };
             continue;
         }
         let (mut decoder, prefix) = decoder_at(&bytes[start..], ip, profile, &mut scratch);

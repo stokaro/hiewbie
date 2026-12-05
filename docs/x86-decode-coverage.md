@@ -50,6 +50,7 @@ capability entries in the [compatibility ledger](compatibility-status.md).
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
+| Special-register transfers | Control, debug, and historical test registers, plus reserved `0F 25` | 16/32/64 | Register names, ignored ModR/M mode bits, and exact reserved and LOCK boundaries. |
 | MMX and 3DNow! | `paddb`, all 256 trailing 3DNow! selector bytes and representative memory/prefix forms | 16/32/64 | MMX and all 24 defined 3DNow! selectors decode. The other selectors show `#3D` with the full instruction bytes and operands. |
 | SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. Dedicated matrices cover SSSE3 and SSE4.1 immediate and register maps, PCMPGTQ, and the shared VMX and SSE4a opcodes. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, all six legacy AES-NI opcodes, and `pclmulqdq` | 16/32/64 | Legal sampled forms decode in all three modes. Prefix rejections for legacy AES and PCLMULQDQ stop before ModR/M. |
@@ -240,6 +241,37 @@ instruction cells and the shared corpus checks byte spans, diagnostics,
 and the absence of reference metadata on rejected rows. Paired x64 Windows
 console captures matched all 672 rows in opcode cells, instruction text, and
 nonblank cell styles.
+
+### Special-register transfers
+
+The [register transfer corpus](../tests/fixtures/x86-special-registers-hiew-8.63.tsv)
+captures 441 rows from 147 synthetic inputs in licensed HIEW 8.63 on a
+Windows Server Core x64 console at 100×120. The `input` column gives each
+sequence. Pad it with `90` to 24 bytes at its recorded offset in each
+seven-sequence file. LLVM MC 23.1.6 independently confirmed the canonical
+CR0, CR4, CR8, DR0, and DR7 operand selections.
+
+The six read and write opcodes consume one ModR/M byte. The sampled
+memory-shaped ModR/M values still choose a general-purpose register and
+leave the next byte available to Decode and aligned F6. Active LOCK
+ends the row before ModR/M, with a legacy-mode exception for the control
+register forms that select CR8. The reserved `0F 25` row ends at its
+opcode, including with LOCK. In 64-bit Decode, REX.B extends the general
+register and REX.R extends the control selector. The observed debug and
+test register names use the low three selector bits.
+
+hiewbie preserves the observed operands and marks reserved control
+selectors and extended debug encodings invalid. It marks test-register
+rows invalid for 64-bit mode. TR3–TR5 are qualified for the historical
+i486 instruction set and TR6–TR7 also appear in the 80386 instruction
+set. CPU-specific availability, privilege, and DR4/DR5 alias selection
+depend on the processor and its runtime state. The portable iced-x86
+profile keeps its original rules. Shared native and WASM tests check
+operand spelling, missing ModR/M bytes, and exact F6 source offsets.
+[Intel instruction reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) ·
+[Intel 80386 reference](https://pdos.csail.mit.edu/6.828/2005/readings/i386/MOVRS.htm) ·
+[Intel486 register reference](https://bitsavers.trailing-edge.com/components/intel/80486/241731-002_Intel486_Microprocessors_and_Related_Products_Jan95.pdf#page=84) ·
+[AMD LOCK and CR8](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24594.pdf)
 
 ### Cache hints and multibyte NOP
 

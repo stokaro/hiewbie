@@ -233,6 +233,143 @@ pub fn check_hiew_system_boundaries() -> usize {
     cases + 1
 }
 
+pub fn check_hiew_special_register_moves() -> usize {
+    let mut cases = 0;
+    for row in include_str!("x86-special-registers-hiew-8.63.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let fields: Vec<_> = row.split('\t').collect();
+        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let bytes: Vec<_> = input
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect();
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        let instruction = &rows[0].instruction;
+        assert_eq!(instruction.bytes(), &bytes[..shown.len() / 2], "{row}");
+        assert!(rows[0].branch_target().is_none(), "{row}");
+        assert!(instruction.address_operand.is_none(), "{row}");
+        // The native renderer spells the operand-size override as "inc"/"dec".
+        if expected.starts_with("mov ") || expected.starts_with("#UD") {
+            let text = expected
+                .split_ascii_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(instruction.text, text, "{row}");
+        }
+        cases += 1;
+    }
+
+    for (mode, bytes, compatible, portable) in [
+        (
+            DecodeMode::X86_32,
+            [0x0f, 0x20, 0xcb],
+            DecodeStatus::InvalidEncoding,
+            DecodeStatus::Unknown,
+        ),
+        (
+            DecodeMode::X86_32,
+            [0x0f, 0x24, 0xdb],
+            DecodeStatus::Decoded,
+            DecodeStatus::Unknown,
+        ),
+        (
+            DecodeMode::X86_64,
+            [0x0f, 0x24, 0xf3],
+            DecodeStatus::InvalidForMode,
+            DecodeStatus::Unknown,
+        ),
+        (
+            DecodeMode::X86_64,
+            [0x0f, 0x20, 0x05],
+            DecodeStatus::Decoded,
+            DecodeStatus::Decoded,
+        ),
+    ] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.status, compatible, "{bytes:02x?}");
+        assert_eq!(decode(&bytes, mode, 0).status, portable, "{bytes:02x?}");
+        cases += 1;
+    }
+
+    for (mode, last, width) in [
+        (DecodeMode::X86_32, u64::from(u32::MAX), 32),
+        (DecodeMode::X86_64, u64::MAX, 64),
+    ] {
+        let bytes = [0x0f, 0x20, 0xc3];
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        for (start, status) in [
+            (last - 2, DecodeStatus::Decoded),
+            (last - 1, DecodeStatus::Unsupported),
+        ] {
+            editor
+                .dispatch(Command::SetRawBase(VirtualAddress::new(start)))
+                .unwrap();
+            let rows = editor.code_rows(1).unwrap();
+            assert_eq!(rows[0].instruction.bytes(), &bytes);
+            assert_eq!(rows[0].instruction.status, status);
+            if status == DecodeStatus::Unsupported {
+                assert!(
+                    rows[0]
+                        .instruction
+                        .text
+                        .contains(&format!("{width}-bit address space"))
+                );
+            }
+            cases += 1;
+        }
+    }
+
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let bytes = [0x0f, 0x20];
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.bytes(), &[0x0f]);
+        cases += 1;
+
+        for (prefix, branch) in [
+            (&[0x0f, 0x20, 0x05][..], 3),
+            (&[0x0f, 0x25][..], 2),
+            (&[0xf0, 0x0f, 0x21][..], 3),
+        ] {
+            let mut bytes = vec![0x90; 10];
+            bytes[..branch].copy_from_slice(prefix);
+            bytes[branch..branch + 2].copy_from_slice(&[0xeb, 7 - branch as u8]);
+            let mut editor =
+                Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+            editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let rows = editor.code_rows(2).unwrap();
+            assert_eq!(rows[0].instruction.bytes(), prefix);
+            assert_eq!(rows[1].branch_target().unwrap().address.get(), 9);
+            editor.dispatch(Command::Goto(FileOffset::new(9))).unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(1024).unwrap(),
+                Some(SearchProgress::Found(FileOffset::new(branch as u64)))
+            );
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub fn check_hiew_hint_boundaries() -> usize {
     let rows = check_hiew_boundaries(&[include_str!("x86-hints-hiew-8.63.tsv")]);
     let controls: &[(&[u8], &str)] = &[

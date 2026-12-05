@@ -375,7 +375,16 @@ fn instruction_spans(
     let instruction = &row.instruction;
     let invalid_with_operands = instruction.status == DecodeStatus::InvalidEncoding
         && (instruction.text.starts_with("lock ") || instruction.text.starts_with("#3D "));
-    if instruction.status != DecodeStatus::Decoded && !invalid_with_operands {
+    let special_register_move = mode.is_some_and(DecodeMode::is_x86)
+        && matches!(
+            instruction.status,
+            DecodeStatus::InvalidEncoding | DecodeStatus::InvalidForMode
+        )
+        && instruction.text.starts_with("mov ");
+    if instruction.status != DecodeStatus::Decoded
+        && !invalid_with_operands
+        && !special_register_move
+    {
         if instruction.status == DecodeStatus::InvalidForMode && mode == Some(DecodeMode::X86_64) {
             return vec![Span::raw("#UD(64)")];
         }
@@ -1071,8 +1080,10 @@ fn append_immediate_comment(spans: &mut Vec<Span<'static>>, bytes: impl Iterator
 }
 
 fn punctuated_register(source: &str) -> Option<(&str, &str)> {
-    if let Some(tail) = source.strip_prefix("mm?") {
-        return Some(("mm?", tail));
+    for register in ["mm?", "CR?"] {
+        if let Some(tail) = source.strip_prefix(register) {
+            return Some((register, tail));
+        }
     }
     let tail = source.strip_prefix("st")?;
     if matches!(tail.as_bytes(), [b'(', b'0'..=b'7', b')', ..]) {
