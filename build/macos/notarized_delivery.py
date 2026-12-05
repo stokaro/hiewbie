@@ -181,12 +181,14 @@ def native_checks(target, binary, out, apple, config):
         raise RuntimeError("Runner does not have standard Gatekeeper assessments enabled")
     command(["xcrun", "swift", Path(__file__).with_name("quarantine_download.swift"), binary],
             out / "quarantine-api.log")
-    before = os.getxattr(binary, "com.apple.quarantine").decode()
+    before = command(["/usr/bin/xattr", "-p", "com.apple.quarantine", binary],
+                     out / "quarantine-before.log").stdout.strip()
     if not before:
         raise ValueError("The download quarantine attribute is absent")
     # This first execution precedes any check-notarization / spctl assessment.
     version = terminal_launch(binary, out)
-    after = os.getxattr(binary, "com.apple.quarantine").decode()
+    after = command(["/usr/bin/xattr", "-p", "com.apple.quarantine", binary],
+                    out / "quarantine-after.log").stdout.strip()
     if not after:
         raise ValueError("The download quarantine attribute disappeared")
     command(["codesign", "--verify", "--strict", "--verbose=4", "-R=notarized",

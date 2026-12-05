@@ -42,6 +42,8 @@ class DeliveryTests(unittest.TestCase):
                 output = self.signature if args[0:2] == ["codesign", "--display"] else ""
                 if args == ["spctl", "--status"]:
                     output = "assessments enabled" if enabled else "assessments disabled"
+                if args[:3] == ["/usr/bin/xattr", "-p", "com.apple.quarantine"]:
+                    output = "quarantine present\n"
                 return subprocess.CompletedProcess(args, 0, output, "")
 
             def launch(*args):
@@ -52,8 +54,7 @@ class DeliveryTests(unittest.TestCase):
             binary.write_bytes(b"signed executable")
             with mock.patch.object(delivery.candidate, "require_native"), \
                     mock.patch.object(delivery, "command", side_effect=command), \
-                    mock.patch.object(delivery, "terminal_launch", side_effect=launch), \
-                    mock.patch.object(delivery.os, "getxattr", return_value=b"quarantine present"):
+                    mock.patch.object(delivery, "terminal_launch", side_effect=launch):
                 if enabled:
                     result = delivery.native_checks("aarch64-apple-darwin", binary, self.root,
                                                     self.apple, self.config)
