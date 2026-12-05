@@ -5,7 +5,7 @@ mod netware_fixture;
 
 #[test]
 fn sharelib_preserves_checked_byte_ranges_and_independent_host_metadata() {
-    assert_eq!(conformance::check_shared(), 10);
+    assert_eq!(conformance::check_shared(), 13);
 }
 
 #[test]

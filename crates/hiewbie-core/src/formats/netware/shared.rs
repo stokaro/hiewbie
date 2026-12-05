@@ -116,42 +116,39 @@ impl Shared {
             }
         }
 
+        let mut claims = [None; 2];
         let mut payloads = [None; 2];
         for (index, &(start, length)) in trusted[..2].iter().enumerate() {
             if length == 0 {
                 continue;
             }
             let at = u64::from(start);
-            let range = reader.range(at, u64::from(length));
-            if let Ok(range) = range
+            if let Ok(range) = reader.range(at, u64::from(length))
                 && at >= header_end
             {
+                claims[index] = Some(range);
                 image.file_inventory.claim_independent(Ok(range));
+                if !occupied.iter().any(|owner| overlaps(range, *owner)) {
+                    payloads[index] = Some(range);
+                    continue;
+                }
             }
-            if let Ok(range) = range
-                && at >= header_end
-                && !occupied.iter().any(|owner| overlaps(range, *owner))
-            {
-                payloads[index] = Some(range);
-            } else {
-                self.note(
-                    reader,
-                    image,
-                    index,
-                    "invalid, truncated, or overlapping shared range",
-                )?;
-            }
+            self.note(
+                reader,
+                image,
+                index,
+                "invalid, truncated, or overlapping shared range",
+            )?;
         }
-        if let [Some(code), Some(data)] = payloads
+        if let [Some(code), Some(data)] = claims
             && overlaps(code, data)
         {
             self.note(reader, image, 0, "shared code and data overlap")?;
             payloads = [None; 2];
-            // Neither declaration can furnish a target, but neither span is
-            // available for interpreting table starts or contents.
-            occupied.extend([code, data]);
         }
-        occupied.extend(payloads.iter().flatten().copied());
+        // A conflict makes the range unsafe to follow. Its backed bytes
+        // still exclude table starts and bound tables that begin earlier.
+        occupied.extend(claims.into_iter().flatten());
         let [code, data] = payloads;
         let [_, _, fixups, imports, publics, debug] = trusted;
         let sections = Sections { code, data };

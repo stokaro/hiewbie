@@ -967,9 +967,11 @@ header can be opened as its own record. GNU `nlmconv` can omit the
 subordinate header when copying its payload. The same checked descriptors
 work in both layouts. Invalid extents, conflicting headers, overlapping
 ranges, and unsupported embedded versions withhold the affected
-destinations. Independent checked records stay available. Packed
-payloads and the remaining vendor payload layouts stay outside this
-inspection.
+destinations. An in-file shared payload that overlaps another extent still
+bounds loader tables. A table cannot start in or cross the rejected payload
+range. Independent checked records stay available. Packed payloads and the
+remaining vendor payload layouts stay outside this inspection.
+[Novell NDK on NLMPACK](https://www.novell.com/documentation/developer/clib/pdfdoc/ndev_enu/ndev_enu.pdf#page=93) ·
 [Open Watcom SHARELIB writer](https://github.com/open-watcom/open-watcom-v2/blob/1092722bef724c5c55169e6bce55f18409c4eca7/bld/wl/c/loadnov.c#L319-L358) ·
 [GNU nlmconv SHARELIB writer](https://gnu.googlesource.com/binutils-gdb/+/0fda6bd286fe931a998c4d5322ad12a4ed610f87/binutils/nlmconv.c).
 
