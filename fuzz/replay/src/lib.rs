@@ -224,7 +224,9 @@ pub fn replay(target: Target) -> usize {
             + thumb_integer_conformance::check_thumb_link_and_pc_move()
             + thumb_integer_conformance::check_a32_fetch_address_limit()
     } else if target == Target::FormatsSymbols {
-        pe_export_recovery::check() + formats::check_coff_auxiliary_overrun()
+        pe_export_recovery::check()
+            + formats::check_pe_ordinary_import_recovery()
+            + formats::check_coff_auxiliary_overrun()
     } else {
         0
     };

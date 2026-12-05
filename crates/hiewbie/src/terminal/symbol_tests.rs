@@ -334,13 +334,18 @@ fn symbol_dialog_refreshes_saved_names_and_escapes_untrusted_text() {
 }
 
 #[test]
-fn symbol_errors_do_not_disable_header_or_code_navigation() {
+fn damaged_import_thunks_preserve_header_and_code_navigation() {
     let mut original = fixtures::pe64();
     fixtures::put32(&mut original, 0x300, u32::MAX);
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(7));
-    assert!(screen(&mut ui, 80, 25).contains("symbol inspection unavailable"));
+    let imports = screen(&mut ui, 80, 25);
+    assert!(
+        imports.contains("dependency no target demo.dll"),
+        "{imports}"
+    );
+    assert!(imports.contains("Record FO 300+14"), "{imports}");
     key(&mut ui, KeyCode::F(8));
     assert!(screen(&mut ui, 80, 25).contains("No DLL descriptors available"));
     key(&mut ui, KeyCode::Esc);

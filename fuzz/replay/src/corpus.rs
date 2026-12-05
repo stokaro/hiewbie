@@ -555,6 +555,29 @@ pub fn seeds() -> Vec<Seed> {
         "pe64-same-name-bound-and-delay",
         pe_loader::with_ordinary_import(64, false, true),
     );
+    for (bits, name, table) in [
+        (
+            32,
+            "pe32-empty-ordinary-dll-name",
+            "pe32-unterminated-ordinary-iat",
+        ),
+        (
+            64,
+            "pe64-empty-ordinary-dll-name",
+            "pe64-unterminated-ordinary-iat",
+        ),
+    ] {
+        add(
+            Target::FormatsSymbols,
+            name,
+            pe_loader::with_empty_ordinary_dll_name(bits),
+        );
+        add(
+            Target::FormatsSymbols,
+            table,
+            pe_loader::with_unterminated_ordinary_iat(bits),
+        );
+    }
     add(
         Target::FormatsSymbols,
         "pe32-ordinal-forwarder",

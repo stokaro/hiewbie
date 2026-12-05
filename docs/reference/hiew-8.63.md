@@ -1571,6 +1571,18 @@ candidate used Enter to open the checked slot from the Imports list. The
 checks the three transitions on both PE classes at both window sizes. The
 remaining table rendering and resource interactions are open.
 
+A registered Windows x64 follow-up at 80×25 and 100×35 used generated PE32
+and PE32+ files with three ordinary DLL descriptors and an independent delay
+import. HIEW kept the neighboring DLLs visible when the middle descriptor
+had an empty name or its IAT lacked the required matching terminator. The
+empty name appeared blank in the picker. With the mismatched IAT, HIEW
+listed the middle import and reported that its target was unavailable when
+asked to follow it. Hiewbie keeps the checked neighbors and delay imports
+and represents the damaged group by its descriptor. The picker labels an
+empty name by descriptor ordinal, and R opens the descriptor at file offset
+`714h`.
+[Generated fixtures](../../tests/fixtures/pe_loader.rs).
+
 Registered F12 runs on both PE classes at 80×25 and 100×35 covered
 resources with shared data entries and resources with distinct types,
 payload sizes, and offsets. On the distinct fixture, F2 sorted by numeric

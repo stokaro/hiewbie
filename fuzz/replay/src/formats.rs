@@ -5,6 +5,39 @@ use hiewbie_core::{Document, FileOffset, formats, symbols};
 
 use crate::{source::Source, word};
 
+pub(crate) fn check_pe_ordinary_import_recovery() -> usize {
+    use crate::pe_loader as fixture;
+    use hiewbie_core::MemorySource;
+
+    let mut cases = 0;
+    for bits in [32, 64] {
+        for input in [
+            fixture::with_empty_ordinary_dll_name(bits),
+            fixture::with_unterminated_ordinary_iat(bits),
+        ] {
+            let mut document = Document::new(MemorySource::new(input));
+            let image = formats::inspect(&mut document, None).unwrap().unwrap();
+            let table = symbols::inspect(&mut document, &image).unwrap();
+            let [first, damaged, last, delay] = table.pe_import_descriptors() else {
+                panic!("missing independently checked PE DLL descriptors");
+            };
+            assert_eq!(table.entries[first.symbols.start].name, "alpha_fn");
+            assert_eq!(damaged.symbols.len(), 1);
+            let row = &table.entries[damaged.symbols.start];
+            assert_eq!(row.record.offset, FileOffset::new(0x714));
+            assert_eq!(row.record.len, 20);
+            assert_eq!(row.target, symbols::SymbolTarget::Unavailable);
+            let next = &table.entries[last.symbols.start];
+            assert_eq!(next.name, "omega_fn");
+            assert_eq!(next.target.file_offset(&image), Ok(FileOffset::new(0x780)));
+            assert_eq!(table.entries[delay.symbols.start].name, "named_symbol");
+            assert!(!document.is_dirty());
+            cases += 1;
+        }
+    }
+    cases
+}
+
 pub(crate) fn check_coff_auxiliary_overrun() -> usize {
     use crate::pe_loader::coff_auxiliary as fixture;
     use hiewbie_core::MemorySource;

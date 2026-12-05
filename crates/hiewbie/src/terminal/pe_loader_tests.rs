@@ -105,6 +105,45 @@ fn pe_dll_picker_handles_empty_and_stale_descriptors() {
 }
 
 #[test]
+fn malformed_ordinary_dll_has_a_raw_record_and_no_slot_in_the_native_picker() {
+    for (bits, terminal_width) in [(32, 80), (32, 100), (64, 80), (64, 100)] {
+        let original = fixture::with_empty_ordinary_dll_name(bits);
+        let mut ui = ui(&original);
+        let cursor = ui.editor.cursor();
+        let history = ui.editor.navigation_order();
+        for action in [KeyCode::F(8), KeyCode::F(7), KeyCode::F(7), KeyCode::Down] {
+            key(&mut ui, action);
+        }
+        let picker = screen(&mut ui, terminal_width, 30);
+        for row in ["alpha.dll", "<ordinary DLL descriptor 2>", "omega.dll"] {
+            assert!(picker.contains(row), "{row}: {picker}");
+        }
+        key(&mut ui, KeyCode::Enter);
+        let selected = screen(&mut ui, terminal_width, 30);
+        assert!(selected.contains("Record FO 714+14"), "{selected}");
+        assert!(!selected.contains("middle_fn"), "{selected}");
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.message.contains("no checked import pointer slot"));
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.navigation_order(), history);
+        key(&mut ui, KeyCode::Esc);
+        assert!(screen(&mut ui, terminal_width, 30).contains("Dir"));
+
+        for action in [
+            KeyCode::F(7),
+            KeyCode::F(7),
+            KeyCode::Down,
+            KeyCode::Char('r'),
+        ] {
+            key(&mut ui, action);
+        }
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x714));
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
 fn bound_dependency_can_follow_its_record_with_no_runtime_target() {
     let mut original = fixture::image(32, true);
     let delay_descriptor = 0x98 + 96 + 13 * 8;

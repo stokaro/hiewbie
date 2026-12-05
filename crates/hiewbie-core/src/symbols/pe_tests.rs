@@ -142,6 +142,14 @@ fn invalid(bytes: Vec<u8>, expected: &str) {
     assert!(error.to_string().contains(expected), "{error}");
 }
 
+fn invalid_code_imports(bytes: Vec<u8>, expected: &str) {
+    let (mut document, image) = loaded(bytes);
+    let mut reader = super::super::relocation_reader(&mut document, &image).unwrap();
+    let error = code_imports(&mut reader, &image).unwrap_err();
+    assert!(matches!(error, FormatError::Invalid { .. }), "{error}");
+    assert!(error.to_string().contains(expected), "{error}");
+}
+
 #[test]
 fn pe32_and_pe64_keep_aliases_ordinals_forwarders_and_iat_slots_distinct() {
     for bits in [32, 64] {
@@ -297,35 +305,42 @@ fn reserved_import_bits_and_disguised_bound_addresses_are_rejected() {
         let mut bytes = fixture(bits);
         let flag = if bits == 64 { 1u64 << 63 } else { 1u64 << 31 };
         set_thunk(&mut bytes, bits, 0x500, flag | 0x1_0000);
-        invalid(bytes, "reserved bits");
+        let table = inspect(bytes.clone()).unwrap();
+        assert!(
+            table
+                .entries
+                .iter()
+                .any(|row| row.name == "Alpha" && row.kind == SymbolKind::Export)
+        );
+        invalid_code_imports(bytes, "reserved bits");
     }
     let mut bytes = fixture(64);
     put64(&mut bytes, 0x500, 0x0000_7fff_1234_5678);
-    invalid(bytes, "reserved bits or bound address");
+    invalid_code_imports(bytes, "reserved bits or bound address");
     let mut bytes = fixture(32);
     put32(&mut bytes, 0x400, 0);
     put32(&mut bytes, 0x540, 0x7000_0000);
-    invalid(bytes, "unmapped");
+    invalid_code_imports(bytes, "unmapped");
 }
 
 #[test]
 fn descriptors_lookup_tables_and_iats_require_bounded_terminators() {
     let mut bytes = fixture(32);
     dir(&mut bytes, 32, 1, 0x1200, 20);
-    invalid(bytes, "unterminated PE import directory");
+    invalid_code_imports(bytes, "unterminated PE import directory");
     let mut bytes = fixture(32);
     put32(&mut bytes, 0x548, 1);
-    invalid(bytes, "IAT lacks its matching terminator");
+    invalid_code_imports(bytes, "IAT lacks its matching terminator");
     let mut bytes = fixture(32);
     put32(&mut bytes, 0x400, 0x17fc);
     put32(&mut bytes, 0x9fc, 0x8000_0007);
-    invalid(bytes, "unmapped");
+    invalid_code_imports(bytes, "unmapped");
     let mut bytes = fixture(64);
     put32(&mut bytes, 0x400, 0x17fc);
-    invalid(bytes, "no contiguous file bytes");
+    invalid_code_imports(bytes, "no contiguous file bytes");
     let mut bytes = fixture(64);
     put32(&mut bytes, 0x410, 0);
-    invalid(bytes, "missing PE import address table");
+    invalid_code_imports(bytes, "missing PE import address table");
 }
 
 #[test]
@@ -349,7 +364,7 @@ fn export_counts_ordinals_and_rva_ranges_are_checked_before_allocation() {
     invalid(bytes, "ordinal overflow");
     let mut bytes = fixture(64);
     dir(&mut bytes, 64, 1, 0xffff_fff0, 40);
-    invalid(bytes, "RVA span exceeds 32 bits");
+    invalid_code_imports(bytes, "RVA span exceeds 32 bits");
     let mut bytes = fixture(32);
     put32(&mut bytes, 0x250, u32::MAX);
     invalid(bytes, "virtual address exceeds 32 bits");
@@ -829,6 +844,99 @@ fn pe_dll_descriptors_own_only_their_ordinary_or_delay_rows() {
             );
             assert!(!document.is_dirty());
         }
+    }
+}
+
+#[test]
+fn malformed_ordinary_import_keeps_checked_descriptors_and_independent_symbols() {
+    use loader_fixture as f;
+    for bits in [32, 64] {
+        for bad_name in [true, false] {
+            let (input, label, diagnostic) = if bad_name {
+                (
+                    f::with_empty_ordinary_dll_name(bits),
+                    "<ordinary DLL descriptor 2>",
+                    "empty PE symbol name",
+                )
+            } else {
+                (
+                    f::with_unterminated_ordinary_iat(bits),
+                    "middle.dll",
+                    "IAT lacks its matching terminator",
+                )
+            };
+            invalid_code_imports(input.clone(), diagnostic);
+            let (mut document, image) = loaded(input);
+            let table = super::super::inspect(&mut document, &image).unwrap();
+            let [first, damaged, last, delay] = table.pe_import_descriptors() else {
+                panic!("expected all four independently checked descriptor ranges");
+            };
+            assert_eq!(first.name, "alpha.dll");
+            assert_eq!(damaged.name, label);
+            assert_eq!(last.name, "omega.dll");
+            assert_eq!(delay.kind, PeImportKind::Delay);
+            let [metadata] = &table.entries[damaged.symbols.clone()] else {
+                panic!("a failed descriptor may expose only its own raw record");
+            };
+            assert_eq!(metadata.name, label);
+            assert_eq!(metadata.kind, SymbolKind::Dependency);
+            assert_eq!(metadata.target, SymbolTarget::Unavailable);
+            assert_eq!(metadata.record, damaged.record);
+            assert_eq!(metadata.record.offset, FileOffset::new(0x714));
+            assert_eq!(metadata.record.len, 20);
+            assert!(metadata.detail.contains(diagnostic), "{}", metadata.detail);
+            assert_eq!(table.entries[first.symbols.start].name, "alpha_fn");
+            let omega = &table.entries[last.symbols.start];
+            assert_eq!(omega.name, "omega_fn");
+            assert_eq!(omega.target.file_offset(&image).unwrap().get(), 0x780);
+            assert_eq!(table.entries[delay.symbols.start].name, "named_symbol");
+            for name in ["forward.dll", "local"] {
+                assert!(table.entries.iter().any(|entry| entry.name == name));
+            }
+            assert!(!table.entries.iter().any(|entry| entry.name == "middle_fn"));
+            assert!(!document.is_dirty());
+        }
+    }
+}
+
+#[test]
+fn ordinary_imports_keep_only_the_checked_descriptor_prefix() {
+    use loader_fixture as f;
+    for bits in [32, 64] {
+        // The size covers one whole descriptor and part of the second.
+        let mut partial_row = f::with_three_ordinary_imports(bits);
+        dir(&mut partial_row, bits, 1, f::rva(f::ORDINARY), 23);
+        let table = inspect(partial_row).unwrap();
+        assert_eq!(table.pe_import_descriptors()[0].name, "alpha.dll");
+        assert_eq!(table.pe_import_descriptors()[1].kind, PeImportKind::Delay);
+        assert!(table.notes.iter().any(|note| note.contains("unterminated")));
+
+        // The oversized directory extends past its mapping. Its prefix and
+        // terminating row remain backed in the same section.
+        let mut oversized = f::with_three_ordinary_imports(bits);
+        dir(&mut oversized, bits, 1, f::rva(f::ORDINARY), 0x300);
+        let table = inspect(oversized).unwrap();
+        assert_eq!(table.pe_import_descriptors().len(), 4);
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("unchecked declared extent"))
+        );
+
+        // No complete descriptor can be read at this address.
+        let mut unavailable = f::with_three_ordinary_imports(bits);
+        dir(&mut unavailable, bits, 1, f::rva(0x7f8), 40);
+        let table = inspect(unavailable).unwrap();
+        assert_eq!(table.pe_import_descriptors().len(), 1);
+        assert_eq!(table.pe_import_descriptors()[0].kind, PeImportKind::Delay);
+        assert!(table.entries.iter().any(|entry| entry.name == "local"));
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("ordinary import directory"))
+        );
     }
 }
 

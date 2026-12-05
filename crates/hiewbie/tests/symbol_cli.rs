@@ -128,6 +128,40 @@ fn cli_keeps_other_symbols_when_a_forwarder_has_no_terminator() {
 }
 
 #[test]
+fn cli_keeps_checked_pe_symbols_around_a_malformed_dll_descriptor() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("unavailable-import.exe");
+    for bits in [32, 64] {
+        let original = pe_loader::with_empty_ordinary_dll_name(bits);
+        fs::write(&path, &original).unwrap();
+        let symbols = text(invoke(&path, "--symbols"));
+        for entry in [
+            "import alpha_fn",
+            "import omega_fn",
+            "import named_symbol",
+            "symbol local",
+        ] {
+            assert!(symbols.contains(entry), "{entry}: {symbols}");
+        }
+        let start = symbols
+            .find("dependency <ordinary DLL descriptor 2>")
+            .unwrap();
+        let raw_entry = symbols[start..]
+            .lines()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(raw_entry.contains("Target: unavailable"), "{raw_entry}");
+        assert!(
+            raw_entry.contains("Record: FO 0000000000000714+14"),
+            "{raw_entry}"
+        );
+        assert!(!symbols.contains("middle_fn"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
 fn cli_symbol_output_is_bounded_and_escapes_names() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("bounded.exe");

@@ -54,6 +54,16 @@ unavailable. The separate bound-import directory remains visible in the
 unfiltered import view. A rejected optional delay table drops its descriptors
 together with its partial symbol rows.
 
+Ordinary import inspection can retain a complete DLL descriptor when its
+name or paired thunk tables are malformed. The descriptor owns one raw
+metadata row with an unavailable target and a diagnostic. Thunk rows from
+that descriptor are discarded. Later descriptors remain independently
+inspectable. A damaged directory extent limits the walk to the contiguous
+checked prefix of complete descriptors. Code operand labels continue to
+require complete import tables. Independent delay, bound, and COFF tables
+remain accessible if ordinary descriptor inspection reports a local error.
+[PE import directory layout](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-directory-table)
+
 PE export rows retain the exact stored RVA, name presence, and optional
 forwarder string. The PE export list uses this metadata to sort and filter
 its rows while keeping the shared symbol index for navigation. An ordinal

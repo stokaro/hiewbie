@@ -1423,6 +1423,11 @@ follows the checked descriptor bytes. R in the import list follows the
 selected import's own metadata. A bound-only ordinary import retains its
 dependency record when names are unavailable.
 
+A malformed ordinary import keeps a checked 20-byte DLL record when
+available. Its row shows the diagnostic and has no pointer-slot target.
+R opens the original descriptor. The other checked DLLs and their imports
+remain available.
+
 In the PE import list, Enter and F11 Refer start the same shared scan and
 open the first checked reference to the selected slot. This can be an
 ordinary memory operand. J goes directly to the local pointer slot.
