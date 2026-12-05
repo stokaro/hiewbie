@@ -494,6 +494,20 @@ pub fn seeds() -> Vec<Seed> {
             dyld_fixture::four_byte_chains(format),
         );
     }
+    for format in [4, 8, 11, 13] {
+        add(
+            Target::FormatsSymbols,
+            &format!("macho-dyld-cache-rebase-{format}"),
+            dyld_fixture::cache_chains(format),
+        );
+    }
+    for (format, vm_offsets) in [(5, false), (6, false), (6, true), (7, true)] {
+        add(
+            Target::FormatsSymbols,
+            &format!("macho-firmware-chains-{format}-vm-{vm_offsets}"),
+            dyld_fixture::firmware_chains(format, vm_offsets, false),
+        );
+    }
     add(
         Target::FormatsSymbols,
         "macho-dyld-classic",

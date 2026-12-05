@@ -1440,6 +1440,33 @@ fn arm64e_rebase_does_not_supply_an_unsigned_indirect_branch_value() {
 }
 
 #[test]
+fn cache_offset_equal_to_local_address_does_not_supply_an_indirect_target() {
+    use dyld_fixture as f;
+
+    let mut bytes = f::cache_chains(11);
+    let slot = f::SLOT + 16;
+    let origin = branch_to_macho_slot(&mut bytes, slot, true);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor.dispatch(Command::Goto(origin)).unwrap();
+    let history = editor.navigation_order();
+    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    assert!(
+        error.to_string().contains("requires runtime loader state"),
+        "{error}"
+    );
+    assert_eq!(editor.cursor(), origin);
+    assert_eq!(editor.navigation_order(), history);
+
+    editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(slot as u64));
+    assert_eq!(editor.mode(), crate::ViewMode::Hex);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn fat_reference_scan_reloads_dyld_metadata_after_switching_slices() {
     use dyld_fixture as f;
 

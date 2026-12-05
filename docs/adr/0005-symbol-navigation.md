@@ -270,12 +270,39 @@ uniquely. Zero-fill and addresses at the end of a segment retain their
 stored record without a file target. The test corpus verifies an
 authenticated F6 hit, a one-past-end address beside a mapped segment, and
 the exact slot offsets in a fat64 member above 4 GiB. Unsupported pointer
-layouts retain their segment descriptor. Shared-cache formats 4 and 13 and
-kernel-cache formats 8 and 11 require cache-specific addressing context.
-Firmware `__chain_starts` sections remain outside the
-`LC_DYLD_CHAINED_FIXUPS` page reader.
+layouts retain their segment descriptor.
 [Pinned segmented layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L177-L196) ·
 [Pinned stride and segment addressing](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L721-L758).
+
+Shared-cache formats 4 and 13 expose the stored four- and eight-byte slots,
+respectively. Format 13 also exposes its high byte or authentication fields.
+Kernel-cache formats 8 (ARM64) and 11 (x86-64) expose eight-byte slots and the
+encoded cache level. Their next deltas advance in four-byte and one-byte units,
+respectively. The stored cache offset requires an external base, so R opens
+the stored record and F6 and Follow skip the unresolved destination. The
+tests cover unaligned x86-64 slots, overlapping links, and a stored offset that
+coincides with a valid local virtual address.
+[Pinned cache pointer layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L206-L267).
+
+The firmware `__TEXT,__chain_starts` section holds a pointer format and a
+counted array of starts relative to `__TEXT`. The `Reserved1` section field selects file
+offsets or virtual offsets. Formats 5, 6, and 7 share the checked rebase
+decoder and use four-byte deltas without the page boundaries of linked
+dyld metadata. A virtual chain stays within its owning segment. The
+section header, individual start, and stored pointer have separate records.
+Malformed counts and overlapping, unaligned, or unbacked slots keep raw
+access and do not supply a reference. The section provides no import ordinal
+table.
+[Apple firmware table layout](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L119-L138) ·
+[Apple linker offset and delta rules](https://github.com/apple-oss-distributions/ld64/blob/f60a74eaa2c99585de1dc0f2820e7a9f8aaf522c/src/ld/OutputFile.cpp#L3590-L3679).
+
+Apple linker 27106.1 produced synthetic ARMv7, ARM64, and ARM64e images
+with formats 5, 6, and 7. A deliberate virtual gap in the 64-bit fixtures
+gave distinct file and virtual start offsets. The first stored word was
+at file offset `4000h` in both ARM64 offset modes, with start values
+`4000h` and `100000h`. Native CLI inspection matched `otool` and `nm`.
+Native macOS PTY verified F6 and Backspace on all four thin variants and
+a sparse fat64 ARM64e member with a stored word at `100006000h`.
 
 An Apple Clang 21 ARM64 image adapted to format 14 had slots at
 `0x4000` and `0x8000`. Both encoded segment ordinal 1 and offset

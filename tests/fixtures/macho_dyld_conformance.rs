@@ -305,6 +305,225 @@ pub fn check_segmented_chains() -> usize {
     cases + 1
 }
 
+pub fn check_firmware_chains() -> usize {
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    for (format, vm_offsets) in [(5, false), (6, false), (6, true), (7, true)] {
+        let bytes = f::firmware_chains(format, vm_offsets, true);
+        let mut document = Document::new(MemorySource::new(bytes.clone()));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        let at = |offset| {
+            table
+                .entries
+                .iter()
+                .find(|row| row.record.offset == file(offset))
+                .unwrap_or_else(|| panic!("missing firmware record {offset:#x}: {:?}", table.notes))
+        };
+        let header = at(f::FIRMWARE_TABLE);
+        assert_eq!(header.record.len, 8);
+        assert_eq!(header.name, "Firmware chain starts");
+        assert!(header.detail.contains(if vm_offsets {
+            "virtual offsets"
+        } else {
+            "file offsets"
+        }));
+        let start = at(f::FIRMWARE_TABLE + 8);
+        assert_eq!(start.record.len, 4);
+        assert_eq!(start.target, SymbolTarget::File(file(f::FIRMWARE_SLOT)));
+        let width = if format == 5 { 4 } else { 8 };
+        for (i, offset) in [f::FIRMWARE_SLOT, f::FIRMWARE_SLOT + 12]
+            .into_iter()
+            .enumerate()
+        {
+            let row = at(offset);
+            assert_eq!(row.record.len, width);
+            if format == 7 && i == 1 {
+                assert_eq!(row.target, SymbolTarget::Unavailable);
+                assert!(row.detail.contains("authenticated key 2, diversity 0x1234"));
+            } else {
+                assert_eq!(row.target.file_offset(&image), Ok(file(f::CODE + i * 4)));
+            }
+        }
+
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        for (i, offset) in [f::FIRMWARE_SLOT, f::FIRMWARE_SLOT + 12]
+            .into_iter()
+            .enumerate()
+        {
+            editor
+                .dispatch(Command::Goto(file(f::CODE + i * 4)))
+                .unwrap();
+            assert_eq!(
+                find_reference(&mut editor),
+                SearchProgress::Found(file(offset))
+            );
+            let hit = editor.reference_relocation().unwrap();
+            assert_eq!(hit.source.offset, file(offset));
+            assert_eq!(hit.bytes(), &bytes[offset..offset + width as usize]);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+        }
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+    }
+
+    for (index, word, diagnostic) in [
+        (
+            f::FIRMWARE_TABLE + 4,
+            u32::MAX,
+            "invalid Mach-O firmware chain start count",
+        ),
+        (f::FIRMWARE_TABLE + 8, 0x3000, "lacks file backing"),
+        (
+            f::FIRMWARE_SLOT + 4,
+            1 << 19,
+            "overlapping or repeated Mach-O firmware chain slot",
+        ),
+        (f::FIRMWARE_SLOT + 4, 1 << 31, "no bind ordinal table"),
+    ] {
+        let mut bytes = f::firmware_chains(6, false, true);
+        f::put32(&mut bytes, index, word);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert!(
+            table.notes.iter().any(|note| note.contains(diagnostic)),
+            "{:?}",
+            table.notes
+        );
+        assert!(table.entries.iter().all(|row| row.name != "Rebase"));
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|row| { row.name.contains("__chain_starts") && row.target.is_some() })
+        );
+    }
+    8
+}
+
+pub fn check_cache_chains() -> usize {
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    for (format, width, delta, slots) in [
+        (
+            4,
+            4,
+            3,
+            [
+                (f::SLOT, "shared-cache offset 0x400", ""),
+                (f::SLOT + 12, "shared-cache offset 0x1400", ""),
+            ],
+        ),
+        (
+            8,
+            8,
+            3,
+            [
+                (f::SLOT + 4, "kernel-cache level 2, offset 0x400", ""),
+                (
+                    f::SLOT + 16,
+                    "kernel-cache level 3, offset 0x404",
+                    "authenticated key 1, diversity 0x1234, address diversity true",
+                ),
+            ],
+        ),
+        (
+            11,
+            8,
+            15,
+            [
+                (f::SLOT + 1, "kernel-cache level 2, offset 0x400", ""),
+                (f::SLOT + 16, "kernel-cache level 0, offset 0x1400", ""),
+            ],
+        ),
+        (
+            13,
+            8,
+            2,
+            [
+                (f::SLOT, "shared-cache offset 0x200000400", "high byte 0xA5"),
+                (
+                    f::SLOT + 16,
+                    "shared-cache offset 0x300000404",
+                    "authenticated key 2, diversity 0x1234, address diversity true",
+                ),
+            ],
+        ),
+    ] {
+        let bytes = f::cache_chains(format);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.refresh_symbols();
+        for (index, (offset, address, detail)) in slots.into_iter().enumerate() {
+            let table = editor.symbols().unwrap();
+            let (symbol, row) = table
+                .entries
+                .iter()
+                .enumerate()
+                .find(|(_, row)| row.record.offset == file(offset))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing format {format} slot at {offset:#x}: {:?}",
+                        table.notes
+                    )
+                });
+            assert_eq!(row.kind, SymbolKind::Fixup);
+            assert_eq!(row.name, "Cache rebase");
+            assert_eq!(row.record.len, width);
+            assert_eq!(row.target, SymbolTarget::Unavailable);
+            assert!(row.detail.contains(address), "{}", row.detail);
+            if detail.is_empty() {
+                assert!(!row.detail.contains("authenticated key"));
+            } else {
+                assert!(row.detail.contains(detail), "{}", row.detail);
+            }
+            assert!(row.detail.contains("external cache base required"));
+            if index == 0 {
+                assert!(row.detail.contains(&format!("next delta units {delta}")));
+            }
+            let cursor = editor.cursor();
+            assert!(editor.dispatch(Command::GotoSymbol(symbol)).is_err());
+            assert_eq!(editor.cursor(), cursor);
+            editor.dispatch(Command::GotoSymbolRecord(symbol)).unwrap();
+            assert_eq!(editor.cursor(), file(offset));
+        }
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(file(f::CODE))).unwrap();
+        assert_eq!(find_reference(&mut editor), SearchProgress::NotFound);
+        assert!(editor.reference_hit().is_none());
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+        assert!(!editor.document().is_dirty());
+    }
+    let mut bytes = f::cache_chains(11);
+    f::put64(&mut bytes, f::SLOT + 1, (7 << 51) | 0x400);
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("overlapping or repeated Mach-O chained pointer"))
+    );
+    assert!(!table.entries.iter().any(|row| row.name == "Cache rebase"));
+
+    let mut bytes = f::segmented();
+    f::put16(&mut bytes, f::CHAIN + 72 + 6, 13);
+    f::put64(&mut bytes, f::NEXT_FILE, 0x9000);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor
+        .dispatch(Command::Goto(file(f::TARGET_FILE + 0x28)))
+        .unwrap();
+    assert_eq!(
+        find_reference(&mut editor),
+        SearchProgress::Found(file(f::SLOT))
+    );
+    assert_eq!(
+        editor.reference_relocation().unwrap().record.offset,
+        file(f::SLOT)
+    );
+    6
+}
+
 pub fn check_four_byte_chains() -> usize {
     let file = |offset: usize| FileOffset::new(offset as u64);
     let mut cases = 0;

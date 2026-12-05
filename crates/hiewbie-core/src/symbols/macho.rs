@@ -135,7 +135,9 @@ fn finish_relocation_references(
             && (!sources.stored_bindings_incomplete
                 || matches!(
                     entry.value,
-                    RelocatedValue::Preferred(_) | RelocatedValue::AuthenticatedPreferred(_)
+                    RelocatedValue::Preferred(_)
+                        | RelocatedValue::AuthenticatedPreferred(_)
+                        | RelocatedValue::RuntimeDependent
                 ))
     });
     (sources.pointers, sources.incomplete)

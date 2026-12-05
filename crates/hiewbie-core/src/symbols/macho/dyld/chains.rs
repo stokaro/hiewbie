@@ -14,7 +14,9 @@ use crate::{ByteSource, MAX_READ_BYTES};
 use flate2::{Decompress, FlushDecompress, Status};
 use std::collections::BTreeMap;
 
+mod firmware;
 mod threaded;
+pub(super) use firmware::{FirmwareLoad, parse_firmware};
 pub(super) use threaded::Threaded;
 
 const COMMON_HEADER_SIZE: usize = 28;
@@ -728,9 +730,10 @@ impl SegmentLoad {
                 info.offset + 4,
             ));
         }
-        if !matches!(format, 1 | 2 | 3 | 5 | 6 | 7 | 9 | 10 | 12 | 14)
-            || matches!(format, 3 | 5) != (layout.image.bitness == 32)
-            || (matches!(format, 7 | 10 | 14) && layout.image.machine != Machine::Aarch64)
+        if !(1..=14).contains(&format)
+            || matches!(format, 3..=5) != (layout.image.bitness == 32)
+            || (matches!(format, 7 | 8 | 10 | 13 | 14) && layout.image.machine != Machine::Aarch64)
+            || (format == 11 && layout.image.machine != Machine::X86_64)
             || endian != Endian::Little
         {
             if let Some(sources) = &mut output.dyld_reference_sources {
@@ -780,13 +783,15 @@ impl SegmentLoad {
         }
         if let Some(walk) = &mut self.walk {
             let pages = Pages {
-                layout,
+                chain: Chain {
+                    layout,
+                    label: info.label,
+                    format: self.format,
+                    base: self.base,
+                    max_valid_pointer: self.max_valid_pointer,
+                },
                 segment: &layout.metadata.segments[number],
-                label: info.label,
-                format: self.format,
                 size: self.size,
-                base: self.base,
-                max_valid_pointer: self.max_valid_pointer,
             };
             let page_offset = self.page as u64 * self.size;
             if walk.advance(
@@ -856,11 +861,15 @@ impl Walk {
         output: &mut SymbolTable,
         budget: &mut usize,
     ) -> Result<bool, FormatError> {
-        let width = if matches!(pages.format, 3 | 5) { 4 } else { 8 };
-        let stride = if matches!(pages.format, 1 | 9 | 12) {
-            8
-        } else {
+        let width = if matches!(pages.chain.format, 3..=5) {
             4
+        } else {
+            8
+        };
+        let stride = match pages.chain.format {
+            1 | 9 | 12 | 13 => 8,
+            11 => 1,
+            _ => 4,
         };
         let (slot, file) = if let Some(location) = self.location {
             location
@@ -883,7 +892,7 @@ impl Walk {
                 ));
             }
             let location = pages.segment.pointer(
-                pages.layout.image,
+                pages.chain.layout.image,
                 reader,
                 page_offset + in_page,
                 width,
@@ -907,8 +916,10 @@ impl Walk {
         } else {
             u64::from_le_bytes(self.bytes)
         };
-        let pointer = decode(reader, pages.format, word, file)?;
-        pages.emit(reader, word, pointer, (slot, file, width), output)?;
+        let pointer = decode(reader, pages.chain.format, word, file)?;
+        pages
+            .chain
+            .emit(reader, word, pointer, (slot, file, width), output)?;
         if pointer.next == 0 {
             return Ok(true);
         }
@@ -920,16 +931,20 @@ impl Walk {
 }
 
 struct Pages<'a> {
-    layout: &'a Layout<'a>,
+    chain: Chain<'a>,
     segment: &'a Segment,
+    size: u64,
+}
+
+struct Chain<'a> {
+    layout: &'a Layout<'a>,
     label: &'a str,
     format: u16,
-    size: u64,
     base: u64,
     max_valid_pointer: u64,
 }
 
-impl Pages<'_> {
+impl Chain<'_> {
     fn preferred_rebase<S: ByteSource>(
         &self,
         reader: &Reader<'_, S>,
@@ -1008,6 +1023,40 @@ impl Pages<'_> {
                 )?;
                 import.describe(&mut entry);
                 entry.target = SymbolTarget::ImportSlot(slot);
+                entry
+            }
+            Value::CacheRebase {
+                offset,
+                level,
+                high_byte,
+            } => {
+                if let Some(level) = level {
+                    detail.push_str(&format!(
+                        "; kernel-cache level {level}, offset 0x{offset:X}"
+                    ));
+                } else {
+                    detail.push_str(&format!("; shared-cache offset 0x{offset:X}"));
+                }
+                if let Some(high_byte) = high_byte {
+                    detail.push_str(&format!("; high byte 0x{high_byte:02X}"));
+                }
+                detail.push_str("; external cache base required");
+                let entry = row(
+                    reader,
+                    SymbolKind::Fixup,
+                    "Cache rebase".to_owned(),
+                    at,
+                    width,
+                    detail,
+                )?;
+                if let Some(sources) = &mut output.dyld_reference_sources {
+                    // Reserve the stored span against conflicting local rebases.
+                    sources.pointers.push(PointerRelocation {
+                        source: entry.record,
+                        record: entry.record,
+                        value: RelocatedValue::RuntimeDependent,
+                    });
+                }
                 entry
             }
             Value::Rebase { target, base, top } => {
@@ -1093,6 +1142,11 @@ enum Value {
         base: RebaseBase,
         top: u64,
     },
+    CacheRebase {
+        offset: u64,
+        level: Option<u64>,
+        high_byte: Option<u64>,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -1115,12 +1169,23 @@ fn decode(
     word: u64,
     at: u64,
 ) -> Result<Pointer, FormatError> {
-    let auth =
-        (matches!(format, 1 | 7 | 9 | 10 | 12 | 14) && word >> 63 != 0).then_some(Authentication {
-            diversity: word >> 32 & 0xffff,
-            address_diversity: word >> 48 & 1 != 0,
-            key: word >> 49 & 3,
-        });
+    let auth = if word >> 63 == 0 {
+        None
+    } else {
+        match format {
+            1 | 7..=12 | 14 => Some(Authentication {
+                diversity: word >> 32 & 0xffff,
+                address_diversity: word >> 48 & 1 != 0,
+                key: word >> 49 & 3,
+            }),
+            13 => Some(Authentication {
+                diversity: word >> 34 & 0xffff,
+                address_diversity: word >> 50 & 1 != 0,
+                key: (word >> 51 & 1) * 2, // IA or DA.
+            }),
+            _ => None,
+        }
+    };
     let reserved = || reader.invalid("reserved Mach-O chained pointer bits are nonzero", at);
     let (next, value) = match format {
         3 => {
@@ -1138,6 +1203,14 @@ fn decode(
             };
             (word >> 26 & 0x1f, value)
         }
+        4 => (
+            word >> 30,
+            Value::CacheRebase {
+                offset: word & ((1 << 30) - 1),
+                level: None,
+                high_byte: None,
+            },
+        ),
         5 => (
             word >> 26,
             Value::Rebase {
@@ -1171,6 +1244,22 @@ fn decode(
             };
             (word >> 51 & 0xfff, value)
         }
+        8 | 11 => (
+            word >> 51 & 0xfff,
+            Value::CacheRebase {
+                offset: word & ((1 << 30) - 1),
+                level: Some(word >> 30 & 3),
+                high_byte: None,
+            },
+        ),
+        13 => (
+            word >> 52 & 0x7ff,
+            Value::CacheRebase {
+                offset: word & ((1 << 34) - 1),
+                level: None,
+                high_byte: auth.is_none().then_some(word >> 34 & 0xff),
+            },
+        ),
         14 => {
             if auth.is_none() && word >> 32 & 0x7_ffff != 0 {
                 return Err(reserved());

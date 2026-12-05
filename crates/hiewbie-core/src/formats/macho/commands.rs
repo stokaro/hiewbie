@@ -1094,6 +1094,20 @@ fn section<S: ByteSource>(
             4,
         )?;
     }
+    let invalid_firmware_starts = object_headers_end.is_none()
+        && segment.name == "__TEXT"
+        && section.name == "__TEXT,__chain_starts"
+        && !super::dyld::firmware_chains(
+            image,
+            offset,
+            size,
+            section_type == 0 && file.is_some(),
+            u32_at(&bytes, tail + 20, e),
+            (
+                segment.file.offset.get() - image.slice.offset.get(),
+                segment.address,
+            ),
+        );
     let kind = type_name.unwrap_or("unknown section type; backing semantics unsupported");
     let mut detail = format!(
         "{kind}; flags=0x{flags:08X}; VA=0x{address:X}; size=0x{size:X}; alignment=2^{alignment}; relocations={relocation_count}"
@@ -1103,6 +1117,11 @@ fn section<S: ByteSource>(
     }
     if section.instructions {
         detail.push_str("; instructions");
+    }
+    if invalid_firmware_starts {
+        detail.push_str(
+            "; invalid or unsupported firmware chain starts; raw descriptor remains available",
+        );
     }
     if let Some(error) = problem {
         detail.push_str(&format!(
@@ -1116,7 +1135,8 @@ fn section<S: ByteSource>(
             kind: StructureKind::Section,
             record: section.header,
             target: file,
-            status: if type_name.is_some() && section.geometry_verified {
+            status: if type_name.is_some() && section.geometry_verified && !invalid_firmware_starts
+            {
                 StructureStatus::Interpreted
             } else {
                 StructureStatus::Unsupported

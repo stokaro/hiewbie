@@ -216,6 +216,166 @@ pub fn four_byte_chains(format: u16) -> Vec<u8> {
     bytes
 }
 
+pub const FIRMWARE_TABLE: usize = 0xa00;
+pub const FIRMWARE_SLOT: usize = 0x1ffc;
+pub const FIRMWARE_VM_DELTA: usize = 0x5000;
+
+pub fn firmware_chains(format: u32, vm_offsets: bool, cross_page: bool) -> Vec<u8> {
+    let (data_file, data_size, slot) = if cross_page {
+        (0x1000, 0x2000, FIRMWARE_SLOT)
+    } else {
+        (0xc00, 0x400, 0xd00)
+    };
+    let wide = format != 5;
+    let base = if wide { BASE } else { 0x1000 };
+    let segment_size = if wide { 72 } else { 56 };
+    let mut data = command(if wide { 0x19 } else { 1 }, segment_size);
+    data[8..14].copy_from_slice(b"__DATA");
+    let data_va = base + FIRMWARE_VM_DELTA as u64;
+    if wide {
+        put64(&mut data, 24, data_va);
+        put64(&mut data, 32, data_size as u64);
+        put64(&mut data, 40, data_file as u64);
+        put64(&mut data, 48, data_size as u64);
+        put32(&mut data, 56, 3);
+        put32(&mut data, 60, 3);
+    } else {
+        put32(&mut data, 24, data_va as u32);
+        put32(&mut data, 28, data_size as u32);
+        put32(&mut data, 32, data_file as u32);
+        put32(&mut data, 36, data_size as u32);
+        put32(&mut data, 40, 3);
+        put32(&mut data, 44, 3);
+    }
+    let mut bytes = image(if wide { 0x0100_000c } else { 12 }, &[data], false);
+    bytes.resize(data_file + data_size, 0);
+    put32(
+        &mut bytes,
+        8,
+        if format == 7 {
+            2
+        } else if wide {
+            0
+        } else {
+            9
+        },
+    );
+    let header = if wide { 32 } else { 28 };
+    if wide {
+        put64(&mut bytes, header + 32, data_file as u64);
+        put64(&mut bytes, header + 48, data_file as u64);
+    } else {
+        put32(&mut bytes, header + 28, data_file as u32);
+        put32(&mut bytes, header + 36, data_file as u32);
+    }
+    let section_width = if wide { 80 } else { 68 };
+    let section = header + segment_size;
+    let command_bytes = u32::from_le_bytes(bytes[20..24].try_into().unwrap()) as usize;
+    bytes.copy_within(section..header + command_bytes, section + section_width);
+    bytes[section..section + section_width].fill(0);
+    put32(&mut bytes, 20, (command_bytes + section_width) as u32);
+    put32(
+        &mut bytes,
+        header + 4,
+        (segment_size + section_width) as u32,
+    );
+    put32(&mut bytes, header + if wide { 64 } else { 48 }, 1);
+    bytes[section..section + 14].copy_from_slice(b"__chain_starts");
+    bytes[section + 16..section + 22].copy_from_slice(b"__TEXT");
+    let tail = if wide {
+        put64(&mut bytes, section + 32, base + FIRMWARE_TABLE as u64);
+        put64(&mut bytes, section + 40, 12);
+        section + 48
+    } else {
+        put32(
+            &mut bytes,
+            section + 32,
+            base as u32 + FIRMWARE_TABLE as u32,
+        );
+        put32(&mut bytes, section + 36, 12);
+        section + 40
+    };
+    put32(&mut bytes, tail, FIRMWARE_TABLE as u32);
+    put32(&mut bytes, tail + 4, 2);
+    put32(&mut bytes, tail + 20, if vm_offsets { 2 } else { 1 });
+    put32(&mut bytes, FIRMWARE_TABLE, format);
+    put32(&mut bytes, FIRMWARE_TABLE + 4, 1);
+    let start = if vm_offsets {
+        slot - data_file + FIRMWARE_VM_DELTA
+    } else {
+        slot
+    };
+    put32(&mut bytes, FIRMWARE_TABLE + 8, start as u32);
+    // The larger fixture crosses the 0x2000 physical boundary.
+    if wide {
+        put32(&mut bytes, CODE, 0xd65f_03c0);
+        put32(&mut bytes, CODE + 4, 0xd65f_03c0);
+        put64(&mut bytes, slot, (3 << 51) | CODE as u64);
+        put64(
+            &mut bytes,
+            slot + 12,
+            if format == 7 {
+                0x8005_1234_0000_0404
+            } else {
+                CODE as u64 + 4
+            },
+        );
+    } else {
+        put32(&mut bytes, CODE, 0xe12f_ff1e);
+        put32(&mut bytes, CODE + 4, 0xe12f_ff1e);
+        put32(&mut bytes, slot, (3 << 26) | (base as u32 + CODE as u32));
+        put32(&mut bytes, slot + 12, base as u32 + CODE as u32 + 4);
+    }
+    bytes
+}
+
+pub fn cache_chains(format: u16) -> Vec<u8> {
+    let mut bytes = modern(match format {
+        4 => 3,
+        8 | 13 => 1,
+        11 => 6,
+        _ => unreachable!(),
+    });
+    put16(&mut bytes, CHAIN + 46, format);
+    put32(&mut bytes, CHAIN + 16, 0);
+    bytes[SLOT..SLOT + 0x20].fill(0);
+    match format {
+        4 => {
+            put32(&mut bytes, 4, 12);
+            put32(&mut bytes, 8, 9);
+            put32(&mut bytes, CODE, 0xe12f_ff1e);
+            put32(&mut bytes, SLOT, (3 << 30) | 0x400);
+            put32(&mut bytes, SLOT + 12, 0x1400);
+        }
+        8 => {
+            put32(&mut bytes, CODE, 0xd65f_03c0);
+            put16(&mut bytes, CHAIN + 62, (SLOT + 4) as u16);
+            put64(&mut bytes, SLOT + 4, (3 << 51) | (2 << 30) | 0x400);
+            put64(&mut bytes, SLOT + 16, 0x8003_1234_c000_0404);
+        }
+        11 => {
+            // The final encoded cache offset equals a local preferred VA.
+            put64(&mut bytes, 32 + 24, 0x1000);
+            put32(&mut bytes, CODE + 2, (SLOT + 16 - CODE - 6) as u32);
+            put16(&mut bytes, CHAIN + 62, (SLOT + 1) as u16);
+            put64(&mut bytes, SLOT + 1, (15 << 51) | (2 << 30) | 0x400);
+            put64(&mut bytes, SLOT + 16, 0x1400);
+        }
+        13 => {
+            put32(&mut bytes, CODE, 0xd65f_03c0);
+            put32(&mut bytes, 8, 2);
+            put64(&mut bytes, SLOT, (2 << 52) | (0xa5 << 34) | 0x2_0000_0400);
+            put64(
+                &mut bytes,
+                SLOT + 16,
+                (1 << 63) | (3 << 50) | (0x1234 << 34) | 0x3_0000_0404,
+            );
+        }
+        _ => unreachable!(),
+    }
+    bytes
+}
+
 pub fn classic() -> Vec<u8> {
     let mut info = command(0x8000_0022, 48);
     for (field, offset, length) in [

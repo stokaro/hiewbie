@@ -16,6 +16,14 @@ pub(crate) enum Kind {
     LazyBind,
     Exports,
     Chains,
+    FirmwareChains(FirmwareStarts),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct FirmwareStarts {
+    pub(crate) vm_offsets: bool,
+    pub(crate) text_file: u64,
+    pub(crate) text_vm: u64,
 }
 
 impl Kind {
@@ -27,6 +35,7 @@ impl Kind {
             Self::LazyBind => "lazy bind stream",
             Self::Exports => "export trie",
             Self::Chains => "chained fixups",
+            Self::FirmwareChains(_) => "firmware chained fixups",
         }
     }
 }
@@ -149,4 +158,39 @@ pub(super) fn describe<S: ByteSource>(
         }
     }
     Ok(())
+}
+
+pub(super) fn firmware_chains(
+    image: &mut Executable,
+    offset: u64,
+    size: u64,
+    backing_checked: bool,
+    encoding: u32,
+    text_base: (u64, u64),
+) -> bool {
+    let dyld = &mut image.mach_o_dyld;
+    dyld.pointer_fixups = true;
+    if !backing_checked
+        || !matches!(encoding, 1 | 2)
+        || size < 8
+        || size > u64::from(u32::MAX)
+        || dyld
+            .payloads
+            .iter()
+            .any(|entry| matches!(entry.kind, Kind::FirmwareChains(_)))
+    {
+        dyld.rebase_descriptors_incomplete = true;
+        return false;
+    }
+    dyld.payloads.push(Payload {
+        kind: Kind::FirmwareChains(FirmwareStarts {
+            vm_offsets: encoding == 2,
+            text_file: text_base.0,
+            text_vm: text_base.1,
+        }),
+        offset,
+        length: size as u32,
+        command: "__TEXT,__chain_starts",
+    });
+    true
 }
