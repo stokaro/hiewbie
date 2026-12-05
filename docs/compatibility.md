@@ -8,10 +8,11 @@ Project name, repository name, and executable name are **hiewbie**.
 
 ## 1. Purpose and evidence
 
-Build a native Rust terminal application that preserves HIEW's editing workflow.
-Compatibility includes commands, navigation, interpretation, and resulting bytes.
-Visual resemblance alone is insufficient.
-macOS is a first-class platform, including Apple Silicon and Intel.
+Build a native Rust terminal editor for macOS, Windows, Linux, and FreeBSD.
+Achieve full HIEW feature parity while preserving familiar commands and
+workflows, and extend those workflows with additional capabilities.
+Compatibility includes navigation, interpretation, and resulting bytes as
+well as presentation. macOS requirements cover both Apple Silicon and Intel.
 
 Evidence categories used below:
 
@@ -31,8 +32,9 @@ Do not infer original behavior from another clone's implementation.
 The [8.63 reference audit][S12] adds a versioned bundled-documentation baseline,
 25 differential scenarios, and a later Windows runtime observation of the primary
 views and selected workflows. Its earlier Wine startup attempt remains recorded
-as an environment-specific failure. Keep this versioned baseline separate from
-the newer official feature-page snapshot above.
+as an environment-specific failure. Use this baseline as evidence for the
+recorded scenarios. The broader parity goal also draws on the official
+feature-page snapshot above and other versioned evidence.
 
 ### 1.1 Official baseline
 
@@ -405,14 +407,32 @@ each capability requires independent fixtures and acceptance evidence.
 - **DEV-004**: Never require device privileges for ordinary file inspection.
 - **DEV-005**: Device writes need explicit target selection and read-only/write capability reporting.
 - **DEV-006**: Mark unavailable platform operations visibly; do not silently omit their roadmap entries.
-- **EXT-001**: Provide portable extensions for commands, annotations, views, formats, and transformations.
+- **EXT-001**: Provide hiewbie's own cross-platform plugin API for commands, analysis, annotations, views, formats, and transformations.
 - **EXT-002**: Extensions share document bounds, transactions, and read-only enforcement.
 - **EXT-003**: Version the extension API and describe lifecycle, errors, and compatibility.
 - **EXT-004**: Preserve an F11-style extension discovery workflow.
 - **EXT-005**: Original HEM files are Windows DLLs with a HIEW gateway [S3].
-- **EXT-006**: Portable source/API compatibility and native HEM binary compatibility are different goals.
-- **EXT-007**: Investigate a Windows HEM adapter separately; do not promise macOS DLL compatibility.
+- **EXT-006**: Specify and track HEM source/API compatibility and Windows DLL binary compatibility independently.
+- **EXT-007**: Investigate a Windows HEM adapter with explicit loader and gateway ABI evidence, platform constraints, and a recorded implementation decision.
 - **EXT-008**: An unavailable adapter must not block native hiewbie extensions.
+
+### Extension roadmap
+
+The Windows binary compatibility goal is to run existing HEM modules without
+recompilation through a compatible host. Each supported module architecture
+and ABI combination needs its own qualification.
+
+The source compatibility goal is a HEM-compatible API for rebuilding modules
+on macOS, Linux, and FreeBSD. Preserve the module-facing HEM calls, data
+contracts, and behavior where possible. Platform-specific code may need
+adaptation. Rebuilt modules use the target platform's native binary format.
+
+hiewbie's own plugin API and discovery workflow are tracked in
+[#82](https://github.com/stokaro/hiewbie/issues/82) and
+[#83](https://github.com/stokaro/hiewbie/issues/83). The investigation in
+[#84](https://github.com/stokaro/hiewbie/issues/84) deferred the Windows adapter
+and recorded its constraints. The [compatibility ledger](compatibility-status.md#ext)
+tracks the manifest support already available and the remaining work.
 
 ## 10. Dependency candidates and licensing
 

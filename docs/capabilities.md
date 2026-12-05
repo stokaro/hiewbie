@@ -24,9 +24,10 @@ The same ordinary Rust API is available when the core is compiled for WASM.
 The initial [browser editor](../web/README.md) is verified through a separate
 real-browser acceptance workflow. Its coverage remains narrower than the
 portable capability inventory.
-The future adapter in [#96](https://github.com/stokaro/hiewbie/issues/96) must
-query its loaded core, then add only its own implemented file/terminal
-capabilities. It must not copy a native feature list.
+The browser worker reads the command catalog from the loaded WebAssembly
+module. The catalog includes availability and overrides for the browser
+adapter. Further coverage and release qualification are tracked in
+[#96](https://github.com/stokaro/hiewbie/issues/96).
 
 ### Schema 1
 
@@ -86,8 +87,8 @@ additional IDs and fields while rejecting unknown required schema versions.
 | PE symbols | hiewbie-core | Ordinary and delay PE imports, exports, bound DLL and forwarder descriptors, checked raw records for malformed ordinary DLL descriptors, and embedded COFF symbols with documented auxiliary layouts and checked raw spans for incomplete groups | Runtime bindings, external PDB loading, and interpretation of unknown COFF auxiliary layouts |
 | ELF symbols | hiewbie-core | Section-backed and sectionless dynamic symbols with versions, qualified slots, and source records for conflicting slot claims | Runtime bindings and unsupported relocation families |
 | Mach-O symbols | hiewbie-core | Nlist, export tries, classic dyld streams, legacy ARM64e threaded binding, indirect symbols, and supported chained fixups including 32-bit firmware and four-byte-stride ARM64e layouts, with bounded zlib name inspection and checked shared-cache and kernel-cache slots. Firmware sections support file and virtual offsets | Cache destinations require external bases. Unknown pointer or name encodings remain raw. The pinned Apple loader rejects the zlib marker |
-| Portable extensions | None | A descriptive registration contract exists | Loader, executable ABI, permissions, isolation and lifecycle in #82 |
-| Original Windows HEM binaries | None | Unavailable independently of the portable API | Compatibility investigation in #84 |
+| Portable extensions | hiewbie-core and the native/browser catalogs | Limited version 1 manifests select two built-in block operations | Executable API, permissions, isolation, lifecycle, and remaining extension points in #82 |
+| Original Windows HEM binaries | None | Unavailable | The investigation in #84 deferred the adapter. A compatible Windows host and gateway remain a goal. |
 | Raw devices | None | Unavailable | Shared contract #85 and OS adapters #86, #87, #88 and #90 |
 
 [PE/COFF and ELF loader inspection evidence](evidence/pe-elf-loader-acceptance.md)
@@ -142,11 +143,11 @@ The contract is deliberately small:
    a trusted registration request. Text in a third-party manifest is not proof
    of a loaded implementation or a grant of file/device access.
 
-[#82](https://github.com/stokaro/hiewbie/issues/82) still owns the portable ABI,
-version negotiation, command dispatch, resource enforcement and security
-boundaries. This contract neither enables F11 nor loads HEM DLLs.
-[#83](https://github.com/stokaro/hiewbie/issues/83) and
-[#84](https://github.com/stokaro/hiewbie/issues/84) remain separate.
+[#82](https://github.com/stokaro/hiewbie/issues/82) tracks the portable API,
+version negotiation, command dispatch, resource enforcement, and security
+boundaries beyond the initial manifests. The live extension catalog has a
+separate discovery and invocation contract under
+[#83](https://github.com/stokaro/hiewbie/issues/83).
 
 ## Evaluated extension decisions
 
@@ -251,9 +252,22 @@ The report exposes the compiled x86 and AArch64 assembly subsets. The native
 
 ## Extension capabilities
 
-`extensions.portable` reports the limited version 1 manifest support through
-the shared editor. `extensions.hem` reports the separately deferred original
-DLL adapter. [Extension decision and platform matrix](adr/0007-extension-boundary.md)
+`extensions.portable` reports limited version 1 manifest support in the
+shared editor. A manifest can jump to the first byte of a marked block or
+invert its bits through a bounded transaction. F11 or Ctrl+N in the native
+editor and Hem in the browser open the catalog.
+[Manifest format and limits](commands.md#portable-extensions)
+
+`extensions.hem` reports original DLL loading as unavailable.
+
+| Direction | Intended outcome and current boundary |
+| --- | --- |
+| Windows HEM binary compatibility | Run existing modules without recompilation through a compatible Windows host and gateway. The adapter was deferred after the loader investigation in [#84](https://github.com/stokaro/hiewbie/issues/84). |
+| HEM source/API compatibility | Preserve HEM-facing calls and behavior where possible so modules can be rebuilt for macOS, Linux, and FreeBSD with platform-specific changes as needed. The compatible API and host are future work. |
+| hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Today's catalog runs the two built-in manifest operations. The general-purpose plugin API and runtime remain open. |
+
+See the [extension decision and ABI matrix](adr/0007-extension-boundary.md)
+and the [compatibility ledger](compatibility-status.md#ext).
 
 ## Automated evidence
 
@@ -268,8 +282,9 @@ DLL adapter. [Extension decision and platform matrix](adr/0007-extension-boundar
 - [Native writer test](../crates/hiewbie/src/capability_output.rs):
   I/O failure propagation including JSON BrokenPipe.
 - Target build/runtime evidence remains in the target manifest and identified
-  CI run. No test here promotes an optional ISA, an unimplemented browser, or a
-  research assembler into production support.
+  CI run. Packaged browser behavior is covered by its separate Chromium
+  workflow. Optional ISAs and research assemblers require their own production
+  implementation and evidence.
 
 [C]: https://github.com/capstone-engine/capstone/blob/accf4df62f1fba6f92cae692985d27063552601c/include/capstone/capstone.h
 [C-LICENSE]: https://github.com/capstone-engine/capstone/blob/accf4df62f1fba6f92cae692985d27063552601c/LICENSE.TXT

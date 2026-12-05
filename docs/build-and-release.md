@@ -59,7 +59,7 @@ The state column records configured checks, not successful releases.
 | Linux, RISC-V 64 | `riscv64gc-unknown-linux-gnu` | Cross-build on Ubuntu 24.04 | Linked archive and emulated minimum-runtime qualification configured |
 | FreeBSD, x86_64 | `x86_64-unknown-freebsd` | FreeBSD VM on a Linux runner | Linked archive and emulated minimum-runtime qualification configured |
 | FreeBSD, ARM64 | `aarch64-unknown-freebsd` | Cross-build inside an x86_64 FreeBSD VM | Linked archive and emulated minimum-runtime qualification configured |
-| Browser/WebAssembly | `wasm32-unknown-unknown` | Web build and static-site archive | Core compile check configured; browser product pending |
+| Browser/WebAssembly | `wasm32-unknown-unknown` | Web build and static-site archive | CI checks core compilation and exercises the packaged editor in Chromium. Minimum browser and full release qualification remain open. |
 
 The GNU Linux triples describe the native reference runners; their native packaging
 commands do not explicitly pass `--target`. hiewbie must record target triples
@@ -247,7 +247,7 @@ remaining exact-artifact/minimum-runtime proof.
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot; exact package/image and linker versions recorded per build. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
 | Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5. Rust 1.90.0 for x64 and Rust 1.98.0 for ARM64. |
-| Browser/WASM | Rust 1.90.0 default Wasm feature set plus DOM keyboard and local File/Blob import/download | Named minimum browser versions and a real browser frontend remain #95/#96. Core compilation is not a browser product. |
+| Browser/WASM | Rust 1.90.0 default Wasm feature set plus DOM keyboard and local File/Blob import/download | A packaged frontend is exercised in Chromium. Named minimum browser versions and release evidence remain #95/#96. |
 
 The [Rust 1.90.0 platform table][Rust targets] gives compiler target floors;
 application dependencies and APIs can impose newer requirements. The chosen
@@ -263,7 +263,7 @@ and [support schedule][FreeBSD support]; Rust/std acquisition still follows the
 The browser feature baseline is deliberately more specific than “WebAssembly
 1.0”: Rust 1.90.0 defaults include `multivalue`, `mutable-globals`,
 `reference-types`, `sign-ext`, `nontrapping-fptoint`, and `bulk-memory`
-([pinned target documentation][Rust WASM]). The planned frontend additionally
+([pinned target documentation][Rust WASM]). The frontend additionally
 needs DOM keyboard events and the [File/Blob/slice/read and blob-URL
 contracts][File API]. These feature requirements and the unresolved browser
 version qualification are stored in the manifest.
@@ -311,7 +311,7 @@ artifact** and never calls `ldd`.
 | GNU Linux / FreeBSD ELF64 | `readelf` or `llvm-readelf` | Machine/type/OSABI, interpreter, DT_NEEDED and GLIBC version requirements. Linux and FreeBSD cannot qualify each other merely because the CPU matches. Static, sectionless or other-libc cases without recoverable ABI evidence remain unsupported. |
 | Thin macOS Mach-O | `otool -l` | Executable kind, CPU, macOS platform/deployment commands and dylib dependencies. iOS/tvOS/watchOS, conflicting deployment commands, and a higher deployment floor cannot qualify. The macOS candidate workflow combines inspected inputs with `lipo`; minimum-runtime universal qualification remains #94. |
 | Windows PE32+ | `llvm-readobj --file-headers --coff-imports` | Executable kind, machine, subsystem version and DLL imports. DLLs do not qualify as the CLI. PE metadata cannot itself prove MSVC provenance or minimum Windows API availability. |
-| WASM | Header recognition only | Feature/import inspection and a real browser producer remain #96; header recognition does not pass native inspection. |
+| WASM | Header recognition only | The web build packages the browser editor independently. The feature/import inspection hook required for release evidence remains #96. |
 
 Tool output is bounded to **2 MiB** and each invocation to **20 seconds**. Errors
 and timeouts terminate the child. Missing tools, unsupported metadata and target

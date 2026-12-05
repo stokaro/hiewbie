@@ -1,6 +1,6 @@
 <h1 align="center">hiewbie</h1>
 
-<p align="center"><strong>A keyboard-driven hex editor and disassembler for your terminal.</strong></p>
+<p align="center"><strong>An open-source, cross-platform hex editor and disassembler.</strong></p>
 
 <p align="center">
   <a href="Cargo.toml"><img alt="Source version 0.1.0" src="https://img.shields.io/badge/source-v0.1.0-orange?style=plastic"></a>
@@ -9,27 +9,46 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=plastic"></a>
 </p>
 
+If you've wanted HIEW beyond Windows, hiewbie is for you. It brings the
+familiar terminal workflow to macOS, Windows, Linux, and FreeBSD. Use
+familiar keys to switch between Text, Hex, and Code, follow addresses
+and branches, and edit bytes or instructions.
+
+Our goal is to support everything HIEW can do and go further while preserving
+the commands and workflows HIEW users know. hiewbie is an independent project
+written in Rust and released under the [MIT License](LICENSE).
+
 <p align="center">
   <img src="docs/assets/hiewbie-demo.gif" alt="hiewbie disassembles its own macOS ARM64 and FreeBSD x86-64 builds, inspects executable layouts, searches bytes and strings, exports a selection, and patches a temporary copy. Key overlays show each action.">
   <br>
   <a href="docs/screencast.md">Reproduce this screencast</a>
 </p>
 
-hiewbie is open-source, written in Rust, and inspired by HIEW. Native macOS
-use is a first-class goal.
+**Current status.** hiewbie already supports binary editing, disassembly,
+executable inspection, and instruction patching. Full HIEW compatibility
+remains in progress. See the [compatibility ledger](docs/compatibility-status.md)
+for implemented features and remaining gaps.
 
-**Status: native byte editing and initial executable analysis.** Text/Hex/Code,
-PE/ELF/Mach-O/TE/DOS MZ/NE/NetWare headers and load mappings, x86/ARM-family decoding,
-direct branch navigation, selected symbol/import/export tables, literal search, string
-collection, overwrite transactions, undo/redo, pending-patch review/export, explicit save, and a bounded
-x86/AArch64 assembler are implemented. Complete loader metadata, legacy
-parity, the browser UI, and release packages remain planned. See the
-[compatibility ledger](docs/compatibility-status.md).
+## Compatibility and extensibility roadmap
 
-The project aims to preserve HIEW's compact, keyboard-driven workflow: open a
-binary, switch between text, hex, and code, follow an address or branch, change
-bytes or instructions, and save. Familiar keys, contextual function-key hints,
-layout, navigation, and executable awareness are part of compatibility.
+Full HIEW feature parity includes advanced workflows and extension
+compatibility. The [HIEW 8.63 comparison](docs/reference/hiew-8.63.md) records
+evidence for selected behaviors. The [compatibility specification](docs/compatibility.md)
+defines the broader goal.
+
+- **Windows HEM binary compatibility.** Run existing HIEW External Modules
+  (HEM) without recompilation through a compatible Windows host.
+- **HEM source and API compatibility.** Preserve the HEM API where possible
+  so modules can be rebuilt for macOS, Linux, and FreeBSD, with
+  platform-specific adaptations where needed.
+- **hiewbie's own cross-platform plugin system.** Provide an extension API
+  for new commands, analysis capabilities, views, and file formats.
+
+Today the native editor and browser can load small declarative manifests
+that select built-in block navigation or transformation operations from the
+extension catalog. HEM loading, the HEM-compatible source API, and a
+general-purpose plugin runtime remain development goals.
+[Current extension capabilities](docs/capabilities.md#extension-capabilities)
 
 ## Build and run
 
@@ -159,10 +178,10 @@ widths, precedence, checked arithmetic and errors.
 Run `hiewbie` without a filename to browse the working directory. F9 opens
 the same browser from a view, saves in edit mode, and opens parsed exports
 in headers. Give multiple paths to browse files in argument order. History
-retains the mode and offset of each visited file for the session. Text displays
-printable ASCII bytes, not a decoded
-Unicode document. In Hex and Decode edit, F9 can save a change to either
-hex digit while preserving the other half of the byte. Bracketed
+retains the mode and offset of each visited file for the session. Native Text
+supports UTF-8, UTF-16, DOS code pages, and user-supplied translation tables.
+In Hex and Decode edit, F9 can save a change to either hex digit while
+preserving the other half of the byte. Bracketed
 paste enters data in supported prompts and is rejected during byte editing.
 macOS function keys may require Fn. When macOS or your terminal reserves F11,
 press **Ctrl+N** to open the extensions catalog. You can also click **11 Hem**
@@ -196,12 +215,11 @@ Ctrl+Z/Y additionally undo/redo commands, including restores. The
 expectations, observed Windows console behavior, and remaining search, Text,
 and navigation differences.
 
-Saving streams the logical document into a sibling temporary file before
-replacement. Conflict checks refuse an externally changed source; ordinary
-permissions and executable bits are preserved. Symlink and hard-link saves are
-refused in this initial strategy. Save is synchronous; advanced metadata,
-concurrent-writer races, and power-loss durability have explicit limits in
-[the storage decision](docs/adr/0001-document-storage.md).
+Saving stages the logical document in a sibling temporary file before
+replacement and checks for external changes. The editor offers Save Copy As
+for symlinks, hard-linked files, and read-only sources. The
+[storage decision](docs/adr/0001-document-storage.md) describes preserved
+metadata, cancellation, concurrent-writer limits, and recovery.
 
 The [recorded Unix terminal scenario](docs/evidence/native-editor.cast) shows
 the initial workflow. It is generated from a temporary fixture by the automated
@@ -221,7 +239,7 @@ view, adjacent single-byte NOPs share a row and Page Up and Page Down move by th
 visible rows. The headless listing reports each instruction individually.
 [Windows Decode evidence](docs/evidence/hiew-8.63-windows-decode.json)
 
-| Input | Current interpretation |
+| Input | Selected current capabilities |
 | --- | --- |
 | PE32 / PE32+ | Headers, mappings, entry, ordinary name/ordinal imports and exports, explicit forwarders |
 | ELF32 / ELF64 | Extended numbering; program/section records, section-backed `SYMTAB`/`DYNSYM`, REL/RELA scalar relocations and RELR in either byte order ([scope and bounds](docs/elf-structures.md)) |
@@ -229,6 +247,7 @@ visible rows. The headless listing reports each instruction individually.
 | Universal Mach-O | Fat32/fat64 tables, explicit `--slice N` or header-dialog selection; indices start at zero |
 | DOS MZ | Load module, initial CS:IP and SS:SP, relocation records, overlay, and segment-relative navigation |
 | NE | Header fields, segment records, initial registers, ordinal-relative navigation and x86-16 near branches |
+| LE / LX | Object and page mappings, entry bundles, names, imports, resources, and read-only fixup records |
 | NetWare NLM / LAN / DSK | Version 4 x86 headers, code/data/custom payloads, code-relative entry and exit, and allocation-only data records |
 | TE / TE64 | One 40-byte firmware header, machine-based width, checked stripped-header translation, sections, entry, relocation/debug records and raw patch/save/reopen |
 
@@ -272,20 +291,17 @@ slot; it does not resolve an external function. R opens the source metadata
 record, including unresolved names, forwarders and definitions without file
 bytes. Names are escaped before terminal or CLI output.
 
-Coverage is deliberately explicit: PE delay imports and bound-only reconstruction,
-ELF compressed content decoding, sectionless dynamic lookup, symbol versions
-and full GOT/PLT loader semantics, and
-Mach-O export tries, dyld binding streams and chained fixups remain open. Parsed
-Mach-O nlist exports do not establish the complete runtime export inventory.
-See [symbol interpretation and bounds](docs/adr/0005-symbol-navigation.md) and
-the [automated symbol-navigation recording](docs/evidence/symbol-navigation.cast).
+Executable inspection includes PE delay imports and bound descriptors,
+ELF section-backed and sectionless dynamic symbols, and Mach-O export tries,
+dyld binding streams, and supported chained fixups. These readers report
+the supported records and the remaining coverage limits.
+[Current format and symbol capabilities](docs/capabilities.md#independent-production-operations)
+· [Symbol navigation recording](docs/evidence/symbol-navigation.cast)
 
-Instruction decoding currently accepts little-endian interpretations. Explicit
-big-endian configurations report unsupported; format data endianness does not
-establish instruction-order support. ARM version filtering, ARMv7 NEON, SVE/SVE2,
-Thumb IT-state propagation, indirect/far branch resolution and complete symbol or
-reference analysis remain gaps. See the [analysis decision and bounds](docs/adr/0004-analysis-backends.md)
-and the [recorded PE analysis workflow](docs/evidence/executable-analysis.cast).
+x86 and AArch64 decode little-endian instructions. ARM and Thumb also support
+BE32 and linked ELF32 BE8. Instruction order and container data order are
+tracked separately. See the [compatibility ledger](docs/compatibility-status.md#isa)
+for supported ISA subsets and remaining analysis gaps.
 
 ## Project specification
 
@@ -307,12 +323,10 @@ and the [recorded PE analysis workflow](docs/evidence/executable-analysis.cast).
   Linux, and FreeBSD executables.
 - Support raw bytes, executable structures, disassembly, and textual assembly
   patches through one consistent document model.
-- Make Apple Silicon and Intel Macs equally usable, including function keys,
-  Option/Alt, keyboard layouts, Unicode paths, and terminal restoration.
 - Keep host CPU support separate from the instruction sets in files. A macOS
   ARM64 executable must still analyze and patch x86/x64 Windows binaries.
-- Preserve the complete HIEW parity backlog, including advanced and legacy
-  features, while delivering useful increments.
+- Achieve full HIEW feature parity, including advanced and legacy workflows,
+  while preserving familiar commands and keys.
 - Improve on the original with ARM64 analysis, undo/redo, reproducible patch
   workflows, and automated compatibility tests.
 
@@ -328,7 +342,11 @@ configured for macOS, Windows, and Linux on x64/ARM64. The
 [Linux RISC-V](docs/build-and-release.md#linux-risc-v-release-candidate) and
 [FreeBSD x64 and ARM64](docs/build-and-release.md#freebsd-release-candidates)
 qualifiers build portable tarballs and exercise their executables in QEMU.
-The browser editor has a separate packaged Chromium test.
+The [macOS candidate workflow](docs/build-and-release.md#signed-macos-candidates)
+handles signing and notarization for thin and universal archives. The
+[browser workflow](.github/workflows/web.yml) builds a static-site archive
+and exercises it in Chromium. Each candidate or test covers its recorded
+environment. Full release qualification across the matrix remains open.
 
 | Platform | Required architectures / delivery |
 | --- | --- |
@@ -336,21 +354,28 @@ The browser editor has a separate packaged Chromium test.
 | Windows | x64 and ARM64 |
 | Linux | x86_64, AArch64, and RISC-V 64 |
 | FreeBSD | x86_64 and AArch64 |
-| Web | WebAssembly core plus an actual browser terminal frontend |
+| Web | Static-site archive with a WebAssembly core and browser terminal |
 
 See the [build specification](docs/build-and-release.md) for exact Rust target
-triples, reference commits, validation levels, and release artifacts. Browser
-limitations on filesystem and device access must be explicit; native builds
-remain standalone terminal applications.
+triples, reference commits, validation levels, and release artifacts. Apple
+Silicon and Intel Macs have the same usability requirements for function
+keys, Option/Alt, keyboard layouts, Unicode paths, and terminal restoration.
 
 ## Development approach
 
-The workspace contains `hiewbie-core`, the native `hiewbie` application,
-`xtask`, and a portable fuzz corpus replay helper. The core contains the bounded
-readers and pure-Rust decoders, with no
-terminal or native filesystem dependency. A browser adapter remains planned.
-`cargo xtask check`, `build --target TRIPLE`, and `targets` work;
-`package` and `verify-release` explicitly fail until implemented.
+The native terminal application and the [browser editor](web/README.md)
+share the portable `hiewbie-core`. The browser supports opening local files,
+navigation, editing, and downloading a patched copy. The browser guide lists
+filesystem, device, and feature limits.
+
+`cargo xtask check` validates the workspace, `cargo xtask targets` lists the
+target matrix, and `cargo xtask build --target TRIPLE` builds the declared
+package. For supported Unix targets, `cargo xtask package` builds a
+deterministic tarball from matching inspection evidence and
+`cargo xtask verify-package` checks the archive against the exact artifact
+and its minimum-runtime evidence. The full-matrix `cargo xtask verify-release`
+gate is still unimplemented.
+[Build and artifact commands](docs/build-and-release.md#4-portable-orchestration-and-repository-structure)
 
 Stable workspace tests replay generated seeds against parser, symbol, decoder,
 address, search and editor invariants. Separate bounded libFuzzer campaigns use
