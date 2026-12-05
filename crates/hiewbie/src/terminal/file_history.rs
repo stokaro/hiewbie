@@ -299,6 +299,9 @@ impl FileSession {
         }
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
+        next.code_opcode_bytes = ui.code_opcode_bytes;
+        next.code_import_names = ui.code_import_names;
+        next.ne_ordinals = std::mem::take(&mut ui.ne_ordinals);
         next.text.encoding.copy_tables_from(&ui.text.encoding);
         if apply_startup {
             next.apply_startup_viewport(&self.startup.position, ui.viewport_area);

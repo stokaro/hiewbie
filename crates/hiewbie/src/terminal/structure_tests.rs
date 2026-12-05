@@ -1,7 +1,7 @@
 use super::pe_checksum_fixture as pe;
 use super::*;
 use crate::terminal::linear_fixture as linear;
-use hiewbie_core::formats::{StructureKind, StructureStatus};
+use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
@@ -165,6 +165,11 @@ fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::End);
+    assert!(screen(&mut ui, 80, 25).contains("Minimum allocation (no file bytes)"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.message.contains("declared allocation has no file bytes"));
+    key(&mut ui, KeyCode::Up);
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("Image file ranges"));
     assert!(output.contains("FO 0000000000000140+10  DOS overlay"));
@@ -376,6 +381,10 @@ fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
     assert_eq!(ui.editor.navigation_order(), history);
     assert!(ui.editor.block_selection().is_none());
     assert!(ui.dialog.is_some());
+    assert!(ui.message.contains("stale"));
+    assert!(ui.editor.document_mut().undo().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), origin);
     assert!(ui.message.contains("stale"));
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::Enter);
@@ -835,6 +844,31 @@ fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
 }
 
 #[test]
+fn netware_shared_exit_keeps_its_descriptor_and_file_target_separate() {
+    let (original, base) = netware::with_shared(0, true);
+    let mut ui = ui(&original);
+    for (action, expected) in [
+        (KeyCode::Char('r'), netware::SHARED_DESCRIPTOR + 52),
+        (KeyCode::Enter, base + netware::EXIT),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        key(&mut ui, KeyCode::End);
+        let output = screen(&mut ui, 100, 28);
+        assert!(output.contains("Shared exit"), "{output}");
+        assert!(output.contains("Record FO 13E+4"), "{output}");
+        assert!(output.contains("Target FO 420+1"), "{output}");
+        key(&mut ui, action);
+        assert_eq!(ui.editor.cursor().get(), expected as u64);
+    }
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), (netware::ENTRY + 0x100) as u64);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn netware_header_keys_follow_procedures_and_separate_payloads() {
     let original = netware::netware(1);
     let mut ui = ui(&original);
@@ -1097,10 +1131,253 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     let dialog = screen(&mut ui, 110, 30);
     assert!(dialog.contains("PE resources"));
     assert!(dialog.contains("4 records"));
-    assert!(dialog.contains("type #10 / name \"Café\" / language #1033"));
+    assert!(
+        dialog
+            .lines()
+            .any(|line| line.contains("RCData") && line.contains("1033  Café"))
+    );
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x504);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn pe_resource_store_uses_sorted_checked_selection_and_returns_to_the_list() {
+    for machine in [0x14c, 0x8664] {
+        let original = pe_directories::resource_store_sample(machine);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(12));
+        let history = ui.editor.navigation_order();
+        let cursor = ui.editor.cursor();
+        key(&mut ui, KeyCode::Down);
+
+        for (function, names, selection) in [
+            (3, ["RCData", "Manifest", "Version", "Icon"], 0),
+            (4, ["Manifest", "Version", "Icon", "RCData"], 3),
+            (2, ["Icon", "RCData", "Version", "Manifest"], 1),
+        ] {
+            key(&mut ui, KeyCode::F(function));
+            key(&mut ui, KeyCode::F(function));
+            let dialog = screen(&mut ui, 100, 25);
+            let positions = names.map(|name| dialog.find(name).unwrap());
+            assert!(
+                positions.windows(2).all(|pair| pair[0] < pair[1]),
+                "{dialog}"
+            );
+            assert!(
+                matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == selection)
+            );
+        }
+
+        let sorted = screen(&mut ui, 100, 25);
+        key(&mut ui, KeyCode::F(9));
+        let prompt = screen(&mut ui, 100, 25);
+        assert!(prompt.contains("Store resource") && prompt.contains("RCData_11"));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 25), sorted);
+
+        key(&mut ui, KeyCode::F(9));
+        let UiAction::ExportBlock(request) = key(&mut ui, KeyCode::Enter) else {
+            panic!("expected a raw resource range copy");
+        };
+        assert!(request.resource && !request.replace_existing);
+        assert_eq!(request.path, std::path::PathBuf::from("RCData_11"));
+        assert_eq!(request.range.offset.get(), 0x620);
+        assert_eq!(request.range.len, 3);
+        ui.confirm_block_output();
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 25), sorted);
+        key(&mut ui, KeyCode::F(9));
+        ui.confirm_block_output();
+        assert!(
+            matches!(key(&mut ui, KeyCode::Enter), UiAction::ExportBlock(request)
+            if request.resource && request.replace_existing)
+        );
+        ui.report_export_success(3);
+        assert!(matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 1));
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.navigation_order(), history);
+        assert_eq!(bytes(&mut ui), original);
+
+        key(&mut ui, KeyCode::F(4));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), 0x510);
+    }
+}
+
+#[test]
+fn pe_resource_store_rejects_missing_or_stale_payloads() {
+    let mut original = pe_directories::resource_store_sample(0x14c);
+    pe_directories::dword(&mut original, 0x500, 0x2fff);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(12));
+    key(&mut ui, KeyCode::F(9));
+    assert!(ui.message.contains("No checked resource payload"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(9));
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x510), &[0])
+        .unwrap();
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(screen(&mut ui, 100, 25).contains("Resource selection is stale"));
+    assert_eq!(ui.editor.cursor().get(), 0);
+}
+
+#[test]
+fn pe_directory_rva_and_enter_open_checked_bytes_in_hex() {
+    for (bits, machine, directory) in [(32, 0x14c, 0xf8), (64, 0x8664, 0x108)] {
+        let mut original = pe_directories::sample(machine);
+        // A stored export range and a real COFF descriptor that must stay in T.
+        pe_directories::dword(&mut original, directory, 0x1000);
+        pe_directories::dword(&mut original, directory + 4, 0x10);
+        original[directory + 3 * 8..directory + 4 * 8].fill(0);
+        pe_directories::dword(&mut original, 0x8c, 0x7a0);
+        pe_directories::dword(&mut original, 0x90, 1);
+        pe_directories::dword(&mut original, 0x7b2, 4);
+        let mut ui = ui(&original);
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(10));
+        let panel = screen(&mut ui, 100, 25);
+        assert!(
+            panel.contains("RVA 00001000    00000010"),
+            "PE{bits}\n{panel}"
+        );
+        assert!(panel.contains("Target FO 200+10"), "PE{bits}\n{panel}");
+        assert!(!panel.contains("COFF.SymbolTable"), "PE{bits}\n{panel}");
+        assert!(panel.lines().last().unwrap().contains("RVA"));
+
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), 0x200);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert!(ui.dialog.is_none());
+        ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(ui.editor.cursor().get(), 0);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(10));
+        for _ in 0..3 {
+            key(&mut ui, KeyCode::Down);
+        }
+        let history = ui.editor.navigation_order();
+        key(&mut ui, KeyCode::F(5));
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.message.contains("no file-backed target"));
+        assert_eq!(ui.editor.cursor().get(), 0);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert_eq!(ui.editor.navigation_order(), history);
+        assert!(ui.dialog.is_some());
+
+        key(&mut ui, KeyCode::Down);
+        assert!(screen(&mut ui, 100, 25).contains("FO 00000780    00000020"));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 0x780);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert!(ui.dialog.is_none());
+        let hex = screen(&mut ui, 100, 25);
+        assert!(hex.lines().nth(1).unwrap().contains("CERT"), "{hex}");
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_f10_global_pointer_navigates_to_a_stored_address_without_a_payload() {
+    for (machine, field) in [(0x14c, 0x138), (0x8664, 0x148)] {
+        for (rva, size, blocked) in [
+            (0x1040, 0, None),
+            (0x1550, 0, Some("zero-fill")),
+            (0x1040, 4, Some("global pointer size must be zero")),
+        ] {
+            let mut original = pe_directories::sample(machine);
+            pe_directories::dword(&mut original, field, rva);
+            pe_directories::dword(&mut original, field + 4, size);
+            original[0x240..0x248].copy_from_slice(b"GP-POINT");
+            let mut ui = ui(&original);
+            ui.editor
+                .dispatch(Command::SetMode(ViewMode::Code))
+                .unwrap();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(10));
+            for _ in 0..8 {
+                key(&mut ui, KeyCode::Down);
+            }
+            let panel = screen(&mut ui, 80, 25);
+            assert!(panel.contains("GlobalPointer"));
+            if let Some(reason) = blocked {
+                let history = ui.editor.navigation_order();
+                key(&mut ui, KeyCode::F(5));
+                key(&mut ui, KeyCode::Enter);
+                assert!(ui.message.contains(reason), "{}", ui.message);
+                assert_eq!(ui.editor.cursor().get(), 0);
+                assert_eq!(ui.editor.mode(), ViewMode::Code);
+                assert_eq!(ui.editor.navigation_order(), history);
+                assert!(
+                    matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 8)
+                );
+                key(&mut ui, KeyCode::Char('r'));
+                assert_eq!(ui.editor.cursor().get(), field as u64);
+            } else {
+                assert!(panel.contains("Target FO 240 (address only)"), "{panel}");
+                key(&mut ui, KeyCode::Enter);
+                assert_eq!(ui.editor.cursor().get(), 0x240);
+                assert_eq!(ui.editor.mode(), ViewMode::Hex);
+                assert!(ui.dialog.is_none());
+                let hex = screen(&mut ui, 100, 35);
+                assert!(hex.lines().nth(1).unwrap().contains("GP-POINT"), "{hex}");
+                ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(ui.editor.cursor().get(), 0);
+                assert_eq!(ui.editor.mode(), ViewMode::Code);
+            }
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
+}
+
+#[test]
+fn pe_directory_list_keeps_raw_unknown_payloads_and_budget_suffixes_reachable() {
+    let original = pe_directories::sample(0x14c);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(10));
+    key(&mut ui, KeyCode::End);
+    assert!(screen(&mut ui, 100, 25).contains("RVA 000012E0    00000004"));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), 0x4e0);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(10));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), 0x178);
+    assert_eq!(bytes(&mut ui), original);
+
+    let original = pe_directories::many_directory_entries_sample(formats::MAX_FORMAT_RECORDS + 10);
+    let mut ui = super::ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(10));
+    key(&mut ui, KeyCode::End);
+    let panel = screen(&mut ui, 100, 25);
+    assert!(panel.contains("PE.DirectoryTable.RawSuffix"), "{panel}");
+    let raw = ui
+        .editor
+        .executable()
+        .unwrap()
+        .records
+        .last()
+        .unwrap()
+        .record;
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert!(ui.dialog.is_some());
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor(), raw.offset);
+    assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), original);
 }
 
@@ -1320,7 +1597,13 @@ fn ne_flags_and_module_panels_return_to_the_summary() {
 #[test]
 fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
     for (width, height) in [(80, 25), (100, 35)] {
+        let mut link1 = ne::with_link3(0x30);
+        link1[ne::HEADER + 2] = 1;
+        let mut link2 = ne::with_link3(0x32);
+        link2[ne::HEADER + 2] = 2;
         for (table, original) in [
+            (0x30, link1),
+            (0x32, link2),
             (0x30, ne::with_link3(0x30)),
             (0x32, ne::with_link3(0x32)),
             (0x34, ne::with_link3(0x34)),
@@ -1363,6 +1646,16 @@ fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
             key(&mut ui, KeyCode::F(6));
             key(&mut ui, KeyCode::Enter);
             assert_eq!(ui.editor.cursor(), FileOffset::new(ne::CODE as u64));
+            let history = ui.editor.navigation_order();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(6));
+            key(&mut ui, KeyCode::Home);
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(ne::CODE as u64));
+            assert_eq!(ui.editor.navigation_order(), history);
+            assert!(screen(&mut ui, width, height).contains("no file-backed target"));
             assert_eq!(bytes(&mut ui), original);
             assert!(!ui.editor.document().is_dirty());
         }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -138,12 +138,14 @@ try {
     const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
-    const key = (key, ctrlKey = false, altKey = false) => evaluate(
+    const key = (key, ctrlKey = false, altKey = false, shiftKey = false) => evaluate(
         `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({
-            key, ctrlKey, altKey, bubbles: true, cancelable: true,
+            key, ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true,
         })}))`,
     );
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const clickFormButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
     const clickLabel = (label) => click(`#keys [aria-label="${label}"]`);
     const submit = (value) => evaluate(`
         document.querySelector("#dialog-form input").value = ${JSON.stringify(value)};
@@ -285,6 +287,10 @@ try {
     await poll("Code edit transaction", async () => (await text("#position")).includes("EDITMODE"));
     await clickLabel("F2 Asm");
     await submit("nop");
+    await poll("default instruction preview preserves the original tail", async () =>
+        (await text(".assembly-comparison")) === "Before\nEB 03\nAfter\n90 03");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickFormButton("Apply");
     await poll("portable assembler changed the file", async () => (await text("#position")).includes("EDITMODE *"));
     await key("Escape");
     await poll("discarded assembly", async () => !(await text("#position")).includes("EDITMODE"));
@@ -447,6 +453,439 @@ try {
     assert.deepEqual(await readFile(fixture), original);
     await key("Escape");
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
+
+    const assemblyFixture = join(directory, "asm-review.bin");
+    const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);
+    await writeFile(assemblyFixture, assemblyOriginal);
+    await selectFile("#file", assemblyFixture);
+    await poll("the instruction patch fixture", async () => (await text("#filename")) === "asm-review.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the patch edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    const setAssemblySpan = (length) => evaluate(`(() => {
+        const span = document.querySelector('#dialog-form input[type="number"]');
+        span.value = ${JSON.stringify(String(length))};
+        span.dispatchEvent(new Event("input"));
+        span.dispatchEvent(new Event("change"));
+    })()`);
+    const preparePaddedPatch = async () => {
+        await clickLabel("F2 Asm");
+        await submit("nop");
+        await poll("the alternate encoding list", () => evaluate('document.querySelector("#dialog-form select")?.options.length > 2'));
+        await evaluate(`(() => {
+            const select = document.querySelector("#dialog-form select");
+            select.value = [...select.options].find((item) => item.text === "0F 1F 00").value;
+            select.dispatchEvent(new Event("change"));
+        })()`);
+        await poll("rejection before widening", async () =>
+            (await text('#dialog-form [role="alert"]')).includes("Encoding needs 3 bytes"));
+        assert(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Apply").disabled`));
+        await setAssemblySpan(4);
+        await poll("the explicitly widened preview", async () =>
+            (await text(".assembly-comparison")) === "Before\nEB 03 CC C3\nAfter\n0F 1F 00 C3");
+        await click('#dialog-form input[type="checkbox"]');
+        await poll("the widened and padded preview", async () =>
+            (await text(".assembly-comparison")) === "Before\nEB 03 CC C3\nAfter\n0F 1F 00 90");
+        assert(!(await text("#position")).includes("EDITMODE *"));
+    };
+    await preparePaddedPatch();
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(await evaluate('document.querySelector("#popup").hidden'));
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await preparePaddedPatch();
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000004");
+    await key("z", true);
+    await poll("one undo clears the reviewed patch", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo restores the reviewed patch", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("asm-review.bin.patched", assemblyOriginal.length),
+        Buffer.from([0x0f, 0x1f, 0x00, 0x90, 0x90, 0xc3]));
+    assert.deepEqual(await readFile(assemblyFixture), assemblyOriginal);
+    await key("Escape");
+    await poll("discarded reviewed patch", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
+
+    const relativeFixture = join(directory, "asm-rip.bin");
+    const relativeOriginal = Buffer.from("8B05FCFFFFFFC4E1E8580DF8FFFFFF8B8300000000CC", "hex");
+    await writeFile(relativeFixture, relativeOriginal);
+    await selectFile("#file", relativeFixture);
+    await poll("the relative assembly fixture", async () => (await text("#filename")) === "asm-rip.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await runNamed("analysis.set-raw-base", '{"address":"0x140001000"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the relative assembly edit", async () => (await text("#position")).includes("EDITMODE"));
+    await key("Tab");
+    await poll("the current relative input", () => evaluate('document.querySelector("#dialog-form input")?.value === "mov eax,[rip-0x4]"'));
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the unchanged relative encoding", async () =>
+        (await text(".assembly-comparison")) === "Before\n8B 05 FC FF FF FF\nAfter\n8B 05 FC FF FF FF");
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000006");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+
+    await key("Tab");
+    await poll("the relative VEX source", () => evaluate(
+        'document.querySelector("#dialog-form input")?.value === "vaddps xmm1,xmm2,[rip-0x8]"'));
+    await submit("vaddps xmm1,xmm2,[rip-8] ; 'ü'");
+    const originalVex = "C4 E1 E8 58 0D F8 FF FF FF";
+    await poll("both VEX prefix lengths in the encoding chooser", () => evaluate(`
+        (() => {
+            const choices = [...(document.querySelector("#dialog-form select")?.options ?? [])];
+            return choices.some((item) => item.text === "C5 E8 58 0D F8 FF FF FF") &&
+                choices.some((item) => item.text === "${originalVex}");
+        })()`));
+    await evaluate(`(() => {
+        const select = document.querySelector("#dialog-form select");
+        select.value = [...select.options].find((item) => item.text === "${originalVex}").value;
+        select.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the original VEX encoding", async () =>
+        (await text(".assembly-comparison")) === `Before\n${originalVex}\nAfter\n${originalVex}`);
+    await clickFormButton("Apply");
+    await waitPosition("000000000000000F");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    console.log("PASS: Chromium opened the assembler with Tab and preserved a RIP-relative VEX encoding after accepting a Unicode comment.");
+
+    await key("Tab");
+    await submit("mov eax,[rbx-4]");
+    const fullDisplacement = "8B 83 FC FF FF FF";
+    await poll("both memory displacement widths", () => evaluate(`
+        (() => {
+            const choices = [...(document.querySelector("#dialog-form select")?.options ?? [])];
+            return choices.length === 2 && choices[0].text === "8B 43 FC" &&
+                choices[1].text === "${fullDisplacement}";
+        })()`));
+    await evaluate(`(() => {
+        const select = document.querySelector("#dialog-form select");
+        select.selectedIndex = 1;
+        select.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the same-width memory patch", async () =>
+        (await text(".assembly-comparison")) === `Before\n8B 83 00 00 00 00\nAfter\n${fullDisplacement}`);
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000015");
+    await key("z", true);
+    await poll("one undo clears the memory patch", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo restores the memory patch", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const updatedMemory = Buffer.from(relativeOriginal);
+    Buffer.from("8B83FCFFFFFF", "hex").copy(updatedMemory, 0x0F);
+    assert.deepEqual(await downloadBytes("asm-rip.bin.patched", updatedMemory.length), updatedMemory);
+    await key("Escape");
+    await poll("memory edit closed", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(relativeFixture), relativeOriginal);
+    console.log("PASS: Chromium selected a full-width memory displacement, undid and redid the patch, and downloaded the exact bytes.");
+
+    const vexSeedFixture = join(directory, "asm-vex-seed.bin");
+    const vexSeedOriginal = Buffer.from("C4E2652F548820C5E8C2CB1DC5E8C2CB3DC4E1F850CACC", "hex");
+    await writeFile(vexSeedFixture, vexSeedOriginal);
+    await selectFile("#file", vexSeedFixture);
+    await poll("the VEX assembly fixture", async () => (await text("#filename")) === "asm-vex-seed.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the VEX assembly edit", async () => (await text("#position")).includes("EDITMODE"));
+    for (const [source, original, next] of [
+        ["vmaskmovpd [rax+rcx*4+0x20],ymm3,ymm2", "C4 E2 65 2F 54 88 20", "0000000000000007"],
+        ["vcmpge_oqps xmm1,xmm2,xmm3", "C5 E8 C2 CB 1D", "000000000000000C"],
+        ["vcmpps xmm1,xmm2,xmm3,0x3d", "C5 E8 C2 CB 3D", "0000000000000011"],
+        ["vmovmskps rcx,xmm2", "C4 E1 F8 50 CA", "0000000000000016"],
+    ]) {
+        await key("Tab");
+        await poll(`architectural source for ${source}`, () => evaluate(
+            `document.querySelector("#dialog-form input")?.value === ${JSON.stringify(source)}`));
+        await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+        await poll(`the stored VEX encoding ${original}`, () => evaluate(`
+            [...(document.querySelector("#dialog-form select")?.options ?? [])]
+                .some((option) => option.text === "${original}")`));
+        await evaluate(`(() => {
+            const select = document.querySelector("#dialog-form select");
+            select.value = [...select.options].find((option) => option.text === "${original}").value;
+            select.dispatchEvent(new Event("change"));
+        })()`);
+        await poll(`the unchanged VEX preview ${original}`, async () =>
+            (await text(".assembly-comparison")) === `Before\n${original}\nAfter\n${original}`);
+        await clickFormButton("Apply");
+        await waitPosition(next);
+        assert(!(await text("#position")).includes("EDITMODE *"));
+    }
+    await key("Escape");
+    await poll("VEX edit closed", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(vexSeedFixture), vexSeedOriginal);
+    console.log("PASS: Chromium prefilled VEX operands and predicates from the stored bytes and kept the edits clean.");
+
+    const recordedFixture = join(directory, "asm-replay.bin");
+    const assemblyMacro = join(directory, "assembly.json");
+    const staleAssemblyFixture = join(directory, "asm-replay-stale.bin");
+    const assemblySteps = [
+        { id: "view.set-mode", arguments: { mode: "code" } },
+        { id: "analysis.set-architecture", arguments: { mode: "x86-32" } },
+        { id: "edit.begin" },
+        { id: "edit.replay-assembly", arguments: { patch: {
+            offset: "0", address: "0", span: "4", mode: "x86-32",
+            encoding: [0x0f, 0x1f, 0x00], padding: "nop",
+            original_sha256: [...createHash("sha256").update(assemblyOriginal.subarray(0, 4)).digest()],
+        } } },
+    ];
+    await writeFile(assemblyMacro, JSON.stringify({ schema_version: 1, commands: assemblySteps }));
+    const staleAssembly = Buffer.from(assemblyOriginal);
+    staleAssembly[3] = 0xcc;
+    await writeFile(staleAssemblyFixture, staleAssembly);
+    await selectFile("#file", staleAssemblyFixture);
+    await poll("the changed assembly fixture", async () => (await text("#filename")) === "asm-replay-stale.bin");
+    await playMacro(assemblyMacro);
+    await waitStatus("Recorded assembly span bytes have changed");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await key("Escape");
+    await poll("discarded failed assembly playback", async () => !(await text("#position")).includes("EDITMODE"));
+
+    await writeFile(recordedFixture, assemblyOriginal);
+    await selectFile("#file", recordedFixture);
+    await poll("the unchanged assembly fixture", async () => (await text("#filename")) === "asm-replay.bin");
+    await playMacro(assemblyMacro);
+    await waitPosition("0000000000000004");
+    await key("z", true);
+    await poll("one undo clears the recorded patch", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo restores the recorded patch", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("asm-replay.bin.patched", assemblyOriginal.length),
+        Buffer.from([0x0f, 0x1f, 0x00, 0x90, 0x90, 0xc3]));
+    assert.deepEqual(await readFile(recordedFixture), assemblyOriginal);
+    await key("Escape");
+    await poll("discarded the recorded patch", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium rejected changed bytes and replayed the recorded encoding as one undoable overwrite.");
+
+    const aarch64PatchFixture = join(directory, "arm64-asm-review.bin");
+    const aarch64Original = Buffer.from("83FCC111C0035FD6E0031FAA1F2003D5", "hex");
+    await writeFile(aarch64PatchFixture, aarch64Original);
+    await selectFile("#file", aarch64PatchFixture);
+    await poll("the AArch64 instruction patch fixture", async () => (await text("#filename")) === "arm64-asm-review.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the AArch64 edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await clickLabel("F2 Asm");
+    await poll("the decimal CSSC immediate in the assembly seed", () =>
+        evaluate('document.querySelector("#dialog-form input")?.value === "smax w3, w4, #127t"'));
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the original CSSC instruction bytes in the preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n83 FC C1 11");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("cset x4, vs");
+    await poll("the AArch64 conditional select alias", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nE4 77 9F 9A");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("fmadd h19, h0, h31, h11");
+    await poll("the half-precision fused multiply-add preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n13 2C DF 1F");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("fcvtzu x11, h19, #65t");
+    await poll("rejection of the out-of-range fixed-point scale", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("scale must be 1 through"));
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickFormButton("Edit instruction");
+    await poll("the rejected conversion source in the assembler", () =>
+        evaluate('document.querySelector("#dialog-form input")?.value === "fcvtzu x11, h19, #65t"'));
+    await submit("fcvtzu x11, h19, #64t");
+    await poll("the fixed-point conversion preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n6B 02 D9 9E");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("tlbip vae1is, x30, xzr");
+    await poll("the paired system-instruction preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n3E 83 48 D5");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("ldclrpal x30, x19, [sp]");
+    await poll("the quadword atomic clear preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nFE 13 F3 19");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("tbl v0.16b, {v30.16b-v1.16b}, v1.16b");
+    await poll("the SIMD table preview with registers wrapping past V31", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nC0 63 01 4E");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("saddlp v0.1d, v17.2s");
+    await poll("the widening SIMD pairwise-add preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n20 2A A0 0E");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("sshr d0, d17, #64t");
+    await poll("the full-width scalar SIMD right-shift preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n20 06 40 5F");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("ld4r {v31.1d-v2.1d}, [x24], #32t");
+    await poll("the SIMD structure replicate-load preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n1F EF FF 0D");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("fmov v31.4h, #0.125");
+    await poll("the FP16 SIMD immediate preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n1F FC 02 0F");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("fcvtn v0.16b, v17.8h, v31.8h");
+    await poll("the FP8 SIMD conversion preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n20 F6 5F 4E");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("movi v0.2s, #0x80, msl #16");
+    await poll("the SIMD constant preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n00 D4 04 0F");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("fmlalltt v3.4s, v29.16b, v1.b[15]");
+    await poll("the indexed FP8 widening multiply-accumulate preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nA3 8B 79 6F");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("smmla v31.4s, v0.16b, v16.16b");
+    await poll("the Advanced SIMD matrix multiply preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n1F A4 90 4E");
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F2 Asm");
+    await submit("stlxr w1, x1, [sp]");
+    await poll("rejection of the overlapping exclusive store status", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("status overlaps a source or base register"));
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await key("Escape");
+    await waitPosition("0000000000000000");
+    await clickLabel("F2 Asm");
+    await submit("b 8");
+    await poll("AArch64 branch preview", async () => (await text(".assembly-comparison")).includes("02 00 00 14"));
+    await setAssemblySpan(7);
+    await click('#dialog-form input[type="checkbox"]');
+    await poll("rejection of unaligned AArch64 padding", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("four-byte-aligned"));
+    await setAssemblySpan(8);
+    await poll("the aligned AArch64 padding preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n83 FC C1 11 C0 03 5F D6\nAfter\n02 00 00 14 1F 20 03 D5");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000008");
+    await clickLabel("F2 Asm");
+    await submit("stlxp wzr, x0, x1, [sp]");
+    await poll("the exclusive-pair store preview", async () =>
+        (await text(".assembly-comparison")) === "Before\nE0 03 1F AA\nAfter\nE0 87 3F C8");
+    await clickFormButton("Apply");
+    await waitPosition("000000000000000C");
+    await clickLabel("F2 Asm");
+    await submit("ldpsw x3, x5, [sp], #-4");
+    await poll("the sign-extending pair load preview", async () =>
+        (await text(".assembly-comparison")) === "Before\n1F 20 03 D5\nAfter\nE3 97 FF 68");
+    await clickFormButton("Apply");
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("arm64-asm-review.bin.patched", aarch64Original.length),
+        Buffer.from("020000141F2003D5E0873FC8E397FF68", "hex"));
+    assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
+    await key("Escape");
+    await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium round-tripped the CSSC seed, previewed and canceled FP, system, atomic, and SIMD patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
+
+    const semanticFixture = join(directory, "semantic-search.bin");
+    const semanticBytes = Buffer.alloc(0x60, 0x90);
+    Buffer.from("e96a000000c3", "hex").copy(semanticBytes, 0x11);
+    Buffer.from("e956000000c3", "hex").copy(semanticBytes, 0x25);
+    Buffer.from("e942000000c3", "hex").copy(semanticBytes, 0x39);
+    Buffer.from("C5E8C2CB0D", "hex").copy(semanticBytes, 0x40);
+    Buffer.from("C5E8C2CB3D", "hex").copy(semanticBytes, 0x48);
+    Buffer.from("C5E8C2CB1D", "hex").copy(semanticBytes, 0x54);
+    await writeFile(semanticFixture, semanticBytes);
+    await truncate(semanticFixture, 128 * 1024 * 1024);
+    await selectFile("#file", semanticFixture);
+    await poll("the semantic search fixture", async () => (await text("#filename")) === "semantic-search.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Hex");
+    await key("r", true);
+    await waitStatus("No previous search");
+    const searchInstructions = async (input) => {
+        await clickLabel("F7 Search");
+        await evaluate(`[...document.querySelectorAll("#dialog-form label")]
+            .find((label) => label.textContent === "Instructions (/ separated)").click()`);
+        await submit(input);
+    };
+    await searchInstructions("jmp 80 / ret");
+    await waitStatus("Match at 0000000000000011");
+    await waitPosition("0000000000000011");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000025");
+    await waitPosition("0000000000000025");
+    await searchInstructions("int3");
+    await waitStatus("Searching instructions");
+    await key("Escape");
+    await waitStatus("Search canceled");
+    assert((await text("#position")).includes("0000000000000025"));
+    await clickLabel("F7 Search");
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Repeat previous search").click()`);
+    await waitStatus("Match at 0000000000000039");
+    await waitPosition("0000000000000039");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium repeated the relative instruction sequence by shortcut and dialog after canceling a scan.");
+
+    await searchInstructions("vcmpge_oqps xmm1,xmm2,xmm3");
+    await waitStatus("Match at 0000000000000048");
+    await waitPosition("0000000000000048");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000054");
+    await waitPosition("0000000000000054");
+    await goto("39");
+    await searchInstructions("vcmpps xmm1,xmm2,xmm3,1d");
+    await waitStatus("Match at 0000000000000054");
+    await waitPosition("0000000000000054");
+    console.log("PASS: Chromium matched an AVX alias across ignored predicate bits, skipped the signaling form, and kept numeric searches exact.");
 
     const sveFixture = join(directory, "sve-memory.bin");
     const sveBytes = Buffer.from(
@@ -1712,6 +2151,67 @@ try {
     assert.deepEqual(await readFile(thumbMultipleFixture), thumbMultipleBytes);
     console.log("PASS: Chromium validated Thumb register lists and system fields and advanced IT over a reserved hint.");
 
+    for (const [order, encoded, rejected, hint] of [
+        ["little", "0CBF34BE01200CBFAFF353850120AFF32A80AFF30081", "AFF30081", "AFF32A80"],
+        ["big", "BF0CBE342001BF0CF3AF85532001F3AF802AF3AF8100", "F3AF8100", "F3AF802A"],
+    ]) {
+        const name = `thumb-cps-${order}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.from(encoded, "hex");
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the ${order}-endian Thumb system fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+        await mode("Decode");
+        await poll("Thumb CPS raw bytes, breakpoint, and wide historical hint", async () => {
+            const viewport = await text("#viewport");
+            return [
+                "bkpt 0x34",
+                "movne r0, 0x1",
+                "not permitted in a Thumb IT block",
+                "IT? movs r0, 0x1",
+                hint,
+                "nop.w",
+                rejected,
+                "invalid CPS destination mode",
+            ].every((part) => viewport.includes(part));
+        });
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium checked Thumb CPS, BKPT, and wide hints in both storage orders.");
+
+    for (const order of ["little", "big"]) {
+        const name = `thumb-exclusive-${order}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.from("0CBF53E8FF2F46E8035408BF53E8FF2E0120D3E8CF2F", "hex");
+        if (order === "big") bytes.swap16();
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the ${order}-endian Thumb exclusive fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+        await mode("Decode");
+        await poll("exclusive register validation and preserved Thumb instruction boundaries", async () => {
+            const viewport = await text("#viewport");
+            return [
+                "ldrexeq r2, [r3, 0x3fc]",
+                "strexne r4, r5, [r6, 0xc]",
+                order === "little" ? "53E8FF2E" : "E8532EFF",
+                "invalid exclusive or ordered transfer fixed bits",
+                "IT? movs r0, 0x1",
+                "acquire/release transfers require ARMv8",
+            ].every((part) => viewport.includes(part));
+        });
+        await runNamed("analysis.set-arm-revision", '{"revision":null}');
+        await poll("exclusive acquire rendered with operands", async () =>
+            (await text("#viewport")).includes("ldaexb r2, [r3]"));
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium preserved Thumb exclusive instruction boundaries and distinguished acquire/release.");
+
     const thumbExceptionFixture = join(directory, "thumb-exception-return.bin");
     const thumbExceptionBytes = Buffer.from("DEF3008F30E800C030E801C0", "hex");
     await writeFile(thumbExceptionFixture, thumbExceptionBytes);
@@ -2203,6 +2703,96 @@ try {
     await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
 
+    const opaquePoolFixture = join(directory, "opaque-chained-pool.macho");
+    const opaquePoolBytes = Buffer.from(authRebaseBytes);
+    for (const [offset, value] of [
+        [0x74, 84], [0x308, 64], [0x30c, 68], [0x310, 1], [0x314, 1], [0x318, 1],
+    ]) {
+        opaquePoolBytes.writeUInt32LE(value, offset);
+    }
+    opaquePoolBytes.writeUInt16LE(6, 0x32e);
+    opaquePoolBytes.writeBigUInt64LE(0x8010000000000000n, 0x200);
+    opaquePoolBytes.writeBigUInt64LE(0x100n, 0x208);
+    Buffer.from("789c8b2f492c4a4f2d6100000e5f02e7", "hex").copy(opaquePoolBytes, 0x344);
+    await writeFile(opaquePoolFixture, opaquePoolBytes);
+    await selectFile("#file", opaquePoolFixture);
+    await poll("the Mach-O opaque symbol pool", async () =>
+        (await text("#filename")) === "opaque-chained-pool.macho");
+    await mode("Hex");
+    await goto("100");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000208.*0001000000000000/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000208");
+    await key("Backspace");
+    await waitPosition("0000000000000100");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(opaquePoolFixture), opaquePoolBytes);
+    console.log("PASS: Chromium followed a checked Mach-O rebase next to a bind with an unreadable name.");
+
+    const segmentedFixture = join(directory, "arm64e-segmented.macho");
+    const segmentedBytes = Buffer.from(authRebaseBytes);
+    segmentedBytes.writeUInt16LE(14, 0x32e);
+    segmentedBytes.writeBigUInt64LE(0x0018000000000100n, 0x200);
+    segmentedBytes.writeBigUInt64LE(0x8005123400000100n, 0x20c);
+    await writeFile(segmentedFixture, segmentedBytes);
+    await selectFile("#file", segmentedFixture);
+    await poll("the arm64e segmented fixups", async () =>
+        (await text("#filename")) === "arm64e-segmented.macho");
+    await mode("Hex");
+    await goto("100");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000000200.*0001000000001800/);
+    assert.match(await text(referenceRows), /000000000000020C.*0001000034120580/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000200");
+    await key("Backspace");
+    await waitPosition("0000000000000100");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(segmentedFixture), segmentedBytes);
+    console.log("PASS: Chromium resolved both arm64e segmented rebase slots with a four-byte stride.");
+
+    const threadedFixture = join(directory, "arm64e-threaded.macho");
+    const threadedBytes = Buffer.alloc(0x1100);
+    authRebaseBytes.copy(threadedBytes);
+    const threadedBind = Buffer.from("d00130405f780051907100d100", "hex");
+    for (const [at, value] of [
+        [8, 2], [16, 3], [20, 192], [0x68, 0x80000022], [0x6c, 48],
+        [0x70, 0], [0x74, 0], [0x78, 0x380], [0x7c, threadedBind.length],
+        [0x98, 0x19], [0x9c, 72], [0xd0, 3], [0xd4, 3],
+    ]) {
+        threadedBytes.writeUInt32LE(value, at);
+    }
+    threadedBytes.write("__DATA", 0xa0);
+    threadedBytes.writeBigUInt64LE(0x100001000n, 0xb0);
+    threadedBytes.writeBigUInt64LE(0x100n, 0xb8);
+    threadedBytes.writeBigUInt64LE(0x1000n, 0xc0);
+    threadedBytes.writeBigUInt64LE(0x100n, 0xc8);
+    threadedBytes.writeBigUInt64LE(0x4008000000000000n, 0x1000);
+    threadedBytes.writeBigUInt64LE(0x8001123400000100n, 0x1008);
+    threadedBind.copy(threadedBytes, 0x380);
+    await writeFile(threadedFixture, threadedBytes);
+    await selectFile("#file", threadedFixture);
+    await poll("the arm64e threaded bind fixture", async () =>
+        (await text("#filename")) === "arm64e-threaded.macho");
+    await mode("Hex");
+    await goto("100");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000001008.*0001000034120180/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000001008");
+    await key("Backspace");
+    await waitPosition("0000000000000100");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(threadedFixture), threadedBytes);
+    console.log("PASS: Chromium followed a legacy arm64e threaded rebase and restored its reference list.");
+
     const inlineDataFixture = join(directory, "inline-data.macho");
     const inlineData = Buffer.alloc(0x300);
     for (const [at, value] of [
@@ -2322,6 +2912,106 @@ try {
     await runNamed("analysis.set-arm-revision", '{"revision":null}');
     assert.deepEqual(await readFile(thumbSingleTransfer), thumbSingleBytes);
     console.log("PASS: Chromium found only the Thumb literal prefetches supported by the selected revision.");
+
+    for (const order of ["little", "big"]) {
+        const name = `thumb-dual-${order}.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.alloc(32);
+        Buffer.from("DFE90323DFE9022244E90023", "hex").copy(bytes);
+        if (order === "big") bytes.swap16();
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the ${order}-endian Thumb dual fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+        await runNamed("analysis.set-endian", JSON.stringify({ order }));
+        await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+        await mode("Decode");
+        await poll("valid, malformed and negative-zero Thumb dual transfers", async () => {
+            const viewport = await text("#viewport");
+            return [
+                "ldrd r2, r3, [pc, 0xc]",
+                "invalid Thumb dual transfer register pair",
+                "strd r2, r3, [r4, -0x0]",
+            ].every((part) => viewport.includes(part));
+        });
+        await goto("10");
+        await runNamed("analysis.reference-list");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        assert.match(await text(referenceRows),
+            order === "little" ? /0000000000000000.*DFE90323/ : /0000000000000000.*E9DF2303/);
+        await referenceButton("Go to source");
+        await waitPosition("0000000000000000");
+        await key("Backspace");
+        await waitPosition("0000000000000010");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        await referenceButton("Close");
+        assert.deepEqual(await readFile(fixture), bytes);
+    }
+    console.log("PASS: Chromium preserved Thumb dual transfer spans and followed only the valid literal source.");
+
+    const a32Multiple = join(directory, "a32-multiple.bin");
+    const a32MultipleBytes = Buffer.from(
+        "1000B3E91800B3E90C00A3E91880F3E9010000EA0000A0E10000A0E10000A0E1", "hex");
+    await writeFile(a32Multiple, a32MultipleBytes);
+    await selectFile("#file", a32Multiple);
+    await poll("the A32 multiple transfer fixture", async () =>
+        (await text("#filename")) === "a32-multiple.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.set-endian", '{"order":"little"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await mode("Decode");
+    await poll("A32 addressing modes and overlapping writeback diagnostics", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "ldmib r3!, {r4}",
+            "stmib r3!, {r2, r3}",
+            "invalid A32 load-multiple writeback",
+        ].every((part) => viewport.includes(part)) &&
+            ["1800B3E9", "1880F3E9"].every((bytes) => viewport.includes(bytes));
+    });
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6"}');
+    await poll("the ARMv6 load and exception return", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("ldmib r3!, {r3, r4}") &&
+            viewport.includes("ldmib r3!, {r3, r4, pc}^");
+    });
+    await goto("1C");
+    for (const revision of ["armv6", null]) {
+        await runNamed("analysis.set-arm-revision", JSON.stringify({ revision }));
+        await runNamed("analysis.reference-list");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        assert.match(await text(referenceRows), /0000000000000010.*Branch.*010000EA/);
+        await referenceButton("Close");
+    }
+    assert.deepEqual(await readFile(a32Multiple), a32MultipleBytes);
+    console.log("PASS: Chromium rendered A32 increment-before transfers and checked writeback by revision.");
+
+    const a32Preload = join(directory, "a32-preload.bin");
+    const a32PreloadBytes = Buffer.alloc(24);
+    Buffer.from("08F0DFF404009FE508F090F5", "hex").copy(a32PreloadBytes);
+    await writeFile(a32Preload, a32PreloadBytes);
+    await selectFile("#file", a32Preload);
+    await poll("the A32 preload fixture", async () => (await text("#filename")) === "a32-preload.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await mode("Decode");
+    await poll("the named A32 preloads", async () => {
+        const rendered = await text("#viewport");
+        return rendered.includes("pli") && rendered.includes("pldw");
+    });
+    await goto("10");
+    for (const revision of [null, "armv6", "armv6t2", null]) {
+        await runNamed("analysis.set-arm-revision", JSON.stringify({ revision }));
+        await runNamed("analysis.reference-list");
+        await waitReferencePage(revision ? "Page 1 · 1 hit · End of results" : "Page 1 · 2 hits · End of results");
+        const rows = await text(referenceRows);
+        assert.match(rows, /0000000000000004.*04009FE5/);
+        if (revision) assert.doesNotMatch(rows, /08F0DFF4/);
+        else assert.match(rows, /0000000000000000.*08F0DFF4/);
+        await referenceButton("Close");
+    }
+    assert.deepEqual(await readFile(a32Preload), a32PreloadBytes);
+    console.log("PASS: Chromium listed A32 PLI references only under the unrestricted profile.");
 
     const a64Boundary = join(directory, "aarch64-source-boundary.bin");
     const a64BoundaryBytes = Buffer.alloc(24);
@@ -2953,6 +3643,8 @@ try {
         browser.kill();
         await Promise.race([once(browser, "exit"), delay(3000)]);
     }
+    // Chromium subprocesses can hold the inherited diagnostic pipe open.
+    browser?.stderr?.destroy();
     server.close();
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

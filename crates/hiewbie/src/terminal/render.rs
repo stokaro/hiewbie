@@ -706,6 +706,11 @@ impl<S: ByteSource> Ui<S> {
             render_mode_picker(frame, area, picker);
             return;
         }
+        if let Some(Dialog::BlockWrite(dialog)) = &self.dialog
+            && let Some(origin) = &dialog.resource_origin
+        {
+            self.render_analysis_dialog(frame, area, origin);
+        }
         if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {
             if !self.export_in_progress {
                 dialog.render(frame, area, &self.block_write_histories);

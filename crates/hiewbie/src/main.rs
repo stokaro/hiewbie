@@ -5,6 +5,7 @@ mod command_output;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
+mod search_output;
 mod startup;
 mod structure_output;
 mod symbol_output;
@@ -51,6 +52,12 @@ Options:
       --ne-segment N  Inspect a read-only decoded NE segment (one-based decimal)
       --section-page N  Select a zero-based page of decoded bytes (decimal)
       --disassemble   Print at most 32 code rows without requiring a terminal
+      --assemble INSTRUCTION  Print encoding candidates at the selected address
+      --search-instructions PATTERN  Find a slash-separated assembly sequence
+      --search-backward  Search instructions from right to left
+      --search-by-byte   Try each byte instead of decoded instruction starts
+      --search-range START:END  Restrict the search to a half-open file range
+      --search-limit N  Print up to N instruction matches (1–64, decimal)
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
@@ -97,6 +104,8 @@ Examples:
   hiewbie --disassemble --entry program.exe
   hiewbie --disassemble --raw --arch x86-64 --base 0x400000 code.bin
   hiewbie --disassemble --slice 1 --entry universal-macho
+  hiewbie --assemble \"adrp x0, 4000\" --arch aarch64 --base 0x1000 code.bin
+  hiewbie --search-instructions \"jmp 80 / ret\" --raw --arch x86-32 code.bin
 
 Start without a file to open the file browser.
 View: F9 opens the file browser; Enter cycles Text/Hex/Code; F4 selects a mode; F3/Ctrl+E begins editing;
@@ -123,7 +132,7 @@ F1 opens help. Supported prompts accept bracketed paste as data.
 PE/ELF/Mach-O/TE inspection covers headers and load mappings.
 Symbols are loaded on request; coverage notes identify unparsed loader metadata.
 Mach-O/TE expose bounded relocation metadata; relocations are never applied.
-Textual assembly remains planned.
+Textual assembly supports selected little-endian x86 and AArch64 profiles.
 ARM and Thumb support big-endian instruction storage.
 Linked ARM ELF BE8 and AArch64 use little-endian instructions in automatic mode.
 ";
@@ -131,7 +140,7 @@ Linked ARM ELF BE8 and AArch64 use little-endian instructions in automatic mode.
 const MAX_HEADER_ITEMS: usize = 64;
 const MAX_DISASSEMBLY_ROWS: usize = 32;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 enum OutputMode {
     Interactive,
     Dump,
@@ -142,6 +151,8 @@ enum OutputMode {
     PeChecksum,
     Logical(logical_output::Kind, usize),
     Disassemble,
+    Assemble(String),
+    SearchInstructions(Box<search_output::Query>),
     Symbols,
     Imports,
     Exports,
@@ -247,6 +258,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut header_page = None;
     let mut range_page = None;
     let mut section_page = None;
+    let mut search = search_output::Options::default();
     let mut ini = None;
     let mut startup_macro = None;
     let mut positional_only = false;
@@ -288,6 +300,64 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--read-only" | "-r") => {
                     read_only = true;
+                    continue;
+                }
+                Some("--assemble") => {
+                    let source = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .filter(|value| !value.trim().is_empty())
+                        .ok_or("--assemble requires an instruction")?;
+                    if output.replace(OutputMode::Assemble(source)).is_some() {
+                        return Err("noninteractive output modes are mutually exclusive".into());
+                    }
+                    continue;
+                }
+                Some("--search-instructions") => {
+                    let pattern = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .filter(|value| !value.trim().is_empty())
+                        .ok_or("--search-instructions requires an assembly pattern")?;
+                    let query = Box::new(search_output::Query {
+                        pattern,
+                        options: search_output::Options::default(),
+                    });
+                    if output
+                        .replace(OutputMode::SearchInstructions(query))
+                        .is_some()
+                    {
+                        return Err("noninteractive output modes are mutually exclusive".into());
+                    }
+                    continue;
+                }
+                Some("--search-backward") => {
+                    search.backward = true;
+                    continue;
+                }
+                Some("--search-by-byte") => {
+                    search.by_byte = true;
+                    continue;
+                }
+                Some("--search-range") => {
+                    let value = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--search-range requires file offsets START:END")?;
+                    set_once(
+                        &mut search.range,
+                        search_output::parse_range(&value)?,
+                        "--search-range",
+                    )?;
+                    continue;
+                }
+                Some("--search-limit") => {
+                    let limit = args
+                        .next()
+                        .and_then(|value| value.to_str()?.parse::<usize>().ok())
+                        .filter(|limit| (1..=search_output::MAX_MATCHES).contains(limit))
+                        .ok_or("--search-limit requires a decimal count from 1 to 64")?;
+                    set_once(&mut search.limit, limit, "--search-limit")?;
                     continue;
                 }
                 Some(
@@ -571,6 +641,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         paths.push(PathBuf::from(arg));
     }
 
+    if let Some(OutputMode::SearchInstructions(query)) = &mut output {
+        query.options = search;
+    } else if search != search_output::Options::default() {
+        return Err("instruction search modifiers require --search-instructions".into());
+    }
     let mode_requested = mode.is_some() || legacy_start.is_some();
     let position_requested = entry || end || offset.is_some() || legacy_start.is_some();
     if let Some(action) = recovery {
@@ -880,6 +955,13 @@ fn run(options: Options) -> Result<(), String> {
             }
             OutputMode::PeChecksum => write_pe_checksum(&mut editor, &mut output),
             OutputMode::Disassemble => write_disassembly(&mut editor, &mut output),
+            OutputMode::Assemble(source) => write_assembly(&mut editor, &source, &mut output),
+            OutputMode::SearchInstructions(query) => search_output::write(
+                &mut editor,
+                *query,
+                options.startup.position == InitialPosition::Default,
+                &mut output,
+            ),
             OutputMode::Symbols => symbol_output::write(&mut editor, None, &mut output),
             OutputMode::Imports => {
                 symbol_output::write(&mut editor, Some(SymbolKind::Import), &mut output)
@@ -918,7 +1000,7 @@ fn run_terminal(
     startup_macro: Option<hiewbie_core::CommandScript>,
 ) -> Result<(), String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
+        return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --assemble, --symbols, --imports, or --exports for noninteractive inspection".into());
     }
     let settings = hiew_ini::load_settings(ini)?;
     terminal::run(
@@ -1240,6 +1322,26 @@ fn omitted(output: &mut impl Write, category: &str, count: usize) -> io::Result<
             "  ... {} additional {category} omitted",
             count - MAX_HEADER_ITEMS
         )?;
+    }
+    Ok(())
+}
+
+fn write_assembly<S: ByteSource>(
+    editor: &mut Editor<S>,
+    source: &str,
+    output: &mut impl Write,
+) -> io::Result<()> {
+    let candidates = editor
+        .assemble_at_cursor(source)
+        .map_err(io::Error::other)?;
+    for candidate in candidates {
+        for (index, byte) in candidate.iter().enumerate() {
+            if index != 0 {
+                write!(output, " ")?;
+            }
+            write!(output, "{byte:02X}")?;
+        }
+        writeln!(output)?;
     }
     Ok(())
 }

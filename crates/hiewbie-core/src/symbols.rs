@@ -70,6 +70,8 @@ pub enum SymbolTarget {
     ThumbFile(FileOffset),
     File(FileOffset),
     ImportSlot(VirtualAddress),
+    /// Local metadata naming an external export. Its definition remains unresolved.
+    PeExportForwarder(FileRange),
     Unavailable,
 }
 
@@ -89,7 +91,7 @@ impl SymbolTarget {
             }
             Self::Thumb(address) => image.va_to_file(VirtualAddress::new(address.get() & !1))?,
             Self::File(offset) | Self::ArmFile(offset) | Self::ThumbFile(offset) => offset,
-            Self::Unavailable => return Err(AddressError::Unmapped),
+            Self::PeExportForwarder(_) | Self::Unavailable => return Err(AddressError::Unmapped),
         };
         if image.slice.contains(offset) {
             Ok(offset)
@@ -109,6 +111,13 @@ pub struct Symbol {
     pub target: SymbolTarget,
     pub record: FileRange,
     pub size: Option<u64>,
+    pub detail: String,
+}
+
+/// The stored bytes and interpretation of one auxiliary record owned by a COFF symbol.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CoffAuxiliary {
+    pub record: FileRange,
     pub detail: String,
 }
 
@@ -161,6 +170,33 @@ struct DyldReferenceSources {
     stored_bindings_incomplete: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PeImportKind {
+    Ordinary,
+    Delay,
+}
+
+/// A checked DLL descriptor and the symbol rows it owns in this table.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PeImportDescriptor {
+    pub kind: PeImportKind,
+    pub name: String,
+    pub record: FileRange,
+    pub symbols: std::ops::Range<usize>,
+}
+
+/// Stored identity for a PE export address-table entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PeExportEntry {
+    pub symbol_index: usize,
+    /// The stored address, including a forwarder string's RVA or an empty entry's zero.
+    pub rva: Rva,
+    /// Whether the export has a name in the file, including for ordinal aliases.
+    pub has_name: bool,
+    /// The local forwarder string. The referenced definition remains unresolved.
+    pub forwarder: Option<String>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolTable {
     pub generation: u64,
@@ -169,6 +205,9 @@ pub struct SymbolTable {
     pub dependencies: Vec<SymbolDependency>,
     logical_records: BTreeMap<usize, LogicalLocation>,
     logical_targets: BTreeMap<usize, LogicalLocation>,
+    coff_auxiliaries: BTreeMap<usize, Vec<CoffAuxiliary>>,
+    pe_import_descriptors: Vec<PeImportDescriptor>,
+    pe_exports: Vec<PeExportEntry>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
     pub(crate) arm_mappings_incomplete: bool,
     dyld_reference_sources: Option<DyldReferenceSources>,
@@ -185,6 +224,19 @@ impl SymbolTable {
         self.logical_targets.get(&index).copied()
     }
 
+    /// Auxiliary records of the given primary symbol, in COFF table order.
+    pub fn coff_auxiliaries(&self, index: usize) -> &[CoffAuxiliary] {
+        self.coff_auxiliaries.get(&index).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn pe_import_descriptors(&self) -> &[PeImportDescriptor] {
+        &self.pe_import_descriptors
+    }
+
+    pub fn pe_exports(&self) -> &[PeExportEntry] {
+        &self.pe_exports
+    }
+
     fn new(image: &Executable) -> Self {
         Self {
             generation: image.generation,
@@ -193,6 +245,9 @@ impl SymbolTable {
             dependencies: Vec::new(),
             logical_records: BTreeMap::new(),
             logical_targets: BTreeMap::new(),
+            coff_auxiliaries: BTreeMap::new(),
+            pe_import_descriptors: Vec::new(),
+            pe_exports: Vec::new(),
             arm_mappings: Vec::new(),
             arm_mappings_incomplete: false,
             dyld_reference_sources: None,
@@ -316,6 +371,13 @@ pub(crate) fn inspect_pe_import_spans<S: ByteSource>(
             return Ok(spans);
         }
     }
+}
+
+pub(crate) fn inspect_pe_code_imports<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<BTreeMap<VirtualAddress, Option<Symbol>>, FormatError> {
+    pe::code_imports(&mut relocation_reader(document, image)?, image)
 }
 
 fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
@@ -592,6 +654,22 @@ impl<S: ByteSource> Reader<'_, S> {
         }
         self.retain_text(note.len())?;
         table.notes.push(note.to_owned());
+        Ok(())
+    }
+
+    fn push_pe_import_descriptor(
+        &mut self,
+        table: &mut SymbolTable,
+        descriptor: PeImportDescriptor,
+    ) -> Result<(), FormatError> {
+        if table.pe_import_descriptors.len() >= MAX_SYMBOLS {
+            return Err(FormatError::Limit {
+                resource: "PE DLL descriptors",
+                limit: MAX_SYMBOLS,
+            });
+        }
+        self.retain_text(descriptor.name.len())?;
+        table.pe_import_descriptors.push(descriptor);
         Ok(())
     }
 }

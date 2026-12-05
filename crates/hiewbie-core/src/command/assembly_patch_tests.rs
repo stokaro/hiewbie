@@ -1,8 +1,8 @@
 use crate::formats::{Endian, VirtualAddress};
 use crate::instructions::DecodeMode;
 use crate::{
-    AssemblyPadding, AssemblySpan, Command, Document, Editor, Error, FileOffset, MemorySource,
-    ViewMode,
+    AssemblyPadding, AssemblySpan, Command, CommandScript, Document, Editor, Error, FileOffset,
+    MemorySource, ViewMode,
 };
 
 use crate::aarch64_images;
@@ -64,6 +64,255 @@ fn x86_short_patch_writes_only_its_prefix_and_has_one_undo_boundary() {
 }
 
 #[test]
+fn mapped_x86_ip_relative_assembly_preserves_the_operand_and_edit_boundary() {
+    let mut image = crate::symbol_fixtures::pe64();
+    let original = [0x8b, 5, 0xfc, 0xff, 0xff, 0xff];
+    image[0x200..0x206].copy_from_slice(&original);
+    let source = MemorySource::new(image.clone());
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x200)))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+
+    let (mode, decoded) = editor.assembly_site().unwrap();
+    assert_eq!(mode, DecodeMode::X86_64);
+    assert_eq!(decoded.address, VirtualAddress::new(0x140001000));
+    assert_eq!(
+        editor.assemble_at_cursor(&decoded.text).unwrap(),
+        [original]
+    );
+
+    let patch = editor
+        .preview_assembly_patch(
+            "mov eax,[rip][+4]",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), original);
+    assert_eq!(patch.replacement(), [0x8b, 5, 4, 0, 0, 0]);
+    assert_eq!(logical(&mut editor), image);
+    editor.apply_assembly_patch(&patch).unwrap();
+    let mut changed = image.clone();
+    changed[0x200..0x206].copy_from_slice(patch.replacement());
+    assert_eq!(logical(&mut editor), changed);
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), image);
+    assert!(!editor.document_mut().undo().unwrap());
+}
+
+#[test]
+fn mapped_vex_reassembly_can_retain_the_original_prefix_and_rip_displacement() {
+    let mut image = crate::symbol_fixtures::pe64();
+    let original = [0xc4, 0xe1, 0xe8, 0x58, 0x0d, 0xf8, 0xff, 0xff, 0xff];
+    image[0x200..0x209].copy_from_slice(&original);
+    let source = MemorySource::new(image.clone());
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x200)))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+
+    let (mode, decoded) = editor.assembly_site().unwrap();
+    assert_eq!(mode, DecodeMode::X86_64);
+    assert_eq!(decoded.address, VirtualAddress::new(0x140001000));
+    let encodings = editor.assemble_at_cursor(&decoded.text).unwrap();
+    let original_index = encodings
+        .iter()
+        .position(|candidate| candidate == &original)
+        .unwrap();
+    let patch = editor
+        .preview_assembly_patch(
+            &decoded.text,
+            original_index,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), original);
+    assert_eq!(patch.replacement(), original);
+    assert_eq!(logical(&mut editor), image);
+    assert_eq!(editor.document().generation(), 0);
+}
+
+#[test]
+fn mapped_x86_patch_can_keep_the_full_displacement_width() {
+    let mut image = crate::symbol_fixtures::pe64();
+    let original = [0x8b, 0x83, 0, 0, 0, 0];
+    image[0x200..0x206].copy_from_slice(&original);
+    let source = MemorySource::new(image.clone());
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x200)))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+
+    let (mode, decoded) = editor.assembly_site().unwrap();
+    assert_eq!(mode, DecodeMode::X86_64);
+    assert_eq!(decoded.address, VirtualAddress::new(0x140001000));
+    let encodings = editor.assemble_at_cursor(&decoded.text).unwrap();
+    assert_eq!(encodings[0], [0x8b, 0x03]);
+    assert!(encodings.contains(&original.to_vec()));
+
+    let source = "mov eax,[rbx-4]";
+    let updated = [0x8b, 0x83, 0xfc, 0xff, 0xff, 0xff];
+    let candidates = editor.assemble_at_cursor(source).unwrap();
+    let full_width = candidates
+        .iter()
+        .position(|bytes| bytes == &updated)
+        .unwrap();
+    let patch = editor
+        .preview_assembly_patch(
+            source,
+            full_width,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), original);
+    assert_eq!(patch.replacement(), updated);
+    assert_eq!(logical(&mut editor), image);
+    assert_eq!(editor.document().generation(), 0);
+
+    editor.apply_assembly_patch(&patch).unwrap();
+    let mut changed = image.clone();
+    changed[0x200..0x206].copy_from_slice(&updated);
+    assert_eq!(logical(&mut editor), changed);
+    assert_eq!(editor.cursor(), FileOffset::new(0x206));
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), image);
+    assert!(!editor.document_mut().undo().unwrap());
+    editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(logical(&mut editor), changed);
+}
+
+#[test]
+fn hiew_decode_seeds_avx_stores_in_architectural_operand_order() {
+    // These are LLVM-assembled store variants in the registered HIEW AVX memory fixture.
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let address = if mode == DecodeMode::X86_32 {
+            "[eax+ecx*4+0x20]"
+        } else {
+            "[rax+rcx*4+0x20]"
+        };
+        for (opcode, vex, mnemonic, data, mask) in [
+            (0x2e, 0x61, "vmaskmovps", "xmm2", "xmm3"),
+            (0x2e, 0x65, "vmaskmovps", "ymm2", "ymm3"),
+            (0x2f, 0x61, "vmaskmovpd", "xmm2", "xmm3"),
+            (0x2f, 0x65, "vmaskmovpd", "ymm2", "ymm3"),
+        ] {
+            let original = [0xc4, 0xe2, vex, opcode, 0x54, 0x88, 0x20, 0xcc];
+            let mut editor = raw(&original, mode, false).with_hiew_x86_decode();
+            editor.dispatch(Command::BeginEdit).unwrap();
+            let rows = editor.code_rows(1).unwrap();
+            assert_eq!(
+                rows[0].instruction.text,
+                format!("{mnemonic} {address},{data},{mask}")
+            );
+            let (_, seeded) = editor.assembly_site().unwrap();
+            assert_eq!(seeded.text, format!("{mnemonic} {address},{mask},{data}"));
+            let patch = editor
+                .preview_assembly_patch(
+                    &seeded.text,
+                    0,
+                    AssemblySpan::CurrentInstruction,
+                    AssemblyPadding::Preserve,
+                )
+                .unwrap();
+            assert_eq!(patch.original(), &original[..7]);
+            assert_eq!(patch.replacement(), &original[..7]);
+            editor.apply_assembly_patch(&patch).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(7));
+            assert_eq!(logical(&mut editor), original);
+            assert!(!editor.document().is_dirty());
+            assert!(!editor.document_mut().undo().unwrap());
+        }
+    }
+}
+
+#[test]
+fn hiew_decode_seeds_comparison_predicates_and_mask_destination_width() {
+    use DecodeMode::{X86_16, X86_32, X86_64};
+
+    let cases: &[(DecodeMode, &[u8], &str)] = &[
+        (X86_16, &[0x0f, 0xc2, 0xca, 0x05], "cmpnltps xmm1,xmm2"),
+        (X86_16, &[0x0f, 0xc2, 0xca, 0xfd], "cmpps xmm1,xmm2,0xfd"),
+        (
+            X86_32,
+            &[0xc5, 0xe8, 0xc2, 0xcb, 0x3d],
+            "vcmpps xmm1,xmm2,xmm3,0x3d",
+        ),
+        (
+            X86_64,
+            &[0xc5, 0xe8, 0xc2, 0xcb, 0x1d],
+            "vcmpge_oqps xmm1,xmm2,xmm3",
+        ),
+        (
+            X86_64,
+            &[0xc5, 0xeb, 0xc2, 0x0d, 0xfb, 0xff, 0xff, 0xff, 0x1f],
+            "vcmptrue_ussd xmm1,xmm2,[rip-0x5]",
+        ),
+        (
+            X86_64,
+            &[0xc5, 0xeb, 0xc2, 0x0d, 0xfb, 0xff, 0xff, 0xff, 0xbf],
+            "vcmpsd xmm1,xmm2,[rip-0x5],0xbf",
+        ),
+        (
+            X86_64,
+            &[0xc4, 0xe1, 0x78, 0x50, 0xca],
+            "vmovmskps ecx,xmm2",
+        ),
+        (
+            X86_64,
+            &[0xc4, 0xe1, 0xf8, 0x50, 0xca],
+            "vmovmskps rcx,xmm2",
+        ),
+        (
+            X86_64,
+            &[0xc4, 0xe1, 0x7d, 0x50, 0xca],
+            "vmovmskpd ecx,ymm2",
+        ),
+        (
+            X86_64,
+            &[0xc4, 0xe1, 0xfd, 0x50, 0xca],
+            "vmovmskpd rcx,ymm2",
+        ),
+    ];
+    for &(mode, bytes, source) in cases {
+        let mut original = bytes.to_vec();
+        original.extend_from_slice(&[0x90, 0xcc]);
+        let mut editor = raw(&original, mode, false).with_hiew_x86_decode();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        let candidates = editor.assemble_at_cursor(&seeded.text).unwrap();
+        let choice = candidates
+            .iter()
+            .position(|candidate| candidate == bytes)
+            .unwrap();
+        let patch = editor
+            .preview_assembly_patch(
+                &seeded.text,
+                choice,
+                AssemblySpan::CurrentInstruction,
+                AssemblyPadding::Preserve,
+            )
+            .unwrap();
+        assert_eq!(patch.replacement(), bytes);
+        editor.apply_assembly_patch(&patch).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(bytes.len() as u64));
+        assert_eq!(logical(&mut editor), original);
+        assert!(!editor.document().is_dirty());
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
 fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
     let original = [0x90, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc];
     let mut editor = raw(&original, DecodeMode::X86_32, false);
@@ -98,6 +347,171 @@ fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
     editor.dispatch(Command::Undo).unwrap();
     assert_eq!(logical(&mut editor), original);
     assert!(editor.document_mut().redo().unwrap());
+}
+
+#[test]
+fn aarch64_assembly_seed_preserves_decimal_operands_and_original_bytes() {
+    for (bytes, source) in [
+        ([0xff, 0xfb, 0xbf, 0xf8], "rprfm #63t, xzr, [sp]"),
+        ([0x18, 0x68, 0xa2, 0xf8], "rprfm #16t, x2, [x0]"),
+        ([0x83, 0xfc, 0xc1, 0x11], "smax w3, w4, #127t"),
+        ([0xff, 0x03, 0xc2, 0x91], "smax xzr, xzr, #-128t"),
+        ([0x41, 0xfc, 0xcf, 0x11], "umin w1, w2, #255t"),
+        ([0xdf, 0x4f, 0x03, 0xd5], "msr daifset, #15t"),
+        ([0x7f, 0x4a, 0x00, 0xd5], "msr uao, #10t"),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        assert_eq!(editor.assemble_at_cursor(&seeded.text).unwrap(), [bytes]);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
+fn aarch64_assembly_seed_preserves_atomic_ordering_and_operands() {
+    for (bytes, source) in [
+        ([0xff, 0x03, 0xff, 0xf8], "ldaddal xzr, xzr, [sp]"),
+        ([0xfe, 0x13, 0xf3, 0x19], "ldclrpal x30, x19, [sp]"),
+        ([0xfe, 0xff, 0xdc, 0x49], "caspalt x28, x29, x30, xzr, [sp]"),
+        ([0xff, 0x07, 0x7e, 0x59], "sttaddl x30, [sp]"),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        assert_eq!(editor.assemble_at_cursor(&seeded.text).unwrap(), [bytes]);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
+fn aarch64_scalar_float_assembly_seeds_round_trip_from_decode() {
+    for (bytes, source) in [
+        ([0x1a, 0xf4, 0xff, 0x1e], "fccmpe h0, h31, #0xa, nv"),
+        ([0x1f, 0x10, 0xe8, 0x1e], "fmov h31, #0.125"),
+        ([0xf8, 0x23, 0xe0, 0x1e], "fcmpe h31, #0.0"),
+        ([0x13, 0x2c, 0xdf, 0x1f], "fmadd h19, h0, h31, h11"),
+        ([0x73, 0x81, 0xc2, 0x1e], "scvtf h19, w11, #0x20"),
+        ([0x9f, 0x00, 0x3c, 0x9e], "scvtf s31, d4"),
+        ([0xdf, 0x03, 0xaf, 0x9e], "fmov v31.d[1], x30"),
+        ([0xff, 0x03, 0x7e, 0x1e], "fjcvtzs wzr, d31"),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        assert_eq!(editor.assemble_at_cursor(&seeded.text).unwrap(), [bytes]);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
+fn aarch64_advanced_simd_assembly_seeds_round_trip_from_decode() {
+    for (bytes, source) in [
+        ([0x3d, 0x07, 0x15, 0x4e], "dup v29.16b, v25.b[10]"),
+        ([0xdf, 0x1f, 0x18, 0x4e], "mov v31.d[1], x30"),
+        (
+            [0xc0, 0x63, 0x01, 0x4e],
+            "tbl v0.16b, {v30.16b, v31.16b, v0.16b, v1.16b}, v1.16b",
+        ),
+        ([0xe0, 0x37, 0xf1, 0x4e], "cmgt v0.2d, v31.2d, v17.2d"),
+        ([0x20, 0xaa, 0xe0, 0x5e], "cmlt d0, d17, #0x0"),
+        ([0x20, 0x3a, 0xb0, 0x4e], "saddlv d0, v17.4s"),
+        ([0x20, 0xda, 0x30, 0x5e], "faddp h0, v17.2h"),
+        ([0x20, 0xde, 0xff, 0x4e], "famax v0.2d, v17.2d, v31.2d"),
+        ([0x20, 0xea, 0xf8, 0x5e], "fcmlt h0, h17, #0.0"),
+        ([0x1f, 0xfc, 0x02, 0x0f], "fmov v31.4h, #0.125"),
+        ([0x20, 0x6a, 0x21, 0x4e], "fcvtn2 v0.8h, v17.4s"),
+        ([0x20, 0x42, 0x63, 0x1e], "bfcvt h0, s17"),
+        ([0x00, 0xd4, 0x04, 0x0f], "movi v0.2s, #0x80, msl #16"),
+        ([0x1f, 0x8c, 0x50, 0xce], "sm3tt2b v31.4s, v0.4s, v16.s[0]"),
+        (
+            [0x1c, 0xee, 0x37, 0x45],
+            "aesdimc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]",
+        ),
+        ([0x1f, 0xe4, 0xf0, 0x64], "fmmla z31.d, z0.d, z16.d"),
+        ([0xe0, 0x37, 0xa0, 0x04], "xar z0.d, z0.d, z31.d, #64"),
+        ([0xa3, 0x3b, 0x79, 0x4f], "sqdmlal2 v3.4s, v29.8h, v9.h[7]"),
+        ([0xa3, 0x9b, 0x69, 0x0f], "fdot v3.2s, v29.4h, v9.2h[3]"),
+        (
+            [0xa3, 0x8b, 0x79, 0x6f],
+            "fmlalltt v3.4s, v29.16b, v1.b[15]",
+        ),
+        ([0x20, 0xf6, 0x5f, 0x4e], "fcvtn v0.16b, v17.8h, v31.8h"),
+        ([0x20, 0xfe, 0x40, 0x4f], "fcvtzs v0.2d, v17.2d, #0x40"),
+        ([0x20, 0x2a, 0xa0, 0x0e], "saddlp v0.1d, v17.2s"),
+        ([0x20, 0xe2, 0xff, 0x4e], "pmull2 v0.1q, v17.2d, v31.2d"),
+        ([0x20, 0x9e, 0x20, 0x4f], "sqrshrn2 v0.4s, v17.2d, #0x20"),
+        ([0x20, 0x06, 0x40, 0x5f], "sshr d0, d17, #0x40"),
+        (
+            [0xff, 0x2f, 0xdf, 0x4c],
+            "ld1 {v31.2d, v0.2d, v1.2d, v2.2d}, [sp], #0x40",
+        ),
+        (
+            [0xfe, 0x3f, 0xdf, 0x4d],
+            "ld3 {v30.b, v31.b, v0.b}[15], [sp], #0x3",
+        ),
+        (
+            [0x1f, 0x8f, 0x9f, 0x4c],
+            "st2 {v31.2d, v0.2d}, [x24], #0x20",
+        ),
+        (
+            [0x1f, 0xef, 0xff, 0x0d],
+            "ld4r {v31.1d, v0.1d, v1.1d, v2.1d}, [x24], #0x20",
+        ),
+    ] {
+        let mut editor = raw(&bytes, DecodeMode::Aarch64, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let (_, seeded) = editor.assembly_site().unwrap();
+        assert_eq!(seeded.text, source);
+        let patch = editor
+            .preview_assembly_patch(
+                &seeded.text,
+                0,
+                AssemblySpan::CurrentInstruction,
+                AssemblyPadding::Preserve,
+            )
+            .unwrap();
+        assert_eq!(patch.original(), bytes);
+        assert_eq!(patch.replacement(), bytes);
+        assert_eq!(logical(&mut editor), bytes);
+        assert_eq!(editor.document().generation(), 0);
+    }
+}
+
+#[test]
+fn aarch64_simd_integer_patch_applies_and_undoes_one_word() {
+    let original = [0x1f, 0x20, 0x03, 0xd5, 0xc0, 0x03, 0x5f, 0xd6];
+    let mut editor = raw(&original, DecodeMode::Aarch64, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let preview = |editor: &mut Editor<MemorySource>, text| {
+        editor.preview_assembly_patch(
+            text,
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+    };
+    assert!(preview(&mut editor, "addv s0, v17.2s").is_err());
+    assert!(preview(&mut editor, "sshr d0, d17, #65t").is_err());
+    let patch = preview(&mut editor, "saddlp v0.1d, v17.2s").unwrap();
+    assert_eq!(patch.original(), &original[..4]);
+    assert_eq!(patch.replacement(), [0x20, 0x2a, 0xa0, 0x0e]);
+    assert_eq!(logical(&mut editor), original);
+    assert_eq!(editor.document().generation(), 0);
+    editor.apply_assembly_patch(&patch).unwrap();
+    assert_eq!(
+        logical(&mut editor),
+        [0x20, 0x2a, 0xa0, 0x0e, 0xc0, 0x03, 0x5f, 0xd6],
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), original);
+    assert!(!editor.document_mut().undo().unwrap());
 }
 
 #[test]
@@ -235,6 +649,118 @@ fn encoding_selection_previews_each_candidate_before_commit() {
     assert!(editor.apply_assembly_patch(&first).is_err());
     editor.dispatch(Command::Undo).unwrap();
     assert_eq!(logical(&mut editor), original);
+}
+
+#[test]
+fn recording_replays_only_the_committed_encoding_and_checks_the_reviewed_tail() {
+    let original = [0xcc; 8];
+    let mut editor = raw(&original, DecodeMode::X86_32, false);
+    editor.begin_recording().unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let _canceled = editor
+        .preview_assembly_patch("nop", 0, AssemblySpan::Explicit(5), AssemblyPadding::Nop)
+        .unwrap();
+    let accepted = editor
+        .preview_assembly_patch(
+            "nop",
+            2,
+            AssemblySpan::Explicit(5),
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    editor.apply_assembly_patch(&accepted).unwrap();
+    let recording = editor.finish_recording().unwrap();
+    let script = CommandScript::decode(&serde_json::to_vec(&recording).unwrap()).unwrap();
+    let [begin, replay]: [_; 2] = script.prepare().unwrap().try_into().unwrap();
+    assert_eq!(begin, Command::BeginEdit);
+    assert_eq!(replay.id(), "edit.replay-assembly");
+
+    let mut copy = raw(&original, DecodeMode::X86_32, false);
+    copy.dispatch(begin).unwrap();
+    copy.dispatch(replay).unwrap();
+    let patched = [0x0f, 0x1f, 0, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc];
+    assert_eq!(logical(&mut copy), patched);
+    assert_eq!(copy.cursor().get(), 3);
+    copy.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut copy), original);
+    assert!(!copy.document_mut().undo().unwrap());
+    copy.dispatch(Command::Redo).unwrap();
+    assert_eq!(logical(&mut copy), patched);
+
+    let mut changed_tail = original;
+    changed_tail[4] = 0xff;
+    for (bytes, mode, base, cursor) in [
+        (changed_tail, DecodeMode::X86_32, 0x1000, 0),
+        (original, DecodeMode::X86_64, 0x1000, 0),
+        (original, DecodeMode::X86_32, 0x2000, 0),
+        (original, DecodeMode::X86_32, 0x1000, 1),
+    ] {
+        let mut copy = raw(&bytes, mode, false);
+        copy.dispatch(Command::SetRawBase(VirtualAddress::new(base)))
+            .unwrap();
+        copy.dispatch(Command::Goto(FileOffset::new(cursor)))
+            .unwrap();
+        copy.dispatch(begin).unwrap();
+        assert!(copy.dispatch(replay).is_err());
+        assert_eq!(copy.cursor().get(), cursor);
+        assert_eq!(copy.document().generation(), 0);
+        assert_eq!(logical(&mut copy), bytes);
+        assert!(copy.is_editing());
+        assert!(!copy.document_mut().undo().unwrap());
+    }
+
+    let mut read_only = raw(&original, DecodeMode::X86_32, true);
+    assert!(matches!(read_only.dispatch(replay), Err(Error::ReadOnly)));
+}
+
+#[test]
+fn invalid_aarch64_bitfield_keeps_pending_assembly_and_undo_state() {
+    let original = [0xc0, 3, 0x5f, 0xd6, 0xc0, 3, 0x5f, 0xd6];
+    let mut editor = raw(&original, DecodeMode::Aarch64, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let patch = editor
+        .preview_assembly_patch(
+            "cset x4, vs",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    editor.apply_assembly_patch(&patch).unwrap();
+    let pending = [0xe4, 0x77, 0x9f, 0x9a, 0xc0, 3, 0x5f, 0xd6];
+    assert_eq!(logical(&mut editor), pending);
+    let generation = editor.document().generation();
+    assert!(matches!(
+        editor.preview_assembly_patch(
+            "ubfx w0, w1, #0x1f, #2",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        ),
+        Err(Error::Assembly(crate::assembly::AssemblyError::OutOfRange(
+            _
+        )))
+    ));
+    assert!(editor.is_editing());
+    assert_eq!(editor.cursor(), FileOffset::new(4));
+    assert_eq!(editor.document().generation(), generation);
+    assert_eq!(logical(&mut editor), pending);
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), original);
+    assert!(!editor.document_mut().undo().unwrap());
+}
+
+#[test]
+fn direct_nop_records_only_its_outer_command() {
+    let mut editor = raw(&[0x89, 0xc3, 0xcc], DecodeMode::X86_32, false);
+    editor.begin_recording().unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::NopInstruction).unwrap();
+    assert_eq!(
+        editor.finish_recording().unwrap().prepare().unwrap(),
+        [Command::BeginEdit, Command::NopInstruction]
+    );
+    assert_eq!(logical(&mut editor), [0x90, 0x90, 0xcc]);
 }
 
 #[test]

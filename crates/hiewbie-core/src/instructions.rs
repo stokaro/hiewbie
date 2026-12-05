@@ -18,8 +18,8 @@ pub(crate) use arm::{
 mod x86;
 
 pub(crate) use x86::{
-    X86ReferenceOperands, scan_dos_references, scan_ne_references, scan_references,
-    x86_flat_span_fits,
+    X86ReferenceOperands, scan_dos_references, scan_linear_references, scan_ne_references,
+    scan_pe_import_slot_references, scan_references, x86_assembly_source, x86_flat_span_fits,
 };
 
 #[cfg(test)]
@@ -224,6 +224,7 @@ pub struct DecodedInstruction {
     pub(crate) indirect_branch: bool,
     pub(crate) branch_unavailable: Option<&'static str>,
     pub(crate) x86_cs_branch_slot: Option<X86CsBranchSlot>,
+    pub(crate) x86_trailing_rel32: bool,
     pub address_operand: Option<AddressOperand>,
     /// Width in file bytes of the encoded x86 memory displacement, if any.
     pub x86_displacement_bytes: usize,
@@ -304,6 +305,7 @@ fn instruction(
         indirect_branch: false,
         branch_unavailable: None,
         x86_cs_branch_slot: None,
+        x86_trailing_rel32: false,
         address_operand: None,
         x86_displacement_bytes: 0,
         x86_immediate_bytes: 0,

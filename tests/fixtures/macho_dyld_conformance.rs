@@ -1,0 +1,687 @@
+//! Known-answer Mach-O loader records shared by native and WebAssembly replay.
+
+use super::dyld_fixture as f;
+
+use hiewbie_core::formats::{VirtualAddress, inspect};
+use hiewbie_core::symbols::{SymbolKind, SymbolTarget};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, SearchProgress,
+    ViewMode, symbols,
+};
+
+pub fn check_threaded_binds() -> usize {
+    let original = f::threaded();
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    let mut document = Document::new(MemorySource::new(original.clone()));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    let at = |offset| {
+        table
+            .entries
+            .iter()
+            .find(|row| row.record.offset == file(offset))
+            .unwrap_or_else(|| panic!("missing record at {offset:#x}: {:?}", table.notes))
+    };
+    let entry = at(f::THREADED_DO_BIND);
+    assert_eq!(entry.name, "_threaded");
+    assert_eq!(entry.record.len, 1);
+    assert_eq!(entry.target, SymbolTarget::Unavailable);
+    assert_eq!(entry.ordinal, Some(1));
+    assert!(
+        entry
+            .detail
+            .contains("addend -6; runtime value unavailable; weak import")
+    );
+    let binding = at(f::THREADED_SLOT);
+    assert_eq!(binding.record.len, 8);
+    assert_eq!(binding.name, entry.name);
+    assert_eq!(binding.library, entry.library);
+    assert_eq!(
+        binding.target,
+        SymbolTarget::ImportSlot(VirtualAddress::new(f::BASE + f::THREADED_SLOT as u64))
+    );
+    assert!(
+        binding
+            .detail
+            .contains("table addend -6; pointer addend -3")
+    );
+    assert_eq!(
+        at(f::THREADED_SLOT + 8).target.file_offset(&image),
+        Ok(file(f::CODE))
+    );
+    let auth = at(f::THREADED_SECOND_PAGE);
+    assert_eq!(auth.target, SymbolTarget::Unavailable);
+    assert!(
+        auth.detail
+            .contains("authenticated key 2, diversity 0x1234, address diversity true")
+    );
+    let auth_bind = at(f::THREADED_SECOND_PAGE + 8);
+    assert_eq!(auth_bind.name, "_threaded");
+    assert!(
+        auth_bind
+            .detail
+            .contains("authenticated key 1, diversity 0x8765")
+    );
+
+    let mut editor = Editor::new(document, false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    for (target, slot) in [
+        (f::CODE, f::THREADED_SLOT + 8),
+        (f::CODE + 4, f::THREADED_SECOND_PAGE),
+    ] {
+        editor.dispatch(Command::Goto(file(target))).unwrap();
+        assert_eq!(
+            find_reference(&mut editor),
+            SearchProgress::Found(file(slot))
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, file(slot));
+        assert_eq!(hit.record.offset, file(slot));
+        assert_eq!(hit.destination.get(), f::BASE + target as u64);
+        assert_eq!(hit.bytes(), &original[slot..slot + 8]);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), file(target));
+    }
+    let target = file(f::CODE + 4);
+    let slot = file(f::THREADED_SECOND_PAGE);
+    editor
+        .document_mut()
+        .overwrite(slot, &0x800d_1234_0000_2900u64.to_le_bytes())
+        .unwrap();
+    assert_eq!(find_reference(&mut editor), SearchProgress::NotFound);
+    assert_eq!(editor.cursor(), target);
+    assert!(editor.document_mut().undo().unwrap());
+    assert_eq!(find_reference(&mut editor), SearchProgress::Found(slot));
+    assert_eq!(
+        editor.reference_relocation().unwrap().bytes(),
+        &original[f::THREADED_SECOND_PAGE..f::THREADED_SECOND_PAGE + 8]
+    );
+
+    let mut cases = 1;
+    for (bad_word, reason) in [
+        (0x400f_fffd_0000_0001, "bind import ordinal is invalid"),
+        (
+            0x400f_fffd_0001_0000,
+            "reserved Mach-O chained pointer bits",
+        ),
+        (0x7ff8_0000_0000_0000, "crosses its page"),
+    ] {
+        let mut bytes = original.clone();
+        f::put64(&mut bytes, f::THREADED_SLOT, bad_word);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert!(
+            table.notes.iter().any(|note| note.contains(reason)),
+            "{:?}",
+            table.notes
+        );
+        assert!(
+            !table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::THREADED_SLOT))
+        );
+        assert!(
+            table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::THREADED_SECOND_PAGE))
+        );
+        assert!(table.entries.iter().any(|row| row.name == "_def"));
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(file(f::CODE + 4))).unwrap();
+        assert_eq!(
+            find_reference(&mut editor),
+            SearchProgress::Found(file(f::THREADED_SECOND_PAGE))
+        );
+        cases += 1;
+    }
+    for (offset, replacement, reason) in [
+        (8, 0, "unsupported Mach-O threaded bind encoding"),
+        (f::BIND + 1, 0, "target exceeds its table"),
+        (f::BIND + 14, 0x52, "explicit ordinal or pointer type"),
+        (
+            f::BIND + 24,
+            0x10,
+            "duplicate Mach-O threaded bind page start",
+        ),
+        (
+            f::THREADED_DATA + 60,
+            5,
+            "requires a writable non-executable segment",
+        ),
+    ] {
+        let mut bytes = original.clone();
+        bytes[offset] = replacement;
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert!(
+            table.notes.iter().any(|note| note.contains(reason)),
+            "{:?}",
+            table.notes
+        );
+        assert!(
+            !table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::THREADED_SLOT))
+        );
+        assert!(table.entries.iter().any(|row| row.name == "_def"));
+        cases += 1;
+    }
+    cases
+}
+
+pub fn check_segmented_chains() -> usize {
+    let original = f::segmented();
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    let mut document = Document::new(MemorySource::new(original.clone()));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    let rebase = |slot| {
+        table
+            .entries
+            .iter()
+            .find(|row| row.record.offset == file(slot))
+            .unwrap()
+    };
+    let direct = rebase(f::SLOT);
+    assert_eq!(direct.record.len, 8);
+    assert_eq!(
+        direct.target.file_offset(&image),
+        Ok(file(f::TARGET_FILE + 0x28))
+    );
+    assert!(direct.detail.contains("segment 1, offset 0x28"));
+    let authenticated = rebase(f::SLOT + 12);
+    assert_eq!(authenticated.record.len, 8);
+    assert_eq!(authenticated.target, SymbolTarget::Unavailable);
+    assert!(authenticated.detail.contains("segment 1, offset 0x30"));
+    assert!(
+        authenticated
+            .detail
+            .contains("authenticated key 2, diversity 0x1234, address diversity true")
+    );
+    let end = rebase(f::SLOT + 20);
+    assert_eq!(end.target, SymbolTarget::Unavailable);
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(f::TARGET_VM + 0x100)),
+        Ok(file(f::NEXT_FILE)),
+        "the same numeric address is backed in a different segment"
+    );
+    assert_eq!(
+        rebase(f::NEXT_FILE).target.file_offset(&image),
+        Ok(file(f::TARGET_FILE + 0x48))
+    );
+
+    let mut editor = Editor::new(document, false);
+    for (delta, slot) in [(0x28, f::SLOT), (0x30, f::SLOT + 12)] {
+        let preferred = VirtualAddress::new(f::TARGET_VM + delta as u64);
+        let target = file(f::TARGET_FILE + delta);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        assert_eq!(
+            find_reference(&mut editor),
+            SearchProgress::Found(file(slot))
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, file(slot));
+        assert_eq!(hit.record.offset, file(slot));
+        assert_eq!(hit.bytes(), &original[slot..slot + 8]);
+        assert_eq!(hit.destination, preferred);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+    }
+    let target = file(f::TARGET_FILE + 0x30);
+    let auth_slot = file(f::SLOT + 12);
+    editor
+        .document_mut()
+        .overwrite(auth_slot, &0x8015_1234_1000_0090u64.to_le_bytes())
+        .unwrap();
+    assert_eq!(find_reference(&mut editor), SearchProgress::NotFound);
+    assert_eq!(editor.cursor(), target);
+    assert!(editor.document_mut().undo().unwrap());
+    assert_eq!(
+        find_reference(&mut editor),
+        SearchProgress::Found(auth_slot)
+    );
+
+    let mut cases = 1;
+    for (first, reason) in [
+        ((3 << 51) | (15 << 28) | 0x28, "target segment index"),
+        (
+            (3 << 51) | (1 << 28) | 0x101,
+            "target offset exceeds its segment",
+        ),
+        (
+            (3 << 51) | (1 << 32) | (1 << 28) | 0x28,
+            "reserved Mach-O chained pointer bits",
+        ),
+        (
+            (1 << 51) | (1 << 28) | 0x28,
+            "overlapping or repeated Mach-O chained pointer",
+        ),
+        ((0x800 << 51) | (1 << 28) | 0x28, "crosses its page"),
+    ] {
+        let mut bytes = original.clone();
+        f::put64(&mut bytes, f::SLOT, first);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert!(
+            table.notes.iter().any(|note| note.contains(reason)),
+            "{:?}",
+            table.notes
+        );
+        assert!(
+            !table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::SLOT))
+        );
+        assert!(
+            table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::NEXT_FILE)
+                    && row.target.file_offset(&image) == Ok(file(f::TARGET_FILE + 0x48)))
+        );
+        cases += 1;
+    }
+    let mut bytes = original.clone();
+    f::put64(&mut bytes, f::SLOT, (3 << 51) | (1 << 28) | 0x90);
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    let zero_fill = table
+        .entries
+        .iter()
+        .find(|row| row.record.offset == file(f::SLOT))
+        .unwrap();
+    assert_eq!(zero_fill.target, SymbolTarget::Unavailable);
+    assert!(zero_fill.detail.contains("segment 1, offset 0x90"));
+    cases + 1
+}
+
+pub fn check_four_byte_chains() -> usize {
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    let mut cases = 0;
+    for format in [5, 7, 10] {
+        let bytes = f::four_byte_chains(format);
+        let mut document = Document::new(MemorySource::new(bytes.clone()));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        let at = |offset| {
+            table
+                .entries
+                .iter()
+                .find(|row| row.record.offset == file(offset))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing format {format} row at {offset:#x}: {:?}",
+                        table.notes
+                    )
+                })
+        };
+        let (width, base, first, second) = if format == 5 {
+            (4, 0x1000, f::SLOT, f::SLOT + 132)
+        } else {
+            (8, f::BASE, f::SLOT + 4, f::SLOT + 28)
+        };
+        let direct = at(first);
+        assert_eq!(direct.record.len, width);
+        assert_eq!(direct.kind, SymbolKind::Fixup);
+        assert_eq!(direct.target.file_offset(&image), Ok(file(f::CODE)));
+        let direct_delta = if format == 5 { 33 } else { 3 };
+        assert!(
+            direct
+                .detail
+                .contains(&format!("next delta units {direct_delta}"))
+        );
+        let following = at(second);
+        assert_eq!(following.record.len, width);
+        if format == 5 {
+            assert_eq!(following.target.file_offset(&image), Ok(file(f::CODE + 4)));
+        } else {
+            let bind = at(f::SLOT + 16);
+            assert_eq!(bind.kind, SymbolKind::Import);
+            assert_eq!(bind.name, "_target");
+            assert_eq!(bind.target.file_offset(&image), Ok(file(f::SLOT + 16)));
+            assert!(
+                bind.detail
+                    .contains("pointer addend -3; runtime value unavailable")
+            );
+            assert_eq!(following.target, SymbolTarget::Unavailable);
+            assert!(
+                following
+                    .detail
+                    .contains("authenticated key 2, diversity 0x1234, address diversity true")
+            );
+            let auth_bind = at(f::SLOT + 40);
+            assert_eq!(auth_bind.target.file_offset(&image), Ok(file(f::SLOT + 40)));
+            assert!(
+                auth_bind
+                    .detail
+                    .contains("authenticated key 1, diversity 0x8765")
+            );
+        }
+
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        for (target, stored) in [(f::CODE, first), (f::CODE + 4, second)] {
+            editor.dispatch(Command::Goto(file(target))).unwrap();
+            assert_eq!(
+                find_reference(&mut editor),
+                SearchProgress::Found(file(stored))
+            );
+            let hit = editor.reference_relocation().unwrap();
+            assert_eq!(hit.source.offset, file(stored));
+            assert_eq!(hit.record, hit.source);
+            assert_eq!(hit.destination.get(), base + target as u64);
+            assert_eq!(hit.bytes(), &bytes[stored..stored + width as usize]);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), file(target));
+        }
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+        assert!(!editor.document().is_dirty());
+        cases += 1;
+    }
+
+    for format in [7, 10] {
+        let original = f::four_byte_chains(format);
+        let first = f::SLOT + 4;
+        let target = if format == 10 { f::BASE } else { 0 } + f::CODE as u64;
+        for (word, reason) in [
+            (
+                (1 << 51) | target,
+                "overlapping or repeated Mach-O chained pointer",
+            ),
+            ((0x200 << 51) | target, "crosses its page"),
+        ] {
+            let mut bytes = original.clone();
+            f::put64(&mut bytes, first, word);
+            let mut document = Document::new(MemorySource::new(bytes));
+            let image = inspect(&mut document, None).unwrap().unwrap();
+            let table = symbols::inspect(&mut document, &image).unwrap();
+            assert!(
+                table.notes.iter().any(|note| note.contains(reason)),
+                "{:?}",
+                table.notes
+            );
+            assert!(
+                !table
+                    .entries
+                    .iter()
+                    .any(|row| row.record.offset == file(first))
+            );
+            assert!(table.entries.iter().any(|row| row.name == "_def"));
+            cases += 1;
+        }
+
+        // Swapping the two formats' untagged domains leaves the word visible
+        // without assigning a file target or an F6 hit to the wrong address.
+        let mut wrong_domain = original.clone();
+        let other_target = if format == 7 { f::BASE } else { 0 } + f::CODE as u64;
+        f::put64(&mut wrong_domain, first, (3 << 51) | other_target);
+        let mut document = Document::new(MemorySource::new(wrong_domain));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        let row = table
+            .entries
+            .iter()
+            .find(|row| row.record.offset == file(first))
+            .unwrap();
+        assert_eq!(row.target, SymbolTarget::Unavailable);
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(file(f::CODE))).unwrap();
+        assert_eq!(find_reference(&mut editor), SearchProgress::NotFound);
+        cases += 1;
+
+        let mut wrong_cpu = original;
+        f::put32(&mut wrong_cpu, 4, 0x0100_0007);
+        let mut document = Document::new(MemorySource::new(wrong_cpu));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        let descriptor_name = format!("Pointer format {format}");
+        let row = table
+            .entries
+            .iter()
+            .find(|row| row.name == descriptor_name)
+            .unwrap();
+        assert_eq!(row.record.offset, file(f::CHAIN + 40));
+        assert_eq!(row.record.len, 24);
+        assert_eq!(row.target, SymbolTarget::Unavailable);
+        assert!(
+            !table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(first))
+        );
+        cases += 1;
+    }
+    cases
+}
+
+pub fn check_independent_chains() -> usize {
+    let mut cases = 0;
+    let valid = f::chained_zlib_pool(1);
+    let pool_bytes = u32::from_le_bytes(
+        valid[f::CHAIN_COMMAND + 12..f::CHAIN_COMMAND + 16]
+            .try_into()
+            .unwrap(),
+    ) - 68;
+    let mut corrupt = valid.clone();
+    corrupt[f::POOL + pool_bytes as usize - 1] ^= 1;
+    let mut truncated = valid.clone();
+    f::put32(&mut truncated, f::CHAIN_COMMAND + 12, 68 + pool_bytes - 1);
+    let mut trailing = valid.clone();
+    f::put32(&mut trailing, f::CHAIN_COMMAND + 12, 68 + pool_bytes + 1);
+    for (bytes, problem, pool_length) in [
+        (valid, None, pool_bytes),
+        (
+            corrupt,
+            Some("corrupt Mach-O zlib symbol pool or checksum"),
+            pool_bytes,
+        ),
+        (
+            truncated,
+            Some("truncated Mach-O zlib symbol pool"),
+            pool_bytes - 1,
+        ),
+        (
+            trailing,
+            Some("trailing bytes in Mach-O zlib symbol pool"),
+            pool_bytes + 1,
+        ),
+        (
+            f::chained_zlib_pool(0x5678),
+            Some("unsupported Mach-O chained symbol pool encoding"),
+            pool_bytes,
+        ),
+        (
+            overlong_name(),
+            Some("overlong or unterminated Mach-O dyld name"),
+            0,
+        ),
+    ] {
+        let slot_file = FileOffset::new(f::SLOT as u64);
+        let rebase_file = FileOffset::new(f::SLOT as u64 + 8);
+        let code_file = FileOffset::new(f::CODE as u64);
+        let slot = VirtualAddress::new(f::BASE + slot_file.get());
+        let origin = f::CODE + 0x20;
+        let binding_origin = origin + 8;
+        let mut bytes = bytes;
+        bytes[origin..origin + 2].copy_from_slice(&[0xff, 0x25]);
+        f::put32(&mut bytes, origin + 2, (f::SLOT + 8 - origin - 6) as u32);
+        bytes[binding_origin..binding_origin + 2].copy_from_slice(&[0xff, 0x25]);
+        f::put32(
+            &mut bytes,
+            binding_origin + 2,
+            (f::SLOT - binding_origin - 6) as u32,
+        );
+
+        let mut document = Document::new(MemorySource::new(bytes.clone()));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        if let Some(problem) = problem {
+            assert!(
+                table.notes.iter().any(|note| note.contains(problem)),
+                "{:?}",
+                table.notes
+            );
+        } else {
+            assert!(
+                table
+                    .notes
+                    .iter()
+                    .all(|note| note.contains("No Mach-O LC_SYMTAB")),
+                "{:?}",
+                table.notes
+            );
+        }
+        let binding = table
+            .entries
+            .iter()
+            .find(|row| row.record.offset == slot_file)
+            .unwrap();
+        assert_eq!(binding.kind, SymbolKind::Import);
+        assert_eq!(
+            binding.name,
+            if problem.is_none() {
+                "_target"
+            } else {
+                "Import #0"
+            }
+        );
+        assert_eq!(binding.record.len, 8);
+        assert_eq!(binding.target, SymbolTarget::ImportSlot(slot));
+        assert_eq!(binding.ordinal, Some(1));
+        assert_eq!(
+            binding.detail.contains("name unavailable"),
+            problem.is_some()
+        );
+        let original = table
+            .entries
+            .iter()
+            .find(|row| row.record.offset.get() == (f::CHAIN + 64) as u64)
+            .unwrap();
+        assert_eq!(original.name, binding.name);
+        assert_eq!(original.record.len, 4);
+        assert_eq!(original.target, SymbolTarget::Unavailable);
+        let rebase = table
+            .entries
+            .iter()
+            .find(|row| row.record.offset == rebase_file)
+            .unwrap();
+        assert_eq!(rebase.name, "Rebase");
+        assert_eq!(rebase.target.file_offset(&image), Ok(code_file));
+        if pool_length != 0 {
+            let name = if problem.is_none() {
+                "Zlib chained symbol pool"
+            } else {
+                "Opaque chained symbol pool"
+            };
+            let pool = table.entries.iter().find(|row| row.name == name).unwrap();
+            assert_eq!(pool.record.offset, FileOffset::new(f::POOL as u64));
+            assert_eq!(pool.record.len, u64::from(pool_length));
+            assert_eq!(pool.target, SymbolTarget::Unavailable);
+        } else {
+            let intact = table
+                .entries
+                .iter()
+                .find(|row| row.name == "_intact")
+                .unwrap();
+            assert_eq!(intact.record.offset.get(), (f::CHAIN + 68) as u64);
+            assert_eq!(intact.record.len, 4);
+        }
+        assert!(table.entries.iter().any(|row| row.name == "_def"));
+
+        let mut editor = Editor::new(document, false);
+        let origin = FileOffset::new(origin as u64);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), code_file);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), origin);
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(
+            (editor.cursor(), editor.mode()),
+            (rebase_file, ViewMode::Hex)
+        );
+        let binding_origin = FileOffset::new(binding_origin as u64);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(binding_origin)).unwrap();
+        let history = editor.navigation_order();
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(
+            (editor.cursor(), editor.mode()),
+            (binding_origin, ViewMode::Code)
+        );
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!((editor.cursor(), editor.mode()), (slot_file, ViewMode::Hex));
+        editor.dispatch(Command::Goto(code_file)).unwrap();
+        assert_eq!(
+            find_reference(&mut editor),
+            SearchProgress::Found(rebase_file)
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, rebase_file);
+        assert_eq!(hit.record.offset, rebase_file);
+        assert_eq!(hit.bytes(), &bytes[f::SLOT + 8..f::SLOT + 16]);
+        editor.dispatch(Command::Goto(code_file)).unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: None,
+            })
+            .unwrap();
+        let progress = (0..512).find_map(|_| {
+            let progress = editor.step_reference_list(13).unwrap();
+            (progress != ReferenceListProgress::Scanning).then_some(progress)
+        });
+        assert_eq!(progress, Some(ReferenceListProgress::Complete));
+        assert!(
+            editor
+                .reference_list()
+                .unwrap()
+                .hits()
+                .iter()
+                .all(|hit| hit.source.offset != slot_file)
+        );
+        assert_eq!(editor.document().source().as_slice(), bytes);
+        cases += 1;
+    }
+    cases
+}
+
+fn find_reference(editor: &mut Editor<MemorySource>) -> SearchProgress {
+    editor.dispatch(Command::FindReferences).unwrap();
+    (0..1024)
+        .find_map(|_| match editor.step_search(13).unwrap() {
+            Some(SearchProgress::Pending { .. }) | None => None,
+            result => result,
+        })
+        .expect("Mach-O reference scan completes")
+}
+
+fn overlong_name() -> Vec<u8> {
+    let mut bytes = f::modern(6);
+    let strings = f::POOL + 4;
+    let second_name = symbols::MAX_SYMBOL_NAME_BYTES + 2;
+    let intact = b"_intact\0";
+    let end = strings + second_name + intact.len();
+    bytes.resize(bytes.len().max(end), 0);
+    f::put32(&mut bytes, f::CHAIN + 12, (strings - f::CHAIN) as u32);
+    f::put32(&mut bytes, f::CHAIN + 16, 2);
+    f::put32(&mut bytes, f::CHAIN + 68, 1 | (second_name as u32) << 9);
+    bytes[strings..strings + second_name - 1].fill(b'x');
+    bytes[strings + second_name..end].copy_from_slice(intact);
+    let length = end - f::CHAIN;
+    f::put32(&mut bytes, f::CHAIN_COMMAND + 12, length as u32);
+    bytes
+}

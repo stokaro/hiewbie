@@ -1,0 +1,84 @@
+{
+  "scenario": "H21 PE export sort, name mask, and forwarder text",
+  "candidate_commit": "313def13b293447ed6b95dd63b25a04fc2ad6389",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "fixture_names": [
+    "exports-sort-32.exe",
+    "exports-sort-64.exe",
+    "exports-named-32.exe",
+    "exports-named-64.exe"
+  ],
+  "environment": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "x86_64-pc-windows-msvc, Rust 1.90.0, static CRT",
+    "host": "Windows Server Core 2022 x64 console",
+    "input": "Windows console key records",
+    "file_classes": [
+      "PE32",
+      "PE32+"
+    ],
+    "sort_and_primary_mask_dimensions": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "additional_mask_dimensions": [
+      [
+        80,
+        25
+      ]
+    ],
+    "runs_per_application": 18
+  },
+  "expected_ordinals": {
+    "F2": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "F3": [
+      3,
+      1,
+      4,
+      2
+    ],
+    "F4": [
+      2,
+      3,
+      4,
+      1
+    ],
+    "F9_a_star": [
+      3
+    ],
+    "F9_uppercase_A_star": [
+      3
+    ],
+    "F9_hash_2": [],
+    "F9_wildcard_forwarder": [
+      2
+    ],
+    "F9_named_forwarder_name": [
+      2
+    ],
+    "F9_named_forwarder_destination": [
+      2
+    ]
+  },
+  "behavior": "The second export remained selected across repeated sorts. Canceling the reopened mask kept the applied filter and selection. Escape from the table returned to the original PE header. The hiewbie panels present checked virtual and file addresses in their own layout.",
+  "additional_checks": {
+    "native_regressions": "Cover aliases, exact forwarder RVA and export table bytes, stored versus generated names, empty and stale filters, and navigation to the checked local forwarder string in Hex.",
+    "workspace": {
+      "tests_passed": 1621,
+      "tests_ignored": 2,
+      "deterministic_replays": 246876
+    },
+    "node_wasm_corpus_replays": 246876
+  }
+}

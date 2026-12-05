@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::analysis::{Analysis, BranchInstruction, InstructionWindow, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
@@ -7,7 +9,8 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, InstructionProfile,
     MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands, decode_reference_candidate,
-    scan_dos_references, scan_ne_references, scan_references, thumb_encoded_width,
+    scan_dos_references, scan_linear_references, scan_ne_references,
+    scan_pe_import_slot_references, scan_references, thumb_encoded_width,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::{ArmMapping, ArmMappingKind};
@@ -307,11 +310,22 @@ pub enum ReferenceKind {
     Relocation {
         record: FileRange,
     },
+    RelativeFixup {
+        record: FileRange,
+    },
 }
 
 impl ReferenceKind {
     pub const fn is_data(self) -> bool {
-        matches!(self, Self::Relocation { .. } | Self::RawPointer)
+        matches!(self, Self::RawPointer) || self.relocation_record().is_some()
+    }
+
+    /// The physical loader record associated with this stored source.
+    pub const fn relocation_record(self) -> Option<FileRange> {
+        match self {
+            Self::Relocation { record } | Self::RelativeFixup { record } => Some(record),
+            _ => None,
+        }
     }
 }
 
@@ -324,6 +338,7 @@ impl std::fmt::Display for ReferenceKind {
             Self::AddressLiteral => "Literal candidate",
             Self::RawPointer => "Raw pointer candidate",
             Self::Relocation { .. } => "Relocated pointer",
+            Self::RelativeFixup { .. } => "Relative fixup",
         })
     }
 }
@@ -370,9 +385,7 @@ impl ReferenceHit {
     }
 
     pub(crate) fn relocation(self) -> Option<ReferenceRelocation> {
-        let ReferenceKind::Relocation { record } = self.kind else {
-            return None;
-        };
+        let record = self.kind.relocation_record()?;
         let mut bytes = [0; 8];
         let length = bytes.len().min(self.bytes().len());
         bytes[..length].copy_from_slice(&self.bytes()[..length]);
@@ -444,6 +457,7 @@ enum PendingArmTarget {
 #[derive(Clone, Debug)]
 pub(crate) struct ReferenceScan {
     target: VirtualAddress,
+    pe_import_slots: Option<Arc<[VirtualAddress]>>,
     thumb_state_relocations: bool,
     profile: InstructionProfile,
     endian: Endian,
@@ -621,6 +635,7 @@ impl ReferenceScan {
             && thumb_state_candidate(analysis, document, cursor, target, target_is_code);
         Ok(Self {
             target,
+            pe_import_slots: None,
             thumb_state_relocations,
             profile: analysis.instruction_profile(mode),
             endian: context.endian,
@@ -643,6 +658,14 @@ impl ReferenceScan {
             next_code: next,
             hit: None,
         })
+    }
+
+    pub(crate) fn use_pe_import_slots(&mut self, slots: Arc<[VirtualAddress]>) {
+        self.pe_import_slots = Some(slots);
+    }
+
+    pub(crate) fn searches_pe_import_slots(&self) -> bool {
+        self.pe_import_slots.is_some()
     }
 
     /// Check the full destination once when starting a reference scan.
@@ -878,7 +901,9 @@ impl ReferenceScan {
             // A code boundary limits decoding. A relocation describes its own
             // stored bytes and may extend across the boundary.
             let instructions = &bytes[..(scope_end - start).min(count as u64) as usize];
-            let slot = if let Some(image) = &analysis.executable {
+            let slot = if self.pe_import_slots.is_some() {
+                None
+            } else if let Some(image) = &analysis.executable {
                 relocation_match(
                     image,
                     self.target,
@@ -903,6 +928,7 @@ impl ReferenceScan {
                 .get()
                 .checked_add(code as u64)
                 .map(VirtualAddress::new);
+            let mut matched_import = None;
             let (advanced, hit) = if mapping.data.is_some()
                 || self.arm_mappings_incomplete && mapping.mode.is_none()
                 || code >= stop
@@ -981,6 +1007,61 @@ impl ReferenceScan {
                 } else {
                     (stop, None)
                 }
+            } else if let Some(slots) = &self.pe_import_slots {
+                let (advanced, hit) = scan_pe_import_slot_references(
+                    &instructions[code..],
+                    stop - code,
+                    code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                    profile,
+                    slots,
+                    (self.bytewise, &mut probes),
+                )?;
+                (
+                    code + advanced,
+                    hit.map(|(hit, slot)| {
+                        matched_import = Some(slot);
+                        InstructionReference {
+                            start: code + hit.start,
+                            ..hit
+                        }
+                    }),
+                )
+            } else if profile.mode.is_x86()
+                && let Some(image) = analysis
+                    .executable
+                    .as_ref()
+                    .filter(|image| image.is_linear_image())
+            {
+                let (advanced, hit) = scan_linear_references(
+                    &instructions[code..],
+                    stop - code,
+                    (
+                        FileOffset::new(start + code as u64),
+                        code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                    ),
+                    profile,
+                    (self.target, image),
+                    (self.bytewise, &mut probes),
+                    |range, operand, trailing_dword_address| {
+                        analysis.linear_slot_reference(
+                            document,
+                            operand,
+                            profile.mode,
+                            BranchInstruction {
+                                range,
+                                trailing_dword_address,
+                            },
+                            self.target,
+                        )
+                    },
+                )?;
+                (
+                    code + advanced,
+                    hit.map(|hit| InstructionReference {
+                        start: code + hit.start,
+                        ..hit
+                    }),
+                )
             } else if profile.mode.is_x86() {
                 let (advanced, hit) = scan_references(
                     &instructions[code..],
@@ -1093,7 +1174,7 @@ impl ReferenceScan {
                     offset,
                     source,
                     hit.kind,
-                    self.target,
+                    matched_import.unwrap_or(self.target),
                     Some(profile.mode),
                     hit.thumb_it,
                 ));
@@ -1351,6 +1432,7 @@ fn relocation_match(
         };
         let value = match entry.value {
             RelocatedValue::Preferred(address)
+            | RelocatedValue::RelativePreferred(address)
             | RelocatedValue::AuthenticatedPreferred(address) => address,
             RelocatedValue::Stored => VirtualAddress::new(match length {
                 4 => u64::from(u32_at(source, 0, image.endian)),
@@ -1368,8 +1450,14 @@ fn relocation_match(
             return Some(ReferenceHit::new(
                 entry.source.offset,
                 source,
-                ReferenceKind::Relocation {
-                    record: entry.record,
+                if matches!(entry.value, RelocatedValue::RelativePreferred(_)) {
+                    ReferenceKind::RelativeFixup {
+                        record: entry.record,
+                    }
+                } else {
+                    ReferenceKind::Relocation {
+                        record: entry.record,
+                    }
                 },
                 target,
                 None,

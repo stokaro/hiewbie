@@ -1,0 +1,128 @@
+{
+  "scenario": "H21 PE Imports sorting, combined masks, and selected-slot reference search",
+  "candidate_commit": "df89d03c09e5da96ec00655b9876a77201f4ed1b",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "fixture_names": [
+    "imports-sort-32.exe",
+    "imports-sort-64.exe"
+  ],
+  "environment": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "x86_64-pc-windows-msvc, Rust 1.90.0, static CRT",
+    "host": "Windows Server Core 2022 x64 console",
+    "input": "Windows console key records",
+    "file_classes": [
+      "PE32",
+      "PE32+"
+    ],
+    "dimensions": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "runs_per_application": 20
+  },
+  "starting_state": "Open the generated file in Decode at file offset 0. Press F8 and F7.",
+  "cases": {
+    "sort": {
+      "keys": [
+        "Down",
+        "F3",
+        "F4",
+        "F5",
+        "F3",
+        "Esc"
+      ],
+      "ordinal_groups": [
+        [
+          "external",
+          "aardvark",
+          "named_symbol"
+        ],
+        [
+          "#17"
+        ]
+      ],
+      "name_order": [
+        "#17",
+        "aardvark",
+        "external",
+        "named_symbol"
+      ],
+      "dll_order": [
+        "aardvark",
+        "external",
+        "named_symbol",
+        "#17"
+      ],
+      "selection": "Both applications select the first row after each sort. Hiewbie uses stored table order for ties. HIEW can reorder ties when another sort has already run."
+    },
+    "name_and_dll": {
+      "keys": [
+        "F9",
+        "a*",
+        "Enter",
+        "F10",
+        "p*",
+        "Enter",
+        "F9",
+        "Esc",
+        "F10",
+        "Esc",
+        "Esc"
+      ],
+      "name_matches": [
+        "aardvark"
+      ],
+      "intersection_matches": [],
+      "cancellation": "Each mask remains applied after reopening and canceling its editor."
+    },
+    "dll_only": {
+      "keys": [
+        "F10",
+        "a*",
+        "Enter",
+        "F10",
+        "Esc",
+        "Esc"
+      ],
+      "matches": [
+        "aardvark"
+      ]
+    },
+    "refer_hit": {
+      "keys": [
+        "Down",
+        "Down",
+        "F11"
+      ],
+      "import": "probe.dll!named_symbol",
+      "file_offset": "0x240",
+      "preferred_address": "0x401040",
+      "slot_file_offset": "0x450"
+    },
+    "refer_miss": {
+      "keys": [
+        "F11",
+        "Esc"
+      ],
+      "import": "demo.dll!external",
+      "notice": "Target not found",
+      "reference_file_offset_after_dismissal": "0x80",
+      "candidate_file_offset_after_dismissal": "0x0"
+    }
+  },
+  "scope": "Checked records and command behavior. Hiewbie retains its own panel layout and shows additional bound dependency records. Enter still follows a checked pointer slot. No separate F12 RefAny behavior has been verified.",
+  "additional_checks": {
+    "macos_pty": "Both synthetic PE fixtures passed mask intersection, F11, byte and modification-time preservation, and restoration of terminal settings.",
+    "workspace_tests_passed": 1623,
+    "workspace_tests_ignored": 2,
+    "native_deterministic_replays": 246876,
+    "node_wasm_core_replays": 246876
+  }
+}

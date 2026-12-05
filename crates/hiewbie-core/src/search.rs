@@ -1,11 +1,12 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::assembly::CompiledInstruction;
+use crate::assembly::{SelectedInstructionEncoding, X86BranchTemplate};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
-    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, decode_in_profile,
+    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES,
+    decode_in_profile,
 };
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
@@ -46,6 +47,55 @@ pub enum SearchCase {
 pub struct InstructionSearchPart {
     pub source: String,
     pub candidate: usize,
+}
+
+impl InstructionSearchPart {
+    /// Parse slash-separated assembly source using the first encoding of each item.
+    pub fn parse_sequence(input: &str) -> Result<Vec<Self>, Error> {
+        if input.len() > MAX_SEARCH_PATTERN_BYTES {
+            return Err(Error::InvalidPattern(
+                "instruction search source is too large",
+            ));
+        }
+        input
+            .split('/')
+            .map(str::trim)
+            .map(|source| {
+                if source.is_empty() {
+                    return Err(Error::InvalidPattern(
+                        "instruction sequences cannot contain an empty item",
+                    ));
+                }
+                Ok(Self {
+                    source: source.into(),
+                    candidate: 0,
+                })
+            })
+            .collect()
+    }
+}
+
+/// A search item whose selected x86 branch form can be retained across addresses.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SelectedInstructionSearchPart {
+    pub(crate) part: InstructionSearchPart,
+    pub(crate) branch: Option<X86BranchTemplate>,
+}
+
+impl SelectedInstructionSearchPart {
+    pub fn source(&self) -> &str {
+        &self.part.source
+    }
+
+    pub(crate) fn selection(&self) -> (&InstructionSearchPart, Option<&X86BranchTemplate>) {
+        (&self.part, self.branch.as_ref())
+    }
+}
+
+impl From<InstructionSearchPart> for SelectedInstructionSearchPart {
+    fn from(part: InstructionSearchPart) -> Self {
+        Self { part, branch: None }
+    }
 }
 
 /// Candidate progression for an instruction-pattern query.
@@ -142,7 +192,7 @@ impl SearchFold {
     }
 }
 
-/// A validated byte query with optional length-preserving case folding.
+/// A validated byte or instruction query.
 #[derive(Clone, Debug)]
 pub struct SearchRequest {
     pattern: SearchPattern,
@@ -176,47 +226,70 @@ impl SearchPattern {
 
 #[derive(Clone, Debug)]
 pub(crate) struct InstructionPatternPlan {
-    pub parts: Vec<CompiledInstructionSearchPart>,
+    pub parts: Vec<SelectedInstructionEncoding>,
+    pub revision: InstructionSearchRevision,
     pub mode: DecodeMode,
     pub endian: Endian,
     pub arm_revision: Option<ArmRevision>,
-    pub hiew_x86: bool,
     pub mappings: Vec<InstructionSearchMapping>,
     pub raw_base: Option<VirtualAddress>,
     pub step: InstructionSearchStep,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct InstructionSearchContext {
+    pub interpretation_revision: u64,
+    pub hiew_x86: bool,
+}
+
 #[derive(Clone, Debug)]
-pub(crate) struct CompiledInstructionSearchPart {
-    pub instruction: CompiledInstruction,
-    pub candidate: usize,
-    pub bytes: Vec<u8>,
-    pub address_sensitive: bool,
+pub(crate) struct InstructionSearchRevision {
+    pub document: DocumentRevision,
+    pub context: InstructionSearchContext,
+}
+
+impl InstructionSearchRevision {
+    fn matches_context(&self, context: InstructionSearchContext) -> bool {
+        self.context == context && context.interpretation_revision != u64::MAX
+    }
+
+    fn check_context(&self, context: InstructionSearchContext) -> Result<(), Error> {
+        if self.matches_context(context) {
+            Ok(())
+        } else {
+            Err(Error::Analysis(
+                "Decode profile or executable mapping changed after compiling the instruction search"
+                    .into(),
+            ))
+        }
+    }
+
+    fn matches<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> bool {
+        self.document.matches(document) && self.matches_context(context)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct InstructionSearchMapping {
     pub file: FileRange,
     pub address: VirtualAddress,
+    pub executable: bool,
 }
 
 #[derive(Clone, Debug)]
 struct InstructionPattern {
-    parts: Vec<CompiledPatternPart>,
+    parts: Vec<SelectedInstructionEncoding>,
+    revision: InstructionSearchRevision,
     profile: InstructionProfile,
     endian: Endian,
     mappings: Vec<InstructionSearchMapping>,
     raw_base: Option<VirtualAddress>,
     step: InstructionSearchStep,
     width: usize,
-}
-
-#[derive(Clone, Debug)]
-struct CompiledPatternPart {
-    instruction: CompiledInstruction,
-    candidate: usize,
-    bytes: Vec<u8>,
-    address_sensitive: bool,
 }
 
 impl SearchRequest {
@@ -271,34 +344,33 @@ impl SearchRequest {
             return Err(Error::InvalidPattern("the instruction pattern is empty"));
         }
         let mut width = 0usize;
-        let mut parts = Vec::with_capacity(plan.parts.len());
-        for part in plan.parts {
-            if part.bytes.is_empty() {
+        for part in &plan.parts {
+            if part.bytes().is_empty() {
                 return Err(Error::InvalidPattern(
                     "an instruction pattern has an empty encoding",
                 ));
             }
+            if part.bytes().len() > plan.mode.max_instruction_len() {
+                return Err(Error::InvalidPattern(
+                    "instruction search encoding is too long",
+                ));
+            }
             width = width
-                .checked_add(part.bytes.len())
+                .checked_add(part.bytes().len())
                 .ok_or_else(pattern_limit)?;
             if width > MAX_SEARCH_PATTERN_BYTES {
                 return Err(pattern_limit());
             }
-            parts.push(CompiledPatternPart {
-                instruction: part.instruction,
-                candidate: part.candidate,
-                bytes: part.bytes,
-                address_sensitive: part.address_sensitive,
-            });
         }
         Ok(Self::with_pattern(
             SearchPattern::Instructions(InstructionPattern {
-                parts,
+                parts: plan.parts,
                 profile: InstructionProfile {
                     mode: plan.mode,
-                    hiew_x86: plan.hiew_x86,
+                    hiew_x86: plan.revision.context.hiew_x86,
                     arm_revision: plan.arm_revision,
                 },
+                revision: plan.revision,
                 endian: plan.endian,
                 mappings: plan.mappings,
                 raw_base: plan.raw_base,
@@ -324,9 +396,20 @@ impl SearchRequest {
                 hit.get().checked_add(self.pattern.width() as u64)
             }
             SearchDirection::Forward => hit.get().checked_add(1),
+            SearchDirection::Backward if self.repeats_before_instruction() => {
+                (hit.get() != 0).then_some(hit.get())
+            }
             SearchDirection::Backward => hit.get().checked_sub(1),
         }
         .map(FileOffset::new)
+    }
+
+    fn repeats_before_instruction(&self) -> bool {
+        self.direction == SearchDirection::Backward
+            && matches!(
+                &self.pattern,
+                SearchPattern::Instructions(pattern) if pattern.step == InstructionSearchStep::Command
+            )
     }
 
     fn with_hex(pattern: &HexSearchPattern, fold: SearchFold) -> Self {
@@ -343,6 +426,22 @@ impl SearchRequest {
 
     fn is_different_byte(&self) -> bool {
         matches!(self.pattern, SearchPattern::DifferentByte(_))
+    }
+
+    fn instruction_revision(&self) -> Option<&InstructionSearchRevision> {
+        match &self.pattern {
+            SearchPattern::Instructions(pattern) => Some(&pattern.revision),
+            _ => None,
+        }
+    }
+
+    fn is_current<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> bool {
+        self.instruction_revision()
+            .is_none_or(|revision| revision.matches(document, context))
     }
 
     fn new(pattern: Vec<u8>, fold: SearchFold) -> Result<Self, Error> {
@@ -390,9 +489,9 @@ pub enum SearchProgress {
 
 /// Incremental search against one document generation.
 ///
-/// Both matchers retain partial hits across chunks in either direction.
-/// Literal queries use KMP. Masked queries bound both reads and state updates
-/// per step.
+/// Matchers retain partial progress across chunks in either direction.
+/// Literal queries use KMP. Masked and instruction queries bound both
+/// reads and state updates per step.
 #[derive(Debug)]
 pub struct Search {
     matcher: SearchMatcher,
@@ -462,6 +561,61 @@ impl SearchMatcher {
 #[derive(Debug)]
 struct InstructionMatcher {
     pattern: InstructionPattern,
+    exclude_start: bool,
+    position: Option<InstructionPosition>,
+    buffer: InstructionBuffer,
+}
+
+#[derive(Debug)]
+struct InstructionPosition {
+    candidate: u64,
+    phase: InstructionPhase,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum InstructionPhase {
+    Match { part: usize, offset: u64 },
+    Advance { offset: u64 },
+}
+
+#[derive(Debug, Default)]
+struct InstructionBuffer {
+    bytes: [u8; MAX_INSTRUCTION_BYTES],
+    filled: usize,
+}
+
+struct InstructionRead<'a, S: ByteSource> {
+    document: &'a mut Document<S>,
+    buffer: &'a mut InstructionBuffer,
+    remaining: usize,
+}
+
+impl<S: ByteSource> InstructionRead<'_, S> {
+    /// Resume the current instruction read without consuming extra bytes or
+    /// discarding bytes collected before the previous step yielded.
+    fn read(&mut self, offset: u64, len: usize) -> Result<Option<&[u8]>, Error> {
+        let filled = self.buffer.filled;
+        let count = (len - filled).min(self.remaining);
+        if count != 0 {
+            let end = filled + count;
+            let start = FileOffset::new(offset + filled as u64);
+            if self
+                .document
+                .read_at(start, &mut self.buffer.bytes[filled..end])?
+                != count
+            {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+            }
+            self.remaining -= count;
+            self.buffer.filled = end;
+        }
+        if self.buffer.filled == len {
+            self.buffer.filled = 0;
+            Ok(Some(&self.buffer.bytes[..len]))
+        } else {
+            Ok(None)
+        }
+    }
 }
 
 impl InstructionPattern {
@@ -474,6 +628,9 @@ impl InstructionPattern {
             let start = mapping.file.offset.get();
             let end = start.checked_add(mapping.file.len)?;
             if (start..end).contains(&offset) {
+                if !mapping.executable {
+                    return None;
+                }
                 let candidate = mapping
                     .address
                     .get()
@@ -497,180 +654,244 @@ impl InstructionPattern {
         (reverse == Some(offset)).then(|| VirtualAddress::new(address))
     }
 
-    fn contiguous_address(&self, offset: u64, len: usize) -> Option<VirtualAddress> {
-        let address = self.address_at(offset)?;
-        let last = offset.checked_add(len.checked_sub(1)? as u64)?;
-        let expected = address.get().checked_add(len as u64 - 1)?;
-        (self.address_at(last)?.get() == expected).then_some(address)
+    /// Return the prefix with a unique, consecutive mapping in both address
+    /// domains. Checking endpoints alone can miss an interior gap or alias.
+    fn contiguous_len(&self, offset: u64, address: VirtualAddress, limit: usize) -> usize {
+        if self.raw_base.is_some() {
+            return (u64::MAX - address.get())
+                .saturating_add(1)
+                .min(limit as u64) as usize;
+        }
+        for index in 1..limit {
+            let actual = offset
+                .checked_add(index as u64)
+                .and_then(|next| self.address_at(next))
+                .map(VirtualAddress::get);
+            if actual.is_none() || actual != address.get().checked_add(index as u64) {
+                return index;
+            }
+        }
+        limit
     }
 
-    fn match_at<S: ByteSource>(
+    fn match_part<S: ByteSource>(
         &self,
-        document: &mut Document<S>,
+        reader: &mut InstructionRead<'_, S>,
+        candidate: u64,
         offset: u64,
-        end: u64,
-    ) -> Result<bool, Error> {
-        let Some(stop) = offset.checked_add(self.width as u64) else {
-            return Ok(false);
+        part: &SelectedInstructionEncoding,
+    ) -> Result<Option<bool>, Error> {
+        let Some(start_address) = self.address_at(candidate) else {
+            return Ok(Some(false));
         };
-        if stop > end || stop > document.len() {
-            return Ok(false);
+        let alignment = self.profile.mode.alignment() as u64;
+        if self.step == InstructionSearchStep::Command
+            && !start_address.get().is_multiple_of(alignment)
+        {
+            return Ok(Some(false));
         }
-        let mut position = offset;
-        for part in &self.parts {
-            let width = part.bytes.len();
-            let Some(address) = self.contiguous_address(position, width) else {
-                return Ok(false);
-            };
-            let regenerated;
-            let expected = if part.address_sensitive {
-                let Ok(encodings) = part.instruction.encodings_at(address) else {
-                    return Ok(false);
-                };
-                let Some(bytes) = encodings.into_iter().nth(part.candidate) else {
-                    return Ok(false);
-                };
-                if bytes.len() != width {
-                    return Ok(false);
-                }
-                regenerated = bytes;
-                regenerated.as_slice()
-            } else {
-                part.bytes.as_slice()
-            };
-            let mut actual = vec![0; width];
-            if document.read_at(FileOffset::new(position), &mut actual)? != width
-                || actual != expected
-            {
-                return Ok(false);
-            }
-            let Some(decoded) = decode_in_profile(&actual, address, self.profile, self.endian)
-            else {
-                return Ok(false);
-            };
-            if decoded.status != DecodeStatus::Decoded || decoded.length != width {
-                return Ok(false);
-            }
-            position += width as u64;
+        let width = part.bytes().len();
+        let Some(address) = start_address
+            .get()
+            .checked_add(offset - candidate)
+            .map(VirtualAddress::new)
+        else {
+            return Ok(Some(false));
+        };
+        if (offset != candidate && self.address_at(offset) != Some(address))
+            || self.contiguous_len(offset, address, width) != width
+        {
+            return Ok(Some(false));
         }
-        Ok(true)
+        let Some(actual) = reader.read(offset, width)? else {
+            return Ok(None);
+        };
+        if !part.matches(address, actual) {
+            return Ok(Some(false));
+        }
+        Ok(Some(
+            decode_in_profile(actual, address, self.profile, self.endian).is_some_and(|decoded| {
+                decoded.status == DecodeStatus::Decoded && decoded.length == width
+            }),
+        ))
     }
 
     fn forward_step<S: ByteSource>(
         &self,
-        document: &mut Document<S>,
+        reader: &mut InstructionRead<'_, S>,
         offset: u64,
         end: u64,
-    ) -> Result<u64, Error> {
+    ) -> Result<Option<u64>, Error> {
         if self.step == InstructionSearchStep::Byte {
-            return Ok(offset.saturating_add(1).min(end));
+            return Ok(Some(offset.saturating_add(1).min(end)));
         }
         let Some(address) = self.address_at(offset) else {
-            return Ok(offset.saturating_add(1).min(end));
+            return Ok(Some(offset.saturating_add(1).min(end)));
         };
-        let count = self
-            .profile
-            .mode
-            .max_instruction_len()
-            .min(end.saturating_sub(offset) as usize);
+        let limit = end
+            .saturating_sub(offset)
+            .min(self.profile.mode.max_instruction_len() as u64) as usize;
+        let count = self.contiguous_len(offset, address, limit);
         if count == 0 {
-            return Ok(end);
+            return Ok(Some(end));
         }
-        let mut bytes = vec![0; count];
-        document.read_at(FileOffset::new(offset), &mut bytes)?;
-        let length = decode_in_profile(&bytes, address, self.profile, self.endian)
+        let alignment = self.profile.mode.alignment() as u64;
+        let misalignment = address.get() % alignment;
+        if misalignment != 0 {
+            return Ok(Some(offset + (alignment - misalignment).min(count as u64)));
+        }
+        let Some(bytes) = reader.read(offset, count)? else {
+            return Ok(None);
+        };
+        let length = decode_in_profile(bytes, address, self.profile, self.endian)
             .map_or(self.profile.mode.alignment(), |instruction| {
                 instruction.length
             })
             .max(1);
-        Ok(offset.saturating_add(length as u64).min(end))
+        Ok(Some(offset + length.min(bytes.len()) as u64))
     }
 
-    fn backward_step<S: ByteSource>(
-        &self,
-        document: &mut Document<S>,
-        offset: u64,
-        first: u64,
-    ) -> Result<u64, Error> {
-        if self.step == InstructionSearchStep::Byte || offset == first {
-            return Ok(offset.saturating_sub(1).max(first));
-        }
-        if !self.profile.mode.is_x86() {
-            return Ok(offset
-                .saturating_sub(self.profile.mode.alignment() as u64)
-                .max(first));
-        }
+    fn advance_phase(&self, candidate: u64, forward: bool, first: u64) -> InstructionPhase {
+        let offset = if !forward
+            && self.step == InstructionSearchStep::Command
+            && self.profile.mode.is_x86()
+        {
+            // Reverse x86 decoding uses the Code viewport's bounded forward
+            // look-behind. Each decoded row has its own resumable read.
+            candidate
+                .saturating_sub((self.profile.mode.max_instruction_len() * 2) as u64)
+                .max(first)
+        } else {
+            candidate
+        };
+        InstructionPhase::Advance { offset }
+    }
 
-        // Variable-width x86 has no unique reverse decode. Mirror the Code
-        // viewport's deterministic look-behind: decode forward from two
-        // maximum-width instructions earlier and retain the last complete row.
-        let mut position = offset
-            .saturating_sub((self.profile.mode.max_instruction_len() * 2) as u64)
-            .max(first);
-        let mut previous = position;
-        while position < offset {
-            previous = position;
-            let next = self.forward_step(document, position, offset)?;
-            if next <= position {
-                break;
-            }
-            position = next;
+    fn backward_distance(&self, offset: u64) -> u64 {
+        if self.step == InstructionSearchStep::Byte {
+            return 1;
         }
-        Ok(previous)
+        let alignment = self.profile.mode.alignment() as u64;
+        self.address_at(offset).map_or(1, |address| {
+            let misalignment = address.get() % alignment;
+            if misalignment == 0 {
+                alignment
+            } else {
+                misalignment
+            }
+        })
     }
 }
 
 impl InstructionMatcher {
-    #[allow(clippy::too_many_arguments)]
     fn step<S: ByteSource>(
-        &self,
+        &mut self,
         document: &mut Document<S>,
         budget: usize,
         direction: SearchDirection,
         start: FileOffset,
-        saved_next: Option<u64>,
-        first: u64,
-        end: u64,
-    ) -> Result<(SearchProgress, Option<u64>), Error> {
+        scope: Range<u64>,
+    ) -> Result<SearchProgress, Error> {
         let forward = direction == SearchDirection::Forward;
-        let mut next = saved_next.unwrap_or_else(|| start.get().clamp(first, end));
-        if budget == 0 {
-            return Ok((
-                SearchProgress::Pending {
-                    next: FileOffset::new(next),
-                },
-                Some(next),
-            ));
-        }
-        for _ in 0..budget.min(MAX_READ_BYTES) {
-            let candidate_fits = next
-                .checked_add(self.pattern.width as u64)
-                .is_some_and(|stop| stop <= end);
-            if next < first || next >= end || !candidate_fits {
-                return Ok((SearchProgress::NotFound, Some(next)));
-            }
-            if self.pattern.match_at(document, next, end)? {
-                return Ok((SearchProgress::Found(FileOffset::new(next)), Some(next)));
-            }
-            let advanced = if forward {
-                self.pattern.forward_step(document, next, end)?
+        let Range { start: first, end } = scope;
+        let pattern = &self.pattern;
+        let position = self.position.get_or_insert_with(|| {
+            let candidate = if forward {
+                start.get().clamp(first, end)
             } else {
-                if next == first {
-                    return Ok((SearchProgress::NotFound, Some(next)));
-                }
-                self.pattern.backward_step(document, next, first)?
+                start.get().min(end)
             };
-            if advanced == next {
-                return Ok((SearchProgress::NotFound, Some(next)));
+            let phase = if self.exclude_start && start.get() <= end {
+                pattern.advance_phase(candidate, forward, first)
+            } else {
+                InstructionPhase::Match {
+                    part: 0,
+                    offset: candidate,
+                }
+            };
+            InstructionPosition { candidate, phase }
+        });
+        let budget = budget.min(MAX_READ_BYTES);
+        let mut reader = InstructionRead {
+            document,
+            buffer: &mut self.buffer,
+            remaining: budget,
+        };
+        // A work unit is one checked pattern part or one decoder step. This
+        // also bounds work when a mapping gap needs no source read.
+        for _ in 0..budget {
+            let candidate = position.candidate;
+            let fits = candidate
+                .checked_add(pattern.width as u64)
+                .is_some_and(|stop| stop <= end);
+            if candidate < first || (forward && !fits) {
+                return Ok(SearchProgress::NotFound);
             }
-            next = advanced;
+            match position.phase {
+                InstructionPhase::Match { part, offset } => {
+                    if !fits {
+                        position.phase = pattern.advance_phase(candidate, forward, first);
+                        continue;
+                    }
+                    let compiled = &pattern.parts[part];
+                    match pattern.match_part(&mut reader, candidate, offset, compiled)? {
+                        Some(true) if part + 1 == pattern.parts.len() => {
+                            return Ok(SearchProgress::Found(FileOffset::new(candidate)));
+                        }
+                        Some(true) => {
+                            position.phase = InstructionPhase::Match {
+                                part: part + 1,
+                                offset: offset + compiled.bytes().len() as u64,
+                            };
+                        }
+                        Some(false) => {
+                            position.phase = pattern.advance_phase(candidate, forward, first)
+                        }
+                        None => break,
+                    }
+                }
+                InstructionPhase::Advance { offset } => {
+                    let next = if forward {
+                        let Some(next) = pattern.forward_step(&mut reader, candidate, end)? else {
+                            break;
+                        };
+                        next
+                    } else if candidate == first {
+                        return Ok(SearchProgress::NotFound);
+                    } else if pattern.step == InstructionSearchStep::Byte
+                        || !pattern.profile.mode.is_x86()
+                    {
+                        candidate
+                            .saturating_sub(pattern.backward_distance(candidate))
+                            .max(first)
+                    } else {
+                        let Some(decoded_next) =
+                            pattern.forward_step(&mut reader, offset, candidate)?
+                        else {
+                            break;
+                        };
+                        if offset < decoded_next && decoded_next < candidate {
+                            position.phase = InstructionPhase::Advance {
+                                offset: decoded_next,
+                            };
+                            continue;
+                        }
+                        offset
+                    };
+                    if next == candidate {
+                        return Ok(SearchProgress::NotFound);
+                    }
+                    position.candidate = next;
+                    position.phase = InstructionPhase::Match {
+                        part: 0,
+                        offset: next,
+                    };
+                }
+            }
         }
-        Ok((
-            SearchProgress::Pending {
-                next: FileOffset::new(next),
-            },
-            Some(next),
-        ))
+        Ok(SearchProgress::Pending {
+            next: FileOffset::new(position.candidate),
+        })
     }
 }
 
@@ -701,6 +922,9 @@ impl Search {
             SearchPattern::Instructions(pattern) => {
                 SearchMatcher::Instructions(InstructionMatcher {
                     pattern: pattern.clone(),
+                    exclude_start: false,
+                    position: None,
+                    buffer: InstructionBuffer::default(),
                 })
             }
         };
@@ -732,6 +956,9 @@ impl Search {
                 actual: document.generation(),
             });
         }
+        if let SearchMatcher::Instructions(matcher) = &self.matcher {
+            check_search_revision(&matcher.pattern.revision.document, document)?;
+        }
         if let Some(result) = self.result {
             return Ok(result);
         }
@@ -752,17 +979,9 @@ impl Search {
             }
         }
 
-        if let SearchMatcher::Instructions(matcher) = &self.matcher {
-            let (progress, next) = matcher.step(
-                document,
-                budget,
-                self.direction,
-                self.start,
-                self.next,
-                first,
-                end,
-            )?;
-            self.next = next;
+        if let SearchMatcher::Instructions(matcher) = &mut self.matcher {
+            let progress =
+                matcher.step(document, budget, self.direction, self.start, first..end)?;
             return Ok(match progress {
                 SearchProgress::Pending { .. } => progress,
                 _ => self.finish(progress),
@@ -851,6 +1070,25 @@ fn prefix_match(pattern: &[u8], prefixes: &[usize], mut matched: usize, byte: u8
     matched + usize::from(byte == pattern[matched])
 }
 
+fn check_search_revision<S: ByteSource>(
+    revision: &DocumentRevision,
+    document: &Document<S>,
+) -> Result<(), Error> {
+    let generation = document.generation();
+    if revision.generation() != generation {
+        return Err(Error::StaleSearch {
+            expected: revision.generation(),
+            actual: generation,
+        });
+    }
+    if !revision.matches(document) {
+        return Err(Error::Analysis(
+            "document was replaced during search".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Completed query and pending scan owned by the document editor. A canceled
 /// or failed scan leaves the previously completed query and its resume point.
 #[derive(Debug, Default)]
@@ -858,9 +1096,16 @@ pub(crate) struct SearchSession {
     completed: Option<CompletedSearch>,
     pending: Option<(SearchRequest, Search, bool)>,
     ready: Option<(SearchRequest, SearchProgress, DocumentRevision, bool)>,
-    last_hit: Option<(FileRange, u64)>,
+    last_hit: Option<SearchHit>,
     hide_match_highlight: bool,
     direction: SearchDirection,
+}
+
+#[derive(Debug)]
+struct SearchHit {
+    range: FileRange,
+    generation: u64,
+    instruction_revision: Option<InstructionSearchRevision>,
 }
 
 #[derive(Debug)]
@@ -879,17 +1124,32 @@ enum SearchResume {
 }
 
 impl SearchSession {
-    pub(crate) fn last_hit(&self, generation: u64) -> Option<FileRange> {
+    pub(crate) fn last_hit<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileRange> {
         self.last_hit
-            .filter(|(_, hit_generation)| *hit_generation == generation)
-            .map(|(range, _)| range)
+            .as_ref()
+            .filter(|hit| {
+                hit.generation == document.generation()
+                    && hit
+                        .instruction_revision
+                        .as_ref()
+                        .is_none_or(|revision| revision.matches(document, context))
+            })
+            .map(|hit| hit.range)
     }
 
-    pub(crate) fn highlighted_hit(&self, generation: u64) -> Option<FileRange> {
+    pub(crate) fn highlighted_hit<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileRange> {
         if self.hide_match_highlight {
             None
         } else {
-            self.last_hit(generation)
+            self.last_hit(document, context)
         }
     }
 
@@ -915,21 +1175,38 @@ impl SearchSession {
         self.direction
     }
 
-    pub(crate) fn uses_block(&self) -> bool {
+    pub(crate) fn uses_block<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> bool {
         self.pending
             .as_ref()
             .map(|(request, ..)| request)
             .or_else(|| self.ready.as_ref().map(|(request, ..)| request))
-            .filter(|request| !request.is_different_byte())
-            .or_else(|| self.completed.as_ref().map(|search| &search.request))
+            .filter(|request| !request.is_different_byte() && request.is_current(document, context))
+            .or_else(|| {
+                self.completed
+                    .as_ref()
+                    .map(|search| &search.request)
+                    .filter(|request| request.is_current(document, context))
+            })
             .is_some_and(|request| request.scope.is_some())
     }
 
-    pub(crate) fn miss_boundary(&self, generation: u64, len: u64) -> Option<FileOffset> {
+    pub(crate) fn miss_boundary<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileOffset> {
         let search = self.completed.as_ref()?;
-        if search.generation != generation || !matches!(search.resume, SearchResume::Exhausted(_)) {
+        if search.generation != document.generation()
+            || !search.request.is_current(document, context)
+            || !matches!(search.resume, SearchResume::Exhausted(_))
+        {
             return None;
         }
+        let len = document.len();
         let (first, end) = search.request.scope.as_ref().map_or((0, len), |range| {
             (range.start.get(), range.end.get().min(len))
         });
@@ -979,19 +1256,40 @@ impl SearchSession {
     }
 
     pub(crate) fn start(&mut self, request: SearchRequest, cursor: FileOffset, generation: u64) {
-        self.begin(request, cursor, generation, false);
+        self.begin(request, cursor, generation, false, false);
     }
 
-    fn begin(&mut self, request: SearchRequest, cursor: FileOffset, generation: u64, repeat: bool) {
-        let search = Search::from_request(&request, cursor, generation);
+    fn begin(
+        &mut self,
+        request: SearchRequest,
+        cursor: FileOffset,
+        generation: u64,
+        repeat: bool,
+        exclude_start: bool,
+    ) {
+        let mut search = Search::from_request(&request, cursor, generation);
+        if let SearchMatcher::Instructions(matcher) = &mut search.matcher {
+            matcher.exclude_start = exclude_start;
+        }
         self.pending = Some((request, search, repeat));
         self.ready = None;
     }
 
-    pub(crate) fn repeat(&mut self, cursor: FileOffset, generation: u64, len: u64) -> SearchRepeat {
+    pub(crate) fn repeat<S: ByteSource>(
+        &mut self,
+        cursor: FileOffset,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> SearchRepeat {
         let Some(completed) = &self.completed else {
             return SearchRepeat::NoQuery;
         };
+        if !completed.request.is_current(document, context) {
+            self.completed = None;
+            return SearchRepeat::NoQuery;
+        }
+        let generation = document.generation();
+        let len = document.len();
         let next_start = if completed.generation == generation {
             match completed.resume {
                 SearchResume::At(start) => Some(start),
@@ -1010,21 +1308,41 @@ impl SearchSession {
         let Some(start) = next_start.filter(|offset| offset.get() < len) else {
             return SearchRepeat::Exhausted;
         };
-        self.begin(completed.request.clone(), start, generation, true);
+        let exclude_start = completed.generation == generation
+            && matches!(completed.resume, SearchResume::After(_))
+            && completed.request.repeats_before_instruction();
+        self.begin(
+            completed.request.clone(),
+            start,
+            generation,
+            true,
+            exclude_start,
+        );
         SearchRepeat::Started
     }
 
     pub(crate) fn scan<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
+        context: InstructionSearchContext,
         budget: usize,
     ) -> Result<Option<SearchProgress>, Error> {
-        if let Some((_, progress, ..)) = &self.ready {
+        if let Some((request, progress, ..)) = &self.ready {
+            if let Some(revision) = request.instruction_revision()
+                && let Err(error) = check_search_revision(&revision.document, document)
+                    .and_then(|()| revision.check_context(context))
+            {
+                self.ready = None;
+                return Err(error);
+            }
             return Ok(Some(*progress));
         }
         let Some((request, mut search, repeat)) = self.pending.take() else {
             return Ok(None);
         };
+        if let Some(revision) = request.instruction_revision() {
+            revision.check_context(context)?;
+        }
         let progress = search.step(document, budget)?;
         match progress {
             SearchProgress::Pending { .. } => self.pending = Some((request, search, repeat)),
@@ -1040,21 +1358,15 @@ impl SearchSession {
     pub(crate) fn accept<S: ByteSource>(
         &mut self,
         document: &Document<S>,
+        context: InstructionSearchContext,
     ) -> Result<Option<SearchProgress>, Error> {
         let Some((request, progress, revision, repeat)) = self.ready.take() else {
             return Ok(None);
         };
         let generation = document.generation();
-        if revision.generation() != generation {
-            return Err(Error::StaleSearch {
-                expected: revision.generation(),
-                actual: generation,
-            });
-        }
-        if !revision.matches(document) {
-            return Err(Error::Analysis(
-                "document was replaced during search".into(),
-            ));
+        check_search_revision(&revision, document)?;
+        if let Some(revision) = request.instruction_revision() {
+            revision.check_context(context)?;
         }
         if let SearchPattern::DifferentByte(byte) = &request.pattern {
             if progress == SearchProgress::NotFound {
@@ -1071,13 +1383,14 @@ impl SearchSession {
             return Ok(Some(progress));
         }
         if let SearchProgress::Found(hit) = progress {
-            self.last_hit = Some((
-                FileRange {
+            self.last_hit = Some(SearchHit {
+                range: FileRange {
                     offset: hit,
                     len: request.pattern.width() as u64,
                 },
                 generation,
-            ));
+                instruction_revision: request.instruction_revision().cloned(),
+            });
             self.show_match_highlight();
         }
         let resume = if let SearchProgress::Found(hit) = progress {

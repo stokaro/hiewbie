@@ -13,6 +13,13 @@ fn at(source: &str, mode: DecodeMode, address: u64) -> Result<Vec<Vec<u8>>, Asse
     )
 }
 
+fn compact_bytes(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|start| u8::from_str_radix(&text[start..start + 2], 16).unwrap())
+        .collect()
+}
+
 fn bytes(text: &str) -> Vec<u8> {
     text.split_ascii_whitespace()
         .map(|byte| u8::from_str_radix(byte, 16).unwrap())
@@ -67,6 +74,86 @@ fn textual_forms_encode_independently_known_bytes() {
 }
 
 #[test]
+fn sse_and_avx_comparison_aliases_encode_their_predicates() {
+    // The four prefix values select PS, PD, SS, and SD. Format independently
+    // constructed instructions to exercise the names users see in Decode.
+    let mut formatter = iced_x86::IntelFormatter::new();
+    use iced_x86::Formatter;
+    for (mode, vex, predicates) in [
+        (X86_16, false, 8),
+        (X86_32, false, 8),
+        (X86_64, false, 8),
+        (X86_32, true, 32),
+        (X86_64, true, 32),
+    ] {
+        for (prefix, legacy) in [None, Some(0x66), Some(0xf3), Some(0xf2)]
+            .into_iter()
+            .enumerate()
+        {
+            for predicate in 0..predicates {
+                let mut expected = if vex {
+                    vec![0xc5, 0xe8 | prefix as u8, 0xc2, 0xcb]
+                } else {
+                    let mut bytes: Vec<_> = legacy.into_iter().collect();
+                    bytes.extend_from_slice(&[0x0f, 0xc2, 0xca]);
+                    bytes
+                };
+                expected.push(predicate);
+                let instruction =
+                    Decoder::new(mode.bitness(), &expected, DecoderOptions::NONE).decode();
+                let mut alias = String::new();
+                formatter.format(&instruction, &mut alias);
+                assert!(!instruction.is_invalid(), "{mode}: {expected:02X?}");
+                assert!(
+                    at(&alias, mode, 0x401000).unwrap().contains(&expected),
+                    "{mode}: {alias}, expected {expected:02X?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn comparison_aliases_support_checked_memory_and_reject_an_extra_predicate() {
+    // LLVM MC 23.1.6 verifies the opcode, register selection, and predicate.
+    for (source, expected) in [
+        (
+            "VCMPGE_OQPS xmm1,xmm2,[rip+10] ; égal",
+            "C5 E8 C2 0D 10 00 00 00 1D",
+        ),
+        (
+            "vcmpfalse_osss xmm15,xmm9,[r13][-20]",
+            "C4 41 32 C2 7D E0 1B",
+        ),
+        ("cmpunordpd xmm4,[r10+20]", "66 41 0F C2 62 20 03"),
+        ("vcmpeq_uspd ymm9,ymm3,[r11+38]", "C4 41 65 C2 4B 38 18"),
+    ] {
+        assert_eq!(
+            at(source, X86_64, 0x140001000).unwrap()[0],
+            bytes(expected),
+            "{source}"
+        );
+    }
+
+    for source in [
+        "cmpeqps xmm1,xmm2,1",
+        "vcmpge_oqps xmm1,xmm2",
+        "vcmpge_oqps xmm1,xmm2,xmm3,1d",
+    ] {
+        assert!(
+            matches!(at(source, X86_64, 0), Err(AssemblyError::Syntax(_))),
+            "{source}"
+        );
+    }
+    assert!(matches!(
+        at("cmpge_oqps xmm1,xmm2", X86_64, 0),
+        Err(AssemblyError::UnknownMnemonic(_))
+    ));
+    assert!(at("vcmpge_oqps xmm1,xmm2,xmm3", X86_16, 0).is_err());
+    assert!(at("lock vcmpge_oqps xmm1,xmm2,xmm3", X86_64, 0).is_err());
+}
+
+#[test]
 fn distinct_legacy_encodings_are_stable() {
     let expected = [
         bytes("83 F8 FF"),
@@ -75,6 +162,305 @@ fn distinct_legacy_encodings_are_stable() {
     ];
     assert_eq!(at("cmp eax,FFFFFFFF", X86_32, 0).unwrap(), expected);
     assert_eq!(at("cmp eax,FFFFFFFF", X86_32, 0x1000).unwrap(), expected);
+}
+
+#[test]
+fn hiew_memory_groups_match_independent_intel_encodings() {
+    // Corresponding Intel memory expressions were assembled by LLVM MC 23.1.6.
+    for (mode, source, expected) in [
+        (X86_16, "mov bx,[bp][si][-8]", "8B 5A F8"),
+        (X86_32, "mov eax, fs:[ebx][ecx]*4[053]", "64 8B 44 8B 53"),
+        (X86_64, "and [rdi][rcx]*2[053],al", "20 44 4F 53"),
+        (X86_64, "and gs:[rdx][075],dh", "65 20 72 75"),
+        (X86_64, "lea rax,[rbx][rcx*4][-8]", "48 8D 44 8B F8"),
+        (X86_64, "lea rax,[rcx]*8[012]", "48 8D 04 CD 12 00 00 00"),
+    ] {
+        assert_eq!(
+            at(source, mode, 0x401000).unwrap()[0],
+            bytes(expected),
+            "{source}"
+        );
+    }
+    for source in [
+        "mov eax,[rax][rcx]*3[4]",
+        "mov eax,[rcx]*2+4",
+        "mov eax,[rcx+4]*2",
+        "mov eax,[rax][]",
+        "mov eax,[rax[rcx]]",
+        "mov eax,[rax]12[4]",
+        "mov eax,[rax][4",
+    ] {
+        assert!(
+            matches!(at(source, X86_64, 0), Err(AssemblyError::Syntax(_))),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn base_relative_displacement_widths_keep_the_shortest_encoding_first() {
+    // The address size determines the full displacement field width. The
+    // 32- and 64-bit rows were cross-checked with LLVM MC 23.1.6.
+    for (mode, source, expected) in [
+        (
+            X86_16,
+            "mov ax,[bx+si]",
+            &["8B 00", "8B 40 00", "8B 80 00 00"][..],
+        ),
+        (X86_16, "mov ax,[bp]", &["8B 46 00", "8B 86 00 00"]),
+        (
+            X86_32,
+            "mov eax,[ebx]",
+            &["8B 03", "8B 43 00", "8B 83 00 00 00 00"],
+        ),
+        (
+            X86_32,
+            "mov eax,[ebx-4]",
+            &["8B 43 FC", "8B 83 FC FF FF FF"],
+        ),
+        (X86_32, "mov eax,[ebx+80]", &["8B 83 80 00 00 00"]),
+        (X86_32, "mov eax,[esi*4]", &["8B 04 B5 00 00 00 00"]),
+        (
+            X86_64,
+            "mov rax,[r13]",
+            &["49 8B 45 00", "49 8B 85 00 00 00 00"],
+        ),
+        (
+            X86_64,
+            "mov eax,[ebx]",
+            &["67 8B 03", "67 8B 43 00", "67 8B 83 00 00 00 00"],
+        ),
+    ] {
+        let expected = expected
+            .iter()
+            .map(|value| bytes(value))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            at(source, mode, 0x401000).unwrap(),
+            expected,
+            "{mode}: {source}"
+        );
+    }
+
+    let candidates = at("vaddps xmm1,xmm2,[rbx]", X86_64, 0x140001000).unwrap();
+    assert_eq!(
+        candidates,
+        [
+            bytes("C5 E8 58 0B"),
+            bytes("C4 E1 68 58 0B"),
+            bytes("C4 E1 E8 58 0B"),
+            bytes("C5 E8 58 4B 00"),
+            bytes("C4 E1 68 58 4B 00"),
+            bytes("C4 E1 E8 58 4B 00"),
+            bytes("C5 E8 58 8B 00 00 00 00"),
+            bytes("C4 E1 68 58 8B 00 00 00 00"),
+            bytes("C4 E1 E8 58 8B 00 00 00 00"),
+        ]
+    );
+}
+
+#[test]
+fn memory_nops_and_near_indirect_branches_have_mode_default_widths() {
+    // Known answers from LLVM MC 23.1.6 using explicitly sized Intel operands.
+    for (mode, source, expected) in [
+        (X86_16, "nop [bx][si]", "0F 1F 00"),
+        (X86_16, "call [bx][si]", "FF 10"),
+        (X86_16, "jmp [bx][si]", "FF 20"),
+        (X86_32, "nop [eax]", "0F 1F 00"),
+        (X86_32, "nop w,[eax]", "66 0F 1F 00"),
+        (X86_32, "call [eax]", "FF 10"),
+        (X86_32, "call w,[eax]", "66 FF 10"),
+        (X86_32, "jmp [eax]", "FF 20"),
+        (X86_32, "jmp w,[eax]", "66 FF 20"),
+        (X86_64, "nop [rax]", "0F 1F 00"),
+        (X86_64, "nop [rip]", "0F 1F 05 00 00 00 00"),
+        (X86_64, "call [rax]", "FF 10"),
+        (X86_64, "jmp [rax]", "FF 20"),
+    ] {
+        let candidates = at(source, mode, 0x401000).unwrap();
+        assert_eq!(candidates[0], bytes(expected), "{mode}: {source}");
+    }
+    for source in ["callf [eax]", "jmpf [eax]", "cmp [eax],1"] {
+        assert_eq!(
+            at(source, X86_32, 0),
+            Err(AssemblyError::AmbiguousMemorySize)
+        );
+    }
+    assert!(matches!(
+        at("nop byte ptr [eax]", X86_32, 0),
+        Err(AssemblyError::UnsupportedForm(_))
+    ));
+}
+
+#[test]
+fn instruction_pointer_relative_memory_keeps_its_address_size_and_displacement() {
+    // LLVM MC 23.1.6 for the four Intel expressions below.
+    for (source, expected, target) in [
+        ("mov eax,[rip-4]", "8B 05 FC FF FF FF", 0x1_0000_0002),
+        ("mov eax,[rip][+4]", "8B 05 04 00 00 00", 0x1_0000_000A),
+        ("mov eax,[eip-8]", "67 8B 05 F8 FF FF FF", 0xFFFF_FFFF),
+        ("mov eax,[eip+4]", "67 8B 05 04 00 00 00", 0xB),
+    ] {
+        let address = 0x1_0000_0000;
+        let candidates = at(source, X86_64, address).unwrap();
+        assert_eq!(candidates, [bytes(expected)], "{source}");
+        let decoded = Decoder::with_ip(64, &candidates[0], address, DecoderOptions::NONE).decode();
+        assert_eq!(decoded.ip_rel_memory_address(), target, "{source}");
+    }
+    assert!(matches!(
+        at("mov eax,[eip-80000001]", X86_64, 0),
+        Err(AssemblyError::OutOfRange(_))
+    ));
+    assert!(at("mov eax,[eip+4]", X86_32, 0).is_err());
+    assert!(at("mov eax,[eip+ecx]", X86_64, 0).is_err());
+}
+
+#[test]
+fn avx_aes_and_carryless_multiply_use_the_128_bit_vex_profile() {
+    let fixture = include_str!("../../../../tests/fixtures/x86-avx-arithmetic-hiew-8.63.tsv");
+    let mut cases = 0;
+    for line in fixture.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let mode = match fields[0] {
+            "32" => X86_32,
+            "64" => X86_64,
+            _ => continue,
+        };
+        let observed_wig = matches!(fields[4], "C4E2F9DB4CB3E0" | "C4E3F9DFCA1B");
+        if !fields[3].starts_with("vaes")
+            || fields[4] != fields[5]
+            || (fields[1] != "legal" && !observed_wig)
+        {
+            continue;
+        }
+        let address = u64::from_str_radix(fields[2], 16).unwrap();
+        let expected = compact_bytes(fields[4]);
+        let candidates =
+            at(fields[6], mode, address).unwrap_or_else(|error| panic!("{line}: {error}"));
+        assert!(candidates.contains(&expected), "{line}: {candidates:02X?}");
+        cases += 1;
+    }
+    assert_eq!(cases, 24);
+
+    for mode in [X86_32, X86_64] {
+        assert_eq!(
+            at("vpclmulqdq xmm1,xmm2,xmm3,11", mode, 0).unwrap()[0],
+            bytes("C4 E3 69 44 CB 11")
+        );
+        assert!(at("vaesenc ymm1,ymm2,ymm3", mode, 0).is_err());
+        assert!(at("vpclmulqdq ymm1,ymm2,ymm3,11", mode, 0).is_err());
+    }
+    assert!(at("vaesenc xmm1,xmm2,xmm3", X86_16, 0).is_err());
+    assert!(at("vpclmulqdq xmm1,xmm2,xmm3,11", X86_16, 0).is_err());
+}
+
+#[test]
+fn avx_alternatives_preserve_the_encoding_order_and_relative_displacements() {
+    assert_eq!(
+        at("vaddps xmm1,xmm2,xmm3", X86_32, 0).unwrap(),
+        [
+            bytes("C5 E8 58 CB"),
+            bytes("C4 E1 68 58 CB"),
+            bytes("C4 E1 E8 58 CB")
+        ]
+    );
+    for address in [0x1000, 0x1_4000_1000] {
+        let candidates = at("vaddps xmm1,xmm2,[rip-8]", X86_64, address).unwrap();
+        assert_eq!(
+            candidates,
+            [
+                bytes("C5 E8 58 0D F8 FF FF FF"),
+                bytes("C4 E1 68 58 0D F8 FF FF FF"),
+                bytes("C4 E1 E8 58 0D F8 FF FF FF")
+            ]
+        );
+        for encoded in &candidates {
+            let decoded = Decoder::with_ip(64, encoded, address, DecoderOptions::NONE).decode();
+            assert_eq!(
+                decoded.ip_rel_memory_address(),
+                address + encoded.len() as u64 - 8
+            );
+        }
+    }
+}
+
+#[test]
+fn avx_lane_sources_accept_reference_comments_without_relaxing_instruction_syntax() {
+    let fixture = include_str!("../../../../tests/fixtures/x86-avx-lanes-hiew-8.63.tsv");
+    let mut cases = 0;
+    for line in fixture.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let mode = match fields[0] {
+            "32" => X86_32,
+            "64" => X86_64,
+            _ => continue,
+        };
+        if fields[1] != "legal" || fields[4] != fields[5] || fields[6].is_ascii() {
+            continue;
+        }
+        let address = u64::from_str_radix(fields[2], 16).unwrap();
+        let expected = compact_bytes(fields[4]);
+        let candidates =
+            at(fields[6], mode, address).unwrap_or_else(|error| panic!("{line}: {error}"));
+        assert!(candidates.contains(&expected), "{line}: {candidates:02X?}");
+        cases += 1;
+    }
+    assert!(cases >= 80);
+    for source in ["náv", "mov eax,\"é;\"", "nop ; é\nnop", "nop ; \x7f"] {
+        assert!(matches!(
+            at(source, X86_32, 0),
+            Err(AssemblyError::Syntax(_))
+        ));
+    }
+    assert_eq!(
+        at("mov eax,\"a;+b\" ; é", X86_32, 0).unwrap()[0],
+        bytes("B8 61 3B 2B 62")
+    );
+}
+
+#[test]
+fn fma3_encodes_the_witnessed_register_and_memory_forms() {
+    let fixture = include_str!("../../../../tests/fixtures/x86-fma3-hiew-8.63.tsv");
+    let mut cases = 0;
+    let mut display_cases = 0;
+    for line in fixture.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let (mode, address) = match fields[0] {
+            "32" => (X86_32, 0x401000),
+            "64" => (X86_64, 0x140001000),
+            _ => continue,
+        };
+        if !matches!(fields[1], "register" | "memory" | "x64") || fields[4] != fields[5] {
+            continue;
+        }
+        // The reference lists a resolved address for these six RIP operands.
+        // Use the independent LLVM expression with an explicit decimal suffix.
+        let relative;
+        let source = if fields[3].contains("[rip ") {
+            relative = fields[3].replace(" 32]", " 32t]");
+            &relative
+        } else {
+            display_cases += 1;
+            fields[6]
+        };
+        let expected = compact_bytes(fields[4]);
+        let candidates =
+            at(source, mode, address).unwrap_or_else(|error| panic!("{line}: {error}"));
+        assert!(candidates.contains(&expected), "{line}: {candidates:02X?}");
+        cases += 1;
+    }
+    assert_eq!(cases, 402);
+    assert_eq!(display_cases, 396);
+    for (mode, source) in [
+        (X86_16, "vfmadd132ps xmm1,xmm2,xmm3"),
+        (X86_64, "vfmadd132ps zmm1,zmm2,zmm3"),
+        (X86_64, "vfmaddps ymm1,ymm2,ymm3,ymm4"),
+    ] {
+        assert!(matches!(
+            at(source, mode, 0),
+            Err(AssemblyError::UnsupportedForm(_))
+        ));
+    }
 }
 
 #[test]

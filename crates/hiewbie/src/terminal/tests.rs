@@ -21,6 +21,8 @@ mod pe_navigation;
 mod logical_sections;
 #[path = "pe_loader_tests.rs"]
 mod pe_loader;
+#[path = "../../../../tests/fixtures/pe_loader.rs"]
+mod pe_loader_fixture;
 #[path = "structure_tests.rs"]
 mod structures;
 #[path = "symbol_tests.rs"]
@@ -3012,6 +3014,134 @@ fn search_assembler_keeps_relative_instruction_semantics_and_exposes_byte_step()
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(8));
     assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_assembler_history_reassembles_a_slash_sequence_after_raw_base_changes() {
+    // Both branches target 10h. Only the first does so with a zero base;
+    // the second reaches the same target after the raw base moves to 20h.
+    let original = [
+        0xe9, 0x0b, 0, 0, 0, 0xc3, 0xcc, 0xcc, 0xe9, 0xe3, 0xff, 0xff, 0xff, 0xc3,
+    ];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(6));
+    type_text(&mut ui, "jmp 10 / ret");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: E9 0B 00 00 00 C3"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0)));
+
+    ui.dispatch(Command::SetRawBase(
+        hiewbie_core::formats::VirtualAddress::new(0x20),
+    ));
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("Hex: E9 EB FF FF FF C3"));
+    type_text(&mut ui, "CC");
+    key(&mut ui, KeyCode::PageDown);
+    let history = screen(&mut ui, 80, 25);
+    assert!(history.contains("ByByte] jmp"), "{history}");
+    assert!(
+        ui.search_history
+            .latest()
+            .unwrap()
+            .display()
+            .contains("ByByte] jmp 10 / ret")
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: E9 EB FF FF FF C3"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(8)));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_assembler_history_preserves_branch_forms_across_displacement_ranges() {
+    let mut source = vec![0xcc; 0x10a];
+    source[..7].copy_from_slice(&[0x0f, 0x84, 0x0a, 0, 0, 0, 0xc3]);
+    source[0x20..0x23].copy_from_slice(&[0x74, 0xee, 0xc3]);
+    // The preview's placeholder must not match this branch to a different target.
+    source[0x40..0x43].copy_from_slice(&[0x74, 0, 0xc3]);
+    source[0x103..].copy_from_slice(&[0x0f, 0x84, 0x07, 0xff, 0xff, 0xff, 0xc3]);
+
+    for (choose_near, preview, expected_hit, len) in [
+        (true, "0F 84 07 FF FF FF C3", 0x103, 7),
+        (false, "74 ?? C3", 0x20, 3),
+    ] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(4));
+        type_text(&mut ui, "jz 10");
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 80, 25).contains("Select command"));
+        if choose_near {
+            key(&mut ui, KeyCode::Down);
+        }
+        key(&mut ui, KeyCode::Enter);
+        type_text(&mut ui, "ret");
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(
+            ui.editor.last_search_hit(),
+            Some(FileOffset::new(if choose_near { 0 } else { 0x20 }))
+        );
+
+        ui.dispatch(Command::Goto(FileOffset::new(0x103)));
+        key(&mut ui, KeyCode::F(7));
+        let frame = screen(&mut ui, 80, 25);
+        assert!(frame.contains(&format!("Hex: {preview}")), "{frame}");
+        type_text(&mut ui, "CC");
+        key(&mut ui, KeyCode::PageDown);
+        assert!(screen(&mut ui, 80, 25).contains("ByCmd] jz"));
+        key(&mut ui, KeyCode::Enter);
+        let frame = screen(&mut ui, 80, 25);
+        assert!(frame.contains(&format!("Hex: {preview}")), "{frame}");
+
+        if !choose_near {
+            key(&mut ui, KeyCode::F(2));
+        }
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        let hit = ui.editor.last_search_match().unwrap();
+        assert_eq!((hit.offset, hit.len), (FileOffset::new(expected_hit), len));
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn search_assembler_appends_a_sequence_at_the_address_after_the_existing_prefix() {
+    let original = [0x90, 0xe9, 0x0a, 0, 0, 0, 0xc3];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "nop");
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "jmp 10 / ret");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    let preview = screen(&mut ui, 80, 25);
+    assert!(preview.contains("Hex: 90 E9 0A 00 00 00 C3"), "{preview}");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(
+        ui.editor.last_search_match().unwrap().len,
+        original.len() as u64
+    );
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0)));
+    assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
 }
 
@@ -6498,6 +6628,57 @@ fn x64_code_preserves_observed_invalid_row_boundaries() {
             assert_eq!(rendered.trim_end(), "insd");
         }
     }
+}
+
+#[test]
+fn decode_opcode_column_wraps_and_restores_after_editing() {
+    let original = [0x8d, 0x80, 0x78, 0x56, 0x34, 0x12, 0x74, 0x01, 0xcc, 0xc3];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.top = 0;
+    let assert_column = |ui: &mut Ui<MemorySource>, width, column, visible: &str| {
+        let output = screen(ui, width, 25);
+        let row: Vec<_> = output.lines().nth(1).unwrap().chars().collect();
+        assert_eq!(
+            row[12..column - 1].iter().collect::<String>().trim_end(),
+            visible
+        );
+        assert_eq!(row[column..column + 3].iter().collect::<String>(), "lea");
+        assert_eq!(
+            output.lines().nth(4).unwrap().chars().nth(column - 1),
+            Some('1')
+        );
+        assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+        assert_eq!(ui.top, 0);
+    };
+    assert_column(&mut ui, 80, 43, "8D8078563412");
+    ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+    assert_column(&mut ui, 80, 41, "8D8078563412");
+    index_command(&mut ui, "analysis.widen-opcode-column");
+    assert_column(&mut ui, 80, 43, "8D8078563412");
+
+    let generation = ui.editor.document().revision().unwrap();
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
+    assert_column(&mut ui, 100, 13, "");
+    ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+    assert_column(&mut ui, 100, 43, "8D8078563412");
+    index_command(&mut ui, "analysis.widen-opcode-column");
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
+    assert_column(&mut ui, 80, 15, "8D");
+    assert!(generation.matches(ui.editor.document()));
+
+    key(&mut ui, KeyCode::F(3));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((14, 1));
+    assert!(screen(&mut ui, 80, 25).contains("8D8078563412"));
+    ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+    key(&mut ui, KeyCode::Esc);
+    assert_column(&mut ui, 80, 15, "8D");
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]

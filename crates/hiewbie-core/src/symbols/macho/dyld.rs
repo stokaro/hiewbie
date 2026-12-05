@@ -11,7 +11,7 @@ pub(crate) use reference_load::MachReferenceLoad;
 
 use super::Metadata;
 use crate::ByteSource;
-use crate::formats::macho::dyld::Kind;
+use crate::formats::macho::dyld::{Kind, Payload};
 use crate::formats::{Executable, FormatError, VirtualAddress};
 use crate::symbols::{
     MAX_SYMBOL_NAME_BYTES, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
@@ -26,6 +26,7 @@ pub(super) struct Segment {
     pub(super) file: u64,
     pub(super) file_size: u64,
     pub(super) backing: u64,
+    pub(super) initial_protection: u32,
 }
 
 impl Segment {
@@ -82,7 +83,7 @@ pub(super) fn parse<S: ByteSource>(
                 offset: payload.offset,
                 label: &label,
             };
-            parse_payload(reader, image, metadata, payload.kind, data, output)
+            parse_payload(reader, image, metadata, *payload, data, output)
         })?;
     }
     parse_indirect(reader, image, metadata, result)
@@ -92,15 +93,15 @@ fn parse_payload<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
     metadata: &Metadata,
-    kind: Kind,
+    payload: Payload,
     data: Data<'_>,
     output: &mut SymbolTable,
 ) -> Result<(), FormatError> {
-    match kind {
+    match payload.kind {
         Kind::Rebase => rebase::parse(reader, image, metadata, data, output),
         Kind::Exports => exports::parse(reader, image, metadata, data, output),
         Kind::Bind | Kind::LazyBind | Kind::WeakBind => {
-            binds::parse(reader, image, metadata, kind, data, output)
+            binds::parse(reader, image, metadata, payload, data, output)
         }
         Kind::Chains => chains::parse(reader, image, metadata, data, output),
     }

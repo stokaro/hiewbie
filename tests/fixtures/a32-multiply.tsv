@@ -1,0 +1,53 @@
+# LLVM MC 23.1.6 targeting armv6-none-eabi and armv6t2-none-eabi.
+# Arm DDI 0100I A3.5 and DDI 0406C.d tables A5-7 and A5-9.
+# little-endian bytes<TAB>mnemonic<TAB>operands<TAB>layout<TAB>profile<TAB>accumulator-PC alias
+930502e0	mul	r2, r3, r5	short	v6	-
+930512e0	muls	r2, r3, r5	short	v6	-
+934522e0	mla	r2, r3, r5, r4	accumulate	v6	-
+934532e0	mlas	r2, r3, r5, r4	accumulate	v6	-
+934582e0	umull	r4, r2, r3, r5	long	v6	-
+934592e0	umulls	r4, r2, r3, r5	long	v6	-
+9345a2e0	umlal	r4, r2, r3, r5	long	v6	-
+9345b2e0	umlals	r4, r2, r3, r5	long	v6	-
+9345c2e0	smull	r4, r2, r3, r5	long	v6	-
+9345d2e0	smulls	r4, r2, r3, r5	long	v6	-
+9345e2e0	smlal	r4, r2, r3, r5	long	v6	-
+9345f2e0	smlals	r4, r2, r3, r5	long	v6	-
+934542e0	umaal	r4, r2, r3, r5	long	v6	-
+834502e1	smlabb	r2, r3, r5, r4	accumulate	v6	-
+834542e1	smlalbb	r4, r2, r3, r5	long	v6	-
+830562e1	smulbb	r2, r3, r5	short	v6	-
+c34502e1	smlabt	r2, r3, r5, r4	accumulate	v6	-
+c34542e1	smlalbt	r4, r2, r3, r5	long	v6	-
+c30562e1	smulbt	r2, r3, r5	short	v6	-
+a34502e1	smlatb	r2, r3, r5, r4	accumulate	v6	-
+a34542e1	smlaltb	r4, r2, r3, r5	long	v6	-
+a30562e1	smultb	r2, r3, r5	short	v6	-
+e34502e1	smlatt	r2, r3, r5, r4	accumulate	v6	-
+e34542e1	smlaltt	r4, r2, r3, r5	long	v6	-
+e30562e1	smultt	r2, r3, r5	short	v6	-
+834522e1	smlawb	r2, r3, r5, r4	accumulate	v6	-
+a30522e1	smulwb	r2, r3, r5	short	v6	-
+c34522e1	smlawt	r2, r3, r5, r4	accumulate	v6	-
+e30522e1	smulwt	r2, r3, r5	short	v6	-
+134502e7	smlad	r2, r3, r5, r4	media-accumulate	v6	smuad
+13f502e7	smuad	r2, r3, r5	media-short	v6	-
+534502e7	smlsd	r2, r3, r5, r4	media-accumulate	v6	smusd
+53f502e7	smusd	r2, r3, r5	media-short	v6	-
+134542e7	smlald	r4, r2, r3, r5	media-long	v6	-
+534542e7	smlsld	r4, r2, r3, r5	media-long	v6	-
+334502e7	smladx	r2, r3, r5, r4	media-accumulate	v6	smuadx
+33f502e7	smuadx	r2, r3, r5	media-short	v6	-
+734502e7	smlsdx	r2, r3, r5, r4	media-accumulate	v6	smusdx
+73f502e7	smusdx	r2, r3, r5	media-short	v6	-
+334542e7	smlaldx	r4, r2, r3, r5	media-long	v6	-
+734542e7	smlsldx	r4, r2, r3, r5	media-long	v6	-
+134552e7	smmla	r2, r3, r5, r4	media-accumulate	v6	smmul
+13f552e7	smmul	r2, r3, r5	media-short	v6	-
+d34552e7	smmls	r2, r3, r5, r4	media-accumulate	v6	-
+334552e7	smmlar	r2, r3, r5, r4	media-accumulate	v6	smmulr
+33f552e7	smmulr	r2, r3, r5	media-short	v6	-
+f34552e7	smmlsr	r2, r3, r5, r4	media-accumulate	v6	-
+134582e7	usada8	r2, r3, r5, r4	media-accumulate	v6	usad8
+13f582e7	usad8	r2, r3, r5	media-short	v6	-
+934562e0	mls	r2, r3, r5, r4	accumulate	v6t2	-

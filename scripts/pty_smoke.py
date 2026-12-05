@@ -1942,6 +1942,104 @@ def search_assembly_workflow(binary: Path, directory: Path) -> None:
         session.expect_file(original[:3] + b"\x77" + original[4:])
 
 
+def semantic_instruction_search(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "semantic-search.bin"
+    size = 128 * 1024 * 1024
+    # Each near jump reaches 80h, but its stored displacement depends on its offset.
+    first, second, third = 0x11, 0x25, 0x39
+    prefix = bytearray(b"\x90" * (third + 6))
+    prefix[first:first + 6] = b"\xe9\x6a\x00\x00\x00\xc3"
+    prefix[second:second + 6] = b"\xe9\x56\x00\x00\x00\xc3"
+    prefix[third:third + 6] = b"\xe9\x42\x00\x00\x00\xc3"
+    with path.open("wb") as source:
+        source.write(prefix)
+        source.truncate(size)
+    original = path.stat()
+    with PtySession(binary, path, "semantic instruction search", read_only=True,
+                    editor_options=("--mode", "hex", "--arch", "x86-32", "--raw")) as session:
+        def expect_hit(offset: int, width: int) -> None:
+            start = len(session.output)
+            session.resize(width, HEIGHT)
+            if f"{offset:08X}".encode() not in session.output[start:]:
+                session.fail(f"expected the semantic search hit at {offset:X}")
+
+        session.send(F7 + F7, "Open the 32-bit search assembler", expect_output=b"ByCmd")
+        session.send(b"jmp 80 / ret\r", "Preview the slash sequence at offset zero",
+                     expect_output=b"E9 7B 00 00 00 C3")
+        session.send(ESC, "Close the assembler and keep the sequence")
+        session.send(b"\r", "Search for the sequence using its target address")
+        expect_hit(first, WIDTH + 1)
+        session.send(SHIFT_F7, "Repeat with a different stored displacement")
+        expect_hit(second, WIDTH)
+
+        session.send(F7 + CTRL_U + F7, "Clear the completed query and open the assembler")
+        session.send(b"int3\r", "Preview an instruction absent from the source", expect_output=b"CC")
+        session.send(ESC, "Close the assembler and keep the new instruction")
+        session.send(b"\r", "Start a semantic scan of the sparse tail", expect_output=b"Processing...")
+        session.send(ESC, "Cancel the active instruction search", expect_output=b"Aborted by hacker")
+        session.send(ESC, "Dismiss the cancellation notice")
+        expect_hit(second, WIDTH + 1)
+        session.send(SHIFT_F7, "Resume the previous completed sequence after cancellation")
+        expect_hit(third, WIDTH)
+
+        session.send(F7 + b"90", "Replace the prefilled sequence in the draft")
+        start = len(session.output)
+        session.send(PAGE_DOWN, "Open completed search history", expect_output=b"ByCmd] jmp")
+        if b"int3" in session.output[start:]:
+            session.fail("a canceled instruction scan appeared in completed search history")
+        session.send(b"\r", "Recall the completed source at the current address")
+        start = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"E9 42 00 00 00 C3" not in session.output[start:]:
+            session.fail("history recall did not reassemble the full sequence at the current address")
+        session.send(ESC, "Dismiss the recalled draft without running it")
+        session.send(F10, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+    current = path.stat()
+    if (
+        not os.path.samestat(original, current)
+        or current.st_size != size
+        or current.st_mtime_ns != original.st_mtime_ns
+    ):
+        raise SmokeFailure("semantic search changed the source file identity, size, or mtime")
+    with path.open("rb") as source:
+        if source.read(len(prefix)) != prefix or any(
+            chunk.strip(b"\x00") for chunk in iter(lambda: source.read(1024 * 1024), b"")
+        ):
+            raise SmokeFailure("semantic search changed the source bytes")
+
+
+def decode_opcode_column(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "opcode.bin"
+    data = bytes.fromhex("8D 80 78 56 34 12 74 01 CC C3")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode opcode column",
+                    editor_options=("--mode", "code", "--arch", "x86-32", "--raw")) as session:
+        def expect_row(name: str, marker: bytes) -> None:
+            capture = directory / name
+            session.send(b"\x1bp", "Capture the Decode viewport")
+            session.send(name.encode() + b"\r", "Save the captured rows", commit_path=capture)
+            row = capture.read_bytes().split(b"\n", 1)[0]
+            if marker not in row:
+                session.fail(f"wrong opcode column in {name}: {row!r}")
+
+        session.send(b"\x1b[1;5C", "Wrap the opcode column to zero bytes")
+        expect_row("zero.txt", b"00000000:  lea")
+        session.send(b"\x1b[1;5C", "Display the first instruction byte")
+        expect_row("one.txt", b"00000000: 8D lea")
+        session.send(F3, "Open Decode edit with the full opcode column")
+        expect_row("edit.txt", b"8D8078563412" + b" " * 19 + b"lea")
+        session.send(ESC, "Leave editing and restore the view column")
+        expect_row("return.txt", b"00000000: 8D lea")
+        session.send(F10, "Exit without changing the file", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
+
 def held_shift_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "repeat search using held Shift", kitty_keyboard=True, record=record) as session:
@@ -4280,6 +4378,7 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
     original[0x200:0x210] = bytes.fromhex("B8 01 02 03 04 CC CC CC CC CC CC CC CC CC CC CC")
     path.write_bytes(original)
     mtime_ns = path.stat().st_mtime_ns
+    macro = directory / "assembly.json"
 
     def open_code(session: PtySession) -> None:
         session.send(F8, "Inspect the executable")
@@ -4297,6 +4396,7 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
                     session.fail(f"missing assembler output {check!r} after {label}")
 
         open_code(session)
+        session.send(F1 + b".", "Start recording at the mapped instruction", expect_output=b"Recording commands")
         session.send(F3, "Enter Decode edit mode")
         step(F2, "Open the HIEW-style assembler with the current instruction", b"CommandSelect: Off")
         step(b"\x15badopcode\r", "Reject an invalid instruction in a nested alert", b"Illegal instruction")
@@ -4312,6 +4412,9 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
         session.send(b"\x1a", "Undo the entire selected encoding")
         session.send(b"\x19", "Redo the same encoding")
         session.expect_file(bytes(original), mtime_ns=mtime_ns)
+        session.send(F1 + b".", "Stop recording", expect_output=b"Recorded")
+        session.send(F1 + b"-sassembly.json\r", "Save the recorded edit", commit_path=macro)
+        session.send(ESC, "Close the macro manager")
         session.send(F9, "Save the reviewed patch", commit_path=path)
         expected = bytearray(original)
         expected[0x200:0x203] = bytes.fromhex("0F 1F 00")
@@ -4319,6 +4422,21 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
         session.send(ESC, "Exit Decode view", expect_exit=True)
         session.finish()
         events = sanitized_events(session.events, str(path.parent.resolve()))
+
+    script = json.loads(macro.read_text())
+    ids = [step["id"] for step in script["commands"]]
+    if ids != ["edit.begin", "edit.replay-assembly", "edit.undo", "edit.redo"]:
+        raise SmokeFailure(f"unexpected assembly recording commands: {ids!r}")
+    script["inspect"] = {"offset": 0x200, "length": 6}
+    macro.write_text(json.dumps(script))
+    copy = directory / "independent.exe"
+    copy.write_bytes(original)
+    result = subprocess.run(
+        [binary, "--replay-commands", macro, copy],
+        capture_output=True, check=True, timeout=10,
+    )
+    if json.loads(result.stdout)["bytes"] != list(expected[0x200:0x206]) or copy.read_bytes() != original:
+        raise SmokeFailure("headless replay differs from the recorded assembly or changed the source")
 
     with PtySession(binary, path, "reopen x86 instruction patch") as session:
         open_code(session)
@@ -4347,6 +4465,125 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Enter Decode")
         session.send(F3, "Begin ARM64 edit")
         session.send(b"\r", "Open the assembly prompt with Enter")
+        session.send(
+            b"\x15cset x4, vs\x10",
+            "Review the conditional-select alias",
+            expect_output=b"After   E4 77 9F 9A",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the conditional-select preview")
+        session.send(
+            b"\x15stlxp wzr, x0, x1, [sp]\x10",
+            "Review a store-release exclusive pair",
+            expect_output=b"After   E0 87 3F C8",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the exclusive-pair preview")
+        session.send(
+            b"\x15ldpsw x3, x5, [sp], #-4\x10",
+            "Review a sign-extending load pair with post-index addressing",
+            expect_output=b"After   E3 97 FF 68",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the sign-extending pair preview")
+        session.send(
+            b"\x15smaddl x1, w2, w3, x4\x10",
+            "Review a signed long multiply-add",
+            expect_output=b"After   41 10 23 9B",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the long multiply-add preview")
+        session.send(
+            b"\x15fmadd h19, h0, h31, h11\x10",
+            "Review a half-precision fused multiply-add",
+            expect_output=b"After   13 2C DF 1F",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the floating-point preview")
+        session.send(
+            b"\x15fcvtzu x11, h19, #64t\x10",
+            "Review a half-precision conversion to 64-bit fixed-point",
+            expect_output=b"After   6B 02 D9 9E",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the fixed-point conversion preview")
+        session.send(
+            b"\x15msr daifset, #15t\x10",
+            "Review a PSTATE immediate write",
+            expect_output=b"After   DF 4F 03 D5",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the PSTATE preview")
+        session.send(
+            b"\x15caspalt x28, x29, x30, xzr, [sp]\x10",
+            "Review an unprivileged compare-and-swap pair",
+            expect_output=b"After   FE FF DC 49",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the compare-and-swap preview")
+        session.send(
+            b"\x15ins v31.d[1], x30\x10",
+            "Review a general register inserted into the upper SIMD lane",
+            expect_output=b"After   DF 1F 18 4E",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD insertion preview")
+        session.send(
+            b"\x15saddlv d0, v17.4s\x10",
+            "Review a signed widening sum across SIMD lanes",
+            expect_output=b"After   20 3A B0 4E",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD reduction preview")
+        session.send(
+            b"\x15sqrshrn2 v0.4s, v17.2d, #32t\x10",
+            "Review a saturating narrowing shift into the upper half",
+            expect_output=b"After   20 9E 20 4F",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD narrowing preview")
+        session.send(
+            b"\x15ld3 {v30.b-v0.b}[15], [sp], #3\x10",
+            "Review a three-element SIMD lane load with post-indexing",
+            expect_output=b"After   FE 3F DF 4D",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD structure preview")
+        session.send(
+            b"\x15faddp h0, v17.2h\x10",
+            "Review a half-precision SIMD pairwise reduction",
+            expect_output=b"After   20 DA 30 5E",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD floating-point preview")
+        session.send(
+            b"\x15fcvtn2 v0.8h, v17.4s\x10",
+            "Review a precision conversion into the upper half of the vector",
+            expect_output=b"After   20 6A 21 4E",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD precision-conversion preview")
+        session.send(
+            b"\x15movi v0.2s, #0x80, msl #16\x10",
+            "Review a SIMD constant with a shifting-ones modifier",
+            expect_output=b"After   00 D4 04 0F",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the SIMD constant preview")
+        session.send(
+            b"\x15sqdmlal2 v3.4s, v29.8h, v9.h[7]\x10",
+            "Review an indexed SIMD multiply-accumulate",
+            expect_output=b"After   A3 3B 79 4F",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the indexed SIMD preview")
+        session.send(
+            b"\x15aesdimc {z28.b-z31.b}, {z28.b-z31.b}, z16.q[2]\x10",
+            "Review a grouped SVE AES instruction",
+            expect_output=b"After   1C EE 37 45",
+        )
+        session.expect_file(bytes(original))
+        session.send(ESC, "Cancel the grouped SVE AES preview")
         session.send(
             b"\x15b 14000100C\x10",
             "Review the branch to the checked virtual address",
@@ -4466,6 +4703,42 @@ def symbol_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def decode_import_names(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "import-names.exe"
+    data = bytearray(symbol_fixture_bytes())
+    data[0x200:0x202] = b"\xff\x15"
+    struct.pack_into("<I", data, 0x202, 0x360 - 0x206)
+    data[0x206:0x208] = b"\xff\x25"
+    struct.pack_into("<I", data, 0x208, 0x368 - 0x20C)
+    data[0x20C] = 0xC3
+    for table in (0x340, 0x360):
+        struct.pack_into("<Q", data, table + 8, (1 << 63) | 17)
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "mapped Decode import operands", read_only=True,
+                    editor_options=("--mode", "code", "--entry")) as session:
+        def capture(name: str) -> bytes:
+            session.send(b"\x1bp", "Capture the Decode viewport")
+            target = directory / name
+            session.send(name.encode() + b"\r", "Save the captured rows", commit_path=target)
+            return target.read_bytes()
+
+        named = capture("named.txt")
+        if b"external" not in named or b"demo.17" not in named:
+            session.fail("Decode did not render the checked named and ordinal imports")
+        session.send(b"\x1b[23;3~", "Switch to numeric operands")
+        numeric = capture("numeric.txt")
+        if b"40001160" not in numeric or b"external" in numeric or b"demo.17" in numeric:
+            session.fail("Alt+F11 did not restore just the numeric import operands")
+        session.send(b"\x1b[23;3~", "Restore import names")
+        if capture("restored.txt") != named:
+            session.fail("Restoring import names changed the Decode viewport")
+        session.send(F10, "Exit without changing the file", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(data), mtime_ns=mtime)
+
+
 def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "symbols.exe"
@@ -4474,7 +4747,7 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
     with PtySession(binary, path, "symbol targets and metadata records", record=record) as session:
         session.send(F8, "F8: open headers")
         session.send(F7, "Header F7: load ordinary imports")
-        session.send(b"\r", "Enter: follow the import pointer slot at file 360")
+        session.send(b"j", "J: follow the import pointer slot at file 360")
         session.send(F3, "F3: edit the pointer slot bytes")
         session.send(b"A1", "Change only the first IAT slot byte")
         session.expect_file(original)
@@ -4488,8 +4761,9 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
         session.send(F9, "F9: save the exact export target byte", commit_path=path)
         expected[0x200] = 0xCC
         session.expect_file(bytes(expected))
-        session.send(F8 + F9 + DOWN, "Select forwarded export, which has no local target")
-        session.send(b"\r", "Enter leaves the unresolved destination selected", require_output=False)
+        session.send(F8 + F9 + DOWN, "Select the forwarded export")
+        session.send(b"\r", "Enter: inspect the stored forwarder string at file 490")
+        session.send(F8 + F9 + DOWN, "Reopen the forwarded export")
         session.send(b"r", "R: follow its export address-table record at file 444")
         session.send(F3 + b"91", "Change only the forwarded export record's first byte")
         session.send(F9, "F9: save ordinary metadata bytes without rebuilding", commit_path=path)
@@ -4923,6 +5197,53 @@ def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def ne_ordinal_names(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "ordinal.exe"
+    table = directory / "hiew7.ord"
+    image = bytearray(0x230)
+    image[:2] = b"MZ"
+    image[0x80:0x82] = b"NE"
+    image[0xb6] = 2
+    for at, word in [
+        (2, 0x30), (4, 2), (8, 4), (0x3c, 0x80),
+        (0x94, 4), (0x96, 1), (0x9c, 1), (0x9e, 1), (0xa2, 0x40),
+        (0xa8, 0x48), (0xaa, 0x4a), (0xb2, 4),
+        (0xc0, 0x20), (0xc2, 0x20), (0xc4, 0x100), (0xc6, 0x20),
+    ]:
+        image[at:at + 2] = word.to_bytes(2, "little")
+    image[0xca:0xce] = b"\x03GDI"
+    image[0x204:0x209] = b"\x9a\xff\xff\0\0"
+    image[0x220:0x22a] = bytes([1, 0, 3, 1, 5, 0, 1, 0, 7, 0])
+    path.write_bytes(image)
+    mtime = path.stat().st_mtime_ns
+    options = ("--mode", "decode", "--entry")
+    alt_f5 = b"\x1b[15;3~"
+    with PtySession(binary, path, "NE external ordinal display", editor_options=options) as session:
+        if b"GDI.7" not in session.output:
+            session.fail("the mapped far call did not show its unresolved module and ordinal")
+        table.write_bytes(b"[Invalid]\n")
+        session.send(alt_f5, "Report an invalid table", expect_output=b"invalid hiew7.ord")
+        table.write_bytes(b"[HiewOrd 5.30]\r\n[gdi]\r\n7 ProbeOrdinalOne\r\n")
+        session.send(alt_f5, "Load the corrected table", expect_output=b"ProbeOrdinalOne")
+        session.send(alt_f5, "Hide the names", expect_output=b"GDI.7")
+        table.unlink()
+        session.send(alt_f5, "Show the loaded names again", expect_output=b"ProbeOrdinalOne")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(image), mtime_ns=mtime)
+
+    table.write_bytes(b"[HiewOrd 5.30]\n[GDI]\n7 AutoloadedOrdinal\n")
+    (directory / "hiew8.ini").write_bytes(b"[HiewIni 5.03]\nAutoloadOrdinals = On\n")
+    with PtySession(binary, path, "NE ordinal autoload", editor_options=options) as session:
+        if b"AutoloadedOrdinal" not in session.output:
+            session.fail("the enabled ordinal table did not load at the first mapped Decode view")
+        session.send(alt_f5, "Hide the automatically loaded names", expect_output=b"GDI.7")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(image), mtime_ns=mtime)
+
+
 def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "fixture.lan"
@@ -5119,6 +5440,12 @@ def main() -> int:
             print("PASS: Text search keeps visible context and centers offscreen results")
             search_assembly_workflow(binary, root / "search-assembly")
             print("PASS: Search assembler appends to Hex and finds the assembled instruction range")
+            semantic_instruction_search(binary, root / "semantic-search")
+            print("PASS: relative instruction sequence, repeat, cancellation, and history in a native PTY")
+            decode_opcode_column(binary, root / "decode-opcode-column")
+            print("PASS: Decode opcode columns cycle and editing restores the full byte row")
+            decode_import_names(binary, root / "decode-import-names")
+            print("PASS: Alt+F11 toggles checked PE import labels and preserves the Decode viewport")
             held_shift_search(binary, root / "held-shift-search")
             print("PASS: Shift flags and standalone Shift edges each repeat the exact search")
             encoded_text_search(binary, root / "encoded-search")
@@ -5277,6 +5604,8 @@ def main() -> int:
             print("PASS: Decode selects ARMv6 or ARMv6T2 and displays its active revision")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
+            ne_ordinal_names(binary, root / "ne-ordinals")
+            print("PASS: NE external ordinal labels, recovery from a malformed table, and autoload")
             netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)
             print("PASS: NetWare LAN entry/exit, x86-32 branch, Ctrl-F10 data, and exact byte save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)

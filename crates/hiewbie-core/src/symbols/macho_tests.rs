@@ -1113,12 +1113,11 @@ fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
         }
     }
 
-    for (bytes, ranges, slot, record) in [
+    for (bytes, ranges, expected_pointers) in [
         (
             f::modern(6),
             &[(f::SLOT, f::SLOT + 16)][..],
-            f::SLOT + 8,
-            f::SLOT + 8,
+            &[(f::SLOT + 8, f::SLOT + 8)][..],
         ),
         (
             f::classic(),
@@ -1127,8 +1126,18 @@ fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
                 (f::NLIST, f::NLIST + 8),
                 (f::STRINGS + 1, f::STRINGS + 7),
             ][..],
-            f::SLOT + 24,
-            f::REBASE + 4,
+            &[(f::SLOT + 24, f::REBASE + 4)][..],
+        ),
+        (
+            f::threaded(),
+            &[
+                (f::THREADED_SLOT, f::THREADED_SLOT + 16),
+                (f::THREADED_SECOND_PAGE, f::THREADED_SECOND_PAGE + 16),
+            ][..],
+            &[
+                (f::THREADED_SLOT + 8, f::THREADED_SLOT + 8),
+                (f::THREADED_SECOND_PAGE, f::THREADED_SECOND_PAGE),
+            ][..],
         ),
     ] {
         let reads = Rc::new(RefCell::new(Reads::default()));
@@ -1156,9 +1165,11 @@ fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
         }
         let (pointers, incomplete) = prepared.expect("the bounded walk must complete");
         assert!(!incomplete);
-        assert_eq!(pointers.len(), 1);
-        assert_eq!(pointers[0].source.offset, FileOffset::new(slot as u64));
-        assert_eq!(pointers[0].record.offset, FileOffset::new(record as u64));
+        assert_eq!(pointers.len(), expected_pointers.len());
+        for (pointer, &(slot, record)) in pointers.iter().zip(expected_pointers) {
+            assert_eq!(pointer.source.offset, FileOffset::new(slot as u64));
+            assert_eq!(pointer.record.offset, FileOffset::new(record as u64));
+        }
         for &(start, end) in ranges {
             let expected: Vec<_> = (start as u64..end as u64).collect();
             let seen: Vec<_> = reads
@@ -1171,6 +1182,59 @@ fn macho_chained_words_and_indirect_records_stay_within_each_step_budget() {
             assert_eq!(seen, expected, "resume without rereading completed bytes");
         }
     }
+}
+
+#[test]
+fn fat64_threaded_binds_preserve_member_offsets_in_symbols_and_f6() {
+    use dyld_fixture as f;
+
+    let member = f::threaded();
+    let start = (1_u64 << 32) + 0x1000;
+    let endian = Endian::Big;
+    let mut prefix = vec![0; 40];
+    put32(&mut prefix, 0, 0xcafe_babf, endian);
+    put32(&mut prefix, 4, 1, endian);
+    put32(&mut prefix, 8, 0x0100_000c, endian);
+    put32(&mut prefix, 12, 0x8000_0002, endian);
+    put64(&mut prefix, 16, start, endian);
+    put64(&mut prefix, 24, member.len() as u64, endian);
+    put32(&mut prefix, 32, 12, endian);
+    let offset = |relative| FileOffset::new(start + relative as u64);
+    let expected = member[f::THREADED_SECOND_PAGE..f::THREADED_SECOND_PAGE + 8].to_vec();
+    let mut editor = Editor::new(
+        Document::new(Sparse {
+            prefix,
+            member,
+            member_offset: start,
+            bytes_read: 0,
+        }),
+        false,
+    );
+    editor.refresh_symbols();
+    let table = editor.symbols().unwrap();
+    for (record, length) in [(f::THREADED_DO_BIND, 1), (f::THREADED_SLOT, 8)] {
+        assert!(table.entries.iter().any(|entry| {
+            entry.name == "_threaded"
+                && entry.record.offset == offset(record)
+                && entry.record.len == length
+        }));
+    }
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    let target = offset(f::CODE + 4);
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    let source = offset(f::THREADED_SECOND_PAGE);
+    assert_eq!(
+        relocation_search(&mut editor).unwrap(),
+        crate::SearchProgress::Found(source)
+    );
+    let hit = editor.reference_relocation().unwrap();
+    assert_eq!((hit.source.offset, hit.record.offset), (source, source));
+    assert_eq!(hit.bytes(), expected);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
 }
 
 #[test]
@@ -1565,6 +1629,292 @@ fn arm64e_and_unknown_formats_keep_record_identity_and_no_guessed_addresses() {
         named(&table, "_def").target,
         SymbolTarget::Virtual(VirtualAddress::new(f::BASE + f::CODE as u64))
     );
+}
+
+#[test]
+fn fat64_chained_pool_and_slots_keep_their_selected_member_provenance() {
+    use dyld_fixture as f;
+
+    let first = f::modern(9);
+    let second = f::chained_zlib_pool(1);
+    let member_offset = (1_u64 << 32) + 0x2000;
+    let mut prefix = vec![0; 0x1000];
+    let endian = Endian::Big;
+    put32(&mut prefix, 0, 0xcafe_babf, endian);
+    put32(&mut prefix, 4, 2, endian);
+    for (index, offset, member) in [(0, 0x1000, &first), (1, member_offset, &second)] {
+        let at = 8 + index * 32;
+        put32(&mut prefix, at, u32_at(member, 4, Endian::Little), endian);
+        put32(
+            &mut prefix,
+            at + 4,
+            u32_at(member, 8, Endian::Little),
+            endian,
+        );
+        put64(&mut prefix, at + 8, offset, endian);
+        put64(&mut prefix, at + 16, member.len() as u64, endian);
+        put32(&mut prefix, at + 24, 12, endian);
+    }
+    prefix.extend(first);
+    let document = Document::new(Sparse {
+        prefix,
+        member: second.clone(),
+        member_offset,
+        bytes_read: 0,
+    });
+    let mut editor = Editor::new(document, false);
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    editor.refresh_symbols();
+    let image = editor.executable().unwrap();
+    let table = editor.symbols().unwrap();
+    let pool = named(table, "Zlib chained symbol pool");
+    assert_eq!(pool.record.offset.get(), member_offset + f::POOL as u64);
+    assert_eq!(pool.record.len, 18);
+    let slot = named(table, "_target");
+    assert_eq!(slot.record.offset.get(), member_offset + f::SLOT as u64);
+    assert_eq!(slot.target.file_offset(image), Ok(slot.record.offset));
+    let descriptor = image
+        .records
+        .iter()
+        .find(|row| row.name == "LC_DYLD_CHAINED_FIXUPS chained fixups")
+        .unwrap();
+    assert_eq!(
+        descriptor.record.offset.get(),
+        member_offset + f::CHAIN_COMMAND as u64 + 8
+    );
+    assert_eq!(descriptor.record.len, 8);
+    assert_eq!(
+        descriptor.target.unwrap().offset.get(),
+        member_offset + f::CHAIN as u64
+    );
+    let rebase = FileOffset::new(member_offset + f::SLOT as u64 + 8);
+    let base = FileOffset::new(member_offset + f::CODE as u64);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    editor.dispatch(Command::Goto(base)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        relocation_search(&mut editor).unwrap(),
+        crate::SearchProgress::Found(rebase)
+    );
+    let hit = editor.reference_relocation().unwrap();
+    assert_eq!((hit.source.offset, hit.record.offset), (rebase, rebase));
+    assert_eq!(hit.bytes(), &second[f::SLOT + 8..f::SLOT + 16]);
+    editor.dispatch(Command::SelectSlice(0)).unwrap();
+    assert!(editor.reference_hit().is_none());
+    editor.refresh_symbols();
+    let table = editor.symbols().unwrap();
+    assert_eq!(
+        named(table, "_target").record.offset.get(),
+        0x1000 + f::SLOT as u64
+    );
+    assert!(
+        !table
+            .entries
+            .iter()
+            .any(|row| row.name == "Zlib chained symbol pool")
+    );
+    assert!(editor.document().source().bytes_read < 24 * 1024);
+}
+
+#[test]
+fn fat64_arm64e_firmware_slots_keep_global_file_offsets() {
+    use dyld_fixture as f;
+
+    let member = f::four_byte_chains(10);
+    let start = (1_u64 << 32) + 0x1000;
+    let endian = Endian::Big;
+    let mut prefix = vec![0; 40];
+    put32(&mut prefix, 0, 0xcafe_babf, endian);
+    put32(&mut prefix, 4, 1, endian);
+    put32(&mut prefix, 8, 0x0100_000c, endian);
+    put32(&mut prefix, 12, 2, endian);
+    put64(&mut prefix, 16, start, endian);
+    put64(&mut prefix, 24, member.len() as u64, endian);
+    put32(&mut prefix, 32, 12, endian);
+    let offset = |relative| FileOffset::new(start + relative as u64);
+    let expected = member[f::SLOT + 28..f::SLOT + 36].to_vec();
+    let mut editor = Editor::new(
+        Document::new(Sparse {
+            prefix,
+            member,
+            member_offset: start,
+            bytes_read: 0,
+        }),
+        false,
+    );
+    editor.refresh_symbols();
+    let image = editor.executable().unwrap();
+    let command = image
+        .records
+        .iter()
+        .find(|row| row.name == "LC_DYLD_CHAINED_FIXUPS chained fixups")
+        .unwrap();
+    assert_eq!(command.record.offset, offset(f::CHAIN_COMMAND + 8));
+    assert_eq!(command.target.unwrap().offset, offset(f::CHAIN));
+    let table = editor.symbols().unwrap();
+    let row = table
+        .entries
+        .iter()
+        .find(|row| row.record.offset == offset(f::SLOT + 4))
+        .unwrap();
+    assert_eq!(row.record.len, 8);
+    assert_eq!(row.target.file_offset(image), Ok(offset(f::CODE)));
+    let bind = table
+        .entries
+        .iter()
+        .find(|row| row.record.offset == offset(f::SLOT + 16))
+        .unwrap();
+    assert_eq!(bind.target.file_offset(image), Ok(offset(f::SLOT + 16)));
+
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    let target = offset(f::CODE + 4);
+    let source = offset(f::SLOT + 28);
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        relocation_search(&mut editor).unwrap(),
+        crate::SearchProgress::Found(source)
+    );
+    let hit = editor.reference_relocation().unwrap();
+    assert_eq!((hit.source.offset, hit.record.offset), (source, source));
+    assert_eq!(hit.bytes(), expected);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
+    assert!(editor.document().source().bytes_read < 24 * 1024);
+}
+
+#[test]
+fn chained_zlib_names_keep_checked_slots_when_decoded_names_exceed_bounds() {
+    use dyld_fixture as f;
+    use flate2::{Compression, write::ZlibEncoder};
+    use std::io::Write;
+
+    for (length, problem, note) in [
+        (
+            512 * 1024 + 1,
+            "expanded symbol pool bytes",
+            "Opaque chained symbol pool",
+        ),
+        (
+            2048,
+            "overlong or unterminated Mach-O expanded symbol name",
+            "Zlib chained symbol pool",
+        ),
+    ] {
+        let mut codec = ZlibEncoder::new(Vec::new(), Compression::default());
+        let mut raw = vec![b'x'; length];
+        raw[length - 1] = 0;
+        codec.write_all(&raw).unwrap();
+        let compressed = codec.finish().unwrap();
+        let bytes = f::with_chained_names(1, &compressed);
+        let (image, table) = inspect(bytes.clone()).unwrap();
+        assert!(table.notes.iter().any(|message| message.contains(problem)));
+        let pool = named(&table, note);
+        assert_eq!(pool.record.offset.get(), f::POOL as u64);
+        assert_eq!(pool.record.len, compressed.len() as u64);
+        assert_eq!(pool.target, SymbolTarget::Unavailable);
+        let slot = named(&table, "Import #0");
+        assert_eq!(
+            slot.target.file_offset(&image),
+            Ok(FileOffset::new(f::SLOT as u64))
+        );
+        let rebase = named(&table, "Rebase");
+        assert_eq!(
+            rebase.target.file_offset(&image),
+            Ok(FileOffset::new(f::CODE as u64))
+        );
+
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Hex))
+            .unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(f::CODE as u64)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            relocation_search(&mut editor).unwrap(),
+            crate::SearchProgress::Found(FileOffset::new(f::SLOT as u64 + 8)),
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, hit.record.offset);
+    }
+}
+
+#[test]
+fn chained_zlib_name_offsets_do_not_become_physical_records() {
+    use dyld_fixture as f;
+    let mut bytes = f::chained_zlib_pool(1);
+    // Name offset 10 is exactly at the end of the expanded string pool.
+    f::put32(&mut bytes, f::CHAIN + 64, 1 | (10 << 9));
+    let (_, table) = inspect(bytes).unwrap();
+    let pool = named(&table, "Zlib chained symbol pool");
+    assert_eq!(pool.record.offset.get(), f::POOL as u64);
+    assert_eq!(pool.target, SymbolTarget::Unavailable);
+    let bind = named(&table, "Import #0");
+    assert!(
+        bind.detail
+            .contains("name unavailable at symbol-pool index 0xA")
+    );
+    assert_eq!(bind.record.offset.get(), f::SLOT as u64);
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("expanded symbol name index is invalid"))
+    );
+}
+
+#[test]
+fn fat64_segmented_targets_use_the_selected_members_segments() {
+    use dyld_fixture as f;
+
+    let member = f::segmented();
+    let start = (1_u64 << 32) + 0x1000;
+    let endian = Endian::Big;
+    let mut prefix = vec![0; 40];
+    put32(&mut prefix, 0, 0xcafe_babf, endian);
+    put32(&mut prefix, 4, 1, endian);
+    put32(&mut prefix, 8, 0x0100_000c, endian);
+    put64(&mut prefix, 16, start, endian);
+    put64(&mut prefix, 24, member.len() as u64, endian);
+    put32(&mut prefix, 32, 12, endian);
+    let mut editor = Editor::new(
+        Document::new(Sparse {
+            prefix,
+            member,
+            member_offset: start,
+            bytes_read: 0,
+        }),
+        false,
+    );
+    editor.refresh_symbols();
+    let table = editor.symbols().unwrap();
+    let find = |slot: usize| {
+        table
+            .entries
+            .iter()
+            .position(|row| row.record.offset.get() == start + slot as u64)
+            .unwrap()
+    };
+    let direct = find(f::SLOT);
+    let authenticated = find(f::SLOT + 12);
+    let code = FileOffset::new(start + f::TARGET_FILE as u64 + 0x28);
+    editor.dispatch(Command::GotoSymbol(direct)).unwrap();
+    assert_eq!(editor.cursor(), code);
+    let history = editor.navigation_order();
+    assert!(editor.dispatch(Command::GotoSymbol(authenticated)).is_err());
+    assert_eq!(editor.cursor(), code);
+    assert_eq!(editor.navigation_order(), history);
+    editor
+        .dispatch(Command::GotoSymbolRecord(authenticated))
+        .unwrap();
+    assert_eq!(editor.cursor().get(), start + f::SLOT as u64 + 12);
+    assert!(editor.document().source().bytes_read < 16 * 1024);
 }
 
 #[test]

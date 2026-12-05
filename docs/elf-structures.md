@@ -122,9 +122,15 @@ The symbol reader validates dynamic metadata through unique file-backed
 `PT_LOAD` ranges and separates ordered `DT_NEEDED` declarations, GNU version
 records, declared symbol definitions, and relocation pointer slots. The symbol
 row reports the relocation source range for supported slots. This path
-qualifies `GLOB_DAT` and `JUMP_SLOT` for i386, x86-64, ARM ELF32 and AArch64
-ELF64, plus `JUMP_SLOT` for RISC-V. A slot's contents can change at runtime.
-IFUNC results, interposition, and loader bias remain unresolved.
+qualifies `GLOB_DAT` and `JUMP_SLOT` for i386, x86-64, ARM ELF32, and AArch64
+ELF32 and ELF64, plus `JUMP_SLOT` for RISC-V. AArch64 ELF32 uses P32
+relocation types 181 and 182 and requires a complete four-byte slot aligned
+to four bytes in a unique mapping. A section-backed P32 `JUMP_SLOT` record
+preserves the stored resolver value and reports a zero implicit addend for
+REL. For RELA the record preserves its explicit addend and notes the
+platform-defined use. A slot's contents can change at runtime. IFUNC
+results, interposition, and loader bias remain unresolved.
+[Arm ELF ABI dynamic relocations](https://github.com/ARM-software/abi-aa/blob/2025Q1/aaelf64/aaelf64.rst#dynamic-relocations)
 
 Inspection checks at most 512 dynamic tags, 16,384 symbol records, 65,536
 hash buckets or bloom words per table, 65,536 relocation records, and 4,096
@@ -136,7 +142,7 @@ their stored bytes from interpreted targets. Independent loader tables remain
 available when only optional section-name metadata is unavailable.
 
 The generated [width/order matrix](../crates/hiewbie-core/src/symbols/elf_dynamic_tests.rs)
-asserts paired inventories, exact source and target offsets, corrupt hashes,
+asserts paired inventories, exact source and target offsets, both P32 byte orders and addend layouts, corrupt hashes,
 terminators and versions, stale model rejection, and bounded reads with
 metadata above 4 GiB. The [CLI fixture](../crates/hiewbie/tests/symbol_cli.rs)
 also checks the same slot and raw-region distinctions through normal commands.

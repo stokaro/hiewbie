@@ -129,3 +129,36 @@ pub fn with_auxiliary(module_type: u32) -> Vec<u8> {
     bytes[custom + 20..custom + 28].copy_from_slice(b"TestMeta");
     bytes
 }
+
+#[allow(dead_code)]
+pub const SHARED_DESCRIPTOR: usize = AUXILIARY_START + 60 + 40;
+#[allow(dead_code)]
+pub const SHARED_START: usize = 0x310;
+
+#[allow(dead_code)]
+pub fn with_shared(module_type: u32, embedded_header: bool) -> (Vec<u8>, usize) {
+    let mut host = with_auxiliary(module_type);
+    let mut shared = with_loader(0);
+    shared[0x199..0x19f].copy_from_slice(b"Extern");
+    shared[0x1c1..0x1c6].copy_from_slice(b"Child");
+    let skip = if embedded_header { 0 } else { CODE };
+    assert_eq!(host.len(), SHARED_START);
+    let base = SHARED_START - skip;
+    for (index, field) in [42, 50, 78, 86, 94, 102].into_iter().enumerate() {
+        let word = |at| u32::from_le_bytes(shared[at..at + 4].try_into().unwrap());
+        put32(
+            &mut host,
+            SHARED_DESCRIPTOR + index * 8,
+            base as u32 + word(field),
+        );
+        put32(
+            &mut host,
+            SHARED_DESCRIPTOR + index * 8 + 4,
+            word(field + 4),
+        );
+    }
+    put32(&mut host, SHARED_DESCRIPTOR + 48, 4);
+    put32(&mut host, SHARED_DESCRIPTOR + 52, (EXIT - CODE) as u32);
+    host.extend_from_slice(&shared[skip..]);
+    (host, base)
+}

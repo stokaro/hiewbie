@@ -18,7 +18,7 @@ pub(super) fn inspect(
     reader: &mut Reader<'_, impl ByteSource>,
     image: &mut Executable,
     entries: &Entries,
-    modules: &[String],
+    modules: &[Option<String>],
     import_names: Option<Table>,
     nonresident_names: Option<Table>,
     self_loader: Option<&mut SelfLoader>,
@@ -84,6 +84,7 @@ pub(super) fn inspect(
             .filter(|_| !descriptor.is_iterated() || decoded.is_some());
         let Some(file) = file else {
             image.pointer_relocations_incomplete = true;
+            image.file_inventory.incomplete = true;
             let description = if descriptor.is_iterated() {
                 "fixup stream without validated NE iteration data"
             } else {
@@ -230,7 +231,7 @@ impl Source<'_> {
 
 struct Fixups<'a> {
     entries: &'a Entries,
-    modules: &'a [String],
+    modules: &'a [Option<String>],
     import_names: Option<Table>,
     name_records: BTreeSet<u64>,
     steps: usize,
@@ -262,6 +263,17 @@ impl Fixups<'_> {
         let extent = reader
             .table(records, count, ROW_SIZE)
             .and_then(|()| table.range(reader, records, (count as u64) * ROW_SIZE));
+        let count_word = table.range(reader, table.start, 2)?;
+        match &extent {
+            Ok(range) => image.file_inventory.claim_independent(Ok(FileRange {
+                offset: count_word.offset,
+                len: count_word.len + range.len,
+            })),
+            Err(_) => {
+                image.file_inventory.claim_independent(Ok(count_word));
+                image.file_inventory.incomplete = true;
+            }
+        }
         let (target, status, detail) = match &extent {
             Ok(range) => (
                 (count != 0).then_some(*range),
@@ -279,7 +291,7 @@ impl Fixups<'_> {
             StructureRecord {
                 name: format!("Segment {segment} fixups"),
                 kind: StructureKind::DataDirectory,
-                record: table.range(reader, table.start, 2)?,
+                record: count_word,
                 target,
                 status,
                 detail,
@@ -393,6 +405,11 @@ impl Fixups<'_> {
                 let fixup_target = match (bytes[0], flags, target.range) {
                     (3 | 11, 0, Some(range)) => Some(NeFixupTarget::Far(range.offset)),
                     (5 | 13, 0, Some(range)) => Some(NeFixupTarget::Offset(range.offset)),
+                    // The module and ordinal have already passed target validation.
+                    (3 | 11, 1, None) => Some(NeFixupTarget::ImportOrdinal {
+                        module: word(&bytes, 4),
+                        ordinal: word(&bytes, 6),
+                    }),
                     _ => None,
                 };
                 self.sites.push(NeFixupSite {
@@ -443,6 +460,7 @@ impl Fixups<'_> {
         }
         if let Some((name, record)) = new_name {
             self.name_records.insert(record.offset.get());
+            image.file_inventory.claim(Ok(record));
             reader.record(
                 image,
                 StructureRecord {
@@ -519,6 +537,9 @@ impl Fixups<'_> {
             .checked_sub(1)
             .and_then(|index| self.modules.get(index))
             .ok_or_else(|| reader.invalid("invalid NE fixup module ordinal", at))?;
+        let module = module
+            .as_deref()
+            .ok_or_else(|| reader.invalid("NE fixup module name is unavailable", at))?;
         let import_name = if kind == 2 {
             let names = self
                 .import_names

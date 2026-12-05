@@ -178,13 +178,27 @@ fn pe32_and_pe64_keep_aliases_ordinals_forwarders_and_iat_slots_distinct() {
             table.entries[0].target.file_offset(&image).unwrap(),
             FileOffset::new(0x800)
         );
-        assert_eq!(table.entries[2].target, SymbolTarget::Unavailable);
+        assert_eq!(
+            table.entries[2].target,
+            SymbolTarget::PeExportForwarder(crate::formats::FileRange {
+                offset: FileOffset::new(0x300),
+                len: 10,
+            })
+        );
         assert!(table.entries[2].detail.contains("other.#12"));
         assert_eq!(
             table.entries[2].target.file_offset(&image),
             Err(AddressError::Unmapped)
         );
         assert_eq!(table.entries[4].ordinal, Some(8));
+        let exports = table.pe_exports();
+        assert_eq!(exports.len(), 5);
+        assert_eq!(exports[0].rva, exports[1].rva);
+        assert!(exports[0].has_name && exports[1].has_name);
+        assert_eq!(exports[2].symbol_index, 2);
+        assert_eq!(exports[2].forwarder.as_deref(), Some("other.#12"));
+        assert!(!exports[4].has_name);
+        assert!(exports[4].forwarder.is_none());
         let imported = &table.entries[5];
         assert_eq!(imported.kind, SymbolKind::Import);
         assert_eq!(imported.library.as_deref(), Some("KERNEL32.dll"));
@@ -541,6 +555,99 @@ fn repeated_bound_descriptors_cannot_exceed_symbol_budgets() {
 mod loader_fixture;
 
 #[test]
+fn pe_export_metadata_keeps_the_stored_forwarder_rva_and_optional_name() {
+    for bits in [32, 64] {
+        for named in [false, true] {
+            let (mut document, image) = loaded(loader_fixture::with_sorted_exports(bits, named));
+            let table = super::super::inspect(&mut document, &image).unwrap();
+            let forwarder = table
+                .pe_exports()
+                .iter()
+                .find(|entry| entry.forwarder.is_some())
+                .unwrap();
+            let row = &table.entries[forwarder.symbol_index];
+            assert_eq!(row.ordinal, Some(2));
+            assert_eq!(row.name, if named { "route" } else { "#2" });
+            assert_eq!(forwarder.has_name, named);
+            assert_eq!(forwarder.rva.get(), u64::from(loader_fixture::rva(0x790)));
+            assert_eq!(forwarder.forwarder.as_deref(), Some("other.forward"));
+            assert!(
+                matches!(row.target, SymbolTarget::PeExportForwarder(range) if range.offset.get() == 0x790)
+            );
+            assert_eq!(row.target.file_offset(&image), Err(AddressError::Unmapped));
+        }
+    }
+}
+
+#[test]
+fn coff_auxiliary_records_keep_their_owners_and_exact_file_spans() {
+    use loader_fixture::coff_auxiliary as f;
+    for bits in [32, 64] {
+        let (mut document, image) = loaded(f::image(bits, false));
+        let table = crate::symbols::inspect(&mut document, &image).unwrap();
+        assert_eq!(
+            table
+                .entries
+                .iter()
+                .map(|symbol| symbol.name.as_str())
+                .collect::<Vec<_>>(),
+            [
+                ".file", ".text", "function", "weak", ".bf", "unknown", "later", "last"
+            ]
+        );
+        let cases = [
+            (0, 1, vec![format!("File name: {}", f::FILE_NAME),
+                "File name continuation".into(), "File name continuation".into()]),
+            (1, 5, vec!["Section definition: length 1536, relocations 3, lines 0, checksum 0x1234, associated section 0, selection 0".into()]),
+            (2, 7, vec!["Function definition: tag index 10, size 7, line-table FO 0x0, next function index 0".into()]),
+            (3, 9, vec!["Weak external: fallback symbol index 6, search flags 0x3".into()]),
+            (4, 11, vec![".bf: line 24, next function-begin index 0".into()]),
+            (5, 13, vec!["Raw auxiliary record".into()]),
+        ];
+        for (index, first, details) in cases {
+            let auxiliaries = table.coff_auxiliaries(index);
+            assert_eq!(auxiliaries.len(), details.len());
+            assert_eq!(
+                table.entries[index].record.offset,
+                FileOffset::new((f::TABLE + 18 * (first - 1)) as u64)
+            );
+            for (relative, (row, detail)) in auxiliaries.iter().zip(details).enumerate() {
+                assert_eq!(
+                    row.record.offset,
+                    FileOffset::new((f::TABLE + 18 * (first + relative)) as u64)
+                );
+                assert_eq!(row.record.len, 18);
+                assert_eq!(row.detail, detail);
+            }
+        }
+        assert_eq!(
+            table.entries[2].target.file_offset(&image),
+            Ok(FileOffset::new(0x240))
+        );
+        assert_eq!(table.entries[3].target, SymbolTarget::Unavailable);
+        assert!(table.coff_auxiliaries(6).is_empty());
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
+fn coff_auxiliary_overrun_keeps_the_preceding_symbols_and_stops_before_the_string_table() {
+    use loader_fixture::coff_auxiliary as f;
+    for bits in [32, 64] {
+        let table = inspect(f::image(bits, true)).unwrap();
+        assert_eq!(table.entries.len(), 7);
+        assert_eq!(table.entries.last().unwrap().name, "later");
+        assert_eq!(table.coff_auxiliaries(0).len(), 3);
+        assert!(table.coff_auxiliaries(7).is_empty());
+        assert!(table.notes.iter().any(|note| {
+            note.contains(
+                "symbol 15 at FO A0E declares 1 auxiliary records beyond the symbol table",
+            )
+        }));
+    }
+}
+
+#[test]
 fn delay_imports_bound_dependencies_and_coff_definitions_keep_their_provenance() {
     use loader_fixture as f;
     for (bits, va) in [(32, false), (32, true), (64, false)] {
@@ -593,6 +700,145 @@ fn delay_imports_bound_dependencies_and_coff_definitions_keep_their_provenance()
         assert_eq!(absolute.record.offset.get(), (f::COFF + 36) as u64);
         assert_eq!(absolute.target, SymbolTarget::Unavailable);
         assert_eq!(row("external").target, SymbolTarget::Unavailable);
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
+fn pe_dll_descriptors_own_only_their_ordinary_or_delay_rows() {
+    use crate::symbols::PeImportKind;
+    use loader_fixture as f;
+    for (bits, legacy_va) in [(32, false), (32, true), (64, false)] {
+        for bound_only in [false, true] {
+            let input = f::with_ordinary_import(bits, legacy_va, bound_only);
+            let (mut document, image) = loaded(input);
+            let table = crate::symbols::inspect(&mut document, &image).unwrap();
+            let [ordinary, delay] = table.pe_import_descriptors() else {
+                panic!("expected an ordinary descriptor and a delay descriptor");
+            };
+            assert_eq!(ordinary.name, "probe.dll");
+            assert_eq!(delay.name, ordinary.name);
+            assert_eq!(ordinary.kind, PeImportKind::Ordinary);
+            assert_eq!(delay.kind, PeImportKind::Delay);
+            assert_eq!(
+                (ordinary.record.offset.get(), ordinary.record.len),
+                (f::ORDINARY as u64, 20)
+            );
+            assert_eq!(
+                (delay.record.offset.get(), delay.record.len),
+                (f::DELAY as u64, 32)
+            );
+            assert_eq!(ordinary.symbols.end, delay.symbols.start);
+            let [ordinary_row] = &table.entries[ordinary.symbols.clone()] else {
+                panic!("expected one ordinary import row");
+            };
+            if bound_only {
+                assert_eq!(ordinary_row.kind, SymbolKind::Dependency);
+                assert_eq!(ordinary_row.record, ordinary.record);
+                assert_eq!(ordinary_row.target, SymbolTarget::Unavailable);
+            } else {
+                assert_eq!(ordinary_row.name, "ordinary_symbol");
+                assert_eq!(
+                    ordinary_row.target.file_offset(&image).unwrap().get(),
+                    f::ORDINARY_IAT as u64
+                );
+            }
+            let [named, ordinal] = &table.entries[delay.symbols.clone()] else {
+                panic!("expected two delay import rows");
+            };
+            assert_eq!(named.name, "named_symbol");
+            assert_eq!(ordinal.ordinal, Some(17));
+            assert_eq!(
+                named.target.file_offset(&image).unwrap().get(),
+                f::IAT as u64
+            );
+            assert!(
+                table.entries[delay.symbols.end..]
+                    .iter()
+                    .any(|row| row.name == "forward.dll")
+            );
+            assert!(!document.is_dirty());
+        }
+    }
+}
+
+#[test]
+fn pe_delay_descriptor_rolls_back_with_its_rows_after_a_malformed_tail() {
+    use crate::symbols::PeImportKind;
+    use loader_fixture as f;
+    for bits in [32, 64] {
+        let mut input = f::with_ordinary_import(bits, false, false);
+        f::dword(&mut input, f::DELAY + 32, 3);
+        let (mut document, image) = loaded(input);
+        let table = crate::symbols::inspect(&mut document, &image).unwrap();
+        let [ordinary] = table.pe_import_descriptors() else {
+            panic!("only the ordinary table should survive");
+        };
+        assert_eq!(ordinary.kind, PeImportKind::Ordinary);
+        assert_eq!(
+            table.entries[ordinary.symbols.start].name,
+            "ordinary_symbol"
+        );
+        assert!(!table.entries.iter().any(|row| row.name == "named_symbol"));
+        assert!(table.entries.iter().any(|row| row.name == "forward.dll"));
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("PE delay-load imports"))
+        );
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
+fn coff_definitions_keep_original_section_ordinals_after_an_unrelated_mapping_is_omitted() {
+    use loader_fixture as f;
+    for bits in [32, 64] {
+        let mut bytes = f::image(bits, false);
+        bytes.resize(0xc00, 0);
+        let first = OPTIONAL + if bits == 64 { 240 } else { 224 };
+        let second = first + 40;
+        put16(&mut bytes, 0x86, 2);
+        put32(&mut bytes, OPTIONAL + 56, 0x3000);
+        put32(&mut bytes, first + 20, 0x2000);
+        bytes[second..second + 6].copy_from_slice(b".data2");
+        for (field, value) in [
+            (8, 0x200),
+            (12, 0x2000),
+            (16, 0x200),
+            (20, 0xa00),
+            (36, 0xc000_0040),
+        ] {
+            put32(&mut bytes, second + field, value);
+        }
+        let external = f::COFF + 54;
+        put32(&mut bytes, external + 8, 0x20);
+        put16(&mut bytes, external + 12, 2);
+        let (mut document, image) = loaded(bytes);
+        assert!(image.pe_section_region_index(0).is_none());
+        assert!(image.pe_section_region_index(1).is_some());
+        let table = crate::symbols::inspect(&mut document, &image).unwrap();
+        let symbol = |name| {
+            table
+                .entries
+                .iter()
+                .find(|row| row.name == name)
+                .unwrap_or_else(|| panic!("{bits}: {name} disappeared: {:?}", table.notes))
+        };
+        let unavailable = symbol("local");
+        assert_eq!(unavailable.record.offset.get(), f::COFF as u64);
+        assert_eq!(unavailable.target, SymbolTarget::Unavailable);
+        let independent = symbol("external");
+        assert_eq!(independent.record.offset.get(), external as u64);
+        assert_eq!(
+            independent.target.file_offset(&image),
+            Ok(FileOffset::new(0xa20))
+        );
+        assert_eq!(
+            symbol("absolute_long_symbol").target,
+            SymbolTarget::Unavailable
+        );
         assert!(!document.is_dirty());
     }
 }

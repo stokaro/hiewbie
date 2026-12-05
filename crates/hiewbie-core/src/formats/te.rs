@@ -64,6 +64,7 @@ pub(super) fn parse<S: ByteSource>(
         })?;
     reader.range(0, headers_len)?;
     let mut result = image(reader, generation, format, machine, Endian::Little, bitness);
+    result.file_inventory.claim(reader.range(0, headers_len));
     result.image_base = Some(VirtualAddress::new(base));
     checked_address(reader, &result, bias, headers_len, 16)?;
     if entry != 0 {
@@ -135,6 +136,7 @@ pub(super) fn parse<S: ByteSource>(
                 if index == 0 =>
             {
                 result.base_relocations.incomplete = true;
+                result.file_inventory.incomplete = true;
                 detail.push_str(&format!("; {error}"));
                 (None, StructureStatus::Unsupported)
             }
@@ -157,6 +159,7 @@ pub(super) fn parse<S: ByteSource>(
             },
         )?;
         if let Some(target) = target {
+            result.file_inventory.claim(Ok(target));
             if index == 0 {
                 base_relocation_table = Some((row, rva, target));
             } else {
@@ -171,6 +174,7 @@ pub(super) fn parse<S: ByteSource>(
             Ok(()) => {}
             Err(error @ (FormatError::Invalid { .. } | FormatError::Limit { .. })) => {
                 result.base_relocations.incomplete = true;
+                result.file_inventory.incomplete = true;
                 result.records[row].status = StructureStatus::Unsupported;
                 result.records[row].detail.push_str(&format!("; {error}"));
             }
@@ -588,6 +592,7 @@ fn debug_directory<S: ByteSource>(
             },
         )?;
         if let Some(payload) = target {
+            image.file_inventory.claim(Ok(payload));
             debug_data(reader, image, index, kind, payload)?;
         }
     }

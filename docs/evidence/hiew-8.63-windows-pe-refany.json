@@ -1,0 +1,81 @@
+{
+  "scenario": "H21 PE Imports RefAny availability, scan scope, and continuation",
+  "candidate_commit": "0b9bbebefc7abfd457b9f59c7764d6ed85be14d1",
+  "portable_corpus_commit": "e5f247e693e51d653b0049823d9c27b2188adcbd",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "fixture_names": [
+    "imports-refany-32.exe",
+    "imports-refany-64.exe",
+    "imports-refany-mov-32.exe",
+    "imports-refany-mov-64.exe"
+  ],
+  "environment": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "x86_64-pc-windows-msvc, Rust 1.90.0, static CRT",
+    "host": "Windows Server Core 2022 x64 console",
+    "input": "Windows console key records",
+    "dimensions": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "file_classes": [
+      "PE32",
+      "PE32+"
+    ],
+    "asserted_runs_per_application": 20
+  },
+  "fixture_offsets": {
+    "earlier_non_branch_load_optional": "0x210",
+    "first_ordinary_import_call": "0x224",
+    "first_delay_import_call": "0x240",
+    "second_delay_import_call": "0x250",
+    "other_ordinary_import_call_and_entry": "0x264",
+    "later_ordinary_import_jump": "0x280"
+  },
+  "scenarios": [
+    {
+      "name_mask": "*",
+      "outcome": "F12 stays unavailable and the Imports list remains open."
+    },
+    {
+      "name_mask": "a*",
+      "outcome": "Only aardvark remains. F12 stays unavailable and the Imports list remains open."
+    },
+    {
+      "name_mask": "*a*",
+      "dll_mask": "d*",
+      "outcome": "The list shows only demo.dll external. Both applications still find the hidden alp.dll call at 0x224."
+    },
+    {
+      "name_mask": "*l*",
+      "fixture": "imports-refany-mov",
+      "outcome": "Both applications skip the earlier load at 0x210, open the alp.dll call at 0x224, and open the delay call at 0x240 on Ctrl+Enter."
+    },
+    {
+      "name_mask": "*n*",
+      "reference_offsets": [
+        "0x200",
+        "0x20f"
+      ],
+      "candidate_offsets": [
+        "0x224",
+        "0x240"
+      ],
+      "outcome": "Both enable RefAny. HIEW stops on bytes unrelated to a checked import call. Hiewbie reports checked IAT calls and jumps only."
+    }
+  ],
+  "additional_checks": {
+    "macos_pty": "Both PE classes verify the first two hits using F12 and Ctrl+F6, preservation of file bytes and modification time, and terminal restoration.",
+    "workspace_tests_passed": 1626,
+    "workspace_tests_ignored": 2,
+    "native_deterministic_replays": 247034,
+    "node_wasm_core_replays": 247034,
+    "portable_loader_fixtures": "PE32 and PE32+ COFF auxiliary ownership and overruns, and AArch64 ILP32 ELF32 import slots in both data byte orders."
+  }
+}

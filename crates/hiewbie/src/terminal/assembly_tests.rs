@@ -75,6 +75,54 @@ fn avx_packed_spelling_does_not_change_assembly_input() {
 }
 
 #[test]
+fn assembly_prefill_preserves_ip_relative_addressing() {
+    for (original, operand) in [
+        (&[0x8b, 5, 0xfc, 0xff, 0xff, 0xff, 0x90][..], "[rip-0x4]"),
+        (
+            &[0x67, 0x8b, 5, 0xf8, 0xff, 0xff, 0xff, 0x90][..],
+            "[eip-0x8]",
+        ),
+    ] {
+        let mut ui = code_editor(original, DecodeMode::X86_64);
+        ui.editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(0x140001000)))
+            .unwrap();
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, KeyCode::Tab);
+        assert!(
+            screen(&mut ui, 100, 30)
+                .lines()
+                .nth(15)
+                .unwrap()
+                .contains(operand)
+        );
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.has_input_caret());
+        assert_eq!(segment(&screen(&mut ui, 100, 30), 15, 18, 3), "nop");
+        assert_eq!(
+            ui.editor.cursor(),
+            FileOffset::new((original.len() - 1) as u64)
+        );
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn assembler_accepts_a_prefilled_memory_nop_without_a_size() {
+    let original = [0x0f, 0x1f, 0, 0x90];
+    let mut ui = code_editor(&original, DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Tab);
+    assert_eq!(segment(&screen(&mut ui, 100, 30), 15, 18, 9), "nop [eax]");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(segment(&screen(&mut ui, 100, 30), 15, 18, 3), "nop");
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn assembler_matches_observed_prompt_geometry_caret_and_candidate_rows() {
     use ratatui::backend::Backend;
     use ratatui::layout::Position;

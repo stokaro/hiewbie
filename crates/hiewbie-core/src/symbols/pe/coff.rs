@@ -3,6 +3,7 @@
 use super::{LE, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at};
 use crate::ByteSource;
 use crate::formats::{Executable, FormatError, VirtualAddress};
+use crate::symbols::CoffAuxiliary;
 
 const RECORD_SIZE: u64 = 18;
 
@@ -33,15 +34,22 @@ pub(super) fn parse<S: ByteSource>(
         ));
     }
     reader.range(strings, size)?;
+    let mut auxiliaries = Vec::new();
     let mut index = 0;
     while index < layout.count {
         let at = layout.offset + index * RECORD_SIZE;
         let fields = reader.read::<18>(at)?;
-        let aux = u64::from(fields[17]);
-        if aux >= layout.count - index {
-            return Err(
-                reader.invalid("PE COFF auxiliary records exceed the symbol table", at + 17)
-            );
+        let aux = usize::from(fields[17]);
+        if aux as u64 >= layout.count - index {
+            // The remaining records cannot be separated from this owner's auxiliaries.
+            reader.note(
+                output,
+                &format!(
+                    "PE COFF symbol {index} at FO {:X} declares {aux} auxiliary records beyond the symbol table; remaining entries are unavailable.",
+                    reader.range(at, RECORD_SIZE)?.offset.get(),
+                ),
+            )?;
+            break;
         }
         let name = if fields[..4] == [0; 4] {
             let offset = u64::from(u32_at(&fields, 4, LE));
@@ -92,10 +100,10 @@ pub(super) fn parse<S: ByteSource>(
                     .detail
                     .push_str(&format!("; section {section} + 0x{value:X}"));
                 let owner = image
-                    .regions
-                    .get(section as usize)
-                    .ok_or_else(|| reader.invalid("PE COFF symbol section is missing", at + 12))?;
-                if value < owner.memory_size.min(owner.file.len)
+                    .pe_section_region_index(section as usize - 1)
+                    .and_then(|index| image.regions.get(index));
+                if let Some(owner) = owner
+                    && value < owner.memory_size.min(owner.file.len)
                     && matches!(storage, 2 | 3 | 6)
                     && let Some(address) = owner
                         .address
@@ -113,8 +121,97 @@ pub(super) fn parse<S: ByteSource>(
                 }
             }
         }
+        if aux != 0 {
+            let at = at + RECORD_SIZE;
+            let data = reader.bytes(at, aux * RECORD_SIZE as usize)?;
+            let mut rows = Vec::with_capacity(aux);
+            for (position, bytes) in data.chunks_exact(RECORD_SIZE as usize).enumerate() {
+                let detail = auxiliary_detail(image, &entry.name, &fields, &data, position, bytes);
+                reader.retain_text(detail.len())?;
+                rows.push(CoffAuxiliary {
+                    record: reader.range(at + position as u64 * RECORD_SIZE, RECORD_SIZE)?,
+                    detail,
+                });
+            }
+            auxiliaries.push((output.entries.len(), rows));
+        }
         reader.push(output, entry)?;
-        index += 1 + aux;
+        index += 1 + aux as u64;
     }
+    // Publish only after all fallible reads, so a failed COFF family can roll back its symbols.
+    output.coff_auxiliaries.extend(auxiliaries);
     Ok(())
+}
+
+fn auxiliary_detail(
+    image: &Executable,
+    name: &str,
+    owner: &[u8; 18],
+    group: &[u8],
+    position: usize,
+    bytes: &[u8],
+) -> String {
+    let class = owner[16];
+    if class == 103 && name == ".file" {
+        if position == 0 {
+            let name = group.split(|&byte| byte == 0).next().unwrap_or_default();
+            return format!("File name: {}", String::from_utf8_lossy(name));
+        }
+        return "File name continuation".into();
+    }
+    let raw = "Raw auxiliary record";
+    if position != 0 {
+        return raw.into();
+    }
+    let section = u16_at(owner, 12, LE) as i16;
+    let symbol_type = u16_at(owner, 14, LE);
+    let value = u32_at(owner, 8, LE);
+    let dword = |at| u32_at(bytes, at, LE);
+    let word = |at| u16_at(bytes, at, LE);
+    match class {
+        2 if section > 0 && symbol_type == 0x20 => format!(
+            "Function definition: tag index {}, size {}, line-table FO 0x{:X}, next function index {}",
+            dword(0),
+            dword(4),
+            dword(8),
+            dword(12)
+        ),
+        101 if matches!(name, ".bf" | ".ef") => {
+            let mut detail = format!("{name}: line {}", word(4));
+            if name == ".bf" {
+                detail.push_str(&format!(", next function-begin index {}", dword(12)));
+            }
+            detail
+        }
+        2 | 105
+            if section == 0
+                && value == 0
+                && (class == 105 || ((1..=4).contains(&dword(4)) && bytes[8..] == [0; 10])) =>
+        {
+            format!(
+                "Weak external: fallback symbol index {}, search flags 0x{:X}",
+                dword(0),
+                dword(4)
+            )
+        }
+        3 if section > 0
+            && symbol_type == 0
+            && value == 0
+            && image
+                .pe_sections()
+                .get(section as usize - 1)
+                .is_some_and(|owner| owner.name == name) =>
+        {
+            format!(
+                "Section definition: length {}, relocations {}, lines {}, checksum 0x{:X}, associated section {}, selection {}",
+                dword(0),
+                word(4),
+                word(6),
+                dword(8),
+                word(12),
+                bytes[14]
+            )
+        }
+        _ => raw.into(),
+    }
 }

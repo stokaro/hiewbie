@@ -1,13 +1,83 @@
 use std::fs;
 use std::process::{Command, Output};
 
+use hiewbie_core::{
+    AssemblyPadding, AssemblySpan, Command as EditCommand, Document, Editor, FileOffset,
+    MemorySource, ViewMode, instructions::DecodeMode,
+};
 use serde_json::{Value, json};
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos_images;
+#[path = "../../../tests/fixtures/linear_images.rs"]
+mod linear_images;
 
 fn hiewbie() -> Command {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
+}
+
+#[test]
+fn replay_checks_recorded_aarch64_patch_beyond_the_initial_fingerprint() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("code.bin");
+    let script_path = directory.path().join("patch.json");
+    let mut original = vec![0x55; 144];
+    original[128..132].copy_from_slice(&0xd65f_03c0_u32.to_le_bytes());
+    let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), false);
+    editor.begin_recording().unwrap();
+    for command in [
+        EditCommand::SetMode(ViewMode::Code),
+        EditCommand::SetDecodeMode(Some(DecodeMode::Aarch64)),
+        EditCommand::Goto(FileOffset::new(128)),
+        EditCommand::BeginEdit,
+    ] {
+        editor.dispatch(command).unwrap();
+    }
+    let patch = editor
+        .preview_assembly_patch("b 88", 0, AssemblySpan::Explicit(8), AssemblyPadding::Nop)
+        .unwrap();
+    editor.apply_assembly_patch(&patch).unwrap();
+    let mut script = editor.finish_recording().unwrap();
+    for command in [EditCommand::Undo, EditCommand::Redo] {
+        script.commands.push(command.request().unwrap());
+    }
+    let mut script = serde_json::to_value(script).unwrap();
+    script["inspect"] = json!({"offset": 127, "length": 10});
+    fs::write(&source, &original).unwrap();
+    fs::write(&script_path, serde_json::to_vec(&script).unwrap()).unwrap();
+    let replay = || {
+        hiewbie()
+            .arg("--replay-commands")
+            .arg(&script_path)
+            .arg(&source)
+            .output()
+            .unwrap()
+    };
+    let output = replay();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        report["bytes"],
+        json!([0x55, 2, 0, 0, 0x14, 0x1f, 0x20, 3, 0xd5, 0x55])
+    );
+    assert_eq!(report["cursor"], "136");
+    assert_eq!(report["commands_run"], 7);
+    assert_eq!(fs::read(&source).unwrap(), original);
+
+    original[135] = 0x99;
+    fs::write(&source, &original).unwrap();
+    let stale = replay();
+    assert!(!stale.status.success());
+    let error = String::from_utf8_lossy(&stale.stderr);
+    assert!(
+        error.contains("Recorded assembly span bytes have changed"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&source).unwrap(), original);
 }
 
 #[test]
@@ -81,6 +151,112 @@ fn replay_reports_checked_dos_references_in_the_load_relative_domain() {
     assert_eq!(references["rows"][0]["kind"], "Branch");
     assert_eq!(references["rows"][0]["bytes"], json!([234, 4, 0, 1, 0]));
     assert_eq!(fs::read(&source).unwrap(), image);
+}
+
+#[test]
+fn replay_reports_checked_linear_branch_and_pointer_provenance() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("linear.exe");
+    let script = directory.path().join("linear.json");
+    for lx in [false, true] {
+        let image = linear_images::with_local_pointer_fixups(lx);
+        fs::write(&source, &image).unwrap();
+        fs::write(
+            &script,
+            json!({
+                "schema_version": 1,
+                "read_only": true,
+                "commands": [
+                    EditCommand::SetMode(ViewMode::Code).request().unwrap(),
+                    EditCommand::Goto(FileOffset::new(linear_images::ENTRY as u64)).request().unwrap(),
+                    EditCommand::FollowBranch(1).request().unwrap(),
+                    {"id":"analysis.reference-list","arguments":{"scope":"region"}}
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let output = hiewbie()
+            .arg("--replay-commands")
+            .arg(&script)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let page = &report["references"];
+        assert_eq!(
+            report["cursor"],
+            (linear_images::SECOND_PAGE + 0x40).to_string()
+        );
+        assert_eq!(page["state"], "complete");
+        assert_eq!(
+            page["rows"],
+            json!([
+                {"offset":linear_images::ENTRY.to_string(),"kind":"Branch","bytes":[0xff,0x25,0,0,0,0],"record":null,"instruction_mode":"x86-32"},
+                {"offset":(linear_images::SECOND_PAGE + 0x30).to_string(),"kind":"Relocated pointer","bytes":[0,0,0,0],
+                 "record":(linear_images::FIXUP_RECORDS + 7).to_string(),"instruction_mode":null}
+            ])
+        );
+        assert_eq!(fs::read(&source).unwrap(), image);
+    }
+}
+
+#[test]
+fn replay_reports_the_split_linear_relative_operand_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("split.exe");
+    let script = directory.path().join("split.json");
+    let branch = linear_images::SECOND_PAGE - 3;
+    fs::write(
+        &script,
+        json!({
+            "schema_version": 1,
+            "read_only": true,
+            "commands": [
+                EditCommand::SetMode(ViewMode::Code).request().unwrap(),
+                EditCommand::Goto(FileOffset::new(branch as u64)).request().unwrap(),
+                EditCommand::FollowBranch(1).request().unwrap(),
+                {"id":"analysis.reference-list"}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    for lx in [false, true] {
+        let image = linear_images::with_relative_fixups(lx, true);
+        fs::write(&source, &image).unwrap();
+        let output = hiewbie()
+            .arg("--replay-commands")
+            .arg(&script)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            report["cursor"],
+            (linear_images::SECOND_PAGE + 0x40).to_string()
+        );
+        assert_eq!(report["references"]["state"], "complete");
+        assert_eq!(
+            report["references"]["rows"],
+            json!([
+                {"offset":branch.to_string(),"kind":"Branch","bytes":[0xe8,0,0,0,0],"record":null,"instruction_mode":"x86-32"},
+                {"offset":(branch+1).to_string(),"kind":"Relative fixup","bytes":[0,0,0,0],
+                 "record":linear_images::FIXUP_RECORDS.to_string(),"instruction_mode":null}
+            ])
+        );
+        assert_eq!(fs::read(&source).unwrap(), image);
+    }
 }
 
 #[test]

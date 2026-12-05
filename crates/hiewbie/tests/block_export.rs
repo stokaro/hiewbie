@@ -42,6 +42,42 @@ fn export(
 }
 
 #[test]
+fn resource_range_copy_publishes_exact_payload_and_can_replace_a_longer_output() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let output = directory.path().join("payload.bin");
+    let original = b"beforeRAWafter";
+    let existing = b"prior content and suffix";
+    fs::write(&source, original).unwrap();
+    fs::write(&output, existing).unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    assert!(
+        BlockExport::begin_range_copy(&document, range(6, 3), &output, false)
+            .unwrap()
+            .is_none()
+    );
+    assert!(BlockExport::begin_range_copy(&document, range(6, 3), &source, true).is_err());
+    let mut canceled = BlockExport::begin_range_copy(&document, range(6, 3), &output, true)
+        .unwrap()
+        .unwrap();
+    canceled.step(&mut document).unwrap();
+    drop(canceled);
+    assert_eq!(fs::read(&output).unwrap(), existing);
+
+    let mut ready = BlockExport::begin_range_copy(&document, range(6, 3), &output, true)
+        .unwrap()
+        .unwrap();
+    while !ready.is_staged() {
+        ready.step(&mut document).unwrap();
+    }
+    assert_eq!(fs::read(&output).unwrap(), existing);
+    assert_eq!(ready.publish(&document).unwrap(), 3);
+    assert_eq!(fs::read(&output).unwrap(), b"RAW");
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert!(!document.is_dirty());
+}
+
+#[test]
 fn utf8_text_export_crosses_input_chunks_and_preserves_the_output_suffix() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("source.bin");

@@ -28,7 +28,10 @@ pub(super) fn qualifies_supplement(profile: ArmRevision, word: u32) -> bool {
     if word & 0x0fff_ff00 == 0x0320_f000 {
         return profile == ArmRevision::V6T2 && matches!(word as u8, 0..=4 | 0xf0..=0xff);
     }
-    word != super::armv6_system::A32_CLREX && !super::armv6_system::cps_optional_mode(word)
+    if super::armv6_media::is_rbit(word) {
+        return profile == ArmRevision::V6T2;
+    }
+    word != super::armv6_system::A32_CLREX
 }
 
 pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encoding: &[u8]) -> bool {
@@ -43,25 +46,14 @@ pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encodin
     {
         let word = u32::from_le_bytes(word);
         // Some instructions share backend opcode variants with old encodings.
-        // MOVW is reported as MOV. PLDW has the general PLD shape.
+        // MOVW is reported as MOV.
         if matches!(instruction.opcode, MOV) && word & 0x0ff0_0000 == 0x0300_0000 {
             return profile == ArmRevision::V6T2;
         }
-        if instruction.opcode == PLD && word & 0x0040_0000 == 0 {
-            return false;
-        }
     }
     match instruction.opcode {
-        MCR(15, 0, 4 | 5, false) => {
-            let Ok(bytes) = <[u8; 4]>::try_from(encoding) else {
-                return false;
-            };
-            let mut word = u32::from_le_bytes(bytes);
-            if instruction.thumb {
-                word = word.rotate_left(16);
-            }
-            super::armv6_system::cp15_sync_write(word) && (word >> 12) & 15 != 15
-        }
+        CDP(..) | MCR(..) | MRC(..) | MCRR(..) | MRRC(..) | LDC(..) | LDCL(..) | STC(..)
+        | STCL(..) => !instruction.thumb || profile == ArmRevision::V6T2,
         MRS | MSR => !instruction
             .operands
             .iter()

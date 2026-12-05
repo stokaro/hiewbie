@@ -215,11 +215,16 @@ fn descriptor<S: ByteSource>(
     let size = le32(&fields, 4);
     let domain = if index == 4 { "file offset" } else { "RVA" };
     let name = NAMES.get(index).copied().unwrap_or("Unknown");
-    let mapped = match (address, size) {
-        (0, 0) => Ok(None),
-        (_, 0) if index == 8 => Ok(None),
-        (0, _) | (_, 0) => Err("directory has no complete nonempty range"),
-        _ if index == 4 => reader
+    let mut point = None;
+    let mapped = match (index, address, size) {
+        (_, 0, 0) => Ok(None),
+        (8, _, 0) => rva_span(reader, image, address, 1).map(|backing| {
+            point = Some(backing.offset);
+            None
+        }),
+        (8, _, _) => Err("global pointer size must be zero"),
+        (_, 0, _) | (_, _, 0) => Err("directory has no complete nonempty range"),
+        (4, _, _) => reader
             .range(address, size)
             .map(Some)
             .map_err(|_| "certificate range exceeds the file"),
@@ -229,7 +234,7 @@ fn descriptor<S: ByteSource>(
     let (status, target) = match mapped {
         Ok(None) => {
             detail.push_str(if address != 0 {
-                "; global pointer RVA has no range"
+                "; global pointer RVA has no declared payload"
             } else {
                 "; absent"
             });
@@ -274,7 +279,12 @@ fn descriptor<S: ByteSource>(
         image,
         StructureRecord {
             name: format!("PE.Directory[{index}] {name}"),
-            kind: StructureKind::DataDirectory,
+            kind: StructureKind::PeDirectory {
+                index,
+                address,
+                size,
+                point,
+            },
             record: reader.range(offset, 8)?,
             target,
             status,

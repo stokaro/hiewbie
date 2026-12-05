@@ -2,10 +2,11 @@
 
 use std::collections::BTreeSet;
 use std::ops::Bound::{Excluded, Unbounded};
+use std::ops::Range;
 
 use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES,
-    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, StructureKind, StructureRecord,
+    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, RelocatedValue, StructureKind, StructureRecord,
     StructureStatus, VirtualAddress, image, u16_at, u32_at,
 };
 use crate::ByteSource;
@@ -19,6 +20,96 @@ const HEADER_SIZE: usize = 0xb0;
 const OBJECT_SIZE: u64 = 24;
 const ZEROED: u16 = 3;
 const INVALID: u16 = 2;
+
+/// Checked physical writes, including selector and runtime-dependent fixups.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct FixupWrites {
+    spans: Vec<Range<u64>>,
+    incomplete: bool,
+}
+
+impl FixupWrites {
+    fn finish(&mut self) {
+        self.spans
+            .sort_unstable_by_key(|span| (span.start, span.end));
+        let mut spans: Vec<Range<u64>> = Vec::new();
+        for span in self.spans.drain(..) {
+            if let Some(last) = spans.last_mut().filter(|last| span.start < last.end) {
+                last.end = last.end.max(span.end);
+            } else {
+                spans.push(span);
+            }
+        }
+        self.spans = spans;
+    }
+}
+
+impl Executable {
+    pub(crate) fn is_linear_image(&self) -> bool {
+        matches!(self.format, BinaryFormat::Le | BinaryFormat::Lx)
+    }
+
+    pub(crate) fn linear_code_unchanged(&self, source: FileRange) -> bool {
+        let Ok(end) = source.end() else {
+            return false;
+        };
+        let spans = &self.linear_fixups.spans;
+        let index = spans.partition_point(|entry| entry.end <= source.offset.get());
+        !self.linear_fixups.incomplete
+            && spans
+                .get(index)
+                .is_none_or(|entry| entry.start >= end.get())
+    }
+
+    fn linear_fixup(&self, source: FileRange) -> Option<RelocatedValue> {
+        if self.linear_fixups.incomplete || source.len != 4 {
+            return None;
+        }
+        let pointers = &self.pointer_relocations;
+        let index = pointers.partition_point(|entry| entry.source.offset < source.offset);
+        pointers
+            .get(index)
+            .filter(|entry| entry.source == source)
+            .map(|entry| entry.value)
+    }
+
+    pub(crate) fn linear_pointer(&self, source: FileRange) -> Option<VirtualAddress> {
+        match self.linear_fixup(source)? {
+            RelocatedValue::Preferred(address) => Some(address),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn linear_direct_target(
+        &self,
+        mut source: FileRange,
+        stored: VirtualAddress,
+        trailing_rel32: bool,
+    ) -> Option<VirtualAddress> {
+        if self.linear_code_unchanged(source) {
+            return Some(stored);
+        }
+        if !trailing_rel32 || source.len <= 4 {
+            return None;
+        }
+        let field = FileRange {
+            offset: crate::FileOffset::new(source.end().ok()?.get() - 4),
+            len: 4,
+        };
+        source.len -= 4;
+        if !self.linear_code_unchanged(source) {
+            return None;
+        }
+        let RelocatedValue::RelativePreferred(address) = self.linear_fixup(field)? else {
+            return None;
+        };
+        let offset = self.va_to_file(address).ok()?;
+        self.regions
+            .iter()
+            .any(|region| region.executable && region.file.contains(offset))
+            .then_some(address)
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Layout {
@@ -149,6 +240,14 @@ pub(super) fn parse<S: ByteSource>(
     );
     record_fields(reader, &mut result, &header)?;
     let (mut objects, loader_end) = objects(reader, &header)?;
+    result
+        .file_inventory
+        .claim_independent(reader.range(offset, HEADER_SIZE as u64));
+    if header.get(0x38) != 0 {
+        result
+            .file_inventory
+            .claim_independent(reader.range(header.relative(0x40), header.get(0x38)));
+    }
     populate_pages(reader, &mut result, &header, &mut objects, loader_end)?;
     let object_end = header.relative(0x40) + objects.len() as u64 * OBJECT_SIZE;
     let page_end = logical_page_count(&objects).map_or(object_end, |count| {
@@ -186,6 +285,8 @@ pub(super) fn parse<S: ByteSource>(
         }
     }
     tables::inspect(reader, &mut result, &header, &objects, page_end..loader_end)?;
+    result.linear_fixups.finish();
+    result.pointer_relocations_incomplete |= result.linear_fixups.incomplete;
     if header.get(0x18) != 0 && result.entry.is_none() && !logical_entry {
         reader.note(
             &mut result,
@@ -678,7 +779,7 @@ fn populate_pages<S: ByteSource>(
         let mut first_target = None;
         let first_region = image.regions.len();
         let size = header.get(0x28);
-        let mut last_kind = ZEROED;
+        let mut tail_is_zero_filled = object.pages == 0;
         for i in 0..object.pages {
             let page_number = object.first_page + i;
             let at = map + page_number * stride;
@@ -686,9 +787,11 @@ fn populate_pages<S: ByteSource>(
             let page = read_page(reader, header, at, loader_end, le_iterations.as_ref())?;
             let (kind, raw, defect) = match page.raw {
                 Ok(raw) => (page.kind, raw, None),
-                Err(error) => (INVALID, None, Some(error.to_string())),
+                Err(error) => {
+                    image.file_inventory.incomplete = true;
+                    (INVALID, None, Some(error.to_string()))
+                }
             };
-            last_kind = kind;
             let memory = (object.size - i * size).min(size);
             let address = object.address + i * size;
             if matches!(kind, 0 | ZEROED) {
@@ -720,6 +823,11 @@ fn populate_pages<S: ByteSource>(
                 (Layout::Lx, 5) => Some(Compression::LxExepack2(size as u32)),
                 _ => None,
             };
+            if let Some(raw) = raw
+                && encoding.is_some()
+            {
+                image.file_inventory.claim_independent(Ok(raw));
+            }
             let packed = match (encoding, raw) {
                 (Some(encoding), Some(payload)) if payload.len <= size => Some(CompressedSection {
                     index: page_number as usize + 1,
@@ -734,12 +842,15 @@ fn populate_pages<S: ByteSource>(
             };
             if let Some(packed) = packed {
                 image.compressed_sections.push(packed);
+            } else if !matches!(kind, 0 | INVALID | ZEROED) {
+                image.file_inventory.incomplete = true;
             }
             let backing = match kind {
                 0 => Some(PageBacking::Stored(raw)),
                 ZEROED => Some(PageBacking::Stored(None)),
                 _ => packed.map(PageBacking::Packed),
             };
+            tail_is_zero_filled = backing.is_some();
             image.linear_pages.pages[page_number as usize] = backing.map(|backing| MappedPage {
                 record,
                 object: index,
@@ -756,7 +867,7 @@ fn populate_pages<S: ByteSource>(
                 4 if matches!(header.layout, Layout::Lx) => "unused LX page kind; no target",
                 4 => "LE range page interpretation unavailable",
                 5 if expanded => "EXEPACK2 data; D opens the logical page",
-                5 => "compressed data; no checked packed span",
+                5 if matches!(header.layout, Layout::Lx) => "EXEPACK2 data; no checked packed span",
                 _ => "unknown page attributes; no target",
             };
             let state = defect.as_deref().unwrap_or(state);
@@ -796,7 +907,7 @@ fn populate_pages<S: ByteSource>(
             }
         }
         let end = object.pages * size;
-        if end < object.size && last_kind != INVALID {
+        if end < object.size && tail_is_zero_filled {
             add_region(
                 reader,
                 image,

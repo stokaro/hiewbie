@@ -7,9 +7,11 @@ mod loader;
 
 pub(crate) use import_slots::PeImportLoad;
 
+use std::collections::BTreeMap;
+
 use super::{
-    MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, merged_spans, u16_at,
-    u32_at, u64_at,
+    MAX_SYMBOLS, PeExportEntry, PeImportDescriptor, PeImportKind, Reader, Symbol, SymbolKind,
+    SymbolTable, SymbolTarget, merged_spans, u16_at, u32_at, u64_at,
 };
 use crate::ByteSource;
 use crate::formats::{
@@ -111,6 +113,45 @@ pub(super) fn parse<S: ByteSource>(
     Ok(table)
 }
 
+/// Checked import labels for Code without reading exports, COFF, or external DLLs.
+pub(super) fn code_imports<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+) -> Result<BTreeMap<VirtualAddress, Option<Symbol>>, FormatError> {
+    let directories = image.pe_imports;
+    if directories.incomplete {
+        return Err(FormatError::Unsupported(
+            "incomplete PE import directory metadata",
+        ));
+    }
+    let width = match image.format {
+        BinaryFormat::Pe32 => 4,
+        BinaryFormat::Pe64 => 8,
+        _ => return Err(FormatError::Unsupported("non-PE symbol image")),
+    };
+    let mut table = SymbolTable::new(image);
+    if directories.ordinary.present() {
+        parse_imports(reader, image, &mut table, directories.ordinary, width)?;
+    }
+    if directories.delay.present() {
+        loader::delay(reader, image, &mut table, directories.delay, width)?;
+    }
+    let mut slots = BTreeMap::new();
+    for symbol in table.entries {
+        if let SymbolTarget::ImportSlot(slot) = symbol.target {
+            match slots.entry(slot) {
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(Some(symbol));
+                }
+                std::collections::btree_map::Entry::Occupied(mut entry) => {
+                    entry.insert(None);
+                }
+            }
+        }
+    }
+    Ok(slots)
+}
+
 /// Each optional family is atomic. Its failed read work remains charged.
 fn inspect_optional<S: ByteSource>(
     reader: &mut Reader<'_, S>,
@@ -119,8 +160,10 @@ fn inspect_optional<S: ByteSource>(
     inspect: impl FnOnce(&mut Reader<'_, S>, &mut SymbolTable) -> Result<(), FormatError>,
 ) -> Result<(), FormatError> {
     let (entries, notes, text) = (table.entries.len(), table.notes.len(), reader.text_bytes);
+    let descriptors = table.pe_import_descriptors.len();
     if let Err(error) = inspect(reader, table) {
         table.entries.truncate(entries);
+        table.pe_import_descriptors.truncate(descriptors);
         table.notes.truncate(notes);
         reader.text_bytes = text;
         reader.note(table, &format!("{label}: {error}"))?;
@@ -182,14 +225,23 @@ fn address<S: ByteSource>(
     Ok(address)
 }
 
-/// The string stops at the first mapping boundary, overlap, explicit RVA end,
-/// or NUL. This prevents a short name from being read into adjacent mappings.
 fn name<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
     rva: u64,
     limit: u64,
 ) -> Result<String, FormatError> {
+    let bytes = name_bytes(reader, image, rva, limit)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Stop at the first mapping boundary, overlap, explicit RVA end, or NUL.
+fn name_bytes<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    rva: u64,
+    limit: u64,
+) -> Result<Vec<u8>, FormatError> {
     if rva == 0 || rva >= limit {
         return Err(reader.invalid("invalid PE symbol name RVA", 0));
     }
@@ -213,11 +265,11 @@ fn name<S: ByteSource>(
     let end = offset
         .checked_add(length)
         .ok_or_else(|| reader.invalid("PE symbol string range overflow", offset))?;
-    let text = reader.c_string(offset, end)?;
-    if text.is_empty() {
+    let bytes = reader.c_string_bytes(offset, end)?;
+    if bytes.is_empty() {
         return Err(reader.invalid("empty PE symbol name", offset));
     }
-    Ok(text)
+    Ok(bytes)
 }
 
 fn mapped_table<S: ByteSource>(
@@ -311,18 +363,18 @@ fn parse_exports<S: ByteSource>(
             RVA_END,
         )?;
         named[ordinal_index] = true;
-        push_export(reader, image, table, &exports, ordinal_index, export_name)?;
+        push_export(
+            reader,
+            image,
+            table,
+            &exports,
+            ordinal_index,
+            Some(export_name),
+        )?;
     }
     for (index, has_name) in named.into_iter().enumerate() {
         if !has_name && u32_at(&addresses, index * 4, LE) != 0 {
-            push_export(
-                reader,
-                image,
-                table,
-                &exports,
-                index,
-                format!("#{}", u64::from(base) + index as u64),
-            )?;
+            push_export(reader, image, table, &exports, index, None)?;
         }
     }
     Ok(())
@@ -334,22 +386,32 @@ fn push_export<S: ByteSource>(
     table: &mut SymbolTable,
     exports: &ExportTable<'_>,
     index: usize,
-    export_name: String,
+    export_name: Option<String>,
 ) -> Result<(), FormatError> {
     let rva = u64::from(u32_at(exports.addresses, index * 4, LE));
     let directory = exports.directory;
     let directory_end = directory.rva + directory.size; // validated by `map`
-    let (target, detail) = if rva == 0 {
+    let (target, detail, forwarder) = if rva == 0 {
         reader.note(
             table,
             "PE named exports with an empty address-table entry have no target.",
         )?;
-        (SymbolTarget::Unavailable, "empty export address".to_owned())
-    } else if (directory.rva..directory_end).contains(&rva) {
-        let forwarder = name(reader, image, rva, directory_end)?;
         (
             SymbolTarget::Unavailable,
+            "empty export address".to_owned(),
+            None,
+        )
+    } else if (directory.rva..directory_end).contains(&rva) {
+        let bytes = name_bytes(reader, image, rva, directory_end)?;
+        let length = bytes.len() as u64 + 1; // Include the stored terminator.
+        let offset = map(reader, image, rva, length)?;
+        let source = reader.range(offset, length)?;
+        let forwarder = String::from_utf8_lossy(&bytes).into_owned();
+        reader.retain_text(forwarder.len())?;
+        (
+            SymbolTarget::PeExportForwarder(source),
             format!("forwarder to {forwarder}; external target unresolved"),
+            Some(forwarder),
         )
     } else {
         // Virtual targets may legitimately be zero-fill. Navigation separately
@@ -357,22 +419,32 @@ fn push_export<S: ByteSource>(
         (
             SymbolTarget::Virtual(address(reader, image, rva)?),
             "export RVA".to_owned(),
+            None,
         )
     };
     let record = reader.range(exports.records + index as u64 * 4, 4)?;
+    let ordinal = u64::from(exports.ordinal_base) + index as u64;
+    let metadata = PeExportEntry {
+        symbol_index: table.entries.len(),
+        rva: Rva::new(rva),
+        has_name: export_name.is_some(),
+        forwarder,
+    };
     reader.push(
         table,
         Symbol {
-            name: export_name,
+            name: export_name.unwrap_or_else(|| format!("#{ordinal}")),
             kind: SymbolKind::Export,
             library: exports.library.clone(),
-            ordinal: Some(u64::from(exports.ordinal_base) + index as u64),
+            ordinal: Some(ordinal),
             target,
             record,
             size: None,
             detail,
         },
-    )
+    )?;
+    table.pe_exports.push(metadata);
+    Ok(())
 }
 
 struct OrdinaryImport {
@@ -445,6 +517,7 @@ fn parse_imports<S: ByteSource>(
         } = imports;
         let bound = timestamp != 0;
         let library = name(reader, image, library, RVA_END)?;
+        let first = table.entries.len();
         if bound || !matches!(forwarder, 0 | u32::MAX) {
             reader.note(table, "PE import binding/forwarder-chain metadata is not resolved; targets are IAT pointer slots.")?;
         }
@@ -455,26 +528,36 @@ fn parse_imports<S: ByteSource>(
                 table,
                 at,
                 20,
-                library,
+                library.clone(),
                 format!(
                     "ordinary bound DLL descriptor; timestamp 0x{timestamp:08X}; IAT RVA 0x{iat:X}; names unavailable"
                 ),
             )?;
-            continue;
+        } else {
+            if lookup == 0 {
+                reader.note(table, "PE imports without a lookup table use the validated unbound IAT as name/ordinal metadata.")?;
+            }
+            parse_thunks(
+                reader,
+                image,
+                table,
+                Thunks {
+                    lookup: imports.lookup_or_iat(reader, at)?,
+                    iat,
+                    width,
+                    library: &library,
+                    source: ImportSource::Ordinary,
+                },
+            )?;
         }
-        if lookup == 0 {
-            reader.note(table, "PE imports without a lookup table use the validated unbound IAT as name/ordinal metadata.")?;
-        }
-        parse_thunks(
-            reader,
-            image,
+        let symbols = first..table.entries.len();
+        reader.push_pe_import_descriptor(
             table,
-            Thunks {
-                lookup: imports.lookup_or_iat(reader, at)?,
-                iat,
-                width,
-                library: &library,
-                source: ImportSource::Ordinary,
+            PeImportDescriptor {
+                kind: PeImportKind::Ordinary,
+                name: library,
+                record: reader.range(at, 20)?,
+                symbols,
             },
         )?;
     }

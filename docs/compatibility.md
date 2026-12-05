@@ -245,8 +245,16 @@ table does not imply that a selected backend implements every extension.
   reference search. Rejected rows keep all four bytes.
   A32 load/store rows rejected by architectural operand checks keep all four
   bytes in both Decode and aligned reference search.
+  A32 multiple loads distinguish the ARMv6 and ARMv6T2 listed-base writeback
+  encodings from their rejection in unrestricted Decode. PC loads still
+  require runtime state, including exception returns.
   A32 data-processing rows with invalid fixed fields or register-shifted PC
   operands also keep all four bytes and supply no control-flow metadata.
+  A32 integer multiply checks fixed fields, register operands, and distinct
+  long-result destinations. Rejected words keep their four stored bytes.
+  A32 and T32 status-register transfers, including ARMv7VE banked registers,
+  keep all four bytes on operand or fixed-field rejection. They supply no
+  static target.
   In classic ARMv6 Thumb, unmatched link prefixes and detached suffixes
   preserve one stored halfword. Valid paired calls retain all four bytes.
   An A32 or Thumb instruction spanning the top of the 32-bit address space

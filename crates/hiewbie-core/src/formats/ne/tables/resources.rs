@@ -16,7 +16,8 @@ pub(super) fn os2(
     count: usize,
 ) -> Result<(), FormatError> {
     reader.table(table.start, count, 4)?;
-    table.range(reader, table.start, (count * 4) as u64)?;
+    let range = table.range(reader, table.start, (count * 4) as u64)?;
+    image.file_inventory.claim_independent(Ok(range));
     let first_segment = image.regions.len().checked_sub(count).ok_or_else(|| {
         reader.invalid("NE resource count exceeds the segment count", table.start)
     })?;
@@ -112,6 +113,7 @@ pub(super) fn windows(
     while at < table.end && last_name_offset.is_some_and(|last| at - table.start <= last) {
         let [len] = table.read::<1>(reader, at)?;
         if len == 0 {
+            at += 1;
             break;
         }
         if names.len() == MAX_FORMAT_ENTRIES {
@@ -124,6 +126,9 @@ pub(super) fn windows(
         names.insert((at - table.start) as u16, name);
         at += u64::from(len) + 1;
     }
+    image
+        .file_inventory
+        .claim_independent(table.range(reader, table.start, at - table.start));
     for (at, kind, row) in rows {
         let id = word(&row, 6);
         let start = u64::from(word(&row, 0)) << shift;
@@ -150,6 +155,13 @@ pub(super) fn windows(
         } else {
             (None, StructureStatus::Unsupported, "payload exceeds file")
         };
+        if status == StructureStatus::Unsupported {
+            image.file_inventory.incomplete = true;
+        }
+        if let Some(target) = target {
+            // A resource can name bytes already covered by a load region.
+            image.file_inventory.claim(Ok(target));
+        }
         let kind_name = kind_name.unwrap_or_else(|| format!("?{kind:04X}"));
         let id_name = id_name.unwrap_or_else(|| format!("?{id:04X}"));
         let flags = word(&row, 4);

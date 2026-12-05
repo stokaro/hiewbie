@@ -15,15 +15,16 @@ pub(super) fn special_data_problem(
     let rm = (low >> 3) & 15;
     let rdn = ((low >> 4) & 8) | (low & 7);
     let status = DecodeStatus::InvalidEncoding;
-    // Arm DDI 0406C.d, A6-224/308/348/351/370. ADD and CMP here use
-    // the special register encodings, distinct from the ordinary low forms.
+    let classic = revision == Some(ArmRevision::V6);
+    // DDI 0100I A7.1.6 and A7.1.23 define the classic PC operands.
+    // Use DDI 0406C.d A6-224/308/348/351/370 for the later profiles.
     match opcode {
-        0x44 if rdn < 8 && rm < 8 && revision == Some(ArmRevision::V6) => Some((
+        0x44 if rdn < 8 && rm < 8 && classic => Some((
             DecodeStatus::Unsupported,
             "this Thumb ADD encoding requires ARMv6T2",
         )),
-        0x44 if rdn == 15 && rm == 15 => Some((status, "invalid Thumb ADD operands")),
-        0x45 if rdn == 15 || rm == 15 || rdn < 8 && rm < 8 => {
+        0x44 if rdn == 15 && rm == 15 && !classic => Some((status, "invalid Thumb ADD operands")),
+        0x45 if rdn == 15 || (rm == 15 && !classic) || (rdn < 8 && rm < 8) => {
             Some((status, "invalid Thumb CMP operands"))
         }
         0x47 if low & 7 == 4 && !matches!(rm, 13 | 15) => Some((
@@ -378,9 +379,6 @@ pub(super) fn normalize(decoded: &mut Instruction, bytes: &[u8]) -> Result<(), &
             return Err("invalid Thumb BXJ encoding or register");
         }
         Opcode::SRS(..) => {
-            if !matches!(first & !0x20, 0xe80d | 0xe98d) || second & 0xffe0 != 0xc000 {
-                return Err("invalid Thumb SRS encoding");
-            }
             decoded.operands[1] = Operand::Imm12(second & 31);
         }
         _ => {}

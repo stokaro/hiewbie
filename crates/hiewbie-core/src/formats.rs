@@ -13,7 +13,7 @@ pub use dos::{DosAddress, DosHeader, DosOverlay};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};
 pub use netware::{NetWareHeader, NetWareVersion};
 pub(crate) use pe::Directory as PeDirectory;
-pub use pe::PeSection;
+pub use pe::{PeResource, PeResourceId, PeSection};
 
 mod base_relocation;
 pub mod compressed;
@@ -153,6 +153,8 @@ pub(crate) enum RelocatedValue {
     /// The logical source bytes encode a preferred address in the data order.
     Stored,
     Preferred(VirtualAddress),
+    /// The loader writes a displacement to this preferred target.
+    RelativePreferred(VirtualAddress),
     /// A local Mach-O fixup encodes the preferred target before pointer signing.
     AuthenticatedPreferred(VirtualAddress),
     /// A binding or resolver can rewrite the slot with a runtime-only address.
@@ -333,9 +335,20 @@ pub enum StructureKind {
     Section,
     Relocation,
     DataDirectory,
+    /// Stored PE data-directory fields. Index 4 uses a file offset, other indices use RVAs.
+    PeDirectory {
+        index: usize,
+        address: u64,
+        size: u64,
+        /// Checked GlobalPtr position when the directory declares no payload.
+        point: Option<FileOffset>,
+    },
     Resource,
     ResourceData,
-    ResourceString { id: u16, language: u16 },
+    ResourceString {
+        id: u16,
+        language: u16,
+    },
     Certificate,
     DebugDirectory,
     DebugData,
@@ -358,7 +371,7 @@ impl fmt::Display for StructureKind {
             Self::Section => "section",
             Self::Segment => "segment",
             Self::Relocation => "relocation",
-            Self::DataDirectory => "data directory",
+            Self::DataDirectory | Self::PeDirectory { .. } => "data directory",
             Self::Resource => "resource",
             Self::ResourceData => "resource data",
             Self::ResourceString { .. } => "resource string",
@@ -400,6 +413,17 @@ pub struct StructureRecord {
     pub target: Option<FileRange>,
     pub status: StructureStatus,
     pub detail: String,
+}
+
+impl StructureRecord {
+    /// A checked position for a record whose format declares an address only.
+    #[must_use]
+    pub const fn target_point(&self) -> Option<FileOffset> {
+        match self.kind {
+            StructureKind::PeDirectory { point, .. } => point,
+            _ => None,
+        }
+    }
 }
 
 /// A selection is valid only for the logical generation and container member
@@ -463,6 +487,7 @@ pub struct Executable {
     linear_exports: Vec<LinearExport>,
     linear_import_modules: Vec<LinearImportModule>,
     linear_pages: linear::PageMap,
+    linear_fixups: linear::FixupWrites,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -478,6 +503,7 @@ pub struct Executable {
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
     pe_sections: Vec<PeSection>,
+    pe_resources: Vec<PeResource>,
     pe_file_metadata: Vec<FileRange>,
     file_inventory: image_layout::FileInventory,
     pub(crate) pe_imports: pe::ImportDirectories,
@@ -498,6 +524,7 @@ pub struct Executable {
 pub enum AddressError {
     Unmapped,
     ZeroFill,
+    NoFileBytes,
     Ambiguous,
     Overflow,
     NoImageBase,
@@ -510,6 +537,7 @@ impl fmt::Display for AddressError {
         f.write_str(match self {
             Self::Unmapped => "address has no file-backed mapping",
             Self::ZeroFill => "address is zero-fill memory and has no file bytes",
+            Self::NoFileBytes => "declared allocation has no file bytes",
             Self::Ambiguous => "address belongs to overlapping mappings",
             Self::Overflow => "address arithmetic overflow",
             Self::NoImageBase => "this format declares no RVA image base",
@@ -583,6 +611,7 @@ impl Executable {
             linear_exports: Vec::new(),
             linear_import_modules: Vec::new(),
             linear_pages: linear::PageMap::default(),
+            linear_fixups: linear::FixupWrites::default(),
             slice,
             selected_slice: None,
             slices: Vec::new(),
@@ -598,6 +627,7 @@ impl Executable {
             signature: None,
             pe_image_end: None,
             pe_sections: Vec::new(),
+            pe_resources: Vec::new(),
             pe_file_metadata: Vec::new(),
             file_inventory: image_layout::FileInventory::default(),
             pe_imports: pe::ImportDirectories::default(),

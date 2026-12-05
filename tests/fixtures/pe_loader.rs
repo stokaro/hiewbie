@@ -2,6 +2,9 @@
 
 #![allow(dead_code)]
 
+#[path = "pe_coff_auxiliary.rs"]
+pub mod coff_auxiliary;
+
 pub const BASE: u64 = 0x40_0000;
 pub const CODE: usize = 0x240;
 pub const DELAY: usize = 0x300;
@@ -13,6 +16,8 @@ pub const RSDS: usize = 0x820;
 pub const NB10: usize = 0x860;
 pub const UNKNOWN: usize = 0x8a0;
 pub const COFF: usize = 0x900;
+pub const ORDINARY: usize = 0x700;
+pub const ORDINARY_IAT: usize = 0x750;
 
 pub fn image(bits: u8, legacy_va: bool) -> Vec<u8> {
     let wide = bits == 64;
@@ -138,6 +143,77 @@ pub fn image(bits: u8, legacy_va: bool) -> Vec<u8> {
     let strings = COFF + 72;
     dword(&mut bytes, strings, 25);
     text(&mut bytes, strings + 4, b"absolute_long_symbol");
+    bytes
+}
+
+pub fn with_ordinary_import(bits: u8, legacy_va: bool, bound_only: bool) -> Vec<u8> {
+    let mut bytes = image(bits, legacy_va);
+    let directory = 0x98 + if bits == 64 { 112 } else { 96 };
+    let width = usize::from(bits / 8);
+    let lookup = 0x730;
+    let hint = 0x790;
+    dword(&mut bytes, directory + 8, rva(ORDINARY));
+    dword(&mut bytes, directory + 12, 40);
+    dword(&mut bytes, ORDINARY + 12, rva(0x380));
+    dword(&mut bytes, ORDINARY + 16, rva(ORDINARY_IAT));
+    if bound_only {
+        dword(&mut bytes, ORDINARY + 4, u32::MAX);
+        thunk(
+            &mut bytes,
+            ORDINARY_IAT,
+            width,
+            BASE + u64::from(rva(CODE + 6)),
+        );
+    } else {
+        dword(&mut bytes, ORDINARY, rva(lookup));
+        thunk(&mut bytes, lookup, width, u64::from(rva(hint)));
+        thunk(&mut bytes, ORDINARY_IAT, width, u64::from(rva(hint)));
+        text(&mut bytes, hint + 2, b"ordinary_symbol");
+    }
+    bytes
+}
+
+/// Give the ordinal, stored RVA, and name sorts three independent orders.
+pub fn add_export_order_case(bytes: &mut [u8], bits: u8, at: usize, named_forwarder: bool) {
+    let directory = 0x98 + if bits == 64 { 112 } else { 96 };
+    dword(bytes, directory, rva(at));
+    dword(bytes, directory + 4, 0x100);
+    for (field, value) in [
+        (0xc, rva(at + 0x80)),
+        (0x10, 1),
+        (0x14, 4),
+        (0x18, if named_forwarder { 4 } else { 3 }),
+        (0x1c, rva(at + 0x40)),
+        (0x20, rva(at + 0x50)),
+        (0x24, rva(at + 0x60)),
+    ] {
+        dword(bytes, at + field, value);
+    }
+    for (index, target) in [0x240, at + 0x90, 0x230, 0x248].into_iter().enumerate() {
+        dword(bytes, at + 0x40 + index * 4, rva(target));
+    }
+    let names = [
+        (0x68, 2, &b"alpha"[..]),
+        (0x70, 3, &b"delta"[..]),
+        (0x9f, 1, &b"route"[..]),
+        (0x78, 0, &b"zulu"[..]),
+    ];
+    for (index, (offset, ordinal, name)) in names
+        .into_iter()
+        .filter(|&(_, ordinal, _)| named_forwarder || ordinal != 1)
+        .enumerate()
+    {
+        dword(bytes, at + 0x50 + index * 4, rva(at + offset));
+        word(bytes, at + 0x60 + index * 2, ordinal);
+        text(bytes, at + offset, name);
+    }
+    text(bytes, at + 0x80, b"sample");
+    text(bytes, at + 0x90, b"other.forward");
+}
+
+pub fn with_sorted_exports(bits: u8, named_forwarder: bool) -> Vec<u8> {
+    let mut bytes = image(bits, false);
+    add_export_order_case(&mut bytes, bits, 0x700, named_forwarder);
     bytes
 }
 

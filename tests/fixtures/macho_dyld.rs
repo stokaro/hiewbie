@@ -14,6 +14,119 @@ pub const REBASE: usize = 0x0cc0;
 pub const INDIRECT: usize = 0x0d40;
 pub const NLIST: usize = 0x0d00;
 pub const STRINGS: usize = 0x0d20;
+pub const POOL: usize = CHAIN + 68;
+pub const CHAIN_COMMAND: usize = 32 + 72 + 48 + 16;
+pub const TARGET_FILE: usize = 0x1000;
+pub const TARGET_VM: u64 = BASE + 0x9000;
+pub const NEXT_FILE: usize = 0x1100;
+pub const THREADED_SLOT: usize = 0x1800;
+pub const THREADED_SECOND_PAGE: usize = 0x2000;
+pub const THREADED_DATA: usize = 32 + 72 + 48 + 48;
+pub const THREADED_DO_BIND: usize = BIND + 17;
+
+pub fn threaded() -> Vec<u8> {
+    // Historical ld64 reserved one more table entry than it wrote. APPLY uses
+    // segment 1 and starts at offsets 0x800 and 0x1000 within that segment.
+    let bind = b"\xD0\x02\x11\x41_threaded\0\x51\x60\x7A\x90\x71\x80\x10\xD1\x71\x80\x20\xD1\0";
+    let mut info = command(0x8000_0022, 48);
+    put32(&mut info, 16, BIND as u32);
+    put32(&mut info, 20, bind.len() as u32);
+    put32(&mut info, 40, EXPORT as u32);
+    put32(&mut info, 44, 41);
+    let mut data = command(0x19, 72);
+    data[8..14].copy_from_slice(b"__DATA");
+    put64(&mut data, 24, BASE + 0x1000);
+    put64(&mut data, 32, 0x2000);
+    put64(&mut data, 40, 0x1000);
+    put64(&mut data, 48, 0x1800);
+    put32(&mut data, 56, 3);
+    put32(&mut data, 60, 3);
+    let mut bytes = image(0x0100_000c, &[info, data], false);
+    put32(&mut bytes, 8, 0x8000_0002);
+    bytes.resize(0x2800, 0);
+    bytes[BIND..BIND + bind.len()].copy_from_slice(bind);
+    exports(&mut bytes);
+    put32(&mut bytes, CODE, 0xd65f_03c0);
+    put32(&mut bytes, CODE + 4, 0xd65f_03c0);
+    put64(&mut bytes, THREADED_SLOT, 0x400f_fffd_0000_0000);
+    put64(&mut bytes, THREADED_SLOT + 8, BASE + CODE as u64);
+    put64(&mut bytes, THREADED_SECOND_PAGE, 0x800d_1234_0000_0404);
+    put64(&mut bytes, THREADED_SECOND_PAGE + 8, 0xc003_8765_0000_0000);
+    bytes
+}
+
+pub fn segmented() -> Vec<u8> {
+    let segment = |name: &[u8], address, file| {
+        let mut bytes = command(0x19, 72);
+        bytes[8..8 + name.len()].copy_from_slice(name);
+        put64(&mut bytes, 24, address);
+        put64(&mut bytes, 32, 0x100);
+        put64(&mut bytes, 40, file);
+        put64(&mut bytes, 48, 0x80);
+        put32(&mut bytes, 56, 7);
+        put32(&mut bytes, 60, 5);
+        bytes
+    };
+    let mut bytes = image(
+        0x0100_000c,
+        &[
+            payload(0x8000_0033, EXPORT, 41),
+            payload(0x8000_0034, CHAIN, 96),
+            segment(b"__TARGET", TARGET_VM, TARGET_FILE as u64),
+            segment(b"__NEXT", TARGET_VM + 0x100, NEXT_FILE as u64),
+        ],
+        false,
+    );
+    bytes.resize(NEXT_FILE + 0x80, 0);
+    exports(&mut bytes);
+    put32(&mut bytes, CODE, 0xd65f_03c0);
+    put32(&mut bytes, TARGET_FILE + 0x28, 0xd65f_03c0);
+    put32(&mut bytes, TARGET_FILE + 0x30, 0xd65f_03c0);
+    put32(&mut bytes, CHAIN + 4, 32);
+    put32(&mut bytes, CHAIN + 8, 96);
+    put32(&mut bytes, CHAIN + 12, 96);
+    put32(&mut bytes, CHAIN + 20, 1);
+    put32(&mut bytes, CHAIN + 32, 3);
+    put32(&mut bytes, CHAIN + 36, 16);
+    put32(&mut bytes, CHAIN + 44, 40);
+    for (record, segment_offset, first) in [(48, 0, SLOT), (72, 0x9100, 0)] {
+        let record = CHAIN + record;
+        put32(&mut bytes, record, 24);
+        put16(&mut bytes, record + 4, 0x1000);
+        put16(&mut bytes, record + 6, 14);
+        put64(&mut bytes, record + 8, segment_offset);
+        put16(&mut bytes, record + 20, 1);
+        put16(&mut bytes, record + 22, first as u16);
+    }
+
+    // Pinned Apple's format 14 uses a 28-bit in-segment offset, a
+    // four-bit segment ordinal, and a 12-bit next delta in four-byte units.
+    put64(&mut bytes, SLOT, (3 << 51) | (1 << 28) | 0x28);
+    put64(&mut bytes, SLOT + 12, 0x8015_1234_1000_0030);
+    put64(&mut bytes, SLOT + 20, (1 << 28) | 0x100);
+    put64(&mut bytes, NEXT_FILE, (1 << 28) | 0x48);
+    bytes
+}
+
+pub fn chained_zlib_pool(encoding: u32) -> Vec<u8> {
+    // zlib.compress(b"x\0_target\0") generated independently with Python.
+    const ZLIB: [u8; 18] = [
+        0x78, 0x9c, 0xab, 0x60, 0x88, 0x2f, 0x49, 0x2c, 0x4a, 0x4f, 0x2d, 0x61, 0x00, 0x00, 0x13,
+        0x11, 0x03, 0x5f,
+    ];
+    let mut bytes = with_chained_names(encoding, &ZLIB);
+    put32(&mut bytes, CHAIN + 64, 1 | 0x100 | (2 << 9));
+    bytes
+}
+
+pub fn with_chained_names(encoding: u32, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = modern(6);
+    bytes.resize(bytes.len().max(POOL + payload.len()), 0);
+    put32(&mut bytes, CHAIN + 24, encoding);
+    put32(&mut bytes, CHAIN_COMMAND + 12, 68 + payload.len() as u32);
+    bytes[POOL..POOL + payload.len()].copy_from_slice(payload);
+    bytes
+}
 
 pub fn modern(pointer_format: u16) -> Vec<u8> {
     let mut bytes = image(
@@ -68,6 +181,38 @@ pub fn modern(pointer_format: u16) -> Vec<u8> {
     };
     put64(&mut bytes, SLOT, bind);
     put64(&mut bytes, SLOT + 8, rebase);
+    bytes
+}
+
+pub fn four_byte_chains(format: u16) -> Vec<u8> {
+    if format == 5 {
+        let mut bytes = modern(3);
+        put32(&mut bytes, 4, 12); // CPU_TYPE_ARM
+        put32(&mut bytes, 8, 9); // CPU_SUBTYPE_ARM_V7
+        put32(&mut bytes, CODE, 0xe320_f000);
+        put32(&mut bytes, CODE + 4, 0xe12f_ff1e);
+        put16(&mut bytes, CHAIN + 46, format);
+        put32(&mut bytes, CHAIN + 16, 0);
+        // A delta of 33 exercises the sixth delta bit in the rebase word.
+        put32(&mut bytes, SLOT, (33 << 26) | (0x1000 + CODE as u32));
+        put32(&mut bytes, SLOT + 132, 0x1000 + CODE as u32 + 4);
+        return bytes;
+    }
+
+    assert!(matches!(format, 7 | 10));
+    let mut bytes = modern(1);
+    put32(&mut bytes, 8, 2);
+    put32(&mut bytes, CODE, 0xd503_201f);
+    put32(&mut bytes, CODE + 4, 0xd65f_03c0);
+    put16(&mut bytes, CHAIN + 46, format);
+    put16(&mut bytes, CHAIN + 62, (SLOT + 4) as u16);
+    let absolute = if format == 10 { BASE } else { 0 };
+    // These are eight-byte words at four-byte aligned addresses. Each delta
+    // skips twelve bytes, so interpreting it in eight-byte units loses rows.
+    put64(&mut bytes, SLOT + 4, (3 << 51) | (absolute + CODE as u64));
+    put64(&mut bytes, SLOT + 16, 0x401f_fffd_0000_0000);
+    put64(&mut bytes, SLOT + 28, 0x801d_1234_0000_0404);
+    put64(&mut bytes, SLOT + 40, 0xc003_8765_0000_0000);
     bytes
 }
 

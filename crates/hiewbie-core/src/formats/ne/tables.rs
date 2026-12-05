@@ -102,6 +102,7 @@ pub(super) fn inspect(
     let target_os = header.get(0x36).copied().unwrap_or(0);
     let early = (1..=4).contains(&header[2]) && target_os == 0;
     if !early && !matches!(target_os, 1 | 2) {
+        image.file_inventory.incomplete = true;
         return reader.note(
             image,
             format!("NE loader tables for target OS {target_os} are unsupported"),
@@ -136,7 +137,8 @@ pub(super) fn inspect(
     let entry_size = u64::from(word(header, 0x06));
     if entry_size != 0 {
         let result = layout.table(reader, ENTRY).and_then(|table| {
-            table.range(reader, table.start, entry_size)?;
+            let range = table.range(reader, table.start, entry_size)?;
+            image.file_inventory.claim_independent(Ok(range));
             let table = Table {
                 end: table.start + entry_size,
                 ..table
@@ -155,6 +157,11 @@ pub(super) fn inspect(
     if nonresident_size != 0 {
         let result =
             nonresident_table(reader, image, &layout, nonresident_size).and_then(|table| {
+                image.file_inventory.claim_independent(table.range(
+                    reader,
+                    table.start,
+                    nonresident_size,
+                ));
                 nonresident_names = Some(table);
                 export_names(reader, image, table, &entries, false)
             });
@@ -175,6 +182,7 @@ pub(super) fn inspect(
         || (early
             && modules
                 .iter()
+                .flatten()
                 .any(|name| name.eq_ignore_ascii_case("KERNEL")));
     let resources = if target_os == 1 && word(header, 0x34) != 0 {
         layout
@@ -197,6 +205,7 @@ pub(super) fn inspect(
             resources::windows(reader, image, table, payload_floor)
         })
     } else if early && has_resources {
+        image.file_inventory.incomplete = true;
         reader.note(image, "NE early resource layout is undetermined")
     } else {
         Ok(())
@@ -223,7 +232,7 @@ pub(super) fn inspect(
         self_loader.as_mut(),
     );
     image.pointer_relocations_incomplete |= result.is_err();
-    image.ne_modules = modules;
+    image.ne_modules = modules.into_iter().flatten().collect();
     report_table(reader, image, "fixups", result)?;
     if let Some(loader) = self_loader {
         let result = loader.record_pointers(reader, image);
@@ -241,7 +250,10 @@ fn report_table(
     match result {
         Ok(()) => Ok(()),
         Err(error @ FormatError::Document(_)) => Err(error),
-        Err(error) => reader.note(image, format!("NE {table}: {error}")),
+        Err(error) => {
+            image.file_inventory.incomplete = true;
+            reader.note(image, format!("NE {table}: {error}"))
+        }
     }
 }
 
@@ -429,11 +441,21 @@ fn export_names(
     loop {
         let [len] = table.read::<1>(reader, at)?;
         if len == 0 {
+            if resident {
+                image.file_inventory.claim_independent(table.range(
+                    reader,
+                    table.start,
+                    at - table.start + 1,
+                ));
+            }
             return Ok(());
         }
         let record = table.range(reader, at, u64::from(len) + 3)?;
         let name = table.name(reader, at + 1, len)?;
         let ordinal = u16::from_le_bytes(table.read(reader, at + 1 + u64::from(len))?);
+        if resident {
+            image.file_inventory.claim(Ok(record));
+        }
         let entry_index = usize::from(ordinal)
             .checked_sub(1)
             .and_then(|index| entries.get(index).copied().flatten());
@@ -490,27 +512,52 @@ fn module_references(
     table: Table,
     imports: Table,
     count: usize,
-    modules: &mut Vec<String>,
+    modules: &mut Vec<Option<String>>,
 ) -> Result<(), FormatError> {
     reader.table(table.start, count, 2)?;
-    table.range(reader, table.start, (count * 2) as u64)?;
+    let range = table.range(reader, table.start, (count * 2) as u64)?;
+    image.file_inventory.claim_independent(Ok(range));
     for index in 0..count {
         let at = table.start + (index * 2) as u64;
         let offset = u16::from_le_bytes(table.read(reader, at)?);
-        let (name, target) = imported_name(reader, imports, offset)?;
         let ordinal = index + 1;
+        let (label, module, target, status, detail) = match imported_name(reader, imports, offset) {
+            Ok((name, target)) => {
+                image.file_inventory.claim(Ok(target));
+                (
+                    format!("ModuleRef #{ordinal} {name}"),
+                    Some(name),
+                    Some(target),
+                    StructureStatus::Interpreted,
+                    format!("imported name table offset {offset:04X}"),
+                )
+            }
+            Err(error @ (FormatError::Document(_) | FormatError::Limit { .. })) => {
+                return Err(error);
+            }
+            Err(error) => {
+                image.file_inventory.incomplete = true;
+                (
+                    format!("ModuleRef #{ordinal}"),
+                    None,
+                    None,
+                    StructureStatus::Unsupported,
+                    error.to_string(),
+                )
+            }
+        };
         reader.record(
             image,
             StructureRecord {
-                name: format!("ModuleRef #{ordinal} {name}"),
+                name: label,
                 kind: StructureKind::Import,
                 record: table.range(reader, at, 2)?,
-                target: Some(target),
-                status: StructureStatus::Interpreted,
-                detail: format!("imported name table offset {offset:04X}"),
+                target,
+                status,
+                detail,
             },
         )?;
-        modules.push(name);
+        modules.push(module);
     }
     Ok(())
 }

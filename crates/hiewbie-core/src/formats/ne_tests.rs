@@ -74,6 +74,29 @@ fn linker4_ne_bounds_the_fixed_header_and_keeps_loader_tables() {
 }
 
 #[test]
+fn compact_ne_keeps_later_module_ordinals_and_qualified_resources() {
+    let image = inspect_bytes(fixtures::with_damaged_module_reference());
+    assert_eq!(image.ne_modules(), ["KERNEL"]);
+    assert!(image.file_layout().unwrap().inventory_incomplete());
+    let record = |name| image.records.iter().find(|row| row.name == name).unwrap();
+    let invalid = record("ModuleRef #1");
+    assert_eq!(invalid.record, range(0x134, 2));
+    assert_eq!(invalid.target, None);
+    assert_eq!(invalid.status, StructureStatus::Unsupported);
+    let kernel = record("ModuleRef #2 KERNEL");
+    assert_eq!(kernel.record, range(0x136, 2));
+    assert_eq!(kernel.target, Some(range(0x139, 7)));
+    assert_eq!(
+        record("Resource type #10 / id #3").target,
+        Some(range(0x380, 4))
+    );
+    assert_eq!(record("NE.Fixup[1:1]").status, StructureStatus::Unsupported);
+    let other = record("NE.Fixup[1:2]");
+    assert!(other.detail.contains("external KERNEL.#7"));
+    assert_eq!(other.target, None);
+}
+
+#[test]
 fn linker3_ne_uses_only_recorded_header_fields_to_map_segments() {
     for (table, header_len) in [(0x30, 0x30), (0x32, 0x30), (0x34, 0x34), (0x40, 0x40)] {
         let image = inspect_bytes(fixtures::with_link3(table));
@@ -1073,6 +1096,47 @@ fn ne_decode_follows_internal_far_fixups_and_revalidates_edited_records() {
         editor.dispatch(Command::FollowBranch(1)).unwrap();
         assert_eq!(editor.cursor(), offset(DATA + 4));
         editor.dispatch(Command::ReturnNavigation).unwrap();
+    }
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn ne_decode_names_only_complete_and_unambiguous_external_far_operands() {
+    let bytes = fixtures::with_ordinal_imports();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    let lookup = |editor: &mut Editor<MemorySource>| {
+        let row = editor.code_rows(1).unwrap().remove(0);
+        assert!(row.branch_target().is_none());
+        assert!(row.branch_number.is_none());
+        assert!(row.operand.is_none());
+        row.ne_ordinal_import(editor.executable().unwrap())
+            .map(|(module, ordinal)| (module.to_owned(), ordinal))
+    };
+    for (start, name, ordinal) in [(ENTRY, "GDI", 7), (CODE + 0x10, "IO", 9)] {
+        editor.dispatch(Command::Goto(offset(start))).unwrap();
+        assert_eq!(lookup(&mut editor), Some((name.into(), ordinal)));
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    }
+
+    editor.dispatch(Command::Goto(offset(ENTRY))).unwrap();
+    for (at, replacement) in [
+        (CODE + 0x23, [5, 5]), // The target has a stored addend.
+        (CODE + 0x24, [4, 0]), // The source is not aligned with the operand.
+        (CODE + 0x26, [0, 0]), // Invalid one-based module ordinal.
+        (CODE + 0x28, [0, 0]), // Invalid procedure ordinal.
+        (CODE + 0x2c, [5, 0]), // A second record touches the first operand.
+    ] {
+        editor
+            .document_mut()
+            .overwrite(offset(at), &replacement)
+            .unwrap();
+        assert_eq!(lookup(&mut editor), None, "edited file offset {at:X}");
+        assert!(editor.document_mut().undo().unwrap());
+        assert_eq!(lookup(&mut editor), Some(("GDI".into(), 7)));
     }
     assert_eq!(editor.document().source().as_slice(), &bytes);
     assert!(!editor.document().is_dirty());

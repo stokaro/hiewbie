@@ -39,19 +39,9 @@ impl SingleTransfer {
         })
     }
 
-    pub(super) fn correct_display(self, decoded: &Instruction, text: &mut String) {
+    pub(super) fn correct_display(self, text: &mut String) {
         if self.hint == Some(Hint::Write) && text.starts_with("pld") {
             text.insert(3, 'w');
-        }
-        // The backend omits zero pre-index offsets even when the encoding
-        // selects subtraction. Positive and negative zero use different bytes.
-        if decoded
-            .operands
-            .iter()
-            .any(|operand| matches!(operand, Operand::RegDerefPreindexOffset(_, 0, false, _)))
-            && let Some(close) = text.find(']')
-        {
-            text.insert_str(close, ", -0x0");
         }
     }
 
@@ -63,6 +53,18 @@ impl SingleTransfer {
         Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
             target,
         ))))
+    }
+}
+
+pub(super) fn show_negative_zero(decoded: &Instruction, text: &mut String) {
+    // Pre-indexed subtraction of zero has its own encoding.
+    if decoded
+        .operands
+        .iter()
+        .any(|operand| matches!(operand, Operand::RegDerefPreindexOffset(_, 0, false, _)))
+        && let Some(close) = text.find(']')
+    {
+        text.insert_str(close, ", -0x0");
     }
 }
 

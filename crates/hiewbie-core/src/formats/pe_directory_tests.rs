@@ -9,6 +9,31 @@ fn parse(bytes: Vec<u8>) -> Executable {
         .unwrap()
 }
 
+#[test]
+fn pe_resource_store_rows_keep_typed_keys_and_independent_file_ranges() {
+    for machine in [0x14c, 0x8664] {
+        let image = parse(fixture::resource_store_sample(machine));
+        assert_eq!(image.pe_resources().len(), 4);
+        for (resource, (kind, name, language, len, data, payload)) in
+            image.pe_resources().iter().zip([
+                (3, 7, 1033, 5, 0x500, 0x668),
+                (10, 11, 1041, 3, 0x510, 0x620),
+                (16, 8, 1031, 7, 0x520, 0x648),
+                (24, 9, 1036, 9, 0x530, 0x638),
+            ])
+        {
+            assert_eq!(resource.kind, PeResourceId::Number(kind));
+            assert_eq!(resource.name, Some(PeResourceId::Number(name)));
+            assert_eq!(resource.language, Some(PeResourceId::Number(language)));
+            assert_eq!(resource.size, len);
+            let record = &image.records[resource.record_index];
+            assert_eq!(record.kind, StructureKind::ResourceData);
+            assert_eq!(record.record, range(data, 16));
+            assert_eq!(record.target, Some(range(payload, u64::from(len))));
+        }
+    }
+}
+
 fn record<'a>(image: &'a Executable, prefix: &str) -> &'a StructureRecord {
     image
         .records
@@ -664,12 +689,57 @@ fn pe_directories_preserve_named_ordinal_duplicate_and_language_paths() {
         assert_eq!(row.status, StructureStatus::Unsupported);
         assert_eq!(row.target, Some(range(offset, length)));
     }
-    assert!(
-        record(&image, "PE.Directory[8]")
-            .detail
-            .contains("global pointer RVA has no range")
-    );
     assert_eq!(record(&image, "PE.Directory[0]").target, None);
+}
+
+#[test]
+fn pe_global_pointer_requires_a_unique_file_position_and_zero_size() {
+    for (machine, directory) in [(0x14c, 0xf8), (0x8664, 0x108)] {
+        let field = directory + 8 * 8;
+        for (rva, size, point, diagnostic) in [
+            (
+                0x1000,
+                0,
+                Some(0x200),
+                "global pointer RVA has no declared payload",
+            ),
+            (0x1550, 0, None, "zero-fill"),
+            (0x3000, 0, None, "no file-backed mapping"),
+            (0x1000, 4, None, "global pointer size must be zero"),
+            (0, 0, None, "absent"),
+        ] {
+            let mut bytes = fixture::sample(machine);
+            fixture::dword(&mut bytes, field, rva);
+            fixture::dword(&mut bytes, field + 4, size);
+            let image = parse(bytes);
+            let row = record(&image, "PE.Directory[8]");
+            assert_eq!(row.record, range(field as u64, 8));
+            assert_eq!(row.target, None);
+            assert_eq!(row.target_point(), point.map(FileOffset::new));
+            assert!(row.detail.contains(diagnostic), "{}", row.detail);
+            assert_eq!(
+                record(&image, "PE.Directory[4]").target,
+                Some(range(0x780, 32))
+            );
+        }
+
+        for (address, raw, diagnostic) in [
+            (0x1000, 0x710, "ambiguous or crosses mappings"),
+            (0x2000, 0x200, "ambiguous physical backing"),
+        ] {
+            let mut bytes = fixture::sample(machine);
+            fixture::word(&mut bytes, 0x86, 2);
+            let section = directory + 17 * 8 + 40;
+            for (field, value) in [(8, 1), (12, address), (16, 1), (20, raw)] {
+                fixture::dword(&mut bytes, section + field, value);
+            }
+            let image = parse(bytes);
+            let row = record(&image, "PE.Directory[8]");
+            assert_eq!(row.target, None);
+            assert_eq!(row.target_point(), None);
+            assert!(row.detail.contains(diagnostic), "{}", row.detail);
+        }
+    }
 }
 
 #[test]

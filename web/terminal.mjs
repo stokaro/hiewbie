@@ -42,7 +42,7 @@ function invalidateDownload() {
 
 function send(action, args = {}) {
     if (!frame || exporting || (frame.replaying && action !== "resize")) return;
-    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "discard", "begin", "run_extension"].includes(action)) {
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "discard", "begin", "run_extension"].includes(action)) {
         invalidateDownload();
     }
     worker.postMessage({ kind: "command", command: { action, ...args } });
@@ -65,6 +65,9 @@ function chooseFile() {
 }
 
 let referencePanel = null;
+let assemblyPanel = null;
+let assemblyTicket = 0;
+let pendingAssemblySeed = null;
 
 function renderFrame(next, name, id) {
     if (downloadKind === "patch" && frame && next.generation !== frame.generation) {
@@ -89,6 +92,8 @@ function renderFrame(next, name, id) {
     });
     viewport.replaceChildren(...rows);
     renderReferencePanel(frame.reference_page);
+    renderAssemblySeed(frame.assembly_seed);
+    renderAssemblyReview(frame.assembly_review);
     if (!exporting && (download.hidden || downloadKind === "screen")) status.textContent = frame.status;
     updateKeys();
 }
@@ -179,6 +184,8 @@ function button(text, onClick, type = "button") {
 }
 
 function openPanel(title, controls, mode = false) {
+    pendingAssemblySeed = null;
+    closeAssemblyReview();
     dialogTitle.textContent = title;
     dialogForm.replaceChildren(...controls);
     popup.classList.toggle("mode", mode);
@@ -191,6 +198,8 @@ function openPanel(title, controls, mode = false) {
 }
 
 function closePanel() {
+    pendingAssemblySeed = null;
+    closeAssemblyReview();
     popup.hidden = true;
     dialogForm.onsubmit = null;
     modes = [];
@@ -336,6 +345,7 @@ function inputPanel(title, label, initial, action, options = [], validatePaste =
         closePanel();
         action(value);
     };
+    return entry.field;
 }
 
 function goto() {
@@ -365,12 +375,114 @@ function search() {
         }
     }, [hex, instructions, byByte, backward], (text) =>
         instructions.field.checked || !hex.field.checked || /^[0-9a-f? ]*$/i.test(text));
+    dialogForm.append(button("Repeat previous search", () => {
+        closePanel();
+        repeatSearch();
+    }));
+}
+
+function repeatSearch() {
+    if (frame && !frame.editing && !frame.searching) send("search_repeat");
 }
 
 function assemble() {
     if (frame?.editing && frame.mode === "Decode") {
-        inputPanel("Assembler", "Instruction", "", (input) => send("assembly", { input }));
+        const field = assemblySource("");
+        const ticket = ++assemblyTicket;
+        pendingAssemblySeed = { ticket, field, documentVersion, frame };
+        field.addEventListener("input", () => { pendingAssemblySeed = null; }, { once: true });
+        send("assembly_seed", { ticket });
     }
+}
+
+function assemblySource(source) {
+    return inputPanel("Assembler", "Instruction", source, openAssemblyReview);
+}
+
+function renderAssemblySeed(seed) {
+    const pending = pendingAssemblySeed;
+    if (!pending || seed?.ticket !== pending.ticket) return;
+    pendingAssemblySeed = null;
+    if (pending.documentVersion !== documentVersion || pending.frame.cursor !== frame.cursor ||
+        pending.frame.generation !== frame.generation || pending.frame.profile !== frame.profile ||
+        !frame.editing || frame.mode !== "Decode" || pending.field.value !== "") return;
+    pending.field.value = seed.source;
+    pending.field.select();
+}
+
+function openAssemblyReview(source) {
+    const candidate = document.createElement("select");
+    const encoding = document.createElement("label");
+    encoding.append("Encoding", candidate);
+    const span = input("Span (bytes)");
+    span.field.type = "number";
+    span.field.min = "1";
+    span.field.max = "65536";
+    const pad = option("Pad with NOPs");
+    const address = document.createElement("div");
+    const comparison = document.createElement("pre");
+    comparison.className = "assembly-comparison";
+    const error = document.createElement("div");
+    error.setAttribute("role", "alert");
+    const apply = button("Apply", () => {
+        apply.disabled = true;
+        send("assembly_apply", { ticket: panel.ticket });
+    });
+    const panel = { ticket: null, candidate, span: span.field, address, comparison, error, apply };
+    function invalidate() {
+        panel.ticket = null;
+        comparison.hidden = true;
+        apply.disabled = true;
+        error.hidden = true;
+    }
+    function preview() {
+        invalidate();
+        if (!span.field.reportValidity()) return;
+        panel.ticket = ++assemblyTicket;
+        send("assembly_review", {
+            ticket: panel.ticket,
+            input: source,
+            candidate: Number(candidate.value),
+            span: span.field.value === "" ? null : span.field.valueAsNumber,
+            pad: pad.field.checked,
+        });
+    }
+    openPanel("Review instruction", [address, encoding, span.wrapper, pad.wrapper, comparison, error,
+        button("Review", null, "submit"), apply, button("Edit instruction", () => assemblySource(source)),
+        button("Cancel", closePanel)]);
+    assemblyPanel = panel;
+    span.field.addEventListener("input", invalidate);
+    for (const field of [candidate, span.field, pad.field]) field.addEventListener("change", preview);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        preview();
+    };
+    preview();
+}
+
+function renderAssemblyReview(review) {
+    if (!assemblyPanel || !review || assemblyPanel.ticket !== review.ticket) return;
+    if (review.applied) {
+        closePanel();
+        return;
+    }
+    const { candidate, span, address, comparison, error, apply } = assemblyPanel;
+    if (!candidate.length && review.candidates.length) {
+        candidate.replaceChildren(...review.candidates.map((bytes, index) => new Option(bytes, index)));
+    }
+    span.placeholder = review.length ? `Current: ${review.length}` : "";
+    address.textContent = review.address;
+    comparison.textContent = review.comparison ?? "";
+    comparison.hidden = !review.comparison;
+    error.textContent = review.error ?? "";
+    error.hidden = !review.error;
+    apply.disabled = !review.comparison;
+}
+
+function closeAssemblyReview() {
+    if (!assemblyPanel) return;
+    assemblyPanel = null;
+    send("assembly_cancel");
 }
 
 function showExtensions() {
@@ -570,7 +682,8 @@ function showHelp() {
         "F4 Mode · Text, Hex, Decode",
         "F5 Goto · File offset, relative offset or mapped address",
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
-        "F7 Search · Text or hexadecimal bytes",
+        "F7 Search · Text, hexadecimal bytes, or instructions",
+        "Shift+F7 or Ctrl+R repeats the previous search. The Search dialog also offers Repeat previous search.",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F3 Edit · F9 prepares a download · Esc discards",
         "In Hex edit, Tab switches byte entry columns.",
@@ -690,6 +803,10 @@ terminal.addEventListener("keydown", (event) => {
         action = chooseFile;
     } else if (event.ctrlKey && key.toLowerCase() === "s" && frame?.editing && !exporting) {
         action = startExport;
+    } else if (frame && !frame.editing && !frame.searching && !frame.replaying && !exporting
+        && ((event.shiftKey && !event.ctrlKey && key === "F7")
+            || (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "r"))) {
+        action = repeatSearch;
     } else if (!event.ctrlKey && key === "F11" && frame && !frame.editing && !frame.searching && !exporting) {
         action = showExtensions;
     } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)
@@ -711,6 +828,7 @@ terminal.addEventListener("keydown", (event) => {
             action = () => send("move", { direction, row: ["ArrowUp", "ArrowDown"].includes(key), page: key.startsWith("Page") });
         } else if (!event.ctrlKey && frame.editing) {
             if (key === "Backspace") action = () => send("restore_previous");
+            else if (frame.mode === "Decode" && key === "Tab" && !event.shiftKey) action = assemble;
             else if (frame.mode === "Hex") {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });

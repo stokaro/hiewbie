@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use iced_x86::{
     Code, CpuidFeature, Decoder, DecoderOptions, Encoder, EncodingKind, Instruction, Mnemonic,
     OpCodeInfo, OpCodeOperandKind as Kind, OpKind, Register,
@@ -11,6 +13,124 @@ use crate::instructions::DecodeMode;
 enum BindError {
     Mismatch,
     Range(&'static str),
+}
+
+/// A selected near opcode keeps its displacement field and width when another
+/// form of the same mnemonic falls out of range.
+#[derive(Clone, Debug)]
+pub(super) struct BranchDisplacement {
+    field: Range<usize>,
+    target: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct X86BranchTemplate {
+    mode: DecodeMode,
+    bytes: Vec<u8>,
+    field: Range<usize>,
+}
+
+impl X86BranchTemplate {
+    pub(super) fn bind(
+        &self,
+        source: &Source,
+        mode: DecodeMode,
+    ) -> Result<(Vec<u8>, BranchDisplacement), AssemblyError> {
+        if self.mode != mode {
+            return Err(AssemblyError::UnsupportedProfile);
+        }
+        let [Operand::Number(target)] = source.operands.as_slice() else {
+            return Err(AssemblyError::UnsupportedForm(
+                "Expected a relative branch target",
+            ));
+        };
+        let displacement = BranchDisplacement::new(self.field.clone(), *target)?;
+        Ok((self.bytes.clone(), displacement))
+    }
+}
+
+impl BranchDisplacement {
+    pub(super) fn from_encoding(
+        source: &Source,
+        mode: DecodeMode,
+        address: VirtualAddress,
+        bytes: &[u8],
+    ) -> Result<Option<Self>, AssemblyError> {
+        let [Operand::Number(target)] = source.operands.as_slice() else {
+            return Ok(None);
+        };
+        let mut decoder =
+            Decoder::with_ip(mode.bitness(), bytes, address.get(), DecoderOptions::NONE);
+        let decoded = decoder.decode();
+        if !matches!(
+            decoded.op0_kind(),
+            OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64
+        ) {
+            return Ok(None);
+        }
+        let offsets = decoder.get_constant_offsets(&decoded);
+        let offset = offsets.immediate_offset();
+        let width = offsets.immediate_size();
+        if !matches!(width, 1 | 2 | 4) || offset + width > bytes.len() {
+            return Err(AssemblyError::UnsupportedForm(
+                "Invalid relative branch displacement field",
+            ));
+        }
+        Self::new(offset..offset + width, *target).map(Some)
+    }
+
+    fn new(field: Range<usize>, target: i128) -> Result<Self, AssemblyError> {
+        let target = u64::try_from(target).map_err(|_| {
+            AssemblyError::OutOfRange("Branch target is outside the virtual address space")
+        })?;
+        Ok(Self { field, target })
+    }
+
+    pub(super) fn template(&self, mode: DecodeMode, bytes: &[u8]) -> X86BranchTemplate {
+        let mut bytes = bytes.to_vec();
+        bytes[self.field.clone()].fill(0);
+        X86BranchTemplate {
+            mode,
+            bytes,
+            field: self.field.clone(),
+        }
+    }
+
+    fn displacement(&self, address: VirtualAddress, len: usize) -> Option<[u8; 16]> {
+        let end = address.get().checked_add(len as u64)?;
+        let displacement = i128::from(self.target) - i128::from(end);
+        fits_signed(displacement, (self.field.len() * 8) as u32).then(|| displacement.to_le_bytes())
+    }
+
+    pub(super) fn append_preview(
+        &self,
+        address: VirtualAddress,
+        template: &[u8],
+        output: &mut Vec<Option<u8>>,
+    ) {
+        let start = output.len();
+        output.extend(template.iter().copied().map(Some));
+        let field = &mut output[start + self.field.start..start + self.field.end];
+        match self.displacement(address, template.len()) {
+            Some(displacement) => {
+                for (cell, byte) in field.iter_mut().zip(displacement) {
+                    *cell = Some(byte);
+                }
+            }
+            None => field.fill(None),
+        }
+    }
+
+    pub(super) fn matches(&self, address: VirtualAddress, template: &[u8], actual: &[u8]) -> bool {
+        actual.len() == template.len()
+            && self
+                .displacement(address, template.len())
+                .is_some_and(|displacement| {
+                    actual[..self.field.start] == template[..self.field.start]
+                        && actual[self.field.end..] == template[self.field.end..]
+                        && actual[self.field.clone()] == displacement[..self.field.len()]
+                })
+    }
 }
 
 pub(super) fn encode(
@@ -50,61 +170,71 @@ pub(super) fn encode(
                 continue;
             }
         };
-        let rip_displacement = instruction
-            .is_ip_rel_memory_operand()
-            .then(|| instruction.memory_displacement64() as i64);
-        if rip_displacement.is_some() {
-            instruction.set_memory_displacement64(ip);
-        }
-        let mut encoder = Encoder::new(bitness);
-        let Ok(length) = encoder.encode(&instruction, ip) else {
-            if branch.is_some() {
-                range_error = Some("Branch target is outside the selected displacement width");
-            }
-            continue;
+        let vex_prefixes: &[(bool, u32)] = match info.encoding() {
+            EncodingKind::VEX if info.is_wig() => &[(false, 0), (true, 0), (true, 1)],
+            EncodingKind::VEX => &[(false, 0), (true, 0)],
+            _ => &[(false, 0)],
         };
-        let Some(end) = ip.checked_add(length as u64) else {
-            range_error = Some("Instruction end exceeds the virtual address space");
-            continue;
-        };
-        let mut bytes = encoder.take_buffer();
-        if let Some(displacement) = rip_displacement {
-            let Ok(target) = u64::try_from(i128::from(end) + i128::from(displacement)) else {
-                range_error = Some("RIP-relative address exceeds the virtual address space");
-                continue;
+        let base = instruction.memory_base();
+        let displacement_size = instruction.memory_displ_size();
+        let has_short_base_relative_form = base.is_gpr() && displacement_size <= 1;
+        // Iced represents the full displacement with the address size, even
+        // though 64-bit addressing encodes that displacement in four bytes.
+        let displacement_sizes = [
+            Some(displacement_size),
+            (has_short_base_relative_form && displacement_size == 0).then_some(1),
+            has_short_base_relative_form.then_some(base.size() as u32),
+        ];
+        let variants = displacement_sizes
+            .into_iter()
+            .flatten()
+            .flat_map(|size| vex_prefixes.iter().map(move |&prefix| (size, prefix)));
+        for (size, (prevent_vex2, ignored_w)) in variants {
+            let mut instruction = instruction;
+            instruction.set_memory_displ_size(size);
+            let mut encoder = Encoder::new(bitness);
+            encoder.set_prevent_vex2(prevent_vex2);
+            encoder.set_vex_wig(ignored_w);
+            let (bytes, end) = match encode_candidate(instruction, ip, encoder) {
+                Ok(encoded) => encoded,
+                Err(BindError::Mismatch) => {
+                    if branch.is_some() {
+                        range_error =
+                            Some("Branch target is outside the selected displacement width");
+                    }
+                    continue;
+                }
+                Err(BindError::Range(reason)) => {
+                    range_error = Some(reason);
+                    continue;
+                }
             };
-            instruction.set_memory_displacement64(target);
-            if !matches!(encoder.encode(&instruction, ip), Ok(size) if size == length) {
-                range_error = Some("RIP-relative displacement could not be encoded");
+            if let Some((target, bits)) = branch {
+                let displacement = i128::from(target) - i128::from(end);
+                if !fits_signed(displacement, bits) {
+                    range_error = Some("Branch target is outside the selected displacement width");
+                    continue;
+                }
+            }
+            // Reject reserved encodings and aliases that decode as another mnemonic,
+            // such as the accumulator XCHG opcode that is treated as NOP.
+            let decoded = Decoder::with_ip(bitness, &bytes, ip, DecoderOptions::NONE).decode();
+            if decoded.len() != bytes.len() || decoded.mnemonic() != source.mnemonic {
                 continue;
             }
-            bytes = encoder.take_buffer();
-        }
-        if let Some((target, bits)) = branch {
-            let displacement = i128::from(target) - i128::from(end);
-            if !fits_signed(displacement, bits) {
-                range_error = Some("Branch target is outside the selected displacement width");
-                continue;
+            if width != 0
+                && source
+                    .operands
+                    .iter()
+                    .any(|op| matches!(op, Operand::Memory(_)))
+                && memory_width
+                    .replace(width)
+                    .is_some_and(|previous| previous != width)
+            {
+                return Err(AssemblyError::AmbiguousMemorySize);
             }
+            encodings.push(bytes);
         }
-        // Reject reserved encodings and aliases that decode as another mnemonic,
-        // such as the accumulator XCHG opcode that is treated as NOP.
-        let decoded = Decoder::with_ip(bitness, &bytes, ip, DecoderOptions::NONE).decode();
-        if decoded.len() != bytes.len() || decoded.mnemonic() != source.mnemonic {
-            continue;
-        }
-        if width != 0
-            && source
-                .operands
-                .iter()
-                .any(|op| matches!(op, Operand::Memory(_)))
-            && memory_width
-                .replace(width)
-                .is_some_and(|previous| previous != width)
-        {
-            return Err(AssemblyError::AmbiguousMemorySize);
-        }
-        encodings.push(bytes);
     }
     if encodings.is_empty() {
         return Err(if let Some(reason) = range_error {
@@ -118,6 +248,49 @@ pub(super) fn encode(
     encodings.sort_by(|a, b| (a.len(), a).cmp(&(b.len(), b)));
     encodings.dedup();
     Ok(encodings)
+}
+
+fn encode_candidate(
+    mut instruction: Instruction,
+    ip: u64,
+    mut encoder: Encoder,
+) -> Result<(Vec<u8>, u64), BindError> {
+    let eip_relative = instruction.memory_base() == Register::EIP;
+    let ip_displacement = instruction
+        .is_ip_rel_memory_operand()
+        .then(|| instruction.memory_displacement64() as i32);
+    if ip_displacement.is_some() {
+        instruction.set_memory_displacement64(if eip_relative {
+            u64::from(ip as u32)
+        } else {
+            ip
+        });
+    }
+    let length = encoder
+        .encode(&instruction, ip)
+        .map_err(|_| BindError::Mismatch)?;
+    let end = ip.checked_add(length as u64).ok_or(BindError::Range(
+        "Instruction end exceeds the virtual address space",
+    ))?;
+    let mut bytes = encoder.take_buffer();
+    if let Some(displacement) = ip_displacement {
+        let target = if eip_relative {
+            Some(u64::from((end as u32).wrapping_add_signed(displacement)))
+        } else {
+            end.checked_add_signed(i64::from(displacement))
+        }
+        .ok_or(BindError::Range(
+            "RIP-relative address exceeds the virtual address space",
+        ))?;
+        instruction.set_memory_displacement64(target);
+        if !matches!(encoder.encode(&instruction, ip), Ok(size) if size == length) {
+            return Err(BindError::Range(
+                "Instruction-pointer-relative displacement could not be encoded",
+            ));
+        }
+        bytes = encoder.take_buffer();
+    }
+    Ok((bytes, end))
 }
 
 fn nop_encodings(bitness: u32, ip: u64) -> Result<Vec<Vec<u8>>, AssemblyError> {
@@ -191,7 +364,9 @@ fn supported_family(code: Code, info: &OpCodeInfo, bitness: u32) -> bool {
                     | XSAVEOPT
             )
         }),
-        EncodingKind::VEX => bitness != 16 && features == [AVX],
+        EncodingKind::VEX => {
+            bitness != 16 && matches!(features, [AVX] | [FMA] | [AES, AVX] | [PCLMULQDQ, AVX])
+        }
         _ => false,
     }
 }
@@ -320,7 +495,20 @@ fn bind(
                 instruction.set_op_register(index, register);
             }
             Operand::Number(value) => immediate(instruction, index, kind, value)?,
-            Operand::Memory(memory) => set_memory(instruction, index, kind, info, memory, bitness)?,
+            Operand::Memory(mut memory) => {
+                if memory.size.is_none() {
+                    memory.size = match source.mnemonic {
+                        Mnemonic::Nop => Some(if bitness == 16 { 2 } else { 4 }),
+                        Mnemonic::Call | Mnemonic::Jmp
+                            if source.branch_form != BranchForm::FarMemory =>
+                        {
+                            Some((bitness / 8) as usize)
+                        }
+                        _ => Option::None,
+                    };
+                }
+                set_memory(instruction, index, kind, info, memory, bitness)?;
+            }
             Operand::Far { selector, offset } => {
                 if (kind == farbr2_2 && bitness != 16) || (kind == farbr4_2 && bitness != 32) {
                     return Err(BindError::Mismatch);
@@ -390,19 +578,19 @@ fn set_memory(
     {
         return Err(BindError::Mismatch);
     }
-    if memory.base == Register::RIP {
+    if matches!(memory.base, Register::RIP | Register::EIP) {
         if bitness != 64 || kind == mem_offs || memory.index != Register::None {
             return Err(BindError::Mismatch);
         }
         if !fits_signed(memory.displacement, 32) {
             return Err(BindError::Range(
-                "RIP-relative displacement does not fit 32 bits",
+                "Instruction-pointer-relative displacement does not fit 32 bits",
             ));
         }
         instruction.set_op_kind(index, OpKind::Memory);
-        instruction.set_memory_base(Register::RIP);
+        instruction.set_memory_base(memory.base);
         instruction.set_segment_prefix(memory.segment);
-        instruction.set_memory_displ_size(8);
+        instruction.set_memory_displ_size(memory.base.size() as u32);
         instruction.set_memory_displacement64(memory.displacement as u64);
         return Ok(());
     }

@@ -121,6 +121,9 @@ one overwrite or piece-table change per character.
   available. Frontends encode text entry and display progress. The core owns
   any immutable byte case map alongside the encoded query. Applying a
   case map to the pattern and each read preserves raw match offsets.
+  Instruction search caps logical reads and decoder work per step. It
+  resumes a partial instruction read, the next part of a candidate sequence,
+  or x86 reverse look-behind with one instruction-sized buffer.
 - String collection carries partial Unicode code units and the current run
   across bounded reads. A result records the full source span and a bounded
   preview. The editor holds one result page and a bounded set of preceding
@@ -263,8 +266,9 @@ document overwrite limit. Short encodings preserve the remaining bytes.
 Explicit NOP padding uses single-byte x86 NOPs or aligned four-byte A64 NOPs.
 Before one atomic overwrite, the core rechecks the session, cursor, profile,
 generation, mapping, and original bytes in the reviewed span. The native
-[Decode assembler](commands.md#decode-assembler) owns presentation and key
-bindings and uses the same preview and apply APIs.
+[Decode assembler](commands.md#decode-assembler) owns its presentation and key
+bindings. The browser holds the reviewed patch in its worker and applies it
+only when the confirmation identifies the current preview.
 
 A fixed-width integer edit identifies its file offset, byte width, byte order,
 and value bits. Reading a field requires its full span to fit. The native bit
@@ -402,6 +406,15 @@ inspectable when the loader must resolve its contents. Decode and F6 use the
 same mapping and fixup checks. The reference worker retains the instruction,
 slot bytes, and physical relocation record at their independent offsets.
 
+LE/LX analysis keeps file write spans and loader provenance. A checked
+local 32-bit offset fixup can supply either an absolute indirect operand
+or its pointer value. A self-relative fixup can supply the destination of
+an exact trailing x86-32 rel32 operand when the instruction prefix is
+untouched. Decode and F6 share that validation. A valid cross-page pair
+retains both format records and publishes one source at the stored field
+with the origin record. Stored fragments of a partially backed fixup
+still block conflicting references.
+
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that
@@ -486,7 +499,11 @@ rebase and bind streams, chained fixups, and indirect symbols. A bounded step
 can stop inside a command, a stored pointer, a repeated opcode, or a symbol
 name. Chain validation retains the page's visit history across steps and
 discards a failed segment's partial results. The completed inventory is
-published after checking the selected member's binding slots.
+published after checking the selected member's binding slots. A missing
+chained import name still leaves the encoded import index and a checked
+slot for the conflict check. An ARM64 format 14 rebase uses its explicit
+segment to validate the preferred target's file backing, including when
+another segment starts at the same numeric address as a one-past-end target.
 Each scan step probes at most 256 indirect branch candidates. It yields at
 the next instruction start when the probe budget is spent, and holds back
 a later data hit until the code scan reaches its offset.

@@ -1,8 +1,9 @@
 //! Delayed and bound imports are independent PE directories.
 
 use super::{
-    Directory, ImportSource, LE, MAX_SYMBOLS, RVA_END, Reader, Symbol, SymbolKind, SymbolTable,
-    SymbolTarget, Thunks, directory_offset, map, name, parse_thunks, thunk, u16_at, u32_at,
+    Directory, ImportSource, LE, MAX_SYMBOLS, PeImportDescriptor, PeImportKind, RVA_END, Reader,
+    Symbol, SymbolKind, SymbolTable, SymbolTarget, Thunks, directory_offset, map, name,
+    parse_thunks, thunk, u16_at, u32_at,
 };
 use crate::ByteSource;
 use crate::formats::{BinaryFormat, Executable, FormatError};
@@ -168,6 +169,7 @@ pub(super) fn delay<S: ByteSource>(
             unload,
         } = imports;
         let library = name(reader, image, library, RVA_END)?;
+        let first = table.entries.len();
         let entries = parse_thunks(
             reader,
             image,
@@ -190,15 +192,25 @@ pub(super) fn delay<S: ByteSource>(
             }
         }
         let timestamp = u32_at(&words, 28, LE);
+        let symbols = first..table.entries.len();
         dependency(
             reader,
             table,
             at,
             32,
-            library,
+            library.clone(),
             format!(
                 "delay-load DLL descriptor; INT RVA 0x{lookup:X}; IAT RVA 0x{iat:X}; optional bound/unload IAT RVAs 0x{bound:X}/0x{unload:X}; timestamp 0x{timestamp:08X}"
             ),
+        )?;
+        reader.push_pe_import_descriptor(
+            table,
+            PeImportDescriptor {
+                kind: PeImportKind::Delay,
+                name: library,
+                record: reader.range(at, 32)?,
+                symbols,
+            },
         )?;
     }
     Err(FormatError::Limit {

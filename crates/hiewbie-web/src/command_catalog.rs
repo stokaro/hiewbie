@@ -61,6 +61,12 @@ pub(crate) fn support(id: &str) -> Support {
         "analysis.open-header" | "analysis.choose-profile" | "analysis.cycle-x86-width" => {
             Unsupported("This command needs the native analysis controls.")
         }
+        "analysis.narrow-opcode-column"
+        | "analysis.widen-opcode-column"
+        | "analysis.toggle-import-names"
+        | "analysis.toggle-ne-ordinals" => {
+            Unsupported("The browser uses its own Decode presentation.")
+        }
         "edit.open-insert" => Unsupported("Browser editing supports fixed-length overwrites only."),
         "view.quit" => Unsupported("Close the browser tab to leave this session."),
         "text.toggle-wrap"
@@ -86,6 +92,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "edit.undo"
         | "edit.redo"
         | "edit.write-integer"
+        | "edit.replay-assembly"
         | "edit.nop-instruction"
         | "block.toggle"
         | "block.clear"
@@ -114,6 +121,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.symbol-record"
         | "navigate.structure-target"
         | "navigate.structure-decode"
+        | "navigate.structure-hex"
         | "navigate.structure-record"
         | "analysis.select-slice"
         | "analysis.set-architecture"

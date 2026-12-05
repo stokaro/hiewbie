@@ -7,11 +7,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{
-    BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
-    ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget, DecodeMode, DisplayBaseRequest,
-    DosAddress, Editor, Effect, EncodedCharacter, Endian, Error, FileNavigation, FileOffset,
-    FileRange, IntegerEditor, IntegerTarget, IntegerWidth, Operation, StructureRef, ViewControl,
-    ViewMode, VirtualAddress,
+    AssemblyPadding, AssemblyReplay, BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer,
+    BookmarkCommand, BookmarkViewport, ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget,
+    DecodeMode, DisplayBaseRequest, DosAddress, Editor, Effect, EncodedCharacter, Endian, Error,
+    FileNavigation, FileOffset, FileRange, IntegerEditor, IntegerTarget, IntegerWidth, Operation,
+    StructureRef, ViewControl, ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
 use crate::ReferenceScope;
@@ -330,6 +330,54 @@ impl Argument for EncodedCharacter {
     }
 }
 
+impl Argument for AssemblyReplay {
+    const KIND: &'static str = "reviewed-assembly-patch";
+
+    fn decode(value: &Value) -> Option<Self> {
+        let fields = value.as_object()?;
+        if fields.len() != 7 {
+            return None;
+        }
+        let encoding = fields.get("encoding")?.as_array()?;
+        let mut bytes = [0; crate::instructions::MAX_INSTRUCTION_BYTES];
+        let bytes = bytes.get_mut(..encoding.len())?;
+        for (byte, value) in bytes.iter_mut().zip(encoding) {
+            *byte = u8::decode(value)?;
+        }
+        let digest = fields.get("original_sha256")?.as_array()?;
+        let mut expected = [0; 32];
+        if digest.len() != expected.len() {
+            return None;
+        }
+        for (byte, value) in expected.iter_mut().zip(digest) {
+            *byte = u8::decode(value)?;
+        }
+        Self::new(
+            FileRange {
+                offset: FileOffset::decode(fields.get("offset")?)?,
+                len: u64::decode(fields.get("span")?)?,
+            },
+            VirtualAddress::decode(fields.get("address")?)?,
+            DecodeMode::decode(fields.get("mode")?)?,
+            bytes,
+            AssemblyPadding::decode(fields.get("padding")?)?,
+            expected,
+        )
+    }
+
+    fn encode(self) -> Value {
+        serde_json::json!({
+            "offset": self.offset.encode(),
+            "address": self.address.encode(),
+            "span": u64::from(self.span).encode(),
+            "mode": self.mode.encode(),
+            "encoding": self.encoding(),
+            "padding": self.padding.encode(),
+            "original_sha256": self.expected,
+        })
+    }
+}
+
 impl Argument for DisplayBaseRequest {
     const KIND: &'static str = "display-base-expression";
 
@@ -380,6 +428,9 @@ choices!(DecodeMode, "decode-mode", {
     "thumb" => DecodeMode::Thumb, "aarch64" => DecodeMode::Aarch64,
 });
 choices!(Endian, "endian", {"little" => Endian::Little, "big" => Endian::Big});
+choices!(AssemblyPadding, "assembly-padding", {
+    "preserve" => AssemblyPadding::Preserve, "nop" => AssemblyPadding::Nop,
+});
 choices!(ReferenceScope, "reference-scope", {
     "image" => ReferenceScope::Image, "selection" => ReferenceScope::Selection,
     "region" => ReferenceScope::Region
@@ -492,7 +543,7 @@ command_catalog! {
         [] => Command::OpenExtensions;
     Command::RunExtension(operation) => "extensions.run", "Run a validated portable extension operation", Editor,
         [operation: Operation => operation] => Command::RunExtension(operation);
-    Command::GotoSymbol(index) => "navigate.symbol", "Follow a file-backed symbol definition or import pointer slot", Editor,
+    Command::GotoSymbol(index) => "navigate.symbol", "Follow a checked definition, import pointer slot, or PE forwarder string", Editor,
         [index: usize => index] => Command::GotoSymbol(index);
     Command::GotoSymbolRecord(index) => "navigate.symbol-record", "Follow the backing metadata record for a symbol", Editor,
         [index: usize => index] => Command::GotoSymbolRecord(index);
@@ -520,6 +571,8 @@ command_catalog! {
         [placement: BlockPlacement => placement] => Command::TransferBlock { transfer: BlockTransfer::Move, placement };
     Command::OpenAssembly => "edit.open-assembly", "Open the assembler at the current Code edit address", Frontend,
         [] => Command::OpenAssembly;
+    Command::ReplayAssembly(patch) => "edit.replay-assembly", "Apply an instruction encoding after checking the reviewed address, mode, and bytes", Editor,
+        [patch: AssemblyReplay => patch] => Command::ReplayAssembly(patch);
     Command::NopInstruction => "edit.nop-instruction", "Replace the current instruction with architecture-appropriate NOPs", Editor,
         [] => Command::NopInstruction;
     Command::OpenIntegerEdit(editor) => "edit.open-integer", "Read the selected numeric field and open its editor", Frontend,
@@ -616,6 +669,8 @@ command_catalog! {
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructure(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::GotoStructureInCode(reference) => "navigate.structure-decode", "Follow a checked metadata target and open Decode", Editor,
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureInCode(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
+    Command::GotoStructureInHex(reference) => "navigate.structure-hex", "Follow a checked metadata target and open Hex", Editor,
+        [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureInHex(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::GotoStructureRecord(reference) => "navigate.structure-record", "Go to the exact backing bytes of a metadata record", Editor,
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureRecord(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::SelectSlice(index) => "analysis.select-slice", "Select a universal Mach-O image independently of host CPU", Editor,
@@ -688,6 +743,14 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Profiles);
     Command::ViewControl(ViewControl::Bitness) => "analysis.cycle-x86-width", "Cycle x86 decoding width", Frontend,
         [] => Command::ViewControl(ViewControl::Bitness);
+    Command::ViewControl(ViewControl::NarrowOpcodeColumn) => "analysis.narrow-opcode-column", "Shorten the Decode opcode column", Frontend,
+        [] => Command::ViewControl(ViewControl::NarrowOpcodeColumn);
+    Command::ViewControl(ViewControl::WidenOpcodeColumn) => "analysis.widen-opcode-column", "Widen the Decode opcode column", Frontend,
+        [] => Command::ViewControl(ViewControl::WidenOpcodeColumn);
+    Command::ViewControl(ViewControl::ToggleCodeImportNames) => "analysis.toggle-import-names", "Show or hide PE import names in Decode", Frontend,
+        [] => Command::ViewControl(ViewControl::ToggleCodeImportNames);
+    Command::ViewControl(ViewControl::ToggleNeOrdinalNames) => "analysis.toggle-ne-ordinals", "Load or show NE ordinal names in Decode", Frontend,
+        [] => Command::ViewControl(ViewControl::ToggleNeOrdinalNames);
     Command::ViewControl(ViewControl::Insert) => "edit.open-insert", "Insert bytes at the cursor", Frontend,
         [] => Command::ViewControl(ViewControl::Insert);
     Command::ViewControl(ViewControl::Quit) => "view.quit", "Exit while keeping the modification time", Frontend,
@@ -748,6 +811,11 @@ mod tests {
                             "byte-pattern" | "encoded-character-bytes" => json!([0x90]),
                             "display-base-expression" => json!("*0x100"),
                             "cursor-offset-target" => json!({"width": "word", "mode": "hex"}),
+                            "reviewed-assembly-patch" => json!({
+                                "offset": 0, "address": 0, "span": 1, "mode": "x86-32",
+                                "encoding": [0x90], "padding": "preserve",
+                                "original_sha256": vec![0_u8; 32],
+                            }),
                             _ => json!(1),
                         }
                     };
@@ -761,6 +829,36 @@ mod tests {
             let encoded = serde_json::to_vec(&resolved.request().unwrap()).unwrap();
             let request: CommandRequest = serde_json::from_slice(&encoded).unwrap();
             assert_eq!(request.resolve().unwrap(), resolved, "{}", info.id);
+        }
+    }
+
+    #[test]
+    fn assembly_replay_rejects_malformed_patch_arguments() {
+        let valid = json!({
+            "offset": "0x100000000", "address": "0x140000000", "span": 4,
+            "mode": "aarch64", "encoding": [0x1f, 0x20, 3, 0xd5],
+            "padding": "nop", "original_sha256": vec![0_u8; 32],
+        });
+        for (field, invalid) in [
+            ("encoding", json!(vec![0_u8; 16])),
+            ("encoding", json!([0x90])),
+            ("original_sha256", json!(vec![0_u8; 31])),
+            ("span", json!(crate::MAX_EDIT_BYTES + 1)),
+            ("span", json!(5)),
+            ("address", json!("0x140000001")),
+            ("mode", json!("thumb")),
+        ] {
+            let mut patch = valid.clone();
+            patch[field] = invalid;
+            let arguments = Map::from_iter([("patch".into(), patch)]);
+            assert_eq!(
+                resolve_command("edit.replay-assembly", &arguments).unwrap_err(),
+                CommandRequestError::InvalidArgument {
+                    name: "patch",
+                    kind: "reviewed-assembly-patch",
+                },
+                "{field}",
+            );
         }
     }
 

@@ -44,12 +44,12 @@ thumb	AFF30280	wfe.w	wfe.w	unsupported-halfword	nop.w
 thumb	AFF30380	wfi.w	wfi.w	unsupported-halfword	nop.w
 thumb	AFF30480	sev.w	sev.w	unsupported-halfword	nop.w
 thumb	AFF3F980	dbg #9	dbg.w 0x9	unsupported-halfword	nop.w
-arm	950F17EE	mrc p15, #0, r0, c7, c5, #4	mrc p15, 0, r0, c7, c5, 4	unsupported	unsupported
-arm	950E07EE	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	unsupported	unsupported
-arm	950F27EE	mcr p15, #1, r0, c7, c5, #4	mcr p15, 1, r0, c7, c5, 4	unsupported	unsupported
+arm	950F17EE	mrc p15, #0, r0, c7, c5, #4	mrc p15, 0, r0, c7, c5, 4	mrc p15, 0, r0, c7, c5, 4	mrc p15, 0, r0, c7, c5, 4
+arm	950E07EE	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	mcr p14, 0, r0, c7, c5, 4	mcr p14, 0, r0, c7, c5, 4
+arm	950F27EE	mcr p15, #1, r0, c7, c5, #4	mcr p15, 1, r0, c7, c5, 4	mcr p15, 1, r0, c7, c5, 4	mcr p15, 1, r0, c7, c5, 4
 thumb	07EE95DF	Thumb ISB with Rt=SP	invalid	invalid-halfword	invalid
 thumb	07EE95FF	Thumb ISB with Rt=PC	invalid	invalid-halfword	invalid
-thumb	07EE950E	Thumb ISB field with coprocessor 14	unknown	invalid-halfword	unknown
+thumb	07EE950E	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	invalid-halfword	mcr p14, 0, r0, c7, c5, 4
 # CRC forms assembled by LLVM MC 23.1.6 for armv8a-none-eabi with +crc.
 arm	442003e1	crc32b r2, r3, r4	crc32b r2, r3, r4	unsupported	unsupported
 arm	4ae02be1	crc32h lr, r11, r10	crc32h lr, r11, r10	unsupported	unsupported
@@ -92,3 +92,153 @@ arm	0000B3E8	LDM with empty register list	invalid	invalid	invalid
 arm	1100BFE8	LDM with PC base	invalid	invalid	invalid
 arm	0100F2E8	user LDM with writeback	invalid	invalid	invalid
 arm	0140E2E8	user STM with writeback	invalid	invalid	invalid
+# DDI 0406C.d A8.8.59–62, A8.8.200–203, B9.3.5–6 and B9.3.17.
+arm	1000B3E9	ldmib r3!, {r4}	ldmib r3!, {r4}	ldmib r3!, {r4}	ldmib r3!, {r4}
+arm	1080F319	ldmibne r3!, {r4, pc}^	ldmibne r3!, {r4, pc}^	ldmibne r3!, {r4, pc}^	ldmibne r3!, {r4, pc}^
+arm	1800D319	ldmibne r3, {r3, r4}^	ldmibne r3, {r3, r4}^	ldmibne r3, {r3, r4}^	ldmibne r3, {r3, r4}^
+arm	1800B3E9	writeback overlaps a load destination	invalid	ldmib r3!, {r3, r4}	ldmib r3!, {r3, r4}
+arm	1880F3E9	writeback overlaps the exception-return load list	invalid	ldmib r3!, {r3, r4, pc}^	ldmib r3!, {r3, r4, pc}^
+arm	08A0FDE8	SP writeback overlaps the exception-return load list	invalid	ldm sp!, {r3, sp, pc}^	ldm sp!, {r3, sp, pc}^
+arm	0C00A3E9	stmib r3!, {r2, r3}	stmib r3!, {r2, r3}	stmib r3!, {r2, r3}	stmib r3!, {r2, r3}
+arm	1800A319	stmibne r3!, {r3, r4}	stmibne r3!, {r3, r4}	stmibne r3!, {r3, r4}	stmibne r3!, {r3, r4}
+arm	1840C319	stmibne r3, {r3, r4, lr}^	stmibne r3, {r3, r4, lr}^	stmibne r3, {r3, r4, lr}^	stmibne r3, {r3, r4, lr}^
+# Generic coprocessor forms assembled with LLVM MC 23.1.6 for armv6 and thumbv6t2.
+# Mutations exercise DDI 0100I A3.15/A5.5 and DDI 0406C.d A5-22 to A5-24, A6-30.
+arm	83C5CA1E	cdpne p5, #12, c12, c10, c3, #4	cdpne p5, 12, c12, c10, c3, 4	cdpne p5, 12, c12, c10, c3, 4	cdpne p5, 12, c12, c10, c3, 4
+thumb	CAEE83C5	cdp p5, #12, c12, c10, c3, #4	cdp p5, 12, c12, c10, c3, 4	unsupported-halfword	cdp p5, 12, c12, c10, c3, 4
+arm	83C52AFE	cdp2 p5, #2, c12, c10, c3, #4	cdp2 p5, 2, c12, c10, c3, 4	cdp2 p5, 2, c12, c10, c3, 4	cdp2 p5, 2, c12, c10, c3, 4
+thumb	2AFE83C5	cdp2 p5, #2, c12, c10, c3, #4	cdp2 p5, 2, c12, c10, c3, 4	unsupported-halfword	cdp2 p5, 2, c12, c10, c3, 4
+arm	100F10EE	mrc p15, #0, r0, c0, c0, #0	mrc p15, 0, r0, c0, c0, 0	mrc p15, 0, r0, c0, c0, 0	mrc p15, 0, r0, c0, c0, 0
+thumb	10EE100F	mrc p15, #0, r0, c0, c0, #0	mrc p15, 0, r0, c0, c0, 0	unsupported-halfword	mrc p15, 0, r0, c0, c0, 0
+arm	11FE10EE	mrc p14, #0, apsr_nzcv, c0, c1, #0	mrc p14, 0, apsr_nzcv, c0, c1, 0	mrc p14, 0, apsr_nzcv, c0, c1, 0	mrc p14, 0, apsr_nzcv, c0, c1, 0
+thumb	10EE11FE	mrc p14, #0, apsr_nzcv, c0, c1, #0	mrc p14, 0, apsr_nzcv, c0, c1, 0	unsupported-halfword	mrc p14, 0, apsr_nzcv, c0, c1, 0
+arm	B73544FE	mcr2 p5, #2, r3, c4, c7, #5	mcr2 p5, 2, r3, c4, c7, 5	mcr2 p5, 2, r3, c4, c7, 5	mcr2 p5, 2, r3, c4, c7, 5
+thumb	44FEB735	mcr2 p5, #2, r3, c4, c7, #5	mcr2 p5, 2, r3, c4, c7, 5	unsupported-halfword	mcr2 p5, 2, r3, c4, c7, 5
+arm	B73554FE	mrc2 p5, #2, r3, c4, c7, #5	mrc2 p5, 2, r3, c4, c7, 5	mrc2 p5, 2, r3, c4, c7, 5	mrc2 p5, 2, r3, c4, c7, 5
+thumb	54FEB735	mrc2 p5, #2, r3, c4, c7, #5	mrc2 p5, 2, r3, c4, c7, 5	unsupported-halfword	mrc2 p5, 2, r3, c4, c7, 5
+arm	C32544EC	mcrr p5, #12, r2, r4, c3	mcrr p5, 12, r2, r4, c3	mcrr p5, 12, r2, r4, c3	mcrr p5, 12, r2, r4, c3
+thumb	44ECC325	mcrr p5, #12, r2, r4, c3	mcrr p5, 12, r2, r4, c3	unsupported-halfword	mcrr p5, 12, r2, r4, c3
+arm	C32554EC	mrrc p5, #12, r2, r4, c3	mrrc p5, 12, r2, r4, c3	mrrc p5, 12, r2, r4, c3	mrrc p5, 12, r2, r4, c3
+thumb	54ECC325	mrrc p5, #12, r2, r4, c3	mrrc p5, 12, r2, r4, c3	unsupported-halfword	mrrc p5, 12, r2, r4, c3
+arm	C32544FC	mcrr2 p5, #12, r2, r4, c3	mcrr2 p5, 12, r2, r4, c3	mcrr2 p5, 12, r2, r4, c3	mcrr2 p5, 12, r2, r4, c3
+thumb	44FCC325	mcrr2 p5, #12, r2, r4, c3	mcrr2 p5, 12, r2, r4, c3	unsupported-halfword	mcrr2 p5, 12, r2, r4, c3
+arm	C32554FC	mrrc2 p5, #12, r2, r4, c3	mrrc2 p5, 12, r2, r4, c3	mrrc2 p5, 12, r2, r4, c3	mrrc2 p5, 12, r2, r4, c3
+thumb	54FCC325	mrrc2 p5, #12, r2, r4, c3	mrrc2 p5, 12, r2, r4, c3	unsupported-halfword	mrrc2 p5, 12, r2, r4, c3
+arm	0446FDED	ldcl p6, c4, [sp, #16]!	ldcl p6, c4, [sp, 0x10]!	ldcl p6, c4, [sp, 0x10]!	ldcl p6, c4, [sp, 0x10]!
+thumb	FDED0446	ldcl p6, c4, [sp, #16]!	ldcl p6, c4, [sp, 0x10]!	invalid-halfword	ldcl p6, c4, [sp, 0x10]!
+arm	049822EC	stc p8, c9, [r2], #-16	stc p8, c9, [r2], -0x10	stc p8, c9, [r2], -0x10	stc p8, c9, [r2], -0x10
+thumb	22EC0498	stc p8, c9, [r2], #-16	stc p8, c9, [r2], -0x10	unsupported-halfword	stc p8, c9, [r2], -0x10
+arm	7F9882FC	stc2 p8, c9, [r2], {127}	stc2 p8, c9, [r2], {0x7f}	stc2 p8, c9, [r2], {0x7f}	stc2 p8, c9, [r2], {0x7f}
+thumb	82FC7F98	stc2 p8, c9, [r2], {127}	stc2 p8, c9, [r2], {0x7f}	unsupported-halfword	stc2 p8, c9, [r2], {0x7f}
+arm	000500EC	reserved coprocessor transfer selector	invalid	invalid	invalid
+thumb	00EC0005	reserved coprocessor transfer selector	invalid	unsupported-halfword	invalid
+arm	83CA2AFE	CDP2 with reserved p10	invalid	invalid	invalid
+thumb	2AFE83CA	CDP2 with reserved p10	invalid	unsupported-halfword	invalid
+arm	95FF07EE	MCR with PC source	invalid	invalid	invalid
+arm	C32542EC	MCRR with identical sources	mcrr p5, 12, r2, r2, c3	invalid	invalid
+arm	C32552EC	MRRC with identical destinations	invalid	invalid	invalid
+thumb	42ECC325	MCRR with identical sources	mcrr p5, 12, r2, r2, c3	unsupported-halfword	invalid
+thumb	44ECC3F5	MCRR with PC source	invalid	unsupported-halfword	invalid
+thumb	4DECC325	MCRR with SP source	invalid	invalid-halfword	invalid
+thumb	8FFC7F98	STC2 with PC base	invalid	unsupported-halfword	invalid
+thumb	9FFC0246	LDC2 with unindexed PC base	invalid	unsupported-halfword	invalid
+# A32 synchronization controls from LLVM MC 23.1.6 for armv6. Mutations use DDI 0100I.
+arm	911002E1	swp r1, r1, [r2]	swp r1, r1, [r2]	swp r1, r1, [r2]	swp r1, r1, [r2]
+arm	94304511	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]
+arm	9F3F93E1	ldrex r3, [r3]	ldrex r3, [r3]	ldrex r3, [r3]	ldrex r3, [r3]
+arm	964F86E1	strex r4, r6, [r6]	strex r4, r6, [r6]	strex r4, r6, [r6]	strex r4, r6, [r6]
+arm	911102E1	SWP with changed fixed field	invalid	invalid	invalid
+arm	91F002E1	SWP with PC destination	invalid	invalid	invalid
+arm	91100FE1	SWP with PC base	invalid	invalid	invalid
+arm	9F1002E1	SWP with PC source	invalid	invalid	invalid
+arm	921001E1	SWP with base and destination equal	invalid	invalid	invalid
+arm	921002E1	SWP with base and source equal	invalid	invalid	invalid
+arm	94314511	SWPB with changed fixed field	invalid	invalid	invalid
+arm	9F2093E1	LDREX with changed high fixed field	invalid	invalid	invalid
+arm	9E2F93E1	LDREX with changed low fixed field	invalid	invalid	invalid
+arm	9F2F9FE1	LDREX with PC base	invalid	invalid	invalid
+arm	9FFF93E1	LDREX with PC destination	invalid	invalid	invalid
+arm	954086E1	STREX with changed fixed field	invalid	invalid	invalid
+arm	956F86E1	STREX with base and status destination equal	invalid	invalid	invalid
+arm	955F86E1	STREX with source and status destination equal	invalid	invalid	invalid
+arm	954F8FE1	STREX with PC base	invalid	invalid	invalid
+arm	95FF86E1	STREX with PC status destination	invalid	invalid	invalid
+arm	9F4F86E1	STREX with PC data source	invalid	invalid	invalid
+# A32 and T32 PSR controls from LLVM MC 23.1.6 targeting armv7a, armv7ve, or thumbv8a.
+# Fixed-field mutations and profile expectations use DDI 0100I A4.1.38–39 and DDI 0406C.d B9.3.8–12.
+arm	00000FE1	mrs r0, cpsr	mrs r0, cpsr	mrs r0, cpsr	mrs r0, cpsr
+arm	00C00F11	mrsne ip, cpsr	mrsne ip, cpsr	mrsne ip, cpsr	mrsne ip, cpsr
+arm	00D04FE1	mrs sp, spsr	mrs sp, spsr	mrs sp, spsr	mrs sp, spsr
+arm	01F028E1	msr apsr_nzcvq, r1	msr apsr_nzcvq, r1	msr apsr_nzcvq, r1	msr apsr_nzcvq, r1
+arm	01F024E1	msr apsr_g, r1	msr apsr_g, r1	msr apsr_g, r1	msr apsr_g, r1
+arm	01F02CE1	msr apsr_nzcvqg, r1	msr apsr_nzcvqg, r1	msr apsr_nzcvqg, r1	msr apsr_nzcvqg, r1
+arm	0EF06FE1	msr spsr_fsxc, lr	msr spsr_fsxc, lr	msr spsr_fsxc, lr	msr spsr_fsxc, lr
+arm	02F429E3	msr cpsr_fc, #0x02000000	msr cpsr_fc, 0x2000000	msr cpsr_fc, 0x2000000	msr cpsr_fc, 0x2000000
+arm	02F128E3	msr apsr_nzcvq, #0x80000000	msr apsr_nzcvq, 0x80000000	msr apsr_nzcvq, 0x80000000	msr apsr_nzcvq, 0x80000000
+arm	02F16823	msrhs spsr_f, #0x80000000	msrhs spsr_f, 0x80000000	msrhs spsr_f, 0x80000000	msrhs spsr_f, 0x80000000
+arm	00F00FE1	MRS with Rd=PC	invalid	invalid	invalid
+arm	000008E1	MRS with fixed register field=8	invalid	invalid	invalid
+arm	01000FE1	MRS with low fixed bit set	invalid	invalid	invalid
+arm	00040FE1	MRS with high fixed bit set	invalid	invalid	invalid
+arm	0FF028E1	MSR with Rm=PC	invalid	invalid	invalid
+arm	01E028E1	MSR with damaged fixed register field	invalid	invalid	invalid
+arm	0EF829E1	MSR with damaged fixed high bit	invalid	invalid	invalid
+arm	00F020E1	register MSR with zero CPSR mask	invalid	invalid	invalid
+arm	0EF060E1	register MSR with zero SPSR mask	invalid	invalid	invalid
+arm	00F060E3	immediate MSR with zero SPSR mask	invalid	invalid	invalid
+arm	02E128E3	immediate MSR with damaged fixed register field	invalid	invalid	invalid
+arm	000340E1	mrs r0, spsr_irq	mrs r0, spsr_irq	unsupported	unsupported
+arm	00F360E1	msr spsr_irq, r0	msr spsr_irq, r0	unsupported	unsupported
+thumb	EFF30080	mrs r0, cpsr	mrs.w r0, cpsr	unsupported-halfword	mrs.w r0, cpsr
+thumb	FFF3008E	mrs lr, spsr	mrs.w lr, spsr	unsupported-halfword	mrs.w lr, spsr
+thumb	81F30088	msr apsr_nzcvq, r1	msr.w apsr_nzcvq, r1	unsupported-halfword	msr.w apsr_nzcvq, r1
+thumb	9EF3008F	msr spsr_fsxc, lr	msr.w spsr_fsxc, lr	unsupported-halfword	msr.w spsr_fsxc, lr
+thumb	80F30081	msr cpsr_c, r0	msr.w cpsr_c, r0	unsupported-halfword	msr.w cpsr_c, r0
+thumb	EFF3008D	Armv8-A MRS with Rd=SP	mrs.w sp, cpsr	unsupported-halfword	invalid
+thumb	8DF30088	Armv8-A MSR with Rn=SP	msr.w apsr_nzcvq, sp	unsupported-halfword	invalid
+thumb	EFF3008F	MRS with Rd=PC	invalid	unsupported-halfword	invalid
+thumb	E7F30080	MRS with damaged fixed register field	invalid	unsupported-halfword	invalid
+thumb	EFF30180	MRS with low fixed bit set	invalid	unsupported-halfword	invalid
+thumb	EFF300A0	MRS with high fixed bit set	invalid	unsupported-halfword	invalid
+thumb	8FF30088	MSR with Rn=PC	invalid	unsupported-halfword	invalid
+thumb	80F30080	MSR with zero CPSR mask	invalid	unsupported-halfword	invalid
+thumb	90F30080	MSR with zero SPSR mask	invalid	unsupported-halfword	invalid
+thumb	81F30188	MSR with low fixed bit set	invalid	unsupported-halfword	invalid
+thumb	81F300A8	MSR with high fixed bit set	invalid	unsupported-halfword	invalid
+thumb	F0F33080	mrs r0, spsr_irq	mrs.w r0, spsr_irq	unsupported-halfword	unsupported
+thumb	90F33080	msr spsr_irq, r0	msr.w spsr_irq, r0	unsupported-halfword	unsupported
+# Exclusive and acquire/release controls from LLVM MC 23.1.6 for armv8a.
+arm	926FA4E1	strexd r6, r2, r3, [r4]	strexd r6, r2, r3, [r4]	unsupported	unsupported
+arm	9F2C93E1	lda r2, [r3]	lda r2, [r3]	unsupported	unsupported
+arm	9F2CD3E1	ldab r2, [r3]	ldab r2, [r3]	unsupported	unsupported
+arm	9F2CF3E1	ldah r2, [r3]	ldah r2, [r3]	unsupported	unsupported
+arm	9F2E93E1	ldaex r2, [r3]	ldaex r2, [r3]	unsupported	unsupported
+arm	9F2EB4E1	ldaexd r2, r3, [r4]	ldaexd r2, r3, [r4]	unsupported	unsupported
+arm	9F2ED3E1	ldaexb r2, [r3]	ldaexb r2, [r3]	unsupported	unsupported
+arm	9F2EF3E1	ldaexh r2, [r3]	ldaexh r2, [r3]	unsupported	unsupported
+arm	92FC83E1	stl r2, [r3]	stl r2, [r3]	unsupported	unsupported
+arm	92FCC3E1	stlb r2, [r3]	stlb r2, [r3]	unsupported	unsupported
+arm	92FCE3E1	stlh r2, [r3]	stlh r2, [r3]	unsupported	unsupported
+arm	926E84E1	stlex r6, r2, [r4]	stlex r6, r2, [r4]	unsupported	unsupported
+arm	926EA4E1	stlexd r6, r2, r3, [r4]	stlexd r6, r2, r3, [r4]	unsupported	unsupported
+arm	926EC4E1	stlexb r6, r2, [r4]	stlexb r6, r2, [r4]	unsupported	unsupported
+arm	926EE4E1	stlexh r6, r2, [r4]	stlexh r6, r2, [r4]	unsupported	unsupported
+arm	9F2EF311	ldaexhne r2, [r3]	ldaexhne r2, [r3]	unsupported	unsupported
+thumb	DDE87F32	ldrexd r3, r2, [sp]	ldrexd r3, r2, [sp]	invalid-halfword	unsupported
+thumb	CDE87633	strexd r6, r3, r3, [sp]	strexd r6, r3, r3, [sp]	invalid-halfword	unsupported
+thumb	D3E8AF2F	lda r2, [r3]	lda r2, [r3]	invalid-halfword	unsupported
+thumb	D3E88F2F	ldab r2, [r3]	ldab r2, [r3]	invalid-halfword	unsupported
+thumb	D3E89F2F	ldah r2, [r3]	ldah r2, [r3]	invalid-halfword	unsupported
+thumb	D3E8EF2F	ldaex r2, [r3]	ldaex r2, [r3]	invalid-halfword	unsupported
+thumb	D4E8FF23	ldaexd r2, r3, [r4]	ldaexd r2, r3, [r4]	unsupported-halfword	unsupported
+thumb	D3E8CF2F	ldaexb r2, [r3]	ldaexb r2, [r3]	invalid-halfword	unsupported
+thumb	D3E8DF2F	ldaexh r2, [r3]	ldaexh r2, [r3]	invalid-halfword	unsupported
+thumb	C3E8AF2F	stl r2, [r3]	stl r2, [r3]	invalid-halfword	unsupported
+thumb	C3E88F2F	stlb r2, [r3]	stlb r2, [r3]	invalid-halfword	unsupported
+thumb	C3E89F2F	stlh r2, [r3]	stlh r2, [r3]	invalid-halfword	unsupported
+thumb	C4E8E62F	stlex r6, r2, [r4]	stlex r6, r2, [r4]	unsupported-halfword	unsupported
+thumb	C4E8F623	stlexd r6, r2, r3, [r4]	stlexd r6, r2, r3, [r4]	unsupported-halfword	unsupported
+thumb	C4E8C62F	stlexb r6, r2, [r4]	stlexb r6, r2, [r4]	unsupported-halfword	unsupported
+thumb	C4E8D62F	stlexh r6, r2, [r4]	stlexh r6, r2, [r4]	unsupported-halfword	unsupported
+thumb	53E803DF	ldrex sp, [r3, #12]	ldrex sp, [r3, 0xc]	invalid-halfword	unsupported
+thumb	46E8035D	strex sp, r5, [r6, #12]	strex sp, r5, [r6, 0xc]	unsupported-halfword	unsupported

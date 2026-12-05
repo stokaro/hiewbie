@@ -1,7 +1,4 @@
-use super::*;
-
-#[path = "../../../../tests/fixtures/pe_loader.rs"]
-mod fixture;
+use super::{pe_loader_fixture as fixture, *};
 
 #[test]
 fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {
@@ -14,13 +11,97 @@ fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {
     assert!(output.contains("Parsed imports"));
     assert!(output.contains("slot VA 401250 probe.dll!named_symbol"));
     assert!(output.contains("Record FO 420+8"));
-    key(&mut ui, KeyCode::Enter);
+    assert!(output.contains("Enter reference / J slot / R record"));
+    key(&mut ui, KeyCode::Char('j'));
     assert_eq!(ui.editor.cursor().get(), fixture::IAT as u64);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), fixture::LOOKUP as u64);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position() {
+    for bits in [32, 64] {
+        let original = fixture::with_ordinary_import(bits, false, false);
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let origin = FileOffset::new(fixture::CODE as u64);
+        ui.dispatch(Command::Goto(origin));
+        let history = ui.editor.navigation_order();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        let all = screen(&mut ui, 100, 25);
+        assert!(all.contains("ordinary_symbol") && all.contains("named_symbol"));
+        key(&mut ui, KeyCode::F(7));
+        let ordinary = screen(&mut ui, 80, 25);
+        assert!(ordinary.contains("Import DLLs") && ordinary.contains("probe.dll  FO 700+14"));
+        key(&mut ui, KeyCode::Enter);
+        let filtered = screen(&mut ui, 80, 25);
+        assert!(filtered.contains("probe.dll | 1 entries") && filtered.contains("ordinary_symbol"));
+        assert!(!filtered.contains("named_symbol") && !filtered.contains("forward.dll"));
+
+        key(&mut ui, KeyCode::F(8));
+        let delay = screen(&mut ui, 100, 25);
+        assert!(delay.contains("Delay DLLs") && delay.contains("probe.dll  FO 300+20"));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 80, 25), filtered);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Enter);
+        let filtered = screen(&mut ui, 100, 25);
+        assert!(filtered.contains("probe.dll | 2 entries"));
+        assert!(filtered.contains("named_symbol") && filtered.contains("probe.dll!#17"));
+        assert!(!filtered.contains("ordinary_symbol") && !filtered.contains("forward.dll"));
+
+        key(&mut ui, KeyCode::F(6));
+        assert_eq!(screen(&mut ui, 100, 25), all);
+        key(&mut ui, KeyCode::Esc);
+        let header = screen(&mut ui, 100, 25);
+        assert!(header.contains("Import") && !header.contains("Parsed imports"));
+        assert_eq!(ui.editor.cursor(), origin);
+        assert_eq!(ui.editor.navigation_order(), history);
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('r'));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor().get(), fixture::DELAY as u64);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_dll_picker_handles_empty_and_stale_descriptors() {
+    let original = fixture::image(64, false);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("No DLL descriptors available"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Import DLLs"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(8));
+    let origin = ui.editor.cursor();
+    let history = ui.editor.navigation_order();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x380), b"X")
+        .unwrap();
+    for action in [KeyCode::Enter, KeyCode::Char('j'), KeyCode::Char('r')] {
+        ui.message.clear();
+        key(&mut ui, action);
+        assert!(ui.message.contains("stale"));
+        assert_eq!(ui.editor.cursor(), origin);
+        assert_eq!(ui.editor.navigation_order(), history);
+    }
+    let stale = screen(&mut ui, 80, 25);
+    assert!(stale.contains("Metadata selection is stale"), "{stale}");
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 100, 25).contains("Xrobe.dll  FO 300+20"));
 }
 
 #[test]
@@ -36,9 +117,399 @@ fn bound_dependency_can_follow_its_record_with_no_runtime_target() {
     assert!(output.contains("forward.dll"));
     assert!(output.contains("bound forwarder from probe.dll"));
     key(&mut ui, KeyCode::Enter);
+    assert!(ui.message.contains("no checked import pointer slot"));
+    assert!(!ui.editor.is_searching_references());
+    assert_eq!(ui.editor.cursor().get(), 0);
+    key(&mut ui, KeyCode::Char('j'));
     assert!(ui.message.contains("no file-backed target"));
     assert_eq!(ui.editor.cursor().get(), 0);
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), (fixture::BOUND + 8) as u64);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn decode_names_pe_import_operands_and_preserves_checked_slots() {
+    for bits in [32, 64] {
+        let mut original = fixture::image(bits, false);
+        let wide = bits == 64;
+        let width = usize::from(bits / 8);
+        let jump = fixture::CODE + 16;
+        let mov = fixture::CODE + 24;
+        let pointer = |field: usize, slot: usize| {
+            if wide {
+                (slot - field - 4) as u32
+            } else {
+                fixture::BASE as u32 + fixture::rva(slot)
+            }
+        };
+        original[jump + 1] = 0x25;
+        fixture::dword(
+            &mut original,
+            jump + 2,
+            pointer(jump + 2, fixture::IAT + width),
+        );
+        original[mov..mov + 2].copy_from_slice(&[0x8b, 0x05]);
+        fixture::dword(&mut original, mov + 2, pointer(mov + 2, fixture::IAT));
+        if !wide {
+            // Exercise the same slots through the ordinary PE import directory.
+            let dirs = 0x98 + 96;
+            original[dirs + 13 * 8..dirs + 14 * 8].fill(0);
+            fixture::dword(&mut original, dirs + 8, fixture::rva(fixture::DELAY));
+            fixture::dword(&mut original, dirs + 12, 40);
+            original[fixture::DELAY..fixture::DELAY + 64].fill(0);
+            for (field, offset) in [(0, fixture::LOOKUP), (12, 0x380), (16, fixture::IAT)] {
+                fixture::dword(&mut original, fixture::DELAY + field, fixture::rva(offset));
+            }
+        }
+        let mut ui = ui(&original);
+        let origin = FileOffset::new(fixture::CODE as u64);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.dispatch(Command::Goto(origin));
+        ui.top = origin.get();
+        let labels = screen(&mut ui, 130, 25);
+        assert!(
+            labels
+                .lines()
+                .any(|row| row.contains("call         named_symbol")),
+            "{labels}"
+        );
+        assert!(
+            labels
+                .lines()
+                .any(|row| row.contains("jmp          probe.17")),
+            "{labels}"
+        );
+        assert!(
+            labels.lines().any(|row| row.contains("eax,named_symbol")),
+            "{labels}"
+        );
+        assert!(ui.editor.symbols().is_none());
+
+        let revision = ui.editor.document().revision().unwrap();
+        ui.key(KeyEvent::new(KeyCode::F(11), KeyModifiers::ALT));
+        let numeric = screen(&mut ui, 130, 25);
+        assert!(!numeric.contains("named_symbol") && !numeric.contains("probe.17"));
+        assert!(numeric.contains(if wide { "q,[" } else { "d,[" }));
+        index_command(&mut ui, "analysis.toggle-import-names");
+        assert_eq!(screen(&mut ui, 130, 25), labels);
+        assert_eq!(ui.editor.cursor(), origin);
+        assert!(revision.matches(ui.editor.document()));
+        let error = ui.editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains("runtime loader state"));
+        assert_eq!(ui.editor.cursor(), origin);
+        ui.dispatch(Command::OpenBranchSlot(1));
+        assert_eq!(ui.editor.cursor().get(), fixture::IAT as u64);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn decode_import_names_refresh_after_mutation_and_clear_on_raw_view() {
+    let original = fixture::image(64, false);
+    let mut ui = ui(&original);
+    let origin = FileOffset::new(fixture::CODE as u64);
+    let slot = VirtualAddress::new(fixture::BASE + u64::from(fixture::rva(fixture::IAT)));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(origin));
+    assert!(screen(&mut ui, 130, 25).contains("named_symbol"));
+    key(&mut ui, KeyCode::F(3));
+    assert!(!screen(&mut ui, 130, 25).contains("named_symbol"));
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x4e2), b"newer_symbol")
+        .unwrap();
+    assert!(ui.editor.code_import_name(slot).is_none());
+    let rows = ui.editor.code_rows(1).unwrap();
+    ui.editor.prepare_code_imports(&rows);
+    assert_eq!(
+        ui.editor.code_import_name(slot).unwrap().name,
+        "newer_symbol"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 130, 25).contains("named_symbol"));
+    assert_eq!(bytes(&mut ui), original);
+    ui.dispatch(Command::SetRaw(true));
+    assert!(!screen(&mut ui, 130, 25).contains("named_symbol"));
+    assert!(ui.editor.code_import_name(slot).is_none());
+}
+
+#[test]
+fn decode_suppresses_ambiguous_imports_and_escapes_control_bytes() {
+    let mut original = fixture::image(64, false);
+    original[0x4e2..0x4e8].copy_from_slice(b"bad\x1b!\0");
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(fixture::CODE as u64)));
+    let frame = screen(&mut ui, 130, 25);
+    assert!(frame.contains("bad\\u{1b}!"), "{frame}");
+    assert!(!frame.contains('\x1b'));
+
+    // A second directory claims the same IAT through identical lookup records.
+    let descriptor = fixture::DELAY + 64;
+    fixture::dword(&mut original, 0x98 + 112 + 8, fixture::rva(descriptor));
+    fixture::dword(&mut original, 0x98 + 112 + 12, 40);
+    for (field, offset) in [(0, fixture::LOOKUP), (12, 0x380), (16, fixture::IAT)] {
+        fixture::dword(&mut original, descriptor + field, fixture::rva(offset));
+    }
+    let mut ambiguous = super::ui(&original);
+    ambiguous.dispatch(Command::SetMode(ViewMode::Code));
+    ambiguous.dispatch(Command::Goto(FileOffset::new(fixture::CODE as u64)));
+    let frame = screen(&mut ambiguous, 130, 25);
+    assert!(!frame.contains("bad\\u{1b}!"));
+    assert!(frame.contains("q,["));
+}
+
+#[test]
+fn pe_import_sort_and_both_masks_follow_checked_records() {
+    for bits in [32, 64] {
+        let mut original = fixture::with_ordinary_import(bits, false, false);
+        fixture::dword(&mut original, fixture::ORDINARY + 12, fixture::rva(0x7b0));
+        original[0x7b0..0x7b8].copy_from_slice(b"alp.dll\0");
+        original[0x792..0x798].copy_from_slice(b"zebra\0");
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let cursor = ui.editor.cursor();
+        let history = ui.editor.navigation_order();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+
+        for (sort, order) in [
+            (3, ["zebra", "named_symbol", "#17"]),
+            (4, ["#17", "named_symbol", "zebra"]),
+            (5, ["zebra", "named_symbol", "#17"]),
+        ] {
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::F(sort));
+            key(&mut ui, KeyCode::F(sort));
+            let panel = screen(&mut ui, 100, 25);
+            let positions = order.map(|name| panel.find(name).unwrap());
+            assert!(
+                positions.windows(2).all(|pair| pair[0] < pair[1]),
+                "{panel}"
+            );
+            let Some(Dialog::Analysis(dialog)) = &ui.dialog else {
+                panic!("expected PE Imports");
+            };
+            assert_eq!(dialog.selected, 0);
+        }
+
+        key(&mut ui, KeyCode::F(9));
+        assert!(ui.has_input_caret());
+        ui.paste("N*");
+        key(&mut ui, KeyCode::Enter);
+        let named = screen(&mut ui, 100, 25);
+        assert!(named.contains("Name mask N*") && named.contains("named_symbol"));
+        assert!(!named.contains("zebra") && !named.contains("#17"));
+
+        key(&mut ui, KeyCode::F(10));
+        assert!(screen(&mut ui, 80, 25).contains("Import DLL mask"));
+        ui.paste("ALP*");
+        key(&mut ui, KeyCode::Enter);
+        let empty = screen(&mut ui, 100, 25);
+        assert!(empty.contains("Name mask N* | DLL mask ALP*"));
+        assert!(empty.contains("no import matches"));
+        for code in [KeyCode::Enter, KeyCode::Char('r'), KeyCode::F(11)] {
+            key(&mut ui, code);
+            assert_eq!(ui.editor.cursor(), cursor);
+            assert_eq!(ui.editor.navigation_order(), history);
+        }
+
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("z*");
+        key(&mut ui, KeyCode::Esc);
+        assert!(screen(&mut ui, 100, 25).contains("Name mask N* | DLL mask ALP*"));
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("*");
+        key(&mut ui, KeyCode::Enter);
+        let dll_only = screen(&mut ui, 100, 25);
+        assert!(dll_only.contains("DLL mask ALP*") && dll_only.contains("zebra"));
+        assert!(!dll_only.contains("named_symbol"));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), 0x730);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_import_refer_finds_the_first_slot_instruction_and_preserves_a_miss() {
+    for bits in [32, 64] {
+        let mut original = fixture::with_ordinary_import(bits, false, false);
+        for at in [fixture::CODE, fixture::CODE + 16] {
+            original[at..at + 2].copy_from_slice(&[0xff, 0x15]);
+            let operand = if bits == 64 {
+                (fixture::IAT - at - 6) as u32
+            } else {
+                fixture::BASE as u32 + fixture::rva(fixture::IAT)
+            };
+            fixture::dword(&mut original, at + 2, operand);
+        }
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let start = ui.editor.cursor();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        // The ordinary import has a checked slot and no referencing instruction.
+        key(&mut ui, KeyCode::F(11));
+        assert!(ui.editor.is_searching_references());
+        for _ in 0..16 {
+            if !ui.editor.is_searching_references() {
+                break;
+            }
+            ui.advance_search();
+        }
+        assert_eq!(ui.editor.cursor(), start);
+        let miss = screen(&mut ui, 100, 25);
+        assert!(miss.contains("Target not found"), "{miss}");
+        key(&mut ui, KeyCode::Esc);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Down);
+        assert!(screen(&mut ui, 100, 25).contains("11Refer"));
+        key(&mut ui, KeyCode::F(11));
+        assert!(ui.editor.is_searching_references());
+        for _ in 0..16 {
+            if !ui.editor.is_searching_references() {
+                break;
+            }
+            ui.advance_search();
+        }
+        assert_eq!(ui.editor.cursor().get(), fixture::CODE as u64);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_import_enter_uses_the_first_reference_for_ordinary_and_delay_slots() {
+    for bits in [32, 64] {
+        let mut original = fixture::with_ordinary_import(bits, false, false);
+        for (at, opcode, slot) in [
+            (fixture::CODE, [0x8b, 0x05], fixture::ORDINARY_IAT),
+            (fixture::CODE + 8, [0xff, 0x15], fixture::ORDINARY_IAT),
+            (fixture::CODE + 16, [0xff, 0x15], fixture::IAT),
+        ] {
+            original[at..at + 2].copy_from_slice(&opcode);
+            let operand = if bits == 64 {
+                (slot - at - 6) as u32
+            } else {
+                fixture::BASE as u32 + fixture::rva(slot)
+            };
+            fixture::dword(&mut original, at + 2, operand);
+        }
+        for (rows, expected) in [
+            (0, Some(fixture::CODE)),
+            (1, Some(fixture::CODE + 16)),
+            (2, None),
+        ] {
+            let mut ui = ui(&original);
+            ui.dispatch(Command::SetMode(ViewMode::Code));
+            let origin = FileOffset::new((fixture::CODE + 0x20) as u64);
+            ui.dispatch(Command::Goto(origin));
+            let history = ui.editor.navigation_order();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(7));
+            for _ in 0..rows {
+                key(&mut ui, KeyCode::Down);
+            }
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.editor.is_searching_references(), "PE{bits}, row {rows}");
+            for _ in 0..16 {
+                if !ui.editor.is_searching_references() {
+                    break;
+                }
+                ui.advance_search();
+            }
+            if let Some(expected) = expected {
+                assert_eq!(ui.editor.cursor().get(), expected as u64);
+                assert!(ui.dialog.is_none());
+            } else {
+                assert!(screen(&mut ui, 100, 25).contains("Target not found"));
+                key(&mut ui, KeyCode::Esc);
+                assert_eq!(ui.editor.cursor(), origin);
+                assert_eq!(ui.editor.navigation_order(), history);
+            }
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
+}
+
+#[test]
+fn pe_refany_scans_any_checked_slot_after_a_multi_match_name_filter() {
+    for bits in [32, 64] {
+        let mut original = fixture::with_ordinary_import(bits, false, false);
+        let width = usize::from(bits / 8);
+        let code = fixture::CODE;
+        // A non-branch access to a valid slot must not hide a later call.
+        for (at, opcode, operand, slot) in [
+            (code, 0x8b, 0x05, fixture::IAT),
+            (code + 8, 0xff, 0x15, fixture::IAT + width),
+            (code + 16, 0xff, 0x15, fixture::ORDINARY_IAT),
+            (code + 24, 0xff, 0x25, fixture::IAT),
+        ] {
+            original[at..at + 2].copy_from_slice(&[opcode, operand]);
+            let displacement = if bits == 64 {
+                (slot - at - 6) as u32
+            } else {
+                fixture::BASE as u32 + fixture::rva(slot)
+            };
+            fixture::dword(&mut original, at + 2, displacement);
+        }
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let origin = FileOffset::new((code + 24) as u64);
+        ui.dispatch(Command::Goto(origin));
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+
+        // RefAny is inactive with the default mask and with one named match.
+        for mask in ["*", "n*"] {
+            key(&mut ui, KeyCode::F(9));
+            ui.paste(mask);
+            key(&mut ui, KeyCode::Enter);
+            key(&mut ui, KeyCode::F(12));
+            assert!(screen(&mut ui, 100, 25).contains("Parsed imports"));
+            assert!(!ui.editor.is_searching_references());
+            assert_eq!(ui.editor.cursor(), origin);
+        }
+
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("*symbol");
+        key(&mut ui, KeyCode::Enter);
+        let panel = screen(&mut ui, 100, 25);
+        assert!(panel.lines().last().unwrap().contains("12RefAny"));
+        assert!(!panel.contains("#17"), "{panel}");
+        key(&mut ui, KeyCode::F(12));
+        assert!(ui.editor.is_searching_references());
+        assert_eq!(ui.editor.cursor(), origin);
+
+        // The first branch uses the ordinal slot, which the visible list hides.
+        // Ctrl+Enter resumes the same scan and changes the hit's target slot.
+        for (source, slot) in [
+            (code + 8, fixture::IAT + width),
+            (code + 16, fixture::ORDINARY_IAT),
+            (code + 24, fixture::IAT),
+        ] {
+            for _ in 0..16 {
+                if !ui.editor.is_searching_references() {
+                    break;
+                }
+                ui.advance_search();
+            }
+            assert_eq!(ui.editor.cursor().get(), source as u64);
+            let hit = ui.editor.reference_hit().unwrap();
+            assert_eq!(
+                hit.destination.get(),
+                fixture::BASE + u64::from(fixture::rva(slot))
+            );
+            control(&mut ui, KeyCode::Enter);
+        }
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.editor.cursor().get(), (code + 24) as u64);
+        assert!(!ui.editor.is_searching_references());
+        assert_eq!(bytes(&mut ui), original);
+    }
 }

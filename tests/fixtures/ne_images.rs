@@ -191,6 +191,27 @@ pub fn with_link3(segment_offset: usize) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Some fixture consumers only inspect valid module tables.
+pub fn with_damaged_module_reference() -> Vec<u8> {
+    let mut bytes = with_link4(0x36, true);
+    // Two module references point into the counted-name table at 138h.
+    // An out-of-table offset in the first word leaves ordinal two intact.
+    put16(&mut bytes, HEADER + 0x1e, 2);
+    put16(&mut bytes, 0x134, u16::MAX);
+    put16(&mut bytes, 0x136, 1);
+    put16(&mut bytes, HEADER + 0x36 + 4, 0x0100);
+    put16(&mut bytes, CODE + 0x20, 2);
+    for (index, module) in [1, 2].into_iter().enumerate() {
+        for (field, word) in [0x0502, 0x10 + index as u16 * 2, module, 7]
+            .into_iter()
+            .enumerate()
+        {
+            put16(&mut bytes, CODE + 0x22 + index * 8 + field * 2, word);
+        }
+    }
+    bytes
+}
+
 #[allow(dead_code)] // Some fixture consumers only inspect loader and resource tables.
 pub fn with_os_fixups() -> Vec<u8> {
     let mut bytes = ne();
@@ -286,6 +307,19 @@ pub fn with_internal_far_fixups() -> Vec<u8> {
         11, 0, 0x12, 0, 0xff, 0, 4, 0, // Far JMP via entry #4 (0002:0002).
     ];
     bytes[CODE + 0x20..][..fixups.len()].copy_from_slice(&fixups);
+    bytes
+}
+
+/// Non-additive ordinal imports in 16:16 and 16:32 immediate far operands.
+#[allow(dead_code)] // Only consumers that test external operands need this fixture.
+pub fn with_ordinal_imports() -> Vec<u8> {
+    let mut bytes = with_internal_far_fixups();
+    bytes[CODE + 0x22 + 1] = 1;
+    put16(&mut bytes, CODE + 0x22 + 4, 1);
+    put16(&mut bytes, CODE + 0x22 + 6, 7);
+    bytes[CODE + 0x2a + 1] = 1;
+    put16(&mut bytes, CODE + 0x2a + 4, 2);
+    put16(&mut bytes, CODE + 0x2a + 6, 9);
     bytes
 }
 

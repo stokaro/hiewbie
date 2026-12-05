@@ -54,6 +54,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.symbol-record` | Global zero-based parsed entry index | Follow the exact interpreted source record, including unresolved entries |
 | `navigate.structure-target` | `StructureRef` with generation, slice and record index | Follow a complete checked target span; reject missing/empty targets and stale selections before movement |
 | `navigate.structure-decode` | `StructureRef` with generation, slice and record index | Follow a checked structure target and switch to Decode as one navigation step |
+| `navigate.structure-hex` | `StructureRef` with generation, slice and record index | Follow a checked structure target and switch to Hex as one navigation step |
 | `navigate.structure-record` | `StructureRef` with generation, slice and record index | Follow the exact metadata record bytes independently of interpretation status |
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
@@ -69,6 +70,9 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.close-reference-list` | None | Close the results and cancel the scan |
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
+| `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
+| `analysis.toggle-import-names` | None | Show or hide checked PE import names in native Decode view |
+| `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
 | `navigate.open-branch-slot` | One-based position in the JumpTable destination sequence | Open the complete file-backed pointer slot in Hex and retain the origin for return |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
@@ -266,6 +270,14 @@ command. Canceling a draft or typing only one Hex digit adds no command.
 Completed block fills and transfers record their accepted arguments. Finish the
 recording before saving the binary or switching files.
 
+Accepting an assembler preview records the selected opcode bytes, reviewed span,
+and explicit NOP padding choice as one `edit.replay-assembly` command. Playback
+requires Code edit at the same file offset, virtual address, and little-endian
+decode mode. It checks a SHA-256 digest of the entire reviewed span, including
+bytes that a shorter encoding preserves. A mismatch leaves the failed step
+unapplied. Apply decoding overrides before replay or record the commands that
+select them. The resulting overwrite has one undo step.
+
 Open the manager with Ctrl+Minus or F1 then `-`. Use R to start or stop, I to
 inspect commands and arguments, N to rename, or P to play. In the step list,
 use the arrow keys to select a step, U or D to move it, and X or Delete to
@@ -310,8 +322,8 @@ a separate patched download. Escape stops after the completed steps.
 
 Portable recordings use hiewbie JSON. Loading a file with the observed
 [legacy HIEW macro signature](reference/hiew-8.63.md#h24-macro-files)
-reports a format error before playback. Recording committed assembly, checksum
-repair, file import, and byte searches remains open.
+reports a format error before playback. Recording checksum repair, file import,
+and byte searches remains open.
 
 ### Modification time on exit
 
@@ -509,11 +521,20 @@ complete overwrite. Alt+F2 in Code edit fills the current instruction with NOPs
 when there is no block. F2 in view opens block export.
 
 The [x86 grammar](x86-text-assembly.md) and [AArch64 grammar](aarch64-text-assembly.md)
-list the supported ISA and instruction forms. The terminal and future adapters
-share `Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`.
+list the supported ISA and instruction forms. The terminal and browser share
+`Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`. In the
+[browser editor](../web/README.md), Tab, Enter, and F2 open the same seeded
+input in Decode edit mode. Choose **Apply** after reviewing the bytes.
 The default Enter route retains immediate application for a fitting
 instruction. Explicit widening and the Ctrl+P preview are hiewbie controls.
 See the [terminal recording](evidence/native-assembly.cast).
+
+Use `hiewbie --assemble "adrp x0, 140004234" --entry image.elf` to print
+the candidate bytes without entering edit mode. The normal `--offset`,
+`--entry`, raw base, architecture, endianness, and slice options select the
+same checked address and profile as the editor. Output contains one candidate
+per line, in the same order as the assembler dialog. The command leaves the
+file untouched.
 
 ### Text Goto
 
@@ -1151,6 +1172,34 @@ decode profile has an assembler. F2 OpSize cycles x86 instruction size and F4 Se
 encoding chooser. Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
 Escape returns to Search and keeps any bytes already appended.
+In hiewbie, a query built entirely with Asm can search a slash-separated
+instruction sequence. Named SSE and AVX comparisons use the low three or
+five predicate bits, respectively. They distinguish quiet and signaling
+forms and retain the selected opcode, register operands, and addressing
+bytes. A numeric predicate uses all eight stored bits. Manually entered Hex
+combined with Asm stays an exact byte query. F6 selects `ByCmd` (instruction
+starts) or `ByByte` (every byte).
+An active x86 search keeps the chosen near or short branch form. It recomputes
+that form's displacement at each address, including where a shorter form is
+out of range. A branch of a different width does not satisfy the query.
+For executable images, every byte in a semantic match must have a unique
+file-backed instruction address, and addresses must be consecutive across the
+entire sequence. Reverse `ByCmd` repeats step back from the previous match's
+first instruction. For variable-width x86 this uses bounded decode look-behind,
+so it cannot prove the original instruction boundaries. AArch64 `ByCmd`
+uses aligned instruction addresses. Reverse searches can start inside a
+short tail and still find an earlier sequence that fits in the selected range.
+Editing the document or changing its decode profile, raw base, or selected
+image expires the compiled instruction query and its highlight. Open Search
+to submit the instruction source again. History keeps the source, selected
+encodings, and stepping mode. Reopening or recalling a query assembles its
+preview at the current address and resolve symbols again. The selected x86
+branch opcode and displacement width stay fixed. If that form cannot reach
+the target from the current address, the preview shows `??` in its displacement
+cells. A semantic search still matches the selected form with the exact target
+where it can be encoded. Appended instructions follow the selected encoded
+lengths. Editing or converting the preview uses the shown Hex bytes and masks
+as a byte query. Byte queries retain their usual repeat behavior.
 Hex compares raw bytes. The field displays one space after each byte and
 Left and Right skip these spaces. A lone final hex digit supplies the high digit
 of a byte whose low digit is zero. For example, `4` previews and searches for `40`.
@@ -1246,6 +1295,22 @@ cancellation between steps.
 The full HIEW 8.63 comparison remains in the
 [reference comparison](reference/hiew-8.63.md#search-fields-direction-and-continuation).
 
+For headless instruction search, run `hiewbie --search-instructions "jmp 80 / ret"
+--raw --arch x86-32 code.bin`. The command prints each match as `Match FO
+<hex file offset>+<decimal byte length>` or `No match` if the scan completes
+without one. It leaves the file unchanged. It uses the active x86-16/32/64 or
+AArch64 assembly profile and the first encoding of each slash-separated item.
+For a mapped file, `--entry` or `--offset` can set a file-backed starting address.
+
+`--search-by-byte` tries every byte. `--search-backward` reverses direction.
+`--search-range START:END` restricts the scan to a half-open range of physical
+file offsets, written in hexadecimal or with `t` for decimal. By default the
+search starts at the first byte in scope, or the last byte for a backward search.
+`--offset`, `--entry`, and `--end` select an explicit starting point.
+`--search-limit N` accepts a decimal count from 1 to 64 and uses the same repeat
+rules as the editor. The default is one match. Interrupt the command with
+Ctrl+C to stop a long scan.
+
 ### Blocks
 
 In Hex and Code view, `*` starts a mark at the cursor. Movement tracks the
@@ -1335,11 +1400,53 @@ F7 lists parsed imports, F9 exports, and N all parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which
 are tied to the current document generation and selected image. Indices are not
-persistent identifiers across edits or slice changes. A PE import destination is
-the IAT pointer slot, not executable code in another module. Unsupported loader
+persistent identifiers across edits or slice changes. The shared PE symbol target is the local
+IAT pointer slot. Runtime targets in external modules are unresolved. Unsupported loader
 tables appear in coverage notes; an empty parsed list does not establish the
 absence of runtime imports/exports. `--symbols`, `--imports` and `--exports`
 provide bounded headless equivalents and print every note.
+
+In PE Imports, F3 sorts by ordinal, F4 by name with ordinal-only entries
+first, and F5 by DLL. Equal sort keys keep the order of the stored records.
+F9 and F10 apply independent case-insensitive wildcard masks to the function
+name and DLL name. Both masks must match. Submit an empty mask or `*` to
+clear that field. Esc cancels the draft and keeps the applied masks.
+Sorting selects the first visible row. Filtering retains the selected record
+while it remains visible.
+
+F7 lists ordinary DLL descriptors and F8 lists delay-load descriptors.
+Enter in either picker filters Imports to the selected descriptor. Esc from
+the picker preserves the prior list and selection. F6 clears the descriptor
+selection while retaining any name and DLL masks. The same DLL name can
+appear in both pickers, with separate rows for each descriptor. R in a picker
+follows the checked descriptor bytes. R in the import list follows the
+selected import's own metadata. A bound-only ordinary import retains its
+dependency record when names are unavailable.
+
+In the PE import list, Enter and F11 Refer start the same shared scan and
+open the first checked reference to the selected slot. This can be an
+ordinary memory operand. J goes directly to the local pointer slot.
+After a name mask matches multiple imports, F12 RefAny finds the first
+x86 call or jump through any checked local import slot. The name mask
+enables the command. The scan can also find imports hidden by either mask.
+Ctrl+Enter or Ctrl+F6 continues that scan in Decode. A miss or canceled
+scan preserves the current document position.
+
+In PE Exports, F2 sorts by ordinal, F3 by the stored address, and F4 by
+the stored name. The address sort uses a forwarder's stored string RVA.
+The name sort lists unnamed entries before named entries. F9 opens the
+case-insensitive wildcard mask for a stored name or forwarder string.
+An empty mask restores all rows. Cancel retains the applied mask, and
+sorting keeps the selected record, including its exact alias.
+
+PE header F12 opens the resource list with type, stored size, language, and
+name. F2 sorts by type, F3 by ascending payload file offset, and F4 by
+descending payload size. Sorting keeps the selected record, and records
+without a checked range sort last by offset. Enter follows the payload.
+R follows the resource data entry. F9 Store opens a filename prompt seeded
+from the resource type and name. An existing output requires confirmation.
+The result contains exactly the selected payload bytes. Store preserves the
+source document, cursor, and navigation history and returns to the list.
 
 For ELF32 and ELF64, F4 and `--headers` show the resolved extended program
 and section counts and section-name index. Escaped values link to their source
@@ -1496,7 +1603,16 @@ names and external records. Dotted Goto uses a code-relative offset, and an
 ordinary Goto uses a file offset.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
-Enter follows a checked slot. R follows the selected lookup or DLL descriptor.
+Enter or F11 finds the first checked slot reference. J follows the local
+slot, and R follows the selected lookup or DLL descriptor.
+In F9 Exports, Enter on a forwarded export opens the stored forwarder string
+in Hex. R follows the export table entry. The external definition stays
+unresolved. `--exports` prints the string and table entry file ranges separately.
+F10 Dir shows stored directory addresses and sizes. F5 or Enter opens a checked
+payload in Hex, including a file-backed certificate. A GlobalPtr row with zero
+size opens its checked file position and shows that it declares an address only.
+A malformed or unavailable target leaves the list and cursor in place.
+R inspects the descriptor. Esc returns to the PE header.
 Alt+F6 opens the PE resource-string list. F9 opens a case-insensitive mask
 over the complete string, so `b*` matches `Beta`. Inside the filter, F1 opens
 Help, Page Up clears the field, Page Down recalls an accepted mask, Enter
@@ -1504,8 +1620,14 @@ applies it, and Esc keeps the previous mask. In the list, J jumps to the
 UTF-16 value bytes, R inspects the slot's length word, and Esc returns to the
 PE header. This list uses the resource tree. The file-wide Strings scan has
 its own command and scope.
-N also exposes embedded COFF symbol records. In T, CodeView targets are the in-file debug payloads. The
-external PDB path is shown as metadata.
+N also exposes embedded COFF symbols. On a symbol with auxiliary records,
+A opens their individual file spans and details. Up/Down, Page Up/Page Down
+and Home/End select a record. Left/Right scroll the selected record's details.
+Enter follows its raw bytes, and Esc returns to the selected primary symbol.
+Changes to the image invalidate the selection. `--symbols` prints auxiliary
+records below their owners, subject to the output limit. In T, CodeView
+targets are the in-file debug payloads. The external PDB path is shown as
+metadata.
 
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.
@@ -1782,6 +1904,28 @@ fixture](../tests/fixtures/arm-mapping.s) assembles with LLVM MC 23.1.6 and
 and one executable `PT_LOAD` at `0x10000` to check the linked route. The
 assembler's `.o` exercises the section-relative route.
 
+### Resize the Decode opcode column
+
+In the native Decode view, Ctrl+Left shortens the opcode column and Ctrl+Right
+widens it. Each step adds or removes space for one byte. Its width cycles from
+zero to 15 bytes. Short rows stay aligned, and longer instructions show only
+the bytes that fit. The selected file byte, decoded instruction span, and
+branch targets stay in place. The command catalog also provides both controls.
+
+F3 opens editing with the full byte column. Ctrl+Left and Ctrl+Right leave
+that width in place during editing. On return to view, the previous width
+applies again. The native session retains the setting across views and files.
+
+### Show PE import names in Decode
+
+For mapped PE32 and PE32+ x86 view rows, Decode shows named import slots by
+name and ordinal imports as `library.ordinal`. Alt+F11 switches between these
+labels and numeric operands. The command catalog provides the same control.
+Editing, file-offset display, and raw interpretation use numeric operands.
+A matching import name identifies a checked file-backed slot. Following the
+slot still cannot establish the loaded code destination. Duplicate claims,
+malformed import metadata, and unresolved slots retain numeric operands.
+
 ### Configure Decode keys
 
 In the native editor, use `--ini PATH` or HIEW's `/INI=PATH` to select an INI
@@ -1809,6 +1953,21 @@ unrelated entries and limits the file to 64 KiB.
 `ColorCodeMemory` and `ColorCodeNumber` set the DOS attributes for memory
 and numeric operands. `ColorCodeName` sets the attribute of split x86
 immediates beginning with A–F. Each accepts a byte, such as `0x1E`.
+
+#### NE ordinal names
+
+In mapped NE Decode, Alt+F5 loads `hiew7.ord` from the working directory or
+from beside the executable. The table starts with `[HiewOrd 5.30]`, then
+uses case-insensitive module sections such as `[GDI]` and rows containing a
+decimal ordinal and a display name. Semicolons start comments. The file is
+limited to 512 KiB and 16,384 names. No ordinal-name table is bundled.
+
+Alt+F5 subsequently switches between the loaded names and the numeric
+`module.ordinal` labels. Set `AutoloadOrdinals = On` in the INI to load on
+the first mapped NE Decode view. It defaults to Off. A missing or malformed
+table leaves the numeric labels available and Alt+F5 can retry the load.
+Textual labels only decorate checked far call and jump operands. Their
+external targets stay unresolved for branch navigation and reference search.
 
 #### Reference search
 
@@ -1904,14 +2063,19 @@ the same bytes as instructions. [Mach-O data records](format-records.md#mach-o32
 Mach-O covers classic pointer rebases and supported untagged chained
 rebases. An arm64e authenticated local rebase can match a preferred destination
 with an unambiguous file mapping. Its relocation hit opens the encoded eight-byte
-slot in Hex. The encoded slot supplies no signed runtime branch value.
+slot in Hex. Format 14 resolves that preferred address within the segment
+named by the stored word. The encoded slot supplies no signed runtime
+branch value.
 The record offset is the emitting opcode for classic rebases and the encoded
 word for chained rebases. F6 and the result list read load-command records,
 classic dyld streams, classic and chained pointer slots, and indirect symbols
 within the scan's byte budget. They retain partial records between steps and
 discard unfinished metadata on cancellation. Binding conflicts are checked
-before the prepared pointers become available to the scan. An invalid chain
-discards that segment's partial results. Unreadable indirect symbols can
+before the prepared pointers become available to the scan. The scanner
+does not inflate a zlib name pool. An unreadable chained import name
+leaves its checked bind slot and independent rebases available. An
+invalid chain discards that segment's partial results.
+Unreadable indirect symbols can
 invalidate all candidate slots. Unresolved binds, runtime resolvers, and
 general pointer tables are outside the search's scope.
 [Apple chained fixup layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
@@ -1951,6 +2115,16 @@ and operands whose addresses require runtime segment registers. A malformed
 fixup stream leaves its segment's instruction candidates unverified and is
 reported as incomplete when the scan ends.
 [Microsoft New Executable format](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
+
+For LE and LX in x86-32, F6 can find a direct branch whose trailing rel32
+operand has a checked local fixup. For absolute indirect calls and jumps,
+it can find the referring instruction by the checked pointer slot or its
+checked code destination. A separate Hex hit shows the original
+four-byte fixup source and its loader record. Matching cross-page records
+with contiguous backing produce one source hit. Open an indirect slot
+independently with `navigate.open-branch-slot`. An unsupported or unbacked
+destination leaves the cursor and history unchanged on Follow.
+[Linear executable fixups](format-records.md#linear-executables-le-and-lx)
 
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search

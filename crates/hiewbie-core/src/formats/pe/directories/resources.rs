@@ -3,8 +3,8 @@
 
 use crate::ByteSource;
 use crate::formats::{
-    Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, MAX_FORMAT_TEXT_BYTES, Reader,
-    StructureKind, StructureRecord, StructureStatus, u16_at,
+    Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, MAX_FORMAT_TEXT_BYTES,
+    PeResource, PeResourceId, Reader, StructureKind, StructureRecord, StructureStatus, u16_at,
 };
 
 use super::{describe_target, le32, relative, rva_span};
@@ -12,7 +12,7 @@ use super::{describe_target, le32, relative, rva_span};
 const MAX_NAME_UNITS: usize = 64;
 const LEVELS: [&str; 3] = ["type", "name", "language"];
 const FLAG: u64 = 1 << 31;
-const RT_STRING: u64 = 6;
+const RT_STRING: u32 = 6;
 const STRINGS_PER_BLOCK: u16 = 16;
 const MAX_STRING_PAYLOAD_BYTES: u64 = 64 * 1024;
 const MAX_STRING_ROWS: usize = 512;
@@ -61,7 +61,7 @@ impl Tree {
         image: &mut Executable,
         prefix: &str,
         ancestors: &mut Vec<u64>,
-        ids_by_level: [Option<u64>; LEVELS.len()],
+        keys: [Option<&PeResourceId>; LEVELS.len()],
     ) -> Result<(), FormatError> {
         let offset = *ancestors.last().expect("root directory is always present");
         let at = self.at(reader, offset, 16)?;
@@ -84,13 +84,13 @@ impl Tree {
                 );
             }
             let depth = ancestors.len() - 1;
-            let mut ids_by_level = ids_by_level;
-            ids_by_level[depth] = (identity & FLAG == 0).then_some(identity);
+            let mut keys = keys;
             let identity = if identity & FLAG == 0 {
-                format!("#{identity}")
+                PeResourceId::Number(identity as u32)
             } else {
-                self.name(reader, identity & !FLAG)?
+                PeResourceId::Name(self.name(reader, identity & !FLAG)?)
             };
+            keys[depth] = Some(&identity);
             let level = LEVELS[depth];
             let path = format!("{prefix}{level} {identity}");
             let directory = destination & FLAG != 0;
@@ -127,16 +127,10 @@ impl Tree {
             }
             if directory {
                 ancestors.push(second);
-                self.directory(
-                    reader,
-                    image,
-                    &format!("{path} / "),
-                    ancestors,
-                    ids_by_level,
-                )?;
+                self.directory(reader, image, &format!("{path} / "), ancestors, keys)?;
                 ancestors.pop();
             } else {
-                self.payload(reader, image, target, &path, ids_by_level)?;
+                self.payload(reader, image, target, &path, keys)?;
             }
         }
         Ok(())
@@ -162,9 +156,8 @@ impl Tree {
         for (i, word) in value[..units].iter_mut().enumerate() {
             *word = u16_at(&bytes, i * 2, Endian::Little);
         }
-        let name = String::from_utf16(&value[..units])
-            .map_err(|_| reader.invalid("resource name contains invalid UTF-16", at + 2))?;
-        Ok(format!("\"{name}\""))
+        String::from_utf16(&value[..units])
+            .map_err(|_| reader.invalid("resource name contains invalid UTF-16", at + 2))
     }
 
     fn payload<S: ByteSource>(
@@ -173,7 +166,7 @@ impl Tree {
         image: &mut Executable,
         at: u64,
         path: &str,
-        ids_by_level: [Option<u64>; LEVELS.len()],
+        keys: [Option<&PeResourceId>; LEVELS.len()],
     ) -> Result<(), FormatError> {
         let data = reader.read::<16>(at)?;
         let rva = le32(&data, 0);
@@ -198,12 +191,24 @@ impl Tree {
                 detail,
             },
         )?;
-        if let (Some(RT_STRING), Some(target)) = (ids_by_level[0], target) {
-            let problem = match ids_by_level {
-                [_, Some(block), Some(language)]
-                    if (1..=4096).contains(&block) && language <= u64::from(u16::MAX) =>
-                {
-                    match self.string_block(reader, image, target, block as u16, language as u16) {
+        if let [Some(kind), name, language] = keys {
+            image.pe_resources.push(PeResource {
+                record_index: index,
+                kind: kind.clone(),
+                name: name.cloned(),
+                language: language.cloned(),
+                size: size as u32,
+            });
+        }
+        if let (Some(PeResourceId::Number(RT_STRING)), Some(target)) = (keys[0], target) {
+            let problem = match keys {
+                [
+                    _,
+                    Some(PeResourceId::Number(block)),
+                    Some(PeResourceId::Number(language)),
+                ] if (1..=4096).contains(block) && *language <= u32::from(u16::MAX) => {
+                    match self.string_block(reader, image, target, *block as u16, *language as u16)
+                    {
                         Ok(()) => None,
                         Err(error @ (FormatError::Invalid { .. } | FormatError::Limit { .. })) => {
                             Some(error.to_string())

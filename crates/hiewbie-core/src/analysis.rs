@@ -70,6 +70,24 @@ pub struct CodeRow {
 }
 
 impl CodeRow {
+    /// External NE ordinal written to the complete operand of a mapped immediate far branch.
+    #[must_use]
+    pub fn ne_ordinal_import<'a>(&self, image: &'a Executable) -> Option<(&'a str, u16)> {
+        if !self.mapped || self.mode != Some(DecodeMode::X86_16) || image.format != BinaryFormat::Ne
+        {
+            return None;
+        }
+        let far = self.instruction.x86_far_branch?;
+        let source = NeAddress::from_packed(image.file_to_va(self.offset).ok()?)?;
+        image.ne_immediate_far_ordinal(
+            source.segment,
+            self.offset,
+            self.instruction.length,
+            far.segment_byte,
+            self.instruction.x86_immediate_bytes,
+        )
+    }
+
     /// A branch destination resolved in the selected file interpretation.
     #[must_use]
     pub fn branch_target(&self) -> Option<BranchTarget> {
@@ -197,6 +215,7 @@ pub(crate) struct Analysis {
     elf_branch_pointers: Option<Result<symbols::ElfBranchPointers, String>>,
     pe_import_load: Option<Box<symbols::PeImportLoad>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
+    pub(crate) pe_code_imports: Option<BTreeMap<VirtualAddress, Option<symbols::Symbol>>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
@@ -248,6 +267,7 @@ impl Analysis {
         self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
+        self.pe_code_imports = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -270,6 +290,7 @@ impl Analysis {
         self.cancel_reference_preparation();
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
+        self.pe_code_imports = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -319,6 +340,44 @@ impl Analysis {
         match symbols::inspect(document, image) {
             Ok(symbols) => self.symbols = Some(symbols),
             Err(error) => self.symbol_problem = Some(error.to_string()),
+        }
+    }
+
+    pub(crate) fn prepare_code_imports<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        rows: &[CodeRow],
+    ) {
+        if self.pe_code_imports.is_some() || !self.is_current(document) {
+            return;
+        }
+        let Some(image) = &self.executable else {
+            return;
+        };
+        let imports = image.pe_imports;
+        if !(imports.ordinary.present() || imports.delay.present()) {
+            return;
+        }
+        let candidate = rows.iter().filter_map(|row| {
+            if !row.mapped || !row.mode.is_some_and(DecodeMode::is_x86) {
+                return None;
+            }
+            match row.operand? {
+                AddressOperand::Memory(address)
+                | AddressOperand::Indirect { slot: address, .. } => image.va_to_rva(address).ok(),
+                AddressOperand::Literal(_) => None,
+            }
+        });
+        if candidate.into_iter().any(|rva| {
+            imports.delay.present()
+                || !imports.iat.present()
+                || rva
+                    .get()
+                    .checked_sub(imports.iat.rva)
+                    .is_some_and(|position| position < imports.iat.size)
+        }) {
+            self.pe_code_imports =
+                Some(symbols::inspect_pe_code_imports(document, image).unwrap_or_default());
         }
     }
 
@@ -1155,6 +1214,68 @@ impl Analysis {
         }
     }
 
+    fn linear_indirect_operand(
+        &self,
+        image: &Executable,
+        operand: AddressOperand,
+        mode: DecodeMode,
+        instruction: BranchInstruction,
+        len: u64,
+    ) -> Option<AddressOperand> {
+        let AddressOperand::Indirect { mut slot, width: 4 } = operand else {
+            return None;
+        };
+        if mode != DecodeMode::X86_32 {
+            return None;
+        }
+        let mut unchanged = instruction.range;
+        if instruction.trailing_dword_address && unchanged.len > 4 {
+            let field = FileRange {
+                offset: FileOffset::new(unchanged.end().ok()?.get() - 4),
+                len: 4,
+            };
+            if let Some(address) = image.linear_pointer(field) {
+                slot = address;
+                unchanged.len -= 4;
+            }
+        }
+        if !image.linear_code_unchanged(unchanged) {
+            return None;
+        }
+        self.branch_pointer_span(slot, 4, mode, len).ok()?;
+        Some(AddressOperand::Indirect { slot, width: 4 })
+    }
+
+    pub(crate) fn linear_slot_reference<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        operand: AddressOperand,
+        mode: DecodeMode,
+        instruction: BranchInstruction,
+        target: VirtualAddress,
+    ) -> Result<Option<ReferenceKind>, Error> {
+        let Some(image) = self
+            .executable
+            .as_ref()
+            .filter(|image| image.is_linear_image())
+        else {
+            return Ok(None);
+        };
+        let Some(AddressOperand::Indirect { slot, width }) =
+            self.linear_indirect_operand(image, operand, mode, instruction, document.len())
+        else {
+            return Ok(None);
+        };
+        if slot == target {
+            return Ok(Some(ReferenceKind::AbsoluteMemory));
+        }
+        match self.indirect_destination(document, slot, width, mode, true, instruction) {
+            Ok((branch, _)) => Ok((branch.address == target).then_some(ReferenceKind::Branch)),
+            Err(error @ Error::Io(_)) => Err(error),
+            Err(_) => Ok(None),
+        }
+    }
+
     fn indirect_destination<S: ByteSource>(
         &self,
         document: &mut Document<S>,
@@ -1204,6 +1325,16 @@ impl Analysis {
             return self.arm_literal_destination(document, slot, start, resolve_loader, source);
         }
         let value = if let Some(image) = &self.executable
+            && image.is_linear_image()
+        {
+            let value = image
+                .linear_pointer(FileRange {
+                    offset: start,
+                    len: width as u64,
+                })
+                .ok_or_else(|| analysis_error("LE/LX slot lacks a checked local 32-bit fixup"))?;
+            RelocatedValue::Preferred(value)
+        } else if let Some(image) = &self.executable
             && image.mach_o_dyld.pointer_fixups
         {
             self.macho_branch_pointer(image, start, width)?
@@ -1252,6 +1383,11 @@ impl Analysis {
                     "Mach-O authenticated pointer only has a preferred file target",
                 ));
             }
+            RelocatedValue::RelativePreferred(_) => {
+                return Err(analysis_error(
+                    "a relative displacement does not encode a pointer",
+                ));
+            }
             RelocatedValue::RuntimeDependent => {
                 return Err(analysis_error(
                     "ELF pointer destination requires runtime loader state",
@@ -1260,6 +1396,17 @@ impl Analysis {
         };
         let offset = self.operand_offset(address, len)?;
         self.reject_marked_code_destination(offset)?;
+        if self.executable.as_ref().is_some_and(|image| {
+            image.is_linear_image()
+                && !image
+                    .regions
+                    .iter()
+                    .any(|region| region.executable && region.file.contains(offset))
+        }) {
+            return Err(analysis_error(
+                "LE/LX slot destination is outside executable storage",
+            ));
+        }
         Ok((BranchTarget { address, mode }, offset))
     }
 
@@ -1327,7 +1474,9 @@ impl Analysis {
             }
             RelocatedValue::Preferred(address) => u32::try_from(address.get())
                 .map_err(|_| analysis_error("ARM literal pointer exceeds 32 bits"))?,
-            RelocatedValue::AuthenticatedPreferred(_) | RelocatedValue::RuntimeDependent => {
+            RelocatedValue::AuthenticatedPreferred(_)
+            | RelocatedValue::RelativePreferred(_)
+            | RelocatedValue::RuntimeDependent => {
                 return Err(analysis_error(
                     "ARM literal pointer destination requires runtime loader state",
                 ));
@@ -1821,6 +1970,30 @@ impl Analysis {
                         .operand_offset(operand.address(), document.len())
                         .is_ok()
             });
+            if mapped
+                && let Some(image) = self
+                    .executable
+                    .as_ref()
+                    .filter(|image| image.is_linear_image())
+            {
+                let source = BranchInstruction::decoded(&instruction, offset);
+                if let Some(raw @ AddressOperand::Indirect { .. }) = instruction.address_operand {
+                    operand =
+                        self.linear_indirect_operand(image, raw, mode, source, document.len());
+                } else {
+                    instruction.direct_branch = instruction.direct_branch.and_then(|mut branch| {
+                        branch.address = image.linear_direct_target(
+                            source.range,
+                            branch.address,
+                            instruction.x86_trailing_rel32,
+                        )?;
+                        Some(branch)
+                    });
+                    if !image.linear_code_unchanged(source.range) {
+                        operand = None;
+                    }
+                }
+            }
             let mut ne_indirect = None;
             let (dos_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch {
                 if mapped

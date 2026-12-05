@@ -10,6 +10,8 @@ use super::{
 use crate::formats::{Endian, VirtualAddress};
 
 mod a32_data_processing;
+mod a32_multiply;
+mod a32_preload;
 mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
@@ -41,12 +43,16 @@ mod a64_sve_shift;
 mod a64_sve_vector_multiply;
 mod a64_system;
 mod a64_vector_lookup;
+mod arm_banked;
 mod arm_crc;
+mod arm_exclusive;
 mod arm_literal;
 mod arm_neon;
 mod armv6_media;
 mod armv6_system;
+mod coprocessor;
 mod revision;
+mod thumb_dual;
 mod thumb_integer;
 mod thumb_transfer;
 
@@ -219,20 +225,43 @@ fn decode_arm_inner(
     {
         return revision_rejected(bytes, address, revision);
     }
-    if mode == DecodeMode::Arm
-        && let Ok(word) = <[u8; 4]>::try_from(input)
-        && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word), revision)
-    {
-        if let Some(revision) = revision
-            && !revision::qualifies_supplement(revision, u32::from_le_bytes(word))
-        {
-            return revision_rejected(bytes, address, revision);
+    let a32_word = if thumb {
+        None
+    } else {
+        input.first_chunk().map(|&word| u32::from_le_bytes(word))
+    };
+    if let Some(word) = a32_word {
+        if let Some((status, reason)) = armv6_system::a32_control_problem(word, revision) {
+            return fallback_with_reason(bytes, address, status, reason);
         }
-        let (text, status) = match supplement {
-            Ok(text) => (text, DecodeStatus::Decoded),
-            Err(reason) => (reason.to_owned(), DecodeStatus::InvalidEncoding),
-        };
-        return instruction(bytes, address, text, status, None);
+        if let Some(preload) = a32_preload::Preload::decode(word, revision) {
+            return match preload {
+                Ok(preload) => {
+                    let text = if render_text {
+                        preload.text()
+                    } else {
+                        String::new()
+                    };
+                    let mut row = instruction(bytes, address, text, DecodeStatus::Decoded, None);
+                    row.address_operand = preload.operand(address);
+                    row
+                }
+                Err((status, reason)) => fallback_with_reason(bytes, address, status, reason),
+            };
+        }
+        if let Some(supplement) = decode_a32_supplement(word, revision) {
+            if let Some(revision) = revision
+                && !revision::qualifies_supplement(revision, word)
+            {
+                return revision_rejected(bytes, address, revision);
+            }
+            return match supplement {
+                Ok(text) => instruction(bytes, address, text, DecodeStatus::Decoded, None),
+                Err(reason) => {
+                    fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason)
+                }
+            };
+        }
     }
     // The IT condition and mask are checked even at a detached byte offset.
     if thumb
@@ -256,18 +285,21 @@ fn decode_arm_inner(
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
-    let a32_data = if thumb {
-        None
-    } else {
-        input
-            .first_chunk()
-            .map(|&word| u32::from_le_bytes(word))
-            .and_then(a32_data_processing::DataProcessing::from_word)
-    };
+    if thumb2_prefix
+        && let Some((status, reason)) = armv6_system::thumb_cps_problem(input, revision)
+    {
+        return fallback_with_reason(bytes, address, status, reason);
+    }
+    if (!thumb || thumb2_prefix)
+        && let Some((status, reason)) = armv6_system::srs_problem(input, thumb, revision)
+    {
+        return fallback_with_reason(bytes, address, status, reason);
+    }
+    let a32_data = a32_word.and_then(a32_data_processing::DataProcessing::from_word);
     if let Some(reason) = a32_data.and_then(a32_data_processing::DataProcessing::invalid_operand) {
         return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
-    if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix) {
+    if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix, revision) {
         return fallback_with_reason(
             &bytes[..length],
             address,
@@ -359,13 +391,7 @@ fn decode_arm_inner(
         );
     }
     if thumb && let Some(reason) = thumb_integer::register_encoding_problem(input) {
-        return instruction(
-            bytes,
-            address,
-            reason.into(),
-            DecodeStatus::InvalidEncoding,
-            None,
-        );
+        return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
     let single_transfer = if thumb2_prefix {
         match thumb_transfer::check(input, revision) {
@@ -377,6 +403,38 @@ fn decode_arm_inner(
         }
     } else {
         None
+    };
+    let dual_transfer = if thumb2_prefix {
+        match thumb_dual::decode(input, revision) {
+            Some(Ok(dual)) => Some(dual),
+            Some(Err((status, reason))) => {
+                return fallback_with_reason(bytes, address, status, reason);
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+    let exclusive = if !thumb || thumb2_prefix {
+        match arm_exclusive::decode(input, thumb, revision) {
+            Some(Ok(exclusive)) => Some(exclusive),
+            Some(Err((status, reason))) => {
+                return fallback_with_reason(bytes, address, status, reason);
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+    let coprocessor = match coprocessor::decode(input, thumb, revision) {
+        Some(Ok(decoded)) => Some(decoded),
+        Some(Err((status, reason))) => return fallback_with_reason(bytes, address, status, reason),
+        None => None,
+    };
+    let banked = match arm_banked::decode(input, thumb, revision) {
+        Some(Ok(decoded)) => Some(decoded),
+        Some(Err((status, reason))) => return fallback_with_reason(bytes, address, status, reason),
+        None => None,
     };
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
@@ -400,16 +458,20 @@ fn decode_arm_inner(
     let supplement = single_transfer
         .and_then(thumb_transfer::SingleTransfer::nop)
         .map(Ok)
+        .or_else(|| dual_transfer.as_ref().map(|dual| Ok(dual.instruction)))
+        .or_else(|| exclusive.map(Ok))
+        .or_else(|| coprocessor.map(Ok))
+        .or_else(|| banked.map(Ok))
         .or_else(|| literal.as_ref().map(|literal| Ok(literal.instruction)))
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
-                armv6_system::thumb_cp15(input)
-                    .or_else(|| armv6_system::thumb_v6t2_reserved_hint(input, revision).map(Ok))
+                armv6_system::thumb_v6t2_reserved_hint(input, revision)
+                    .map(Ok)
                     .or_else(|| armv6_system::thumb_v6t2_exception_return(input, revision).map(Ok))
                     .or_else(|| thumb_integer::decode(input))
             } else {
-                armv6_system::a32_bxj(input)
+                armv6_system::a32_bxj(input).or_else(|| a32_multiply::halfword(input))
             }
         });
     let mut decoded = match supplement {
@@ -453,9 +515,8 @@ fn decode_arm_inner(
         }
         revision::normalize_thumb_hint(revision, &mut decoded);
     }
-    if !thumb && matches!(decoded.opcode, armv7::Opcode::SRS(..)) {
-        // yaxpeax 0.5.0 drops bit 4 of the A32 mode field.
-        decoded.operands[1] = armv7::Operand::Imm32(u32::from(input[0] & 0x1f));
+    if let Some(word) = a32_word {
+        armv6_system::normalize_a32(&mut decoded, word);
     }
     if thumb
         && length == 4
@@ -493,6 +554,8 @@ fn decode_arm_inner(
         Some(literal) => literal.address_operand(address),
         None => single_transfer
             .and_then(|transfer| transfer.address_operand(address))
+            .or_else(|| dual_transfer.as_ref()?.address_operand(address))
+            .or_else(|| coprocessor::memory_operand(&decoded, address))
             .or_else(|| arm32_address_operand(&input[..length], address, mode)),
     };
     let indirect = branch.is_none() && (alu_pc_write.is_some() || arm32_writes_pc(&decoded));
@@ -521,23 +584,22 @@ fn decode_arm_inner(
                 let _ = write!(text, "{decoded}");
                 text.finish()
             });
+        if coprocessor::names_flags_destination(&decoded) {
+            text = text.replacen(", pc,", ", apsr_nzcv,", 1);
+        }
+        if banked.is_some() {
+            arm_banked::correct_text(&mut text);
+        }
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
             if let Some(transfer) = single_transfer {
-                transfer.correct_display(&decoded, &mut text);
+                transfer.correct_display(&mut text);
             }
-        } else if matches!(
-            decoded.opcode,
-            armv7::Opcode::LDM(_, _, _, true) | armv7::Opcode::STM(_, _, _, true)
-        ) {
-            // The A32 S bit selects the user register bank or an exception return.
-            if let Some((condition, registers)) = text
-                .strip_prefix("pop")
-                .and_then(|operands| operands.split_once(' '))
-            {
-                text = format!("ldm{condition} sp!, {registers}");
+            if single_transfer.is_some() || dual_transfer.is_some() {
+                thumb_transfer::show_negative_zero(&decoded, &mut text);
             }
-            text.push('^');
+        } else {
+            correct_a32_multiple_text(decoded.opcode, &mut text);
         }
         pc_relative_text(
             text,
@@ -559,6 +621,34 @@ fn decode_arm_inner(
     row
 }
 
+fn correct_a32_multiple_text(opcode: armv7::Opcode, text: &mut String) {
+    use armv7::Opcode::{LDM, STM};
+
+    // The backend decodes the P and U fields but misnames the increment-before form.
+    let (correction, special_registers) = match opcode {
+        LDM(true, true, _, special) => (Some(("ldmia", "ldmib")), special),
+        STM(true, true, _, special) => (Some(("stmia", "stmib")), special),
+        LDM(_, _, _, special) | STM(_, _, _, special) => (None, special),
+        _ => return,
+    };
+    if let Some((old, new)) = correction
+        && text.starts_with(old)
+    {
+        text.replace_range(..old.len(), new);
+    }
+
+    if special_registers {
+        // The S bit selects the user register bank or an exception return.
+        if let Some((condition, registers)) = text
+            .strip_prefix("pop")
+            .and_then(|operands| operands.split_once(' '))
+        {
+            *text = format!("ldm{condition} sp!, {registers}");
+        }
+        text.push('^');
+    }
+}
+
 fn arm32_writes_pc(decoded: &armv7::Instruction) -> bool {
     use armv7::{Opcode::*, Operand, Reg};
 
@@ -578,6 +668,7 @@ fn arm32_operand_problem(
     input: &[u8],
     thumb: bool,
     thumb2_prefix: bool,
+    revision: Option<ArmRevision>,
 ) -> Option<(usize, &'static str)> {
     if !thumb {
         let word = u32::from_le_bytes(input.try_into().ok()?);
@@ -593,21 +684,35 @@ fn arm32_operand_problem(
         if word & 0x0e00_0000 == 0x0400_0000 || word & 0x0e00_0010 == 0x0600_0000 {
             return a32_single_transfer_problem(word).map(|reason| (4, reason));
         }
-        if let Some(reason) = a32_extra_transfer_problem(word) {
+        if let Some(reason) = a32_extra_transfer_problem(word)
+            .or_else(|| a32_swap_problem(word))
+            .or_else(|| armv6_system::a32_status_register_problem(word))
+            .or_else(|| a32_multiply::scalar_problem(word))
+        {
             return Some((4, reason));
         }
         if word & 0x0e00_0000 != 0x0800_0000 {
             return None;
         }
-        if word & 0xffff == 0 || (word >> 16) & 15 == 15 {
+        let registers = word & 0xffff;
+        let base = (word >> 16) & 15;
+        if registers == 0 || base == 15 {
             return Some((
                 4,
                 "invalid A32 multiple transfer base or empty register list",
             ));
         }
-        let exception_return = word & 0x0010_8000 == 0x0010_8000;
-        if word & 0x0060_0000 == 0x0060_0000 && !exception_return {
+        let writeback = word & (1 << 21) != 0;
+        let special_registers = word & (1 << 22) != 0;
+        let load = word & (1 << 20) != 0;
+        let loads_pc = load && registers & 0x8000 != 0;
+        if writeback && special_registers && !loads_pc {
             return Some((4, "writeback is invalid in an A32 user-register transfer"));
+        }
+        // Before Armv7 this load leaves the written-back base value unknown.
+        // Armv7 and later constrain the encoding, also for exception returns.
+        if revision.is_none() && load && writeback && registers & (1 << base) != 0 {
+            return Some((4, "invalid A32 load-multiple writeback to a listed base"));
         }
         return None;
     }
@@ -627,6 +732,9 @@ fn arm32_operand_problem(
     }
 
     let second = u16::from_le_bytes(input.get(2..4)?.try_into().ok()?);
+    if let Some(reason) = armv6_system::thumb_status_register_problem(first, second, revision) {
+        return Some((4, reason));
+    }
     if matches!(first & 0xffd0, 0xe810 | 0xe990) {
         return (first & 15 == 15 || second != 0xc000)
             .then_some((4, "invalid Thumb RFE base register or fixed bits"));
@@ -722,6 +830,28 @@ fn a32_extra_transfer_problem(word: u32) -> Option<&'static str> {
 
 fn a32_split_offset(word: u32) -> u32 {
     ((word >> 4) & 0xf0) | (word & 15)
+}
+
+fn a32_swap_problem(word: u32) -> Option<&'static str> {
+    // DDI 0100I A3.13 and A4.1.27. The backend accepts malformed
+    // fixed fields and register combinations in these legacy encodings.
+    let base = (word >> 16) & 15;
+    let result = (word >> 12) & 15;
+    let source = word & 15;
+    let fixed = (word >> 8) & 15;
+    match word & 0x0ff0_00f0 {
+        0x0100_0090 | 0x0140_0090
+            if fixed != 0
+                || base == 15
+                || result == 15
+                || source == 15
+                || base == source
+                || base == result =>
+        {
+            Some("invalid A32 swap fixed bits or registers")
+        }
+        _ => None,
+    }
 }
 
 fn valid_thumb_table_branch(input: &[u8]) -> bool {
@@ -1321,6 +1451,18 @@ fn thumb_branch(
     if decoded.opcode == armv7::Opcode::MOV && bytes.starts_with(&[0xff, 0x46]) {
         // MOV PC, PC reads the architectural PC and stays in Thumb state.
         return Some(relative_arm32_target(address, 4, DecodeMode::Thumb));
+    }
+    if decoded.opcode == armv7::Opcode::ADD && bytes.starts_with(&[0xff, 0x44]) {
+        // The classic form reads PC+4 twice and writes PC without
+        // changing state (DDI 0100I A2.4.3 and A7.1.6).
+        let target = u32::try_from(address.get())
+            .ok()
+            .filter(|source| source.is_multiple_of(2))
+            .map(|source| BranchTarget {
+                address: VirtualAddress::new(u64::from(source.wrapping_add(4).wrapping_mul(2))),
+                mode: DecodeMode::Thumb,
+            });
+        return Some(target);
     }
     if !matches!(
         decoded.opcode,

@@ -38,6 +38,259 @@
     }
   ],
   "totals": {"frames": 8, "cells": 7856, "glyph_differences": 3679, "style_differences": 3536},
+  "compact_header_navigation_replay": {
+    "candidate_source": "42bf6a77859839c28b74fa6b872332ed29e861d9",
+    "environment": "Windows Server Core 2022 x64 console in a disposable Hyper-V container; static MSVC runtime, Rust 1.90.0",
+    "fixtures": {
+      "source": "tests/fixtures/ne_images.rs",
+      "lower_versions": "with_link3(table); linker-major byte explicitly set to 1, 2, or 3",
+      "link4": "with_link4(table, true)",
+      "flags_word": "0321h",
+      "entry_table_scope": "Generated fixtures retain bundled entries; these runs cover header fields, stored segment navigation, and module labels."
+    },
+    "keys_through_second_segment": [
+      "Enter",
+      "F8",
+      "F2",
+      "Esc",
+      "F7",
+      "Esc",
+      "F5",
+      "F8",
+      "F6",
+      "Down",
+      "Enter"
+    ],
+    "allocation_probe": "Use Home before selecting segment 2 and again in the reopened list before selecting the allocation-only segment 3.",
+    "program_flags": "21h",
+    "application_flags": "03h",
+    "imported_module": "KERNEL",
+    "exit_status": 0,
+    "fixture_bytes_and_mtime_unchanged": true,
+    "records": [
+      {
+        "linker_major": 1,
+        "segment_table_relative": "30h",
+        "size": "80x25",
+        "reference": {
+          "alignment": "32",
+          "target_os": "(0020)       (32)",
+          "additional_flags": "00",
+          "entry_position": "00000005",
+          "second_segment_file_offset_in_table": "00000002",
+          "second_segment_position": "00000002"
+        },
+        "candidate": {
+          "alignment": "9 def.",
+          "target_os": "Not recorded",
+          "additional_flags": "--",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000400",
+          "second_segment_position": "NE.00020000"
+        }
+      },
+      {
+        "linker_major": 2,
+        "segment_table_relative": "32h",
+        "size": "100x35",
+        "reference": {
+          "alignment": "1",
+          "target_os": "(0000)        (0)",
+          "additional_flags": "00",
+          "entry_position": "00000006",
+          "second_segment_file_offset_in_table": "00000004",
+          "second_segment_position": "00000004"
+        },
+        "candidate": {
+          "alignment": "9 def.",
+          "target_os": "Not recorded",
+          "additional_flags": "--",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000400",
+          "second_segment_position": "NE.00020000"
+        }
+      },
+      {
+        "linker_major": 3,
+        "segment_table_relative": "30h",
+        "size": "80x25",
+        "reference": {
+          "alignment": "32",
+          "target_os": "(0020)       (32)",
+          "additional_flags": "00",
+          "entry_position": "00000005",
+          "second_segment_file_offset_in_table": "00000002",
+          "second_segment_position": "00000002"
+        },
+        "candidate": {
+          "alignment": "9 def.",
+          "target_os": "Not recorded",
+          "additional_flags": "--",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000400",
+          "second_segment_position": "NE.00020000"
+        }
+      },
+      {
+        "linker_major": 3,
+        "segment_table_relative": "32h",
+        "size": "100x35",
+        "reference": {
+          "alignment": "1",
+          "target_os": "(0000)        (0)",
+          "additional_flags": "00",
+          "entry_position": "00000006",
+          "second_segment_file_offset_in_table": "00000004",
+          "second_segment_position": "00000004"
+        },
+        "candidate": {
+          "alignment": "9 def.",
+          "target_os": "Not recorded",
+          "additional_flags": "--",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000400",
+          "second_segment_position": "NE.00020000"
+        }
+      },
+      {
+        "linker_major": 3,
+        "segment_table_relative": "34h",
+        "size": "100x35",
+        "reference": {
+          "alignment": "4",
+          "target_os": "(0020)       (32)",
+          "additional_flags": "00",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        },
+        "candidate": {
+          "alignment": "4",
+          "target_os": "Not recorded",
+          "additional_flags": "--",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        }
+      },
+      {
+        "linker_major": 4,
+        "segment_table_relative": "36h",
+        "size": "100x35",
+        "reference": {
+          "alignment": "4",
+          "target_os": "(0020)       (32)",
+          "additional_flags": "00",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        },
+        "candidate": {
+          "alignment": "4",
+          "target_os": "Not recorded",
+          "additional_flags": "--",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        }
+      },
+      {
+        "linker_major": 4,
+        "segment_table_relative": "36h",
+        "size": "80x25",
+        "reference": {
+          "alignment": "4",
+          "target_os": "(0020)       (32)",
+          "additional_flags": "00",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        },
+        "candidate": {
+          "alignment": "4",
+          "target_os": "Not recorded",
+          "additional_flags": "--",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        }
+      },
+      {
+        "linker_major": 4,
+        "segment_table_relative": "40h",
+        "size": "100x35",
+        "reference": {
+          "alignment": "4",
+          "target_os": "(0000)        (0)",
+          "additional_flags": "00",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        },
+        "candidate": {
+          "alignment": "4",
+          "target_os": "(0000)        (0)",
+          "additional_flags": "00",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        }
+      },
+      {
+        "linker_major": 4,
+        "segment_table_relative": "40h",
+        "size": "80x25",
+        "reference": {
+          "alignment": "4",
+          "target_os": "(0000)        (0)",
+          "additional_flags": "00",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        },
+        "candidate": {
+          "alignment": "4",
+          "target_os": "(0000)        (0)",
+          "additional_flags": "00",
+          "entry_position": "NE.00010004",
+          "second_segment_file_offset_in_table": "00000300",
+          "second_segment_position": "NE.00020000"
+        }
+      }
+    ],
+    "allocation_only": [
+      {
+        "fixture": "l3-30-80",
+        "reference": {
+          "prior_position": "00000002",
+          "position_after_enter": "00000000",
+          "segment_list_remains_open": false,
+          "refused_as_unbacked": false
+        },
+        "candidate": {
+          "prior_position": "NE.00020000",
+          "position_after_enter": "NE.00020000",
+          "segment_list_remains_open": true,
+          "refused_as_unbacked": true
+        }
+      },
+      {
+        "fixture": "l4-36-100",
+        "reference": {
+          "prior_position": "NE.00020000",
+          "position_after_enter": "00000000",
+          "segment_list_remains_open": false,
+          "refused_as_unbacked": false
+        },
+        "candidate": {
+          "prior_position": "NE.00020000",
+          "position_after_enter": "NE.00020000",
+          "segment_list_remains_open": true,
+          "refused_as_unbacked": true
+        }
+      }
+    ]
+  },
   "reference_behavior": {
     "summary": "Two columns separated by a vertical rule. The left side shows segment count, alignment, CS:IP, SS:SP, allocation, and table offsets. The right side shows OS, linker, checksum, flags, and table counts. F6 opens the segment table over the summary.",
     "segments": "Cyan frame. Rows show segment ordinal, type, start and exclusive end file offsets, sector, stored length, minimum allocation, and flags. Initial Hex offset zero displays Offset out. Enter closes both dialogs and follows the selected segment. Reopening from a mapped byte hides Offset out. Escape returns to the summary, then to Hex.",

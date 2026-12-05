@@ -1,7 +1,8 @@
 use crate::references::{InstructionReference, PointerProbeBudget, ReferenceKind};
 use iced_x86::{
-    Decoder, DecoderError, DecoderOptions, FormatMnemonicOptions, Formatter, FormatterOutput,
-    FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
+    ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind, FormatMnemonicOptions,
+    Formatter, FormatterOutput, FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions,
+    Mnemonic, OpKind, Register,
 };
 
 use super::{
@@ -18,6 +19,82 @@ impl FormatterOutput for TextBuffer {
     fn write(&mut self, text: &str, _kind: FormatterTextKind) {
         self.append(text);
     }
+}
+
+fn intel_formatter() -> IntelFormatter {
+    let mut formatter = IntelFormatter::new();
+    let options = formatter.options_mut();
+    options.set_hex_prefix("0x");
+    options.set_hex_suffix("");
+    options.set_uppercase_hex(false);
+    options.set_small_hex_numbers_in_decimal(false);
+    formatter
+}
+
+/// Prefill VEX instructions and SSE comparisons from their encoded operands.
+/// Use encoded displacements for RIP- and EIP-relative memory operands.
+pub(crate) fn x86_assembly_source(
+    mode: DecodeMode,
+    instruction: &DecodedInstruction,
+) -> Option<String> {
+    let bytes = instruction.bytes();
+    let decoded = Decoder::with_ip(
+        mode.bitness(),
+        bytes,
+        instruction.address.get(),
+        DecoderOptions::NONE,
+    )
+    .decode();
+    let encoding = decoded.encoding();
+    let comparison = matches!(
+        (encoding, decoded.mnemonic()),
+        (
+            EncodingKind::Legacy,
+            Mnemonic::Cmpps | Mnemonic::Cmppd | Mnemonic::Cmpss | Mnemonic::Cmpsd
+        ) | (
+            EncodingKind::VEX,
+            Mnemonic::Vcmpps | Mnemonic::Vcmppd | Mnemonic::Vcmpss | Mnemonic::Vcmpsd
+        )
+    );
+    if decoded.is_invalid()
+        || decoded.len() != bytes.len()
+        || (!comparison && encoding != EncodingKind::VEX && !decoded.is_ip_rel_memory_operand())
+    {
+        return None;
+    }
+    let mut formatter = intel_formatter();
+    formatter.options_mut().set_rip_relative_addresses(true);
+    // IntelFormatter uses a comparison alias only when the full immediate has
+    // a name. The numeric fallback preserves any stored high predicate bits.
+    formatter.options_mut().set_use_pseudo_ops(comparison);
+    let mut text = TextBuffer::new();
+    let destination = decoded.op0_register();
+    if destination.is_gpr64()
+        && matches!(
+            decoded.mnemonic(),
+            Mnemonic::Vmovmskps | Mnemonic::Vmovmskpd
+        )
+    {
+        // IntelFormatter uses the 32-bit spelling even for the encoded W=1
+        // form. The assembler uses the register width to select that form.
+        format_register_destination(&mut formatter, &decoded, destination, &mut text);
+    } else {
+        formatter.format(&decoded, &mut text);
+    }
+    Some(text.finish())
+}
+
+fn format_register_destination(
+    formatter: &mut IntelFormatter,
+    instruction: &Instruction,
+    destination: Register,
+    text: &mut TextBuffer,
+) {
+    formatter.format_mnemonic(instruction, text);
+    text.append(" ");
+    text.append(formatter.format_register(destination));
+    text.append(",");
+    let _ = formatter.format_operand(instruction, text, 1);
 }
 
 pub(super) fn decode(
@@ -72,13 +149,7 @@ pub(super) fn decode(
         };
         return fallback_with_reason(&bytes[..length], address, DecodeStatus::Unsupported, reason);
     }
-    let mut formatter = IntelFormatter::new();
-    formatter.options_mut().set_hex_prefix("0x");
-    formatter.options_mut().set_hex_suffix("");
-    formatter.options_mut().set_uppercase_hex(false);
-    formatter
-        .options_mut()
-        .set_small_hex_numbers_in_decimal(false);
+    let mut formatter = intel_formatter();
     if profile.hiew_x86 && mode == DecodeMode::X86_32 && decoded.mnemonic() == Mnemonic::Bound {
         formatter
             .options_mut()
@@ -163,11 +234,7 @@ pub(super) fn decode(
     } else if let Some(destination) =
         hiew::wide_mask_destination(&bytes[..length], &decoded, profile)
     {
-        formatter.format_mnemonic(&displayed, &mut text);
-        text.append(" ");
-        text.append(formatter.format_register(destination));
-        text.append(",");
-        let _ = formatter.format_operand(&displayed, &mut text, 1);
+        format_register_destination(&mut formatter, &displayed, destination, &mut text);
     } else if let Some(mnemonic) = mnemonic {
         formatter.format_mnemonic_options(
             &displayed,
@@ -206,6 +273,8 @@ pub(super) fn decode(
     );
     if status == DecodeStatus::Decoded && source_fits {
         result.address_operand = address_operand(&decoded);
+        result.x86_trailing_rel32 =
+            mode == DecodeMode::X86_32 && trailing_rel32(&decoded, constants);
         let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
         let near_indirect = decoded.is_call_near_indirect() || decoded.is_jmp_near_indirect();
         result.indirect_branch = far_indirect || near_indirect;
@@ -392,6 +461,15 @@ fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {
         .then(|| VirtualAddress::new(instruction.near_branch_target()))
 }
 
+fn trailing_rel32(instruction: &Instruction, offsets: ConstantOffsets) -> bool {
+    offsets.immediate_size() == 4
+        && offsets.immediate_offset() + 4 == instruction.len()
+        && offsets.immediate_size2() == 0
+        && instruction
+            .op_kinds()
+            .any(|kind| kind == OpKind::NearBranch32)
+}
+
 fn data_reference(instruction: &Instruction, target: VirtualAddress) -> Option<ReferenceKind> {
     instruction
         .op_kinds()
@@ -496,6 +574,96 @@ pub(crate) fn scan_references(
             }
         },
     )
+}
+
+pub(crate) fn scan_linear_references(
+    bytes: &[u8],
+    limit: usize,
+    source: (FileOffset, VirtualAddress),
+    profile: InstructionProfile,
+    target: (VirtualAddress, &Executable),
+    strategy: (bool, &mut PointerProbeBudget),
+    mut classify_slot: impl FnMut(
+        FileRange,
+        AddressOperand,
+        bool,
+    ) -> Result<Option<ReferenceKind>, Error>,
+) -> Result<(usize, Option<InstructionReference>), Error> {
+    let (file, address) = source;
+    let (target, image) = target;
+    scan_reference_candidates(
+        bytes,
+        limit,
+        address,
+        profile,
+        strategy,
+        |start, inst, decoder, ignored, probes| {
+            let instruction = FileRange {
+                offset: FileOffset::new(file.get().checked_add(start as u64)?),
+                len: (inst.len() + ignored) as u64,
+            };
+            if let Some(width) = indirect_memory_width(inst)
+                && let Some(slot) = static_memory_address(inst)
+            {
+                let offsets = decoder.get_constant_offsets(inst);
+                let trailing_dword =
+                    offsets.displacement_size() == 4 && offsets.immediate_size() == 0;
+                probes.charge();
+                return classify_slot(
+                    instruction,
+                    AddressOperand::Indirect { slot, width },
+                    trailing_dword,
+                )
+                .transpose();
+            }
+            if let Some(stored) = near_branch(inst) {
+                let relocatable = profile.mode == DecodeMode::X86_32
+                    && trailing_rel32(inst, decoder.get_constant_offsets(inst));
+                return (image.linear_direct_target(instruction, stored, relocatable)
+                    == Some(target))
+                .then_some(Ok(ReferenceKind::Branch));
+            }
+            image
+                .linear_code_unchanged(instruction)
+                .then(|| data_reference(inst, target).map(Ok))
+                .flatten()
+        },
+    )
+}
+
+pub(crate) fn scan_pe_import_slot_references(
+    bytes: &[u8],
+    limit: usize,
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    slots: &[VirtualAddress],
+    strategy: (bool, &mut PointerProbeBudget),
+) -> Result<(usize, Option<(InstructionReference, VirtualAddress)>), Error> {
+    let mut matched_slot = None;
+    let (advanced, hit) = scan_reference_candidates::<Error>(
+        bytes,
+        limit,
+        address,
+        profile,
+        strategy,
+        |_, instruction, _, _, _| {
+            let width = indirect_memory_width(instruction)?;
+            if instruction.op0_kind() != OpKind::Memory
+                || width != (profile.mode.bitness() / 8) as usize
+            {
+                return None;
+            }
+            let slot = static_memory_address(instruction)?;
+            slots.binary_search(&slot).ok()?;
+            matched_slot = Some(slot);
+            Some(Ok(if instruction.is_ip_rel_memory_operand() {
+                ReferenceKind::PcRelative
+            } else {
+                ReferenceKind::AbsoluteMemory
+            }))
+        },
+    )?;
+    Ok((advanced, hit.zip(matched_slot)))
 }
 
 pub(crate) fn scan_dos_references(

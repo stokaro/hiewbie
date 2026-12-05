@@ -1,16 +1,25 @@
-use super::{Checkpoint, Data, Segment, library, preferred_base, read_part, row, signed_bits};
+use super::{
+    Checkpoint, Data, MAX_PAYLOAD_BYTES, Segment, library, preferred_base, read_part, row,
+    signed_bits,
+};
 use crate::formats::{
     Endian, Executable, FormatError, Machine, PointerRelocation, RelocatedValue, VirtualAddress,
 };
 use crate::symbols::macho::Metadata;
 use crate::symbols::{
-    MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at, u64_at,
+    MAX_SYMBOL_NAME_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
+    u16_at, u32_at, u64_at,
 };
 use crate::{ByteSource, MAX_READ_BYTES};
+use flate2::{Decompress, FlushDecompress, Status};
 use std::collections::BTreeMap;
+
+mod threaded;
+pub(super) use threaded::Threaded;
 
 const COMMON_HEADER_SIZE: usize = 28;
 const STARTS_HEADER_SIZE: usize = 22;
+const ZLIB_SYMBOLS_FORMAT: u32 = 1;
 
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
@@ -80,7 +89,8 @@ impl Plan {
 
 #[derive(Debug)]
 struct Import {
-    name: String,
+    name: Option<String>,
+    name_offset: u64,
     library: String,
     ordinal: Option<u64>,
     weak: bool,
@@ -90,11 +100,45 @@ struct Import {
 }
 
 impl Import {
+    fn emit<S: ByteSource>(
+        &self,
+        reader: &mut Reader<'_, S>,
+        output: &mut SymbolTable,
+        label: &str,
+        index: usize,
+    ) -> Result<(), FormatError> {
+        let mut entry = row(
+            reader,
+            SymbolKind::Import,
+            self.label(index),
+            self.record,
+            self.width,
+            format!(
+                "{label}; import table entry {index}; addend {}; runtime value unavailable",
+                self.addend
+            ),
+        )?;
+        self.describe(&mut entry);
+        reader.push(output, entry)
+    }
+
+    fn label(&self, index: usize) -> String {
+        self.name
+            .clone()
+            .unwrap_or_else(|| format!("Import #{index}"))
+    }
+
     fn describe(&self, entry: &mut Symbol) {
         entry.library = Some(self.library.clone());
         entry.ordinal = self.ordinal;
         if self.weak {
             entry.detail.push_str("; weak import");
+        }
+        if self.name.is_none() {
+            entry.detail.push_str(&format!(
+                "; name unavailable at symbol-pool index 0x{:X}",
+                self.name_offset
+            ));
         }
     }
 }
@@ -133,12 +177,6 @@ impl ImportTable {
                 );
             }
         };
-        if self.symbols_format != 0 {
-            return Err(reader.invalid(
-                "unsupported Mach-O chained symbol pool encoding",
-                data.offset + 24,
-            ));
-        }
         let end = self.offset + self.count * width;
         if self.offset < COMMON_HEADER_SIZE || end > self.strings {
             return Err(reader.invalid(
@@ -157,13 +195,14 @@ fn read_import<S: ByteSource>(
     data: Data<'_>,
     plan: Plan,
     index: usize,
-) -> Result<Import, FormatError> {
+    expanded_names: Option<&[u8]>,
+) -> Result<(Import, Option<FormatError>), FormatError> {
     let table = plan.imports;
     let width = plan.import_width;
     let mut cursor = data.cursor(table.offset + index * width);
     let record = cursor.at();
     let bytes = cursor.take(width, reader)?;
-    let (bits, weak, offset, addend, ordinal_width) = if width == 16 {
+    let (bits, weak, name_offset, addend, ordinal_width) = if width == 16 {
         let word = u64_at(bytes, 0, endian);
         if (word >> 17) & 0x7fff != 0 {
             return Err(reader.invalid("reserved Mach-O chained import bits are nonzero", record));
@@ -190,25 +229,83 @@ fn read_import<S: ByteSource>(
         bits as i64
     };
     let (library, ordinal) = library(reader, metadata, raw_ordinal, record)?;
-    let offset = usize::try_from(offset)
+    let name = match (table.symbols_format, expanded_names) {
+        (0, _) => Some(read_import_name(
+            reader,
+            data,
+            table.strings,
+            name_offset,
+            record,
+        )),
+        (ZLIB_SYMBOLS_FORMAT, Some(pool)) => {
+            Some(expanded_import_name(reader, pool, name_offset, record))
+        }
+        _ => None,
+    };
+    let (name, name_problem) = match name {
+        Some(Ok(name)) => (Some(name), None),
+        Some(Err(error)) => (None, Some(error)),
+        None => (None, None),
+    };
+    Ok((
+        Import {
+            name,
+            name_offset,
+            library: library.to_owned(),
+            ordinal,
+            weak,
+            addend,
+            record,
+            width: width as u64,
+        },
+        name_problem,
+    ))
+}
+
+fn read_import_name<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    data: Data<'_>,
+    strings: usize,
+    name_offset: u64,
+    record: u64,
+) -> Result<String, FormatError> {
+    let offset = usize::try_from(name_offset)
         .ok()
-        .and_then(|offset| table.strings.checked_add(offset))
+        .and_then(|offset| strings.checked_add(offset))
         .filter(|offset| *offset < data.bytes.len())
         .ok_or_else(|| reader.invalid("Mach-O chained import name index is invalid", record))?;
     let name = data.cursor(offset).name(reader)?;
     if name.is_empty() {
         return Err(reader.invalid("empty Mach-O chained import name", data.at(offset)));
     }
-    let name = String::from_utf8_lossy(name).into_owned();
-    Ok(Import {
-        name,
-        library: library.to_owned(),
-        ordinal,
-        weak,
-        addend,
-        record,
-        width: width as u64,
-    })
+    Ok(String::from_utf8_lossy(name).into_owned())
+}
+
+fn expanded_import_name(
+    reader: &Reader<'_, impl ByteSource>,
+    pool: &[u8],
+    index: u64,
+    record: u64,
+) -> Result<String, FormatError> {
+    let tail = usize::try_from(index)
+        .ok()
+        .and_then(|offset| pool.get(offset..))
+        .filter(|tail| !tail.is_empty())
+        .ok_or_else(|| reader.invalid("Mach-O expanded symbol name index is invalid", record))?;
+    let len = tail
+        .iter()
+        .take(MAX_SYMBOL_NAME_BYTES + 1)
+        .position(|&byte| byte == 0)
+        .ok_or_else(|| {
+            reader.invalid(
+                "overlong or unterminated Mach-O expanded symbol name",
+                record,
+            )
+        })?;
+    if len == 0 {
+        return Err(reader.invalid("empty Mach-O expanded symbol name", record));
+    }
+    Ok(String::from_utf8_lossy(&tail[..len]).into_owned())
 }
 
 struct Layout<'a> {
@@ -221,7 +318,10 @@ struct Layout<'a> {
 pub(super) struct ChainLoad {
     plan: Option<Plan>,
     imports: Vec<Import>,
+    expanded_names: Option<Vec<u8>>,
     import_text: usize,
+    expanded_name_text: usize,
+    reported_name_problem: bool,
     starts: Option<Starts>,
     spans: BTreeMap<usize, usize>,
     segment: usize,
@@ -264,6 +364,9 @@ impl ChainLoad {
             Some(plan) => plan,
             None => {
                 let plan = Plan::read(reader, image.endian, data)?;
+                if plan.imports.symbols_format != 0 && output.dyld_reference_sources.is_none() {
+                    self.expanded_names = inspect_name_pool(reader, data, plan.imports, output)?;
+                }
                 self.plan = Some(plan);
                 plan
             }
@@ -271,12 +374,42 @@ impl ChainLoad {
         for _ in 0..128 {
             if self.imports.len() < plan.imports.count {
                 let index = self.imports.len();
-                let import = read_import(reader, image.endian, metadata, data, plan, index)?;
-                self.import_text += import.name.len() + import.library.len();
-                if self.import_text > super::MAX_PAYLOAD_BYTES {
+                let (mut import, mut name_problem) = read_import(
+                    reader,
+                    image.endian,
+                    metadata,
+                    data,
+                    plan,
+                    index,
+                    self.expanded_names.as_deref(),
+                )?;
+                let name_len = import.name.as_ref().map_or(0, String::len);
+                self.import_text += import.library.len();
+                if plan.imports.symbols_format == ZLIB_SYMBOLS_FORMAT {
+                    if self.expanded_name_text + name_len > MAX_PAYLOAD_BYTES {
+                        import.name = None;
+                        name_problem = Some(FormatError::Limit {
+                            resource: "Mach-O expanded import name text",
+                            limit: MAX_PAYLOAD_BYTES,
+                        });
+                        // Keep subsequent encoded name offsets and raw slots.
+                        self.expanded_names = None;
+                    } else {
+                        self.expanded_name_text += name_len;
+                    }
+                } else {
+                    self.import_text += name_len;
+                }
+                if !self.reported_name_problem
+                    && let Some(problem) = name_problem
+                {
+                    reader.note(output, &format!("{}: {problem}", data.label))?;
+                    self.reported_name_problem = true;
+                }
+                if self.import_text > MAX_PAYLOAD_BYTES {
                     return Err(FormatError::Limit {
                         resource: "Mach-O chained import name text",
-                        limit: super::MAX_PAYLOAD_BYTES,
+                        limit: MAX_PAYLOAD_BYTES,
                     });
                 }
                 self.imports.push(import);
@@ -289,6 +422,7 @@ impl ChainLoad {
             let starts = match self.starts {
                 Some(starts) => starts,
                 None => {
+                    self.expanded_names = None;
                     let mut cursor = starts_data.cursor(plan.starts);
                     let count = u32_at(cursor.take(4, reader)?, 0, image.endian) as usize;
                     if count > metadata.segments.len() {
@@ -383,26 +517,107 @@ impl ChainLoad {
                     }
                 }
             } else if let Some(import) = self.imports.get(self.emitted_imports) {
-                let index = self.emitted_imports;
-                let mut entry = row(
-                    reader,
-                    SymbolKind::Import,
-                    import.name.clone(),
-                    import.record,
-                    import.width,
-                    format!(
-                        "{}; import table entry {index}; addend {}; runtime value unavailable",
-                        data.label, import.addend
-                    ),
-                )?;
-                import.describe(&mut entry);
-                reader.push(output, entry)?;
+                import.emit(reader, output, data.label, self.emitted_imports)?;
                 self.emitted_imports += 1;
             } else {
                 return Ok(true);
             }
         }
         Ok(false)
+    }
+}
+
+fn inspect_name_pool<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    data: Data<'_>,
+    table: ImportTable,
+    output: &mut SymbolTable,
+) -> Result<Option<Vec<u8>>, FormatError> {
+    let encoding = table.symbols_format;
+    let expanded = match encoding {
+        ZLIB_SYMBOLS_FORMAT => inflate_names(reader, data, table.strings),
+        _ => Err(reader.invalid(
+            "unsupported Mach-O chained symbol pool encoding",
+            data.at(24),
+        )),
+    };
+    let (name, detail, expanded) = match expanded {
+        Ok(expanded) => (
+            "Zlib chained symbol pool",
+            format!(
+                "decoded {} bytes; import names use decoded offsets",
+                expanded.len()
+            ),
+            Some(expanded),
+        ),
+        Err(problem) => {
+            reader.note(output, &format!("{}: {problem} ({encoding})", data.label))?;
+            (
+                "Opaque chained symbol pool",
+                format!("symbol name encoding {encoding}; stored payload"),
+                None,
+            )
+        }
+    };
+    // The compressed storage has one physical range. An individual name
+    // has a decoded offset, never fabricated file bytes inside that range.
+    if table.strings != 0 && table.strings < data.bytes.len() {
+        let entry = row(
+            reader,
+            SymbolKind::Fixup,
+            name.into(),
+            data.at(table.strings),
+            (data.bytes.len() - table.strings) as u64,
+            format!("{}; {detail}", data.label),
+        )?;
+        reader.push(output, entry)?;
+    }
+    Ok(expanded)
+}
+
+fn inflate_names(
+    reader: &Reader<'_, impl ByteSource>,
+    data: Data<'_>,
+    strings: usize,
+) -> Result<Vec<u8>, FormatError> {
+    let at = data.at(strings);
+    let source = data
+        .bytes
+        .get(strings..)
+        .filter(|input| strings != 0 && !input.is_empty())
+        .ok_or_else(|| reader.invalid("missing Mach-O zlib symbol pool", at))?;
+    let mut codec = Decompress::new(true);
+    let mut expanded = Vec::new();
+    let mut buffer = [0; MAX_READ_BYTES];
+    loop {
+        let start = codec.total_in() as usize;
+        let end = (start + MAX_READ_BYTES).min(source.len());
+        let bound = (MAX_PAYLOAD_BYTES - expanded.len() + 1).min(buffer.len());
+        let status = codec
+            .decompress(
+                &source[start..end],
+                &mut buffer[..bound],
+                FlushDecompress::None,
+            )
+            .map_err(|_| reader.invalid("corrupt Mach-O zlib symbol pool or checksum", at))?;
+        let written = codec.total_out() as usize - expanded.len();
+        if written > MAX_PAYLOAD_BYTES - expanded.len() {
+            return Err(FormatError::Limit {
+                resource: "Mach-O expanded symbol pool bytes",
+                limit: MAX_PAYLOAD_BYTES,
+            });
+        }
+        expanded.extend_from_slice(&buffer[..written]);
+        let consumed = codec.total_in() as usize;
+        if status == Status::StreamEnd {
+            if consumed != source.len() {
+                return Err(reader.invalid("trailing bytes in Mach-O zlib symbol pool", at));
+            }
+            return Ok(expanded);
+        }
+        if consumed == start && written == 0 {
+            return Err(reader.invalid("truncated Mach-O zlib symbol pool", at));
+        }
     }
 }
 
@@ -513,8 +728,9 @@ impl SegmentLoad {
                 info.offset + 4,
             ));
         }
-        if !matches!(format, 1 | 2 | 3 | 6 | 9 | 12)
-            || (format == 3) != (layout.image.bitness == 32)
+        if !matches!(format, 1 | 2 | 3 | 5 | 6 | 7 | 9 | 10 | 12 | 14)
+            || matches!(format, 3 | 5) != (layout.image.bitness == 32)
+            || (matches!(format, 7 | 10 | 14) && layout.image.machine != Machine::Aarch64)
             || endian != Endian::Little
         {
             if let Some(sources) = &mut output.dyld_reference_sources {
@@ -566,7 +782,7 @@ impl SegmentLoad {
             let pages = Pages {
                 layout,
                 segment: &layout.metadata.segments[number],
-                info,
+                label: info.label,
                 format: self.format,
                 size: self.size,
                 base: self.base,
@@ -640,7 +856,7 @@ impl Walk {
         output: &mut SymbolTable,
         budget: &mut usize,
     ) -> Result<bool, FormatError> {
-        let width = if pages.format == 3 { 4 } else { 8 };
+        let width = if matches!(pages.format, 3 | 5) { 4 } else { 8 };
         let stride = if matches!(pages.format, 1 | 9 | 12) {
             8
         } else {
@@ -706,7 +922,7 @@ impl Walk {
 struct Pages<'a> {
     layout: &'a Layout<'a>,
     segment: &'a Segment,
-    info: Data<'a>,
+    label: &'a str,
     format: u16,
     size: u64,
     base: u64,
@@ -714,6 +930,47 @@ struct Pages<'a> {
 }
 
 impl Pages<'_> {
+    fn preferred_rebase<S: ByteSource>(
+        &self,
+        reader: &Reader<'_, S>,
+        target: u64,
+        origin: RebaseBase,
+        at: u64,
+    ) -> Result<(VirtualAddress, Option<u64>), FormatError> {
+        let image = self.layout.image;
+        let (base, segment) = match origin {
+            RebaseBase::Absolute => (0, None),
+            RebaseBase::Image => (self.base, None),
+            RebaseBase::Segment(index) => {
+                let segment = self.layout.metadata.segments.get(index).ok_or_else(|| {
+                    reader.invalid("Mach-O chained rebase target segment index is invalid", at)
+                })?;
+                if target > segment.memory_size {
+                    return Err(reader.invalid(
+                        "Mach-O chained rebase target offset exceeds its segment",
+                        at,
+                    ));
+                }
+                (segment.address, Some(segment))
+            }
+        };
+        let address = base
+            .checked_add(target)
+            .map(VirtualAddress::new)
+            .ok_or_else(|| reader.invalid("Mach-O chained rebase target overflows", at))?;
+        let file = if let Some(segment) = segment {
+            // Validate backing within the named segment, including when a
+            // one-past-end address lies in a different mapped segment.
+            segment
+                .pointer(image, reader, target, 1, at)
+                .ok()
+                .map(|(_, file)| file)
+        } else {
+            reader.va(image, address, 1).ok()
+        };
+        Ok((address, file))
+    }
+
     fn emit<S: ByteSource>(
         &self,
         reader: &mut Reader<'_, S>,
@@ -725,7 +982,7 @@ impl Pages<'_> {
         let (slot, at, width) = location;
         let mut detail = format!(
             "{}; format {}; slot 0x{:X}; encoded 0x{word:X}",
-            self.info.label,
+            self.label,
             self.format,
             slot.get()
         );
@@ -744,7 +1001,7 @@ impl Pages<'_> {
                 let mut entry = row(
                     reader,
                     SymbolKind::Import,
-                    import.name.clone(),
+                    import.label(index),
                     at,
                     width,
                     detail,
@@ -753,11 +1010,7 @@ impl Pages<'_> {
                 entry.target = SymbolTarget::ImportSlot(slot);
                 entry
             }
-            Value::Rebase {
-                target,
-                relative,
-                top,
-            } => {
+            Value::Rebase { target, base, top } => {
                 let nonpointer = self.format == 3
                     && self.max_valid_pointer != 0
                     && target > self.max_valid_pointer;
@@ -769,17 +1022,14 @@ impl Pages<'_> {
                     detail.push_str(&format!("; 32-bit non-pointer value 0x{value:X}"));
                     "Non-pointer"
                 } else {
-                    let address = if relative {
-                        self.base.checked_add(target)
-                    } else {
-                        Some(target)
+                    if let RebaseBase::Segment(index) = base {
+                        detail.push_str(&format!("; segment {index}, offset 0x{target:X}"));
                     }
-                    .ok_or_else(|| reader.invalid("Mach-O chained rebase target overflows", at))?;
-                    let address = VirtualAddress::new(address);
+                    let (address, file) = self.preferred_rebase(reader, target, base, at)?;
                     detail.push_str(&format!("; preferred rebase target 0x{:X}; high byte 0x{top:02X}; runtime value unavailable", address.get()));
                     let image = self.layout.image;
                     if top == 0
-                        && let Ok(file) = reader.va(image, address, 1)
+                        && let Some(file) = file
                     {
                         if pointer.auth.is_none() {
                             target_to_follow = SymbolTarget::Virtual(address);
@@ -840,9 +1090,16 @@ enum Value {
     },
     Rebase {
         target: u64,
-        relative: bool,
+        base: RebaseBase,
         top: u64,
     },
+}
+
+#[derive(Clone, Copy)]
+enum RebaseBase {
+    Absolute,
+    Image,
+    Segment(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -858,7 +1115,12 @@ fn decode(
     word: u64,
     at: u64,
 ) -> Result<Pointer, FormatError> {
-    let mut auth = None;
+    let auth =
+        (matches!(format, 1 | 7 | 9 | 10 | 12 | 14) && word >> 63 != 0).then_some(Authentication {
+            diversity: word >> 32 & 0xffff,
+            address_diversity: word >> 48 & 1 != 0,
+            key: word >> 49 & 3,
+        });
     let reserved = || reader.invalid("reserved Mach-O chained pointer bits are nonzero", at);
     let (next, value) = match format {
         3 => {
@@ -870,12 +1132,20 @@ fn decode(
             } else {
                 Value::Rebase {
                     target: word & 0x3ff_ffff,
-                    relative: false,
+                    base: RebaseBase::Absolute,
                     top: 0,
                 }
             };
             (word >> 26 & 0x1f, value)
         }
+        5 => (
+            word >> 26,
+            Value::Rebase {
+                target: word & 0x3ff_ffff,
+                base: RebaseBase::Absolute,
+                top: 0,
+            },
+        ),
         2 | 6 => {
             let value = if word >> 63 != 0 {
                 if word >> 32 & 0x7_ffff != 0 {
@@ -891,20 +1161,30 @@ fn decode(
                 }
                 Value::Rebase {
                     target: word & ((1 << 36) - 1),
-                    relative: format == 6,
+                    base: if format == 6 {
+                        RebaseBase::Image
+                    } else {
+                        RebaseBase::Absolute
+                    },
                     top: word >> 36 & 0xff,
                 }
             };
             (word >> 51 & 0xfff, value)
         }
-        _ => {
-            if word >> 63 != 0 {
-                auth = Some(Authentication {
-                    diversity: word >> 32 & 0xffff,
-                    address_diversity: word >> 48 & 1 != 0,
-                    key: word >> 49 & 3,
-                });
+        14 => {
+            if auth.is_none() && word >> 32 & 0x7_ffff != 0 {
+                return Err(reserved());
             }
+            (
+                word >> 51 & 0xfff,
+                Value::Rebase {
+                    target: word & 0x0fff_ffff,
+                    base: RebaseBase::Segment((word >> 28 & 0xf) as usize),
+                    top: 0,
+                },
+            )
+        }
+        _ => {
             let value = if word >> 62 & 1 != 0 {
                 let mask = if format == 12 { 0xff_ffff } else { 0xffff };
                 if word & 0xffff_ffff & !mask != 0 {
@@ -922,13 +1202,17 @@ fn decode(
             } else if auth.is_some() {
                 Value::Rebase {
                     target: word & 0xffff_ffff,
-                    relative: true,
+                    base: RebaseBase::Image,
                     top: 0,
                 }
             } else {
                 Value::Rebase {
                     target: word & ((1 << 43) - 1),
-                    relative: format != 1,
+                    base: if matches!(format, 1 | 10) {
+                        RebaseBase::Absolute
+                    } else {
+                        RebaseBase::Image
+                    },
                     top: word >> 43 & 0xff,
                 }
             };

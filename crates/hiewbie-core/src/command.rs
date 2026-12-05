@@ -22,14 +22,15 @@ use crate::references::{
     ReferenceSearch,
 };
 use crate::search::{
-    CompiledInstructionSearchPart, InstructionPatternPlan, InstructionSearchMapping, SearchSession,
+    InstructionPatternPlan, InstructionSearchContext, InstructionSearchMapping,
+    InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
-use crate::symbols::{SymbolTable, SymbolTarget};
+use crate::symbols::{SymbolKind, SymbolTable, SymbolTarget};
 use crate::{
     ByteSource, DisplayBase, DisplayBaseRequest, Document, DocumentRevision, Error, FileOffset,
-    InstructionSearchPart, InstructionSearchStep, JumpTable, SearchDirection, SearchProgress,
-    SearchRepeat, SearchRequest,
+    InstructionSearchPart, InstructionSearchStep, JumpTable, MAX_SEARCH_PATTERN_BYTES,
+    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, SelectedInstructionSearchPart,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
@@ -103,7 +104,7 @@ mod script;
 use block_fill::BlockFill;
 use block_transfer::PendingTransfer;
 
-pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
+pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan};
 pub use block_import::BlockImportPlan;
 pub use catalog::{
     ArgumentInfo, COMMAND_SCHEMA_VERSION, COMMANDS, CommandExecution, CommandInfo, CommandRequest,
@@ -188,6 +189,7 @@ pub enum Command {
         value: u64,
     },
     OpenAssembly,
+    ReplayAssembly(AssemblyReplay),
     NopInstruction,
     OpenStrings,
     OpenExtensions,
@@ -216,6 +218,7 @@ pub enum Command {
     GotoSymbolRecord(usize),
     GotoStructure(StructureRef),
     GotoStructureInCode(StructureRef),
+    GotoStructureInHex(StructureRef),
     GotoStructureRecord(StructureRef),
     SelectSlice(usize),
     SetDecodeMode(Option<DecodeMode>),
@@ -265,6 +268,10 @@ pub enum ViewControl {
     Header,
     Profiles,
     Bitness,
+    NarrowOpcodeColumn,
+    WidenOpcodeColumn,
+    ToggleCodeImportNames,
+    ToggleNeOrdinalNames,
     Insert,
     Quit,
     TextWrap,
@@ -521,6 +528,22 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.refresh_symbols(&mut self.document);
     }
 
+    /// Prepare names for checked PE import operands in the visible Code rows.
+    pub fn prepare_code_imports(&mut self, rows: &[CodeRow]) {
+        self.analysis.prepare_code_imports(&mut self.document, rows);
+    }
+
+    /// Look up the current image's unique import slot without resolving its target.
+    #[must_use]
+    pub fn code_import_name(&self, address: VirtualAddress) -> Option<&crate::symbols::Symbol> {
+        self.analysis
+            .pe_code_imports
+            .as_ref()
+            .filter(|_| self.analysis.is_current(&self.document))?
+            .get(&address)?
+            .as_ref()
+    }
+
     #[must_use]
     pub fn symbols(&self) -> Option<&SymbolTable> {
         self.analysis
@@ -589,6 +612,22 @@ impl<S: ByteSource> Editor<S> {
                 if self.is_editing() =>
             {
                 Some("Finish the edit transaction first")
+            }
+            NarrowOpcodeColumn
+            | WidenOpcodeColumn
+            | ToggleCodeImportNames
+            | ToggleNeOrdinalNames
+                if self.mode != ViewMode::Code || self.is_editing() =>
+            {
+                Some("Available in Decode view")
+            }
+            ToggleNeOrdinalNames
+                if self
+                    .executable()
+                    .is_none_or(|image| image.format != BinaryFormat::Ne)
+                    || self.decode_context().raw =>
+            {
+                Some("Available for mapped NE images")
             }
             Bitness if self.mode != ViewMode::Code => Some("Available in Code view"),
             Bitness if !self.decode_context().mode.is_some_and(DecodeMode::is_x86) => {
@@ -739,18 +778,86 @@ impl<S: ByteSource> Editor<S> {
         self.assemble_at_offset(source, self.cursor, false, Some(mode))
     }
 
+    /// Enumerate encodings at the address after the selected search prefix.
+    pub fn assemble_search_instruction_after(
+        &mut self,
+        prefix: &[InstructionSearchPart],
+        source: &str,
+        mode: DecodeMode,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        self.assemble_search_after(prefix.iter().map(|part| (part, None)), source, mode)
+    }
+
+    /// Enumerate encodings after a search prefix with retained branch forms.
+    pub fn assemble_search_instruction_after_selected(
+        &mut self,
+        prefix: &[SelectedInstructionSearchPart],
+        source: &str,
+        mode: DecodeMode,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        self.assemble_search_after(
+            prefix.iter().map(SelectedInstructionSearchPart::selection),
+            source,
+            mode,
+        )
+    }
+
+    fn assemble_search_after<'a>(
+        &mut self,
+        prefix: impl ExactSizeIterator<
+            Item = (
+                &'a InstructionSearchPart,
+                Option<&'a assembly::X86BranchTemplate>,
+            ),
+        >,
+        source: &str,
+        mode: DecodeMode,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        if prefix.len() == 0 {
+            return self.assemble_search_instruction(source, mode);
+        }
+        let (plan, _, address) =
+            self.compile_instruction_search(prefix, mode, InstructionSearchStep::Command, false)?;
+        assembly::assemble(source, mode, plan.endian, address, |name| {
+            self.resolve_assembly_symbol(name)
+        })
+        .map_err(Error::Assembly)
+    }
+
     /// Compile a forced-assembly search that keeps instruction semantics.
     ///
     /// Static encodings compare directly. PC-relative encodings are regenerated
     /// at each checked file-backed instruction address, so a branch or literal
     /// reference does not silently become a stale displacement-byte query.
+    /// Recompile the request after editing the document or changing interpretation.
     pub fn instruction_search_request(
         &mut self,
         parts: &[InstructionSearchPart],
         mode: DecodeMode,
         step: InstructionSearchStep,
     ) -> Result<SearchRequest, Error> {
-        let (plan, _) = self.compile_instruction_search(parts, mode, step)?;
+        let (plan, _, _) = self.compile_instruction_search(
+            parts.iter().map(|part| (part, None)),
+            mode,
+            step,
+            true,
+        )?;
+        SearchRequest::instructions(plan)
+    }
+
+    /// Compile a search using branch forms retained by the dialog preview.
+    pub fn selected_instruction_search_request(
+        &mut self,
+        parts: &[SelectedInstructionSearchPart],
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+    ) -> Result<SearchRequest, Error> {
+        let (plan, _, _) = self.compile_instruction_search(
+            parts.iter().map(SelectedInstructionSearchPart::selection),
+            mode,
+            step,
+            true,
+        )?;
         SearchRequest::instructions(plan)
     }
 
@@ -762,26 +869,68 @@ impl<S: ByteSource> Editor<S> {
         parts: &[InstructionSearchPart],
         mode: DecodeMode,
     ) -> Result<Vec<u8>, Error> {
-        self.compile_instruction_search(parts, mode, InstructionSearchStep::Command)
-            .map(|(_, bytes)| bytes)
+        let (plan, _, _) = self.compile_instruction_search(
+            parts.iter().map(|part| (part, None)),
+            mode,
+            InstructionSearchStep::Command,
+            false,
+        )?;
+        Ok(plan
+            .parts
+            .iter()
+            .flat_map(|part| part.bytes())
+            .copied()
+            .collect())
     }
 
-    fn compile_instruction_search(
+    /// Preview and retain the selected x86 branch forms. An unavailable
+    /// displacement at the current address is represented by missing bytes.
+    pub fn preview_selected_instruction_search(
         &mut self,
-        parts: &[InstructionSearchPart],
+        parts: &mut [SelectedInstructionSearchPart],
+        mode: DecodeMode,
+    ) -> Result<Vec<Option<u8>>, Error> {
+        let (plan, preview, _) = self.compile_instruction_search(
+            parts.iter().map(SelectedInstructionSearchPart::selection),
+            mode,
+            InstructionSearchStep::Command,
+            false,
+        )?;
+        for (part, encoding) in parts.iter_mut().zip(plan.parts) {
+            if part.branch.is_none() {
+                part.branch = encoding.branch_template(mode);
+            }
+        }
+        Ok(preview)
+    }
+
+    fn compile_instruction_search<'a>(
+        &mut self,
+        parts: impl ExactSizeIterator<
+            Item = (
+                &'a InstructionSearchPart,
+                Option<&'a assembly::X86BranchTemplate>,
+            ),
+        >,
         mode: DecodeMode,
         step: InstructionSearchStep,
-    ) -> Result<(InstructionPatternPlan, Vec<u8>), Error> {
+        align_aarch64_template: bool,
+    ) -> Result<(InstructionPatternPlan, Vec<Option<u8>>, VirtualAddress), Error> {
         self.refresh_flat_assembly()?;
         if !mode.is_x86() && mode != DecodeMode::Aarch64 {
             return Err(Error::Assembly(AssemblyError::UnsupportedProfile));
         }
-        if parts.is_empty() {
+        if parts.len() == 0 {
             return Err(Error::InvalidPattern("the instruction pattern is empty"));
+        }
+        if parts.len() > MAX_SEARCH_PATTERN_BYTES {
+            return Err(Error::InvalidPattern(
+                "instruction search pattern is too large",
+            ));
         }
 
         let context = self.decode_context();
-        let (mut address, mapped) = self.analysis.address_at(self.cursor)?;
+        let (address, mapped) = self.analysis.address_at(self.cursor)?;
         if !mapped || self.cursor.get() >= self.document.len() {
             return Err(analysis_error(
                 "Current offset has no file-backed instruction address",
@@ -795,43 +944,56 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
 
+        // Search can start at any byte, including the final byte of a word in
+        // reverse. Only the assembly template needs an aligned address.
+        let mut address = if align_aarch64_template && mode == DecodeMode::Aarch64 {
+            VirtualAddress::new(address.get() & !3)
+        } else {
+            address
+        };
         let mut compiled_parts = Vec::with_capacity(parts.len());
         let mut preview = Vec::new();
-        for part in parts {
-            let (instruction, candidates) = CompiledInstruction::new(
-                part.source.trim(),
-                mode,
-                context.endian,
-                address,
-                |name| self.resolve_assembly_symbol(name),
-            )
+        for (part, branch) in parts {
+            let source = part.source.trim();
+            let mut resolve = |name: &str| self.resolve_assembly_symbol(name);
+            let encoding = if let Some(template) = branch {
+                assembly::SelectedInstructionEncoding::bind_x86_branch(
+                    source,
+                    mode,
+                    context.endian,
+                    template,
+                    &mut resolve,
+                )
+            } else {
+                let (instruction, candidates) =
+                    CompiledInstruction::new(source, mode, context.endian, address, &mut resolve)
+                        .map_err(Error::Assembly)?;
+                let bytes = candidates
+                    .into_iter()
+                    .nth(part.candidate)
+                    .ok_or_else(|| analysis_error("No such assembly candidate"))?;
+                instruction.select_encoding(address, bytes)
+            }
             .map_err(Error::Assembly)?;
-            let bytes = candidates
-                .get(part.candidate)
-                .cloned()
-                .ok_or_else(|| analysis_error("No such assembly candidate"))?;
-            let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
-            let address_sensitive = probe.is_none_or(|probe| {
-                instruction
-                    .encodings_at(probe)
-                    .ok()
-                    .and_then(|encodings| encodings.get(part.candidate).cloned())
-                    .is_none_or(|probe_bytes| probe_bytes != bytes)
-            });
+            let len = encoding.bytes().len();
+            if len > MAX_SEARCH_PATTERN_BYTES - preview.len() {
+                return Err(Error::InvalidPattern(
+                    "instruction search pattern is too large",
+                ));
+            }
+            if branch.is_some() {
+                encoding.append_branch_preview(address, &mut preview);
+            } else {
+                preview.extend(encoding.bytes().iter().copied().map(Some));
+            }
             address = address
                 .get()
-                .checked_add(bytes.len() as u64)
+                .checked_add(len as u64)
                 .map(VirtualAddress::new)
                 .ok_or(Error::Assembly(AssemblyError::OutOfRange(
                     "Instruction pattern address overflows",
                 )))?;
-            preview.extend_from_slice(&bytes);
-            compiled_parts.push(CompiledInstructionSearchPart {
-                instruction,
-                candidate: part.candidate,
-                bytes,
-                address_sensitive,
-            });
+            compiled_parts.push(encoding);
         }
 
         let (mappings, raw_base) = if let Some(image) = self.executable() {
@@ -839,7 +1001,6 @@ impl<S: ByteSource> Editor<S> {
             let mappings = image
                 .regions
                 .iter()
-                .filter(|region| region.executable)
                 .filter_map(|region| {
                     let available = document_len.saturating_sub(region.file.offset.get());
                     let len = region.file.len.min(region.memory_size).min(available);
@@ -849,6 +1010,7 @@ impl<S: ByteSource> Editor<S> {
                             len,
                         },
                         address: region.address,
+                        executable: region.executable,
                     })
                 })
                 .collect();
@@ -860,15 +1022,19 @@ impl<S: ByteSource> Editor<S> {
         Ok((
             InstructionPatternPlan {
                 parts: compiled_parts,
+                revision: InstructionSearchRevision {
+                    document: self.document.revision()?,
+                    context: self.instruction_search_context(),
+                },
                 mode,
                 endian: context.endian,
                 arm_revision: context.arm_revision,
-                hiew_x86: self.analysis.hiew_x86,
                 mappings,
                 raw_base,
                 step,
             },
             preview,
+            address,
         ))
     }
 
@@ -1136,13 +1302,22 @@ impl<S: ByteSource> Editor<S> {
     /// Byte range of the last accepted match in the current document generation.
     #[must_use]
     pub fn last_search_match(&self) -> Option<FileRange> {
-        self.search.last_hit(self.document.generation())
+        self.search
+            .last_hit(&self.document, self.instruction_search_context())
     }
 
     /// Most recent pattern range if the current view should highlight it.
     #[must_use]
     pub fn highlighted_search_match(&self) -> Option<FileRange> {
-        self.search.highlighted_hit(self.document.generation())
+        self.search
+            .highlighted_hit(&self.document, self.instruction_search_context())
+    }
+
+    fn instruction_search_context(&self) -> InstructionSearchContext {
+        InstructionSearchContext {
+            interpretation_revision: self.analysis.reference_revision,
+            hiew_x86: self.analysis.hiew_x86,
+        }
     }
 
     pub fn start_search(&mut self, request: SearchRequest) {
@@ -1157,8 +1332,8 @@ impl<S: ByteSource> Editor<S> {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
         self.navigation.different_byte_origin = None;
-        self.search
-            .repeat(self.cursor, self.document.generation(), self.document.len())
+        let context = self.instruction_search_context();
+        self.search.repeat(self.cursor, &self.document, context)
     }
 
     #[must_use]
@@ -1169,14 +1344,15 @@ impl<S: ByteSource> Editor<S> {
     /// Whether the active or saved query uses marked block scope.
     #[must_use]
     pub fn search_uses_block(&self) -> bool {
-        self.search.uses_block()
+        self.search
+            .uses_block(&self.document, self.instruction_search_context())
     }
 
     /// Last reachable byte in the direction of an accepted miss for this revision.
     #[must_use]
     pub fn search_miss_boundary(&self) -> Option<FileOffset> {
         self.search
-            .miss_boundary(self.document.generation(), self.document.len())
+            .miss_boundary(&self.document, self.instruction_search_context())
     }
 
     pub fn reverse_search_direction(&mut self) -> SearchDirection {
@@ -1233,6 +1409,83 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn is_searching_references(&self) -> bool {
         self.references.pending.is_some() || self.references.ready.is_some()
+    }
+
+    /// Search for references to the selected PE import's checked local pointer slot.
+    ///
+    /// The slot's stored contents are never interpreted as an external definition.
+    pub fn find_pe_import_references(&mut self, index: usize) -> Result<(), Error> {
+        let image = self
+            .executable()
+            .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
+            .ok_or(Error::Unavailable("Current PE image is unavailable"))?;
+        let symbol = self
+            .symbols()
+            .and_then(|table| table.entries.get(index))
+            .ok_or(Error::Unavailable("Current PE import is unavailable"))?;
+        let (SymbolKind::Import, target @ SymbolTarget::ImportSlot(_)) =
+            (symbol.kind, symbol.target)
+        else {
+            return Err(Error::Unavailable(
+                "This row has no checked import pointer slot",
+            ));
+        };
+        let offset = target.file_offset(image).map_err(analysis_error)?;
+        self.start_references(false, Some(offset))
+    }
+
+    /// Scan once for code references to any checked local PE import slot.
+    pub fn find_any_pe_import_references(&mut self) -> Result<(), Error> {
+        let image = self
+            .executable()
+            .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
+            .ok_or(Error::Unavailable("Current PE image is unavailable"))?;
+        if !matches!(
+            self.analysis.context().mode,
+            Some(DecodeMode::X86_32 | DecodeMode::X86_64)
+        ) {
+            return Err(Error::Unavailable(
+                "RefAny requires x86-32 or x86-64 Decode",
+            ));
+        }
+        let table = self
+            .symbols()
+            .ok_or(Error::Unavailable("Current PE imports are unavailable"))?;
+        // The symbol table already bounds the number of records. Its checked
+        // slots form a sorted set so one decode pass serves the entire query.
+        let mut slots: Vec<_> = table
+            .entries
+            .iter()
+            .filter_map(|symbol| match symbol.target {
+                SymbolTarget::ImportSlot(slot)
+                    if symbol.kind == SymbolKind::Import
+                        && symbol.target.file_offset(image).is_ok() =>
+                {
+                    Some(slot)
+                }
+                _ => None,
+            })
+            .collect();
+        slots.sort_unstable();
+        slots.dedup();
+        let target = *slots
+            .first()
+            .ok_or(Error::Unavailable("No checked import slots"))?;
+        let offset = image.va_to_file(target).map_err(analysis_error)?;
+        self.check_reference_view(false, Some(offset))?;
+        let mut scan = self.prepare_reference_scan(false, Some(offset))?;
+        scan.use_pe_import_slots(slots.into());
+        self.cancel_search();
+        self.references.pending = Some(scan);
+        Ok(())
+    }
+
+    /// Whether a current completed RefAny lookup can be continued.
+    #[must_use]
+    pub fn can_continue_pe_import_references(&self) -> bool {
+        self.references.resume.as_ref().is_some_and(|scan| {
+            scan.searches_pe_import_slots() && scan.is_current(&self.analysis, &self.document)
+        })
     }
 
     /// The last published relocation-backed reference in the current revision.
@@ -1341,7 +1594,8 @@ impl<S: ByteSource> Editor<S> {
             }
             return Ok(Some(progress));
         }
-        self.search.scan(&mut self.document, budget)
+        let context = self.instruction_search_context();
+        self.search.scan(&mut self.document, context, budget)
     }
 
     /// Publish the completed scan on its unchanged document and interpretation.
@@ -1388,7 +1642,8 @@ impl<S: ByteSource> Editor<S> {
             }
             return Ok(Some(progress));
         }
-        let progress = self.search.accept(&self.document);
+        let context = self.instruction_search_context();
+        let progress = self.search.accept(&self.document, context);
         if !matches!(progress, Ok(None)) {
             let different_byte_origin = self.navigation.different_byte_origin.take();
             let target = match progress {
@@ -1709,6 +1964,7 @@ impl<S: ByteSource> Editor<S> {
                 | Command::GotoSymbolRecord(_)
                 | Command::GotoStructure(_)
                 | Command::GotoStructureInCode(_)
+                | Command::GotoStructureInHex(_)
                 | Command::GotoStructureRecord(_)
         )
         .then(|| self.navigation_position());
@@ -1766,6 +2022,7 @@ impl<S: ByteSource> Editor<S> {
                 self.assembly_site()?;
                 return Ok(Effect::OpenAssembly);
             }
+            Command::ReplayAssembly(patch) => self.replay_assembly_patch(patch)?,
             Command::NopInstruction => {
                 self.check_nop_block()?;
                 let patch = self.preview_assembly_patch(
@@ -2175,6 +2432,7 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoStructure(selection)
             | Command::GotoStructureInCode(selection)
+            | Command::GotoStructureInHex(selection)
             | Command::GotoStructureRecord(selection) => {
                 self.refresh_analysis();
                 let image = self
@@ -2194,27 +2452,40 @@ impl<S: ByteSource> Editor<S> {
                     .get(selection.index)
                     .ok_or_else(|| analysis_error("no such structure record"))?;
                 let range = if matches!(command, Command::GotoStructureRecord(_)) {
-                    record.record
+                    Some(record.record)
                 } else {
-                    record.target.ok_or_else(|| {
-                        analysis_error(format!(
-                            "This structure has no file-backed target. {}",
-                            record.detail
-                        ))
-                    })?
+                    record.target
                 };
-                if range.len == 0
-                    || range.end().map_err(analysis_error)?.get() > self.document.len()
-                {
-                    return Err(analysis_error(
-                        "structure span has no backing bytes in the document",
-                    ));
-                }
+                let offset = if let Some(range) = range {
+                    if range.len == 0
+                        || range.end().map_err(analysis_error)?.get() > self.document.len()
+                    {
+                        return Err(analysis_error(
+                            "structure span has no backing bytes in the document",
+                        ));
+                    }
+                    range.offset
+                } else {
+                    record
+                        .target_point()
+                        .filter(|offset| offset.get() < self.document.len())
+                        .ok_or_else(|| {
+                            analysis_error(format!(
+                                "This structure has no file-backed target. {}",
+                                record.detail
+                            ))
+                        })?
+                };
                 self.analysis.symbol_mode = None;
                 self.analysis.walk.clear();
-                self.cursor = range.offset;
-                if matches!(command, Command::GotoStructureInCode(_)) {
-                    self.set_mode(ViewMode::Code);
+                self.cursor = offset;
+                match command {
+                    Command::GotoStructureInCode(_) => self.set_mode(ViewMode::Code),
+                    Command::GotoStructureInHex(_) => {
+                        self.set_mode(ViewMode::Hex);
+                        return Ok(Effect::PositionViewport(offset));
+                    }
+                    _ => {}
                 }
             }
             Command::GotoSymbol(index) | Command::GotoSymbolRecord(index) => {
@@ -2230,26 +2501,32 @@ impl<S: ByteSource> Editor<S> {
                     .get(index)
                     .ok_or_else(|| analysis_error("no such symbol record"))?;
                 let target = symbol.target;
-                let offset = if matches!(command, Command::GotoSymbolRecord(_)) {
-                    symbol.record.offset
-                } else {
-                    if target == SymbolTarget::Unavailable {
+                let follow_target = matches!(command, Command::GotoSymbol(_));
+                let offset = match (follow_target, target) {
+                    (false, _) => symbol.record.offset,
+                    (true, SymbolTarget::Unavailable) => {
                         return Err(analysis_error(
                             "this symbol has no file-backed target; inspect its metadata record instead",
                         ));
                     }
-                    target
-                        .file_offset(
-                            self.executable().ok_or_else(|| {
+                    (true, SymbolTarget::PeExportForwarder(source)) => {
+                        if source.end().map_err(analysis_error)?.get() > self.document.len() {
+                            return Err(analysis_error("forwarder string is outside the document"));
+                        }
+                        source.offset
+                    }
+                    (true, target) => {
+                        target
+                            .file_offset(self.executable().ok_or_else(|| {
                                 analysis_error("executable mapping is unavailable")
-                            })?,
-                        )
-                        .map_err(analysis_error)?
+                            })?)
+                            .map_err(analysis_error)?
+                    }
                 };
                 if offset.get() >= self.document.len() {
                     return Err(analysis_error("symbol position is outside the document"));
                 }
-                let symbol_mode = if matches!(command, Command::GotoSymbol(_)) {
+                let symbol_mode = if follow_target {
                     target.instruction_mode()
                 } else {
                     None
@@ -2264,6 +2541,10 @@ impl<S: ByteSource> Editor<S> {
                     self.analysis.anchor_thumb_symbol(offset);
                 }
                 self.cursor = offset;
+                if follow_target && matches!(target, SymbolTarget::PeExportForwarder(_)) {
+                    self.set_mode(ViewMode::Hex);
+                    return Ok(Effect::PositionViewport(offset));
+                }
             }
             Command::SetDecodeMode(mode) => {
                 self.analysis.interpretation.mode = mode;
@@ -2392,7 +2673,10 @@ impl<S: ByteSource> Editor<S> {
                 ViewMode::Code => ViewMode::Text,
             }),
             Command::ViewControl(control) => {
-                if control == ViewControl::Bitness {
+                if matches!(
+                    control,
+                    ViewControl::Bitness | ViewControl::ToggleNeOrdinalNames
+                ) {
                     self.refresh_analysis();
                 }
                 if let Some(reason) = self.view_control_unavailable(control) {

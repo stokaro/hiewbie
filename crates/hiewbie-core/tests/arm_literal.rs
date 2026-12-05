@@ -5,7 +5,27 @@ mod mode_navigation;
 
 #[test]
 fn thumb_branch_mode_survives_the_end_of_an_elf_mapping_section() {
-    assert_eq!(mode_navigation::check(), 6);
+    assert_eq!(mode_navigation::check(), 9);
+}
+
+#[test]
+fn rejected_a32_multiply_preserves_linked_elf_navigation_and_undo() {
+    assert_eq!(mode_navigation::check_a32_multiply_navigation(), 3);
+}
+
+#[test]
+fn rejected_a32_media_word_preserves_linked_elf_navigation_and_undo() {
+    assert_eq!(mode_navigation::check_a32_media_navigation(), 3);
+}
+
+#[test]
+fn a32_preload_uses_checked_elf_mappings_for_decode_and_references() {
+    assert_eq!(mode_navigation::check_a32_preload_navigation(), 12);
+}
+
+#[test]
+fn a32_pli_reference_tracks_the_active_arm_profile() {
+    assert_eq!(mode_navigation::check_a32_pli_navigation(), 15);
 }
 
 #[test]
@@ -36,4 +56,14 @@ fn raw_arm_data_operands_open_hex_and_restore_decode() {
 #[test]
 fn arm_branch_slots_fit_in_the_32_bit_address_space() {
     assert_eq!(conformance::check_arm_branch_slot_address_limit(), 8);
+}
+
+#[test]
+fn thumb_dual_transfers_preserve_operands_and_complete_rows() {
+    assert_eq!(conformance::check_thumb_dual_transfers(), 99376);
+}
+
+#[test]
+fn thumb_dual_literal_keeps_mapping_and_refreshes_reference_hits() {
+    assert_eq!(mode_navigation::check_thumb_dual_navigation(), 3);
 }

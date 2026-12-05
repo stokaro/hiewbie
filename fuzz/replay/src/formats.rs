@@ -48,6 +48,35 @@ pub(crate) fn check(data: &[u8]) {
                     assert!(start >= image_start);
                     assert!(end <= image_start + u128::from(image.slice.len));
                 }
+                if let formats::StructureKind::PeDirectory {
+                    index: 8,
+                    address,
+                    size,
+                    point,
+                } = record.kind
+                {
+                    assert!(record.target.is_none());
+                    if let Some(point) = point {
+                        assert_ne!(address, 0);
+                        assert_eq!(size, 0);
+                        assert!(image.slice.contains(point));
+                        let va = image.rva_to_va(formats::Rva::new(address)).unwrap();
+                        assert_eq!(image.file_to_va(point), Ok(va));
+                        assert_eq!(image.va_to_file(va), Ok(point));
+                    }
+                }
+            }
+            let mut last_resource = None;
+            for resource in image.pe_resources() {
+                assert!(last_resource.is_none_or(|last| last < resource.record_index));
+                last_resource = Some(resource.record_index);
+                let row = &image.records[resource.record_index];
+                assert_eq!(row.kind, formats::StructureKind::ResourceData);
+                assert_eq!(row.record.len, 16);
+                assert!(
+                    row.target
+                        .is_none_or(|target| target.len == u64::from(resource.size))
+                );
             }
             assert_eq!(image.generation, 0);
             read.set(0);
@@ -55,6 +84,60 @@ pub(crate) fn check(data: &[u8]) {
             if let Ok(table) = symbols::inspect(&mut document, &image) {
                 assert!(table.entries.len() <= symbols::MAX_SYMBOLS);
                 assert!(table.notes.len() <= symbols::MAX_SYMBOL_NOTES);
+                let descriptors = table.pe_import_descriptors();
+                assert!(descriptors.len() <= symbols::MAX_SYMBOLS);
+                let mut previous_end = 0;
+                for descriptor in descriptors {
+                    assert!(image.slice.contains(descriptor.record.offset));
+                    assert!(descriptor.record.end().unwrap() <= image.slice.end().unwrap());
+                    assert!(previous_end <= descriptor.symbols.start);
+                    for symbol in &table.entries[descriptor.symbols.clone()] {
+                        if symbol.kind == symbols::SymbolKind::Dependency {
+                            assert_eq!(descriptor.kind, symbols::PeImportKind::Ordinary);
+                            assert_eq!(symbol.record, descriptor.record);
+                            assert_eq!(symbol.name, descriptor.name);
+                        } else {
+                            assert_eq!(symbol.library.as_deref(), Some(descriptor.name.as_str()));
+                        }
+                    }
+                    previous_end = descriptor.symbols.end;
+                }
+                let exports = table.pe_exports();
+                assert!(exports.len() <= table.entries.len());
+                for pair in exports.windows(2) {
+                    assert!(pair[0].symbol_index < pair[1].symbol_index);
+                }
+                for export in exports {
+                    let row = &table.entries[export.symbol_index];
+                    assert_eq!(row.kind, symbols::SymbolKind::Export);
+                    if let Some(forwarder) = &export.forwarder {
+                        assert!(!forwarder.is_empty());
+                        let symbols::SymbolTarget::PeExportForwarder(source) = row.target else {
+                            panic!("PE forwarder must keep its local source");
+                        };
+                        assert_eq!(
+                            image
+                                .rva_to_va(export.rva)
+                                .and_then(|address| image.va_to_file(address)),
+                            Ok(source.offset)
+                        );
+                    }
+                }
+                let auxiliary_text = table.entries.iter().enumerate().map(|(index, symbol)| {
+                    let records = table.coff_auxiliaries(index);
+                    let mut expected = symbol.record.end().unwrap();
+                    for record in records {
+                        assert_eq!(record.record.offset, expected);
+                        assert_eq!(record.record.len, 18);
+                        assert!(image.slice.contains(record.record.offset));
+                        expected = record.record.end().unwrap();
+                        assert!(expected <= image.slice.end().unwrap());
+                    }
+                    records
+                        .iter()
+                        .map(|record| record.detail.len())
+                        .sum::<usize>()
+                });
                 let text: usize = table
                     .entries
                     .iter()
@@ -64,6 +147,14 @@ pub(crate) fn check(data: &[u8]) {
                             + symbol.detail.len()
                     })
                     .chain(table.notes.iter().map(String::len))
+                    .chain(auxiliary_text)
+                    .chain(descriptors.iter().map(|descriptor| descriptor.name.len()))
+                    .chain(
+                        exports
+                            .iter()
+                            .filter_map(|export| export.forwarder.as_ref())
+                            .map(String::len),
+                    )
                     .sum();
                 assert!(text <= symbols::MAX_SYMBOL_TEXT_BYTES);
                 for symbol in &table.entries {

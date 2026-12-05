@@ -10,6 +10,8 @@ mod aarch64;
 mod syntax;
 mod x86;
 
+pub(crate) use x86::X86BranchTemplate;
+
 #[cfg(test)]
 mod aarch64_tests;
 #[cfg(test)]
@@ -73,6 +75,80 @@ enum CompiledSource {
     },
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct SelectedInstructionEncoding {
+    bytes: Vec<u8>,
+    matching: EncodingMatch,
+}
+
+#[derive(Clone, Debug)]
+enum EncodingMatch {
+    Exact,
+    X86Branch(x86::BranchDisplacement),
+    X86Comparison(u8),
+    Aarch64(CompiledInstruction),
+}
+
+impl SelectedInstructionEncoding {
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub(crate) fn branch_template(&self, mode: DecodeMode) -> Option<X86BranchTemplate> {
+        match &self.matching {
+            EncodingMatch::X86Branch(branch) => Some(branch.template(mode, &self.bytes)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn append_branch_preview(
+        &self,
+        address: VirtualAddress,
+        output: &mut Vec<Option<u8>>,
+    ) {
+        if let EncodingMatch::X86Branch(branch) = &self.matching {
+            branch.append_preview(address, &self.bytes, output);
+        }
+    }
+
+    pub(crate) fn bind_x86_branch(
+        source: &str,
+        mode: DecodeMode,
+        endian: Endian,
+        template: &X86BranchTemplate,
+        resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    ) -> Result<Self, AssemblyError> {
+        if endian != Endian::Little {
+            return Err(AssemblyError::UnsupportedProfile);
+        }
+        let source = syntax::parse(source, resolve)?;
+        let (bytes, branch) = template.bind(&source, mode)?;
+        Ok(Self {
+            bytes,
+            matching: EncodingMatch::X86Branch(branch),
+        })
+    }
+
+    pub(crate) fn matches(&self, address: VirtualAddress, actual: &[u8]) -> bool {
+        match &self.matching {
+            EncodingMatch::Exact => actual == self.bytes,
+            EncodingMatch::X86Branch(branch) => branch.matches(address, &self.bytes, actual),
+            EncodingMatch::X86Comparison(mask) => self
+                .bytes
+                .split_last()
+                .zip(actual.split_last())
+                .is_some_and(|((expected, expected_opcode), (actual, actual_opcode))| {
+                    expected_opcode == actual_opcode && expected & mask == actual & mask
+                }),
+            EncodingMatch::Aarch64(instruction) => {
+                instruction.encodings_at(address).is_ok_and(|encodings| {
+                    encodings.first().is_some_and(|expected| actual == expected)
+                })
+            }
+        }
+    }
+}
+
 impl CompiledInstruction {
     pub(crate) fn new(
         source: &str,
@@ -118,10 +194,40 @@ impl CompiledInstruction {
         Ok((compiled, encodings))
     }
 
-    pub(crate) fn encodings_at(
-        &self,
+    pub(crate) fn select_encoding(
+        self,
         address: VirtualAddress,
-    ) -> Result<Vec<Vec<u8>>, AssemblyError> {
+        bytes: Vec<u8>,
+    ) -> Result<SelectedInstructionEncoding, AssemblyError> {
+        let binding = match &self.source {
+            CompiledSource::X86(source) => {
+                if let Some(mask) = source.comparison_predicate_mask {
+                    EncodingMatch::X86Comparison(mask)
+                } else {
+                    x86::BranchDisplacement::from_encoding(source, self.mode, address, &bytes)?
+                        .map_or(EncodingMatch::Exact, EncodingMatch::X86Branch)
+                }
+            }
+            CompiledSource::Aarch64 { .. } => {
+                let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
+                if probe.is_none_or(|probe| {
+                    self.encodings_at(probe)
+                        .ok()
+                        .is_none_or(|encodings| encodings.first() != Some(&bytes))
+                }) {
+                    EncodingMatch::Aarch64(self)
+                } else {
+                    EncodingMatch::Exact
+                }
+            }
+        };
+        Ok(SelectedInstructionEncoding {
+            bytes,
+            matching: binding,
+        })
+    }
+
+    fn encodings_at(&self, address: VirtualAddress) -> Result<Vec<Vec<u8>>, AssemblyError> {
         match &self.source {
             CompiledSource::X86(source) => x86::encode(source, self.mode, address),
             CompiledSource::Aarch64 { text, symbols } => {

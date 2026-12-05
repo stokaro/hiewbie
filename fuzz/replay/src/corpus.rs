@@ -1,22 +1,20 @@
 //! Original MIT-licensed generated fixtures. No executable samples are imported.
 //! The PE and sectionless ELF fixtures are shared with frontend symbol tests.
 
-use super::dos_fixture;
+use super::{dos_fixture, dyld_fixture, netware_fixture};
 
 #[path = "../../../tests/fixtures/elf_compression.rs"]
 mod compression_fixture;
-#[path = "../../../tests/fixtures/macho_dyld.rs"]
-mod dyld_fixture;
 #[path = "../../../tests/fixtures/elf_structures.rs"]
 #[allow(dead_code)]
 mod elf_fixture;
+#[path = "../../../tests/fixtures/aarch64_ilp32_imports.rs"]
+mod ilp32_fixture;
 #[path = "../../../tests/fixtures/linear_images.rs"]
 mod linear_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
-#[path = "../../../tests/fixtures/netware_images.rs"]
-mod netware_fixture;
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_fixture;
 #[path = "../../../tests/fixtures/pe_loader.rs"]
@@ -190,7 +188,39 @@ pub fn seeds() -> Vec<Seed> {
             "elf64-sectionless-dynamic",
             symbol_fixture::sectionless_elf64(),
         ),
+        (
+            "elf32-aarch64-ilp32-imports-le",
+            ilp32_fixture::sectionless(false),
+        ),
+        (
+            "elf32-aarch64-ilp32-imports-be",
+            ilp32_fixture::sectionless(true),
+        ),
+        (
+            "pe32-coff-auxiliaries",
+            pe_loader::coff_auxiliary::image(32, false),
+        ),
+        (
+            "pe64-coff-auxiliaries",
+            pe_loader::coff_auxiliary::image(64, false),
+        ),
+        (
+            "pe32-coff-auxiliary-overrun",
+            pe_loader::coff_auxiliary::image(32, true),
+        ),
+        (
+            "pe64-coff-auxiliary-overrun",
+            pe_loader::coff_auxiliary::image(64, true),
+        ),
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
+        (
+            "pe32-resource-store",
+            pe_fixture::resource_store_sample(0x14c),
+        ),
+        (
+            "pe64-resource-store",
+            pe_fixture::resource_store_sample(0x8664),
+        ),
         (
             "pe32-overstated-directory-count",
             pe_fixture::overstated_directory_count_sample(0x14c),
@@ -256,6 +286,10 @@ pub fn seeds() -> Vec<Seed> {
         ("ne-link3-short", ne_fixture::with_link3(0x30)),
         ("ne-link3-aligned", ne_fixture::with_link3(0x34)),
         ("ne-link4-compact", ne_fixture::with_link4(0x34, true)),
+        (
+            "ne-link4-bad-module-reference",
+            ne_fixture::with_damaged_module_reference(),
+        ),
         ("ne-win16-os-fixups", ne_fixture::with_os_fixups()),
         ("ne-self-loader", ne_fixture::with_self_loader()),
         ("netware-nlm", netware_fixture::netware(0)),
@@ -263,6 +297,14 @@ pub fn seeds() -> Vec<Seed> {
         ("netware-dsk", netware_fixture::netware(2)),
         ("netware-loader", netware_fixture::with_loader(0)),
         ("netware-auxiliary", netware_fixture::with_auxiliary(0)),
+        (
+            "netware-shared-embedded",
+            netware_fixture::with_shared(0, true).0,
+        ),
+        (
+            "netware-shared-headerless",
+            netware_fixture::with_shared(1, false).0,
+        ),
         ("elf64-symbols", elf()),
         ("macho64-symbols", macho()),
         ("fat-macho", fat_macho()),
@@ -445,6 +487,13 @@ pub fn seeds() -> Vec<Seed> {
             dyld_fixture::modern(format),
         );
     }
+    for format in [5, 7, 10] {
+        add(
+            Target::FormatsSymbols,
+            &format!("macho-dyld-four-byte-stride-{format}"),
+            dyld_fixture::four_byte_chains(format),
+        );
+    }
     add(
         Target::FormatsSymbols,
         "macho-dyld-classic",
@@ -467,6 +516,26 @@ pub fn seeds() -> Vec<Seed> {
     ] {
         add(Target::FormatsSymbols, seed, pe_loader::image(bits, legacy));
     }
+    add(
+        Target::FormatsSymbols,
+        "pe32-same-name-ordinary-and-delay",
+        pe_loader::with_ordinary_import(32, true, false),
+    );
+    add(
+        Target::FormatsSymbols,
+        "pe64-same-name-bound-and-delay",
+        pe_loader::with_ordinary_import(64, false, true),
+    );
+    add(
+        Target::FormatsSymbols,
+        "pe32-ordinal-forwarder",
+        pe_loader::with_sorted_exports(32, false),
+    );
+    add(
+        Target::FormatsSymbols,
+        "pe64-named-forwarder",
+        pe_loader::with_sorted_exports(64, true),
+    );
     let mut bad_bound_name = pe_loader::image(64, false);
     pe_loader::word(&mut bad_bound_name, pe_loader::BOUND + 4, 8);
     add(Target::FormatsSymbols, "pe-bound-overlap", bad_bound_name);
@@ -671,6 +740,67 @@ mod tests {
             table.entries[0].target.file_offset(&image).unwrap().get(),
             0x300
         );
+    }
+
+    #[test]
+    fn aarch64_ilp32_seeds_reach_four_byte_slots_and_separate_records() {
+        for seed in super::seeds()
+            .into_iter()
+            .filter(|seed| seed.name.starts_with("elf32-aarch64-ilp32-imports-"))
+        {
+            assert!(seed.bytes.len() <= crate::MAX_INPUT_BYTES);
+            let mut document = Document::new(MemorySource::new(seed.bytes));
+            let image = formats::inspect(&mut document, None).unwrap().unwrap();
+            let table = symbols::inspect(&mut document, &image).unwrap();
+            assert_eq!(image.machine, formats::Machine::Aarch64);
+            assert_eq!(image.bitness, 32);
+            assert_eq!(table.dependencies[0].name, "libfixture.so");
+            for (name, slot, record, relocation) in [
+                (
+                    "core_call",
+                    0x300,
+                    0x1d0,
+                    "JUMP_SLOT pointer slot; relocation record FO 00000000000002B0+C",
+                ),
+                (
+                    "core_data",
+                    0x2fc,
+                    0x1e0,
+                    "GLOB_DAT pointer slot; relocation record FO 00000000000002A0+C",
+                ),
+            ] {
+                let row = table.entries.iter().find(|row| row.name == name).unwrap();
+                assert_eq!(row.target.file_offset(&image).unwrap().get(), slot);
+                assert_eq!(row.record.offset.get(), record);
+                assert_eq!(row.record.len, 16);
+                assert!(row.detail.contains(relocation));
+            }
+        }
+    }
+
+    #[test]
+    fn pe_coff_seeds_keep_three_file_records_and_stop_at_an_overrun() {
+        for seed in super::seeds()
+            .into_iter()
+            .filter(|seed| seed.name.starts_with("pe") && seed.name.contains("-coff-auxiliar"))
+        {
+            assert!(seed.bytes.len() <= crate::MAX_INPUT_BYTES);
+            let overrun = seed.name.ends_with("-overrun");
+            let mut document = Document::new(MemorySource::new(seed.bytes));
+            let image = formats::inspect(&mut document, None).unwrap().unwrap();
+            let table = symbols::inspect(&mut document, &image).unwrap();
+            assert_eq!(table.entries[0].name, ".file");
+            let records = table.coff_auxiliaries(0);
+            assert_eq!(records.len(), 3);
+            assert!(
+                records[0]
+                    .detail
+                    .contains(super::pe_loader::coff_auxiliary::FILE_NAME)
+            );
+            assert_eq!(records[2].record.offset.get(), 0x936);
+            assert_eq!(table.entries[6].name, "later");
+            assert_eq!(table.entries.len(), if overrun { 7 } else { 8 });
+        }
     }
 
     #[test]

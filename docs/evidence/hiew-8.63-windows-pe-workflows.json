@@ -1,0 +1,46 @@
+{
+  "scenario": "H21 PE directory, import, export, and resource workflows",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "candidate_commit": "f2b98422ebb1933fe3976ae34126cd246643b75e",
+  "environment": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "x86_64-pc-windows-msvc, Rust 1.90.0, static CRT",
+    "host": "Windows Server Core 2022 x64 console",
+    "input": "Windows console key records",
+    "dimensions": [[80, 25], [100, 35]],
+    "file_classes": ["PE32", "PE32+"],
+    "application_runs": 32
+  },
+  "fixture_spans_hex": {
+    "ordinary_import_address_table": "A60",
+    "delay_import_address_table": "450",
+    "bound_import_directory": "550",
+    "file_only_certificate": "1300",
+    "forwarded_export_table_entry": "B44",
+    "forwarded_export_string": "B90",
+    "resource_directory": "C00",
+    "second_resource_payload": "D04"
+  },
+  "outcomes_at_both_sizes_and_file_classes": {
+    "F10": {
+      "keys_after_decode_and_f8": ["F10", "Down", "Down", "Down", "Enter", "Esc"],
+      "reference": "Opens a selectable name, stored address, and length list above the header. Export is first and Exception is selected after three Down keys. Enter on the absent Exception row leaves the panel and address in place. Esc returns to the header.",
+      "candidate": "The first row is the COFF symbol table. The same three Down keys select Resource. Enter follows resource directory bytes at file offset C00. The selected rows differ, so this is not a same-row comparison of Enter."
+    },
+    "F7": {
+      "keys_after_decode_and_f8": ["F7", "Down", "Enter", "Esc"],
+      "reference": "Both ordinary and delayed imports appear in the initial list. Enter on the selected named delay import goes to file offset 240 in Decode.",
+      "candidate": "The initial list includes the named delay import and bound dependencies. Enter on the named delay import goes to its checked pointer slot at file offset 450 in Decode. The stored slot remains separate from a resolved external definition."
+    },
+    "F9": {
+      "keys_after_decode_and_f8": ["F9", "Down", "Enter", "Esc"],
+      "reference": "The second export is shown as a forwarder. Enter opens the local forwarder string in Hex at file offset B90.",
+      "candidate": "Enter on the forwarder leaves the list and address in place. The metadata details identify the forwarder text and the export table entry at file offset B44."
+    },
+    "F12": {
+      "keys_after_decode_and_f8": ["F12", "Down", "Enter", "Esc"],
+      "reference": "Uses a resource list with type, length, language, and name. Down then Enter follows the second payload at file offset D04 in Decode.",
+      "candidate": "Uses the shared structure list. Down then Enter reaches the same file offset D04 in Decode. The list columns and contextual commands differ."
+    }
+  }
+}

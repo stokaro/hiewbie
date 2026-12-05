@@ -1,0 +1,68 @@
+{
+  "scenario": "H21 PE Imports descriptor selection and cancellation",
+  "candidate_commit": "7b2a3045e7ccc52e55c311484979850ce4408abd",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "environment": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "x86_64-pc-windows-msvc, Rust 1.90.0, static CRT",
+    "host": "Windows Server Core 2022 x64 console",
+    "input": "Windows console key records",
+    "dimensions": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "file_classes": [
+      "PE32",
+      "PE32+"
+    ],
+    "runs_per_application": 12
+  },
+  "checks": [
+    {
+      "keys_from_decode": [
+        "F8",
+        "F7",
+        "F7",
+        "Enter",
+        "Esc"
+      ],
+      "outcome": "The ordinary DLL picker exposes demo.dll. Enter keeps Imports open with only the external row. Esc returns to the original PE header."
+    },
+    {
+      "keys_from_decode": [
+        "F8",
+        "F7",
+        "F8",
+        "Enter",
+        "Esc"
+      ],
+      "outcome": "The delay DLL picker exposes probe.dll. Enter keeps Imports open with named_symbol and ordinal 17. Esc returns to the original PE header."
+    },
+    {
+      "keys_from_decode": [
+        "F8",
+        "F7",
+        "F7",
+        "Esc",
+        "Down"
+      ],
+      "outcome": "Cancel preserves the original rows and selected symbol. Down then selects the next symbol."
+    }
+  ],
+  "reference_comparison": "The selection, filter, and cancellation outcomes match in these scenarios. The hiewbie panels show checked file ranges, keep the bound dependency rows in the unfiltered view, and use the checked IAT slot for import navigation. F6 restores all imports. R in a picker follows the DLL descriptor record.",
+  "additional_checks": {
+    "native_regressions": "Cover identical names in ordinary and delay descriptors, exact descriptor offsets, rollback after a malformed optional table, bound-only records, empty and stale pickers, and unchanged cursor and navigation history while filtering.",
+    "node_wasm_corpus_replays": 246772,
+    "workspace": {
+      "tests_passed": 1613,
+      "tests_ignored": 2,
+      "deterministic_replays": 246772
+    }
+  }
+}

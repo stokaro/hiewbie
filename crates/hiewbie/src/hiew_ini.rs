@@ -12,6 +12,7 @@ const INI_NAME: &str = "hiew8.ini";
 pub(crate) struct Settings {
     pub(crate) jump_table: JumpTable,
     pub(crate) mouse: bool,
+    pub(crate) autoload_ordinals: bool,
     pub(crate) code_colors: CodeColors,
     pub(crate) restore_mtime_on_exit: bool,
 }
@@ -21,6 +22,7 @@ impl Default for Settings {
         Self {
             jump_table: JumpTable::default(),
             mouse: true,
+            autoload_ordinals: false,
             code_colors: CodeColors::default(),
             restore_mtime_on_exit: true,
         }
@@ -98,6 +100,7 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
 
     let mut table = None;
     let mut mouse = None;
+    let mut autoload_ordinals = None;
     let mut number = None;
     let mut memory = None;
     let mut code_name = None;
@@ -121,6 +124,12 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
                 return Err("Mouse may be specified only once");
             }
             mouse = Some(parse_toggle(value).ok_or("Mouse requires On or Off")?);
+        } else if name.eq_ignore_ascii_case("AutoloadOrdinals") {
+            if autoload_ordinals.is_some() {
+                return Err("AutoloadOrdinals may be specified only once");
+            }
+            autoload_ordinals =
+                Some(parse_toggle(value).ok_or("AutoloadOrdinals requires On or Off")?);
         } else if name.eq_ignore_ascii_case("RestoreMtime") {
             if restore_mtime_on_exit.is_some() {
                 return Err("RestoreMtime may be specified only once");
@@ -139,6 +148,7 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
     Ok(Settings {
         jump_table: table.unwrap_or_default(),
         mouse: mouse.unwrap_or_else(|| Settings::default().mouse),
+        autoload_ordinals: autoload_ordinals.unwrap_or_default(),
         code_colors: CodeColors {
             number: number.unwrap_or(defaults.number),
             memory: memory.unwrap_or(defaults.memory),

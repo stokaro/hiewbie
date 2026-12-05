@@ -1,6 +1,6 @@
 use hiewbie_core::assembly::{AssemblyError, MAX_SOURCE_BYTES};
 use hiewbie_core::formats::VirtualAddress;
-use hiewbie_core::instructions::{DecodeMode, DecodeStatus, DecodedInstruction};
+use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, ByteSource, Editor, Error, MAX_EDIT_BYTES,
 };
@@ -79,9 +79,8 @@ impl AssemblyInput {
         let (mode, instruction) = editor.assembly_site()?;
         let length = instruction.length;
         let address = instruction.address;
-        let source = seed_source(mode, instruction);
         Ok(Self {
-            source: AssemblyField::new(&source),
+            source: AssemblyField::new(&instruction.text),
             mode,
             address,
             length,
@@ -218,35 +217,6 @@ impl AssemblyField {
             history.render(menu, frame, area, String::clone);
         }
     }
-}
-
-fn seed_source(mode: DecodeMode, instruction: DecodedInstruction) -> String {
-    if instruction.status != DecodeStatus::Decoded || !instruction.text.is_ascii() {
-        return String::new();
-    }
-    if mode.is_x86()
-        && let Some((mnemonic @ ("jmp" | "call"), operand)) = instruction.text.split_once(" far ")
-    {
-        for (intel, hiew) in [
-            ("dword ptr ", "d"),
-            ("fword ptr ", "f"),
-            ("tbyte ptr ", "t"),
-        ] {
-            if let Some(address) = operand.strip_prefix(intel) {
-                let mnemonic = if mnemonic == "jmp" { "jmpf" } else { "callf" };
-                return format!("{mnemonic:<13}{hiew},{address}");
-            }
-        }
-    }
-    if mode.is_x86()
-        && let Some(target) = instruction.direct_branch
-        && instruction.text.starts_with("jmp ")
-    {
-        let short = instruction.bytes().iter().rev().nth(1) == Some(&0xeb);
-        let mnemonic = if short { "jmps" } else { "jmp" };
-        return format!("{mnemonic} {:X}", target.address.get());
-    }
-    instruction.text
 }
 
 impl<S: ByteSource> Ui<S> {

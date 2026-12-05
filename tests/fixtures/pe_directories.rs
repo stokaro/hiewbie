@@ -123,6 +123,52 @@ pub fn sample(machine: u16) -> Vec<u8> {
     bytes
 }
 
+/// Independent resource payloads whose directory, file, and size orders differ.
+#[allow(
+    dead_code,
+    reason = "Shared by the parser, terminal, and reference fixtures"
+)]
+pub fn resource_store_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = sample(machine);
+    let table = 0x98 + if machine == 0x8664 { 112 } else { 96 };
+    bytes[table..table + 17 * 8].fill(0);
+    bytes[0x300..0x700].fill(0);
+    dword(&mut bytes, table + 16, 0x1200);
+    dword(&mut bytes, table + 20, 0x150);
+    let root = 0x400;
+    word(&mut bytes, root + 14, 4);
+    for (index, (kind, name, lang, at, payload)) in [
+        (3, 7, 1033, 0x668, &b"ICON5"[..]),
+        (10, 11, 1041, 0x620, &b"RAW"[..]),
+        (16, 8, 1031, 0x648, &b"SAMPLE7"[..]),
+        (24, 9, 1036, 0x638, &b"MANIFEST9"[..]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let type_entry = root + 16 + index * 8;
+        let names = 0x40 + index * 0x30;
+        let languages = names + 0x18;
+        let data = 0x100 + index * 0x10;
+        dword(&mut bytes, type_entry, kind);
+        dword(&mut bytes, type_entry + 4, 0x8000_0000 | names as u32);
+        word(&mut bytes, root + names + 14, 1);
+        dword(&mut bytes, root + names + 16, name);
+        dword(
+            &mut bytes,
+            root + names + 20,
+            0x8000_0000 | languages as u32,
+        );
+        word(&mut bytes, root + languages + 14, 1);
+        dword(&mut bytes, root + languages + 16, lang);
+        dword(&mut bytes, root + languages + 20, data as u32);
+        dword(&mut bytes, root + data, (at + 0xe00) as u32);
+        dword(&mut bytes, root + data + 4, payload.len() as u32);
+        bytes[at..at + payload.len()].copy_from_slice(payload);
+    }
+    bytes
+}
+
 #[allow(dead_code, reason = "Shared by native and portable verification")]
 pub fn modern_load_config_sample(machine: u16) -> Vec<u8> {
     let mut bytes = sample(machine);

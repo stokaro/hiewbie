@@ -1,7 +1,8 @@
 use std::borrow::Cow;
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
-use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
+use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus, MAX_INSTRUCTION_BYTES};
+use hiewbie_core::symbols::Symbol;
 use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -26,6 +27,15 @@ pub(super) struct CodeViewport {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn step_opcode_column(&mut self, wider: bool) {
+        self.code_opcode_bytes = match (self.code_opcode_bytes, wider) {
+            (MAX_INSTRUCTION_BYTES, true) => 0,
+            (0, false) => MAX_INSTRUCTION_BYTES,
+            (width, true) => width + 1,
+            (width, false) => width - 1,
+        };
+    }
+
     pub(super) fn place_code_context(&mut self, preceding: usize) {
         if let Ok(Some(origin)) = self.editor.code_context_origin(preceding) {
             self.top = origin.get();
@@ -105,9 +115,28 @@ impl<S: ByteSource> Ui<S> {
         }
         let context = self.editor.decode_context();
         let editing = self.editor.is_editing();
+        let opcode_bytes = if editing {
+            MAX_INSTRUCTION_BYTES
+        } else {
+            self.code_opcode_bytes
+        };
         let base = self.editor.display_base();
         let based = base.delta() != 0;
         let file_offsets = !editing && self.editor.shows_file_offsets();
+        let mapped_names = !editing && !file_offsets && !based && !context.raw;
+        if mapped_names
+            && self
+                .editor
+                .executable()
+                .is_some_and(|image| image.format == BinaryFormat::Ne)
+            && let Err(error) = self.ne_ordinals.autoload()
+        {
+            self.notice_view_error(error);
+        }
+        let import_names = self.code_import_names && mapped_names;
+        if import_names {
+            self.editor.prepare_code_imports(&rows);
+        }
         let position = |row: &CodeRow| {
             if editing || file_offsets || based {
                 row.offset.get()
@@ -138,6 +167,7 @@ impl<S: ByteSource> Ui<S> {
                     .iter()
                     .any(|row| wide_display_address(base.apply(position(row)))));
         let op_column = if wide { 21 } else { 12 };
+        let mnemonic_column = op_column + 2 * opcode_bytes + 1;
         let block = self
             .editor
             .block_selection()
@@ -156,7 +186,8 @@ impl<S: ByteSource> Ui<S> {
             let marker = if mapped { '.' } else { ' ' };
             let address = display_address(base.apply(position(row)), marker, wide);
             let mut spans = vec![Span::raw(format!(" {address}: "))];
-            for (byte_index, byte) in row.instruction.bytes().iter().copied().enumerate() {
+            let shown_bytes = &row.instruction.bytes()[..opcode_bytes.min(row.instruction.length)];
+            for (byte_index, byte) in shown_bytes.iter().copied().enumerate() {
                 let position = FileOffset::new(offset + byte_index as u64);
                 let current = cursor == position;
                 let pending = self.pending_nibble.filter(|_| current);
@@ -190,8 +221,9 @@ impl<S: ByteSource> Ui<S> {
                     caret = Some((op_column + 2 * byte_index + nibble, row_index));
                 }
             }
-            let used = row.instruction.length * 2;
-            spans.push(Span::raw(" ".repeat(30 - used)));
+            spans.push(Span::raw(
+                " ".repeat(2 * (opcode_bytes - shown_bytes.len())),
+            ));
             let mut labels = rows.iter().filter_map(|source| {
                 (edit_image.is_none()
                     && destination_address(source) == Some(row.instruction.address))
@@ -209,12 +241,44 @@ impl<S: ByteSource> Ui<S> {
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
             ));
-            let mut instruction =
-                instruction_spans(row, row.mode, mapped, wide, base, self.code_colors, offsets);
+            let import = if import_names && mapped && row.mode.is_some_and(DecodeMode::is_x86) {
+                match row.operand {
+                    Some(
+                        AddressOperand::Memory(address)
+                        | AddressOperand::Indirect { slot: address, .. },
+                    ) => self.editor.code_import_name(address),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let ne_label = if mapped_names && mapped {
+                image
+                    .and_then(|image| row.ne_ordinal_import(image))
+                    .map(|(module, ordinal)| {
+                        self.ne_ordinals.name(module, ordinal).map_or_else(
+                            || format!("{}.{ordinal}", escaped_text(module)),
+                            escaped_text,
+                        )
+                    })
+            } else {
+                None
+            };
+            let operand_label = ne_label
+                .map(OperandLabel::Ne)
+                .or_else(|| import.map(OperandLabel::Pe));
+            let mut instruction = instruction_spans(
+                row,
+                mapped,
+                wide,
+                base,
+                self.code_colors,
+                offsets,
+                operand_label,
+            );
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
-            let mnemonic_column = op_column + 31;
             let end = mnemonic_column + instruction.iter().map(Span::width).sum::<usize>();
             self.mouse_map
                 .add(row_index, mnemonic_column..end, row.offset, None);
@@ -293,15 +357,21 @@ impl CodeOffsets<'_> {
     }
 }
 
+enum OperandLabel<'a> {
+    Pe(&'a Symbol),
+    Ne(String),
+}
+
 fn instruction_spans(
     row: &CodeRow,
-    mode: Option<DecodeMode>,
     mapped: bool,
     wide: bool,
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
+    operand_label: Option<OperandLabel<'_>>,
 ) -> Vec<Span<'static>> {
+    let mode = row.mode;
     let instruction = &row.instruction;
     let invalid_with_operands = instruction.status == DecodeStatus::InvalidEncoding
         && (instruction.text.starts_with("lock ") || instruction.text.starts_with("#3D "));
@@ -350,6 +420,21 @@ fn instruction_spans(
         "vpcmpestrm64" => "vpcmpestrm",
         "vpcmpestri64" => "vpcmpestri",
         _ => name,
+    };
+    let import = match operand_label {
+        Some(OperandLabel::Ne(label)) => {
+            let name = match name {
+                "call" => "callf",
+                "jmp" => "jmpf",
+                _ => name,
+            };
+            return vec![
+                Span::styled(format!("{name:<13}"), BYTE_BODY),
+                Span::styled(label, dos_style(colors.name)),
+            ];
+        }
+        Some(OperandLabel::Pe(symbol)) => Some(symbol),
+        None => None,
     };
     let long_mode = mode == Some(DecodeMode::X86_64);
     if matches!(name, "rep" | "repe" | "repne")
@@ -512,6 +597,18 @@ fn instruction_spans(
             (wide && file_target.is_none()) || wide_display_address(value),
         );
         spans.push(Span::styled(address, dos_style(colors.number)));
+    } else if let Some((symbol, before, after)) = import.and_then(|symbol| {
+        let open = operands.find('[')?;
+        let close = operands.find(']')? + 1;
+        let start = operands[..open].rfind(',').map_or(0, |comma| comma + 1);
+        let after = operands[close..]
+            .find(',')
+            .map_or("", |comma| &operands[close + comma..]);
+        Some((symbol, &operands[..start], after))
+    }) {
+        spans.extend(operand_spans(before, name, mode, 0, None, colors));
+        spans.push(Span::styled(import_label(symbol), dos_style(colors.name)));
+        spans.extend(operand_spans(after, name, mode, 0, immediate, colors));
     } else if name == "extrq"
         && width == 1
         && let Some(immediates) = bytes.last_chunk::<2>()
@@ -554,6 +651,18 @@ fn instruction_spans(
         append_branch_indicator(&mut spans, row);
     }
     spans
+}
+
+fn import_label(symbol: &Symbol) -> String {
+    if let (Some(ordinal), Some(library)) = (symbol.ordinal, &symbol.library) {
+        let stem = library
+            .rsplit_once('.')
+            .filter(|(_, suffix)| suffix.eq_ignore_ascii_case("dll"))
+            .map_or(library.as_str(), |(stem, _)| stem);
+        format!("{}.{ordinal}", escaped_text(stem))
+    } else {
+        escaped_text(&symbol.name)
+    }
 }
 
 fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {

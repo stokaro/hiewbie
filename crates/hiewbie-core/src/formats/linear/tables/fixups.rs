@@ -1,7 +1,7 @@
 //! Read-only relocation records and source locations for LE/LX.
 
 use super::*;
-use crate::formats::{MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS};
+use crate::formats::{MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, PointerRelocation};
 
 const CHAIN_END: u16 = 0xfff;
 const SOURCE_LIST: u8 = 0x20;
@@ -63,6 +63,7 @@ pub(super) fn inspect(
         objects,
         entries,
         budget: ChainBudget::default(),
+        split_writes: Vec::new(),
     };
     for (index, pair) in offsets.windows(2).enumerate() {
         let page = index as u64;
@@ -124,6 +125,7 @@ pub(super) fn inspect(
                 }
                 Err(error) => {
                     // The declared page boundary still locates the next page's records.
+                    image.linear_fixups.incomplete = true;
                     reader.record(
                         image,
                         StructureRecord {
@@ -140,6 +142,7 @@ pub(super) fn inspect(
             }
         }
     }
+    context.complete_split_writes(image);
     reader.record(
         image,
         StructureRecord {
@@ -175,6 +178,50 @@ impl SourcePage<'_> {
 
     fn logical_slot(&self, image: &Executable, offset: i16, width: u64) -> Option<LogicalLocation> {
         logical_target(image, self.object, self.slot_delta(offset, width)?, width)
+    }
+
+    fn record_partial_write(
+        &self,
+        image: &mut Executable,
+        offset: i16,
+        width: u64,
+        record: FileRange,
+    ) {
+        let Some(mut delta) = self.slot_delta(offset, width) else {
+            image.linear_fixups.incomplete = true;
+            return;
+        };
+        let end = delta + width;
+        if end > self.object.size {
+            image.linear_fixups.incomplete = true;
+            return;
+        }
+        let mut stored = false;
+        while delta < end {
+            let page = delta / self.size;
+            if page >= self.object.pages {
+                break;
+            }
+            let in_page = delta % self.size;
+            let len = (end - delta).min(self.size - in_page);
+            let number = (self.object.first_page + page) as usize;
+            match image.linear_pages.pages[number].map(|page| page.backing) {
+                Some(PageBacking::Stored(Some(raw))) if in_page < raw.len => {
+                    let source = FileRange {
+                        offset: crate::FileOffset::new(raw.offset.get() + in_page),
+                        len: len.min(raw.len - in_page),
+                    };
+                    record_write(image, source, record, RelocatedValue::RuntimeDependent);
+                    stored = true;
+                }
+                None => image.linear_fixups.incomplete = true,
+                _ => {}
+            }
+            delta += len;
+        }
+        // A split write can overlap an instruction or pointer without having
+        // a complete physical span to publish as a relocation hit.
+        image.pointer_relocations_incomplete |= stored;
     }
 
     fn chain_word(
@@ -381,7 +428,7 @@ struct Source {
     offset: i16,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 enum Target {
     Object(u64, Option<u64>),
     Ordinal(u64, u64),
@@ -404,9 +451,48 @@ struct Context<'a> {
     objects: &'a [Object],
     entries: &'a BTreeMap<u64, LocalEntry>,
     budget: ChainBudget,
+    split_writes: Vec<SplitWrite>,
+}
+
+struct SplitWrite {
+    source: (u64, u64),
+    first_page: bool,
+    target: Target,
+    relocation: usize,
+    value: RelocatedValue,
 }
 
 impl Context<'_> {
+    fn complete_split_writes(&mut self, image: &mut Executable) {
+        self.split_writes.sort_unstable_by_key(|write| write.source);
+        for group in self.split_writes.chunk_by(|a, b| a.source == b.source) {
+            let [a, b] = group else {
+                image.pointer_relocations_incomplete = true;
+                continue;
+            };
+            let (origin, continuation) = if a.first_page { (a, b) } else { (b, a) };
+            if !origin.first_page
+                || continuation.first_page
+                || origin.value != continuation.value
+                || origin.target != continuation.target
+                || image.pointer_relocations[origin.relocation].source
+                    != image.pointer_relocations[continuation.relocation].source
+            {
+                image.pointer_relocations_incomplete = true;
+                continue;
+            }
+            // Both page-table rows remain inspectable. Publish a single hit
+            // with the origin record, which the shared finalizer deduplicates
+            // before checking conflicts with any other loader writes.
+            let origin_record = PointerRelocation {
+                value: origin.value,
+                ..image.pointer_relocations[origin.relocation]
+            };
+            image.pointer_relocations[origin.relocation] = origin_record;
+            image.pointer_relocations[continuation.relocation] = origin_record;
+        }
+    }
+
     fn record(
         &mut self,
         reader: &mut Reader<'_, impl ByteSource>,
@@ -446,6 +532,7 @@ impl Context<'_> {
         });
         let mut target =
             local.and_then(|(object, offset)| checked_target(image, object, offset, 1));
+        let parent = reader.range(span.start, span.end - span.start)?;
         let mut detail = format!(
             "source type {:02X}, flags {:02X}; {description}",
             fixup.kind, fixup.flags
@@ -475,6 +562,7 @@ impl Context<'_> {
                     return Err(error);
                 }
                 Err(error) => {
+                    image.linear_fixups.incomplete = true;
                     target = None;
                     status = StructureStatus::Unsupported;
                     detail.push_str(&format!("; {error}"));
@@ -491,7 +579,7 @@ impl Context<'_> {
             StructureRecord {
                 name: id.clone(),
                 kind: StructureKind::Relocation,
-                record: reader.range(span.start, span.end - span.start)?,
+                record: parent,
                 target,
                 status,
                 detail,
@@ -499,13 +587,47 @@ impl Context<'_> {
             logical,
         )?;
         for (index, source) in fixup.sources.iter().enumerate() {
-            let target = page
+            let source_span = page
                 .as_ref()
                 .and_then(|page| page.slot(image, source.offset, fixup.width));
             let logical = page
                 .as_ref()
-                .filter(|_| target.is_none())
+                .filter(|_| source_span.is_none())
                 .and_then(|page| page.logical_slot(image, source.offset, fixup.width));
+            if !fixup.chain {
+                match (page.as_deref(), source_span) {
+                    (Some(page), Some(span)) => {
+                        let intended = (matches!(fixup.kind, 7 | 8) && fixup.flags & 4 == 0)
+                            .then_some(target)
+                            .flatten();
+                        let mut value = preferred_write(image, span, intended, fixup.kind == 8);
+                        let first_page = source.offset >= 0;
+                        if !first_page || source.offset as u64 + fixup.width > page.size {
+                            if value != RelocatedValue::RuntimeDependent {
+                                if fixup.width <= page.size
+                                    && let Some(delta) = page.slot_delta(source.offset, fixup.width)
+                                {
+                                    self.split_writes.push(SplitWrite {
+                                        source: (page.object.first_page, delta),
+                                        first_page,
+                                        target: fixup.target,
+                                        relocation: image.pointer_relocations.len(),
+                                        value,
+                                    });
+                                } else {
+                                    image.pointer_relocations_incomplete = true;
+                                }
+                            }
+                            value = RelocatedValue::RuntimeDependent;
+                        }
+                        record_write(image, span, parent, value);
+                    }
+                    (Some(page), None) => {
+                        page.record_partial_write(image, source.offset, fixup.width, parent);
+                    }
+                    (None, _) => image.linear_fixups.incomplete = true,
+                }
+            }
             record_targeted(
                 reader,
                 image,
@@ -513,7 +635,7 @@ impl Context<'_> {
                     name: format!("{id}.Source[{index}]"),
                     kind: StructureKind::Relocation,
                     record: reader.range(source.at, 2)?,
-                    target,
+                    target: source_span,
                     status: StructureStatus::Interpreted,
                     detail: format!(
                         "page-relative offset {:+}, {} bytes",
@@ -524,6 +646,13 @@ impl Context<'_> {
             )?;
         }
         for link in links {
+            if link.logical_record.is_none() {
+                let preferred = (fixup.flags & 4 == 0)
+                    .then_some(link.record.target)
+                    .flatten();
+                let value = preferred_write(image, link.record.record, preferred, false);
+                record_write(image, link.record.record, parent, value);
+            }
             let index = image.records.len();
             record_targeted(reader, image, link.record, link.logical_target)?;
             if let Some(source) = link.logical_record {
@@ -532,6 +661,52 @@ impl Context<'_> {
         }
         Ok(())
     }
+}
+
+fn preferred_write(
+    image: &Executable,
+    source: FileRange,
+    target: Option<FileRange>,
+    relative: bool,
+) -> RelocatedValue {
+    let start = source.offset.get();
+    target
+        .and_then(|target| image.unique_file_to_va(target.offset).ok())
+        .filter(|_| {
+            let Ok(address) = image.unique_file_to_va(source.offset) else {
+                return false;
+            };
+            (1..source.len).all(|delta| {
+                let offset = crate::FileOffset::new(start + delta);
+                image
+                    .unique_file_to_va(offset)
+                    .ok()
+                    .map(VirtualAddress::get)
+                    == address.get().checked_add(delta)
+            })
+        })
+        .map_or(RelocatedValue::RuntimeDependent, |address| {
+            if relative {
+                RelocatedValue::RelativePreferred(address)
+            } else {
+                RelocatedValue::Preferred(address)
+            }
+        })
+}
+
+fn record_write(
+    image: &mut Executable,
+    source: FileRange,
+    record: FileRange,
+    value: RelocatedValue,
+) {
+    let start = source.offset.get();
+    image.linear_fixups.spans.push(start..start + source.len);
+    image.pointer_relocations.push(PointerRelocation {
+        source,
+        record,
+        value,
+    });
 }
 
 struct ChainLink {

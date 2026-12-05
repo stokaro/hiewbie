@@ -33,6 +33,201 @@ fn text(output: &Output) -> String {
     String::from_utf8(output.stdout.clone()).unwrap()
 }
 
+#[test]
+fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("mapped.elf");
+    for big_endian in [false, true] {
+        let image = aarch64_images::arm64_elf(big_endian);
+        fs::write(&path, &image).unwrap();
+        let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+        for (source, position, expected) in [
+            ("b 140002018", &["--entry"][..], "06 00 00 14\n"),
+            ("b 140002018", &["--offset", ".140002004"], "05 00 00 14\n"),
+            ("ldr x3, 140002018", &["--entry"], "C3 00 00 58\n"),
+            ("adrp x1, 140004234", &["--entry"], "01 00 00 D0\n"),
+            ("cset x4, vs", &["--entry"], "E4 77 9F 9A\n"),
+            ("ldxrb w1, [x2]", &["--entry"], "41 7C 5F 08\n"),
+            (
+                "stlxp wzr, x0, x1, [sp]",
+                &["--offset", ".140002004"],
+                "E0 87 3F C8\n",
+            ),
+            ("clrex #0", &["--entry"], "5F 30 03 D5\n"),
+            ("ldpsw x3, x5, [sp], #-4", &["--entry"], "E3 97 FF 68\n"),
+            (
+                "ldtrsw xzr, [sp, #255t]",
+                &["--offset", ".140002004"],
+                "FF FB 8F B8\n",
+            ),
+            ("rprfm #63t, xzr, [sp]", &["--entry"], "FF FB BF F8\n"),
+            ("smaddl x1, w2, w3, x4", &["--entry"], "41 10 23 9B\n"),
+            (
+                "smax w3, w4, #127t",
+                &["--offset", ".140002004"],
+                "83 FC C1 11\n",
+            ),
+            ("crc32ch w1, w2, w3", &["--entry"], "41 54 C3 1A\n"),
+            ("fmadd h19, h0, h31, h11", &["--entry"], "13 2C DF 1F\n"),
+            ("fccmpe h0, h31, #10t, nv", &["--entry"], "1A F4 FF 1E\n"),
+            ("fmov h31, #0.125", &["--entry"], "1F 10 E8 1E\n"),
+            ("fcvtzu x11, h19, #64t", &["--entry"], "6B 02 D9 9E\n"),
+            ("ucvtf d5, d31, #64t", &["--entry"], "E5 E7 40 7F\n"),
+            ("scvtf s31, d4", &["--entry"], "9F 00 3C 9E\n"),
+            ("tlbip vae1is, x30, xzr", &["--entry"], "3E 83 48 D5\n"),
+            ("msr daifset, #15t", &["--entry"], "DF 4F 03 D5\n"),
+            ("ldclrpal x30, x19, [sp]", &["--entry"], "FE 13 F3 19\n"),
+            ("dup v29.16b, v25.b[10]", &["--entry"], "3D 07 15 4E\n"),
+            ("saddlp v0.1d, v17.2s", &["--entry"], "20 2A A0 0E\n"),
+            ("sshr d0, d17, #64t", &["--entry"], "20 06 40 5F\n"),
+            (
+                "ld3 {v30.b-v0.b}[15], [sp], #3",
+                &["--entry"],
+                "FE 3F DF 4D\n",
+            ),
+            (
+                "ld4r {v31.1d-v2.1d}, [x24], #32t",
+                &["--offset", ".140002004"],
+                "1F EF FF 0D\n",
+            ),
+            (
+                "pmull2 v0.1q, v17.2d, v31.2d",
+                &["--offset", ".140002004"],
+                "20 E2 FF 4E\n",
+            ),
+            (
+                "cmlt v0.2d, v17.2d, v31.2d",
+                &["--offset", ".140002004"],
+                "E0 37 F1 4E\n",
+            ),
+            (
+                "tbl v0.16b, {v30.16b-v1.16b}, v1.16b",
+                &["--offset", ".140002004"],
+                "C0 63 01 4E\n",
+            ),
+            (
+                "caspalt x28, x29, x30, xzr, [sp]",
+                &["--entry"],
+                "FE FF DC 49\n",
+            ),
+            ("faddp h0, v17.2h", &["--entry"], "20 DA 30 5E\n"),
+            ("fmov v31.4h, #0.125", &["--entry"], "1F FC 02 0F\n"),
+            ("fmmla z31.d, z0.d, z16.d", &["--entry"], "1F E4 F0 64\n"),
+            (
+                "sm3tt2b v31.4s, v0.4s, v16.s[0]",
+                &["--entry"],
+                "1F 8C 50 CE\n",
+            ),
+            ("movi v0.2s, #0x80, msl #16", &["--entry"], "00 D4 04 0F\n"),
+            (
+                "fdot v3.2s, v29.4h, v9.2h[3]",
+                &["--entry"],
+                "A3 9B 69 0F\n",
+            ),
+            ("fcvtzs v0.2d, v17.2d, #64t", &["--entry"], "20 FE 40 4F\n"),
+            (
+                "fcvtn v0.16b, v17.8h, v31.8h",
+                &["--entry"],
+                "20 F6 5F 4E\n",
+            ),
+        ] {
+            let mut args = vec!["--read-only", "--assemble", source];
+            args.extend_from_slice(position);
+            assert_eq!(text(&invoke(&path, &args)), expected);
+        }
+        for (args, reason) in [
+            (
+                &["--assemble", "b 140002018", "--offset", ".140002040"][..],
+                "zero-fill memory",
+            ),
+            (
+                &["--assemble", "b 140002018", "--offset", "101"],
+                "four-byte aligned",
+            ),
+            (
+                &["--assemble", "cset x4, nv", "--entry"],
+                "cannot invert AL or NV",
+            ),
+            (
+                &["--assemble", "stlxr w1, x1, [sp]", "--entry"],
+                "status overlaps a source or base register",
+            ),
+            (
+                &["--assemble", "prfm #24t, [x1, x2]", "--entry"],
+                "use the RPRFM encoding",
+            ),
+            (
+                &["--assemble", "smaddl x1, x2, w3, x4", "--entry"],
+                "Expected a W register",
+            ),
+            (
+                &["--assemble", "fmadd s0, s1, s2, h3", "--entry"],
+                "matching H, S or D",
+            ),
+            (
+                &["--assemble", "fcvtzs w9, h5, #33t", "--entry"],
+                "scale must be 1 through",
+            ),
+            (
+                &["--assemble", "msrr ttbr0_el1, x1, x2", "--entry"],
+                "even X register",
+            ),
+            (
+                &["--assemble", "caspt x1, x2, x30, xzr, [sp]", "--entry"],
+                "even register and its successor",
+            ),
+            (
+                &["--assemble", "nop", "--entry", "--endian", "big"],
+                "little-endian assembly profile",
+            ),
+        ] {
+            let output = invoke(&path, args);
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert!(error.contains(reason), "{error}");
+        }
+        assert_eq!(fs::read(&path).unwrap(), image);
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+    }
+}
+
+#[test]
+fn assemble_prints_alternatives_and_respects_the_raw_base() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("raw.bin");
+    fs::write(&path, [0x90; 32]).unwrap();
+    let encodings = text(&invoke(
+        &path,
+        &["--assemble", "nop", "--arch", "x86-32", "--raw"],
+    ));
+    let encodings: Vec<_> = encodings.lines().collect();
+    assert_eq!(encodings.len(), 9);
+    assert_eq!(&encodings[..3], ["90", "66 90", "0F 1F 00"]);
+    for (offset, expected) in [("0", "01 00 00 F0\n"), ("C", "01 00 00 D0\n")] {
+        assert_eq!(
+            text(&invoke(
+                &path,
+                &[
+                    "--assemble",
+                    "adrp x1, 140004234",
+                    "--arch",
+                    "aarch64",
+                    "--base",
+                    "140001FF8",
+                    "--offset",
+                    offset,
+                ],
+            )),
+            expected,
+        );
+    }
+    let conflict = invoke(&path, &["--assemble", "nop", "--disassemble"]);
+    assert!(!conflict.status.success());
+    assert!(String::from_utf8_lossy(&conflict.stderr).contains("mutually exclusive"));
+    assert_eq!(fs::read(&path).unwrap(), [0x90; 32]);
+}
+
 fn put16(bytes: &mut [u8], at: usize, value: u16) {
     bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
 }

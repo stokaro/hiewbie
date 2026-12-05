@@ -21,8 +21,11 @@ libraries nor executes inspected code. The implementation and fixtures are
 independently written Rust; no parser dependency, upstream source, or bundled
 executable sample is added.
 
-`Editor::refresh_symbols` explicitly requests the tables. The existing header
-and Code paths retain their own budgets and do not call the symbol reader.
+`Editor::refresh_symbols` explicitly requests the complete tables. Native PE
+Decode loads only ordinary and delay import tables when visible mapped x86
+operands can reference an IAT. The cached names share the symbol reader's
+limits, exclude ambiguous slots, and have the same document invalidation
+rules. PE rendering leaves exports, COFF symbols, and external files alone.
 `Analysis` caches either a table or a separate `symbol_problem` for the current
 image. Repainting the same view does not repeat a failed parse. Byte edits,
 undo/discard, raw interpretation changes, and slice selection invalidate the
@@ -43,6 +46,20 @@ controls, not a claim about original HIEW interaction.
 
 ## Records and targets are separate
 
+PE imports also retain typed ordinary and delay-load DLL descriptors, the
+exact descriptor file ranges, and the contiguous symbol rows parsed from each
+descriptor. Equal DLL names remain separate groups. A bound-only ordinary
+descriptor owns its dependency record because the on-disk lookup names are
+unavailable. The separate bound-import directory remains visible in the
+unfiltered import view. A rejected optional delay table drops its descriptors
+together with its partial symbol rows.
+
+PE export rows retain the exact stored RVA, name presence, and optional
+forwarder string. The PE export list uses this metadata to sort and filter
+its rows while keeping the shared symbol index for navigation. An ordinal
+placeholder remains a display label. Forwarder strings describe external
+destinations and have independent local byte ranges.
+
 Every displayed `Symbol` owns its name, kind, optional library/ordinal/size,
 detail, target, and a nonempty `FileRange` for the actual metadata record decoded.
 Records use global file offsets, including within a selected universal Mach-O
@@ -56,7 +73,8 @@ identities across edits. Duplicate names and export aliases retain their records
 | `Thumb` | ARM Thumb definition with an instruction-state hint | Remove the state bit for byte translation and supply an advisory Thumb decoder hint |
 | `File` | Checked section-relative definition in a relocatable object | Use its global file position within the selected slice |
 | `ImportSlot` | PE IAT pointer storage | Follow the slot bytes, without resolving or following the stored external address |
-| `Unavailable` | Unresolved name, forwarder, alias, absolute value, or another value without an interpreted file target | Reject target navigation; keep record navigation available |
+| `PeExportForwarder` | Stored PE export forwarder string and its terminator | Open the checked string in Hex and leave the external definition unresolved |
+| `Unavailable` | Unresolved name, alias, absolute value, or another value without an interpreted file target | Reject target navigation; keep record navigation available |
 
 Target validation precedes cursor and decoder-context changes. Unmapped,
 ambiguous, zero-fill, or invalid destinations produce an error. Some formats
@@ -89,9 +107,10 @@ entries, or IAT entries for the unbound fallback.
 
 Exports preserve named aliases and ordinal-only entries. Records identify EAT
 entries. Empty unnamed EAT holes are skipped; a named empty entry is displayed
-without a target. Forwarder strings must terminate within the export-directory
-RVA interval and remain unresolved. Other exports retain their VA, with checked
-file translation when followed.
+without a target. A forwarder exposes the exact file span of its stored string
+and terminator inside the export directory. The string and EAT entry have
+separate navigation routes. The external definition remains unresolved.
+Other exports retain their VA, with checked file translation when followed.
 
 Delay-load descriptors support RVA fields in PE32 and PE32+ and legacy VA
 fields in PE32. Both forms use the checked import name table, including ordinal
@@ -102,9 +121,19 @@ bytes. Bound addresses do not supply symbol names or runtime destinations.
 
 The on-demand COFF reader validates 18-byte symbols, auxiliary counts, the
 separate string-table extent, and section-relative values. Named local and
-external definitions follow uniquely backed bytes. Undefined, common, absolute,
-debug-only and unsupported storage classes remain inspectable records.
-Auxiliary payloads remain raw.
+external definitions follow uniquely backed bytes. A symbol's section number
+refers to the stored PE section order. If a damaged section lacks a mapping, its
+symbols retain their metadata without acquiring a destination. Symbols in
+independent valid sections still follow their own stored bytes. Undefined,
+common, absolute, debug-only and unsupported storage classes remain
+inspectable records. Each auxiliary entry has its own 18-byte span under its
+primary symbol. The reader interprets file names across all consecutive file
+records, function definitions, `.bf` and `.ef`, weak externals, and
+section definitions. It shows stored indices and numeric fields without
+following them as runtime destinations. An unknown layout remains a raw row.
+An auxiliary count beyond the table stops the COFF walk at that owner and
+reports the available prefix. The symbol reader does not guess an entry
+boundary beyond the error.
 
 Structures retains the CodeView directory entry and its checked payload. RSDS
 exposes GUID, age and the external PDB path. NB10 exposes the offset, timestamp
@@ -215,12 +244,95 @@ An import table entry, a bind opcode, and its file slot have distinct
 provenance. Classic repeated operations can share one emitting opcode span.
 
 Chained formats 1, 2, 3, 6, 9, and 12 decode supported plain and authenticated
-layouts in little-endian images of the correct width. Signed addends, top-byte
+layouts in little-endian images of the correct width. Format 5 uses a 32-bit
+firmware word with an absolute preferred address and a six-bit next delta in
+four-byte units. ARM64 formats 7 and 10 use an eight-byte slot with four-byte
+alignment and next-delta units. Unauthenticated format 7 rebases store a
+preferred-image offset and format 10 rebases store an absolute preferred
+address. Both authenticated forms store an image offset. Bind slots retain
+their imports, addends, and authentication fields. The shared corpus checks
+exact slot bytes and rejects overlapping or out-of-page links. The native
+macOS CLI reported record and target offsets for all three formats and a
+sparse fat64 member above 4 GiB. F6 and Return in the terminal preserved
+the checked bytes and modification time in all four cases.
+[Pinned pointer layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L84-L143) ·
+[Pinned arm64e semantics](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L589-L649) ·
+[Pinned 32-bit firmware semantics](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L1007-L1046).
+
+Signed addends, top-byte
 tags, and authentication fields remain file facts. Authenticated or tagged
 rebases retain their preferred target in the detail without a navigable
-runtime value. Unsupported layouts retain their segment descriptor and no
-inferred slot. Compressed chained name pools, old threaded bind opcodes,
-firmware and shared-cache pointer layouts remain raw.
+runtime value. Format 14 decodes little-endian ARM64 segment-relative
+rebases with four-byte next-delta units and eight-byte slots. The encoded
+ordinal selects the target segment in load-command order. The preferred
+address has a navigation target only when the selected segment backs it
+uniquely. Zero-fill and addresses at the end of a segment retain their
+stored record without a file target. The test corpus verifies an
+authenticated F6 hit, a one-past-end address beside a mapped segment, and
+the exact slot offsets in a fat64 member above 4 GiB. Unsupported pointer
+layouts retain their segment descriptor. Shared-cache formats 4 and 13 and
+kernel-cache formats 8 and 11 require cache-specific addressing context.
+Firmware `__chain_starts` sections remain outside the
+`LC_DYLD_CHAINED_FIXUPS` page reader.
+[Pinned segmented layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L177-L196) ·
+[Pinned stride and segment addressing](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L721-L758).
+
+An Apple Clang 21 ARM64 image adapted to format 14 had slots at
+`0x4000` and `0x8000`. Both encoded segment ordinal 1 and offset
+`0x52C`. Apple's `dyld_info` reported format 14 in the chain header
+and passed header validation. Its per-pointer commands terminated
+before reporting the words. The known-answer targets follow the
+pinned bit layout. Hiewbie `3f4fe4dd` displayed both stored words.
+Native F6 withheld the first word while the indirect-symbol table
+still claimed that slot as an import. With the slot marked local,
+the native PTY found both words by F6 and repeat.
+
+For legacy little-endian ARM64e images, Symbols and F6 read the threaded
+ordinal table and the format 1 chain starts in the ordinary
+`LC_DYLD_INFO_ONLY` bind stream. The capacity field can exceed the number
+of emitted entries, as in historical ld64 output. Each `DO_BIND` table entry
+keeps its opcode span. Each slot keeps its own eight stored bytes and the
+library, weak flag, table addend, and pointer addend when applicable.
+Starts must be in writable, non-executable segments. The walker validates
+alignment, unique backing, ordinal bounds, and the historical 4 KiB page
+boundary. A malformed chain discards its partial rows and reports the
+failure while preserving independent valid pages. An authenticated rebase
+can identify a preferred file target for F6. Its runtime pointer remains
+unavailable. The generated corpus covers thin and sparse fat64 images and
+partial word reads under the reference scan's byte budget.
+[Pinned dyld validation and opcodes](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOAnalyzer.cpp#L1900-L2053) ·
+[Pinned page geometry](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOAnalyzer.cpp#L2971-L3016) ·
+[Historical ld64 output](https://github.com/apple-oss-distributions/ld64/blob/ld64-530/src/ld/LinkEdit.hpp#L743-L746).
+
+Symbols reads format 1 as one RFC 1950 zlib stream at the symbol-pool
+offset, within the dyld payload and the 512 KiB expansion limit. The
+decoder verifies the checksum and rejects truncated streams and trailing
+data. Import name offsets refer to the decoded pool. Symbols shows the
+physical range of the compressed pool, the import table record, and any
+bind slot separately. Individual decoded names have no physical file
+range inside the compressed stream.
+
+When the stream, encoding, or name is unusable, Symbols keeps checked
+import entries and bind slots by index with a coverage note. Library,
+addends, physical ranges, and independent local rebases remain
+available. The reference scanner validates physical slots and conflicts
+without inflating the pool. Apple's header describes the zlib marker,
+while the pinned dyld accepts only the uncompressed marker in its
+loader validation. Reading format 1 in Symbols is an inspection feature.
+[Pinned header](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L34-L50) ·
+[Pinned loader validation](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L183-L209) ·
+[RFC 1950](https://www.rfc-editor.org/rfc/rfc1950).
+
+An Apple Clang 21 ARM64 executable has a `_puts` slot at file offset
+`0x4000`, also reported by `dyld_info` at address `0x100004000`. Python's
+zlib decoder recovered the original twelve name-pool bytes from the
+generated format 1 mutation. The native Symbols view follows the
+compressed pool at `0x82EC` and the decoded `_puts` slot at `0x4000`.
+The import table record is at `0x82E8`. `dyld_info` rejects the
+mutation's format marker. Generated regressions also cover independent
+rebases, nonzero and invalid name offsets, checksum failure, truncation,
+trailing data, expansion limits, and a fat64 member whose pool and slots
+are beyond 4 GiB.
 
 Header inspection reads descriptors and maps raw payload ranges without
 decoding streams. A malformed stream or chain segment reports its offset and

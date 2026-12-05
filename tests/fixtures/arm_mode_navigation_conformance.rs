@@ -1,6 +1,6 @@
 //! ARM/Thumb navigation across the end of an ELF mapping-symbol section.
 use hiewbie_core::formats::{Endian, VirtualAddress};
-use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus};
+use hiewbie_core::instructions::{AddressOperand, ArmRevision, DecodeMode, DecodeStatus};
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
     SearchProgress, ViewMode,
@@ -19,10 +19,21 @@ pub fn check() -> usize {
         (Endian::Big, Endian::Big),
         (Endian::Big, Endian::Little),
     ] {
-        for exchange in [false, true] {
-            let bytes = fixture(data_order, instruction_order, exchange);
+        // The classic ADD needs an image at VA zero so that doubling
+        // its PC lands in this small load region at file offset 0x110.
+        for (image_address, source, arm_tail, thumb_code) in [
+            (IMAGE_ADDRESS, THUMB_START, 0xe1a0_0000, [0xe004, 0x46c0]),
+            (IMAGE_ADDRESS, ARM_TAIL, 0xfa00_0000, [0x46c0, 0x46c0]),
+            (0, THUMB_START, 0xe1a0_0000, [0x44ff, 0x4578]),
+        ] {
+            let bytes = fixture(
+                data_order,
+                instruction_order,
+                image_address,
+                arm_tail,
+                thumb_code,
+            );
             let origin = FileOffset::new(THUMB_START as u64);
-            let source = if exchange { ARM_TAIL } else { THUMB_START };
             let target = FileOffset::new(DESTINATION as u64);
             let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
             editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
@@ -44,7 +55,7 @@ pub fn check() -> usize {
             assert_eq!(destination.mode, DecodeMode::Thumb);
             assert_eq!(
                 destination.address,
-                VirtualAddress::new(u64::from(IMAGE_ADDRESS) + (DESTINATION - ARM_ENTRY) as u64)
+                VirtualAddress::new(u64::from(image_address) + (DESTINATION - ARM_ENTRY) as u64)
             );
             editor
                 .dispatch(Command::FollowBranch(branch_number))
@@ -55,7 +66,7 @@ pub fn check() -> usize {
             assert_eq!(
                 row.mode,
                 Some(DecodeMode::Thumb),
-                "{data_order:?}, {instruction_order:?}, exchange={exchange}"
+                "{data_order:?}, {instruction_order:?}, source={source:#x}"
             );
             assert_eq!(row.instruction.status, DecodeStatus::Decoded);
             assert_eq!(row.instruction.text, "movs r0, 0x7");
@@ -79,15 +90,425 @@ pub fn check() -> usize {
             assert_eq!(hits.len(), 1);
             assert_eq!(hits[0].kind, ReferenceKind::Branch);
             assert_eq!(hits[0].source.offset, FileOffset::new(source as u64));
-            let source_width = if exchange { 4 } else { 2 };
+            let source_width = if source == ARM_TAIL { 4 } else { 2 };
             assert_eq!(hits[0].bytes(), &bytes[source..source + source_width]);
             editor.dispatch(Command::ReturnBranch).unwrap();
             assert_eq!(editor.cursor(), origin);
             assert_eq!(editor.decode_context(), context);
             assert_eq!(editor.decode_mode_override(), None);
             assert!(!editor.document().is_dirty());
+            if thumb_code[0] == 0x44ff {
+                let rows = editor.code_rows(2).unwrap();
+                assert_eq!(rows[0].instruction.text, "add pc, pc");
+                assert_eq!(rows[1].instruction.text, "cmp r0, pc");
+                assert!(rows[1].branch_target().is_none());
+                editor
+                    .dispatch(Command::SetArmRevision(Some(ArmRevision::V6T2)))
+                    .unwrap();
+                assert!(editor.reference_list().is_none());
+                assert!(editor.dispatch(Command::ReturnBranch).is_err());
+                assert_eq!(editor.cursor(), origin);
+                let rows = editor.code_rows(2).unwrap();
+                for (index, row) in rows.iter().enumerate() {
+                    let start = THUMB_START + index * 2;
+                    assert_eq!(row.instruction.bytes(), &bytes[start..start + 2]);
+                    assert_eq!(row.instruction.status, DecodeStatus::InvalidEncoding);
+                    assert!(row.branch_target().is_none());
+                }
+            }
             cases += 1;
         }
+    }
+    cases
+}
+
+pub fn check_a32_multiply_navigation() -> usize {
+    check_a32_integer_navigation(0xe00f_0593, 0xe002_0593, "mul r2, r3, r5")
+}
+
+pub fn check_a32_media_navigation() -> usize {
+    check_a32_integer_navigation(0xe16e_1f13, 0xe16f_1f13, "clz r1, r3")
+}
+
+pub fn check_a32_preload_navigation() -> usize {
+    check_a32_preload(
+        0xf5df_f000,
+        "pld",
+        &[Some(ArmRevision::V6), Some(ArmRevision::V6T2)],
+    )
+}
+
+pub fn check_a32_pli_navigation() -> usize {
+    check_a32_preload(0xf4df_f000, "pli", &[None])
+}
+
+fn check_a32_preload(word: u32, mnemonic: &str, revisions: &[Option<ArmRevision>]) -> usize {
+    let source = FileOffset::new(ARM_ENTRY as u64);
+    let target = FileOffset::new(DESTINATION as u64);
+    let operand = AddressOperand::Memory(VirtualAddress::new(0x1010));
+    let mut cases = 0;
+    for (data_order, instruction_order) in [
+        (Endian::Little, Endian::Little),
+        (Endian::Big, Endian::Big),
+        (Endian::Big, Endian::Little),
+    ] {
+        let mut bytes = fixture(
+            data_order,
+            instruction_order,
+            IMAGE_ADDRESS,
+            0xe59f_0000,
+            [0; 2],
+        );
+        let preload = word32(word | 8, instruction_order);
+        bytes[ARM_ENTRY..THUMB_START].copy_from_slice(&preload);
+        // A look-alike instruction in a marked data range would have the same target.
+        bytes[0x185] = b'd';
+        bytes[THUMB_START..ARM_TAIL].copy_from_slice(&word32(word | 4, instruction_order));
+        let load = word32(0xe59f_0000, instruction_order);
+
+        for &revision in revisions {
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+            for command in [
+                Command::SetMode(ViewMode::Code),
+                Command::SetArmRevision(revision),
+                Command::Goto(source),
+            ] {
+                editor.dispatch(command).unwrap();
+            }
+            let rows = editor.code_rows(3).unwrap();
+            assert_eq!(rows[0].instruction.bytes(), preload);
+            assert_eq!(rows[0].instruction.text, format!("{mnemonic} [pc, 0x8]"));
+            assert_eq!(rows[0].operand, Some(operand));
+            assert!(rows[0].branch_target().is_none());
+            assert_eq!(rows[1].instruction.status, DecodeStatus::Data);
+            assert_eq!(rows[2].operand, Some(operand));
+            editor
+                .dispatch(Command::FollowBranch(rows[0].branch_number.unwrap()))
+                .unwrap();
+            assert_eq!((editor.cursor(), editor.mode()), (target, ViewMode::Hex));
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+
+            pc_relative_references(&mut editor, target, Some((source, &preload)), &load);
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+            assert_eq!(editor.cursor(), source);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), target);
+
+            // Replace Rn=PC with Rn=R0 while preserving the displacement.
+            let byte = if instruction_order == Endian::Little {
+                2
+            } else {
+                1
+            };
+            editor
+                .dispatch(Command::Goto(FileOffset::new((ARM_ENTRY + byte) as u64)))
+                .unwrap();
+            editor.dispatch(Command::BeginEdit).unwrap();
+            editor
+                .dispatch(Command::WriteByte(preload[byte] & 0xf0))
+                .unwrap();
+            assert!(editor.reference_list().is_none());
+            editor.dispatch(Command::Goto(source)).unwrap();
+            let rows = editor.code_rows(1).unwrap();
+            assert_eq!(rows[0].instruction.text, format!("{mnemonic} [r0, 0x8]"));
+            assert_eq!(rows[0].operand, None);
+            editor.dispatch(Command::Undo).unwrap();
+            assert!(!editor.document().is_dirty());
+            editor.dispatch(Command::DiscardEdit).unwrap();
+            pc_relative_references(&mut editor, target, Some((source, &preload)), &load);
+            assert!(!editor.document().is_dirty());
+            cases += 1;
+
+            if revision.is_none() {
+                for older_profile in [ArmRevision::V6, ArmRevision::V6T2] {
+                    editor
+                        .dispatch(Command::SetArmRevision(Some(older_profile)))
+                        .unwrap();
+                    assert!(editor.reference_list().is_none());
+                    editor.dispatch(Command::Goto(source)).unwrap();
+                    let rows = editor.code_rows(1).unwrap();
+                    assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
+                    assert_eq!(rows[0].instruction.bytes(), preload);
+                    assert!(rows[0].branch_number.is_none() && rows[0].operand.is_none());
+                    pc_relative_references(&mut editor, target, None, &load);
+                    editor.dispatch(Command::SetArmRevision(None)).unwrap();
+                    assert!(editor.reference_list().is_none());
+                    pc_relative_references(&mut editor, target, Some((source, &preload)), &load);
+                    cases += 1;
+                }
+            }
+        }
+
+        // A clean fixture with the edited register has only the load hit.
+        let mut edited = bytes.clone();
+        edited[ARM_ENTRY..THUMB_START]
+            .copy_from_slice(&word32((word & !0x000f_0000) | 8, instruction_order));
+        let mut editor = Editor::new(Document::new(MemorySource::new(edited)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        pc_relative_references(&mut editor, target, None, &load);
+        cases += 1;
+
+        // Shrink the file-backed PT_LOAD while retaining a virtual-only tail.
+        bytes[68..72].copy_from_slice(&word32(0x10, data_order));
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.address_operand, Some(operand));
+        assert_eq!(rows[0].operand, None);
+        assert_eq!(rows[0].branch_number, None);
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor(), source);
+        cases += 1;
+    }
+    cases
+}
+
+pub fn check_thumb_dual_navigation() -> usize {
+    let source = FileOffset::new(THUMB_START as u64);
+    let target = FileOffset::new(DESTINATION as u64);
+    let operand = AddressOperand::Memory(VirtualAddress::new(0x1010));
+    let mut cases = 0;
+    for (data_order, instruction_order) in [
+        (Endian::Little, Endian::Little),
+        (Endian::Big, Endian::Big),
+        (Endian::Big, Endian::Little),
+    ] {
+        let arm = 0xe59f_0000; // A32 LDR at 0x1008 also refers to 0x1010.
+        let thumb = [0xe9df, 0x2302]; // LDRD r2, r3, [PC, #8] at 0x1004.
+        let mut bytes = fixture(data_order, instruction_order, IMAGE_ADDRESS, arm, thumb);
+        bytes[68..72].copy_from_slice(&word32(0x18, data_order));
+        bytes[72..76].copy_from_slice(&word32(0x18, data_order));
+        let source_bytes: &[u8; 4] = bytes[THUMB_START..ARM_TAIL].try_into().unwrap();
+        let arm_bytes = word32(arm, instruction_order);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        for command in [
+            Command::SetMode(ViewMode::Code),
+            Command::SetArmRevision(Some(ArmRevision::V6T2)),
+            Command::Goto(source),
+        ] {
+            editor.dispatch(command).unwrap();
+        }
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows[0].instruction.bytes(), source_bytes);
+        assert_eq!(rows[0].instruction.text, "ldrd r2, r3, [pc, 0x8]");
+        assert_eq!(rows[0].operand, Some(operand));
+        assert!(rows[0].branch_target().is_none());
+        assert_eq!(rows[1].offset.get(), ARM_TAIL as u64);
+        assert_eq!(editor.decode_context().endian, instruction_order);
+        assert_eq!(editor.executable().unwrap().endian, data_order);
+        editor
+            .dispatch(Command::FollowBranch(rows[0].branch_number.unwrap()))
+            .unwrap();
+        assert_eq!((editor.cursor(), editor.mode()), (target, ViewMode::Hex));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!((editor.cursor(), editor.mode()), (source, ViewMode::Code));
+
+        pc_relative_references(
+            &mut editor,
+            target,
+            Some((source, source_bytes)),
+            &arm_bytes,
+        );
+        editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+        assert_eq!(editor.cursor(), source);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+
+        let rt2_byte = if instruction_order == Endian::Little {
+            3
+        } else {
+            2
+        };
+        editor
+            .dispatch(Command::Goto(FileOffset::new(
+                (THUMB_START + rt2_byte) as u64,
+            )))
+            .unwrap();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor.dispatch(Command::WriteByte(0x22)).unwrap(); // Duplicate the destination.
+        assert!(editor.reference_list().is_none());
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(rows[0].instruction.bytes().len(), 4);
+        assert_eq!(rows[0].branch_number, None);
+        assert_eq!(rows[1].operand, Some(operand));
+        editor.dispatch(Command::Undo).unwrap();
+        assert!(editor.reference_list().is_none());
+        editor.dispatch(Command::DiscardEdit).unwrap();
+        pc_relative_references(
+            &mut editor,
+            target,
+            Some((source, source_bytes)),
+            &arm_bytes,
+        );
+
+        editor
+            .dispatch(Command::SetArmRevision(Some(ArmRevision::V6)))
+            .unwrap();
+        assert!(editor.reference_list().is_none());
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows[0].instruction.bytes(), &source_bytes[..2]);
+        assert_eq!(rows[0].operand, None);
+        assert_eq!(rows[1].instruction.bytes(), &source_bytes[2..]);
+        pc_relative_references(&mut editor, target, None, &arm_bytes);
+        editor
+            .dispatch(Command::SetArmRevision(Some(ArmRevision::V6T2)))
+            .unwrap();
+        assert!(editor.reference_list().is_none());
+        pc_relative_references(
+            &mut editor,
+            target,
+            Some((source, source_bytes)),
+            &arm_bytes,
+        );
+        assert!(!editor.document().is_dirty());
+
+        // Search the edited bytes through a separate read-only document.
+        // The interactive F6 command requires a completed edit transaction.
+        let mut edited = bytes.clone();
+        edited[THUMB_START + rt2_byte] = 0x22;
+        let mut editor = Editor::new(Document::new(MemorySource::new(edited)), true);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::SetArmRevision(Some(ArmRevision::V6T2)))
+            .unwrap();
+        pc_relative_references(&mut editor, target, None, &arm_bytes);
+        cases += 1;
+    }
+    cases
+}
+
+fn pc_relative_references(
+    editor: &mut Editor<MemorySource>,
+    target: FileOffset,
+    first_source: Option<(FileOffset, &[u8; 4])>,
+    load: &[u8; 4],
+) {
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: Some(false),
+        })
+        .unwrap();
+    let progress = (0..64)
+        .map(|_| editor.step_reference_list(3).unwrap())
+        .find(|progress| *progress != ReferenceListProgress::Scanning);
+    assert_eq!(progress, Some(ReferenceListProgress::Complete));
+    let hits = editor.reference_list().unwrap().hits();
+    assert_eq!(hits.len(), 1 + usize::from(first_source.is_some()));
+    assert!(hits.iter().all(|hit| hit.kind == ReferenceKind::PcRelative));
+    let last = hits.last().unwrap();
+    assert_eq!(last.source.offset, FileOffset::new(ARM_TAIL as u64));
+    assert_eq!(last.bytes(), load);
+    if let Some((source, bytes)) = first_source {
+        assert_eq!(hits[0].source.offset, source);
+        assert_eq!(hits[0].bytes(), bytes);
+    }
+}
+
+fn check_a32_integer_navigation(invalid_word: u32, valid_word: u32, text: &str) -> usize {
+    let origin = FileOffset::new(ARM_ENTRY as u64);
+    let source = FileOffset::new(ARM_TAIL as u64);
+    let target = FileOffset::new(DESTINATION as u64);
+    let mut cases = 0;
+    for (data_order, instruction_order) in [
+        (Endian::Little, Endian::Little),
+        (Endian::Big, Endian::Big),
+        (Endian::Big, Endian::Little),
+    ] {
+        let mut bytes = fixture(
+            data_order,
+            instruction_order,
+            IMAGE_ADDRESS,
+            0xea00_0000,
+            [0; 2],
+        );
+        bytes[0x185] = b'd'; // The middle mapping symbol changes from $t to $d.
+        // The middle word would branch to the same destination if decoded.
+        bytes[THUMB_START..ARM_TAIL].copy_from_slice(&word32(0xea00_0001, instruction_order));
+        let invalid = word32(invalid_word, instruction_order);
+        let valid = word32(valid_word, instruction_order);
+        bytes[ARM_ENTRY..THUMB_START].copy_from_slice(&invalid);
+        bytes[DESTINATION..DESTINATION + 4]
+            .copy_from_slice(&word32(0xe1a0_0000, instruction_order));
+
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        for command in [
+            Command::SetMode(ViewMode::Code),
+            Command::SetArmRevision(Some(ArmRevision::V6)),
+            Command::Goto(origin),
+        ] {
+            editor.dispatch(command).unwrap();
+        }
+        let rows = editor.code_rows(4).unwrap();
+        assert_eq!(editor.decode_context().endian, instruction_order);
+        assert_eq!(editor.executable().unwrap().endian, data_order);
+        assert_eq!(rows[0].instruction.bytes(), invalid);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+        assert!(rows[0].branch_number.is_none() && rows[0].operand.is_none());
+        assert_eq!(rows[1].instruction.status, DecodeStatus::Data);
+        assert_eq!(rows[1].instruction.bytes(), &bytes[THUMB_START..ARM_TAIL]);
+        let branch = rows.iter().find(|row| row.offset == source).unwrap();
+        editor
+            .dispatch(Command::FollowBranch(branch.branch_number.unwrap()))
+            .unwrap();
+        assert_eq!(editor.cursor(), target);
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), origin);
+
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: Some(false),
+            })
+            .unwrap();
+        let progress = (0..64)
+            .map(|_| editor.step_reference_list(3).unwrap())
+            .find(|progress| *progress != ReferenceListProgress::Scanning);
+        assert_eq!(progress, Some(ReferenceListProgress::Complete));
+        let hits = editor.reference_list().unwrap().hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].kind, ReferenceKind::Branch);
+        assert_eq!(hits[0].source.offset, source);
+        assert_eq!(hits[0].bytes(), &bytes[ARM_TAIL..ARM_TAIL + 4]);
+        editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+        assert_eq!(editor.cursor(), source);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+
+        let register_byte = if instruction_order == Endian::Little {
+            2
+        } else {
+            1
+        };
+        editor
+            .dispatch(Command::Goto(FileOffset::new(
+                (ARM_ENTRY + register_byte) as u64,
+            )))
+            .unwrap();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor
+            .dispatch(Command::WriteByte(valid[register_byte]))
+            .unwrap();
+        assert!(editor.reference_list().is_none());
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let repaired = &editor.code_rows(1).unwrap()[0].instruction;
+        assert_eq!(repaired.bytes(), valid);
+        assert_eq!(repaired.text, text);
+        editor.dispatch(Command::Undo).unwrap();
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let restored = &editor.code_rows(1).unwrap()[0].instruction;
+        assert_eq!(restored.bytes(), invalid);
+        assert_eq!(restored.status, DecodeStatus::InvalidEncoding);
+        assert!(!editor.document().is_dirty());
+        cases += 1;
     }
     cases
 }
@@ -165,7 +586,13 @@ pub fn check_thumb_reference_history() -> usize {
     cases
 }
 
-fn fixture(data_order: Endian, instruction_order: Endian, exchange: bool) -> Vec<u8> {
+fn fixture(
+    data_order: Endian,
+    instruction_order: Endian,
+    image_address: u32,
+    arm_tail: u32,
+    thumb_code: [u16; 2],
+) -> Vec<u8> {
     const STRINGS: &[u8] = b"\0$a\0$t\0$a.end\0";
     let mut bytes = vec![0; 0x2a0];
     let order = if data_order == Endian::Little { 1 } else { 2 };
@@ -189,14 +616,14 @@ fn fixture(data_order: Endian, instruction_order: Endian, exchange: bool) -> Vec
         };
     for (at, word) in [
         (20, 1),
-        (24, IMAGE_ADDRESS),
+        (24, image_address),
         (28, 52),
         (32, 0x200),
         (36, flags),
         (52, 1),
         (56, ARM_ENTRY as u32),
-        (60, IMAGE_ADDRESS),
-        (64, IMAGE_ADDRESS),
+        (60, image_address),
+        (64, image_address),
         (68, 0x14),
         (72, 0x14),
         (76, 5),
@@ -206,7 +633,7 @@ fn fixture(data_order: Endian, instruction_order: Endian, exchange: bool) -> Vec
     }
     // The executable PT_LOAD continues past the end of this .text section.
     for (section, values) in [
-        (1, [1, 6, IMAGE_ADDRESS, ARM_ENTRY as u32, 12, 0, 0, 4, 0]),
+        (1, [1, 6, image_address, ARM_ENTRY as u32, 12, 0, 0, 4, 0]),
         (2, [2, 0, 0, 0x130, 64, 3, 4, 4, 16]),
         (3, [3, 0, 0, 0x180, STRINGS.len() as u32, 0, 0, 1, 0]),
     ] {
@@ -218,21 +645,18 @@ fn fixture(data_order: Endian, instruction_order: Endian, exchange: bool) -> Vec
     for (index, (name, relative)) in [(1, 0), (4, 4), (7, 8)].into_iter().enumerate() {
         let at = 0x140 + index * 16;
         bytes[at..at + 4].copy_from_slice(&word32(name, data_order));
-        bytes[at + 4..at + 8].copy_from_slice(&word32(IMAGE_ADDRESS + relative, data_order));
+        bytes[at + 4..at + 8].copy_from_slice(&word32(image_address + relative, data_order));
         bytes[at + 14..at + 16].copy_from_slice(&word16(1, data_order));
     }
     bytes[0x180..0x180 + STRINGS.len()].copy_from_slice(STRINGS);
-    // LLVM MC 23.1.6, armv6-none-eabi. ARM MOV and BLX #0, Thumb B #8
-    // and MOVS r0, #7. The inactive source contains a plain MOV.
-    let arm_mov = 0xe1a0_0000;
-    let arm_branch = if exchange { 0xfa00_0000 } else { arm_mov };
-    for (at, word) in [(ARM_ENTRY, arm_mov), (ARM_TAIL, arm_branch)] {
+    // LLVM MC 23.1.6 with armv6-none-eabi. The inactive source contains
+    // a plain MOV. The branch variants keep the same physical destination.
+    for (at, word) in [(ARM_ENTRY, 0xe1a0_0000), (ARM_TAIL, arm_tail)] {
         bytes[at..at + 4].copy_from_slice(&word32(word, instruction_order));
     }
-    let thumb_branch = if exchange { 0x46c0 } else { 0xe004 };
     for (at, word) in [
-        (THUMB_START, thumb_branch),
-        (THUMB_START + 2, 0x46c0),
+        (THUMB_START, thumb_code[0]),
+        (THUMB_START + 2, thumb_code[1]),
         (DESTINATION, 0x2007),
         (DESTINATION + 2, 0x46c0),
     ] {

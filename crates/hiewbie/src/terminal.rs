@@ -33,9 +33,13 @@ mod mode_view;
 mod mouse;
 mod ne_header;
 mod netware_header;
+mod ordinal_names;
 mod patches;
 mod pe_checksum;
+mod pe_exports;
 mod pe_header;
+mod pe_imports;
+mod pe_resources;
 mod references;
 mod render;
 mod save;
@@ -268,6 +272,7 @@ fn run_session(
     };
     ui.editor.set_jump_table(settings.jump_table);
     ui.code_colors = settings.code_colors;
+    ui.ne_ordinals.autoload = settings.autoload_ordinals;
     ui.text.encoding.set_tables(text_tables);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
@@ -685,6 +690,14 @@ fn run_session(
                     FilePreparation::BlockExport,
                     None,
                     || {
+                        if request.resource {
+                            return BlockExport::begin_range_copy(
+                                ui.editor.document(),
+                                request.range,
+                                &request.path,
+                                request.replace_existing,
+                            );
+                        }
                         BlockExport::begin_with_format(
                             ui.editor.document(),
                             request.range,
@@ -1155,6 +1168,9 @@ struct Ui<S: ByteSource> {
     visible_rows: usize,
     viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
+    code_opcode_bytes: usize,
+    code_import_names: bool,
+    ne_ordinals: ordinal_names::OrdinalView,
     code_colors: crate::hiew_ini::CodeColors,
     text: text_view::TextView,
     entry_column: EntryColumn,
@@ -1234,6 +1250,9 @@ impl<S: ByteSource> Ui<S> {
             visible_rows: 21,
             viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
+            code_opcode_bytes: hiewbie_core::instructions::MAX_INSTRUCTION_BYTES,
+            code_import_names: true,
+            ne_ordinals: ordinal_names::OrdinalView::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
@@ -1732,6 +1751,22 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
+                Some(Dialog::Analysis(dialog))
+                    if dialog.help.is_none() && dialog.pe_imports.is_some() =>
+                {
+                    dialog
+                        .pe_imports
+                        .as_ref()
+                        .and_then(|list| list.paste_limit())
+                }
+                Some(Dialog::Analysis(dialog))
+                    if dialog.help.is_none() && dialog.pe_exports.is_some() =>
+                {
+                    dialog
+                        .pe_exports
+                        .as_ref()
+                        .and_then(|list| list.paste_limit())
+                }
                 Some(Dialog::Analysis(dialog)) if dialog.help.is_none() => dialog
                     .resource_filter_input
                     .as_ref()
@@ -1801,6 +1836,20 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.paste(data),
             Some(Dialog::Analysis(dialog)) if dialog.legacy_exports.is_some() => {
                 if let Some(list) = &mut dialog.legacy_exports {
+                    list.paste(data);
+                }
+            }
+            Some(Dialog::Analysis(dialog)) if dialog.pe_imports.is_some() => {
+                if dialog.help.is_none()
+                    && let Some(list) = &mut dialog.pe_imports
+                {
+                    list.paste(data);
+                }
+            }
+            Some(Dialog::Analysis(dialog)) if dialog.pe_exports.is_some() => {
+                if dialog.help.is_none()
+                    && let Some(list) = &mut dialog.pe_exports
+                {
                     list.paste(data);
                 }
             }
@@ -2260,6 +2309,17 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Extensions(picker)) => picker.paste_limit().is_some(),
             Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
             Some(Dialog::BlockRead(form)) => form.has_caret(),
+            Some(Dialog::Analysis(dialog)) => {
+                dialog.help.is_none()
+                    && (dialog
+                        .pe_imports
+                        .as_ref()
+                        .is_some_and(|list| list.paste_limit().is_some())
+                        || dialog
+                            .pe_exports
+                            .as_ref()
+                            .is_some_and(|list| list.paste_limit().is_some()))
+            }
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())
@@ -2651,6 +2711,17 @@ impl<S: ByteSource> Ui<S> {
             match self.editor.mode() {
                 ViewMode::Hex => return self.shift_hex_view(key.code),
                 ViewMode::Text if self.text_navigation() => return self.shift_text_view(key.code),
+                ViewMode::Code if matches!(key.code, KeyCode::Left | KeyCode::Right) => {
+                    if self.editor.is_editing() {
+                        return UiAction::Continue;
+                    }
+                    let control = if key.code == KeyCode::Left {
+                        ViewControl::NarrowOpcodeColumn
+                    } else {
+                        ViewControl::WidenOpcodeColumn
+                    };
+                    return self.dispatch(Command::ViewControl(control));
+                }
                 _ => {}
             }
         }
@@ -2735,6 +2806,13 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Char('f' | 'F') if !self.editor.is_editing() => {
                 self.dispatch(Command::ViewControl(ViewControl::Search))
+            }
+            KeyCode::Enter | KeyCode::Char('j' | 'J')
+                if key.modifiers == KeyModifiers::CONTROL
+                    && self.code_navigation()
+                    && self.editor.can_continue_pe_import_references() =>
+            {
+                self.dispatch(Command::NextReference)
             }
             KeyCode::Enter | KeyCode::Char('r' | 'R') if !self.editor.is_editing() => {
                 self.dispatch(Command::ViewControl(ViewControl::RepeatSearch))

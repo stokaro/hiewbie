@@ -42,6 +42,10 @@ impl FilterInput {
         self.menu.is_none()
     }
 
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.has_caret().then_some(MAX_PATTERN)
+    }
+
     pub(super) fn edit(&mut self, key: KeyEvent, history: &History<String>) {
         if self.menu.is_some() {
             if let Some(value) = history.pick(&mut self.menu, key) {
@@ -65,7 +69,7 @@ impl FilterInput {
     pub(super) fn clipboard_key(&mut self, key: KeyEvent) -> bool {
         use crate::terminal::clipboard;
 
-        let limit = self.has_caret().then_some(MAX_PATTERN);
+        let limit = self.paste_limit();
         let Some(result) = clipboard::request(key, limit, clipboard::read) else {
             return false;
         };
@@ -92,6 +96,17 @@ impl FilterInput {
         show_caret: bool,
         history: &History<String>,
     ) -> Rect {
+        self.render_titled(frame, area, "Enter filter", show_caret, history)
+    }
+
+    pub(super) fn render_titled(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        title: &'static str,
+        show_caret: bool,
+        history: &History<String>,
+    ) -> Rect {
         let center = Rect::new(
             area.x,
             area.y.saturating_add(1),
@@ -103,7 +118,7 @@ impl FilterInput {
             center,
             48,
             5 + u16::from(self.error.is_some()),
-            Line::raw("Enter filter").centered(),
+            Line::raw(title).centered(),
             PANEL,
         );
         let body = surface.content.inner(Margin::new(1, 0));

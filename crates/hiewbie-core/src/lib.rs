@@ -6,6 +6,7 @@
 //! logical bytes and never executes inspected code.
 
 mod aarch64_prefetch;
+mod aarch64_system;
 mod analysis;
 pub mod assembly;
 mod block;
@@ -38,7 +39,7 @@ pub use block::{
 };
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
-    ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan,
+    ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan, BlockImportPlan,
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
     CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
     EncodedCharacter, FileLayoutSnapshot, FileNavigation, IntegerEditor, IntegerTarget,
@@ -64,6 +65,7 @@ pub use references::{
 pub use search::{
     HexSearchPattern, InstructionSearchPart, InstructionSearchStep, MAX_SEARCH_PATTERN_BYTES,
     Search, SearchCase, SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
+    SelectedInstructionSearchPart,
 };
 
 #[cfg(test)]

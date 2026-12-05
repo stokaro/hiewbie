@@ -62,9 +62,10 @@ return point.
 From the native executable header overview, press **G** to open the image
 range map. Physical rows partition the selected image using complete-file
 offsets. They distinguish load-backed bytes, overlapping file claims, stored
-padding, a declared DOS overlay, and bytes outside the load map. The outside
-category can include headers, metadata, or unclaimed data. Declared zero-fill
-rows follow the physical rows and report a virtual address and region index.
+padding, declared file data, overlays, and bytes outside the load map. The
+outside category can include metadata whose extent is unknown. Rows for
+allocations with no stored bytes follow the physical rows. They use the
+address domain of the allocation.
 
 For PE32 and PE32+, the stored image extent reaches the end of the last
 file-backed header or section, including section padding. The map shows
@@ -99,6 +100,23 @@ A damaged ELF load and any connected conflicting mapping leave their checked
 stored bytes available for physical export. The affected program headers
 explain the missing address mapping. Disjoint load segments remain navigable.
 
+The legacy and firmware formats use these declarations:
+
+| Format | Checked storage | Allocation with no file bytes |
+| --- | --- | --- |
+| DOS MZ/ZM | Declared header, load module, and overlay | The minimum extra paragraph count begins at the load module size rounded up to a 16-byte boundary. The row uses a load-relative offset. [Microsoft MINALLOC description](https://www.betaarchive.com/wiki/index.php/Microsoft_KB_Archive/12262) |
+| NE | Validated DOS stub, actual compact or full NE header, segment table, checked load and iterated streams, entries, names, module references, resources, and fixup tables | Allocation-only segments and the zero-fill suffix of an ordinary stored segment use packed segment:offset addresses. Iterated streams retain their raw span and open separately in the logical view. |
+| LE/LX | Validated DOS stub, fixed header, declared loader and fixup sections, checked nonresident-name and debug extents, stored pages and page padding, and known iterated or compressed payload spans | Checked zero-fill pages, short-page suffixes, and implicit object tails use preferred linear addresses. Unsupported page kinds can make the storage inventory incomplete. |
+| NetWare NLM/LAN/DSK | Fixed and checked auxiliary headers, code, initialized data, checked custom and message/help/RPC payloads, and proven loader and shared-module spans. [GNU NLM file-offset and length fields](https://gnu.googlesource.com/binutils-gdb/+/ee3a7b7f0d021019dd51b6c86375aaa399f63f13/bfd/nlmcode.h) | The uninitialized-data size starts at the end of initialized data in the module's data-relative address domain. |
+| TE/TE64 | Retained header, translated file-backed sections, checked relocation and debug directories, and checked debug payloads | Section memory beyond stored bytes uses the original-RVA-derived virtual address. [UEFI PI TE layout](https://uefi.org/specs/PI/1.8A/V1_TE_Image.html) |
+
+Independent stored declarations that intersect show an **Overlapping file
+ranges** row for the intersection. Tables and payloads that annotate bytes
+already covered by a load region can retain the load-backed classification.
+The map uses **Unclaimed image tail** only when the checked inventory reaches
+a known end of stored data. A damaged optional descriptor can leave other
+checkable ranges available and suppress that tail classification.
+
 For universal Mach-O, the selected image rows are followed by physical rows
 for the container directory, gaps before and between members, and any
 unclaimed tail after the last member. The member descriptors are considered
@@ -119,9 +137,10 @@ open document. An explicit headless `--slice` request still requires that
 ordinal to exist.
 
 Select a physical row and press **Enter** to move to its first byte, or **B**
-to mark the entire range for the existing block export command. Zero-fill has
-no file destination. An edit or change of image interpretation invalidates
-the open map. Reopen it from the header overview to refresh the ranges.
+to mark the entire range for the existing block export command. The map
+refuses byte navigation and export for memory-only allocations. Edits, Undo,
+and changes of image interpretation invalidate an open map. Reopen it from
+the header overview to refresh the ranges.
 
 Headless headers, structures, and ranges use zero-based pages of 64 items.
 Headers page fields, regions, and member lists independently at the same page
@@ -131,8 +150,8 @@ the same member and record page.
 
 Use the printed row index with `--range-bytes N` to stream that physical span
 to standard output. Keep the same `--slice` or `--dos-com` selection used to
-list the ranges. An index on any page works directly. Zero-fill and missing
-rows produce a diagnostic and no output bytes. The native range dialog and
+list the ranges. An index on any page works directly. Memory-only allocations
+and missing rows produce a diagnostic and no output bytes. The native range dialog and
 the CLI resolve the row against the current document revision and image
 selection before using its file offset.
 
@@ -168,10 +187,11 @@ document generation, selected image range, selected fat-member index, and record
 index. `GotoStructure` (`navigate.structure-target`) and `GotoStructureRecord`
 (`navigate.structure-record`) refresh analysis and validate all those identifiers
 before using the selection. `GotoStructureInCode` (`navigate.structure-decode`)
-uses the same validation before moving the cursor and switching to Decode. A byte
-edit or slice change therefore invalidates an old selection, even when the same array index exists in the new result. The
-exhausted generation value is also rejected. Empty, missing, stale, overflowing,
-or out-of-document destinations fail before cursor and decoder-context changes.
+and `GotoStructureInHex` (`navigate.structure-hex`) apply the same validation
+when they change the view and cursor together. A byte edit or slice change
+invalidates an old selection even when the same array index exists in the new
+result. The exhausted generation value is also rejected. Empty, missing, stale,
+overflowing, or out-of-document destinations fail before cursor and decoder-context changes.
 
 Successful navigation clears any previous symbol-derived decoder hint and moves
 to the chosen span. It does not edit bytes, apply relocations, repair headers,
@@ -237,19 +257,27 @@ HIEW followed the section start while hiewbie reported the incomplete raw
 span and stayed in the Object table. The surviving bytes remain available
 through direct file offsets.
 
-In the PE header overview, F10 opens the directory inventory, F11 goes to the
-first stored TLS callback when it has checked file backing, and F12 lists
-resource data entries. An absent or unmappable first callback leaves the
-header and cursor in place. T opens the complete structure list, including
-each TLS callback record and its checked target. F8
-returns to the header overview; Enter and R follow the selected content and
-metadata respectively.
+In the PE header overview, F10 opens the data directories in stored order and
+shows their addresses and sizes. Security displays a file offset. F5 or Enter
+opens a checked payload in Hex, R opens the descriptor bytes, and Esc returns
+to the header. An absent or unmappable payload leaves the selection and editor
+position in place. COFF tables remain browsable through T and N.
+
+F11 goes to the first stored TLS callback when it has checked file backing.
+An absent or unmappable callback leaves the header and cursor in place. F12
+lists the resource data entries. T opens the complete structure list, including
+each TLS callback record and its checked target. In T, Enter follows the selected
+content and R follows the metadata. F8 returns to the header overview.
 
 The optional header supplies a directory inventory. Each descriptor exposes its
 exact eight bytes and a complete checked destination, where available. Absent
 entries, unknown indices, conflicting or incomplete extents, and unparsed
 payloads receive distinct explanations. The Global Pointer entry can declare an
-RVA without a span.
+RVA without a span. Its descriptor size must be zero. A uniquely mapped,
+stored byte at that RVA establishes a checked navigation position. The record
+remains an address-only target and exposes no payload. Virtual zero-fill,
+unmapped bytes, overlapping mappings, and a nonzero size leave the descriptor
+available for raw inspection and disable the jump.
 
 If the directory count exceeds the space declared by the COFF optional-header
 size, the count field and any partial descriptor stay browsable as raw records.
@@ -265,19 +293,30 @@ fit appear in the paged list. The coverage note gives the exact raw span for any
 omitted suffix, with a followable source row when one record slot is available.
 [Microsoft PE/COFF format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-image-only)
 
-| Directory | Interpretation |
-| --- | --- |
-| Resource | Type/name/language paths with ordinal or length-prefixed UTF-16 names, 16-byte leaf data entries, code pages, and checked RVA payloads |
-| Base relocation | Page and block size, exact TypeOffset words, HIGHADJ's paired word, padding, machine-specific widths, and validated affected bytes |
-| Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type; signing and signature validation remain separate |
-| Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
-| Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
-| Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal entries, file slots, and bound DLL dependencies. Symbols includes the delay and bound descriptors and forwarder records |
-| COFF Symbol Table | Exact pointer/count descriptor, bounded symbol range, and separate size-prefixed string table record. Symbols shows short/long names and checked section-relative definitions |
-| TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
-| Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler/chained references. AArch64 packed entries, v0 xdata extents, checked handler RVAs, and direct pdata parent links. Other machine layouts, unwind operations, and language-specific data retain raw inspection |
-| Load Configuration | Size-versioned PE32 and PE32+ fields through `UmaFunctionPointers`. Checked storage and routine locations. Bounded x86 SafeSEH, Guard CF function, address-taken IAT, long-jump, and EH continuation records |
-| Remaining declared indices | Raw descriptor and checked bytes; payload interpretation is unavailable |
+| Index | Directory | Interpretation |
+| --- | --- | --- |
+| 0 | Export | Checked raw directory range and parsed definitions, ordinal and name entries, and forwarder strings in Exports |
+| 1 | Import | Checked raw directory range and parsed ordinary imports and slots in Imports |
+| 2 | Resource | Type/name/language paths, ordinal or length-prefixed UTF-16 names, 16-byte leaf data entries, code pages, and checked RVA payloads |
+| 3 | Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler and chained references. AArch64 packed entries, v0 xdata, handler RVAs, and direct pdata parent links. Other layouts, unwind operations, and language-specific data retain raw inspection |
+| 4 | Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type. Signing and signature validation are separate |
+| 5 | Base relocation | Page and block size, exact TypeOffset words, HIGHADJ's paired word, padding, machine-specific widths, and validated affected bytes |
+| 6 | Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
+| 7 | Architecture | Raw descriptor and checked payload bytes |
+| 8 | Global Pointer | Checked file position without a payload when the stored size is zero and the RVA has unique backing |
+| 9 | TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
+| 10 | Load Configuration | Size-versioned PE32 and PE32+ fields through `UmaFunctionPointers`, checked storage and routine locations, and bounded x86 SafeSEH, Guard CF function, address-taken IAT, long-jump, and EH continuation records |
+| 11 | Bound Import | Checked range, bound dependencies, descriptors, and forwarder records |
+| 12 | Import Address | Raw directory payload. Imports exposes individual slots proven through its import descriptors |
+| 13 | Delay Import | Checked range, delay-load name and ordinal entries, file slots, and raw descriptors |
+| 14 | CLR | Raw descriptor and checked payload bytes |
+| 15 | Reserved | Raw descriptor and checked payload bytes when present |
+| 16 onward | Additional declared indices | Raw descriptors and checked bytes within the record budget. An omitted suffix retains its exact file range |
+
+The separate COFF symbol table is available in T and N. It exposes the checked
+pointer/count descriptor and bounded symbol and string table ranges. Symbols
+shows checked section-relative definitions and individual auxiliary records
+under their primary owners.
 
 Resource names and child offsets are relative to the resource root. Leaf
 payloads use the image RVA domain and may be outside the resource directory.
@@ -286,6 +325,13 @@ shared subtree. Active ancestors detect cycles. The reader caps the conventional
 hierarchy at three levels and names at 64 UTF-16 code units. It rejects malformed
 UTF-16 and incomplete metadata. Already checked rows and the raw directory
 remain available if traversal stops on malformed content or a resource limit.
+
+Each PE resource also exposes its typed type, name, and language keys and
+its stored payload size through the shared format model. Its row points to
+the backing resource data entry. Separate paths to the same entry remain
+separate rows. The native F12 list sorts these rows and uses the checked
+payload extent for Store. An unavailable payload retains its metadata and
+raw data entry, with Store disabled.
 
 Alt+F6 opens the PE string-table list. It keeps numeric IDs in decimal and
 language IDs in four-digit hexadecimal and skips empty slots. F9 applies a
@@ -496,6 +542,11 @@ record when it remains visible. Enter follows a checked file-backed entry in
 Decode. T shows the complete record list. `--headers`,
 `--structures`, and `--disassemble --entry` share the same metadata.
 
+An external ordinal fixup qualifies for a Decode label when one non-additive
+16:16 or 16:32 source site covers the complete immediate far operand and no
+other fixup touches the instruction. The label carries the module and ordinal.
+Reference search and Follow cannot resolve it to file-backed code.
+
 Enter in the segment table follows an iterated segment's packed bytes. In
 Hex, F5 Entry follows the stored position when the entry offset fits both
 the packed and expanded extents. The Hex row labels show the segment ordinal
@@ -515,6 +566,10 @@ A movable entry includes a checked `CD 3F` marker and a segment ordinal. Name
 records link the export ordinal to checked file bytes or a logical target
 in an iterated segment. The
 module-reference target contains the imported string's length byte and text.
+An invalid module-name offset keeps its two-byte source record and ordinal.
+Later entries keep their original ordinals for fixups and can still qualify
+the early Windows resource layout through a checked `KERNEL` entry. A fixup
+that names an unavailable module keeps its own raw record.
 Windows resource offsets and lengths use the resource table's alignment shift.
 OS/2 resource records use the backing span of each associated segment, with
 allocation-only and iterated segments identified separately. Invalid target
@@ -588,6 +643,21 @@ segment table and jumped to raw offsets `5h` and `6h`. Hiewbie displays
 the default alignment and maps the segment to checked 512-byte sectors.
 The paired run matched 7,734 of 7,856 measured glyph and color cells.
 
+A follow-up checked 11 pairs of Windows console runs at 80×25 and 100×35.
+The generated cases used linker-major values 1 through 4, nonzero program
+and application flag bytes, and a checked `KERNEL` import. Both applications
+showed the same two flag bytes and import name. With an alignment word
+present, both reached the entry at `0001:0004` and the stored data segment at
+`0002:0000`. In the four runs without that word, HIEW followed raw file
+offsets `5h` or `6h` for the entry and `2h` or `4h` for the data segment.
+Hiewbie's 512-byte-sector fallback reached the generated code and data at
+`204h` and `400h`. On the two allocation-only probes, HIEW jumped to file
+offset zero. Hiewbie kept the selected segment, the prior file position, and
+the navigation history. The generated inputs and their modification times
+were unchanged. The low linker-major fixtures retain bundled entry tables.
+Period binaries with a different entry layout still require independent
+qualification. [Compact header navigation measurements](evidence/hiew-8.63-windows-ne-headers.json) · [Microsoft entry table description](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/).
+
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·
@@ -631,7 +701,10 @@ checked pages, entry points, and loader table records remain available.
 R follows the raw descriptor even when the target is unavailable. Invalid
 shared header or table geometry can still reject the newer header. Object
 records identify their first backed page and retain the independent
-object-table source range.
+object-table source range. A checked final page descriptor can establish an
+implicit zero-filled object tail. Invalid, reserved, and unsupported final
+descriptors, including packed descriptors with no checked payload span, leave
+the remaining addresses unmapped and out of the zero-fill inventory.
 
 The entry field follows a checked executable file byte or exposes its
 logical location in a packed page. A resource range must fit within one
@@ -656,6 +729,27 @@ logical source. Chains share one expansion per source page and a cumulative
 decoded-byte budget. Cycles, overlapping links, unsupported source types, and exceeded
 budgets leave the underlying bytes and other format metadata available.
 Inspection never applies a fixup or resolves an external through the loader.
+
+In stored LE/LX pages, F6 finds complete four-byte sources of checked local
+32-bit offset and self-relative fixups, including stored internal chains.
+Each hit retains the original bytes and the emitting fixup record. In
+x86-32, Follow and F6 use a self-relative fixup only when it covers the
+entire trailing rel32 branch operand, the rest of the instruction is
+untouched, and the target has executable file backing. A checked 32-bit
+offset fixup can identify an absolute indirect slot even when the stored
+displacement is zero. Opening the slot shows its original bytes in Hex.
+Following the indirect branch requires a separate checked slot fixup.
+
+A cross-page field with contiguous file and virtual backing can resolve
+when the origin record and the following page's negative-offset record
+describe the same write. Both records are inspectable. F6 shows one hit
+with the origin record. Missing or conflicting pairs, overlaps, external
+targets, additive writes, and packed or zero-fill destinations do not
+supply checked branch targets. With partial backing, the stored fragments
+still suppress overlapping instruction hits. A malformed fixup stream can
+suppress instruction references while retaining independent checked
+relocation hits.
+[IBM LX fixup records](https://komh.github.io/os2books/os2tk45/lxref.htm).
 
 F8 opens the two-column summary. F2 Flags reads the CPU and target OS,
 byte and word order, format level, version, checksums, and module flags.
@@ -723,9 +817,14 @@ metadata limit the checked input. The read-only view exposes the packed
 record span and expands at most one declared page. Malformed iteration
 records retain their page-table row, and packed bytes never supply a
 linear address mapping for the expanded page. LE kind 4 retains its raw
-descriptor. Open Watcom names that value as a range page. IBM specifies
-LX kind 4 as unused. Neither gets a file or logical target. On the measured
-LE fixtures, HIEW followed the same physical bytes for kind 4, invalid,
+descriptor. Open Watcom's shared LE/LX header names kind 4 as a range page
+and leaves its LE count and extent rules undefined. IBM's older LX revisions 8 and
+10 use the same name without defining a range layout. The later OS/2 Toolkit
+LX specification marks kind 4 unused. Both variants retain a raw descriptor
+without a file or logical target. LX kind 5 identifies EXEPACK2. The
+audited LE mapping leaves kind 5 uninterpreted. The DOS/32A SUNSYS
+compressor converts LE or LX into a separate LC executable format.
+On the measured LE fixtures, HIEW followed the same physical bytes for kind 4, invalid,
 zero-filled, and other kinds. The LX range and EXEPACK:2 probes likewise
 showed the original physical bytes. Those jumps establish the reference
 display on these fixtures. Hiewbie uses checked mappings and exposes the
@@ -741,8 +840,11 @@ descriptor as ordinal 1. Hiewbie's structure records also verify the
 exported target and the control procedure's separate fixup.
 
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
+[IBM LX revision 8](https://archive.decromancer.ca/bitsavers.org/pdf/ibm/pc/os2/OS2_OMF_and_LX_Object_Formats_Revision_8_199406.pdf#page=74).
+[IBM LX revision 10](https://openwatcom.org/ftp/devel/docs/lxomf.pdf#page=75).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
 [Open Watcom LE page mapping](https://github.com/open-watcom/open-watcom-v2/blob/master/bld/exedump/c/os2exe.c).
+[DOS/32A source release notes](https://github.com/amindlost/dos32a/blob/main/readme.txt).
 
 ## NetWare/x86 NLM, LAN, and DSK
 
@@ -787,8 +889,29 @@ copyright, extended, and vendor records. The first declared payload or
 counted loader table bounds the header area. An unknown marker stops
 inspection. A malformed record retains the checked marker span and a
 diagnostic while other tables remain available. Offset and count words
-in the extended and vendor records are visible as metadata. Their
-referenced loader data stays raw.
+in the extended and vendor records are visible as metadata.
+
+The `MeSsAgEs` SHARELIB descriptors provide file-absolute starts, byte
+lengths for code and initialized data, and entry counts for fixups,
+imports, publics, and debug symbols. The structure list follows each
+checked extent separately. The shared initialization and exit offsets
+are relative to shared code. Local fixups expose both the stored record
+and its affected bytes, with a separate target row when its stored
+offset identifies a backed destination. External references expose the
+stored name and backed sites. Shared symbols use file offsets, and F5
+continues to follow the host entry.
+
+Open Watcom appends the full subordinate file. In the 8 KiB preceding
+the first checked shared payload, a single matching embedded fixed
+header can be opened as its own record. GNU `nlmconv` can omit the
+subordinate header when copying its payload. The same checked descriptors
+work in both layouts. Invalid extents, conflicting headers, overlapping
+ranges, and unsupported embedded versions withhold the affected
+destinations. Independent checked records stay available. Packed
+payloads and the remaining vendor payload layouts stay outside this
+inspection.
+[Open Watcom SHARELIB writer](https://github.com/open-watcom/open-watcom-v2/blob/1092722bef724c5c55169e6bce55f18409c4eca7/bld/wl/c/loadnov.c#L319-L358) ·
+[GNU nlmconv SHARELIB writer](https://gnu.googlesource.com/binutils-gdb/+/0fda6bd286fe931a998c4d5322ad12a4ed610f87/binutils/nlmconv.c).
 
 F8 shows the optional Version row directly below Thread name when the
 whole version marker falls inside the first `C2h` bytes. The display
@@ -807,10 +930,10 @@ Changing only the fixed version word on linked examples produced
 raw views in registered HIEW for NLM versions 0, 2, 3, and 5, and for LAN
 and DSK version 3. The version 4 control opened the summary and followed
 the code entry. A linked `SHARELIB` host used the same reference header and
-entry workflow. Hiewbie exposes the stored `MeSsAgEs` offsets for the
-embedded shared image and the exact spans of their fields. The embedded
-module is available as raw file bytes. Packed modules and other module types remain
-outside the checked reader.
+entry workflow. On a regenerated host, WDump and `--structures` agree on
+shared code at `2D6h+Ah`, initialized data at `2E0h+4`, and the fixup record
+at `2E4h+4`. The embedded module starts at `173h`. Hiewbie follows the
+fixup site at `2D7h` and its checked destination at `2E0h`.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64
@@ -968,6 +1091,22 @@ descriptors also expose `EncryptionId` and the 64-bit command's `Padding` word.
 A readable descriptor remains browsable when its declared target is unavailable.
 Offsets in the descriptor values are relative to the selected member. Field
 locations and checked target spans use global file offsets.
+
+For legacy ARM64e, Symbols lists the ordinary `LC_DYLD_INFO_ONLY` bind
+table and the checked stored format 1 slots it names. Use the record
+action to follow the exact opcode or slot bytes. F6 can find the stored
+rebase of a preferred local address, including an authenticated rebase.
+An unresolved import exposes its backed slot when available. External
+runtime destinations remain unavailable. In fat64 the selected member
+determines both the mapping and the file-global record positions.
+[Supported layouts and limits](adr/0005-symbol-navigation.md#mach-o32-mach-o64-and-universal-members).
+
+Symbols shows format 1 chained import names from a complete, bounded zlib
+stream. The pool row opens the stored compressed bytes. The import row
+opens its table record or backed slot, using the decoded name only as a
+label. A bad stream or name index leaves those records and independent
+rebases available. The pinned Apple dyld rejects this marker in loader
+validation. [Compressed names policy](adr/0005-symbol-navigation.md#mach-o32-mach-o64-and-universal-members).
 
 Each nonempty dynamic symbol table has a row for its checked physical extent.
 Enter follows the whole table's start, and R follows its exact eight-byte

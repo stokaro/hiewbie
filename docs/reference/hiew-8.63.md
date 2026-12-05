@@ -345,6 +345,16 @@ appended `90` when the first row was confirmed. The paired Text run also
 matched the first visible line and match color and row before and after a
 repeat at 140 by 35. Other instruction families still need paired checks.
 
+A registered HIEW 8.63 Windows console at 100×30 used x86-32 Decode and
+three generated comparison rows. F7 Asm assembled `vcmpge_oqps xmm1,xmm2,xmm3`
+into the Hex draft `C5 E8 C2 CB 1D`. Search selected file offset `20h`
+and Shift+F7 reported no further match. The instruction at `10h` had the
+same registers and predicate with stored immediate `3D`, while `30h` had
+the signaling predicate with immediate `2D`. The original bytes remained
+unchanged. Hiewbie's instruction search by name matches the architectural
+predicate at `10h` and `20h`. Its Hex search and numeric predicate input
+use the full immediate byte and reproduce the reference's exact match.
+
 ### Search progress, mode chooser, and cursor
 
 On an 80×25 Windows console, a forward search for hex `FF` in a generated
@@ -891,6 +901,19 @@ x86 profiles. Page Down advanced by the visible rows, including grouped NOPs.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-decode.json)
 
+In registered HIEW 8.63 on Windows x64, generated raw x86-32 rows at 80×25
+and 100×35 showed a default 15-byte opcode column. Ctrl+Left removed one
+byte of space and Ctrl+Right added one. The width wrapped between zero and
+15 bytes. A six-byte LEA retained its mnemonic and operands as its displayed
+bytes were clipped, and a following two-byte branch kept its file offset.
+At a one-byte view width, F3 opened the full byte column for editing, both
+modified arrows left it full, and Escape restored the one-byte view. The
+fixture bytes and modification time stayed unchanged in the view replay.
+Hiewbie's [native regression](../crates/hiewbie/src/terminal/tests.rs) and
+[Windows console replay](../scripts/windows_prompt_smoke.ps1) check the same
+width transitions. The native regression also checks branch-label placement
+and the edit caret on a byte hidden in view.
+
 A registered raw x86-32 replay checked Decode near EOF with 1,800 NOP bytes,
 1,800 bytes of repeated `CD 21`, and a 1,799-byte mixture of one-, two-, and
 three-byte instructions. At 80×25, `/Oc=END` put the NOP file's last byte
@@ -929,6 +952,21 @@ to Code. A direct jump and data operand to the same address had separate
 labels. Zero and Backspace returned from the data view to Decode.
 
 [Paired Windows operand observations](../evidence/hiew-8.63-windows-x86-operands.json)
+
+On a linked PE32+ fixture with one named and one ordinal import, registered
+HIEW 8.63 substituted the function name and a DLL stem plus ordinal in mapped
+Decode. It also named a memory load from the named slot. Alt+F11 switched the
+view to numeric memory operands. Edits and navigation to a runtime-resolved
+DLL destination are separate from symbol presentation. Alt+F5 is a separate
+ordinal-name display command for New Executable images.
+
+In registered HIEW 8.63 at 120×30, a generated NE file had a 16-bit far call
+whose non-additive fixup referred to GDI ordinal 7. Decode initially displayed
+`callf GDI.7`. With a generated `hiew7.ord` in the working directory,
+four successive Alt+F5 presses alternated between its supplied name and
+`GDI.7`. The source bytes and modification time stayed unchanged. Hiewbie
+uses the same toggle for checked immediate far operands. No runtime address
+is inferred from the ordinal name.
 
 On generated raw x86 files at 100×25, HIEW 8.63 placed the followed branch
 destination on the first Decode row, including when it was already visible.
@@ -1343,9 +1381,9 @@ Hiewbie now provides bounded header-context F7 imports and F9 exports for its
 implemented PE/ELF/Mach-O tables. N (all parsed symbols) and R (metadata record)
 are additive controls. The H21 generated scenarios cover table failures and
 file-byte navigation, including import pointer slots and unresolved forwarders.
-This extends hiewbie-side evidence without an original-runtime observation or
-a claim of complete original table, loader or navigation behavior. Remaining
-format-specific scope is recorded in [ADR 0005](../adr/0005-symbol-navigation.md).
+The paired PE table replay below measures part of the Windows workflow.
+Remaining format-specific scope is recorded in
+[ADR 0005](../adr/0005-symbol-navigation.md).
 
 Header T now adds a shared [ELF/Mach-O/TE structure list](../format-records.md):
 Enter follows a checked target and R follows exact metadata bytes, including
@@ -1457,8 +1495,7 @@ relocations, file-only certificates, and checked metadata/data navigation in
 the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,
 F11 TLS navigation, F12 Resour and Alt+F6 resource strings. The candidate
 implements F10, F11, and F12 with the shared record model. F11 follows the
-first stored file-backed callback. The paired original screen geometry
-remains open for the directory inventory. The registered Alt+F6 list on the
+first stored file-backed callback. The registered Alt+F6 list on the
 generated PE string-table fixture uses a cyan panel with decimal ID and
 hexadecimal Lang columns at 80×25 and 100×35. Up and Down move the selected
 row. Enter leaves the selection and panel in place. Esc returns to the PE
@@ -1477,6 +1514,142 @@ marks for fixture characters outside its repertoire. Hiewbie adds J and R
 for checked value and source navigation.
 [Paired Windows list and filter evidence](../evidence/hiew-8.63-windows-pe-resource-strings.json).
 [#164](https://github.com/stokaro/hiewbie/issues/164).
+
+#### Paired PE directory, import, export, and resource tables
+
+Registered HIEW 8.63 and hiewbie opened the same generated PE32 and PE32+
+fixtures in Decode at 80×25 and 100×35. The tables differ in their first
+selection, columns, and available commands.
+
+| Header key | HIEW 8.63 | hiewbie at the measured revision |
+| --- | --- | --- |
+| F10 | Starts at Export and shows each directory's stored address and length. After three Down keys, Enter on the absent Exception row leaves the panel and address in place. Esc returns to the header. | Starts at the COFF symbol table. The same Down sequence selects Resource and Enter follows its directory bytes at file offset `C00h`. |
+| F7 | Enter on the named delayed import goes to file offset `240h` in Decode. | Enter on the same import goes to the checked pointer slot at file offset `450h`. The bound dependencies also appear in the parsed list. |
+| F9 | Enter on forwarded export ordinal 2 opens the stored forwarder string in Hex at file offset `B90h`. | Enter keeps the exported symbol selected. The details show the forwarder and the export table entry at file offset `B44h`. |
+| F12 | After Down, Enter follows the second resource payload at file offset `D04h` in Decode. | The same sequence reaches `D04h` through the shared structure list. |
+
+An additional registered run at 80×25 on each fixture observed F5 and Enter
+opening the selected Export directory in Hex at file offset `B00h`. F5 on
+the absent Exception directory kept the table open. F5 on Security opened
+the file-only certificate table at `1300h`. Within Imports, F7 opened a
+separate ordinary DLL list and F8 opened the delay DLL list.
+
+Hiewbie's F10 now starts with the stored data-directory entries and uses F5
+or Enter to open checked payloads in Hex. F9 opens the checked forwarder
+string in Hex and keeps the table entry available through R. Both jumps place
+the destination on the first byte row. The
+[navigation replay](../evidence/hiew-8.63-windows-pe-hex-navigation.json)
+checks these transitions on both PE classes at both window sizes.
+
+A registered HIEW 8.63 follow-up selected MIPS GP, directory index 8, after
+eight Down keys in F10. In generated PE32 and PE32+ files at 80×25 and 100×35, Enter
+opened the GlobalPtr RVA `1040h` in Hex at file offset `240h` with a declared
+size of zero. At 100×35 a zero-fill RVA `2010h` closed the dialogs and left
+the underlying position in Decode. The original followed `1040h` when the
+size was changed to four. Hiewbie leaves zero-fill and nonzero-size rows
+selected for raw descriptor inspection and follows uniquely backed pointers
+with the required size of zero.
+[Microsoft PE directory definitions](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-data-directories-image-only).
+
+A registered follow-up at 80×25 and 100×35 on both PE fixtures exercised
+Enter in the ordinary and delay pickers. Enter replaced the Imports rows
+with the selected descriptor's imports and kept the underlying editor
+position. Esc from the picker kept the previous list and selection. Esc
+after applying a filter returned to the PE header. Hiewbie implements the
+same selection flow in its checked-record view and adds F6 to restore all
+imports and R to open the DLL descriptor's file bytes. The contemporary
+candidate used Enter to open the checked slot from the Imports list. The
+[DLL picker replay](../evidence/hiew-8.63-windows-pe-dll-pickers.json)
+checks the three transitions on both PE classes at both window sizes. The
+remaining table rendering and resource interactions are open.
+
+Registered F12 runs on both PE classes at 80×25 and 100×35 covered
+resources with shared data entries and resources with distinct types,
+payload sizes, and offsets. On the distinct fixture, F2 sorted by numeric
+type, F3 by ascending payload offset, and F4 by descending payload size.
+Repeated presses kept that order, and sorting kept the selected payload.
+On the shared-entry fixture, sorting could switch the selected name to an
+alias of the same payload. Hiewbie keeps the exact selected record and
+uses source order for ties.
+
+F9 Store seeds the filename with the resource type and name joined by an
+underscore. Esc returns to the resource list. Enter wrote the three
+expected bytes on the distinct fixture. In a separate run, the same action
+replaced a longer existing destination with exactly those bytes. Hiewbie
+requires an extra confirmation when replacing an existing file and uses
+the native staged export path. The
+[paired resource replays](../evidence/hiew-8.63-windows-pe-resource-store.json)
+record sort order, selection, and the exact exported bytes. The two
+applications retain their own panel layouts.
+
+Eight registered Exports runs used the generated distinct-name fixture
+on both PE classes at 80×25 and 100×35. F2 restored ordinal order
+`1, 2, 3, 4`. F3 used the ascending stored target addresses, including
+the address of the forwarded export's string, giving `3, 1, 4, 2`.
+F4 put the unnamed forwarder first, then the named rows in alphabetical
+order `2, 3, 4, 1`. Repeating a sort kept the order and retained the
+selected ordinal 2. F9 opened the name mask field. Applying `a*` left
+only ordinal 3, `alpha`. Reopening and canceling the field retained the
+filter and selected row. At 80 columns, `A*` also matched `alpha`, while
+`#2` returned an empty list. `*forward*` matched the local forwarder string
+for the unnamed entry and for the named export `route`. The latter also
+matched `r*`. Hiewbie uses the same keys, matches names and strings from the
+shared symbol table, and keeps raw table and forwarder-string navigation
+available after sorting or filtering. The
+[paired export replays](../evidence/hiew-8.63-windows-pe-export-sort.json)
+record the checked ordering, selection, and mask results.
+
+The registered Imports runs used PE32 and PE32+ files containing two
+ordinary descriptors and one delay descriptor. F3 grouped the named entries
+with displayed ordinal zero before ordinal 17, and equal-ordinal row order
+varied after other sorts. F4 put the ordinal-only row first, then the named
+rows in alphabetical order. F5 grouped the rows by DLL name. Each sort
+selected its first row. F9 applied the
+name mask `a*` and F10 applied the same mask to DLL names. Both retained only
+the `alp.dll` import `aardvark`. Reopening and canceling either field preserved
+its mask. Applying name `a*` and DLL `p*` together left the original list empty.
+
+F11 Refer on `probe.dll!named_symbol` left Imports and selected the first
+instruction referencing its slot at file offset `240h`. Refer on
+`demo.dll!external` showed a miss and left the reference editor at file
+offset `80h` after dismissal. Hiewbie preserves the editor position on a miss.
+The bundled Help describes RefAny in connection with the name filter.
+Follow-up Windows runs used separate calls through ordinary and delay-load
+slots. F12 was inactive with the default mask, a single name match, or no
+name matches. A name mask matching multiple imports enabled F12. With name mask `*a*`
+and DLL mask `d*`, F12 found the earlier call through the hidden `alp.dll`
+slot. With `*l*`, it skipped the earlier ordinary load from that slot, and
+Ctrl+Enter found the next call through a different slot. A separate `*n*`
+run stopped at file offsets `200h` and `20Fh`, where the fixture has no
+import call. Hiewbie requires a checked indirect call or jump and selects
+`224h` and `240h` in that run.
+
+Hiewbie uses the same measured sorting and filtering keys and F11 slot
+reference lookup. Equal sort keys retain stored table order. Its checked
+record panel also retains bound dependencies and raw metadata traversal. The
+[paired import replays](../evidence/hiew-8.63-windows-pe-import-sort.json)
+record the checked outcomes for the selected slot. Hiewbie also supports
+F12 using a single checked x86 scan and both Ctrl+Enter and Ctrl+F6 for
+continuation. The [paired RefAny runs](../evidence/hiew-8.63-windows-pe-refany.json)
+record the checked outcomes and the navigation difference.
+
+Additional registered Enter runs covered PE32 and PE32+ at 80×25 and 100×35.
+Enter on the ordinary import selected its `mov` at file offset `210h`,
+before the call at `224h`. Enter on the delay-load import selected its first
+call at `240h`. A missing reference produced a notice, and dismissal left
+the original at file offset `80h` on these inputs. Hiewbie routes Enter
+and F11 through the same bounded reference scan and keeps the original
+document position on a miss. J opens the checked slot and R opens the
+storage record. Runtime destinations remain unresolved.
+[Windows comparison](../evidence/hiew-8.63-windows-pe-import-enter.json) ·
+[Native PTY recording](../evidence/pe-import-reference.cast).
+
+Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
+and `./pe_workflows OUTPUT_DIRECTORY`. The
+[paired PE table record](../evidence/hiew-8.63-windows-pe-workflows.json)
+identifies the measured revision and fixture offsets. The remaining directory,
+symbol, and resource interactions are tracked in
+[#218](https://github.com/stokaro/hiewbie/issues/218).
 
 The registered HIEW 8.63 run opened a generated MZ in Hex and displayed
 the 14-field DOS summary in a centered gray 48×18 panel. F2 GoOvr, F4 Image,
@@ -1631,6 +1804,12 @@ For segment tables beginning at `30h` and `32h`, HIEW instead shows shift
 32 or 1 from the table and F5 follows raw offset `5h` or `6h`. Hiewbie
 uses the conventional default and reaches the checked entry for both of
 those files.
+The follow-up with changed program and application flags and a stored data
+segment confirmed the alignment difference below the `34h` boundary. With a
+recorded word, both programs reached the same entry and data-segment
+positions. When the third segment had a declared allocation and no stored
+bytes, HIEW followed file offset zero. Hiewbie left the segment list open
+and explained that the selected row had no file-backed target.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and

@@ -42,27 +42,34 @@ pub(super) struct Source {
     pub branch_form: BranchForm,
     pub prefix: Prefix,
     pub operands: Vec<Operand>,
+    pub comparison_predicate_mask: Option<u8>,
+}
+
+#[derive(Clone, Copy)]
+struct ComparisonAlias {
+    mnemonic: Mnemonic,
+    explicit_operands: usize,
+    predicate: u8,
+    predicate_mask: u8,
 }
 
 pub(super) fn parse(
     text: &str,
     mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<Source, AssemblyError> {
-    if !text
-        .bytes()
-        .all(|byte| byte == b'\t' || (b' '..=b'~').contains(&byte))
-    {
+    let instruction = &text[..outside_quotes(text, b";").next().unwrap_or(text.len())];
+    if !instruction.is_ascii() || text.chars().any(|ch| ch != '\t' && ch.is_control()) {
         return Err(AssemblyError::Syntax("Enter one ASCII instruction"));
     }
-    let text = &text[..outside_quotes(text, b";").next().unwrap_or(text.len())];
-    let (word, rest) = word(text.trim());
+    let (word, rest) = word(instruction.trim());
     let (prefix, name, rest) = match word.to_ascii_lowercase().as_str() {
         "lock" => prefixed(Prefix::Lock, rest),
         "rep" | "repe" | "repz" => prefixed(Prefix::Rep, rest),
         "repne" | "repnz" => prefixed(Prefix::Repne, rest),
         _ => (Prefix::None, word, rest),
     };
-    let (canonical, branch_form) = match name.to_ascii_lowercase().as_str() {
+    let spelling = name.to_ascii_lowercase();
+    let (canonical, branch_form) = match spelling.as_str() {
         "jmps" => ("jmp", BranchForm::Short),
         "jmpf" => ("jmp", BranchForm::FarMemory),
         "callf" => ("call", BranchForm::FarMemory),
@@ -77,10 +84,14 @@ pub(super) fn parse(
     if name.is_empty() {
         return Err(AssemblyError::Syntax("Enter an instruction mnemonic"));
     }
-    let mnemonic = Mnemonic::values()
-        .skip(1)
-        .find(|mnemonic| format!("{mnemonic:?}").eq_ignore_ascii_case(canonical))
-        .ok_or_else(|| AssemblyError::UnknownMnemonic(name.into()))?;
+    let comparison = comparison_alias(&spelling);
+    let mnemonic = match comparison {
+        Some(alias) => alias.mnemonic,
+        None => Mnemonic::values()
+            .skip(1)
+            .find(|mnemonic| format!("{mnemonic:?}").eq_ignore_ascii_case(canonical))
+            .ok_or_else(|| AssemblyError::UnknownMnemonic(name.into()))?,
+    };
     let mut operands = Vec::new();
     if !rest.is_empty() {
         let mut start = 0;
@@ -119,6 +130,14 @@ pub(super) fn parse(
             }
         }
     }
+    if let Some(alias) = comparison {
+        if operands.len() != alias.explicit_operands {
+            return Err(AssemblyError::Syntax(
+                "Use the comparison operands without an explicit predicate",
+            ));
+        }
+        operands.push(Operand::Number(i128::from(alias.predicate)));
+    }
     if branch_form == BranchForm::FarMemory
         && matches!(&operands[..], [Operand::Memory(Memory { size: None, .. })])
     {
@@ -129,6 +148,46 @@ pub(super) fn parse(
         branch_form,
         prefix,
         operands,
+        comparison_predicate_mask: comparison.map(|alias| alias.predicate_mask),
+    })
+}
+
+fn comparison_alias(name: &str) -> Option<ComparisonAlias> {
+    // Intel's CMP and VCMP pseudo-op suffixes in immediate order.
+    const PREDICATES: [&str; 32] = [
+        "eq", "lt", "le", "unord", "neq", "nlt", "nle", "ord", "eq_uq", "nge", "ngt", "false",
+        "neq_oq", "ge", "gt", "true", "eq_os", "lt_oq", "le_oq", "unord_s", "neq_us", "nlt_uq",
+        "nle_uq", "ord_s", "eq_us", "nge_uq", "ngt_uq", "false_os", "neq_os", "ge_oq", "gt_oq",
+        "true_us",
+    ];
+    let (vex, tail) = if let Some(tail) = name.strip_prefix("vcmp") {
+        (true, tail)
+    } else {
+        (false, name.strip_prefix("cmp")?)
+    };
+    let (predicate, suffix) = tail.split_at(tail.len().checked_sub(2)?);
+    let mnemonic = match (vex, suffix) {
+        (false, "ps") => Mnemonic::Cmpps,
+        (false, "pd") => Mnemonic::Cmppd,
+        (false, "ss") => Mnemonic::Cmpss,
+        (false, "sd") => Mnemonic::Cmpsd,
+        (true, "ps") => Mnemonic::Vcmpps,
+        (true, "pd") => Mnemonic::Vcmppd,
+        (true, "ss") => Mnemonic::Vcmpss,
+        (true, "sd") => Mnemonic::Vcmpsd,
+        _ => return None,
+    };
+    let predicates = if vex {
+        &PREDICATES[..]
+    } else {
+        &PREDICATES[..8]
+    };
+    let predicate = predicates.iter().position(|name| *name == predicate)?;
+    Some(ComparisonAlias {
+        mnemonic,
+        explicit_operands: if vex { 3 } else { 2 },
+        predicate: predicate as u8,
+        predicate_mask: if vex { 0x1f } else { 0x07 },
     })
 }
 
@@ -222,9 +281,14 @@ fn parse_memory(
         "yword" | "ymmword" => Some(32),
         _ => return Err(AssemblyError::Syntax("Invalid memory operand size")),
     };
-    let body = body
-        .strip_suffix(']')
-        .ok_or(AssemblyError::Syntax("Missing closing bracket"))?;
+    let grouped;
+    let body = match outside_quotes(body, b"[]").next() {
+        Some(end) if end + 1 == body.len() && body.as_bytes()[end] == b']' => &body[..end],
+        _ => {
+            grouped = join_memory_groups(body)?;
+            &grouped
+        }
+    };
     let mut memory = Memory {
         base: Register::None,
         index: Register::None,
@@ -242,15 +306,9 @@ fn parse_memory(
             memory.index = register(index.trim())
                 .filter(|register| register.is_gpr())
                 .ok_or(AssemblyError::Syntax("Invalid index register"))?;
-            memory.scale = match scale.trim() {
-                "1" => 1,
-                "2" => 2,
-                "4" => 4,
-                "8" => 8,
-                _ => return Err(AssemblyError::Syntax("Index scale must be 1, 2, 4, or 8")),
-            };
+            memory.scale = index_scale(scale.trim())?;
         } else if let Some(reg) = register(term) {
-            if subtract || !(reg.is_gpr() || reg == Register::RIP) {
+            if subtract || !(reg.is_gpr() || matches!(reg, Register::RIP | Register::EIP)) {
                 return Err(AssemblyError::Syntax("Invalid address register"));
             }
             if memory.base == Register::None {
@@ -265,6 +323,55 @@ fn parse_memory(
         }
     }
     Ok(memory)
+}
+
+// HIEW separates the base, index, and displacement into adjacent brackets.
+fn join_memory_groups(mut body: &str) -> Result<String, AssemblyError> {
+    let mut expression = String::with_capacity(body.len());
+    loop {
+        let end = outside_quotes(body, b"[]")
+            .next()
+            .filter(|&end| body.as_bytes()[end] == b']')
+            .ok_or(AssemblyError::Syntax("Expected a closing memory bracket"))?;
+        let group = body[..end].trim();
+        if group.is_empty() {
+            return Err(AssemblyError::Syntax("Empty memory bracket"));
+        }
+        if !expression.is_empty() && !group.starts_with(['+', '-']) {
+            expression.push('+');
+        }
+        expression.push_str(group);
+        let mut rest = body[end + 1..].trim_start();
+        if let Some(after_star) = rest.strip_prefix('*') {
+            if !register(group).is_some_and(|register| register.is_gpr()) {
+                return Err(AssemblyError::Syntax(
+                    "An index scale requires one register",
+                ));
+            }
+            let end = after_star.find('[').unwrap_or(after_star.len());
+            let scale = after_star[..end].trim();
+            index_scale(scale)?;
+            expression.push('*');
+            expression.push_str(scale);
+            rest = &after_star[end..];
+        }
+        if rest.is_empty() {
+            return Ok(expression);
+        }
+        body = rest.strip_prefix('[').ok_or(AssemblyError::Syntax(
+            "Expected another memory bracket or the end of the operand",
+        ))?;
+    }
+}
+
+fn index_scale(text: &str) -> Result<u32, AssemblyError> {
+    match text {
+        "1" => Ok(1),
+        "2" => Ok(2),
+        "4" => Ok(4),
+        "8" => Ok(8),
+        _ => Err(AssemblyError::Syntax("Index scale must be 1, 2, 4, or 8")),
+    }
 }
 
 pub(super) fn expression(

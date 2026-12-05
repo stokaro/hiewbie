@@ -96,7 +96,8 @@ pub(super) fn inspect<S: ByteSource>(
         let result = if start < header.base + HEADER_SIZE as u64 {
             Err(reader.invalid("invalid nonresident name offset", start))
         } else {
-            reader.range(start, len).and_then(|_| {
+            reader.range(start, len).and_then(|range| {
+                image.file_inventory.claim_independent(Ok(range));
                 names(
                     reader,
                     image,
@@ -111,13 +112,38 @@ pub(super) fn inspect<S: ByteSource>(
         };
         note_problem(reader, image, "nonresident names", result)?;
     }
+    if header.get(0x9c) != 0 {
+        let start = header.get(0x98);
+        let result = if start < header.base + HEADER_SIZE as u64 {
+            Err(reader.invalid("invalid debug information offset", start))
+        } else {
+            reader.range(start, header.get(0x9c)).map(|range| {
+                image.file_inventory.claim_independent(Ok(range));
+            })
+        };
+        note_problem(reader, image, "debug information", result)?;
+    }
+    if header.get(0x30) != 0 {
+        let start = header.relative(0x68);
+        let result = if header.get(0x68) < HEADER_SIZE as u64 {
+            Err(reader.invalid("invalid fixup section offset", start))
+        } else {
+            reader.range(start, header.get(0x30)).map(|range| {
+                image.file_inventory.claim_independent(Ok(range));
+            })
+        };
+        note_problem(reader, image, "fixup storage", result)?;
+    }
     if header.get(0x68) != 0 || header.get(0x70) != 0 || header.get(0x78) != 0 {
         let result = imports(reader, image, header, loader.end);
         note_problem(reader, image, "import names", result)?;
     }
     if header.get(0x6c) != 0 {
         let result = fixups::inspect(reader, image, header, objects, &entries, loader.end);
+        image.linear_fixups.incomplete |= result.is_err();
         note_problem(reader, image, "fixups", result)?;
+    } else if header.get(0x30) != 0 || header.get(0x68) != 0 {
+        image.linear_fixups.incomplete = true;
     }
     Ok(())
 }
@@ -131,7 +157,10 @@ fn note_problem<S: ByteSource>(
     match result {
         Ok(()) => Ok(()),
         Err(error @ FormatError::Document(_)) => Err(error),
-        Err(error) => reader.note(image, format!("Linear executable {table}: {error}")),
+        Err(error) => {
+            image.file_inventory.incomplete = true;
+            reader.note(image, format!("Linear executable {table}: {error}"))
+        }
     }
 }
 

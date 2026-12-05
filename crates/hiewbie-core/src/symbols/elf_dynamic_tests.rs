@@ -1509,6 +1509,117 @@ fn valid_symbol_rows_outlive_ambiguous_zero_fill_and_overlapping_slots() {
     ));
 }
 
+fn aarch64_ilp32_fixture(endian: Endian, explicit_addends: bool) -> Fixture {
+    let mut file = fixture(32, endian, true, false);
+    file.half(16, 3); // ET_DYN.
+    file.half(18, 183); // EM_AARCH64.
+    if explicit_addends {
+        for (index, tag, value) in [
+            (14, DT_PLTREL, DT_RELA),
+            (15, DT_PLTRELSZ, 12),
+            (16, DT_RELA, address(REL)),
+            (17, DT_RELASZ, 12),
+            (18, DT_RELAENT, 12),
+        ] {
+            file.dynamic_tag(index, tag, value);
+        }
+        file.word(REL + 8, 8);
+        file.word(JMPREL + 8, 12);
+    }
+    file.relocate(REL, 2, 181, address(SLOT + 4));
+    file.relocate(JMPREL, 1, 182, address(SLOT));
+    file.word(SLOT, address(TEXT));
+    file
+}
+
+#[test]
+fn aarch64_ilp32_loader_slots_keep_four_byte_and_record_provenance() {
+    for endian in [Endian::Little, Endian::Big] {
+        for rela in [false, true] {
+            let file = aarch64_ilp32_fixture(endian, rela);
+            let (_, sectionful) = file.inspect().unwrap();
+            let mut sectionless = aarch64_ilp32_fixture(endian, rela);
+            sectionless.strip_sections();
+            let mut editor = navigation_editor(sectionless);
+            let index = symbol_index(&mut editor, "weak_import");
+            let image = editor.executable().unwrap();
+            let symbols = editor.symbols().unwrap();
+            assert_eq!(*symbols, sectionful);
+            assert_eq!(image.machine, Machine::Aarch64);
+            assert_eq!(image.bitness, 32);
+            assert_eq!(image.endian, endian);
+            for (name, symbol_at, relocation_at, slot, kind) in [
+                ("puts", SYMBOLS + 16, JMPREL, SLOT, "JUMP_SLOT"),
+                ("weak_import", SYMBOLS + 32, REL, SLOT + 4, "GLOB_DAT"),
+            ] {
+                let import = named(symbols, name);
+                assert_eq!(import.record.offset.get(), symbol_at as u64);
+                assert_eq!(import.record.len, 16);
+                assert_eq!(
+                    import.target,
+                    SymbolTarget::ImportSlot(VirtualAddress::new(address(slot)))
+                );
+                assert!(import.detail.contains(&format!(
+                    "{kind} pointer slot; relocation record FO {relocation_at:016X}+{:X}",
+                    if rela { 12 } else { 8 },
+                )));
+                assert!(import.detail.contains("external code address unresolved"));
+            }
+            editor.dispatch(Command::GotoSymbol(index)).unwrap();
+            assert_eq!(editor.cursor().get(), (SLOT + 4) as u64);
+            editor.dispatch(Command::GotoSymbolRecord(index)).unwrap();
+            assert_eq!(editor.cursor().get(), (SYMBOLS + 32) as u64);
+            assert_eq!(editor.document().generation(), 0);
+        }
+    }
+}
+
+#[test]
+fn aarch64_ilp32_rejects_bad_slots_without_hiding_symbol_records() {
+    for endian in [Endian::Little, Endian::Big] {
+        for (case, candidate) in [
+            ("unaligned", SLOT + 1),
+            ("short backing", 0xcfc),
+            ("two distinct slots", SLOT),
+            ("overlapping mappings", 0xd00),
+        ] {
+            let mut file = aarch64_ilp32_fixture(endian, false);
+            file.strip_sections();
+            file.relocate(JMPREL, 1, 182, address(candidate));
+            match case {
+                "short backing" => file.program(1, 1, STRINGS, candidate + 3 - STRINGS),
+                "two distinct slots" => file.relocate(REL, 1, 181, address(SLOT + 4)),
+                "overlapping mappings" => {
+                    file.half(44, 5);
+                    file.program(3, 1, candidate, 4);
+                    file.program(4, 1, candidate, 4);
+                }
+                _ => {}
+            }
+            let (image, symbols) = file.inspect().unwrap();
+            let import = symbols
+                .entries
+                .iter()
+                .find(|symbol| symbol.name == "puts")
+                .unwrap_or_else(|| panic!("{case} {endian:?}: {:?}", symbols.notes));
+            assert_eq!(
+                import.target,
+                SymbolTarget::Unavailable,
+                "{case} {endian:?}"
+            );
+            assert_eq!(import.record.offset.get(), (SYMBOLS + 16) as u64);
+            assert_eq!(import.record.len, 16);
+            if case != "two distinct slots" {
+                assert_eq!(
+                    named(&symbols, "weak_import").target.file_offset(&image),
+                    Ok(FileOffset::new((SLOT + 4) as u64)),
+                    "{case} {endian:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn loader_relocation_types_respect_machine_and_pointer_width() {
     for (bits, machine, got, plt) in [

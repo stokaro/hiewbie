@@ -2,9 +2,14 @@ use super::AssemblyError;
 use super::syntax::expression;
 use crate::formats::VirtualAddress;
 
+mod atomic;
+mod bitfield;
+mod flags;
+mod float;
 mod memory;
 mod relative;
 mod scalar;
+mod system;
 mod vector;
 
 pub(super) fn encode(
@@ -38,6 +43,10 @@ pub(super) fn encode(
     let mnemonic = mnemonic.to_ascii_lowercase();
     let operands = split_operands(operands)?;
     let args = operands.as_slice();
+    if let Some(result) = vector::advsimd::indexed::encode(&mnemonic, args, &mut resolve) {
+        return result;
+    }
+
     match mnemonic.as_str() {
         "b" | "bl" | "cbz" | "cbnz" | "tbz" | "tbnz" | "adr" | "adrp" => {
             relative::encode(&mnemonic, args, address.get(), &mut resolve)
@@ -48,34 +57,178 @@ pub(super) fn encode(
         "ldr" | "ldrsw" | "prfm" if args.get(1).is_some_and(|s| !s.starts_with('[')) => {
             relative::encode(&mnemonic, args, address.get(), &mut resolve)
         }
-        "ldr" | "ldrb" | "ldrh" | "ldrsw" | "ldur" | "ldurb" | "ldurh" | "ldursw" | "str"
-        | "strb" | "strh" | "stur" | "sturb" | "sturh" | "ldp" | "stp" => {
+        "ldr" | "ldrb" | "ldrh" | "ldrsb" | "ldrsh" | "ldrsw" | "ldur" | "ldurb" | "ldurh"
+        | "ldursb" | "ldursh" | "ldursw" | "ldtr" | "ldtrb" | "ldtrh" | "ldtrsb" | "ldtrsh"
+        | "ldtrsw" | "str" | "strb" | "strh" | "stur" | "sturb" | "sturh" | "sttr" | "sttrb"
+        | "sttrh" | "ldp" | "ldpsw" | "stp" | "ldnp" | "stnp" => {
             memory::encode(&mnemonic, args, &mut resolve)
         }
-        "ldadd" | "ldadda" | "ldaddl" | "ldaddal" => memory::atomic(&mnemonic, args),
+        "prfm" | "prfum" => memory::prefetch(&mnemonic, args, &mut resolve),
+        "rprfm" => memory::range_prefetch(args),
+        "ldar" | "ldarb" | "ldarh" | "stlr" | "stlrb" | "stlrh" | "ldxr" | "ldxrb" | "ldxrh"
+        | "ldaxr" | "ldaxrb" | "ldaxrh" | "stxr" | "stxrb" | "stxrh" | "stlxr" | "stlxrb"
+        | "stlxrh" | "ldxp" | "ldaxp" | "stxp" | "stlxp" | "ldtxr" | "ldatxr" | "sttxr"
+        | "stltxr" => memory::synchronization(&mnemonic, args, &mut resolve),
         "ldraa" | "ldrab" | "stg" => memory::authenticated_or_tag(&mnemonic, args, &mut resolve),
-        "dmb" | "dsb" | "isb" | "mrs" | "msr" | "irg" => scalar::system(&mnemonic, args),
-        "ptrue" | "whilelt" | "whilelo" | "eor3" | "sqxtnb" | "sqxtnt" | "ld1b" | "ld1h"
-        | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d" | "aese" | "aesd" | "aesmc"
-        | "aesimc" | "sha256h" | "sha256h2" | "fadd" | "fsub" | "fmul" | "fdiv" => {
+        "mrs" | "msr" | "mrrs" | "msrr" | "sys" | "sysl" | "sysp" | "tlbi" | "tlbip" | "at"
+        | "dc" | "ic" | "brb" | "cfp" | "cpp" | "cosp" | "dvp" | "apas" | "trcit" | "gcspushx"
+        | "gcspopcx" | "gcspopx" | "gcspushm" | "gcsss1" | "cfinv" | "axflag" | "xaflag"
+        | "hint" | "dmb" | "dsb" | "isb" | "ssbb" | "pssbb" | "sb" | "wfet" | "wfit" | "irg"
+        | "brk" | "svc" | "hvc" | "smc" | "hlt" | "dcps1" | "dcps2" | "dcps3" | "udf" | "eret"
+        | "drps" | "smstart" | "smstop" => system::encode(&mnemonic, args, &mut resolve),
+        "adc" | "adcs" | "sbc" | "sbcs" | "ngc" | "ngcs" => flags::carry(&mnemonic, args),
+        "csel" | "csinc" | "csinv" | "csneg" | "cset" | "csetm" | "cinc" | "cinv" | "cneg" => {
+            flags::select(&mnemonic, args)
+        }
+        "ccmp" | "ccmn" => flags::compare(&mnemonic, args, &mut resolve),
+        "bfm" | "sbfm" | "ubfm" | "bfc" | "bfi" | "bfxil" | "sbfiz" | "ubfiz" | "sbfx" | "ubfx"
+        | "sxtb" | "sxth" | "sxtw" | "uxtb" | "uxth" | "uxtw" | "extr" => {
+            bitfield::encode(&mnemonic, args, &mut resolve)
+        }
+        "ptrue" | "whilelt" | "whilelo" | "sqxtnb" | "sqxtnt" | "uqxtnb" | "uqxtnt" | "sqxtunb"
+        | "sqxtunt" | "ld1b" | "ld1h" | "ld1w" | "ld1d" | "st1b" | "st1h" | "st1w" | "st1d" => {
             vector::encode(&mnemonic, args, &mut resolve)
         }
+        "aese" | "aesd" | "aesmc" | "aesimc" | "aesemc" | "aesdimc" | "sha1c" | "sha1h"
+        | "sha1m" | "sha1p" | "sha1su0" | "sha1su1" | "sha256h" | "sha256h2" | "sha256su0"
+        | "sha256su1" | "sha512h" | "sha512h2" | "sha512su0" | "sha512su1" | "eor3" | "bcax"
+        | "rax1" | "xar" | "sm3ss1" | "sm3tt1a" | "sm3tt1b" | "sm3tt2a" | "sm3tt2b"
+        | "sm3partw1" | "sm3partw2" | "sm4e" | "sm4ekey" | "pmullb" | "pmullt" | "pmlal" => {
+            vector::crypto::encode(&mnemonic, args, &mut resolve)
+        }
+        "pmull" if args.first().is_some_and(|operand| operand.starts_with('{')) => {
+            vector::crypto::encode(&mnemonic, args, &mut resolve)
+        }
+        "pmul" | "bsl"
+            if args
+                .first()
+                .is_some_and(|operand| operand.starts_with(['z', 'Z'])) =>
+        {
+            vector::crypto::encode(&mnemonic, args, &mut resolve)
+        }
+        "bsl1n" | "bsl2n" | "nbsl" | "eorbt" | "eortb" | "bext" | "bdep" | "bgrp" => {
+            vector::crypto::encode(&mnemonic, args, &mut resolve)
+        }
+        "fmmla" | "smmla" | "usmmla" | "ummla" | "bfmmla" => vector::matrix(&mnemonic, args),
+        "urecpe" | "ursqrte" => vector::advsimd::encode(&mnemonic, args, &mut resolve),
+        "ld1" | "ld2" | "ld3" | "ld4" | "st1" | "st2" | "st3" | "st4" | "ld1r" | "ld2r"
+        | "ld3r" | "ld4r" => vector::advsimd::structure::encode(&mnemonic, args, &mut resolve),
+        "dup" | "ins" | "umov" | "smov" | "not" | "bsl" | "bit" | "bif" | "ext" | "tbl" | "tbx"
+        | "zip1" | "zip2" | "uzp1" | "uzp2" | "trn1" | "trn2" => {
+            vector::advsimd::encode(&mnemonic, args, &mut resolve)
+        }
+        "mov"
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand))
+                || args
+                    .get(1)
+                    .is_some_and(|operand| is_simd_register(operand) && operand.contains('[')) =>
+        {
+            vector::advsimd::encode(&mnemonic, args, &mut resolve)
+        }
+        "movi" | "mvni" => vector::advsimd::modified::encode(&mnemonic, args, &mut resolve),
+        "orr" | "bic"
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand))
+                && args.get(1).is_some_and(|operand| operand.starts_with('#')) =>
+        {
+            vector::advsimd::modified::encode(&mnemonic, args, &mut resolve)
+        }
+        "and" | "bic" | "orr" | "orn" | "eor" | "mvn" | "rbit" | "cnt" | "rev16" | "rev32"
+        | "rev64"
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand)) =>
+        {
+            vector::advsimd::encode(&mnemonic, args, &mut resolve)
+        }
+        "fmov" | "fabs" | "fneg" | "fsqrt" | "frintn" | "frintp" | "frintm" | "frintz"
+        | "frinta" | "frintx" | "frinti" | "fadd" | "fsub" | "fmul" | "fdiv" | "fmax" | "fmin"
+        | "fmaxnm" | "fminnm" | "fnmul" | "fmadd" | "fmsub" | "fnmadd" | "fnmsub" | "fcmp"
+        | "fcmpe" | "fccmp" | "fccmpe" | "fcsel" | "fcvt" | "scvtf" | "ucvtf" | "fcvtns"
+        | "fcvtnu" | "fcvtps" | "fcvtpu" | "fcvtms" | "fcvtmu" | "fcvtzs" | "fcvtzu" | "fcvtas"
+        | "fcvtau" | "fjcvtzs" => {
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand))
+                && let Some(result) =
+                    vector::advsimd::conversion::encode(&mnemonic, args, &mut resolve)
+                        .or_else(|| vector::advsimd::floating::encode(&mnemonic, args))
+            {
+                return result;
+            }
+            float::encode(&mnemonic, args, &mut resolve)
+        }
         "add" | "sub"
-            if args.first().is_some_and(|s| {
-                s.contains('.') && matches!(s.as_bytes().first(), Some(b'v' | b'V' | b'z' | b'Z'))
-            }) =>
+            if args
+                .first()
+                .is_some_and(|s| s.starts_with(['z', 'Z']) && s.contains('.')) =>
         {
             vector::encode(&mnemonic, args, &mut resolve)
         }
-        "br" | "blr" | "ret" | "brk" | "svc" | "nop" | "mov" | "movk" | "movn" | "movz" | "add"
-        | "adds" | "sub" | "subs" | "cmp" | "cmn" | "and" | "ands" | "orr" | "eor" | "tst"
-        | "lsl" | "lsr" | "asr" | "ror" | "mul" | "madd" | "msub" | "sdiv" | "udiv" | "paciasp"
-        | "pacibsp" | "autiasp" | "autibsp" | "retaa" | "retab" | "braa" | "brab" | "blraa"
-        | "blrab" | "bti" | "smstart" | "smstop" | "crc32x" | "crc32cx" => {
+        "add" | "sub" | "mul" | "smax" | "umax" | "smin" | "umin" | "abs" | "neg" | "cls"
+        | "clz"
+            if args
+                .first()
+                .is_some_and(|r| is_simd_register(r) || is_scalar_simd_register(r)) =>
+        {
+            vector::advsimd::integer::encode(&mnemonic, args, &mut resolve)
+        }
+        "smull" | "umull"
+            if args
+                .first()
+                .is_some_and(|operand| is_simd_register(operand)) =>
+        {
+            vector::advsimd::width::encode(&mnemonic, args, &mut resolve)
+                .unwrap_or_else(operand_count)
+        }
+        "sqshl" | "uqshl" if args.get(2).is_some_and(|operand| operand.starts_with('#')) => {
+            vector::advsimd::width::encode(&mnemonic, args, &mut resolve)
+                .unwrap_or_else(operand_count)
+        }
+        "shadd" | "uhadd" | "sqadd" | "uqadd" | "srhadd" | "urhadd" | "shsub" | "uhsub"
+        | "sqsub" | "uqsub" | "cmgt" | "cmhi" | "cmge" | "cmhs" | "cmle" | "cmlt" | "cmls"
+        | "cmlo" | "sshl" | "ushl" | "sqshl" | "uqshl" | "srshl" | "urshl" | "sqrshl"
+        | "uqrshl" | "sabd" | "uabd" | "saba" | "uaba" | "cmtst" | "cmeq" | "mla" | "mls"
+        | "pmul" | "smaxp" | "umaxp" | "sminp" | "uminp" | "sqdmulh" | "sqrdmulh" | "addp"
+        | "sqabs" | "sqneg" | "suqadd" | "usqadd" | "addv" | "saddlv" | "uaddlv" | "smaxv"
+        | "sminv" | "umaxv" | "uminv" | "saddlp" | "uaddlp" | "sadalp" | "uadalp" => {
+            vector::advsimd::integer::encode(&mnemonic, args, &mut resolve)
+        }
+        "br" | "blr" | "ret" | "mov" | "movk" | "movn" | "movz" | "add" | "adds" | "sub"
+        | "subs" | "cmp" | "cmn" | "neg" | "negs" | "mvn" | "and" | "ands" | "orr" | "eor"
+        | "tst" | "bic" | "bics" | "orn" | "eon" | "lsl" | "lsr" | "asr" | "ror" | "lslv"
+        | "lsrv" | "asrv" | "rorv" | "rbit" | "rev" | "rev16" | "rev32" | "rev64" | "clz"
+        | "cls" | "ctz" | "cnt" | "abs" | "smax" | "umax" | "smin" | "umin" | "mul" | "madd"
+        | "msub" | "mneg" | "sdiv" | "udiv" | "smaddl" | "smsubl" | "umaddl" | "umsubl"
+        | "smull" | "umull" | "smnegl" | "umnegl" | "smulh" | "umulh" | "retaa" | "retab"
+        | "braa" | "brab" | "blraa" | "blrab" | "crc32b" | "crc32h" | "crc32w" | "crc32x"
+        | "crc32cb" | "crc32ch" | "crc32cw" | "crc32cx" | "clrex" => {
             scalar::encode(&mnemonic, args, &mut resolve)
         }
-        _ => Err(AssemblyError::UnknownMnemonic(mnemonic)),
+        name if system::is_hint_alias(name) => system::hint_alias(name, args),
+        _ => vector::advsimd::conversion::encode(&mnemonic, args, &mut resolve)
+            .or_else(|| vector::advsimd::floating::encode(&mnemonic, args))
+            .or_else(|| vector::advsimd::width::encode(&mnemonic, args, &mut resolve))
+            .or_else(|| atomic::encode(&mnemonic, args))
+            .unwrap_or(Err(AssemblyError::UnknownMnemonic(mnemonic))),
     }
+}
+
+fn is_simd_register(operand: &str) -> bool {
+    operand.split_once('.').is_some_and(|(register, _)| {
+        register.strip_prefix(['v', 'V']).is_some_and(|index| {
+            !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    })
+}
+
+fn is_scalar_simd_register(operand: &str) -> bool {
+    operand
+        .strip_prefix(['b', 'B', 'h', 'H', 's', 'S', 'd', 'D'])
+        .is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// Split top-level operands and retain memory and vector-list punctuation
@@ -104,7 +257,7 @@ fn split_operands(source: &str) -> Result<Vec<&str>, AssemblyError> {
         }
     }
     operands.push(source[start..].trim());
-    if closing.is_some() || operands.len() > 5 || operands.iter().any(|s| s.is_empty()) {
+    if closing.is_some() || operands.len() > 6 || operands.iter().any(|s| s.is_empty()) {
         return Err(AssemblyError::Syntax("Invalid AArch64 operand list"));
     }
     Ok(operands)
@@ -153,6 +306,34 @@ impl Gpr {
                 "AArch64 register widths must match",
             ))
         }
+    }
+
+    fn matching_data_index(self, operand: &str) -> Result<u32, AssemblyError> {
+        let other = gpr(operand)?.plain()?;
+        self.same_width(other)?;
+        Ok(other.index)
+    }
+}
+
+fn condition(text: &str) -> Option<u32> {
+    match text.to_ascii_lowercase().as_str() {
+        "eq" => Some(0),
+        "ne" => Some(1),
+        "hs" | "cs" => Some(2),
+        "lo" | "cc" => Some(3),
+        "mi" => Some(4),
+        "pl" => Some(5),
+        "vs" => Some(6),
+        "vc" => Some(7),
+        "hi" => Some(8),
+        "ls" => Some(9),
+        "ge" => Some(10),
+        "lt" => Some(11),
+        "gt" => Some(12),
+        "le" => Some(13),
+        "al" => Some(14),
+        "nv" => Some(15),
+        _ => None,
     }
 }
 

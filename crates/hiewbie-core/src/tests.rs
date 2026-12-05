@@ -912,6 +912,20 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ExportPatch,
         Command::OpenCalculator,
         Command::OpenAssembly,
+        Command::ReplayAssembly(
+            crate::AssemblyReplay::new(
+                crate::formats::FileRange {
+                    offset: offset(0),
+                    len: 1,
+                },
+                crate::formats::VirtualAddress::new(0),
+                crate::instructions::DecodeMode::X86_32,
+                &[0x90],
+                crate::AssemblyPadding::Preserve,
+                [0; 32],
+            )
+            .unwrap(),
+        ),
         Command::NopInstruction,
         Command::OpenStrings,
         Command::GotoString(0),
@@ -950,6 +964,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::GotoSymbolRecord(0),
         Command::GotoStructure(structure),
         Command::GotoStructureInCode(structure),
+        Command::GotoStructureInHex(structure),
         Command::GotoStructureRecord(structure),
         Command::SelectSlice(0),
         Command::SetDecodeMode(None),
@@ -989,6 +1004,10 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ViewControl(ViewControl::Header),
         Command::ViewControl(ViewControl::Profiles),
         Command::ViewControl(ViewControl::Bitness),
+        Command::ViewControl(ViewControl::NarrowOpcodeColumn),
+        Command::ViewControl(ViewControl::WidenOpcodeColumn),
+        Command::ViewControl(ViewControl::ToggleCodeImportNames),
+        Command::ViewControl(ViewControl::ToggleNeOrdinalNames),
         Command::ViewControl(ViewControl::Insert),
         Command::ViewControl(ViewControl::Quit),
         Command::ViewControl(ViewControl::TextWrap),
@@ -1721,15 +1740,159 @@ fn instruction_search_reassembles_x86_relative_targets_at_each_candidate_address
         .unwrap();
     editor.start_search(request);
     assert_eq!(
-        editor.step_search(1).unwrap(),
+        editor.step_search(first.len()).unwrap(),
         Some(SearchProgress::Found(offset(0)))
     );
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
     assert_eq!(
-        editor.step_search(8).unwrap(),
+        editor.step_search(64).unwrap(),
         Some(SearchProgress::Found(offset(8)))
     );
     assert_eq!(editor.last_search_match().unwrap().len, second.len() as u64);
+}
+
+#[test]
+fn instruction_search_keeps_the_selected_near_branch_past_short_range() {
+    use instructions::DecodeMode;
+
+    // Both near JZ encodings target VA 1010h. The short JZ targets the same
+    // address and is followed by RET, so changing the chosen form is observable.
+    let mut bytes = vec![0xcc; 0x10b];
+    bytes[8..15].copy_from_slice(&[0x0f, 0x84, 2, 0, 0, 0, 0xc3]);
+    bytes[0x20..0x23].copy_from_slice(&[0x74, 0xee, 0xc3]);
+    bytes[0x100..0x107].copy_from_slice(&[0x0f, 0x84, 0x0a, 0xff, 0xff, 0xff, 0xc3]);
+    let near_then_ret = [
+        InstructionSearchPart {
+            source: "jz 1010".into(),
+            candidate: 1,
+        },
+        InstructionSearchPart {
+            source: "ret".into(),
+            candidate: 0,
+        },
+    ];
+    let finish = |editor: &mut Editor<MemorySource>| {
+        for _ in 0..512 {
+            let progress = editor.step_search(1024).unwrap();
+            if !matches!(progress, Some(SearchProgress::Pending { .. })) {
+                return progress;
+            }
+        }
+        panic!("instruction search did not settle");
+    };
+    for (direction, start, hits) in [
+        (SearchDirection::Forward, 0, [8, 0x100]),
+        (SearchDirection::Backward, 0x10a, [0x100, 8]),
+    ] {
+        for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+            let mut editor = raw_code_editor(&bytes, DecodeMode::X86_32);
+            let mut request = editor
+                .instruction_search_request(&near_then_ret, DecodeMode::X86_32, step)
+                .unwrap();
+            request.direction = direction;
+            editor.dispatch(Command::Goto(offset(start))).unwrap();
+            editor.start_search(request);
+            for hit in hits {
+                assert_eq!(
+                    finish(&mut editor),
+                    Some(SearchProgress::Found(offset(hit))),
+                    "{direction:?} {step:?}"
+                );
+                assert_eq!(editor.last_search_match().unwrap().len, 7);
+                assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+            }
+            assert_eq!(finish(&mut editor), Some(SearchProgress::NotFound));
+        }
+    }
+}
+
+#[test]
+fn instruction_search_uses_only_the_predicate_bits_for_named_comparisons() {
+    use instructions::DecodeMode;
+
+    // Each case has a canonical match, a different predicate, a different
+    // register, and a match with nonzero ignored bits in its immediate.
+    let cases = [
+        (
+            DecodeMode::X86_16,
+            "cmpnltps xmm1,xmm2",
+            "cmpps xmm1,xmm2,5",
+            [
+                &[0x0f, 0xc2, 0xca, 0x05][..],
+                &[0x0f, 0xc2, 0xca, 0xfc],
+                &[0x0f, 0xc2, 0xc9, 0xfd],
+                &[0x0f, 0xc2, 0xca, 0xfd],
+            ],
+        ),
+        (
+            DecodeMode::X86_64,
+            "vcmpge_oqps xmm1,xmm2,xmm3",
+            "vcmpps xmm1,xmm2,xmm3,1d",
+            [
+                &[0xc5, 0xe8, 0xc2, 0xcb, 0x1d][..],
+                &[0xc5, 0xe8, 0xc2, 0xcb, 0x2d],
+                &[0xc5, 0xe8, 0xc2, 0xca, 0x3d],
+                &[0xc5, 0xe8, 0xc2, 0xcb, 0x3d],
+            ],
+        ),
+    ];
+    for (mode, named, numeric, rows) in cases {
+        let bytes = rows.concat();
+        let width = rows[0].len() as u64;
+        let mut editor = raw_code_editor(&bytes, mode);
+        let query = |source: &str| {
+            [InstructionSearchPart {
+                source: source.into(),
+                candidate: 0,
+            }]
+        };
+        assert_eq!(
+            editor
+                .instruction_search_preview(&query(named), mode)
+                .unwrap(),
+            rows[0]
+        );
+
+        for (source, step, expected) in [
+            (named, InstructionSearchStep::Command, &[0, 3 * width][..]),
+            (named, InstructionSearchStep::Byte, &[0, 3 * width][..]),
+            (numeric, InstructionSearchStep::Command, &[0][..]),
+        ] {
+            editor.dispatch(Command::Goto(offset(0))).unwrap();
+            let request = editor
+                .instruction_search_request(&query(source), mode, step)
+                .unwrap();
+            editor.start_search(request);
+            for (index, hit) in expected.iter().enumerate() {
+                if index != 0 {
+                    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+                }
+                assert_eq!(
+                    editor.step_search(128).unwrap(),
+                    Some(SearchProgress::Found(offset(*hit)))
+                );
+                assert_eq!(editor.last_search_match().unwrap().len as u64, width);
+            }
+            if source == numeric {
+                assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+                assert_eq!(
+                    editor.step_search(128).unwrap(),
+                    Some(SearchProgress::NotFound)
+                );
+            } else {
+                assert_eq!(editor.repeat_search(), SearchRepeat::Exhausted);
+            }
+        }
+
+        editor.dispatch(Command::Goto(offset(0))).unwrap();
+        editor.start_search(SearchRequest::bytes(rows[3].to_vec()).unwrap());
+        assert_eq!(
+            editor.step_search(128).unwrap(),
+            Some(SearchProgress::Found(offset(3 * width)))
+        );
+        assert_eq!(logical(editor.document_mut()), bytes);
+        assert!(!editor.document().is_dirty());
+    }
 }
 
 #[test]
@@ -1762,6 +1925,400 @@ fn instruction_search_distinguishes_command_and_byte_progression() {
 }
 
 #[test]
+fn instruction_search_backward_skips_a_short_tail_and_repeats_on_aarch64() {
+    use instructions::DecodeMode;
+
+    // Two NOP/RET pairs followed by a short tail. The active block ends
+    // inside that tail and the initial cursor lies outside the block.
+    let bytes = [
+        0x1f, 0x20, 0x03, 0xd5, 0xc0, 0x03, 0x5f, 0xd6, 0x1f, 0x20, 0x03, 0xd5, 0xc0, 0x03, 0x5f,
+        0xd6, 0xcc, 0xcc, 0xcc,
+    ];
+    for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+        let mut editor = raw_code_editor(&bytes, DecodeMode::Aarch64);
+        let mut request = editor
+            .instruction_search_request(
+                &[
+                    InstructionSearchPart {
+                        source: "nop".into(),
+                        candidate: 0,
+                    },
+                    InstructionSearchPart {
+                        source: "ret".into(),
+                        candidate: 0,
+                    },
+                ],
+                DecodeMode::Aarch64,
+                step,
+            )
+            .unwrap();
+        request.direction = SearchDirection::Backward;
+        request.scope = Some(offset(0)..offset(18));
+        editor.dispatch(Command::Goto(offset(18))).unwrap();
+        editor.start_search(request);
+        assert!(matches!(
+            editor.step_search(0).unwrap(),
+            Some(SearchProgress::Pending { .. })
+        ));
+        let mut scan = || {
+            for _ in 0..96 {
+                let progress = editor.step_search(1).unwrap().unwrap();
+                if !matches!(progress, SearchProgress::Pending { .. }) {
+                    return progress;
+                }
+            }
+            panic!("backward scan did not finish in 96 steps");
+        };
+        assert_eq!(scan(), SearchProgress::Found(offset(8)), "{step:?}");
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(128).unwrap(),
+            Some(SearchProgress::Found(offset(0))),
+            "{step:?}"
+        );
+        assert_eq!(editor.repeat_search(), SearchRepeat::Exhausted);
+    }
+}
+
+#[test]
+fn instruction_search_backward_command_repeat_avoids_the_previous_immediate() {
+    use instructions::DecodeMode;
+
+    // MOV EAX,0x90000000; NOP. The final immediate byte resembles a NOP.
+    let bytes = [0xB8, 0, 0, 0, 0x90, 0x90];
+    for (step, expected) in [
+        (InstructionSearchStep::Command, SearchProgress::NotFound),
+        (
+            InstructionSearchStep::Byte,
+            SearchProgress::Found(offset(4)),
+        ),
+    ] {
+        let mut editor = raw_code_editor(&bytes, DecodeMode::X86_32);
+        let request = editor
+            .instruction_search_request(
+                &[InstructionSearchPart {
+                    source: "nop".into(),
+                    candidate: 0,
+                }],
+                DecodeMode::X86_32,
+                step,
+            )
+            .unwrap();
+        editor.dispatch(Command::Goto(offset(5))).unwrap();
+        editor.start_search(request);
+        assert_eq!(
+            editor.step_search(8).unwrap(),
+            Some(SearchProgress::Found(offset(5)))
+        );
+        assert_eq!(editor.reverse_search_direction(), SearchDirection::Backward);
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(editor.step_search(8).unwrap(), Some(expected), "{step:?}");
+    }
+}
+
+#[test]
+fn instruction_search_respects_complete_mapped_instruction_spans() {
+    use crate::assembly::CompiledInstruction;
+    use crate::search::{
+        InstructionPatternPlan, InstructionSearchContext, InstructionSearchMapping,
+        InstructionSearchRevision,
+    };
+    use formats::{Endian, FileRange, VirtualAddress};
+    use instructions::DecodeMode;
+
+    let mapping = |start, len, address| InstructionSearchMapping {
+        file: FileRange {
+            offset: offset(start),
+            len,
+        },
+        address: VirtualAddress::new(address),
+        executable: true,
+    };
+    let run = |sources: &[&str], mappings, bytes: &[u8]| {
+        let parts = sources
+            .iter()
+            .map(|source| {
+                let (instruction, mut candidates) = CompiledInstruction::new(
+                    source,
+                    DecodeMode::X86_32,
+                    Endian::Little,
+                    VirtualAddress::new(0x1000),
+                    |_| None,
+                )
+                .unwrap();
+                instruction
+                    .select_encoding(VirtualAddress::new(0x1000), candidates.remove(0))
+                    .unwrap()
+            })
+            .collect();
+        let mut document = memory(bytes);
+        let request = SearchRequest::instructions(InstructionPatternPlan {
+            parts,
+            revision: InstructionSearchRevision {
+                document: document.revision().unwrap(),
+                context: InstructionSearchContext {
+                    interpretation_revision: 0,
+                    hiew_x86: false,
+                },
+            },
+            mode: DecodeMode::X86_32,
+            endian: Endian::Little,
+            arm_revision: None,
+            mappings,
+            raw_base: None,
+            step: InstructionSearchStep::Command,
+        })
+        .unwrap();
+        let mut search = Search::from_request(&request, offset(0), document.generation());
+        search.step(&mut document, 16).unwrap()
+    };
+    assert_eq!(
+        run(
+            &["nop", "nop"],
+            vec![mapping(0, 1, 0x1000), mapping(1, 1, 0x1001)],
+            &[0x90, 0x90]
+        ),
+        SearchProgress::Found(offset(0))
+    );
+    assert_eq!(
+        run(
+            &["nop", "nop"],
+            vec![mapping(0, 1, 0x1000), mapping(1, 1, 0x2000)],
+            &[0x90, 0x90]
+        ),
+        SearchProgress::NotFound
+    );
+    // The MOV endpoints are mapped, but the middle is absent or doubly mapped.
+    for mappings in [
+        vec![mapping(0, 1, 0x1000), mapping(4, 1, 0x1004)],
+        vec![mapping(0, 5, 0x1000), mapping(2, 1, 0x2000)],
+        vec![mapping(0, 5, 0x1000), mapping(5, 1, 0x1002)],
+        vec![
+            mapping(0, 5, 0x1000),
+            InstructionSearchMapping {
+                executable: false,
+                ..mapping(5, 1, 0x1002)
+            },
+        ],
+    ] {
+        assert_eq!(
+            run(
+                &["mov eax,012345678"],
+                mappings,
+                &[0xb8, 0x78, 0x56, 0x34, 0x12, 0xcc]
+            ),
+            SearchProgress::NotFound
+        );
+    }
+    // The one-byte first region must not consume the next region as a MOV immediate.
+    assert_eq!(
+        run(
+            &["nop"],
+            vec![mapping(0, 1, 0x1000), mapping(1, 5, 0x2000)],
+            &[0xb8, 0x90, 0, 0, 0, 0xcc]
+        ),
+        SearchProgress::Found(offset(1))
+    );
+}
+
+#[test]
+fn instruction_search_rejects_ready_and_pending_results_after_decode_changes() {
+    use formats::{Endian, VirtualAddress};
+    use instructions::DecodeMode;
+
+    for (change, restore) in [
+        (
+            Command::SetRawBase(VirtualAddress::new(0x2000)),
+            Command::SetRawBase(VirtualAddress::new(0x1000)),
+        ),
+        (
+            Command::SetDecodeMode(Some(DecodeMode::X86_16)),
+            Command::SetDecodeMode(Some(DecodeMode::X86_32)),
+        ),
+        (
+            Command::SetEndian(Some(Endian::Big)),
+            Command::SetEndian(None),
+        ),
+    ] {
+        for ready in [false, true] {
+            let mut editor = raw_code_editor(&[0xcc, 0x90, 0xcc], DecodeMode::X86_32);
+            editor.start_search(SearchRequest::bytes(vec![0xcc]).unwrap());
+            assert_eq!(
+                editor.step_search(8).unwrap(),
+                Some(SearchProgress::Found(offset(0)))
+            );
+            let request = editor
+                .instruction_search_request(
+                    &[InstructionSearchPart {
+                        source: "nop".into(),
+                        candidate: 0,
+                    }],
+                    DecodeMode::X86_32,
+                    InstructionSearchStep::Command,
+                )
+                .unwrap();
+            editor.start_search(request);
+            let progress = editor.scan_search(if ready { 8 } else { 1 }).unwrap();
+            if ready {
+                assert_eq!(progress, Some(SearchProgress::Found(offset(1))));
+            } else {
+                assert!(matches!(progress, Some(SearchProgress::Pending { .. })));
+            }
+            editor.dispatch(change).unwrap();
+            editor.dispatch(restore).unwrap();
+            let stale = if ready {
+                editor.accept_search_result()
+            } else {
+                editor.scan_search(8)
+            };
+            assert!(
+                matches!(stale, Err(Error::Analysis(_))),
+                "{change:?}: {stale:?}"
+            );
+            assert_eq!(editor.cursor(), offset(0));
+            assert_eq!(editor.last_search_hit(), Some(offset(0)));
+            assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+            assert_eq!(
+                editor.step_search(8).unwrap(),
+                Some(SearchProgress::Found(offset(2)))
+            );
+            assert!(!editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn instruction_search_repeat_and_highlight_expire_after_edits_or_replacement() {
+    use formats::VirtualAddress;
+    use instructions::DecodeMode;
+
+    for changed in ["edit", "replacement", "base"] {
+        let mut editor = raw_code_editor(&[0x90, 0x90, 0xcc], DecodeMode::X86_32);
+        let request = editor
+            .instruction_search_request(
+                &[InstructionSearchPart {
+                    source: "nop".into(),
+                    candidate: 0,
+                }],
+                DecodeMode::X86_32,
+                InstructionSearchStep::Command,
+            )
+            .unwrap();
+        editor.start_search(request.clone());
+        assert_eq!(
+            editor.step_search(8).unwrap(),
+            Some(SearchProgress::Found(offset(0)))
+        );
+        match changed {
+            "edit" => editor.document_mut().overwrite(offset(1), &[0xc3]).unwrap(),
+            "replacement" => *editor.document_mut() = memory(&[0x90, 0x90, 0xcc]),
+            "base" => {
+                editor
+                    .dispatch(Command::SetRawBase(VirtualAddress::new(0x2000)))
+                    .unwrap();
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(editor.highlighted_search_match(), None, "{changed}");
+        editor.reset_search_origin();
+        editor.restart_search_at_boundary();
+        assert_eq!(editor.repeat_search(), SearchRepeat::NoQuery, "{changed}");
+        editor.start_search(request);
+        assert!(editor.step_search(8).is_err(), "{changed}");
+        assert_eq!(editor.cursor(), offset(0));
+    }
+}
+
+#[test]
+fn instruction_search_obeys_read_budget_in_both_directions() {
+    use formats::VirtualAddress;
+    use instructions::DecodeMode;
+
+    struct Counted {
+        bytes: MemorySource,
+        read: usize,
+    }
+
+    impl ByteSource for Counted {
+        fn len(&self) -> u64 {
+            self.bytes.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            self.read += out.len();
+            self.bytes.read_at(offset, out)
+        }
+    }
+
+    // MOV EAX,12345678h; RET. The two-instruction match must cross
+    // several read steps even when its first instruction starts at the cursor.
+    let mut fixture = vec![0xcc; 70];
+    fixture[32..38].copy_from_slice(&[0xb8, 0x78, 0x56, 0x34, 0x12, 0xc3]);
+    let parts = [
+        InstructionSearchPart {
+            source: "mov eax,012345678".into(),
+            candidate: 0,
+        },
+        InstructionSearchPart {
+            source: "ret".into(),
+            candidate: 0,
+        },
+    ];
+    for (direction, start) in [
+        (SearchDirection::Forward, 32),
+        (SearchDirection::Backward, 69),
+    ] {
+        for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+            for budget in [1, 3] {
+                let mut editor = Editor::new(
+                    Document::new(Counted {
+                        bytes: MemorySource::new(fixture.clone()),
+                        read: 0,
+                    }),
+                    false,
+                );
+                editor
+                    .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+                    .unwrap();
+                editor
+                    .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+                    .unwrap();
+                editor.dispatch(Command::Goto(offset(start))).unwrap();
+                let mut request = editor
+                    .instruction_search_request(&parts, DecodeMode::X86_32, step)
+                    .unwrap();
+                request.direction = direction;
+                request.scope = Some(offset(8)..offset(70));
+                editor.start_search(request);
+                let initial = editor.document().source().read;
+                assert!(matches!(
+                    editor.step_search(0).unwrap(),
+                    Some(SearchProgress::Pending { .. })
+                ));
+                assert_eq!(editor.document().source().read, initial);
+                let result = (0..20_000).find_map(|_| {
+                    let before = editor.document().source().read;
+                    let progress = editor.step_search(budget).unwrap().unwrap();
+                    let read = editor.document().source().read - before;
+                    assert!(
+                        read <= budget,
+                        "{direction:?} {step:?} read {read} bytes with budget {budget}"
+                    );
+                    (!matches!(progress, SearchProgress::Pending { .. })).then_some(progress)
+                });
+                assert_eq!(
+                    result,
+                    Some(SearchProgress::Found(offset(32))),
+                    "{direction:?} {step:?} budget {budget}"
+                );
+                assert_eq!(editor.last_search_match().unwrap().len, 6);
+                assert!(!editor.document().is_dirty());
+            }
+        }
+    }
+}
+
+#[test]
 fn instruction_search_reassembles_aarch64_and_preserves_a_canceled_query() {
     use instructions::DecodeMode;
 
@@ -1785,7 +2342,7 @@ fn instruction_search_reassembles_aarch64_and_preserves_a_canceled_query() {
         .unwrap();
     editor.start_search(request);
     assert_eq!(
-        editor.step_search(1).unwrap(),
+        editor.step_search(4).unwrap(),
         Some(SearchProgress::Found(offset(0)))
     );
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
@@ -1796,7 +2353,7 @@ fn instruction_search_reassembles_aarch64_and_preserves_a_canceled_query() {
     editor.cancel_search();
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
     assert_eq!(
-        editor.step_search(4).unwrap(),
+        editor.step_search(16).unwrap(),
         Some(SearchProgress::Found(offset(8)))
     );
 }

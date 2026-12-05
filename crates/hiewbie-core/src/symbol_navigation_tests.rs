@@ -23,7 +23,7 @@ fn named(editor: &mut Editor<MemorySource>, name: &str) -> usize {
 }
 
 #[test]
-fn symbol_target_record_and_unresolved_commands_preserve_byte_transactions() {
+fn symbol_targets_records_and_forwarder_strings_preserve_byte_transactions() {
     let bytes = fixtures::pe64();
     let mut editor = editor(bytes.clone());
     let import = named(&mut editor, "external");
@@ -42,28 +42,49 @@ fn symbol_target_record_and_unresolved_commands_preserve_byte_transactions() {
     let export = named(&mut editor, "entry_symbol");
     editor.dispatch(Command::GotoSymbol(export)).unwrap();
     assert_eq!(editor.cursor().get(), 0x200);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     let context = editor.decode_context();
-    let forwarded = editor
-        .symbols()
-        .unwrap()
-        .entries
-        .iter()
-        .position(|symbol| symbol.target == SymbolTarget::Unavailable)
-        .unwrap();
-    assert!(editor.dispatch(Command::GotoSymbol(forwarded)).is_err());
+    let forwarded = named(&mut editor, "#2");
+    editor.dispatch(Command::GotoSymbol(forwarded)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x490);
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
     assert_eq!(editor.cursor().get(), 0x200);
+    assert_eq!(editor.mode(), ViewMode::Code);
     assert_eq!(editor.decode_context(), context);
     editor
         .dispatch(Command::GotoSymbolRecord(forwarded))
         .unwrap();
     assert_eq!(editor.cursor().get(), 0x444);
+    assert_eq!(editor.mode(), ViewMode::Code);
+    let history = editor.navigation_order();
     assert!(editor.dispatch(Command::GotoSymbol(usize::MAX)).is_err());
+    assert_eq!(editor.navigation_order(), history);
+    assert_eq!(editor.cursor().get(), 0x444);
     let mut after = vec![0; bytes.len()];
     editor
         .document_mut()
         .read_at(FileOffset::new(0), &mut after)
         .unwrap();
     assert_eq!(after, bytes);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn an_unterminated_pe_forwarder_keeps_the_editor_position_and_view() {
+    let mut bytes = fixtures::pe64();
+    // The export directory ends at 0x500. A later zero cannot terminate this string.
+    bytes[0x490..0x500].fill(b'X');
+    let mut editor = editor(bytes);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    let position = editor.cursor();
+    let history = editor.navigation_order();
+    assert!(editor.dispatch(Command::GotoSymbol(1)).is_err());
+    assert!(editor.symbol_problem().unwrap().contains("unterminated"));
+    assert_eq!(editor.cursor(), position);
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(editor.navigation_order(), history);
     assert!(!editor.document().is_dirty());
 }
 

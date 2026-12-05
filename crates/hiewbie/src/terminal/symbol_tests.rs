@@ -1,7 +1,52 @@
+use super::pe_loader_fixture::coff_auxiliary as coff;
 use super::*;
 
 #[path = "../../../../tests/fixtures/symbol_images.rs"]
 mod fixtures;
+#[path = "../../../../tests/fixtures/aarch64_ilp32_imports.rs"]
+mod ilp32;
+
+#[test]
+fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
+    for bits in [32, 64] {
+        let original = coff::image(bits, false);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('n'));
+        assert!(screen(&mut ui, 100, 25).contains("A COFF auxiliary"));
+        key(&mut ui, KeyCode::Char('a'));
+        let panel = screen(&mut ui, 100, 25);
+        assert!(panel.contains("3 auxiliary records for .file"), "{panel}");
+        assert!(panel.contains(coff::FILE_NAME), "{panel}");
+        key(&mut ui, KeyCode::End);
+        let panel = screen(&mut ui, 80, 25);
+        assert!(panel.contains("3  FO 936+12"), "{panel}");
+        assert!(panel.contains("File name continuation"), "{panel}");
+        key(&mut ui, KeyCode::Esc);
+        assert!(screen(&mut ui, 80, 25).contains("Record FO 900+12"));
+        key(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::End);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x936));
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), original);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('n'));
+        key(&mut ui, KeyCode::Char('a'));
+        let cursor = ui.editor.cursor();
+        let history = ui.editor.navigation_order();
+        ui.editor
+            .document_mut()
+            .overwrite(FileOffset::new(0x912), b"X")
+            .unwrap();
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.message.contains("stale"));
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.navigation_order(), history);
+        assert!(ui.dialog.is_some());
+    }
+}
 
 #[test]
 fn header_import_export_and_metadata_keys_follow_exact_bytes() {
@@ -17,7 +62,7 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     assert!(output.contains("Parsed imports"));
     assert!(output.contains("slot VA 140001160 demo.dll!external"));
     assert!(output.contains("Record FO 340+8"));
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Char('j'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x360);
     key(&mut ui, KeyCode::F(8));
@@ -28,13 +73,25 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(9));
     key(&mut ui, KeyCode::Down);
-    key(&mut ui, KeyCode::Enter);
-    assert!(ui.dialog.is_some());
-    assert_eq!(ui.editor.cursor().get(), 0x200);
-    assert!(ui.message.contains("no file-backed target"));
+    assert!(screen(&mut ui, 100, 25).contains("forwarder FO 490"));
     key(&mut ui, KeyCode::Char('r'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x444);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0x490);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    let hex = screen(&mut ui, 100, 25);
+    assert!(
+        hex.lines().nth(1).unwrap().contains("other.forward"),
+        "{hex}"
+    );
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('n'));
     assert!(screen(&mut ui, 80, 25).contains("3 parsed entries"));
@@ -42,6 +99,148 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), 0x340);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn pe_exports_sort_and_mask_keep_the_checked_selected_row() {
+    use super::pe_loader_fixture as pe;
+    for bits in [32, 64] {
+        let original = pe::with_sorted_exports(bits, false);
+        let mut ui = ui(&original);
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let cursor = ui.editor.cursor();
+        let history = ui.editor.navigation_order();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(9));
+        let initial = screen(&mut ui, 100, 25);
+        assert!(initial.contains("byOrd") && initial.contains("byOffs"));
+        assert!(initial.contains("byName") && initial.contains("Filter"));
+        key(&mut ui, KeyCode::Down);
+
+        for (sort, order, selected) in [
+            (3, ["alpha", "zulu", "delta", "other.forward"], 3),
+            (4, ["other.forward", "alpha", "delta", "zulu"], 0),
+            (2, ["zulu", "other.forward", "alpha", "delta"], 1),
+        ] {
+            key(&mut ui, KeyCode::F(sort));
+            key(&mut ui, KeyCode::F(sort));
+            let panel = screen(&mut ui, 100, 25);
+            let positions = order.map(|name| panel.find(name).unwrap());
+            assert!(
+                positions.windows(2).all(|pair| pair[0] < pair[1]),
+                "{panel}"
+            );
+            assert!(
+                matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == selected)
+            );
+        }
+
+        key(&mut ui, KeyCode::F(9));
+        assert!(ui.has_input_caret());
+        ui.paste("A*");
+        key(&mut ui, KeyCode::Enter);
+        let filtered = screen(&mut ui, 100, 25);
+        assert!(filtered.contains("Mask A*") && filtered.contains("alpha"));
+        assert!(!filtered.contains("zulu") && !filtered.contains("other.forward"));
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("z*");
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 25), filtered);
+
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("#2");
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 100, 25).contains("no export matches"));
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.navigation_order(), history);
+
+        key(&mut ui, KeyCode::F(9));
+        key(&mut ui, KeyCode::PageUp);
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 100, 25).contains("4 parsed entries"));
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("*forward*");
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 0x790);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_exports_match_a_named_forwarder_by_either_stored_string() {
+    use super::pe_loader_fixture as pe;
+    for bits in [32, 64] {
+        let original = pe::with_sorted_exports(bits, true);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(9));
+        for mask in ["r*", "*forward*"] {
+            key(&mut ui, KeyCode::F(9));
+            ui.paste(mask);
+            key(&mut ui, KeyCode::Enter);
+            let text = screen(&mut ui, 100, 25);
+            assert!(
+                text.contains("1 parsed entries") && text.contains("route = other.forward"),
+                "{text}"
+            );
+        }
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), 0x744);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_exports_reject_a_stale_mask_and_keep_the_cursor() {
+    let original = super::pe_loader_fixture::with_sorted_exports(64, false);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::F(9));
+    ui.paste("a*");
+    let history = ui.editor.navigation_order();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x768), b"X")
+        .unwrap();
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.message.contains("stale"));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.editor.navigation_order(), history);
+
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(9));
+    assert!(screen(&mut ui, 100, 25).contains("Xlpha"));
+}
+
+#[test]
+fn edited_pe_forwarder_cannot_be_followed_from_a_stale_row() {
+    let original = fixtures::pe64();
+    let mut ui = ui(&original);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 100, 25).contains("forwarder FO 490"));
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x490), b"X")
+        .unwrap();
+    let history = ui.editor.navigation_order();
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.message.contains("stale"));
+    assert!(ui.dialog.is_some());
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.navigation_order(), history);
 }
 
 #[test]
@@ -77,6 +276,9 @@ fn symbol_errors_do_not_disable_header_or_code_navigation() {
     key(&mut ui, KeyCode::F(7));
     assert!(screen(&mut ui, 80, 25).contains("symbol inspection unavailable"));
     key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("No DLL descriptors available"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(5));
     assert_eq!(ui.editor.cursor().get(), 0x200);
     assert!(ui.dialog.is_none());
@@ -114,6 +316,26 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x238);
     assert_eq!(bytes(&mut ui), broken);
+}
+
+#[test]
+fn sectionless_aarch64_ilp32_dialog_follows_the_last_four_file_bytes() {
+    for big in [false, true] {
+        let original = ilp32::sectionless(big);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        let output = screen(&mut ui, 100, 25);
+        assert!(output.contains("slot VA 400300 core_call"), "{output}");
+        assert!(output.contains("Record FO 1D0+10"));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 0x300);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), 0x1d0);
+        assert_eq!(bytes(&mut ui), original);
+    }
 }
 
 #[test]

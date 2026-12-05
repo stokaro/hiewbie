@@ -480,12 +480,18 @@ impl<S: ByteSource> Ui<S> {
                 self.integer_binding(label, editor)
             }
             (Alt, 4) => Binding::command("ReLoad", Command::FileNavigation(FileNavigation::Reload)),
+            (Alt, 5) if self.code_navigation() => {
+                self.view_binding("Ord", ViewControl::ToggleNeOrdinalNames)
+            }
             (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
             (Alt, 7) if !editing => self.view_binding("Direct", ViewControl::ReverseSearch),
             (Alt, 9) if self.code_navigation() => {
                 Binding::command("Cmd/1b", Command::ToggleReferenceAlignment)
             }
             (Alt, 10) => Binding::command("Leave", Command::FileNavigation(FileNavigation::Close)),
+            (Alt, 11) if self.code_navigation() => {
+                self.view_binding("Naked", ViewControl::ToggleCodeImportNames)
+            }
             _ => return None,
         };
         binding.unavailable = binding.unavailable.or(match binding.action {
@@ -598,6 +604,14 @@ impl<S: ByteSource> Ui<S> {
             Header => self.open_analysis(AnalysisPage::Overview),
             Profiles => self.open_analysis(AnalysisPage::Profiles),
             Bitness => return self.cycle_bitness(),
+            NarrowOpcodeColumn => self.step_opcode_column(false),
+            WidenOpcodeColumn => self.step_opcode_column(true),
+            ToggleCodeImportNames => self.code_import_names = !self.code_import_names,
+            ToggleNeOrdinalNames => {
+                if let Err(error) = self.ne_ordinals.toggle() {
+                    self.notice(error);
+                }
+            }
             Insert => self.open_prompt(PromptKind::Insert),
             Quit => return self.request_exit(UiAction::ExitKeepTimestamp),
             TextWrap => return self.toggle_text_wrap(),

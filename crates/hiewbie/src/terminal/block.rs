@@ -19,12 +19,13 @@ use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow, row, text_table_surface,
 };
-use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
+use super::{AnalysisDialog, Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
 use crate::hiew_xlt::TextTables;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct BlockExportRequest {
     pub(super) range: FileRange,
+    pub(super) resource: bool,
     pub(super) path: PathBuf,
     pub(super) offset: ExportOffset,
     pub(super) replace_existing: bool,
@@ -52,6 +53,7 @@ pub(super) struct BlockWrite {
     table_accepted: bool,
     confirming: bool,
     pub(super) help: Option<Help>,
+    pub(super) resource_origin: Option<Box<AnalysisDialog>>,
 }
 
 const OUTPUT_KEYS: &[Binding<()>] = &[
@@ -69,7 +71,7 @@ impl BlockWrite {
                 .is_some_and(|(input, _)| input.browsing_history())
         {
             &[]
-        } else if self.focus == BlockField::File {
+        } else if self.focus == BlockField::File && self.resource_origin.is_none() {
             OUTPUT_KEYS
         } else {
             HELP_KEYS
@@ -99,7 +101,17 @@ impl BlockWrite {
             table_accepted: false,
             confirming: false,
             help: None,
+            resource_origin: None,
         }
+    }
+
+    pub(super) fn for_resource(range: FileRange, filename: &str, origin: AnalysisDialog) -> Self {
+        let mut dialog = Self::new(range, Ok(Arc::default()), None);
+        if let Ok(field) = TextField::prefilled_path(filename) {
+            dialog.file = field;
+        }
+        dialog.resource_origin = Some(Box::new(origin));
+        dialog
     }
 
     fn choosing_table(&self) -> bool {
@@ -177,6 +189,41 @@ impl BlockWrite {
         area: Rect,
         histories: &[History<String>; 2],
     ) {
+        if self.resource_origin.is_some() {
+            let surface = dialog_surface_with_tinted_shadow(
+                frame,
+                area,
+                70,
+                7,
+                Line::from(" Store resource ").centered(),
+                PANEL,
+            );
+            let content = surface.content;
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            if content.height > 0 {
+                frame.render_widget(
+                    Paragraph::new(format!(
+                        "File offset {:X} · {} bytes",
+                        self.range.offset.get(),
+                        self.range.len,
+                    ))
+                    .style(PANEL),
+                    row(content, 0),
+                );
+            }
+            if content.height > 1 {
+                self.file
+                    .render(frame, row(content, 1), !self.confirming, true);
+            }
+            if let Some(message) = self.message.as_deref() {
+                frame.render_widget(
+                    Paragraph::new(message).style(PANEL),
+                    row(area, area.height.saturating_sub(1)),
+                );
+            }
+            self.file.render_history(frame, area, &histories[0]);
+            return;
+        }
         let surface = dialog_surface_with_tinted_shadow(
             frame,
             area,
@@ -304,6 +351,7 @@ impl BlockWrite {
         }
         Ok(BlockExportRequest {
             range: self.range,
+            resource: self.resource_origin.is_some(),
             path: PathBuf::from(self.file.text()),
             offset: self.parse_offset()?,
             replace_existing: self.confirming,
@@ -338,6 +386,9 @@ impl BlockWrite {
     }
 
     fn change_field(&mut self, backward: bool) {
+        if self.resource_origin.is_some() {
+            return;
+        }
         self.focus = match (self.focus, backward) {
             (BlockField::File, false) | (BlockField::Format, true) => BlockField::Offset,
             (BlockField::Offset, false) | (BlockField::File, true) => BlockField::Format,
@@ -346,6 +397,9 @@ impl BlockWrite {
     }
 
     fn confirm_field(&mut self) -> Result<Option<BlockExportRequest>, String> {
+        if self.resource_origin.is_some() {
+            return self.request().map(Some);
+        }
         match self.focus {
             BlockField::File => {
                 if self.file.is_empty() {
@@ -391,7 +445,12 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            self.notice("Block export dialog canceled");
+            if let Some(origin) = dialog.resource_origin.take() {
+                self.dialog = Some(Dialog::Analysis(*origin));
+                self.hint("Resource export canceled");
+            } else {
+                self.notice("Block export dialog canceled");
+            }
             return UiAction::Continue;
         }
         if let Some(command) = modal_keys::action(dialog.functions(), key) {
@@ -412,6 +471,17 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+            if dialog
+                .resource_origin
+                .as_ref()
+                .is_some_and(|origin| origin.rows_stale(self.editor.executable()))
+            {
+                dialog.confirming = false;
+                dialog.message =
+                    Some("Resource selection is stale. Reopen the resource list.".into());
+                self.dialog = Some(Dialog::BlockWrite(dialog));
+                return UiAction::Continue;
+            }
             match dialog.confirm_field() {
                 Ok(Some(request)) => {
                     self.dialog = Some(Dialog::BlockWrite(dialog));
@@ -486,14 +556,26 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn confirm_block_output(&mut self) {
         if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {
             dialog.confirming = true;
-            dialog.message = Some("Existing file. Enter confirms the update. Esc cancels.".into());
+            dialog.message = Some(
+                if dialog.resource_origin.is_some() {
+                    "Existing file. Enter replaces its contents. Esc cancels."
+                } else {
+                    "Existing file. Enter confirms the update. Esc cancels."
+                }
+                .into(),
+            );
         }
     }
 
     pub(super) fn report_export_success(&mut self, bytes: u64) {
         self.export_in_progress = false;
-        if let Some(Dialog::BlockWrite(dialog)) = self.dialog.take() {
+        if let Some(Dialog::BlockWrite(mut dialog)) = self.dialog.take() {
             dialog.file.remember(&mut self.block_write_histories[0]);
+            if let Some(origin) = dialog.resource_origin.take() {
+                self.dialog = Some(Dialog::Analysis(*origin));
+                self.notice(format!("Exported {bytes} resource bytes"));
+                return;
+            }
             dialog.offset.remember(&mut self.block_write_histories[1]);
         }
         self.notice(format!("Exported {bytes} block bytes"));

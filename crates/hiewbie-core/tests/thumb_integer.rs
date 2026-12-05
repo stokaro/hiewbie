@@ -14,5 +14,5 @@ fn arm32_instruction_fetch_does_not_cross_the_address_space() {
 
 #[test]
 fn thumb_links_and_pc_moves_have_checked_boundaries_and_targets() {
-    assert_eq!(conformance::check_thumb_link_and_pc_move(), 28);
+    assert_eq!(conformance::check_thumb_link_and_pc_move(), 34);
 }

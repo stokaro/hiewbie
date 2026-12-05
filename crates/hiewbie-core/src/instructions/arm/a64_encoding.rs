@@ -65,6 +65,11 @@ pub(super) fn write_instruction(
     decoded: &mut Instruction,
 ) -> fmt::Result {
     let [data, address, ..] = decoded.operands;
+    if word & 0xbfe0_fc00 == 0x0e00_0400 {
+        // The backend uses MOV for vector DUP from a lane. MOV from a lane
+        // is the scalar alias and does not accept a vector arrangement.
+        return write!(out, "dup {data}, {address}");
+    }
     let register_offset = match address {
         Operand::RegRegOffset(base, index, width, extend, amount)
             if word & 0x3b20_0c00 == 0x3820_0800 =>

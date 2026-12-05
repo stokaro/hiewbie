@@ -446,6 +446,120 @@ fn macho_range_output_distinguishes_declared_payloads_and_raw_tail() {
 }
 
 #[test]
+fn legacy_ranges_export_checked_metadata_packed_pages_padding_and_tails() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("image");
+    let ne_packed = ne::with_iterated(false);
+    let mut lx_packed = linear::lx_packed(true);
+    lx_packed.extend_from_slice(b"trailer");
+    let mut le = linear::sample(false);
+    linear::dword(&mut le, linear::OBJECTS, 0x2020);
+    let mut te = te::te64();
+    let te_tail = te.len();
+    te::put32(&mut te, te::DEBUG + 28 + 20, 0);
+    te::put32(&mut te, te::DEBUG + 28 + 24, (te_tail + te::BIAS) as u32);
+    te.extend_from_slice(b"DBUGtrailer");
+    let mut netware = netware::with_auxiliary(0);
+    netware[0x2f5..0x2f9].copy_from_slice(b"VEND");
+    for (bytes, ranges) in [
+        (
+            ne_packed.as_slice(),
+            [
+                (0x320, 0xb, "Declared file data outside load map"),
+                (0x32b, 0xd5, "Unclaimed image tail"),
+            ],
+        ),
+        (
+            lx_packed.as_slice(),
+            [
+                (0x1400, 0xa, "Declared file data outside load map"),
+                (0x1469, 7, "Unclaimed image tail"),
+            ],
+        ),
+        (
+            le.as_slice(),
+            [
+                (0x420, 0xfe0, "Stored padding"),
+                (0x140, 0xb0, "Declared file data outside load map"),
+            ],
+        ),
+        (
+            te.as_slice(),
+            [
+                (te_tail, 4, "Declared file data outside load map"),
+                (te_tail + 4, 7, "Unclaimed image tail"),
+            ],
+        ),
+        (
+            netware.as_slice(),
+            [
+                (0x2f0, 3, "Overlapping file ranges"),
+                (0x2f5, 4, "Declared file data outside load map"),
+            ],
+        ),
+    ] {
+        fs::write(&path, bytes).unwrap();
+        let output = text(invoke(&path, &["--ranges"]));
+        assert!(!output.contains("incomplete"), "{output}");
+        for (start, len, kind) in ranges {
+            let label = format!("FO {start:016X}+{len:X}  {kind}");
+            assert!(output.contains(&label), "{label} missing in {output}");
+            let index = range_row(&output, &label);
+            assert_eq!(range_bytes(&path, index, &[]), bytes[start..start + len]);
+        }
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn legacy_ranges_keep_verified_neighbors_and_refuse_allocation_exports() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("image");
+    let mut ne = ne::with_iterated(false);
+    ne::put16(&mut ne, ne::HEADER + 0x26, 0x200);
+    let mut lx = linear::lx_packed(true);
+    linear::dword(&mut lx, linear::HEADER + 0x98, u32::MAX);
+    linear::dword(&mut lx, linear::HEADER + 0x9c, 0x40);
+    for (bytes, start, len) in [(ne, 0x320, 0xb), (lx, 0x1400, 0xa)] {
+        fs::write(&path, &bytes).unwrap();
+        let output = text(invoke(&path, &["--ranges"]));
+        assert!(
+            output.contains("File range inventory incomplete."),
+            "{output}"
+        );
+        assert!(!output.contains("Unclaimed image tail"), "{output}");
+        let label = format!("FO {start:016X}+{len:X}  Declared file data outside load map");
+        assert!(output.contains(&label), "{output}");
+        let index = range_row(&output, &label);
+        assert_eq!(range_bytes(&path, index, &[]), bytes[start..start + len]);
+    }
+    for (bytes, label) in [
+        (
+            dos::mz(),
+            "DOS load +0100+300  Minimum allocation (no file bytes)",
+        ),
+        (
+            netware::netware(0),
+            "NetWare data +00000010+30  Uninitialized (no file bytes)",
+        ),
+    ] {
+        fs::write(&path, &bytes).unwrap();
+        let output = text(invoke(&path, &["--ranges"]));
+        assert!(output.contains(label), "{output}");
+        let index = range_row(&output, label);
+        let export = invoke(&path, &["--range-bytes", index]);
+        assert!(!export.status.success());
+        assert!(export.stdout.is_empty());
+        let error = String::from_utf8_lossy(&export.stderr);
+        assert!(
+            error.contains("declared allocation has no file bytes"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn macho_inline_metadata_reports_global_spans_in_the_selected_member() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("inline-universal");
@@ -1268,6 +1382,30 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
 }
 
 #[test]
+fn netware_sharelib_cli_reports_backed_ranges_and_unresolved_imports() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sharelib-host.nlm");
+    for embedded in [true, false] {
+        let (bytes, base) = netware::with_shared(0, embedded);
+        fs::write(&path, &bytes).unwrap();
+        let records = text(invoke(&path, &["--structures"]));
+        assert_eq!(records.contains("Embedded shared NetWare header"), embedded);
+        assert!(records.contains("section | interpreted | Shared code"));
+        assert!(records.contains("Record: FO 000000000000010A+8"));
+        assert!(records.contains(&format!("Target: FO {:016X}+20", base + netware::CODE)));
+        assert!(records.contains(&format!("Target: FO {:016X}+1", base + netware::DATA + 1)));
+        let imports = text(invoke(&path, &["--imports"]));
+        assert!(imports.contains("import Extern"));
+        assert!(imports.contains("external destination unresolved"));
+        assert!(imports.contains(&format!("Record: FO {:016X}+13", base + 0x198)));
+        let exports = text(invoke(&path, &["--exports"]));
+        assert!(exports.contains("export Child"));
+        assert!(exports.contains(&format!("file FO {:016X}", base + netware::ENTRY)));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn netware_auxiliary_cli_and_save_keep_the_actual_day_and_raw_offsets() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("auxiliary.nlm");
@@ -1754,6 +1892,22 @@ fn pe_headless_keeps_sections_and_symbols_after_directory_count_damage() {
         assert!(ranges.contains("File range inventory incomplete"));
         assert!(ranges.contains("FO 00000000000007CE+32  Outside load map"));
         assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn pe_headless_global_pointer_labels_the_checked_position_without_a_size() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("global-pointer.exe");
+    for (machine, record) in [(0x14c, 0x138), (0x8664, 0x148)] {
+        let original = pe_directories::sample(machine);
+        fs::write(&path, &original).unwrap();
+        let output = text(invoke(&path, &["--structures"]));
+        let point = format!(
+            "PE.Directory[8] GlobalPointer\n    Record: FO {record:016X}+8\n    Target: FO 0000000000000200 (address only)"
+        );
+        assert!(output.contains(&point), "{output}");
+        assert_eq!(fs::read(&path).unwrap(), original);
     }
 }
 
@@ -2292,6 +2446,38 @@ fn compact_ne_cli_preserves_segment_descriptors_on_save() {
     original[ne::DATA] = 0x7f;
     assert_eq!(fs::read(&path).unwrap(), original);
     assert_eq!(text(invoke(&path, &["--structures"])), structures);
+}
+
+#[test]
+fn compact_ne_cli_repairs_one_module_offset_without_renumbering_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("link4.exe");
+    let mut expected = ne::with_damaged_module_reference();
+    fs::write(&path, &expected).unwrap();
+    let before = text(invoke(&path, &["--structures"]));
+    for label in [
+        "ModuleRef #1",
+        "ModuleRef #2 KERNEL",
+        "external KERNEL.#7",
+        "Resource type #10 / id #3",
+    ] {
+        assert!(before.contains(label), "{before}");
+    }
+    assert!(!before.contains("ModuleRef #1 KERNEL"), "{before}");
+
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(0x134), &1u16.to_le_bytes())
+        .unwrap();
+    save_document(&mut document).unwrap();
+    ne::put16(&mut expected, 0x134, 1);
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    let after = text(invoke(&path, &["--structures"]));
+    assert!(after.contains("ModuleRef #1 KERNEL"), "{after}");
+    assert!(after.contains("ModuleRef #2 KERNEL"), "{after}");
+    // Each fixup has its own record and its decoded source-site row.
+    assert_eq!(after.matches("external KERNEL.#7").count(), 4, "{after}");
+    assert!(after.contains("Resource type #10 / id #3"), "{after}");
 }
 
 #[test]

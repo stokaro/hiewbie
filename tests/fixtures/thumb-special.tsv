@@ -1,5 +1,5 @@
 # LLVM MC 23.1.6 exact Thumbv6, Thumbv6T2, Thumbv8-A and Thumbv8-M reassembly.
-# Arm DDI 0406C and DDI 0553 operand rules override permissive assembly results.
+# Arm DDI 0100I, DDI 0406C and DDI 0553 supply the operand and revision constraints.
 # Stored LE bytes, unrestricted expectation, optional ARMv6 override.
 0044	add r0, r0	unsupported
 0144	add r1, r0	unsupported
@@ -256,7 +256,7 @@ fb44	add fp, pc
 fc44	add ip, pc
 fd44	add sp, pc
 fe44	add lr, pc
-ff44	invalid
+ff44	invalid	add pc, pc
 0045	invalid
 0145	invalid
 0245	invalid
@@ -377,14 +377,14 @@ ff44	invalid
 7545	cmp r5, lr
 7645	cmp r6, lr
 7745	cmp r7, lr
-7845	invalid
-7945	invalid
-7a45	invalid
-7b45	invalid
-7c45	invalid
-7d45	invalid
-7e45	invalid
-7f45	invalid
+7845	invalid	cmp r0, pc
+7945	invalid	cmp r1, pc
+7a45	invalid	cmp r2, pc
+7b45	invalid	cmp r3, pc
+7c45	invalid	cmp r4, pc
+7d45	invalid	cmp r5, pc
+7e45	invalid	cmp r6, pc
+7f45	invalid	cmp r7, pc
 8045	cmp r8, r0
 8145	cmp sb, r0
 8245	cmp r10, r0
@@ -505,13 +505,13 @@ f445	cmp ip, lr
 f545	cmp sp, lr
 f645	cmp lr, lr
 f745	invalid
-f845	invalid
-f945	invalid
-fa45	invalid
-fb45	invalid
-fc45	invalid
-fd45	invalid
-fe45	invalid
+f845	invalid	cmp r8, pc
+f945	invalid	cmp sb, pc
+fa45	invalid	cmp r10, pc
+fb45	invalid	cmp fp, pc
+fc45	invalid	cmp ip, pc
+fd45	invalid	cmp sp, pc
+fe45	invalid	cmp lr, pc
 ff45	invalid
 0046	mov r0, r0
 0146	mov r1, r0

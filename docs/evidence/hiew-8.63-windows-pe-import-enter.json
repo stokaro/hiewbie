@@ -1,0 +1,49 @@
+{
+  "scenario": "H21 PE Imports Enter, local slot navigation, and reference miss",
+  "candidate_commit": "17850552fd1ac599885dcf3979c5dfeced201167",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "fixtures": {
+    "ordinary": "imports-refany-mov-32.exe and imports-refany-mov-64.exe",
+    "delay_and_miss": "imports-sort-32.exe and imports-sort-64.exe"
+  },
+  "windows_console": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "x86_64-pc-windows-msvc, Rust 1.90.0, static CRT",
+    "host": "Windows Server Core 2022 x64 console",
+    "input": "Windows console key records",
+    "dimensions": [[80, 25], [100, 35]],
+    "file_classes": ["PE32", "PE32+"],
+    "reference_runs": 12,
+    "candidate_runs": 20
+  },
+  "scenarios": [
+    {
+      "selection": "alp.dll aardvark",
+      "action": "Enter",
+      "result": "Both applications select the first checked memory reference at file offset 0x210, presented as a MOV, before the call at 0x224."
+    },
+    {
+      "selection": "probe.dll named_symbol",
+      "action": "Enter",
+      "result": "Both applications select the first delay-slot call in Decode at file offset 0x240."
+    },
+    {
+      "selection": "demo.dll external without a reference",
+      "action": "Enter, then Esc",
+      "result": "Both show a miss. After dismissal the reference is at file offset 0x80 on these inputs. The candidate retains the starting file offset of zero. Terminal regressions also confirm cursor and history preservation from a nonzero offset."
+    },
+    {
+      "selection": "probe.dll named_symbol",
+      "action": "J and R in separate candidate runs",
+      "result": "J selects the local IAT slot at file offset 0x450. R selects the lookup record at file offset 0x420. The external definition remains unresolved."
+    }
+  ],
+  "additional_checks": {
+    "macos_pty": "Three Enter scenarios on each PE class plus an existing symbol workflow verifying exact slot and metadata byte saves. The Enter runs preserve bytes and mtime and restore the terminal.",
+    "candidate_recording": "pe-import-reference.cast",
+    "workspace_tests_passed": 1667,
+    "workspace_tests_ignored": 2,
+    "native_deterministic_replays": 637787,
+    "node_wasm_core_replays": 637787
+  }
+}

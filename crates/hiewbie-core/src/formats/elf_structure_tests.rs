@@ -297,6 +297,52 @@ fn scalar_type_matrix_has_independent_patch_widths_in_both_orders_and_table_kind
 }
 
 #[test]
+fn aarch64_ilp32_dynamic_relocation_records_identify_checked_word_targets() {
+    for big in [false, true] {
+        for (kind, name, implicit) in [(181, "GLOB_DAT", -4), (182, "JUMP_SLOT", 0)] {
+            for rela in [false, true] {
+                let mut bytes = single(32, big, 3, 183, kind, rela);
+                put32(&mut bytes, 0x208, 0xffff_fffc, big);
+                let image = analyze(bytes);
+                let row = record(&image, "Relocation[3:0]");
+                assert_eq!(row.status, StructureStatus::Interpreted, "{}", row.detail);
+                assert_eq!(
+                    row.record,
+                    range(RELOCATIONS as u64, if rela { 12 } else { 8 })
+                );
+                assert_eq!(row.target, Some(range(0x208, 4)));
+                assert!(row.detail.contains(&format!("R_AARCH64_P32_{name};")));
+                assert!(
+                    row.detail.contains(&if rela {
+                        "; explicit addend=-7;".into()
+                    } else {
+                        format!("; stored raw=0xFFFFFFFC; implicit addend={implicit} (")
+                    }),
+                    "{}",
+                    row.detail,
+                );
+                if rela && kind == 182 {
+                    assert!(
+                        row.detail
+                            .contains("JUMP_SLOT explicit-addend use is platform-defined")
+                    );
+                }
+                assert_eq!(
+                    record(&image, "Relocation[3:0].Symbol").target,
+                    Some(range(SYMBOLS as u64 + 16, 16))
+                );
+                assert!(
+                    image
+                        .pointer_relocations
+                        .iter()
+                        .all(|relocation| relocation.source != range(0x208, 4))
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn aarch64_ilp32_instruction_relocations_keep_elf32_provenance() {
     // These P32 relocation numbers and instruction classes are emitted by LLVM MC.
     let cases = [

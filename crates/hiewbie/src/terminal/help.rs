@@ -73,7 +73,10 @@ pub(super) enum HelpTopic {
     FillAssembly,
     SearchAssembly,
     PeHeader,
+    PeImports,
+    PeExports,
     PeSections,
+    PeResources,
     PeResourceFilter,
     PeChecksum,
     LogicalSection,
@@ -137,7 +140,10 @@ impl HelpTopic {
             Self::FillAssembly => "[Fill assembler]",
             Self::SearchAssembly => "[Search assembler]",
             Self::PeHeader => "[HeaderPE]",
+            Self::PeImports => "[PE imports]",
+            Self::PeExports => "[PE exports]",
             Self::PeSections => "[PE Object]",
+            Self::PeResources => "[PE resources]",
             Self::PeResourceFilter => "[Resource filter]",
             Self::PeChecksum => "[PE checksum review]",
             Self::LogicalSection => "[ELF logical section]",
@@ -204,7 +210,10 @@ impl HelpTopic {
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
+            Self::PeImports => [PE_IMPORTS, &[], &[]],
+            Self::PeExports => [PE_EXPORTS, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
+            Self::PeResources => [PE_RESOURCES, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
             Self::LogicalSection
@@ -908,8 +917,8 @@ const CODE: &[Entry] = &[
     SCREEN,
     CALCULATOR,
     INFORMATION,
-    key("Ctrl-Left", "Shorten the opcode column (planned)"),
-    key("Ctrl-Right", "Widen the opcode column (planned)"),
+    key("Ctrl-Left", "Shorten the opcode column by one byte"),
+    key("Ctrl-Right", "Widen the opcode column by one byte"),
     REPEAT,
     key("/", "Redecode from the current byte"),
     COMMENT,
@@ -928,13 +937,13 @@ const CODE: &[Entry] = &[
     GLOBAL,
     FILL,
     RELOAD,
-    function("Alt-F5", "Ord___", "Toggle ordinal display (planned)"),
+    function("Alt-F5", "Ord", "Load or show NE ordinal names"),
     STRINGS,
     DIRECTION,
     TABLE,
     function("Alt-F9", "Cmd/1b", "Toggle instruction and byte scanning"),
     LEAVE,
-    function("Alt-F11", "Naked", "Toggle import-name labels (planned)"),
+    function("Alt-F11", "Naked", "Show or hide PE import names"),
     ADD_NAME,
     BITNESS,
     IMPORT,
@@ -1412,6 +1421,38 @@ const PE_HEADER: &[Entry] = &[
     key("Escape", "Return to the document"),
     key("H", "Browse numeric fields and their source bytes"),
     key("C / Alt-K", "Preview and stage a PE checksum repair"),
+];
+
+const PE_IMPORTS: &[Entry] = &[
+    key(
+        "Enter",
+        "Find the first reference to an import, or apply the DLL selection in a picker",
+    ),
+    key("J", "Go to the checked import pointer slot"),
+    key(
+        "R",
+        "Go to the selected symbol or DLL descriptor's file bytes",
+    ),
+    key("N", "Show all parsed symbols"),
+    key(
+        "Escape",
+        "Close the picker or mask, or return to the PE summary",
+    ),
+];
+
+const PE_EXPORTS: &[Entry] = &[
+    key(
+        "Enter",
+        "Follow a checked definition or a stored forwarder string",
+    ),
+    key("R", "Go to the export address-table entry"),
+    key("Escape", "Close the name mask or return to the PE summary"),
+];
+
+const PE_RESOURCES: &[Entry] = &[
+    key("Enter", "Follow the selected resource's checked payload"),
+    key("R", "Go to the selected resource data entry"),
+    key("Escape", "Return to the PE summary"),
 ];
 
 const PE_SECTIONS: &[Entry] = &[

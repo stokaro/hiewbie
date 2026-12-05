@@ -11,10 +11,14 @@ mod source;
 
 #[path = "../../../tests/fixtures/a32_data_processing_conformance.rs"]
 mod a32_data_processing_conformance;
+#[path = "../../../tests/fixtures/a32_multiply_conformance.rs"]
+mod a32_multiply_conformance;
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod aarch64_decode_conformance;
 #[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
 mod arm_literal_conformance;
+#[path = "../../../tests/fixtures/arm_media_conformance.rs"]
+mod arm_media_conformance;
 #[path = "../../../tests/fixtures/arm_mode_navigation_conformance.rs"]
 mod arm_mode_navigation_conformance;
 #[path = "../../../tests/fixtures/arm_neon_conformance.rs"]
@@ -27,16 +31,24 @@ mod arm_system_conformance;
 mod dos_fixture;
 #[path = "../../../tests/fixtures/dos_near_slot_conformance.rs"]
 mod dos_near_slot_conformance;
+#[path = "../../../tests/fixtures/macho_dyld.rs"]
+mod dyld_fixture;
 #[path = "../../../tests/fixtures/elf_load_conformance.rs"]
 mod elf_load_conformance;
 #[path = "../../../tests/fixtures/macho_data_conformance.rs"]
 mod macho_data_conformance;
+#[path = "../../../tests/fixtures/macho_dyld_conformance.rs"]
+mod macho_dyld_conformance;
 #[path = "../../../tests/fixtures/macho_segment_conformance.rs"]
 mod macho_segment_conformance;
 #[path = "../../../tests/fixtures/ne_far_slot_conformance.rs"]
 mod ne_far_slot_conformance;
 #[path = "../../../tests/fixtures/ne_images.rs"]
 mod ne_fixture;
+#[path = "../../../tests/fixtures/netware_images.rs"]
+mod netware_fixture;
+#[path = "../../../tests/fixtures/netware_shared_conformance.rs"]
+mod netware_shared_conformance;
 #[path = "../../../tests/fixtures/reference_mapping_conformance.rs"]
 mod reference_mapping_conformance;
 #[path = "../../../tests/fixtures/thumb_integer_conformance.rs"]
@@ -144,6 +156,11 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_register_transfers()
             + arm_pc_write_conformance::check()
             + arm_mode_navigation_conformance::check()
+            + arm_mode_navigation_conformance::check_a32_multiply_navigation()
+            + arm_mode_navigation_conformance::check_a32_media_navigation()
+            + arm_mode_navigation_conformance::check_a32_preload_navigation()
+            + arm_mode_navigation_conformance::check_a32_pli_navigation()
+            + arm_mode_navigation_conformance::check_thumb_dual_navigation()
             + arm_mode_navigation_conformance::check_thumb_reference_history()
             + dos_near_slot_conformance::check()
             + dos_near_slot_conformance::check_com()
@@ -161,15 +178,32 @@ pub fn replay(target: Target) -> usize {
             + macho_data_conformance::check_marked_branch_destination()
             + macho_data_conformance::check_x86_marked_branch_navigation()
             + macho_data_conformance::check_x86_marked_branch_references()
+            + macho_dyld_conformance::check_independent_chains()
+            + macho_dyld_conformance::check_segmented_chains()
+            + macho_dyld_conformance::check_four_byte_chains()
+            + macho_dyld_conformance::check_threaded_binds()
+            + netware_shared_conformance::check_shared()
             + a32_data_processing_conformance::check_operands()
             + a32_data_processing_conformance::check_pc_writes()
+            + a32_multiply_conformance::check()
             + arm_literal_conformance::check()
             + arm_literal_conformance::check_a32_single_transfers()
             + arm_literal_conformance::check_a32_extra_transfers()
+            + arm_literal_conformance::check_thumb_dual_transfers()
             + arm_literal_conformance::check_raw_arm_data_navigation()
             + arm_literal_conformance::check_arm_branch_slot_address_limit()
+            + arm_media_conformance::check_a32()
+            + arm_media_conformance::check_t32()
             + arm_system_conformance::check()
+            + arm_system_conformance::check_a32_multiple_transfers()
             + arm_system_conformance::check_exception_returns()
+            + arm_system_conformance::check_return_state_stores()
+            + arm_system_conformance::check_a32_literal_preload()
+            + arm_system_conformance::check_a32_preload_profiles()
+            + arm_system_conformance::check_exclusive_transfers()
+            + arm_system_conformance::check_processor_state_changes()
+            + arm_system_conformance::check_breakpoints_and_wide_hints()
+            + arm_system_conformance::check_banked_register_transfers()
             + thumb_integer_conformance::check()
             + thumb_integer_conformance::check_thumb_fetch_address_limit()
             + thumb_integer_conformance::check_thumb_link_and_pc_move()

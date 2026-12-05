@@ -10,9 +10,15 @@ Use F9 or the **Files** button to open a binary. F4 selects Text, Hex, or Decode
 F5 jumps to a file offset or an address supported by the portable core. F7
 starts a text, hex, or slash-separated instruction search. Instruction search
 uses the active x86 or AArch64 Decode profile and can advance by decoded command
-or by every byte. In Hex or Decode use F3 to enter editing.
-Hex accepts two digits per byte or ASCII after Tab. Decode accepts an
-instruction through Enter or F2. F9 prepares a patched download. The browser
+or by every byte. Use Shift+F7, Ctrl+R, or **Repeat previous search** in the
+Search dialog to resume a completed query. Esc cancels an active search and
+preserves the previous query and position. In Hex or Decode use F3 to enter editing.
+Hex accepts two digits per byte or ASCII after Tab. In Decode, Enter or F2
+opens the assembler. Review the selected encoding and its before-and-after
+bytes, then choose **Apply** to stage one undoable overwrite. To apply a
+longer encoding, increase **Span (bytes)** explicitly. A shorter encoding
+preserves the remainder unless you select **Pad with NOPs**.
+F9 prepares a patched download. The browser
 writes the copy through its download flow. The selected input and the edit
 transaction stay available, and Esc discards the edit.
 Alt+P or Help's **Save screen** offers a separate `.screen.txt` download of
