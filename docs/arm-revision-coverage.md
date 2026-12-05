@@ -84,7 +84,7 @@ scope of current verification for each family.
 | A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks the multiple-transfer base, list, and user-bank writeback. [Literal replay](../tests/fixtures/arm_literal_conformance.rs) and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, condition, and checked addresses. |
 | A32 swap and word exclusives | `a32_synchronization_problem` validates the fixed fields and register overlap rules of `SWP`, `SWPB`, `LDREX`, and `STREX`. The [system vectors](../tests/fixtures/arm-system-revision.tsv) check their bytes, conditions, accepted overlaps, and rejected encodings. ARMv6K adds the other exclusive widths and `CLREX`. |
 | A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
-| A32 status registers, exception state, traps, and preload | `armv6_system`, the backend, and the revision filter handle `MRS`, `MSR`, `SRS`, `RFE`, `CPS`, `SETEND`, `PLD`, `BKPT`, `SVC`, and `UDF`. [System replay](../tests/fixtures/arm_system_conformance.rs) checks all A32 `MSR` immediates, `SRS` mode fields and fixed bits, and literal `PLD` displacements. The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs) exercises Decode and F6 for literal preload. |
+| A32 status registers, exception state, traps, and preload | `armv6_system`, `a32_preload`, the backend, and the revision filter handle `MRS`, `MSR`, `SRS`, `RFE`, `CPS`, `SETEND`, `PLD`, `BKPT`, `SVC`, and `UDF`. [System replay](../tests/fixtures/arm_system_conformance.rs) checks all A32 `MSR` immediates, `SRS` mode fields and fixed bits, and the preload encoding and profile boundaries. The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs) exercises Decode and F6 for literal preload. |
 | A32 generic coprocessor interface | `coprocessor` validates `CDP`, core-register transfers, and memory transfers, including CP14/CP15. [System vectors](../tests/fixtures/arm-system-revision.tsv) and the [reference replay](../tests/fixtures/arm_system_conformance.rs) verify operands, byte order, and F6. VFP, SIMD, and CPU-specific coprocessor operations have separate scope. |
 | Classic Thumb low-register ALU, shifts, immediate, SP and PC address forms | Backend and `arm32_address_operand` handle the encoded widths and relative operands. [ARM/Thumb instruction tests](../crates/hiewbie-core/src/instructions/tests.rs) and the [classic allocation replay](../tests/fixtures/thumb_integer_conformance.rs) cover valid and raw-only halfwords. |
 | Classic Thumb high registers and register exchange | `special_data_problem` applies the classic operand rules before backend decoding. [Special-register vectors](../tests/fixtures/thumb-special.tsv) check all 1,024 encodings, exact operands, and revision outcomes, including the legacy PC forms. |
@@ -880,21 +880,34 @@ the last-slot restriction in Thumb IT.
 [Arm SRS reference](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=342) ·
 [Arm BXJ reference](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=352).
 
-## A32 literal preload
+## A32 preload
 
-`PLD` with an immediate PC base provides the encoded address to Decode
-and aligned F6. The address uses the A32 PC bias of eight bytes and wraps
-at 32 bits. A detached unaligned row has no static operand. Register
+A32 recognizes the immediate and shifted-register forms of `PLD`, `PLDW`,
+and `PLI`. The latter two are available in unrestricted Decode. `PLI` is an
+ARMv7 instruction, and `PLDW` and the reserved NOP slots require the ARMv7
+Multiprocessing Extensions. Both qualified profiles keep these slots raw.
+Fixed bits and forbidden PC operand roles are checked before applying the
+profile restriction. Disallowed words retain four original bytes and
+have no address or branch target.
+[Arm A32 allocation](https://support.arm.com/documentation/ddi0597/2025-09/A32-Instructions-by-Encoding/Unconditional-instructions) ·
+[Arm assembly guide](https://documentation-service.arm.com/static/5e7b6a6216d2907d594035c4#page=220).
+
+`PLD` and `PLI` with an immediate PC base provide the encoded address to
+Decode and aligned F6. The address uses the A32 PC bias of eight bytes and
+wraps at 32 bits. Detached unaligned rows have no static operand. Register
 offsets and non-PC bases depend on runtime state. The [system replay](../tests/fixtures/arm_system_conformance.rs)
-checks all 4,096 displacements in both directions and storage orders.
-The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
-checks LE, BE32, and BE8, exact F6 source bytes, navigation and return,
-the mapping-symbol data boundary, a virtual-only destination, and edit
-invalidation and Undo.
-[Arm PLD literal encoding and operation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=527).
+checks all 4,096 displacements for each mnemonic in both directions and
+storage orders. LLVM MC controls cover the later shifted-register and
+immediate forms. The [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
+checks LE, BE32, and BE8, exact F6 source bytes, Follow and return, the
+mapping-symbol data boundary, a virtual-only destination, and invalidation
+after edits, Undo, and profile changes. The packaged browser replay checks
+that the ARMv6 and ARMv6T2 profiles omit the `PLI` hit while retaining the
+adjacent load.
+[Arm PLD literal](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=527) ·
+[Arm PLI literal](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=531).
 
-The same paired Windows console replay displays the three literal
-preloads in both programs. HIEW prints their computed addresses and
+The earlier paired Windows console replay displays the three `PLD` literal forms in both programs. HIEW prints their computed addresses and
 reuses the destination number for two instructions that address the
 same byte. Hiewbie prints the relative operand, including negative
 zero, and gives each row a number. The arrow for the instruction that

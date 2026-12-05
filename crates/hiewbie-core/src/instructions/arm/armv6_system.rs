@@ -1,10 +1,10 @@
-//! System and preload forms with explicit ARM revision boundaries.
+//! System forms with explicit ARM revision boundaries.
 
 use std::fmt::Write;
 
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
-use super::{AddressOperand, ArmRevision, DecodeStatus, VirtualAddress, armv6_media::REGISTERS};
+use super::{ArmRevision, DecodeStatus};
 
 pub(super) const A32_CLREX: u32 = 0xf57f_f01f;
 
@@ -319,62 +319,7 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
     if is_a32_cps(word) {
         return Some(decode_cps(word));
     }
-    let negative = word & 0x0080_0000 == 0;
-    let sign = if negative { "-" } else { "" };
-    let base = REGISTERS
-        .get(((word >> 16) & 0xf) as usize)
-        .copied()
-        .unwrap_or("pc");
-    if is_a32_pld_immediate(word) {
-        let displacement = word & 0xfff;
-        return Some(Ok(if displacement != 0 || negative {
-            format!("pld [{base}, {sign}0x{displacement:x}]")
-        } else {
-            format!("pld [{base}]")
-        }));
-    }
-    if word & 0xff70_f010 != 0xf750_f000 {
-        return None;
-    }
-    let Some(index) = REGISTERS.get((word & 0xf) as usize) else {
-        return Some(Err("invalid ARM preload index register"));
-    };
-    let amount = (word >> 7) & 0x1f;
-    let mut text = format!("pld [{base}, {sign}{index}");
-    let _ = match ((word >> 5) & 3, amount) {
-        (0, 0) => Ok(()),
-        (0, amount) => write!(text, ", lsl 0x{amount:x}"),
-        (1, 0) => write!(text, ", lsr 0x20"),
-        (1, amount) => write!(text, ", lsr 0x{amount:x}"),
-        (2, 0) => write!(text, ", asr 0x20"),
-        (2, amount) => write!(text, ", asr 0x{amount:x}"),
-        (_, 0) => write!(text, ", rrx"),
-        (_, amount) => write!(text, ", ror 0x{amount:x}"),
-    };
-    text.push(']');
-    Some(Ok(text))
-}
-
-fn is_a32_pld_immediate(word: u32) -> bool {
-    word & 0xff70_f000 == 0xf550_f000
-}
-
-pub(super) fn a32_preload_operand(word: u32, address: VirtualAddress) -> Option<AddressOperand> {
-    let ip = u32::try_from(address.get()).ok()?;
-    if !ip.is_multiple_of(4) || !is_a32_pld_immediate(word) || (word >> 16) & 15 != 15 {
-        return None;
-    }
-    // DDI 0406C.d, A8.8.128. The instruction PC is eight bytes ahead.
-    let pc = ip.wrapping_add(8);
-    let offset = word & 0xfff;
-    let target = if word & 0x0080_0000 == 0 {
-        pc.wrapping_sub(offset)
-    } else {
-        pc.wrapping_add(offset)
-    };
-    Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
-        target,
-    ))))
+    None
 }
 
 fn is_a32_cps(word: u32) -> bool {

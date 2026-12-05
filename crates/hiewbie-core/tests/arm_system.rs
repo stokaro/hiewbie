@@ -26,7 +26,12 @@ fn return_state_stores_validate_fixed_fields_and_destination_modes() {
 
 #[test]
 fn a32_literal_preload_checks_displacements_and_address_boundaries() {
-    assert_eq!(conformance::check_a32_literal_preload(), 16396);
+    assert_eq!(conformance::check_a32_literal_preload(), 32792);
+}
+
+#[test]
+fn a32_preload_register_forms_and_reserved_slots_respect_profiles() {
+    assert_eq!(conformance::check_a32_preload_profiles(), 168);
 }
 
 #[test]

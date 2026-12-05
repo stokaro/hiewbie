@@ -729,25 +729,31 @@ pub fn check_a32_literal_preload() -> usize {
     let mode = DecodeMode::Arm;
     let address = VirtualAddress::new(0xffff_fffc);
     let mut cases = 0;
-    // LLVM controls f5dff008 / f55ff008. The PC wraps to four.
+    // The aligned PC wraps to four. Bit 23 controls addition and subtraction.
     for endian in [Endian::Little, Endian::Big] {
-        for offset in 0..=0xfff_u32 {
-            for (word, target) in [
-                (0xf5df_f000 | offset, 4_u32.wrapping_add(offset)),
-                (0xf55f_f000 | offset, 4_u32.wrapping_sub(offset)),
-            ] {
-                let bytes = storage(&word.to_le_bytes(), mode, endian);
-                let row = decode_one(&bytes, address, mode, endian).unwrap();
-                assert_eq!(row.status, DecodeStatus::Decoded);
-                assert_eq!(row.bytes(), bytes);
-                assert_eq!(
-                    row.address_operand,
-                    Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
-                        target
-                    ))))
-                );
-                assert!(row.direct_branch.is_none());
-                cases += 1;
+        for (positive, negative, mnemonic) in [
+            (0xf5df_f000, 0xf55f_f000, "pld"),
+            (0xf4df_f000, 0xf45f_f000, "pli"),
+        ] {
+            for offset in 0..=0xfff_u32 {
+                for (word, target) in [
+                    (positive | offset, 4_u32.wrapping_add(offset)),
+                    (negative | offset, 4_u32.wrapping_sub(offset)),
+                ] {
+                    let bytes = storage(&word.to_le_bytes(), mode, endian);
+                    let row = decode_one(&bytes, address, mode, endian).unwrap();
+                    assert_eq!(row.status, DecodeStatus::Decoded);
+                    assert_eq!(row.bytes(), bytes);
+                    assert_eq!(row.text.split_ascii_whitespace().next(), Some(mnemonic));
+                    assert_eq!(
+                        row.address_operand,
+                        Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
+                            target,
+                        ))))
+                    );
+                    assert!(row.direct_branch.is_none());
+                    cases += 1;
+                }
             }
         }
         for (word, at, status) in [
@@ -757,6 +763,12 @@ pub fn check_a32_literal_preload() -> usize {
             (0xf5d0_f008, 0x1000, DecodeStatus::Decoded), // Runtime base.
             (0xf7df_f021, 0x1000, DecodeStatus::Decoded), // PC plus a runtime index.
             (0xf7d0_f02f, 0x1000, DecodeStatus::InvalidEncoding), // PC index.
+            (0xf4df_f008, 0x1001, DecodeStatus::Decoded),
+            (0xf4df_f008, 0xffff_fffd, DecodeStatus::Unsupported),
+            (0xf4df_f008, 0x1_0000_0000, DecodeStatus::Decoded),
+            (0xf4d0_f008, 0x1000, DecodeStatus::Decoded),
+            (0xf6df_f042, 0x1000, DecodeStatus::Decoded),
+            (0xf6d0_f02f, 0x1000, DecodeStatus::InvalidEncoding),
         ] {
             let bytes = storage(&word.to_le_bytes(), mode, endian);
             let row = decode_one(&bytes, VirtualAddress::new(at), mode, endian).unwrap();
@@ -764,6 +776,87 @@ pub fn check_a32_literal_preload() -> usize {
             assert_eq!(row.bytes(), bytes);
             assert!(row.address_operand.is_none() && row.direct_branch.is_none());
             cases += 1;
+        }
+    }
+    cases
+}
+
+pub fn check_a32_preload_profiles() -> usize {
+    // Named later instructions are LLVM MC 23 armv7a +mp controls. Reserved
+    // and invalid words are derived from DDI 0406C.d and DDI 0597.
+    let later = [
+        (0xf590_f008_u32, "pldw [r0, 0x8]"),
+        (0xf51d_ffff, "pldw [sp, -0xfff]"),
+        (0xf514_f000, "pldw [r4, -0x0]"),
+        (0xf790_f021, "pldw [r0, r1, lsr 0x20]"),
+        (0xf71d_f06e, "pldw [sp, -lr, rrx]"),
+        (0xf791_f04d, "pldw [r1, sp, asr 0x20]"),
+        (0xf4dd_ffff, "pli [sp, 0xfff]"),
+        (0xf454_f000, "pli [r4, -0x0]"),
+        (0xf6d0_f021, "pli [r0, r1, lsr 0x20]"),
+        (0xf6df_f042, "pli [pc, r2, asr 0x20]"),
+        (0xf65e_ffed, "pli [lr, -sp, ror 0x1f]"),
+        (0xf654_ff85, "pli [r4, -r5, lsl 0x1f]"),
+        (0xf6d4_f065, "pli [r4, r5, rrx]"),
+        (0xf410_f008, "nop"),
+        (0xf610_f021, "nop"),
+        (0xf69f_f02f, "nop"),
+    ];
+    let baseline = [
+        (0xf5d0_f008_u32, "pld [r0, 0x8]"),
+        (0xf750_f061, "pld [r0, -r1, rrx]"),
+        (0xe590_0000, "ldr r0, [r0]"),
+    ];
+    let invalid = [
+        0xf59f_f008_u32, // PC as an immediate PLDW base.
+        0xf79f_f001,     // PC as a register PLDW base.
+        0xf790_f00f,     // PC index.
+        0xf6d0_f00f,
+        0xf4df_e008, // Flipped fixed bits 15:12.
+        0xf590_e008,
+        0xf6d0_e021,
+        0xf5d0_e008,
+        0xf410_e008,
+    ];
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        for revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+            let mode = DecodeMode::Arm;
+            for (word, status, expected) in later
+                .into_iter()
+                .map(|(word, text)| {
+                    if revision.is_some() {
+                        (word, DecodeStatus::Unsupported, None)
+                    } else {
+                        (word, DecodeStatus::Decoded, Some(text))
+                    }
+                })
+                .chain(
+                    baseline
+                        .into_iter()
+                        .map(|(word, text)| (word, DecodeStatus::Decoded, Some(text))),
+                )
+                .chain(
+                    invalid
+                        .into_iter()
+                        .map(|word| (word, DecodeStatus::InvalidEncoding, None)),
+                )
+            {
+                let bytes = storage(&word.to_le_bytes(), mode, endian);
+                let mut editor = code_editor(bytes.clone(), mode, endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                let row = &rows[0];
+                assert_eq!(row.instruction.bytes(), bytes);
+                assert_eq!(row.instruction.status, status, "{word:08x}, {revision:?}");
+                if let Some(text) = expected {
+                    assert_eq!(row.instruction.text, text, "{word:08x}, {revision:?}");
+                } else {
+                    assert!(row.instruction.text.starts_with("db "));
+                }
+                assert!(row.instruction.address_operand.is_none());
+                assert!(row.operand.is_none() && row.branch_target().is_none());
+                cases += 1;
+            }
         }
     }
     cases

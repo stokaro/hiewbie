@@ -11,6 +11,7 @@ use crate::formats::{Endian, VirtualAddress};
 
 mod a32_data_processing;
 mod a32_multiply;
+mod a32_preload;
 mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
@@ -222,33 +223,43 @@ fn decode_arm_inner(
     {
         return revision_rejected(bytes, address, revision);
     }
-    if mode == DecodeMode::Arm
-        && let Ok(word) = <[u8; 4]>::try_from(input)
-        && let Some((status, reason)) =
-            armv6_system::a32_control_problem(u32::from_le_bytes(word), revision)
-    {
-        return fallback_with_reason(bytes, address, status, reason);
-    }
-    if mode == DecodeMode::Arm
-        && let Ok(word) = <[u8; 4]>::try_from(input)
-        && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word), revision)
-    {
-        if let Some(revision) = revision
-            && !revision::qualifies_supplement(revision, u32::from_le_bytes(word))
-        {
-            return revision_rejected(bytes, address, revision);
+    let a32_word = if thumb {
+        None
+    } else {
+        input.first_chunk().map(|&word| u32::from_le_bytes(word))
+    };
+    if let Some(word) = a32_word {
+        if let Some((status, reason)) = armv6_system::a32_control_problem(word, revision) {
+            return fallback_with_reason(bytes, address, status, reason);
         }
-        return match supplement {
-            Ok(text) => {
-                let mut row = instruction(bytes, address, text, DecodeStatus::Decoded, None);
-                row.address_operand =
-                    armv6_system::a32_preload_operand(u32::from_le_bytes(word), address);
-                row
+        if let Some(preload) = a32_preload::Preload::decode(word, revision) {
+            return match preload {
+                Ok(preload) => {
+                    let text = if render_text {
+                        preload.text()
+                    } else {
+                        String::new()
+                    };
+                    let mut row = instruction(bytes, address, text, DecodeStatus::Decoded, None);
+                    row.address_operand = preload.operand(address);
+                    row
+                }
+                Err((status, reason)) => fallback_with_reason(bytes, address, status, reason),
+            };
+        }
+        if let Some(supplement) = decode_a32_supplement(word, revision) {
+            if let Some(revision) = revision
+                && !revision::qualifies_supplement(revision, word)
+            {
+                return revision_rejected(bytes, address, revision);
             }
-            Err(reason) => {
-                fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason)
-            }
-        };
+            return match supplement {
+                Ok(text) => instruction(bytes, address, text, DecodeStatus::Decoded, None),
+                Err(reason) => {
+                    fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason)
+                }
+            };
+        }
     }
     // The IT condition and mask are checked even at a detached byte offset.
     if thumb
@@ -282,14 +293,7 @@ fn decode_arm_inner(
     {
         return fallback_with_reason(bytes, address, status, reason);
     }
-    let a32_data = if thumb {
-        None
-    } else {
-        input
-            .first_chunk()
-            .map(|&word| u32::from_le_bytes(word))
-            .and_then(a32_data_processing::DataProcessing::from_word)
-    };
+    let a32_data = a32_word.and_then(a32_data_processing::DataProcessing::from_word);
     if let Some(reason) = a32_data.and_then(a32_data_processing::DataProcessing::invalid_operand) {
         return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
@@ -485,8 +489,8 @@ fn decode_arm_inner(
         }
         revision::normalize_thumb_hint(revision, &mut decoded);
     }
-    if !thumb && let Some(&word) = input.first_chunk() {
-        armv6_system::normalize_a32(&mut decoded, u32::from_le_bytes(word));
+    if let Some(word) = a32_word {
+        armv6_system::normalize_a32(&mut decoded, word);
     }
     if thumb
         && length == 4

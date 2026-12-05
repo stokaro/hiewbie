@@ -2710,6 +2710,33 @@ try {
     assert.deepEqual(await readFile(thumbSingleTransfer), thumbSingleBytes);
     console.log("PASS: Chromium found only the Thumb literal prefetches supported by the selected revision.");
 
+    const a32Preload = join(directory, "a32-preload.bin");
+    const a32PreloadBytes = Buffer.alloc(24);
+    Buffer.from("08F0DFF404009FE508F090F5", "hex").copy(a32PreloadBytes);
+    await writeFile(a32Preload, a32PreloadBytes);
+    await selectFile("#file", a32Preload);
+    await poll("the A32 preload fixture", async () => (await text("#filename")) === "a32-preload.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await runNamed("analysis.set-arm-revision", '{"revision":null}');
+    await mode("Decode");
+    await poll("the named A32 preloads", async () => {
+        const rendered = await text("#viewport");
+        return rendered.includes("pli") && rendered.includes("pldw");
+    });
+    await goto("10");
+    for (const revision of [null, "armv6", "armv6t2", null]) {
+        await runNamed("analysis.set-arm-revision", JSON.stringify({ revision }));
+        await runNamed("analysis.reference-list");
+        await waitReferencePage(revision ? "Page 1 · 1 hit · End of results" : "Page 1 · 2 hits · End of results");
+        const rows = await text(referenceRows);
+        assert.match(rows, /0000000000000004.*04009FE5/);
+        if (revision) assert.doesNotMatch(rows, /08F0DFF4/);
+        else assert.match(rows, /0000000000000000.*08F0DFF4/);
+        await referenceButton("Close");
+    }
+    assert.deepEqual(await readFile(a32Preload), a32PreloadBytes);
+    console.log("PASS: Chromium listed A32 PLI references only under the unrestricted profile.");
+
     const a64Boundary = join(directory, "aarch64-source-boundary.bin");
     const a64BoundaryBytes = Buffer.alloc(24);
     Buffer.from("20000010", "hex").copy(a64BoundaryBytes, 4); // ADR X0, #4

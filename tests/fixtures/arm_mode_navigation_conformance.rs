@@ -131,6 +131,18 @@ pub fn check_a32_media_navigation() -> usize {
 }
 
 pub fn check_a32_preload_navigation() -> usize {
+    check_a32_preload(
+        0xf5df_f000,
+        "pld",
+        &[Some(ArmRevision::V6), Some(ArmRevision::V6T2)],
+    )
+}
+
+pub fn check_a32_pli_navigation() -> usize {
+    check_a32_preload(0xf4df_f000, "pli", &[None])
+}
+
+fn check_a32_preload(word: u32, mnemonic: &str, revisions: &[Option<ArmRevision>]) -> usize {
     let source = FileOffset::new(ARM_ENTRY as u64);
     let target = FileOffset::new(DESTINATION as u64);
     let operand = AddressOperand::Memory(VirtualAddress::new(0x1010));
@@ -147,25 +159,25 @@ pub fn check_a32_preload_navigation() -> usize {
             0xe59f_0000,
             [0; 2],
         );
-        let preload = word32(0xf5df_f008, instruction_order);
+        let preload = word32(word | 8, instruction_order);
         bytes[ARM_ENTRY..THUMB_START].copy_from_slice(&preload);
-        // A look-alike PLD within a marked data range points to the same target.
+        // A look-alike instruction in a marked data range would have the same target.
         bytes[0x185] = b'd';
-        bytes[THUMB_START..ARM_TAIL].copy_from_slice(&word32(0xf5df_f004, instruction_order));
+        bytes[THUMB_START..ARM_TAIL].copy_from_slice(&word32(word | 4, instruction_order));
         let load = word32(0xe59f_0000, instruction_order);
 
-        for revision in [ArmRevision::V6, ArmRevision::V6T2] {
+        for &revision in revisions {
             let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
             for command in [
                 Command::SetMode(ViewMode::Code),
-                Command::SetArmRevision(Some(revision)),
+                Command::SetArmRevision(revision),
                 Command::Goto(source),
             ] {
                 editor.dispatch(command).unwrap();
             }
             let rows = editor.code_rows(3).unwrap();
             assert_eq!(rows[0].instruction.bytes(), preload);
-            assert_eq!(rows[0].instruction.text, "pld [pc, 0x8]");
+            assert_eq!(rows[0].instruction.text, format!("{mnemonic} [pc, 0x8]"));
             assert_eq!(rows[0].operand, Some(operand));
             assert!(rows[0].branch_target().is_none());
             assert_eq!(rows[1].instruction.status, DecodeStatus::Data);
@@ -199,7 +211,7 @@ pub fn check_a32_preload_navigation() -> usize {
             assert!(editor.reference_list().is_none());
             editor.dispatch(Command::Goto(source)).unwrap();
             let rows = editor.code_rows(1).unwrap();
-            assert_eq!(rows[0].instruction.text, "pld [r0, 0x8]");
+            assert_eq!(rows[0].instruction.text, format!("{mnemonic} [r0, 0x8]"));
             assert_eq!(rows[0].operand, None);
             editor.dispatch(Command::Undo).unwrap();
             assert!(!editor.document().is_dirty());
@@ -207,11 +219,31 @@ pub fn check_a32_preload_navigation() -> usize {
             preload_references(&mut editor, target, Some(&preload), &load);
             assert!(!editor.document().is_dirty());
             cases += 1;
+
+            if revision.is_none() {
+                for older_profile in [ArmRevision::V6, ArmRevision::V6T2] {
+                    editor
+                        .dispatch(Command::SetArmRevision(Some(older_profile)))
+                        .unwrap();
+                    assert!(editor.reference_list().is_none());
+                    editor.dispatch(Command::Goto(source)).unwrap();
+                    let rows = editor.code_rows(1).unwrap();
+                    assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
+                    assert_eq!(rows[0].instruction.bytes(), preload);
+                    assert!(rows[0].branch_number.is_none() && rows[0].operand.is_none());
+                    preload_references(&mut editor, target, None, &load);
+                    editor.dispatch(Command::SetArmRevision(None)).unwrap();
+                    assert!(editor.reference_list().is_none());
+                    preload_references(&mut editor, target, Some(&preload), &load);
+                    cases += 1;
+                }
+            }
         }
 
         // A clean fixture with the edited register has only the load hit.
         let mut edited = bytes.clone();
-        edited[ARM_ENTRY..THUMB_START].copy_from_slice(&word32(0xf5d0_f008, instruction_order));
+        edited[ARM_ENTRY..THUMB_START]
+            .copy_from_slice(&word32((word & !0x000f_0000) | 8, instruction_order));
         let mut editor = Editor::new(Document::new(MemorySource::new(edited)), false);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         preload_references(&mut editor, target, None, &load);

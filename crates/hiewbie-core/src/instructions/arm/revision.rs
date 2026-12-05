@@ -46,12 +46,9 @@ pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encodin
     {
         let word = u32::from_le_bytes(word);
         // Some instructions share backend opcode variants with old encodings.
-        // MOVW is reported as MOV. PLDW has the general PLD shape.
+        // MOVW is reported as MOV.
         if matches!(instruction.opcode, MOV) && word & 0x0ff0_0000 == 0x0300_0000 {
             return profile == ArmRevision::V6T2;
-        }
-        if instruction.opcode == PLD && word & 0x0040_0000 == 0 {
-            return false;
         }
     }
     match instruction.opcode {

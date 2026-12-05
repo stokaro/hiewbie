@@ -24,6 +24,11 @@ fn a32_preload_uses_checked_elf_mappings_for_decode_and_references() {
 }
 
 #[test]
+fn a32_pli_reference_tracks_the_active_arm_profile() {
+    assert_eq!(mode_navigation::check_a32_pli_navigation(), 15);
+}
+
+#[test]
 fn returning_to_thumb_reference_hits_keeps_scanned_it_state() {
     assert_eq!(mode_navigation::check_thumb_reference_history(), 4);
 }
