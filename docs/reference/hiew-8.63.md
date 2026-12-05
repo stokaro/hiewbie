@@ -1776,10 +1776,11 @@ imports retain the summary after F7. On separately linked LE and LX fixtures,
 paired Windows runs from Hex and Decode confirmed the object selection, import
 list, OldHdr and NewHdr returns, and F5 Entry at linear address `10000h`.
 Selecting the second object reached `20000h`. Decode started at the object,
-including when its bytes were already visible. HIEW uses automatic 16-bit
-Decode at the unmapped DOS header. This hiewbie revision uses the LE/LX
-32-bit default there. Both display automatic 32-bit Decode in mapped objects.
-[Linked header navigation replays](../evidence/hiew-8.63-windows-linear-headers.json)
+including when its bytes were already visible. A separate set of paired
+Windows runs followed 72 file positions in Decode. Both programs use automatic
+16-bit Decode through the DOS prefix, including a gap after the declared DOS
+load, and switch to automatic 32-bit Decode at the LE or LX signature.
+[Linked header navigation and DOS prefix replays](../evidence/hiew-8.63-windows-linear-headers.json)
 
 The Windows comparison against `2b42481` matched all 9,984 glyph and color
 cells in 16 panel states across both sizes. Two native macOS ARM64 PTY cases checked module selection,
@@ -1817,6 +1818,15 @@ keeps the active mask. Enter follows the selected export and switches to
 Decode. Reopening from Decode shows packed NE addresses. Hiewbie uses the
 loader records and checks target availability and document generation before
 changing the cursor and view.
+
+A paired Windows run on Win16 and OS/2 files linked with two stored segments
+verified F6 selection before and after a segment jump, GoHdr and Ctrl+F2 raw
+positions, F5 Entry, and the inactive SelfLd action. In the export list opened
+from GoHdr, HIEW showed the packed address and hiewbie showed the physical
+file offset. Both followed `Probe` to `NE.00010000`. Backspace returned
+hiewbie to the Hex origin at `70h`. HIEW remained at the export in Decode.
+[Linked NE navigation measurements](../evidence/hiew-8.63-windows-ne-headers.json)
+
 On the generated iterated-segment fixtures, Enter in SegTbl opened the
 packed stream at `NE.00040000`. F5 Entry from Hex selected the stored byte
 at `NE.00040006` while keeping the aligned row at `.00040000`. A separate

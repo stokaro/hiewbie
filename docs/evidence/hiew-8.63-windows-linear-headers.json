@@ -912,5 +912,73 @@
       "crates/hiewbie/src/terminal/structure_tests.rs::linear_object_jump_starts_decode_at_the_selected_object",
       "crates/hiewbie/tests/structures_cli.rs::legacy_export_targets_follow_entry_edits_undo_and_exact_save"
     ]
+  },
+  "dos_prefix_decode_replays": {
+    "candidate": {
+      "source_commit": "24d6cb4905f421f769525b5e18cab24d9f786d12",
+      "target": "x86_64-pc-windows-msvc, statically linked CRT"
+    },
+    "reference": "Registered HIEW 8.63 in the Windows Server Core 2022 x64 console",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "paired_replays": 8,
+    "verified_title_positions": 72,
+    "fixtures_and_positions": [
+      {
+        "fixtures": "The separately linked import-le.exe and import-lx.exe from linked_header_navigation_replays.",
+        "checked_signature_file_offset": "0x80",
+        "automatic_16_bit_offsets": [
+          "0",
+          "3F",
+          "40",
+          "7F"
+        ],
+        "automatic_32_bit_offsets_in_both_files": [
+          "80",
+          "81",
+          "100"
+        ],
+        "automatic_32_bit_le_offsets": [
+          "1C7",
+          "1C8",
+          "11C8"
+        ],
+        "automatic_32_bit_lx_offsets": [
+          "1CF",
+          "1D0",
+          "1D6"
+        ]
+      },
+      {
+        "fixtures": "Use with_tables(false) and with_tables(true) from tests/fixtures/linear_images.rs. Set the little-endian DOS last-page byte count at file offset 2 to 0100h, leaving e_lfanew at 0140h.",
+        "checked_signature_file_offset": "0x140",
+        "automatic_16_bit_offsets": [
+          "0",
+          "40",
+          "FF",
+          "100",
+          "110",
+          "13F"
+        ],
+        "automatic_32_bit_offsets_in_both_files": [
+          "140",
+          "141"
+        ]
+      }
+    ],
+    "actions": "Enter Decode, then use F5 with each listed physical offset. Inspect the active mode and numeric title in the settled frame.",
+    "observations": "Both titles report automatic 16-bit Decode throughout the measured prefix and switch to automatic 32-bit Decode at the checked signature. The gap between the declared DOS end and the signature stays in the 16-bit mode. The linked mapped positions show their linear addresses, and the other positions show physical offsets.",
+    "automated_regressions": [
+      "crates/hiewbie-core/src/formats/linear_tests.rs::linear_decode_switches_width_at_the_checked_new_header verifies the actual opcode length, stops a truncated instruction at the signature, tests a manual override, and retains the 32-bit default if the DOS stub fails validation.",
+      "crates/hiewbie/src/terminal/structure_tests.rs::linear_header_jumps_track_the_automatic_decode_width checks the title and cursor through GoHdr, OldHdr Image, Entry, and Backspace."
+    ]
   }
 }
