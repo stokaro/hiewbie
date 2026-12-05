@@ -128,7 +128,8 @@ fn symbol_records_and_notes_are_bounded_without_inventing_targets() {
 #[test]
 fn symbols_reject_stale_images_and_keep_unresolved_record_navigation() {
     let (mut document, image) = document();
-    document.overwrite(FileOffset::new(0x460), b"E").unwrap();
+    // Keep a named export with an empty EAT entry alongside the real forwarder.
+    document.overwrite(FileOffset::new(0x440), &[0; 4]).unwrap();
     assert!(inspect(&mut document, &image).is_err());
     let mut editor = Editor::new(document, false);
     editor.refresh_symbols();

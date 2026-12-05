@@ -218,6 +218,7 @@ pub enum Command {
     GotoSymbolRecord(usize),
     GotoStructure(StructureRef),
     GotoStructureInCode(StructureRef),
+    GotoStructureInHex(StructureRef),
     GotoStructureRecord(StructureRef),
     SelectSlice(usize),
     SetDecodeMode(Option<DecodeMode>),
@@ -1886,6 +1887,7 @@ impl<S: ByteSource> Editor<S> {
                 | Command::GotoSymbolRecord(_)
                 | Command::GotoStructure(_)
                 | Command::GotoStructureInCode(_)
+                | Command::GotoStructureInHex(_)
                 | Command::GotoStructureRecord(_)
         )
         .then(|| self.navigation_position());
@@ -2353,6 +2355,7 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoStructure(selection)
             | Command::GotoStructureInCode(selection)
+            | Command::GotoStructureInHex(selection)
             | Command::GotoStructureRecord(selection) => {
                 self.refresh_analysis();
                 let image = self
@@ -2391,8 +2394,13 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.symbol_mode = None;
                 self.analysis.walk.clear();
                 self.cursor = range.offset;
-                if matches!(command, Command::GotoStructureInCode(_)) {
-                    self.set_mode(ViewMode::Code);
+                match command {
+                    Command::GotoStructureInCode(_) => self.set_mode(ViewMode::Code),
+                    Command::GotoStructureInHex(_) => {
+                        self.set_mode(ViewMode::Hex);
+                        return Ok(Effect::PositionViewport(range.offset));
+                    }
+                    _ => {}
                 }
             }
             Command::GotoSymbol(index) | Command::GotoSymbolRecord(index) => {
@@ -2408,26 +2416,32 @@ impl<S: ByteSource> Editor<S> {
                     .get(index)
                     .ok_or_else(|| analysis_error("no such symbol record"))?;
                 let target = symbol.target;
-                let offset = if matches!(command, Command::GotoSymbolRecord(_)) {
-                    symbol.record.offset
-                } else {
-                    if target == SymbolTarget::Unavailable {
+                let follow_target = matches!(command, Command::GotoSymbol(_));
+                let offset = match (follow_target, target) {
+                    (false, _) => symbol.record.offset,
+                    (true, SymbolTarget::Unavailable) => {
                         return Err(analysis_error(
                             "this symbol has no file-backed target; inspect its metadata record instead",
                         ));
                     }
-                    target
-                        .file_offset(
-                            self.executable().ok_or_else(|| {
+                    (true, SymbolTarget::PeExportForwarder(source)) => {
+                        if source.end().map_err(analysis_error)?.get() > self.document.len() {
+                            return Err(analysis_error("forwarder string is outside the document"));
+                        }
+                        source.offset
+                    }
+                    (true, target) => {
+                        target
+                            .file_offset(self.executable().ok_or_else(|| {
                                 analysis_error("executable mapping is unavailable")
-                            })?,
-                        )
-                        .map_err(analysis_error)?
+                            })?)
+                            .map_err(analysis_error)?
+                    }
                 };
                 if offset.get() >= self.document.len() {
                     return Err(analysis_error("symbol position is outside the document"));
                 }
-                let symbol_mode = if matches!(command, Command::GotoSymbol(_)) {
+                let symbol_mode = if follow_target {
                     target.instruction_mode()
                 } else {
                     None
@@ -2442,6 +2456,10 @@ impl<S: ByteSource> Editor<S> {
                     self.analysis.anchor_thumb_symbol(offset);
                 }
                 self.cursor = offset;
+                if follow_target && matches!(target, SymbolTarget::PeExportForwarder(_)) {
+                    self.set_mode(ViewMode::Hex);
+                    return Ok(Effect::PositionViewport(offset));
+                }
             }
             Command::SetDecodeMode(mode) => {
                 self.analysis.interpretation.mode = mode;

@@ -223,14 +223,23 @@ fn address<S: ByteSource>(
     Ok(address)
 }
 
-/// The string stops at the first mapping boundary, overlap, explicit RVA end,
-/// or NUL. This prevents a short name from being read into adjacent mappings.
 fn name<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
     rva: u64,
     limit: u64,
 ) -> Result<String, FormatError> {
+    let bytes = name_bytes(reader, image, rva, limit)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Stop at the first mapping boundary, overlap, explicit RVA end, or NUL.
+fn name_bytes<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    rva: u64,
+    limit: u64,
+) -> Result<Vec<u8>, FormatError> {
     if rva == 0 || rva >= limit {
         return Err(reader.invalid("invalid PE symbol name RVA", 0));
     }
@@ -254,11 +263,11 @@ fn name<S: ByteSource>(
     let end = offset
         .checked_add(length)
         .ok_or_else(|| reader.invalid("PE symbol string range overflow", offset))?;
-    let text = reader.c_string(offset, end)?;
-    if text.is_empty() {
+    let bytes = reader.c_string_bytes(offset, end)?;
+    if bytes.is_empty() {
         return Err(reader.invalid("empty PE symbol name", offset));
     }
-    Ok(text)
+    Ok(bytes)
 }
 
 fn mapped_table<S: ByteSource>(
@@ -387,9 +396,13 @@ fn push_export<S: ByteSource>(
         )?;
         (SymbolTarget::Unavailable, "empty export address".to_owned())
     } else if (directory.rva..directory_end).contains(&rva) {
-        let forwarder = name(reader, image, rva, directory_end)?;
+        let bytes = name_bytes(reader, image, rva, directory_end)?;
+        let length = bytes.len() as u64 + 1; // Include the stored terminator.
+        let offset = map(reader, image, rva, length)?;
+        let source = reader.range(offset, length)?;
+        let forwarder = String::from_utf8_lossy(&bytes);
         (
-            SymbolTarget::Unavailable,
+            SymbolTarget::PeExportForwarder(source),
             format!("forwarder to {forwarder}; external target unresolved"),
         )
     } else {

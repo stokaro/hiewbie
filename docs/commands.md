@@ -54,6 +54,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.symbol-record` | Global zero-based parsed entry index | Follow the exact interpreted source record, including unresolved entries |
 | `navigate.structure-target` | `StructureRef` with generation, slice and record index | Follow a complete checked target span; reject missing/empty targets and stale selections before movement |
 | `navigate.structure-decode` | `StructureRef` with generation, slice and record index | Follow a checked structure target and switch to Decode as one navigation step |
+| `navigate.structure-hex` | `StructureRef` with generation, slice and record index | Follow a checked structure target and switch to Hex as one navigation step |
 | `navigate.structure-record` | `StructureRef` with generation, slice and record index | Follow the exact metadata record bytes independently of interpretation status |
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
@@ -1557,6 +1558,12 @@ ordinary Goto uses a file offset.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter follows a checked slot. R follows the selected lookup or DLL descriptor.
+In F9 Exports, Enter on a forwarded export opens the stored forwarder string
+in Hex. R follows the export table entry. The external definition stays
+unresolved. `--exports` prints the string and table entry file ranges separately.
+F10 Dir shows stored directory addresses and sizes. F5 or Enter opens a checked
+payload in Hex, including a file-backed certificate, and R inspects the
+descriptor. Esc returns to the PE header.
 Alt+F6 opens the PE resource-string list. F9 opens a case-insensitive mask
 over the complete string, so `b*` matches `Beta`. Inside the filter, F1 opens
 Help, Page Up clears the field, Page Down recalls an accepted mask, Enter

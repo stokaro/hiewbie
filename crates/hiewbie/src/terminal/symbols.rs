@@ -85,6 +85,9 @@ impl<S: ByteSource> Ui<S> {
                     SymbolTarget::ThumbFile(offset) => format!("Thumb FO {:X}", offset.get()),
                     SymbolTarget::File(offset) => format!("FO {:X}", offset.get()),
                     SymbolTarget::ImportSlot(address) => format!("slot VA {:X}", address.get()),
+                    SymbolTarget::PeExportForwarder(source) => {
+                        format!("forwarder FO {:X}", source.offset.get())
+                    }
                     SymbolTarget::Unavailable => "no target".to_owned(),
                 };
                 let library = symbol
@@ -117,6 +120,11 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
                 let symbol = &table.entries[index];
+                if matches!(symbol.target, SymbolTarget::PeExportForwarder(_)) {
+                    lines[1] = Line::raw(
+                        "Enter forwarder string in Hex / R export table entry / Esc close",
+                    );
+                }
                 lines.push(Line::raw(format!(
                     "Record FO {:X}+{:X}; {}",
                     symbol.record.offset.get(),

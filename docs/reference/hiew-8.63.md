@@ -1518,6 +1518,18 @@ selection, columns, and available commands.
 | F9 | Enter on forwarded export ordinal 2 opens the stored forwarder string in Hex at file offset `B90h`. | Enter keeps the exported symbol selected. The details show the forwarder and the export table entry at file offset `B44h`. |
 | F12 | After Down, Enter follows the second resource payload at file offset `D04h` in Decode. | The same sequence reaches `D04h` through the shared structure list. |
 
+An additional registered run at 80×25 on each fixture observed F5 and Enter
+opening the selected Export directory in Hex at file offset `B00h`. F5 on
+the absent Exception directory kept the table open. F5 on Security opened
+the file-only certificate table at `1300h`. Within Imports, F7 opened a
+separate ordinary DLL list and F8 opened the delay DLL list.
+
+Hiewbie's F10 now starts with the stored data-directory entries and uses F5
+or Enter to open checked payloads in Hex. F9 opens the checked forwarder
+string in Hex and keeps the table entry available through R. Both jumps place
+the destination on the first byte row. The F7 DLL submenus and the remaining
+table layout differences are open.
+
 Generate the two fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
 [paired PE table record](../evidence/hiew-8.63-windows-pe-workflows.json)

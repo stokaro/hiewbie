@@ -333,9 +333,18 @@ pub enum StructureKind {
     Section,
     Relocation,
     DataDirectory,
+    /// Stored PE data-directory fields. Index 4 uses a file offset, other indices use RVAs.
+    PeDirectory {
+        index: usize,
+        address: u64,
+        size: u64,
+    },
     Resource,
     ResourceData,
-    ResourceString { id: u16, language: u16 },
+    ResourceString {
+        id: u16,
+        language: u16,
+    },
     Certificate,
     DebugDirectory,
     DebugData,
@@ -358,7 +367,7 @@ impl fmt::Display for StructureKind {
             Self::Section => "section",
             Self::Segment => "segment",
             Self::Relocation => "relocation",
-            Self::DataDirectory => "data directory",
+            Self::DataDirectory | Self::PeDirectory { .. } => "data directory",
             Self::Resource => "resource",
             Self::ResourceData => "resource data",
             Self::ResourceString { .. } => "resource string",

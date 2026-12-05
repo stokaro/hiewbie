@@ -70,6 +70,8 @@ pub enum SymbolTarget {
     ThumbFile(FileOffset),
     File(FileOffset),
     ImportSlot(VirtualAddress),
+    /// Local metadata naming an external export. Its definition remains unresolved.
+    PeExportForwarder(FileRange),
     Unavailable,
 }
 
@@ -89,7 +91,7 @@ impl SymbolTarget {
             }
             Self::Thumb(address) => image.va_to_file(VirtualAddress::new(address.get() & !1))?,
             Self::File(offset) | Self::ArmFile(offset) | Self::ThumbFile(offset) => offset,
-            Self::Unavailable => return Err(AddressError::Unmapped),
+            Self::PeExportForwarder(_) | Self::Unavailable => return Err(AddressError::Unmapped),
         };
         if image.slice.contains(offset) {
             Ok(offset)

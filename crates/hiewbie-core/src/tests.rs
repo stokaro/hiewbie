@@ -964,6 +964,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::GotoSymbolRecord(0),
         Command::GotoStructure(structure),
         Command::GotoStructureInCode(structure),
+        Command::GotoStructureInHex(structure),
         Command::GotoStructureRecord(structure),
         Command::SelectSlice(0),
         Command::SetDecodeMode(None),

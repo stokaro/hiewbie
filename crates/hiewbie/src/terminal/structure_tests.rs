@@ -1,7 +1,7 @@
 use super::pe_checksum_fixture as pe;
 use super::*;
 use crate::terminal::linear_fixture as linear;
-use hiewbie_core::formats::{StructureKind, StructureStatus};
+use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
@@ -1101,6 +1101,107 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x504);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn pe_directory_rva_and_enter_open_checked_bytes_in_hex() {
+    for (bits, machine, directory) in [(32, 0x14c, 0xf8), (64, 0x8664, 0x108)] {
+        let mut original = pe_directories::sample(machine);
+        // A stored export range and a real COFF descriptor that must stay in T.
+        pe_directories::dword(&mut original, directory, 0x1000);
+        pe_directories::dword(&mut original, directory + 4, 0x10);
+        original[directory + 3 * 8..directory + 4 * 8].fill(0);
+        pe_directories::dword(&mut original, 0x8c, 0x7a0);
+        pe_directories::dword(&mut original, 0x90, 1);
+        pe_directories::dword(&mut original, 0x7b2, 4);
+        let mut ui = ui(&original);
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(10));
+        let panel = screen(&mut ui, 100, 25);
+        assert!(
+            panel.contains("RVA 00001000    00000010"),
+            "PE{bits}\n{panel}"
+        );
+        assert!(panel.contains("Target FO 200+10"), "PE{bits}\n{panel}");
+        assert!(!panel.contains("COFF.SymbolTable"), "PE{bits}\n{panel}");
+        assert!(panel.lines().last().unwrap().contains("RVA"));
+
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), 0x200);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert!(ui.dialog.is_none());
+        ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(ui.editor.cursor().get(), 0);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(10));
+        for _ in 0..3 {
+            key(&mut ui, KeyCode::Down);
+        }
+        let history = ui.editor.navigation_order();
+        key(&mut ui, KeyCode::F(5));
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.message.contains("no file-backed target"));
+        assert_eq!(ui.editor.cursor().get(), 0);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert_eq!(ui.editor.navigation_order(), history);
+        assert!(ui.dialog.is_some());
+
+        key(&mut ui, KeyCode::Down);
+        assert!(screen(&mut ui, 100, 25).contains("FO 00000780    00000020"));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 0x780);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert!(ui.dialog.is_none());
+        let hex = screen(&mut ui, 100, 25);
+        assert!(hex.lines().nth(1).unwrap().contains("CERT"), "{hex}");
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_directory_list_keeps_raw_unknown_payloads_and_budget_suffixes_reachable() {
+    let original = pe_directories::sample(0x14c);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(10));
+    key(&mut ui, KeyCode::End);
+    assert!(screen(&mut ui, 100, 25).contains("RVA 000012E0    00000004"));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), 0x4e0);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(10));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), 0x178);
+    assert_eq!(bytes(&mut ui), original);
+
+    let original = pe_directories::many_directory_entries_sample(formats::MAX_FORMAT_RECORDS + 10);
+    let mut ui = super::ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(10));
+    key(&mut ui, KeyCode::End);
+    let panel = screen(&mut ui, 100, 25);
+    assert!(panel.contains("PE.DirectoryTable.RawSuffix"), "{panel}");
+    let raw = ui
+        .editor
+        .executable()
+        .unwrap()
+        .records
+        .last()
+        .unwrap()
+        .record;
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert!(ui.dialog.is_some());
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor(), raw.offset);
+    assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), original);
 }
 

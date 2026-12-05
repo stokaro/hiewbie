@@ -274,7 +274,11 @@ fn descriptor<S: ByteSource>(
         image,
         StructureRecord {
             name: format!("PE.Directory[{index}] {name}"),
-            kind: StructureKind::DataDirectory,
+            kind: StructureKind::PeDirectory {
+                index,
+                address,
+                size,
+            },
             record: reader.range(offset, 8)?,
             target,
             status,

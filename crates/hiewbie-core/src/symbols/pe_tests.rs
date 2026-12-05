@@ -178,7 +178,13 @@ fn pe32_and_pe64_keep_aliases_ordinals_forwarders_and_iat_slots_distinct() {
             table.entries[0].target.file_offset(&image).unwrap(),
             FileOffset::new(0x800)
         );
-        assert_eq!(table.entries[2].target, SymbolTarget::Unavailable);
+        assert_eq!(
+            table.entries[2].target,
+            SymbolTarget::PeExportForwarder(crate::formats::FileRange {
+                offset: FileOffset::new(0x300),
+                len: 10,
+            })
+        );
         assert!(table.entries[2].detail.contains("other.#12"));
         assert_eq!(
             table.entries[2].target.file_offset(&image),

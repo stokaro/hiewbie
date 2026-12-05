@@ -100,7 +100,11 @@ impl AnalysisPage {
             .iter()
             .enumerate()
             .filter(move |(_, row)| match self {
-                Self::PeDirectories => row.kind == StructureKind::DataDirectory,
+                Self::PeDirectories => match row.kind {
+                    StructureKind::PeDirectory { .. } => true,
+                    StructureKind::DataDirectory => row.name.starts_with("PE.Directory"),
+                    _ => false,
+                },
                 Self::PeResources => row.kind == StructureKind::ResourceData,
                 Self::PeResourceStrings => {
                     matches!(row.kind, StructureKind::ResourceString { .. })
@@ -129,6 +133,7 @@ enum AnalysisAction {
     Page(AnalysisPage),
     Tls,
     Timestamp,
+    PeDirectoryTarget,
     ResourceFilter,
     SortLegacyExports(legacy_exports::Sort),
     FilterLegacyExports,
@@ -174,6 +179,12 @@ fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 14] {
             .documented("Toggle UTC timestamp display"),
     ]
 }
+
+const PE_DIRECTORY_BINDINGS: &[Binding<AnalysisAction>] = &[
+    Binding::new(1, "Help", AnalysisAction::Help),
+    Binding::new(5, "RVA", AnalysisAction::PeDirectoryTarget)
+        .documented("Follow the selected directory's checked bytes in Hex"),
+];
 
 const PE_RESOURCE_STRING_BINDINGS: &[Binding<AnalysisAction>] =
     &[Binding::new(9, "Filter", AnalysisAction::ResourceFilter)
@@ -714,6 +725,12 @@ impl<S: ByteSource> Ui<S> {
 
     fn analysis_dispatch(&mut self, command: Command, notice: &str) -> bool {
         match self.editor.dispatch(command) {
+            Ok(Effect::PositionViewport(offset)) if self.editor.mode() == ViewMode::Hex => {
+                self.top = offset.get();
+                self.hex_unaligned = true;
+                self.hint(notice);
+                true
+            }
             Ok(_) => {
                 self.notice(notice);
                 true
@@ -743,6 +760,11 @@ impl<S: ByteSource> Ui<S> {
                     &PE_SECTION_BINDINGS,
                     Bar::Compact,
                     HelpTopic::PeSections,
+                )),
+                AnalysisPage::PeDirectories => Some(use_bindings(
+                    PE_DIRECTORY_BINDINGS,
+                    Bar::TwelveSlots,
+                    HelpTopic::PeHeader,
                 )),
                 _ => None,
             };
@@ -994,6 +1016,16 @@ impl<S: ByteSource> Ui<S> {
             AnalysisAction::ResourceFilter => {
                 dialog.resource_filter_input =
                     Some(Box::new(TextField::filter(dialog.resource_filter.source())));
+            }
+            AnalysisAction::PeDirectoryTarget => {
+                if dialog.rows_stale(self.editor.executable()) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else if let Some(selection) = self.structure_selection(dialog) {
+                    return self.analysis_dispatch(
+                        Command::GotoStructureInHex(selection),
+                        "Moved to the directory bytes in Hex",
+                    );
+                }
             }
             AnalysisAction::Timestamp => dialog.timestamp_utc = !dialog.timestamp_utc,
             AnalysisAction::Follow(command, notice) => {
@@ -1423,7 +1455,8 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Enter => match dialog.page {
                 page if page.is_symbols() => {
                     if let Some(index) = self.symbol_index(page, dialog.selected) {
-                        close = self.analysis_dispatch(Command::GotoSymbol(index), "Moved to symbol bytes; import targets are pointer slots, not resolved external code");
+                        close = self
+                            .analysis_dispatch(Command::GotoSymbol(index), "Moved to symbol bytes");
                     }
                 }
                 AnalysisPage::Profiles => {
@@ -1460,6 +1493,10 @@ impl<S: ByteSource> Ui<S> {
                     close = self.follow_file_layout_range(&dialog, false);
                 }
                 AnalysisPage::PeResourceStrings => {}
+                AnalysisPage::PeDirectories => {
+                    close =
+                        self.run_analysis_binding(&mut dialog, AnalysisAction::PeDirectoryTarget);
+                }
                 page if page.is_structures() => {
                     if let Some(selection) = self.structure_selection(&dialog) {
                         close = self.analysis_dispatch(

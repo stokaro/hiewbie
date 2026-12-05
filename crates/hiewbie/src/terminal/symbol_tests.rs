@@ -73,13 +73,25 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(9));
     key(&mut ui, KeyCode::Down);
-    key(&mut ui, KeyCode::Enter);
-    assert!(ui.dialog.is_some());
-    assert_eq!(ui.editor.cursor().get(), 0x200);
-    assert!(ui.message.contains("no file-backed target"));
+    assert!(screen(&mut ui, 100, 25).contains("forwarder FO 490"));
     key(&mut ui, KeyCode::Char('r'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x444);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0x490);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    let hex = screen(&mut ui, 100, 25);
+    assert!(
+        hex.lines().nth(1).unwrap().contains("other.forward"),
+        "{hex}"
+    );
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('n'));
     assert!(screen(&mut ui, 80, 25).contains("3 parsed entries"));
@@ -87,6 +99,30 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), 0x340);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn edited_pe_forwarder_cannot_be_followed_from_a_stale_row() {
+    let original = fixtures::pe64();
+    let mut ui = ui(&original);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 100, 25).contains("forwarder FO 490"));
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x490), b"X")
+        .unwrap();
+    let history = ui.editor.navigation_order();
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.message.contains("stale"));
+    assert!(ui.dialog.is_some());
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.navigation_order(), history);
 }
 
 #[test]

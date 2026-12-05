@@ -1,7 +1,10 @@
 //! Generate paired PE32 and PE32+ fixtures for the four H21 table workflows.
 
 #[path = "pe_directories.rs"]
-#[allow(dead_code, reason = "The shared fixture module supplies other PE scenarios")]
+#[allow(
+    dead_code,
+    reason = "The shared fixture module supplies other PE scenarios"
+)]
 mod directories;
 #[path = "pe_loader.rs"]
 mod loader;

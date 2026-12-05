@@ -115,6 +115,7 @@ pub(crate) fn write<S: ByteSource>(
                 "pointer slot VA {:016X} (not resolved external code)",
                 address.get()
             )?,
+            SymbolTarget::PeExportForwarder(_) => write!(output, "external export unresolved")?,
             SymbolTarget::Unavailable => write!(output, "unavailable")?,
         }
         match symbol.target.file_offset(image) {
@@ -128,6 +129,14 @@ pub(crate) fn write<S: ByteSource>(
             symbol.record.len,
             escaped_text(&symbol.detail)
         )?;
+        if let SymbolTarget::PeExportForwarder(source) = symbol.target {
+            writeln!(
+                output,
+                "    Forwarder string: FO {:016X}+{:X}",
+                source.offset.get(),
+                source.len,
+            )?;
+        }
         let auxiliaries = table.coff_auxiliaries(index);
         let shown = auxiliary_remaining.min(auxiliaries.len());
         for (index, row) in auxiliaries.iter().take(shown).enumerate() {

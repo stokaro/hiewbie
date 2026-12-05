@@ -543,7 +543,7 @@ command_catalog! {
         [] => Command::OpenExtensions;
     Command::RunExtension(operation) => "extensions.run", "Run a validated portable extension operation", Editor,
         [operation: Operation => operation] => Command::RunExtension(operation);
-    Command::GotoSymbol(index) => "navigate.symbol", "Follow a file-backed symbol definition or import pointer slot", Editor,
+    Command::GotoSymbol(index) => "navigate.symbol", "Follow a checked definition, import pointer slot, or PE forwarder string", Editor,
         [index: usize => index] => Command::GotoSymbol(index);
     Command::GotoSymbolRecord(index) => "navigate.symbol-record", "Follow the backing metadata record for a symbol", Editor,
         [index: usize => index] => Command::GotoSymbolRecord(index);
@@ -669,6 +669,8 @@ command_catalog! {
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructure(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::GotoStructureInCode(reference) => "navigate.structure-decode", "Follow a checked metadata target and open Decode", Editor,
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureInCode(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
+    Command::GotoStructureInHex(reference) => "navigate.structure-hex", "Follow a checked metadata target and open Hex", Editor,
+        [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureInHex(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::GotoStructureRecord(reference) => "navigate.structure-record", "Go to the exact backing bytes of a metadata record", Editor,
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureRecord(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::SelectSlice(index) => "analysis.select-slice", "Select a universal Mach-O image independently of host CPU", Editor,

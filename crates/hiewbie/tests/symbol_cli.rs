@@ -73,7 +73,9 @@ fn cli_distinguishes_definition_import_slot_forwarder_and_source_records() {
     assert!(exports.contains("export entry_symbol"));
     assert!(exports.contains("VA 0000000140001000; file FO 0000000000000200"));
     assert!(exports.contains("other.forward"));
-    assert!(exports.contains("Target: unavailable; no unambiguous file-backed target"));
+    assert!(exports.contains("Target: external export unresolved"));
+    assert!(exports.contains("Record: FO 0000000000000444+4; forwarder to other.forward"));
+    assert!(exports.contains("Forwarder string: FO 0000000000000490+E"));
     let all = text(invoke(&path, "--symbols"));
     assert!(all.contains("Parsed symbols (3)"));
     assert!(all.contains("Coverage notes"));

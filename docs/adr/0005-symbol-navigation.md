@@ -59,7 +59,8 @@ identities across edits. Duplicate names and export aliases retain their records
 | `Thumb` | ARM Thumb definition with an instruction-state hint | Remove the state bit for byte translation and supply an advisory Thumb decoder hint |
 | `File` | Checked section-relative definition in a relocatable object | Use its global file position within the selected slice |
 | `ImportSlot` | PE IAT pointer storage | Follow the slot bytes, without resolving or following the stored external address |
-| `Unavailable` | Unresolved name, forwarder, alias, absolute value, or another value without an interpreted file target | Reject target navigation; keep record navigation available |
+| `PeExportForwarder` | Stored PE export forwarder string and its terminator | Open the checked string in Hex and leave the external definition unresolved |
+| `Unavailable` | Unresolved name, alias, absolute value, or another value without an interpreted file target | Reject target navigation; keep record navigation available |
 
 Target validation precedes cursor and decoder-context changes. Unmapped,
 ambiguous, zero-fill, or invalid destinations produce an error. Some formats
@@ -92,9 +93,10 @@ entries, or IAT entries for the unbound fallback.
 
 Exports preserve named aliases and ordinal-only entries. Records identify EAT
 entries. Empty unnamed EAT holes are skipped; a named empty entry is displayed
-without a target. Forwarder strings must terminate within the export-directory
-RVA interval and remain unresolved. Other exports retain their VA, with checked
-file translation when followed.
+without a target. A forwarder exposes the exact file span of its stored string
+and terminator inside the export directory. The string and EAT entry have
+separate navigation routes. The external definition remains unresolved.
+Other exports retain their VA, with checked file translation when followed.
 
 Delay-load descriptors support RVA fields in PE32 and PE32+ and legacy VA
 fields in PE32. Both forms use the checked import name table, including ordinal

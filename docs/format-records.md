@@ -168,10 +168,11 @@ document generation, selected image range, selected fat-member index, and record
 index. `GotoStructure` (`navigate.structure-target`) and `GotoStructureRecord`
 (`navigate.structure-record`) refresh analysis and validate all those identifiers
 before using the selection. `GotoStructureInCode` (`navigate.structure-decode`)
-uses the same validation before moving the cursor and switching to Decode. A byte
-edit or slice change therefore invalidates an old selection, even when the same array index exists in the new result. The
-exhausted generation value is also rejected. Empty, missing, stale, overflowing,
-or out-of-document destinations fail before cursor and decoder-context changes.
+and `GotoStructureInHex` (`navigate.structure-hex`) apply the same validation
+when they change the view and cursor together. A byte edit or slice change
+invalidates an old selection even when the same array index exists in the new
+result. The exhausted generation value is also rejected. Empty, missing, stale,
+overflowing, or out-of-document destinations fail before cursor and decoder-context changes.
 
 Successful navigation clears any previous symbol-derived decoder hint and moves
 to the chosen span. It does not edit bytes, apply relocations, repair headers,
@@ -237,13 +238,17 @@ HIEW followed the section start while hiewbie reported the incomplete raw
 span and stayed in the Object table. The surviving bytes remain available
 through direct file offsets.
 
-In the PE header overview, F10 opens the directory inventory, F11 goes to the
-first stored TLS callback when it has checked file backing, and F12 lists
-resource data entries. An absent or unmappable first callback leaves the
-header and cursor in place. T opens the complete structure list, including
-each TLS callback record and its checked target. F8
-returns to the header overview; Enter and R follow the selected content and
-metadata respectively.
+In the PE header overview, F10 opens the data directories in stored order and
+shows their addresses and sizes. Security displays a file offset. F5 or Enter
+opens a checked payload in Hex, R opens the descriptor bytes, and Esc returns
+to the header. An absent or unmappable payload leaves the selection and editor
+position in place. COFF tables remain browsable through T and N.
+
+F11 goes to the first stored TLS callback when it has checked file backing.
+An absent or unmappable callback leaves the header and cursor in place. F12
+lists the resource data entries. T opens the complete structure list, including
+each TLS callback record and its checked target. In T, Enter follows the selected
+content and R follows the metadata. F8 returns to the header overview.
 
 The optional header supplies a directory inventory. Each descriptor exposes its
 exact eight bytes and a complete checked destination, where available. Absent
