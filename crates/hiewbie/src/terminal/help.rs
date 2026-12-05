@@ -1433,7 +1433,10 @@ const PE_IMPORTS: &[Entry] = &[
         "Go to the selected symbol or DLL descriptor's file bytes",
     ),
     key("N", "Show all parsed symbols"),
-    key("Escape", "Close the picker or return to the PE summary"),
+    key(
+        "Escape",
+        "Close the picker or mask, or return to the PE summary",
+    ),
 ];
 
 const PE_EXPORTS: &[Entry] = &[

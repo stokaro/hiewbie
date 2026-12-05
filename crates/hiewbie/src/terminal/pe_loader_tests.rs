@@ -254,3 +254,125 @@ fn decode_suppresses_ambiguous_imports_and_escapes_control_bytes() {
     assert!(!frame.contains("bad\\u{1b}!"));
     assert!(frame.contains("q,["));
 }
+
+#[test]
+fn pe_import_sort_and_both_masks_follow_checked_records() {
+    for bits in [32, 64] {
+        let mut original = fixture::with_ordinary_import(bits, false, false);
+        fixture::dword(&mut original, fixture::ORDINARY + 12, fixture::rva(0x7b0));
+        original[0x7b0..0x7b8].copy_from_slice(b"alp.dll\0");
+        original[0x792..0x798].copy_from_slice(b"zebra\0");
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let cursor = ui.editor.cursor();
+        let history = ui.editor.navigation_order();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+
+        for (sort, order) in [
+            (3, ["zebra", "named_symbol", "#17"]),
+            (4, ["#17", "named_symbol", "zebra"]),
+            (5, ["zebra", "named_symbol", "#17"]),
+        ] {
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::F(sort));
+            key(&mut ui, KeyCode::F(sort));
+            let panel = screen(&mut ui, 100, 25);
+            let positions = order.map(|name| panel.find(name).unwrap());
+            assert!(
+                positions.windows(2).all(|pair| pair[0] < pair[1]),
+                "{panel}"
+            );
+            let Some(Dialog::Analysis(dialog)) = &ui.dialog else {
+                panic!("expected PE Imports");
+            };
+            assert_eq!(dialog.selected, 0);
+        }
+
+        key(&mut ui, KeyCode::F(9));
+        assert!(ui.has_input_caret());
+        ui.paste("N*");
+        key(&mut ui, KeyCode::Enter);
+        let named = screen(&mut ui, 100, 25);
+        assert!(named.contains("Name mask N*") && named.contains("named_symbol"));
+        assert!(!named.contains("zebra") && !named.contains("#17"));
+
+        key(&mut ui, KeyCode::F(10));
+        assert!(screen(&mut ui, 80, 25).contains("Import DLL mask"));
+        ui.paste("ALP*");
+        key(&mut ui, KeyCode::Enter);
+        let empty = screen(&mut ui, 100, 25);
+        assert!(empty.contains("Name mask N* | DLL mask ALP*"));
+        assert!(empty.contains("no import matches"));
+        for code in [KeyCode::Enter, KeyCode::Char('r'), KeyCode::F(11)] {
+            key(&mut ui, code);
+            assert_eq!(ui.editor.cursor(), cursor);
+            assert_eq!(ui.editor.navigation_order(), history);
+        }
+
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("z*");
+        key(&mut ui, KeyCode::Esc);
+        assert!(screen(&mut ui, 100, 25).contains("Name mask N* | DLL mask ALP*"));
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("*");
+        key(&mut ui, KeyCode::Enter);
+        let dll_only = screen(&mut ui, 100, 25);
+        assert!(dll_only.contains("DLL mask ALP*") && dll_only.contains("zebra"));
+        assert!(!dll_only.contains("named_symbol"));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), 0x730);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_import_refer_finds_the_first_slot_instruction_and_preserves_a_miss() {
+    for bits in [32, 64] {
+        let mut original = fixture::with_ordinary_import(bits, false, false);
+        for at in [fixture::CODE, fixture::CODE + 16] {
+            original[at..at + 2].copy_from_slice(&[0xff, 0x15]);
+            let operand = if bits == 64 {
+                (fixture::IAT - at - 6) as u32
+            } else {
+                fixture::BASE as u32 + fixture::rva(fixture::IAT)
+            };
+            fixture::dword(&mut original, at + 2, operand);
+        }
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let start = ui.editor.cursor();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        // The ordinary import has a checked slot and no referencing instruction.
+        key(&mut ui, KeyCode::F(11));
+        assert!(ui.editor.is_searching_references());
+        for _ in 0..16 {
+            if !ui.editor.is_searching_references() {
+                break;
+            }
+            ui.advance_search();
+        }
+        assert_eq!(ui.editor.cursor(), start);
+        let miss = screen(&mut ui, 100, 25);
+        assert!(miss.contains("Target not found"), "{miss}");
+        key(&mut ui, KeyCode::Esc);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Down);
+        assert!(screen(&mut ui, 100, 25).contains("11Refer"));
+        key(&mut ui, KeyCode::F(11));
+        assert!(ui.editor.is_searching_references());
+        for _ in 0..16 {
+            if !ui.editor.is_searching_references() {
+                break;
+            }
+            ui.advance_search();
+        }
+        assert_eq!(ui.editor.cursor().get(), fixture::CODE as u64);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), original);
+    }
+}

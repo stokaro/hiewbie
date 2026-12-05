@@ -38,6 +38,7 @@ mod patches;
 mod pe_checksum;
 mod pe_exports;
 mod pe_header;
+mod pe_imports;
 mod pe_resources;
 mod references;
 mod render;
@@ -1751,6 +1752,14 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
                 Some(Dialog::Analysis(dialog))
+                    if dialog.help.is_none() && dialog.pe_imports.is_some() =>
+                {
+                    dialog
+                        .pe_imports
+                        .as_ref()
+                        .and_then(|list| list.paste_limit())
+                }
+                Some(Dialog::Analysis(dialog))
                     if dialog.help.is_none() && dialog.pe_exports.is_some() =>
                 {
                     dialog
@@ -1827,6 +1836,13 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.paste(data),
             Some(Dialog::Analysis(dialog)) if dialog.legacy_exports.is_some() => {
                 if let Some(list) = &mut dialog.legacy_exports {
+                    list.paste(data);
+                }
+            }
+            Some(Dialog::Analysis(dialog)) if dialog.pe_imports.is_some() => {
+                if dialog.help.is_none()
+                    && let Some(list) = &mut dialog.pe_imports
+                {
                     list.paste(data);
                 }
             }
@@ -2295,10 +2311,14 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockRead(form)) => form.has_caret(),
             Some(Dialog::Analysis(dialog)) => {
                 dialog.help.is_none()
-                    && dialog
-                        .pe_exports
+                    && (dialog
+                        .pe_imports
                         .as_ref()
                         .is_some_and(|list| list.paste_limit().is_some())
+                        || dialog
+                            .pe_exports
+                            .as_ref()
+                            .is_some_and(|list| list.paste_limit().is_some()))
             }
             None => {
                 self.editor.is_editing()

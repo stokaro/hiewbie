@@ -1579,18 +1579,29 @@ available after sorting or filtering. The
 [paired export replays](../evidence/hiew-8.63-windows-pe-export-sort.json)
 record the checked ordering, selection, and mask results.
 
-Ten registered Imports runs at 80×25 used PE32 and PE32+ files containing
-two ordinary descriptors and one delay descriptor. F3 grouped the named
-entries with displayed ordinal zero before ordinal 17. Equal-ordinal row
-order varied after other sorts. F4 put the ordinal-only row first, then
-the named rows in alphabetical order. F5 grouped the rows by DLL name.
-F9 applied the name mask `a*` to the stored symbol names and F10 applied
-the same mask to DLL names. Both retained only the `alp.dll` import
-`aardvark`. Reopening and canceling either field preserved the applied mask.
+The registered Imports runs used PE32 and PE32+ files containing two
+ordinary descriptors and one delay descriptor. F3 grouped the named entries
+with displayed ordinal zero before ordinal 17, and equal-ordinal row order
+varied after other sorts. F4 put the ordinal-only row first, then the named
+rows in alphabetical order. F5 grouped the rows by DLL name. Each sort
+selected its first row. F9 applied the
+name mask `a*` and F10 applied the same mask to DLL names. Both retained only
+the `alp.dll` import `aardvark`. Reopening and canceling either field preserved
+its mask. Applying name `a*` and DLL `p*` together left the original list empty.
+
 F11 Refer on `probe.dll!named_symbol` left Imports and selected the first
-instruction referencing its slot at file offset `240h`. F12 RefAny opened a
-mask prompt with `*` while Imports remained open. The replay canceled
-that prompt. These Imports actions remain open in hiewbie.
+instruction referencing its slot at file offset `240h`; Refer on
+`demo.dll!external` showed a miss at the prior editor position. Wider
+runs showed the F12 RefAny label. The Imports frame, mask borders, and
+selected row remained visible after F12. Enter subsequently found the
+selected referenced import or showed a miss for the unreferenced one.
+Typing a name prefix also exposed the regular incremental filter. A
+distinct F12 transition remains unverified.
+
+Hiewbie uses the same measured sorting and filtering keys and F11 slot
+reference lookup. Equal sort keys retain stored table order. Its checked
+record panel also retains bound dependencies, raw metadata traversal, and
+Enter navigation to the local pointer slot. F12 RefAny remains open in #218.
 
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The

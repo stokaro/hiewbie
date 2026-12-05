@@ -7,7 +7,7 @@ use hiewbie_core::formats::{
 };
 use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::symbols::{PeImportKind, SymbolKind};
+use hiewbie_core::symbols::{PeImportKind, SymbolKind, SymbolTarget};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -23,7 +23,8 @@ use super::{
     KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
 };
 use super::{
-    legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header, pe_resources,
+    legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header, pe_imports,
+    pe_resources,
     render::{PANEL, dialog_surface, render_legacy_name_list},
 };
 
@@ -137,6 +138,9 @@ enum AnalysisAction {
     PeDirectoryTarget,
     PeImportPicker(PeImportKind),
     PeClearImportLibrary,
+    SortPeImports(pe_imports::Sort),
+    FilterPeImports(pe_imports::MaskField),
+    ReferPeImport,
     SortPeExports(pe_exports::Sort),
     FilterPeExports,
     ResourceFilter,
@@ -193,12 +197,30 @@ const PE_DIRECTORY_BINDINGS: &[Binding<AnalysisAction>] = &[
         .documented("Follow the selected directory's checked bytes in Hex"),
 ];
 
-fn pe_import_bindings(filtered: bool) -> [Binding<AnalysisAction>; 5] {
+fn pe_import_bindings(filtered: bool, can_refer: bool) -> [Binding<AnalysisAction>; 10] {
     [
         ANALYSIS_HELP,
+        Binding::new(
+            3,
+            "byOrd",
+            AnalysisAction::SortPeImports(pe_imports::Sort::Ordinal),
+        )
+        .documented("Sort by stored ordinal"),
+        Binding::new(
+            4,
+            "byName",
+            AnalysisAction::SortPeImports(pe_imports::Sort::Name),
+        )
+        .documented("Sort ordinal-only imports before named imports"),
+        Binding::new(
+            5,
+            "byDll",
+            AnalysisAction::SortPeImports(pe_imports::Sort::Dll),
+        )
+        .documented("Sort by import DLL name"),
         Binding::new(6, "All", AnalysisAction::PeClearImportLibrary)
-            .documented("Show all parsed imports")
-            .disabled_if(!filtered, "All imports are already visible"),
+            .documented("Clear the selected DLL descriptor")
+            .disabled_if(!filtered, "No DLL descriptor is selected"),
         Binding::new(
             7,
             "DLLs",
@@ -211,8 +233,21 @@ fn pe_import_bindings(filtered: bool) -> [Binding<AnalysisAction>; 5] {
             AnalysisAction::PeImportPicker(PeImportKind::Delay),
         )
         .documented("Choose a delay-load DLL"),
-        Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::Exports))
-            .documented("Inspect export records"),
+        Binding::new(
+            9,
+            "FlName",
+            AnalysisAction::FilterPeImports(pe_imports::MaskField::Name),
+        )
+        .documented("Filter by imported symbol name"),
+        Binding::new(
+            10,
+            "FlDll",
+            AnalysisAction::FilterPeImports(pe_imports::MaskField::Dll),
+        )
+        .documented("Filter by import DLL name"),
+        Binding::new(11, "Refer", AnalysisAction::ReferPeImport)
+            .documented("Find a reference to the selected import's checked slot")
+            .disabled_if(!can_refer, "This row has no checked import pointer slot"),
     ]
 }
 
@@ -616,7 +651,7 @@ pub(super) struct AnalysisDialog {
     pub detail_scroll: usize,
     pub(super) coff_auxiliary: Option<usize>,
     pub(super) pe_resource_order: Option<Vec<usize>>,
-    pub(super) pe_import_library: Option<usize>,
+    pub(super) pe_imports: Option<Box<pe_imports::ImportList>>,
     pub(super) pe_import_picker: Option<PeImportPicker>,
     pub(super) pe_exports: Option<Box<pe_exports::ExportList>>,
     pub help: Option<Help>,
@@ -639,7 +674,7 @@ impl AnalysisDialog {
         self.pe_resource_order = image
             .filter(|_| page == AnalysisPage::PeResources)
             .map(|image| (0..image.pe_resources().len()).collect());
-        self.pe_import_library = None;
+        self.pe_imports = None;
         self.pe_import_picker = None;
         self.pe_exports = None;
         self.rows_origin = image.filter(|_| page.has_image_rows()).map(Into::into);
@@ -676,6 +711,13 @@ impl AnalysisDialog {
 }
 
 impl<S: ByteSource> Ui<S> {
+    fn pe_import_list(&self, page: AnalysisPage) -> Option<Box<pe_imports::ImportList>> {
+        (page == AnalysisPage::Imports && self.editor.executable().is_some_and(pe_header::is_pe))
+            .then(|| self.editor.symbols())
+            .flatten()
+            .map(|table| Box::new(pe_imports::ImportList::new(table)))
+    }
+
     fn pe_export_list(&self, page: AnalysisPage) -> Option<Box<pe_exports::ExportList>> {
         (page == AnalysisPage::Exports && self.editor.executable().is_some_and(pe_header::is_pe))
             .then(|| self.editor.symbols())
@@ -709,7 +751,7 @@ impl<S: ByteSource> Ui<S> {
                 .executable()
                 .filter(|_| page == AnalysisPage::PeResources)
                 .map(|image| (0..image.pe_resources().len()).collect()),
-            pe_import_library: None,
+            pe_imports: self.pe_import_list(page),
             pe_import_picker: None,
             pe_exports: self.pe_export_list(page),
             help: None,
@@ -891,7 +933,18 @@ impl<S: ByteSource> Ui<S> {
                     HelpTopic::PeResources,
                 )),
                 AnalysisPage::Imports => Some(use_bindings(
-                    &pe_import_bindings(dialog.pe_import_library.is_some()),
+                    &pe_import_bindings(
+                        dialog
+                            .pe_imports
+                            .as_ref()
+                            .and_then(|list| list.library())
+                            .is_some(),
+                        self.symbol_index(dialog).is_some_and(|index| {
+                            self.editor.symbols().is_some_and(|table| {
+                                matches!(table.entries[index].target, SymbolTarget::ImportSlot(_))
+                            })
+                        }),
+                    ),
                     Bar::TwelveSlots,
                     HelpTopic::PeImports,
                 )),
@@ -1014,6 +1067,10 @@ impl<S: ByteSource> Ui<S> {
     ) -> bool {
         if dialog.pe_import_picker.is_some()
             || dialog
+                .pe_imports
+                .as_ref()
+                .is_some_and(|list| list.filter_open())
+            || dialog
                 .pe_exports
                 .as_ref()
                 .is_some_and(|list| list.filter_open())
@@ -1130,6 +1187,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 if page.is_symbols() {
                     self.editor.refresh_symbols();
+                    dialog.pe_imports = self.pe_import_list(page);
                     dialog.pe_exports = self.pe_export_list(page);
                 }
             }
@@ -1181,7 +1239,8 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     self.editor.refresh_symbols();
                     let mut picker = PeImportPicker { kind, selected: 0 };
-                    if let Some(selected) = dialog.pe_import_library
+                    if let Some(selected) =
+                        dialog.pe_imports.as_ref().and_then(|list| list.library())
                         && let Some(table) = self.editor.symbols()
                     {
                         picker.selected = picker
@@ -1195,10 +1254,43 @@ impl<S: ByteSource> Ui<S> {
             AnalysisAction::PeClearImportLibrary => {
                 if dialog.rows_stale(self.editor.executable()) {
                     self.notice(STALE_IMAGE_ROWS);
-                } else {
-                    dialog.pe_import_library = None;
+                } else if let Some(list) = &mut dialog.pe_imports
+                    && let Some(table) = self.editor.symbols()
+                {
+                    list.select_library(table, None);
                     dialog.selected = 0;
                     dialog.detail_scroll = 0;
+                }
+            }
+            AnalysisAction::SortPeImports(sort) => {
+                if dialog.rows_stale(self.editor.executable()) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else if let Some(list) = &mut dialog.pe_imports
+                    && let Some(table) = self.editor.symbols()
+                {
+                    list.sort(table, sort);
+                    dialog.selected = 0;
+                    dialog.detail_scroll = 0;
+                }
+            }
+            AnalysisAction::FilterPeImports(field) => {
+                if dialog.rows_stale(self.editor.executable()) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else if let Some(list) = &mut dialog.pe_imports {
+                    list.open_filter(field);
+                }
+            }
+            AnalysisAction::ReferPeImport => {
+                if dialog.rows_stale(self.editor.executable()) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else if let Some(index) = self.symbol_index(dialog) {
+                    match self.editor.find_pe_import_references(index) {
+                        Ok(()) => {
+                            self.scan_position = self.editor.reference_scan_position();
+                            return true;
+                        }
+                        Err(error) => self.notice(error.to_string()),
+                    }
                 }
             }
             AnalysisAction::SortPeExports(sort) => {
@@ -1245,6 +1337,22 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let current = !dialog.rows_stale(self.editor.executable());
+        if let Some(list) = &mut dialog.pe_imports
+            && list.filter_open()
+        {
+            if current && let Some(table) = self.editor.symbols() {
+                if let Some(selected) = list.filter_key(table, dialog.selected, key) {
+                    dialog.selected = selected;
+                    dialog.detail_scroll = 0;
+                }
+            } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                list.close_filter();
+            } else {
+                self.notice(STALE_IMAGE_ROWS);
+            }
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
         if let Some(list) = &mut dialog.pe_exports
             && list.filter_open()
         {
@@ -1813,8 +1921,10 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Home, KeyModifiers::NONE) => picker.selected = 0,
                 (KeyCode::End, KeyModifiers::NONE) => picker.selected = last,
                 (KeyCode::Enter, KeyModifiers::NONE) => {
-                    if let Some((index, _)) = selection {
-                        dialog.pe_import_library = Some(index);
+                    if let Some((index, _)) = selection
+                        && let Some(list) = &mut dialog.pe_imports
+                    {
+                        list.select_library(table, Some(index));
                         dialog.pe_import_picker = None;
                         dialog.selected = 0;
                         dialog.detail_scroll = 0;

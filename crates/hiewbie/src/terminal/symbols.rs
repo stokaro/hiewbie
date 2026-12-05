@@ -37,26 +37,18 @@ impl<S: ByteSource> Ui<S> {
         table: &'a SymbolTable,
         dialog: &'a AnalysisDialog,
     ) -> impl Iterator<Item = (usize, &'a Symbol)> {
-        let range = match dialog.pe_import_library {
-            Some(index) => table
-                .pe_import_descriptors()
-                .get(index)
-                .map_or(0..0, |descriptor| descriptor.symbols.clone()),
-            None => 0..table.entries.len(),
-        };
         let kind = dialog.page.symbol_kind();
-        let ordinary = dialog.pe_exports.is_none().then(|| {
+        let ordinary = (dialog.pe_imports.is_none() && dialog.pe_exports.is_none()).then(|| {
             table
                 .entries
                 .iter()
                 .enumerate()
-                .take(range.end)
-                .skip(range.start)
                 .filter(move |(_, symbol)| symbol.kind.matches_view(kind))
         });
         ordinary
             .into_iter()
             .flatten()
+            .chain(dialog.pe_imports.iter().flat_map(|list| list.rows(table)))
             .chain(dialog.pe_exports.iter().flat_map(|list| list.rows(table)))
     }
 
@@ -98,7 +90,7 @@ impl<S: ByteSource> Ui<S> {
                 .executable()
                 .is_some_and(super::pe_header::is_pe)
         {
-            "F7 ordinary DLLs / F8 delay DLLs / F6 all imports / N symbols"
+            "F3 ordinal / F4 name / F5 DLL / F7 DLLs / F8 delay / F9-F10 masks"
         } else if dialog.pe_exports.is_some() {
             "F2 ordinal / F3 address / F4 name / F9 filter"
         } else {
@@ -110,14 +102,21 @@ impl<S: ByteSource> Ui<S> {
         ];
         if let Some(table) = self.editor.symbols() {
             let count = Self::symbol_rows(table, dialog).count();
-            if let Some(descriptor) = dialog
-                .pe_import_library
-                .and_then(|index| table.pe_import_descriptors().get(index))
-            {
-                lines.push(Line::raw(format!(
-                    "{} | {count} entries",
-                    escaped_text(&descriptor.name)
-                )));
+            if let Some(list) = &dialog.pe_imports {
+                let mut summary = list
+                    .library()
+                    .and_then(|index| table.pe_import_descriptors().get(index))
+                    .map_or_else(
+                        || format!("{count} parsed entries"),
+                        |descriptor| {
+                            format!("{} | {count} entries", escaped_text(&descriptor.name))
+                        },
+                    );
+                for (field, mask) in list.active_masks() {
+                    use std::fmt::Write as _;
+                    let _ = write!(summary, " | {} mask {}", field.label(), escaped_text(mask));
+                }
+                lines.push(Line::raw(summary));
             } else if let Some(list) = &dialog.pe_exports {
                 lines.push(Line::raw(format!(
                     "{count} parsed entries | Mask {}",
@@ -193,6 +192,12 @@ impl<S: ByteSource> Ui<S> {
                     .is_some_and(|list| list.mask() != "*")
                 {
                     "<no export matches>"
+                } else if dialog
+                    .pe_imports
+                    .as_ref()
+                    .is_some_and(|list| list.active_masks().next().is_some())
+                {
+                    "<no import matches>"
                 } else {
                     "<no entries in the parsed tables>"
                 };
@@ -238,6 +243,9 @@ impl<S: ByteSource> Ui<S> {
         frame.render_widget(Paragraph::new(lines).style(PANEL), content);
         if let Some(picker) = dialog.pe_import_picker {
             render_pe_import_picker(frame, area, picker, self.editor.symbols());
+        }
+        if let Some(list) = &dialog.pe_imports {
+            list.render_filter(frame, area, dialog.help.is_none());
         }
         if let Some(list) = &dialog.pe_exports {
             list.render_filter(frame, area, dialog.help.is_none());

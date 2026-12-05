@@ -1402,13 +1402,26 @@ tables appear in coverage notes; an empty parsed list does not establish the
 absence of runtime imports/exports. `--symbols`, `--imports` and `--exports`
 provide bounded headless equivalents and print every note.
 
-In PE Imports, F7 lists ordinary DLL descriptors and F8 lists delay-load
-descriptors. Enter filters the current import list to the selected descriptor.
-Esc from the picker preserves the prior list and selection. F6 restores all
-imports. The same DLL name can appear in both pickers, with separate rows for
-each descriptor. R in a picker follows the checked descriptor bytes. R in the
-filtered import list follows the selected import's own metadata. A bound-only
-ordinary import retains its dependency record when names are unavailable.
+In PE Imports, F3 sorts by ordinal, F4 by name with ordinal-only entries
+first, and F5 by DLL. Equal sort keys keep the order of the stored records.
+F9 and F10 apply independent case-insensitive wildcard masks to the function
+name and DLL name. Both masks must match. Submit an empty mask or `*` to
+clear that field. Esc cancels the draft and keeps the applied masks.
+Sorting selects the first visible row. Filtering retains the selected record
+while it remains visible.
+
+F7 lists ordinary DLL descriptors and F8 lists delay-load descriptors.
+Enter in either picker filters Imports to the selected descriptor. Esc from
+the picker preserves the prior list and selection. F6 clears the descriptor
+selection while retaining any name and DLL masks. The same DLL name can
+appear in both pickers, with separate rows for each descriptor. R in a picker
+follows the checked descriptor bytes. R in the import list follows the
+selected import's own metadata. A bound-only ordinary import retains its
+dependency record when names are unavailable.
+
+In the import list, Enter follows the local pointer slot. F11 Refer starts
+the shared reference scan for that slot and shows its first reference.
+A miss or canceled scan preserves the current document position.
 
 In PE Exports, F2 sorts by ordinal, F3 by the stored address, and F4 by
 the stored name. The address sort uses a forwarder's stored string RVA.

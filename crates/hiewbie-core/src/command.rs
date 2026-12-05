@@ -26,7 +26,7 @@ use crate::search::{
     InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
-use crate::symbols::{SymbolTable, SymbolTarget};
+use crate::symbols::{SymbolKind, SymbolTable, SymbolTarget};
 use crate::{
     ByteSource, DisplayBase, DisplayBaseRequest, Document, DocumentRevision, Error, FileOffset,
     InstructionSearchPart, InstructionSearchStep, JumpTable, MAX_SEARCH_PATTERN_BYTES,
@@ -1409,6 +1409,28 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn is_searching_references(&self) -> bool {
         self.references.pending.is_some() || self.references.ready.is_some()
+    }
+
+    /// Search for references to the selected PE import's checked local pointer slot.
+    ///
+    /// The slot's stored contents are never interpreted as an external definition.
+    pub fn find_pe_import_references(&mut self, index: usize) -> Result<(), Error> {
+        let image = self
+            .executable()
+            .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
+            .ok_or(Error::Unavailable("Current PE image is unavailable"))?;
+        let symbol = self
+            .symbols()
+            .and_then(|table| table.entries.get(index))
+            .filter(|symbol| symbol.kind == SymbolKind::Import)
+            .ok_or(Error::Unavailable("Current PE import is unavailable"))?;
+        let target @ SymbolTarget::ImportSlot(_) = symbol.target else {
+            return Err(Error::Unavailable(
+                "This import has no checked pointer slot",
+            ));
+        };
+        let offset = target.file_offset(image).map_err(analysis_error)?;
+        self.start_references(false, Some(offset))
     }
 
     /// The last published relocation-backed reference in the current revision.
