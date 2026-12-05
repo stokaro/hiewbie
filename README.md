@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/hiewbie-demo.gif" alt="hiewbie disassembles its own macOS ARM64 and FreeBSD x86-64 builds, follows a call, searches for bytes, and previews, reviews, and saves an ARM64 patch on a temporary copy.">
+  <img src="docs/assets/hiewbie-demo.gif" alt="hiewbie disassembles its own macOS ARM64 and FreeBSD x86-64 builds, inspects executable layouts, searches bytes and strings, exports a selection, and patches a temporary copy. Key overlays show each action.">
   <br>
   <a href="docs/screencast.md">Reproduce this screencast</a>
 </p>
