@@ -158,6 +158,24 @@ fn path_roles_are_independent_and_config_cannot_be_state() {
     );
     assert!(settings.state_path.is_none());
     assert!(settings.warnings[0].contains("shares the configuration path"));
+
+    let missing_ini = dir.path().join("missing.ini");
+    let (missing, ..) = resolve(
+        &Options {
+            ini: Some(missing_ini.clone()),
+            state: Some(missing_ini),
+            ..Default::default()
+        },
+        None,
+        None,
+    );
+    assert!(missing.state_path.is_none());
+    assert!(
+        missing
+            .warnings
+            .iter()
+            .any(|message| message.contains("shares the configuration path"))
+    );
 }
 
 #[test]

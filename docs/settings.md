@@ -175,3 +175,29 @@ distinct, including path aliases. Unrecognized or corrupt state is reported
 and retained for recovery. No state is saved through that path until a later
 launch with a valid or missing state file. State writes use the same local
 atomic publication as configuration.
+
+## Verification
+
+Run the workspace gate and native PTY smoke suite from the repository root.
+
+```sh
+cargo xtask check
+cargo build --locked --package hiewbie
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie
+```
+
+The versioned configuration, migration, and recovery cases are in
+[`settings_cli.rs`](../crates/hiewbie/tests/settings_cli.rs) and the
+[settings module tests](../crates/hiewbie/src/settings/tests.rs). The
+[palette tests](../crates/hiewbie/src/terminal/palette.rs) measure each
+semantic role and check the glyph and emphasis. The native PTY replay applies
+the same byte edit and rejected Goto under all three themes, exercises both
+alias discovery and direct dispatch, and verifies state precedence and exact
+source bytes.
+
+The [Windows console smoke suite](../scripts/windows_prompt_smoke.ps1) runs
+the INI and state selectors in an isolated console. It writes four Right Arrow
+press/release pairs as one queued batch, verifies offsets 1 and 4 for flush on
+and off, and checks that Ctrl+F10 writes the state without changing the INI or
+source. Use the existing [ConPTY runner](development-workflow.md#native-terminal-regression-checks)
+for Windows evidence.

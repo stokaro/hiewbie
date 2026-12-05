@@ -564,9 +564,10 @@ fn resolve(
             .or(requested)
             .or(settings.ini_path.as_deref());
         if config.is_some_and(|config| same_location(config, &path))
-            || settings
-                .ini_path
+            || options
+                .ini
                 .as_deref()
+                .or(settings.ini_path.as_deref())
                 .is_some_and(|ini| same_location(ini, &path))
         {
             settings.warnings.push(format!(

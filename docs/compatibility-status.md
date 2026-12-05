@@ -57,7 +57,7 @@ grammar, wider instruction extensions, or cross-platform release qualification.
 | UI-013 | Implemented | [F], [D], [A], [T]: bounded viewport, metadata reads and per-row decoding; no eager whole-file disassembly or indexing. |
 | UI-014 | Implemented | [CLI], [P]: ordinary editing has no network/service dependency. |
 | UI-015 | Partial | [P], [Input]: mode tests verify setup diagnostics and cleanup after a failed command or a Rust panic with an active caret. Unix PTY and Windows x64 ConPTY cover render and save failures, terminal cleanup, and a subsequent shell command. macOS also covers input errors and EOF. Windows x64 covers session input errors, normal exit, startup macro failure, and delivered Ctrl+C/Ctrl+Break. Native Windows ARM64 also passes the attached lifecycle regression. Terminal application verification remains open. |
-| UI-016 | Implemented | [Settings profiles](settings.md), native CLI tests, and PTY replay cover versioned preferences, HIEW INI migration, isolated state, key collision handling, CLI precedence, safe fallback, and KbdFlush. Ctrl+F10 and clean shutdown publish state separately from F9. |
+| UI-016 | Implemented | [Settings profiles](settings.md), native CLI tests, PTY replay, and the Windows ConPTY settings scenario cover versioned preferences, HIEW INI migration, isolated state, key collision handling, CLI precedence, safe fallback, and KbdFlush. Ctrl+F10 and clean shutdown publish state separately from F9. |
 
 For the browser subsets of `UI-008` and `TEST-014`, the [packaged Chromium
 replay][Web test] checks viewport row identity, the unchanged address cell,

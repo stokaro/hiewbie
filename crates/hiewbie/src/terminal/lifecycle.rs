@@ -253,6 +253,10 @@ impl TerminalGuard {
                 {
                     Some(event) if discardable_typeahead(&event) => continue,
                     Some(event) => return Ok(Some(event)),
+                    // Windows can consume a physical key-up record without
+                    // producing a logical event while later presses are ready.
+                    #[cfg(windows)]
+                    None if self.input.has_waiting_records()? => continue,
                     None => {
                         self.discard_typeahead = false;
                         break;

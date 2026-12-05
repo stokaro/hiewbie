@@ -76,6 +76,12 @@ impl Input {
         self.console.is_some()
     }
 
+    pub(super) fn has_waiting_records(&self) -> io::Result<bool> {
+        self.console
+            .as_ref()
+            .map_or(Ok(false), |console| console.wait(Duration::ZERO))
+    }
+
     pub(super) fn poll(
         &mut self,
         timeout: Duration,

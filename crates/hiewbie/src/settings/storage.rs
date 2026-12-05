@@ -136,5 +136,11 @@ pub(crate) fn same_location(first: &Path, second: &Path) -> bool {
     };
     normalized(first)
         .zip(normalized(second))
-        .is_some_and(|(first, second)| first == second)
+        .is_some_and(|(first, second)| {
+            if cfg!(any(windows, target_os = "macos")) {
+                first.to_string_lossy().to_lowercase() == second.to_string_lossy().to_lowercase()
+            } else {
+                first == second
+            }
+        })
 }
