@@ -84,6 +84,47 @@ pub(crate) fn x86_assembly_source(
     Some(text.finish())
 }
 
+/// Retain a stored LIG variant when the assembled instruction differs only in VEX.L.
+pub(crate) fn x86_stored_vex_length_variant(
+    mode: DecodeMode,
+    instruction: &DecodedInstruction,
+    candidates: &[Vec<u8>],
+) -> Option<Vec<u8>> {
+    let bytes = instruction.bytes();
+    let length_byte = match bytes.first()? {
+        0xc5 => 1,
+        0xc4 => 2,
+        _ => return None,
+    };
+    const VEX_L: u8 = 0x04;
+    if bytes.get(length_byte)? & VEX_L == 0 {
+        return None;
+    }
+
+    let decoded = Decoder::with_ip(
+        mode.bitness(),
+        bytes,
+        instruction.address.get(),
+        DecoderOptions::NONE,
+    )
+    .decode();
+    if decoded.len() != bytes.len()
+        || decoded.encoding() != EncodingKind::VEX
+        || !decoded.code().op_code().is_lig()
+    {
+        return None;
+    }
+
+    let mut canonical = bytes.to_vec();
+    canonical[length_byte] &= !VEX_L;
+    if candidates.contains(&canonical) && !candidates.iter().any(|candidate| candidate == bytes) {
+        canonical[length_byte] |= VEX_L;
+        Some(canonical)
+    } else {
+        None
+    }
+}
+
 fn format_register_destination(
     formatter: &mut IntelFormatter,
     instruction: &Instruction,

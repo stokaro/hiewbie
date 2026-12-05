@@ -787,7 +787,7 @@ impl<S: ByteSource> Session<S> {
         view.length = instruction.length;
         view.candidates = self
             .editor
-            .assemble_at_cursor(input)?
+            .assemble_patch_candidates(input)?
             .iter()
             .map(|bytes| hex_bytes(bytes))
             .collect();

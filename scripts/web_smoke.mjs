@@ -588,7 +588,7 @@ try {
     console.log("PASS: Chromium selected a full-width memory displacement, undid and redid the patch, and downloaded the exact bytes.");
 
     const vexSeedFixture = join(directory, "asm-vex-seed.bin");
-    const vexSeedOriginal = Buffer.from("C4E2652F548820C5E8C2CB1DC5E8C2CB3DC4E1F850CACC", "hex");
+    const vexSeedOriginal = Buffer.from("C4E2652F548820C5E8C2CB1DC5E8C2CB3DC4E1F850CAC4E2ED99CBCC", "hex");
     await writeFile(vexSeedFixture, vexSeedOriginal);
     await selectFile("#file", vexSeedFixture);
     await poll("the VEX assembly fixture", async () => (await text("#filename")) === "asm-vex-seed.bin");
@@ -596,11 +596,12 @@ try {
     await mode("Decode");
     await key("F3");
     await poll("the VEX assembly edit", async () => (await text("#position")).includes("EDITMODE"));
-    for (const [source, original, next] of [
+    for (const [source, original, next, defaultEncoding] of [
         ["vmaskmovpd [rax+rcx*4+0x20],ymm3,ymm2", "C4 E2 65 2F 54 88 20", "0000000000000007"],
         ["vcmpge_oqps xmm1,xmm2,xmm3", "C5 E8 C2 CB 1D", "000000000000000C"],
         ["vcmpps xmm1,xmm2,xmm3,0x3d", "C5 E8 C2 CB 3D", "0000000000000011"],
         ["vmovmskps rcx,xmm2", "C4 E1 F8 50 CA", "0000000000000016"],
+        ["vfmadd132sd xmm1,xmm2,xmm3", "C4 E2 ED 99 CB", "000000000000001B", "C4 E2 E9 99 CB"],
     ]) {
         await key("Tab");
         await poll(`architectural source for ${source}`, () => evaluate(
@@ -609,6 +610,10 @@ try {
         await poll(`the stored VEX encoding ${original}`, () => evaluate(`
             [...(document.querySelector("#dialog-form select")?.options ?? [])]
                 .some((option) => option.text === "${original}")`));
+        if (defaultEncoding) {
+            assert.equal(await evaluate('document.querySelector("#dialog-form select").selectedOptions[0].text'),
+                defaultEncoding);
+        }
         await evaluate(`(() => {
             const select = document.querySelector("#dialog-form select");
             select.value = [...select.options].find((option) => option.text === "${original}").value;

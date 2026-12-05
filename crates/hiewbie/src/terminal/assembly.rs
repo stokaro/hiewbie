@@ -260,7 +260,7 @@ impl<S: ByteSource> Ui<S> {
                     ));
                 }
                 Stage::Input if enter || inspect => {
-                    match self.editor.assemble_at_cursor(&input.source.text()) {
+                    match self.editor.assemble_patch_candidates(&input.source.text()) {
                         Ok(bytes) if self.assembly_select && bytes.len() > 1 => {
                             input.stage = Stage::Choice(Choices { bytes, selected: 0 });
                         }
