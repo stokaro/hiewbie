@@ -286,6 +286,18 @@ pub fn seeds() -> Vec<Seed> {
             "lx-bad-page",
             linear_fixture::with_bad_first_page(true, true),
         ),
+        (
+            "le-range-page-raw",
+            linear_fixture::compact_with_first_page_kind(false, 4),
+        ),
+        (
+            "le-unknown-packed-page-raw",
+            linear_fixture::compact_with_first_page_kind(false, 5),
+        ),
+        (
+            "lx-unused-page-raw",
+            linear_fixture::compact_with_first_page_kind(true, 4),
+        ),
         ("le-iterated-page", linear_fixture::le_iterated(true)),
         ("le-iterated-slot", linear_fixture::le_iterated_slot(true)),
         ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),

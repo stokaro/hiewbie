@@ -578,28 +578,31 @@ fn invalid_lx_page_extent_and_iteration_base_do_not_hide_the_stored_entry() {
 }
 
 #[test]
-fn reserved_page_kinds_keep_records_without_linear_or_logical_targets() {
-    for lx in [false, true] {
-        let mut bytes = fixture::with_fixups(lx);
-        if lx {
-            fixture::word(&mut bytes, fixture::PAGES + 6, 4);
-        } else {
-            bytes[fixture::PAGES + 3] = 4;
-        }
-        let image = inspect_fixture(bytes);
+fn unsupported_page_kinds_keep_raw_records_without_invented_targets() {
+    for (lx, kind, message) in [
+        (false, 4, "LE range page"),
+        (false, 5, "unknown page attributes"),
+        (true, 4, "unused LX page kind"),
+    ] {
+        let bytes = fixture::with_first_page_kind(lx, kind);
+        let image = inspect_fixture(bytes.clone());
         let row = linear_row(&image, "Page[1]");
         assert_eq!(row.status, StructureStatus::Unsupported);
-        assert!(row.detail.contains(if lx {
-            "unused LX page kind"
-        } else {
-            "LE range page"
-        }));
+        assert!(row.detail.contains(message), "{}", row.detail);
         assert_eq!(row.record.offset, offset(fixture::PAGES));
         assert_eq!(row.target, None);
         assert_eq!(image.entry, None);
         assert!(image.compressed_section_ref(1).is_none());
         assert_eq!(image.va_to_file(va(0x10010)), Err(AddressError::Unmapped));
         assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        let mut actual = vec![0; bytes.len()];
+        editor
+            .document_mut()
+            .read_at(offset(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, bytes);
     }
 }
 

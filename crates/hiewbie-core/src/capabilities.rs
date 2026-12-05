@@ -712,7 +712,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["le", "x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. Checked iterated maps and physical slots provide read-only logical bytes. Other LE packed encodings and full reference dialog parity remain open.",
+            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. Checked iterated maps and physical slots provide read-only logical bytes. Source-undefined LE range and packed kinds remain distinct raw descriptors; full reference dialog parity remains open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/linear_tests.rs",
@@ -727,7 +727,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["lx", "x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1, EXEPACK:2, and OS/4 SixPack provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Other packed encodings and full reference dialog parity remain open.",
+            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1, EXEPACK:2, and OS/4 SixPack provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Reserved LX kind 4 remains raw; full reference dialog parity remains open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/linear_tests.rs",

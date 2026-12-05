@@ -184,6 +184,25 @@ pub fn with_fixups(lx: bool) -> Vec<u8> {
     fixups(with_tables(lx), SECOND_PAGE)
 }
 
+#[allow(dead_code)]
+pub fn with_first_page_kind(lx: bool, kind: u8) -> Vec<u8> {
+    first_page_kind(with_fixups(lx), lx, kind)
+}
+
+#[allow(dead_code)]
+pub fn compact_with_first_page_kind(lx: bool, kind: u8) -> Vec<u8> {
+    first_page_kind(compact_with_fixups(lx), lx, kind)
+}
+
+fn first_page_kind(mut bytes: Vec<u8>, lx: bool, kind: u8) -> Vec<u8> {
+    if lx {
+        word(&mut bytes, PAGES + 6, u16::from(kind));
+    } else {
+        bytes[PAGES + 3] = kind;
+    }
+    bytes
+}
+
 #[allow(dead_code)] // Some fixture consumers only inspect loader structures.
 pub fn with_local_pointer_fixups(lx: bool) -> Vec<u8> {
     let mut bytes = with_tables(lx);
