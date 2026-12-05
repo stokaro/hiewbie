@@ -10,6 +10,7 @@ from pathlib import Path
 import platform
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import subprocess
@@ -82,10 +83,19 @@ def write_json(path, value):
 def cleanup_directory(work):
     keychain = work / "signing.keychain-db"
     try:
-        result = command(["security", "delete-keychain", keychain], check=False)
-        # A missing keychain is normal when import failed before creation.
-        if result.returncode and keychain.exists():
-            raise RuntimeError("Could not remove the temporary signing keychain")
+        try:
+            saved_list = work / "search-list.json"
+            if saved_list.exists():
+                original = json.loads(saved_list.read_text())
+                if not isinstance(original, list) or not all(
+                        isinstance(path, str) and Path(path).is_absolute() for path in original):
+                    raise ValueError("Invalid saved keychain search list")
+                command(["security", "list-keychains", "-d", "user", "-s", *original])
+        finally:
+            result = command(["security", "delete-keychain", keychain], check=False)
+            # A missing keychain is normal when import failed before creation.
+            if result.returncode and keychain.exists():
+                raise RuntimeError("Could not remove the temporary signing keychain")
     finally:
         # The private files must disappear even if the security service hangs.
         shutil.rmtree(work)
@@ -119,7 +129,12 @@ def sign(binary, reports):
         key = work / "AuthKey.p8"
         key.write_text(values["APPLE_API_KEY"])
         key.chmod(0o600)
+        original = shlex.split(command(["security", "list-keychains", "-d", "user"]).stdout)
+        # Persist before creating/changing keychains. The workflow's always()
+        # cleanup can restore this list even after the signing process is killed.
+        write_json(work / "search-list.json", original)
         command(["security", "create-keychain", "-p", password, keychain])
+        command(["security", "list-keychains", "-d", "user", "-s", *original, keychain])
         command(["security", "set-keychain-settings", "-lut", "21600", keychain])
         command(["security", "unlock-keychain", "-p", password, keychain])
         command(["security", "import", certificate, "-k", keychain,

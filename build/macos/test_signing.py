@@ -37,6 +37,9 @@ class SigningTests(unittest.TestCase):
         platform.start()
         self.addCleanup(platform.stop)
         self.calls = []
+        self.original_search_list = [str(self.root / "login keychain-db"), str(self.root / "other.keychain-db")]
+        self.search_list = self.original_search_list.copy()
+        self.signing_search_list = None
         self.notary_status = "Accepted"
         self.fail_import = False
         self.timeout_wait = False
@@ -50,6 +53,12 @@ class SigningTests(unittest.TestCase):
         self.calls.append(args)
         self.assertFalse(set(sign.SECRET_NAMES) & kwargs["env"].keys())
         stdout, stderr, status = "", "", 0
+        if args[:4] == ["security", "list-keychains", "-d", "user"]:
+            if len(args) == 4:
+                stdout = "\n".join(json.dumps(path) for path in self.search_list) + "\n"
+            else:
+                self.assertEqual(args[4], "-s")
+                self.search_list = args[5:]
         if args[:2] == ["security", "create-keychain"]:
             Path(args[-1]).touch()
         if args[:2] == ["security", "delete-keychain"]:
@@ -62,7 +71,12 @@ class SigningTests(unittest.TestCase):
                 stderr = "Import failed: private-p12-password"
                 status = 1
         if args[:2] == ["codesign", "--force"]:
-            self.binary.write_bytes(self.binary.read_bytes() + b" signed")
+            if args[args.index("--keychain") + 1] not in self.search_list:
+                status = 1
+                stderr = "The specified item could not be found in the keychain."
+            else:
+                self.signing_search_list = self.search_list.copy()
+                self.binary.write_bytes(self.binary.read_bytes() + b" signed")
         if args[:2] == ["codesign", "--display"]:
             stderr = ("Authority=Developer ID Application: Example (G663WAP3L2)\n"
                       "TeamIdentifier=G663WAP3L2\nflags=0x10000(runtime)\nTimestamp=now\n")
@@ -85,6 +99,7 @@ class SigningTests(unittest.TestCase):
     def assert_clean(self):
         self.assertEqual(list(self.root.glob(sign.TEMP_PREFIX + "*")), [])
         self.assertEqual(sign.PRIVATE_VALUES, [])
+        self.assertEqual(self.search_list, self.original_search_list)
 
     def test_signed_bytes_precede_submission_and_are_bound_to_acceptance(self):
         original = sign.digest(self.binary)
@@ -102,6 +117,23 @@ class SigningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing signing secrets: APPLE_API_KEY"):
             sign.sign(self.binary, self.reports)
         self.assertEqual(self.calls, [])
+        self.assert_clean()
+
+    def test_signing_search_list_preserves_existing_keychains_then_restores_them(self):
+        sign.sign(self.binary, self.reports)
+        self.assertEqual(self.signing_search_list[:-1], self.original_search_list)
+        self.assertEqual(len(self.signing_search_list), len(self.original_search_list) + 1)
+        self.assert_clean()
+
+    def test_always_cleanup_restores_list_after_an_interrupted_signer(self):
+        work = self.root / (sign.TEMP_PREFIX + "interrupted")
+        work.mkdir()
+        keychain = work / "signing.keychain-db"
+        keychain.touch()
+        (work / "AuthKey.p8").write_text("private fixture")
+        sign.write_json(work / "search-list.json", self.original_search_list)
+        self.search_list.append(str(keychain))
+        sign.cleanup(self.root)
         self.assert_clean()
 
     def test_invalid_notarization_preserves_diagnostics_and_never_qualifies(self):

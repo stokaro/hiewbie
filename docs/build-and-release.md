@@ -458,8 +458,11 @@ The job saves the submission ID before waiting up to 30 minutes. Only an
 `Accepted` response permits packaging. Slow submissions retain their ID and
 diagnostics for `notarytool info`/`log`; a timeout is an incomplete candidate.
 
-The helper deletes the private key files and keychain on success and failure;
-an `always()` step repeats cleanup after interruption. Secrets are scoped to the
+The helper adds its temporary keychain to the existing user search list so
+`codesign` can resolve the imported identity. It saves that list before changing
+it, restores the original list, and deletes the private key files and keychain
+on success and failure; an `always()` step repeats cleanup after interruption.
+Secrets are scoped to the
 signing step and removed from child process environments. No private material is
 included in artifact paths. The helper uses subprocess argument arrays and does
 not print credential-bearing commands.
