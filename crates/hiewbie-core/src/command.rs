@@ -1422,11 +1422,12 @@ impl<S: ByteSource> Editor<S> {
         let symbol = self
             .symbols()
             .and_then(|table| table.entries.get(index))
-            .filter(|symbol| symbol.kind == SymbolKind::Import)
             .ok_or(Error::Unavailable("Current PE import is unavailable"))?;
-        let target @ SymbolTarget::ImportSlot(_) = symbol.target else {
+        let (SymbolKind::Import, target @ SymbolTarget::ImportSlot(_)) =
+            (symbol.kind, symbol.target)
+        else {
             return Err(Error::Unavailable(
-                "This import has no checked pointer slot",
+                "This row has no checked import pointer slot",
             ));
         };
         let offset = target.file_offset(image).map_err(analysis_error)?;

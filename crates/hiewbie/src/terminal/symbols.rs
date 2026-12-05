@@ -96,10 +96,12 @@ impl<S: ByteSource> Ui<S> {
         } else {
             "F7 imports / F9 exports / N symbols / F8 headers"
         };
-        let mut lines = vec![
-            Line::raw(actions),
-            Line::raw("Enter target / R metadata record / Esc close"),
-        ];
+        let navigation = if dialog.pe_imports.is_some() {
+            "Enter reference / J slot / R record / Esc header"
+        } else {
+            "Enter target / R metadata record / Esc close"
+        };
+        let mut lines = vec![Line::raw(actions), Line::raw(navigation)];
         if let Some(table) = self.editor.symbols() {
             let count = Self::symbol_rows(table, dialog).count();
             if let Some(list) = &dialog.pe_imports {

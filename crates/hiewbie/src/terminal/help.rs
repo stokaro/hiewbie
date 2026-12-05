@@ -1426,8 +1426,9 @@ const PE_HEADER: &[Entry] = &[
 const PE_IMPORTS: &[Entry] = &[
     key(
         "Enter",
-        "Follow a checked import slot, or apply the DLL selection in a picker",
+        "Find the first reference to an import, or apply the DLL selection in a picker",
     ),
+    key("J", "Go to the checked import pointer slot"),
     key(
         "R",
         "Go to the selected symbol or DLL descriptor's file bytes",

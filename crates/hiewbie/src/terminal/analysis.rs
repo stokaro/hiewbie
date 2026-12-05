@@ -1770,6 +1770,14 @@ impl<S: ByteSource> Ui<S> {
                 self.open_logical_section(dialog, source);
                 return;
             }
+            KeyCode::Char('j' | 'J') if dialog.pe_imports.is_some() => {
+                if let Some(index) = self.symbol_index(&dialog) {
+                    close = self.analysis_dispatch(
+                        Command::GotoSymbol(index),
+                        "Moved to the checked import pointer slot",
+                    );
+                }
+            }
             KeyCode::Char('j' | 'J') if dialog.page == AnalysisPage::PeResourceStrings => {
                 if let Some(selection) = self.structure_selection(&dialog) {
                     close = self.analysis_dispatch(
@@ -1807,6 +1815,9 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             KeyCode::Enter => match dialog.page {
+                AnalysisPage::Imports if dialog.pe_imports.is_some() => {
+                    close = self.run_analysis_binding(&mut dialog, AnalysisAction::ReferPeImport);
+                }
                 page if page.is_symbols() => {
                     if let Some(index) = self.symbol_index(&dialog) {
                         close = self

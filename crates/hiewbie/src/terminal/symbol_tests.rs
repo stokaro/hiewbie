@@ -62,7 +62,7 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     assert!(output.contains("Parsed imports"));
     assert!(output.contains("slot VA 140001160 demo.dll!external"));
     assert!(output.contains("Record FO 340+8"));
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Char('j'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x360);
     key(&mut ui, KeyCode::F(8));

@@ -4747,7 +4747,7 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
     with PtySession(binary, path, "symbol targets and metadata records", record=record) as session:
         session.send(F8, "F8: open headers")
         session.send(F7, "Header F7: load ordinary imports")
-        session.send(b"\r", "Enter: follow the import pointer slot at file 360")
+        session.send(b"j", "J: follow the import pointer slot at file 360")
         session.send(F3, "F3: edit the pointer slot bytes")
         session.send(b"A1", "Change only the first IAT slot byte")
         session.expect_file(original)
@@ -4761,8 +4761,9 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
         session.send(F9, "F9: save the exact export target byte", commit_path=path)
         expected[0x200] = 0xCC
         session.expect_file(bytes(expected))
-        session.send(F8 + F9 + DOWN, "Select forwarded export, which has no local target")
-        session.send(b"\r", "Enter leaves the unresolved destination selected", require_output=False)
+        session.send(F8 + F9 + DOWN, "Select the forwarded export")
+        session.send(b"\r", "Enter: inspect the stored forwarder string at file 490")
+        session.send(F8 + F9 + DOWN, "Reopen the forwarded export")
         session.send(b"r", "R: follow its export address-table record at file 444")
         session.send(F3 + b"91", "Change only the forwarded export record's first byte")
         session.send(F9, "F9: save ordinary metadata bytes without rebuilding", commit_path=path)

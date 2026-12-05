@@ -1396,8 +1396,8 @@ F7 lists parsed imports, F9 exports, and N all parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which
 are tied to the current document generation and selected image. Indices are not
-persistent identifiers across edits or slice changes. A PE import destination is
-the IAT pointer slot, not executable code in another module. Unsupported loader
+persistent identifiers across edits or slice changes. The shared PE symbol target is the local
+IAT pointer slot. Runtime targets in external modules are unresolved. Unsupported loader
 tables appear in coverage notes; an empty parsed list does not establish the
 absence of runtime imports/exports. `--symbols`, `--imports` and `--exports`
 provide bounded headless equivalents and print every note.
@@ -1419,8 +1419,9 @@ follows the checked descriptor bytes. R in the import list follows the
 selected import's own metadata. A bound-only ordinary import retains its
 dependency record when names are unavailable.
 
-In the import list, Enter follows the local pointer slot. F11 Refer starts
-the shared reference scan for that slot and shows its first reference.
+In the PE import list, Enter and F11 Refer start the same shared scan and
+open the first checked reference to the selected slot. This can be an
+ordinary memory operand. J goes directly to the local pointer slot.
 After a name mask matches multiple imports, F12 RefAny finds the first
 x86 call or jump through any checked local import slot. The name mask
 enables the command. The scan can also find imports hidden by either mask.
@@ -1598,7 +1599,8 @@ names and external records. Dotted Goto uses a code-relative offset, and an
 ordinary Goto uses a file offset.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
-Enter follows a checked slot. R follows the selected lookup or DLL descriptor.
+Enter or F11 finds the first checked slot reference. J follows the local
+slot, and R follows the selected lookup or DLL descriptor.
 In F9 Exports, Enter on a forwarded export opens the stored forwarder string
 in Hex. R follows the export table entry. The external definition stays
 unresolved. `--exports` prints the string and table entry file ranges separately.

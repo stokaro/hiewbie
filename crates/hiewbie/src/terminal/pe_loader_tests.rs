@@ -11,7 +11,8 @@ fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {
     assert!(output.contains("Parsed imports"));
     assert!(output.contains("slot VA 401250 probe.dll!named_symbol"));
     assert!(output.contains("Record FO 420+8"));
-    key(&mut ui, KeyCode::Enter);
+    assert!(output.contains("Enter reference / J slot / R record"));
+    key(&mut ui, KeyCode::Char('j'));
     assert_eq!(ui.editor.cursor().get(), fixture::IAT as u64);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(7));
@@ -87,7 +88,7 @@ fn pe_dll_picker_handles_empty_and_stale_descriptors() {
         .document_mut()
         .overwrite(FileOffset::new(0x380), b"X")
         .unwrap();
-    for action in [KeyCode::Enter, KeyCode::Char('r')] {
+    for action in [KeyCode::Enter, KeyCode::Char('j'), KeyCode::Char('r')] {
         ui.message.clear();
         key(&mut ui, action);
         assert!(ui.message.contains("stale"));
@@ -116,6 +117,10 @@ fn bound_dependency_can_follow_its_record_with_no_runtime_target() {
     assert!(output.contains("forward.dll"));
     assert!(output.contains("bound forwarder from probe.dll"));
     key(&mut ui, KeyCode::Enter);
+    assert!(ui.message.contains("no checked import pointer slot"));
+    assert!(!ui.editor.is_searching_references());
+    assert_eq!(ui.editor.cursor().get(), 0);
+    key(&mut ui, KeyCode::Char('j'));
     assert!(ui.message.contains("no file-backed target"));
     assert_eq!(ui.editor.cursor().get(), 0);
     key(&mut ui, KeyCode::Char('r'));
@@ -374,6 +379,61 @@ fn pe_import_refer_finds_the_first_slot_instruction_and_preserves_a_miss() {
         assert_eq!(ui.editor.mode(), ViewMode::Code);
         assert!(ui.dialog.is_none());
         assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn pe_import_enter_uses_the_first_reference_for_ordinary_and_delay_slots() {
+    for bits in [32, 64] {
+        let mut original = fixture::with_ordinary_import(bits, false, false);
+        for (at, opcode, slot) in [
+            (fixture::CODE, [0x8b, 0x05], fixture::ORDINARY_IAT),
+            (fixture::CODE + 8, [0xff, 0x15], fixture::ORDINARY_IAT),
+            (fixture::CODE + 16, [0xff, 0x15], fixture::IAT),
+        ] {
+            original[at..at + 2].copy_from_slice(&opcode);
+            let operand = if bits == 64 {
+                (slot - at - 6) as u32
+            } else {
+                fixture::BASE as u32 + fixture::rva(slot)
+            };
+            fixture::dword(&mut original, at + 2, operand);
+        }
+        for (rows, expected) in [
+            (0, Some(fixture::CODE)),
+            (1, Some(fixture::CODE + 16)),
+            (2, None),
+        ] {
+            let mut ui = ui(&original);
+            ui.dispatch(Command::SetMode(ViewMode::Code));
+            let origin = FileOffset::new((fixture::CODE + 0x20) as u64);
+            ui.dispatch(Command::Goto(origin));
+            let history = ui.editor.navigation_order();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(7));
+            for _ in 0..rows {
+                key(&mut ui, KeyCode::Down);
+            }
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.editor.is_searching_references(), "PE{bits}, row {rows}");
+            for _ in 0..16 {
+                if !ui.editor.is_searching_references() {
+                    break;
+                }
+                ui.advance_search();
+            }
+            if let Some(expected) = expected {
+                assert_eq!(ui.editor.cursor().get(), expected as u64);
+                assert!(ui.dialog.is_none());
+            } else {
+                assert!(screen(&mut ui, 100, 25).contains("Target not found"));
+                key(&mut ui, KeyCode::Esc);
+                assert_eq!(ui.editor.cursor(), origin);
+                assert_eq!(ui.editor.navigation_order(), history);
+            }
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            assert_eq!(bytes(&mut ui), original);
+        }
     }
 }
 

@@ -1537,8 +1537,8 @@ with the selected descriptor's imports and kept the underlying editor
 position. Esc from the picker kept the previous list and selection. Esc
 after applying a filter returned to the PE header. Hiewbie implements the
 same selection flow in its checked-record view and adds F6 to restore all
-imports and R to open the DLL descriptor's file bytes. Enter on an import
-continues to use the checked pointer slot. The
+imports and R to open the DLL descriptor's file bytes. The contemporary
+candidate used Enter to open the checked slot from the Imports list. The
 [DLL picker replay](../evidence/hiew-8.63-windows-pe-dll-pickers.json)
 checks the three transitions on both PE classes at both window sizes. The
 remaining table rendering and resource interactions are open.
@@ -1606,13 +1606,21 @@ import call. Hiewbie requires a checked indirect call or jump and selects
 
 Hiewbie uses the same measured sorting and filtering keys and F11 slot
 reference lookup. Equal sort keys retain stored table order. Its checked
-record panel also retains bound dependencies, raw metadata traversal, and
-Enter navigation to the local pointer slot. The
+record panel also retains bound dependencies and raw metadata traversal. The
 [paired import replays](../evidence/hiew-8.63-windows-pe-import-sort.json)
 record the checked outcomes for the selected slot. Hiewbie also supports
 F12 using a single checked x86 scan and both Ctrl+Enter and Ctrl+F6 for
 continuation. The [paired RefAny runs](../evidence/hiew-8.63-windows-pe-refany.json)
 record the checked outcomes and the navigation difference.
+
+Additional registered Enter runs covered PE32 and PE32+ at 80×25 and 100×35.
+Enter on the ordinary import selected its `mov` at file offset `210h`,
+before the call at `224h`. Enter on the delay-load import selected its first
+call at `240h`. A missing reference produced a notice, and dismissal left
+the original at file offset `80h` on these inputs. Hiewbie routes Enter
+and F11 through the same bounded reference scan and keeps the original
+document position on a miss. J opens the checked slot and R opens the
+storage record. Runtime destinations remain unresolved.
 
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
