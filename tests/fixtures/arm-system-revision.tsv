@@ -132,3 +132,25 @@ thumb	44ECC3F5	MCRR with PC source	invalid	unsupported-halfword	invalid
 thumb	4DECC325	MCRR with SP source	invalid	invalid-halfword	invalid
 thumb	8FFC7F98	STC2 with PC base	invalid	unsupported-halfword	invalid
 thumb	9FFC0246	LDC2 with unindexed PC base	invalid	unsupported-halfword	invalid
+# A32 synchronization controls from LLVM MC 23.1.6 for armv6. Mutations use DDI 0100I.
+arm	911002E1	swp r1, r1, [r2]	swp r1, r1, [r2]	swp r1, r1, [r2]	swp r1, r1, [r2]
+arm	94304511	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]	swpbne r3, r4, [r5]
+arm	9F3F93E1	ldrex r3, [r3]	ldrex r3, [r3]	ldrex r3, [r3]	ldrex r3, [r3]
+arm	964F86E1	strex r4, r6, [r6]	strex r4, r6, [r6]	strex r4, r6, [r6]	strex r4, r6, [r6]
+arm	911102E1	SWP with changed fixed field	invalid	invalid	invalid
+arm	91F002E1	SWP with PC destination	invalid	invalid	invalid
+arm	91100FE1	SWP with PC base	invalid	invalid	invalid
+arm	9F1002E1	SWP with PC source	invalid	invalid	invalid
+arm	921001E1	SWP with base and destination equal	invalid	invalid	invalid
+arm	921002E1	SWP with base and source equal	invalid	invalid	invalid
+arm	94314511	SWPB with changed fixed field	invalid	invalid	invalid
+arm	9F2093E1	LDREX with changed high fixed field	invalid	invalid	invalid
+arm	9E2F93E1	LDREX with changed low fixed field	invalid	invalid	invalid
+arm	9F2F9FE1	LDREX with PC base	invalid	invalid	invalid
+arm	9FFF93E1	LDREX with PC destination	invalid	invalid	invalid
+arm	954086E1	STREX with changed fixed field	invalid	invalid	invalid
+arm	956F86E1	STREX with base and status destination equal	invalid	invalid	invalid
+arm	955F86E1	STREX with source and status destination equal	invalid	invalid	invalid
+arm	954F8FE1	STREX with PC base	invalid	invalid	invalid
+arm	95FF86E1	STREX with PC status destination	invalid	invalid	invalid
+arm	9F4F86E1	STREX with PC data source	invalid	invalid	invalid

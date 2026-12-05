@@ -604,7 +604,9 @@ fn arm32_operand_problem(
         if word & 0x0e00_0000 == 0x0400_0000 || word & 0x0e00_0010 == 0x0600_0000 {
             return a32_single_transfer_problem(word).map(|reason| (4, reason));
         }
-        if let Some(reason) = a32_extra_transfer_problem(word) {
+        if let Some(reason) =
+            a32_extra_transfer_problem(word).or_else(|| a32_synchronization_problem(word))
+        {
             return Some((4, reason));
         }
         if word & 0x0e00_0000 != 0x0800_0000 {
@@ -733,6 +735,41 @@ fn a32_extra_transfer_problem(word: u32) -> Option<&'static str> {
 
 fn a32_split_offset(word: u32) -> u32 {
     ((word >> 4) & 0xf0) | (word & 15)
+}
+
+fn a32_synchronization_problem(word: u32) -> Option<&'static str> {
+    // DDI 0100I A3.13 and A4.1.27. The backend accepts malformed
+    // fixed fields and register combinations in these legacy encodings.
+    let base = (word >> 16) & 15;
+    let result = (word >> 12) & 15;
+    let source = word & 15;
+    let fixed = (word >> 8) & 15;
+    match word & 0x0ff0_00f0 {
+        0x0100_0090 | 0x0140_0090
+            if fixed != 0
+                || base == 15
+                || result == 15
+                || source == 15
+                || base == source
+                || base == result =>
+        {
+            Some("invalid A32 swap fixed bits or registers")
+        }
+        0x0190_0090 if fixed != 15 || source != 15 || base == 15 || result == 15 => {
+            Some("invalid A32 load-exclusive fixed bits or registers")
+        }
+        0x0180_0090
+            if fixed != 15
+                || base == 15
+                || result == 15
+                || source == 15
+                || result == base
+                || result == source =>
+        {
+            Some("invalid A32 store-exclusive fixed bits or registers")
+        }
+        _ => None,
+    }
 }
 
 fn valid_thumb_table_branch(input: &[u8]) -> bool {
@@ -1332,6 +1369,18 @@ fn thumb_branch(
     if decoded.opcode == armv7::Opcode::MOV && bytes.starts_with(&[0xff, 0x46]) {
         // MOV PC, PC reads the architectural PC and stays in Thumb state.
         return Some(relative_arm32_target(address, 4, DecodeMode::Thumb));
+    }
+    if decoded.opcode == armv7::Opcode::ADD && bytes.starts_with(&[0xff, 0x44]) {
+        // The classic form reads PC+4 twice and writes PC without
+        // changing state (DDI 0100I A2.4.3 and A7.1.6).
+        let target = u32::try_from(address.get())
+            .ok()
+            .filter(|source| source.is_multiple_of(2))
+            .map(|source| BranchTarget {
+                address: VirtualAddress::new(u64::from(source.wrapping_add(4).wrapping_mul(2))),
+                mode: DecodeMode::Thumb,
+            });
+        return Some(target);
     }
     if !matches!(
         decoded.opcode,

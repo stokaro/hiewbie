@@ -5,7 +5,7 @@ mod mode_navigation;
 
 #[test]
 fn thumb_branch_mode_survives_the_end_of_an_elf_mapping_section() {
-    assert_eq!(mode_navigation::check(), 6);
+    assert_eq!(mode_navigation::check(), 9);
 }
 
 #[test]

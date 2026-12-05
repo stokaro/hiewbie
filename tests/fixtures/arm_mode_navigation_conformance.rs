@@ -19,10 +19,21 @@ pub fn check() -> usize {
         (Endian::Big, Endian::Big),
         (Endian::Big, Endian::Little),
     ] {
-        for exchange in [false, true] {
-            let bytes = fixture(data_order, instruction_order, exchange);
+        // The classic ADD needs an image at VA zero so that doubling
+        // its PC lands in this small load region at file offset 0x110.
+        for (image_address, source, arm_tail, thumb_code) in [
+            (IMAGE_ADDRESS, THUMB_START, 0xe1a0_0000, [0xe004, 0x46c0]),
+            (IMAGE_ADDRESS, ARM_TAIL, 0xfa00_0000, [0x46c0, 0x46c0]),
+            (0, THUMB_START, 0xe1a0_0000, [0x44ff, 0x4578]),
+        ] {
+            let bytes = fixture(
+                data_order,
+                instruction_order,
+                image_address,
+                arm_tail,
+                thumb_code,
+            );
             let origin = FileOffset::new(THUMB_START as u64);
-            let source = if exchange { ARM_TAIL } else { THUMB_START };
             let target = FileOffset::new(DESTINATION as u64);
             let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
             editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
@@ -44,7 +55,7 @@ pub fn check() -> usize {
             assert_eq!(destination.mode, DecodeMode::Thumb);
             assert_eq!(
                 destination.address,
-                VirtualAddress::new(u64::from(IMAGE_ADDRESS) + (DESTINATION - ARM_ENTRY) as u64)
+                VirtualAddress::new(u64::from(image_address) + (DESTINATION - ARM_ENTRY) as u64)
             );
             editor
                 .dispatch(Command::FollowBranch(branch_number))
@@ -55,7 +66,7 @@ pub fn check() -> usize {
             assert_eq!(
                 row.mode,
                 Some(DecodeMode::Thumb),
-                "{data_order:?}, {instruction_order:?}, exchange={exchange}"
+                "{data_order:?}, {instruction_order:?}, source={source:#x}"
             );
             assert_eq!(row.instruction.status, DecodeStatus::Decoded);
             assert_eq!(row.instruction.text, "movs r0, 0x7");
@@ -79,13 +90,32 @@ pub fn check() -> usize {
             assert_eq!(hits.len(), 1);
             assert_eq!(hits[0].kind, ReferenceKind::Branch);
             assert_eq!(hits[0].source.offset, FileOffset::new(source as u64));
-            let source_width = if exchange { 4 } else { 2 };
+            let source_width = if source == ARM_TAIL { 4 } else { 2 };
             assert_eq!(hits[0].bytes(), &bytes[source..source + source_width]);
             editor.dispatch(Command::ReturnBranch).unwrap();
             assert_eq!(editor.cursor(), origin);
             assert_eq!(editor.decode_context(), context);
             assert_eq!(editor.decode_mode_override(), None);
             assert!(!editor.document().is_dirty());
+            if thumb_code[0] == 0x44ff {
+                let rows = editor.code_rows(2).unwrap();
+                assert_eq!(rows[0].instruction.text, "add pc, pc");
+                assert_eq!(rows[1].instruction.text, "cmp r0, pc");
+                assert!(rows[1].branch_target().is_none());
+                editor
+                    .dispatch(Command::SetArmRevision(Some(ArmRevision::V6T2)))
+                    .unwrap();
+                assert!(editor.reference_list().is_none());
+                assert!(editor.dispatch(Command::ReturnBranch).is_err());
+                assert_eq!(editor.cursor(), origin);
+                let rows = editor.code_rows(2).unwrap();
+                for (index, row) in rows.iter().enumerate() {
+                    let start = THUMB_START + index * 2;
+                    assert_eq!(row.instruction.bytes(), &bytes[start..start + 2]);
+                    assert_eq!(row.instruction.status, DecodeStatus::InvalidEncoding);
+                    assert!(row.branch_target().is_none());
+                }
+            }
             cases += 1;
         }
     }
@@ -165,7 +195,13 @@ pub fn check_thumb_reference_history() -> usize {
     cases
 }
 
-fn fixture(data_order: Endian, instruction_order: Endian, exchange: bool) -> Vec<u8> {
+fn fixture(
+    data_order: Endian,
+    instruction_order: Endian,
+    image_address: u32,
+    arm_tail: u32,
+    thumb_code: [u16; 2],
+) -> Vec<u8> {
     const STRINGS: &[u8] = b"\0$a\0$t\0$a.end\0";
     let mut bytes = vec![0; 0x2a0];
     let order = if data_order == Endian::Little { 1 } else { 2 };
@@ -189,14 +225,14 @@ fn fixture(data_order: Endian, instruction_order: Endian, exchange: bool) -> Vec
         };
     for (at, word) in [
         (20, 1),
-        (24, IMAGE_ADDRESS),
+        (24, image_address),
         (28, 52),
         (32, 0x200),
         (36, flags),
         (52, 1),
         (56, ARM_ENTRY as u32),
-        (60, IMAGE_ADDRESS),
-        (64, IMAGE_ADDRESS),
+        (60, image_address),
+        (64, image_address),
         (68, 0x14),
         (72, 0x14),
         (76, 5),
@@ -206,7 +242,7 @@ fn fixture(data_order: Endian, instruction_order: Endian, exchange: bool) -> Vec
     }
     // The executable PT_LOAD continues past the end of this .text section.
     for (section, values) in [
-        (1, [1, 6, IMAGE_ADDRESS, ARM_ENTRY as u32, 12, 0, 0, 4, 0]),
+        (1, [1, 6, image_address, ARM_ENTRY as u32, 12, 0, 0, 4, 0]),
         (2, [2, 0, 0, 0x130, 64, 3, 4, 4, 16]),
         (3, [3, 0, 0, 0x180, STRINGS.len() as u32, 0, 0, 1, 0]),
     ] {
@@ -218,21 +254,18 @@ fn fixture(data_order: Endian, instruction_order: Endian, exchange: bool) -> Vec
     for (index, (name, relative)) in [(1, 0), (4, 4), (7, 8)].into_iter().enumerate() {
         let at = 0x140 + index * 16;
         bytes[at..at + 4].copy_from_slice(&word32(name, data_order));
-        bytes[at + 4..at + 8].copy_from_slice(&word32(IMAGE_ADDRESS + relative, data_order));
+        bytes[at + 4..at + 8].copy_from_slice(&word32(image_address + relative, data_order));
         bytes[at + 14..at + 16].copy_from_slice(&word16(1, data_order));
     }
     bytes[0x180..0x180 + STRINGS.len()].copy_from_slice(STRINGS);
-    // LLVM MC 23.1.6, armv6-none-eabi. ARM MOV and BLX #0, Thumb B #8
-    // and MOVS r0, #7. The inactive source contains a plain MOV.
-    let arm_mov = 0xe1a0_0000;
-    let arm_branch = if exchange { 0xfa00_0000 } else { arm_mov };
-    for (at, word) in [(ARM_ENTRY, arm_mov), (ARM_TAIL, arm_branch)] {
+    // LLVM MC 23.1.6 with armv6-none-eabi. The inactive source contains
+    // a plain MOV. The branch variants keep the same physical destination.
+    for (at, word) in [(ARM_ENTRY, 0xe1a0_0000), (ARM_TAIL, arm_tail)] {
         bytes[at..at + 4].copy_from_slice(&word32(word, instruction_order));
     }
-    let thumb_branch = if exchange { 0x46c0 } else { 0xe004 };
     for (at, word) in [
-        (THUMB_START, thumb_branch),
-        (THUMB_START + 2, 0x46c0),
+        (THUMB_START, thumb_code[0]),
+        (THUMB_START + 2, thumb_code[1]),
         (DESTINATION, 0x2007),
         (DESTINATION + 2, 0x46c0),
     ] {

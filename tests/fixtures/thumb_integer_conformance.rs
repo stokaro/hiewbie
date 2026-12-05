@@ -80,6 +80,7 @@ pub fn check() -> usize {
     }
     cases
         + check_special_data()
+        + check_classic_allocation()
         + check_multiple_and_system()
         + check_it_and_references()
         + check_wide_adr_references()
@@ -378,19 +379,20 @@ fn check_special_data() -> usize {
                 if status == DecodeStatus::Decoded {
                     assert_eq!(decoded.text, expected, "{row}, {endian:?}, {revision:?}");
                 }
-                let target_mode = match expected {
-                    "bx pc" => Some(DecodeMode::Arm),
-                    "mov pc, pc" => Some(DecodeMode::Thumb),
+                let target = match expected {
+                    "bx pc" => Some((VirtualAddress::new(4), DecodeMode::Arm)),
+                    "mov pc, pc" => Some((VirtualAddress::new(4), DecodeMode::Thumb)),
+                    "add pc, pc" => Some((VirtualAddress::new(8), DecodeMode::Thumb)),
                     _ => None,
                 };
                 assert_eq!(
                     rows[0]
                         .branch_target()
                         .map(|target| (target.address, target.mode)),
-                    target_mode.map(|mode| (VirtualAddress::new(4), mode)),
+                    target,
                     "{row}, {endian:?}"
                 );
-                if target_mode.is_none() {
+                if target.is_none() {
                     assert!(rows[0].branch_number.is_none(), "{row}, {endian:?}");
                 }
                 cases += 1;
@@ -398,6 +400,54 @@ fn check_special_data() -> usize {
         }
     }
     cases
+}
+
+fn check_classic_allocation() -> usize {
+    let mut cases = 0;
+    for word in 0..=u16::MAX {
+        let allocated = is_classic_thumb_instruction(word);
+        for endian in [Endian::Little, Endian::Big] {
+            let bytes = storage(&word.to_le_bytes(), endian);
+            let mut editor = code_editor(bytes.clone(), endian, Some(ArmRevision::V6));
+            let rows = editor.code_rows(1).unwrap();
+            let row = &rows[0];
+            assert_eq!(row.instruction.bytes(), bytes, "{word:04x}, {endian:?}");
+            assert_eq!(
+                row.instruction.status == DecodeStatus::Decoded,
+                allocated,
+                "{word:04x}, {endian:?}: {}",
+                row.instruction.text
+            );
+            if !allocated {
+                assert!(row.branch_target().is_none(), "{word:04x}, {endian:?}");
+                assert!(row.operand.is_none(), "{word:04x}, {endian:?}");
+            }
+            cases += 1;
+        }
+    }
+    cases
+}
+
+fn is_classic_thumb_instruction(word: u16) -> bool {
+    // DDI 0100I Figure A6-1 and Chapter A7. The split BL/BLX words
+    // are qualified as pairs in check_thumb_link_and_pc_move.
+    match word {
+        0x0000..=0x43ff => true, // Low-register, shift, and immediate data processing.
+        0x4440..=0x44ff => true, // High-register ADD.
+        0x4540..=0x45ff => word & 0x87 != 0x87, // High-register CMP excludes PC as Rn.
+        0x4600..=0x46ff => true, // MOV and the ARMv6 CPY alias.
+        0x4700..=0x47ff => word & 7 == 0 && word != 0x47f8, // BX and BLX register.
+        0x4800..=0xafff => true, // Single transfers and relative address generation.
+        0xb000..=0xb0ff | 0xb200..=0xb2ff => true, // SP adjustment and sign/zero extension.
+        0xb400..=0xb5ff | 0xbc00..=0xbdff => word & 0x01ff != 0, // PUSH and POP.
+        0xb650 | 0xb658 => true, // SETEND.
+        0xb660..=0xb677 => word & 8 == 0 && word & 7 != 0, // CPS mask and fixed bit.
+        0xba00..=0xba7f | 0xbac0..=0xbaff => true, // REV, REV16, and REVSH.
+        0xbe00..=0xbeff => true, // BKPT.
+        0xc000..=0xcfff => word & 0xff != 0, // Low-register LDM and STM.
+        0xd000..=0xe7ff => true, // Branches, SVC, and the permanent UDF encoding.
+        _ => false,
+    }
 }
 
 fn check_it_and_references() -> usize {
@@ -682,6 +732,23 @@ pub fn check_thumb_link_and_pc_move() -> usize {
         assert_eq!(editor.cursor(), FileOffset::new(0));
         assert!(editor.dispatch(Command::ReturnBranch).is_err());
         cases += 4;
+
+        // ADD PC, PC reads both operands at the halfword-aligned PC+4;
+        // bit 1 must survive the bias before the operands are doubled.
+        for (address, target) in [(0x1002, Some(0x200c)), (0xffff_fffe, Some(4)), (1, None)] {
+            let mut editor = code_editor(encode(&[0x44ff]), endian, v6);
+            editor
+                .dispatch(Command::SetRawBase(VirtualAddress::new(address)))
+                .unwrap();
+            let row = &editor.code_rows(1).unwrap()[0];
+            assert_eq!(row.instruction.text, "add pc, pc");
+            assert_eq!(
+                row.branch_target()
+                    .map(|branch| (branch.address, branch.mode)),
+                target.map(|address| (VirtualAddress::new(address), DecodeMode::Thumb)),
+            );
+            cases += 1;
+        }
     }
     cases
 }
