@@ -1575,7 +1575,9 @@ filter and selected row. At 80 columns, `A*` also matched `alpha`, while
 for the unnamed entry and for the named export `route`. The latter also
 matched `r*`. Hiewbie uses the same keys, matches names and strings from the
 shared symbol table, and keeps raw table and forwarder-string navigation
-available after sorting or filtering.
+available after sorting or filtering. The
+[paired export replays](../evidence/hiew-8.63-windows-pe-export-sort.json)
+record the checked ordering, selection, and mask results.
 
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
