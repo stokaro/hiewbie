@@ -783,6 +783,8 @@ command_catalog! {
         [] => Command::FileNavigation(FileNavigation::PreviousArgument);
     Command::FileNavigation(FileNavigation::NextArgument) => "file.next-argument", "Open the next command-line file", Frontend,
         [] => Command::FileNavigation(FileNavigation::NextArgument);
+    Command::FileNavigation(FileNavigation::SaveState) => "file.save-state", "Write positions to the configured native state file", Frontend,
+        [] => Command::FileNavigation(FileNavigation::SaveState);
     Command::FileNavigation(FileNavigation::Reload) => "file.reload", "Reopen the current path and refresh the view", Frontend,
         [] => Command::FileNavigation(FileNavigation::Reload);
     Command::FileNavigation(FileNavigation::Reread) => "file.reread", "Refresh the current file only if the path still names it", Frontend,

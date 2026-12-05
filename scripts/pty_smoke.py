@@ -851,6 +851,119 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return session.events
 
 
+def settings_profiles(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    raw = directory / "profile.bin"
+    config = directory / "settings.json"
+    state = directory / "session.json"
+    source = bytes(range(32))
+    raw.write_bytes(source)
+    profile = {
+        "version": 1,
+        "active": "reading",
+        "profiles": {
+            "reading": {
+                "startup": "hex",
+                "raw_decoder": "x86-16",
+                "theme": "high-contrast",
+                "text": {"encoding": "utf-8", "newline": "lf", "wrap": False, "tabs": False},
+                "kbd_flush": True,
+                "aliases": [
+                    {"context": "hex-view", "key": "Alt+Shift+F2", "command": "navigate.open-goto"},
+                ],
+            }
+        },
+    }
+    config.write_text(json.dumps(profile), encoding="utf-8")
+    config_option = "--config=" + str(config)
+    ctrl_f10 = b"\x1b[21;5~"
+    alias_goto = b"\x1b[1;4Q"
+    with PtySession(binary, raw, "profile alias, typeahead override and separate state",
+                    editor_options=(config_option, "/SAV=" + str(state), "--kbd-flush=off")) as session:
+        if b"\x1b[38;2;" not in session.output:
+            session.fail("the high-contrast palette did not emit explicit RGB")
+        session.send(F1, "Discover the profile alias in Help", expect_output=b"Alt-Shift-F2")
+        session.send(b" ", "Run the alias through Help", expect_output=b"\x1b[?25h")
+        session.send(ESC, "Cancel Goto")
+        session.send(alias_goto, "Run the configured key from Hex view", expect_output=b"\x1b[?25h")
+        session.send(ESC, "Cancel the dialog")
+        session.send(RIGHT * 4, "Keep all four queued keys with the CLI override")
+        session.send(ctrl_f10, "Write state with Ctrl+F10", commit_path=state)
+        entry = json.loads(state.read_bytes())["visits"][0]
+        if (entry["offset"], entry["mode"]) != (4, "hex"):
+            session.fail(f"unexpected saved offset or mode {entry}")
+        session.send(F10, "Exit and persist the session state", expect_exit=True)
+        session.expect_file(source)
+        session.finish()
+
+    with PtySession(binary, raw, "restore state and discard queued typeahead",
+                    editor_options=(config_option, "--state=" + str(state))) as session:
+        if b"00000004" not in session.output:
+            session.fail("the saved Hex position was not restored")
+        session.send(RIGHT * 4, "Discard three queued ordinary keys with KbdFlush On")
+        session.send(F10, "Exit after the typeahead test", expect_exit=True)
+        session.finish()
+        entry = json.loads(state.read_bytes())["visits"][0]
+        if entry["offset"] != 5:
+            session.fail(f"KbdFlush did not keep precisely one key: {entry}")
+
+    with PtySession(binary, raw, "CLI position and decoder have precedence",
+                    editor_options=(config_option, "--state=" + str(state), "--mode=code",
+                                    "--offset=1", "--arch=auto", "--kbd-flush=off")) as session:
+        if b"a32" not in session.output or b"00000001" not in session.output:
+            session.fail("explicit --arch=auto, --mode, or --offset lost precedence")
+        session.send(F10, "Keep the explicit startup position", expect_exit=True)
+        session.finish()
+
+    for name in ("profile.bin", "profile.exe"):
+        fixture = directory / name
+        if name.endswith(".exe"):
+            fixture.write_bytes(pe_fixture_bytes())
+        expected = b"a64" if name.endswith(".exe") else b"a16"
+        with PtySession(binary, fixture, "decoder profile keeps detected architecture",
+                        editor_options=(config_option, "--mode=code", "--kbd-flush=off")) as session:
+            if expected not in session.output:
+                session.fail(f"expected decoder {expected!r} in the startup title")
+            session.send(F10, "Exit the Decode view", expect_exit=True)
+            session.finish()
+
+    for theme in ("classic", "high-contrast", "monochrome"):
+        raw.write_bytes(source)
+        options = (config_option, "--theme=" + theme, "--kbd-flush=off")
+        with PtySession(binary, raw, f"same edits with the {theme} palette",
+                        editor_options=options) as session:
+            session.send(b"*" + RIGHT * 2 + b"*", "Mark the same block")
+            if theme != "classic" and b"MARKED" not in session.output:
+                session.fail("the accessible title did not identify a marked block")
+            session.send(b"*", "Clear the block")
+            session.send(F3, "Enter editing")
+            session.send(b"EE", "Stage one exact byte")
+            if theme != "classic" and b"DIR" not in session.output:
+                session.fail("the accessible title did not show pending bytes")
+            session.expect_file(source)
+            session.send(F9, "Commit the same byte in every palette", commit_path=raw)
+            session.expect_file(source[:2] + b"\xEE" + source[3:])
+            session.send(F10, "Exit the editor", expect_exit=True)
+            session.finish()
+        with PtySession(binary, raw, f"read-only and invalid Goto with {theme}",
+                        read_only=True, editor_options=options) as session:
+            if theme != "classic" and b"READONLY" not in session.output:
+                session.fail("the accessible title did not identify read-only access")
+            session.send(F5 + b"FFFF\r", "Reject the same invalid offset", expect_output=b"exceeds")
+            session.send(ESC, "Cancel the failed prompt")
+            session.send(F10, "Exit the read-only editor", expect_exit=True)
+            session.finish()
+
+    broken = directory / "broken.json"
+    broken.write_text('{"version":99,"active":"reading","profiles":{}}', encoding="utf-8")
+    with PtySession(binary, raw, "unknown profile schema leaves a usable view",
+                    editor_options=("--config=" + str(broken), "--mode=hex")) as session:
+        if b"unsupported configuration version 99" not in session.output:
+            session.fail("the config fallback did not identify the unsupported version")
+        session.send(F10, "Exit normally after falling back", expect_exit=True)
+        session.finish()
+
+
 def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     raw = directory / "initial.bin"
@@ -5657,6 +5770,8 @@ def main() -> int:
             print("PASS: startup and F9 file picker, directory and mask, cancel, exact save to selected file")
             startup_modes(binary, root / "startup-modes")
             print("PASS: default Text, explicit startup positions, Hex viewport, and argument activation")
+            settings_profiles(binary, root / "settings-profiles")
+            print("PASS: profile precedence, aliases, palette outcomes, saved state, and typeahead")
             file_picker_continuation(binary, root / "files-continuation")
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             if options.record_history is None:

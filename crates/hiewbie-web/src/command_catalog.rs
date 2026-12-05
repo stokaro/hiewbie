@@ -78,6 +78,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "text.choose-encoding"
         | "text.toggle-tabs" => Unsupported("The browser uses its own Text presentation."),
         "view.toggle-file-offsets" => Unsupported("The browser has no address display toggle."),
+        "file.save-state" => Unsupported("Session state files use the native terminal editor."),
         "file.history"
         | "file.next-recent"
         | "file.arguments"

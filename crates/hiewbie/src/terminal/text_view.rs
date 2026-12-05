@@ -166,6 +166,7 @@ pub(super) struct TextViewport {
 pub(super) struct TextView {
     pub(super) encoding: TextEncoding,
     options: Option<TextOptions>,
+    profile: crate::settings::Text,
     columns: usize,
     horizontal: usize,
     placed: Option<(u64, u64)>,
@@ -177,6 +178,7 @@ impl Default for TextView {
         Self {
             encoding: TextEncoding::default(),
             options: None,
+            profile: Default::default(),
             columns: 79,
             horizontal: 0,
             placed: None,
@@ -186,6 +188,12 @@ impl Default for TextView {
 }
 
 impl TextView {
+    pub(super) fn set_profile(&mut self, profile: crate::settings::Text) {
+        self.profile = profile;
+        self.encoding.set_profile(profile.encoding);
+        self.options = None;
+    }
+
     fn layout(&self, options: TextOptions) -> TextLayout<'_> {
         let decoder = self.encoding.decoder(options.detected);
         TextLayout {
@@ -1008,10 +1016,21 @@ impl<S: ByteSource> Ui<S> {
                 .editor
                 .document_mut()
                 .read_at(FileOffset::new(0), &mut sample);
-            count.map_or_else(
+            let mut options = count.map_or_else(
                 |_| TextOptions::detect(&[], false),
                 |count| TextOptions::detect(&sample[..count], (count as u64) < length),
-            )
+            );
+            let profile = self.text.profile;
+            options.wrap = profile.wrap.unwrap_or(options.wrap);
+            options.tabs = profile.tabs.unwrap_or(options.tabs);
+            options.line_feed_override = match profile.newline {
+                crate::settings::Newline::Auto => None,
+                crate::settings::Newline::CrLf => Some(LineFeed::CrLf),
+                crate::settings::Newline::Cr => Some(LineFeed::Cr),
+                crate::settings::Newline::Lf => Some(LineFeed::Lf),
+                crate::settings::Newline::Null => Some(LineFeed::Null),
+            };
+            options
         })
     }
 

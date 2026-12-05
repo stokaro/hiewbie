@@ -6,6 +6,7 @@ mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
 mod search_output;
+mod settings;
 mod startup;
 mod structure_output;
 mod symbol_output;
@@ -79,8 +80,13 @@ Options:
       --raw           Force raw interpretation; use --arch to select its decoder
       --dos-com       Interpret a headerless program at DOS segment offset 0100h
       --slice INDEX   Select a zero-based universal Mach-O slice (decimal)
-      --ini PATH      Read key, mouse, timestamp, and Decode color settings
-                      from a HIEW INI (/INI=PATH also accepted)
+      --config PATH   Read versioned local preferences
+      --ini PATH      Read selected HIEW INI fields (/INI=PATH also accepted)
+      --profile NAME  Select a saved or built-in profile
+      --theme NAME    classic, high-contrast, or monochrome
+      --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
+      --state PATH    Read and save isolated document positions (/SAV=PATH also accepted)
+      --write-config PATH  Write the effective preferences atomically and exit
   -h, --help           Print this help
   -V, --version        Print the version
       --              Treat remaining arguments as filenames
@@ -169,7 +175,7 @@ struct Options {
     header_page: usize,
     range_page: usize,
     section_page: usize,
-    ini: Option<PathBuf>,
+    preferences: settings::Options,
     startup_macro: Option<PathBuf>,
 }
 
@@ -197,9 +203,10 @@ enum Invocation {
     },
     Browse {
         read_only: bool,
-        ini: Option<PathBuf>,
+        preferences: settings::Options,
     },
-    Run(Options),
+    Run(Box<Options>),
+    WriteConfig(settings::Options),
     Recovery {
         action: RecoveryAction,
         source: PathBuf,
@@ -259,7 +266,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut range_page = None;
     let mut section_page = None;
     let mut search = search_output::Options::default();
-    let mut ini = None;
+    let mut preferences = settings::Options::default();
     let mut startup_macro = None;
     let mut positional_only = false;
     let mut report = None;
@@ -408,12 +415,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     set_once(&mut startup_macro, PathBuf::from(path), "--macro")?;
                     continue;
                 }
-                Some("--ini") => {
-                    let path = args
+                Some(
+                    flag @ ("--config" | "--ini" | "--state" | "--write-config" | "--profile"
+                    | "--theme" | "--kbd-flush"),
+                ) => {
+                    let value = args
                         .next()
-                        .filter(|path| !path.is_empty())
-                        .ok_or("--ini requires a path")?;
-                    set_once(&mut ini, PathBuf::from(path), "--ini")?;
+                        .filter(|value| !value.is_empty())
+                        .ok_or_else(|| format!("{flag} requires a value"))?;
+                    set_preference(&mut preferences, flag, value)?;
                     continue;
                 }
                 Some("--entry") => {
@@ -467,11 +477,28 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     set_once(&mut startup_macro, PathBuf::from(path), "--macro")?;
                     continue;
                 }
-                if flag == "--ini" || inline.is_some() && flag.eq_ignore_ascii_case("/ini") {
-                    let path = inline
-                        .filter(|value| !value.is_empty())
-                        .ok_or("--ini requires a path")?;
-                    set_once(&mut ini, PathBuf::from(path), "--ini")?;
+                let preference_flag = if flag.eq_ignore_ascii_case("/ini") {
+                    "--ini"
+                } else if flag.eq_ignore_ascii_case("/sav") {
+                    "--state"
+                } else {
+                    flag
+                };
+                if matches!(
+                    preference_flag,
+                    "--config"
+                        | "--ini"
+                        | "--state"
+                        | "--write-config"
+                        | "--profile"
+                        | "--theme"
+                        | "--kbd-flush"
+                ) && let Some(value) = inline
+                {
+                    if value.is_empty() {
+                        return Err(format!("{preference_flag} requires a value"));
+                    }
+                    set_preference(&mut preferences, preference_flag, value.into())?;
                     continue;
                 }
                 if matches!(
@@ -664,7 +691,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || header_page.is_some()
             || range_page.is_some()
             || section_page.is_some()
-            || ini.is_some()
+            || preferences != settings::Options::default()
             || startup_macro.is_some()
             || report.is_some()
             || json
@@ -694,7 +721,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || header_page.is_some()
             || range_page.is_some()
             || section_page.is_some()
-            || ini.is_some()
+            || preferences != settings::Options::default()
             || startup_macro.is_some()
         {
             let flag = match report {
@@ -713,8 +740,34 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if json {
         return Err("--json requires --capabilities or --commands".into());
     }
-    if ini.is_some() && output.is_some() {
-        return Err("--ini applies to interactive viewing".into());
+    if preferences.ini.is_some() && preferences.config.is_some() {
+        return Err("--config and --ini select different configuration formats. Choose one".into());
+    }
+    if preferences.write.is_some() {
+        if !paths.is_empty()
+            || read_only
+            || mode_requested
+            || position_requested
+            || output.is_some()
+            || architecture.is_some()
+            || endian.is_some()
+            || arm_revision.is_some()
+            || raw
+            || dos_com
+            || base.is_some()
+            || slice.is_some()
+            || structure_page.is_some()
+            || header_page.is_some()
+            || range_page.is_some()
+            || section_page.is_some()
+            || startup_macro.is_some()
+        {
+            return Err("--write-config accepts profile options without an input file".into());
+        }
+        return Ok(Invocation::WriteConfig(preferences));
+    }
+    if preferences != settings::Options::default() && output.is_some() {
+        return Err("profile and state options apply to interactive viewing".into());
     }
     if startup_macro.is_some() && output.is_some() {
         return Err("--macro applies to interactive viewing".into());
@@ -790,7 +843,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         {
             return Err("a file is required for inspection and startup position options".into());
         }
-        return Ok(Invocation::Browse { read_only, ini });
+        return Ok(Invocation::Browse {
+            read_only,
+            preferences,
+        });
     };
     if output.is_some() && paths.len() != 0 {
         return Err("noninteractive inspection accepts one file".into());
@@ -813,7 +869,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         };
         (mode, position)
     };
-    Ok(Invocation::Run(Options {
+    Ok(Invocation::Run(Box::new(Options {
         path,
         additional_paths: paths.collect(),
         read_only,
@@ -823,6 +879,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             position,
             legacy_open,
             architecture: architecture.flatten(),
+            architecture_requested: architecture.is_some(),
+            raw_decode_default: None,
+            restore_from_state: false,
+            repeat_defaults: false,
             arm_revision,
             endian,
             base,
@@ -834,9 +894,44 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         header_page: header_page.unwrap_or(0),
         range_page: range_page.unwrap_or(0),
         section_page: section_page.unwrap_or(0),
-        ini,
+        preferences,
         startup_macro,
-    }))
+    })))
+}
+
+fn set_preference(
+    options: &mut settings::Options,
+    flag: &str,
+    value: OsString,
+) -> Result<(), String> {
+    let utf8 = || {
+        value
+            .to_str()
+            .ok_or_else(|| format!("{flag} requires a UTF-8 value"))
+    };
+    match flag {
+        "--config" => set_once(&mut options.config, value.into(), flag),
+        "--ini" => set_once(&mut options.ini, value.into(), flag),
+        "--state" => set_once(&mut options.state, value.into(), flag),
+        "--write-config" => set_once(&mut options.write, value.into(), flag),
+        "--profile" => set_once(&mut options.profile, utf8()?.to_owned(), flag),
+        "--theme" => set_once(
+            &mut options.theme,
+            settings::Theme::parse(utf8()?)
+                .ok_or("--theme requires classic, high-contrast, or monochrome")?,
+            flag,
+        ),
+        "--kbd-flush" => set_once(
+            &mut options.flush,
+            match utf8()? {
+                "on" => true,
+                "off" => false,
+                _ => return Err("--kbd-flush requires on or off".into()),
+            },
+            flag,
+        ),
+        _ => unreachable!("only profile flags reach this parser"),
+    }
 }
 
 fn set_once<T>(slot: &mut Option<T>, value: T, flag: &str) -> Result<(), String> {
@@ -977,7 +1072,6 @@ fn run(options: Options) -> Result<(), String> {
             Err(error) => Err(format!("cannot print inspection: {error}")),
         };
     }
-    options.startup.apply_interactive(&mut editor)?;
     run_terminal(
         Some(terminal::OpenedArgument {
             editor,
@@ -987,28 +1081,33 @@ fn run(options: Options) -> Result<(), String> {
         }),
         options.read_only,
         options.additional_paths,
-        options.ini.as_deref(),
+        options.preferences,
         startup_macro,
     )
 }
 
 fn run_terminal(
-    start: Option<terminal::OpenedArgument<'_>>,
+    mut start: Option<terminal::OpenedArgument<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
-    ini: Option<&std::path::Path>,
+    preferences: settings::Options,
     startup_macro: Option<hiewbie_core::CommandScript>,
 ) -> Result<(), String> {
+    let settings = settings::Settings::resolve(&preferences);
+    if let Some(start) = &mut start {
+        start.startup.apply_profile(&settings.profile);
+        start.startup.apply_interactive(&mut start.editor)?;
+    }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --assemble, --symbols, --imports, or --exports for noninteractive inspection".into());
     }
-    let settings = hiew_ini::load_settings(ini)?;
+    let text_tables = hiew_xlt::load(preferences.ini.as_deref());
     terminal::run(
         start,
         read_only,
         additional_paths,
         settings,
-        hiew_xlt::load(ini),
+        text_tables,
         startup_macro,
     )
     .map_err(|error| format!("terminal error: {error}"))
@@ -1528,10 +1627,15 @@ fn main() -> ExitCode {
         Ok(Invocation::ReplayCommands { script, source }) => {
             command_output::replay(&script, &source, &mut io::stdout().lock())
         }
-        Ok(Invocation::Browse { read_only, ini }) => {
-            run_terminal(None, read_only, Vec::new(), ini.as_deref(), None)
-        }
-        Ok(Invocation::Run(options)) => run(options),
+        Ok(Invocation::Browse {
+            read_only,
+            preferences,
+        }) => run_terminal(None, read_only, Vec::new(), preferences, None),
+        Ok(Invocation::WriteConfig(options)) => settings::Settings::write(
+            &options,
+            options.write.as_deref().expect("write destination"),
+        ),
+        Ok(Invocation::Run(options)) => run(*options),
         Ok(Invocation::Recovery { action, source }) => run_recovery(action, &source),
         Err(error) => Err(error),
     };
@@ -1562,14 +1666,14 @@ mod tests {
             args(&[]).unwrap(),
             Invocation::Browse {
                 read_only: false,
-                ini: None
+                preferences: settings::Options::default()
             }
         );
         assert_eq!(
             args(&["-r"]).unwrap(),
             Invocation::Browse {
                 read_only: true,
-                ini: None
+                preferences: settings::Options::default()
             }
         );
         for invalid in [
@@ -1611,7 +1715,7 @@ mod tests {
     fn cli_preserves_filenames_and_offset_expression() {
         assert_eq!(
             args(&["--dump", "--offset=256t", "-r", "--", "-a b.bin"]).unwrap(),
-            Invocation::Run(Options {
+            Invocation::Run(Box::new(Options {
                 path: PathBuf::from("-a b.bin"),
                 additional_paths: Vec::new(),
                 read_only: true,
@@ -1624,9 +1728,9 @@ mod tests {
                 header_page: 0,
                 range_page: 0,
                 section_page: 0,
-                ini: None,
+                preferences: settings::Options::default(),
                 startup_macro: None,
-            })
+            }))
         );
     }
 
@@ -1735,21 +1839,27 @@ mod tests {
             let Invocation::Run(options) = args(arguments).unwrap() else {
                 panic!("expected interactive invocation");
             };
-            assert_eq!(options.ini, Some(PathBuf::from("different name.ini")));
+            assert_eq!(
+                options.preferences.ini,
+                Some(PathBuf::from("different name.ini"))
+            );
             assert_eq!(options.path, PathBuf::from("input.bin"));
         }
         assert_eq!(
             args(&["/INI=other.ini"]).unwrap(),
             Invocation::Browse {
                 read_only: false,
-                ini: Some(PathBuf::from("other.ini")),
+                preferences: settings::Options {
+                    ini: Some(PathBuf::from("other.ini")),
+                    ..Default::default()
+                },
             }
         );
         let Invocation::Run(options) = args(&["--", "/INI=file.bin"]).unwrap() else {
             panic!("expected a literal path");
         };
         assert_eq!(options.path, PathBuf::from("/INI=file.bin"));
-        assert!(options.ini.is_none());
+        assert!(options.preferences.ini.is_none());
         for arguments in [
             &["--ini"][..],
             &["/INI="],

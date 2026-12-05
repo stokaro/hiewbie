@@ -18,6 +18,8 @@ use super::{
 
 const HEM_SLOT: u8 = 11;
 
+const ALIAS_MODIFIERS: KeyModifiers = KeyModifiers::ALT.union(KeyModifiers::SHIFT);
+
 fn macos_hem_caption(slot: u8, modifiers: KeyModifiers) -> Option<&'static str> {
     (cfg!(target_os = "macos") && slot == HEM_SLOT && modifiers.is_empty()).then_some("C-n")
 }
@@ -27,6 +29,7 @@ pub(super) fn function_key_label(slot: u8, modifiers: KeyModifiers) -> String {
         return caption.into();
     }
     let prefix = match modifiers {
+        modifiers if modifiers == ALIAS_MODIFIERS => "Alt-Shift-",
         KeyModifiers::CONTROL => "Ctrl-",
         KeyModifiers::ALT => "Alt-",
         KeyModifiers::SHIFT => "Shift-",
@@ -456,6 +459,15 @@ impl<S: ByteSource> Ui<S> {
             (Control, 9) if !editing => {
                 Binding::command("FilArg", Command::FileNavigation(FileNavigation::Arguments))
             }
+            (Control, 10) if !editing => {
+                let mut binding =
+                    Binding::command("SavSta", Command::FileNavigation(FileNavigation::SaveState));
+                if !self.state_enabled {
+                    binding.unavailable =
+                        Some("Select a state path with --state or enable remember_position");
+                }
+                binding
+            }
             (Control, 11) if !editing => Binding::command(
                 "PrvFil",
                 Command::FileNavigation(FileNavigation::PreviousArgument),
@@ -563,6 +575,21 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    pub(super) fn aliased_command(&self, key: KeyEvent) -> Option<Command> {
+        let KeyCode::F(slot) = key.code else {
+            return None;
+        };
+        if key.modifiers != ALIAS_MODIFIERS {
+            return None;
+        }
+        let context =
+            crate::settings::Context::for_editor(self.editor.mode(), self.editor.is_editing());
+        self.aliases
+            .iter()
+            .find(|alias| alias.slot == slot && alias.context == context)
+            .map(|alias| alias.command)
+    }
+
     pub(super) fn run_view_control(&mut self, control: ViewControl) -> UiAction {
         use ViewControl::*;
 
@@ -586,9 +613,28 @@ impl<S: ByteSource> Ui<S> {
                         }
                     })
                 });
+                let context = crate::settings::Context::for_editor(
+                    self.editor.mode(),
+                    self.editor.is_editing(),
+                );
+                let aliases = self
+                    .aliases
+                    .iter()
+                    .filter(|alias| alias.context == context)
+                    .filter_map(|alias| {
+                        let request = alias.command.request()?;
+                        let info = hiewbie_core::command_info(&request.id)?;
+                        Some(super::modal_keys::HelpBinding {
+                            key: KeyEvent::new(KeyCode::F(alias.slot), ALIAS_MODIFIERS),
+                            label: "Alias",
+                            description: info.description,
+                            available: true,
+                        })
+                    });
                 let help = super::Help::new(topic)
                     .with_jump_table(self.editor.jump_table())
-                    .with_function_rows(bindings);
+                    .with_function_rows(bindings)
+                    .with_extra_commands(aliases);
                 self.dialog = Some(Dialog::Help(help));
             }
             Mode => {

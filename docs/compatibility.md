@@ -90,6 +90,7 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-013**: Opening a file must not wait for whole-file disassembly or reference indexing.
 - **UI-014**: Work offline; ordinary inspection and editing must not require a service.
 - **UI-015**: Restore terminal state after normal exit, errors, and recoverable failures.
+- **UI-016**: Store versioned local preferences and per-document session state separately. Define profile and CLI precedence, validation fallback, and bounded atomic persistence.
 
 ### 2.1 Initial binding inventory
 

@@ -303,6 +303,14 @@ impl Help {
         self
     }
 
+    pub(super) fn with_extra_commands(
+        mut self,
+        bindings: impl IntoIterator<Item = HelpBinding>,
+    ) -> Self {
+        self.commands.extend(bindings);
+        self
+    }
+
     fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
         self.commands.iter().copied().map(Entry::Binding).chain(
             self.topic
@@ -742,7 +750,11 @@ const REREAD: Entry = function("Ctrl-F4", "ReRead", "Read the same file again");
 const BASE: Entry = function("Ctrl-F5", "Base", "Adjust displayed addresses");
 const OTHER: Entry = function("Ctrl-F7", "Other", "Find a different byte");
 const ARGUMENTS: Entry = function("Ctrl-F9", "FilArg", "List the command-line files");
-const SAVE_STATE: Entry = function("Ctrl-F10", "SavSta", "Store the file session (planned)");
+const SAVE_STATE: Entry = function(
+    "Ctrl-F10",
+    "SavSta",
+    "Write positions to the configured session-state file",
+);
 const PREV_FILE: Entry = function(
     "Ctrl-F11",
     "PrvFil",

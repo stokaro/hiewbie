@@ -1033,6 +1033,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::FileNavigation(FileNavigation::Arguments),
         Command::FileNavigation(FileNavigation::PreviousArgument),
         Command::FileNavigation(FileNavigation::NextArgument),
+        Command::FileNavigation(FileNavigation::SaveState),
         Command::FileNavigation(FileNavigation::Reload),
         Command::FileNavigation(FileNavigation::Reread),
         Command::FileNavigation(FileNavigation::Close),

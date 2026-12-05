@@ -292,6 +292,7 @@ pub enum FileNavigation {
     Arguments,
     PreviousArgument,
     NextArgument,
+    SaveState,
     Reload,
     Reread,
     Close,
@@ -595,6 +596,19 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub const fn arm_revision_override(&self) -> Option<ArmRevision> {
         self.analysis.interpretation.arm_revision
+    }
+
+    /// Set a decoder preference for unrecognized bytes. Image metadata retains
+    /// precedence, and explicit decoder overrides remain independent.
+    pub fn set_raw_decode_default(&mut self, mode: Option<crate::instructions::DecodeMode>) {
+        if self.analysis.raw_decode_default != mode {
+            self.analysis.raw_decode_default = mode;
+            self.analysis.reset_code_window();
+            self.references.cancel();
+            self.references.resume = None;
+            self.reference_list = None;
+            self.clear_navigation_history();
+        }
     }
 
     /// Call `refresh_analysis` first when asking for inferred metadata directly.

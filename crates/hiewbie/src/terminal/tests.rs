@@ -10838,16 +10838,18 @@ fn document_help_and_modifier_menu_use_the_active_function_bindings() {
     assert!(help.contains("F2       - PutBlk - Finish marking a block with * before exporting"));
     assert!(help.contains("Shift-F5 - CpyBlk - Finish marking a block first"));
     assert!(help.contains("Alt-F4   - ReLoad - Reopen the current path"));
+    assert!(help.contains("Ctrl-F10 - SavSta - Select a state path with --state"));
+    ui.state_enabled = true;
     for (slot, row, description, navigation) in [
         (
             11,
-            6,
+            7,
             "Ctrl-F11 - PrvFil - Open the previous command-line file",
             FileNavigation::PreviousArgument,
         ),
         (
             12,
-            7,
+            8,
             "Ctrl-F12 - NxtFil - Open the next command-line file",
             FileNavigation::NextArgument,
         ),

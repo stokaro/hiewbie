@@ -1,7 +1,11 @@
 //! Read supported HIEW settings from a bounded, read-only INI file.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::settings::{Decoder, Newline, StartupView, Text};
 
 use hiewbie::file::FileSource;
 use hiewbie_core::{ByteSource, Document, FileOffset, JumpTable, MAX_READ_BYTES};
@@ -15,6 +19,10 @@ pub(crate) struct Settings {
     pub(crate) autoload_ordinals: bool,
     pub(crate) code_colors: CodeColors,
     pub(crate) restore_mtime_on_exit: bool,
+    pub(crate) startup: Option<StartupView>,
+    pub(crate) raw_decoder: Decoder,
+    pub(crate) text: Text,
+    pub(crate) kbd_flush: bool,
 }
 
 impl Default for Settings {
@@ -25,11 +33,16 @@ impl Default for Settings {
             autoload_ordinals: false,
             code_colors: CodeColors::default(),
             restore_mtime_on_exit: true,
+            startup: None,
+            raw_decoder: Decoder::default(),
+            text: Text::default(),
+            kbd_flush: false,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct CodeColors {
     pub(crate) number: u8,
     pub(crate) memory: u8,
@@ -46,20 +59,32 @@ impl Default for CodeColors {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn load_settings(explicit: Option<&Path>) -> Result<Settings, String> {
+    Ok(find_settings(explicit)?
+        .map(|(_, settings)| settings)
+        .unwrap_or_default())
+}
+
+pub(crate) fn find_settings(
+    explicit: Option<&Path>,
+) -> Result<Option<(PathBuf, Settings)>, String> {
     if let Some(path) = explicit {
         return read_settings(path)?
+            .map(|settings| Some((path.to_path_buf(), settings)))
             .ok_or_else(|| format!("INI file {} was not found", path.display()));
     }
-    if let Some(settings) = read_settings(Path::new(INI_NAME))? {
-        return Ok(settings);
+    let local = PathBuf::from(INI_NAME);
+    if let Some(settings) = read_settings(&local)? {
+        return Ok(Some((local, settings)));
     }
-    if let Ok(executable) = std::env::current_exe()
-        && let Some(settings) = read_settings(&executable.with_file_name(INI_NAME))?
-    {
-        return Ok(settings);
+    if let Ok(executable) = std::env::current_exe() {
+        let path = executable.with_file_name(INI_NAME);
+        if let Some(settings) = read_settings(&path)? {
+            return Ok(Some((path, settings)));
+        }
     }
-    Ok(Settings::default())
+    Ok(None)
 }
 
 fn read_settings(path: &Path) -> Result<Option<Settings>, String> {
@@ -105,6 +130,12 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
     let mut memory = None;
     let mut code_name = None;
     let mut restore_mtime_on_exit = None;
+    let mut start = None;
+    let mut decoder = None;
+    let mut flush = None;
+    let mut wrap = None;
+    let mut tabs = None;
+    let mut newline = None;
     for line in lines {
         let entry = line.split(';').next().unwrap_or_default().trim();
         let (name, value) = entry
@@ -136,6 +167,51 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             }
             restore_mtime_on_exit =
                 Some(parse_toggle(value).ok_or("RestoreMtime requires On or Off")?);
+        } else if name.eq_ignore_ascii_case("StartMode") {
+            let mode = match value.to_ascii_lowercase().as_str() {
+                "text" => StartupView::Text,
+                "hex" => StartupView::Hex,
+                "code" | "decode" => StartupView::Code,
+                _ => return Err("StartMode requires Text, Hex, or Code"),
+            };
+            ini_once(&mut start, mode, "StartMode may be specified only once")?;
+        } else if name.eq_ignore_ascii_case("DefaultCodeSize") {
+            let mode = match value {
+                "16" => Decoder::X86_16,
+                "32" => Decoder::X86_32,
+                "64" => Decoder::X86_64,
+                _ => return Err("DefaultCodeSize requires 16, 32, or 64"),
+            };
+            ini_once(
+                &mut decoder,
+                mode,
+                "DefaultCodeSize may be specified only once",
+            )?;
+        } else if name.eq_ignore_ascii_case("KbdFlush") {
+            let value = parse_toggle(value).ok_or("KbdFlush requires On or Off")?;
+            ini_once(&mut flush, value, "KbdFlush may be specified only once")?;
+        } else if name.eq_ignore_ascii_case("Wrap") {
+            ini_once(
+                &mut wrap,
+                parse_automatic_toggle(value)?,
+                "Wrap may be specified only once",
+            )?;
+        } else if name.eq_ignore_ascii_case("Tab") {
+            ini_once(
+                &mut tabs,
+                parse_automatic_toggle(value)?,
+                "Tab may be specified only once",
+            )?;
+        } else if name.eq_ignore_ascii_case("LineFeed") {
+            let mode = match value.to_ascii_lowercase().as_str() {
+                "auto" => Newline::Auto,
+                "crlf" | "cr/lf" => Newline::CrLf,
+                "cr" => Newline::Cr,
+                "lf" => Newline::Lf,
+                "null" => Newline::Null,
+                _ => return Err("LineFeed requires Auto, CRLF, CR, LF, or NULL"),
+            };
+            ini_once(&mut newline, mode, "LineFeed may be specified only once")?;
         } else if name.eq_ignore_ascii_case("ColorCodeNumber") {
             parse_color(&mut number, value)?;
         } else if name.eq_ignore_ascii_case("ColorCodeMemory") {
@@ -156,7 +232,34 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
         },
         restore_mtime_on_exit: restore_mtime_on_exit
             .unwrap_or_else(|| Settings::default().restore_mtime_on_exit),
+        startup: start,
+        raw_decoder: decoder.unwrap_or_default(),
+        kbd_flush: flush.unwrap_or(false),
+        text: Text {
+            wrap: wrap.flatten(),
+            tabs: tabs.flatten(),
+            newline: newline.unwrap_or_default(),
+            ..Text::default()
+        },
     })
+}
+
+fn ini_once<T>(slot: &mut Option<T>, value: T, error: &'static str) -> Result<(), &'static str> {
+    if slot.replace(value).is_some() {
+        Err(error)
+    } else {
+        Ok(())
+    }
+}
+
+fn parse_automatic_toggle(value: &str) -> Result<Option<bool>, &'static str> {
+    if value.eq_ignore_ascii_case("Auto") {
+        Ok(None)
+    } else {
+        parse_toggle(value)
+            .map(Some)
+            .ok_or("Wrap and Tab require Auto, On, or Off")
+    }
 }
 
 fn parse_color(target: &mut Option<u8>, value: &str) -> Result<(), &'static str> {

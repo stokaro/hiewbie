@@ -109,6 +109,8 @@ pub(super) struct TerminalGuard {
     acquired: Vec<Mode>,
     apply: fn(Mode, bool) -> io::Result<()>,
     pub(super) mouse_enabled: bool,
+    keyboard_flush: bool,
+    discard_typeahead: bool,
     pub(super) caret: Option<ActiveCaret>,
     inherited_cursor_style: SetCursorStyle,
     inherited_cursor_visible: bool,
@@ -122,6 +124,13 @@ pub(super) struct TerminalGuard {
     console_state: Option<hiewbie_windows_input::ConsoleState>,
     #[cfg(windows)]
     control: Option<hiewbie_windows_input::ConsoleControl>,
+}
+
+fn discardable_typeahead(event: &InputEvent) -> bool {
+    use ratatui::crossterm::event::{KeyCode, KeyEventKind};
+    matches!(event, InputEvent::Terminal(Event::Key(key)) if key.kind != KeyEventKind::Release
+        && !matches!(key.code, KeyCode::Esc | KeyCode::Modifier(_))
+        && !super::is_control_char(*key, 'c'))
 }
 
 impl TerminalGuard {
@@ -172,6 +181,8 @@ impl TerminalGuard {
             acquired: Vec::new(),
             apply,
             mouse_enabled: false,
+            keyboard_flush: false,
+            discard_typeahead: false,
             caret: None,
             inherited_cursor_style: SetCursorStyle::DefaultUserShape,
             inherited_cursor_visible: true,
@@ -229,10 +240,35 @@ impl TerminalGuard {
         Ok(())
     }
 
+    pub(super) fn set_keyboard_flush(&mut self, enabled: bool) {
+        self.keyboard_flush = enabled;
+    }
+
     pub(super) fn poll_input(&mut self, timeout: Duration) -> io::Result<Option<InputEvent>> {
-        Ok(self
+        if self.discard_typeahead {
+            for _ in 0..128 {
+                match self
+                    .poll_report_input(Duration::ZERO, false)?
+                    .and_then(|input| input.event)
+                {
+                    Some(event) if discardable_typeahead(&event) => continue,
+                    Some(event) => return Ok(Some(event)),
+                    None => {
+                        self.discard_typeahead = false;
+                        break;
+                    }
+                }
+            }
+            if self.discard_typeahead {
+                return Ok(None);
+            }
+        }
+        let event = self
             .poll_report_input(timeout, false)?
-            .and_then(|input| input.event))
+            .and_then(|input| input.event);
+        self.discard_typeahead =
+            self.keyboard_flush && event.as_ref().is_some_and(discardable_typeahead);
+        Ok(event)
     }
 
     fn poll_report_input(

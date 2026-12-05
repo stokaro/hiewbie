@@ -1,0 +1,610 @@
+//! Versioned local preferences. Document positions belong to the separate state file.
+
+pub(crate) mod state;
+mod storage;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use hiewbie_core::{Command, JumpTable, ViewControl, ViewMode, instructions::DecodeMode};
+use serde::{Deserialize, Serialize};
+
+use crate::hiew_ini::{self, CodeColors};
+
+pub(crate) use storage::same_location;
+
+const VERSION: u32 = 1;
+const MAX_CONFIG_BYTES: usize = 64 * 1024;
+const MAX_PROFILES: usize = 32;
+const MAX_ALIASES: usize = 48;
+const CLASSIC: &str = "classic";
+const BUILT_INS: &[&str] = &[CLASSIC, "high-contrast", "monochrome", "hiew-8.63"];
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Options {
+    pub(crate) ini: Option<PathBuf>,
+    pub(crate) config: Option<PathBuf>,
+    pub(crate) state: Option<PathBuf>,
+    pub(crate) profile: Option<String>,
+    pub(crate) theme: Option<Theme>,
+    pub(crate) flush: Option<bool>,
+    pub(crate) write: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Theme {
+    #[default]
+    Classic,
+    HighContrast,
+    Monochrome,
+}
+
+impl Theme {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        match text {
+            "classic" => Some(Self::Classic),
+            "high-contrast" => Some(Self::HighContrast),
+            "monochrome" => Some(Self::Monochrome),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum StartupView {
+    #[default]
+    Text,
+    Hex,
+    Code,
+}
+
+impl From<StartupView> for ViewMode {
+    fn from(value: StartupView) -> Self {
+        match value {
+            StartupView::Text => Self::Text,
+            StartupView::Hex => Self::Hex,
+            StartupView::Code => Self::Code,
+        }
+    }
+}
+
+impl From<ViewMode> for StartupView {
+    fn from(value: ViewMode) -> Self {
+        match value {
+            ViewMode::Text => Self::Text,
+            ViewMode::Hex => Self::Hex,
+            ViewMode::Code => Self::Code,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Decoder {
+    #[default]
+    Auto,
+    X86_16,
+    X86_32,
+    X86_64,
+    Arm,
+    Thumb,
+    Aarch64,
+}
+
+impl Decoder {
+    pub(crate) const fn mode(self) -> Option<DecodeMode> {
+        Some(match self {
+            Self::Auto => return None,
+            Self::X86_16 => DecodeMode::X86_16,
+            Self::X86_32 => DecodeMode::X86_32,
+            Self::X86_64 => DecodeMode::X86_64,
+            Self::Arm => DecodeMode::Arm,
+            Self::Thumb => DecodeMode::Thumb,
+            Self::Aarch64 => DecodeMode::Aarch64,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Newline {
+    #[default]
+    Auto,
+    #[serde(rename = "crlf")]
+    CrLf,
+    Cr,
+    Lf,
+    Null,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Encoding {
+    #[default]
+    Auto,
+    Cp437,
+    Cp866,
+    #[serde(rename = "utf-8")]
+    Utf8,
+    #[serde(rename = "utf-16le")]
+    Utf16Le,
+    #[serde(rename = "utf-16be")]
+    Utf16Be,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Text {
+    pub(crate) encoding: Encoding,
+    pub(crate) newline: Newline,
+    pub(crate) wrap: Option<bool>,
+    pub(crate) tabs: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Context {
+    TextView,
+    HexView,
+    CodeView,
+    TextEdit,
+    HexEdit,
+    CodeEdit,
+}
+
+impl Context {
+    pub(crate) const fn for_editor(mode: ViewMode, editing: bool) -> Self {
+        match (mode, editing) {
+            (ViewMode::Text, false) => Self::TextView,
+            (ViewMode::Text, true) => Self::TextEdit,
+            (ViewMode::Hex, false) => Self::HexView,
+            (ViewMode::Hex, true) => Self::HexEdit,
+            (ViewMode::Code, false) => Self::CodeView,
+            (ViewMode::Code, true) => Self::CodeEdit,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Key {
+    context: Context,
+    key: String,
+    command: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Alias {
+    pub(crate) context: Context,
+    pub(crate) slot: u8,
+    pub(crate) command: Command,
+}
+
+fn alias_command(context: Context, id: &str) -> Option<Command> {
+    use Context::*;
+    let viewing = matches!(context, TextView | HexView | CodeView);
+    Some(match id {
+        "view.help" => Command::ViewControl(ViewControl::Help),
+        "file.browse" if viewing => Command::BrowseFiles,
+        "navigate.open-goto" if viewing => Command::ViewControl(ViewControl::Goto),
+        "search.open" if viewing => Command::ViewControl(ViewControl::Search),
+        "search.repeat" if viewing => Command::ViewControl(ViewControl::RepeatSearch),
+        "tools.calculator" => Command::OpenCalculator,
+        "tools.strings" if viewing => Command::OpenStrings,
+        "patch.review" => Command::ReviewPatches,
+        "edit.undo" if !viewing => Command::Undo,
+        "edit.redo" if !viewing => Command::Redo,
+        "edit.open-assembly" if context == CodeEdit => Command::OpenAssembly,
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Profile {
+    pub(crate) theme: Theme,
+    pub(crate) startup: Option<StartupView>,
+    pub(crate) raw_decoder: Decoder,
+    pub(crate) text: Text,
+    pub(crate) kbd_flush: bool,
+    pub(crate) remember_position: bool,
+    pub(crate) mouse: bool,
+    pub(crate) autoload_ordinals: bool,
+    pub(crate) restore_mtime: bool,
+    pub(crate) code_colors: CodeColors,
+    jump_table: String,
+    aliases: Vec<Key>,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            theme: Theme::Classic,
+            startup: None,
+            raw_decoder: Decoder::Auto,
+            text: Text::default(),
+            kbd_flush: false,
+            remember_position: false,
+            mouse: true,
+            autoload_ordinals: false,
+            restore_mtime: true,
+            code_colors: CodeColors::default(),
+            jump_table: "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".into(),
+            aliases: Vec::new(),
+        }
+    }
+}
+
+impl Profile {
+    fn builtin(name: &str) -> Option<Self> {
+        let mut profile = Self::default();
+        match name {
+            CLASSIC => {}
+            "high-contrast" => profile.theme = Theme::HighContrast,
+            "monochrome" => profile.theme = Theme::Monochrome,
+            "hiew-8.63" => {
+                profile.startup = Some(StartupView::Text);
+                profile.raw_decoder = Decoder::X86_16;
+                profile.kbd_flush = true;
+                profile.code_colors.number = 0x1d;
+                profile.code_colors.memory = 0x1a;
+            }
+            _ => return None,
+        }
+        Some(profile)
+    }
+
+    fn from_ini(value: hiew_ini::Settings) -> Self {
+        let mut jump_table = value.jump_table.return_key().to_string();
+        jump_table.extend(
+            value
+                .jump_table
+                .target_keys()
+                .iter()
+                .map(|byte| char::from(*byte)),
+        );
+        Self {
+            startup: value.startup,
+            raw_decoder: value.raw_decoder,
+            text: value.text,
+            kbd_flush: value.kbd_flush,
+            mouse: value.mouse,
+            autoload_ordinals: value.autoload_ordinals,
+            restore_mtime: value.restore_mtime_on_exit,
+            code_colors: value.code_colors,
+            jump_table,
+            ..Self::default()
+        }
+    }
+
+    fn keys(&self) -> Result<(JumpTable, Vec<Alias>), String> {
+        let table = self
+            .jump_table
+            .parse()
+            .map_err(|error| format!("jump_table: {error}"))?;
+        if self.aliases.len() > MAX_ALIASES {
+            return Err(format!("aliases exceeds the {MAX_ALIASES}-binding limit"));
+        }
+        let mut seen = BTreeSet::new();
+        let mut aliases = Vec::new();
+        for entry in &self.aliases {
+            let slot = entry.key.strip_prefix("Alt+Shift+F")
+                .and_then(|slot| slot.parse::<u8>().ok())
+                .filter(|slot| (1..=12).contains(slot))
+                .ok_or_else(|| format!("{:?}: {} conflicts with the reserved key map. Use Alt+Shift+F1 through Alt+Shift+F12", entry.context, entry.key))?;
+            if !seen.insert((entry.context, slot)) {
+                return Err(format!(
+                    "{:?}: Alt+Shift+F{slot} is already assigned",
+                    entry.context
+                ));
+            }
+            let command = alias_command(entry.context, &entry.command).ok_or_else(|| {
+                format!(
+                    "{:?}: {} is not an aliasable command in this context",
+                    entry.context, entry.command
+                )
+            })?;
+            aliases.push(Alias {
+                context: entry.context,
+                slot,
+                command,
+            });
+        }
+        Ok((table, aliases))
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Preferences {
+    version: u32,
+    active: String,
+    #[serde(deserialize_with = "read_profiles")]
+    profiles: BTreeMap<String, Profile>,
+}
+
+fn read_profiles<'de, D>(deserializer: D) -> Result<BTreeMap<String, Profile>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::{Error, MapAccess, Visitor};
+
+    struct Profiles;
+    impl<'de> Visitor<'de> for Profiles {
+        type Value = BTreeMap<String, Profile>;
+
+        fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(
+                out,
+                "an object of up to {MAX_PROFILES} distinct named profiles"
+            )
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut profiles = BTreeMap::new();
+            while let Some(name) = map.next_key::<String>()? {
+                if profiles.len() == MAX_PROFILES {
+                    return Err(A::Error::custom(format!(
+                        "configuration exceeds the {MAX_PROFILES}-profile limit"
+                    )));
+                }
+                if !valid_name(&name) {
+                    return Err(A::Error::custom(format!("invalid profile name {name:?}")));
+                }
+                match profiles.entry(name) {
+                    std::collections::btree_map::Entry::Vacant(slot) => {
+                        slot.insert(map.next_value()?);
+                    }
+                    std::collections::btree_map::Entry::Occupied(slot) => {
+                        return Err(A::Error::custom(format!(
+                            "duplicate profile {:?}",
+                            slot.key()
+                        )));
+                    }
+                }
+            }
+            Ok(profiles)
+        }
+    }
+
+    deserializer.deserialize_map(Profiles)
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            active: CLASSIC.into(),
+            profiles: BTreeMap::new(),
+        }
+    }
+}
+
+impl Preferences {
+    fn parse(bytes: &[u8]) -> Result<Self, String> {
+        // Read the envelope before attempting to interpret a different version.
+        #[derive(Deserialize)]
+        struct Version {
+            version: u32,
+        }
+        let version: Version = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+        if version.version != VERSION {
+            return Err(format!(
+                "unsupported configuration version {}. Expected version {VERSION}",
+                version.version
+            ));
+        }
+        let config: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+        for (name, profile) in &config.profiles {
+            profile
+                .keys()
+                .map_err(|error| format!("profile {name:?}: {error}"))?;
+        }
+        config.select(&config.active)?;
+        Ok(config)
+    }
+
+    fn select(&self, name: &str) -> Result<Profile, String> {
+        self.profiles
+            .get(name)
+            .cloned()
+            .or_else(|| Profile::builtin(name))
+            .ok_or_else(|| {
+                format!(
+                    "unknown profile {name:?}. Built-in profiles are {}",
+                    BUILT_INS.join(", ")
+                )
+            })
+    }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 32
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+#[derive(Default)]
+pub(crate) struct Settings {
+    pub(crate) profile: Profile,
+    pub(crate) jump_table: JumpTable,
+    pub(crate) aliases: Vec<Alias>,
+    pub(crate) state_path: Option<PathBuf>,
+    pub(crate) ini_path: Option<PathBuf>,
+    pub(crate) warnings: Vec<String>,
+}
+
+impl Settings {
+    pub(crate) fn resolve(options: &Options) -> Self {
+        resolve(options, config_path(), state_path()).0
+    }
+
+    pub(crate) fn write(options: &Options, path: &Path) -> Result<(), String> {
+        let (settings, mut config, active) = resolve(options, config_path(), state_path());
+        if let Some(error) = settings.warnings.first() {
+            return Err(error.clone());
+        }
+        if settings
+            .ini_path
+            .as_deref()
+            .is_some_and(|ini| same_location(ini, path))
+            || settings
+                .state_path
+                .as_deref()
+                .is_some_and(|state| same_location(state, path))
+        {
+            return Err(
+                "choose a configuration destination distinct from the INI and state files".into(),
+            );
+        }
+        let existing = storage::read(path, MAX_CONFIG_BYTES)?;
+        if let Some(bytes) = &existing {
+            Preferences::parse(bytes).map_err(|error| {
+                format!("cannot replace configuration {}: {error}", path.display())
+            })?;
+        }
+        config.profiles.insert(active.clone(), settings.profile);
+        config.active = active;
+        let bytes = storage::json(&config, MAX_CONFIG_BYTES)?;
+        Preferences::parse(&bytes)?;
+        storage::write(path, &bytes, existing.is_some())
+    }
+}
+
+fn resolve(
+    options: &Options,
+    default_config: Option<PathBuf>,
+    default_state: Option<PathBuf>,
+) -> (Settings, Preferences, String) {
+    let mut settings = Settings::default();
+    let mut config = Preferences::default();
+    let mut config_source = None;
+    let requested = options.config.as_deref().or(default_config.as_deref());
+    if let Some(path) = requested.filter(|_| options.ini.is_none()) {
+        match storage::read(path, MAX_CONFIG_BYTES) {
+            Ok(Some(bytes)) => {
+                config_source = Some(path.to_path_buf());
+                match Preferences::parse(&bytes) {
+                    Ok(value) => config = value,
+                    Err(error) => settings.warnings.push(format!(
+                        "Invalid configuration {}: {error}. Using built-in settings",
+                        path.display()
+                    )),
+                }
+            }
+            Ok(None) if options.config.is_some() => {
+                config_source = Some(path.to_path_buf());
+                settings.warnings.push(format!(
+                    "Configuration {} was not found. Using built-in settings",
+                    path.display()
+                ));
+            }
+            Ok(None) => {}
+            Err(error) => {
+                config_source = Some(path.to_path_buf());
+                settings.warnings.push(error);
+            }
+        }
+    }
+    let mut active = options
+        .profile
+        .as_deref()
+        .unwrap_or(&config.active)
+        .to_owned();
+    if config_source.is_none() {
+        match hiew_ini::find_settings(options.ini.as_deref()) {
+            Ok(Some((path, value))) => {
+                settings.ini_path = Some(path);
+                if options.profile.is_none() {
+                    active = "imported".into();
+                    config
+                        .profiles
+                        .insert(active.clone(), Profile::from_ini(value));
+                }
+            }
+            Ok(None) => {}
+            Err(error) => settings
+                .warnings
+                .push(format!("{error}. Using built-in settings")),
+        }
+    }
+    match config.select(&active) {
+        Ok(profile) => settings.profile = profile,
+        Err(error) => {
+            settings
+                .warnings
+                .push(format!("{error}. Using the classic profile"));
+            active = CLASSIC.into();
+        }
+    }
+    if let Some(theme) = options.theme {
+        settings.profile.theme = theme;
+    }
+    if let Some(flush) = options.flush {
+        settings.profile.kbd_flush = flush;
+    }
+    match settings.profile.keys() {
+        Ok((table, aliases)) => {
+            settings.jump_table = table;
+            settings.aliases = aliases;
+        }
+        Err(error) => settings.warnings.push(error),
+    }
+    let state_path = options
+        .state
+        .clone()
+        .or(default_state.filter(|_| settings.profile.remember_position));
+    if let Some(path) = state_path {
+        let config = config_source
+            .as_deref()
+            .or(requested)
+            .or(settings.ini_path.as_deref());
+        if config.is_some_and(|config| same_location(config, &path))
+            || settings
+                .ini_path
+                .as_deref()
+                .is_some_and(|ini| same_location(ini, &path))
+        {
+            settings.warnings.push(format!(
+                "State {} shares the configuration path. State is disabled",
+                path.display()
+            ));
+        } else {
+            settings.state_path = Some(path);
+        }
+    }
+    (settings, config, active)
+}
+
+fn config_path() -> Option<PathBuf> {
+    config_directory().map(|parent| parent.join("settings.json"))
+}
+
+fn state_path() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let directory = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    #[cfg(not(windows))]
+    let directory = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")));
+    Some(directory?.join("hiewbie").join("session.json"))
+}
+
+fn config_directory() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let directory = std::env::var_os("APPDATA").map(PathBuf::from);
+    #[cfg(not(windows))]
+    let directory = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
+    Some(directory?.join("hiewbie"))
+}
+
+#[cfg(test)]
+mod tests;

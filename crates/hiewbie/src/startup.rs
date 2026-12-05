@@ -10,6 +10,10 @@ pub(crate) struct FileStartup {
     pub(crate) position: InitialPosition,
     pub(crate) legacy_open: bool,
     pub(crate) architecture: Option<DecodeMode>,
+    pub(crate) architecture_requested: bool,
+    pub(crate) raw_decode_default: Option<DecodeMode>,
+    pub(crate) restore_from_state: bool,
+    pub(crate) repeat_defaults: bool,
     pub(crate) arm_revision: Option<ArmRevision>,
     pub(crate) endian: Option<Endian>,
     pub(crate) base: Option<VirtualAddress>,
@@ -47,6 +51,26 @@ impl InitialPosition {
 }
 
 impl FileStartup {
+    /// Apply profile defaults below explicit CLI mode and decoder requests.
+    pub(crate) fn apply_profile(&mut self, profile: &crate::settings::Profile) {
+        let default_launch = *self
+            == Self {
+                architecture_requested: self.architecture_requested,
+                ..Self::default()
+            };
+        self.repeat_defaults = default_launch;
+        self.restore_from_state = self.mode.is_none() && self.position == InitialPosition::Default;
+        if self.mode.is_none() {
+            self.mode = profile
+                .startup
+                .map(ViewMode::from)
+                .or(default_launch.then_some(ViewMode::Text));
+        }
+        if !self.architecture_requested {
+            self.raw_decode_default = profile.raw_decoder.mode();
+        }
+    }
+
     pub(crate) fn apply_interactive<S: ByteSource>(
         &self,
         editor: &mut Editor<S>,
@@ -70,6 +94,7 @@ impl FileStartup {
         &self,
         editor: &mut Editor<S>,
     ) -> Result<(), String> {
+        editor.set_raw_decode_default(self.raw_decode_default);
         for command in [
             self.raw.then_some(Command::SetRaw(true)),
             self.base.map(Command::SetRawBase),

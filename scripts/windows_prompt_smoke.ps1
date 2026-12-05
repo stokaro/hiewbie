@@ -126,15 +126,25 @@ public static class PromptConsole {
     }
 
     public static void Key(ushort key, ushort text, uint state) {
+        KeyBurst(key, text, state, 1);
+    }
+
+    public static void KeyBurst(ushort key, ushort text, uint state, int count) {
+        if (count < 1 || count > 16) throw new ArgumentOutOfRangeException("count");
         var down = new KeyRecord { type = 1, down = 1, repeat = 1, key = key,
             scan = (ushort)MapVirtualKeyW(key, 0), text = text, state = state };
         var up = down;
         up.down = 0;
+        var records = new KeyRecord[count * 2];
+        for (int i = 0; i < records.Length; i += 2) {
+            records[i] = down;
+            records[i + 1] = up;
+        }
         using (var input = Open("CONIN$", 0x40000000)) {
             uint written;
-            if (!WriteConsoleInput(input, new KeyRecord[] { down, up }, 2, out written))
+            if (!WriteConsoleInput(input, records, (uint)records.Length, out written))
                 throw LastError();
-            if (written != 2) throw new InvalidOperationException("Incomplete console input.");
+            if (written != records.Length) throw new InvalidOperationException("Incomplete console input.");
         }
     }
 
@@ -324,6 +334,28 @@ try {
     Exercise 'default-text.bin' ([byte[]](0, 144, 65, 66, 67)) {
         Expect-Screen 'LnFeed' 'PutBlk'
     } -DefaultStartup
+    $iniText = "[HiewIni 5.03]`r`nStartMode=Hex`r`nKbdFlush=On`r`n"
+    [IO.File]::WriteAllText((Join-Path $root 'settings.ini'), $iniText, [Text.Encoding]::ASCII)
+    foreach ($flush in @('on', 'off')) {
+        $state = "settings-$flush.json"
+        $override = if ($flush -eq 'off') { '--kbd-flush off' } else { '' }
+        $offset = if ($flush -eq 'on') { 1 } else { 4 }
+        $marker = '{0:X8}' -f $offset
+        Exercise "settings-$flush.bin" ([byte[]](0..31)) {
+            [PromptConsole]::KeyBurst([uint16][ConsoleKey]::RightArrow, 0, 256, 4)
+            Expect-Screen $marker
+            Send-Key F10 0 $control
+            Expect-Screen 'Session positions saved'
+        } -HexOptions "/INI=settings.ini /SAV=$state --theme monochrome $override"
+        $stored = Get-Content -LiteralPath (Join-Path $root $state) -Raw | ConvertFrom-Json
+        if ($stored.version -ne 1 -or $stored.visits[0].offset -ne $offset -or
+                $stored.visits[0].mode -ne 'hex') {
+            throw "Unexpected saved position with KbdFlush $flush."
+        }
+        if ([IO.File]::ReadAllText((Join-Path $root 'settings.ini')) -ne $iniText) {
+            throw 'The state writer modified the INI source.'
+        }
+    }
     if ($VtInputDirectory) {
         Exercise 'vt-paste.bin' ([byte[]](65,66,67)) {
             Send-Key F4; Send-Key F2

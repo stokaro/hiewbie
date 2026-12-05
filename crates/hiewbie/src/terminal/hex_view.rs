@@ -408,10 +408,18 @@ impl<S: ByteSource> Ui<S> {
             (FileAccess::Updated, false) => "UO",
         };
         let bookmarks: String;
+        let accessible = self.theme != crate::settings::Theme::Classic;
         let state = if self.reopen_required {
             "REOPEN  "
         } else if self.editor.is_recording() {
             "RECORD  "
+        } else if accessible && self.editor.is_read_only() {
+            "READONLY"
+        } else if accessible && (self.editor.document().is_dirty() || self.pending_nibble.is_some())
+        {
+            "DIRTY   "
+        } else if accessible && self.editor.block_selection().is_some() {
+            "MARKED  "
         } else if self.editor.is_editing() && self.editor.is_inserting() {
             "INSERT  "
         } else if self.editor.is_editing() {
