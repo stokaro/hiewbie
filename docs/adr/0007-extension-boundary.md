@@ -22,8 +22,9 @@ view and format hooks remain open under #82.
 The HIEW author documents a native Windows DLL initialized with a host gateway
 callback and module handle. Supporting that API would also require the
 gateway's layouts, calling conventions, capability/lifecycle behavior, and
-inter-module calls. A portable source adaptation requires a rewrite to the
-portable operation contract. It confers no original DLL ABI compatibility.
+inter-module calls. Adapting a module to the data-only manifest interface
+described above requires expressing its operation as one of the built-in
+operations. The investigation evaluated that route independently of the DLL ABI.
 [HIEW author documentation](https://www.hiew.ru/hem.html)
 
 Defer the HEM binary adapter and leave its capability unavailable. The
@@ -49,3 +50,24 @@ code during load and can use OS APIs without calling the gateway, so a bounded
 callback API alone cannot provide isolation. No gateway or proprietary
 header, source, executable, or module is shipped. All probe C code is MIT
 licensed and independently written against Win32 loader APIs.
+
+## Follow-up direction for HEM and hiewbie plugins
+
+The investigation in [#84](https://github.com/stokaro/hiewbie/issues/84)
+deferred implementation of a Windows adapter. The product goal is still to
+run existing Windows HEM modules without recompilation through a compatible
+host, qualified for each supported architecture and gateway ABI. The loader
+evidence and process boundaries above apply to that work.
+
+A separate goal is a HEM-compatible API for rebuilding modules from source
+on macOS, Linux, and FreeBSD. Preserve documented module-facing entry points,
+host calls, data contracts, and behavior where possible. Platform-specific
+code and build settings may need adaptation. The rebuilt module targets the
+local platform and uses the compatible API. This API has yet to be designed
+and implemented.
+
+hiewbie's own cross-platform plugin system remains a separate direction.
+The existing data-only manifests are its first supported extension workflow.
+The general-purpose API and catalog work are tracked in
+[#82](https://github.com/stokaro/hiewbie/issues/82) and
+[#83](https://github.com/stokaro/hiewbie/issues/83).
