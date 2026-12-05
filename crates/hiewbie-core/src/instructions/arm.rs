@@ -10,6 +10,7 @@ use super::{
 use crate::formats::{Endian, VirtualAddress};
 
 mod a32_data_processing;
+mod a32_multiply;
 mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
@@ -423,7 +424,7 @@ fn decode_arm_inner(
                     .or_else(|| armv6_system::thumb_v6t2_exception_return(input, revision).map(Ok))
                     .or_else(|| thumb_integer::decode(input))
             } else {
-                armv6_system::a32_bxj(input)
+                armv6_system::a32_bxj(input).or_else(|| a32_multiply::halfword(input))
             }
         });
     let mut decoded = match supplement {
@@ -617,6 +618,7 @@ fn arm32_operand_problem(
         if let Some(reason) = a32_extra_transfer_problem(word)
             .or_else(|| a32_synchronization_problem(word))
             .or_else(|| armv6_system::a32_status_register_problem(word))
+            .or_else(|| a32_multiply::scalar_problem(word))
         {
             return Some((4, reason));
         }

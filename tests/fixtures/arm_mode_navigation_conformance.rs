@@ -122,6 +122,108 @@ pub fn check() -> usize {
     cases
 }
 
+pub fn check_a32_multiply_navigation() -> usize {
+    let origin = FileOffset::new(ARM_ENTRY as u64);
+    let source = FileOffset::new(ARM_TAIL as u64);
+    let target = FileOffset::new(DESTINATION as u64);
+    let mut cases = 0;
+    for (data_order, instruction_order) in [
+        (Endian::Little, Endian::Little),
+        (Endian::Big, Endian::Big),
+        (Endian::Big, Endian::Little),
+    ] {
+        let mut bytes = fixture(
+            data_order,
+            instruction_order,
+            IMAGE_ADDRESS,
+            0xea00_0000,
+            [0; 2],
+        );
+        bytes[0x185] = b'd'; // The middle mapping symbol changes from $t to $d.
+        // The middle word would branch to the same destination if decoded.
+        bytes[THUMB_START..ARM_TAIL].copy_from_slice(&word32(0xea00_0001, instruction_order));
+        let invalid = word32(0xe00f_0593, instruction_order);
+        let valid = word32(0xe002_0593, instruction_order);
+        bytes[ARM_ENTRY..THUMB_START].copy_from_slice(&invalid);
+        bytes[DESTINATION..DESTINATION + 4]
+            .copy_from_slice(&word32(0xe1a0_0000, instruction_order));
+
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        for command in [
+            Command::SetMode(ViewMode::Code),
+            Command::SetArmRevision(Some(ArmRevision::V6)),
+            Command::Goto(origin),
+        ] {
+            editor.dispatch(command).unwrap();
+        }
+        let rows = editor.code_rows(4).unwrap();
+        assert_eq!(editor.decode_context().endian, instruction_order);
+        assert_eq!(editor.executable().unwrap().endian, data_order);
+        assert_eq!(rows[0].instruction.bytes(), invalid);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+        assert!(rows[0].branch_number.is_none() && rows[0].operand.is_none());
+        assert_eq!(rows[1].instruction.status, DecodeStatus::Data);
+        assert_eq!(rows[1].instruction.bytes(), &bytes[THUMB_START..ARM_TAIL]);
+        let branch = rows.iter().find(|row| row.offset == source).unwrap();
+        editor
+            .dispatch(Command::FollowBranch(branch.branch_number.unwrap()))
+            .unwrap();
+        assert_eq!(editor.cursor(), target);
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), origin);
+
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: Some(false),
+            })
+            .unwrap();
+        let progress = (0..64)
+            .map(|_| editor.step_reference_list(3).unwrap())
+            .find(|progress| *progress != ReferenceListProgress::Scanning);
+        assert_eq!(progress, Some(ReferenceListProgress::Complete));
+        let hits = editor.reference_list().unwrap().hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].kind, ReferenceKind::Branch);
+        assert_eq!(hits[0].source.offset, source);
+        assert_eq!(hits[0].bytes(), &bytes[ARM_TAIL..ARM_TAIL + 4]);
+        editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+        assert_eq!(editor.cursor(), source);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+
+        let register_byte = if instruction_order == Endian::Little {
+            2
+        } else {
+            1
+        };
+        editor
+            .dispatch(Command::Goto(FileOffset::new(
+                (ARM_ENTRY + register_byte) as u64,
+            )))
+            .unwrap();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor
+            .dispatch(Command::WriteByte(valid[register_byte]))
+            .unwrap();
+        assert!(editor.reference_list().is_none());
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let repaired = &editor.code_rows(1).unwrap()[0].instruction;
+        assert_eq!(repaired.bytes(), valid);
+        assert_eq!(repaired.text, "mul r2, r3, r5");
+        editor.dispatch(Command::Undo).unwrap();
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let restored = &editor.code_rows(1).unwrap()[0].instruction;
+        assert_eq!(restored.bytes(), invalid);
+        assert_eq!(restored.status, DecodeStatus::InvalidEncoding);
+        assert!(!editor.document().is_dirty());
+        cases += 1;
+    }
+    cases
+}
+
 pub fn check_thumb_reference_history() -> usize {
     let target = FileOffset::new(0x58);
     let first = FileOffset::new(0x44);

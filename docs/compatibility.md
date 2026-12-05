@@ -247,6 +247,8 @@ table does not imply that a selected backend implements every extension.
   bytes in both Decode and aligned reference search.
   A32 data-processing rows with invalid fixed fields or register-shifted PC
   operands also keep all four bytes and supply no control-flow metadata.
+  A32 integer multiply checks fixed fields, register operands, and distinct
+  long-result destinations. Rejected words keep their four stored bytes.
   A32 and T32 status-register transfers, including ARMv7VE banked registers,
   keep all four bytes on operand or fixed-field rejection. They supply no
   static target.

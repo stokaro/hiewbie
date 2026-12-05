@@ -79,7 +79,8 @@ scope of current verification for each family.
 | Family | Decoder path and evidence |
 | --- | --- |
 | A32 data processing, shifts, and address generation | Backend and `a32_data_processing` validate register roles and fixed fields. [Shared replay](../tests/fixtures/a32_data_processing_conformance.rs) covers all 16 ALU operations, immediate and register shifts, ADR, and PC writes. |
-| A32 multiply, DSP, parallel arithmetic, extend, pack, saturate, byte reversal, selection, and count-leading-zero | Backend and `armv6_media` handle the allocated names, conditions, and media register constraints. [Known-answer vectors](../tests/fixtures/armv6-a32.tsv) cover the supplemental media and multiply forms. The inherited multiply path still accepts PC operands, a nonzero fixed field in `MUL`, and the same register for both long-multiply destinations. The remaining inherited backend operands need generated boundary cases. |
+| A32 multiply and multiply-accumulate | `a32_multiply`, `armv6_media`, and the backend cover scalar, long, halfword, DSP, and unsigned sum-of-differences forms. [LLVM controls](../tests/fixtures/a32-multiply.tsv) and the [shared replay](../tests/fixtures/a32_multiply_conformance.rs) check conditions, operands, reserved fields, revision limits, and raw bytes. |
+| A32 parallel arithmetic, extend, pack, saturate, byte reversal, selection, and count-leading-zero | Backend and `armv6_media` handle allocated names, conditions, and media register constraints. [Known-answer vectors](../tests/fixtures/armv6-a32.tsv) cover supplemental media forms. The remaining inherited backend operands need generated boundary cases. |
 | A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks the multiple-transfer base, list, and user-bank writeback. [Literal replay](../tests/fixtures/arm_literal_conformance.rs) and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, condition, and checked addresses. |
 | A32 swap and word exclusives | `a32_synchronization_problem` validates the fixed fields and register overlap rules of `SWP`, `SWPB`, `LDREX`, and `STREX`. The [system vectors](../tests/fixtures/arm-system-revision.tsv) check their bytes, conditions, accepted overlaps, and rejected encodings. ARMv6K adds the other exclusive widths and `CLREX`. |
 | A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
@@ -312,6 +313,26 @@ halfwords separately. Hiewbie uses the Arm architectural names and
 keeps four-byte T32 spans.
 [Arm SIMD and VFP register transfers](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=276) ·
 [Arm A32 transfer allocations and FP16](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_AArch32_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/a32_encindex.html)
+
+## A32 integer multiply
+
+`MUL`, `SMUL`, and `SMULW` check their fixed zero field. All active
+register fields reject PC. Long forms check that the two destinations are
+distinct and allow either destination to also be a factor. Halfword forms
+retain the encoded top and bottom selection for each operand. `SMULW`
+has three operands, while `SMLAW` takes an accumulator. Media forms retain
+their encoded accumulator aliases. `UMAAL` is available in ARMv6 and
+`MLS` starts with ARMv6T2.
+
+The [multiply corpus](../tests/fixtures/a32-multiply.tsv) covers 50 allocated
+forms assembled by LLVM MC 23.1.6. Shared replay checks all conditional
+suffixes, operand fields, reserved neighbors, truncation, and original bytes
+in both instruction byte orders. A [linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
+exercises LE, BE32, and BE8. It verifies the first branch after a rejected
+multiply, excludes a marked data word during F6, and checks Follow, Return,
+edit, and Undo.
+[Arm multiply selectors](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=200) ·
+[Arm halfword multiply selectors](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=201)
 
 ## System instruction revision boundaries
 

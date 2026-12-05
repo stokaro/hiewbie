@@ -11,6 +11,8 @@ mod source;
 
 #[path = "../../../tests/fixtures/a32_data_processing_conformance.rs"]
 mod a32_data_processing_conformance;
+#[path = "../../../tests/fixtures/a32_multiply_conformance.rs"]
+mod a32_multiply_conformance;
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod aarch64_decode_conformance;
 #[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
@@ -144,6 +146,7 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_register_transfers()
             + arm_pc_write_conformance::check()
             + arm_mode_navigation_conformance::check()
+            + arm_mode_navigation_conformance::check_a32_multiply_navigation()
             + arm_mode_navigation_conformance::check_thumb_reference_history()
             + dos_near_slot_conformance::check()
             + dos_near_slot_conformance::check_com()
@@ -163,6 +166,7 @@ pub fn replay(target: Target) -> usize {
             + macho_data_conformance::check_x86_marked_branch_references()
             + a32_data_processing_conformance::check_operands()
             + a32_data_processing_conformance::check_pc_writes()
+            + a32_multiply_conformance::check()
             + arm_literal_conformance::check()
             + arm_literal_conformance::check_a32_single_transfers()
             + arm_literal_conformance::check_a32_extra_transfers()
