@@ -268,7 +268,7 @@ fn decode_arm_inner(
     if let Some(reason) = a32_data.and_then(a32_data_processing::DataProcessing::invalid_operand) {
         return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
-    if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix) {
+    if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix, revision) {
         return fallback_with_reason(
             &bytes[..length],
             address,
@@ -460,9 +460,8 @@ fn decode_arm_inner(
         }
         revision::normalize_thumb_hint(revision, &mut decoded);
     }
-    if !thumb && matches!(decoded.opcode, armv7::Opcode::SRS(..)) {
-        // yaxpeax 0.5.0 drops bit 4 of the A32 mode field.
-        decoded.operands[1] = armv7::Operand::Imm32(u32::from(input[0] & 0x1f));
+    if !thumb && let Some(&word) = input.first_chunk() {
+        armv6_system::normalize_a32(&mut decoded, u32::from_le_bytes(word));
     }
     if thumb
         && length == 4
@@ -589,6 +588,7 @@ fn arm32_operand_problem(
     input: &[u8],
     thumb: bool,
     thumb2_prefix: bool,
+    revision: Option<ArmRevision>,
 ) -> Option<(usize, &'static str)> {
     if !thumb {
         let word = u32::from_le_bytes(input.try_into().ok()?);
@@ -604,8 +604,9 @@ fn arm32_operand_problem(
         if word & 0x0e00_0000 == 0x0400_0000 || word & 0x0e00_0010 == 0x0600_0000 {
             return a32_single_transfer_problem(word).map(|reason| (4, reason));
         }
-        if let Some(reason) =
-            a32_extra_transfer_problem(word).or_else(|| a32_synchronization_problem(word))
+        if let Some(reason) = a32_extra_transfer_problem(word)
+            .or_else(|| a32_synchronization_problem(word))
+            .or_else(|| armv6_system::a32_status_register_problem(word))
         {
             return Some((4, reason));
         }
@@ -640,6 +641,9 @@ fn arm32_operand_problem(
     }
 
     let second = u16::from_le_bytes(input.get(2..4)?.try_into().ok()?);
+    if let Some(reason) = armv6_system::thumb_status_register_problem(first, second, revision) {
+        return Some((4, reason));
+    }
     if matches!(first & 0xffd0, 0xe810 | 0xe990) {
         return (first & 15 == 15 || second != 0xc000)
             .then_some((4, "invalid Thumb RFE base register or fixed bits"));

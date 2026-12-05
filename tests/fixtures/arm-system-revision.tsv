@@ -154,3 +154,46 @@ arm	955F86E1	STREX with source and status destination equal	invalid	invalid	inva
 arm	954F8FE1	STREX with PC base	invalid	invalid	invalid
 arm	95FF86E1	STREX with PC status destination	invalid	invalid	invalid
 arm	9F4F86E1	STREX with PC data source	invalid	invalid	invalid
+# A32 and T32 PSR controls from LLVM MC 23.1.6 targeting armv7a, armv7ve, or thumbv8a.
+# Fixed-field mutations and profile expectations use DDI 0100I A4.1.38–39 and DDI 0406C.d B9.3.8–12.
+arm	00000FE1	mrs r0, cpsr	mrs r0, cpsr	mrs r0, cpsr	mrs r0, cpsr
+arm	00C00F11	mrsne ip, cpsr	mrsne ip, cpsr	mrsne ip, cpsr	mrsne ip, cpsr
+arm	00D04FE1	mrs sp, spsr	mrs sp, spsr	mrs sp, spsr	mrs sp, spsr
+arm	01F028E1	msr apsr_nzcvq, r1	msr apsr_nzcvq, r1	msr apsr_nzcvq, r1	msr apsr_nzcvq, r1
+arm	01F024E1	msr apsr_g, r1	msr apsr_g, r1	msr apsr_g, r1	msr apsr_g, r1
+arm	01F02CE1	msr apsr_nzcvqg, r1	msr apsr_nzcvqg, r1	msr apsr_nzcvqg, r1	msr apsr_nzcvqg, r1
+arm	0EF06FE1	msr spsr_fsxc, lr	msr spsr_fsxc, lr	msr spsr_fsxc, lr	msr spsr_fsxc, lr
+arm	02F429E3	msr cpsr_fc, #0x02000000	msr cpsr_fc, 0x2000000	msr cpsr_fc, 0x2000000	msr cpsr_fc, 0x2000000
+arm	02F128E3	msr apsr_nzcvq, #0x80000000	msr apsr_nzcvq, 0x80000000	msr apsr_nzcvq, 0x80000000	msr apsr_nzcvq, 0x80000000
+arm	02F16823	msrhs spsr_f, #0x80000000	msrhs spsr_f, 0x80000000	msrhs spsr_f, 0x80000000	msrhs spsr_f, 0x80000000
+arm	00F00FE1	MRS with Rd=PC	invalid	invalid	invalid
+arm	000008E1	MRS with fixed register field=8	invalid	invalid	invalid
+arm	01000FE1	MRS with low fixed bit set	invalid	invalid	invalid
+arm	00040FE1	MRS with high fixed bit set	invalid	invalid	invalid
+arm	0FF028E1	MSR with Rm=PC	invalid	invalid	invalid
+arm	01E028E1	MSR with damaged fixed register field	invalid	invalid	invalid
+arm	0EF829E1	MSR with damaged fixed high bit	invalid	invalid	invalid
+arm	00F020E1	register MSR with zero CPSR mask	invalid	invalid	invalid
+arm	0EF060E1	register MSR with zero SPSR mask	invalid	invalid	invalid
+arm	00F060E3	immediate MSR with zero SPSR mask	invalid	invalid	invalid
+arm	02E128E3	immediate MSR with damaged fixed register field	invalid	invalid	invalid
+arm	000340E1	mrs r0, spsr_irq	mrs r0, spsr_irq	unsupported	unsupported
+arm	00F360E1	msr spsr_irq, r0	msr spsr_irq, r0	unsupported	unsupported
+thumb	EFF30080	mrs r0, cpsr	mrs.w r0, cpsr	unsupported-halfword	mrs.w r0, cpsr
+thumb	FFF3008E	mrs lr, spsr	mrs.w lr, spsr	unsupported-halfword	mrs.w lr, spsr
+thumb	81F30088	msr apsr_nzcvq, r1	msr.w apsr_nzcvq, r1	unsupported-halfword	msr.w apsr_nzcvq, r1
+thumb	9EF3008F	msr spsr_fsxc, lr	msr.w spsr_fsxc, lr	unsupported-halfword	msr.w spsr_fsxc, lr
+thumb	80F30081	msr cpsr_c, r0	msr.w cpsr_c, r0	unsupported-halfword	msr.w cpsr_c, r0
+thumb	EFF3008D	Armv8-A MRS with Rd=SP	mrs.w sp, cpsr	unsupported-halfword	invalid
+thumb	8DF30088	Armv8-A MSR with Rn=SP	msr.w apsr_nzcvq, sp	unsupported-halfword	invalid
+thumb	EFF3008F	MRS with Rd=PC	invalid	unsupported-halfword	invalid
+thumb	E7F30080	MRS with damaged fixed register field	invalid	unsupported-halfword	invalid
+thumb	EFF30180	MRS with low fixed bit set	invalid	unsupported-halfword	invalid
+thumb	EFF300A0	MRS with high fixed bit set	invalid	unsupported-halfword	invalid
+thumb	8FF30088	MSR with Rn=PC	invalid	unsupported-halfword	invalid
+thumb	80F30080	MSR with zero CPSR mask	invalid	unsupported-halfword	invalid
+thumb	90F30080	MSR with zero SPSR mask	invalid	unsupported-halfword	invalid
+thumb	81F30188	MSR with low fixed bit set	invalid	unsupported-halfword	invalid
+thumb	81F300A8	MSR with high fixed bit set	invalid	unsupported-halfword	invalid
+thumb	F0F33080	mrs r0, spsr_irq	mrs.w r0, spsr_irq	unsupported-halfword	unsupported
+thumb	90F33080	msr spsr_irq, r0	msr.w spsr_irq, r0	unsupported-halfword	unsupported

@@ -8,6 +8,63 @@ use super::{ArmRevision, armv6_media::REGISTERS};
 
 pub(super) const A32_CLREX: u32 = 0xf57f_f01f;
 
+// DDI 0100I A4.1.38–39 and DDI 0406C.d B9.3.8, B9.3.11–12.
+pub(super) fn a32_status_register_problem(word: u32) -> Option<&'static str> {
+    let fields = (word >> 16) & 15;
+    match word & 0x0fb0_02f0 {
+        0x0100_0000 => {
+            return (word & 0x000f_0fff != 0x000f_0000 || (word >> 12) & 15 == 15)
+                .then_some("invalid A32 MRS destination or fixed bits");
+        }
+        0x0120_0000 => {
+            return (fields == 0 || word & 0x0000_fff0 != 0xf000 || word & 15 == 15)
+                .then_some("invalid A32 MSR source, field mask, or fixed bits");
+        }
+        _ => {}
+    }
+
+    // The CPSR immediate selector with a zero mask belongs to the hint space.
+    let saved_status = word & 0x0040_0000 != 0;
+    (word & 0x0fb0_0000 == 0x0320_0000
+        && (saved_status || fields != 0)
+        && (fields == 0 || word & 0xf000 != 0xf000))
+        .then_some("invalid A32 immediate MSR field mask or fixed bits")
+}
+
+pub(super) fn thumb_status_register_problem(
+    first: u16,
+    second: u16,
+    revision: Option<ArmRevision>,
+) -> Option<&'static str> {
+    // A branch and a banked-register transfer each have their own selector.
+    if second & 0xd020 != 0x8000 {
+        return None;
+    }
+    let invalid_register = |register| register == 15 || (register == 13 && revision.is_some());
+    match first & 0xffe0 {
+        0xf3e0 => {
+            (first & 15 != 15 || second & 0xf0ff != 0x8000 || invalid_register((second >> 8) & 15))
+                .then_some("invalid Thumb MRS destination or fixed bits")
+        }
+        0xf380 => {
+            (second & 0xf0ff != 0x8000 || second & 0x0f00 == 0 || invalid_register(first & 15))
+                .then_some("invalid Thumb MSR source, field mask, or fixed bits")
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn normalize_a32(decoded: &mut Instruction, word: u32) {
+    if decoded.opcode == Opcode::MSR && word & 0x0200_0000 != 0 {
+        // The backend exposes the packed immediate instead of its value.
+        decoded.operands[1] = Operand::Imm32((word & 0xff).rotate_right(((word >> 8) & 15) * 2));
+    }
+    if matches!(decoded.opcode, Opcode::SRS(..)) {
+        // yaxpeax 0.5.0 drops bit 4 of the A32 mode field.
+        decoded.operands[1] = Operand::Imm32(word & 0x1f);
+    }
+}
+
 // Arm DDI 0406C.d, A8.8.248. The backend already handles narrow Thumb UDF.
 pub(super) fn udf(bytes: &[u8], thumb: bool) -> Option<Instruction> {
     let word = u32::from_le_bytes(bytes.try_into().ok()?);

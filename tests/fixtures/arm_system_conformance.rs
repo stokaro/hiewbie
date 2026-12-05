@@ -71,6 +71,36 @@ pub fn check() -> usize {
     }
 
     for endian in [Endian::Little, Endian::Big] {
+        // ITE EQ, MRS and MSR in opposite slots, then an ordinary MOV.
+        let stream = [
+            0x0c, 0xbf, 0xef, 0xf3, 0, 0x80, 0x9e, 0xf3, 0, 0x8f, 1, 0x20,
+        ];
+        let mode = DecodeMode::Thumb;
+        let mut editor = code_editor(
+            storage(&stream, mode, endian),
+            mode,
+            endian,
+            Some(ArmRevision::V6T2),
+        );
+        let rows = editor.code_rows(4).unwrap();
+        for (row, offset, end, text) in [
+            (&rows[1], 2, 6, "mrseq.w r0, cpsr"),
+            (&rows[2], 6, 10, "msrne.w spsr_fsxc, lr"),
+            (&rows[3], 10, 12, "movs r0, 0x1"),
+        ] {
+            assert_eq!(row.offset.get(), offset as u64);
+            assert_eq!(
+                row.instruction.bytes(),
+                storage(&stream[offset..end], mode, endian)
+            );
+            assert_eq!(row.instruction.text, text);
+            assert_eq!(row.instruction.status, DecodeStatus::Decoded);
+            assert!(!row.thumb_it_unknown);
+            assert!(row.branch_target().is_none());
+            assert!(row.operand.is_none());
+            cases += 1;
+        }
+
         // ITE EQ, CP15 DMB in the then slot, wide WFI encoding in the else
         // slot, and an unconditional MOV after the block.
         let stream = [
@@ -253,6 +283,56 @@ fn check_coprocessor_references() -> usize {
             );
             assert_eq!(row.direct_branch, None);
             cases += 1;
+        }
+    }
+    cases + check_status_immediates()
+}
+
+fn check_status_immediates() -> usize {
+    // DDI 0100I A4.1.39. Exercise every immediate and rotation for each PSR.
+    // The mask table also checks the renderer's application-level aliases.
+    let masks = [
+        ("cpsr_c", "spsr_c"),
+        ("cpsr_x", "spsr_x"),
+        ("cpsr_xc", "spsr_xc"),
+        ("apsr_g", "spsr_s"),
+        ("cpsr_sc", "spsr_sc"),
+        ("cpsr_sx", "spsr_sx"),
+        ("cpsr_sxc", "spsr_sxc"),
+        ("apsr_nzcvq", "spsr_f"),
+        ("cpsr_fc", "spsr_fc"),
+        ("cpsr_fx", "spsr_fx"),
+        ("cpsr_fxc", "spsr_fxc"),
+        ("apsr_nzcvqg", "spsr_fs"),
+        ("cpsr_fsc", "spsr_fsc"),
+        ("cpsr_fsx", "spsr_fsx"),
+        ("cpsr_fsxc", "spsr_fsxc"),
+    ];
+    let mut cases = 0;
+    for rotation in 0..16 {
+        for byte in 0..=255 {
+            let index = (byte as usize + rotation as usize) % masks.len();
+            let (current, saved) = masks[index];
+            let mask = index as u32 + 1;
+            let repeated = (u64::from(byte) << 32) | u64::from(byte);
+            let immediate = (repeated >> (rotation * 2)) as u32;
+            for (selector, register) in [(0, current), (0x0040_0000, saved)] {
+                let word = 0xe320_f000 | selector | (mask << 16) | (rotation << 8) | byte;
+                let text = format!("msr {register}, 0x{immediate:x}");
+                for (bytes, endian) in [
+                    (word.to_le_bytes(), Endian::Little),
+                    (word.to_be_bytes(), Endian::Big),
+                ] {
+                    let row = decode_one(&bytes, VirtualAddress::new(0), DecodeMode::Arm, endian)
+                        .unwrap();
+                    assert_eq!(row.status, DecodeStatus::Decoded, "{word:08x}, {endian:?}");
+                    assert_eq!(row.bytes(), bytes, "{word:08x}, {endian:?}");
+                    assert_eq!(row.text, text, "{word:08x}, {endian:?}");
+                    assert_eq!(row.direct_branch, None, "{word:08x}, {endian:?}");
+                    assert_eq!(row.address_operand, None, "{word:08x}, {endian:?}");
+                    cases += 1;
+                }
+            }
         }
     }
     cases
