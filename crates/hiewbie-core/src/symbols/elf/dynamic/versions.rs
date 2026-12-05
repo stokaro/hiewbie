@@ -71,11 +71,9 @@ pub(super) fn read<S: ByteSource>(
     };
     let bytes = symbols * 2;
     let at = loader.table_at(reader, address, bytes as u64)?;
-    versions.indices = reader
-        .bytes(at, bytes)?
-        .chunks_exact(2)
-        .map(|word| u16_at(word, 0, endian))
-        .collect();
+    let bytes = reader.bytes(at, bytes)?;
+    let (words, _) = bytes.as_chunks::<2>();
+    versions.indices = words.iter().map(|word| u16_at(word, 0, endian)).collect();
     let mut remaining = MAX_VERSION_RECORDS;
     for (table_tag, count_tag, dependency, width, aux_width) in [
         (DT_VERDEF, DT_VERDEFNUM, false, 20, 8),

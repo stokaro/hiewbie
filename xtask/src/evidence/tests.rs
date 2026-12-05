@@ -14,10 +14,13 @@ fn fixture() -> (Manifest, Target, ArtifactIdentity, ArtifactEvidence) {
         state: EvidenceState::RuntimeVerified,
         build: Some(BuildEvidence {
             identity: identity.clone(),
-            compiler: "1.90.0".into(),
+            compiler: target.build.compiler.clone(),
             command: vec!["cargo".into(), "build".into(), "--locked".into()],
             inputs: BTreeMap::from([
-                ("rustc".into(), "rustc 1.90.0 generated fixture".into()),
+                (
+                    "rustc".into(),
+                    format!("rustc {} generated fixture", target.build.compiler),
+                ),
                 ("linker".into(), "generated linker provenance".into()),
                 ("sysroot".into(), "generated sysroot digest".into()),
             ]),

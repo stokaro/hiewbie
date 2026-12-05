@@ -103,7 +103,8 @@ fn check_register_transfer_reference_boundary() -> usize {
     for endian in [Endian::Little, Endian::Big] {
         let mut bytes = source;
         if endian == Endian::Big {
-            for halfword in bytes.chunks_exact_mut(2) {
+            let (halfwords, _) = bytes.as_chunks_mut::<2>();
+            for halfword in halfwords {
                 halfword.reverse();
             }
         }
@@ -156,7 +157,8 @@ fn check_forbidden_it_forms() -> usize {
             bytes.extend_from_slice(&instruction);
             bytes.extend_from_slice(&[9, 0x20]);
             if endian == Endian::Big {
-                for halfword in bytes.chunks_exact_mut(2) {
+                let (halfwords, _) = bytes.as_chunks_mut::<2>();
+                for halfword in halfwords {
                     halfword.reverse();
                 }
             }
@@ -263,7 +265,8 @@ fn check_thumb_it(bytes: [u8; 12], then: &str, otherwise: &str) -> usize {
     for endian in [Endian::Little, Endian::Big] {
         let mut bytes = bytes;
         if endian == Endian::Big {
-            for halfword in bytes.chunks_exact_mut(2) {
+            let (halfwords, _) = bytes.as_chunks_mut::<2>();
+            for halfword in halfwords {
                 halfword.reverse();
             }
         }

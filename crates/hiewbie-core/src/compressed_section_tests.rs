@@ -243,9 +243,9 @@ fn sparse_compressed_payload_beyond_four_gib_has_bounded_reads_and_short_read_er
 }
 
 fn from_hex(bytes: &str) -> Vec<u8> {
-    bytes
-        .as_bytes()
-        .chunks_exact(2)
+    let (pairs, _) = bytes.as_bytes().as_chunks::<2>();
+    pairs
+        .iter()
         .map(|byte| u8::from_str_radix(std::str::from_utf8(byte).unwrap(), 16).unwrap())
         .collect()
 }

@@ -38,9 +38,10 @@ fn checksum_scans_a_sparse_pe_past_four_gib() {
 
     // The header checksum slot and entire hole contribute zero. Both
     // populated regions start at even offsets. The last word is zero-padded.
-    let sum = header
-        .chunks_exact(2)
-        .map(|pair| u64::from(u16::from_le_bytes([pair[0], pair[1]])))
+    let (words, _) = header.as_chunks::<2>();
+    let sum = words
+        .iter()
+        .map(|&pair| u64::from(u16::from_le_bytes(pair)))
         .sum::<u64>()
         + u64::from(u16::from_le_bytes([SUFFIX[0], SUFFIX[1]]))
         + u64::from(SUFFIX[2]);

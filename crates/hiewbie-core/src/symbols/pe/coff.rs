@@ -129,7 +129,8 @@ pub(super) fn parse<S: ByteSource>(
             let at = at + RECORD_SIZE;
             let data = reader.bytes(at, (available_aux * RECORD_SIZE) as usize)?;
             let mut rows = Vec::with_capacity(available_aux as usize);
-            for (position, bytes) in data.chunks_exact(RECORD_SIZE as usize).enumerate() {
+            let (records, _) = data.as_chunks::<{ RECORD_SIZE as usize }>();
+            for (position, bytes) in records.iter().enumerate() {
                 let detail = if incomplete || defect.is_some() {
                     RAW_AUXILIARY.into()
                 } else {

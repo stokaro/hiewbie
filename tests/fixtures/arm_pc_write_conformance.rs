@@ -15,9 +15,9 @@ pub fn check() -> usize {
         let [mode, class, encoding, source]: [&str; 4] =
             row.split('\t').collect::<Vec<_>>().try_into().unwrap();
         let mode = mode.parse::<DecodeMode>().unwrap();
-        let input: Vec<u8> = encoding
-            .as_bytes()
-            .chunks_exact(2)
+        let (pairs, _) = encoding.as_bytes().as_chunks::<2>();
+        let input: Vec<u8> = pairs
+            .iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect();
 

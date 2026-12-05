@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the pinned WebAssembly toolchain
-        run: rustup toolchain install 1.90.0 --profile minimal --target wasm32-unknown-unknown --component clippy
+        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --component clippy
       - name: Check the browser module and package the local site
         run: |
           cargo clippy --locked --package hiewbie-web --target wasm32-unknown-unknown -- -D warnings

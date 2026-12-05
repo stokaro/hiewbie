@@ -10,8 +10,9 @@ Identify changed behavior and requirement IDs. Read existing code and nearby
 tests first. Use `rg` and bounded reads; follow dependencies when relevant. Avoid
 unrelated refactors, speculative abstractions, and repeated context dumps.
 
-The workspace pins Rust 1.90.0. `cargo xtask check` validates the target manifest
-and runs `cargo fmt --all -- --check`, workspace Clippy with warnings denied,
+The workspace pins Rust 1.100.1 for development and release builds and declares
+a minimum supported Rust version of 1.100. `cargo xtask check` validates the
+target manifest and runs `cargo fmt --all -- --check`, Clippy with warnings denied,
 and locked workspace tests, including the portable fuzz corpus replay.
 `rust.yml` runs native and compile-only jobs derived from `build/targets.json`;
 native jobs retain artifact inspection and compiled-capability JSON. Inspect

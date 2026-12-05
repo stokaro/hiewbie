@@ -9,7 +9,7 @@ and code in this experiment are independently authored.
 
 ## Reproduce
 
-Use Rust 1.90.0 with `wasm32-unknown-unknown`, Clang with the Wasm backend,
+Use Rust 1.100.1 with `wasm32-unknown-unknown`, Clang with the Wasm backend,
 `wasm-ld`, Python 3 on Unix, Node 22 or newer, Chromium, and Wasmtime 36.0.12.
 The [research workflow](../../.github/workflows/wasm-plugin-probe.yml) pins the
 public Wasmtime artifact and verifies its SHA-256. On systems with separately
@@ -24,10 +24,10 @@ export CARGO_TARGET_DIR="$PWD/target/wasm-plugin-probe"
 export PYTHONDONTWRITEBYTECODE=1
 npm ci --prefix "$probe/tools" --ignore-scripts --no-audit --no-fund
 python3 "$probe/build_guests.py" "$CARGO_TARGET_DIR/fixtures" \
-  --rustc "$(rustup which --toolchain 1.90.0 rustc)" \
+  --rustc "$(rustup which --toolchain 1.100.1 rustc)" \
   --jco "$probe/tools/node_modules/.bin/jco"
-cargo +1.90.0 build --locked --release --manifest-path "$probe/Cargo.toml"
-cargo +1.90.0 build --locked --release --manifest-path "$probe/Cargo.toml" \
+cargo +1.100.1 build --locked --release --manifest-path "$probe/Cargo.toml"
+cargo +1.100.1 build --locked --release --manifest-path "$probe/Cargo.toml" \
   --target wasm32-unknown-unknown --lib
 host="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/hiewbie_wasm_plugin_probe.wasm"
 node "$probe/browser/run.mjs" "$CARGO_TARGET_DIR/fixtures" "$host" "$CHROMIUM" \

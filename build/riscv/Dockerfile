@@ -24,7 +24,7 @@ RUN curl --fail --location --retry 3 --silent --show-error \
         -o /tmp/rustup-init \
     && echo '20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c  /tmp/rustup-init' | sha256sum -c - \
     && chmod 755 /tmp/rustup-init \
-    && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.90.0 \
+    && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.100.1 \
         --target riscv64gc-unknown-linux-gnu \
     && rm /tmp/rustup-init
 ENV PATH="/root/.cargo/bin:${PATH}"

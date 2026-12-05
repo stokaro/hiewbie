@@ -32,7 +32,8 @@ def digest_files(directory: Path) -> dict:
 def source_digest() -> str:
     paths = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-         "fuzz", "crates/hiewbie-core", "tests/fixtures", "Cargo.lock", "Cargo.toml"],
+         "fuzz", "crates/hiewbie-core", "tests/fixtures", "Cargo.lock", "Cargo.toml",
+         "rust-toolchain.toml"],
         cwd=ROOT,
     ).split(b"\0")
     digest = hashlib.sha256()
@@ -91,6 +92,7 @@ def main() -> int:
     if not 1 <= seconds <= 3600:
         parser.error("seconds must be between 1 and 3600")
     nightly = config["nightly"]
+    stable = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
     if tomllib.loads((ROOT / "fuzz/libfuzzer/rust-toolchain.toml").read_text())["toolchain"]["channel"] != nightly:
         parser.error("nightly pin disagrees with fuzz/config.json")
     manifest = ROOT / "fuzz/libfuzzer/Cargo.toml"
@@ -140,7 +142,7 @@ def main() -> int:
             [cargo, "+" + nightly, "--version"], cwd=ROOT, env=env, text=True, timeout=30
         ).strip()
         corpus = output / "corpus"
-        prepare = [cargo, "+1.90.0", "run", "--locked", "--offline", "--package",
+        prepare = [cargo, "+" + stable, "run", "--locked", "--offline", "--package",
                    "hiewbie-fuzz-replay", "--bin", "replay", "--", "--write-corpus", str(corpus)]
         if execute(prepare, output / "prepare.log", 300, env):
             raise RuntimeError("stable corpus preparation failed; see prepare.log")

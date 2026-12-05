@@ -4,7 +4,7 @@ This standalone crate runs fixed, generated text fixtures and reports bytes
 and diagnostics. It never executes the result or opens a document.
 [ADR 0006](../../docs/adr/0006-text-assembler-selection.md)
 
-From the repository root with Rust 1.90.0:
+From the repository root with Rust 1.100.1:
 
 ```sh
 cargo test --locked --manifest-path experiments/assembler/Cargo.toml --features compare-asm-rs
@@ -16,7 +16,7 @@ The LLVM check uses `llvm-mc`, `llvm-objcopy`, and `llvm-readobj`.
 To link and exercise the WebAssembly version with Node:
 
 ```sh
-rustup target add --toolchain 1.90.0 wasm32-unknown-unknown
+rustup target add --toolchain 1.100.1 wasm32-unknown-unknown
 CARGO_TARGET_DIR=target/assembler-probe cargo build --locked \
   --manifest-path experiments/assembler/Cargo.toml --lib --release \
   --features compare-asm-rs --target wasm32-unknown-unknown

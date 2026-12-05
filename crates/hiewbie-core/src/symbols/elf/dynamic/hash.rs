@@ -22,8 +22,9 @@ pub(super) fn sysv<S: ByteSource>(
     let length = (8 + 4 * (bucket_count + chain_count)) as u64;
     let at = loader.table_at(reader, address, length)?;
     let words = reader.bytes(at + 8, length as usize - 8)?;
+    let (words, _) = words.as_chunks::<4>();
     let indices: Vec<_> = words
-        .chunks_exact(4)
+        .iter()
         .map(|word| u32_at(word, 0, endian) as usize)
         .collect();
     let (buckets, chains) = indices.split_at(bucket_count);
@@ -103,7 +104,8 @@ pub(super) fn gnu<S: ByteSource>(
     let at = loader.table_at(reader, address, chains_at as u64)?;
     let buckets = reader.bytes(at + buckets_at as u64, 4 * bucket_count)?;
     let mut starts = Vec::new();
-    for (index, bucket) in buckets.chunks_exact(4).enumerate() {
+    let (buckets, _) = buckets.as_chunks::<4>();
+    for (index, bucket) in buckets.iter().enumerate() {
         let start = u32_at(bucket, 0, endian) as usize;
         if start != 0 {
             if !(first..MAX_SYMBOLS).contains(&start) {

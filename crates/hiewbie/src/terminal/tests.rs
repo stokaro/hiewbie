@@ -1961,7 +1961,8 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
         let text = std::str::from_utf8(captured.bytes(Format::Utf8).unwrap()).unwrap();
         let body = captured.bytes(Format::Hiew).unwrap();
         assert_eq!(body.len(), 23 * (79 + 2));
-        assert!(body.chunks_exact(81).all(|row| row.ends_with(b"\r\n")));
+        let (rows, _) = body.as_chunks::<81>();
+        assert!(rows.iter().all(|row| row.ends_with(b"\r\n")));
         assert!(
             !body
                 .windows(b"fixture.bin".len())
@@ -3850,7 +3851,8 @@ fn text_f8_keeps_the_last_table_reachable_across_resize() {
     let mut xlt = vec![0; 16 + 15 * 784];
     xlt[..9].copy_from_slice(b"HiewXlat\0");
     xlt[14..16].copy_from_slice(&[5, 0x40]);
-    for (table, record) in xlt[16..].chunks_exact_mut(784).enumerate() {
+    let (records, _) = xlt[16..].as_chunks_mut::<784>();
+    for (table, record) in records.iter_mut().enumerate() {
         let name = format!("Table {:02}", table + 1);
         record[..name.len()].copy_from_slice(name.as_bytes());
     }

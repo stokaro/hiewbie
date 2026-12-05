@@ -181,11 +181,13 @@ impl Manifest {
         if self.schema_version != 2 || self.targets.len() > 32 {
             return Err("target manifest must use schema version 2 and at most 32 targets".into());
         }
-        if self.compiler != "1.90.0"
-            || self.msrv != "1.90"
+        if self.compiler != "1.100.1"
+            || self.msrv != "1.100"
             || self.toolchain_source != "rust-toolchain.toml"
         {
-            return Err("compiler/MSRV must match the reviewed Rust 1.90.0 / 1.90 contract".into());
+            return Err(
+                "compiler/MSRV must match the reviewed Rust 1.100.1 / 1.100 contract".into(),
+            );
         }
         if self.evidence_policy.trim().is_empty() || self.capability_profiles.is_empty() {
             return Err("manifest needs its evidence policy and capability profiles".into());
@@ -347,12 +349,6 @@ impl Target {
         let expected_package = match build.scope {
             BuildScope::Application => "hiewbie",
             BuildScope::PortableCore => "hiewbie-core",
-        };
-        // ARM64 FreeBSD first acquired an official, matching rustup std in 1.98.
-        let compiler = if self.triple == "aarch64-unknown-freebsd" {
-            "1.98.0"
-        } else {
-            compiler
         };
         if build.package != expected_package || build.compiler != compiler || build.msrv != msrv {
             return Err(format!("{} has inconsistent package/compiler/MSRV", self.triple).into());

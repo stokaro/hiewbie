@@ -293,9 +293,9 @@ fn check_multiple_and_system() -> usize {
     {
         let [source, encoding, expected]: [&str; 3] =
             row.split('\t').collect::<Vec<_>>().try_into().unwrap();
-        let encoded: Vec<_> = encoding
-            .as_bytes()
-            .chunks_exact(2)
+        let (pairs, _) = encoding.as_bytes().as_chunks::<2>();
+        let encoded: Vec<_> = pairs
+            .iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect();
         for endian in [Endian::Little, Endian::Big] {
@@ -953,7 +953,8 @@ pub fn check_a32_fetch_address_limit() -> usize {
 fn storage(bytes: &[u8], endian: Endian) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     if endian == Endian::Big {
-        for halfword in bytes.chunks_exact_mut(2) {
+        let (halfwords, _) = bytes.as_chunks_mut::<2>();
+        for halfword in halfwords {
             halfword.reverse();
         }
     }
