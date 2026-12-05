@@ -415,6 +415,7 @@ class PtySession:
         expect_exit: bool = False,
         commit: tuple[Path, os.stat_result | None, int] | None = None,
         output_marker: tuple[int, bytes] | None = None,
+        wait_for_quiet: bool = True,
     ) -> None:
         """Drain responses to a batch, including delayed bare-Esc decoding.
 
@@ -424,6 +425,7 @@ class PtySession:
         one also waits for that filesystem change and the end of the finishing
         dialog, when present. A specific output marker
         waits for the indicated cells from this action even after a quiet window.
+        An active operation can return on its marker to allow input during redraws.
         """
         started = time.monotonic()
         deadline = min(self.deadline, started + ACTION_SECONDS)
@@ -439,13 +441,19 @@ class PtySession:
                 if expect_exit:
                     return
                 self.fail(f"unexpected editor exit with {returncode}")
+            marker_seen = (
+                output_marker is not None
+                and self.output.find(output_marker[1], output_marker[0]) != -1
+            )
+            if not wait_for_quiet and marker_seen and not expect_exit and commit is None:
+                return
             now = time.monotonic()
             if (
                 not expect_exit
                 and now - started >= 0.15
                 and now - last_output >= 0.08
                 and (received or not require_output)
-                and (output_marker is None or self.output.find(output_marker[1], output_marker[0]) != -1)
+                and (output_marker is None or marker_seen)
             ):
                 if commit is None:
                     return
@@ -477,6 +485,7 @@ class PtySession:
         expect_exit: bool = False,
         commit_path: Path | None = None,
         expect_output: bytes | None = None,
+        wait_for_quiet: bool = True,
     ) -> None:
         self.steps.append(label)
         self.event("m", label)
@@ -507,6 +516,7 @@ class PtySession:
             expect_exit=expect_exit,
             commit=commit,
             output_marker=output_marker,
+            wait_for_quiet=wait_for_quiet,
         )
 
     def save_hex_patch(self, digits: bytes, label: str, path: Path) -> None:
@@ -1976,7 +1986,12 @@ def semantic_instruction_search(binary: Path, directory: Path) -> None:
         session.send(F7 + CTRL_U + F7, "Clear the completed query and open the assembler")
         session.send(b"int3\r", "Preview an instruction absent from the source", expect_output=b"CC")
         session.send(ESC, "Close the assembler and keep the new instruction")
-        session.send(b"\r", "Start a semantic scan of the sparse tail", expect_output=b"Processing...")
+        session.send(
+            b"\r",
+            "Start a semantic scan of the sparse tail",
+            expect_output=b"Processing...",
+            wait_for_quiet=False,
+        )
         session.send(ESC, "Cancel the active instruction search", expect_output=b"Aborted by hacker")
         session.send(ESC, "Dismiss the cancellation notice")
         expect_hit(second, WIDTH + 1)

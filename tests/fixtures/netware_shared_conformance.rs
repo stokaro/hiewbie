@@ -5,7 +5,10 @@ use hiewbie_core::formats::{
     Executable, FileRange, StructureRecord, StructureStatus, VirtualAddress, inspect,
 };
 use hiewbie_core::symbols::{self, SymbolTarget};
-use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceDomain, ReferenceKind,
+    ReferenceListProgress, SearchProgress, ViewMode,
+};
 
 fn file(at: usize) -> FileOffset {
     FileOffset::new(at as u64)
@@ -178,4 +181,192 @@ pub fn check_shared() -> usize {
     assert!(record(&image, "Shared public table").target.is_none());
     assert!(record(&image, "Shared debug table").target.is_some());
     10
+}
+
+fn complete_reference_list(editor: &mut Editor<MemorySource>) -> ReferenceListProgress {
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    (0..256)
+        .map(|_| editor.step_reference_list(1).unwrap())
+        .find(|progress| *progress != ReferenceListProgress::Scanning)
+        .expect("NetWare reference list must finish")
+}
+
+pub fn check_file_references() -> usize {
+    for (module, embedded) in [(0, true), (1, false), (2, true)] {
+        let (bytes, shared) = f::with_shared(module, embedded);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        for (target, site, record, stored) in [
+            (f::DATA + 0x101, f::CODE + 0x114, 0x280, 1_u32),
+            (
+                shared + f::DATA + 1,
+                shared + f::CODE + 0x14,
+                shared + 0x180,
+                1,
+            ),
+            (shared + f::ENTRY, shared + f::DATA + 4, shared + 0x184, 4),
+        ] {
+            editor.dispatch(Command::Goto(file(target))).unwrap();
+            for bytewise in [false, true] {
+                assert_eq!(
+                    complete_reference_list(&mut editor),
+                    ReferenceListProgress::Complete
+                );
+                let list = editor.reference_list().unwrap();
+                assert_eq!(list.query().domain, ReferenceDomain::NetWareFile);
+                assert_eq!(
+                    list.query().destination_label(),
+                    format!("NetWare file+{target:X}")
+                );
+                assert_eq!(list.query().bytewise, bytewise);
+                assert!(list.query().source_modes().is_empty());
+                let [hit] = list.hits() else {
+                    panic!("expected one checked local fixup")
+                };
+                assert_eq!(hit.source, span(site, 4));
+                assert_eq!(
+                    hit.kind,
+                    ReferenceKind::Relocation {
+                        record: span(record, 4)
+                    }
+                );
+                assert_eq!(hit.bytes(), stored.to_le_bytes());
+                editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+                assert_eq!(
+                    (editor.cursor(), editor.mode()),
+                    (file(site), ViewMode::Hex)
+                );
+                editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(editor.cursor(), file(target));
+                editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            }
+        }
+        editor
+            .dispatch(Command::Goto(file(shared + f::ENTRY)))
+            .unwrap();
+        editor
+            .document_mut()
+            .overwrite(file(shared + f::DATA + 4), &[8])
+            .unwrap();
+        assert!(editor.reference_list().is_none());
+        assert_eq!(
+            complete_reference_list(&mut editor),
+            ReferenceListProgress::Complete
+        );
+        assert!(editor.reference_list().unwrap().hits().is_empty());
+        assert!(editor.document_mut().undo().unwrap());
+        assert_eq!(
+            complete_reference_list(&mut editor),
+            ReferenceListProgress::Complete
+        );
+        assert_eq!(
+            editor.reference_list().unwrap().hits()[0].source.offset,
+            file(shared + f::DATA + 4)
+        );
+        assert!(!editor.document().is_dirty());
+    }
+    21 + check_damaged_shared_writes() + check_file_reference_repeat()
+}
+
+fn check_damaged_shared_writes() -> usize {
+    for conflict in [true, false] {
+        let (mut bytes, shared) = f::with_shared(0, true);
+        if conflict {
+            f::put32(&mut bytes, shared + 0x1a7, 0x80000006);
+        } else {
+            f::put32(&mut bytes, shared + 0x19f, 20);
+        }
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(file(shared + f::ENTRY)))
+            .unwrap();
+        assert_eq!(
+            complete_reference_list(&mut editor),
+            ReferenceListProgress::Incomplete
+        );
+        assert!(editor.reference_list().unwrap().hits().is_empty());
+        assert_eq!(editor.cursor(), file(shared + f::ENTRY));
+        let image = editor.executable().unwrap();
+        let source = image
+            .records
+            .iter()
+            .find(|row| row.record == span(shared + f::DATA + 4, 4))
+            .unwrap();
+        assert!(source.target.is_none());
+        let record = image
+            .records
+            .iter()
+            .find(|row| row.record == span(shared + 0x184, 4))
+            .unwrap();
+        assert_eq!(record.target, Some(span(shared + f::DATA + 4, 4)));
+
+        editor
+            .dispatch(Command::Goto(file(f::ENTRY + 0x100)))
+            .unwrap();
+        assert_eq!(
+            complete_reference_list(&mut editor),
+            ReferenceListProgress::Complete
+        );
+        let [hit] = editor.reference_list().unwrap().hits() else {
+            panic!("expected intact host fixup")
+        };
+        assert_eq!(hit.source, span(f::DATA + 0x104, 4));
+        if conflict {
+            editor
+                .dispatch(Command::Goto(file(shared + f::DATA + 1)))
+                .unwrap();
+            assert_eq!(
+                complete_reference_list(&mut editor),
+                ReferenceListProgress::Incomplete
+            );
+            assert_eq!(
+                editor.reference_list().unwrap().hits()[0].source,
+                span(shared + f::CODE + 0x14, 4)
+            );
+        }
+    }
+    2
+}
+
+fn check_file_reference_repeat() -> usize {
+    let (mut bytes, base) = f::with_shared(0, false);
+    f::put32(&mut bytes, base + 0x180, 0xc0000014);
+    f::put32(&mut bytes, base + f::CODE + 0x14, 4);
+    let target = file(base + f::ENTRY);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert!(matches!(
+        editor.step_search(1).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    editor.cancel_search();
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(editor.step_search(1).unwrap(), None);
+
+    for (command, source) in [
+        (Command::FindReferences, base + f::CODE + 0x14),
+        (Command::NextReference, base + f::DATA + 4),
+    ] {
+        editor.dispatch(command).unwrap();
+        let progress = (0..256)
+            .filter_map(|_| editor.step_search(1).unwrap())
+            .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+        assert_eq!(progress, Some(SearchProgress::Found(file(source))));
+        assert_eq!(editor.mode(), ViewMode::Hex);
+    }
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), file(base + f::CODE + 0x14));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), target);
+    1
 }

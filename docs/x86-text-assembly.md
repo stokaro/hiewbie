@@ -101,8 +101,18 @@ stored immediate has nonzero bits above the three SSE or five AVX predicate
 bits, the input uses the numeric immediate so it can reproduce the full byte.
 The prefill also exposes the register width needed to reproduce the VEX.W bit
 of VMOVMSKPS and VMOVMSKPD in x86-64.
-The Decode listing retains its HIEW-compatible display. Choose the exact
-original VEX prefix if retaining the instruction's original length matters.
+The Decode listing retains its HIEW-compatible display.
+
+The Code encoding chooser can also preserve a stored `VEX.L=1` bit on a
+decoded length-ignored form. Keep the prefilled source, enable
+CommandSelect with F4 in the native assembler, and select the last entry.
+The stored bytes appear only when an ordinary candidate matches every
+other bit. The browser offers the same option and previews the original bytes.
+The default choice, newly entered assembly, and instruction-search candidates
+continue to use the ordinary encoder. Intel advises using `VEX.L=0` for newly
+assembled VADDSS because `VEX.L=1` can behave differently across processors.
+[Intel VADDSS encoding guidance](https://cdrdv2-public.intel.com/843847/253666-sdm-vol-2a-dec-24.pdf#page=144)
+
 [Intel VMOVMSK reference](https://cdrdv2-public.intel.com/782151/253667-sdm-vol-2b.pdf#page=92) ·
 [Registered AVX memory observations](../tests/fixtures/x86-avx-memory-hiew-8.63.tsv)
 
@@ -112,6 +122,21 @@ prefilled data before mask. The x86-64 VCMPPS used its predicate alias,
 and VMOVMSKPS with W=1 showed `rcx`. Enter advanced by 7, 7, 5, and 5 bytes
 respectively and retained each original encoding. The hiewbie regression
 exercises the same four encodings through its assembly input.
+
+A registered HIEW 8.63 Windows console at 100×30 showed the same two
+source instructions in x86-32 and x86-64. With CommandSelect off, Enter
+staged the canonical forms below. They also match LLVM MC 23.1.6.
+
+| Source | Stored bytes | HIEW and default hiewbie encoding |
+| --- | --- | --- |
+| `vaddss xmm1,xmm2,xmm3` | `C4 E1 6E 58 CB` | `C5 EA 58 CB` |
+| `vfmadd132sd xmm1,xmm2,xmm3` | `C4 E2 ED 99 CB` | `C4 E2 E9 99 CB` |
+
+Across 1,621 full-width AVX and FMA3 rows decoded by both HIEW 8.63 and
+hiewbie, 1,602 now have a byte-exact Code patch candidate, up from 1,517.
+The 19 remaining rows use other fields or operand forms. The stored
+length-bit option applies only to candidates that match in all other bits.
+[AVX and FMA3 fixtures](../tests/fixtures)
 
 A separate registered Windows replay confirmed that F2 shows the predicate
 name for immediate bytes `FD`, `3D`, and `BF` in x86-16 SSE, x86-32 AVX, and

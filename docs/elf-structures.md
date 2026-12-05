@@ -125,7 +125,9 @@ row reports the relocation source range for supported slots. This path
 qualifies `GLOB_DAT` and `JUMP_SLOT` for i386, x86-64, ARM ELF32, and AArch64
 ELF32 and ELF64, plus `JUMP_SLOT` for RISC-V. AArch64 ELF32 uses P32
 relocation types 181 and 182 and requires a complete four-byte slot aligned
-to four bytes in a unique mapping. A section-backed P32 `JUMP_SLOT` record
+to four bytes in a unique mapping. If two symbols claim the same slot,
+Imports leaves both destinations unavailable and reports each symbol record and
+its checked relocation source. A section-backed P32 `JUMP_SLOT` record
 preserves the stored resolver value and reports a zero implicit addend for
 REL. For RELA the record preserves its explicit addend and notes the
 platform-defined use. A slot's contents can change at runtime. IFUNC

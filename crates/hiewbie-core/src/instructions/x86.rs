@@ -84,6 +84,47 @@ pub(crate) fn x86_assembly_source(
     Some(text.finish())
 }
 
+/// Retain a stored LIG variant when the assembled instruction differs only in VEX.L.
+pub(crate) fn x86_stored_vex_length_variant(
+    mode: DecodeMode,
+    instruction: &DecodedInstruction,
+    candidates: &[Vec<u8>],
+) -> Option<Vec<u8>> {
+    let bytes = instruction.bytes();
+    let length_byte = match bytes.first()? {
+        0xc5 => 1,
+        0xc4 => 2,
+        _ => return None,
+    };
+    const VEX_L: u8 = 0x04;
+    if bytes.get(length_byte)? & VEX_L == 0 {
+        return None;
+    }
+
+    let decoded = Decoder::with_ip(
+        mode.bitness(),
+        bytes,
+        instruction.address.get(),
+        DecoderOptions::NONE,
+    )
+    .decode();
+    if decoded.len() != bytes.len()
+        || decoded.encoding() != EncodingKind::VEX
+        || !decoded.code().op_code().is_lig()
+    {
+        return None;
+    }
+
+    let mut canonical = bytes.to_vec();
+    canonical[length_byte] &= !VEX_L;
+    if candidates.contains(&canonical) && !candidates.iter().any(|candidate| candidate == bytes) {
+        canonical[length_byte] |= VEX_L;
+        Some(canonical)
+    } else {
+        None
+    }
+}
+
 fn format_register_destination(
     formatter: &mut IntelFormatter,
     instruction: &Instruction,
@@ -102,10 +143,17 @@ pub(super) fn decode(
     address: VirtualAddress,
     profile: InstructionProfile,
 ) -> DecodedInstruction {
-    if let Some((length, text, status)) = hiew::fixed_row(bytes, profile) {
-        return instruction(&bytes[..length], address, text.to_owned(), status, None);
-    }
     let mode = profile.mode;
+    if let Some(row) = hiew::fixed_row(bytes, profile) {
+        let bytes = &bytes[..row.length];
+        if row.operands.is_some()
+            && !instruction_span_fits(mode, address, row.length)
+            && let Some(reason) = address_span_diagnostic(mode, address)
+        {
+            return fallback_with_reason(bytes, address, DecodeStatus::Unsupported, reason);
+        }
+        return instruction(bytes, address, row.text(), row.status, None);
+    }
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
     let (mut decoder, prefix) = decoder_at(bytes, address.get(), profile, &mut scratch);
     let decoded = decoder.decode();
@@ -141,12 +189,7 @@ pub(super) fn decode(
         length
     };
     let source_fits = instruction_span_fits(mode, address, length);
-    if !source_fits && (mode == DecodeMode::X86_64 || u32::try_from(address.get()).is_ok()) {
-        let reason = if mode == DecodeMode::X86_64 {
-            "instruction crosses the 64-bit address space"
-        } else {
-            "instruction crosses the 32-bit address space"
-        };
+    if !source_fits && let Some(reason) = address_span_diagnostic(mode, address) {
         return fallback_with_reason(&bytes[..length], address, DecodeStatus::Unsupported, reason);
     }
     let mut formatter = intel_formatter();
@@ -368,6 +411,16 @@ fn instruction_span_fits(mode: DecodeMode, start: VirtualAddress, width: usize) 
     mode == DecodeMode::X86_16 || x86_flat_span_fits(mode, start, width)
 }
 
+fn address_span_diagnostic(mode: DecodeMode, address: VirtualAddress) -> Option<&'static str> {
+    if mode == DecodeMode::X86_64 {
+        Some("instruction crosses the 64-bit address space")
+    } else if u32::try_from(address.get()).is_ok() {
+        Some("instruction crosses the 32-bit address space")
+    } else {
+        None
+    }
+}
+
 fn address_operand(instruction: &Instruction) -> Option<AddressOperand> {
     if instruction.op_kinds().any(|kind| kind == OpKind::Memory) {
         let address = static_memory_address(instruction)?;
@@ -572,6 +625,34 @@ pub(crate) fn scan_references(
                 Ok(false) => None,
                 Err(error) => Some(Err(error)),
             }
+        },
+    )
+}
+
+pub(crate) fn scan_netware_references(
+    bytes: &[u8],
+    limit: usize,
+    (file, address): (FileOffset, VirtualAddress),
+    profile: InstructionProfile,
+    (target, image): (VirtualAddress, &Executable),
+    strategy: (bool, &mut PointerProbeBudget),
+) -> Result<(usize, Option<InstructionReference>), Error> {
+    scan_reference_candidates(
+        bytes,
+        limit,
+        address,
+        profile,
+        strategy,
+        |start, inst, _, ignored, _| {
+            if near_branch(inst) != Some(target) {
+                return None;
+            }
+            let source = FileRange {
+                offset: FileOffset::new(file.get().checked_add(start as u64)?),
+                len: (inst.len() + ignored) as u64,
+            };
+            image.netware_direct_target(source, target)?;
+            Some(Ok(ReferenceKind::Branch))
         },
     )
 }
@@ -795,8 +876,8 @@ fn scan_reference_candidates<E>(
         let Some(ip) = address.get().checked_add(start as u64) else {
             break;
         };
-        if let Some((length, _, _)) = hiew::fixed_row(&bytes[start..], profile) {
-            start += if bytewise { 1 } else { length };
+        if let Some(row) = hiew::fixed_row(&bytes[start..], profile) {
+            start += if bytewise { 1 } else { row.length };
             continue;
         }
         let (mut decoder, prefix) = decoder_at(&bytes[start..], ip, profile, &mut scratch);

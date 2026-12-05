@@ -1610,12 +1610,61 @@ fn aarch64_ilp32_rejects_bad_slots_without_hiding_symbol_records() {
             assert_eq!(import.record.offset.get(), (SYMBOLS + 16) as u64);
             assert_eq!(import.record.len, 16);
             if case != "two distinct slots" {
+                assert!(
+                    import
+                        .detail
+                        .contains(&format!("relocation record FO {JMPREL:016X}+8"))
+                );
                 assert_eq!(
                     named(&symbols, "weak_import").target.file_offset(&image),
                     Ok(FileOffset::new((SLOT + 4) as u64)),
                     "{case} {endian:?}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn aarch64_ilp32_imports_cannot_claim_the_same_slot_for_different_symbols() {
+    for endian in [Endian::Little, Endian::Big] {
+        for rela in [false, true] {
+            let fixture = || {
+                let mut file = aarch64_ilp32_fixture(endian, rela);
+                file.relocate(REL, 2, 181, address(SLOT));
+                file
+            };
+            let (_, sectionful) = fixture().inspect().unwrap();
+            let mut file = fixture();
+            file.strip_sections();
+            let mut editor = navigation_editor(file);
+            let first = symbol_index(&mut editor, "puts");
+            let symbols = editor.symbols().unwrap();
+            assert_eq!(*symbols, sectionful);
+            for (name, record) in [("puts", JMPREL), ("weak_import", REL)] {
+                let import = named(symbols, name);
+                assert_eq!(
+                    import.target,
+                    SymbolTarget::Unavailable,
+                    "{name} {endian:?} rela={rela}: {}",
+                    import.detail
+                );
+                let width = if rela { 12 } else { 8 };
+                assert!(
+                    import
+                        .detail
+                        .contains(&format!("relocation record FO {record:016X}+{width:X}"))
+                );
+            }
+
+            let cursor = editor.cursor();
+            let history = editor.navigation_order();
+            assert!(editor.dispatch(Command::GotoSymbol(first)).is_err());
+            assert_eq!(editor.cursor(), cursor);
+            assert_eq!(editor.navigation_order(), history);
+            editor.dispatch(Command::GotoSymbolRecord(first)).unwrap();
+            assert_eq!(editor.cursor().get(), (SYMBOLS + 16) as u64);
+            assert!(!editor.document().is_dirty());
         }
     }
 }

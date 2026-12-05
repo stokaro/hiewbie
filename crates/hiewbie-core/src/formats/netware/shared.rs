@@ -4,7 +4,7 @@ use super::tables::{self, Scope, Sections};
 use super::{
     ByteSource, CODE, DATA, EXIT, Endian, Executable, FileOffset, FileRange, FormatError,
     HEADER_SIZE, MODULE_TYPE, Reader, SIGNATURE, START, StructureKind, StructureRecord,
-    StructureStatus, module_name, u32_at,
+    StructureStatus, finish_fixups, module_name, u32_at,
 };
 
 const PREFIX_BYTES: u64 = 8 * 1024;
@@ -154,6 +154,8 @@ impl Shared {
         occupied.extend(payloads.iter().flatten().copied());
         let [code, data] = payloads;
         let [_, _, fixups, imports, publics, debug] = trusted;
+        let sections = Sections { code, data };
+        let first = image.pointer_relocations.len();
         let summaries = tables::inspect(
             reader,
             image,
@@ -161,10 +163,17 @@ impl Shared {
                 header_end,
                 payloads: &occupied,
                 directories: [(0, 0), fixups, imports, publics, debug],
-                sections: Sections { code, data },
+                sections,
                 shared: true,
             },
         )?;
+        let (complete, unbacked) =
+            tables::fixup_status(&summaries, self.pairs[2].1, self.pairs[3].1);
+        let (_, incomplete) = finish_fixups(image, first, sections, complete, unbacked);
+        if let Some(module) = &mut image.netware {
+            module.shared_sections = sections;
+            module.shared_fixups_incomplete = incomplete;
+        }
         let table_targets = summaries.map(|span| if span.complete { span.consumed } else { None });
         for (index, target) in [code, data]
             .into_iter()

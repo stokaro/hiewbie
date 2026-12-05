@@ -28,7 +28,10 @@ pub(super) fn qualifies_supplement(profile: ArmRevision, word: u32) -> bool {
     if word & 0x0fff_ff00 == 0x0320_f000 {
         return profile == ArmRevision::V6T2 && matches!(word as u8, 0..=4 | 0xf0..=0xff);
     }
-    if super::armv6_media::is_rbit(word) {
+    if super::armv6_media::is_rbit(word)
+        || super::armv6_media::bit_field_mnemonic(word).is_some()
+        || super::a32_data_processing::wide_move_mnemonic(word).is_some()
+    {
         return profile == ArmRevision::V6T2;
     }
     word != super::armv6_system::A32_CLREX
@@ -40,16 +43,6 @@ pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encodin
     if instruction.thumb && super::thumb_integer::uses_later_sp_operand(encoding) {
         // Armv8-A lifted the R13 restriction for these Thumb-2 forms.
         return false;
-    }
-    if let Ok(word) = <[u8; 4]>::try_from(encoding)
-        && !instruction.thumb
-    {
-        let word = u32::from_le_bytes(word);
-        // Some instructions share backend opcode variants with old encodings.
-        // MOVW is reported as MOV.
-        if matches!(instruction.opcode, MOV) && word & 0x0ff0_0000 == 0x0300_0000 {
-            return profile == ArmRevision::V6T2;
-        }
     }
     match instruction.opcode {
         CDP(..) | MCR(..) | MRC(..) | MCRR(..) | MRRC(..) | LDC(..) | LDCL(..) | STC(..)

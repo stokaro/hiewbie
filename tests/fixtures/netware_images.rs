@@ -90,6 +90,20 @@ pub fn with_loader(module_type: u32) -> Vec<u8> {
 }
 
 #[allow(dead_code)]
+pub fn with_code_references(module_type: u32) -> Vec<u8> {
+    let mut bytes = with_loader(module_type);
+    bytes[CODE..CODE + 0x20].fill(0x90);
+    bytes[ENTRY] = 0xc3;
+    // Both calls appear to reach the entry on disk. The second operand is
+    // actually written by the loader when it binds the external import.
+    bytes[CODE + 0xc..CODE + 0x11].copy_from_slice(&[0xe8, 0xf3, 0xff, 0xff, 0xff]);
+    bytes[CODE + 0x1b..CODE + 0x20].copy_from_slice(&[0xe8, 0xe4, 0xff, 0xff, 0xff]);
+    put32(&mut bytes, 0x180, 0xc0000014);
+    put32(&mut bytes, CODE + 0x14, 4);
+    bytes
+}
+
+#[allow(dead_code)]
 pub const AUXILIARY_START: usize = 0xa6;
 
 #[allow(dead_code)]

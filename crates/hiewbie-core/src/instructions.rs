@@ -19,7 +19,8 @@ mod x86;
 
 pub(crate) use x86::{
     X86ReferenceOperands, scan_dos_references, scan_linear_references, scan_ne_references,
-    scan_pe_import_slot_references, scan_references, x86_assembly_source, x86_flat_span_fits,
+    scan_netware_references, scan_pe_import_slot_references, scan_references, x86_assembly_source,
+    x86_flat_span_fits, x86_stored_vex_length_variant,
 };
 
 #[cfg(test)]

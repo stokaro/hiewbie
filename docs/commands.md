@@ -1423,6 +1423,11 @@ follows the checked descriptor bytes. R in the import list follows the
 selected import's own metadata. A bound-only ordinary import retains its
 dependency record when names are unavailable.
 
+A malformed ordinary import keeps a checked 20-byte DLL record when
+available. Its row shows the diagnostic and has no pointer-slot target.
+R opens the original descriptor. The other checked DLLs and their imports
+remain available.
+
 In the PE import list, Enter and F11 Refer start the same shared scan and
 open the first checked reference to the selected slot. This can be an
 ordinary memory operand. J goes directly to the local pointer slot.
@@ -1981,6 +1986,13 @@ slots. The result list shares the same bound and keeps hits in file order.
 
 In the browser, F6 DatRef in Hex and F6 Refer in Decode use the same search.
 Ctrl+F6 continues the query.
+
+For version 4 NetWare modules, F6 on backed host code finds unchanged near
+branches and checked local code-base fixups. F6 on backed host data or
+shared code and data finds local fixups to the selected file offset. The
+file-offset query uses loader records and reports no instruction starts.
+A fixup hit opens its stored word in Hex and shows the separate loader
+record in the result list. [NetWare formats and verification](format-records.md#netwarex86-nlm-lan-and-dsk).
 
 Alt+F9 toggles the default instruction-aligned scan and a scan that tries every
 byte as an instruction start. The scan starts at file byte zero for raw input

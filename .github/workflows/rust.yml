@@ -83,8 +83,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.native) }}
     runs-on: ${{ matrix.runner }}
-    # A cold Intel macOS run reached the 20-minute limit during PTY cleanup.
-    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 30 || 15 }}
+    # Allow for cold builds and PTY tests on both macOS runners, plus the
+    # additional stable Rust check on Apple Silicon.
+    timeout-minutes: ${{ endsWith(matrix.target, '-apple-darwin') && 30 || 15 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}

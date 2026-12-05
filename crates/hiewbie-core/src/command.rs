@@ -1706,6 +1706,9 @@ impl<S: ByteSource> Editor<S> {
                 let range = self
                     .executable()
                     .and_then(|image| {
+                        if let Some(target) = scan.netware_file_target {
+                            return image.netware.as_ref()?.file_reference_range(target);
+                        }
                         image.regions.iter().find_map(|region| {
                             let range = FileRange {
                                 offset: region.file.offset,
@@ -1722,6 +1725,8 @@ impl<S: ByteSource> Editor<S> {
         }
         let domain = match self.executable() {
             Some(image) if image.ne.is_some() => ReferenceDomain::Ne,
+            Some(_) if scan.netware_file_target.is_some() => ReferenceDomain::NetWareFile,
+            Some(image) if image.netware.is_some() => ReferenceDomain::NetWareCode,
             Some(image) if image.dos.is_some() => ReferenceDomain::Dos,
             Some(image) if image.format == BinaryFormat::Com => ReferenceDomain::Com,
             Some(_) => ReferenceDomain::Preferred,

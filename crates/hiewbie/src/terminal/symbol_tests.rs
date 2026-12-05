@@ -49,6 +49,36 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
 }
 
 #[test]
+fn coff_truncated_auxiliary_group_can_follow_its_last_stored_record() {
+    for bits in [32, 64] {
+        let original = coff::with_partial_auxiliary_group(bits);
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = ui(&original);
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::Char('n'));
+            key(&mut ui, KeyCode::End);
+            let owner = screen(&mut ui, width, height);
+            assert!(owner.contains("long_final_symbol"), "{owner}");
+            assert!(owner.contains("Record FO A0E+12"), "{owner}");
+            key(&mut ui, KeyCode::Char('a'));
+            key(&mut ui, KeyCode::End);
+            let panel = screen(&mut ui, width, height);
+            assert!(
+                panel.contains("2 auxiliary records for long_final_symbol"),
+                "{panel}"
+            );
+            assert!(panel.contains("2  FO A32+12"), "{panel}");
+            assert!(panel.contains("Raw auxiliary record"), "{panel}");
+            assert!(!panel.contains("FO A44"), "{panel}");
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0xa32));
+            assert!(ui.dialog.is_none());
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
+}
+
+#[test]
 fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     let original = fixtures::pe64();
     let mut ui = ui(&original);
@@ -99,6 +129,42 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), 0x340);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn malformed_pe_forwarder_preserves_export_selection_and_record_navigation() {
+    for bits in [32, 64] {
+        let original = super::pe_loader_fixture::with_unterminated_forwarder(bits);
+        for width in [80, 100] {
+            let mut ui = ui(&original);
+            ui.editor
+                .dispatch(Command::SetMode(ViewMode::Code))
+                .unwrap();
+            let cursor = ui.editor.cursor();
+            let history = ui.editor.navigation_order();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(9));
+            key(&mut ui, KeyCode::Down);
+            let panel = screen(&mut ui, width, 25);
+            assert!(panel.contains("no target  route"), "{panel}");
+            assert!(panel.contains("zulu") && panel.contains("delta"), "{panel}");
+
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.message.contains("no file-backed target"));
+            assert!(matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 1));
+            assert_eq!(ui.editor.cursor(), cursor);
+            assert_eq!(ui.editor.navigation_order(), history);
+            key(&mut ui, KeyCode::Esc);
+            assert!(screen(&mut ui, width, 25).contains("Dir"));
+
+            key(&mut ui, KeyCode::F(9));
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Char('r'));
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0x744));
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
 }
 
 #[test]
@@ -268,13 +334,18 @@ fn symbol_dialog_refreshes_saved_names_and_escapes_untrusted_text() {
 }
 
 #[test]
-fn symbol_errors_do_not_disable_header_or_code_navigation() {
+fn damaged_import_thunks_preserve_header_and_code_navigation() {
     let mut original = fixtures::pe64();
     fixtures::put32(&mut original, 0x300, u32::MAX);
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(7));
-    assert!(screen(&mut ui, 80, 25).contains("symbol inspection unavailable"));
+    let imports = screen(&mut ui, 80, 25);
+    assert!(
+        imports.contains("dependency no target demo.dll"),
+        "{imports}"
+    );
+    assert!(imports.contains("Record FO 300+14"), "{imports}");
     key(&mut ui, KeyCode::F(8));
     assert!(screen(&mut ui, 80, 25).contains("No DLL descriptors available"));
     key(&mut ui, KeyCode::Esc);
@@ -319,22 +390,40 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
 }
 
 #[test]
-fn sectionless_aarch64_ilp32_dialog_follows_the_last_four_file_bytes() {
+fn sectionless_aarch64_ilp32_dialog_follows_checked_slots_and_rejects_conflicts() {
     for big in [false, true] {
         let original = ilp32::sectionless(big);
-        let mut ui = ui(&original);
-        key(&mut ui, KeyCode::F(8));
-        key(&mut ui, KeyCode::F(7));
-        let output = screen(&mut ui, 100, 25);
+        let mut viewer = ui(&original);
+        key(&mut viewer, KeyCode::F(8));
+        key(&mut viewer, KeyCode::F(7));
+        let output = screen(&mut viewer, 100, 25);
         assert!(output.contains("slot VA 400300 core_call"), "{output}");
         assert!(output.contains("Record FO 1D0+10"));
-        key(&mut ui, KeyCode::Enter);
-        assert_eq!(ui.editor.cursor().get(), 0x300);
-        key(&mut ui, KeyCode::F(8));
-        key(&mut ui, KeyCode::F(7));
-        key(&mut ui, KeyCode::Char('r'));
-        assert_eq!(ui.editor.cursor().get(), 0x1d0);
-        assert_eq!(bytes(&mut ui), original);
+        key(&mut viewer, KeyCode::Enter);
+        assert_eq!(viewer.editor.cursor().get(), 0x300);
+        key(&mut viewer, KeyCode::F(8));
+        key(&mut viewer, KeyCode::F(7));
+        key(&mut viewer, KeyCode::Char('r'));
+        assert_eq!(viewer.editor.cursor().get(), 0x1d0);
+        assert_eq!(bytes(&mut viewer), original);
+
+        let shared = ilp32::with_shared_slot(big);
+        let mut viewer = ui(&shared);
+        key(&mut viewer, KeyCode::F(8));
+        key(&mut viewer, KeyCode::F(7));
+        let history = viewer.editor.navigation_order();
+        for name in ["core_call", "core_data"] {
+            let frame = screen(&mut viewer, 100, 25);
+            assert!(frame.contains(&format!("no target {name}")), "{frame}");
+            key(&mut viewer, KeyCode::Enter);
+            assert!(viewer.message.contains("no file-backed target"));
+            assert_eq!(viewer.editor.cursor(), FileOffset::new(0));
+            assert_eq!(viewer.editor.navigation_order(), history);
+            key(&mut viewer, KeyCode::Down);
+        }
+        key(&mut viewer, KeyCode::Char('r'));
+        assert_eq!(viewer.editor.cursor(), FileOffset::new(0x1e0));
+        assert_eq!(bytes(&mut viewer), shared);
     }
 }
 

@@ -1388,6 +1388,9 @@ impl Analysis {
                     "a relative displacement does not encode a pointer",
                 ));
             }
+            RelocatedValue::File(_) => {
+                return Err(analysis_error("a file-only fixup has no virtual target"));
+            }
             RelocatedValue::RuntimeDependent => {
                 return Err(analysis_error(
                     "ELF pointer destination requires runtime loader state",
@@ -1476,6 +1479,7 @@ impl Analysis {
                 .map_err(|_| analysis_error("ARM literal pointer exceeds 32 bits"))?,
             RelocatedValue::AuthenticatedPreferred(_)
             | RelocatedValue::RelativePreferred(_)
+            | RelocatedValue::File(_)
             | RelocatedValue::RuntimeDependent => {
                 return Err(analysis_error(
                     "ARM literal pointer destination requires runtime loader state",
@@ -1942,9 +1946,19 @@ impl Analysis {
             }
             if netware {
                 instruction.address_operand = None;
-                instruction.direct_branch = instruction
-                    .direct_branch
-                    .filter(|target| self.operand_offset(target.address, document.len()).is_ok());
+                instruction.direct_branch = instruction.direct_branch.filter(|target| {
+                    self.executable.as_ref().is_some_and(|image| {
+                        image
+                            .netware_direct_target(
+                                FileRange {
+                                    offset,
+                                    len: instruction.length as u64,
+                                },
+                                target.address,
+                            )
+                            .is_some()
+                    })
+                });
             }
             let first = buffer[0];
             if group_padding

@@ -350,23 +350,40 @@ pub(super) fn parse<S: ByteSource>(
         };
         let (target, explanation) = if kind == SymbolKind::Import {
             match slots.as_ref().and_then(|slots| slots.get(&index)) {
-                Some(relocations::Slot::Unique {
-                    address,
-                    record,
-                    kind,
-                }) => (
-                    SymbolTarget::ImportSlot(VirtualAddress::new(*address)),
-                    format!(
-                        "{kind} pointer slot; relocation record FO {:016X}+{:X}; external code address unresolved",
-                        record.offset.get(),
-                        record.len
-                    ),
-                ),
-                Some(relocations::Slot::Ambiguous) => {
-                    uncertain_slots = true;
+                Some(slot) => {
+                    use relocations::SlotTarget;
+                    let (target, status) = match slot.target {
+                        SlotTarget::Checked(address) => (
+                            SymbolTarget::ImportSlot(VirtualAddress::new(address)),
+                            "external code address unresolved",
+                        ),
+                        SlotTarget::Unbacked => (
+                            SymbolTarget::Unavailable,
+                            "no checked file-backed import slot",
+                        ),
+                        SlotTarget::Multiple => {
+                            uncertain_slots = true;
+                            (
+                                SymbolTarget::Unavailable,
+                                "multiple relocation slots; no unique target",
+                            )
+                        }
+                        SlotTarget::Shared => {
+                            uncertain_slots = true;
+                            (
+                                SymbolTarget::Unavailable,
+                                "slot claimed by multiple symbols; no unique target",
+                            )
+                        }
+                    };
                     (
-                        SymbolTarget::Unavailable,
-                        "multiple relocation slots; no unique target".to_owned(),
+                        target,
+                        format!(
+                            "{} pointer slot; relocation record FO {:016X}+{:X}; {status}",
+                            slot.kind,
+                            slot.record.offset.get(),
+                            slot.record.len
+                        ),
                     )
                 }
                 None => (
@@ -423,7 +440,7 @@ pub(super) fn parse<S: ByteSource>(
         )?;
     }
     if uncertain_slots {
-        reader.note(result, "Some ELF imports have multiple relocation slots; their symbol rows retain only the source record.")?;
+        reader.note(result, "Some ELF imports have conflicting slot claims; their symbol rows retain relocation provenance without a slot target.")?;
     }
     if result.entries.len() == start {
         reader.note(

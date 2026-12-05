@@ -2890,3 +2890,80 @@
 6A1C	EF6F4145	pmullt z15.h, z31.b, z1.b	pmullt z15.h, z31.b, z1.b
 6A20	1E6AD145	pmullb z30.d, z16.s, z17.s	pmullb z30.d, z16.s, z17.s
 6A24	306EDE45	pmullt z16.d, z17.s, z30.s	pmullt z16.d, z17.s, z30.s
+# Single-register SIMD byte and halfword memory transfers.
+1000	FF03403D	ldr b31, [sp]	ldr b31, [sp]
+1000	8C49403D	ldr b12, [x12, #18t]	ldr b12, [x12, #18]
+1000	C0FF7F3D	ldr b0, [x30, #4095t]	ldr b0, [x30, #4095]
+1000	0801503C	ldr b8, [x8, #-256t]	ldr b8, [x8, #-256]
+1000	FF0F503C	ldr b31, [sp, #-256t]!	ldr b31, [sp, #-256]!
+1000	C1FF4F3C	ldr b1, [x30, #255t]!	ldr b1, [x30, #255]!
+1000	2905503C	ldr b9, [x9], #-256t	ldr b9, [x9], #-256
+1000	E2F74F3C	ldr b2, [sp], #255t	ldr b2, [sp], #255
+1000	FF6B7F3C	ldr b31, [sp, xzr]	ldr b31, [sp, xzr]
+1000	0879693C	ldr b8, [x8, x9, lsl #0t]	ldr b8, [x8, x9, lsl #0]
+1000	83497F3C	ldr b3, [x12, wzr, uxtw]	ldr b3, [x12, wzr, uxtw]
+1000	E45B653C	ldr b4, [sp, w5, uxtw #0t]	ldr b4, [sp, w5, uxtw #0]
+1000	C5C8673C	ldr b5, [x6, w7, sxtw]	ldr b5, [x6, w7, sxtw]
+1000	C6D96F3C	ldr b6, [x14, w15, sxtw #0t]	ldr b6, [x14, w15, sxtw #0]
+1000	E7EB703C	ldr b7, [sp, x16, sxtx]	ldr b7, [sp, x16, sxtx]
+1000	28FA723C	ldr b8, [x17, x18, sxtx #0t]	ldr b8, [x17, x18, sxtx #0]
+1000	0801403C	ldur b8, [x8]	ldur b8, [x8]
+1000	FF03503C	ldur b31, [sp, #-256t]	ldur b31, [sp, #-256]
+1000	C0F34F3C	ldur b0, [x30, #255t]	ldur b0, [x30, #255]
+1000	FF03003D	str b31, [sp]	str b31, [sp]
+1000	8C49003D	str b12, [x12, #18t]	str b12, [x12, #18]
+1000	C0FF3F3D	str b0, [x30, #4095t]	str b0, [x30, #4095]
+1000	0801103C	str b8, [x8, #-256t]	str b8, [x8, #-256]
+1000	FF0F103C	str b31, [sp, #-256t]!	str b31, [sp, #-256]!
+1000	C1FF0F3C	str b1, [x30, #255t]!	str b1, [x30, #255]!
+1000	2905103C	str b9, [x9], #-256t	str b9, [x9], #-256
+1000	E2F70F3C	str b2, [sp], #255t	str b2, [sp], #255
+1000	FF6B3F3C	str b31, [sp, xzr]	str b31, [sp, xzr]
+1000	0879293C	str b8, [x8, x9, lsl #0t]	str b8, [x8, x9, lsl #0]
+1000	83493F3C	str b3, [x12, wzr, uxtw]	str b3, [x12, wzr, uxtw]
+1000	E45B253C	str b4, [sp, w5, uxtw #0t]	str b4, [sp, w5, uxtw #0]
+1000	C5C8273C	str b5, [x6, w7, sxtw]	str b5, [x6, w7, sxtw]
+1000	C6D92F3C	str b6, [x14, w15, sxtw #0t]	str b6, [x14, w15, sxtw #0]
+1000	E7EB303C	str b7, [sp, x16, sxtx]	str b7, [sp, x16, sxtx]
+1000	28FA323C	str b8, [x17, x18, sxtx #0t]	str b8, [x17, x18, sxtx #0]
+1000	0801003C	stur b8, [x8]	stur b8, [x8]
+1000	FF03103C	stur b31, [sp, #-256t]	stur b31, [sp, #-256]
+1000	C0F30F3C	stur b0, [x30, #255t]	stur b0, [x30, #255]
+1000	FF03407D	ldr h31, [sp]	ldr h31, [sp]
+1000	8C25407D	ldr h12, [x12, #18t]	ldr h12, [x12, #18]
+1000	C0FF7F7D	ldr h0, [x30, #8190t]	ldr h0, [x30, #8190]
+1000	0801507C	ldr h8, [x8, #-256t]	ldr h8, [x8, #-256]
+1000	FF0F507C	ldr h31, [sp, #-256t]!	ldr h31, [sp, #-256]!
+1000	C1FF4F7C	ldr h1, [x30, #255t]!	ldr h1, [x30, #255]!
+1000	2905507C	ldr h9, [x9], #-256t	ldr h9, [x9], #-256
+1000	E2F74F7C	ldr h2, [sp], #255t	ldr h2, [sp], #255
+1000	FF6B7F7C	ldr h31, [sp, xzr]	ldr h31, [sp, xzr]
+1000	0879697C	ldr h8, [x8, x9, lsl #1t]	ldr h8, [x8, x9, lsl #1]
+1000	83497F7C	ldr h3, [x12, wzr, uxtw]	ldr h3, [x12, wzr, uxtw]
+1000	E45B657C	ldr h4, [sp, w5, uxtw #1t]	ldr h4, [sp, w5, uxtw #1]
+1000	C5C8677C	ldr h5, [x6, w7, sxtw]	ldr h5, [x6, w7, sxtw]
+1000	C6D96F7C	ldr h6, [x14, w15, sxtw #1t]	ldr h6, [x14, w15, sxtw #1]
+1000	E7EB707C	ldr h7, [sp, x16, sxtx]	ldr h7, [sp, x16, sxtx]
+1000	28FA727C	ldr h8, [x17, x18, sxtx #1t]	ldr h8, [x17, x18, sxtx #1]
+1000	0801407C	ldur h8, [x8]	ldur h8, [x8]
+1000	FF03507C	ldur h31, [sp, #-256t]	ldur h31, [sp, #-256]
+1000	C0F34F7C	ldur h0, [x30, #255t]	ldur h0, [x30, #255]
+1000	FF03007D	str h31, [sp]	str h31, [sp]
+1000	8C25007D	str h12, [x12, #18t]	str h12, [x12, #18]
+1000	C0FF3F7D	str h0, [x30, #8190t]	str h0, [x30, #8190]
+1000	0801107C	str h8, [x8, #-256t]	str h8, [x8, #-256]
+1000	FF0F107C	str h31, [sp, #-256t]!	str h31, [sp, #-256]!
+1000	C1FF0F7C	str h1, [x30, #255t]!	str h1, [x30, #255]!
+1000	2905107C	str h9, [x9], #-256t	str h9, [x9], #-256
+1000	E2F70F7C	str h2, [sp], #255t	str h2, [sp], #255
+1000	FF6B3F7C	str h31, [sp, xzr]	str h31, [sp, xzr]
+1000	0879297C	str h8, [x8, x9, lsl #1t]	str h8, [x8, x9, lsl #1]
+1000	83493F7C	str h3, [x12, wzr, uxtw]	str h3, [x12, wzr, uxtw]
+1000	E45B257C	str h4, [sp, w5, uxtw #1t]	str h4, [sp, w5, uxtw #1]
+1000	C5C8277C	str h5, [x6, w7, sxtw]	str h5, [x6, w7, sxtw]
+1000	C6D92F7C	str h6, [x14, w15, sxtw #1t]	str h6, [x14, w15, sxtw #1]
+1000	E7EB307C	str h7, [sp, x16, sxtx]	str h7, [sp, x16, sxtx]
+1000	28FA327C	str h8, [x17, x18, sxtx #1t]	str h8, [x17, x18, sxtx #1]
+1000	0801007C	stur h8, [x8]	stur h8, [x8]
+1000	FF03107C	stur h31, [sp, #-256t]	stur h31, [sp, #-256]
+1000	C0F30F7C	stur h0, [x30, #255t]	stur h0, [x30, #255]

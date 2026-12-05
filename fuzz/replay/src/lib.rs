@@ -49,6 +49,10 @@ mod ne_fixture;
 mod netware_fixture;
 #[path = "../../../tests/fixtures/netware_shared_conformance.rs"]
 mod netware_shared_conformance;
+#[path = "../../../tests/fixtures/pe_export_recovery.rs"]
+mod pe_export_recovery;
+#[path = "../../../tests/fixtures/pe_loader.rs"]
+mod pe_loader;
 #[path = "../../../tests/fixtures/reference_mapping_conformance.rs"]
 mod reference_mapping_conformance;
 #[path = "../../../tests/fixtures/thumb_integer_conformance.rs"]
@@ -115,6 +119,10 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_hiew_x87_boundaries()
             + x86_decode_conformance::check_hiew_3dnow_boundaries()
             + x86_decode_conformance::check_hiew_system_boundaries()
+            + x86_decode_conformance::check_hiew_invalidation_boundaries(
+                corpus::symbol_fixture::pe64,
+            )
+            + x86_decode_conformance::check_hiew_special_register_moves()
             + x86_decode_conformance::check_hiew_predicate_boundaries()
             + x86_decode_conformance::check_hiew_fma3_boundaries()
             + x86_decode_conformance::check_hiew_avx_lane_boundaries()
@@ -155,9 +163,14 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_mixed_and_permute()
             + arm_neon_conformance::check_register_transfers()
             + arm_pc_write_conformance::check()
+            + arm_pc_write_conformance::check_register_exchange()
             + arm_mode_navigation_conformance::check()
             + arm_mode_navigation_conformance::check_a32_multiply_navigation()
             + arm_mode_navigation_conformance::check_a32_media_navigation()
+            + arm_mode_navigation_conformance::check_a32_bit_field_navigation()
+            + arm_mode_navigation_conformance::check_a32_register_branch_navigation()
+            + arm_mode_navigation_conformance::check_a32_monitor_call_navigation()
+            + arm_mode_navigation_conformance::check_cp15_memory_navigation()
             + arm_mode_navigation_conformance::check_a32_preload_navigation()
             + arm_mode_navigation_conformance::check_a32_pli_navigation()
             + arm_mode_navigation_conformance::check_thumb_dual_navigation()
@@ -185,16 +198,19 @@ pub fn replay(target: Target) -> usize {
             + macho_dyld_conformance::check_firmware_chains()
             + macho_dyld_conformance::check_threaded_binds()
             + netware_shared_conformance::check_shared()
+            + netware_shared_conformance::check_file_references()
             + a32_data_processing_conformance::check_operands()
             + a32_data_processing_conformance::check_pc_writes()
             + a32_multiply_conformance::check()
             + arm_literal_conformance::check()
+            + arm_literal_conformance::check_arm_transfer_zero_offsets()
             + arm_literal_conformance::check_a32_single_transfers()
             + arm_literal_conformance::check_a32_extra_transfers()
             + arm_literal_conformance::check_thumb_dual_transfers()
             + arm_literal_conformance::check_raw_arm_data_navigation()
             + arm_literal_conformance::check_arm_branch_slot_address_limit()
             + arm_media_conformance::check_a32()
+            + arm_media_conformance::check_a32_bit_fields_and_wide_moves()
             + arm_media_conformance::check_t32()
             + arm_system_conformance::check()
             + arm_system_conformance::check_a32_multiple_transfers()
@@ -205,11 +221,18 @@ pub fn replay(target: Target) -> usize {
             + arm_system_conformance::check_exclusive_transfers()
             + arm_system_conformance::check_processor_state_changes()
             + arm_system_conformance::check_breakpoints_and_wide_hints()
+            + arm_system_conformance::check_monitor_call_fields()
+            + arm_system_conformance::check_thumb_monitor_call_it()
             + arm_system_conformance::check_banked_register_transfers()
             + thumb_integer_conformance::check()
             + thumb_integer_conformance::check_thumb_fetch_address_limit()
             + thumb_integer_conformance::check_thumb_link_and_pc_move()
             + thumb_integer_conformance::check_a32_fetch_address_limit()
+    } else if target == Target::FormatsSymbols {
+        pe_export_recovery::check()
+            + formats::check_pe_ordinary_import_recovery()
+            + formats::check_coff_auxiliary_overrun()
+            + formats::check_aarch64_ilp32_shared_slot()
     } else {
         0
     };

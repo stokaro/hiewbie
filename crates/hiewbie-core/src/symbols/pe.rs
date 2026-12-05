@@ -15,7 +15,8 @@ use super::{
 };
 use crate::ByteSource;
 use crate::formats::{
-    BinaryFormat, Endian, Executable, FormatError, PeDirectory as Directory, Rva, VirtualAddress,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, PeDirectory as Directory, Rva,
+    VirtualAddress,
 };
 
 const LE: Endian = Endian::Little;
@@ -77,7 +78,23 @@ pub(super) fn parse<S: ByteSource>(
         parse_exports(reader, image, &mut table, exports)?;
     }
     if imports.present() {
-        parse_imports(reader, image, &mut table, imports, width)?;
+        match parse_imports(
+            reader,
+            image,
+            &mut table,
+            imports,
+            width,
+            ImportPolicy::Inspect,
+        ) {
+            Ok(()) => {}
+            Err(error @ FormatError::Invalid { .. }) => {
+                reader.note(
+                    &mut table,
+                    &format!("PE ordinary import directory: {error}"),
+                )?;
+            }
+            Err(error) => return Err(error),
+        }
     }
     if delay.present() {
         inspect_optional(
@@ -131,7 +148,14 @@ pub(super) fn code_imports<S: ByteSource>(
     };
     let mut table = SymbolTable::new(image);
     if directories.ordinary.present() {
-        parse_imports(reader, image, &mut table, directories.ordinary, width)?;
+        parse_imports(
+            reader,
+            image,
+            &mut table,
+            directories.ordinary,
+            width,
+            ImportPolicy::RequireComplete,
+        )?;
     }
     if directories.delay.present() {
         loader::delay(reader, image, &mut table, directories.delay, width)?;
@@ -402,17 +426,25 @@ fn push_export<S: ByteSource>(
             None,
         )
     } else if (directory.rva..directory_end).contains(&rva) {
-        let bytes = name_bytes(reader, image, rva, directory_end)?;
-        let length = bytes.len() as u64 + 1; // Include the stored terminator.
-        let offset = map(reader, image, rva, length)?;
-        let source = reader.range(offset, length)?;
-        let forwarder = String::from_utf8_lossy(&bytes).into_owned();
-        reader.retain_text(forwarder.len())?;
-        (
-            SymbolTarget::PeExportForwarder(source),
-            format!("forwarder to {forwarder}; external target unresolved"),
-            Some(forwarder),
-        )
+        match export_forwarder(reader, image, rva, directory_end) {
+            Ok((source, forwarder)) => (
+                SymbolTarget::PeExportForwarder(source),
+                format!("forwarder to {forwarder}; external target unresolved"),
+                Some(forwarder),
+            ),
+            Err(error @ FormatError::Invalid { .. }) => {
+                reader.note(
+                    table,
+                    "Malformed PE export forwarders retain their address-table records.",
+                )?;
+                (
+                    SymbolTarget::Unavailable,
+                    format!("forwarder string unavailable: {error}"),
+                    None,
+                )
+            }
+            Err(error) => return Err(error),
+        }
     } else {
         // Virtual targets may legitimately be zero-fill. Navigation separately
         // checks that the address has unambiguous, file-backed bytes.
@@ -445,6 +477,21 @@ fn push_export<S: ByteSource>(
     )?;
     table.pe_exports.push(metadata);
     Ok(())
+}
+
+fn export_forwarder<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    rva: u64,
+    directory_end: u64,
+) -> Result<(FileRange, String), FormatError> {
+    let bytes = name_bytes(reader, image, rva, directory_end)?;
+    let length = bytes.len() as u64 + 1; // Include the stored terminator.
+    let offset = map(reader, image, rva, length)?;
+    let source = reader.range(offset, length)?;
+    let forwarder = String::from_utf8_lossy(&bytes).into_owned();
+    reader.retain_text(forwarder.len())?;
+    Ok((source, forwarder))
 }
 
 struct OrdinaryImport {
@@ -489,12 +536,27 @@ fn parse_imports<S: ByteSource>(
     table: &mut SymbolTable,
     directory: Directory,
     width: u64,
+    policy: ImportPolicy,
 ) -> Result<(), FormatError> {
-    let offset = directory_offset(reader, image, directory, 20)?;
+    const SIZE: u64 = 20;
+    let (offset, full_range) = match directory_offset(reader, image, directory, SIZE) {
+        Ok(offset) => (offset, true),
+        Err(FormatError::Invalid { .. })
+            if policy == ImportPolicy::Inspect && directory.rva != 0 && directory.size >= SIZE =>
+        {
+            let offset = map(reader, image, directory.rva, SIZE)?;
+            reader.note(table, "PE ordinary import directory has an unchecked declared extent; only the checked prefix is shown.")?;
+            (offset, false)
+        }
+        Err(error) => return Err(error),
+    };
     for index in 0..=MAX_SYMBOLS {
-        let relative = index as u64 * 20;
-        if relative > directory.size || directory.size - relative < 20 {
+        let relative = index as u64 * SIZE;
+        if directory.size.saturating_sub(relative) < SIZE {
             return Err(reader.invalid("unterminated PE import directory", offset + relative));
+        }
+        if !full_range {
+            map(reader, image, directory.rva, relative + SIZE)?;
         }
         let at = offset + relative;
         let raw = reader.read::<20>(at)?;
@@ -508,47 +570,41 @@ fn parse_imports<S: ByteSource>(
             });
         }
         let imports = OrdinaryImport::decode(&raw);
-        let OrdinaryImport {
-            lookup,
-            timestamp,
-            forwarder,
-            library,
-            iat,
-        } = imports;
-        let bound = timestamp != 0;
-        let library = name(reader, image, library, RVA_END)?;
-        let first = table.entries.len();
-        if bound || !matches!(forwarder, 0 | u32::MAX) {
-            reader.note(table, "PE import binding/forwarder-chain metadata is not resolved; targets are IAT pointer slots.")?;
-        }
-        if lookup == 0 && bound {
-            reader.note(table, "PE bound-only imports without a lookup table retain the DLL descriptor; bound IAT values do not supply names or ordinals.")?;
-            loader::dependency(
-                reader,
-                table,
-                at,
-                20,
-                library.clone(),
-                format!(
-                    "ordinary bound DLL descriptor; timestamp 0x{timestamp:08X}; IAT RVA 0x{iat:X}; names unavailable"
-                ),
-            )?;
-        } else {
-            if lookup == 0 {
-                reader.note(table, "PE imports without a lookup table use the validated unbound IAT as name/ordinal metadata.")?;
+        let (first, notes, text) = (table.entries.len(), table.notes.len(), reader.text_bytes);
+        let (library, outcome) = match name(reader, image, imports.library, RVA_END) {
+            Ok(library) => {
+                let outcome =
+                    parse_ordinary_thunks(reader, image, table, &imports, &library, at, width);
+                (library, outcome)
             }
-            parse_thunks(
-                reader,
-                image,
-                table,
-                Thunks {
-                    lookup: imports.lookup_or_iat(reader, at)?,
-                    iat,
-                    width,
-                    library: &library,
-                    source: ImportSource::Ordinary,
-                },
-            )?;
+            Err(error @ FormatError::Invalid { .. }) if policy == ImportPolicy::Inspect => (
+                format!("<ordinary DLL descriptor {}>", index + 1),
+                Err(error),
+            ),
+            Err(error) => return Err(error),
+        };
+        match outcome {
+            Ok(()) => {}
+            Err(error @ FormatError::Invalid { .. }) if policy == ImportPolicy::Inspect => {
+                // A failed thunk group has no trustworthy paired terminator.
+                // Keep its descriptor and charge every read made during inspection.
+                table.entries.truncate(first);
+                table.notes.truncate(notes);
+                reader.text_bytes = text;
+                reader.note(
+                    table,
+                    "Malformed ordinary PE imports retain their checked DLL descriptors.",
+                )?;
+                loader::dependency(
+                    reader,
+                    table,
+                    at,
+                    SIZE,
+                    library.clone(),
+                    format!("ordinary DLL descriptor; import entries unavailable: {error}"),
+                )?;
+            }
+            Err(error) => return Err(error),
         }
         let symbols = first..table.entries.len();
         reader.push_pe_import_descriptor(
@@ -556,7 +612,7 @@ fn parse_imports<S: ByteSource>(
             PeImportDescriptor {
                 kind: PeImportKind::Ordinary,
                 name: library,
-                record: reader.range(at, 20)?,
+                record: reader.range(at, SIZE)?,
                 symbols,
             },
         )?;
@@ -565,6 +621,63 @@ fn parse_imports<S: ByteSource>(
         resource: "PE import descriptors",
         limit: MAX_SYMBOLS,
     })
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ImportPolicy {
+    Inspect,
+    RequireComplete,
+}
+
+fn parse_ordinary_thunks<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    table: &mut SymbolTable,
+    imports: &OrdinaryImport,
+    library: &str,
+    descriptor: u64,
+    width: u64,
+) -> Result<(), FormatError> {
+    let OrdinaryImport {
+        lookup,
+        timestamp,
+        forwarder,
+        iat,
+        ..
+    } = *imports;
+    let bound = timestamp != 0;
+    if bound || !matches!(forwarder, 0 | u32::MAX) {
+        reader.note(table, "PE import binding/forwarder-chain metadata is not resolved; targets are IAT pointer slots.")?;
+    }
+    if lookup == 0 && bound {
+        reader.note(table, "PE bound-only imports without a lookup table retain the DLL descriptor; bound IAT values do not supply names or ordinals.")?;
+        return loader::dependency(
+            reader,
+            table,
+            descriptor,
+            20,
+            library.to_owned(),
+            format!(
+                "ordinary bound DLL descriptor; timestamp 0x{timestamp:08X}; IAT RVA 0x{iat:X}; names unavailable"
+            ),
+        );
+    }
+    if lookup == 0 {
+        reader.note(table, "PE imports without a lookup table use the validated unbound IAT as name/ordinal metadata.")?;
+    }
+    parse_thunks(
+        reader,
+        image,
+        table,
+        Thunks {
+            lookup: imports.lookup_or_iat(reader, descriptor)?,
+            iat,
+            width,
+            library,
+            source: ImportSource::Ordinary,
+        },
+    )?;
+    Ok(())
 }
 
 #[derive(Clone, Copy)]

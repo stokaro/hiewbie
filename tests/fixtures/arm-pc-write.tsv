@@ -44,6 +44,6 @@ thumb	invalid-table	D3E81FF0	TBH with reserved PC index
 thumb	invalid-table	D3E814E0	TBH with a reserved fixed bit
 # BXJ reserved encodings checked against Arm DDI 0406C.d, BXJ.
 arm	invalid-bxj	2FFF2FE1	BXJ with reserved PC register
-thumb	invalid-bxj	CDF3008F	BXJ with reserved SP register
+thumb	branch	CDF3008F	bxj sp in the unrestricted profile
 thumb	invalid-bxj	CFF3008F	BXJ with reserved PC register
 thumb	invalid-bxj	C3F3018F	BXJ with nonzero fixed bits

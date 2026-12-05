@@ -14,6 +14,17 @@ pub(super) fn is_rbit(word: u32) -> bool {
     word & 0x0fff_0ff0 == 0x06ff_0f30
 }
 
+// DDI 0406C.d, table A5-21 and the A1 bit-field encodings.
+pub(super) fn bit_field_mnemonic(word: u32) -> Option<&'static str> {
+    match word & 0x0fe0_0070 {
+        0x07c0_0010 if word & 15 == 15 => Some("bfc"),
+        0x07c0_0010 => Some("bfi"),
+        0x07a0_0050 => Some("sbfx"),
+        0x07e0_0050 => Some("ubfx"),
+        _ => None,
+    }
+}
+
 pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
     // The all-ones condition belongs to a different A32 encoding space.
     let condition = (word >> 28) as u8;
@@ -28,6 +39,28 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
         .or_else(|| decode_pack_saturate(word, condition))
         .or_else(|| decode_parallel(word, condition))
         .or_else(|| decode_multiply(word, condition))
+        .or_else(|| decode_bit_field(word, condition))
+}
+
+fn decode_bit_field(word: u32, condition: ConditionCode) -> Option<Result<String, &'static str>> {
+    let mnemonic = bit_field_mnemonic(word)?;
+    let low = (word >> 7) & 31;
+    let field = (word >> 16) & 31;
+    let width = if matches!(mnemonic, "sbfx" | "ubfx") {
+        (low + field < 32).then_some(field + 1)
+    } else {
+        field.checked_sub(low).map(|difference| difference + 1)
+    };
+    let Some(width) = width else {
+        return Some(Err("invalid A32 bit-field range"));
+    };
+
+    Some(if mnemonic == "bfc" {
+        registers(word, [12]).map(|[rd]| format!("bfc{condition} {rd}, 0x{low:x}, 0x{width:x}"))
+    } else {
+        registers(word, [12, 0])
+            .map(|[rd, rn]| format!("{mnemonic}{condition} {rd}, {rn}, 0x{low:x}, 0x{width:x}"))
+    })
 }
 
 // DDI 0406C.d, table A5-8 and the A1 encoding for CLZ.

@@ -260,10 +260,11 @@ const fn netware_v4(id: &'static str, modes: &'static [&'static str]) -> Capabil
         byte_orders: &["little"],
         limitations: &[
             "NetWare/x86 fixed header, code-relative procedures, checked payloads, autoload, public and debug names, external imports and local fixup sites.",
-            "Optional version, copyright, extended and vendor records retain their file spans. Packed modules and shared loader data remain outside the current reader. No loader or device operations.",
+            "Optional version, copyright, extended and vendor records retain their file spans. Checked SHARELIB loader tables and local fixup queries include file-only destinations. Packed modules and loader or device operations remain outside scope.",
         ],
         evidence: &[
             "tests/fixtures/netware_images.rs",
+            "tests/fixtures/netware_shared_conformance.rs",
             "crates/hiewbie-core/src/formats/netware_tests.rs",
             "docs/evidence/hiew-8.63-windows-netware-headers.json",
         ],
@@ -726,7 +727,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["lx", "x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1 and EXEPACK:2 provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Other packed encodings and full reference dialog parity remain open.",
+            "Checked headers, object pages, local entries, names, imports, resources, and read-only fixup records. LX EXEPACK:1, EXEPACK:2, and OS/4 SixPack provide read-only logical bytes and checked internal fixup chains. Checked ranges retain per-page provenance. Other packed encodings and full reference dialog parity remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/linear_tests.rs",

@@ -463,6 +463,7 @@ fn decode_arm_inner(
         .or_else(|| coprocessor.map(Ok))
         .or_else(|| banked.map(Ok))
         .or_else(|| literal.as_ref().map(|literal| Ok(literal.instruction)))
+        .or_else(|| armv6_system::exception_call(input, thumb))
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
@@ -471,7 +472,9 @@ fn decode_arm_inner(
                     .or_else(|| armv6_system::thumb_v6t2_exception_return(input, revision).map(Ok))
                     .or_else(|| thumb_integer::decode(input))
             } else {
-                armv6_system::a32_bxj(input).or_else(|| a32_multiply::halfword(input))
+                armv6_system::a32_bxj(input)
+                    .map(Ok)
+                    .or_else(|| a32_multiply::halfword(input))
             }
         });
     let mut decoded = match supplement {
@@ -595,12 +598,10 @@ fn decode_arm_inner(
             if let Some(transfer) = single_transfer {
                 transfer.correct_display(&mut text);
             }
-            if single_transfer.is_some() || dual_transfer.is_some() {
-                thumb_transfer::show_negative_zero(&decoded, &mut text);
-            }
         } else {
             correct_a32_multiple_text(decoded.opcode, &mut text);
         }
+        show_preindexed_negative_zero(&decoded, &mut text);
         pc_relative_text(
             text,
             branch.map(|target| target.map(|branch| branch.address)),
@@ -619,6 +620,20 @@ fn decode_arm_inner(
     row.indirect_branch = indirect;
     row.branch_unavailable = alu_pc_write.and_then(Result::err);
     row
+}
+
+fn show_preindexed_negative_zero(decoded: &armv7::Instruction, text: &mut String) {
+    use armv7::Operand::RegDerefPreindexOffset;
+
+    // Pre-indexed subtraction of zero has its own encoding.
+    if decoded
+        .operands
+        .iter()
+        .any(|operand| matches!(operand, RegDerefPreindexOffset(_, 0, false, _)))
+        && let Some(close) = text.find(']')
+    {
+        text.insert_str(close, ", -0x0");
+    }
 }
 
 fn correct_a32_multiple_text(opcode: armv7::Opcode, text: &mut String) {
@@ -687,6 +702,7 @@ fn arm32_operand_problem(
         if let Some(reason) = a32_extra_transfer_problem(word)
             .or_else(|| a32_swap_problem(word))
             .or_else(|| armv6_system::a32_status_register_problem(word))
+            .or_else(|| armv6_system::a32_register_branch_problem(word))
             .or_else(|| a32_multiply::scalar_problem(word))
         {
             return Some((4, reason));
@@ -993,7 +1009,9 @@ fn decode_a32_supplement(
         };
         return Some(Ok(text));
     }
-    armv6_media::decode(word).or_else(|| armv6_system::decode(word))
+    a32_data_processing::decode_wide_move(word)
+        .or_else(|| armv6_media::decode(word))
+        .or_else(|| armv6_system::decode(word))
 }
 
 fn apply_thumb_it(
@@ -1018,7 +1036,7 @@ fn apply_thumb_it(
     };
     if matches!(
         decoded.opcode,
-        Opcode::CPS(..) | Opcode::CPS_modeonly | Opcode::SETEND
+        Opcode::CPS(..) | Opcode::CPS_modeonly | Opcode::SETEND | Opcode::HVC
     ) {
         return Err("instruction is not permitted in a Thumb IT block");
     }
@@ -1026,6 +1044,9 @@ fn apply_thumb_it(
         || matches!(decoded.opcode, Opcode::CBZ | Opcode::CBNZ)
     {
         return Err("explicitly conditional instruction inside Thumb IT block");
+    }
+    if decoded.opcode == Opcode::SMC && !active.last() {
+        return Err("SMC requires the final slot of a Thumb IT block");
     }
     if branch && !active.last() {
         return Err("branch before the final instruction of a Thumb IT block");

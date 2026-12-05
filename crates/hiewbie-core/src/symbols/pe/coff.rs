@@ -6,6 +6,7 @@ use crate::formats::{Executable, FormatError, VirtualAddress};
 use crate::symbols::CoffAuxiliary;
 
 const RECORD_SIZE: u64 = 18;
+const RAW_AUXILIARY: &str = "Raw auxiliary record";
 
 pub(super) struct Layout {
     pub(super) offset: u64,
@@ -35,40 +36,40 @@ pub(super) fn parse<S: ByteSource>(
     }
     reader.range(strings, size)?;
     let mut auxiliaries = Vec::new();
+    let mut first_defect = None;
     let mut index = 0;
     while index < layout.count {
         let at = layout.offset + index * RECORD_SIZE;
         let fields = reader.read::<18>(at)?;
-        let aux = usize::from(fields[17]);
-        if aux as u64 >= layout.count - index {
-            // The remaining records cannot be separated from this owner's auxiliaries.
+        let declared_aux = u64::from(fields[17]);
+        let available_aux = declared_aux.min(layout.count - index - 1);
+        let incomplete = available_aux < declared_aux;
+        let record = reader.range(at, RECORD_SIZE)?;
+        if incomplete {
             reader.note(
                 output,
                 &format!(
-                    "PE COFF symbol {index} at FO {:X} declares {aux} auxiliary records beyond the symbol table; remaining entries are unavailable.",
-                    reader.range(at, RECORD_SIZE)?.offset.get(),
+                    "PE COFF symbol {index} at FO {:X} declares {declared_aux} auxiliary records beyond the symbol table. {available_aux} stored.",
+                    record.offset.get(),
                 ),
             )?;
-            break;
         }
-        let name = if fields[..4] == [0; 4] {
-            let offset = u64::from(u32_at(&fields, 4, LE));
-            if offset < 4 || offset >= size {
-                return Err(reader.invalid("PE COFF long name is outside its string table", at + 4));
+        let (name, mut defect) = match symbol_name(reader, at, &fields, strings, size) {
+            Ok(name) => (name, None),
+            Err(error @ FormatError::Invalid { .. }) => {
+                (format!("<COFF symbol {index}>"), Some(error))
             }
-            reader.c_string(strings + offset, strings + size)?
-        } else {
-            let end = fields[..8].iter().position(|byte| *byte == 0).unwrap_or(8);
-            String::from_utf8_lossy(&fields[..end]).into_owned()
+            Err(error) => return Err(error),
         };
-        if name.is_empty() {
-            return Err(reader.invalid("empty PE COFF symbol name", at));
-        }
         let value = u64::from(u32_at(&fields, 8, LE));
         let section = u16_at(&fields, 12, LE) as i16;
+        if section < -2 || i32::from(section) > i32::from(layout.section_count) {
+            defect.get_or_insert_with(|| {
+                reader.invalid("PE COFF symbol section ordinal is invalid", at + 12)
+            });
+        }
         let storage = fields[16];
         let type_word = u16_at(&fields, 14, LE);
-        let record = reader.range(at, RECORD_SIZE)?;
         let mut entry = Symbol {
             name,
             kind: SymbolKind::Defined,
@@ -78,24 +79,27 @@ pub(super) fn parse<S: ByteSource>(
             record,
             size: None,
             detail: format!(
-                "COFF symbol {index}; class {storage}; type 0x{type_word:04X}; {aux} auxiliary records"
+                "COFF symbol {index}; class {storage}; type 0x{type_word:04X}; {declared_aux} auxiliary records"
             ),
         };
-        match section {
-            0 => {
+        if incomplete {
+            entry.detail.push_str(&format!(
+                ". Incomplete auxiliary group ({available_aux} stored)"
+            ));
+        }
+        match (section, &defect) {
+            (_, Some(error)) => entry.detail.push_str(&format!("; {error}")),
+            (0, None) => {
                 entry.detail.push_str("; undefined or common allocation");
                 if storage == 2 && value != 0 {
                     entry.size = Some(value);
                 }
             }
-            -1 => entry
+            (-1, None) => entry
                 .detail
                 .push_str(&format!("; absolute value 0x{value:X}; no image target")),
-            -2 => entry.detail.push_str("; debug-only symbol"),
-            _ if section < 0 || section as u16 > layout.section_count => {
-                return Err(reader.invalid("PE COFF symbol section ordinal is invalid", at + 12));
-            }
-            _ => {
+            (-2, None) => entry.detail.push_str("; debug-only symbol"),
+            (_, None) => {
                 entry
                     .detail
                     .push_str(&format!("; section {section} + 0x{value:X}"));
@@ -121,12 +125,16 @@ pub(super) fn parse<S: ByteSource>(
                 }
             }
         }
-        if aux != 0 {
+        if available_aux != 0 {
             let at = at + RECORD_SIZE;
-            let data = reader.bytes(at, aux * RECORD_SIZE as usize)?;
-            let mut rows = Vec::with_capacity(aux);
+            let data = reader.bytes(at, (available_aux * RECORD_SIZE) as usize)?;
+            let mut rows = Vec::with_capacity(available_aux as usize);
             for (position, bytes) in data.chunks_exact(RECORD_SIZE as usize).enumerate() {
-                let detail = auxiliary_detail(image, &entry.name, &fields, &data, position, bytes);
+                let detail = if incomplete || defect.is_some() {
+                    RAW_AUXILIARY.into()
+                } else {
+                    auxiliary_detail(image, &entry.name, &fields, &data, position, bytes)
+                };
                 reader.retain_text(detail.len())?;
                 rows.push(CoffAuxiliary {
                     record: reader.range(at + position as u64 * RECORD_SIZE, RECORD_SIZE)?,
@@ -136,11 +144,43 @@ pub(super) fn parse<S: ByteSource>(
             auxiliaries.push((output.entries.len(), rows));
         }
         reader.push(output, entry)?;
-        index += 1 + aux as u64;
+        if let Some(error) = defect {
+            first_defect.get_or_insert(error);
+        }
+        index += 1 + available_aux;
+    }
+    if let Some(error) = first_defect {
+        reader.note(
+            output,
+            &format!("PE COFF symbols: {error}; affected rows retain raw records"),
+        )?;
     }
     // Publish only after all fallible reads, so a failed COFF family can roll back its symbols.
     output.coff_auxiliaries.extend(auxiliaries);
     Ok(())
+}
+
+fn symbol_name<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    at: u64,
+    fields: &[u8; 18],
+    strings: u64,
+    size: u64,
+) -> Result<String, FormatError> {
+    let name = if fields[..4] == [0; 4] {
+        let offset = u64::from(u32_at(fields, 4, LE));
+        if offset < 4 || offset >= size {
+            return Err(reader.invalid("PE COFF long name is outside its string table", at + 4));
+        }
+        reader.c_string(strings + offset, strings + size)?
+    } else {
+        let end = fields[..8].iter().position(|byte| *byte == 0).unwrap_or(8);
+        String::from_utf8_lossy(&fields[..end]).into_owned()
+    };
+    if name.is_empty() {
+        return Err(reader.invalid("empty PE COFF symbol name", at));
+    }
+    Ok(name)
 }
 
 fn auxiliary_detail(
@@ -159,9 +199,8 @@ fn auxiliary_detail(
         }
         return "File name continuation".into();
     }
-    let raw = "Raw auxiliary record";
     if position != 0 {
-        return raw.into();
+        return RAW_AUXILIARY.into();
     }
     let section = u16_at(owner, 12, LE) as i16;
     let symbol_type = u16_at(owner, 14, LE);
@@ -212,6 +251,6 @@ fn auxiliary_detail(
                 bytes[14]
             )
         }
-        _ => raw.into(),
+        _ => RAW_AUXILIARY.into(),
     }
 }

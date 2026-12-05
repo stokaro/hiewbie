@@ -19,6 +19,26 @@ fn rejected_a32_media_word_preserves_linked_elf_navigation_and_undo() {
 }
 
 #[test]
+fn a32_bit_fields_and_wide_moves_preserve_linked_elf_navigation_and_undo() {
+    assert_eq!(mode_navigation::check_a32_bit_field_navigation(), 6);
+}
+
+#[test]
+fn rejected_a32_register_branch_keeps_linked_elf_references_framed() {
+    assert_eq!(mode_navigation::check_a32_register_branch_navigation(), 3);
+}
+
+#[test]
+fn rejected_a32_monitor_call_keeps_linked_elf_references_framed() {
+    assert_eq!(mode_navigation::check_a32_monitor_call_navigation(), 3);
+}
+
+#[test]
+fn reserved_cp15_memory_words_never_supply_linked_elf_references() {
+    assert_eq!(mode_navigation::check_cp15_memory_navigation(), 6);
+}
+
+#[test]
 fn a32_preload_uses_checked_elf_mappings_for_decode_and_references() {
     assert_eq!(mode_navigation::check_a32_preload_navigation(), 12);
 }
@@ -36,6 +56,11 @@ fn returning_to_thumb_reference_hits_keeps_scanned_it_state() {
 #[test]
 fn arm_literal_loads_share_decode_and_reference_addresses() {
     assert_eq!(conformance::check(), 126);
+}
+
+#[test]
+fn arm_transfers_preserve_the_encoded_sign_of_zero() {
+    assert_eq!(conformance::check_arm_transfer_zero_offsets(), 138);
 }
 
 #[test]

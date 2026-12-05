@@ -153,6 +153,8 @@ pub(crate) enum RelocatedValue {
     /// The logical source bytes encode a preferred address in the data order.
     Stored,
     Preferred(VirtualAddress),
+    /// A NetWare fixup resolves to a backed byte in a file-only section.
+    File(FileOffset),
     /// The loader writes a displacement to this preferred target.
     RelativePreferred(VirtualAddress),
     /// A local Mach-O fixup encodes the preferred target before pointer signing.

@@ -303,8 +303,10 @@ pub(super) fn uses_later_sp_operand(bytes: &[u8]) -> bool {
         return false;
     };
     let sp_auxiliary = first >> 8 == 0xfb && second >> 12 == 13;
-    matches!(first >> 8, 0xfa | 0xfb)
-        && (sp_auxiliary || [first & 15, second & 15, (second >> 8) & 15].contains(&13))
+    // Armv8-A permits SP in T32 BXJ, with BX semantics.
+    (first == 0xf3cd && second == 0x8f00)
+        || (matches!(first >> 8, 0xfa | 0xfb)
+            && (sp_auxiliary || [first & 15, second & 15, (second >> 8) & 15].contains(&13)))
 }
 
 pub(super) fn correct_multiply_text(decoded: &Instruction, bytes: &[u8], text: &mut String) {
@@ -375,7 +377,7 @@ pub(super) fn normalize(decoded: &mut Instruction, bytes: &[u8]) -> Result<(), &
         {
             decoded.operands[2] = Operand::Imm12(32);
         }
-        Opcode::BXJ if first & 0xfff0 != 0xf3c0 || second != 0x8f00 || !ordinary(first & 15) => {
+        Opcode::BXJ if first & 0xfff0 != 0xf3c0 || second != 0x8f00 || first & 15 == 15 => {
             return Err("invalid Thumb BXJ encoding or register");
         }
         Opcode::SRS(..) => {
@@ -389,10 +391,6 @@ pub(super) fn normalize(decoded: &mut Instruction, bytes: &[u8]) -> Result<(), &
 fn halfwords(bytes: &[u8]) -> Option<(u16, u16)> {
     let &[a, b, c, d] = bytes else { return None };
     Some((u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d])))
-}
-
-fn ordinary(register: u16) -> bool {
-    !matches!(register, 13 | 15)
 }
 
 fn register(field: u16) -> Operand {

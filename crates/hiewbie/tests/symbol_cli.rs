@@ -29,8 +29,31 @@ fn coff_auxiliary_records_are_printed_under_the_primary_symbol() {
         assert!(group.contains("Auxiliary [1] FO 0000000000000912+12"));
         assert!(group.contains(coff::FILE_NAME));
         assert!(group.contains("Auxiliary [3] FO 0000000000000936+12"));
+        assert!(symbols.contains("Auxiliary [1] FO 000000000000095A+12; Section definition:"));
+        assert!(symbols.contains("associated section 2, selection 5"));
         assert!(symbols.contains("Auxiliary [1] FO 00000000000009EA+12; Raw auxiliary record"));
         assert!(symbols.contains("VA 0000000000401040; file FO 0000000000000240"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
+fn cli_keeps_the_final_symbol_and_bounded_auxiliaries_after_an_overrun() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("coff-overrun.exe");
+    for bits in [32, 64] {
+        let original = coff::with_partial_auxiliary_group(bits);
+        fs::write(&path, &original).unwrap();
+        let symbols = text(invoke(&path, "--symbols"));
+        assert!(symbols.contains("Parsed symbols (8)"));
+        let owner = &symbols[symbols.find("[7] symbol long_final_symbol").unwrap()..];
+        assert!(owner.contains("file FO 0000000000000280"));
+        assert!(owner.contains("Record: FO 0000000000000A0E+12"));
+        assert!(owner.contains("Auxiliary [1] FO 0000000000000A20+12; Raw auxiliary record"));
+        assert!(owner.contains("Auxiliary [2] FO 0000000000000A32+12; Raw auxiliary record"));
+        assert!(owner.contains("Incomplete auxiliary group (2 stored)"));
+        assert!(!symbols.contains("fakeaux"));
+        assert!(!owner.contains("0000000000000A44"));
         assert_eq!(fs::read(&path).unwrap(), original);
     }
 }
@@ -83,6 +106,62 @@ fn cli_distinguishes_definition_import_slot_forwarder_and_source_records() {
 }
 
 #[test]
+fn cli_keeps_other_symbols_when_a_forwarder_has_no_terminator() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("unavailable-forwarder.exe");
+    for bits in [32, 64] {
+        let original = pe_loader::with_unterminated_forwarder(bits);
+        fs::write(&path, &original).unwrap();
+        let symbols = text(invoke(&path, "--symbols"));
+        let start = symbols.find("export route").unwrap();
+        let row = &symbols[start..];
+        assert!(
+            row.lines()
+                .take(6)
+                .any(|line| line.contains("Target: unavailable"))
+        );
+        assert!(row.contains("Record: FO 0000000000000744+4; forwarder string unavailable"));
+        assert!(symbols.contains("export zulu"));
+        assert!(symbols.contains("import named_symbol"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
+fn cli_keeps_checked_pe_symbols_around_a_malformed_dll_descriptor() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("unavailable-import.exe");
+    for bits in [32, 64] {
+        let original = pe_loader::with_empty_ordinary_dll_name(bits);
+        fs::write(&path, &original).unwrap();
+        let symbols = text(invoke(&path, "--symbols"));
+        for entry in [
+            "import alpha_fn",
+            "import omega_fn",
+            "import named_symbol",
+            "symbol local",
+        ] {
+            assert!(symbols.contains(entry), "{entry}: {symbols}");
+        }
+        let start = symbols
+            .find("dependency <ordinary DLL descriptor 2>")
+            .unwrap();
+        let raw_entry = symbols[start..]
+            .lines()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(raw_entry.contains("Target: unavailable"), "{raw_entry}");
+        assert!(
+            raw_entry.contains("Record: FO 0000000000000714+14"),
+            "{raw_entry}"
+        );
+        assert!(!symbols.contains("middle_fn"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
 fn cli_symbol_output_is_bounded_and_escapes_names() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("bounded.exe");
@@ -113,15 +192,17 @@ fn cli_symbol_output_is_bounded_and_escapes_names() {
 }
 
 #[test]
-fn malformed_symbol_tables_fail_explicitly_without_breaking_other_cli_views() {
+fn malformed_imports_report_checked_records_without_breaking_other_cli_views() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("malformed.exe");
     let mut bytes = fixtures::pe64();
     fixtures::put32(&mut bytes, 0x300, u32::MAX);
     fs::write(&path, &bytes).unwrap();
-    let symbols = invoke(&path, "--symbols");
-    assert!(!symbols.status.success());
-    assert!(!symbols.stderr.contains(&0x1b));
+    let symbols = text(invoke(&path, "--symbols"));
+    assert!(symbols.contains("dependency demo.dll"));
+    assert!(symbols.contains("Record: FO 0000000000000300+14"));
+    assert!(symbols.contains("export entry_symbol"));
+    assert!(symbols.contains("Coverage notes"));
     assert!(text(invoke(&path, "--headers")).contains("Format: PE32+"));
     assert!(text(invoke(&path, "--dump")).starts_with("0000000000000000"));
     fs::write(&path, b"raw").unwrap();
@@ -195,5 +276,16 @@ fn sectionless_aarch64_ilp32_imports_report_slot_symbol_and_relocation_offsets()
         assert!(imports.contains("Record: FO 00000000000001E0+10"));
         assert!(imports.contains("GLOB_DAT pointer slot; relocation record FO 00000000000002A0+C"));
         assert_eq!(fs::read(&path).unwrap(), original);
+
+        let shared = ilp32::with_shared_slot(big);
+        fs::write(&path, &shared).unwrap();
+        let imports = text(invoke(&path, "--imports"));
+        assert!(imports.contains("import core_call"));
+        assert!(imports.contains("import core_data"));
+        assert!(imports.contains("relocation record FO 00000000000002A0+C"));
+        assert!(imports.contains("relocation record FO 00000000000002B0+C"));
+        assert_eq!(imports.matches("Target: unavailable").count(), 2);
+        assert!(imports.contains("slot claimed by multiple symbols"));
+        assert_eq!(fs::read(&path).unwrap(), shared);
     }
 }

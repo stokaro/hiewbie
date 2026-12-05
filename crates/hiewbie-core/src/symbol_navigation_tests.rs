@@ -80,8 +80,11 @@ fn an_unterminated_pe_forwarder_keeps_the_editor_position_and_view() {
     editor.dispatch(Command::GotoEntry).unwrap();
     let position = editor.cursor();
     let history = editor.navigation_order();
-    assert!(editor.dispatch(Command::GotoSymbol(1)).is_err());
-    assert!(editor.symbol_problem().unwrap().contains("unterminated"));
+    let forwarded = named(&mut editor, "#2");
+    let row = &editor.symbols().unwrap().entries[forwarded];
+    assert_eq!(row.target, SymbolTarget::Unavailable);
+    assert!(row.detail.contains("unterminated"));
+    assert!(editor.dispatch(Command::GotoSymbol(forwarded)).is_err());
     assert_eq!(editor.cursor(), position);
     assert_eq!(editor.mode(), ViewMode::Code);
     assert_eq!(editor.navigation_order(), history);
@@ -135,7 +138,7 @@ fn names_and_targets_refresh_after_edit_restore_undo_redo_discard_and_save() {
 }
 
 #[test]
-fn malformed_symbol_tables_leave_headers_code_and_raw_bytes_usable() {
+fn malformed_imports_leave_headers_code_and_raw_bytes_usable() {
     let mut bytes = fixtures::pe64();
     fixtures::put32(&mut bytes, 0x300, u32::MAX);
     let mut editor = editor(bytes);
@@ -143,7 +146,21 @@ fn malformed_symbol_tables_leave_headers_code_and_raw_bytes_usable() {
     assert!(editor.executable().is_some());
     assert!(editor.symbols().is_none());
     editor.refresh_symbols();
-    assert!(editor.symbol_problem().is_some());
+    let descriptor = named(&mut editor, "demo.dll");
+    let table = editor.symbols().unwrap();
+    assert_eq!(table.entries[descriptor].kind, SymbolKind::Dependency);
+    assert_eq!(table.entries[descriptor].target, SymbolTarget::Unavailable);
+    assert_eq!(
+        table.entries[descriptor].record.offset,
+        FileOffset::new(0x300)
+    );
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("Malformed ordinary PE imports"))
+    );
+    assert!(editor.symbol_problem().is_none());
     assert!(editor.analysis_problem().is_none());
     editor.dispatch(Command::GotoEntry).unwrap();
     assert_eq!(
@@ -155,11 +172,12 @@ fn malformed_symbol_tables_leave_headers_code_and_raw_bytes_usable() {
         .document_mut()
         .overwrite(FileOffset::new(0x300), &0x1140_u32.to_le_bytes())
         .unwrap();
-    assert!(
-        editor.symbol_problem().is_none(),
-        "stale errors must not escape their generation"
-    );
-    named(&mut editor, "external");
+    assert!(editor.symbols().is_none(), "discard stale DLL diagnostics");
+    let repaired = named(&mut editor, "external");
+    assert!(matches!(
+        editor.symbols().unwrap().entries[repaired].target,
+        SymbolTarget::ImportSlot(_)
+    ));
 }
 
 #[test]

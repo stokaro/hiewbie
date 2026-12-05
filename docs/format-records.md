@@ -279,6 +279,13 @@ remains an address-only target and exposes no payload. Virtual zero-fill,
 unmapped bytes, overlapping mappings, and a nonzero size leave the descriptor
 available for raw inspection and disable the jump.
 
+If an export's forwarder string is empty or lacks a terminator within the
+checked export directory, the Exports list keeps its ordinal, stored RVA,
+and four-byte address-table record. Enter reports the unavailable target
+without moving the cursor or selection. R opens the checked record, and
+other exports, imports, and COFF symbols remain available.
+[Microsoft export address table](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#export-address-table).
+
 If the directory count exceeds the space declared by the COFF optional-header
 size, the count field and any partial descriptor stay browsable as raw records.
 Only whole descriptors within the optional header are interpreted. The section
@@ -316,7 +323,28 @@ omitted suffix, with a followable source row when one record slot is available.
 The separate COFF symbol table is available in T and N. It exposes the checked
 pointer/count descriptor and bounded symbol and string table ranges. Symbols
 shows checked section-relative definitions and individual auxiliary records
-under their primary owners.
+under their primary owners. A malformed owner with a checked next-record
+boundary retains its own raw record and the auxiliary spans. Other symbols
+remain available with their checked definition targets. If the last owner
+declares more auxiliaries than fit, the list still shows its checked
+definition and marks the auxiliary group incomplete. Whole slots within
+the declared symbol table remain browsable as raw records. The following
+string table still resolves valid long names and never supplies auxiliary
+bytes. The [PE32 and PE32+ fixtures](../tests/fixtures/pe_coff_auxiliary.rs)
+cover zero and two stored auxiliaries. The latter case places the owner at
+`A0Eh`, the auxiliary records at `A20h` and `A32h`, the string table at
+`A44h`, and the definition at `280h`.
+
+Native Windows x64 checks of both widths at 80×25 and 100×35 used a
+malformed name in the primary record at file offset `96Ch`. Enter kept
+the selected row and the document position. A opened the raw auxiliary
+entry at `97Eh` with its exact 18-byte span, and Enter followed its file
+offset. The generated inputs were unchanged. Native macOS PTY checks
+saved a one-byte change at `97Eh` in each width and compared the rest
+of the file byte for byte. Independently, LLVM recognized associated
+section 2 and selection 5 in the section record at `95Ah`.
+[Generated PE32 and PE32+ cases](../tests/fixtures/pe_coff_auxiliary.rs) ·
+[Core checks](../crates/hiewbie-core/src/symbols/pe_tests.rs)
 
 Resource names and child offsets are relative to the resource root. Leaf
 payloads use the image RVA domain and may be outside the resource directory.
@@ -722,8 +750,9 @@ encoded offset and navigate when the entire slot has contiguous backing or
 a checked logical location. A slot spanning a page boundary can be opened
 from either fixup row, including a negative source offset on the following
 page. For an internal chain in a stored page, each link shows its
-exact file word and checked local target. For an EXEPACK:1 or EXEPACK:2 page,
-the link has a page-relative source and an independent file or logical target.
+exact file word and checked local target. For an EXEPACK:1, EXEPACK:2, or
+OS/4 SixPack page, the link has a page-relative source and an independent
+file or logical target.
 R follows the packed span. D opens the logical target and Shift+D opens the
 logical source. Chains share one expansion per source page and a cumulative
 decoded-byte budget. Cycles, overlapping links, unsupported source types, and exceeded
@@ -773,8 +802,8 @@ records the header panels at 80×25 and 100×35. Use F8 then T or
 `--structures` for all records. The preferred linear
 addresses work with dotted Goto. `--headers` shows the exact header fields
 and `--disassemble --entry` follows a checked file-backed entry. On an
-iterated LE page or an EXEPACK:1 or EXEPACK:2 LX page, **D** opens a
-read-only logical view. The view separates object and page-map records,
+iterated LE page or an EXEPACK:1, EXEPACK:2, or OS/4 SixPack LX page,
+**D** opens a read-only logical view. The view separates object and page-map records,
 stored bytes, and decoded page-relative offsets. Use `--le-page N` or
 `--lx-page N` with a one-based image page number and optionally
 `--section-page P` with a zero-based output page index. For a resource or fixup source
@@ -829,6 +858,22 @@ zero-filled, and other kinds. The LX range and EXEPACK:2 probes likewise
 showed the original physical bytes. Those jumps establish the reference
 display on these fixtures. Hiewbie uses checked mappings and exposes the
 verified packed LX pages through the read-only logical view.
+
+OS/4 LX kind 8 uses SixPack. The shifted page displacement is relative to
+the iterated-data map. A zero map field uses the preload data base. The
+decoder reads the adaptive Huffman stream from little-endian 32-bit words,
+uses a bounded history for matches, and stops at the stream terminator. It
+zero-fills the remainder of the declared page. The stored extent and the
+object's logical range stay separate. Oversized, truncated, and malformed
+streams retain the available raw records. A format reader that only supports
+IBM's baseline page kinds can treat kind 8 as an extension.
+
+The [lxLite page mapping](https://github.com/bitwiseworks/lxlite/blob/6bd7943113a58567da7b10447030067ca797cb35/src/os2exe.pas#L1063-L1088)
+and [OS/4 bitstream implementation](https://github.com/bitwiseworks/lxlite/blob/6bd7943113a58567da7b10447030067ca797cb35/src/pack2.pas#L738-L795)
+document the consumed format. Fixtures use an independent [Gage SixPack encoder](https://github.com/70MM13/Step5Archive/blob/228a402b89742c677e4fd86280c6841edc805095/resources/sixpack/sixpack.c)
+with the OS/4 distance classes. Its generated bitstream is zero-padded and
+serialized as little-endian 32-bit words. The Rust decoder is original and
+neither reference program is shipped.
 
 The [registered Windows replay](evidence/hiew-8.63-windows-le-iterated.json)
 records the physical bytes HIEW displayed at the entry and first object in
@@ -926,6 +971,41 @@ The version marker at `C1h` falls outside the summary's visible prefix.
 The native PTY checks save one byte in each linked data range and verify
 the rest of the file byte for byte.
 
+F6 searches for a backed host code offset in version 4 NLM, LAN, and DSK
+modules. It lists unchanged near branches and individual local fixups
+whose stored four-byte section offset resolves to that code byte. The
+fixup site can be in code or initialized data. A hit opens the stored
+bytes in Hex. The result gives separate file offsets for the stored word
+and its loader record. Instruction and byte stepping use the same
+fixup inventory. Follow and F6 reject a stored branch when any checked
+loader write overlaps it. Incomplete host fixup or import tables leave
+affected targets unavailable. Overlapping writes with a known extent
+leave disjoint references available and mark the results incomplete.
+F6 on backed host data or either backed SHARELIB payload queries the
+physical file offset. It finds local section-base fixups in the same
+module and opens the stored four-byte sites in Hex. The result list keeps
+the source word, loader record, and file destination distinct. File-offset
+queries read the checked fixup index in both stepping modes. The loader's
+runtime base and external import targets remain unresolved. Overlapping
+or partially backed writes withhold the affected sites. An incomplete
+fixup or import table withholds that module's local targets and preserves
+the other module's valid records. Malformed structures remain available
+through their checked raw records.
+[GNU i386 NLM layout](https://gnu.googlesource.com/binutils-gdb/+/37f7f684de0e53c8add5ff43d73082bf98985321/bfd/nlm32-i386.c#82).
+
+Open Watcom linked one near call, one code immediate, and one data word
+to host code offset `0Fh` in each of NLM, LAN, and DSK. WDump and the
+stored headers give code at `15Dh`, initialized data at `16Dh`, and the
+local fixup table at `171h`. The two four-byte sites at `163h` and
+`16Dh` retain the value `0Fh` and have respective records at `175h`
+and `171h`. Registered HIEW 8.63 at 100×30 followed the near call at
+`15Dh` with F6 and reported no additional target on Ctrl+F6. Hiewbie
+also offers the two local fixups. Generated regression cases exercise a
+loader-written branch operand, conflicts, truncation, cancellation, and
+changes to the stored word followed by Undo.
+[Generated fixtures](../tests/fixtures/netware_images.rs) ·
+[Reference regressions](../crates/hiewbie-core/src/formats/netware_tests.rs).
+
 Changing only the fixed version word on linked examples produced
 raw views in registered HIEW for NLM versions 0, 2, 3, and 5, and for LAN
 and DSK version 3. The version 4 control opened the summary and followed
@@ -934,6 +1014,18 @@ entry workflow. On a regenerated host, WDump and `--structures` agree on
 shared code at `2D6h+Ah`, initialized data at `2E0h+4`, and the fixup record
 at `2E4h+4`. The embedded module starts at `173h`. Hiewbie follows the
 fixup site at `2D7h` and its checked destination at `2E0h`.
+In Windows x64 at 80×25 and 100×30, registered HIEW 8.63 reported
+`Target not found` after F6 from `2E0h`. Hiewbie opened the stored word at
+`2D7h`, identified its loader record at `2E4h`, and returned to `2E0h`
+with Backspace. The packaged Chromium fixture verifies both shared code
+and data targets, exact stored bytes, and Return to the reference list.
+The macOS PTY replay kept the linked file and its modification time intact.
+The headless replay identified the same four-byte source, loader record,
+and file target.
+The portable [SHARELIB replay](../tests/fixtures/netware_shared_conformance.rs)
+checks both embedded and headerless layouts, bytewise and aligned requests,
+unresolved external writes, raw record access, Find and Repeat, cancellation,
+and invalidation after edits and Undo.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64

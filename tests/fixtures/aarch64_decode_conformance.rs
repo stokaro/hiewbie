@@ -38,6 +38,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-lsui-pairs.tsv").lines())
         .chain(include_str!("aarch64-lsui-atomics.tsv").lines())
         .chain(include_str!("aarch64-system.tsv").lines())
+        .chain(include_str!("aarch64-pmu-gic.tsv").lines())
         .chain(include_str!("aarch64-pstate.tsv").lines())
         .chain(include_str!("aarch64-sysreg128.tsv").lines())
         .chain(include_str!("aarch64-sysinstr128.tsv").lines())
@@ -106,9 +107,23 @@ pub fn check_versioned_corpus() -> usize {
         cases += 1;
         assert_eq!(decoded.direct_branch, None);
         assert_eq!(decoded.address_operand, None);
+        if matches!(family, "a64-pmuv3" | "a64-gicv3") {
+            let encodings = assemble(
+                source,
+                DecodeMode::Aarch64,
+                Endian::Little,
+                VirtualAddress::new(0x1000),
+                |_| None,
+            )
+            .unwrap_or_else(|error| panic!("{source}: {error}"));
+            assert_eq!(encodings, [bytes], "{source}");
+            cases += 1;
+        }
         if matches!(
             family,
             "a64-system"
+                | "a64-pmuv3"
+                | "a64-gicv3"
                 | "a64-pstate"
                 | "a64-sysreg128"
                 | "a64-sysinstr128"
@@ -173,6 +188,7 @@ pub fn check_versioned_corpus() -> usize {
     cases
         + check_reserved_pstate_selectors()
         + check_system_reference_boundary()
+        + check_extension_reference_boundary(include_str!("aarch64-pmu-gic.tsv"))
         + check_extension_reference_boundary(concat!(
             include_str!("aarch64-fp8-conversions.tsv"),
             include_str!("aarch64-matrix-multiply.tsv")

@@ -6450,6 +6450,20 @@ fn decode_system_rows_match_observed_instruction_cells() {
 }
 
 #[test]
+fn decode_invalidation_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-invalidation-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_special_registers_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-special-registers-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
 fn decode_extended_prefix_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-extension-boundaries-hiew-8.63.tsv"
