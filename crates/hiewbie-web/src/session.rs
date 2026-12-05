@@ -1,12 +1,14 @@
 use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::extensions::Catalog;
+use hiewbie_core::formats::Endian;
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource,
-    Command, CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern,
-    InstructionSearchPart, InstructionSearchStep, MAX_READ_BYTES, ReferenceDomain, ReferenceList,
-    ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
-    SearchProgress, SearchRepeat, SearchRequest, ViewMode, resolve_command,
+    Command, CommandScript, Document, DocumentRevision, Editor, Effect, FileOffset,
+    HexSearchPattern, InstructionSearchPart, InstructionSearchStep, IntegerTarget, MAX_READ_BYTES,
+    ReferenceDomain, ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback,
+    ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRepeat, SearchRequest, ViewMode,
+    resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -68,6 +70,17 @@ pub(crate) enum Request {
         ticket: u32,
     },
     AssemblyCancel,
+    IntegerOpen {
+        ticket: u32,
+        editor: String,
+        #[serde(default)]
+        big_endian: bool,
+    },
+    IntegerApply {
+        ticket: u32,
+        input: String,
+    },
+    IntegerCancel,
     Search {
         input: String,
         hex: bool,
@@ -244,6 +257,23 @@ struct AssemblyReview {
     patch: Option<AssemblyPatch>,
 }
 
+#[derive(Clone, Debug, Default, Serialize)]
+struct IntegerFrame {
+    ticket: u32,
+    start: String,
+    end: String,
+    width: usize,
+    order: &'static str,
+    value: String,
+    error: Option<String>,
+    applied: bool,
+}
+
+struct IntegerReview {
+    view: IntegerFrame,
+    target: Option<(IntegerTarget, DocumentRevision)>,
+}
+
 fn hex_bytes(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
 
@@ -272,6 +302,8 @@ pub(crate) struct Frame {
     #[serde(skip_serializing_if = "Option::is_none")]
     assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReviewFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    integer_review: Option<IntegerFrame>,
     status: String,
     extensions: Vec<String>,
     block_marked: bool,
@@ -304,6 +336,7 @@ pub(crate) struct Session<S: ByteSource> {
     reference_selected: usize,
     assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReview>,
+    integer_review: Option<IntegerReview>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -323,6 +356,7 @@ impl<S: ByteSource> Session<S> {
             reference_selected: 0,
             assembly_seed: None,
             assembly_review: None,
+            integer_review: None,
         }
     }
 
@@ -368,6 +402,12 @@ impl<S: ByteSource> Session<S> {
 
     pub(crate) fn request(&mut self, request: Request) {
         self.assembly_seed = None;
+        if !matches!(
+            request,
+            Request::Resize { .. } | Request::IntegerApply { .. }
+        ) {
+            self.integer_review = None;
+        }
         if self.replay.is_some()
             && !matches!(
                 request,
@@ -657,6 +697,66 @@ impl<S: ByteSource> Session<S> {
                 self.assembly_review = None;
                 return Ok(());
             }
+            Request::IntegerOpen {
+                ticket,
+                editor,
+                big_endian,
+            } => {
+                let mut view = IntegerFrame {
+                    ticket,
+                    ..IntegerFrame::default()
+                };
+                let target = match self.prepare_integer(&mut view, editor, big_endian) {
+                    Ok(target) => Some(target),
+                    Err(error) => {
+                        view.error = Some(error.to_string());
+                        None
+                    }
+                };
+                self.integer_review = Some(IntegerReview { view, target });
+                return Ok(());
+            }
+            Request::IntegerApply { ticket, input } => {
+                let review = self
+                    .integer_review
+                    .as_mut()
+                    .filter(|review| review.view.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Open the numeric field again",
+                    ))?;
+                let result = (|| {
+                    let (target, _) = review
+                        .target
+                        .as_ref()
+                        .filter(|(_, revision)| revision.matches(self.editor.document()))
+                        .ok_or(hiewbie_core::Error::Unavailable(
+                            "Open the numeric field again",
+                        ))?;
+                    if input.len() > 64 {
+                        return Err(hiewbie_core::Error::Unavailable("Enter at most 64 bytes"));
+                    }
+                    let value = target.width.parse(&input)?;
+                    let generation = self.editor.document().generation();
+                    self.editor.dispatch(Command::WriteInteger {
+                        target: *target,
+                        value,
+                    })?;
+                    if self.editor.document().generation() != generation {
+                        self.nibble = None;
+                    }
+                    Ok(())
+                })();
+                match result {
+                    Ok(()) => {
+                        review.target = None;
+                        review.view.applied = true;
+                        review.view.error = None;
+                    }
+                    Err(error) => review.view.error = Some(error.to_string()),
+                }
+                return Ok(());
+            }
+            Request::IntegerCancel => return Ok(()),
             Request::Search {
                 input,
                 hex,
@@ -831,6 +931,40 @@ impl<S: ByteSource> Session<S> {
         });
     }
 
+    fn prepare_integer(
+        &mut self,
+        view: &mut IntegerFrame,
+        editor: String,
+        big_endian: bool,
+    ) -> Result<(IntegerTarget, DocumentRevision), hiewbie_core::Error> {
+        let arguments = Map::from_iter([("editor".into(), Value::String(editor))]);
+        let command = resolve_command("edit.open-integer", &arguments)
+            .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
+        let Command::OpenIntegerEdit(kind) = command else {
+            return Err(hiewbie_core::Error::Unavailable(
+                "Open the numeric field again",
+            ));
+        };
+        let target = IntegerTarget {
+            offset: self.editor.cursor(),
+            width: kind.width(),
+            order: if big_endian {
+                Endian::Big
+            } else {
+                Endian::Little
+            },
+        };
+        let value = self.editor.read_integer(target)?;
+        let start = target.offset.get();
+        let width = target.width.bytes();
+        view.start = format!("{start:016X}");
+        view.end = format!("{:016X}", start + width as u64 - 1);
+        view.width = target.width.bits();
+        view.order = if big_endian { "BE" } else { "LE" };
+        view.value = format!("{value:0width$X}", width = width * 2);
+        Ok((target, self.editor.document().revision()?))
+    }
+
     fn dispatch(&mut self, command: Command) -> Result<(), hiewbie_core::Error> {
         if self.editor.is_searching() {
             return Err(hiewbie_core::Error::Analysis(
@@ -970,6 +1104,10 @@ impl<S: ByteSource> Session<S> {
             assembly_seed: self.assembly_seed.take(),
             assembly_review: self
                 .assembly_review
+                .as_ref()
+                .map(|review| review.view.clone()),
+            integer_review: self
+                .integer_review
                 .as_ref()
                 .map(|review| review.view.clone()),
             status: self.status.clone(),
@@ -1158,6 +1296,111 @@ mod tests {
 
     fn request(session: &mut Session<MemorySource>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
+    }
+
+    #[test]
+    fn integer_reviews_use_exact_byte_order_and_preserve_pending_input_until_a_change() {
+        let bytes = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11];
+        let mut session = Session::new(MemorySource::new(bytes.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"key","input":"A"}"#);
+        let generation = session.editor.document().generation();
+        for (ticket, editor, width, value) in [
+            (1, "byte-bits", 8, "12"),
+            (2, "word-bits", 16, "3412"),
+            (3, "dword-bits", 32, "78563412"),
+            (4, "dword-value", 32, "78563412"),
+            (5, "qword-value", 64, "F0DEBC9A78563412"),
+        ] {
+            session.request(Request::IntegerOpen {
+                ticket,
+                editor: editor.into(),
+                big_endian: false,
+            });
+            let view = session.frame().integer_review.unwrap();
+            assert_eq!(view.width, width);
+            assert_eq!(view.value, value);
+            assert_eq!(view.order, "LE");
+            assert_eq!(view.start, "0000000000000000");
+            assert_eq!(view.end, format!("{:016X}", width / 8 - 1));
+            assert_eq!(session.nibble, Some(0xa));
+        }
+        request(
+            &mut session,
+            r#"{"action":"integer_apply","ticket":5,"input":"10000000000000000"}"#,
+        );
+        assert!(session.frame().integer_review.unwrap().error.is_some());
+        assert_eq!(session.editor.document().generation(), generation);
+        assert_eq!(session.nibble, Some(0xa));
+        request(
+            &mut session,
+            r#"{"action":"integer_apply","ticket":5,"input":"F0DEBC9A78563412"}"#,
+        );
+        assert!(session.frame().integer_review.unwrap().applied);
+        assert_eq!(session.editor.document().generation(), generation);
+        assert_eq!(session.nibble, Some(0xa));
+
+        request(
+            &mut session,
+            r#"{"action":"integer_open","ticket":6,"editor":"dword-value","big_endian":true}"#,
+        );
+        let view = session.frame().integer_review.unwrap();
+        assert_eq!((view.order, view.value.as_str()), ("BE", "12345678"));
+        request(
+            &mut session,
+            r#"{"action":"resize","columns":100,"rows":25}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"integer_apply","ticket":6,"input":"80000001"}"#,
+        );
+        assert!(session.frame().integer_review.unwrap().applied);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert_eq!(session.nibble, None);
+        let mut output = [0; 9];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut output)
+            .unwrap();
+        assert_eq!(output, [0x80, 0, 0, 1, 0x9a, 0xbc, 0xde, 0xf0, 0x11]);
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.dirty());
+        request(&mut session, r#"{"action":"redo"}"#);
+        assert!(session.dirty());
+    }
+
+    #[test]
+    fn integer_reviews_refuse_stale_and_out_of_bounds_fields() {
+        let mut session = Session::new(MemorySource::new(vec![0; 8]));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        request(
+            &mut session,
+            r#"{"action":"integer_open","ticket":1,"editor":"byte-bits"}"#,
+        );
+        assert!(session.frame().integer_review.unwrap().error.is_some());
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"integer_open","ticket":2,"editor":"byte-bits"}"#,
+        );
+        request(&mut session, r#"{"action":"integer_cancel"}"#);
+        request(
+            &mut session,
+            r#"{"action":"integer_apply","ticket":2,"input":"FF"}"#,
+        );
+        assert!(session.status.contains("Open the numeric field again"));
+        request(&mut session, r#"{"action":"goto","input":"7"}"#);
+        request(
+            &mut session,
+            r#"{"action":"integer_open","ticket":3,"editor":"qword-value"}"#,
+        );
+        let view = session.frame().integer_review.unwrap();
+        assert!(view.error.is_some());
+        assert_eq!(view.width, 0);
+        assert_eq!(session.editor.cursor(), FileOffset::new(7));
+        assert!(!session.dirty());
     }
 
     #[test]

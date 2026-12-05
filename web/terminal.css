@@ -91,6 +91,14 @@ body { margin: 0; background: var(--blue); color: var(--cyan); }
 #popup button:focus-visible, #popup button:hover:not(:disabled) { background: black; color: white; }
 #popup button:disabled { color: #555; cursor: default; }
 .assembly-comparison { max-height: 34vh; max-width: 100%; overflow: auto; font: inherit; }
+.integer-bits {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7ch, 1fr));
+    gap: .25rem .75rem;
+    max-height: 34vh;
+    overflow: auto;
+}
+
 #popup.mode button { display: block; width: 100%; color: var(--blue); }
 #popup.mode button[aria-selected="true"] { background: black; color: white; }
 #download {
