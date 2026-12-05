@@ -70,20 +70,39 @@ capability entries in the [compatibility ledger](compatibility-status.md).
 | AVX-512F | masked and zeroing `vaddps` | 32/64 | HIEW displays `62 #UD(mod)` in 32-bit mode and `62 #UD(64)` in 64-bit mode. The portable adapter decodes the full EVEX instruction. |
 | Scalar extensions | `lzcnt`, `rdseed`, `movbe`, `clflushopt` | 32/64 | LZCNT, RDSEED, and MOVBE decoded. CLFLUSHOPT displays as CLFLUSH. |
 
-The table records individual encodings. Broader family coverage and the
-exhaustive 8.63 inventory remain open. The locations and byte spans behind
-these observations are recorded in the
+The table is the frozen HIEW 8.63 instruction-family inventory for #211.
+Each required family has positive rows, rejection or mode controls where
+applicable, and an exact mode disposition. The profile does not claim that
+every possible byte string is a distinct reference observation; selector
+matrices below exhaust the finite fields whose boundaries affect row length,
+recovery, or operand text. The locations and byte spans behind the licensed
+observations are recorded in the
 [general Windows evidence](evidence/hiew-8.63-windows-x86-coverage.json),
 [16-bit Windows evidence](evidence/hiew-8.63-windows-x86-16.json), and
 [32/64-bit Windows evidence](evidence/hiew-8.63-windows-x86-32-64.json).
+
+Any instruction exposed by pinned iced-x86 1.22.0 but absent from the table
+has one explicit disposition: it is an additive portable Decode form, not a
+HIEW 8.63 compatibility claim. This includes MPX, SGX, CET, GFNI, VAES,
+VPCLMULQDQ, AVX-512 subsets beyond the recorded lead-byte boundary, WAITPKG,
+CLDEMOTE, MOVDIRI/MOVDIR64B, ENQCMD/ENQCMDS, SERIALIZE, UINTR, AMX, and APX.
+Valid portable forms may decode; the interactive 8.63 profile retains only
+its measured boundaries. Unknown, unsupported, or invalid forms keep their
+raw bytes and make bounded forward progress. A future pinned-backend upgrade
+must add a required-family row or retain this portable-only disposition.
+
+This inventory closes the mandatory x86 Decode scope of
+[#211](https://github.com/stokaro/hiewbie/issues/211). It leaves assembly,
+semantic search, and the broader whole-ISA roadmap in their own requirements.
 
 The native viewport has tests for the observed segmented and split memory
 operands, encoded displacement widths, scaled indexes, x87 operands, repeat
 and lock prefixes, conditional-move mnemonics, and vector selectors. The
 Windows comparisons matched 42 original corpus rows, 93 later rows across
 16-bit and 32-bit views, and all 181 selected rows in the 32/64-bit corpus.
-Headless output uses the adapter's Intel syntax. Full mnemonic and operand
-parity and original rejection lengths for other extensions remain open.
+Headless output uses the adapter's Intel syntax. Exact graphical cell styling
+outside the recorded rows remains a UI parity concern, not a missing decoder
+family.
 
 [Mapped operand observations](evidence/hiew-8.63-windows-x86-operands.json)
 cover numbered memory and literal references, a file-backed indirect slot,

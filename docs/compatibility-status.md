@@ -156,6 +156,13 @@ has no remaining mandatory baseline case. Optional extension families retain
 their explicit dispositions while the broader whole-ISA requirement remains
 partial.
 
+The [#211 x86 inventory](x86-decode-coverage.md) and
+[#211 Armv8.0-A inventory](aarch64-decode-coverage.md#armv80-a-baseline-inventory)
+likewise have no remaining mandatory Decode-baseline case. Portable x86
+extensions outside the frozen HIEW 8.63 profile and optional AArch64 revision
+families retain explicit additive dispositions; assembly and whole-ISA scope
+keep the corresponding ledger rows partial.
+
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | ISA-001 | Partial | [D], [A], [ACLI]: iced-x86 1.22.0 decodes 16/32/64-bit modes with automatic raw x86-32, manual overrides, and a native Decode viewport [Decode observation]. [Assembly]: portable x86 text core is available. Dialog, preview and patch integration remain open. |
