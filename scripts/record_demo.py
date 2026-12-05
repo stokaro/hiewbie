@@ -15,7 +15,7 @@ import pyte
 from pyte.screens import Char
 
 from pty_smoke import (
-    BACKSPACE, ESC, F2, F3, F4, F5, F6, F7, F8, F9, HEIGHT, RIGHT, UP, WIDTH,
+    BACKSPACE, DOWN, ESC, F2, F3, F4, F5, F6, F7, F8, F9, HEIGHT, RIGHT, UP, WIDTH,
     PtySession, sanitized_events,
 )
 
@@ -72,9 +72,10 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
     strings = directory / "messages.bin"
     strings.write_bytes(b"\0config: theme=dark\0log: editor ready\0log: file opened\0status: read-only\0")
 
-    def viewer(path, *options, read_only=True):
+    def viewer(path, *options, read_only=True, start_in_picker=False):
         return PtySession(
             binary, path, path.name, record=True, read_only=read_only,
+            start_in_picker=start_in_picker,
             editor_options=("--ini", str(ini), *options),
         )
 
@@ -125,11 +126,20 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
         session.send(ESC, "Exit viewer", expect_exit=True)
         session.finish()
 
-    with viewer(mac, "--mode", "decode", "--entry") as session:
-        show, press = frames(session, "Disassemble hiewbie on macOS", MACHO)
-        yield show("Open the ARM64 executable at its entry point", 2900, visible="stp")
+    with viewer(mac, start_in_picker=True) as session:
+        _, press = frames(session, "Open and disassemble the macOS build", MACHO)
+        yield from press(DOWN * 2, "Down twice  ·  Select the macOS ARM64 build in Files",
+                         ("↓ ×2", "Select macOS build"), visible=mac.name)
+        opened = yield from press(b"\r", "Enter  ·  Open the selected ARM64 executable",
+                                   ("Enter", "Open macOS build"))
+        if mac.name not in "".join(cell.data for cell in opened.cells[0]):
+            session.fail("the file picker did not open the macOS executable")
+        yield from press(b"\r", "Enter  ·  Show the Mach-O magic bytes in Hex", ("Enter", "Switch to Hex"),
+                         visible="CF FA ED FE")
         yield from press(F8, "F8  ·  Inspect the Mach-O header", ("F8", "Open headers"), 2700, visible="Mach")
-        yield from press(F5, "F5  ·  Jump back to the entry point", ("F5", "Go to entry"), visible="stp")
+        yield from press(F5, "F5  ·  Jump to the Mach-O entry point", ("F5", "Go to entry"))
+        yield from press(F4 + F3, "F4, F3  ·  Disassemble at the ARM64 entry point",
+                         ("F4, F3", "Switch to Decode"), 2900, visible="stp")
 
         _, press = frames(session, "Open and disassemble the FreeBSD build", ELF)
         yield from press(F9, "F9  ·  Open Files from the macOS executable", ("F9", "Open Files"),

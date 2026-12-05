@@ -8,7 +8,7 @@ disposable copy and checks the saved bytes.
 
 | Chapter | Input | Recorded actions |
 | --- | --- | --- |
-| Disassemble hiewbie on macOS | ARM64 Mach-O | Open at entry, inspect executable headers with F8, and return to entry with F5. |
+| Open and disassemble the macOS build | ARM64 Mach-O | Start in Files, select the macOS binary, inspect its Mach-O header, and decode at entry. |
 | Open and disassemble the FreeBSD build | x86-64 ELF | Open Files with F9 from the macOS binary, select the FreeBSD binary, inspect its ELF header, and decode at entry. Follow a labeled direct call and return with Backspace. |
 | Inspect the Mach-O layout | ARM64 Mach-O | Open the executable index, list mapped regions with F6, and browse load commands with T. |
 | Switch views and find bytes | ARM64 Mach-O | Switch from Text to Hex and search for the bytes of the Mach-O segment name `__TEXT`. |
