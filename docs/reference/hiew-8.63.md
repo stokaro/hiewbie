@@ -1772,9 +1772,17 @@ The reference displayed `90` from the nominal slot at `410h`.
 
 F7 Import opens a centered cyan list above the summary. Down moves the
 selection and Enter or Escape restores the summary. Files with no module
-imports retain the summary after F7. The Windows comparison against
-`2b42481` matched all 9,984 glyph and color cells in 16 panel states across
-both sizes. Two native macOS ARM64 PTY cases checked module selection,
+imports retain the summary after F7. On separately linked LE and LX fixtures,
+paired Windows runs from Hex and Decode confirmed the object selection, import
+list, OldHdr and NewHdr returns, and F5 Entry at linear address `10000h`.
+Selecting the second object reached `20000h`. Decode started at the object,
+including when its bytes were already visible. HIEW uses automatic 16-bit
+Decode at the unmapped DOS header. This hiewbie revision uses the LE/LX
+32-bit default there. Both display automatic 32-bit Decode in mapped objects.
+[Linked header navigation replays](../evidence/hiew-8.63-windows-linear-headers.json)
+
+The Windows comparison against `2b42481` matched all 9,984 glyph and color
+cells in 16 panel states across both sizes. Two native macOS ARM64 PTY cases checked module selection,
 return, raw record navigation, and unchanged file bytes and modification time.
 
 On the Open Watcom-linked LE page-kind probes, all eleven Entry and object

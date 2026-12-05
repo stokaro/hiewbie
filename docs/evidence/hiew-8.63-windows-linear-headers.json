@@ -829,5 +829,88 @@
     "address_and_bytes": "Both titles retain the numeric linear address and both first Decode rows show the export name. The hiewbie row uses a plain colon and fixed opcode column. Checked offsets and opcode prefixes agree with direct reads from the generated files. The reordered LE example uses the stored page at 1410h.",
     "candidate_movement": "Down followed by Up restores the original numeric title position in all six runs.",
     "automated_regression": "crates/hiewbie/src/terminal/structure_tests.rs::linear_export_name_labels_its_checked_decode_row"
+  },
+  "linked_header_navigation_replays": {
+    "candidate": {
+      "source_commit": "ebb39f2d797cd44d53ce0fc39448e0137043609e",
+      "target": "x86_64-pc-windows-msvc, statically linked CRT"
+    },
+    "reference": "Registered HIEW 8.63 in the Windows Server Core 2022 x64 console",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "starting_modes": [
+      "Hex",
+      "Decode"
+    ],
+    "paired_replays_with_imports": 8,
+    "paired_replays_without_imports_at_80x25": 4,
+    "generator": {
+      "tool": "Same Open Watcom snapshot as linked_fixups",
+      "import_directive": "https://open-watcom.github.io/open-watcom-v2-wikidocs/lguide.pdf#page=85",
+      "assembly": [
+        ".386p",
+        ".model flat",
+        "extrn import_first:near",
+        "extrn import_second:near",
+        ".code",
+        "public probe_entry",
+        "probe_entry:",
+        "    mov eax, OFFSET probe_pointer",
+        "    ret",
+        ".data",
+        "probe_pointer dd OFFSET probe_entry",
+        "probe_imports dd OFFSET import_first, OFFSET import_second",
+        "end probe_entry"
+      ],
+      "commands": [
+        "wasm -q -fo=probe.obj probe.asm",
+        "wlink format os2 le option nodefaultlibs,internalrelocs,map=import-le.map file probe.obj name import-le.exe import import_first FIRSTLIB.1, import_second SECONDLIB.2",
+        "wlink format os2 lx option nodefaultlibs,internalrelocs,map=import-lx.map file probe.obj name import-lx.exe import import_first FIRSTLIB.1, import_second SECONDLIB.2",
+        "wdump -f import-le.exe",
+        "wdump -f import-lx.exe"
+      ],
+      "independent_fields": "The linker dump reports initial EIP at object 1 offset 0, object VAs 10000h and 20000h, and import modules FIRSTLIB and SECONDLIB. The exact byte oracle uses the stored page-map positions and a direct read of each object span."
+    },
+    "actions": [
+      "F8 then F6 selects object 1 at the unmapped file origin. Esc restores the summary.",
+      "F7 opens the import list. Down selects SECONDLIB. Enter restores the summary at the same file cursor. On the linked no-import controls, F7 preserves the summary.",
+      "F8 OldHdr opens the DOS stub panel. F8 NewHdr restores the summary at the same file cursor.",
+      "F5 reaches linear address 10000h. F8 then F6 selects object 1. Down and Enter follow object 2 to linear address 20000h.",
+      "Reopening F8 then F6 at object 2 highlights that object. Esc returns to the summary and then the document at the same mapped position."
+    ],
+    "destinations": [
+      {
+        "format": "LE",
+        "entry_file_offset": "0x1C8",
+        "entry_bytes": "B800000000C3",
+        "second_object_file_offset": "0x11C8",
+        "second_object_bytes": "000000000000000000000000"
+      },
+      {
+        "format": "LX",
+        "entry_file_offset": "0x1D0",
+        "entry_bytes": "B800000200C3",
+        "second_object_file_offset": "0x1D6",
+        "second_object_bytes": "000001000000000000000000"
+      }
+    ],
+    "display_details": [
+      "The Hex title shows the mapped cursor while a row uses a linear address only when its first byte has checked backing. HIEW displays linear addresses on some LE rows starting in padding outside the stored object extent.",
+      "In Decode, both programs start at the selected object with its mapped address. At the unmapped DOS header HIEW reports automatic 16-bit Decode, and this hiewbie revision reports the parsed LE/LX 32-bit default. The mapped regions report automatic 32-bit Decode in both programs.",
+      "The measured summary function labels occupy eight-column slots at 80 columns. At 100 columns hiewbie distributes the slots across the width, and HIEW keeps fixed slots with trailing fill."
+    ],
+    "automated_regressions": [
+      "crates/hiewbie/src/terminal/structure_tests.rs::linear_hex_title_and_rows_follow_checked_entry_addresses",
+      "crates/hiewbie/src/terminal/structure_tests.rs::linear_object_jump_starts_decode_at_the_selected_object",
+      "crates/hiewbie/tests/structures_cli.rs::legacy_export_targets_follow_entry_edits_undo_and_exact_save"
+    ]
   }
 }
