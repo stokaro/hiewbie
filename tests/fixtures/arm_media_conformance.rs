@@ -111,13 +111,13 @@ fn check_selectors(endian: Endian) -> usize {
     let lanes = ["add16", "asx", "sax", "sub16", "add8", "", "", "sub8"];
     // The eight rows of the packing/reversal table, with bit zero for op2=000.
     let packing = [0x7d, 0, 0x5f, 0x7f, 0x08, 0, 0x5f, 0x7f];
-    for group in 0..8 {
-        for operation in 0..8 {
+    for (group, prefix) in groups.into_iter().enumerate() {
+        for (operation, lane) in lanes.into_iter().enumerate() {
             let selector = (group as u32) << 20 | (operation as u32) << 5;
             let parallel = 0xe601_0f12 | selector;
-            let valid = !groups[group].is_empty() && !lanes[operation].is_empty();
+            let valid = !prefix.is_empty() && !lane.is_empty();
             if valid {
-                let text = format!("{}{} r0, r1, r2", groups[group], lanes[operation]);
+                let text = format!("{prefix}{lane} r0, r1, r2");
                 check_word(parallel, endian, DecodeStatus::Decoded, Some(&text));
                 for shift in [0, 12, 16] {
                     check_word(
