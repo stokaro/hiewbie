@@ -1557,7 +1557,10 @@ underscore. Esc returns to the resource list. Enter wrote the three
 expected bytes on the distinct fixture. In a separate run, the same action
 replaced a longer existing destination with exactly those bytes. Hiewbie
 requires an extra confirmation when replacing an existing file and uses
-the native staged export path.
+the native staged export path. The
+[paired resource replays](../evidence/hiew-8.63-windows-pe-resource-store.json)
+record sort order, selection, and the exact exported bytes. The two
+applications retain their own panel layouts.
 
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The

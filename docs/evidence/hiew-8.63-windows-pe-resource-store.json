@@ -1,0 +1,95 @@
+{
+  "scenario": "H21 PE resource sort and exact payload Store",
+  "candidate_commit": "a8984f758b4ad49b6a01c6f0e2a4b1d3f7d6e375",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "fixture_names": [
+    "resource-store-32.exe",
+    "resource-store-64.exe"
+  ],
+  "environment": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "x86_64-pc-windows-msvc, Rust 1.90.0, static CRT",
+    "host": "Windows Server Core 2022 x64 console",
+    "input": "Windows console key records",
+    "dimensions": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "file_classes": [
+      "PE32",
+      "PE32+"
+    ],
+    "runs_per_application": 12
+  },
+  "expected_rows": [
+    {
+      "type": "Icon",
+      "type_id": 3,
+      "language": 1033,
+      "id": 7,
+      "file_offset_hex": "668",
+      "size": 5
+    },
+    {
+      "type": "RCData",
+      "type_id": 10,
+      "language": 1041,
+      "id": 11,
+      "file_offset_hex": "620",
+      "size": 3
+    },
+    {
+      "type": "Version",
+      "type_id": 16,
+      "language": 1031,
+      "id": 8,
+      "file_offset_hex": "648",
+      "size": 7
+    },
+    {
+      "type": "Manifest",
+      "type_id": 24,
+      "language": 1036,
+      "id": 9,
+      "file_offset_hex": "638",
+      "size": 9
+    }
+  ],
+  "verification": {
+    "F2": [
+      "Icon",
+      "RCData",
+      "Version",
+      "Manifest"
+    ],
+    "F3": [
+      "RCData",
+      "Manifest",
+      "Version",
+      "Icon"
+    ],
+    "F4": [
+      "Manifest",
+      "Version",
+      "Icon",
+      "RCData"
+    ],
+    "sort_selection": "Repeated sorts retained the selected RCData resource in both applications.",
+    "store_default_name": "RCData_11",
+    "store_exact_bytes_hex": "524157",
+    "overwrite": "An existing 12-byte destination became exactly the three payload bytes. The original published on the first Enter. The candidate prompts once more. Esc returns to the list and the second Enter publishes after confirmation.",
+    "native_regressions": "Cover typed bounds, invalid and stale selections, sorted data-entry navigation, source identity rejection, unchanged source, and staged cancellation before publication.",
+    "workspace": {
+      "tests_passed": 1617,
+      "tests_ignored": 2,
+      "deterministic_replays": 246824
+    },
+    "node_wasm_corpus_replays": 246824
+  }
+}
