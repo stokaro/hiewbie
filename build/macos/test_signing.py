@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import candidate
 import sign
 
 
@@ -41,6 +42,8 @@ class SigningTests(unittest.TestCase):
         self.search_list = self.original_search_list.copy()
         self.signing_search_list = None
         self.notary_status = "Accepted"
+        self.submission_id = "00000000-0000-0000-0000-000000000002"
+        self.notary_wait_error = None
         self.fail_import = False
         self.fail_store = False
         self.interrupt_store = False
@@ -110,14 +113,19 @@ class SigningTests(unittest.TestCase):
             Path(args[-1]).write_bytes(b"zip fixture")
         if args[:3] == ["xcrun", "notarytool", "submit"]:
             self.assertEqual(Path(args[3]).suffix, ".zip")
-            stdout = json.dumps({"id": "00000000-0000-0000-0000-000000000002"})
+            stdout = json.dumps({"id": self.submission_id})
         if args[:3] == ["xcrun", "notarytool", "wait"]:
             self.assertTrue((self.reports / "submission-id.txt").is_file())
+            self.assertEqual(args[args.index("--timeout") + 1], "60m")
+            self.assertEqual(kwargs["timeout"], 61 * 60)
             if self.timeout_wait:
-                raise subprocess.TimeoutExpired(args, 31 * 60)
+                raise subprocess.TimeoutExpired(args, 61 * 60)
             if self.mutate_after_submission:
                 self.binary.write_bytes(b"different bytes")
-            stdout = json.dumps({"status": self.notary_status})
+            if self.notary_wait_error:
+                status, stderr = 69, self.notary_wait_error
+            else:
+                stdout = json.dumps({"status": self.notary_status})
         return subprocess.CompletedProcess(args, status, stdout, stderr)
 
     def assert_clean(self):
@@ -203,6 +211,31 @@ class SigningTests(unittest.TestCase):
             sign.sign(self.binary, self.reports)
         self.assertTrue((self.reports / "submission-id.txt").is_file())
         self.assertFalse((self.reports / "signing.json").exists())
+        self.assert_clean()
+
+    def test_apple_wait_timeout_reports_submission_and_cannot_be_packaged(self):
+        self.reports = self.root / "signing"
+        self.submission_id = "9d66eec5-7007-483e-abd8-b4a80b347a03"
+        # Captured from run 47508000866: exit 69, empty stdout, JSON stderr.
+        self.notary_wait_error = (
+            '{"id":"9d66eec5-7007-483e-abd8-b4a80b347a03","message":'
+            '"Timeout of 1800 second(s) was reached before processing completed."}\n\n'
+        )
+        with self.assertRaises(RuntimeError) as failure:
+            sign.sign(self.binary, self.reports)
+        self.assertEqual(str(failure.exception),
+                         f"Notarization wait failed for submission {self.submission_id} "
+                         "(exit 69): Timeout of 1800 second(s) was reached before processing completed.")
+        self.assertEqual((self.reports / "submission-id.txt").read_text(), self.submission_id + "\n")
+        self.assertEqual((self.reports / "notary-result.json").read_text(), "")
+        self.assertEqual((self.reports / "notary-wait-stderr.txt").read_text(), self.notary_wait_error)
+        self.assertFalse((self.reports / "signing.json").exists())
+        self.assertEqual(sum(call[:3] == ["xcrun", "notarytool", "submit"] for call in self.calls), 1)
+        with mock.patch.object(candidate, "require_native"), mock.patch.object(candidate, "run") as package:
+            with self.assertRaises(FileNotFoundError):
+                candidate.package("aarch64-apple-darwin", self.root)
+            package.assert_not_called()
+        self.assertEqual(list(self.root.glob("*.tar.gz")), [])
         self.assert_clean()
 
     def test_import_failure_is_useful_but_never_exposes_password(self):

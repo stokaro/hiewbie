@@ -87,7 +87,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 70
+    timeout-minutes: 100
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.toolchain }}-${{ matrix.host }}
       BUILD_TARGET: ${{ matrix.target }}
@@ -140,7 +140,7 @@ jobs:
     name: Sign and notarize universal CLI
     needs: [plan, native]
     runs-on: ${{ needs.plan.outputs.universal_runner }}
-    timeout-minutes: 40
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
