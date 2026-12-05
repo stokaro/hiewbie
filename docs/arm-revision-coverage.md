@@ -80,7 +80,7 @@ scope of current verification for each family.
 | --- | --- |
 | A32 data processing, shifts, and address generation | Backend and `a32_data_processing` validate register roles and fixed fields. [Shared replay](../tests/fixtures/a32_data_processing_conformance.rs) covers all 16 ALU operations, immediate and register shifts, ADR, and PC writes. |
 | A32 multiply and multiply-accumulate | `a32_multiply`, `armv6_media`, and the backend cover scalar, long, halfword, DSP, and unsigned sum-of-differences forms. [LLVM controls](../tests/fixtures/a32-multiply.tsv) and the [shared replay](../tests/fixtures/a32_multiply_conformance.rs) check conditions, operands, reserved fields, revision limits, and raw bytes. |
-| A32 parallel arithmetic, extend, pack, saturate, byte reversal, selection, and count-leading-zero | Backend and `armv6_media` handle allocated names, conditions, and media register constraints. [Known-answer vectors](../tests/fixtures/armv6-a32.tsv) cover supplemental media forms. The remaining inherited backend operands need generated boundary cases. |
+| A32 parallel arithmetic, extend, pack, saturate, byte reversal, selection, and count-leading-zero | Backend and `armv6_media` handle allocated names, conditions, and media register constraints. [Known-answer vectors](../tests/fixtures/armv6-a32.tsv) cover supplemental media forms. Raw ARMv6 probes show that the inherited `CLZ` path accepts damaged fixed fields and PC operands. The A32 `QSUB` probe also accepts PC in each register field. Those boundaries need validation. |
 | A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks the multiple-transfer base, list, and user-bank writeback. [Literal replay](../tests/fixtures/arm_literal_conformance.rs) and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, condition, and checked addresses. |
 | A32 swap and word exclusives | `a32_synchronization_problem` validates the fixed fields and register overlap rules of `SWP`, `SWPB`, `LDREX`, and `STREX`. The [system vectors](../tests/fixtures/arm-system-revision.tsv) check their bytes, conditions, accepted overlaps, and rejected encodings. ARMv6K adds the other exclusive widths and `CLREX`. |
 | A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
@@ -333,6 +333,16 @@ multiply, excludes a marked data word during F6, and checks Follow, Return,
 edit, and Undo.
 [Arm multiply selectors](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=200) ·
 [Arm halfword multiply selectors](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=201)
+
+The paired Windows x64 console comparison used licensed HIEW 8.63 and
+hiewbie `1677c398` at 80×25 and 100×30. Both programs display the sampled
+`MUL`, `UMULL`, `SMULBT`, `SMLALBT`, and `SMLAWT` operands. HIEW
+spells the flag-setting conditional form `mulnes`, names the sampled
+`SMULWT` as `SMULWB`, and shows `#UD` for `MLS`. Hiewbie uses the
+Arm and LLVM spelling and operand selectors. HIEW displays instructions
+for the PC destination, repeated long destination, and nonzero fixed
+`MUL` field. Hiewbie keeps the raw bytes with a diagnostic in all three
+cases. Both programs decode the following `MOV`.
 
 ## System instruction revision boundaries
 
