@@ -770,8 +770,11 @@ metadata limit the checked input. The read-only view exposes the packed
 record span and expands at most one declared page. Malformed iteration
 records retain their page-table row, and packed bytes never supply a
 linear address mapping for the expanded page. LE kind 4 retains its raw
-descriptor. Open Watcom names that value as a range page. IBM specifies
-LX kind 4 as unused. Neither gets a file or logical target. On the measured
+descriptor. Open Watcom's shared LE/LX header names kind 4 as a range page
+and leaves its LE count and extent rules undefined. IBM's older LX revisions 8 and
+10 use the same name without defining a range layout. The later OS/2 Toolkit
+LX specification marks kind 4 unused. Both variants retain a raw descriptor
+without a file or logical target. On the measured
 LE fixtures, HIEW followed the same physical bytes for kind 4, invalid,
 zero-filled, and other kinds. The LX range and EXEPACK:2 probes likewise
 showed the original physical bytes. Those jumps establish the reference
@@ -788,6 +791,8 @@ descriptor as ordinal 1. Hiewbie's structure records also verify the
 exported target and the control procedure's separate fixup.
 
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
+[IBM LX revision 8](https://archive.decromancer.ca/bitsavers.org/pdf/ibm/pc/os2/OS2_OMF_and_LX_Object_Formats_Revision_8_199406.pdf#page=74).
+[IBM LX revision 10](https://openwatcom.org/ftp/devel/docs/lxomf.pdf#page=75).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
 [Open Watcom LE page mapping](https://github.com/open-watcom/open-watcom-v2/blob/master/bld/exedump/c/os2exe.c).
 
