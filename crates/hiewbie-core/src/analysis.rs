@@ -1214,6 +1214,68 @@ impl Analysis {
         }
     }
 
+    fn linear_indirect_operand(
+        &self,
+        image: &Executable,
+        operand: AddressOperand,
+        mode: DecodeMode,
+        instruction: BranchInstruction,
+        len: u64,
+    ) -> Option<AddressOperand> {
+        let AddressOperand::Indirect { mut slot, width: 4 } = operand else {
+            return None;
+        };
+        if mode != DecodeMode::X86_32 {
+            return None;
+        }
+        let mut unchanged = instruction.range;
+        if instruction.trailing_dword_address && unchanged.len > 4 {
+            let field = FileRange {
+                offset: FileOffset::new(unchanged.end().ok()?.get() - 4),
+                len: 4,
+            };
+            if let Some(address) = image.linear_pointer(field) {
+                slot = address;
+                unchanged.len -= 4;
+            }
+        }
+        if !image.linear_code_unchanged(unchanged) {
+            return None;
+        }
+        self.branch_pointer_span(slot, 4, mode, len).ok()?;
+        Some(AddressOperand::Indirect { slot, width: 4 })
+    }
+
+    pub(crate) fn linear_slot_reference<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        operand: AddressOperand,
+        mode: DecodeMode,
+        instruction: BranchInstruction,
+        target: VirtualAddress,
+    ) -> Result<Option<ReferenceKind>, Error> {
+        let Some(image) = self
+            .executable
+            .as_ref()
+            .filter(|image| image.is_linear_image())
+        else {
+            return Ok(None);
+        };
+        let Some(AddressOperand::Indirect { slot, width }) =
+            self.linear_indirect_operand(image, operand, mode, instruction, document.len())
+        else {
+            return Ok(None);
+        };
+        if slot == target {
+            return Ok(Some(ReferenceKind::AbsoluteMemory));
+        }
+        match self.indirect_destination(document, slot, width, mode, true, instruction) {
+            Ok((branch, _)) => Ok((branch.address == target).then_some(ReferenceKind::Branch)),
+            Err(error @ Error::Io(_)) => Err(error),
+            Err(_) => Ok(None),
+        }
+    }
+
     fn indirect_destination<S: ByteSource>(
         &self,
         document: &mut Document<S>,
@@ -1263,6 +1325,16 @@ impl Analysis {
             return self.arm_literal_destination(document, slot, start, resolve_loader, source);
         }
         let value = if let Some(image) = &self.executable
+            && image.is_linear_image()
+        {
+            let value = image
+                .linear_pointer(FileRange {
+                    offset: start,
+                    len: width as u64,
+                })
+                .ok_or_else(|| analysis_error("LE/LX slot lacks a checked local 32-bit fixup"))?;
+            RelocatedValue::Preferred(value)
+        } else if let Some(image) = &self.executable
             && image.mach_o_dyld.pointer_fixups
         {
             self.macho_branch_pointer(image, start, width)?
@@ -1319,6 +1391,17 @@ impl Analysis {
         };
         let offset = self.operand_offset(address, len)?;
         self.reject_marked_code_destination(offset)?;
+        if self.executable.as_ref().is_some_and(|image| {
+            image.is_linear_image()
+                && !image
+                    .regions
+                    .iter()
+                    .any(|region| region.executable && region.file.contains(offset))
+        }) {
+            return Err(analysis_error(
+                "LE/LX slot destination is outside executable storage",
+            ));
+        }
         Ok((BranchTarget { address, mode }, offset))
     }
 
@@ -1880,6 +1963,21 @@ impl Analysis {
                         .operand_offset(operand.address(), document.len())
                         .is_ok()
             });
+            if mapped
+                && let Some(image) = self
+                    .executable
+                    .as_ref()
+                    .filter(|image| image.is_linear_image())
+            {
+                let source = BranchInstruction::decoded(&instruction, offset);
+                if let Some(raw @ AddressOperand::Indirect { .. }) = instruction.address_operand {
+                    operand =
+                        self.linear_indirect_operand(image, raw, mode, source, document.len());
+                } else if !image.linear_code_unchanged(source.range) {
+                    instruction.direct_branch = None;
+                    operand = None;
+                }
+            }
             let mut ne_indirect = None;
             let (dos_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch {
                 if mapped

@@ -157,6 +157,23 @@ pub fn with_fixups(lx: bool) -> Vec<u8> {
     fixups(with_tables(lx), SECOND_PAGE)
 }
 
+#[allow(dead_code)] // Some fixture consumers only inspect loader structures.
+pub fn with_local_pointer_fixups(lx: bool) -> Vec<u8> {
+    let mut bytes = with_tables(lx);
+    // Both displacements are deliberately unrelocated. The loader describes
+    // the absolute operand of JMP [slot] and the 32-bit pointer in the slot.
+    let fixups = [7, 0, 0x12, 0, 1, 0x30, 0, 7, 0, 0x30, 0, 1, 0x40, 0];
+    for (index, relative) in [0, 14, 14, 14, 14].into_iter().enumerate() {
+        dword(&mut bytes, FIXUP_PAGES + index * 4, relative);
+    }
+    dword(&mut bytes, HEADER + 0x6c, (FIXUP_RECORDS - HEADER) as u32);
+    bytes[FIXUP_RECORDS..FIXUP_RECORDS + fixups.len()].copy_from_slice(&fixups);
+    bytes[ENTRY..ENTRY + 6].copy_from_slice(&[0xff, 0x25, 0, 0, 0, 0]);
+    bytes[SECOND_PAGE + 0x30..SECOND_PAGE + 0x34].fill(0);
+    bytes[SECOND_PAGE + 0x40] = 0xc3;
+    bytes
+}
+
 #[allow(dead_code)]
 pub fn compact_with_fixups(lx: bool) -> Vec<u8> {
     fixups(compact_with_tables(lx), DATA)

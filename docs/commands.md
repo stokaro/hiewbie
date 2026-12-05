@@ -2107,6 +2107,14 @@ fixup stream leaves its segment's instruction candidates unverified and is
 reported as incomplete when the scan ends.
 [Microsoft New Executable format](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
 
+For LE and LX in x86-32, F6 can find the referring instruction for an absolute
+indirect call or jump, by the checked pointer slot or its checked code
+destination. A separate Hex hit shows the original four-byte fixup source
+and its loader record. Open the slot independently with
+`navigate.open-branch-slot`. An unsupported or unbacked destination leaves
+the cursor and history unchanged on Follow.
+[Linear executable fixups](format-records.md#linear-executables-le-and-lx)
+
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search
 exhausts its scope. If automatic ARM or AArch64 ELF mapping symbols are damaged or exceed

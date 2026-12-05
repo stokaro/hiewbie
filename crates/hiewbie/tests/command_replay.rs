@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos_images;
+#[path = "../../../tests/fixtures/linear_images.rs"]
+mod linear_images;
 
 fn hiewbie() -> Command {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
@@ -149,6 +151,59 @@ fn replay_reports_checked_dos_references_in_the_load_relative_domain() {
     assert_eq!(references["rows"][0]["kind"], "Branch");
     assert_eq!(references["rows"][0]["bytes"], json!([234, 4, 0, 1, 0]));
     assert_eq!(fs::read(&source).unwrap(), image);
+}
+
+#[test]
+fn replay_reports_checked_linear_branch_and_pointer_provenance() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("linear.exe");
+    let script = directory.path().join("linear.json");
+    for lx in [false, true] {
+        let image = linear_images::with_local_pointer_fixups(lx);
+        fs::write(&source, &image).unwrap();
+        fs::write(
+            &script,
+            json!({
+                "schema_version": 1,
+                "read_only": true,
+                "commands": [
+                    EditCommand::SetMode(ViewMode::Code).request().unwrap(),
+                    EditCommand::Goto(FileOffset::new(linear_images::ENTRY as u64)).request().unwrap(),
+                    EditCommand::FollowBranch(1).request().unwrap(),
+                    {"id":"analysis.reference-list","arguments":{"scope":"region"}}
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let output = hiewbie()
+            .arg("--replay-commands")
+            .arg(&script)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let page = &report["references"];
+        assert_eq!(
+            report["cursor"],
+            (linear_images::SECOND_PAGE + 0x40).to_string()
+        );
+        assert_eq!(page["state"], "complete");
+        assert_eq!(
+            page["rows"],
+            json!([
+                {"offset":linear_images::ENTRY.to_string(),"kind":"Branch","bytes":[0xff,0x25,0,0,0,0],"record":null,"instruction_mode":"x86-32"},
+                {"offset":(linear_images::SECOND_PAGE + 0x30).to_string(),"kind":"Relocated pointer","bytes":[0,0,0,0],
+                 "record":(linear_images::FIXUP_RECORDS + 7).to_string(),"instruction_mode":null}
+            ])
+        );
+        assert_eq!(fs::read(&source).unwrap(), image);
+    }
 }
 
 #[test]

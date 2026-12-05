@@ -2,10 +2,11 @@
 
 use std::collections::BTreeSet;
 use std::ops::Bound::{Excluded, Unbounded};
+use std::ops::Range;
 
 use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES,
-    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, StructureKind, StructureRecord,
+    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, RelocatedValue, StructureKind, StructureRecord,
     StructureStatus, VirtualAddress, image, u16_at, u32_at,
 };
 use crate::ByteSource;
@@ -19,6 +20,60 @@ const HEADER_SIZE: usize = 0xb0;
 const OBJECT_SIZE: u64 = 24;
 const ZEROED: u16 = 3;
 const INVALID: u16 = 2;
+
+/// Checked physical writes, including selector and runtime-dependent fixups.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct FixupWrites {
+    spans: Vec<Range<u64>>,
+    incomplete: bool,
+}
+
+impl FixupWrites {
+    fn finish(&mut self) {
+        self.spans
+            .sort_unstable_by_key(|span| (span.start, span.end));
+        let mut spans: Vec<Range<u64>> = Vec::new();
+        for span in self.spans.drain(..) {
+            if let Some(last) = spans.last_mut().filter(|last| span.start < last.end) {
+                last.end = last.end.max(span.end);
+            } else {
+                spans.push(span);
+            }
+        }
+        self.spans = spans;
+    }
+}
+
+impl Executable {
+    pub(crate) fn is_linear_image(&self) -> bool {
+        matches!(self.format, BinaryFormat::Le | BinaryFormat::Lx)
+    }
+
+    pub(crate) fn linear_code_unchanged(&self, source: FileRange) -> bool {
+        let Ok(end) = source.end() else {
+            return false;
+        };
+        let spans = &self.linear_fixups.spans;
+        let index = spans.partition_point(|entry| entry.end <= source.offset.get());
+        !self.linear_fixups.incomplete
+            && spans
+                .get(index)
+                .is_none_or(|entry| entry.start >= end.get())
+    }
+
+    pub(crate) fn linear_pointer(&self, source: FileRange) -> Option<VirtualAddress> {
+        if self.linear_fixups.incomplete || source.len != 4 {
+            return None;
+        }
+        let pointers = &self.pointer_relocations;
+        let index = pointers.partition_point(|entry| entry.source.offset < source.offset);
+        let pointer = pointers.get(index).filter(|entry| entry.source == source)?;
+        match pointer.value {
+            RelocatedValue::Preferred(address) => Some(address),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Layout {
@@ -194,6 +249,8 @@ pub(super) fn parse<S: ByteSource>(
         }
     }
     tables::inspect(reader, &mut result, &header, &objects, page_end..loader_end)?;
+    result.linear_fixups.finish();
+    result.pointer_relocations_incomplete |= result.linear_fixups.incomplete;
     if header.get(0x18) != 0 && result.entry.is_none() && !logical_entry {
         reader.note(
             &mut result,

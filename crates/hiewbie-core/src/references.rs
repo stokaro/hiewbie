@@ -9,8 +9,8 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, InstructionProfile,
     MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands, decode_reference_candidate,
-    scan_dos_references, scan_ne_references, scan_pe_import_slot_references, scan_references,
-    thumb_encoded_width,
+    scan_dos_references, scan_linear_references, scan_ne_references,
+    scan_pe_import_slot_references, scan_references, thumb_encoded_width,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::{ArmMapping, ArmMappingKind};
@@ -1014,6 +1014,42 @@ impl ReferenceScan {
                             start: code + hit.start,
                             ..hit
                         }
+                    }),
+                )
+            } else if profile.mode.is_x86()
+                && let Some(image) = analysis
+                    .executable
+                    .as_ref()
+                    .filter(|image| image.is_linear_image())
+            {
+                let (advanced, hit) = scan_linear_references(
+                    &instructions[code..],
+                    stop - code,
+                    (
+                        FileOffset::new(start + code as u64),
+                        code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                    ),
+                    profile,
+                    (self.target, image),
+                    (self.bytewise, &mut probes),
+                    |range, operand, trailing_dword_address| {
+                        analysis.linear_slot_reference(
+                            document,
+                            operand,
+                            profile.mode,
+                            BranchInstruction {
+                                range,
+                                trailing_dword_address,
+                            },
+                            self.target,
+                        )
+                    },
+                )?;
+                (
+                    code + advanced,
+                    hit.map(|hit| InstructionReference {
+                        start: code + hit.start,
+                        ..hit
                     }),
                 )
             } else if profile.mode.is_x86() {

@@ -723,6 +723,21 @@ decoded-byte budget. Cycles, overlapping links, unsupported source types, and ex
 budgets leave the underlying bytes and other format metadata available.
 Inspection never applies a fixup or resolves an external through the loader.
 
+In stored LE/LX pages, F6 finds complete four-byte sources of checked local
+32-bit offset fixups, including stored internal chain links. Each hit retains
+the original bytes and the emitting fixup record. In x86-32, Follow and F6
+share that interpretation for absolute indirect calls and jumps. A checked
+displacement fixup identifies the pointer slot even when the stored
+displacement is zero. Opening the slot shows its original bytes in Hex.
+Following the branch requires a separate checked slot fixup to an executable
+file byte. External, additive, overlapping, zero-fill, and packed cases
+cannot provide a checked branch destination. Split writes with only partial
+file backing suppress instruction hits on the affected stored bytes. A
+malformed fixup stream can suppress instruction references while retaining
+independent checked relocation hits. Self-relative writes and paired
+records for cross-page writes do not yet provide resolved targets.
+[IBM LX fixup records](https://komh.github.io/os2books/os2tk45/lxref.htm).
+
 F8 opens the two-column summary. F2 Flags reads the CPU and target OS,
 byte and word order, format level, version, checksums, and module flags.
 Enter or Esc returns to the summary. F6 opens the object table with page

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Command, Editor, MemorySource, ViewMode};
+use crate::{Command, Editor, MemorySource, ReferenceKind, SearchProgress, ViewMode};
 
 #[path = "../../../../tests/fixtures/linear_images.rs"]
 mod fixture;
@@ -16,6 +16,204 @@ fn offset(value: usize) -> FileOffset {
 
 fn va(value: u64) -> VirtualAddress {
     VirtualAddress::new(value)
+}
+
+fn finish_reference_search(
+    editor: &mut Editor<MemorySource>,
+) -> Result<Option<SearchProgress>, crate::Error> {
+    for _ in 0..256 {
+        match editor.step_search(128)? {
+            Some(SearchProgress::Pending { .. }) => {}
+            result => return Ok(result),
+        }
+    }
+    panic!("reference scan did not finish within the fixture budget");
+}
+
+#[test]
+fn linear_follow_and_f6_share_local_pointer_fixups_and_raw_provenance() {
+    for lx in [false, true] {
+        let bytes = fixture::with_local_pointer_fixups(lx);
+        let entry = offset(fixture::ENTRY);
+        let slot = offset(fixture::SECOND_PAGE + 0x30);
+        let destination = offset(fixture::SECOND_PAGE + 0x40);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(entry)).unwrap();
+        editor.code_viewport(entry, 1).unwrap();
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), slot);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        editor.code_viewport(entry, 1).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), destination);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), entry);
+
+        for bytewise in [false, true] {
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            if bytewise {
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            }
+            editor.dispatch(Command::Goto(destination)).unwrap();
+            editor.dispatch(Command::FindReferences).unwrap();
+            for (source, kind, expected) in [
+                (entry, ReferenceKind::Branch, &[0xff, 0x25, 0, 0, 0, 0][..]),
+                (
+                    slot,
+                    ReferenceKind::Relocation {
+                        record: FileRange {
+                            offset: offset(fixture::FIXUP_RECORDS + 7),
+                            len: 7,
+                        },
+                    },
+                    &[0; 4][..],
+                ),
+            ] {
+                let result = (0..bytes.len()).find_map(|_| match editor.step_search(13).unwrap() {
+                    Some(SearchProgress::Pending { .. }) => None,
+                    result => result,
+                });
+                assert_eq!(result, Some(SearchProgress::Found(source)));
+                let hit = editor.reference_hit().unwrap();
+                assert_eq!(hit.kind, kind);
+                assert_eq!(hit.bytes(), expected);
+                assert_eq!(hit.destination, va(0x10040));
+                if source == entry {
+                    editor.dispatch(Command::NextReference).unwrap();
+                }
+            }
+        }
+
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(destination)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert!(matches!(
+            editor.scan_search(1).unwrap(),
+            Some(SearchProgress::Pending { .. })
+        ));
+        editor.cancel_search();
+        assert_eq!(editor.cursor(), destination);
+        assert!(!editor.is_searching_references());
+
+        editor.dispatch(Command::Goto(entry)).unwrap();
+        for (field, value) in [
+            (12, 0x60), // The first zero-fill target byte.
+            (8, 1),     // A runtime-resolved external ordinal.
+            (7, 0xff),  // A record with unknown source geometry.
+        ] {
+            editor
+                .document_mut()
+                .overwrite(offset(fixture::FIXUP_RECORDS + field), &[value])
+                .unwrap();
+            editor.code_viewport(entry, 1).unwrap();
+            let history = editor.navigation_order();
+            assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+            assert_eq!(editor.cursor(), entry);
+            assert_eq!(editor.navigation_order(), history);
+            assert!(editor.document_mut().undo().unwrap());
+        }
+        editor.code_viewport(entry, 1).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), destination);
+    }
+}
+
+#[test]
+fn linear_overlapping_writes_retire_the_slot_without_exposing_a_raw_fallback() {
+    let mut image = fixture::with_local_pointer_fixups(true);
+    let record = fixture::FIXUP_RECORDS + 14;
+    image[record..record + 7].copy_from_slice(&[5, 0, 0x31, 0, 1, 0x40, 0]);
+    for index in 1..5 {
+        fixture::dword(&mut image, fixture::FIXUP_PAGES + index * 4, 21);
+    }
+    // The conflicting slot even contains a plausible mapped pointer.
+    fixture::dword(&mut image, fixture::SECOND_PAGE + 0x30, 0x10040);
+    let mut editor = Editor::new(Document::new(MemorySource::new(image)), true);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let entry = offset(fixture::ENTRY);
+    editor.dispatch(Command::Goto(entry)).unwrap();
+    editor.code_viewport(entry, 1).unwrap();
+    let history = editor.navigation_order();
+    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    assert_eq!(editor.cursor(), entry);
+    assert_eq!(editor.navigation_order(), history);
+    assert!(editor.executable().unwrap().pointer_relocations_incomplete);
+}
+
+#[test]
+fn linear_partial_slot_write_hides_only_affected_instruction_sources() {
+    for lx in [false, true] {
+        let mut bytes = fixture::with_local_pointer_fixups(lx);
+        let target = offset(fixture::SECOND_PAGE + 0x40);
+        let untouched = offset(fixture::SECOND_PAGE + 0x50);
+        let modified = offset(fixture::SECOND_PAGE + 0x5e);
+        let record = fixture::FIXUP_RECORDS + 7;
+        // The last two bytes of the short stored page hold a plausible
+        // branch. The four-byte loader write also extends into zero-fill.
+        bytes[record + 2] = 0x5e;
+        bytes[fixture::SECOND_PAGE + 0x50..fixture::SECOND_PAGE + 0x52]
+            .copy_from_slice(&[0xeb, 0xee]);
+        bytes[fixture::SECOND_PAGE + 0x5e..fixture::SECOND_PAGE + 0x60]
+            .copy_from_slice(&[0xeb, 0xe0]);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), true);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(modified)).unwrap();
+        editor.code_viewport(modified, 1).unwrap();
+        let history = editor.navigation_order();
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor(), modified);
+        assert_eq!(editor.navigation_order(), history);
+
+        editor.dispatch(Command::Goto(untouched)).unwrap();
+        editor.code_viewport(untouched, 1).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), target);
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            finish_reference_search(&mut editor).unwrap(),
+            Some(SearchProgress::Found(untouched))
+        );
+        assert_eq!(editor.reference_hit().unwrap().kind, ReferenceKind::Branch);
+        editor.dispatch(Command::NextReference).unwrap();
+        assert!(matches!(
+            finish_reference_search(&mut editor),
+            Err(crate::Error::ReferenceScanIncomplete)
+        ));
+        assert_eq!(editor.cursor(), untouched);
+        assert!(editor.executable().unwrap().pointer_relocations_incomplete);
+    }
+}
+
+#[test]
+fn linear_f6_reports_stored_chain_word_and_parent_record() {
+    for lx in [false, true] {
+        let mut editor = Editor::new(
+            Document::new(MemorySource::new(fixture::with_fixups(lx))),
+            true,
+        );
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::Goto(offset(fixture::SECOND_PAGE + 0x14)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            finish_reference_search(&mut editor).unwrap(),
+            Some(SearchProgress::Found(offset(fixture::SECOND_PAGE + 0x28)))
+        );
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.destination, va(0x10014));
+        assert_eq!(hit.bytes(), &0xfff00034_u32.to_le_bytes());
+        assert_eq!(
+            hit.kind,
+            ReferenceKind::Relocation {
+                record: FileRange {
+                    offset: offset(fixture::FIXUP_RECORDS + 33),
+                    len: 7,
+                },
+            }
+        );
+    }
 }
 
 #[test]

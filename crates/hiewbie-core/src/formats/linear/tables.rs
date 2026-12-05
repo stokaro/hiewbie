@@ -140,7 +140,10 @@ pub(super) fn inspect<S: ByteSource>(
     }
     if header.get(0x6c) != 0 {
         let result = fixups::inspect(reader, image, header, objects, &entries, loader.end);
+        image.linear_fixups.incomplete |= result.is_err();
         note_problem(reader, image, "fixups", result)?;
+    } else if header.get(0x30) != 0 || header.get(0x68) != 0 {
+        image.linear_fixups.incomplete = true;
     }
     Ok(())
 }

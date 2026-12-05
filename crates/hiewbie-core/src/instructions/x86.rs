@@ -522,6 +522,57 @@ pub(crate) fn scan_references(
     )
 }
 
+pub(crate) fn scan_linear_references(
+    bytes: &[u8],
+    limit: usize,
+    source: (FileOffset, VirtualAddress),
+    profile: InstructionProfile,
+    target: (VirtualAddress, &Executable),
+    strategy: (bool, &mut PointerProbeBudget),
+    mut classify_slot: impl FnMut(
+        FileRange,
+        AddressOperand,
+        bool,
+    ) -> Result<Option<ReferenceKind>, Error>,
+) -> Result<(usize, Option<InstructionReference>), Error> {
+    let (file, address) = source;
+    let (target, image) = target;
+    scan_reference_candidates(
+        bytes,
+        limit,
+        address,
+        profile,
+        strategy,
+        |start, inst, decoder, ignored, probes| {
+            let instruction = FileRange {
+                offset: FileOffset::new(file.get().checked_add(start as u64)?),
+                len: (inst.len() + ignored) as u64,
+            };
+            if let Some(width) = indirect_memory_width(inst)
+                && let Some(slot) = static_memory_address(inst)
+            {
+                let offsets = decoder.get_constant_offsets(inst);
+                let trailing_dword =
+                    offsets.displacement_size() == 4 && offsets.immediate_size() == 0;
+                probes.charge();
+                return classify_slot(
+                    instruction,
+                    AddressOperand::Indirect { slot, width },
+                    trailing_dword,
+                )
+                .transpose();
+            }
+            if !image.linear_code_unchanged(instruction) {
+                return None;
+            }
+            if near_branch(inst) == Some(target) {
+                return Some(Ok(ReferenceKind::Branch));
+            }
+            data_reference(inst, target).map(Ok)
+        },
+    )
+}
+
 pub(crate) fn scan_pe_import_slot_references(
     bytes: &[u8],
     limit: usize,
