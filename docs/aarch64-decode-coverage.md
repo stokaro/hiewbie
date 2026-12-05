@@ -384,8 +384,8 @@ Single-register transfers preserve all five bits of the general-purpose
 register field in both directions. Register 31 renders as `xzr`. The decoder
 names selected system registers and uses the architectural
 `s<op0>_<op1>_c<CRn>_c<CRm>_<op2>` form when the selector has no qualified
-name in the encoded direction. The single-register table has 219 names
-across 218 selectors. The same selector names `DBGDTRRX_EL0` for MRS and
+name in the encoded direction. The single-register table has 357 names
+across 356 selectors. The same selector names `DBGDTRRX_EL0` for MRS and
 `DBGDTRTX_EL0` for MSR. Assembly checks named directions, including the
 write-only `OSLAR_EL1`; numeric input preserves the raw encoding.
 
@@ -399,7 +399,7 @@ encodings in Arm AARCHMRS BSD 2024-12. The CLI decoded and reassembled all
 358 words. Native macOS Decode displayed 25 representative rows, including
 the split debug names and the numeric form of an unavailable direction.
 Exception levels, debug resources, and feature availability depend on the
-inspected CPU. PMU, GIC, and later feature-specific register names remain open.
+inspected CPU. Later feature-specific register names remain open.
 [Arm AARCHMRS BSD 2024-12](https://kernel.googlesource.com/pub/scm/linux/kernel/git/maz/AARCHMRS/+/9ac81f76ee8753a82022707fe66584a6dadd03e8) ·
 [Arm A64 register transfers](https://documentation-service.arm.com/static/674d8b61c7fc0d1f211dc776#page=15).
 
@@ -416,6 +416,27 @@ and `CNTVCT_EL0` keep their numeric names. Exception-level and
 security-state access checks belong to the CPU.
 Later VHE and ECV timer aliases are outside this baseline.
 [Arm Generic Timer programmer's guide](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Generic%20Timer.pdf?revision=c710e7a7-9f52-4901-8c9d-91b19f44f9c7#page=8).
+
+The [PMUv3 and GICv3 fixture](../tests/fixtures/aarch64-pmu-gic.tsv) checks
+282 transfers. PMUv3 covers the 31 event counters, 31 event type registers,
+and 16 controls, status registers, and selected-event or cycle registers.
+GICv3 covers 60 CPU-interface and EL2 virtualization registers, including
+the four indices of each active-priority group and all 16 list-register
+selectors. The shared Decode and assembly tests preserve all fields and
+check raw access in unavailable directions. Truncated words retain their
+available bytes. Neither family supplies a static reference target. The native
+CLI decoded and reassembled all 282 words. A macOS PTY displayed 22
+representative rows, including the numeric selectors, with the input intact.
+
+Arm AARCHMRS BSD 2024-12 provides the access selectors. LLVM MC and
+LLVM objdump 23.1.6 using `+v8a` confirmed the words and the 138 baseline
+names. LLVM also names a read of `PMMIR_EL1`; hiewbie leaves that selector
+numeric as a later PMUv3p4 addition. The GICv3 encodings use the canonical
+`ICC_*` names. Routing to a physical or virtual CPU interface and access
+permissions depend on runtime state. GIC support for non-maskable
+interrupts and later PMU additions remain outside these families.
+[Arm PMU controls](https://support.arm.com/documentation/ddi0601/2021-06/AArch64-Registers/PMUSERENR-EL0--Performance-Monitors-User-Enable-Register) ·
+[Arm GIC architecture specification](https://documentation-service.arm.com/static/67eaa4d098aa3c3b6eea7351#page=191).
 
 The [PSTATE fixture](../tests/fixtures/aarch64-pstate.tsv) covers all 186
 allocated words. The shared regression also checks the other 838 selectors

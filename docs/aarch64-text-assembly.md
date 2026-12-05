@@ -246,6 +246,8 @@ uses the same overlap checks as the base exclusive store.
 System-register operands accept the names in the [shared register table](../crates/hiewbie-core/src/aarch64_system.rs) or
 `S<op0>_<op1>_C<CRn>_C<CRm>_<op2>` with `op0` equal to 2 or 3.
 Read-only named registers such as MIDR_EL1 and CNTVCT_EL0 reject named writes.
+The PMUv3 and GICv3 table also checks access directions, including read-only
+PMCEID and ICC_IAR registers and write-only PMSWINC and ICC_EOIR registers.
 CNTFRQ_EL0 and TPIDRRO_EL0 accept architecturally encoded privileged writes.
 Numeric register operands preserve explicit field values. MRRS and MSRR
 require an even X register and its successor. SYSP and TLBIP also accept
