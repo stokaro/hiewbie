@@ -784,7 +784,8 @@ F8 opens the two-column summary. F2 Flags reads the CPU and target OS,
 byte and word order, format level, version, checksums, and module flags.
 Enter or Esc returns to the summary. F6 opens the object table with page
 indices, sizes, bases, and flags. Enter follows the selected object's
-checked stored page. Esc returns to the summary. F7 Import lists the
+checked stored page. Decode starts at that page's first byte. Esc returns
+to the summary. F7 Import lists the
 referenced module names in import-table order. Enter or Esc closes the
 list, and R follows a module's original counted name. T still exposes the
 procedure names and relocation records. F9 Export lists one row per

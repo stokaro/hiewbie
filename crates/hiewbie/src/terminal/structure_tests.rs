@@ -2579,6 +2579,56 @@ fn linear_hex_title_and_rows_follow_checked_entry_addresses() {
 }
 
 #[test]
+fn linear_object_jump_starts_decode_at_the_selected_object() {
+    let mut original = linear::sample(true);
+    let second = linear::SECOND_PAGE + 0x20;
+    linear::word(&mut original, linear::PAGES + 4, 0x20);
+    linear::dword(
+        &mut original,
+        linear::PAGES + 24,
+        ((second - linear::DATA) >> 4) as u32,
+    );
+    linear::word(&mut original, linear::PAGES + 28, 0x20);
+    linear::word(&mut original, linear::PAGES + 30, 0);
+    original[second] = 0xcc;
+
+    let mut ui = ui(&original);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    let entry = screen(&mut ui, 80, 25);
+    assert!(
+        entry.lines().nth(1).unwrap().contains(".00010010: C3"),
+        "{entry}"
+    );
+    assert!(entry.contains(".00030000: CC"), "{entry}");
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor().get(), second as u64);
+    let selected = screen(&mut ui, 80, 25);
+    assert!(
+        selected.lines().nth(1).unwrap().contains(".00030000: CC"),
+        "{selected}"
+    );
+
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), linear::ENTRY as u64);
+    let returned = screen(&mut ui, 80, 25);
+    assert!(
+        returned.lines().take(8).eq(entry.lines().take(8)),
+        "{returned}"
+    );
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn linear_flags_and_dos_stub_match_the_observed_panel_workflow() {
     for (width, height) in [(80, 25), (100, 35)] {
         for lx in [false, true] {

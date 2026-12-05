@@ -1868,16 +1868,21 @@ impl<S: ByteSource> Ui<S> {
                             Command::GotoStructure(selection),
                             "Moved to the structure's checked target bytes",
                         );
-                        if close
-                            && matches!(
-                                dialog.page,
-                                AnalysisPage::NeSegments | AnalysisPage::LinearObjects
-                            )
-                            && self.editor.mode() == ViewMode::Hex
-                        {
-                            self.top = self.editor.cursor().get();
-                            self.hex_unaligned = false;
-                            self.show_hex_message = false;
+                        if close {
+                            match (dialog.page, self.editor.mode()) {
+                                (
+                                    AnalysisPage::NeSegments | AnalysisPage::LinearObjects,
+                                    ViewMode::Hex,
+                                ) => {
+                                    self.top = self.editor.cursor().get();
+                                    self.hex_unaligned = false;
+                                    self.show_hex_message = false;
+                                }
+                                (AnalysisPage::LinearObjects, ViewMode::Code) => {
+                                    self.top = self.editor.cursor().get();
+                                }
+                                _ => {}
+                            }
                         }
                     }
                 }
