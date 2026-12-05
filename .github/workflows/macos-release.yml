@@ -1,0 +1,216 @@
+name: macOS signed candidates
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/macos-release.yml'
+      - '.github/workflows/rust.yml'
+      - 'build/macos/**'
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      APPLE_CERTIFICATE_BASE64:
+        required: true
+      APPLE_CERTIFICATE_PASSWORD:
+        required: true
+      APPLE_TEAM_ID:
+        required: true
+      APPLE_SIGNING_IDENTITY:
+        required: true
+      APPLE_API_KEY:
+        required: true
+      APPLE_API_KEY_ID:
+        required: true
+      APPLE_API_ISSUER_ID:
+        required: true
+
+# These are candidate artifacts. The full-matrix release gate still owns publication.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    name: Check signing failure and cleanup behavior
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s build/macos -p 'test_*.py' -v
+
+  plan:
+    name: Read macOS targets
+    if: ${{ github.repository == 'stokaro/hiewbie' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+      toolchain: ${{ steps.targets.outputs.toolchain }}
+      universal_runner: ${{ steps.targets.outputs.universal_runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: targets
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          python3 - <<'PY'
+          import json, os, tomllib
+          from pathlib import Path
+          manifest = json.loads(Path('build/targets.json').read_text())
+          rows = [row for row in manifest['targets'] if row['runtime']['system'] == 'macos']
+          assert {row['triple'] for row in rows} == {'aarch64-apple-darwin', 'x86_64-apple-darwin'}
+          toolchain = tomllib.loads(Path(manifest['toolchain_source']).read_text())['toolchain']['channel']
+          version = tomllib.loads(Path('Cargo.toml').read_text())['workspace']['package']['version']
+          ref = os.environ['RELEASE_REF']
+          if ref.startswith('refs/tags/') and ref != f'refs/tags/v{version}':
+              raise SystemExit('Release tag must match the workspace version')
+          entries = [{'target': row['triple'], 'runner': row['ci']['runner'], 'host': row['ci']['host']} for row in rows]
+          arm = next(row for row in entries if row['target'] == 'aarch64-apple-darwin')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('matrix=' + json.dumps({'include': entries}, separators=(',', ':')) + '\n')
+              output.write(f'toolchain={toolchain}\nuniversal_runner={arm["runner"]}\n')
+          PY
+
+  native:
+    name: Sign and notarize ${{ matrix.target }}
+    needs: [tests, plan]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 70
+    env:
+      RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.toolchain }}-${{ matrix.host }}
+      BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned native toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Build native release executable and record provenance
+        run: python3 build/macos/candidate.py build --target "$BUILD_TARGET" --out "$RUNNER_TEMP/macos-candidate"
+      - name: Sign and notarize the exact executable
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: python3 build/macos/sign.py sign "$RUNNER_TEMP/macos-candidate/hiewbie" "$RUNNER_TEMP/macos-candidate/signing"
+      - name: Package signed bytes and exercise the extracted command
+        run: python3 build/macos/candidate.py package --target "$BUILD_TARGET" --out "$RUNNER_TEMP/macos-candidate"
+      - name: Remove temporary signing credentials
+        if: ${{ always() }}
+        run: python3 build/macos/sign.py cleanup "$RUNNER_TEMP"
+      - name: Retain signed candidate and exact-byte evidence
+        if: ${{ success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-macos-${{ matrix.target }}
+          path: ${{ runner.temp }}/macos-candidate
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain incomplete signing diagnostics
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-diagnostics-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/macos-candidate/*.json
+            ${{ runner.temp }}/macos-candidate/*.txt
+            ${{ runner.temp }}/macos-candidate/*.log
+            ${{ runner.temp }}/macos-candidate/signing
+            ${{ runner.temp }}/macos-candidate/runtime-*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  universal:
+    name: Sign and notarize universal CLI
+    needs: [plan, native]
+    runs-on: ${{ needs.plan.outputs.universal_runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: hiewbie-macos-*
+          path: ${{ runner.temp }}/macos-inputs
+      - name: Combine both validated inputs before signing
+        run: python3 build/macos/candidate.py universal-inputs --inputs "$RUNNER_TEMP/macos-inputs" --out "$RUNNER_TEMP/universal-candidate"
+      - name: Sign and notarize the universal executable
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: python3 build/macos/sign.py sign "$RUNNER_TEMP/universal-candidate/hiewbie" "$RUNNER_TEMP/universal-candidate/signing"
+      - name: Archive notarized universal bytes and checksums
+        run: python3 build/macos/candidate.py universal-package --out "$RUNNER_TEMP/universal-candidate"
+      - name: Remove temporary signing credentials
+        if: ${{ always() }}
+        run: python3 build/macos/sign.py cleanup "$RUNNER_TEMP"
+      - name: Retain universal candidate
+        if: ${{ success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-universal-macos
+          path: ${{ runner.temp }}/universal-candidate
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain incomplete universal diagnostics
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-diagnostics-universal
+          path: |
+            ${{ runner.temp }}/universal-candidate/*.json
+            ${{ runner.temp }}/universal-candidate/*.log
+            ${{ runner.temp }}/universal-candidate/signing
+          if-no-files-found: ignore
+          retention-days: 14
+
+  verify-universal:
+    name: Exercise universal CLI on ${{ matrix.target }}
+    needs: [plan, universal]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hiewbie-universal-macos
+          path: ${{ runner.temp }}/universal-candidate
+      - name: Check archive bytes, signature, native execution, and PTY cleanup
+        run: python3 build/macos/candidate.py verify --target "$BUILD_TARGET" --out "$RUNNER_TEMP/universal-candidate"
+      - name: Retain native universal runtime evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: universal-runtime-${{ matrix.target }}
+          path: ${{ runner.temp }}/universal-candidate/runtime-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 14
