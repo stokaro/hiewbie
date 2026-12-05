@@ -1255,8 +1255,9 @@ logical EOF in the editor title. A backward miss opens `None` at the current pos
 Either alert retains the cursor and the displayed rows. Dismissing it restores
 the ordinary title without running the key's normal command. Backspace returns
 from a move made by Other. Ctrl+F7 runs Other in view mode. In edit mode it
-belongs to CrySet. The transformation settings UI has its own backlog item
-([#57](https://github.com/stokaro/hiewbie/issues/57)).
+belongs to [CrySet](crypt.md). Alt+F3 opens CryBlk in Hex and Code view
+with a completed mark. In edit mode, F7 Crypt previews a transform starting
+at the cursor.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume after the full match when searching forward in the terminal. Backward

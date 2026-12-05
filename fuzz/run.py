@@ -75,7 +75,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cargo", default="cargo", help="Cargo executable or environment wrapper")
     parser.add_argument("--output", type=Path, default=ROOT / "fuzz/results")
-    parser.add_argument("--target", action="append", help="Repeat to select targets; default: all five")
+    parser.add_argument("--target", action="append", help="Repeat to select targets; default: all configured targets")
     parser.add_argument("--seconds", type=int, help="Per-target libFuzzer budget, 1..3600")
     parser.add_argument("--campaign", action="store_true", help="Use the scheduled budget")
     args = parser.parse_args()

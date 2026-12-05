@@ -1,6 +1,6 @@
 use std::{fmt, io};
 
-use crate::assembly::AssemblyError;
+use crate::{assembly::AssemblyError, transform::TransformError};
 
 /// A checked core operation failed without changing the logical document.
 #[derive(Debug)]
@@ -30,6 +30,8 @@ pub enum Error {
     Unavailable(&'static str),
     /// A textual instruction could not be assembled.
     Assembly(AssemblyError),
+    /// A Crypt program, byte range, or preview is invalid.
+    Transform(TransformError),
     /// A block command is unavailable in the current state.
     Block(&'static str),
     /// Read-only sessions cannot edit or request persistence.
@@ -83,6 +85,7 @@ impl fmt::Display for Error {
             Self::Analysis(reason) => formatter.write_str(reason),
             Self::Unavailable(reason) => formatter.write_str(reason),
             Self::Assembly(error) => error.fmt(formatter),
+            Self::Transform(error) => error.fmt(formatter),
             Self::Block(reason) => formatter.write_str(reason),
             Self::ReadOnly => formatter.write_str("the document is open read-only"),
             Self::EditingInProgress => formatter.write_str("finish editing before opening a file"),
@@ -110,6 +113,7 @@ impl std::error::Error for Error {
         match self {
             Self::Io(error) => Some(error),
             Self::Assembly(error) => Some(error),
+            Self::Transform(error) => Some(error),
             _ => None,
         }
     }
@@ -118,5 +122,11 @@ impl std::error::Error for Error {
 impl From<io::Error> for Error {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
+    }
+}
+
+impl From<TransformError> for Error {
+    fn from(error: TransformError) -> Self {
+        Self::Transform(error)
     }
 }

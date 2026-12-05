@@ -52,3 +52,10 @@ bench = false
 [profile.release]
 debug = 1
 overflow-checks = true
+
+[[bin]]
+name = "crypt"
+path = "fuzz_targets/crypt.rs"
+test = false
+doc = false
+bench = false

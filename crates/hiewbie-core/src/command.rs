@@ -93,6 +93,8 @@ impl fmt::Display for ViewMode {
 
 mod assembly_patch;
 mod block_fill;
+mod transform;
+pub use transform::TransformAction;
 mod block_import;
 mod block_transfer;
 mod catalog;
@@ -263,6 +265,7 @@ pub enum ViewControl {
     Goto,
     Search,
     RepeatSearch,
+    Crypt(TransformAction),
     ReverseSearch,
     FindDifferentByte,
     Header,
@@ -342,6 +345,9 @@ pub struct Editor<S: ByteSource> {
     reference_list: Option<ReferenceList>,
     block: Option<BlockMark>,
     block_fill: Option<BlockFill>,
+    transform: Option<transform::TransformJob>,
+    transform_registers: [u64; 16],
+    transform_resume: Option<(crate::transform::TransformProgram, usize)>,
     block_transfer: Option<PendingTransfer>,
     bookmarks: Bookmarks,
     navigation: NavigationHistory,
@@ -367,6 +373,9 @@ impl<S: ByteSource> Editor<S> {
             reference_list: None,
             block: None,
             block_fill: None,
+            transform: None,
+            transform_registers: [0; 16],
+            transform_resume: None,
             block_transfer: None,
             bookmarks: Bookmarks::default(),
             navigation: NavigationHistory::default(),
@@ -600,6 +609,18 @@ impl<S: ByteSource> Editor<S> {
         use ViewControl::*;
 
         match control {
+            Crypt(_) if self.mode == ViewMode::Text => Some("Use Hex or Code mode for Crypt"),
+            Crypt(TransformAction::Block) if self.is_editing() => {
+                Some("Finish the edit transaction first")
+            }
+            Crypt(TransformAction::Block)
+                if self.block_selection().is_none_or(|block| block.is_marking) =>
+            {
+                Some("Finish marking a block before opening CryBlk")
+            }
+            Crypt(TransformAction::Value | TransformAction::Settings) if !self.is_editing() => {
+                Some("Begin an edit transaction first")
+            }
             Insert if self.mode == ViewMode::Text => Some("Available in Hex or Decode"),
             Insert if self.is_read_only() => Some("The document is read-only"),
             TextWrap | TextLineFeed | TextTables | TextEncoding | TextTabs
