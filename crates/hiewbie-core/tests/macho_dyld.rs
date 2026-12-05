@@ -7,3 +7,8 @@ mod dyld_fixture;
 fn unreadable_import_names_leave_checked_bindings_and_rebases() {
     assert_eq!(conformance::check_independent_chains(), 3);
 }
+
+#[test]
+fn segmented_chains_keep_physical_slots_and_checked_preferred_targets() {
+    assert_eq!(conformance::check_segmented_chains(), 7);
+}

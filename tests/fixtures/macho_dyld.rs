@@ -16,6 +16,62 @@ pub const NLIST: usize = 0x0d00;
 pub const STRINGS: usize = 0x0d20;
 pub const POOL: usize = CHAIN + 68;
 pub const CHAIN_COMMAND: usize = 32 + 72 + 48 + 16;
+pub const TARGET_FILE: usize = 0x1000;
+pub const TARGET_VM: u64 = BASE + 0x9000;
+pub const NEXT_FILE: usize = 0x1100;
+
+pub fn segmented() -> Vec<u8> {
+    let segment = |name: &[u8], address, file| {
+        let mut bytes = command(0x19, 72);
+        bytes[8..8 + name.len()].copy_from_slice(name);
+        put64(&mut bytes, 24, address);
+        put64(&mut bytes, 32, 0x100);
+        put64(&mut bytes, 40, file);
+        put64(&mut bytes, 48, 0x80);
+        put32(&mut bytes, 56, 7);
+        put32(&mut bytes, 60, 5);
+        bytes
+    };
+    let mut bytes = image(
+        0x0100_000c,
+        &[
+            payload(0x8000_0033, EXPORT, 41),
+            payload(0x8000_0034, CHAIN, 96),
+            segment(b"__TARGET", TARGET_VM, TARGET_FILE as u64),
+            segment(b"__NEXT", TARGET_VM + 0x100, NEXT_FILE as u64),
+        ],
+        false,
+    );
+    bytes.resize(NEXT_FILE + 0x80, 0);
+    exports(&mut bytes);
+    put32(&mut bytes, CODE, 0xd65f_03c0);
+    put32(&mut bytes, TARGET_FILE + 0x28, 0xd65f_03c0);
+    put32(&mut bytes, TARGET_FILE + 0x30, 0xd65f_03c0);
+    put32(&mut bytes, CHAIN + 4, 32);
+    put32(&mut bytes, CHAIN + 8, 96);
+    put32(&mut bytes, CHAIN + 12, 96);
+    put32(&mut bytes, CHAIN + 20, 1);
+    put32(&mut bytes, CHAIN + 32, 3);
+    put32(&mut bytes, CHAIN + 36, 16);
+    put32(&mut bytes, CHAIN + 44, 40);
+    for (record, segment_offset, first) in [(48, 0, SLOT), (72, 0x9100, 0)] {
+        let record = CHAIN + record;
+        put32(&mut bytes, record, 24);
+        put16(&mut bytes, record + 4, 0x1000);
+        put16(&mut bytes, record + 6, 14);
+        put64(&mut bytes, record + 8, segment_offset);
+        put16(&mut bytes, record + 20, 1);
+        put16(&mut bytes, record + 22, first as u16);
+    }
+
+    // Pinned Apple's format 14 uses a 28-bit in-segment offset, a
+    // four-bit segment ordinal, and a 12-bit next delta in four-byte units.
+    put64(&mut bytes, SLOT, (3 << 51) | (1 << 28) | 0x28);
+    put64(&mut bytes, SLOT + 12, 0x8015_1234_1000_0030);
+    put64(&mut bytes, SLOT + 20, (1 << 28) | 0x100);
+    put64(&mut bytes, NEXT_FILE, (1 << 28) | 0x48);
+    bytes
+}
 
 pub fn opaque_names(encoding: u32) -> Vec<u8> {
     // zlib.compress(b"_target\0") generated independently with Python.

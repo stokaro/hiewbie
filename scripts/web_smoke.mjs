@@ -2649,6 +2649,30 @@ try {
     assert.deepEqual(await readFile(opaquePoolFixture), opaquePoolBytes);
     console.log("PASS: Chromium followed a checked Mach-O rebase next to a bind with an unreadable name.");
 
+    const segmentedFixture = join(directory, "arm64e-segmented.macho");
+    const segmentedBytes = Buffer.from(authRebaseBytes);
+    segmentedBytes.writeUInt16LE(14, 0x32e);
+    segmentedBytes.writeBigUInt64LE(0x0018000000000100n, 0x200);
+    segmentedBytes.writeBigUInt64LE(0x8005123400000100n, 0x20c);
+    await writeFile(segmentedFixture, segmentedBytes);
+    await selectFile("#file", segmentedFixture);
+    await poll("the arm64e segmented fixups", async () =>
+        (await text("#filename")) === "arm64e-segmented.macho");
+    await mode("Hex");
+    await goto("100");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000000200.*0001000000001800/);
+    assert.match(await text(referenceRows), /000000000000020C.*0001000034120580/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000200");
+    await key("Backspace");
+    await waitPosition("0000000000000100");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(segmentedFixture), segmentedBytes);
+    console.log("PASS: Chromium resolved both arm64e segmented rebase slots with a four-byte stride.");
+
     const inlineDataFixture = join(directory, "inline-data.macho");
     const inlineData = Buffer.alloc(0x300);
     for (const [at, value] of [

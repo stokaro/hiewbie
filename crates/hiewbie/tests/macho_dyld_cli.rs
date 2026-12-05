@@ -55,4 +55,14 @@ fn dyld_records_list_checked_slots_and_separate_structure_payloads() {
     assert!(symbols.contains("unsupported Mach-O chained symbol pool encoding"));
     assert!(run(&["--dump", "--offset", "0xB44"]).contains("78 9C 8B 2F"));
     assert_eq!(fs::read(&path).unwrap(), bytes);
+
+    let bytes = fixture::segmented();
+    fs::write(&path, &bytes).unwrap();
+    let symbols = run(&["--symbols"]);
+    assert!(symbols.contains("Record: FO 0000000000000800+8; LC_DYLD_CHAINED_FIXUPS"));
+    assert!(symbols.contains("VA 0000000100009028; file FO 0000000000001028"));
+    assert!(symbols.contains("Record: FO 000000000000080C+8; LC_DYLD_CHAINED_FIXUPS"));
+    assert!(symbols.contains("authenticated key 2, diversity 0x1234, address diversity true"));
+    assert!(symbols.contains("segment 1, offset 0x30; preferred rebase target 0x100009030"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }

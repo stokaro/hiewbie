@@ -584,8 +584,9 @@ impl SegmentLoad {
                 info.offset + 4,
             ));
         }
-        if !matches!(format, 1 | 2 | 3 | 6 | 9 | 12)
+        if !matches!(format, 1 | 2 | 3 | 6 | 9 | 12 | 14)
             || (format == 3) != (layout.image.bitness == 32)
+            || (format == 14 && layout.image.machine != Machine::Aarch64)
             || endian != Endian::Little
         {
             if let Some(sources) = &mut output.dyld_reference_sources {
@@ -785,6 +786,47 @@ struct Pages<'a> {
 }
 
 impl Pages<'_> {
+    fn preferred_rebase<S: ByteSource>(
+        &self,
+        reader: &Reader<'_, S>,
+        target: u64,
+        origin: RebaseBase,
+        at: u64,
+    ) -> Result<(VirtualAddress, Option<u64>), FormatError> {
+        let image = self.layout.image;
+        let (base, segment) = match origin {
+            RebaseBase::Absolute => (0, None),
+            RebaseBase::Image => (self.base, None),
+            RebaseBase::Segment(index) => {
+                let segment = self.layout.metadata.segments.get(index).ok_or_else(|| {
+                    reader.invalid("Mach-O chained rebase target segment index is invalid", at)
+                })?;
+                if target > segment.memory_size {
+                    return Err(reader.invalid(
+                        "Mach-O chained rebase target offset exceeds its segment",
+                        at,
+                    ));
+                }
+                (segment.address, Some(segment))
+            }
+        };
+        let address = base
+            .checked_add(target)
+            .map(VirtualAddress::new)
+            .ok_or_else(|| reader.invalid("Mach-O chained rebase target overflows", at))?;
+        let file = if let Some(segment) = segment {
+            // Validate backing within the named segment, including when a
+            // one-past-end address lies in a different mapped segment.
+            segment
+                .pointer(image, reader, target, 1, at)
+                .ok()
+                .map(|(_, file)| file)
+        } else {
+            reader.va(image, address, 1).ok()
+        };
+        Ok((address, file))
+    }
+
     fn emit<S: ByteSource>(
         &self,
         reader: &mut Reader<'_, S>,
@@ -824,11 +866,7 @@ impl Pages<'_> {
                 entry.target = SymbolTarget::ImportSlot(slot);
                 entry
             }
-            Value::Rebase {
-                target,
-                relative,
-                top,
-            } => {
+            Value::Rebase { target, base, top } => {
                 let nonpointer = self.format == 3
                     && self.max_valid_pointer != 0
                     && target > self.max_valid_pointer;
@@ -840,17 +878,14 @@ impl Pages<'_> {
                     detail.push_str(&format!("; 32-bit non-pointer value 0x{value:X}"));
                     "Non-pointer"
                 } else {
-                    let address = if relative {
-                        self.base.checked_add(target)
-                    } else {
-                        Some(target)
+                    if let RebaseBase::Segment(index) = base {
+                        detail.push_str(&format!("; segment {index}, offset 0x{target:X}"));
                     }
-                    .ok_or_else(|| reader.invalid("Mach-O chained rebase target overflows", at))?;
-                    let address = VirtualAddress::new(address);
+                    let (address, file) = self.preferred_rebase(reader, target, base, at)?;
                     detail.push_str(&format!("; preferred rebase target 0x{:X}; high byte 0x{top:02X}; runtime value unavailable", address.get()));
                     let image = self.layout.image;
                     if top == 0
-                        && let Ok(file) = reader.va(image, address, 1)
+                        && let Some(file) = file
                     {
                         if pointer.auth.is_none() {
                             target_to_follow = SymbolTarget::Virtual(address);
@@ -911,9 +946,16 @@ enum Value {
     },
     Rebase {
         target: u64,
-        relative: bool,
+        base: RebaseBase,
         top: u64,
     },
+}
+
+#[derive(Clone, Copy)]
+enum RebaseBase {
+    Absolute,
+    Image,
+    Segment(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -929,7 +971,11 @@ fn decode(
     word: u64,
     at: u64,
 ) -> Result<Pointer, FormatError> {
-    let mut auth = None;
+    let auth = (matches!(format, 1 | 9 | 12 | 14) && word >> 63 != 0).then_some(Authentication {
+        diversity: word >> 32 & 0xffff,
+        address_diversity: word >> 48 & 1 != 0,
+        key: word >> 49 & 3,
+    });
     let reserved = || reader.invalid("reserved Mach-O chained pointer bits are nonzero", at);
     let (next, value) = match format {
         3 => {
@@ -941,7 +987,7 @@ fn decode(
             } else {
                 Value::Rebase {
                     target: word & 0x3ff_ffff,
-                    relative: false,
+                    base: RebaseBase::Absolute,
                     top: 0,
                 }
             };
@@ -962,20 +1008,30 @@ fn decode(
                 }
                 Value::Rebase {
                     target: word & ((1 << 36) - 1),
-                    relative: format == 6,
+                    base: if format == 6 {
+                        RebaseBase::Image
+                    } else {
+                        RebaseBase::Absolute
+                    },
                     top: word >> 36 & 0xff,
                 }
             };
             (word >> 51 & 0xfff, value)
         }
-        _ => {
-            if word >> 63 != 0 {
-                auth = Some(Authentication {
-                    diversity: word >> 32 & 0xffff,
-                    address_diversity: word >> 48 & 1 != 0,
-                    key: word >> 49 & 3,
-                });
+        14 => {
+            if auth.is_none() && word >> 32 & 0x7_ffff != 0 {
+                return Err(reserved());
             }
+            (
+                word >> 51 & 0xfff,
+                Value::Rebase {
+                    target: word & 0x0fff_ffff,
+                    base: RebaseBase::Segment((word >> 28 & 0xf) as usize),
+                    top: 0,
+                },
+            )
+        }
+        _ => {
             let value = if word >> 62 & 1 != 0 {
                 let mask = if format == 12 { 0xff_ffff } else { 0xffff };
                 if word & 0xffff_ffff & !mask != 0 {
@@ -993,13 +1049,17 @@ fn decode(
             } else if auth.is_some() {
                 Value::Rebase {
                     target: word & 0xffff_ffff,
-                    relative: true,
+                    base: RebaseBase::Image,
                     top: 0,
                 }
             } else {
                 Value::Rebase {
                     target: word & ((1 << 43) - 1),
-                    relative: format != 1,
+                    base: if format == 1 {
+                        RebaseBase::Absolute
+                    } else {
+                        RebaseBase::Image
+                    },
                     top: word >> 43 & 0xff,
                 }
             };

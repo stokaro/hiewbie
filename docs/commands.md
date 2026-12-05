@@ -2055,7 +2055,9 @@ the same bytes as instructions. [Mach-O data records](format-records.md#mach-o32
 Mach-O covers classic pointer rebases and supported untagged chained
 rebases. An arm64e authenticated local rebase can match a preferred destination
 with an unambiguous file mapping. Its relocation hit opens the encoded eight-byte
-slot in Hex. The encoded slot supplies no signed runtime branch value.
+slot in Hex. Format 14 resolves that preferred address within the segment
+named by the stored word. The encoded slot supplies no signed runtime
+branch value.
 The record offset is the emitting opcode for classic rebases and the encoded
 word for chained rebases. F6 and the result list read load-command records,
 classic dyld streams, classic and chained pointer slots, and indirect symbols

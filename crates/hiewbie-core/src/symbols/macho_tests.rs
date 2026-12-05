@@ -1655,6 +1655,54 @@ fn fat64_chained_pool_and_slots_keep_their_selected_member_provenance() {
 }
 
 #[test]
+fn fat64_segmented_targets_use_the_selected_members_segments() {
+    use dyld_fixture as f;
+
+    let member = f::segmented();
+    let start = (1_u64 << 32) + 0x1000;
+    let endian = Endian::Big;
+    let mut prefix = vec![0; 40];
+    put32(&mut prefix, 0, 0xcafe_babf, endian);
+    put32(&mut prefix, 4, 1, endian);
+    put32(&mut prefix, 8, 0x0100_000c, endian);
+    put64(&mut prefix, 16, start, endian);
+    put64(&mut prefix, 24, member.len() as u64, endian);
+    put32(&mut prefix, 32, 12, endian);
+    let mut editor = Editor::new(
+        Document::new(Sparse {
+            prefix,
+            member,
+            member_offset: start,
+            bytes_read: 0,
+        }),
+        false,
+    );
+    editor.refresh_symbols();
+    let table = editor.symbols().unwrap();
+    let find = |slot: usize| {
+        table
+            .entries
+            .iter()
+            .position(|row| row.record.offset.get() == start + slot as u64)
+            .unwrap()
+    };
+    let direct = find(f::SLOT);
+    let authenticated = find(f::SLOT + 12);
+    let code = FileOffset::new(start + f::TARGET_FILE as u64 + 0x28);
+    editor.dispatch(Command::GotoSymbol(direct)).unwrap();
+    assert_eq!(editor.cursor(), code);
+    let history = editor.navigation_order();
+    assert!(editor.dispatch(Command::GotoSymbol(authenticated)).is_err());
+    assert_eq!(editor.cursor(), code);
+    assert_eq!(editor.navigation_order(), history);
+    editor
+        .dispatch(Command::GotoSymbolRecord(authenticated))
+        .unwrap();
+    assert_eq!(editor.cursor().get(), start + f::SLOT as u64 + 12);
+    assert!(editor.document().source().bytes_read < 16 * 1024);
+}
+
+#[test]
 fn malformed_loader_families_leave_independent_rows_and_raw_spans() {
     use dyld_fixture as f;
     for (at, value, expected) in [

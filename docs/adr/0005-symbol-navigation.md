@@ -247,9 +247,18 @@ Chained formats 1, 2, 3, 6, 9, and 12 decode supported plain and authenticated
 layouts in little-endian images of the correct width. Signed addends, top-byte
 tags, and authentication fields remain file facts. Authenticated or tagged
 rebases retain their preferred target in the detail without a navigable
-runtime value. Unsupported pointer layouts retain their segment descriptor
-without inferring slots. Old threaded bind opcodes, firmware and
-shared-cache pointer layouts remain raw.
+runtime value. Format 14 decodes little-endian ARM64 segment-relative
+rebases with four-byte next-delta units and eight-byte slots. The encoded
+ordinal selects the target segment in load-command order. The preferred
+address has a navigation target only when the selected segment backs it
+uniquely. Zero-fill and addresses at the end of a segment retain their
+stored record without a file target. The test corpus verifies an
+authenticated F6 hit, a one-past-end address beside a mapped segment, and
+the exact slot offsets in a fat64 member above 4 GiB. Unsupported pointer
+layouts retain their segment descriptor without inferring slots. Old
+threaded bind opcodes, firmware and shared-cache pointer layouts remain raw.
+[Pinned segmented layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L177-L196) ·
+[Pinned stride and segment addressing](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L721-L758).
 
 An opaque chained name pool has a coverage note and an exact stored
 range in Symbols. Checked table entries and bind slots use the encoded

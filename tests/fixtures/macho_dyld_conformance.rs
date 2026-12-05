@@ -9,6 +9,136 @@ use hiewbie_core::{
     ViewMode, symbols,
 };
 
+pub fn check_segmented_chains() -> usize {
+    let original = f::segmented();
+    let file = |offset: usize| FileOffset::new(offset as u64);
+    let mut document = Document::new(MemorySource::new(original.clone()));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    let rebase = |slot| {
+        table
+            .entries
+            .iter()
+            .find(|row| row.record.offset == file(slot))
+            .unwrap()
+    };
+    let direct = rebase(f::SLOT);
+    assert_eq!(direct.record.len, 8);
+    assert_eq!(
+        direct.target.file_offset(&image),
+        Ok(file(f::TARGET_FILE + 0x28))
+    );
+    assert!(direct.detail.contains("segment 1, offset 0x28"));
+    let authenticated = rebase(f::SLOT + 12);
+    assert_eq!(authenticated.record.len, 8);
+    assert_eq!(authenticated.target, SymbolTarget::Unavailable);
+    assert!(authenticated.detail.contains("segment 1, offset 0x30"));
+    assert!(
+        authenticated
+            .detail
+            .contains("authenticated key 2, diversity 0x1234, address diversity true")
+    );
+    let end = rebase(f::SLOT + 20);
+    assert_eq!(end.target, SymbolTarget::Unavailable);
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(f::TARGET_VM + 0x100)),
+        Ok(file(f::NEXT_FILE)),
+        "the same numeric address is backed in a different segment"
+    );
+    assert_eq!(
+        rebase(f::NEXT_FILE).target.file_offset(&image),
+        Ok(file(f::TARGET_FILE + 0x48))
+    );
+
+    let mut editor = Editor::new(document, false);
+    for (delta, slot) in [(0x28, f::SLOT), (0x30, f::SLOT + 12)] {
+        let preferred = VirtualAddress::new(f::TARGET_VM + delta as u64);
+        let target = file(f::TARGET_FILE + delta);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        assert_eq!(
+            find_reference(&mut editor),
+            SearchProgress::Found(file(slot))
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, file(slot));
+        assert_eq!(hit.record.offset, file(slot));
+        assert_eq!(hit.bytes(), &original[slot..slot + 8]);
+        assert_eq!(hit.destination, preferred);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+    }
+    let target = file(f::TARGET_FILE + 0x30);
+    let auth_slot = file(f::SLOT + 12);
+    editor
+        .document_mut()
+        .overwrite(auth_slot, &0x8015_1234_1000_0090u64.to_le_bytes())
+        .unwrap();
+    assert_eq!(find_reference(&mut editor), SearchProgress::NotFound);
+    assert_eq!(editor.cursor(), target);
+    assert!(editor.document_mut().undo().unwrap());
+    assert_eq!(
+        find_reference(&mut editor),
+        SearchProgress::Found(auth_slot)
+    );
+
+    let mut cases = 1;
+    for (first, reason) in [
+        ((3 << 51) | (15 << 28) | 0x28, "target segment index"),
+        (
+            (3 << 51) | (1 << 28) | 0x101,
+            "target offset exceeds its segment",
+        ),
+        (
+            (3 << 51) | (1 << 32) | (1 << 28) | 0x28,
+            "reserved Mach-O chained pointer bits",
+        ),
+        (
+            (1 << 51) | (1 << 28) | 0x28,
+            "overlapping or repeated Mach-O chained pointer",
+        ),
+        ((0x800 << 51) | (1 << 28) | 0x28, "crosses its page"),
+    ] {
+        let mut bytes = original.clone();
+        f::put64(&mut bytes, f::SLOT, first);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert!(
+            table.notes.iter().any(|note| note.contains(reason)),
+            "{:?}",
+            table.notes
+        );
+        assert!(
+            !table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::SLOT))
+        );
+        assert!(
+            table
+                .entries
+                .iter()
+                .any(|row| row.record.offset == file(f::NEXT_FILE)
+                    && row.target.file_offset(&image) == Ok(file(f::TARGET_FILE + 0x48)))
+        );
+        cases += 1;
+    }
+    let mut bytes = original.clone();
+    f::put64(&mut bytes, f::SLOT, (3 << 51) | (1 << 28) | 0x90);
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    let zero_fill = table
+        .entries
+        .iter()
+        .find(|row| row.record.offset == file(f::SLOT))
+        .unwrap();
+    assert_eq!(zero_fill.target, SymbolTarget::Unavailable);
+    assert!(zero_fill.detail.contains("segment 1, offset 0x90"));
+    cases + 1
+}
+
 pub fn check_independent_chains() -> usize {
     let mut cases = 0;
     for (bytes, problem, pool_length) in [
@@ -124,12 +254,10 @@ pub fn check_independent_chains() -> usize {
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
         assert_eq!((editor.cursor(), editor.mode()), (slot_file, ViewMode::Hex));
         editor.dispatch(Command::Goto(code_file)).unwrap();
-        editor.dispatch(Command::FindReferences).unwrap();
-        let result = (0..512).find_map(|_| match editor.step_search(13).unwrap() {
-            Some(SearchProgress::Pending { .. }) | None => None,
-            result => result,
-        });
-        assert_eq!(result, Some(SearchProgress::Found(rebase_file)));
+        assert_eq!(
+            find_reference(&mut editor),
+            SearchProgress::Found(rebase_file)
+        );
         let hit = editor.reference_relocation().unwrap();
         assert_eq!(hit.source.offset, rebase_file);
         assert_eq!(hit.record.offset, rebase_file);
@@ -158,6 +286,16 @@ pub fn check_independent_chains() -> usize {
         cases += 1;
     }
     cases
+}
+
+fn find_reference(editor: &mut Editor<MemorySource>) -> SearchProgress {
+    editor.dispatch(Command::FindReferences).unwrap();
+    (0..1024)
+        .find_map(|_| match editor.step_search(13).unwrap() {
+            Some(SearchProgress::Pending { .. }) | None => None,
+            result => result,
+        })
+        .expect("Mach-O reference scan completes")
 }
 
 fn overlong_name() -> Vec<u8> {
