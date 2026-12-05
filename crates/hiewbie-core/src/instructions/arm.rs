@@ -41,6 +41,7 @@ mod a64_sve_shift;
 mod a64_sve_vector_multiply;
 mod a64_system;
 mod a64_vector_lookup;
+mod arm_banked;
 mod arm_crc;
 mod arm_literal;
 mod arm_neon;
@@ -384,6 +385,11 @@ fn decode_arm_inner(
         Some(Err((status, reason))) => return fallback_with_reason(bytes, address, status, reason),
         None => None,
     };
+    let banked = match arm_banked::decode(input, thumb, revision) {
+        Some(Ok(decoded)) => Some(decoded),
+        Some(Err((status, reason))) => return fallback_with_reason(bytes, address, status, reason),
+        None => None,
+    };
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
@@ -407,6 +413,7 @@ fn decode_arm_inner(
         .and_then(thumb_transfer::SingleTransfer::nop)
         .map(Ok)
         .or_else(|| coprocessor.map(Ok))
+        .or_else(|| banked.map(Ok))
         .or_else(|| literal.as_ref().map(|literal| Ok(literal.instruction)))
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
@@ -530,6 +537,9 @@ fn decode_arm_inner(
             });
         if coprocessor::names_flags_destination(&decoded) {
             text = text.replacen(", pc,", ", apsr_nzcv,", 1);
+        }
+        if banked.is_some() {
+            arm_banked::correct_text(&mut text);
         }
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);

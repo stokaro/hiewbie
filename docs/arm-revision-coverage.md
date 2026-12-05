@@ -340,10 +340,7 @@ selector belongs to the hint space. A32 immediate writes display the rotated
 value, with all 4,096 immediate fields checked for both PSRs and both storage
 orders. The sampled T32 forms preserve active IT conditions and the
 ARMv6T2 SP restriction. The unrestricted profile retains Armv8-A SP operands.
-These transfers carry no static address operand. The ARMv7VE banked forms
-remain outside the qualified profiles. Unrestricted A32 banked register names
-still need qualification. For example, the backend labels both
-`e1000200` and `e1000300` as `mrs r0, sp_irq` despite their distinct selectors.
+These transfers carry no static address operand.
 [Arm ARMv6 MRS](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=224) ·
 [Arm ARMv6 MSR](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=226) ·
 [Arm A32 and T32 system instructions](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1976)
@@ -358,6 +355,19 @@ and `spsr_fsxc`. HIEW displays mnemonics for the PC and zero-mask SPSR
 cases and marks the damaged fixed-field word `#UD`. Hiewbie displays
 the four stored bytes with an encoding diagnostic in all four cases.
 The T32 checks use the Arm encoding rules and shared replay.
+
+Unrestricted A32 and T32 decode the ARMv7VE banked-register transfers using
+the five-bit selector and the separate saved-status bit. A32 `e1000200`
+selects `r8_usr` and `e1000300` selects `lr_irq`. Both instruction sets use
+the same banked names, including `elr_hyp`. Shared replay checks all 64
+selector and saved-status combinations in both directions, every general
+register value, both byte orders, fixed-bit violations, truncated words,
+and active Thumb IT state. Unallocated selectors retain their raw bytes
+with a diagnostic. Both qualified ARMv6 profiles exclude banked transfers.
+Aligned F6 steps over a wide banked row without generating a target.
+Execution-mode and privilege restrictions require runtime state.
+[Arm banked register allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1961) ·
+[Arm banked MRS and MSR encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1978)
 
 Generic coprocessor instructions retain the selected register numbers, both
 opcode fields where present, and the original instruction width. This covers

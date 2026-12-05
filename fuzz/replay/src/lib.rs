@@ -170,6 +170,7 @@ pub fn replay(target: Target) -> usize {
             + arm_literal_conformance::check_arm_branch_slot_address_limit()
             + arm_system_conformance::check()
             + arm_system_conformance::check_exception_returns()
+            + arm_system_conformance::check_banked_register_transfers()
             + thumb_integer_conformance::check()
             + thumb_integer_conformance::check_thumb_fetch_address_limit()
             + thumb_integer_conformance::check_thumb_link_and_pc_move()

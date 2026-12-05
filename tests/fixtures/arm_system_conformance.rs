@@ -338,6 +338,170 @@ fn check_status_immediates() -> usize {
     cases
 }
 
+pub fn check_banked_register_transfers() -> usize {
+    // Selector order from DDI 0406C.d, tables B9-1 and B9-2.
+    const CORE: [&str; 32] = [
+        "r8_usr", "r9_usr", "r10_usr", "r11_usr", "r12_usr", "sp_usr", "lr_usr", "", "r8_fiq",
+        "r9_fiq", "r10_fiq", "r11_fiq", "r12_fiq", "sp_fiq", "lr_fiq", "", "lr_irq", "sp_irq",
+        "lr_svc", "sp_svc", "lr_abt", "sp_abt", "lr_und", "sp_und", "", "", "", "", "lr_mon",
+        "sp_mon", "elr_hyp", "sp_hyp",
+    ];
+    const SAVED: [&str; 32] = [
+        "", "", "", "", "", "", "", "", "", "", "", "", "", "", "spsr_fiq", "", "spsr_irq", "",
+        "spsr_svc", "", "spsr_abt", "", "spsr_und", "", "", "", "", "", "spsr_mon", "", "spsr_hyp",
+        "",
+    ];
+    const GENERAL: [&str; 16] = [
+        "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "sb", "r10", "fp", "ip", "sp", "lr",
+        "pc",
+    ];
+    let arm_revisions = [ArmRevision::V6, ArmRevision::V6T2];
+    let mut cases = 0;
+    for (saved, names) in [(0, CORE), (1, SAVED)] {
+        for (selector, bank) in names.into_iter().enumerate() {
+            let high = (selector / 16) as u16;
+            let low = (selector % 16) as u16;
+            for (register, general) in GENERAL.into_iter().enumerate() {
+                let reg = register as u16;
+                let mut mrs = 0x1100_0200 | (saved << 22);
+                mrs |= (u32::from(low) << 16) | (u32::from(reg) << 12) | (u32::from(high) << 8);
+                let mut msr = 0x1120_f200 | (saved << 22);
+                msr |= (u32::from(low) << 16) | (u32::from(high) << 8) | u32::from(reg);
+                let tmrs = [
+                    0xf3e0 | ((saved as u16) << 4) | low,
+                    0x8020 | (reg << 8) | (high << 4),
+                ];
+                let tmsr = [
+                    0xf380 | ((saved as u16) << 4) | reg,
+                    0x8020 | (low << 8) | (high << 4),
+                ];
+                for (mode, bytes, expected) in [
+                    (
+                        DecodeMode::Arm,
+                        mrs.to_le_bytes(),
+                        format!("mrsne {general}, {bank}"),
+                    ),
+                    (
+                        DecodeMode::Arm,
+                        msr.to_le_bytes(),
+                        format!("msrne {bank}, {general}"),
+                    ),
+                    (
+                        DecodeMode::Thumb,
+                        thumb_word(tmrs),
+                        format!("mrs.w {general}, {bank}"),
+                    ),
+                    (
+                        DecodeMode::Thumb,
+                        thumb_word(tmsr),
+                        format!("msr.w {bank}, {general}"),
+                    ),
+                ] {
+                    for endian in [Endian::Little, Endian::Big] {
+                        let stored = storage(&bytes, mode, endian);
+                        let row =
+                            decode_one(&stored, VirtualAddress::new(0), mode, endian).unwrap();
+                        assert_eq!(row.bytes(), stored, "{expected}, {endian:?}");
+                        assert_eq!(row.direct_branch, None);
+                        assert_eq!(row.address_operand, None);
+                        if bank.is_empty() || general == "pc" {
+                            assert_eq!(
+                                row.status,
+                                DecodeStatus::InvalidEncoding,
+                                "{expected}, {endian:?}"
+                            );
+                        } else {
+                            assert_eq!(row.status, DecodeStatus::Decoded, "{expected}, {endian:?}");
+                            assert_eq!(row.text, expected, "{endian:?}");
+                        }
+                        cases += 1;
+                        if register == 0 {
+                            for revision in arm_revisions {
+                                let mut editor =
+                                    code_editor(stored.clone(), mode, endian, Some(revision));
+                                let rows = editor.code_rows(1).unwrap();
+                                let row = &rows[0].instruction;
+                                let length =
+                                    if mode == DecodeMode::Thumb && revision == ArmRevision::V6 {
+                                        2
+                                    } else {
+                                        4
+                                    };
+                                assert_eq!(
+                                    row.bytes(),
+                                    &stored[..length],
+                                    "{expected}, {revision:?}"
+                                );
+                                assert_eq!(
+                                    row.status,
+                                    DecodeStatus::Unsupported,
+                                    "{expected}, {revision:?}"
+                                );
+                                assert_eq!(row.direct_branch, None);
+                                assert_eq!(row.address_operand, None);
+                                cases += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for endian in [Endian::Little, Endian::Big] {
+        for (mode, bytes) in [
+            (DecodeMode::Arm, 0xe100_0201u32.to_le_bytes()),
+            (DecodeMode::Arm, 0xe100_0600u32.to_le_bytes()),
+            (DecodeMode::Arm, 0xe120_e200u32.to_le_bytes()),
+            (DecodeMode::Arm, 0xe120_f600u32.to_le_bytes()),
+            (DecodeMode::Thumb, thumb_word([0xf3e0, 0x8021])),
+            (DecodeMode::Thumb, thumb_word([0xf3e0, 0xa020])),
+            (DecodeMode::Thumb, thumb_word([0xf380, 0x8021])),
+            (DecodeMode::Thumb, thumb_word([0xf380, 0xa020])),
+        ] {
+            let stored = storage(&bytes, mode, endian);
+            let row = decode_one(&stored, VirtualAddress::new(0), mode, endian).unwrap();
+            assert_eq!(row.bytes(), stored);
+            assert_eq!(row.status, DecodeStatus::InvalidEncoding);
+            assert_eq!(row.direct_branch, None);
+            assert_eq!(row.address_operand, None);
+            let short = &stored[..3];
+            let row = decode_one(short, VirtualAddress::new(0), mode, endian).unwrap();
+            assert_eq!(row.status, DecodeStatus::Truncated);
+            assert_eq!(row.bytes(), short);
+            cases += 2;
+        }
+
+        // ITE EQ, MRS in the then slot, MSR in the else slot, then B from
+        // offset 10 to offset 16. The banked rows supply no F6 references.
+        let body = [
+            0x0c, 0xbf, 0xe0, 0xf3, 0x20, 0x80, 0x80, 0xf3, 0x30, 0x8e, 1, 0xe0, 0, 0xbf, 0, 0xbf,
+            0, 0xbf,
+        ];
+        let mode = DecodeMode::Thumb;
+        let mut editor = code_editor(storage(&body, mode, endian), mode, endian, None);
+        let rows = editor.code_rows(4).unwrap();
+        assert_eq!(rows[1].instruction.text, "mrseq.w r0, r8_usr");
+        assert_eq!(rows[2].instruction.text, "msrne.w elr_hyp, r0");
+        assert!(rows.iter().all(|row| !row.thumb_it_unknown));
+        assert_eq!(rows[3].offset, FileOffset::new(10));
+        editor.dispatch(Command::Goto(FileOffset::new(16))).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.step_search(1024).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(10)))
+        );
+        cases += 1;
+    }
+    cases
+}
+
+fn thumb_word([first, second]: [u16; 2]) -> [u8; 4] {
+    let [a, b] = first.to_le_bytes();
+    let [c, d] = second.to_le_bytes();
+    [a, b, c, d]
+}
+
 pub fn check_exception_returns() -> usize {
     let mut cases = 0;
     for row in include_str!("arm-exception-return.tsv").lines() {
