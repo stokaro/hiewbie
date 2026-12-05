@@ -1527,8 +1527,10 @@ separate ordinary DLL list and F8 opened the delay DLL list.
 Hiewbie's F10 now starts with the stored data-directory entries and uses F5
 or Enter to open checked payloads in Hex. F9 opens the checked forwarder
 string in Hex and keeps the table entry available through R. Both jumps place
-the destination on the first byte row. The F7 DLL submenus and the remaining
-table layout differences are open.
+the destination on the first byte row. The
+[navigation replay](../evidence/hiew-8.63-windows-pe-hex-navigation.json)
+checks these transitions on both PE classes at both window sizes. The F7 DLL
+submenus and the remaining table layout differences are open.
 
 Generate the two fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The

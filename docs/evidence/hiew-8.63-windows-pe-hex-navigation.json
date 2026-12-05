@@ -1,0 +1,106 @@
+{
+  "scenario": "H21 PE directory and forwarder navigation into Hex",
+  "candidate_commit": "4a77754d64bda8bfac37b7e178c743e2ba3bb560",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "environment": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "x86_64-pc-windows-msvc, Rust 1.90.0, static CRT",
+    "host": "Windows Server Core 2022 x64 console",
+    "input": "Windows console key records",
+    "reference_dimensions": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "candidate_dimensions": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "file_classes": [
+      "PE32",
+      "PE32+"
+    ],
+    "candidate_runs": 20
+  },
+  "checks": [
+    {
+      "keys_from_decode": [
+        "F8",
+        "F10",
+        "F5"
+      ],
+      "row": "Export",
+      "first_hex_row_file_offset": "B00"
+    },
+    {
+      "keys_from_decode": [
+        "F8",
+        "F10",
+        "Enter"
+      ],
+      "row": "Export",
+      "first_hex_row_file_offset": "B00"
+    },
+    {
+      "keys_from_decode": [
+        "F8",
+        "F10",
+        "Down",
+        "Down",
+        "Down",
+        "F5",
+        "Enter",
+        "Esc"
+      ],
+      "row": "Exception",
+      "outcome": "The empty row leaves the directory list open and cursor unchanged. Esc reveals the PE header at the original address."
+    },
+    {
+      "keys_from_decode": [
+        "F8",
+        "F10",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "F5"
+      ],
+      "row": "Security",
+      "first_hex_row_file_offset": "1300",
+      "address_domain": "file offset"
+    },
+    {
+      "keys_from_decode": [
+        "F8",
+        "F9",
+        "Down",
+        "Enter"
+      ],
+      "row": "Forwarded export ordinal 2",
+      "first_hex_row_file_offset": "B90",
+      "external_definition_resolved": false
+    }
+  ],
+  "reference_comparison": "The five navigation outcomes match the observed HIEW behavior. The F10 context keys were observed in the reference at 80 columns, and the forwarder outcome was observed at both widths. The record-oriented panels and F7 DLL submenus still differ.",
+  "additional_checks": {
+    "macos_pty": "Both PE classes saved exactly one edited forwarder byte at B90. The resource-payload save preserved directory, certificate, and overlay bytes. The session restored the terminal settings.",
+    "node_wasm": "Both PE classes exercised the checked forwarder string and the file-only certificate navigation commands.",
+    "workspace": {
+      "tests_passed": 1609,
+      "tests_ignored": 2,
+      "deterministic_replays": 246720
+    },
+    "node_wasm_corpus_replays": 246720
+  }
+}
