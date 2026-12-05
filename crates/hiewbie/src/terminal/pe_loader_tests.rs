@@ -376,3 +376,80 @@ fn pe_import_refer_finds_the_first_slot_instruction_and_preserves_a_miss() {
         assert_eq!(bytes(&mut ui), original);
     }
 }
+
+#[test]
+fn pe_refany_scans_any_checked_slot_after_a_multi_match_name_filter() {
+    for bits in [32, 64] {
+        let mut original = fixture::with_ordinary_import(bits, false, false);
+        let width = usize::from(bits / 8);
+        let code = fixture::CODE;
+        // A non-branch access to a valid slot must not hide a later call.
+        for (at, opcode, operand, slot) in [
+            (code, 0x8b, 0x05, fixture::IAT),
+            (code + 8, 0xff, 0x15, fixture::IAT + width),
+            (code + 16, 0xff, 0x15, fixture::ORDINARY_IAT),
+            (code + 24, 0xff, 0x25, fixture::IAT),
+        ] {
+            original[at..at + 2].copy_from_slice(&[opcode, operand]);
+            let displacement = if bits == 64 {
+                (slot - at - 6) as u32
+            } else {
+                fixture::BASE as u32 + fixture::rva(slot)
+            };
+            fixture::dword(&mut original, at + 2, displacement);
+        }
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let origin = FileOffset::new((code + 24) as u64);
+        ui.dispatch(Command::Goto(origin));
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+
+        // RefAny is inactive with the default mask and with one named match.
+        for mask in ["*", "n*"] {
+            key(&mut ui, KeyCode::F(9));
+            ui.paste(mask);
+            key(&mut ui, KeyCode::Enter);
+            key(&mut ui, KeyCode::F(12));
+            assert!(screen(&mut ui, 100, 25).contains("Parsed imports"));
+            assert!(!ui.editor.is_searching_references());
+            assert_eq!(ui.editor.cursor(), origin);
+        }
+
+        key(&mut ui, KeyCode::F(9));
+        ui.paste("*symbol");
+        key(&mut ui, KeyCode::Enter);
+        let panel = screen(&mut ui, 100, 25);
+        assert!(panel.lines().last().unwrap().contains("12RefAny"));
+        assert!(!panel.contains("#17"), "{panel}");
+        key(&mut ui, KeyCode::F(12));
+        assert!(ui.editor.is_searching_references());
+        assert_eq!(ui.editor.cursor(), origin);
+
+        // The first branch uses the ordinal slot, which the visible list hides.
+        // Ctrl+Enter resumes the same scan and changes the hit's target slot.
+        for (source, slot) in [
+            (code + 8, fixture::IAT + width),
+            (code + 16, fixture::ORDINARY_IAT),
+            (code + 24, fixture::IAT),
+        ] {
+            for _ in 0..16 {
+                if !ui.editor.is_searching_references() {
+                    break;
+                }
+                ui.advance_search();
+            }
+            assert_eq!(ui.editor.cursor().get(), source as u64);
+            let hit = ui.editor.reference_hit().unwrap();
+            assert_eq!(
+                hit.destination.get(),
+                fixture::BASE + u64::from(fixture::rva(slot))
+            );
+            control(&mut ui, KeyCode::Enter);
+        }
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.editor.cursor().get(), (code + 24) as u64);
+        assert!(!ui.editor.is_searching_references());
+        assert_eq!(bytes(&mut ui), original);
+    }
+}

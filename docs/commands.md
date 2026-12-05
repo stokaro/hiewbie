@@ -1421,7 +1421,11 @@ dependency record when names are unavailable.
 
 In the import list, Enter follows the local pointer slot. F11 Refer starts
 the shared reference scan for that slot and shows its first reference.
-A miss or canceled scan preserves the current document position.
+After a name mask matches multiple imports, F12 RefAny finds the first
+x86 call or jump through any checked local import slot. The name mask
+enables the command. The scan can also find imports hidden by either mask.
+Ctrl+Enter or Ctrl+F6 continues that scan in Decode. A miss or canceled
+scan preserves the current document position.
 
 In PE Exports, F2 sorts by ordinal, F3 by the stored address, and F4 by
 the stored name. The address sort uses a forwarder's stored string RVA.

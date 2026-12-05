@@ -141,6 +141,7 @@ enum AnalysisAction {
     SortPeImports(pe_imports::Sort),
     FilterPeImports(pe_imports::MaskField),
     ReferPeImport,
+    ReferAnyPeImport,
     SortPeExports(pe_exports::Sort),
     FilterPeExports,
     ResourceFilter,
@@ -197,7 +198,11 @@ const PE_DIRECTORY_BINDINGS: &[Binding<AnalysisAction>] = &[
         .documented("Follow the selected directory's checked bytes in Hex"),
 ];
 
-fn pe_import_bindings(filtered: bool, can_refer: bool) -> [Binding<AnalysisAction>; 10] {
+fn pe_import_bindings(
+    filtered: bool,
+    can_refer: bool,
+    can_refer_any: bool,
+) -> [Binding<AnalysisAction>; 11] {
     [
         ANALYSIS_HELP,
         Binding::new(
@@ -248,6 +253,12 @@ fn pe_import_bindings(filtered: bool, can_refer: bool) -> [Binding<AnalysisActio
         Binding::new(11, "Refer", AnalysisAction::ReferPeImport)
             .documented("Find a reference to the selected import's checked slot")
             .disabled_if(!can_refer, "This row has no checked import pointer slot"),
+        Binding::new(12, "RefAny", AnalysisAction::ReferAnyPeImport)
+            .documented("Search code for a call or jump through any checked import slot")
+            .disabled_if(
+                !can_refer_any,
+                "Apply a name mask matching multiple x86 imports",
+            ),
     ]
 }
 
@@ -944,6 +955,15 @@ impl<S: ByteSource> Ui<S> {
                                 matches!(table.entries[index].target, SymbolTarget::ImportSlot(_))
                             })
                         }),
+                        !dialog.rows_stale(Some(image))
+                            && matches!(
+                                self.editor.decode_context().mode,
+                                Some(DecodeMode::X86_32 | DecodeMode::X86_64)
+                            )
+                            && dialog
+                                .pe_imports
+                                .as_ref()
+                                .is_some_and(|list| list.can_refer_any()),
                     ),
                     Bar::TwelveSlots,
                     HelpTopic::PeImports,
@@ -1285,6 +1305,19 @@ impl<S: ByteSource> Ui<S> {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(index) = self.symbol_index(dialog) {
                     match self.editor.find_pe_import_references(index) {
+                        Ok(()) => {
+                            self.scan_position = self.editor.reference_scan_position();
+                            return true;
+                        }
+                        Err(error) => self.notice(error.to_string()),
+                    }
+                }
+            }
+            AnalysisAction::ReferAnyPeImport => {
+                if dialog.rows_stale(self.editor.executable()) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else {
+                    match self.editor.find_any_pe_import_references() {
                         Ok(()) => {
                             self.scan_position = self.editor.reference_scan_position();
                             return true;

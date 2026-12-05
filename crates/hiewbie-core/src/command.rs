@@ -1433,6 +1433,60 @@ impl<S: ByteSource> Editor<S> {
         self.start_references(false, Some(offset))
     }
 
+    /// Scan once for code references to any checked local PE import slot.
+    pub fn find_any_pe_import_references(&mut self) -> Result<(), Error> {
+        let image = self
+            .executable()
+            .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
+            .ok_or(Error::Unavailable("Current PE image is unavailable"))?;
+        if !matches!(
+            self.analysis.context().mode,
+            Some(DecodeMode::X86_32 | DecodeMode::X86_64)
+        ) {
+            return Err(Error::Unavailable(
+                "RefAny requires x86-32 or x86-64 Decode",
+            ));
+        }
+        let table = self
+            .symbols()
+            .ok_or(Error::Unavailable("Current PE imports are unavailable"))?;
+        // The symbol table already bounds the number of records. Its checked
+        // slots form a sorted set so one decode pass serves the entire query.
+        let mut slots: Vec<_> = table
+            .entries
+            .iter()
+            .filter_map(|symbol| match symbol.target {
+                SymbolTarget::ImportSlot(slot)
+                    if symbol.kind == SymbolKind::Import
+                        && symbol.target.file_offset(image).is_ok() =>
+                {
+                    Some(slot)
+                }
+                _ => None,
+            })
+            .collect();
+        slots.sort_unstable();
+        slots.dedup();
+        let target = *slots
+            .first()
+            .ok_or(Error::Unavailable("No checked import slots"))?;
+        let offset = image.va_to_file(target).map_err(analysis_error)?;
+        self.check_reference_view(false, Some(offset))?;
+        let mut scan = self.prepare_reference_scan(false, Some(offset))?;
+        scan.use_pe_import_slots(slots.into());
+        self.cancel_search();
+        self.references.pending = Some(scan);
+        Ok(())
+    }
+
+    /// Whether a current completed RefAny lookup can be continued.
+    #[must_use]
+    pub fn can_continue_pe_import_references(&self) -> bool {
+        self.references.resume.as_ref().is_some_and(|scan| {
+            scan.searches_pe_import_slots() && scan.is_current(&self.analysis, &self.document)
+        })
+    }
+
     /// The last published relocation-backed reference in the current revision.
     #[must_use]
     pub fn reference_relocation(&self) -> Option<ReferenceRelocation> {

@@ -2807,6 +2807,13 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char('f' | 'F') if !self.editor.is_editing() => {
                 self.dispatch(Command::ViewControl(ViewControl::Search))
             }
+            KeyCode::Enter | KeyCode::Char('j' | 'J')
+                if key.modifiers == KeyModifiers::CONTROL
+                    && self.code_navigation()
+                    && self.editor.can_continue_pe_import_references() =>
+            {
+                self.dispatch(Command::NextReference)
+            }
             KeyCode::Enter | KeyCode::Char('r' | 'R') if !self.editor.is_editing() => {
                 self.dispatch(Command::ViewControl(ViewControl::RepeatSearch))
             }

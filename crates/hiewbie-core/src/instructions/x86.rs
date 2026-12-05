@@ -522,6 +522,41 @@ pub(crate) fn scan_references(
     )
 }
 
+pub(crate) fn scan_pe_import_slot_references(
+    bytes: &[u8],
+    limit: usize,
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    slots: &[VirtualAddress],
+    strategy: (bool, &mut PointerProbeBudget),
+) -> Result<(usize, Option<(InstructionReference, VirtualAddress)>), Error> {
+    let mut matched_slot = None;
+    let (advanced, hit) = scan_reference_candidates::<Error>(
+        bytes,
+        limit,
+        address,
+        profile,
+        strategy,
+        |_, instruction, _, _, _| {
+            let width = indirect_memory_width(instruction)?;
+            if instruction.op0_kind() != OpKind::Memory
+                || width != (profile.mode.bitness() / 8) as usize
+            {
+                return None;
+            }
+            let slot = static_memory_address(instruction)?;
+            slots.binary_search(&slot).ok()?;
+            matched_slot = Some(slot);
+            Some(Ok(if instruction.is_ip_rel_memory_operand() {
+                ReferenceKind::PcRelative
+            } else {
+                ReferenceKind::AbsoluteMemory
+            }))
+        },
+    )?;
+    Ok((advanced, hit.zip(matched_slot)))
+}
+
 pub(crate) fn scan_dos_references(
     bytes: &[u8],
     limit: usize,

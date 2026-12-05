@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use hiewbie_core::symbols::{Symbol, SymbolKind, SymbolTable};
+use hiewbie_core::symbols::{Symbol, SymbolKind, SymbolTable, SymbolTarget};
 use ratatui::{Frame, layout::Rect};
 
 use super::field::History;
@@ -61,6 +61,7 @@ pub(super) struct ImportList {
     sort: Option<Sort>,
     name: Mask,
     dll: Mask,
+    matching_named_slots: usize,
     input: Option<(MaskField, FilterInput)>,
 }
 
@@ -104,11 +105,18 @@ impl ImportList {
             None => 0..table.entries.len(),
         };
         self.rows.clear();
+        self.matching_named_slots = 0;
         self.rows.extend(range.filter(|&index| {
             let item = &table.entries[index];
-            item.kind.matches_view(Some(SymbolKind::Import))
-                && wildcard_filter::matches(&self.name.value, MaskField::Name.value(item))
-                && wildcard_filter::matches(&self.dll.value, MaskField::Dll.value(item))
+            if !item.kind.matches_view(Some(SymbolKind::Import))
+                || !wildcard_filter::matches(&self.name.value, MaskField::Name.value(item))
+            {
+                return false;
+            }
+            if item.ordinal.is_none() && matches!(item.target, SymbolTarget::ImportSlot(_)) {
+                self.matching_named_slots += 1;
+            }
+            wildcard_filter::matches(&self.dll.value, MaskField::Dll.value(item))
         }));
         if let Some(sort) = self.sort {
             self.rows.sort_unstable_by(|&left, &right| {
@@ -133,6 +141,10 @@ impl ImportList {
         current
             .and_then(|current| self.rows.iter().position(|&index| index == current))
             .unwrap_or(0)
+    }
+
+    pub(super) fn can_refer_any(&self) -> bool {
+        self.name.value != "*" && self.matching_named_slots >= 2
     }
 
     fn mask_state(&self, field: MaskField) -> &Mask {

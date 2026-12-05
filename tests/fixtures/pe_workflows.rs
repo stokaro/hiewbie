@@ -92,6 +92,31 @@ fn imports_sort_sample(bits: u8, machine: u16) -> Vec<u8> {
     bytes
 }
 
+fn imports_reference_sample(bits: u8, machine: u16, leading_load: bool) -> Vec<u8> {
+    let mut bytes = imports_sort_sample(bits, machine);
+    // Keep the delayed slot's call at 0x240 between two different ordinary slots.
+    // The later jump gives the first slot a second reference for continuation.
+    let load = leading_load.then_some((0x210, 0xae0, [0x8b, 0x05]));
+    for (at, slot, opcode) in [
+        (0x224, 0xae0, [0xff, 0x15]),
+        (0x264, 0xa60, [0xff, 0x15]),
+        (0x280, 0xae0, [0xff, 0x25]),
+    ]
+    .into_iter()
+    .chain(load)
+    {
+        bytes[at..at + 2].copy_from_slice(&opcode);
+        let operand = if bits == 64 {
+            (slot - at - 6) as u32
+        } else {
+            loader::BASE as u32 + rva(slot)
+        };
+        dword(&mut bytes, at + 2, operand);
+    }
+    dword(&mut bytes, 0x98 + 16, rva(0x264));
+    bytes
+}
+
 fn main() -> std::io::Result<()> {
     let output = std::env::args_os()
         .nth(1)
@@ -118,6 +143,14 @@ fn main() -> std::io::Result<()> {
         std::fs::write(
             output.join(format!("imports-sort-{bits}.exe")),
             imports_sort_sample(bits, machine),
+        )?;
+        std::fs::write(
+            output.join(format!("imports-refany-{bits}.exe")),
+            imports_reference_sample(bits, machine, false),
+        )?;
+        std::fs::write(
+            output.join(format!("imports-refany-mov-{bits}.exe")),
+            imports_reference_sample(bits, machine, true),
         )?;
     }
     Ok(())

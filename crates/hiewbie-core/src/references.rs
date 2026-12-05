@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::analysis::{Analysis, BranchInstruction, InstructionWindow, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
@@ -7,7 +9,8 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, InstructionProfile,
     MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands, decode_reference_candidate,
-    scan_dos_references, scan_ne_references, scan_references, thumb_encoded_width,
+    scan_dos_references, scan_ne_references, scan_pe_import_slot_references, scan_references,
+    thumb_encoded_width,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::{ArmMapping, ArmMappingKind};
@@ -444,6 +447,7 @@ enum PendingArmTarget {
 #[derive(Clone, Debug)]
 pub(crate) struct ReferenceScan {
     target: VirtualAddress,
+    pe_import_slots: Option<Arc<[VirtualAddress]>>,
     thumb_state_relocations: bool,
     profile: InstructionProfile,
     endian: Endian,
@@ -621,6 +625,7 @@ impl ReferenceScan {
             && thumb_state_candidate(analysis, document, cursor, target, target_is_code);
         Ok(Self {
             target,
+            pe_import_slots: None,
             thumb_state_relocations,
             profile: analysis.instruction_profile(mode),
             endian: context.endian,
@@ -643,6 +648,14 @@ impl ReferenceScan {
             next_code: next,
             hit: None,
         })
+    }
+
+    pub(crate) fn use_pe_import_slots(&mut self, slots: Arc<[VirtualAddress]>) {
+        self.pe_import_slots = Some(slots);
+    }
+
+    pub(crate) fn searches_pe_import_slots(&self) -> bool {
+        self.pe_import_slots.is_some()
     }
 
     /// Check the full destination once when starting a reference scan.
@@ -878,7 +891,9 @@ impl ReferenceScan {
             // A code boundary limits decoding. A relocation describes its own
             // stored bytes and may extend across the boundary.
             let instructions = &bytes[..(scope_end - start).min(count as u64) as usize];
-            let slot = if let Some(image) = &analysis.executable {
+            let slot = if self.pe_import_slots.is_some() {
+                None
+            } else if let Some(image) = &analysis.executable {
                 relocation_match(
                     image,
                     self.target,
@@ -903,6 +918,7 @@ impl ReferenceScan {
                 .get()
                 .checked_add(code as u64)
                 .map(VirtualAddress::new);
+            let mut matched_import = None;
             let (advanced, hit) = if mapping.data.is_some()
                 || self.arm_mappings_incomplete && mapping.mode.is_none()
                 || code >= stop
@@ -981,6 +997,25 @@ impl ReferenceScan {
                 } else {
                     (stop, None)
                 }
+            } else if let Some(slots) = &self.pe_import_slots {
+                let (advanced, hit) = scan_pe_import_slot_references(
+                    &instructions[code..],
+                    stop - code,
+                    code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                    profile,
+                    slots,
+                    (self.bytewise, &mut probes),
+                )?;
+                (
+                    code + advanced,
+                    hit.map(|(hit, slot)| {
+                        matched_import = Some(slot);
+                        InstructionReference {
+                            start: code + hit.start,
+                            ..hit
+                        }
+                    }),
+                )
             } else if profile.mode.is_x86() {
                 let (advanced, hit) = scan_references(
                     &instructions[code..],
@@ -1093,7 +1128,7 @@ impl ReferenceScan {
                     offset,
                     source,
                     hit.kind,
-                    self.target,
+                    matched_import.unwrap_or(self.target),
                     Some(profile.mode),
                     hit.thumb_it,
                 ));
