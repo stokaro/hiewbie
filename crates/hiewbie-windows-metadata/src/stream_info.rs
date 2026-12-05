@@ -48,10 +48,8 @@ pub(super) fn parse(mut input: &[u8]) -> io::Result<Vec<StreamInfo>> {
         {
             return Err(invalid());
         }
-        let suffix: Vec<u16> = tail[..name_len]
-            .chunks_exact(2)
-            .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
-            .collect();
+        let (units, _) = tail[..name_len].as_chunks::<2>();
+        let suffix: Vec<u16> = units.iter().copied().map(u16::from_le_bytes).collect();
         let Some(name) = suffix
             .strip_prefix(&[COLON])
             .and_then(|name| name.strip_suffix(DATA_TYPE))

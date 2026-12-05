@@ -205,7 +205,8 @@ impl TextByteEncoding {
                 let mut words = [0; 2];
                 let words = character.encode_utf16(&mut words);
                 let mut bytes = [0; 4];
-                for (pair, word) in bytes.chunks_exact_mut(2).zip(words.iter().copied()) {
+                let (pairs, _) = bytes.as_chunks_mut::<2>();
+                for (pair, word) in pairs.iter_mut().zip(words.iter().copied()) {
                     pair.copy_from_slice(&match endian {
                         Endian::Little => word.to_le_bytes(),
                         Endian::Big => word.to_be_bytes(),
@@ -234,9 +235,8 @@ impl TextByteEncoding {
             Self::Cp866 => Some(bytes.iter().copied().map(cp866).collect()),
             Self::Utf8 => std::str::from_utf8(bytes).ok().map(str::to_owned),
             Self::Utf16(endian) if bytes.len().is_multiple_of(2) => {
-                let words = bytes
-                    .chunks_exact(2)
-                    .map(|pair| utf16_word(endian, [pair[0], pair[1]]));
+                let (words, _) = bytes.as_chunks::<2>();
+                let words = words.iter().map(|&pair| utf16_word(endian, pair));
                 char::decode_utf16(words).collect::<Result<_, _>>().ok()
             }
             Self::Utf16(_) => None,

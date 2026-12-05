@@ -243,7 +243,8 @@ fn native_import_snapshots_export_reproducible_patches_through_undo_and_redo() {
             let hex = chunk["hex"].as_str().unwrap();
             assert!(hex.len() <= MAX_READ_BYTES * 2);
             assert_eq!(hex.len() % 2, 0);
-            for pair in hex.as_bytes().chunks_exact(2) {
+            let (pairs, _) = hex.as_bytes().as_chunks::<2>();
+            for pair in pairs {
                 reproduced
                     .push(u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap());
             }

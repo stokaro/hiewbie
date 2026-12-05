@@ -292,9 +292,8 @@ impl Tree {
 }
 
 fn string_value(bytes: &[u8]) -> (StructureStatus, String) {
-    let words = bytes
-        .chunks_exact(2)
-        .map(|word| u16_at(word, 0, Endian::Little));
+    let (words, _) = bytes.as_chunks::<2>();
+    let words = words.iter().copied().map(u16::from_le_bytes);
     let mut value = String::new();
     for scalar in char::decode_utf16(words) {
         let Ok(scalar) = scalar else {

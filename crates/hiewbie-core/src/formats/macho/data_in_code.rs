@@ -107,7 +107,8 @@ pub(super) fn inspect<S: ByteSource>(
         return Ok(());
     }
     let mut claims = Vec::new();
-    for (index, bytes) in bytes.chunks_exact(ENTRY_BYTES as usize).enumerate() {
+    let (entries, _) = bytes.as_chunks::<{ ENTRY_BYTES as usize }>();
+    for (index, bytes) in entries.iter().enumerate() {
         let relative = u64::from(u32_at(bytes, 0, image.endian));
         let length = u64::from(u16_at(bytes, 4, image.endian));
         let kind = u16_at(bytes, 6, image.endian);

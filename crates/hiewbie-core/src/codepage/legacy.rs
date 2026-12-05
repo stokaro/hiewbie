@@ -74,7 +74,8 @@ mod tests {
         let (directory, data) = WINDOWS[2..].split_at(count * 8);
         let mut previous_id = 0;
         let mut start = 0;
-        for page in directory.chunks_exact(8) {
+        let (pages, _) = directory.as_chunks::<8>();
+        for page in pages {
             let id = read_word(&page[..2]);
             let end = u32::from_le_bytes(page[4..8].try_into().unwrap()) as usize;
             assert!(id > previous_id);

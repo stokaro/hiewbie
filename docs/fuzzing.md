@@ -83,17 +83,17 @@ fuzzing.
 Run from the repository root with the pinned stable toolchain:
 
 ```sh
-cargo +1.90.0 test --locked --package hiewbie-fuzz-replay
-cargo +1.90.0 run --locked --package hiewbie-fuzz-replay --bin replay
-cargo +1.90.0 run --locked --package hiewbie-fuzz-replay --bin replay -- --list
-cargo +1.90.0 run --locked --package hiewbie-fuzz-replay --bin replay -- --write-corpus target/fuzz-corpus
+cargo +1.100.1 test --locked --package hiewbie-fuzz-replay
+cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay
+cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay -- --list
+cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay -- --write-corpus target/fuzz-corpus
 ```
 
 `cargo xtask check` includes the replay crate's tests. The stable command accepts
 a single saved input without libFuzzer or sanitizers:
 
 ```sh
-cargo +1.90.0 run --locked --package hiewbie-fuzz-replay --bin replay -- \
+cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay -- \
   --replay formats_symbols path/to/crash-artifact
 ```
 
@@ -112,8 +112,8 @@ and uses the stable replay/core crates without the fuzz engine.
 
 | Component | Exact version/source | License and target constraints |
 | --- | --- | --- |
-| Stable replay and WASM adapter | Rust 1.90.0, workspace MSRV 1.90 | Original hiewbie harnesses are MIT; core dependency notices continue to apply. Native replay uses the ordinary host toolchain; WASM replay targets `wasm32-unknown-unknown`. |
-| Instrumented compiler | `nightly-2025-09-18` | Development-only compiler pin for sanitizer and coverage flags. The runner records the actual Cargo version; it does not change the production toolchain. |
+| Stable replay and WASM adapter | Rust 1.100.1, workspace MSRV 1.100 | Original hiewbie harnesses are MIT; core dependency notices continue to apply. Native replay uses the ordinary host toolchain; WASM replay targets `wasm32-unknown-unknown`. |
+| Instrumented compiler | `nightly-2026-11-26` | Development-only compiler pin for sanitizer and coverage flags. The runner records the actual Cargo version; it does not change the production toolchain. |
 | `cargo-fuzz` | 0.12.0, [`351f11df33b9416c778265843d98c8ebe61060f9`](https://github.com/rust-fuzz/cargo-fuzz/tree/351f11df33b9416c778265843d98c8ebe61060f9) | Declares `MIT OR Apache-2.0`; exact source and notices are in the published package. The campaign uses a native C/C++ build toolchain and POSIX process groups; CI qualifies Ubuntu Linux, not all release hosts. |
 | `libfuzzer-sys` | 0.4.13, [`719e4efb9b8857ebaa782ae59376c8cbb78fed0f`](https://github.com/rust-fuzz/libfuzzer/tree/719e4efb9b8857ebaa782ae59376c8cbb78fed0f) | Package metadata declares `(MIT OR Apache-2.0) AND NCSA`; the Rust wrapper's license must not be substituted for the bundled native engine's notices. |
 | Bundled LLVM libFuzzer | LLVM [`a47b42eb9f9b302167b4fc413e6c92798d65dd0b`](https://github.com/llvm/llvm-project/tree/a47b42eb9f9b302167b4fc413e6c92798d65dd0b/compiler-rt/lib/fuzzer), pinned by the wrapper's [`update-libfuzzer.sh`](https://github.com/rust-fuzz/libfuzzer/blob/719e4efb9b8857ebaa782ae59376c8cbb78fed0f/update-libfuzzer.sh) | The inspected source headers use Apache-2.0 with LLVM exception; wrapper documentation/metadata also retains historical NCSA wording. Preserve the applicable package and file-specific notices when redistributing this tooling. This engine is built for development campaigns, not linked into hiewbie releases. |
@@ -132,11 +132,11 @@ C/C++ build toolchain. The CI campaign uses Ubuntu 24.04. Fetch tools and the
 locked dependency graphs while network access is available:
 
 ```sh
-rustup toolchain install 1.90.0 --profile minimal
-rustup toolchain install nightly-2025-09-18 --profile minimal
-cargo +1.90.0 install cargo-fuzz --version 0.12.0 --locked
-cargo +1.90.0 fetch --locked
-cargo +nightly-2025-09-18 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
+rustup toolchain install 1.100.1 --profile minimal
+rustup toolchain install nightly-2026-11-26 --profile minimal
+cargo +1.100.1 install cargo-fuzz --version 0.12.0 --locked
+cargo +1.100.1 fetch --locked
+cargo +nightly-2026-11-26 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
 ```
 
 Then run the bounded campaign:
@@ -158,7 +158,7 @@ directory already containing `manifest.json` is rejected to preserve its run.
 | Limit | Pull request / normal invocation | Scheduled / `--campaign` |
 | --- | --- | --- |
 | Guided time per target | 20 seconds | 300 seconds |
-| Targets | All five unless explicitly selected | All five unless explicitly selected |
+| Targets | All configured targets unless explicitly selected | All configured targets unless explicitly selected |
 | Single-input timeout | 5 seconds | 5 seconds |
 | RSS / single-allocation limits | 512 MiB / 64 MiB | 512 MiB / 64 MiB |
 | Maximum input | 4,096 bytes | 4,096 bytes |
@@ -188,7 +188,7 @@ failures with the same pinned nightly, environment and instrumentation; a
 successful unsanitized replay does not dismiss a sanitizer failure:
 
 ```sh
-CARGO_NET_OFFLINE=true cargo +nightly-2025-09-18 fuzz run \
+CARGO_NET_OFFLINE=true cargo +nightly-2026-11-26 fuzz run \
   --fuzz-dir fuzz/libfuzzer --sanitizer address --debug-assertions \
   formats_symbols path/to/crash-artifact -- \
   -runs=1 -timeout=5 -rss_limit_mb=512 -malloc_limit_mb=64 -max_len=4096
@@ -200,7 +200,7 @@ own input/time limits:
 
 ```sh
 CARGO_NET_OFFLINE=true timeout --signal=TERM --kill-after=5s 180s \
-  cargo +nightly-2025-09-18 fuzz tmin \
+  cargo +nightly-2026-11-26 fuzz tmin \
   --fuzz-dir fuzz/libfuzzer --sanitizer address --debug-assertions --runs 255 \
   formats_symbols path/to/crash-artifact -- \
   -max_total_time=60 -timeout=5 -rss_limit_mb=512 -malloc_limit_mb=64 -max_len=4096
@@ -232,18 +232,18 @@ mutations in Node's WebAssembly engine. This is executed WASM evidence, not
 browser UI, browser storage or full release-matrix qualification.
 
 ```sh
-rustup target add --toolchain 1.90.0 wasm32-unknown-unknown
-cargo +1.90.0 fetch --locked --manifest-path fuzz/wasm/Cargo.toml
-CARGO_TARGET_DIR=target/fuzz-wasm cargo +1.90.0 build --locked --offline --release \
+rustup target add --toolchain 1.100.1 wasm32-unknown-unknown
+cargo +1.100.1 fetch --locked --manifest-path fuzz/wasm/Cargo.toml
+CARGO_TARGET_DIR=target/fuzz-wasm cargo +1.100.1 build --locked --offline --release \
   --manifest-path fuzz/wasm/Cargo.toml --target wasm32-unknown-unknown
-cargo +1.90.0 run --locked --offline --package hiewbie-fuzz-replay --bin replay -- \
+cargo +1.100.1 run --locked --offline --package hiewbie-fuzz-replay --bin replay -- \
   --write-corpus target/fuzz-wasm/corpus
 node fuzz/check-wasm.mjs \
   target/fuzz-wasm/wasm32-unknown-unknown/release/hiewbie_fuzz_wasm.wasm \
   target/fuzz-wasm/corpus > target/fuzz-wasm/replay.json
 ```
 
-The checker requires all five target replays to return positive case counts and
+The checker requires all configured target replays to return positive case counts and
 an invalid target index to return zero. A compile, import, execution or corpus
 failure produces a failed JSON report and a nonzero exit. Generate the corpus
 from the same source checkout used for the module. Its hash describes those

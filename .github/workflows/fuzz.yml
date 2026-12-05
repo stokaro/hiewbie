@@ -34,11 +34,11 @@ jobs:
         run: python3 -m unittest discover -s fuzz -p 'test_run.py' -v
       - name: Install pinned fuzz tools and locked dependencies
         run: |
-          rustup toolchain install 1.90.0 --profile minimal
-          rustup toolchain install nightly-2025-09-18 --profile minimal
-          cargo +1.90.0 install cargo-fuzz --version 0.12.0 --locked
-          cargo +1.90.0 fetch --locked
-          cargo +nightly-2025-09-18 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup toolchain install nightly-2026-11-26 --profile minimal
+          cargo +1.100.1 install cargo-fuzz --version 0.12.0 --locked
+          cargo +1.100.1 fetch --locked
+          cargo +nightly-2026-11-26 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
       - name: Run the bounded campaign
         env:
           FUZZ_EVENT: ${{ github.event_name }}
@@ -73,10 +73,10 @@ jobs:
           persist-credentials: false
       - name: Build the portable replay adapter
         run: |
-          rustup toolchain install 1.90.0 --profile minimal --target wasm32-unknown-unknown
-          cargo +1.90.0 build --locked --release --manifest-path fuzz/wasm/Cargo.toml --target wasm32-unknown-unknown
-          cargo +1.90.0 run --locked --package hiewbie-fuzz-replay --bin replay -- --write-corpus target/fuzz-wasm/corpus
-      - name: Execute all five targets without host imports
+          rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
+          cargo +1.100.1 build --locked --release --manifest-path fuzz/wasm/Cargo.toml --target wasm32-unknown-unknown
+          cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay -- --write-corpus target/fuzz-wasm/corpus
+      - name: Execute the corpus without host imports
         run: |
           node fuzz/check-wasm.mjs target/fuzz-wasm/wasm32-unknown-unknown/release/hiewbie_fuzz_wasm.wasm target/fuzz-wasm/corpus > target/fuzz-wasm/replay.json
           cat target/fuzz-wasm/replay.json

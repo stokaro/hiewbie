@@ -96,11 +96,12 @@ pub fn parse_xlt(bytes: &[u8]) -> Result<Vec<TranslationTable>, &'static str> {
     if bytes.len() > MAX_XLT_BYTES {
         return Err("XLT contains more than 15 tables");
     }
-    let records = records.chunks_exact(RECORD);
-    if !records.remainder().is_empty() {
+    let (records, tail) = records.as_chunks::<RECORD>();
+    if !tail.is_empty() {
         return Err("truncated XLT table");
     }
     Ok(records
+        .iter()
         .enumerate()
         .map(|(index, record)| {
             let name: String = record[..NAME]
@@ -115,7 +116,8 @@ pub fn parse_xlt(bytes: &[u8]) -> Result<Vec<TranslationTable>, &'static str> {
                 name.trim().to_owned()
             };
             let mut maps = [[0; MAP]; 3];
-            for (map, bytes) in maps.iter_mut().zip(record[NAME..].chunks_exact(MAP)) {
+            let (mappings, _) = record[NAME..].as_chunks::<MAP>();
+            for (map, bytes) in maps.iter_mut().zip(mappings) {
                 map.copy_from_slice(bytes);
             }
             let [output, input, search_case] = maps;

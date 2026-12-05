@@ -523,7 +523,8 @@ fn read_relocations<S: ByteSource>(
     let retained = count.min(MAX_FORMAT_RECORDS);
     let mut bytes = vec![0; retained * RELOCATION_SIZE];
     reader.read_into(table, &mut bytes)?;
-    for (index, raw) in bytes.chunks_exact(RELOCATION_SIZE).enumerate() {
+    let (records, _) = bytes.as_chunks::<RELOCATION_SIZE>();
+    for (index, raw) in records.iter().enumerate() {
         let address = DosAddress {
             segment: u16_at(raw, 2, Endian::Little),
             offset: u16_at(raw, 0, Endian::Little),

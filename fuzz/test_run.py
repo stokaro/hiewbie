@@ -28,6 +28,7 @@ if args == ["fuzz", "--version"]:
 elif args[-1:] == ["--version"]:
     print("cargo 1.92.0-nightly test")
 elif "--write-corpus" in args:
+    assert args[:2] == ["+1.91.1", "run"], args
     directory = Path(args[-1]) / "formats_symbols"
     directory.mkdir(parents=True)
     (directory / "known-seed").write_bytes(b"seed")
@@ -55,8 +56,11 @@ class CampaignTests(unittest.TestCase):
         (self.root / "fuzz/libfuzzer").mkdir(parents=True)
         self.config = self.root / "fuzz/config.json"
         self.config.write_bytes(runner.CONFIG.read_bytes())
+        (self.root / "rust-toolchain.toml").write_text(
+            '[toolchain]\nchannel = "1.91.1"\n'
+        )
         (self.root / "fuzz/libfuzzer/rust-toolchain.toml").write_text(
-            '[toolchain]\nchannel = "nightly-2025-09-18"\n'
+            '[toolchain]\nchannel = "nightly-2026-11-26"\n'
         )
         (self.root / "fuzz/libfuzzer/Cargo.toml").write_text(
             '[dependencies]\nlibfuzzer-sys = "=0.4.13"\n'

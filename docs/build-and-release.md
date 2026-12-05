@@ -103,7 +103,8 @@ fuzz corpus replay. `build` selects the declared package, release profile, lockf
 explicit target, and reviewed `build.environment` values. The macOS rows apply
 `MACOSX_DEPLOYMENT_TARGET=11.0`; arbitrary environment injection is rejected.
 The WebAssembly target selects `hiewbie-core` only and emits a limitation notice.
-The default toolchain is Rust 1.90.0 and the workspace MSRV is 1.90. FreeBSD ARM64 uses Rust 1.98.0 and its matching target std. [ADR 0003](adr/0003-build-targets.md).
+Rust 1.100.1 is the pinned development and release toolchain for every target.
+The workspace MSRV is 1.100. [ADR 0003](adr/0003-build-targets.md).
 
 The native Unix tarball producer requires matching successful inspection for the
 exact binary and commit. It writes the inspected executable, installation notes,
@@ -174,7 +175,7 @@ when invoking Docker.
 
 [The RISC-V workflow](../.github/workflows/riscv-release.yml) builds and tests an
 exact Git checkout. The [builder image recipe](../build/riscv/Dockerfile) pins
-Ubuntu x86_64, an Ubuntu snapshot, Rust 1.90.0, GCC 13.3, Binutils 2.42 and the
+Ubuntu x86_64, an Ubuntu snapshot, Rust 1.100.1, GCC 13.3, Binutils 2.42 and the
 glibc 2.39 cross sysroot. A signed Ubuntu Noble ports index and
 [guest input hashes](../build/riscv/guest-packages.sha256) identify the guest
 kernel and guest test tools. The Ubuntu Base 24.04.5 image is also checksum
@@ -220,13 +221,12 @@ terminal combinations remain outside this evidence.
 
 ## 6. FreeBSD ARM64 target toolchain
 
-Rust's distribution manifests show `aarch64-unknown-freebsd` absent through
-1.97.0 and available in **1.98.0**. The release job uses the official matching
-Rust 1.98.0 compiler and target std. Workspace MSRV remains 1.90. Use
-`cargo +1.98.0 xtask build --target aarch64-unknown-freebsd` with the audited
-Clang/lld wrapper and ARM64 sysroot. The build command rejects other compiler
-versions for this target. [Rust 1.97.0 distribution manifest](https://static.rust-lang.org/dist/channel-rust-1.97.0.toml),
-[Rust 1.98.0 distribution manifest](https://static.rust-lang.org/dist/channel-rust-1.98.0.toml),
+Rust 1.98.0 was the first stable release to distribute
+`aarch64-unknown-freebsd` std. The pinned Rust 1.100.1 distribution includes
+matching standard libraries for both FreeBSD architectures. Run
+`cargo xtask build --target aarch64-unknown-freebsd` with the audited
+Clang/lld wrapper and ARM64 sysroot.
+[Rust 1.100.1 distribution manifest](https://static.rust-lang.org/dist/channel-rust-1.100.1.toml),
 [decision and pinned inputs](adr/0003-build-targets.md#freebsd-arm64-compiler-and-standard-library).
 
 ## 7. Runtime baselines and artifact evidence
@@ -241,15 +241,15 @@ remaining exact-artifact/minimum-runtime proof.
 
 | Targets | Selected runtime intent | Selected build inputs / remaining qualification |
 | --- | --- | --- |
-| Both macOS architectures | macOS **11.0** | Rust 1.90.0, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=11.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
+| Both macOS architectures | macOS **11.0** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=11.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
 | Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. ConPTY interaction, imports and minimum-runtime evidence remain required. |
 | Windows ARM64 MSVC | Windows **11 / build 22000** | Native ARM64 MSVC toolchain, matching SDK, ConPTY and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot; exact package/image and linker versions recorded per build. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
-| Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5. Rust 1.90.0 for x64 and Rust 1.98.0 for ARM64. |
-| Browser/WASM | Rust 1.90.0 default Wasm feature set plus DOM keyboard and local File/Blob import/download | A packaged frontend is exercised in Chromium. Named minimum browser versions and release evidence remain #95/#96. |
+| Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5. Rust 1.100.1 for both CPUs. |
+| Browser/WASM | Rust 1.100.1 default Wasm feature set plus DOM keyboard and local File/Blob import/download | A packaged frontend is exercised in Chromium. Named minimum browser versions and release evidence remain #95/#96. |
 
-The [Rust 1.90.0 platform table][Rust targets] gives compiler target floors;
+The [Rust 1.100.1 platform table][Rust targets] gives compiler target floors;
 application dependencies and APIs can impose newer requirements. The chosen
 macOS floor applies to both universal inputs and follows the documented
 [deployment-target/SDK controls][Rust macOS]. The Windows floor accounts for
@@ -261,7 +261,7 @@ and [support schedule][FreeBSD support]; Rust/std acquisition still follows the
 [pinned compiler's FreeBSD rules][Rust FreeBSD].
 
 The browser feature baseline is deliberately more specific than “WebAssembly
-1.0”: Rust 1.90.0 defaults include `multivalue`, `mutable-globals`,
+1.0”: Rust 1.100.1 defaults include `multivalue`, `mutable-globals`,
 `reference-types`, `sign-ext`, `nontrapping-fptoint`, and `bulk-memory`
 ([pinned target documentation][Rust WASM]). The frontend additionally
 needs DOM keyboard events and the [File/Blob/slice/read and blob-URL
@@ -394,11 +394,11 @@ all exact packaged artifacts, universal inputs, notices, runtime environments an
 published inventory. The checked-in manifest stays pending rather than embedding
 stale success from one developer machine.
 
-[Rust targets]: https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support.md
-[Rust macOS]: https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support/apple-darwin.md
-[Rust Windows]: https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support/windows-msvc.md
-[Rust FreeBSD]: https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support/freebsd.md
-[Rust WASM]: https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md
+[Rust targets]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md
+[Rust macOS]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/apple-darwin.md
+[Rust Windows]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/windows-msvc.md
+[Rust FreeBSD]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/freebsd.md
+[Rust WASM]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md
 [ConPTY]: https://learn.microsoft.com/en-us/windows/console/createpseudoconsole
 [Ubuntu 22.04]: https://discourse.ubuntu.com/t/jammy-jellyfish-release-notes/24668/1
 [Ubuntu 24.04 kernel]: https://discourse.ubuntu.com/t/introducing-kernel-6-8-for-the-24-04-noble-numbat-release/41958

@@ -145,22 +145,6 @@ fn run() -> Result<()> {
         Invocation::Build(triple) => {
             let target = manifest.target(&triple)?;
             let args = build_arguments(target)?;
-            if target.build.compiler != manifest.compiler {
-                let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-                let output = std::process::Command::new(rustc)
-                    .arg("--version")
-                    .output()?;
-                let version = String::from_utf8_lossy(&output.stdout);
-                if !output.status.success()
-                    || version.split_ascii_whitespace().nth(1)
-                        != Some(target.build.compiler.as_str())
-                {
-                    return Err(format!(
-                        "{triple} requires the matching Rust {} compiler and target std; invoke cargo +{} xtask build --target {triple}",
-                        target.build.compiler, target.build.compiler
-                    ).into());
-                }
-            }
             if target.build.scope == BuildScope::PortableCore {
                 eprintln!(
                     "WebAssembly: portable core only; no browser frontend or archive is produced."
@@ -292,7 +276,8 @@ fn parse_options(args: &[String]) -> std::result::Result<BTreeMap<String, String
         return Err("options require explicit values".into());
     }
     let mut result = BTreeMap::new();
-    for pair in args.chunks_exact(2) {
+    let (pairs, _) = args.as_chunks::<2>();
+    for pair in pairs {
         if !matches!(
             pair[0].as_str(),
             "--target" | "--artifact" | "--commit" | "--evidence" | "--archive"
@@ -403,7 +388,7 @@ mod tests {
             ]
         );
         let arm_freebsd = manifest.target("aarch64-unknown-freebsd").unwrap();
-        assert_eq!(arm_freebsd.build.compiler, "1.98.0");
+        assert_eq!(arm_freebsd.build.compiler, manifest.compiler);
         assert!(build_arguments(arm_freebsd).is_ok());
         let mut blocked = arm_freebsd.clone();
         blocked.build.rust_std = RustStd::NotDistributed;

@@ -12,10 +12,10 @@ standard library, linker, runner, or adapter is missing.
 
 ## Decision
 
-Use Rust **1.90.0**, edition **2024**, with the exact compiler version pinned in
-`rust-toolchain.toml` and application dependencies locked in `Cargo.lock`.
-The workspace's declared minimum Rust version matches the pinned compiler;
-older compilers are not supported by this bootstrap.
+Use Rust edition **2024**, with Rust **1.100.1** pinned for development and
+release builds in `rust-toolchain.toml` and application dependencies locked in
+`Cargo.lock`. The workspace declares Rust **1.100** as its minimum supported
+compiler version.
 
 `build/targets.json` is the machine-readable source of truth for required Rust
 triples, planned artifact names, package scope, CI strategy, runtime plans, and
@@ -62,19 +62,19 @@ native-engine portability or licensing.
 
 The following summarizes the strategies in the manifest. These are configured
 checks and implementation plans, not assertions that every job has executed.
-Rust tier information is from the **1.90.0** source tag, not current stable docs.
+Rust tier information is from the **1.100.1** source tag.
 
-| Required target | Rust 1.90.0 distribution | Bootstrap strategy | Remaining evidence |
+| Required target | Rust 1.100.1 distribution | Bootstrap strategy | Remaining evidence |
 | --- | --- | --- | --- |
 | `aarch64-apple-darwin` | Tier 1 host tools and std | Native `macos-15`; workspace gates, help/version, Unix PTY smoke | Release packaging, supported minimum OS, complete terminal scenarios |
 | `x86_64-apple-darwin` | Tier 2 host tools and std | Native `macos-15-intel`; same gates | Intel minimum OS, packaging, universal combination |
 | `x86_64-pc-windows-msvc` | Tier 1 host tools and std | Native `windows-2022`; workspace gates and help/version | ConPTY interaction/cleanup and Windows/console baselines |
-| `aarch64-pc-windows-msvc` | Tier 2 host tools and std | Native `windows-11-arm`; require an ARM64 Rust host | ConPTY interaction/cleanup, packaging, supported Windows baseline |
+| `aarch64-pc-windows-msvc` | Tier 1 host tools and std | Native `windows-11-arm`; require an ARM64 Rust host | ConPTY interaction/cleanup, packaging, supported Windows baseline |
 | `x86_64-unknown-linux-gnu` | Tier 1 host tools and std | Native `ubuntu-22.04`; workspace gates, help/version, Unix PTY smoke | Actual linked ABI floor, packaging, minimum-runtime testing |
 | `aarch64-unknown-linux-gnu` | Tier 1 host tools and std | Native `ubuntu-22.04-arm`; same gates | Actual linked ABI floor, packaging, minimum-runtime testing |
 | `riscv64gc-unknown-linux-gnu` | Tier 2 host tools and std | `cargo check` of the native app from Linux x86_64 | Dedicated RISC-V workflow builds and inspects the ELF with the pinned GNU toolchain and tests the extracted archive in a named QEMU guest. |
 | `x86_64-unknown-freebsd` | Tier 2 host tools and std | `cargo check` of the native app from Linux x86_64 | Dedicated FreeBSD workflow links and inspects the archive against the pinned 14.5 sysroot, then runs its executable in the official guest. |
-| `aarch64-unknown-freebsd` | Matching std distributed with Rust 1.98.0 | Compile check from Linux x86_64 with target compiler 1.98.0 | Dedicated FreeBSD workflow links the ELF and runs the extracted archive on ARM64 QEMU. |
+| `aarch64-unknown-freebsd` | Tier 2 host tools and std | Compile check from Linux x86_64 | Dedicated FreeBSD workflow links the ELF and runs the extracted archive on ARM64 QEMU. |
 | `wasm32-unknown-unknown` | Tier 2 std, no host tools | Compile **only `hiewbie-core`** | Browser terminal/storage adapter, browser import/edit/export tests, usable static-site archive |
 
 GitHub's official runner documentation lists the selected x64 and ARM64 labels.
@@ -97,11 +97,9 @@ image for the cross-link and runtime, respectively.
 
 ### FreeBSD ARM64 compiler and standard library
 
-At Rust 1.90.0, `aarch64-unknown-freebsd` is Tier 3. That release's FreeBSD
-documentation lists only x86_64 and i686 artifacts as rustup-distributed.
-Running `rustup target add aarch64-unknown-freebsd` is therefore not a build
-strategy for this pin. Newer stable documentation may describe a different
-support tier; it must not be used as evidence for the pinned release.
+At the original Rust 1.90.0 pin, `aarch64-unknown-freebsd` was Tier 3
+and lacked rustup-distributed standard libraries. The release builder
+temporarily used a separate compiler for this target.
 
 Rust 1.98.0 is the first stable distribution with downloadable ARM64 FreeBSD
 std. A probe linked the locked editor with Rust 1.98.0 (commit `88d9e12ae`),
@@ -113,19 +111,11 @@ The exact archives were identified by these SHA-256 checksums.
 | Rust 1.98.0 `rust-std` for `aarch64-unknown-freebsd` | `8a382e4ccac880d2ba3e68ee6d336e2db3142e3019c6c24f3021c99804ef9772` |
 | FreeBSD 14.5-RELEASE ARM64 `base.txz` | `4b7a61ed4ddbd598b5048d5800898ba0d43dcba4cdb12ba58302e0202eaa26aa` |
 
-The release workflow pins Rust 1.98.0 specifically for ARM64 and retains
-workspace MSRV 1.90. Official rustup components supply the matching compiler/std.
-A pinned FreeBSD ports build remains an alternative. The target reaches Cargo
-and native build scripts through the same target-specific compiler wrapper.
-Architecture inspection reads the resulting ELF and validates the AArch64
-machine, FreeBSD OSABI, and `/libexec/ld-elf.so.1`.
-An ARM64 FreeBSD hardware, VM, or emulator environment must then exercise the
-same document/command and terminal scenarios. A separately reviewed Rust
-upgrade may simplify the standard-library acquisition, but does not supply the
-missing linker, sysroot, runtime evidence, or packaging automatically.
-
-Until these inputs are resolved, the manifest retains the required row as
-blocked and no placeholder success job is created.
+Rust 1.100.1 supplies the compiler and matching rustup std for all ten
+required targets. The FreeBSD workflow derives the pin from the target
+manifest. It cross-links with the FreeBSD 14.5 sysroot and checks the
+AArch64 ELF machine, FreeBSD OSABI, and `/libexec/ld-elf.so.1` before
+running the archive and terminal tests in QEMU.
 
 ### WebAssembly scope
 
@@ -152,10 +142,10 @@ mandatory for a release claiming complete distribution support.
 
 ## Sources
 
-- [Rust 1.90.0 platform support](https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support.md).
-- [Rust 1.90.0 FreeBSD support](https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support/freebsd.md).
-- [Rust 1.90.0 RISC-V support](https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support/riscv64gc-unknown-linux-gnu.md).
-- [Rust 1.90.0 WebAssembly support](https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md).
+- [Rust 1.100.1 platform support](https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md).
+- [Rust 1.100.1 FreeBSD support](https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/freebsd.md).
+- [Rust 1.100.1 RISC-V support](https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/riscv64gc-unknown-linux-gnu.md).
+- [Rust 1.100.1 WebAssembly support](https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md).
 - [GitHub-hosted runner names and architectures](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), inspected 2026-11-27.
 
 The implementation and workflow are independently written. No ArtCraft build

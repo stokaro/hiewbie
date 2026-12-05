@@ -322,9 +322,9 @@ pub fn check_hiew_special_register_moves() -> usize {
             panic!("malformed fixture row: {row}");
         };
         let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
-        let bytes: Vec<_> = input
-            .as_bytes()
-            .chunks_exact(2)
+        let (pairs, _) = input.as_bytes().as_chunks::<2>();
+        let bytes: Vec<_> = pairs
+            .iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect();
         let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false)
@@ -1306,9 +1306,9 @@ pub fn check_hiew_3dnow_boundaries() -> usize {
             panic!("malformed fixture row: {row}");
         };
         let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
-        let bytes: Vec<_> = input
-            .as_bytes()
-            .chunks_exact(2)
+        let (pairs, _) = input.as_bytes().as_chunks::<2>();
+        let bytes: Vec<_> = pairs
+            .iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect();
         let length = shown.len() / 2;

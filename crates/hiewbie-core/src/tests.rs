@@ -1874,7 +1874,7 @@ fn instruction_search_uses_only_the_predicate_bits_for_named_comparisons() {
                     editor.step_search(128).unwrap(),
                     Some(SearchProgress::Found(offset(*hit)))
                 );
-                assert_eq!(editor.last_search_match().unwrap().len as u64, width);
+                assert_eq!(editor.last_search_match().unwrap().len, width);
             }
             if source == numeric {
                 assert_eq!(editor.repeat_search(), SearchRepeat::Started);

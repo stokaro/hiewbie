@@ -120,10 +120,10 @@ impl PeChecksumRun {
         }
         // Each step starts on a word boundary. Only the final step may have an
         // odd byte, which is the low byte of a zero-padded word.
-        let mut words = input.chunks_exact(2);
-        let total = words.by_ref().fold(self.sum, |sum, pair| {
-            sum + u32::from(u16::from_le_bytes([pair[0], pair[1]]))
-        }) + words.remainder().first().copied().map_or(0, u32::from);
+        let (words, tail) = input.as_chunks::<2>();
+        let total = words.iter().fold(self.sum, |sum, &pair| {
+            sum + u32::from(u16::from_le_bytes(pair))
+        }) + tail.first().copied().map_or(0, u32::from);
         let folded = (total & 0xffff) + (total >> 16);
         self.sum = (folded & 0xffff) + (folded >> 16);
         self.offset = end;
