@@ -49,6 +49,18 @@ pub(crate) fn check(data: &[u8]) {
                     assert!(end <= image_start + u128::from(image.slice.len));
                 }
             }
+            let mut last_resource = None;
+            for resource in image.pe_resources() {
+                assert!(last_resource.is_none_or(|last| last < resource.record_index));
+                last_resource = Some(resource.record_index);
+                let row = &image.records[resource.record_index];
+                assert_eq!(row.kind, formats::StructureKind::ResourceData);
+                assert_eq!(row.record.len, 16);
+                assert!(
+                    row.target
+                        .is_none_or(|target| target.len == u64::from(resource.size))
+                );
+            }
             assert_eq!(image.generation, 0);
             read.set(0);
             limit.set(symbols::MAX_SYMBOL_READ_BYTES);

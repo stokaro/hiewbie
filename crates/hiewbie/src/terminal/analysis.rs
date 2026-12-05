@@ -23,7 +23,7 @@ use super::{
     KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
 };
 use super::{
-    legacy_exports, linear_header, ne_header, netware_header, pe_header,
+    legacy_exports, linear_header, ne_header, netware_header, pe_header, pe_resources,
     render::{PANEL, dialog_surface, render_legacy_name_list},
 };
 
@@ -138,6 +138,8 @@ enum AnalysisAction {
     PeImportPicker(PeImportKind),
     PeClearImportLibrary,
     ResourceFilter,
+    SortPeResources(pe_resources::Sort),
+    StorePeResource,
     SortLegacyExports(legacy_exports::Sort),
     FilterLegacyExports,
     Follow(Command, &'static str),
@@ -209,6 +211,33 @@ fn pe_import_bindings(filtered: bool) -> [Binding<AnalysisAction>; 5] {
         .documented("Choose a delay-load DLL"),
         Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::Exports))
             .documented("Inspect export records"),
+    ]
+}
+
+fn pe_resource_bindings(can_store: bool) -> [Binding<AnalysisAction>; 5] {
+    [
+        ANALYSIS_HELP,
+        Binding::new(
+            2,
+            "byType",
+            AnalysisAction::SortPeResources(pe_resources::Sort::Type),
+        )
+        .documented("Sort by stored resource type"),
+        Binding::new(
+            3,
+            "byOffs",
+            AnalysisAction::SortPeResources(pe_resources::Sort::Offset),
+        )
+        .documented("Sort by ascending payload file offset"),
+        Binding::new(
+            4,
+            "bySize",
+            AnalysisAction::SortPeResources(pe_resources::Sort::Size),
+        )
+        .documented("Sort by descending stored payload size"),
+        Binding::new(9, "Store", AnalysisAction::StorePeResource)
+            .documented("Export the selected checked resource payload")
+            .disabled_if(!can_store, "No checked resource payload is available"),
     ]
 }
 
@@ -560,6 +589,7 @@ pub(super) struct AnalysisDialog {
     pub selected: usize,
     pub detail_scroll: usize,
     pub(super) coff_auxiliary: Option<usize>,
+    pub(super) pe_resource_order: Option<Vec<usize>>,
     pub(super) pe_import_library: Option<usize>,
     pub(super) pe_import_picker: Option<PeImportPicker>,
     pub help: Option<Help>,
@@ -579,12 +609,15 @@ impl AnalysisDialog {
         self.selected = 0;
         self.detail_scroll = 0;
         self.coff_auxiliary = None;
+        self.pe_resource_order = image
+            .filter(|_| page == AnalysisPage::PeResources)
+            .map(|image| (0..image.pe_resources().len()).collect());
         self.pe_import_library = None;
         self.pe_import_picker = None;
         self.rows_origin = image.filter(|_| page.has_image_rows()).map(Into::into);
     }
 
-    fn rows_stale(&self, image: Option<&Executable>) -> bool {
+    pub(super) fn rows_stale(&self, image: Option<&Executable>) -> bool {
         self.page.has_image_rows()
             && (self.rows_origin != image.map(Into::into)
                 || self
@@ -596,10 +629,21 @@ impl AnalysisDialog {
         &'a self,
         image: &'a Executable,
     ) -> impl Iterator<Item = (usize, &'a StructureRecord)> {
-        self.page.structure_rows(image).filter(|(_, row)| {
-            self.page != AnalysisPage::PeResourceStrings
-                || self.resource_filter.matches(&row.detail)
-        })
+        let ordinary = self.pe_resource_order.is_none().then(|| {
+            self.page.structure_rows(image).filter(|(_, row)| {
+                self.page != AnalysisPage::PeResourceStrings
+                    || self.resource_filter.matches(&row.detail)
+            })
+        });
+        let resources = self
+            .pe_resource_order
+            .iter()
+            .flatten()
+            .filter_map(|&index| {
+                let item = image.pe_resources().get(index)?;
+                Some((item.record_index, image.records.get(item.record_index)?))
+            });
+        ordinary.into_iter().flatten().chain(resources)
     }
 }
 
@@ -625,6 +669,11 @@ impl<S: ByteSource> Ui<S> {
             selected,
             detail_scroll: 0,
             coff_auxiliary: None,
+            pe_resource_order: self
+                .editor
+                .executable()
+                .filter(|_| page == AnalysisPage::PeResources)
+                .map(|image| (0..image.pe_resources().len()).collect()),
             pe_import_library: None,
             pe_import_picker: None,
             help: None,
@@ -794,6 +843,16 @@ impl<S: ByteSource> Ui<S> {
                     PE_DIRECTORY_BINDINGS,
                     Bar::TwelveSlots,
                     HelpTopic::PeHeader,
+                )),
+                AnalysisPage::PeResources => Some(use_bindings(
+                    &pe_resource_bindings(
+                        !dialog.rows_stale(Some(image))
+                            && dialog.selected_pe_resource(image).is_some_and(|resource| {
+                                image.records[resource.record_index].target.is_some()
+                            }),
+                    ),
+                    Bar::TwelveSlots,
+                    HelpTopic::PeResources,
                 )),
                 AnalysisPage::Imports => Some(use_bindings(
                     &pe_import_bindings(dialog.pe_import_library.is_some()),
@@ -1048,6 +1107,14 @@ impl<S: ByteSource> Ui<S> {
                     list.open_filter();
                 }
             }
+            AnalysisAction::SortPeResources(sort) => {
+                if dialog.rows_stale(self.editor.executable()) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else if let Some(image) = self.editor.executable() {
+                    dialog.sort_pe_resources(image, sort);
+                    dialog.detail_scroll = 0;
+                }
+            }
             AnalysisAction::ResourceFilter => {
                 dialog.resource_filter_input =
                     Some(Box::new(TextField::filter(dialog.resource_filter.source())));
@@ -1093,7 +1160,9 @@ impl<S: ByteSource> Ui<S> {
                 return self.analysis_dispatch(command, notice);
             }
 
-            AnalysisAction::NoOp | AnalysisAction::Unavailable => {}
+            AnalysisAction::NoOp
+            | AnalysisAction::Unavailable
+            | AnalysisAction::StorePeResource => {}
         }
         false
     }
@@ -1213,6 +1282,10 @@ impl<S: ByteSource> Ui<S> {
                 .flatten()
         }) {
             let close = match command {
+                Ok(AnalysisAction::StorePeResource) => {
+                    self.open_pe_resource_store(dialog);
+                    return;
+                }
                 Ok(command) => self.run_analysis_binding(&mut dialog, command),
                 Err(reason) => {
                     if !(dos_overview && matches!(key.code, KeyCode::F(11 | 12))) {
@@ -1609,6 +1682,21 @@ impl<S: ByteSource> Ui<S> {
             if dialog.page.is_symbols() {
                 self.editor.refresh_symbols();
             }
+            self.dialog = Some(Dialog::Analysis(dialog));
+        }
+    }
+
+    fn open_pe_resource_store(&mut self, dialog: AnalysisDialog) {
+        let selected = self.editor.executable().and_then(|image| {
+            let resource = dialog.selected_pe_resource(image)?;
+            let target = image.records.get(resource.record_index)?.target?;
+            Some((target, pe_resources::filename(resource)))
+        });
+        if let Some((range, filename)) = selected {
+            self.dialog = Some(Dialog::BlockWrite(super::BlockWrite::for_resource(
+                range, &filename, dialog,
+            )));
+        } else {
             self.dialog = Some(Dialog::Analysis(dialog));
         }
     }

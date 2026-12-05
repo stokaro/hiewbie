@@ -9,6 +9,31 @@ fn parse(bytes: Vec<u8>) -> Executable {
         .unwrap()
 }
 
+#[test]
+fn pe_resource_store_rows_keep_typed_keys_and_independent_file_ranges() {
+    for machine in [0x14c, 0x8664] {
+        let image = parse(fixture::resource_store_sample(machine));
+        assert_eq!(image.pe_resources().len(), 4);
+        for (resource, (kind, name, language, len, data, payload)) in
+            image.pe_resources().iter().zip([
+                (3, 7, 1033, 5, 0x500, 0x668),
+                (10, 11, 1041, 3, 0x510, 0x620),
+                (16, 8, 1031, 7, 0x520, 0x648),
+                (24, 9, 1036, 9, 0x530, 0x638),
+            ])
+        {
+            assert_eq!(resource.kind, PeResourceId::Number(kind));
+            assert_eq!(resource.name, Some(PeResourceId::Number(name)));
+            assert_eq!(resource.language, Some(PeResourceId::Number(language)));
+            assert_eq!(resource.size, len);
+            let record = &image.records[resource.record_index];
+            assert_eq!(record.kind, StructureKind::ResourceData);
+            assert_eq!(record.record, range(data, 16));
+            assert_eq!(record.target, Some(range(payload, u64::from(len))));
+        }
+    }
+}
+
 fn record<'a>(image: &'a Executable, prefix: &str) -> &'a StructureRecord {
     image
         .records

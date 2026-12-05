@@ -292,6 +292,13 @@ hierarchy at three levels and names at 64 UTF-16 code units. It rejects malforme
 UTF-16 and incomplete metadata. Already checked rows and the raw directory
 remain available if traversal stops on malformed content or a resource limit.
 
+Each PE resource also exposes its typed type, name, and language keys and
+its stored payload size through the shared format model. Its row points to
+the backing resource data entry. Separate paths to the same entry remain
+separate rows. The native F12 list sorts these rows and uses the checked
+payload extent for Store. An unavailable payload retains its metadata and
+raw data entry, with Store disabled.
+
 Alt+F6 opens the PE string-table list. It keeps numeric IDs in decimal and
 language IDs in four-digit hexadecimal and skips empty slots. F9 applies a
 case-insensitive mask to the complete decoded value. An empty mask restores

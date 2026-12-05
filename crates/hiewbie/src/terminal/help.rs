@@ -75,6 +75,7 @@ pub(super) enum HelpTopic {
     PeHeader,
     PeImports,
     PeSections,
+    PeResources,
     PeResourceFilter,
     PeChecksum,
     LogicalSection,
@@ -140,6 +141,7 @@ impl HelpTopic {
             Self::PeHeader => "[HeaderPE]",
             Self::PeImports => "[PE imports]",
             Self::PeSections => "[PE Object]",
+            Self::PeResources => "[PE resources]",
             Self::PeResourceFilter => "[Resource filter]",
             Self::PeChecksum => "[PE checksum review]",
             Self::LogicalSection => "[ELF logical section]",
@@ -208,6 +210,7 @@ impl HelpTopic {
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
+            Self::PeResources => [PE_RESOURCES, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
             Self::LogicalSection
@@ -1428,6 +1431,12 @@ const PE_IMPORTS: &[Entry] = &[
     ),
     key("N", "Show all parsed symbols"),
     key("Escape", "Close the picker or return to the PE summary"),
+];
+
+const PE_RESOURCES: &[Entry] = &[
+    key("Enter", "Follow the selected resource's checked payload"),
+    key("R", "Go to the selected resource data entry"),
+    key("Escape", "Return to the PE summary"),
 ];
 
 const PE_SECTIONS: &[Entry] = &[

@@ -1410,6 +1410,15 @@ each descriptor. R in a picker follows the checked descriptor bytes. R in the
 filtered import list follows the selected import's own metadata. A bound-only
 ordinary import retains its dependency record when names are unavailable.
 
+PE header F12 opens the resource list with type, stored size, language, and
+name. F2 sorts by type, F3 by ascending payload file offset, and F4 by
+descending payload size. Sorting keeps the selected record, and records
+without a checked range sort last by offset. Enter follows the payload.
+R follows the resource data entry. F9 Store opens a filename prompt seeded
+from the resource type and name. An existing output requires confirmation.
+The result contains exactly the selected payload bytes. Store preserves the
+source document, cursor, and navigation history and returns to the list.
+
 For ELF32 and ELF64, F4 and `--headers` show the resolved extended program
 and section counts and section-name index. Escaped values link to their source
 fields in section header zero. A symbol using `SHN_XINDEX` can be followed

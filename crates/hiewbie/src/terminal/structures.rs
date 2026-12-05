@@ -8,6 +8,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Wrap};
 
 use super::analysis::{AnalysisDialog, AnalysisPage};
+use super::pe_resources;
 use super::render::{PANEL, dialog_surface};
 use super::{ByteSource, Ui, escaped_text};
 
@@ -26,6 +27,8 @@ impl<S: ByteSource> Ui<S> {
         let content = dialog_surface(frame, area, 110, 26, title, PANEL);
         let actions = if dialog.page == AnalysisPage::PeDirectories {
             "Enter or F5 target in Hex / R descriptor / Esc PE header"
+        } else if dialog.page == AnalysisPage::PeResources {
+            "Enter payload / R data entry / F9 Store / Esc PE header"
         } else {
             "Enter target / R record / F8 headers / Esc close"
         };
@@ -37,7 +40,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(image) = self.editor.executable() {
             lines.push(Line::raw(format!(
                 "{} records | generation {} | {} coverage notes",
-                dialog.page.structure_rows(image).count(),
+                dialog.structure_rows(image).count(),
                 image.generation,
                 image.notes.len()
             )));
@@ -45,6 +48,9 @@ impl<S: ByteSource> Ui<S> {
                 lines.push(Line::raw(
                     "  #  Directory                  Address          Size",
                 ));
+            }
+            if dialog.page == AnalysisPage::PeResources {
+                lines.push(Line::raw("Type                  Bytes  Language  Resource"));
             }
             // Prioritize a selectable row on small terminals; details can also
             // be printed completely through the same paged CLI record model.
@@ -54,7 +60,6 @@ impl<S: ByteSource> Ui<S> {
                 .clamp(1, 8) as usize;
             let start = dialog.selected.saturating_sub(visible.saturating_sub(1));
             for (row, (index, record)) in dialog
-                .page
                 .structure_rows(image)
                 .enumerate()
                 .skip(start)
@@ -84,6 +89,13 @@ impl<S: ByteSource> Ui<S> {
                             escaped_text(name)
                         )
                     }
+                    (AnalysisPage::PeResources, StructureKind::ResourceData) => image
+                        .pe_resources()
+                        .binary_search_by_key(&index, |resource| resource.record_index)
+                        .map_or_else(
+                            |_| escaped_text(&record.name),
+                            |position| pe_resources::row(&image.pe_resources()[position]),
+                        ),
                     _ => format!(
                         "{index:>4} {} | {} | {}",
                         record.status,
@@ -93,7 +105,7 @@ impl<S: ByteSource> Ui<S> {
                 };
                 lines.push(Line::styled(label, style));
             }
-            if let Some((index, record)) = dialog.page.structure_rows(image).nth(dialog.selected) {
+            if let Some((index, record)) = dialog.structure_rows(image).nth(dialog.selected) {
                 let range = image.linear_range_at_record(index, false).is_some();
                 if range || image.compressed_at_record(index, false).is_some() {
                     lines[0] = Line::raw(if record.target.is_some_and(|target| target.len > 0) {

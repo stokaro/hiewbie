@@ -37,6 +37,7 @@ mod ordinal_names;
 mod patches;
 mod pe_checksum;
 mod pe_header;
+mod pe_resources;
 mod references;
 mod render;
 mod save;
@@ -687,6 +688,14 @@ fn run_session(
                     FilePreparation::BlockExport,
                     None,
                     || {
+                        if request.resource {
+                            return BlockExport::begin_range_copy(
+                                ui.editor.document(),
+                                request.range,
+                                &request.path,
+                                request.replace_existing,
+                            );
+                        }
                         BlockExport::begin_with_format(
                             ui.editor.document(),
                             request.range,

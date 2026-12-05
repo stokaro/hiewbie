@@ -25,7 +25,37 @@ pub struct PeSection {
     pub unavailable: Option<&'static str>,
 }
 
+/// A named or numeric key from the PE resource directory.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum PeResourceId {
+    Name(String),
+    Number(u32),
+}
+
+impl std::fmt::Display for PeResourceId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Name(name) => write!(f, "\"{name}\""),
+            Self::Number(id) => write!(f, "#{id}"),
+        }
+    }
+}
+
+/// Typed identity and stored size of a PE resource's backing structure row.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PeResource {
+    pub record_index: usize,
+    pub kind: PeResourceId,
+    pub name: Option<PeResourceId>,
+    pub language: Option<PeResourceId>,
+    pub size: u32,
+}
+
 impl Executable {
+    pub fn pe_resources(&self) -> &[PeResource] {
+        &self.pe_resources
+    }
+
     pub fn pe_sections(&self) -> &[PeSection] {
         &self.pe_sections
     }

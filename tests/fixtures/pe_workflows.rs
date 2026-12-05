@@ -79,6 +79,10 @@ fn main() -> std::io::Result<()> {
             output.join(format!("coverage-{bits}.exe")),
             fixture(bits, machine),
         )?;
+        std::fs::write(
+            output.join(format!("resource-store-{bits}.exe")),
+            directories::resource_store_sample(machine),
+        )?;
     }
     Ok(())
 }

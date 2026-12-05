@@ -80,6 +80,44 @@ impl BlockExport {
         replace_existing: bool,
         format: ExportFormat,
     ) -> Result<Option<Self>, SaveError> {
+        Self::begin_operation(
+            document,
+            source_range,
+            path,
+            offset,
+            replace_existing,
+            format,
+            false,
+        )
+    }
+
+    /// Copy exactly one checked byte range to a whole output file.
+    pub fn begin_range_copy(
+        document: &Document<FileSource>,
+        range: FileRange,
+        path: &Path,
+        replace_existing: bool,
+    ) -> Result<Option<Self>, SaveError> {
+        Self::begin_operation(
+            document,
+            range,
+            path,
+            ExportOffset::Absolute(FileOffset::new(0)),
+            replace_existing,
+            ExportFormat::Raw,
+            true,
+        )
+    }
+
+    fn begin_operation(
+        document: &Document<FileSource>,
+        source_range: FileRange,
+        path: &Path,
+        offset: ExportOffset,
+        replace_existing: bool,
+        format: ExportFormat,
+        whole_file: bool,
+    ) -> Result<Option<Self>, SaveError> {
         if source_range.len == 0
             || source_range
                 .end()
@@ -168,7 +206,11 @@ impl BlockExport {
             text,
             destination_start,
             destination_end,
-            output_len: destination_end.max(previous_len),
+            output_len: if whole_file {
+                destination_end
+            } else {
+                destination_end.max(previous_len)
+            },
             position: 0,
             buffer: vec![0; MAX_READ_BYTES],
         }))

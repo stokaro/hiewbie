@@ -1097,11 +1097,100 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     let dialog = screen(&mut ui, 110, 30);
     assert!(dialog.contains("PE resources"));
     assert!(dialog.contains("4 records"));
-    assert!(dialog.contains("type #10 / name \"Café\" / language #1033"));
+    assert!(
+        dialog
+            .lines()
+            .any(|line| line.contains("RCData") && line.contains("1033  Café"))
+    );
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x504);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn pe_resource_store_uses_sorted_checked_selection_and_returns_to_the_list() {
+    for machine in [0x14c, 0x8664] {
+        let original = pe_directories::resource_store_sample(machine);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(12));
+        let history = ui.editor.navigation_order();
+        let cursor = ui.editor.cursor();
+        key(&mut ui, KeyCode::Down);
+
+        for (function, names, selection) in [
+            (3, ["RCData", "Manifest", "Version", "Icon"], 0),
+            (4, ["Manifest", "Version", "Icon", "RCData"], 3),
+            (2, ["Icon", "RCData", "Version", "Manifest"], 1),
+        ] {
+            key(&mut ui, KeyCode::F(function));
+            key(&mut ui, KeyCode::F(function));
+            let dialog = screen(&mut ui, 100, 25);
+            let positions = names.map(|name| dialog.find(name).unwrap());
+            assert!(
+                positions.windows(2).all(|pair| pair[0] < pair[1]),
+                "{dialog}"
+            );
+            assert!(
+                matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == selection)
+            );
+        }
+
+        let sorted = screen(&mut ui, 100, 25);
+        key(&mut ui, KeyCode::F(9));
+        let prompt = screen(&mut ui, 100, 25);
+        assert!(prompt.contains("Store resource") && prompt.contains("RCData_11"));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 25), sorted);
+
+        key(&mut ui, KeyCode::F(9));
+        let UiAction::ExportBlock(request) = key(&mut ui, KeyCode::Enter) else {
+            panic!("expected a raw resource range copy");
+        };
+        assert!(request.resource && !request.replace_existing);
+        assert_eq!(request.path, std::path::PathBuf::from("RCData_11"));
+        assert_eq!(request.range.offset.get(), 0x620);
+        assert_eq!(request.range.len, 3);
+        ui.confirm_block_output();
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 25), sorted);
+        key(&mut ui, KeyCode::F(9));
+        ui.confirm_block_output();
+        assert!(
+            matches!(key(&mut ui, KeyCode::Enter), UiAction::ExportBlock(request)
+            if request.resource && request.replace_existing)
+        );
+        ui.report_export_success(3);
+        assert!(matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 1));
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.navigation_order(), history);
+        assert_eq!(bytes(&mut ui), original);
+
+        key(&mut ui, KeyCode::F(4));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), 0x510);
+    }
+}
+
+#[test]
+fn pe_resource_store_rejects_missing_or_stale_payloads() {
+    let mut original = pe_directories::resource_store_sample(0x14c);
+    pe_directories::dword(&mut original, 0x500, 0x2fff);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(12));
+    key(&mut ui, KeyCode::F(9));
+    assert!(ui.message.contains("No checked resource payload"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(9));
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x510), &[0])
+        .unwrap();
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(screen(&mut ui, 100, 25).contains("Resource selection is stale"));
+    assert_eq!(ui.editor.cursor().get(), 0);
 }
 
 #[test]

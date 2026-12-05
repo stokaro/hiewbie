@@ -192,6 +192,14 @@ pub fn seeds() -> Vec<Seed> {
         ),
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
         (
+            "pe32-resource-store",
+            pe_fixture::resource_store_sample(0x14c),
+        ),
+        (
+            "pe64-resource-store",
+            pe_fixture::resource_store_sample(0x8664),
+        ),
+        (
             "pe32-overstated-directory-count",
             pe_fixture::overstated_directory_count_sample(0x14c),
         ),

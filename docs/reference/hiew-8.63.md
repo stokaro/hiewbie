@@ -1543,20 +1543,23 @@ continues to use the checked pointer slot. The
 checks the three transitions on both PE classes at both window sizes. The
 remaining table rendering and resource interactions are open.
 
-Eight additional registered F12 runs covered sorting and opening the Store
-prompt on both PE classes at 80×25 and 100×35. F3 grouped the two shorter
-payload rows after the longer rows on these fixtures. F4 ordered by descending
-payload size. F2 reordered the four equal-type rows. The fixture shares payload
-offsets between named and numeric resources, and the selected name changed
-during sorting while the selected payload length stayed at two bytes. A
-fixture with distinct resource types and payload offsets is needed to
-determine general ordering and selection rules. F9 opened a filename prompt
-with the resource type and name joined by an underscore. Esc closed the
-prompt to the resource list, and a second Esc returned to the PE header.
-The replay canceled the prompt. Exported bytes and overwrite behavior remain
-open.
+Registered F12 runs on both PE classes at 80×25 and 100×35 covered
+resources with shared data entries and resources with distinct types,
+payload sizes, and offsets. On the distinct fixture, F2 sorted by numeric
+type, F3 by ascending payload offset, and F4 by descending payload size.
+Repeated presses kept that order, and sorting kept the selected payload.
+On the shared-entry fixture, sorting could switch the selected name to an
+alias of the same payload. Hiewbie keeps the exact selected record and
+uses source order for ties.
 
-Generate the two fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
+F9 Store seeds the filename with the resource type and name joined by an
+underscore. Esc returns to the resource list. Enter wrote the three
+expected bytes on the distinct fixture. In a separate run, the same action
+replaced a longer existing destination with exactly those bytes. Hiewbie
+requires an extra confirmation when replacing an existing file and uses
+the native staged export path.
+
+Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
 [paired PE table record](../evidence/hiew-8.63-windows-pe-workflows.json)
 identifies the measured revision and fixture offsets. The remaining directory,
