@@ -260,6 +260,16 @@ threaded bind opcodes, firmware and shared-cache pointer layouts remain raw.
 [Pinned segmented layouts](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L177-L196) ·
 [Pinned stride and segment addressing](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L721-L758).
 
+An Apple Clang 21 ARM64 image adapted to format 14 had slots at
+`0x4000` and `0x8000`. Both encoded segment ordinal 1 and offset
+`0x52C`. Apple's `dyld_info` reported format 14 in the chain header
+and passed header validation. Its per-pointer commands terminated
+before reporting the words. The known-answer targets follow the
+pinned bit layout. Hiewbie `3f4fe4dd` displayed both stored words.
+Native F6 withheld the first word while the indirect-symbol table
+still claimed that slot as an import. With the slot marked local,
+the native PTY found both words by F6 and repeat.
+
 An opaque chained name pool has a coverage note and an exact stored
 range in Symbols. Checked table entries and bind slots use the encoded
 import index when a name is unavailable. Their library, addends, and
