@@ -344,6 +344,8 @@ each capability requires independent fixtures and acceptance evidence.
   for repeat. In Text with Unicode OEM selected, use a single `Unic:` field,
   case control on Tab and Up/Down, and absolute alignment on F6. Arbitrary
   Unicode folding is a separate capability [S12].
+  Semantic instruction search respects checked mapped data boundaries. Exact
+  byte search can include those ranges.
 - **SEARCH-002**: Support forward/backward, whole-file/selection, repeat, and cancellation.
   The block scope includes both selected endpoint bytes and accepts matches
   that fit entirely inside the range. F4 can select Block before a mark

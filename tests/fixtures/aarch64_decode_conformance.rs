@@ -20,6 +20,11 @@ pub fn check_elf_mapping_symbols() -> usize {
         + elf_mappings::check_bounded_compressed_preparation()
 }
 
+pub fn check_elf_mapping_instruction_search() -> usize {
+    elf_mappings::check_instruction_search_mapping_symbols()
+        + elf_mappings::check_bounded_instruction_search_preparation()
+}
+
 fn word_bytes(text: &str) -> [u8; 4] {
     u32::from_str_radix(text, 16).unwrap().to_be_bytes()
 }

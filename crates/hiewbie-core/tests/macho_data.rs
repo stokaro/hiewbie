@@ -22,6 +22,11 @@ fn x86_decode_and_references_stop_at_macho_data() {
 }
 
 #[test]
+fn x86_instruction_search_stops_at_macho_data() {
+    assert_eq!(conformance::check_instruction_search_data_boundaries(), 12);
+}
+
+#[test]
 fn a64_branch_navigation_and_f6_refuse_marked_data_as_code() {
     assert_eq!(conformance::check_marked_branch_destination(), 1);
 }

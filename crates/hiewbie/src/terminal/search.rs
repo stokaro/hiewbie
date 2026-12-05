@@ -1255,6 +1255,15 @@ impl<S: ByteSource> Ui<S> {
                 self.scan_position = None;
                 self.hint("Preparing references; Esc cancels");
             }
+            Ok(Some(SearchProgress::Pending { .. }))
+                if self
+                    .editor
+                    .instruction_search_preparation_bytes_read()
+                    .is_some() =>
+            {
+                self.scan_position = None;
+                self.hint("Preparing instruction mapping; Esc cancels");
+            }
             Ok(Some(SearchProgress::Pending { next })) => {
                 self.scan_position = Some(next);
                 self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));

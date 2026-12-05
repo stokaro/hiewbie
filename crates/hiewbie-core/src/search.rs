@@ -1,6 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::analysis::Analysis;
 use crate::assembly::{SelectedInstructionEncoding, X86BranchTemplate};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
@@ -8,6 +9,7 @@ use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES,
     decode_in_profile,
 };
+use crate::symbols::ArmMappingKind;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
 mod hex;
@@ -232,6 +234,7 @@ pub(crate) struct InstructionPatternPlan {
     pub endian: Endian,
     pub arm_revision: Option<ArmRevision>,
     pub mappings: Vec<InstructionSearchMapping>,
+    pub data: InstructionSearchData,
     pub raw_base: Option<VirtualAddress>,
     pub step: InstructionSearchStep,
 }
@@ -281,12 +284,68 @@ pub(crate) struct InstructionSearchMapping {
 }
 
 #[derive(Clone, Debug)]
+pub(crate) enum InstructionSearchData {
+    ElfMappingsPending,
+    Checked {
+        // The metadata readers supply sorted, disjoint stored ranges.
+        ranges: Arc<[FileRange]>,
+        incomplete: bool,
+    },
+}
+
+impl InstructionSearchData {
+    pub(crate) fn checked(ranges: Vec<FileRange>, incomplete: bool) -> Self {
+        Self::Checked {
+            ranges: ranges.into(),
+            incomplete,
+        }
+    }
+
+    fn containing(&self, offset: FileOffset) -> Option<FileRange> {
+        let Self::Checked { ranges, .. } = self else {
+            return None;
+        };
+        let index = ranges.partition_point(|range| range.offset <= offset);
+        index
+            .checked_sub(1)
+            .map(|index| ranges[index])
+            .filter(|range| range.contains(offset))
+    }
+
+    pub(crate) fn prepare_elf<S: ByteSource>(
+        analysis: &mut Analysis,
+        document: &mut Document<S>,
+        budget: usize,
+    ) -> Result<Option<(Self, usize)>, Error> {
+        if !analysis.uses_arm_instruction_mappings() {
+            return Err(Error::Analysis(
+                "ELF instruction mapping context is unavailable".into(),
+            ));
+        }
+        let Some(remaining) = analysis.prepare_arm_mapping_metadata(document, budget)? else {
+            return Ok(None);
+        };
+        let ranges = analysis
+            .arm_instruction_mappings()
+            .iter()
+            .filter(|mapping| mapping.kind == ArmMappingKind::Data)
+            .map(|mapping| mapping.range)
+            .collect();
+        Ok(Some((
+            Self::checked(ranges, analysis.arm_instruction_mappings_incomplete()),
+            remaining,
+        )))
+    }
+}
+
+#[derive(Clone, Debug)]
 struct InstructionPattern {
     parts: Vec<SelectedInstructionEncoding>,
     revision: InstructionSearchRevision,
     profile: InstructionProfile,
     endian: Endian,
     mappings: Vec<InstructionSearchMapping>,
+    data: InstructionSearchData,
     raw_base: Option<VirtualAddress>,
     step: InstructionSearchStep,
     width: usize,
@@ -373,6 +432,7 @@ impl SearchRequest {
                 revision: plan.revision,
                 endian: plan.endian,
                 mappings: plan.mappings,
+                data: plan.data,
                 raw_base: plan.raw_base,
                 step: plan.step,
                 width,
@@ -561,6 +621,7 @@ impl SearchMatcher {
 #[derive(Debug)]
 struct InstructionMatcher {
     pattern: InstructionPattern,
+    standalone_elf: Option<Box<Analysis>>,
     exclude_start: bool,
     position: Option<InstructionPosition>,
     buffer: InstructionBuffer,
@@ -620,6 +681,9 @@ impl<S: ByteSource> InstructionRead<'_, S> {
 
 impl InstructionPattern {
     fn address_at(&self, offset: u64) -> Option<VirtualAddress> {
+        if self.data.containing(FileOffset::new(offset)).is_some() {
+            return None;
+        }
         if let Some(base) = self.raw_base {
             return base.get().checked_add(offset).map(VirtualAddress::new);
         }
@@ -722,6 +786,9 @@ impl InstructionPattern {
         offset: u64,
         end: u64,
     ) -> Result<Option<u64>, Error> {
+        if let Some(data) = self.data.containing(FileOffset::new(offset)) {
+            return Ok(Some(data.offset.get().saturating_add(data.len).min(end)));
+        }
         if self.step == InstructionSearchStep::Byte {
             return Ok(Some(offset.saturating_add(1).min(end)));
         }
@@ -922,6 +989,7 @@ impl Search {
             SearchPattern::Instructions(pattern) => {
                 SearchMatcher::Instructions(InstructionMatcher {
                     pattern: pattern.clone(),
+                    standalone_elf: None,
                     exclude_start: false,
                     position: None,
                     buffer: InstructionBuffer::default(),
@@ -980,8 +1048,42 @@ impl Search {
         }
 
         if let SearchMatcher::Instructions(matcher) = &mut self.matcher {
+            let budget = if matches!(
+                matcher.pattern.data,
+                InstructionSearchData::ElfMappingsPending
+            ) {
+                // Standalone Search does not have the Editor's cached analysis.
+                let analysis = matcher.standalone_elf.get_or_insert_with(|| {
+                    let mut analysis = Box::<Analysis>::default();
+                    analysis.refresh(document);
+                    analysis
+                });
+                let Some((data, remaining)) =
+                    InstructionSearchData::prepare_elf(analysis, document, budget)?
+                else {
+                    return Ok(SearchProgress::Pending { next: self.start });
+                };
+                matcher.pattern.data = data;
+                matcher.standalone_elf = None;
+                remaining
+            } else {
+                budget
+            };
             let progress =
                 matcher.step(document, budget, self.direction, self.start, first..end)?;
+            if progress == SearchProgress::NotFound
+                && matches!(
+                    matcher.pattern.data,
+                    InstructionSearchData::Checked {
+                        incomplete: true,
+                        ..
+                    }
+                )
+            {
+                return Err(Error::Analysis(
+                    "Incomplete instruction boundaries; use Hex search to find exact bytes".into(),
+                ));
+            }
             return Ok(match progress {
                 SearchProgress::Pending { .. } => progress,
                 _ => self.finish(progress),
@@ -1124,6 +1226,30 @@ enum SearchResume {
 }
 
 impl SearchSession {
+    pub(crate) fn pending_elf_mappings<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileOffset> {
+        let (request, search, _) = self.pending.as_ref()?;
+        let SearchPattern::Instructions(pattern) = &request.pattern else {
+            return None;
+        };
+        (matches!(pattern.data, InstructionSearchData::ElfMappingsPending)
+            && request.is_current(document, context))
+        .then_some(search.start)
+    }
+
+    pub(crate) fn set_instruction_data(&mut self, data: InstructionSearchData) {
+        if let Some((request, search, _)) = &mut self.pending
+            && let SearchPattern::Instructions(pattern) = &mut request.pattern
+            && let SearchMatcher::Instructions(matcher) = &mut search.matcher
+        {
+            pattern.data = data.clone();
+            matcher.pattern.data = data;
+        }
+    }
+
     pub(crate) fn last_hit<S: ByteSource>(
         &self,
         document: &Document<S>,

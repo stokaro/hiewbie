@@ -2020,8 +2020,8 @@ fn instruction_search_backward_command_repeat_avoids_the_previous_immediate() {
 fn instruction_search_respects_complete_mapped_instruction_spans() {
     use crate::assembly::CompiledInstruction;
     use crate::search::{
-        InstructionPatternPlan, InstructionSearchContext, InstructionSearchMapping,
-        InstructionSearchRevision,
+        InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
+        InstructionSearchMapping, InstructionSearchRevision,
     };
     use formats::{Endian, FileRange, VirtualAddress};
     use instructions::DecodeMode;
@@ -2065,6 +2065,7 @@ fn instruction_search_respects_complete_mapped_instruction_spans() {
             endian: Endian::Little,
             arm_revision: None,
             mappings,
+            data: InstructionSearchData::checked(Vec::new(), false),
             raw_base: None,
             step: InstructionSearchStep::Command,
         })

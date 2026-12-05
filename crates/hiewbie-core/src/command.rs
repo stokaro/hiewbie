@@ -22,8 +22,8 @@ use crate::references::{
     ReferenceSearch,
 };
 use crate::search::{
-    InstructionPatternPlan, InstructionSearchContext, InstructionSearchMapping,
-    InstructionSearchRevision, SearchSession,
+    InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
+    InstructionSearchMapping, InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolKind, SymbolTable, SymbolTarget};
@@ -1001,7 +1001,7 @@ impl<S: ByteSource> Editor<S> {
             compiled_parts.push(encoding);
         }
 
-        let (mappings, raw_base) = if let Some(image) = self.executable() {
+        let (mappings, raw_base, data) = if let Some(image) = self.executable() {
             let document_len = self.document.len();
             let mappings = image
                 .regions
@@ -1019,9 +1019,22 @@ impl<S: ByteSource> Editor<S> {
                     })
                 })
                 .collect();
-            (mappings, None)
+            let data =
+                if mode == DecodeMode::Aarch64 && self.analysis.uses_arm_instruction_mappings() {
+                    InstructionSearchData::ElfMappingsPending
+                } else {
+                    InstructionSearchData::checked(
+                        image.macho_code_data.clone(),
+                        image.macho_code_data_incomplete,
+                    )
+                };
+            (mappings, None, data)
         } else {
-            (Vec::new(), Some(context.base))
+            (
+                Vec::new(),
+                Some(context.base),
+                InstructionSearchData::checked(Vec::new(), false),
+            )
         };
 
         Ok((
@@ -1035,6 +1048,7 @@ impl<S: ByteSource> Editor<S> {
                 endian: context.endian,
                 arm_revision: context.arm_revision,
                 mappings,
+                data,
                 raw_base,
                 step,
             },
@@ -1536,6 +1550,14 @@ impl<S: ByteSource> Editor<S> {
         (searching || collecting).then_some(bytes)
     }
 
+    /// Bytes read while the pending instruction search prepares ELF mapping symbols.
+    #[must_use]
+    pub fn instruction_search_preparation_bytes_read(&self) -> Option<usize> {
+        self.search
+            .pending_elf_mappings(&self.document, self.instruction_search_context())?;
+        self.analysis.arm_mapping_preparation_bytes_read()
+    }
+
     pub fn step_search(&mut self, budget: usize) -> Result<Option<SearchProgress>, Error> {
         match self.scan_search(budget)? {
             Some(SearchProgress::Found(_) | SearchProgress::NotFound) => {
@@ -1600,7 +1622,23 @@ impl<S: ByteSource> Editor<S> {
             return Ok(Some(progress));
         }
         let context = self.instruction_search_context();
-        self.search.scan(&mut self.document, context, budget)
+        let budget = if let Some(next) = self.search.pending_elf_mappings(&self.document, context) {
+            let Some((data, budget)) =
+                InstructionSearchData::prepare_elf(&mut self.analysis, &mut self.document, budget)
+                    .inspect_err(|_| self.cancel_search())?
+            else {
+                return Ok(Some(SearchProgress::Pending { next }));
+            };
+            self.search.set_instruction_data(data);
+            budget
+        } else {
+            budget
+        };
+        let progress = self.search.scan(&mut self.document, context, budget);
+        if progress.is_err() {
+            self.analysis.cancel_reference_preparation();
+        }
+        progress
     }
 
     /// Publish the completed scan on its unchanged document and interpretation.

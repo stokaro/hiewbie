@@ -2868,8 +2868,14 @@ try {
     await waitReferencePage("Page 1 · 1 hit · End of results");
     assert.match(await text(referenceRows), /0000000000000140.*Branch.*02000014/);
     await referenceButton("Close");
+    await goto("140");
+    await searchInstructions("b 100000148");
+    await waitStatus("Match at 0000000000000140");
+    await key("F7", false, false, true);
+    await waitStatus("Target not found");
+    await waitPosition("0000000000000140");
     assert.deepEqual(await readFile(inlineDataFixture), inlineData);
-    console.log("PASS: Chromium displayed Mach-O inline data and found only the real branch.");
+    console.log("PASS: Chromium skipped Mach-O inline data in reference and instruction searches.");
 
     const thumbReference = join(directory, "thumb-reference.bin");
     const thumbReferenceBytes = Buffer.alloc(0x48);
@@ -3605,6 +3611,13 @@ try {
     await selectFile("#file", mappedA64Elf);
     await poll("the mixed AArch64 ELF fixture", async () =>
         (await text("#filename")) === "aarch64-elf-mapping-symbols.elf");
+    await mode("Hex");
+    await goto("100");
+    await searchInstructions("b 10014");
+    await waitStatus("Match at 0000000000000100");
+    await key("F7", false, false, true);
+    await waitStatus("Target not found");
+    await waitPosition("0000000000000100");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":260}');
     await poll("the inline ARM64 data row in Decode", async () =>
@@ -3627,7 +3640,7 @@ try {
     await referenceButton("Close");
     await runNamed("analysis.toggle-reference-alignment");
     assert.deepEqual(await readFile(mappedA64Elf), mappedA64ElfBytes);
-    console.log("PASS: Chromium excluded marked AArch64 ELF data from instruction scans and kept its relocation.");
+    console.log("PASS: Chromium skipped AArch64 ELF marked data from Hex instruction search and F6, while keeping its relocation.");
 
     const damagedArmElf = join(directory, "arm-elf-unavailable-mapping-symbols.elf");
     const damagedArmElfBytes = Buffer.from(mixedArmElfBytes);

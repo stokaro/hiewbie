@@ -45,3 +45,8 @@ fn aarch64_mops_reports_all_copy_and_set_forms_and_operand_constraints() {
 fn aarch64_elf_mapping_symbols_bound_decode_navigation_and_references() {
     assert_eq!(conformance::check_elf_mapping_symbols(), 32);
 }
+
+#[test]
+fn aarch64_instruction_search_skips_elf_mapping_symbol_data() {
+    assert_eq!(conformance::check_elf_mapping_instruction_search(), 18);
+}

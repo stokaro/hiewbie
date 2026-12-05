@@ -1189,6 +1189,11 @@ first instruction. For variable-width x86 this uses bounded decode look-behind,
 so it cannot prove the original instruction boundaries. AArch64 `ByCmd`
 uses aligned instruction addresses. Reverse searches can start inside a
 short tail and still find an earlier sequence that fits in the selected range.
+Both strides skip Mach-O `LC_DATA_IN_CODE` ranges and `$d` ranges in linked
+AArch64 ELF with automatic interpretation. An instruction or sequence cannot
+cross an annotated data boundary. ELF mapping preparation shares the search
+read budget and can be canceled. A miss with incomplete boundary metadata
+reports the limitation. Hex search can still find the exact bytes in these ranges.
 Editing the document or changing its decode profile, raw base, or selected
 image expires the compiled instruction query and its highlight. Open Search
 to submit the instruction source again. History keeps the source, selected
