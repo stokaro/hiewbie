@@ -15,8 +15,8 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Architectural hints and A32 wide move immediates | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. Qualified A32 wide immediates |
 | Multiple transfers and narrow system instructions | A32 and narrow Thumb register-list constraints, Thumb SETEND and CPS masks | Same checks plus wide Thumb register lists and reserved narrow hint NOP behavior |
 | Word exclusive accesses | A32 `LDREX` and `STREX` | A32 and T32 `LDREX` and `STREX` |
-| CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
-| A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
+| Generic coprocessor operations, register transfers, and memory transfers | A32 `CDP`, `MCR`/`MRC`, `MCRR`/`MRRC`, `LDC`/`STC`, and their second-space variants | Same A32 forms and their T32 encodings |
+| A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and optional VFP and SIMD | Outside profile | Outside profile |
 | Advanced SIMD with three registers of the same length | Outside profile | Outside profile |
 | Advanced SIMD mixed register widths, lane multiplication, and register permutations | Outside profile | Outside profile |
 | Miscellaneous two-register Advanced SIMD operations | Outside profile | Outside profile |
@@ -25,7 +25,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | SIMD and VFP transfers between core and extension registers | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
-need a complete revision-aware decoder, coprocessor and optional extension
+need a complete baseline family inventory, remaining optional extension
 coverage, and validation of every operand constraint. A result rejected by the
 profile retains the original byte span and carries no branch target. Decoder
 misses and truncated tails remain available as raw bytes. The local profile
@@ -291,14 +291,29 @@ ARMv7 in T32. They remain outside the two qualified profiles.
 [T32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2498) ·
 [Arm A32 and T32 hints](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1107)
 
-CP15 barrier and wait rows show the encoded `MCR` operands. The T32
-supplement handles the four checked CP15 operations and rejects SP and
-PC as transfer registers. Nearby coprocessor encodings keep their
-independent decode status. Native and WASM replay check exact text and
-spans in little-endian and BE32 storage and verify a Thumb IT block
-containing a CP15 write and a wide no-op hint.
-[Arm CP15 operations](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2523) ·
-[Arm MCR](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=477)
+Generic coprocessor instructions retain the selected register numbers, both
+opcode fields where present, and the original instruction width. This covers
+CP14 and CP15 transfers, including CP15 barrier and wait operands. An `MRC`
+with the encoded flag destination displays `apsr_nzcv` and supplies no branch
+target. The paired forms check register roles and report identical `MCRR`
+inputs as invalid in the qualified ARMv6 profiles. The memory forms check
+the reserved selector and PC writeback, and preserve the signed displacement,
+long spelling, and unscaled unindexed option. The decoded interface describes
+the instruction fields. Which registers and operations exist on a given
+coprocessor remains a property of the inspected CPU. The p10/p11 space
+retains its separate SIMD and floating-point treatment.
+[Arm ARMv6 coprocessor instructions and addressing modes](https://www.scs.stanford.edu/~zyedidia/docs/arm/armv6.pdf#page=138) ·
+[Arm T32 coprocessor allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=249)
+
+Native and WASM replay check the assembled operands and reserved cases in
+little-endian and BE32 storage. Classic Thumb keeps its two-byte boundary
+for detached call suffixes. ARMv6T2 consumes four bytes and one IT slot
+for a coprocessor operation inside an IT block. A valid PC-relative `LDC`
+contributes its first memory address to aligned F6. Generated cases assert
+A32 PC+8, aligned Thumb PC+4, 32-bit wrapping, exact stored source bytes,
+Follow and Return, and removal and restoration of the operand after an
+invalid edit and Undo. The coprocessor determines the transfer length at
+runtime.
 
 Decode names the permanently undefined `UDF` encodings and shows their
 unsigned immediate. A32 `UDF` is unconditional. Narrow Thumb `UDF` works in

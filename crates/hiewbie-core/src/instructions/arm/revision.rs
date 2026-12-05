@@ -52,16 +52,8 @@ pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encodin
         }
     }
     match instruction.opcode {
-        MCR(15, 0, 4 | 5, false) => {
-            let Ok(bytes) = <[u8; 4]>::try_from(encoding) else {
-                return false;
-            };
-            let mut word = u32::from_le_bytes(bytes);
-            if instruction.thumb {
-                word = word.rotate_left(16);
-            }
-            super::armv6_system::cp15_sync_write(word) && (word >> 12) & 15 != 15
-        }
+        CDP(..) | MCR(..) | MRC(..) | MCRR(..) | MRRC(..) | LDC(..) | LDCL(..) | STC(..)
+        | STCL(..) => !instruction.thumb || profile == ArmRevision::V6T2,
         MRS | MSR => !instruction
             .operands
             .iter()

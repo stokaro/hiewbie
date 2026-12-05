@@ -44,12 +44,12 @@ thumb	AFF30280	wfe.w	wfe.w	unsupported-halfword	nop.w
 thumb	AFF30380	wfi.w	wfi.w	unsupported-halfword	nop.w
 thumb	AFF30480	sev.w	sev.w	unsupported-halfword	nop.w
 thumb	AFF3F980	dbg #9	dbg.w 0x9	unsupported-halfword	nop.w
-arm	950F17EE	mrc p15, #0, r0, c7, c5, #4	mrc p15, 0, r0, c7, c5, 4	unsupported	unsupported
-arm	950E07EE	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	unsupported	unsupported
-arm	950F27EE	mcr p15, #1, r0, c7, c5, #4	mcr p15, 1, r0, c7, c5, 4	unsupported	unsupported
+arm	950F17EE	mrc p15, #0, r0, c7, c5, #4	mrc p15, 0, r0, c7, c5, 4	mrc p15, 0, r0, c7, c5, 4	mrc p15, 0, r0, c7, c5, 4
+arm	950E07EE	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	mcr p14, 0, r0, c7, c5, 4	mcr p14, 0, r0, c7, c5, 4
+arm	950F27EE	mcr p15, #1, r0, c7, c5, #4	mcr p15, 1, r0, c7, c5, 4	mcr p15, 1, r0, c7, c5, 4	mcr p15, 1, r0, c7, c5, 4
 thumb	07EE95DF	Thumb ISB with Rt=SP	invalid	invalid-halfword	invalid
 thumb	07EE95FF	Thumb ISB with Rt=PC	invalid	invalid-halfword	invalid
-thumb	07EE950E	Thumb ISB field with coprocessor 14	unknown	invalid-halfword	unknown
+thumb	07EE950E	mcr p14, #0, r0, c7, c5, #4	mcr p14, 0, r0, c7, c5, 4	invalid-halfword	mcr p14, 0, r0, c7, c5, 4
 # CRC forms assembled by LLVM MC 23.1.6 for armv8a-none-eabi with +crc.
 arm	442003e1	crc32b r2, r3, r4	crc32b r2, r3, r4	unsupported	unsupported
 arm	4ae02be1	crc32h lr, r11, r10	crc32h lr, r11, r10	unsupported	unsupported
@@ -92,3 +92,43 @@ arm	0000B3E8	LDM with empty register list	invalid	invalid	invalid
 arm	1100BFE8	LDM with PC base	invalid	invalid	invalid
 arm	0100F2E8	user LDM with writeback	invalid	invalid	invalid
 arm	0140E2E8	user STM with writeback	invalid	invalid	invalid
+# Generic coprocessor forms assembled with LLVM MC 23.1.6 for armv6 and thumbv6t2.
+# Mutations exercise DDI 0100I A3.15/A5.5 and DDI 0406C.d A5-22 to A5-24, A6-30.
+arm	83C5CA1E	cdpne p5, #12, c12, c10, c3, #4	cdpne p5, 12, c12, c10, c3, 4	cdpne p5, 12, c12, c10, c3, 4	cdpne p5, 12, c12, c10, c3, 4
+thumb	CAEE83C5	cdp p5, #12, c12, c10, c3, #4	cdp p5, 12, c12, c10, c3, 4	unsupported-halfword	cdp p5, 12, c12, c10, c3, 4
+arm	83C52AFE	cdp2 p5, #2, c12, c10, c3, #4	cdp2 p5, 2, c12, c10, c3, 4	cdp2 p5, 2, c12, c10, c3, 4	cdp2 p5, 2, c12, c10, c3, 4
+thumb	2AFE83C5	cdp2 p5, #2, c12, c10, c3, #4	cdp2 p5, 2, c12, c10, c3, 4	unsupported-halfword	cdp2 p5, 2, c12, c10, c3, 4
+arm	100F10EE	mrc p15, #0, r0, c0, c0, #0	mrc p15, 0, r0, c0, c0, 0	mrc p15, 0, r0, c0, c0, 0	mrc p15, 0, r0, c0, c0, 0
+thumb	10EE100F	mrc p15, #0, r0, c0, c0, #0	mrc p15, 0, r0, c0, c0, 0	unsupported-halfword	mrc p15, 0, r0, c0, c0, 0
+arm	11FE10EE	mrc p14, #0, apsr_nzcv, c0, c1, #0	mrc p14, 0, apsr_nzcv, c0, c1, 0	mrc p14, 0, apsr_nzcv, c0, c1, 0	mrc p14, 0, apsr_nzcv, c0, c1, 0
+thumb	10EE11FE	mrc p14, #0, apsr_nzcv, c0, c1, #0	mrc p14, 0, apsr_nzcv, c0, c1, 0	unsupported-halfword	mrc p14, 0, apsr_nzcv, c0, c1, 0
+arm	B73544FE	mcr2 p5, #2, r3, c4, c7, #5	mcr2 p5, 2, r3, c4, c7, 5	mcr2 p5, 2, r3, c4, c7, 5	mcr2 p5, 2, r3, c4, c7, 5
+thumb	44FEB735	mcr2 p5, #2, r3, c4, c7, #5	mcr2 p5, 2, r3, c4, c7, 5	unsupported-halfword	mcr2 p5, 2, r3, c4, c7, 5
+arm	B73554FE	mrc2 p5, #2, r3, c4, c7, #5	mrc2 p5, 2, r3, c4, c7, 5	mrc2 p5, 2, r3, c4, c7, 5	mrc2 p5, 2, r3, c4, c7, 5
+thumb	54FEB735	mrc2 p5, #2, r3, c4, c7, #5	mrc2 p5, 2, r3, c4, c7, 5	unsupported-halfword	mrc2 p5, 2, r3, c4, c7, 5
+arm	C32544EC	mcrr p5, #12, r2, r4, c3	mcrr p5, 12, r2, r4, c3	mcrr p5, 12, r2, r4, c3	mcrr p5, 12, r2, r4, c3
+thumb	44ECC325	mcrr p5, #12, r2, r4, c3	mcrr p5, 12, r2, r4, c3	unsupported-halfword	mcrr p5, 12, r2, r4, c3
+arm	C32554EC	mrrc p5, #12, r2, r4, c3	mrrc p5, 12, r2, r4, c3	mrrc p5, 12, r2, r4, c3	mrrc p5, 12, r2, r4, c3
+thumb	54ECC325	mrrc p5, #12, r2, r4, c3	mrrc p5, 12, r2, r4, c3	unsupported-halfword	mrrc p5, 12, r2, r4, c3
+arm	C32544FC	mcrr2 p5, #12, r2, r4, c3	mcrr2 p5, 12, r2, r4, c3	mcrr2 p5, 12, r2, r4, c3	mcrr2 p5, 12, r2, r4, c3
+thumb	44FCC325	mcrr2 p5, #12, r2, r4, c3	mcrr2 p5, 12, r2, r4, c3	unsupported-halfword	mcrr2 p5, 12, r2, r4, c3
+arm	C32554FC	mrrc2 p5, #12, r2, r4, c3	mrrc2 p5, 12, r2, r4, c3	mrrc2 p5, 12, r2, r4, c3	mrrc2 p5, 12, r2, r4, c3
+thumb	54FCC325	mrrc2 p5, #12, r2, r4, c3	mrrc2 p5, 12, r2, r4, c3	unsupported-halfword	mrrc2 p5, 12, r2, r4, c3
+arm	0446FDED	ldcl p6, c4, [sp, #16]!	ldcl p6, c4, [sp, 0x10]!	ldcl p6, c4, [sp, 0x10]!	ldcl p6, c4, [sp, 0x10]!
+thumb	FDED0446	ldcl p6, c4, [sp, #16]!	ldcl p6, c4, [sp, 0x10]!	invalid-halfword	ldcl p6, c4, [sp, 0x10]!
+arm	049822EC	stc p8, c9, [r2], #-16	stc p8, c9, [r2], -0x10	stc p8, c9, [r2], -0x10	stc p8, c9, [r2], -0x10
+thumb	22EC0498	stc p8, c9, [r2], #-16	stc p8, c9, [r2], -0x10	unsupported-halfword	stc p8, c9, [r2], -0x10
+arm	7F9882FC	stc2 p8, c9, [r2], {127}	stc2 p8, c9, [r2], {0x7f}	stc2 p8, c9, [r2], {0x7f}	stc2 p8, c9, [r2], {0x7f}
+thumb	82FC7F98	stc2 p8, c9, [r2], {127}	stc2 p8, c9, [r2], {0x7f}	unsupported-halfword	stc2 p8, c9, [r2], {0x7f}
+arm	000500EC	reserved coprocessor transfer selector	invalid	invalid	invalid
+thumb	00EC0005	reserved coprocessor transfer selector	invalid	unsupported-halfword	invalid
+arm	83CA2AFE	CDP2 with reserved p10	invalid	invalid	invalid
+thumb	2AFE83CA	CDP2 with reserved p10	invalid	unsupported-halfword	invalid
+arm	95FF07EE	MCR with PC source	invalid	invalid	invalid
+arm	C32542EC	MCRR with identical sources	mcrr p5, 12, r2, r2, c3	invalid	invalid
+arm	C32552EC	MRRC with identical destinations	invalid	invalid	invalid
+thumb	42ECC325	MCRR with identical sources	mcrr p5, 12, r2, r2, c3	unsupported-halfword	invalid
+thumb	44ECC3F5	MCRR with PC source	invalid	unsupported-halfword	invalid
+thumb	4DECC325	MCRR with SP source	invalid	invalid-halfword	invalid
+thumb	8FFC7F98	STC2 with PC base	invalid	unsupported-halfword	invalid
+thumb	9FFC0246	LDC2 with unindexed PC base	invalid	unsupported-halfword	invalid

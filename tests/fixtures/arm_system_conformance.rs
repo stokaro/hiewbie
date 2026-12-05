@@ -2,8 +2,13 @@
 
 use hiewbie_core::formats::Endian;
 use hiewbie_core::formats::VirtualAddress;
-use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus, decode_one};
-use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, SearchProgress, ViewMode};
+use hiewbie_core::instructions::{
+    AddressOperand, ArmRevision, DecodeMode, DecodeStatus, decode_one,
+};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
+    SearchProgress, ViewMode,
+};
 
 pub fn check() -> usize {
     let mut cases = 0;
@@ -140,6 +145,113 @@ pub fn check() -> usize {
                 Some(SearchProgress::Found(FileOffset::new(hit))),
                 "{endian:?} {revision:?}"
             );
+            cases += 1;
+        }
+    }
+    cases + check_coprocessor_references()
+}
+
+fn check_coprocessor_references() -> usize {
+    // LDC p6, c4, [pc, #8], assembled for armv6 and thumbv6t2.
+    let arm_load = [0x02, 0x46, 0x9f, 0xed];
+    let thumb_load = [0x9f, 0xed, 0x02, 0x46];
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        for (mode, revision, load, wrapped_target) in [
+            (DecodeMode::Arm, ArmRevision::V6, arm_load, 12),
+            (DecodeMode::Thumb, ArmRevision::V6T2, thumb_load, 8),
+        ] {
+            let source = if mode == DecodeMode::Thumb {
+                // ITE EQ, then LDC, else MCR2 with a general-purpose source.
+                [0x0c, 0xbf].as_slice()
+            } else {
+                &[]
+            };
+            let mut input = [source, &load].concat();
+            if mode == DecodeMode::Thumb {
+                input.extend([0x44, 0xfe, 0xb7, 0x35, 0x01, 0x20]);
+            }
+            input.resize(32, 0);
+            let mut editor =
+                code_editor(storage(&input, mode, endian), mode, endian, Some(revision));
+            let rows = editor.code_rows(4).unwrap();
+            let (row, target) = if mode == DecodeMode::Thumb {
+                assert_eq!(rows[1].instruction.text, "ldceq p6, c4, [pc, 0x8]");
+                assert_eq!(rows[2].instruction.text, "mcr2ne p5, 2, r3, c4, c7, 5");
+                assert_eq!(rows[2].operand, None);
+                assert_eq!(rows[3].instruction.text, "movs r0, 0x1");
+                assert!(rows.iter().all(|row| !row.thumb_it_unknown));
+                (&rows[1], 12)
+            } else {
+                assert_eq!(rows[0].instruction.text, "ldc p6, c4, [pc, 0x8]");
+                (&rows[0], 16)
+            };
+            let target = FileOffset::new(target);
+            assert_eq!(
+                row.operand,
+                Some(AddressOperand::Memory(VirtualAddress::new(target.get())))
+            );
+            assert_eq!(row.branch_target(), None);
+            let source = FileOffset::new(source.len() as u64);
+            let stored_load = storage(&load, mode, endian);
+            editor.dispatch(Command::Goto(target)).unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: Some(false),
+                })
+                .unwrap();
+            let progress = (0..32)
+                .map(|_| editor.step_reference_list(3).unwrap())
+                .find(|progress| *progress != ReferenceListProgress::Scanning);
+            assert_eq!(progress, Some(ReferenceListProgress::Complete));
+            let hits = editor.reference_list().unwrap().hits();
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].source.offset, source);
+            assert_eq!(hits[0].kind, ReferenceKind::PcRelative);
+            assert_eq!(hits[0].bytes(), stored_load);
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+            assert_eq!(editor.cursor(), source);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), target);
+
+            // Set W to make the same literal's PC writeback invalid, then undo.
+            let selector = match (mode, endian) {
+                (DecodeMode::Arm, Endian::Little) => 2,
+                (DecodeMode::Thumb, Endian::Little) => 0,
+                _ => 1,
+            };
+            editor
+                .dispatch(Command::Goto(FileOffset::new(
+                    source.get() + selector as u64,
+                )))
+                .unwrap();
+            editor.dispatch(Command::BeginEdit).unwrap();
+            editor
+                .dispatch(Command::WriteByte(stored_load[selector] | 0x20))
+                .unwrap();
+            editor.dispatch(Command::Goto(source)).unwrap();
+            let rejected = &editor.code_rows(1).unwrap()[0];
+            assert_eq!(rejected.instruction.status, DecodeStatus::InvalidEncoding);
+            assert_eq!(rejected.operand, None);
+            assert_eq!(rejected.instruction.bytes().len(), 4);
+            assert!(editor.reference_list().is_none());
+            editor.dispatch(Command::Undo).unwrap();
+            editor.dispatch(Command::Goto(source)).unwrap();
+            let restored = &editor.code_rows(1).unwrap()[0];
+            assert_eq!(restored.instruction.bytes(), stored_load);
+            assert_eq!(
+                restored.operand,
+                Some(AddressOperand::Memory(VirtualAddress::new(target.get())))
+            );
+
+            let row =
+                decode_one(&stored_load, VirtualAddress::new(0xffff_fffc), mode, endian).unwrap();
+            assert_eq!(
+                row.address_operand,
+                Some(AddressOperand::Memory(VirtualAddress::new(wrapped_target)))
+            );
+            assert_eq!(row.direct_branch, None);
             cases += 1;
         }
     }

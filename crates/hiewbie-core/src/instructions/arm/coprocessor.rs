@@ -1,0 +1,182 @@
+//! Generic ARMv6 A32 and ARMv6T2 coprocessor instruction encodings.
+
+use yaxpeax_arm::armv7::{CReg, ConditionCode, Instruction, Opcode, Operand, Reg};
+
+use super::{AddressOperand, ArmRevision, DecodeStatus, VirtualAddress, condition_from_bits};
+
+// DDI 0100I A3.15 and A5.5, and DDI 0406C.d tables A5-22 to A5-24
+// and A6-30. These encodings describe the interface to a coprocessor.
+// Its registers, operations, and presence depend on the inspected CPU.
+pub(super) fn decode(
+    input: &[u8],
+    thumb: bool,
+    revision: Option<ArmRevision>,
+) -> Option<Result<Instruction, (DecodeStatus, &'static str)>> {
+    let word = u32::from_le_bytes(*input.first_chunk::<4>()?);
+    let word = if thumb { word.rotate_left(16) } else { word };
+    let cond = (word >> 28) as u8;
+    if thumb && (!matches!(cond, 14 | 15) || revision == Some(ArmRevision::V6)) {
+        return None;
+    }
+    let class = (word >> 24) & 15;
+    if !matches!(class, 12..=14) {
+        return None;
+    }
+    let second_space = cond == 15;
+    let cp = (word >> 8) as u8 & 15;
+    if class != 14 && word & 0x01e0_0000 == 0 {
+        return Some(Err((
+            DecodeStatus::InvalidEncoding,
+            "reserved coprocessor transfer selector",
+        )));
+    }
+    if matches!(cp, 10 | 11) {
+        if second_space {
+            return Some(Err((
+                DecodeStatus::InvalidEncoding,
+                "reserved coprocessor number in the second encoding space",
+            )));
+        }
+        return revision.map(|_| {
+            Err((
+                DecodeStatus::Unsupported,
+                "optional SIMD or floating-point coprocessor encoding",
+            ))
+        });
+    }
+    let rt = (word >> 12) as u8 & 15;
+    let rn = (word >> 16) as u8 & 15;
+    let rm = word as u8 & 15;
+    let read = word & 0x0010_0000 != 0;
+    let (opcode, operands) = if class == 14 {
+        let opc2 = (word >> 5) as u8 & 7;
+        if word & 0x10 == 0 {
+            let opc1 = (word >> 20) as u8 & 15;
+            (
+                Opcode::CDP(cp, opc1, opc2, second_space),
+                [creg(rt), creg(rn), creg(rm), Operand::Nothing],
+            )
+        } else {
+            if (!read && rt == 15) || (thumb && rt == 13) {
+                return Some(Err((
+                    DecodeStatus::InvalidEncoding,
+                    "invalid coprocessor transfer register",
+                )));
+            }
+            let opc1 = (word >> 21) as u8 & 7;
+            let opcode = if read {
+                Opcode::MRC(cp, opc1, opc2, second_space)
+            } else {
+                Opcode::MCR(cp, opc1, opc2, second_space)
+            };
+            (opcode, [reg(rt), creg(rn), creg(rm), Operand::Nothing])
+        }
+    } else if word & 0x01e0_0000 == 0x0040_0000 {
+        // ARMv6 rejects identical input registers in MCRR. ARMv7 relaxes
+        // this for MCRR only. MRRC still requires two distinct outputs.
+        if rt == 15
+            || rn == 15
+            || (thumb && (rt == 13 || rn == 13))
+            || (rt == rn && (read || revision.is_some()))
+        {
+            return Some(Err((
+                DecodeStatus::InvalidEncoding,
+                "invalid coprocessor transfer register pair",
+            )));
+        }
+        let opc = (word >> 4) as u8 & 15;
+        let opcode = if read {
+            Opcode::MRRC(cp, opc, second_space)
+        } else {
+            Opcode::MCRR(cp, opc, second_space)
+        };
+        (opcode, [reg(rt), reg(rn), creg(rm), Operand::Nothing])
+    } else {
+        let indexed = word & 0x0100_0000 != 0;
+        let add = word & 0x0080_0000 != 0;
+        let long = word & 0x0040_0000 != 0;
+        let writeback = word & 0x0020_0000 != 0;
+        if rn == 15 && (writeback || (thumb && (!read || !indexed))) {
+            return Some(Err((
+                DecodeStatus::InvalidEncoding,
+                "invalid PC base for coprocessor memory transfer",
+            )));
+        }
+        let offset = u16::from(word as u8) * 4;
+        let base = Reg::from_u8(rn);
+        let (memory, option) = if indexed {
+            (
+                Operand::RegDerefPreindexOffset(base, offset, add, writeback),
+                Operand::Nothing,
+            )
+        } else if writeback {
+            (
+                Operand::RegDerefPostindexOffset(base, offset, add, true),
+                Operand::Nothing,
+            )
+        } else {
+            (Operand::RegDeref(base), Operand::CoprocOption(word as u8))
+        };
+        let opcode = match (read, long) {
+            (true, false) => Opcode::LDC(cp, second_space),
+            (true, true) => Opcode::LDCL(cp, second_space),
+            (false, false) => Opcode::STC(cp, second_space),
+            (false, true) => Opcode::STCL(cp, second_space),
+        };
+        (opcode, [creg(rt), memory, option, Operand::Nothing])
+    };
+    Some(Ok(Instruction {
+        opcode,
+        operands,
+        condition: if thumb {
+            ConditionCode::AL
+        } else {
+            condition_from_bits(cond)
+        },
+        thumb,
+        wide: thumb,
+        ..Instruction::default()
+    }))
+}
+
+pub(super) fn memory_operand(
+    decoded: &Instruction,
+    address: VirtualAddress,
+) -> Option<AddressOperand> {
+    if !matches!(
+        decoded.opcode,
+        Opcode::LDC(..) | Opcode::LDCL(..) | Opcode::STC(..) | Opcode::STCL(..)
+    ) {
+        return None;
+    }
+    let pc = Reg::from_u8(15);
+    let displacement = match decoded.operands[1] {
+        Operand::RegDerefPreindexOffset(base, offset, add, false) if base == pc => {
+            if add {
+                i32::from(offset)
+            } else {
+                -i32::from(offset)
+            }
+        }
+        Operand::RegDeref(base) if base == pc => 0,
+        _ => return None,
+    };
+    let address = u32::try_from(address.get()).ok()?;
+    let bias = if decoded.thumb { 4 } else { 8 };
+    let target = (address.wrapping_add(bias) & !3).wrapping_add_signed(displacement);
+    Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
+        target,
+    ))))
+}
+
+pub(super) fn names_flags_destination(decoded: &Instruction) -> bool {
+    matches!(decoded.opcode, Opcode::MRC(..)) && decoded.operands[0] == reg(15)
+}
+
+fn reg(index: u8) -> Operand {
+    Operand::Reg(Reg::from_u8(index))
+}
+
+fn creg(index: u8) -> Operand {
+    Operand::CReg(CReg::from_u8(index))
+}

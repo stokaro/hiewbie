@@ -46,6 +46,7 @@ mod arm_literal;
 mod arm_neon;
 mod armv6_media;
 mod armv6_system;
+mod coprocessor;
 mod revision;
 mod thumb_integer;
 mod thumb_transfer;
@@ -378,6 +379,11 @@ fn decode_arm_inner(
     } else {
         None
     };
+    let coprocessor = match coprocessor::decode(input, thumb, revision) {
+        Some(Ok(decoded)) => Some(decoded),
+        Some(Err((status, reason))) => return fallback_with_reason(bytes, address, status, reason),
+        None => None,
+    };
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
@@ -400,12 +406,13 @@ fn decode_arm_inner(
     let supplement = single_transfer
         .and_then(thumb_transfer::SingleTransfer::nop)
         .map(Ok)
+        .or_else(|| coprocessor.map(Ok))
         .or_else(|| literal.as_ref().map(|literal| Ok(literal.instruction)))
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
-                armv6_system::thumb_cp15(input)
-                    .or_else(|| armv6_system::thumb_v6t2_reserved_hint(input, revision).map(Ok))
+                armv6_system::thumb_v6t2_reserved_hint(input, revision)
+                    .map(Ok)
                     .or_else(|| armv6_system::thumb_v6t2_exception_return(input, revision).map(Ok))
                     .or_else(|| thumb_integer::decode(input))
             } else {
@@ -493,6 +500,7 @@ fn decode_arm_inner(
         Some(literal) => literal.address_operand(address),
         None => single_transfer
             .and_then(|transfer| transfer.address_operand(address))
+            .or_else(|| coprocessor::memory_operand(&decoded, address))
             .or_else(|| arm32_address_operand(&input[..length], address, mode)),
     };
     let indirect = branch.is_none() && (alu_pc_write.is_some() || arm32_writes_pc(&decoded));
@@ -521,6 +529,9 @@ fn decode_arm_inner(
                 let _ = write!(text, "{decoded}");
                 text.finish()
             });
+        if coprocessor::names_flags_destination(&decoded) {
+            text = text.replacen(", pc,", ", apsr_nzcv,", 1);
+        }
         if thumb {
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
             if let Some(transfer) = single_transfer {
