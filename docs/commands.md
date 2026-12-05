@@ -1179,6 +1179,11 @@ forms and retain the selected opcode, register operands, and addressing
 bytes. A numeric predicate uses all eight stored bits. Manually entered Hex
 combined with Asm stays an exact byte query. F6 selects `ByCmd` (instruction
 starts) or `ByByte` (every byte).
+From an unmapped header, gap, or trailer, the assembler uses the first uniquely
+backed, aligned address in an executable mapping in file order as its template.
+The search still starts at the selected physical offset and keeps the selected
+direction and scope. Encoding choices use the same template, and a mixed Hex
+query uses the bytes shown in the preview.
 An active x86 search keeps the chosen near or short branch form. It recomputes
 that form's displacement at each address, including where a shorter form is
 out of range. A branch of a different width does not satisfy the query.
@@ -1198,7 +1203,7 @@ Editing the document or changing its decode profile, raw base, or selected
 image expires the compiled instruction query and its highlight. Open Search
 to submit the instruction source again. History keeps the source, selected
 encodings, and stepping mode. Reopening or recalling a query assembles its
-preview at the current address and resolve symbols again. The selected x86
+preview at the current template address and resolves symbols again. The selected x86
 branch opcode and displacement width stay fixed. If that form cannot reach
 the target from the current address, the preview shows `??` in its displacement
 cells. A semantic search still matches the selected form with the exact target

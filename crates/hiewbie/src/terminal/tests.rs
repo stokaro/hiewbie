@@ -3018,6 +3018,52 @@ fn search_assembler_keeps_relative_instruction_semantics_and_exposes_byte_step()
 }
 
 #[test]
+fn search_assembler_uses_mapped_template_from_an_unmapped_header() {
+    let mut source = aarch64_images::arm64_elf(false);
+    source[18..20].copy_from_slice(&62u16.to_le_bytes()); // x86-64 ELF.
+    source[0x100..].fill(0xcc);
+    source[0xf0..0xf2].copy_from_slice(&[0x90, 0xc3]);
+    source[0x100..0x107].copy_from_slice(&[0x0f, 0x84, 0x1a, 0, 0, 0, 0xc3]);
+    source[0x110..0x117].copy_from_slice(&[0x0f, 0x84, 0x0a, 0, 0, 0, 0xc3]);
+    let mut ui = ui(&source);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "jz 140002020");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Select command"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "ret");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 0F 84 1A 00 00 00 C3"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    let first = ui.editor.last_search_match().unwrap();
+    assert_eq!((first.offset, first.len), (FileOffset::new(0x100), 7));
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0x110)));
+
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "90");
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "ret");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 90 C3"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    let mixed = ui.editor.last_search_match().unwrap();
+    assert_eq!((mixed.offset, mixed.len), (FileOffset::new(0xf0), 2));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn search_assembler_history_reassembles_a_slash_sequence_after_raw_base_changes() {
     // Both branches target 10h. Only the first does so with a zero base;
     // the second reaches the same target after the raw base moves to 20h.

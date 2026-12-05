@@ -3612,7 +3612,7 @@ try {
     await poll("the mixed AArch64 ELF fixture", async () =>
         (await text("#filename")) === "aarch64-elf-mapping-symbols.elf");
     await mode("Hex");
-    await goto("100");
+    await goto("0");
     await searchInstructions("b 10014");
     await waitStatus("Match at 0000000000000100");
     await key("F7", false, false, true);

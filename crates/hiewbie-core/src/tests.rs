@@ -2017,6 +2017,53 @@ fn instruction_search_backward_command_repeat_avoids_the_previous_immediate() {
 }
 
 #[test]
+fn instruction_search_template_skips_file_and_address_aliases() {
+    use crate::search::InstructionSearchMapping;
+    use formats::{FileRange, VirtualAddress};
+
+    let mapping = |file, len, address, executable| InstructionSearchMapping {
+        file: FileRange {
+            offset: offset(file),
+            len,
+        },
+        address: VirtualAddress::new(address),
+        executable,
+    };
+    let executable = mapping(0x100, 24, 0x1001, true);
+    let file_alias = mapping(0x100, 4, 0x3000, false);
+    let address_alias = mapping(0x200, 8, 0x1005, false);
+    let independent = mapping(0x300, 8, 0x4000, true);
+    let first = |mappings: &[_], alignment| {
+        InstructionSearchMapping::first_template_address(mappings, alignment).map(|a| a.get())
+    };
+    let regions = [address_alias, independent, file_alias, executable];
+    assert_eq!(first(&regions, 1), Some(0x100d));
+    assert_eq!(first(&regions, 4), Some(0x1010));
+    let remaining_alias = mapping(0x208, 12, 0x100d, false);
+    assert_eq!(
+        first(&[executable, file_alias, address_alias, remaining_alias], 4),
+        None
+    );
+    assert_eq!(
+        first(
+            &[
+                executable,
+                file_alias,
+                address_alias,
+                remaining_alias,
+                independent
+            ],
+            4
+        ),
+        Some(0x4000)
+    );
+    assert_eq!(
+        first(&[mapping(0x20, 1, u64::MAX, true)], 1),
+        Some(u64::MAX)
+    );
+}
+
+#[test]
 fn instruction_search_respects_complete_mapped_instruction_spans() {
     use crate::assembly::CompiledInstruction;
     use crate::search::{

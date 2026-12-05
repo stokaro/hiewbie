@@ -283,6 +283,80 @@ pub(crate) struct InstructionSearchMapping {
     pub executable: bool,
 }
 
+impl InstructionSearchMapping {
+    /// Find a template address in file order. A valid byte needs exactly one
+    /// mapping in each domain, even where an overlap covers a region's start.
+    pub(crate) fn first_template_address(
+        mappings: &[Self],
+        alignment: usize,
+    ) -> Option<VirtualAddress> {
+        let files = unique_search_spans(mappings, |mapping| mapping.file.offset.get());
+        let addresses = unique_search_spans(mappings, |mapping| mapping.address.get());
+        let alignment = alignment as u128;
+        let mut first = None;
+        for mapping in mappings.iter().filter(|mapping| mapping.executable) {
+            let file = u128::from(mapping.file.offset.get());
+            let end = file + u128::from(mapping.file.len);
+            let address = u128::from(mapping.address.get());
+            for span in intersecting_search_spans(&files, file..end) {
+                let start = address + (span.start - file);
+                let end = address + (span.end - file);
+                for overlap in intersecting_search_spans(&addresses, start..end) {
+                    let aligned = overlap.start.div_ceil(alignment) * alignment;
+                    if aligned < overlap.end {
+                        let candidate = (file + (aligned - address), aligned);
+                        first = Some(first.map_or(candidate, |old| candidate.min(old)));
+                        break;
+                    }
+                }
+            }
+        }
+        first
+            .and_then(|(_, address)| u64::try_from(address).ok())
+            .map(VirtualAddress::new)
+    }
+}
+
+fn unique_search_spans(
+    mappings: &[InstructionSearchMapping],
+    start: impl Fn(&InstructionSearchMapping) -> u64,
+) -> Vec<Range<u128>> {
+    // The exclusive end of a last-byte VA can be one past u64::MAX.
+    let address_end = u128::from(u64::MAX) + 1;
+    let mut edges = Vec::with_capacity(mappings.len() * 2);
+    for mapping in mappings {
+        let start = u128::from(start(mapping));
+        let end = (start + u128::from(mapping.file.len)).min(address_end);
+        if start < end {
+            edges.extend([(start, 1), (end, -1)]);
+        }
+    }
+    edges.sort_unstable_by_key(|edge| edge.0);
+    let mut active = 0;
+    let mut previous = 0;
+    let mut spans = Vec::new();
+    for edges in edges.chunk_by(|a, b| a.0 == b.0) {
+        let at = edges[0].0;
+        if active == 1 {
+            spans.push(previous..at);
+        }
+        active += edges.iter().map(|edge| edge.1).sum::<i32>();
+        previous = at;
+    }
+    spans
+}
+
+fn intersecting_search_spans(
+    spans: &[Range<u128>],
+    range: Range<u128>,
+) -> impl Iterator<Item = Range<u128>> + '_ {
+    let start = spans.partition_point(|span| span.end <= range.start);
+    spans[start..]
+        .iter()
+        .take_while(move |span| span.start < range.end)
+        .map(move |span| span.start.max(range.start)..span.end.min(range.end))
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum InstructionSearchData {
     ElfMappingsPending,

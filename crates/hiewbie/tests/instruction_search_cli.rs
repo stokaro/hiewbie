@@ -223,11 +223,32 @@ fn instruction_search_cli_reports_checked_mappings_and_matches_over_a_read_step(
     let file = directory.path().join("mapped-aarch64.elf");
     let target = format!("b {:X} / nop", aarch64_images::ARM64_BASE + 0x18);
     for big_endian in [false, true] {
-        fs::write(&file, aarch64_images::arm64_elf(big_endian)).unwrap();
+        let mut bytes = aarch64_images::arm64_elf(big_endian);
+        // The extra tail and the file header are outside the executable mapping.
+        bytes.extend([0xcc; 16]);
+        fs::write(&file, &bytes).unwrap();
+        for extra in [
+            &["--entry"][..],
+            &[],
+            &["--search-backward"],
+            &["--offset", "E0"],
+        ] {
+            let mut args = vec!["--search-instructions", &target];
+            args.extend_from_slice(extra);
+            assert_eq!(
+                matches(&file, &args),
+                "Match FO 0000000000000110+8\n",
+                "{big_endian}, {extra:?}"
+            );
+        }
         assert_eq!(
-            matches(&file, &["--search-instructions", &target, "--entry"]),
-            "Match FO 0000000000000110+8\n"
+            matches(
+                &file,
+                &["--search-instructions", &target, "--search-range", "0:100"]
+            ),
+            "No match\n"
         );
+        assert_eq!(fs::read(&file).unwrap(), bytes);
     }
 
     let file = directory.path().join("instruction-across-step.bin");
