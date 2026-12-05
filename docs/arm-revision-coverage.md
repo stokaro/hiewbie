@@ -338,6 +338,15 @@ LE, BE32, and BE8, with exact F6 source bytes, Follow, Return, edit, and Undo.
 [Arm A32 media allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=207) ·
 [Arm Thumb-2 data-processing allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=246)
 
+The paired Windows x64 console comparison used licensed HIEW 8.63 and
+hiewbie `03c1946` at 80×25 and 100×30. Both programs display the sampled
+`CLZ`, `QADD`, `QSUB`, `QDADD`, `QDSUB`, `SADD8`, and `SEL` with
+the same operands. HIEW reports `#UD` for `RBIT`, the malformed `CLZ`,
+and the parallel arithmetic word with an invalid fixed field. It
+displays `QSUB` for the register field set to PC. Hiewbie decodes the
+allocated `RBIT` and keeps the original bytes with a diagnostic for
+all three malformed words. Both programs decode the following `MOV`.
+
 ## A32 integer multiply
 
 `MUL`, `SMUL`, and `SMULW` check their fixed zero field. All active
