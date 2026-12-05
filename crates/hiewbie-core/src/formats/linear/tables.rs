@@ -351,6 +351,15 @@ fn names(
             let export = &mut image.linear_exports[index];
             export.name = text;
             export.resident = resident;
+            if !export.name.trim().is_empty()
+                && let Some(target) = entry.and_then(|entry| entry.target)
+            {
+                // The first resident name takes priority over nonresident aliases.
+                image
+                    .linear_export_names
+                    .entry(target.offset)
+                    .or_insert(index);
+            }
         }
         at += size;
     }

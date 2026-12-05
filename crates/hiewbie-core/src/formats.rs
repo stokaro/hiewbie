@@ -487,6 +487,7 @@ pub struct Executable {
     pub netware: Option<NetWareHeader>,
     linear_objects: Vec<LinearObject>,
     linear_exports: Vec<LinearExport>,
+    linear_export_names: std::collections::BTreeMap<FileOffset, usize>,
     linear_import_modules: Vec<LinearImportModule>,
     linear_pages: linear::PageMap,
     linear_fixups: linear::FixupWrites,
@@ -611,6 +612,7 @@ impl Executable {
             netware: None,
             linear_objects: Vec::new(),
             linear_exports: Vec::new(),
+            linear_export_names: std::collections::BTreeMap::new(),
             linear_import_modules: Vec::new(),
             linear_pages: linear::PageMap::default(),
             linear_fixups: linear::FixupWrites::default(),
@@ -669,6 +671,13 @@ impl Executable {
     /// Legacy LE/LX export-list rows in ordinal order.
     pub fn linear_exports(&self) -> &[LinearExport] {
         &self.linear_exports
+    }
+
+    /// Preferred name for a stored LE/LX entry at a uniquely mapped offset.
+    pub fn linear_export_name_at(&self, offset: FileOffset) -> Option<&str> {
+        let &index = self.linear_export_names.get(&offset)?;
+        self.unique_file_to_va(offset).ok()?;
+        Some(self.linear_exports[index].name.as_str())
     }
 
     /// Referenced LE/LX module names in import-table order.

@@ -284,7 +284,14 @@ impl<S: ByteSource> Ui<S> {
         };
         let detail = match format {
             Some(BinaryFormat::Pe32) => pe32_title_detail("", &address),
-            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk | BinaryFormat::Ne) => {
+            Some(
+                BinaryFormat::Nlm
+                | BinaryFormat::Lan
+                | BinaryFormat::Dsk
+                | BinaryFormat::Ne
+                | BinaryFormat::Le
+                | BinaryFormat::Lx,
+            ) => {
                 let position = format!("{mode}{address}");
                 format!("{position:>26}")
             }
@@ -367,6 +374,10 @@ impl<S: ByteSource> Ui<S> {
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
             Some(BinaryFormat::Com) => format!("{context:>4}{:>4}{address:>18}", "COM"),
             Some(BinaryFormat::Ne) => format!("{context:>4}{:>4}{address:>18}", "NE"),
+            Some(format @ (BinaryFormat::Le | BinaryFormat::Lx)) => {
+                let position = format!("{format}{address}");
+                format!("{context:>4}{position:>22}")
+            }
             Some(BinaryFormat::Pe32) => pe32_title_detail(context, &address),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
             _ => format!("{context:>context_width$}{address:>address_width$}"),

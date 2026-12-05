@@ -184,8 +184,21 @@ impl<S: ByteSource> Ui<S> {
                 && !based
                 && (!context.raw || context.base.get() != 0);
             let marker = if mapped { '.' } else { ' ' };
-            let address = display_address(base.apply(position(row)), marker, wide);
-            let mut spans = vec![Span::raw(format!(" {address}: "))];
+            let export = if mapped_names && mapped {
+                image.and_then(|image| image.linear_export_name_at(row.offset))
+            } else {
+                None
+            };
+            let address_field = if let Some(name) = export {
+                // Linear table names have already been normalized to printable ASCII.
+                let name = &name[..name.len().min(op_column - 3)];
+                let label = format!("{name}:");
+                format!(" {label:<width$}", width = op_column - 1)
+            } else {
+                let address = display_address(base.apply(position(row)), marker, wide);
+                format!(" {address}: ")
+            };
+            let mut spans = vec![Span::raw(address_field)];
             let shown_bytes = &row.instruction.bytes()[..opcode_bytes.min(row.instruction.length)];
             for (byte_index, byte) in shown_bytes.iter().copied().enumerate() {
                 let position = FileOffset::new(offset + byte_index as u64);

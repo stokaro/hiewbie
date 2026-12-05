@@ -790,8 +790,11 @@ list, and R follows a module's original counted name. T still exposes the
 procedure names and relocation records. F9 Export lists one row per
 displayed ordinal and prefers the first resident name when aliases exist.
 It sorts and filters the list while retaining the selected record. Enter
-follows the checked entry or opens a packed page read-only. R follows the
-original entry-table row. An unresolved forwarder shows the observed
+follows the checked entry or opens a packed page read-only. For a uniquely
+mapped named export, Decode displays the name in the row's address column.
+The Hex and Decode titles identify the format and show the numeric position.
+A dot marks a mapped linear address. Edit, file-offset, and rebased views
+use numeric row addresses. R follows the original entry-table row. An unresolved forwarder shows the observed
 encoded value in the address column. Its module and procedure remain
 external metadata. T includes by-name forwarders and all name records.
 F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns

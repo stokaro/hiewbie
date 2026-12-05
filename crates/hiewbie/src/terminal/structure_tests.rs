@@ -2185,6 +2185,69 @@ fn linear_exports_sort_filter_and_follow_only_checked_entries() {
 }
 
 #[test]
+fn linear_export_name_labels_its_checked_decode_row() {
+    for lx in [false, true] {
+        let original = linear::with_tables(lx);
+        let mut ui = ui(&original);
+        let format = if lx { "LX" } else { "LE" };
+        let origin = screen(&mut ui, 80, 25);
+        assert!(
+            origin
+                .lines()
+                .next()
+                .unwrap()
+                .contains(&format!("{format} 00000000")),
+            "{origin}"
+        );
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(9));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(linear::ENTRY as u64));
+        for (width, height) in [(80, 25), (100, 30)] {
+            let output = screen(&mut ui, width, height);
+            let mut rows = output.lines();
+            assert!(
+                rows.next().unwrap().contains(&format!("{format}.00010010")),
+                "{output}"
+            );
+            let entry = rows.next().unwrap();
+            assert!(entry.contains("Run:"), "{entry}");
+            assert_eq!(entry.chars().skip(12).take(2).collect::<String>(), "C3");
+            assert!(rows.all(|row| !row.contains("Run:")));
+        }
+
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        let raw = screen(&mut ui, 80, 25);
+        assert!(raw.lines().nth(1).unwrap().contains("00001410:"), "{raw}");
+        assert!(
+            raw.lines()
+                .next()
+                .unwrap()
+                .contains(&format!("{format} 00001410")),
+            "{raw}"
+        );
+        assert!(!raw.contains("Run:"));
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+
+        let name = FileOffset::new((linear::RESIDENT + 7) as u64);
+        ui.editor.document_mut().overwrite(name, b"S").unwrap();
+        let renamed = screen(&mut ui, 80, 25);
+        assert!(
+            renamed.lines().nth(1).unwrap().contains("Sun:"),
+            "{renamed}"
+        );
+        assert!(!renamed.contains("Run:"));
+        assert!(ui.editor.document_mut().undo().unwrap());
+        let restored = screen(&mut ui, 80, 25);
+        assert!(
+            restored.lines().nth(1).unwrap().contains("Run:"),
+            "{restored}"
+        );
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
 fn linear_exports_open_packed_entries_read_only_and_restore_selection() {
     let original = linear::lx_packed(true);
     let mut ui = ui(&original);
