@@ -189,17 +189,31 @@ def sign(binary, reports):
         # later with notarytool info/log instead of losing its reference.
         (reports / "submission-id.txt").write_text(submission_id + "\n")
         result = command(["xcrun", "notarytool", "wait", submission_id, *auth,
-                          "--timeout", "30m", "--output-format", "json"],
-                         check=False, timeout=31 * 60)
+                          "--timeout", "60m", "--output-format", "json"],
+                         check=False, timeout=61 * 60)
         (reports / "notary-result.json").write_text(redact(result.stdout))
         (reports / "notary-wait-stderr.txt").write_text(redact(result.stderr))
         command(["xcrun", "notarytool", "log", submission_id, *auth,
                  reports / "notary-log.json"], check=False)
+        if result.returncode:
+            # A timed-out wait returns exit 69, empty stdout, and JSON on stderr.
+            # The upload remains at Apple; this is not an unreadable final result.
+            detail = result.stderr.strip()
+            try:
+                diagnostic = json.loads(detail)
+            except json.JSONDecodeError:
+                pass
+            else:
+                if isinstance(diagnostic, dict) and isinstance(diagnostic.get("message"), str):
+                    detail = diagnostic["message"]
+            detail = redact(detail)[-4000:] or "see retained Apple diagnostics"
+            raise RuntimeError(f"Notarization wait incomplete for submission {submission_id} "
+                               f"(exit {result.returncode}): {detail}")
         try:
             completed = json.loads(result.stdout)
         except json.JSONDecodeError as error:
             raise RuntimeError("Apple returned no readable notarization result; see diagnostics") from error
-        if result.returncode or completed.get("status") != "Accepted":
+        if completed.get("status") != "Accepted":
             raise RuntimeError("Notarization was not Accepted; see retained Apple diagnostics")
         if digest(binary) != before:
             raise RuntimeError("The executable changed after notarization submission")

@@ -454,9 +454,14 @@ read from `build/targets.json`. The macOS helper records the source commit, Rust
 Xcode, SDK identity, deployment target, and build log. A separate step imports the
 certificate into a temporary keychain, signs with Hardened Runtime and a secure
 timestamp, verifies the expected team, and submits a temporary ZIP to Apple.
-The job saves the submission ID before waiting up to 30 minutes. Only an
-`Accepted` response permits packaging. Slow submissions retain their ID and
-diagnostics for `notarytool info`/`log`; a timeout is an incomplete candidate.
+The job saves the submission ID before waiting up to 60 minutes; the Python
+command limit is 61 minutes. Native jobs allow 100 minutes for build, signing,
+and packaging, and the universal job allows 80 minutes. Only an `Accepted`
+response permits packaging. Slow submissions retain their ID and diagnostics
+for `notarytool info`/`log`; a timeout is an incomplete candidate. Apple continues
+processing the uploaded submission after the local wait times out. The failure
+reports the submission ID and Apple's timeout message, without automatically
+creating another submission.
 
 The helper adds its temporary keychain to the existing user search list so
 `codesign` can resolve the imported identity. It saves that list before changing
