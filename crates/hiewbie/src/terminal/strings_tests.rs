@@ -115,6 +115,49 @@ fn strings_from_text_use_the_current_aligned_profile_and_go_to_source_offsets() 
 }
 
 #[test]
+fn strings_results_expire_when_the_text_encoding_changes() {
+    let mut source = b"\0first-name\0\0\0".to_vec();
+    let word_offset = FileOffset::new(source.len() as u64);
+    source.extend("Word".encode_utf16().flat_map(u16::to_be_bytes));
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    open(&mut ui);
+    finish(&mut ui);
+    assert!(screen(&mut ui, 80, 25).contains("first-name"));
+    key(&mut ui, KeyCode::Enter);
+    let cursor = ui.editor.cursor();
+    assert_eq!(cursor, FileOffset::new(1));
+
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.strings().is_some());
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.editor.strings().is_some());
+
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.editor.strings().is_none());
+    assert!(ui.editor.dispatch(Command::GotoString(0)).is_err());
+    key(&mut ui, KeyCode::Backspace);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), cursor);
+
+    open(&mut ui);
+    finish(&mut ui);
+    let scan = ui.editor.strings().unwrap();
+    assert_eq!(scan.encoding().to_string(), "UTF-16BE/Even");
+    let word = scan.hits().last().unwrap();
+    assert_eq!(word.preview, "Word");
+    assert_eq!(word.range.offset, word_offset);
+    assert_eq!(word.range.len, 8);
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn strings_from_text_use_xlt_for_the_preview_and_filter() {
     let fixture = b"\0\x80EST\0other";
     let mut ui = ui(fixture);
@@ -248,6 +291,11 @@ fn strings_cancellation_preserves_a_marked_block_and_the_cursor() {
         .unwrap();
     ui.editor.dispatch(Command::ToggleBlock).unwrap();
     let block = ui.editor.block_selection();
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "10000");
+    key(&mut ui, KeyCode::Enter);
+    let _ = screen(&mut ui, 80, 25);
+    let top = ui.top;
     ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT));
     ui.advance_strings();
     assert!(ui.strings_scanning());
@@ -256,8 +304,11 @@ fn strings_cancellation_preserves_a_marked_block_and_the_cursor() {
     assert!(ui.dialog.is_none());
     assert!(ui.editor.strings().is_none());
     assert_eq!(ui.editor.block_selection(), block);
-    assert_eq!(ui.editor.cursor().get(), 65000);
+    assert_eq!(ui.editor.cursor().get(), 0x10000);
+    assert_eq!(ui.top, top);
     assert_eq!(ui.editor.document().generation(), 0);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 65000);
 }
 
 #[test]
