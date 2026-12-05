@@ -1,0 +1,71 @@
+name: macOS notarized delivery verification
+
+on:
+  push:
+    branches: ['ci/macos-notarized-delivery-20261205']
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  native:
+    if: ${{ github.repository == 'stokaro/hiewbie' && github.ref == 'refs/heads/ci/macos-notarized-delivery-20261205' }}
+    name: Verify notarized ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    env:
+      BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check delivery verification contracts
+        run: python3 -m unittest discover -s build/macos -p 'test_notarized_delivery.py' -v
+      - name: Verify pinned workflow and artifact provenance
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 build/macos/notarized_delivery.py provenance --target "$BUILD_TARGET" --out "$RUNNER_TEMP/notarized-delivery"
+      - name: Download the preserved signed test bytes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47514655460
+          name: hiewbie-signed-test-${{ matrix.target }}
+          path: ${{ runner.temp }}/signed-input
+      - name: Download the existing Accepted Apple ticket log
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47511928266
+          name: macos-diagnostics-${{ matrix.target }}
+          path: ${{ runner.temp }}/notary-input
+      - name: Verify notarized CLI and quarantined Terminal execution
+        run: python3 build/macos/notarized_delivery.py verify --target "$BUILD_TARGET" --source "$RUNNER_TEMP/signed-input" --notary "$RUNNER_TEMP/notary-input" --out "$RUNNER_TEMP/notarized-delivery"
+      - name: Retain verified notarized delivery
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-notarized-delivery-${{ matrix.target }}
+          path: ${{ runner.temp }}/notarized-delivery
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain incomplete verification diagnostics
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-notarized-verification-diagnostics-${{ matrix.target }}
+          path: ${{ runner.temp }}/notarized-delivery
+          if-no-files-found: ignore
+          retention-days: 14

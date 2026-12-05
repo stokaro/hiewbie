@@ -1,0 +1,28 @@
+{
+  "aarch64-apple-darwin": {
+    "source_artifact": {
+      "id": 15930850825,
+      "sha256": "104fd65a9aed7292ac038326bdff1950358ef4d83b4748802e6791d90e8a4e9a"
+    },
+    "notary_artifact": {
+      "id": 15930104788,
+      "sha256": "baff4c5d29b751ec533631cd4fca8b796c7b1deaba301de99bfe7b7d0659a5a4"
+    },
+    "archive_sha256": "6aea9afd89eef68d631d02b2b273e3b9de5c952a7b19bd613d600b85a92ef5a9",
+    "submission_id": "603137b7-4385-407c-856e-3e65360e3e4c",
+    "cdhash": "5cb4063fa192ed1658c4adaca2cc67bd59e6ca40"
+  },
+  "x86_64-apple-darwin": {
+    "source_artifact": {
+      "id": 15931275512,
+      "sha256": "9c0e683298ac637e8fa55dbab801d1cf8d44eff050a70beee8a5d8e0bca3f50b"
+    },
+    "notary_artifact": {
+      "id": 15930499710,
+      "sha256": "0e0bbb0004257768a5f0950a84f6476e3d1765e808a85a3b6ecdee3a281465e8"
+    },
+    "archive_sha256": "7298e60fa0466f854c8c1f2a99b02a539b0ea11e54fdb988fa42aacf15f21dfe",
+    "submission_id": "483dba3c-9e50-40f1-bd39-c48b5dd0147a",
+    "cdhash": "1e2cd68c864bdc1ae211b08286f97303075986c9"
+  }
+}

@@ -515,6 +515,34 @@ Run the signing regressions without Apple credentials or macOS:
 python3 -m unittest discover -s build/macos -p 'test_*.py' -v
 ```
 
+### Verify an existing Accepted CLI ticket
+
+The isolated [notarized delivery verification workflow](../.github/workflows/macos-notarized-delivery.yml)
+checks the preserved signed test artifacts from run `47514655460` against the
+Accepted Apple logs from run `47511928266`. Its reviewed input manifest pins the
+workflow commits, artifact identities, artifact digests, archive hashes,
+submission IDs, and CodeDirectory hashes. It neither rebuilds nor re-signs code,
+and it has no Apple credentials or notarization submission command.
+
+Each native runner verifies the exact executable against the Accepted ticket,
+requires enabled Gatekeeper assessments, marks the extracted CLI as a download
+using Foundation's documented quarantine properties, and runs its version
+command through Terminal before any ticket-check command. It then requires
+`codesign --verify --strict --verbose=4 -R=notarized --check-notarization`.
+The separate `spctl` CLI result is retained as a diagnostic; an app-bundle-only
+assessment is not used to qualify the bare tool. Quarantine is never removed and
+system policy is never changed. This records a native quarantined Terminal
+launch, not a Finder double-click or Safari download test.
+
+The resulting `hiewbie-0.1.0-notarized-<triple>.tar.gz` preserves the signed
+executable and every original dependency notice. Updated metadata includes the
+Accepted ticket and native evidence, while the original signed-test evidence
+remains available as history. Bare CLI tickets require online lookup and cannot
+be stapled. These tests do not qualify the minimum macOS baseline or the full
+release matrix. See Apple's [Testing a Notarised Product](https://developer.apple.com/forums/thread/130560),
+[Inside Code Signing: Hashes](https://developer.apple.com/documentation/technotes/tn3126-inside-code-signing-hashes),
+and [quarantine properties API](https://developer.apple.com/documentation/foundation/urlresourcevalues/quarantineproperties).
+
 ## 9. WebAssembly deliverable
 
 Web support must produce a usable browser application, not merely a successful core
