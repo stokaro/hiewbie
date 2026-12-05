@@ -1568,8 +1568,9 @@ same selection flow in its checked-record view and adds F6 to restore all
 imports and R to open the DLL descriptor's file bytes. The contemporary
 candidate used Enter to open the checked slot from the Imports list. The
 [DLL picker replay](../evidence/hiew-8.63-windows-pe-dll-pickers.json)
-checks the three transitions on both PE classes at both window sizes. The
-remaining table rendering and resource interactions are open.
+checks the three transitions on both PE classes at both window sizes.
+The [PE table acceptance replay](../evidence/pe-elf-loader-acceptance.md#windows-h21-workflows)
+records a current comparison of F10 Dir, F7 Imports, F9 Exports, and F12 Resources.
 
 A registered Windows x64 follow-up at 80×25 and 100×35 used generated PE32
 and PE32+ files with three ordinary DLL descriptors and an independent delay

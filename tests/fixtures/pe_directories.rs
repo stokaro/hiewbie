@@ -310,9 +310,10 @@ pub fn overstated_directory_count_sample(machine: u16) -> Vec<u8> {
 }
 
 #[allow(dead_code, reason = "Shared by parser and command-line verification")]
-pub fn many_directory_entries_sample(count: usize) -> Vec<u8> {
-    let original = sample(0x14c);
-    let directories = 0x98 + 96;
+pub fn many_directory_entries_sample(machine: u16, count: usize) -> Vec<u8> {
+    let original = sample(machine);
+    let minimum = usize::from(u16::from_le_bytes([original[0x94], original[0x95]])) - 17 * 8;
+    let directories = 0x98 + minimum;
     let old_section = directories + 17 * 8;
     let section = directories + count * 8;
     let code = (section + 40).next_multiple_of(0x200);
@@ -320,7 +321,7 @@ pub fn many_directory_entries_sample(count: usize) -> Vec<u8> {
     bytes[..directories].copy_from_slice(&original[..directories]);
     bytes[section..section + 40].copy_from_slice(&original[old_section..old_section + 40]);
     bytes[code..].copy_from_slice(&original[0x200..]);
-    word(&mut bytes, 0x94, (96 + count * 8) as u16);
+    word(&mut bytes, 0x94, (minimum + count * 8) as u16);
     dword(&mut bytes, 0x98 + 32, 0x1_0000);
     dword(&mut bytes, 0x98 + 56, 0x2_0000);
     dword(&mut bytes, 0x98 + 60, code as u32);

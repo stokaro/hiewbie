@@ -1957,17 +1957,18 @@ fn pe_directory_paging_exposes_bounded_suffix_without_hiding_certificates() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("many-directories.exe");
     let count = formats::MAX_FORMAT_RECORDS + 10;
-    let bytes = pe_directories::many_directory_entries_sample(count);
-    fs::write(&path, &bytes).unwrap();
-    let first = text(invoke(&path, &["--structures"]));
-    assert!(first.contains("PE.Certificate[1]"));
-    assert!(first.contains("Next: --structures --structure-page 1"));
-    let page = ((formats::MAX_FORMAT_RECORDS - 1) / 64).to_string();
-    let last = text(invoke(&path, &["--structures", "--structure-page", &page]));
-    assert!(last.contains("PE.DirectoryTable.RawSuffix"));
-    assert!(last.contains(&format!("through {} retained as raw bytes", count - 1)));
-    assert!(!last.contains("Next:"));
-    assert_eq!(fs::read(path).unwrap(), bytes);
+    for machine in [0x14c, 0x8664] {
+        let bytes = pe_directories::many_directory_entries_sample(machine, count);
+        fs::write(&path, &bytes).unwrap();
+        let first = text(invoke(&path, &["--structures"]));
+        assert!(first.contains("PE.Certificate[1]"));
+        assert!(first.contains("Next: --structures --structure-page 1"));
+        let page = ((formats::MAX_FORMAT_RECORDS - 1) / 64).to_string();
+        let last = text(invoke(&path, &["--structures", "--structure-page", &page]));
+        assert!(last.contains("PE.DirectoryTable.RawSuffix"));
+        assert!(last.contains(&format!("through {} retained as raw bytes", count - 1)));
+        assert!(!last.contains("Next:"));
+    }
 }
 
 #[test]

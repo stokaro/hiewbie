@@ -90,6 +90,9 @@ additional IDs and fields while rejecting unknown required schema versions.
 | Original Windows HEM binaries | None | Unavailable independently of the portable API | Compatibility investigation in #84 |
 | Raw devices | None | Unavailable | Shared contract #85 and OS adapters #86, #87, #88 and #90 |
 
+[PE/COFF and ELF loader inspection evidence](evidence/pe-elf-loader-acceptance.md)
+records checked navigation, backing bytes, and replay coverage.
+
 The authoritative per-build entries are the report; this table explains their
 separation. Backend names/versions are checked against the actual decoder API.
 Generated decoder fixtures cover little-endian cases, ARM/Thumb BE32 and linked
