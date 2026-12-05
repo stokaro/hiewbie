@@ -1189,7 +1189,9 @@ that form's displacement at each address, including where a shorter form is
 out of range. A branch of a different width does not satisfy the query.
 For executable images, every byte in a semantic match must have a unique
 file-backed instruction address, and addresses must be consecutive across the
-entire sequence. Reverse `ByCmd` repeats step back from the previous match's
+entire sequence. Both directions skip unmapped and ambiguous intervals without
+reading their bytes, including large sparse gaps. Reverse `ByCmd` repeats step
+back from the previous match's
 first instruction. For variable-width x86 this uses bounded decode look-behind,
 so it cannot prove the original instruction boundaries. AArch64 `ByCmd`
 uses aligned instruction addresses. Reverse searches can start inside a

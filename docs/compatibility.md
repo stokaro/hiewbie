@@ -353,6 +353,8 @@ each capability requires independent fixtures and acceptance evidence.
   Unicode folding is a separate capability [S12].
   Semantic instruction search respects checked mapped data boundaries. Exact
   byte search can include those ranges.
+  Semantic scans skip unmapped and ambiguous intervals in both directions
+  without reading their bytes.
   An unmapped origin can use a checked executable address as the assembly
   template while retaining the physical scan origin and scope.
 - **SEARCH-002**: Support forward/backward, whole-file/selection, repeat, and cancellation.

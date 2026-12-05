@@ -2170,6 +2170,135 @@ fn instruction_search_respects_complete_mapped_instruction_spans() {
 }
 
 #[test]
+fn instruction_search_crosses_sparse_gaps_and_aliases_within_its_budget() {
+    use crate::assembly::CompiledInstruction;
+    use crate::search::{
+        InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
+        InstructionSearchMapping, InstructionSearchRevision,
+    };
+    use formats::{Endian, FileRange, VirtualAddress};
+    use instructions::DecodeMode;
+
+    const FAR: u64 = 1 << 33;
+
+    struct SparseCode;
+
+    impl ByteSource for SparseCode {
+        fn len(&self) -> u64 {
+            FAR * 2
+        }
+
+        fn read_at(&mut self, start: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            let start = start.get();
+            let end = start + out.len() as u64;
+            match start {
+                0..=3 if end <= 4 => {
+                    out.copy_from_slice(&[0xcc, 0xcc, 0x90, 0xc3][start as usize..end as usize]);
+                }
+                FAR.. if end <= FAR + 4 => out.copy_from_slice(
+                    &[0x90, 0xc3, 0xcc, 0xcc][(start - FAR) as usize..(end - FAR) as usize],
+                ),
+                _ => return Err(io::Error::other("search read a gap or ambiguous mapping")),
+            }
+            Ok(out.len())
+        }
+    }
+
+    let mode = DecodeMode::X86_64;
+    let endian = Endian::Little;
+    let template = VirtualAddress::new(0x1000);
+    let parts: Vec<_> = ["nop", "ret"]
+        .iter()
+        .map(|source| {
+            let (compiled, candidates) =
+                CompiledInstruction::new(source, mode, endian, template, |_| None).unwrap();
+            compiled
+                .select_encoding(template, candidates.into_iter().next().unwrap())
+                .unwrap()
+        })
+        .collect();
+    let range = |start, len| FileRange {
+        offset: offset(start),
+        len,
+    };
+    let mapping = |start, len, address, executable| InstructionSearchMapping {
+        file: range(start, len),
+        address: VirtualAddress::new(address),
+        executable,
+    };
+    let gap = FAR - 4;
+    for (middle, inline_data) in [
+        (vec![], vec![]),
+        (vec![mapping(4, gap, 0x1004, false)], vec![]),
+        (
+            vec![
+                mapping(4, gap, 0x1004, true),
+                mapping(4, gap, FAR * 2, false),
+            ],
+            vec![],
+        ),
+        (
+            vec![
+                mapping(4, gap, 0x1004, true),
+                mapping(FAR + 4, gap, 0x1004, false),
+            ],
+            vec![],
+        ),
+        (vec![mapping(4, gap, 0x1004, true)], vec![range(4, gap)]),
+    ] {
+        let mut document = Document::new(SparseCode);
+        let mut mappings = vec![
+            mapping(FAR, 4, 0x1000 + FAR, true),
+            mapping(0, 4, 0x1000, true),
+        ];
+        mappings.extend(middle);
+        for step in [InstructionSearchStep::Byte, InstructionSearchStep::Command] {
+            let mut request = SearchRequest::instructions(InstructionPatternPlan {
+                parts: parts.clone(),
+                revision: InstructionSearchRevision {
+                    document: document.revision().unwrap(),
+                    context: InstructionSearchContext {
+                        interpretation_revision: 0,
+                        hiew_x86: false,
+                    },
+                },
+                mode,
+                endian,
+                arm_revision: None,
+                mappings: mappings.clone(),
+                data: InstructionSearchData::checked(inline_data.clone(), false),
+                raw_base: None,
+                step,
+            })
+            .unwrap();
+            for (direction, start, scope, expected) in [
+                (SearchDirection::Forward, 3, 2..FAR + 2, Some(FAR)),
+                (SearchDirection::Backward, FAR - 1, 2..FAR + 2, Some(2)),
+                (SearchDirection::Forward, FAR / 2, 3..FAR + 1, None),
+                (SearchDirection::Backward, FAR / 2, 3..FAR + 2, None),
+            ] {
+                request.direction = direction;
+                request.scope = Some(offset(scope.start)..offset(scope.end));
+                let mut search =
+                    Search::from_request(&request, offset(start), document.generation());
+                let finished = (0..32)
+                    .map(|_| search.step(&mut document, 1).unwrap())
+                    .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+                assert_eq!(
+                    finished,
+                    Some(
+                        expected.map_or(SearchProgress::NotFound, |hit| SearchProgress::Found(
+                            offset(hit)
+                        ))
+                    ),
+                    "{direction:?} {step:?} from {start:x}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn instruction_search_rejects_ready_and_pending_results_after_decode_changes() {
     use formats::{Endian, VirtualAddress};
     use instructions::DecodeMode;
