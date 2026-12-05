@@ -74,6 +74,24 @@ fn exports_sort_sample(bits: u8, machine: u16, named_forwarder: bool) -> Vec<u8>
     bytes
 }
 
+fn imports_sort_sample(bits: u8, machine: u16) -> Vec<u8> {
+    let mut bytes = fixture(bits, machine);
+    let directory = 0x98 + if bits == 64 { 112 } else { 96 };
+    dword(&mut bytes, directory + 12, 60);
+    for (field, target) in [
+        (0xa14, 0xac0),
+        (0xa20, 0xab0),
+        (0xa24, 0xae0),
+        (0xac0, 0xad0),
+        (0xae0, 0xad0),
+    ] {
+        dword(&mut bytes, field, rva(target));
+    }
+    bytes[0xab0..0xab8].copy_from_slice(b"alp.dll\0");
+    bytes[0xad2..0xadb].copy_from_slice(b"aardvark\0");
+    bytes
+}
+
 fn main() -> std::io::Result<()> {
     let output = std::env::args_os()
         .nth(1)
@@ -96,6 +114,10 @@ fn main() -> std::io::Result<()> {
         std::fs::write(
             output.join(format!("exports-named-{bits}.exe")),
             exports_sort_sample(bits, machine, true),
+        )?;
+        std::fs::write(
+            output.join(format!("imports-sort-{bits}.exe")),
+            imports_sort_sample(bits, machine),
         )?;
     }
     Ok(())
