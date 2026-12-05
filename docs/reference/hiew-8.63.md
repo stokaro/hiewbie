@@ -1371,9 +1371,9 @@ Hiewbie now provides bounded header-context F7 imports and F9 exports for its
 implemented PE/ELF/Mach-O tables. N (all parsed symbols) and R (metadata record)
 are additive controls. The H21 generated scenarios cover table failures and
 file-byte navigation, including import pointer slots and unresolved forwarders.
-This extends hiewbie-side evidence without an original-runtime observation or
-a claim of complete original table, loader or navigation behavior. Remaining
-format-specific scope is recorded in [ADR 0005](../adr/0005-symbol-navigation.md).
+The paired PE table replay below measures part of the Windows workflow.
+Remaining format-specific scope is recorded in
+[ADR 0005](../adr/0005-symbol-navigation.md).
 
 Header T now adds a shared [ELF/Mach-O/TE structure list](../format-records.md):
 Enter follows a checked target and R follows exact metadata bytes, including
@@ -1485,8 +1485,7 @@ relocations, file-only certificates, and checked metadata/data navigation in
 the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,
 F11 TLS navigation, F12 Resour and Alt+F6 resource strings. The candidate
 implements F10, F11, and F12 with the shared record model. F11 follows the
-first stored file-backed callback. The paired original screen geometry
-remains open for the directory inventory. The registered Alt+F6 list on the
+first stored file-backed callback. The registered Alt+F6 list on the
 generated PE string-table fixture uses a cyan panel with decimal ID and
 hexadecimal Lang columns at 80×25 and 100×35. Up and Down move the selected
 row. Enter leaves the selection and panel in place. Esc returns to the PE
@@ -1505,6 +1504,26 @@ marks for fixture characters outside its repertoire. Hiewbie adds J and R
 for checked value and source navigation.
 [Paired Windows list and filter evidence](../evidence/hiew-8.63-windows-pe-resource-strings.json).
 [#164](https://github.com/stokaro/hiewbie/issues/164).
+
+#### Paired PE directory, import, export, and resource tables
+
+Registered HIEW 8.63 and hiewbie opened the same generated PE32 and PE32+
+fixtures in Decode at 80×25 and 100×35. The tables differ in their first
+selection, columns, and available commands.
+
+| Header key | HIEW 8.63 | hiewbie at the measured revision |
+| --- | --- | --- |
+| F10 | Starts at Export and shows each directory's stored address and length. After three Down keys, Enter on the absent Exception row leaves the panel and address in place. Esc returns to the header. | Starts at the COFF symbol table. The same Down sequence selects Resource and Enter follows its directory bytes at file offset `C00h`. |
+| F7 | Enter on the named delayed import goes to file offset `240h` in Decode. | Enter on the same import goes to the checked pointer slot at file offset `450h`. The bound dependencies also appear in the parsed list. |
+| F9 | Enter on forwarded export ordinal 2 opens the stored forwarder string in Hex at file offset `B90h`. | Enter keeps the exported symbol selected. The details show the forwarder and the export table entry at file offset `B44h`. |
+| F12 | After Down, Enter follows the second resource payload at file offset `D04h` in Decode. | The same sequence reaches `D04h` through the shared structure list. |
+
+Generate the two fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
+and `./pe_workflows OUTPUT_DIRECTORY`. The
+[paired PE table record](../evidence/hiew-8.63-windows-pe-workflows.json)
+identifies the measured revision and fixture offsets. The remaining directory,
+symbol, and resource interactions are tracked in
+[#218](https://github.com/stokaro/hiewbie/issues/218).
 
 The registered HIEW 8.63 run opened a generated MZ in Hex and displayed
 the 14-field DOS summary in a centered gray 48×18 panel. F2 GoOvr, F4 Image,
