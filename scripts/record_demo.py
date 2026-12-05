@@ -32,6 +32,8 @@ MACHO = "macOS  /  ARM64  /  Mach-O"
 ELF = "FreeBSD  /  x86-64  /  ELF"
 PATCH = "macOS  /  ARM64  /  disposable copy"
 
+TERMINAL_TOP = 142
+CELL_HEIGHT = 19
 KEY_HOLD_MS = 1050
 FADE_STEP_MS = 80
 FADE_LEVELS = (0.82, 0.64, 0.46, 0.28, 0.12)
@@ -87,23 +89,30 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
             cursor = None if screen.cursor.hidden else (screen.cursor.x, screen.cursor.y)
             return Scene(title, detail, caption, milliseconds, cells, cursor, hint)
 
-        return frame
+        def press(data, caption, hint, milliseconds=2300, *, visible=None, **send_options):
+            # Capture the actual screen on both sides of the input. The GIF
+            # assigns its own reading time to the cue and the settled result.
+            yield frame(caption, hint=hint)
+            session.send(data, caption, **send_options)
+            result = frame(caption, milliseconds, visible=visible)
+            yield result
+            return result
+
+        return frame, press
 
     def close(session):
         session.send(ESC, "Exit viewer", expect_exit=True)
         session.finish()
 
     with viewer(mac, "--mode", "decode", "--entry") as session:
-        show = frames(session, "Disassemble hiewbie on macOS", MACHO)
+        show, press = frames(session, "Disassemble hiewbie on macOS", MACHO)
         yield show("Open the ARM64 executable at its entry point", 2900, visible="stp")
-        session.send(F8, "Inspect Mach-O header")
-        yield show("F8  ·  Inspect the Mach-O header", 2700, hint=("F8", "Open headers"), visible="Mach")
-        session.send(F5, "Jump to executable entry")
-        yield show("F5  ·  Jump back to the entry point", hint=("F5", "Go to entry"), visible="stp")
+        yield from press(F8, "F8  ·  Inspect the Mach-O header", ("F8", "Open headers"), 2700, visible="Mach")
+        yield from press(F5, "F5  ·  Jump back to the entry point", ("F5", "Go to entry"), visible="stp")
         close(session)
 
     with viewer(elf, "--mode", "decode", "--entry") as session:
-        show = frames(session, "Follow x86-64 code in the FreeBSD build", ELF)
+        show, press = frames(session, "Follow x86-64 code in the FreeBSD build", ELF)
         entry_frame = show("Open the FreeBSD executable at its ELF entry point", 2700)
         yield entry_frame
         rows = ["".join(cell.data for cell in row) for row in entry_frame.cells]
@@ -111,101 +120,83 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
         if not call:
             session.fail("the ELF entry screen has no labeled direct call")
         address, key = call.groups()
-        session.send(key.encode("ascii"), "Follow the labeled direct call")
-        target_frame = show(f"{key}  ·  Follow the direct call", hint=(key, "Follow call"), visible=f".{address}")
+        target_frame = yield from press(
+            key.encode("ascii"), f"{key}  ·  Follow the direct call", (key, "Follow call"),
+            visible=f".{address}",
+        )
         if target_frame.cells[0] == entry_frame.cells[0]:
             session.fail("the ELF call did not change the selected address")
-        yield target_frame
-        session.send(BACKSPACE, "Return to entry")
-        returned = show("Backspace  ·  Return to the entry point", hint=("Backspace", "Go back"), visible="call")
+        returned = yield from press(
+            BACKSPACE, "Backspace  ·  Return to the entry point", ("Backspace", "Go back"), visible="call",
+        )
         if returned.cells[0] != entry_frame.cells[0]:
             session.fail("Backspace did not restore the ELF entry address")
-        yield returned
         close(session)
 
     with viewer(mac, "--mode", "hex") as session:
-        show = frames(session, "Inspect the Mach-O layout", MACHO)
-        session.send(F8, "Open the executable headers")
-        yield show("F8  ·  Open the executable index", hint=("F8", "Open headers"), visible="Executable headers")
-        session.send(F6, "List mapped regions")
-        yield show("F6  ·  List the file-backed and virtual ranges", 3200,
-                   hint=("F6", "List regions"), visible="__TEXT")
-        session.send(ESC, "Return to the viewer")
-        yield show("Esc  ·  Close the region list", hint=("Esc", "Close regions"), visible="CF FA ED FE")
-        session.send(F8 + b"t", "Open Mach-O structures")
-        yield show("F8, T  ·  Browse Mach-O load commands and records", 3200,
-                   hint=("F8, T", "Browse structures"), visible="LC_SEGMENT_64")
+        _, press = frames(session, "Inspect the Mach-O layout", MACHO)
+        yield from press(F8, "F8  ·  Open the executable index", ("F8", "Open headers"), visible="Executable headers")
+        yield from press(F6, "F6  ·  List the file-backed and virtual ranges", ("F6", "List regions"), 3200,
+                         visible="__TEXT")
+        yield from press(ESC, "Esc  ·  Close the region list", ("Esc", "Close regions"), visible="CF FA ED FE")
+        yield from press(F8 + b"t", "F8, T  ·  Browse Mach-O load commands and records",
+                         ("F8, T", "Browse structures"), 3200, visible="LC_SEGMENT_64")
         session.send(ESC, "Close the structures table")
         close(session)
 
     with viewer(mac, "--mode", "text") as session:
-        show = frames(session, "Switch views and find bytes", MACHO)
+        show, press = frames(session, "Switch views and find bytes", MACHO)
         yield show("Text view  ·  Inspect character data", 2200, visible="__TEXT")
-        session.send(b"\r", "Switch from Text to Hex")
-        yield show("Enter  ·  Switch from Text to Hex", hint=("Enter", "Switch to Hex"), visible="CF FA ED FE")
-        session.send(F7 + b"5F5F54455854", "Search for Mach-O __TEXT")
-        yield show("F7  ·  Find the byte sequence for __TEXT", 2900,
-                   hint=("F7", "Byte search"), visible="5F 5F 54 45 58 54")
-        session.send(b"\r", "Run byte search")
-        yield show("Enter  ·  Go to the match", hint=("Enter", "Go to match"), visible="__TEXT")
+        yield from press(b"\r", "Enter  ·  Switch from Text to Hex", ("Enter", "Switch to Hex"), visible="CF FA ED FE")
+        yield from press(F7 + b"5F5F54455854", "F7  ·  Find the byte sequence for __TEXT",
+                         ("F7", "Byte search"), 2900, visible="5F 5F 54 45 58 54")
+        yield from press(b"\r", "Enter  ·  Go to the match", ("Enter", "Go to match"), visible="__TEXT")
         close(session)
 
     with viewer(strings, "--mode", "hex") as session:
-        show = frames(session, "Filter and follow strings", "RAW BYTES  /  messages.bin")
-        session.send(b"\x1b[17;3~", "Collect printable strings", expect_output=b" Strings ")
-        yield show("Alt+F6  ·  Collect printable strings with file offsets",
-                   hint=("Alt+F6", "Collect strings"), visible="config: theme=dark")
-        session.send(F9 + b"log:*", "Enter a wildcard filter")
-        yield show("F9  ·  Enter the wildcard filter log:*", hint=("F9", "Open filter"), visible="log:*")
-        session.send(b"\r", "Apply the wildcard filter")
-        filtered = show("Enter  ·  Keep only matching strings", hint=("Enter", "Apply filter"), visible="log: editor ready")
+        _, press = frames(session, "Filter and follow strings", "RAW BYTES  /  messages.bin")
+        yield from press(b"\x1b[17;3~", "Alt+F6  ·  Collect printable strings with file offsets",
+                         ("Alt+F6", "Collect strings"), expect_output=b" Strings ", visible="config: theme=dark")
+        yield from press(F9 + b"log:*", "F9  ·  Enter the wildcard filter log:*", ("F9", "Open filter"), visible="log:*")
+        filtered = yield from press(b"\r", "Enter  ·  Keep only matching strings",
+                                    ("Enter", "Apply filter"), visible="log: editor ready")
         if any("config: theme=dark" in "".join(cell.data for cell in row) for row in filtered.cells):
             session.fail("the strings list still shows an excluded result")
-        yield filtered
-        session.send(b"\r", "Follow the first string")
-        yield show("Enter  ·  Jump from the selected string to its bytes",
-                   hint=("Enter", "Follow string"), visible="00000014")
+        yield from press(b"\r", "Enter  ·  Jump from the selected string to its bytes",
+                         ("Enter", "Follow string"), visible="00000014")
         close(session)
 
     with viewer(mac, "--mode", "hex") as session:
-        show = frames(session, "Export a marked byte range", MACHO)
-        session.send(b"*", "Start a block at offset zero")
-        yield show("*  ·  Start a block at the first header byte", hint=("*", "Start block"))
-        session.send(RIGHT * 15 + b"*", "Complete the sixteen-byte range")
-        yield show("Right ×15, *  ·  Mark the first 16 bytes", hint=("Right ×15, *", "Mark 16 bytes"))
+        _, press = frames(session, "Export a marked byte range", MACHO)
+        yield from press(b"*", "*  ·  Start a block at the first header byte", ("*", "Start block"))
+        yield from press(RIGHT * 15 + b"*", "Right ×15, *  ·  Mark the first 16 bytes", ("Right ×15, *", "Mark 16 bytes"))
         output = directory / "header.bin"
-        session.send(F2 + output.name.encode(), "Choose the output file")
-        yield show("F2  ·  Open Write Block and name the output", hint=("F2", "Write block"), visible=output.name)
-        session.send(b"\r\r", "Accept the filename and file offset")
-        yield show("Enter twice  ·  Accept the name and offset zero", hint=("Enter ×2", "Choose format"), visible="As Is")
-        session.send(b"\r", "Write the marked bytes as-is", commit_path=output)
+        yield from press(F2 + output.name.encode(), "F2  ·  Open Write Block and name the output",
+                         ("F2", "Write block"), visible=output.name)
+        yield from press(b"\r\r", "Enter twice  ·  Accept the name and offset zero",
+                         ("Enter ×2", "Choose format"), visible="As Is")
+        yield from press(b"\r", "Enter  ·  Export the 16 raw bytes", ("Enter", "Export bytes"), commit_path=output)
         if output.read_bytes() != mac.read_bytes()[:16]:
             session.fail("export did not contain exactly the first 16 bytes")
-        yield show("Enter  ·  Export the 16 raw bytes", hint=("Enter", "Export bytes"))
         close(session)
 
     with viewer(edit, "--mode", "decode", "--entry", read_only=False) as session:
-        show = frames(session, "Assemble and review a patch", PATCH)
-        yield show("Open a temporary copy at the ARM64 entry point", 2300, visible="stp")
-        session.send(F3, "Start editing")
-        yield show("F3  ·  Start an edit on the temporary copy", hint=("F3", "Start editing"), visible="EDITMODE")
-        session.send(F2, "Open assembler")
-        yield show("F2  ·  Open the assembler at the current instruction",
-                   hint=("F2", "Open assembler"), visible="CommandSelect")
-        session.send(b"\x15nop\x10", "Preview NOP", expect_output=b"1F 20 03 D5")
-        yield show("F3, F2, Ctrl+P  ·  Preview the encoded NOP", 3300,
-                   hint=("Ctrl+P", "Preview patch"), visible="1F 20 03 D5")
-        session.send(b"\r", "Stage NOP")
-        yield show("Enter  ·  Apply the preview to the pending edit", hint=("Enter", "Stage patch"))
+        show, press = frames(session, "Assemble and review a patch", PATCH)
+        yield show("Open a temporary copy at the ARM64 entry point", visible="stp")
+        yield from press(F3, "F3  ·  Start an edit on the temporary copy", ("F3", "Start editing"), visible="EDITMODE")
+        yield from press(F2, "F2  ·  Open the assembler at the current instruction",
+                         ("F2", "Open assembler"), visible="CommandSelect")
+        session.send(b"\x15nop", "Enter NOP in the assembler")
+        yield from press(b"\x10", "F3, F2, Ctrl+P  ·  Preview the encoded NOP",
+                         ("Ctrl+P", "Preview patch"), 3300, expect_output=b"1F 20 03 D5", visible="1F 20 03 D5")
+        yield from press(b"\r", "Enter  ·  Apply the preview to the pending edit", ("Enter", "Stage patch"))
         session.send(ESC, "Close assembler")
-        session.send(b"\x15", "Review pending patches", expect_output=b"Pending patches")
-        yield show("Ctrl+U  ·  Review original and replacement bytes", 3300,
-                   hint=("Ctrl+U", "Review changes"), visible="Pending patches")
+        yield from press(b"\x15", "Ctrl+U  ·  Review original and replacement bytes",
+                         ("Ctrl+U", "Review changes"), 3300, expect_output=b"Pending patches", visible="Pending patches")
         session.send(ESC, "Close review")
         session.expect_file(binary.read_bytes())
-        session.send(F9, "Save the temporary copy", commit_path=edit)
-        yield show("F9  ·  Save the copy and see the new instruction", 3300,
-                   hint=("F9", "Save changes"), visible="nop")
+        yield from press(F9, "F9  ·  Save the copy and see the new instruction", ("F9", "Save changes"), 3300,
+                         commit_path=edit, visible="nop")
         original = binary.read_bytes()
         patched = edit.read_bytes()
         if len(patched) != len(original) or patched == original:
@@ -220,8 +211,8 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
 def artwork(frame, fonts, chapter, total):
     title, detail, caption, _, cells, cursor, _ = frame
     mono, bold, heading, body = fonts
-    cell_w, cell_h = 10, 19
-    x, y = 44, 142
+    cell_w, cell_h = 10, CELL_HEIGHT
+    x, y = 44, TERMINAL_TOP
     right, bottom = x + WIDTH * cell_w, y + HEIGHT * cell_h
     image = Image.new("RGB", (right + x, bottom + 76), "#101521")
     draw = ImageDraw.Draw(image)
@@ -258,7 +249,7 @@ def artwork(frame, fonts, chapter, total):
 
 
 def key_overlay(image, hint, fonts):
-    """Draw a keycap and action directly above the terminal's function bar."""
+    """Center the upcoming key and action on the terminal screen."""
     key, action = hint
     _, bold, _, body = fonts
     overlay = image.copy()
@@ -266,7 +257,7 @@ def key_overlay(image, hint, fonts):
     key_width = round(draw.textlength(key, font=bold)) + 24
     width = key_width + round(draw.textlength(action, font=body)) + 48
     left = (image.width - width) // 2
-    top = 142 + HEIGHT * 19 - 91
+    top = TERMINAL_TOP + (HEIGHT * CELL_HEIGHT - 51) // 2
     draw.rounded_rectangle((left + 3, top + 5, left + width + 3, top + 56), 10, "#0b1329")
     draw.rounded_rectangle((left, top, left + width, top + 51), 10, "#101929", "#7ce7d7", width=2)
     draw.rounded_rectangle((left + 11, top + 10, left + 11 + key_width, top + 41), 6, "#7ce7d7")
@@ -316,7 +307,8 @@ def main():
             append(overlay, KEY_HOLD_MS)
             for opacity in FADE_LEVELS:
                 append(Image.blend(clean, overlay, opacity), FADE_STEP_MS)
-        append(clean, frame.clean_ms)
+        else:
+            append(clean, frame.clean_ms)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     indexed[0].save(
         args.output, save_all=True, append_images=indexed[1:],

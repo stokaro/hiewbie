@@ -69,8 +69,10 @@ instructions around the entry point.
 
 The script sends keys to an 80-by-25 PTY, waits for each screen to settle,
 and renders the terminal cells with a fixed palette. Chapter titles and
-detailed captions sit above and below the terminal. The key and short action
-appear inside the terminal for about one second, fade over 400 milliseconds,
-and leave the result unobstructed for at least 2.3 seconds. Review the GIF at
-README width for legibility and check the screens for local paths before
-committing a new recording.
+detailed captions sit above and below the terminal. Before each demonstrated
+input, the recorder takes a snapshot of the terminal. The upcoming key and
+short action appear centered on that screen for 1.05 seconds and fade over
+400 milliseconds. The GIF then shows the editor's response to the input
+unobstructed for at least 2.3 seconds. Review the GIF at README width for
+legibility and check the screens for local paths before committing a new
+recording.
