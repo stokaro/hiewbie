@@ -1538,8 +1538,10 @@ position. Esc from the picker kept the previous list and selection. Esc
 after applying a filter returned to the PE header. Hiewbie implements the
 same selection flow in its checked-record view and adds F6 to restore all
 imports and R to open the DLL descriptor's file bytes. Enter on an import
-continues to use the checked pointer slot. The remaining table rendering
-and resource interactions are open.
+continues to use the checked pointer slot. The
+[DLL picker replay](../evidence/hiew-8.63-windows-pe-dll-pickers.json)
+checks the three transitions on both PE classes at both window sizes. The
+remaining table rendering and resource interactions are open.
 
 Generate the two fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
