@@ -108,6 +108,11 @@ pub(super) fn parse<S: ByteSource>(
 ) -> Result<Executable, FormatError> {
     let bytes = reader.read::<HEADER_SIZE>(0)?;
     let word = |offset| u32_at(&bytes, offset, Endian::Little);
+    if word(24) == 0x84 {
+        return Err(FormatError::Unsupported(
+            "packed NetWare version 4 payload is opaque",
+        ));
+    }
     if word(24) != 4 {
         return Err(FormatError::Unsupported(
             "NetWare fixed header version other than 4",

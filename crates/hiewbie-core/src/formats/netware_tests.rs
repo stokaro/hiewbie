@@ -80,6 +80,17 @@ fn signature_and_type_discriminate_nlm_lan_and_dsk() {
     let mut signature = netware(0);
     signature[23] = 0;
     assert!(inspect_bytes(signature).unwrap().is_none());
+
+    let mut packed = netware(0);
+    put32(&mut packed, 24, 0x84);
+    put32(&mut packed, 42, 0x18800);
+    put32(&mut packed, 50, 0x19a31);
+    assert!(matches!(
+        inspect_bytes(packed),
+        Err(FormatError::Unsupported(
+            "packed NetWare version 4 payload is opaque"
+        ))
+    ));
 }
 
 #[test]

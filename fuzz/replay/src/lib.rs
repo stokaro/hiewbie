@@ -201,6 +201,7 @@ pub fn replay(target: Target) -> usize {
             + macho_dyld_conformance::check_cache_chains()
             + macho_dyld_conformance::check_firmware_chains()
             + macho_dyld_conformance::check_threaded_binds()
+            + netware_shared_conformance::check_packed()
             + netware_shared_conformance::check_shared()
             + netware_shared_conformance::check_file_references()
             + a32_data_processing_conformance::check_operands()

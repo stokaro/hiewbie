@@ -4,6 +4,11 @@ mod conformance;
 mod netware_fixture;
 
 #[test]
+fn packed_netware_remains_opaque_and_raw() {
+    assert_eq!(conformance::check_packed(), 1);
+}
+
+#[test]
 fn sharelib_preserves_checked_byte_ranges_and_independent_host_metadata() {
     assert_eq!(conformance::check_shared(), 13);
 }

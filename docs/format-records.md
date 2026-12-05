@@ -970,8 +970,14 @@ ranges, and unsupported embedded versions withhold the affected
 destinations. An in-file shared payload that overlaps another extent still
 bounds loader tables. A table cannot start in or cross the rejected payload
 range. Independent checked records stay available. Packed payloads and the
-remaining vendor payload layouts stay outside this inspection.
+remaining vendor payload layouts stay outside this inspection. The observed
+packed version-4 container stores `84h` in the fixed version word while its
+ordinary payload offsets describe the expanded image past the stored file.
+Hiewbie identifies that exact marker, reports the payload as opaque, and keeps
+raw access instead of treating compressed bytes as code or loader tables. Other
+undocumented version values retain the generic unsupported-version diagnostic.
 [Novell NDK on NLMPACK](https://www.novell.com/documentation/developer/clib/pdfdoc/ndev_enu/ndev_enu.pdf#page=93) ·
+[Public packed NLM observation](https://github.com/NCommander/dos_rpl_boot/blob/3769d98a6869cc0313d896c0211e7bb5345e3116/nw312_patch/odi33g/server/33spec/41x/nbi.nlm) ·
 [Open Watcom SHARELIB writer](https://github.com/open-watcom/open-watcom-v2/blob/1092722bef724c5c55169e6bce55f18409c4eca7/bld/wl/c/loadnov.c#L319-L358) ·
 [GNU nlmconv SHARELIB writer](https://gnu.googlesource.com/binutils-gdb/+/0fda6bd286fe931a998c4d5322ad12a4ed610f87/binutils/nlmconv.c).
 

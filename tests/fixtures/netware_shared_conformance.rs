@@ -2,7 +2,7 @@
 
 use super::netware_fixture as f;
 use hiewbie_core::formats::{
-    Executable, FileRange, StructureRecord, StructureStatus, VirtualAddress, inspect,
+    Executable, FileRange, FormatError, StructureRecord, StructureStatus, VirtualAddress, inspect,
 };
 use hiewbie_core::symbols::{self, SymbolTarget};
 use hiewbie_core::{
@@ -27,6 +27,25 @@ fn record<'a>(image: &'a Executable, name: &str) -> &'a StructureRecord {
         .iter()
         .find(|row| row.name == name)
         .unwrap_or_else(|| panic!("missing {name}: {:?}", image.notes))
+}
+
+pub fn check_packed() -> usize {
+    let mut bytes = f::netware(0);
+    f::put32(&mut bytes, 24, 0x84);
+    f::put32(&mut bytes, 42, 0x18800);
+    f::put32(&mut bytes, 50, 0x19a31);
+    let mut document = Document::new(MemorySource::new(bytes.clone()));
+    assert!(matches!(
+        inspect(&mut document, None),
+        Err(FormatError::Unsupported(
+            "packed NetWare version 4 payload is opaque"
+        ))
+    ));
+    let mut editor = Editor::new(document, false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    assert!(!editor.document().is_dirty());
+    1
 }
 
 pub fn check_shared() -> usize {

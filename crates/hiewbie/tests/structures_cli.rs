@@ -1414,6 +1414,17 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     assert_eq!(fs::read(&path).unwrap(), original);
     assert!(text(invoke(&path, &["--dump", "--offset=130"])).contains("7F 00"));
 
+    netware::put32(&mut original, 24, 0x84);
+    netware::put32(&mut original, 42, 0x18800);
+    netware::put32(&mut original, 50, 0x19a31);
+    fs::write(&path, &original).unwrap();
+    let error = invoke(&path, &["--headers"]);
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("packed NetWare version 4"));
+    let dump = text(invoke(&path, &["--dump"]));
+    assert!(dump.contains("4E 65 74 57"));
+    assert!(dump.contains("84 00 00 00"));
+
     netware::put32(&mut original, 24, 5);
     fs::write(&path, original).unwrap();
     let error = invoke(&path, &["--headers"]);
