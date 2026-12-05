@@ -759,6 +759,17 @@ branch exchange forms, empty CPS masks, or IT conditions.
 [Arm A32 STMIB](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=671) ·
 [Arm A32 user registers and exception return](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1972).
 
+LLVM MC 23.1.6 produced matching bytes and operands for 240 legal
+A32 controls in both instruction byte orders. A generated ELF32 with
+12 controls ran in licensed Windows HIEW 8.63 and hiewbie `2a7f4ecb`
+at 80×25 and 100×30. Both preserved the complete stored rows. HIEW
+displayed both overlapping loads and used conditional spellings such
+as `stmneib`. Hiewbie displays the overlapping loads under ARMv6 with
+unified syntax such as `stmibne`. Unrestricted Decode reports the two
+overlaps as invalid. The same candidate verified both profiles and
+terminal restoration in a macOS PTY. Packaged Chromium found only the
+subsequent checked direct branch when scanning across those rows.
+
 ## A32 integer data processing and PC writes
 
 The immediate, immediate-shift and register-shifted forms of the 16
