@@ -224,7 +224,7 @@ class SigningTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as failure:
             sign.sign(self.binary, self.reports)
         self.assertEqual(str(failure.exception),
-                         f"Notarization wait incomplete for submission {self.submission_id} "
+                         f"Notarization wait failed for submission {self.submission_id} "
                          "(exit 69): Timeout of 1800 second(s) was reached before processing completed.")
         self.assertEqual((self.reports / "submission-id.txt").read_text(), self.submission_id + "\n")
         self.assertEqual((self.reports / "notary-result.json").read_text(), "")

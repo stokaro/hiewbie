@@ -207,7 +207,7 @@ def sign(binary, reports):
                 if isinstance(diagnostic, dict) and isinstance(diagnostic.get("message"), str):
                     detail = diagnostic["message"]
             detail = redact(detail)[-4000:] or "see retained Apple diagnostics"
-            raise RuntimeError(f"Notarization wait incomplete for submission {submission_id} "
+            raise RuntimeError(f"Notarization wait failed for submission {submission_id} "
                                f"(exit {result.returncode}): {detail}")
         try:
             completed = json.loads(result.stdout)
