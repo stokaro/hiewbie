@@ -54,6 +54,7 @@ mod symbols;
 mod tests;
 mod text_encoding;
 mod text_view;
+mod transform;
 mod wildcard_filter;
 #[cfg(windows)]
 mod windows_cursor;
@@ -817,6 +818,17 @@ fn run_session(
                 patch_export = None;
                 ui.report_patch_export("Patch export canceled; source unchanged");
             }
+            UiAction::CryptFile(transform::FileOperation::Load, path) => {
+                let result = prepare_file(
+                    &mut terminal,
+                    &mut guard,
+                    FilePreparation::CryptLoad,
+                    None,
+                    || Ui::load_transform_file(&path),
+                )?;
+                ui.report_transform_load(result);
+            }
+            UiAction::CryptFile(operation, path) => ui.write_transform_file(operation, &path),
             UiAction::SaveScreen => {
                 if let Some(prompt) = &mut ui.screen_export {
                     if prompt.clipboard_destination() {
@@ -1019,6 +1031,7 @@ enum UiAction {
     CaptureScreen,
     CaptureEditorScreen,
     SaveScreen,
+    CryptFile(transform::FileOperation, PathBuf),
     Exit,
     ExitKeepTimestamp,
 }
@@ -1114,6 +1127,7 @@ enum Dialog {
     Resize(ResizeConfirmation),
     Search(SearchDialog),
     Fill(fill::FillInput),
+    Crypt(Box<transform::Panel>),
     Strings(Box<strings::StringBrowser>),
     References(Box<references::ReferenceBrowser>),
     Patches(Box<patches::PatchBrowser>),
@@ -1189,6 +1203,7 @@ struct Ui<S: ByteSource> {
     file_access: FileAccess,
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
+    crypt: hiewbie_core::transform::TransformSource,
     prompt_histories: [History<String>; 3],
     base_presets: base::BasePresets,
     search_history: History<search::SearchHistoryEntry>,
@@ -1271,6 +1286,7 @@ impl<S: ByteSource> Ui<S> {
             file_access: FileAccess::Read,
             edit_format: None,
             calculator: Calculator::default(),
+            crypt: Default::default(),
             prompt_histories: Default::default(),
             base_presets: Default::default(),
             search_history: History::default(),
@@ -1749,6 +1765,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Macro(panel)) => panel.paste_limit(),
                 Some(Dialog::Assembly(input)) => input.paste_limit(),
                 Some(Dialog::Fill(input)) => input.paste_limit(),
+                Some(Dialog::Crypt(panel)) => panel.paste_limit(),
                 Some(Dialog::BlockRead(form)) => form.paste_limit(),
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
@@ -1865,6 +1882,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             Some(Dialog::Strings(browser)) => browser.paste(data),
+            Some(Dialog::Crypt(panel)) => panel.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
             Some(Dialog::Fill(input)) => {
@@ -2877,6 +2895,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Extensions(picker) => self.extension_key(picker, key),
             Dialog::BlockRead(dialog) => self.block_read_key(dialog, key),
             Dialog::Fill(input) => self.fill_key(input, key),
+            Dialog::Crypt(panel) => self.transform_key(panel, key),
             Dialog::Integer(panel) => self.integer_key(panel, key),
             Dialog::IntegerChoice(choice) => self.integer_choice_key(choice, key),
             Dialog::Assembly(input) => {

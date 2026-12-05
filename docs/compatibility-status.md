@@ -268,9 +268,9 @@ single marker byte at the repeated hit. The [registered Windows replay](referenc
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| CRYPT-001 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| CRYPT-002 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| CRYPT-003 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| CRYPT-001 | Implemented | [Crypt programs](crypt.md) and [H14](reference/hiew-8.63.md#h14-crypt-programs) specify the 8.63 instruction inventory and observed CryBlk/Crypt/CrySet workflows. Native PTY tests cover the context keys, draft, load/store, byte results, and read-only export. |
+| CRYPT-002 | Implemented | The portable register/immediate interpreter handles the complete documented opcode inventory with exact vectors in `transform/tests.rs`. `fuzz/replay/src/crypt.rs` exercises the parser, execution bounds, and a generated round trip. |
+| CRYPT-003 | Implemented | The shared editor validates the revision and stages one undoable overwrite after explicit Apply. Tests cover instruction and range limits, divide-by-zero, cancellation, stale previews, unchanged pending edits, undo/redo, and save/reopen. |
 
 ## MACRO
 

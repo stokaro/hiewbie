@@ -24,6 +24,7 @@ pub enum Category {
     Format,
     Extensions,
     Devices,
+    Transform,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -1032,6 +1033,27 @@ const BUILT_INS: &[Capability<'static>] = &[
         evidence: &[
             "crates/hiewbie-core/src/symbols",
             "docs/adr/0005-symbol-navigation.md",
+        ],
+    },
+    Capability {
+        id: "transform.crypt",
+        category: Category::Transform,
+        status: Status::Available,
+        backend: Some(Backend {
+            name: "hiewbie",
+            version: env!("CARGO_PKG_VERSION"),
+        }),
+        modes: &["byte", "word", "dword", "qword"],
+        byte_orders: &["little"],
+        limitations: &[
+            "Register and immediate operands, with 64 KiB input/output and bounded instructions.",
+            "The interactive Crypt forms are available in the native frontend.",
+        ],
+        evidence: &[
+            "docs/crypt.md",
+            "crates/hiewbie-core/src/transform/tests.rs",
+            "fuzz/replay/src/crypt.rs",
+            "scripts/pty_smoke.py",
         ],
     },
 ];

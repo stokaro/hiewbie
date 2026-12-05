@@ -2430,6 +2430,74 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def crypt_transform(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "crypt.bin"
+    program_path = directory / "xor.cry"
+    export_path = directory / "output.bin"
+    original = bytes(range(16))
+    transformed = bytes([0, 1, 0x57, 0x56, 0x51, 0x50, *range(6, 16)])
+    program = b"XOR AL,55\nLOOP 1"
+    alt_f3 = b"\x1b[1;3R"
+    control_f7 = b"\x1b[18;5~"
+    path.write_bytes(original)
+
+    with PtySession(binary, path, "Crypt block cancel, preview, apply, undo, and commit") as session:
+        session.send(F5 + b"2\r", "Goto 2")
+        session.send(b"*" + RIGHT * 3 + b"*", "Mark offsets 2 through 5")
+        session.send(alt_f3, "Open CryBlk with the marked range", expect_output=b"CryBlk")
+        session.send(bracketed_paste(program), "Enter the two-line Crypt program", expect_output=b"LOOP 1")
+        session.send(F9, "Store the program", expect_output=b"Store Crypt program")
+        session.send(os.fsencode(program_path) + b"\r", "Save program to a new file", expect_output=b"Crypt program stored")
+        if program_path.read_bytes() != b"[HiewCrypt 7.40]\r\n.Byte\r\n.Forward\r\nXOR AL,55\r\nLOOP 1\r\n":
+            session.fail("Crypt program did not round-trip the original file format")
+        session.send(F7, "Run the preview", expect_output=b"+0000  57 56")
+        session.expect_file(original)
+        session.send(ESC, "Cancel preview and return to the draft", expect_output=b"LOOP 1")
+        session.expect_file(original)
+        session.send(F7, "Rerun the same preview", expect_output=b"+0000  57 56")
+        session.send(b"\r", "Explicitly apply the entire output as pending data")
+        session.expect_file(original)
+        session.send(b"\x1a", "Undo one Crypt transaction")
+        session.expect_file(original)
+        session.send(b"\x19", "Redo one Crypt transaction")
+        session.send(F9, "Persist transformed bytes", commit_path=path)
+        session.expect_file(transformed)
+        session.send(ESC, "Exit after the save", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, path, "Crypt edit settings and load after reopen") as session:
+        session.send(F3, "Enter Hex edit")
+        session.send(control_f7, "Open CrySet", expect_output=b"CrySet")
+        session.send(F10, "Choose Load", expect_output=b"Load Crypt program")
+        session.send(os.fsencode(program_path) + b"\r", "Load the stored program", expect_output=b"LOOP 1")
+        session.send(F7, "Retain the loaded settings")
+        session.send(F7, "Invoke Crypt and preview the value at the cursor", expect_output=b"+0000")
+        session.send(ESC, "Discard the preview")
+        session.send(ESC, "Close the Crypt draft")
+        session.send(ESC, "Leave editing")
+        session.expect_file(transformed)
+        session.send(ESC, "Exit the reopened document", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, path, "read-only Crypt export", read_only=True) as session:
+        session.send(F5 + b"2\r", "Goto 2")
+        session.send(b"*" + RIGHT * 3 + b"*", "Mark the transformed bytes")
+        session.send(alt_f3, "Open read-only CryBlk", expect_output=b"CryBlk")
+        session.send(bracketed_paste(program) + F7, "Preview the inverse", expect_output=b"+0000  02 03")
+        session.send(b"\r", "Refuse to apply to the read-only source", expect_output=b"read-only")
+        session.send(F9, "Open the separate export destination", expect_output=b"Export Crypt preview")
+        session.send(os.fsencode(path) + b"\r", "Refuse the source as output", expect_output=b"distinct")
+        session.send(CTRL_U + os.fsencode(export_path) + b"\r", "Export only the preview bytes", commit_path=export_path)
+        if export_path.read_bytes() != original[2:6]:
+            session.fail("Crypt export contains unexpected bytes")
+        session.expect_file(transformed)
+        session.send(ESC, "Dismiss the preview")
+        session.send(ESC, "Dismiss the draft")
+        session.send(ESC, "Exit read-only view", expect_exit=True)
+        session.finish()
+
+
 def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "copy.bin"
@@ -5521,6 +5589,8 @@ def main() -> int:
             print("PASS: F11/Ctrl+N extension discovery, local manifest, undo/redo, and exact save")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
+            crypt_transform(binary, root / "crypt")
+            print("PASS: Crypt settings, preview, cancellation, transactional save, reopen, and read-only export")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
             screen_export_nested_caret(binary, root / "screen-nested-caret")

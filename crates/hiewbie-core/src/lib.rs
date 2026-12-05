@@ -30,6 +30,7 @@ pub mod screen;
 mod search;
 pub mod strings;
 pub mod symbols;
+pub mod transform;
 pub mod translation;
 
 pub use analysis::{CodeRow, DecodeContext, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY};
@@ -38,6 +39,7 @@ pub use block::{
     MAX_BLOCK_PATTERN_BYTES,
 };
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
+pub use command::TransformAction;
 pub use command::{
     ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan, BlockImportPlan,
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,

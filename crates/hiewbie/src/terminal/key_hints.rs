@@ -362,9 +362,10 @@ impl<S: ByteSource> Ui<S> {
                 };
                 self.integer_binding(label, editor)
             }
-            7 if mode != ViewMode::Text => {
-                Binding::unavailable("Crypt", "Block encryption is not implemented here")
-            }
+            7 if mode != ViewMode::Text => self.view_binding(
+                "Crypt",
+                ViewControl::Crypt(hiewbie_core::TransformAction::Value),
+            ),
             8 if mode != ViewMode::Text => {
                 Binding::unavailable("Xor", "Block XOR is not implemented here")
             }
@@ -445,9 +446,10 @@ impl<S: ByteSource> Ui<S> {
                 self.analysis_binding("NextRf", Command::NextReference)
             }
             (Control, 7) if !editing => self.view_binding("Other", ViewControl::FindDifferentByte),
-            (Control, 7) if non_text => {
-                Binding::unavailable("CrySet", "Transformation settings are not implemented")
-            }
+            (Control, 7) if non_text => self.view_binding(
+                "CrySet",
+                ViewControl::Crypt(hiewbie_core::TransformAction::Settings),
+            ),
             (Control, 8) if self.text_navigation() => {
                 self.view_binding("Encode", ViewControl::TextEncoding)
             }
@@ -471,6 +473,10 @@ impl<S: ByteSource> Ui<S> {
             (Alt, 2) if !editing && non_text => {
                 Binding::new("FilBlk", "Fill the marked block", FillBlock)
             }
+            (Alt, 3) if !editing && non_text => self.view_binding(
+                "CryBlk",
+                ViewControl::Crypt(hiewbie_core::TransformAction::Block),
+            ),
             (Alt, 3 | 4) if editing && mode == ViewMode::Hex => {
                 let (label, editor) = if slot == 3 {
                     ("Dword", IntegerEditor::DwordValue)
@@ -598,6 +604,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Goto => self.open_prompt(PromptKind::Goto),
             Search => self.open_search_prompt(),
+            Crypt(action) => self.open_transform(action),
             RepeatSearch => self.repeat_search(),
             ReverseSearch => self.reverse_search(),
             FindDifferentByte => self.find_different_byte(),

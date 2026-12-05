@@ -731,6 +731,12 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Goto);
     Command::ViewControl(ViewControl::Search) => "search.open", "Open the pattern prompt", Frontend,
         [] => Command::ViewControl(ViewControl::Search);
+    Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Block)) => "crypt.block", "Open Crypt for the marked block", Frontend,
+        [] => Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Block));
+    Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Value)) => "crypt.value", "Open Crypt for the value at the cursor", Frontend,
+        [] => Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Value));
+    Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Settings)) => "crypt.settings", "Configure the Crypt program and parameters", Frontend,
+        [] => Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Settings));
     Command::ViewControl(ViewControl::RepeatSearch) => "search.repeat", "Repeat the last search", Frontend,
         [] => Command::ViewControl(ViewControl::RepeatSearch);
     Command::ViewControl(ViewControl::ReverseSearch) => "search.reverse-direction", "Reverse the search direction", Frontend,

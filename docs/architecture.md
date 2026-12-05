@@ -722,6 +722,13 @@ last read. Publishing a checked block operation requires no further file reads.
 The read-only ELF logical section uses the same worker and discards the
 decoder state and pending preview on cancellation.
 
+Crypt uses that worker to snapshot a checked logical range and advance a bounded
+register interpreter. The portable editor retains the document revision and
+keeps output, registers, and the next instruction provisional until explicit
+Apply. Apply uses the same bounded overwrite transaction as other editor
+commands. The native adapter loads program data and offers separate file export
+through new-path publication.
+
 PE CheckSum opens its progress view before starting a scoped worker. The
 worker validates and scans the logical image in bounded chunks. Resize and
 cancellation remain available during a pending read. Cancellation discards

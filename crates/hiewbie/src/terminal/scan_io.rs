@@ -43,6 +43,7 @@ pub(super) enum Scan {
     Strings,
     References,
     Fill,
+    Crypt,
     Transfer,
     LogicalSection {
         kind: Kind,
@@ -67,6 +68,12 @@ impl Scan {
             })
         } else if ui.editor.block_fill_position().is_some() {
             Some(Self::Fill)
+        } else if ui
+            .editor
+            .transform_progress()
+            .is_some_and(|(done, total)| done < total)
+        {
+            Some(Self::Crypt)
         } else if ui.editor.block_transfer_position().is_some() {
             Some(Self::Transfer)
         } else if ui.scanning_reference_list() {
@@ -132,6 +139,7 @@ impl Scan {
                     ui.dialog = None;
                 }
                 Self::Fill => ui.cancel_fill(),
+                Self::Crypt => ui.report_transform_progress(Err("Crypt preview canceled".into())),
                 Self::Transfer => ui.cancel_transfer(),
                 Self::LogicalSection { .. } => ui.cancel_logical_section(),
             }
@@ -176,6 +184,10 @@ impl Scan {
                 }
                 Ok(_) => {}
             },
+            Self::Crypt => ui.report_transform_progress(match result {
+                Ok(result) => Ok(matches!(result, ReadResult::BlockReady)),
+                Err(error) => Err(error.to_string()),
+            }),
             Self::Transfer => match result {
                 Ok(ReadResult::BlockReady) if events.is_empty() => ui.publish_transfer(),
                 Err(error) => {
@@ -234,6 +246,7 @@ impl Scan {
                                 != ReferenceListProgress::Scanning,
                         ),
                         Self::Fill => block_read_result(editor.check_block_fill()?),
+                        Self::Crypt => block_read_result(editor.advance_transform()?),
                         Self::Transfer => block_read_result(editor.check_block_transfer()?),
                         Self::LogicalSection { .. } => {
                             let job = section_job.as_deref_mut().ok_or_else(|| {
@@ -295,6 +308,8 @@ impl Scan {
             (Self::Strings, false) => (" Strings ", "Collecting strings"),
             (Self::References, true) => (" References ", "Canceling references"),
             (Self::References, false) => (" References ", "Collecting references"),
+            (Self::Crypt, true) => (" Crypt ", "Canceling Crypt preview"),
+            (Self::Crypt, false) => (" Crypt ", "Computing preview"),
             (Self::Fill, true) => (" Block fill ", "Canceling block fill"),
             (Self::Fill, false) => (" Block fill ", "Checking selected bytes"),
             (Self::Transfer, true) => (" Block transfer ", "Canceling block transfer"),
@@ -466,6 +481,55 @@ mod tests {
         assert_eq!(pending.pop_front(), Some(escape));
         assert!(pending.is_empty());
         result
+    }
+
+    #[test]
+    fn crypt_cancel_after_input_capture_does_not_publish() {
+        use hiewbie_core::{
+            TransformAction,
+            formats::FileRange,
+            transform::{TransformDirection, TransformProgram, TransformWidth},
+        };
+
+        let (started, in_read) = mpsc::channel();
+        let (resume, resume_read) = mpsc::channel();
+        let original = vec![0x10; MAX_READ_BYTES];
+        let mut editor = Editor::new(
+            Document::new(SlowRead {
+                source: MemorySource::new(original.clone()),
+                wait_at: Some(FileOffset::new(0)),
+                gate: Some(Arc::new(AtomicBool::new(true))),
+                started,
+                resume: resume_read,
+            }),
+            false,
+        );
+        let range = FileRange {
+            offset: FileOffset::new(0),
+            len: original.len() as u64,
+        };
+        editor.dispatch(Command::SelectFileBlock(range)).unwrap();
+        editor
+            .start_transform(
+                TransformAction::Block,
+                range,
+                TransformProgram::parse("XOR AL,55\nLOOP 1").unwrap(),
+                TransformWidth::Byte,
+                TransformDirection::Forward,
+            )
+            .unwrap();
+
+        let result = read_until_escape(Scan::Crypt, &mut editor, None, &in_read, &resume);
+        assert!(matches!(result, ReadResult::Pending));
+        editor.cancel_transform();
+        assert!(editor.transform_output().is_none());
+        assert!(!editor.document().is_dirty());
+        let mut bytes = vec![0; original.len()];
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, original);
     }
 
     #[test]

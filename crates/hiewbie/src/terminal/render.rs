@@ -102,6 +102,7 @@ pub(super) enum FilePreparation {
     ImportReview,
     ImportStart,
     ImportVerify,
+    CryptLoad,
 }
 
 pub(super) fn render_file_preparation(
@@ -142,6 +143,11 @@ pub(super) fn render_file_preparation(
             " Import ",
             "Opening the private import snapshot",
             "Canceling block import",
+        ),
+        CryptLoad => (
+            " Crypt ",
+            "Reading the Crypt program",
+            "Canceling program load",
         ),
         ImportVerify => (
             " Import ",
@@ -370,6 +376,16 @@ impl<S: ByteSource> Ui<S> {
         }
         self.render_function_bar(frame, row(area, area.height - 1));
         if self.render_block_validation(frame, area) {
+            return;
+        }
+        if let Some(Dialog::Crypt(panel)) = &self.dialog {
+            panel.render(
+                frame,
+                area,
+                self.editor.transform_progress(),
+                self.editor.transform_output(),
+                self.editor.is_read_only(),
+            );
             return;
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
@@ -817,6 +833,13 @@ impl<S: ByteSource> Ui<S> {
                 &self.fill_assembly_history,
                 &self.fill_history,
             ),
+            Some(Dialog::Crypt(panel)) => panel.render(
+                frame,
+                area,
+                self.editor.transform_progress(),
+                self.editor.transform_output(),
+                self.editor.is_read_only(),
+            ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::SearchMiss(_)) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::OtherMiss(_)) => render_search_notice(frame, area, "None"),
@@ -1171,6 +1194,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {
             browser.render_functions(frame, area, self.patch_export_in_progress);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::Crypt(_))) {
+            render_full_function_bar(frame, area, &[""; 12], &[]);
             return;
         }
         if let Some(Dialog::Fill(input)) = self.dialog.as_ref() {

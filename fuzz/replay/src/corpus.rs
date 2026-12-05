@@ -181,6 +181,27 @@ pub fn seeds() -> Vec<Seed> {
         add(target, "ones", vec![0xff; 96]);
     }
     for (name, bytes) in [
+        (
+            "crypt-loop",
+            &b"\x00ADD BL,1\nXOR AL,BL\nROL AL,3\nLOOP 2\x00\x10\x20\x30\x40"[..],
+        ),
+        (
+            "crypt-word-backward",
+            &b"\x05ROR AX,4\nLOOP 1\x00\x10\x20\x30\x40"[..],
+        ),
+        (
+            "crypt-zero-divisor",
+            &b"\x00MOV BL,AL\nDIV BL\nLOOP 1\x00\x01\x00"[..],
+        ),
+        ("crypt-memory-rejected", &b"\x00MOV AL,[RAX]\x00\xff"[..]),
+        (
+            "crypt-configuration",
+            &b"\x00[HiewCrypt 7.40]\r\n.Word\r\n.Backward\r\nXOR AL,55\r\nLOOP 1\r\n"[..],
+        ),
+    ] {
+        add(Target::Crypt, name, bytes.to_vec());
+    }
+    for (name, bytes) in [
         ("pe64-symbols", symbol_fixture::pe64()),
         (
             "elf64-sectionless-dynamic",

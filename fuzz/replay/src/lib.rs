@@ -3,6 +3,7 @@
 
 mod addresses;
 mod corpus;
+mod crypt;
 mod decoder;
 mod edits;
 mod formats;
@@ -73,15 +74,17 @@ pub enum Target {
     Addresses,
     Search,
     EditCommands,
+    Crypt,
 }
 
 impl Target {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::FormatsSymbols,
         Self::Decoder,
         Self::Addresses,
         Self::Search,
         Self::EditCommands,
+        Self::Crypt,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -91,6 +94,7 @@ impl Target {
             Self::Addresses => "addresses",
             Self::Search => "search",
             Self::EditCommands => "edit_commands",
+            Self::Crypt => "crypt",
         }
     }
 
@@ -106,6 +110,7 @@ impl Target {
             Self::Addresses => addresses::check(data),
             Self::Search => search::check(data),
             Self::EditCommands => edits::check(data),
+            Self::Crypt => crypt::check(data),
         }
     }
 }
