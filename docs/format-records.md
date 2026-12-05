@@ -13,6 +13,23 @@ The implementation is independent MIT-licensed Rust and adds no parser dependenc
 Primary specifications, inspected source revisions, and fixture provenance are
 listed in [References and source reuse](references-and-reuse.md#structure-record-format-references-and-provenance).
 
+## Executable-loader acceptance evidence
+
+The consolidated acceptance in [#214](https://github.com/stokaro/hiewbie/issues/214)
+uses generated or source-built fixtures and keeps unsupported optional variants
+raw. The table names the regression that owns each required boundary; the
+format-specific sections below record the exact primary-source revisions and
+the intentional differences from measured HIEW 8.63 behavior.
+
+| Acceptance row | Fixture and regression evidence | Accepted boundary |
+| --- | --- | --- |
+| Image range inventories | [Generated format images](../tests/fixtures) and `legacy_ranges_*`, `macho_range_output_*`, and `file_layout_rejects_virtual_only_rows_and_stale_file_selections` in the [headless](../crates/hiewbie/tests/structures_cli.rs) and [native](../crates/hiewbie/src/terminal/structure_tests.rs) suites | Exact exported bytes, overlap, padding, unclaimed tails, honest incomplete inventories, virtual-only refusal, and stale selection after edits, Undo, and member changes |
+| Mach-O dyld metadata | [Shared dyld fixture](../tests/fixtures/macho_dyld.rs), [portable conformance replay](../tests/fixtures/macho_dyld_conformance.rs), [core symbol regressions](../crates/hiewbie-core/src/symbols/macho_tests.rs), and [headless replay](../crates/hiewbie/tests/macho_dyld_cli.rs) | Thin and sparse fat64 provenance, threaded binds, bounded zlib names, every pinned pointer family, malformed and partial metadata, and independent raw records |
+| Compact early NE | [Generated LINK 1-4 images](../tests/fixtures/ne_images.rs), [core format regressions](../crates/hiewbie-core/src/formats/ne_tests.rs), and [headless save replay](../crates/hiewbie/tests/structures_cli.rs) | Checked flag, entry, segment, module, and loader records; absent fields remain absent; 512-byte-sector fallback; exact edited and untouched bytes |
+| LE/LX page variants | [Generated linear images](../tests/fixtures/linear_images.rs), [core page regressions](../crates/hiewbie-core/src/formats/linear_tests.rs), and [portable replay seeds](../fuzz/replay/src/corpus.rs) | Stored, expanded, zero-fill, malformed, and over-budget pages; source-undefined LE kinds 4 and 5 and reserved LX kind 4 stay distinct raw records without invented targets |
+| NetWare shared loader metadata | [Generated NetWare images](../tests/fixtures/netware_images.rs), [portable SHARELIB replay](../tests/fixtures/netware_shared_conformance.rs), [core format regressions](../crates/hiewbie-core/src/formats/netware_tests.rs), and [headless replay](../crates/hiewbie/tests/structures_cli.rs) | Linked NLM/LAN/DSK baseline, embedded and headerless SHARELIB layouts, exact table provenance, invalid and overlapping extents, opaque packed marker, and unresolved external targets |
+| Follow and F6 integration | The format regressions above plus [headless command replay](../crates/hiewbie/tests/command_replay.rs) and [native command regressions](../crates/hiewbie/src/terminal/tests.rs) | Distinct instruction, loader record, stored slot, and destination provenance; byte and instruction strides; cancel and repeat; edits and Undo; cursor and history preservation on refusal |
+
 ## Inspecting and following records
 
 Open executable headers in the native terminal, then press **T** to display
