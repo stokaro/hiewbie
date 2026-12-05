@@ -462,10 +462,12 @@ The helper adds its temporary keychain to the existing user search list so
 `codesign` can resolve the imported identity. It saves that list before changing
 it, restores the original list, and deletes the private key files and keychain
 on success and failure; an `always()` step repeats cleanup after interruption.
-Secrets are scoped to the
-signing step and removed from child process environments. No private material is
-included in artifact paths. The helper uses subprocess argument arrays and does
-not print credential-bearing commands.
+Secrets are scoped to the signing step and removed from child process
+environments. The API private key is piped directly to each `notarytool` process
+through `/dev/stdin`; no plaintext `.p8` file is written. The temporary `.p12`
+retains its password encryption. No private material is included in artifact
+paths. The helper uses subprocess argument arrays and does not print
+credential-bearing commands.
 
 `xtask inspect` and `xtask package` consume the final signed executable. The
 archive and SHA-256 sidecar are created only after notarization. The workflow

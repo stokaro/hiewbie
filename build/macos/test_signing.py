@@ -52,6 +52,13 @@ class SigningTests(unittest.TestCase):
     def fake_command(self, args, **kwargs):
         self.calls.append(args)
         self.assertFalse(set(sign.SECRET_NAMES) & kwargs["env"].keys())
+        if args[:2] == ["xcrun", "notarytool"]:
+            self.assertEqual(args[args.index("--key") + 1], "/dev/stdin")
+            self.assertEqual(kwargs["input"], self.environment["APPLE_API_KEY"])
+            self.assertNotIn(self.environment["APPLE_API_KEY"], args)
+            self.assertEqual(list(self.root.rglob("*.p8")), [])
+        else:
+            self.assertIsNone(kwargs["input"])
         stdout, stderr, status = "", "", 0
         if args[:4] == ["security", "list-keychains", "-d", "user"]:
             if len(args) == 4:
@@ -85,7 +92,6 @@ class SigningTests(unittest.TestCase):
             Path(args[-1]).write_bytes(b"zip fixture")
         if args[:3] == ["xcrun", "notarytool", "submit"]:
             self.assertEqual(Path(args[3]).suffix, ".zip")
-            self.assertEqual(Path(args[args.index("--key") + 1]).stat().st_mode & 0o777, 0o600)
             stdout = json.dumps({"id": "00000000-0000-0000-0000-000000000002"})
         if args[:3] == ["xcrun", "notarytool", "wait"]:
             self.assertTrue((self.reports / "submission-id.txt").is_file())
@@ -117,6 +123,18 @@ class SigningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing signing secrets: APPLE_API_KEY"):
             sign.sign(self.binary, self.reports)
         self.assertEqual(self.calls, [])
+        self.assert_clean()
+
+    def test_api_private_key_is_never_written_to_disk(self):
+        original_write = Path.write_text
+        private_key = self.environment["APPLE_API_KEY"]
+
+        def guarded_write(path, data, *args, **kwargs):
+            self.assertNotIn(private_key, data)
+            return original_write(path, data, *args, **kwargs)
+
+        with mock.patch.object(Path, "write_text", new=guarded_write):
+            sign.sign(self.binary, self.reports)
         self.assert_clean()
 
     def test_signing_search_list_preserves_existing_keychains_then_restores_them(self):
