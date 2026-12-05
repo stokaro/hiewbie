@@ -108,15 +108,23 @@ pub fn segmented() -> Vec<u8> {
     bytes
 }
 
-pub fn opaque_names(encoding: u32) -> Vec<u8> {
-    // zlib.compress(b"_target\0") generated independently with Python.
-    const ZLIB: [u8; 16] = [
-        0x78, 0x9c, 0x8b, 0x2f, 0x49, 0x2c, 0x4a, 0x4f, 0x2d, 0x61, 0, 0, 0x0e, 0x5f, 2, 0xe7,
+pub fn chained_zlib_pool(encoding: u32) -> Vec<u8> {
+    // zlib.compress(b"x\0_target\0") generated independently with Python.
+    const ZLIB: [u8; 18] = [
+        0x78, 0x9c, 0xab, 0x60, 0x88, 0x2f, 0x49, 0x2c, 0x4a, 0x4f, 0x2d, 0x61, 0x00, 0x00, 0x13,
+        0x11, 0x03, 0x5f,
     ];
+    let mut bytes = with_chained_names(encoding, &ZLIB);
+    put32(&mut bytes, CHAIN + 64, 1 | 0x100 | (2 << 9));
+    bytes
+}
+
+pub fn with_chained_names(encoding: u32, payload: &[u8]) -> Vec<u8> {
     let mut bytes = modern(6);
+    bytes.resize(bytes.len().max(POOL + payload.len()), 0);
     put32(&mut bytes, CHAIN + 24, encoding);
-    put32(&mut bytes, CHAIN_COMMAND + 12, 68 + ZLIB.len() as u32);
-    bytes[POOL..POOL + ZLIB.len()].copy_from_slice(&ZLIB);
+    put32(&mut bytes, CHAIN_COMMAND + 12, 68 + payload.len() as u32);
+    bytes[POOL..POOL + payload.len()].copy_from_slice(payload);
     bytes
 }
 

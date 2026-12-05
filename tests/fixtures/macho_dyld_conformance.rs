@@ -307,20 +307,43 @@ pub fn check_segmented_chains() -> usize {
 
 pub fn check_independent_chains() -> usize {
     let mut cases = 0;
+    let valid = f::chained_zlib_pool(1);
+    let pool_bytes = u32::from_le_bytes(
+        valid[f::CHAIN_COMMAND + 12..f::CHAIN_COMMAND + 16]
+            .try_into()
+            .unwrap(),
+    ) - 68;
+    let mut corrupt = valid.clone();
+    corrupt[f::POOL + pool_bytes as usize - 1] ^= 1;
+    let mut truncated = valid.clone();
+    f::put32(&mut truncated, f::CHAIN_COMMAND + 12, 68 + pool_bytes - 1);
+    let mut trailing = valid.clone();
+    f::put32(&mut trailing, f::CHAIN_COMMAND + 12, 68 + pool_bytes + 1);
     for (bytes, problem, pool_length) in [
+        (valid, None, pool_bytes),
         (
-            f::opaque_names(1),
-            "unsupported Mach-O chained symbol pool encoding",
-            16,
+            corrupt,
+            Some("corrupt Mach-O zlib symbol pool or checksum"),
+            pool_bytes,
         ),
         (
-            f::opaque_names(0x5678),
-            "unsupported Mach-O chained symbol pool encoding",
-            16,
+            truncated,
+            Some("truncated Mach-O zlib symbol pool"),
+            pool_bytes - 1,
+        ),
+        (
+            trailing,
+            Some("trailing bytes in Mach-O zlib symbol pool"),
+            pool_bytes + 1,
+        ),
+        (
+            f::chained_zlib_pool(0x5678),
+            Some("unsupported Mach-O chained symbol pool encoding"),
+            pool_bytes,
         ),
         (
             overlong_name(),
-            "overlong or unterminated Mach-O dyld name",
+            Some("overlong or unterminated Mach-O dyld name"),
             0,
         ),
     ] {
@@ -343,22 +366,43 @@ pub fn check_independent_chains() -> usize {
         let mut document = Document::new(MemorySource::new(bytes.clone()));
         let image = inspect(&mut document, None).unwrap().unwrap();
         let table = symbols::inspect(&mut document, &image).unwrap();
-        assert!(
-            table.notes.iter().any(|note| note.contains(problem)),
-            "{:?}",
-            table.notes
-        );
+        if let Some(problem) = problem {
+            assert!(
+                table.notes.iter().any(|note| note.contains(problem)),
+                "{:?}",
+                table.notes
+            );
+        } else {
+            assert!(
+                table
+                    .notes
+                    .iter()
+                    .all(|note| note.contains("No Mach-O LC_SYMTAB")),
+                "{:?}",
+                table.notes
+            );
+        }
         let binding = table
             .entries
             .iter()
             .find(|row| row.record.offset == slot_file)
             .unwrap();
         assert_eq!(binding.kind, SymbolKind::Import);
-        assert_eq!(binding.name, "Import #0");
+        assert_eq!(
+            binding.name,
+            if problem.is_none() {
+                "_target"
+            } else {
+                "Import #0"
+            }
+        );
         assert_eq!(binding.record.len, 8);
         assert_eq!(binding.target, SymbolTarget::ImportSlot(slot));
         assert_eq!(binding.ordinal, Some(1));
-        assert!(binding.detail.contains("name unavailable"));
+        assert_eq!(
+            binding.detail.contains("name unavailable"),
+            problem.is_some()
+        );
         let original = table
             .entries
             .iter()
@@ -375,13 +419,14 @@ pub fn check_independent_chains() -> usize {
         assert_eq!(rebase.name, "Rebase");
         assert_eq!(rebase.target.file_offset(&image), Ok(code_file));
         if pool_length != 0 {
-            let pool = table
-                .entries
-                .iter()
-                .find(|row| row.name == "Opaque chained symbol pool")
-                .unwrap();
+            let name = if problem.is_none() {
+                "Zlib chained symbol pool"
+            } else {
+                "Opaque chained symbol pool"
+            };
+            let pool = table.entries.iter().find(|row| row.name == name).unwrap();
             assert_eq!(pool.record.offset, FileOffset::new(f::POOL as u64));
-            assert_eq!(pool.record.len, pool_length);
+            assert_eq!(pool.record.len, u64::from(pool_length));
             assert_eq!(pool.target, SymbolTarget::Unavailable);
         } else {
             let intact = table

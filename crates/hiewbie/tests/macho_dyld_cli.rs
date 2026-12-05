@@ -41,19 +41,31 @@ fn dyld_records_list_checked_slots_and_separate_structure_payloads() {
     assert!(run(&["--dump", "--offset", "0xA00"]).contains("00 03 5F 64 65 66"));
     assert_eq!(fs::read(&path).unwrap(), bytes);
 
-    let bytes = fixture::opaque_names(1);
+    let bytes = fixture::chained_zlib_pool(1);
+    fs::write(&path, &bytes).unwrap();
+    let imports = run(&["--imports"]);
+    assert_eq!(imports.matches("import _target").count(), 2);
+    assert!(imports.contains("Record: FO 0000000000000800+8"));
+    assert!(imports.contains("Record: FO 0000000000000B40+4"));
+    let symbols = run(&["--symbols"]);
+    assert!(symbols.contains("Zlib chained symbol pool"));
+    assert!(symbols.contains("Record: FO 0000000000000B44+12"));
+    assert!(symbols.contains("decoded 10 bytes"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+
+    let bytes = fixture::chained_zlib_pool(0x5678);
     fs::write(&path, &bytes).unwrap();
     let imports = run(&["--imports"]);
     assert_eq!(imports.matches("import Import #0").count(), 2);
     assert!(imports.contains("Record: FO 0000000000000800+8"));
     assert!(imports.contains("Record: FO 0000000000000B40+4"));
-    assert!(imports.contains("name unavailable at symbol-pool index 0x0"));
+    assert!(imports.contains("name unavailable at symbol-pool index 0x2"));
     assert!(!imports.contains("import _target"));
     let symbols = run(&["--symbols"]);
     assert!(symbols.contains("Opaque chained symbol pool"));
-    assert!(symbols.contains("Record: FO 0000000000000B44+10"));
+    assert!(symbols.contains("Record: FO 0000000000000B44+12"));
     assert!(symbols.contains("unsupported Mach-O chained symbol pool encoding"));
-    assert!(run(&["--dump", "--offset", "0xB44"]).contains("78 9C 8B 2F"));
+    assert!(run(&["--dump", "--offset", "0xB44"]).contains("78 9C AB 60"));
     assert_eq!(fs::read(&path).unwrap(), bytes);
 
     let bytes = fixture::segmented();

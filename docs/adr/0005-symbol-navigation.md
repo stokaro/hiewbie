@@ -287,27 +287,35 @@ partial word reads under the reference scan's byte budget.
 [Pinned page geometry](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOAnalyzer.cpp#L2971-L3016) ·
 [Historical ld64 output](https://github.com/apple-oss-distributions/ld64/blob/ld64-530/src/ld/LinkEdit.hpp#L743-L746).
 
-An opaque chained name pool has a coverage note and an exact stored
-range in Symbols. Checked table entries and bind slots use the encoded
-import index when a name is unavailable. Their library, addends, and
-separate stored ranges remain visible. Malformed or oversized names in
-an uncompressed pool use the same fallback and report the first failing
-name. The chain walker still validates each word and follows checked
-rebases. An unnamed bind is still a bind for the slot conflict check.
-Apple's header describes the zlib marker, while the pinned dyld accepts
-only the uncompressed marker in its loader validation. The zlib payload
-remains available as stored bytes.
-[Pinned header](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L34-L50) ·
-[Pinned loader validation](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L183-L209).
+Symbols reads format 1 as one RFC 1950 zlib stream at the symbol-pool
+offset, within the dyld payload and the 512 KiB expansion limit. The
+decoder verifies the checksum and rejects truncated streams and trailing
+data. Import name offsets refer to the decoded pool. Symbols shows the
+physical range of the compressed pool, the import table record, and any
+bind slot separately. Individual decoded names have no physical file
+range inside the compressed stream.
 
-Apple Clang 21 generated an ARM64 fixture with one import slot and one
-local rebase. The unmodified fixture's stored slots at `0x4000` and
-`0x8000` match `dyld_info`, including the rebase to image offset
-`0x52C`. An independently generated zlib mutation retains these slots
-in hiewbie with an explicit name coverage diagnostic. `dyld_info`
-rejects the mutation's symbol format marker. Generated regressions
-also cover an overlong name alongside a valid name, and a selected fat64
-member whose pool and slots are beyond 4 GiB.
+When the stream, encoding, or name is unusable, Symbols keeps checked
+import entries and bind slots by index with a coverage note. Library,
+addends, physical ranges, and independent local rebases remain
+available. The reference scanner validates physical slots and conflicts
+without inflating the pool. Apple's header describes the zlib marker,
+while the pinned dyld accepts only the uncompressed marker in its
+loader validation. Reading format 1 in Symbols is an inspection feature.
+[Pinned header](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L34-L50) ·
+[Pinned loader validation](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/mach_o/ChainedFixups.cpp#L183-L209) ·
+[RFC 1950](https://www.rfc-editor.org/rfc/rfc1950).
+
+An Apple Clang 21 ARM64 executable has a `_puts` slot at file offset
+`0x4000`, also reported by `dyld_info` at address `0x100004000`. Python's
+zlib decoder recovered the original twelve name-pool bytes from the
+generated format 1 mutation. The native Symbols view follows the
+compressed pool at `0x82EC` and the decoded `_puts` slot at `0x4000`.
+The import table record is at `0x82E8`. `dyld_info` rejects the
+mutation's format marker. Generated regressions also cover independent
+rebases, nonzero and invalid name offsets, checksum failure, truncation,
+trailing data, expansion limits, and a fat64 member whose pool and slots
+are beyond 4 GiB.
 
 Header inspection reads descriptors and maps raw payload ranges without
 decoding streams. A malformed stream or chain segment reports its offset and

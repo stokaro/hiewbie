@@ -1636,7 +1636,7 @@ fn fat64_chained_pool_and_slots_keep_their_selected_member_provenance() {
     use dyld_fixture as f;
 
     let first = f::modern(9);
-    let second = f::opaque_names(1);
+    let second = f::chained_zlib_pool(1);
     let member_offset = (1_u64 << 32) + 0x2000;
     let mut prefix = vec![0; 0x1000];
     let endian = Endian::Big;
@@ -1667,10 +1667,10 @@ fn fat64_chained_pool_and_slots_keep_their_selected_member_provenance() {
     editor.refresh_symbols();
     let image = editor.executable().unwrap();
     let table = editor.symbols().unwrap();
-    let pool = named(table, "Opaque chained symbol pool");
+    let pool = named(table, "Zlib chained symbol pool");
     assert_eq!(pool.record.offset.get(), member_offset + f::POOL as u64);
-    assert_eq!(pool.record.len, 16);
-    let slot = named(table, "Import #0");
+    assert_eq!(pool.record.len, 18);
+    let slot = named(table, "_target");
     assert_eq!(slot.record.offset.get(), member_offset + f::SLOT as u64);
     assert_eq!(slot.target.file_offset(image), Ok(slot.record.offset));
     let descriptor = image
@@ -1713,9 +1713,91 @@ fn fat64_chained_pool_and_slots_keep_their_selected_member_provenance() {
         !table
             .entries
             .iter()
-            .any(|row| row.name == "Opaque chained symbol pool")
+            .any(|row| row.name == "Zlib chained symbol pool")
     );
     assert!(editor.document().source().bytes_read < 24 * 1024);
+}
+
+#[test]
+fn chained_zlib_names_keep_checked_slots_when_decoded_names_exceed_bounds() {
+    use dyld_fixture as f;
+    use flate2::{Compression, write::ZlibEncoder};
+    use std::io::Write;
+
+    for (length, problem, note) in [
+        (
+            512 * 1024 + 1,
+            "expanded symbol pool bytes",
+            "Opaque chained symbol pool",
+        ),
+        (
+            2048,
+            "overlong or unterminated Mach-O expanded symbol name",
+            "Zlib chained symbol pool",
+        ),
+    ] {
+        let mut codec = ZlibEncoder::new(Vec::new(), Compression::default());
+        let mut raw = vec![b'x'; length];
+        raw[length - 1] = 0;
+        codec.write_all(&raw).unwrap();
+        let compressed = codec.finish().unwrap();
+        let bytes = f::with_chained_names(1, &compressed);
+        let (image, table) = inspect(bytes.clone()).unwrap();
+        assert!(table.notes.iter().any(|message| message.contains(problem)));
+        let pool = named(&table, note);
+        assert_eq!(pool.record.offset.get(), f::POOL as u64);
+        assert_eq!(pool.record.len, compressed.len() as u64);
+        assert_eq!(pool.target, SymbolTarget::Unavailable);
+        let slot = named(&table, "Import #0");
+        assert_eq!(
+            slot.target.file_offset(&image),
+            Ok(FileOffset::new(f::SLOT as u64))
+        );
+        let rebase = named(&table, "Rebase");
+        assert_eq!(
+            rebase.target.file_offset(&image),
+            Ok(FileOffset::new(f::CODE as u64))
+        );
+
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Hex))
+            .unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(f::CODE as u64)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            relocation_search(&mut editor).unwrap(),
+            crate::SearchProgress::Found(FileOffset::new(f::SLOT as u64 + 8)),
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, hit.record.offset);
+    }
+}
+
+#[test]
+fn chained_zlib_name_offsets_do_not_become_physical_records() {
+    use dyld_fixture as f;
+    let mut bytes = f::chained_zlib_pool(1);
+    // Name offset 10 is exactly at the end of the expanded string pool.
+    f::put32(&mut bytes, f::CHAIN + 64, 1 | (10 << 9));
+    let (_, table) = inspect(bytes).unwrap();
+    let pool = named(&table, "Zlib chained symbol pool");
+    assert_eq!(pool.record.offset.get(), f::POOL as u64);
+    assert_eq!(pool.target, SymbolTarget::Unavailable);
+    let bind = named(&table, "Import #0");
+    assert!(
+        bind.detail
+            .contains("name unavailable at symbol-pool index 0xA")
+    );
+    assert_eq!(bind.record.offset.get(), f::SLOT as u64);
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("expanded symbol name index is invalid"))
+    );
 }
 
 #[test]

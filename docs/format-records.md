@@ -1091,6 +1091,13 @@ runtime destinations remain unavailable. In fat64 the selected member
 determines both the mapping and the file-global record positions.
 [Supported layouts and limits](adr/0005-symbol-navigation.md#mach-o32-mach-o64-and-universal-members).
 
+Symbols shows format 1 chained import names from a complete, bounded zlib
+stream. The pool row opens the stored compressed bytes. The import row
+opens its table record or backed slot, using the decoded name only as a
+label. A bad stream or name index leaves those records and independent
+rebases available. The pinned Apple dyld rejects this marker in loader
+validation. [Compressed names policy](adr/0005-symbol-navigation.md#mach-o32-mach-o64-and-universal-members).
+
 Each nonempty dynamic symbol table has a row for its checked physical extent.
 Enter follows the whole table's start, and R follows its exact eight-byte
 offset/count descriptor. The Fields list also retains `LocalSymbolIndex` and

@@ -1,12 +1,17 @@
-use super::{Checkpoint, Data, Segment, library, preferred_base, read_part, row, signed_bits};
+use super::{
+    Checkpoint, Data, MAX_PAYLOAD_BYTES, Segment, library, preferred_base, read_part, row,
+    signed_bits,
+};
 use crate::formats::{
     Endian, Executable, FormatError, Machine, PointerRelocation, RelocatedValue, VirtualAddress,
 };
 use crate::symbols::macho::Metadata;
 use crate::symbols::{
-    MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at, u64_at,
+    MAX_SYMBOL_NAME_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
+    u16_at, u32_at, u64_at,
 };
 use crate::{ByteSource, MAX_READ_BYTES};
+use flate2::{Decompress, FlushDecompress, Status};
 use std::collections::BTreeMap;
 
 mod threaded;
@@ -14,6 +19,7 @@ pub(super) use threaded::Threaded;
 
 const COMMON_HEADER_SIZE: usize = 28;
 const STARTS_HEADER_SIZE: usize = 22;
+const ZLIB_SYMBOLS_FORMAT: u32 = 1;
 
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
@@ -189,6 +195,7 @@ fn read_import<S: ByteSource>(
     data: Data<'_>,
     plan: Plan,
     index: usize,
+    expanded_names: Option<&[u8]>,
 ) -> Result<(Import, Option<FormatError>), FormatError> {
     let table = plan.imports;
     let width = plan.import_width;
@@ -222,13 +229,23 @@ fn read_import<S: ByteSource>(
         bits as i64
     };
     let (library, ordinal) = library(reader, metadata, raw_ordinal, record)?;
-    let (name, name_problem) = if table.symbols_format == 0 {
-        match read_import_name(reader, data, table.strings, name_offset, record) {
-            Ok(name) => (Some(name), None),
-            Err(error) => (None, Some(error)),
+    let name = match (table.symbols_format, expanded_names) {
+        (0, _) => Some(read_import_name(
+            reader,
+            data,
+            table.strings,
+            name_offset,
+            record,
+        )),
+        (ZLIB_SYMBOLS_FORMAT, Some(pool)) => {
+            Some(expanded_import_name(reader, pool, name_offset, record))
         }
-    } else {
-        (None, None)
+        _ => None,
+    };
+    let (name, name_problem) = match name {
+        Some(Ok(name)) => (Some(name), None),
+        Some(Err(error)) => (None, Some(error)),
+        None => (None, None),
     };
     Ok((
         Import {
@@ -264,6 +281,33 @@ fn read_import_name<S: ByteSource>(
     Ok(String::from_utf8_lossy(name).into_owned())
 }
 
+fn expanded_import_name(
+    reader: &Reader<'_, impl ByteSource>,
+    pool: &[u8],
+    index: u64,
+    record: u64,
+) -> Result<String, FormatError> {
+    let tail = usize::try_from(index)
+        .ok()
+        .and_then(|offset| pool.get(offset..))
+        .filter(|tail| !tail.is_empty())
+        .ok_or_else(|| reader.invalid("Mach-O expanded symbol name index is invalid", record))?;
+    let len = tail
+        .iter()
+        .take(MAX_SYMBOL_NAME_BYTES + 1)
+        .position(|&byte| byte == 0)
+        .ok_or_else(|| {
+            reader.invalid(
+                "overlong or unterminated Mach-O expanded symbol name",
+                record,
+            )
+        })?;
+    if len == 0 {
+        return Err(reader.invalid("empty Mach-O expanded symbol name", record));
+    }
+    Ok(String::from_utf8_lossy(&tail[..len]).into_owned())
+}
+
 struct Layout<'a> {
     image: &'a Executable,
     metadata: &'a Metadata,
@@ -274,7 +318,9 @@ struct Layout<'a> {
 pub(super) struct ChainLoad {
     plan: Option<Plan>,
     imports: Vec<Import>,
+    expanded_names: Option<Vec<u8>>,
     import_text: usize,
+    expanded_name_text: usize,
     reported_name_problem: bool,
     starts: Option<Starts>,
     spans: BTreeMap<usize, usize>,
@@ -318,8 +364,8 @@ impl ChainLoad {
             Some(plan) => plan,
             None => {
                 let plan = Plan::read(reader, image.endian, data)?;
-                if plan.imports.symbols_format != 0 {
-                    preserve_opaque_pool(reader, data, plan.imports, output)?;
+                if plan.imports.symbols_format != 0 && output.dyld_reference_sources.is_none() {
+                    self.expanded_names = inspect_name_pool(reader, data, plan.imports, output)?;
                 }
                 self.plan = Some(plan);
                 plan
@@ -328,20 +374,42 @@ impl ChainLoad {
         for _ in 0..128 {
             if self.imports.len() < plan.imports.count {
                 let index = self.imports.len();
-                let (import, name_problem) =
-                    read_import(reader, image.endian, metadata, data, plan, index)?;
+                let (mut import, mut name_problem) = read_import(
+                    reader,
+                    image.endian,
+                    metadata,
+                    data,
+                    plan,
+                    index,
+                    self.expanded_names.as_deref(),
+                )?;
+                let name_len = import.name.as_ref().map_or(0, String::len);
+                self.import_text += import.library.len();
+                if plan.imports.symbols_format == ZLIB_SYMBOLS_FORMAT {
+                    if self.expanded_name_text + name_len > MAX_PAYLOAD_BYTES {
+                        import.name = None;
+                        name_problem = Some(FormatError::Limit {
+                            resource: "Mach-O expanded import name text",
+                            limit: MAX_PAYLOAD_BYTES,
+                        });
+                        // Keep subsequent encoded name offsets and raw slots.
+                        self.expanded_names = None;
+                    } else {
+                        self.expanded_name_text += name_len;
+                    }
+                } else {
+                    self.import_text += name_len;
+                }
                 if !self.reported_name_problem
                     && let Some(problem) = name_problem
                 {
                     reader.note(output, &format!("{}: {problem}", data.label))?;
                     self.reported_name_problem = true;
                 }
-                self.import_text +=
-                    import.name.as_ref().map_or(0, String::len) + import.library.len();
-                if self.import_text > super::MAX_PAYLOAD_BYTES {
+                if self.import_text > MAX_PAYLOAD_BYTES {
                     return Err(FormatError::Limit {
                         resource: "Mach-O chained import name text",
-                        limit: super::MAX_PAYLOAD_BYTES,
+                        limit: MAX_PAYLOAD_BYTES,
                     });
                 }
                 self.imports.push(import);
@@ -354,6 +422,7 @@ impl ChainLoad {
             let starts = match self.starts {
                 Some(starts) => starts,
                 None => {
+                    self.expanded_names = None;
                     let mut cursor = starts_data.cursor(plan.starts);
                     let count = u32_at(cursor.take(4, reader)?, 0, image.endian) as usize;
                     if count > metadata.segments.len() {
@@ -458,35 +527,98 @@ impl ChainLoad {
     }
 }
 
-fn preserve_opaque_pool<S: ByteSource>(
+fn inspect_name_pool<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     data: Data<'_>,
     table: ImportTable,
     output: &mut SymbolTable,
-) -> Result<(), FormatError> {
-    let problem = reader.invalid(
-        "unsupported Mach-O chained symbol pool encoding",
-        data.at(24),
-    );
+) -> Result<Option<Vec<u8>>, FormatError> {
     let encoding = table.symbols_format;
-    reader.note(output, &format!("{}: {problem} ({encoding})", data.label))?;
-    // The string representation is independent of the import records and
-    // chain words. A checked bind slot still blocks conflicting rebases.
+    let expanded = match encoding {
+        ZLIB_SYMBOLS_FORMAT => inflate_names(reader, data, table.strings),
+        _ => Err(reader.invalid(
+            "unsupported Mach-O chained symbol pool encoding",
+            data.at(24),
+        )),
+    };
+    let (name, detail, expanded) = match expanded {
+        Ok(expanded) => (
+            "Zlib chained symbol pool",
+            format!(
+                "decoded {} bytes; import names use decoded offsets",
+                expanded.len()
+            ),
+            Some(expanded),
+        ),
+        Err(problem) => {
+            reader.note(output, &format!("{}: {problem} ({encoding})", data.label))?;
+            (
+                "Opaque chained symbol pool",
+                format!("symbol name encoding {encoding}; stored payload"),
+                None,
+            )
+        }
+    };
+    // The compressed storage has one physical range. An individual name
+    // has a decoded offset, never fabricated file bytes inside that range.
     if table.strings != 0 && table.strings < data.bytes.len() {
         let entry = row(
             reader,
             SymbolKind::Fixup,
-            "Opaque chained symbol pool".into(),
+            name.into(),
             data.at(table.strings),
             (data.bytes.len() - table.strings) as u64,
-            format!(
-                "{}; symbol name encoding {encoding}; stored payload",
-                data.label
-            ),
+            format!("{}; {detail}", data.label),
         )?;
         reader.push(output, entry)?;
     }
-    Ok(())
+    Ok(expanded)
+}
+
+fn inflate_names(
+    reader: &Reader<'_, impl ByteSource>,
+    data: Data<'_>,
+    strings: usize,
+) -> Result<Vec<u8>, FormatError> {
+    let at = data.at(strings);
+    let source = data
+        .bytes
+        .get(strings..)
+        .filter(|input| strings != 0 && !input.is_empty())
+        .ok_or_else(|| reader.invalid("missing Mach-O zlib symbol pool", at))?;
+    let mut codec = Decompress::new(true);
+    let mut expanded = Vec::new();
+    let mut buffer = [0; MAX_READ_BYTES];
+    loop {
+        let start = codec.total_in() as usize;
+        let end = (start + MAX_READ_BYTES).min(source.len());
+        let bound = (MAX_PAYLOAD_BYTES - expanded.len() + 1).min(buffer.len());
+        let status = codec
+            .decompress(
+                &source[start..end],
+                &mut buffer[..bound],
+                FlushDecompress::None,
+            )
+            .map_err(|_| reader.invalid("corrupt Mach-O zlib symbol pool or checksum", at))?;
+        let written = codec.total_out() as usize - expanded.len();
+        if written > MAX_PAYLOAD_BYTES - expanded.len() {
+            return Err(FormatError::Limit {
+                resource: "Mach-O expanded symbol pool bytes",
+                limit: MAX_PAYLOAD_BYTES,
+            });
+        }
+        expanded.extend_from_slice(&buffer[..written]);
+        let consumed = codec.total_in() as usize;
+        if status == Status::StreamEnd {
+            if consumed != source.len() {
+                return Err(reader.invalid("trailing bytes in Mach-O zlib symbol pool", at));
+            }
+            return Ok(expanded);
+        }
+        if consumed == start && written == 0 {
+            return Err(reader.invalid("truncated Mach-O zlib symbol pool", at));
+        }
+    }
 }
 
 fn segment_failed<S: ByteSource>(
