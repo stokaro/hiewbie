@@ -49,6 +49,10 @@ mod ne_fixture;
 mod netware_fixture;
 #[path = "../../../tests/fixtures/netware_shared_conformance.rs"]
 mod netware_shared_conformance;
+#[path = "../../../tests/fixtures/pe_export_recovery.rs"]
+mod pe_export_recovery;
+#[path = "../../../tests/fixtures/pe_loader.rs"]
+mod pe_loader;
 #[path = "../../../tests/fixtures/reference_mapping_conformance.rs"]
 mod reference_mapping_conformance;
 #[path = "../../../tests/fixtures/thumb_integer_conformance.rs"]
@@ -211,6 +215,8 @@ pub fn replay(target: Target) -> usize {
             + thumb_integer_conformance::check_thumb_fetch_address_limit()
             + thumb_integer_conformance::check_thumb_link_and_pc_move()
             + thumb_integer_conformance::check_a32_fetch_address_limit()
+    } else if target == Target::FormatsSymbols {
+        pe_export_recovery::check()
     } else {
         0
     };

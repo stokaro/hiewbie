@@ -85,6 +85,28 @@ fn cli_distinguishes_definition_import_slot_forwarder_and_source_records() {
 }
 
 #[test]
+fn cli_keeps_other_symbols_when_a_forwarder_has_no_terminator() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("unavailable-forwarder.exe");
+    for bits in [32, 64] {
+        let original = pe_loader::with_unterminated_forwarder(bits);
+        fs::write(&path, &original).unwrap();
+        let symbols = text(invoke(&path, "--symbols"));
+        let start = symbols.find("export route").unwrap();
+        let row = &symbols[start..];
+        assert!(
+            row.lines()
+                .take(6)
+                .any(|line| line.contains("Target: unavailable"))
+        );
+        assert!(row.contains("Record: FO 0000000000000744+4; forwarder string unavailable"));
+        assert!(symbols.contains("export zulu"));
+        assert!(symbols.contains("import named_symbol"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
 fn cli_symbol_output_is_bounded_and_escapes_names() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("bounded.exe");

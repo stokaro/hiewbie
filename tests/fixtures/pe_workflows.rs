@@ -141,6 +141,10 @@ fn main() -> std::io::Result<()> {
             exports_sort_sample(bits, machine, true),
         )?;
         std::fs::write(
+            output.join(format!("exports-unavailable-{bits}.exe")),
+            loader::with_unterminated_forwarder(bits),
+        )?;
+        std::fs::write(
             output.join(format!("imports-sort-{bits}.exe")),
             imports_sort_sample(bits, machine),
         )?;

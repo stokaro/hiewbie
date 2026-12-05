@@ -217,6 +217,15 @@ pub fn with_sorted_exports(bits: u8, named_forwarder: bool) -> Vec<u8> {
     bytes
 }
 
+pub fn with_unterminated_forwarder(bits: u8) -> Vec<u8> {
+    let mut bytes = with_sorted_exports(bits, true);
+    // Ordinal two points to the last byte of the export directory. The next
+    // byte exists in the file but is outside both the directory and section.
+    dword(&mut bytes, 0x744, rva(0x7ff));
+    bytes[0x7ff] = b'A';
+    bytes
+}
+
 pub fn rva(at: usize) -> u32 {
     (at + 0xe00) as u32
 }

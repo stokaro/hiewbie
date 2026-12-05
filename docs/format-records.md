@@ -279,6 +279,13 @@ remains an address-only target and exposes no payload. Virtual zero-fill,
 unmapped bytes, overlapping mappings, and a nonzero size leave the descriptor
 available for raw inspection and disable the jump.
 
+If an export's forwarder string is empty or lacks a terminator within the
+checked export directory, the Exports list keeps its ordinal, stored RVA,
+and four-byte address-table record. Enter reports the unavailable target
+without moving the cursor or selection. R opens the checked record, and
+other exports, imports, and COFF symbols remain available.
+[Microsoft export address table](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#export-address-table).
+
 If the directory count exceeds the space declared by the COFF optional-header
 size, the count field and any partial descriptor stay browsable as raw records.
 Only whole descriptors within the optional header are interpreted. The section

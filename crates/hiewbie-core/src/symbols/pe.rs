@@ -15,7 +15,8 @@ use super::{
 };
 use crate::ByteSource;
 use crate::formats::{
-    BinaryFormat, Endian, Executable, FormatError, PeDirectory as Directory, Rva, VirtualAddress,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, PeDirectory as Directory, Rva,
+    VirtualAddress,
 };
 
 const LE: Endian = Endian::Little;
@@ -402,17 +403,25 @@ fn push_export<S: ByteSource>(
             None,
         )
     } else if (directory.rva..directory_end).contains(&rva) {
-        let bytes = name_bytes(reader, image, rva, directory_end)?;
-        let length = bytes.len() as u64 + 1; // Include the stored terminator.
-        let offset = map(reader, image, rva, length)?;
-        let source = reader.range(offset, length)?;
-        let forwarder = String::from_utf8_lossy(&bytes).into_owned();
-        reader.retain_text(forwarder.len())?;
-        (
-            SymbolTarget::PeExportForwarder(source),
-            format!("forwarder to {forwarder}; external target unresolved"),
-            Some(forwarder),
-        )
+        match export_forwarder(reader, image, rva, directory_end) {
+            Ok((source, forwarder)) => (
+                SymbolTarget::PeExportForwarder(source),
+                format!("forwarder to {forwarder}; external target unresolved"),
+                Some(forwarder),
+            ),
+            Err(error @ FormatError::Invalid { .. }) => {
+                reader.note(
+                    table,
+                    "Malformed PE export forwarders retain their address-table records.",
+                )?;
+                (
+                    SymbolTarget::Unavailable,
+                    format!("forwarder string unavailable: {error}"),
+                    None,
+                )
+            }
+            Err(error) => return Err(error),
+        }
     } else {
         // Virtual targets may legitimately be zero-fill. Navigation separately
         // checks that the address has unambiguous, file-backed bytes.
@@ -445,6 +454,21 @@ fn push_export<S: ByteSource>(
     )?;
     table.pe_exports.push(metadata);
     Ok(())
+}
+
+fn export_forwarder<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    rva: u64,
+    directory_end: u64,
+) -> Result<(FileRange, String), FormatError> {
+    let bytes = name_bytes(reader, image, rva, directory_end)?;
+    let length = bytes.len() as u64 + 1; // Include the stored terminator.
+    let offset = map(reader, image, rva, length)?;
+    let source = reader.range(offset, length)?;
+    let forwarder = String::from_utf8_lossy(&bytes).into_owned();
+    reader.retain_text(forwarder.len())?;
+    Ok((source, forwarder))
 }
 
 struct OrdinaryImport {

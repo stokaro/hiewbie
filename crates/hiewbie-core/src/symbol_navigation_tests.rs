@@ -80,8 +80,11 @@ fn an_unterminated_pe_forwarder_keeps_the_editor_position_and_view() {
     editor.dispatch(Command::GotoEntry).unwrap();
     let position = editor.cursor();
     let history = editor.navigation_order();
-    assert!(editor.dispatch(Command::GotoSymbol(1)).is_err());
-    assert!(editor.symbol_problem().unwrap().contains("unterminated"));
+    let forwarded = named(&mut editor, "#2");
+    let row = &editor.symbols().unwrap().entries[forwarded];
+    assert_eq!(row.target, SymbolTarget::Unavailable);
+    assert!(row.detail.contains("unterminated"));
+    assert!(editor.dispatch(Command::GotoSymbol(forwarded)).is_err());
     assert_eq!(editor.cursor(), position);
     assert_eq!(editor.mode(), ViewMode::Code);
     assert_eq!(editor.navigation_order(), history);

@@ -1652,6 +1652,16 @@ storage record. Runtime destinations remain unresolved.
 [Windows comparison](../evidence/hiew-8.63-windows-pe-import-enter.json) ·
 [Native PTY recording](../evidence/pe-import-reference.cast).
 
+A generated PE32 and PE32+ follow-up placed the named forwarder for ordinal
+2 at the final byte of the export directory without a terminator inside
+that directory. Registered HIEW 8.63 displayed the single character and
+followed its file position `7FFh` into Hex at 80×25 and 100×35. Hiewbie
+keeps that forwarder selected with an unavailable target and leaves the
+underlying editor address in place. R follows its four-byte address-table
+record at `744h`. The valid exports remain selectable. This is a deliberate
+bound on the interpretation of the forwarder.
+[Generated fixture and navigation checks](../../tests/fixtures/pe_export_recovery.rs).
+
 Generate these fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
 [paired PE table record](../evidence/hiew-8.63-windows-pe-workflows.json)

@@ -356,12 +356,7 @@ fn export_counts_ordinals_and_rva_ranges_are_checked_before_allocation() {
 }
 
 #[test]
-fn forwarders_and_names_cannot_read_past_their_own_ranges() {
-    let mut bytes = fixture(32);
-    put32(&mut bytes, 0x248, 0x117f);
-    bytes[0x37f] = b'A';
-    bytes[0x380] = 0;
-    invalid(bytes, "unterminated symbol name");
+fn export_names_cannot_read_past_their_own_ranges() {
     let mut bytes = fixture(32);
     put32(&mut bytes, 0x260, 0x17ff);
     bytes[0x9ff] = b'A';

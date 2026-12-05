@@ -102,6 +102,42 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
 }
 
 #[test]
+fn malformed_pe_forwarder_preserves_export_selection_and_record_navigation() {
+    for bits in [32, 64] {
+        let original = super::pe_loader_fixture::with_unterminated_forwarder(bits);
+        for width in [80, 100] {
+            let mut ui = ui(&original);
+            ui.editor
+                .dispatch(Command::SetMode(ViewMode::Code))
+                .unwrap();
+            let cursor = ui.editor.cursor();
+            let history = ui.editor.navigation_order();
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(9));
+            key(&mut ui, KeyCode::Down);
+            let panel = screen(&mut ui, width, 25);
+            assert!(panel.contains("no target  route"), "{panel}");
+            assert!(panel.contains("zulu") && panel.contains("delta"), "{panel}");
+
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.message.contains("no file-backed target"));
+            assert!(matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 1));
+            assert_eq!(ui.editor.cursor(), cursor);
+            assert_eq!(ui.editor.navigation_order(), history);
+            key(&mut ui, KeyCode::Esc);
+            assert!(screen(&mut ui, width, 25).contains("Dir"));
+
+            key(&mut ui, KeyCode::F(9));
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Char('r'));
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0x744));
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
+}
+
+#[test]
 fn pe_exports_sort_and_mask_keep_the_checked_selected_row() {
     use super::pe_loader_fixture as pe;
     for bits in [32, 64] {
