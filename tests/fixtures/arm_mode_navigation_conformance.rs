@@ -123,6 +123,14 @@ pub fn check() -> usize {
 }
 
 pub fn check_a32_multiply_navigation() -> usize {
+    check_a32_integer_navigation(0xe00f_0593, 0xe002_0593, "mul r2, r3, r5")
+}
+
+pub fn check_a32_media_navigation() -> usize {
+    check_a32_integer_navigation(0xe16e_1f13, 0xe16f_1f13, "clz r1, r3")
+}
+
+fn check_a32_integer_navigation(invalid_word: u32, valid_word: u32, text: &str) -> usize {
     let origin = FileOffset::new(ARM_ENTRY as u64);
     let source = FileOffset::new(ARM_TAIL as u64);
     let target = FileOffset::new(DESTINATION as u64);
@@ -142,8 +150,8 @@ pub fn check_a32_multiply_navigation() -> usize {
         bytes[0x185] = b'd'; // The middle mapping symbol changes from $t to $d.
         // The middle word would branch to the same destination if decoded.
         bytes[THUMB_START..ARM_TAIL].copy_from_slice(&word32(0xea00_0001, instruction_order));
-        let invalid = word32(0xe00f_0593, instruction_order);
-        let valid = word32(0xe002_0593, instruction_order);
+        let invalid = word32(invalid_word, instruction_order);
+        let valid = word32(valid_word, instruction_order);
         bytes[ARM_ENTRY..THUMB_START].copy_from_slice(&invalid);
         bytes[DESTINATION..DESTINATION + 4]
             .copy_from_slice(&word32(0xe1a0_0000, instruction_order));
@@ -212,7 +220,7 @@ pub fn check_a32_multiply_navigation() -> usize {
         editor.dispatch(Command::Goto(origin)).unwrap();
         let repaired = &editor.code_rows(1).unwrap()[0].instruction;
         assert_eq!(repaired.bytes(), valid);
-        assert_eq!(repaired.text, "mul r2, r3, r5");
+        assert_eq!(repaired.text, text);
         editor.dispatch(Command::Undo).unwrap();
         editor.dispatch(Command::Goto(origin)).unwrap();
         let restored = &editor.code_rows(1).unwrap()[0].instruction;

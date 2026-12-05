@@ -28,6 +28,9 @@ pub(super) fn qualifies_supplement(profile: ArmRevision, word: u32) -> bool {
     if word & 0x0fff_ff00 == 0x0320_f000 {
         return profile == ArmRevision::V6T2 && matches!(word as u8, 0..=4 | 0xf0..=0xff);
     }
+    if super::armv6_media::is_rbit(word) {
+        return profile == ArmRevision::V6T2;
+    }
     word != super::armv6_system::A32_CLREX && !super::armv6_system::cps_optional_mode(word)
 }
 

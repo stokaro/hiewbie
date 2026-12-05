@@ -14,6 +14,11 @@ fn rejected_a32_multiply_preserves_linked_elf_navigation_and_undo() {
 }
 
 #[test]
+fn rejected_a32_media_word_preserves_linked_elf_navigation_and_undo() {
+    assert_eq!(mode_navigation::check_a32_media_navigation(), 3);
+}
+
+#[test]
 fn returning_to_thumb_reference_hits_keeps_scanned_it_state() {
     assert_eq!(mode_navigation::check_thumb_reference_history(), 4);
 }

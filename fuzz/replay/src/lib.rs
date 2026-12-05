@@ -17,6 +17,8 @@ mod a32_multiply_conformance;
 mod aarch64_decode_conformance;
 #[path = "../../../tests/fixtures/arm_literal_conformance.rs"]
 mod arm_literal_conformance;
+#[path = "../../../tests/fixtures/arm_media_conformance.rs"]
+mod arm_media_conformance;
 #[path = "../../../tests/fixtures/arm_mode_navigation_conformance.rs"]
 mod arm_mode_navigation_conformance;
 #[path = "../../../tests/fixtures/arm_neon_conformance.rs"]
@@ -147,6 +149,7 @@ pub fn replay(target: Target) -> usize {
             + arm_pc_write_conformance::check()
             + arm_mode_navigation_conformance::check()
             + arm_mode_navigation_conformance::check_a32_multiply_navigation()
+            + arm_mode_navigation_conformance::check_a32_media_navigation()
             + arm_mode_navigation_conformance::check_thumb_reference_history()
             + dos_near_slot_conformance::check()
             + dos_near_slot_conformance::check_com()
@@ -172,6 +175,8 @@ pub fn replay(target: Target) -> usize {
             + arm_literal_conformance::check_a32_extra_transfers()
             + arm_literal_conformance::check_raw_arm_data_navigation()
             + arm_literal_conformance::check_arm_branch_slot_address_limit()
+            + arm_media_conformance::check_a32()
+            + arm_media_conformance::check_t32()
             + arm_system_conformance::check()
             + arm_system_conformance::check_exception_returns()
             + arm_system_conformance::check_banked_register_transfers()

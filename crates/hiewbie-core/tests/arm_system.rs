@@ -1,5 +1,13 @@
 #[path = "../../../tests/fixtures/arm_system_conformance.rs"]
 mod conformance;
+#[path = "../../../tests/fixtures/arm_media_conformance.rs"]
+mod media;
+
+#[test]
+fn arm_media_checks_a32_selectors_and_t32_scalar_profiles() {
+    assert_eq!(media::check_a32(), 3426);
+    assert_eq!(media::check_t32(), 138);
+}
 
 #[test]
 fn arm_system_forms_preserve_revision_condition_and_opcode_boundaries() {

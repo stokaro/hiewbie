@@ -231,11 +231,12 @@ fn decode_arm_inner(
         {
             return revision_rejected(bytes, address, revision);
         }
-        let (text, status) = match supplement {
-            Ok(text) => (text, DecodeStatus::Decoded),
-            Err(reason) => (reason.to_owned(), DecodeStatus::InvalidEncoding),
+        return match supplement {
+            Ok(text) => instruction(bytes, address, text, DecodeStatus::Decoded, None),
+            Err(reason) => {
+                fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason)
+            }
         };
-        return instruction(bytes, address, text, status, None);
     }
     // The IT condition and mask are checked even at a detached byte offset.
     if thumb
@@ -362,13 +363,7 @@ fn decode_arm_inner(
         );
     }
     if thumb && let Some(reason) = thumb_integer::register_encoding_problem(input) {
-        return instruction(
-            bytes,
-            address,
-            reason.into(),
-            DecodeStatus::InvalidEncoding,
-            None,
-        );
+        return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
     let single_transfer = if thumb2_prefix {
         match thumb_transfer::check(input, revision) {

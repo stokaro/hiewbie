@@ -1,4 +1,4 @@
-//! A32 media forms missing from the selected ARM decoder.
+//! A32 media decoding and architectural operand checks.
 
 use std::fmt::Write;
 
@@ -10,11 +10,18 @@ pub(super) const REGISTERS: [&str; 15] = [
     "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "sp", "lr",
 ];
 
+pub(super) fn is_rbit(word: u32) -> bool {
+    word & 0x0fff_0ff0 == 0x06ff_0f30
+}
+
 pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
     // The all-ones condition belongs to a different A32 encoding space.
     let condition = (word >> 28) as u8;
     if condition == 0xf {
         return None;
+    }
+    if let Some(reason) = scalar_encoding_problem(word).or_else(|| packing_encoding_problem(word)) {
+        return Some(Err(reason));
     }
     let condition = condition_from_bits(condition);
     decode_extend(word, condition)
@@ -23,11 +30,45 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
         .or_else(|| decode_multiply(word, condition))
 }
 
+// DDI 0406C.d, table A5-8 and the A1 encoding for CLZ.
+fn scalar_encoding_problem(word: u32) -> Option<&'static str> {
+    let destination = (word >> 12) & 15;
+    let source = word & 15;
+    if word & 0x0ff0_00f0 == 0x0160_0010 {
+        return (word & 0x000f_0f00 != 0x000f_0f00 || destination == 15 || source == 15)
+            .then_some("invalid A32 CLZ register or fixed fields");
+    }
+    if word & 0x0f90_00f0 == 0x0100_0050 {
+        return (word & 0x0f00 != 0 || [destination, source, (word >> 16) & 15].contains(&15))
+            .then_some("invalid A32 saturating arithmetic register or fixed field");
+    }
+    None
+}
+
+// DDI 0406C.d, table A5-19. Immediate shift and saturation fields are not
+// part of the selector and can use each of their encoded values.
+fn packing_encoding_problem(word: u32) -> Option<&'static str> {
+    if word & 0x0f80_0010 != 0x0680_0010 {
+        return None;
+    }
+    let opcode = (word >> 20) & 7;
+    let operation = (word >> 5) & 7;
+    let fixed_fields_valid = match (opcode, operation) {
+        (0 | 2 | 3 | 6 | 7, 0 | 2 | 4 | 6) => return None, // PKH, SSAT, USAT
+        (0 | 2 | 3 | 4 | 6 | 7, 3) => word & 0x0300 == 0,  // Extend and add or extend
+        (0, 5) | (2 | 6, 1) => word & 0x0f00 == 0x0f00,    // SEL, SSAT16, USAT16
+        (3 | 7, 1 | 5) => word & 0x000f_0f00 == 0x000f_0f00, // REV, REV16, RBIT, REVSH
+        _ => return Some("unallocated A32 packing or reversal selector"),
+    };
+    (!fixed_fields_valid).then_some("invalid A32 packing or reversal fixed fields")
+}
+
 fn decode_extend(word: u32, condition: ConditionCode) -> Option<Result<String, &'static str>> {
     let reverse = match word & 0x0fff_0ff0 {
         0x06bf_0f30 => Some("rev"),
         0x06bf_0fb0 => Some("rev16"),
         0x06ff_0fb0 => Some("revsh"),
+        _ if is_rbit(word) => Some("rbit"),
         _ => None,
     };
     let (mnemonic, add_register, rotate) = if let Some(reverse) = reverse {
@@ -143,8 +184,11 @@ fn append_shift(mut text: String, arithmetic: bool, amount: u32) -> String {
 }
 
 fn decode_parallel(word: u32, condition: ConditionCode) -> Option<Result<String, &'static str>> {
-    if word & 0x0f80_0f10 != 0x0600_0f10 {
+    if word & 0x0f80_0010 != 0x0600_0010 {
         return None;
+    }
+    if word & 0x0f00 != 0x0f00 {
+        return Some(Err("invalid A32 parallel arithmetic fixed field"));
     }
     let group = match (word >> 20) & 7 {
         1 => "s",
@@ -153,7 +197,7 @@ fn decode_parallel(word: u32, condition: ConditionCode) -> Option<Result<String,
         5 => "u",
         6 => "uq",
         7 => "uh",
-        _ => return None,
+        _ => return Some(Err("unallocated A32 parallel arithmetic group")),
     };
     let lane = match (word >> 5) & 7 {
         0 => "add16",
@@ -162,7 +206,7 @@ fn decode_parallel(word: u32, condition: ConditionCode) -> Option<Result<String,
         3 => "sub16",
         4 => "add8",
         7 => "sub8",
-        _ => return None,
+        _ => return Some(Err("unallocated A32 parallel arithmetic operation")),
     };
     Some(
         registers(word, [12, 16, 0])

@@ -80,7 +80,7 @@ scope of current verification for each family.
 | --- | --- |
 | A32 data processing, shifts, and address generation | Backend and `a32_data_processing` validate register roles and fixed fields. [Shared replay](../tests/fixtures/a32_data_processing_conformance.rs) covers all 16 ALU operations, immediate and register shifts, ADR, and PC writes. |
 | A32 multiply and multiply-accumulate | `a32_multiply`, `armv6_media`, and the backend cover scalar, long, halfword, DSP, and unsigned sum-of-differences forms. [LLVM controls](../tests/fixtures/a32-multiply.tsv) and the [shared replay](../tests/fixtures/a32_multiply_conformance.rs) check conditions, operands, reserved fields, revision limits, and raw bytes. |
-| A32 parallel arithmetic, extend, pack, saturate, byte reversal, selection, and count-leading-zero | Backend and `armv6_media` handle allocated names, conditions, and media register constraints. [Known-answer vectors](../tests/fixtures/armv6-a32.tsv) cover supplemental media forms. Raw ARMv6 probes show that the inherited `CLZ` path accepts damaged fixed fields and PC operands. The A32 `QSUB` probe also accepts PC in each register field. Those boundaries need validation. |
+| A32 parallel arithmetic, extend, pack, saturate, reversal, selection, and count-leading-zero | The backend and `armv6_media` enforce the allocated selectors, fixed fields, and register constraints. The [shared media replay](../tests/fixtures/arm_media_conformance.rs) covers scalar `CLZ` and saturating arithmetic, every parallel and packing selector, the ARMv6T2 boundary for `RBIT`, and the corresponding scalar Thumb-2 forms. |
 | A32 single, extra, and multiple transfers | `a32_single_transfer_problem` and `a32_extra_transfer_problem` check PC roles, writeback, and data-register pairs. `arm32_operand_problem` checks the multiple-transfer base, list, and user-bank writeback. [Literal replay](../tests/fixtures/arm_literal_conformance.rs) and [system vectors](../tests/fixtures/arm-system-revision.tsv) cover stored bytes, condition, and checked addresses. |
 | A32 swap and word exclusives | `a32_synchronization_problem` validates the fixed fields and register overlap rules of `SWP`, `SWPB`, `LDREX`, and `STREX`. The [system vectors](../tests/fixtures/arm-system-revision.tsv) check their bytes, conditions, accepted overlaps, and rejected encodings. ARMv6K adds the other exclusive widths and `CLREX`. |
 | A32 branches and instruction-state exchange | `arm_branch` supplies statically known `B`, `BL`, `BLX`, and `BX PC` destinations with A32 bias and wrap. Register targets and `BXJ` can require runtime state. [Linked-image replay](../tests/fixtures/arm_mode_navigation_conformance.rs) and [PC write replay](../tests/fixtures/arm_pc_write_conformance.rs) check source bytes, entry state, and Follow and Return. |
@@ -313,6 +313,30 @@ halfwords separately. Hiewbie uses the Arm architectural names and
 keeps four-byte T32 spans.
 [Arm SIMD and VFP register transfers](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=276) ·
 [Arm A32 transfer allocations and FP16](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_AArch32_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/a32_encindex.html)
+
+## A32 media and Thumb-2 scalar arithmetic
+
+A32 `CLZ` checks both fixed register fields and rejects PC in either
+operand. A32 `QADD`, `QSUB`, `QDADD`, and `QDSUB` check their fixed
+zero field and reject PC in all three operands. These A32 forms retain
+SP as an operand. The parallel arithmetic group checks all 64 group and
+lane pairs and its fixed field. Packing, extension, saturation, selection,
+and reversal check all 64 selectors and the fixed fields of the allocated
+forms. `RBIT` starts with ARMv6T2. Malformed words retain all four
+stored bytes and carry no decoded target.
+
+The [media replay](../tests/fixtures/arm_media_conformance.rs) checks
+independently assembled LLVM MC 23.1.6 controls, both storage orders, and
+the neighboring invalid fields. Thumb-2 `CLZ` checks both copies of its
+source register. The scalar Thumb-2 forms allow SP in unrestricted
+Armv8-A Decode, with the older ARMv6T2 profile reporting those encodings
+as unsupported. The replay verifies valid IT slots and the explicit
+unknown-state marker after a malformed instruction in an IT block.
+[Linked ELF32 replay](../tests/fixtures/arm_mode_navigation_conformance.rs)
+verifies a malformed A32 `CLZ` beside marked data and a valid branch in
+LE, BE32, and BE8, with exact F6 source bytes, Follow, Return, edit, and Undo.
+[Arm A32 media allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=207) ·
+[Arm Thumb-2 data-processing allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=246)
 
 ## A32 integer multiply
 
