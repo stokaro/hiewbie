@@ -215,6 +215,15 @@ Other Windows OEM settings remain unmeasured.
 | SEARCH-003 | Partial | [Strings tests], [Strings UI], [Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and shared instruction reference search. [Encoded strings replay] verifies inherited Text alignment and exact file navigation. [Strings tests] cover XLT display mapping and Windows-code-page glyph conversion. [Strings mouse tests] and [Strings mouse replay] cover native result navigation, staged Type choices, and modal cancellation through the same key handlers. Original screen geometry, Store, and broader reference integration remain open. |
 | SEARCH-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 
+The [native strings acceptance][Strings UI] covers the #51 workflow.
+[Core fixtures][Strings tests] check split and malformed encodings, exact
+source spans, bounded pages, and generation checks after edits or image
+changes. Native regressions preserve the mark and navigation origin on
+cancellation and invalidate the old page after a Text encoding change.
+The [PTY scenario][P] exercises filter, goto, viewport return, and reopening
+Files before switching to a new document. Reference and data actions share
+the checked address and navigation paths.
+
 The [held Shift replay][Held Shift replay] exercises repeat search when Shift
 arrives independently from the function key or accompanies an extended
 function number without a separate modifier event. [T] checks the matched byte range

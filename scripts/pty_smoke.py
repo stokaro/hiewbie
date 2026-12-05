@@ -4113,8 +4113,11 @@ def malformed_text_block_export(binary: Path, directory: Path) -> None:
 def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "strings.bin"
+    replacement = directory / "z-other.bin"
     data = b"\x00alpha-entry\x00\xffbravo-name\x00needle-target\x00tail\n"
+    other_data = b"\x00other-document\x00"
     path.write_bytes(data)
+    replacement.write_bytes(other_data)
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "collect, filter and follow byte strings", read_only=True, record=record) as session:
         def step(data: bytes, label: str, expect: bytes) -> None:
@@ -4146,10 +4149,20 @@ def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]
         step(BACKSPACE, "Backspace restores the collection and original viewport", b" Strings ")
         session.send(ESC, "Close the strings list")
         step(b"\x17", "Ctrl+W opens the strings list through the fallback", b" Strings ")
-        session.send(ESC, "Close the fallback list")
+        session.send(b"\r", "Leave the results available for Backspace")
+        session.send(F9, "Open Files with a return to Strings still pending", expect_output=b">UP---DIR<")
+        session.send(DOWN + b"\r", "Open the replacement file", expect_output=b"other-document")
+        before = len(session.output)
+        session.send(BACKSPACE, "Backspace cannot return to a different file's results", require_output=False)
+        if b" Strings " in session.output[before:]:
+            session.fail("the previous file's string collection survived replacement")
+        step(b"\x17", "Collect strings from the replacement file", b" Strings ")
+        session.send(ESC, "Close the replacement file's results")
         session.send(ESC, "Exit the read-only viewer", expect_exit=True)
         session.finish()
         session.expect_file(data, mtime_ns=mtime_ns)
+        if replacement.read_bytes() != other_data:
+            session.fail("string collection changed the replacement file")
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 

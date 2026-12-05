@@ -605,6 +605,9 @@ impl<S: ByteSource> Ui<S> {
 
     fn apply_text_encoding(&mut self, picker: &EncodingPicker) {
         let selected = picker.selected;
+        if self.text.encoding.selection() != selected {
+            self.editor.cancel_strings();
+        }
         self.text.encoding.select(selected);
         if selected.index == LEGACY_UNICODE {
             let offset = self.editor.cursor().get();
