@@ -118,7 +118,7 @@ fn exercise(scenario: Scenario) {
         }),
         false,
         Vec::new(),
-        crate::hiew_ini::Settings::default(),
+        crate::settings::Settings::default(),
         Ok(Default::default()),
         None,
         SessionIo {

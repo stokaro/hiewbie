@@ -736,6 +736,13 @@ the preview even when the worker finishes during the final input drain.
 The editor applies a finished proposal only after explicit confirmation
 and revision validation.
 
+The native terminal loads bounded versioned preferences before editing. The
+profile supplies an unrecognized-file decoder preference below detected
+metadata, and contextual additive aliases use existing command dispatch.
+Palette translation occurs at the terminal backend without changing byte
+geometry or the core command model. The isolated session-state writer
+publishes visit coordinates only, using atomic local replacement.
+
 Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,
 selection, dirty bytes, errors, and the function-key bar.

@@ -200,6 +200,7 @@ pub(crate) struct Analysis {
     pub(crate) reference_revision: u64,
     pub hiew_x86: bool,
     pub jump_table: JumpTable,
+    pub raw_decode_default: Option<DecodeMode>,
     /// A navigation hint from parsed symbols, below an explicit user override.
     pub symbol_mode: Option<DecodeMode>,
     pub executable: Option<Executable>,
@@ -821,7 +822,10 @@ impl Analysis {
             .mode
             .or(self.symbol_mode)
             .or(inferred)
-            .or_else(|| self.automatic_raw().then_some(DecodeMode::X86_32));
+            .or_else(|| {
+                self.automatic_raw()
+                    .then(|| self.raw_decode_default.unwrap_or(DecodeMode::X86_32))
+            });
         let endian = self.interpretation.endian.unwrap_or_else(|| match mode {
             Some(DecodeMode::Aarch64) => {
                 // A64 fetches are always little-endian, including in BE ELF.

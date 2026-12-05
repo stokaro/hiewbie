@@ -1,0 +1,203 @@
+# Settings, profiles, and session state
+
+hiewbie reads local preferences at startup and keeps document positions in a
+separate file. Settings apply to the native terminal editor. Ordinary use is
+offline. hiewbie leaves terminal and operating system settings alone.
+
+## Choose a profile
+
+| Profile | Behavior |
+| --- | --- |
+| `classic` | Existing blue and cyan palette, Text on ordinary startup, automatic executable detection, x86-32 for unrecognized bytes, automatic Text display settings, and typeahead preserved. |
+| `high-contrast` | Classic startup and key behavior, with an explicit high-contrast RGB palette. |
+| `monochrome` | Classic startup and key behavior, with a black and white palette. |
+| `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, automatic Text layout, Decode numeric and memory colors, and keyboard flushing. |
+
+The accessibility profiles use the existing cell geometry, dialogs, bindings,
+and editing commands. They add bold or underlined roles for focus, selection,
+marks, and modified bytes. Errors use their existing diagnostic text with
+strong emphasis. The title names read-only access, marked blocks, and pending
+changes. Contrast measurements use the actual foreground and background RGB
+pairs. The terminal must support truecolor and may render text emphasis
+differently.
+
+```sh
+hiewbie --profile high-contrast input.bin
+hiewbie --profile hiew-8.63 --kbd-flush off input.bin
+hiewbie --profile monochrome --write-config ./settings.json
+hiewbie --config ./settings.json input.bin
+```
+
+## Load and precedence
+
+1. A fresh launch uses built-in defaults. On Unix the default preferences file
+   is `$XDG_CONFIG_HOME/hiewbie/settings.json` or
+   `$HOME/.config/hiewbie/settings.json`. On Windows it is
+   `%APPDATA%/hiewbie/settings.json`.
+2. `--config PATH` selects a native configuration file. Without one, hiewbie
+   tries the default path. If it is absent, hiewbie looks for `hiew8.ini` in
+   the working directory and beside the executable. `--ini PATH` or
+   `/INI=PATH` explicitly selects the legacy INI source. The two explicit
+   configuration selectors are mutually exclusive.
+3. The native file selects a profile through `active`. `--profile NAME` chooses
+   a different saved or built-in profile. A saved profile with the same name as
+   a built-in takes precedence. An explicit profile selection over an INI uses
+   the named profile.
+4. `--theme`, `--kbd-flush`, `--mode`, and the documented legacy startup
+   options apply to the current launch. An explicit mode or position takes
+   precedence over a previously saved document position. Without an explicit
+   mode or position, a valid saved visit restores both. A configured startup
+   mode applies to new visits. Classic preserves the existing Hex fallback
+   when a command-line interpretation or position is supplied without a mode.
+5. The profile's `raw_decoder` supplies the fallback for unrecognized files in
+   automatic detection. A recognized executable keeps its detected
+   architecture. An explicit `--arch` overrides the preference, including
+   `--arch auto` to use the standard automatic policy for that launch.
+   Explicit raw interpretation retains its existing `--raw` and `--arch` rules.
+
+Invalid JSON, unknown fields or versions, and invalid settings produce a
+diagnostic and leave the editor usable with built-in preferences. CLI
+overrides still apply to that fallback. Correct the file and restart to reload.
+The file stays available for repair. `--write-config` reports these errors
+without replacing an invalid configuration.
+
+## Native configuration version 1
+
+The root object has `version`, `active`, and `profiles`. Each profile is
+self-contained. Omitted fields use classic defaults. Profile names have up to
+32 ASCII letters, digits, hyphens, or underscores.
+
+```json
+{
+  "version": 1,
+  "active": "reading",
+  "profiles": {
+    "reading": {
+      "theme": "high-contrast",
+      "startup": "hex",
+      "raw_decoder": "x86-16",
+      "text": {"encoding": "utf-8", "newline": "lf", "wrap": true, "tabs": false},
+      "kbd_flush": false,
+      "remember_position": true,
+      "jump_table": "ZQS",
+      "aliases": [
+        {"context": "hex-view", "key": "Alt+Shift+F2", "command": "navigate.open-goto"},
+        {"context": "hex-edit", "key": "Alt+Shift+F2", "command": "edit.undo"}
+      ]
+    }
+  }
+}
+```
+
+- `theme` accepts `classic`, `high-contrast`, or `monochrome`. `startup`
+  accepts `text`, `hex`, `code`, or `null` for standard startup behavior.
+- `raw_decoder` accepts `auto`, `x86-16`, `x86-32`, `x86-64`, `arm`,
+  `thumb`, or `aarch64`.
+- Text `encoding` accepts `auto`, `cp437`, `cp866`, `utf-8`, `utf-16le`,
+  or `utf-16be`. `newline` accepts `auto`, `crlf`, `cr`, `lf`, or
+  `null` as a string for NUL. Boolean `wrap` and `tabs` accept JSON
+  `null` to use detection. Text's ordinary in-session controls still work.
+- `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
+  `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.
+- `jump_table` holds 1 to 36 distinct ASCII alphanumeric keys. The first
+  returns from a Decode branch. Subsequent keys label the visible targets.
+- `kbd_flush` and `remember_position` default to false.
+
+Aliasing uses the extra **Alt+Shift+F1–F12** chords in any of the six
+`text-view`, `hex-view`, `code-view`, `text-edit`, `hex-edit`, and
+`code-edit` contexts. A chord can mean different things in different
+contexts. A duplicate in the same context or an existing protected chord is a
+configuration error. Aliases run the existing named command. F1 Help lists the
+aliases for the current context and can run a selected alias with Space. These
+are additive bindings. Help, Escape, save, and command discovery keep their
+standard keys. Terminals and desktops may intercept modified function keys.
+
+Aliasable commands in all six contexts are `view.help`, `tools.calculator`,
+and `patch.review`. View mode also offers `file.browse`,
+`navigate.open-goto`, `search.open`, `search.repeat`, and `tools.strings`.
+Edit mode offers `edit.undo` and `edit.redo`. Code edit adds
+`edit.open-assembly`. Shared command validation still applies.
+
+Files are limited to 64 KiB, 32 profiles, and 48 aliases per profile.
+`--write-config PATH` materializes the active profile and terminal preference
+overrides as JSON while retaining the other saved profiles. Startup position
+and interpretation flags belong to one launch. Publication uses a synced,
+same-directory temporary file and an atomic replacement. Explicit destinations
+must be regular files. An existing recognized configuration may be replaced.
+An unrelated file, INI source, or selected state destination is refused.
+
+## INI import and typeahead
+
+hiewbie supports the following fields under the `[HiewIni 5.03]` header.
+
+- `StartMode`, `DefaultCodeSize`, `Wrap`, `Tab`, `LineFeed`, and `KbdFlush`.
+- `JumpTable`, `Mouse`, `AutoloadOrdinals`, `RestoreMtime`, and
+  `ColorCodeNumber`, `ColorCodeMemory`, `ColorCodeName`.
+
+To convert an INI file into a version 1 profile, run this command.
+
+```sh
+hiewbie /INI=./hiew8.ini --write-config ./settings.json
+```
+
+The migration writes a native `imported` profile and preserves the INI.
+Other INI directives are ignored, including architecture auto-detection
+toggles, legacy state-file directives, undocumented palette entries, and
+macros. Existing translation table discovery remains separate. hiewbie does
+not read or rewrite proprietary state or macro files.
+
+`KbdFlush=On` or `--kbd-flush on` discards already queued ordinary keypresses
+after processing a key, using the terminal event queue. A lone key still
+works normally. Escape, Ctrl+C, key releases, mouse, focus, resize, and
+bracketed paste remain available. No global keyboard state is polled.
+`KbdFlush=Off` preserves typeahead and is recommended for keyboard replay.
+This provides buffered-key behavior with the terminal's own event granularity.
+
+## Per-document state
+
+`--state PATH` or `/SAV=PATH` selects a separate version 1 JSON file for
+visited paths, view mode, cursor and viewport coordinates, and History marks.
+The command-line state path takes precedence over `remember_position`.
+Enabling `remember_position` without an explicit path uses
+`$XDG_STATE_HOME/hiewbie/session.json` or
+`$HOME/.local/state/hiewbie/session.json` on Unix, and
+`%LOCALAPPDATA%/hiewbie/session.json` on Windows. The default profile leaves
+disk state disabled.
+
+The editor loads the file once and writes recognized state on normal exit.
+**Ctrl+F10 SavSta** checkpoints state from view mode. It is independent of
+the **F9** document save. State stores no source bytes, pending edits,
+or preferences. Only bounded UTF-8 paths can be persisted. The file retains up
+to 64 visits and 64 KiB, preferring recent visits.
+
+The configuration, state, and inspected document destinations must be
+distinct, including path aliases. Unrecognized or corrupt state is reported
+and retained for recovery. No state is saved through that path until a later
+launch with a valid or missing state file. State writes use the same local
+atomic publication as configuration.
+
+## Verification
+
+Run the workspace gate and native PTY smoke suite from the repository root.
+
+```sh
+cargo xtask check
+cargo build --locked --package hiewbie
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie
+```
+
+The versioned configuration, migration, and recovery cases are in
+[`settings_cli.rs`](../crates/hiewbie/tests/settings_cli.rs) and the
+[settings module tests](../crates/hiewbie/src/settings/tests.rs). The
+[palette tests](../crates/hiewbie/src/terminal/palette.rs) measure each
+semantic role and check the glyph and emphasis. The native PTY replay applies
+the same byte edit and rejected Goto under all three themes, exercises both
+alias discovery and direct dispatch, and verifies state precedence and exact
+source bytes.
+
+The [Windows console smoke suite](../scripts/windows_prompt_smoke.ps1) runs
+the INI and state selectors in an isolated console. It writes four Right Arrow
+press/release pairs as one queued batch, verifies offsets 1 and 4 for flush on
+and off, and checks that Ctrl+F10 writes the state without changing the INI or
+source. Use the existing [ConPTY runner](development-workflow.md#native-terminal-regression-checks)
+for Windows evidence.

@@ -1,0 +1,136 @@
+//! Isolated document positions. A state file never contains editor bytes or preferences.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::{StartupView, storage};
+
+const STATE_VERSION: u32 = 1;
+const MAX_STATE_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_RECENT: usize = 64;
+const MAX_PATH_BYTES: usize = 4096;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Visit {
+    pub(crate) path: PathBuf,
+    pub(crate) mode: StartupView,
+    pub(crate) offset: u64,
+    pub(crate) top: u64,
+    pub(crate) at_eof: bool,
+    pub(crate) hex_unaligned: bool,
+    pub(crate) marked: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct State {
+    version: u32,
+    visits: Vec<Visit>,
+}
+
+pub(crate) fn read(path: &Path) -> Result<Vec<Visit>, String> {
+    storage::read(path, MAX_STATE_BYTES)?
+        .map_or_else(|| Ok(Vec::new()), |bytes| decode(path, &bytes))
+}
+
+fn decode(path: &Path, bytes: &[u8]) -> Result<Vec<Visit>, String> {
+    let invalid = |error| format!("Invalid state {}: {error}", path.display());
+    let state: State = serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
+    if state.version != STATE_VERSION {
+        return Err(invalid(format!(
+            "unsupported state version {}",
+            state.version
+        )));
+    }
+    if state.visits.len() > MAX_RECENT || state.visits.iter().any(|visit| !valid(visit)) {
+        return Err(invalid(
+            "invalid document path or too many saved entries".into(),
+        ));
+    }
+    let paths = state
+        .visits
+        .iter()
+        .map(|visit| &visit.path)
+        .collect::<std::collections::BTreeSet<_>>();
+    if paths.len() != state.visits.len() {
+        return Err(invalid("duplicate document paths".into()));
+    }
+    Ok(state.visits)
+}
+
+pub(crate) fn write(path: &Path, entries: impl Iterator<Item = Visit>) -> Result<(), String> {
+    // Validate the on-disk role again before replacing an existing entry.
+    let existing = storage::read(path, MAX_STATE_BYTES)?;
+    if let Some(bytes) = &existing {
+        decode(path, bytes)?;
+    }
+    let mut state = State {
+        version: STATE_VERSION,
+        visits: entries.filter(valid).take(MAX_RECENT).collect(),
+    };
+    loop {
+        match storage::json(&state, MAX_STATE_BYTES) {
+            Ok(bytes) => return storage::write(path, &bytes, existing.is_some()),
+            Err(error) if state.visits.is_empty() => return Err(error),
+            Err(_) => {
+                state.visits.pop();
+            }
+        }
+    }
+}
+
+fn valid(visit: &Visit) -> bool {
+    visit.path.is_absolute()
+        && visit
+            .path
+            .to_str()
+            .is_some_and(|path| path.len() <= MAX_PATH_BYTES)
+        && visit.top <= visit.offset
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_round_trip_is_versioned_and_keeps_paths_separate() {
+        let directory = tempfile::tempdir().unwrap();
+        let document = directory.path().join("raw.bin");
+        let state = directory.path().join("session.json");
+        std::fs::write(&document, b"ABCD").unwrap();
+        assert!(read(&state).unwrap().is_empty());
+        write(
+            &state,
+            std::iter::once(Visit {
+                path: document.clone(),
+                mode: StartupView::Hex,
+                offset: 2,
+                top: 0,
+                at_eof: false,
+                hex_unaligned: false,
+                marked: true,
+            }),
+        )
+        .unwrap();
+        let restored = read(&state).unwrap();
+        assert_eq!(restored[0].path, document);
+        assert_eq!(restored[0].offset, 2);
+        assert_eq!(restored[0].mode, StartupView::Hex);
+        assert!(restored[0].marked);
+        assert_eq!(std::fs::read(document).unwrap(), b"ABCD");
+        std::fs::write(&state, br#"{"version": 2, "visits": []}"#).unwrap();
+        assert!(
+            read(&state)
+                .unwrap_err()
+                .contains("unsupported state version 2")
+        );
+        std::fs::write(
+            &state,
+            br#"{"version": 1, "active": "classic", "profiles": {}}"#,
+        )
+        .unwrap();
+        assert!(read(&state).is_err());
+    }
+}

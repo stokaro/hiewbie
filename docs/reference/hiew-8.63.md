@@ -2030,6 +2030,15 @@ The supplied profile has `KbdFlush=On`, which discards buffered typeahead before
 reads. A keyboard-injection runner should use a separate documented test profile
 with `KbdFlush=Off`, bounded waits for screen states and isolated fixture copies.
 
+The supplied INI's Text startup, 16-bit decoder preference, automatic Text
+layout, and keyboard flushing are documented as distribution settings. The
+native `hiew-8.63` profile reproduces this selected behavior while retaining
+file-detected architecture. Classic hiewbie uses its existing automatic
+decoder policy and preserves typeahead. The [settings contract](../settings.md)
+defines the supported INI fields, accessible palettes, and the native state
+format accepted by `/SAV=`.
+
+
 In an 80×25 Windows replay, starting with only a file path opened Text at byte
 zero for a generated CRLF text file, a raw binary file, and a PE32+ image.
 Explicit `/Oh=0` opened Hex. Hiewbie matched the displayed address, mode, and

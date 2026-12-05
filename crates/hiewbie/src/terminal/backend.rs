@@ -8,6 +8,8 @@ use ratatui::crossterm::{
 };
 use ratatui::layout::{Position, Size};
 
+use crate::settings::Theme;
+
 /// Send Ratatui's cell diff and final caret position in a single flush.
 pub(super) struct EditorBackend<W: Write> {
     inner: CrosstermBackend<BufWriter<W>>,
@@ -15,6 +17,8 @@ pub(super) struct EditorBackend<W: Write> {
     cursor_visible: Option<bool>,
     show_cursor: bool,
     suppress_caret: bool,
+    theme: Theme,
+    themed_cells: Vec<(u16, u16, Cell)>,
 }
 
 impl<W: Write> EditorBackend<W> {
@@ -25,7 +29,13 @@ impl<W: Write> EditorBackend<W> {
             cursor_visible: None,
             show_cursor: false,
             suppress_caret: false,
+            theme: Theme::Classic,
+            themed_cells: Vec::new(),
         }
+    }
+
+    pub(super) fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
     }
 
     pub(super) fn suppress_caret_for_frame(&mut self) {
@@ -44,7 +54,16 @@ impl<W: Write> Backend for EditorBackend<W> {
         if content.peek().is_some() {
             // Writing a cell advances the physical cursor.
             self.cursor_position = None;
-            self.inner.draw(content)?;
+            if self.theme == Theme::Classic {
+                self.inner.draw(content)?;
+            } else {
+                self.themed_cells.clear();
+                self.themed_cells.extend(
+                    content.map(|(x, y, cell)| (x, y, super::palette::adapted(self.theme, cell))),
+                );
+                self.inner
+                    .draw(self.themed_cells.iter().map(|(x, y, cell)| (*x, *y, cell)))?;
+            }
         }
         Ok(())
     }

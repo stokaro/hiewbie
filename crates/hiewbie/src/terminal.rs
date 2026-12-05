@@ -34,6 +34,7 @@ mod mouse;
 mod ne_header;
 mod netware_header;
 mod ordinal_names;
+mod palette;
 mod patches;
 mod pe_checksum;
 mod pe_exports;
@@ -185,7 +186,7 @@ pub(crate) fn run(
     start: Option<OpenedArgument<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
-    settings: crate::hiew_ini::Settings,
+    settings: crate::settings::Settings,
     text_tables: crate::hiew_xlt::TextTables,
     startup_macro: Option<hiewbie_core::CommandScript>,
 ) -> io::Result<()> {
@@ -235,7 +236,7 @@ fn run_session(
     start: Option<OpenedArgument<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
-    settings: crate::hiew_ini::Settings,
+    settings: crate::settings::Settings,
     text_tables: crate::hiew_xlt::TextTables,
     startup_macro: Option<hiewbie_core::CommandScript>,
     transport: SessionIo<
@@ -244,8 +245,13 @@ fn run_session(
     >,
 ) -> io::Result<()> {
     let SessionIo { writer, mut poll } = transport;
-    let mut guard = TerminalGuard::enter(settings.mouse)?;
+    for warning in &settings.warnings {
+        eprintln!("hiewbie: {}", escaped_text(warning));
+    }
+    let mut guard = TerminalGuard::enter(settings.profile.mouse)?;
+    guard.set_keyboard_flush(settings.profile.kbd_flush);
     let mut terminal = Terminal::new(EditorBackend::new(writer))?;
+    terminal.backend_mut().set_theme(settings.profile.theme);
     // Both buffers are empty. Clear the alternate screen without querying
     // cursor position from terminals that cannot answer the report request.
     terminal.backend_mut().clear()?;
@@ -264,19 +270,45 @@ fn run_session(
             (ui, startup)
         }
         None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
-            BrowseOutcome::Open(source) => (
-                ui_for_picked_file(source, read_only),
-                FileStartup::default(),
-            ),
+            BrowseOutcome::Open(source) => {
+                let mut ui = ui_for_picked_file(source, read_only);
+                let mut startup = FileStartup::default();
+                startup.apply_profile(&settings.profile);
+                startup
+                    .apply_interactive(&mut ui.editor)
+                    .map_err(io::Error::other)?;
+                (ui, startup)
+            }
             BrowseOutcome::Close | BrowseOutcome::History => return Ok(()),
         },
     };
     ui.editor.set_jump_table(settings.jump_table);
-    ui.code_colors = settings.code_colors;
-    ui.ne_ordinals.autoload = settings.autoload_ordinals;
+    ui.code_colors = settings.profile.code_colors;
+    ui.ne_ordinals.autoload = settings.profile.autoload_ordinals;
+    ui.theme = settings.profile.theme;
+    ui.profile_text = settings.profile.text;
+    ui.profile_startup = settings.profile.startup.map(ViewMode::from);
+    ui.aliases = settings.aliases;
     ui.text.encoding.set_tables(text_tables);
+    ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
+    let mut state_path = settings.state_path;
+    if let Some(path) = &state_path {
+        match files.load_state(&mut ui, path) {
+            Ok(()) => {}
+            Err(error) => {
+                let warning = format!("{error}. State is disabled for this session");
+                eprintln!("hiewbie: {}", escaped_text(&warning));
+                ui.notice(escaped_text(&warning));
+                state_path = None;
+            }
+        }
+    }
+    ui.state_enabled = state_path.is_some();
+    if !settings.warnings.is_empty() {
+        ui.notice(escaped_text(&settings.warnings.join(" | ")));
+    }
     if startup_macro.is_some() {
         ui.start_macro_replay(startup_macro)
             .map_err(|error| io::Error::other(format!("startup macro: {error}")))?;
@@ -596,7 +628,7 @@ fn run_session(
         };
         match action {
             UiAction::Exit => {
-                if !settings.restore_mtime_on_exit || ui.reopen_required || ui.editor.is_read_only()
+                if !settings.profile.restore_mtime || ui.reopen_required || ui.editor.is_read_only()
                 {
                     break;
                 }
@@ -626,6 +658,13 @@ fn run_session(
                 ui.clear_held_modifiers();
                 files.refresh(&mut ui, navigation == FileNavigation::Reread);
             }
+            UiAction::NavigateFile(FileNavigation::SaveState) => match state_path.as_deref() {
+                Some(path) => match files.save_state(&ui, path) {
+                    Ok(()) => ui.notice("Session positions saved"),
+                    Err(error) => ui.notice(error),
+                },
+                None => ui.notice("Select a state path with --state or enable remember_position"),
+            },
             UiAction::NavigateFile(FileNavigation::Close) => {
                 ui.clear_held_modifiers();
                 files.close(&mut ui);
@@ -873,6 +912,12 @@ fn run_session(
             }
             UiAction::Continue | UiAction::CaptureScreen | UiAction::CaptureEditorScreen => {}
         }
+    }
+    drop(guard);
+    if let Some(path) = state_path
+        && let Err(error) = files.save_state(&ui, &path)
+    {
+        eprintln!("hiewbie: {}", escaped_text(&error));
     }
     Ok(())
 }
@@ -1186,6 +1231,11 @@ struct Ui<S: ByteSource> {
     code_import_names: bool,
     ne_ordinals: ordinal_names::OrdinalView,
     code_colors: crate::hiew_ini::CodeColors,
+    theme: crate::settings::Theme,
+    profile_text: crate::settings::Text,
+    profile_startup: Option<ViewMode>,
+    state_enabled: bool,
+    aliases: Vec<crate::settings::Alias>,
     text: text_view::TextView,
     entry_column: EntryColumn,
     pending_nibble: Option<u8>,
@@ -1269,6 +1319,11 @@ impl<S: ByteSource> Ui<S> {
             code_import_names: true,
             ne_ordinals: ordinal_names::OrdinalView::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),
+            theme: Default::default(),
+            profile_text: Default::default(),
+            profile_startup: None,
+            state_enabled: false,
+            aliases: Vec::new(),
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
             pending_nibble: None,
@@ -2077,6 +2132,9 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 self.dialog_key(key)
             };
+        }
+        if let Some(command) = self.aliased_command(key) {
+            return self.dispatch(command);
         }
         // Command-arrow is the macOS alias for document navigation. Keep
         // dialog input ahead of this mapping because Ctrl-End can trim a field.

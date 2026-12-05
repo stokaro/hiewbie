@@ -1965,6 +1965,11 @@ malformed import metadata, and unresolved slots retain numeric operands.
 
 ### Configure Decode keys
 
+Native startup and editing settings can come from saved profiles or selected
+HIEW INI fields. See [Settings and session state](settings.md) for precedence,
+keyboard typeahead, accessible palettes, and the isolated Ctrl+F10 SavSta
+destination.
+
 In the native editor, use `--ini PATH` or HIEW's `/INI=PATH` to select an INI
 file. Otherwise the editor tries `hiew8.ini` in the process working directory,
 then in the executable's directory. It reads the selected file once at

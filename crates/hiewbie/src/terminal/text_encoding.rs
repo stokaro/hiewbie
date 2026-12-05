@@ -101,6 +101,33 @@ impl Default for TextEncoding {
 }
 
 impl TextEncoding {
+    pub(super) fn set_profile(&mut self, encoding: crate::settings::Encoding) {
+        use crate::settings::Encoding;
+        self.selection = match encoding {
+            Encoding::Auto => EncodingSelection::default(),
+            Encoding::Cp437 => EncodingSelection {
+                index: 1,
+                ..EncodingSelection::default()
+            },
+            Encoding::Cp866 => EncodingSelection {
+                index: 2,
+                ..EncodingSelection::default()
+            },
+            Encoding::Utf8 => EncodingSelection {
+                index: 3,
+                ..EncodingSelection::default()
+            },
+            Encoding::Utf16Le => EncodingSelection {
+                index: 5,
+                ..EncodingSelection::default()
+            },
+            Encoding::Utf16Be => EncodingSelection {
+                index: 6,
+                ..EncodingSelection::default()
+            },
+        };
+    }
+
     pub(super) fn set_tables(&mut self, tables: TextTables) {
         self.tables = tables;
         self.selection = EncodingSelection::default();

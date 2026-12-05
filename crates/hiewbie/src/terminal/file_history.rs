@@ -13,6 +13,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
 
+use crate::settings::{same_location, state};
 use crate::startup::FileStartup;
 
 use super::EditorBackend;
@@ -30,7 +31,7 @@ use super::{
     TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char, ui_for_picked_file,
 };
 
-const MAX_RECENT: usize = 64;
+use state::MAX_RECENT;
 const BODY: Style = HEADER.fg(Color::Blue);
 const ERROR: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 
@@ -55,7 +56,7 @@ struct Position {
     top: u64,
     at_eof: bool,
     hex_unaligned: bool,
-    text_encoding: EncodingSelection,
+    text_encoding: Option<EncodingSelection>,
     text_viewport: Option<TextViewport>,
 }
 
@@ -67,7 +68,7 @@ impl Position {
             top: ui.top,
             at_eof: ui.editor.cursor().get() == ui.editor.document().len(),
             hex_unaligned: ui.hex_unaligned,
-            text_encoding: ui.text.encoding.selection(),
+            text_encoding: Some(ui.text.encoding.selection()),
             text_viewport: ui.text.viewport(),
         }
     }
@@ -83,7 +84,9 @@ impl Position {
         ui.dispatch(position);
         ui.top = self.top.min(ui.editor.cursor().get());
         ui.hex_unaligned = self.mode == ViewMode::Hex && self.hex_unaligned;
-        ui.text.encoding.select(self.text_encoding);
+        if let Some(encoding) = self.text_encoding {
+            ui.text.encoding.select(encoding);
+        }
         if let Some(viewport) = self.text_viewport {
             ui.restore_text_viewport(viewport);
         }
@@ -96,6 +99,7 @@ struct Visit {
     position: Position,
     marked: bool,
     startup_applied: bool,
+    from_disk: bool,
     activation: u64,
 }
 
@@ -147,6 +151,7 @@ impl FileSession {
                 position: Position::save(ui),
                 marked: false,
                 startup_applied: first_argument.is_some(),
+                from_disk: false,
                 activation: 0,
             }],
             argument_index: (!arguments.is_empty()).then_some(0),
@@ -157,6 +162,84 @@ impl FileSession {
             read_only,
             full_paths: true,
         }
+    }
+
+    pub(super) fn load_state(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        path: &Path,
+    ) -> Result<(), String> {
+        self.check_state_location(ui, path)?;
+        let saved = state::read(path)?;
+        if saved.iter().any(|entry| same_location(path, &entry.path)) {
+            return Err("The state file is also listed as an edited document".into());
+        }
+        let current = active_path(ui).to_path_buf();
+        self.activation = saved.len() as u64;
+        self.recent[0].activation = self.activation;
+        for (index, entry) in saved.into_iter().enumerate() {
+            let position = Position {
+                mode: entry.mode.into(),
+                offset: FileOffset::new(entry.offset),
+                top: entry.top,
+                at_eof: entry.at_eof,
+                hex_unaligned: entry.hex_unaligned,
+                text_encoding: None,
+                text_viewport: None,
+            };
+            if entry.path == current {
+                self.recent[0].marked = entry.marked;
+                if self.startup.restore_from_state
+                    && position.offset.get() <= ui.editor.document().len()
+                {
+                    position.restore(ui);
+                    self.recent[0].position = Position::save(ui);
+                }
+            } else if self.recent.len() < MAX_RECENT {
+                self.recent.push(Visit {
+                    path: entry.path,
+                    position,
+                    marked: entry.marked,
+                    startup_applied: false,
+                    from_disk: true,
+                    activation: self.activation.saturating_sub(index as u64 + 1),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn save_state(&mut self, ui: &Ui<FileSource>, path: &Path) -> Result<(), String> {
+        self.check_state_location(ui, path)?;
+        self.update(ui);
+        state::write(
+            path,
+            self.recent.iter().map(|visit| state::Visit {
+                path: visit.path.clone(),
+                mode: visit.position.mode.into(),
+                offset: visit.position.offset.get(),
+                top: visit.position.top,
+                at_eof: visit.position.at_eof,
+                hex_unaligned: visit.position.hex_unaligned,
+                marked: visit.marked,
+            }),
+        )
+    }
+
+    fn check_state_location(&self, ui: &Ui<FileSource>, path: &Path) -> Result<(), String> {
+        if same_location(active_path(ui), path)
+            || self
+                .arguments
+                .iter()
+                .any(|file| same_location(&file.path, path))
+            || self
+                .recent
+                .iter()
+                .any(|visit| same_location(&visit.path, path))
+        {
+            return Err("Choose a state file distinct from the inspected documents".into());
+        }
+        Ok(())
     }
 
     fn visit_index(&self, path: &Path) -> Option<usize> {
@@ -231,7 +314,10 @@ impl FileSession {
 
     fn requires_argument_startup(&self, previous: Option<usize>, argument: Option<usize>) -> bool {
         argument.is_some()
+            && !(self.startup.restore_from_state
+                && previous.is_some_and(|index| self.recent[index].from_disk))
             && (self.startup == FileStartup::default()
+                || self.startup.repeat_defaults
                 || self.startup.legacy_open
                 || previous.is_none_or(|index| !self.recent[index].startup_applied))
     }
@@ -273,9 +359,14 @@ impl FileSession {
         let mut next = ui_for_picked_file(source, self.read_only);
         let result = if apply_startup {
             self.startup.apply_interactive(&mut next.editor)
-        } else if startup_applied {
+        } else if startup_applied || argument.is_some() {
             self.startup.apply_interpretation(&mut next.editor)
         } else {
+            next.editor
+                .set_raw_decode_default(self.startup.raw_decode_default);
+            if let Some(mode) = ui.profile_startup {
+                next.dispatch(Command::SetMode(mode));
+            }
             Ok(())
         };
         result.map_err(|error| {
@@ -299,10 +390,16 @@ impl FileSession {
         }
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
+        next.theme = ui.theme;
+        next.profile_text = ui.profile_text;
+        next.profile_startup = ui.profile_startup;
+        next.state_enabled = ui.state_enabled;
+        next.aliases = std::mem::take(&mut ui.aliases);
         next.code_opcode_bytes = ui.code_opcode_bytes;
         next.code_import_names = ui.code_import_names;
         next.ne_ordinals = std::mem::take(&mut ui.ne_ordinals);
         next.text.encoding.copy_tables_from(&ui.text.encoding);
+        next.text.set_profile(next.profile_text);
         if apply_startup {
             next.apply_startup_viewport(&self.startup.position, ui.viewport_area);
         }
@@ -326,9 +423,12 @@ impl FileSession {
             if apply_startup {
                 visit.position = Position::save(&next);
                 visit.startup_applied = true;
-            } else {
+            } else if !visit.from_disk
+                || visit.position.offset.get() <= next.editor.document().len()
+            {
                 visit.position.restore(&mut next);
             }
+            visit.from_disk = false;
             visit.activation = self.activation;
             if promote {
                 let visit = self.recent.remove(index);
@@ -342,6 +442,7 @@ impl FileSession {
                     position: Position::save(&next),
                     marked: false,
                     startup_applied: apply_startup,
+                    from_disk: false,
                     activation: self.activation,
                 },
             );

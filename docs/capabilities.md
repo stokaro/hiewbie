@@ -66,6 +66,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | Operation | Compiled implementation | Present scope | Separate missing work |
 | --- | --- | --- | --- |
 | Raw read and overwrite | hiewbie-core | Bounded logical bytes, pending overwrite, undo/redo | Device persistence |
+| [Settings profiles](settings.md) | Native terminal | Versioned local preferences, alias and palette profiles, selected INI import, and independent session-state persistence | The profile schema and state files apply to the native terminal. |
 | [Crypt transforms](crypt.md) | hiewbie-core and native | Bounded register and immediate programs, explicit preview and transactional Apply, and separate output export | Interactive Crypt forms are native. The portable engine also runs in replay. |
 | Native regular-file save | hiewbie native adapter | Same-directory replacement, Save Copy As, supported host metadata, and view Esc/F10 modification-time choices | Host and filesystem limits are listed by `raw.native-save`. Power-loss qualification is pending. |
 | x86-16/32/64 decoding | iced-x86 1.22.0 | Little-endian bounded decoding | Exhaustive versioned extension qualification |

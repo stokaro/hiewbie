@@ -1,0 +1,195 @@
+use super::*;
+
+const VALID: &str = r#"{
+    "version": 1,
+    "active": "reading",
+    "profiles": {
+        "reading": {
+            "theme": "monochrome",
+            "startup": "code",
+            "raw_decoder": "x86-16",
+            "text": {"encoding": "utf-8", "newline": "lf", "wrap": true, "tabs": false},
+            "kbd_flush": true,
+            "jump_table": "ZQS",
+            "aliases": [
+                {"context": "hex-view", "key": "Alt+Shift+F2", "command": "navigate.open-goto"},
+                {"context": "hex-edit", "key": "Alt+Shift+F2", "command": "edit.undo"}
+            ]
+        }
+    }
+}"#;
+
+#[test]
+fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("settings.json");
+    std::fs::write(&config, VALID).unwrap();
+    let (active, document, name) = resolve(
+        &Options {
+            theme: Some(Theme::HighContrast),
+            flush: Some(false),
+            ..Default::default()
+        },
+        Some(config.clone()),
+        None,
+    );
+    assert!(active.warnings.is_empty(), "{:?}", active.warnings);
+    assert_eq!(name, "reading");
+    assert_eq!(active.profile.theme, Theme::HighContrast);
+    assert!(!active.profile.kbd_flush);
+    assert_eq!(active.profile.startup, Some(StartupView::Code));
+    assert_eq!(active.profile.raw_decoder.mode(), Some(DecodeMode::X86_16));
+    assert_eq!(active.profile.text.newline, Newline::Lf);
+    assert_eq!(active.jump_table.return_key(), 'Z');
+    assert_eq!(active.jump_table.target_keys(), b"QS");
+    assert_eq!(active.aliases.len(), 2);
+
+    let encoded = storage::json(&document, MAX_CONFIG_BYTES).unwrap();
+    let restored = Preferences::parse(&encoded).unwrap();
+    assert_eq!(restored.select("reading").unwrap().theme, Theme::Monochrome);
+    assert!(restored.select("reading").unwrap().kbd_flush);
+    assert_eq!(std::fs::read_to_string(config).unwrap(), VALID);
+
+    let (builtin, ..) = resolve(
+        &Options {
+            profile: Some("hiew-8.63".into()),
+            ..Default::default()
+        },
+        None,
+        None,
+    );
+    assert_eq!(builtin.profile.startup, Some(StartupView::Text));
+    assert_eq!(builtin.profile.raw_decoder.mode(), Some(DecodeMode::X86_16));
+    assert!(builtin.profile.kbd_flush);
+    let classic = Profile::default();
+    assert_eq!(classic.raw_decoder.mode(), None);
+    assert!(!classic.kbd_flush);
+}
+
+#[test]
+fn corrupt_unknown_and_invalid_configs_fail_safe() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("settings.json");
+    for (input, message) in [
+        (
+            String::from(r#"{"version":1,"active":"wide","profiles":{"wide":{},"wide":{}}}"#),
+            "duplicate profile",
+        ),
+        (
+            VALID.replace("\"version\": 1", "\"version\": 42"),
+            "unsupported configuration version 42",
+        ),
+        (
+            VALID.replace("\"wrap\": true", "\"unknown\": 17"),
+            "unknown field",
+        ),
+        (
+            VALID.replace("\"wrap\": true", "\"wrap\": \"sometimes\""),
+            "invalid type",
+        ),
+        (
+            VALID.replace("\"active\": \"reading\"", "\"active\": \"missing\""),
+            "unknown profile",
+        ),
+        (String::from("invalid JSON"), "Invalid configuration"),
+    ] {
+        std::fs::write(&config, &input).unwrap();
+        let (settings, _, _) = resolve(&Options::default(), Some(config.clone()), None);
+        assert!(
+            settings.warnings[0].contains(message),
+            "{:?}",
+            settings.warnings
+        );
+        assert_eq!(settings.profile.theme, Theme::Classic);
+        assert_eq!(settings.jump_table, JumpTable::default());
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), input);
+    }
+    std::fs::File::create(&config)
+        .unwrap()
+        .set_len(MAX_CONFIG_BYTES as u64 + 1)
+        .unwrap();
+    let (settings, ..) = resolve(&Options::default(), Some(config), None);
+    assert!(settings.warnings[0].contains("byte limit"));
+}
+
+#[test]
+fn aliases_diagnose_collisions_and_protect_existing_commands() {
+    let duplicate = VALID
+        .replace("\"hex-edit\"", "\"hex-view\"")
+        .replace("edit.undo", "tools.calculator");
+    let error = Preferences::parse(duplicate.as_bytes()).unwrap_err();
+    assert!(error.contains("HexView") && error.contains("already assigned"));
+    let fixed = VALID.replace("Alt+Shift+F2", "F1");
+    assert!(
+        Preferences::parse(fixed.as_bytes())
+            .unwrap_err()
+            .contains("reserved key map")
+    );
+    let wrong_context = VALID.replace("edit.undo", "search.open");
+    assert!(
+        Preferences::parse(wrong_context.as_bytes())
+            .unwrap_err()
+            .contains("HexEdit")
+    );
+}
+
+#[test]
+fn path_roles_are_independent_and_config_cannot_be_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("settings.json");
+    let state = dir.path().join("positions.json");
+    std::fs::write(&config, VALID).unwrap();
+    let (settings, ..) = resolve(
+        &Options {
+            state: Some(state.clone()),
+            ..Default::default()
+        },
+        Some(config.clone()),
+        None,
+    );
+    assert_eq!(settings.state_path.as_deref(), Some(state.as_path()));
+    let (settings, ..) = resolve(
+        &Options {
+            state: Some(dir.path().join("./settings.json")),
+            ..Default::default()
+        },
+        Some(config),
+        None,
+    );
+    assert!(settings.state_path.is_none());
+    assert!(settings.warnings[0].contains("shares the configuration path"));
+
+    let missing_ini = dir.path().join("missing.ini");
+    let (missing, ..) = resolve(
+        &Options {
+            ini: Some(missing_ini.clone()),
+            state: Some(missing_ini),
+            ..Default::default()
+        },
+        None,
+        None,
+    );
+    assert!(missing.state_path.is_none());
+    assert!(
+        missing
+            .warnings
+            .iter()
+            .any(|message| message.contains("shares the configuration path"))
+    );
+}
+
+#[test]
+fn settings_write_refuses_to_replace_unrelated_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = dir.path().join("unrelated.json");
+    let input = dir.path().join("settings.ini");
+    std::fs::write(&input, "[HiewIni 5.03]\nKbdFlush = Off\n").unwrap();
+    std::fs::write(&bad, b"unrelated").unwrap();
+    let options = Options {
+        ini: Some(input.clone()),
+        ..Default::default()
+    };
+    assert!(Settings::write(&options, &bad).is_err());
+    assert_eq!(std::fs::read(&bad).unwrap(), b"unrelated");
+    assert!(Settings::write(&options, &input).is_err());
+}
