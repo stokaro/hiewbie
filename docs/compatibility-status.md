@@ -52,6 +52,11 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 | UI-014 | Implemented | [CLI], [P]: ordinary editing has no network/service dependency. |
 | UI-015 | Partial | [P], [Input]: mode tests verify setup diagnostics and cleanup after a failed command or a Rust panic with an active caret. Unix PTY and Windows x64 ConPTY cover render and save failures, terminal cleanup, and a subsequent shell command. macOS also covers input errors and EOF. Windows x64 covers session input errors, normal exit, startup macro failure, and delivered Ctrl+C/Ctrl+Break. Native Windows ARM64 also passes the attached lifecycle regression. Terminal application verification remains open. |
 
+For the browser subsets of `UI-008` and `TEST-014`, the [packaged Chromium
+replay][Web test] checks viewport row identity, the unchanged address cell,
+and keyboard focus through Hex edits and undo/redo. It also checks the
+selected offset and exact patched download after resizing.
+
 The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. For issue
 [#33](https://github.com/stokaro/hiewbie/issues/33), [Files cells] and a
