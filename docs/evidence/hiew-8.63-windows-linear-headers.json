@@ -769,5 +769,65 @@
       "replays": 5,
       "result": "Checked exact recovery for the two malformed page maps and the unused LX kind. Verified decoded bytes and restoration of the selection for both packed LX variants. All five preserved bytes, modification time and terminal state."
     }
+  },
+  "named_decode_replays": {
+    "candidate": {
+      "source_commit": "b2719ff09efc43dba2d2ab0ee83f3d3582f40403",
+      "target": "x86_64-pc-windows-msvc, statically linked CRT"
+    },
+    "reference": "Registered HIEW 8.63 in the Windows Server Core 2022 x64 console",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        30
+      ]
+    ],
+    "keys": [
+      "F8",
+      "F9",
+      "Enter",
+      "wait",
+      "Down",
+      "Up"
+    ],
+    "paired_replays": 6,
+    "cases": [
+      {
+        "fixture": "with_tables(false) from tests/fixtures/linear_images.rs",
+        "export_name": "Run",
+        "reference_list_file_offset": "0x410",
+        "checked_file_offset": "0x1410",
+        "decode_title": "LE.00010010",
+        "reference_opcode_prefix": "90",
+        "candidate_opcode_prefix": "C3"
+      },
+      {
+        "fixture": "with_tables(true) from tests/fixtures/linear_images.rs",
+        "export_name": "Run",
+        "reference_list_file_offset": "0x1410",
+        "checked_file_offset": "0x1410",
+        "decode_title": "LX.00010010",
+        "reference_opcode_prefix": "C3",
+        "candidate_opcode_prefix": "C3"
+      },
+      {
+        "fixture": "Open Watcom dynamic.vxd from linked_device_probe",
+        "export_name": "PROBE_DDB",
+        "reference_list_file_offset": "0x11B4",
+        "checked_file_offset": "0x11B4",
+        "decode_title": "LE.0001100C",
+        "reference_opcode_prefix": "0000",
+        "candidate_opcode_prefix": "0000"
+      }
+    ],
+    "initial_position": "The initial Hex title gives the format and the file offset 00000000 for all three fixtures in both programs.",
+    "screen_updates": "The hiewbie Decode landing frame appears on Enter. For both synthetic fixtures, the first captured HIEW Decode frame appears after Down. The linked VxD appears on Enter in both programs.",
+    "address_and_bytes": "Both titles retain the numeric linear address and both first Decode rows show the export name. The hiewbie row uses a plain colon and fixed opcode column. Checked offsets and opcode prefixes agree with direct reads from the generated files. The reordered LE example uses the stored page at 1410h.",
+    "candidate_movement": "Down followed by Up restores the original numeric title position in all six runs.",
+    "automated_regression": "crates/hiewbie/src/terminal/structure_tests.rs::linear_export_name_labels_its_checked_decode_row"
   }
 }

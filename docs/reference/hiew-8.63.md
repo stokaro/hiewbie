@@ -1722,7 +1722,7 @@ entry bytes and agreed with `wdump` on both fixup records. The paired Windows
 console run at 80×25 and 100×35 matched 37,184 glyph and color cells across 28
 summary and object-table panel states. Escape restores the summary. Enter
 follows the selected object. Reopening from a mapped byte selects its object.
-The title address domain and wide function-key bar still differ.
+That candidate differed in the title address domain and wide function-key bar.
 Further Windows observations at both sizes show F2 Flags opening a gray
 64×16 panel with empty function labels. Enter or Escape restores the linear
 summary. F8 OldHdr replaces the summary with the 44×16 DOS panel. F8 NewHdr
@@ -1756,10 +1756,19 @@ states. Of 42,840 cells examined, 42,830 matched. The remaining ten glyph
 differences come from the checked file offset `1410h` on the reordered LE
 fixture, where HIEW displays `410h`. Both programs leave the summary
 unchanged for an empty export table. The linked VxD opened Decode at
-`0001100Ch` in both programs. Hiewbie shows the checked address there,
-while HIEW shows the export name. Hiewbie also lets R inspect the exact
+`0001100Ch` in both programs. That hiewbie build showed the checked address
+in the row where HIEW showed the export name. Hiewbie also lets R inspect the exact
 entry record and opens packed targets read-only. Its unresolved
 forwarders leave the selection and file cursor in place.
+
+In six paired Windows runs at 80×25 and 100×30, both programs showed the
+resident name `Run` in the first Decode row on the synthetic LE and LX files
+and the nonresident name `PROBE_DDB` on the linked VxD. The titles retained
+the numeric linear address. Hiewbie presented the decoded name with a plain
+colon and kept the opcode column aligned. Its checked LE jump reached
+`1410h` and displayed `C3`, which is the export byte in the generated image.
+The reference displayed `90` from the nominal slot at `410h`.
+[Paired export landing observations](../evidence/hiew-8.63-windows-linear-headers.json)
 
 F7 Import opens a centered cyan list above the summary. Down moves the
 selection and Enter or Escape restores the summary. Files with no module
