@@ -3143,6 +3143,40 @@ try {
     assert.deepEqual(await readFile(mzFixture), mzBytes);
     console.log("PASS: Chromium found a relocated DOS MZ far jump and a near jump in its established code segment.");
 
+    const netwareFixture = join(directory, "mapped-references.nlm");
+    const netwareBytes = Buffer.alloc(0xe0);
+    netwareBytes.write("NetWare Loadable Module\x1a", 0, "ascii");
+    netwareBytes[28] = 9;
+    netwareBytes.write("PROBE.NLM", 29, "ascii");
+    for (const [at, value] of [
+        [24, 4], [42, 0xa0], [46, 0x10], [50, 0xc0], [54, 4], [78, 0xd0], [82, 1],
+        [0xc0, 8], [0xd0, 0x80000000],
+    ]) {
+        netwareBytes.writeUInt32LE(value, at);
+    }
+    netwareBytes.fill(0x90, 0xa0, 0xb0);
+    netwareBytes.set(Buffer.from("E803000000", "hex"), 0xa0);
+    netwareBytes[0xa8] = 0xc3;
+    await writeFile(netwareFixture, netwareBytes);
+    await selectFile("#file", netwareFixture);
+    await poll("NetWare reference fixture", async () => (await text("#filename")) === "mapped-references.nlm");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":168}');
+    await key("F6");
+    await waitPosition("00000000000000A0");
+    await key("F6", true);
+    await waitPosition("00000000000000C0");
+    await poll("NetWare fixup opens in Hex", async () => (await text("#position")).includes(" Hex "));
+    await runNamed("navigate.goto", '{"offset":168}');
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text("#popup"), /References to NetWare code\+8/);
+    assert.match(await text(referenceRows), /00000000000000A0.*Branch.*E803000000/);
+    assert.match(await text(referenceRows), /00000000000000C0.*Relocated pointer.*08000000/);
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(netwareFixture), netwareBytes);
+    console.log("PASS: Chromium found a NetWare near branch and a checked fixup in file-only data.");
+
     for (const [kind, segment, offset, target, instruction] of [
         ["far", 1, 4, "0000000000000054", "2E66FF1E2000"],
         ["near", 3, 0x30, "00000000000000A0", "2E66FF162000"],

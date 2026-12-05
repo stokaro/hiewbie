@@ -971,6 +971,33 @@ The version marker at `C1h` falls outside the summary's visible prefix.
 The native PTY checks save one byte in each linked data range and verify
 the rest of the file byte for byte.
 
+F6 searches for a backed host code offset in version 4 NLM, LAN, and DSK
+modules. It lists unchanged near branches and individual local fixups
+whose stored four-byte section offset resolves to that code byte. The
+fixup site can be in code or initialized data. A hit opens the stored
+bytes in Hex. The result gives separate file offsets for the stored word
+and its loader record. Instruction and byte stepping use the same
+fixup inventory. Follow and F6 reject a stored branch when any checked
+loader write overlaps it. Incomplete host fixup or import tables leave
+affected targets unavailable. Overlapping writes with a known extent
+leave disjoint references available and mark the results incomplete.
+SHARELIB records remain available through Structures, and runtime imports
+and data-relative destinations are outside the F6 code query.
+[GNU i386 NLM layout](https://gnu.googlesource.com/binutils-gdb/+/37f7f684de0e53c8add5ff43d73082bf98985321/bfd/nlm32-i386.c#82).
+
+Open Watcom linked one near call, one code immediate, and one data word
+to host code offset `0Fh` in each of NLM, LAN, and DSK. WDump and the
+stored headers give code at `15Dh`, initialized data at `16Dh`, and the
+local fixup table at `171h`. The two four-byte sites at `163h` and
+`16Dh` retain the value `0Fh` and have respective records at `175h`
+and `171h`. Registered HIEW 8.63 at 100×30 followed the near call at
+`15Dh` with F6 and reported no additional target on Ctrl+F6. Hiewbie
+also offers the two local fixups. Generated regression cases exercise a
+loader-written branch operand, conflicts, truncation, cancellation, and
+changes to the stored word followed by Undo.
+[Generated fixtures](../tests/fixtures/netware_images.rs) ·
+[Reference regressions](../crates/hiewbie-core/src/formats/netware_tests.rs).
+
 Changing only the fixed version word on linked examples produced
 raw views in registered HIEW for NLM versions 0, 2, 3, and 5, and for LAN
 and DSK version 3. The version 4 control opened the summary and followed

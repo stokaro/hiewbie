@@ -9,7 +9,7 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, InstructionProfile,
     MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands, decode_reference_candidate,
-    scan_dos_references, scan_linear_references, scan_ne_references,
+    scan_dos_references, scan_linear_references, scan_ne_references, scan_netware_references,
     scan_pe_import_slot_references, scan_references, thumb_encoded_width,
 };
 use crate::navigation::NavigationPosition;
@@ -57,6 +57,8 @@ pub enum ReferenceDomain {
     Com,
     /// The destination is an NE segment-table ordinal and offset.
     Ne,
+    /// The destination is an offset in the NetWare host code payload.
+    NetWareCode,
 }
 
 /// All addresses are derived from the query's interpretation at invocation.
@@ -155,6 +157,7 @@ impl ReferenceQuery {
                 || "invalid NE address".to_owned(),
                 |address| format!("NE {address}"),
             ),
+            ReferenceDomain::NetWareCode => format!("NetWare code+{:X}", self.destination.get()),
         }
     }
 
@@ -224,6 +227,9 @@ impl ReferenceQuery {
             };
         }
         if self.bytewise {
+            if matches!(self.domain, ReferenceDomain::NetWareCode) {
+                return "Byte starts within the NetWare code payload";
+            }
             return if matches!(self.domain, ReferenceDomain::Preferred) {
                 "Mapped byte starts outside marked data"
             } else {
@@ -242,6 +248,9 @@ impl ReferenceQuery {
                 "ISA alignment at scope and mapped bounds"
             }
             (ReferenceDomain::Ne, _) => "Decode from scope and backed 16-bit code segment bounds",
+            (ReferenceDomain::NetWareCode, _) => {
+                "Decode from scope within the NetWare code payload"
+            }
         }
     }
 
@@ -291,6 +300,7 @@ impl ReferenceQuery {
             (_, ReferenceDomain::Ne, _) => {
                 "Same-segment branch, internal far branch, CS-relative near and far slots, relocation"
             }
+            (_, ReferenceDomain::NetWareCode, _) => "Near branch, local code-base fixup",
             (false, ReferenceDomain::Preferred, _) if self.thumb_state_relocations => {
                 "Branch, PC-relative, relocation (including Thumb state)"
             }
@@ -494,15 +504,6 @@ impl ReferenceScan {
         if len == 0 {
             return Err(Error::Unavailable("The document is empty"));
         }
-        if analysis
-            .executable
-            .as_ref()
-            .is_some_and(|image| image.netware.is_some())
-        {
-            return Err(Error::Unavailable(
-                "reference scans do not yet model NetWare fixups",
-            ));
-        }
         let context = analysis.context();
         let mode = context.mode.ok_or(Error::Unavailable(
             "select an instruction profile to find references",
@@ -511,6 +512,15 @@ impl ReferenceScan {
             .executable
             .as_ref()
             .is_some_and(|image| image.ne.is_some());
+        let netware = analysis
+            .executable
+            .as_ref()
+            .is_some_and(|image| image.netware.is_some());
+        if netware && mode != DecodeMode::X86_32 {
+            return Err(Error::Unavailable(
+                "NetWare reference search requires x86-32 Decode",
+            ));
+        }
         let com_program = analysis
             .executable
             .as_ref()
@@ -603,25 +613,26 @@ impl ReferenceScan {
                 .branch_pointer_span(target, width, mode, len)
                 .is_ok()
         };
-        let x86_operands = if analysis.interpretation.dos_com || dos_segment.is_some() || ne {
-            X86ReferenceOperands::Branches
-        } else if analysis.executable.is_some() {
-            X86ReferenceOperands::Mapped {
-                slot_bytes_available: [8, 4, 2]
-                    .into_iter()
-                    .find(|&width| pointer_span_is_backed(width))
-                    .unwrap_or(0),
-                target_is_marked_data: analysis.instruction_window(cursor).data.is_some(),
-            }
-        } else if analysis.interpretation.base.is_some()
-            && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
-        {
-            X86ReferenceOperands::IndirectSlots {
-                bytes_available: len - cursor.get(),
-            }
-        } else {
-            X86ReferenceOperands::Branches
-        };
+        let x86_operands =
+            if analysis.interpretation.dos_com || dos_segment.is_some() || ne || netware {
+                X86ReferenceOperands::Branches
+            } else if analysis.executable.is_some() {
+                X86ReferenceOperands::Mapped {
+                    slot_bytes_available: [8, 4, 2]
+                        .into_iter()
+                        .find(|&width| pointer_span_is_backed(width))
+                        .unwrap_or(0),
+                    target_is_marked_data: analysis.instruction_window(cursor).data.is_some(),
+                }
+            } else if analysis.interpretation.base.is_some()
+                && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
+            {
+                X86ReferenceOperands::IndirectSlots {
+                    bytes_available: len - cursor.get(),
+                }
+            } else {
+                X86ReferenceOperands::Branches
+            };
         // A Thumb code query can match the state bit in a relocated pointer.
         // Hex and explicit data targets keep their exact numeric address.
         let pending_arm_target =
@@ -1026,6 +1037,25 @@ impl ReferenceScan {
                         }
                     }),
                 )
+            } else if let Some(image) = image.filter(|image| image.netware.is_some()) {
+                let (advanced, hit) = scan_netware_references(
+                    &instructions[code..],
+                    stop - code,
+                    (
+                        FileOffset::new(start + code as u64),
+                        code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                    ),
+                    profile,
+                    (self.target, image),
+                    (self.bytewise, &mut probes),
+                )?;
+                (
+                    code + advanced,
+                    hit.map(|hit| InstructionReference {
+                        start: code + hit.start,
+                        ..hit
+                    }),
+                )
             } else if profile.mode.is_x86()
                 && let Some(image) = analysis
                     .executable
@@ -1189,14 +1219,62 @@ impl ReferenceScan {
                 return Ok(SearchProgress::Found(slot.source.offset));
             }
         } else {
-            self.next = FileOffset::new(span_end);
             self.thumb_context = None;
+            if let Some(image) = image.filter(|image| image.netware.is_some()) {
+                if let Some(hit) = self.netware_data_relocation(image, document, span_end)? {
+                    self.hit = Some(hit);
+                    return Ok(SearchProgress::Found(hit.source.offset));
+                }
+            } else {
+                self.next = FileOffset::new(span_end);
+            }
         }
         if self.next.get() >= self.end {
             self.finish(analysis)
         } else {
             Ok(SearchProgress::Pending { next: self.next })
         }
+    }
+
+    // Initialized NetWare data has file offsets but no code-relative VA.
+    fn netware_data_relocation<S: ByteSource>(
+        &mut self,
+        image: &Executable,
+        document: &mut Document<S>,
+        end: u64,
+    ) -> Result<Option<ReferenceHit>, Error> {
+        let index = image
+            .pointer_relocations
+            .partition_point(|entry| entry.source.offset < self.next);
+        let Some(entry) = image
+            .pointer_relocations
+            .get(index)
+            .filter(|entry| entry.source.offset.get() < end)
+        else {
+            self.next = FileOffset::new(end);
+            return Ok(None);
+        };
+        self.next = FileOffset::new(entry.source.offset.get() + 1);
+        if entry.value != RelocatedValue::Preferred(self.target)
+            || entry.source.len != 4
+            || !entry.source.end().is_ok_and(|limit| limit.get() <= end)
+        {
+            return Ok(None);
+        }
+        let mut bytes = [0; 4];
+        if document.read_at(entry.source.offset, &mut bytes)? != bytes.len() {
+            return Err(Error::ReferenceScanIncomplete);
+        }
+        Ok(Some(ReferenceHit::new(
+            entry.source.offset,
+            &bytes,
+            ReferenceKind::Relocation {
+                record: entry.record,
+            },
+            self.target,
+            None,
+            None,
+        )))
     }
 
     fn raw_pointer_match(

@@ -1982,6 +1982,11 @@ slots. The result list shares the same bound and keeps hits in file order.
 In the browser, F6 DatRef in Hex and F6 Refer in Decode use the same search.
 Ctrl+F6 continues the query.
 
+For version 4 NetWare modules, start F6 on backed host code. References
+include unchanged near branches and checked local code-base fixups. A
+fixup hit opens its stored word in Hex and shows the separate loader
+record in the result list. [NetWare formats and verification](format-records.md#netwarex86-nlm-lan-and-dsk).
+
 Alt+F9 toggles the default instruction-aligned scan and a scan that tries every
 byte as an instruction start. The scan starts at file byte zero for raw input
 or at the selected image's first file-backed span. It finds x86 near branch

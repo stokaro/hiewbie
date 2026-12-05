@@ -629,6 +629,34 @@ pub(crate) fn scan_references(
     )
 }
 
+pub(crate) fn scan_netware_references(
+    bytes: &[u8],
+    limit: usize,
+    (file, address): (FileOffset, VirtualAddress),
+    profile: InstructionProfile,
+    (target, image): (VirtualAddress, &Executable),
+    strategy: (bool, &mut PointerProbeBudget),
+) -> Result<(usize, Option<InstructionReference>), Error> {
+    scan_reference_candidates(
+        bytes,
+        limit,
+        address,
+        profile,
+        strategy,
+        |start, inst, _, ignored, _| {
+            if near_branch(inst) != Some(target) {
+                return None;
+            }
+            let source = FileRange {
+                offset: FileOffset::new(file.get().checked_add(start as u64)?),
+                len: (inst.len() + ignored) as u64,
+            };
+            image.netware_direct_target(source, target)?;
+            Some(Ok(ReferenceKind::Branch))
+        },
+    )
+}
+
 pub(crate) fn scan_linear_references(
     bytes: &[u8],
     limit: usize,

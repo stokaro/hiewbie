@@ -1722,6 +1722,7 @@ impl<S: ByteSource> Editor<S> {
         }
         let domain = match self.executable() {
             Some(image) if image.ne.is_some() => ReferenceDomain::Ne,
+            Some(image) if image.netware.is_some() => ReferenceDomain::NetWareCode,
             Some(image) if image.dos.is_some() => ReferenceDomain::Dos,
             Some(image) if image.format == BinaryFormat::Com => ReferenceDomain::Com,
             Some(_) => ReferenceDomain::Preferred,

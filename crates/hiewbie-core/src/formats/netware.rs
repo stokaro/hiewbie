@@ -1,5 +1,7 @@
 //! NetWare/x86 version 4 headers, with code-relative entry mapping.
 
+use std::ops::Range;
+
 use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, Reader, Region,
     StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, u32_at,
@@ -37,6 +39,27 @@ pub struct NetWareHeader {
     pub exit: Option<FileOffset>,
     pub unload: Option<FileOffset>,
     pub bss_size: u32,
+    fixup_tables_complete: bool,
+    fixup_writes: Vec<Range<u64>>,
+}
+
+impl Executable {
+    /// Resolve a stored near branch only when the loader leaves its bytes intact.
+    pub(crate) fn netware_direct_target(
+        &self,
+        instruction: FileRange,
+        target: VirtualAddress,
+    ) -> Option<VirtualAddress> {
+        let module = self.netware.as_ref()?;
+        if !module.fixup_tables_complete {
+            return None;
+        }
+        if overlaps(&module.fixup_writes, instruction) {
+            return None;
+        }
+        let offset = self.va_to_file(target).ok()?;
+        (self.file_to_va(offset) == Ok(target)).then_some(target)
+    }
 }
 
 /// The six numeric words stored in a NetWare product version record.
@@ -126,6 +149,8 @@ pub(super) fn parse<S: ByteSource>(
             .then(|| code_target(word(CHECK_UNLOAD)))
             .flatten(),
         bss_size,
+        fixup_tables_complete: false,
+        fixup_writes: Vec::new(),
     });
     result.entry = entry.map(|_| VirtualAddress::new(u64::from(start)));
     if let Some(code) = code {
@@ -291,6 +316,10 @@ pub(super) fn parse<S: ByteSource>(
             shared: false,
         },
     )?;
+    let fixup_tables_complete = [1, 2]
+        .into_iter()
+        .all(|index| directories[index].1 == 0 || table_spans[index].complete);
+    finish_host_fixups(&mut result, fixup_tables_complete);
     if auxiliary.ambiguous_shared {
         result.file_inventory.incomplete = true;
         reader.note(
@@ -322,6 +351,74 @@ pub(super) fn parse<S: ByteSource>(
         "Packed NetWare payloads remain outside the checked loader layouts.",
     )?;
     Ok(result)
+}
+
+fn finish_host_fixups(image: &mut Executable, tables_complete: bool) {
+    let Some(module) = &mut image.netware else {
+        return;
+    };
+    module.fixup_tables_complete = tables_complete;
+    let mut conflicts = Vec::new();
+    if tables_complete {
+        // Both the local and the import tables can write the same bytes.
+        let mut writes: Vec<_> = image
+            .pointer_relocations
+            .iter()
+            .filter_map(|entry| {
+                let end = entry.source.end().ok()?;
+                Some(entry.source.offset.get()..end.get())
+            })
+            .collect();
+        writes.sort_unstable_by_key(|range| (range.start, range.end));
+        let mut writes = writes.into_iter().peekable();
+        while let Some(mut group) = writes.next() {
+            let mut conflict = false;
+            while let Some(next) = writes.next_if(|next| next.start < group.end) {
+                group.end = group.end.max(next.end);
+                conflict = true;
+            }
+            if conflict {
+                conflicts.push(group.clone());
+            }
+            module.fixup_writes.push(group);
+        }
+        image.pointer_relocations_incomplete |= !conflicts.is_empty();
+    } else {
+        image.pointer_relocations.clear();
+        image.pointer_relocations_incomplete = true;
+    }
+
+    // A destination row has its source in the payload. The separate table
+    // rows remain navigable to their raw sites even when the target is unknown.
+    for row in &mut image.records {
+        if row.kind == StructureKind::Relocation
+            && row.target.is_some()
+            && [module.code, module.data]
+                .into_iter()
+                .flatten()
+                .any(|payload| payload.contains(row.record.offset))
+            && (!tables_complete || overlaps(&conflicts, row.record))
+        {
+            row.target = None;
+            row.status = StructureStatus::Unsupported;
+            row.detail.push_str(if tables_complete {
+                "; overlapping NetWare loader writes"
+            } else {
+                "; incomplete NetWare fixup or import table"
+            });
+        }
+    }
+}
+
+fn overlaps(writes: &[Range<u64>], source: FileRange) -> bool {
+    let start = source.offset.get();
+    let Ok(end) = source.end() else {
+        return true;
+    };
+    let index = writes.partition_point(|entry| entry.end <= start);
+    writes
+        .get(index)
+        .is_some_and(|entry| entry.start < end.get())
 }
 
 fn module_name(bytes: &[u8; HEADER_SIZE]) -> Option<&[u8]> {

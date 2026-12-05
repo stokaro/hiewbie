@@ -39,6 +39,47 @@ fn invoke(path: &Path, arguments: &[&str]) -> Output {
         .unwrap()
 }
 
+#[test]
+fn netware_replay_reports_the_loader_record_and_opens_its_stored_data() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("references.nlm");
+    let commands = directory.path().join("references.json");
+    let original = netware::with_code_references(0);
+    fs::write(&source, &original).unwrap();
+    fs::write(
+        &commands,
+        serde_json::json!({
+            "schema_version": 1,
+            "read_only": true,
+            "commands": [
+                {"id": "navigate.goto", "arguments": {"offset": netware::ENTRY}},
+                {"id": "analysis.reference-list"},
+                {"id": "navigate.reference-hit", "arguments": {"index": 2}}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let result = invoke(&source, &["--replay-commands", commands.to_str().unwrap()]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let refs = &report["references"];
+    assert_eq!(report["cursor"], (netware::DATA + 4).to_string());
+    assert_eq!(refs["state"], "complete");
+    assert_eq!(refs["domain"], "netware_code");
+    assert_eq!(refs["classes"], "Near branch, local code-base fixup");
+    assert_eq!(refs["target"], "4");
+    assert_eq!(refs["rows"].as_array().unwrap().len(), 3);
+    assert_eq!(refs["rows"][2]["kind"], "Relocated pointer");
+    assert_eq!(refs["rows"][2]["bytes"], serde_json::json!([4, 0, 0, 0]));
+    assert_eq!(refs["rows"][2]["record"], "388");
+    assert_eq!(fs::read(&source).unwrap(), original);
+}
+
 fn text(output: Output) -> String {
     assert!(
         output.status.success(),

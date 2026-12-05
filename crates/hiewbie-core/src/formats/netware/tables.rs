@@ -4,7 +4,7 @@ use super::{
     ByteSource, Executable, FileOffset, FileRange, FormatError, Reader, StructureKind,
     StructureRecord, StructureStatus,
 };
-use crate::formats::MAX_FORMAT_RECORDS;
+use crate::formats::{MAX_FORMAT_RECORDS, PointerRelocation, RelocatedValue, VirtualAddress};
 use crate::symbols::{Symbol, SymbolKind, SymbolTarget};
 
 const CODE_TARGET: u32 = 1 << 31;
@@ -114,15 +114,19 @@ impl Section {
     }
 
     fn target(self, sections: Sections, offset: u32, len: u64) -> Option<FileRange> {
-        let section = match self {
-            Self::Code => sections.code,
-            Self::Data => sections.data,
-        }?;
+        let section = self.range(sections)?;
         let relative = u64::from(offset);
         (relative + len <= section.len).then(|| FileRange {
             offset: FileOffset::new(section.offset.get() + relative),
             len,
         })
+    }
+
+    fn range(self, sections: Sections) -> Option<FileRange> {
+        match self {
+            Self::Code => sections.code,
+            Self::Data => sections.data,
+        }
     }
 }
 
@@ -378,6 +382,7 @@ fn fixup(
     let section = Section::from_flag(word, CODE_SITE);
     let relative = word & !(CODE_TARGET | CODE_SITE);
     let target = section.target(table.sections, relative, 4);
+    let record = reader.range(at, 4)?;
     let detail = match external {
         Some(_) if word & CODE_TARGET == 0 => "PC-relative external",
         Some(_) => "absolute external",
@@ -397,7 +402,7 @@ fn fixup(
                 },
             ),
             kind: StructureKind::Relocation,
-            record: reader.range(at, 4)?,
+            record,
             target,
             status: if target.is_some() {
                 StructureStatus::Interpreted
@@ -407,11 +412,15 @@ fn fixup(
             detail: table.describe(format!("{} {relative:08X}, {detail}", section.name())),
         },
     )?;
+    let mut value = RelocatedValue::RuntimeDependent;
     if let (None, Some(site)) = (external, target) {
         // A local absolute fixup adds the selected section base to the stored word.
         let stored = u32::from_le_bytes(reader.read(site.offset.get())?);
         let base = Section::from_flag(word, CODE_TARGET);
         if let Some(destination) = base.target(table.sections, stored, 1) {
+            if matches!(base, Section::Code) {
+                value = RelocatedValue::Preferred(VirtualAddress::new(u64::from(stored)));
+            }
             reader.record(
                 image,
                 StructureRecord {
@@ -424,6 +433,24 @@ fn fixup(
                         .describe(format!("stored offset {stored:08X} in {}", base.name())),
                 },
             )?;
+        }
+    }
+    if !table.shared {
+        image.pointer_relocations_incomplete |= target.is_none();
+        let known_write = target.or_else(|| {
+            let section = section.range(table.sections)?;
+            let relative = u64::from(relative);
+            (relative < section.len).then(|| FileRange {
+                offset: FileOffset::new(section.offset.get() + relative),
+                len: section.len - relative,
+            })
+        });
+        if let Some(source) = known_write {
+            image.pointer_relocations.push(PointerRelocation {
+                source,
+                record,
+                value,
+            });
         }
     }
     Ok(())
