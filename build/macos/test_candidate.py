@@ -75,6 +75,43 @@ class CandidateTests(unittest.TestCase):
                 candidate.verify("aarch64-apple-darwin", self.root)
             run.assert_not_called()
 
+    def test_native_architecture_check_keeps_input_outside_lipo_architecture_list(self):
+        for target, arch in [("aarch64-apple-darwin", "arm64"), ("x86_64-apple-darwin", "x86_64")]:
+            with self.subTest(target=target):
+                out = self.root / target
+                out.mkdir()
+                binary = b"signed executable"
+                digest = hashlib.sha256(binary).hexdigest()
+                (out / "hiewbie").write_bytes(binary)
+                (out / "signing").mkdir()
+                (out / "signing/signing.json").write_text(json.dumps({
+                    "notarization_status": "Accepted", "sha256": digest, "size": len(binary),
+                }))
+                self.archive = out / f"hiewbie-0.1.0-{target}.tar.gz"
+                self.stem = self.archive.name.removesuffix(".tar.gz")
+                metadata = {"files": {"hiewbie": {"sha256": digest, "size": len(binary), "mode": 0o755}}}
+                self.archive_with([
+                    (self.stem + "/hiewbie", binary, tarfile.REGTYPE),
+                    (self.stem + "/package.json", json.dumps(metadata).encode(), tarfile.REGTYPE),
+                ])
+                candidate.checksum(self.archive)
+                architecture_checks = []
+
+                def native_command(args, log=None):
+                    if args[0] == "lipo":
+                        option = args.index("-verify_arch")
+                        # Apple's option consumes all following arguments as architectures.
+                        self.assertEqual(args[option + 1:], [arch])
+                        self.assertEqual(len(args[1:option]), 1)
+                        self.assertEqual(Path(args[1]).read_bytes(), binary)
+                        architecture_checks.append(arch)
+                    return ""
+
+                with mock.patch.object(candidate, "require_native"), mock.patch.object(candidate, "run", side_effect=native_command):
+                    candidate.verify(target, out)
+                self.assertEqual(architecture_checks, [arch])
+                self.assertTrue((out / f"runtime-{target}/runtime.json").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
