@@ -2281,6 +2281,111 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
 }
 
 #[test]
+fn legacy_export_targets_follow_entry_edits_undo_and_exact_save() {
+    let directory = tempfile::tempdir().unwrap();
+    for (family, mut original, name, entry_record, target) in [
+        ("NE", ne::with_named_exports(), "Zebra", 0x102, ne::DATA + 2),
+        (
+            "LE",
+            linear::with_tables(false),
+            "Run",
+            linear::ENTRY_TABLE + 4,
+            linear::ENTRY,
+        ),
+        (
+            "LX",
+            linear::with_tables(true),
+            "Run",
+            linear::ENTRY_TABLE + 4,
+            linear::ENTRY,
+        ),
+    ] {
+        let path = directory.path().join(format!("{family}.exe"));
+        fs::write(&path, &original).unwrap();
+        let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
+        let export_record = if family == "NE" { 0xe7 } else { entry_record };
+        let select = |editor: &mut Editor<FileSource>, target: usize| {
+            editor.refresh_analysis();
+            let image = editor.executable().unwrap();
+            let index = if family == "NE" {
+                image
+                    .ne_exports()
+                    .iter()
+                    .find(|row| row.name == name)
+                    .unwrap()
+                    .record_index
+            } else {
+                image
+                    .linear_exports()
+                    .iter()
+                    .find(|row| row.name == name)
+                    .unwrap()
+                    .record_index
+            };
+            let record = &image.records[index];
+            assert_eq!(record.record.offset.get(), export_record as u64);
+            assert_eq!(record.target.unwrap().offset.get(), target as u64);
+            image.structure_ref(index).unwrap()
+        };
+        let follow = |editor: &mut Editor<FileSource>, reference, target: usize| {
+            editor
+                .dispatch(EditCommand::GotoStructureInCode(reference))
+                .unwrap();
+            assert_eq!(editor.mode(), ViewMode::Code);
+            assert_eq!(editor.cursor().get(), target as u64);
+        };
+
+        let before = select(&mut editor, target);
+        follow(&mut editor, before, target);
+        editor.dispatch(EditCommand::BeginEdit).unwrap();
+        let edit_offset = entry_record + 1;
+        let changed = original[edit_offset] + 1;
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(edit_offset as u64), &[changed])
+            .unwrap();
+        let history = editor.navigation_order();
+        assert_stale_structure(&mut editor, before);
+        assert_eq!(editor.navigation_order(), history);
+        let edited = select(&mut editor, target + 1);
+        editor
+            .dispatch(EditCommand::GotoStructureRecord(edited))
+            .unwrap();
+        assert_eq!(editor.cursor().get(), export_record as u64);
+        follow(&mut editor, edited, target + 1);
+
+        editor.dispatch(EditCommand::Undo).unwrap();
+        assert!(!editor.document().is_dirty());
+        assert_stale_structure(&mut editor, edited);
+        let undone = select(&mut editor, target);
+        follow(&mut editor, undone, target);
+        editor.dispatch(EditCommand::Redo).unwrap();
+        assert_stale_structure(&mut editor, undone);
+        let pending = select(&mut editor, target + 1);
+
+        assert_eq!(editor.dispatch(EditCommand::Save).unwrap(), Effect::Save);
+        let source = save_document(editor.document_mut()).unwrap();
+        editor.complete_save(source);
+        original[edit_offset] = changed;
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(!editor.document().is_dirty());
+        assert_stale_structure(&mut editor, pending);
+        let persisted = select(&mut editor, target + 1);
+        follow(&mut editor, persisted, target + 1);
+
+        let listing = text(invoke(&path, &["--structures"]));
+        let name_row = listing
+            .split_once(&format!("ResidentName {name}\n"))
+            .unwrap()
+            .1;
+        assert_eq!(
+            name_row.lines().nth(1).unwrap().trim(),
+            format!("Target: FO {:016X}+1", target + 1),
+        );
+    }
+}
+
+#[test]
 fn malformed_linear_page_records_remain_inspectable_and_repairable_as_raw_bytes() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("bad-page.exe");

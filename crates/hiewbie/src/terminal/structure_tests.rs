@@ -2535,6 +2535,50 @@ fn linear_header_and_object_cells_match_registered_layout_at_both_widths() {
 }
 
 #[test]
+fn linear_hex_title_and_rows_follow_checked_entry_addresses() {
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let original = linear::with_tables(lx);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(5));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(ui.editor.cursor().get(), linear::ENTRY as u64);
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mapped = screen(&mut ui, width, height);
+            let mut rows = mapped.lines();
+            assert!(
+                rows.next().unwrap().contains(&format!("{family}.00010010")),
+                "{mapped}"
+            );
+            assert!(rows.next().unwrap().contains(".00010010:  C3"), "{mapped}");
+        }
+
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        let raw = screen(&mut ui, 80, 25);
+        let mut rows = raw.lines();
+        assert!(
+            rows.next().unwrap().contains(&format!("{family} 00001410")),
+            "{raw}"
+        );
+        assert!(rows.next().unwrap().contains("00001410:  C3"), "{raw}");
+        ui.editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        key(&mut ui, KeyCode::F(3));
+        let editing = screen(&mut ui, 80, 25);
+        assert!(
+            editing
+                .lines()
+                .next()
+                .unwrap()
+                .contains(&format!("{family} 00001410")),
+            "{editing}"
+        );
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn linear_flags_and_dos_stub_match_the_observed_panel_workflow() {
     for (width, height) in [(80, 25), (100, 35)] {
         for lx in [false, true] {

@@ -793,8 +793,9 @@ It sorts and filters the list while retaining the selected record. Enter
 follows the checked entry or opens a packed page read-only. For a uniquely
 mapped named export, Decode displays the name in the row's address column.
 The Hex and Decode titles identify the format and show the numeric position.
-A dot marks a mapped linear address. Edit, file-offset, and rebased views
-use numeric row addresses. R follows the original entry-table row. An unresolved forwarder shows the observed
+A dot marks a checked linear address at the cursor or the start of a row.
+Unmapped bytes use their physical offsets. Edit and file-offset views show
+physical offsets, and Base can apply a display displacement to those offsets. R follows the original entry-table row. An unresolved forwarder shows the observed
 encoded value in the address column. Its module and procedure remain
 external metadata. T includes by-name forwarders and all name records.
 F8 OldHdr opens the validated DOS stub. F8 NewHdr restores the LE/LX summary, and Esc returns

@@ -711,7 +711,12 @@ impl<S: ByteSource> Editor<S> {
             self.mode == ViewMode::Code
                 || matches!(
                     image.format,
-                    BinaryFormat::Pe32 | BinaryFormat::Pe64 | BinaryFormat::Com | BinaryFormat::Ne
+                    BinaryFormat::Pe32
+                        | BinaryFormat::Pe64
+                        | BinaryFormat::Com
+                        | BinaryFormat::Ne
+                        | BinaryFormat::Le
+                        | BinaryFormat::Lx
                 )
         }) {
             return image
