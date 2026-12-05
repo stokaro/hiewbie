@@ -1543,6 +1543,19 @@ continues to use the checked pointer slot. The
 checks the three transitions on both PE classes at both window sizes. The
 remaining table rendering and resource interactions are open.
 
+Eight additional registered F12 runs covered sorting and opening the Store
+prompt on both PE classes at 80×25 and 100×35. F3 grouped the two shorter
+payload rows after the longer rows on these fixtures. F4 ordered by descending
+payload size. F2 reordered the four equal-type rows. The fixture shares payload
+offsets between named and numeric resources, and the selected name changed
+during sorting while the selected payload length stayed at two bytes. A
+fixture with distinct resource types and payload offsets is needed to
+determine general ordering and selection rules. F9 opened a filename prompt
+with the resource type and name joined by an underscore. Esc closed the
+prompt to the resource list, and a second Esc returned to the PE header.
+The replay canceled the prompt. Exported bytes and overwrite behavior remain
+open.
+
 Generate the two fixtures with `rustc --edition 2024 tests/fixtures/pe_workflows.rs -o pe_workflows`
 and `./pe_workflows OUTPUT_DIRECTORY`. The
 [paired PE table record](../evidence/hiew-8.63-windows-pe-workflows.json)
