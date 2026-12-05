@@ -153,11 +153,13 @@ fn register_pair(first: &str, second: &str, zero_pair: bool) -> Result<u32, Asse
 }
 
 fn transfer(read: bool, register: &str, rt: u32, pair: bool) -> Result<u32, AssemblyError> {
-    let bits = if let Some((bits, writable)) = register_encoding(register, pair) {
-        if !read && !writable {
-            return Err(AssemblyError::UnsupportedForm(
-                "This system register is read-only",
-            ));
+    let bits = if let Some((bits, access)) = register_encoding(register, pair) {
+        if !access.allows(read) {
+            return Err(AssemblyError::UnsupportedForm(if read {
+                "This system register is write-only"
+            } else {
+                "This system register is read-only"
+            }));
         }
         bits
     } else {
