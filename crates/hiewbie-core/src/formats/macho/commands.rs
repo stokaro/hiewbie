@@ -204,6 +204,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut symtab_record: Option<usize> = None;
     let mut dynamic = Vec::new();
     let mut dysymtab_tables = Vec::new();
+    let mut dysymtab = None;
     let mut dysymtab_record: Option<usize> = None;
     let mut main = None;
     let mut main_record: Option<usize> = None;
@@ -376,9 +377,12 @@ pub(in crate::formats) fn parse<S: ByteSource>(
             0xb if record.status == StructureStatus::Unsupported => {
                 dynamic.clear();
                 dysymtab_tables.clear();
+                dysymtab = None;
             }
             0xb => {
                 let bytes = reader.read::<80>(at)?;
+                let mut descriptor =
+                    super::dysymtab::Descriptor::new(result.records.len(), &bytes, endian);
                 for (word, label) in [
                     "LocalSymbolIndex",
                     "LocalSymbolCount",
@@ -422,27 +426,30 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                     (72, "LocalRelocations", 8, Some("Local")),
                 ] {
                     let offset = u64::from(u32_at(&bytes, relative, endian));
-                    let count = u64::from(u32_at(&bytes, relative + 4, endian));
+                    let count = u32_at(&bytes, relative + 4, endian) as usize;
                     if count == 0 {
                         continue;
                     }
-                    let descriptor = at + relative as u64;
+                    let descriptor_field = at + relative as u64;
                     let raw_span = if offset < commands_end {
                         Err(reader.invalid(
                             "table overlaps the Mach-O header or load commands",
-                            descriptor,
+                            descriptor_field,
                         ))
                     } else {
-                        reader.range(offset, count * width)
+                        reader
+                            .table(offset, count, width)
+                            .and_then(|()| reader.range(offset, count as u64 * width))
                     };
                     let (target, detail) = match raw_span {
                         Ok(span) => {
                             result.file_inventory.claim(Ok(span));
+                            descriptor.table(label, offset, count, width);
                             if let Some(name) = relocation {
                                 dynamic.push(DynamicRelocations {
                                     name,
                                     offset,
-                                    count: count as usize,
+                                    count,
                                     record_index: result.records.len(),
                                 });
                             }
@@ -471,12 +478,13 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                     dysymtab_tables.push(StructureRecord {
                         name: format!("Dysymtab.{label}"),
                         kind: StructureKind::DataDirectory,
-                        record: reader.range(descriptor, 8)?,
+                        record: reader.range(descriptor_field, 8)?,
                         target,
                         status: StructureStatus::Unsupported,
                         detail,
                     });
                 }
+                dysymtab = Some(descriptor);
             }
             4 => {
                 record.name = format!("Command[{index}] LC_THREAD");
@@ -623,6 +631,9 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     }
     for record in dysymtab_tables.into_iter().take(available) {
         reader.record(&mut result, record)?;
+    }
+    if let Some(descriptor) = dysymtab {
+        super::dysymtab::inspect(reader, &mut result, descriptor, symbols.as_ref())?;
     }
     relocations::parse(reader, &mut result, &sections, symbols.as_ref(), &dynamic)?;
     super::data_in_code::inspect(

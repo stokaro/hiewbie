@@ -13,7 +13,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::{ByteSource, Document, DocumentRevision, Error, FileOffset, MAX_READ_BYTES, Origin};
-use crate::formats::FileRange;
+use crate::formats::{FileRange, Machine};
 
 /// Maximum number of retained splice ranges, independent of file length.
 pub const MAX_PATCH_RANGES: usize = 65_536;
@@ -544,6 +544,111 @@ pub enum SignatureImpact {
     MachOOtherSlices,
 }
 
+/// Signature metadata available for one affected Mach-O member.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MachOSignatureEvidence {
+    /// The member has checked contiguous CodeDirectory coverage.
+    Checked,
+    /// The member has no signature load command.
+    Unsigned,
+    /// A declaration exists, but its CodeDirectory coverage is unsupported or malformed.
+    Unavailable,
+}
+
+/// Conservative consequences of the exact pending patch for one universal member.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MachOMemberAssessment {
+    pub index: usize,
+    pub machine: Machine,
+    pub file: FileRange,
+    pub evidence: MachOSignatureEvidence,
+    pub mapping_changed: bool,
+    pub coverage_changed: bool,
+    pub command_changed: bool,
+    pub blob_changed: bool,
+    pub outside_checked_ranges_changed: bool,
+}
+
+/// Complete persisted-signature assessment for the exact pending patch.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SignatureAssessment {
+    Pe(SignatureImpact),
+    MachO {
+        directory_changed: bool,
+        members: Vec<MachOMemberAssessment>,
+    },
+}
+
+impl SignatureAssessment {
+    /// Bounded native-review lines. Long universal files retain the complete
+    /// shared result while the frontend can cap the visible subset.
+    #[must_use]
+    pub fn lines(&self) -> Vec<String> {
+        match self {
+            Self::Pe(impact) => vec![impact.to_string()],
+            Self::MachO {
+                directory_changed,
+                members,
+            } => {
+                let mut lines = Vec::with_capacity(members.len() + usize::from(*directory_changed));
+                if *directory_changed {
+                    lines.push(
+                        "Universal Mach-O directory changed; affected member mappings are unassessed."
+                            .into(),
+                    );
+                }
+                lines.extend(members.iter().map(MachOMemberAssessment::line));
+                lines
+            }
+        }
+    }
+}
+
+impl MachOMemberAssessment {
+    fn line(&self) -> String {
+        let subject = format!(
+            "Member {} {} @{:X}+{:X}",
+            self.index,
+            self.machine,
+            self.file.offset.get(),
+            self.file.len
+        );
+        if self.mapping_changed {
+            return format!("{subject}: mapping changed; impact unassessed.");
+        }
+        match self.evidence {
+            MachOSignatureEvidence::Unsigned => {
+                return format!("{subject}: unsigned; changed.");
+            }
+            MachOSignatureEvidence::Unavailable => {
+                return format!("{subject}: signature coverage unavailable; impact unassessed.");
+            }
+            MachOSignatureEvidence::Checked => {}
+        }
+        let mut changed = Vec::with_capacity(4);
+        if self.coverage_changed {
+            changed.push("covered code");
+        }
+        if self.command_changed {
+            changed.push("load command");
+        }
+        if self.blob_changed {
+            changed.push("signature blob");
+        }
+        if self.outside_checked_ranges_changed {
+            changed.push("outside ranges");
+        }
+        if self.coverage_changed || self.command_changed || self.blob_changed {
+            format!(
+                "{subject}: {}; signature may be invalid.",
+                changed.join("/")
+            )
+        } else {
+            format!("{subject}: outside checked ranges; coverage unchanged.")
+        }
+    }
+}
+
 impl std::fmt::Display for SignatureImpact {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
@@ -559,6 +664,149 @@ impl std::fmt::Display for SignatureImpact {
 }
 
 impl PatchPlan {
+    /// Inspect every affected member from the persisted universal directory.
+    /// The result is independent of the currently selected member and remains
+    /// tied to this plan's exact document revision.
+    pub fn signature_assessment<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+    ) -> Result<Option<SignatureAssessment>, Error> {
+        use crate::formats::{BinaryFormat, ImageSignature, inspect};
+        self.validate(document)?;
+        if self.ranges.is_empty() {
+            return Ok(None);
+        }
+        let mut source = Document::new(Original {
+            document,
+            length: self.source_len,
+        });
+        let image = match inspect(&mut source, None) {
+            Ok(image) => image,
+            Err(crate::formats::FormatError::Document(error)) => return Err(error),
+            Err(_) => None,
+        };
+        let Some(image) = image else {
+            return Ok(None);
+        };
+        if let Some(ImageSignature::Pe { checksum, .. }) = image.signature {
+            let impact = if self.ranges.iter().all(|change| {
+                change.original == change.current && contains_span(checksum, change.original)
+            }) {
+                SignatureImpact::PeChecksumOnly
+            } else {
+                SignatureImpact::PeMayInvalidate
+            };
+            return Ok(Some(SignatureAssessment::Pe(impact)));
+        }
+        if !matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64) {
+            return Ok(None);
+        }
+
+        if image.slices.is_empty() {
+            let member = assess_macho_member(self, 0, image.machine, image.slice, &image, false);
+            return Ok(Some(SignatureAssessment::MachO {
+                directory_changed: false,
+                members: vec![member],
+            }));
+        }
+
+        let Some(directory) = image.universal_directory() else {
+            return Ok(Some(SignatureAssessment::MachO {
+                directory_changed: false,
+                members: image
+                    .slices
+                    .iter()
+                    .map(|slice| MachOMemberAssessment {
+                        index: slice.index,
+                        machine: slice.machine,
+                        file: slice.file,
+                        evidence: MachOSignatureEvidence::Unavailable,
+                        mapping_changed: true,
+                        coverage_changed: false,
+                        command_changed: false,
+                        blob_changed: false,
+                        outside_checked_ranges_changed: false,
+                    })
+                    .collect(),
+            }));
+        };
+        let directory_header = FileRange {
+            offset: directory.offset,
+            len: 8,
+        };
+        let entry_size = directory
+            .len
+            .checked_sub(directory_header.len)
+            .map(|bytes| bytes / image.slices.len() as u64);
+        let directory_changed = self.ranges.iter().any(|change| touches(change, directory));
+        let header_changed = self
+            .ranges
+            .iter()
+            .any(|change| touches(change, directory_header));
+        let mut members = Vec::with_capacity(image.slices.len());
+        for slice in &image.slices {
+            let descriptor = entry_size.and_then(|entry_size| {
+                let relative = (slice.index as u64).checked_mul(entry_size)?;
+                let offset = directory
+                    .offset
+                    .get()
+                    .checked_add(8)?
+                    .checked_add(relative)?;
+                Some(FileRange {
+                    offset: FileOffset::new(offset),
+                    len: entry_size,
+                })
+            });
+            let slice_end = slice.file.offset.get().checked_add(slice.file.len);
+            let mapping_changed = header_changed
+                || self.ranges.iter().any(|change| {
+                    descriptor.is_none_or(|descriptor| touches(change, descriptor))
+                        || (change.original.len != change.current.len
+                            && slice_end.is_none_or(|end| change.original.offset.get() < end))
+                });
+            let member_changed =
+                mapping_changed || self.ranges.iter().any(|change| touches(change, slice.file));
+            if !member_changed {
+                continue;
+            }
+            let parsed = match inspect(&mut source, Some(slice.index)) {
+                Ok(Some(member)) => Some(member),
+                Err(crate::formats::FormatError::Document(error)) => return Err(error),
+                Ok(None) | Err(_) => None,
+            };
+            members.push(parsed.as_ref().map_or(
+                MachOMemberAssessment {
+                    index: slice.index,
+                    machine: slice.machine,
+                    file: slice.file,
+                    evidence: MachOSignatureEvidence::Unavailable,
+                    mapping_changed,
+                    coverage_changed: false,
+                    command_changed: false,
+                    blob_changed: false,
+                    outside_checked_ranges_changed: false,
+                },
+                |member| {
+                    assess_macho_member(
+                        self,
+                        slice.index,
+                        slice.machine,
+                        slice.file,
+                        member,
+                        mapping_changed,
+                    )
+                },
+            ));
+        }
+        if members.is_empty() && !directory_changed {
+            return Ok(None);
+        }
+        Ok(Some(SignatureAssessment::MachO {
+            directory_changed,
+            members,
+        }))
+    }
+
     /// Inspect the persisted source so a changed signature command or directory
     /// cannot hide the impact of the patch that changes it.
     pub fn signature_impact<S: ByteSource>(
@@ -626,6 +874,54 @@ impl PatchPlan {
         };
         Ok(impact)
     }
+}
+
+fn assess_macho_member(
+    plan: &PatchPlan,
+    index: usize,
+    machine: Machine,
+    file: FileRange,
+    image: &crate::formats::Executable,
+    mapping_changed: bool,
+) -> MachOMemberAssessment {
+    use crate::formats::ImageSignature;
+
+    let affecting = |change: &&PatchRange| touches(change, file);
+    let mut assessment = MachOMemberAssessment {
+        index,
+        machine,
+        file,
+        evidence: MachOSignatureEvidence::Unsigned,
+        mapping_changed,
+        coverage_changed: false,
+        command_changed: false,
+        blob_changed: false,
+        outside_checked_ranges_changed: false,
+    };
+    let Some(ImageSignature::MachO {
+        command,
+        blob,
+        coverage,
+    }) = image.signature
+    else {
+        return assessment;
+    };
+    assessment.evidence = if coverage.is_some() {
+        MachOSignatureEvidence::Checked
+    } else {
+        MachOSignatureEvidence::Unavailable
+    };
+    for change in plan.ranges.iter().filter(affecting) {
+        let coverage_touched = coverage.is_some_and(|range| touches(change, range));
+        let command_touched = touches(change, command);
+        let blob_touched = blob.is_some_and(|range| touches(change, range));
+        assessment.coverage_changed |= coverage_touched;
+        assessment.command_changed |= command_touched;
+        assessment.blob_changed |= blob_touched;
+        assessment.outside_checked_ranges_changed |=
+            !coverage_touched && !command_touched && !blob_touched;
+    }
+    assessment
 }
 
 struct Original<'a, S: ByteSource> {

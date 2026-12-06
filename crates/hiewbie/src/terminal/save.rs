@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -423,13 +424,61 @@ pub(super) fn prepare_with_events<T: Send>(
     }
 }
 
-const FINISHING_INPUT_LIMIT: usize = 32;
+/// Run a private preparation while polling terminal input. Cancellation is
+/// visible to bounded worker steps and suppresses even a concurrently finished
+/// result, so callers can publish only a complete uncanceled value.
+pub(super) fn prepare_cancellable_with_events<T: Send, E: From<io::Error> + Send>(
+    prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
+    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut redraw: impl FnMut(bool) -> io::Result<()>,
+    deferred_keys: &mut VecDeque<KeyEvent>,
+) -> io::Result<Option<Result<T, E>>> {
+    const FINISHING_CANCEL_GRACE: Duration = Duration::from_millis(40);
+    let canceled = AtomicBool::new(false);
+    let result = file_write_with_events_inner(
+        || prepare(&canceled),
+        next_event,
+        |event, _| {
+            let resized = matches!(event, Some(Event::Resize(_, _)));
+            let cancel = matches!(event, Some(Event::Key(key))
+                if key.kind != KeyEventKind::Release
+                    && (key.code == KeyCode::Esc || is_control_char(key, 'c')));
+            if let Some(Event::Key(key)) = event
+                && key.kind != KeyEventKind::Release
+                && !cancel
+                && deferred_keys.len() < FINISHING_INPUT_LIMIT
+            {
+                deferred_keys.push_back(key);
+            }
+            if cancel {
+                canceled.store(true, Ordering::Release);
+            }
+            if resized || cancel {
+                redraw(canceled.load(Ordering::Acquire))?;
+            }
+            Ok(())
+        },
+        FINISHING_CANCEL_GRACE,
+    )?;
+    Ok((!canceled.load(Ordering::Acquire)).then_some(result))
+}
 
-pub(super) fn file_write_with_events<T: Send>(
-    write: impl FnOnce() -> Result<T, SaveError> + Send,
+pub(super) const FINISHING_INPUT_LIMIT: usize = 32;
+
+pub(super) fn file_write_with_events<T: Send, E: From<io::Error> + Send>(
+    write: impl FnOnce() -> Result<T, E> + Send,
+    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    update: impl FnMut(Option<Event>, bool) -> io::Result<()>,
+) -> io::Result<Result<T, E>> {
+    file_write_with_events_inner(write, next_event, update, Duration::ZERO)
+}
+
+fn file_write_with_events_inner<T: Send, E: From<io::Error> + Send>(
+    write: impl FnOnce() -> Result<T, E> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut update: impl FnMut(Option<Event>, bool) -> io::Result<()>,
-) -> io::Result<Result<T, SaveError>> {
+    finishing_grace: Duration,
+) -> io::Result<Result<T, E>> {
     const CHECK_INTERVAL: Duration = Duration::from_millis(16);
 
     thread::scope(|scope| {
@@ -446,11 +495,24 @@ pub(super) fn file_write_with_events<T: Send>(
         }
         // Collect pending events before handing control back. A continuous
         // input stream cannot postpone that handoff indefinitely.
+        let finishing_poll_limit = usize::from(!finishing_grace.is_zero()) * 2;
+        let mut finishing_polls = finishing_poll_limit;
         for _ in 0..FINISHING_INPUT_LIMIT {
-            let Some(event) = next_event(Duration::ZERO)? else {
+            let timeout = if finishing_polls > 0 {
+                finishing_grace
+            } else {
+                Duration::ZERO
+            };
+            let event = next_event(timeout)?;
+            if event.is_none() {
+                finishing_polls = finishing_polls.saturating_sub(1);
+                if finishing_polls > 0 {
+                    continue;
+                }
                 break;
             };
-            update(Some(event), false)?;
+            finishing_polls = finishing_poll_limit;
+            update(event, false)?;
         }
         Ok(worker
             .join()

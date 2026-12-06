@@ -340,6 +340,19 @@ relocation. An aligned Thumb definition can anchor IT context. Frontends use
 shared target/record commands. The [symbol ADR](adr/0005-symbol-navigation.md)
 records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 
+Native format and symbol inspection use a scoped worker. Opening a document
+prepares the executable privately; F7, F9, and N prepare the symbol layer on
+demand. The portable readers check a shared cancellation flag between bounded
+reads, table entries, decompression steps, and publication. A prepared result
+captures both the opaque document revision and the complete interpretation,
+including the selected container member. The terminal continues to poll input,
+handles resize, defers non-cancel keys in order, and performs a final input
+drain before it may adopt the result. Escape cancels even after the last source
+read. A canceled or stale preparation cannot replace the previous executable,
+symbols, cursor, selection, pending bytes, or undo history. Headless inspection
+uses the same bounded readers synchronously and therefore produces the same
+records without terminal state.
+
 The [format-record model](format-records.md) adds bounded source and target spans
 for ELF program/section headers and relocations, Mach-O load commands, sections
 and relocations, and TE sections, relocations and debug directories. ELF uses
@@ -734,6 +747,12 @@ are handled. Cancellation keeps the previous cursor, repeat point, and query
 history. Search adds a query to history when its match or miss is accepted.
 Reference results also require the original interpretation. The cached viewport redraws
 scan progress without issuing more source reads.
+
+Initial executable inspection and on-demand import, export, and symbol
+inspection use the same event-aware worker boundary. Their complete result is
+private until the final event drain and document-revision check. Cancellation
+keeps the active view and edit transaction intact; retry starts a fresh bounded
+inspection rather than resuming partially decoded metadata.
 
 Native block fills, copies, and moves also check the logical bytes on scoped
 workers. The editor publishes one undoable edit after it handles buffered

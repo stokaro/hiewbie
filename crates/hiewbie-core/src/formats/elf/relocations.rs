@@ -23,16 +23,87 @@ struct Type {
     name: &'static str,
     width: u64,
     addend: Addend,
-    aligned: bool,
+    alignment: u64,
 }
 
 #[derive(Clone, Copy)]
 enum Addend {
     Scalar,
     Prel31,
+    Arm(ArmInstruction),
     Aarch64(Aarch64Instruction),
     Unused,
     Zero,
+}
+
+#[derive(Clone, Copy)]
+enum ArmInstruction {
+    Call,
+    Jump,
+    ThumbCall,
+    ThumbJump,
+}
+
+impl ArmInstruction {
+    fn addend(self, bytes: &[u8], endian: Endian) -> Option<i64> {
+        match self {
+            Self::Call | Self::Jump => {
+                let word = integer(bytes, endian) as u32;
+                let condition = word >> 28;
+                let branch = word & 0x0e00_0000 == 0x0a00_0000 && condition != 0xf;
+                let link = word & 0x0100_0000 != 0;
+                let blx = word & 0xfe00_0000 == 0xfa00_0000;
+                let expected = match self {
+                    Self::Call => blx || (branch && link && condition == 0xe),
+                    Self::Jump => branch && (!link || condition != 0xe),
+                    Self::ThumbCall | Self::ThumbJump => unreachable!(),
+                };
+                expected.then(|| signed(u64::from(word & 0x00ff_ffff), 24) * 4)
+            }
+            Self::ThumbCall | Self::ThumbJump => {
+                let first = halfword(bytes, 0, endian)?;
+                let second = halfword(bytes, 2, endian)?;
+                if first & 0xf800 != 0xf000 {
+                    return None;
+                }
+                let form = second & 0xd000;
+                let expected = match self {
+                    Self::ThumbCall => matches!(form, 0xc000 | 0xd000),
+                    Self::ThumbJump => form == 0x9000,
+                    Self::Call | Self::Jump => unreachable!(),
+                };
+                if !expected {
+                    return None;
+                }
+                let s = u32::from(first >> 10 & 1);
+                let j1 = u32::from(second >> 13 & 1);
+                let j2 = u32::from(second >> 11 & 1);
+                let i1 = u32::from(j1 == s);
+                let i2 = u32::from(j2 == s);
+                let high = u32::from(first & 0x03ff);
+                if form == 0xc000 {
+                    if second & 1 != 0 {
+                        return None;
+                    }
+                    let low = u32::from(second >> 1 & 0x03ff);
+                    let field = (s << 24) | (i1 << 23) | (i2 << 22) | (high << 12) | (low << 2);
+                    Some(signed(u64::from(field), 25))
+                } else {
+                    let low = u32::from(second & 0x07ff);
+                    let field = (s << 24) | (i1 << 23) | (i2 << 22) | (high << 12) | (low << 1);
+                    Some(signed(u64::from(field), 25))
+                }
+            }
+        }
+    }
+}
+
+fn halfword(bytes: &[u8], at: usize, endian: Endian) -> Option<u16> {
+    let bytes: [u8; 2] = bytes.get(at..at + 2)?.try_into().ok()?;
+    Some(match endian {
+        Endian::Little => u16::from_le_bytes(bytes),
+        Endian::Big => u16::from_be_bytes(bytes),
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -109,16 +180,26 @@ impl Type {
         self,
         bytes: &[u8],
         endian: Endian,
+        instruction_endian: Endian,
         explicit: bool,
     ) -> Result<String, &'static str> {
         // ELF fixes the entry and data byte order. A64 code is always little-endian.
-        let stored_order = if matches!(self.addend, Addend::Aarch64(_)) {
-            Endian::Little
+        let stored_order = if matches!(self.addend, Addend::Arm(_) | Addend::Aarch64(_)) {
+            instruction_endian
         } else {
             endian
         };
         let raw = integer(bytes, stored_order);
         let addend = match self.addend {
+            Addend::Arm(instruction) => {
+                let addend = instruction
+                    .addend(bytes, instruction_endian)
+                    .ok_or("affected place does not encode the expected Arm instruction")?;
+                if explicit {
+                    return Ok(format!("; stored instruction=0x{raw:08X}"));
+                }
+                format!("implicit addend={addend}")
+            }
             Addend::Aarch64(instruction) => {
                 let word = raw as u32;
                 let addend = instruction
@@ -253,11 +334,13 @@ impl<'a> Tables<'a> {
             Err(error @ FormatError::Document(_)) => return Err(error),
             Err(_) => false,
         };
+        let canceled = reader.canceled;
         self.metadata.borrow_mut().contents(
             self.layout,
             section,
             legacy,
             reader.slice,
+            canceled,
             |at, bytes| reader.read_into_with_limit(at, bytes, self.limit),
         )
     }
@@ -453,13 +536,8 @@ fn ordinary<S: ByteSource>(
         let label = format!("Relocation[{}:{index}]", section.index);
         let (record, logical_record) = contents.record(relative, size, reader.slice)?;
         let at = record.offset.get() - reader.slice.offset.get();
-        let description = relocation_type(layout.raw_machine, layout.bitness, kind).or_else(|| {
-            if layout.raw_machine == 183 {
-                aarch64_instruction_relocation(layout.bitness, kind)
-            } else {
-                None
-            }
-        });
+        let description = relocation_type(layout.raw_machine, layout.bitness, kind)
+            .or_else(|| instruction_relocation(layout.raw_machine, layout.bitness, kind));
         let supported_info = matches!(
             (layout.raw_machine, layout.bitness),
             (3 | 40, 32) | (62 | 183, 32 | 64)
@@ -488,11 +566,17 @@ fn ordinary<S: ByteSource>(
                 detail.push_str("; NONE has no affected bytes");
             } else {
                 let affected_span =
-                    logical_affected(reader, tables, section, offset, ty.width, ty.aligned)
+                    logical_affected(reader, tables, section, offset, ty.width, ty.alignment)
                         .and_then(|logical| match logical {
                             Some((contents, location)) => Ok((None, Some((contents, location)))),
                             None => affected(
-                                reader, image, tables, section, offset, ty.width, ty.aligned,
+                                reader,
+                                image,
+                                tables,
+                                section,
+                                offset,
+                                ty.width,
+                                ty.alignment,
                             )
                             .map(|span| (Some(span), None)),
                         });
@@ -510,7 +594,7 @@ fn ordinary<S: ByteSource>(
                                 "; stored TLS initialization template, not a runtime TLS address",
                             );
                         }
-                        if !explicit || matches!(ty.addend, Addend::Aarch64(_)) {
+                        if !explicit || matches!(ty.addend, Addend::Arm(_) | Addend::Aarch64(_)) {
                             let mut stored = [0; 8];
                             let bytes = &mut stored[..ty.width as usize];
                             if let Some((data, location)) = logical {
@@ -524,7 +608,22 @@ fn ordinary<S: ByteSource>(
                                     limit,
                                 )?;
                             }
-                            match ty.stored_detail(bytes, layout.endian, explicit) {
+                            let instruction_endian = if layout.raw_machine == 183
+                                || (layout.raw_machine == 40
+                                    && layout.bitness == 32
+                                    && matches!(layout.file_type, 2 | 3)
+                                    && layout.flags & super::EF_ARM_BE8 != 0)
+                            {
+                                Endian::Little
+                            } else {
+                                layout.endian
+                            };
+                            match ty.stored_detail(
+                                bytes,
+                                layout.endian,
+                                instruction_endian,
+                                explicit,
+                            ) {
                                 Ok(value) => detail.push_str(&value),
                                 Err(reason) => {
                                     target = None;
@@ -647,7 +746,7 @@ fn logical_affected<S: ByteSource>(
     relocation: &Section,
     offset: u64,
     width: u64,
-    aligned: bool,
+    alignment: u64,
 ) -> Result<Option<(Contents, LogicalLocation)>, TargetError> {
     if tables.layout.file_type != 1 || relocation.info == 0 {
         return Ok(None);
@@ -656,7 +755,7 @@ fn logical_affected<S: ByteSource>(
     if section.flags & SHF_COMPRESSED == 0 && !tables.is_legacy(reader, section)? {
         return Ok(None);
     }
-    if aligned && !offset.is_multiple_of(width) {
+    if !offset.is_multiple_of(alignment) {
         return Err("decoded relocation target is misaligned for this psABI".into());
     }
     let contents = tables.contents(reader, section)?;
@@ -671,12 +770,12 @@ fn affected<S: ByteSource>(
     relocation: &Section,
     address: u64,
     width: u64,
-    aligned: bool,
+    alignment: u64,
 ) -> Result<FileRange, TargetError> {
     let Tables {
         layout, sections, ..
     } = tables;
-    if aligned && !address.is_multiple_of(width) {
+    if !address.is_multiple_of(alignment) {
         return Err("dynamic relocation target is misaligned for this psABI".into());
     }
     let section = (relocation.info != 0).then(|| &sections[relocation.info as usize]);
@@ -1111,7 +1210,7 @@ fn relr_record<S: ByteSource>(
         "RELR encoded word=0x{raw:X}; bit={bit}; link-time VA=0x{address:X}; affected width={width}; no runtime load bias applied"
     );
     // RELR only requires an even direct address, not pointer-sized alignment.
-    let (target, status) = match affected(reader, image, tables, section, address, width, false) {
+    let (target, status) = match affected(reader, image, tables, section, address, width, 1) {
         Ok(span) => {
             let mut bytes = [0; 8];
             reader.read_into_with_limit(
@@ -1186,6 +1285,31 @@ pub(crate) fn relocation_width(machine: u16, bits: u8, kind: u32) -> Option<u64>
 
 // Instruction relocations describe a place in the section inventory. Keep
 // these types separate from the dynamic pointer write-width catalog.
+fn instruction_relocation(machine: u16, bits: u8, kind: u32) -> Option<Type> {
+    match (machine, bits) {
+        (40, 32) => arm_instruction_relocation(kind),
+        (183, 32 | 64) => aarch64_instruction_relocation(bits, kind),
+        _ => None,
+    }
+}
+
+fn arm_instruction_relocation(kind: u32) -> Option<Type> {
+    use ArmInstruction::{Call, Jump, ThumbCall, ThumbJump};
+    let (name, instruction, alignment) = match kind {
+        10 => ("R_ARM_THM_CALL", ThumbCall, 2),
+        28 => ("R_ARM_CALL", Call, 4),
+        29 => ("R_ARM_JUMP24", Jump, 4),
+        30 => ("R_ARM_THM_JUMP24", ThumbJump, 2),
+        _ => return None,
+    };
+    Some(Type {
+        name,
+        width: 4,
+        addend: Addend::Arm(instruction),
+        alignment,
+    })
+}
+
 fn aarch64_instruction_relocation(bits: u8, kind: u32) -> Option<Type> {
     use Aarch64Instruction::{
         AddLow12, Adr, Adrp, Call, ConditionalBranch, GotLoad32Low12, GotLoad64Low12, Jump,
@@ -1247,64 +1371,68 @@ fn aarch64_instruction_relocation(bits: u8, kind: u32) -> Option<Type> {
         name,
         width: 4,
         addend: Addend::Aarch64(instruction),
-        aligned: true,
+        alignment: 4,
     })
 }
 
 fn relocation_type(machine: u16, bits: u8, kind: u32) -> Option<Type> {
     use Addend::{Prel31, Scalar, Unused, Zero};
     let pointer = u64::from(bits / 8);
-    let (name, width, addend, aligned) = match (machine, bits, kind) {
-        (3, 32, 0) => ("R_386_NONE", 0, Unused, false),
-        (3, 32, 1) => ("R_386_32", 4, Scalar, false),
-        (3, 32, 2) => ("R_386_PC32", 4, Scalar, false),
-        (3, 32, 6) => ("R_386_GLOB_DAT", 4, Unused, false),
-        (3, 32, 7) => ("R_386_JMP_SLOT", 4, Unused, false),
-        (3, 32, 8) => ("R_386_RELATIVE", 4, Scalar, false),
-        (3, 32, 20) => ("R_386_16", 2, Scalar, false),
-        (3, 32, 21) => ("R_386_PC16", 2, Scalar, false),
-        (3, 32, 22) => ("R_386_8", 1, Scalar, false),
-        (3, 32, 23) => ("R_386_PC8", 1, Scalar, false),
-        (62, _, 0) => ("R_X86_64_NONE", 0, Unused, false),
-        (62, _, 1) => ("R_X86_64_64", 8, Scalar, false),
-        (62, _, 2) => ("R_X86_64_PC32", 4, Scalar, false),
-        (62, _, 6) => ("R_X86_64_GLOB_DAT", pointer, Unused, false),
-        (62, _, 7) => ("R_X86_64_JUMP_SLOT", pointer, Unused, false),
-        (62, _, 8) => ("R_X86_64_RELATIVE", pointer, Scalar, false),
-        (62, _, 10) => ("R_X86_64_32", 4, Scalar, false),
-        (62, _, 11) => ("R_X86_64_32S", 4, Scalar, false),
-        (62, _, 12) => ("R_X86_64_16", 2, Scalar, false),
-        (62, _, 13) => ("R_X86_64_PC16", 2, Scalar, false),
-        (62, _, 14) => ("R_X86_64_8", 1, Scalar, false),
-        (62, _, 15) => ("R_X86_64_PC8", 1, Scalar, false),
-        (62, 64, 24) => ("R_X86_64_PC64", 8, Scalar, false),
-        (40, 32, 0) => ("R_ARM_NONE", 0, Unused, false),
-        (40, 32, 2) => ("R_ARM_ABS32", 4, Scalar, false),
-        (40, 32, 3) => ("R_ARM_REL32", 4, Scalar, false),
-        (40, 32, 5) => ("R_ARM_ABS16", 2, Scalar, false),
-        (40, 32, 8) => ("R_ARM_ABS8", 1, Scalar, false),
-        (40, 32, 21) => ("R_ARM_GLOB_DAT", 4, Scalar, true),
-        (40, 32, 22) => ("R_ARM_JUMP_SLOT", 4, Zero, true),
-        (40, 32, 23) => ("R_ARM_RELATIVE", 4, Scalar, true),
-        (40, 32, 42) => ("R_ARM_PREL31", 4, Prel31, false),
-        (183, 32, 181) => ("R_AARCH64_P32_GLOB_DAT", 4, Scalar, true),
-        (183, 32, 182) => ("R_AARCH64_P32_JUMP_SLOT", 4, Zero, true),
-        (183, 64, 0 | 256) => ("R_AARCH64_NONE", 0, Unused, false),
-        (183, 64, 257) => ("R_AARCH64_ABS64", 8, Scalar, false),
-        (183, 64, 258) => ("R_AARCH64_ABS32", 4, Scalar, false),
-        (183, 64, 259) => ("R_AARCH64_ABS16", 2, Scalar, false),
-        (183, 64, 260) => ("R_AARCH64_PREL64", 8, Scalar, false),
-        (183, 64, 261) => ("R_AARCH64_PREL32", 4, Scalar, false),
-        (183, 64, 262) => ("R_AARCH64_PREL16", 2, Scalar, false),
-        (183, 64, 1025) => ("R_AARCH64_GLOB_DAT", 8, Scalar, true),
-        (183, 64, 1026) => ("R_AARCH64_JUMP_SLOT", 8, Zero, true),
-        (183, 64, 1027) => ("R_AARCH64_RELATIVE", 8, Scalar, true),
+    let (name, width, addend, alignment) = match (machine, bits, kind) {
+        (3, 32, 0) => ("R_386_NONE", 0, Unused, 1),
+        (3, 32, 1) => ("R_386_32", 4, Scalar, 1),
+        (3, 32, 2) => ("R_386_PC32", 4, Scalar, 1),
+        (3, 32, 6) => ("R_386_GLOB_DAT", 4, Unused, 1),
+        (3, 32, 7) => ("R_386_JMP_SLOT", 4, Unused, 1),
+        (3, 32, 8) => ("R_386_RELATIVE", 4, Scalar, 1),
+        (3, 32, 20) => ("R_386_16", 2, Scalar, 1),
+        (3, 32, 21) => ("R_386_PC16", 2, Scalar, 1),
+        (3, 32, 22) => ("R_386_8", 1, Scalar, 1),
+        (3, 32, 23) => ("R_386_PC8", 1, Scalar, 1),
+        (62, _, 0) => ("R_X86_64_NONE", 0, Unused, 1),
+        (62, _, 1) => ("R_X86_64_64", 8, Scalar, 1),
+        (62, _, 2) => ("R_X86_64_PC32", 4, Scalar, 1),
+        (62, 64, 4) => ("R_X86_64_PLT32", 4, Scalar, 1),
+        (62, _, 6) => ("R_X86_64_GLOB_DAT", pointer, Unused, 1),
+        (62, _, 7) => ("R_X86_64_JUMP_SLOT", pointer, Unused, 1),
+        (62, _, 8) => ("R_X86_64_RELATIVE", pointer, Scalar, 1),
+        (62, 64, 9) => ("R_X86_64_GOTPCREL", 4, Scalar, 1),
+        (62, _, 10) => ("R_X86_64_32", 4, Scalar, 1),
+        (62, _, 11) => ("R_X86_64_32S", 4, Scalar, 1),
+        (62, _, 12) => ("R_X86_64_16", 2, Scalar, 1),
+        (62, _, 13) => ("R_X86_64_PC16", 2, Scalar, 1),
+        (62, _, 14) => ("R_X86_64_8", 1, Scalar, 1),
+        (62, _, 15) => ("R_X86_64_PC8", 1, Scalar, 1),
+        (62, 64, 24) => ("R_X86_64_PC64", 8, Scalar, 1),
+        (62, 64, 41) => ("R_X86_64_GOTPCRELX", 4, Scalar, 1),
+        (62, 64, 42) => ("R_X86_64_REX_GOTPCRELX", 4, Scalar, 1),
+        (40, 32, 0) => ("R_ARM_NONE", 0, Unused, 1),
+        (40, 32, 2) => ("R_ARM_ABS32", 4, Scalar, 1),
+        (40, 32, 3) => ("R_ARM_REL32", 4, Scalar, 1),
+        (40, 32, 5) => ("R_ARM_ABS16", 2, Scalar, 1),
+        (40, 32, 8) => ("R_ARM_ABS8", 1, Scalar, 1),
+        (40, 32, 21) => ("R_ARM_GLOB_DAT", 4, Scalar, 4),
+        (40, 32, 22) => ("R_ARM_JUMP_SLOT", 4, Zero, 4),
+        (40, 32, 23) => ("R_ARM_RELATIVE", 4, Scalar, 4),
+        (40, 32, 42) => ("R_ARM_PREL31", 4, Prel31, 1),
+        (183, 32, 181) => ("R_AARCH64_P32_GLOB_DAT", 4, Scalar, 4),
+        (183, 32, 182) => ("R_AARCH64_P32_JUMP_SLOT", 4, Zero, 4),
+        (183, 64, 0 | 256) => ("R_AARCH64_NONE", 0, Unused, 1),
+        (183, 64, 257) => ("R_AARCH64_ABS64", 8, Scalar, 1),
+        (183, 64, 258) => ("R_AARCH64_ABS32", 4, Scalar, 1),
+        (183, 64, 259) => ("R_AARCH64_ABS16", 2, Scalar, 1),
+        (183, 64, 260) => ("R_AARCH64_PREL64", 8, Scalar, 1),
+        (183, 64, 261) => ("R_AARCH64_PREL32", 4, Scalar, 1),
+        (183, 64, 262) => ("R_AARCH64_PREL16", 2, Scalar, 1),
+        (183, 64, 1025) => ("R_AARCH64_GLOB_DAT", 8, Scalar, 8),
+        (183, 64, 1026) => ("R_AARCH64_JUMP_SLOT", 8, Zero, 8),
+        (183, 64, 1027) => ("R_AARCH64_RELATIVE", 8, Scalar, 8),
         _ => return None,
     };
     Some(Type {
         name,
         width,
         addend,
-        aligned,
+        alignment,
     })
 }

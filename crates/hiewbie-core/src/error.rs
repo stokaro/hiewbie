@@ -28,6 +28,8 @@ pub enum Error {
     Analysis(String),
     /// An interactive command is unavailable in the current editor state.
     Unavailable(&'static str),
+    /// A bounded operation was canceled before it could publish a result.
+    Canceled(&'static str),
     /// A textual instruction could not be assembled.
     Assembly(AssemblyError),
     /// A Crypt program, byte range, or preview is invalid.
@@ -84,6 +86,7 @@ impl fmt::Display for Error {
             ),
             Self::Analysis(reason) => formatter.write_str(reason),
             Self::Unavailable(reason) => formatter.write_str(reason),
+            Self::Canceled(operation) => write!(formatter, "{operation} canceled"),
             Self::Assembly(error) => error.fmt(formatter),
             Self::Transform(error) => error.fmt(formatter),
             Self::Block(reason) => formatter.write_str(reason),

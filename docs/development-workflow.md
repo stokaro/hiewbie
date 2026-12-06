@@ -123,6 +123,19 @@ python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 ```
 
+To record the generated universal Mach-O signature-review scenario separately,
+use:
+
+```sh
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie \
+  --only-universal-signature \
+  --record-universal-signature docs/evidence/native-universal-signature.cast
+```
+
+The scenario stages a covered-byte edit in one generated member, reviews every
+affected member independently of the selected slice, saves through the ordinary
+path, and reopens the exact bytes. The recording is sanitized before publication.
+
 The sparse save scenario waits for checkpoint-sync feedback and partial
 full-image staging, then requires Escape to report completed cancellation
 within one second, including PTY settling. It verifies the source entry,

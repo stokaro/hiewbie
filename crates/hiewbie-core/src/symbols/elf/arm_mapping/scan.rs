@@ -411,6 +411,7 @@ mod tests {
                     },
                     read_bytes: 0,
                     text_bytes: 0,
+                    canceled: None,
                 };
                 let mut scan = MappingSymbolScan::new(
                     &reader,
@@ -481,6 +482,7 @@ mod tests {
             },
             read_bytes: 0,
             text_bytes: 0,
+            canceled: None,
         };
         let mut scan = MappingSymbolScan::new(
             &reader,

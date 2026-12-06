@@ -1,6 +1,7 @@
 //! Shared, bounded interpretation state. No terminal or host-CPU assumptions.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::formats::{
     self, BinaryFormat, DosAddress, Endian, EntryMode, Executable, FileRange, Machine, NeAddress,
@@ -230,7 +231,72 @@ pub(crate) struct Analysis {
     thumb_boundaries: BTreeMap<FileOffset, (VirtualAddress, ThumbItState)>,
 }
 
+fn check_analysis_canceled(canceled: Option<&AtomicBool>) -> Result<(), Error> {
+    if canceled.is_some_and(|canceled| canceled.load(Ordering::Acquire)) {
+        Err(Error::Canceled("analysis preparation"))
+    } else {
+        Ok(())
+    }
+}
+
+fn inspect_symbols<S: ByteSource>(
+    document: &mut Document<S>,
+    image: Option<&Executable>,
+    analysis_problem: Option<&str>,
+    canceled: Option<&AtomicBool>,
+) -> Result<(Option<SymbolTable>, Option<String>), Error> {
+    check_analysis_canceled(canceled)?;
+    let Some(image) = image else {
+        return Ok((
+            None,
+            Some(analysis_problem.map_or_else(
+                || "no executable symbol tables are available in raw interpretation".into(),
+                str::to_owned,
+            )),
+        ));
+    };
+    let inspected = match canceled {
+        Some(canceled) => symbols::inspect_cancellable(document, image, canceled),
+        None => symbols::inspect(document, image),
+    };
+    match inspected {
+        Ok(symbols) => Ok((Some(symbols), None)),
+        Err(formats::FormatError::Document(Error::Canceled(operation))) => {
+            Err(Error::Canceled(operation))
+        }
+        Err(error) => Ok((None, Some(error.to_string()))),
+    }
+}
+
+pub(crate) enum PreparedAnalysis {
+    Current,
+    Symbols {
+        revision: DocumentRevision,
+        interpretation: Interpretation,
+        symbols: Option<SymbolTable>,
+        problem: Option<String>,
+    },
+    Full {
+        revision: DocumentRevision,
+        interpretation: Interpretation,
+        selected_slice: Option<usize>,
+        executable: Box<Option<Executable>>,
+        problem: Option<String>,
+        symbols: Option<SymbolTable>,
+        symbol_problem: Option<String>,
+        symbols_loaded: bool,
+    },
+}
+
 impl Analysis {
+    pub(crate) fn needs_preparation<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        include_symbols: bool,
+    ) -> bool {
+        !self.is_current(document) || (include_symbols && !self.symbols_loaded)
+    }
+
     pub(crate) fn reference_context(&self) -> (Interpretation, Option<DecodeMode>) {
         (
             self.interpretation,
@@ -287,42 +353,171 @@ impl Analysis {
     }
 
     pub fn refresh<S: ByteSource>(&mut self, document: &mut Document<S>) {
-        if self.is_current(document) {
-            return;
+        if let Err(error) = self.refresh_with_cancel(document, false, None) {
+            self.invalidate();
+            self.problem = Some(error.to_string());
         }
-        self.symbol_mode = None;
-        self.executable = None;
-        self.loader_relocations_loaded = false;
-        self.elf_reference_mappings = None;
-        self.cancel_reference_preparation();
-        self.elf_branch_pointers = None;
-        self.pe_import_spans = None;
-        self.pe_code_imports = None;
-        self.problem = None;
-        self.clear_symbols();
-        self.reset_code_window();
-        if self.interpretation.dos_com {
-            self.executable = Some(formats::com_image(document.generation(), document.len()));
-        } else if !self.interpretation.raw {
-            let inspected =
-                formats::inspect(document, self.interpretation.slice).or_else(|error| {
-                    if !matches!(error, formats::FormatError::InvalidSlice { .. }) {
-                        return Err(error);
-                    }
-                    let image = formats::inspect(document, None)?.ok_or(error)?;
-                    // Pending edits can temporarily remove the preferred ordinal.
-                    // Keep it until those edits are discarded or saved.
-                    if !document.is_dirty() {
-                        self.interpretation.slice = None;
-                    }
-                    Ok(Some(image))
+    }
+
+    pub(crate) fn prepare_cancellable<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        include_symbols: bool,
+        canceled: &AtomicBool,
+    ) -> Result<PreparedAnalysis, Error> {
+        self.prepare_with_cancel(document, include_symbols, Some(canceled))
+    }
+
+    fn refresh_with_cancel<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        include_symbols: bool,
+        canceled: Option<&AtomicBool>,
+    ) -> Result<(), Error> {
+        let prepared = self.prepare_with_cancel(document, include_symbols, canceled)?;
+        self.apply_prepared(document, prepared)
+    }
+
+    fn prepare_with_cancel<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        include_symbols: bool,
+        canceled: Option<&AtomicBool>,
+    ) -> Result<PreparedAnalysis, Error> {
+        check_analysis_canceled(canceled)?;
+        if self.is_current(document) {
+            if include_symbols && !self.symbols_loaded {
+                let (symbols, symbol_problem) = inspect_symbols(
+                    document,
+                    self.executable.as_ref(),
+                    self.problem.as_deref(),
+                    canceled,
+                )?;
+                check_analysis_canceled(canceled)?;
+                return Ok(PreparedAnalysis::Symbols {
+                    revision: document.revision()?,
+                    interpretation: self.interpretation,
+                    symbols,
+                    problem: symbol_problem,
                 });
+            }
+            return Ok(PreparedAnalysis::Current);
+        }
+
+        let mut selected_slice = self.interpretation.slice;
+        let (executable, problem) = if self.interpretation.dos_com {
+            (
+                Some(formats::com_image(document.generation(), document.len())),
+                None,
+            )
+        } else if self.interpretation.raw {
+            (None, None)
+        } else {
+            let inspect = |document: &mut Document<S>, slice| match canceled {
+                Some(canceled) => formats::inspect_cancellable(document, slice, canceled),
+                None => formats::inspect(document, slice),
+            };
+            let inspected = inspect(document, selected_slice).or_else(|error| {
+                if !matches!(error, formats::FormatError::InvalidSlice { .. }) {
+                    return Err(error);
+                }
+                let image = inspect(document, None)?.ok_or(error)?;
+                // Pending edits can temporarily remove the preferred ordinal.
+                // Keep it until those edits are discarded or saved.
+                if !document.is_dirty() {
+                    selected_slice = None;
+                }
+                Ok(Some(image))
+            });
             match inspected {
-                Ok(executable) => self.executable = executable,
-                Err(error) => self.problem = Some(error.to_string()),
+                Ok(executable) => (executable, None),
+                Err(formats::FormatError::Document(Error::Canceled(operation))) => {
+                    return Err(Error::Canceled(operation));
+                }
+                Err(error) => (None, Some(error.to_string())),
+            }
+        };
+
+        let (symbols, symbol_problem, symbols_loaded) = if include_symbols {
+            let (symbols, problem) =
+                inspect_symbols(document, executable.as_ref(), problem.as_deref(), canceled)?;
+            (symbols, problem, true)
+        } else {
+            (None, None, false)
+        };
+        check_analysis_canceled(canceled)?;
+
+        Ok(PreparedAnalysis::Full {
+            revision: document.revision()?,
+            interpretation: self.interpretation,
+            selected_slice,
+            executable: Box::new(executable),
+            problem,
+            symbols,
+            symbol_problem,
+            symbols_loaded,
+        })
+    }
+
+    pub(crate) fn apply_prepared<S: ByteSource>(
+        &mut self,
+        document: &Document<S>,
+        prepared: PreparedAnalysis,
+    ) -> Result<(), Error> {
+        match prepared {
+            PreparedAnalysis::Current => Ok(()),
+            PreparedAnalysis::Symbols {
+                revision,
+                interpretation,
+                symbols,
+                problem,
+            } => {
+                if !revision.matches(document)
+                    || self.interpretation != interpretation
+                    || !self.is_current(document)
+                {
+                    return Err(Error::Analysis(
+                        "symbol inspection completed for a stale document or interpretation".into(),
+                    ));
+                }
+                self.symbols = symbols;
+                self.symbol_problem = problem;
+                self.symbols_loaded = true;
+                Ok(())
+            }
+            PreparedAnalysis::Full {
+                revision,
+                interpretation,
+                selected_slice,
+                executable,
+                problem,
+                symbols,
+                symbol_problem,
+                symbols_loaded,
+            } => {
+                if !revision.matches(document) || self.interpretation != interpretation {
+                    return Err(Error::Analysis(
+                        "analysis completed for a stale document or interpretation".into(),
+                    ));
+                }
+                self.symbol_mode = None;
+                self.loader_relocations_loaded = false;
+                self.elf_reference_mappings = None;
+                self.cancel_reference_preparation();
+                self.elf_branch_pointers = None;
+                self.pe_import_spans = None;
+                self.pe_code_imports = None;
+                self.reset_code_window();
+                self.interpretation.slice = selected_slice;
+                self.executable = *executable;
+                self.problem = problem;
+                self.symbols = symbols;
+                self.symbol_problem = symbol_problem;
+                self.symbols_loaded = symbols_loaded;
+                self.revision = Some(revision);
+                Ok(())
             }
         }
-        self.revision = document.revision().ok();
     }
 
     fn clear_symbols(&mut self) {
@@ -332,21 +527,9 @@ impl Analysis {
     }
 
     pub fn refresh_symbols<S: ByteSource>(&mut self, document: &mut Document<S>) {
-        self.refresh(document);
-        if self.symbols_loaded && self.is_current(document) {
-            return;
-        }
-        self.clear_symbols();
-        self.symbols_loaded = true;
-        let Some(image) = self.executable.as_ref() else {
-            self.symbol_problem = Some(self.problem.clone().unwrap_or_else(|| {
-                "no executable symbol tables are available in raw interpretation".into()
-            }));
-            return;
-        };
-        match symbols::inspect(document, image) {
-            Ok(symbols) => self.symbols = Some(symbols),
-            Err(error) => self.symbol_problem = Some(error.to_string()),
+        if let Err(error) = self.refresh_with_cancel(document, true, None) {
+            self.invalidate();
+            self.problem = Some(error.to_string());
         }
     }
 

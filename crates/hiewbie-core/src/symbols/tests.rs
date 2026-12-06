@@ -16,6 +16,7 @@ fn reader(document: &mut Document<MemorySource>, slice: FileRange) -> Reader<'_,
         slice,
         read_bytes: 0,
         text_bytes: 0,
+        canceled: None,
     }
 }
 

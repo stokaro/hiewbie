@@ -1,6 +1,12 @@
-use std::{collections::VecDeque, fmt, sync::Arc};
+use std::{
+    collections::VecDeque,
+    fmt,
+    sync::{Arc, atomic::AtomicBool},
+};
 
-use crate::analysis::{Analysis, CodeWindow, Location, LocationKind, analysis_error};
+use crate::analysis::{
+    Analysis, CodeWindow, Location, LocationKind, PreparedAnalysis, analysis_error,
+};
 use crate::assembly::{self, AssemblyError, CompiledInstruction};
 use crate::block::{
     BlockBoundary, BlockMark, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
@@ -41,6 +47,12 @@ use crate::{
 pub struct FileLayoutSnapshot {
     revision: DocumentRevision,
     layout: FileLayout,
+}
+
+/// A complete private analysis result for one document revision. Frontends
+/// publish it only after their final cancellation/event drain.
+pub struct AnalysisPreparation {
+    prepared: PreparedAnalysis,
 }
 
 impl FileLayoutSnapshot {
@@ -99,6 +111,7 @@ mod block_import;
 mod block_transfer;
 mod catalog;
 mod cursor_offsets;
+mod header_field_edit;
 mod integer_edit;
 mod pe_checksum;
 mod script;
@@ -113,6 +126,7 @@ pub use catalog::{
     CommandRequestError, NamedCommandError, command_info, resolve_command,
 };
 pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
+pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 pub use script::{CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep};
@@ -189,6 +203,10 @@ pub enum Command {
     OpenIntegerEdit(IntegerEditor),
     WriteInteger {
         target: IntegerTarget,
+        value: u64,
+    },
+    WriteHeaderField {
+        target: HeaderFieldTarget,
         value: u64,
     },
     OpenAssembly,
@@ -486,6 +504,31 @@ impl<S: ByteSource> Editor<S> {
         } else {
             self.analysis.refresh(&mut self.document);
         }
+    }
+
+    /// Prepare format metadata privately and publish it only if the operation
+    /// remains current and uncanceled. Symbol rows are included on request.
+    pub fn prepare_analysis(
+        &mut self,
+        include_symbols: bool,
+        canceled: &AtomicBool,
+    ) -> Result<AnalysisPreparation, Error> {
+        self.analysis
+            .prepare_cancellable(&mut self.document, include_symbols, canceled)
+            .map(|prepared| AnalysisPreparation { prepared })
+    }
+
+    /// Adopt a complete preparation only if its captured document revision is
+    /// still current. A stale completion leaves the active analysis untouched.
+    pub fn apply_analysis(&mut self, preparation: AnalysisPreparation) -> Result<(), Error> {
+        self.analysis
+            .apply_prepared(&self.document, preparation.prepared)
+    }
+
+    #[must_use]
+    pub fn analysis_preparation_needed(&self, include_symbols: bool) -> bool {
+        self.analysis
+            .needs_preparation(&self.document, include_symbols)
     }
 
     /// Inspect a bounded range map for the current executable interpretation.
@@ -2161,6 +2204,9 @@ impl<S: ByteSource> Editor<S> {
                 });
             }
             Command::WriteInteger { target, value } => self.write_integer(target, value)?,
+            Command::WriteHeaderField { target, value } => {
+                self.write_header_field(target, value)?;
+            }
             Command::OpenAssembly => {
                 self.assembly_site()?;
                 return Ok(Effect::OpenAssembly);

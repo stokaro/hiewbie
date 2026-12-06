@@ -49,7 +49,9 @@ pub(super) struct PatchBrowser {
     before: String,
     after: String,
     message: Option<String>,
-    signature: Option<String>,
+    signature: Vec<String>,
+    signature_first: usize,
+    signature_rows: usize,
     export: Option<ExportPrompt>,
     progress: Option<String>,
     pub(super) help: Option<Help>,
@@ -83,15 +85,11 @@ impl<S: ByteSource> Ui<S> {
         }
         match PatchPlan::new(self.editor.document()) {
             Ok(plan) => {
-                let selected_slice = self
-                    .editor
-                    .executable()
-                    .and_then(|image| image.selected_slice);
-                let signature =
-                    match plan.signature_impact(self.editor.document_mut(), selected_slice) {
-                        Ok(impact) => impact.map(|value| value.to_string()),
-                        Err(_) => Some("Signature impact is unavailable for the source.".into()),
-                    };
+                let signature = match plan.signature_assessment(self.editor.document_mut()) {
+                    Ok(Some(assessment)) => assessment.lines(),
+                    Ok(None) => Vec::new(),
+                    Err(_) => vec!["Signature impact is unavailable for the source.".into()],
+                };
                 let mut browser = PatchBrowser {
                     plan,
                     selected: 0,
@@ -101,6 +99,8 @@ impl<S: ByteSource> Ui<S> {
                     after: String::new(),
                     message: None,
                     signature,
+                    signature_first: 0,
+                    signature_rows: 1,
                     export: None,
                     progress: None,
                     help: None,
@@ -277,6 +277,35 @@ impl<S: ByteSource> Ui<S> {
             };
             self.dialog = Some(Dialog::Patches(browser));
             return action;
+        }
+        if key.modifiers == KeyModifiers::SHIFT && !browser.signature.is_empty() {
+            let last_page = browser
+                .signature
+                .len()
+                .saturating_sub(browser.signature_rows);
+            match key.code {
+                KeyCode::Home => browser.signature_first = 0,
+                KeyCode::End => browser.signature_first = last_page,
+                KeyCode::PageUp => {
+                    browser.signature_first = browser
+                        .signature_first
+                        .saturating_sub(browser.signature_rows);
+                }
+                KeyCode::PageDown => {
+                    browser.signature_first = browser
+                        .signature_first
+                        .saturating_add(browser.signature_rows)
+                        .min(last_page);
+                }
+                _ => {}
+            }
+            if matches!(
+                key.code,
+                KeyCode::Home | KeyCode::End | KeyCode::PageUp | KeyCode::PageDown
+            ) {
+                self.dialog = Some(Dialog::Patches(browser));
+                return UiAction::Continue;
+            }
         }
         if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
             let previous = browser.selected;
@@ -501,7 +530,14 @@ impl PatchBrowser {
                 row(body, 1),
             );
         }
-        let advisory = u16::from(self.signature.is_some() && body.height >= 8);
+        let signature_capacity = usize::from(body.height.saturating_sub(7)).min(8);
+        let advisory = (self.signature.len() + usize::from(self.signature.len() > 1))
+            .min(signature_capacity) as u16;
+        let signature_header = self.signature.len() > 1 && advisory > 1;
+        self.signature_rows = usize::from(advisory) - usize::from(signature_header);
+        self.signature_first = self
+            .signature_first
+            .min(self.signature.len().saturating_sub(self.signature_rows));
         self.rows = usize::from(body.height.saturating_sub(7 + advisory)).max(1);
         self.first = self.first.min(self.selected);
         self.first = self.first.max(self.selected.saturating_sub(self.rows - 1));
@@ -536,13 +572,32 @@ impl PatchBrowser {
                 row(body, 2),
             );
         }
-        if advisory != 0
-            && let Some(signature) = &self.signature
-        {
-            frame.render_widget(
-                Paragraph::new(signature.as_str()).style(PANEL),
-                row(body, body.height - 5),
-            );
+        if advisory != 0 {
+            let first = body.height - 4 - advisory;
+            let mut line = first;
+            if signature_header {
+                let end = (self.signature_first + self.signature_rows).min(self.signature.len());
+                frame.render_widget(
+                    Paragraph::new(format!(
+                        "Signature outcomes {}-{}/{} | Shift+PgUp/PgDn",
+                        self.signature_first + 1,
+                        end,
+                        self.signature.len()
+                    ))
+                    .style(PANEL),
+                    row(body, line),
+                );
+                line += 1;
+            }
+            for text in self
+                .signature
+                .iter()
+                .skip(self.signature_first)
+                .take(self.signature_rows)
+            {
+                frame.render_widget(Paragraph::new(text.as_str()).style(PANEL), row(body, line));
+                line += 1;
+            }
         }
         if body.height >= 7 {
             for (line, text) in [

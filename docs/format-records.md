@@ -507,7 +507,15 @@ records expose exact source spans. The root image retains the segmented
 address and relocation mapping. The [paired nested-overlay replay](evidence/hiew-8.63-windows-dos-mz.json)
 matched the DOS dialog cells in 30 Windows frames at 80×25 and 100×35.
 The native macOS replay verified the same navigation and C-n Prev.
-Structured header editing remains open.
+F3 Edit now opens only the selected root or overlay header's numeric fields.
+Each target retains its exact two-byte span, expected value, byte order, and
+document generation. The first Enter previews a fixed-width hexadecimal value;
+the second stages one ordinary overwrite. Escape, invalid values, read-only
+mode, stale rows, and forged targets preserve every byte and the navigation
+history. Successful edits refresh Image, Entry, and GoOvr targets. An edit that
+invalidates the signature retains raw access, and Undo restores structured
+inspection. The [licensed HIEW comparison](evidence/hiew-8.63-windows-header-editing.json)
+records the root and overlay F3/F9 workflow at 80×25 and 100×35.
 
 ### Headerless DOS COM
 
@@ -972,6 +980,15 @@ The [generated fixtures](../tests/fixtures/netware_images.rs) and
 these tables, mutations and navigation. The [native replay](evidence/native-netware.cast)
 covers the basic navigation and byte save.
 
+F3 Edit filters the field list to checked NetWare numeric fields. Fixed-header
+and present optional-version fields use their exact one-, two-, four-, or
+eight-byte backing and little-endian order. Preview and confirmation stage one
+ordinary overwrite, refresh the summary and procedure targets, and remain
+reversible with Undo and Redo. Absent or clipped optional metadata is not
+invented. Truncated records, unsupported versions, and the opaque packed marker
+remain raw. The same generated NLM, LAN, and DSK controls back the
+[licensed HIEW comparison](evidence/hiew-8.63-windows-header-editing.json).
+
 After the variable header, the reader checks up to 32 adjacent version,
 copyright, extended, and vendor records. The first declared payload or
 counted loader table bounds the header area. An unknown marker stops
@@ -1216,7 +1233,7 @@ and [universal header layouts](https://github.com/apple-oss-distributions/xnu/bl
 | `LC_UNIXTHREAD` | Supported PC state selects the entry when `LC_MAIN` is absent | Unknown flavors and malformed state tables retain raw command bytes. Duplicate declarations leave the process entry unavailable. |
 | `LC_THREAD` | Supported PC/state fields and checked PC target for thread context | A malformed state table retains the raw command and preserves independent records and mappings. |
 | `LC_SYMTAB` | Descriptor and checked table ranges, referenced nlist metadata | Wrong-size and duplicate descriptors retain raw command bytes. Malformed table ranges remain a local diagnostic. Other image mappings remain available. |
-| `LC_DYSYMTAB` | Descriptor fields, six checked raw table ranges, and external and local relocation words. Symbols exposes indirect indices and checked slot/stub targets. | Wrong-size and duplicate declarations retain raw command bytes. Module, table-of-contents, and external-reference contents remain raw. Dynamic relocation bases require loader state. |
+| `LC_DYSYMTAB` | Descriptor fields, six checked raw table ranges, decoded 32/64-bit module rows, table-of-contents links, external-reference words, and external and local relocation words. Module rows expose the checked name, symbol/reference/relocation ranges, init/term fields, and Objective-C metadata. Symbols exposes indirect indices and checked slot/stub targets. | Wrong-size and duplicate declarations retain raw command bytes. Invalid semantic links retain their exact entry and diagnostic without suppressing independent links. Dynamic relocation bases require loader state. |
 | `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
 | Firmware `__TEXT,__chain_starts` | The section descriptor retains the raw table. Symbols exposes the format/count header, checked start offsets, and exact stored rebase words. `Reserved1` selects the file or virtual offset domain relative to `__TEXT`. | Supports formats 5, 6, and 7. A virtual chain stays within its segment. Unsupported or malformed chains retain raw bytes and withhold affected reference results. |
 | `LC_CODE_SIGNATURE` | Stored file offset and size, checked signature blob, and contiguous declared code coverage when a supported CodeDirectory supplies it | Cryptographic validity is unavailable. Invalid or duplicate declarations retain a diagnostic. |
@@ -1278,13 +1295,32 @@ describe entries in `LC_SYMTAB`.
 | `Dysymtab.ExternalRelocations` | `ExternalRelocationOffset`, `ExternalRelocationCount` | 8 |
 | `Dysymtab.LocalRelocations` | `LocalRelocationOffset`, `LocalRelocationCount` | 8 |
 
+A checked module row is named `Dysymtab.Module[n]`. Its record covers the
+complete 52- or 56-byte stored layout and its primary target is the bounded
+module name in `LC_SYMTAB`. Separate child rows expose the exact two-word
+descriptors and checked spans for external definitions, external references,
+local symbols, and external relocations. `InitTerm` preserves both packed
+indices and counts. `ObjcModuleInfo` follows the complete uniquely file-backed
+virtual span; an absent or ambiguous mapping remains explicit.
+
+Each `Dysymtab.Toc[n]` contributes separate symbol and module rows, so one bad
+index cannot hide the other destination. Each
+`Dysymtab.ExternalReference[n].Symbol` decodes the byte-order-dependent 24-bit
+symbol index and 8-bit flags and follows the exact nlist record. A missing or
+damaged `LC_SYMTAB`, invalid name, out-of-range index, or unavailable companion
+table keeps the stored entry with an unsupported destination and local
+diagnostic. Overlapping semantic tables are not decoded, but their raw rows and
+independent nonoverlapping tables remain available.
+
 A span over the Mach-O headers or past the selected member's end
 keeps its descriptor and an explanation. Other tables and load mappings
 remain available. The file range view can export the stored bytes without
 giving them virtual addresses. Whole-table rows remain available when the
 per-relocation record budget prevents decoding individual entries, subject
 to the overall structure record limit. The command carries an omission note
-if that limit is reached.
+if that limit is reached, and semantic entry decoding reports its own completed
+count. All entry and destination ranges use complete-file offsets in a selected
+fat member, including sparse fat64 members above 4 GiB.
 [Apple dynamic symbol table layout](https://raw.githubusercontent.com/apple-oss-distributions/xnu/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h#L863).
 
 Linked data-in-code offsets are relative to the virtual address of the
@@ -1430,10 +1466,14 @@ Regression sources are:
   checked in both widths and byte orders. A mismatched section count tests
   exact raw payload ranges, earlier and later mappings, and relocation
   references with available and unavailable section ordinals. Dynamic symbol
-  table tests cover the six distinct ranges, independent recovery when one
-  table fails, and retention of checked file ranges under record pressure.
-  CLI tests navigate the module descriptor and export its exact bytes in a
-  selected universal member. Fixtures are constructed in
+  table tests cover the six distinct ranges; 32/64-bit module, table-of-contents,
+  and external-reference entries in both byte orders; exact cross-links;
+  sparse fat64 members above 4 GiB; truncated, oversized, overlapping, and
+  malformed tables; and retention of checked file ranges under record pressure.
+  CLI tests expose the same semantic rows, navigate their exact records and
+  destinations, reject unavailable targets without changing cursor or history,
+  and invalidate selections after an edit, Undo, and member switch. They also
+  export the raw module table in a selected universal member. Fixtures are constructed in
   [macho_images.rs](../tests/fixtures/macho_images.rs)
   and [macho_records.rs](../tests/fixtures/macho_records.rs).
 - [Sparse universal tests](../crates/hiewbie-core/src/formats/tests.rs) use a

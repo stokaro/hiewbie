@@ -88,13 +88,22 @@ pub fn file_tail_sample(cpu: u32, big: bool) -> Vec<u8> {
 #[allow(dead_code, reason = "Shared by format and headless tests")]
 pub fn dysymtab_sample(cpu: u32, big: bool) -> (Vec<u8>, usize) {
     let mut bytes = object(cpu, big, &[]);
+    let wide = cpu & 0x0100_0000 != 0;
     let mut command = [0; 80];
     put32(&mut bytes, 12, 6, big); // MH_DYLIB.
     put32(&mut command, 0, 0xb, big);
     put32(&mut command, 4, 80, big);
+    for (relative, value) in [
+        (8, 1), // One local symbol starting at nlist[1].
+        (12, 1),
+        (16, 0), // One external definition starting at nlist[0].
+        (20, 1),
+    ] {
+        put32(&mut command, relative, value, big);
+    }
     for (index, (offset, width)) in [
         (0x768, 8),
-        (0x778, if cpu & 0x0100_0000 == 0 { 52 } else { 56 }),
+        (0x778, if wide { 56 } else { 52 }),
         (0x7b4, 4),
         (0x7c4, 4),
         (0x7d0, 8),
@@ -107,6 +116,42 @@ pub fn dysymtab_sample(cpu: u32, big: bool) -> (Vec<u8>, usize) {
         put32(&mut command, 36 + index * 8, 1, big);
         bytes[offset..offset + width].fill(0xa0 + index as u8);
     }
+
+    // One independently useful record in each legacy semantic table. The
+    // values deliberately cross-link to both nlist records, the module row,
+    // the external-reference row, the dynamic relocation row, and mapped
+    // Objective-C metadata.
+    put32(&mut bytes, 0x768, 0, big);
+    put32(&mut bytes, 0x76c, 0, big);
+    for (relative, value) in [
+        (0, 16), // "module" in the LC_SYMTAB string table.
+        (4, 0),
+        (8, 1),
+        (12, 0),
+        (16, 1),
+        (20, 1),
+        (24, 1),
+        (28, 0),
+        (32, 1),
+        (36, 2 | (3 << 16)),
+        (40, 1 | (2 << 16)),
+    ] {
+        put32(&mut bytes, 0x778 + relative, value, big);
+    }
+    if wide {
+        put32(&mut bytes, 0x778 + 44, 4, big);
+        put64(&mut bytes, 0x778 + 48, 0x1100, big);
+    } else {
+        put32(&mut bytes, 0x778 + 44, 0x1100, big);
+        put32(&mut bytes, 0x778 + 48, 4, big);
+    }
+    put32(
+        &mut bytes,
+        0x7b4,
+        if big { (1 << 8) | 2 } else { 1 | (2 << 24) },
+        big,
+    );
+    bytes[STRINGS + 16..STRINGS + 23].copy_from_slice(b"module\0");
     let at = append_command(&mut bytes, cpu, big, &command);
     (bytes, at)
 }

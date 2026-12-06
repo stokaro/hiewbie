@@ -260,7 +260,7 @@ const fn netware_v4(id: &'static str, modes: &'static [&'static str]) -> Capabil
         modes,
         byte_orders: &["little"],
         limitations: &[
-            "NetWare/x86 fixed header, code-relative procedures, checked payloads, autoload, public and debug names, external imports and local fixup sites.",
+            "NetWare/x86 fixed header, code-relative procedures, checked payloads, autoload, public and debug names, external imports, local fixup sites, and revision-bound numeric header edits.",
             "Optional version, copyright, extended and vendor records retain their file spans. Checked SHARELIB loader tables and local fixup queries include file-only destinations. Packed modules and loader or device operations remain outside scope.",
         ],
         evidence: &[
@@ -268,6 +268,7 @@ const fn netware_v4(id: &'static str, modes: &'static [&'static str]) -> Capabil
             "tests/fixtures/netware_shared_conformance.rs",
             "crates/hiewbie-core/src/formats/netware_tests.rs",
             "docs/evidence/hiew-8.63-windows-netware-headers.json",
+            "docs/evidence/hiew-8.63-windows-header-editing.json",
         ],
     }
 }
@@ -803,12 +804,13 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["mz", "zm", "x86-16"],
         byte_orders: &["little"],
         limitations: &[
-            "DOS load ranges, entry and stack registers, contiguous overlay headers and bounded relocation records. Segment queries are load-relative; no DOS execution, loader relocation or runtime segment recovery.",
+            "DOS load ranges, entry and stack registers, contiguous overlay headers, bounded relocation records, and revision-bound numeric fields for the selected header. Segment queries are load-relative; no DOS execution, loader relocation or runtime segment recovery.",
             "Near targets are navigable within the initial code segment. COM, NE, LE and LX have separate capability entries. Segment-dependent reference scans and assembly remain unavailable for MZ.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/dos_tests.rs",
             "docs/format-records.md",
+            "docs/evidence/hiew-8.63-windows-header-editing.json",
         ],
     },
     Capability {

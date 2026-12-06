@@ -56,6 +56,11 @@ fn single(bits: u8, big: bool, file_type: u16, machine: u16, kind: u32, rela: bo
     bytes
 }
 
+fn put_thumb32(bytes: &mut [u8], at: usize, first: u16, second: u16, big: bool) {
+    put16(bytes, at, first, big);
+    put16(bytes, at + 2, second, big);
+}
+
 #[test]
 fn section_and_program_records_retain_names_flags_links_and_exact_fields() {
     for bits in [32, 64] {
@@ -425,6 +430,136 @@ fn aarch64_ilp32_instruction_relocations_keep_elf32_provenance() {
             }
         }
     }
+}
+
+#[test]
+fn x86_64_call_and_got_relocations_keep_checked_four_byte_fields() {
+    for (kind, name) in [
+        (4, "R_X86_64_PLT32"),
+        (9, "R_X86_64_GOTPCREL"),
+        (41, "R_X86_64_GOTPCRELX"),
+        (42, "R_X86_64_REX_GOTPCRELX"),
+    ] {
+        for rela in [false, true] {
+            let mut bytes = single(64, false, 1, 62, kind, rela);
+            put32(&mut bytes, 0x208, 0x8000_0004, false);
+            let image = analyze(bytes);
+            let row = record(&image, "Relocation[3:0]");
+            assert_eq!(row.status, StructureStatus::Interpreted, "{}", row.detail);
+            assert_eq!(row.target, Some(range(0x208, 4)));
+            assert!(row.detail.contains(name), "{}", row.detail);
+            if rela {
+                assert!(row.detail.contains("explicit addend=-7"), "{}", row.detail);
+            } else {
+                assert!(
+                    row.detail.contains("implicit addend=-2147483644"),
+                    "{}",
+                    row.detail
+                );
+            }
+            assert_eq!(
+                record(&image, "Relocation[3:0].Symbol").target,
+                Some(range(SYMBOLS as u64 + 24, 24))
+            );
+        }
+    }
+}
+
+#[test]
+fn arm_call_and_jump_relocations_validate_a32_thumb_and_be8_instructions() {
+    enum Encoding {
+        Arm(u32),
+        Thumb(u16, u16),
+    }
+    let cases = [
+        (28, "R_ARM_CALL", Encoding::Arm(0xeb00_0002), 8),
+        (28, "R_ARM_CALL", Encoding::Arm(0xebff_fffe), -8),
+        (29, "R_ARM_JUMP24", Encoding::Arm(0xea00_0002), 8),
+        (29, "R_ARM_JUMP24", Encoding::Arm(0x1bff_fffe), -8),
+        (10, "R_ARM_THM_CALL", Encoding::Thumb(0xf000, 0xf802), 4),
+        (10, "R_ARM_THM_CALL", Encoding::Thumb(0xf7ff, 0xfffe), -4),
+        (30, "R_ARM_THM_JUMP24", Encoding::Thumb(0xf000, 0xb802), 4),
+        (30, "R_ARM_THM_JUMP24", Encoding::Thumb(0xf7ff, 0xbffe), -4),
+    ];
+    // Big-endian ET_REL stores instructions in the ELF byte order. A linked
+    // BE8 image keeps its data big-endian but stores instructions little-endian.
+    for (elf_big, file_type, instruction_big) in
+        [(false, 1, false), (true, 1, true), (true, 2, false)]
+    {
+        for (kind, name, encoding, addend) in &cases {
+            for rela in [false, true] {
+                let mut bytes = single(32, elf_big, file_type, 40, *kind, rela);
+                if elf_big && file_type == 2 {
+                    put32(&mut bytes, 36, 0x0080_0000, true);
+                }
+                match encoding {
+                    Encoding::Arm(word) => {
+                        put32(&mut bytes, 0x208, *word, instruction_big);
+                    }
+                    Encoding::Thumb(first, second) => {
+                        put_thumb32(&mut bytes, 0x208, *first, *second, instruction_big);
+                    }
+                }
+                let image = analyze(bytes);
+                let row = record(&image, "Relocation[3:0]");
+                assert_eq!(row.status, StructureStatus::Interpreted, "{}", row.detail);
+                assert_eq!(row.target, Some(range(0x208, 4)));
+                assert!(row.detail.contains(name), "{}", row.detail);
+                let expected = if rela {
+                    "explicit addend=-7".to_owned()
+                } else {
+                    format!("implicit addend={addend}")
+                };
+                assert!(row.detail.contains(&expected), "{}", row.detail);
+                assert_eq!(
+                    record(&image, "Relocation[3:0].Symbol").target,
+                    Some(range(SYMBOLS as u64 + 16, 16))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn arm_instruction_relocations_reject_wrong_opcodes_and_use_thumb_alignment() {
+    for (kind, word) in [
+        (28, [0x00, 0x00, 0x00, 0xea]),
+        (29, [0x00, 0x00, 0x00, 0xeb]),
+        (10, [0x00, 0xf0, 0x02, 0xb8]),
+        (30, [0x00, 0xf0, 0x02, 0xf8]),
+    ] {
+        for rela in [false, true] {
+            let mut bytes = single(32, false, 1, 40, kind, rela);
+            bytes[0x208..0x20c].copy_from_slice(&word);
+            let image = analyze(bytes);
+            let row = record(&image, "Relocation[3:0]");
+            assert_eq!(row.status, StructureStatus::Unsupported);
+            assert_eq!(row.target, None);
+            assert!(
+                row.detail.contains("expected Arm instruction"),
+                "{}",
+                row.detail
+            );
+        }
+    }
+
+    let mut thumb = single(32, false, 1, 40, 10, false);
+    put32(&mut thumb, RELOCATIONS, 10, false);
+    put_thumb32(&mut thumb, 0x20a, 0xf000, 0xf802, false);
+    let image = analyze(thumb);
+    assert_eq!(
+        record(&image, "Relocation[3:0]").target,
+        Some(range(0x20a, 4))
+    );
+
+    let mut arm = single(32, false, 1, 40, 28, false);
+    put32(&mut arm, RELOCATIONS, 10, false);
+    put32(&mut arm, 0x20a, 0xeb00_0002, false);
+    let image = analyze(arm);
+    let row = record(&image, "Relocation[3:0]");
+    assert_eq!(row.status, StructureStatus::Unsupported);
+    assert_eq!(row.target, None);
+    assert!(row.detail.contains("misaligned"), "{}", row.detail);
 }
 
 #[test]

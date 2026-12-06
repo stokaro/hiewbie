@@ -1028,6 +1028,17 @@ fn command_registry_contains_every_stable_command_once() {
             },
             value: 0,
         },
+        Command::WriteHeaderField {
+            target: crate::HeaderFieldTarget {
+                index: 0,
+                offset: offset(0),
+                width: crate::IntegerWidth::Word,
+                order: crate::formats::Endian::Little,
+                expected: 0,
+                generation: 0,
+            },
+            value: 0,
+        },
         Command::BrowseFiles,
         Command::FileNavigation(FileNavigation::History),
         Command::FileNavigation(FileNavigation::NextRecent),

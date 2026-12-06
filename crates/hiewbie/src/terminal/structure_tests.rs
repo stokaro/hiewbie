@@ -22,6 +22,27 @@ mod netware;
 #[allow(dead_code)]
 mod te;
 
+fn stage_header_field(ui: &mut Ui<MemorySource>, name: &str, value: &str) {
+    key(ui, KeyCode::F(8));
+    key(ui, KeyCode::F(3));
+    let row = ui
+        .editor
+        .executable()
+        .unwrap()
+        .header_fields()
+        .position(|field| field.name == name)
+        .unwrap();
+    for _ in 0..row {
+        key(ui, KeyCode::Down);
+    }
+    let fields = screen(ui, 100, 50);
+    assert!(fields.contains(name), "{fields}");
+    key(ui, KeyCode::Enter);
+    type_text(ui, value);
+    key(ui, KeyCode::Enter);
+    key(ui, KeyCode::Enter);
+}
+
 #[test]
 fn selecting_a_macho_member_reanchors_decode_at_its_first_byte() {
     let original = macho_images::fat_objects(true, true);
@@ -807,6 +828,251 @@ fn dos_overlay_keys_select_headers_without_moving_hex_and_rebase_each_jump() {
 }
 
 #[test]
+fn dos_header_field_edit_previews_cancels_and_commits_one_reversible_word() {
+    let original = dos::mz();
+    let mut ui = ui(&original);
+    let cursor = ui.editor.cursor();
+    let history = ui.editor.navigation_order();
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(3));
+    for _ in 0..10 {
+        key(&mut ui, KeyCode::Down);
+    }
+    assert!(screen(&mut ui, 100, 35).contains("DOS.e_ip = 4"));
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "0008");
+    key(&mut ui, KeyCode::Enter);
+    let preview = screen(&mut ui, 100, 35);
+    assert!(preview.contains("Review 4 -> 8"), "{preview}");
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.is_editing());
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.navigation_order(), history);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "0008");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    let mut changed = original.clone();
+    dos::put16(&mut changed, 20, 8);
+    assert_eq!(bytes(&mut ui), changed);
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.navigation_order(), history);
+    assert!(screen(&mut ui, 100, 35).contains("DOS.e_ip = 8"));
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), 0x78);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), changed);
+
+    ui.editor.complete_save(MemorySource::new(changed.clone()));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), 0x78);
+    assert_eq!(bytes(&mut ui), changed);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn dos_and_netware_header_edit_controls_render_at_reference_sizes() {
+    for (original, field) in [
+        (dos::mz(), "DOS.e_magic = 5A4D"),
+        (netware::netware(0), "NetWare.Version = 4"),
+    ] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = ui(&original);
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(3));
+
+            let fields = screen(&mut ui, width, height);
+            assert!(fields.contains(field), "{width}x{height}\n{fields}");
+            let footer = fields.lines().last().unwrap();
+            let edit = footer.find("Edit").unwrap() as u16;
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(edit, height - 1)].fg, Color::Black);
+            assert_eq!(cells[(edit, height - 1)].bg, Color::Cyan);
+
+            key(&mut ui, KeyCode::Enter);
+            let prompt = screen(&mut ui, width, height);
+            assert!(
+                prompt.contains("Header field edit"),
+                "{width}x{height}\n{prompt}"
+            );
+            assert!(prompt.contains("Enter previews/confirms"), "{prompt}");
+            assert_eq!(bytes(&mut ui), original);
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
+}
+
+#[test]
+fn dos_overlay_field_edit_keeps_the_selected_overlay_and_other_headers_exact() {
+    let original = dos::nested_overlays(false);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(12));
+    assert!(screen(&mut ui, 100, 35).contains(" at 00000140 "));
+    key(&mut ui, KeyCode::F(3));
+    for _ in 0..10 {
+        key(&mut ui, KeyCode::Down);
+    }
+    let fields = screen(&mut ui, 100, 35);
+    assert!(fields.contains("DOS.Overlay[1].e_ip = 0"), "{fields}");
+    assert!(!fields.contains("DOS.Overlay[0].e_ip"), "{fields}");
+    assert!(!fields.contains("DOS.Overlay[2].e_ip"), "{fields}");
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "0004");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+
+    let mut changed = original.clone();
+    dos::put16(&mut changed, 0x140 + 20, 4);
+    assert_eq!(bytes(&mut ui), changed);
+    assert_eq!(&changed[..0x140], &original[..0x140]);
+    assert_eq!(&changed[0x1d0..], &original[0x1d0..]);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 100, 35).contains(" at 00000140 "));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), 0x184);
+}
+
+#[test]
+fn dos_header_field_edits_recompute_image_entry_and_overlay_targets() {
+    for (name, value, at, stored, function, target) in [
+        ("DOS.e_cparhdr", "0005", 8, 5, 4, 0x50),
+        ("DOS.e_cparhdr", "0005", 8, 5, 5, 0x84),
+        ("DOS.e_cblp", "0130", 2, 0x130, 2, 0x130),
+    ] {
+        let original = dos::mz();
+        let mut ui = ui(&original);
+        stage_header_field(&mut ui, name, value);
+
+        let mut changed = original.clone();
+        dos::put16(&mut changed, at, stored);
+        assert_eq!(bytes(&mut ui), changed);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(function));
+        assert_eq!(ui.editor.cursor().get(), target);
+        assert_eq!(bytes(&mut ui), changed);
+    }
+}
+
+#[test]
+fn dos_field_prompt_rejects_invalid_and_stale_reviews_without_moving_state() {
+    let original = dos::mz();
+    let mut ui = ui(&original);
+    let cursor = ui.editor.cursor();
+    let history = ui.editor.navigation_order();
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(3));
+    for _ in 0..10 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "10000");
+    key(&mut ui, KeyCode::Enter);
+    let invalid = screen(&mut ui, 100, 35);
+    assert!(
+        invalid.contains("does not fit the selected width"),
+        "{invalid}"
+    );
+    assert_eq!(bytes(&mut ui), original);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.navigation_order(), history);
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "0008");
+    key(&mut ui, KeyCode::Enter);
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(dos::LOAD as u64), &[0xcc])
+        .unwrap();
+    let snapshot = bytes(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    let stale = screen(&mut ui, 100, 35);
+    assert!(stale.contains("selection is stale"), "{stale}");
+    assert_eq!(bytes(&mut ui), snapshot);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.navigation_order(), history);
+}
+
+#[test]
+fn read_only_dos_fields_disable_editing_without_changing_state() {
+    let original = dos::mz();
+    let editor = Editor::new(Document::new(MemorySource::new(original.clone())), true);
+    let mut ui = Ui::new(editor, "read-only-mz.exe".into());
+    let cursor = ui.editor.cursor();
+    let history = ui.editor.navigation_order();
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('h'));
+    assert!(screen(&mut ui, 100, 35).contains("DOS.e_magic"));
+    key(&mut ui, KeyCode::F(3));
+
+    assert!(ui.message.contains("read-only"));
+    assert!(matches!(ui.dialog, Some(Dialog::Analysis(_))));
+    assert_eq!(bytes(&mut ui), original);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.navigation_order(), history);
+    assert!(!ui.editor.is_editing());
+}
+
+#[test]
+fn truncated_dos_overlay_stays_raw_and_has_no_selectable_header_fields() {
+    let mut original = dos::mz();
+    original.truncate(dos::OVERLAY);
+    let chain = dos::nested_overlays(false);
+    original.extend_from_slice(&chain[dos::OVERLAY..dos::OVERLAY + 27]);
+    let mut ui = ui(&original);
+
+    key(&mut ui, KeyCode::F(8));
+    let root = screen(&mut ui, 100, 35);
+    assert!(root.contains(" at 00000000 "), "{root}");
+    key(&mut ui, KeyCode::F(12));
+    assert_eq!(screen(&mut ui, 100, 35), root);
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(dos::OVERLAY as u64));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn editing_dos_signature_falls_back_to_raw_and_undo_restores_the_header() {
+    let original = dos::mz();
+    let mut ui = ui(&original);
+    let cursor = ui.editor.cursor();
+    stage_header_field(&mut ui, "DOS.e_magic", "0000");
+
+    let mut changed = original.clone();
+    dos::put16(&mut changed, 0, 0);
+    assert_eq!(bytes(&mut ui), changed);
+    assert!(ui.editor.executable().is_none());
+    assert!(ui.message.contains("now raw"));
+    assert_eq!(ui.editor.cursor(), cursor);
+
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.editor.is_editing());
+    key(&mut ui, KeyCode::F(8));
+    let restored = screen(&mut ui, 100, 35);
+    assert!(restored.contains("Signature                           5A4D"));
+    assert!(ui.editor.executable().is_some());
+}
+
+#[test]
 fn dos_padded_overlay_still_exposes_raw_bytes_and_keeps_the_root_header() {
     let image = dos::nested_overlays(true);
     let mut ui = ui(&image);
@@ -979,6 +1245,149 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
     );
     assert_eq!(no_data.editor.cursor().get(), 0);
     assert!(no_data.dialog.is_some());
+}
+
+#[test]
+fn netware_header_field_edit_refreshes_entry_navigation_and_is_one_dword() {
+    let original = netware::netware(0);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(3));
+    for _ in 0..19 {
+        key(&mut ui, KeyCode::Down);
+    }
+    assert!(screen(&mut ui, 100, 35).contains("NetWare.EntryCodeOffset = 4"));
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "00000008");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::Enter);
+
+    let mut changed = original.clone();
+    netware::put32(&mut changed, 110, 8);
+    assert_eq!(bytes(&mut ui), changed);
+    assert_eq!(&changed[..110], &original[..110]);
+    assert_eq!(&changed[114..], &original[114..]);
+    assert!(screen(&mut ui, 100, 35).contains("NetWare.EntryCodeOffset = 8"));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), netware::CODE as u64 + 8);
+}
+
+#[test]
+fn netware_optional_version_field_edit_refreshes_the_summary() {
+    let original = netware::with_product_version(0, [3, 5, 0, 2025, 7, 14], false);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::End);
+    let fields = screen(&mut ui, 100, 35);
+    assert!(
+        fields.contains("NetWare.ProductVersion.Day = E"),
+        "{fields}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "00000017");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+
+    let mut changed = original.clone();
+    netware::put32(&mut changed, netware::AUXILIARY_START + 28, 23);
+    assert_eq!(bytes(&mut ui), changed);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 100, 35).contains("Version:     3.05.0 ( 0/07/2025)"));
+}
+
+#[test]
+fn lan_and_dsk_header_edits_use_the_same_checked_dword_workflow() {
+    for module_type in [1, 2] {
+        let original = netware::netware(module_type);
+        let mut ui = ui(&original);
+        stage_header_field(&mut ui, "NetWare.EntryCodeOffset", "00000008");
+
+        let mut changed = original.clone();
+        netware::put32(&mut changed, 110, 8);
+        assert_eq!(bytes(&mut ui), changed);
+        assert_eq!(&changed[..110], &original[..110]);
+        assert_eq!(&changed[114..], &original[114..]);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(5));
+        assert_eq!(ui.editor.cursor().get(), (netware::CODE + 8) as u64);
+    }
+}
+
+#[test]
+fn absent_and_clipped_netware_optional_fields_are_not_editable() {
+    let mut fixtures = vec![netware::netware(0)];
+    let mut clipped = netware::with_product_version(0, [3, 5, 0, 2025, 7, 14], false);
+    for at in [
+        42, 46, 50, 54, 62, 66, 70, 74, 78, 82, 86, 90, 94, 98, 102, 106,
+    ] {
+        netware::put32(&mut clipped, at, 0);
+    }
+    clipped.truncate(netware::AUXILIARY_START + 24);
+    fixtures.push(clipped);
+
+    for original in fixtures {
+        let mut ui = ui(&original);
+        assert!(ui.editor.executable().is_some());
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, KeyCode::End);
+        let fields = screen(&mut ui, 100, 50);
+        assert!(fields.contains("NetWare.Flags"), "{fields}");
+        assert!(!fields.contains("NetWare.ProductVersion"), "{fields}");
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn truncated_and_unsupported_netware_headers_remain_raw() {
+    let mut truncated = netware::netware(0);
+    truncated.truncate(129);
+    let mut unsupported_version = netware::netware(0);
+    netware::put32(&mut unsupported_version, 24, 5);
+    let mut packed = netware::netware(0);
+    netware::put32(&mut packed, 24, 0x84);
+    let unsupported_type = netware::netware(3);
+
+    for original in [truncated, unsupported_version, packed, unsupported_type] {
+        let mut ui = ui(&original);
+        assert!(ui.editor.executable().is_none());
+        key(&mut ui, KeyCode::F(8));
+        let raw = screen(&mut ui, 100, 35);
+        assert!(
+            raw.contains("<raw bytes; executable metadata is unavailable>"),
+            "{raw}"
+        );
+        assert!(!raw.contains("NetWare.EntryCodeOffset"), "{raw}");
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn editing_netware_version_falls_back_to_raw_and_undo_restores_v4() {
+    let original = netware::netware(0);
+    let mut ui = ui(&original);
+    let cursor = ui.editor.cursor();
+    stage_header_field(&mut ui, "NetWare.Version", "00000005");
+
+    let mut changed = original.clone();
+    netware::put32(&mut changed, 24, 5);
+    assert_eq!(bytes(&mut ui), changed);
+    assert!(ui.editor.executable().is_none());
+    assert!(ui.message.contains("now raw"));
+    assert_eq!(ui.editor.cursor(), cursor);
+
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.editor.is_editing());
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 100, 35).contains("Generic NLM"));
+    assert!(ui.editor.executable().is_some());
 }
 
 #[test]

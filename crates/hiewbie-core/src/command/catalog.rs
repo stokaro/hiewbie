@@ -10,8 +10,8 @@ use super::{
     AssemblyPadding, AssemblyReplay, BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer,
     BookmarkCommand, BookmarkViewport, ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget,
     DecodeMode, DisplayBaseRequest, DosAddress, Editor, Effect, EncodedCharacter, Endian, Error,
-    FileNavigation, FileOffset, FileRange, IntegerEditor, IntegerTarget, IntegerWidth, Operation,
-    StructureRef, ViewControl, ViewMode, VirtualAddress,
+    FileNavigation, FileOffset, FileRange, HeaderFieldTarget, IntegerEditor, IntegerTarget,
+    IntegerWidth, Operation, StructureRef, ViewControl, ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
 use crate::ReferenceScope;
@@ -579,6 +579,8 @@ command_catalog! {
         [editor: IntegerEditor => editor] => Command::OpenIntegerEdit(editor);
     Command::WriteInteger { target, value } => "edit.write-integer", "Overwrite a checked fixed-width integer as one edit", Editor,
         [offset: FileOffset => target.offset, width: IntegerWidth => target.width, order: Endian => target.order, value: u64 => value] => Command::WriteInteger { target: IntegerTarget { offset, width, order }, value };
+    Command::WriteHeaderField { target, value } => "edit.write-header-field", "Apply a revision-bound parsed header value as one pending edit", Editor,
+        [index: usize => target.index, offset: FileOffset => target.offset, width: IntegerWidth => target.width, order: Endian => target.order, expected: u64 => target.expected, generation: u64 => target.generation, value: u64 => value] => Command::WriteHeaderField { target: HeaderFieldTarget { index, offset, width, order, expected, generation }, value };
     Command::RestoreByte => "edit.restore-byte", "Restore the source byte under the cursor without moving", Editor,
         [] => Command::RestoreByte;
     Command::RestorePreviousByte => "edit.restore-previous-byte", "Restore the previous source byte and move back to it", Editor,
