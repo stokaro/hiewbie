@@ -128,6 +128,7 @@ use:
 
 ```sh
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie \
+  --only-universal-signature \
   --record-universal-signature docs/evidence/native-universal-signature.cast
 ```
 

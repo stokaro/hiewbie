@@ -6161,6 +6161,11 @@ def main() -> int:
         action="store_true",
         help="only run cancellable compressed ELF metadata and same-file headless inspection",
     )
+    parser.add_argument(
+        "--only-universal-signature",
+        action="store_true",
+        help="only run universal Mach-O all-member signature review and exact save/reopen",
+    )
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
     parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
@@ -6218,6 +6223,22 @@ def main() -> int:
                 peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
                 peak_bytes = peak if sys.platform == "darwin" else peak * 1024
                 print(f"Peak resident memory across the editor and its PTY supervisor: {peak_bytes} bytes")
+                return 0
+            if options.only_universal_signature:
+                universal_signature_events = universal_signature_review(
+                    binary,
+                    root / "universal-signature",
+                    record=options.record_universal_signature is not None,
+                )
+                print("PASS: universal Mach-O all-member signature review and exact save/reopen")
+                if options.record_universal_signature is not None:
+                    write_recording(
+                        options.record_universal_signature,
+                        universal_signature_events,
+                        title="hiewbie universal Mach-O signature review: all affected members",
+                        filename="signed-fat.macho",
+                    )
+                    print(f"Universal signature recording: {options.record_universal_signature}")
                 return 0
             if options.only_elf_metadata_cancel:
                 elf_metadata_events = cancellable_elf_metadata(
