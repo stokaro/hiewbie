@@ -186,8 +186,10 @@ try {
     };
     const goto = async (offset) => {
         await clickLabel("F5 Goto");
+        await poll("Goto prompt", async () => (await text("#dialog-title")) === "Goto");
         await submit(offset);
         await waitPosition(offset.toUpperCase().padStart(16, "0"));
+        await poll("closed Goto prompt", () => evaluate('document.querySelector("#popup").hidden'));
     };
     const configureText = async ({ encoding, lineFeed = "auto", wrap = true, tabs = true }) => {
         await clickLabel("F8 Table");
