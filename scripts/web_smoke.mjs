@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const [archive, chrome = "google-chrome", screenshot] = process.argv.slice(2);
@@ -167,6 +167,12 @@ try {
     const clickFormButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
     const clickLabel = (label) => click(`#keys [aria-label="${label}"]`);
+    const dismissPanels = async () => {
+        for (let depth = 0; depth < 8 && !await evaluate('document.querySelector("#popup").hidden'); depth++) {
+            await key("Escape");
+        }
+        await poll("all modal layers to close", () => evaluate('document.querySelector("#popup").hidden'));
+    };
     const submit = (value) => evaluate(`
         document.querySelector("#dialog-form input").value = ${JSON.stringify(value)};
         document.querySelector("#dialog-form").requestSubmit();
@@ -182,6 +188,21 @@ try {
         await clickLabel("F5 Goto");
         await submit(offset);
         await waitPosition(offset.toUpperCase().padStart(16, "0"));
+    };
+    const configureText = async ({ encoding, lineFeed = "auto", wrap = true, tabs = true }) => {
+        await clickLabel("F8 Table");
+        await poll("the Text presentation panel", async () =>
+            (await text("#dialog-title")) === "Text presentation");
+        await evaluate(`(() => {
+            const selects = document.querySelectorAll("#dialog-form select");
+            selects[0].value = ${JSON.stringify(encoding)};
+            selects[1].value = ${JSON.stringify(lineFeed)};
+            const checks = document.querySelectorAll('#dialog-form input[type="checkbox"]');
+            checks[0].checked = ${wrap};
+            checks[1].checked = ${tabs};
+            document.querySelector("#dialog-form").requestSubmit();
+        })()`);
+        await poll("the applied Text presentation", () => evaluate('document.querySelector("#popup").hidden'));
     };
     const selectCommand = async (id) => {
         await key("F1");
@@ -202,14 +223,65 @@ try {
             }
             document.querySelector("#dialog-form").requestSubmit();
         `);
+        return poll(`${id} command response`, () => evaluate(`(() => {
+            if (document.querySelector("#popup").hidden ||
+                document.querySelector("#dialog-title").textContent !== "Commands") return "completed";
+            const alert = document.querySelector('#dialog-form [role="alert"]');
+            return alert?.textContent ? "failed" : false;
+        })()`)).catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                title: document.querySelector("#dialog-title").textContent,
+                hidden: document.querySelector("#popup").hidden,
+                position: document.querySelector("#position").textContent,
+                alert: document.querySelector('#dialog-form [role="alert"]')?.textContent,
+            })`))}`);
+        });
     };
-    async function selectFile(selector, path) {
+    async function setFileInput(selector, paths) {
         const { root } = await cdp("DOM.getDocument");
         const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector });
-        await cdp("DOM.setFileInputFiles", { nodeId, files: [path] });
+        await cdp("DOM.setFileInputFiles", { nodeId, files: paths });
+    }
+    async function selectFile(selector, path) {
+        if (selector === "#file") {
+            const current = await evaluate(`({
+                name: document.querySelector("#filename").textContent,
+                position: document.querySelector("#position").textContent,
+            })`);
+            if (current.name !== "hiewbie" && current.position) {
+                assert(!current.position.includes("EDITMODE *"),
+                    `fixture transition would discard dirty session ${current.name}`);
+                await evaluate('[...document.querySelectorAll("#keys button")][8].click()');
+                await poll("the File sessions panel", async () =>
+                    (await text("#dialog-title")) === "File sessions");
+                await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+                    .find((button) => button.textContent === "Close current session").click()`);
+                await poll(`the closed ${current.name} session`, () => evaluate(`
+                    document.querySelector("#popup").hidden &&
+                    document.querySelector("#filename").textContent !== ${JSON.stringify(current.name)}
+                `));
+            }
+        }
+        await setFileInput(selector, [path]);
+        if (selector === "#file") {
+            const name = basename(path);
+            await poll(`the ready ${name} editor session`, () => evaluate(`
+                document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
+                document.querySelector("#position").textContent.length > 0 &&
+                !document.querySelector("#status").textContent.includes("Opening the local file")
+            `));
+        }
     }
     async function playMacro(path) {
         await key("F1");
+        await poll("the Help panel", async () => (await text("#dialog-title")) === "Help");
+        const macroState = await evaluate(`(() => ({
+            disabled: [...document.querySelectorAll("#dialog-form button")]
+                .find((button) => button.textContent === "Play macro").disabled,
+            position: document.querySelector("#position").textContent,
+            status: document.querySelector("#status").textContent,
+        }))()`);
+        assert.equal(macroState.disabled, false, JSON.stringify(macroState));
         await evaluate(`[...document.querySelectorAll("#dialog-form button")]
             .find((button) => button.textContent === "Play macro").click()`);
         await poll("the macro picker", async () => (await text("#dialog-title")) === "Play macro");
@@ -223,6 +295,301 @@ try {
     await poll("the editor's initial status", () => evaluate(
         'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
     ));
+
+    const duplicateOneDirectory = join(directory, "one");
+    const duplicateTwoDirectory = join(directory, "two");
+    await mkdir(duplicateOneDirectory);
+    await mkdir(duplicateTwoDirectory);
+    const duplicateOne = join(duplicateOneDirectory, "same.bin");
+    const duplicateTwo = join(duplicateTwoDirectory, "same.bin");
+    const unicodeSession = join(directory, "данные.bin");
+    const duplicateOneBytes = Buffer.from([0x91, 0x11, 0x12, 0x13]);
+    const duplicateTwoBytes = Buffer.from([0x22, 0x23, 0x24, 0x25]);
+    await writeFile(duplicateOne, duplicateOneBytes);
+    await writeFile(duplicateTwo, duplicateTwoBytes);
+    await writeFile(unicodeSession, Buffer.from([0x33, 0x34, 0x35, 0x36]));
+    await setFileInput("#file", [duplicateOne, duplicateTwo, unicodeSession]);
+    const firstDuplicate = await poll("the first duplicate-name session", async () => {
+        const name = await text("#filename");
+        const active = await text("#position");
+        return name.startsWith("same.bin [") && active ? name : false;
+    });
+    await key("h", true);
+    await poll("the three-file session list", async () => (await text("#dialog-title")) === "File sessions");
+    const sessionLabels = await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .map((button) => button.textContent)`);
+    assert.equal(sessionLabels.filter((label) => label.includes("same.bin [")).length, 2);
+    assert(sessionLabels.some((label) => label.includes("данные.bin")));
+    await key("Escape");
+
+    await mode("Hex");
+    await key("F3");
+    await key("A");
+    await poll("the dirty first session", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("F12", true);
+    await poll("dirty switch protection", async () => (await text("#dialog-title")).includes("switch file"));
+    await clickFormButton("Keep edits");
+    const secondDuplicate = await poll("the second duplicate-name session", async () => {
+        const name = await text("#filename");
+        const active = await text("#position");
+        return name !== firstDuplicate && name.startsWith("same.bin [")
+            && active.includes("0000000000000000") ? name : false;
+    });
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await mode("Hex");
+    await goto("1");
+    await key("F11", true);
+    await poll("the retained dirty first session", async () =>
+        (await text("#filename")) === firstDuplicate
+            && (await text("#position")).includes("Hex")
+            && (await text("#position")).includes("0000000000000000"))
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                filename: document.querySelector("#filename").textContent,
+                position: document.querySelector("#position").textContent,
+                title: document.querySelector("#dialog-title").textContent,
+                hidden: document.querySelector("#popup").hidden,
+                status: document.querySelector("#status").textContent,
+            })`))}`);
+        });
+    assert((await text("#position")).includes("EDITMODE *"));
+    assert(await evaluate('document.querySelector("#viewport .row .changed")?.textContent === "A"'));
+
+    await key("F12", true);
+    await poll("dirty discard switch protection", async () => (await text("#dialog-title")).includes("switch file"));
+    await clickFormButton("Discard edits");
+    await poll("the second session after discard", async () =>
+        (await text("#filename")) === secondDuplicate
+            && (await text("#position")).includes("Hex")
+            && (await text("#position")).includes("0000000000000001"));
+    await key("F11", true);
+    await poll("the discarded first session", async () =>
+        (await text("#filename")) === firstDuplicate && !(await text("#position")).includes("EDITMODE"));
+    assert(!await evaluate('document.querySelector("#viewport .row .changed")'));
+
+    await key("F3");
+    await key("B");
+    await poll("the second dirty first-session edit", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("F12", true);
+    await poll("download-before-switch protection", async () => (await text("#dialog-title")).includes("switch file"));
+    await clickFormButton("Download copy first");
+    await poll("the pending protected download", () => evaluate(`
+        !document.querySelector("#download").hidden &&
+        document.querySelector("#filename").textContent === ${JSON.stringify(firstDuplicate)}
+    `));
+    await click("#download");
+    const protectedCopy = await downloadBytes("same.bin.patched", duplicateOneBytes.length);
+    assert.deepEqual(protectedCopy, Buffer.from([0xb1, 0x11, 0x12, 0x13]));
+    await poll("the switch after the actual download click", async () =>
+        (await text("#filename")) === secondDuplicate);
+    await key("F11", true);
+    await poll("the dirty downloaded session", async () =>
+        (await text("#filename")) === firstDuplicate && (await text("#position")).includes("EDITMODE *"));
+
+    await key("h", true);
+    await clickFormButton("Reload current File");
+    await poll("dirty reload protection", async () => (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Discard edits");
+    await poll("the reloaded original bytes", async () =>
+        (await text("#filename")) === firstDuplicate && !(await text("#position")).includes("EDITMODE") &&
+        !await evaluate('document.querySelector("#viewport .row .changed")'));
+    await key("h", true);
+    await clickFormButton("Close current session");
+    await poll("the first duplicate session closed", async () => (await text("#filename")) === "same.bin");
+
+    await key("F3");
+    await key("C");
+    await key("h", true);
+    await clickFormButton("Close current session");
+    await poll("dirty close protection", async () => (await text("#dialog-title")).includes("close file"));
+    await clickFormButton("Keep current session");
+    assert.equal(await text("#filename"), "same.bin");
+    assert((await text("#position")).includes("EDITMODE *"));
+    await key("h", true);
+    await clickFormButton("Close current session");
+    await clickFormButton("Discard edits");
+    await poll("the Unicode session after close", async () => (await text("#filename")) === "данные.bin");
+    await key("h", true);
+    await clickFormButton("Close current session");
+    await poll("all temporary sessions closed", async () =>
+        (await text("#filename")) === "hiewbie" && !(await text("#position")));
+    console.log("PASS: Chromium isolated duplicate and Unicode file sessions, preserved per-file state, and protected switch, reload, close, and download-first transitions.");
+
+    const legacyParts = [];
+    let firstCp866Hit;
+    let secondCp866Hit;
+    let legacyLength = 0;
+    for (let index = 0; index < 60; index++) {
+        const prefix = index === 30 || index === 45 ? Buffer.from([0x86, 0x09]) : Buffer.alloc(0);
+        const line = Buffer.concat([prefix, Buffer.from(`${index === 30 || index === 45 ? "TARGET" : "line"}-${String(index).padStart(2, "0")}\r\n`)]);
+        if (index === 30) firstCp866Hit = legacyLength;
+        if (index === 45) secondCp866Hit = legacyLength;
+        legacyParts.push(line);
+        legacyLength += line.length;
+    }
+    const longLineOffset = legacyLength;
+    legacyParts.push(Buffer.from(`LONG-${"0123456789".repeat(24)}\r\n`));
+    const legacyFixture = join(directory, "legacy-text.bin");
+    await writeFile(legacyFixture, Buffer.concat(legacyParts));
+    await selectFile("#file", legacyFixture);
+    await mode("Text");
+    await configureText({ encoding: "cp437" });
+    await goto(firstCp866Hit.toString(16));
+    assert((await text("#viewport")).includes("å"));
+    await configureText({ encoding: "cp866" });
+    assert((await text("#viewport")).includes("Ж"));
+    await clickLabel("F7 Search");
+    await submit("Ж");
+    await waitStatus(`Match at ${firstCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
+    assert.equal(await text("#viewport .search"), "Ж");
+    assert((await text("#viewport")).includes("line-29"));
+    await key("F7", false, false, true);
+    await waitStatus(`Match at ${secondCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
+    await key("F7", false, true);
+    await waitStatus("Search direction: Backward");
+    await key("r", true);
+    await waitStatus(`Match at ${firstCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
+    await clickLabel("F2 Unwrap");
+    await goto(longLineOffset.toString(16));
+    const unscrolledText = await text("#viewport");
+    await key("ArrowRight", false, false, true);
+    await poll("the unwrapped Text horizontal viewport", async () =>
+        (await text("#viewport")) !== unscrolledText);
+
+    const utf8Fixture = join(directory, "utf8-text.bin");
+    await writeFile(utf8Fixture, Buffer.concat([
+        Buffer.from("α\n🙂\n", "utf8"), Buffer.from([0xff]), Buffer.from("Z\n"),
+    ]));
+    await selectFile("#file", utf8Fixture);
+    await mode("Text");
+    await configureText({ encoding: "utf8" });
+    assert.match(await text("#viewport"), /α.*🙂.*Z/s);
+    await clickLabel("F7 Search");
+    await submit("🙂");
+    await waitStatus("Match at 0000000000000003");
+    assert.equal(await text("#viewport .search"), "🙂");
+
+    const utf16LeFixture = join(directory, "utf16le-text.bin");
+    const utf16Le = [0xff, 0xfe];
+    for (let index = 0; index < "A\r\n🙂B".length; index++) {
+        const word = "A\r\n🙂B".charCodeAt(index);
+        utf16Le.push(word & 0xff, word >>> 8);
+    }
+    await writeFile(utf16LeFixture, Buffer.from(utf16Le));
+    await selectFile("#file", utf16LeFixture);
+    await mode("Text");
+    await configureText({ encoding: "auto" });
+    assert.match(await text("#viewport"), /A.*🙂B/s);
+    await clickLabel("F7 Search");
+    await submit("🙂");
+    await waitStatus("Match at 0000000000000008");
+
+    const utf16BeFixture = join(directory, "utf16be-text.bin");
+    const utf16Be = [0xfe, 0xff];
+    for (let index = 0; index < "C\nΩ".length; index++) {
+        const word = "C\nΩ".charCodeAt(index);
+        utf16Be.push(word >>> 8, word & 0xff);
+    }
+    await writeFile(utf16BeFixture, Buffer.from(utf16Be));
+    await selectFile("#file", utf16BeFixture);
+    await mode("Text");
+    await configureText({ encoding: "utf16-be" });
+    assert.match(await text("#viewport"), /C.*Ω/s);
+    await clickLabel("F7 Search");
+    await submit("Ω");
+    await waitStatus("Match at 0000000000000006");
+    console.log("PASS: Chromium rendered CP437, CP866, UTF-8, UTF-16LE, and UTF-16BE Text profiles with line feeds, exact search spans, centering, repeat/reverse, and horizontal scrolling.");
+
+    const lowNibbleInput = Buffer.from([0x91, 0x40, 0x41]);
+    const lowNibbleFixture = join(directory, "low-nibble.bin");
+    await writeFile(lowNibbleFixture, lowNibbleInput);
+    await selectFile("#file", lowNibbleFixture);
+    await mode("Hex");
+    await key("F3");
+    await key("ArrowRight");
+    await delay(50);
+    await key("2");
+    await poll("the independent low-nibble overwrite", async () =>
+        (await text("#position")).includes("EDITMODE *") && (await text("#position")).includes("0000000000000001"));
+    await key("ArrowLeft");
+    await poll("the edited byte selected for Calculator", async () =>
+        (await text("#position")).includes("0000000000000000"));
+    await key("=", false, true);
+    await poll("Calculator from its HIEW keyboard route", async () =>
+        (await text("#dialog-title")) === "Calculator");
+    await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        field.value = "12+34";
+        field.setSelectionRange(0, 2);
+    })()`);
+    await key("F1");
+    await poll("Help nested over Calculator", async () => (await text("#dialog-title")) === "Help");
+    await evaluate('document.querySelector("#terminal").style.width = "760px"');
+    await delay(50);
+    await key("Escape");
+    await poll("the restored Calculator", async () => (await text("#dialog-title")) === "Calculator");
+    assert.deepEqual(await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        return [field.value, field.selectionStart, field.selectionEnd, document.activeElement === field];
+    })()`), ["12+34", 0, 2, true]);
+    const calculatorPaste = (value) => evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        const data = new DataTransfer();
+        data.setData("text/plain", ${JSON.stringify(value)});
+        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        return field.value;
+    })()`);
+    assert.equal(await calculatorPaste("7t"), "7t+34");
+    await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        field.setSelectionRange(0, 2);
+    })()`);
+    assert.equal(await calculatorPaste("1\n2"), "7t+34");
+    assert((await text('#dialog-form [role="alert"]')).includes("control"));
+    await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        field.value = "@B";
+        document.querySelector("#dialog-form").requestSubmit();
+    })()`);
+    await poll("Calculator reading the pending low-nibble byte", async () =>
+        (await text(".calculator-result")).startsWith("0000000000000092"));
+    await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        field.value = "7FFFFFFFFFFFFFFF+1";
+        document.querySelector('#dialog-form input[type="checkbox"]').checked = true;
+        document.querySelector("#dialog-form").requestSubmit();
+    })()`);
+    await poll("the explicit checked Calculator error", async () =>
+        (await text("#dialog-title")) === "Calculator [checked i64]" &&
+        (await text('#dialog-form [role="alert"]')).includes("overflow"));
+    await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        field.value = "-7t/3t";
+        document.querySelector('#dialog-form input[type="checkbox"]').checked = false;
+        document.querySelector("#dialog-form").requestSubmit();
+    })()`);
+    await poll("Calculator correction without retyping the panel", async () =>
+        (await text("#dialog-title")) === "Calculator" &&
+        (await text(".calculator-result")).startsWith("FFFFFFFFFFFFFFFE"));
+    await key("Escape");
+    await poll("Calculator dismissal preserves the edit", async () =>
+        await evaluate('document.querySelector("#popup").hidden') &&
+        (await text("#position")).includes("EDITMODE *"));
+    await evaluate('document.querySelector("#terminal").style.width = ""');
+    await key("k", true);
+    await poll("Calculator portable keyboard alternative", async () =>
+        (await text("#dialog-title")) === "Calculator");
+    await key("Escape");
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("low-nibble.bin.patched", lowNibbleInput.length),
+        Buffer.from([0x92, 0x40, 0x41]));
+    assert.deepEqual(await readFile(lowNibbleFixture), lowNibbleInput);
+    await key("Escape");
+    await poll("the independent low-nibble edit was discarded", async () =>
+        !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium committed and downloaded an independent low-nibble overwrite, and Calculator preserved nested state, pending bytes, checked errors, and data-only paste.");
 
     const viewportInput = Buffer.alloc(1024, 0x91);
     const viewportFixture = join(directory, "viewport.bin");
@@ -264,11 +631,17 @@ try {
     assert(await changedHex("A5"));
     await assertStableViewport();
     await key("z", true);
-    await poll("undo removed the changed byte", async () => !(await text("#position")).includes("*"));
+    await poll("undo restored the independently edited low nibble", () => changedHex("A1"));
+    assert((await text("#position")).includes("EDITMODE *"));
+    await assertStableViewport();
+    await key("z", true);
+    await poll("second undo removed the changed byte", async () => !(await text("#position")).includes("*"));
     assert(!await changedHex("A5"));
     await assertStableViewport();
     await key("y", true);
-    await poll("redo restored the changed byte", () => changedHex("A5"));
+    await poll("redo restored the high nibble", () => changedHex("A1"));
+    await key("y", true);
+    await poll("second redo restored the low nibble", () => changedHex("A5"));
     await assertStableViewport();
     await evaluate("window.viewportProbe.observer.disconnect(); delete window.viewportProbe");
     await cdp("Emulation.setDeviceMetricsOverride", { width: 680, height: 320, deviceScaleFactor: 1, mobile: false });
@@ -338,28 +711,67 @@ try {
     await click("#download");
     const macroOutput = await downloadBytes("macro.bin.patched", macroInput.length);
     assert.deepEqual(macroOutput, Buffer.from([0x41, 0xfe, 0x43, 0x44]));
+    await evaluate(`(() => {
+        window.escapeProbe = {};
+        document.querySelector("#terminal").addEventListener("keydown", (event) => {
+            window.escapeProbe = {
+                key: event.key,
+                target: event.target.id || event.target.tagName,
+                active: document.activeElement.id || document.activeElement.tagName,
+                status: document.querySelector("#status").textContent,
+                position: document.querySelector("#position").textContent,
+            };
+            queueMicrotask(() => { window.escapeProbe.defaultPrevented = event.defaultPrevented; });
+        }, { capture: true, once: true });
+    })()`);
     await key("Escape");
-    await poll("the macro transaction was discarded", async () => !(await text("#position")).includes("EDITMODE"));
+    await poll("the macro transaction was discarded", async () => !(await text("#position")).includes("EDITMODE"))
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                probe: window.escapeProbe,
+                status: document.querySelector("#status").textContent,
+                position: document.querySelector("#position").textContent,
+            })`))}`);
+        });
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");
     await writeFile(fixture, original);
-    const { root } = await cdp("DOM.getDocument");
-    const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
-    await cdp("DOM.setFileInputFiles", { nodeId, files: [fixture] });
+    await selectFile("#file", fixture);
     await poll("the selected local file", async () => (await text("#filename")) === "tiny.bin");
     await selectCommand("edit.insert-fill");
-    assert((await text('#dialog-form [role="alert"]')).includes("fixed-length"));
+    const insertRestriction = await evaluate(`(() => ({
+        title: document.querySelector("#dialog-title").textContent,
+        selected: document.querySelector("#dialog-form select")?.value,
+        alert: document.querySelector('#dialog-form [role="alert"]')?.textContent,
+        buttons: [...document.querySelectorAll("#dialog-form button")]
+            .map((button) => ({ text: button.textContent, disabled: button.disabled })),
+    }))()`);
+    assert(insertRestriction.alert.includes("fixed-length"), JSON.stringify(insertRestriction));
     assert(await evaluate('document.querySelector("#dialog-form [type=submit]").disabled'));
     await evaluate('document.querySelector("#dialog-form").requestSubmit()');
     assert(!await evaluate('document.querySelector("#popup").hidden'));
+    await dismissPanels();
+    await waitPosition("0000000000000000");
+
+    await clickLabel("F5 Goto");
+    await submit("FFFF");
+    await poll("the rejected Goto stays open", async () =>
+        (await text("#dialog-title")) === "Goto" &&
+        (await text('#dialog-form [role="alert"]')).length > 0);
+    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "FFFF");
+    await key("F1");
+    await poll("Help nested over rejected Goto", async () => (await text("#dialog-title")) === "Help");
     await key("Escape");
+    assert.equal(await text("#dialog-title"), "Goto");
+    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "FFFF");
+    await submit("0");
     await waitPosition("0000000000000000");
 
     await runNamed("navigate.goto", '{"offset":9007199254740993}');
     assert((await text('#dialog-form [role="alert"]')).includes("safe range"));
     assert(!await evaluate('document.querySelector("#popup").hidden'));
-    await key("Escape");
+    await dismissPanels();
     await waitPosition("0000000000000000");
 
     await mode("Decode");
@@ -409,6 +821,38 @@ try {
     await mode("Hex");
 
     await clickLabel("F7 Search");
+    await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        const checks = document.querySelectorAll('#dialog-form input[type="checkbox"]');
+        field.value = "41 42";
+        field.setSelectionRange(3, 5);
+        checks[3].checked = true;
+        checks[4].checked = true;
+    })()`);
+    await key("F1");
+    await poll("Help nested over Search", async () => (await text("#dialog-title")) === "Help");
+    await clickFormButton("Commands");
+    await poll("Commands nested over Help and Search", async () =>
+        (await text("#dialog-title")) === "Commands");
+    await key("Escape");
+    assert.equal(await text("#dialog-title"), "Help");
+    await key("Escape");
+    await poll("the exact restored Search prompt", async () =>
+        (await text("#dialog-title")) === "Search");
+    assert.deepEqual(await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        const checks = document.querySelectorAll('#dialog-form input[type="checkbox"]');
+        return [field.value, field.selectionStart, field.selectionEnd,
+            checks[3].checked, checks[4].checked, document.activeElement === field];
+    })()`), ["41 42", 3, 5, true, true, true]);
+    await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        const checks = document.querySelectorAll('#dialog-form input[type="checkbox"]');
+        field.value = "";
+        field.setSelectionRange(0, 0);
+        checks[3].checked = false;
+        checks[4].checked = false;
+    })()`);
     const paste = (text) => evaluate(`
         (() => {
             const input = document.querySelector("#dialog-form input[type=text]");
@@ -435,9 +879,13 @@ try {
     await key("A");
     await waitPosition("0000000000000008");
     await key("z", true);
-    await poll("undo cleared dirtiness", async () => !(await text("#position")).includes("*"));
+    await poll("undo restored the original low nibble", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("z", true);
+    await poll("second undo cleared dirtiness", async () => !(await text("#position")).includes("*"));
     await key("y", true);
-    await poll("redo restored the pending byte", async () => (await text("#position")).includes("*"));
+    await poll("redo restored the high nibble", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("second redo restored the pending byte", async () => (await text("#position")).includes("*"));
     await evaluate(`
         const next = document.querySelector("#file");
         const otherFile = new DataTransfer();
@@ -445,7 +893,7 @@ try {
         next.files = otherFile.files;
         next.dispatchEvent(new Event("change"));
     `);
-    await poll("discard confirmation", async () => (await text("#dialog-title")).includes("Discard pending edits"));
+    await poll("dirty-file protection", async () => (await text("#dialog-title")) === "Pending edits · open another file");
     await key("Escape");
     assert.equal(await text("#filename"), "tiny.bin");
     assert((await text("#position")).includes("EDITMODE *"));
@@ -497,10 +945,7 @@ try {
     const manifestText = "hiewbie-extension 1\nid=smoke\nname=Local complement\noperation=invert-block\n";
     const loadManifest = async (content) => {
         await writeFile(manifest, content);
-        const fileInput = await cdp("DOM.querySelector", {
-            nodeId: root.nodeId, selector: '#dialog-form input[type="file"]',
-        });
-        await cdp("DOM.setFileInputFiles", { nodeId: fileInput.nodeId, files: [manifest] });
+        await selectFile('#dialog-form input[type="file"]', manifest);
     };
     await loadManifest("\ufeff" + manifestText);
     await waitStatus("Extension manifest: missing header");
@@ -544,8 +989,25 @@ try {
     await poll("the instruction patch fixture", async () => (await text("#filename")) === "asm-review.bin");
     await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
     await mode("Decode");
+    assert.equal(await evaluate('[...document.querySelectorAll("#keys button")][2].getAttribute("aria-label")'), "F3 Edit");
+    const modeState = await evaluate(`({
+        hidden: document.querySelector("#popup").hidden,
+        title: document.querySelector("#dialog-title").textContent,
+        status: document.querySelector("#status").textContent,
+        position: document.querySelector("#position").textContent,
+    })`);
+    assert(modeState.hidden, JSON.stringify(modeState));
     await key("F3");
-    await poll("the patch edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await poll("the patch edit transaction", async () => (await text("#position")).includes("EDITMODE"))
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                active: document.activeElement.id || document.activeElement.tagName,
+                popup: !document.querySelector("#popup").hidden,
+                status: document.querySelector("#status").textContent,
+                position: document.querySelector("#position").textContent,
+                keys: [...document.querySelectorAll("#keys button")].map((button) => button.ariaLabel),
+            })`))}`);
+        });
     const setAssemblySpan = (length) => evaluate(`(() => {
         const span = document.querySelector('#dialog-form input[type="number"]');
         span.value = ${JSON.stringify(String(length))};
@@ -908,7 +1370,15 @@ try {
     await clickLabel("F2 Asm");
     await submit("stlxp wzr, x0, x1, [sp]");
     await poll("the exclusive-pair store preview", async () =>
-        (await text(".assembly-comparison")) === "Before\nE0 03 1F AA\nAfter\nE0 87 3F C8");
+        (await text(".assembly-comparison")) === "Before\nE0 03 1F AA\nAfter\nE0 87 3F C8")
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                comparison: document.querySelector(".assembly-comparison")?.textContent,
+                error: document.querySelector('#dialog-form [role="alert"]')?.textContent,
+                source: document.querySelector("#dialog-form input")?.value,
+                position: document.querySelector("#position").textContent,
+            })`))}`);
+        });
     await clickFormButton("Apply");
     await waitPosition("000000000000000C");
     await clickLabel("F2 Asm");
@@ -931,7 +1401,14 @@ try {
         (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\nFF E7 1F 7C");
     await clickFormButton("Apply");
     await key("s", true);
-    await waitStatus("Patched copy ready");
+    await waitStatus("Patched copy ready").catch(async (error) => {
+        throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+            filename: document.querySelector("#filename").textContent,
+            position: document.querySelector("#position").textContent,
+            status: document.querySelector("#status").textContent,
+            downloadHidden: document.querySelector("#download").hidden,
+        })`))}`);
+    });
     await click("#download");
     assert.deepEqual(await downloadBytes("arm64-asm-review.bin.patched", aarch64Original.length),
         Buffer.from("020000141F2003D5E0873FC8E397FF68FFE71F7C", "hex"));
@@ -958,8 +1435,12 @@ try {
     await waitStatus("No previous search");
     const searchInstructions = async (input) => {
         await clickLabel("F7 Search");
-        await evaluate(`[...document.querySelectorAll("#dialog-form label")]
-            .find((label) => label.textContent === "Instructions (/ separated)").click()`);
+        await evaluate(`(() => {
+            const control = [...document.querySelectorAll("#dialog-form label")]
+                .find((label) => label.textContent === "Instructions (/ separated)")
+                .querySelector("input");
+            if (!control.checked) control.click();
+        })()`);
         await submit(input);
     };
     await searchInstructions("jmp 80 / ret");
@@ -2103,6 +2584,7 @@ try {
         await runNamed("navigate.follow-branch", '{"index":1}');
         await waitStatus("Thumb code destination");
         await waitPosition("0000000000000000");
+        await dismissPanels();
         await runNamed("navigate.goto", '{"offset":4}');
         await waitPosition("0000000000000004");
         await key("F6");
@@ -2136,10 +2618,18 @@ try {
                 await runNamed("navigate.open-branch-slot", '{"index":1}');
                 await waitStatus("32-bit address space");
                 await waitPosition("0000000000000000");
+                await dismissPanels();
                 await mode("Hex");
                 await goto("E");
                 await key("F6");
-                await waitStatus("Target not found");
+                await waitStatus("Target not found").catch(async (error) => {
+                    throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                        title: document.querySelector("#dialog-title").textContent,
+                        hidden: document.querySelector("#popup").hidden,
+                        status: document.querySelector("#status").textContent,
+                        position: document.querySelector("#position").textContent,
+                    })`))}`);
+                });
                 await waitPosition("000000000000000E");
             } else {
                 await key("1");
@@ -2174,6 +2664,7 @@ try {
         await runNamed("navigate.follow-branch", '{"index":1}');
         await waitStatus("no such destination");
         await waitPosition("000000000000000E");
+        await dismissPanels();
         await goto("A");
         await key("F6");
         await waitStatus("Target not found");
@@ -2203,6 +2694,7 @@ try {
     await runNamed("navigate.follow-branch", '{"index":1}');
     await waitStatus("requires runtime register state");
     await waitPosition("0000000000000008");
+    await dismissPanels();
     assert.deepEqual(await readFile(thumbPcFixture), thumbPcBytes);
     console.log("PASS: Chromium enforced Thumb IT branch restrictions and kept a table branch unresolved.");
 
@@ -2335,6 +2827,7 @@ try {
     await runNamed("navigate.follow-branch", '{"index":1}');
     await waitStatus("requires runtime register state");
     await waitPosition("0000000000000000");
+    await dismissPanels();
     await runNamed("analysis.set-arm-revision", '{"revision":null}');
     await poll("the unrestricted ERET alias", async () => (await text("#viewport")).includes("eret.w"));
     assert.deepEqual(await readFile(thumbExceptionFixture), thumbExceptionBytes);
@@ -3506,6 +3999,7 @@ try {
             await runNamed("navigate.follow-branch", '{"index":1}');
             await waitStatus("no such destination");
             await waitPosition(origin.padStart(16, "0"));
+            await dismissPanels();
         }
         await goto("8");
         await key("F6");
@@ -3547,12 +4041,73 @@ try {
     await writeFile(peImportFixture, peImportBytes);
     await selectFile("#file", peImportFixture);
     await poll("the PE import fixture", async () => (await text("#filename")) === "pe-import-pointer.exe");
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the PE executable inspection panel", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    await poll("the parsed PE executable inspection", async () =>
+        /PE32.*x86-32/i.test(await text(".analysis-summary")));
+    const peInspection = await evaluate(`(() => ({
+        summary: document.querySelector(".analysis-summary")?.textContent,
+        fields: [...document.querySelectorAll('select[aria-label="Executable header fields"] option')]
+            .map((option) => option.textContent),
+        records: [...document.querySelectorAll('select[aria-label="Executable records"] option')]
+            .map((option) => option.textContent),
+    }))()`);
+    assert.match(peInspection.summary, /PE32.*x86-32/i);
+    assert(peInspection.fields.some((field) => /entry|image base/i.test(field)));
+    assert(peInspection.records.some((record) => /section|import/i.test(record)));
+    await evaluate(`(() => {
+        const profile = document.querySelector('select[aria-label="Decode architecture"]');
+        profile.value = "x86-64";
+        profile.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the explicit PE x86-64 profile", async () =>
+        (await text(".analysis-summary")).includes("x86-64"));
+    await evaluate(`(() => {
+        const profile = document.querySelector('select[aria-label="Decode architecture"]');
+        profile.value = "";
+        profile.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the automatic PE profile", async () =>
+        (await text(".analysis-summary")).includes("x86-32"));
+    const peRecord = await evaluate(`(() => {
+        const records = document.querySelector('select[aria-label="Executable records"]');
+        const target = [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Go to target");
+        for (let index = 0; index < records.options.length; index++) {
+            records.selectedIndex = index;
+            records.dispatchEvent(new Event("change"));
+            if (!target.disabled) {
+                return { index, value: records.value, text: records.options[index].textContent };
+            }
+        }
+        return null;
+    })()`);
+    assert(peRecord, JSON.stringify(peInspection));
+    const peRecordOffset = peRecord.text.slice(0, 16);
+    await clickFormButton("Go to record");
+    await waitPosition(peRecordOffset);
+    await key("Backspace");
+    await poll("the returned PE inspection row", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'), peRecord.value);
+    await clickFormButton("Go to target");
+    await poll("the distinct PE record target", async () =>
+        !(await text("#position")).includes(peRecordOffset) &&
+        await evaluate('document.querySelector("#popup").hidden'));
+    await key("Backspace");
+    await poll("the PE inspection after target return", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'), peRecord.value);
+    await key("Escape");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":512}');
     await waitPosition("0000000000000200");
     await runNamed("navigate.follow-branch", '{"index":1}');
     await waitStatus("PE import slot destination requires runtime loader state");
     await waitPosition("0000000000000200");
+    await dismissPanels();
     await runNamed("navigate.open-branch-slot", '{"index":1}');
     await waitPosition("0000000000000240");
     await poll("the PE import slot in Hex", async () => (await text("#position")).includes(" Hex "));
@@ -3714,7 +4269,14 @@ try {
     await searchInstructions("b 10014");
     await waitStatus("Match at 0000000000000100");
     await key("F7", false, false, true);
-    await waitStatus("Target not found");
+    await waitStatus("Target not found").catch(async (error) => {
+        throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+            status: document.querySelector("#status").textContent,
+            position: document.querySelector("#position").textContent,
+            popup: document.querySelector("#dialog-title").textContent,
+            hidden: document.querySelector("#popup").hidden,
+        })`))}`);
+    });
     await waitPosition("0000000000000100");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":260}');
@@ -3788,6 +4350,7 @@ try {
     await runNamed("navigate.follow-branch", '{"index":1}');
     await waitStatus("COFF branch slot lacks a checked full-width base relocation");
     await waitPosition("0000000000000200");
+    await dismissPanels();
     await runNamed("navigate.open-branch-slot", '{"index":1}');
     await waitPosition("0000000000000230");
     await key("Backspace");
@@ -3958,15 +4521,60 @@ try {
     // Use repeated Blob backing slices so the fixture itself takes only 8 MiB
     // of real test allocation before the browser assembles its logical file.
     await evaluate(`
+        const firstBytes = new Uint8Array(8 * 1024 * 1024);
+        firstBytes.set([0, 0, 0, 0, 1, 0, 0, 0]);
+        const firstBlock = new Blob([firstBytes]);
         const block = new Blob([new Uint8Array(8 * 1024 * 1024)]);
-        const sparse = new File([...Array(512).fill(block), Uint8Array.of(0xa5, 0xc3)], "large.bin");
+        const sparse = new File([firstBlock, ...Array(511).fill(block), Uint8Array.of(0xa5, 0xc3)], "large.bin");
         const input = document.querySelector("#file");
         const transfer = new DataTransfer();
         transfer.items.add(sparse);
         input.files = transfer.files;
         input.dispatchEvent(new Event("change"));
     `);
-    await poll("the large local file", async () => (await text("#filename")) === "large.bin");
+    await poll("the ready large local file", () => evaluate(`
+        document.querySelector("#filename").textContent === "large.bin" &&
+        document.querySelector("#position").textContent.length > 0 &&
+        !document.querySelector("#status").textContent.includes("Opening the local file")
+    `));
+    await runNamed("navigate.offset-table");
+    await poll("the large-file Offset table", async () =>
+        (await text("#dialog-title")) === "Offset table");
+    assert.match(await text("#dialog-form pre"), /Qword\s+0000000100000000/);
+    await evaluate(`(() => {
+        const width = document.querySelector("#dialog-form select");
+        width.value = "qword";
+        [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Follow LE in Hex").click();
+    })()`);
+    await waitPosition("0000000100000000");
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    await runNamed("view.open-display-base");
+    await poll("the large-file Display base prompt", async () =>
+        (await text("#dialog-title")) === "Display base");
+    await submit("100");
+    await waitPosition("0000000000000000");
+    assert((await text("#viewport")).includes("0000000000000100:"));
+    await clickLabel("F5 Goto");
+    await submit("0000000100000100");
+    await waitPosition("0000000100000000");
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    await runNamed("view.set-display-base", '{"expression":"0"}');
+    await runNamed("navigate.goto", '{"offset":"0x100000001"}');
+    await waitPosition("0000000100000001");
+    await runNamed("navigate.offset-table");
+    await evaluate(`(() => {
+        const width = document.querySelector("#dialog-form select");
+        width.value = "qword";
+        [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Follow LE in Hex").click();
+    })()`);
+    await waitStatus("exceeds document length");
+    assert.equal(await text("#dialog-title"), "Offset table");
+    assert((await text("#position")).includes("0000000100000001"));
+    await key("Escape");
     await runNamed("navigate.goto", '{"offset":"0x100000000"}');
     await waitPosition("0000000100000000");
     await poll("byte above the 32-bit boundary", async () => (await text("#viewport")).includes("A5 C3"));

@@ -13,6 +13,20 @@ pub(crate) enum Support {
     Assembler,
     Integer,
     Extensions,
+    Help,
+    Search,
+    RepeatSearch,
+    ReverseSearch,
+    Calculator,
+    TextOptions,
+    Analysis,
+    OffsetTable,
+    DisplayBase,
+    FileSessions,
+    NextSession,
+    PreviousSession,
+    ReloadFile,
+    CloseFile,
     Unsupported(&'static str),
 }
 
@@ -42,29 +56,24 @@ pub(crate) fn support(id: &str) -> Support {
         "navigate.string" | "analysis.string-references" | "tools.strings" => {
             Unsupported("The browser does not collect strings.")
         }
-        "block.export"
-        | "patch.review"
-        | "repair.pe-checksum"
-        | "patch.export"
-        | "tools.calculator"
-        | "view.open-display-base"
-        | "navigate.offset-table"
-        | "navigate.offset-absolute"
-        | "navigate.offset-relative" => Unsupported("This command needs a native dialog."),
+        "block.export" | "patch.review" | "repair.pe-checksum" | "patch.export" => {
+            Unsupported("This command needs a native dialog.")
+        }
         "navigate.hex-eof" => Unsupported("The browser Hex view has no end-of-file caret."),
+        "view.open-display-base" => DisplayBase,
+        "tools.calculator" => Calculator,
+        "navigate.offset-table" | "navigate.offset-absolute" | "navigate.offset-relative" => {
+            OffsetTable
+        }
         "navigate.text-eof" => Unsupported("The browser Text view has no end-of-file row."),
-        "view.help" => Unsupported("Use the browser Help control."),
+        "view.help" => Help,
         "view.choose-mode" => Unsupported("Use the browser mode control or view.set-mode."),
         "navigate.open-goto" => Unsupported("Use the browser Goto control or navigate.goto."),
-        "search.open" => Unsupported("Use the browser Search control."),
-        "search.repeat" => Unsupported("Run a new search from the browser Search control."),
-        "search.reverse-direction" => {
-            Unsupported("Choose the direction in the browser Search control.")
-        }
+        "search.open" => Search,
+        "search.repeat" => RepeatSearch,
+        "search.reverse-direction" => ReverseSearch,
         "search.different-byte" => Unsupported("Different-byte search needs the native editor."),
-        "analysis.open-header" | "analysis.choose-profile" | "analysis.cycle-x86-width" => {
-            Unsupported("This command needs the native analysis controls.")
-        }
+        "analysis.open-header" | "analysis.choose-profile" | "analysis.cycle-x86-width" => Analysis,
         "analysis.narrow-opcode-column"
         | "analysis.widen-opcode-column"
         | "analysis.toggle-import-names"
@@ -77,17 +86,13 @@ pub(crate) fn support(id: &str) -> Support {
         | "text.choose-line-feed"
         | "text.choose-table"
         | "text.choose-encoding"
-        | "text.toggle-tabs" => Unsupported("The browser uses its own Text presentation."),
-        "view.toggle-file-offsets" => Unsupported("The browser has no address display toggle."),
+        | "text.toggle-tabs" => TextOptions,
         "file.save-state" => Unsupported("Session state files use the native terminal editor."),
-        "file.history"
-        | "file.next-recent"
-        | "file.arguments"
-        | "file.previous-argument"
-        | "file.next-argument"
-        | "file.reload"
-        | "file.reread"
-        | "file.close" => Unsupported("Use the browser picker to select a local file."),
+        "file.history" | "file.arguments" => FileSessions,
+        "file.next-recent" | "file.next-argument" => NextSession,
+        "file.previous-argument" => PreviousSession,
+        "file.reload" | "file.reread" => ReloadFile,
+        "file.close" => CloseFile,
         "edit.begin"
         | "edit.discard"
         | "edit.write-byte"
@@ -113,6 +118,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "bookmark.clear"
         | "navigate.move"
         | "navigate.goto"
+        | "navigate.hex-eof"
         | "navigate.virtual"
         | "navigate.dotted"
         | "navigate.pe-section-offset"
@@ -136,6 +142,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "analysis.set-dos-com"
         | "view.set-display-base"
         | "analysis.set-raw"
+        | "view.toggle-file-offsets"
         | "navigate.follow-branch"
         | "navigate.open-branch-slot"
         | "navigate.return-branch"
