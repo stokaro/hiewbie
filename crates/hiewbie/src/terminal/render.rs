@@ -1339,6 +1339,9 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Input(input)) if input.kind == PromptKind::RawBase => {
                     Some(" Enter sets raw base | Ctrl+U clear | Esc cancel ")
                 }
+                Some(Dialog::Input(input)) if input.kind == PromptKind::HeaderField => {
+                    Some(" Enter previews/confirms | F1 Help | Esc cancel ")
+                }
                 _ => None,
             }
         };
@@ -2027,6 +2030,45 @@ fn render_prompt_field(
     text: &str,
     caret: Option<usize>,
 ) -> Rect {
+    if input.kind == PromptKind::HeaderField {
+        let surface = dialog_surface_layout(frame, area, 72, 9, " Header field edit ", PANEL);
+        let content = surface.content;
+        let Some(header) = &input.header_field else {
+            return surface.close;
+        };
+        if content.height == 0 {
+            return surface.close;
+        }
+        let detail = format!(
+            "{}  FO {:X}+{:X}  {}",
+            escaped_text(&header.name),
+            header.target.offset.get(),
+            header.target.width.bytes(),
+            match header.target.order {
+                hiewbie_core::formats::Endian::Little => "little endian",
+                hiewbie_core::formats::Endian::Big => "big endian",
+            }
+        );
+        frame.render_widget(Paragraph::new(detail).style(PANEL), row(content, 0));
+        if content.height > 1 {
+            let field = row(content, 1);
+            render_edit_field(frame, field, text, caret, SELECTED, false);
+        }
+        if content.height > 2 {
+            let message = if let Some(error) = input.error.as_deref() {
+                error.to_owned()
+            } else if let Some(value) = header.preview {
+                format!(
+                    "Review {:X} -> {value:X}; Enter confirms the one-step edit",
+                    header.target.expected
+                )
+            } else {
+                "Enter previews; Enter again confirms; Esc leaves every byte unchanged".into()
+            };
+            frame.render_widget(Paragraph::new(message).style(PANEL), row(content, 2));
+        }
+        return surface.close;
+    }
     if input.kind == PromptKind::Goto {
         let field = Rect::new(
             area.x + 1,
@@ -2053,7 +2095,7 @@ fn render_prompt_field(
             " Base ",
             "Absolute hexadecimal or decimal with suffix t.",
         ),
-        PromptKind::Goto => unreachable!(),
+        PromptKind::Goto | PromptKind::HeaderField => unreachable!(),
     };
     let surface = dialog_surface_layout(frame, area, width, 7, title, PANEL);
     let content = surface.content;

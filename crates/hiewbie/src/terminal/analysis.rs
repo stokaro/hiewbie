@@ -14,13 +14,14 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::field::{History, TextField};
+use super::field::{Field, History, TextField};
 use super::modal_keys::{self, Bar, Binding};
 use super::symbols::PeImportPicker;
 use super::wildcard_filter::ResourceMask;
 use super::{
-    AnalysisPreparation, ByteSource, Command, Dialog, Effect, FileOffset, Help, HelpTopic, KeyCode,
-    KeyEvent, KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
+    AnalysisPreparation, ByteSource, Command, Dialog, Effect, FileOffset, HeaderFieldPrompt, Help,
+    HelpTopic, InputDialog, KeyCode, KeyEvent, KeyModifiers, PromptKind, Ui, UiAction, ViewMode,
+    escaped_text, is_control_char,
 };
 use super::{
     legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header, pe_imports,
@@ -149,9 +150,33 @@ enum AnalysisAction {
     StorePeResource,
     SortLegacyExports(legacy_exports::Sort),
     FilterLegacyExports,
+    EditHeader,
+    EditField,
     Follow(Command, &'static str),
     NoOp,
     Unavailable,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FieldScope {
+    DosRoot,
+    DosOverlay(usize),
+    Netware,
+}
+
+fn field_bindings(read_only: bool) -> [Binding<AnalysisAction>; 2] {
+    [
+        ANALYSIS_HELP,
+        Binding::new(3, "Edit", AnalysisAction::EditField)
+            .documented("Review and stage the selected numeric header field")
+            .disabled_if(read_only, "The document is open read-only"),
+    ]
+}
+
+fn edit_header_binding(read_only: bool) -> Binding<AnalysisAction> {
+    Binding::new(3, "Edit", AnalysisAction::EditHeader)
+        .documented("Select a checked header field to edit")
+        .disabled_if(read_only, "The document is open read-only")
 }
 
 const fn unavailable(
@@ -456,12 +481,12 @@ const NE_SEGMENT_BINDINGS: &[Binding<AnalysisAction>] = &[
     unavailable(3, "Edit", "Structured segment editing is unavailable"),
 ];
 
-fn netware_bindings(module: &NetWareHeader) -> [Binding<AnalysisAction>; 10] {
+fn netware_bindings(module: &NetWareHeader, read_only: bool) -> [Binding<AnalysisAction>; 10] {
     [
         ANALYSIS_HELP,
         Binding::new(2, "Flags", AnalysisAction::Page(AnalysisPage::NetwareFlags))
             .documented("Show module flags"),
-        unavailable(3, "Edit", "Structured header editing is unavailable"),
+        edit_header_binding(read_only),
         header_jump(
             4,
             "Unload",
@@ -521,6 +546,7 @@ fn dos_bindings(
     stub: bool,
     selected: usize,
     overlay_count: usize,
+    read_only: bool,
 ) -> [Binding<AnalysisAction>; 10] {
     [
         ANALYSIS_HELP,
@@ -533,7 +559,11 @@ fn dos_bindings(
             "Moved to DOS overlay bytes",
             "No file-backed DOS overlay",
         ),
-        unavailable(3, "Edit", "Structured DOS header editing is unavailable"),
+        if stub {
+            unavailable(3, "Edit", "Nested DOS stub editing is unavailable")
+        } else {
+            edit_header_binding(read_only)
+        },
         header_jump(
             4,
             "Image",
@@ -674,6 +704,9 @@ pub(super) struct AnalysisDialog {
     pub(super) resource_filter: ResourceMask,
     resource_filter_hint: bool,
     pub(super) legacy_exports: Option<Box<legacy_exports::ExportList>>,
+    field_scope: Option<FieldScope>,
+    field_rows: Option<Vec<usize>>,
+    field_edit: bool,
 }
 
 impl AnalysisDialog {
@@ -689,6 +722,54 @@ impl AnalysisDialog {
         self.pe_import_picker = None;
         self.pe_exports = None;
         self.rows_origin = image.filter(|_| page.has_image_rows()).map(Into::into);
+        self.field_scope = None;
+        self.field_rows = None;
+        self.field_edit = false;
+    }
+
+    fn show_field_page(
+        &mut self,
+        scope: Option<FieldScope>,
+        edit: bool,
+        image: Option<&Executable>,
+    ) {
+        self.show_page(AnalysisPage::Fields, image);
+        self.field_scope = scope;
+        self.field_edit = edit;
+        self.rebuild_field_rows(image);
+    }
+
+    fn rebuild_field_rows(&mut self, image: Option<&Executable>) {
+        self.field_rows = self.field_scope.and_then(|scope| {
+            let image = image?;
+            Some(
+                image
+                    .header_fields()
+                    .enumerate()
+                    .filter_map(|(index, field)| scope.matches(field.name).then_some(index))
+                    .collect(),
+            )
+        });
+    }
+
+    fn field_count(&self, image: &Executable) -> usize {
+        self.field_rows
+            .as_ref()
+            .map_or_else(|| image.header_field_count(), Vec::len)
+    }
+
+    fn field_index(&self, row: usize) -> Option<usize> {
+        self.field_rows
+            .as_ref()
+            .map_or(Some(row), |rows| rows.get(row).copied())
+    }
+
+    pub(super) fn refresh_field_rows(&mut self, image: Option<&Executable>) -> bool {
+        self.rows_origin = image.map(Into::into);
+        self.rebuild_field_rows(image);
+        let count = image.map_or(0, |image| self.field_count(image));
+        self.selected = self.selected.min(count.saturating_sub(1));
+        count != 0
     }
 
     pub(super) fn rows_stale(&self, image: Option<&Executable>) -> bool {
@@ -718,6 +799,18 @@ impl AnalysisDialog {
                 Some((item.record_index, image.records.get(item.record_index)?))
             });
         ordinary.into_iter().flatten().chain(resources)
+    }
+}
+
+impl FieldScope {
+    fn matches(self, name: &str) -> bool {
+        match self {
+            Self::DosRoot => name
+                .strip_prefix("DOS.")
+                .is_some_and(|suffix| !suffix.starts_with("Overlay[")),
+            Self::DosOverlay(index) => name.starts_with(&format!("DOS.Overlay[{}].", index + 1)),
+            Self::Netware => name.starts_with("NetWare."),
+        }
     }
 }
 
@@ -793,6 +886,9 @@ impl<S: ByteSource> Ui<S> {
             resource_filter: ResourceMask::default(),
             resource_filter_hint: false,
             legacy_exports: None,
+            field_scope: None,
+            field_rows: None,
+            field_edit: false,
         }));
     }
 
@@ -848,7 +944,7 @@ impl<S: ByteSource> Ui<S> {
                 .layout
                 .as_ref()
                 .map_or(0, |snapshot| snapshot.layout().ranges().len()),
-            AnalysisPage::Fields => executable.header_field_count(),
+            AnalysisPage::Fields => dialog.field_count(executable),
             AnalysisPage::Structures
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
@@ -931,6 +1027,18 @@ impl<S: ByteSource> Ui<S> {
     ) -> Option<T> {
         let image = self.editor.executable()?;
         let page = dialog.page;
+        if page == AnalysisPage::Fields && (image.dos.is_some() || image.netware.is_some()) {
+            let topic = if image.netware.is_some() {
+                HelpTopic::NetwareHeader
+            } else {
+                HelpTopic::DosHeader
+            };
+            return Some(use_bindings(
+                &field_bindings(self.editor.is_read_only()),
+                Bar::TwelveSlots,
+                topic,
+            ));
+        }
         if pe_header::is_pe(image) {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
@@ -994,7 +1102,14 @@ impl<S: ByteSource> Ui<S> {
         if page == AnalysisPage::DosStubHeader {
             return image.dos_stub.map(|dos| {
                 use_bindings(
-                    &dos_bindings(dos, image.slice.offset, true, 0, 0),
+                    &dos_bindings(
+                        dos,
+                        image.slice.offset,
+                        true,
+                        0,
+                        0,
+                        self.editor.is_read_only(),
+                    ),
                     Bar::TwelveSlots,
                     HelpTopic::DosHeader,
                 )
@@ -1056,7 +1171,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(module) = &image.netware {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
-                    &netware_bindings(module),
+                    &netware_bindings(module, self.editor.is_read_only()),
                     Bar::TwelveSlots,
                     HelpTopic::NetwareHeader,
                 )),
@@ -1083,7 +1198,14 @@ impl<S: ByteSource> Ui<S> {
                 )
             };
             use_bindings(
-                &dos_bindings(dos, offset, false, selected, overlays.len()),
+                &dos_bindings(
+                    dos,
+                    offset,
+                    false,
+                    selected,
+                    overlays.len(),
+                    self.editor.is_read_only(),
+                ),
                 if cfg!(target_os = "macos") {
                     Bar::TwelveSlotsWithKey(11, "C-n")
                 } else {
@@ -1232,6 +1354,27 @@ impl<S: ByteSource> Ui<S> {
             }
             AnalysisAction::DosOverlay(index) => {
                 dialog.selected = index;
+            }
+            AnalysisAction::EditHeader => {
+                let scope = self.editor.executable().and_then(|image| {
+                    if image.netware.is_some() {
+                        Some(FieldScope::Netware)
+                    } else if image.dos.is_some() {
+                        Some(if dialog.selected == 0 {
+                            FieldScope::DosRoot
+                        } else {
+                            FieldScope::DosOverlay(dialog.selected - 1)
+                        })
+                    } else {
+                        None
+                    }
+                });
+                if let Some(scope) = scope {
+                    dialog.show_field_page(Some(scope), true, self.editor.executable());
+                    if self.analysis_count(dialog) == 0 {
+                        self.notice("No editable numeric fields are available in this header");
+                    }
+                }
             }
             AnalysisAction::Page(page) => {
                 if self.cooperative_analysis
@@ -1385,9 +1528,65 @@ impl<S: ByteSource> Ui<S> {
 
             AnalysisAction::NoOp
             | AnalysisAction::Unavailable
+            | AnalysisAction::EditField
             | AnalysisAction::StorePeResource => {}
         }
         false
+    }
+
+    fn open_header_field_prompt(&mut self, dialog: AnalysisDialog) {
+        if self.editor.is_read_only() {
+            self.notice("The document is open read-only");
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
+        if dialog.rows_stale(self.editor.executable()) {
+            self.notice(STALE_IMAGE_ROWS);
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
+        let Some(index) = dialog.field_index(dialog.selected) else {
+            self.notice("No header field is selected");
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        };
+        let target = match self.editor.header_field_target(index) {
+            Ok(target) => target,
+            Err(error) => {
+                self.notice(error.to_string());
+                self.dialog = Some(Dialog::Analysis(dialog));
+                return;
+            }
+        };
+        let Some(name) = self
+            .editor
+            .executable()
+            .and_then(|image| image.header_field(index))
+            .map(|field| field.name.to_owned())
+        else {
+            self.notice(STALE_IMAGE_ROWS);
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        };
+        let value = format!(
+            "{:0width$X}",
+            target.expected,
+            width = target.width.bytes() * 2
+        );
+        self.dialog = Some(Dialog::Input(InputDialog {
+            kind: PromptKind::HeaderField,
+            analysis_origin: Some(Box::new(dialog)),
+            input: Field::new(value.chars().collect()),
+            replace_prefill: true,
+            history: None,
+            help: None,
+            error: None,
+            header_field: Some(HeaderFieldPrompt {
+                target,
+                name,
+                preview: None,
+            }),
+        }));
     }
 
     pub(super) fn analysis_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
@@ -1547,6 +1746,10 @@ impl<S: ByteSource> Ui<S> {
             let close = match command {
                 Ok(AnalysisAction::StorePeResource) => {
                     self.open_pe_resource_store(dialog);
+                    return;
+                }
+                Ok(AnalysisAction::EditField) => {
+                    self.open_header_field_prompt(dialog);
                     return;
                 }
                 Ok(command) => self.run_analysis_binding(&mut dialog, command),
@@ -1760,7 +1963,16 @@ impl<S: ByteSource> Ui<S> {
                 dialog.show_page(AnalysisPage::Fields, self.editor.executable());
             }
             KeyCode::F(8) if dialog.page != AnalysisPage::Profiles => {
+                let selected = match dialog.field_scope {
+                    Some(FieldScope::DosOverlay(index)) => index + 1,
+                    _ => 0,
+                };
                 dialog.show_page(AnalysisPage::Overview, self.editor.executable());
+                dialog.selected = selected.min(
+                    self.editor
+                        .executable()
+                        .map_or(0, |image| image.dos_overlays().len()),
+                );
             }
             KeyCode::F(5) if dialog.page != AnalysisPage::Profiles => {
                 close = self
@@ -1928,10 +2140,14 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 AnalysisPage::Fields if count > 0 => {
+                    if dialog.field_edit {
+                        self.open_header_field_prompt(dialog);
+                        return;
+                    }
                     if let Some(offset) = self
                         .editor
                         .executable()
-                        .and_then(|image| image.header_field(dialog.selected))
+                        .and_then(|image| image.header_field(dialog.field_index(dialog.selected)?))
                         .map(|field| field.range.offset)
                     {
                         close = self.analysis_dispatch(
@@ -2482,7 +2698,11 @@ impl<S: ByteSource> Ui<S> {
                                         )
                                     }
                                     AnalysisPage::Fields => {
-                                        let Some(field) = executable.header_field(index) else {
+                                        let Some(field_index) = dialog.field_index(index) else {
+                                            continue;
+                                        };
+                                        let Some(field) = executable.header_field(field_index)
+                                        else {
                                             continue;
                                         };
                                         format!(

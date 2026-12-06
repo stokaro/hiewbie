@@ -111,6 +111,7 @@ mod block_import;
 mod block_transfer;
 mod catalog;
 mod cursor_offsets;
+mod header_field_edit;
 mod integer_edit;
 mod pe_checksum;
 mod script;
@@ -125,6 +126,7 @@ pub use catalog::{
     CommandRequestError, NamedCommandError, command_info, resolve_command,
 };
 pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
+pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 pub use script::{CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep};
@@ -201,6 +203,10 @@ pub enum Command {
     OpenIntegerEdit(IntegerEditor),
     WriteInteger {
         target: IntegerTarget,
+        value: u64,
+    },
+    WriteHeaderField {
+        target: HeaderFieldTarget,
         value: u64,
     },
     OpenAssembly,
@@ -2198,6 +2204,9 @@ impl<S: ByteSource> Editor<S> {
                 });
             }
             Command::WriteInteger { target, value } => self.write_integer(target, value)?,
+            Command::WriteHeaderField { target, value } => {
+                self.write_header_field(target, value)?;
+            }
             Command::OpenAssembly => {
                 self.assembly_site()?;
                 return Ok(Effect::OpenAssembly);

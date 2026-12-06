@@ -84,7 +84,7 @@ use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
     ByteSource, Command, CursorOffsetTarget, Document, Editor, Effect, FileNavigation, FileOffset,
-    ViewControl, ViewMode,
+    HeaderFieldTarget, ViewControl, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::Backend;
@@ -1186,6 +1186,7 @@ enum PromptKind {
     Goto,
     RawBase,
     Insert,
+    HeaderField,
 }
 
 const PROMPT_LIMIT: usize = 64;
@@ -1198,6 +1199,13 @@ struct InputDialog {
     history: Option<HistoryMenu>,
     help: Option<Help>,
     error: Option<String>,
+    header_field: Option<HeaderFieldPrompt>,
+}
+
+struct HeaderFieldPrompt {
+    target: HeaderFieldTarget,
+    name: String,
+    preview: Option<u64>,
 }
 
 impl InputDialog {
@@ -1208,6 +1216,9 @@ impl InputDialog {
         if self.replace_prefill {
             self.input.reset(Vec::new(), 0);
             self.replace_prefill = false;
+        }
+        if let Some(header) = &mut self.header_field {
+            header.preview = None;
         }
         self.input.put_text(text, PROMPT_LIMIT)
     }
@@ -1348,7 +1359,7 @@ struct Ui<S: ByteSource> {
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
     crypt: hiewbie_core::transform::TransformSource,
-    prompt_histories: [History<String>; 3],
+    prompt_histories: [History<String>; 4],
     base_presets: base::BasePresets,
     search_history: History<search::SearchHistoryEntry>,
     search_assembly_history: History<String>,
@@ -3049,6 +3060,7 @@ impl<S: ByteSource> Ui<S> {
             history: None,
             help: None,
             error: None,
+            header_field: None,
         }));
     }
 
@@ -3285,6 +3297,48 @@ impl<S: ByteSource> Ui<S> {
             match (key.code, key.modifiers) {
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     let value = input.input.text();
+                    if input.kind == PromptKind::HeaderField {
+                        let Some(header) = &mut input.header_field else {
+                            self.notice("Header field selection is unavailable");
+                            return UiAction::Continue;
+                        };
+                        match header.target.width.parse(&value) {
+                            Ok(value) if header.preview == Some(value) => {
+                                let target = header.target;
+                                match self
+                                    .dispatch_checked(Command::WriteHeaderField { target, value })
+                                {
+                                    Ok(_) => {
+                                        self.editor.refresh_analysis();
+                                        if let Some(mut origin) = input.analysis_origin {
+                                            if origin.refresh_field_rows(self.editor.executable()) {
+                                                self.dialog = Some(Dialog::Analysis(*origin));
+                                                self.hint(
+                                                    "Header field staged as one edit; Esc returns to the editor",
+                                                );
+                                            } else {
+                                                self.hint(
+                                                    "Header field staged; the edited format is now raw until corrected",
+                                                );
+                                            }
+                                        }
+                                        return UiAction::Continue;
+                                    }
+                                    Err(error) => input.error = Some(error.to_string()),
+                                }
+                            }
+                            Ok(value) => {
+                                header.preview = Some(value);
+                                input.error = None;
+                            }
+                            Err(error) => {
+                                header.preview = None;
+                                input.error = Some(error.to_string());
+                            }
+                        }
+                        self.dialog = Some(Dialog::Input(input));
+                        return UiAction::Continue;
+                    }
                     match self.apply_prompt(input.kind, &value) {
                         Ok(()) => {
                             self.prompt_histories[index].remember(value);
@@ -3300,9 +3354,15 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 (KeyCode::F(1), KeyModifiers::NONE) => {
-                    input.help = Some(Help::new(HelpTopic::StringInput));
+                    input.help = Some(Help::new(if input.kind == PromptKind::HeaderField {
+                        HelpTopic::IntegerValue
+                    } else {
+                        HelpTopic::StringInput
+                    }));
                 }
-                (KeyCode::PageDown, KeyModifiers::NONE) => {
+                (KeyCode::PageDown, KeyModifiers::NONE)
+                    if input.kind != PromptKind::HeaderField =>
+                {
                     input.history = self.prompt_histories[index].menu();
                 }
                 (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
@@ -3317,6 +3377,9 @@ impl<S: ByteSource> Ui<S> {
                 _ if input.input.edits(key) => {
                     input.replace_prefill = false;
                     input.error = None;
+                    if let Some(header) = &mut input.header_field {
+                        header.preview = None;
+                    }
                 }
                 _ => {}
             }
@@ -3374,6 +3437,7 @@ impl<S: ByteSource> Ui<S> {
                 ));
                 Ok(())
             }
+            PromptKind::HeaderField => unreachable!("header fields use a reviewed target"),
         }
     }
 }
