@@ -4929,6 +4929,9 @@ try {
         !await evaluate(`[...document.querySelectorAll("#dialog-form button")]
             .find((button) => button.textContent === "PE resource strings").disabled`));
     await clickFormButton("PE resource strings");
+    assert.equal(await text("#dialog-title"), "PE resource strings",
+        "the already parsed PE resource page opens without waiting for a worker round trip");
+    assert((await text("#dialog-form")).includes("48 slots"));
     await poll("the PE resource string table", async () =>
         (await text("#dialog-title")) === "PE resource strings" &&
         (await text("#dialog-form")).includes("48 slots"))
