@@ -19,8 +19,8 @@ use super::modal_keys::{self, Bar, Binding};
 use super::symbols::PeImportPicker;
 use super::wildcard_filter::ResourceMask;
 use super::{
-    ByteSource, Command, Dialog, Effect, FileOffset, Help, HelpTopic, KeyCode, KeyEvent,
-    KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
+    AnalysisPreparation, ByteSource, Command, Dialog, Effect, FileOffset, Help, HelpTopic, KeyCode,
+    KeyEvent, KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
 };
 use super::{
     legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header, pe_imports,
@@ -738,9 +738,24 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn open_analysis(&mut self, page: AnalysisPage) {
         self.clear_hex_entry();
+        let include_symbols = page.is_symbols();
+        if self.cooperative_analysis && self.editor.analysis_preparation_needed(include_symbols) {
+            self.analysis_canceled_generation = None;
+            self.analysis_preparation = Some(AnalysisPreparation::Page(page));
+            return;
+        }
         self.editor.refresh_analysis();
-        if page.is_symbols() {
+        if include_symbols {
             self.editor.refresh_symbols();
+        }
+        self.complete_analysis_preparation(page);
+    }
+
+    pub(super) fn complete_analysis_preparation(&mut self, page: AnalysisPage) {
+        if let Some(Dialog::Analysis(mut dialog)) = self.dialog.take() {
+            self.show_prepared_analysis_page(&mut dialog, page);
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
         }
         let selected = if page == AnalysisPage::Overview {
             self.editor.executable().map_or(0, |image| {
@@ -1123,6 +1138,64 @@ impl<S: ByteSource> Ui<S> {
         .is_some()
     }
 
+    fn show_prepared_analysis_page(
+        &mut self,
+        dialog: &mut AnalysisDialog,
+        page: AnalysisPage,
+    ) -> bool {
+        if matches!(page, AnalysisPage::NeExports | AnalysisPage::LinearExports) {
+            let Some(list) = self
+                .editor
+                .executable()
+                .and_then(|image| legacy_exports::ExportList::new(image, self.editor.cursor()))
+            else {
+                return false;
+            };
+            dialog.legacy_exports = Some(Box::new(list));
+        }
+        let empty_name_list = self.editor.executable().is_none_or(|image| match page {
+            AnalysisPage::NeModules => image.ne_modules().is_empty(),
+            AnalysisPage::LinearImports => image.linear_import_modules().is_empty(),
+            AnalysisPage::NetwareLibraries => image
+                .netware
+                .as_ref()
+                .is_none_or(|module| module.libraries.is_empty()),
+            _ => false,
+        });
+        if empty_name_list {
+            return false;
+        }
+        if page == AnalysisPage::DosStubHeader
+            && self
+                .editor
+                .executable()
+                .is_none_or(|image| image.dos_stub.is_none())
+        {
+            self.notice("No valid DOS stub header is available");
+            return false;
+        }
+        dialog.show_page(page, self.editor.executable());
+        let cursor = self.editor.cursor();
+        dialog.selected = self
+            .editor
+            .executable()
+            .and_then(|image| match page {
+                AnalysisPage::LinearObjects => linear_header::current_object(image, cursor),
+                AnalysisPage::NeSegments => ne_header::current_segment(image, cursor),
+                _ => None,
+            })
+            .unwrap_or(0);
+        if page == AnalysisPage::PeResourceStrings {
+            dialog.resource_filter = ResourceMask::default();
+            dialog.resource_filter_hint = false;
+        }
+        if page.is_symbols() {
+            dialog.pe_imports = self.pe_import_list(page);
+            dialog.pe_exports = self.pe_export_list(page);
+        }
+        true
+    }
+
     fn run_analysis_binding(
         &mut self,
         dialog: &mut AnalysisDialog,
@@ -1161,55 +1234,17 @@ impl<S: ByteSource> Ui<S> {
                 dialog.selected = index;
             }
             AnalysisAction::Page(page) => {
-                if matches!(page, AnalysisPage::NeExports | AnalysisPage::LinearExports) {
-                    let Some(list) = self.editor.executable().and_then(|image| {
-                        legacy_exports::ExportList::new(image, self.editor.cursor())
-                    }) else {
-                        return false;
-                    };
-                    dialog.legacy_exports = Some(Box::new(list));
-                }
-                let empty_name_list = self.editor.executable().is_none_or(|image| match page {
-                    AnalysisPage::NeModules => image.ne_modules().is_empty(),
-                    AnalysisPage::LinearImports => image.linear_import_modules().is_empty(),
-                    AnalysisPage::NetwareLibraries => image
-                        .netware
-                        .as_ref()
-                        .is_none_or(|module| module.libraries.is_empty()),
-                    _ => false,
-                });
-                if empty_name_list {
-                    return false;
-                }
-                if page == AnalysisPage::DosStubHeader
-                    && self
-                        .editor
-                        .executable()
-                        .is_none_or(|image| image.dos_stub.is_none())
+                if self.cooperative_analysis
+                    && self.editor.analysis_preparation_needed(page.is_symbols())
                 {
-                    self.notice("No valid DOS stub header is available");
+                    self.analysis_canceled_generation = None;
+                    self.analysis_preparation = Some(AnalysisPreparation::Page(page));
                     return false;
                 }
-                dialog.show_page(page, self.editor.executable());
-                let cursor = self.editor.cursor();
-                dialog.selected = self
-                    .editor
-                    .executable()
-                    .and_then(|image| match page {
-                        AnalysisPage::LinearObjects => linear_header::current_object(image, cursor),
-                        AnalysisPage::NeSegments => ne_header::current_segment(image, cursor),
-                        _ => None,
-                    })
-                    .unwrap_or(0);
-                if page == AnalysisPage::PeResourceStrings {
-                    dialog.resource_filter = ResourceMask::default();
-                    dialog.resource_filter_hint = false;
-                }
-                if page.is_symbols() {
+                if page.is_symbols() && !self.cooperative_analysis {
                     self.editor.refresh_symbols();
-                    dialog.pe_imports = self.pe_import_list(page);
-                    dialog.pe_exports = self.pe_export_list(page);
                 }
+                self.show_prepared_analysis_page(dialog, page);
             }
             AnalysisAction::Tls => {
                 if let Some(selection) = self.editor.executable().and_then(pe_tls_callback) {
@@ -1356,6 +1391,12 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn analysis_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
+        if self.cooperative_analysis && self.editor.analysis_preparation_needed(false) {
+            self.analysis_canceled_generation = None;
+            self.analysis_preparation = Some(AnalysisPreparation::Page(dialog.page));
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
         self.editor.refresh_analysis();
         let Some(key) = Help::route_key(&mut dialog.help, key) else {
             self.dialog = Some(Dialog::Analysis(dialog));
@@ -1740,13 +1781,13 @@ impl<S: ByteSource> Ui<S> {
                 dialog.show_page(AnalysisPage::Slices, self.editor.executable());
             }
             KeyCode::F(7) if dialog.page != AnalysisPage::Profiles => {
-                dialog.show_page(AnalysisPage::Imports, self.editor.executable());
+                self.run_analysis_binding(&mut dialog, AnalysisAction::Page(AnalysisPage::Imports));
             }
             KeyCode::F(9) if dialog.page != AnalysisPage::Profiles => {
                 self.run_analysis_binding(&mut dialog, AnalysisAction::Page(AnalysisPage::Exports));
             }
             KeyCode::Char('n' | 'N') if dialog.page != AnalysisPage::Profiles => {
-                dialog.show_page(AnalysisPage::Symbols, self.editor.executable());
+                self.run_analysis_binding(&mut dialog, AnalysisAction::Page(AnalysisPage::Symbols));
             }
             KeyCode::Char('t' | 'T') if dialog.page != AnalysisPage::Profiles => {
                 dialog.show_page(AnalysisPage::Structures, self.editor.executable());

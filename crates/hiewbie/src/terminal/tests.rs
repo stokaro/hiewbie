@@ -996,6 +996,140 @@ fn escape_during_save_preparation_discards_the_result_of_pending_io() {
 }
 
 #[test]
+fn analysis_preparation_defers_keys_and_suppresses_a_canceled_result() {
+    let (resume, blocked) = std::sync::mpsc::channel();
+    let mut resume = Some(resume);
+    let mut events = std::iter::repeat_n(
+        Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+        save::FINISHING_INPUT_LIMIT + 8,
+    )
+    .chain(std::iter::once(Event::Key(KeyEvent::new(
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    ))));
+    let mut deferred = VecDeque::new();
+    let mut canceled_frames = Vec::new();
+    let result = save::prepare_cancellable_with_events(
+        move |canceled| -> Result<u8, hiewbie_core::Error> {
+            blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(canceled.load(std::sync::atomic::Ordering::Acquire));
+            Ok(7)
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                return Ok(Some(event));
+            }
+            if let Some(resume) = resume.take() {
+                resume.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |canceled| {
+            canceled_frames.push(canceled);
+            Ok(())
+        },
+        &mut deferred,
+    )
+    .unwrap();
+    assert!(result.is_none(), "a late canceled result must not publish");
+    assert_eq!(canceled_frames, [true]);
+    assert_eq!(deferred.pop_front().unwrap().code, KeyCode::Char('x'));
+    assert_eq!(deferred.len(), save::FINISHING_INPUT_LIMIT - 1);
+}
+
+#[test]
+fn analysis_final_drain_catches_delayed_escape_after_buffered_input() {
+    let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(0);
+    let mut first_poll = true;
+    let mut finishing = VecDeque::from([
+        Some(Event::Key(KeyEvent::new(
+            KeyCode::Char('x'),
+            KeyModifiers::NONE,
+        ))),
+        None,
+        Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))),
+    ]);
+    let mut deferred = VecDeque::new();
+    let result = save::prepare_cancellable_with_events(
+        move |_| -> Result<u8, hiewbie_core::Error> {
+            ready_tx.send(()).unwrap();
+            Ok(7)
+        },
+        |timeout| {
+            if first_poll {
+                ready_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+                std::thread::sleep(timeout);
+                first_poll = false;
+                return Ok(None);
+            }
+            std::thread::sleep(timeout);
+            Ok(finishing.pop_front().flatten())
+        },
+        |_| Ok(()),
+        &mut deferred,
+    )
+    .unwrap();
+    assert!(
+        result.is_none(),
+        "a delayed Escape must suppress publication"
+    );
+    assert_eq!(deferred.len(), 1);
+    assert_eq!(deferred[0].code, KeyCode::Char('x'));
+}
+
+#[test]
+fn native_ui_defers_initial_analysis_until_private_result_is_applied() {
+    let editor = Editor::new(
+        Document::new(MemorySource::new(b"raw fixture".to_vec())),
+        false,
+    );
+    let mut ui = Ui::new_deferred(editor, "deferred.bin".into());
+    assert!(ui.cooperative_analysis);
+    assert_eq!(ui.analysis_preparation, Some(AnalysisPreparation::Initial));
+    assert!(ui.editor.analysis_preparation_needed(false));
+
+    let canceled = std::sync::atomic::AtomicBool::new(false);
+    let prepared = ui.editor.prepare_analysis(false, &canceled).unwrap();
+    assert!(
+        ui.editor.analysis_preparation_needed(false),
+        "private preparation must not publish before the final event drain"
+    );
+    ui.editor.apply_analysis(prepared).unwrap();
+    assert!(!ui.editor.analysis_preparation_needed(false));
+}
+
+#[test]
+fn native_symbol_pages_schedule_private_preparation() {
+    for (key_code, expected_page) in [
+        (KeyCode::Char('n'), AnalysisPage::Symbols),
+        (KeyCode::F(7), AnalysisPage::Imports),
+    ] {
+        let editor = Editor::new(
+            Document::new(MemorySource::new(b"raw fixture".to_vec())),
+            false,
+        );
+        let mut ui = Ui::new_deferred(editor, "deferred.bin".into());
+        let canceled = std::sync::atomic::AtomicBool::new(false);
+        let prepared = ui.editor.prepare_analysis(false, &canceled).unwrap();
+        ui.editor.apply_analysis(prepared).unwrap();
+        ui.open_analysis(AnalysisPage::Overview);
+
+        key(&mut ui, key_code);
+
+        assert_eq!(
+            ui.analysis_preparation,
+            Some(AnalysisPreparation::Page(expected_page))
+        );
+        assert!(ui.editor.analysis_preparation_needed(true));
+        let Some(Dialog::Analysis(dialog)) = ui.dialog.as_ref() else {
+            panic!("the analysis dialog must stay open while symbols are prepared");
+        };
+        assert_eq!(dialog.page, AnalysisPage::Overview);
+    }
+}
+
+#[test]
 fn save_staging_acknowledges_escape_while_io_is_blocked() {
     use hiewbie::file::{SaveError, recovery_pending};
     use std::sync::atomic::{AtomicUsize, Ordering};

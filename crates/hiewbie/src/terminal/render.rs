@@ -103,6 +103,8 @@ pub(super) enum FilePreparation {
     ImportStart,
     ImportVerify,
     CryptLoad,
+    Analysis,
+    Symbols,
 }
 
 pub(super) fn render_file_preparation(
@@ -153,6 +155,16 @@ pub(super) fn render_file_preparation(
             " Import ",
             "Verifying the block import snapshot",
             "Canceling block import",
+        ),
+        Analysis => (
+            " Analyze ",
+            "Inspecting executable metadata",
+            "Canceling executable inspection",
+        ),
+        Symbols => (
+            " Symbols ",
+            "Inspecting symbol metadata",
+            "Canceling symbol inspection",
         ),
     };
     let lines = if canceled {
@@ -523,9 +535,10 @@ impl<S: ByteSource> Ui<S> {
         let hex = self.editor.mode() == ViewMode::Hex;
         let code = self.editor.mode() == ViewMode::Code;
         let text = self.text_navigation();
-        if code
-            || ((hex || text) && !self.editor.is_editing())
-            || matches!(self.dialog, Some(Dialog::Analysis(_)))
+        if !self.cooperative_analysis
+            && (code
+                || ((hex || text) && !self.editor.is_editing())
+                || matches!(self.dialog, Some(Dialog::Analysis(_))))
         {
             self.editor.refresh_analysis();
         }
@@ -562,10 +575,16 @@ impl<S: ByteSource> Ui<S> {
                 Rect::new(area.x, area.y + 1, area.width, area.height - 2),
             );
         } else if code {
-            self.render_code(
-                frame,
-                Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-            );
+            let body = Rect::new(area.x, area.y + 1, area.width, area.height - 2);
+            if self.cooperative_analysis && self.editor.analysis_preparation_needed(false) {
+                frame.render_widget(
+                    Paragraph::new("Executable analysis is not current; F8 retries")
+                        .style(BYTE_BODY),
+                    body,
+                );
+            } else {
+                self.render_code(frame, body);
+            }
         } else {
             self.render_status_details(frame, row(area, 1));
             self.render_bytes(frame, area);

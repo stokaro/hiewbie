@@ -1,6 +1,12 @@
-use std::{collections::VecDeque, fmt, sync::Arc};
+use std::{
+    collections::VecDeque,
+    fmt,
+    sync::{Arc, atomic::AtomicBool},
+};
 
-use crate::analysis::{Analysis, CodeWindow, Location, LocationKind, analysis_error};
+use crate::analysis::{
+    Analysis, CodeWindow, Location, LocationKind, PreparedAnalysis, analysis_error,
+};
 use crate::assembly::{self, AssemblyError, CompiledInstruction};
 use crate::block::{
     BlockBoundary, BlockMark, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
@@ -41,6 +47,12 @@ use crate::{
 pub struct FileLayoutSnapshot {
     revision: DocumentRevision,
     layout: FileLayout,
+}
+
+/// A complete private analysis result for one document revision. Frontends
+/// publish it only after their final cancellation/event drain.
+pub struct AnalysisPreparation {
+    prepared: PreparedAnalysis,
 }
 
 impl FileLayoutSnapshot {
@@ -486,6 +498,31 @@ impl<S: ByteSource> Editor<S> {
         } else {
             self.analysis.refresh(&mut self.document);
         }
+    }
+
+    /// Prepare format metadata privately and publish it only if the operation
+    /// remains current and uncanceled. Symbol rows are included on request.
+    pub fn prepare_analysis(
+        &mut self,
+        include_symbols: bool,
+        canceled: &AtomicBool,
+    ) -> Result<AnalysisPreparation, Error> {
+        self.analysis
+            .prepare_cancellable(&mut self.document, include_symbols, canceled)
+            .map(|prepared| AnalysisPreparation { prepared })
+    }
+
+    /// Adopt a complete preparation only if its captured document revision is
+    /// still current. A stale completion leaves the active analysis untouched.
+    pub fn apply_analysis(&mut self, preparation: AnalysisPreparation) -> Result<(), Error> {
+        self.analysis
+            .apply_prepared(&self.document, preparation.prepared)
+    }
+
+    #[must_use]
+    pub fn analysis_preparation_needed(&self, include_symbols: bool) -> bool {
+        self.analysis
+            .needs_preparation(&self.document, include_symbols)
     }
 
     /// Inspect a bounded range map for the current executable interpretation.

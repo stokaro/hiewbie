@@ -1426,6 +1426,7 @@ fn reader_enforces_total_budget_independently_of_read_size() {
             len: 64,
         },
         read_bytes: MAX_FORMAT_READ_BYTES - 2,
+        canceled: None,
     };
     assert!(matches!(
         reader.magic(),

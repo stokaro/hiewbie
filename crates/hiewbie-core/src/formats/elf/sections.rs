@@ -160,9 +160,15 @@ pub(super) fn inspect<S: ByteSource>(
         .filter(|section| section.kind == SHT_STRTAB && section.flags & SHF_COMPRESSED != 0)
     {
         Some(section) => {
-            match metadata.contents(layout, section, false, reader.slice, |at, bytes| {
-                reader.read_into_with_limit(at, bytes, limit)
-            }) {
+            let canceled = reader.canceled;
+            match metadata.contents(
+                layout,
+                section,
+                false,
+                reader.slice,
+                canceled,
+                |at, bytes| reader.read_into_with_limit(at, bytes, limit),
+            ) {
                 Ok(contents) => Some(contents),
                 Err(error @ FormatError::Document(_)) => return Err(error),
                 Err(error) => {

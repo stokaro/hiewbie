@@ -1,13 +1,15 @@
 //! Shared byte access for ELF tables. Decoded offsets stay inside their section.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::Layout;
 use super::sections::{SHF_COMPRESSED, Section, compression_descriptor};
-use crate::FileOffset;
 use crate::formats::compressed::{DecodeSection, DecodedSection, LogicalLocation, LogicalOffset};
 use crate::formats::{FileRange, FormatError};
+use crate::{Error, FileOffset};
 
 pub(crate) const MAX_METADATA_BYTES: u64 = 2 * 1024 * 1024;
 pub(crate) const MAX_METADATA_SECTIONS: usize = 16;
@@ -126,8 +128,10 @@ impl Metadata {
         section: &Section,
         legacy: bool,
         slice: FileRange,
+        canceled: Option<&AtomicBool>,
         mut read: impl FnMut(u64, &mut [u8]) -> Result<(), FormatError>,
     ) -> Result<Contents, FormatError> {
+        check_canceled(canceled)?;
         if !legacy && section.flags & SHF_COMPRESSED == 0 {
             if section.offset > slice.len || section.size > slice.len - section.offset {
                 return Err(FormatError::Unsupported(
@@ -159,7 +163,10 @@ impl Metadata {
                 "allocated section compression requires ELF ET_REL",
             ));
         }
-        let source = compression_descriptor(layout, section, legacy, slice, &mut read)?;
+        let mut metadata_read = |at, bytes: &mut [u8]| {
+            read(at, bytes).map_err(|error| localize_short_read(error, slice, at))
+        };
+        let source = compression_descriptor(layout, section, legacy, slice, &mut metadata_read)?;
         if source.payload.len > MAX_METADATA_BYTES - self.input
             || source.decoded_len > MAX_METADATA_BYTES - self.output
         {
@@ -172,8 +179,10 @@ impl Metadata {
         self.output += source.decoded_len;
         let mut job = DecodeSection::new(source, 0, slice)?;
         while self.steps < MAX_METADATA_STEPS {
+            check_canceled(canceled)?;
             self.steps += 1;
-            if let Some(decoded) = job.advance(&mut read)? {
+            if let Some(decoded) = job.advance(&mut metadata_read)? {
+                check_canceled(canceled)?;
                 let decoded = Arc::new(decoded);
                 self.decoded
                     .insert(section.index, Some(Arc::clone(&decoded)));
@@ -184,5 +193,30 @@ impl Metadata {
             resource: "cumulative ELF metadata decode steps",
             limit: MAX_METADATA_STEPS,
         })
+    }
+}
+
+fn localize_short_read(error: FormatError, slice: FileRange, at: u64) -> FormatError {
+    match error {
+        FormatError::Document(Error::Io(error)) if error.kind() == io::ErrorKind::UnexpectedEof => {
+            let Some(offset) = slice.offset.get().checked_add(at) else {
+                return FormatError::Document(Error::Io(error));
+            };
+            FormatError::Invalid {
+                message: "compressed ELF metadata has a short read",
+                offset: FileOffset::new(offset),
+            }
+        }
+        error => error,
+    }
+}
+
+fn check_canceled(canceled: Option<&AtomicBool>) -> Result<(), FormatError> {
+    if canceled.is_some_and(|canceled| canceled.load(Ordering::Acquire)) {
+        Err(FormatError::Document(Error::Canceled(
+            "ELF metadata inspection",
+        )))
+    } else {
+        Ok(())
     }
 }

@@ -265,7 +265,7 @@ fn run_session(
             ..
         }) => {
             let label = editor.document().source().path().as_os_str().to_owned();
-            let mut ui = Ui::new(editor, label);
+            let mut ui = Ui::new_deferred(editor, label);
             ui.report_open_file_constraints(recovery_pending);
             (ui, startup)
         }
@@ -327,6 +327,25 @@ fn run_session(
     'draw: loop {
         if let Some(error) = ui.startup_macro_error.take() {
             return Err(io::Error::other(format!("startup macro: {error}")));
+        }
+        let generation = ui.editor.document().generation();
+        if ui.cooperative_analysis
+            && ui.analysis_preparation.is_none()
+            && ui.editor.analysis_preparation_needed(false)
+            && ui.analysis_canceled_generation != Some(generation)
+            && (ui.editor.mode() == ViewMode::Code || !ui.editor.is_editing())
+        {
+            ui.analysis_preparation = Some(AnalysisPreparation::Refresh);
+        }
+        if let Some(preparation) = ui.analysis_preparation.take() {
+            prepare_native_analysis(
+                &mut ui,
+                &mut terminal,
+                &mut guard,
+                preparation,
+                &mut deferred_keys,
+            )?;
+            continue 'draw;
         }
         if ui.checksum_scanning() {
             pe_checksum::scan(&mut ui, &mut terminal, &mut guard)?;
@@ -952,6 +971,72 @@ fn prepare_file<T: Send>(
     Ok(result)
 }
 
+fn prepare_native_analysis(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
+    guard: &mut TerminalGuard,
+    preparation: AnalysisPreparation,
+    deferred_keys: &mut VecDeque<KeyEvent>,
+) -> io::Result<()> {
+    let show_progress = !matches!(preparation, AnalysisPreparation::Refresh);
+    let include_symbols = matches!(
+        preparation,
+        AnalysisPreparation::Page(page) if page.is_symbols()
+    );
+    let display = if include_symbols {
+        FilePreparation::Symbols
+    } else {
+        FilePreparation::Analysis
+    };
+    guard.set_input_caret(false)?;
+    if show_progress {
+        terminal.draw(|frame| render::render_file_preparation(frame, None, display, false))?;
+    }
+    let resumed = Cell::new(false);
+    let result = save::prepare_cancellable_with_events(
+        |canceled| ui.editor.prepare_analysis(include_symbols, canceled),
+        |timeout| guard.poll_worker_event(timeout, &resumed),
+        |canceled| {
+            redraw_after_worker_resume(terminal, &resumed)?;
+            if show_progress {
+                terminal.draw(|frame| {
+                    render::render_file_preparation(frame, None, display, canceled)
+                })?;
+            }
+            Ok(())
+        },
+        deferred_keys,
+    )?;
+    redraw_after_worker_resume(terminal, &resumed)?;
+    match result {
+        Some(Ok(prepared)) => match ui.editor.apply_analysis(prepared) {
+            Ok(()) => {
+                ui.analysis_canceled_generation = None;
+                if let AnalysisPreparation::Page(page) = preparation {
+                    ui.complete_analysis_preparation(page);
+                }
+            }
+            Err(error) => {
+                ui.analysis_canceled_generation = Some(ui.editor.document().generation());
+                ui.notice(error.to_string());
+            }
+        },
+        None | Some(Err(hiewbie_core::Error::Canceled(_))) => {
+            ui.analysis_canceled_generation = Some(ui.editor.document().generation());
+            ui.notice(if include_symbols {
+                "Symbol inspection canceled; current document and selections retained"
+            } else {
+                "Executable inspection canceled; current document and selections retained"
+            });
+        }
+        Some(Err(error)) => {
+            ui.analysis_canceled_generation = Some(ui.editor.document().generation());
+            ui.notice(error.to_string());
+        }
+    }
+    Ok(())
+}
+
 fn prepare_save(
     ui: &mut Ui<FileSource>,
     terminal: &mut Terminal<EditorBackend<impl Write>>,
@@ -1052,7 +1137,7 @@ impl Ui<FileSource> {
 fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
     let label = source.path().as_os_str().to_owned();
     let (editor, recovery_pending) = open_document(source, read_only);
-    let mut ui = Ui::new(editor, label);
+    let mut ui = Ui::new_deferred(editor, label);
     ui.dispatch(Command::SetMode(ViewMode::Text));
     ui.report_open_file_constraints(recovery_pending);
     ui
@@ -1081,6 +1166,13 @@ enum UiAction {
     CryptFile(transform::FileOperation, PathBuf),
     Exit,
     ExitKeepTimestamp,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum AnalysisPreparation {
+    Initial,
+    Refresh,
+    Page(analysis::AnalysisPage),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1279,6 +1371,9 @@ struct Ui<S: ByteSource> {
     pending_fill_pattern: Option<BlockPattern>,
     extensions: hiewbie_core::extensions::Catalog,
     assembly_select: bool,
+    cooperative_analysis: bool,
+    analysis_preparation: Option<AnalysisPreparation>,
+    analysis_canceled_generation: Option<u64>,
     dialog: Option<Dialog>,
     reopen_required: bool,
     recovery_on_open: bool,
@@ -1302,9 +1397,20 @@ enum FileAccess {
 }
 
 impl<S: ByteSource> Ui<S> {
+    #[cfg(test)]
     fn new(editor: Editor<S>, label: OsString) -> Self {
+        Self::new_inner(editor, label, true)
+    }
+
+    fn new_deferred(editor: Editor<S>, label: OsString) -> Self {
+        Self::new_inner(editor, label, false)
+    }
+
+    fn new_inner(editor: Editor<S>, label: OsString, eager_analysis: bool) -> Self {
         let mut editor = editor.with_hiew_x86_decode();
-        editor.refresh_analysis();
+        if eager_analysis {
+            editor.refresh_analysis();
+        }
         let short_label = Path::new(&label).file_name().unwrap_or(&label);
         Self {
             editor,
@@ -1368,6 +1474,9 @@ impl<S: ByteSource> Ui<S> {
             pending_fill_pattern: None,
             extensions: hiewbie_core::extensions::Catalog::default(),
             assembly_select: false,
+            cooperative_analysis: !eager_analysis,
+            analysis_preparation: (!eager_analysis).then_some(AnalysisPreparation::Initial),
+            analysis_canceled_generation: None,
             dialog: None,
             reopen_required: false,
             recovery_on_open: false,

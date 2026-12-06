@@ -1038,6 +1038,7 @@ fn rejected_pe_chain_leaves_budget_for_the_dos_relocation_records() {
         // The DOS fields, chain signature and complete COFF header would
         // leave two bytes. Recovery needs all eight relocation-table bytes.
         read_bytes: MAX_FORMAT_READ_BYTES - 64,
+        canceled: None,
     };
     let image = dos::parse(&mut reader, 0).unwrap();
     assert_eq!(image.format, BinaryFormat::Mz);

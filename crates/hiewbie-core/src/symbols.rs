@@ -5,13 +5,14 @@
 
 use crate::formats::compressed::LogicalLocation;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::formats::{
     AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, Machine,
     PointerRelocation, Rva, VirtualAddress,
 };
 use crate::instructions::DecodeMode;
-use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
+use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
 mod elf;
 pub(crate) use elf::{
@@ -261,6 +262,22 @@ pub fn inspect<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,
 ) -> Result<SymbolTable, FormatError> {
+    inspect_with_cancel(document, image, None)
+}
+
+pub(crate) fn inspect_cancellable<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    canceled: &AtomicBool,
+) -> Result<SymbolTable, FormatError> {
+    inspect_with_cancel(document, image, Some(canceled))
+}
+
+fn inspect_with_cancel<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    canceled: Option<&AtomicBool>,
+) -> Result<SymbolTable, FormatError> {
     if image.generation == u64::MAX || image.generation != document.generation() {
         return Err(FormatError::Unsupported(
             "symbols from stale executable metadata",
@@ -271,6 +288,7 @@ pub fn inspect<S: ByteSource>(
         slice: image.slice,
         read_bytes: 0,
         text_bytes: 0,
+        canceled,
     };
     reader.range(0, image.slice.len)?;
     match image.format {
@@ -407,6 +425,7 @@ fn relocation_reader<'a, S: ByteSource>(
         slice: image.slice,
         read_bytes: 0,
         text_bytes: 0,
+        canceled: None,
     })
 }
 
@@ -415,9 +434,21 @@ struct Reader<'a, S: ByteSource> {
     slice: FileRange,
     read_bytes: usize,
     text_bytes: usize,
+    canceled: Option<&'a AtomicBool>,
 }
 
 impl<S: ByteSource> Reader<'_, S> {
+    fn check_canceled(&self) -> Result<(), FormatError> {
+        if self
+            .canceled
+            .is_some_and(|canceled| canceled.load(Ordering::Acquire))
+        {
+            Err(FormatError::Document(Error::Canceled("symbol inspection")))
+        } else {
+            Ok(())
+        }
+    }
+
     /// `offset` is relative to the selected image, including for fat Mach-O.
     fn invalid(&self, message: &'static str, offset: u64) -> FormatError {
         FormatError::Invalid {
@@ -468,15 +499,18 @@ impl<S: ByteSource> Reader<'_, S> {
     }
 
     fn read_into(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), FormatError> {
+        self.check_canceled()?;
         let range = self.range(offset, bytes.len() as u64)?;
         self.charge_read(bytes.len())?;
         if self.document.read_at(range.offset, bytes)? != bytes.len() {
             return Err(self.invalid("short symbol structure read", offset));
         }
+        self.check_canceled()?;
         Ok(())
     }
 
     fn bytes(&mut self, offset: u64, length: usize) -> Result<Vec<u8>, FormatError> {
+        self.check_canceled()?;
         let range = self.range(offset, length as u64)?;
         self.charge_read(length)?;
         let mut bytes = vec![0; length];
@@ -485,6 +519,7 @@ impl<S: ByteSource> Reader<'_, S> {
             if self.document.read_at(FileOffset::new(at), chunk)? != chunk.len() {
                 return Err(self.invalid("short symbol data read", offset));
             }
+            self.check_canceled()?;
         }
         Ok(bytes)
     }

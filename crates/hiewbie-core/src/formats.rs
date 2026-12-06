@@ -4,7 +4,10 @@
 //! a platform loader or full symbol/import/relocation interpretation. Failure
 //! never changes the document; callers retain its raw-byte view.
 
-use std::{error, fmt};
+use std::{
+    error, fmt,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use crate::{ByteSource, Document, Error, FileOffset};
 
@@ -1012,6 +1015,22 @@ pub fn inspect<S: ByteSource>(
     document: &mut Document<S>,
     slice: Option<usize>,
 ) -> Result<Option<Executable>, FormatError> {
+    inspect_with_cancel(document, slice, None)
+}
+
+pub(crate) fn inspect_cancellable<S: ByteSource>(
+    document: &mut Document<S>,
+    slice: Option<usize>,
+    canceled: &AtomicBool,
+) -> Result<Option<Executable>, FormatError> {
+    inspect_with_cancel(document, slice, Some(canceled))
+}
+
+fn inspect_with_cancel<S: ByteSource>(
+    document: &mut Document<S>,
+    slice: Option<usize>,
+    canceled: Option<&AtomicBool>,
+) -> Result<Option<Executable>, FormatError> {
     let generation = document.generation();
     let len = document.len();
     let mut reader = Reader {
@@ -1021,6 +1040,7 @@ pub fn inspect<S: ByteSource>(
             len,
         },
         read_bytes: 0,
+        canceled,
     };
     let magic = reader.magic()?;
     if macho::is_fat(magic) {
@@ -1099,10 +1119,23 @@ struct Reader<'a, S: ByteSource> {
     document: &'a mut Document<S>,
     slice: FileRange,
     read_bytes: usize,
+    canceled: Option<&'a AtomicBool>,
 }
 
 impl<S: ByteSource> Reader<'_, S> {
+    fn check_canceled(&self) -> Result<(), FormatError> {
+        if self
+            .canceled
+            .is_some_and(|canceled| canceled.load(Ordering::Acquire))
+        {
+            Err(FormatError::Document(Error::Canceled("format inspection")))
+        } else {
+            Ok(())
+        }
+    }
+
     fn magic(&mut self) -> Result<[u8; 4], FormatError> {
+        self.check_canceled()?;
         if self.slice.len >= 4 {
             return self.read::<4>(0);
         }
@@ -1118,6 +1151,7 @@ impl<S: ByteSource> Reader<'_, S> {
             })?;
         self.document
             .read_at(self.slice.offset, &mut bytes[..count])?;
+        self.check_canceled()?;
         Ok(bytes)
     }
 
@@ -1160,6 +1194,7 @@ impl<S: ByteSource> Reader<'_, S> {
         out: &mut [u8],
         limit: usize,
     ) -> Result<(), FormatError> {
+        self.check_canceled()?;
         let range = self.range(offset, out.len() as u64)?;
         self.read_bytes = self
             .read_bytes
@@ -1172,6 +1207,7 @@ impl<S: ByteSource> Reader<'_, S> {
         if self.document.read_at(range.offset, out)? != out.len() {
             return Err(self.invalid("short structure read", offset));
         }
+        self.check_canceled()?;
         Ok(())
     }
 

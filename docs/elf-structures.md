@@ -282,12 +282,23 @@ validation. File edits and save/reopen invalidate older jobs and views.
 Section names, symbol strings and records, extended symbol indices, and
 relocation records use the same checked decoder for compressed metadata.
 A format or symbol inspection separately limits related metadata to 16 decoded
-sections, 2 MiB in each direction, and 16,384 decode steps in total. Malformed
-optional metadata leaves the raw source and independent tables available.
+sections, 2 MiB in each direction, and 16,384 decode steps in total. Malformed,
+short-read, or over-budget optional metadata leaves the raw source and
+independent valid tables available with a precise unavailable-data note.
 ET_REL relocation fields inside compressed sections remain section-relative
 logical locations. An implicit addend can be read from its validated decoded
 field. Raw file navigation, patch, and save use only original document positions.
 Decoded contents have no edit or recompression command.
+
+Native executable and symbol inspection run outside the input loop. Esc is
+checked before and after each bounded compressed-metadata operation and again
+during the terminal's final event drain. The decoder publishes only a complete
+uncanceled result whose document revision, selected member, and interpretation
+still match. Cancellation or an intervening edit, Undo, file switch, or
+interpretation change preserves the previous analysis, cursor, marked range,
+pending bytes, and history. Retry starts from the source bytes and can publish
+normally. Headless `--structures` and `--symbols` use the same readers and
+budgets on the same generated input.
 
 The generated fixtures cover both ELF widths and byte orders, gABI zlib and
 zstd, and GNU legacy. Python's zlib and the Zstandard CLI supply independent
@@ -337,6 +348,10 @@ changes invalidate old selections. Following a record alone changes no bytes.
 - The real [PTY scenario](../scripts/pty_smoke.py), recorded in
   [elf-structures.cast](evidence/elf-structures.cast), checks rejected navigation
   without cursor movement and exact full-file comparisons after four saves.
+- The [compressed-metadata cancellation replay](evidence/elf-metadata-cancel.cast)
+  cancels initial executable inspection and on-demand symbol/string decoding,
+  retries both, compares the same generated file through headless structures and
+  symbols, and verifies unchanged bytes and modification time.
 - [Portable fuzz replay](fuzzing.md) checks actual reads, retained limits, spans
   and raw-byte identity for valid and malformed compact seeds in native/WASM
   handlers. Large extended fixtures are ordinary regression tests, not falsely

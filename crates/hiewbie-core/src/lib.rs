@@ -41,13 +41,13 @@ pub use block::{
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::TransformAction;
 pub use command::{
-    ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan, BlockImportPlan,
-    COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
-    CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
-    EncodedCharacter, FileLayoutSnapshot, FileNavigation, IntegerEditor, IntegerTarget,
-    IntegerWidth, MAX_SCRIPT_BYTES, NamedCommandError, PeChecksumProgress, PeChecksumProposal,
-    PeChecksumRun, ScriptPlayback, ScriptStep, ViewControl, ViewMode, command_info,
-    resolve_command,
+    AnalysisPreparation, ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay,
+    AssemblySpan, BlockImportPlan, COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution,
+    CommandInfo, CommandRequest, CommandRequestError, CommandScript, CursorOffsetMenu,
+    CursorOffsetTarget, Editor, Effect, EncodedCharacter, FileLayoutSnapshot, FileNavigation,
+    IntegerEditor, IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES, NamedCommandError,
+    PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ScriptPlayback, ScriptStep, ViewControl,
+    ViewMode, command_info, resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

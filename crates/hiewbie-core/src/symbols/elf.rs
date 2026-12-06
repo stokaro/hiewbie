@@ -60,10 +60,15 @@ impl TargetSections<'_> {
                 self.encoding(reader, section.index)?,
                 SectionEncoding::LegacyCompressed
             );
-        self.metadata
-            .contents(self.layout, section, legacy, reader.slice, |at, bytes| {
-                reader.read_into(at, bytes)
-            })
+        let canceled = reader.canceled;
+        self.metadata.contents(
+            self.layout,
+            section,
+            legacy,
+            reader.slice,
+            canceled,
+            |at, bytes| reader.read_into(at, bytes),
+        )
     }
 
     fn encoding<S: ByteSource>(

@@ -334,11 +334,13 @@ impl<'a> Tables<'a> {
             Err(error @ FormatError::Document(_)) => return Err(error),
             Err(_) => false,
         };
+        let canceled = reader.canceled;
         self.metadata.borrow_mut().contents(
             self.layout,
             section,
             legacy,
             reader.slice,
+            canceled,
             |at, bytes| reader.read_into_with_limit(at, bytes, self.limit),
         )
     }

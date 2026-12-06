@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 from patch_verify import apply_patch as reproduce_patch
 
@@ -66,6 +67,7 @@ F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
 F11 = b"\x1b[23~"
 SHIFT_F7 = b"\x1b[18;2~"
+KITTY_ESC = b"\x1b[27u"
 UP = b"\x1b[A"
 DOWN = b"\x1b[B"
 LEFT = b"\x1b[D"
@@ -395,6 +397,15 @@ class PtySession:
         return read
 
     def wait_started(self) -> None:
+        self.wait_terminal_modes()
+        self.settle(require_output=False)
+
+    def wait_terminal_modes(self) -> None:
+        """Wait for raw terminal ownership without waiting for startup work.
+
+        Cancellation scenarios use this boundary to enqueue Escape after the
+        editor owns input but before a fast background preparation can publish.
+        """
         deadline = min(self.deadline, time.monotonic() + 5.0)
         while time.monotonic() < deadline:
             self.read_available(0.05)
@@ -402,7 +413,6 @@ class PtySession:
             if returncode is not None:
                 self.fail(f"editor exited during startup with {returncode}")
             if all(entered in self.output for entered, _, _ in self.session_modes):
-                self.settle(require_output=False)
                 current = termios.tcgetattr(self.slave)
                 if current[3] & (termios.ICANON | termios.ECHO):
                     self.fail("interactive session did not disable canonical input and echo")
@@ -528,6 +538,18 @@ class PtySession:
         # of the published file, even if the save never draws a progress dialog.
         self.send(F3 + digits, "Stage Hex patch", expect_output=b"EDITMODE")
         self.send(F9, label, commit_path=path)
+
+    def current_frame_output(self) -> bytes:
+        """Return the output for a complete redraw instead of an ANSI diff."""
+        frame = len(self.output)
+        self.resize(WIDTH + 1, HEIGHT)
+        redrawn = bytes(self.output[frame:])
+        self.resize(WIDTH, HEIGHT)
+        return redrawn
+
+    def expect_current_frame(self, expected: bytes, description: str) -> None:
+        if expected not in self.current_frame_output():
+            self.fail(description)
 
     def send_signal(self, command: bytes) -> None:
         if self.poll_editor() is not None or self.release_writer is None:
@@ -990,8 +1012,9 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
         label = " ".join(options) if options else f"default Text for {path.name}"
         with PtySession(binary, path, f"startup {label}", read_only=True,
                         editor_options=options) as session:
+            frame = session.current_frame_output()
             for marker in expected:
-                if marker not in session.output:
+                if marker not in frame:
                     session.fail(f"missing startup frame marker {marker!r}")
             session.send(ESC, "Exit startup view", expect_exit=True)
             session.finish()
@@ -1199,7 +1222,8 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
         session.send(b"missing.bin\r", "Replace the prefilled path and reject the missing target", expect_output=b"File not found")
         session.send(ESC, "Dismiss the alert and recover the same path draft", expect_output=b"missing.bin")
         session.send(CTRL_U + bracketed_paste(b"alternate.bin"), "Replace the invalid draft")
-        session.send(b"\r", "Open the confirmed alternate file", expect_output=b"new target")
+        session.send(b"\r", "Open the confirmed alternate file", expect_output=b"alternate.bin")
+        session.expect_current_frame(b"new target", "alternate file contents were not displayed")
         session.send(ESC, "Exit without changing either file", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
@@ -2715,8 +2739,12 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
 
     with PtySession(binary, reopened, "read the moved bytes after reopen", read_only=True) as session:
         session.send(F4 + F2, "Inspect the persisted bytes in Hex")
-        if b"46 47-48 43 44 45" not in session.output:
-            session.fail("reopened Hex view did not display the saved move")
+        # Startup analysis and the mode chooser can leave unchanged Hex cells
+        # in earlier terminal-buffer frames. Force one complete redraw so this
+        # assertion checks the current screen rather than an ANSI diff stream.
+        session.expect_current_frame(
+            b"46 47-48 43 44 45", "reopened Hex view did not display the saved move"
+        )
         session.send(ESC, "Exit the reopened read-only view", expect_exit=True)
         session.finish()
     return copy_events
@@ -3821,11 +3849,14 @@ def file_list_mouse(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "mouse in startup Files and History", start_in_picker=True) as session:
         listing = mouse_click(30, 5)
         session.send(listing * 2, "Open a directory with two clicks", expect_output=b"chosen.bin")
-        session.send(listing * 2, "Open a file with two clicks", expect_output=b"picked one")
+        session.send(listing * 2, "Open a file with two clicks", expect_output=b"chosen.bin")
+        session.expect_current_frame(b"picked one", "opened file contents were not displayed")
         session.send(F9, "Return to Files", expect_output=b">UP---DIR<")
-        session.send(mouse_click(30, 6) * 2, "Open another file", expect_output=b"alternate payload")
+        session.send(mouse_click(30, 6) * 2, "Open another file", expect_output=b"zeta.bin")
+        session.expect_current_frame(b"alternate payload", "alternate file contents were not displayed")
         session.send(b"\x08", "Open History", expect_output=b"Mode  Offset")
-        session.send(listing * 2, "Reopen the earlier file from History", expect_output=b"picked one")
+        session.send(listing * 2, "Reopen the earlier file from History", expect_output=b"chosen.bin")
+        session.expect_current_frame(b"picked one", "history file contents were not displayed")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
@@ -3836,7 +3867,8 @@ def file_list_mouse(binary: Path, directory: Path) -> None:
         binary, path, "mouse in command-line file selection", additional_files=(argument.name,)
     ) as session:
         session.send(b"\x1b[20;5~", "Open the arguments list", expect_output=b"argument.bin")
-        session.send(mouse_click(39, 5) * 2, "Open the second argument", expect_output=b"chosen argument")
+        session.send(mouse_click(39, 5) * 2, "Open the second argument", expect_output=b"argument.bin")
+        session.expect_current_frame(b"chosen argument", "argument file contents were not displayed")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
@@ -5396,6 +5428,181 @@ def elf_structure_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def compressed_elf_metadata_fixture_bytes() -> bytes:
+    """Independent ELF64LE object with compressed linked metadata tables."""
+    data = bytearray(0x1B1800)
+    data[:7] = b"\x7fELF\x02\x01\x01"
+    struct.pack_into(
+        "<HHIQQQIHHHHHH",
+        data,
+        16,
+        1,
+        62,
+        1,
+        0,
+        0,
+        0x1B1000,
+        0,
+        64,
+        0,
+        0,
+        64,
+        6,
+        2,
+    )
+
+    names = b"\0.debug_info\0.shstrtab\0.strtab\0.symtab\0.rel.debug_info\0"
+    section_names = (b".debug_info", b".shstrtab", b".strtab", b".symtab", b".rel.debug_info")
+    name_offsets = {name: names.index(name) for name in section_names}
+
+    def compressed_blob(at: int, decoded: bytes) -> int:
+        payload = zlib.compress(decoded, level=1)
+        header = struct.pack("<IIQQ", 1, 0, len(decoded), 1)
+        data[at : at + len(header) + len(payload)] = header + payload
+        return len(header) + len(payload)
+
+    contents = b"ELF DATA\x11\x22\x33\x44 Section-offset bytes from a decoded view"
+    contents_size = compressed_blob(0x180, contents)
+    names_size = compressed_blob(0x240, names)
+    symbol_count = 16_384
+    strings = bytearray(b"\0sample\0")
+    while len(strings) < 1_650_000:
+        strings.extend(hashlib.sha256(struct.pack("<I", len(strings))).digest())
+    strings = strings[:1_649_999]
+    strings.append(0)
+    strings_size = compressed_blob(0x1000, bytes(strings))
+    # A large but in-budget table keeps the worker observable on fast hosts.
+    # Every non-null row is independently valid and points to the same short
+    # string, so successful retry still has a small, deterministic assertion.
+    symbols = bytearray(24 * symbol_count)
+    for index in range(1, symbol_count):
+        struct.pack_into(
+            "<IBBHQQ",
+            symbols,
+            24 * index,
+            1,
+            0x11,
+            0,
+            1,
+            8,
+            4,
+        )
+    symbols_size = compressed_blob(0x1A5000, bytes(symbols))
+    relocation = struct.pack("<QQ", 8, (1 << 32) | 10)
+    relocation_size = compressed_blob(0x1B0000, relocation)
+
+    # name, type, flags, offset, stored size, link, info, alignment, stride
+    sections = [
+        (b"", 0, 0, 0, 0, 0, 0, 0, 0),
+        (b".debug_info", 1, 0x802, 0x180, contents_size, 0, 0, 1, 0),
+        (b".shstrtab", 3, 0x800, 0x240, names_size, 0, 0, 1, 0),
+        (b".strtab", 3, 0x800, 0x1000, strings_size, 0, 0, 1, 0),
+        (b".symtab", 2, 0x800, 0x1A5000, symbols_size, 3, 1, 1, 24),
+        (b".rel.debug_info", 9, 0x800, 0x1B0000, relocation_size, 4, 1, 1, 16),
+    ]
+    for index, (name, kind, flags, at, size, link, info, align, stride) in enumerate(sections):
+        struct.pack_into(
+            "<IIQQQQIIQQ",
+            data,
+            0x1B1000 + index * 64,
+            name_offsets.get(name, 0),
+            kind,
+            flags,
+            0,
+            at,
+            size,
+            link,
+            info,
+            align,
+            stride,
+        )
+    return bytes(data)
+
+
+def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    """Cancel and retry native metadata using the same headless-inspected file."""
+    directory.mkdir()
+    path = directory / "compressed-metadata.elf"
+    original = compressed_elf_metadata_fixture_bytes()
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+
+    structures = subprocess.run(
+        [str(binary), "--structures", str(path)],
+        capture_output=True,
+        check=True,
+        timeout=ACTION_SECONDS,
+    )
+    symbols = subprocess.run(
+        [str(binary), "--symbols", str(path)],
+        capture_output=True,
+        check=True,
+        timeout=ACTION_SECONDS,
+    )
+    if len(structures.stdout) + len(symbols.stdout) > MAX_OUTPUT_BYTES:
+        raise SmokeFailure("compressed ELF headless inspection exceeded the output budget")
+    expected_structures = (
+        b'name=".debug_info"',
+        b"Relocation[5:0]",
+        b"decoded target in section[1] L+8+4",
+    )
+    if any(expected not in structures.stdout for expected in expected_structures):
+        raise SmokeFailure(
+            "compressed ELF structures lack independent decoded rows and targets:\n"
+            + structures.stdout.decode("utf-8", "replace")
+        )
+    expected_symbols = (
+        b"sample",
+        b"decoded symbol entry in section[4]",
+        b"decoded target in section[1] L+8+4",
+    )
+    if any(expected not in symbols.stdout for expected in expected_symbols):
+        raise SmokeFailure(
+            "compressed ELF symbols lack names, indices, or logical provenance:\n"
+            + symbols.stdout.decode("utf-8", "replace")
+        )
+
+    with PtySession(
+        binary,
+        path,
+        "cancel and retry compressed ELF metadata",
+        read_only=True,
+        record=record,
+        wait_for_startup=False,
+        kitty_keyboard=True,
+    ) as session:
+        session.wait_terminal_modes()
+        session.send(
+            KITTY_ESC,
+            "Cancel initial compressed executable inspection",
+            expect_output=b"Executable inspection canceled",
+            action_seconds=5.0,
+        )
+        session.send(
+            F8,
+            "Retry executable inspection and open the ELF header",
+            expect_output=b"ELF",
+            action_seconds=5.0,
+        )
+        session.send(
+            b"n" + KITTY_ESC,
+            "Cancel compressed symbol and string table inspection",
+            expect_output=b"pending",
+            action_seconds=5.0,
+        )
+        session.send(
+            b"n",
+            "Retry Symbols and recover the expected decoded name",
+            expect_output=b"sample",
+            action_seconds=5.0,
+        )
+        session.send(ESC, "Close the recovered Symbols page")
+        session.send(F10, "Exit the unchanged compressed ELF", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def executable_navigation_return(binary: Path, directory: Path) -> None:
     directory.mkdir()
 
@@ -5863,6 +6070,11 @@ def main() -> int:
         "--high-offset-transfers", action="store_true",
         help="only run successful sparse block transfers above 4 GiB using a release binary",
     )
+    parser.add_argument(
+        "--only-elf-metadata-cancel",
+        action="store_true",
+        help="only run cancellable compressed ELF metadata and same-file headless inspection",
+    )
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
     parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
@@ -5874,6 +6086,11 @@ def main() -> int:
     parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
     parser.add_argument("--record-elf", type=Path, help="record ELF relocation, symbol and raw-record navigation with exact saves")
+    parser.add_argument(
+        "--record-elf-metadata-cancel",
+        type=Path,
+        help="record cancellation and retry of compressed ELF executable and symbol metadata",
+    )
     parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block-fill", type=Path, help="record marked block fill, nested assembly, and save")
@@ -5910,6 +6127,22 @@ def main() -> int:
                 peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
                 peak_bytes = peak if sys.platform == "darwin" else peak * 1024
                 print(f"Peak resident memory across the editor and its PTY supervisor: {peak_bytes} bytes")
+                return 0
+            if options.only_elf_metadata_cancel:
+                elf_metadata_events = cancellable_elf_metadata(
+                    binary,
+                    root / "elf-metadata-cancel",
+                    record=options.record_elf_metadata_cancel is not None,
+                )
+                print("PASS: compressed ELF executable and symbol cancellation, retry, and same-file headless inspection")
+                if options.record_elf_metadata_cancel is not None:
+                    write_recording(
+                        options.record_elf_metadata_cancel,
+                        elf_metadata_events,
+                        title="hiewbie ELF metadata: cancel, retry, and recover decoded tables",
+                        filename="compressed-metadata.elf",
+                    )
+                    print(f"ELF metadata cancellation recording: {options.record_elf_metadata_cancel}")
                 return 0
             events = edit_save(binary, root / "save", record=options.record is not None)
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
@@ -6139,6 +6372,12 @@ def main() -> int:
             print("PASS: TE entry/targets/records and fat Mach-O member records with exact byte saves")
             elf_events = elf_structures_edit_save(binary, root / "elf", record=options.record_elf is not None)
             print("PASS: ELF affected bytes, symbol record, unsupported target and exact metadata saves")
+            elf_metadata_events = cancellable_elf_metadata(
+                binary,
+                root / "elf-metadata-cancel",
+                record=options.record_elf_metadata_cancel is not None,
+            )
+            print("PASS: compressed ELF executable and symbol cancellation, retry, and same-file headless inspection")
         if options.record is not None:
             write_recording(options.record, events)
             print(f"Recording: {options.record}")
@@ -6208,6 +6447,14 @@ def main() -> int:
                             title="hiewbie ELF: relocation, symbol and raw record with exact byte saves",
                             filename="relocations.elf")
             print(f"ELF recording: {options.record_elf}")
+        if options.record_elf_metadata_cancel is not None:
+            write_recording(
+                options.record_elf_metadata_cancel,
+                elf_metadata_events,
+                title="hiewbie ELF metadata: cancel, retry, and recover decoded tables",
+                filename="compressed-metadata.elf",
+            )
+            print(f"ELF metadata cancellation recording: {options.record_elf_metadata_cancel}")
         if options.record_search is not None:
             write_recording(
                 options.record_search,
