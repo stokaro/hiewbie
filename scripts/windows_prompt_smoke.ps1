@@ -421,7 +421,6 @@ try {
 
         Send-Key F5; Send-Key D4 52; Send-Key Enter 13; Send-Key Multiply 42
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13; Send-Key Multiply 42
-        Send-Key F3
         Send-Key F2 0 $shift
         Expect-Screen 'Delete 3h bytes at 2h?'
         Send-Key Escape 27
