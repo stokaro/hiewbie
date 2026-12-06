@@ -17,7 +17,7 @@ MAX_ASSETS = 20_000
 REQUIRED = {
     "index.html", "terminal.css", "terminal.mjs", "worker.mjs", "hiewbie_web.wasm",
     "LICENSE", "README.md", "THIRD_PARTY_NOTICES.md", "notices/dependencies.txt", "build-info.json",
-    "shell.mjs", "assets/favicon.svg", "assets/instrument-sans-var-latin.woff2",
+    "shell.mjs", "actions.mjs", "assets/favicon.svg", "assets/instrument-sans-var-latin.woff2",
     "assets/ibm-plex-mono-400-latin.woff2", "assets/ibm-plex-mono-400-symbols.woff2",
     "assets/OFL-Instrument-Sans.txt", "assets/OFL-IBM-Plex.txt",
 }

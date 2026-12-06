@@ -620,9 +620,12 @@ the terminal and browser display the byte count from the shared reader and
 leave the document position steady. They display the scan offset once
 preparation completes. Headless replay advances the same steps within its
 shared 256-step background-work budget and returns the visible page.
-The browser's Shift+F6 form supplies the same explicit scope, stride, and raw
-candidate policy. Its Decode branch chooser keeps a checked destination and a
-checked pointer slot as separate actions and preserves the same return history.
+The browser's reference-query form supplies the same explicit scope, stride,
+and raw candidate policy. Shift+F6 opens it when no completed block is selected;
+a completed block gives the chord its block-move meaning. Help's Reference query
+action keeps that form reachable with a selected block. The Decode
+branch chooser keeps a checked destination and a checked pointer slot as
+separate actions and preserves the same return history.
 Strings opened from Text snapshot the active encoding, including XLT output
 mapping, UTF-16 file alignment, and any display code page. The shared scanner
 keeps physical offsets separately from projected glyphs. The same selection
@@ -798,6 +801,31 @@ flows. Terminal rows and columns are measured from the actual monospaced viewpor
 after layout or font changes. The online deployment identifies its source commit
 and currently follows `main`; this is development-build evidence, not release
 qualification.
+
+The browser's default workspace uses named toolbar actions and a searchable
+action palette grouped by task. Its descriptors carry labels, availability,
+and a reason when unavailable; executing an action rechecks the current context
+before calling the existing handler. A separate advanced catalog retains raw
+command IDs and argument entry. Optional Terminal mode reveals the classic
+function-key bar, legacy modifier bindings, and hints without reopening files
+or changing transactions. Browser mode preserves ordinary browser tab/window,
+refresh, history, and source-view chords. Palette and workspace mode are
+interface preferences; neither stores document state. Browser mode requires
+the named Discard changes action to discard an edit transaction; bare Escape
+keeps pending edits while still closing dialogs or canceling active work.
+Terminal mode retains its classic Escape-to-discard behavior. Browser
+function-key routing resolves the exact Normal, Shift, Ctrl, or Alt layer
+against the active document state; an unsupported modified key cannot fall
+through to its unmodified action. Page-level command routing preserves native
+button activation and text-field editing, so
+using a workbench control does not strand keyboard navigation outside the
+terminal. Option and shifted branch-label shortcuts can fall back to physical
+key codes when the generated character no longer identifies the command;
+ordinary text, composition, and AltGraph input keep their character semantics.
+Explicit Command aliases cover supported browser actions without mapping all
+Control shortcuts to macOS application and window commands. The visible
+action palette and toolbar provide alternate routes when the
+browser or operating system does not deliver a chord to the page.
 
 Each worker supplies bounded synchronous reads to the portable core. There is one WASM
 host import for range reads. It receives an exact `u64` offset as BigInt and a

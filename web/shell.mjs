@@ -29,12 +29,25 @@ export function createSampleFile() {
 }
 
 const preferenceKey = "hiewbie.web.preferences";
-function readPalette() {
+function readPreferences() {
+    const defaults = { palette: "modern", workspaceMode: "browser" };
     try {
         const saved = JSON.parse(localStorage.getItem(preferenceKey));
-        if (saved?.version === 1 && ["modern", "classic"].includes(saved.palette)) return saved.palette;
+        if (saved?.version === 1) return {
+            palette: ["modern", "classic"].includes(saved.palette) ? saved.palette : defaults.palette,
+            workspaceMode: ["browser", "terminal"].includes(saved.workspaceMode) ? saved.workspaceMode : defaults.workspaceMode,
+        };
     } catch { /* Restricted storage or invalid preferences use the default. */ }
-    return "modern";
+    return defaults;
+}
+
+function savePreferences() {
+    try {
+        localStorage.setItem(preferenceKey, JSON.stringify({
+            version: 1, palette: document.body.dataset.palette,
+            workspaceMode: document.body.dataset.workspaceMode,
+        }));
+    } catch { /* Optional presentation preferences only. */ }
 }
 
 function formatSize(bytes) {
@@ -59,6 +72,7 @@ function icon(name) {
 
 export function createWorkbench(api) {
     const byId = (id) => document.getElementById(id);
+    const preferences = readPreferences();
     // Packaged provenance describes this build, not a separately fetched
     // "latest" revision. It never contains or transmits local file metadata.
     fetch(new URL("./build-info.json", import.meta.url), { credentials: "same-origin" })
@@ -81,14 +95,16 @@ export function createWorkbench(api) {
     let dragDepth = 0;
     let announcementTimer;
     const controls = {
-        open: ["shell-open", "shell-open-welcome"],
+        open: ["shell-open", "shell-open-welcome", "shell-open-toolbar"],
         sample: ["shell-sample", "sidebar-sample"],
         sessions: ["shell-sessions"], help: ["shell-shortcuts"],
         search: ["shell-search"], goto: ["shell-goto"], analysis: ["shell-analysis"],
         commands: ["shell-commands"], edit: ["shell-edit"], download: ["shell-download"],
+        editActions: ["shell-edit-actions"],
+        cancel: ["shell-cancel-operation"],
         patches: ["shell-patches"], retry: ["shell-retry"],
     };
-    const action = { ...api, sample: () => api.sample(createSampleFile()) };
+    const action = { ...api, sample: () => api.sample(createSampleFile()), editActions: () => api.commands("Edit") };
     for (const [name, ids] of Object.entries(controls)) {
         for (const id of ids) byId(id)?.addEventListener("click", () => {
             if (!byId(id).disabled && !current?.modal) action[name]?.();
@@ -106,12 +122,24 @@ export function createWorkbench(api) {
         paletteButton.setAttribute("aria-pressed", String(classic));
         paletteButton.setAttribute("aria-label", classic ? "Use modern terminal colors" : "Use classic terminal colors");
         paletteButton.querySelector("span").textContent = classic ? "Modern colors" : "Classic colors";
-        if (save) {
-            try { localStorage.setItem(preferenceKey, JSON.stringify({ version: 1, palette })); } catch { /* Optional preference only. */ }
-        }
+        if (save) savePreferences();
     };
-    setPalette(readPalette());
+    setPalette(preferences.palette);
     paletteButton.addEventListener("click", () => setPalette(document.body.dataset.palette === "classic" ? "modern" : "classic", true));
+    const workspaceModeButton = byId("shell-workspace-mode");
+    const setWorkspaceMode = (mode, save = false) => {
+        document.body.dataset.workspaceMode = mode;
+        workspaceModeButton.setAttribute("aria-pressed", String(mode === "terminal"));
+        workspaceModeButton.title = mode === "terminal"
+            ? "Classic shortcuts are on. Return to browser actions without changing your file or edits."
+            : "Enable classic keyboard shortcuts and function keys without changing your file or edits.";
+        if (save) savePreferences();
+        if (current) update(current);
+        api.workspaceModeChanged?.();
+    };
+    setWorkspaceMode(preferences.workspaceMode);
+    workspaceModeButton.addEventListener("click", () => setWorkspaceMode(
+        document.body.dataset.workspaceMode === "terminal" ? "browser" : "terminal", true));
 
     function announce(message) {
         const box = byId("shell-announcement");
@@ -225,7 +253,10 @@ export function createWorkbench(api) {
     function update(state) {
         current = state;
         const { frame, file, ready, error, exporting, modal } = state;
-        const busy = !ready || Boolean(error) || exporting || frame?.searching || frame?.replaying || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer].some((item) => item?.state === "scanning");
+        const terminalMode = document.body.dataset.workspaceMode === "terminal";
+        const operationActive = Boolean(exporting || frame?.searching || frame?.replaying || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer].some((item) => item?.state === "scanning"));
+        const busy = !ready || Boolean(error) || operationActive;
+        workspaceModeButton.disabled = Boolean(busy || modal);
         document.body.classList.toggle("has-document", Boolean(frame));
         document.body.classList.toggle("has-pending-edits", Boolean(frame?.dirty));
         document.body.classList.toggle("editor-busy", Boolean(busy));
@@ -239,10 +270,19 @@ export function createWorkbench(api) {
         byId("edit-state").textContent = !frame ? "NO FILE OPEN" : frame.dirty ? "PENDING EDITS" : frame.editing ? "EDITING" : "VIEWING";
         byId("edit-state").classList.toggle("dirty", Boolean(frame?.dirty));
         byId("edit-label").textContent = frame?.editing ? "Editing" : "Edit";
+        byId("shell-edit").hidden = !terminalMode && Boolean(frame?.editing || operationActive);
+        byId("shell-edit-actions").hidden = terminalMode || !frame?.editing || operationActive;
+        byId("shell-cancel-operation").hidden = !operationActive || modal;
         byId("shell-download").querySelector("span").textContent = exporting ? "Preparing…" : "Download copy";
         byId("shell-download").title = frame?.dirty
-            ? "Prepare a separate patched copy (F9 or Ctrl+S)"
+            ? terminalMode ? "Prepare a separate patched copy (F9 or Ctrl+S)" : "Prepare a separate edited copy"
             : "Stage an edit before preparing a separate copy";
+        byId("shell-shortcuts").title = terminalMode ? "Keyboard shortcuts and commands (F1)" : "Help and available actions";
+        byId("shell-search").title = terminalMode ? "Search bytes, text, or instructions (F7)" : "Search bytes, text, or instructions";
+        byId("shell-goto").title = terminalMode ? "Go to a file offset or address (F5)" : "Go to a file offset or address";
+        byId("shell-edit").title = terminalMode ? "Begin an edit transaction (F3)" : "Begin an edit transaction";
+        byId("extension-menu").textContent = terminalMode ? "Hem" : "Extensions";
+        byId("extension-menu").title = terminalMode ? "Portable extensions (F11 or Ctrl+N)" : "Portable extensions";
         byId("session-count").textContent = `${state.sessions.length} / 16`;
         byId("detail-size").textContent = file ? formatSize(file.size) : "—";
         byId("detail-size").title = file ? `${file.size.toLocaleString("en-US")} original bytes` : "";
@@ -251,12 +291,17 @@ export function createWorkbench(api) {
         byId("detail-offset").textContent = frame ? `0x${frame.cursor}` : "—";
         byId("detail-changes").textContent = !frame ? "No file open" : frame.dirty ? "Unsaved changes" : frame.editing ? "Edit transaction open" : "Original unchanged";
         byId("detail-changes").classList.toggle("pending", Boolean(frame?.dirty));
-        byId("workspace-hint").textContent = frame?.editing ? "F9 prepares a copy · Esc discards this transaction · Original unchanged" : "F1 for help · F9 for files · Your original is never overwritten";
+        byId("workspace-hint").textContent = terminalMode
+            ? frame?.editing ? "F9 prepares a copy · Esc discards this transaction · Original unchanged" : "F1 for help · F9 for files · Your original is never overwritten"
+            : "Ctrl/Cmd+K for Commands · Your files stay on this device";
         disable("open", !ready || exporting || frame?.replaying || modal);
         disable("sample", !ready || exporting || frame?.replaying || modal);
         disable("sessions", !ready || busy || modal);
         disable("help", !ready || busy || modal);
-        for (const name of ["search", "goto", "analysis", "commands"]) disable(name, !frame || busy || modal || frame.editing);
+        for (const name of ["search", "goto", "analysis"]) disable(name, !frame || busy || modal || frame.editing);
+        disable("commands", busy || modal);
+        disable("editActions", !frame?.editing || busy || modal);
+        disable("cancel", !ready || !operationActive || modal);
         disable("edit", !frame || frame.mode === "Text" || frame.editing || busy || modal);
         disable("download", !frame?.editing || !frame.dirty || busy || modal);
         disable("patches", !frame?.editing || !frame.dirty || busy || modal);

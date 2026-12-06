@@ -14,18 +14,25 @@ The sample is a deterministic 512-byte x86-64 ELF generated on the device; it is
 data for inspection and is never executed. It opens in Hex at offset zero.
 Ordinary selected files retain the editor's default Text view at offset zero.
 
-The toolbar exposes Text, Hex, Code, Search, Go to, Headers, the command catalog,
-Edit, and Download copy. These controls use the same commands and transaction
+The toolbar exposes Text, Hex, Code, Search, Go to, Headers, Edit, and Download
+copy. **Commands** remains visible in the top bar, including during editing
+and on narrow screens. Its searchable action palette groups named actions by
+File, Edit, Navigate, Analyze, and Tools. Choose an action directly; routine
+operations do not require command IDs or JSON arguments. Unavailable actions
+explain their current requirements. These controls use the same commands and transaction
 rules as the function keys. Stage an edit before preparing a patched copy;
 the resulting download link is a separate, explicit browser download action.
 The sidebar lists local sessions and shows source size, view, decoder, cursor,
 and pending changes. **Source size** is the original selected file's size, not
 the potentially different length of an edited copy. On narrow screens the
-sidebar is hidden; F9 and Ctrl+H retain access to file sessions.
+sidebar is hidden; Commands retains access to file sessions.
 
 **Classic colors** switches the terminal to the blue/cyan palette without
-changing bytes, cursor, mode, or transactions. Only that UI preference is saved,
-under the versioned `hiewbie.web.preferences` local-storage key; file bytes and
+changing bytes, cursor, mode, or transactions. **Browser mode** is the default;
+the optional **Terminal mode** restores the classic function-key bar and its
+keyboard hints. Switching workspace modes preserves local sessions, cursor,
+view, and pending edits. Only the palette and workspace-mode preferences are
+saved under the versioned `hiewbie.web.preferences` local-storage key; file bytes and
 file names are never persisted by the shell. Help and fullscreen remain visible
 in the top bar. Dialogs retain keyboard focus until closed, and reduced-motion
 preferences disable decorative animation. The terminal keeps monospaced cells
@@ -36,6 +43,62 @@ The footer links to the build's actual source revision from the packaged
 This same-origin metadata request contains no selected-file information. The
 shell, editor worker, fonts, and WebAssembly are served from the same origin;
 there are no analytics, accounts, remote font requests, or file uploads.
+
+### Browser actions and keyboard shortcuts
+
+Use the visible toolbar for common actions and **Commands** for the complete
+browser action menu. In Browser mode, Ctrl+K or Cmd+K opens it. Type to filter
+actions, use the category buttons to browse by task, and select a named action.
+Arrow Up/Down moves through available results; Enter runs the focused result
+or the first named match from the search field when that match is available.
+It never skips an unavailable exact match to run a different action, and a
+description-only match requires explicit selection. Escape closes the palette.
+Buttons also support ordinary Tab navigation and Enter or Space activation.
+Editor shortcuts remain available after using workbench controls.
+In Browser mode, Escape closes dialogs or cancels an active operation; it does
+not discard the file's pending edits. Use **Edit actions → Discard changes**
+when you intend to return to the original bytes.
+
+Terminal mode is an optional presentation for the classic Hiew-style keymap.
+Its F-key bar uses the same editor actions; it does not create a separate file
+session or transaction. Classic F-key, Alt, and terminal-specific Ctrl bindings
+belong to this mode. Browser mode keeps normal tab/window, refresh, history,
+and source-view shortcuts with the browser. Unsupported modified F-keys do not
+invoke their unmodified commands. The action palette remains available in
+either mode.
+
+On macOS, Option is Alt. For known shortcuts, the adapter can use the physical
+key when Option changes its character, such as Option+P producing `π` or
+Option+= producing `≠`. Shift plus a numbered Decode branch label similarly
+uses the original digit when the generated character is punctuation. Text
+fields, IME composition, and AltGraph input keep their normal text behavior.
+
+The editor also supports these explicit Command aliases:
+
+| Shortcut | Editor action | Visible alternative |
+| --- | --- | --- |
+| Cmd+K / Ctrl+K in Browser mode | Open the action palette | Commands |
+| Cmd+O | Open a local file | Open local file |
+| Cmd+F | Search the current file | Search |
+| Cmd+S | Prepare a separate patched copy while editing | Download copy |
+| Cmd+Z | Undo a file edit | Commands → Undo |
+| Cmd+Shift+Z | Redo a file edit | Commands → Redo |
+| Cmd+Up / Cmd+Down | Go to the first / last byte | Go to |
+
+Ctrl+Home and Ctrl+End provide the same first/last-byte navigation. Command
+editing inside a text field stays owned by that field. Other Command chords
+retain the browser or operating system's behavior; Command is not a blanket
+replacement for Ctrl.
+
+A browser page can only handle key events that reach it. macOS system commands,
+browser tab/window shortcuts, and hardware media keys can be intercepted before
+the editor receives them. Use the named actions in **Commands**, toolbar, or **Help**
+for the equivalent available action. On Apple keyboards whose top row controls
+media or system features, Fn/Globe with the key requests the standard F-key.
+No keyboard lock or operating-system setting change is required. See the
+[browser key-event semantics](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/key),
+[physical key codes](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/code),
+and [macOS keyboard conventions](https://support.apple.com/en-us/102650).
 
 ### Bundled fonts
 
@@ -52,7 +115,10 @@ by the SIL Open Font License 1.1, independently of hiewbie's MIT source license:
 
 ## Editor controls
 
-Use F9 or the **Files** button to open a binary. F4 selects Text, Hex, or Decode.
+Use **Open local file** to open a binary and the **Text**, **Hex**, and **Code**
+buttons to choose a view. The following reference also names classic terminal
+shortcuts; the browser action palette exposes the corresponding supported
+actions by name. F9 opens Files, and F4 selects Text, Hex, or Decode.
 The browser retains at most 16 local-file sessions, each with its own worker,
 cursor, mode, viewport, search state, and pending edit transaction. Use Ctrl+H
 for the session list and Ctrl+F11/Ctrl+F12 for the previous or next file.
@@ -121,8 +187,8 @@ Alt+P or Help's **Save screen** offers a separate `.screen.txt` download of
 the visible viewport in padded CP437 rows with CRLF. It leaves the selected
 file and edit transaction intact.
 
-Open **F1 Help → Commands** to list the shared command IDs and argument
-types. Supply named arguments as a JSON object. Use decimal or hexadecimal
+Choose **Advanced commands** from the action palette or Help to list the shared
+command IDs and argument types. Supply named arguments as a JSON object. Use decimal or hexadecimal
 strings for large integers. Browser-supported editor operations use the
 same validation and dispatch as the native editor. The browser picker,
 assembler, and download commands open their existing local controls.
@@ -136,7 +202,8 @@ document. Apply stages one undoable overwrite. Escape restores the prior input
 position and any incomplete Hex digit. Ctrl+S from the editor prepares the
 patched download.
 
-Alt+= or Ctrl+K opens the Calculator. It supports wrapping or checked signed
+Choose **Calculator** from Commands. Alt+= and Terminal mode's Ctrl+K provide
+classic shortcuts. It supports wrapping or checked signed
 64-bit arithmetic, typed byte/word/dword/qword reads at the cursor, and explicit
 little- or big-endian reads. Calculator, Goto, Search, assembler, Help, and the
 Commands catalog preserve the covered field, selection, options, and focus when
@@ -183,9 +250,12 @@ offsets, including positions and universal members above 4 GiB.
 At a reference target in Hex or Decode, choose `analysis.reference-list` to
 view matching source offsets, bytes, and reference kinds. Use the page buttons
 to browse and **Go to source** to follow a selected row. Backspace restores the
-results from the source view. Shift+F6 opens an explicit File/Image, Region, or
-Selection query with command-aligned or bytewise stride and optional raw pointer
-candidates. In Decode, Ctrl+B separates the checked branch destination from an
+results from the source view. With no completed block selected, Shift+F6 opens
+an explicit File/Image, Region, or Selection query with command-aligned or
+bytewise stride and optional raw pointer candidates. A completed block gives
+Shift+F6 its **Move block** action; **F1 Help → Reference query** keeps the
+explicit query available in that context. In Decode, Ctrl+B separates the
+checked branch destination from an
 indirect pointer slot; Shift plus a numbered label opens the slot directly.
 
 An integration with the dedicated worker can use its `ready` message's
