@@ -247,7 +247,7 @@
       "runtime": {
         "id": "aarch64-pc-windows-msvc-baseline-v1",
         "minimum_versions": {
-          "os": "11.0",
+          "os": "10.0",
           "build": "22000"
         },
         "required_features": [
@@ -280,7 +280,7 @@
         "system": "windows",
         "machine": "aarch64",
         "binary_format": "pe",
-        "selection_note": "Selected Windows 11 ARM64 or Windows 10 1809 x64 (Server 2019 equivalent API generation) for ConPTY. PE subsystem/import inspection alone cannot prove API availability or minimum-version execution; ConPTY and minimum-runtime tests remain pending."
+        "selection_note": "Selected Windows 11 ARM64 (reported by the OS as NT kernel 10.0, build 22000) or Windows 10 1809 x64 (Server 2019 equivalent API generation) for ConPTY. PE subsystem/import inspection alone cannot prove API availability or minimum-version execution; ConPTY and minimum-runtime tests remain pending."
       },
       "capability_profile": "native",
       "evidence_status": "pending"

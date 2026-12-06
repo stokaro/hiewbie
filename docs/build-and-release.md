@@ -242,8 +242,8 @@ remaining exact-artifact/minimum-runtime proof.
 | Targets | Selected runtime intent | Selected build inputs / remaining qualification |
 | --- | --- | --- |
 | Both macOS architectures | macOS **11.0** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=11.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
-| Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. ConPTY interaction, imports and minimum-runtime evidence remain required. |
-| Windows ARM64 MSVC | Windows **11 / build 22000** | Native ARM64 MSVC toolchain, matching SDK, ConPTY and minimum-runtime evidence. |
+| Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. Qualify the inspected artifact with the 33-scenario `Windows1809Minimum` raw-ConPTY profile; current Windows runners separately exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
+| Windows ARM64 MSVC | Windows **11 / build 22000**; runtime evidence records its reported NT kernel version as **10.0** | Native ARM64 MSVC toolchain, matching SDK, full ConPTY replay, Windows Terminal smoke, imports, and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot; exact package/image and linker versions recorded per build. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
 | Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5. Rust 1.100.1 for both CPUs. |

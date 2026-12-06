@@ -9,6 +9,8 @@ param(
     [Parameter(Mandatory = $true)][string] $Report,
     [ValidateSet('NativeConsole', 'RawConPTY', 'WindowsTerminal')]
     [string] $TerminalBackend = 'NativeConsole',
+    [ValidateSet('Full', 'Windows1809Minimum')]
+    [string] $ScenarioProfile = 'Full',
     [string] $VtInputDirectory,
     [string] $ResizeRequestDirectory
 )
@@ -17,6 +19,20 @@ if (!$IsolatedConsole) { throw 'An isolated test console is required.' }
 if ($Commit -notmatch '^[0-9a-f]{40}$') { throw 'Commit must be a complete lowercase Git object ID.' }
 if ($TerminalBackend -eq 'WindowsTerminal' -and !$env:WT_SESSION) {
     throw 'Windows Terminal evidence requires a live WT_SESSION.'
+}
+if ($ScenarioProfile -eq 'Windows1809Minimum') {
+    if ($TerminalBackend -ne 'RawConPTY') {
+        throw 'The Windows 1809 minimum profile requires raw ConPTY.'
+    }
+    if ($VtInputDirectory) {
+        throw 'Windows 1809 ConPTY cannot preserve bracketed-paste framing.'
+    }
+    if (!$ResizeRequestDirectory) {
+        throw 'The Windows 1809 minimum profile requires ConPTY resize coordination.'
+    }
+    if ([Environment]::OSVersion.Version.Build -ne 17763) {
+        throw 'The Windows 1809 minimum profile requires OS build 17763.'
+    }
 }
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
 $Inspection = (Resolve-Path -LiteralPath $Inspection).Path
@@ -32,6 +48,7 @@ if ($inspectionRecord.identity.target -ne $ExpectedTarget -or
 
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -61,6 +78,23 @@ public static class PromptConsole {
         [FieldOffset(16)] public uint state;
         [FieldOffset(16)] public uint mouseFlags;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    struct KeyboardInput {
+        public ushort virtualKey;
+        public ushort scanCode;
+        public uint flags;
+        public uint time;
+        public IntPtr extraInfo;
+    }
+    [StructLayout(LayoutKind.Explicit)]
+    struct InputUnion {
+        [FieldOffset(0)] public KeyboardInput keyboard;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct NativeInput {
+        public uint type;
+        public InputUnion data;
+    }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern SafeFileHandle CreateFile(string name, uint access, uint share,
@@ -82,6 +116,8 @@ public static class PromptConsole {
         uint length, out uint written);
 
     [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint kind);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern uint SendInput(uint count, NativeInput[] inputs, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern IntPtr CreateWindowEx(int ex, string type, string name, int style, int x, int y,
         int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameters);
@@ -192,6 +228,31 @@ public static class PromptConsole {
         }
     }
 
+    static NativeInput PhysicalKeyRecord(ushort key, bool keyUp) {
+        return new NativeInput { type = 1, data = new InputUnion {
+            keyboard = new KeyboardInput { virtualKey = key,
+                scanCode = (ushort)MapVirtualKeyW(key, 0), flags = keyUp ? 2u : 0u }
+        } };
+    }
+
+    public static void PhysicalKey(ushort key, uint state) {
+        var records = new List<NativeInput>();
+        bool shift = (state & 0x10) != 0;
+        bool control = (state & 0x0C) != 0;
+        bool alt = (state & 0x03) != 0;
+        if (shift) records.Add(PhysicalKeyRecord(0x10, false));
+        if (control) records.Add(PhysicalKeyRecord(0x11, false));
+        if (alt) records.Add(PhysicalKeyRecord(0x12, false));
+        records.Add(PhysicalKeyRecord(key, false));
+        records.Add(PhysicalKeyRecord(key, true));
+        if (alt) records.Add(PhysicalKeyRecord(0x12, true));
+        if (control) records.Add(PhysicalKeyRecord(0x11, true));
+        if (shift) records.Add(PhysicalKeyRecord(0x10, true));
+        var input = records.ToArray();
+        uint sent = SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(NativeInput)));
+        if (sent != input.Length) throw LastError();
+    }
+
     public static void Mouse(short x, short y, uint buttons, uint state, uint flags) {
         var records = new KeyRecord[] { new KeyRecord { type = 2, mouseX = x, mouseY = y,
             buttons = buttons, mouseState = state, mouseFlags = flags } };
@@ -267,6 +328,12 @@ if ($initialDimensions[0] -ne 80 -or $initialDimensions[1] -ne 25) {
 
 function Send-Key([ConsoleKey] $Key, [int] $Text = 0, [int] $Flags = 0) {
     [PromptConsole]::Key([uint16] $Key, $Text, $Flags)
+}
+function Send-HostKey([ConsoleKey] $Key, [int] $Flags = 0) {
+    if ($TerminalBackend -ne 'WindowsTerminal') {
+        throw 'Host-delivered input requires Windows Terminal.'
+    }
+    [PromptConsole]::PhysicalKey([uint16] $Key, $Flags)
 }
 function Send-MouseClick([int] $X, [int] $Y, [uint32] $Button = 1) {
     [PromptConsole]::Mouse($X, $Y, $Button, 0, 0)
@@ -445,6 +512,58 @@ function Check-KeyReport {
         $editor.Dispose()
     }
     Write-Output 'PASS VT KEY REPORT'
+}
+function Check-WindowsTerminalModifiedKey {
+    $inheritedInputMode = [PromptConsole]::InputMode()
+    $primary = 'HIEWBIE WINDOWS TERMINAL KEY REPORT'
+    [PromptConsole]::MarkPrimary($primary)
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = $Binary
+    $start.Arguments = '--key-report'
+    $start.WorkingDirectory = $root
+    $start.UseShellExecute = $false
+    $editor = [Diagnostics.Process]::Start($start)
+    try {
+        Assert-NativeEditor $editor
+        Expect-Screen 'Windows console input with VT'
+        Send-HostKey F3 $alt
+        Expect-Screen 'key code=F(3) modifiers=KeyModifiers(ALT)'
+        Expect-Screen 'VT bytes'
+        Send-HostKey Escape
+        Expect-Screen 'key code=Esc'
+        Send-HostKey Escape
+        if (!$editor.WaitForExit(5000)) { throw 'Windows Terminal key report did not exit.' }
+        if ($editor.ExitCode -ne 0) {
+            throw "Windows Terminal key report exited with $($editor.ExitCode)."
+        }
+        if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
+            throw 'Windows Terminal key report did not restore the input mode.'
+        }
+        if (![PromptConsole]::Screen().Contains($primary)) {
+            throw 'Windows Terminal key report did not restore the primary screen.'
+        }
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+    }
+}
+function Check-WindowsTerminalHostInput {
+    Exercise 'windows-terminal-host-input.bin' ([byte[]](65,66,67)) {
+        Send-Key F4; Send-Key F2
+        Send-Key F7; Send-Key Tab 9
+        Expect-Screen 'Forward'
+        [PromptConsole]::Clipboard('wt-host-paste')
+        Send-HostKey V $control
+        Expect-Screen 'wt-host-paste'
+        [PromptConsole]::Clipboard([string][char]13 + [char]27 + '[21~')
+        Send-HostKey V $control
+        Expect-Screen 'Paste contains control characters'
+        Expect-Screen 'wt-host-paste' 'Target not found'
+        Send-Key Escape 27
+        Expect-Screen 'windows-terminal-host-input.bin' 'Forward'
+        Assert-Unchanged
+    }
+    Invoke-Check 'windows-terminal-modified-key' { Check-WindowsTerminalModifiedKey }
 }
 function Exercise-FilePicker {
     $name = 'picked-Ž.bin'
@@ -1385,7 +1504,16 @@ try {
         Assert-Bytes $savedScreenBytes
     } $savedScreenBytes
     if ($VtInputDirectory) { Invoke-Check 'vt-key-report-redaction' { Check-KeyReport } }
-    $minimumScenarios = if ($TerminalBackend -eq 'RawConPTY') { 34 } else { 31 }
+    if ($TerminalBackend -eq 'WindowsTerminal') { Check-WindowsTerminalHostInput }
+    $minimumScenarios = if ($TerminalBackend -eq 'WindowsTerminal') {
+        35
+    } elseif ($ScenarioProfile -eq 'Windows1809Minimum') {
+        33
+    } elseif ($TerminalBackend -eq 'RawConPTY') {
+        34
+    } else {
+        31
+    }
     if ($script:scenarioResults.Count -lt $minimumScenarios) {
         throw "Only $($script:scenarioResults.Count) of $minimumScenarios required scenarios ran."
     }
@@ -1406,6 +1534,7 @@ try {
         schema_version = 2
         commit = $Commit
         target = $ExpectedTarget
+        scenario_profile = $ScenarioProfile
         result = $suiteStatus
         started_utc = $suiteStarted.ToString('o')
         duration_ms = [long] $suiteTimer.Elapsed.TotalMilliseconds
@@ -1425,6 +1554,11 @@ try {
             backend = $TerminalBackend
             transport = if ($TerminalBackend -eq 'NativeConsole') { 'WindowsConsole' } else { 'ConPTY' }
             windows_terminal_host = ($TerminalBackend -eq 'WindowsTerminal')
+            input_transport = if ($TerminalBackend -eq 'WindowsTerminal') {
+                'SendInput and Win32 console records'
+            } else {
+                'Win32 console records and optional ConPTY VT fixtures'
+            }
             columns = 80
             rows = 25
             resize_requests = $script:resizeRequestNumber
