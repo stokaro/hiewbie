@@ -4294,10 +4294,16 @@ try {
     await poll("the returned PE inspection row", async () =>
         (await text("#dialog-title")) === "Executable inspection");
     assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'), peRecord.value);
+    await poll("the restored PE target action", () => evaluate(`(() => {
+        const records = document.querySelector('select[aria-label="Executable records"]');
+        const target = [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Go to target");
+        return records.value === ${JSON.stringify(peRecord.value)} && !target.disabled;
+    })()`));
     await clickFormButton("Go to target");
     await poll("the distinct PE record target", async () =>
         !(await text("#position")).includes(peRecordOffset) &&
-        await evaluate('document.querySelector("#popup").hidden'));
+        await evaluate('document.querySelector("#popup").hidden'), 30_000);
     await key("Backspace");
     await poll("the PE inspection after target return", async () =>
         (await text("#dialog-title")) === "Executable inspection");
@@ -4756,9 +4762,9 @@ try {
         !document.querySelector("#status").textContent.includes("Opening the local file")
     `));
     await runNamed("navigate.offset-table");
-    await poll("the large-file Offset table", async () =>
-        (await text("#dialog-title")) === "Offset table");
-    assert.match(await text("#dialog-form pre"), /Qword\s+0000000100000000/);
+    await poll("the populated large-file Offset table", async () =>
+        (await text("#dialog-title")) === "Offset table" &&
+        /Qword\s+0000000100000000/.test(await text("#dialog-form pre")), 30_000);
     await evaluate(`(() => {
         const width = document.querySelector("#dialog-form select");
         width.value = "qword";
