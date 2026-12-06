@@ -296,10 +296,20 @@ same schema as `--replay-commands`.
 
 A recording carries the starting mode, file offset, file length, and a SHA-256
 sample of the first 64 bytes and up to 64 bytes around the starting offset.
-Playback checks these preconditions before moving or editing. Changes outside
-the sampled ranges may still match. Decoding overrides, prior bookmarks,
-search histories, and other open panels are session state. Workflows depending
-on them still need portable initial state or commands that establish it.
+It also carries an allowlisted setup sequence for an explicit universal image,
+raw or DOS COM interpretation, raw base, architecture and ARM revision
+overrides, instruction endian, display base, and file-offset presentation.
+Playback resolves the complete sequence and checks the target before applying
+any setup command. A recording cannot start from a transient symbol-selected
+decoder or DOS branch segment; return from that context first. Changes outside
+the sampled ranges may still match. Prior bookmarks, navigation/search history,
+and open panels remain session state. A portable workflow must create any such
+state before consuming it.
+
+Portable recordings have no placeholders or implicit parameters: they store
+the exact validated semantic arguments accepted by the editor. Adding reusable
+parameters requires a future schema version. Macro invocation is not a semantic
+command, so a recording cannot call itself or another recording.
 
 Playback accepts 256 commands and caps script files at 512 KiB. Commands that
 require a frontend effect, including writing the inspected file, fail script
@@ -323,8 +333,17 @@ a separate patched download. Escape stops after the completed steps.
 
 Portable recordings use hiewbie JSON. Loading a file with the observed
 [legacy HIEW macro signature](reference/hiew-8.63.md#h24-macro-files)
-reports a format error before playback. Recording checksum repair, file import,
-and byte searches remains open.
+reports a format error before playback. The measured legacy samples establish
+only a signature, a few header fields, and two key records, which is not enough
+to claim a safe legacy decoder.
+
+Searches, checksum repair, and file import are intentionally not serialized
+because their current accepted state contains a compiled query or an external
+snapshot rather than a portable command argument. Attempting one marks the
+active recording invalid with an operation-specific error. File save,
+export, picker, and download actions remain explicit frontend effects and are
+never serialized. Long block fills and transfers are semantic commands and use
+the shared 256-step background budget during replay.
 
 ### Modification time on exit
 

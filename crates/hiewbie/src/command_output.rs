@@ -197,11 +197,7 @@ pub(super) fn replay(
     let mut editor = Editor::new(Document::new(source), script.read_only);
     if let Some(initial) = &script.initial {
         editor = editor.with_hiew_x86_decode();
-        let (mode, offset) = initial.validate(&mut editor)?;
-        for command in [
-            hiewbie_core::Command::SetMode(mode),
-            hiewbie_core::Command::Goto(offset),
-        ] {
+        for command in initial.validate(&mut editor)? {
             editor
                 .dispatch(command)
                 .map_err(|error| error.to_string())?;

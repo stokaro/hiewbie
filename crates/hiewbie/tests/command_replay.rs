@@ -24,15 +24,17 @@ fn replay_checks_recorded_aarch64_patch_beyond_the_initial_fingerprint() {
     let mut original = vec![0x55; 144];
     original[128..132].copy_from_slice(&0xd65f_03c0_u32.to_le_bytes());
     let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), false);
-    editor.begin_recording().unwrap();
     for command in [
         EditCommand::SetMode(ViewMode::Code),
         EditCommand::SetDecodeMode(Some(DecodeMode::Aarch64)),
-        EditCommand::Goto(FileOffset::new(128)),
-        EditCommand::BeginEdit,
     ] {
         editor.dispatch(command).unwrap();
     }
+    editor.begin_recording().unwrap();
+    editor
+        .dispatch(EditCommand::Goto(FileOffset::new(128)))
+        .unwrap();
+    editor.dispatch(EditCommand::BeginEdit).unwrap();
     let patch = editor
         .preview_assembly_patch("b 88", 0, AssemblySpan::Explicit(8), AssemblyPadding::Nop)
         .unwrap();
@@ -65,7 +67,7 @@ fn replay_checks_recorded_aarch64_patch_beyond_the_initial_fingerprint() {
         json!([0x55, 2, 0, 0, 0x14, 0x1f, 0x20, 3, 0xd5, 0x55])
     );
     assert_eq!(report["cursor"], "136");
-    assert_eq!(report["commands_run"], 7);
+    assert_eq!(report["commands_run"], 5);
     assert_eq!(fs::read(&source).unwrap(), original);
 
     original[135] = 0x99;

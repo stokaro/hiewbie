@@ -657,14 +657,21 @@ dialog still receives the explicit confirmation or modification key.
 
 The portable command schema also encodes the accepted command arguments for
 native recording. A recorder observes successful outer dispatches and completed
-background edits. Replay validates the script and its recorded source sample up
-front, dispatches commands through the editor, and retains completed steps in
-the ordinary edit transaction. Native and browser playback both use the shared
-background budget and yield to input between bounded groups of steps. Browser
-playback preflights its supported command set before applying the recorded
-position. Native startup playback uses an explicit file after the startup
-configuration and position are applied. File saving remains an explicit action
-outside the script.
+background edits. The initial state contains only allowlisted semantic setup
+commands: image selection, raw or DOS interpretation, raw base, decoder and
+endian overrides, and address presentation, followed by mode and position.
+Transient symbol-selected and DOS branch decoder state cannot start a recording.
+Replay resolves the complete setup and command sequence and validates the
+recorded source sample before applying any setup command. It then dispatches
+through the editor and retains completed steps in the ordinary edit transaction.
+Native and browser playback both use the shared background budget and yield to
+input between bounded groups of steps. Browser playback preflights its supported
+command set before applying the recorded context. Native startup playback uses
+an explicit file after the startup configuration and position are applied.
+There is no macro-call command or parameter substitution. File saving remains
+an explicit action outside the script. Search plans, checksum reviews, and file
+import snapshots invalidate recording with an explicit diagnostic until they
+have a portable semantic argument rather than terminal or filesystem state.
 
 The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
