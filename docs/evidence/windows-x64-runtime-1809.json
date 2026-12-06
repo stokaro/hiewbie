@@ -1,0 +1,173 @@
+{
+    "schema_version":  1,
+    "identity":  {
+                     "target":  "x86_64-pc-windows-msvc",
+                     "source_commit":  "5f29d26070c0ee9b865d30569bf04cb1290ca6ef",
+                     "sha256":  "74251b99c003394f4d6e4779622b242b33347642dbeb79fbb60cae1fd509093d",
+                     "size":  9882624
+                 },
+    "state":  "runtime-verified",
+    "build":  {
+                  "identity":  {
+                                   "target":  "x86_64-pc-windows-msvc",
+                                   "source_commit":  "5f29d26070c0ee9b865d30569bf04cb1290ca6ef",
+                                   "sha256":  "74251b99c003394f4d6e4779622b242b33347642dbeb79fbb60cae1fd509093d",
+                                   "size":  9882624
+                               },
+                  "compiler":  "1.100.1",
+                  "command":  [
+                                  "cargo",
+                                  "build",
+                                  "--package",
+                                  "hiewbie",
+                                  "--locked",
+                                  "--release"
+                              ],
+                  "inputs":  {
+                                 "rustc":  "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5",
+                                 "linker":  "MSVC 14.44.35207; link.exe selected by rustc MSVC",
+                                 "sysroot":  "rustc 1.100.1 sysroot; Windows SDK 10.0.26100.0"
+                             },
+                  "compiled_capabilities":  [
+                                                "assemble.aarch64",
+                                                "assemble.x86-16",
+                                                "assemble.x86-32",
+                                                "assemble.x86-64",
+                                                "decode.aarch64",
+                                                "decode.arm",
+                                                "decode.thumb",
+                                                "decode.x86-16",
+                                                "decode.x86-32",
+                                                "decode.x86-64",
+                                                "extensions.portable",
+                                                "format.elf",
+                                                "format.fat-macho",
+                                                "format.le",
+                                                "format.lx",
+                                                "format.macho",
+                                                "format.mz",
+                                                "format.ne",
+                                                "format.netware",
+                                                "format.pe",
+                                                "format.raw",
+                                                "format.te",
+                                                "raw.overwrite",
+                                                "raw.read",
+                                                "references.aarch64",
+                                                "references.arm",
+                                                "references.thumb",
+                                                "references.x86",
+                                                "symbols.elf",
+                                                "symbols.macho",
+                                                "symbols.pe"
+                                            ],
+                  "log_ref":  "https://github.com/stokaro/hiewbie/actions/runs/47691884300",
+                  "passed":  true
+              },
+    "inspection":  {
+                       "schema_version":  1,
+                       "identity":  {
+                                        "target":  "x86_64-pc-windows-msvc",
+                                        "source_commit":  "5f29d26070c0ee9b865d30569bf04cb1290ca6ef",
+                                        "sha256":  "74251b99c003394f4d6e4779622b242b33347642dbeb79fbb60cae1fd509093d",
+                                        "size":  9882624
+                                    },
+                       "baseline_id":  "x86_64-pc-windows-msvc-baseline-v1",
+                       "status":  "complete",
+                       "baseline_verdict":  "unknown",
+                       "metadata":  {
+                                        "format":  "pe",
+                                        "machine":  "x86_64",
+                                        "byte_order":  "little",
+                                        "executable_kind":  "executable",
+                                        "macho_platforms":  [
+
+                                                            ],
+                                        "conflicting_deployment_commands":  false,
+                                        "elf_osabi":  null,
+                                        "interpreter":  null,
+                                        "libraries":  [
+                                                          "KERNEL32.dll",
+                                                          "USER32.dll",
+                                                          "VCRUNTIME140.dll",
+                                                          "advapi32.dll",
+                                                          "api-ms-win-core-synch-l1-2-0.dll",
+                                                          "api-ms-win-crt-heap-l1-1-0.dll",
+                                                          "api-ms-win-crt-locale-l1-1-0.dll",
+                                                          "api-ms-win-crt-math-l1-1-0.dll",
+                                                          "api-ms-win-crt-runtime-l1-1-0.dll",
+                                                          "api-ms-win-crt-stdio-l1-1-0.dll",
+                                                          "api-ms-win-crt-string-l1-1-0.dll",
+                                                          "bcryptprimitives.dll",
+                                                          "kernel32.dll",
+                                                          "ntdll.dll",
+                                                          "user32.dll"
+                                                      ],
+                                        "glibc_versions":  [
+
+                                                           ],
+                                        "macos_minimum":  null,
+                                        "pe_subsystem_version":  "6.0"
+                                    },
+                       "tool":  {
+                                    "program":  "llvm-readobj",
+                                    "arguments":  [
+                                                      "--file-headers",
+                                                      "--coff-imports"
+                                                  ],
+                                    "output_sha256":  "33743c15b0bb1a45a3ecd2584b3557bdbcb80ea982da71540821e88d73001006",
+                                    "output":  "\nFile: hiewbie.exe\nFormat: COFF-x86-64\nArch: x86_64\nAddressSize: 64bit\nImageFileHeader {\n  Machine: IMAGE_FILE_MACHINE_AMD64 (0x8664)\n  SectionCount: 5\n  TimeDateStamp: 2026-12-06 19:40:49 (0x6B15BA41)\n  PointerToSymbolTable: 0x0\n  SymbolCount: 0\n  StringTableSize: 0\n  OptionalHeaderSize: 240\n  Characteristics [ (0x22)\n    IMAGE_FILE_EXECUTABLE_IMAGE (0x2)\n    IMAGE_FILE_LARGE_ADDRESS_AWARE (0x20)\n  ]\n}\nImageOptionalHeader {\n  Magic: 0x20B\n  MajorLinkerVersion: 14\n  MinorLinkerVersion: 44\n  SizeOfCode: 6626816\n  SizeOfInitializedData: 3255296\n  SizeOfUninitializedData: 0\n  AddressOfEntryPoint: 0x646A2C\n  BaseOfCode: 0x1000\n  ImageBase: 0x140000000\n  SectionAlignment: 4096\n  FileAlignment: 512\n  MajorOperatingSystemVersion: 6\n  MinorOperatingSystemVersion: 0\n  MajorImageVersion: 0\n  MinorImageVersion: 0\n  MajorSubsystemVersion: 6\n  MinorSubsystemVersion: 0\n  SizeOfImage: 9895936\n  SizeOfHeaders: 1024\n  CheckSum: 0x0\n  Subsystem: IMAGE_SUBSYSTEM_WINDOWS_CUI (0x3)\n  Characteristics [ (0x8160)\n    IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE (0x40)\n    IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA (0x20)\n    IMAGE_DLL_CHARACTERISTICS_NX_COMPAT (0x100)\n    IMAGE_DLL_CHARACTERISTICS_TERMINAL_SERVER_AWARE (0x8000)\n  ]\n  SizeOfStackReserve: 1048576\n  SizeOfStackCommit: 4096\n  SizeOfHeapReserve: 1048576\n  SizeOfHeapCommit: 4096\n  NumberOfRvaAndSize: 16\n  DataDirectory {\n    ExportTableRVA: 0x0\n    ExportTableSize: 0x0\n    ImportTableRVA: 0x93F014\n    ImportTableSize: 0x140\n    ResourceTableRVA: 0x0\n    ResourceTableSize: 0x0\n    ExceptionTableRVA: 0x943000\n    ExceptionTableSize: 0x254D0\n    CertificateTableRVA: 0x0\n    CertificateTableSize: 0x0\n    BaseRelocationTableRVA: 0x969000\n    BaseRelocationTableSize: 0x64CC\n    DebugRVA: 0x8B5120\n    DebugSize: 0x54\n    ArchitectureRVA: 0x0\n    ArchitectureSize: 0x0\n    GlobalPtrRVA: 0x0\n    GlobalPtrSize: 0x0\n    TLSTableRVA: 0x8B5180\n    TLSTableSize: 0x28\n    LoadConfigTableRVA: 0x8B4FE0\n    LoadConfigTableSize: 0x140\n    BoundImportRVA: 0x0\n    BoundImportSize: 0x0\n    IATRVA: 0x653000\n    IATSize: 0x5C8\n    DelayImportDescriptorRVA: 0x0\n    DelayImportDescriptorSize: 0x0\n    CLRRuntimeHeaderRVA: 0x0\n    CLRRuntimeHeaderSize: 0x0\n    ReservedRVA: 0x0\n    ReservedSize: 0x0\n  }\n}\nDOSHeader {\n  Magic: MZ\n  UsedBytesInTheLastPage: 144\n  FileSizeInPages: 3\n  NumberOfRelocationItems: 0\n  HeaderSizeInParagraphs: 4\n  MinimumExtraParagraphs: 0\n  MaximumExtraParagraphs: 65535\n  InitialRelativeSS: 0\n  InitialSP: 184\n  Checksum: 0\n  InitialIP: 0\n  InitialRelativeCS: 0\n  AddressOfRelocationTable: 64\n  OverlayNumber: 0\n  OEMid: 0\n  OEMinfo: 0\n  AddressOfNewExeHeader: 232\n}\nImport {\n  Name: kernel32.dll\n  ImportLookupTableRVA: 0x93F498\n  ImportAddressTableRVA: 0x6532C8\n  Symbol: DeleteFileW (0)\n  Symbol: GetFullPathNameW (0)\n  Symbol: HeapAlloc (0)\n  Symbol: WriteConsoleW (0)\n  Symbol: CreateWaitableTimerExW (0)\n  Symbol: SetWaitableTimer (0)\n  Symbol: FlsFree (0)\n  Symbol: FlsAlloc (0)\n  Symbol: IsThreadAFiber (0)\n  Symbol: FlsSetValue (0)\n  Symbol: GetFileType (0)\n  Symbol: GetTempPathW (0)\n  Symbol: FindNextFileW (0)\n  Symbol: SetFileAttributesW (0)\n  Symbol: MoveFileExW (0)\n  Symbol: GetLogicalDrives (0)\n  Symbol: SetConsoleCtrlHandler (0)\n  Symbol: FindClose (0)\n  Symbol: FlushFileBuffers (0)\n  Symbol: SetFileInformationByHandle (0)\n  Symbol: SetFilePointerEx (0)\n  Symbol: LockFileEx (0)\n  Symbol: SetLastError (0)\n  Symbol: GetFinalPathNameByHandleW (0)\n  Symbol: ReOpenFile (0)\n  Symbol: GetFileInformationByHandleEx (0)\n  Symbol: CreateMutexA (0)\n  Symbol: UnlockFile (0)\n  Symbol: CreateFileW (0)\n  Symbol: GetStdHandle (0)\n  Symbol: CreateConsoleScreenBuffer (0)\n  Symbol: ReadConsoleInputW (0)\n  Symbol: GetNumberOfConsoleInputEvents (0)\n  Symbol: WaitForMultipleObjects (0)\n  Symbol: WaitForSingleObjectEx (0)\n  Symbol: FillConsoleOutputAttribute (0)\n  Symbol: FillConsoleOutputCharacterA (0)\n  Symbol: SetConsoleCursorInfo (0)\n  Symbol: SetConsoleTextAttribute (0)\n  Symbol: GetConsoleScreenBufferInfo (0)\n  Symbol: SetConsoleCursorPosition (0)\n  Symbol: GetCurrentThread (0)\n  Symbol: WaitForSingleObject (0)\n  Symbol: SetConsoleMode (0)\n  Symbol: GetConsoleMode (0)\n  Symbol: HeapReAlloc (0)\n  Symbol: HeapFree (0)\n  Symbol: GetProcessHeap (0)\n  Symbol: GetCurrentProcess (0)\n  Symbol: ReleaseMutex (0)\n  Symbol: GetProcAddress (0)\n  Symbol: GetModuleHandleA (0)\n  Symbol: Sleep (0)\n  Symbol: CloseHandle (0)\n  Symbol: SetThreadStackGuarantee (0)\n  Symbol: CreateDirectoryW (0)\n  Symbol: GetFileInformationByHandle (0)\n  Symbol: SetFileTime (0)\n  Symbol: GetCurrentProcessId (0)\n  Symbol: GetConsoleCursorInfo (0)\n  Symbol: CreateThread (0)\n  Symbol: GetCurrentThreadId (0)\n  Symbol: GetConsoleOutputCP (0)\n  Symbol: PeekConsoleInputW (0)\n  Symbol: GetSystemTimeAsFileTime (0)\n  Symbol: IsProcessorFeaturePresent (0)\n  Symbol: GlobalSize (0)\n  Symbol: LocalFree (0)\n  Symbol: GlobalLock (0)\n  Symbol: GlobalUnlock (0)\n  Symbol: DeviceIoControl (0)\n  Symbol: QueryDosDeviceW (0)\n  Symbol: BackupWrite (0)\n  Symbol: SetConsoleActiveScreenBuffer (0)\n  Symbol: GlobalAlloc (0)\n  Symbol: FindFirstFileExW (0)\n  Symbol: GetVolumeInformationByHandleW (0)\n  Symbol: GlobalFree (0)\n  Symbol: DuplicateHandle (0)\n  Symbol: ExitProcess (0)\n  Symbol: GetLastError (0)\n}\nImport {\n  Name: bcryptprimitives.dll\n  ImportLookupTableRVA: 0x93F488\n  ImportAddressTableRVA: 0x6532B8\n  Symbol: ProcessPrng (0)\n}\nImport {\n  Name: user32.dll\n  ImportLookupTableRVA: 0x93F748\n  ImportAddressTableRVA: 0x653578\n  Symbol: EmptyClipboard (0)\n  Symbol: SetClipboardData (0)\n  Symbol: DestroyWindow (0)\n  Symbol: CloseClipboard (0)\n  Symbol: GetClipboardData (0)\n  Symbol: OpenClipboard (0)\n  Symbol: GetWindowThreadProcessId (0)\n  Symbol: GetForegroundWindow (0)\n  Symbol: CreateWindowExW (0)\n}\nImport {\n  Name: api-ms-win-core-synch-l1-2-0.dll\n  ImportLookupTableRVA: 0x93F360\n  ImportAddressTableRVA: 0x653190\n  Symbol: WaitOnAddress (0)\n  Symbol: WakeByAddressSingle (0)\n  Symbol: WakeByAddressAll (0)\n}\nImport {\n  Name: advapi32.dll\n  ImportLookupTableRVA: 0x93F2F8\n  ImportAddressTableRVA: 0x653128\n  Symbol: OpenProcessToken (0)\n  Symbol: GetTokenInformation (0)\n  Symbol: InitializeAcl (0)\n  Symbol: AddAccessAllowedAce (0)\n  Symbol: SetSecurityInfo (0)\n  Symbol: GetSecurityInfo (0)\n  Symbol: GetSecurityDescriptorSacl (0)\n  Symbol: GetLengthSid (0)\n  Symbol: IsValidSid (0)\n  Symbol: GetAclInformation (0)\n  Symbol: GetSecurityDescriptorLength (0)\n  Symbol: GetSecurityDescriptorControl (0)\n}\nImport {\n  Name: ntdll.dll\n  ImportLookupTableRVA: 0x93F728\n  ImportAddressTableRVA: 0x653558\n  Symbol: NtReadFile (536)\n  Symbol: NtWriteFile (679)\n  Symbol: RtlNtStatusToDosError (0)\n}\nImport {\n  Name: KERNEL32.dll\n  ImportLookupTableRVA: 0x93F1D0\n  ImportAddressTableRVA: 0x653000\n  Symbol: InitializeSListHead (927)\n  Symbol: SystemTimeToFileTime (1497)\n  Symbol: QueryPerformanceCounter (1158)\n  Symbol: AddVectoredExceptionHandler (20)\n  Symbol: GetCurrentDirectoryW (575)\n  Symbol: SetUnhandledExceptionFilter (1469)\n  Symbol: GetCommandLineW (517)\n  Symbol: lstrlenW (1683)\n  Symbol: WideCharToMultiByte (1617)\n  Symbol: LoadLibraryA (1017)\n  Symbol: GetEnvironmentVariableW (617)\n  Symbol: GetModuleFileNameW (678)\n  Symbol: MultiByteToWideChar (1064)\n  Symbol: GetModuleHandleExW (681)\n  Symbol: GetModuleHandleW (682)\n  Symbol: FormatMessageW (469)\n  Symbol: QueryPerformanceFrequency (1159)\n  Symbol: RtlVirtualUnwind (1309)\n  Symbol: RtlLookupFunctionEntry (1302)\n  Symbol: UnhandledExceptionFilter (1536)\n  Symbol: IsDebuggerPresent (949)\n  Symbol: RtlCaptureContext (1294)\n  Symbol: SystemTimeToTzSpecificLocalTime (1498)\n}\nImport {\n  Name: USER32.dll\n  ImportLookupTableRVA: 0x93F290\n  ImportAddressTableRVA: 0x6530C0\n  Symbol: GetKeyboardLayout (373)\n  Symbol: ToUnicodeEx (978)\n}\nImport {\n  Name: VCRUNTIME140.dll\n  ImportLookupTableRVA: 0x93F2A8\n  ImportAddressTableRVA: 0x6530D8\n  Symbol: memmove (61)\n  Symbol: __CxxFrameHandler3 (14)\n  Symbol: memcpy (60)\n  Symbol: memcmp (59)\n  Symbol: _CxxThrowException (1)\n  Symbol: __C_specific_handler (8)\n  Symbol: __current_exception (27)\n  Symbol: __current_exception_context (28)\n  Symbol: memset (62)\n}\nImport {\n  Name: api-ms-win-crt-math-l1-1-0.dll\n  ImportLookupTableRVA: 0x93F3A8\n  ImportAddressTableRVA: 0x6531D8\n  Symbol: round (265)\n  Symbol: __setusermatherr (9)\n  Symbol: pow (254)\n}\nImport {\n  Name: api-ms-win-crt-string-l1-1-0.dll\n  ImportLookupTableRVA: 0x93F478\n  ImportAddressTableRVA: 0x6532A8\n  Symbol: wcslen (163)\n}\nImport {\n  Name: api-ms-win-crt-runtime-l1-1-0.dll\n  ImportLookupTableRVA: 0x93F3C8\n  ImportAddressTableRVA: 0x6531F8\n  Symbol: _exit (35)\n  Symbol: exit (85)\n  Symbol: _initterm_e (55)\n  Symbol: _initterm (54)\n  Symbol: _get_initial_narrow_environment (40)\n  Symbol: __p___argc (4)\n  Symbol: _set_app_type (66)\n  Symbol: __p___argv (5)\n  Symbol: _cexit (22)\n  Symbol: _crt_atexit (30)\n  Symbol: _register_onexit_function (60)\n  Symbol: _initialize_onexit_table (52)\n  Symbol: _initialize_narrow_environment (51)\n  Symbol: _configure_narrow_argv (24)\n  Symbol: _c_exit (21)\n  Symbol: _register_thread_local_exe_atexit_callback (61)\n  Symbol: terminate (103)\n  Symbol: _seh_filter_exe (64)\n}\nImport {\n  Name: api-ms-win-crt-stdio-l1-1-0.dll\n  ImportLookupTableRVA: 0x93F460\n  ImportAddressTableRVA: 0x653290\n  Symbol: __p__commode (1)\n  Symbol: _set_fmode (84)\n}\nImport {\n  Name: api-ms-win-crt-locale-l1-1-0.dll\n  ImportLookupTableRVA: 0x93F398\n  ImportAddressTableRVA: 0x6531C8\n  Symbol: _configthreadlocale (8)\n}\nImport {\n  Name: api-ms-win-crt-heap-l1-1-0.dll\n  ImportLookupTableRVA: 0x93F380\n  ImportAddressTableRVA: 0x6531B0\n  Symbol: free (24)\n  Symbol: _set_new_mode (22)\n}\n"
+                                },
+                       "diagnostics":  [
+                                           "PE machine, subsystem version and DLL imports inspected. These do not prove MSVC build provenance or Windows API availability; build and minimum-runtime evidence remain required."
+                                       ],
+                       "scope":  "Metadata only: source commit is declared by the build producer; this inspection binds it to exact artifact bytes, but does not prove source provenance, runtime behavior, compiler family, packaging or release completeness."
+                   },
+    "runtime":  {
+                    "identity":  {
+                                     "target":  "x86_64-pc-windows-msvc",
+                                     "source_commit":  "5f29d26070c0ee9b865d30569bf04cb1290ca6ef",
+                                     "sha256":  "74251b99c003394f4d6e4779622b242b33347642dbeb79fbb60cae1fd509093d",
+                                     "size":  9882624
+                                 },
+                    "baseline_id":  "x86_64-pc-windows-msvc-baseline-v1",
+                    "environment":  {
+                                        "class":  "virtual-machine",
+                                        "system":  "windows",
+                                        "machine":  "x86_64",
+                                        "versions":  {
+                                                         "os":  "10.0",
+                                                         "build":  "17763"
+                                                     },
+                                        "features":  [
+                                                         "Windows console",
+                                                         "ConPTY"
+                                                     ],
+                                        "description":  "10.0.17763.0, RawConPTY, Windows1809Minimum, native x86_64 process"
+                                    },
+                    "checks":  [
+                                   "startup",
+                                   "version",
+                                   "help",
+                                   "open",
+                                   "navigation",
+                                   "edit",
+                                   "save",
+                                   "reopen",
+                                   "cancel",
+                                   "terminal-cleanup"
+                               ],
+                    "verified_capabilities":  [
+                                                  "raw.read",
+                                                  "raw.overwrite",
+                                                  "format.raw",
+                                                  "decode.x86-32",
+                                                  "decode.aarch64",
+                                                  "assemble.x86-32",
+                                                  "assemble.aarch64"
+                                              ],
+                    "minimum_runtime_tested":  true,
+                    "log_ref":  "https://github.com/stokaro/hiewbie/actions/runs/47691884300#x64-windows-10-1809",
+                    "passed":  true
+                }
+}

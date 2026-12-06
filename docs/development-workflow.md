@@ -388,6 +388,9 @@ $argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1)
 Promote the matching inspected CI envelope only after the minimum report has
 passed. The promoter binds the same target, source commit, digest, size, native
 machine, selected OS/build, profile, scenario count, and three resize requests;
+it rejects nonnumeric Windows SDK provenance and removes transient runner paths
+from the durable build and inspection records while retaining their parseable
+versions and recomputing the inspection digest;
 `xtask` then validates the resulting `runtime-verified` record against the
 binary and manifest.
 
