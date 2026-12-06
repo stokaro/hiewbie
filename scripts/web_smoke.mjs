@@ -184,10 +184,15 @@ try {
             .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
         await poll(name, async () => (await text("#position")).includes(` ${name} `));
     };
-    const goto = async (offset) => {
+    const openGoto = async () => {
         await clickLabel("F5 Goto");
+        await poll("Goto prompt", async () => (await text("#dialog-title")) === "Goto");
+    };
+    const goto = async (offset) => {
+        await openGoto();
         await submit(offset);
         await waitPosition(offset.toUpperCase().padStart(16, "0"));
+        await poll("closed Goto prompt", () => evaluate('document.querySelector("#popup").hidden'));
     };
     const configureText = async ({ encoding, lineFeed = "auto", wrap = true, tabs = true }) => {
         await clickLabel("F8 Table");
@@ -731,6 +736,60 @@ try {
         !(await text("#position")).includes("EDITMODE") &&
         (await text("#viewport")).includes("A5 91 91 91"));
 
+    const pointerFixture = join(directory, "pointer.bin");
+    const pointerOriginal = Buffer.from([0x41, 0x42, 0x43, 0x44]);
+    await writeFile(pointerFixture, pointerOriginal);
+    await selectFile("#file", pointerFixture);
+    await poll("the pointer fixture", async () => (await text("#filename")) === "pointer.bin");
+    await mode("Hex");
+    const cellPoint = (index, fraction = 0.5, row = 1) => evaluate(`(() => {
+        const rect = document.querySelector("#viewport .row:nth-child(${row}) span:nth-child(${index})")
+            .getBoundingClientRect();
+        return { x: rect.x + rect.width * ${fraction}, y: rect.y + rect.height / 2 };
+    })()`);
+    const mouse = (type, where, button = "left", buttons = 0) => cdp("Input.dispatchMouseEvent", {
+        type, ...where, button, buttons, clickCount: 1,
+    });
+    const press = async (where, button = "left") => {
+        await mouse("mousePressed", where, button, button === "left" ? 1 : 4);
+        await mouse("mouseReleased", where, button);
+    };
+    const byteThree = await cellPoint(9);
+    const byteOne = await cellPoint(5);
+    await mouse("mousePressed", byteThree, "left", 1);
+    await mouse("mouseMoved", byteOne, "left", 1);
+    await mouse("mouseReleased", byteOne);
+    await waitStatus("Block marked");
+    await waitPosition("0000000000000001");
+    await press(byteOne, "middle");
+    await waitPosition("0000000000000000");
+    await press(await cellPoint(7));
+    await waitPosition("0000000000000002");
+    await press(await cellPoint(8));
+    await waitPosition("0000000000000002");
+    await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...byteOne, deltaY: 120, deltaX: 0 });
+    await waitPosition("0000000000000003");
+    await key("F1");
+    await poll("pointer isolation Help panel", async () => (await text("#dialog-title")).includes("Help"));
+    await press(byteOne);
+    await waitPosition("0000000000000003");
+    await key("Escape");
+    await goto("1");
+    await key("F3");
+    await poll("pointer Hex edit", async () => (await text("#position")).includes("EDITMODE"));
+    await press(await cellPoint(6));
+    await waitPosition("0000000000000001");
+    await key("a");
+    await waitPosition("0000000000000002");
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("pointer.bin.patched", 4), Buffer.from([0x41, 0x4A, 0x43, 0x44]));
+    assert.deepEqual(await readFile(pointerFixture), pointerOriginal);
+    await key("Escape");
+    await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium selected rendered Hex bytes, marked a reversed block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
+
     const macroInput = Buffer.from("ABCD");
     const macroFixture = join(directory, "macro.bin");
     const macroFile = join(directory, "portable.json");
@@ -823,7 +882,7 @@ try {
     await dismissPanels();
     await waitPosition("0000000000000000");
 
-    await clickLabel("F5 Goto");
+    await openGoto();
     await submit("FFFF");
     await poll("the rejected Goto stays open", async () =>
         (await text("#dialog-title")) === "Goto" &&
@@ -836,6 +895,7 @@ try {
     assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "FFFF");
     await submit("0");
     await waitPosition("0000000000000000");
+    await poll("closed corrected Goto prompt", () => evaluate('document.querySelector("#popup").hidden'));
 
     await runNamed("navigate.goto", '{"offset":9007199254740993}');
     assert((await text('#dialog-form [role="alert"]')).includes("safe range"));
@@ -1471,6 +1531,8 @@ try {
     await poll("the post-indexed SIMD halfword store in the preview", async () =>
         (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\nFF E7 1F 7C");
     await clickFormButton("Apply");
+    await waitPosition("0000000000000013");
+    await poll("closed assembly preview", () => evaluate('document.querySelector("#popup").hidden'));
     await key("s", true);
     await waitStatus("Patched copy ready").catch(async (error) => {
         throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
@@ -4710,10 +4772,12 @@ try {
     await poll("the large-file Display base prompt", async () =>
         (await text("#dialog-title")) === "Display base");
     await submit("100");
+    await poll("closed Display base prompt", () => evaluate('document.querySelector("#popup").hidden'));
     await waitPosition("0000000000000000");
     assert((await text("#viewport")).includes("0000000000000100:"));
-    await clickLabel("F5 Goto");
+    await openGoto();
     await submit("0000000100000100");
+    await poll("closed display-relative Goto prompt", () => evaluate('document.querySelector("#popup").hidden'));
     await waitPosition("0000000100000000");
     await key("Backspace");
     await waitPosition("0000000000000000");

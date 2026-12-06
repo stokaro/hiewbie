@@ -7479,7 +7479,10 @@ fn function_bar_distributes_complete_slots_on_wide_terminals() {
 
 #[test]
 fn wide_document_bar_clicks_match_the_rendered_slot_and_respect_dialog_focus() {
-    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEventKind::{Down, Up},
+    };
 
     let mut ui = ui(b"ABCD");
     for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
@@ -7501,6 +7504,11 @@ fn wide_document_bar_clicks_match_the_rendered_slot_and_respect_dialog_focus() {
             );
             assert_eq!(
                 pointer(&mut ui, Down(Left), hem_last, footer),
+                Some(UiAction::Continue)
+            );
+            screen(&mut ui, width, 25);
+            assert_eq!(
+                pointer(&mut ui, Up(Left), hem_last, footer),
                 Some(UiAction::Continue)
             );
             assert!(matches!(ui.dialog, Some(Dialog::Extensions(_))));
@@ -10117,6 +10125,158 @@ fn block_clicks_respect_modal_focus_and_pending_edit_input() {
     assert_eq!(ui.pending_nibble, Some(0xB));
     assert!(ui.editor.block_selection().is_none());
     assert_eq!(bytes(&mut ui), [0x11; 64]);
+}
+
+#[test]
+fn mouse_drag_marks_reversed_hex_and_decode_ranges_and_cancels_on_resize() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let original = [0x50; 80];
+    for (mode, start, end) in [
+        (ViewMode::Hex, (28, 1), (22, 1)),
+        (ViewMode::Code, (43, 6), (43, 4)),
+    ] {
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(mode));
+        screen(&mut ui, 80, 25);
+        pointer(&mut ui, Down(Left), start.0, start.1);
+        assert_eq!(ui.editor.cursor().get(), 5);
+        screen(&mut ui, 80, 25);
+        pointer(&mut ui, Drag(Left), end.0, end.1);
+        let width = 100;
+        screen(&mut ui, width, 25);
+        assert!(pointer(&mut ui, Up(Left), end.0, end.1).is_none());
+        assert_eq!(ui.editor.cursor().get(), 5);
+        assert!(ui.editor.block_selection().is_none());
+
+        screen(&mut ui, 80, 25);
+        pointer(&mut ui, Down(Left), start.0, start.1);
+        screen(&mut ui, 80, 25);
+        pointer(&mut ui, Drag(Left), end.0, end.1);
+        assert_eq!(ui.editor.cursor().get(), 5);
+        assert!(ui.editor.block_selection().is_none());
+        assert_eq!(
+            pointer(&mut ui, Up(Left), end.0, end.1),
+            Some(UiAction::Continue)
+        );
+        let selection = ui.editor.block_selection().unwrap();
+        assert_eq!(selection.range.offset.get(), 3);
+        assert_eq!(selection.range.len, 3);
+        assert!(!selection.is_marking);
+        assert_eq!(ui.editor.cursor().get(), 3);
+
+        screen(&mut ui, 80, 25);
+        pointer(&mut ui, Down(Left), start.0, start.1);
+        pointer(&mut ui, Drag(Left), end.0, end.1);
+        pointer(&mut ui, Up(Left), 0, 0);
+        assert_eq!(ui.editor.block_selection().unwrap().range, selection.range);
+        assert_eq!(ui.editor.cursor().get(), 5);
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn mouse_ctrl_drag_shifts_the_view_without_marking_or_editing_bytes() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+
+    let original = [0x30; 256];
+    let mut ui = ui(&original);
+    screen(&mut ui, 80, 8);
+    let drag = |ui: &mut Ui<MemorySource>, kind, column, row| {
+        ui.mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::CONTROL,
+        })
+    };
+    drag(&mut ui, Down(Left), 22, 1);
+    drag(&mut ui, Drag(Left), 19, 1);
+    assert_eq!(ui.top, 1);
+    assert_eq!(ui.editor.cursor().get(), 1);
+    screen(&mut ui, 80, 8);
+    drag(&mut ui, Drag(Left), 16, 1);
+    assert_eq!(ui.top, 2);
+    screen(&mut ui, 100, 8);
+    drag(&mut ui, Drag(Left), 13, 1);
+    assert_eq!(ui.top, 2);
+    drag(&mut ui, Up(Left), 13, 1);
+    assert!(ui.editor.block_selection().is_none());
+
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "B");
+    screen(&mut ui, 80, 8);
+    drag(&mut ui, Down(Left), 22, 1);
+    drag(&mut ui, Drag(Left), 19, 1);
+    assert_eq!(ui.pending_nibble, Some(0xB));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn mouse_close_uses_escape_for_integer_and_resize_over_pending_edits() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    for (width, height) in [(80, 25), (100, 30)] {
+        let mut ui = ui(b"abcd");
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "5AB");
+        for (command, contains) in [(KeyCode::F(4), "Bit"), (KeyCode::F(10), "Shorten")] {
+            key(&mut ui, command);
+            let frame = screen(&mut ui, width, height);
+            assert!(frame.contains(contains));
+            let (y, x) = frame
+                .lines()
+                .enumerate()
+                .find_map(|(line, text)| {
+                    let offset = text.find("[x]")?;
+                    Some((line as u16, text[..offset].chars().count() as u16))
+                })
+                .unwrap();
+            assert!(pointer(&mut ui, Down(Left), x, y).is_none());
+            screen(&mut ui, width, height);
+            assert_eq!(pointer(&mut ui, Up(Left), x, y), Some(UiAction::Continue));
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.pending_nibble, Some(0xB));
+            assert_eq!(bytes(&mut ui), b"Zbcd");
+            assert!(ui.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn mouse_function_keys_require_a_completed_click_without_drag_or_resize() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut ui = ui(b"abcd");
+    screen(&mut ui, 80, 25);
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 75, 24),
+        Some(UiAction::Continue)
+    );
+    pointer(&mut ui, Drag(Left), 74, 24);
+    assert!(pointer(&mut ui, Up(Left), 75, 24).is_none());
+    pointer(&mut ui, Down(Left), 75, 24);
+    screen(&mut ui, 100, 25);
+    assert!(pointer(&mut ui, Up(Left), 75, 24).is_none());
+
+    screen(&mut ui, 80, 25);
+    pointer(&mut ui, Down(Left), 75, 24);
+    assert_eq!(
+        pointer(&mut ui, Up(Left), 76, 24),
+        Some(UiAction::ExitKeepTimestamp)
+    );
+
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "5A");
+    screen(&mut ui, 80, 25);
+    pointer(&mut ui, Down(Left), 67, 24);
+    pointer(&mut ui, Drag(Left), 66, 24);
+    assert!(pointer(&mut ui, Up(Left), 67, 24).is_none());
+    assert_eq!(bytes(&mut ui), b"Zbcd");
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
 }
 
 #[test]

@@ -764,7 +764,8 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => {
                 let history = &self.prompt_histories[input.kind as usize];
-                render_prompt(frame, area, input, history);
+                let close = render_prompt(frame, area, input, history);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
             Some(Dialog::BlockTransfer(confirmation)) => {
                 let body = dialog_surface_with_bottom_title(
@@ -782,7 +783,10 @@ impl<S: ByteSource> Ui<S> {
                 frame.render_widget(Paragraph::new(message).style(ERROR_PANEL), message_area);
             }
             Some(Dialog::Resize(confirmation)) => {
-                let body = dialog_surface(frame, area, 52, 6, confirmation.title, PANEL);
+                let surface = dialog_surface_layout(frame, area, 52, 6, confirmation.title, PANEL);
+                let body = surface.content;
+                self.shortcut_pointer
+                    .frame(Rect::default(), 0, 0, surface.close);
                 if body.height > 0 {
                     frame.render_widget(
                         Paragraph::new(confirmation.detail.as_str())
@@ -845,7 +849,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::OtherMiss(_)) => render_search_notice(frame, area, "None"),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::Integer(input)) => {
-                input.render(frame, area, &self.integer_value_histories)
+                let close = input.render(frame, area, &self.integer_value_histories);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
             Some(Dialog::IntegerChoice(choice)) => choice.render(frame, area),
             Some(Dialog::LineFeed(selected)) => {
@@ -1984,12 +1989,15 @@ fn render_prompt(
     area: Rect,
     input: &InputDialog,
     history: &super::field::History<String>,
-) {
+) -> Rect {
     let text = input.input.text();
     let caret = (input.history.is_none() && input.help.is_none()).then_some(input.input.caret());
-    render_prompt_field(frame, area, input, &text, caret);
+    let close = render_prompt_field(frame, area, input, &text, caret);
     if let Some(menu) = &input.history {
         history.render(menu, frame, area, Clone::clone);
+        Rect::default()
+    } else {
+        close
     }
 }
 
@@ -1999,7 +2007,7 @@ fn render_prompt_field(
     input: &InputDialog,
     text: &str,
     caret: Option<usize>,
-) {
+) -> Rect {
     if input.kind == PromptKind::Goto {
         let field = Rect::new(
             area.x + 1,
@@ -2011,7 +2019,7 @@ fn render_prompt_field(
         if let Some(error) = input.error.as_deref() {
             frame.render_widget(Paragraph::new(error).style(PANEL), row(area, 2));
         }
-        return;
+        return Rect::default();
     }
     let (width, title, label, hint) = match input.kind {
         PromptKind::Insert => (
@@ -2028,9 +2036,10 @@ fn render_prompt_field(
         ),
         PromptKind::Goto => unreachable!(),
     };
-    let content = dialog_surface(frame, area, width, 7, title, PANEL);
+    let surface = dialog_surface_layout(frame, area, width, 7, title, PANEL);
+    let content = surface.content;
     if content.width <= label.len() as u16 || content.height == 0 {
-        return;
+        return surface.close;
     }
     let label_width = label.len() as u16;
     frame.render_widget(Paragraph::new(label).style(PANEL), row(content, 0));
@@ -2047,6 +2056,7 @@ fn render_prompt_field(
             row(content, 1),
         );
     }
+    surface.close
 }
 
 pub(super) fn render_edit_field(

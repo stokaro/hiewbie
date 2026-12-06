@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use hiewbie_core::{ByteSource, FileOffset, ViewMode};
+use hiewbie_core::{ByteSource, FileOffset, ViewMode, formats::FileRange};
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -21,6 +21,8 @@ pub(super) struct MouseMap {
     instructions: Vec<FileOffset>,
     block_clicks: BlockClicks,
     function_bar: Option<(Rect, FunctionSlots, [bool; 12])>,
+    function_press: Option<(Rect, KeyCode)>,
+    viewport_drag: Option<(Rect, Position, ViewMode)>,
 }
 
 #[derive(Clone, Copy)]
@@ -44,13 +46,33 @@ struct BlockClick {
 struct BlockClicks {
     pressed: Option<BlockClick>,
     completed: Option<(BlockClick, Instant)>,
+    dragged_to: Option<BlockClick>,
 }
 
 impl BlockClicks {
     fn press(&mut self, target: BlockClick) {
+        self.dragged_to = None;
         if self.pressed.replace(target).is_some() {
             self.completed = None;
         }
+    }
+
+    fn drag(&mut self, target: Option<BlockClick>) {
+        self.completed = None;
+        self.dragged_to = target.filter(|end| {
+            self.pressed
+                .is_some_and(|start| start.body == end.body && start.mode == end.mode)
+        });
+        if self.dragged_to.is_none() {
+            self.pressed = None;
+        }
+    }
+
+    fn finish_drag(&mut self, target: Option<BlockClick>) -> Option<(BlockClick, BlockClick)> {
+        let expected = self.dragged_to.take()?;
+        let pressed = self.pressed.take()?;
+        (target == Some(expected) && pressed.offset != expected.offset)
+            .then_some((pressed, expected))
     }
 
     fn release(&mut self, target: Option<BlockClick>, now: Instant) -> bool {
@@ -71,30 +93,60 @@ impl BlockClicks {
 }
 
 impl<S: ByteSource> Ui<S> {
-    fn track_block_click(&mut self, kind: MouseEventKind, cell: Position, now: Instant) -> bool {
+    fn block_pointer(
+        &mut self,
+        kind: MouseEventKind,
+        cell: Position,
+        now: Instant,
+    ) -> Option<UiAction> {
         let mode = self.editor.mode();
-        let down = kind == MouseEventKind::Down(MouseButton::Left);
-        if self.editor.is_editing()
-            || mode == ViewMode::Text
-            || (!down && kind != MouseEventKind::Up(MouseButton::Left))
-        {
-            return false;
+        if self.editor.is_editing() || mode == ViewMode::Text {
+            return None;
         }
-        let target = self.mouse_map.hit(cell).map(|hit| BlockClick {
-            cell,
-            body: self.mouse_map.body,
-            offset: hit.offset,
-            mode,
-        });
-        match (down, target) {
-            (true, Some(target)) => self.mouse_map.block_clicks.press(target),
-            (true, None) => self.mouse_map.reset_block_clicks(),
-            (false, target) => {
-                let target = target.filter(|target| target.offset == self.editor.cursor());
-                return self.mouse_map.block_clicks.release(target, now);
+        let target = self
+            .mouse_map
+            .accepts(cell)
+            .then(|| self.mouse_map.hit(cell))
+            .flatten()
+            .map(|hit| BlockClick {
+                cell,
+                body: self.mouse_map.body,
+                offset: hit.offset,
+                mode,
+            });
+        match kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                if let Some(target) = target {
+                    self.mouse_map.block_clicks.press(target);
+                } else {
+                    self.mouse_map.reset_gestures();
+                }
             }
+            MouseEventKind::Drag(MouseButton::Left) => self.mouse_map.block_clicks.drag(target),
+            MouseEventKind::Up(MouseButton::Left) => {
+                if let Some((anchor, edge)) = self.mouse_map.block_clicks.finish_drag(target) {
+                    if self.mouse_map.hit(anchor.cell)?.offset != anchor.offset {
+                        return None;
+                    }
+                    let range = FileRange {
+                        offset: anchor.offset.min(edge.offset),
+                        len: anchor
+                            .offset
+                            .get()
+                            .abs_diff(edge.offset.get())
+                            .checked_add(1)?,
+                    };
+                    self.select_hit(self.mouse_map.hit(cell)?, cell.x);
+                    return Some(self.dispatch(Command::SelectFileBlock(range)));
+                }
+                let target = target.filter(|target| target.offset == self.editor.cursor());
+                if self.mouse_map.block_clicks.release(target, now) {
+                    return Some(self.key(KeyEvent::new(KeyCode::Char('*'), KeyModifiers::NONE)));
+                }
+            }
+            _ => {}
         }
-        false
+        None
     }
 }
 
@@ -146,13 +198,13 @@ impl MouseMap {
         self.function_bar = Some((area, slots, labeled));
     }
 
-    fn function_key(&self, position: Position) -> Option<KeyCode> {
+    fn function_key(&self, position: Position) -> Option<(Rect, KeyCode)> {
         let (area, slots, labeled) = self.function_bar?;
         if !area.contains(position) {
             return None;
         }
         let index = slots.at(position.x - area.x)?;
-        labeled[index].then_some(KeyCode::F(index as u8 + 1))
+        labeled[index].then_some((area, KeyCode::F(index as u8 + 1)))
     }
 
     pub(super) fn record_scrollbar(&mut self) {
@@ -174,8 +226,10 @@ impl MouseMap {
         self.covered_row = Some(row);
     }
 
-    pub(super) fn reset_block_clicks(&mut self) {
+    pub(super) fn reset_gestures(&mut self) {
         self.block_clicks = BlockClicks::default();
+        self.function_press = None;
+        self.viewport_drag = None;
     }
 
     pub(super) fn add(
@@ -228,15 +282,37 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn mouse_at(&mut self, event: MouseEvent, now: Instant) -> Option<UiAction> {
-        if !event.modifiers.is_empty()
-            || !matches!(
+        let viewport_drag = event.modifiers == KeyModifiers::CONTROL
+            && matches!(
                 event.kind,
                 MouseEventKind::Down(MouseButton::Left)
+                    | MouseEventKind::Drag(MouseButton::Left)
                     | MouseEventKind::Up(MouseButton::Left)
-                    | MouseEventKind::Moved
-            )
+            );
+        if viewport_drag {
+            self.mouse_map.block_clicks = BlockClicks::default();
+            self.mouse_map.function_press = None;
+        } else {
+            self.mouse_map.viewport_drag = None;
+        }
+        if !viewport_drag
+            && (!event.modifiers.is_empty()
+                || !matches!(
+                    event.kind,
+                    MouseEventKind::Down(MouseButton::Left)
+                        | MouseEventKind::Up(MouseButton::Left)
+                        | MouseEventKind::Drag(MouseButton::Left)
+                        | MouseEventKind::Moved
+                ))
         {
-            self.mouse_map.reset_block_clicks();
+            self.mouse_map.reset_gestures();
+        }
+        if matches!(event.kind, MouseEventKind::Drag(_) | MouseEventKind::Moved) {
+            self.mouse_map.function_press = None;
+        }
+        if event.kind == MouseEventKind::Moved {
+            self.mouse_map.block_clicks.pressed = None;
+            self.mouse_map.block_clicks.dragged_to = None;
         }
         let position = Position::new(event.column, event.row);
         if self.screen_export.is_some()
@@ -250,29 +326,44 @@ impl<S: ByteSource> Ui<S> {
             || self.patch_export_in_progress
         {
             if event.kind != MouseEventKind::Moved {
-                self.mouse_map.reset_block_clicks();
+                self.mouse_map.reset_gestures();
             }
             return None;
         }
         if self.dialog.is_some() {
+            self.mouse_map.reset_gestures();
             return self.dialog_mouse(event, now);
+        }
+        if viewport_drag && (self.held_modifiers - KeyModifiers::CONTROL).is_empty() {
+            return self.drag_viewport(event.kind, position);
         }
         if !event.modifiers.is_empty() || !self.held_modifiers.is_empty() {
             return None;
         }
-        if event.kind == MouseEventKind::Down(MouseButton::Left)
-            && let Some(code) = self.mouse_map.function_key(position)
-        {
-            return Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)));
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.mouse_map.function_press = self.mouse_map.function_key(position);
+                if self.mouse_map.function_press.is_some() {
+                    self.mouse_map.block_clicks = BlockClicks::default();
+                    return Some(UiAction::Continue);
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                if let Some((area, code)) = self.mouse_map.function_press.take() {
+                    return (self.mouse_map.function_key(position) == Some((area, code)))
+                        .then(|| self.key(KeyEvent::new(code, KeyModifiers::NONE)));
+                }
+            }
+            _ => {}
+        }
+        if let Some(action) = self.block_pointer(event.kind, position, now) {
+            return Some(action);
         }
         if !self.mouse_map.accepts(position) {
             return None;
         }
 
         match event.kind {
-            _ if self.track_block_click(event.kind, position, now) => {
-                Some(self.key(KeyEvent::new(KeyCode::Char('*'), KeyModifiers::NONE)))
-            }
             MouseEventKind::Down(MouseButton::Left) => {
                 if !self.editor.is_editing()
                     && let Some(offset) = self
@@ -294,6 +385,47 @@ impl<S: ByteSource> Ui<S> {
             }
             MouseEventKind::ScrollUp => Some(self.pointer_scroll(position.x, false)),
             MouseEventKind::ScrollDown => Some(self.pointer_scroll(position.x, true)),
+            _ => None,
+        }
+    }
+
+    fn drag_viewport(&mut self, kind: MouseEventKind, at: Position) -> Option<UiAction> {
+        let origin = self.mouse_map.viewport_drag.take();
+        if self.editor.is_editing() || !self.mouse_map.accepts(at) {
+            return None;
+        }
+        let mode = self.editor.mode();
+        let body = self.mouse_map.body;
+        match kind {
+            MouseEventKind::Down(MouseButton::Left) if self.mouse_map.hit(at).is_some() => {
+                self.mouse_map.viewport_drag = Some((body, at, mode));
+                Some(UiAction::Continue)
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                let (previous_body, previous, previous_mode) = origin?;
+                if previous_body != body || previous_mode != mode {
+                    return None;
+                }
+                self.mouse_map.viewport_drag = Some((body, at, mode));
+                if at.y != previous.y {
+                    let action = self.pointer_scroll(body.x.saturating_add(1), at.y < previous.y);
+                    self.mouse_map.viewport_drag = Some((body, at, mode));
+                    return Some(action);
+                }
+                if at.x == previous.x {
+                    return None;
+                }
+                let key = if at.x < previous.x {
+                    KeyCode::Right
+                } else {
+                    KeyCode::Left
+                };
+                match mode {
+                    ViewMode::Hex => Some(self.shift_hex_view(key)),
+                    ViewMode::Text if self.text_navigation() => Some(self.shift_text_view(key)),
+                    _ => None,
+                }
+            }
             _ => None,
         }
     }
@@ -342,6 +474,9 @@ impl<S: ByteSource> Ui<S> {
                     | Dialog::Macro(_)
                     | Dialog::License(_)
                     | Dialog::FileInformation(_)
+                    | Dialog::Input(_)
+                    | Dialog::Resize(_)
+                    | Dialog::Integer(_)
             )
         ) {
             return matches!(

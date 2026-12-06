@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use hiewbie_core::codepage::{LegacyCodePage, encode_cp437, pc_glyph};
 use hiewbie_core::extensions::Catalog;
-use hiewbie_core::formats::{Endian, HeaderFieldValue};
+use hiewbie_core::formats::{Endian, FileRange, HeaderFieldValue};
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BookmarkCommand, BookmarkMark,
@@ -42,6 +42,11 @@ pub(crate) enum Request {
     Goto {
         input: String,
     },
+    Point {
+        hit: PointerHit,
+        anchor: Option<u64>,
+    },
+    PointerReturn,
     Begin,
     Discard,
     Undo,
@@ -169,16 +174,41 @@ enum Style {
     Search,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub(crate) struct PointerHit {
+    offset: u64,
+    column: PointerColumn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum PointerColumn {
+    Byte,
+    High,
+    Low,
+    Ascii,
+}
+
 #[derive(Debug, Serialize)]
 struct Cell {
     text: String,
     style: Style,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hit: Option<PointerHit>,
+}
+
+impl Cell {
+    fn at(mut self, offset: u64, column: PointerColumn) -> Self {
+        self.hit = Some(PointerHit { offset, column });
+        self
+    }
 }
 
 fn cell(text: impl Into<String>, style: Style) -> Cell {
     Cell {
         text: text.into(),
         style,
+        hit: None,
     }
 }
 
@@ -758,6 +788,9 @@ impl<S: ByteSource> Session<S> {
                 self.low_nibble = false;
                 return Ok(());
             }
+            Request::Point { hit, anchor } => return self.point(hit, anchor),
+            Request::PointerReturn if !self.editor.is_editing() => Command::ReturnNavigation,
+            Request::PointerReturn => return Ok(()),
             Request::Move {
                 direction,
                 row,
@@ -1659,6 +1692,35 @@ impl<S: ByteSource> Session<S> {
         Ok(patch)
     }
 
+    fn point(&mut self, hit: PointerHit, anchor: Option<u64>) -> Result<(), hiewbie_core::Error> {
+        let len = self.editor.document().len();
+        if hit.offset >= len || self.assembly_review.is_some() || self.reference_visible {
+            return Ok(());
+        }
+        if let Some(anchor) = anchor
+            && (anchor >= len || self.editor.is_editing() || self.editor.mode() == ViewMode::Text)
+        {
+            return Ok(());
+        }
+        let offset = FileOffset::new(hit.offset);
+        if self.editor.cursor() != offset {
+            self.dispatch(Command::GotoFileTarget(offset))?;
+        }
+        if let Some(anchor) = anchor {
+            self.dispatch(Command::SelectFileBlock(FileRange {
+                offset: FileOffset::new(hit.offset.min(anchor)),
+                len: hit.offset.abs_diff(anchor) + 1,
+            }))?;
+            return Ok(());
+        }
+        if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
+            let ascii = hit.column == PointerColumn::Ascii;
+            self.ascii_input = ascii;
+            self.low_nibble = hit.column == PointerColumn::Low;
+        }
+        Ok(())
+    }
+
     fn capture_viewport(&mut self) {
         let cursor = self.editor.cursor().get();
         self.editor.set_navigation_viewport(BookmarkViewport {
@@ -1810,7 +1872,7 @@ impl<S: ByteSource> Session<S> {
             }
             _ => {}
         }
-        if command == Command::ToggleBlock {
+        if matches!(command, Command::ToggleBlock | Command::SelectFileBlock(_)) {
             self.status = match self.editor.block_selection() {
                 Some(block) if block.is_marking => "Move to the last byte and press *",
                 Some(_) => "Block marked",
@@ -1997,7 +2059,7 @@ impl<S: ByteSource> Session<S> {
                         } else {
                             Style::Plain
                         };
-                        cell(source.text, style)
+                        cell(source.text, style).at(source.offset, PointerColumn::Byte)
                     })
                     .collect()
             })
@@ -2039,16 +2101,31 @@ impl<S: ByteSource> Session<S> {
                 for index in 0..width as usize {
                     let style = self.byte_style(offset + index as u64, false);
                     if let Some(&byte) = bytes.get(index) {
+                        let at = offset + index as u64;
                         if matches!(style, Style::Caret) {
                             if self.low_nibble {
-                                cells.push(cell(format!("{:X}", byte >> 4), Style::Changed));
-                                cells.push(cell(format!("{:X}", byte & 15), Style::Caret));
+                                cells.push(
+                                    cell(format!("{:X}", byte >> 4), Style::Changed)
+                                        .at(at, PointerColumn::High),
+                                );
+                                cells.push(
+                                    cell(format!("{:X}", byte & 15), Style::Caret)
+                                        .at(at, PointerColumn::Low),
+                                );
                             } else {
-                                cells.push(cell(format!("{:X}", byte >> 4), Style::Caret));
-                                cells.push(cell(format!("{:X}", byte & 15), Style::Plain));
+                                cells.push(
+                                    cell(format!("{:X}", byte >> 4), Style::Caret)
+                                        .at(at, PointerColumn::High),
+                                );
+                                cells.push(
+                                    cell(format!("{:X}", byte & 15), Style::Plain)
+                                        .at(at, PointerColumn::Low),
+                                );
                             }
                         } else {
-                            cells.push(cell(format!("{byte:02X}"), style));
+                            cells.push(
+                                cell(format!("{byte:02X}"), style).at(at, PointerColumn::High),
+                            );
                         }
                     } else {
                         cells.push(cell("  ", Style::Plain));
@@ -2064,10 +2141,10 @@ impl<S: ByteSource> Session<S> {
                 }
                 cells.push(cell(" ", Style::Plain));
                 for (index, &byte) in bytes.iter().enumerate() {
-                    cells.push(cell(
-                        pc_glyph(byte),
-                        self.byte_style(offset + index as u64, true),
-                    ));
+                    cells.push(
+                        cell(pc_glyph(byte), self.byte_style(offset + index as u64, true))
+                            .at(offset + index as u64, PointerColumn::Ascii),
+                    );
                 }
                 cells
             })
@@ -2086,13 +2163,7 @@ impl<S: ByteSource> Session<S> {
                 return Style::Caret;
             }
         }
-        if !self.editor.is_editing()
-            && self.editor.block_selection().is_some_and(|block| {
-                offset
-                    .checked_sub(block.range.offset.get())
-                    .is_some_and(|delta| delta < block.range.len)
-            })
-        {
+        if self.is_marked(offset) {
             return Style::Marked;
         }
         if self
@@ -2104,6 +2175,15 @@ impl<S: ByteSource> Session<S> {
         } else {
             Style::Plain
         }
+    }
+
+    fn is_marked(&self, offset: u64) -> bool {
+        !self.editor.is_editing()
+            && self.editor.block_selection().is_some_and(|block| {
+                offset
+                    .checked_sub(block.range.offset.get())
+                    .is_some_and(|delta| delta < block.range.len)
+            })
     }
 
     fn search_overlaps(&self, offset: u64, len: u64) -> bool {
@@ -2135,17 +2215,22 @@ impl<S: ByteSource> Session<S> {
                     .collect::<String>();
                 let style = if row.offset == current {
                     Style::Selected
+                } else if self.is_marked(row.offset.get()) {
+                    Style::Marked
                 } else {
                     Style::Plain
                 };
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
-                vec![cell(
-                    format!(
-                        " {address}: {bytes:<16} {label}  {context}{}",
-                        instruction.text
-                    ),
-                    style,
-                )]
+                vec![
+                    cell(
+                        format!(
+                            " {address}: {bytes:<16} {label}  {context}{}",
+                            instruction.text
+                        ),
+                        style,
+                    )
+                    .at(row.offset.get(), PointerColumn::Byte),
+                ]
             })
             .collect())
     }
@@ -2162,6 +2247,55 @@ mod tests {
 
     fn request<S: ByteSource>(session: &mut Session<S>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
+    }
+
+    #[test]
+    fn pointer_uses_rendered_byte_coordinates_and_honors_nibble_targets() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.lines[0].iter().filter_map(|cell| cell.hit).count(), 8);
+        assert!(frame.lines[1].iter().all(|cell| cell.hit.is_none()));
+        request(
+            &mut session,
+            r#"{"action":"point","hit":{"offset":2,"column":"high"},"anchor":3}"#,
+        );
+        let range = session.editor.block_selection().unwrap().range;
+        assert_eq!(range.offset.get(), 2);
+        assert_eq!(range.len, 2);
+        assert!(!session.dirty());
+        request(&mut session, r#"{"action":"pointer_return"}"#);
+        assert_eq!(session.editor.cursor().get(), 0);
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"point","hit":{"offset":1,"column":"low"}}"#,
+        );
+        assert!(session.low_nibble);
+        assert!(!session.dirty());
+        request(&mut session, r#"{"action":"key","input":"A"}"#);
+        assert_eq!(session.editor.document().patches()[0].bytes, [0x4A]);
+        assert!(!session.low_nibble);
+        request(&mut session, r#"{"action":"key","input":"B"}"#);
+        assert!(session.low_nibble);
+        let mut bytes = [0; 4];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, [b'A', 0x4A, 0xB3, b'D']);
+        request(
+            &mut session,
+            r#"{"action":"point","hit":{"offset":2,"column":"high"}}"#,
+        );
+        assert!(!session.low_nibble);
+        request(
+            &mut session,
+            r#"{"action":"point","hit":{"offset":3,"column":"ascii"},"anchor":0}"#,
+        );
+        assert_eq!(session.editor.cursor().get(), 2);
+        assert!(!session.low_nibble);
     }
 
     #[test]
