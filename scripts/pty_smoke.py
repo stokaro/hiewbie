@@ -2789,8 +2789,21 @@ def mouse_block_marking(binary: Path, directory: Path) -> None:
         return (report + "M" + report + "m").encode()
 
     anchor, edge = click(28), click(22)
+    drag = b"\x1b[<0;29;2M\x1b[<32;23;2M\x1b[<0;23;2m"
     with PtySession(binary, path, "mouse block marking") as session:
         session.send(F4 + F2, "Select Hex")
+        session.send(drag, "Drag from byte five back to byte three")
+        session.send(b"]", "Follow the dragged block to its last byte", require_output=False)
+        before = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"00000005" not in session.output[before:]:
+            session.fail("the dragged block did not retain byte five as its last boundary")
+        session.send(b"[", "Follow the dragged block to its first byte", require_output=False)
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"00000003" not in session.output[before:]:
+            session.fail("the dragged block did not retain byte three as its first boundary")
+        session.send(edge * 2, "Clear the dragged block", expect_output=b"cleared")
         session.send(anchor, "Click byte five once")
         session.resize(WIDTH, HEIGHT + 1)
         before = len(session.output)
@@ -3458,8 +3471,8 @@ def percentbar_mouse(binary: Path, directory: Path) -> None:
 
 def native_mouse(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
-    enable = (b"\x1b[?1000h", b"\x1b[?1006h")
-    disable = (b"\x1b[?1006l", b"\x1b[?1000l")
+    enable = (b"\x1b[?1002h", b"\x1b[?1006h")
+    disable = (b"\x1b[?1006l", b"\x1b[?1002l")
     click_low = b"\x1b[<0;15;2M"
     wheel_down = b"\x1b[<65;14;2M"
 
@@ -3621,7 +3634,7 @@ def inherited_private_modes(binary: Path, directory: Path) -> None:
     ) as session:
         def expect_mouse_restored(start: int) -> None:
             output = session.output[start:]
-            for current, inherited in [(1000, 1003), (1006, 1016)]:
+            for current, inherited in [(1002, 1003), (1006, 1016)]:
                 reset = output.find(f"\x1b[?{current}l".encode())
                 restored = output.find(f"\x1b[?{inherited}h".encode())
                 if reset == -1 or restored <= reset:
@@ -3636,7 +3649,7 @@ def inherited_private_modes(binary: Path, directory: Path) -> None:
         start = len(session.output)
         session.send_signal(b"C")
         session.settle(require_output=True, output_marker=(start, b"Forward"))
-        for number in (1000, 1006):
+        for number in (1002, 1006):
             if f"\x1b[?{number}h".encode() not in session.output[start:]:
                 session.fail(f"mouse mode {number} was not reacquired on resume")
         start = len(session.output)
@@ -3760,7 +3773,7 @@ def unix_job_control(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Unix job control during a pending edit", kitty_keyboard=True) as session:
         active_modes = TERMINAL_MODES + (
-            (b"\x1b[?1000h", b"\x1b[?1000l", "mouse reporting"),
+            (b"\x1b[?1002h", b"\x1b[?1002l", "mouse reporting"),
             (b"\x1b[?1006h", b"\x1b[?1006l", "mouse coordinates"),
             (b"\x1b[>15u", b"\x1b[<1u", "Kitty keyboard"),
             (b"\x1b[?1004h", b"\x1b[?1004l", "focus reporting"),

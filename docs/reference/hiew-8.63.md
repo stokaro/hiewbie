@@ -81,9 +81,37 @@ open Help page in place. Closing Help above an input field restores its caret.
 Hiewbie reproduces the frame and paging. CodeEdit keeps the 19-row frame
 observed at 80 by 25 and scrolls to additional commands. Hiewbie uses
 independently written command descriptions and identifies bindings that are still planned. The complete Help
-catalog and mouse interaction remain open. The reference rejected a 52 by 17
+catalog remains open. The reference rejected a 52 by 17
 console. Hiewbie clips the panel and keeps paging available in narrow terminals.
 [Paired Windows observations](../evidence/hiew-8.63-windows-help.json)
+
+### Mouse command model
+
+The bundled HIEW 8.63 Help is authoritative author-documentation evidence for
+the common pointer gestures. `[Mouse]` assigns wheel-button click to navigation
+return, a left click on the percent bar to proportional Goto, a wheel over that
+bar to Page Up or Page Down, and Ctrl+left-button motion to screen shifting.
+The Hex and Decode sections add double-click block marking. The 8.40 changelog
+introduces the `Mouse = On/Off` setting, and 8.43 records a Unicode edit hit-test
+fix for nondefault Hex widths.
+
+Hiewbie preserves those command meanings and adds a completed left-button drag
+as a direct inclusive block gesture. Its deterministic hit-target tests cover
+Text, Hex, Decode, dialogs, narrow layouts, horizontal offsets, scrollbars,
+resize invalidation, pending digits, and exact function-bar release. The native
+PTY replays SGR click, wheel, middle-button, drag, modal, resize, and cleanup
+sequences. The Windows native-console replay injects click, wheel, middle-button,
+and drag records and checks the exact saved bytes. The packaged Chromium replay
+uses exact rendered cell metadata and
+checks a reversed drag, middle-button return, wheel navigation, dialog
+isolation, and low-digit editing without changing the selected source file.
+
+A fresh licensed runtime mouse capture was not produced for this change. The
+available execution environment is a remote Windows container, and transferring
+the supplied proprietary executable there was not authorized. The author Help
+therefore remains the reference source for the gestures above; the completed
+native and browser interactions are documented explicitly where Hiewbie adds a
+gesture or safety rule.
 
 ## Corrections to the existing editor
 

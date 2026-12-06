@@ -183,6 +183,11 @@ self.onmessage = async ({ data: message }) => {
             publish();
             break;
         }
+        case "pointer":
+            if (message.frameId !== frameId) return;
+            request(message.command);
+            publish();
+            break;
         case "command":
             request(message.command);
             publish();

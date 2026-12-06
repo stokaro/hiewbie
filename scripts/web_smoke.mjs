@@ -289,6 +289,60 @@ try {
     await key("Escape");
     await poll("the viewport edit was discarded", async () => !(await text("#position")).includes("EDITMODE"));
 
+    const pointerFixture = join(directory, "pointer.bin");
+    const pointerOriginal = Buffer.from([0x41, 0x42, 0x43, 0x44]);
+    await writeFile(pointerFixture, pointerOriginal);
+    await selectFile("#file", pointerFixture);
+    await poll("the pointer fixture", async () => (await text("#filename")) === "pointer.bin");
+    await mode("Hex");
+    const cellPoint = (index, fraction = 0.5, row = 1) => evaluate(`(() => {
+        const rect = document.querySelector("#viewport .row:nth-child(${row}) span:nth-child(${index})")
+            .getBoundingClientRect();
+        return { x: rect.x + rect.width * ${fraction}, y: rect.y + rect.height / 2 };
+    })()`);
+    const mouse = (type, where, button = "left", buttons = 0) => cdp("Input.dispatchMouseEvent", {
+        type, ...where, button, buttons, clickCount: 1,
+    });
+    const press = async (where, button = "left") => {
+        await mouse("mousePressed", where, button, button === "left" ? 1 : 4);
+        await mouse("mouseReleased", where, button);
+    };
+    const byteThree = await cellPoint(9);
+    const byteOne = await cellPoint(5);
+    await mouse("mousePressed", byteThree, "left", 1);
+    await mouse("mouseMoved", byteOne, "left", 1);
+    await mouse("mouseReleased", byteOne);
+    await waitStatus("Block marked");
+    await waitPosition("0000000000000001");
+    await press(byteOne, "middle");
+    await waitPosition("0000000000000000");
+    await press(await cellPoint(7));
+    await waitPosition("0000000000000002");
+    await press(await cellPoint(8));
+    await waitPosition("0000000000000002");
+    await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...byteOne, deltaY: 120, deltaX: 0 });
+    await waitPosition("0000000000000003");
+    await key("F1");
+    await poll("pointer isolation Help panel", async () => (await text("#dialog-title")).includes("Help"));
+    await press(byteOne);
+    await waitPosition("0000000000000003");
+    await key("Escape");
+    await goto("1");
+    await key("F3");
+    await poll("pointer Hex edit", async () => (await text("#position")).includes("EDITMODE"));
+    await press(await cellPoint(6));
+    await waitPosition("0000000000000001");
+    await key("a");
+    await waitPosition("0000000000000002");
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("pointer.bin.patched", 4), Buffer.from([0x41, 0x4A, 0x43, 0x44]));
+    assert.deepEqual(await readFile(pointerFixture), pointerOriginal);
+    await key("Escape");
+    await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium selected rendered Hex bytes, marked a reversed block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
+
     const macroInput = Buffer.from("ABCD");
     const macroFixture = join(directory, "macro.bin");
     const macroFile = join(directory, "portable.json");

@@ -12,6 +12,8 @@ const dialogTitle = document.querySelector("#dialog-title");
 const dialogForm = document.querySelector("#dialog-form");
 const worker = new Worker("./worker.mjs", { type: "module" });
 const textMeter = document.createElement("canvas").getContext("2d");
+const pointerHits = new WeakMap();
+let pointerPress;
 let frame;
 let frameId;
 let ready = false;
@@ -80,8 +82,9 @@ function renderViewport(lines, previousLines) {
         const previous = previousLines[y];
         for (const [x, cell] of cells.entries()) {
             const before = previous?.[x];
-            if (cell.style === before?.style && cell.text === before?.text) continue;
             const span = row.children[x] ?? row.appendChild(document.createElement("span"));
+            if (cell.hit) pointerHits.set(span, cell.hit);
+            else pointerHits.delete(span);
             if (cell.style !== before?.style) span.className = cell.style;
             if (cell.text !== before?.text) span.textContent = cell.text;
         }
@@ -788,6 +791,62 @@ for (let index = 0; index < 10; index++) {
 
 extensionMenu.addEventListener("click", showExtensions);
 
+function pointerAvailable(event) {
+    return frame && popup.hidden && !exporting && !frame.searching && !frame.replaying
+        && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
+
+function pointerHit(event) {
+    const hit = pointerHits.get(event.target);
+    if (!hit || !frame.editing || hit.column !== "high" || event.target.textContent.length !== 2) return hit;
+    const bounds = event.target.getBoundingClientRect();
+    return event.clientX >= bounds.left + bounds.width / 2 ? { ...hit, column: "low" } : hit;
+}
+
+function sendPointer(action, args = {}) {
+    worker.postMessage({ kind: "pointer", frameId, command: { action, ...args } });
+}
+
+viewport.addEventListener("pointerdown", (event) => {
+    pointerPress = undefined;
+    if (!pointerAvailable(event) || !event.isPrimary) return;
+    if (event.button === 1 && !frame.editing) {
+        event.preventDefault();
+        sendPointer("pointer_return");
+    }
+    const hit = pointerHit(event);
+    if (event.button !== 0 || !hit) return;
+    event.preventDefault();
+    terminal.focus({ preventScroll: true });
+    pointerPress = { id: event.pointerId, frameId, hit };
+});
+
+viewport.addEventListener("pointerup", (event) => {
+    const press = pointerPress;
+    pointerPress = undefined;
+    if (!pointerAvailable(event) || !press || press.id !== event.pointerId || press.frameId !== frameId) return;
+    const hit = pointerHit(event);
+    if (event.button !== 0 || !hit) return;
+    if (press.hit.offset === hit.offset && press.hit.column === hit.column) {
+        sendPointer("point", { hit });
+    } else if (press.hit.offset !== hit.offset && !frame.editing && frame.mode !== "Text") {
+        sendPointer("point", { hit, anchor: press.hit.offset });
+    }
+});
+
+for (const name of ["pointercancel", "pointerleave"]) {
+    viewport.addEventListener(name, () => { pointerPress = undefined; });
+}
+
+viewport.addEventListener("wheel", (event) => {
+    pointerPress = undefined;
+    if (!pointerAvailable(event) || event.deltaY === 0) return;
+    const page = event.target.classList.contains("edge");
+    if (event.target === viewport) return;
+    event.preventDefault();
+    sendPointer("move", { direction: Math.sign(event.deltaY), row: true, page });
+}, { passive: false });
+
 terminal.addEventListener("keydown", (event) => {
     if (event.isComposing || event.metaKey) return;
     const { key } = event;
@@ -865,6 +924,7 @@ download.addEventListener("click", () => {
     // an acknowledgment that the original file was replaced.
 });
 new ResizeObserver(() => {
+    pointerPress = undefined;
     if (frame && !exporting) send("resize", size());
 }).observe(viewport);
 updateKeys();
