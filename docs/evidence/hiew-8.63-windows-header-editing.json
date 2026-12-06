@@ -1,0 +1,60 @@
+{
+  "scenario": "H21 structured DOS MZ/ZM and NetWare v4 header editing",
+  "issue": 219,
+  "captured": "2026-12-06",
+  "reference": {
+    "product": "Licensed HIEW 8.63",
+    "environment": "Native Windows console input in a disposable Hyper-V-isolated Windows Server Core LTSC 2022 container",
+    "terminal_sizes": [
+      "80x25",
+      "100x35"
+    ],
+    "sanitization": "Only generated fixture names, offsets, field values, keys, and visible behavior are retained. The licensed program, key file, local paths, archive identity, and fingerprints are excluded."
+  },
+  "generated_fixtures": [
+    {
+      "name": "plain MZ",
+      "source": "tests/fixtures/dos_images.rs",
+      "coverage": "root header, load module, relocation word, entry, and raw overlay"
+    },
+    {
+      "name": "chained MZ/ZM",
+      "source": "tests/fixtures/dos_images.rs",
+      "coverage": "root and separately backed overlay headers"
+    },
+    {
+      "name": "NLM, LAN, and DSK",
+      "source": "tests/fixtures/netware_images.rs",
+      "coverage": "version 4 fixed header, optional product version, code, data, custom data, and loader records"
+    }
+  ],
+  "reference_workflow": {
+    "open": "Enter selects Hex, F8 opens the format summary, and F3 Edit opens a checked field list in FWO state.",
+    "fields": "The DOS list shows exact two-byte header offsets and values. The NetWare list shows exact fixed and available optional numeric fields. Text and unavailable optional fields remain inspection-only or raw.",
+    "input": "A hexadecimal character on the selected row opens a numeric field. Non-hexadecimal input is ignored. Enter stages the value in the list.",
+    "confirm": "F9 Update writes the staged field bytes and returns to Hex. Changing DOS bytes 2..4 from 40 01 to 0A 00 changed only that word in the generated control.",
+    "cancel": "Escape from the value field restores its prior list value. Escape from the field list returns to the summary without changing the generated control.",
+    "root_and_overlay": "F2 GoOvr followed by F8 opens the next checked MZ header; F3 lists field offsets rebased to that header, including 00000142 for the first overlay last-page word.",
+    "read_only_observation": "With the generated control carrying the Windows ReadOnly attribute under the administrative reference process, F3 and F9 remained enabled and F9 still changed 40 01 to 0A 00. Hiewbie deliberately does not reproduce this unsafe behavior: explicit read-only mode disables F3 and the portable command rejects mutation."
+  },
+  "candidate": {
+    "revision": "5dc865cc9a481907c351f641e820a851b1305f24",
+    "workflow": "F3 Edit selects numeric fields for the active DOS root, DOS overlay, or NetWare header. Enter opens a fixed-width hexadecimal review; the first Enter previews and the second Enter stages one ordinary edit. Escape before confirmation changes nothing.",
+    "transaction": "The target binds field index, exact file span, width, byte order, expected value, and document generation. Width, read-only state, current parser row, current bytes, and generation are validated before mutation. Undo and Redo operate on the single overwrite; save and reopen preserve all unrelated bytes.",
+    "refresh": "A valid edit refreshes the parsed image and the selected field list. DOS image, entry, overlay, and root/overlay selection and NetWare entry and optional-version summary are recomputed. An edit that invalidates the format leaves raw bytes available, and Undo restores structured inspection.",
+    "sizes": "Terminal cell regressions verify enabled F3 controls, selected field text, prompt visibility, and cancellation at 80x25 and 100x35 for DOS and NetWare.",
+    "differences": "Hiewbie adds an explicit preview and refuses stale, forged, out-of-width, and read-only writes. It does not repair checksums, apply loader fixups, or rebuild the executable."
+  },
+  "oracles": [
+    "command::header_field_edit::tests::reviewed_header_field_is_one_reversible_edit",
+    "command::header_field_edit::tests::stale_invalid_and_read_only_attempts_preserve_every_byte",
+    "terminal::tests::structures::dos_header_field_edit_previews_cancels_and_commits_one_reversible_word",
+    "terminal::tests::structures::dos_overlay_field_edit_keeps_the_selected_overlay_and_other_headers_exact",
+    "terminal::tests::structures::dos_header_field_edits_recompute_image_entry_and_overlay_targets",
+    "terminal::tests::structures::lan_and_dsk_header_edits_use_the_same_checked_dword_workflow",
+    "terminal::tests::structures::absent_and_clipped_netware_optional_fields_are_not_editable",
+    "terminal::tests::structures::truncated_and_unsupported_netware_headers_remain_raw",
+    "terminal::tests::structures::dos_and_netware_header_edit_controls_render_at_reference_sizes"
+  ],
+  "scope": "This record closes the structured numeric header-field workflow for generated DOS MZ/ZM and NetWare version 4 NLM/LAN/DSK controls. Strings, opaque packed NetWare containers, unsupported versions, loader mutation, and executable rebuilding remain outside this edit command."
+}

@@ -1655,6 +1655,14 @@ record. In the document view, F5 accepts a hexadecimal segment:offset such
 as `0003:0004`, relative to the root DOS load module. An unbacked address
 leaves the cursor in place.
 
+F3 Edit opens the active root or overlay header's checked numeric fields.
+Enter opens a fixed-width hexadecimal review. Enter once previews the value;
+Enter again stages one ordinary overwrite, and Escape cancels. The parser and
+the selected header refresh after confirmation. Read-only, invalid, and stale
+targets remain unchanged. Editing a signature can intentionally leave a raw
+document until Undo restores it; the command never repairs or rebuilds the
+image.
+
 In Decode, a DOS far jump or call gets a JumpTable label when exactly one
 relocation identifies its immediate segment word, the rest of the instruction
 has no relocations, and its target is backed by the load module. After following
@@ -1734,6 +1742,12 @@ payloads. H opens numeric fields and T opens structure records, including
 imports and checked fixup sites. N opens symbols, including public and debug
 names and external records. Dotted Goto uses a code-relative offset, and an
 ordinary Goto uses a file offset.
+
+F3 Edit opens the checked fixed and present optional numeric fields for NLM,
+LAN, and DSK. The same preview and confirmation used by DOS stage one exact
+overwrite and refresh the summary and checked procedure targets. Missing or
+clipped optional records, unsupported versions, and packed containers stay
+raw and cannot acquire invented fields.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter or F11 finds the first checked slot reference. J follows the local
