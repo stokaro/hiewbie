@@ -1280,6 +1280,13 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     BYTE_BODY
                 };
+                let style = if style == BYTE_BODY {
+                    self.editor
+                        .annotation_color(position)
+                        .map_or(style, |color| super::annotations::mark_style(style, color))
+                } else {
+                    style
+                };
                 let visible = columns.start.max(scroll)..columns.end.min(right);
                 if visible.is_empty() || matches!(glyph, Glyph::Unicode(_)) && visible != columns {
                     return;

@@ -1,5 +1,8 @@
 //! Bounded screen positions for the three document views.
 
+use serde::{Deserialize, Serialize};
+
+use crate::annotations::SourceProvenance;
 use crate::instructions::DecodeMode;
 use crate::{FileOffset, ViewMode};
 
@@ -7,7 +10,8 @@ use crate::{FileOffset, ViewMode};
 pub const BOOKMARK_SLOTS: usize = 8;
 
 /// The adapter's logical viewport coordinates at a saved document cursor.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct BookmarkViewport {
     /// File offset of the first visible row.
     pub top: FileOffset,
@@ -25,15 +29,19 @@ pub enum BookmarkCommand {
     Clear,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Bookmark {
     pub offset: FileOffset,
     pub viewport: BookmarkViewport,
     pub decode_mode: Option<DecodeMode>,
     pub show_file_offsets: bool,
+    #[serde(default)]
+    pub slice: Option<usize>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ViewBookmarks {
     items: [Option<Bookmark>; BOOKMARK_SLOTS],
     current: usize,
@@ -95,8 +103,10 @@ pub enum BookmarkMark {
     Current,
 }
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Bookmarks {
+/// Opaque three-view snapshot with eight fixed slots per view.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bookmarks {
     modes: [ViewBookmarks; 3],
 }
 
@@ -109,7 +119,42 @@ impl Bookmarks {
         }
     }
 
-    pub fn view_mut(&mut self, mode: ViewMode) -> &mut ViewBookmarks {
+    pub fn validate(&self, len: u64) -> bool {
+        self.modes.iter().enumerate().all(|(index, view)| {
+            view.current < BOOKMARK_SLOTS
+                && view.items.iter().flatten().all(|bookmark| {
+                    bookmark.viewport.top <= bookmark.offset
+                        && bookmark.offset.get() <= len
+                        && (index == 2 || bookmark.decode_mode.is_none())
+                })
+        })
+    }
+
+    pub(crate) fn rebase(&mut self, map: &SourceProvenance, old_len: u64, new_len: u64) {
+        let map_point = |point: FileOffset| {
+            let at = point.get();
+            if at == old_len {
+                return Some(FileOffset::new(new_len));
+            }
+            map.rebase(at..at.checked_add(1)?).map(FileOffset::new)
+        };
+        for view in &mut self.modes {
+            for item in &mut view.items {
+                if let Some(bookmark) = item {
+                    if let Some(offset) = map_point(bookmark.offset) {
+                        bookmark.offset = offset;
+                        bookmark.viewport.top = map_point(bookmark.viewport.top)
+                            .filter(|&top| top <= offset)
+                            .unwrap_or(offset);
+                    } else {
+                        *item = None;
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn view_mut(&mut self, mode: ViewMode) -> &mut ViewBookmarks {
         &mut self.modes[Self::index(mode)]
     }
 

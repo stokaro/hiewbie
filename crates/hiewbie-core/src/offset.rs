@@ -1,10 +1,15 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{
     Error,
     formats::{DosAddress, VirtualAddress},
 };
 
 /// An absolute offset in the raw file, independent of virtual-address mappings.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(
+    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(transparent)]
 pub struct FileOffset(u64);
 
 impl FileOffset {

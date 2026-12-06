@@ -14,6 +14,21 @@ use super::{
     IntegerWidth, Operation, StructureRef, ViewControl, ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
+use crate::annotations::{
+    AnnotationDialog, AnnotationDomain, AnnotationText, MarkColor, TextAnnotation,
+};
+
+impl Argument for AnnotationText {
+    const KIND: &'static str = "annotation-text";
+
+    fn decode(value: &Value) -> Option<Self> {
+        Self::new(value.as_str()?)
+    }
+
+    fn encode(self) -> Value {
+        self.as_str().into()
+    }
+}
 use crate::ReferenceScope;
 use crate::instructions::ArmRevision;
 
@@ -416,6 +431,18 @@ macro_rules! choices {
     };
 }
 
+choices!(AnnotationDomain, "annotation-domain", {
+    "file" => AnnotationDomain::File, "virtual" => AnnotationDomain::Virtual,
+    "slice" => AnnotationDomain::Slice,
+});
+choices!(TextAnnotation, "annotation-kind", {
+    "name" => TextAnnotation::Name, "comment" => TextAnnotation::Comment,
+});
+choices!(MarkColor, "mark-color", {
+    "yellow" => MarkColor::Yellow, "cyan" => MarkColor::Cyan,
+    "green" => MarkColor::Green, "magenta" => MarkColor::Magenta,
+});
+
 choices!(ViewMode, "view-mode", {
     "text" => ViewMode::Text, "hex" => ViewMode::Hex, "code" => ViewMode::Code,
 });
@@ -539,6 +566,24 @@ impl<S: ByteSource> Editor<S> {
 }
 
 command_catalog! {
+    Command::OpenAnnotations(AnnotationDialog::List) => "annotations.open", "List names, comments, and color ranges", Frontend,
+        [] => Command::OpenAnnotations(AnnotationDialog::List);
+    Command::OpenAnnotations(AnnotationDialog::Text(kind)) => "annotations.open-text", "Enter a name or comment at the current position", Frontend,
+        [kind: TextAnnotation => kind] => Command::OpenAnnotations(AnnotationDialog::Text(kind));
+    Command::OpenAnnotations(AnnotationDialog::Color) => "annotations.open-color", "Choose a color for the current byte or block", Frontend,
+        [] => Command::OpenAnnotations(AnnotationDialog::Color);
+    Command::SetAnnotationText { kind, domain, text, id } => "annotations.set-text", "Set an annotation at the cursor or edit one by ID", Editor,
+        [kind: TextAnnotation => kind, domain: AnnotationDomain => domain, text: AnnotationText => text, id: Option<u64> => id] => Command::SetAnnotationText { kind, domain, text, id };
+    Command::SetAnnotationColor(color) => "annotations.set-color", "Color the current byte or completed block", Editor,
+        [color: MarkColor => color] => Command::SetAnnotationColor(color);
+    Command::RemoveAnnotation(id) => "annotations.remove", "Delete an annotation by ID", Editor,
+        [id: u64 => id] => Command::RemoveAnnotation(id);
+    Command::RetargetAnnotation(id) => "annotations.retarget", "Reattach an annotation to the cursor or completed block", Editor,
+        [id: u64 => id] => Command::RetargetAnnotation(id);
+    Command::GotoAnnotation(id) => "annotations.goto", "Navigate to a resolved annotation", Editor,
+        [id: u64 => id] => Command::GotoAnnotation(id);
+    Command::NextColorMark => "annotations.next-color", "Go to the next active color range, wrapping at EOF", Editor,
+        [] => Command::NextColorMark;
     Command::OpenExtensions => "extensions.open", "Open the portable extension catalog", Frontend,
         [] => Command::OpenExtensions;
     Command::RunExtension(operation) => "extensions.run", "Run a validated portable extension operation", Editor,
@@ -787,7 +832,7 @@ command_catalog! {
         [] => Command::FileNavigation(FileNavigation::PreviousArgument);
     Command::FileNavigation(FileNavigation::NextArgument) => "file.next-argument", "Open the next command-line file", Frontend,
         [] => Command::FileNavigation(FileNavigation::NextArgument);
-    Command::FileNavigation(FileNavigation::SaveState) => "file.save-state", "Write positions to the configured native state file", Frontend,
+    Command::FileNavigation(FileNavigation::SaveState) => "file.save-state", "Save analysis metadata and configured native session positions", Frontend,
         [] => Command::FileNavigation(FileNavigation::SaveState);
     Command::FileNavigation(FileNavigation::Reload) => "file.reload", "Reopen the current path and refresh the view", Frontend,
         [] => Command::FileNavigation(FileNavigation::Reload);
@@ -819,6 +864,7 @@ mod tests {
                         json!(choice)
                     } else {
                         match argument.kind {
+                            "annotation-text" => json!("entry"),
                             "boolean" => json!(false),
                             "byte-pattern" | "encoded-character-bytes" => json!([0x90]),
                             "display-base-expression" => json!("*0x100"),

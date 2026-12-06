@@ -58,7 +58,7 @@ impl Origin {
         }
     }
 
-    fn source_at(&self, relative: u64) -> Option<u64> {
+    pub(super) fn source_at(&self, relative: u64) -> Option<u64> {
         match self {
             Self::Source(at)
             | Self::Snapshot {

@@ -6,6 +6,7 @@
 #[cfg(test)]
 mod save_faults;
 
+pub mod annotations;
 mod block_export;
 mod block_import;
 mod patch_export;

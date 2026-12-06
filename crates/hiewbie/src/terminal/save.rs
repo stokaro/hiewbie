@@ -285,6 +285,13 @@ impl Ui<FileSource> {
                 let keep_hex_eof = self.editor.mode() == ViewMode::Hex
                     && self.editor.cursor().get() == self.editor.document().len()
                     && self.editor.document().len() == source.len();
+                if self.editor.document().is_dirty()
+                    && (!self.editor.annotations().entries().is_empty()
+                        || self.editor.persistent_bookmarks().is_some())
+                    && !self.annotation_visit.is_stale()
+                {
+                    self.annotation_visit.dirty = true;
+                }
                 self.editor.complete_save(source);
                 self.mode_viewports = super::mode_view::ModeViewports::default();
                 self.hex_edit_origin = None;

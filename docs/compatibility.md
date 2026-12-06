@@ -135,7 +135,8 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Blocks | Alt+F2 | Pattern fill |
 | Code, no block | Alt+F2 | NOP instruction |
 | Blocks | Shift+F2/F5/F6 | Delete/copy/move |
-| View | F12 / Shift+F12 / ; | Names / name / comment |
+| View | F12 / Shift+F12 / Alt+F12 / ; | Names / name / name / comment |
+| View | Alt+M / Alt+N / Ctrl+F10 | Set color mark / next mark / save analysis and configured session state |
 | View | Alt+= | Calculator |
 | View | Ctrl+. / Ctrl+- | Record/manage macros |
 | View | F11 | Extensions |
@@ -383,7 +384,10 @@ each capability requires independent fixtures and acceptance evidence.
   Preserve the documented eight screen-state bookmarks per mode, separately
   from navigation return history. Preserve occupied slots when all eight are full
   and retain numbering after deletion [S12], [Windows bookmark observations].
+  Keep disk snapshots opt-in so regular argument switching preserves its
+  transient bookmark behavior. See [annotation commands and state](annotations.md).
 - **META-002**: Version sidecar data and bind it to an identifiable document revision.
+  Require explicit reconciliation for a mismatched native revision.
 - **META-003**: Record verification work for HIEW name/map import/export compatibility.
 - **CALC-001**: Provide checked 64-bit expressions, bases, bit operations, and data reads.
   Preserve the observed 8.63 wrapping arithmetic in the default Calculator.

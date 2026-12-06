@@ -257,6 +257,13 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         BYTE_BODY
                     };
+                let style = if style == BYTE_BODY {
+                    self.editor
+                        .annotation_color(position)
+                        .map_or(style, |color| super::annotations::mark_style(style, color))
+                } else {
+                    style
+                };
                 spans.push(Span::styled(format!("{shown:02X}"), style));
                 let column = op_column + 2 * column_index;
                 self.mouse_map.add(

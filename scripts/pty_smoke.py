@@ -1278,6 +1278,94 @@ def screen_bookmarks(binary: Path, directory: Path, *, record: bool) -> list[lis
         return session.events
 
 
+def revision_bound_annotations(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    sidecar = path.with_name(path.name + ".hiewbie-meta.json")
+    f12 = b"\x1b[24~"
+    shift_f12 = b"\x1b[24;2~"
+    save_state = b"\x1b[21;5~"
+    with PtySession(binary, path, "save annotations without writing to the source", read_only=True) as session:
+        session.send(F5 + b"22E\r", "Locate the named byte")
+        session.send(shift_f12, "Open the name field")
+        session.send(b"EntryAlpha\r", "Name a byte")
+        session.send(b";AuditNote\r", "Add a comment")
+        session.send(b"+", "Store the original Hex viewport")
+        session.send(b"\x1bm3", "Color the current byte green")
+        session.send(f12, "Review names, comments, and ranges", expect_output=b"EntryAlpha")
+        session.expect_current_frame(b"AuditNote", "Comment is missing from Names")
+        session.expect_current_frame(b"Green", "Color mark is missing from Names")
+        session.send(F3, "Opt into bookmark persistence", expect_output=b"saved")
+        session.send(ESC, "Close Names")
+        session.send(save_state, "Checkpoint the sidecar", commit_path=sidecar,
+                     expect_output=b"Annotation sidecar saved")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, path, "restore a matching annotation revision") as session:
+        session.send(b"\x1b1", "Restore the numbered screen")
+        session.expect_current_frame(b"0000022E", "Bookmark did not restore the saved Hex position")
+        session.send(F5 + b"0\r", "Return to the first byte")
+        session.send(b"\x1bn", "Navigate to the next color mark")
+        session.expect_current_frame(b"0000022E", "Next color mark did not navigate")
+        session.send(f12 + b"\r", "Follow the restored name")
+        session.expect_current_frame(b"0000022E", "Name did not navigate")
+        session.send(f12 + F5 + b"EntryEdited\r", "Rename the restored entry")
+        session.expect_current_frame(b"EntryEdited", "The list did not show the renamed entry")
+        session.send(DOWN + b"\x1b[3~", "Remove the saved comment")
+        if b"AuditNote" in session.current_frame_output():
+            session.fail("Removed comment remained in Names")
+        session.send(F2, "Publish the renamed entry and deleted comment", commit_path=sidecar)
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(ESC + ESC, "Close Names and exit", expect_exit=True)
+        session.finish()
+
+    path.write_bytes(FIXTURE_BYTES[:-1])
+    replacement_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "quarantine a stale annotation revision") as session:
+        session.send(f12, "Inspect the stale sidecar")
+        session.expect_current_frame(b"Stale revision", "Mismatched revision was silently applied")
+        session.send(b"\r", "Try following the stale name")
+        session.expect_current_frame(b"Stale annotation", "Stale name was allowed to navigate")
+        session.send(F4 + b"y", "Explicitly reconcile the revision")
+        session.send(b"r", "Reattach the selected name to the current byte")
+        session.send(F2, "Save the explicitly reconciled metadata", commit_path=sidecar)
+        session.send(ESC + ESC, "Close Names and exit", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES[:-1], mtime_ns=replacement_mtime)
+
+    with PtySession(binary, path, "rebase sidecar after an explicit structural save") as session:
+        session.send(F5 + b"0\r" + F3 + b"\x0258", "Insert one byte before the reattached name")
+        session.expect_file(FIXTURE_BYTES[:-1], mtime_ns=replacement_mtime)
+        session.send(F9, "Commit the structural change", commit_path=path)
+        with_insert = b"X" + FIXTURE_BYTES[:-1]
+        session.expect_file(with_insert)
+        after_edit_mtime = path.stat().st_mtime_ns
+        session.send(save_state, "Publish annotation rebasing", commit_path=sidecar,
+                     expect_output=b"Annotation sidecar saved")
+        session.expect_file(with_insert, mtime_ns=after_edit_mtime)
+        session.send(F10, "Keep the new source timestamp and exit", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, path, "reopen rebased metadata") as session:
+        session.send(f12, "Inspect the rebased name")
+        session.expect_current_frame(b"FO 1  Name", "Saved metadata lost the rebased offset")
+        session.send(b"\r", "Follow the reattached name to the surviving byte")
+        session.expect_current_frame(b"00000001", "Rebased name did not navigate to the surviving byte")
+        session.send(F10, "Exit after the follow", expect_exit=True)
+        session.finish()
+
+    sidecar.write_bytes(b"not JSON")
+    with PtySession(binary, path, "open raw bytes with malformed metadata") as session:
+        session.expect_current_frame(b"Annotation sidecar ignored", "Malformed sidecar did not produce visible fallback")
+        session.send(F5 + b"22E\r", "Navigate raw bytes despite malformed metadata")
+        session.expect_current_frame(b"0000022E", "Malformed metadata blocked raw Goto")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+    if sidecar.read_bytes() != b"not JSON":
+        raise RuntimeError("The invalid sidecar was overwritten")
+
+
 def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "return.bin"
@@ -6151,6 +6239,7 @@ def write_recording(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
         "--high-offset-transfers", action="store_true",
@@ -6217,6 +6306,10 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.only_annotations:
+                revision_bound_annotations(binary, root / "annotations")
+                print("PASS: revision-bound annotations, bookmarks, stale reconciliation, and raw fallback")
+                return 0
             if options.high_offset_transfers:
                 save_high_offset_block_transfers(binary, root / "block-transfer-high-offset")
                 import resource
@@ -6437,6 +6530,8 @@ def main() -> int:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     bookmark_events = screen_bookmarks(binary, demo / "bookmarks", record=True)
             print("PASS: per-view screen bookmarks, exact Hex offset, unchanged bytes and timestamp")
+            revision_bound_annotations(binary, root / "annotations")
+            print("PASS: revision-bound annotations, bookmarks, stale reconciliation, and raw fallback")
             return_events = navigation_return(
                 binary, root / "return", record=options.record_navigation_return is not None
             )

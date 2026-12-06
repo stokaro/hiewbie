@@ -39,12 +39,36 @@ const NATIVE_SAVE: Capability<'static> = Capability {
     ],
 };
 
+const NATIVE_ANNOTATIONS: Capability<'static> = Capability {
+    id: "raw.native-annotations",
+    category: Category::Raw,
+    status: Status::Available,
+    backend: Some(Backend {
+        name: "hiewbie",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &["text", "hex", "code"],
+    byte_orders: &[],
+    limitations: &[
+        "Native UTF-8 annotation sidecars require a matching file identity and SHA-256.",
+        "Bookmark persistence is opt-in. HIEW .names and map interchange are separate capabilities.",
+    ],
+    evidence: &[
+        "docs/annotations.md",
+        "crates/hiewbie/src/file/annotations.rs",
+        "scripts/pty_smoke.py",
+    ],
+};
+
 pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
     let mut registry = Registry::new();
     for capability in capabilities::current().capabilities {
         registry.register(*capability).map_err(io::Error::other)?;
     }
     registry.register(NATIVE_SAVE).map_err(io::Error::other)?;
+    registry
+        .register(NATIVE_ANNOTATIONS)
+        .map_err(io::Error::other)?;
     let report = registry.report();
     if json {
         serde_json::to_writer_pretty(&mut *output, &report).map_err(|error| {

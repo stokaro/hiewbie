@@ -8,6 +8,7 @@
 mod aarch64_prefetch;
 mod aarch64_system;
 mod analysis;
+pub mod annotations;
 pub mod assembly;
 mod block;
 mod bookmark;
@@ -38,7 +39,7 @@ pub use block::{
     BlockBoundary, BlockFillProgress, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
     MAX_BLOCK_PATTERN_BYTES,
 };
-pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
+pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks};
 pub use command::TransformAction;
 pub use command::{
     AnalysisPreparation, ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay,

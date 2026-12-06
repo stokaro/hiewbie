@@ -596,6 +596,13 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     byte_style(editing, current, modified, block, position)
                 };
+                let style = if style == BYTE_BODY {
+                    self.editor
+                        .annotation_color(position)
+                        .map_or(style, |color| super::annotations::mark_style(style, color))
+                } else {
+                    style
+                };
                 spans.push(Span::styled(format!("{shown:02X}"), style));
                 // Changes and block marks include each byte's separator.
                 // The cursor and search highlight cover the digits and glyph.
