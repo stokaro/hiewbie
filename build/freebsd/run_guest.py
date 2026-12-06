@@ -10,11 +10,11 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from pty_smoke import ESC, F3, F5, F9, TERMINAL_MODES
+from terminal_screen import TerminalScreen
 
 MAX_CONSOLE_BYTES = 2 * 1024 * 1024
 TERM_RESTORED = rb"HIEWBIE_TERM_RESTORED"
 GUEST_FAILURE = rb"(?:^|\n)HIEWBIE_GUEST_FAILED=([0-9]+)\r?\n"
-SGR = rb"(?:\x1b\[[0-9;]*m)*"
 
 
 class Console:
@@ -25,6 +25,28 @@ class Console:
         self.selector.register(process.stdout, selectors.EVENT_READ)
         self.buffer = bytearray()
         self.received = 0
+        self.screen = TerminalScreen(80, 25)
+
+    def _check_failure(self):
+        failure = re.search(GUEST_FAILURE, self.buffer)
+        if failure:
+            status = failure[1].decode("ascii")
+            raise RuntimeError(f"guest qualification exited with status {status}")
+
+    def _read(self, deadline, description):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not self.selector.select(remaining):
+            raise RuntimeError(f"guest console timed out waiting for {description}")
+        chunk = os.read(self.process.stdout.fileno(), 65536)
+        if not chunk:
+            raise RuntimeError(f"guest console closed waiting for {description}")
+        self.received += len(chunk)
+        if self.received > MAX_CONSOLE_BYTES:
+            raise RuntimeError("guest console exceeded output budget")
+        self.log.write(chunk)
+        self.log.flush()
+        self.buffer.extend(chunk)
+        self.screen.feed(chunk)
 
     def expect(self, pattern, timeout=15):
         deadline = time.monotonic() + timeout
@@ -37,18 +59,15 @@ class Console:
                 received = bytes(self.buffer[:match.end()])
                 del self.buffer[:match.end()]
                 return received
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not self.selector.select(remaining):
-                raise RuntimeError(f"guest console timed out waiting for {pattern!r}")
-            chunk = os.read(self.process.stdout.fileno(), 65536)
-            if not chunk:
-                raise RuntimeError(f"guest console closed waiting for {pattern!r}")
-            self.received += len(chunk)
-            if self.received > MAX_CONSOLE_BYTES:
-                raise RuntimeError("guest console exceeded output budget")
-            self.log.write(chunk)
-            self.log.flush()
-            self.buffer.extend(chunk)
+            self._read(deadline, repr(pattern))
+
+    def expect_screen(self, expected, timeout=15):
+        deadline = time.monotonic() + timeout
+        while True:
+            self._check_failure()
+            if self.screen.contains(expected):
+                return
+            self._read(deadline, f"screen text {expected!r}")
 
     def send(self, value):
         self.process.stdin.write(value)
@@ -78,14 +97,14 @@ def qualify(machine):
     )
 
     machine.expect(rb"HIEWBIE_DECODE", timeout=120)
-    machine.expect(rb"EB" + SGR + rb" 00 C3")
+    machine.expect_screen("EB 00 C3")
     machine.send(b"\r")
     machine.expect(rb"jmps")
     machine.send(ESC)
     expect_restoration(machine)
 
     machine.expect(rb"HIEWBIE_EDIT")
-    machine.expect(rb"00" + SGR + rb" 01 02 03")
+    machine.expect_screen("00 01 02 03")
     machine.send(F3)
     machine.expect(rb"EDITMODE")
     machine.send(b"7F" + F9)
@@ -94,7 +113,7 @@ def qualify(machine):
     expect_restoration(machine)
 
     machine.expect(rb"HIEWBIE_CANCEL")
-    machine.expect(rb"7F" + SGR + rb" 01 02 03")
+    machine.expect_screen("7F 01 02 03")
     machine.send(F3)
     machine.expect(rb"EDITMODE")
     machine.send(b"AB" + ESC)
@@ -107,7 +126,7 @@ def qualify(machine):
     machine.send(F5)
     machine.expect(rb"\x1b\[\?25h")
     machine.send(b"100000010\r")
-    machine.expect(rb"A" + SGR + rb"FTER-4G-FREEBSD")
+    machine.expect_screen("AFTER-4G-FREEBSD")
     machine.send(ESC)
     expect_restoration(machine)
     machine.expect(rb"\r?\nHIEWBIE_RUNTIME_JSON=\{[^\r\n]+\}\r?\n")

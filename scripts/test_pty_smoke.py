@@ -19,6 +19,7 @@ if os.name == "posix":
     import termios
 
 import pty_smoke
+from terminal_screen import TerminalScreen
 
 
 MOCK_EDITOR = """
@@ -95,6 +96,25 @@ if command == b"d":
     time.sleep(0.35)
 sys.exit(EXIT_CODE)
 """
+
+
+class TerminalScreenTests(unittest.TestCase):
+    def test_fragmented_differential_redraw_preserves_exact_screen_cells(self) -> None:
+        screen = TerminalScreen(80, 25)
+        redraw = (
+            b"\x1b[?1049h\x1b[2J\x1b[2;14H\x1b[38;5;14mEB"
+            b"\x1b[2;17H\x1b[39m00\x1b[2;20HC3"
+        )
+        for value in redraw:
+            screen.feed(bytes([value]))
+        self.assertTrue(screen.contains("EB 00 C3"))
+        self.assertEqual(screen.lines()[1][13:21], "EB 00 C3")
+
+    def test_alternate_screen_transition_discards_stale_matches(self) -> None:
+        screen = TerminalScreen(20, 3)
+        screen.feed(b"OLD MATCH\x1b[?1049h\x1b[2;1HNEW MATCH")
+        self.assertFalse(screen.contains("OLD MATCH"))
+        self.assertTrue(screen.contains("NEW MATCH"))
 
 
 class FileRecordingTests(unittest.TestCase):
