@@ -103,6 +103,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "edit.undo"
         | "edit.redo"
         | "edit.write-integer"
+        | "edit.write-header-field"
         | "edit.replay-assembly"
         | "edit.nop-instruction"
         | "block.toggle"
