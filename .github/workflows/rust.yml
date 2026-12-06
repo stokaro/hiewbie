@@ -154,36 +154,35 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $editor = (Resolve-Path -LiteralPath target/debug/hiewbie.exe).Path
+          $inspection = (Resolve-Path -LiteralPath target/evidence/inspection.json).Path
           $prompt = (Resolve-Path -LiteralPath scripts/windows_prompt_smoke.ps1).Path
           $windowsPowerShell = Join-Path $PSHOME 'powershell.exe'
           $evidence = New-Item -ItemType Directory -Force -Path target/evidence/conpty
-          $record = [ordered]@{
-            schema_version = 1
-            commit = (git rev-parse HEAD)
-            target = $env:EXPECTED_HOST
-            windows_version = [Environment]::OSVersion.Version.ToString()
-            terminal = 'ConPTY 80x25'
-            editor_sha256 = (Get-FileHash -LiteralPath $editor).Hash.ToLowerInvariant()
-            prompt = 'not_run'
-            lifecycle = 'not_run'
-          }
+          Copy-Item -LiteralPath $editor -Destination (Join-Path $evidence.FullName 'hiewbie.exe')
+          $report = Join-Path $evidence.FullName 'run.json'
+          $commit = git rev-parse HEAD
+          $machine = if ($env:EXPECTED_HOST.StartsWith('aarch64-')) { 'aarch64' } else { 'x86_64' }
+          $hostStatus = 'failed'
+          $lifecycleStatus = 'not_run'
+          $temporary = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
           try {
             ./scripts/test_run_conpty.ps1
             if ($LASTEXITCODE -ne 0) { throw 'Windows ConPTY host regression failed.' }
+            $hostStatus = 'passed'
 
-            $record.prompt = 'failed'
-            $vtInputs = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
-            try {
-              $inputFiles = @(0..5 | ForEach-Object { Join-Path $vtInputs.FullName "input-${_}.bin" })
-              ./scripts/run_conpty.ps1 -Executable $windowsPowerShell -Arguments @(
-                '-NoLogo', '-NoProfile', '-File', $prompt, '-Binary', $editor, '-IsolatedConsole',
-                '-VtInputDirectory', $vtInputs.FullName
-              ) -InputFiles $inputFiles -TimeoutSeconds 60 -Trace (Join-Path $evidence.FullName 'prompt.vt') -RequireText 'WINDOWS PROMPT SMOKE PASSED'
-            } finally {
-              Remove-Item -LiteralPath $vtInputs.FullName -Recurse -Force
-            }
+            $vtInputs = New-Item -ItemType Directory -Path (Join-Path $temporary.FullName 'input')
+            $resizeRequests = New-Item -ItemType Directory -Path (Join-Path $temporary.FullName 'resize')
+            $inputFiles = @(0..5 | ForEach-Object { Join-Path $vtInputs.FullName "input-${_}.bin" })
+            $resizeFiles = @(0..2 | ForEach-Object { Join-Path $resizeRequests.FullName "resize-${_}.txt" })
+            ./scripts/run_conpty.ps1 -Executable $windowsPowerShell -Arguments @(
+              '-NoLogo', '-NoProfile', '-File', $prompt, '-Binary', $editor, '-IsolatedConsole',
+              '-ExpectedTarget', $env:EXPECTED_HOST, '-ExpectedMachine', $machine, '-Commit', $commit,
+              '-Inspection', $inspection, '-Report', $report, '-TerminalBackend', 'RawConPTY',
+              '-VtInputDirectory', $vtInputs.FullName, '-ResizeRequestDirectory', $resizeRequests.FullName
+            ) -InputFiles $inputFiles -ResizeRequests $resizeFiles -TimeoutSeconds 90 `
+              -Trace (Join-Path $evidence.FullName 'prompt.vt') `
+              -RequireText 'WINDOWS PROMPT SMOKE PASSED' -RejectTerminalQueries
             if ($LASTEXITCODE -ne 0) { throw 'Windows prompt regression failed.' }
-            $record.prompt = 'passed'
 
             $testArtifacts = cargo test --locked --package hiewbie --bin hiewbie --no-run --message-format=json
             if ($LASTEXITCODE -ne 0) { throw 'Windows lifecycle test binary did not build.' }
@@ -192,15 +191,32 @@ jobs:
               ForEach-Object { $_.executable })
             if ($testBinary.Count -ne 1) { throw 'Expected exactly one Windows lifecycle test binary.' }
 
-            $record.lifecycle = 'failed'
+            $lifecycleStatus = 'failed'
             ./scripts/run_conpty.ps1 -Executable ($testBinary[0]) -Arguments @(
               '--ignored', '--exact', 'terminal::windows_session_tests::windows_editor_restores_console_after_frame_input_and_replacement_failures',
               '--color', 'never'
-            ) -Trace (Join-Path $evidence.FullName 'lifecycle.vt') -RequireText 'test result: ok. 1 passed'
+            ) -Trace (Join-Path $evidence.FullName 'lifecycle.vt') `
+              -RequireText 'test result: ok. 1 passed' -RejectTerminalQueries
             if ($LASTEXITCODE -ne 0) { throw 'Windows lifecycle regression failed.' }
-            $record.lifecycle = 'passed'
+            $lifecycleStatus = 'passed'
           } finally {
-            $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence.FullName 'run.json') -Encoding UTF8
+            Remove-Item -LiteralPath $temporary.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $report) {
+              $record = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+            } else {
+              $record = [pscustomobject]@{
+                schema_version = 2; commit = $commit; target = $env:EXPECTED_HOST; result = 'failed'
+              }
+            }
+            $record | Add-Member -NotePropertyName harness -NotePropertyValue $hostStatus -Force
+            $record | Add-Member -NotePropertyName lifecycle -NotePropertyValue $lifecycleStatus -Force
+            $record | Add-Member -NotePropertyName runner -NotePropertyValue ([ordered]@{
+              image_os = $env:ImageOS
+              image_version = $env:ImageVersion
+              process_architecture = $env:PROCESSOR_ARCHITECTURE
+            }) -Force
+            [IO.File]::WriteAllText($report, ($record | ConvertTo-Json -Depth 10),
+              (New-Object Text.UTF8Encoding($false)))
           }
       - name: Retain Windows ConPTY test evidence
         if: ${{ always() && (steps.windows_conpty.outcome == 'success' || steps.windows_conpty.outcome == 'failure') }}
