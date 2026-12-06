@@ -18,6 +18,11 @@ Our goal is to support everything HIEW can do and go further while preserving
 the commands and workflows HIEW users know. hiewbie is an independent project
 written in Rust and released under the [MIT License](LICENSE).
 
+**[Open Hiewbie in your browser](https://online.hiewbie.com/).** Inspect a local
+file or try the built-in ELF example. File bytes stay on your device, and edits
+are downloaded as a separate copy. The online edition currently follows `main`.
+[Project website](https://hiewbie.com/) · [Browser capabilities](web/README.md)
+
 <p align="center">
   <img src="docs/assets/hiewbie-demo.gif" alt="hiewbie disassembles its own macOS ARM64 and FreeBSD x86-64 builds, inspects executable layouts, searches bytes and strings, exports a selection, and patches a temporary copy. Key overlays show each action.">
   <br>

@@ -4,24 +4,87 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-    <title>hiewbie</title>
+    <meta name="description" content="Inspect, disassemble, and edit local binaries in your browser. The open-source Hiewbie editor, powered by WebAssembly. Your files stay on your device.">
+    <meta name="theme-color" content="#0b0f0d">
+    <title>hiewbie online — Your local binary workspace</title>
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link rel="stylesheet" href="terminal.css">
     <script type="module" src="terminal.mjs"></script>
 </head>
-<body>
-<main id="terminal" tabindex="0" aria-label="hiewbie binary editor">
-    <header id="title"><span id="filename">hiewbie</span><span id="position"></span><button type="button" id="extension-menu" disabled>Hem</button></header>
-    <div id="viewport" aria-label="File bytes"></div>
-    <div id="status" role="status" aria-live="polite">Loading the editor…</div>
-    <nav id="keys" aria-label="Editor function keys"></nav>
-    <section id="popup" role="dialog" aria-modal="true" aria-labelledby="dialog-title" hidden>
-        <fieldset>
-            <legend id="dialog-title"></legend>
-            <form id="dialog-form"></form>
-        </fieldset>
-    </section>
-    <input type="file" id="file" multiple hidden>
-    <a id="download" hidden>Download patched copy</a>
-</main>
+<body data-palette="modern">
+<svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 8V5h7l3 3h8v3M3 8v12h17l2-9H8l-3 9"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M13 3H5v18h14V9ZM13 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-goto" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6M4 5v14"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m16 3 5 5L9 20l-6 1 1-6ZM13 6l5 5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 15v6h16v-6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4M12 17h.01"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-4c-1-1 0-3 2-3h2c5 0 2-11-6-11Z"/><path d="M7 9h.01M11 6h.01M16 8h.01M6 14h.01"/></symbol>
+    <symbol id="i-command" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6M13 18h7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/><path d="M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5M10 10h4v4h-4Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 3M5 15a8 8 0 0 0 13 3"/></symbol>
+</defs></svg>
+<a class="skip-link" href="#terminal">Skip to the editor</a>
+<header class="app-header" data-shell-inert>
+    <a class="brand" href="https://hiewbie.com" target="_blank" rel="noopener" aria-label="About hiewbie (opens in a new tab)"><span class="brand-mark" aria-hidden="true">[h]</span><span>hiewbie<span class="brand-cursor" aria-hidden="true">_</span></span><span class="online-badge">ONLINE</span></a>
+    <div class="engine-status"><span id="engine-light" class="engine-light loading" aria-hidden="true"></span><span id="engine-status">Starting WebAssembly</span></div>
+    <nav class="app-actions" aria-label="Workspace controls">
+        <button type="button" id="shell-palette" class="icon-button" aria-label="Use classic terminal colors" aria-pressed="false" title="Switch between Modern and Classic terminal colors"><svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg><span>Classic colors</span></button>
+        <button type="button" id="shell-shortcuts" class="icon-button" disabled title="Keyboard shortcuts and commands (F1)"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Help <kbd>F1</kbd></span></button>
+        <button type="button" id="shell-fullscreen" class="icon-button icon-only" aria-label="Enter fullscreen" title="Fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
+        <a class="source-link" href="https://github.com/stokaro/hiewbie" target="_blank" rel="noopener">Source <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </nav>
+</header>
+<div class="workspace-layout">
+    <aside id="workspace-sidebar" aria-label="Local file workspace" data-shell-inert>
+        <div class="sidebar-heading"><span>WORKSPACE</span><span id="session-count">0 / 16</span></div>
+        <button type="button" id="shell-open" class="open-button" disabled><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg>Open local file<kbd>Ctrl O</kbd></button>
+        <div class="files-heading"><span>OPEN FILES</span><button type="button" id="shell-sessions" class="mini-button" disabled aria-label="Manage local file sessions" title="Manage sessions (Ctrl+H)"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></button></div>
+        <ul id="session-list"><li class="no-sessions"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span>Your files will appear here.<br> They stay in this browser session.</span></li></ul>
+        <button type="button" id="sidebar-sample" class="sample-sidebar" disabled><svg class="icon" aria-hidden="true"><use href="#i-chip"/></svg>Explore the sample ELF<svg class="icon tiny" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        <section class="file-details" aria-labelledby="details-title"><h2 id="details-title">FILE CONTEXT</h2><dl><div><dt>Source size</dt><dd id="detail-size">—</dd></div><div><dt>View</dt><dd id="detail-mode">—</dd></div><div><dt>Decoder</dt><dd id="detail-profile">—</dd></div><div><dt>Offset</dt><dd id="detail-offset">—</dd></div><div><dt>Changes</dt><dd id="detail-changes">No file open</dd></div></dl><button type="button" id="shell-patches" class="subtle-button" disabled>Review pending patches<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></section>
+        <div class="workspace-note"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><div><strong>Local by design.</strong><p>File bytes stay on your device. Downloads create a separate copy; the original stays untouched.</p></div></div>
+        <a class="sidebar-footer" href="https://hiewbie.com" target="_blank" rel="noopener">Part of the hiewbie project<svg class="icon tiny" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </aside>
+    <main id="terminal" tabindex="0" aria-label="hiewbie binary editor">
+        <header id="title"><div class="file-title"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span id="filename">hiewbie</span><span id="edit-state" class="edit-state">NO FILE OPEN</span></div><span id="position"></span><button type="button" id="extension-menu" disabled title="Portable extensions (F11 or Ctrl+N)">Hem</button></header>
+        <div class="editor-toolbar" data-shell-inert>
+            <div class="mode-switcher" role="group" aria-label="Editor view mode"><button type="button" data-shell-mode="text" data-shell-control disabled aria-pressed="false">Text</button><button type="button" data-shell-mode="hex" data-shell-control disabled aria-pressed="false">Hex</button><button type="button" data-shell-mode="decode" data-shell-control disabled aria-pressed="false">Code</button><span class="toolbar-key" aria-hidden="true">F4</span></div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <button type="button" id="shell-search" class="tool-button" data-shell-control disabled title="Search bytes, text, or instructions (F7)"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search</span><kbd>F7</kbd></button>
+            <button type="button" id="shell-goto" class="tool-button" data-shell-control disabled title="Go to a file offset or address (F5)"><svg class="icon" aria-hidden="true"><use href="#i-goto"/></svg><span>Go to</span><kbd>F5</kbd></button>
+            <button type="button" id="shell-analysis" class="tool-button" data-shell-control disabled title="Executable headers and decoder settings"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>Headers</span></button>
+            <button type="button" id="shell-commands" class="tool-button icon-only" data-shell-control disabled aria-label="Open the command catalog" title="All commands"><svg class="icon" aria-hidden="true"><use href="#i-command"/></svg></button>
+            <div class="toolbar-edit-actions"><button type="button" id="shell-edit" class="tool-button" data-shell-control disabled title="Begin an edit transaction (F3)"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span id="edit-label">Edit</span><kbd>F3</kbd></button><button type="button" id="shell-download" class="download-button" data-shell-control disabled title="Prepare a separate patched copy (F9 or Ctrl+S)"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download copy</span></button></div>
+        </div>
+        <section id="editor-stage" aria-label="Editor workspace">
+            <div id="viewport" aria-label="File bytes"></div>
+            <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-shell-inert>
+                <div class="welcome-topline"><span><span class="small-dot" aria-hidden="true"></span> YOUR LOCAL BINARY WORKSPACE</span><span class="welcome-offset" aria-hidden="true">0x00000000</span></div>
+                <div class="welcome-main"><div class="welcome-copy"><p class="welcome-eyebrow">EVERY BYTE. UNDER YOUR CONTROL.</p><h1 id="welcome-title">Go beneath<br> the <span>surface.</span></h1><p class="welcome-description">Inspect the bytes. Follow the code.<br> Make a precise change.</p><p class="welcome-detail">The Hiewbie editor, running in your browser.<br> No upload. No account. Just you and the binary.</p><div class="welcome-traits"><span>HEX EDITOR</span><span>DISASSEMBLER</span><span>OPEN SOURCE</span></div></div>
+                    <div class="open-card"><div class="file-illustration" aria-hidden="true"><svg class="icon file-outline"><use href="#i-file"/></svg><span class="file-chip">7F 45 4C 46</span><span class="file-cross">+</span></div><h2>Start with a file.</h2><p>Drop a binary anywhere in the workspace,<br> or choose one from your device.</p><button type="button" id="shell-open-welcome" class="welcome-open" disabled><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg>Open local file<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button type="button" id="shell-sample" class="welcome-sample" disabled>Just looking? Explore a sample<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><p class="sample-detail">A tiny x86-64 ELF, generated on this device.</p><div id="welcome-loading" class="welcome-loading"><span class="loader" aria-hidden="true"></span><span id="welcome-loading-label">Starting the WebAssembly engine…</span></div><div id="welcome-error" class="welcome-error" hidden><p id="welcome-error-text"></p><button type="button" id="shell-retry"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Retry loading the editor</button></div></div>
+                </div>
+                <div class="welcome-bottom"><div><span>01</span><p><strong>Open & inspect</strong><small>Text, Hex, and Code share one cursor.</small></p></div><div><span>02</span><p><strong>Follow your curiosity</strong><small>Explore structures, addresses, and strings.</small></p></div><div><span>03</span><p><strong>Keep the original</strong><small>Edit locally. Download a separate copy.</small></p></div></div>
+            </section>
+            <div id="file-drop-overlay" class="file-drop-overlay" hidden><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><strong>Drop to inspect.</strong><span>Your files stay on this device.</span></div>
+        </section>
+        <div class="editor-status"><span id="status" role="status" aria-live="polite">Loading the editor…</span><span class="status-local"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>LOCAL ONLY</span></div>
+        <nav id="keys" aria-label="Editor function keys"></nav>
+        <section id="popup" role="dialog" aria-modal="true" aria-labelledby="dialog-title" hidden><fieldset><legend id="dialog-title"></legend><form id="dialog-form"></form></fieldset></section>
+        <input type="file" id="file" multiple hidden>
+        <a id="download" hidden>Download patched copy</a>
+    </main>
+</div>
+<footer class="app-footer" data-shell-inert><span><span class="small-dot" aria-hidden="true"></span> POWERED BY THE HIEWBIE RUST CORE</span><span id="workspace-hint">F1 for help · F9 for files · Your original is never overwritten</span><a id="build-revision" href="https://github.com/stokaro/hiewbie" target="_blank" rel="noopener" title="Development build of hiewbie">development build</a><a href="https://github.com/stokaro/hiewbie/issues" target="_blank" rel="noopener">Report an issue<svg class="icon tiny" aria-hidden="true"><use href="#i-arrow"/></svg></a></footer>
+<div id="shell-announcement" class="shell-announcement" role="status" aria-live="polite" hidden></div>
+<noscript><div class="noscript-message">This local editor needs JavaScript and WebAssembly. Enable JavaScript to inspect files; no files are uploaded.</div></noscript>
 </body>
 </html>

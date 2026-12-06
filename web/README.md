@@ -6,6 +6,52 @@ and open `http://127.0.0.1:8000/` in Chromium. The archive carries the editor,
 worker, styles, and WebAssembly module. Opening a file uses the browser's file
 picker. The editor reads its bytes into bounded pages on the same machine.
 
+## Browser workbench
+
+The welcome screen offers **Open local file**, file drag and drop, and an
+explicit **Explore a sample** action. Startup does not open a file automatically.
+The sample is a deterministic 512-byte x86-64 ELF generated on the device; it is
+data for inspection and is never executed. It opens in Hex at offset zero.
+Ordinary selected files retain the editor's default Text view at offset zero.
+
+The toolbar exposes Text, Hex, Code, Search, Go to, Headers, the command catalog,
+Edit, and Download copy. These controls use the same commands and transaction
+rules as the function keys. Stage an edit before preparing a patched copy;
+the resulting download link is a separate, explicit browser download action.
+The sidebar lists local sessions and shows source size, view, decoder, cursor,
+and pending changes. **Source size** is the original selected file's size, not
+the potentially different length of an edited copy. On narrow screens the
+sidebar is hidden; F9 and Ctrl+H retain access to file sessions.
+
+**Classic colors** switches the terminal to the blue/cyan palette without
+changing bytes, cursor, mode, or transactions. Only that UI preference is saved,
+under the versioned `hiewbie.web.preferences` local-storage key; file bytes and
+file names are never persisted by the shell. Help and fullscreen remain visible
+in the top bar. Dialogs retain keyboard focus until closed, and reduced-motion
+preferences disable decorative animation. The terminal keeps monospaced cells
+and remeasures the viewport after local fonts load.
+
+The footer links to the build's actual source revision from the packaged
+`build-info.json`. Development builds are not represented as a tagged release.
+This same-origin metadata request contains no selected-file information. The
+shell, editor worker, fonts, and WebAssembly are served from the same origin;
+there are no analytics, accounts, remote font requests, or file uploads.
+
+### Bundled fonts
+
+The workbench uses the same local font subsets as the hiewbie.com and ptah.run
+sites. Instrument Sans supplies the interface font; IBM Plex Mono supplies the
+regular Latin and arrow/box-drawing monospace subsets. These fonts are covered
+by the SIL Open Font License 1.1, independently of hiewbie's MIT source license:
+
+- [Instrument Sans](https://github.com/Instrument/instrument-sans): copyright
+  2022 The Instrument Sans Project Authors. License:
+  [`assets/OFL-Instrument-Sans.txt`](assets/OFL-Instrument-Sans.txt).
+- [IBM Plex](https://github.com/IBM/plex): copyright 2017 IBM Corp., with Reserved
+  Font Name "Plex". License: [`assets/OFL-IBM-Plex.txt`](assets/OFL-IBM-Plex.txt).
+
+## Editor controls
+
 Use F9 or the **Files** button to open a binary. F4 selects Text, Hex, or Decode.
 The browser retains at most 16 local-file sessions, each with its own worker,
 cursor, mode, viewport, search state, and pending edit transaction. Use Ctrl+H
@@ -149,9 +195,11 @@ opening a file. Browser dialogs and downloads use their dedicated controls.
 
 The browser baseline is Chromium. Browser-version qualification and remaining
 dialogs are tracked separately from this editor workflow. The browser uses the
-core's bounded fixed-length overwrite transaction. Structural edits and large
-spooled edits remain open. Arbitrary filesystem paths, devices, user XLT tables,
-and native HEM DLLs require native integrations.
+core's bounded edit transactions for fixed-length overwrites and supported
+structural operations, including insertion, deletion, truncation, and block
+copy/move. Export prepares a separate copy and keeps the selected `File`
+unchanged. Arbitrary filesystem paths, devices, user XLT tables, and native HEM
+DLLs require native integrations.
 
 The Hem button opens the portable extension catalog. Mark a block in Hex or
 Decode by pressing `*` at both endpoints. The bundled entries can jump to its

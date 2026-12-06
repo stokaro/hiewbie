@@ -1,0 +1,19 @@
+{
+  "name": "hiewbie-online",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:online": "bash scripts/build_online.sh",
+    "check:online": "python3 scripts/test_build_online.py && node scripts/check_online.mjs && node scripts/smoke_online.mjs",
+    "deploy:online": "wrangler deploy",
+    "preview:online": "wrangler preview"
+  },
+  "devDependencies": {
+    "@sparticuz/chromium": "158.0.0",
+    "wrangler": "4.171.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

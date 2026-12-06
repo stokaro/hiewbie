@@ -8,8 +8,15 @@ import subprocess
 import tempfile
 import zipfile
 
+from web_build_info import source_identity
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-ASSETS = ("index.html", "terminal.css", "terminal.mjs", "worker.mjs")
+ASSETS = (
+    "index.html", "terminal.css", "terminal.mjs", "worker.mjs", "shell.mjs",
+    "assets/favicon.svg", "assets/instrument-sans-var-latin.woff2",
+    "assets/ibm-plex-mono-400-latin.woff2", "assets/ibm-plex-mono-400-symbols.woff2",
+    "assets/OFL-Instrument-Sans.txt", "assets/OFL-IBM-Plex.txt",
+)
 UPSTREAM_NOTICES = {
     ("iced-x86", "1.22.0"): ROOT / "web/notices/iced-x86-1.22.0-LICENSE.txt",
 }
@@ -92,6 +99,7 @@ def main() -> None:
     try:
         assets = {name: (ROOT / "web" / name).read_bytes() for name in ASSETS}
         assets["hiewbie_web.wasm"] = wasm.read_bytes()
+        assets["build-info.json"] = (json.dumps(source_identity(), indent=2, sort_keys=True) + "\n").encode()
         assets["LICENSE"] = (ROOT / "LICENSE").read_bytes()
         assets["README.md"] = (ROOT / "web" / "README.md").read_bytes()
         assets["THIRD_PARTY_NOTICES.md"] = (ROOT / "THIRD_PARTY_NOTICES.md").read_bytes()

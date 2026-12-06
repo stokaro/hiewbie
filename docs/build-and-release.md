@@ -540,9 +540,104 @@ dependency notices. Extract the archive and serve its root over HTTP using
 the [browser instructions](../web/README.md). The Chromium smoke test serves
 the actual archive, opens a generated local binary, follows a decoded branch,
 edits and downloads the patched copy, and reads a generated Blob beyond 4 GiB.
-The browser CI retains the tested archive and edit frame. Full browser command
-coverage, structural edits, and release qualification remain part of #95, #96,
-and the release matrix.
+The suite also exercises insertion, deletion, and block copying
+with exact exported-byte comparisons. The browser CI retains the tested archive
+and edit frame. Remaining browser commands and dialogs, browser-version
+qualification, and full release qualification remain tracked in #95, #96,
+and the required release matrix.
+
+### Hosted development editor
+
+`online.hiewbie.com` serves the browser application from this repository's
+`main` branch through the `hiewbie-online` Cloudflare Worker. It is a development
+build, independent of the marketing site in `stokaro/hiewbie.com`. This deployment
+does not publish a release or change the required native/browser target matrix.
+
+The hosting build uses `scripts/build_web.py` and its complete archive, including
+the MIT license and locked dependency notices. `scripts/build_online.py` extracts
+that archive into `dist/online`, validates the required files and Cloudflare's
+per-asset size limit, and extends the archive's existing `build-info.json` with
+SHA-256 digests of the archive and WebAssembly module. The shared
+`scripts/web_build_info.py` supplies the exact source commit, source branch,
+development channel, and pinned Rust version for both packages. Cloudflare's
+injected commit SHA and the archive's source commit must agree with the checkout
+before the hosted build can publish.
+
+```sh
+npm ci
+npm run build:online
+npm run check:online
+```
+
+`build:online` installs the toolchain named in `rust-toolchain.toml` (currently
+1.100.1) with `wasm32-unknown-unknown`, then builds and stages the archive. On the
+Cloudflare Linux x86_64 image it can bootstrap rustup using the same pinned
+installer and SHA-256 as the native cross-build recipes. On other local hosts,
+install rustup first. No Cloudflare credentials are needed to build or check.
+
+`check:online` verifies archive staging, source identity, static asset references,
+the actual compiled WASM command catalog, and the hosting Worker contract. It
+then runs the complete existing `scripts/web_smoke.mjs` harness on the exact
+archive, including local-file import, editing, and exact patched downloads.
+`scripts/smoke_online.mjs` uses pinned `@sparticuz/chromium` 158.0.0 because the
+Cloudflare image does not include Google Chrome. Its temporary launcher adds
+only the container sandbox and shared-memory flags; browser web security and
+CSP enforcement remain enabled. The ordinary `Packaged editor in Chromium`
+GitHub job continues using its installed Chrome. Workers Builds runs its own
+browser gate before deployment, independently of GitHub Actions status.
+
+Configure Workers Builds with these settings after granting the Cloudflare GitHub
+app access to `stokaro/hiewbie`:
+
+| Setting | Value |
+| --- | --- |
+| Worker name | `hiewbie-online` |
+| Repository / production branch | `stokaro/hiewbie` / `main` |
+| Root directory | `/` |
+| Build variable | `NODE_VERSION=24` |
+| Build command | `npm run build:online && npm run check:online` |
+| Deploy command | `npx wrangler deploy` |
+| Preview command | `npx wrangler preview` |
+| Authentication | Cloudflare-managed Workers Builds token |
+| Custom domain | `online.hiewbie.com` |
+
+Wrangler is pinned in `package.json` and `package-lock.json`; the repository's
+`wrangler.jsonc` owns the Worker name, assets binding, preview configuration, and
+custom domain. The Git connection, production branch, and build commands belong
+to Workers Builds settings. Use its managed token rather than adding a Cloudflare
+deployment secret to GitHub. Preview branches use the same build and checks and
+serve with `X-Robots-Tag: noindex`; a preview does not replace production.
+
+The edge Worker redirects production HTTP to HTTPS and streams static files.
+The browser's dedicated `worker.mjs` runs WASM and reads the selected local File;
+the edge accepts only GET and HEAD and has no file-upload API. WASM is served as
+`application/wasm`, JavaScript modules use a JavaScript MIME type, and missing
+assets remain 404 responses. CSP permits same-origin modules and workers plus
+`wasm-unsafe-eval`; it does not permit general JavaScript eval. The same CSP is
+sent on the dedicated worker script, which has its own execution context.
+
+Fixed asset filenames revalidate through ETags instead of using an immutable
+browser cache. Deployments use one Worker version at 100%; revalidation does not
+pin separate requests to one version during deployment propagation. After a
+deployment, check a fresh page on the actual preview or production hostname:
+the WASM and module MIME types, CSP, `build-info.json` source SHA, local-file open,
+mode switching, one edit and exact patched download, and absence of file uploads.
+The original file must remain unchanged. Preserve that distinction between a
+hosted development build and a qualified browser release.
+
+Hosting references: [Workers Builds configuration][online-builds],
+[build image][online-build-image], [build limits][online-build-limits],
+[static asset headers][online-headers], [platform limits][online-limits], and
+[version skew][online-version-skew]. Release-only promotion can be configured
+separately when release distribution is implemented; the current trigger is
+explicitly a push to `main`.
+
+[online-builds]: https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
+[online-build-image]: https://developers.cloudflare.com/workers/ci-cd/builds/build-image/
+[online-build-limits]: https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/
+[online-headers]: https://developers.cloudflare.com/workers/static-assets/headers/
+[online-limits]: https://developers.cloudflare.com/workers/platform/limits/
+[online-version-skew]: https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/
 
 ## 10. Delivery phases and release gates
 

@@ -28,6 +28,11 @@ jobs:
         run: |
           google-chrome --version
           node scripts/web_smoke.mjs dist/hiewbie-web.zip google-chrome dist/browser-edit.png
+      - name: Verify the online hosting package
+        run: |
+          python3 scripts/build_online.py
+          python3 scripts/test_build_online.py
+          node scripts/check_online.mjs
       - name: Retain the tested archive and edit frame
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -35,4 +40,5 @@ jobs:
           path: |
             dist/hiewbie-web.zip
             dist/browser-edit.png
+            dist/online/build-info.json
           if-no-files-found: error

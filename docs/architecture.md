@@ -786,6 +786,19 @@ or download-first decision. The download-first continuation is claimed only by
 activation of the prepared link. Reload reopens the retained `File`; a page
 refresh deliberately discards the in-memory session set.
 
+The browser workbench adds a welcome screen, local-file session list, and
+explicit toolbar actions around this terminal adapter. These controls call the
+existing handlers; the core modes, contextual function keys, and transaction
+semantics remain unchanged. Modern and Classic palettes change presentation
+only. The bundled demonstration is a deterministic, locally generated ELF
+`File` opened through the ordinary session path. Neither the demonstration nor
+user-selected files are uploaded. The shell reflects the active worker's dirty
+state and uses the same guarded switch, reload, close, and patched-copy download
+flows. Terminal rows and columns are measured from the actual monospaced viewport
+after layout or font changes. The online deployment identifies its source commit
+and currently follows `main`; this is development-build evidence, not release
+qualification.
+
 Each worker supplies bounded synchronous reads to the portable core. There is one WASM
 host import for range reads. It receives an exact `u64` offset as BigInt and a
 bounded destination buffer. The JS adapter validates the requested file and
