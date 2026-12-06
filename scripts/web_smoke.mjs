@@ -184,9 +184,12 @@ try {
             .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
         await poll(name, async () => (await text("#position")).includes(` ${name} `));
     };
-    const goto = async (offset) => {
+    const openGoto = async () => {
         await clickLabel("F5 Goto");
         await poll("Goto prompt", async () => (await text("#dialog-title")) === "Goto");
+    };
+    const goto = async (offset) => {
+        await openGoto();
         await submit(offset);
         await waitPosition(offset.toUpperCase().padStart(16, "0"));
         await poll("closed Goto prompt", () => evaluate('document.querySelector("#popup").hidden'));
@@ -879,7 +882,7 @@ try {
     await dismissPanels();
     await waitPosition("0000000000000000");
 
-    await clickLabel("F5 Goto");
+    await openGoto();
     await submit("FFFF");
     await poll("the rejected Goto stays open", async () =>
         (await text("#dialog-title")) === "Goto" &&
@@ -892,6 +895,7 @@ try {
     assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "FFFF");
     await submit("0");
     await waitPosition("0000000000000000");
+    await poll("closed corrected Goto prompt", () => evaluate('document.querySelector("#popup").hidden'));
 
     await runNamed("navigate.goto", '{"offset":9007199254740993}');
     assert((await text('#dialog-form [role="alert"]')).includes("safe range"));
@@ -1527,6 +1531,8 @@ try {
     await poll("the post-indexed SIMD halfword store in the preview", async () =>
         (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\nFF E7 1F 7C");
     await clickFormButton("Apply");
+    await waitPosition("0000000000000013");
+    await poll("closed assembly preview", () => evaluate('document.querySelector("#popup").hidden'));
     await key("s", true);
     await waitStatus("Patched copy ready").catch(async (error) => {
         throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
@@ -4766,10 +4772,12 @@ try {
     await poll("the large-file Display base prompt", async () =>
         (await text("#dialog-title")) === "Display base");
     await submit("100");
+    await poll("closed Display base prompt", () => evaluate('document.querySelector("#popup").hidden'));
     await waitPosition("0000000000000000");
     assert((await text("#viewport")).includes("0000000000000100:"));
-    await clickLabel("F5 Goto");
+    await openGoto();
     await submit("0000000100000100");
+    await poll("closed display-relative Goto prompt", () => evaluate('document.querySelector("#popup").hidden'));
     await waitPosition("0000000100000000");
     await key("Backspace");
     await waitPosition("0000000000000000");
