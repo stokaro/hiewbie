@@ -881,6 +881,41 @@ fn dos_header_field_edit_previews_cancels_and_commits_one_reversible_word() {
 }
 
 #[test]
+fn dos_and_netware_header_edit_controls_render_at_reference_sizes() {
+    for (original, field) in [
+        (dos::mz(), "DOS.e_magic = 5A4D"),
+        (netware::netware(0), "NetWare.Version = 4"),
+    ] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = ui(&original);
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(3));
+
+            let fields = screen(&mut ui, width, height);
+            assert!(fields.contains(field), "{width}x{height}\n{fields}");
+            let footer = fields.lines().last().unwrap();
+            let edit = footer.find("Edit").unwrap() as u16;
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(edit, height - 1)].fg, Color::Black);
+            assert_eq!(cells[(edit, height - 1)].bg, Color::Cyan);
+
+            key(&mut ui, KeyCode::Enter);
+            let prompt = screen(&mut ui, width, height);
+            assert!(
+                prompt.contains("Header field edit"),
+                "{width}x{height}\n{prompt}"
+            );
+            assert!(prompt.contains("Enter previews/confirms"), "{prompt}");
+            assert_eq!(bytes(&mut ui), original);
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(bytes(&mut ui), original);
+        }
+    }
+}
+
+#[test]
 fn dos_overlay_field_edit_keeps_the_selected_overlay_and_other_headers_exact() {
     let original = dos::nested_overlays(false);
     let mut ui = ui(&original);
